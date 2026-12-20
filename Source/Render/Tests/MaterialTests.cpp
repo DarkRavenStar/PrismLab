@@ -677,39 +677,39 @@ TEST_CASE("HalfUvErrorInTexelsFollowsTheLargestCoordinate")
 	model.m_Primitives[0].m_Mesh.m_Vertices[0].m_Uv[0] = 0.7f;
 	model.m_Primitives[0].m_Mesh.m_Vertices[1].m_Uv[1] = 0.25f; // exact as a half float
 
-	CHECK(render::WorstHalfUvErrorInTexels(model) == 0.0f); // no image: no texel to measure
+	CHECK(render::WorstHalfUVErrorInTexels(model) == 0.0f); // no image: no texel to measure
 
 	model.m_Images.resize(2);
 	model.m_Images[0].m_Width = 256;
 	model.m_Images[0].m_Height = 1024;
 	model.m_Images[1].m_Width = 512;
 	model.m_Images[1].m_Height = 512;
-	CHECK(render::WorstHalfUvErrorInTexels(model) == doctest::Approx(0.2f).epsilon(0.02));
-	CHECK(render::WorstHalfUvErrorInTexels(model) < render::HALF_UV_WARNING_TEXELS);
+	CHECK(render::WorstHalfUVErrorInTexels(model) == doctest::Approx(0.2f).epsilon(0.02));
+	CHECK(render::WorstHalfUVErrorInTexels(model) < render::HALF_UV_WARNING_TEXELS);
 
 	model.m_Primitives[0].m_SecondUv = { 16.3f, 0.0f, 0.0f, 0.0f };
-	CHECK(render::WorstHalfUvErrorInTexels(model) == doctest::Approx(3.2f).epsilon(0.02));
-	CHECK(render::WorstHalfUvErrorInTexels(model) > render::HALF_UV_WARNING_TEXELS);
+	CHECK(render::WorstHalfUVErrorInTexels(model) == doctest::Approx(3.2f).epsilon(0.02));
+	CHECK(render::WorstHalfUVErrorInTexels(model) > render::HALF_UV_WARNING_TEXELS);
 
 	// a coordinate that is exact as a half float, however large, has no error
 	model.m_Primitives[0].m_Mesh.m_Vertices[0].m_Uv[0] = 0.0f;
 	model.m_Primitives[0].m_SecondUv = { 64.0f, -8.5f, 0.0f, 0.0f };
-	CHECK(render::WorstHalfUvErrorInTexels(model) == 0.0f);
+	CHECK(render::WorstHalfUVErrorInTexels(model) == 0.0f);
 
 	// a second set of the wrong size is not packed, so it cannot cause an error
 	model.m_Primitives[0].m_SecondUv = { 16.3f };
-	CHECK(render::WorstHalfUvErrorInTexels(model) == 0.0f);
+	CHECK(render::WorstHalfUVErrorInTexels(model) == 0.0f);
 
 	// a coordinate past the largest half float is clamped by the packer: the excess is the error (65600 - 65504 = 96 texels)
 	model.m_Images.resize(1);
 	model.m_Images[0].m_Width = 1;
 	model.m_Images[0].m_Height = 1;
 	model.m_Primitives[0].m_Mesh.m_Vertices[0].m_Uv[0] = 65600.0f;
-	CHECK(render::WorstHalfUvErrorInTexels(model) == doctest::Approx(96.0f));
+	CHECK(render::WorstHalfUVErrorInTexels(model) == doctest::Approx(96.0f));
 }
 
 // V3: the measured error against the real packer: the largest |uv - half(uv)|, with half(uv) decoded from the bits
-// FloatToHalf makes, equals WorstHalfUvErrorInTexels at an image edge of 1.
+// FloatToHalf makes, equals WorstHalfUVErrorInTexels at an image edge of 1.
 TEST_CASE("HalfUvErrorMatchesTheHalfFloatTheVertexStores")
 {
 	const auto decodeHalf = [](u16 bits)
@@ -745,7 +745,7 @@ TEST_CASE("HalfUvErrorMatchesTheHalfFloatTheVertexStores")
 	}
 
 	CHECK(expected > 0.0f);
-	CHECK(render::WorstHalfUvErrorInTexels(model) == doctest::Approx(expected).epsilon(1e-6));
+	CHECK(render::WorstHalfUVErrorInTexels(model) == doctest::Approx(expected).epsilon(1e-6));
 }
 
 TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")

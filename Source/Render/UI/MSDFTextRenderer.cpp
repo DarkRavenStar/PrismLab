@@ -31,7 +31,7 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!render::ReadShaderBlobForBackend(directory, "MSDFText", entry, UsesSpirvShaders(device), spirv, dxil))
+		if (!render::ReadShaderBlobForBackend(directory, "MSDFText", entry, UsesSPIRVShaders(device), spirv, dxil))
 		{
 			return {};
 		}

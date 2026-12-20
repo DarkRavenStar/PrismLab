@@ -108,62 +108,62 @@ elseif(NOT ANDROID)
     add_test(NAME prismlab_editor_screenshot_unwritable_exits_1
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=screenshot FAILED"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--screenshot;${CMAKE_BINARY_DIR}/no_such_folder/shot.png;--after;2"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     set_tests_properties(prismlab_editor_screenshot_unwritable_exits_1 PROPERTIES RESOURCE_LOCK gpu)
     # Both are refused before a window or a GPU device exists.
     # A tour or a panel that was asked for and is not there must fail a scripted run.
     add_test(NAME prismlab_editor_missing_tour_exits_1
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Tour:"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--tour;no_such.tour.json"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     add_test(NAME prismlab_editor_missing_tour_after_1_exits_1
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Tour:"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--screenshot;${CMAKE_BINARY_DIR}/smoke_screenshot_tour.png;--after;1;--tour;no_such.tour.json"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     add_test(NAME prismlab_editor_unknown_panel_exits_1
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Unknown panel"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--open;no-such-panel"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     set_tests_properties(prismlab_editor_missing_tour_exits_1 prismlab_editor_missing_tour_after_1_exits_1
         prismlab_editor_unknown_panel_exits_1 PROPERTIES RESOURCE_LOCK gpu)
     add_test(NAME prismlab_editor_unknown_scene_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown scene"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--scene;no-such-scene"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     add_test(NAME prismlab_editor_bad_size_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--size expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--size;800"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     add_test(NAME prismlab_editor_bad_cull_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--cull expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--cull;fast"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     # --ui-scale out of its range (0.5 to 4) is a usage error, not a silently clamped scale.
     add_test(NAME prismlab_editor_bad_ui_scale_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--ui-scale expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--ui-scale;9"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     if(ENGINE_EDITOR_SELFTEST)
         add_test(NAME prismlab_editor_selftest_other_scene_exits_2
                  COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
                          "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--selftest;--scene;empty"
-                         -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                         -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     else()
         # A release build refuses --selftest (and any --demo) instead of running it.
         add_test(NAME prismlab_editor_selftest_disabled_exits_2
                  COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=ENGINE_EDITOR_SELFTEST"
                          "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--selftest;--scene;material"
-                         -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                         -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     endif()
     if(ENGINE_EDITOR_SELFTEST)
         add_test(NAME prismlab_editor_demo_other_scene_exits_2
                  COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
                          "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;link;--scene;empty"
-                         -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                         -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
         add_test(NAME prismlab_editor_unknown_demo_exits_2
                  COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown demo"
                          "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;no-such-demo"
-                         -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                         -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
         # Every scripted demo (the mouse input of the manual's pictures) runs headless on the material scene to its end.
         foreach(demo link box hover menu)
             add_test(NAME prismlab_editor_demo_${demo} COMMAND prismlab_editor --smoke --demo ${demo} --scene material)

@@ -1,4 +1,4 @@
-// Source/Render/Bench/DodParallelBench.cpp
+// Source/Render/Bench/DODParallelBench.cpp
 // prismlab_render_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer.
 //
 // Usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N]

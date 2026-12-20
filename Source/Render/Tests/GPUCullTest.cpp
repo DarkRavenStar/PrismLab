@@ -365,7 +365,7 @@ namespace
 		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
 		render::Renderer renderer;
 
-		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(device), blobs) ||
 			!render::CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
 			!render::EnableGPUCulling(renderer, shaderDirectory))
 		{
@@ -608,7 +608,7 @@ namespace
 		render::Renderer& renderer = limited.m_Renderer;
 		constexpr u32 SIZE = LIMITED_PICTURE_SIZE;
 
-		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(device), blobs) ||
 			!render::CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
 			!render::EnableGPUCulling(renderer, shaderDirectory))
 		{
@@ -694,7 +694,7 @@ namespace
 		render::Renderer first;
 		render::Renderer second;
 
-		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(device), blobs) ||
 			!render::CreateRenderer(first, device, SIZE, SIZE, blobs, renderContext) ||
 			!render::CreateRenderer(second, device, SIZE, SIZE, blobs, renderContext))
 		{
@@ -774,7 +774,7 @@ namespace
 		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
 		render::Renderer renderer;
 
-		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(device), blobs) ||
 			!render::CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext))
 		{
 			Check(false, "renderer created");

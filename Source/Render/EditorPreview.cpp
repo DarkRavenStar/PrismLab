@@ -37,7 +37,7 @@ namespace
 		char shaderDirectory[512];
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 
-		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(preview.m_OwnDevice), preview.m_OwnBlobs))
+		if (!LoadShaderBlobs(shaderDirectory, UsesSPIRVShaders(preview.m_OwnDevice), preview.m_OwnBlobs))
 		{
 			DestroyDevice(preview.m_OwnDevice);
 

@@ -21,7 +21,7 @@
 #include "Render/RenderTables.h"
 #include "Render/StressScene.h"
 #include "Render/TextureFormatInfo.h"
-#include "Render/Vulkan/VulkanSpirv.h"
+#include "Render/Vulkan/VulkanSPIRV.h"
 
 namespace rg = render;
 
@@ -892,20 +892,20 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 	); // nearer sorts first
 }
 
-TEST_CASE("SpirvBlobsAreCheckedBeforeTheDriverSeesThem")
+TEST_CASE("SPIRVBlobsAreCheckedBeforeTheDriverSeesThem")
 {
 	constexpr u32 MAGIC = render::vulkan::SPIRV_MAGIC_NUMBER;
 	const u32 valid[] = { MAGIC, 0x00010500u, 0u, 8u, 0u, 0x00020011u };
 	const u32 wrongMagic[] = { 0u, 0u, 0u, 0u, 0u, 0u };
-	CHECK(render::vulkan::IsPlausibleSpirvModule(valid, sizeof valid));
-	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(nullptr, sizeof valid));
-	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(valid, 0));
-	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(valid, sizeof valid - 1)); // a truncated file
-	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(valid, render::vulkan::SPIRV_HEADER_BYTES)); // header only
-	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(wrongMagic, sizeof wrongMagic));
+	CHECK(render::vulkan::IsPlausibleSPIRVModule(valid, sizeof valid));
+	CHECK_FALSE(render::vulkan::IsPlausibleSPIRVModule(nullptr, sizeof valid));
+	CHECK_FALSE(render::vulkan::IsPlausibleSPIRVModule(valid, 0));
+	CHECK_FALSE(render::vulkan::IsPlausibleSPIRVModule(valid, sizeof valid - 1)); // a truncated file
+	CHECK_FALSE(render::vulkan::IsPlausibleSPIRVModule(valid, render::vulkan::SPIRV_HEADER_BYTES)); // header only
+	CHECK_FALSE(render::vulkan::IsPlausibleSPIRVModule(wrongMagic, sizeof wrongMagic));
 
 	const u8* misaligned = reinterpret_cast<const u8*>(valid) + 1;
-	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(misaligned, sizeof valid - 4));
+	CHECK_FALSE(render::vulkan::IsPlausibleSPIRVModule(misaligned, sizeof valid - 4));
 
 	CHECK(render::vulkan::IsValidEntryPointName("main"));
 	CHECK_FALSE(render::vulkan::IsValidEntryPointName(nullptr));

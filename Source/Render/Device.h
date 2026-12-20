@@ -554,7 +554,7 @@ namespace render
 
 	// True when CreateShader and CreateComputePipeline take the SPIR-V blob of a description (both Vulkan paths), false when
 	// they take the DXIL blob (SDL GPU on Direct3D 12).
-	bool UsesSpirvShaders(const Device& device);
+	bool UsesSPIRVShaders(const Device& device);
 
 	// The SDL GPU device behind `device` (owned or adopted); nullptr on native Vulkan or without a device.
 	SDL_GPUDevice* GetNativeSDLGPUDevice(const Device& device);

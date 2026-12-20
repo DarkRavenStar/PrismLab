@@ -25,7 +25,7 @@
 #include "LintConfig.h"
 #include "LintEngine.h"
 #include "SIMDScan.h"
-#include "TomlLite.h"
+#include "TOMLLite.h"
 #include "ToolTypes.h"
 
 namespace fs = std::filesystem;
@@ -189,10 +189,10 @@ namespace
 	// The schema problem of a TOML text ("" when valid).
 	std::string Problem(std::string_view text, const fs::path& root = {}, bool requiresEveryTable = false)
 	{
-		prismlint::TomlValue document;
+		prismlint::TOMLValue document;
 		std::string error;
 
-		if (!prismlint::ParseToml(text, document, error))
+		if (!prismlint::ParseTOML(text, document, error))
 		{
 			return "parse: " + error;
 		}
@@ -258,9 +258,9 @@ namespace
 		std::string& error
 	)
 	{
-		prismlint::TomlValue document;
+		prismlint::TOMLValue document;
 
-		if (!prismlint::ParseToml(rules, document, error))
+		if (!prismlint::ParseTOML(rules, document, error))
 		{
 			return false;
 		}
@@ -350,9 +350,9 @@ TEST_CASE("simd byte scans match the scalar reference")
 
 TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest")
 {
-	prismlint::TomlValue document;
+	prismlint::TOMLValue document;
 	std::string error;
-	REQUIRE(prismlint::ParseToml
+	REQUIRE(prismlint::ParseTOML
 	(
 		"# c\n[a]\nx = 1 # c\ny = \"s\\t\\u00e9\"\nz = 'raw\\'\nl = [\n  \"a\", # c\n  \"b\",\n]\n"
 		"t = { \"k:F\" = { max = 2, reason = \"r\" } }\nb = false\n[[r]]\nid = \"one\"\n[[r]]\nid = \"two\"\n",
@@ -360,14 +360,14 @@ TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest
 		error
 	));
 
-	const prismlint::TomlValue* a = document.Find("a");
+	const prismlint::TOMLValue* a = document.Find("a");
 	REQUIRE(a != nullptr);
 	CHECK(a->Find("x")->m_Integer == 1);
 	CHECK(a->Find("y")->m_String == "s\t\xC3\xA9");
 	CHECK(a->Find("z")->m_String == "raw\\");
 	CHECK(a->Find("l")->m_Items.size() == 2);
 	CHECK(a->Find("t")->Find("k:F")->Find("max")->m_Integer == 2);
-	CHECK(a->Find("b")->m_Type == prismlint::TomlType::Boolean);
+	CHECK(a->Find("b")->m_Type == prismlint::TOMLType::Boolean);
 	CHECK(document.Find("r")->m_Items.size() == 2);
 	CHECK(document.Find("r")->m_Items[1].Find("id")->m_String == "two");
 
@@ -390,7 +390,7 @@ TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest
 	for (const char* text : refused)
 	{
 		CAPTURE(text);
-		CHECK_FALSE(prismlint::ParseToml(text, document, error));
+		CHECK_FALSE(prismlint::ParseTOML(text, document, error));
 		CHECK(Has(error, "line "));
 	}
 }
@@ -698,6 +698,59 @@ TEST_CASE("acronyms")
 	CHECK(prismlint::FileStem("Source/X/IblBaker.cpp") == "IblBaker");
 	CHECK(prismlint::FileSuffix("Source/a.tar.gz") == ".gz");
 	CHECK(prismlint::FileSuffix("Source/.gitignore").empty());
+
+	// The acronyms of the file and folder name check; a digit after the acronym is its own word (KTX2, not Ktx2).
+	const std::vector<std::string> pathAcronyms = { "CLI", "DXC", "GDB", "KTX", "LLDB", "SPIRV", "TOML", "DOD" };
+	CHECK(prismlint::AcronymProblem("Cli", pathAcronyms) == "write CLI, not Cli");
+	CHECK(prismlint::AcronymProblem("Lldb", pathAcronyms) == "write LLDB, not Lldb");
+	CHECK(prismlint::AcronymProblem("Gdb", pathAcronyms) == "write GDB, not Gdb");
+	CHECK(prismlint::AcronymProblem("DxcInProcess", pathAcronyms) == "write DXC, not Dxc");
+	CHECK(prismlint::AcronymProblem("KtxShim", pathAcronyms) == "write KTX, not Ktx");
+	CHECK(prismlint::AcronymProblem("TextureKtx2Writer", pathAcronyms) == "write KTX, not Ktx");
+	CHECK(prismlint::AcronymProblem("VulkanSpirv", pathAcronyms) == "write SPIRV, not Spirv");
+	CHECK(prismlint::AcronymProblem("TomlLite", pathAcronyms) == "write TOML, not Toml");
+	CHECK(prismlint::AcronymProblem("DodParallelBench", pathAcronyms) == "write DOD, not Dod");
+	CHECK(prismlint::AcronymProblem("CLI", pathAcronyms).empty());
+	CHECK(prismlint::AcronymProblem("TextureKTX2Writer", pathAcronyms).empty());
+	CHECK(prismlint::AcronymProblem("Click", pathAcronyms).empty());
+	CHECK(prismlint::AcronymProblem("Dodge", pathAcronyms).empty());
+}
+
+// Folder names are checked like file names: one finding per folder (kind "folder", the folder path as its name), made with
+// the first file below it, for files of any suffix; fixed or exempt folders and file-only trees stay quiet.
+TEST_CASE("acronyms in folder names are reported once per folder")
+{
+	TempTree tree;
+	tree.Write("Source/Cli/Main.cpp", "void Main()\n{\n}\n");
+	tree.Write("Source/Cli/Options.cpp", "void Options()\n{\n}\n");
+	tree.Write("Source/Cli/Tests/Check.cpp", "void Check()\n{\n}\n");
+	tree.Write("Source/Debug/Gdb/printers.py", "x = 1\n");
+	tree.Write("Source/UI/Panel.cpp", "void Panel()\n{\n}\n");
+	tree.Write("Source/Plain/Clean.cpp", "void Clean()\n{\n}\n");
+	tree.Write("Source/ThirdParty/Lldb/vendor.py", "x = 1\n");
+	tree.Write("Tools/acronym_baseline.tsv", "# header\n");
+
+	const std::string rules =
+		"[acronyms]\npreferred = [\"CLI\", \"GDB\", \"LLDB\", \"UI\"]\nscan_dirs = [\"Source\"]\nexempt_parts = [\"ThirdParty\"]\n"
+		"baseline = \"Tools/acronym_baseline.tsv\"\n";
+
+	prismlint::RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK(Has(report.m_Output, "folder Source/Cli: write CLI, not Cli\n"));
+	CHECK(Has(report.m_Output, "folder Source/Debug/Gdb: write GDB, not Gdb\n"));
+	CHECK_FALSE(Has(report.m_Output, "Lldb"));
+	CHECK_FALSE(Has(report.m_Output, "Source/Cli/Tests:"));
+	CHECK(Has(report.m_Output, "acronyms: 2 title-case acronyms in PascalCase names (0 baseline rows)\n"));
+
+	const std::size_t first = report.m_Output.find("folder Source/Cli:");
+	REQUIRE(first != std::string::npos);
+	CHECK(report.m_Output.find("folder Source/Cli:", first + 1) == std::string::npos);
+
+	const std::string namesOff = std::string(rules) + "check_filenames = false\n";
+	REQUIRE_MESSAGE(RunTree(tree, namesOff, {}, report, error), error);
+	CHECK(report.m_FailedRules == 0);
 }
 
 TEST_CASE("a run over a synthetic tree reports like Tools/lint.py")
@@ -871,10 +924,10 @@ TEST_CASE("baseline counts are whole decimal numbers")
 
 TEST_CASE("TOML unicode escapes must be scalar values")
 {
-	prismlint::TomlValue document;
+	prismlint::TOMLValue document;
 	std::string error;
 	// raw strings: the TOML text holds the backslash escapes, not the characters
-	REQUIRE(prismlint::ParseToml
+	REQUIRE(prismlint::ParseTOML
 	(
 		R"(a = "\uD7FF")"
 		"\n"
@@ -891,7 +944,7 @@ TEST_CASE("TOML unicode escapes must be scalar values")
 	for (const char* text : { R"(x = "\uD800")", R"(x = "\uDFFF")", R"(x = "\U0000DC00")" })
 	{
 		CAPTURE(text);
-		CHECK_FALSE(prismlint::ParseToml(text, document, error));
+		CHECK_FALSE(prismlint::ParseTOML(text, document, error));
 		CHECK(Has(error, "surrogate"));
 	}
 }
@@ -904,9 +957,9 @@ TEST_CASE("given contents (the git index of --staged) win over the working tree"
 
 	const std::string rules = "[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
 							  "pattern = 'printf'\nmessage = \"printf\"\n";
-	prismlint::TomlValue document;
+	prismlint::TOMLValue document;
 	std::string error;
-	REQUIRE(prismlint::ParseToml(rules, document, error));
+	REQUIRE(prismlint::ParseTOML(rules, document, error));
 	REQUIRE(prismlint::ValidateRules(document, tree.m_Root, false).empty());
 
 	prismlint::RunOptions options;
@@ -930,9 +983,9 @@ TEST_CASE("--changed prints every finding of the selected files even under the a
 	// the allowance of 10 covers all three uses, so a plain filtered run prints none of them
 	const std::string rules = "[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
 							  "pattern = 'printf'\nmessage = \"printf\"\nmax_uses = 10\n";
-	prismlint::TomlValue document;
+	prismlint::TOMLValue document;
 	std::string error;
-	REQUIRE(prismlint::ParseToml(rules, document, error));
+	REQUIRE(prismlint::ParseTOML(rules, document, error));
 	REQUIRE(prismlint::ValidateRules(document, tree.m_Root, false).empty());
 
 	prismlint::RunOptions options;
@@ -1028,8 +1081,8 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 	CHECK_FALSE(RunTree(tree, rules(2, "no-such-pass"), {}, report, error));
 	CHECK(Has(error, "codeformat has no pass 'no-such-pass'"));
 
-	prismlint::TomlValue document;
-	REQUIRE(prismlint::ParseToml(rules(2), document, error));
+	prismlint::TOMLValue document;
+	REQUIRE(prismlint::ParseTOML(rules(2), document, error));
 	prismlint::RunOptions options;
 	options.m_Root = tree.m_Root;
 	options.m_IsDump = true;
@@ -1143,9 +1196,9 @@ namespace
 		std::string& error
 	)
 	{
-		prismlint::TomlValue document;
+		prismlint::TOMLValue document;
 
-		if (!prismlint::ParseToml(TREE_RULES, document, error) ||
+		if (!prismlint::ParseTOML(TREE_RULES, document, error) ||
 			!prismlint::ValidateRules(document, tree.m_Root, false).empty())
 		{
 			return false;
@@ -1240,8 +1293,8 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invarian
 	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv").empty());
 
 	// the baselines are rewritten from the whole tree only
-	prismlint::TomlValue document;
-	REQUIRE(prismlint::ParseToml(TREE_RULES, document, error));
+	prismlint::TOMLValue document;
+	REQUIRE(prismlint::ParseTOML(TREE_RULES, document, error));
 	prismlint::RunOptions options;
 	options.m_Root = tree.m_Root;
 	options.m_UpdateBaseline = true;
@@ -1268,9 +1321,9 @@ namespace
 		bool isDump = false
 	)
 	{
-		prismlint::TomlValue document;
+		prismlint::TOMLValue document;
 
-		if (!prismlint::ParseToml(rules, document, error))
+		if (!prismlint::ParseTOML(rules, document, error))
 		{
 			return false;
 		}
@@ -1493,8 +1546,8 @@ TEST_CASE("the cache is used only where its findings stand for the run, and a da
 	const std::size_t analysed = report.m_CacheMisses;
 	const auto rulesDocument = [&](prismlint::RunOptions& options) -> prismlint::LintConfig
 	{
-		prismlint::TomlValue document;
-		REQUIRE(prismlint::ParseToml(CACHE_RULES, document, error));
+		prismlint::TOMLValue document;
+		REQUIRE(prismlint::ParseTOML(CACHE_RULES, document, error));
 		options.m_Root = tree.m_Root;
 		options.m_CachePath = CacheFile(tree);
 		prismlint::LintConfig config = prismlint::BuildConfig(document);

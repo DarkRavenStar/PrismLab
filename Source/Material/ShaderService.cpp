@@ -21,7 +21,7 @@
 #include "Core/FlatMap.h"
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
-#include "Material/DxcInProcess.h"
+#include "Material/DXCInProcess.h"
 #include "Material/GlslangCompiler.h"
 #include "Material/ShaderCache.h"
 #include "Platform/FileRead.h"
@@ -478,10 +478,10 @@ namespace material
 	{
 		ShaderServiceDesc m_Desc;
 		PackagedShaderReader m_PackagedReader = nullptr;
-		std::string m_DxcPath;
-		DxcLibrary* m_Library = nullptr; // in-process DXC, null = child processes
+		std::string m_DXCPath;
+		DXCLibrary* m_Library = nullptr; // in-process DXC, null = child processes
 		std::string m_LibraryError; // why m_Library is null when it was requested
-		std::string m_DxcIdentity; // size and content hash of the DXC binary: part of every cache key
+		std::string m_DXCIdentity; // size and content hash of the DXC binary: part of every cache key
 		// size and time of the dxil.dll that signs, empty = none: part of every DXIL key
 		std::string m_SignerIdentity;
 		fs::path m_WorkDirectory;
@@ -546,7 +546,7 @@ namespace
 		}
 		else
 		{
-			material::DxcCompileOutput compiled = DxcCompileInProcess(*service.m_Library, job.m_Request);
+			material::DXCCompileOutput compiled = DXCCompileInProcess(*service.m_Library, job.m_Request);
 			outcome.m_IsOk = compiled.m_IsOk;
 			outcome.m_Blob = std::move(compiled.m_Blob);
 			outcome.m_Message = std::move(compiled.m_Message);
@@ -571,7 +571,7 @@ namespace
 	}
 
 	// Reads what the DXC child left behind: the blob when it succeeded, else the error text.
-	static void ReadDxcProcessResult(
+	static void ReadDXCProcessResult(
 		const std::string& dxcPath,
 		const CompileFiles& files,
 		const ProcessResult& processResult,
@@ -612,7 +612,7 @@ namespace
 		}
 	}
 
-	static void CompileWithDxcProcess(
+	static void CompileWithDXCProcess(
 		material::ShaderService& service,
 		CompileJob& job,
 		const CompileFiles& files,
@@ -623,7 +623,7 @@ namespace
 		const material::ShaderRequest& request = job.m_Request;
 		std::vector<std::string> args =
 		{
-			service.m_DxcPath,
+			service.m_DXCPath,
 			"-nologo",
 			"-HV",
 			"2021",
@@ -647,7 +647,7 @@ namespace
 		const ProcessResult processResult = RunProcess(args, *job.m_Cancel, files.m_ConsoleLog, service.m_Desc.m_DxilFolder);
 
 		outcome.m_CompileMilliseconds = MillisecondsSince(compileStart);
-		ReadDxcProcessResult(service.m_DxcPath, files, processResult, outcome);
+		ReadDXCProcessResult(service.m_DXCPath, files, processResult, outcome);
 	}
 
 	// The most blobs the memory cache keeps; one more empties it (a plain bound: the next Submit of a text reads the disk
@@ -754,11 +754,11 @@ namespace
 		{
 			CompileInProcess(service, job, outcome, compileStart);
 		}
-		else if (service.m_DxcPath.empty() && request.m_Target == material::ShaderTarget::SPIRV && material::IsGlslangBuilt())
+		else if (service.m_DXCPath.empty() && request.m_Target == material::ShaderTarget::SPIRV && material::IsGlslangBuilt())
 		{
 			CompileWithGlslangStep(job, outcome, compileStart);
 		}
-		else if (service.m_DxcPath.empty())
+		else if (service.m_DXCPath.empty())
 		{
 			outcome.m_Message = service.m_PackagedReader != nullptr
 				? "Preview shader is not packaged.\nDXC is unavailable on this device."
@@ -774,7 +774,7 @@ namespace
 		}
 		else
 		{
-			CompileWithDxcProcess(service, job, files, outcome, compileStart);
+			CompileWithDXCProcess(service, job, files, outcome, compileStart);
 		}
 
 		std::error_code ec;
@@ -915,7 +915,7 @@ namespace material
 		return {};
 	}
 
-	std::string FindDxc()
+	std::string FindDXC()
 	{
 #ifdef _WIN32
 		const char* exe = "dxc.exe";
@@ -980,11 +980,11 @@ namespace material
 		}
 		service->m_Desc = desc;
 		service->m_Jobs = jobSystem;
-		service->m_DxcPath = desc.m_DxcPath.empty() ? FindDxc() : desc.m_DxcPath;
+		service->m_DXCPath = desc.m_DXCPath.empty() ? FindDXC() : desc.m_DXCPath;
 
-		if (desc.m_UseInProcessCompiler && !service->m_DxcPath.empty())
+		if (desc.m_UseInProcessCompiler && !service->m_DXCPath.empty())
 		{
-			service->m_Library = DxcLibraryLoad(service->m_DxcPath, desc.m_DxilFolder, &service->m_LibraryError);
+			service->m_Library = DXCLibraryLoad(service->m_DXCPath, desc.m_DxilFolder, &service->m_LibraryError);
 		}
 		else if (desc.m_UseInProcessCompiler)
 		{
@@ -993,14 +993,14 @@ namespace material
 
 		std::error_code ec;
 
-		if (!service->m_DxcPath.empty())
+		if (!service->m_DXCPath.empty())
 		{
-			service->m_DxcIdentity = FileIdentity(PathFromUTF8(service->m_DxcPath));
+			service->m_DXCIdentity = FileIdentity(PathFromUTF8(service->m_DXCPath));
 		}
 
 		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc.
 		const fs::path signerFolder =
-			desc.m_DxilFolder.empty() ? PathFromUTF8(service->m_DxcPath).parent_path() : PathFromUTF8(desc.m_DxilFolder);
+			desc.m_DxilFolder.empty() ? PathFromUTF8(service->m_DXCPath).parent_path() : PathFromUTF8(desc.m_DxilFolder);
 
 		if (!signerFolder.empty())
 		{
@@ -1066,7 +1066,7 @@ namespace material
 			jobs::Wait(*service->m_Jobs, service->m_Pending);
 		}
 
-		DxcLibraryUnload(service->m_Library);
+		DXCLibraryUnload(service->m_Library);
 
 		if (service->m_OwnsWorkDirectory && !service->m_WorkDirectory.empty())
 		{
@@ -1077,9 +1077,9 @@ namespace material
 		delete service;
 	}
 
-	const std::string& DxcPath(const material::ShaderService& service)
+	const std::string& DXCPath(const material::ShaderService& service)
 	{
-		return service.m_DxcPath;
+		return service.m_DXCPath;
 	}
 
 	bool IsInProcess(const material::ShaderService& service, std::string* reason)
@@ -1094,10 +1094,10 @@ namespace material
 
 	u32 InProcessInstanceCount(const material::ShaderService& service)
 	{
-		return service.m_Library ? DxcInstanceCount(*service.m_Library) : 0;
+		return service.m_Library ? DXCInstanceCount(*service.m_Library) : 0;
 	}
 
-	double MeasureDxcStartup(const std::string& dxcPath)
+	double MeasureDXCStartup(const std::string& dxcPath)
 	{
 		if (dxcPath.empty())
 		{
@@ -1133,12 +1133,12 @@ namespace material
 	{
 		// The key is the chain of every input: DXC identity, how it is called (in process or as a child), target, the DXIL
 		// signer, profile, entry point and the HLSL text (XXH3, seeded with the previous hash).
-		u64 hash = core::HashBytes64(service.m_DxcIdentity.data(), service.m_DxcIdentity.size());
+		u64 hash = core::HashBytes64(service.m_DXCIdentity.data(), service.m_DXCIdentity.size());
 		const u8 isInProcess = service.m_Library != nullptr ? 1 : 0;
 		hash = core::HashBytes64(&isInProcess, 1, hash);
 
 		// Version the fallback separately from DXC and from older empty-DXC cache keys.
-		if (service.m_DxcPath.empty() && r.m_Target == material::ShaderTarget::SPIRV && material::IsGlslangBuilt())
+		if (service.m_DXCPath.empty() && r.m_Target == material::ShaderTarget::SPIRV && material::IsGlslangBuilt())
 		{
 			constexpr char identity[] = "glslang-15.4.0-vulkan1.1-combined-v1";
 			hash = core::HashBytes64(identity, sizeof(identity) - 1, hash);

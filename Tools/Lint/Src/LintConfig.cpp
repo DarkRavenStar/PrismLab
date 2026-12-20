@@ -205,38 +205,38 @@ namespace prismlint
 		}
 
 		// Python's repr of a parsed value, for "must be a ..., not <value>" messages.
-		std::string Describe(const TomlValue& value)
+		std::string Describe(const TOMLValue& value)
 		{
 			switch (value.m_Type)
 			{
-			case TomlType::String: return "'" + value.m_String + "'";
-			case TomlType::Integer: return std::to_string(value.m_Integer);
-			case TomlType::Boolean: return value.m_Boolean ? "True" : "False";
-			case TomlType::Array: return "a list of " + std::to_string(value.m_Items.size()) + " items";
-			case TomlType::Table: return "a table";
+			case TOMLType::String: return "'" + value.m_String + "'";
+			case TOMLType::Integer: return std::to_string(value.m_Integer);
+			case TOMLType::Boolean: return value.m_Boolean ? "True" : "False";
+			case TOMLType::Array: return "a list of " + std::to_string(value.m_Items.size()) + " items";
+			case TOMLType::Table: return "a table";
 			}
 
 			return "a value";
 		}
 
-		bool IsStringList(const TomlValue& value)
+		bool IsStringList(const TOMLValue& value)
 		{
-			return value.m_Type == TomlType::Array &&
+			return value.m_Type == TOMLType::Array &&
 				std::all_of
 				(
 					   value.m_Items.begin(),
 					   value.m_Items.end(),
-					   [](const TomlValue& item) { return item.m_Type == TomlType::String; }
+					   [](const TOMLValue& item) { return item.m_Type == TOMLType::String; }
 				);
 		}
 
-		bool KeyTypeMatches(const TomlValue& value, KeyType keyType)
+		bool KeyTypeMatches(const TOMLValue& value, KeyType keyType)
 		{
 			switch (keyType)
 			{
-			case KeyType::String: return value.m_Type == TomlType::String;
-			case KeyType::Integer: return value.m_Type == TomlType::Integer;
-			case KeyType::Boolean: return value.m_Type == TomlType::Boolean;
+			case KeyType::String: return value.m_Type == TOMLType::String;
+			case KeyType::Integer: return value.m_Type == TOMLType::Integer;
+			case KeyType::Boolean: return value.m_Type == TOMLType::Boolean;
 			case KeyType::Strings: return IsStringList(value);
 			default: return true;
 			}
@@ -256,20 +256,20 @@ namespace prismlint
 		void CheckTable
 		(
 			const std::string& where,
-			const TomlValue& table,
+			const TOMLValue& table,
 			std::span<const KeySpec> keys,
 			std::vector<std::string>& errors
 		);
 
 		// A table of tables (allowed = { "a:F" = { max = 1 } }) or an array of tables (max_uses = [{ ... }]).
-		void CheckNested(const std::string& where, const TomlValue& value, KeyType keyType, std::vector<std::string>& errors)
+		void CheckNested(const std::string& where, const TOMLValue& value, KeyType keyType, std::vector<std::string>& errors)
 		{
 			const bool isMap = keyType == KeyType::AllowanceMap;
 			const std::span<const KeySpec> keys =
 				isMap ? std::span<const KeySpec>(ALLOWANCE_KEYS)
 				: std::span<const KeySpec>(CAP_KEYS);
 
-			if (isMap && value.m_Type == TomlType::Table)
+			if (isMap && value.m_Type == TOMLType::Table)
 			{
 				for (std::size_t i = 0; i < value.m_Items.size(); ++i)
 				{
@@ -279,7 +279,7 @@ namespace prismlint
 				return;
 			}
 
-			if (!isMap && value.m_Type == TomlType::Array)
+			if (!isMap && value.m_Type == TOMLType::Array)
 			{
 				for (std::size_t i = 0; i < value.m_Items.size(); ++i)
 				{
@@ -307,7 +307,7 @@ namespace prismlint
 
 		void CheckUnknownKeys(
 			const std::string& where,
-			const TomlValue& table,
+			const TOMLValue& table,
 			std::span<const KeySpec> keys,
 			std::vector<std::string>& errors
 		)
@@ -343,12 +343,12 @@ namespace prismlint
 
 		void CheckTable(
 			const std::string& where,
-			const TomlValue& table,
+			const TOMLValue& table,
 			std::span<const KeySpec> keys,
 			std::vector<std::string>& errors
 		)
 		{
-			if (table.m_Type != TomlType::Table)
+			if (table.m_Type != TOMLType::Table)
 			{
 				errors.push_back(where + " must be a table");
 
@@ -393,21 +393,21 @@ namespace prismlint
 		}
 
 		// The [[regex_rules]] tables that have a string id (the others already have a schema error).
-		std::vector<const TomlValue*> RegexTables(const TomlValue& document)
+		std::vector<const TOMLValue*> RegexTables(const TOMLValue& document)
 		{
-			std::vector<const TomlValue*> tables;
-			const TomlValue* list = document.Find(REGEX_TABLE);
+			std::vector<const TOMLValue*> tables;
+			const TOMLValue* list = document.Find(REGEX_TABLE);
 
-			if (list == nullptr || list->m_Type != TomlType::Array)
+			if (list == nullptr || list->m_Type != TOMLType::Array)
 			{
 				return tables;
 			}
 
-			for (const TomlValue& rule : list->m_Items)
+			for (const TOMLValue& rule : list->m_Items)
 			{
-				const TomlValue* name = rule.m_Type == TomlType::Table ? rule.Find("id") : nullptr;
+				const TOMLValue* name = rule.m_Type == TOMLType::Table ? rule.Find("id") : nullptr;
 
-				if (name != nullptr && name->m_Type == TomlType::String)
+				if (name != nullptr && name->m_Type == TOMLType::String)
 				{
 					tables.push_back(&rule);
 				}
@@ -416,11 +416,11 @@ namespace prismlint
 			return tables;
 		}
 
-		void CheckRegexNames(const TomlValue& document, std::vector<std::string>& errors)
+		void CheckRegexNames(const TOMLValue& document, std::vector<std::string>& errors)
 		{
 			std::vector<std::string> seen;
 
-			for (const TomlValue* rule : RegexTables(document))
+			for (const TOMLValue* rule : RegexTables(document))
 			{
 				const std::string& name = rule->Find("id")->m_String;
 
@@ -439,14 +439,14 @@ namespace prismlint
 
 		void CheckFoldersOf(
 			const std::string& where,
-			const TomlValue& table,
+			const TOMLValue& table,
 			const std::filesystem::path& root,
 			std::vector<std::string>& errors
 		)
 		{
 			for (std::string_view key : FOLDER_KEYS)
 			{
-				const TomlValue* folders = table.Find(key);
+				const TOMLValue* folders = table.Find(key);
 
 				for (std::size_t i = 0; folders != nullptr && i < folders->m_Items.size(); ++i)
 				{
@@ -463,7 +463,7 @@ namespace prismlint
 			}
 		}
 
-		void CheckFolders(const TomlValue& document, const std::filesystem::path& root, std::vector<std::string>& errors)
+		void CheckFolders(const TOMLValue& document, const std::filesystem::path& root, std::vector<std::string>& errors)
 		{
 			for (std::size_t i = 0; i < document.m_Items.size(); ++i)
 			{
@@ -473,18 +473,18 @@ namespace prismlint
 				}
 			}
 
-			for (const TomlValue* rule : RegexTables(document))
+			for (const TOMLValue* rule : RegexTables(document))
 			{
 				CheckFoldersOf("regex_rules '" + rule->Find("id")->m_String + "'", *rule, root, errors);
 			}
 		}
 
 		// [[regex_rules]]: every entry is a rule table.
-		void CheckListOfTables(const TableSpec* spec, const TomlValue& value, std::vector<std::string>& errors)
+		void CheckListOfTables(const TableSpec* spec, const TOMLValue& value, std::vector<std::string>& errors)
 		{
 			const std::string where(spec->m_Name);
 
-			if (value.m_Type != TomlType::Array)
+			if (value.m_Type != TOMLType::Array)
 			{
 				errors.push_back(where + " must be an array of tables");
 
@@ -497,7 +497,7 @@ namespace prismlint
 			}
 		}
 
-		void CheckTables(const TomlValue& document, bool requiresEveryTable, std::vector<std::string>& errors)
+		void CheckTables(const TOMLValue& document, bool requiresEveryTable, std::vector<std::string>& errors)
 		{
 			std::vector<std::string> known;
 
@@ -525,7 +525,7 @@ namespace prismlint
 			for (std::size_t i = 0; i < document.m_Items.size(); ++i)
 			{
 				const TableSpec* spec = FindTableSpec(document.m_Keys[i]);
-				const TomlValue& value = document.m_Items[i];
+				const TOMLValue& value = document.m_Items[i];
 
 				if (spec != nullptr && spec->m_IsList)
 				{
@@ -538,10 +538,10 @@ namespace prismlint
 			}
 		}
 
-		std::vector<std::string> ReadStrings(const TomlValue& table, std::string_view key)
+		std::vector<std::string> ReadStrings(const TOMLValue& table, std::string_view key)
 		{
 			std::vector<std::string> out;
-			const TomlValue* list = table.Find(key);
+			const TOMLValue* list = table.Find(key);
 
 			for (std::size_t i = 0; list != nullptr && i < list->m_Items.size(); ++i)
 			{
@@ -551,31 +551,31 @@ namespace prismlint
 			return out;
 		}
 
-		std::string ReadString(const TomlValue& table, std::string_view key)
+		std::string ReadString(const TOMLValue& table, std::string_view key)
 		{
-			const TomlValue* value = table.Find(key);
+			const TOMLValue* value = table.Find(key);
 
 			return value != nullptr ? value->m_String : std::string();
 		}
 
-		i64 ReadInteger(const TomlValue& table, std::string_view key, i64 fallback)
+		i64 ReadInteger(const TOMLValue& table, std::string_view key, i64 fallback)
 		{
-			const TomlValue* value = table.Find(key);
+			const TOMLValue* value = table.Find(key);
 
 			return value != nullptr ? value->m_Integer : fallback;
 		}
 
-		bool ReadBoolean(const TomlValue& table, std::string_view key, bool fallback)
+		bool ReadBoolean(const TOMLValue& table, std::string_view key, bool fallback)
 		{
-			const TomlValue* value = table.Find(key);
+			const TOMLValue* value = table.Find(key);
 
 			return value != nullptr ? value->m_Boolean : fallback;
 		}
 
 		// Sets the switch of a rule table and returns the table (nullptr when the document has none).
-		const TomlValue* ReadSwitch(const TomlValue& document, std::string_view name, RuleSwitch& rule)
+		const TOMLValue* ReadSwitch(const TOMLValue& document, std::string_view name, RuleSwitch& rule)
 		{
-			const TomlValue* table = document.Find(name);
+			const TOMLValue* table = document.Find(name);
 			rule.m_IsPresent = table != nullptr;
 			rule.m_IsEnabled = table == nullptr || ReadBoolean(*table, "enabled", true);
 
@@ -583,10 +583,10 @@ namespace prismlint
 		}
 
 		// "path:name" = { max = n } rows; the key splits at its first ':' (a path has none, a name may hold ::).
-		std::vector<Allowance> ReadAllowances(const TomlValue& table)
+		std::vector<Allowance> ReadAllowances(const TOMLValue& table)
 		{
 			std::vector<Allowance> out;
-			const TomlValue* allowed = table.Find("allowed");
+			const TOMLValue* allowed = table.Find("allowed");
 
 			for (std::size_t i = 0; allowed != nullptr && i < allowed->m_Items.size(); ++i)
 			{
@@ -602,9 +602,9 @@ namespace prismlint
 			return out;
 		}
 
-		void ReadAcronyms(const TomlValue& document, AcronymRule& rule)
+		void ReadAcronyms(const TOMLValue& document, AcronymRule& rule)
 		{
-			const TomlValue* table = ReadSwitch(document, RULE_ACRONYMS, rule);
+			const TOMLValue* table = ReadSwitch(document, RULE_ACRONYMS, rule);
 
 			if (table == nullptr)
 			{
@@ -619,9 +619,9 @@ namespace prismlint
 			rule.m_ChecksDeclarations = ReadBoolean(*table, "check_declarations", true);
 		}
 
-		void ReadFunctionLength(const TomlValue& document, FunctionLengthRule& rule)
+		void ReadFunctionLength(const TOMLValue& document, FunctionLengthRule& rule)
 		{
-			const TomlValue* table = ReadSwitch(document, RULE_FUNCTION_LENGTH, rule);
+			const TOMLValue* table = ReadSwitch(document, RULE_FUNCTION_LENGTH, rule);
 
 			if (table == nullptr)
 			{
@@ -635,9 +635,9 @@ namespace prismlint
 			rule.m_Baseline = ReadString(*table, "baseline");
 		}
 
-		void ReadHotContainers(const TomlValue& document, HotContainersRule& rule)
+		void ReadHotContainers(const TOMLValue& document, HotContainersRule& rule)
 		{
-			const TomlValue* table = ReadSwitch(document, RULE_HOT_CONTAINERS, rule);
+			const TOMLValue* table = ReadSwitch(document, RULE_HOT_CONTAINERS, rule);
 
 			if (table == nullptr)
 			{
@@ -648,18 +648,18 @@ namespace prismlint
 			rule.m_Suffixes = ReadStrings(*table, "suffixes");
 			rule.m_ExemptParts = ReadStrings(*table, "exempt_parts");
 			rule.m_Banned = ReadStrings(*table, "banned");
-			const TomlValue* caps = table->Find("max_uses");
+			const TOMLValue* caps = table->Find("max_uses");
 
 			for (std::size_t i = 0; caps != nullptr && i < caps->m_Items.size(); ++i)
 			{
-				const TomlValue& row = caps->m_Items[i];
+				const TOMLValue& row = caps->m_Items[i];
 				rule.m_Caps.push_back({ ReadString(row, "path"),
 					ReadString(row, "name"),
 					ReadInteger(row, "count", 0) });
 			}
 		}
 
-		RegexRule ReadRegexRule(const TomlValue& table)
+		RegexRule ReadRegexRule(const TOMLValue& table)
 		{
 			RegexRule rule;
 			rule.m_IsPresent = true;
@@ -677,7 +677,7 @@ namespace prismlint
 		}
 	} // namespace
 
-	std::string ValidateRules(const TomlValue& document, const std::filesystem::path& root, bool requiresEveryTable)
+	std::string ValidateRules(const TOMLValue& document, const std::filesystem::path& root, bool requiresEveryTable)
 	{
 		std::vector<std::string> errors;
 		CheckTables(document, requiresEveryTable, errors);
@@ -691,14 +691,14 @@ namespace prismlint
 		return errors.empty() ? std::string() : "lint_rules.toml: " + JoinNames(errors, "; ");
 	}
 
-	LintConfig BuildConfig(const TomlValue& document)
+	LintConfig BuildConfig(const TOMLValue& document)
 	{
 		LintConfig config;
 		ReadAcronyms(document, config.m_Acronyms);
 		ReadFunctionLength(document, config.m_FunctionLength);
 		ReadHotContainers(document, config.m_HotContainers);
 
-		if (const TomlValue* table = ReadSwitch(document, RULE_HEADER_COMMENT, config.m_HeaderComment))
+		if (const TOMLValue* table = ReadSwitch(document, RULE_HEADER_COMMENT, config.m_HeaderComment))
 		{
 			config.m_HeaderComment.m_Dirs = ReadStrings(*table, "dirs");
 			config.m_HeaderComment.m_Suffixes = ReadStrings(*table, "suffixes");
@@ -706,7 +706,7 @@ namespace prismlint
 			config.m_HeaderComment.m_MaxUses = ReadInteger(*table, "max_uses", 0);
 		}
 
-		if (const TomlValue* table = ReadSwitch(document, RULE_ANONYMOUS_NAMESPACES, config.m_AnonymousNamespaces))
+		if (const TOMLValue* table = ReadSwitch(document, RULE_ANONYMOUS_NAMESPACES, config.m_AnonymousNamespaces))
 		{
 			config.m_AnonymousNamespaces.m_Dirs = ReadStrings(*table, "dirs");
 			config.m_AnonymousNamespaces.m_ExemptParts = ReadStrings(*table, "exempt_parts");
@@ -714,18 +714,18 @@ namespace prismlint
 			config.m_AnonymousNamespaces.m_MaxAllowed = ReadInteger(*table, "max_allowed", 0);
 		}
 
-		if (const TomlValue* table = ReadSwitch(document, RULE_CONTROL_NESTING, config.m_ControlNesting))
+		if (const TOMLValue* table = ReadSwitch(document, RULE_CONTROL_NESTING, config.m_ControlNesting))
 		{
 			config.m_ControlNesting.m_MaxDepth = ReadInteger(*table, "max_depth", 0);
 			config.m_ControlNesting.m_Allowed = ReadAllowances(*table);
 		}
 
-		if (const TomlValue* table = ReadSwitch(document, RULE_LOCAL_TYPES, config.m_LocalTypes))
+		if (const TOMLValue* table = ReadSwitch(document, RULE_LOCAL_TYPES, config.m_LocalTypes))
 		{
 			config.m_LocalTypes.m_Allowed = ReadAllowances(*table);
 		}
 
-		for (const TomlValue* rule : RegexTables(document))
+		for (const TOMLValue* rule : RegexTables(document))
 		{
 			config.m_RegexRules.push_back(ReadRegexRule(*rule));
 		}
@@ -749,9 +749,9 @@ namespace prismlint
 			return false;
 		}
 
-		TomlValue document;
+		TOMLValue document;
 
-		if (!ParseToml(text, document, error))
+		if (!ParseTOML(text, document, error))
 		{
 			error = "lint_rules.toml: " + error;
 

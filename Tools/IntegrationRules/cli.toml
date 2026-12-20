@@ -3,5 +3,5 @@
 name = "no-hand-parsed-flags"
 # An argv element given to any C string comparison (either side), or wrapped in a string_view to be compared.
 pattern = '\b_?str(?:n?cmp|n?icmp|n?casecmp)\s*\([^;]*\bargv\b|\bstring_view\b[^;]*[({=]\s*argv\s*\['
-paths = ["Source/Editor/*", "Source/App/*", "Source/Cli/*"]
+paths = ["Source/Editor/*", "Source/App/*", "Source/CLI/*"]
 message = "declare a reflected option struct and use reflect::ParseCommandLine"

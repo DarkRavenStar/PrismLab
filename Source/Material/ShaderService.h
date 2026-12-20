@@ -2,7 +2,7 @@
 // Asynchronous HLSL -> DXIL / SPIR-V compilation with DXC or glslang, a content-hash shader cache (memory + disk), cancellation
 // of superseded requests and last-known-good results per shader key.
 // USAGE:
-//   material::ShaderServiceDesc desc { .m_CacheDirectory = "<user cache folder>/shaders" };   // m_DxcPath empty: FindDxc()
+//   material::ShaderServiceDesc desc { .m_CacheDirectory = "<user cache folder>/shaders" };   // m_DXCPath empty: FindDXC()
 //   material::ShaderService* service = material::ShaderServiceCreate(desc, &jobSystem);
 //   const material::ShaderKey key = { .m_Material = materialId };
 //   material::SubmitShader(*service, { .m_Key = key, .m_Hlsl = text, .m_Target = material::ShaderTarget::SPIRV });
@@ -100,7 +100,7 @@ namespace material
 		std::string m_CacheDirectory{};
 
 		META_PROPERTY(tooltip = "Path of dxc, empty = search for it")
-		std::string m_DxcPath{}; // empty: FindDxc()
+		std::string m_DXCPath{}; // empty: FindDXC()
 
 		META_PROPERTY
 		(
@@ -122,7 +122,7 @@ namespace material
 
 	// DXC location: $PRISMLAB_DXC, $VULKAN_SDK/Bin/dxc(.exe), PATH. No install folder is searched: the Vulkan SDK installer sets VULKAN_SDK.
 	// Empty when none is found (SPIR-V falls back to glslang if built; DXIL compiles fail).
-	std::string FindDxc();
+	std::string FindDXC();
 
 	// Folder with the Windows SDK's dxil.dll, which signs DXIL (the Vulkan SDK's dxc has none, and Direct3D 12 rejects unsigned DXIL).
 	// Looks at $WindowsSdkDir, then the Windows Kits install root in the registry, then Program Files (x86). Empty when not found
@@ -140,7 +140,7 @@ namespace material
 	void SetPackagedShaderReader(ShaderService& service, PackagedShaderReader reader);
 
 	// The returned reference is owned by the service and expires when it is destroyed.
-	const std::string& DxcPath(const ShaderService& service);
+	const std::string& DXCPath(const ShaderService& service);
 
 	// True when this service compiles in this process (m_UseInProcessCompiler was set and the library loaded); an explanation
 	// in `reason` (optional) when it was asked for and could not be loaded.
@@ -152,7 +152,7 @@ namespace material
 
 	// Wall time of `dxc -?` (process start, library load, print help, exit) in milliseconds; negative when it cannot run.
 	// Splits a child-process compile into start-up cost and compile time (benchmark).
-	double MeasureDxcStartup(const std::string& dxcPath);
+	double MeasureDXCStartup(const std::string& dxcPath);
 
 	// Content hash of everything that determines the output: the compiler identity, in process or child process,
 	// target, for DXIL the signing dxil.dll (size and time; the one in m_DxilFolder, else beside dxc), profile, entry, HLSL.

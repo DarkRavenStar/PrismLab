@@ -217,7 +217,7 @@ namespace render
 
 // [naming.full] Name the thing, not the role you gave it today.
 // Checked by: review.
-enum class UiColor : u8
+enum class UIColor : u8
 {
     BACKGROUND,
     TEXT,

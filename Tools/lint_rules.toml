@@ -12,14 +12,19 @@
 # Baselines only shrink: a violation they do not list fails; a row that is fixed is a note asking to drop it.
 
 # Acronyms keep their capitals in PascalCase names: UIPanel, not UiPanel; GPUBuffer, not GpuBuffer.
-# Checked: PascalCase file names, and PascalCase type / namespace / alias / function declarations. Not checked: camelCase
-# locals and members (uiScale), ALL_CAPS macros, text in comments and strings.
+# Checked: PascalCase file names and folder names, and PascalCase type / namespace / alias / function declarations. Not checked:
+# camelCase locals and members (uiScale), ALL_CAPS macros, text in comments and strings.
+# A folder name is checked like a file name (Source/CLI, not Source/Cli) and reported once, with the first file below it;
+# check_filenames = false turns off both. The folders and files of scan_dirs are read whatever their suffix.
 [acronyms]
+# SPIRV to LLDB: the acronyms added for the file, folder and name check (DXC, GDB, KTX, LLDB, TOML, ...)
 preferred = ["UI", "IBL", "IR", "ID", "IO", "GPU", "CPU", "PBR", "HLSL", "MSDF", "SDL", "LOD", "SRGB", "HDR", "RGB", "RGBA", "BRDF", "SIMD",
-             "API", "DPI", "UTF", "EXR", "PNG", "JSON", "XML", "CLI"]
+             "API", "DPI", "UTF", "EXR", "PNG", "JSON", "XML", "CLI", "SPIRV", "KTX", "ASTC", "SSE", "NEON", "DOD", "VK", "OHOS",
+             "MSAA", "UV", "OS", "URL", "CI", "TSV", "TOML", "CSV", "DXC", "GDB", "LLDB"]
 check_filenames = true
 check_declarations = true
-scan_dirs = ["Source", "Tests", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Metagen/Src", "Tools/Lint/Src"]
+# Docs and Cmake added to the scanned folders
+scan_dirs = ["Source", "Tests", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Metagen/Src", "Tools/Lint/Src", "Docs", "Cmake"]
 exempt_parts = ["ThirdParty", "Golden", "Malformed"]
 baseline = "Tools/acronym_baseline.tsv"
 
@@ -59,7 +64,7 @@ max_uses = [
     { path = "Source/Jobs/JobSystem.cpp", name = "mutex", count = 9, reason = "lane and sleep-state locks of the job system, taken only on the slow paths (queues are try-lock spin locks)" },
     { path = "Source/Jobs/JobSystemTypes.h", name = "mutex", count = 5, reason = "the lane, sleep-state and wait-list lock members of the job system" },
     { path = "Source/Editor/EditorHost.cpp", name = "mutex", count = 5, reason = "the file dialog and background-result hand-off from SDL callback threads, once per user action" },
-    { path = "Source/Material/DxcInProcess.cpp", name = "mutex", count = 3, reason = "one lock around the loaded DXC library, taken per shader compile" },
+    { path = "Source/Material/DXCInProcess.cpp", name = "mutex", count = 3, reason = "one lock around the loaded DXC library, taken per shader compile" },
     { path = "Source/Material/ShaderService.cpp", name = "mutex", count = 11, reason = "the shader service queue and cache lock, taken per shader request, not per frame" },
     { path = "Source/Material/ShaderService.cpp", name = "shared_ptr", count = 3, reason = "shared cancel flag and shared blob between the caller and the compile job" },
 ]

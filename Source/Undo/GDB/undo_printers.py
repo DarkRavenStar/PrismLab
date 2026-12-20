@@ -1,11 +1,11 @@
-"""Source/Undo/Gdb/undo_printers.py: GDB pretty-printers for the undo tree (undo::UndoHistory, UndoStep, UndoChange).
+"""Source/Undo/GDB/undo_printers.py: GDB pretty-printers for the undo tree (undo::UndoHistory, UndoStep, UndoChange).
 
 The same rows as Source/Undo/undo.natvis, for GDB (Linux, MinGW, the VS Code cppdbg adapter with gdb).
 
 Load it once per session:
-    (gdb) source Source/Undo/Gdb/undo_printers.py
+    (gdb) source Source/Undo/GDB/undo_printers.py
 or in .vscode/launch.json of a gdb configuration:
-    "setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/Gdb/undo_printers.py" }]
+    "setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/GDB/undo_printers.py" }]
 
 Then `print history` shows "current 4, saved 0, 5 steps, 4 changes" and expands to [steps] and [changes], each change with
 its old and new value typed when the payload is a builtin (bool, integers, f32, f64, enums, text).

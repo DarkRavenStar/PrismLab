@@ -249,7 +249,7 @@ namespace
 		std::printf("material preview, 1 and %u samples\n", MULTISAMPLE_COUNT);
 		rg::ShaderBlobs blobs;
 
-		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs))
+		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSPIRVShaders(device), blobs))
 		{
 			ReportMissingShaderBlobs();
 

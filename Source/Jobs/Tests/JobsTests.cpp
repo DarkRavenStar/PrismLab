@@ -3787,7 +3787,7 @@ TEST_CASE("JobsFiberWaitWithAnOpenScratchScopeDoesNotPark")
 }
 #endif
 
-// The job system is a public record: its queue rows can be read the way jobs.natvis and Gdb/jobs_printers.py read
+// The job system is a public record: its queue rows can be read the way jobs.natvis and GDB/jobs_printers.py read
 // them. The one worker is held in a job, so the jobs submitted next stay in the creating thread's deque (queue 0): its
 // live range [m_Top, m_Bottom) holds them, oldest first, and each JobSlot's words read back as the submitted Job.
 TEST_CASE("JobsQueueRowsShowQueuedJobs")

@@ -1,9 +1,9 @@
-// Source/Render/TextureKtx2Writer.cpp
-// See TextureKtx2Writer.h. Layout of the file (KTX 2.0 specification, section "File structure"): identifier (12 bytes), header
+// Source/Render/TextureKTX2Writer.cpp
+// See TextureKTX2Writer.h. Layout of the file (KTX 2.0 specification, section "File structure"): identifier (12 bytes), header
 // (68 bytes), level index (24 bytes per level), data format descriptor, key/value data, then the level data from the smallest
 // level to the base level, each level aligned to lcm(texel block size, 4).
 
-#include "TextureKtx2Writer.h"
+#include "TextureKTX2Writer.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -57,13 +57,13 @@ namespace
 	}
 
 	// The key/value pairs as KTX key/value data (malloc'd, the caller frees); empty when there are none.
-	bool SerializeKeyValues(const std::vector<render::Ktx2KeyValue>& keyValues, u32& keyValueBytes, u8*& keyValueData)
+	bool SerializeKeyValues(const std::vector<render::KTX2KeyValue>& keyValues, u32& keyValueBytes, u8*& keyValueData)
 	{
 		ktxHashList list;
 		ktxHashList_Construct(&list);
 		bool ok = true;
 
-		for (const render::Ktx2KeyValue& pair : keyValues)
+		for (const render::KTX2KeyValue& pair : keyValues)
 		{
 			ok = ok &&
 				ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value) == KTX_SUCCESS;
@@ -82,13 +82,13 @@ namespace
 
 namespace render
 {
-	bool WriteKtx2(
+	bool WriteKTX2(
 		u32 vkFormat,
 		u32 width,
 		u32 height,
-		const std::vector<Ktx2Level>& levels,
+		const std::vector<KTX2Level>& levels,
 		u32 blockBytes,
-		const std::vector<Ktx2KeyValue>& keyValues,
+		const std::vector<KTX2KeyValue>& keyValues,
 		std::vector<u8>& bytes
 	)
 	{

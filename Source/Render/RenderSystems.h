@@ -8,7 +8,7 @@
 // Result contract: for any worker count (0 = inline) and any steal seed the output is byte-equal to the serial reference
 // functions of Cull.h (CullInstances, BuildDrawItems, SortDrawItems), which stay as the reference the tests compare with.
 // Who calls it: render::RenderScene (Renderer.cpp), the stress panel (Editor/StressPanel.cpp), the render tool and the
-// benchmark Source/Render/Bench/DodParallelBench.cpp.
+// benchmark Source/Render/Bench/DODParallelBench.cpp.
 
 #pragma once
 

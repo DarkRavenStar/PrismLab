@@ -20,7 +20,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 
-option(PRISMLAB_BUILD_APPS "Build Source/Editor and Source/Cli" ON)
+option(PRISMLAB_BUILD_APPS "Build Source/Editor and Source/CLI" ON)
 option(PRISMLAB_BUILD_TESTS "Build tests" ON)
 
 enable_testing()

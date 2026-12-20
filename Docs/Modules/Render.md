@@ -29,7 +29,7 @@ render::Device device;
 render::CreateDevice(device, {});                       // native Vulkan when the probe passes, else SDL GPU
 render::ShaderBlobs blobs;
 // Tools/compile_shaders.py writes the blobs into this folder, next to the executable.
-render::LoadShaderBlobs("<exe folder>/shaders", render::UsesSpirvShaders(device), blobs);
+render::LoadShaderBlobs("<exe folder>/shaders", render::UsesSPIRVShaders(device), blobs);
 render::MaterialPreview preview;
 render::CreateMaterialPreview(preview, device, blobs, 256, { .m_Jobs = &jobSystem });
 render::SetPreviewShape(preview, render::MeshShape::SPHERE);
@@ -694,7 +694,7 @@ Entry points are declared in the HLSL header as `// shader: VSMain vs`.
 GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGPU`, `MaterialGPU`, `CullRecordGPU`, `MeshRecordGPU` in [RenderTables.h](../../Source/Render/RenderTables.h), `DrawIndexedArguments` in [Device.h](../../Source/Render/Device.h)) are written by metagen to `GpuStructs.generated.hlsli` in the build folder, and `Forward.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `compile_shaders.py --include-dir`).
 Shader members keep the C++ names (`instance.m_Row0`).
 One reader, [ShaderBlobs.h](../../Source/Render/ShaderBlobs.h) (`ReadShaderBlob`, `ReadShaderBlobForBackend`), loads every compiled blob for the renderer, culler, particles, model viewer and text.
-Each of them reads only the format the device's backend takes (`UsesSpirvShaders`); the forward renderer passes that to `LoadShaderBlobs`.
+Each of them reads only the format the device's backend takes (`UsesSPIRVShaders`); the forward renderer passes that to `LoadShaderBlobs`.
 `Forward.hlsl` is the fixed shader, used when no compiled material is bound.
 
 ### Two tiers: precompiled shaders and graphs compiled on the device
@@ -1306,7 +1306,7 @@ All encoding goes through [TextureEncoders.cpp](../../Source/Render/TextureEncod
 The cache is one `.ktx2` file per image and settings.
 Its name is a 64-bit hash of the pixels, size, role, format and quality.
 So a changed image or setting is a different file, and nothing is ever stale.
-The file is a standard KTX2 container read by libktx and written by `TextureKtx2Writer.cpp`, so a texture viewer opens it.
+The file is a standard KTX2 container read by libktx and written by `TextureKTX2Writer.cpp`, so a texture viewer opens it.
 The image role and the cache key are stored as key/value entries (see [TextureCache.h](../../Source/Render/TextureCache.h)).
 A truncated or inconsistent file is rejected and the image is compressed again.
 The device probe is `Capabilities::m_SupportsBC7 / Bc5 / Bc4 / Astc4x4`, filled in `CreateDevice` by both backends (SDL GPU asks `SDL_GPUTextureSupportsFormat`).

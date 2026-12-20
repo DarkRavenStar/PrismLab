@@ -14,7 +14,7 @@ The layers, lowest first, with the page of each:
 - Layer 3: [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress). Pages: [Source/Reflect](Modules/Reflect.md), [Tools/Metagen](Metagen/README.md), [Source/Undo](Modules/Undo.md), [Source/Compression](Modules/Compress.md).
 - Layer 4: [graph](#graph), [ui](#ui). Pages: [Source/Graph](Modules/Graph.md), [Source/UI](Modules/UI.md).
 - Layer 5 and 6: [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene). Pages: [Source/Render](Modules/Render.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md).
-- Layer 7: [the applications](#the-applications). Pages: [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli).
+- Layer 7: [the applications](#the-applications). Pages: [Source/Editor](../Source/Editor), [Source/CLI](../Source/CLI).
 
 The rules every layer follows: data in public structs, behaviour in free functions, generational handles instead of pointers between systems, no exceptions in core code, explicit error values, and no globals: the application creates each service once and passes it down.
 
@@ -189,7 +189,7 @@ The GPU half is one device API over two backends: native Vulkan 1.3 and SDL GPU 
 render::Device device;
 render::CreateDevice(device, {});                        // native Vulkan when its probe passes, else SDL GPU
 render::ShaderBlobs blobs;
-render::LoadShaderBlobs("<program folder>/shaders", render::UsesSpirvShaders(device), blobs);
+render::LoadShaderBlobs("<program folder>/shaders", render::UsesSPIRVShaders(device), blobs);
 render::MaterialPreview preview;
 render::RenderContext renderContext{ .m_Jobs = &jobSystem };   // the application's job system
 render::CreateMaterialPreview(preview, device, blobs, 256, renderContext);
@@ -242,6 +242,6 @@ Read: [Scene module page](Modules/Scene.md), [Docs/Benchmarks/Scene.md](Benchmar
 
 ## The applications
 
-`Source/Editor` creates the services (one job system and one reflection registry), passes them down in an `app::EngineContext` (`Source/App`, layer 0), and owns the main loop; `Source/Cli` is a one-shot tool that builds only a reflection registry.
+`Source/Editor` creates the services (one job system and one reflection registry), passes them down in an `app::EngineContext` (`Source/App`, layer 0), and owns the main loop; `Source/CLI` is a one-shot tool that builds only a reflection registry.
 Nothing below them knows about them.
 [ARCHITECTURE.md](ARCHITECTURE.md#adding-a-system) explains how to add a system that fits this structure, and its [map of the main systems](ARCHITECTURE.md#map-of-the-main-systems) says in a paragraph each how jobs, reflection, undo, the frame graph, barriers, culling, bindless, material compile, the canvas, MSDF text and texture compression work.

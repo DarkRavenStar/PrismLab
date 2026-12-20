@@ -66,7 +66,7 @@ namespace
 		}
 	}
 
-	float AstcQualityValue(render::CompressionQuality quality)
+	float ASTCQualityValue(render::CompressionQuality quality)
 	{
 		switch (quality)
 		{
@@ -79,7 +79,7 @@ namespace
 	}
 
 	// Channel selection fed to astcenc: normals keep x and y (blue 0, alpha 1), one-channel images spread red over rgb.
-	astcenc_swizzle AstcEncodeSwizzle(render::TextureRole role)
+	astcenc_swizzle ASTCEncodeSwizzle(render::TextureRole role)
 	{
 		switch (role)
 		{
@@ -112,7 +112,7 @@ namespace
 		};
 	}
 
-	bool MakeAstcConfig(astcenc_config& config, render::TextureRole role, bool isSrgb, render::CompressionQuality quality)
+	bool MakeASTCConfig(astcenc_config& config, render::TextureRole role, bool isSrgb, render::CompressionQuality quality)
 	{
 		const astcenc_profile profile = isSrgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR;
 		const astcenc_error status = astcenc_config_init
@@ -121,7 +121,7 @@ namespace
 			render::BLOCK_DIMENSION,
 			render::BLOCK_DIMENSION,
 			1,
-			AstcQualityValue(quality),
+			ASTCQualityValue(quality),
 			0,
 			&config
 		);
@@ -163,7 +163,7 @@ namespace
 		}
 	}
 
-	bool EncodeAstcRows(
+	bool EncodeASTCRows(
 		astcenc_context*& slotContext,
 		render::TextureRole role,
 		bool isSrgb,
@@ -181,7 +181,7 @@ namespace
 		{
 			astcenc_config config;
 
-			if (!MakeAstcConfig(config, role, isSrgb, quality))
+			if (!MakeASTCConfig(config, role, isSrgb, quality))
 			{
 				return false;
 			}
@@ -216,7 +216,7 @@ namespace
 			.data = &slice,
 		};
 
-		const astcenc_swizzle swizzle = AstcEncodeSwizzle(role);
+		const astcenc_swizzle swizzle = ASTCEncodeSwizzle(role);
 		const u32 blocksPerRow = (width + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
 		const size_t outputBytes = static_cast<size_t>(blocksPerRow) * blockRowCount * ASTC_BLOCK_BYTES;
 		const astcenc_error status = astcenc_compress_image(context, &image, &swizzle, output, outputBytes, 0);
@@ -229,11 +229,11 @@ namespace
 		return status == ASTCENC_SUCCESS;
 	}
 
-	bool DecodeAstc(render::TextureRole role, bool isSrgb, const u8* data, u64 size, u32 width, u32 height, u8* rgba)
+	bool DecodeASTC(render::TextureRole role, bool isSrgb, const u8* data, u64 size, u32 width, u32 height, u8* rgba)
 	{
 		astcenc_config config;
 
-		if (!MakeAstcConfig(config, role, isSrgb, render::CompressionQuality::FAST))
+		if (!MakeASTCConfig(config, role, isSrgb, render::CompressionQuality::FAST))
 		{
 			return false;
 		}
@@ -435,7 +435,7 @@ namespace render
 
 		if (format == TextureFormat::ASTC_4X4 || format == TextureFormat::ASTC_4X4_SRGB)
 		{
-			return EncodeAstcRows
+			return EncodeASTCRows
 			(
 				contexts.m_Astc[slot],
 				role,
@@ -485,7 +485,7 @@ namespace render
 
 		if (format == TextureFormat::ASTC_4X4 || format == TextureFormat::ASTC_4X4_SRGB)
 		{
-			return DecodeAstc(role, isSrgb, data, size, width, height, rgba);
+			return DecodeASTC(role, isSrgb, data, size, width, height, rgba);
 		}
 
 		EnsureEncodersInitialized();

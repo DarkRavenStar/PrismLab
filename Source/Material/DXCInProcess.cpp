@@ -1,7 +1,7 @@
-// Source/Material/DxcInProcess.cpp
-// In-process DXC (see DxcInProcess.h).
+// Source/Material/DXCInProcess.cpp
+// In-process DXC (see DXCInProcess.h).
 
-#include "Material/DxcInProcess.h"
+#include "Material/DXCInProcess.h"
 
 #include "Material/ShaderService.h"
 
@@ -71,7 +71,7 @@ namespace
 		{ 0xAC, 0x58, 0x0D, 0x98, 0x9C, 0x3A, 0x01, 0x02 },
 	};
 
-	using DxcCreateInstanceFunction = HRESULT(__stdcall*)(REFCLSID, REFIID, LPVOID*);
+	using DXCCreateInstanceFunction = HRESULT(__stdcall*)(REFCLSID, REFIID, LPVOID*);
 
 	// Minimal owner of one COM reference (no ATL here).
 	template <typename Interface>
@@ -112,23 +112,23 @@ namespace
 
 namespace material
 {
-	struct DxcLibrary
+	struct DXCLibrary
 	{
 		HMODULE m_Module = nullptr;
 		HMODULE m_DxilModule = nullptr; // the signing dxil.dll preloaded by path, or null
-		DxcCreateInstanceFunction m_CreateInstance = nullptr;
+		DXCCreateInstanceFunction m_CreateInstance = nullptr;
 		std::mutex m_Mutex;
 		// one per calling thread: DXC objects are created and used on one thread
 		std::vector<std::pair<DWORD, IDxcCompiler3*>> m_Compilers;
 		std::atomic<u32> m_InstanceCount = 0;
 	};
 
-	bool IsDxcLibraryBuilt()
+	bool IsDXCLibraryBuilt()
 	{
 		return true;
 	}
 
-	DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error)
+	DXCLibrary* DXCLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error)
 	{
 		HMODULE dxilModule = nullptr;
 
@@ -195,15 +195,15 @@ namespace material
 			return nullptr;
 		}
 
-		DxcLibrary* library = new DxcLibrary();
+		DXCLibrary* library = new DXCLibrary();
 		library->m_Module = module;
 		library->m_DxilModule = dxilModule;
-		library->m_CreateInstance = reinterpret_cast<DxcCreateInstanceFunction>(reinterpret_cast<void*>(create));
+		library->m_CreateInstance = reinterpret_cast<DXCCreateInstanceFunction>(reinterpret_cast<void*>(create));
 
 		return library;
 	}
 
-	void DxcLibraryUnload(DxcLibrary* library)
+	void DXCLibraryUnload(DXCLibrary* library)
 	{
 		if (!library)
 		{
@@ -225,7 +225,7 @@ namespace material
 		delete library;
 	}
 
-	u32 DxcInstanceCount(const DxcLibrary& library)
+	u32 DXCInstanceCount(const DXCLibrary& library)
 	{
 		return library.m_InstanceCount.load();
 	}
@@ -233,7 +233,7 @@ namespace material
 	// The compiler of this thread: created on its first compile, kept for the thread's later ones. DXC documents
 	// DxcCreateInstance as thread-safe and its objects as not, to be used on the thread that made them; a job-system blocking
 	// thread lives as long as the system, so each keeps one instance and never shares it. Null when it cannot be created.
-	static IDxcCompiler3* AcquireThreadCompiler(DxcLibrary& library)
+	static IDxcCompiler3* AcquireThreadCompiler(DXCLibrary& library)
 	{
 		const DWORD threadId = GetCurrentThreadId();
 		IDxcCompiler3* compiler = nullptr;
@@ -267,7 +267,7 @@ namespace material
 	}
 
 	// Moves the errors and the object blob of a finished compile into `output`.
-	static void ReadDxcResult(IDxcResult& result, DxcCompileOutput& output)
+	static void ReadDXCResult(IDxcResult& result, DXCCompileOutput& output)
 	{
 		ComReference<IDxcBlobUtf8> errors;
 
@@ -314,9 +314,9 @@ namespace material
 		}
 	}
 
-	DxcCompileOutput DxcCompileInProcess(DxcLibrary& library, const ShaderRequest& request)
+	DXCCompileOutput DXCCompileInProcess(DXCLibrary& library, const ShaderRequest& request)
 	{
-		DxcCompileOutput output;
+		DXCCompileOutput output;
 		IDxcCompiler3* compiler = AcquireThreadCompiler(library);
 
 		if (!compiler)
@@ -373,7 +373,7 @@ namespace material
 		}
 		else
 		{
-			ReadDxcResult(*result.m_Pointer, output);
+			ReadDXCResult(*result.m_Pointer, output);
 		}
 
 		return output;
@@ -384,15 +384,15 @@ namespace material
 
 namespace material
 {
-	struct DxcLibrary
+	struct DXCLibrary
 	{};
 
-	bool IsDxcLibraryBuilt()
+	bool IsDXCLibraryBuilt()
 	{
 		return false;
 	}
 
-	DxcLibrary* DxcLibraryLoad(const std::string&, const std::string&, std::string* error)
+	DXCLibrary* DXCLibraryLoad(const std::string&, const std::string&, std::string* error)
 	{
 		if (error)
 		{
@@ -402,17 +402,17 @@ namespace material
 		return nullptr;
 	}
 
-	void DxcLibraryUnload(DxcLibrary*) {}
+	void DXCLibraryUnload(DXCLibrary*) {}
 
-	DxcCompileOutput DxcCompileInProcess(DxcLibrary&, const ShaderRequest&)
+	DXCCompileOutput DXCCompileInProcess(DXCLibrary&, const ShaderRequest&)
 	{
-		DxcCompileOutput output;
+		DXCCompileOutput output;
 		output.m_Message = "this build has no in-process DXC";
 
 		return output;
 	}
 
-	u32 DxcInstanceCount(const DxcLibrary&)
+	u32 DXCInstanceCount(const DXCLibrary&)
 	{
 		return 0;
 	}

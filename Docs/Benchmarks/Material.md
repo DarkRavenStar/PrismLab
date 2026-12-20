@@ -9,8 +9,8 @@ It records the measurements behind the default, which is in-process.
 prismlab_material_dxc_bench [--repeat N] [--batch K]
 ```
 
-Source: [Bench/DxcBench.cpp](../../Source/Material/Bench/DxcBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)), at commit 3c9d855 of this repository.
-The two paths: [DxcInProcess.cpp](../../Source/Material/DxcInProcess.cpp) and `RunCompileJob` in [ShaderService.cpp](../../Source/Material/ShaderService.cpp).
+Source: [Bench/DXCBench.cpp](../../Source/Material/Bench/DXCBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)), at commit 3c9d855 of this repository.
+The two paths: [DXCInProcess.cpp](../../Source/Material/DXCInProcess.cpp) and `RunCompileJob` in [ShaderService.cpp](../../Source/Material/ShaderService.cpp).
 
 Summary of the results below (one machine, one run):
 

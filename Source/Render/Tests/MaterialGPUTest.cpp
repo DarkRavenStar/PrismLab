@@ -2028,7 +2028,7 @@ int main(int argc, char** argv)
 		}
 	}
 
-	if (material::FindDxc().empty())
+	if (material::FindDXC().empty())
 	{
 		// Where the build has to make the shader blobs, a missing DXC is a failure; elsewhere a visible skip.
 		std::printf("%s: DXC not found\n", ARE_SHADER_BLOBS_REQUIRED ? "FAIL" : "SKIP");
@@ -2046,7 +2046,7 @@ int main(int argc, char** argv)
 	char shaderDir[512];
 	render::DefaultShaderDirectory(shaderDir, sizeof shaderDir);
 
-	const bool hasBlobs = render::LoadShaderBlobs(shaderDir, render::UsesSpirvShaders(device), context.m_Blobs);
+	const bool hasBlobs = render::LoadShaderBlobs(shaderDir, render::UsesSPIRVShaders(device), context.m_Blobs);
 
 	if (!hasBlobs)
 	{
@@ -2090,7 +2090,7 @@ int main(int argc, char** argv)
 	(
 		"material golden on %s, DXC %s\n",
 		render::GetBackendName(device),
-		material::DxcPath(*context.m_ShaderService).c_str()
+		material::DXCPath(*context.m_ShaderService).c_str()
 	);
 
 	// A 4 x 4 image with distinct texels, bound to slot 0 of every program (the interpreter gets the same pixels).

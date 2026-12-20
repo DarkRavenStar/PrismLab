@@ -1,5 +1,5 @@
 // Source/Render/TextureCache.cpp
-// Reading (libktx) and writing (TextureKtx2Writer.cpp) the KTX2 cache file; see TextureCache.h for the layout.
+// Reading (libktx) and writing (TextureKTX2Writer.cpp) the KTX2 cache file; see TextureCache.h for the layout.
 
 #include "TextureCache.h"
 
@@ -10,7 +10,7 @@
 
 #include "ktx.h"
 
-#include "TextureKtx2Writer.h"
+#include "TextureKTX2Writer.h"
 
 #include "Core/Hash.h"
 #include "Platform/FileRead.h"
@@ -34,7 +34,7 @@ namespace
 	constexpr u32 VK_FORMAT_ASTC_4X4_UNORM = 157;
 	constexpr u32 VK_FORMAT_ASTC_4X4_SRGB = 158;
 
-	u32 ToVkFormat(render::TextureFormat format)
+	u32 ToVKFormat(render::TextureFormat format)
 	{
 		switch (format)
 		{
@@ -52,7 +52,7 @@ namespace
 	}
 
 	// false for a VkFormat PrismLab never writes.
-	bool FromVkFormat(u32 vkFormat, render::TextureFormat& format)
+	bool FromVKFormat(u32 vkFormat, render::TextureFormat& format)
 	{
 		switch (vkFormat)
 		{
@@ -101,7 +101,7 @@ namespace render
 
 	std::vector<u8> SerializeCompressedTexture(const CompressedTexture& texture, u64 key)
 	{
-		std::vector<Ktx2Level> levels;
+		std::vector<KTX2Level> levels;
 
 		for (const CompressedLevel& source : texture.m_Levels)
 		{
@@ -117,7 +117,7 @@ namespace render
 			keyBytes[i] = static_cast<u8>(key >> (8 * i));
 		}
 
-		const std::vector<Ktx2KeyValue> keyValues =
+		const std::vector<KTX2KeyValue> keyValues =
 		{
 			{
 				.m_Key = ROLE_ENTRY,
@@ -133,9 +133,9 @@ namespace render
 
 		std::vector<u8> bytes;
 
-		if (!WriteKtx2
+		if (!WriteKTX2
 			(
-				ToVkFormat(texture.m_Format),
+				ToVKFormat(texture.m_Format),
 				texture.m_Width,
 				texture.m_Height,
 				levels,
@@ -170,7 +170,7 @@ namespace render
 
 		bool ok = ktx->supercompressionScheme == KTX_SS_NONE && !ktx->isArray && !ktx->isCubemap && ktx->numDimensions == 2 &&
 			ktx->numLayers == 1 && ktx->numFaces == 1 && ktx->baseWidth > 0 && ktx->baseHeight > 0 &&
-			ktx->numLevels == FullMipCount(ktx->baseWidth, ktx->baseHeight) && FromVkFormat(ktx->vkFormat, texture.m_Format);
+			ktx->numLevels == FullMipCount(ktx->baseWidth, ktx->baseHeight) && FromVKFormat(ktx->vkFormat, texture.m_Format);
 
 		void* value = nullptr;
 		u32 valueSize = 0;

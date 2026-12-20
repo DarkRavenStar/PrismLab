@@ -80,7 +80,7 @@ namespace
 		int exponent = 0;
 		const f32 magnitude = std::fabs(value);
 
-		// PackUv clamps to the largest half: a coordinate past it is off by the excess (infinity stays infinite).
+		// PackUV clamps to the largest half: a coordinate past it is off by the excess (infinity stays infinite).
 		if (magnitude > LARGEST_HALF)
 		{
 			return magnitude - LARGEST_HALF;
@@ -92,7 +92,7 @@ namespace
 		return std::fabs(magnitude - std::nearbyint(magnitude / step) * step);
 	}
 
-	void PackUv(const f32* uv, u16 (&packed)[2])
+	void PackUV(const f32* uv, u16 (&packed)[2])
 	{
 		for (u32 axis = 0; axis < 2; ++axis)
 		{
@@ -145,11 +145,11 @@ namespace render
 			packed.m_Normal
 		);
 
-		PackUv(vertex.m_Uv, packed.m_Uv0);
+		PackUV(vertex.m_Uv, packed.m_Uv0);
 
 		if (secondUv != nullptr)
 		{
-			PackUv(secondUv, packed.m_Uv1);
+			PackUV(secondUv, packed.m_Uv1);
 		}
 
 		if (tangent == nullptr)
@@ -237,7 +237,7 @@ namespace render
 		return true;
 	}
 
-	f32 WorstHalfUvErrorInTexels(const ModelAsset& model)
+	f32 WorstHalfUVErrorInTexels(const ModelAsset& model)
 	{
 		// V3
 		f32 largestEdge = 0.0f;

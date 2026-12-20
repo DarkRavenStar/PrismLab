@@ -1,4 +1,4 @@
-// Source/Cli/main.cpp
+// Source/CLI/main.cpp
 // PrismLab command line tool (headless).
 // USAGE:
 //   prismlab_cli --version
@@ -13,7 +13,7 @@
 #include <string>
 
 #include "App/Version.h"
-#include "Cli/CLIOptions.h"
+#include "CLI/CLIOptions.h"
 #include "Material/Compiler.h"
 #include "Material/HLSLBackend.h"
 #include "Material/MaterialX.h"

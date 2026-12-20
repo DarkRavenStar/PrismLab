@@ -237,7 +237,7 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!render::ReadShaderBlobForBackend(directory, shaderFile, entry, UsesSpirvShaders(device), spirv, dxil))
+		if (!render::ReadShaderBlobForBackend(directory, shaderFile, entry, UsesSPIRVShaders(device), spirv, dxil))
 		{
 			return {};
 		}
@@ -1366,7 +1366,7 @@ namespace render
 		}
 
 		// V3: the UVs are stored as half floats; say so when a widely tiled model would show it.
-		const f32 uvErrorTexels = WorstHalfUvErrorInTexels(model);
+		const f32 uvErrorTexels = WorstHalfUVErrorInTexels(model);
 		const f64 uvErrorForLog = uvErrorTexels;
 
 		if (uvErrorTexels > render::HALF_UV_WARNING_TEXELS)

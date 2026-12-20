@@ -55,7 +55,7 @@ Run them from the repository root, for example `python -I Tools/check.py --compi
 - `ohos.py`:
   runs the renderer's capability report and golden checks on an OpenHarmony x86_64 emulator and pulls the images.
 - `compile_shaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
-  DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDxc`, `Source/Material/ShaderService.cpp`): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable, `$VULKAN_SDK/Bin`, then `PATH`.
+  DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDXC`, `Source/Material/ShaderService.cpp`): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable, `$VULKAN_SDK/Bin`, then `PATH`.
   A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`check.py --require dxc` sets it).
 - `scene_screenshots.py`:
   runs the editor headless on every demo scene and checks the screenshots.

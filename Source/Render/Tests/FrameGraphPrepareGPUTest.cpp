@@ -339,7 +339,7 @@ namespace
 		rg::ShaderBlobs blobs;
 		rg::Renderer renderer;
 
-		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs))
+		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSPIRVShaders(device), blobs))
 		{
 			ReportMissingShaderBlobs();
 

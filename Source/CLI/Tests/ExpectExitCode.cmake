@@ -1,4 +1,4 @@
-# Source/Cli/Tests/ExpectExitCode.cmake
+# Source/CLI/Tests/ExpectExitCode.cmake
 # Runs a command and fails unless its exit code is EXPECTED_EXIT_CODE. A test that expects a failing exit code cannot use
 # CTest's WILL_FAIL: that passes for any non-zero code, a crash included.
 # It also replaces PASS_REGULAR_EXPRESSION, which makes CTest ignore the exit code (a tool that prints the line and then

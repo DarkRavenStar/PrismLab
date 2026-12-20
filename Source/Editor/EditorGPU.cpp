@@ -98,7 +98,7 @@ namespace editor
 			char shaderDirectory[512];
 			render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 			gpu.m_HasShaderBlobs =
-				render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(gpu.m_Device), gpu.m_ShaderBlobs);
+				render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(gpu.m_Device), gpu.m_ShaderBlobs);
 		}
 
 		return gpu.m_HasShaderBlobs;

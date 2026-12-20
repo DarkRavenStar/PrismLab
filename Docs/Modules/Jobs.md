@@ -8,7 +8,7 @@ Target `engine::jobs` (links `engine::core` publicly, `engine::platform` and `en
 - Header: [JobSystem.h](../../Source/Jobs/JobSystem.h): the `JobSystem` record and the free functions (`CreateJobSystem`, `Submit`, `Wait`, `ParallelFor`, ...)
 - The rows it points at (queues, per-thread counters, lanes, fiber records): [JobSystemTypes.h](../../Source/Jobs/JobSystemTypes.h)
 - Implementation: [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp)
-- Debugger views of the queues as job rows: [jobs.natvis](../../Source/Jobs/jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [Gdb/jobs_printers.py](../../Source/Jobs/Gdb/jobs_printers.py) (GDB)
+- Debugger views of the queues as job rows: [jobs.natvis](../../Source/Jobs/jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [GDB/jobs_printers.py](../../Source/Jobs/GDB/jobs_printers.py) (GDB)
 - Tests: [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp), and the stress scenarios that run under any policy: [JobsStressTests.cpp](../../Source/Jobs/Tests/JobsStressTests.cpp)
 - Benchmark for throughput: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp) (only with `ENGINE_JOBS_ENABLE_VARIANTS`)
 - Benchmark for frame-shaped latency, `HELP` against `SUSPEND_FIBER`: [JobsFrameBench.cpp](../../Source/Jobs/Bench/JobsFrameBench.cpp) (same)
@@ -586,7 +586,7 @@ Seeing the queues in the debugger:
 
 - Visual Studio and VS Code (`cppvsdbg`): `jobs.natvis` is linked into every PDB that uses `engine::jobs`.
   A `JobSystem` expands to `[queues]` (one row per thread), `[thread stats]` and the lanes; a `JobQueue` expands to `[jobs]`, its live range as `Job` rows, oldest first.
-- GDB (and VS Code `cppdbg`): `source Source/Jobs/Gdb/jobs_printers.py`, or in a launch configuration `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Jobs/Gdb/jobs_printers.py" }]`.
+- GDB (and VS Code `cppdbg`): `source Source/Jobs/GDB/jobs_printers.py`, or in a launch configuration `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Jobs/GDB/jobs_printers.py" }]`.
   An LLDB version is not written yet.
 - The test `JobsQueueRowsShowQueuedJobs` reads a queue the same way.
 

@@ -693,7 +693,7 @@ namespace prismlint
 
 		// Rows of a tab-separated baseline; # starts a comment line; every row has `columns` fields. `layout` tells whether the
 		// file exists (a missing baseline is an empty one) and how it is laid out.
-		bool ReadTsv(
+		bool ReadTSV(
 			const std::filesystem::path& path,
 			std::size_t columns,
 			std::vector<std::vector<std::string>>& rows,
@@ -1702,7 +1702,7 @@ namespace prismlint
 		{
 			std::vector<std::vector<std::string>> rows;
 
-			if (!ReadTsv(path, TSV_FUNCTION_COLUMNS, rows, layout, error))
+			if (!ReadTSV(path, TSV_FUNCTION_COLUMNS, rows, layout, error))
 			{
 				return false;
 			}
@@ -1736,14 +1736,54 @@ namespace prismlint
 			"# PascalCase names that spelled an acronym in title case before Tools/lint.py acronyms existed (path, kind, name).\n"
 			"# Rename them and drop their rows; never add rows (python -IB Tools/lint.py --update-baseline only removes).\n";
 
+		// The folders above a file whose name spells a preferred acronym in title case (Source/Cli, not Source/CLI).
+		// A folder is reported with the first file found below it: `reportedFolders` holds the folders already looked at in this
+		// run, so a folder of fifty files yields one finding. The finding names the folder path, type "folder".
+		void AddFolderFindings(
+			const AcronymRule& rule,
+			const std::string& path,
+			std::set<std::string>& reportedFolders,
+			std::vector<AcronymFinding>& found
+		)
+		{
+			std::size_t begin = 0;
+
+			for (std::size_t end = path.find('/'); end != std::string::npos; end = path.find('/', begin))
+			{
+				const std::string folder = path.substr(0, end);
+				const std::string name = path.substr(begin, end - begin);
+				begin = end + 1;
+
+				if (!reportedFolders.insert(folder).second)
+				{
+					continue;
+				}
+
+				std::string problem = AcronymProblem(name, rule.m_Preferred);
+
+				if (!problem.empty())
+				{
+					found.push_back({ "folder", folder, 1, std::move(problem) });
+				}
+			}
+		}
+
 		// The findings of one acronym file as the rule counts them: its file name first, then the declarations.
+		// Its folders come first of all (see AddFolderFindings), when the rule checks names.
 		std::vector<AcronymFinding> AcronymFindingsOf(
 			const AcronymRule& rule,
 			const std::string& path,
-			const FileFindings& scanned
+			const FileFindings& scanned,
+			std::set<std::string>& reportedFolders
 		)
 		{
 			std::vector<AcronymFinding> found;
+
+			if (rule.m_ChecksFilenames)
+			{
+				AddFolderFindings(rule, path, reportedFolders, found);
+			}
+
 			const std::string stem = FileStem(path);
 			std::string problem = rule.m_ChecksFilenames ? AcronymProblem(stem, rule.m_Preferred) : std::string();
 
@@ -1943,11 +1983,13 @@ namespace prismlint
 
 			std::set<AcronymKey> current;
 
+			std::set<std::string> reportedFolders;
+
 			for (const u32 file : inputs.m_AcronymFiles)
 			{
 				const std::string& name = inputs.m_Files.m_Paths[file];
 
-				for (const AcronymFinding& item : AcronymFindingsOf(config.m_Acronyms, name, findings[file]))
+				for (const AcronymFinding& item : AcronymFindingsOf(config.m_Acronyms, name, findings[file], reportedFolders))
 				{
 					current.emplace(name, item.m_Entity, item.m_Name);
 				}
@@ -1991,10 +2033,12 @@ namespace prismlint
 			std::set<AcronymKey> current;
 			std::size_t total = 0;
 
+			std::set<std::string> reportedFolders;
+
 			for (const u32 file : inputs.m_AcronymFiles)
 			{
 				const std::string& path = inputs.m_Files.m_Paths[file];
-				const std::vector<AcronymFinding> found = AcronymFindingsOf(rule, path, findings[file]);
+				const std::vector<AcronymFinding> found = AcronymFindingsOf(rule, path, findings[file], reportedFolders);
 
 				total += found.size();
 
@@ -2198,7 +2242,7 @@ namespace prismlint
 		{
 			std::vector<std::vector<std::string>> rows;
 
-			if (!ReadTsv(path, TSV_ACRONYM_COLUMNS, rows, layout, error))
+			if (!ReadTSV(path, TSV_ACRONYM_COLUMNS, rows, layout, error))
 			{
 				return false;
 			}
@@ -2234,21 +2278,14 @@ namespace prismlint
 					std::to_string(row.m_Nesting.m_LineOffset) + "\t" + JoinTypes(*row.m_LocalTypes) + "\n";
 			}
 
+			std::set<std::string> reportedFolders;
+
 			for (const u32 file : inputs.m_AcronymFiles)
 			{
 				const std::string& path = inputs.m_Files.m_Paths[file];
-				const std::string stem = FileStem(path);
-				const std::string problem =
-					config.m_Acronyms.m_ChecksFilenames
-					? AcronymProblem(stem, config.m_Acronyms.m_Preferred)
-					: std::string();
 
-				if (!problem.empty())
-				{
-					report.m_Output += "A\t" + path + "\tfile\t" + stem + "\t1\t" + problem + "\n";
-				}
-
-				for (const AcronymFinding& item : findings[file].m_Acronyms)
+				// The folders and the file name come from the same function the rule reports with.
+				for (const AcronymFinding& item : AcronymFindingsOf(config.m_Acronyms, path, findings[file], reportedFolders))
 				{
 					report.m_Output += "A\t" + path + "\t" + item.m_Entity + "\t" + item.m_Name + "\t" +
 						std::to_string(item.m_Line) + "\t" + item.m_Problem + "\n";

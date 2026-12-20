@@ -23,7 +23,7 @@ if(ENGINE_JOBS_MUTEX_QUEUES)
 endif()
 engine_target_warnings(engine_jobs)
 
-# The debugger view of the queues and lanes (jobs.natvis; GDB: Gdb/jobs_printers.py): an INTERFACE link option (/NATVIS)
+# The debugger view of the queues and lanes (jobs.natvis; GDB: GDB/jobs_printers.py): an INTERFACE link option (/NATVIS)
 # reaches every executable that links engine::jobs, so the view is inside each PDB with no setting to change.
 engine_target_natvis(engine_jobs "${CMAKE_CURRENT_SOURCE_DIR}/jobs.natvis")
 

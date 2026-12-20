@@ -32,7 +32,7 @@ namespace
 				directory,
 				"ForwardEnvironment",
 				entry,
-				render::UsesSpirvShaders(device),
+				render::UsesSPIRVShaders(device),
 				spirv,
 				dxil
 			))

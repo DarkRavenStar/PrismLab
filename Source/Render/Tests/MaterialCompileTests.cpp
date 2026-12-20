@@ -44,7 +44,7 @@ namespace
 			const material::ShaderServiceDesc desc =
 			{
 				.m_CacheDirectory = m_Folder.string(),
-				.m_DxcPath = "prismlab_no_such_dxc",
+				.m_DXCPath = "prismlab_no_such_dxc",
 				.m_UseInProcessCompiler = false,
 			};
 

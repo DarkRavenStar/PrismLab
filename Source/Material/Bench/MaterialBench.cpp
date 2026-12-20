@@ -304,7 +304,7 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	if (mat::FindDxc().empty())
+	if (mat::FindDXC().empty())
 	{
 		std::printf("DXC not found: no shader compile timing\n");
 

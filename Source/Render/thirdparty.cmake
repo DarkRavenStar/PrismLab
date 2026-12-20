@@ -25,7 +25,7 @@ endif()
 # engine_zstd in ThirdParty/zstd, shared with engine::compress).
 # A trimmed set of the sources. No Basis Universal: basis_transcode.cpp is left out.
 # libktx is built without KTX_FEATURE_WRITE (the writer sources are not part of this set): the write entry points are stubs and
-# TextureKtx2Writer.cpp (its own target below, with our warnings) serialises the files; KHRONOS_STATIC: no dllimport.
+# TextureKTX2Writer.cpp (its own target below, with our warnings) serialises the files; KHRONOS_STATIC: no dllimport.
 set(PRISMLAB_LIBKTX_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/libktx)
 add_library(prismlab_libktx STATIC
     ${PRISMLAB_LIBKTX_DIR}/lib/checkheader.c ${PRISMLAB_LIBKTX_DIR}/lib/filestream.c ${PRISMLAB_LIBKTX_DIR}/lib/hashlist.c
@@ -40,12 +40,12 @@ target_include_directories(prismlab_libktx SYSTEM PUBLIC ${PRISMLAB_LIBKTX_DIR}/
 # The private libktx headers the library and the writer both include.
 set(PRISMLAB_LIBKTX_PRIVATE_INCLUDES
     ${PRISMLAB_LIBKTX_DIR}/lib ${PRISMLAB_LIBKTX_DIR}/utils ${PRISMLAB_LIBKTX_DIR}/other_include ${PRISMLAB_LIBKTX_DIR}/external
-    ${CMAKE_CURRENT_SOURCE_DIR}/KtxShim ${CMAKE_SOURCE_DIR}/ThirdParty/miniz)
+    ${CMAKE_CURRENT_SOURCE_DIR}/KTXShim ${CMAKE_SOURCE_DIR}/ThirdParty/miniz)
 target_include_directories(prismlab_libktx SYSTEM PRIVATE ${PRISMLAB_LIBKTX_PRIVATE_INCLUDES})
 target_compile_definitions(prismlab_libktx PUBLIC LIBKTX KHRONOS_STATIC)
 target_link_libraries(prismlab_libktx PRIVATE engine_zstd prismlab_miniz engine::core)
 # Our KTX2 writer: our code, so it gets our warning flags.
-add_library(prismlab_ktx2_writer STATIC ${CMAKE_CURRENT_SOURCE_DIR}/TextureKtx2Writer.cpp)
+add_library(prismlab_ktx2_writer STATIC ${CMAKE_CURRENT_SOURCE_DIR}/TextureKTX2Writer.cpp)
 target_include_directories(prismlab_ktx2_writer SYSTEM PRIVATE ${PRISMLAB_LIBKTX_PRIVATE_INCLUDES})
 target_link_libraries(prismlab_ktx2_writer PUBLIC prismlab_libktx PRIVATE engine::core)
 engine_target_warnings(prismlab_ktx2_writer)

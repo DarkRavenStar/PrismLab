@@ -1,10 +1,10 @@
-// Source/Material/DxcInProcess.h
+// Source/Material/DXCInProcess.h
 // In-process DXC: dxcompiler.dll loaded once and one IDxcCompiler3 per calling thread, so a compile costs no process start.
 // Internal to ShaderService (ShaderServiceDesc::m_UseInProcessCompiler, on by default); where this is not built or the
 // library is not found, the service uses the dxc child process.
 // BUILT: only where the DXC API header (dxc/dxcapi.h from the Vulkan SDK, found through $VULKAN_SDK or
-//   PRISMLAB_DXC_INCLUDE_DIR) is present at configure time and the target is Windows; elsewhere DxcLibraryLoad returns null.
-// THREADS: DxcCompileInProcess may be called from any number of threads (the shader service calls it from the job
+//   PRISMLAB_DXC_INCLUDE_DIR) is present at configure time and the target is Windows; elsewhere DXCLibraryLoad returns null.
+// THREADS: DXCCompileInProcess may be called from any number of threads (the shader service calls it from the job
 //   system's blocking threads). Each calling thread gets its own compiler instance on its first compile and keeps it: DXC's
 //   objects are not thread-safe and are meant to be used on the thread that created them
 //   (https://github.com/microsoft/DirectXShaderCompiler/wiki/Using-dxc.exe-and-dxcompiler.dll). No thread is created here.
@@ -21,20 +21,20 @@ namespace material
 {
 	struct ShaderRequest;
 
-	struct DxcLibrary;
+	struct DXCLibrary;
 
 	// True when this build can load the DXC library (header found, Windows).
-	bool IsDxcLibraryBuilt();
+	bool IsDXCLibraryBuilt();
 
 	// Loads dxcompiler(.dll) from the folder of `dxcPath` (the dxc executable). `dxilFolder` (may be empty) is the folder of the
 	// signing dxil.dll: it is loaded first by full path, so dxcompiler finds it by name without any change to PATH.
 	// Null with `error` set when dxcompiler cannot be loaded.
-	DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error);
+	DXCLibrary* DXCLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error);
 
 	// Wait for all compiles and instance-count reads to finish before unloading; accepts null.
-	void DxcLibraryUnload(DxcLibrary* library);
+	void DXCLibraryUnload(DXCLibrary* library);
 
-	struct DxcCompileOutput
+	struct DXCCompileOutput
 	{
 		bool m_IsOk = false;
 		std::vector<u8> m_Blob{}; // DXIL or SPIR-V
@@ -43,8 +43,8 @@ namespace material
 
 	// Compiles `request` with the same options the child-process path passes to dxc.exe (-HV 2021, -T, -E, and for SPIR-V
 	// -spirv -fspv-target-env=vulkan1.1).
-	DxcCompileOutput DxcCompileInProcess(DxcLibrary& library, const ShaderRequest& request);
+	DXCCompileOutput DXCCompileInProcess(DXCLibrary& library, const ShaderRequest& request);
 
 	// Number of compiler instances created so far (one per thread that compiled; tests and the benchmark print it).
-	u32 DxcInstanceCount(const DxcLibrary& library);
+	u32 DXCInstanceCount(const DXCLibrary& library);
 } // namespace material

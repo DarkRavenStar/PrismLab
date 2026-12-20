@@ -29,7 +29,7 @@
 #include "Core/TrackingAllocator.h"
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
-#include "Material/DxcInProcess.h"
+#include "Material/DXCInProcess.h"
 #include "Material/GlslangCompiler.h"
 #include "Material/HLSLBackend.h"
 #include "Material/MaterialX.h"
@@ -60,7 +60,7 @@ namespace
 	constexpr f32 EPSILON = 1e-6f;
 
 	// For a test that found no DXC: fails the run where DXC is required, else records the skip. The caller returns.
-	void SkipWithoutDxc()
+	void SkipWithoutDXC()
 	{
 #ifdef PRISMLAB_REQUIRE_DXC
 		FAIL("DXC required (PRISMLAB_REQUIRE_DXC) but not found");
@@ -1717,16 +1717,16 @@ TEST_CASE("TextureSlotMustBeTyped")
 // Extract entry point and descriptor decorations while checking the instruction stream bounds.
 namespace
 {
-	struct SpirvInterface
+	struct SPIRVInterface
 	{
 		bool m_Valid = false;
 		std::set<std::pair<u32, std::string>> m_Entries;
 		std::set<std::tuple<u32, u32, u32>> m_Bindings;
 	};
 
-	SpirvInterface ReadSpirvInterface(const std::vector<u8>& blob)
+	SPIRVInterface ReadSPIRVInterface(const std::vector<u8>& blob)
 	{
-		SpirvInterface result;
+		SPIRVInterface result;
 
 		if (blob.size() < 20 || blob.size() % 4)
 		{
@@ -1811,11 +1811,11 @@ namespace
 	}
 }
 
-TEST_CASE("DxcAndGlslangCompileMaterialGraphWithMatchingInterface")
+TEST_CASE("DXCAndGlslangCompileMaterialGraphWithMatchingInterface")
 {
-	if (material::FindDxc().empty())
+	if (material::FindDXC().empty())
 	{
-		SkipWithoutDxc();
+		SkipWithoutDXC();
 
 		return;
 	}
@@ -1841,8 +1841,8 @@ TEST_CASE("DxcAndGlslangCompileMaterialGraphWithMatchingInterface")
 	material::ShaderServiceDestroy(service);
 	REQUIRE(found);
 	REQUIRE_MESSAGE(dxc.m_State == material::ShaderState::READY, dxc.m_Error);
-	const SpirvInterface a = ReadSpirvInterface(dxc.m_Blob);
-	const SpirvInterface b = ReadSpirvInterface(glslang.m_Blob);
+	const SPIRVInterface a = ReadSPIRVInterface(dxc.m_Blob);
+	const SPIRVInterface b = ReadSPIRVInterface(glslang.m_Blob);
 	REQUIRE(a.m_Valid);
 	REQUIRE(b.m_Valid);
 	CHECK(a.m_Entries == b.m_Entries);
@@ -1851,13 +1851,13 @@ TEST_CASE("DxcAndGlslangCompileMaterialGraphWithMatchingInterface")
 	CHECK_FALSE(a.m_Bindings.empty());
 }
 
-TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
+TEST_CASE("DXCCompilesDxilAndSPIRVWithCache")
 {
-	const std::string dxc = material::FindDxc();
+	const std::string dxc = material::FindDXC();
 
 	if (dxc.empty())
 	{
-		SkipWithoutDxc();
+		SkipWithoutDXC();
 
 		return;
 	}
@@ -2050,11 +2050,11 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 
 TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
 {
-	const std::string dxc = material::FindDxc();
+	const std::string dxc = material::FindDXC();
 
 	if (dxc.empty())
 	{
-		SkipWithoutDxc();
+		SkipWithoutDXC();
 
 		return;
 	}
@@ -2124,7 +2124,7 @@ TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
 	(
 		{
 			.m_CacheDirectory = utf8Path,
-			.m_DxcPath = "prismlab_no_such_dxc",
+			.m_DXCPath = "prismlab_no_such_dxc",
 			.m_UseInProcessCompiler = false,
 		},
 		nullptr
@@ -2139,7 +2139,7 @@ TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
 // The DXC fallback starts a child process: its path, its arguments and its output files must survive a folder name that the
 // system code page cannot spell. The stand-in is a copy of cmd.exe named dxc.exe in such a folder; it fails on the DXC
 // arguments, but it must START (the old code reported "cannot start" because the narrow CreateProcess saw a different name).
-TEST_CASE("DxcFallbackProcessStartsFromAFolderTheCodePageCannotSpell")
+TEST_CASE("DXCFallbackProcessStartsFromAFolderTheCodePageCannotSpell")
 {
 	std::random_device entropy;
 	const std::u8string name = u8"prismlab_dxc_utf8_\u03a9\u65e5\u672c_";
@@ -2158,7 +2158,7 @@ TEST_CASE("DxcFallbackProcessStartsFromAFolderTheCodePageCannotSpell")
 	(
 		{
 			.m_CacheDirectory = std::string(cacheText.begin(), cacheText.end()),
-			.m_DxcPath = std::string(standInText.begin(), standInText.end()),
+			.m_DXCPath = std::string(standInText.begin(), standInText.end()),
 			.m_UseInProcessCompiler = false,
 		},
 		&jobSystem
@@ -2188,7 +2188,7 @@ TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
 {
 	// A DXC path that cannot start: with no job system every compile fails at once on this thread, so no DXC is needed.
 	material::ShaderService* service =
-		material::ShaderServiceCreate({ .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
+		material::ShaderServiceCreate({ .m_DXCPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
 
 	const material::ShaderRequest first =
 	{
@@ -2267,7 +2267,7 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 	(
 		{
 			.m_CacheDirectory = cache.string(),
-			.m_DxcPath = "prismlab_no_such_dxc",
+			.m_DXCPath = "prismlab_no_such_dxc",
 			.m_UseInProcessCompiler = false,
 		},
 		nullptr
@@ -2325,7 +2325,7 @@ TEST_CASE("ShaderKeysThatDifferInOneFieldKeepTheirOwnResults")
 {
 	// A DXC path that cannot start and no job system, as above: every submit fails at once and writes its own result.
 	material::ShaderService* service =
-		material::ShaderServiceCreate({ .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
+		material::ShaderServiceCreate({ .m_DXCPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
 
 	// Part 2 of material 1 of the material programs and material 3 of the model viewer were both the number 6 while the
 	// callers computed `material * parts + part`: the second submit replaced the first one's result.
@@ -3011,9 +3011,9 @@ TEST_CASE("InterpretImageLeavesColorsZeroForAValueIdOutsideTheIR")
 	}
 }
 
-TEST_CASE("InProcessDxcRefusesABareExecutableName")
+TEST_CASE("InProcessDXCRefusesABareExecutableName")
 {
-	if (!material::IsDxcLibraryBuilt())
+	if (!material::IsDXCLibraryBuilt())
 	{
 		engine::test::MarkTestSkipped();
 
@@ -3021,22 +3021,22 @@ TEST_CASE("InProcessDxcRefusesABareExecutableName")
 	}
 
 	std::string error;
-	CHECK(material::DxcLibraryLoad("dxc", "", &error) == nullptr);
+	CHECK(material::DXCLibraryLoad("dxc", "", &error) == nullptr);
 	CHECK(error.find("folder") != std::string::npos);
 }
 
-TEST_CASE("InProcessDxcMatchesTheChildProcess")
+TEST_CASE("InProcessDXCMatchesTheChildProcess")
 {
 	// The same text through the dxc child process and through dxcompiler loaded into this process (ShaderServiceDesc::
 	// m_UseInProcessCompiler): same blobs, same failure message, and four compiles at once on the blocking lane.
-	if (material::FindDxc().empty())
+	if (material::FindDXC().empty())
 	{
-		SkipWithoutDxc();
+		SkipWithoutDXC();
 
 		return;
 	}
 
-	if (!material::IsDxcLibraryBuilt())
+	if (!material::IsDXCLibraryBuilt())
 	{
 		std::printf("  skipped: the in-process DXC API is not available in this build\n");
 		engine::test::MarkTestSkipped();
@@ -3178,7 +3178,7 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 	jobs::JobSystem jobSystem(1);
 	material::ShaderService* service = material::ShaderServiceCreate({ .m_DxilFolder = dxilFolder }, &jobSystem);
 
-	if (!material::DxcPath(*service).empty())
+	if (!material::DXCPath(*service).empty())
 	{
 		material::SubmitShader
 		(
@@ -3198,7 +3198,7 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 	material::ShaderService* child = material::ShaderServiceCreate
 	(
 		{
-			.m_DxcPath = "prismlab_no_such_dxc",
+			.m_DXCPath = "prismlab_no_such_dxc",
 			.m_UseInProcessCompiler = false,
 			.m_DxilFolder = "prismlab_no_such_dxil_folder",
 		},
@@ -3246,7 +3246,7 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 		material::ShaderService* service = material::ShaderServiceCreate
 		(
 			{
-				.m_DxcPath = "prismlab_no_such_dxc",
+				.m_DXCPath = "prismlab_no_such_dxc",
 				.m_UseInProcessCompiler = false,
 				.m_DxilFolder = (folder / names[i]).string(),
 			},
@@ -3266,7 +3266,7 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 // The compiler's identity in a cache key was the size and write time of dxc: a replaced binary that keeps both (a copy that
 // keeps the time, a restore from a backup, a build in the same second) kept every stale blob. The bytes of the file are part of
 // the key now.
-TEST_CASE("DxcCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
+TEST_CASE("DXCCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
 {
 	std::random_device entropy;
 	const fs::path folder = fs::temp_directory_path() / ("prismlab_material_tests_identity_" + std::to_string(entropy()));
@@ -3294,7 +3294,7 @@ TEST_CASE("DxcCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
 		material::ShaderService* service = material::ShaderServiceCreate
 		(
 			{
-				.m_DxcPath = std::string(dxcText.begin(), dxcText.end()),
+				.m_DXCPath = std::string(dxcText.begin(), dxcText.end()),
 				.m_UseInProcessCompiler = false,
 			},
 			nullptr

@@ -367,7 +367,7 @@ namespace
 	{
 		render::ShaderBlobs blobs;
 
-		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(device), blobs) ||
 			!render::CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context, sampleCount) ||
 			!render::EnableGPUCulling(renderer, shaderDirectory))
 		{

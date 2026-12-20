@@ -491,7 +491,7 @@ namespace render
 		return device.m_CompletedFrameNumber;
 	}
 
-	bool UsesSpirvShaders(const render::Device& device)
+	bool UsesSPIRVShaders(const render::Device& device)
 	{
 		const bool isVulkan = IsVulkan(device);
 
@@ -1356,7 +1356,7 @@ namespace render
 			return handle;
 		}
 
-		const bool useSpirv = UsesSpirvShaders(device);
+		const bool useSpirv = UsesSPIRVShaders(device);
 		const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
 		const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
 
@@ -1661,7 +1661,7 @@ namespace render
 			return handle;
 		}
 
-		const bool useSpirv = UsesSpirvShaders(device);
+		const bool useSpirv = UsesSPIRVShaders(device);
 		const u8* code = useSpirv ? desc.m_Spirv : desc.m_Dxil;
 		const u32 size = useSpirv ? desc.m_SpirvSize : desc.m_DxilSize;
 

@@ -6,7 +6,7 @@
   JobSystem expands to [queues] (one row per thread: [0] the creating thread, [i] worker i, the last one the foreign-thread
   queue in CHASE_LEV_DEQUE mode), [thread stats], and the lanes. A JobQueue expands to [jobs], its live range as Job rows:
   [m_Top, m_Bottom) of m_Slots (Chase-Lev) or [m_Head, m_Tail) of m_Ring (spin-locked), oldest first.
-  Reads the MSVC std::atomic layout (_Storage._Value). The same rows for GDB: Source/Jobs/Gdb/jobs_printers.py.
+  Reads the MSVC std::atomic layout (_Storage._Value). The same rows for GDB: Source/Jobs/GDB/jobs_printers.py.
 -->
 <AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
 

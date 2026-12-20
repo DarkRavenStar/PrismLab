@@ -420,7 +420,7 @@ The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOp
 - [ ] `--app.tour-step-count` (alias `--tour-steps`)
 - [ ] `--help` and the errors for unknown flags (`reflect::CommandLine`)
 - [ ] Environment variables: `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` (start folders of the Model Viewer, `ModelViewerPanel.cpp`), `PRISMLAB_CPU_CANVAS` (draw the canvas on the CPU, `EditorHost.cpp`), `PRISMLAB_PLANNED_BARRIERS` (`0` disables planned barriers, `Source/Render/Device.cpp`)
-- [ ] The separate `prismlab_cli` tool (`Source/Cli/CLIOptions.h`): `--cli.import-mtlx`, `--cli.export-mtlx`, `--cli.hlsl`, `--cli.material`, `--cli.sample`, `--cli.cache-lines`, `--cli.cache-line-bytes`, `--version`, `--help`
+- [ ] The separate `prismlab_cli` tool (`Source/CLI/CLIOptions.h`): `--cli.import-mtlx`, `--cli.export-mtlx`, `--cli.hlsl`, `--cli.material`, `--cli.sample`, `--cli.cache-lines`, `--cli.cache-line-bytes`, `--version`, `--help`
 
 ## Tour model
 

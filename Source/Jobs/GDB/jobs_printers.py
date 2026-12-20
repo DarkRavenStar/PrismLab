@@ -1,12 +1,12 @@
-"""Source/Jobs/Gdb/jobs_printers.py: GDB pretty-printers for the job system's rows (jobs::JobSystem, JobQueue, Job, lanes).
+"""Source/Jobs/GDB/jobs_printers.py: GDB pretty-printers for the job system's rows (jobs::JobSystem, JobQueue, Job, lanes).
 
 The same rows as Source/Jobs/jobs.natvis, for GDB (Linux, MinGW, the VS Code cppdbg adapter with gdb).
 Why it is needed: a Chase-Lev slot (jobs::JobSlot) is eight atomic words, so a raw queue shows numbers, not jobs.
 
 Load it once per session:
-    (gdb) source Source/Jobs/Gdb/jobs_printers.py
+    (gdb) source Source/Jobs/GDB/jobs_printers.py
 or in .vscode/launch.json of a gdb configuration:
-    "setupCommands": [{ "text": "source ${workspaceFolder}/Source/Jobs/Gdb/jobs_printers.py" }]
+    "setupCommands": [{ "text": "source ${workspaceFolder}/Source/Jobs/GDB/jobs_printers.py" }]
 
 Then `print system` shows "3 workers, CHASE_LEV_DEQUE" and expands to [queues] (one row per thread: [0] the creating thread,
 [i] worker i, the last the foreign-thread queue in CHASE_LEV_DEQUE mode) and [thread stats]; `print system.m_Queues[1]`

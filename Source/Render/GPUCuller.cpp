@@ -282,7 +282,7 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!render::ReadShaderBlobForBackend(shaderDir, "Hiz", "CSBuildLevels", UsesSpirvShaders(device), spirv, dxil))
+		if (!render::ReadShaderBlobForBackend(shaderDir, "Hiz", "CSBuildLevels", UsesSPIRVShaders(device), spirv, dxil))
 		{
 			return false;
 		}
@@ -359,7 +359,7 @@ namespace render
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
 
-			if (!render::ReadShaderBlobForBackend(shaderDir, "Cull", entry, UsesSpirvShaders(device), spirv, dxil))
+			if (!render::ReadShaderBlobForBackend(shaderDir, "Cull", entry, UsesSPIRVShaders(device), spirv, dxil))
 			{
 				DestroyGPUCuller(culler);
 

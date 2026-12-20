@@ -515,7 +515,7 @@ int main(int argc, char** argv)
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		rg::ShaderBlobs blobs;
 		rg::Renderer renderer;
-		hasShaders = rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs) &&
+		hasShaders = rg::LoadShaderBlobs(shaderDirectory, rg::UsesSPIRVShaders(device), blobs) &&
 			rg::CreateRenderer(renderer, device, WIDTH, HEIGHT, blobs, { .m_Jobs = &jobSystem }) &&
 			rg::EnableGPUCulling(renderer, shaderDirectory);
 

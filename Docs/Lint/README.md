@@ -23,6 +23,9 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
 - Newline, brace and literal bytes are found with SSE2 / AVX2 / NEON lanes; type keywords with a first/last-byte sequence search.
 - `nested_anonymous_namespaces` runs codeformat's own `move-anonymous-namespace` pass in check mode, linked in from `codeformat_core` (`../CodeFormat/Formatter`).
   It runs only on files a structural pre-filter cannot rule out (no `namespace` keyword, or no anonymous namespace inside a named one).
+- `acronyms` checks the names of files and folders as well as C++ declarations: a name that spells an acronym of `preferred` in title case
+  (`Source/Cli`, `DxcInProcess.cpp`) fails, with kind `file` or `folder`; a folder is reported once, with the first file below it.
+  `check_filenames = false` turns off both name checks; the files and folders are those of `scan_dirs`, whatever their suffix.
 - `[header_comment_spacing]` checks the initial block of `//` lines, accepts LF and CRLF, and requires a blank line or end of file.
   Its `dirs`, `suffixes`, `exempt_parts`, `enabled` and shrinking `max_uses` configure the scan and its allowance.
 
@@ -116,7 +119,7 @@ python -IB Tools\Lint\Tests\cli_tests.py --timing   # from the repository root: 
 - `../Common/SIMDScan.h`: the byte scans (`FindFirstOf`, `CollectPositions`, `CountByte`, `FindSequence`).
   - `../Common/FastRead.h`: one-call file read.
     Both have one `Lanes` struct per instruction set, a scalar reference and a scalar tail.
-- `Src/TomlLite.*`: the strict TOML subset reader.
+- `Src/TOMLLite.*`: the strict TOML subset reader.
   - `Src/LintConfig.*`: the schema of `Tools/lint_rules.toml` as data.
 - `Src/CppText.*`:
   a file as structure of arrays (text, blanked code, directive-blanked code, newline and `{}();` offsets).

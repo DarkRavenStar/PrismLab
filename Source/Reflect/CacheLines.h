@@ -6,7 +6,7 @@
 // Usage:
 //   const reflect::CacheLineUse use = reflect::AnalyzeCacheLines(*reflect::TypeOf<Row>(registry), 64);
 //   std::string text = reflect::CacheLineReport(registry, "render::", 64);
-// CALLED BY: prismlab_cli --cache-lines (Source/Cli/main.cpp) and the reflection tests.
+// CALLED BY: prismlab_cli --cache-lines (Source/CLI/main.cpp) and the reflection tests.
 
 #pragma once
 

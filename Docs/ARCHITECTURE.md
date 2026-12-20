@@ -39,7 +39,7 @@ For a short tour of each layer with code, read [ENGINE_LAYERS.md](ENGINE_LAYERS.
 | 4 | `Source/Graph`, `Source/UI` | typed node graph recording its edits in the undo tree; immediate-mode node canvas, theme and the reflected inspector |
 | 5 | `Source/Material`, `Source/Render` (core) | material graph to IR, optimiser, CPU interpreter, HLSL backend, shader service; scene tables, culling, draw streams, frame graph planning, glTF, images, lights |
 | 6 | `Source/Render` (GPU), `Source/Scene` | the editor scene as data-oriented tables; GPU device over two backends (native Vulkan 1.3, SDL GPU), frame graph executor, GPU culling, IBL, particles, previews |
-| 7 | `Source/Editor`, `Source/Cli` | the applications: they create the services, wire the systems together and own the main loop |
+| 7 | `Source/Editor`, `Source/CLI` | the applications: they create the services, wire the systems together and own the main loop |
 | build time | `Tools/Metagen`, `Tools/CodeFormat` | code generation from tagged headers and `.meta` tables; formatting |
 
 `Source/Render` is split into a host-free core and a GPU half.
@@ -108,7 +108,7 @@ Every module may also use the layers below the ones it points at.
 ### The dependency rule
 
 1. A module may link only to modules in the same or a lower layer (`Tools/layers.toml`). Links inside one layer exist (`Source/Undo` uses `Source/Reflect`) and must not form a cycle.
-2. Engine modules (`Source/Core`, `Source/Jobs`, `Source/Reflect`, `Source/UI`, ...) never include a header from the application modules (`Source/App`, `Source/Editor`, `Source/Cli`, `Source/Material`, `Source/Render`, `Source/Scene`).
+2. Engine modules (`Source/Core`, `Source/Jobs`, `Source/Reflect`, `Source/UI`, ...) never include a header from the application modules (`Source/App`, `Source/Editor`, `Source/CLI`, `Source/Material`, `Source/Render`, `Source/Scene`).
 3. Only layer 6 and above include SDL GPU or Vulkan headers; calls occur in `Device.cpp`, `MaterialProgram.cpp`, `Source/Render/Vulkan` and editor rendering files including `MSDFTextHost.cpp`, `VulkanUIHost.cpp`, `VulkanCanvas.cpp`, `VulkanImGuiPipeline.cpp`, `MSDFTextVulkan.cpp` and `VulkanPreRotation.cpp`. Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `Source/Reflect` and on the header it was generated from.
 

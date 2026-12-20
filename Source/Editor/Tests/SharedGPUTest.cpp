@@ -505,7 +505,7 @@ namespace
 	// A device can be created and its shaders and DXC are there.
 	bool CanDraw()
 	{
-		if (material::FindDxc().empty())
+		if (material::FindDXC().empty())
 		{
 			std::printf("SKIP: no DXC\n");
 
@@ -524,7 +524,7 @@ namespace
 		char shaderDirectory[512];
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 		render::ShaderBlobs blobs;
-		const bool hasShaders = render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs);
+		const bool hasShaders = render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(device), blobs);
 
 		render::DestroyDevice(device);
 

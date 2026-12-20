@@ -414,7 +414,7 @@ namespace
 				shaderDirectory,
 				"Particles",
 				"CSReset",
-				render::UsesSpirvShaders(device),
+				render::UsesSPIRVShaders(device),
 				spirv,
 				dxil
 			))
@@ -461,7 +461,7 @@ namespace
 				shaderDirectory,
 				"Particles",
 				"CSReset",
-				render::UsesSpirvShaders(device),
+				render::UsesSPIRVShaders(device),
 				spirv,
 				dxil
 			))
@@ -523,7 +523,7 @@ namespace
 	{
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
-		const bool usesSpirv = render::UsesSpirvShaders(device);
+		const bool usesSpirv = render::UsesSPIRVShaders(device);
 
 		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil))
 		{
@@ -603,7 +603,7 @@ namespace
 		std::vector<u8> vertexDxil;
 		std::vector<u8> fragmentSpirv;
 		std::vector<u8> fragmentDxil;
-		const bool usesSpirv = render::UsesSpirvShaders(device);
+		const bool usesSpirv = render::UsesSPIRVShaders(device);
 
 		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle", usesSpirv, vertexSpirv, vertexDxil) ||
 			!render::ReadShaderBlobForBackend
@@ -757,7 +757,7 @@ namespace
 				shaderDirectory,
 				"Particles",
 				"VSParticle",
-				render::UsesSpirvShaders(device),
+				render::UsesSPIRVShaders(device),
 				spirv,
 				dxil
 			))
@@ -988,7 +988,7 @@ namespace
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
-		const bool usesSpirv = render::UsesSpirvShaders(device);
+		const bool usesSpirv = render::UsesSPIRVShaders(device);
 
 		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil))
 		{
@@ -1443,7 +1443,7 @@ namespace
 		std::vector<u8> dxil;
 		std::vector<u8> copySpirv;
 		std::vector<u8> copyDxil;
-		const bool usesSpirv = render::UsesSpirvShaders(device);
+		const bool usesSpirv = render::UsesSPIRVShaders(device);
 
 		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil) ||
 			!render::ReadShaderBlobForBackend
@@ -1708,7 +1708,7 @@ namespace
 				shaderDirectory,
 				"DeviceLimitsTest",
 				"CSCopyConstants",
-				render::UsesSpirvShaders(device),
+				render::UsesSPIRVShaders(device),
 				spirv,
 				dxil
 			))
@@ -1768,7 +1768,7 @@ namespace
 		std::vector<u8> vertexDxil;
 		std::vector<u8> fragmentSpirv;
 		std::vector<u8> fragmentDxil;
-		const bool usesSpirv = render::UsesSpirvShaders(device);
+		const bool usesSpirv = render::UsesSPIRVShaders(device);
 
 		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle", usesSpirv, vertexSpirv, vertexDxil) ||
 			!render::ReadShaderBlobForBackend
@@ -2005,7 +2005,7 @@ namespace
 		(
 			{
 				.m_CacheDirectory = folder.string(),
-				.m_DxcPath = "prismlab_no_such_dxc",
+				.m_DXCPath = "prismlab_no_such_dxc",
 				.m_UseInProcessCompiler = false,
 			},
 			nullptr

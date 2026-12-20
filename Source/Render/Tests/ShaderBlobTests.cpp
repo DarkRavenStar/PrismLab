@@ -64,7 +64,7 @@ TEST_CASE("ShaderBlobsReadOnlyTheFormatOfTheBackend")
 	const std::vector<u8> dxilBytes = { 5, 6 };
 	REQUIRE(WriteBytes(directory / "Both.Entry.spv", spirvBytes));
 	REQUIRE(WriteBytes(directory / "Both.Entry.dxil", dxilBytes));
-	REQUIRE(WriteBytes(directory / "SpirvOnly.Entry.spv", spirvBytes));
+	REQUIRE(WriteBytes(directory / "SPIRVOnly.Entry.spv", spirvBytes));
 	const std::string folder = directory.string();
 
 	// What the vectors held before is gone, also in the one that gets no file.
@@ -78,9 +78,9 @@ TEST_CASE("ShaderBlobsReadOnlyTheFormatOfTheBackend")
 	CHECK(dxil == dxilBytes);
 
 	// Only the needed file has to exist.
-	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "SpirvOnly", "Entry", true, spirv, dxil));
+	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "SPIRVOnly", "Entry", true, spirv, dxil));
 	CHECK(spirv == spirvBytes);
-	CHECK(!render::ReadShaderBlobForBackend(folder.c_str(), "SpirvOnly", "Entry", false, spirv, dxil));
+	CHECK(!render::ReadShaderBlobForBackend(folder.c_str(), "SPIRVOnly", "Entry", false, spirv, dxil));
 	CHECK((spirv.empty() && dxil.empty()));
 	std::filesystem::remove_all(directory, ignored);
 }
@@ -89,12 +89,12 @@ TEST_CASE("ShaderFormatFollowsTheBackendAndItsDriver")
 {
 	render::Device device;
 	device.m_Backend = render::DeviceBackend::VULKAN;
-	CHECK(render::UsesSpirvShaders(device));
+	CHECK(render::UsesSPIRVShaders(device));
 	device.m_Backend = render::DeviceBackend::SDL_GPU;
 	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "vulkan");
 
-	CHECK(render::UsesSpirvShaders(device));
+	CHECK(render::UsesSPIRVShaders(device));
 	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "direct3d12");
 
-	CHECK(!render::UsesSpirvShaders(device));
+	CHECK(!render::UsesSPIRVShaders(device));
 }

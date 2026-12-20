@@ -25,7 +25,7 @@
 //
 // In the debugger every row reads without help: labels and field paths are char arrays, the domain and the value type
 // are one pointer away (m_Domain->m_Name, m_ValueType->m_Name). Source/Undo/undo.natvis (linked into the PDB) and
-// Source/Undo/Gdb/undo_printers.py show the tree as rows with typed old and new values.
+// Source/Undo/GDB/undo_printers.py show the tree as rows with typed old and new values.
 // Who calls it: Source/Graph (graph::Graph::m_History), the editor documents, scene editing, the inspector.
 
 #pragma once

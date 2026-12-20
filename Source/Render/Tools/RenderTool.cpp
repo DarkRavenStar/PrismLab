@@ -920,7 +920,7 @@ namespace
 		render::DefaultShaderDirectory(defaultDirectory, sizeof defaultDirectory);
 		const char* shaderDirectory = options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDirectory;
 
-		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs))
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(device), blobs))
 		{
 			render::DestroyDevice(device);
 
@@ -2237,7 +2237,7 @@ namespace
 		);
 	}
 
-	BenchResult BenchDod(render::StressScene& scene, const render::StressDesc& desc, u32 frames, f32 aspect, f32 animatePercent)
+	BenchResult BenchDOD(render::StressScene& scene, const render::StressDesc& desc, u32 frames, f32 aspect, f32 animatePercent)
 	{
 		BenchResult result;
 		result.m_Label = "DOD";
@@ -2313,7 +2313,7 @@ namespace
 		render::CreateStressScene(scene, desc, aspect);
 		const f32 dodBuildMs = static_cast<f32>((render::GetTimeInSeconds() - buildStart) * 1000.0);
 		std::vector<BenchResult> results;
-		results.push_back(BenchDod(scene, desc, options.m_FrameCount, aspect, options.m_AnimatePercent));
+		results.push_back(BenchDOD(scene, desc, options.m_FrameCount, aspect, options.m_AnimatePercent));
 
 		results.back().m_BuildMs = dodBuildMs;
 		std::printf("| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | "

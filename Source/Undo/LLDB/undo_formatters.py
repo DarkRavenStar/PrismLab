@@ -1,19 +1,19 @@
-"""Source/Undo/Lldb/undo_formatters.py: LLDB formatters for the undo tree (undo::UndoHistory, UndoStep, UndoChange).
+"""Source/Undo/LLDB/undo_formatters.py: LLDB formatters for the undo tree (undo::UndoHistory, UndoStep, UndoChange).
 
-The same rows as Source/Undo/undo.natvis (Visual Studio, VS Code cppvsdbg) and Source/Undo/Gdb/undo_printers.py (GDB),
+The same rows as Source/Undo/undo.natvis (Visual Studio, VS Code cppvsdbg) and Source/Undo/GDB/undo_printers.py (GDB),
 for LLDB: macOS, Android Studio, CodeLLDB in VS Code, lldb-dap.
 
 Load it once per session:
-    (lldb) command script import Source/Undo/Lldb/undo_formatters.py
+    (lldb) command script import Source/Undo/LLDB/undo_formatters.py
 or from ~/.lldbinit, or for CodeLLDB in .vscode/launch.json:
-    "initCommands": ["command script import ${workspaceFolder}/Source/Undo/Lldb/undo_formatters.py"]
+    "initCommands": ["command script import ${workspaceFolder}/Source/Undo/LLDB/undo_formatters.py"]
 
 Then `frame variable history` shows "current 4, saved 0, 5 steps, 4 changes, 96 bytes" and expands to one child per step
 ("[step 4] <- current") and one per change ("[change 0] m_Roughness: 0.5 -> 0.25"; the old and new value are typed when the
 payload is a builtin: bool, integers, f32, f64, enums, text).
 
 Layout of the code: the text of every row is made by plain functions that take Python numbers and bytes (`step_summary`,
-`change_summary`, `history_summary`, `decode_payload`), so `python -I Source/Undo/Lldb/undo_formatters.py --selftest` checks
+`change_summary`, `history_summary`, `decode_payload`), so `python -I Source/Undo/LLDB/undo_formatters.py --selftest` checks
 them without a debugger. The LLDB part below them only reads members and memory and calls those functions.
 It reads the vectors through their raw members, so it does not depend on LLDB's own std::vector formatter, and it knows the
 three layouts of std::vector this project meets: libc++ (macOS, Android), libstdc++ (Linux, MinGW) and the MSVC STL.

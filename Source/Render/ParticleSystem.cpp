@@ -62,7 +62,7 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!render::ReadShaderBlobForBackend(directory, "Particles", entry, UsesSpirvShaders(device), spirv, dxil))
+		if (!render::ReadShaderBlobForBackend(directory, "Particles", entry, UsesSPIRVShaders(device), spirv, dxil))
 		{
 			return {};
 		}
@@ -96,7 +96,7 @@ namespace render
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
 
-			if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", entry, UsesSpirvShaders(device), spirv, dxil))
+			if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", entry, UsesSPIRVShaders(device), spirv, dxil))
 			{
 				return false;
 			}

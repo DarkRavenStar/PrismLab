@@ -81,7 +81,7 @@ namespace
 	void ReportCreationFailure(rg::Device& device, const char* shaderDirectory)
 	{
 		rg::ShaderBlobs blobs;
-		const bool hasBlobs = rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs);
+		const bool hasBlobs = rg::LoadShaderBlobs(shaderDirectory, rg::UsesSPIRVShaders(device), blobs);
 
 		if (hasBlobs)
 		{
@@ -98,7 +98,7 @@ namespace
 	{
 		rg::ShaderBlobs blobs;
 
-		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs))
+		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSPIRVShaders(device), blobs))
 		{
 			ReportMissingShaderBlobs();
 
@@ -1167,7 +1167,7 @@ namespace
 		rg::ShaderBlobs blobs;
 		rg::MaterialPreview preview;
 
-		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs) ||
+		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSPIRVShaders(device), blobs) ||
 			!rg::CreateMaterialPreview(preview, device, blobs, TARGET_SIZE, { .m_Jobs = &jobSystem }))
 		{
 			ReportCreationFailure(device, shaderDirectory);

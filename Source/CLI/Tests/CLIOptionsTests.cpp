@@ -1,4 +1,4 @@
-// Source/Cli/Tests/CLIOptionsTests.cpp
+// Source/CLI/Tests/CLIOptionsTests.cpp
 // The command line of prismlab_cli: the reflected CLIOptions parsed by reflect::ParseCommandLine with the aliases of the usage text.
 // main() turns a failed parse into exit code 2 (the CTest case prismlab_cli_unknown_flag runs the real program for that); here the
 // parse itself is checked. The editor's --ui-scale and --scene belong to prismlab_editor (Editor/Tests/UIScaleTests.cpp), so for
@@ -9,7 +9,7 @@
 
 #include "doctest/doctest.h"
 
-#include "Cli/CLIOptions.h"
+#include "CLI/CLIOptions.h"
 #include "Reflect/CommandLine.h"
 #include "Reflect/Registry.h"
 

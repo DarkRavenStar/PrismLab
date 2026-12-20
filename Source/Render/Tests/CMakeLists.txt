@@ -28,7 +28,7 @@ if(PRISMLAB_BUILD_TESTS)
     engine_add_benchmark(prismlab_viewer_prepare_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Bench/ViewerPrepareBench.cpp LIBS prismlab::render_core)
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
-    engine_add_benchmark(prismlab_render_dod_parallel_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Bench/DodParallelBench.cpp LIBS prismlab::render_core)
+    engine_add_benchmark(prismlab_render_dod_parallel_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Bench/DODParallelBench.cpp LIBS prismlab::render_core)
 endif()
 
 if(PRISMLAB_BUILD_APPS)
@@ -388,7 +388,7 @@ if(PRISMLAB_BUILD_APPS)
             add_test(NAME ${name}
                      COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=${expectedOutput}"
                              "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_render>;${ARGN}"
-                             -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+                             -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
             set_tests_properties(${name} PROPERTIES TIMEOUT 60)
         endfunction()
         prismlab_add_render_usage_test(prismlab_render_rejects_unknown_option "unknown or incomplete option --no-such-option"

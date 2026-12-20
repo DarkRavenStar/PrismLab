@@ -1,6 +1,6 @@
 # Source/CMakeLists.txt
 # Engine modules first (the application modules below link them), then prismlab_app: shared app code (version).
-# Executables and the editor library live in Source/Editor and Source/Cli.
+# Executables and the editor library live in Source/Editor and Source/CLI.
 add_subdirectory(Core)
 add_subdirectory(Test)
 add_subdirectory(Platform)
@@ -28,6 +28,6 @@ if(PRISMLAB_BUILD_APPS)
         add_subdirectory(Editor)
     endif()
     if(NOT ANDROID)
-        add_subdirectory(Cli)
+        add_subdirectory(CLI)
     endif()
 endif()

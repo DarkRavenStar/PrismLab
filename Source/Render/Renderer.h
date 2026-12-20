@@ -38,7 +38,7 @@ namespace render
 	};
 
 	// Reads Forward.VSMain and Forward.PSMain (written by Tools/compile_shaders.py) from `directory` in the one format the
-	// backend takes (usesSpirv: UsesSpirvShaders, Device.h): .spv, or .dxil; the vectors of the other format stay empty. The
+	// backend takes (usesSpirv: UsesSPIRVShaders, Device.h): .spv, or .dxil; the vectors of the other format stay empty. The
 	// bindless variants exist as SPIR-V only and may be missing. Replaces the contents of `blobs`; false when a forward
 	// shader cannot be read.
 	bool LoadShaderBlobs(const char* directory, bool usesSpirv, ShaderBlobs& blobs);

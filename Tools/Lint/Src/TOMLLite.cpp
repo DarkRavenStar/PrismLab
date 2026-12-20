@@ -1,8 +1,8 @@
-// Tools/Lint/Src/TomlLite.cpp
-// The strict TOML subset reader (see TomlLite.h). A recursive-descent parser over the text with CR LF folded to LF; every
+// Tools/Lint/Src/TOMLLite.cpp
+// The strict TOML subset reader (see TOMLLite.h). A recursive-descent parser over the text with CR LF folded to LF; every
 // error names its line.
 
-#include "TomlLite.h"
+#include "TOMLLite.h"
 
 #include <cstddef>
 #include <limits>
@@ -95,13 +95,13 @@ namespace prismlint
 			return out;
 		}
 
-		class TomlParser
+		class TOMLParser
 		{
 		public:
-			explicit TomlParser(std::string_view text)
+			explicit TOMLParser(std::string_view text)
 				: m_Text(text) {}
 
-			bool Parse(TomlValue& root);
+			bool Parse(TOMLValue& root);
 
 			std::string m_Error;
 
@@ -140,21 +140,21 @@ namespace prismlint
 			void SkipBlankLines();
 			bool SkipLineEnd();
 			bool ParseKey(std::string& key);
-			bool ParseValue(TomlValue& value);
+			bool ParseValue(TOMLValue& value);
 			bool ParseBasicString(std::string& out);
 			bool ParseEscape(std::string& out);
 			bool ParseLiteralString(std::string& out);
-			bool ParseKeyword(TomlValue& value);
-			bool ParseInteger(TomlValue& value);
-			bool ParseArray(TomlValue& value);
-			bool ParseInlineTable(TomlValue& value);
-			bool ParseInlineEntry(TomlValue& table);
-			bool ParseHeader(TomlValue& root, TomlValue*& current);
-			bool ParseKeyValue(TomlValue& table);
-			bool AddKey(TomlValue& table, std::string key, TomlValue value);
+			bool ParseKeyword(TOMLValue& value);
+			bool ParseInteger(TOMLValue& value);
+			bool ParseArray(TOMLValue& value);
+			bool ParseInlineTable(TOMLValue& value);
+			bool ParseInlineEntry(TOMLValue& table);
+			bool ParseHeader(TOMLValue& root, TOMLValue*& current);
+			bool ParseKeyValue(TOMLValue& table);
+			bool AddKey(TOMLValue& table, std::string key, TOMLValue value);
 		};
 
-		void TomlParser::SkipBlanks()
+		void TOMLParser::SkipBlanks()
 		{
 			while (Peek() == ' ' || Peek() == '\t')
 			{
@@ -162,7 +162,7 @@ namespace prismlint
 			}
 		}
 
-		void TomlParser::SkipComment()
+		void TOMLParser::SkipComment()
 		{
 			if (Peek() != '#')
 			{
@@ -176,7 +176,7 @@ namespace prismlint
 		}
 
 		// Blanks, newlines and comments (between statements and inside arrays).
-		void TomlParser::SkipBlankLines()
+		void TOMLParser::SkipBlankLines()
 		{
 			while (!AtEnd())
 			{
@@ -194,7 +194,7 @@ namespace prismlint
 		}
 
 		// The rest of a statement line: blanks, an optional comment, then a newline or the end of the text.
-		bool TomlParser::SkipLineEnd()
+		bool TOMLParser::SkipLineEnd()
 		{
 			SkipBlanks();
 			SkipComment();
@@ -215,7 +215,7 @@ namespace prismlint
 			return true;
 		}
 
-		bool TomlParser::ParseKey(std::string& key)
+		bool TOMLParser::ParseKey(std::string& key)
 		{
 			key.clear();
 
@@ -250,7 +250,7 @@ namespace prismlint
 			return true;
 		}
 
-		bool TomlParser::ParseEscape(std::string& out)
+		bool TOMLParser::ParseEscape(std::string& out)
 		{
 			const char c = Peek();
 			++m_Pos;
@@ -300,7 +300,7 @@ namespace prismlint
 			return true;
 		}
 
-		bool TomlParser::ParseBasicString(std::string& out)
+		bool TOMLParser::ParseBasicString(std::string& out)
 		{
 			if (LooksAt("\"\"\""))
 			{
@@ -340,7 +340,7 @@ namespace prismlint
 			return true;
 		}
 
-		bool TomlParser::ParseLiteralString(std::string& out)
+		bool TOMLParser::ParseLiteralString(std::string& out)
 		{
 			if (LooksAt("'''"))
 			{
@@ -365,7 +365,7 @@ namespace prismlint
 			return true;
 		}
 
-		bool TomlParser::ParseKeyword(TomlValue& value)
+		bool TOMLParser::ParseKeyword(TOMLValue& value)
 		{
 			const bool isTrue = LooksAt("true");
 
@@ -381,13 +381,13 @@ namespace prismlint
 				return Fail("unexpected text after a boolean");
 			}
 
-			value.m_Type = TomlType::Boolean;
+			value.m_Type = TOMLType::Boolean;
 			value.m_Boolean = isTrue;
 
 			return true;
 		}
 
-		bool TomlParser::ParseInteger(TomlValue& value)
+		bool TOMLParser::ParseInteger(TOMLValue& value)
 		{
 			const bool isNegative = Peek() == '-';
 
@@ -426,15 +426,15 @@ namespace prismlint
 				return Fail("floats, dates and non-decimal integers are not supported");
 			}
 
-			value.m_Type = TomlType::Integer;
+			value.m_Type = TOMLType::Integer;
 			value.m_Integer = isNegative ? -number : number;
 
 			return true;
 		}
 
-		bool TomlParser::ParseArray(TomlValue& value)
+		bool TOMLParser::ParseArray(TOMLValue& value)
 		{
-			value.m_Type = TomlType::Array;
+			value.m_Type = TOMLType::Array;
 			++m_Pos;
 
 			while (true)
@@ -448,7 +448,7 @@ namespace prismlint
 					return true;
 				}
 
-				TomlValue item;
+				TOMLValue item;
 
 				if (!ParseValue(item))
 				{
@@ -471,7 +471,7 @@ namespace prismlint
 			}
 		}
 
-		bool TomlParser::ParseInlineEntry(TomlValue& table)
+		bool TOMLParser::ParseInlineEntry(TOMLValue& table)
 		{
 			std::string key;
 
@@ -489,14 +489,14 @@ namespace prismlint
 
 			++m_Pos;
 			SkipBlanks();
-			TomlValue item;
+			TOMLValue item;
 
 			return ParseValue(item) && AddKey(table, std::move(key), std::move(item));
 		}
 
-		bool TomlParser::ParseInlineTable(TomlValue& value)
+		bool TOMLParser::ParseInlineTable(TOMLValue& value)
 		{
-			value.m_Type = TomlType::Table;
+			value.m_Type = TOMLType::Table;
 			++m_Pos;
 			SkipBlanks();
 
@@ -533,13 +533,13 @@ namespace prismlint
 			}
 		}
 
-		bool TomlParser::ParseValue(TomlValue& value)
+		bool TOMLParser::ParseValue(TOMLValue& value)
 		{
 			const char c = Peek();
 
 			if (c == '"' || c == '\'')
 			{
-				value.m_Type = TomlType::String;
+				value.m_Type = TOMLType::String;
 
 				return c == '"' ? ParseBasicString(value.m_String)
 					: ParseLiteralString(value.m_String);
@@ -563,7 +563,7 @@ namespace prismlint
 			return ParseKeyword(value);
 		}
 
-		bool TomlParser::AddKey(TomlValue& table, std::string key, TomlValue value)
+		bool TOMLParser::AddKey(TOMLValue& table, std::string key, TOMLValue value)
 		{
 			if (table.Find(key) != nullptr)
 			{
@@ -576,7 +576,7 @@ namespace prismlint
 			return true;
 		}
 
-		bool TomlParser::ParseKeyValue(TomlValue& table)
+		bool TOMLParser::ParseKeyValue(TOMLValue& table)
 		{
 			std::string key;
 
@@ -594,12 +594,12 @@ namespace prismlint
 
 			++m_Pos;
 			SkipBlanks();
-			TomlValue value;
+			TOMLValue value;
 
 			return ParseValue(value) && AddKey(table, std::move(key), std::move(value)) && SkipLineEnd();
 		}
 
-		bool TomlParser::ParseHeader(TomlValue& root, TomlValue*& current)
+		bool TOMLParser::ParseHeader(TOMLValue& root, TOMLValue*& current)
 		{
 			const bool isArray = LooksAt("[[");
 			m_Pos += isArray ? 2 : 1;
@@ -619,7 +619,7 @@ namespace prismlint
 			}
 
 			m_Pos += isArray ? 2 : 1;
-			TomlValue* existing = root.Find(name);
+			TOMLValue* existing = root.Find(name);
 
 			if (!isArray && existing != nullptr)
 			{
@@ -633,8 +633,8 @@ namespace prismlint
 
 			if (existing == nullptr)
 			{
-				TomlValue fresh;
-				fresh.m_Type = isArray ? TomlType::Array : TomlType::Table;
+				TOMLValue fresh;
+				fresh.m_Type = isArray ? TOMLType::Array : TOMLType::Table;
 				fresh.m_IsArrayOfTables = isArray;
 				fresh.m_IsDefinedByHeader = !isArray;
 				AddKey(root, name, std::move(fresh));
@@ -652,10 +652,10 @@ namespace prismlint
 			return SkipLineEnd();
 		}
 
-		bool TomlParser::Parse(TomlValue& root)
+		bool TOMLParser::Parse(TOMLValue& root)
 		{
-			root = TomlValue{};
-			TomlValue* current = &root;
+			root = TOMLValue{};
+			TOMLValue* current = &root;
 
 			while (true)
 			{
@@ -676,7 +676,7 @@ namespace prismlint
 		}
 	} // namespace
 
-	const TomlValue* TomlValue::Find(std::string_view key) const
+	const TOMLValue* TOMLValue::Find(std::string_view key) const
 	{
 		for (std::size_t i = 0; i < m_Keys.size(); ++i)
 		{
@@ -689,15 +689,15 @@ namespace prismlint
 		return nullptr;
 	}
 
-	TomlValue* TomlValue::Find(std::string_view key)
+	TOMLValue* TOMLValue::Find(std::string_view key)
 	{
-		return const_cast<TomlValue*>(static_cast<const TomlValue&>(*this).Find(key));
+		return const_cast<TOMLValue*>(static_cast<const TOMLValue&>(*this).Find(key));
 	}
 
-	bool ParseToml(std::string_view text, TomlValue& root, std::string& error)
+	bool ParseTOML(std::string_view text, TOMLValue& root, std::string& error)
 	{
 		const std::string folded = FoldCarriageReturns(text);
-		TomlParser parser(folded);
+		TOMLParser parser(folded);
 
 		if (parser.Parse(root))
 		{
@@ -709,15 +709,15 @@ namespace prismlint
 		return false;
 	}
 
-	const char* TomlTypeName(TomlType type)
+	const char* TOMLTypeName(TOMLType type)
 	{
 		switch (type)
 		{
-		case TomlType::String: return "a string";
-		case TomlType::Integer: return "an integer";
-		case TomlType::Boolean: return "a boolean";
-		case TomlType::Array: return "an array";
-		case TomlType::Table: return "a table";
+		case TOMLType::String: return "a string";
+		case TOMLType::Integer: return "an integer";
+		case TOMLType::Boolean: return "a boolean";
+		case TOMLType::Array: return "an array";
+		case TOMLType::Table: return "a table";
 		}
 
 		return "a value";

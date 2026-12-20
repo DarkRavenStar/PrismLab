@@ -64,7 +64,7 @@ INCLUDE_ROOTS = ("Source", "Tools/Common", ".")
 # Modules: the first path component of a project header (the folders directly under Source/).
 PROJECT_PREFIXES = (
     "Core/", "Jobs/", "Reflect/", "Platform/", "Profile/", "UI/", "Undo/", "Graph/", "Compression/", "Test/",
-    "App/", "Cli/", "Editor/", "Material/", "Render/", "Scene/",
+    "App/", "CLI/", "Editor/", "Material/", "Render/", "Scene/",
 )
 # Vendored libraries included by a library path; quoted, group 4.
 THIRD_PARTY_PREFIXES = (

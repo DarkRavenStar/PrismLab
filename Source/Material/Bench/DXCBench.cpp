@@ -1,4 +1,4 @@
-// Source/Material/Bench/DxcBench.cpp
+// Source/Material/Bench/DXCBench.cpp
 // Where the time of a shader compile goes: the dxc child process against dxcompiler loaded into this process, for the
 // 200-node material, DXIL and SPIR-V, cold and warm, with 1, 2 and 4 compiles at the same time (blocking threads of the
 // job system). Results: Docs/Benchmarks/Material.md.
@@ -21,7 +21,7 @@
 
 #include "Jobs/JobSystem.h"
 #include "Material/Compiler.h"
-#include "Material/DxcInProcess.h"
+#include "Material/DXCInProcess.h"
 #include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderService.h"
@@ -119,7 +119,7 @@ int main(int argc, char** argv)
 		}
 	}
 
-	const std::string dxc = mat::FindDxc();
+	const std::string dxc = mat::FindDXC();
 
 	if (dxc.empty())
 	{
@@ -168,15 +168,15 @@ int main(int argc, char** argv)
 	);
 
 	std::printf("dxc: %s\n", dxc.c_str());
-	std::printf("in-process DXC built: %s\n\n", mat::IsDxcLibraryBuilt() ? "yes" : "no");
+	std::printf("in-process DXC built: %s\n\n", mat::IsDXCLibraryBuilt() ? "yes" : "no");
 
 	// Process start-up alone: `dxc -?` loads dxcompiler.dll, prints the help and exits.
 	std::vector<double> startups;
-	const double firstStartup = mat::MeasureDxcStartup(dxc);
+	const double firstStartup = mat::MeasureDXCStartup(dxc);
 
 	for (u32 i = 0; i < STARTUP_SAMPLES; ++i)
 	{
-		startups.push_back(mat::MeasureDxcStartup(dxc));
+		startups.push_back(mat::MeasureDXCStartup(dxc));
 	}
 
 	std::printf
@@ -203,7 +203,7 @@ int main(int argc, char** argv)
 
 	for (const bool isInProcess : { false, true })
 	{
-		if (isInProcess && !mat::IsDxcLibraryBuilt())
+		if (isInProcess && !mat::IsDXCLibraryBuilt())
 		{
 			continue;
 		}

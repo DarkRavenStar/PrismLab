@@ -1,4 +1,4 @@
-// Source/Render/Vulkan/VulkanSpirv.h
+// Source/Render/Vulkan/VulkanSPIRV.h
 // The checks a SPIR-V blob and an entry-point name must pass before the Vulkan backend hands them to the driver, as pure
 // functions so a test can pin them without a GPU. A truncated or wrong file (SPIR-V comes from files on disk) is an explicit
 // error value here instead of invalid usage of vkCreateShaderModule.
@@ -24,7 +24,7 @@ namespace render::vulkan
 
 	// True for a blob that vkCreateShaderModule may read: 4-byte aligned, a whole number of words, at least the header and one
 	// word more, and starting with the SPIR-V magic number.
-	inline bool IsPlausibleSpirvModule(const void* data, u64 size)
+	inline bool IsPlausibleSPIRVModule(const void* data, u64 size)
 	{
 		const bool hasWholeWords = size % sizeof(u32) == 0 && size > SPIRV_HEADER_BYTES;
 

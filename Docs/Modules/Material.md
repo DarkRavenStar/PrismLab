@@ -238,7 +238,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 ### ShaderService: async compile, cancellation, last known good, cache
 
 ```cpp
-material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = userCacheDir + "/shaders" }, &jobSystem);  // DXC: FindDxc()
+material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = userCacheDir + "/shaders" }, &jobSystem);  // DXC: FindDXC()
 const material::ShaderKey key = { .m_Material = materialId };
 material::SubmitShader(*service, { .m_Key = key, .m_Hlsl = hlsl, .m_Target = material::ShaderTarget::SPIRV,
                                    .m_EntryPoint = "PrismSwatchPS", .m_Profile = "ps_6_0" });
@@ -263,11 +263,11 @@ material::ShaderServiceDestroy(service);
   The disk file is a compressed frame of [Source/Compression](Compress.md).
   A hit completes inside `SubmitShader`.
 - DXC compiles in this process by default.
-  `dxcompiler` is loaded once, with one `IDxcCompiler3` per compiling thread ([DxcInProcess.h](../../Source/Material/DxcInProcess.h)).
+  `dxcompiler` is loaded once, with one `IDxcCompiler3` per compiling thread ([DXCInProcess.h](../../Source/Material/DXCInProcess.h)).
   `ShaderServiceDesc::m_UseInProcessCompiler = false` uses the dxc child process instead.
   So does a build without the DXC API header, such as Linux, Android and builds with no Vulkan SDK.
   Measurements are in [Benchmarks/Material.md](../Benchmarks/Material.md).
-- `material::FindDxc()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`. No install folder is searched (the Vulkan SDK installer sets `VULKAN_SDK`; [BUILDING.md](../BUILDING.md) lists every variable).
+- `material::FindDXC()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`. No install folder is searched (the Vulkan SDK installer sets `VULKAN_SDK`; [BUILDING.md](../BUILDING.md) lists every variable).
 - `material::FindDxilFolder()` finds the Windows SDK folder with `dxil.dll` (`$PRISMLAB_DXIL_DIR`, `$WindowsSdkDir`, the registry, Program Files).
   The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
   The `PATH` of the editor process is never changed.
@@ -442,7 +442,7 @@ A new form needs a case in the writer and the reader.
   The colour order of `checkerboard` and the direction of `viewdirection` follow MaterialX's own node definitions (`stdlib_ng.mtlx`, `nprlib`).
   One point is assumed and not checked against them: `convert` from float to vector2.
 
-Command line ([../Cli/main.cpp](../../Source/Cli/main.cpp)):
+Command line ([../CLI/main.cpp](../../Source/CLI/main.cpp)):
 
 - `prismlab_cli --import-mtlx in.mtlx [--material name] [--export-mtlx out.mtlx] [--hlsl out.hlsl]`
 - `prismlab_cli --export-mtlx out.mtlx [--sample copper]`

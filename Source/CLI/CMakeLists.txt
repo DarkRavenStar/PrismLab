@@ -1,4 +1,4 @@
-# Source/Cli/CMakeLists.txt
+# Source/CLI/CMakeLists.txt
 # prismlab_cli: headless command line tool.
 # The options struct is reflected: the flags and --help come from its type table.
 add_library(prismlab_cli_options STATIC CLIOptions.cpp)

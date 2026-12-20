@@ -1,7 +1,7 @@
 # Source/Material/CMakeLists.txt
 # prismlab_material: node catalogue (Nodes/*.meta through metagen), graph -> IR lowering, optimiser, CPU interpreter,
 # HLSL backend, DXC shader service with cache. Tests and the compile benchmark are host-only (they need metagen).
-add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp IR.cpp Compiler.cpp InterpretPacket.cpp HLSLBackend.cpp ShaderService.cpp ShaderCache.cpp DxcInProcess.cpp GlslangCompiler.cpp
+add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp IR.cpp Compiler.cpp InterpretPacket.cpp HLSLBackend.cpp ShaderService.cpp ShaderCache.cpp DXCInProcess.cpp GlslangCompiler.cpp
     MaterialXDocument.cpp MaterialXMapping.cpp MaterialXExport.cpp MaterialXImport.cpp MaterialXBatch.cpp)
 add_library(prismlab::material ALIAS prismlab_material)
 target_include_directories(prismlab_material PUBLIC ..)
@@ -66,7 +66,7 @@ if(NOT MSVC)
 endif()
 set_target_properties(prismlab_materialx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(prismlab_material PRIVATE prismlab_materialx)
-# In-process DXC (DxcInProcess.cpp): needs the DXC API header from the Vulkan SDK ($VULKAN_SDK/Include or
+# In-process DXC (DXCInProcess.cpp): needs the DXC API header from the Vulkan SDK ($VULKAN_SDK/Include or
 # -DPRISMLAB_DXC_INCLUDE_DIR=<folder holding dxc/dxcapi.h>); without it the child-process path is the only one.
 if(WIN32)
     find_path(PRISMLAB_DXC_INCLUDE_DIR dxc/dxcapi.h HINTS "$ENV{VULKAN_SDK}/Include")
@@ -96,7 +96,7 @@ if(PRISMLAB_BUILD_TESTS)
     endif()
     engine_add_benchmark(prismlab_material_bench SOURCES Bench/MaterialBench.cpp LIBS prismlab::material)
     # Where a shader compile spends its time: dxc child process against in-process dxcompiler (Docs/Benchmarks/Material.md).
-    engine_add_benchmark(prismlab_material_dxc_bench SOURCES Bench/DxcBench.cpp LIBS prismlab::material)
+    engine_add_benchmark(prismlab_material_dxc_bench SOURCES Bench/DXCBench.cpp LIBS prismlab::material)
     # Allocator modes (passed / global) on the material and frame graph compilers: Docs/Benchmarks/Core.md.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # it replaces operator new, which ThreadSanitizer's runtime defines
         engine_add_benchmark(prismlab_material_allocator_bench SOURCES Bench/AllocatorModesBench.cpp LIBS prismlab::material prismlab::render_core engine::core_study)

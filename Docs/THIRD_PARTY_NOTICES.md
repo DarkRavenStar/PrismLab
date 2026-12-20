@@ -54,7 +54,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 - **Texture & Mesh Codecs**:
   - `bc7enc_rdo`: Copyright (c) 2020–2021 Richard Geldreich, Jr. (BC7, BC4/BC5 encoders and decoder only)
   - `astcenc`: Copyright 2011–2025 Arm Limited (library sources only)
-  - `libktx`: Copyright The Khronos Group Inc. (KTX2 reader only; `Source/Render/KtxShim` maps miniz to `ThirdParty/miniz`)
+  - `libktx`: Copyright The Khronos Group Inc. (KTX2 reader only; `Source/Render/KTXShim` maps miniz to `ThirdParty/miniz`)
   - `meshoptimizer`: Copyright (c) 2016–2026 Arseny Kapoulkine
   - `MikkTSpace`: Copyright (c) 2011 Morten S. Mikkelsen
   - `tinyexr`: BSD-3-Clause OpenEXR notices plus embedded public-domain miniz v1.15

@@ -61,7 +61,7 @@ class AndroidRenderTests(unittest.TestCase):
             self.assertEqual((Path(temporary_directory) / "run-caps.txt").read_text(encoding="utf-8"), output)
 
 
-class SpirvOnlyTests(unittest.TestCase):
+class SPIRVOnlyTests(unittest.TestCase):
     def run_compiler(self, root, *flags, dxil_dir=None):
         """Runs compile_shaders.main on one two-stage shader with a fake DXC. Returns (suffixes compiled, dxil lookup mock, output)."""
         compiled = []

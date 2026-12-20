@@ -17,7 +17,7 @@
 #include "VulkanMemory.h"
 #include "VulkanPipelineCacheFile.h"
 #include "VulkanPresentation.h"
-#include "VulkanSpirv.h"
+#include "VulkanSPIRV.h"
 #include "VulkanTilePolicy.h"
 #include "offsetAllocator.hpp"
 
@@ -2914,7 +2914,7 @@ namespace render
 			texture = render::vulkan::VulkanTexture{};
 		}
 
-		// False (with a log line) for a blob or entry point name the driver must not see: see VulkanSpirv.h.
+		// False (with a log line) for a blob or entry point name the driver must not see: see VulkanSPIRV.h.
 		bool IsShaderBlobAcceptable(
 			const char* what,
 			const char* debugName,
@@ -2923,7 +2923,7 @@ namespace render
 			const char* entryPoint
 		)
 		{
-			if (!render::vulkan::IsPlausibleSpirvModule(spirv, spirvSize))
+			if (!render::vulkan::IsPlausibleSPIRVModule(spirv, spirvSize))
 			{
 				CORE_LOG_ERROR("render: %s '%s' is not a SPIR-V module (%u bytes)", what, debugName, spirvSize);
 

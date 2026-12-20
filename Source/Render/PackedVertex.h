@@ -70,5 +70,5 @@ namespace render
 
 	// The largest distance, in texels of the model's largest image, between a UV (set 0 or 1) and its half float; 0 for a model
 	// without images. The distance is half the step between two neighbouring half floats at the largest coordinate.
-	f32 WorstHalfUvErrorInTexels(const ModelAsset& model);
+	f32 WorstHalfUVErrorInTexels(const ModelAsset& model);
 } // namespace render
