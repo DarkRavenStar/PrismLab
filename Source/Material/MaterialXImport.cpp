@@ -2164,7 +2164,8 @@ namespace material
 	)
 	{
 		description = material::MaterialDescription{};
-		Importer importer{
+		Importer importer
+		{
 			.m_Catalogue = catalogue,
 			.m_Description = description,
 			.m_Report = report,

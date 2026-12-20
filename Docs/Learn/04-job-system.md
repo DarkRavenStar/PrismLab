@@ -72,11 +72,11 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 ### The calls
 
-- [`JobSystem`](../../Source/Jobs/JobSystem.h#L327) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L458) erases a lambda into a `Job`.
-- [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L488) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
+- [`JobSystem`](../../Source/Jobs/JobSystem.h#L327) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L474) erases a lambda into a `Job`.
+- [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L487) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1185).
-- [`Wait`](../../Source/Jobs/JobSystem.h#L532) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L1964).
-- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L567) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L2890).
+- [`Wait`](../../Source/Jobs/JobSystem.h#L531) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L1964).
+- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L566) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L2890).
 - [`IsolationScope`](../../Source/Jobs/JobSystem.h#L651) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues

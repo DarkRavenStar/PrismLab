@@ -666,7 +666,7 @@ TEST_CASE("PackedVertexMapsANotANumberCoordinateToZero")
 	CHECK(packed.m_Uv0[1] == core::FloatToHalf(0.5f));
 }
 
-// V3 / task: the half-float UV error in texels, by hand.
+// Full-precision texture coordinates: the half-float UV error in texels, by hand.
 // 0.7 sits on the grid of 2^-11 (1433.6 steps: off by 0.4 of a step, 0.000195 UV, 0.2 texel of 1024).
 // 16.3 sits on 2^-6 (1043.2 steps: 0.003125 UV, 3.2 texels): the error doubles with the largest coordinate.
 TEST_CASE("HalfUvErrorInTexelsFollowsTheLargestCoordinate")

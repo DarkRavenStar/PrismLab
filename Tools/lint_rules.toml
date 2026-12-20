@@ -196,7 +196,7 @@ max_uses = 0
 
 # 2026-12-20: the project aliases u8 u16 u32 u64 i32 i64 (Core/BasicTypes.h, and
 # Tools/Lint/Src/ToolTypes.h for prismlab_lint), never the std:: names or unsigned int / unsigned char. `unsigned long long`
-# stays where a printf %llu needs it. Tools/CodeFormat, Tools/Metagen and Tools/Common are not scanned.
+# stays where a printf %llu needs it. Tools/CodeFormat, Tools/Metagen and Tools/Common are shared with another project and are not scanned.
 [[regex_rules]]
 id = "no_raw_integer_types"
 description = "integers are u8 u16 u32 u64 i32 i64, not std::uint32_t, unsigned int, unsigned char or a bare unsigned"

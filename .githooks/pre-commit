@@ -27,6 +27,9 @@ new_python=$(git diff --cached --name-only --diff-filter=A -- '*.py')
 # Third-party code is used, never edited: a change under ThirdParty/ other than a submodule pointer bump is reported.
 edited_third_party=$(git diff --cached --raw -- ThirdParty | awk '$1 != ":160000" && $2 != "160000" { print $NF }')
 [ -n "$edited_third_party" ] && echo "pre-commit: warning: ThirdParty edited, not a submodule bump (design rule; a documented local patch needs its note in Docs/THIRD_PARTY_NOTICES.md): $edited_third_party"
+# design rule (Vulkan is the main path; SDL GPU only where Vulkan 1.3 is absent): a NEW file under Source that names the SDL GPU API is reported.
+new_sdl_gpu=$(git diff --cached --name-only --diff-filter=A -- Source | while read -r f; do git show ":$f" | grep -qE 'SDL_[A-Za-z]*GPU|DeviceBackend::SDL_GPU' && echo "$f"; done)
+[ -n "$new_sdl_gpu" ] && echo "pre-commit: warning: new file uses the SDL GPU API (Vulkan is the default and the test target; SDL GPU is only the fallback where Vulkan 1.3 is absent): $new_sdl_gpu"
 # design rule (generated files live in one disposable folder): a Python cache, a cloc cache or a pytest cache must not be committed.
 generated=$(git diff --cached --name-only --diff-filter=ACM | grep -E '(^|/)(__pycache__|\.cloc|\.pytest_cache)(/|$)|\.pyc$')
 if [ -n "$generated" ]; then
