@@ -1,5 +1,6 @@
 // Source/Core/ListSpan.h
 // ListSpan<T>: read-only span that also accepts a braced list; use it as a by-value function parameter only.
+// No shipped code uses it yet; its own tests (Tests/ListSpanTests.cpp) do.
 
 #pragma once
 

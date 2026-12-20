@@ -35,10 +35,12 @@ def main():
     global PRESET
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--preset", choices=PRESETS, default=DEFAULT_PRESET, help="compiler preset to build (default: %(default)s)")
-    parser.add_argument("--release", action="store_true", help="build the Release configuration (Windows)")
+    parser.add_argument("--release", action="store_true", help="build the Release configuration (the msvc preset only)")
     parser.add_argument("--run", action="store_true", help="start the editor after the build")
     options = parser.parse_args()
     PRESET = options.preset
+    if options.release and PRESET != "msvc":
+        print(f"RunEditor.py: --release changes only the msvc preset; {PRESET} builds Debug", file=sys.stderr)
 
     if has_missing_submodules():
         call(["git", "submodule", "update", "--init", "--recursive"])

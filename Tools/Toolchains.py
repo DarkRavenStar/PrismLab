@@ -246,24 +246,20 @@ def wsl_distro(needs):
 
 def wsl_path(path):
     drive, rest = os.path.splitdrive(str(path))
+    if not (len(drive) == 2 and drive[1] == ":"):  # a UNC share or a relative path has no /mnt/<drive> form
+        raise ValueError(f"{path} has no drive letter, so it has no /mnt path for WSL")
     return "/mnt/" + drive[0].lower() + rest.replace("\\", "/")
 
 
 def find_ohos():
     """The `native` folder of the OpenHarmony SDK, or None."""
     workspace = ROOT.parent
+    tooling = workspace / ".tooling"
+    # A new SDK or command-line-tools version is found by its folder pattern, newest name first, without an edit here.
     sdks = [
         os.environ.get("OHOS_SDK_NATIVE"),
-        workspace / ".tooling" / "ohos20" / "windows" / "native",
-        workspace
-        / ".tooling"
-        / "ohos20"
-        / "command-line-tools-5.1.1"
-        / "command-line-tools"
-        / "sdk"
-        / "default"
-        / "openharmony"
-        / "native",
+        *sorted(tooling.glob("ohos*/windows/native"), reverse=True),
+        *sorted(tooling.glob("ohos*/command-line-tools*/command-line-tools/sdk/default/openharmony/native"), reverse=True),
     ]
     sdk = next((Path(p) for p in sdks if p and (Path(p) / "build" / "cmake" / "ohos.toolchain.cmake").exists()), None)
     return sdk
@@ -443,7 +439,10 @@ def remove_build_folder(preset):
         os.chmod(path, stat.S_IWRITE)  # read-only files (git objects, generated headers) would stop rmtree on Windows
         function(path)
 
-    shutil.rmtree(folder, onerror=make_writable)
+    if sys.version_info >= (3, 12):  # onerror is deprecated there; onexc takes the exception instead of exc_info
+        shutil.rmtree(folder, onexc=make_writable)
+    else:
+        shutil.rmtree(folder, onerror=make_writable)
 
 
 def selftest():
@@ -501,6 +500,12 @@ def selftest():
     expect("anchored regex", cmd_quoted("^engine_|natvis$"), '"^engine_|natvis$"')
     expect("already quoted", cmd_quoted("a ^b"), '"a ^b"')
     expect("trailing backslash", cmd_quoted("(x)\\"), '"(x)\\\\"')
+    expect("a drive path maps to /mnt", wsl_path("C:\\Work\\x"), "/mnt/c/Work/x")
+    try:
+        wsl_path("\\\\server\\share\\x")
+        failures.append("a UNC path has no WSL path and must raise ValueError")
+    except ValueError:
+        pass
     with tempfile.TemporaryDirectory() as folder:
         built, target = Path(folder) / "built", Path(folder) / "target"
         built.write_bytes(b"tool")

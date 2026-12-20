@@ -68,6 +68,15 @@ def matches(name, globs):
     return any(fnmatch.fnmatch(name, g) for g in globs)
 
 
+def code_lines(text, name):
+    """The lines of `text` with comment-only text blanked, so the numbers stay: a `//` line, the inside of a block comment, and for a
+    CMake file a `#` line. A banned name that is only mentioned in a comment is no violation."""
+    if name.endswith((".cmake", ".txt")):
+        return ["" if line.lstrip().startswith("#") else line for line in text.splitlines()]
+    text = re.sub(r"/\*.*?\*/", lambda found: re.sub(r"[^\n]", " ", found.group(0)), text, flags=re.DOTALL)
+    return ["" if line.lstrip().startswith("//") else line for line in text.splitlines()]
+
+
 def check(root, files=None):
     """Violations in `files`. None checks the whole tree, and then, on git's list, also reports a rule that matches no file."""
     reports_unmatched = False
@@ -87,9 +96,7 @@ def check(root, files=None):
             path = root / name
             if not path.is_file():
                 continue
-            for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-                if line.lstrip().startswith("//"):
-                    continue
+            for number, line in enumerate(code_lines(path.read_text(encoding="utf-8", errors="replace"), name), 1):
                 if pattern.search(line):
                     problems.append(f"{name}:{number}: [{rule['name']}] {rule['message']}")
     return problems
@@ -111,9 +118,16 @@ def selftest():
         (fixture / "Tools" / "integration_allowlist.toml").write_text(
             '[[allow]]\nrule = "x"\npath = "Source/listed.cpp"\nreason = "documented exception"\n', encoding="utf-8"
         )
-        found = check(fixture, ["Source/bad.cpp", "Source/allowed.cpp", "Source/note.cpp", "Source/listed.cpp"])
+        (fixture / "Source" / "block.cpp").write_text(f"/* {FORBIDDEN} was here\n   and {FORBIDDEN} there */\nint x;\n", encoding="utf-8")
+        (fixture / "Source" / "same_line.cpp").write_text(f"/* {FORBIDDEN} */ void J() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
+        (fixture / "Source" / "Part.cmake").write_text(f"# {FORBIDDEN}\n{FORBIDDEN}()\n", encoding="utf-8")
+        found = check(fixture, ["Source/bad.cpp", "Source/allowed.cpp", "Source/note.cpp", "Source/listed.cpp", "Source/block.cpp"])
         if len(found) != 1 or not found[0].startswith("Source/bad.cpp:1:"):
             print("selftest failed:", found)
+            return 1
+        found = check(fixture, ["Source/same_line.cpp", "Source/Part.cmake"])
+        if [problem.split(" ")[0] for problem in found] != ["Source/same_line.cpp:1:", "Source/Part.cmake:2:"]:
+            print("selftest failed (a comment next to code, a CMake comment):", found)
             return 1
         (fixture / "Tools" / "IntegrationRules" / "u.toml").write_text(
             f'[[rule]]\nname = "empty"\npattern = "{FORBIDDEN}"\npaths = ["Nowhere/*"]\nmessage = "m"\n', encoding="utf-8"

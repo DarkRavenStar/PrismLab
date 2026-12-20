@@ -45,6 +45,7 @@ For the GPU parts:
   Without one, the GPU tests are skipped, not failed (see [TESTING.md](TESTING.md#gpu-tests)).
 
 Without DXC the build still succeeds: the shader step is skipped and the GPU tests report SKIP.
+CMake prints a warning at configure time, and `Tools/Check.py` lists the skipped GPU tests with the reason; a passing `ctest` without DXC proves nothing about the GPU (`-DPRISMLAB_REQUIRE_DXC=ON` turns the skip into a failure).
 
 Optional:
 
@@ -377,6 +378,9 @@ Shader compilers:
   DXIL always needs DXC.
 
 ### Environment variables
+
+Variables without the `PRISMLAB_` prefix belong to the platform SDKs and are shared with other projects; the `PRISMLAB_*` variables belong to this repository.
+Either kind can also be set in `CMakeUserPresets.json` (see above).
 
 | Variable | What it names | Used by | If it is missing |
 |---|---|---|---|

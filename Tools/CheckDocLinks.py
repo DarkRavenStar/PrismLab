@@ -27,6 +27,8 @@ HOW TO MAKE YOUR OWN
 import argparse
 import re
 import sys
+import tempfile
+import urllib.parse
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
@@ -58,6 +60,7 @@ def read_lines(path):
 
 def collect_headings(path):
     slugs = set()
+    seen = {}  # GitHub numbers a repeated heading: heading, heading-1, heading-2
     in_fence = False
     for line in read_lines(path):
         if line.startswith("```"):
@@ -66,7 +69,9 @@ def collect_headings(path):
             continue
         match = HEADING_PATTERN.match(line)
         if match:
-            slugs.add(heading_slug(match.group(2)))
+            slug = heading_slug(match.group(2))
+            slugs.add(slug if slug not in seen else f"{slug}-{seen[slug]}")
+            seen[slug] = seen.get(slug, 0) + 1
     return slugs
 
 
@@ -102,8 +107,10 @@ def check_markdown(path, problems):
 def check_link(source, line_number, text, target, problems):
     if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target):  # http:, https:, mailto:
         return
-    where = f"{source.relative_to(REPOSITORY_ROOT)}:{line_number}"
+    shown = source.relative_to(REPOSITORY_ROOT) if source.is_relative_to(REPOSITORY_ROOT) else source
+    where = f"{shown}:{line_number}"
     path_part, _, fragment = target.partition("#")
+    path_part = urllib.parse.unquote(path_part)  # %20 is a space in the file name
     destination = source if path_part == "" else (source.parent / path_part).resolve()
     if not destination.exists():
         problems.append(f"{where}: link target does not exist: {target}")
@@ -157,7 +164,31 @@ def check_comments(guides, problems):
             problems.append(f"{guide.relative_to(REPOSITORY_ROOT)}: no code header says `// Guide: Docs/Learn/{guide.name}`")
 
 
+def selftest():
+    """The judgements of this script on a temporary guide: no repository file is read. Returns the exit code."""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "with space.md").write_text("# Title\n\n## Part\n\n## Part\n", encoding="utf-8")
+        headings = collect_headings(root / "with space.md")
+        guide = root / "guide.md"
+        guide.write_text("x", encoding="utf-8")
+        problems = []
+        for target in ("with%20space.md", "with%20space.md#part-1", "with%20space.md#part-2", "missing%20file.md"):
+            check_link(guide, 1, "t", target, problems)
+    failures = []
+    if headings != {"title", "part", "part-1"}:
+        failures.append(f"a repeated heading is numbered like GitHub does: {sorted(headings)}")
+    if len(problems) != 2 or "part-2" not in problems[0] or "missing%20file.md" not in problems[1]:
+        failures.append(f"a %20 link resolves, a repeated heading has -1, anything else is reported: {problems}")
+    for failure in failures:
+        print("selftest failed:", failure)
+    print("check_doc_links selftest: " + ("failed" if failures else "ok"))
+    return 1 if failures else 0
+
+
 def main():
+    if "--selftest" in sys.argv[1:]:
+        return selftest()
     parser = argparse.ArgumentParser(description="Checks the links of the learning guides and the Guide comments in the code.")
     parser.add_argument("files", nargs="*", help="Markdown files to check (default: Docs/Learn/*.md and Docs/WALKTHROUGH.md)")
     parser.add_argument("--no-comments", action="store_true", help="skip the checks of the `// Guide:` comments")

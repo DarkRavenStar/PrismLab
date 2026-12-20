@@ -14,6 +14,7 @@ in Visual Studio or WinDbg with the build's .pdb files.
 """
 
 import argparse
+import glob
 import re
 import shutil
 import struct
@@ -98,7 +99,9 @@ def find_symbol_file(folder, module):
     build_id = module["build_id"]
     names = [build_id, build_id + ".debug", Path(module["path"]).name]
     for name in names:
-        for candidate in Path(folder).rglob(name):
+        if not name:
+            continue  # rglob("") raises ValueError
+        for candidate in Path(folder).rglob(glob.escape(name)):  # a name with [ or * is a file name, not a pattern
             if candidate.is_file() and read_build_id(candidate) == build_id:
                 return candidate
     return None
@@ -198,6 +201,10 @@ def selftest():
         assert read_build_id(good) == "abcd"
         assert find_symbol_file(folder, modules[0]) == good
         assert find_symbol_file(folder, dict(build_id="1234", path="/x/my prog")) is None
+        bracketed = Path(folder) / "lib[1].so"
+        bracketed.write_bytes(make_selftest_elf(bytes.fromhex("beef")))
+        assert find_symbol_file(folder, dict(build_id="beef", path="/x/lib[1].so")) == bracketed  # [ is part of the name
+        assert find_symbol_file(folder, dict(build_id="beef", path="")) is None  # an empty name is skipped, not an error
     print("symbolize_crash selftest: OK")
     return 0
 

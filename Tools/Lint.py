@@ -68,7 +68,10 @@ def build_engine():
     print(f"lint: building prismlab_lint ({BUILD_PRESET}) ...", file=sys.stderr, flush=True)
     for extra in ([], ["-DPRISMLINT_BUILD_TESTS=OFF"]):
         for step in ([cmake, "--preset", BUILD_PRESET, *extra], [cmake, "--build", "--preset", BUILD_PRESET, "--target", "prismlab_lint"]):
-            result = subprocess.run(step, cwd=folder, capture_output=True, text=True, errors="replace", timeout=BUILD_TIMEOUT_SECONDS)
+            try:
+                result = subprocess.run(step, cwd=folder, capture_output=True, text=True, errors="replace", timeout=BUILD_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                return f"building prismlab_lint took longer than {BUILD_TIMEOUT_SECONDS} s"
             if result.returncode != 0:
                 break
         else:

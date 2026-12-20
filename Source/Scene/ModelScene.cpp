@@ -45,9 +45,11 @@ namespace
 			? instance.m_Material
 																		: model.m_Primitives[instance.m_Primitive].m_Material;
 
-		return index != render::NO_MODEL_INDEX && index < binding.m_Materials.size()
+		const bool isMaterialKnown = index != render::NO_MODEL_INDEX && index < binding.m_Materials.size();
+
+		return isMaterialKnown
 			? binding.m_Materials[index]
-																					 : binding.m_DefaultMaterial;
+			: binding.m_DefaultMaterial;
 	}
 
 

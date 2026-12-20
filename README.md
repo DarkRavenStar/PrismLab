@@ -56,6 +56,7 @@ The fixed renderer shaders are compiled at build time with DXC, from the Vulkan 
 Live material graphs compile with DXC when it is present and with the built-in `glslang` otherwise.
 GPU rendering needs a Vulkan 1.3 or Direct3D 12 GPU.
 Without a shader compiler at build time or a supported GPU, shader compilation and the GPU tests are skipped cleanly and the editor falls back to a CPU preview.
+CMake warns about a missing DXC at configure time, and `Tools/Check.py` reports the skipped GPU tests as SKIP with the reason, so a passing run without DXC is not a GPU result.
 [Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu) covers this.
 
 ## Documentation

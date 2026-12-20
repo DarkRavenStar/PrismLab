@@ -5,12 +5,14 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "doctest/doctest.h"
 
+#include "Platform/FileRead.h"
 #include "Profile/Profile.h"
 
 namespace
@@ -132,6 +134,16 @@ TEST_CASE("ProfileSummarizesZonesPerName")
 
 	const char* summaryPath = "engine_profile_test_summary.txt";
 	REQUIRE(profile::WriteZoneSummary(summaryPath));
+
+	// A UTF-8 path with non-ASCII characters is opened by its wide form on Windows, not through the ANSI code page.
+	const std::u8string accentedPath = u8"engine_profile_test_summary_\u00fc\u00e9.txt";
+	const char* accentedSummaryPath = reinterpret_cast<const char*>(accentedPath.c_str());
+	REQUIRE(profile::WriteZoneSummary(accentedSummaryPath));
+	std::string accentedTable;
+	CHECK(platform::ReadWholeFile(accentedSummaryPath, accentedTable) == platform::PlatformStatus::OK);
+	std::filesystem::remove(std::filesystem::path(accentedPath));
+	CHECK(accentedTable.find("Long\t2\t3000\t1000\t1000\t2000\t2000\n") != std::string::npos);
+
 	REQUIRE(profile::EndZoneStatistics());
 	const std::string table = ReadFileContents(summaryPath);
 	std::remove(summaryPath);

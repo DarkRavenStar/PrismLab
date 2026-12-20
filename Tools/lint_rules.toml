@@ -154,6 +154,18 @@ message = "joined condition (&& / ||) with a function call: assign the call resu
 max_uses = 1011
 
 [[regex_rules]]
+id = "compound_return"
+description = "a return that joins operands with && or || and contains a function call: the call results are named locals first, as for an if condition"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
+# The same call test as compound_condition, for `return a() && b;` (if, while and return). A return of plain operands,
+# a single call, or arithmetic with a call is not flagged. The expression may span lines.
+pattern = '\breturn\b(?=[^;{}]*(?:&&|\|\|))[^;{}]*?\b(?!(?:sizeof|alignof|decltype|static_cast|reinterpret_cast|const_cast|defined)\b)[A-Za-z_]\w*(?:(?:::|\.|->)\w+)*\s*\('
+message = "return that joins operands (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
+max_uses = 164
+
+[[regex_rules]]
 id = "line_width"
 description = "no line longer than the 128-column limit of .codeformat (ColumnLimit)"
 dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]

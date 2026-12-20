@@ -88,6 +88,7 @@ namespace render
 	{
 		u64 hash = core::FNV1A_64_OFFSET_BASIS;
 		hash = HashValue(hash, TEXTURE_CACHE_VERSION);
+		hash = HashValue(hash, TEXTURE_ENCODER_REVISION);
 		hash = HashValue(hash, width);
 		hash = HashValue(hash, height);
 		hash = HashValue(hash, static_cast<u64>(role));

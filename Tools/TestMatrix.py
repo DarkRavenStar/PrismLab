@@ -121,6 +121,8 @@ def run_row(name, rows, preset, jobs, dry_run, toolchains, info):
         if build_dir.resolve().parent != MATRIX_BUILD_ROOT.resolve():
             raise SystemExit(f"TestMatrix.py: refusing to clear {build_dir}")
         shutil.rmtree(build_dir)
+    if not dry_run:
+        log_path.unlink(missing_ok=True)  # one log per run of the row, not every run since the folder was made
     for step, command in row_steps(name, extra_args, preset, jobs, cache_file):
         print("== " + name + " " + step + ": " + " ".join(command), flush=True)
         if dry_run:

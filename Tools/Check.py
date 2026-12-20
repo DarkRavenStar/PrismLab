@@ -271,6 +271,17 @@ def gpu_test_names(preset, info):
     return names
 
 
+def gpu_skip_reason(is_dxc_found):
+    """Why GPU tests skip on this machine, in one sentence: no DXC (the shader step was skipped, so there are no blobs), else a missing
+    adapter or blobs. The first one is the usual cause on a fresh clone, so it is named instead of left to a guess."""
+    if not is_dxc_found:
+        return (
+            "DXC (Vulkan SDK) was not found, so the shaders were not compiled and the GPU tests had nothing to run"
+            " (install the Vulkan SDK or set PRISMLAB_DXC, see Docs/BUILDING.md)"
+        )
+    return "no suitable GPU adapter, or the shader blobs are missing from the build folder"
+
+
 def test_step_result(preset, info, out, code, require):
     """Judges a finished ctest run. Returns (code, cell, text): skips make the cell PASS+nSKIP, a required capability that
     skipped fails, and a test that went over the memory cap fails and is named. Text lines starting with '---' are failures."""
@@ -294,6 +305,8 @@ def test_step_result(preset, info, out, code, require):
         text.append(
             f"{preset} test: {len(skipped)} skipped ({len(gpu)} gpu): " + ", ".join(skipped[:12]) + (" ..." if len(skipped) > 12 else "")
         )
+        if gpu:
+            text.append(f"{preset} test: {len(gpu)} GPU test(s) skipped: {gpu_skip_reason(tool_common.load_tool('CompileShaders').find_dxc(None) is not None)}")
         if gpu and "gpu" in require:
             code, cell = code or 1, "FAIL"
             text.append(
@@ -677,8 +690,10 @@ def format_step(use_codeformat=True):
         if (ROOT / d).is_dir()
         for p in (ROOT / d).rglob("*")
         if p.suffix in FORMAT_SUFFIXES
-        and not any(part in FORMAT_SKIPPED_FOLDERS or part.startswith("build") for part in p.relative_to(ROOT).parts)
+        and not tool_common.load_tool("Format").is_in_skipped_folder(p.relative_to(ROOT).parts[:-1], FORMAT_SKIPPED_FOLDERS)
     ]
+    if not files:  # a renamed folder or a wrong FORMAT_DIRS would otherwise pass with nothing checked
+        return FORMAT_TOOL_FAILED, f"no files to format under {', '.join(FORMAT_DIRS)}: the gate checked nothing"
     clang_format = TOOLCHAINS.find_clang_format()
     if use_codeformat:
         # clang-format, then codeformat (long call layout: '(' on its own line). clang-format alone would flag files in that form.
@@ -842,10 +857,12 @@ def lint_step():
         "CheckReflectedTypes.py",
         "CheckCommentIdentifiers.py",
         "IncludeOrder.py",
+        "CheckDocLinks.py",
         "WindowWatch.py",
         "WSLCrashDumps.py",
         "Lint.py",
         "SceneScreenshots.py",
+        "SymbolizeCrash.py",
         "../Source/Reflect/Bench/Measure.py",
     ):
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
@@ -960,7 +977,7 @@ def step_status(name, code, options):
         return "PASS"
     if name == "tidy" and code == 1:
         return "WARN"
-    return "WARN" if name == "format" and code == 1 and not options.enforce_format else "FAIL"
+    return "WARN" if name == "format" and code == 1 and (options is None or not options.enforce_format) else "FAIL"
 
 
 def partial_status(status, out):
@@ -1098,6 +1115,8 @@ def selftest():
             ["lint: anonymous namespaces: 3 x"],
         ),
         ("a lint argument with a space is quoted for the engine", LINT.quote("Source/My File.cpp"), '"Source/My File.cpp"'),
+        ("a skipped GPU test names a missing DXC", "DXC (Vulkan SDK) was not found" in gpu_skip_reason(False), True),
+        ("with DXC the skip reason is the adapter or the blobs", "adapter" in gpu_skip_reason(True), True),
         ("the codeformat CLI test is a file at its exact-case path", CODEFORMAT_CLI_TEST.is_file(), True),
     )
     failures = 0

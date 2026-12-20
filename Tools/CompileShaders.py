@@ -1,6 +1,7 @@
 # Tools/CompileShaders.py
 # Compiles HLSL shaders with DXC into DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1) blobs next to each other.
 """Usage: python -I Tools/CompileShaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing] [--spirv-only] [--include-dir DIR]...
+       python -I Tools/CompileShaders.py --check-dxc [--dxc PATH]
 
 --include-dir adds a folder DXC searches for #include (repeatable): the shaders include GpuStructs.generated.hlsli, which metagen writes from the
 C++ structs tagged .Hlsl = true; a change to a .hlsli there also rebuilds the blobs.
@@ -26,6 +27,8 @@ Up to date means: newer than the shader and every .hlsli beside it or in an --in
 folders, in the same --spirv-only mode. These are kept in <output>/compile_shaders.stamp; when they differ, every blob is rebuilt, so a DXC upgrade, a flag change
 or another include folder never leaves stale blobs behind.
 The DXC processes are independent and run in parallel (one per CPU core).
+--check-dxc only looks for DXC (no shader or output folder): exit 0 and "dxc <path>" when it is found, else exit 2 and the SKIP text.
+The CMake configure step runs it, so a clone without DXC gets a visible warning instead of a silently skipped shader step.
 Exit code 0 = ok or skipped on request, 1 = a compile error or a bad entry line, 2 = DXC or (on Windows) dxil.dll missing
 without --allow-missing.
 """
@@ -51,6 +54,7 @@ if tool_common is None:
 
 ENTRY_RE = re.compile(r"^\s*//\s*shader:\s*(\w+)\s+(vs|ps|cs)(\s+vulkan1\.3)?\s*$", re.MULTILINE)
 ENTRY_LINE_RE = re.compile(r"^\s*//\s*shader:.*$", re.MULTILINE)  # every line meant as an entry line, right or wrong
+PARTIAL_SUFFIX = ".part"  # a blob that is being written
 EXIT_TOOL_MISSING = 2  # dxc, or dxil.dll on Windows
 STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
 BLOB_SUFFIXES = ("dxil", "spv")
@@ -109,22 +113,26 @@ def stale_blobs(out_dir, shader_names, expected_names):
 
 def compile_one(dxc, env, include_dirs, source, entry, stage, spirv, out, target_env="vulkan1.1"):
     profile = STAGE_PROFILES[stage] if target_env == "vulkan1.1" else STAGE_PROFILES[stage].replace("6_0", "6_6")
-    args = [str(dxc), "-T", profile, "-E", entry, "-Fo", str(out), "-O3", "-Zpr", str(source)]
+    partial = out.with_name(out.name + PARTIAL_SUFFIX)  # DXC writes here; a run that is killed leaves no half blob under the real name
+    args = [str(dxc), "-T", profile, "-E", entry, "-Fo", str(partial), "-O3", "-Zpr", str(source)]
     for include_dir in include_dirs:
         args += ["-I", str(include_dir)]  # where #include "GpuStructs.generated.hlsli" (written by metagen) is found
     if spirv:
         args[1:1] = ["-spirv", f"-fspv-target-env={target_env}", "-fvk-use-dx-layout"]
     result = subprocess.run(args, capture_output=True, text=True, env=env)
     if result.returncode != 0:
+        partial.unlink(missing_ok=True)
         print(f"FAIL {source.name} {entry} ({'spirv' if spirv else 'dxil'}):\n{result.stdout}{result.stderr}")
         return False
+    os.replace(partial, out)  # the blob appears whole or not at all, so the up-to-date test never trusts a cut-off file
     return True
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("source_dir")
-    parser.add_argument("output_dir")
+    parser.add_argument("source_dir", nargs="?")  # absent only with --check-dxc
+    parser.add_argument("output_dir", nargs="?")
+    parser.add_argument("--check-dxc", action="store_true", help="only look for DXC: exit 0 when found, 2 (with the reason) when not")
     parser.add_argument("--dxc")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--allow-missing", action="store_true", help="a missing DXC prints SKIP and exits 0 instead of failing")
@@ -136,13 +144,18 @@ def main():
     )
     parser.add_argument("--spirv-only", action="store_true", help="compile SPIR-V blobs only, skipping DXIL and dxil.dll lookup")
     args = parser.parse_args()
+    if not args.check_dxc and (args.source_dir is None or args.output_dir is None):
+        parser.error("source_dir and output_dir are required (except with --check-dxc)")
     dxc = find_dxc(args.dxc)
+    if args.check_dxc and dxc is not None:
+        print(f"dxc {dxc}")
+        return 0
     if dxc is None:
-        if args.allow_missing:
+        if args.allow_missing or args.check_dxc:  # --check-dxc reports the same SKIP text, with exit 2
             print(
                 "SKIP compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc; see Docs/BUILDING.md)"
             )
-            return 0
+            return EXIT_TOOL_MISSING if args.check_dxc else 0
         print(
             "FAIL compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc, see Docs/BUILDING.md; --allow-missing skips instead)"
         )
@@ -161,6 +174,8 @@ def main():
         env["PATH"] = str(dxil_dir) + os.pathsep + env.get("PATH", "")
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    for left_over in out_dir.glob("*" + PARTIAL_SUFFIX):  # of a run that was killed
+        left_over.unlink()
     # Another DXC, other flags or other include folders than the blobs there were built with: rebuild them all.
     stamp_path = out_dir / STAMP_FILE_NAME
     stamp = build_stamp(dxc, args.include_dir, args.spirv_only)

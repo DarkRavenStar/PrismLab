@@ -219,6 +219,89 @@ TEST_CASE("ADamagedByteOfStoredDataIsCorrupt")
 	CHECK(out.empty());
 }
 
+// The frame is a 20-byte header (magic, u64 plain size, u32 block size, u32 block count) and a u32 table of the compressed
+// block sizes. Every field set to the values at its edges, every bit of the header and the table flipped and every
+// truncation point of them: a frame that is not rejected must decode to exactly the input (the blocks themselves are
+// untouched), and a rejected one leaves the output empty. The cases are fixed, so a failure repeats.
+TEST_CASE("MutatedHeaderAndTableNeverDecodeToWrongBytes")
+{
+	constexpr u32 BLOCK_COUNT = 4;
+	constexpr size_t HEADER_BYTES = 20;
+	constexpr size_t TABLE_BYTES = BLOCK_COUNT * sizeof(u32);
+	constexpr size_t STRUCTURE_BYTES = HEADER_BYTES + TABLE_BYTES;
+	constexpr size_t TRUNCATION_REACH_BYTES = 8; // truncations also cut into the first block
+	const std::vector<u8> input = MakeShaderLikeBytes(static_cast<size_t>(BLOCK_COUNT - 1) * c::MIN_BLOCK_SIZE + 100);
+	std::vector<u8> packed;
+	REQUIRE(c::Compress(input.data(), input.size(), { .m_BlockSize = c::MIN_BLOCK_SIZE }, packed) == c::Status::OK);
+	REQUIRE(packed.size() > STRUCTURE_BYTES + TRUNCATION_REACH_BYTES);
+
+	const auto checkFrame = [&](const std::vector<u8>& frame)
+	{
+		std::vector<u8> out;
+		const c::Status status = c::Decompress(frame.data(), frame.size(), {}, out);
+
+		if (status == c::Status::OK)
+		{
+			CHECK(out == input);
+		}
+		else
+		{
+			CHECK(out.empty());
+		}
+	};
+
+	struct Field
+	{
+		size_t m_Offset;
+		size_t m_Bytes;
+	};
+
+	std::vector<Field> fields =
+	{
+		{ 0, 4 },
+		{ 4, 8 },
+		{ 12, 4 },
+		{ 16, 4 },
+	};
+
+	for (u32 entry = 0; entry < BLOCK_COUNT; ++entry)
+	{
+		fields.push_back({ HEADER_BYTES + entry * sizeof(u32), sizeof(u32) });
+	}
+
+	for (const Field& field : fields)
+	{
+		u64 original = 0;
+		std::memcpy(&original, packed.data() + field.m_Offset, field.m_Bytes);
+		const u64 largest = field.m_Bytes == 8 ? ~0ull : 0xFFFFFFFFull;
+		const u64 values[] = { 0, 1, original - 1, original + 1, largest / 2, largest / 2 + 1, largest };
+
+		for (const u64 value : values)
+		{
+			std::vector<u8> frame = packed;
+			std::memcpy(frame.data() + field.m_Offset, &value, field.m_Bytes); // little endian host, like the format
+			checkFrame(frame);
+		}
+	}
+
+	for (size_t byte = 0; byte < STRUCTURE_BYTES; ++byte)
+	{
+		for (u32 bit = 0; bit < 8; ++bit)
+		{
+			std::vector<u8> frame = packed;
+			frame[byte] ^= static_cast<u8>(1u << bit);
+			checkFrame(frame);
+		}
+	}
+
+	for (size_t length = 0; length <= STRUCTURE_BYTES + TRUNCATION_REACH_BYTES; ++length)
+	{
+		checkFrame(std::vector<u8>(packed.begin(), packed.begin() + static_cast<std::ptrdiff_t>(length)));
+	}
+
+	checkFrame(std::vector<u8>(packed.begin(), packed.end() - 1)); // the last block cut by one byte
+}
+
 // A 20-byte frame whose size field is all ones: the old block-count check wrapped to 0 == 0 and passed, and the output
 // vector was then asked for 2^64 - 1 bytes (std::length_error from code that promises status values).
 TEST_CASE("HeaderSizeThatWrapsTheBlockCountIsCorrupt")

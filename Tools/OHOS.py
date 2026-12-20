@@ -28,6 +28,7 @@
 #   PRISMLAB_BASH              the bash that runs the launcher, when it is not the one found
 #   OHOS_SDK_NATIVE            the OpenHarmony SDK's native folder, when Toolchains.py does not find it
 import argparse
+import importlib.util
 import os
 import re
 import shutil
@@ -37,9 +38,15 @@ import tempfile
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import ToolCommon as tool_common  # noqa: E402  (also applies the per-user settings to os.environ)
-import Toolchains as toolchains  # noqa: E402
+# The tools share Tools/ToolCommon.py (it also applies the per-user settings to os.environ). Isolated mode (python -I) keeps this folder
+# off sys.path, so it is loaded by path, as Android.py does; tool_common.load_tool loads the others.
+tool_common = sys.modules.get("ToolCommon")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
+    tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
+toolchains = tool_common.load_tool("Toolchains")
+preview_cache = tool_common.load_tool("PreviewCache")
 
 CONNECT_ADDRESS = "127.0.0.1:55555"
 GUEST_ROOT = "/data/local/tmp/prismlab"
@@ -354,8 +361,6 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
     for folder in ("fonts", "tours"):
         shutil.copytree(main_library.parent / folder, project / "entry/src/main/resources/rawfile" / folder)
     shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/shaders")
-    import PreviewCache as preview_cache
-
     preview_cache.generate(shaders, project / "entry/src/main/resources/rawfile/preview_cache", preview_cache_tool)
     if panel:
         write("entry/src/main/resources/rawfile/arguments.txt", f"--app.open-panel\n{panel}\n")
@@ -364,7 +369,8 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
     base = work / "sdk"
     base.mkdir(exist_ok=True)
     link = base / api
-    if not link.exists():
+    is_link_made_here = not link.exists()  # a link that was there before this run is somebody's: it stays
+    if is_link_made_here:
         if os.name == "nt":
             import _winapi
 
@@ -396,7 +402,8 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
             timeout=PACK_LIMIT_SECONDS,
         )
     finally:
-        os.rmdir(link) if os.name == "nt" else link.unlink()
+        if is_link_made_here:
+            os.rmdir(link) if os.name == "nt" else link.unlink()
     hap = next(project.rglob("*-unsigned.hap"), None)
     if result.returncode or not hap:
         print("\n".join((result.stdout + result.stderr).splitlines()[-40:]))

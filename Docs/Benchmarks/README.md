@@ -9,6 +9,7 @@ How to read the numbers:
 - Every number is from a Release benchmark executable of this repository (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`), run with nothing else on the machine.
 - Each is reproducible from the command in its table's section or in its module page.
 - Later commits are not re-measured, so a struct size or a time can differ today.
+- Warm-up and repeat counts are given with each table (for example 3 warm-up frames and the median of 200 in Render.md); the GPU driver version and the memory of the machine are not recorded.
 
 Per-module pages:
 

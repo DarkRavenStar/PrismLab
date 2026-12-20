@@ -13,11 +13,17 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <string>
 #include <thread>
 #include <vector>
 
+#include "Platform/FileWrite.h"
+
 namespace
 {
+	// Room for one summary row: the zone name and six numbers; a longer name is cut at the row end.
+	constexpr size_t ZONE_SUMMARY_ROW_CAPACITY = 384;
+
 	// One recorded zone. A flat array of these is the whole recording; in the debugger,
 	// g_ZoneRecorder.m_Zones,[g_ZoneRecorder.m_ZoneCapacity] shows it.
 	struct RecordedZone
@@ -292,20 +298,17 @@ namespace profile
 
 		std::vector<ZoneSummary> lines(SummarizeZones(nullptr, NO_ZONE_SUMMARY_LINES));
 		SummarizeZones(lines.data(), static_cast<u32>(lines.size()));
-		std::FILE* file = std::fopen(outputPath, "wb");
-
-		if (file == nullptr)
-		{
-			return false;
-		}
-
-		std::fputs("name\tcount\ttotal_us\tmin_us\tmedian_us\tp99_us\tmax_us\n", file);
+		// Built in memory and written through platform::WriteFileAtomically: it takes a UTF-8 path on every platform
+		// (fopen takes the ANSI code page on Windows) and a failed write never leaves half a table.
+		std::string table("name\tcount\ttotal_us\tmin_us\tmedian_us\tp99_us\tmax_us\n");
 
 		for (const ZoneSummary& line : lines)
 		{
-			std::fprintf
+			char row[ZONE_SUMMARY_ROW_CAPACITY];
+			const int length = std::snprintf
 			(
-				file,
+				row,
+				sizeof(row),
 				"%s\t%u\t%llu\t%llu\t%llu\t%llu\t%llu\n",
 				line.m_Name,
 				line.m_Count,
@@ -315,9 +318,17 @@ namespace profile
 				static_cast<unsigned long long>(line.m_P99Microseconds),
 				static_cast<unsigned long long>(line.m_MaxMicroseconds)
 			);
+
+			if (length < 0)
+			{
+				return false;
+			}
+
+			// A zone name longer than the row is cut at the row end, never written past it.
+			table.append(row, std::min<size_t>(static_cast<size_t>(length), sizeof(row) - 1));
 		}
 
-		return std::fclose(file) == 0;
+		return platform::WriteFileAtomically(outputPath, table) == platform::PlatformStatus::OK;
 	}
 
 	void RecordZone(const char* name, u64 startMicroseconds, u64 durationMicroseconds)

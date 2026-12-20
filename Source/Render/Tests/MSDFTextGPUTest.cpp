@@ -28,8 +28,14 @@
 
 namespace r = render;
 
+// 1 where the build has to make the shader blobs (Tests/CMakeLists.txt): missing shaders then fail the run, not skip it.
+#ifndef PRISMLAB_HAS_SHADER_BLOBS
+#define PRISMLAB_HAS_SHADER_BLOBS 0
+#endif
+
 namespace
 {
+	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
 	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 ATLAS_WORKERS = 3;
@@ -414,10 +420,15 @@ int main(int argc, char** argv)
 
 	if (!render::CreateMSDFTextRenderer(device, shaderDirectory, atlas, render::TextureFormat::RGBA8, renderer))
 	{
-		std::printf("SKIP: MSDF text shaders missing (no DXC) or pipeline not available\n");
+		std::printf
+		(
+			"%s: MSDF text shaders missing (no DXC) or pipeline not available\n",
+			ARE_SHADER_BLOBS_REQUIRED ? "FAIL" : "SKIP"
+		);
+
 		render::DestroyDevice(device);
 
-		return ok ? EXIT_SKIPPED : 1;
+		return ok && !ARE_SHADER_BLOBS_REQUIRED ? EXIT_SKIPPED : 1;
 	}
 
 	std::printf("MSDF text on %s\n", render::GetBackendName(device));

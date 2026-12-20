@@ -41,9 +41,14 @@ def load_check():
     return module
 
 
+def is_build_folder(name):
+    """build, build-msvc, build_x: a build folder. A folder that only starts with the letters (builder) is source."""
+    return name == "build" or name.startswith(("build-", "build_"))
+
+
 def is_in_skipped_folder(relative_parts, skipped_folders):
-    """True when a path segment is a skipped folder or a build folder (build, build-msvc, ...), as in Check.py's file list."""
-    return any(part in skipped_folders or part.startswith("build") for part in relative_parts)
+    """True when a path segment is a skipped folder or a build folder; Check.py's format step asks this function too."""
+    return any(part in skipped_folders or is_build_folder(part) for part in relative_parts)
 
 
 def is_formattable(relative, suffixes, skipped_folders):
@@ -183,6 +188,7 @@ def selftest():
     expect("ThirdParty is skipped", not is_formattable("ThirdParty/foo/bar.cpp", suffixes, skipped))
     expect("a nested ThirdParty is skipped", not is_formattable("Source/ThirdParty/bar.h", suffixes, skipped))
     expect("a build folder prefix is skipped", not is_formattable("Source/build-msvc/x.cpp", suffixes, skipped))
+    expect("a folder that only starts with build is formatted", is_formattable("Source/Render/builder/a.h", suffixes, skipped))
     expect("a file named like a skipped folder is not skipped", is_formattable("Source/build.cpp", suffixes, skipped))
     expect("Golden test data is skipped", not is_formattable("Tools/Tests/Golden/a.in.cpp", suffixes, skipped))
     expect("other suffixes are not formattable", not is_formattable("Source/notes.md", suffixes, skipped))

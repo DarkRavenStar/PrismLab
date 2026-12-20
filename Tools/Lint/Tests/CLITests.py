@@ -256,6 +256,12 @@ TENET_SAMPLES = {
         "void G()\n{\n\tF(a, { .m_X = 1, .m_Y = 2 });\n}\n",
         "void G()\n{\n\tconst Options options = { .m_X = 1, .m_Y = 2 };\n\tF(a, options);\n\tF(a, {});\n\tF(\n\t\ta,\n\t\t{\n\t\t\t.m_X = 1,\n\t\t}\n\t);\n}\n",
     ),
+    # A return that joins operands with a call is flagged like an if; named locals, one call or plain operands are good.
+    "compound_return": (
+        "bool G(const Device& device)\n{\n\treturn IsReady(device) && flags != 0;\n}\n",
+        "bool G(const Device& device)\n{\n\tconst bool isReady = IsReady(device);\n\n\treturn isReady && flags != 0;\n}\n"
+        "bool H(bool a, bool b)\n{\n\treturn a && b;\n}\nbool I(const Device& device)\n{\n\treturn IsReady(device);\n}\n",
+    ),
 }
 
 
@@ -274,7 +280,7 @@ def rule_folders(node):
 def tenet_rule_expectations(engine):
     """Each design rule fails on its bad sample and passes on its good one, over a synthetic tree with the repository's rules."""
     rules_text = (ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8")
-    zeroed = re.sub(r'(id = "(?:tenet|braced)[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+', r"\1max_uses = 0", rules_text)
+    zeroed = re.sub(r'(id = "(?:tenet|braced|compound_return)[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+', r"\1max_uses = 0", rules_text)
     results = []
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)

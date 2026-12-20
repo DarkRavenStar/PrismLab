@@ -83,7 +83,10 @@ def generated_headers(root):
                 if word in METAGEN_KEYWORDS:
                     section = word
                 elif section == "HEADERS" and "${" not in word:
-                    listed.add((cmake.parent / word.strip('"')).resolve().relative_to(root.resolve()).as_posix())
+                    try:
+                        listed.add((cmake.parent / word.strip('"')).resolve().relative_to(root.resolve()).as_posix())
+                    except ValueError:  # a header outside the repository (../Other/x.h) is no header of Source
+                        continue
     return listed
 
 
@@ -139,6 +142,13 @@ def selftest():
         found = find_ungenerated(fixture)
         if len(found) != 1 or not found[0].startswith("Source/c.h"):
             print("selftest failed (ungenerated):", found)
+            return 1
+        (fixture / "Source" / "Outside").mkdir()
+        (fixture / "Source" / "Outside" / "CMakeLists.txt").write_text(
+            "metagen_target(lib HEADERS ../../../Other/x.h)\n", encoding="utf-8"
+        )  # a header outside the repository must not abort the check
+        if find_ungenerated(fixture) != found:
+            print("selftest failed (header outside the repository)")
             return 1
         if shutil.which("git"):  # a header git has never seen is checked, one it tracks but that is gone from disk is not
             for arguments in (["init", "-q"], ["add", "-A"]):

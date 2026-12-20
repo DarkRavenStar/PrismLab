@@ -958,7 +958,9 @@ namespace render
 		const bool isSpecularSized = ibl.m_PrefilteredSpecular.size() == SpecularMipOffset(ibl, ibl.m_SpecularMipCount);
 		const u64 lutFloats = static_cast<u64>(ibl.m_LutSize) * ibl.m_LutSize * 2;
 
-		return isSpecularSized && ibl.m_BrdfLut.size() == lutFloats;
+		const bool isLutSized = ibl.m_BrdfLut.size() == lutFloats;
+
+		return isSpecularSized && isLutSized;
 	}
 
 	// Diffuse: the 9 SH coefficients of the cosine-convolved irradiance of the source.

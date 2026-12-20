@@ -25,7 +25,7 @@ namespace
 	constexpr f32 GLTF_ALPHA_MASK = 1.0f;
 	constexpr f32 GLTF_ALPHA_CUTOFF = 0.5f;
 
-	enum class Role : u8
+	enum class ImportRole : u8
 	{
 		MAPPED, // becomes a description node of the node type in m_Type
 		CONVERT, // convert: transparent (PrismLab converts float, colour and vector sockets itself)
@@ -50,7 +50,7 @@ namespace
 		std::string m_Name;
 		std::string m_Category;
 		std::string m_Prefix; // "" at the top level, "<nodegraph>/" inside a nodegraph
-		Role m_Role = Role::UNSUPPORTED;
+		ImportRole m_ImportRole = ImportRole::UNSUPPORTED;
 		u32 m_Type = material::INVALID_TYPE; // catalogue row for MAPPED
 		SurfaceVariant m_Variant = SurfaceVariant::OPEN_PBR;
 		bool m_IsIncluded = false;
@@ -200,7 +200,7 @@ namespace
 
 		if (category == "convert")
 		{
-			node.m_Role = Role::CONVERT;
+			node.m_ImportRole = ImportRole::CONVERT;
 
 			return;
 		}
@@ -208,7 +208,7 @@ namespace
 		if (isHelperName && node.m_Name.find("attr_") != std::string::npos &&
 			(category == "texcoord" || category == "normal" || category == "viewdirection" || category == "position"))
 		{
-			node.m_Role = Role::ATTRIBUTE_HELPER;
+			node.m_ImportRole = ImportRole::ATTRIBUTE_HELPER;
 
 			return;
 		}
@@ -219,7 +219,7 @@ namespace
 
 			if (second != NONE && material::mtlx::AttributeOr(ElementOf(importer, second), "type") == "float")
 			{
-				node.m_Role = Role::UV_SCALE;
+				node.m_ImportRole = ImportRole::UV_SCALE;
 
 				return;
 			}
@@ -234,7 +234,7 @@ namespace
 		if (surfaceType != material::INVALID_TYPE &&
 			(isOwnSurface || category == "standard_surface" || category == "gltf_pbr"))
 		{
-			node.m_Role = Role::SURFACE;
+			node.m_ImportRole = ImportRole::SURFACE;
 			node.m_Variant = isOwnSurface        ? SurfaceVariant::OPEN_PBR
 				: category == "standard_surface" ? SurfaceVariant::STANDARD
 												 : SurfaceVariant::GLTF;
@@ -246,7 +246,7 @@ namespace
 		if (outputType != material::INVALID_TYPE &&
 			category == importer.m_Catalogue.m_MaterialXCategory[outputType])
 		{
-			node.m_Role = Role::MATERIAL;
+			node.m_ImportRole = ImportRole::MATERIAL;
 			node.m_Type = outputType;
 
 			return;
@@ -264,14 +264,14 @@ namespace
 
 			if (type == mapping.m_Type)
 			{
-				node.m_Role = Role::MAPPED;
+				node.m_ImportRole = ImportRole::MAPPED;
 				node.m_Type = nodeType;
 
 				return;
 			}
 		}
 
-		node.m_Role = Role::UNSUPPORTED;
+		node.m_ImportRole = ImportRole::UNSUPPORTED;
 	}
 
 	material::mtlx::NodeTypeMapping MappingOfNode(const Importer& importer, const Node& node)
@@ -460,9 +460,9 @@ namespace
 		Source source;
 		Node& target = importer.m_Nodes[sourceIndex];
 
-		switch (target.m_Role)
+		switch (target.m_ImportRole)
 		{
-			case Role::MATERIAL:
+			case ImportRole::MATERIAL:
 				// A surfacematerial has no output socket in PrismLab's graph, so nothing can be linked from it.
 				Warn
 				(
@@ -472,8 +472,8 @@ namespace
 				);
 
 				return source;
-			case Role::MAPPED:
-			case Role::SURFACE:
+			case ImportRole::MAPPED:
+			case ImportRole::SURFACE:
 				source.m_Type = Source::Type::LINK;
 				source.m_Node = target.m_Description;
 				source.m_Output = MappingOfNode(importer, target).m_Form == material::mtlx::Form::SEPARATE
@@ -504,7 +504,7 @@ namespace
 				}
 
 				return source;
-			case Role::CONVERT:
+			case ImportRole::CONVERT:
 			{
 				const u32 inner = FindInputElement(importer, target.m_Element, "in");
 
@@ -515,14 +515,14 @@ namespace
 
 				return ReadInputFromElement(importer, target, inner, "in", depth + 1);
 			}
-			case Role::ATTRIBUTE_HELPER:
+			case ImportRole::ATTRIBUTE_HELPER:
 				// the unlinked default of the consumer's input already is this attribute
 				return source;
-			case Role::FLIP_SOURCE: // only the multiplies by -1 read it, and they do not come here
-			case Role::UV_SCALE:
-			case Role::UNSUPPORTED:
+			case ImportRole::FLIP_SOURCE: // only the multiplies by -1 read it, and they do not come here
+			case ImportRole::UV_SCALE:
+			case ImportRole::UNSUPPORTED:
 			default:
-				if (!target.m_IsReported || target.m_Role == Role::UV_SCALE)
+				if (!target.m_IsReported || target.m_ImportRole == ImportRole::UV_SCALE)
 				{
 					Warn
 					(
@@ -957,7 +957,7 @@ namespace
 	{
 		for (const Node& node : importer.m_Nodes)
 		{
-			if (node.m_Description == NONE || node.m_Role != Role::MAPPED ||
+			if (node.m_Description == NONE || node.m_ImportRole != ImportRole::MAPPED ||
 				MappingOfNode(importer, node).m_Form != material::mtlx::Form::IMAGE)
 			{
 				continue;
@@ -1053,7 +1053,7 @@ namespace
 			std::string outputName;
 			const u32 sourceIndex = ResolveConnection(importer, node, texcoord, outputName);
 
-			if (sourceIndex != NONE && importer.m_Nodes[sourceIndex].m_Role == Role::UV_SCALE)
+			if (sourceIndex != NONE && importer.m_Nodes[sourceIndex].m_ImportRole == ImportRole::UV_SCALE)
 			{
 				const Node& scale = importer.m_Nodes[sourceIndex];
 				Apply(importer, node.m_Description, 0, ReadInput(importer, scale, "in1"), label);
@@ -1578,14 +1578,14 @@ namespace
 		const material::mtlx::NodeTypeMapping mapping = MappingOfNode(importer, node);
 		const std::string label = Label(importer, node);
 
-		if (node.m_Role == Role::SURFACE)
+		if (node.m_ImportRole == ImportRole::SURFACE)
 		{
 			ImportSurface(importer, node);
 
 			return;
 		}
 
-		if (node.m_Role == Role::MATERIAL)
+		if (node.m_ImportRole == ImportRole::MATERIAL)
 		{
 			Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
@@ -1751,7 +1751,7 @@ namespace
 	{
 		for (const Node& node : importer.m_Nodes)
 		{
-			if (node.m_Description == NONE || node.m_Role == Role::SURFACE)
+			if (node.m_Description == NONE || node.m_ImportRole == ImportRole::SURFACE)
 			{
 				continue;
 			}
@@ -1888,7 +1888,7 @@ namespace
 			{
 				const bool isHelper = node.m_Name.find(material::mtlx::HELPER_MARK) != std::string::npos &&
 					node.m_Name.find("attr_") != std::string::npos;
-				node.m_Role = isHelper ? Role::ATTRIBUTE_HELPER : Role::MAPPED;
+				node.m_ImportRole = isHelper ? ImportRole::ATTRIBUTE_HELPER : ImportRole::MAPPED;
 				node.m_Type = viewType;
 				isFlipSource[source] = 1;
 				continue;
@@ -1915,10 +1915,10 @@ namespace
 		{
 			Node& node = importer.m_Nodes[i];
 
-			if (node.m_Role == Role::MAPPED && isFlipSource[i] && !isReadAsItIs[i])
+			if (node.m_ImportRole == ImportRole::MAPPED && isFlipSource[i] && !isReadAsItIs[i])
 			{
 				WarnUnsupportedSpace(importer, node);
-				node.m_Role = Role::FLIP_SOURCE;
+				node.m_ImportRole = ImportRole::FLIP_SOURCE;
 			}
 		}
 	}
@@ -2000,11 +2000,11 @@ namespace
 
 		for (u32 i = 0; i < importer.m_Nodes.size(); ++i)
 		{
-			if (importer.m_Nodes[i].m_Role == Role::MATERIAL)
+			if (importer.m_Nodes[i].m_ImportRole == ImportRole::MATERIAL)
 			{
 				materials.push_back(i);
 			}
-			else if (importer.m_Nodes[i].m_Role == Role::SURFACE)
+			else if (importer.m_Nodes[i].m_ImportRole == ImportRole::SURFACE)
 			{
 				shaders.push_back(i);
 			}
@@ -2085,8 +2085,8 @@ namespace
 		{
 			Node& node = importer.m_Nodes[index];
 			// Another material that a (faulty) connection reaches must not add a second MaterialOutput.
-			const bool isImported = node.m_Role == Role::MAPPED || node.m_Role == Role::SURFACE ||
-				(node.m_Role == Role::MATERIAL && index == chosen);
+			const bool isImported = node.m_ImportRole == ImportRole::MAPPED || node.m_ImportRole == ImportRole::SURFACE ||
+				(node.m_ImportRole == ImportRole::MATERIAL && index == chosen);
 
 			if (!node.m_IsIncluded || !isImported)
 			{
@@ -2136,7 +2136,7 @@ namespace
 	{
 		for (Node& node : importer.m_Nodes)
 		{
-			if (node.m_IsIncluded && node.m_Role == Role::UNSUPPORTED && !node.m_IsReported)
+			if (node.m_IsIncluded && node.m_ImportRole == ImportRole::UNSUPPORTED && !node.m_IsReported)
 			{
 				Warn
 				(

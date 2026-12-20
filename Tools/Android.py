@@ -451,6 +451,12 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     return apk
 
 
+def device_shell_quoted(text):
+    """`text` as one word for the shell `adb shell` runs on the device: in single quotes, a quote inside it closed, escaped and reopened,
+    so an argument holding ' or a space reaches the app as written and is never run as shell text."""
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
 def adb(found, serial, *args, timeout=60):
     command = [str(found["adb"])] + (["-s", serial] if serial else []) + list(args)
     result = subprocess.run(
@@ -615,7 +621,7 @@ def run_on_emulator(
         adb(found, serial, "shell", "wm", "size", size if size else "reset")  # the AVD default is a 320x640 phone; the editor wants room
         launch = ["shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}"]
         if app_args:
-            launch += ["--es", "args", f"'{app_args}'"]  # the device shell splits at spaces, so quote for it
+            launch += ["--es", "args", device_shell_quoted(app_args)]  # the device shell splits at spaces, so quote for it
         if touch:
             launch += ["--ez", "touchtest", "true"]
         code, out = adb(found, serial, *launch)
@@ -758,7 +764,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         raise SystemExit("Android.py: missing " + ", ".join(need or ["avd"]))
     avd = choose_avd(found, avd, abi)
     if skip_build:
-        apk = host_dir(abi, "-render") / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+        apk = host_dir(abi, RENDER_VARIANT) / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
         if not apk.exists():
             raise SystemExit(f"Android.py: --skip-build but no APK at {apk}")
     else:
@@ -912,7 +918,7 @@ def show_on_emulator(
     adb(found, serial, "shell", "wm", "size", size if size else "reset")
     launch = ["shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}"]
     if app_args:
-        launch += ["--es", "args", f"'{app_args}'"]
+        launch += ["--es", "args", device_shell_quoted(app_args)]
     code, out = adb(found, serial, *launch)
     if code != 0 or "Error" in out:
         raise SystemExit("Android.py: launch failed: " + out.strip())

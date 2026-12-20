@@ -104,6 +104,18 @@ if(PRISMLAB_BUILD_APPS)
         if(PRISMLAB_REQUIRE_DXC)
             set(PRISMLAB_DXC_MISSING_ARGUMENT "")
         endif()
+        # A clone without DXC still builds (the default), but must not look finished: the shader step is then skipped, the editor
+        # shows the CPU placeholder and the GPU tests SKIP. Say so at configure time, with the way out.
+        if(NOT Python3_Interpreter_FOUND)
+            message(WARNING "PrismLab: no Python 3, so the shaders are NOT compiled: the editor shows the CPU placeholder and the GPU tests SKIP. Install Python 3 and the Vulkan SDK (Docs/BUILDING.md).")
+        elseif(NOT PRISMLAB_REQUIRE_DXC)
+            execute_process(
+                COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/Tools/CompileShaders.py" --check-dxc
+                RESULT_VARIABLE PRISMLAB_DXC_CHECK_RESULT OUTPUT_VARIABLE PRISMLAB_DXC_CHECK_OUTPUT ERROR_QUIET)
+            if(NOT PRISMLAB_DXC_CHECK_RESULT EQUAL 0)
+                message(WARNING "PrismLab: DXC (Vulkan SDK) was not found, so the shaders are NOT compiled: the editor shows the CPU placeholder and the GPU tests SKIP, so a passing ctest proves nothing about the GPU. Install the Vulkan SDK or set PRISMLAB_DXC (Docs/BUILDING.md); -DPRISMLAB_REQUIRE_DXC=ON turns this into a build failure.")
+            endif()
+        endif()
         if(Python3_Interpreter_FOUND)  # found once, in the top-level CMakeLists.txt
             # Every shader and include of the folder (the same set the script globs), and the script itself: a new shader
             # needs no list edit, and a changed flag in the script reruns it (the script's stamp then rebuilds every blob).

@@ -208,6 +208,7 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 - Known limits of this emulator setup, accepted for now:
   no guest GPU driver, the Windows hypervisor does not boot the image, about 1 to 13 frames per second.
 - Touch not exercised, no physical device.
+- The Back key is handled in the editor (SDL maps the OpenHarmony Back key to AC_BACK) but was not exercised on a device.
 - See [BUILDING.md](BUILDING.md).
 
 ## Evidence

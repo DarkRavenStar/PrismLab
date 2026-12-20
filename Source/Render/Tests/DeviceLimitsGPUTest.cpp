@@ -110,6 +110,7 @@ namespace
 	u32 g_FailureCount = 0;
 	bool g_HasSkippedSection = false;
 	u32 g_NativeVulkanOnlySectionCount = 0; // sections this backend does not have (SkipUnlessNativeVulkan)
+	u32 g_MissingTierSectionCount = 0;      // sections whose device tier is missing here (SkipUnlessAsyncComputeTier)
 
 	void Check(bool ok, const char* what)
 	{
@@ -145,6 +146,27 @@ namespace
 		}
 
 		return !isNativeVulkan;
+	}
+
+	// For a section that needs the async-compute queue (native Vulkan only): another backend, or a device without that tier,
+	// says so and counts it instead of returning without a word. Like SkipUnlessNativeVulkan it is not a skipped section: the
+	// path does not exist on that device, and the summary line reports how many sections it was.
+	bool SkipUnlessAsyncComputeTier(const render::Device& device)
+	{
+		if (SkipUnlessNativeVulkan(device))
+		{
+			return true;
+		}
+
+		const bool hasTier = render::HasTier(device.m_Capabilities, render::DEVICE_TIER_ASYNC_COMPUTE);
+
+		if (!hasTier)
+		{
+			std::printf("  not on this device: no async-compute queue\n");
+			++g_MissingTierSectionCount;
+		}
+
+		return !hasTier;
 	}
 
 	render::BufferHandle CreateSmallBuffer(render::Device& device)
@@ -1682,7 +1704,7 @@ namespace
 			return;
 		}
 
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			render::DestroyDevice(device);
 
@@ -2060,8 +2082,7 @@ namespace
 	// Native Vulkan with an async-compute queue: a section that is not submitted drops the rest of the frame.
 	void CheckFailedAsyncComputeSubmitFailsTheFrame(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN ||
-			!render::HasTier(device.m_Capabilities, render::DEVICE_TIER_ASYNC_COMPUTE))
+		if (SkipUnlessAsyncComputeTier(device))
 		{
 			return;
 		}
@@ -2110,8 +2131,7 @@ namespace
 	// Native Vulkan with an async-compute queue: only compute-writable textures are shared with that queue.
 	void CheckSampledTextureStaysOffTheComputeQueue(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN ||
-			!render::HasTier(device.m_Capabilities, render::DEVICE_TIER_ASYNC_COMPUTE))
+		if (SkipUnlessAsyncComputeTier(device))
 		{
 			return;
 		}
@@ -2166,7 +2186,7 @@ namespace
 			return;
 		}
 
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			render::DestroyDevice(device);
 
@@ -2248,6 +2268,15 @@ int main(int argc, char** argv)
 	if (g_NativeVulkanOnlySectionCount > 0)
 	{
 		std::printf("%u sections are native Vulkan only and did not apply to this backend\n", g_NativeVulkanOnlySectionCount);
+	}
+
+	if (g_MissingTierSectionCount > 0)
+	{
+		std::printf
+		(
+			"%u sections need a device tier this device lacks (async compute) and did not run\n",
+			g_MissingTierSectionCount
+		);
 	}
 
 	const int exitCode = render::gputest::FinishTest(g_FailureCount);

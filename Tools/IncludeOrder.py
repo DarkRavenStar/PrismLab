@@ -358,8 +358,12 @@ def candidate_files(root, only):
 def run_tree(root, only, apply, verbose=True):
     stats = Stats()
     for path, rel in candidate_files(root, only):
-        with open(path, encoding="utf-8", newline="") as handle:
-            before = handle.read()
+        try:
+            with open(path, encoding="utf-8", newline="") as handle:
+                before = handle.read()
+        except UnicodeDecodeError:  # one file in another encoding must not abort the check of the others
+            print(f"IncludeOrder: {rel}: not UTF-8, skipped", file=sys.stderr)
+            continue
         file_stats = Stats()
         after = process(before, rel, root, file_stats)
         stats.merge_counts(file_stats)

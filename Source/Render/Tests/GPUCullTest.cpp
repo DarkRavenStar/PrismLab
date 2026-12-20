@@ -30,8 +30,14 @@
 
 namespace r = render;
 
+// 1 where the build has to make the shader blobs (Tests/CMakeLists.txt): missing shaders then fail the run, not skip it.
+#ifndef PRISMLAB_HAS_SHADER_BLOBS
+#define PRISMLAB_HAS_SHADER_BLOBS 0
+#endif
+
 namespace
 {
+	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
 	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	u32 g_FailureCount = 0;
@@ -1152,10 +1158,15 @@ int main(int argc, char** argv)
 
 	if (!render::CreateGPUCuller(culler, device, shaderDirectory))
 	{
-		std::printf("SKIP: compute culling shaders missing or compute pipelines not available\n");
+		std::printf
+		(
+			"%s: compute culling shaders missing or compute pipelines not available\n",
+			ARE_SHADER_BLOBS_REQUIRED ? "FAIL" : "SKIP"
+		);
+
 		render::DestroyDevice(device);
 
-		return EXIT_SKIPPED;
+		return ARE_SHADER_BLOBS_REQUIRED ? 1 : EXIT_SKIPPED;
 	}
 
 	std::printf("GPU culling on %s, %u instances\n", render::GetBackendName(device), instanceCount);

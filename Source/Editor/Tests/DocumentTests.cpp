@@ -47,6 +47,7 @@
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/JSON.h"
+#include "Test/TestSkip.h"
 #include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
@@ -1076,6 +1077,14 @@ namespace
 #endif
 	}
 
+	// The save-that-cannot-finish checks did not run (root writes in spite of the permissions): the log says so and the test
+	// program exits with the skip code instead of passing as if they had run.
+	void ReportBlockedSaveChecksSkipped()
+	{
+		MESSAGE("skipped: the blocked-save checks did not run, this user can write to a read-only folder (root)");
+		engine::test::MarkTestSkipped();
+	}
+
 	// Puts the folder (or file) back to writable when the scope ends, so a failed check or an exception leaves it usable.
 	struct SaveBlockGuard
 	{
@@ -1160,8 +1169,7 @@ TEST_CASE("DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten")
 	}
 	else
 	{
-		// Root writes in spite of the permissions: say so in the log instead of passing without the check.
-		MESSAGE("the blocked-save half of this test did not run: this user can write to a read-only folder");
+		ReportBlockedSaveChecksSkipped(); // root writes in spite of the permissions
 	}
 
 	// With the way clear the save goes through and leaves only the backup beside it; the file loads and saves to the same
@@ -1255,6 +1263,10 @@ TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 		CHECK(ReadTextFile(backupPath.c_str()) == backup);
 		CHECK(!std::filesystem::exists(setAsidePath));
 		SetSaveBlocked(std::filesystem::path(path), false);
+	}
+	else
+	{
+		ReportBlockedSaveChecksSkipped();
 	}
 
 	else

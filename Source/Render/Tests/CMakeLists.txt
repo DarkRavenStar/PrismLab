@@ -338,6 +338,12 @@ if(PRISMLAB_BUILD_APPS)
                     PRISMLAB_TEST_FONT="${CMAKE_SOURCE_DIR}/ThirdParty/fonts/NotoSans-Regular.ttf"
                     PRISMLAB_TEXT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Golden"
             )
+            # Same rule as for the programs above: where the build has the blobs, these fail a run that finds none.
+            if(PRISMLAB_REQUIRE_DXC AND TARGET prismlab_render_shaders AND NOT ANDROID)
+                foreach(target prismlab_render_gpu_cull_gpu_tests prismlab_render_occlusion_gpu_tests prismlab_render_text_gpu_tests)
+                    target_compile_definitions(${target} PRIVATE PRISMLAB_HAS_SHADER_BLOBS=1)
+                endforeach()
+            endif()
             # GPU culling and Hi-Z occlusion with the frame graph's planned barriers (native Vulkan): the same checks must pass.
             prismlab_add_gpu_case(
                 prismlab_render_gpu_cull_vulkan_planned COMMAND prismlab_render_gpu_cull_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"

@@ -92,6 +92,55 @@ class SPIRVOnlyTests(unittest.TestCase):
         (root / "src" / "A.hlsl").write_text("// shader: VSMain vs\n// shader: PSMain ps\n", encoding="utf-8")
         (root / "src" / "Lib.hlsli").write_text("// include", encoding="utf-8")
 
+    def compile_one_with(self, root, returncode):
+        """compile_shaders.compile_one with a fake DXC process that writes the -Fo file. Returns (result, the folder's file names)."""
+
+        def fake_run(args, **_options):
+            Path(args[args.index("-Fo") + 1]).write_bytes(b"blob")
+            return mock.Mock(returncode=returncode, stdout="", stderr="")
+
+        output = io.StringIO()
+        with (
+            mock.patch.object(compile_shaders.subprocess, "run", side_effect=fake_run),
+            contextlib.redirect_stdout(output),
+        ):
+            result = compile_shaders.compile_one(
+                Path("dxc"), {}, [], root / "A.hlsl", "VSMain", "vs", True, root / "A.VSMain.spv"
+            )
+        return result, sorted(path.name for path in root.iterdir())
+
+    def test_a_compiled_blob_appears_under_its_real_name_only(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            result, names = self.compile_one_with(Path(temporary_directory), 0)
+            self.assertTrue(result)
+            self.assertEqual(names, ["A.VSMain.spv"])
+
+    def test_a_failed_compile_leaves_no_blob_and_no_partial_file(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            result, names = self.compile_one_with(Path(temporary_directory), 1)
+            self.assertFalse(result)
+            self.assertEqual(names, [])
+
+    def check_dxc(self, found):
+        """Runs `CompileShaders.py --check-dxc` with find_dxc mocked to `found`. Returns (exit code, output)."""
+        output = io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["CompileShaders.py", "--check-dxc"]),
+            mock.patch.object(compile_shaders, "find_dxc", return_value=found),
+            contextlib.redirect_stdout(output),
+        ):
+            return compile_shaders.main(), output.getvalue()
+
+    def test_check_dxc_reports_a_missing_compiler_with_exit_2(self):
+        exit_code, output = self.check_dxc(None)
+        self.assertEqual(exit_code, 2)
+        self.assertIn("SKIP compile_shaders: dxc not found", output)
+
+    def test_check_dxc_reports_the_found_compiler(self):
+        exit_code, output = self.check_dxc(Path("dxc"))
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(output, "dxc dxc\n")
+
     def test_spirv_only_skips_dxil_and_copies_includes(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -377,6 +426,20 @@ class EmulatorKillTests(unittest.TestCase):
         self.assertIn("not answering", out.getvalue())
 
 
+class DeviceShellQuotingTests(unittest.TestCase):
+    def test_a_plain_argument_is_one_quoted_word(self):
+        self.assertEqual(android.device_shell_quoted("--scene pbr"), "'--scene pbr'")
+
+    def test_a_single_quote_is_closed_escaped_and_reopened(self):
+        self.assertEqual(android.device_shell_quoted("a'b; reboot"), "'a'\\''b; reboot'")
+
+    def test_the_quoted_text_is_what_the_device_shell_reads_back(self):
+        import shlex
+
+        for text in ("--scene pbr", "it's", "a'; echo hi; '", "$HOME `id`"):
+            self.assertEqual(shlex.split(android.device_shell_quoted(text)), [text])
+
+
 class SourceSpellingTests(unittest.TestCase):
     def test_the_android_host_folders_use_one_case(self):
         # Gradle reads src/main/assets; "Assets" lands beside it on a case-sensitive host and the fonts miss the APK.
@@ -445,7 +508,9 @@ class PhonePackagingTests(unittest.TestCase):
 
 
 class EditorActivitySourceTests(unittest.TestCase):
-    SOURCE = (android.ROOT / "Platform" / "Android" / "EditorActivity.java").read_text(encoding="utf-8")
+    @classmethod
+    def setUpClass(cls):  # read here, not when the module loads: a missing file fails these tests, not the whole module
+        cls.SOURCE = (android.ROOT / "Platform" / "Android" / "EditorActivity.java").read_text(encoding="utf-8")
 
     def test_activity_prefers_the_highest_refresh_rate_mode(self):
         self.assertIn("preferredDisplayModeId", self.SOURCE)

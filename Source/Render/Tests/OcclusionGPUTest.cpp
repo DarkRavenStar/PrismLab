@@ -39,8 +39,14 @@
 #include "Render/RenderTables.h"
 #include "Render/Renderer.h"
 
+// 1 where the build has to make the shader blobs (Tests/CMakeLists.txt): missing shaders then fail the run, not skip it.
+#ifndef PRISMLAB_HAS_SHADER_BLOBS
+#define PRISMLAB_HAS_SHADER_BLOBS 0
+#endif
+
 namespace
 {
+	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
 	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
@@ -778,10 +784,10 @@ int main(int argc, char** argv)
 
 	if (!MakeRenderer(probe, device, shaderDirectory, false, renderContext, render::SINGLE_SAMPLE))
 	{
-		std::printf("SKIP: shaders missing or compute pipelines not available\n");
+		std::printf("%s: shaders missing or compute pipelines not available\n", ARE_SHADER_BLOBS_REQUIRED ? "FAIL" : "SKIP");
 		render::DestroyDevice(device);
 
-		return EXIT_SKIPPED;
+		return ARE_SHADER_BLOBS_REQUIRED ? 1 : EXIT_SKIPPED;
 	}
 
 	render::DestroyRenderer(probe);

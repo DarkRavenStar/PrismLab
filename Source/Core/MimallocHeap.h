@@ -32,7 +32,7 @@ namespace core
 	Allocator MimallocLocalHeapAllocator(MimallocHeap& heap);
 
 	// A per-job scratch heap (scoped): created on construction, destroyed with all its
-	// blocks at the end of the scope.
+	// blocks at the end of the scope. Only Tests/AllocatorTests.cpp uses it so far; no shipped code does.
 	struct MimallocScratchScope
 	{
 		MimallocScratchScope()

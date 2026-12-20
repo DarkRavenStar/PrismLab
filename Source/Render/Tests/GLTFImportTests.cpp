@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
 #ifdef _WIN32
 #include <process.h>
 #else
@@ -845,7 +846,9 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 	{
 		// Optional data: Tools/Check.py reads the machine's gltf_samples row, runs this test with the variable set and fails when
 		// no model was imported, so a missing folder is reported there. A skip here would mark the whole executable skipped.
-		MESSAGE("PRISMLAB_GLTF_SAMPLES is not set: the sample models are not exercised");
+		// The line is printed (not only a doctest MESSAGE) so that it is in every log, and it holds the text Check.py looks for.
+		std::printf("    PRISMLAB_GLTF_SAMPLES is not set: sample-model import not exercised\n");
+		MESSAGE("PRISMLAB_GLTF_SAMPLES is not set: sample-model import not exercised");
 
 		return;
 	}
@@ -865,6 +868,7 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 	};
 
 	u32 importedCount = 0;
+	u32 absentCount = 0; // listed models that are not in this clone: skipped, and said so below
 
 	for (const char* relativePath : MODELS)
 	{
@@ -910,6 +914,17 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 			CHECK(ok); // a model that exists must import; one absent from this clone is skipped
 			CHECK((!ok || model.m_BoundingSphere.m_Radius > 0.0f));
 		}
+		else
+		{
+			++absentCount;
+			std::printf("    %s: absent from this clone, skipped\n", relativePath);
+		}
+	}
+
+	if (absentCount > 0)
+	{
+		std::printf("    %u of %zu sample models are absent from %s and were skipped\n", absentCount, std::size(MODELS), root);
+		MESSAGE(absentCount << " sample model(s) absent from " << root << ", skipped");
 	}
 
 	CHECK_MESSAGE(importedCount > 0, "no sample model was imported from " << root);

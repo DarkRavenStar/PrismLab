@@ -30,7 +30,7 @@ include(Cmake/Deps.cmake)
 # Engine build options. The engine modules (Source/Core ... Source/UI) are added by Source/CMakeLists.txt; the helpers they use
 # (engine_target_warnings, engine_embed_manifest, engine_add_tests) come from Cmake/EngineUtil.cmake.
 option(ENGINE_WARNINGS_AS_ERRORS "Treat warnings in engine targets as errors" ON)
-set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine tests run in this tree too, with every compiler
+set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine tests run in this tree too, with every compiler; forced, so switch tests with PRISMLAB_BUILD_TESTS
 set(ENGINE_BUILD_UI ${PRISMLAB_BUILD_APPS} CACHE BOOL "" FORCE)  # engine::ui needs the imgui target defined below
 set(ENGINE_UI_TEST_FONT "${CMAKE_SOURCE_DIR}/ThirdParty/fonts/NotoSans-Regular.ttf" CACHE FILEPATH "" FORCE)  # the MSDF atlas tests load this font
 # Profiler behind PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT (Docs/Modules/Profile.md):

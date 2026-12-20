@@ -23,10 +23,16 @@ namespace render
 {
 	// Part of the key: bump it when files are written differently or the key changes (1 was PLTX; 3: the key hashes one
 	// TextureFormat instead of a codec and an sRGB flag; 4: mip levels of odd sizes are filtered over three texels;
-	// 5: the pixels are hashed with XXH3 instead of FNV-1a).
-	inline constexpr u32 TEXTURE_CACHE_VERSION = 5;
+	// 5: the pixels are hashed with XXH3 instead of FNV-1a; 6: the encoder revision is part of the key).
+	inline constexpr u32 TEXTURE_CACHE_VERSION = 6;
 
-	// A 64-bit hash (XXH3 of the pixels, FNV-1a of the numbers) of the source pixels, size, role, format, quality and the cache version: the file name and the stale check.
+	// The revision of the compressed output of the vendored encoders (ThirdParty/astcenc, ThirdParty/bc7enc_rdo) and of the
+	// settings TextureEncoders.cpp gives them. Part of the key: bump it when either library is updated or a setting changes,
+	// so a cache written by the older encoder is made again and not reused. Neither library exposes a version number we could
+	// hash instead; the versions in use are listed in THIRD_PARTY_NOTICES.md.
+	inline constexpr u32 TEXTURE_ENCODER_REVISION = 1;
+
+	// A 64-bit hash (XXH3 of the pixels, FNV-1a of the numbers) of the source pixels, size, role, format, quality, the cache version and the encoder revision: the file name and the stale check.
 	u64 MakeTextureCacheKey
 	(
 		const u8* rgba,

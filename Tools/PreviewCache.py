@@ -19,7 +19,9 @@ def generate(shaders, destination, executable=None):
         tool = next((path for path in candidates if path.is_file()), None)
     if not tool or not tool.is_file():
         raise SystemExit("desktop prismlab_preview_cache not found; pass --preview-cache-tool")
-    destination = Path(destination)
+    destination = Path(destination).resolve()
+    if destination == shaders or destination in shaders.parents or destination in tool.parents:  # it is emptied below
+        raise SystemExit(f"{destination} holds the shaders or the cache tool: pass a folder of its own")
     shutil.rmtree(destination, ignore_errors=True)
     destination.mkdir(parents=True)
     subprocess.run([str(tool), str(destination)], check=True, stdin=subprocess.DEVNULL)
