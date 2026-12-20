@@ -267,15 +267,15 @@ namespace
 
 		switch (operation)
 		{
-		case 1: CheckUndoRedo(fixture, bindings, false); break;
-		case 2: CheckUndoRedo(fixture, bindings, true); break;
-		case 3: CheckEarlier(fixture, bindings, count); break;
-		case 4: CheckLater(fixture, bindings, count); break;
-		default:
-			const u32 target = fixture.m_Random.Below(stepTotal);
-			CHECK(undo::JumpToStep(fixture.m_History, bindings, target) == undo::UndoError::NONE);
-			CHECK(history.m_Current == target);
-			break;
+			case 1: CheckUndoRedo(fixture, bindings, false); break;
+			case 2: CheckUndoRedo(fixture, bindings, true); break;
+			case 3: CheckEarlier(fixture, bindings, count); break;
+			case 4: CheckLater(fixture, bindings, count); break;
+			default:
+				const u32 target = fixture.m_Random.Below(stepTotal);
+				CHECK(undo::JumpToStep(fixture.m_History, bindings, target) == undo::UndoError::NONE);
+				CHECK(history.m_Current == target);
+				break;
 		}
 	}
 

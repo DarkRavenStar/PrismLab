@@ -25,25 +25,25 @@ namespace editor_host
 
 		switch (event.type)
 		{
-		case SDL_EVENT_FINGER_DOWN: phase = editor::TouchPhase::DOWN; break;
-		case SDL_EVENT_FINGER_MOTION: phase = editor::TouchPhase::MOVE; break;
-		case SDL_EVENT_FINGER_UP:
-		case SDL_EVENT_FINGER_CANCELED: phase = editor::TouchPhase::UP; break;
-		case SDL_EVENT_PINCH_UPDATE:
-			if (touch.m_IsGestureActive)
-			{
-				io.AddMouseWheelEvent(0.0f, editor::PinchNotches(event.pinch.scale));
-			}
+			case SDL_EVENT_FINGER_DOWN: phase = editor::TouchPhase::DOWN; break;
+			case SDL_EVENT_FINGER_MOTION: phase = editor::TouchPhase::MOVE; break;
+			case SDL_EVENT_FINGER_UP:
+			case SDL_EVENT_FINGER_CANCELED: phase = editor::TouchPhase::UP; break;
+			case SDL_EVENT_PINCH_UPDATE:
+				if (touch.m_IsGestureActive)
+				{
+					io.AddMouseWheelEvent(0.0f, editor::PinchNotches(event.pinch.scale));
+				}
 
-			return false;
-		case SDL_EVENT_MOUSE_MOTION:
-			return event.motion.which == SDL_TOUCH_MOUSEID &&
-			(touch.m_IsGestureActive || touch.m_IsLongPressActive);
-		case SDL_EVENT_MOUSE_BUTTON_DOWN:
-		case SDL_EVENT_MOUSE_BUTTON_UP:
-			return event.button.which == SDL_TOUCH_MOUSEID &&
-			(touch.m_IsGestureActive || touch.m_IsLongPressActive);
-		default: return false;
+				return false;
+			case SDL_EVENT_MOUSE_MOTION:
+				return event.motion.which == SDL_TOUCH_MOUSEID &&
+				(touch.m_IsGestureActive || touch.m_IsLongPressActive);
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			case SDL_EVENT_MOUSE_BUTTON_UP:
+				return event.button.which == SDL_TOUCH_MOUSEID &&
+				(touch.m_IsGestureActive || touch.m_IsLongPressActive);
+			default: return false;
 		}
 
 		const editor::TouchResult result = editor::UpdateTouch

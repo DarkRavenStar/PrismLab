@@ -14,39 +14,39 @@ namespace
 	{
 		switch (shape)
 		{
-		case render::MeshShape::PLANE:
-			return core::MakeAffine
-			(
-				{
-					.x = 0.0f,
-					.y = 0.0f,
-					.z = 0.0f,
-				},
-				yaw,
-				1.3f
-			);
-		case render::MeshShape::TORUS:
-			return core::MakeAffine
-			(
-				{
-					.x = 0.0f,
-					.y = 0.0f,
-					.z = 0.0f,
-				},
-				yaw,
-				1.5f
-			);
-		default:
-			return core::MakeAffine
-			(
-				{
-					.x = 0.0f,
-					.y = 0.0f,
-					.z = 0.0f,
-				},
-				yaw,
-				1.3f
-			);
+			case render::MeshShape::PLANE:
+				return core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					yaw,
+					1.3f
+				);
+			case render::MeshShape::TORUS:
+				return core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					yaw,
+					1.5f
+				);
+			default:
+				return core::MakeAffine
+				(
+					{
+						.x = 0.0f,
+						.y = 0.0f,
+						.z = 0.0f,
+					},
+					yaw,
+					1.3f
+				);
 		}
 	}
 

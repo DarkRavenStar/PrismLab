@@ -1908,30 +1908,30 @@ namespace undo
 
 		switch (change.m_Encoding)
 		{
-		case undo::PayloadEncoding::BYTES:
-			if (!bytes.empty())
+			case undo::PayloadEncoding::BYTES:
+				if (!bytes.empty())
+				{
+					std::memcpy(destination, bytes.data(), bytes.size());
+				}
+
+				return undo::UndoError::NONE;
+			case undo::PayloadEncoding::STRING:
+				reinterpret_cast<std::string*>(destination)->assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+
+				return undo::UndoError::NONE;
+			case undo::PayloadEncoding::VECTOR:
 			{
-				std::memcpy(destination, bytes.data(), bytes.size());
+				const reflect::VectorOperations& operations = *change.m_Field->m_VectorOperations;
+				const u64 count = bytes.size() / operations.m_ElementSize;
+				operations.m_Resize(destination, count);
+
+				if (count > 0)
+				{
+					std::memcpy(operations.m_Data(destination), bytes.data(), bytes.size());
+				}
+
+				return undo::UndoError::NONE;
 			}
-
-			return undo::UndoError::NONE;
-		case undo::PayloadEncoding::STRING:
-			reinterpret_cast<std::string*>(destination)->assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-
-			return undo::UndoError::NONE;
-		case undo::PayloadEncoding::VECTOR:
-		{
-			const reflect::VectorOperations& operations = *change.m_Field->m_VectorOperations;
-			const u64 count = bytes.size() / operations.m_ElementSize;
-			operations.m_Resize(destination, count);
-
-			if (count > 0)
-			{
-				std::memcpy(operations.m_Data(destination), bytes.data(), bytes.size());
-			}
-
-			return undo::UndoError::NONE;
-		}
 		}
 
 		return undo::UndoError::APPLY_FAILED;

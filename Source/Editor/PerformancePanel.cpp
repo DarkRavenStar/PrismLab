@@ -234,14 +234,14 @@ namespace editor
 	{
 		switch (level)
 		{
-		case platform::ThermalLevel::NONE: return "none";
-		case platform::ThermalLevel::LIGHT: return "light";
-		case platform::ThermalLevel::MODERATE: return "moderate";
-		case platform::ThermalLevel::SEVERE: return "severe";
-		case platform::ThermalLevel::CRITICAL: return "critical";
-		case platform::ThermalLevel::EMERGENCY: return "emergency";
-		case platform::ThermalLevel::SHUTDOWN: return "shutdown";
-		case platform::ThermalLevel::UNKNOWN: break;
+			case platform::ThermalLevel::NONE: return "none";
+			case platform::ThermalLevel::LIGHT: return "light";
+			case platform::ThermalLevel::MODERATE: return "moderate";
+			case platform::ThermalLevel::SEVERE: return "severe";
+			case platform::ThermalLevel::CRITICAL: return "critical";
+			case platform::ThermalLevel::EMERGENCY: return "emergency";
+			case platform::ThermalLevel::SHUTDOWN: return "shutdown";
+			case platform::ThermalLevel::UNKNOWN: break;
 		}
 
 		return "unknown";

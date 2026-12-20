@@ -842,14 +842,14 @@ namespace
 	{
 		switch (format)
 		{
-		case render::VertexFormat::FLOAT2: return VK_FORMAT_R32G32_SFLOAT;
-		case render::VertexFormat::FLOAT3: return VK_FORMAT_R32G32B32_SFLOAT;
-		case render::VertexFormat::FLOAT4: return VK_FORMAT_R32G32B32A32_SFLOAT;
-		case render::VertexFormat::UINT1: return VK_FORMAT_R32_UINT;
-		case render::VertexFormat::BYTE4_NORM: return VK_FORMAT_R8G8B8A8_SNORM;
-		case render::VertexFormat::SHORT2_NORM: return VK_FORMAT_R16G16_SNORM;
-		case render::VertexFormat::HALF2: return VK_FORMAT_R16G16_SFLOAT;
-		case render::VertexFormat::UBYTE4_NORM: return VK_FORMAT_R8G8B8A8_UNORM;
+			case render::VertexFormat::FLOAT2: return VK_FORMAT_R32G32_SFLOAT;
+			case render::VertexFormat::FLOAT3: return VK_FORMAT_R32G32B32_SFLOAT;
+			case render::VertexFormat::FLOAT4: return VK_FORMAT_R32G32B32A32_SFLOAT;
+			case render::VertexFormat::UINT1: return VK_FORMAT_R32_UINT;
+			case render::VertexFormat::BYTE4_NORM: return VK_FORMAT_R8G8B8A8_SNORM;
+			case render::VertexFormat::SHORT2_NORM: return VK_FORMAT_R16G16_SNORM;
+			case render::VertexFormat::HALF2: return VK_FORMAT_R16G16_SFLOAT;
+			case render::VertexFormat::UBYTE4_NORM: return VK_FORMAT_R8G8B8A8_UNORM;
 		}
 
 		return VK_FORMAT_UNDEFINED;
@@ -941,15 +941,15 @@ namespace
 
 		switch (desc.m_Format)
 		{
-		case render::TextureFormat::RGBA8:
-		case render::TextureFormat::RGBA8_SRGB:
-		case render::TextureFormat::BC7:
-		case render::TextureFormat::BC7_SRGB:
-		case render::TextureFormat::BC5:
-		case render::TextureFormat::BC4:
-		case render::TextureFormat::ASTC_4X4:
-		case render::TextureFormat::ASTC_4X4_SRGB: isMaterialImage = true; break;
-		default: break;
+			case render::TextureFormat::RGBA8:
+			case render::TextureFormat::RGBA8_SRGB:
+			case render::TextureFormat::BC7:
+			case render::TextureFormat::BC7_SRGB:
+			case render::TextureFormat::BC5:
+			case render::TextureFormat::BC4:
+			case render::TextureFormat::ASTC_4X4:
+			case render::TextureFormat::ASTC_4X4_SRGB: isMaterialImage = true; break;
+			default: break;
 		}
 
 		if (isMaterialImage && !isCube)
@@ -1932,22 +1932,22 @@ namespace render
 		{
 			switch (format)
 			{
-			case render::TextureFormat::RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
-			case render::TextureFormat::RGBA8_SRGB: return VK_FORMAT_R8G8B8A8_SRGB;
-			case render::TextureFormat::RGBA16F: return VK_FORMAT_R16G16B16A16_SFLOAT;
-			case render::TextureFormat::RGBA32F: return VK_FORMAT_R32G32B32A32_SFLOAT;
-			case render::TextureFormat::D32F: return VK_FORMAT_D32_SFLOAT;
-			case render::TextureFormat::D16: return VK_FORMAT_D16_UNORM;
-			case render::TextureFormat::R32F: return VK_FORMAT_R32_SFLOAT;
-			case render::TextureFormat::BC7: return VK_FORMAT_BC7_UNORM_BLOCK;
-			case render::TextureFormat::BC7_SRGB: return VK_FORMAT_BC7_SRGB_BLOCK;
-			case render::TextureFormat::BC5: return VK_FORMAT_BC5_UNORM_BLOCK;
-			case render::TextureFormat::BC4: return VK_FORMAT_BC4_UNORM_BLOCK;
-			case render::TextureFormat::ASTC_4X4: return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
-			case render::TextureFormat::ASTC_4X4_SRGB: return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
-			case render::TextureFormat::RG16F: return VK_FORMAT_R16G16_SFLOAT;
-			case render::TextureFormat::RG11B10F: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-			case render::TextureFormat::NONE: break;
+				case render::TextureFormat::RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
+				case render::TextureFormat::RGBA8_SRGB: return VK_FORMAT_R8G8B8A8_SRGB;
+				case render::TextureFormat::RGBA16F: return VK_FORMAT_R16G16B16A16_SFLOAT;
+				case render::TextureFormat::RGBA32F: return VK_FORMAT_R32G32B32A32_SFLOAT;
+				case render::TextureFormat::D32F: return VK_FORMAT_D32_SFLOAT;
+				case render::TextureFormat::D16: return VK_FORMAT_D16_UNORM;
+				case render::TextureFormat::R32F: return VK_FORMAT_R32_SFLOAT;
+				case render::TextureFormat::BC7: return VK_FORMAT_BC7_UNORM_BLOCK;
+				case render::TextureFormat::BC7_SRGB: return VK_FORMAT_BC7_SRGB_BLOCK;
+				case render::TextureFormat::BC5: return VK_FORMAT_BC5_UNORM_BLOCK;
+				case render::TextureFormat::BC4: return VK_FORMAT_BC4_UNORM_BLOCK;
+				case render::TextureFormat::ASTC_4X4: return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+				case render::TextureFormat::ASTC_4X4_SRGB: return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
+				case render::TextureFormat::RG16F: return VK_FORMAT_R16G16_SFLOAT;
+				case render::TextureFormat::RG11B10F: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+				case render::TextureFormat::NONE: break;
 			}
 
 			return VK_FORMAT_UNDEFINED;
@@ -3511,9 +3511,9 @@ namespace render
 			{
 				switch (address)
 				{
-				case SamplerAddressMode::MIRRORED_REPEAT: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
-				case SamplerAddressMode::CLAMP_TO_EDGE: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-				case SamplerAddressMode::REPEAT: break;
+					case SamplerAddressMode::MIRRORED_REPEAT: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+					case SamplerAddressMode::CLAMP_TO_EDGE: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+					case SamplerAddressMode::REPEAT: break;
 				}
 
 				return VK_SAMPLER_ADDRESS_MODE_REPEAT;

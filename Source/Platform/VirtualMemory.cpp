@@ -45,12 +45,12 @@ namespace
 	{
 		switch (GetLastError())
 		{
-		case ERROR_FILE_NOT_FOUND:
-		case ERROR_PATH_NOT_FOUND: return platform::PlatformStatus::NOT_FOUND;
-		case ERROR_ACCESS_DENIED: return platform::PlatformStatus::PERMISSION_DENIED;
-		case ERROR_NOT_ENOUGH_MEMORY:
-		case ERROR_OUTOFMEMORY: return platform::PlatformStatus::OUT_OF_MEMORY;
-		default: return platform::PlatformStatus::IO_ERROR;
+			case ERROR_FILE_NOT_FOUND:
+			case ERROR_PATH_NOT_FOUND: return platform::PlatformStatus::NOT_FOUND;
+			case ERROR_ACCESS_DENIED: return platform::PlatformStatus::PERMISSION_DENIED;
+			case ERROR_NOT_ENOUGH_MEMORY:
+			case ERROR_OUTOFMEMORY: return platform::PlatformStatus::OUT_OF_MEMORY;
+			default: return platform::PlatformStatus::IO_ERROR;
 		}
 	}
 #elif PLATFORM_HAS_LINUX_KERNEL
@@ -58,12 +58,12 @@ namespace
 	{
 		switch (errno)
 		{
-		case ENOENT: return platform::PlatformStatus::NOT_FOUND;
-		case EACCES:
-		case EPERM: return platform::PlatformStatus::PERMISSION_DENIED;
-		case ENOMEM: return platform::PlatformStatus::OUT_OF_MEMORY;
-		case EINVAL: return platform::PlatformStatus::INVALID_ARGUMENT;
-		default: return platform::PlatformStatus::IO_ERROR;
+			case ENOENT: return platform::PlatformStatus::NOT_FOUND;
+			case EACCES:
+			case EPERM: return platform::PlatformStatus::PERMISSION_DENIED;
+			case ENOMEM: return platform::PlatformStatus::OUT_OF_MEMORY;
+			case EINVAL: return platform::PlatformStatus::INVALID_ARGUMENT;
+			default: return platform::PlatformStatus::IO_ERROR;
 		}
 	}
 #endif

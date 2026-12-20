@@ -40,10 +40,10 @@ namespace
 
 		switch (compression.mode)
 		{
-		case cgltf_meshopt_compression_mode_attributes: decode = meshopt_decodeVertexBuffer; break;
-		case cgltf_meshopt_compression_mode_triangles: decode = meshopt_decodeIndexBuffer; break;
-		case cgltf_meshopt_compression_mode_indices: decode = meshopt_decodeIndexSequence; break;
-		default: return false;
+			case cgltf_meshopt_compression_mode_attributes: decode = meshopt_decodeVertexBuffer; break;
+			case cgltf_meshopt_compression_mode_triangles: decode = meshopt_decodeIndexBuffer; break;
+			case cgltf_meshopt_compression_mode_indices: decode = meshopt_decodeIndexSequence; break;
+			default: return false;
 		}
 
 		if (decode(view.data, compression.count, compression.stride, source, compression.size) != 0)
@@ -108,13 +108,13 @@ namespace render
 	{
 		switch (status)
 		{
-		case MeshoptDecodeStatus::OK: return "no error";
-		case MeshoptDecodeStatus::INVALID_VIEW: return "a compressed buffer view has a range or size that does not fit";
-		case MeshoptDecodeStatus::TOO_LARGE:
-			return "the compressed buffer views decode to more bytes than the importer accepts";
-		case MeshoptDecodeStatus::OUT_OF_MEMORY: return "out of memory";
-		case MeshoptDecodeStatus::CORRUPT_STREAM: return "a compressed stream is damaged or of an unknown version";
-		case MeshoptDecodeStatus::SPARSE_INDEX_OUT_OF_RANGE: return "a sparse accessor has an index outside the accessor";
+			case MeshoptDecodeStatus::OK: return "no error";
+			case MeshoptDecodeStatus::INVALID_VIEW: return "a compressed buffer view has a range or size that does not fit";
+			case MeshoptDecodeStatus::TOO_LARGE:
+				return "the compressed buffer views decode to more bytes than the importer accepts";
+			case MeshoptDecodeStatus::OUT_OF_MEMORY: return "out of memory";
+			case MeshoptDecodeStatus::CORRUPT_STREAM: return "a compressed stream is damaged or of an unknown version";
+			case MeshoptDecodeStatus::SPARSE_INDEX_OUT_OF_RANGE: return "a sparse accessor has an index outside the accessor";
 		}
 
 		return "unknown error";

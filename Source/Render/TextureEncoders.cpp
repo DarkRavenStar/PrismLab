@@ -50,19 +50,19 @@ namespace
 
 		switch (quality)
 		{
-		case render::CompressionQuality::FAST:
-			parameters.m_uber_level = 0;
-			parameters.m_max_partitions = 16;
-			break;
-		case render::CompressionQuality::BALANCED:
-			parameters.m_uber_level = 1;
-			parameters.m_max_partitions = 32;
-			break;
-		case render::CompressionQuality::HIGH:
-			parameters.m_uber_level = BC7ENC_MAX_UBER_LEVEL;
-			parameters.m_max_partitions = BC7ENC_MAX_PARTITIONS;
-			parameters.m_mode17_partition_estimation_filterbank = false;
-			break;
+			case render::CompressionQuality::FAST:
+				parameters.m_uber_level = 0;
+				parameters.m_max_partitions = 16;
+				break;
+			case render::CompressionQuality::BALANCED:
+				parameters.m_uber_level = 1;
+				parameters.m_max_partitions = 32;
+				break;
+			case render::CompressionQuality::HIGH:
+				parameters.m_uber_level = BC7ENC_MAX_UBER_LEVEL;
+				parameters.m_max_partitions = BC7ENC_MAX_PARTITIONS;
+				parameters.m_mode17_partition_estimation_filterbank = false;
+				break;
 		}
 	}
 
@@ -70,9 +70,9 @@ namespace
 	{
 		switch (quality)
 		{
-		case render::CompressionQuality::FAST: return ASTCENC_PRE_FAST;
-		case render::CompressionQuality::BALANCED: return ASTCENC_PRE_MEDIUM;
-		case render::CompressionQuality::HIGH: return ASTCENC_PRE_THOROUGH;
+			case render::CompressionQuality::FAST: return ASTCENC_PRE_FAST;
+			case render::CompressionQuality::BALANCED: return ASTCENC_PRE_MEDIUM;
+			case render::CompressionQuality::HIGH: return ASTCENC_PRE_THOROUGH;
 		}
 
 		return ASTCENC_PRE_MEDIUM;
@@ -83,24 +83,24 @@ namespace
 	{
 		switch (role)
 		{
-		case render::TextureRole::NORMAL:
-			return
-			{
-				.r = ASTCENC_SWZ_R,
-				.g = ASTCENC_SWZ_G,
-				.b = ASTCENC_SWZ_0,
-				.a = ASTCENC_SWZ_1,
-			};
-		case render::TextureRole::SINGLE_CHANNEL:
-			return
-			{
-				.r = ASTCENC_SWZ_R,
-				.g = ASTCENC_SWZ_R,
-				.b = ASTCENC_SWZ_R,
-				.a = ASTCENC_SWZ_1,
-			};
-		case render::TextureRole::COLOR:
-		case render::TextureRole::DATA: break;
+			case render::TextureRole::NORMAL:
+				return
+				{
+					.r = ASTCENC_SWZ_R,
+					.g = ASTCENC_SWZ_G,
+					.b = ASTCENC_SWZ_0,
+					.a = ASTCENC_SWZ_1,
+				};
+			case render::TextureRole::SINGLE_CHANNEL:
+				return
+				{
+					.r = ASTCENC_SWZ_R,
+					.g = ASTCENC_SWZ_R,
+					.b = ASTCENC_SWZ_R,
+					.a = ASTCENC_SWZ_1,
+				};
+			case render::TextureRole::COLOR:
+			case render::TextureRole::DATA: break;
 		}
 
 		return
@@ -283,32 +283,32 @@ namespace
 
 		switch (format)
 		{
-		case render::TextureFormat::BC7:
-		case render::TextureFormat::BC7_SRGB: bc7enc_compress_block(destination, block, &bc7Parameters); break;
-		case render::TextureFormat::BC5:
-			if (isFast)
-			{
-				rgbcx::encode_bc5(destination, block, 0, 1, 4);
-			}
-			else
-			{
-				rgbcx::encode_bc5_hq(destination, block, 0, 1, 4);
-			}
+			case render::TextureFormat::BC7:
+			case render::TextureFormat::BC7_SRGB: bc7enc_compress_block(destination, block, &bc7Parameters); break;
+			case render::TextureFormat::BC5:
+				if (isFast)
+				{
+					rgbcx::encode_bc5(destination, block, 0, 1, 4);
+				}
+				else
+				{
+					rgbcx::encode_bc5_hq(destination, block, 0, 1, 4);
+				}
 
-			break;
-		case render::TextureFormat::BC4:
-			if (isFast)
-			{
-				rgbcx::encode_bc4(destination, block, 4);
-			}
-			else
-			{
-				rgbcx::encode_bc4_hq(destination, block, 4);
-			}
+				break;
+			case render::TextureFormat::BC4:
+				if (isFast)
+				{
+					rgbcx::encode_bc4(destination, block, 4);
+				}
+				else
+				{
+					rgbcx::encode_bc4_hq(destination, block, 4);
+				}
 
-			break;
-		default: // uncompressed, or ASTC (handled by the caller)
-			return false;
+				break;
+			default: // uncompressed, or ASTC (handled by the caller)
+				return false;
 		}
 
 		return true;
@@ -319,39 +319,39 @@ namespace
 	{
 		switch (format)
 		{
-		case render::TextureFormat::BC7:
-		case render::TextureFormat::BC7_SRGB:
-			static_assert(sizeof(bc7decomp::color_rgba) == 4, "bc7decomp texel is four bytes");
+			case render::TextureFormat::BC7:
+			case render::TextureFormat::BC7_SRGB:
+				static_assert(sizeof(bc7decomp::color_rgba) == 4, "bc7decomp texel is four bytes");
 
-			if (!bc7decomp::unpack_bc7(source, reinterpret_cast<bc7decomp::color_rgba*>(block)))
-			{
+				if (!bc7decomp::unpack_bc7(source, reinterpret_cast<bc7decomp::color_rgba*>(block)))
+				{
+					return false;
+				}
+
+				break;
+			case render::TextureFormat::BC5:
+				for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
+				{
+					block[texel * 4 + 2] = 0;
+					block[texel * 4 + 3] = OPAQUE_ALPHA;
+				}
+
+				rgbcx::unpack_bc5(source, block, 0, 1, 4);
+				break;
+			case render::TextureFormat::BC4:
+				// unpack_bc4 writes the red byte of each texel (stride 4); the rest is set here.
+				rgbcx::unpack_bc4(source, block, 4);
+
+				for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
+				{
+					block[texel * 4 + 1] = 0;
+					block[texel * 4 + 2] = 0;
+					block[texel * 4 + 3] = OPAQUE_ALPHA;
+				}
+
+				break;
+			default: // uncompressed, or ASTC (handled by the caller)
 				return false;
-			}
-
-			break;
-		case render::TextureFormat::BC5:
-			for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
-			{
-				block[texel * 4 + 2] = 0;
-				block[texel * 4 + 3] = OPAQUE_ALPHA;
-			}
-
-			rgbcx::unpack_bc5(source, block, 0, 1, 4);
-			break;
-		case render::TextureFormat::BC4:
-			// unpack_bc4 writes the red byte of each texel (stride 4); the rest is set here.
-			rgbcx::unpack_bc4(source, block, 4);
-
-			for (u32 texel = 0; texel < BLOCK_TEXELS; ++texel)
-			{
-				block[texel * 4 + 1] = 0;
-				block[texel * 4 + 2] = 0;
-				block[texel * 4 + 3] = OPAQUE_ALPHA;
-			}
-
-			break;
-		default: // uncompressed, or ASTC (handled by the caller)
-			return false;
 		}
 
 		return true;

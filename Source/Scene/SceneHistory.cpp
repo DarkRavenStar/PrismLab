@@ -112,45 +112,45 @@ namespace
 
 		switch (static_cast<scene::SceneChangeOp>(change.m_Op))
 		{
-		case scene::SceneChangeOp::RENAME:
-			scene::SetName(scene, node, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+			case scene::SceneChangeOp::RENAME:
+				scene::SetName(scene, node, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
 
-			return undo::UndoError::NONE;
-		case scene::SceneChangeOp::REPARENT:
-		{
-			if (bytes.size() != sizeof(scene::NodeHandle))
+				return undo::UndoError::NONE;
+			case scene::SceneChangeOp::REPARENT:
 			{
-				return undo::UndoError::APPLY_FAILED;
+				if (bytes.size() != sizeof(scene::NodeHandle))
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+
+				scene::NodeHandle parent;
+				std::memcpy(&parent, bytes.data(), sizeof(parent));
+
+				return scene::SetParent(scene, node, parent) == scene::SceneResult::OK
+					? undo::UndoError::NONE
+																					   : undo::UndoError::APPLY_FAILED;
 			}
-
-			scene::NodeHandle parent;
-			std::memcpy(&parent, bytes.data(), sizeof(parent));
-
-			return scene::SetParent(scene, node, parent) == scene::SceneResult::OK
-				? undo::UndoError::NONE
-																				   : undo::UndoError::APPLY_FAILED;
-		}
-		case scene::SceneChangeOp::SET_LOCAL:
-		{
-			if (bytes.size() != sizeof(scene::LocalTransformComponent))
+			case scene::SceneChangeOp::SET_LOCAL:
 			{
-				return undo::UndoError::APPLY_FAILED;
+				if (bytes.size() != sizeof(scene::LocalTransformComponent))
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+
+				scene::LocalTransformComponent local;
+				std::memcpy(&local, bytes.data(), sizeof(local));
+
+				return scene::SetLocal(scene, node, local) ? undo::UndoError::NONE : undo::UndoError::APPLY_FAILED;
 			}
+			case scene::SceneChangeOp::SET_VISIBLE:
+				if (bytes.size() != 1)
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
 
-			scene::LocalTransformComponent local;
-			std::memcpy(&local, bytes.data(), sizeof(local));
-
-			return scene::SetLocal(scene, node, local) ? undo::UndoError::NONE : undo::UndoError::APPLY_FAILED;
-		}
-		case scene::SceneChangeOp::SET_VISIBLE:
-			if (bytes.size() != 1)
-			{
-				return undo::UndoError::APPLY_FAILED;
-			}
-
-			scene::SetVisible(scene, node, bytes[0] != 0);
-			return undo::UndoError::NONE;
-		case scene::SceneChangeOp::COUNT: break;
+				scene::SetVisible(scene, node, bytes[0] != 0);
+				return undo::UndoError::NONE;
+			case scene::SceneChangeOp::COUNT: break;
 		}
 
 		return undo::UndoError::APPLY_FAILED;
@@ -163,11 +163,11 @@ namespace
 
 		switch (static_cast<scene::SceneChangeOp>(change.m_Op))
 		{
-		case scene::SceneChangeOp::RENAME: return true; // any bytes are a name
-		case scene::SceneChangeOp::REPARENT: expectedSize = sizeof(scene::NodeHandle); break;
-		case scene::SceneChangeOp::SET_LOCAL: expectedSize = sizeof(scene::LocalTransformComponent); break;
-		case scene::SceneChangeOp::SET_VISIBLE: expectedSize = 1; break;
-		case scene::SceneChangeOp::COUNT: return false;
+			case scene::SceneChangeOp::RENAME: return true; // any bytes are a name
+			case scene::SceneChangeOp::REPARENT: expectedSize = sizeof(scene::NodeHandle); break;
+			case scene::SceneChangeOp::SET_LOCAL: expectedSize = sizeof(scene::LocalTransformComponent); break;
+			case scene::SceneChangeOp::SET_VISIBLE: expectedSize = 1; break;
+			case scene::SceneChangeOp::COUNT: return false;
 		}
 
 		const bool isOldSizeValid = undo::OldBytes(history, change).size() == expectedSize;

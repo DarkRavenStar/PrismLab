@@ -83,32 +83,32 @@ namespace
 
 			switch (v.type)
 			{
-			case STBTT_vmove: contour = &shape.addContour(); break;
-			case STBTT_vline:
-				if (contour != nullptr && !(target == current))
-				{
-					contour->addEdge(msdfgen::EdgeHolder(current, target));
-				}
+				case STBTT_vmove: contour = &shape.addContour(); break;
+				case STBTT_vline:
+					if (contour != nullptr && !(target == current))
+					{
+						contour->addEdge(msdfgen::EdgeHolder(current, target));
+					}
 
-				break;
-			case STBTT_vcurve:
-				if (contour != nullptr)
-				{
-					contour->addEdge(msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), target));
-				}
+					break;
+				case STBTT_vcurve:
+					if (contour != nullptr)
+					{
+						contour->addEdge(msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), target));
+					}
 
-				break;
-			case STBTT_vcubic:
-				if (contour != nullptr)
-				{
-					contour->addEdge
-					(
-						msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), ToPoint(v.cx1, v.cy1, emScale), target)
-					);
-				}
+					break;
+				case STBTT_vcubic:
+					if (contour != nullptr)
+					{
+						contour->addEdge
+						(
+							msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), ToPoint(v.cx1, v.cy1, emScale), target)
+						);
+					}
 
-				break;
-			default: break;
+					break;
+				default: break;
 			}
 
 			current = target;

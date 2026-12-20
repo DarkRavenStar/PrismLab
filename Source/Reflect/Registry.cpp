@@ -54,10 +54,10 @@ namespace
 	{
 		switch (size)
 		{
-		case 1: return isSigned ? "i8" : "u8";
-		case 2: return isSigned ? "i16" : "u16";
-		case 4: return isSigned ? "i32" : "u32";
-		default: return isSigned ? "i64" : "u64";
+			case 1: return isSigned ? "i8" : "u8";
+			case 2: return isSigned ? "i16" : "u16";
+			case 4: return isSigned ? "i32" : "u32";
+			default: return isSigned ? "i64" : "u64";
 		}
 	}
 
@@ -497,37 +497,37 @@ namespace reflect
 	{
 		switch (type.m_Size)
 		{
-		case 1:
-		{
-			u8 bits;
-			std::memcpy(&bits, value, 1);
+			case 1:
+			{
+				u8 bits;
+				std::memcpy(&bits, value, 1);
 
-			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i8>(bits))
-				: static_cast<i64>(bits);
-		}
-		case 2:
-		{
-			u16 bits;
-			std::memcpy(&bits, value, 2);
+				return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i8>(bits))
+					: static_cast<i64>(bits);
+			}
+			case 2:
+			{
+				u16 bits;
+				std::memcpy(&bits, value, 2);
 
-			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i16>(bits))
-				: static_cast<i64>(bits);
-		}
-		case 4:
-		{
-			u32 bits;
-			std::memcpy(&bits, value, 4);
+				return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i16>(bits))
+					: static_cast<i64>(bits);
+			}
+			case 4:
+			{
+				u32 bits;
+				std::memcpy(&bits, value, 4);
 
-			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i32>(bits))
-				: static_cast<i64>(bits);
-		}
-		default:
-		{
-			i64 bits;
-			std::memcpy(&bits, value, 8);
+				return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i32>(bits))
+					: static_cast<i64>(bits);
+			}
+			default:
+			{
+				i64 bits;
+				std::memcpy(&bits, value, 8);
 
-			return bits;
-		}
+				return bits;
+			}
 		}
 	}
 

@@ -37,13 +37,13 @@ namespace
 	{
 		switch (type)
 		{
-		case material::SocketType::FLOAT: return ui::SocketType::FLOAT;
-		case material::SocketType::VEC2:
-		case material::SocketType::VEC3: return ui::SocketType::VECTOR;
-		case material::SocketType::COLOR: return ui::SocketType::COLOR;
-		case material::SocketType::SURFACE: return ui::SocketType::SHADER;
-		case material::SocketType::COUNT:
-		default: return ui::SocketType::UNKNOWN;
+			case material::SocketType::FLOAT: return ui::SocketType::FLOAT;
+			case material::SocketType::VEC2:
+			case material::SocketType::VEC3: return ui::SocketType::VECTOR;
+			case material::SocketType::COLOR: return ui::SocketType::COLOR;
+			case material::SocketType::SURFACE: return ui::SocketType::SHADER;
+			case material::SocketType::COUNT:
+			default: return ui::SocketType::UNKNOWN;
 		}
 	}
 
@@ -226,9 +226,9 @@ namespace
 	{
 		switch (type)
 		{
-		case material::ValueType::F1: return EncodeDisplayColor(color.x, color.x, color.x);
-		case material::ValueType::F2: return EncodeDisplayColor(color.x, color.y, 0.0f);
-		default: return EncodeDisplayColor(color.x, color.y, color.z);
+			case material::ValueType::F1: return EncodeDisplayColor(color.x, color.x, color.x);
+			case material::ValueType::F2: return EncodeDisplayColor(color.x, color.y, 0.0f);
+			default: return EncodeDisplayColor(color.x, color.y, color.z);
 		}
 	}
 

@@ -66,18 +66,18 @@ namespace
 	{
 		switch (typeCode)
 		{
-		case reflect::TypeCode::BOOL:
-		case reflect::TypeCode::I8:
-		case reflect::TypeCode::U8: return 1;
-		case reflect::TypeCode::I16:
-		case reflect::TypeCode::U16: return 2;
-		case reflect::TypeCode::I32:
-		case reflect::TypeCode::U32:
-		case reflect::TypeCode::F32: return 4;
-		case reflect::TypeCode::I64:
-		case reflect::TypeCode::U64:
-		case reflect::TypeCode::F64: return 8;
-		default: return 0;
+			case reflect::TypeCode::BOOL:
+			case reflect::TypeCode::I8:
+			case reflect::TypeCode::U8: return 1;
+			case reflect::TypeCode::I16:
+			case reflect::TypeCode::U16: return 2;
+			case reflect::TypeCode::I32:
+			case reflect::TypeCode::U32:
+			case reflect::TypeCode::F32: return 4;
+			case reflect::TypeCode::I64:
+			case reflect::TypeCode::U64:
+			case reflect::TypeCode::F64: return 8;
+			default: return 0;
 		}
 	}
 
@@ -188,10 +188,10 @@ namespace
 	{
 		switch (type.m_Type)
 		{
-		case reflect::TypeCode::NONE:
-		case reflect::TypeCode::STRING: return false;
-		case reflect::TypeCode::STRUCT: return IsPackedStruct(type);
-		default: return true;
+			case reflect::TypeCode::NONE:
+			case reflect::TypeCode::STRING: return false;
+			case reflect::TypeCode::STRUCT: return IsPackedStruct(type);
+			default: return true;
 		}
 	}
 
@@ -356,35 +356,35 @@ namespace
 	{
 		switch (type.m_Type)
 		{
-		case reflect::TypeCode::NONE: return;
+			case reflect::TypeCode::NONE: return;
 
-		case reflect::TypeCode::STRING:
-		{
-			const std::string& text = *reinterpret_cast<const std::string*>(value);
-			AppendVarint(writer, text.size());
-			AppendBytes(writer, text.data(), text.size());
-
-			return;
-		}
-
-		case reflect::TypeCode::STRUCT:
-			for (u32 i = 0; i < type.m_FieldCount; ++i)
+			case reflect::TypeCode::STRING:
 			{
-				const reflect::FieldInfo& field = type.m_Fields[i];
+				const std::string& text = *reinterpret_cast<const std::string*>(value);
+				AppendVarint(writer, text.size());
+				AppendBytes(writer, text.data(), text.size());
 
-				if ((field.m_Flags & reflect::field_flags::TRANSIENT) == 0)
-				{
-					WriteField(writer, value, field);
-				}
+				return;
 			}
 
-			return;
+			case reflect::TypeCode::STRUCT:
+				for (u32 i = 0; i < type.m_FieldCount; ++i)
+				{
+					const reflect::FieldInfo& field = type.m_Fields[i];
 
-		default:
-			// numbers, bools and enums are stored as they are in memory
-			AppendBytes(writer, value, type.m_Size);
+					if ((field.m_Flags & reflect::field_flags::TRANSIENT) == 0)
+					{
+						WriteField(writer, value, field);
+					}
+				}
 
-			return;
+				return;
+
+			default:
+				// numbers, bools and enums are stored as they are in memory
+				AppendBytes(writer, value, type.m_Size);
+
+				return;
 		}
 	}
 
@@ -817,11 +817,11 @@ namespace
 	{
 		switch (typeCode)
 		{
-		case reflect::TypeCode::NONE: return 0;
-		case reflect::TypeCode::STRING: return 1; // the length
-		case reflect::TypeCode::ENUM:
-		case reflect::TypeCode::STRUCT: return reader.m_Types.m_Items[typeIndex].m_MinimumBytes;
-		default: return GetScalarBytes(typeCode);
+			case reflect::TypeCode::NONE: return 0;
+			case reflect::TypeCode::STRING: return 1; // the length
+			case reflect::TypeCode::ENUM:
+			case reflect::TypeCode::STRUCT: return reader.m_Types.m_Items[typeIndex].m_MinimumBytes;
+			default: return GetScalarBytes(typeCode);
 		}
 	}
 
@@ -1312,10 +1312,10 @@ namespace
 	{
 		switch (type.m_Size)
 		{
-		case 1: return type.m_IsEnumSigned ? reflect::TypeCode::I8 : reflect::TypeCode::U8;
-		case 2: return type.m_IsEnumSigned ? reflect::TypeCode::I16 : reflect::TypeCode::U16;
-		case 4: return type.m_IsEnumSigned ? reflect::TypeCode::I32 : reflect::TypeCode::U32;
-		default: return type.m_IsEnumSigned ? reflect::TypeCode::I64 : reflect::TypeCode::U64;
+			case 1: return type.m_IsEnumSigned ? reflect::TypeCode::I8 : reflect::TypeCode::U8;
+			case 2: return type.m_IsEnumSigned ? reflect::TypeCode::I16 : reflect::TypeCode::U16;
+			case 4: return type.m_IsEnumSigned ? reflect::TypeCode::I32 : reflect::TypeCode::U32;
+			default: return type.m_IsEnumSigned ? reflect::TypeCode::I64 : reflect::TypeCode::U64;
 		}
 	}
 
@@ -1444,67 +1444,71 @@ namespace
 	{
 		switch (local.m_Type)
 		{
-		case reflect::TypeCode::NONE: return SkipElements(reader, wireType, wireTypeIndex, 1);
+			case reflect::TypeCode::NONE: return SkipElements(reader, wireType, wireTypeIndex, 1);
 
-		case reflect::TypeCode::STRUCT:
-			if (wireType != reflect::TypeCode::STRUCT)
+			case reflect::TypeCode::STRUCT:
+				if (wireType != reflect::TypeCode::STRUCT)
+				{
+					return Fail(reader, reflect::BinaryStatus::TYPE_MISMATCH);
+				}
+
+				return ReadStruct(reader, wireTypeIndex, target, local);
+
+			case reflect::TypeCode::STRING:
 			{
-				return Fail(reader, reflect::BinaryStatus::TYPE_MISMATCH);
+				if (wireType != reflect::TypeCode::STRING)
+				{
+					return Fail(reader, reflect::BinaryStatus::TYPE_MISMATCH);
+				}
+
+				u64 length = 0;
+				const u8* data = nullptr;
+
+				const bool hasLength = ReadVarint(reader, length);
+
+				if (!hasLength)
+				{
+					return false;
+				}
+
+				const bool hasBytes = TakeBytes(reader, length, data);
+
+				if (!hasBytes)
+				{
+					return false;
+				}
+
+				reinterpret_cast<std::string*>(target)->assign
+				(
+					reinterpret_cast<const char*>(data),
+					static_cast<size_t>(length)
+				);
+
+				return true;
 			}
 
-			return ReadStruct(reader, wireTypeIndex, target, local);
-
-		case reflect::TypeCode::STRING:
-		{
-			if (wireType != reflect::TypeCode::STRING)
+			case reflect::TypeCode::BOOL:
 			{
-				return Fail(reader, reflect::BinaryStatus::TYPE_MISMATCH);
+				if (wireType != reflect::TypeCode::BOOL)
+				{
+					return Fail(reader, reflect::BinaryStatus::TYPE_MISMATCH);
+				}
+
+				u8 value = 0;
+
+				if (!ReadU8(reader, value))
+				{
+					return false;
+				}
+
+				*reinterpret_cast<bool*>(target) = value != 0;
+
+				return true;
 			}
 
-			u64 length = 0;
-			const u8* data = nullptr;
+			case reflect::TypeCode::ENUM: return ReadEnumValue(reader, wireType, wireTypeIndex, target, local);
 
-			const bool hasLength = ReadVarint(reader, length);
-
-			if (!hasLength)
-			{
-				return false;
-			}
-
-			const bool hasBytes = TakeBytes(reader, length, data);
-
-			if (!hasBytes)
-			{
-				return false;
-			}
-
-			reinterpret_cast<std::string*>(target)->assign(reinterpret_cast<const char*>(data), static_cast<size_t>(length));
-
-			return true;
-		}
-
-		case reflect::TypeCode::BOOL:
-		{
-			if (wireType != reflect::TypeCode::BOOL)
-			{
-				return Fail(reader, reflect::BinaryStatus::TYPE_MISMATCH);
-			}
-
-			u8 value = 0;
-
-			if (!ReadU8(reader, value))
-			{
-				return false;
-			}
-
-			*reinterpret_cast<bool*>(target) = value != 0;
-
-			return true;
-		}
-
-		case reflect::TypeCode::ENUM: return ReadEnumValue(reader, wireType, wireTypeIndex, target, local);
-
-		default: break;
+			default: break;
 		}
 
 		if (!IsNumberType(wireType))
@@ -1694,16 +1698,16 @@ namespace reflect
 	{
 		switch (status)
 		{
-		case reflect::BinaryStatus::OK: return "OK";
-		case reflect::BinaryStatus::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
-		case reflect::BinaryStatus::BAD_MAGIC: return "BAD_MAGIC";
-		case reflect::BinaryStatus::UNSUPPORTED_FORMAT_VERSION: return "UNSUPPORTED_FORMAT_VERSION";
-		case reflect::BinaryStatus::TRUNCATED: return "TRUNCATED";
-		case reflect::BinaryStatus::MALFORMED: return "MALFORMED";
-		case reflect::BinaryStatus::TYPE_MISMATCH: return "TYPE_MISMATCH";
-		case reflect::BinaryStatus::VALUE_OUT_OF_RANGE: return "VALUE_OUT_OF_RANGE";
-		case reflect::BinaryStatus::UNKNOWN_ENUM_VALUE: return "UNKNOWN_ENUM_VALUE";
-		case reflect::BinaryStatus::NESTING_TOO_DEEP: return "NESTING_TOO_DEEP";
+			case reflect::BinaryStatus::OK: return "OK";
+			case reflect::BinaryStatus::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
+			case reflect::BinaryStatus::BAD_MAGIC: return "BAD_MAGIC";
+			case reflect::BinaryStatus::UNSUPPORTED_FORMAT_VERSION: return "UNSUPPORTED_FORMAT_VERSION";
+			case reflect::BinaryStatus::TRUNCATED: return "TRUNCATED";
+			case reflect::BinaryStatus::MALFORMED: return "MALFORMED";
+			case reflect::BinaryStatus::TYPE_MISMATCH: return "TYPE_MISMATCH";
+			case reflect::BinaryStatus::VALUE_OUT_OF_RANGE: return "VALUE_OUT_OF_RANGE";
+			case reflect::BinaryStatus::UNKNOWN_ENUM_VALUE: return "UNKNOWN_ENUM_VALUE";
+			case reflect::BinaryStatus::NESTING_TOO_DEEP: return "NESTING_TOO_DEEP";
 		}
 
 		return "UNKNOWN";

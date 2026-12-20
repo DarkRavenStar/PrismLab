@@ -23,18 +23,18 @@ namespace
 	{
 		switch (type)
 		{
-		case reflect::TypeCode::BOOL: *out = ReadAs<u8>(address) != 0 ? 1.0 : 0.0; return true;
-		case reflect::TypeCode::I8: *out = ReadAs<i8>(address); return true;
-		case reflect::TypeCode::I16: *out = ReadAs<i16>(address); return true;
-		case reflect::TypeCode::I32: *out = ReadAs<i32>(address); return true;
-		case reflect::TypeCode::I64: *out = ReadAs<i64>(address); return true;
-		case reflect::TypeCode::U8: *out = ReadAs<u8>(address); return true;
-		case reflect::TypeCode::U16: *out = ReadAs<u16>(address); return true;
-		case reflect::TypeCode::U32: *out = ReadAs<u32>(address); return true;
-		case reflect::TypeCode::U64: *out = ReadAs<u64>(address); return true;
-		case reflect::TypeCode::F32: *out = ReadAs<f32>(address); return true;
-		case reflect::TypeCode::F64: *out = ReadAs<f64>(address); return true;
-		default: return false;
+			case reflect::TypeCode::BOOL: *out = ReadAs<u8>(address) != 0 ? 1.0 : 0.0; return true;
+			case reflect::TypeCode::I8: *out = ReadAs<i8>(address); return true;
+			case reflect::TypeCode::I16: *out = ReadAs<i16>(address); return true;
+			case reflect::TypeCode::I32: *out = ReadAs<i32>(address); return true;
+			case reflect::TypeCode::I64: *out = ReadAs<i64>(address); return true;
+			case reflect::TypeCode::U8: *out = ReadAs<u8>(address); return true;
+			case reflect::TypeCode::U16: *out = ReadAs<u16>(address); return true;
+			case reflect::TypeCode::U32: *out = ReadAs<u32>(address); return true;
+			case reflect::TypeCode::U64: *out = ReadAs<u64>(address); return true;
+			case reflect::TypeCode::F32: *out = ReadAs<f32>(address); return true;
+			case reflect::TypeCode::F64: *out = ReadAs<f64>(address); return true;
+			default: return false;
 		}
 	}
 

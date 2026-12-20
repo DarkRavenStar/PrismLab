@@ -91,11 +91,11 @@ namespace core
 	{
 		switch (level)
 		{
-		case core::LogLevel::TRACE: return "TRACE";
-		case core::LogLevel::DEBUG: return "DEBUG";
-		case core::LogLevel::INFO: return "INFO";
-		case core::LogLevel::WARNING: return "WARN";
-		case core::LogLevel::ERR: return "ERROR";
+			case core::LogLevel::TRACE: return "TRACE";
+			case core::LogLevel::DEBUG: return "DEBUG";
+			case core::LogLevel::INFO: return "INFO";
+			case core::LogLevel::WARNING: return "WARN";
+			case core::LogLevel::ERR: return "ERROR";
 		}
 
 		return "?";

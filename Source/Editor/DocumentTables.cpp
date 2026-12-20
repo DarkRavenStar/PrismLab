@@ -531,44 +531,44 @@ namespace editor
 
 		switch (static_cast<GraphDocumentOp>(change.m_Op))
 		{
-		case GraphDocumentOp::NODE_ROW:
-			return change.m_TargetIndex < sidecar.m_Nodes.size()
-				? undo::ApplyRowChange(sidecar.m_Nodes[change.m_TargetIndex], history, change, direction)
-				: undo::UndoError::APPLY_FAILED;
-		case GraphDocumentOp::SOCKET_ROW:
-			return change.m_TargetIndex < sidecar.m_Sockets.size()
-				? undo::ApplyRowChange(sidecar.m_Sockets[change.m_TargetIndex], history, change, direction)
-				: undo::UndoError::APPLY_FAILED;
-		case GraphDocumentOp::NODE_SETTINGS:
-		{
-			// The settings are a reflected view of the node row: read it, patch the field, write it back.
-			if (change.m_TargetIndex >= sidecar.m_Nodes.size())
+			case GraphDocumentOp::NODE_ROW:
+				return change.m_TargetIndex < sidecar.m_Nodes.size()
+					? undo::ApplyRowChange(sidecar.m_Nodes[change.m_TargetIndex], history, change, direction)
+					: undo::UndoError::APPLY_FAILED;
+			case GraphDocumentOp::SOCKET_ROW:
+				return change.m_TargetIndex < sidecar.m_Sockets.size()
+					? undo::ApplyRowChange(sidecar.m_Sockets[change.m_TargetIndex], history, change, direction)
+					: undo::UndoError::APPLY_FAILED;
+			case GraphDocumentOp::NODE_SETTINGS:
 			{
-				return undo::UndoError::APPLY_FAILED;
+				// The settings are a reflected view of the node row: read it, patch the field, write it back.
+				if (change.m_TargetIndex >= sidecar.m_Nodes.size())
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+
+				ui::NodeRow& row = sidecar.m_Nodes[change.m_TargetIndex];
+				NodeSettings settings = ReadStoredNodeSettings(row);
+				const undo::PatchTarget target =
+				{
+					.m_Object = &settings,
+					.m_Size = sizeof(NodeSettings),
+				};
+
+				const undo::UndoError error = undo::ApplyFieldChange(target, history, change, direction);
+
+				if (error == undo::UndoError::NONE)
+				{
+					WriteNodeSettings(row, settings);
+				}
+
+				return error;
 			}
-
-			ui::NodeRow& row = sidecar.m_Nodes[change.m_TargetIndex];
-			NodeSettings settings = ReadStoredNodeSettings(row);
-			const undo::PatchTarget target =
-			{
-				.m_Object = &settings,
-				.m_Size = sizeof(NodeSettings),
-			};
-
-			const undo::UndoError error = undo::ApplyFieldChange(target, history, change, direction);
-
-			if (error == undo::UndoError::NONE)
-			{
-				WriteNodeSettings(row, settings);
-			}
-
-			return error;
-		}
-		case GraphDocumentOp::FRAMES:
-			return DecodeFrames(undo::BytesToWrite(history, change, direction), sidecar.m_Frames, sidecar.m_FrameTitles)
-				? undo::UndoError::NONE
-				: undo::UndoError::APPLY_FAILED;
-		case GraphDocumentOp::COUNT: break;
+			case GraphDocumentOp::FRAMES:
+				return DecodeFrames(undo::BytesToWrite(history, change, direction), sidecar.m_Frames, sidecar.m_FrameTitles)
+					? undo::UndoError::NONE
+					: undo::UndoError::APPLY_FAILED;
+			case GraphDocumentOp::COUNT: break;
 		}
 
 		return undo::UndoError::APPLY_FAILED;

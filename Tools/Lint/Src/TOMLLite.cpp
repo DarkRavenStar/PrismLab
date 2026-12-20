@@ -257,16 +257,16 @@ namespace prismlint
 
 			switch (c)
 			{
-			case 'b': out += '\b'; return true;
-			case 't': out += '\t'; return true;
-			case 'n': out += '\n'; return true;
-			case 'f': out += '\f'; return true;
-			case 'r': out += '\r'; return true;
-			case '"': out += '"'; return true;
-			case '\\': out += '\\'; return true;
-			case 'u':
-			case 'U': break;
-			default: return Fail(std::string("unknown escape \\") + c);
+				case 'b': out += '\b'; return true;
+				case 't': out += '\t'; return true;
+				case 'n': out += '\n'; return true;
+				case 'f': out += '\f'; return true;
+				case 'r': out += '\r'; return true;
+				case '"': out += '"'; return true;
+				case '\\': out += '\\'; return true;
+				case 'u':
+				case 'U': break;
+				default: return Fail(std::string("unknown escape \\") + c);
 			}
 
 			const int digits = c == 'u' ? HEX_DIGITS_SHORT : HEX_DIGITS_LONG;
@@ -713,11 +713,11 @@ namespace prismlint
 	{
 		switch (type)
 		{
-		case TOMLType::String: return "a string";
-		case TOMLType::Integer: return "an integer";
-		case TOMLType::Boolean: return "a boolean";
-		case TOMLType::Array: return "an array";
-		case TOMLType::Table: return "a table";
+			case TOMLType::String: return "a string";
+			case TOMLType::Integer: return "an integer";
+			case TOMLType::Boolean: return "a boolean";
+			case TOMLType::Array: return "an array";
+			case TOMLType::Table: return "a table";
 		}
 
 		return "a value";

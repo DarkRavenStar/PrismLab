@@ -209,11 +209,11 @@ namespace prismlint
 		{
 			switch (value.m_Type)
 			{
-			case TOMLType::String: return "'" + value.m_String + "'";
-			case TOMLType::Integer: return std::to_string(value.m_Integer);
-			case TOMLType::Boolean: return value.m_Boolean ? "True" : "False";
-			case TOMLType::Array: return "a list of " + std::to_string(value.m_Items.size()) + " items";
-			case TOMLType::Table: return "a table";
+				case TOMLType::String: return "'" + value.m_String + "'";
+				case TOMLType::Integer: return std::to_string(value.m_Integer);
+				case TOMLType::Boolean: return value.m_Boolean ? "True" : "False";
+				case TOMLType::Array: return "a list of " + std::to_string(value.m_Items.size()) + " items";
+				case TOMLType::Table: return "a table";
 			}
 
 			return "a value";
@@ -234,11 +234,11 @@ namespace prismlint
 		{
 			switch (keyType)
 			{
-			case KeyType::String: return value.m_Type == TOMLType::String;
-			case KeyType::Integer: return value.m_Type == TOMLType::Integer;
-			case KeyType::Boolean: return value.m_Type == TOMLType::Boolean;
-			case KeyType::Strings: return IsStringList(value);
-			default: return true;
+				case KeyType::String: return value.m_Type == TOMLType::String;
+				case KeyType::Integer: return value.m_Type == TOMLType::Integer;
+				case KeyType::Boolean: return value.m_Type == TOMLType::Boolean;
+				case KeyType::Strings: return IsStringList(value);
+				default: return true;
 			}
 		}
 
@@ -246,10 +246,10 @@ namespace prismlint
 		{
 			switch (keyType)
 			{
-			case KeyType::String: return "str";
-			case KeyType::Integer: return "int";
-			case KeyType::Boolean: return "bool";
-			default: return "list of strings";
+				case KeyType::String: return "str";
+				case KeyType::Integer: return "int";
+				case KeyType::Boolean: return "bool";
+				default: return "list of strings";
 			}
 		}
 

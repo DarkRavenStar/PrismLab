@@ -278,8 +278,8 @@ namespace core
 	{
 		switch (mode)
 		{
-		case AllocatorMode::PASSED: return "passed";
-		case AllocatorMode::GLOBAL: return "global";
+			case AllocatorMode::PASSED: return "passed";
+			case AllocatorMode::GLOBAL: return "global";
 		}
 
 		return "?";

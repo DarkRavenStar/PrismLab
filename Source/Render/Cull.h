@@ -161,12 +161,12 @@ namespace render
 
 			switch (static_cast<DrawOp>(word >> DRAW_LIST_ARGUMENT_BITS))
 			{
-			case DrawOp::SET_PIPELINE: sink.SetPipeline(arg); break;
-			case DrawOp::SET_MESH: sink.SetMesh(arg); break;
-			case DrawOp::DRAW:
-				sink.Draw(firstInstance, arg);
-				firstInstance += arg;
-				break;
+				case DrawOp::SET_PIPELINE: sink.SetPipeline(arg); break;
+				case DrawOp::SET_MESH: sink.SetMesh(arg); break;
+				case DrawOp::DRAW:
+					sink.Draw(firstInstance, arg);
+					firstInstance += arg;
+					break;
 			}
 		}
 	}

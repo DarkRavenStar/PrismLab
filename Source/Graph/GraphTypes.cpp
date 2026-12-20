@@ -10,19 +10,19 @@ namespace graph
 	{
 		switch (error)
 		{
-		case Error::NONE: return "NONE";
-		case Error::STALE_HANDLE: return "STALE_HANDLE";
-		case Error::INVALID_ARGUMENT: return "INVALID_ARGUMENT";
-		case Error::DIRECTION_MISMATCH: return "DIRECTION_MISMATCH";
-		case Error::TYPE_MISMATCH: return "TYPE_MISMATCH";
-		case Error::INPUT_OCCUPIED: return "INPUT_OCCUPIED";
-		case Error::LINK_EXISTS: return "LINK_EXISTS";
-		case Error::CYCLE: return "CYCLE";
-		case Error::DANGLING_LINK: return "DANGLING_LINK";
-		case Error::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
-		case Error::NOTHING_TO_UNDO: return "NOTHING_TO_UNDO";
-		case Error::NOTHING_TO_REDO: return "NOTHING_TO_REDO";
-		case Error::NO_HISTORY: return "NO_HISTORY";
+			case Error::NONE: return "NONE";
+			case Error::STALE_HANDLE: return "STALE_HANDLE";
+			case Error::INVALID_ARGUMENT: return "INVALID_ARGUMENT";
+			case Error::DIRECTION_MISMATCH: return "DIRECTION_MISMATCH";
+			case Error::TYPE_MISMATCH: return "TYPE_MISMATCH";
+			case Error::INPUT_OCCUPIED: return "INPUT_OCCUPIED";
+			case Error::LINK_EXISTS: return "LINK_EXISTS";
+			case Error::CYCLE: return "CYCLE";
+			case Error::DANGLING_LINK: return "DANGLING_LINK";
+			case Error::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
+			case Error::NOTHING_TO_UNDO: return "NOTHING_TO_UNDO";
+			case Error::NOTHING_TO_REDO: return "NOTHING_TO_REDO";
+			case Error::NO_HISTORY: return "NO_HISTORY";
 		}
 
 		return "UNKNOWN";

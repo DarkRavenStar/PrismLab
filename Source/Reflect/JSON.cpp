@@ -429,26 +429,26 @@ namespace reflect
 
 			switch (c)
 			{
-			case '"': out.append("\\\""); break;
-			case '\\': out.append("\\\\"); break;
-			case '\n': out.append("\\n"); break;
-			case '\r': out.append("\\r"); break;
-			case '\t': out.append("\\t"); break;
-			default:
-			{
-				static const char HEX_DIGITS[] = "0123456789abcdef";
-				const char escape[] =
+				case '"': out.append("\\\""); break;
+				case '\\': out.append("\\\\"); break;
+				case '\n': out.append("\\n"); break;
+				case '\r': out.append("\\r"); break;
+				case '\t': out.append("\\t"); break;
+				default:
 				{
-					'\\',
-					'u',
-					'0',
-					'0',
-					HEX_DIGITS[c >> 4],
-					HEX_DIGITS[c & 15],
-				};
+					static const char HEX_DIGITS[] = "0123456789abcdef";
+					const char escape[] =
+					{
+						'\\',
+						'u',
+						'0',
+						'0',
+						HEX_DIGITS[c >> 4],
+						HEX_DIGITS[c & 15],
+					};
 
-				out.append(escape, sizeof(escape));
-			}
+					out.append(escape, sizeof(escape));
+				}
 			}
 		}
 
@@ -460,55 +460,55 @@ namespace reflect
 	{
 		switch (type.m_Type)
 		{
-		case TypeCode::BOOL: WriteJSONBool(w, *static_cast<const bool*>(value)); break;
-		case TypeCode::I8: WriteJSONI64(w, *static_cast<const i8*>(value)); break;
-		case TypeCode::I16: WriteJSONI64(w, *static_cast<const i16*>(value)); break;
-		case TypeCode::I32: WriteJSONI64(w, *static_cast<const i32*>(value)); break;
-		case TypeCode::I64: WriteJSONI64(w, *static_cast<const i64*>(value)); break;
-		case TypeCode::U8: WriteJSONU64(w, *static_cast<const u8*>(value)); break;
-		case TypeCode::U16: WriteJSONU64(w, *static_cast<const u16*>(value)); break;
-		case TypeCode::U32: WriteJSONU64(w, *static_cast<const u32*>(value)); break;
-		case TypeCode::U64: WriteJSONU64(w, *static_cast<const u64*>(value)); break;
-		case TypeCode::F32: WriteJSONF32(w, *static_cast<const f32*>(value)); break;
-		case TypeCode::F64: WriteJSONF64(w, *static_cast<const f64*>(value)); break;
-		case TypeCode::STRING: WriteJSONString(w, *static_cast<const std::string*>(value)); break;
-		case TypeCode::ENUM:
-		{
-			const i64 number = ReadEnum(value, type);
-
-			if (const EnumValue* namedValue = FindEnumValue(type, number))
+			case TypeCode::BOOL: WriteJSONBool(w, *static_cast<const bool*>(value)); break;
+			case TypeCode::I8: WriteJSONI64(w, *static_cast<const i8*>(value)); break;
+			case TypeCode::I16: WriteJSONI64(w, *static_cast<const i16*>(value)); break;
+			case TypeCode::I32: WriteJSONI64(w, *static_cast<const i32*>(value)); break;
+			case TypeCode::I64: WriteJSONI64(w, *static_cast<const i64*>(value)); break;
+			case TypeCode::U8: WriteJSONU64(w, *static_cast<const u8*>(value)); break;
+			case TypeCode::U16: WriteJSONU64(w, *static_cast<const u16*>(value)); break;
+			case TypeCode::U32: WriteJSONU64(w, *static_cast<const u32*>(value)); break;
+			case TypeCode::U64: WriteJSONU64(w, *static_cast<const u64*>(value)); break;
+			case TypeCode::F32: WriteJSONF32(w, *static_cast<const f32*>(value)); break;
+			case TypeCode::F64: WriteJSONF64(w, *static_cast<const f64*>(value)); break;
+			case TypeCode::STRING: WriteJSONString(w, *static_cast<const std::string*>(value)); break;
+			case TypeCode::ENUM:
 			{
-				WriteJSONString(w, namedValue->m_Name);
-			}
-			else
-			{
-				WriteJSONI64(w, number);
-			}
+				const i64 number = ReadEnum(value, type);
 
-			break;
-		}
-		case TypeCode::STRUCT:
-			BeginJSONObject(w);
-
-			for (u32 i = 0; i < type.m_FieldCount; ++i)
-			{
-				const FieldInfo& field = type.m_Fields[i];
-
-				if (field.m_Flags & field_flags::TRANSIENT)
+				if (const EnumValue* namedValue = FindEnumValue(type, number))
 				{
-					continue;
+					WriteJSONString(w, namedValue->m_Name);
+				}
+				else
+				{
+					WriteJSONI64(w, number);
 				}
 
-				WriteJSONKey(w, field.m_Name);
-				WriteJSONField(w, value, field);
+				break;
 			}
+			case TypeCode::STRUCT:
+				BeginJSONObject(w);
 
-			EndJSONObject(w);
-			break;
-		case TypeCode::NONE:
-			WriteValueSeparator(w);
-			w.m_Output->append("null");
-			break;
+				for (u32 i = 0; i < type.m_FieldCount; ++i)
+				{
+					const FieldInfo& field = type.m_Fields[i];
+
+					if (field.m_Flags & field_flags::TRANSIENT)
+					{
+						continue;
+					}
+
+					WriteJSONKey(w, field.m_Name);
+					WriteJSONField(w, value, field);
+				}
+
+				EndJSONObject(w);
+				break;
+			case TypeCode::NONE:
+				WriteValueSeparator(w);
+				w.m_Output->append("null");
+				break;
 		}
 	}
 
@@ -518,34 +518,34 @@ namespace reflect
 
 		switch (field.m_Container)
 		{
-		case ContainerType::NONE: WriteJSONValue(w, fieldAddress, *field.m_Type); break;
-		case ContainerType::ARRAY:
-			BeginJSONArray(w);
+			case ContainerType::NONE: WriteJSONValue(w, fieldAddress, *field.m_Type); break;
+			case ContainerType::ARRAY:
+				BeginJSONArray(w);
 
-			for (u32 i = 0; i < field.m_Count; ++i)
+				for (u32 i = 0; i < field.m_Count; ++i)
+				{
+					WriteJSONValue(w, fieldAddress + static_cast<size_t>(i) * field.m_ElementSize, *field.m_Type);
+				}
+
+				EndJSONArray(w);
+				break;
+			case ContainerType::VECTOR:
 			{
-				WriteJSONValue(w, fieldAddress + static_cast<size_t>(i) * field.m_ElementSize, *field.m_Type);
+				// m_Data needs a non-const vector; nothing is modified
+				void* vector = const_cast<char*>(fieldAddress);
+
+				const u64 count = field.m_VectorOperations->m_ElementCount(vector);
+				const char* data = static_cast<const char*>(field.m_VectorOperations->m_Data(vector));
+				BeginJSONArray(w);
+
+				for (u64 i = 0; i < count; ++i)
+				{
+					WriteJSONValue(w, data + i * field.m_ElementSize, *field.m_Type);
+				}
+
+				EndJSONArray(w);
+				break;
 			}
-
-			EndJSONArray(w);
-			break;
-		case ContainerType::VECTOR:
-		{
-			// m_Data needs a non-const vector; nothing is modified
-			void* vector = const_cast<char*>(fieldAddress);
-
-			const u64 count = field.m_VectorOperations->m_ElementCount(vector);
-			const char* data = static_cast<const char*>(field.m_VectorOperations->m_Data(vector));
-			BeginJSONArray(w);
-
-			for (u64 i = 0; i < count; ++i)
-			{
-				WriteJSONValue(w, data + i * field.m_ElementSize, *field.m_Type);
-			}
-
-			EndJSONArray(w);
-			break;
-		}
 		}
 	}
 
@@ -582,11 +582,11 @@ namespace reflect
 
 		switch (c)
 		{
-		case '{': return Fail(r, "expected '{'");
-		case '[': return Fail(r, "expected '['");
-		case ':': return Fail(r, "expected ':'");
-		case ',': return Fail(r, "expected ','");
-		default: return Fail(r, "unexpected character");
+			case '{': return Fail(r, "expected '{'");
+			case '[': return Fail(r, "expected '['");
+			case ':': return Fail(r, "expected ':'");
+			case ',': return Fail(r, "expected ','");
+			default: return Fail(r, "unexpected character");
 		}
 	}
 
@@ -686,24 +686,24 @@ namespace reflect
 
 			switch (escapeCharacter)
 			{
-			case '"':
-			case '\\':
-			case '/': value.push_back(escapeCharacter); break;
-			case 'n': value.push_back('\n'); break;
-			case 'r': value.push_back('\r'); break;
-			case 't': value.push_back('\t'); break;
-			case 'b': value.push_back('\b'); break;
-			case 'f': value.push_back('\f'); break;
-			case 'u':
-			{
-				if (!ReadUnicodeEscape(r, value))
+				case '"':
+				case '\\':
+				case '/': value.push_back(escapeCharacter); break;
+				case 'n': value.push_back('\n'); break;
+				case 'r': value.push_back('\r'); break;
+				case 't': value.push_back('\t'); break;
+				case 'b': value.push_back('\b'); break;
+				case 'f': value.push_back('\f'); break;
+				case 'u':
 				{
-					return false;
-				}
+					if (!ReadUnicodeEscape(r, value))
+					{
+						return false;
+					}
 
-				break;
-			}
-			default: return Fail(r, "bad escape in string");
+					break;
+				}
+				default: return Fail(r, "bad escape in string");
 			}
 		}
 	}
@@ -941,10 +941,10 @@ namespace reflect
 
 		switch (type.m_Type)
 		{
-		case TypeCode::I8: return StoreInteger<i8>(r, value, number, INT8_MIN, INT8_MAX);
-		case TypeCode::I16: return StoreInteger<i16>(r, value, number, INT16_MIN, INT16_MAX);
-		case TypeCode::I32: return StoreInteger<i32>(r, value, number, INT32_MIN, INT32_MAX);
-		default: return StoreInteger<i64>(r, value, number, INT64_MIN, INT64_MAX);
+			case TypeCode::I8: return StoreInteger<i8>(r, value, number, INT8_MIN, INT8_MAX);
+			case TypeCode::I16: return StoreInteger<i16>(r, value, number, INT16_MIN, INT16_MAX);
+			case TypeCode::I32: return StoreInteger<i32>(r, value, number, INT32_MIN, INT32_MAX);
+			default: return StoreInteger<i64>(r, value, number, INT64_MIN, INT64_MAX);
 		}
 	}
 
@@ -959,10 +959,10 @@ namespace reflect
 
 		switch (type.m_Type)
 		{
-		case TypeCode::U8: return StoreUnsignedInteger<u8>(r, value, number, UINT8_MAX);
-		case TypeCode::U16: return StoreUnsignedInteger<u16>(r, value, number, UINT16_MAX);
-		case TypeCode::U32: return StoreUnsignedInteger<u32>(r, value, number, UINT32_MAX);
-		default: return StoreUnsignedInteger<u64>(r, value, number, UINT64_MAX);
+			case TypeCode::U8: return StoreUnsignedInteger<u8>(r, value, number, UINT8_MAX);
+			case TypeCode::U16: return StoreUnsignedInteger<u16>(r, value, number, UINT16_MAX);
+			case TypeCode::U32: return StoreUnsignedInteger<u32>(r, value, number, UINT32_MAX);
+			default: return StoreUnsignedInteger<u64>(r, value, number, UINT64_MAX);
 		}
 	}
 
@@ -1042,21 +1042,21 @@ namespace reflect
 	{
 		switch (type.m_Type)
 		{
-		case TypeCode::BOOL: return ReadJSONBool(r, *static_cast<bool*>(value));
-		case TypeCode::I8:
-		case TypeCode::I16:
-		case TypeCode::I32:
-		case TypeCode::I64: return ReadSignedInteger(r, value, type);
-		case TypeCode::U8:
-		case TypeCode::U16:
-		case TypeCode::U32:
-		case TypeCode::U64: return ReadUnsignedInteger(r, value, type);
-		case TypeCode::F32: return ReadJSONF32(r, *static_cast<f32*>(value));
-		case TypeCode::F64: return ReadJSONF64(r, *static_cast<f64*>(value));
-		case TypeCode::STRING: return ReadJSONString(r, *static_cast<std::string*>(value));
-		case TypeCode::ENUM: return ReadEnumValue(r, value, type);
-		case TypeCode::STRUCT: return ReadStructObject(r, value, type);
-		case TypeCode::NONE: return SkipJSONValue(r);
+			case TypeCode::BOOL: return ReadJSONBool(r, *static_cast<bool*>(value));
+			case TypeCode::I8:
+			case TypeCode::I16:
+			case TypeCode::I32:
+			case TypeCode::I64: return ReadSignedInteger(r, value, type);
+			case TypeCode::U8:
+			case TypeCode::U16:
+			case TypeCode::U32:
+			case TypeCode::U64: return ReadUnsignedInteger(r, value, type);
+			case TypeCode::F32: return ReadJSONF32(r, *static_cast<f32*>(value));
+			case TypeCode::F64: return ReadJSONF64(r, *static_cast<f64*>(value));
+			case TypeCode::STRING: return ReadJSONString(r, *static_cast<std::string*>(value));
+			case TypeCode::ENUM: return ReadEnumValue(r, value, type);
+			case TypeCode::STRUCT: return ReadStructObject(r, value, type);
+			case TypeCode::NONE: return SkipJSONValue(r);
 		}
 
 		return Fail(r, "unknown type kind");

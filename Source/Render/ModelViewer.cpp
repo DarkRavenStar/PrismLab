@@ -195,9 +195,9 @@ namespace
 	{
 		switch (wrap)
 		{
-		case render::SamplerWrap::MIRRORED_REPEAT: return render::SamplerAddressMode::MIRRORED_REPEAT;
-		case render::SamplerWrap::CLAMP_TO_EDGE: return render::SamplerAddressMode::CLAMP_TO_EDGE;
-		default: return render::SamplerAddressMode::REPEAT;
+			case render::SamplerWrap::MIRRORED_REPEAT: return render::SamplerAddressMode::MIRRORED_REPEAT;
+			case render::SamplerWrap::CLAMP_TO_EDGE: return render::SamplerAddressMode::CLAMP_TO_EDGE;
+			default: return render::SamplerAddressMode::REPEAT;
 		}
 	}
 
@@ -891,9 +891,9 @@ namespace render
 
 		switch (request)
 		{
-		case ViewerHDRFormat::RGBA16F: return VIEWER_HDR_FORMAT;
-		case ViewerHDRFormat::RG11B10F: return canUsePacked ? VIEWER_PACKED_HDR_FORMAT : VIEWER_HDR_FORMAT;
-		case ViewerHDRFormat::AUTO: break;
+			case ViewerHDRFormat::RGBA16F: return VIEWER_HDR_FORMAT;
+			case ViewerHDRFormat::RG11B10F: return canUsePacked ? VIEWER_PACKED_HDR_FORMAT : VIEWER_HDR_FORMAT;
+			case ViewerHDRFormat::AUTO: break;
 		}
 
 		const bool isTileGpu = HasTier(capabilities, DEVICE_TIER_TRANSIENT);

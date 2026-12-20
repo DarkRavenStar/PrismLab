@@ -196,11 +196,11 @@ namespace
 	{
 		switch (result)
 		{
-		case scene::SceneResult::OK: return "";
-		case scene::SceneResult::STALE_HANDLE: return "reparent: the node no longer exists";
-		case scene::SceneResult::SELF_PARENT: return "reparent: a node cannot be its own parent";
-		case scene::SceneResult::CYCLE: return "reparent: the new parent is inside the node's own subtree";
-		case scene::SceneResult::TOO_DEEP: return "reparent: the hierarchy would get too deep";
+			case scene::SceneResult::OK: return "";
+			case scene::SceneResult::STALE_HANDLE: return "reparent: the node no longer exists";
+			case scene::SceneResult::SELF_PARENT: return "reparent: a node cannot be its own parent";
+			case scene::SceneResult::CYCLE: return "reparent: the new parent is inside the node's own subtree";
+			case scene::SceneResult::TOO_DEEP: return "reparent: the hierarchy would get too deep";
 		}
 
 		return "";

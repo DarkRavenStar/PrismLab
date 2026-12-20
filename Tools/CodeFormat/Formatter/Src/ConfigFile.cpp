@@ -157,12 +157,12 @@ namespace codeformat
 
 				switch (text[i])
 				{
-				case '"': out += '"'; break;
-				case '\\': out += '\\'; break;
-				case 'n': out += '\n'; break;
-				case 'r': out += '\r'; break;
-				case 't': out += '\t'; break;
-				default: reason = "unsupported escape sequence"; return false;
+					case '"': out += '"'; break;
+					case '\\': out += '\\'; break;
+					case 'n': out += '\n'; break;
+					case 'r': out += '\r'; break;
+					case 't': out += '\t'; break;
+					default: reason = "unsupported escape sequence"; return false;
 				}
 			}
 

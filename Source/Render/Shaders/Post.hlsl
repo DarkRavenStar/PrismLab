@@ -186,12 +186,12 @@ float4 PSSceneAtlas(PostOutput input)
 
 			switch (level)
 			{
-			case 1: color = g_Level1.SampleLevel(g_Level1Sampler, uv, 0).rgb; break;
-			case 2: color = g_Level2.SampleLevel(g_Level2Sampler, uv, 0).rgb; break;
-			case 3: color = g_Level3.SampleLevel(g_Level3Sampler, uv, 0).rgb; break;
-			case 4: color = g_Level4.SampleLevel(g_Level4Sampler, uv, 0).rgb; break;
-			case 5: color = g_Level5.SampleLevel(g_Level5Sampler, uv, 0).rgb; break;
-			default: color = g_Level6.SampleLevel(g_Level6Sampler, uv, 0).rgb; break;
+				case 1: color = g_Level1.SampleLevel(g_Level1Sampler, uv, 0).rgb; break;
+				case 2: color = g_Level2.SampleLevel(g_Level2Sampler, uv, 0).rgb; break;
+				case 3: color = g_Level3.SampleLevel(g_Level3Sampler, uv, 0).rgb; break;
+				case 4: color = g_Level4.SampleLevel(g_Level4Sampler, uv, 0).rgb; break;
+				case 5: color = g_Level5.SampleLevel(g_Level5Sampler, uv, 0).rgb; break;
+				default: color = g_Level6.SampleLevel(g_Level6Sampler, uv, 0).rgb; break;
 			}
 
 			return float4(color, 1.0);

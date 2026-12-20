@@ -52,10 +52,10 @@ namespace
 	{
 		switch (shape)
 		{
-		case Shape::FLAT: return "flat";
-		case Shape::WIDE: return "wide (x16)";
-		case Shape::NARROW: return "narrow (x2)";
-		case Shape::CHAINS: return "1000 chains";
+			case Shape::FLAT: return "flat";
+			case Shape::WIDE: return "wide (x16)";
+			case Shape::NARROW: return "narrow (x2)";
+			case Shape::CHAINS: return "1000 chains";
 		}
 
 		return "?";
@@ -110,10 +110,10 @@ namespace
 	{
 		switch (shape)
 		{
-		case Shape::FLAT: break;
-		case Shape::WIDE: return i == 0 ? scene::NO_ROW : (i - 1) / 16;
-		case Shape::NARROW: return i == 0 ? scene::NO_ROW : (i - 1) / 2;
-		case Shape::CHAINS: return i < CHAIN_COUNT ? scene::NO_ROW : i - CHAIN_COUNT;
+			case Shape::FLAT: break;
+			case Shape::WIDE: return i == 0 ? scene::NO_ROW : (i - 1) / 16;
+			case Shape::NARROW: return i == 0 ? scene::NO_ROW : (i - 1) / 2;
+			case Shape::CHAINS: return i < CHAIN_COUNT ? scene::NO_ROW : i - CHAIN_COUNT;
 		}
 
 		return scene::NO_ROW;

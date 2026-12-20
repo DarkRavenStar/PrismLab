@@ -710,64 +710,64 @@ namespace
 
 		switch (socket.m_Shape)
 		{
-		case ui::SocketShape::DIAMOND:
-		case ui::SocketShape::DIAMOND_DOT:
-		{
-			const f32 halfDiagonal = scaledRadius * 1.3f;
-			const f32 ringHalfDiagonal = halfDiagonal + painter.ToScreenLength(1.5f);
-			painter.m_DrawList->AddQuadFilled
-			(
-				ImVec2(center.x, center.y - ringHalfDiagonal),
-				ImVec2(center.x + ringHalfDiagonal, center.y),
-				ImVec2(center.x, center.y + ringHalfDiagonal),
-				ImVec2(center.x - ringHalfDiagonal, center.y),
-				ringColor
-			);
-
-			painter.m_DrawList->AddQuadFilled
-			(
-				ImVec2(center.x, center.y - halfDiagonal),
-				ImVec2(center.x + halfDiagonal, center.y),
-				ImVec2(center.x, center.y + halfDiagonal),
-				ImVec2(center.x - halfDiagonal, center.y),
-				fillColor
-			);
-
-			if (socket.m_Shape == ui::SocketShape::DIAMOND_DOT)
+			case ui::SocketShape::DIAMOND:
+			case ui::SocketShape::DIAMOND_DOT:
 			{
-				painter.m_DrawList->AddCircleFilled(center, scaledRadius * 0.38f, ringColor, 8);
+				const f32 halfDiagonal = scaledRadius * 1.3f;
+				const f32 ringHalfDiagonal = halfDiagonal + painter.ToScreenLength(1.5f);
+				painter.m_DrawList->AddQuadFilled
+				(
+					ImVec2(center.x, center.y - ringHalfDiagonal),
+					ImVec2(center.x + ringHalfDiagonal, center.y),
+					ImVec2(center.x, center.y + ringHalfDiagonal),
+					ImVec2(center.x - ringHalfDiagonal, center.y),
+					ringColor
+				);
+
+				painter.m_DrawList->AddQuadFilled
+				(
+					ImVec2(center.x, center.y - halfDiagonal),
+					ImVec2(center.x + halfDiagonal, center.y),
+					ImVec2(center.x, center.y + halfDiagonal),
+					ImVec2(center.x - halfDiagonal, center.y),
+					fillColor
+				);
+
+				if (socket.m_Shape == ui::SocketShape::DIAMOND_DOT)
+				{
+					painter.m_DrawList->AddCircleFilled(center, scaledRadius * 0.38f, ringColor, 8);
+				}
+
+				break;
 			}
+			case ui::SocketShape::SQUARE:
+			{
+				const f32 halfSize = scaledRadius * 0.95f;
+				const f32 ringHalfSize = halfSize + painter.ToScreenLength(1.5f);
+				painter.m_DrawList->AddRectFilled
+				(
+					ImVec2(center.x - ringHalfSize, center.y - ringHalfSize),
+					ImVec2(center.x + ringHalfSize, center.y + ringHalfSize),
+					ringColor,
+					painter.ToScreenLength(3.0f)
+				);
 
-			break;
-		}
-		case ui::SocketShape::SQUARE:
-		{
-			const f32 halfSize = scaledRadius * 0.95f;
-			const f32 ringHalfSize = halfSize + painter.ToScreenLength(1.5f);
-			painter.m_DrawList->AddRectFilled
-			(
-				ImVec2(center.x - ringHalfSize, center.y - ringHalfSize),
-				ImVec2(center.x + ringHalfSize, center.y + ringHalfSize),
-				ringColor,
-				painter.ToScreenLength(3.0f)
-			);
+				painter.m_DrawList->AddRectFilled
+				(
+					ImVec2(center.x - halfSize, center.y - halfSize),
+					ImVec2(center.x + halfSize, center.y + halfSize),
+					fillColor,
+					painter.ToScreenLength(2.0f)
+				);
 
-			painter.m_DrawList->AddRectFilled
-			(
-				ImVec2(center.x - halfSize, center.y - halfSize),
-				ImVec2(center.x + halfSize, center.y + halfSize),
-				fillColor,
-				painter.ToScreenLength(2.0f)
-			);
+				break;
+			}
+			case ui::SocketShape::CIRCLE:
+			default:
+				painter.m_DrawList->AddCircleFilled(center, scaledRadius + painter.ToScreenLength(1.5f), ringColor, 16);
 
-			break;
-		}
-		case ui::SocketShape::CIRCLE:
-		default:
-			painter.m_DrawList->AddCircleFilled(center, scaledRadius + painter.ToScreenLength(1.5f), ringColor, 16);
-
-			painter.m_DrawList->AddCircleFilled(center, scaledRadius, fillColor, 16);
-			break;
+				painter.m_DrawList->AddCircleFilled(center, scaledRadius, fillColor, 16);
+				break;
 		}
 	}
 
@@ -948,14 +948,14 @@ namespace
 
 		switch (socket.m_Type)
 		{
-		case ui::SocketType::COLOR: DrawColorValueField(painter, topLeft, bottomRight, socket); break;
-		case ui::SocketType::BOOL: DrawBoolValueField(painter, topLeft, bottomRight, socket); break;
-		case ui::SocketType::VECTOR: DrawVectorValueField(painter, topLeft, bottomRight, socket, component); break;
-		case ui::SocketType::STRING:
-		case ui::SocketType::SHADER:
-		case ui::SocketType::TEXTURE:
-		case ui::SocketType::UNKNOWN: break;
-		default: DrawNumberValueField(painter, topLeft, bottomRight, socket, rounding); break;
+			case ui::SocketType::COLOR: DrawColorValueField(painter, topLeft, bottomRight, socket); break;
+			case ui::SocketType::BOOL: DrawBoolValueField(painter, topLeft, bottomRight, socket); break;
+			case ui::SocketType::VECTOR: DrawVectorValueField(painter, topLeft, bottomRight, socket, component); break;
+			case ui::SocketType::STRING:
+			case ui::SocketType::SHADER:
+			case ui::SocketType::TEXTURE:
+			case ui::SocketType::UNKNOWN: break;
+			default: DrawNumberValueField(painter, topLeft, bottomRight, socket, rounding); break;
 		}
 
 		if (isHighlighted)
@@ -2763,10 +2763,10 @@ namespace
 	{
 		switch (op)
 		{
-		case ui::BoxSelectOp::ADD: return wasSelected || isCovered;
-		case ui::BoxSelectOp::INVERT: return wasSelected != isCovered;
-		case ui::BoxSelectOp::REMOVE: return wasSelected && !isCovered;
-		default: return isCovered;
+			case ui::BoxSelectOp::ADD: return wasSelected || isCovered;
+			case ui::BoxSelectOp::INVERT: return wasSelected != isCovered;
+			case ui::BoxSelectOp::REMOVE: return wasSelected && !isCovered;
+			default: return isCovered;
 		}
 	}
 
@@ -3147,13 +3147,13 @@ namespace
 	{
 		switch (type)
 		{
-		case ui::SocketType::FLOAT:
-		case ui::SocketType::INT:
-		case ui::SocketType::VECTOR:
-			return "Drag left or right to change (Shift: finer), double-click to type, right-click to reset.";
-		case ui::SocketType::BOOL: return "Click to switch on or off; right-click to reset.";
-		case ui::SocketType::COLOR: return "Click to pick a colour; right-click to reset.";
-		default: return "Change this value in the Inspector; right-click to reset.";
+			case ui::SocketType::FLOAT:
+			case ui::SocketType::INT:
+			case ui::SocketType::VECTOR:
+				return "Drag left or right to change (Shift: finer), double-click to type, right-click to reset.";
+			case ui::SocketType::BOOL: return "Click to switch on or off; right-click to reset.";
+			case ui::SocketType::COLOR: return "Click to pick a colour; right-click to reset.";
+			default: return "Change this value in the Inspector; right-click to reset.";
 		}
 	}
 
@@ -3945,15 +3945,15 @@ namespace
 
 		switch (canvasState.m_DragType)
 		{
-		case ui::DragType::PAN: UpdatePanDrag(frame); break;
-		case ui::DragType::RIGHT_BUTTON: UpdateRightButtonDrag(frame); break;
-		case ui::DragType::VALUE: UpdateValueDrag(canvasState, frame.m_Graph, frame.m_MouseScreen, frame.m_Events); break;
-		case ui::DragType::MOVE: UpdateMoveDrag(frame); break;
-		case ui::DragType::BOX_SELECT: UpdateBoxSelectDrag(frame); break;
-		case ui::DragType::LINK: UpdateLinkDrag(frame); break;
-		case ui::DragType::MINIMAP: UpdateMinimapDrag(frame); break;
-		case ui::DragType::NONE:
-		default: break;
+			case ui::DragType::PAN: UpdatePanDrag(frame); break;
+			case ui::DragType::RIGHT_BUTTON: UpdateRightButtonDrag(frame); break;
+			case ui::DragType::VALUE: UpdateValueDrag(canvasState, frame.m_Graph, frame.m_MouseScreen, frame.m_Events); break;
+			case ui::DragType::MOVE: UpdateMoveDrag(frame); break;
+			case ui::DragType::BOX_SELECT: UpdateBoxSelectDrag(frame); break;
+			case ui::DragType::LINK: UpdateLinkDrag(frame); break;
+			case ui::DragType::MINIMAP: UpdateMinimapDrag(frame); break;
+			case ui::DragType::NONE:
+			default: break;
 		}
 	}
 

@@ -66,11 +66,11 @@ namespace reflect
 	{
 		switch (field.m_Container)
 		{
-		case ContainerType::ARRAY: return field.m_ElementSize * field.m_Count;
-		case ContainerType::VECTOR:
-			// the same for every element type but bool
-			return static_cast<u32>(sizeof(std::vector<u8>));
-		case ContainerType::NONE: break;
+			case ContainerType::ARRAY: return field.m_ElementSize * field.m_Count;
+			case ContainerType::VECTOR:
+				// the same for every element type but bool
+				return static_cast<u32>(sizeof(std::vector<u8>));
+			case ContainerType::NONE: break;
 		}
 
 		return field.m_ElementSize;

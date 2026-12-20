@@ -34,22 +34,22 @@ namespace
 	{
 		switch (format)
 		{
-		case render::TextureFormat::RGBA8: return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-		case render::TextureFormat::RGBA8_SRGB: return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
-		case render::TextureFormat::RGBA16F: return SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
-		case render::TextureFormat::RGBA32F: return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
-		case render::TextureFormat::D32F: return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
-		case render::TextureFormat::D16: return SDL_GPU_TEXTUREFORMAT_D16_UNORM;
-		case render::TextureFormat::R32F: return SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
-		case render::TextureFormat::BC7: return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
-		case render::TextureFormat::BC7_SRGB: return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
-		case render::TextureFormat::BC5: return SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM;
-		case render::TextureFormat::BC4: return SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM;
-		case render::TextureFormat::ASTC_4X4: return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM;
-		case render::TextureFormat::ASTC_4X4_SRGB: return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB;
-		case render::TextureFormat::RG16F: return SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
-		case render::TextureFormat::RG11B10F: return SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT;
-		case render::TextureFormat::NONE: break;
+			case render::TextureFormat::RGBA8: return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+			case render::TextureFormat::RGBA8_SRGB: return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
+			case render::TextureFormat::RGBA16F: return SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+			case render::TextureFormat::RGBA32F: return SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
+			case render::TextureFormat::D32F: return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+			case render::TextureFormat::D16: return SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+			case render::TextureFormat::R32F: return SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
+			case render::TextureFormat::BC7: return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
+			case render::TextureFormat::BC7_SRGB: return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
+			case render::TextureFormat::BC5: return SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM;
+			case render::TextureFormat::BC4: return SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM;
+			case render::TextureFormat::ASTC_4X4: return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM;
+			case render::TextureFormat::ASTC_4X4_SRGB: return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB;
+			case render::TextureFormat::RG16F: return SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+			case render::TextureFormat::RG11B10F: return SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT;
+			case render::TextureFormat::NONE: break;
 		}
 
 		return SDL_GPU_TEXTUREFORMAT_INVALID;
@@ -59,14 +59,14 @@ namespace
 	{
 		switch (format)
 		{
-		case render::VertexFormat::FLOAT2: return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-		case render::VertexFormat::FLOAT3: return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-		case render::VertexFormat::FLOAT4: return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
-		case render::VertexFormat::UINT1: return SDL_GPU_VERTEXELEMENTFORMAT_UINT;
-		case render::VertexFormat::BYTE4_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM;
-		case render::VertexFormat::SHORT2_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_SHORT2_NORM;
-		case render::VertexFormat::HALF2: return SDL_GPU_VERTEXELEMENTFORMAT_HALF2;
-		case render::VertexFormat::UBYTE4_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
+			case render::VertexFormat::FLOAT2: return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
+			case render::VertexFormat::FLOAT3: return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+			case render::VertexFormat::FLOAT4: return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
+			case render::VertexFormat::UINT1: return SDL_GPU_VERTEXELEMENTFORMAT_UINT;
+			case render::VertexFormat::BYTE4_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM;
+			case render::VertexFormat::SHORT2_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_SHORT2_NORM;
+			case render::VertexFormat::HALF2: return SDL_GPU_VERTEXELEMENTFORMAT_HALF2;
+			case render::VertexFormat::UBYTE4_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
 		}
 
 		return SDL_GPU_VERTEXELEMENTFORMAT_INVALID;
@@ -99,10 +99,10 @@ namespace
 	{
 		switch (count)
 		{
-		case 2: return SDL_GPU_SAMPLECOUNT_2;
-		case 4: return SDL_GPU_SAMPLECOUNT_4;
-		case 8: return SDL_GPU_SAMPLECOUNT_8;
-		default: return SDL_GPU_SAMPLECOUNT_1;
+			case 2: return SDL_GPU_SAMPLECOUNT_2;
+			case 4: return SDL_GPU_SAMPLECOUNT_4;
+			case 8: return SDL_GPU_SAMPLECOUNT_8;
+			default: return SDL_GPU_SAMPLECOUNT_1;
 		}
 	}
 
@@ -1764,9 +1764,9 @@ namespace render
 		{
 			switch (address)
 			{
-			case SamplerAddressMode::MIRRORED_REPEAT: return SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT;
-			case SamplerAddressMode::CLAMP_TO_EDGE: return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-			case SamplerAddressMode::REPEAT: break;
+				case SamplerAddressMode::MIRRORED_REPEAT: return SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT;
+				case SamplerAddressMode::CLAMP_TO_EDGE: return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+				case SamplerAddressMode::REPEAT: break;
 			}
 
 			return SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
@@ -2736,9 +2736,9 @@ namespace
 	{
 		switch (op)
 		{
-		case render::LoadOp::LOAD: return SDL_GPU_LOADOP_LOAD;
-		case render::LoadOp::CLEAR: return SDL_GPU_LOADOP_CLEAR;
-		case render::LoadOp::DONT_CARE: return SDL_GPU_LOADOP_DONT_CARE;
+			case render::LoadOp::LOAD: return SDL_GPU_LOADOP_LOAD;
+			case render::LoadOp::CLEAR: return SDL_GPU_LOADOP_CLEAR;
+			case render::LoadOp::DONT_CARE: return SDL_GPU_LOADOP_DONT_CARE;
 		}
 
 		return SDL_GPU_LOADOP_DONT_CARE;

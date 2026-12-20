@@ -244,17 +244,17 @@ namespace editor
 
 		switch (static_cast<MockDocumentOp>(change.m_Op))
 		{
-		case MockDocumentOp::NODES: return undo::ApplyRowsChange(rows.m_Nodes, history, change, direction);
-		case MockDocumentOp::NODE_TYPES: return undo::ApplyRowsChange(rows.m_NodeTypes, history, change, direction);
-		case MockDocumentOp::SOCKETS: return undo::ApplyRowsChange(rows.m_Sockets, history, change, direction);
-		case MockDocumentOp::LINKS: return undo::ApplyRowsChange(rows.m_Links, history, change, direction);
-		case MockDocumentOp::FRAMES:
-			// titles are rebound after the walk
-			return undo::ApplyRowsChange(rows.m_Frames, history, change, direction);
-		case MockDocumentOp::FRAME_TITLES:
-			SplitTitles(undo::BytesToWrite(history, change, direction), rows.m_FrameTitles);
-			return undo::UndoError::NONE;
-		case MockDocumentOp::COUNT: break;
+			case MockDocumentOp::NODES: return undo::ApplyRowsChange(rows.m_Nodes, history, change, direction);
+			case MockDocumentOp::NODE_TYPES: return undo::ApplyRowsChange(rows.m_NodeTypes, history, change, direction);
+			case MockDocumentOp::SOCKETS: return undo::ApplyRowsChange(rows.m_Sockets, history, change, direction);
+			case MockDocumentOp::LINKS: return undo::ApplyRowsChange(rows.m_Links, history, change, direction);
+			case MockDocumentOp::FRAMES:
+				// titles are rebound after the walk
+				return undo::ApplyRowsChange(rows.m_Frames, history, change, direction);
+			case MockDocumentOp::FRAME_TITLES:
+				SplitTitles(undo::BytesToWrite(history, change, direction), rows.m_FrameTitles);
+				return undo::UndoError::NONE;
+			case MockDocumentOp::COUNT: break;
 		}
 
 		return undo::UndoError::APPLY_FAILED;

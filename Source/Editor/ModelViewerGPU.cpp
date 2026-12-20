@@ -311,22 +311,22 @@ namespace
 
 			switch (light.m_Type)
 			{
-			case editor::PanelLightType::DIRECTIONAL:
-				record = render::MakeDirectionalLight(towardsLight * -1.0f, light.m_Intensity, light.m_CastsShadow);
+				case editor::PanelLightType::DIRECTIONAL:
+					record = render::MakeDirectionalLight(towardsLight * -1.0f, light.m_Intensity, light.m_CastsShadow);
 
-				break;
-			case editor::PanelLightType::POINT: record = render::MakePointLight(position, candela); break;
-			case editor::PanelLightType::SPOT:
-				record = render::MakeSpotLight
-				(
-					position,
-					towardsLight * -1.0f,
-					candela,
-					light.m_OuterConeDegrees * DEGREES_TO_RADIANS * SPOT_INNER_FRACTION,
-					light.m_OuterConeDegrees * DEGREES_TO_RADIANS
-				);
+					break;
+				case editor::PanelLightType::POINT: record = render::MakePointLight(position, candela); break;
+				case editor::PanelLightType::SPOT:
+					record = render::MakeSpotLight
+					(
+						position,
+						towardsLight * -1.0f,
+						candela,
+						light.m_OuterConeDegrees * DEGREES_TO_RADIANS * SPOT_INNER_FRACTION,
+						light.m_OuterConeDegrees * DEGREES_TO_RADIANS
+					);
 
-				break;
+					break;
 			}
 
 			std::copy(light.m_Color, light.m_Color + 4, record.m_Color);

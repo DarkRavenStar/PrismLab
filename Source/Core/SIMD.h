@@ -71,11 +71,11 @@ namespace core::simd
 	{
 		switch (level)
 		{
-		case Level::SSE2: return "SSE2";
-		case Level::SSE4_1: return "SSE4.1";
-		case Level::AVX2: return "AVX2";
-		case Level::NEON: return "NEON";
-		case Level::SCALAR: break;
+			case Level::SSE2: return "SSE2";
+			case Level::SSE4_1: return "SSE4.1";
+			case Level::AVX2: return "AVX2";
+			case Level::NEON: return "NEON";
+			case Level::SCALAR: break;
 		}
 
 		return "scalar";

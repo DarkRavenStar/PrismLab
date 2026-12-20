@@ -16,9 +16,9 @@ namespace
 	{
 		switch (mode)
 		{
-		case render::CullMode::GPU: return "gpu";
-		case render::CullMode::AUTO: return "auto";
-		default: return "cpu";
+			case render::CullMode::GPU: return "gpu";
+			case render::CullMode::AUTO: return "auto";
+			default: return "cpu";
 		}
 	}
 

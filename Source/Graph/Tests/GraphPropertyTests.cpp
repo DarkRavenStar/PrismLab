@@ -293,16 +293,16 @@ namespace
 	{
 		switch (fixture.m_Random.Below(OPERATION_KIND_COUNT))
 		{
-		case 0:
-		case 1: AddRandomNode(fixture); break;
-		case 2: RemoveRandomNode(fixture); break;
-		case 3: AddRandomSocket(fixture); break;
-		case 4:
-		case 5:
-		case 6: ConnectRandomly(fixture); break;
-		case 7: DisconnectRandomly(fixture); break;
-		case 8: WalkHistory(fixture); break;
-		default: break; // only the levels check below
+			case 0:
+			case 1: AddRandomNode(fixture); break;
+			case 2: RemoveRandomNode(fixture); break;
+			case 3: AddRandomSocket(fixture); break;
+			case 4:
+			case 5:
+			case 6: ConnectRandomly(fixture); break;
+			case 7: DisconnectRandomly(fixture); break;
+			case 8: WalkHistory(fixture); break;
+			default: break; // only the levels check below
 		}
 
 		CheckInvariants(fixture.m_Graph);

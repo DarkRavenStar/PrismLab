@@ -245,35 +245,35 @@ namespace
 	{
 		switch (size)
 		{
-		case 1:
-		{
-			const i8 stored = static_cast<i8>(value);
-			std::memcpy(address, &stored, sizeof stored);
+			case 1:
+			{
+				const i8 stored = static_cast<i8>(value);
+				std::memcpy(address, &stored, sizeof stored);
 
-			return true;
-		}
-		case 2:
-		{
-			const i16 stored = static_cast<i16>(value);
-			std::memcpy(address, &stored, sizeof stored);
+				return true;
+			}
+			case 2:
+			{
+				const i16 stored = static_cast<i16>(value);
+				std::memcpy(address, &stored, sizeof stored);
 
-			return true;
-		}
-		case 4:
-		{
-			const i32 stored = static_cast<i32>(value);
-			std::memcpy(address, &stored, sizeof stored);
+				return true;
+			}
+			case 4:
+			{
+				const i32 stored = static_cast<i32>(value);
+				std::memcpy(address, &stored, sizeof stored);
 
-			return true;
-		}
-		case 8:
-		{
-			const i64 stored = static_cast<i64>(value);
-			std::memcpy(address, &stored, sizeof stored);
+				return true;
+			}
+			case 8:
+			{
+				const i64 stored = static_cast<i64>(value);
+				std::memcpy(address, &stored, sizeof stored);
 
-			return true;
-		}
-		default: return false;
+				return true;
+			}
+			default: return false;
 		}
 	}
 
@@ -472,17 +472,17 @@ namespace
 
 		switch (type.m_Type)
 		{
-		case reflect::TypeCode::BOOL: return StoreBoolText(conversion);
-		case reflect::TypeCode::F32:
-		case reflect::TypeCode::F64: return StoreFloatText(conversion);
-		case reflect::TypeCode::STRING:
-		{
-			*static_cast<std::string*>(found.m_Address) = conversion.m_ValueText;
+			case reflect::TypeCode::BOOL: return StoreBoolText(conversion);
+			case reflect::TypeCode::F32:
+			case reflect::TypeCode::F64: return StoreFloatText(conversion);
+			case reflect::TypeCode::STRING:
+			{
+				*static_cast<std::string*>(found.m_Address) = conversion.m_ValueText;
 
-			return true;
-		}
-		case reflect::TypeCode::ENUM: return StoreEnumText(conversion);
-		default: break;
+				return true;
+			}
+			case reflect::TypeCode::ENUM: return StoreEnumText(conversion);
+			default: break;
 		}
 
 		if (IsFlagIntegerType(type.m_Type))

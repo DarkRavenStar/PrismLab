@@ -1066,22 +1066,22 @@ namespace render
 
 			switch (column)
 			{
-			case 1: slot.m_Scale[0] = slot.m_Scale[1] = 2.0f; break;
-			case 2:
-				slot.m_Rotation = 0.6f;
-				slot.m_Scale[0] = slot.m_Scale[1] = 1.5f;
-				break;
-			case 3:
-				slot.m_Offset[0] = 0.25f;
-				slot.m_Offset[1] = 0.125f;
-				slot.m_Scale[0] = 1.5f;
-				slot.m_Sampler = 0; // mirrored in u, clamped in v: the offset shows the sampler
-				break;
-			case 4:
-				slot.m_TexCoord = 1;
-				primitive = 1;
-				break;
-			default: break;
+				case 1: slot.m_Scale[0] = slot.m_Scale[1] = 2.0f; break;
+				case 2:
+					slot.m_Rotation = 0.6f;
+					slot.m_Scale[0] = slot.m_Scale[1] = 1.5f;
+					break;
+				case 3:
+					slot.m_Offset[0] = 0.25f;
+					slot.m_Offset[1] = 0.125f;
+					slot.m_Scale[0] = 1.5f;
+					slot.m_Sampler = 0; // mirrored in u, clamped in v: the offset shows the sampler
+					break;
+				case 4:
+					slot.m_TexCoord = 1;
+					primitive = 1;
+					break;
+				default: break;
 			}
 
 			const f32 x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * spacing;

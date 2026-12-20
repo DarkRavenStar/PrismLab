@@ -162,10 +162,10 @@ namespace
 	{
 		switch (format)
 		{
-		case rg::TextureFormat::RGBA8_SRGB: return rg::TextureFormat::RGBA8;
-		case rg::TextureFormat::BC7_SRGB: return rg::TextureFormat::BC7;
-		case rg::TextureFormat::ASTC_4X4_SRGB: return rg::TextureFormat::ASTC_4X4;
-		default: return format;
+			case rg::TextureFormat::RGBA8_SRGB: return rg::TextureFormat::RGBA8;
+			case rg::TextureFormat::BC7_SRGB: return rg::TextureFormat::BC7;
+			case rg::TextureFormat::ASTC_4X4_SRGB: return rg::TextureFormat::ASTC_4X4;
+			default: return format;
 		}
 	}
 

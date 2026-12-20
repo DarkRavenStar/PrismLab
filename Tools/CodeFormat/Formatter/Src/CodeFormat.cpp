@@ -362,10 +362,10 @@ namespace codeformat
 		{
 			switch (s.size())
 			{
-			case 5: return s == "class" || s == "union";
-			case 6: return s == "struct" || s == "extern";
-			case 9: return s == "namespace";
-			default: return false;
+				case 5: return s == "class" || s == "union";
+				case 6: return s == "struct" || s == "extern";
+				case 9: return s == "namespace";
+				default: return false;
 			}
 		}
 
@@ -614,28 +614,28 @@ namespace codeformat
 
 			switch (c)
 			{
-			case '(':
-			case '[':
-				work.m_BracketStack.push_back(i);
+				case '(':
+				case '[':
+					work.m_BracketStack.push_back(i);
 
-				if (c == '(' && (state >> DEPTH_SHIFT) < DEPTH_MAX)
-				{
-					state += PAREN_DEPTH_UNIT;
-				}
+					if (c == '(' && (state >> DEPTH_SHIFT) < DEPTH_MAX)
+					{
+						state += PAREN_DEPTH_UNIT;
+					}
 
-				break;
-			case ')':
-			case ']': CloseParenOrSquare(source, tokens, i, out, work, state); break;
-			case ';':
-				if ((state >> DEPTH_SHIFT) == 0)
-				{
-					state = 0;
-				}
+					break;
+				case ')':
+				case ']': CloseParenOrSquare(source, tokens, i, out, work, state); break;
+				case ';':
+					if ((state >> DEPTH_SHIFT) == 0)
+					{
+						state = 0;
+					}
 
-				break;
-			case '{': OpenBrace(source, tokens, i, prev, beforePrev, out, work, state); break;
-			case '}': CloseBrace(source, tokens, i, out, work, state); break;
-			default: break;
+					break;
+				case '{': OpenBrace(source, tokens, i, prev, beforePrev, out, work, state); break;
+				case '}': CloseBrace(source, tokens, i, out, work, state); break;
+				default: break;
 			}
 		}
 	} // namespace

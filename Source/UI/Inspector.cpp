@@ -50,9 +50,9 @@ namespace
 	{
 		switch (type)
 		{
-		case reflect::TypeCode::F32: return -static_cast<f64>(std::numeric_limits<f32>::max());
-		case reflect::TypeCode::I32: return static_cast<f64>(std::numeric_limits<i32>::min());
-		default: return 0.0;
+			case reflect::TypeCode::F32: return -static_cast<f64>(std::numeric_limits<f32>::max());
+			case reflect::TypeCode::I32: return static_cast<f64>(std::numeric_limits<i32>::min());
+			default: return 0.0;
 		}
 	}
 
@@ -60,10 +60,10 @@ namespace
 	{
 		switch (type)
 		{
-		case reflect::TypeCode::F32: return static_cast<f64>(std::numeric_limits<f32>::max());
-		case reflect::TypeCode::I32: return static_cast<f64>(std::numeric_limits<i32>::max());
-		case reflect::TypeCode::U32: return static_cast<f64>(std::numeric_limits<u32>::max());
-		default: return 0.0;
+			case reflect::TypeCode::F32: return static_cast<f64>(std::numeric_limits<f32>::max());
+			case reflect::TypeCode::I32: return static_cast<f64>(std::numeric_limits<i32>::max());
+			case reflect::TypeCode::U32: return static_cast<f64>(std::numeric_limits<u32>::max());
+			default: return 0.0;
 		}
 	}
 
@@ -135,22 +135,22 @@ namespace
 
 			switch (field.m_Type->m_Type)
 			{
-			case reflect::TypeCode::BOOL: row.m_Widget = ui::InspectorWidget::CHECKBOX; break;
-			case reflect::TypeCode::F32: row.m_Widget = ui::InspectorWidget::DRAG_FLOAT; break;
-			case reflect::TypeCode::I32:
-			case reflect::TypeCode::U32: row.m_Widget = ui::InspectorWidget::DRAG_INT; break;
-			case reflect::TypeCode::ENUM: row.m_Widget = ui::InspectorWidget::COMBO; break;
-			case reflect::TypeCode::STRUCT:
-			{
-				row.m_Widget = ui::InspectorWidget::GROUP_BEGIN;
-				rows.push_back(row);
-				AppendRows(*field.m_Type, row.m_FieldPath, row.m_Offset, isReadOnly, rows);
-				ui::InspectorRow end;
-				end.m_Widget = ui::InspectorWidget::GROUP_END;
-				rows.push_back(end);
-				continue;
-			}
-			default: row.m_Widget = ui::InspectorWidget::READ_ONLY_TEXT; break;
+				case reflect::TypeCode::BOOL: row.m_Widget = ui::InspectorWidget::CHECKBOX; break;
+				case reflect::TypeCode::F32: row.m_Widget = ui::InspectorWidget::DRAG_FLOAT; break;
+				case reflect::TypeCode::I32:
+				case reflect::TypeCode::U32: row.m_Widget = ui::InspectorWidget::DRAG_INT; break;
+				case reflect::TypeCode::ENUM: row.m_Widget = ui::InspectorWidget::COMBO; break;
+				case reflect::TypeCode::STRUCT:
+				{
+					row.m_Widget = ui::InspectorWidget::GROUP_BEGIN;
+					rows.push_back(row);
+					AppendRows(*field.m_Type, row.m_FieldPath, row.m_Offset, isReadOnly, rows);
+					ui::InspectorRow end;
+					end.m_Widget = ui::InspectorWidget::GROUP_END;
+					rows.push_back(end);
+					continue;
+				}
+				default: row.m_Widget = ui::InspectorWidget::READ_ONLY_TEXT; break;
 			}
 
 			rows.push_back(row);
@@ -175,25 +175,29 @@ namespace
 
 		switch (type.m_Type)
 		{
-		case reflect::TypeCode::BOOL: return *address != 0 ? "true" : "false";
-		case reflect::TypeCode::I8: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i8>(address))); break;
-		case reflect::TypeCode::U8: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u8>(address))); break;
-		case reflect::TypeCode::I16: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i16>(address))); break;
-		case reflect::TypeCode::U16: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u16>(address))); break;
-		case reflect::TypeCode::I32: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i32>(address))); break;
-		case reflect::TypeCode::U32: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u32>(address))); break;
-		case reflect::TypeCode::I64:
-			std::snprintf(text, capacity, "%lld", static_cast<long long>(ReadValue<i64>(address)));
+			case reflect::TypeCode::BOOL: return *address != 0 ? "true" : "false";
+			case reflect::TypeCode::I8: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i8>(address))); break;
+			case reflect::TypeCode::U8: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u8>(address))); break;
+			case reflect::TypeCode::I16: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i16>(address))); break;
+			case reflect::TypeCode::U16: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u16>(address))); break;
+			case reflect::TypeCode::I32: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i32>(address))); break;
+			case reflect::TypeCode::U32: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u32>(address))); break;
+			case reflect::TypeCode::I64:
+				std::snprintf(text, capacity, "%lld", static_cast<long long>(ReadValue<i64>(address)));
 
-			break;
-		case reflect::TypeCode::U64:
-			std::snprintf(text, capacity, "%llu", static_cast<unsigned long long>(ReadValue<u64>(address)));
+				break;
+			case reflect::TypeCode::U64:
+				std::snprintf(text, capacity, "%llu", static_cast<unsigned long long>(ReadValue<u64>(address)));
 
-			break;
-		case reflect::TypeCode::F32: std::snprintf(text, capacity, "%.3f", static_cast<double>(ReadValue<f32>(address))); break;
-		case reflect::TypeCode::F64: std::snprintf(text, capacity, "%.3f", static_cast<double>(ReadValue<f64>(address))); break;
-		case reflect::TypeCode::STRING: return reinterpret_cast<const std::string*>(address)->c_str();
-		default: std::snprintf(text, capacity, "(%s)", type.m_Name); break;
+				break;
+			case reflect::TypeCode::F32:
+				std::snprintf(text, capacity, "%.3f", static_cast<double>(ReadValue<f32>(address)));
+				break;
+			case reflect::TypeCode::F64:
+				std::snprintf(text, capacity, "%.3f", static_cast<double>(ReadValue<f64>(address)));
+				break;
+			case reflect::TypeCode::STRING: return reinterpret_cast<const std::string*>(address)->c_str();
+			default: std::snprintf(text, capacity, "(%s)", type.m_Name); break;
 		}
 
 		return text;
@@ -342,85 +346,85 @@ namespace
 
 		switch (row.m_Widget)
 		{
-		case ui::InspectorWidget::CHECKBOX:
-		{
-			bool value = bytes[0] != 0;
-
-			if (ImGui::Checkbox("##v", &value))
+			case ui::InspectorWidget::CHECKBOX:
 			{
-				bytes[0] = value ? 1 : 0;
+				bool value = bytes[0] != 0;
 
-				return true;
+				if (ImGui::Checkbox("##v", &value))
+				{
+					bytes[0] = value ? 1 : 0;
+
+					return true;
+				}
+
+				return false;
 			}
-
-			return false;
-		}
-		case ui::InspectorWidget::DRAG_FLOAT:
-		{
-			f32 value = ReadValue<f32>(bytes);
-
-			if (ImGui::DragFloat
-				(
-					"##v",
-					&value,
-					static_cast<f32>(row.m_Step),
-					static_cast<f32>(row.m_Minimum),
-					static_cast<f32>(row.m_Maximum),
-					"%.3f",
-					rangeFlags
-				))
+			case ui::InspectorWidget::DRAG_FLOAT:
 			{
-				std::memcpy(bytes, &value, sizeof value);
+				f32 value = ReadValue<f32>(bytes);
 
-				return true;
+				if (ImGui::DragFloat
+					(
+						"##v",
+						&value,
+						static_cast<f32>(row.m_Step),
+						static_cast<f32>(row.m_Minimum),
+						static_cast<f32>(row.m_Maximum),
+						"%.3f",
+						rangeFlags
+					))
+				{
+					std::memcpy(bytes, &value, sizeof value);
+
+					return true;
+				}
+
+				return false;
 			}
-
-			return false;
-		}
-		case ui::InspectorWidget::DRAG_FLOAT_ARRAY:
-		{
-			f32 values[MAXIMUM_ARRAY_DRAG_COUNT];
-			const u32 count = byteCount / static_cast<u32>(sizeof(f32));
-			std::memcpy(values, bytes, count * sizeof(f32));
-			const bool hasRange = row.m_Maximum > row.m_Minimum;
-			const f32 minimum = static_cast<f32>(row.m_Minimum);
-			const f32 maximum = static_cast<f32>(row.m_Maximum);
-
-			if (ImGui::DragScalarN
-				(
-					"##v",
-					ImGuiDataType_Float,
-					values,
-					static_cast<int>(count),
-					static_cast<f32>(row.m_Step),
-					hasRange ? &minimum : nullptr,
-					hasRange ? &maximum : nullptr,
-					"%.3f",
-					rangeFlags
-				))
+			case ui::InspectorWidget::DRAG_FLOAT_ARRAY:
 			{
-				std::memcpy(bytes, values, count * sizeof(f32));
+				f32 values[MAXIMUM_ARRAY_DRAG_COUNT];
+				const u32 count = byteCount / static_cast<u32>(sizeof(f32));
+				std::memcpy(values, bytes, count * sizeof(f32));
+				const bool hasRange = row.m_Maximum > row.m_Minimum;
+				const f32 minimum = static_cast<f32>(row.m_Minimum);
+				const f32 maximum = static_cast<f32>(row.m_Maximum);
 
-				return true;
+				if (ImGui::DragScalarN
+					(
+						"##v",
+						ImGuiDataType_Float,
+						values,
+						static_cast<int>(count),
+						static_cast<f32>(row.m_Step),
+						hasRange ? &minimum : nullptr,
+						hasRange ? &maximum : nullptr,
+						"%.3f",
+						rangeFlags
+					))
+				{
+					std::memcpy(bytes, values, count * sizeof(f32));
+
+					return true;
+				}
+
+				return false;
 			}
-
-			return false;
-		}
-		case ui::InspectorWidget::DRAG_INT:
-		{
-			if (row.m_FieldType->m_Type == reflect::TypeCode::I32)
+			case ui::InspectorWidget::DRAG_INT:
 			{
-				const bool isEdited = DrawIntegerEditor<i32>(row, ImGuiDataType_S32, rangeFlags, bytes);
+				if (row.m_FieldType->m_Type == reflect::TypeCode::I32)
+				{
+					const bool isEdited = DrawIntegerEditor<i32>(row, ImGuiDataType_S32, rangeFlags, bytes);
+
+					return isEdited;
+				}
+
+				const bool isEdited = DrawIntegerEditor<u32>(row, ImGuiDataType_U32, rangeFlags, bytes);
 
 				return isEdited;
 			}
-
-			const bool isEdited = DrawIntegerEditor<u32>(row, ImGuiDataType_U32, rangeFlags, bytes);
-
-			return isEdited;
-		}
-		case ui::InspectorWidget::COMBO: return DrawEnumCombo(*row.m_FieldType, bytes);
-		default: return false;
+			case ui::InspectorWidget::COMBO: return DrawEnumCombo(*row.m_FieldType, bytes);
+			default: return false;
 		}
 	}
 

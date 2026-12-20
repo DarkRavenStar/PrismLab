@@ -503,13 +503,13 @@ namespace
 	{
 		switch (signalNumber)
 		{
-		case SIGSEGV: return "SIGSEGV";
-		case SIGBUS: return "SIGBUS";
-		case SIGFPE: return "SIGFPE";
-		case SIGILL: return "SIGILL";
-		case SIGABRT: return "SIGABRT";
-		case SIGTRAP: return "SIGTRAP";
-		default: return "UNKNOWN";
+			case SIGSEGV: return "SIGSEGV";
+			case SIGBUS: return "SIGBUS";
+			case SIGFPE: return "SIGFPE";
+			case SIGILL: return "SIGILL";
+			case SIGABRT: return "SIGABRT";
+			case SIGTRAP: return "SIGTRAP";
+			default: return "UNKNOWN";
 		}
 	}
 

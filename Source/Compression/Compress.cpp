@@ -366,12 +366,12 @@ namespace compress
 	{
 		switch (status)
 		{
-		case compress::Status::OK: return "ok";
-		case compress::Status::OUT_OF_MEMORY: return "out of memory";
-		case compress::Status::NOT_A_FRAME: return "not a compressed frame";
-		case compress::Status::CORRUPT: return "corrupt frame";
-		case compress::Status::OUTPUT_TOO_LARGE: return "output larger than the caller allows";
-		case compress::Status::INPUT_TOO_LARGE: return "input needs more blocks than a frame can record";
+			case compress::Status::OK: return "ok";
+			case compress::Status::OUT_OF_MEMORY: return "out of memory";
+			case compress::Status::NOT_A_FRAME: return "not a compressed frame";
+			case compress::Status::CORRUPT: return "corrupt frame";
+			case compress::Status::OUTPUT_TOO_LARGE: return "output larger than the caller allows";
+			case compress::Status::INPUT_TOO_LARGE: return "input needs more blocks than a frame can record";
 		}
 
 		return "?";

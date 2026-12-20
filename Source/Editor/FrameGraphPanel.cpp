@@ -152,10 +152,10 @@ namespace
 		// Header colour by type: render passes shader, compute vector (blue), transfer input, copy utility.
 		switch (pass.m_Type)
 		{
-		case render::FrameGraphPassType::COPY: node.m_Category = ui::NodeCategory::UTILITY; break;
-		case render::FrameGraphPassType::COMPUTE: node.m_Category = ui::NodeCategory::VECTOR; break;
-		case render::FrameGraphPassType::TRANSFER: node.m_Category = ui::NodeCategory::INPUT; break;
-		case render::FrameGraphPassType::RENDER: node.m_Category = ui::NodeCategory::SHADER; break;
+			case render::FrameGraphPassType::COPY: node.m_Category = ui::NodeCategory::UTILITY; break;
+			case render::FrameGraphPassType::COMPUTE: node.m_Category = ui::NodeCategory::VECTOR; break;
+			case render::FrameGraphPassType::TRANSFER: node.m_Category = ui::NodeCategory::INPUT; break;
+			case render::FrameGraphPassType::RENDER: node.m_Category = ui::NodeCategory::SHADER; break;
 		}
 
 		node.m_Flags = (pass.m_IsCulled ? ui::NODE_BYPASSED : 0u);

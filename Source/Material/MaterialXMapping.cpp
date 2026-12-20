@@ -93,13 +93,13 @@ namespace material::mtlx
 	{
 		switch (type)
 		{
-		case SocketType::FLOAT: return "float";
-		case SocketType::VEC2: return "vector2";
-		case SocketType::VEC3: return "vector3";
-		case SocketType::COLOR: return "color3";
-		case SocketType::SURFACE: return "surfaceshader";
-		case SocketType::COUNT:
-		default: return "float";
+			case SocketType::FLOAT: return "float";
+			case SocketType::VEC2: return "vector2";
+			case SocketType::VEC3: return "vector3";
+			case SocketType::COLOR: return "color3";
+			case SocketType::SURFACE: return "surfaceshader";
+			case SocketType::COUNT:
+			default: return "float";
 		}
 	}
 
@@ -107,13 +107,13 @@ namespace material::mtlx
 	{
 		switch (type)
 		{
-		case SocketType::FLOAT: return 1;
-		case SocketType::VEC2: return 2;
-		case SocketType::VEC3:
-		case SocketType::COLOR: return 3;
-		case SocketType::SURFACE:
-		case SocketType::COUNT:
-		default: return 0;
+			case SocketType::FLOAT: return 1;
+			case SocketType::VEC2: return 2;
+			case SocketType::VEC3:
+			case SocketType::COLOR: return 3;
+			case SocketType::SURFACE:
+			case SocketType::COUNT:
+			default: return 0;
 		}
 	}
 

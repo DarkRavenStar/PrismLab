@@ -462,80 +462,80 @@ namespace
 
 		switch (target.m_Role)
 		{
-		case Role::MATERIAL:
-			// A surfacematerial has no output socket in PrismLab's graph, so nothing can be linked from it.
-			Warn
-			(
-				importer,
-				Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
-					Label(importer, target) + ", which has no output (left at its default)"
-			);
-
-			return source;
-		case Role::MAPPED:
-		case Role::SURFACE:
-			source.m_Type = Source::Type::LINK;
-			source.m_Node = target.m_Description;
-			source.m_Output = MappingOfNode(importer, target).m_Form == material::mtlx::Form::SEPARATE
-				? OutputIndexByName(MappingOfNode(importer, target), outputName)
-				: 0;
-
-			if (source.m_Output == NONE)
-			{
-				Warn
-				(
-					importer,
-					Label(importer, consumer) + ": input '" + std::string(inputName) + "' reads output '" + outputName +
-						"' of " + Label(importer, target) + ", which has no such output (left at its default)"
-				);
-
-				return Source{};
-			}
-
-			if (target.m_Description == NONE)
-			{
-				source = Source{};
+			case Role::MATERIAL:
+				// A surfacematerial has no output socket in PrismLab's graph, so nothing can be linked from it.
 				Warn
 				(
 					importer,
 					Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
-						Label(importer, target) + ", which is not part of the imported material"
+						Label(importer, target) + ", which has no output (left at its default)"
 				);
-			}
 
-			return source;
-		case Role::CONVERT:
-		{
-			const u32 inner = FindInputElement(importer, target.m_Element, "in");
-
-			if (inner == NONE || depth > 64)
-			{
 				return source;
-			}
+			case Role::MAPPED:
+			case Role::SURFACE:
+				source.m_Type = Source::Type::LINK;
+				source.m_Node = target.m_Description;
+				source.m_Output = MappingOfNode(importer, target).m_Form == material::mtlx::Form::SEPARATE
+					? OutputIndexByName(MappingOfNode(importer, target), outputName)
+					: 0;
 
-			return ReadInputFromElement(importer, target, inner, "in", depth + 1);
-		}
-		case Role::ATTRIBUTE_HELPER:
-			// the unlinked default of the consumer's input already is this attribute
-			return source;
-		case Role::FLIP_SOURCE: // only the multiplies by -1 read it, and they do not come here
-		case Role::UV_SCALE:
-		case Role::UNSUPPORTED:
-		default:
-			if (!target.m_IsReported || target.m_Role == Role::UV_SCALE)
+				if (source.m_Output == NONE)
+				{
+					Warn
+					(
+						importer,
+						Label(importer, consumer) + ": input '" + std::string(inputName) + "' reads output '" + outputName +
+							"' of " + Label(importer, target) + ", which has no such output (left at its default)"
+					);
+
+					return Source{};
+				}
+
+				if (target.m_Description == NONE)
+				{
+					source = Source{};
+					Warn
+					(
+						importer,
+						Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
+							Label(importer, target) + ", which is not part of the imported material"
+					);
+				}
+
+				return source;
+			case Role::CONVERT:
 			{
-				Warn
-				(
-					importer,
-					"unsupported node " + Label(importer, target) + " (type " +
-						std::string(material::mtlx::AttributeOr(ElementOf(importer, target.m_Element), "type")) +
-						"): " + Label(importer, consumer) + " input '" + std::string(inputName) + "' is left at its default"
-				);
+				const u32 inner = FindInputElement(importer, target.m_Element, "in");
 
-				target.m_IsReported = true;
+				if (inner == NONE || depth > 64)
+				{
+					return source;
+				}
+
+				return ReadInputFromElement(importer, target, inner, "in", depth + 1);
 			}
+			case Role::ATTRIBUTE_HELPER:
+				// the unlinked default of the consumer's input already is this attribute
+				return source;
+			case Role::FLIP_SOURCE: // only the multiplies by -1 read it, and they do not come here
+			case Role::UV_SCALE:
+			case Role::UNSUPPORTED:
+			default:
+				if (!target.m_IsReported || target.m_Role == Role::UV_SCALE)
+				{
+					Warn
+					(
+						importer,
+						"unsupported node " + Label(importer, target) + " (type " +
+							std::string(material::mtlx::AttributeOr(ElementOf(importer, target.m_Element), "type")) +
+							"): " + Label(importer, consumer) + " input '" + std::string(inputName) + "' is left at its default"
+					);
 
-			return source;
+					target.m_IsReported = true;
+				}
+
+				return source;
 		}
 	}
 
@@ -1596,29 +1596,29 @@ namespace
 
 		switch (form)
 		{
-		case material::mtlx::Form::CONSTANT:
-			Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
+			case material::mtlx::Form::CONSTANT:
+				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
-			break;
-		case material::mtlx::Form::TEXCOORD: WarnTexcoordIndex(importer, node, label); break;
-		case material::mtlx::Form::GEOMETRY: WarnUnsupportedSpace(importer, node); break;
-		case material::mtlx::Form::DIRECT:
-		case material::mtlx::Form::SEPARATE: ImportDirect(importer, node); break;
-		case material::mtlx::Form::CLAMP: ImportClamp(importer, node, mapping, label); break;
-		case material::mtlx::Form::IMAGE: ImportImage(importer, node); break;
-		case material::mtlx::Form::CHECKER: ImportChecker(importer, node); break;
-		case material::mtlx::Form::FRESNEL:
-			Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
+				break;
+			case material::mtlx::Form::TEXCOORD: WarnTexcoordIndex(importer, node, label); break;
+			case material::mtlx::Form::GEOMETRY: WarnUnsupportedSpace(importer, node); break;
+			case material::mtlx::Form::DIRECT:
+			case material::mtlx::Form::SEPARATE: ImportDirect(importer, node); break;
+			case material::mtlx::Form::CLAMP: ImportClamp(importer, node, mapping, label); break;
+			case material::mtlx::Form::IMAGE: ImportImage(importer, node); break;
+			case material::mtlx::Form::CHECKER: ImportChecker(importer, node); break;
+			case material::mtlx::Form::FRESNEL:
+				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
-			Apply(importer, node.m_Description, 1, ReadInput(importer, node, mapping.InputName(1)), label);
+				Apply(importer, node.m_Description, 1, ReadInput(importer, node, mapping.InputName(1)), label);
 
-			Apply(importer, node.m_Description, 2, ReadInput(importer, node, mapping.InputName(2)), label);
+				Apply(importer, node.m_Description, 2, ReadInput(importer, node, mapping.InputName(2)), label);
 
-			break;
-		case material::mtlx::Form::SURFACE:
-		case material::mtlx::Form::OUTPUT:
-		case material::mtlx::Form::NONE:
-		default: break;
+				break;
+			case material::mtlx::Form::SURFACE:
+			case material::mtlx::Form::OUTPUT:
+			case material::mtlx::Form::NONE:
+			default: break;
 		}
 	}
 

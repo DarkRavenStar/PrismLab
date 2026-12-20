@@ -242,38 +242,38 @@ namespace render
 
 		switch (role)
 		{
-		case TextureRole::NORMAL:
-			if (support.m_HasBC5)
-			{
-				return TextureFormat::BC5;
-			}
+			case TextureRole::NORMAL:
+				if (support.m_HasBC5)
+				{
+					return TextureFormat::BC5;
+				}
 
-			if (support.m_Astc4x4)
-			{
-				return astc;
-			}
+				if (support.m_Astc4x4)
+				{
+					return astc;
+				}
 
-			return support.m_HasBC7 ? bc7 : rgba8;
-		case TextureRole::SINGLE_CHANNEL:
-			if (support.m_HasBC4)
-			{
-				return TextureFormat::BC4;
-			}
+				return support.m_HasBC7 ? bc7 : rgba8;
+			case TextureRole::SINGLE_CHANNEL:
+				if (support.m_HasBC4)
+				{
+					return TextureFormat::BC4;
+				}
 
-			if (support.m_Astc4x4)
-			{
-				return astc;
-			}
+				if (support.m_Astc4x4)
+				{
+					return astc;
+				}
 
-			return support.m_HasBC7 ? bc7 : rgba8;
-		case TextureRole::COLOR:
-		case TextureRole::DATA:
-			if (support.m_HasBC7)
-			{
-				return bc7;
-			}
+				return support.m_HasBC7 ? bc7 : rgba8;
+			case TextureRole::COLOR:
+			case TextureRole::DATA:
+				if (support.m_HasBC7)
+				{
+					return bc7;
+				}
 
-			return support.m_Astc4x4 ? astc : rgba8;
+				return support.m_Astc4x4 ? astc : rgba8;
 		}
 
 		return rgba8;

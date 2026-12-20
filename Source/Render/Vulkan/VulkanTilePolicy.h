@@ -18,9 +18,9 @@ namespace render::vulkan
 	{
 		switch (op)
 		{
-		case LoadOp::LOAD: return VK_ATTACHMENT_LOAD_OP_LOAD;
-		case LoadOp::CLEAR: return VK_ATTACHMENT_LOAD_OP_CLEAR;
-		case LoadOp::DONT_CARE: break;
+			case LoadOp::LOAD: return VK_ATTACHMENT_LOAD_OP_LOAD;
+			case LoadOp::CLEAR: return VK_ATTACHMENT_LOAD_OP_CLEAR;
+			case LoadOp::DONT_CARE: break;
 		}
 
 		return VK_ATTACHMENT_LOAD_OP_DONT_CARE;

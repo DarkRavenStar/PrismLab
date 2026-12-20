@@ -18,14 +18,14 @@ namespace platform
 	{
 		switch (status)
 		{
-		case PlatformStatus::OK: return "OK";
-		case PlatformStatus::NOT_SUPPORTED: return "NOT_SUPPORTED";
-		case PlatformStatus::UNAVAILABLE: return "UNAVAILABLE";
-		case PlatformStatus::NOT_FOUND: return "NOT_FOUND";
-		case PlatformStatus::INVALID_ARGUMENT: return "INVALID_ARGUMENT";
-		case PlatformStatus::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
-		case PlatformStatus::PERMISSION_DENIED: return "PERMISSION_DENIED";
-		case PlatformStatus::IO_ERROR: return "IO_ERROR";
+			case PlatformStatus::OK: return "OK";
+			case PlatformStatus::NOT_SUPPORTED: return "NOT_SUPPORTED";
+			case PlatformStatus::UNAVAILABLE: return "UNAVAILABLE";
+			case PlatformStatus::NOT_FOUND: return "NOT_FOUND";
+			case PlatformStatus::INVALID_ARGUMENT: return "INVALID_ARGUMENT";
+			case PlatformStatus::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
+			case PlatformStatus::PERMISSION_DENIED: return "PERMISSION_DENIED";
+			case PlatformStatus::IO_ERROR: return "IO_ERROR";
 		}
 
 		return "UNKNOWN_STATUS";
@@ -35,11 +35,11 @@ namespace platform
 	{
 		switch (type)
 		{
-		case PlatformType::WINDOWS: return "Windows";
-		case PlatformType::LINUX: return "Linux";
-		case PlatformType::ANDROID_OS: return "Android";
-		case PlatformType::HARMONY_OS: return "HarmonyOS";
-		case PlatformType::OTHER: return "Other";
+			case PlatformType::WINDOWS: return "Windows";
+			case PlatformType::LINUX: return "Linux";
+			case PlatformType::ANDROID_OS: return "Android";
+			case PlatformType::HARMONY_OS: return "HarmonyOS";
+			case PlatformType::OTHER: return "Other";
 		}
 
 		return "Unknown";

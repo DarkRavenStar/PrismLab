@@ -159,19 +159,19 @@ namespace undo
 	{
 		switch (type.m_Type)
 		{
-		case reflect::TypeCode::STRING:
-		case reflect::TypeCode::NONE: return false;
-		case reflect::TypeCode::STRUCT:
-			for (const reflect::FieldInfo& field : reflect::Fields(type))
-			{
-				if (!IsFieldTriviallyCopyable(field))
+			case reflect::TypeCode::STRING:
+			case reflect::TypeCode::NONE: return false;
+			case reflect::TypeCode::STRUCT:
+				for (const reflect::FieldInfo& field : reflect::Fields(type))
 				{
-					return false;
+					if (!IsFieldTriviallyCopyable(field))
+					{
+						return false;
+					}
 				}
-			}
 
-			return true;
-		default: return true;
+				return true;
+			default: return true;
 		}
 	}
 
@@ -184,15 +184,15 @@ namespace undo
 
 		switch (encoding)
 		{
-		case undo::PayloadEncoding::BYTES:
-			return IsFieldTriviallyCopyable(field) &&
-			size <= static_cast<u64>(field.m_ElementSize) * field.m_Count;
-		case undo::PayloadEncoding::STRING:
-			return field.m_Container == reflect::ContainerType::NONE &&
-			field.m_Type->m_Type == reflect::TypeCode::STRING;
-		case undo::PayloadEncoding::VECTOR:
-			return field.m_Container == reflect::ContainerType::VECTOR && field.m_VectorOperations != nullptr &&
-				undo::IsTriviallyCopyable(*field.m_Type) && size % field.m_VectorOperations->m_ElementSize == 0;
+			case undo::PayloadEncoding::BYTES:
+				return IsFieldTriviallyCopyable(field) &&
+				size <= static_cast<u64>(field.m_ElementSize) * field.m_Count;
+			case undo::PayloadEncoding::STRING:
+				return field.m_Container == reflect::ContainerType::NONE &&
+				field.m_Type->m_Type == reflect::TypeCode::STRING;
+			case undo::PayloadEncoding::VECTOR:
+				return field.m_Container == reflect::ContainerType::VECTOR && field.m_VectorOperations != nullptr &&
+					undo::IsTriviallyCopyable(*field.m_Type) && size % field.m_VectorOperations->m_ElementSize == 0;
 		}
 
 		return false;

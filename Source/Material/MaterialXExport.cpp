@@ -214,19 +214,19 @@ namespace
 	{
 		switch (attribute)
 		{
-		case material::Attribute::UV: AddTypedElement(writer, writer.m_Document.m_Root, "texcoord", name, "vector2"); break;
-		case material::Attribute::VIEW_DIRECTION: EmitViewDirection(writer, name, std::string(name) + "_raw"); break;
-		case material::Attribute::NORMAL:
-		case material::Attribute::POSITION:
-		case material::Attribute::COUNT:
-		default:
-		{
-			const char* category = attribute == material::Attribute::NORMAL ? "normal" : "position";
-			const u32 helper = AddTypedElement(writer, writer.m_Document.m_Root, category, name, "vector3");
+			case material::Attribute::UV: AddTypedElement(writer, writer.m_Document.m_Root, "texcoord", name, "vector2"); break;
+			case material::Attribute::VIEW_DIRECTION: EmitViewDirection(writer, name, std::string(name) + "_raw"); break;
+			case material::Attribute::NORMAL:
+			case material::Attribute::POSITION:
+			case material::Attribute::COUNT:
+			default:
+			{
+				const char* category = attribute == material::Attribute::NORMAL ? "normal" : "position";
+				const u32 helper = AddTypedElement(writer, writer.m_Document.m_Root, category, name, "vector3");
 
-			AddTextInput(writer, helper, "space", "string", "world");
-			break;
-		}
+				AddTextInput(writer, helper, "space", "string", "world");
+				break;
+			}
 		}
 	}
 
@@ -483,54 +483,54 @@ namespace
 
 		switch (mapping.m_Form)
 		{
-		case material::mtlx::Form::CONSTANT:
-		{
-			EmitConversions(writer, node);
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-			WriteInput(writer, element, node, 0, mapping.InputName(0));
-			break;
-		}
-		case material::mtlx::Form::TEXCOORD:
-		{
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-			AddTextInput(writer, element, "index", "integer", "0");
-			break;
-		}
-		case material::mtlx::Form::GEOMETRY: WriteGeometryNode(writer, node, mapping); break;
-		case material::mtlx::Form::DIRECT:
-		case material::mtlx::Form::SEPARATE:
-		{
-			EmitConversions(writer, node);
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-
-			for (u32 input = 0; input < writer.m_Catalogue.m_InputCount[nodeType]; ++input)
+			case material::mtlx::Form::CONSTANT:
 			{
-				WriteInput(writer, element, node, input, mapping.InputName(input));
+				EmitConversions(writer, node);
+				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+				WriteInput(writer, element, node, 0, mapping.InputName(0));
+				break;
 			}
+			case material::mtlx::Form::TEXCOORD:
+			{
+				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+				AddTextInput(writer, element, "index", "integer", "0");
+				break;
+			}
+			case material::mtlx::Form::GEOMETRY: WriteGeometryNode(writer, node, mapping); break;
+			case material::mtlx::Form::DIRECT:
+			case material::mtlx::Form::SEPARATE:
+			{
+				EmitConversions(writer, node);
+				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 
-			break;
-		}
-		case material::mtlx::Form::CLAMP:
-		{
-			EmitConversions(writer, node);
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-			WriteInput(writer, element, node, 0, mapping.InputName(0));
-			AddFloatInput(writer, element, "low", 0.0f);
-			AddFloatInput(writer, element, "high", 1.0f);
-			break;
-		}
-		case material::mtlx::Form::IMAGE: WriteImage(writer, node); break;
-		case material::mtlx::Form::CHECKER: WriteCheckerNode(writer, node, mapping); break;
-		case material::mtlx::Form::FRESNEL: WriteFresnelNode(writer, node, mapping, nodeType); break;
-		case material::mtlx::Form::SURFACE: WriteSurfaceNode(writer, node, mapping); break;
-		case material::mtlx::Form::OUTPUT:
-		{
-			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
-			WriteInput(writer, element, node, 0, mapping.InputName(0));
-			break;
-		}
-		case material::mtlx::Form::NONE:
-		default: break;
+				for (u32 input = 0; input < writer.m_Catalogue.m_InputCount[nodeType]; ++input)
+				{
+					WriteInput(writer, element, node, input, mapping.InputName(input));
+				}
+
+				break;
+			}
+			case material::mtlx::Form::CLAMP:
+			{
+				EmitConversions(writer, node);
+				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+				WriteInput(writer, element, node, 0, mapping.InputName(0));
+				AddFloatInput(writer, element, "low", 0.0f);
+				AddFloatInput(writer, element, "high", 1.0f);
+				break;
+			}
+			case material::mtlx::Form::IMAGE: WriteImage(writer, node); break;
+			case material::mtlx::Form::CHECKER: WriteCheckerNode(writer, node, mapping); break;
+			case material::mtlx::Form::FRESNEL: WriteFresnelNode(writer, node, mapping, nodeType); break;
+			case material::mtlx::Form::SURFACE: WriteSurfaceNode(writer, node, mapping); break;
+			case material::mtlx::Form::OUTPUT:
+			{
+				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
+				WriteInput(writer, element, node, 0, mapping.InputName(0));
+				break;
+			}
+			case material::mtlx::Form::NONE:
+			default: break;
 		}
 	}
 

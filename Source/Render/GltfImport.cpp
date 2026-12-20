@@ -160,9 +160,9 @@ namespace
 	{
 		switch (mode)
 		{
-		case cgltf_wrap_mode_clamp_to_edge: return render::SamplerWrap::CLAMP_TO_EDGE;
-		case cgltf_wrap_mode_mirrored_repeat: return render::SamplerWrap::MIRRORED_REPEAT;
-		default: return render::SamplerWrap::REPEAT;
+			case cgltf_wrap_mode_clamp_to_edge: return render::SamplerWrap::CLAMP_TO_EDGE;
+			case cgltf_wrap_mode_mirrored_repeat: return render::SamplerWrap::MIRRORED_REPEAT;
+			default: return render::SamplerWrap::REPEAT;
 		}
 	}
 
@@ -181,11 +181,11 @@ namespace
 
 			switch (source.min_filter)
 			{
-			case cgltf_filter_type_nearest:
-			case cgltf_filter_type_linear: sampler.m_UsesMips = false; break;
-			case cgltf_filter_type_nearest_mipmap_nearest:
-			case cgltf_filter_type_linear_mipmap_nearest: sampler.m_MipFilter = render::SamplerFilter::NEAREST; break;
-			default: break;
+				case cgltf_filter_type_nearest:
+				case cgltf_filter_type_linear: sampler.m_UsesMips = false; break;
+				case cgltf_filter_type_nearest_mipmap_nearest:
+				case cgltf_filter_type_linear_mipmap_nearest: sampler.m_MipFilter = render::SamplerFilter::NEAREST; break;
+				default: break;
 			}
 
 			context.m_Model->m_Samplers.push_back(sampler);
@@ -352,9 +352,9 @@ namespace
 
 		switch (source.alpha_mode)
 		{
-		case cgltf_alpha_mode_mask: material.m_AlphaMode = render::AlphaMode::MASK; break;
-		case cgltf_alpha_mode_blend: material.m_AlphaMode = render::AlphaMode::BLEND; break;
-		default: material.m_AlphaMode = render::AlphaMode::OPAQUE_SURFACE; break;
+			case cgltf_alpha_mode_mask: material.m_AlphaMode = render::AlphaMode::MASK; break;
+			case cgltf_alpha_mode_blend: material.m_AlphaMode = render::AlphaMode::BLEND; break;
+			default: material.m_AlphaMode = render::AlphaMode::OPAQUE_SURFACE; break;
 		}
 	}
 

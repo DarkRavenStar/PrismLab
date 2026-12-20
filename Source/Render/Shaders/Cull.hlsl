@@ -227,18 +227,18 @@ float HizTexel(uint level, uint x, uint y)
 
 	switch (level)
 	{
-	case 0: return g_HizLevel0.SampleLevel(g_HizSampler0, uv, 0);
-	case 1: return g_HizLevel1.SampleLevel(g_HizSampler1, uv, 0);
-	case 2: return g_HizLevel2.SampleLevel(g_HizSampler2, uv, 0);
-	case 3: return g_HizLevel3.SampleLevel(g_HizSampler3, uv, 0);
-	case 4: return g_HizLevel4.SampleLevel(g_HizSampler4, uv, 0);
-	case 5: return g_HizLevel5.SampleLevel(g_HizSampler5, uv, 0);
-	case 6: return g_HizLevel6.SampleLevel(g_HizSampler6, uv, 0);
-	case 7: return g_HizLevel7.SampleLevel(g_HizSampler7, uv, 0);
-	case 8: return g_HizLevel8.SampleLevel(g_HizSampler8, uv, 0);
-	case 9: return g_HizLevel9.SampleLevel(g_HizSampler9, uv, 0);
-	case 10: return g_HizLevel10.SampleLevel(g_HizSampler10, uv, 0);
-	default: return g_HizLevel11.SampleLevel(g_HizSampler11, uv, 0);
+		case 0: return g_HizLevel0.SampleLevel(g_HizSampler0, uv, 0);
+		case 1: return g_HizLevel1.SampleLevel(g_HizSampler1, uv, 0);
+		case 2: return g_HizLevel2.SampleLevel(g_HizSampler2, uv, 0);
+		case 3: return g_HizLevel3.SampleLevel(g_HizSampler3, uv, 0);
+		case 4: return g_HizLevel4.SampleLevel(g_HizSampler4, uv, 0);
+		case 5: return g_HizLevel5.SampleLevel(g_HizSampler5, uv, 0);
+		case 6: return g_HizLevel6.SampleLevel(g_HizSampler6, uv, 0);
+		case 7: return g_HizLevel7.SampleLevel(g_HizSampler7, uv, 0);
+		case 8: return g_HizLevel8.SampleLevel(g_HizSampler8, uv, 0);
+		case 9: return g_HizLevel9.SampleLevel(g_HizSampler9, uv, 0);
+		case 10: return g_HizLevel10.SampleLevel(g_HizSampler10, uv, 0);
+		default: return g_HizLevel11.SampleLevel(g_HizSampler11, uv, 0);
 	}
 }
 

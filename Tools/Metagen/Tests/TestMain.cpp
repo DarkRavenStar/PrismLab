@@ -775,10 +775,10 @@ namespace
 
 					switch (rng() % 4)
 					{
-					case 0: text.erase(at, 1 + rng() % 16); break;
-					case 1: text.insert(at, pieces[rng() % (sizeof(pieces) / sizeof(pieces[0]))]); break;
-					case 2: text[at] = static_cast<char>(rng() % 256); break;
-					default: text = text.substr(0, at); break;
+						case 0: text.erase(at, 1 + rng() % 16); break;
+						case 1: text.insert(at, pieces[rng() % (sizeof(pieces) / sizeof(pieces[0]))]); break;
+						case 2: text[at] = static_cast<char>(rng() % 256); break;
+						default: text = text.substr(0, at); break;
 					}
 				}
 			}

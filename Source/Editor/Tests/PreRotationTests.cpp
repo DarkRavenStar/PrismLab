@@ -56,28 +56,28 @@ namespace
 	{
 		switch (rotation)
 		{
-		case editor::SurfaceRotation::CLOCKWISE_90:
-			return
-			{
-				.x = display.m_Height - 1u - source.y,
-				.y = source.x,
-			};
+			case editor::SurfaceRotation::CLOCKWISE_90:
+				return
+				{
+					.x = display.m_Height - 1u - source.y,
+					.y = source.x,
+				};
 
-		case editor::SurfaceRotation::CLOCKWISE_180:
-			return
-			{
-				.x = display.m_Width - 1u - source.x,
-				.y = display.m_Height - 1u - source.y,
-			};
+			case editor::SurfaceRotation::CLOCKWISE_180:
+				return
+				{
+					.x = display.m_Width - 1u - source.x,
+					.y = display.m_Height - 1u - source.y,
+				};
 
-		case editor::SurfaceRotation::CLOCKWISE_270:
-			return
-			{
-				.x = source.y,
-				.y = display.m_Width - 1u - source.x,
-			};
+			case editor::SurfaceRotation::CLOCKWISE_270:
+				return
+				{
+					.x = source.y,
+					.y = display.m_Width - 1u - source.x,
+				};
 
-		case editor::SurfaceRotation::NONE: break;
+			case editor::SurfaceRotation::NONE: break;
 		}
 
 		return source;

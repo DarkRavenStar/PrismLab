@@ -63,11 +63,11 @@ namespace ui
 		{
 			switch (shape)
 			{
-			case SocketShape::DIAMOND: return PIN_GPU_SHAPE_DIAMOND;
-			case SocketShape::DIAMOND_DOT: return PIN_GPU_SHAPE_DIAMOND_DOT;
-			case SocketShape::SQUARE: return PIN_GPU_SHAPE_SQUARE;
-			case SocketShape::CIRCLE:
-			default: return PIN_GPU_SHAPE_CIRCLE;
+				case SocketShape::DIAMOND: return PIN_GPU_SHAPE_DIAMOND;
+				case SocketShape::DIAMOND_DOT: return PIN_GPU_SHAPE_DIAMOND_DOT;
+				case SocketShape::SQUARE: return PIN_GPU_SHAPE_SQUARE;
+				case SocketShape::CIRCLE:
+				default: return PIN_GPU_SHAPE_CIRCLE;
 			}
 		}
 

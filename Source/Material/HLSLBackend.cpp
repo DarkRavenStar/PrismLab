@@ -136,12 +136,12 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 	{
 		switch (type)
 		{
-		case material::ValueType::F1: return "float";
-		case material::ValueType::F2: return "float2";
-		case material::ValueType::F3: return "float3";
-		case material::ValueType::F4: return "float4";
-		case material::ValueType::SURFACE: return "MaterialSurface";
-		default: return "void";
+			case material::ValueType::F1: return "float";
+			case material::ValueType::F2: return "float2";
+			case material::ValueType::F3: return "float3";
+			case material::ValueType::F4: return "float4";
+			case material::ValueType::SURFACE: return "MaterialSurface";
+			default: return "void";
 		}
 	}
 
@@ -149,10 +149,10 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 	{
 		switch (type)
 		{
-		case material::ValueType::F1: return ".x";
-		case material::ValueType::F2: return ".xy";
-		case material::ValueType::F3: return ".xyz";
-		default: return "";
+			case material::ValueType::F1: return ".x";
+			case material::ValueType::F2: return ".xy";
+			case material::ValueType::F3: return ".xyz";
+			default: return "";
 		}
 	}
 
@@ -281,34 +281,34 @@ namespace material
 	{
 		switch (ir.m_Op[i])
 		{
-		case material::Op::ADD: AppendBinary(text, ir, i, "", " + ", ""); break;
-		case material::Op::SUBTRACT: AppendBinary(text, ir, i, "", " - ", ""); break;
-		case material::Op::MULTIPLY: AppendBinary(text, ir, i, "", " * ", ""); break;
-		case material::Op::DIVIDE: AppendBinary(text, ir, i, "prism_div(", ", ", ")"); break;
-		case material::Op::POWER: AppendBinary(text, ir, i, "prism_pow(", ", ", ")"); break;
-		case material::Op::SATURATE: AppendUnary(text, ir, i, "saturate(", ")"); break;
-		case material::Op::ABSOLUTE: AppendUnary(text, ir, i, "abs(", ")"); break;
-		case material::Op::SQUARE_ROOT: AppendUnary(text, ir, i, "sqrt(max(", ", 0.0))"); break;
-		case material::Op::MINIMUM: AppendBinary(text, ir, i, "min(", ", ", ")"); break;
-		case material::Op::MAXIMUM: AppendBinary(text, ir, i, "max(", ", ", ")"); break;
-		case material::Op::SINE: AppendUnary(text, ir, i, "sin(", ")"); break;
-		case material::Op::COSINE: AppendUnary(text, ir, i, "cos(", ")"); break;
-		case material::Op::FLOOR: AppendUnary(text, ir, i, "floor(", ")"); break;
-		case material::Op::FRACTION: AppendUnary(text, ir, i, "frac(", ")"); break;
-		case material::Op::REMAP: AppendRemap(text, ir, i); break;
-		case material::Op::MIX:
-			text += "lerp(";
-			AppendOperand(text, ir, i, 1);
-			text += ", ";
-			AppendOperand(text, ir, i, 2);
-			text += ", ";
-			AppendOperand(text, ir, i, 0);
-			text += ")";
-			break;
-		case material::Op::DOT: AppendBinary(text, ir, i, "dot(", ", ", ")"); break;
-		case material::Op::LENGTH: AppendUnary(text, ir, i, "length(", ")"); break;
-		case material::Op::NORMALIZE: AppendUnary(text, ir, i, "prism_normalize(", ")"); break;
-		default: return false;
+			case material::Op::ADD: AppendBinary(text, ir, i, "", " + ", ""); break;
+			case material::Op::SUBTRACT: AppendBinary(text, ir, i, "", " - ", ""); break;
+			case material::Op::MULTIPLY: AppendBinary(text, ir, i, "", " * ", ""); break;
+			case material::Op::DIVIDE: AppendBinary(text, ir, i, "prism_div(", ", ", ")"); break;
+			case material::Op::POWER: AppendBinary(text, ir, i, "prism_pow(", ", ", ")"); break;
+			case material::Op::SATURATE: AppendUnary(text, ir, i, "saturate(", ")"); break;
+			case material::Op::ABSOLUTE: AppendUnary(text, ir, i, "abs(", ")"); break;
+			case material::Op::SQUARE_ROOT: AppendUnary(text, ir, i, "sqrt(max(", ", 0.0))"); break;
+			case material::Op::MINIMUM: AppendBinary(text, ir, i, "min(", ", ", ")"); break;
+			case material::Op::MAXIMUM: AppendBinary(text, ir, i, "max(", ", ", ")"); break;
+			case material::Op::SINE: AppendUnary(text, ir, i, "sin(", ")"); break;
+			case material::Op::COSINE: AppendUnary(text, ir, i, "cos(", ")"); break;
+			case material::Op::FLOOR: AppendUnary(text, ir, i, "floor(", ")"); break;
+			case material::Op::FRACTION: AppendUnary(text, ir, i, "frac(", ")"); break;
+			case material::Op::REMAP: AppendRemap(text, ir, i); break;
+			case material::Op::MIX:
+				text += "lerp(";
+				AppendOperand(text, ir, i, 1);
+				text += ", ";
+				AppendOperand(text, ir, i, 2);
+				text += ", ";
+				AppendOperand(text, ir, i, 0);
+				text += ")";
+				break;
+			case material::Op::DOT: AppendBinary(text, ir, i, "dot(", ", ", ")"); break;
+			case material::Op::LENGTH: AppendUnary(text, ir, i, "length(", ")"); break;
+			case material::Op::NORMALIZE: AppendUnary(text, ir, i, "prism_normalize(", ")"); break;
+			default: return false;
 		}
 
 		return true;
@@ -347,72 +347,72 @@ namespace material
 
 		switch (ir.m_Op[i])
 		{
-		case material::Op::CONSTANT: AppendConstantLiteral(text, ir.m_Constants[ir.m_Immediate[i]], type); break;
-		case material::Op::PARAMETER: AppendParameterExpression(text, places[ir.m_Immediate[i]]); break;
-		case material::Op::ATTRIBUTE: text += ATTRIBUTES[ir.m_Immediate[i]]; break;
-		case material::Op::SPLAT:
-		{
-			const u32 componentCount = type == material::ValueType::F2 ? 2u : (type == material::ValueType::F4 ? 4u : 3u);
-			text += HLSLType(type);
-			text += '(';
-
-			for (u32 k = 0; k < componentCount; ++k)
+			case material::Op::CONSTANT: AppendConstantLiteral(text, ir.m_Constants[ir.m_Immediate[i]], type); break;
+			case material::Op::PARAMETER: AppendParameterExpression(text, places[ir.m_Immediate[i]]); break;
+			case material::Op::ATTRIBUTE: text += ATTRIBUTES[ir.m_Immediate[i]]; break;
+			case material::Op::SPLAT:
 			{
-				text += k == 0 ? "" : ", ";
+				const u32 componentCount = type == material::ValueType::F2 ? 2u : (type == material::ValueType::F4 ? 4u : 3u);
+				text += HLSLType(type);
+				text += '(';
+
+				for (u32 k = 0; k < componentCount; ++k)
+				{
+					text += k == 0 ? "" : ", ";
+					AppendOperand(text, ir, i, 0);
+				}
+
+				text += ')';
+				break;
+			}
+			case material::Op::SMOOTH_STEP:
+				// the position line comes before the statement (AppendSmoothStepPosition)
+				text += "prism_smooth(";
+
+				for (u32 k = 0; k < SMOOTH_STEP_ARGUMENT_COUNT; ++k)
+				{
+					AppendOperand(text, ir, i, k);
+					text += ", ";
+				}
+
+				AppendValueName(text, i);
+				text += "_position)";
+				break;
+			case material::Op::COMBINE_XYZ:
+				text += "float3(";
 				AppendOperand(text, ir, i, 0);
-			}
-
-			text += ')';
-			break;
-		}
-		case material::Op::SMOOTH_STEP:
-			// the position line comes before the statement (AppendSmoothStepPosition)
-			text += "prism_smooth(";
-
-			for (u32 k = 0; k < SMOOTH_STEP_ARGUMENT_COUNT; ++k)
-			{
-				AppendOperand(text, ir, i, k);
 				text += ", ";
-			}
+				AppendOperand(text, ir, i, 1);
+				text += ", ";
+				AppendOperand(text, ir, i, 2);
+				text += ")";
+				break;
+			case material::Op::EXTRACT:
+				AppendOperand(text, ir, i, 0);
+				text += '.';
+				text += COMPONENT_LETTERS[ir.m_Immediate[i]];
+				break;
+			case material::Op::CALL:
+				text += BUILTINS[ir.m_Immediate[i]];
+				text += '(';
 
-			AppendValueName(text, i);
-			text += "_position)";
-			break;
-		case material::Op::COMBINE_XYZ:
-			text += "float3(";
-			AppendOperand(text, ir, i, 0);
-			text += ", ";
-			AppendOperand(text, ir, i, 1);
-			text += ", ";
-			AppendOperand(text, ir, i, 2);
-			text += ")";
-			break;
-		case material::Op::EXTRACT:
-			AppendOperand(text, ir, i, 0);
-			text += '.';
-			text += COMPONENT_LETTERS[ir.m_Immediate[i]];
-			break;
-		case material::Op::CALL:
-			text += BUILTINS[ir.m_Immediate[i]];
-			text += '(';
+				for (u32 k = 0; k < ir.m_ArgumentCount[i]; ++k)
+				{
+					text += k == 0 ? "" : ", ";
+					AppendOperand(text, ir, i, k);
+				}
 
-			for (u32 k = 0; k < ir.m_ArgumentCount[i]; ++k)
-			{
-				text += k == 0 ? "" : ", ";
-				AppendOperand(text, ir, i, k);
-			}
-
-			text += ')';
-			break;
-		case material::Op::TEXTURE:
-			text += "prism_texture(";
-			AppendUnsigned(text, ir.m_Immediate[i]);
-			text += ", ";
-			AppendOperand(text, ir, i, 0);
-			text += ')';
-			text += Swizzle(type);
-			break;
-		default: return AppendMathExpression(ir, i, text);
+				text += ')';
+				break;
+			case material::Op::TEXTURE:
+				text += "prism_texture(";
+				AppendUnsigned(text, ir.m_Immediate[i]);
+				text += ", ";
+				AppendOperand(text, ir, i, 0);
+				text += ')';
+				text += Swizzle(type);
+				break;
+			default: return AppendMathExpression(ir, i, text);
 		}
 
 		return true;

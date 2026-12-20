@@ -21,22 +21,22 @@ namespace metagen
 			{
 				switch (character)
 				{
-				case '"': out += "\\\""; break;
-				case '\\': out += "\\\\"; break;
-				case '\n': out += "\\n"; break;
-				case '\t': out += "\\t"; break;
-				default:
-					if (static_cast<unsigned char>(character) < 0x20)
-					{
-						char buffer[8];
-						std::snprintf(buffer, sizeof(buffer), "\\x%02x", static_cast<unsigned char>(character));
+					case '"': out += "\\\""; break;
+					case '\\': out += "\\\\"; break;
+					case '\n': out += "\\n"; break;
+					case '\t': out += "\\t"; break;
+					default:
+						if (static_cast<unsigned char>(character) < 0x20)
+						{
+							char buffer[8];
+							std::snprintf(buffer, sizeof(buffer), "\\x%02x", static_cast<unsigned char>(character));
 
-						out += buffer;
-					}
-					else
-					{
-						out.push_back(character);
-					}
+							out += buffer;
+						}
+						else
+						{
+							out.push_back(character);
+						}
 				}
 			}
 
@@ -83,9 +83,9 @@ namespace metagen
 		{
 			switch (container)
 			{
-			case ContainerType::ARRAY: return "reflect::ContainerType::ARRAY";
-			case ContainerType::VECTOR: return "reflect::ContainerType::VECTOR";
-			default: return "reflect::ContainerType::NONE";
+				case ContainerType::ARRAY: return "reflect::ContainerType::ARRAY";
+				case ContainerType::VECTOR: return "reflect::ContainerType::VECTOR";
+				default: return "reflect::ContainerType::NONE";
 			}
 		}
 

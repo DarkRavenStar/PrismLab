@@ -153,42 +153,42 @@ namespace
 	{
 		switch (op)
 		{
-		case material::Op::ADD: result = ZipValues(args[0], args[1], simd::Add); return true;
-		case material::Op::SUBTRACT: result = ZipValues(args[0], args[1], simd::Sub); return true;
-		case material::Op::MULTIPLY: result = ZipValues(args[0], args[1], simd::Mul); return true;
-		case material::Op::ABSOLUTE: result = MapValue(args[0], simd::Abs); return true;
-		case material::Op::SATURATE: result = MapValue(args[0], SaturateLanes); return true;
-		case material::Op::SQUARE_ROOT: result = MapValue(args[0], SquareRootOrZeroLanes); return true;
-		case material::Op::SPLAT:
-		{
-			const simd::Float4 x = args[0].m_Component[0];
-			result = MapValue
-			(
-				args[0],
-				[x](simd::Float4)
-				{
-					return x;
-				}
-			);
+			case material::Op::ADD: result = ZipValues(args[0], args[1], simd::Add); return true;
+			case material::Op::SUBTRACT: result = ZipValues(args[0], args[1], simd::Sub); return true;
+			case material::Op::MULTIPLY: result = ZipValues(args[0], args[1], simd::Mul); return true;
+			case material::Op::ABSOLUTE: result = MapValue(args[0], simd::Abs); return true;
+			case material::Op::SATURATE: result = MapValue(args[0], SaturateLanes); return true;
+			case material::Op::SQUARE_ROOT: result = MapValue(args[0], SquareRootOrZeroLanes); return true;
+			case material::Op::SPLAT:
+			{
+				const simd::Float4 x = args[0].m_Component[0];
+				result = MapValue
+				(
+					args[0],
+					[x](simd::Float4)
+					{
+						return x;
+					}
+				);
 
-			return true;
-		}
-		case material::Op::MIX:
-		{
-			const simd::Float4 factor = args[0].m_Component[0];
-			result = ZipValues
-			(
-				args[1],
-				args[2],
-				[factor](simd::Float4 a, simd::Float4 b)
-				{
-					return simd::Add(a, simd::Mul(simd::Sub(b, a), factor));
-				}
-			);
+				return true;
+			}
+			case material::Op::MIX:
+			{
+				const simd::Float4 factor = args[0].m_Component[0];
+				result = ZipValues
+				(
+					args[1],
+					args[2],
+					[factor](simd::Float4 a, simd::Float4 b)
+					{
+						return simd::Add(a, simd::Mul(simd::Sub(b, a), factor));
+					}
+				);
 
-			return true;
-		}
-		default: return false;
+				return true;
+			}
+			default: return false;
 		}
 	}
 
@@ -197,22 +197,22 @@ namespace
 	{
 		switch (op)
 		{
-		case material::Op::DOT: result = ScalarValue(DotLanes(args[0], args[1])); return true;
-		case material::Op::LENGTH: result = ScalarValue(simd::Sqrt(DotLanes(args[0], args[0]))); return true;
-		case material::Op::COMBINE_XYZ:
-			result = ScalarValue(args[0].m_Component[0]);
-			result.m_Component[1] = args[1].m_Component[0];
-			result.m_Component[2] = args[2].m_Component[0];
-			return true;
-		case material::Op::EXTRACT:
-		{
-			// the scalar Component() maps every index above 2 to w
-			const u32 component = immediate < COMPONENT_COUNT ? immediate : COMPONENT_COUNT - 1;
-			result = ScalarValue(args[0].m_Component[component]);
+			case material::Op::DOT: result = ScalarValue(DotLanes(args[0], args[1])); return true;
+			case material::Op::LENGTH: result = ScalarValue(simd::Sqrt(DotLanes(args[0], args[0]))); return true;
+			case material::Op::COMBINE_XYZ:
+				result = ScalarValue(args[0].m_Component[0]);
+				result.m_Component[1] = args[1].m_Component[0];
+				result.m_Component[2] = args[2].m_Component[0];
+				return true;
+			case material::Op::EXTRACT:
+			{
+				// the scalar Component() maps every index above 2 to w
+				const u32 component = immediate < COMPONENT_COUNT ? immediate : COMPONENT_COUNT - 1;
+				result = ScalarValue(args[0].m_Component[component]);
 
-			return true;
-		}
-		default: return false;
+				return true;
+			}
+			default: return false;
 		}
 	}
 
@@ -220,10 +220,10 @@ namespace
 	{
 		switch (attribute)
 		{
-		case material::Attribute::UV: return inputs.m_Uv;
-		case material::Attribute::NORMAL: return inputs.m_Normal;
-		case material::Attribute::POSITION: return inputs.m_Position;
-		default: return inputs.m_ViewDirection;
+			case material::Attribute::UV: return inputs.m_Uv;
+			case material::Attribute::NORMAL: return inputs.m_Normal;
+			case material::Attribute::POSITION: return inputs.m_Position;
+			default: return inputs.m_ViewDirection;
 		}
 	}
 
@@ -252,14 +252,14 @@ namespace
 
 		switch (ir.m_Op[i])
 		{
-		case material::Op::CONSTANT: result = SplatValue(ir.m_Constants[immediate]); return true;
-		case material::Op::PARAMETER:
-			result = SplatValue(immediate < parameterValues.size() ? parameterValues[immediate] : material::Vec4{});
-			return true;
-		case material::Op::ATTRIBUTE:
-			result = GatherAttribute(inputs, static_cast<material::Attribute>(immediate));
-			return true;
-		default: return false;
+			case material::Op::CONSTANT: result = SplatValue(ir.m_Constants[immediate]); return true;
+			case material::Op::PARAMETER:
+				result = SplatValue(immediate < parameterValues.size() ? parameterValues[immediate] : material::Vec4{});
+				return true;
+			case material::Op::ATTRIBUTE:
+				result = GatherAttribute(inputs, static_cast<material::Attribute>(immediate));
+				return true;
+			default: return false;
 		}
 	}
 

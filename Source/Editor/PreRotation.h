@@ -102,15 +102,15 @@ namespace editor
 	{
 		switch (current)
 		{
-		case SURFACE_TRANSFORM_IDENTITY: return { .m_Transform = current, .m_Rotation = SurfaceRotation::NONE };
+			case SURFACE_TRANSFORM_IDENTITY: return { .m_Transform = current, .m_Rotation = SurfaceRotation::NONE };
 
-		case SURFACE_TRANSFORM_ROTATE_90: return { .m_Transform = current, .m_Rotation = SurfaceRotation::CLOCKWISE_90 };
+			case SURFACE_TRANSFORM_ROTATE_90: return { .m_Transform = current, .m_Rotation = SurfaceRotation::CLOCKWISE_90 };
 
-		case SURFACE_TRANSFORM_ROTATE_180: return { .m_Transform = current, .m_Rotation = SurfaceRotation::CLOCKWISE_180 };
+			case SURFACE_TRANSFORM_ROTATE_180: return { .m_Transform = current, .m_Rotation = SurfaceRotation::CLOCKWISE_180 };
 
-		case SURFACE_TRANSFORM_ROTATE_270: return { .m_Transform = current, .m_Rotation = SurfaceRotation::CLOCKWISE_270 };
+			case SURFACE_TRANSFORM_ROTATE_270: return { .m_Transform = current, .m_Rotation = SurfaceRotation::CLOCKWISE_270 };
 
-		default: break;
+			default: break;
 		}
 
 		if ((supported & SURFACE_TRANSFORM_IDENTITY) != 0)
@@ -176,28 +176,28 @@ namespace editor
 	{
 		switch (rotation)
 		{
-		case SurfaceRotation::CLOCKWISE_90:
-			return
-			{
-				.x = target.y,
-				.y = display.m_Height - 1u - target.x,
-			};
+			case SurfaceRotation::CLOCKWISE_90:
+				return
+				{
+					.x = target.y,
+					.y = display.m_Height - 1u - target.x,
+				};
 
-		case SurfaceRotation::CLOCKWISE_180:
-			return
-			{
-				.x = display.m_Width - 1u - target.x,
-				.y = display.m_Height - 1u - target.y,
-			};
+			case SurfaceRotation::CLOCKWISE_180:
+				return
+				{
+					.x = display.m_Width - 1u - target.x,
+					.y = display.m_Height - 1u - target.y,
+				};
 
-		case SurfaceRotation::CLOCKWISE_270:
-			return
-			{
-				.x = display.m_Width - 1u - target.y,
-				.y = target.x,
-			};
+			case SurfaceRotation::CLOCKWISE_270:
+				return
+				{
+					.x = display.m_Width - 1u - target.y,
+					.y = target.x,
+				};
 
-		case SurfaceRotation::NONE: break;
+			case SurfaceRotation::NONE: break;
 		}
 
 		return target;
@@ -209,13 +209,13 @@ namespace editor
 	{
 		switch (rotation)
 		{
-		case SurfaceRotation::CLOCKWISE_90: return { -clip.y, clip.x };
+			case SurfaceRotation::CLOCKWISE_90: return { -clip.y, clip.x };
 
-		case SurfaceRotation::CLOCKWISE_180: return { -clip.x, -clip.y };
+			case SurfaceRotation::CLOCKWISE_180: return { -clip.x, -clip.y };
 
-		case SurfaceRotation::CLOCKWISE_270: return { clip.y, -clip.x };
+			case SurfaceRotation::CLOCKWISE_270: return { clip.y, -clip.x };
 
-		case SurfaceRotation::NONE: break;
+			case SurfaceRotation::NONE: break;
 		}
 
 		return clip;
@@ -227,13 +227,13 @@ namespace editor
 	{
 		switch (rotation)
 		{
-		case SurfaceRotation::CLOCKWISE_90: return { point.y, display.y - point.x };
+			case SurfaceRotation::CLOCKWISE_90: return { point.y, display.y - point.x };
 
-		case SurfaceRotation::CLOCKWISE_180: return { display.x - point.x, display.y - point.y };
+			case SurfaceRotation::CLOCKWISE_180: return { display.x - point.x, display.y - point.y };
 
-		case SurfaceRotation::CLOCKWISE_270: return { display.x - point.y, point.x };
+			case SurfaceRotation::CLOCKWISE_270: return { display.x - point.y, point.x };
 
-		case SurfaceRotation::NONE: break;
+			case SurfaceRotation::NONE: break;
 		}
 
 		return point;
@@ -245,28 +245,28 @@ namespace editor
 	{
 		switch (rotation)
 		{
-		case SurfaceRotation::CLOCKWISE_90:
-			return
-			{
-				.m_Min = { display.y - rect.m_Max.y, rect.m_Min.x },
-				.m_Max = { display.y - rect.m_Min.y, rect.m_Max.x },
-			};
+			case SurfaceRotation::CLOCKWISE_90:
+				return
+				{
+					.m_Min = { display.y - rect.m_Max.y, rect.m_Min.x },
+					.m_Max = { display.y - rect.m_Min.y, rect.m_Max.x },
+				};
 
-		case SurfaceRotation::CLOCKWISE_180:
-			return
-			{
-				.m_Min = { display.x - rect.m_Max.x, display.y - rect.m_Max.y },
-				.m_Max = { display.x - rect.m_Min.x, display.y - rect.m_Min.y },
-			};
+			case SurfaceRotation::CLOCKWISE_180:
+				return
+				{
+					.m_Min = { display.x - rect.m_Max.x, display.y - rect.m_Max.y },
+					.m_Max = { display.x - rect.m_Min.x, display.y - rect.m_Min.y },
+				};
 
-		case SurfaceRotation::CLOCKWISE_270:
-			return
-			{
-				.m_Min = { rect.m_Min.y, display.x - rect.m_Max.x },
-				.m_Max = { rect.m_Max.y, display.x - rect.m_Min.x },
-			};
+			case SurfaceRotation::CLOCKWISE_270:
+				return
+				{
+					.m_Min = { rect.m_Min.y, display.x - rect.m_Max.x },
+					.m_Max = { rect.m_Max.y, display.x - rect.m_Min.x },
+				};
 
-		case SurfaceRotation::NONE: break;
+			case SurfaceRotation::NONE: break;
 		}
 
 		return rect;

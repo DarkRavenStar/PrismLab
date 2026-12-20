@@ -57,11 +57,11 @@ namespace
 	{
 		switch (type.m_Type)
 		{
-		case reflect::TypeCode::F32: return *reinterpret_cast<const f32*>(address);
-		case reflect::TypeCode::I32: return *reinterpret_cast<const i32*>(address);
-		case reflect::TypeCode::U32: return *reinterpret_cast<const u32*>(address);
-		case reflect::TypeCode::BOOL: return *reinterpret_cast<const bool*>(address) ? 1.0 : 0.0;
-		default: return 0.0;
+			case reflect::TypeCode::F32: return *reinterpret_cast<const f32*>(address);
+			case reflect::TypeCode::I32: return *reinterpret_cast<const i32*>(address);
+			case reflect::TypeCode::U32: return *reinterpret_cast<const u32*>(address);
+			case reflect::TypeCode::BOOL: return *reinterpret_cast<const bool*>(address) ? 1.0 : 0.0;
+			default: return 0.0;
 		}
 	}
 } // namespace

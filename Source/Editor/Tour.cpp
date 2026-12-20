@@ -102,12 +102,12 @@ namespace
 	{
 		switch (type)
 		{
-		case editor::TourValueType::FLOAT: return { ui::SocketType::FLOAT, 0, "FLOAT" };
-		case editor::TourValueType::INT: return { ui::SocketType::INT, 0, "INT" };
-		case editor::TourValueType::BOOL: return { ui::SocketType::BOOL, 0, "BOOL" };
-		case editor::TourValueType::VECTOR2: return { ui::SocketType::VECTOR, 2, "VECTOR2" };
-		case editor::TourValueType::VECTOR3: return { ui::SocketType::VECTOR, 3, "VECTOR3" };
-		case editor::TourValueType::COLOR3: return { ui::SocketType::COLOR, 0, "COLOR3" };
+			case editor::TourValueType::FLOAT: return { ui::SocketType::FLOAT, 0, "FLOAT" };
+			case editor::TourValueType::INT: return { ui::SocketType::INT, 0, "INT" };
+			case editor::TourValueType::BOOL: return { ui::SocketType::BOOL, 0, "BOOL" };
+			case editor::TourValueType::VECTOR2: return { ui::SocketType::VECTOR, 2, "VECTOR2" };
+			case editor::TourValueType::VECTOR3: return { ui::SocketType::VECTOR, 3, "VECTOR3" };
+			case editor::TourValueType::COLOR3: return { ui::SocketType::COLOR, 0, "COLOR3" };
 		}
 
 		return { ui::SocketType::UNKNOWN, 0, "unknown" };
@@ -278,64 +278,64 @@ namespace
 
 		switch (step.m_Command)
 		{
-		case editor::TourCommand::NONE: return true;
-		case editor::TourCommand::ADD_NODE: return ApplyAddNodeStep(run, document, stepIndex);
-		case editor::TourCommand::CONNECT: return ApplyConnectStep(run, document, stepIndex);
-		case editor::TourCommand::SET_VALUE: return ApplySetValueStep(run, document, stepIndex);
-		case editor::TourCommand::MOVE_NODE:
-		{
-			const u32 node = TourNodeViewIndex(run, document, step.m_Node);
-
-			if (node == editor::NO_TOUR_INDEX)
+			case editor::TourCommand::NONE: return true;
+			case editor::TourCommand::ADD_NODE: return ApplyAddNodeStep(run, document, stepIndex);
+			case editor::TourCommand::CONNECT: return ApplyConnectStep(run, document, stepIndex);
+			case editor::TourCommand::SET_VALUE: return ApplySetValueStep(run, document, stepIndex);
+			case editor::TourCommand::MOVE_NODE:
 			{
-				return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
-			}
+				const u32 node = TourNodeViewIndex(run, document, step.m_Node);
 
-			document.MoveSelection
-			(
-				std::span<const u32>(&node, 1),
-				{},
-				ui::Vec2{ .x = step.m_Position[0], .y = step.m_Position[1] }
-			);
+				if (node == editor::NO_TOUR_INDEX)
+				{
+					return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
+				}
 
-			return true;
-		}
-		case editor::TourCommand::SET_ACTIVE:
-		{
-			const u32 node = TourNodeViewIndex(run, document, step.m_Node);
+				document.MoveSelection
+				(
+					std::span<const u32>(&node, 1),
+					{},
+					ui::Vec2{ .x = step.m_Position[0], .y = step.m_Position[1] }
+				);
 
-			if (node == editor::NO_TOUR_INDEX)
-			{
-				return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
-			}
-
-			document.SetActiveNode(node);
-
-			return true;
-		}
-		case editor::TourCommand::UNDO:
-		{
-			const bool isUndone = document.Undo();
-
-			if (isUndone)
-			{
 				return true;
 			}
-
-			return Fail(run, "%s", "nothing to undo");
-		}
-		case editor::TourCommand::REDO:
-		{
-			const bool isRedone = document.Redo();
-
-			if (isRedone)
+			case editor::TourCommand::SET_ACTIVE:
 			{
+				const u32 node = TourNodeViewIndex(run, document, step.m_Node);
+
+				if (node == editor::NO_TOUR_INDEX)
+				{
+					return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
+				}
+
+				document.SetActiveNode(node);
+
 				return true;
 			}
+			case editor::TourCommand::UNDO:
+			{
+				const bool isUndone = document.Undo();
 
-			return Fail(run, "%s", "nothing to redo");
-		}
-		case editor::TourCommand::JUMP_TO_STEP: return ApplyJumpStep(run, document, stepIndex);
+				if (isUndone)
+				{
+					return true;
+				}
+
+				return Fail(run, "%s", "nothing to undo");
+			}
+			case editor::TourCommand::REDO:
+			{
+				const bool isRedone = document.Redo();
+
+				if (isRedone)
+				{
+					return true;
+				}
+
+				return Fail(run, "%s", "nothing to redo");
+			}
+			case editor::TourCommand::JUMP_TO_STEP: return ApplyJumpStep(run, document, stepIndex);
 		}
 
 		return Fail(run, "%s", "unknown command");

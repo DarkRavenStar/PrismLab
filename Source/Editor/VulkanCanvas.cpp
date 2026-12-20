@@ -719,14 +719,16 @@ namespace
 	{
 		switch (command.m_Type)
 		{
-		case ui::CanvasGPUCommandType::GRID: DrawRun(renderer, commandBuffer, renderer.m_GridPipeline, constants, 0, 1); break;
-		case ui::CanvasGPUCommandType::WIRES:
-			DrawRun(renderer, commandBuffer, renderer.m_WirePipeline, constants, command.m_First, command.m_Count);
-			break;
-		case ui::CanvasGPUCommandType::NODES:
-			DrawRun(renderer, commandBuffer, renderer.m_NodePipeline, constants, command.m_First, command.m_Count);
-			DrawRun(renderer, commandBuffer, renderer.m_PinPipeline, constants, command.m_FirstPin, command.m_PinCount);
-			break;
+			case ui::CanvasGPUCommandType::GRID:
+				DrawRun(renderer, commandBuffer, renderer.m_GridPipeline, constants, 0, 1);
+				break;
+			case ui::CanvasGPUCommandType::WIRES:
+				DrawRun(renderer, commandBuffer, renderer.m_WirePipeline, constants, command.m_First, command.m_Count);
+				break;
+			case ui::CanvasGPUCommandType::NODES:
+				DrawRun(renderer, commandBuffer, renderer.m_NodePipeline, constants, command.m_First, command.m_Count);
+				DrawRun(renderer, commandBuffer, renderer.m_PinPipeline, constants, command.m_FirstPin, command.m_PinCount);
+				break;
 		}
 	}
 } // namespace

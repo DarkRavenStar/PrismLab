@@ -34,25 +34,25 @@ namespace
 
 		switch (c)
 		{
-		case '(':
-			sameBracket = '(';
-			oppositeBracket = ')';
-			break;
-		case '{':
-			sameBracket = '{';
-			oppositeBracket = '}';
-			break;
-		case ')':
-			sameBracket = ')';
-			oppositeBracket = '(';
-			direction = -1;
-			break;
-		case '}':
-			sameBracket = '}';
-			oppositeBracket = '{';
-			direction = -1;
-			break;
-		default: return INVALID_INDEX;
+			case '(':
+				sameBracket = '(';
+				oppositeBracket = ')';
+				break;
+			case '{':
+				sameBracket = '{';
+				oppositeBracket = '}';
+				break;
+			case ')':
+				sameBracket = ')';
+				oppositeBracket = '(';
+				direction = -1;
+				break;
+			case '}':
+				sameBracket = '}';
+				oppositeBracket = '{';
+				direction = -1;
+				break;
+			default: return INVALID_INDEX;
 		}
 
 		u32 depth = 0;
@@ -189,30 +189,30 @@ namespace
 	{
 		switch ((*q.source).m_Text[(*q.tokens).m_Offsets[t]])
 		{
-		case ')':
-			if (walk.m_Depth == 0 && walk.m_UnmatchedParenCount == 0)
-			{
-				walk.m_State |= FLAG_PAREN_CLOSED;
-			}
+			case ')':
+				if (walk.m_Depth == 0 && walk.m_UnmatchedParenCount == 0)
+				{
+					walk.m_State |= FLAG_PAREN_CLOSED;
+				}
 
-			++walk.m_Depth;
+				++walk.m_Depth;
 
-			return WalkStep::CONTINUE;
-		case '(':
-			if (walk.m_Depth > 0)
-			{
-				--walk.m_Depth;
-			}
-			else
-			{
-				++walk.m_UnmatchedParenCount;
-			}
+				return WalkStep::CONTINUE;
+			case '(':
+				if (walk.m_Depth > 0)
+				{
+					--walk.m_Depth;
+				}
+				else
+				{
+					++walk.m_UnmatchedParenCount;
+				}
 
-			return WalkStep::CONTINUE;
-		case ';': return walk.m_Depth == 0 && walk.m_UnmatchedParenCount == 0 ? WalkStep::BOUNDARY : WalkStep::CONTINUE;
-		case '{': walk.m_EnclosingBrace = t; return WalkStep::BOUNDARY;
-		case '}': return StepBackOverClosingBrace(q, memo, t, j, neededBrace);
-		default: return WalkStep::CONTINUE;
+				return WalkStep::CONTINUE;
+			case ';': return walk.m_Depth == 0 && walk.m_UnmatchedParenCount == 0 ? WalkStep::BOUNDARY : WalkStep::CONTINUE;
+			case '{': walk.m_EnclosingBrace = t; return WalkStep::BOUNDARY;
+			case '}': return StepBackOverClosingBrace(q, memo, t, j, neededBrace);
+			default: return WalkStep::CONTINUE;
 		}
 	}
 

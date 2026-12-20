@@ -694,60 +694,60 @@ namespace render
 
 		switch (face)
 		{
-		case 0:
-			d =
-			{
-				.x = 1.0f,
-				.y = -v,
-				.z = -u,
-			};
+			case 0:
+				d =
+				{
+					.x = 1.0f,
+					.y = -v,
+					.z = -u,
+				};
 
-			break;
-		case 1:
-			d =
-			{
-				.x = -1.0f,
-				.y = -v,
-				.z = u,
-			};
+				break;
+			case 1:
+				d =
+				{
+					.x = -1.0f,
+					.y = -v,
+					.z = u,
+				};
 
-			break;
-		case 2:
-			d =
-			{
-				.x = u,
-				.y = 1.0f,
-				.z = v,
-			};
+				break;
+			case 2:
+				d =
+				{
+					.x = u,
+					.y = 1.0f,
+					.z = v,
+				};
 
-			break;
-		case 3:
-			d =
-			{
-				.x = u,
-				.y = -1.0f,
-				.z = -v,
-			};
+				break;
+			case 3:
+				d =
+				{
+					.x = u,
+					.y = -1.0f,
+					.z = -v,
+				};
 
-			break;
-		case 4:
-			d =
-			{
-				.x = u,
-				.y = -v,
-				.z = 1.0f,
-			};
+				break;
+			case 4:
+				d =
+				{
+					.x = u,
+					.y = -v,
+					.z = 1.0f,
+				};
 
-			break;
-		default:
-			d =
-			{
-				.x = -u,
-				.y = -v,
-				.z = -1.0f,
-			};
+				break;
+			default:
+				d =
+				{
+					.x = -u,
+					.y = -v,
+					.z = -1.0f,
+				};
 
-			break;
+				break;
 		}
 
 		return Normalize(d);

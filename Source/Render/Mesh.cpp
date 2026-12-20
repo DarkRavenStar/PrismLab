@@ -479,11 +479,11 @@ namespace render
 
 		switch (shape)
 		{
-		case render::MeshShape::CUBE: MakeCube(mesh); break;
-		case render::MeshShape::SPHERE: MakeSphere(mesh, d); break;
-		case render::MeshShape::TORUS: MakeTorus(mesh, d); break;
-		case render::MeshShape::CYLINDER: MakeCylinder(mesh, d); break;
-		case render::MeshShape::PLANE: MakePlane(mesh); break;
+			case render::MeshShape::CUBE: MakeCube(mesh); break;
+			case render::MeshShape::SPHERE: MakeSphere(mesh, d); break;
+			case render::MeshShape::TORUS: MakeTorus(mesh, d); break;
+			case render::MeshShape::CYLINDER: MakeCylinder(mesh, d); break;
+			case render::MeshShape::PLANE: MakePlane(mesh); break;
 		}
 
 		render::ComputeBoundingSphere(mesh);
@@ -495,11 +495,11 @@ namespace render
 	{
 		switch (shape)
 		{
-		case render::MeshShape::CUBE: return "cube";
-		case render::MeshShape::SPHERE: return "sphere";
-		case render::MeshShape::TORUS: return "torus";
-		case render::MeshShape::CYLINDER: return "cylinder";
-		case render::MeshShape::PLANE: return "plane";
+			case render::MeshShape::CUBE: return "cube";
+			case render::MeshShape::SPHERE: return "sphere";
+			case render::MeshShape::TORUS: return "torus";
+			case render::MeshShape::CYLINDER: return "cylinder";
+			case render::MeshShape::PLANE: return "plane";
 		}
 
 		return "?";

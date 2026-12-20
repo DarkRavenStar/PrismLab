@@ -136,11 +136,11 @@ namespace
 	{
 		switch (level)
 		{
-		case editor::LogLevel::OK: return ui::ThemeColor(ui::ColorRole::STATUS_OK);
-		case editor::LogLevel::WARN: return ui::ThemeColor(ui::ColorRole::STATUS_WARNING);
-		case editor::LogLevel::ERR: return ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
-		case editor::LogLevel::INFO:
-		default: return ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
+			case editor::LogLevel::OK: return ui::ThemeColor(ui::ColorRole::STATUS_OK);
+			case editor::LogLevel::WARN: return ui::ThemeColor(ui::ColorRole::STATUS_WARNING);
+			case editor::LogLevel::ERR: return ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
+			case editor::LogLevel::INFO:
+			default: return ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
 		}
 	}
 
@@ -636,29 +636,31 @@ namespace
 	{
 		switch (command)
 		{
-		case Command::PREFERENCES: workspace.m_IsPreferencesOpen = true; break;
-		case Command::TOGGLE_IDLE_POWER_SAVE: workspace.m_IsIdlePowerSaveEnabled = !workspace.m_IsIdlePowerSaveEnabled; break;
-		case Command::TOGGLE_PERFORMANCE_HUD:
-			workspace.m_PerformancePanel.m_IsHUDVisible = !workspace.m_PerformancePanel.m_IsHUDVisible;
-			break;
-		case Command::SHOW_PERFORMANCE: ImGui::SetWindowFocus("Performance"); break;
-		case Command::UI_SCALE_INCREASE: StepUIScale(workspace, UI_SCALE_COMMAND_STEP); break;
-		case Command::UI_SCALE_DECREASE: StepUIScale(workspace, -UI_SCALE_COMMAND_STEP); break;
-		case Command::UI_SCALE_RESET: workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE; break;
-		case Command::START_TOUR_2:
-		case Command::START_TOUR_3:
-		case Command::START_TOUR_4:
-		case Command::START_TOUR_5:
-		case Command::START_TOUR_6:
-		case Command::START_TOUR_7:
-		case Command::START_TOUR_8:
-		case Command::START_TOUR_9:
-		{
-			const u32 tour = static_cast<u32>(command) - static_cast<u32>(Command::START_TOUR_2) + 1;
-			editor::StartBundledTour(workspace, editor::BUNDLED_TOURS[tour].m_FileStem);
-			break;
-		}
-		default: break;
+			case Command::PREFERENCES: workspace.m_IsPreferencesOpen = true; break;
+			case Command::TOGGLE_IDLE_POWER_SAVE:
+				workspace.m_IsIdlePowerSaveEnabled = !workspace.m_IsIdlePowerSaveEnabled;
+				break;
+			case Command::TOGGLE_PERFORMANCE_HUD:
+				workspace.m_PerformancePanel.m_IsHUDVisible = !workspace.m_PerformancePanel.m_IsHUDVisible;
+				break;
+			case Command::SHOW_PERFORMANCE: ImGui::SetWindowFocus("Performance"); break;
+			case Command::UI_SCALE_INCREASE: StepUIScale(workspace, UI_SCALE_COMMAND_STEP); break;
+			case Command::UI_SCALE_DECREASE: StepUIScale(workspace, -UI_SCALE_COMMAND_STEP); break;
+			case Command::UI_SCALE_RESET: workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE; break;
+			case Command::START_TOUR_2:
+			case Command::START_TOUR_3:
+			case Command::START_TOUR_4:
+			case Command::START_TOUR_5:
+			case Command::START_TOUR_6:
+			case Command::START_TOUR_7:
+			case Command::START_TOUR_8:
+			case Command::START_TOUR_9:
+			{
+				const u32 tour = static_cast<u32>(command) - static_cast<u32>(Command::START_TOUR_2) + 1;
+				editor::StartBundledTour(workspace, editor::BUNDLED_TOURS[tour].m_FileStem);
+				break;
+			}
+			default: break;
 		}
 	}
 
@@ -744,41 +746,49 @@ namespace
 
 		switch (command)
 		{
-		case Command::UNDO: RunUndo(workspace); break;
-		case Command::REDO: RunRedo(workspace); break;
-		case Command::EARLIER:
-		case Command::LATER: StepHistory(workspace, command == Command::EARLIER); break;
-		case Command::SHOW_HISTORY: ImGui::SetWindowFocus("History"); break;
-		case Command::START_TOUR: StartDefaultTour(workspace); break;
-		case Command::SHOW_SHORTCUTS: workspace.m_IsShortcutsWindowOpen = true; break;
-		case Command::FIT_ALL: ui::FitView(canvas, document.View(), false); break;
-		case Command::FIT_SELECTION: ui::FitView(canvas, document.View(), true); break;
-		case Command::SELECT_ALL: ui::SelectAll(canvas, document.View()); break;
-		case Command::DELETE_SELECTION: DeleteSelectedItems(workspace); break;
-		case Command::DELETE_AND_RECONNECT: DeleteSelectedNodesAndReconnect(workspace); break;
-		case Command::CUT: CutSelectedNodes(workspace); break;
-		case Command::COPY: CopySelectedNodes(workspace); break;
-		case Command::PASTE: PasteClipboardNodes(workspace, nullptr); break;
-		case Command::DUPLICATE: DuplicateSelectedNodes(workspace); break;
-		case Command::BYPASS: document.ToggleFlag(canvas.m_IsNodeSelected, ui::NODE_BYPASSED); break;
-		case Command::FRAME_SELECTION: document.WrapInFrame(canvas.m_IsNodeSelected, "Frame"); break;
-		case Command::ADD_NODE: OpenSearch(workspace, workspace.m_GraphCenterWorld, ui::INVALID_INDEX); break;
-		case Command::TOGGLE_MINIMAP: workspace.m_CanvasOptions.m_ShowMinimap = !workspace.m_CanvasOptions.m_ShowMinimap; break;
-		case Command::TOGGLE_GRID: workspace.m_CanvasOptions.m_ShowGrid = !workspace.m_CanvasOptions.m_ShowGrid; break;
-		case Command::RESET_LAYOUT: workspace.m_ShouldResetLayout = true; break;
-		case Command::SCENE_MATERIAL: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "material"); break;
-		case Command::SCENE_STRESS: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "stress"); break;
-		case Command::SCENE_SHOWCASE: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "showcase"); break;
-		case Command::SCENE_EMPTY: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "empty"); break;
-		case Command::IMPORT_MATERIALX: editor::RequestDiscard(workspace, editor::DiscardAction::IMPORT_MATERIALX, ""); break;
-		case Command::EXPORT_MATERIALX: workspace.m_FileRequest = editor::FileRequest::EXPORT_MATERIALX; break;
-		case Command::NEW_DOCUMENT:
-			editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, editor::NEW_DOCUMENT_SCENE);
-			break;
-		case Command::OPEN_DOCUMENT: editor::RequestDiscard(workspace, editor::DiscardAction::OPEN_DOCUMENT, ""); break;
-		case Command::SAVE_DOCUMENT: editor::SaveOpenDocument(workspace); break;
-		case Command::SAVE_DOCUMENT_AS: workspace.m_FileRequest = editor::FileRequest::SAVE_DOCUMENT; break;
-		default: RunSettingsCommand(workspace, command); break;
+			case Command::UNDO: RunUndo(workspace); break;
+			case Command::REDO: RunRedo(workspace); break;
+			case Command::EARLIER:
+			case Command::LATER: StepHistory(workspace, command == Command::EARLIER); break;
+			case Command::SHOW_HISTORY: ImGui::SetWindowFocus("History"); break;
+			case Command::START_TOUR: StartDefaultTour(workspace); break;
+			case Command::SHOW_SHORTCUTS: workspace.m_IsShortcutsWindowOpen = true; break;
+			case Command::FIT_ALL: ui::FitView(canvas, document.View(), false); break;
+			case Command::FIT_SELECTION: ui::FitView(canvas, document.View(), true); break;
+			case Command::SELECT_ALL: ui::SelectAll(canvas, document.View()); break;
+			case Command::DELETE_SELECTION: DeleteSelectedItems(workspace); break;
+			case Command::DELETE_AND_RECONNECT: DeleteSelectedNodesAndReconnect(workspace); break;
+			case Command::CUT: CutSelectedNodes(workspace); break;
+			case Command::COPY: CopySelectedNodes(workspace); break;
+			case Command::PASTE: PasteClipboardNodes(workspace, nullptr); break;
+			case Command::DUPLICATE: DuplicateSelectedNodes(workspace); break;
+			case Command::BYPASS: document.ToggleFlag(canvas.m_IsNodeSelected, ui::NODE_BYPASSED); break;
+			case Command::FRAME_SELECTION: document.WrapInFrame(canvas.m_IsNodeSelected, "Frame"); break;
+			case Command::ADD_NODE: OpenSearch(workspace, workspace.m_GraphCenterWorld, ui::INVALID_INDEX); break;
+			case Command::TOGGLE_MINIMAP:
+				workspace.m_CanvasOptions.m_ShowMinimap = !workspace.m_CanvasOptions.m_ShowMinimap;
+				break;
+			case Command::TOGGLE_GRID: workspace.m_CanvasOptions.m_ShowGrid = !workspace.m_CanvasOptions.m_ShowGrid; break;
+			case Command::RESET_LAYOUT: workspace.m_ShouldResetLayout = true; break;
+			case Command::SCENE_MATERIAL:
+				editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "material");
+				break;
+			case Command::SCENE_STRESS: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "stress"); break;
+			case Command::SCENE_SHOWCASE:
+				editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "showcase");
+				break;
+			case Command::SCENE_EMPTY: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "empty"); break;
+			case Command::IMPORT_MATERIALX:
+				editor::RequestDiscard(workspace, editor::DiscardAction::IMPORT_MATERIALX, "");
+				break;
+			case Command::EXPORT_MATERIALX: workspace.m_FileRequest = editor::FileRequest::EXPORT_MATERIALX; break;
+			case Command::NEW_DOCUMENT:
+				editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, editor::NEW_DOCUMENT_SCENE);
+				break;
+			case Command::OPEN_DOCUMENT: editor::RequestDiscard(workspace, editor::DiscardAction::OPEN_DOCUMENT, ""); break;
+			case Command::SAVE_DOCUMENT: editor::SaveOpenDocument(workspace); break;
+			case Command::SAVE_DOCUMENT_AS: workspace.m_FileRequest = editor::FileRequest::SAVE_DOCUMENT; break;
+			default: RunSettingsCommand(workspace, command); break;
 		}
 	}
 
@@ -786,21 +796,21 @@ namespace
 	{
 		switch (command)
 		{
-		case Command::UNDO: return workspace.m_Document->CanUndo();
-		case Command::REDO: return workspace.m_Document->CanRedo();
-		case Command::DELETE_SELECTION: return editor::CanDeleteSelection(workspace);
-		case Command::DELETE_AND_RECONNECT:
-		case Command::CUT:
-		case Command::COPY:
-		case Command::DUPLICATE:
-		case Command::BYPASS:
-		case Command::FRAME_SELECTION:
-		case Command::FIT_SELECTION: return ui::SelectedNodeCount(workspace.m_Canvas) > 0;
-		case Command::EXPORT_MATERIALX: return editor::CanExportMaterialX(workspace);
-		case Command::SAVE_DOCUMENT:
-		case Command::SAVE_DOCUMENT_AS: return editor::CanSaveDocument(workspace);
-		case Command::OPEN_DOCUMENT: return workspace.m_Engine.m_Registry != nullptr;
-		default: return true;
+			case Command::UNDO: return workspace.m_Document->CanUndo();
+			case Command::REDO: return workspace.m_Document->CanRedo();
+			case Command::DELETE_SELECTION: return editor::CanDeleteSelection(workspace);
+			case Command::DELETE_AND_RECONNECT:
+			case Command::CUT:
+			case Command::COPY:
+			case Command::DUPLICATE:
+			case Command::BYPASS:
+			case Command::FRAME_SELECTION:
+			case Command::FIT_SELECTION: return ui::SelectedNodeCount(workspace.m_Canvas) > 0;
+			case Command::EXPORT_MATERIALX: return editor::CanExportMaterialX(workspace);
+			case Command::SAVE_DOCUMENT:
+			case Command::SAVE_DOCUMENT_AS: return editor::CanSaveDocument(workspace);
+			case Command::OPEN_DOCUMENT: return workspace.m_Engine.m_Registry != nullptr;
+			default: return true;
 		}
 	}
 
@@ -3570,16 +3580,16 @@ namespace
 
 		switch (editor::ChooseFileShortcut(keys))
 		{
-		case editor::FileShortcut::NEW_DOCUMENT: RunCommand(workspace, Command::NEW_DOCUMENT); break;
-		case editor::FileShortcut::OPEN_DOCUMENT:
-			if (IsCommandEnabled(workspace, Command::OPEN_DOCUMENT))
-			{
-				RunCommand(workspace, Command::OPEN_DOCUMENT);
-			}
+			case editor::FileShortcut::NEW_DOCUMENT: RunCommand(workspace, Command::NEW_DOCUMENT); break;
+			case editor::FileShortcut::OPEN_DOCUMENT:
+				if (IsCommandEnabled(workspace, Command::OPEN_DOCUMENT))
+				{
+					RunCommand(workspace, Command::OPEN_DOCUMENT);
+				}
 
-			break;
-		case editor::FileShortcut::SAVE_DOCUMENT: RunSaveShortcut(workspace, Command::SAVE_DOCUMENT); break;
-		case editor::FileShortcut::NONE: break;
+				break;
+			case editor::FileShortcut::SAVE_DOCUMENT: RunSaveShortcut(workspace, Command::SAVE_DOCUMENT); break;
+			case editor::FileShortcut::NONE: break;
 		}
 	}
 
@@ -3791,28 +3801,28 @@ namespace
 
 		switch (result.m_Action)
 		{
-		case editor::HistoryAction::JUMP:
-		{
-			editor::LogToWorkspace
-			(
-				workspace,
-				editor::LogLevel::INFO,
-				"History: state %u (%s)",
-				result.m_Step,
-				history->m_Steps[result.m_Step].m_Label
-			);
+			case editor::HistoryAction::JUMP:
+			{
+				editor::LogToWorkspace
+				(
+					workspace,
+					editor::LogLevel::INFO,
+					"History: state %u (%s)",
+					result.m_Step,
+					history->m_Steps[result.m_Step].m_Label
+				);
 
-			editor::NavigationSnapshot before;
-			CaptureNavigationSnapshot(before, document.View(), workspace.m_Canvas);
-			document.JumpToStep(result.m_Step);
-			SelectNavigationChanges(before, document.View(), workspace.m_Canvas);
-			break;
-		}
-		case editor::HistoryAction::UNDO: RunCommand(workspace, Command::UNDO); break;
-		case editor::HistoryAction::REDO: RunCommand(workspace, Command::REDO); break;
-		case editor::HistoryAction::EARLIER: RunCommand(workspace, Command::EARLIER); break;
-		case editor::HistoryAction::LATER: RunCommand(workspace, Command::LATER); break;
-		case editor::HistoryAction::NONE: break;
+				editor::NavigationSnapshot before;
+				CaptureNavigationSnapshot(before, document.View(), workspace.m_Canvas);
+				document.JumpToStep(result.m_Step);
+				SelectNavigationChanges(before, document.View(), workspace.m_Canvas);
+				break;
+			}
+			case editor::HistoryAction::UNDO: RunCommand(workspace, Command::UNDO); break;
+			case editor::HistoryAction::REDO: RunCommand(workspace, Command::REDO); break;
+			case editor::HistoryAction::EARLIER: RunCommand(workspace, Command::EARLIER); break;
+			case editor::HistoryAction::LATER: RunCommand(workspace, Command::LATER); break;
+			case editor::HistoryAction::NONE: break;
 		}
 	}
 
@@ -4217,12 +4227,14 @@ namespace
 
 		switch (action)
 		{
-		case editor::DiscardAction::QUIT: workspace.m_IsQuitRequested = true; break;
-		case editor::DiscardAction::NEW_SCENE: workspace.m_PendingScene = target; break;
-		case editor::DiscardAction::OPEN_DOCUMENT: workspace.m_FileRequest = editor::FileRequest::OPEN_DOCUMENT; break;
-		case editor::DiscardAction::OPEN_RECENT_DOCUMENT: workspace.m_PendingOpenPath = target; break;
-		case editor::DiscardAction::IMPORT_MATERIALX: workspace.m_FileRequest = editor::FileRequest::IMPORT_MATERIALX; break;
-		case editor::DiscardAction::NONE: break;
+			case editor::DiscardAction::QUIT: workspace.m_IsQuitRequested = true; break;
+			case editor::DiscardAction::NEW_SCENE: workspace.m_PendingScene = target; break;
+			case editor::DiscardAction::OPEN_DOCUMENT: workspace.m_FileRequest = editor::FileRequest::OPEN_DOCUMENT; break;
+			case editor::DiscardAction::OPEN_RECENT_DOCUMENT: workspace.m_PendingOpenPath = target; break;
+			case editor::DiscardAction::IMPORT_MATERIALX:
+				workspace.m_FileRequest = editor::FileRequest::IMPORT_MATERIALX;
+				break;
+			case editor::DiscardAction::NONE: break;
 		}
 	}
 
@@ -4774,31 +4786,31 @@ namespace editor
 
 		switch (answer)
 		{
-		case editor::DiscardAnswer::SAVE:
-		{
-			// The scene has a path of its own and is written at once; so is a document with a file, any other document
-			// needs the host's save dialog.
-			const bool isSceneSaved =
-				IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard) && OutlinerSave(workspace.m_OutlinerPanel);
-
-			const bool isDocumentModified = workspace.m_Document->IsModified();
-			const bool canSave = editor::CanSaveDocument(workspace);
-
-			if (isDocumentModified && canSave)
+			case editor::DiscardAnswer::SAVE:
 			{
-				workspace.m_IsDiscardWaitingForSave = true;
-				editor::SaveOpenDocument(workspace);
-			}
-			else if (isSceneSaved && !isDocumentModified)
-			{
-				// nothing is left: the request runs in the next frame
-				workspace.m_IsDiscardWaitingForSave = true;
-			}
+				// The scene has a path of its own and is written at once; so is a document with a file, any other document
+				// needs the host's save dialog.
+				const bool isSceneSaved =
+					IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard) && OutlinerSave(workspace.m_OutlinerPanel);
 
-			break;
-		}
-		case editor::DiscardAnswer::DISCARD: RunPendingDiscard(workspace); break;
-		case editor::DiscardAnswer::CANCEL: ClearDiscardQuestion(workspace); break;
+				const bool isDocumentModified = workspace.m_Document->IsModified();
+				const bool canSave = editor::CanSaveDocument(workspace);
+
+				if (isDocumentModified && canSave)
+				{
+					workspace.m_IsDiscardWaitingForSave = true;
+					editor::SaveOpenDocument(workspace);
+				}
+				else if (isSceneSaved && !isDocumentModified)
+				{
+					// nothing is left: the request runs in the next frame
+					workspace.m_IsDiscardWaitingForSave = true;
+				}
+
+				break;
+			}
+			case editor::DiscardAnswer::DISCARD: RunPendingDiscard(workspace); break;
+			case editor::DiscardAnswer::CANCEL: ClearDiscardQuestion(workspace); break;
 		}
 	}
 

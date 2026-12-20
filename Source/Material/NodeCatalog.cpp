@@ -296,38 +296,38 @@ namespace
 
 		switch (nodeOp)
 		{
-		case material::Op::OUTPUT:
-			isShapeValid = inputCount == 1 && outputCount == 0 && types[inputBegin] == material::SocketType::SURFACE;
-			break;
-		case material::Op::SURFACE:
-			isShapeValid = inputCount == material::SURFACE_FIELD_COUNT && outputCount == 1 &&
-				types[outputBegin] == material::SocketType::SURFACE;
-			break;
-		case material::Op::ATTRIBUTE: isShapeValid = inputCount == 0 && outputCount == 1; break;
-		case material::Op::PASS_THROUGH: isShapeValid = inputCount == 1 && outputCount == 1; break;
-		case material::Op::MIX:
-			isShapeValid = inputCount == 3 && outputCount == 1 && types[inputBegin] == material::SocketType::FLOAT;
-			break;
-		case material::Op::SMOOTH_STEP:
-		case material::Op::COMBINE_XYZ: isShapeValid = inputCount == 3 && outputCount == 1; break;
-		case material::Op::REMAP: isShapeValid = inputCount == material::REMAP_ARGUMENT_COUNT && outputCount == 1; break;
-		case material::Op::SATURATE:
-		case material::Op::ABSOLUTE:
-		case material::Op::SQUARE_ROOT:
-		case material::Op::SINE:
-		case material::Op::COSINE:
-		case material::Op::FLOOR:
-		case material::Op::FRACTION:
-		case material::Op::LENGTH:
-		case material::Op::NORMALIZE: isShapeValid = inputCount == 1 && outputCount == 1; break;
-		case material::Op::EXTRACT: isShapeValid = inputCount == 1; break;
-		case material::Op::CALL: isShapeValid = outputCount == 1; break;
-		case material::Op::TEXTURE: // (uv, scale, slot) -> colour; Lower reads the slot as an immediate
-			isShapeValid = inputCount == 3 && outputCount == 1 && types[inputBegin] == material::SocketType::VEC2 &&
-				types[inputBegin + 1] == material::SocketType::FLOAT && types[inputBegin + 2] == material::SocketType::FLOAT &&
-				types[outputBegin] == material::SocketType::COLOR;
-			break;
-		default: isShapeValid = inputCount == 2 && outputCount == 1; break;
+			case material::Op::OUTPUT:
+				isShapeValid = inputCount == 1 && outputCount == 0 && types[inputBegin] == material::SocketType::SURFACE;
+				break;
+			case material::Op::SURFACE:
+				isShapeValid = inputCount == material::SURFACE_FIELD_COUNT && outputCount == 1 &&
+					types[outputBegin] == material::SocketType::SURFACE;
+				break;
+			case material::Op::ATTRIBUTE: isShapeValid = inputCount == 0 && outputCount == 1; break;
+			case material::Op::PASS_THROUGH: isShapeValid = inputCount == 1 && outputCount == 1; break;
+			case material::Op::MIX:
+				isShapeValid = inputCount == 3 && outputCount == 1 && types[inputBegin] == material::SocketType::FLOAT;
+				break;
+			case material::Op::SMOOTH_STEP:
+			case material::Op::COMBINE_XYZ: isShapeValid = inputCount == 3 && outputCount == 1; break;
+			case material::Op::REMAP: isShapeValid = inputCount == material::REMAP_ARGUMENT_COUNT && outputCount == 1; break;
+			case material::Op::SATURATE:
+			case material::Op::ABSOLUTE:
+			case material::Op::SQUARE_ROOT:
+			case material::Op::SINE:
+			case material::Op::COSINE:
+			case material::Op::FLOOR:
+			case material::Op::FRACTION:
+			case material::Op::LENGTH:
+			case material::Op::NORMALIZE: isShapeValid = inputCount == 1 && outputCount == 1; break;
+			case material::Op::EXTRACT: isShapeValid = inputCount == 1; break;
+			case material::Op::CALL: isShapeValid = outputCount == 1; break;
+			case material::Op::TEXTURE: // (uv, scale, slot) -> colour; Lower reads the slot as an immediate
+				isShapeValid = inputCount == 3 && outputCount == 1 && types[inputBegin] == material::SocketType::VEC2 &&
+					types[inputBegin + 1] == material::SocketType::FLOAT &&
+					types[inputBegin + 2] == material::SocketType::FLOAT && types[outputBegin] == material::SocketType::COLOR;
+				break;
+			default: isShapeValid = inputCount == 2 && outputCount == 1; break;
 		}
 
 		return isShapeValid;
@@ -473,12 +473,12 @@ namespace material
 	{
 		switch (type)
 		{
-		case material::SocketType::FLOAT: return ValueType::F1;
-		case material::SocketType::VEC2: return ValueType::F2;
-		case material::SocketType::VEC3:
-		case material::SocketType::COLOR: return ValueType::F3;
-		case material::SocketType::SURFACE: return ValueType::SURFACE;
-		default: return ValueType::NONE;
+			case material::SocketType::FLOAT: return ValueType::F1;
+			case material::SocketType::VEC2: return ValueType::F2;
+			case material::SocketType::VEC3:
+			case material::SocketType::COLOR: return ValueType::F3;
+			case material::SocketType::SURFACE: return ValueType::SURFACE;
+			default: return ValueType::NONE;
 		}
 	}
 

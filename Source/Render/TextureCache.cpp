@@ -38,16 +38,16 @@ namespace
 	{
 		switch (format)
 		{
-		case render::TextureFormat::RGBA8: return VK_FORMAT_RGBA8_UNORM;
-		case render::TextureFormat::RGBA8_SRGB: return VK_FORMAT_RGBA8_SRGB;
-		case render::TextureFormat::BC7: return VK_FORMAT_BC7_UNORM;
-		case render::TextureFormat::BC7_SRGB: return VK_FORMAT_BC7_SRGB;
-		case render::TextureFormat::BC5: return VK_FORMAT_BC5_UNORM;
-		case render::TextureFormat::BC4: return VK_FORMAT_BC4_UNORM;
-		case render::TextureFormat::ASTC_4X4: return VK_FORMAT_ASTC_4X4_UNORM;
-		case render::TextureFormat::ASTC_4X4_SRGB: return VK_FORMAT_ASTC_4X4_SRGB;
-		default: // formats the cache never holds (HDR targets, depth)
-			return 0;
+			case render::TextureFormat::RGBA8: return VK_FORMAT_RGBA8_UNORM;
+			case render::TextureFormat::RGBA8_SRGB: return VK_FORMAT_RGBA8_SRGB;
+			case render::TextureFormat::BC7: return VK_FORMAT_BC7_UNORM;
+			case render::TextureFormat::BC7_SRGB: return VK_FORMAT_BC7_SRGB;
+			case render::TextureFormat::BC5: return VK_FORMAT_BC5_UNORM;
+			case render::TextureFormat::BC4: return VK_FORMAT_BC4_UNORM;
+			case render::TextureFormat::ASTC_4X4: return VK_FORMAT_ASTC_4X4_UNORM;
+			case render::TextureFormat::ASTC_4X4_SRGB: return VK_FORMAT_ASTC_4X4_SRGB;
+			default: // formats the cache never holds (HDR targets, depth)
+				return 0;
 		}
 	}
 
@@ -56,15 +56,15 @@ namespace
 	{
 		switch (vkFormat)
 		{
-		case VK_FORMAT_RGBA8_UNORM: format = render::TextureFormat::RGBA8; return true;
-		case VK_FORMAT_RGBA8_SRGB: format = render::TextureFormat::RGBA8_SRGB; return true;
-		case VK_FORMAT_BC7_UNORM: format = render::TextureFormat::BC7; return true;
-		case VK_FORMAT_BC7_SRGB: format = render::TextureFormat::BC7_SRGB; return true;
-		case VK_FORMAT_BC5_UNORM: format = render::TextureFormat::BC5; return true;
-		case VK_FORMAT_BC4_UNORM: format = render::TextureFormat::BC4; return true;
-		case VK_FORMAT_ASTC_4X4_UNORM: format = render::TextureFormat::ASTC_4X4; return true;
-		case VK_FORMAT_ASTC_4X4_SRGB: format = render::TextureFormat::ASTC_4X4_SRGB; return true;
-		default: return false;
+			case VK_FORMAT_RGBA8_UNORM: format = render::TextureFormat::RGBA8; return true;
+			case VK_FORMAT_RGBA8_SRGB: format = render::TextureFormat::RGBA8_SRGB; return true;
+			case VK_FORMAT_BC7_UNORM: format = render::TextureFormat::BC7; return true;
+			case VK_FORMAT_BC7_SRGB: format = render::TextureFormat::BC7_SRGB; return true;
+			case VK_FORMAT_BC5_UNORM: format = render::TextureFormat::BC5; return true;
+			case VK_FORMAT_BC4_UNORM: format = render::TextureFormat::BC4; return true;
+			case VK_FORMAT_ASTC_4X4_UNORM: format = render::TextureFormat::ASTC_4X4; return true;
+			case VK_FORMAT_ASTC_4X4_SRGB: format = render::TextureFormat::ASTC_4X4_SRGB; return true;
+			default: return false;
 		}
 	}
 

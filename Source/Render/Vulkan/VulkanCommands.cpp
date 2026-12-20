@@ -1581,16 +1581,16 @@ namespace
 	{
 		switch (layout)
 		{
-		case render::TextureLayout::UNDEFINED: return VK_IMAGE_LAYOUT_UNDEFINED;
-		case render::TextureLayout::EXTERNAL: return texture.m_RestingLayout;
-		case render::TextureLayout::COLOR_ATTACHMENT: return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		case render::TextureLayout::DEPTH_ATTACHMENT: return VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-		case render::TextureLayout::SHADER_READ:
-			return texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL ? VK_IMAGE_LAYOUT_GENERAL
-																	  : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		case render::TextureLayout::STORAGE: return VK_IMAGE_LAYOUT_GENERAL;
-		case render::TextureLayout::TRANSFER_SOURCE: return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-		case render::TextureLayout::TRANSFER_DESTINATION: return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+			case render::TextureLayout::UNDEFINED: return VK_IMAGE_LAYOUT_UNDEFINED;
+			case render::TextureLayout::EXTERNAL: return texture.m_RestingLayout;
+			case render::TextureLayout::COLOR_ATTACHMENT: return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			case render::TextureLayout::DEPTH_ATTACHMENT: return VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+			case render::TextureLayout::SHADER_READ:
+				return texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL ? VK_IMAGE_LAYOUT_GENERAL
+																		  : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			case render::TextureLayout::STORAGE: return VK_IMAGE_LAYOUT_GENERAL;
+			case render::TextureLayout::TRANSFER_SOURCE: return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			case render::TextureLayout::TRANSFER_DESTINATION: return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 		}
 
 		return VK_IMAGE_LAYOUT_UNDEFINED;

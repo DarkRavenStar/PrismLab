@@ -202,11 +202,11 @@ namespace material
 	{
 		switch (type)
 		{
-		case ValueType::F1: return 1;
-		case ValueType::F2: return 2;
-		case ValueType::F3: return 3;
-		case ValueType::F4: return 4;
-		default: return 0;
+			case ValueType::F1: return 1;
+			case ValueType::F2: return 2;
+			case ValueType::F3: return 3;
+			case ValueType::F4: return 4;
+			default: return 0;
 		}
 	}
 

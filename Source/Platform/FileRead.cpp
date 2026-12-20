@@ -24,12 +24,12 @@ namespace
 	{
 		switch (error)
 		{
-		case ENOENT:
-		case ENOTDIR: return platform::PlatformStatus::NOT_FOUND;
-		case EACCES:
-		case EPERM:
-		case EISDIR: return platform::PlatformStatus::PERMISSION_DENIED;
-		default: return platform::PlatformStatus::IO_ERROR;
+			case ENOENT:
+			case ENOTDIR: return platform::PlatformStatus::NOT_FOUND;
+			case EACCES:
+			case EPERM:
+			case EISDIR: return platform::PlatformStatus::PERMISSION_DENIED;
+			default: return platform::PlatformStatus::IO_ERROR;
 		}
 	}
 

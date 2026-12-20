@@ -53,14 +53,14 @@ namespace
 	{
 		switch (error)
 		{
-		case EINVAL: return platform::PlatformStatus::INVALID_ARGUMENT;
-		case ENOENT:
-		case ENOTDIR: return platform::PlatformStatus::NOT_FOUND;
-		case EACCES:
-		case EPERM:
-		case EROFS:
-		case EISDIR: return platform::PlatformStatus::PERMISSION_DENIED;
-		default: return platform::PlatformStatus::IO_ERROR;
+			case EINVAL: return platform::PlatformStatus::INVALID_ARGUMENT;
+			case ENOENT:
+			case ENOTDIR: return platform::PlatformStatus::NOT_FOUND;
+			case EACCES:
+			case EPERM:
+			case EROFS:
+			case EISDIR: return platform::PlatformStatus::PERMISSION_DENIED;
+			default: return platform::PlatformStatus::IO_ERROR;
 		}
 	}
 

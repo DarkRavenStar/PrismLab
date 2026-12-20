@@ -62,12 +62,12 @@ namespace
 	{
 		switch (GetLastError())
 		{
-		case ERROR_FILE_NOT_FOUND:
-		case ERROR_PATH_NOT_FOUND: return platform::PlatformStatus::NOT_FOUND;
-		case ERROR_ACCESS_DENIED: return platform::PlatformStatus::PERMISSION_DENIED;
-		case ERROR_NOT_ENOUGH_MEMORY:
-		case ERROR_OUTOFMEMORY: return platform::PlatformStatus::OUT_OF_MEMORY;
-		default: return platform::PlatformStatus::IO_ERROR;
+			case ERROR_FILE_NOT_FOUND:
+			case ERROR_PATH_NOT_FOUND: return platform::PlatformStatus::NOT_FOUND;
+			case ERROR_ACCESS_DENIED: return platform::PlatformStatus::PERMISSION_DENIED;
+			case ERROR_NOT_ENOUGH_MEMORY:
+			case ERROR_OUTOFMEMORY: return platform::PlatformStatus::OUT_OF_MEMORY;
+			default: return platform::PlatformStatus::IO_ERROR;
 		}
 	}
 #elif PLATFORM_HAS_LINUX_KERNEL
@@ -78,14 +78,14 @@ namespace
 	{
 		switch (errno)
 		{
-		case ENOENT:
-		case ENOTDIR: return platform::PlatformStatus::NOT_FOUND;
-		case EACCES:
-		case EPERM: return platform::PlatformStatus::PERMISSION_DENIED;
-		case ENOMEM:
-		case ENOSPC:  // inotify's per-user watch limit
-		case EMFILE: return platform::PlatformStatus::OUT_OF_MEMORY;
-		default: return platform::PlatformStatus::IO_ERROR;
+			case ENOENT:
+			case ENOTDIR: return platform::PlatformStatus::NOT_FOUND;
+			case EACCES:
+			case EPERM: return platform::PlatformStatus::PERMISSION_DENIED;
+			case ENOMEM:
+			case ENOSPC:  // inotify's per-user watch limit
+			case EMFILE: return platform::PlatformStatus::OUT_OF_MEMORY;
+			default: return platform::PlatformStatus::IO_ERROR;
 		}
 	}
 
@@ -248,11 +248,11 @@ namespace
 	{
 		switch (action)
 		{
-		case FILE_ACTION_ADDED: return platform::FileChangeType::ADDED;
-		case FILE_ACTION_REMOVED: return platform::FileChangeType::REMOVED;
-		case FILE_ACTION_RENAMED_OLD_NAME: return platform::FileChangeType::RENAMED_FROM;
-		case FILE_ACTION_RENAMED_NEW_NAME: return platform::FileChangeType::RENAMED_TO;
-		default: return platform::FileChangeType::MODIFIED;
+			case FILE_ACTION_ADDED: return platform::FileChangeType::ADDED;
+			case FILE_ACTION_REMOVED: return platform::FileChangeType::REMOVED;
+			case FILE_ACTION_RENAMED_OLD_NAME: return platform::FileChangeType::RENAMED_FROM;
+			case FILE_ACTION_RENAMED_NEW_NAME: return platform::FileChangeType::RENAMED_TO;
+			default: return platform::FileChangeType::MODIFIED;
 		}
 	}
 

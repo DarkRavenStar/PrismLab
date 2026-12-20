@@ -724,17 +724,17 @@ namespace undo
 	{
 		switch (status)
 		{
-		case undo::UndoFileStatus::OK: return "OK";
-		case undo::UndoFileStatus::STEP_IS_OPEN: return "STEP_IS_OPEN";
-		case undo::UndoFileStatus::UNKNOWN_DOMAIN: return "UNKNOWN_DOMAIN";
-		case undo::UndoFileStatus::UNKNOWN_TYPE: return "UNKNOWN_TYPE";
-		case undo::UndoFileStatus::UNKNOWN_FIELD: return "UNKNOWN_FIELD";
-		case undo::UndoFileStatus::BAD_MAGIC: return "BAD_MAGIC";
-		case undo::UndoFileStatus::UNSUPPORTED_VERSION: return "UNSUPPORTED_VERSION";
-		case undo::UndoFileStatus::TRUNCATED: return "TRUNCATED";
-		case undo::UndoFileStatus::MALFORMED: return "MALFORMED";
-		case undo::UndoFileStatus::TOO_LARGE: return "TOO_LARGE";
-		case undo::UndoFileStatus::DOCUMENT_CHANGED: return "DOCUMENT_CHANGED";
+			case undo::UndoFileStatus::OK: return "OK";
+			case undo::UndoFileStatus::STEP_IS_OPEN: return "STEP_IS_OPEN";
+			case undo::UndoFileStatus::UNKNOWN_DOMAIN: return "UNKNOWN_DOMAIN";
+			case undo::UndoFileStatus::UNKNOWN_TYPE: return "UNKNOWN_TYPE";
+			case undo::UndoFileStatus::UNKNOWN_FIELD: return "UNKNOWN_FIELD";
+			case undo::UndoFileStatus::BAD_MAGIC: return "BAD_MAGIC";
+			case undo::UndoFileStatus::UNSUPPORTED_VERSION: return "UNSUPPORTED_VERSION";
+			case undo::UndoFileStatus::TRUNCATED: return "TRUNCATED";
+			case undo::UndoFileStatus::MALFORMED: return "MALFORMED";
+			case undo::UndoFileStatus::TOO_LARGE: return "TOO_LARGE";
+			case undo::UndoFileStatus::DOCUMENT_CHANGED: return "DOCUMENT_CHANGED";
 		}
 
 		return "";

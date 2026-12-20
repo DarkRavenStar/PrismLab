@@ -55,26 +55,26 @@ namespace
 
 			switch (random() % 16)
 			{
-			case 0:
-				centers[i] =
-				{
-					.x = HUGE_COORDINATE,
-					.y = 0.0f,
-					.z = 0.0f,
-				};
+				case 0:
+					centers[i] =
+					{
+						.x = HUGE_COORDINATE,
+						.y = 0.0f,
+						.z = 0.0f,
+					};
 
-				break;
-			case 1:
-				centers[i] =
-				{
-					.x = TINY_COORDINATE,
-					.y = 0.0f,
-					.z = 0.0f,
-				};
+					break;
+				case 1:
+					centers[i] =
+					{
+						.x = TINY_COORDINATE,
+						.y = 0.0f,
+						.z = 0.0f,
+					};
 
-				break;
-			case 2: centers[i] = {}; break; // the eye itself: distance zero
-			default: break;
+					break;
+				case 2: centers[i] = {}; break; // the eye itself: distance zero
+				default: break;
 			}
 		}
 
@@ -255,11 +255,11 @@ namespace
 		{
 			switch (random() % 6)
 			{
-			case 0: material.m_AlphaMode = render::AlphaMode::BLEND; break;
-			case 1: material.m_AlphaMode = render::AlphaMode::MASK; break;
-			case 2: material.m_IsDoubleSided = true; break;
-			case 3: material.m_IsTransmissive = true; break;
-			default: break;
+				case 0: material.m_AlphaMode = render::AlphaMode::BLEND; break;
+				case 1: material.m_AlphaMode = render::AlphaMode::MASK; break;
+				case 2: material.m_IsDoubleSided = true; break;
+				case 3: material.m_IsTransmissive = true; break;
+				default: break;
 			}
 		}
 

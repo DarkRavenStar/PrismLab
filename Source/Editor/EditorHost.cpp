@@ -1931,19 +1931,19 @@ namespace
 
 		switch (request)
 		{
-		case editor::FileRequest::IMPORT_MATERIALX:
-			SDL_ShowOpenFileDialog(OnFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, nullptr, false);
+			case editor::FileRequest::IMPORT_MATERIALX:
+				SDL_ShowOpenFileDialog(OnFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, nullptr, false);
 
-			break;
-		case editor::FileRequest::OPEN_DOCUMENT:
-			SDL_ShowOpenFileDialog(OnFileChosen, &fileDialog, window, DOCUMENT_FILTERS, 1, nullptr, false);
+				break;
+			case editor::FileRequest::OPEN_DOCUMENT:
+				SDL_ShowOpenFileDialog(OnFileChosen, &fileDialog, window, DOCUMENT_FILTERS, 1, nullptr, false);
 
-			break;
-		case editor::FileRequest::SAVE_DOCUMENT:
-			SDL_ShowSaveFileDialog(OnFileChosen, &fileDialog, window, DOCUMENT_FILTERS, 1, "material.prismdoc");
+				break;
+			case editor::FileRequest::SAVE_DOCUMENT:
+				SDL_ShowSaveFileDialog(OnFileChosen, &fileDialog, window, DOCUMENT_FILTERS, 1, "material.prismdoc");
 
-			break;
-		default: SDL_ShowSaveFileDialog(OnFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, "material.mtlx"); break;
+				break;
+			default: SDL_ShowSaveFileDialog(OnFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, "material.mtlx"); break;
 		}
 	}
 

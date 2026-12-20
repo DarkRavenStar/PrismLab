@@ -422,71 +422,71 @@ namespace
 
 		switch (catalog.m_Sockets.m_DefaultType[row])
 		{
-		case material::DefaultType::LINK_REQUIRED:
-			AddDiagnostic
-			(
-				state.m_Diagnostics,
-				material::DiagnosticCode::REQUIRED_INPUT_UNLINKED,
-				nk.m_Node,
-				slot,
-				InputMessage(state, nk, row, " must be connected")
-			);
+			case material::DefaultType::LINK_REQUIRED:
+				AddDiagnostic
+				(
+					state.m_Diagnostics,
+					material::DiagnosticCode::REQUIRED_INPUT_UNLINKED,
+					nk.m_Node,
+					slot,
+					InputMessage(state, nk, row, " must be connected")
+				);
 
-			return false;
-		case material::DefaultType::ATTRIBUTE:
-			state.m_Arguments[slot] = material::AppendInstruction
-			(
-				ir,
-				material::Op::ATTRIBUTE,
-				material::ValueTypeOf(wantedType),
-				{},
-				static_cast<u32>(catalog.m_Sockets.m_Attribute[row]),
-				source
-			);
-
-			break;
-		case material::DefaultType::VALUE:
-		{
-			const graph::SocketHandle socket = state.m_InputSockets[slot];
-			const bool isSet = socket.m_Index < state.m_Defaults.m_IsSet.size() &&
-				state.m_Defaults.m_IsSet[socket.m_Index];
-			const material::Vec4 value = MaskToType
-			(
-				isSet ? state.m_Defaults.m_Value[socket.m_Index]
-					: catalog.m_Sockets.m_Default[row],
-				material::ValueTypeOf(wantedType)
-			);
-
-			if (state.m_Options.m_BakeDefaults)
-			{
-				ir.m_Constants.push_back(value);
+				return false;
+			case material::DefaultType::ATTRIBUTE:
 				state.m_Arguments[slot] = material::AppendInstruction
 				(
 					ir,
-					material::Op::CONSTANT,
+					material::Op::ATTRIBUTE,
 					material::ValueTypeOf(wantedType),
 					{},
-					static_cast<u32>(ir.m_Constants.size() - 1),
+					static_cast<u32>(catalog.m_Sockets.m_Attribute[row]),
 					source
 				);
-			}
-			else
-			{
-				ir.m_Parameters.push_back(value);
-				ir.m_ParameterSource.push_back(source);
-				state.m_Arguments[slot] = material::AppendInstruction
-				(
-					ir,
-					material::Op::PARAMETER,
-					material::ValueTypeOf(wantedType),
-					{},
-					static_cast<u32>(ir.m_Parameters.size() - 1),
-					source
-				);
-			}
 
-			break;
-		}
+				break;
+			case material::DefaultType::VALUE:
+			{
+				const graph::SocketHandle socket = state.m_InputSockets[slot];
+				const bool isSet = socket.m_Index < state.m_Defaults.m_IsSet.size() &&
+					state.m_Defaults.m_IsSet[socket.m_Index];
+				const material::Vec4 value = MaskToType
+				(
+					isSet ? state.m_Defaults.m_Value[socket.m_Index]
+						: catalog.m_Sockets.m_Default[row],
+					material::ValueTypeOf(wantedType)
+				);
+
+				if (state.m_Options.m_BakeDefaults)
+				{
+					ir.m_Constants.push_back(value);
+					state.m_Arguments[slot] = material::AppendInstruction
+					(
+						ir,
+						material::Op::CONSTANT,
+						material::ValueTypeOf(wantedType),
+						{},
+						static_cast<u32>(ir.m_Constants.size() - 1),
+						source
+					);
+				}
+				else
+				{
+					ir.m_Parameters.push_back(value);
+					ir.m_ParameterSource.push_back(source);
+					state.m_Arguments[slot] = material::AppendInstruction
+					(
+						ir,
+						material::Op::PARAMETER,
+						material::ValueTypeOf(wantedType),
+						{},
+						static_cast<u32>(ir.m_Parameters.size() - 1),
+						source
+					);
+				}
+
+				break;
+			}
 		}
 
 		return true;
@@ -777,39 +777,39 @@ namespace
 	{
 		switch (op)
 		{
-		case material::Op::CONSTANT:
-		case material::Op::PARAMETER:
-		case material::Op::ATTRIBUTE: return 0;
-		case material::Op::SPLAT:
-		case material::Op::SATURATE:
-		case material::Op::ABSOLUTE:
-		case material::Op::SQUARE_ROOT:
-		case material::Op::SINE:
-		case material::Op::COSINE:
-		case material::Op::FLOOR:
-		case material::Op::FRACTION:
-		case material::Op::LENGTH:
-		case material::Op::NORMALIZE:
-		case material::Op::EXTRACT:
-		case material::Op::OUTPUT:
-		case material::Op::TEXTURE: return 1;
-		case material::Op::ADD:
-		case material::Op::SUBTRACT:
-		case material::Op::MULTIPLY:
-		case material::Op::DIVIDE:
-		case material::Op::POWER:
-		case material::Op::MINIMUM:
-		case material::Op::MAXIMUM:
-		case material::Op::DOT: return 2;
-		case material::Op::SMOOTH_STEP:
-		case material::Op::MIX:
-		case material::Op::COMBINE_XYZ: return 3;
-		case material::Op::REMAP: return material::REMAP_ARGUMENT_COUNT;
-		case material::Op::SURFACE: return material::SURFACE_FIELD_COUNT;
-		case material::Op::CALL:
-			// FRESNEL_SCHLICK: ior, normal, view
-			return immediate == static_cast<u32>(material::Builtin::CHECKER) ? 2 : 3;
-		default: return NO_ARGUMENT_COUNT;
+			case material::Op::CONSTANT:
+			case material::Op::PARAMETER:
+			case material::Op::ATTRIBUTE: return 0;
+			case material::Op::SPLAT:
+			case material::Op::SATURATE:
+			case material::Op::ABSOLUTE:
+			case material::Op::SQUARE_ROOT:
+			case material::Op::SINE:
+			case material::Op::COSINE:
+			case material::Op::FLOOR:
+			case material::Op::FRACTION:
+			case material::Op::LENGTH:
+			case material::Op::NORMALIZE:
+			case material::Op::EXTRACT:
+			case material::Op::OUTPUT:
+			case material::Op::TEXTURE: return 1;
+			case material::Op::ADD:
+			case material::Op::SUBTRACT:
+			case material::Op::MULTIPLY:
+			case material::Op::DIVIDE:
+			case material::Op::POWER:
+			case material::Op::MINIMUM:
+			case material::Op::MAXIMUM:
+			case material::Op::DOT: return 2;
+			case material::Op::SMOOTH_STEP:
+			case material::Op::MIX:
+			case material::Op::COMBINE_XYZ: return 3;
+			case material::Op::REMAP: return material::REMAP_ARGUMENT_COUNT;
+			case material::Op::SURFACE: return material::SURFACE_FIELD_COUNT;
+			case material::Op::CALL:
+				// FRESNEL_SCHLICK: ior, normal, view
+				return immediate == static_cast<u32>(material::Builtin::CHECKER) ? 2 : 3;
+			default: return NO_ARGUMENT_COUNT;
 		}
 	}
 
@@ -948,35 +948,35 @@ namespace material
 	{
 		switch (ir.m_Op[i])
 		{
-		case material::Op::ATTRIBUTE:
-			if (ir.m_Immediate[i] >= static_cast<u32>(Attribute::COUNT))
-			{
-				return "attribute index out of range";
-			}
+			case material::Op::ATTRIBUTE:
+				if (ir.m_Immediate[i] >= static_cast<u32>(Attribute::COUNT))
+				{
+					return "attribute index out of range";
+				}
 
-			break;
-		case material::Op::EXTRACT:
-			if (ir.m_Immediate[i] >= ComponentCount(ir.m_Type[Argument(ir, i, 0)]))
-			{
-				return "component outside the argument's vector";
-			}
+				break;
+			case material::Op::EXTRACT:
+				if (ir.m_Immediate[i] >= ComponentCount(ir.m_Type[Argument(ir, i, 0)]))
+				{
+					return "component outside the argument's vector";
+				}
 
-			break;
-		case material::Op::CONSTANT:
-			if (ir.m_Immediate[i] >= ir.m_Constants.size())
-			{
-				return "constant index out of range";
-			}
+				break;
+			case material::Op::CONSTANT:
+				if (ir.m_Immediate[i] >= ir.m_Constants.size())
+				{
+					return "constant index out of range";
+				}
 
-			break;
-		case material::Op::PARAMETER:
-			if (ir.m_Immediate[i] >= ir.m_Parameters.size())
-			{
-				return "parameter slot out of range";
-			}
+				break;
+			case material::Op::PARAMETER:
+				if (ir.m_Immediate[i] >= ir.m_Parameters.size())
+				{
+					return "parameter slot out of range";
+				}
 
-			break;
-		default: break;
+				break;
+			default: break;
 		}
 
 		return nullptr;
@@ -991,56 +991,56 @@ namespace material
 
 		switch (ir.m_Op[i])
 		{
-		case material::Op::ADD:
-		case material::Op::SUBTRACT:
-		case material::Op::MULTIPLY:
-		case material::Op::DIVIDE:
-		case material::Op::POWER:
-		case material::Op::MINIMUM:
-		case material::Op::MAXIMUM:
-		{
-			if (!hasTwo)
+			case material::Op::ADD:
+			case material::Op::SUBTRACT:
+			case material::Op::MULTIPLY:
+			case material::Op::DIVIDE:
+			case material::Op::POWER:
+			case material::Op::MINIMUM:
+			case material::Op::MAXIMUM:
 			{
-				return "needs two arguments of the result type";
+				if (!hasTwo)
+				{
+					return "needs two arguments of the result type";
+				}
+
+				const bool hasMatchingFirst = ir.m_Type[Argument(ir, i, 0)] == type;
+
+				if (!hasMatchingFirst)
+				{
+					return "needs two arguments of the result type";
+				}
+
+				const bool hasMatchingSecond = ir.m_Type[Argument(ir, i, 1)] == type;
+
+				if (!hasMatchingSecond)
+				{
+					return "needs two arguments of the result type";
+				}
+
+				break;
 			}
+			case material::Op::ABSOLUTE:
+			case material::Op::SQUARE_ROOT:
+			case material::Op::SINE:
+			case material::Op::COSINE:
+			case material::Op::FLOOR:
+			case material::Op::FRACTION:
+				if (!hasOne || ir.m_Type[Argument(ir, i, 0)] != type)
+				{
+					return "needs one argument of the result type";
+				}
 
-			const bool hasMatchingFirst = ir.m_Type[Argument(ir, i, 0)] == type;
+				break;
+			case material::Op::SMOOTH_STEP:
+			case material::Op::REMAP:
+				if (!AllArgumentsHaveType(ir, i, type))
+				{
+					return "needs arguments of the result type";
+				}
 
-			if (!hasMatchingFirst)
-			{
-				return "needs two arguments of the result type";
-			}
-
-			const bool hasMatchingSecond = ir.m_Type[Argument(ir, i, 1)] == type;
-
-			if (!hasMatchingSecond)
-			{
-				return "needs two arguments of the result type";
-			}
-
-			break;
-		}
-		case material::Op::ABSOLUTE:
-		case material::Op::SQUARE_ROOT:
-		case material::Op::SINE:
-		case material::Op::COSINE:
-		case material::Op::FLOOR:
-		case material::Op::FRACTION:
-			if (!hasOne || ir.m_Type[Argument(ir, i, 0)] != type)
-			{
-				return "needs one argument of the result type";
-			}
-
-			break;
-		case material::Op::SMOOTH_STEP:
-		case material::Op::REMAP:
-			if (!AllArgumentsHaveType(ir, i, type))
-			{
-				return "needs arguments of the result type";
-			}
-
-			break;
-		default: break;
+				break;
+			default: break;
 		}
 
 		return nullptr;
@@ -1105,59 +1105,59 @@ namespace material
 
 		switch (ir.m_Op[i])
 		{
-		case material::Op::LENGTH:
-			if (argumentCount != 1 || type != material::ValueType::F1 ||
-				ir.m_Type[Argument(ir, i, 0)] == material::ValueType::SURFACE)
-			{
-				return "needs one vector argument and an f1 result";
-			}
+			case material::Op::LENGTH:
+				if (argumentCount != 1 || type != material::ValueType::F1 ||
+					ir.m_Type[Argument(ir, i, 0)] == material::ValueType::SURFACE)
+				{
+					return "needs one vector argument and an f1 result";
+				}
 
-			break;
-		case material::Op::MIX:
-			if (!IsValidMixOp(ir, i))
-			{
-				return "needs (f1 factor, a, b) of the result type";
-			}
+				break;
+			case material::Op::MIX:
+				if (!IsValidMixOp(ir, i))
+				{
+					return "needs (f1 factor, a, b) of the result type";
+				}
 
-			break;
-		case material::Op::DOT:
-			if (!IsValidDotOp(ir, i))
-			{
-				return "needs two equal vector arguments and an f1 result";
-			}
+				break;
+			case material::Op::DOT:
+				if (!IsValidDotOp(ir, i))
+				{
+					return "needs two equal vector arguments and an f1 result";
+				}
 
-			break;
-		case material::Op::SPLAT:
-			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::F1)
-			{
-				return "needs one f1 argument";
-			}
+				break;
+			case material::Op::SPLAT:
+				if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::F1)
+				{
+					return "needs one f1 argument";
+				}
 
-			break;
-		case material::Op::SURFACE:
-			if (argumentCount != material::SURFACE_FIELD_COUNT || type != material::ValueType::SURFACE)
-			{
-				return "needs the surface fields";
-			}
+				break;
+			case material::Op::SURFACE:
+				if (argumentCount != material::SURFACE_FIELD_COUNT || type != material::ValueType::SURFACE)
+				{
+					return "needs the surface fields";
+				}
 
-			break;
-		case material::Op::TEXTURE:
-			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::F2 ||
-				ir.m_Immediate[i] >= material::TEXTURE_SLOT_COUNT ||
-				(type != material::ValueType::F3 && type != material::ValueType::F4))
-			{
-				return "needs one f2 uv, a slot below TEXTURE_SLOT_COUNT and an f3 / f4 result";
-			}
+				break;
+			case material::Op::TEXTURE:
+				if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::F2 ||
+					ir.m_Immediate[i] >= material::TEXTURE_SLOT_COUNT ||
+					(type != material::ValueType::F3 && type != material::ValueType::F4))
+				{
+					return "needs one f2 uv, a slot below TEXTURE_SLOT_COUNT and an f3 / f4 result";
+				}
 
-			break;
-		case material::Op::OUTPUT:
-			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::SURFACE)
-			{
-				return "needs one surface argument";
-			}
+				break;
+			case material::Op::OUTPUT:
+				if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::SURFACE)
+				{
+					return "needs one surface argument";
+				}
 
-			break;
-		default: break;
+				break;
+			default: break;
 		}
 
 		return nullptr;
@@ -1589,53 +1589,53 @@ namespace material
 
 		switch (op)
 		{
-		case material::Op::SPLAT:
-			result =
-			{
-				.x = arguments[0].x,
-				.y = arguments[0].x,
-				.z = arguments[0].x,
-				.w = arguments[0].x,
-			};
-
-			break;
-		case material::Op::POWER:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
+			case material::Op::SPLAT:
+				result =
 				{
-					return x > 0.0f ? std::pow(x, y) : (y == 0.0f ? 1.0f : 0.0f);
-				}
-			);
+					.x = arguments[0].x,
+					.y = arguments[0].x,
+					.z = arguments[0].x,
+					.w = arguments[0].x,
+				};
 
-			break;
-		case material::Op::MINIMUM:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return std::fmin(x, y);
-				}
-			);
+				break;
+			case material::Op::POWER:
+				result = PerComponent
+				(
+					arguments[0],
+					arguments[1],
+					[](f32 x, f32 y)
+					{
+						return x > 0.0f ? std::pow(x, y) : (y == 0.0f ? 1.0f : 0.0f);
+					}
+				);
 
-			break;
-		case material::Op::MAXIMUM:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return std::fmax(x, y);
-				}
-			);
+				break;
+			case material::Op::MINIMUM:
+				result = PerComponent
+				(
+					arguments[0],
+					arguments[1],
+					[](f32 x, f32 y)
+					{
+						return std::fmin(x, y);
+					}
+				);
 
-			break;
-		default: break;
+				break;
+			case material::Op::MAXIMUM:
+				result = PerComponent
+				(
+					arguments[0],
+					arguments[1],
+					[](f32 x, f32 y)
+					{
+						return std::fmax(x, y);
+					}
+				);
+
+				break;
+			default: break;
 		}
 
 		return result;
@@ -1648,55 +1648,55 @@ namespace material
 
 		switch (op)
 		{
-		case material::Op::ADD:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return x + y;
-				}
-			);
+			case material::Op::ADD:
+				result = PerComponent
+				(
+					arguments[0],
+					arguments[1],
+					[](f32 x, f32 y)
+					{
+						return x + y;
+					}
+				);
 
-			break;
-		case material::Op::SUBTRACT:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return x - y;
-				}
-			);
+				break;
+			case material::Op::SUBTRACT:
+				result = PerComponent
+				(
+					arguments[0],
+					arguments[1],
+					[](f32 x, f32 y)
+					{
+						return x - y;
+					}
+				);
 
-			break;
-		case material::Op::MULTIPLY:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return x * y;
-				}
-			);
+				break;
+			case material::Op::MULTIPLY:
+				result = PerComponent
+				(
+					arguments[0],
+					arguments[1],
+					[](f32 x, f32 y)
+					{
+						return x * y;
+					}
+				);
 
-			break;
-		case material::Op::DIVIDE:
-			result = PerComponent
-			(
-				arguments[0],
-				arguments[1],
-				[](f32 x, f32 y)
-				{
-					return y != 0.0f ? x / y : 0.0f;
-				}
-			);
+				break;
+			case material::Op::DIVIDE:
+				result = PerComponent
+				(
+					arguments[0],
+					arguments[1],
+					[](f32 x, f32 y)
+					{
+						return y != 0.0f ? x / y : 0.0f;
+					}
+				);
 
-			break;
-		default: break;
+				break;
+			default: break;
 		}
 
 		return result;
@@ -1709,63 +1709,63 @@ namespace material
 
 		switch (op)
 		{
-		case material::Op::SATURATE:
-			result =
-			{
-				.x = Saturate(arguments[0].x),
-				.y = Saturate(arguments[0].y),
-				.z = Saturate(arguments[0].z),
-				.w = Saturate(arguments[0].w),
-			};
-
-			break;
-		case material::Op::ABSOLUTE:
-			result = PerComponent
-			(
-				arguments[0],
-				[](f32 x)
+			case material::Op::SATURATE:
+				result =
 				{
-					return std::fabs(x);
-				}
-			);
+					.x = Saturate(arguments[0].x),
+					.y = Saturate(arguments[0].y),
+					.z = Saturate(arguments[0].z),
+					.w = Saturate(arguments[0].w),
+				};
 
-			break;
-		case material::Op::SQUARE_ROOT: result = PerComponent(arguments[0], SquareRootOrZero); break;
-		case material::Op::SINE:
-			result = PerComponent
-			(
-				arguments[0],
-				[](f32 x)
-				{
-					return std::sin(x);
-				}
-			);
+				break;
+			case material::Op::ABSOLUTE:
+				result = PerComponent
+				(
+					arguments[0],
+					[](f32 x)
+					{
+						return std::fabs(x);
+					}
+				);
 
-			break;
-		case material::Op::COSINE:
-			result = PerComponent
-			(
-				arguments[0],
-				[](f32 x)
-				{
-					return std::cos(x);
-				}
-			);
+				break;
+			case material::Op::SQUARE_ROOT: result = PerComponent(arguments[0], SquareRootOrZero); break;
+			case material::Op::SINE:
+				result = PerComponent
+				(
+					arguments[0],
+					[](f32 x)
+					{
+						return std::sin(x);
+					}
+				);
 
-			break;
-		case material::Op::FLOOR:
-			result = PerComponent
-			(
-				arguments[0],
-				[](f32 x)
-				{
-					return std::floor(x);
-				}
-			);
+				break;
+			case material::Op::COSINE:
+				result = PerComponent
+				(
+					arguments[0],
+					[](f32 x)
+					{
+						return std::cos(x);
+					}
+				);
 
-			break;
-		case material::Op::FRACTION: result = PerComponent(arguments[0], Fraction); break;
-		default: break;
+				break;
+			case material::Op::FLOOR:
+				result = PerComponent
+				(
+					arguments[0],
+					[](f32 x)
+					{
+						return std::floor(x);
+					}
+				);
+
+				break;
+			case material::Op::FRACTION: result = PerComponent(arguments[0], Fraction); break;
+			default: break;
 		}
 
 		return result;
@@ -1778,44 +1778,44 @@ namespace material
 
 		switch (op)
 		{
-		case material::Op::SMOOTH_STEP:
-			for (u32 i = 0; i < 4; ++i)
-			{
-				const f32 value = Component(arguments[0], i);
-				const f32 low = Component(arguments[1], i);
-				const f32 high = Component(arguments[2], i);
-				SetComponent(result, i, SmoothStep(value, low, high));
-			}
-
-			break;
-		case material::Op::REMAP:
-			for (u32 i = 0; i < 4; ++i)
-			{
-				const f32 value = Component(arguments[0], i);
-				const f32 fromLow = Component(arguments[1], i);
-				const f32 fromHigh = Component(arguments[2], i);
-				const f32 toLow = Component(arguments[3], i);
-				const f32 toHigh = Component(arguments[4], i);
-				SetComponent(result, i, Remap(value, fromLow, fromHigh, toLow, toHigh));
-			}
-
-			break;
-		case material::Op::MIX:
-		{
-			const f32 t = arguments[0].x;
-			result = PerComponent
-			(
-				arguments[1],
-				arguments[2],
-				[t](f32 x, f32 y)
+			case material::Op::SMOOTH_STEP:
+				for (u32 i = 0; i < 4; ++i)
 				{
-					return x + (y - x) * t;
+					const f32 value = Component(arguments[0], i);
+					const f32 low = Component(arguments[1], i);
+					const f32 high = Component(arguments[2], i);
+					SetComponent(result, i, SmoothStep(value, low, high));
 				}
-			);
 
-			break;
-		}
-		default: break;
+				break;
+			case material::Op::REMAP:
+				for (u32 i = 0; i < 4; ++i)
+				{
+					const f32 value = Component(arguments[0], i);
+					const f32 fromLow = Component(arguments[1], i);
+					const f32 fromHigh = Component(arguments[2], i);
+					const f32 toLow = Component(arguments[3], i);
+					const f32 toHigh = Component(arguments[4], i);
+					SetComponent(result, i, Remap(value, fromLow, fromHigh, toLow, toHigh));
+				}
+
+				break;
+			case material::Op::MIX:
+			{
+				const f32 t = arguments[0].x;
+				result = PerComponent
+				(
+					arguments[1],
+					arguments[2],
+					[t](f32 x, f32 y)
+					{
+						return x + (y - x) * t;
+					}
+				);
+
+				break;
+			}
+			default: break;
 		}
 
 		return result;
@@ -1828,30 +1828,30 @@ namespace material
 
 		switch (op)
 		{
-		case material::Op::DOT:
-			result =
-			{
-				.x = Dot4(arguments[0], arguments[1]),
-				.y = 0.0f,
-				.z = 0.0f,
-				.w = 0.0f,
-			};
+			case material::Op::DOT:
+				result =
+				{
+					.x = Dot4(arguments[0], arguments[1]),
+					.y = 0.0f,
+					.z = 0.0f,
+					.w = 0.0f,
+				};
 
-			break;
-		case material::Op::LENGTH:
-			result =
-			{
-				.x = std::sqrt(Dot4(arguments[0], arguments[0])),
-				.y = 0.0f,
-				.z = 0.0f,
-				.w = 0.0f,
-			};
+				break;
+			case material::Op::LENGTH:
+				result =
+				{
+					.x = std::sqrt(Dot4(arguments[0], arguments[0])),
+					.y = 0.0f,
+					.z = 0.0f,
+					.w = 0.0f,
+				};
 
-			break;
-		case material::Op::NORMALIZE:
-		{
-			const f32 length = std::sqrt(Dot4(arguments[0], arguments[0]));
-			result = length > 0.0f ? material::Vec4
+				break;
+			case material::Op::NORMALIZE:
+			{
+				const f32 length = std::sqrt(Dot4(arguments[0], arguments[0]));
+				result = length > 0.0f ? material::Vec4
 			{
 				.x = arguments[0].x / length,
 				.y = arguments[0].y / length,
@@ -1859,29 +1859,29 @@ namespace material
 				.w = arguments[0].w / length,
 			}
 								   : material::Vec4{};
-			break;
-		}
-		case material::Op::COMBINE_XYZ:
-			result =
-			{
-				.x = arguments[0].x,
-				.y = arguments[1].x,
-				.z = arguments[2].x,
-				.w = 0.0f,
-			};
+				break;
+			}
+			case material::Op::COMBINE_XYZ:
+				result =
+				{
+					.x = arguments[0].x,
+					.y = arguments[1].x,
+					.z = arguments[2].x,
+					.w = 0.0f,
+				};
 
-			break;
-		case material::Op::EXTRACT:
-			result =
-			{
-				.x = Component(arguments[0], immediate),
-				.y = 0.0f,
-				.z = 0.0f,
-				.w = 0.0f,
-			};
+				break;
+			case material::Op::EXTRACT:
+				result =
+				{
+					.x = Component(arguments[0], immediate),
+					.y = 0.0f,
+					.z = 0.0f,
+					.w = 0.0f,
+				};
 
-			break;
-		default: break;
+				break;
+			default: break;
 		}
 
 		return result;
@@ -1938,31 +1938,31 @@ namespace material
 
 		switch (op)
 		{
-		case material::Op::ADD:
-		case material::Op::SUBTRACT:
-		case material::Op::MULTIPLY:
-		case material::Op::DIVIDE: result = EvaluateBinaryOp(op, arguments); break;
-		case material::Op::SPLAT:
-		case material::Op::POWER:
-		case material::Op::MINIMUM:
-		case material::Op::MAXIMUM: result = EvaluateBinaryMathOp(op, arguments); break;
-		case material::Op::SATURATE:
-		case material::Op::ABSOLUTE:
-		case material::Op::SQUARE_ROOT:
-		case material::Op::SINE:
-		case material::Op::COSINE:
-		case material::Op::FLOOR:
-		case material::Op::FRACTION: result = EvaluateUnaryOp(op, arguments); break;
-		case material::Op::SMOOTH_STEP:
-		case material::Op::REMAP:
-		case material::Op::MIX: result = EvaluateRangeOp(op, arguments); break;
-		case material::Op::DOT:
-		case material::Op::LENGTH:
-		case material::Op::NORMALIZE:
-		case material::Op::COMBINE_XYZ:
-		case material::Op::EXTRACT: result = EvaluateVectorOp(op, immediate, arguments); break;
-		case material::Op::CALL: result = EvaluateCallOp(immediate, arguments); break;
-		default: break;
+			case material::Op::ADD:
+			case material::Op::SUBTRACT:
+			case material::Op::MULTIPLY:
+			case material::Op::DIVIDE: result = EvaluateBinaryOp(op, arguments); break;
+			case material::Op::SPLAT:
+			case material::Op::POWER:
+			case material::Op::MINIMUM:
+			case material::Op::MAXIMUM: result = EvaluateBinaryMathOp(op, arguments); break;
+			case material::Op::SATURATE:
+			case material::Op::ABSOLUTE:
+			case material::Op::SQUARE_ROOT:
+			case material::Op::SINE:
+			case material::Op::COSINE:
+			case material::Op::FLOOR:
+			case material::Op::FRACTION: result = EvaluateUnaryOp(op, arguments); break;
+			case material::Op::SMOOTH_STEP:
+			case material::Op::REMAP:
+			case material::Op::MIX: result = EvaluateRangeOp(op, arguments); break;
+			case material::Op::DOT:
+			case material::Op::LENGTH:
+			case material::Op::NORMALIZE:
+			case material::Op::COMBINE_XYZ:
+			case material::Op::EXTRACT: result = EvaluateVectorOp(op, immediate, arguments); break;
+			case material::Op::CALL: result = EvaluateCallOp(immediate, arguments); break;
+			default: break;
 		}
 
 		return MaskToType(result, type);
@@ -2042,44 +2042,44 @@ namespace material
 
 			switch (op)
 			{
-			case material::Op::CONSTANT: values[i] = ir.m_Constants[ir.m_Immediate[i]]; break;
-			case material::Op::PARAMETER:
-				values[i] = MaskToType
-				(
-					ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]]
-						: material::Vec4{},
-					type
-				);
+				case material::Op::CONSTANT: values[i] = ir.m_Constants[ir.m_Immediate[i]]; break;
+				case material::Op::PARAMETER:
+					values[i] = MaskToType
+					(
+						ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]]
+							: material::Vec4{},
+						type
+					);
 
-				break;
-			case material::Op::ATTRIBUTE:
-			{
-				const Attribute attribute = static_cast<Attribute>(ir.m_Immediate[i]);
-				const material::Vec4& v = attribute == Attribute::UV ? inputs.m_Uv
-					: attribute == Attribute::NORMAL                 ? inputs.m_Normal
-					: attribute == Attribute::POSITION               ? inputs.m_Position
-																	 : inputs.m_ViewDirection;
-				values[i] = MaskToType(v, type);
-				break;
-			}
-			case material::Op::TEXTURE:
-			{
-				const material::Vec4& uv = values[Argument(ir, i, 0)];
-				const RGBA8Image white{};
-				const RGBA8Image& texture = inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
-				values[i] = MaskToType(SampleTexture(texture, uv.x, uv.y), type);
-				break;
-			}
-			case material::Op::SURFACE:
-			case material::Op::OUTPUT: break; // records, not values
-			default:
-				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+					break;
+				case material::Op::ATTRIBUTE:
 				{
-					args[a] = values[Argument(ir, i, a)];
+					const Attribute attribute = static_cast<Attribute>(ir.m_Immediate[i]);
+					const material::Vec4& v = attribute == Attribute::UV ? inputs.m_Uv
+						: attribute == Attribute::NORMAL                 ? inputs.m_Normal
+						: attribute == Attribute::POSITION               ? inputs.m_Position
+																		 : inputs.m_ViewDirection;
+					values[i] = MaskToType(v, type);
+					break;
 				}
+				case material::Op::TEXTURE:
+				{
+					const material::Vec4& uv = values[Argument(ir, i, 0)];
+					const RGBA8Image white{};
+					const RGBA8Image& texture = inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
+					values[i] = MaskToType(SampleTexture(texture, uv.x, uv.y), type);
+					break;
+				}
+				case material::Op::SURFACE:
+				case material::Op::OUTPUT: break; // records, not values
+				default:
+					for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+					{
+						args[a] = values[Argument(ir, i, a)];
+					}
 
-				values[i] = EvaluateOp(op, type, ir.m_Immediate[i], args, ir.m_ArgumentCount[i]);
-				break;
+					values[i] = EvaluateOp(op, type, ir.m_Immediate[i], args, ir.m_ArgumentCount[i]);
+					break;
 			}
 
 			if (op == material::Op::OUTPUT && surface)

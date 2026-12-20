@@ -76,18 +76,18 @@ namespace render
 	{
 		switch (slot)
 		{
-		case PBR_SLOT_BASE_COLOR: return material.m_BaseColorTexture;
-		case PBR_SLOT_METALLIC_ROUGHNESS: return material.m_MetallicRoughnessTexture;
-		case PBR_SLOT_NORMAL: return material.m_NormalTexture;
-		case PBR_SLOT_OCCLUSION: return material.m_OcclusionTexture;
-		case PBR_SLOT_EMISSIVE: return material.m_EmissiveTexture;
-		case PBR_SLOT_SPECULAR: return material.m_SpecularTexture;
-		case PBR_SLOT_SPECULAR_COLOR: return material.m_SpecularColorTexture;
-		case PBR_SLOT_CLEARCOAT: return material.m_ClearcoatTexture;
-		case PBR_SLOT_CLEARCOAT_ROUGHNESS: return material.m_ClearcoatRoughnessTexture;
-		case PBR_SLOT_TRANSMISSION: return material.m_TransmissionTexture;
-		case PBR_SLOT_SHEEN: return material.m_SheenTexture;
-		default: return material.m_ClearcoatNormalTexture;
+			case PBR_SLOT_BASE_COLOR: return material.m_BaseColorTexture;
+			case PBR_SLOT_METALLIC_ROUGHNESS: return material.m_MetallicRoughnessTexture;
+			case PBR_SLOT_NORMAL: return material.m_NormalTexture;
+			case PBR_SLOT_OCCLUSION: return material.m_OcclusionTexture;
+			case PBR_SLOT_EMISSIVE: return material.m_EmissiveTexture;
+			case PBR_SLOT_SPECULAR: return material.m_SpecularTexture;
+			case PBR_SLOT_SPECULAR_COLOR: return material.m_SpecularColorTexture;
+			case PBR_SLOT_CLEARCOAT: return material.m_ClearcoatTexture;
+			case PBR_SLOT_CLEARCOAT_ROUGHNESS: return material.m_ClearcoatRoughnessTexture;
+			case PBR_SLOT_TRANSMISSION: return material.m_TransmissionTexture;
+			case PBR_SLOT_SHEEN: return material.m_SheenTexture;
+			default: return material.m_ClearcoatNormalTexture;
 		}
 	}
 

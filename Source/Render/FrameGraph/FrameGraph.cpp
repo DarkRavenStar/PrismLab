@@ -650,9 +650,9 @@ namespace render
 	{
 		switch (op)
 		{
-		case render::LoadOp::LOAD: return "LOAD";
-		case render::LoadOp::CLEAR: return "CLEAR";
-		case render::LoadOp::DONT_CARE: return "DONT_CARE";
+			case render::LoadOp::LOAD: return "LOAD";
+			case render::LoadOp::CLEAR: return "CLEAR";
+			case render::LoadOp::DONT_CARE: return "DONT_CARE";
 		}
 
 		return "?";
@@ -667,10 +667,10 @@ namespace render
 	{
 		switch (type)
 		{
-		case render::FrameGraphPassType::RENDER: return "render pass";
-		case render::FrameGraphPassType::COPY: return "copy";
-		case render::FrameGraphPassType::COMPUTE: return "compute";
-		case render::FrameGraphPassType::TRANSFER: return "transfer";
+			case render::FrameGraphPassType::RENDER: return "render pass";
+			case render::FrameGraphPassType::COPY: return "copy";
+			case render::FrameGraphPassType::COMPUTE: return "compute";
+			case render::FrameGraphPassType::TRANSFER: return "transfer";
 		}
 
 		return "?";
@@ -680,9 +680,9 @@ namespace render
 	{
 		switch (hazard)
 		{
-		case render::FrameGraphHazard::READ_AFTER_WRITE: return "RAW";
-		case render::FrameGraphHazard::WRITE_AFTER_READ: return "WAR";
-		case render::FrameGraphHazard::WRITE_AFTER_WRITE: return "WAW";
+			case render::FrameGraphHazard::READ_AFTER_WRITE: return "RAW";
+			case render::FrameGraphHazard::WRITE_AFTER_READ: return "WAR";
+			case render::FrameGraphHazard::WRITE_AFTER_WRITE: return "WAW";
 		}
 
 		return "?";
@@ -706,14 +706,14 @@ namespace render
 	{
 		switch (layout)
 		{
-		case render::TextureLayout::UNDEFINED: return "undefined";
-		case render::TextureLayout::EXTERNAL: return "external";
-		case render::TextureLayout::COLOR_ATTACHMENT: return "colour attachment";
-		case render::TextureLayout::DEPTH_ATTACHMENT: return "depth attachment";
-		case render::TextureLayout::SHADER_READ: return "shader read";
-		case render::TextureLayout::STORAGE: return "storage";
-		case render::TextureLayout::TRANSFER_SOURCE: return "transfer source";
-		case render::TextureLayout::TRANSFER_DESTINATION: return "transfer destination";
+			case render::TextureLayout::UNDEFINED: return "undefined";
+			case render::TextureLayout::EXTERNAL: return "external";
+			case render::TextureLayout::COLOR_ATTACHMENT: return "colour attachment";
+			case render::TextureLayout::DEPTH_ATTACHMENT: return "depth attachment";
+			case render::TextureLayout::SHADER_READ: return "shader read";
+			case render::TextureLayout::STORAGE: return "storage";
+			case render::TextureLayout::TRANSFER_SOURCE: return "transfer source";
+			case render::TextureLayout::TRANSFER_DESTINATION: return "transfer destination";
 		}
 
 		return "?";
@@ -1582,10 +1582,10 @@ namespace
 	{
 		switch (type)
 		{
-		case render::FrameGraphPassType::RENDER: return render::FrameGraphUsage::BUFFER_READ_IN_RENDER;
-		case render::FrameGraphPassType::COMPUTE: return render::FrameGraphUsage::BUFFER_READ_IN_COMPUTE;
-		case render::FrameGraphPassType::COPY:
-		case render::FrameGraphPassType::TRANSFER: return render::FrameGraphUsage::BUFFER_READ_IN_TRANSFER;
+			case render::FrameGraphPassType::RENDER: return render::FrameGraphUsage::BUFFER_READ_IN_RENDER;
+			case render::FrameGraphPassType::COMPUTE: return render::FrameGraphUsage::BUFFER_READ_IN_COMPUTE;
+			case render::FrameGraphPassType::COPY:
+			case render::FrameGraphPassType::TRANSFER: return render::FrameGraphUsage::BUFFER_READ_IN_TRANSFER;
 		}
 
 		return render::FrameGraphUsage::BUFFER_READ_IN_COMPUTE;
@@ -1595,10 +1595,10 @@ namespace
 	{
 		switch (type)
 		{
-		case render::FrameGraphPassType::RENDER: return render::FrameGraphUsage::BUFFER_WRITE_IN_RENDER;
-		case render::FrameGraphPassType::COMPUTE: return render::FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE;
-		case render::FrameGraphPassType::COPY:
-		case render::FrameGraphPassType::TRANSFER: return render::FrameGraphUsage::BUFFER_WRITE_IN_TRANSFER;
+			case render::FrameGraphPassType::RENDER: return render::FrameGraphUsage::BUFFER_WRITE_IN_RENDER;
+			case render::FrameGraphPassType::COMPUTE: return render::FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE;
+			case render::FrameGraphPassType::COPY:
+			case render::FrameGraphPassType::TRANSFER: return render::FrameGraphUsage::BUFFER_WRITE_IN_TRANSFER;
 		}
 
 		return render::FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE;

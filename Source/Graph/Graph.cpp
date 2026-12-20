@@ -544,15 +544,15 @@ namespace
 
 		switch (static_cast<graph::GraphOp>(change.m_Op))
 		{
-		case graph::GraphOp::ADD_NODE: return isNodePayload(change.m_NewSize);
-		case graph::GraphOp::REMOVE_NODE: return isNodePayload(change.m_OldSize);
-		case graph::GraphOp::ADD_SOCKET: return change.m_NewSize == sizeof(graph::SocketRecord);
-		case graph::GraphOp::ADD_LINK: return change.m_NewSize == sizeof(graph::LinkRecord);
-		case graph::GraphOp::REMOVE_LINK: return change.m_OldSize == sizeof(graph::LinkRecord);
-		case graph::GraphOp::SET_NODE_DATA:
-			return change.m_OldSize == sizeof(graph::NodeRecord) &&
-			change.m_NewSize == sizeof(graph::NodeRecord);
-		case graph::GraphOp::COUNT: break;
+			case graph::GraphOp::ADD_NODE: return isNodePayload(change.m_NewSize);
+			case graph::GraphOp::REMOVE_NODE: return isNodePayload(change.m_OldSize);
+			case graph::GraphOp::ADD_SOCKET: return change.m_NewSize == sizeof(graph::SocketRecord);
+			case graph::GraphOp::ADD_LINK: return change.m_NewSize == sizeof(graph::LinkRecord);
+			case graph::GraphOp::REMOVE_LINK: return change.m_OldSize == sizeof(graph::LinkRecord);
+			case graph::GraphOp::SET_NODE_DATA:
+				return change.m_OldSize == sizeof(graph::NodeRecord) &&
+				change.m_NewSize == sizeof(graph::NodeRecord);
+			case graph::GraphOp::COUNT: break;
 		}
 
 		return false;
@@ -711,13 +711,13 @@ namespace
 
 		switch (static_cast<graph::GraphOp>(change.m_Op))
 		{
-		case graph::GraphOp::ADD_NODE:
-		case graph::GraphOp::REMOVE_NODE: return ApplyNodeChange(graph, history, change, isForward);
-		case graph::GraphOp::ADD_SOCKET: return ApplySocketChange(graph, history, change, isForward);
-		case graph::GraphOp::ADD_LINK:
-		case graph::GraphOp::REMOVE_LINK: return ApplyLinkChange(graph, history, change, isForward);
-		case graph::GraphOp::SET_NODE_DATA: return ApplyNodeDataChange(graph, history, change, direction);
-		case graph::GraphOp::COUNT: break;
+			case graph::GraphOp::ADD_NODE:
+			case graph::GraphOp::REMOVE_NODE: return ApplyNodeChange(graph, history, change, isForward);
+			case graph::GraphOp::ADD_SOCKET: return ApplySocketChange(graph, history, change, isForward);
+			case graph::GraphOp::ADD_LINK:
+			case graph::GraphOp::REMOVE_LINK: return ApplyLinkChange(graph, history, change, isForward);
+			case graph::GraphOp::SET_NODE_DATA: return ApplyNodeDataChange(graph, history, change, direction);
+			case graph::GraphOp::COUNT: break;
 		}
 
 		return undo::UndoError::APPLY_FAILED;
@@ -748,44 +748,53 @@ namespace
 
 		switch (op)
 		{
-		case graph::GraphOp::ADD_NODE:
-		case graph::GraphOp::REMOVE_NODE:
-		{
-			const std::span<const u8> bytes =
-				op == graph::GraphOp::ADD_NODE
-				? undo::NewBytes(history, change)
-				: undo::OldBytes(history, change);
-
-			for (size_t i = 0; i < SocketRecordCount(bytes); ++i)
+			case graph::GraphOp::ADD_NODE:
+			case graph::GraphOp::REMOVE_NODE:
 			{
+				const std::span<const u8> bytes =
+					op == graph::GraphOp::ADD_NODE
+					? undo::NewBytes(history, change)
+					: undo::OldBytes(history, change);
+
+				for (size_t i = 0; i < SocketRecordCount(bytes); ++i)
+				{
+					FreeRetiredHandle
+					(
+						graph.m_Sockets.m_Pool,
+						ReadRecord<graph::SocketRecord>(bytes, sizeof(graph::NodeRecord) + i * sizeof(graph::SocketRecord))
+							.m_Socket
+					);
+				}
+
+				FreeRetiredHandle(graph.m_Nodes.m_Pool, ReadRecord<graph::NodeRecord>(bytes, 0).m_Node);
+				break;
+			}
+			case graph::GraphOp::ADD_SOCKET:
 				FreeRetiredHandle
 				(
 					graph.m_Sockets.m_Pool,
-					ReadRecord<graph::SocketRecord>(bytes, sizeof(graph::NodeRecord) + i * sizeof(graph::SocketRecord)).m_Socket
+					ReadRecord<graph::SocketRecord>(undo::NewBytes(history, change), 0).m_Socket
 				);
-			}
 
-			FreeRetiredHandle(graph.m_Nodes.m_Pool, ReadRecord<graph::NodeRecord>(bytes, 0).m_Node);
-			break;
-		}
-		case graph::GraphOp::ADD_SOCKET:
-			FreeRetiredHandle
-			(
-				graph.m_Sockets.m_Pool,
-				ReadRecord<graph::SocketRecord>(undo::NewBytes(history, change), 0).m_Socket
-			);
+				break;
+			case graph::GraphOp::ADD_LINK:
+				FreeRetiredHandle
+				(
+					graph.m_Links.m_Pool,
+					ReadRecord<graph::LinkRecord>(undo::NewBytes(history, change), 0).m_Link
+				);
 
-			break;
-		case graph::GraphOp::ADD_LINK:
-			FreeRetiredHandle(graph.m_Links.m_Pool, ReadRecord<graph::LinkRecord>(undo::NewBytes(history, change), 0).m_Link);
+				break;
+			case graph::GraphOp::REMOVE_LINK:
+				FreeRetiredHandle
+				(
+					graph.m_Links.m_Pool,
+					ReadRecord<graph::LinkRecord>(undo::OldBytes(history, change), 0).m_Link
+				);
 
-			break;
-		case graph::GraphOp::REMOVE_LINK:
-			FreeRetiredHandle(graph.m_Links.m_Pool, ReadRecord<graph::LinkRecord>(undo::OldBytes(history, change), 0).m_Link);
-
-			break;
-		case graph::GraphOp::SET_NODE_DATA:
-		case graph::GraphOp::COUNT: break;
+				break;
+			case graph::GraphOp::SET_NODE_DATA:
+			case graph::GraphOp::COUNT: break;
 		}
 	}
 
@@ -1046,10 +1055,10 @@ namespace
 	{
 		switch (error)
 		{
-		case undo::UndoError::NONE: return graph::Error::NONE;
-		case undo::UndoError::NOTHING_TO_UNDO: return graph::Error::NOTHING_TO_UNDO;
-		case undo::UndoError::NOTHING_TO_REDO: return graph::Error::NOTHING_TO_REDO;
-		default: return graph::Error::INVALID_ARGUMENT;
+			case undo::UndoError::NONE: return graph::Error::NONE;
+			case undo::UndoError::NOTHING_TO_UNDO: return graph::Error::NOTHING_TO_UNDO;
+			case undo::UndoError::NOTHING_TO_REDO: return graph::Error::NOTHING_TO_REDO;
+			default: return graph::Error::INVALID_ARGUMENT;
 		}
 	}
 } // namespace
