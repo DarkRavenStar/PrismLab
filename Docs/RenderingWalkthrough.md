@@ -434,8 +434,8 @@ What happens next depends on who asked for the frame.
   The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L1364)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
-  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L1788) takes the target's `VkImageView` ([`GetVulkanTextureView`](../Source/Render/Vulkan/VulkanPresentation.h#L38)) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L1840).
-  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1118) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1591) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1609).
+  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L1795) takes the target's `VkImageView` ([`GetVulkanTextureView`](../Source/Render/Vulkan/VulkanPresentation.h#L38)) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L1847).
+  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1125) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1598) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1616).
 - **Editor with an SDL renderer.**
   [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L545) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L195)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L274)).
   SDL then draws that texture and presents the window.

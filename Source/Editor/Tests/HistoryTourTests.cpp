@@ -99,6 +99,11 @@ namespace
 	constexpr u32 STARTUP_RUN_FRAMES = 3;
 	// a link index far past the links of the documents of these tests
 	constexpr u32 MISSING_LINK = 1000;
+	// how far past the last node of a document the node numbers that no longer exist start
+	constexpr u32 MISSING_NODE_OFFSET = 5;
+	// a socket number no node has, put into the Inspector's list to tell a list that was kept from one that was computed again
+	constexpr u32 RESETTABLE_MARKER = 100000;
+	constexpr u32 SCRATCH_SERIAL = 3; // the document serial of the Inspector's list tests
 	// the values of StressPanel::m_DisplayMode (the panel has no enum for them)
 	constexpr i32 STRESS_DISPLAY_MAP = 0;
 	constexpr i32 STRESS_DISPLAY_3D = 1;
@@ -520,6 +525,118 @@ TEST_CASE("AnAddedLinkToASocketThatIsGoneIsRefusedWithAWarning")
 		CHECK(workspace->m_Document->View().m_Links.empty());
 		REQUIRE(workspace->m_Log.size() == 1);
 		CHECK(workspace->m_Log[0].m_Level == editor::LogLevel::WARN);
+	}
+}
+
+// The old code called SetActiveNode with the missing node before it looked at the view: the document cleared the active flag of
+// every node and recorded a step (a revision) for it.
+TEST_CASE("ANewActiveNodeThatDoesNotExistChangesNothingAndRecordsNoStep")
+{
+	for (bool useGraph : BACKENDS)
+	{
+		std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		workspace->m_Document = editor::MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(workspace->m_Document != nullptr);
+		editor::IDocument& document = *workspace->m_Document;
+		const u32 value = TypeIndex(document, "Value");
+		REQUIRE(value != ui::INVALID_INDEX);
+		const u32 first = document.AddNode(value, { .x = 0.0f, .y = 0.0f });
+		const u32 second = document.AddNode(value, { .x = 300.0f, .y = 0.0f });
+		document.SetActiveNode(first);
+		REQUIRE((document.View().m_Nodes[first].m_Flags & ui::NODE_ACTIVE) != 0);
+		const u32 revisionBefore = document.Revision();
+		const u32 missingNode = static_cast<u32>(document.View().m_Nodes.size()) + MISSING_NODE_OFFSET;
+
+		editor::ApplyNewActiveNode(*workspace, missingNode);
+		CHECK(document.Revision() == revisionBefore);
+		CHECK((document.View().m_Nodes[first].m_Flags & ui::NODE_ACTIVE) != 0);
+		CHECK(workspace->m_Log.empty());
+
+		// a node that exists becomes the active one, and the log says which
+		editor::ApplyNewActiveNode(*workspace, second);
+		CHECK(document.Revision() != revisionBefore);
+		CHECK((document.View().m_Nodes[second].m_Flags & ui::NODE_ACTIVE) != 0);
+		CHECK((document.View().m_Nodes[first].m_Flags & ui::NODE_ACTIVE) == 0);
+		REQUIRE(workspace->m_Log.size() == 1);
+		CHECK(workspace->m_Log[0].m_Text.find("Preview shows ") == 0);
+	}
+}
+
+namespace
+{
+	// True when the marker the test put into the Inspector's resettable list is still there: the list was not computed again.
+	bool HasResettableMarker(const editor::PanelScratch& scratch)
+	{
+		return std::find(scratch.m_ResettableInputs.begin(), scratch.m_ResettableInputs.end(), RESETTABLE_MARKER) !=
+			scratch.m_ResettableInputs.end();
+	}
+
+	// A document of the empty scene with two Value nodes (node 0 and node 1); the same steps give the same revision.
+	std::unique_ptr<editor::IDocument> MakeTwoValueNodes(bool useGraph)
+	{
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 value = TypeIndex(*document, "Value");
+		REQUIRE(value != ui::INVALID_INDEX);
+		document->AddNode(value, { .x = 0.0f, .y = 0.0f });
+		document->AddNode(value, { .x = 300.0f, .y = 0.0f });
+
+		return document;
+	}
+} // namespace
+
+// Without the key (document, revision, node) the lists are either computed every frame or never again after an edit.
+TEST_CASE("TheInspectorKeepsItsResettableListsUntilTheDocumentTheRevisionOrTheNodeChanges")
+{
+	for (bool useGraph : BACKENDS)
+	{
+		const std::unique_ptr<editor::IDocument> document = MakeTwoValueNodes(useGraph);
+		editor::PanelScratch scratch;
+		editor::RefreshResettableInputs(*document, SCRATCH_SERIAL, document->View(), 0, scratch);
+		REQUIRE(scratch.m_HasResettableInputs);
+		CHECK(!HasResettableMarker(scratch));
+
+		// the same key: the lists of the last call stay (a marker added to them is still there)
+		scratch.m_ResettableInputs.push_back(RESETTABLE_MARKER);
+		scratch.m_SocketsToReset.push_back(RESETTABLE_MARKER);
+		editor::RefreshResettableInputs(*document, SCRATCH_SERIAL, document->View(), 0, scratch);
+		CHECK(HasResettableMarker(scratch));
+		CHECK(scratch.m_SocketsToReset.empty());
+
+		// another node
+		editor::RefreshResettableInputs(*document, SCRATCH_SERIAL, document->View(), 1, scratch);
+		CHECK(!HasResettableMarker(scratch));
+
+		// another document serial
+		scratch.m_ResettableInputs.push_back(RESETTABLE_MARKER);
+		editor::RefreshResettableInputs(*document, SCRATCH_SERIAL + 1, document->View(), 1, scratch);
+		CHECK(!HasResettableMarker(scratch));
+
+		// an edit moves the revision
+		scratch.m_ResettableInputs.push_back(RESETTABLE_MARKER);
+		const u32 revisionBefore = document->Revision();
+		document->SetActiveNode(0);
+		REQUIRE(document->Revision() != revisionBefore);
+		editor::RefreshResettableInputs(*document, SCRATCH_SERIAL + 1, document->View(), 1, scratch);
+		CHECK(!HasResettableMarker(scratch));
+	}
+}
+
+// A document swapped in without a serial bump, with the same revision and node, must not reuse the lists of the old one.
+TEST_CASE("TheInspectorComputesItsResettableListsAgainForAnotherDocumentAtTheSameRevision")
+{
+	for (bool useGraph : BACKENDS)
+	{
+		const std::unique_ptr<editor::IDocument> before = MakeTwoValueNodes(useGraph);
+		const std::unique_ptr<editor::IDocument> after = MakeTwoValueNodes(useGraph);
+		REQUIRE(before->Revision() == after->Revision());
+		editor::PanelScratch scratch;
+		editor::RefreshResettableInputs(*before, SCRATCH_SERIAL, before->View(), 0, scratch);
+		scratch.m_ResettableInputs.push_back(RESETTABLE_MARKER);
+
+		editor::RefreshResettableInputs(*after, SCRATCH_SERIAL, after->View(), 0, scratch);
+		CHECK(!HasResettableMarker(scratch));
+		CHECK(scratch.m_ResettableDocument == after.get());
 	}
 }
 

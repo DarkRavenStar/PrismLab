@@ -1941,37 +1941,6 @@ namespace
 		ImGui::PopID();
 	}
 
-	// The Inspector's per-frame lists for `node`, in the workspace's reused scratch: which inputs are linked, which can be reset.
-	void RefreshResettableInputs(
-		const editor::IDocument& document,
-		u32 documentSerial,
-		const ui::GraphView& view,
-		u32 node,
-		editor::PanelScratch& scratch
-	)
-	{
-		// Every edit, undo and redo moves the revision, and a replaced document moves the serial.
-		// The address too: a document swapped in without a serial bump (a test helper) must not reuse the lists.
-		const bool isSameDocument =
-			scratch.m_ResettableDocumentSerial == documentSerial && scratch.m_ResettableDocument == &document;
-		const bool isSameRevision = scratch.m_ResettableRevision == document.Revision();
-		const bool isSameNode = scratch.m_ResettableNode == node;
-		const bool isCached = scratch.m_HasResettableInputs && isSameDocument && isSameRevision && isSameNode;
-
-		if (!isCached)
-		{
-			editor::FindLinkedInputs(view, node, scratch.m_LinkedInputs);
-			FindResettableInputs(document, view, node, scratch.m_LinkedInputs, scratch.m_ResettableInputs);
-			scratch.m_HasResettableInputs = true;
-			scratch.m_ResettableDocumentSerial = documentSerial;
-			scratch.m_ResettableDocument = &document;
-			scratch.m_ResettableRevision = document.Revision();
-			scratch.m_ResettableNode = node;
-		}
-
-		scratch.m_SocketsToReset.clear();
-	}
-
 	static void DrawInspectorEmptyState()
 	{
 		ImGui::Spacing();
@@ -2663,17 +2632,7 @@ namespace
 
 		if (events.m_NewActiveNode != ui::INVALID_INDEX)
 		{
-			// A fresh view: the edits above changed the document, so the view of the draw may be gone.
-			// A node index that no longer exists is dropped before it reaches the document, where an
-			// out-of-range index would only clear the active flag.
-			const ui::GraphView view = document.View();
-
-			if (events.m_NewActiveNode < view.m_Nodes.size())
-			{
-				document.SetActiveNode(events.m_NewActiveNode);
-				const char* const activeTitle = document.View().m_Nodes[events.m_NewActiveNode].m_Title;
-				editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Preview shows %s", activeTitle);
-			}
+			editor::ApplyNewActiveNode(workspace, events.m_NewActiveNode);
 		}
 
 		ApplyRequestedCommands(workspace, events);
@@ -4764,6 +4723,54 @@ namespace editor
 
 			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Connected %s -> %s", fromName, toName);
 		}
+	}
+
+	void RefreshResettableInputs(
+		const editor::IDocument& document,
+		u32 documentSerial,
+		const ui::GraphView& view,
+		u32 node,
+		editor::PanelScratch& scratch
+	)
+	{
+		// Every edit, undo and redo moves the revision, and a replaced document moves the serial.
+		// The address too: a document swapped in without a serial bump (a test helper) must not reuse the lists.
+		const bool isSameDocument =
+			scratch.m_ResettableDocumentSerial == documentSerial && scratch.m_ResettableDocument == &document;
+		const bool isSameRevision = scratch.m_ResettableRevision == document.Revision();
+		const bool isSameNode = scratch.m_ResettableNode == node;
+		const bool isCached = scratch.m_HasResettableInputs && isSameDocument && isSameRevision && isSameNode;
+
+		if (!isCached)
+		{
+			editor::FindLinkedInputs(view, node, scratch.m_LinkedInputs);
+			editor::FindResettableInputs(document, view, node, scratch.m_LinkedInputs, scratch.m_ResettableInputs);
+			scratch.m_HasResettableInputs = true;
+			scratch.m_ResettableDocumentSerial = documentSerial;
+			scratch.m_ResettableDocument = &document;
+			scratch.m_ResettableRevision = document.Revision();
+			scratch.m_ResettableNode = node;
+		}
+
+		scratch.m_SocketsToReset.clear();
+	}
+
+	void ApplyNewActiveNode(editor::Workspace& workspace, u32 node)
+	{
+		editor::IDocument& document = *workspace.m_Document;
+		// A fresh view: the edits before it changed the document, so the view of the draw may be gone.
+		// A node index that no longer exists is dropped before it reaches the document, where an
+		// out-of-range index would only clear the active flag (and record an undo step for it).
+		const ui::GraphView view = document.View();
+
+		if (node >= view.m_Nodes.size())
+		{
+			return;
+		}
+
+		document.SetActiveNode(node);
+		const char* const activeTitle = document.View().m_Nodes[node].m_Title;
+		editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Preview shows %s", activeTitle);
 	}
 
 	void ApplyNodeMove(editor::Workspace& workspace, const ui::CanvasEvents& events)

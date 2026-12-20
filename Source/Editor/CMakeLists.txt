@@ -136,6 +136,15 @@ elseif(NOT ANDROID)
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--size expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--size;800"
                      -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    # --size values the parser must refuse before a window exists: past the largest window (16384), a number that does not fit an
+    # int (4294968576 is 2^32 + 1280, which a wrapping read takes for 1280), zero, a negative number, trailing text and a missing
+    # width. The "=" form carries the negative number: a separate "-5x3" would read as a flag.
+    foreach(badSize 16385x720 720x16385 4294968576x720 0x0 -5x3 1280x720y x720)
+        add_test(NAME prismlab_editor_bad_size_${badSize}_exits_2
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--size expects WIDTHxHEIGHT of 1 to 16384"
+                         "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--size=${badSize}"
+                         -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    endforeach()
     add_test(NAME prismlab_editor_bad_cull_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--cull expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--cull;fast"
@@ -178,6 +187,7 @@ endif()
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
         Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/FrameGraphPanelTests.cpp Tests/UIScaleTests.cpp Tests/PreRotationTests.cpp Tests/FrameCapturePixelsTests.cpp Tests/PanelCoverageTests.cpp Tests/MemorySoakTests.cpp
+        Tests/RetiredDescriptorAgeTests.cpp
         LIBS prismlab::editor)
     set_tests_properties(prismlab_editor_document_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED: a save-block check that cannot run (root)
     # Its own executable because it replaces the global operator new: what a drag frame's recompile and node read take from the heap.

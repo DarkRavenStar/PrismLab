@@ -3013,6 +3013,32 @@ TEST_CASE("ResetSocketsToDefaultResetsOnlyUnlinkedChangedInputsInOneStepInBothDo
 	}
 }
 
+TEST_CASE("AResetOfAnUnknownSocketOrWithoutADeclarationChangesNothingAndRecordsNoStep")
+{
+	MathNodes nodes = MakeMathNodes(true);
+	auto* graphDocument = dynamic_cast<editor::GraphDocument*>(nodes.m_Document.get());
+	REQUIRE(graphDocument != nullptr);
+	editor::DocumentTables* const tables = const_cast<editor::DocumentTables*>(&graphDocument->Tables());
+	const u32 changed = InputAt(*nodes.m_Document, nodes.m_First, 0);
+	nodes.m_Document->SetSocketValue(changed, 0.9f);
+	nodes.m_Document->EndCoalescing();
+	const u32 stepsBefore = nodes.m_Document->History()->m_Current;
+	const u32 unknownSocket = static_cast<u32>(nodes.m_Document->View().m_Sockets.size()) + 100;
+
+	const editor::SocketReset invalidResets[] =
+	{
+		{ .m_Socket = unknownSocket, .m_Declaration = nullptr },
+		{ .m_Socket = changed, .m_Declaration = nullptr },
+	};
+
+	editor::ResetSocketsToDefault(*tables, invalidResets);
+	editor::ResetSocketComponent(*tables, invalidResets[0], 0);
+	editor::ResetSocketComponent(*tables, invalidResets[1], 0);
+
+	CHECK(nodes.m_Document->History()->m_Current == stepsBefore);
+	CHECK(nodes.m_Document->View().m_Sockets[changed].m_Value == doctest::Approx(0.9f));
+}
+
 TEST_CASE("FindResettableSocketsMatchesCanResetSocketForEverySocket")
 {
 	for (const bool useGraph : { false, true })

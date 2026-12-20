@@ -26,6 +26,7 @@ namespace
 
 	constexpr graph::SocketTypeID ONE_FLOAT[] = { FLOAT };
 	constexpr graph::SocketTypeID TWO_FLOATS[] = { FLOAT, FLOAT };
+	constexpr graph::SocketTypeID THREE_FLOATS[] = { FLOAT, FLOAT, FLOAT };
 
 	graph::TypeRules MakeTypeRules(bool oneLinkPerInput = true)
 	{
@@ -544,6 +545,70 @@ TEST_CASE("NodeEditsOfDifferentSizesUndoAndRedoWithTheirOwnSockets")
 	REQUIRE(graph::Redo(g) == graph::Error::NONE);
 	CHECK(graph::NodeCount(g) == 0);
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
+}
+
+// The sockets of a revived node are appended after the previous one without walking the list. A wrong tail leaves a socket
+// out of the node's list, which a snapshot (the rows in slot order) cannot see: FindSocket walks that list, so every input
+// and output of a node with five sockets must be found again, with its link, after undo and again after redo and undo.
+TEST_CASE("AnUndoneNodeRemovalKeepsEverySocketOfAWideNodeInItsList")
+{
+	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
+	const graph::NodeHandle first = AddMath(g, 1);
+	const graph::NodeHandle second = AddMath(g, 2);
+	const graph::NodeHandle consumer = AddMath(g, 3);
+	graph::NodeHandle wide;
+	const graph::NodeDesc wideDesc =
+	{
+		.m_Type = 4,
+		.m_InputTypes = THREE_FLOATS,
+		.m_OutputTypes = TWO_FLOATS,
+	};
+
+	REQUIRE(graph::AddNode(g, wideDesc, &wide) == graph::Error::NONE);
+	REQUIRE(graph::AddLink(g, Out(g, first), In(g, wide, 0), nullptr) == graph::Error::NONE);
+	REQUIRE(graph::AddLink(g, Out(g, second), In(g, wide, 2), nullptr) == graph::Error::NONE);
+	REQUIRE(graph::AddLink(g, Out(g, wide, 0), In(g, consumer, 0), nullptr) == graph::Error::NONE);
+	REQUIRE(graph::AddLink(g, Out(g, wide, 1), In(g, consumer, 1), nullptr) == graph::Error::NONE);
+	const graph::SocketHandle inputs[] = { In(g, wide, 0), In(g, wide, 1), In(g, wide, 2) };
+	const graph::SocketHandle outputs[] = { Out(g, wide, 0), Out(g, wide, 1) };
+
+	for (const graph::SocketHandle socket : inputs)
+	{
+		REQUIRE(socket != graph::SocketHandle{});
+	}
+
+	for (const graph::SocketHandle socket : outputs)
+	{
+		REQUIRE(socket != graph::SocketHandle{});
+	}
+
+	const Snapshot linked = Take(g);
+	REQUIRE(linked.links.size() == 4);
+	REQUIRE(graph::RemoveNode(g, wide) == graph::Error::NONE);
+	CHECK(graph::LinkCount(g) == 0);
+
+	for (int round = 0; round < 2; ++round)
+	{
+		REQUIRE(graph::Undo(g) == graph::Error::NONE);
+		CHECK(Same(Take(g), linked));
+
+		for (u32 slot = 0; slot < 3; ++slot)
+		{
+			CHECK(In(g, wide, slot) == inputs[slot]);
+		}
+
+		for (u32 slot = 0; slot < 2; ++slot)
+		{
+			CHECK(Out(g, wide, slot) == outputs[slot]);
+		}
+
+		CHECK(graph::Validate(g, nullptr, 0) == 0);
+
+		// redo removes the node again, so the second round revives it a second time
+		REQUIRE(graph::Redo(g) == graph::Error::NONE);
+		CHECK(graph::LinkCount(g) == 0);
+	}
 }
 
 // Version-counter test: no structural change means no rebuild (TopologicalOrderRebuildCount stays), a data edit bumps only

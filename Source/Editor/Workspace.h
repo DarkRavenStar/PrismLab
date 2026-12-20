@@ -418,6 +418,23 @@ namespace editor
 	// with its socket types.
 	void ApplyAddedLinks(Workspace& workspace, const ui::CanvasEvents& events);
 
+	// Makes `node` the active (previewed) node of the open document and logs it. A node number the document does not have is
+	// dropped: nothing changes, no undo step is recorded and nothing is logged. Public for the tests.
+	void ApplyNewActiveNode(Workspace& workspace, u32 node);
+
+	// The Inspector's per-frame lists for `node`, in the workspace's reused scratch: which inputs are linked
+	// (m_LinkedInputs), which can be reset (m_ResettableInputs). The lists of the last call are kept while the document
+	// (its serial and address), its revision and the node stay the same; any change of the four computes them again. Also
+	// empties m_SocketsToReset. `node` must be a node of `view`. Public for the tests.
+	void RefreshResettableInputs
+	(
+		const IDocument& document,
+		u32 documentSerial,
+		const ui::GraphView& view,
+		u32 node,
+		PanelScratch& scratch
+	);
+
 	// The commands of the command palette as shortcut rows: area and action are the two halves of the name "Area: Action",
 	// the keys are "" for a command without a shortcut.
 	std::vector<ShortcutRow> CommandShortcutRows();

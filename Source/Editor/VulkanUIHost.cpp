@@ -17,6 +17,7 @@
 
 #include "Core/Assert.h"
 #include "Core/Log.h"
+#include "Editor/RetiredDescriptorAge.h"
 
 namespace
 {
@@ -199,8 +200,14 @@ namespace
 		for (u32 index = 0; index < retiredCount; ++index)
 		{
 			const editor::VulkanRetiredDescriptor retired = host.m_RetiredDescriptors[index];
-			const u64 safeSubmitCount = retired.m_SubmitCountWhenRetired + editor::VULKAN_UI_FRAMES_IN_FLIGHT;
-			const bool isStillInFlight = !isWaitingForDevice && host.m_SubmitCount <= safeSubmitCount;
+			const bool isOldEnough = editor::IsRetiredDescriptorFree
+			(
+				retired.m_SubmitCountWhenRetired,
+				host.m_SubmitCount,
+				editor::VULKAN_UI_FRAMES_IN_FLIGHT
+			);
+
+			const bool isStillInFlight = !isWaitingForDevice && !isOldEnough;
 
 			if (isStillInFlight)
 			{

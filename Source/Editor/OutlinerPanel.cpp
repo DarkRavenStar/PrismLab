@@ -359,6 +359,31 @@ namespace
 		}
 	}
 
+	// Copies the dragged node out of a drop payload. False when the payload is not exactly one NodeHandle, so a payload of
+	// the same type name from elsewhere cannot make the copy read past its data.
+	// Call between BeginDragDropTarget and EndDragDropTarget; true when a node was dropped.
+	bool AcceptDraggedNode(scene::NodeHandle& dragged)
+	{
+		const ImGuiPayload* const payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE);
+
+		if (payload == nullptr)
+		{
+			return false;
+		}
+
+		const bool isRightSize = payload->DataSize == static_cast<int>(sizeof(scene::NodeHandle));
+		const bool hasData = payload->Data != nullptr;
+
+		if (!isRightSize || !hasData)
+		{
+			return false;
+		}
+
+		std::memcpy(&dragged, payload->Data, sizeof(dragged));
+
+		return true;
+	}
+
 	void DrawRowDragDrop(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line, scene::NodeHandle node)
 	{
 		scene::SceneTables& sceneTables = panel.m_Scene;
@@ -389,12 +414,12 @@ namespace
 
 		if (isDragTarget)
 		{
-			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE))
+			scene::NodeHandle dragged;
+
+			// OutlinerReparent already shows the result in the status line.
+			if (AcceptDraggedNode(dragged))
 			{
-				scene::NodeHandle dragged;
-				std::memcpy(&dragged, payload->Data, sizeof(dragged));
-				const scene::SceneResult result = editor::OutlinerReparent(panel, dragged, node);
-				SetStatus(panel, ResultText(result));
+				editor::OutlinerReparent(panel, dragged, node);
 			}
 
 			ImGui::EndDragDropTarget();
@@ -1139,10 +1164,10 @@ namespace editor
 
 			if (ImGui::BeginDragDropTarget())
 			{
-				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE))
+				scene::NodeHandle dragged;
+
+				if (AcceptDraggedNode(dragged))
 				{
-					scene::NodeHandle dragged;
-					std::memcpy(&dragged, payload->Data, sizeof(dragged));
 					editor::OutlinerReparent(panel, dragged, {});
 				}
 

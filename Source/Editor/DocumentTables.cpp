@@ -26,6 +26,16 @@ namespace
 	{
 		return static_cast<graph::SocketTypeID>(row.m_Type);
 	}
+
+	// A reset names a view socket and the declaration its default comes from; the callers check CanResetSocket first, but a
+	// stale index or a missing declaration must skip the row instead of reading outside the tables.
+	bool IsValidSocketReset(const editor::DocumentTables& tables, const editor::SocketReset& reset)
+	{
+		const bool isSocketKnown = reset.m_Socket < tables.m_View.m_SocketHandles.size();
+		const bool hasDeclaration = reset.m_Declaration != nullptr;
+
+		return isSocketKnown && hasDeclaration;
+	}
 } // namespace
 
 namespace
@@ -1398,10 +1408,31 @@ namespace editor
 		}
 
 		EnsureView(tables);
+		std::vector<u32> viewSockets;
+		viewSockets.reserve(resets.size());
+
+		for (const SocketReset& reset : resets)
+		{
+			if (IsValidSocketReset(tables, reset))
+			{
+				viewSockets.push_back(reset.m_Socket);
+			}
+		}
+
+		if (viewSockets.empty())
+		{
+			return;
+		}
+
 		undo::BeginStep(tables.m_Graph.m_History, "Reset to default");
 
 		for (const SocketReset& reset : resets)
 		{
+			if (!IsValidSocketReset(tables, reset))
+			{
+				continue;
+			}
+
 			const u32 slot = tables.m_View.m_SocketHandles[reset.m_Socket].m_Index;
 			const ui::SocketRow before = tables.m_Sidecar.m_Sockets[slot];
 			ApplyDefaultValue(*reset.m_Declaration, tables.m_Sidecar.m_Sockets[slot]);
@@ -1409,20 +1440,18 @@ namespace editor
 		}
 
 		EndEditStep(tables);
-		std::vector<u32> viewSockets;
-		viewSockets.reserve(resets.size());
-
-		for (const SocketReset& reset : resets)
-		{
-			viewSockets.push_back(reset.m_Socket);
-		}
-
 		BumpValueRevision(tables, viewSockets);
 	}
 
 	void ResetSocketComponent(DocumentTables& tables, const SocketReset& reset, u32 component)
 	{
 		EnsureView(tables);
+
+		if (!IsValidSocketReset(tables, reset))
+		{
+			return;
+		}
+
 		const u32 slot = tables.m_View.m_SocketHandles[reset.m_Socket].m_Index;
 		const ui::SocketRow before = tables.m_Sidecar.m_Sockets[slot];
 		undo::BeginStep(tables.m_Graph.m_History, "Reset to default");

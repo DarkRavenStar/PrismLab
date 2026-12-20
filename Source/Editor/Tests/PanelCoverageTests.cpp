@@ -483,6 +483,28 @@ TEST_CASE("LogShowsTheLinesOfWhatTheEditorDid")
 	CHECK(Contains(text, "WARN"));
 }
 
+// A text with line breaks (a shader failure) must take one row of the Log, or the clipper's row height is wrong: the row shows
+// the first line and a hint, the whole text is only the tooltip. The old row drew the whole text, so its later lines were
+// drawn too.
+TEST_CASE("LogDrawsOnlyTheFirstLineOfAMultiLineEntryAndHintsTheRest")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const char* const hint = "[more lines: hover]";
+	ed::LogToWorkspace(*workspace, ed::LogLevel::INFO, "%s", "a one line entry of the test");
+	const std::string oneLineText = ReadEditorText(*workspace, "Log");
+	CHECK(Contains(oneLineText, "a one line entry of the test"));
+	CHECK(!Contains(oneLineText, hint));
+
+	const char* const multiLineText = "shader failed in the first line\nsecond line of the compiler output";
+	ed::LogToWorkspace(*workspace, ed::LogLevel::ERR, "%s", multiLineText);
+	const std::string text = ReadEditorText(*workspace, "Log");
+	CHECK(Contains(text, "shader failed in the first line"));
+	CHECK(Contains(text, hint));
+	CHECK(!Contains(text, "second line of the compiler output"));
+}
+
 // ---- the Outliner row context menu and the drop on the empty area -------------------------------------------
 
 namespace

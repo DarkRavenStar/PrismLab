@@ -4,7 +4,10 @@
 // trips (every field kind), rows diffs, the history panel rows, the release hook, pruning, and the saved form
 // (UndoFile.h).
 
+#include <chrono>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <span>
 #include <string>
@@ -182,6 +185,43 @@ namespace
 	{
 		return a.size() == b.size() &&
 			std::memcmp(a.data(), b.data(), a.size() * sizeof(DragRow)) == 0;
+	}
+
+	// Overlapping patches of one drag: patch k writes OVERLAP_PATCH_BYTES bytes from byte k, so each reaches one byte past the
+	// one before it and is recorded as one patch over everything it touches.
+	constexpr u32 OVERLAP_PATCH_BYTES = 8;
+	constexpr u32 LARGEST_OVERLAP_PATCH_COUNT = 1000;
+	constexpr u64 OVERLAP_DRAG_KEY = 11;
+	constexpr u32 NONZERO_BYTE_VALUE_COUNT = 255; // the values 1 to 255: a written byte always differs from the zero start
+
+	struct OverlapBuffer
+	{
+		u8 m_Bytes[LARGEST_OVERLAP_PATCH_COUNT + OVERLAP_PATCH_BYTES] = {};
+	};
+
+	// One frame of the drag: writes `value` over bytes [first, first + OVERLAP_PATCH_BYTES) and records that patch.
+	void WriteOverlapPatch(undo::UndoHistory& history, OverlapBuffer& buffer, u32 first, u8 value)
+	{
+		undo::BeginStep(history, "Drag", OVERLAP_DRAG_KEY);
+		undo::ChangeDesc desc;
+		desc.m_Domain = &undo::OBJECT_FIELDS;
+		desc.m_Offset = static_cast<u32>(offsetof(OverlapBuffer, m_Bytes)) + first;
+		desc.m_Path = "m_Bytes";
+		u8 before[OVERLAP_PATCH_BYTES];
+		std::memcpy(before, buffer.m_Bytes + first, OVERLAP_PATCH_BYTES);
+		std::memset(buffer.m_Bytes + first, value, OVERLAP_PATCH_BYTES);
+		undo::RecordChange(history, desc, { before, OVERLAP_PATCH_BYTES }, { buffer.m_Bytes + first, OVERLAP_PATCH_BYTES });
+
+		undo::EndStep(history);
+	}
+
+	// `count` frames that each write a non-zero value one byte further along.
+	void WriteOverlapPatches(undo::UndoHistory& history, OverlapBuffer& buffer, u32 count)
+	{
+		for (u32 k = 0; k < count; ++k)
+		{
+			WriteOverlapPatch(history, buffer, k, static_cast<u8>(k % NONZERO_BYTE_VALUE_COUNT + 1));
+		}
 	}
 
 	// Sets the first byte of the first row and records the difference as a change of operation `op`.
@@ -2512,4 +2552,86 @@ TEST_CASE("ASecondRefusalDuringARedoRollbackIsReported")
 
 	CHECK(undo::Redo(history, bindings) == undo::UndoError::ROLLBACK_FAILED);
 	CHECK(history.m_Current == undo::ROOT_STEP);
+}
+
+// Every frame of the drag reaches one byte past the patch before it, so each is recorded as one patch over all it touches:
+// one change per frame, and undo and redo still restore the bytes exactly.
+TEST_CASE("OverlappingPatchesOfOneDragUndoAndRedoExactly")
+{
+	for (const u32 count : { 1u, 10u, 100u })
+	{
+		undo::UndoHistory history = undo::CreateHistory();
+		OverlapBuffer buffer;
+		const OverlapBuffer untouched = buffer;
+		const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, buffer) };
+		WriteOverlapPatches(history, buffer, count);
+		const OverlapBuffer written = buffer;
+		CHECK(undo::StepCount(history) == 2);
+		CHECK(history.m_Changes.size() == count);
+		REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+		CHECK(std::memcmp(&buffer, &untouched, sizeof(buffer)) == 0);
+		REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+		CHECK(std::memcmp(&buffer, &written, sizeof(buffer)) == 0);
+	}
+}
+
+// What one frame of a long drag costs when its patches overlap (the scan over the step's changes), and what the check that
+// drops a drag ending on its start costs (a scan of the step's changes for every byte). The numbers are printed; with
+// PRISMLAB_TIMING_CHECKS=1 in an optimised build the largest case also runs (1000 frames) and a generous limit applies.
+TEST_CASE("OverlappingPatchesOfOneDragCostPerRecordAndPerDropCheck")
+{
+#ifdef NDEBUG
+	const char* const timingChecks = std::getenv("PRISMLAB_TIMING_CHECKS");
+	const bool isTimingCompared = timingChecks != nullptr && std::strcmp(timingChecks, "1") == 0;
+#else
+	const bool isTimingCompared = false;
+#endif
+	// Generous: a machine under load must not flip the result; the printed numbers are the measurement.
+	constexpr f64 LIMIT_MICROSECONDS_PER_RECORD = 1000.0;
+	constexpr f64 LIMIT_DROP_CHECK_MILLISECONDS = 10000.0;
+	constexpr f64 MICROSECONDS_PER_MILLISECOND = 1000.0;
+	std::vector<u32> counts = { 1, 10, 100 };
+
+	if (isTimingCompared)
+	{
+		counts.push_back(LARGEST_OVERLAP_PATCH_COUNT);
+	}
+
+	for (const u32 count : counts)
+	{
+		undo::UndoHistory history = undo::CreateHistory();
+		OverlapBuffer buffer;
+		const OverlapBuffer untouched = buffer;
+		const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, buffer) };
+		std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+		WriteOverlapPatches(history, buffer, count);
+		const f64 recordMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - start).count();
+
+		// Writing zeros back fits inside the last patch, so it merges in place and leaves the drag ending on its start.
+		for (u32 k = 0; k < count; ++k)
+		{
+			WriteOverlapPatch(history, buffer, k, 0);
+		}
+
+		start = std::chrono::steady_clock::now();
+		const bool isDropped = undo::DropUnchangedStep(history, bindings);
+		const f64 dropMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - start).count();
+		CHECK(isDropped);
+		CHECK(undo::StepCount(history) == 1);
+		CHECK(std::memcmp(&buffer, &untouched, sizeof(buffer)) == 0);
+		std::printf
+		(
+			"undo overlapping patches: %5u frames | record %10.4f ms = %9.3f us each | drop check %10.4f ms\n",
+			count,
+			recordMs,
+			recordMs * MICROSECONDS_PER_MILLISECOND / count,
+			dropMs
+		);
+
+		if (isTimingCompared)
+		{
+			CHECK(recordMs * MICROSECONDS_PER_MILLISECOND / count < LIMIT_MICROSECONDS_PER_RECORD);
+			CHECK(dropMs < LIMIT_DROP_CHECK_MILLISECONDS);
+		}
+	}
 }
