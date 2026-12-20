@@ -1,12 +1,10 @@
 // Source/Render/Vulkan/VulkanDriverWorkarounds.h
 // Known driver bugs the Vulkan backend steps around, decided once per device from its identity, as a pure function so a
-// host-free
-// test can pin the decisions without a GPU. One field per bug; a field exists only while the backend acts on it.
+// host-free test can pin the decisions without a GPU. One field per bug; a field exists only while the backend acts on it.
 //
 // Qualcomm Adreno 730, driver 512.597.0 up to (not including) 512.671.0: vkResetDescriptorPool leaks memory on every call and
-// the device eventually runs out (confirmed by Qualcomm; reference engine avoids it the same way, see the Adreno 730 note on
-// vkResetDescriptorPool in drivers/vulkan/rendering_device_driver_vulkan.cpp). The backend creates a new frame pool instead of
-// resetting one.
+// the device eventually runs out (confirmed by Qualcomm; other Vulkan engines avoid it the same way). The backend creates a
+// new frame pool instead of resetting one.
 
 #pragma once
 

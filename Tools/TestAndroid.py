@@ -104,9 +104,7 @@ class SPIRVOnlyTests(unittest.TestCase):
             mock.patch.object(compile_shaders.subprocess, "run", side_effect=fake_run),
             contextlib.redirect_stdout(output),
         ):
-            result = compile_shaders.compile_one(
-                Path("dxc"), {}, [], root / "A.hlsl", "VSMain", "vs", True, root / "A.VSMain.spv"
-            )
+            result = compile_shaders.compile_one(Path("dxc"), {}, [], root / "A.hlsl", "VSMain", "vs", True, root / "A.VSMain.spv")
         return result, sorted(path.name for path in root.iterdir())
 
     def test_a_compiled_blob_appears_under_its_real_name_only(self):

@@ -56,6 +56,33 @@ namespace
 		Check(vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyExternalFrames.size(), "external frame rows match");
 	}
 
+	// A texture past the device's size limit and a shader with more resources than the binding arrays hold are refused with
+	// a null handle, not left to the driver or to an overrun.
+	void CheckResourceLimits(render::Device& device)
+	{
+		const u32 side = device.m_Capabilities.m_MaxTextureSide;
+		Check(side >= 1, "the device reports a texture size limit");
+
+		if (side < 0xffffffffu)
+		{
+			const render::TextureHandle tooWide = render::CreateTexture(device, { .m_Width = side + 1, .m_Height = 1 });
+			Check(core::IsNullHandle(tooWide), "a texture wider than the limit is refused");
+			const render::TextureHandle tooTall = render::CreateTexture(device, { .m_Width = 1, .m_Height = side + 1 });
+			Check(core::IsNullHandle(tooTall), "a texture taller than the limit is refused");
+		}
+
+		render::ShaderDesc shader;
+		shader.m_UniformBufferCount = render::MAX_UNIFORM_SLOTS + 1;
+		Check(core::IsNullHandle(render::CreateShader(device, shader)), "a shader with too many uniform buffers is refused");
+		render::ComputePipelineDesc compute;
+		compute.m_ReadWriteStorageTextureCount = render::MAX_BOUND_STORAGE_TEXTURES + 1;
+		Check
+		(
+			core::IsNullHandle(render::CreateComputePipeline(device, compute)),
+			"a compute pipeline with too many images is refused"
+		);
+	}
+
 	// The window's UI pass samples device textures outside the device's frames: a destroy made while a pass
 	// is open stays queued until that pass has finished, though the device's own frame is long done. Native Vulkan only.
 	void CheckExternalFrames(render::Device& device, const render::BufferDesc& desc)
@@ -88,6 +115,17 @@ namespace
 		Check(vk.m_DeferredDestroys.empty(), "finishing pass 3 frees the rest");
 		// a number past the last one given out finishes no pass that was not submitted
 		Check(vk.m_ExternalFrameCompleted == third, "a finish is clamped to the passes that were numbered");
+
+		// after a wait for an idle device, what was destroyed since the last pass goes too, and the counter does not move
+		const render::BufferHandle afterIdle = render::CreateBuffer(device, desc);
+		Check(!core::IsNullHandle(afterIdle), "buffer for the idle wait created");
+		render::DestroyBuffer(device, afterIdle);
+		CheckRowsMatch(device);
+		Check(vk.m_DeferredDestroys.size() == 1, "a destroy after the last pass stays queued for the next pass");
+		render::FinishVulkanExternalFrame(device, render::EVERY_EXTERNAL_FRAME_FINISHED);
+		CheckRowsMatch(device);
+		Check(vk.m_DeferredDestroys.empty(), "waiting for an idle device frees what was destroyed since the last pass");
+		Check(vk.m_ExternalFrameCompleted == third, "the idle finish does not number a pass that was not submitted");
 	}
 
 	// A destroy inside an open frame waits for that frame; one between frames goes at once. Native Vulkan only.
@@ -132,33 +170,6 @@ namespace
 
 		CheckExternalFrames(device, desc);
 		CheckResourceLimits(device);
-	}
-
-	// A texture past the device's size limit and a shader with more resources than the binding arrays hold are refused with
-	// a null handle, not left to the driver or to an overrun.
-	void CheckResourceLimits(render::Device& device)
-	{
-		const u32 side = device.m_Capabilities.m_MaxTextureSide;
-		Check(side >= 1, "the device reports a texture size limit");
-
-		if (side < 0xffffffffu)
-		{
-			const render::TextureHandle tooWide = render::CreateTexture(device, { .m_Width = side + 1, .m_Height = 1 });
-			Check(core::IsNullHandle(tooWide), "a texture wider than the limit is refused");
-			const render::TextureHandle tooTall = render::CreateTexture(device, { .m_Width = 1, .m_Height = side + 1 });
-			Check(core::IsNullHandle(tooTall), "a texture taller than the limit is refused");
-		}
-
-		render::ShaderDesc shader;
-		shader.m_UniformBufferCount = render::MAX_UNIFORM_SLOTS + 1;
-		Check(core::IsNullHandle(render::CreateShader(device, shader)), "a shader with too many uniform buffers is refused");
-		render::ComputePipelineDesc compute;
-		compute.m_ReadWriteStorageTextureCount = render::MAX_BOUND_STORAGE_TEXTURES + 1;
-		Check
-		(
-			core::IsNullHandle(render::CreateComputePipeline(device, compute)),
-			"a compute pipeline with too many images is refused"
-		);
 	}
 
 	// the begin and end timestamps every frame writes first in its range

@@ -226,7 +226,7 @@ namespace
 
 TEST_CASE("MeshesAreWellFormed")
 {
-	for (u32 s = 0; s < rg::COUNT; ++s)
+	for (u32 s = 0; s < rg::MESH_SHAPE_COUNT; ++s)
 	{
 		const rg::MeshGeometry mesh = rg::MakeMesh(static_cast<rg::MeshShape>(s));
 		CHECK(!mesh.m_Vertices.empty());
@@ -1110,7 +1110,7 @@ TEST_CASE("DrawStreamGroupsByMeshAndIsDeltaEncoded")
 	DrawRecorder recorder;
 	rg::RunDrawList(stream, recorder);
 	CHECK(recorder.m_Draws.size() == stream.m_DrawCount);
-	CHECK(stream.m_DrawCount <= rg::COUNT); // one draw per mesh: material does not split draws
+	CHECK(stream.m_DrawCount <= rg::MESH_SHAPE_COUNT); // one draw per mesh: material does not split draws
 	CHECK(recorder.m_SetPipelineCalls == 1); // one pipeline, set once
 	CHECK(recorder.m_SetMeshCalls == stream.m_DrawCount);
 	u32 expectedFirst = 0;
@@ -1177,7 +1177,7 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 
 	rg::PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
 	CHECK(stats.m_InstancesVisible == INSTANCE_COUNT);
-	CHECK(stream.m_DrawCount == rg::COUNT);
+	CHECK(stream.m_DrawCount == rg::MESH_SHAPE_COUNT);
 	rg::DestroyStressScene(scene);
 }
 
@@ -1499,7 +1499,7 @@ TEST_CASE("PackingAnIndexThatDoesNotFitSixteenBitsIsRefused")
 
 TEST_CASE("ProceduralMeshesFitSixteenBitIndices")
 {
-	for (u32 s = 0; s < rg::COUNT; ++s)
+	for (u32 s = 0; s < rg::MESH_SHAPE_COUNT; ++s)
 	{
 		const rg::MeshGeometry mesh = rg::MakeMesh(static_cast<rg::MeshShape>(s));
 		CHECK(rg::ChooseIndexType(mesh.m_Vertices.size()) == rg::IndexType::UINT16);

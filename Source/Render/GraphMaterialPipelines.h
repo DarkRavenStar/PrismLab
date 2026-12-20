@@ -15,11 +15,11 @@
 
 namespace render
 {
+	// Graph materials are single sided (ViewerDrawLists.cpp), so this set holds no double-sided pipeline.
 	struct GraphMaterialPipelines
 	{
 		ShaderHandle m_FragmentShader;
 		GraphicsPipelineHandle m_Pipeline; // back faces culled
-		GraphicsPipelineHandle m_PipelineBothSides; // for double-sided materials
 		u64 m_BlobHash = 0; // the compiled shader blob these objects were built from
 	};
 

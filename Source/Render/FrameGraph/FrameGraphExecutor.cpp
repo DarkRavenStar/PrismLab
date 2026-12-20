@@ -107,7 +107,7 @@ namespace
 			.m_Height = want.m_Height,
 			.m_Format = want.m_Format,
 			.m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient && isSingleSample,
-			.m_IsComputeWritable = want.m_IsComputeWritable && isSingleSample, // declared, not inferred from the format
+			.m_IsComputeWritable = want.m_IsComputeWritable && !isTransient && isSingleSample, // declared, not inferred
 			.m_IsTransient = isTransient,
 			.m_SampleCount = want.m_SampleCount,
 		};

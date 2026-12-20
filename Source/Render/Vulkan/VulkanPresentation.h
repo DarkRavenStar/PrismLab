@@ -46,7 +46,11 @@ namespace render
 	// (its fence waited for, or the device idle): every pass up to n, as the passes complete in submission order. A texture,
 	// buffer or view destroyed meanwhile stays alive until the next pass to be submitted, and the ones in flight before it, have
 	// finished (the next pass may hold it in its draw data), so a panel picture that is resized or replaced never leaves the UI
-	// pass with a dead view. Both are no-ops on SDL GPU.
+	// pass with a dead view. EVERY_EXTERNAL_FRAME_FINISHED as `n` means the device was waited idle with no pass being recorded:
+	// the ones destroyed since the last pass then go too, because the next pass records its draw data afterwards. Both are
+	// no-ops on SDL GPU.
+	inline constexpr u64 EVERY_EXTERNAL_FRAME_FINISHED = ~u64{ 0 };
+
 	u64 BeginVulkanExternalFrame(Device& device);
 
 	void FinishVulkanExternalFrame(Device& device, u64 frame);

@@ -257,7 +257,7 @@ namespace render
 		ShadowFit fit;
 		const core::Vec3 forward = core::Normalize(direction);
 
-		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f || resolution < MIN_SHADOW_RESOLUTION)
+		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f || resolution < MIN_SHADOW_FIT_RESOLUTION)
 		{
 			return fit;
 		}

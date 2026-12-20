@@ -27,6 +27,7 @@ struct Particle
 
 // DrawIndexedArguments (SDL_GPUIndexedIndirectDrawCommand) comes from the C++ struct in Device.h: metagen writes it to GpuStructs.generated.hlsli.
 #include "GpuStructs.generated.hlsli"
+#include "WaveAppend.hlsli"
 
 struct SimulationParameters
 {
@@ -144,20 +145,11 @@ bool StepParticle(uint index)
 		isLive = StepParticle(index);
 	}
 
-	const uint waveLiveCount = WaveActiveCountBits(isLive);
-	uint waveFirstSlot = 0;
-
-	if (WaveIsFirstLane())
-	{
-		InterlockedAdd(g_Counter[0], waveLiveCount, waveFirstSlot);
-	}
-
-	waveFirstSlot = WaveReadLaneFirst(waveFirstSlot);
-	const uint rank = WavePrefixCountBits(isLive);
+	const uint slot = WaveReserveSlot(g_Counter, 0, isLive);
 
 	if (isLive)
 	{
-		g_LiveIndices[waveFirstSlot + rank] = index;
+		g_LiveIndices[slot] = index;
 	}
 }
 

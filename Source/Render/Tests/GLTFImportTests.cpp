@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <iterator>
 #ifdef _WIN32
@@ -927,7 +928,96 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 		MESSAGE(absentCount << " sample model(s) absent from " << root << ", skipped");
 	}
 
-	CHECK_MESSAGE(importedCount > 0, "no sample model was imported from " << root);
+	REQUIRE_MESSAGE(importedCount > 0, "no sample model was imported from " << root);
+}
+
+TEST_CASE("AGlbContainerIsParsedAndBrokenOnesAreRefused")
+{
+	// Minimal binary glTF 2.0: 12-byte header, a 4-byte-aligned JSON chunk padded with spaces, and a 4-byte-aligned BIN
+	// chunk holding one triangle (three VEC3 float positions followed by three u16 indices and two zero padding bytes).
+	constexpr u32 GLB_MAGIC = 0x46546C67u;
+	constexpr u32 GLB_VERSION = 2u;
+	constexpr u32 GLB_CHUNK_JSON = 0x4E4F534Au;
+	constexpr u32 GLB_CHUNK_BIN = 0x004E4942u;
+	constexpr u32 GLB_HEADER_BYTES = 12u;
+	constexpr u32 GLB_CHUNK_HEADER_BYTES = 8u;
+	constexpr u32 GLB_CHUNK_ALIGNMENT = 4u;
+	constexpr u32 BIN_PAYLOAD_BYTES = 44u;
+
+	const char* const jsonText = R"({
+	"asset": { "version": "2.0" },
+	"scene": 0,
+	"scenes": [ { "nodes": [ 0 ] } ],
+	"nodes": [ { "mesh": 0 } ],
+	"meshes": [ { "primitives": [ { "attributes": { "POSITION": 0 }, "indices": 1 } ] } ],
+	"buffers": [ { "byteLength": 44 } ],
+	"bufferViews": [
+		{ "buffer": 0, "byteOffset": 0, "byteLength": 36, "target": 34962 },
+		{ "buffer": 0, "byteOffset": 36, "byteLength": 6, "target": 34963 }
+	],
+	"accessors": [
+		{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [ 0, 0, 0 ], "max": [ 1, 1, 0 ] },
+		{ "bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR" }
+	]
+})";
+
+	const auto writeU32 = [](std::vector<u8>& bytes, size_t offset, u32 value)
+	{
+		bytes[offset + 0] = static_cast<u8>(value & 0xFFu);
+		bytes[offset + 1] = static_cast<u8>((value >> 8u) & 0xFFu);
+		bytes[offset + 2] = static_cast<u8>((value >> 16u) & 0xFFu);
+		bytes[offset + 3] = static_cast<u8>((value >> 24u) & 0xFFu);
+	};
+
+	const f32 positions[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+	const u16 indices[3] = { 0, 1, 2 };
+	const size_t rawJsonLength = std::char_traits<char>::length(jsonText);
+	const size_t alignmentMask = static_cast<size_t>(GLB_CHUNK_ALIGNMENT - 1u);
+	const size_t paddedJsonLength = (rawJsonLength + alignmentMask) & ~alignmentMask;
+	const size_t jsonPayloadOffset = GLB_HEADER_BYTES + GLB_CHUNK_HEADER_BYTES;
+	const size_t binChunkHeaderOffset = jsonPayloadOffset + paddedJsonLength;
+	const size_t binPayloadOffset = binChunkHeaderOffset + GLB_CHUNK_HEADER_BYTES;
+	const size_t totalBytes = binPayloadOffset + BIN_PAYLOAD_BYTES;
+
+	std::vector<u8> glb(totalBytes, 0u);
+	writeU32(glb, 0u, GLB_MAGIC);
+	writeU32(glb, 4u, GLB_VERSION);
+	writeU32(glb, 8u, static_cast<u32>(totalBytes));
+	writeU32(glb, GLB_HEADER_BYTES, static_cast<u32>(paddedJsonLength));
+	writeU32(glb, GLB_HEADER_BYTES + 4u, GLB_CHUNK_JSON);
+	std::memcpy(glb.data() + jsonPayloadOffset, jsonText, rawJsonLength);
+	std::memset(glb.data() + jsonPayloadOffset + rawJsonLength, ' ', paddedJsonLength - rawJsonLength);
+	writeU32(glb, binChunkHeaderOffset, BIN_PAYLOAD_BYTES);
+	writeU32(glb, binChunkHeaderOffset + 4u, GLB_CHUNK_BIN);
+	std::memcpy(glb.data() + binPayloadOffset, positions, sizeof(positions));
+	std::memcpy(glb.data() + binPayloadOffset + sizeof(positions), indices, sizeof(indices));
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(render::ImportGLTFMemory(glb.data(), glb.size(), "", model, report));
+	CHECK(report.m_Error.empty());
+	REQUIRE(model.m_Primitives.size() == 1);
+	REQUIRE(model.m_Instances.size() == 1);
+	CHECK(model.m_Primitives[0].m_Mesh.m_Vertices.size() == 3);
+	CHECK(model.m_Primitives[0].m_Mesh.m_Indices.size() == 3);
+
+	// Last chunk's declared length past the end of the file: refused with an error.
+	std::vector<u8> oversizedChunk = glb;
+	writeU32(oversizedChunk, binChunkHeaderOffset, BIN_PAYLOAD_BYTES + 16u);
+	render::ModelAsset brokenModel;
+	render::GLTFReport brokenReport;
+	CHECK_FALSE(render::ImportGLTFMemory(oversizedChunk.data(), oversizedChunk.size(), "", brokenModel, brokenReport));
+	CHECK_FALSE(brokenReport.m_Error.empty());
+
+	// Data cut in the middle of the JSON chunk: refused with an error.
+	const size_t cutInsideJson = jsonPayloadOffset + paddedJsonLength / 2u;
+	CHECK_FALSE(render::ImportGLTFMemory(glb.data(), cutInsideJson, "", brokenModel, brokenReport));
+	CHECK_FALSE(brokenReport.m_Error.empty());
+
+	// Data cut in the middle of the BIN chunk: refused with an error.
+	const size_t cutInsideBin = binPayloadOffset + BIN_PAYLOAD_BYTES / 2u;
+	CHECK_FALSE(render::ImportGLTFMemory(glb.data(), cutInsideBin, "", brokenModel, brokenReport));
+	CHECK_FALSE(brokenReport.m_Error.empty());
 }
 
 TEST_CASE("ShowcaseNumbersTheImagesItsMaterialsReadAndKeepsTheFactors")
@@ -1252,7 +1342,8 @@ namespace
 	{
 		for (const r::ModelPrimitive& primitive : model.m_Primitives)
 		{
-			const bool hasMaterial = primitive.m_Material == r::NO_INDEX || primitive.m_Material < model.m_Materials.size();
+			const bool hasMaterial =
+				primitive.m_Material == r::NO_MODEL_INDEX || primitive.m_Material < model.m_Materials.size();
 
 			if (!hasMaterial)
 			{
@@ -1271,7 +1362,7 @@ namespace
 		for (const r::ModelInstance& instance : model.m_Instances)
 		{
 			const bool hasPrimitive = instance.m_Primitive < model.m_Primitives.size();
-			const bool hasMaterial = instance.m_Material == r::NO_INDEX || instance.m_Material < model.m_Materials.size();
+			const bool hasMaterial = instance.m_Material == r::NO_MODEL_INDEX || instance.m_Material < model.m_Materials.size();
 
 			if (!hasPrimitive || !hasMaterial)
 			{

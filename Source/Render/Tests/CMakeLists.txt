@@ -265,8 +265,18 @@ if(PRISMLAB_BUILD_APPS)
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
             prismlab_add_gpu_case(
+                prismlab_render_transmission_vulkan_full_barrier_sync_validation
+                COMMAND prismlab_render_transmission_gpu_tests --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=0 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
+            prismlab_add_gpu_case(
                 prismlab_render_renderer_vulkan_sync_validation COMMAND prismlab_render_renderer_gpu_tests --backend vulkan
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
+            prismlab_add_gpu_case(
+                prismlab_render_renderer_vulkan_full_barrier_sync_validation
+                COMMAND prismlab_render_renderer_gpu_tests --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=0 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
             # MSAA: a 4-sample clear resolved without shaders, the multisampled readback refused, and the material preview at 1 and
             # 4 samples (partly covered edge pixels only with 4), per backend; on native Vulkan again with the planned barriers
@@ -277,6 +287,11 @@ if(PRISMLAB_BUILD_APPS)
             prismlab_add_gpu_case(
                 prismlab_render_multisample_vulkan_sync_validation COMMAND prismlab_render_multisample_gpu_tests --backend vulkan
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
+            prismlab_add_gpu_case(
+                prismlab_render_multisample_vulkan_full_barrier_sync_validation
+                COMMAND prismlab_render_multisample_gpu_tests --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=0 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
             # The model showcase lit by an environment, with the debug layers on, per backend; on native Vulkan again with planned
             # barriers under synchronisation validation. A message of a layer fails the run, whichever way it is reported.
@@ -289,7 +304,16 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND prismlab_render_showcase_environment_gpu_tests --backend vulkan
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
-            set(showcaseEnvironmentTests prismlab_render_showcase_environment_vulkan_sync_validation)
+            prismlab_add_gpu_case(
+                prismlab_render_showcase_environment_vulkan_full_barrier_sync_validation
+                COMMAND prismlab_render_showcase_environment_gpu_tests --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=0 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
+            set(
+                showcaseEnvironmentTests
+                prismlab_render_showcase_environment_vulkan_sync_validation
+                prismlab_render_showcase_environment_vulkan_full_barrier_sync_validation
+            )
             foreach(backend ${PRISMLAB_GPU_BACKENDS})
                 list(APPEND showcaseEnvironmentTests prismlab_render_showcase_environment_${backend})
             endforeach()

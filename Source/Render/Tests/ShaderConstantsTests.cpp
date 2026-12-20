@@ -50,7 +50,12 @@ namespace
 			return -1;
 		}
 
-		return std::strtoll(text.c_str() + at + marker.size(), nullptr, 10);
+		const char* const digits = text.c_str() + at + marker.size();
+		char* digitsEnd = nullptr;
+		const long long value = std::strtoll(digits, &digitsEnd, 10);
+
+		// a line that holds no number (an expression, a comment) is no value: -1 as for a missing line
+		return digitsEnd == digits ? -1 : value;
 	}
 } // namespace
 
@@ -88,4 +93,35 @@ TEST_CASE("PBRShaderGuardsItsDegenerateDirectionsAndTheExitPointBehindTheCamera"
 	CHECK(pbrText.find("normalize(g_Frame.cameraPosition") == std::string::npos);
 	CHECK(lightingText.find("normalize(view + toLight)") == std::string::npos);
 	CHECK(forwardText.find("normalize(v + l)") == std::string::npos);
+}
+
+// The wave-level append is written once (WaveAppend.hlsli) and both wave kernels call it: one counter in Particles.hlsl,
+// one per bucket in Cull.hlsl. The shaders compile with DXC in the build and the GPU tests compare the wave kernels with
+// the per-item ones; this text check keeps a later edit from pasting the wave-prefix arithmetic back into a kernel.
+TEST_CASE("WaveKernelsReserveTheirSlotsThroughTheSharedWaveAppendHeader")
+{
+	const std::string shaderDirectory = PRISMLAB_SHADER_SOURCE_DIR;
+	const std::string appendText = ReadTextFile(shaderDirectory + "/WaveAppend.hlsli");
+	const std::string particlesText = ReadTextFile(shaderDirectory + "/Particles.hlsl");
+	const std::string cullText = ReadTextFile(shaderDirectory + "/Cull.hlsl");
+	REQUIRE(!appendText.empty());
+	REQUIRE(!particlesText.empty());
+	REQUIRE(!cullText.empty());
+
+	CHECK(particlesText.find("#include \"WaveAppend.hlsli\"") != std::string::npos);
+	CHECK(cullText.find("#include \"WaveAppend.hlsli\"") != std::string::npos);
+	CHECK(particlesText.find("WaveReserveSlot(g_Counter, 0, isLive)") != std::string::npos);
+	CHECK(cullText.find("WaveReserveBucketSlot(g_State, bucket, NOT_IN_BUCKET)") != std::string::npos);
+
+	// the lane arithmetic of the append (prefix rank, first-lane broadcast, the pending-bucket loop) lives only in the header
+	for (const std::string* kernelText : { &particlesText, &cullText })
+	{
+		CHECK(kernelText->find("WavePrefixCountBits") == std::string::npos);
+		CHECK(kernelText->find("WaveReadLaneFirst") == std::string::npos);
+		CHECK(kernelText->find("WaveActiveAnyTrue") == std::string::npos);
+	}
+
+	CHECK(appendText.find("WavePrefixCountBits") != std::string::npos);
+	CHECK(appendText.find("WaveReadLaneFirst") != std::string::npos);
+	CHECK(appendText.find("WaveActiveAnyTrue") != std::string::npos);
 }

@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import OHOS as ohos  # noqa: E402
+
 preview_cache = ohos.preview_cache  # the module OHOS.py calls, so a mock of it is seen there
 
 TRIPLES = {"arm64-v8a": "aarch64-linux-ohos", "x86_64": "x86_64-linux-ohos"}

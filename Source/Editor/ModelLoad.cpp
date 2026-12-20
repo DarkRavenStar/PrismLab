@@ -175,6 +175,12 @@ namespace editor
 
 	void UpdateModelLoad(ModelLoad& load, jobs::JobSystem& system)
 	{
+		// Jobs finished before this update are over: the stage advanced below may queue its jobs on this system instead.
+		if (jobs::IsCounterDone(load.m_Counter))
+		{
+			load.m_QueuedOn = nullptr;
+		}
+
 		AdvanceModelLoad(load, system);
 		// Remembered only while jobs are pending (they point at the load): a finished load keeps no reference to the system.
 		const bool hasPendingJobs = !jobs::IsCounterDone(load.m_Counter);

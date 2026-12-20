@@ -3764,7 +3764,22 @@ namespace render
 		}
 
 		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const bool isEveryPassFinished = frame == EVERY_EXTERNAL_FRAME_FINISHED;
 		vk.m_ExternalFrameCompleted = std::max(vk.m_ExternalFrameCompleted, std::min(frame, vk.m_ExternalFrameBegun));
+
+		if (isEveryPassFinished)
+		{
+			// Every pass so far has finished (the caller waited for the device to be idle). A resource destroyed since the last
+			// pass is tagged for the next one, which holds nothing of it either, so it goes now; the counter keeps its value so
+			// that a resource destroyed after this call still waits for the pass that follows.
+			const u64 completedPasses = vk.m_ExternalFrameCompleted;
+			vk.m_ExternalFrameCompleted = completedPasses + 1;
+			render::vulkan::RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
+			vk.m_ExternalFrameCompleted = completedPasses;
+
+			return;
+		}
+
 		render::vulkan::RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
 	}
 

@@ -32,7 +32,7 @@ namespace render
 	inline constexpr f32 DEFAULT_SPOT_INNER_CONE = 0.0f; // glTF default
 	inline constexpr u32 DEFAULT_SHADOW_RESOLUTION = 2048;
 	// one texel of the map is the room the centre snapping needs
-	inline constexpr u32 MIN_SHADOW_RESOLUTION = 2;
+	inline constexpr u32 MIN_SHADOW_FIT_RESOLUTION = 2;
 	// KHR_lights_punctual reference: keeps 1 / (cos inner - cos outer) finite
 	inline constexpr f32 MIN_CONE_COSINE_RANGE = 0.001f;
 	// distance floor of the inverse-square term, in metres (point lights are not singular)
@@ -166,8 +166,8 @@ namespace render
 	u32 PackLights(const LightTable& table, ShaderLights& out);
 
 	inline constexpr u32 MAX_SHADOW_PCF_RADIUS = 3; // the filter is a (2r+1)^2 box of taps
-	inline constexpr u32 MIN_SHADOW_RESOLUTION = 64; // texels per side that ViewerSetShadowSettings accepts
-	inline constexpr u32 MAX_SHADOW_RESOLUTION = 8192;
+	inline constexpr u32 MIN_VIEWER_SHADOW_RESOLUTION = 64; // texels per side that ViewerSetShadowSettings accepts
+	inline constexpr u32 MAX_VIEWER_SHADOW_RESOLUTION = 8192;
 
 	// Shadow map of the first shadow-casting directional light (Lights.h FitDirectionalShadow). Biases are in shadow-map texels, so
 	// they stay right when the resolution changes: the constant bias moves the receiver's depth towards the light by that many
@@ -224,6 +224,6 @@ namespace render
 	}
 
 	// `direction` is the way the light travels. Returns a zero ShadowFit (m_Resolution 0) for a zero direction or radius, or a
-	// resolution below MIN_SHADOW_RESOLUTION.
+	// resolution below MIN_SHADOW_FIT_RESOLUTION.
 	ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds, u32 resolution);
 } // namespace render

@@ -38,6 +38,7 @@
 // and DrawIndexedArguments (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand) come from the C++ structs
 // (RenderTables.h, Device.h): metagen writes them to GpuStructs.generated.hlsli.
 #include "GpuStructs.generated.hlsli"
+#include "WaveAppend.hlsli"
 
 struct CullParameters
 {
@@ -408,33 +409,8 @@ void StoreBucketPosition(uint row, uint bucket, uint position)
 		bucket = BucketOf(record, IsVisible(record, id.x));
 	}
 
-	// The lanes of a bucket take a consecutive range from the counter (instances of a mesh are neighbours or not, the loop copes
-	// with both: at most one pass per distinct bucket).
-	uint position = NOT_IN_BUCKET;
-	bool isPending = bucket != NOT_IN_BUCKET;
-
-	while (WaveActiveAnyTrue(isPending))
-	{
-		if (isPending)
-		{
-			const uint leaderBucket = WaveReadLaneFirst(bucket);
-
-			if (bucket == leaderBucket)
-			{
-				const uint rank = WavePrefixCountBits(true);
-				const uint laneCount = WaveActiveCountBits(true); // the lanes of this bucket
-				uint first = 0;
-
-				if (WaveIsFirstLane())
-				{
-					InterlockedAdd(g_State[leaderBucket], laneCount, first);
-				}
-
-				position = WaveReadLaneFirst(first) + rank;
-				isPending = false;
-			}
-		}
-	}
+	// The lanes of a bucket take a consecutive range from the counter of that bucket (WaveAppend.hlsli).
+	const uint position = WaveReserveBucketSlot(g_State, bucket, NOT_IN_BUCKET);
 
 	if (isRow)
 	{

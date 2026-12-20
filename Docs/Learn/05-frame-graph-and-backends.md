@@ -67,7 +67,7 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Compiling
 
-[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp) works in numbered steps, one helper function per step, called in this order:
+[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3443) works in numbered steps, one helper function per step, called in this order:
 
 1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp) (`CullPasses`): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
 2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp) (`ValidatePassOrder`): read before write, and feedback loops;
@@ -89,7 +89,7 @@ Two things in the plan are easy to skip over and are the reason to have a plan a
 **Memory reuse has two levels.**
 The first is the pool slot above, on every backend: two textures of equal format and size that are never alive at the same time share one GPU texture.
 The second is memory aliasing, native Vulkan only (the `aliasing` tier).
-[`PlanAliasing`](../../Source/Render/FrameGraph/FrameGraph.cpp) takes the pool slots with their byte sizes and lifetimes and places them in one memory block.
+[`PlanAliasing`](../../Source/Render/FrameGraph/FrameGraph.cpp#L298) takes the pool slots with their byte sizes and lifetimes and places them in one memory block.
 It sorts the slots by size, largest first, and puts each at the lowest aligned offset that overlaps no already placed slot that is alive at the same time.
 So a depth buffer and a Hi-Z level that are never alive together can share the same bytes, even though their formats differ.
 When bytes are reused, a hand-off barrier is recorded so the GPU finishes the old user before the new one starts.
@@ -98,7 +98,7 @@ The executor rebuilds the block only when the placement changes, so a steady fra
 **Barriers come from the plan, not from habit.**
 A GPU must be told when one piece of work waits for another and in which layout a texture's memory must be for its next use.
 The safe default is a full barrier at every pass boundary.
-The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
+The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1927) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
 A second read at a stage that already saw the last write records nothing.
 On native Vulkan the executor batches each pass's rows into `vkCmdPipelineBarrier2` calls: none when the pass needs no barrier, and a separate earlier call for aliasing barriers.
 That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L491)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
@@ -108,7 +108,7 @@ Measured on native Vulkan in [Benchmarks/Render.md](../Benchmarks/Render.md) ("P
 
 ### Preparing: where the job system comes in
 
-[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
+[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1026) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
 A culled pass costs nothing: its prepare is never submitted.
 A prepare reads only what its pass declared, writes only what its own execute reads, and makes no GPU call, so prepares of one frame may overlap safely.
 
@@ -116,7 +116,7 @@ A prepare reads only what its pass declared, writes only what its own execute re
 
 [`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L719) creates and recreates the GPU textures of the pool slots ([`FrameGraphGPUPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L47)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2126) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3197).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2126) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3192).
 
 ### One `Device`, two backends
 

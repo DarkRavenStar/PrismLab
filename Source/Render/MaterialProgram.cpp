@@ -90,7 +90,8 @@ float4 MaterialPS(LitVaryings v) : SV_Target0
     mi.uv = v.uv;
     mi.normal = normalize(v.worldNormal);
     mi.position = v.worldPosition;
-    mi.view = normalize(g_FrameFragment.cameraPosition.xyz - v.worldPosition);
+	const float3 toCamera = g_FrameFragment.cameraPosition.xyz - v.worldPosition;
+    mi.view = toCamera * rsqrt(max(dot(toCamera, toCamera), 1e-8)); // finite when the camera sits on the point
     const MaterialSurface s = EvaluateMaterial(mi);
 
     const float3 baseColor = s.base_color;
@@ -101,7 +102,8 @@ float4 MaterialPS(LitVaryings v) : SV_Target0
     const float3 n = dot(s.geometry_normal, s.geometry_normal) > 0.0 ? normalize(s.geometry_normal) : mi.normal;
     const float3 view = mi.view;
     const float3 l = normalize(-g_FrameFragment.lightDirection.xyz);
-    const float3 h = normalize(view + l);
+	const float3 halfSum = view + l;
+    const float3 h = halfSum * rsqrt(max(dot(halfSum, halfSum), 1e-8)); // finite when the view is opposite the light
     const float nl = saturate(dot(n, l));
     const float nv = max(dot(n, view), 1e-4);
     const float nh = saturate(dot(n, h));
@@ -638,8 +640,11 @@ namespace render
 
 			SubmitMaterialHLSL(program, device, service, key, hlsl, slots, parameterPlaces, false);
 
-			// A submit that failed (no parameter block) leaves the version unseen, so the next call submits it again.
-			if (program.m_Compile.m_State == MaterialProgramState::COMPILING)
+			// A submit that failed (no parameter block) leaves the version unseen, so the next call submits it again; a
+			// device that takes no generated shader fails every time, so its version counts as seen.
+			const bool isSubmitFinal = !TakesGeneratedShaders(device);
+
+			if (program.m_Compile.m_State == MaterialProgramState::COMPILING || isSubmitFinal)
 			{
 				feed.m_Version = version;
 			}

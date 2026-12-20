@@ -198,7 +198,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
 code_only = false
-max_uses = 1183
+max_uses = 1182
 
 [[regex_rules]]
 id = "no_void_cast_unused"

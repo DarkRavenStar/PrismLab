@@ -1269,11 +1269,6 @@ TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 		ReportBlockedSaveChecksSkipped();
 	}
 
-	else
-	{
-		MESSAGE("the blocked-save half of this test did not run: this user can write to a read-only folder");
-	}
-
 	// The name without this process's number belongs to no save of it: what is there neither stops one nor goes.
 	const std::string sharedPath = path + editor::SET_ASIDE_BACKUP_SUFFIX;
 	REQUIRE(std::filesystem::create_directories(sharedPath + "/taken"));

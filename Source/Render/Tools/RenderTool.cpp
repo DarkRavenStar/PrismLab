@@ -1879,6 +1879,15 @@ namespace
 		golden.m_AreTangentsGenerated = defaults.m_AreTangentsGenerated;
 		golden.m_BloomIntensity = defaults.m_BloomIntensity;
 		golden.m_HdrFormat = defaults.m_HdrFormat;
+		// the stored golden is one fixed picture: what changes the render or ends in a turntable is the canonical value
+		golden.m_IsBloomEnabled = defaults.m_IsBloomEnabled;
+		golden.m_IsShadowEnabled = defaults.m_IsShadowEnabled;
+		golden.m_ShadowSize = defaults.m_ShadowSize;
+		golden.m_Light = defaults.m_Light;
+		golden.m_SunScale = defaults.m_SunScale;
+		golden.m_IBLSize = defaults.m_IBLSize;
+		golden.m_BackgroundSize = defaults.m_BackgroundSize;
+		golden.m_TurntableDirectory = defaults.m_TurntableDirectory;
 
 		return golden;
 	}
@@ -2851,6 +2860,15 @@ namespace
 		{
 			std::printf("median GPU n/a (no timestamps on this backend), draw commands recorded %u\n", drawCommands);
 		}
+
+		// Native Vulkan counts descriptor-set cache hits and misses; SDL GPU leaves both at 0.
+		std::printf
+		(
+			"dispatches %u, descriptor sets reused %u, created %u\n",
+			device.m_DispatchesThisFrame,
+			device.m_DescriptorSetCacheHitsThisFrame,
+			device.m_DescriptorSetCacheMissesThisFrame
+		);
 	}
 
 	// The screenshot of the last frame (down-sampled when rendered with supersampling) as a PNG; false when it cannot be saved.

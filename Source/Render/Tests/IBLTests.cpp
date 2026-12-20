@@ -149,6 +149,11 @@ TEST_CASE("ABakeWhoseVectorsAreShortIsNotValid")
 	CHECK_FALSE(r::IsValidBakedIBL(shortTable));
 
 	CHECK_FALSE(r::IsValidBakedIBL(r::BakedIBL{}));
+
+	// more levels than the size has: refused before any shift by the whole width
+	r::BakedIBL tooManyLevels = ibl;
+	tooManyLevels.m_SpecularMipCount = 0xffffffffu;
+	CHECK_FALSE(r::IsValidBakedIBL(tooManyLevels));
 }
 
 TEST_CASE("BrdfTableIsAnEnergyBoundedSplitSum")

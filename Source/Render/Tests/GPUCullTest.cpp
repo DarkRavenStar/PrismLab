@@ -965,8 +965,10 @@ namespace
 
 			for (u32 step = 0; step < SILENT_STEP_COUNT && isRecorded; ++step)
 			{
-				isRecorded = render::BeginFrame(device) && render::RecordParticles(silent, 1.0f / 60.0f, true);
-				isRecorded = render::EndFrame(device, {}, nullptr) && isRecorded;
+				const bool isFrameOpen = render::BeginFrame(device);
+				isRecorded = isFrameOpen && render::RecordParticles(silent, 1.0f / 60.0f, true);
+				// only an open frame ends
+				isRecorded = (!isFrameOpen || render::EndFrame(device, {}, nullptr)) && isRecorded;
 			}
 
 			Check(isRecorded, "the steps of the system without respawn recorded and submitted");

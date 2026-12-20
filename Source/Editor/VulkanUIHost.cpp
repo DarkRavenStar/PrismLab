@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
 #include <utility>
 
 #include "SDL3/SDL.h"
@@ -157,7 +158,7 @@ namespace
 	{
 		if (host.m_RenderDevice != nullptr)
 		{
-			render::FinishVulkanExternalFrame(*host.m_RenderDevice, ~u64{ 0 });
+			render::FinishVulkanExternalFrame(*host.m_RenderDevice, render::EVERY_EXTERNAL_FRAME_FINISHED);
 		}
 	}
 
@@ -1392,9 +1393,7 @@ namespace editor
 
 		host.m_IsImGuiVulkanInitialized = true;
 		host.m_IsReady = true;
-
-		// A failed canvas is not fatal: InitializeVulkanCanvas logs its own warning, and the canvas stays on CPU tessellation
-		// (GetVulkanCanvasOptions checks m_Canvas.m_IsReady), so the result is not needed here.
+		// Logs its own warning on failure; when m_Canvas is not ready, the canvas falls back to CPU tessellation.
 		MARK_UNUSED(editor::InitializeVulkanCanvas
 		(
 			host.m_Canvas,

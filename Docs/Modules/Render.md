@@ -1439,7 +1439,7 @@ the source layout, the tests and what each proves, the limits and the planned wo
 - `prismlab_render_draw_list_allocation_tests`.
   What it proves: [Tests/ViewerDrawListAllocationTests.cpp](../../Source/Render/Tests/ViewerDrawListAllocationTests.cpp): the model viewer's draw lists ([ViewerDrawLists.h](../../Source/Render/ViewerDrawLists.h)) sort opaque draws front to back (single-sided before double-sided) and blended draws back to front, with ties in model order; a repeated frame takes nothing from the global heap.
   Where: host-free, every compiler.
-- `prismlab_render_tests` (pending slots).
+- `engine_core_tests` (pending slots; the code lives in Core).
   What it proves: [Tests/PendingSlotsTests.cpp](../../Source/Core/Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](../../Source/Core/PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage.
   Where: host-free, every compiler.
 - `prismlab_render_tests` (descriptor-set cache).

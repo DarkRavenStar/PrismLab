@@ -378,7 +378,7 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 		.m_Radius = radius,
 	};
 
-	CHECK(render::FitDirectionalShadow(direction, atOrigin, render::MIN_SHADOW_RESOLUTION - 1).m_Resolution == 0);
+	CHECK(render::FitDirectionalShadow(direction, atOrigin, render::MIN_SHADOW_FIT_RESOLUTION - 1).m_Resolution == 0);
 }
 
 TEST_CASE("ShadowFitSnapsToWholeTexels")

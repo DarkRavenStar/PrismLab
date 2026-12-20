@@ -4,6 +4,7 @@
 #include "IBL.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -951,6 +952,14 @@ namespace render
 	bool IsValidBakedIBL(const BakedIBL& ibl)
 	{
 		if (ibl.m_SpecularSize == 0 || ibl.m_SpecularMipCount == 0 || ibl.m_LutSize == 0)
+		{
+			return false;
+		}
+
+		// more levels than the size has would shift by its whole width (undefined) and walk a long loop
+		const u32 mostMips = static_cast<u32>(std::bit_width(ibl.m_SpecularSize));
+
+		if (ibl.m_SpecularMipCount > mostMips)
 		{
 			return false;
 		}

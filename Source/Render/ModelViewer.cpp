@@ -127,7 +127,6 @@ namespace
 	void DestroyGraphMaterialPipelines(render::Device& device, const render::GraphMaterialPipelines& pipelines)
 	{
 		DestroyGraphicsPipeline(device, pipelines.m_Pipeline);
-		DestroyGraphicsPipeline(device, pipelines.m_PipelineBothSides);
 		DestroyShader(device, pipelines.m_FragmentShader);
 	}
 
@@ -1638,9 +1637,6 @@ namespace render
 			candidate.m_Pipeline = CreateGraphicsPipeline(device, model);
 			model.m_IsFrontFaceClockwise = true;
 			mirrored = CreateGraphicsPipeline(device, model);
-			model.m_IsFrontFaceClockwise = false;
-			model.m_IsBackFaceCullingEnabled = false;
-			candidate.m_PipelineBothSides = CreateGraphicsPipeline(device, model);
 		}
 
 		// The mirrored pipeline belongs to the set: without it the candidate counts as incomplete and the previous set stays.
@@ -1704,18 +1700,18 @@ namespace render
 
 	bool ViewerSetShadowSettings(render::ModelViewer& viewer, const ShadowSettings& settings)
 	{
-		// a viewer that was destroyed has no device
-		if (viewer.m_Device == nullptr)
-		{
-			return false;
-		}
-
 		ShadowSettings clamped = settings;
 		clamped.m_PcfRadius = std::min(clamped.m_PcfRadius, MAX_SHADOW_PCF_RADIUS);
-		clamped.m_Resolution = std::clamp(clamped.m_Resolution, MIN_SHADOW_RESOLUTION, MAX_SHADOW_RESOLUTION);
+		clamped.m_Resolution = std::clamp(clamped.m_Resolution, MIN_VIEWER_SHADOW_RESOLUTION, MAX_VIEWER_SHADOW_RESOLUTION);
 
 		if (clamped.m_Resolution != viewer.m_Shadow.m_Resolution)
 		{
+			// a viewer that was destroyed has no device to make the new shadow map on
+			if (viewer.m_Device == nullptr)
+			{
+				return false;
+			}
+
 			render::Device& device = *viewer.m_Device;
 			const render::TextureHandle resized = CreateTexture
 			(
@@ -1834,7 +1830,6 @@ namespace render
 			usesGraphMaterial,
 			viewer.m_GraphPipelines.m_BlobHash,
 			handleNumber(viewer.m_GraphPipelines.m_Pipeline),
-			handleNumber(viewer.m_GraphPipelines.m_PipelineBothSides),
 			handleNumber(viewer.m_GraphPipelineMirrored),
 			viewer.m_Shadow.m_IsEnabled,
 			viewer.m_Shadow.m_Resolution,

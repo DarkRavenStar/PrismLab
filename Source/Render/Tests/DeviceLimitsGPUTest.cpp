@@ -148,22 +148,17 @@ namespace
 		return !isNativeVulkan;
 	}
 
-	// For a section that needs the async-compute queue (native Vulkan only): another backend, or a device without that tier,
-	// says so and counts it instead of returning without a word. Like SkipUnlessNativeVulkan it is not a skipped section: the
-	// path does not exist on that device, and the summary line reports how many sections it was.
-	bool SkipUnlessAsyncComputeTier(const render::Device& device)
+	// For a section that needs a device capability tier: when the tier is absent (unsupported or disabled), print a skip
+	// line with the tier name and mark the run as having a skipped section (exit code 77).
+	bool SkipUnlessTier(const render::Device& device, u32 tierBit)
 	{
-		if (SkipUnlessNativeVulkan(device))
-		{
-			return true;
-		}
-
-		const bool hasTier = render::HasTier(device.m_Capabilities, render::DEVICE_TIER_ASYNC_COMPUTE);
+		const bool hasTier = render::HasTier(device.m_Capabilities, tierBit);
 
 		if (!hasTier)
 		{
-			std::printf("  not on this device: no async-compute queue\n");
-			++g_MissingTierSectionCount;
+			const char* tierName = render::GetTierName(tierBit);
+			std::printf("  skipped: device lacks %s tier\n", tierName != nullptr ? tierName : "required");
+			g_HasSkippedSection = true;
 		}
 
 		return !hasTier;
@@ -2082,12 +2077,18 @@ namespace
 	// Native Vulkan with an async-compute queue: a section that is not submitted drops the rest of the frame.
 	void CheckFailedAsyncComputeSubmitFailsTheFrame(render::Device& device)
 	{
-		if (SkipUnlessAsyncComputeTier(device))
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
 
 		std::printf("Failed async-compute submit\n");
+
+		if (SkipUnlessTier(device, render::DEVICE_TIER_ASYNC_COMPUTE))
+		{
+			return;
+		}
+
 		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		const render::BufferHandle buffer = CreateSmallBuffer(device);
 		std::vector<u8> copied(BUFFER_BYTES, FILLING_UNIFORM_BYTE);
@@ -2131,12 +2132,18 @@ namespace
 	// Native Vulkan with an async-compute queue: only compute-writable textures are shared with that queue.
 	void CheckSampledTextureStaysOffTheComputeQueue(render::Device& device)
 	{
-		if (SkipUnlessAsyncComputeTier(device))
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
 
 		std::printf("Async-compute textures\n");
+
+		if (SkipUnlessTier(device, render::DEVICE_TIER_ASYNC_COMPUTE))
+		{
+			return;
+		}
+
 		const render::vulkan::StageBindings& bindings = device.m_Vulkan->m_Stages[render::vulkan::STAGE_COMPUTE];
 		const render::TextureHandle sampled = CreateSmallTexture(device);
 		const render::TextureHandle storage = render::CreateTexture

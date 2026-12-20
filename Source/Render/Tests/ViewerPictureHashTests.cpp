@@ -295,7 +295,6 @@ TEST_CASE("GraphMaterialChangesChangeThePictureHash")
 	{
 		viewer.m_GraphPipelines.m_FragmentShader = { .m_Index = 1, .m_Generation = 1 };
 		viewer.m_GraphPipelines.m_Pipeline = { .m_Index = 1, .m_Generation = 1 };
-		viewer.m_GraphPipelines.m_PipelineBothSides = { .m_Index = 2, .m_Generation = 1 };
 		viewer.m_GraphPipelines.m_BlobHash = 1;
 	};
 
