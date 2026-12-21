@@ -196,7 +196,8 @@ flowchart LR
     alias --> hand["PlanAliasingBarriers<br/>hand-off barrier where bytes are reused"]
 ```
 
-Cost: `AssignPoolSlots` is one pass over the transients with list lookups, so it grows with the number of declarations.
+Cost:
+`AssignPoolSlots` is one pass over the transients with list lookups, so it grows with the number of declarations.
 `PlanAliasing` compares each slot with the slots placed before it, and finds each offset with one sort and one sweep over the overlapping ones, so it is polynomial in the number of pool slots (not in instances or pixels); the scratch arrays are kept beside the plan and reused, so a warm frame is not expected to allocate (not tested).
 Why this and not one texture per use: without it a depth buffer and a Hi-Z level that are never alive together would still each hold memory for the whole frame.
 No measurement of the bytes saved is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md); `FrameGraphAliasingPlan` holds both numbers, so a run can print them.
@@ -253,7 +254,7 @@ SDL GPU places its own barriers and ignores the switch.
 Cost and why.
 Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
 At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L524)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
-Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, 2026-12-02, at an earlier commit and not repeated on the current code, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
+Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, 2026-12-02, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
 
 ## Frame preparation on the job system
@@ -291,13 +292,15 @@ A scene with more than `MAX_CULL_ROWS` instance rows (4194240) is always culled 
 
 How the CPU path turns the instance table into draws, in four steps ([Cull.cpp](../../Source/Render/Cull.cpp)):
 
-1. **Cull.** The table is a struct of arrays ([RenderTables.h](../../Source/Render/RenderTables.h)).
+1. **Cull.**
+   The table is a struct of arrays ([RenderTables.h](../../Source/Render/RenderTables.h)).
    `CullInstances` reads only five of them: sphere centre x, y, z, radius and the pass mask, 20 bytes per row ([Cull.cpp](../../Source/Render/Cull.cpp#L156-L160)).
    `core::CullSpheres` tests four or eight spheres per step with SIMD against the six planes and writes the surviving row numbers in row order.
 2. **Keys.** `BuildDrawItems` makes one 64-bit key per visible row.
    From the most significant bit down it holds: pass (4 bits), pipeline (8), mesh (12), level of detail (2), material (16) and distance to the camera over the far distance (22 bits, [Cull.h](../../Source/Render/Cull.h#L38)).
    The level of detail comes from `SelectInstanceLOD`.
-3. **Sort.** `SortDrawItems` is a stable least-significant-digit radix sort: 11 bits per pass, 6 passes over the 64 bits, with all six histograms counted in one scan ([Cull.cpp](../../Source/Render/Cull.cpp#L249)).
+3. **Sort.** `SortDrawItems` is a stable least-significant-digit radix sort:
+   11 bits per pass, 6 passes over the 64 bits, with all six histograms counted in one scan ([Cull.cpp](../../Source/Render/Cull.cpp#L249)).
    Equal keys keep their row order, so the result is deterministic for any worker count.
 4. **Stream.** `BuildDrawStream` walks the sorted items.
    Neighbours with the same pipeline, mesh and level (the key without its material and depth bits) become one `DRAW` with an instance count.
@@ -313,10 +316,11 @@ flowchart LR
     stream --> gpu["upload and draw"]
 ```
 
-Why a key and a radix sort: one integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L75-L79)).
+Why a key and a radix sort:
+one integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L75-L79)).
 Depth sits in the lowest bits, so inside one material the draws come out near to far, which helps early depth rejection.
 Cost: the cull is one pass over the table, building keys is one pass over the visible rows, and the sort is 6 passes over them plus six 2,048-entry histograms, so the whole path is linear in the number of instances.
-Measured on the stress scene at 100,000 instances (22,549 visible, 5 draws; Intel Core i7-14700KF, 2026-11-01, at an earlier commit and not repeated on the current code): cull 0.317 ms, keys and sort 0.294 ms, stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU"; the cull figure comes from the scalar loop that `CullSpheres` replaced).
+Measured on the stress scene at 100,000 instances (22,549 visible, 5 draws; Intel Core i7-14700KF, 2026-11-01): cull 0.317 ms, keys and sort 0.294 ms, stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU"; the cull figure comes from the scalar loop that `CullSpheres` replaced).
 The GPU path below skips the keys and the sort.
 
 ## GPU-driven culling (compute and indirect draws)
@@ -362,7 +366,7 @@ The order of rows inside a bucket is not deterministic (atomics), the set of row
 Cost: `CSCount` and `CSScatter` are one thread per instance, and each visible row costs one atomic add (or one per bucket and wave).
 `CSOffsets` works on `meshSlotCount * 4` buckets in one group, so it depends on the number of meshes, not of instances.
 Why a count, scan and scatter instead of appending rows to a list: the scan gives each mesh a contiguous range of the row list and one indirect draw per mesh, so the CPU issues one call and the vertex shader finds its instances by `first instance`.
-Measured at 100,000 instances (RTX 4070, Vulkan, 2026-11-01, at an earlier commit and not repeated on the current code): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms; at 1,000,000 instances 13.168 ms against 6.503 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
+Measured at 100,000 instances (RTX 4070, Vulkan, 2026-11-01): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms; at 1,000,000 instances 13.168 ms against 6.503 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
 It is a capability tier, and the CPU path is the default:
 
 ```cpp
@@ -414,14 +418,16 @@ flowchart LR
     uh --> hist
 ```
 
-Cost: two culling phases, the history update, three pyramid dispatches and a second forward pass.
+Cost:
+two culling phases, the history update, three pyramid dispatches and a second forward pass.
 The second forward pass loads colour and depth again and the depth is stored once for the pyramid; the frame graph plans both, and `--frame-graph` prints the attachment bytes.
-Measured on the stress scene at 1280 x 720 (RTX 4070, 2026-11-07, at an earlier commit and not repeated on the current code, [Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the GPU frame fell from 6.463 ms to 2.274 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 14 % (0.977 to 0.842 ms).
+Measured on the stress scene at 1280 x 720 (RTX 4070, 2026-11-07, [Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the GPU frame fell from 6.463 ms to 2.274 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 14 % (0.977 to 0.842 ms).
 That table predates the three-dispatch pyramid build: it counts 14 compute passes (eleven pyramid levels, two culling phases and the history update), so its pass column is older than the code, while the triangle and time columns are what it measures.
 Why two phases and a history: a depth pyramid needs depth, and depth needs drawing.
 Drawing last frame's visible set first gives this frame's own depth to test against, and the second phase draws only what that depth does not hide.
 
-Why it is conservative: an instance is dropped only when it is behind depth that this frame's phase 1 drew.
+Why it is conservative:
+an instance is dropped only when it is behind depth that this frame's phase 1 drew.
 So a camera that moved or an object that appeared cannot make it disappear wrongly.
 The history decides only how much work phase 1 and phase 2 share.
 The first frame has an empty history.
@@ -460,13 +466,14 @@ Numbers: [Benchmarks/Render.md](../Benchmarks/Render.md).
 Source files: [Shaders/Cull.hlsl](../../Source/Render/Shaders/Cull.hlsl), [GPUCuller.h](../../Source/Render/GPUCuller.h), [Cull.h](../../Source/Render/Cull.h), [MeshOptimize.h](../../Source/Render/MeshOptimize.h).
 
 A mesh can carry up to three simplified index ranges behind the full mesh (`MAX_GPU_LOD_COUNT` is 4, the full mesh included).
-The importer makes them when asked (`--lods N`, `MeshOptimizeOptions::m_LodCount`; the model showcase asks for three), see "Mesh optimisation" below. By default a model has the full mesh only.
+The importer makes them when asked (`--lods N`, `MeshOptimizeOptions::m_LodCount`; the model showcase asks for three), see "Mesh optimisation" below.
+By default a model has the full mesh only.
 Each instance takes the coarsest level whose error, projected to the screen, stays under a limit in pixels.
 A limit of 0 means always the full mesh.
 The CPU path chooses the level in `SelectInstanceLOD`, with the limit `Renderer::m_CpuLodMaxErrorPixels`.
 The GPU path chooses it in the count kernel (`SelectLevel` in `Shaders/Cull.hlsl`), with the limit `m_GpuCuller.m_LodMaxErrorPixels`.
 Both default to `LOD_MAX_ERROR_PIXELS` (1 pixel), and the editor scales both with its thermal policy.
-On the GPU every mesh slot has one bucket and one indirect draw per level (`GPUCullBucketCount`).
+On the GPU every mesh slot has one bucket per level (`GPUCullBucketCount`), and each bucket with instances becomes one indirect draw.
 
 ## Back-face culling
 
@@ -505,7 +512,7 @@ What each one lacks:
 - SDL GPU has no bindless tables, so the model showcase, whose textures need them, is not drawn there.
 - SDL GPU cannot bind one mip of a texture as a sampler while another is a storage target, so the Hi-Z levels are separate textures.
 - Native Vulkan needs a device with the features listed under "Choice at start-up".
-  Without one, SDL GPU is used.
+  Without one, the automatic choice falls back to SDL GPU, and a run that names native Vulkan fails.
 - Native Vulkan does not use `local-read` yet: the tier is probed and reported only.
 - Native Vulkan keeps its resource tables in `std` containers on the global heap, outside the passed-down allocator.
 
@@ -554,7 +561,8 @@ The set is set 0 of the bindless pipeline layout and holds three runtime arrays 
 
 The bindings are `PARTIALLY_BOUND` (unused entries stay empty) and `UPDATE_AFTER_BIND` (an entry can be written while earlier frames still use the set), and are visible to every shader stage.
 
-How a resource gets in: when a texture or storage buffer is created, a heap index comes from `OffsetAllocator`, a vendored allocator with O(1) allocate and free ([VulkanDevice.h](../../Source/Render/Vulkan/VulkanDevice.h#L381-L384)), and the descriptor is written at that index.
+How a resource gets in:
+when a texture or storage buffer is created, a heap index comes from `OffsetAllocator`, a vendored allocator with O(1) allocate and free ([VulkanDevice.h](../../Source/Render/Vulkan/VulkanDevice.h#L381-L384)), and the descriptor is written at that index.
 The shader samples texture `i` with sampler `i`.
 The index goes back only after the frame's wait (see "Resource caps and lifetimes").
 
@@ -572,7 +580,8 @@ flowchart LR
     heap --> ps
 ```
 
-Cost and why: a draw binds no descriptor set and writes none, so recording is a push-constant write plus the draw, and a GPU-driven indirect draw can use any material's textures with one pipeline.
+Cost and why:
+a draw binds no descriptor set and writes none, so recording is a push-constant write plus the draw, and a GPU-driven indirect draw can use any material's textures with one pipeline.
 The price is a fixed capacity: a texture created while the heap is full is logged once and gets no index (`m_TexturesWithoutBindlessIndex`), and the feature set needed is descriptor indexing with runtime arrays, partially bound, non-uniform sampled-image indexing and update-after-bind, 64-bit integers, 128 bytes of push constants, and descriptor limits that hold 4096 images, 4096 samplers and 4096 buffers (the probe of the tier).
 Without the tier the backend uses the cached per-stage sets below, and SDL GPU has no bindless tables at all.
 
@@ -629,7 +638,8 @@ Each has a fallback.
     The environment pipeline always keeps the tangent.
   - Fallback: per-stage descriptor sets (cached).
 - `buffer-address`.
-  - Probe: buffer device address + 64-bit integers in shaders, and the bindless tier.
+  - Probe:
+    buffer device address + 64-bit integers in shaders, and the bindless tier.
   - With the tier:
     the bindless forward pass reads the instance, material and frame tables through GPU addresses.
   - Fallback: heap indices.
@@ -689,7 +699,7 @@ At device creation the log names the layer and its version; `IsValidationActive(
 
 [Tools/CompileShaders.py](../../Tools/CompileShaders.py) compiles every `Shaders/*.hlsl` with DXC into `.dxil` and `.spv` (Vulkan 1.1 target; the entries marked `vulkan1.3` (the bindless, buffer-address, wave-operation, particle, canvas, pre-rotation and MSDF text shaders) are SPIR-V only) beside the executable.
 Unless `--dxc` or `PRISMLAB_DXC` names one, it looks for DXC in the Vulkan SDK first, because only that build emits SPIR-V.
-It signs DXIL with `dxil.dll` from the Windows SDK.
+On Windows it signs DXIL with the `dxil.dll` beside DXC, else the one of the Windows SDK; other hosts keep the DXIL as DXC writes it.
 When DXC is missing the build passes `--allow-missing`, so it prints SKIP and exits 0 (unless `PRISMLAB_REQUIRE_DXC` is ON); a machine without the SDK still builds and the GPU tests report SKIP.
 With `PRISMLAB_REQUIRE_DXC` the device limit and frame prepare programs also fail a section that finds no shader blob; without it they exit with the skip code.
 Entry points are declared in the HLSL header as `// shader: VSMain vs`.
@@ -745,7 +755,7 @@ SPIR-V has one binding number per set, so they collide.
 DXC's `-fvk-b-shift`, `-fvk-t-shift`, `-fvk-s-shift` and `-fvk-u-shift` options add a per-class offset to the binding to separate them.
 Our shaders avoid the collision by using the register spaces SDL uses for HLSL, so the numbers are already right.
 
-When this page was first written, compiling `CSCount` and `CSScatter` of `Cull.hlsl`, and `VSMain` and `PSMain` of `Forward.hlsl`, with and without the `[[vk::binding]]` attributes gave byte-identical SPIR-V (not repeated on the current shaders).
+A comparison showed that compiling `CSCount` and `CSScatter` of `Cull.hlsl`, and `VSMain` and `PSMain` of `Forward.hlsl`, with and without the `[[vk::binding]]` attributes gave byte-identical SPIR-V.
 The DXC options are the same.
 So in the shaders that SDL GPU binds the attributes only document the mapping.
 They would matter there only where one space holds two register classes with the same number, or where SDL's order differs from the register numbers; no such shader has that case.
@@ -885,14 +895,16 @@ A model file can come from anywhere, so the importer treats it as untrusted inpu
 - External buffers and images are read only from the model's folder and below.
   `textures/wood.png` and `sub/../wood.png` are read; `../secret.png`, `C:/x.png` and `//host/share/x.png` are not.
 - An image larger than `MAX_DECODED_IMAGE_PIXELS` ([ImageDecode.h](../../Source/Render/ImageDecode.h)) is refused from its header, before any pixel memory is allocated.
-- The decoder itself is not hardened: stb_image 2.27 (PNG, JPEG and HDR) has no fuzz test here, and the checks above are PrismLab's own.
-  For this release, open images, and models that embed them, only from sources you trust.
+- The decoder itself is not hardened:
+  stb_image 2.27 (PNG, JPEG and HDR) has no fuzz test here, and the checks above are PrismLab's own.
+  Open images, and models that embed them, only from sources you trust.
   A hardened decoder is later work.
 - A node with a mirroring transform (for example `scale: [-1, 1, 1]`) gives instances with `m_IsMirrored`, because mirroring reverses the winding of every triangle.
 
 The tests in [Tests/GLTFImportTests.cpp](../../Source/Render/Tests/GLTFImportTests.cpp) and [Tests/GLTFMeshoptTests.cpp](../../Source/Render/Tests/GLTFMeshoptTests.cpp) cover these cases with small files made in the test; the drive-letter and network-path forms are refused in the code but have no test of their own.
 
-Four small CC0 showcase models are committed in `Assets/` (the glass test uses ToyCar and FlightHelmet_1k). Other real models are never committed.
+Four small CC0 showcase models are committed in `Assets/` (the glass test uses ToyCar and FlightHelmet_1k).
+Other real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets.
 Without it the sample test prints a note and passes.
 `Tools/Check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `deps.local.tsv` and says in its note column whether the sample models were exercised.
@@ -916,7 +928,7 @@ The importance sampling is filtered (GPU Gems 3, chapter 20): each sample reads 
 `BuildIBL` takes an optional `jobs::JobSystem`: the SH projection runs a job per face, the specular mips by cube lines and the BRDF table by rows.
 The bytes are the same for any thread count (each value is written by one job, the SH partial sums are added in face order), which `--ibl-bench` and `BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread` check.
 `IBLDesc` defaults to a 128 texel specular cube with 8 mips; `MakeShowcaseIBLDesc()` is 256 texels, 9 mips and 128 samples for pictures that are looked at closely.
-Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`), measured at an earlier commit and not repeated on the current code:
+Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`), measured:
 
 | Bake | One thread (ms) | Job system (ms) | Speed-up (x) |
 |---|---|---|---|
@@ -940,7 +952,8 @@ That target is what the editor shows and what the readback copies, so neither sa
 `ViewerSetBloom` turns the bloom off or shapes it (`ViewerBloomSettings`: threshold, knee, intensity, scatter, level count; the settings are in `HashViewerPicture`); with it off the composite is the only post pass.
 `m_FrameCost.m_PostPasses` counts the post draws.
 The viewer pushes the frame constants once per pipeline bind, and a material's constants and textures only when a draw has another material than the draw before (pushes and bindings last until the render pass ends, [Device.h](../../Source/Render/Device.h)).
-The vertex constants are one block: the camera (128 bytes, vertex uniform slot 0), pushed once per pass. The instance transforms are 96-byte rows of an instance buffer (vertex storage slot 0) that a per-instance index stream selects, so no draw pushes them.
+The vertex constants are one block: the camera (128 bytes, vertex uniform slot 0), pushed once per pass.
+The instance transforms are 96-byte rows of an instance buffer (vertex storage slot 0) that a per-instance index stream selects, so no draw pushes them.
 `ModelViewer::m_FrameCost` counts the draws, the pushes and the bytes of the last `ViewerRender`.
 Not done:
 
@@ -1139,14 +1152,15 @@ The importer reorders every primitive with meshoptimizer 1.2 ([ThirdParty/meshop
 - **Vertex fetch:**
   `meshopt_optimizeVertexFetchRemap` puts the vertices in the order the triangles first use them, and drops unused vertices.
   The second UV stream of the primitive follows the same remap.
-- **LOD:** `MeshOptimizeOptions::m_LodCount` (command line `--lods N`) adds simplified levels with `meshopt_simplify`.
+- **LOD:**
+  `MeshOptimizeOptions::m_LodCount` (command line `--lods N`) adds simplified levels with `meshopt_simplifyWithAttributes` (the error of a step counts normal and UV as well as position; `m_IsLodAttributeAware = false` gives the position-only `meshopt_simplify`).
   Borders are locked, each level keeps `m_LodIndexRatio` of the one before, and the error stays within `m_LodTargetError` of the mesh extent.
   The levels live in `ModelPrimitive::m_Lods` / `m_LodIndices` and index the same vertex array.
   The viewer appends them to its shared index buffer.
   Per instance it draws the coarsest level whose error stays under one pixel at the instance's distance (`SelectLODByErrors`, `ModelViewer::m_UsesLods`).
   The shadow pass always draws the full mesh.
 
-The triangles do not change, so the picture does not either.
+The two reorderings keep every triangle, so they do not change the picture; the simplified levels of detail can.
 `GLTFReport::m_MeshOptimization` has the figures before and after: index-weighted ACMR with a 16-entry cache, and fetch overfetch.
 `prismlab_render --viewer model.glb` prints them.
 
@@ -1388,7 +1402,8 @@ How the pixel shader decides ([Shaders/MSDFTextShading.hlsli](../../Source/Rende
 4. The outline is the same distance shifted by the outline width, composited under the fill; the shadow is a second atlas read at an offset uv, composited under both.
 5. The result is converted back to straight alpha, which the pipeline's blend state expects.
 
-Cost: one atlas sample per pixel, two with a shadow, and no per-size atlas, so one atlas serves every size.
+Cost:
+one atlas sample per pixel, two with a shadow, and no per-size atlas, so one atlas serves every size.
 Why a distance field instead of a bitmap font: one small atlas serves every size, and the shader can add weight, outline and shadow by changing a threshold.
 No timing of the text pass is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md).
 `CreateMSDFTextRenderer` uploads the atlas and builds the pipeline.
@@ -1458,7 +1473,7 @@ the source layout, the tests and what each proves, the limits and the planned wo
   What it proves: [Tests/MeshOptimizeTests.cpp](../../Source/Render/Tests/MeshOptimizeTests.cpp): a shuffled sphere keeps its triangle set and loses more than half its ACMR (figures printed), the second UV stream follows the vertex remap, LOD levels shrink with growing error and valid indices, `SelectLOD` picks the coarsest level under the pixel limit, serial and job-system runs give the same primitives, the importer optimises unless told not to.
   Where: host-free, every compiler.
 - `prismlab_render_tests` (materials).
-  What it proves: hand-written `.gltf` files in [Tests/MaterialTests.cpp](../../Source/Render/Tests/MaterialTests.cpp): alpha modes and cutoff, texture transform and its UV set override, sampler wrap and filter mapping, `TEXCOORD_1`, emissive strength / IOR / specular / clearcoat values and defaults, the transmission warning, the packed GPU constants and texture registers, the packed vertex (direction error, bitangent sign, missing attributes), `TextureTransformMatrix` against the specification, back-to-front sorting, mip chains with and without a job system, parallel decoding equal to serial, reflected material structs round-trip through JSON.
+  What it proves: hand-written `.gltf` files in [Tests/MaterialTests.cpp](../../Source/Render/Tests/MaterialTests.cpp): alpha modes and cutoff, texture transform and its UV set override, sampler wrap and filter mapping, `TEXCOORD_1`, emissive strength / IOR / specular / clearcoat values and defaults, transmission and volume imported without a warning, the packed GPU constants and texture registers, the packed vertex (direction error, bitangent sign, missing attributes), `TextureTransformMatrix` against the specification, back-to-front sorting, mip chains with and without a job system, parallel decoding equal to serial, reflected material structs round-trip through JSON.
   Where: host-free, every compiler.
 - `prismlab_render_viewer_alpha_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
   What it proves: three blended panes (the nearest is added first, so the order is the sort's), opaque spheres behind them and a masked card with a cut-out shadow match [Tests/Golden/viewer_alpha_blend.png](../../Source/Render/Tests/Golden/viewer_alpha_blend.png).

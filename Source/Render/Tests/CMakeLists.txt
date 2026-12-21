@@ -44,7 +44,7 @@ if(PRISMLAB_BUILD_APPS)
     # textures only), the material compile step, the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES BindlessPipelineChoiceTests.cpp FrameGraphExecutorTests.cpp GPUCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp PictureCompareTests.cpp ModelViewerFindingsTests.cpp RendererFindingsTests.cpp VulkanDeviceFindingsTests.cpp LIBS prismlab::render_gpu prismlab_render_gpu_test_support prismlab_vulkan_thirdparty engine::core_study
+            prismlab_render_executor_tests SOURCES BindlessPipelineChoiceTests.cpp FrameGraphExecutorTests.cpp RenderDocCaptureTests.cpp GPUCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp PictureCompareTests.cpp ModelViewerFindingsTests.cpp RendererFindingsTests.cpp VulkanDeviceFindingsTests.cpp LIBS prismlab::render_gpu prismlab_render_gpu_test_support prismlab_vulkan_thirdparty engine::core_study
         )
     endif()
 

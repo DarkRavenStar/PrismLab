@@ -65,6 +65,13 @@ namespace render
 			tooltip = "Largest allowed error of a level, as a fraction of the mesh extent"
 		)
 		f32 m_LodTargetError = 0.05f;
+
+		META_PROPERTY
+		(
+			tooltip =
+				"Count normal and UV in the error of a level, not only the position (meshopt_simplifyWithAttributes); off = position only"
+		)
+		bool m_IsLodAttributeAware = true;
 	};
 
 	// Vertex cache and fetch figures of one mesh (lower is better): ACMR = vertices transformed per triangle with a 16-entry FIFO
@@ -94,7 +101,8 @@ namespace render
 	// triangles are the same.
 	// The levels are simplified as if corners equal in position, normal and UV were one vertex (the tangent is
 	// ignored), so a mesh stored with one vertex per triangle corner still gets levels; a level's indices point at existing
-	// vertices.
+	// vertices. With m_IsLodAttributeAware (the default) the error of a collapse also counts how far it bends the normal and the
+	// UV, so hard edges and texture islands survive longer than flat, evenly mapped areas; the weights are in MeshOptimize.cpp.
 	// Returns how many times a simplification was asked for a level (0 when no level was asked for, and for a mesh too small to
 	// have one), so a test can see in every build that a too-small mesh asks for none.
 	u32 OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options);

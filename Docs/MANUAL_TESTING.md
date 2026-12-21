@@ -23,7 +23,8 @@ Pictures that show what to expect are committed in [Docs/Screenshots](Screenshot
    The task `prismlab: ensure compile_commands.json` writes it when the folder opens; run `prismlab: generate compile_commands.json` to write it again.
    Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
    The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed, and every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'".
-   Closing and reopening the file or touching `.clangd` does not help. Only a new clangd process does.
+   Closing and reopening the file or touching `.clangd` does not help.
+   Only a new clangd process does.
    Switch Source/Header (Alt+O) works from headers after clangd's background index has finished the first time.
 
 ## 2. VS Code: extensions, tasks and debugging
@@ -36,7 +37,8 @@ VS Code offers to install these when you open the folder (or run **Extensions: S
 
 - `llvm-vs-code-extensions.vscode-clangd`: IntelliSense (step 1).
 - `ms-vscode.cmake-tools`: CMake support.
-- `ms-vscode.cpptools`: Microsoft C/C++, which provides the `cppdbg` and `cppvsdbg` debuggers used by `launch.json`.
+- `ms-vscode.cpptools`:
+  Microsoft C/C++, which provides the `cppdbg` and `cppvsdbg` debuggers used by `launch.json`.
   `.vscode/settings.json` already sets `C_Cpp.intelliSenseEngine` to `disabled`, so clangd does the IntelliSense.
 - `TimGJones.hlsltools`: highlighting and navigation in the `.hlsl` shaders.
 
@@ -44,7 +46,8 @@ The project's formatter extension, `codeformat-cpp`, is not in this list; see [T
 
 ### Tasks (`tasks.json`, Terminal > Run Task)
 
-Each task only calls one of the commands below. Run it from Terminal > Run Task and check that it does the same as the command.
+Each task only calls one of the commands below.
+Run it from Terminal > Run Task and check that it does the same as the command.
 
 | Task | Same as |
 |---|---|
@@ -80,18 +83,26 @@ The SDK, NDK, JDK and emulator image requirements are in [BUILDING.md](BUILDING.
 Run `prismlab: deps init` once first.
 
 1. `android: doctor`: lists what was found; fix anything `MISSING`.
-2. `android: build (x86_64)`: builds the APK. It builds offline, so the Gradle cache must already hold what it needs.
-3. `android: run headless`: builds, starts an emulator without a window, installs and launches the editor, saves the log and a screenshot in `build\android-logs`, then stops the emulator.
-4. `android: render checks`: runs the renderer's capability and golden image checks on a headless emulator using this machine's GPU; the default software GPU gives native Vulkan no device (needs DXC, [BUILDING.md](BUILDING.md#1-prerequisites)); results are in `build\android-render`.
-5. `android: show emulator` (opens a window, check by eye): starts an emulator with a window, installs and launches the editor and leaves both running.
+2. `android: build (x86_64)`:
+   builds the APK.
+   It builds offline, so the Gradle cache must already hold what it needs.
+3. `android: run headless`:
+   builds, starts an emulator without a window, installs and launches the editor, saves the log and a screenshot in `build\android-logs`, then stops the emulator.
+4. `android: render checks`:
+   runs the renderer's capability and golden image checks on a headless emulator using this machine's GPU; the default software GPU gives native Vulkan no device (needs DXC, [BUILDING.md](BUILDING.md#1-prerequisites)); results are in `build\android-render`.
+5. `android: show emulator` (opens a window, check by eye):
+   starts an emulator with a window, installs and launches the editor and leaves both running.
    It reuses an APK that is already built; after a code change run `python -I Tools/Android.py show --rebuild`.
-6. `android: stop emulator`: ends it (the first emulator `adb` lists, if several run). Do this before `run headless`, `render checks` or another `show`, which refuse to start while an emulator is running.
+6. `android: stop emulator`:
+   ends it (the first emulator `adb` lists, if several run).
+   Do this before `run headless`, `render checks` or another `show`, which refuse to start while an emulator is running.
 
 Other flags (`--avd`, `--args`, `--size`, `--touch`, `--gpu`) have no task; add them on the command line.
 
 ### Debugging (`launch.json`, Run and Debug)
 
-Each entry builds first. Run the matching `configure` task once before.
+Each entry builds first.
+Run the matching `configure` task once before.
 The `gdb` entries need `gdb` on PATH (it comes with MinGW-w64).
 The `cppvsdbg` entries use the Visual Studio debugger.
 
@@ -111,15 +122,20 @@ The `cppvsdbg` entries use the Visual Studio debugger.
 python -I Tools/Check.py
 ```
 
-Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
-Expected: all PASS. If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
+Prints a table:
+configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
+Expected: all PASS.
+If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
 `--compilers all` runs the same for every compiler and takes much longer; the time depends on the machine (not measured here).
-A build can fail to link while a test program from an earlier run is still running (Windows locks the file). Check with `tasklist`, end that process and run again.
+A build can fail to link while a test program from an earlier run is still running (Windows locks the file).
+Check with `tasklist`, end that process and run again.
 End that process and run again.
 
 ## 4. The editor, each scene
 
-Interactive launch. This opens a window on your desktop, so check it by eye. Step 5 runs the same code headless:
+Interactive launch.
+This opens a window on your desktop, so check it by eye.
+Step 5 runs the same code headless:
 
 ```
 build\window\bin\Debug\prismlab_editor.exe --scene material
@@ -191,7 +207,8 @@ python -I Tools/SceneScreenshots.py --compilers window,linux-gcc
 The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
 Open the PNG and compare it with [showcase.png](Screenshots/showcase.png).
 `Tools/SceneScreenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
-The interaction demos need no input: the app fakes the pointer for one frame. Compare each result with its committed picture.
+The interaction demos need no input: the app fakes the pointer for one frame.
+Compare each result with its committed picture.
 
 ```
 build\window\bin\Debug\prismlab_editor.exe --demo link  --screenshot build\screenshots\m_link.png  --after 20  # demo_link.png
@@ -204,7 +221,10 @@ The committed pictures are [demo_link.png](Screenshots/demo_link.png), [demo_box
 
 Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_editor.exe --selftest` (prints one line per check, then a summary).
 
-To record the self test, create an empty output directory and pass a filename prefix. Each case shows its result in a strip above the editor, along with the mouse position and button. The recording holds the pointer on controls so their tooltips can appear. The command writes sequential six-digit PNGs starting at `000001.png`; use a fresh directory to avoid mixing recordings. `ffmpeg` must be on PATH for encoding.
+To record the self test, create an empty output directory and pass a filename prefix.
+Each case shows its result in a strip above the editor, along with the mouse position and button.
+The recording holds the pointer on controls so their tooltips can appear.
+The command writes sequential six-digit PNGs starting at `000001.png`; use a fresh directory to avoid mixing recordings. `ffmpeg` must be on PATH for encoding.
 
 ```powershell
 New-Item -ItemType Directory -Force build\selftest-frames
@@ -217,13 +237,16 @@ python -I Tools/EncodeTour.py build\selftest-frames\frame build\selftest.mp4 --f
 In the editor (`--scene pbr`), select the RGB or Value node and change its colour or value in the Inspector.
 The chip at the top right shows the compile result (`Compile: OK ... ms`).
 The editor compiles the material graph.
-The scene `pbr` is the default of `--smoke`. It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.
+The scene `pbr` is the default of `--smoke`.
+It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.
 The compile chip reads `Compile: OK`, the time and the instruction count, and the log line is `Compiled material: N instructions`.
 Pictures: [pbr_live.png](Screenshots/pbr_live.png) and [pbr_error.png](Screenshots/pbr_error.png).
 Command: `build\window\bin\Debug\prismlab_editor.exe --scene pbr --screenshot build\screenshots\m_pbr.png --after 8`.
 In the headless screenshots of the older scenes the preview is a CPU placeholder.
-In a live material preview, the Viewport title reports shader compilation and failure; a failed update keeps the last good shader visible when one exists, and the shader error appears once in the Log panel. While no GPU picture is available, the CPU placeholder footer reports whether shader compilation is in progress or has failed.
-The renderer tool and its tests exercise the compiled-material GPU path. Run them to see the results:
+In a live material preview, the Viewport title reports shader compilation and failure; a failed update keeps the last good shader visible when one exists, and the shader error appears once in the Log panel.
+While no GPU picture is available, the CPU placeholder footer reports whether shader compilation is in progress or has failed.
+The renderer tool and its tests exercise the compiled-material GPU path.
+Run them to see the results:
 
 ```
 build\window\bin\Debug\prismlab_render.exe --caps
@@ -234,7 +257,8 @@ build\window\bin\Debug\prismlab_render.exe --scene stress --bench --instances 10
 
 Expect:
 
-- `--caps` prints the backend and driver (native Vulkan when its probe passes, else SDL GPU). A real window-less device is created, so the GPU is used.
+- `--caps` prints the backend and driver (native Vulkan when its probe passes, else SDL GPU).
+  A real window-less device is created, so the GPU is used.
 - A lit sphere PNG.
 - A 10000-instance PNG with about 2500 visible. [render_stress_10000.png](Screenshots/render_stress_10000.png) is the committed one.
 - A table with one row of CPU times for 100000 instances.
@@ -312,7 +336,8 @@ Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touc
 Pictures:
 
 - [android_showcase.png](Screenshots/android_showcase.png) is the view before.
-- [android_showcase_touch.png](Screenshots/android_showcase_touch.png) is the view after the pinch and drag. It shows 165 percent, and the zoom comes from SDL's own pinch event.
+- [android_showcase_touch.png](Screenshots/android_showcase_touch.png) is the view after the pinch and drag.
+  It shows 165 percent, and the zoom comes from SDL's own pinch event.
 
 Both Android pictures come from an earlier build, so their compile chip and panels differ from what the program shows now.
 
@@ -335,29 +360,43 @@ The `pbr` scene rendered in WSL is [linux_pbr.png](Screenshots/linux_pbr.png).
 
 ## 10. Other compilers
 
-- `python -I Tools/Check.py --compilers clang-cl,clang,zig`. Zig builds the editor too. It has no resource compiler, so it has no manifest.
-- `python -I Tools/Check.py --compilers android-arm64,android-x86_64`. This builds the native library only.
+- `python -I Tools/Check.py --compilers clang-cl,clang,zig`.
+  Zig builds the editor too.
+  It has no resource compiler, so it has no manifest.
+- `python -I Tools/Check.py --compilers android-arm64,android-x86_64`.
+  This builds the native library only.
 
 ## Outliner (the editor scene)
 
 Headless, no window: `python -I Tools/Check.py --compilers msvc` runs two things.
 
-- `prismlab_scene_tests`: hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill and the world matrices for the model viewer.
-- `prismlab_editor --selftest`. Its `outliner:` cases (12) click, ctrl-click, rename (F2), drag-reparent, toggle visibility and undo rows of the Outliner. They also round-trip the scene through reflected JSON.
+- `prismlab_scene_tests`:
+  hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill and the world matrices for the model viewer.
+- `prismlab_editor --selftest`.
+  Its `outliner:` cases (12) click, ctrl-click, rename (F2), drag-reparent, toggle visibility and undo rows of the Outliner.
+  They also round-trip the scene through reflected JSON.
 
 Expect `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
 
 By hand, with a window (check by eye): start `prismlab_editor`.
-The Outliner dock is on the left, under the Library. It shows the built-in model as `material grid` with one child per sphere.
+The Outliner dock is on the left, under the Library.
+It shows the built-in model as `material grid` with one child per sphere.
 
-1. Click a row: it highlights, the section under the tree shows the node (name, position, rotation, scale, visible).
-2. Drag a position value in that section. Each drag is one Undo step, and the Model Viewer picture moves the sphere.
-3. Double-click a row, or select it and press F2. Type a name and press Enter. Undo restores the old name.
-4. Drag a row onto another row. It becomes a child.
-   Drag it onto the empty area below the tree. It becomes a root.
+1. Click a row:
+   it highlights, the section under the tree shows the node (name, position, rotation, scale, visible).
+2. Drag a position value in that section.
+   Each drag is one Undo step, and the Model Viewer picture moves the sphere.
+3. Double-click a row, or select it and press F2.
+   Type a name and press Enter.
+   Undo restores the old name.
+4. Drag a row onto another row.
+   It becomes a child.
+   Drag it onto the empty area below the tree.
+   It becomes a root.
    Dropping a row onto its own subtree shows `reparent: the new parent is inside the node's own subtree` and changes nothing.
 5. Untick the checkbox at the right of a row: the node and its children disappear from the Model Viewer.
-6. Save, then change something, then Load. The toolbar asks first: Cancel keeps the change, Discard and load restores the saved state from the scene file `scene.json`.
+6. Save, then change something, then Load.
+   The toolbar asks first: Cancel keeps the change, Discard and load restores the saved state from the scene file `scene.json`.
    The path is in the box in the panel, and the line above the tree shows the full path after a save (Save replaces the file without asking).
    Delete and Add clear the Undo history.
 7. Pick a `.gltf`/`.glb` in the Model Viewer panel: the Outliner shows the file's node hierarchy.
@@ -368,7 +407,8 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
 
 ## Undo tree and History panel
 
-1. Start the editor on the material scene and open View > History (undo tree). It sits as a tab beside the Log.
+1. Start the editor on the material scene and open View > History (undo tree).
+   It sits as a tab beside the Log.
 2. Move a node, change a value on a card, then press Ctrl+Z once.
    The History panel still lists the undone step, as an empty dot.
 3. Change another value.
@@ -414,7 +454,8 @@ By hand, with a window (check by eye).
 4. Quit and start again: the list is still there.
 5. Delete `second.prismdoc` outside the editor and choose it in the list.
    The Log says that it is gone, the list drops it, and the open document stays.
-6. Save a document as `##third.prismdoc`: the list shows the whole name, and choosing it opens the file.
+6. Save a document as `##third.prismdoc`:
+   the list shows the whole name, and choosing it opens the file.
 
 ## Autosave
 
@@ -426,7 +467,8 @@ By hand, with a window (check by eye).
    The Log says `Autosaved to` with a file ending in `_autosave.prismdoc`, and the status bar keeps its `*`.
 3. Wait another minute without an edit: no new line appears.
 4. Open the autosave file with File > Open document... in a second editor: it shows the moved node.
-5. Save in the first editor: the autosave file is gone, and the file you saved holds the change.
+5. Save in the first editor:
+   the autosave file is gone, and the file you saved holds the change.
 6. Choose Off, move a node and wait: nothing is written.
    Quit and start again: Off is still chosen.
 7. An autosave file stays after a crash or after discarded changes, and a later run does not overwrite it unless
@@ -435,9 +477,11 @@ By hand, with a window (check by eye).
 8. Choose Every minute, save the document, move a node, wait for `Autosaved to` and end the editor process from
    the system's task manager.
    Start the editor again: the popup "Recover last session" names the document.
-9. Press Recover: the moved node is back, the status bar shows `*`, and the file changes only when you save.
+9. Press Recover:
+   the moved node is back, the status bar shows `*`, and the file changes only when you save.
    The autosave file has a new name, with `-0` before `_autosave`.
-10. Repeat step 8 and press Discard: the next start asks nothing about it, and the autosave file is still there.
+10. Repeat step 8 and press Discard:
+    the next start asks nothing about it, and the autosave file is still there.
     Quit through the editor: the next start asks nothing; delete the autosave files when done.
 
 ## Unsaved changes
@@ -448,7 +492,8 @@ By hand, with a window (check by eye).
    The popup "Unsaved changes" offers Save, Discard and Cancel.
 2. Press Cancel (or Escape).
    The editor stays open with the move, and the status bar still shows `*`.
-3. Choose File > Quit, File > New: Empty, File > Open document... and File > Import MaterialX... in turn, and press Cancel each time.
+3. Choose File > Quit, File > New:
+   Empty, File > Open document... and File > Import MaterialX... in turn, and press Cancel each time.
    The same popup comes before each of them, and before the file dialog.
 4. Choose File > New: Empty, press Save and close the file dialog without a file.
    The popup stays.
@@ -475,13 +520,15 @@ By hand, with a window (check by eye).
 ## Guided tour
 
 1. Edit something, then choose Help > Tours > Node editor basics.
-   The editor asks whether to save first, because the tour opens a fresh document. Choose Discard and start.
+   The editor asks whether to save first, because the tour opens a fresh document.
+   Choose Discard and start.
 2. Press Start, then Next through the steps.
    Each step adds, connects or changes something; a pulsing outline marks the panel or node the text talks about.
 3. Press Back a few times, then Next again.
    The same states come back, and the History panel does not grow.
 4. Between two steps, move a node yourself.
-   The tour window says you changed the graph and offers Return to the tour. Your move stays in the History as a branch.
+   The tour window says you changed the graph and offers Return to the tour.
+   Your move stays in the History as a branch.
 5. Headless check of one step:
    ```
    build/window/bin/Debug/prismlab_editor.exe --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
@@ -524,5 +571,6 @@ Each step names the result to expect.
 
 ## What is not testable yet
 
-- HarmonyOS (nothing has run on it) and OpenHarmony on a device; OpenHarmony x86_64 has run in an emulator at an earlier commit, arm64 only compiles (see [PLATFORM_STATUS.md](PLATFORM_STATUS.md)).
-- A real touch screen and a real Android device at this commit (a Pixel 6 Pro ran an earlier commit, see [PLATFORM_STATUS.md](PLATFORM_STATUS.md)); iOS and macOS (no preset).
+- HarmonyOS, and OpenHarmony on a device (OpenHarmony x86_64 runs in an emulator, arm64 only compiles).
+- A real touch screen; iOS and macOS (no preset).
+- What has been run on each platform is in [PLATFORM_STATUS.md](PLATFORM_STATUS.md).

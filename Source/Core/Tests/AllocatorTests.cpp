@@ -1012,6 +1012,12 @@ namespace
 
 		core::Free(heap, grown, size, 16);
 	}
+
+	// Not analysed: it is called after every thread that allocated has returned its blocks, so no one holds the class lock.
+	u64 UsedBlockCount(const core::BinnedHeapClass& sizeClass) CORE_NO_THREAD_SAFETY_ANALYSIS
+	{
+		return sizeClass.m_UsedCount;
+	}
 } // namespace
 
 TEST_CASE("EveryHeapPassesTheSameTests")
@@ -1040,7 +1046,7 @@ TEST_CASE("EveryHeapPassesTheSameTests")
 
 	for (const core::BinnedHeapClass& sizeClass : binned.m_Classes)
 	{
-		CHECK(sizeClass.m_UsedCount == 0); // every block came back
+		CHECK(UsedBlockCount(sizeClass) == 0); // every block came back
 	}
 
 	CHECK(binned.m_LargeBytes.load() == 0);

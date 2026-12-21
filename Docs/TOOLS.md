@@ -1,6 +1,7 @@
 # Tools
 
-This page describes the developer tools of the repository: the code generator, the formatter, the editor extension and the Python scripts that build and test every platform.
+This page describes the developer tools of the repository:
+the code generator, the formatter, the editor extension and the Python scripts that build and test every platform.
 It is for a contributor who wants to run one of them or add a new one.
 All of them live in [Tools/](../Tools/) and run from the repository root unless a section says otherwise.
 The Python scripts run with `python -I` (isolated mode), so nothing from the current folder or the user's site packages leaks in.
@@ -31,8 +32,10 @@ Key features:
 
 - Build-time reflection from `META_STRUCT`, `META_ENUM`, `META_PROPERTY` and `.meta` tables.
 - HLSL structs for GPU data: `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one include.
-- Layout checks: the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
-- Speed, measured in process on one machine: 2.6 ms warm and 18.8 ms cold over the 64 files of the repository on 2026-11-01, and about 175 to 182 ms warm for 2000 synthetic headers on 2026-12-18 ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
+- Layout checks:
+  the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
+- Speed, measured in process on one machine:
+  2.6 ms warm and 18.8 ms cold over the 64 files of the repository on 2026-11-01, and about 175 to 182 ms warm for 2000 synthetic headers on 2026-12-18 ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
 
 By hand, for example to check that generated files are up to date:
 
@@ -75,7 +78,8 @@ python -I Tools/Toolchains.py build-tools                                       
 
 ## codeformat: the formatter
 
-A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
+A small, fast C++ formatter for the layout rules `clang-format` cannot express:
+an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
 Its settings are the YAML file `.codeformat` at the repository root ([the style options](CodeFormat/README.md#style-options-of-this-repository) list what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 
@@ -87,7 +91,7 @@ codeformat --check --clang-format Source/Editor/main.cpp     # exit 1 when a fil
 codeformat --list-passes
 ```
 
-Run it from inside the repository: the command line reads the `.codeformat` at or above the folder it runs in.
+For each file the command line reads the `.codeformat` at or above that file's folder, unless `--config` or `--no-config` says otherwise.
 
 `Tools/CodeFormat` is vendored in the repository.
 `Check.py` builds it once into `Tools/CodeFormat/Formatter/build/msvc` and runs it as the `format` step.
@@ -111,8 +115,9 @@ The extension makes no edits to an excluded file, unless a `.clang-format` of it
 
 ### 1. Format on save with codeformat-cpp.vsix
 
-1. Get `codeformat-cpp.vsix`: build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
-2. Install it: `code --install-extension codeformat-cpp.vsix`, then reload VS Code.
+1. Get `codeformat-cpp.vsix`:
+   build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
+2. Install it: `code --install-extension dist/codeformat-cpp.vsix`, then reload VS Code.
 3. Build `codeformat` once (`python -IB Tools/Format.py --all --check` does it) and put `Tools/CodeFormat/Formatter/build/msvc/Release` on `PATH`, or set `codeformat.codeformatPath`; `clang-format` must be on `PATH` or set in `codeformat.clangFormatPath`.
 4. `.vscode/settings.json` already sets `"editor.defaultFormatter": "codeformat.codeformat-cpp"` and `"editor.formatOnSave": true` for `[cpp]` and `[c]`, so saving any first-party file formats it automatically while leaving `ThirdParty/` untouched.
 
@@ -165,9 +170,12 @@ build/msvc/bin/Debug/prismlab_cli.exe --cache-lines render::                    
 build/msvc/bin/Debug/prismlab_cli.exe --cache-lines render:: --cache-line-bytes 128  # 128 B lines instead of 64 B
 ```
 
-- Per struct: row size (B), lines per row, rows per line, straddling rows (%) and other bytes (padding and members that are not reflected).
-- Per field, with a name filter: offset (B), size (B) and the cache lines it crosses; arrays and vectors also show elements per line.
-- Coverage: reflected structs of the modules the program links (command line, material, renderer core, scene); editor types are not included.
+- Per struct:
+  row size (B), lines per row, rows per line, straddling rows (%) and other bytes (padding and members that are not reflected).
+- Per field, with a name filter:
+  offset (B), size (B) and the cache lines it crosses; arrays and vectors also show elements per line.
+- Coverage:
+  reflected structs of the modules the program links (command line, material, renderer core, scene); editor types are not included.
 - Exit code 1 when no struct matches.
 
 Read: [the Reflect module page](Modules/Reflect.md#cache-line-report).

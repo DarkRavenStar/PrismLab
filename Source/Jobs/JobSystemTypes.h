@@ -16,6 +16,7 @@
 #include <mutex>
 
 #include "Core/StdAllocator.h"
+#include "Core/ThreadSafety.h"
 #include "Jobs/JobSystem.h"
 
 namespace jobs
@@ -36,7 +37,7 @@ namespace jobs
 	// against each other (see Docs/Modules/Jobs.md, "Measurements"); it must then be defined for every file that
 	// includes this one.
 	// 1 = held. The functions are in JobSystem.cpp (LockQueue, TryLockQueue, UnlockQueue).
-	struct QueueLock
+	struct CORE_CAPABILITY("queue lock") QueueLock
 	{
 #if defined(JOBS_MUTEX_QUEUES)
 		std::mutex m_Mutex;
@@ -76,10 +77,11 @@ namespace jobs
 			0,
 		};
 
-		u32 m_Head = 0; // grows on steal; slot = index & m_IndexMask
-		u32 m_Tail = 0; // grows on push
+		u32 m_Head CORE_GUARDED_BY(m_Lock) = 0; // grows on steal; slot = index & m_IndexMask
+
+		u32 m_Tail CORE_GUARDED_BY(m_Lock) = 0; // grows on push
 		u32 m_IndexMask = 0;
-		Job* m_Ring = nullptr; // spin-locked layout only
+		Job* m_Ring CORE_GUARDED_BY(m_Lock) = nullptr; // spin-locked layout only
 
 		// Signed so that the owner's tentative m_Bottom - 1 may drop below m_Top while it races a thief for the last job.
 		alignas(CACHE_LINE_BYTES) std::atomic<i64> m_Top{ 0 };
@@ -183,14 +185,14 @@ namespace jobs
 	// the threads sleep in the condition variable (no polling) while nothing blocking is queued.
 	struct BlockingJobQueue
 	{
-		std::mutex m_Mutex;
+		core::Mutex m_Mutex;
 		std::condition_variable m_HasWork;
-		// m_Capacity records; the queued ones are [m_Head, m_Head + m_QueuedCount) modulo m_Capacity
-		Job* m_Ring = nullptr;
+		Job* m_Ring CORE_GUARDED_BY(m_Mutex) = nullptr;
 		u32 m_Capacity = 0;
-		u32 m_Head = 0; // oldest queued job
-		u32 m_QueuedCount = 0;
-		bool m_ShouldQuit = false; // under m_Mutex
+		u32 m_Head CORE_GUARDED_BY(m_Mutex) = 0;
+
+		u32 m_QueuedCount CORE_GUARDED_BY(m_Mutex) = 0;
+		bool m_ShouldQuit CORE_GUARDED_BY(m_Mutex) = false;
 		std::atomic<u64> m_ExecutedCount{ 0 };
 	};
 
@@ -199,11 +201,10 @@ namespace jobs
 	// the cost, and the deques stay as they are: a worker looks at this lane only once its ordinary pop has failed.
 	struct BackgroundJobQueue
 	{
-		std::mutex m_Mutex;
-		// m_Capacity records; the queued ones are [m_Head, m_Head + m_QueuedCount) modulo m_Capacity
-		Job* m_Ring = nullptr;
+		core::Mutex m_Mutex;
+		Job* m_Ring CORE_GUARDED_BY(m_Mutex) = nullptr;
 		u32 m_Capacity = 0;
-		u32 m_Head = 0; // oldest queued job; under m_Mutex
+		u32 m_Head CORE_GUARDED_BY(m_Mutex) = 0;
 		u32 m_WorkerLimit = 1;
 		// written under m_Mutex; idle workers read it without the lock
 		std::atomic<u32> m_QueuedCount
@@ -227,8 +228,8 @@ namespace jobs
 		explicit OverflowLane(core::Allocator allocator)
 			: m_Jobs(core::StdAllocator<Job>(allocator)) {}
 
-		std::mutex m_Mutex;
-		std::deque<Job, core::StdAllocator<Job>> m_Jobs; // FIFO; under m_Mutex
+		core::Mutex m_Mutex;
+		std::deque<Job, core::StdAllocator<Job>> m_Jobs CORE_GUARDED_BY(m_Mutex); // FIFO
 		// written under m_Mutex; read without the lock to skip an empty list
 		std::atomic<u32> m_QueuedCount
 		{
@@ -240,7 +241,7 @@ namespace jobs
 	// sleep or is woken, never on the hot submit / pop path (which only reads m_SleeperCount and m_IsWakePending).
 	struct SleepState
 	{
-		std::mutex m_Mutex;
+		core::Mutex m_Mutex;
 		std::condition_variable m_ConditionVariable;
 	};
 } // namespace jobs

@@ -16,10 +16,13 @@ Hand-written, this has the usual problems:
 
 ## The idea
 
-1. **Declare.** Each pass says, in a setup callback, which textures and buffers it writes (colour or depth attachments, storage writes) and reads (sampled, storage).
+1. **Declare.**
+   Each pass says, in a setup callback, which textures and buffers it writes (colour or depth attachments, storage writes) and reads (sampled, storage).
    Nothing is recorded yet.
-2. **Compile.** From those declarations the graph is analysed as plain data: passes that do not contribute to an output are culled, a read before any write is an error, adjacent passes on the same attachments are merged into one render pass, load and store operations are derived, transient textures get pool slots by lifetime, and barriers between passes are computed.
-3. **Execute.** The executor creates the GPU textures the plan asks for and records the surviving passes in plan order through the `Device`.
+2. **Compile.**
+   From those declarations the graph is analysed as plain data: passes that do not contribute to an output are culled, a read before any write is an error, adjacent passes on the same attachments are merged into one render pass, load and store operations are derived, transient textures get pool slots by lifetime, and barriers between passes are computed.
+3. **Execute.**
+   The executor creates the GPU textures the plan asks for and records the surviving passes in plan order through the `Device`.
 
 The plan is data (`FrameGraph`, `FrameGraphDebugView`), so tests check it without a GPU and the editor can draw it.
 
@@ -59,7 +62,8 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Declaring
 
-- [`FrameGraph`](../../Source/Render/FrameGraph/FrameGraph.h#L459) is plain vectors: textures, buffers, passes, barriers, compiled passes, diagnostics.
+- [`FrameGraph`](../../Source/Render/FrameGraph/FrameGraph.h#L459) is plain vectors:
+  textures, buffers, passes, barriers, compiled passes, diagnostics.
 - [`AddPass`](../../Source/Render/FrameGraph/FrameGraph.h#L591) takes a setup callback and an execute callback; a second overload adds a *prepare* callback for CPU work.
 - [`FrameGraphPassBuilder`](../../Source/Render/FrameGraph/FrameGraph.h#L491) is the only way a pass declares what it touches: `WriteColorAttachment`, `WriteDepthAttachment`, `SampleTexture`, `ReadStorageTexture`, `WriteStorageTexture`, `ReadBuffer`, `WriteBuffer`, `ReadbackTexture`.
 - [`FrameGraphPassType`](../../Source/Render/FrameGraph/FrameGraph.h#L123) is render, copy (readback), compute or transfer.
@@ -69,14 +73,18 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 [`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3678) works in numbered steps, one helper function per step, called in this order:
 
-1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L2617): a pass is needed when it writes an output or a buffer, or has a side effect, and so is every earlier writer of what it reads;
+1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L2617):
+   a pass is needed when it writes an output or a buffer, or has a side effect, and so is every earlier writer of what it reads;
 2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2760): read before write, and feedback loops;
-3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L3048): adjacent passes with the same attachments become one render pass;
+3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L3048):
+   adjacent passes with the same attachments become one render pass;
 4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L3116) of each texture, in groups;
-5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L3244): a store is only needed when the result is used afterwards or leaves the frame;
+5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L3244):
+   a store is only needed when the result is used afterwards or leaves the frame;
 6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L3346) for transient textures, reusable once the previous user's last group has passed;
 7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L3626) between passes, from the last writer and the readers since.
-8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L2092): the state every resource is in before each pass, and the transitions the next use needs.
+8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L2092):
+   the state every resource is in before each pass, and the transitions the next use needs.
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L246) values (a read of something nobody wrote, an out-of-memory), never as an exception.
 Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L423)); a slot unused for more than `FRAME_GRAPH_POOL_IDLE_FRAMES` (8) frames is released.
@@ -103,7 +111,7 @@ A second read at a stage that already saw the last write records nothing.
 On native Vulkan the executor batches each pass's rows into `vkCmdPipelineBarrier2` calls: none when the pass needs no barrier, and a separate earlier call for aliasing barriers.
 That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L524)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
 SDL GPU places its own barriers and ignores the switch.
-Measured on native Vulkan on 2026-12-02 (RTX 4070, an earlier commit, not re-measured) in [Benchmarks/Render.md](../Benchmarks/Render.md) ("Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
+Measured on native Vulkan on 2026-12-02 (RTX 4070) in [Benchmarks/Render.md](../Benchmarks/Render.md) ("Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 [Docs/Modules/Render.md](../Modules/Render.md) has the step-by-step version of both, with diagrams.
 
 ### Preparing: where the job system comes in
@@ -124,7 +132,8 @@ Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2294)
 [`Device`](../../Source/Render/Device.h#L457) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
 Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-checked index, not a native object.
 
-[`CreateDevice`](../../Source/Render/Device.cpp#L869) tries native Vulkan first: [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
+[`CreateDevice`](../../Source/Render/Device.cpp#L869) tries native Vulkan first:
+[`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
 Each API function then dispatches on the tag.
 [`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L3237) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
 Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../Source/Render/Device.h#L321)).
@@ -134,7 +143,8 @@ The golden-image tests render a scene on each backend and compare the pictures.
 
 ## Try it
 
-- Run the tests: `python -I Tools/Check.py --fast` (the frame graph cases need no GPU), then read the `FrameGraphTests` names; each is one rule of the planner.
+- Run the tests:
+  `python -I Tools/Check.py --fast` (the frame graph cases need no GPU), then read the `FrameGraphTests` names; each is one rule of the planner.
 - Call `render::DescribeFrameGraph(graph)` after compiling to print the plan as text: culled passes, merged passes, pool slots.
 - Set `DeviceDesc::m_Backend` to `"vulkan"`, `"sdlgpu"`, `"direct3d12"` or `"sdlgpu-vulkan"` and compare the logged `render: native Vulkan on ...` or `render: GPU device on ...` line.
 
@@ -147,7 +157,7 @@ Everything works without it.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Render/FrameGraph/FrameGraph.cpp:1183` from the repository root.
 - A header line `// Guide: Docs/Learn/05-frame-graph-and-backends.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
+- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

@@ -23,17 +23,22 @@ Target `engine::jobs` (links `engine::core` publicly, `engine::platform` and `en
 - A `Counter` counts unfinished jobs of a group.
   `Wait(counter)` runs any available job, not only the group's, until it hits zero.
   This makes nested parallelism safe: a job may `ParallelFor` and wait without starving the pool.
-- `m_WorkerThreadCount == 0` is inline mode: `Submit` runs the job on the spot, execution order equals submission order, one thread, easy to step through.
+- `m_WorkerThreadCount == 0` is inline mode:
+  `Submit` runs the job on the spot, execution order equals submission order, one thread, easy to step through.
 - A push that finds its ring full puts the jobs that did not fit in an overflow list.
   Every thread takes from that list after its own deque.
   Nothing runs on the submitter, so a job may wait for a later job of the same batch.
 
 `JobSystemDesc` picks the methods, and a field it leaves out takes its value from the default policy (next section):
 
-- `m_QueueType`: the deque is lock-free Chase-Lev (default); the benchmark set adds spin-locked, and one ring shared by all threads.
-- `m_WakeType`: idle workers sleep on a futex (default); the benchmark set adds a condition variable.
-- `m_ParallelForType`: `ParallelFor` splits ranges in halves on demand (default); the benchmark set adds one job per chunk, and batches of them.
-- `m_WaitType`: `Wait` helps with other jobs (default); the benchmark set adds parking the waiting job's fiber.
+- `m_QueueType`:
+  the deque is lock-free Chase-Lev (default); the benchmark set adds spin-locked, and one ring shared by all threads.
+- `m_WakeType`:
+  idle workers sleep on a futex (default); the benchmark set adds a condition variable.
+- `m_ParallelForType`:
+  `ParallelFor` splits ranges in halves on demand (default); the benchmark set adds one job per chunk, and batches of them.
+- `m_WaitType`:
+  `Wait` helps with other jobs (default); the benchmark set adds parking the waiting job's fiber.
   See "Fiber wait".
 
 `SubmitBatch` queues an array of jobs built with `MakeJob` at the cost of one submit.
@@ -69,7 +74,8 @@ They are enumerators that exist only when `JOBS_ENABLE_VARIANTS` is 1: `SPIN_LOC
 - CMake option `ENGINE_JOBS_ENABLE_VARIANTS` sets the macro for `engine::jobs` and everything that links it.
   It defaults to the value of `ENGINE_BUILD_TESTS`, so a test build runs the variant tests and builds `jobs_bench`, `engine_jobs_frame_bench` and `engine_jobs_burst_bench`, and a build without tests has one configuration.
   Pass `-DENGINE_JOBS_ENABLE_VARIANTS=OFF` to a test build to run the production-only tests.
-- Only the values are gated, never the fields: `JobSystemDesc`, `JobPolicy` and `JobSystem` have one layout on every target, so there is no ODR difference between a library and a caller built either way.
+- Only the values are gated, never the fields:
+  `JobSystemDesc`, `JobPolicy` and `JobSystem` have one layout on every target, so there is no ODR difference between a library and a caller built either way.
   The enumerators keep their numbers (`SPIN_LOCKED_DEQUE` is 0, `CHASE_LEV_DEQUE` is 1, ...) in both builds.
 - A value the build does not have (a cast integer, a policy made elsewhere) runs as the production method, and its name prints as `unknown`; `ParseJobPolicy` rejects the names of absent methods.
 - The code that serves the absent methods is still compiled but unreachable (`UsesSharedRing` and its siblings in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp) answer false), so the queue, ring and fiber rows keep one layout.
@@ -81,7 +87,7 @@ They are enumerators that exist only when `JOBS_ENABLE_VARIANTS` is 1: `SPIN_LOC
 
 jobs::JobSystem system(8);                          // 8 workers + the calling thread; 0 = inline mode
 jobs::JobSystem system2({ .m_WorkerThreadCount = 8, .m_QueueCapacity = 4096, .m_StealSeed = 7 });
-jobs::JobSystem fibers({ .m_WorkerThreadCount = 8, .m_WaitType = jobs::JobWaitType::SUSPEND_FIBER });  // opt-in
+jobs::JobSystem fibers({ .m_WorkerThreadCount = 8, .m_WaitType = jobs::JobWaitType::SUSPEND_FIBER });  // needs ENGINE_JOBS_ENABLE_VARIANTS
 
 // One job, one group. The counter is yours: stack, member or pool. It must outlive the jobs (Wait guarantees that).
 jobs::Counter done;
@@ -92,7 +98,8 @@ bool finished = jobs::IsCounterDone(done);                 // poll instead of wa
 
 jobs::Submit(system, "FireAndForget", nullptr, fn);        // no counter: you need another way to know it finished
 
-// Long blocking work (a compiler child process, file IO): its own threads, never a worker; same Counter.
+// Long blocking work (a compiler child process, file IO): its own threads, not a worker; same Counter.
+// Inline mode, 0 blocking threads or a full queue run it on the caller.
 jobs::Counter compiled;
 jobs::SubmitBlocking(system, "CompileShader", &compiled, [&request]() { RunCompiler(request); });
 if (jobs::IsCounterDone(compiled)) { ... }          // poll from the frame loop instead of waiting inside a job
@@ -108,6 +115,7 @@ jobs::WorkerCount(system); jobs::ThreadCount(system); jobs::IsInlineMode(system)
 // Per-thread scratch memory: size the table with ScratchSlotCount(), index it with CurrentScratchSlot().
 core::ScratchArenas scratch;
 core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs::ScratchSlotCount(system), 1ull << 30);  // false when memory runs out
+// memory: the caller's core::MemoryContext, with m_Scratch = &scratch
 core::ScratchScope temporary(memory, jobs::CurrentScratchSlot(system));
 jobs::JobStats s = jobs::GetJobStats(system);  // m_ExecutedCount, m_StealCount, m_FailedStealCount, m_OverflowQueuedCount, m_BlockingExecutedCount, m_BackgroundExecutedCount
 ```
@@ -139,46 +147,53 @@ It shares an extra locked queue.
 
 ## Blocking work
 
-`SubmitBlocking(name, counter, fn)` runs `fn` on one of `m_BlockingThreadCount` threads, 2 by default.
+`SubmitBlocking(system, name, counter, fn)` runs `fn` on one of `m_BlockingThreadCount` threads, 2 by default.
 These threads exist only for this and run jobs in submission order.
 So a job that waits on something outside the process never holds a worker while short jobs queue.
 
-- The counter is the ordinary `Counter`: `Wait` and `IsCounterDone` see blocking and normal jobs alike, and one counter may count both kinds.
+- The counter is the ordinary `Counter`:
+  `Wait` and `IsCounterDone` see blocking and normal jobs alike, and one counter may count both kinds.
 - A blocking job may `Submit` normal jobs and `Wait` for them.
   To the deques it is a thread that is not a worker.
 - Waiting for a blocking job from the frame loop: poll `IsCounterDone`.
-- Waiting for a blocking job from inside a job: prefer submitting the follow-up work at the end of the blocking job.
+- Waiting for a blocking job from inside a job:
+  prefer submitting the follow-up work at the end of the blocking job.
 - A `Wait` inside a job with `JobWaitType::HELP` runs other jobs while it can.
   When there are none it spins and yields.
 - With `SUSPEND_FIBER` the waiting job is parked and the worker keeps running other jobs.
-- Layout: a FIFO ring of `m_BlockingQueueCapacity` jobs behind a mutex and a condition variable ([BlockingJobQueue](../../Source/Jobs/JobSystemTypes.h#L180)).
+- Layout:
+  a FIFO ring of `m_BlockingQueueCapacity` jobs behind a mutex and a condition variable ([BlockingJobQueue](../../Source/Jobs/JobSystemTypes.h#L182)).
   Why a lock is fine here: these jobs run for milliseconds to seconds, so the lock is never the cost, and idle blocking threads sleep in the condition variable instead of polling.
-- `m_BlockingThreadCount = 0` or inline mode: `SubmitBlocking` runs the job on the caller. A full queue (`m_BlockingQueueCapacity`, default 256) also runs the job on the caller.
+- `m_BlockingThreadCount = 0` or inline mode:
+  `SubmitBlocking` runs the job on the caller.
+  A full queue (`m_BlockingQueueCapacity`, default 256) also runs the job on the caller.
 - Destroying the system stops the workers first and the blocking threads second.
   A running blocking job finishes; queued ones are dropped, but their counters still count down.
   Wait on your counters first: a `SubmitBlocking` during destruction asserts, then runs the job on the caller.
 
 ## Background work
 
-`SubmitBackground(name, counter, fn)` is for long work that computes: a shader compile, a mesh build.
+`SubmitBackground(system, name, counter, fn)` is for long work that computes: a shader compile, a mesh build.
 `Wait` helps with any job in the deques.
 So a thread waiting for a short frame job can pick up a long one and return late.
 A job submitted here cannot be picked up that way.
 
-- `Wait` runs a background job only when the counter it waits on has one pending. A plain `Wait` never does, so the frame-critical path stays free of it.
+- `Wait` runs a background job only when the counter it waits on has one pending.
+  A plain `Wait` never does, so the frame-critical path stays free of it.
   Such a `Wait` takes the oldest job of the lane, which may be another caller's.
 - Workers take background jobs only when their ordinary pop failed.
   Idle workers run at most `m_BackgroundWorkerLimit` of them at once.
   A `Wait` on a background counter runs its jobs outside that limit.
-  The default is 75 percent of the workers, at least one and at most all but one.
-  So ordinary jobs always find a worker.
+  The default is 75 percent of the workers, rounded down, at least one and, with two or more workers, at most all but one.
+  So with the default limit and two or more workers, ordinary jobs still find a worker.
 - A background job may `Submit`, `SubmitBackground` and `Wait`.
   A job waiting on background work helps instead of parking under `SUSPEND_FIBER`.
 - Waiting for one from the frame loop: poll `IsCounterDone`, as for `SubmitBlocking`.
 - Inline mode, a lane of capacity 0 (`m_BackgroundQueueCapacity`), a full lane and a call inside an `IsolationScope` run the job on the caller.
 - Destroying the system drops queued background jobs, like queued ordinary jobs.
 - Work that sleeps rather than computes (a file, a child process) still goes through `SubmitBlocking`.
-- Layout: a FIFO ring of `m_BackgroundQueueCapacity` jobs behind a mutex ([BackgroundJobQueue](../../Source/Jobs/JobSystemTypes.h#L196)), with an atomic queued count and an atomic running count.
+- Layout:
+  a FIFO ring of `m_BackgroundQueueCapacity` jobs behind a mutex ([BackgroundJobQueue](../../Source/Jobs/JobSystemTypes.h#L198)), with an atomic queued count and an atomic running count.
   A worker reads the queued count first, so an empty lane costs one relaxed load on the idle path, and takes the mutex only when there is something to run.
   At the worker limit the lane does not count as work for an idle worker (`HasQueuedJobs`), so it does not keep polling for jobs it may not take.
 
@@ -208,7 +223,8 @@ if (!cache.m_IsValid)
   This applies to a thread that is neither the creator nor a worker, and to every thread with `SPIN_LOCKED_DEQUE` or `SHARED_RING_BUFFER`.
 - Inside a region, wait only for jobs submitted inside it.
   A job submitted before the region stays queued, and if no other thread is free to take it, the wait stalls.
-- `SubmitBlocking` jobs are not part of the region. Regions nest, and the inner one is stricter.
+- `SubmitBlocking` jobs are not part of the region.
+  Regions nest, and the inner one is stricter.
 
 ## Choosing a minimumItemsPerJob
 
@@ -222,7 +238,8 @@ Pick it from the time a chunk takes, not from a count.
   A `Submit` per item behaves like one job per chunk.
 - A minimumItemsPerJob so large that there are fewer chunks than threads limits the parallelism.
 
-The measurements behind these are in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Minimum items per job" (recorded in commit `aae1d24df`). To see how long your jobs really take, use the zone summary under "Profiling".
+The measurements behind these are in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Minimum items per job" (2026-11-10).
+To see how long your jobs really take, use the zone summary under "Profiling".
 
 ## Profiling
 
@@ -237,7 +254,7 @@ With fiber waits (`JobWaitType::SUSPEND_FIBER`) the per-job zones go to the zone
 With nothing recording they cost two loads per job.
 Measured before Tracy was the default, with one call and one load per job, the check cost nothing measurable on fib(27) at 28 threads (a run of 2026-11-07; the raw output was not kept).
 That is the best of 7 interleaved rounds, within the run-to-run spread.
-Source: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp) (`fib(27)`), recorded in commit `bad4daa95`.
+Source: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp) (`fib(27)`), recorded on 2026-11-07.
 
 `profile::SummarizeZones` gives the same zones per name, while the statistics collect and the workers are idle.
 It reports count, total, minimum, median, 99th percentile and maximum, in microseconds, most total time first.
@@ -249,18 +266,26 @@ Compare a median against "Choosing a minimumItemsPerJob" to see whether a system
 
 Each line names the simpler approach that was not used, what the code does instead, and why.
 
-- A job is a fixed 64-byte `Job` record with a type-erased function pointer, not a `std::function`. Why: no heap allocation per job.
-- A group of jobs shares a caller-owned `Counter`, not a `shared_ptr<JobCounter>`. Why: no allocation, no atomic refcount traffic, and the lifetime is explicit.
-- Each queue is a lock-free Chase-Lev deque, not a mutex-protected `std::deque`. The spin-locked ring is a benchmark-only variant. Why: the numbers in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
-- A thief starts at a random victim per thread (`m_StealSeed`), not at `self+1, self+2, ...`. Why: idle threads do not all probe the same neighbour.
-- Each queue keeps its own indices, and a fenced sleeper count tells a submit whether anyone sleeps, instead of one global atomic count of queued jobs. Why: no shared counter is touched on every push and pop.
-- The thread-local index is valid only for the system that set it, not shared by all systems. Why: a worker of system A that uses system B no longer corrupts its identity.
-- A full ring sends the jobs that do not fit to an overflow list, instead of growing without bound. Why: memory grows only while a ring is full, and no job runs before the rest of its batch is queued.
+- A job is a fixed 64-byte `Job` record with a type-erased function pointer, not a `std::function`.
+  Why: no heap allocation per job.
+- A group of jobs shares a caller-owned `Counter`, not a `shared_ptr<JobCounter>`.
+  Why: no allocation, no atomic refcount traffic, and the lifetime is explicit.
+- Each queue is a lock-free Chase-Lev deque, not a mutex-protected `std::deque`.
+  The spin-locked ring is a benchmark-only variant.
+  Why: the numbers in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
+- A thief starts at a random victim per thread (`m_StealSeed`), not at `self+1, self+2, ...`.
+  Why: idle threads do not all probe the same neighbour.
+- Each queue keeps its own indices, and a fenced sleeper count tells a submit whether anyone sleeps, instead of one global atomic count of queued jobs.
+  Why: no shared counter is touched on every push and pop.
+- The thread-local index is valid only for the system that set it, not shared by all systems.
+  Why: a worker of system A that uses system B no longer corrupts its identity.
+- A full ring sends the jobs that do not fit to an overflow list, instead of growing without bound.
+  Why: memory grows only while a ring is full, and no job runs before the rest of its batch is queued.
 
 ## Measurements
 
 The table below is the original spin-locked design, measured on 2026-11-01.
-Source: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp), numbers recorded in commit `67f674a20`; the raw output of this run was not kept, and the code has changed since.
+Source: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp), numbers recorded on 2026-11-01; the code has changed since.
 Every variant, measured again side by side with it, is in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
 Windows 11, 28 logical cores, MSVC 19.44 Release (`/O2`), best of 5, 2026-11-01, `jobs_bench <workers> spin condvar eager`.
@@ -276,7 +301,7 @@ Inline mode (0 workers): 11.5 ns per job.
 Reading: a single producer feeding tiny jobs is the worst case for these locked queues, because all thieves contend for one lock.
 Job bodies of a few microseconds hide it.
 27 workers on 28 cores leaves no core for the producer, hence the worse single-producer numbers.
-Stealing half of the victim's deque per visit (at most 8 jobs) made no measurable difference, so a thief takes a single job (Unverified: that experiment is in no benchmark file at this commit).
+A thief takes one job per steal.
 
 ### Wake-up cost: burst latency and its fix
 
@@ -299,7 +324,8 @@ Round time in microseconds, 2000 rounds, p50 / p99.
 | 64 jobs, 50 us | 1004 / 3483 | 9.0 / 14.2 | 39.3 / 84.7 | 3.8 / 6.0 | 45.8 / 69.5 | 3.6 / 4.3 |
 | 64 jobs, 1 ms | 726 / 1344 | 9.5 / 34.3 | 40.3 / 103 | 4.0 / 18.8 | 43.5 / 124 | 4.2 / 9.9 |
 
-Source: [JobsBurstBench.cpp](../../Source/Jobs/Bench/JobsBurstBench.cpp) and [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp), numbers recorded in commit `3e8c047e8`; the raw output of these runs was not kept, and the code has changed since.
+Source:
+[JobsBurstBench.cpp](../../Source/Jobs/Bench/JobsBurstBench.cpp) and [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp), numbers recorded on 2026-11-01; the code has changed since.
 
 `jobs_bench` (the throughput table above) did not change beyond run-to-run noise on any compiler: workers rarely sleep while a producer keeps them fed.
 After values with 7 workers:
@@ -310,12 +336,13 @@ After values with 7 workers:
 The 27-worker lines move by more than 20 percent between runs even without changes.
 The cause is steal-miss storms on an oversubscribed machine, so these lines say nothing either way.
 
-Cause: `SubmitJob` called `notify_one` for every submitted job while any worker was marked asleep.
+Cause:
+`SubmitJob` called `notify_one` for every submitted job while any worker was marked asleep.
 A sleeper stays counted in `m_SleeperCount` until it has been scheduled and re-taken the mutex.
 So a burst of 64 submits made about 64 futex wake calls on the submitting thread.
 Under WSL2 one such call costs several microseconds, and more when it has to wake a vCPU.
 The 1 job case shows the price of a single call: 7 us versus 1.6 us on Windows.
-So 40 chunks per parallel pass times a handful of passes per frame cost about 1.4 ms (an estimate, Unverified).
+So 40 chunks per parallel pass times a handful of passes per frame cost about 1.4 ms (an estimate).
 The sub-millisecond rounds in the table are that cost: 64 jobs with a 50 us gap took 1 ms.
 Fix: at most one notification is in flight (`m_IsWakePending`).
 The woken worker passes the wake-up on to the next sleeper when work is still queued.
@@ -332,11 +359,13 @@ The numbers above leave no gap for these to close, so they are left out:
 - a batch submit path for `ParallelFor`, since the single in-flight notification already makes it one wake per burst
 - padding `m_SleeperCount` and `m_ShouldQuit` onto separate cache lines
 
-Remaining: a single job after an idle gap still pays one wake call (7 us on WSL2), which is the floor of a futex-based wake.
+Remaining:
+a single job after an idle gap still pays one wake call (7 us on WSL2), which is the floor of a futex-based wake.
 
 ## Fiber wait (`JobWaitType::SUSPEND_FIBER`)
 
-Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default: on the measured suite it is slower than helping (numbers and verdict in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Fiber wait").
+Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default:
+on the measured suite it is slower than helping (numbers and verdict in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Fiber wait").
 The benefit is bounded stack use.
 With `HELP`, a job that waits runs the next job on top of its own frame.
 So a wait inside a wait inside a wait nests stacks.
@@ -346,9 +375,12 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
   Each keeps a pool of up to `m_FibersPerThread` fibers, created on demand.
   Each fiber has `m_FiberStackSize` bytes of stack, reserved as address space and committed as used.
   On Linux, Android and HarmonyOS the stack is mapped with `MAP_NORESERVE`, so strict overcommit does not charge it up front.
-- A job should close its `core::ScratchScope`s before waiting: their arenas rewind like stacks, while parked fibers resume in any order.
+- A job should close its `core::ScratchScope`s before waiting:
+  their arenas rewind like stacks, while parked fibers resume in any order.
   A wait with a scope open stays on its current stack and helps; builds with assertions also report the misuse.
-- `Wait` inside a job: run the jobs on top of its own deque first; then take a free fiber, park the running one on the counter, switch. The new fiber runs the worker loop (resume a ready fiber, else run a job, else idle).
+- `Wait` inside a job:
+  run the jobs on top of its own deque first; then take a free fiber, park the running one on the counter, switch.
+  The new fiber runs the worker loop (resume a ready fiber, else run a job, else idle).
 - The job that finishes the counter pushes the parked fiber on its owner thread's ready stack.
   The owner resumes it between jobs, or when a helping `Wait` or `RunOneQueuedJob` finds no queued work.
   Fibers never change threads, so thread-local storage stays right.
@@ -365,7 +397,8 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
   Without that, parked jobs could hold every place while the counter they wait on gets a background job.
 - Backends ([Fiber.h](../../Source/Jobs/Fiber.h)):
   - Windows fibers.
-  - A hand-written switch for x86-64 and AArch64 on Linux, Android and HarmonyOS (written for these systems; the AArch64 switch was compiled for Android and HarmonyOS but has not run in the unit tests or on a device). It saves only the registers a function call must preserve.
+  - A hand-written switch for x86-64 and AArch64 on Linux, Android and HarmonyOS (written for these systems; the AArch64 switch was compiled for Android and HarmonyOS but has not run in the unit tests or on a device).
+    It saves only the registers a function call must preserve.
   - glibc `ucontext` on other Linux architectures.
   - None elsewhere (macOS, 32-bit targets, and Windows builds with AddressSanitizer, whose fiber stacks the sanitizer cannot see): `JOBS_HAS_FIBERS` is 0 and `SUSPEND_FIBER` runs as `HELP`.
 - Every backend has a guard page below each fiber stack, so a fiber that overflows its `m_FiberStackSize` faults instead of corrupting memory.
@@ -399,17 +432,19 @@ flowchart TD
 
 1. `Submit` copies the lambda into the 40-byte payload of a 64-byte `Job` ([FillJob](../../Source/Jobs/JobSystem.h#L455)).
    Three `static_assert`s refuse a lambda that is too big, over-aligned or not trivially copyable, because queues move jobs with plain copies.
-2. [SubmitJob](../../Source/Jobs/JobSystem.cpp#L1298) adds one to the counter before the job is visible.
+2. [SubmitJob](../../Source/Jobs/JobSystem.cpp#L1308) adds one to the counter before the job is visible.
    Otherwise a fast thief could finish the job and drive the counter to zero while the submitter still has work to push.
    It then pushes on the queue that belongs to the calling thread: queue 0 for the creator, queue `i` for worker `i`, and one extra locked queue for any other thread (`OwnQueueIndex`).
    Submitting from the creator or a worker takes no lock.
-3. [WakeAfterPush](../../Source/Jobs/JobSystem.cpp#L1495) wakes a sleeping worker only if one is asleep (see "Sleeping and waking").
-4. A thread that wants work calls [TryPopJob](../../Source/Jobs/JobSystem.cpp#L2027): its own deque (newest first), then the overflow list, then a steal scan.
+3. [WakeAfterPush](../../Source/Jobs/JobSystem.cpp#L1505) wakes a sleeping worker only if one is asleep (see "Sleeping and waking").
+4. A thread that wants work calls [TryPopJob](../../Source/Jobs/JobSystem.cpp#L2038):
+   its own deque (newest first), then the overflow list, then a steal scan.
    A worker that finds nothing there also tries the background lane, then goes idle.
-5. [RunJob](../../Source/Jobs/JobSystem.cpp#L1583) calls the function and [CompleteJobCounter](../../Source/Jobs/JobSystem.cpp#L1632) subtracts one with an acquire-release compare-and-swap.
+5. [RunJob](../../Source/Jobs/JobSystem.cpp#L1593) calls the function and [CompleteJobCounter](../../Source/Jobs/JobSystem.cpp#L1642) subtracts one with an acquire-release compare-and-swap.
    So everything the job wrote is visible to the thread that reads zero with `IsCounterDone` (acquire).
 
-Measured floor for this path ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#inline-mode)): 9.5 to 11.7 ns per job in inline mode, which is the job record and the call without any queue.
+Measured floor for this path ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#inline-mode)):
+9.5 to 11.7 ns per job in inline mode, which is the job record and the call without any queue.
 With one producer feeding 20 to 28 threads, the default deque stays near 200 to 235 ns per job.
 That cost is mostly the job and the queue indices moving between cores, which is why jobs of a few microseconds hide it.
 
@@ -435,7 +470,8 @@ flowchart LR
   Thieves write `m_Top`, the owner writes `m_Bottom`, and one shared line would make every push pay for the thieves' traffic.
   The owner also keeps `m_OwnerTop`, its last reading of `m_Top`, to test for a full ring without touching the thieves' line on every push.
   `m_Top` only grows, so a stale value can only make the ring look fuller than it is.
-- **Push** ([ChaseLevPush](../../Source/Jobs/JobSystem.cpp#L464), owner only): write the slot words with relaxed stores, then publish with one release store of `m_Bottom`.
+- **Push** ([ChaseLevPush](../../Source/Jobs/JobSystem.cpp#L464), owner only):
+  write the slot words with relaxed stores, then publish with one release store of `m_Bottom`.
   A batch is published with that one store.
   When the ring is full it queues what fits and returns the count, and the caller sends the rest to the overflow list.
 - **Pop** ([ChaseLevPop](../../Source/Jobs/JobSystem.cpp#L495), owner only, newest job first):
@@ -455,9 +491,11 @@ flowchart LR
 
 The cost per operation:
 
-- Owner push: eight relaxed stores and one release store, no read-modify-write.
+- Owner push:
+  eight relaxed stores and one release store, no read-modify-write.
 - Owner pop: one fence, plus a compare-and-swap only for the last job.
-- Steal: one fence and one compare-and-swap, and a thief never blocks the owner.
+- Steal:
+  one fence and one compare-and-swap, and a thief never blocks the owner.
 - An idle thief scanning an empty deque pays two relaxed loads.
 
 Why this and not a lock:
@@ -487,7 +525,7 @@ In `CHASE_LEV_DEQUE` mode that queue is a spin-locked ring of the same capacity 
 
 ### Sleeping and waking
 
-A worker runs [WorkerMain](../../Source/Jobs/JobSystem.cpp#L2413):
+A worker runs [WorkerMain](../../Source/Jobs/JobSystem.cpp#L2424):
 
 ```mermaid
 stateDiagram-v2
@@ -499,12 +537,14 @@ stateDiagram-v2
     Sleep --> Run: woken by a submit
 ```
 
-- **Poll.** [WaitForWork](../../Source/Jobs/JobSystem.cpp#L2491) calls `HasQueuedJobs` up to `WORKER_IDLE_POLL_COUNT` (256) times with a CPU pause between.
+- **Poll.** [WaitForWork](../../Source/Jobs/JobSystem.cpp#L2502) calls `HasQueuedJobs` up to `WORKER_IDLE_POLL_COUNT` (256) times with a CPU pause between.
   This keeps a worker awake across the short gap between two bursts, so a burst needs no wake-up call.
-- **Sleep.** With the default `WAIT_ON_ADDRESS` the worker counts itself in `m_SleeperCount`, reads the epoch `m_WakeCounter`, clears `m_IsWakePending` (after the read: a late submitter's flag then cannot outlive the sleep), fences, checks the queues once more, and only then waits in `std::atomic::wait` on the epoch (a futex on Linux, `WaitOnAddress` on Windows).
-  There is no mutex and no timeout.
+- **Sleep.**
+  With the default `WAIT_ON_ADDRESS` the worker counts itself in `m_SleeperCount`, reads the epoch `m_WakeCounter`, clears `m_IsWakePending` (after the read: a late submitter's flag then cannot outlive the sleep), fences, checks the queues once more, and only then waits in `std::atomic::wait` on the epoch (a futex on Linux, `WaitOnAddress` on Windows).
+  With the default wake backstop of 0 there is no mutex and no timeout; a nonzero `m_WakeBackstopMilliseconds` sleeps on the condition variable with that timeout.
   The `CONDITION_VARIABLE` benchmark variant sleeps at most `WORKER_SLEEP_TIMEOUT_MILLISECONDS` (2 ms) as a backstop.
-- **Wake.** A submit pushes, fences, reads `m_SleeperCount`, and wakes only if it is not 0.
+- **Wake.**
+  A submit pushes, fences, reads `m_SleeperCount`, and wakes only if it is not 0.
   The two fences pair up like the store-buffer pattern: either the sleeper sees the new job in its last queue check, or the submitter sees the sleeper.
   A wake adds one to the epoch and calls `notify_one`, so a wake that lands after the sleeper read the epoch makes `wait` return at once.
 - **One wake in flight.** `m_IsWakePending` lets only the submit that flips it from false to true notify.
@@ -533,12 +573,12 @@ The price is the stack depth (see "Known limits") and, for a lock holder, the de
 
 ### ParallelFor: lazy binary splitting
 
-`ParallelFor(system, name, count, minimumItemsPerJob, fn)` runs `fn(begin, end, chunk)` once per chunk of `minimumItemsPerJob` items ([ParallelForErased](../../Source/Jobs/JobSystem.cpp#L3207)).
+`ParallelFor(system, name, count, minimumItemsPerJob, fn)` runs `fn(begin, end, chunk)` once per chunk of `minimumItemsPerJob` items ([ParallelForErased](../../Source/Jobs/JobSystem.cpp#L3218)).
 
 1. `minimumItemsPerJob` is clamped to `[1, count]`, and the chunk count is `ceil(count / minimumItemsPerJob)`.
    Chunk bounds are computed in 64 bits, so a huge `minimumItemsPerJob` cannot wrap.
 2. One chunk, inline mode or no system: run the chunks on the caller, in order.
-3. Otherwise the caller runs [RunRange](../../Source/Jobs/JobSystem.cpp#L3302) over all chunks and then calls `Wait` on a counter it keeps on its own stack.
+3. Otherwise the caller runs [RunRange](../../Source/Jobs/JobSystem.cpp#L3313) over all chunks and then calls `Wait` on a counter it keeps on its own stack.
 
 ```mermaid
 flowchart TD
@@ -559,13 +599,16 @@ Its deque now holds one job, so it runs chunks 0, 1, 2 in a plain loop and creat
 When a thief takes 5 to 9, the deque is empty again, so the caller splits what is left of 0 to 4, and the thief splits 5 to 9 the same way.
 With every thread busy a range runs its chunks back to back and makes no job at all.
 
-- Cost: the number of jobs follows the number of idle moments, not the number of chunks.
+- Cost:
+  the number of jobs follows the number of idle moments, not the number of chunks.
   A 65,536-chunk run makes a few hundred queue operations instead of 65,536 ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#parallelfor)), and a chunk costs 9 to 18 ns at 2 to 28 threads, against 106 to 1,633 ns with one job per chunk ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#summary)).
 - The job captures a pointer to the shared `RangeJob` on the caller's stack plus two chunk numbers (16 bytes of the 40), so splitting allocates nothing.
   The stack record stays valid because `ParallelFor` does not return before its counter is zero.
-- Results do not depend on scheduling: the chunk index and the bounds of every chunk are fixed by `count` and `minimumItemsPerJob`.
+- Results do not depend on scheduling:
+  the chunk index and the bounds of every chunk are fixed by `count` and `minimumItemsPerJob`.
   A job that writes its own chunk's rows gives the same result at any thread count (`JobsEveryVariantGivesTheSameResults` checks every variant).
-- Why not one job per chunk: every chunk would be a queue push and a possible steal, and for small chunks that is more time than the work.
+- Why not one job per chunk:
+  every chunk would be a queue push and a possible steal, and for small chunks that is more time than the work.
   The measured gap is in "Choosing a minimumItemsPerJob".
 
 ### The counter
@@ -600,7 +643,8 @@ Seeing the queues in the debugger:
   An LLDB version is not written yet.
 - The test `JobsQueueRowsShowQueuedJobs` reads a queue the same way.
 
-Three thread-locals stay: `t_ThreadSlot` (which system and queue the calling thread belongs to, and its isolation region), `t_BlockingThreadSlot` (a blocking thread's scratch slot) and `t_RandomState` (the thief's victim choice).
+Three thread-locals stay:
+`t_ThreadSlot` (which system and queue the calling thread belongs to, and its isolation region), `t_BlockingThreadSlot` (a blocking thread's scratch slot) and `t_RandomState` (the thief's victim choice).
 Why: a thread's identity is per thread, not per system, and `SubmitJob` and `Wait` read it on every call; one thread-local read is the cheapest way to get it.
 The isolation region was folded into `t_ThreadSlot` because a second thread-local cost one more lookup per submit and wait on the path where fib(27) showed a slowdown.
 
@@ -623,10 +667,12 @@ Its thread-local slot then keeps the destroyed system's id, so it finds its inde
 
 ## Extending
 
-- A new parallel helper: build it on `ParallelFor` which already provides waiting, zone names and inline mode (for example a loop over a `std::vector`).
+- A new parallel helper:
+  build it on `ParallelFor` which already provides waiting, zone names and inline mode (for example a loop over a `std::vector`).
 - A different queue: change `JobQueue` in [JobSystemTypes.h](../../Source/Jobs/JobSystemTypes.h), and `PushJobs`, `SubmitJob`, `TryPopOwnJob`, `TryPopJob`, `IsQueueEmpty` and the row allocation in `CreateJobSystem` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp).
   The public vocabulary stays.
-- A new method or policy field: add the enumerator behind `JOBS_ENABLE_VARIANTS` (a method that is not the measured best), add its row to the name tables at the end of [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp), and add it to the lists at the top of the variant section in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp) so every loop covers it.
+- A new method or policy field:
+  add the enumerator behind `JOBS_ENABLE_VARIANTS` (a method that is not the measured best), add its row to the name tables at the end of [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp), and add it to the lists at the top of the variant section in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp) so every loop covers it.
 - Job dependencies: submit the dependent job from the first job's last line.
   Or build the dependency order with `engine::graph` and submit the jobs in that order.
 

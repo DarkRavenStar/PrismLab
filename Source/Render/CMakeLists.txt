@@ -42,7 +42,7 @@ if(PRISMLAB_BUILD_APPS)
     add_library(
         prismlab_render_gpu STATIC
         Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SDLTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GPUCuller.cpp ModelImages.cpp ModelViewer.cpp ParticleSystem.cpp UI/MSDFTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
-        Vulkan/VulkanLoader.cpp Vulkan/VulkanPipelineCacheFile.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
+        RenderDocCapture.cpp Vulkan/VulkanLoader.cpp Vulkan/VulkanPipelineCacheFile.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::render_import prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})
@@ -57,6 +57,9 @@ if(PRISMLAB_BUILD_APPS)
     )
     target_compile_definitions(prismlab_vulkan_thirdparty PUBLIC VK_NO_PROTOTYPES)
     target_link_libraries(prismlab_render_gpu PRIVATE prismlab_vulkan_thirdparty)
+    # RenderDoc's in-application API header (vendored, MIT): only RenderDocCapture.cpp includes it; the library itself is opened at run time
+    # and only when the tool is asked for a capture.
+    target_include_directories(prismlab_render_gpu SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/ThirdParty/renderdoc)
     # Vulkan create-info structs are filled with designated initializers that leave pNext and other fields zero on purpose;
     # clang's and GCC's -Wextra (and clang-cl's /W4) would flag every one of them.
     set_source_files_properties(

@@ -48,8 +48,8 @@ namespace
 	// it may collapse, and the model got no levels of detail: 5,000 copies drew 23,358 triangles each and lost the device
 	// on the Pixel 6 Pro (Mali-G78, 2026-12-20). A level is approximate anyway; its corners take the tangent of the vertex
 	// they share. The full mesh keeps its own indices.
-	// meshopt_simplify must see only the vertices these indices use (meshopt_SimplifySparse): it groups vertices by
-	// position, and the corner copies no index points at any more would count as extra attribute wedges and lock every
+	// meshopt_simplifyWithAttributes must see only the vertices these indices use (meshopt_SimplifySparse): it groups vertices
+	// by position, and the corner copies no index points at any more would count as extra attribute wedges and lock every
 	// vertex that has them. The sparse mode measures the error against the extent of the vertices in use
 	// (meshoptimizer.h); BuildLods scales it by the whole mesh's extent, which is the same or larger, so a level's error
 	// is never understated.
@@ -89,7 +89,85 @@ namespace
 		return shadow;
 	}
 
-	// Builds the levels; returns how many times meshopt_simplify was asked for one.
+	// The attributes of a level's error: the vertex normal (3 floats) and the first UV (2 floats), which lie one after the
+	// other in render::Vertex, so one pointer to the first normal with the stride sizeof(Vertex) addresses all five. The
+	// tangent and the second UV are not part of it (the tangent is already left out of SimplificationIndices).
+	constexpr u32 LOD_ATTRIBUTE_COUNT = 5;
+	static_assert(offsetof(render::Vertex, m_Uv) == offsetof(render::Vertex, m_Normal) + 3 * sizeof(f32));
+	static_assert(offsetof(render::Vertex, m_Uv) + 2 * sizeof(f32) == offsetof(render::Vertex, m_Tangent));
+
+	// Attribute weights of meshopt_simplifyWithAttributes (all in this one place; each is the weight of one float, and the
+	// error of a collapse adds the weighted attribute error to the position error, see meshoptimizer.h: "the weights
+	// determine relative priority of attributes between each other and wrt position").
+	// Where the values come from: the "Simplification" section of the meshoptimizer README
+	// (https://github.com/zeux/meshoptimizer#simplification; the copy in ThirdParty/meshoptimizer/README.md is only a
+	// pointer, not the manual) recommends a weight of about 1.0 for normalised attributes such as normals, and a larger one,
+	// roughly 10 to 100 depending on the UV density, for texture coordinates (Unverified: paraphrased from a summary of that
+	// page, not read in full). The normal takes 1.0; the UV takes the low end, 10.0, because the UVs here are not tuned to one
+	// density and a high UV weight stops a level early (the error limit counts the attribute error too).
+	constexpr f32 LOD_NORMAL_WEIGHT = 1.0f;
+	constexpr f32 LOD_UV_WEIGHT = 10.0f;
+	constexpr f32 LOD_ATTRIBUTE_WEIGHTS[LOD_ATTRIBUTE_COUNT] =
+	{
+		LOD_NORMAL_WEIGHT,
+		LOD_NORMAL_WEIGHT,
+		LOD_NORMAL_WEIGHT,
+		LOD_UV_WEIGHT,
+		LOD_UV_WEIGHT,
+	};
+
+	// One simplification step from `current` (indices that SimplificationIndices made) towards `target` indices; returns the
+	// number of indices kept in `simplified` and the step's error in `stepError`. Attribute aware: normal and UV count in the
+	// error; else the position alone does (the way the levels were made before the attributes were added).
+	size_t SimplifyStep(
+		std::vector<u32>& simplified,
+		const std::vector<u32>& current,
+		const render::MeshGeometry& mesh,
+		size_t target,
+		const render::MeshOptimizeOptions& options,
+		f32& stepError
+	)
+	{
+		const f32* positions = mesh.m_Vertices[0].m_Position;
+
+		if (!options.m_IsLodAttributeAware)
+		{
+			return meshopt_simplify
+			(
+				simplified.data(),
+				current.data(),
+				current.size(),
+				positions,
+				mesh.m_Vertices.size(),
+				sizeof(render::Vertex),
+				target,
+				options.m_LodTargetError,
+				SIMPLIFY_OPTIONS,
+				&stepError
+			);
+		}
+
+		return meshopt_simplifyWithAttributes
+		(
+			simplified.data(),
+			current.data(),
+			current.size(),
+			positions,
+			mesh.m_Vertices.size(),
+			sizeof(render::Vertex),
+			mesh.m_Vertices[0].m_Normal,
+			sizeof(render::Vertex),
+			LOD_ATTRIBUTE_WEIGHTS,
+			LOD_ATTRIBUTE_COUNT,
+			nullptr, // no vertex is locked beyond the border (SIMPLIFY_OPTIONS)
+			target,
+			options.m_LodTargetError,
+			SIMPLIFY_OPTIONS,
+			&stepError
+		);
+	}
+
+	// Builds the levels; returns how many times meshopt_simplifyWithAttributes was asked for one.
 	u32 BuildLods(render::ModelPrimitive& primitive, const render::MeshOptimizeOptions& options)
 	{
 		const render::MeshGeometry& mesh = primitive.m_Mesh;
@@ -113,19 +191,7 @@ namespace
 			std::vector<u32> simplified(current.size());
 			f32 stepError = 0.0f;
 			++simplifyCallCount;
-			const size_t kept = meshopt_simplify
-			(
-				simplified.data(),
-				current.data(),
-				current.size(),
-				positions,
-				vertexCount,
-				sizeof(render::Vertex),
-				target,
-				options.m_LodTargetError,
-				SIMPLIFY_OPTIONS, // was meshopt_SimplifyLockBorder
-				&stepError
-			);
+			const size_t kept = SimplifyStep(simplified, current, mesh, target, options, stepError);
 
 			const bool isTooSmall = kept < MIN_LOD_INDICES;
 			const f32 maxKeptCount = static_cast<f32>(current.size()) * LOD_MIN_REDUCTION;
@@ -139,7 +205,9 @@ namespace
 			simplified.resize(kept);
 			meshopt_optimizeVertexCache(simplified.data(), simplified.data(), kept, vertexCount);
 
-			// an upper bound: the error of each step adds to the one before
+			// an upper bound: the error of each step adds to the one before; with attributes a step's error also holds the
+			// weighted normal and UV error, so it is never below the position error: the viewer picks a finer level than the position
+			// alone would allow, never a coarser one
 			accumulatedError += stepError * scale;
 			primitive.m_Lods.push_back({ .m_FirstIndex =
 				static_cast<u32>(primitive.m_LodIndices.size()),

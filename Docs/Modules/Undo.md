@@ -81,7 +81,8 @@ flowchart LR
 
 What each call does, from [UndoHistory.cpp](../../Source/Undo/UndoHistory.cpp):
 
-- **`BeginStep`** appends a row: parent is the current state, depth is the parent's plus one, the time is taken, and the row is put in front of the parent's child list (so the list is newest first).
+- **`BeginStep`** appends a row:
+  parent is the current state, depth is the parent's plus one, the time is taken, and the row is put in front of the parent's child list (so the list is newest first).
   The parent's redo child is set to the new step; the previous value is remembered so that a step that ends up empty can put it back ([L1292](../../Source/Undo/UndoHistory.cpp#L1292)).
 - **`RecordChange`** appends one change row and copies the old and the new bytes into the byte arena.
   The history does not apply anything when it records: the caller has already changed its data and says what the old and new bytes were.
@@ -90,7 +91,8 @@ What each call does, from [UndoHistory.cpp](../../Source/Undo/UndoHistory.cpp):
   It sets the parent's redo child to the step it left and makes the parent current ([L1575](../../Source/Undo/UndoHistory.cpp#L1575)).
 - **`Redo`** applies the changes of the redo child oldest first ([L1605](../../Source/Undo/UndoHistory.cpp#L1605)).
 - **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([L1632](../../Source/Undo/UndoHistory.cpp#L1632), [L1803](../../Source/Undo/UndoHistory.cpp#L1803)).
-- **`Earlier` and `Later`** count in creation order, as Vim's `g-` and `g+` do, not along the tree: from state 4, `Earlier(1)` is state 3 even though 3 is on another branch.
+- **`Earlier` and `Later`** count in creation order, as Vim's `g-` and `g+` do, not along the tree:
+  from state 4, `Earlier(1)` is state 3 even though 3 is on another branch.
 - **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([L1710](../../Source/Undo/UndoHistory.cpp#L1710)).
 
 Costs:
@@ -98,10 +100,11 @@ Costs:
 - One `Undo` or `Redo` costs the changes of one step: one domain call and the bytes of that change each.
 - `JumpToStep` costs the depth distance to the common ancestor (the walk up needs no search), times the changes of the steps on the way.
 - `JumpToTime` adds `O(log n)` to find the step.
-- Memory is what is recorded: one step row per edit, one change row per changed field, and the old and new bytes of each.
+- Memory is what is recorded:
+  one step row per edit, one change row per changed field, and the old and new bytes of each.
   For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L115)); `HistoryBytes` reports the total of the rows and the arena.
   An edit takes the memory of the field, not of the document.
-  Every history caps at 256 MiB by default; the editor's histories also cap at 1000 steps (the library's own step limit is none, see "Limits").
+  Every history has a limit of 256 MiB by default; the editor's histories also have a limit of 1000 steps (the library's own step limit is none); `PruneHistory` applies both (see "Limits").
 - No timing of undo, redo or recording is recorded in [Docs/Benchmarks](../Benchmarks/README.md); the test file has a memory-per-edit test but no benchmark target.
 
 Why this design:
@@ -123,6 +126,7 @@ const undo::ChangeDomain GRAPH_CHANGES = {
     .m_OpNames = GRAPH_OP_NAMES, .m_OpCount = 6,
     .m_Apply = &ApplyGraphChange,     // write the old (REVERT) or new (APPLY) side
     .m_Release = &ReleaseGraphChange, // the history forgets the change: free what only it kept alive
+    .m_Validate = &IsPayloadValid,    // check the bytes of a loaded change
 };
 ```
 
@@ -180,7 +184,7 @@ the step stays open when a revert is refused, and is closed, holding its changes
 Helpers do the comparing for you:
 
 - [UndoReflect.h](../../Source/Undo/UndoReflect.h):
-  `RecordReflectedDiff(before, after)` walks the generated reflection and records one change per changed field.
+  `RecordReflectedDiff(history, domain, target, type, &before, &after)` walks the generated reflection and records one change per changed field.
   It handles builtins, enums, nested structs, fixed arrays, `std::string`, and `std::vector` of plain elements.
   A `std::vector` whose elements hold strings or vectors cannot be copied as bytes: it is skipped and counted in `RecordedDiff::m_SkippedCount` ([UndoReflect.h](../../Source/Undo/UndoReflect.h#L36-L41)).
   A new field in a reflected struct is undoable with no new code.
@@ -203,11 +207,12 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
 ## The debugger view
 
 - [undo.natvis](../../Source/Undo/undo.natvis) is linked into every PDB that uses `engine::undo` (Visual Studio, VS Code with `cppvsdbg`).
-  `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75` (not opened in a debugger at this commit).
-- [GDB/UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) is the GDB version of the same rows (not run in a GDB session at this commit).
+  `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75` (not checked in a debugger session).
+- [GDB/UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) is the GDB version of the same rows (not checked in a GDB session).
   Load it with `source Source/Undo/GDB/UndoPrinters.py`, or in a VS Code `cppdbg` launch configuration:
   `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/GDB/UndoPrinters.py" }]`.
-- [LLDB/UndoFormatters.py](../../Source/Undo/LLDB/UndoFormatters.py) is written for LLDB (for example on macOS, in Android Studio, CodeLLDB or lldb-dap). Its row texts are checked by `--selftest`; it has not been run inside an LLDB session yet.
+- [LLDB/UndoFormatters.py](../../Source/Undo/LLDB/UndoFormatters.py) is written for LLDB (for example on macOS, in Android Studio, CodeLLDB or lldb-dap).
+  Its row texts are checked by `--selftest`; it has not been run inside an LLDB session yet.
   Load it with `command script import Source/Undo/LLDB/UndoFormatters.py`, or for CodeLLDB in a launch configuration:
   `"initCommands": ["command script import ${workspaceFolder}/Source/Undo/LLDB/UndoFormatters.py"]`.
   It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Source/Undo/LLDB/UndoFormatters.py --selftest` checks the row texts without a debugger.
@@ -226,15 +231,26 @@ The panel only draws the rows in view.
 
 ## Who uses it
 
-- **[Source/Graph](Graph.md)**: `graph::GRAPH_CHANGES`. What it records: node, socket and link rows (structural edits, handles kept).
-- **[Source/Scene](Scene.md)**: `scene::SCENE_CHANGES`. What it records: node name, parent, local transform and visibility.
-- **the editor's graph document**: `editor::GRAPH_DOCUMENT_CHANGES`. What it records: node layout, socket values, frames, node settings.
-- **the editor's plain-array document**: `editor::MOCK_DOCUMENT_CHANGES`. What it records: its row tables (`RecordRowsDiff`).
-- **a settings struct**: `undo::OBJECT_FIELDS`. What it records: reflected fields. Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1267)).
+- **[Source/Graph](Graph.md)**:
+  `graph::GRAPH_CHANGES`.
+  What it records: node, socket and link rows (structural edits, handles kept).
+- **[Source/Scene](Scene.md)**:
+  `scene::SCENE_CHANGES`.
+  What it records: node name, parent, local transform and visibility.
+- **the editor's graph document**:
+  `editor::GRAPH_DOCUMENT_CHANGES`.
+  What it records: node layout, socket values, frames, node settings.
+- **the editor's plain-array document**:
+  `editor::MOCK_DOCUMENT_CHANGES`.
+  What it records: its row tables (`RecordRowsDiff`).
+- **a settings struct**:
+  `undo::OBJECT_FIELDS`.
+  What it records: reflected fields.
+  Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1267)).
 
 ## Limits
 
-- Branches are dropped only by pruning.
+- Single branches are dropped only by pruning; `ClearHistory` forgets every step and makes a new root.
   `m_StepLimit` (`SetStepLimit`, `CreateHistory(limit)`; 0 = unlimited, `DEFAULT_STEP_LIMIT` = 1000 like Vim's `undolevels`) caps the steps besides the root.
   `m_ByteLimit` (`SetByteLimit`; `DEFAULT_BYTE_LIMIT` = 256 MiB) caps `HistoryBytes`: the step rows, the change rows and the payload arena.
   `PruneHistory(history, bindings)` runs after `EndStep`: while the history is above either limit, it drops the oldest state (the root with every branch made from it, releasing each change through `m_Release`), makes the next state on the way to the current one the root, and rebuilds the rows and the byte arena, so memory comes back and step numbers change.

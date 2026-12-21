@@ -17,6 +17,26 @@ This page is for anyone who wants to know what the project is and how to start i
   caller-supplied allocators, generational handles, a lock-free work-stealing job system and compile-time reflection with `Metagen`.
 - A set of build, test and formatting tools in `Tools/`, and benchmarks you can repeat.
 
+## How data flows
+
+Two paths meet at one device interface.
+Each step reads plain tables and writes plain tables, so a step can be tested on its own.
+
+```mermaid
+flowchart LR
+    graph_edit["node graph<br/>(node, socket, link tables)"] --> ir["material IR<br/>lower, optimise"]
+    ir --> hlsl["HLSL text"]
+    hlsl --> blob["shader compiler<br/>DXIL or SPIR-V"]
+    file["glTF file"] --> asset["model tables<br/>meshes, materials, instances"]
+    asset --> draw["cull, sort,<br/>draw lists"]
+    draw --> frame["frame graph<br/>passes, barriers"]
+    frame --> device["Device<br/>native Vulkan or SDL GPU"]
+    blob --> device
+    device --> panel["offscreen texture<br/>shown in an editor panel"]
+```
+
+[Docs/RenderingWalkthrough.md](Docs/RenderingWalkthrough.md) follows one model from the file to the pixel, and [Docs/Modules/Material.md](Docs/Modules/Material.md) follows one graph edit to the new shader.
+
 ## Quick start
 
 1. Install the prerequisites:
@@ -39,14 +59,15 @@ This page is for anyone who wants to know what the project is and how to start i
    ```
 
    Every other route (plain CMake, each preset, Android, OpenHarmony, clang, MinGW, zig) is in [Docs/BUILDING.md](Docs/BUILDING.md).
-4. Start the editor on the small demo material:
+4. Check the build.
+   This builds every target and runs the tests (`linux-gcc` in place of `msvc` on Linux; [Docs/TESTING.md](Docs/TESTING.md)):
 
    ```sh
-   ./build/<preset>/bin/<configuration>/prismlab_editor --scene pbr
+   python -IB Tools/Check.py --compilers msvc
    ```
 
    The programs are in `build/<preset>/bin/<configuration>/`, for example `build/msvc/bin/Debug/prismlab_editor.exe`.
-   [Docs/RUNNING.md](Docs/RUNNING.md) explains the scenes, the headless and screenshot modes and every flag.
+   The editor opens the small `pbr` demo material; [Docs/RUNNING.md](Docs/RUNNING.md) explains the scenes, the headless and screenshot modes and every flag.
 
 The window draws with native Vulkan 1.3 by default.
 If native Vulkan cannot start on the machine, the editor starts again on SDL's default renderer (on Android, on SDL's `gpu` renderer first).
@@ -59,6 +80,16 @@ Without a supported GPU the GPU tests are skipped.
 Without DXC (the Vulkan SDK) at build time the shaders are not compiled, the editor draws a CPU placeholder and the GPU tests are skipped, so a plain configure, build and `ctest` that passes proves nothing about the GPU.
 CMake warns about a missing DXC at configure time, `Tools/Check.py` reports the skipped GPU tests as SKIP with the reason, and `-DPRISMLAB_REQUIRE_DXC=ON` turns the skipped shader step into a build failure.
 [Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu) covers this.
+
+## Current limits
+
+- The CPU waits for the GPU at the end of every frame; two or more frames in flight are not done.
+- There is no frame task graph, and the frame graph creates no transient buffers.
+- The model viewer draws without bindless textures or multi-draw-indirect.
+- Binary files and field-level undo through reflection work and are tested, but the editor does not use them yet.
+- macOS and iOS have never been built; no run on an OpenHarmony or HarmonyOS device.
+
+[Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md#status) has the full list, and [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md) what has run where.
 
 ## Documentation
 
@@ -79,7 +110,9 @@ The pages most people need:
 - [Tools](Docs/TOOLS.md): `Metagen`, `CodeFormat`, the cache-line audit and the check scripts.
 - [Platform status](Docs/PLATFORM_STATUS.md): what has been run on which platform, and how far.
 - [Learn](Docs/Learn/README.md): step-by-step guides, one part of the code each.
-- [Benchmarks](Docs/Benchmarks/README.md): Release performance numbers and how they were measured.
+- [Performance](Docs/PERFORMANCE.md):
+  build time, memory, frame time, draw calls and jobs on one page.
+- [Benchmarks](Docs/Benchmarks/README.md): how each part was measured and which variants were compared.
 - [Contributing](Docs/CONTRIBUTING.md): checks, formatting and commit guidelines.
 
 ## Showcase
@@ -150,16 +183,17 @@ Presets in `CMakePresets.json`:
 - macOS and iOS: no preset, not built.
   OpenHarmony: built locally, no CI job ([Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)).
 
-Mobile platforms, in short (commands, levels and numbers are in [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)):
+Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)):
 
-- Android: the editor runs on emulators, and it ran on one Pixel 6 Pro on 2026-12-19 (an older build, started from `adb`, not touched).
-  The current build has not been run on a phone.
-- OpenHarmony: `prismlab_render` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
+- Android: the editor runs on emulators.
+  It was started once on a Pixel 6 Pro (2026-12-19, from `adb`, without touch input); the interactive check on a device is not done.
+- OpenHarmony:
+  `prismlab_render` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
 - macOS and iOS: never built or run.
 
 Measured facts live on their own pages:
 
-- Release timings, draw-call reductions and the hardware used: [Docs/Benchmarks/README.md](Docs/Benchmarks/README.md).
+- Build time, memory, frame time, draw calls and the hardware used: [Docs/PERFORMANCE.md](Docs/PERFORMANCE.md).
 - What has been built and run on each platform: [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md).
 - Sanitizer runs of the stress and fuzz tests: `Tools/Sanitize.py`, described in [Docs/TESTING.md](Docs/TESTING.md).
 

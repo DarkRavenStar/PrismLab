@@ -26,6 +26,7 @@
 
 #include "Core/Assert.h"
 #include "Core/MemoryContext.h"
+#include "Core/ThreadSafety.h"
 #include "Jobs/Fiber.h"
 #include "Jobs/JobSystem.h"
 #include "Jobs/JobSystemTypes.h"
@@ -504,7 +505,10 @@ TEST_CASE("JobsOverflowLaneUnderManySubmittersLosesNothingAndDrains")
 	CHECK(childRunCount.load() == FAN_OUT_PARENTS * CHILDREN_PER_PARENT);
 	REQUIRE(system.m_OverflowLane != nullptr);
 	CHECK(system.m_OverflowLane->m_QueuedCount.load() == 0);
-	CHECK(system.m_OverflowLane->m_Jobs.empty());
+	{
+		const core::MutexLock lock(system.m_OverflowLane->m_Mutex);
+		CHECK(system.m_OverflowLane->m_Jobs.empty());
+	}
 }
 
 // A capacity no queue can have is lowered, as the lane capacities are, instead of looping in the round-up.
@@ -3926,7 +3930,7 @@ TEST_CASE("JobsSubmitBlockingIntoAStoppingLaneRunsOnTheCaller")
 	{
 		jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
 		{
-			const std::lock_guard<std::mutex> lock(system.m_BlockingLane->m_Mutex);
+			const core::MutexLock lock(system.m_BlockingLane->m_Mutex);
 			system.m_BlockingLane->m_ShouldQuit = true;
 		}
 		std::thread::id ranOn;
@@ -3944,7 +3948,10 @@ TEST_CASE("JobsSubmitBlockingIntoAStoppingLaneRunsOnTheCaller")
 
 		CHECK(jobs::IsCounterDone(counter));
 		CHECK(ranOn == std::this_thread::get_id());
-		CHECK(system.m_BlockingLane->m_QueuedCount == 0);
+		{
+			const core::MutexLock lock(system.m_BlockingLane->m_Mutex);
+			CHECK(system.m_BlockingLane->m_QueuedCount == 0);
+		}
 	}
 	core::SetAssertHandler(previousHandler);
 #if CORE_ASSERTS_ENABLED

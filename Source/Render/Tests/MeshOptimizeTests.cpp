@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -341,6 +342,297 @@ TEST_CASE("MeshesWithFewerThanFourTrianglesGetNoLevelsAndNoInvalidTarget")
 		CHECK(primitive.m_LodIndices.empty());
 		CHECK(primitive.m_Mesh.m_Indices.size() == triangleCount * 3);
 	}
+}
+
+namespace
+{
+	// A cube with hard edges and split UVs: every face is its own N x N grid of quads with its own vertices (the normals of two
+	// faces that meet at a cube edge differ), the positions of a face are flat, but its normal bends across it like a dome and
+	// its UV is stretched (u = s * s) inside a cell of a 3 x 2 atlas of its own. A collapse inside a face then costs nothing in
+	// position, so only the normal and UV terms of the error can tell good collapses from bad ones.
+	constexpr u32 CUBE_GRID = 8; // quads per face edge; a power of two, so the positions are exact and can be keyed
+	constexpr u32 CUBE_FACE_COUNT = 6;
+	constexpr u32 CUBE_FACE_VERTICES = (CUBE_GRID + 1) * (CUBE_GRID + 1);
+	constexpr f32 DOME_BEND = 0.8f; // how far the normal leans sideways at a face's border (1 = 45 degrees)
+	constexpr u32 ATLAS_COLUMNS = 3;
+	constexpr u32 ATLAS_ROWS = 2;
+	// what a vertex counts for when no triangle of its own face covers it any more (1 - dot of opposite normals is 2; this is
+	// the deviation of a normal 90 degrees off)
+	constexpr f32 UNCOVERED_DEVIATION = 1.0f;
+	constexpr f32 INSIDE_TOLERANCE = 1e-4f; // barycentric slack, so a vertex on the edge of a triangle counts as inside
+
+	struct DomedCube
+	{
+		render::ModelPrimitive m_Primitive;
+		std::vector<u32> m_FaceOfVertex;
+		std::vector<std::array<f32, 2>> m_GridOfVertex; // (i, j) of the vertex in its face's grid
+	};
+
+	DomedCube MakeDomedCube()
+	{
+		DomedCube cube;
+		render::MeshGeometry& mesh = cube.m_Primitive.m_Mesh;
+
+		for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
+		{
+			const u32 axis = face / 2;
+			const f32 sign = face % 2 == 0 ? 1.0f : -1.0f;
+			// u x v points out of the cube for either sign
+			const u32 uAxis = sign > 0.0f ? (axis + 1) % 3 : (axis + 2) % 3;
+			const u32 vAxis = sign > 0.0f ? (axis + 2) % 3 : (axis + 1) % 3;
+			const u32 base = static_cast<u32>(mesh.m_Vertices.size());
+
+			for (u32 j = 0; j <= CUBE_GRID; ++j)
+			{
+				for (u32 i = 0; i <= CUBE_GRID; ++i)
+				{
+					const f32 s = static_cast<f32>(i) / static_cast<f32>(CUBE_GRID);
+					const f32 t = static_cast<f32>(j) / static_cast<f32>(CUBE_GRID);
+					render::Vertex vertex;
+					f32 normal[3] = {};
+					vertex.m_Position[axis] = sign;
+					vertex.m_Position[uAxis] = 2.0f * s - 1.0f;
+					vertex.m_Position[vAxis] = 2.0f * t - 1.0f;
+					normal[axis] = sign;
+					normal[uAxis] = DOME_BEND * (2.0f * s - 1.0f);
+					normal[vAxis] = DOME_BEND * (2.0f * t - 1.0f);
+					const f32 length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+
+					for (u32 component = 0; component < 3; ++component)
+					{
+						vertex.m_Normal[component] = normal[component] / length;
+					}
+
+					vertex.m_Uv[0] = (static_cast<f32>(face % ATLAS_COLUMNS) + s * s) / static_cast<f32>(ATLAS_COLUMNS);
+					vertex.m_Uv[1] = (static_cast<f32>(face / ATLAS_COLUMNS) + t) / static_cast<f32>(ATLAS_ROWS);
+					mesh.m_Vertices.push_back(vertex);
+					cube.m_FaceOfVertex.push_back(face);
+					cube.m_GridOfVertex.push_back({ static_cast<f32>(i), static_cast<f32>(j) });
+				}
+			}
+
+			for (u32 j = 0; j < CUBE_GRID; ++j)
+			{
+				for (u32 i = 0; i < CUBE_GRID; ++i)
+				{
+					const u32 a = base + j * (CUBE_GRID + 1) + i;
+					const u32 b = a + 1;
+					const u32 c = b + CUBE_GRID + 1;
+					const u32 d = a + CUBE_GRID + 1;
+					const u32 quad[6] = { a, b, c, a, c, d };
+					mesh.m_Indices.insert(mesh.m_Indices.end(), quad, quad + 6);
+				}
+			}
+		}
+
+		render::ComputeBoundingSphere(mesh);
+
+		return cube;
+	}
+
+	using GridPoint = std::array<i32, 3>;
+
+	GridPoint GridPointOf(const render::Vertex& vertex)
+	{
+		GridPoint point;
+
+		for (u32 component = 0; component < 3; ++component)
+		{
+			// positions run from -1 to 1 in steps of 2 / CUBE_GRID
+			point[component] =
+				static_cast<i32>(std::lround((vertex.m_Position[component] + 1.0f) * 0.5f * static_cast<f32>(CUBE_GRID)));
+		}
+
+		return point;
+	}
+
+	// Edges that exactly one triangle uses, with vertices that sit at the same position counted as one (the cube is closed,
+	// so a correct level has none, whatever seams it keeps).
+	u32 CountOpenEdges(const render::MeshGeometry& mesh, const u32* indices, size_t indexCount)
+	{
+		std::map<std::array<GridPoint, 2>, u32> uses;
+
+		for (size_t i = 0; i + 2 < indexCount; i += 3)
+		{
+			for (size_t corner = 0; corner < 3; ++corner)
+			{
+				GridPoint from = GridPointOf(mesh.m_Vertices[indices[i + corner]]);
+				GridPoint to = GridPointOf(mesh.m_Vertices[indices[i + (corner + 1) % 3]]);
+
+				if (to < from)
+				{
+					std::swap(from, to);
+				}
+
+				++uses[{ from, to }];
+			}
+		}
+
+		u32 openEdges = 0;
+
+		for (const auto& use : uses)
+		{
+			openEdges += use.second == 1 ? 1u : 0u;
+		}
+
+		return openEdges;
+	}
+
+	// Mean over all vertices of the full cube of 1 - dot(own normal, the normal a level's triangle gives at the vertex): the
+	// triangle is the one of the level on the vertex's own face that covers its place in the face grid, and gives the normal
+	// as the normalised blend of its three corner normals. A vertex the level still has is its own corner (0); one it
+	// dropped shows how far the blend is from the normal that was there. A vertex no triangle of its face covers counts
+	// UNCOVERED_DEVIATION.
+	f32 MeanNormalDeviation(const DomedCube& cube, const u32* levelIndices, size_t levelIndexCount)
+	{
+		const std::vector<render::Vertex>& vertices = cube.m_Primitive.m_Mesh.m_Vertices;
+		f64 sum = 0.0;
+
+		for (size_t v = 0; v < vertices.size(); ++v)
+		{
+			const f32 pointI = cube.m_GridOfVertex[v][0];
+			const f32 pointJ = cube.m_GridOfVertex[v][1];
+			f32 deviation = UNCOVERED_DEVIATION;
+
+			for (size_t t = 0; t + 2 < levelIndexCount; t += 3)
+			{
+				const u32 a = levelIndices[t];
+				const u32 b = levelIndices[t + 1];
+				const u32 c = levelIndices[t + 2];
+				const bool isOnFace = cube.m_FaceOfVertex[a] == cube.m_FaceOfVertex[v] &&
+					cube.m_FaceOfVertex[b] == cube.m_FaceOfVertex[v] && cube.m_FaceOfVertex[c] == cube.m_FaceOfVertex[v];
+
+				if (!isOnFace)
+				{
+					continue;
+				}
+
+				const f32 ai = cube.m_GridOfVertex[a][0];
+				const f32 aj = cube.m_GridOfVertex[a][1];
+				const f32 bi = cube.m_GridOfVertex[b][0];
+				const f32 bj = cube.m_GridOfVertex[b][1];
+				const f32 ci = cube.m_GridOfVertex[c][0];
+				const f32 cj = cube.m_GridOfVertex[c][1];
+				const f32 denominator = (bj - cj) * (ai - ci) + (ci - bi) * (aj - cj);
+
+				if (std::fabs(denominator) < 1e-6f)
+				{
+					continue; // a sliver without area covers nothing
+				}
+
+				const f32 weightA = ((bj - cj) * (pointI - ci) + (ci - bi) * (pointJ - cj)) / denominator;
+				const f32 weightB = ((cj - aj) * (pointI - ci) + (ai - ci) * (pointJ - cj)) / denominator;
+				const f32 weightC = 1.0f - weightA - weightB;
+				const bool isInside =
+					weightA >= -INSIDE_TOLERANCE && weightB >= -INSIDE_TOLERANCE && weightC >= -INSIDE_TOLERANCE;
+
+				if (!isInside)
+				{
+					continue;
+				}
+
+				f32 blend[3] = {};
+
+				for (u32 component = 0; component < 3; ++component)
+				{
+					blend[component] = weightA * vertices[a].m_Normal[component] +
+						weightB * vertices[b].m_Normal[component] +
+						weightC * vertices[c].m_Normal[component];
+				}
+
+				const f32 length = std::sqrt(blend[0] * blend[0] + blend[1] * blend[1] + blend[2] * blend[2]);
+				f32 dot = 0.0f;
+
+				for (u32 component = 0; component < 3; ++component)
+				{
+					dot += blend[component] * vertices[v].m_Normal[component];
+				}
+
+				deviation = 1.0f - dot / std::max(length, 1e-6f);
+
+				break;
+			}
+
+			sum += deviation;
+		}
+
+		return static_cast<f32>(sum / static_cast<f64>(vertices.size()));
+	}
+
+	struct FirstLevel
+	{
+		u32 m_IndexCount = 0;
+		f32 m_Deviation = 0.0f;
+		u32 m_OpenEdges = 0;
+	};
+
+	// Builds one level (half the indices) of the cube. The vertex order is kept (no cache or fetch pass) so the cube's own
+	// face and grid tables stay valid, and the error limit is wide open so the target of half the indices alone decides how
+	// far the simplifier goes.
+	// Far above any error of the cube, whatever the attribute weights make of it, so neither call stops early at the limit.
+	constexpr f32 LEVEL_ERROR_LIMIT_WIDE_OPEN = 1000.0f;
+	// The two calls are compared at about the same cost: the attribute-aware level may keep this much more of the indices.
+	constexpr u32 SAME_COST_TOLERANCE_PERCENT = 10;
+
+	FirstLevel BuildFirstLevel(const DomedCube& cube, bool isAttributeAware)
+	{
+		render::ModelPrimitive primitive = cube.m_Primitive;
+		render::MeshOptimizeOptions options;
+		options.m_IsCacheOptimized = false;
+		options.m_IsFetchOptimized = false;
+		options.m_LodCount = 1;
+		options.m_LodTargetError = LEVEL_ERROR_LIMIT_WIDE_OPEN;
+		options.m_IsLodAttributeAware = isAttributeAware;
+		render::OptimizePrimitive(primitive, options);
+		REQUIRE(primitive.m_Lods.size() == 1);
+		const render::MeshLOD& lod = primitive.m_Lods[0];
+		REQUIRE(lod.m_FirstIndex + lod.m_IndexCount <= primitive.m_LodIndices.size());
+		const u32* indices = primitive.m_LodIndices.data() + lod.m_FirstIndex;
+
+		return
+		{
+			.m_IndexCount = lod.m_IndexCount,
+			.m_Deviation = MeanNormalDeviation(cube, indices, lod.m_IndexCount),
+			.m_OpenEdges = CountOpenEdges(primitive.m_Mesh, indices, lod.m_IndexCount),
+		};
+	}
+} // namespace
+
+TEST_CASE("AttributeAwareLevelKeepsTheNormalFieldCloserAndOpensNoEdges")
+{
+	CHECK(render::MeshOptimizeOptions{}.m_IsLodAttributeAware); // the default
+	const DomedCube cube = MakeDomedCube();
+	const render::MeshGeometry& mesh = cube.m_Primitive.m_Mesh;
+	REQUIRE(mesh.m_Vertices.size() == CUBE_FACE_COUNT * CUBE_FACE_VERTICES);
+	const u32 openEdgesBefore = CountOpenEdges(mesh, mesh.m_Indices.data(), mesh.m_Indices.size());
+	CHECK(openEdgesBefore == 0); // the cube is closed
+	CHECK(MeanNormalDeviation(cube, mesh.m_Indices.data(), mesh.m_Indices.size()) < 1e-5f);
+
+	const FirstLevel attributeAware = BuildFirstLevel(cube, true);
+	const FirstLevel positionOnly = BuildFirstLevel(cube, false);
+	CHECK(attributeAware.m_IndexCount < mesh.m_Indices.size());
+	CHECK(positionOnly.m_IndexCount < mesh.m_Indices.size());
+	CHECK(attributeAware.m_OpenEdges == openEdgesBefore); // no new open edge
+	// the quality comparison below only counts at about the same cost (a call that stopped early would keep more triangles)
+	const u32 sameCostLimit = positionOnly.m_IndexCount + positionOnly.m_IndexCount * SAME_COST_TOLERANCE_PERCENT / 100;
+	CHECK(attributeAware.m_IndexCount <= sameCostLimit);
+	// Not larger would do for the picture; smaller is what the attribute term is for, and what tells it from the position-only
+	// call (which has the same deviation if the option were ignored).
+	CHECK(attributeAware.m_Deviation < positionOnly.m_Deviation);
+
+	std::printf
+	(
+		"domed cube level 1: %zu -> %u (aware) / %u (position only) indices, normal deviation %.5f vs %.5f, "
+		"open edges %u -> %u / %u\n",
+		mesh.m_Indices.size(),
+		attributeAware.m_IndexCount,
+		positionOnly.m_IndexCount,
+		attributeAware.m_Deviation,
+		positionOnly.m_Deviation,
+		openEdgesBefore,
+		attributeAware.m_OpenEdges,
+		positionOnly.m_OpenEdges
+	);
 }
 
 TEST_CASE("OptimizingAgainWithoutLevelsDropsTheOldOnes")

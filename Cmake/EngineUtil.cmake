@@ -33,6 +33,10 @@ function(engine_target_warnings target)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic $<$<BOOL:${ENGINE_WARNINGS_AS_ERRORS}>:-Werror>)
     endif()
+    # Clang checks the lock annotations of Core/ThreadSafety.h (CORE_GUARDED_BY, CORE_REQUIRES, ...); other compilers ignore them.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_compile_options(${target} PRIVATE -Wthread-safety)
+    endif()
     if(WIN32)
         target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
         if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")  # cl, clang-cl and clang++ with the MSVC C runtime

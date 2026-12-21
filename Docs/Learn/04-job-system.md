@@ -9,14 +9,18 @@ This guide shows how a job moves from a submit call to a finished counter.
 Culling thousands of instances, propagating transforms down a hierarchy, decoding images, compiling shaders: all of it should use every core.
 Naive solutions have known costs:
 
-- `std::async` or a thread per task: expensive to start, and the machine ends up with more threads than cores.
+- `std::async` or a thread per task:
+  expensive to start, and the machine ends up with more threads than cores.
 - A shared queue with one lock: every thread fights over the same lock.
-- `std::function` per job: a heap allocation and reference counting each time (this cost is not measured in this repository).
-- A job that waits for its children and sleeps: with a few threads, every thread can end up asleep waiting, and nothing runs.
+- `std::function` per job:
+  a heap allocation and reference counting each time (this cost is not measured in this repository).
+- A job that waits for its children and sleeps:
+  with a few threads, every thread can end up asleep waiting, and nothing runs.
 
 ## The idea
 
-- **A job is one 64-byte record**: a function pointer, a name for the profiler, a pointer to a counter and 40 bytes of captured state.
+- **A job is one 64-byte record**:
+  a function pointer, a name for the profiler, a pointer to a counter and 40 bytes of captured state.
   One job is one cache line, and queueing it is a copy.
 - **Every thread owns a deque.**
   The owner pushes and pops at the back (the job it just made is hot in its cache).
@@ -27,7 +31,8 @@ Naive solutions have known costs:
 - **`Wait` helps instead of sleeping.**
   While the counter is not zero, the waiting thread runs any available job (a background job only when the counter has one pending).
   That is why a job may call `ParallelFor` inside a job and wait: the pool cannot starve itself.
-- **Zero workers is inline mode**: `Submit` runs the job on the spot, in submission order, on one thread.
+- **Zero workers is inline mode**:
+  `Submit` runs the job on the spot, in submission order, on one thread.
   This is how to step through parallel code in a debugger.
 
 ```mermaid
@@ -67,16 +72,18 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 - [`Job`](../../Source/Jobs/JobSystem.h#L280): the 64-byte row, with a `static_assert` on its size.
   The comment above [`JOB_SIZE_BYTES`](../../Source/Jobs/JobSystem.h#L48) says why it is a fixed record.
-- [`Counter`](../../Source/Jobs/JobSystem.h#L63): a pending count, a background count and a waiter pointer, 16 bytes.
-- [`JobSystemDesc`](../../Source/Jobs/JobSystem.h#L238): the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
+- [`Counter`](../../Source/Jobs/JobSystem.h#L63):
+  a pending count, a background count and a waiter pointer, 16 bytes.
+- [`JobSystemDesc`](../../Source/Jobs/JobSystem.h#L238):
+  the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
 ### The calls
 
 - [`JobSystem`](../../Source/Jobs/JobSystem.h#L350) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L490) erases a lambda into a `Job`.
 - [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L503) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1385).
-- [`Wait`](../../Source/Jobs/JobSystem.h#L547) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2170).
-- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L582) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3207).
+- [`Wait`](../../Source/Jobs/JobSystem.h#L547) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2181).
+- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L582) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3218).
 - [`IsolationScope`](../../Source/Jobs/JobSystem.h#L675) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
@@ -84,9 +91,9 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L464), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L495), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L547)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
-[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2027) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2038) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2413) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1583) runs one and counts the counter down.
+[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2424) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1593) runs one and counts the counter down.
 
 ### A real use
 
@@ -106,7 +113,8 @@ The levels run one after another because a child needs its parent's matrix first
 
 - Read the tests in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp#L112): each one pins one rule (`JobsInlineModeRunsInSubmissionOrder`, `JobsNestedParallelForDoesNotDeadlock`, `JobsFullRingLosesNoJob`).
 - Run a test with 0 workers and step through a `ParallelFor`; run it with 8 and see the same result.
-- Read the recursive `Fibonacci` at the top of the tests: each job submits two children and waits for them inside a job, the case where help-while-wait matters.
+- Read the recursive `Fibonacci` at the top of the tests:
+  each job submits two children and waits for them inside a job, the case where help-while-wait matters.
 
 ## Without the VS Code extension
 
@@ -117,7 +125,7 @@ Everything works without it.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Jobs/JobSystem.h:212` from the repository root.
 - A header line `// Guide: Docs/Learn/04-job-system.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
+- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

@@ -11,7 +11,9 @@ Summary of the newest set (2000 synthetic headers, 7031.0 KB, Release, one machi
 - Compare scales from 748.05 ms on 1 thread to 225.53 ms on 28 threads; writing stops improving at about 8 threads.
 - Of the single-thread stages, emit takes 171.27 ms of the 254.75 ms total.
 
-How metagen works: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Usage: [README.md](README.md).
+How metagen works:
+[HOW_IT_WORKS.md](HOW_IT_WORKS.md).
+Usage: [README.md](README.md).
 
 ## Measured 2026-12-18
 
@@ -62,7 +64,8 @@ The [build benchmark](../../Tools/Metagen/Bench/BuildBench/MeasureBuild.py) meas
 
 ## Measured 2026-11-01 (earlier set, kept whole)
 
-Budgets: warm run of the repository < 10 ms, cold run < 100 ms, typical header < 1 ms.
+Budgets:
+warm run of the repository < 10 ms, cold run < 100 ms, typical header < 1 ms.
 Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `metagen_bench`, NTFS, nothing else running), with [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 Re-measure (PowerShell, from `Tools\Metagen` after a Release build):
 
@@ -104,16 +107,19 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
   That takes 4.2 ms for 100 headers (42 us per file) and 2.6 ms for the repository.
   What remains per file is mostly that one attribute query plus path normalisation.
   1000 files need 38 ms warm, so a repository ten times larger than today's would break the 10 ms budget.
-- Cold: reading, hashing, parsing and emitting run on all hardware threads.
+- Cold:
+  reading, hashing, parsing and emitting run on all hardware threads.
   Writing 1001 new files dominates the 1000-header cold run.
 - Parse + emit is about 60 us for a 3.4 KB header with 10 tagged structs.
   The tokenizer skips comments with `memchr`.
   Untagged headers stop after the pre-scans for `//[[` and `META_`.
-- Repeated warm runs vary (max 8.4 ms against a 2.6 ms median for the repository): Windows file-system caching and background processes, not the tool.
+- Repeated warm runs vary (max 8.4 ms against a 2.6 ms median for the repository):
+  Windows file-system caching and background processes, not the tool.
 
 ### Profiles and scaling (2026-11-01)
 
-Machine: Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, Samsung 990 PRO 2 TB NVMe, Windows 11 Home 10.0.26200, NTFS, Microsoft Defender on.
+Machine:
+Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, Samsung 990 PRO 2 TB NVMe, Windows 11 Home 10.0.26200, NTFS, Microsoft Defender on.
 Build: MSVC 19.40, Release.
 Nothing else ran on the machine during the runs.
 Corpus: synthetic headers from `metagen_bench`, each with 10 tagged structs (3.4 KB per header with the generator of the time, 9 fields per struct; 3.5 KB with the 8 fields it writes today).
@@ -158,7 +164,8 @@ It does not today, see the next tables.
 
 ### Thread scaling (`metagen::Run`, no cache, best of 3)
 
-"Compare": the outputs exist and are equal, so every file is read, hashed, parsed, emitted and compared, and nothing is written (the CPU part).
+"Compare":
+the outputs exist and are equal, so every file is read, hashed, parsed, emitted and compared, and nothing is written (the CPU part).
 "Write": empty output folder, every file is created.
 
 | Threads | 1000 compare | 1000 write | 5000 compare | 5000 write |
@@ -205,10 +212,14 @@ It does not today, see the next tables.
 
 ### Not measurable here, and why
 
-- A cold operating-system file cache: emptying the Windows standby list needs administrator rights (RAMMap / `NtSetSystemInformation`), which the measurements did not use. Every number here has the inputs in the file cache after the first read.
-- Defender's share of file creation: excluding the output folder from scanning would change a security setting, so Defender stayed on.
+- A cold operating-system file cache:
+  emptying the Windows standby list needs administrator rights (RAMMap / `NtSetSystemInformation`), which the measurements did not use.
+  Every number here has the inputs in the file cache after the first read.
+- Defender's share of file creation:
+  excluding the output folder from scanning would change a security setting, so Defender stayed on.
   The gap between "write" and "compare" is the upper bound of creation plus scanning.
-- CPU cache misses and branch counters: hardware performance counters need administrator rights or VTune.
+- CPU cache misses and branch counters:
+  hardware performance counters need administrator rights or VTune.
   Neither was available.
 - Disk throughput was not measured per run.
   The generated files take 25 MB on disk for 1000 headers and 136 MB for 5000 (allocated size, `du -sm`).
@@ -290,4 +301,6 @@ Edit = one header gains a field, rebuild.
 | `HasHeaderTags` (`META_`, memchr for 'M') | 1.01 ms | 17.6 GB/s | 9 |
 | `HasCommentTags` (`//[[`, memchr for '[') | 0.50 ms | 35.8 GB/s | 1 |
 
-The comment-tag pre-scan is twice as fast: '[' is rarer in C++ headers than 'M'. Untagged headers still stop after the tag pre-scans.
+The comment-tag pre-scan is twice as fast:
+'[' is rarer in C++ headers than 'M'.
+Untagged headers still stop after the tag pre-scans.

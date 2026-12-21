@@ -70,7 +70,8 @@ Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L347)):
    A reader that sees a name therefore sees the times too, and a slot that was claimed but not finished has a null name and is skipped.
 4. Leave the active-recorder count.
 
-No lock and no per-thread buffer: threads contend only on the one counter.
+No lock and no per-thread buffer:
+the threads share only atomic counters (active recorders, zones, dropped zones).
 The array is allocated by `BeginZoneStatistics` and freed by `EndZoneStatistics`.
 `EndZoneStatistics` first turns the switch off, then waits until the active-recorder count is zero before it frees the array.
 The count-before-switch order on the recorder's side and switch-before-count on the ender's side guarantee that no thread can still write into the array being freed.
@@ -83,7 +84,8 @@ The counter is 64 bits so that it cannot wrap back into the array on a long run.
 1. Copy every finished slot as a (name, duration) pair.
 2. Sort the pairs by name text, then by duration.
    Names are compared as text, so the same literal in two translation units is one line.
-3. Walk each run of equal names: the count is its length, the total is the sum, the minimum is its first entry, the maximum its last, the median is the entry at index `(count - 1) / 2` (the lower of the two middle entries for an even count), and the 99th percentile is the entry at the nearest rank `ceil(0.99 * count)`.
+3. Walk each run of equal names:
+   the count is its length, the total is the sum, the minimum is its first entry, the maximum its last, the median is the entry at index `(count - 1) / 2` (the lower of the two middle entries for an even count), and the 99th percentile is the entry at the nearest rank `ceil(0.99 * count)`.
 4. Sort the lines by total time, largest first (ties by name), and fill up to `capacity` lines.
    The return value is the number of names, so calling with capacity 0 sizes the array.
 
@@ -129,7 +131,8 @@ profile::EndZoneStatistics();
 - Every `PROFILE_ZONE`, every `profile::Zone` and every job of `Source/Jobs` is recorded (a job system created with `m_ShouldRecordJobZones = false` does not record its jobs).
 - Zones beyond the capacity are dropped and counted in `profile::DroppedZoneCount()`.
 - Call `SummarizeZones` or `WriteZoneSummary` while the worker threads are idle; a zone being written at that moment is left out.
-- `EndZoneStatistics` is safe while other threads still record: it waits for the writes in progress before it frees the array.
+- `EndZoneStatistics` is safe while other threads still record:
+  it waits for the writes in progress before it frees the array.
 - The editor writes the table with `prismlab_editor --zone-summary zones.tsv`.
 
 ## Names known only at run time

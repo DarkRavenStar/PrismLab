@@ -3,15 +3,18 @@
 This page is for anyone who changes the formatter and wants to know what a run costs and where the time goes.
 How the formatter works and how to use it: [Formatter.md](Formatter.md).
 
-Summary (measured below): a typical 5-20 KB file takes 5-30 µs warm, the largest corpus file (96 KB) about 0.4 ms, and one edit in a 238 KB document takes about 27 µs with `codeformat --server`.
+Summary (measured below):
+a typical 5-20 KB file takes 5-30 µs warm, the largest corpus file (96 KB) about 0.4 ms, and one edit in a 238 KB document takes about 27 µs with `codeformat --server`.
 
 Setup of the measurements:
 
 - Run: `codeformat_bench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
 - Corpus: 50 files, 993 KB.
   It holds a third-party C++ code base (read only, not part of this repository) and `Tools/Style/Expected/*.cpp`.
-- Machine: Intel Core i7-14700KF (28 hardware threads), Windows 11, Release builds, 2026-11-01.
-- Timings are warm: the workspace is reused and the text is in memory, the way an editor server would run them.
+- Machine:
+  Intel Core i7-14700KF (28 hardware threads), Windows 11, Release builds, 2026-11-01.
+- Timings are warm:
+  the workspace is reused and the text is in memory, the way an editor server would run them.
   The CLI adds process start and file IO on top.
 - Full table: [bench-output.txt](bench-output.txt) for the msvc build.
   The clang-cl table is [bench-output-clang-cl.txt](bench-output-clang-cl.txt).
@@ -48,9 +51,11 @@ Setup of the measurements:
 - **Why not faster yet:** lexing is about 55% of the time.
   Annotation (bracket matching and brace classification) takes most of the rest.
   The passes and emit are negligible on typical input.
-- **On-type speed:** `codeformat --server` keeps the token arrays per document and re-lexes only the damaged region.
+- **On-type speed:**
+  `codeformat --server` keeps the token arrays per document and re-lexes only the damaged region.
   The cost follows the edit, not the file (see [the formatter page](Formatter.md)).
-- **Parallel scaling:** the corpus runs 3 to 4 times faster with the pool, not 28 times.
+- **Parallel scaling:**
+  the corpus runs 3 to 4 times faster with the pool, not 28 times.
   50 small files finish in 3 ms single-threaded, so thread start-up (about 20-30 µs each) and the largest file dominate.
   The pool pays off for hundreds of files.
 - `-i` / `--check` on disk adds file IO and process start, a few ms on Windows.
@@ -60,7 +65,8 @@ Setup of the measurements:
 
 Recorded on 2026-11-01 with `codeformat_bench`; the output of this block and of the incremental table below is not kept in the repository.
 
-Why is range mode not proportional to the range? Profile of `schedule_canvas.cpp` (96 KB, 25k tokens, msvc, min of 500+):
+Why is range mode not proportional to the range?
+Profile of `schedule_canvas.cpp` (96 KB, 25k tokens, msvc, min of 500+):
 
 | Phase | Before | After |
 |---|---:|---:|
@@ -81,7 +87,8 @@ Fixes:
 - The lexer classifies bytes with a lookup table.
 - The annotate pass tests keywords by length first.
 
-Result: range mode is about 25% faster on large files and equals lex + annotate cost.
+Result:
+range mode is about 25% faster on large files and equals lex + annotate cost.
 What is left cannot be fixed locally.
 Lexing and annotation must see the whole file, because a comment, raw string or `#if` far above decides what a later token is.
 `codeformat --server` addresses this:
@@ -121,7 +128,8 @@ How it works:
   - The local implementation scans forward or backward only as far as the question needs.
   - That means matching brackets and walking back to the statement start for brace classification, memoised.
   - The whole-file path still uses the annotation arrays.
-- Tests: `codeformat_tests` applies 150 random structure-changing edits per document (40 for documents over 200,000 bytes; braces, quotes, `/*`, `#`, newlines, raw-string prefixes).
+- Tests:
+  `codeformat_tests` applies 150 random structure-changing edits per document (40 for documents over 200,000 bytes; braces, quotes, `/*`, `#`, newlines, raw-string prefixes).
   - It requires the repaired tokens to equal a fresh lex in every column.
   - It compares local-query range runs with full-annotate range runs on edited valid code.
   - The golden inputs always pass; with `CODEFORMAT_CORPUS` set to a C++ code base, every file of it passes too (all 50 files of the corpus measured here did).
@@ -137,6 +145,7 @@ What is not included:
 - the editor's own cost to convert UTF-16 offsets to bytes
 - the clang-format step of the extension pipeline, about 30 ms per call on the development machine (not kept as a file), which now dominates on-type use there
 
-Limit: the tail shift is linear in the number of tokens after the edit.
+Limit:
+the tail shift is linear in the number of tokens after the edit.
 It takes about 25 µs at 238 KB for an edit in the middle.
 An edit at the top of a 1 MB file would cost an estimated few hundred µs, which is not measured.

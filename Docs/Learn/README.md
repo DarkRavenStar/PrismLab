@@ -7,15 +7,26 @@ Each guide links to the code it explains, and the code points back at its guide.
 
 ## The guides, in reading order
 
-- [1. Data-oriented tables and handles](01-dod-tables-and-handles.md): How are rows stored, and how does a name for a row survive reuse? Main header: [HandlePool.h](../../Source/Core/HandlePool.h).
-- [3. Metagen and reflection](03-metagen-and-reflection.md): How does the engine know the fields of a struct without a runtime parser? Main header: [Registry.h](../../Source/Reflect/Registry.h).
-- [4. The job system](04-job-system.md): How does work move between threads, and why can a job wait without deadlock? Main header: [JobSystem.h](../../Source/Jobs/JobSystem.h).
-- [5. The frame graph and the render backends](05-frame-graph-and-backends.md): How is a frame planned, and how does one plan run on two GPU APIs? Main header: [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h).
-- [6. The undo tree](06-undo-tree.md): How can undo keep every branch, for every kind of data? Main header: [UndoHistory.h](../../Source/Undo/UndoHistory.h).
-- [7. Importing assets](07-asset-import.md): How do glTF and MaterialX files become plain tables safely? Main header: [GLTFImport.h](../../Source/Render/GLTFImport.h).
+- [1. Data-oriented tables and handles](01-dod-tables-and-handles.md):
+  How are rows stored, and how does a name for a row survive reuse?
+  Main header: [HandlePool.h](../../Source/Core/HandlePool.h).
+- [3. Metagen and reflection](03-metagen-and-reflection.md):
+  How does the engine know the fields of a struct without a runtime parser?
+  Main header: [Registry.h](../../Source/Reflect/Registry.h).
+- [4. The job system](04-job-system.md):
+  How does work move between threads, and why can a job wait without deadlock?
+  Main header: [JobSystem.h](../../Source/Jobs/JobSystem.h).
+- [5. The frame graph and the render backends](05-frame-graph-and-backends.md):
+  How is a frame planned, and how does one plan run on two GPU APIs?
+  Main header: [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h).
+- [6. The undo tree](06-undo-tree.md):
+  How can undo keep every branch, for every kind of data?
+  Main header: [UndoHistory.h](../../Source/Undo/UndoHistory.h).
+- [7. Importing assets](07-asset-import.md):
+  How do glTF and MaterialX files become plain tables safely?
+  Main header: [GLTFImport.h](../../Source/Render/GLTFImport.h).
 
-There is no guide 2:
-the number was kept free when that guide was removed, so the file names of the others stay stable.
+There is no guide 2; the numbers are part of the file names.
 Guide 1 is the data foundation; guides 3 and 4 explain the reflection and job systems used by later guides.
 Read them in order the first time, then jump to the one you need.
 
@@ -53,7 +64,7 @@ Without the extension:
   A path in a code comment is plain text there; copy it into the address bar after the branch name, or use the file finder (press `t` on a repository page).
 - In VS Code, press Ctrl+P, paste the path, and press Enter; then Ctrl+G and the line number jumps to the line.
   Any editor with a "go to file" command works the same way.
-- From a terminal, `code -g Source/Core/HandlePool.h:36` opens the file at the line (run it from the repository root).
+- From a terminal, `code -g Source/Core/HandlePool.h:37` opens the file at the line (run it from the repository root).
   It works in every editor and in a browser, but it breaks when the file moves and it is long, which is why the short relative form is the default here.
 
 ## Keeping the links true

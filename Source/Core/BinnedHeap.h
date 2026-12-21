@@ -17,6 +17,7 @@
 
 #include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
+#include "Core/ThreadSafety.h"
 
 namespace core
 {
@@ -33,23 +34,24 @@ namespace core
 	// neighbouring classes must not share the line.
 	struct alignas(64) BinnedHeapClass
 	{
-		void* m_FreeHead = nullptr; // freed blocks; each stores the next one in its first bytes
-		u8* m_SpanCursor = nullptr; // next never-used block in the class's newest span
-		u8* m_SpanEnd = nullptr;
+		core::SpinFlag m_IsLocked;
+		void* m_FreeHead CORE_GUARDED_BY(m_IsLocked) = nullptr; // freed blocks; each stores the next one in its first bytes
+		u8* m_SpanCursor CORE_GUARDED_BY(m_IsLocked) = nullptr; // next never-used block in the class's newest span
+		u8* m_SpanEnd CORE_GUARDED_BY(m_IsLocked) = nullptr;
 		u64 m_BlockSize = 0;
-		u64 m_UsedCount = 0;
-		std::atomic<bool> m_IsLocked{ false };
+		u64 m_UsedCount CORE_GUARDED_BY(m_IsLocked) = 0;
 	};
 
 	struct BinnedHeap
 	{
 		BinnedHeapClass m_Classes[BINNED_HEAP_CLASS_COUNT]{};
+		core::SpinFlag m_IsSpanListLocked;
 		// every span, for DestroyBinnedHeap; grown under m_IsSpanListLocked
-		void** m_Spans = nullptr;
-		u32 m_SpanCount = 0;
-		u32 m_SpanCapacity = 0;
+		void** m_Spans CORE_GUARDED_BY(m_IsSpanListLocked) = nullptr;
+		u32 m_SpanCount CORE_GUARDED_BY(m_IsSpanListLocked) = 0;
+
+		u32 m_SpanCapacity CORE_GUARDED_BY(m_IsSpanListLocked) = 0;
 		std::atomic<u64> m_LargeBytes{ 0 }; // bytes currently in page-sized large blocks
-		std::atomic<bool> m_IsSpanListLocked{ false };
 	};
 
 #if defined(_MSC_VER)

@@ -65,8 +65,8 @@ exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
 banned = ["map", "multimap", "unordered_map", "set", "multiset", "unordered_set", "function", "shared_ptr", "mutex",
           "recursive_mutex", "shared_mutex", "shared_timed_mutex", "timed_mutex", "recursive_timed_mutex"]
 max_uses = [
-    { path = "Source/Jobs/JobSystem.cpp", name = "mutex", count = 9, reason = "lane and sleep-state locks of the job system, taken only on the slow paths (queues are try-lock spin locks)" },
-    { path = "Source/Jobs/JobSystemTypes.h", name = "mutex", count = 5, reason = "the lane, sleep-state and wait-list lock members of the job system" },
+    { path = "Source/Core/ThreadSafety.h", name = "mutex", count = 3, reason = "the one place std::mutex is wrapped as an annotated capability (core::Mutex and its scoped lock); every other lock takes core::Mutex" },
+    { path = "Source/Jobs/JobSystemTypes.h", name = "mutex", count = 1, reason = "the queue lock of the JOBS_MUTEX_QUEUES measuring build" },
     { path = "Source/Editor/EditorHost.cpp", name = "mutex", count = 5, reason = "the file dialog and background-result hand-off from SDL callback threads, once per user action" },
     { path = "Source/Material/DXCInProcess.cpp", name = "mutex", count = 3, reason = "one lock around the loaded DXC library, taken per shader compile" },
     { path = "Source/Material/ShaderService.cpp", name = "mutex", count = 11, reason = "the shader service queue and cache lock, taken per shader request, not per frame" },

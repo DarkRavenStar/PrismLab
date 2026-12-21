@@ -85,7 +85,8 @@ The rules:
   Their arguments are free-form `key = value` items (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`) with no type check.
 - **Per layer:**
   tag the struct and its members; nothing else is needed per type.
-  The command line reads `min`, `max`, `tooltip` and `flags`; the editor's inspector reads `min`, `max`, `step` and `tooltip`; the serialisers and the inspector skip `Transient` members, and metagen drops `Skip` members. The other designators are stored for consumers; nothing reads them yet.
+  The command line reads `min`, `max`, `tooltip` and `flags`; the editor's inspector reads `min`, `max`, `step` and `tooltip`; the serialisers and the inspector skip `Transient` members, and metagen drops `Skip` members.
+  The other designators are stored for consumers; nothing reads them yet.
 - **Editor help:**
   `codeformat --server` provides formatting and designated-initializer helpers for editors alongside `clangd`.
 

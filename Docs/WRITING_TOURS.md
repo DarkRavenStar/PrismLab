@@ -105,7 +105,8 @@ Commands:
 | `REDO` | One redo down the branch that was undone last, like Ctrl+Shift+Z. |
 | `JUMP_TO_STEP` | Returns to the state right after step `m_TourStep`, even when it is on another branch of the history. |
 
-Highlight targets: `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, `model_viewer`, `frame_graph`, `stress` (the Renderer Stress panel), `menu` (the menu bar), or `node:N` for tour node N.
+Highlight targets:
+`library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, `model_viewer`, `frame_graph`, `stress` (the Renderer Stress panel), `menu` (the menu bar), or `node:N` for tour node N.
 A highlighted panel that is a hidden tab is brought to the front when the step is shown (every target except `canvas` and `menu`).
 The list is `TOUR_PANEL_TARGETS` in [Tour.h](../Source/Editor/Tour.h).
 
@@ -152,7 +153,8 @@ For the basics tour, on both document backends, it checks:
 - the values after the undo, branch and jump steps;
 - that Back and then Next replay the same states.
 
-A new tour can be checked the same way: read it with `ReadTourFile`, then call `StartTour`, `BeginTour` on a fresh document and `TourNext` until it finishes.
+A new tour can be checked the same way:
+read it with `ReadTourFile`, then call `StartTour`, `BeginTour` on a fresh document and `TourNext` until it finishes.
 
 To see a step without clicking, render it headless:
 
@@ -171,7 +173,8 @@ python -I Tools/EncodeTour.py tour-frames/frame- tour.mp4
 ```
 
 The editor runs headless, writes `frame-000001.png` onwards, and advances one step every 120 frames.
-The encoder requires `ffmpeg` on PATH and uses 60 frames per second. Use a fresh directory for each
+The encoder requires `ffmpeg` on PATH and uses 60 frames per second.
+Use a fresh directory for each
 recording; existing files are overwritten and leftover frames from a longer run would be included.
 The frame prefix cannot be combined with another scripted mode or `--tour-steps`.
 For a crisp 4K recording add `--size 3840x2160 --ui-scale 2 --renderer gpu`: MSDF node-graph text and panel-sized GPU pictures.

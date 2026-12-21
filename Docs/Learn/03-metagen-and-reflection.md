@@ -102,7 +102,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - [`Registry`](../../Source/Reflect/Registry.h#L172) is owned by the application and passed down; there is no global registry.
 - [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L188) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
 - [`FindType`](../../Source/Reflect/Registry.h#L191) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L339) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L564), a function with no ImGui call, so it is tested without a window.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L593), a function with no ImGui call, so it is tested without a window.
 - JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L45)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it
@@ -122,7 +122,7 @@ Everything works without it.
 - From a terminal, run `code -g Tools/Metagen/Src/Emit.cpp:244` from the repository root.
 - A header line `// Guide: Docs/Learn/03-metagen-and-reflection.md` is a plain path: copy it into `Ctrl+P`.
 - Without the extension's designated-initializer helpers, write comment tags by hand as shown above; the generated check tells you if a name is wrong.
-- `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
+- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

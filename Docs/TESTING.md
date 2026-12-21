@@ -60,7 +60,8 @@ Then, once per run:
    - [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py): member names in comments exist.
    - [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py): `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
    - The selftests of every `Check*.py` script and of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py`, `Lint.py`, `SceneScreenshots.py`, `SymbolizeCrash.py` and the reflection benchmark script, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
-   - [CheckDocLinks.py](../Tools/CheckDocLinks.py): every link of the Markdown files under `Docs/` and of `README.md`, and the `// Guide:` comments of the learning guides.
+   - [CheckDocLinks.py](../Tools/CheckDocLinks.py):
+     every link of the Markdown files under `Docs/` and of `README.md`, and the `// Guide:` comments of the learning guides.
    - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
@@ -124,7 +125,8 @@ The cells mean:
 - `MISSING`: the preset's toolchain is not installed ([BUILDING.md](BUILDING.md#1-prerequisites)).
   It counts as a failure unless named in `--allow-missing`.
 - `SKIP`: not run, with the reason printed.
-- `WARN`: for `format` (files differ from the formatter's output) and for `tidy` (findings).
+- `WARN`:
+  for `format` (files differ from the formatter's output) and for `tidy` (findings).
 - `n/a`:
   the step does not apply, for example tests of a cross build or a manifest on Linux or zig.
 
@@ -163,12 +165,13 @@ There is no own test registry: the `engine::test` namespace holds only `MarkTest
 2. `#include <doctest/doctest.h>`, then `TEST_CASE("Name") { CHECK(a == b); REQUIRE(ptr != nullptr); }`.
    A condition with `&&` or `||` needs a second pair of parentheses: `CHECK((a && b))`.
    Split it into two checks when you want the operand values in the failure text; keep it together when the second part depends on the first.
-3. Build with `PRISMLAB_BUILD_TESTS` on: the root `CMakeLists.txt` then sets `ENGINE_DOCTEST_DIR` to the `ThirdParty/doctest` folder of `deps.tsv`, the copy the application build uses too.
+3. Build with `PRISMLAB_BUILD_TESTS` on:
+   the root `CMakeLists.txt` then sets `ENGINE_DOCTEST_DIR` to the `ThirdParty/doctest` folder of `deps.tsv`, the copy the application build uses too.
 4. Run the executable: it prints the number of test cases and assertions.
    `--help` lists the filters (`-tc=<name>`, `-ltc` to list), and `--reporters=junit` writes XML.
 5. Useful: `CHECK(x == doctest::Approx(1.0))`, `SUBCASE("name")` for shared setup, `TEST_CASE_TEMPLATE` for several types.
 6. MSVC: `CHECK(stringView == "text")` fails with C2027 (undefined `std::basic_ostream`); add `#include <ostream>` to that test file.
-7. The exit code is 0 or 1, never the failure count (an exit code is taken modulo 256).
+7. The exit code is 0 for a pass and 1 for a failure, never the failure count (an exit code is taken modulo 256).
    A test that cannot run here calls `engine::test::MarkTestSkipped()` ([TestSkip.h](../Source/Test/TestSkip.h)) before it returns; a run with a skip and no failure exits with 77.
    Give that executable `SKIP_RETURN_CODE 77` in its `CMakeLists.txt`, so CTest reports it as skipped (the whole executable, not the one test case).
    The GPU test programs skip (exit 77) when no device can be created; on a machine that has a GPU set the environment variable `PRISMLAB_REQUIRE_GPU=1` and a device that cannot be created prints `FAIL: no GPU device` and exits 1 instead (`render::gputest::CreateTestDevice`).
@@ -309,7 +312,8 @@ python -IB Tools/PackageRelease.py --out dist --skip-build     # pack what is al
 The archives:
 
 - `prismlab-tools-win-x64.zip`: `prismlab_lint.exe`, `codeformat.exe`, `metagen.exe`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
-- `prismlab-editor-win-x64.zip`: `prismlab_editor.exe`, `prismlab_cli.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs, when found), `fonts/`, `tours/`, compiled `shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
+- `prismlab-editor-win-x64.zip`:
+  `prismlab_editor.exe`, `prismlab_cli.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs, when found), `fonts/`, `tours/`, compiled `shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
 - `prismlab-tools-linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
 - `SHA256SUMS.txt`: in `sha256sum -c` format.
   The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.
@@ -338,7 +342,7 @@ It runs Linux jobs only: `windows-msvc` and the Windows job of `release.yml` nee
    docker info                                     # must print a Server section
    ```
 
-2. List the jobs, run a dry run, then run a job (these `act` commands follow its documentation; they were not run for this release):
+2. List the jobs, run a dry run, then run a job (these commands follow the documentation of `act`; they have not been run here):
 
    ```powershell
    act --list -W .github/workflows/ci.yml          # parses the file; needs no Docker

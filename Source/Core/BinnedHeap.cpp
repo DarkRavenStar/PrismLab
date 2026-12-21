@@ -50,29 +50,28 @@ namespace
 #define BINNED_CPU_PAUSE() ((void)0)
 #endif
 
-	struct SpinLock
+	struct CORE_SCOPED_CAPABILITY SpinLock
 	{
-		explicit SpinLock(std::atomic<bool>& flag)
-			: m_Flag(flag)
+		explicit SpinLock(core::SpinFlag& flag) CORE_ACQUIRE(flag) CORE_NO_THREAD_SAFETY_ANALYSIS : m_Flag(flag)
 		{
-			while (m_Flag.exchange(true, std::memory_order_acquire))
+			while (m_Flag.m_IsLocked.exchange(true, std::memory_order_acquire))
 			{
-				while (m_Flag.load(std::memory_order_relaxed))
+				while (m_Flag.m_IsLocked.load(std::memory_order_relaxed))
 				{
 					BINNED_CPU_PAUSE();
 				}
 			}
 		}
 
-		~SpinLock()
+		~SpinLock() CORE_RELEASE() CORE_NO_THREAD_SAFETY_ANALYSIS
 		{
-			m_Flag.store(false, std::memory_order_release);
+			m_Flag.m_IsLocked.store(false, std::memory_order_release);
 		}
 
 		SpinLock(const SpinLock&) = delete;
 		SpinLock& operator=(const SpinLock&) = delete;
 
-		std::atomic<bool>& m_Flag;
+		core::SpinFlag& m_Flag;
 	};
 
 	// Appends `span` when the list has room; otherwise `capacity` receives the size the list has to grow to.
@@ -351,7 +350,9 @@ namespace core
 		}
 	}
 
-	void DestroyBinnedHeap(BinnedHeap& heap)
+	// Not analysed: the heap is destroyed once every allocating thread has stopped (see the header), so the span list and the
+	// class fields are reset with no lock held.
+	void DestroyBinnedHeap(BinnedHeap& heap) CORE_NO_THREAD_SAFETY_ANALYSIS
 	{
 		for (u32 i = 0; i < heap.m_SpanCount; ++i)
 		{

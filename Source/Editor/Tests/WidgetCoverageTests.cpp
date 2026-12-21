@@ -37,7 +37,7 @@
 namespace
 {
 	constexpr f32 DISPLAY_WIDTH = 1600.0f;
-	constexpr f32 DISPLAY_HEIGHT = 900.0f;
+	constexpr f32 DISPLAY_HEIGHT = 2000.0f; // tall: the Outliner under the Library keeps its rows in view
 	constexpr f32 FRAMES_PER_SECOND = 60.0f;
 	// the dock layout and a new window take some frames to appear
 	constexpr u32 SETTLE_FRAMES = 6;
@@ -82,6 +82,10 @@ namespace
 			.m_Name = "Inspector/BeginCombo/##v",
 			.m_Reason = "no struct the editor inspects (NodeSettings, NodeRecord) has an enum field, so no combo is drawn",
 		},
+		{
+			.m_Name = "Inspector/DragScalar/##v",
+			.m_Reason = "the only integers of an inspected struct (NodeRecord's import links) are read-only, drawn as text",
+		},
 	};
 
 	const reflect::Registry& Registry()
@@ -108,7 +112,8 @@ namespace
 			m_Context = ImGui::CreateContext();
 			ImGuiIO& io = ImGui::GetIO();
 			io.IniFilename = nullptr;
-			io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+			// as the editor sets them: without keyboard navigation Escape closes no popup and the next click is swallowed
+			io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
 			io.DisplaySize = ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT);
 			u8* pixels = nullptr;
 			int width = 0;
@@ -327,6 +332,8 @@ namespace
 
 		if (row == nullptr)
 		{
+			MESSAGE("not on screen, so not clicked: ", std::string(name));
+
 			return false;
 		}
 
@@ -499,6 +506,12 @@ namespace
 		editor::OutlinerSelect(outliner, node, false);
 		RunFrames(session, SETTLE_FRAMES);
 		ClickWidget(session, "OutlinerPanel/TreeNodeEx/Coverage node", ImGuiMouseButton_Right);
+		MESSAGE
+		(
+			"popup open after the right click on the Outliner row: ",
+			ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)
+		);
+
 		CloseMenus(session);
 
 		outliner.m_IsLoadConfirmPending = true;
@@ -535,6 +548,9 @@ namespace
 		}
 
 		CloseMenus(session);
+		// the light controls differ by type: a directional light casts shadows, a spot light has a distance and a cone
+		viewer.m_Request.m_Lights[0].m_Type = editor::PanelLightType::SPOT;
+		RunFrames(session, HOVER_FRAMES);
 		ClickWidget(session, "ModelViewerPanel/BeginCombo/Model", ImGuiMouseButton_Left);
 		CloseMenus(session);
 	}

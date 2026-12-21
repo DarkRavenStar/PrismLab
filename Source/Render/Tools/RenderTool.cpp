@@ -39,6 +39,9 @@
 //   --lods N                                simplified levels (meshoptimizer) per primitive of an imported model; the viewer picks one per draw
 //   --scene stress [--instances N] [--meshes N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
 //   --frame-slots 1|2                       frame slots asked of the device (SDL GPU keeps one)
+//   --renderdoc-capture PREFIX              one RenderDoc capture (PREFIX_frameN.rdc) of the frame of --viewer or the last
+//                                           frame of --scene stress, through RenderDoc's in-application API (no window, no
+//                                           present); the library loads only with this option (PRISMLAB_RENDERDOC_LIBRARY)
 //   --msaa 1|2|4|8                          samples per pixel of --preview and --scene stress (default 1; the device may
 //                                           give fewer than asked; --occlusion on needs 1); golden checks always draw 1
 // --backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan picks the GPU backend (default: native Vulkan when the probe passes, else
@@ -88,6 +91,7 @@
 #include "Render/ModelShowcase.h"
 #include "Render/ModelViewer.h"
 #include "Render/ParticleSystem.h"
+#include "Render/RenderDocCapture.h"
 #include "Render/Renderer.h"
 #include "Render/StressScene.h"
 #include "Render/Tangents.h"
@@ -193,6 +197,10 @@ namespace
 		bool m_ShouldWriteGolden = false;
 		const char* m_Scene = nullptr;
 		const char* m_ScreenshotPath = nullptr;
+		// --renderdoc-capture: the file path prefix of the capture, null without the option
+		const char* m_RenderDocCapturePath = nullptr;
+		// the capture state of this run (opened by RunTool before any device exists), null without --renderdoc-capture
+		render::RenderDocCapture* m_RenderDoc = nullptr;
 		const char* m_Backend = nullptr;
 		u32 m_DisabledTiers = 0; // --disable-tier
 		u32 m_FrameSlotCount = 0; // --frame-slots
@@ -325,6 +333,7 @@ namespace
 		"--frame-slots",
 		"--disable-tier",
 		"--msaa",
+		"--renderdoc-capture",
 	};
 
 	// The entry of GPU_ONLY_STRESS_OPTIONS that `argument` equals, or null.
@@ -533,6 +542,10 @@ namespace
 		else if (arg == "--screenshot")
 		{
 			options.m_ScreenshotPath = value;
+		}
+		else if (arg == "--renderdoc-capture")
+		{
+			options.m_RenderDocCapturePath = value;
 		}
 		else if (arg == "--backend")
 		{
@@ -919,6 +932,33 @@ namespace
 		SDL_DestroySurface(converted);
 
 		return true;
+	}
+
+	// --renderdoc-capture: the frame submitted between Begin and End is the one RenderDoc captures. Both do nothing without the
+	// option, so the callers need no condition of their own.
+	void BeginCapturedFrame(const FormatOptions& options)
+	{
+		if (options.m_RenderDoc != nullptr)
+		{
+			render::BeginRenderDocFrame(*options.m_RenderDoc);
+		}
+	}
+
+	void EndCapturedFrame(const FormatOptions& options)
+	{
+		if (options.m_RenderDoc == nullptr)
+		{
+			return;
+		}
+
+		if (render::EndRenderDocFrame(*options.m_RenderDoc))
+		{
+			std::printf("renderdoc capture %s\n", options.m_RenderDoc->m_LastPath);
+		}
+		else
+		{
+			std::fprintf(stderr, "prismlab_render: RenderDoc wrote no capture of the frame\n");
+		}
 	}
 
 	// The verdict on a run that rendered, taken before the device is destroyed. It fails when the validation layer
@@ -1810,7 +1850,11 @@ namespace
 			return RenderViewerTurntable(options, viewer, view, rgba);
 		}
 
-		return render::ViewerRender(viewer, view, &rgba);
+		BeginCapturedFrame(options);
+		const bool isRendered = render::ViewerRender(viewer, view, &rgba);
+		EndCapturedFrame(options);
+
+		return isRendered;
 	}
 
 	// Applies the shadow settings, renders what the options ask for, and takes the device verdict. False at the first failure.
@@ -2883,6 +2927,13 @@ namespace
 				view.m_CameraUp
 			);
 
+			const bool isLastFrame = frame + 1 == options.m_FrameCount;
+
+			if (isLastFrame)
+			{
+				BeginCapturedFrame(options);
+			}
+
 			ok = render::RenderScene
 			(
 				renderer,
@@ -2892,8 +2943,13 @@ namespace
 				cull,
 				view,
 				stats,
-				frame + 1 == options.m_FrameCount ? &rgba : nullptr
+				isLastFrame ? &rgba : nullptr
 			);
+
+			if (isLastFrame)
+			{
+				EndCapturedFrame(options);
+			}
 
 			if (frame >= BENCH_WARMUP_FRAMES)
 			{
@@ -3373,66 +3429,109 @@ namespace
 			}
 		}
 	}
+
+	// The mode the options select: capabilities, a golden check, the IBL benchmark, the viewer, a preview or the stress scene.
+	int RunMode(const FormatOptions& options, int argc, char** argv)
+	{
+		if (options.m_PrintCapabilities)
+		{
+			return RunCapabilities(options);
+		}
+
+		int goldenCode = 0;
+
+		if (TryRunGoldenMode(options, goldenCode))
+		{
+			return goldenCode;
+		}
+
+		if (options.m_IsIBLBenchmark)
+		{
+			return RunIBLBench(options);
+		}
+
+		if (options.m_ViewerModel != nullptr)
+		{
+			if (options.m_IsBenchmark)
+			{
+				const int benchExit = RunViewerBench(options);
+
+				return benchExit;
+			}
+
+			const int viewerExit = RunViewer(options);
+
+			return viewerExit;
+		}
+
+		if (options.m_PreviewPath != nullptr)
+		{
+			return RunPreview(options, options.m_PreviewPath);
+		}
+
+		if (IsStressSceneRequested(options))
+		{
+			return RunStressScene(options, FirstGPUOnlyStressOption(argc, argv));
+		}
+
+		std::fprintf
+		(
+			stderr,
+			"usage: prismlab_render --caps | --preview out.png | --golden-check g.png [--write] | --scene stress "
+			"[--instances N] [--meshes N] [--frames F] [--bench|--screenshot out.png]\n"
+		);
+
+		return 2;
+	}
 } // namespace
 
 int RunTool(int argc, char** argv)
 {
-	const FormatOptions options = ParseOptions(argc, argv);
+	FormatOptions options = ParseOptions(argc, argv);
 
 	if (const int usageError = CheckUsage(options); usageError != 0)
 	{
 		return usageError;
 	}
 
-	if (options.m_PrintCapabilities)
-	{
-		return RunCapabilities(options);
-	}
+	// RenderDoc is opened before any device exists, because it hooks the graphics API when the application starts it.
+	render::RenderDocCapture renderDoc;
 
-	int goldenCode = 0;
-
-	if (TryRunGoldenMode(options, goldenCode))
+	if (options.m_RenderDocCapturePath != nullptr)
 	{
-		return goldenCode;
-	}
+		const char* const requestedLibrary = std::getenv("PRISMLAB_RENDERDOC_LIBRARY");
+		const char* const libraryName = requestedLibrary != nullptr ? requestedLibrary : render::DefaultRenderDocLibraryName();
+		const render::RenderDocStatus status =
+			render::OpenRenderDocCapture(renderDoc, libraryName, options.m_RenderDocCapturePath);
 
-	if (options.m_IsIBLBenchmark)
-	{
-		return RunIBLBench(options);
-	}
-
-	if (options.m_ViewerModel != nullptr)
-	{
-		if (options.m_IsBenchmark)
+		if (status != render::RenderDocStatus::OK)
 		{
-			const int benchExit = RunViewerBench(options);
+			std::fprintf
+			(
+				stderr,
+				"prismlab_render: --renderdoc-capture: %s (%s; PRISMLAB_RENDERDOC_LIBRARY names another)\n",
+				render::GetRenderDocStatusName(status),
+				libraryName
+			);
 
-			return benchExit;
+			return 1;
 		}
 
-		const int viewerExit = RunViewer(options);
-
-		return viewerExit;
+		options.m_RenderDoc = &renderDoc;
 	}
 
-	if (options.m_PreviewPath != nullptr)
+	const int code = RunMode(options, argc, argv);
+
+	if (options.m_RenderDoc != nullptr && code == 0 && renderDoc.m_CaptureCount == 0)
 	{
-		return RunPreview(options, options.m_PreviewPath);
+		std::fprintf
+		(
+			stderr,
+			"prismlab_render: --renderdoc-capture captured no frame: it works with --viewer and --scene stress\n"
+		);
 	}
 
-	if (IsStressSceneRequested(options))
-	{
-		return RunStressScene(options, FirstGPUOnlyStressOption(argc, argv));
-	}
-
-	std::fprintf
-	(
-		stderr,
-		"usage: prismlab_render --caps | --preview out.png | --golden-check g.png [--write] | --scene stress "
-		"[--instances N] [--meshes N] [--frames F] [--bench|--screenshot out.png]\n"
-	);
-
-	return 2;
+	return code;
 }
 
 int main(int argc, char** argv)

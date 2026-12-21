@@ -23,7 +23,8 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 **`Deps.py status` reports a dependency off its pin or dirty.**
 
 - Cause: a submodule was moved or edited.
-- Fix: `git submodule update` returns it to the pin.
+- Fix: `git submodule update` returns a moved submodule to the pin.
+  For a dirty one, look at `git -C <submodule path> status` and keep or discard your edits first.
 
 ## Configure and build
 
@@ -65,7 +66,8 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 **`linux-gcc` or `linux-clang` is `MISSING` on Windows.**
 
 - Cause: no WSL distribution has the compiler, `cmake` and `ninja`.
-- Fix: install them in a distribution; `PRISMLAB_WSL_DISTRO` picks which one.
+- Fix:
+  install them in a distribution; `PRISMLAB_WSL_DISTRO` names the one to try first; another distribution is used if it lacks the tools.
 
 **Warnings stop the build.**
 
@@ -94,14 +96,15 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 **`test` reads `PASS+<n>SKIP`.**
 
 - Cause:
-  GPU tests could not run: no suitable adapter, or no compiled shaders.
+  some tests skipped; GPU tests skip when there is no suitable adapter or no compiled shaders, and a few other tests have their own reasons.
 - Fix:
   install DXC, and run on a machine with a Vulkan 1.3 or Direct3D 12 GPU.
-  The skipped names are listed above the result table.
+  Up to 12 skipped names are listed above the result table; the test log has all of them.
 
 **`--compilers all` fails on skipped GPU tests.**
 
-- Cause: `--require gpu,dxc,extension` is on by default with `all`, so a skipped GPU test on Windows is a failure.
+- Cause:
+  `--require gpu,dxc,extension` is on by default with `all`, so a skipped GPU test on Windows is a failure.
 - Fix: fix the GPU or DXC, or pass `--require none` to accept skips.
 
 **The `spirv` step is `SKIP`.**
@@ -123,9 +126,12 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 ## Tests
 
+The step names below (`windows`, `format`, `lint`, `spirv`) are steps of `Tools/Check.py` ([TESTING.md](TESTING.md)).
+
 **A test fails and is named in a `memory cap` block.**
 
-- Cause: it committed more than the 1 GB per-process cap.
+- Cause:
+  it reached the 1 GB per-process commit cap, or the cap could not be applied and the test was not run; the message says which.
 - Fix: find the allocation that grew.
   The cap protects the machine during parallel test runs.
 

@@ -21,11 +21,11 @@ When native Vulkan cannot start, the editor draws with SDL's GPU renderer (`gpu`
 ```
 python -I Tools/Android.py doctor                 # what was found: SDK, NDK, JDK, AVD, Gradle home
 python -I Tools/Android.py host --abi x86_64      # generate the Gradle host only
-python -I Tools/Android.py build --abi x86_64     # generate the host and build the debug APK (Gradle --offline)
+python -I Tools/Android.py build --abi x86_64     # host + debug APK (Gradle --offline); needs DXC, or --shaders DIR
 python -I Tools/Android.py run                    # build, start the AVD headless, install, launch, read logcat, stop the emulator
 python -I Tools/Android.py run --touch            # the same run, plus a two-finger pinch and drag injected into the canvas
-python -I Tools/Android.py show                   # build, start the AVD with a window, launch the editor and leave it running for hand testing
-python -I Tools/Android.py stop                   # end the emulator that show left open
+python -I Tools/Android.py show                   # like run, but with a window and left running; reuses a built APK (--rebuild)
+python -I Tools/Android.py stop                   # end the first emulator adb lists (the one show left open)
 python -I Tools/Android.py render                 # prismlab_render as a render-only APK: device caps and golden checks on the emulator
 ```
 
@@ -41,7 +41,7 @@ For the emulator ABI, use `android-x86_64` in both places.
 2. Patches the generated `app/build.gradle`.
    It sets the SDK levels, the discovered NDK version, the ABI and `-DANDROID_STL=c++_shared`.
    It also points the CMake root at this repository's `CMakeLists.txt`.
-   Each replacement is checked, so a changed SDL template fails the build.
+   The NDK, minimum SDK and CMake argument replacements are checked, so a changed SDL template fails the build; the compile and target SDK substitutions are not checked.
 3. Writes `local.properties` with the discovered SDK (the global configuration stays untouched).
 
 On Android the root CMake builds SDL as a shared library, because the Java classes load `libSDL3.so`.
@@ -53,11 +53,14 @@ Environment variable first, then the `.tooling` folder next to the repository, t
 
 - `ANDROID_HOME` or `ANDROID_SDK_ROOT`
 - `ANDROID_NDK_HOME`
-- `JAVA_HOME`: JDK 17 or 21. Eclipse Adoptium is scanned.
+- `JAVA_HOME`:
+  JDK 17 or 21.
+  Eclipse Adoptium is scanned.
 - `ANDROID_AVD_HOME`
 - `GRADLE_USER_HOME`: the Gradle build runs `--offline` from this cache.
 
-The scripts download nothing. If Gradle needs a plugin that is not in the cache, the build fails.
+The scripts download nothing.
+If Gradle needs a plugin that is not in the cache, the build fails.
 
 ## Test status
 
@@ -68,10 +71,12 @@ The scripts download nothing. If Gradle needs a plugin that is not in the cache,
 - **The `prismlab_render` render-only APK runs on the x86_64 emulator with Vulkan, and its images are compared with the goldens.**
   Check: `python -I Tools/Android.py render`.
   Results and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
-- **arm64-v8a, translated on the API 36 x86_64 emulator: editor run and golden images** (last run 2026-12-19, not repeated on the current build).
+- **arm64-v8a, translated on the API 36 x86_64 emulator:
+  editor run and golden images** (last run 2026-12-19, not repeated on the current build).
   Commands and results are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
-- **Pixel 6 Pro, Android 16, arm64-v8a: the editor ran on native Vulkan on the device** (2026-12-19, debug APK, started from `adb`, not touched; the current build has not been run there).
-  Commands, frame times and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
+- **Pixel 6 Pro, Android 16, arm64-v8a:
+  the editor ran on native Vulkan on the device** (2026-12-19, debug APK, started from `adb`, not touched; the current build has not been run there).
+  Commands and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md), frame times in [PERFORMANCE.md](../PERFORMANCE.md#frame-time).
 
 `Tools/Android.py` starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.
 The emulator results above are from API 36 x86_64 images, although the baseline is API 29: no API 29 image has been run.
@@ -95,29 +100,45 @@ Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothin
 
 ## Notes
 
-- `run` sets the emulator display to 1280x720 with `wm size`. The AVD default is a 320x640 phone, and the editor layout has no phone mode yet.
-- A plain native executable cannot use SDL on Android, because SDL needs the Java VM. It crashed with a null JNI environment. The tool therefore needs an app process.
-- Android system-bar insets: `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and applies the insets to the main ImGui viewport work rect (`WorkInsetMin`/`WorkInsetMax` and `BuildWorkInsetMin`/`BuildWorkInsetMax`). Checked by hand on a Pixel 6 Pro (Android 16, native Vulkan, landscape, December 2026, debug APK, `adb exec-out screencap`; no capture of it is kept in the repository, so this is **Unverified**): the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them. The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`); the mirrored landscape side was not captured, because turning the phone needs a change of its rotation setting. Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
-- Android `content://` URIs: `Source/Platform/ContentURI.h` plugs an Android `SDL_IOFromFile` handler (registered in `Source/Editor/EditorHost.cpp`) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and `Source/Editor/DocumentFile.cpp` skips sibling `.bak` files and `std::filesystem::absolute` for `content://` URIs. Covered by desktop unit tests (`FileReadTests.cpp`, `FileWriteTests.cpp`); not yet exercised interactively on a device.
+- `run` sets the emulator display to 1280x720 with `wm size`.
+  The AVD default is a 320x640 phone, and the editor layout has no phone mode yet.
+- A plain native executable cannot use SDL on Android, because SDL needs the Java VM.
+  It crashed with a null JNI environment.
+  The tool therefore needs an app process.
+- Android system-bar insets:
+  `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and applies the insets to the main ImGui viewport work rect (`WorkInsetMin`/`WorkInsetMax` and `BuildWorkInsetMin`/`BuildWorkInsetMax`).
+  Checked by hand on a Pixel 6 Pro (Android 16, native Vulkan, landscape, December 2026, debug APK, `adb exec-out screencap`): the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them.
+  The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`); the mirrored landscape side was not captured, because turning the phone needs a change of its rotation setting.
+  Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
+- Android `content://` URIs:
+  `Source/Platform/ContentURI.h` plugs an Android `SDL_IOFromFile` handler (registered in `Source/Editor/EditorHost.cpp`) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and `Source/Editor/DocumentFile.cpp` skips sibling `.bak` files and `std::filesystem::absolute` for `content://` URIs.
+  Covered by desktop unit tests (`FileReadTests.cpp`, `FileWriteTests.cpp`); not yet exercised interactively on a device.
 
 ## Android touch mapping
 
 Source: `Source/Editor/TouchGestures.cpp` (pure maths, tests in `Tests/TouchGestureTests.cpp`) and the glue (`HandleTouch`) in `Source/Editor/EditorInput.cpp`.
-One finger keeps SDL's touch-to-mouse mapping. The left button selects, moves nodes and box selects.
+One finger keeps SDL's touch-to-mouse mapping.
+The left button selects, moves nodes and box selects.
 Two fingers do two things:
 
-- SDL's own `SDL_EVENT_PINCH_UPDATE` comes from Android's scale gesture detector. It becomes mouse-wheel notches at the finger centre. This is pinch zoom, at 10 percent per notch like the wheel.
-- The finger centre drives a held middle button, which pans the canvas. SDL has no two-finger pan event.
+- SDL's own `SDL_EVENT_PINCH_UPDATE` comes from Android's scale gesture detector.
+  It becomes mouse-wheel notches at the finger centre.
+  This is pinch zoom, at 10 percent per notch like the wheel.
+- The finger centre drives a held middle button, which pans the canvas.
+  SDL has no two-finger pan event.
 
 A one-finger long press (500 ms, less than 12 pixels of movement) cancels the drag and sends a right click.
 SDL's synthesized mouse events are dropped while a two-finger gesture or a long press runs.
 
-Emulator test: `Platform/Android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
-The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas. The app logs each canvas view change.
+Emulator test:
+`Platform/Android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
+The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas.
+The app logs each canvas view change.
 The log shows `pinch out zoom 0.620 -> 1.137 (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.
 The committed picture [android_showcase_touch.png](../Screenshots/android_showcase_touch.png), taken after both gestures in an earlier run, shows 165 percent, so it is not from the run that gave the log line above.
-Source: the log lines are from emulator `run --touch` runs (2026-12-02 and 2026-12-19); the picture is from an earlier build; neither was repeated for this page: Unverified.
+Source: the log lines are from emulator `run --touch` runs (2026-12-02 and 2026-12-19); the picture is from an earlier build.
 Not covered:
 
-- The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator. Android reports those devices as inoperable until their display exists.
+- The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator.
+  Android reports those devices as inoperable until their display exists.
 - Any real touch screen on a device.

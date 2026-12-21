@@ -63,7 +63,7 @@ The rules are in the [coding standard](Style/README.md), and [TOOLS.md](TOOLS.md
 
 ## Hot modules
 
-All of `Source/` keeps its data in flat arrays and dense tables; it was seven folders (`Render`, `Core`, `Graph`, `Scene`, `UI`, `Undo`, `Reflect`) until 2026-12-20.
+All of `Source/` keeps its data in flat arrays and dense tables.
 Outside the test and benchmark folders, the lint step of `Check.py` rejects:
 
 - `std::map`, `std::multimap`, `std::unordered_map`, `std::set`, `std::multiset`, `std::unordered_set`: use a sorted flat array, `core::FlatMap`, or a table indexed by handle.
@@ -91,5 +91,5 @@ A commit that changes the code of a module changes that module's tests too, or i
 
 ## CI and releases
 
-The workflows in `.github/workflows` run build, test and lint jobs on every pull request and build the release archives on a tag (they have not run yet: the repository has no remote).
+The workflows in `.github/workflows` run build, test and lint jobs on every pull request and build the release archives on a tag.
 [TESTING.md](TESTING.md#ci-and-releases) also covers testing the workflows offline with `act` and a self-hosted GPU runner; the VS Code and Zed setup is in [BUILDING.md](BUILDING.md#10-editor-setup-vs-code-and-zed).

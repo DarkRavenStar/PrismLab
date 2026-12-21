@@ -1,12 +1,17 @@
 # Source/UI
 
-This page explains `Source/UI`: the theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and a text renderer that stays sharp at every zoom level.
+This page explains `Source/UI`:
+the theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and a text renderer that stays sharp at every zoom level.
 Read it to draw a canvas or inspector panel, or to change how text is rendered.
 
 The two targets are:
 
-- **`engine::ui_text`**: MSDF glyph atlas, text layout, text style, CPU reference of the text shader. Needs: `engine::core` and `engine::reflect` (public); `engine::jobs`, `engine::platform`, msdfgen and FreeType (private).
-- **`engine::ui`**: `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, the Dear ImGui text adapter. Needs: `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`).
+- **`engine::ui_text`**:
+  MSDF glyph atlas, text layout, text style, CPU reference of the text shader.
+  Needs: `engine::core` and `engine::reflect` (public); `engine::jobs`, `engine::platform`, msdfgen and FreeType (private).
+- **`engine::ui`**:
+  `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, the Dear ImGui text adapter.
+  Needs: `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`).
 
 The canvas draws node titles, socket names, values and previews at every zoom, including the 10 percent minimum.
 Off-screen nodes and links are culled.
@@ -40,10 +45,12 @@ So the canvas never writes into the graph, and the same canvas serves the materi
 2. Compute the layout, the overlay rectangles (minimap, zoom buttons), the wheel pan or zoom, and the pointer in world space.
 3. Update hover (socket, card, link, frame, value field), then handle the press, the running drag (pan, move, box select, link, minimap, value edit), and the keys.
    Dragging near an edge pans the view after a short delay.
-4. Clamp the pan, then draw the layers: background, grid, frames, links, cards (with their sockets, values and previews), the live link, the selection box, the empty hint, the overlay buttons and the minimap.
+4. Clamp the pan, then draw the layers:
+   background, grid, frames, links, cards (with their sockets, values and previews), the live link, the selection box, the empty hint, the overlay buttons and the minimap.
 5. Flush the queued text, show tooltips and the value popup, and store `CanvasStats` (visible nodes and links, draw commands, CPU milliseconds of the call).
 
-Culling is done on rectangles: a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4253-L4301), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2052-L2100)).
+Culling is done on rectangles:
+a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4253-L4301), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2052-L2100)).
 A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L105-L106)).
 
 **Level of detail.**
@@ -87,13 +94,14 @@ flowchart LR
     V --> P
 ```
 
-- The tables are std430 rows read as `float4` from storage buffers: no vertex buffers, one instanced quad per card, wire and pin, and the shader draws the shape from a signed distance function (rounded boxes for cards, circle, diamond or square for pins, the nearest point on the cubic for wires) ([CanvasSSBO.hlsl](../../Source/Render/Shaders/CanvasSSBO.hlsl#L1-L8)).
+- The tables are std430 rows read as `float4` from storage buffers:
+  no vertex buffers, one instanced quad per card, wire and pin, and the shader draws the shape from a signed distance function (rounded boxes for cards, circle, diamond or square for pins, the nearest point on the cubic for wires) ([CanvasSSBO.hlsl](../../Source/Render/Shaders/CanvasSSBO.hlsl#L1-L8)).
 - Panning and zooming change only the camera, which travels as push constants.
   A record is stored only when its bytes differ from the stored ones (`StoreRecord` compares with `memcmp`), so a frame that only pans or zooms uploads nothing ([CanvasGPU.h](../../Source/UI/CanvasGPU.h#L193-L208)).
 - Because the GPU may still read a table while the CPU writes the next frame, each table keeps one list of pending ranges per frame slot (2 slots); more than 64 ranges collapse into one covering range.
 - The text of the cards is still queued and flushed through the MSDF text batch above.
 - Without the callback (software or SDL renderers, or the environment variable), the same canvas tessellates the grid, cards, sockets and links into the Dear ImGui draw list on the CPU.
-- The only canvas number in the repository is one capture of 2026-12-19 on a Pixel 6 Pro (debug build, native Vulkan, before the release candidate, not repeated), the `stress` scene with 200 nodes: 1.94 ms of 3.12 ms CPU per frame in the canvas, and the `pbr` scene 0.96 ms of 1.97 ms ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md#arm64-v8a-pixel-6-pro-mali-gpu-android-16), one capture, not repeated, recorded in commit `56cce540`).
+- In one capture of 2026-12-19 on a Pixel 6 Pro (debug build, native Vulkan), the `stress` scene with 200 nodes: 1.94 ms of 3.12 ms CPU per frame in the canvas, and the `pbr` scene 0.96 ms of 1.97 ms.
   No file compares the CPU canvas with the GPU-driven one.
 
 ## Theme, fonts and UI scale
@@ -133,11 +141,13 @@ Weight, outline and shadow are offsets of the same distance, so they cost one ex
 **Building the atlas** ([BuildMSDFAtlas](../../Source/UI/MSDFAtlas.cpp#L494-L550)):
 
 1. Read the font's outlines and metrics with FreeType (default) or stb_truetype, for the code point ranges of `FontSettings` (ASCII and Latin-1 by default), on the calling thread, and read kerning with stb_truetype.
-2. Size one cell per glyph: the outline's box in texels (`m_PixelsPerEm` per em) plus a margin of `ceil(m_FieldRangePixels / 2)` texels on every side, which is where the distance field lives outside the outline.
+2. Size one cell per glyph:
+   the outline's box in texels (`m_PixelsPerEm` per em) plus a margin of `ceil(m_FieldRangePixels / 2)` texels on every side, which is where the distance field lives outside the outline.
 3. Pack the cells with a shelf packer, tallest first ([GlyphPacking.h](../../Source/UI/GlyphPacking.h)).
    The atlas starts at 256 x 256 and grows (256 x 256, 512 x 256, 512 x 512, 1024 x 512, ... width first) up to `m_MaxAtlasSize`, 2048 by default, taking the first size where everything fits.
    The same input gives the same placement.
-4. Generate the fields: one `ParallelFor` item per glyph with a minimum of 1, and each item writes only its own cell, so the job system needs no lock and the bytes are the same for any worker count ([GenerateAtlasFields](../../Source/UI/MSDFAtlas.cpp#L301-L326)).
+4. Generate the fields:
+   one `ParallelFor` item per glyph with a minimum of 1, and each item writes only its own cell, so the job system needs no lock and the bytes are the same for any worker count ([GenerateAtlasFields](../../Source/UI/MSDFAtlas.cpp#L301-L326)).
    For each glyph, msdfgen colours the edges of the outline so that corners separate into different channels (corners sharper than `m_CornerAngleDegrees`, 3 by default), then computes for each texel the signed distance to the nearest edge of each colour class, scaled over the field range, and stores it as three bytes ([GenerateGlyphField](../../Source/UI/MSDFAtlas.cpp#L139-L183)).
    Texels no glyph writes are black with alpha 255, meaning "far outside".
 5. Fill the glyph table (sorted by code point; positions in em relative to the pen) and the kerning table.
@@ -147,16 +157,21 @@ The pixels are RGBA8, 4 bytes per texel; the editor's 3 faces are 3.1 MB of pixe
 Cost of the bake: msdfgen measures every texel of a cell against the edges of its outline, so the work grows with cell area times edge count, and it is divided over the workers.
 It is paid once; the cache file below removes it from later starts.
 
-**Laying out a string** ([AppendTextQuads](../../Source/UI/MSDFText.h#L210-L222)): decode UTF-8, look up each glyph, move the pen by its advance plus the kerning pair, and emit 4 vertices for the glyph's quad (position in pixels, uv into the atlas, colour per vertex).
+**Laying out a string** ([AppendTextQuads](../../Source/UI/MSDFText.h#L210-L222)):
+decode UTF-8, look up each glyph, move the pen by its advance plus the kerning pair, and emit 4 vertices for the glyph's quad (position in pixels, uv into the atlas, colour per vertex).
 A character the atlas lacks draws `?`.
 Cost: O(characters), one table index per Latin character.
 
 **Shading** ([MSDFTextShading.hlsli](../../Source/Render/Shaders/MSDFTextShading.hlsli#L16-L46), the same maths as `ShadeMSDFPixel` on the CPU):
 
-1. `screenPxRange = max(0.5 * dot(fieldRange / atlasSize, 1 / fwidth(uv)), 1)` is how many screen pixels the field range covers. It is never below 1, because an edge ramp wider than a pixel would blur.
-2. `distance = median(r, g, b) - 0.5 + weight`. The median of the three channels is what keeps corners sharp.
+1. `screenPxRange = max(0.5 * dot(fieldRange / atlasSize, 1 / fwidth(uv)), 1)` is how many screen pixels the field range covers.
+   It is never below 1, because an edge ramp wider than a pixel would blur.
+2. `distance = median(r, g, b) - 0.5 + weight`.
+   The median of the three channels is what keeps corners sharp.
 3. Coverage is `saturate(distance / (2 * halfWidth) + 0.5)` with `halfWidth = 0.5 / screenPxRange`, a ramp exactly one screen pixel wide centred on the edge.
-4. Outline: the same distance shifted by the outline width, composited under the fill. Shadow: a second texture tap at the uv minus the shadow offset, with its own softness, composited under both.
+4. Outline:
+   the same distance shifted by the outline width, composited under the fill.
+   Shadow: a second texture tap at the uv minus the shadow offset, with its own softness, composited under both.
    Fill over outline over shadow is composited premultiplied and returned as straight alpha.
 
 So one tap per pixel covers fill and outline, and a shadow adds a second.
@@ -189,11 +204,12 @@ bool ok = ui::BuildMSDFAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
   - a matching file is loaded instead of baked; a cut, damaged, other-version or other-key file is baked again and replaced (written as `<file>.tmp`, then renamed)
   - the editor keeps the files of its three faces in the preference folder (`SDL_GetPrefPath`); the tests use a temporary folder
   - the three faces:
-    about 140 ms to bake on 3 workers, about 2 ms to load (measured before 2026-12-18, not repeated; no file in the repository records the 140 ms, so treat it as **Unverified**)
+    about 2 ms to load from the disk cache
   - the file comment [MSDFAtlasCache.h](../../Source/UI/MSDFAtlasCache.h#L5-L7) records where the load time went: 2.3 MB of fonts and 3.1 MB of pixels, and a byte-wise FNV-1a footer took 4.0 ms of a 5.9 ms warm start, where XXH3 takes 0.2 ms
 - `atlas.m_Pixels` is an RGBA8 image of `m_Width` x `m_Height` texels.
   Upload it as a **linear** texture (UNORM, not sRGB): the channels are distances, not colours.
-- Example size: the default ranges give 191 glyphs ([MSDFAtlas.cpp](../../Source/UI/MSDFAtlas.cpp#L325-L326)); the atlas size depends on the font, and the 512 x 512 seen once is **Unverified** (no file records it).
+- Example size:
+  the default ranges give 191 glyphs ([MSDFAtlas.cpp](../../Source/UI/MSDFAtlas.cpp#L325-L326)); the atlas size depends on the font.
 - Kerning comes from stb_truetype for both loaders: the legacy `kern` table and GPOS pair adjustments.
   FreeType alone could not read GPOS.
 

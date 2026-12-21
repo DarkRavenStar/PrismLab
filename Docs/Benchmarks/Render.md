@@ -11,7 +11,8 @@ Reproduce: `python -I Tools/Check.py --compilers msvc` builds the tool.
 For Release use `cmake --build build/msvc --config Release --target prismlab_render`, then `prismlab_render --scene stress --bench --instances N --frames 200`.
 Source: `RunStressBench` in [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp) for the CPU table; the GPU tables run the same tool without `--bench`.
 
-Capture tools: the repository has no flag or script for RenderDoc, Nsight Graphics or PresentMon, and it stores no capture taken with them.
+Capture tools:
+the repository has no flag or script for RenderDoc, Nsight Graphics or PresentMon, and it stores no capture taken with them.
 The native Vulkan backend names its objects and labels its passes (the `debug-labels` tier, `VK_EXT_debug_utils`, used when the driver offers it; `--disable-tier debug-labels` turns it off), so a capture that someone takes by hand with such a tool, outside the repository, shows named passes.
 The numbers on this page come from the timings `prismlab_render` prints itself: CPU time, frame wall time and, where the device has timestamp queries, GPU time.
 
@@ -47,7 +48,8 @@ The page does not record which build was measured.
 - The cull (then a scalar loop over four float arrays) is tight: 0.32 ms for 100k instances.
 - Adding 100k instances costs 8 ms, because the table is filled row by row.
 - Everything is far below a frame: 0.63 ms is 4 % of a 16.7 ms frame at 100k instances.
-  The CPU-driven path is not the limit here. The GPU wall time below is.
+  The CPU-driven path is not the limit here.
+  The GPU wall time below is.
 
 ## Memory per instance row
 
@@ -82,7 +84,8 @@ The CPU path also uploads 4 bytes per visible instance each frame.
 
 ## GPU frames (offscreen, 960 x 540, 1 % of the instances move every frame)
 
-Wall time of the whole frame: dirty-row upload, cull, sort, stream, forward pass, submit, wait for the GPU (no readback except the last frame).
+Wall time of the whole frame:
+dirty-row upload, cull, sort, stream, forward pass, submit, wait for the GPU (no readback except the last frame).
 
 | instances | backend | visible | draws | triangles | dirty rows uploaded | CPU ms (cull+sort+stream) | frame wall ms |
 |---:|---|---:|---:|---:|---:|---:|---:|
@@ -99,12 +102,14 @@ Notes:
 - Five draw calls for any scene size, one per mesh.
   The pipeline is one, and material is a per-instance id read from a storage buffer.
   The whole draw stream for 100k instances is 11 words.
-- Dirty-delta upload: moving 1 % of 100k rows (1000 rows) dirties 5 blocks of 256 rows.
+- Dirty-delta upload:
+  moving 1 % of 100k rows (1000 rows) dirties 5 blocks of 256 rows.
   So 1280 rows (80 KiB) are uploaded, not the 6.4 MB table.
   The rest of each frame's upload is the visible-instance row list.
 - The GPU numbers are for one RTX 4070 on one machine.
   The two backends agree within about 0.1 ms.
-- Not measured: the frame time with the editor UI, a mobile GPU, a Release build with GCC or clang (the `window` preset builds Debug).
+- Not measured:
+  the frame time with the editor UI, a mobile GPU, a Release build with GCC or clang (the `window` preset builds Debug).
 
 Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../Screenshots/render_stress_1000.png), [10k](../Screenshots/render_stress_10000.png), [100k](../Screenshots/render_stress_100000.png).
 
@@ -174,19 +179,22 @@ It is not a different rule.
   Frame wall time is 16 % lower at 30k, 24 % at 50k, 34 % at 100k and 51 % at 1M.
   Below that the CPU path is as fast or faster (10k: 0.22 against 0.27 ms) and simpler.
   `CullMode::AUTO` switches at `GPU_CULL_MIN_INSTANCES` = 30000 (and back to the CPU path only below `GPU_CULL_STAY_MIN_INSTANCES` = 24000, so a scene near the line does not flip every frame), and only where the probe recommends it (`ChooseCullMode`; on mobile the probe's recommendation selects `CullMode::GPU`).
-- The gain is mostly CPU time: 6.7 ms per frame at 1M instances for a single-threaded CPU cull.
-  A parallel CPU cull (measured in [README.md](README.md): 0.27 ms for 100k instances at 8 workers) costs part of that back.
+- The gain is mostly CPU time:
+  6.7 ms per frame at 1M instances for a single-threaded CPU cull.
+  A parallel CPU cull (0.245 ms of frame preparation for 100k instances at 8 workers, [PERFORMANCE.md](../PERFORMANCE.md#cpu-work)) costs part of that back.
   One needing about 0.27 ms for 100k at 8 workers would need about 2.7 ms at 1M if it scaled.
   So the GPU path frees one core and about half the frame at 1M instances.
   At 1M the GPU path's 6.5 ms is the rasterization of 64 million triangles.
 - What it costs:
-  - No sort by material or depth. The CPU path's keys are not applied.
+  - No sort by material or depth.
+    The CPU path's keys are not applied.
     Material is a per-instance id, so draws still merge by mesh, but front-to-back ordering for early-z is lost.
   - A non-deterministic order inside each mesh bucket.
   - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
   - An extra culling table on the GPU, 32 bytes per instance, and 8 bytes per instance (two words) for its position in its mesh bucket.
-- Mobile: measured once on 2026-12-13 on a Pixel 6 Pro (ARM Mali GPU, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling, at an earlier development commit: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
-  It was not repeated on this release and not measured on other phones.
+- Mobile:
+  measured once on 2026-12-13 on a Pixel 6 Pro (ARM Mali GPU, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling, at an earlier development commit: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
+  It was not measured on other phones.
   The probe recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)); the only mobile measurement is the Pixel 6 Pro above, and nothing was run on OpenHarmony or iOS.
   The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
 
@@ -223,9 +231,11 @@ The camera and its orbit are the ones of the tables above.
 | 1M | GPU frustum | 220750 | 63.9 M | 1 + 1 | 3.7 MB | 0.032 | 6.463 |
 | 1M | GPU frustum + Hi-Z | 66969 | 16.3 M | 2 + 14 | 18.4 MB | 0.064 | 2.274 |
 
-The "2 + 14" pass counts were measured with one compute pass per pyramid level. The current Hi-Z build is three dispatches (`HizPass0..2`, up to four levels each; see [Render.md](../Modules/Render.md#hi-z-occlusion-culling-off-by-default)), so the compute-pass count and the CPU recording time of the Hi-Z rows need a re-run; the drawn counts and the GPU columns do not depend on it.
+The "2 + 14" pass counts were measured with one compute pass per pyramid level.
+The current Hi-Z build is three dispatches (`HizPass0..2`, up to four levels each; see [Render.md](../Modules/Render.md#hi-z-occlusion-culling-off-by-default)), so the compute-pass count and the CPU recording time of the Hi-Z rows need a re-run; the drawn counts and the GPU columns do not depend on it.
 
-Direct3D 12 at 100k: GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts as Vulkan).
+Direct3D 12 at 100k:
+GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts as Vulkan).
 These numbers were recorded on 2026-11-07; the page does not record which build was measured.
 
 ### What the numbers say
@@ -233,7 +243,8 @@ These numbers were recorded on 2026-11-07; the page does not record which build 
 - Where the view is mostly hidden the pass pays.
   At 1M instances the frame goes from 6.5 to 2.3 ms (65 % less), because the rasterizer draws 16 M triangles instead of 64 M.
   At 100k the gain is 14 % (0.98 to 0.84 ms), since the pyramid and the second pass eat most of it.
-- What it costs: 14 compute passes, a second forward pass, and more attachment traffic.
+- What it costs:
+  14 compute passes, a second forward pass, and more attachment traffic.
   The compute passes are 11 pyramid levels at 1280 x 720, two culling phases and the history update.
   Attachment traffic is 18.4 MB per frame against 3.7 MB.
   The reason is that the depth is stored once for the pyramid and colour and depth are loaded again by the second pass.
@@ -242,7 +253,8 @@ These numbers were recorded on 2026-11-07; the page does not record which build 
 - The drawn count includes instances that phase 1 drew from last frame's history and this frame's depth then hides.
   They are counted in `FrameStats::m_InstancesOccluded` too, so `drawn + occluded` can exceed the frustum count while a view settles.
 - A scene where nothing hides anything gains nothing and pays the cost above: `--occlusion` is off by default.
-- Conservative, as tested: `prismlab_render_occlusion_gpu_tests` (every backend) renders a wall over a field of spheres with the camera turning.
+- Conservative, as tested:
+  `prismlab_render_occlusion_gpu_tests` (every backend) renders a wall over a field of spheres with the camera turning.
   It compares every picture with the frustum-only picture.
   The mean difference is 0.000, and 765 of 1657 frustum-visible instances were hidden over the run.
 
@@ -355,11 +367,14 @@ Reproduce: `prismlab_render --scene stress --instances N --frames 200 --size 960
 
 Measured on 2026-12-21 on Windows with an Intel Core i7-14700KF and MSVC 19.40.33821 (Release, `/O2`) at the release-candidate build.
 [ViewerPrepareBench.cpp](../../Source/Render/Bench/ViewerPrepareBench.cpp) calls the production `BuildViewerDrawListsSystem` with warmed,
-reused buffers and no GPU. Build the `prismlab_viewer_prepare_bench` target in Release with tests enabled and run it.
+reused buffers and no GPU.
+Build the `prismlab_viewer_prepare_bench` target in Release with tests enabled and run it.
 The table gives the median of seven samples, each averaging enough frames to process at least one million draws.
 All draws are visible and have indices; half are blended, one quarter are double-sided opaque, and positions are
-unsorted with repeated distances. The synthetic input uses no frustum, so these numbers exclude frustum tests and do
-not represent complete viewer frame time. The camera and draws stay fixed across frames.
+unsorted with repeated distances.
+The synthetic input uses no frustum, so these numbers exclude frustum tests and do
+not represent complete viewer frame time.
+The camera and draws stay fixed across frames.
 
 | Draws | Opaque | Blended | Lists (us per frame) | Batches (us per frame) |
 |---:|---:|---:|---:|---:|
@@ -376,10 +391,14 @@ Earlier recordings of this page (2026-12-04 and 2026-12-12) came from an older b
 
 The distance sorts (`SortFrontToBack`, `SortBackToFront`) compute each squared
 distance once and radix sort its float bits (stable, 8-bit digits, four passes at most); lists of fewer than 64 draws use
-an insertion sort. The opaque list is split into single- and double-sided draws before the sort. The batch grouping
+an insertion sort.
+The opaque list is split into single- and double-sided draws before the sort.
+The batch grouping
 (`BuildViewerDrawBatchesSystem`) packs each item's five key fields, less their minimum and in as few bits as their range
 needs, with the item index into a 128-bit key and radix sorts only the bytes that vary; lists of fewer than 128 items use
-`std::sort`. Source/Render/Tests/ViewerDrawSortParityTests.cpp checks the resulting order. The bench also times
+`std::sort`.
+Source/Render/Tests/ViewerDrawSortParityTests.cpp checks the resulting order.
+The bench also times
 `BuildViewerDrawBatchesSystem` (shadow included), with draws spread over 64 index ranges (the "Batches" column above).
 
 At 100,000 draws the batches take about 2.65 ms.
@@ -406,3 +425,171 @@ The totals give the same figures for each device description over all images, an
 A policy whose images were not all compared (a failed encode or decode) shows `n/a` instead of a mean, worst case or verdict.
 The resident bytes are the estimate for a texture that fits the screen once: the whole texture visible, no magnification, no partial view; a texture seen in part or magnified needs finer levels than this counts.
 The gate is: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB, judged against the desktop choice (per image in the rows, on the worst image in the totals).
+
+## Timing run 2026-12-21
+
+Commit `c787bc53ea`, build preset `msvc-release`.
+Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
+The new column is the median of the runs given for each benchmark; the old column is the value the page held before, or - when it held none.
+Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
+Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
+
+### `prismlab_texture_codec_bench` `SciFiHelmet_1k.glb --quality balanced --repeats 3`
+
+Command: `build\msvc\bin\Release\prismlab_texture_codec_bench.exe Assets\SciFiHelmet_1k.glb --quality balanced --repeats 3`; 1 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| images measured | - | 4 | images |
+| policy desktop: images | - | 4 | images |
+| policy desktop: encode | - | 2530.1 | ms |
+| policy bc7: images | - | 4 | images |
+| policy bc7: encode | - | 2002.5 | ms |
+| policy astc: images | - | 4 | images |
+| policy astc: encode | - | 20806.7 | ms |
+| policy rgba8: images | - | 4 | images |
+| policy rgba8: encode | - | 61.6 | ms |
+
+9 of 21 numbers shown.
+
+### `prismlab_render_dod_parallel_bench`
+
+Command: `build\msvc\bin\Release\prismlab_render_dod_parallel_bench.exe`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| workers 16: empty ParallelFor | - | 0.001 | ms |
+| workers 16: cull | - | 0.025 | ms |
+| workers 16: cull speed-up | - | 5.8 | x |
+| workers 16: items | - | 0.036 | ms |
+| workers 16: items speed-up | - | 4.61 | x |
+| workers 16: sort | - | 0.183 | ms |
+| workers 16: sort speed-up | - | 0.9 | x |
+| workers 16: frame CPU | - | 0.327 | ms |
+| workers 16: frame speed-up | - | 1.5 | x |
+| workers 16: table fill | - | 1.232 | ms |
+| workers 16: table fill speed-up | - | 4.57 | x |
+
+11 of 55 numbers shown.
+
+### `prismlab_viewer_prepare_bench`
+
+Command: `build\msvc\bin\Release\prismlab_viewer_prepare_bench.exe`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| lists at 100 draws | 0.66 | 0.67 | us |
+| lists at 1000 draws | 7.54 | 7.2 | us |
+| lists at 10000 draws | 72.42 | 70.79 | us |
+| lists at 100000 draws | 1,243.45 | 927.08 | us |
+| batches at 100 draws | 2.93 | 2.82 | us |
+| batches at 1000 draws | 25.94 | 19.7 | us |
+| batches at 10000 draws | 233.10 | 203.26 | us |
+| batches at 100000 draws | 5,102.30 | 2663.8 | us |
+
+### `prismlab_frame_graph_panel_bench`
+
+Command: `build\msvc\bin\Release\prismlab_frame_graph_panel_bench.exe`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| demo, 7 passes, per SetFrameGraph | - | 3.9 | us |
+| synthetic, 50 passes, per SetFrameGraph | - | 23.81 | us |
+| synthetic, 200 passes, per SetFrameGraph | - | 87.38 | us |
+| synthetic, 800 passes, per SetFrameGraph | - | 392.14 | us |
+
+### `prismlab_render` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`
+
+Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| median CPU | - | 0.051 | ms |
+| p95 CPU | - | 0.059 | ms |
+| p95 GPU timestamp time | - | 0.21 | ms |
+| p95 frame time on the GPU queue | - | 0.372 | ms |
+| median GPU (timestamps) | - | 0.201 | ms |
+| visible instances | - | 2279 | instances |
+| triangles | - | 643414 | triangles |
+| barriers recorded in the last frame | - | 7 | barriers |
+| dispatches in the last frame | - | 0 | dispatches |
+
+### `prismlab_render` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`
+
+Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| median CPU | - | 0.019 | ms |
+| p95 CPU | - | 0.049 | ms |
+| p95 GPU timestamp time | - | 0.287 | ms |
+| p95 frame time on the GPU queue | - | 0.372 | ms |
+| median GPU (timestamps) | - | 0.277 | ms |
+| visible instances | - | 2279 | instances |
+| triangles | - | 643414 | triangles |
+| barriers recorded in the last frame | - | 12 | barriers |
+| dispatches in the last frame | - | 4 | dispatches |
+
+### `prismlab_render` `--backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`
+
+Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| median CPU | - | 0.273 | ms |
+| p95 CPU | - | 0.404 | ms |
+| p95 GPU timestamp time | - | 1.136 | ms |
+| p95 frame time on the GPU queue | - | 1.668 | ms |
+| median GPU (timestamps) | - | 1.091 | ms |
+| visible instances | - | 21814 | instances |
+| triangles | - | 6301404 | triangles |
+| barriers recorded in the last frame | - | 7 | barriers |
+| dispatches in the last frame | - | 0 | dispatches |
+
+### `prismlab_render` `--backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`
+
+Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| median CPU | - | 0.05 | ms |
+| p95 CPU | - | 0.097 | ms |
+| p95 GPU timestamp time | - | 1.327 | ms |
+| p95 frame time on the GPU queue | - | 1.491 | ms |
+| median GPU (timestamps) | - | 1.237 | ms |
+| visible instances | - | 21814 | instances |
+| triangles | - | 6301404 | triangles |
+| barriers recorded in the last frame | - | 12 | barriers |
+| dispatches in the last frame | - | 4 | dispatches |
+
+### `prismlab_render` `--backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`
+
+Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| median CPU | - | 0.924 | ms |
+| p95 CPU | - | 1.27 | ms |
+| p95 GPU timestamp time | - | 4.071 | ms |
+| p95 frame time on the GPU queue | - | 5.369 | ms |
+| median GPU (timestamps) | - | 3.781 | ms |
+| visible instances | - | 89725 | instances |
+| triangles | - | 25962914 | triangles |
+| barriers recorded in the last frame | - | 7 | barriers |
+| dispatches in the last frame | - | 0 | dispatches |
+
+### `prismlab_render` `--backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`
+
+Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| median CPU | - | 0.063 | ms |
+| p95 CPU | - | 0.177 | ms |
+| p95 GPU timestamp time | - | 4.552 | ms |
+| p95 frame time on the GPU queue | - | 4.803 | ms |
+| median GPU (timestamps) | - | 4.189 | ms |
+| visible instances | - | 89725 | instances |
+| triangles | - | 25962914 | triangles |
+| barriers recorded in the last frame | - | 12 | barriers |
+| dispatches in the last frame | - | 4 | dispatches |

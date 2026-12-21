@@ -16,15 +16,23 @@ Everything is in `namespace graph`.
 Style: public data structs plus free functions, and no exceptions.
 Every fallible call returns a `graph::Error`, where `NONE` means success.
 
-- **`engine::graph`**: [graph](../../Source/Graph). Namespace: `graph::`. What: graph tables, shared types, undo/redo.
-- **`engine_graph_tests`**: [Tests](../../Source/Graph/Tests). What: CTest.
-- **`engine_graph_bench`**: [bench](../../Source/Graph/Bench/GraphBench.cpp). What: not a test; option `ENGINE_GRAPH_BENCH` (OFF by default).
+- **`engine::graph`**:
+  [graph](../../Source/Graph).
+  - Namespace: `graph::`.
+  - What: graph tables, shared types, undo/redo.
+- **`engine_graph_tests`**:
+  [Tests](../../Source/Graph/Tests).
+  What: CTest.
+- **`engine_graph_bench`**:
+  [bench](../../Source/Graph/Bench/GraphBench.cpp).
+  What: not a test; option `ENGINE_GRAPH_BENCH` (OFF by default).
 
 ## Files
 
 - **[GraphTypes.h](../../Source/Graph/GraphTypes.h)**: handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue`.
 - **[Graph.h](../../Source/Graph/Graph.h)**: the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API.
-- **[HandlePoolLifecycle.h](../../Source/Graph/HandlePoolLifecycle.h)**: `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` (the state changes are `core::SlotTable` functions).
+- **[HandlePoolLifecycle.h](../../Source/Graph/HandlePoolLifecycle.h)**:
+  `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` (the state changes are `core::SlotTable` functions).
 
 ## Usage
 
@@ -38,7 +46,7 @@ constexpr graph::SocketTypeID VEC3 = 1;
 constexpr graph::SocketTypeID COLOR = 2;
 
 graph::TypeRules rules = graph::MakeTypeRules(3);          // 3 types, each accepts only itself; one link per input
-graph::AllowTypeConversion(rules, FLOAT, VEC3);          // a float output may feed a vec3 input (broadcast)
+graph::AllowTypeConversion(rules, FLOAT, VEC3);          // a float output may connect to a vec3 input
 graph::AllowTypeConversion(rules, COLOR, VEC3);
 
 graph::Graph g = graph::CreateGraph({ .m_NodeCapacity = 256, .m_TypeRules = rules });   // tables grow by doubling
@@ -50,7 +58,9 @@ graph::DestroyGraph(g);
 
 - `m_NodeCapacity`, `m_SocketCapacity`, `m_LinkCapacity`: initial sizes.
 - `m_TypeRules`: the socket type rules.
-- `m_ShouldRecordHistory`: default true. False means no undo, and removed rows are freed at once.
+- `m_ShouldRecordHistory`:
+  default true.
+  False means no undo, and removed rows are freed at once.
 
 `MakeTypeRules(count, false)` allows several links into one input, the "multi-input" sockets.
 The same pair twice is still `LINK_EXISTS`.
@@ -163,6 +173,10 @@ if (graph::AddLink(g, newFrom, to, nullptr) != graph::Error::NONE)
 {
     graph::CancelCommandGroup(g);  // reverts the removal and leaves no undo step; closes the group
 }
+else
+{
+    graph::EndCommandGroup(g);
+}
 
 graph::ClearHistory(g);            // frees the rows the history kept; old handles stay stale
 ```
@@ -172,7 +186,8 @@ Each edit is one step holding the rows it touched as changes of the `graph::GRAP
 The operations (`graph::GraphOp`) are:
 
 - `ADD_NODE`: the node and its sockets.
-- `REMOVE_NODE`: the node and its sockets; every link it took with it is a `REMOVE_LINK` change recorded just before it.
+- `REMOVE_NODE`:
+  the node and its sockets; every link it took with it is a `REMOVE_LINK` change recorded just before it.
 - `ADD_SOCKET`
 - `ADD_LINK`
 - `REMOVE_LINK`
@@ -235,7 +250,8 @@ How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1939-
 3. Count the nodes per level, prefix-sum the counts into `m_LevelStart`, and place the nodes in ascending slot order inside each level (a counting sort).
    The result is therefore a function of the graph's content only.
 
-Cost: O(nodes + links) after the order exists, and no allocation beyond the output and two scratch vectors (one level per node slot, one cursor per level).
+Cost:
+O(nodes + links) after the order exists, and no allocation beyond the output and two scratch vectors (one level per node slot, one cursor per level).
 The time of a parallel pass is bounded by the number of levels, not the number of nodes, because the levels run one after the other: a long chain has one node per level and gets no speed-up, a wide shallow graph gets as many workers as it has nodes in a level.
 Only the graph tests and `engine_graph_level_bench` call `TopologicalLevels` or `ForEachNodeByLevel` today.
 The material compiler walks the plain topological order on one thread ([Material.md](Material.md)).
@@ -265,7 +281,8 @@ flowchart LR
 
 1. both handles are current (`STALE_HANDLE`)
 2. output to input (`DIRECTION_MISMATCH`)
-3. the type rule (`TYPE_MISMATCH`): `m_AcceptedTypeMasks[to]` is a 64-bit mask with one bit per source type, so the test is one shift and one AND ([GraphTypes.cpp](../../Source/Graph/GraphTypes.cpp#L64-L69))
+3. the type rule (`TYPE_MISMATCH`):
+   `m_AcceptedTypeMasks[to]` is a 64-bit mask with one bit per source type, so the test is one shift and one AND ([GraphTypes.cpp](../../Source/Graph/GraphTypes.cpp#L64-L69))
 4. the input is free when the rules allow one link per input (`INPUT_OCCUPIED`), and the pair is new (`LINK_EXISTS`)
 5. the new link would not close a cycle (`CYCLE`)
 
@@ -288,7 +305,8 @@ The walk was chosen over "add the link, run the full topological sort and undo o
 4. If fewer nodes came out than exist, the rest sit on or behind a cycle: the result is `CYCLE` with an empty span.
    `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L2070-L2084)).
 
-Cost: O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with both scratch vectors kept between rebuilds so a rebuild allocates nothing once warm.
+Cost:
+O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with both scratch vectors kept between rebuilds so a rebuild allocates nothing once warm.
 It runs lazily, only when `StructureVersion` differs from the version the cache was built for, so a value edit and every read between structural edits cost nothing.
 The heap, and not a plain queue, is what makes the order depend only on which nodes and links exist: a queue's order follows the order links were added, which differs after an undo.
 The material compiler walks this order, so the instruction order of its IR is the same for the same graph.

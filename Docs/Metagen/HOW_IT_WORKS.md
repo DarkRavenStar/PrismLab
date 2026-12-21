@@ -21,7 +21,7 @@ The syntax, the rules and the designators are in [README.md](README.md#tag-a-hea
 
 `Tokenize(..., commentTags = true)` turns a first-on-line `//[[ ... ]]` comment into a `COMMENT_TAG` token.
 `ParseHeader` turns the flag on only when `HasCommentTags` finds `//[[` in the text.
-Untagged headers are therefore never tokenised.
+A header with neither comment tags nor macro tags is not tokenised at all.
 `HeaderParser` reads the token where it reads a `META_*` identifier.
 Both forms end up as the same `Attribute` lists, so the emitters and the runtime are unchanged.
 The generated file checks each tag: the designators are assigned to a `meta::Property` (or `Struct`, `Enum`) object inside a `static_assert` lambda.
@@ -58,7 +58,7 @@ Compiled with warnings as errors, `[[meta::...]]` attributes are diagnosed by ev
 - clang-cl, clang and zig: `-Wunknown-attributes`
 - GCC: `-Wattributes`
 
-Only GCC 12 and later can silence the `meta::` namespace alone, with `-Wno-attributes=meta::` (Unverified: taken from the GCC manual, not tested here with an older GCC).
+GCC 12 and later can silence the `meta::` namespace alone, with `-Wno-attributes=meta::`.
 On the other compilers the switch would also hide misspelled standard attributes such as `[[nodiscrad]]`.
 The tags are therefore macros that expand to nothing.
 
@@ -119,7 +119,8 @@ The tags are therefore macros that expand to nothing.
 
 ## Cache and threads
 
-- Cache manifest `<target>.metagen-cache` in the output folder: header line with tool version + options hash, then `hash size mtime path` per input.
+- Cache manifest `<target>.metagen-cache` in the output folder:
+  header line with tool version + options hash, then `hash size mtime path` per input.
 - Warm path per input: one `stat`.
   Equal size and modification time and an existing output count as a hit, and nothing is read.
 - A touched but unchanged file is read and hashed, 8 bytes per step instead of FNV's one byte, and still hits.

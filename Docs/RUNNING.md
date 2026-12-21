@@ -132,6 +132,7 @@ A window that is asked for a scene it cannot build falls back to `material` and 
 - **File > Import MaterialX..., Export MaterialX...**: MaterialX interchange.
 - **File > Autosave**: Off or every 1, 2, 5 or 10 minutes (2 by default).
   Unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings.
+  The user settings (`settings.json`), the autosaves and the crash files are in the folder `SDL_GetPrefPath` gives the application, on Windows `%APPDATA%\PrismLab\PrismLab\`.
   The Log names the file, and the next save removes it.
   A file of that name that is already there is never overwritten: the name gets one more number.
   The settings field `m_AutosaveIntervalSeconds` takes any value: 0 is off, anything else is at least 10 seconds.
@@ -193,14 +194,16 @@ The flags are generated from the reflected struct `editor::AppOptions` ([Source/
 Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones, a short alias (`--screenshot out.png`); the aliases are listed in [Source/Editor/EditorArguments.cpp](../Source/Editor/EditorArguments.cpp).
 An unknown flag is an error.
 The OpenHarmony app also reads extra arguments from an `arguments.txt` in its raw files, one per line; no other build reads one.
-`--size` and `--fullscreen` cannot be combined, and `--selftest-frames` needs `--selftest` and no other scripted mode.
+`--size` and `--fullscreen` cannot be combined.
+`--selftest-frames` needs `--selftest` and no other scripted mode.
+`--tour-frames` needs `--tour` and no other scripted mode or `--tour-steps`.
 
 | Alias | Long form | Meaning |
 |---|---|---|
 | `--scene NAME` | `--app.scene` | demo scene to open |
 | `--screenshot FILE` | `--app.screenshot-path` | render headless and write the last frame as a PNG |
 | `--after N` | `--app.screenshot-after-frames` | frames before the screenshot |
-| `--size WxH` | `--app.size` | window or screenshot size |
+| `--size WxH` | `--app.size` | window or screenshot size, each side from 1 to 16384 pixels |
 | `--ui-scale F` | `--app.ui-scale` | UI scale from 0.5 to 4: fonts, panels, node graph and their hit tests; default 1 headless, the display's scale in a window |
 | `--fullscreen` | `--app.is-fullscreen` | a borderless window covering the display |
 | `--smoke` | `--app.is-smoke-run` | render a few frames headless and exit |
@@ -237,7 +240,7 @@ When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `g
 
 - `auto` (the default): the device's GPU culling probe decides, as in `prismlab_render --cull auto`.
   On desktop the GPU culls from 30,000 instance rows; a renderer that already culls on the GPU keeps it down to 24,000 rows.
-  On Android, iOS and OpenHarmony the GPU culls at any size; that choice rests on one Pixel 6 Pro (Mali) measurement at 10,000 instances and is **Unverified** on other GPUs and smaller scenes, so the one-instance material preview keeps the 30,000 crossover there.
+  On Android and OpenHarmony the GPU culls at any size; that choice rests on one Pixel 6 Pro (Mali) measurement at 10,000 instances and has not been measured on other GPUs or smaller scenes, so the one-instance material preview keeps the 30,000 crossover there.
 - `cpu` or `gpu`: force a path.
 
 A device without indirect draw, or a GPU culler that cannot be created, leaves that renderer on the CPU path (logged once; a later renderer tries again).
@@ -279,7 +282,7 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--screenshot FILE` | the picture of the viewer or the stress scene |
 | `--viewer grid\|lit-grid\|alpha-blend\|clearcoat-transform\|normal-map\|transmission\|FILE` | the model viewer's scene |
 | `--env studio\|sky\|FILE.hdr`, `--env-yaw R`, `--yaw R`, `--pitch R`, `--size N` | environment and camera of the viewer (angles in radians) |
-| `--bloom on\|off`, `--bloom-intensity F`, `--exposure F`, `--distance-scale F`, `--ibl-size N`, `--background-size N`, `--background-peak L` | look of the viewer: bloom, exposure, environment cube sizes, brightest radiance of the visible backdrop |
+| `--bloom on\|off`, `--bloom-intensity F`, `--exposure F`, `--distance-scale F`, `--ibl-size N`, `--background-size N`, `--background-peak L`, `--hdr-format auto\|rgba16f\|rg11b10f` | look of the viewer: bloom, exposure, environment cube sizes, brightest radiance of the visible backdrop, HDR target format |
 | `--turntable DIR --frames F` | one full orbit of the camera written as `DIR/frame_0000.png` and on, F square frames |
 | `--ibl-bench` | bake the environment on one thread and on the job system, print both times and compare the bytes |
 | `--light model\|none\|sun\|point\|spot[,...]`, `--shadow on\|off`, `--shadow-size N`, `--sun-scale S` | direct lights of the viewer |
@@ -292,6 +295,7 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--viewer ... --bench`, `--frames F`, `--instances N` | the model viewer's benchmark: CPU milliseconds per frame by stage ([Render module page](Modules/Render.md)) |
 | `--golden-check FILE`, `--viewer-golden FILE`, `--viewer-studio-golden FILE`, `--viewer-lights-golden FILE`, `--viewer-alpha-golden FILE`, `--viewer-coat-golden FILE`, `--viewer-normal-golden FILE`, each with `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
 | `--actual-dir DIR` | golden checks also save the rendered image in DIR |
+| `--renderdoc-capture PREFIX` | one RenderDoc capture (`PREFIX_frameN.rdc`) of the picture's frame of `--viewer` or the last frame of `--scene stress`, taken through RenderDoc's in-application API: no window, no present, no `renderdoccmd` needed; see the notes below |
 | `--stdout-file FILE` | write the output to a file and end it with `EXIT=<code>` (for Android, which has no console) |
 
 Notes on the stress scene:
@@ -300,8 +304,11 @@ Notes on the stress scene:
 - `--frame-slots` asks the device for one or two frame slots.
 - `--cull` defaults to `auto`, the recommendation of the GPU culling probe.
 - `--frame-graph` prints the frame graph plan.
+- `--renderdoc-capture` loads RenderDoc's library (`renderdoc.dll`, `librenderdoc.so`; `PRISMLAB_RENDERDOC_LIBRARY` names another file) before the device is made, only when the option is given, and starts and ends the capture around that one frame.
+  If the library is not found the tool prints it and exits with code 1; without the option nothing of RenderDoc is loaded.
+  Under `renderdoccmd capture` the injected library is reused.
 - `--bench` without `--screenshot` is the CPU benchmark and opens no GPU device.
-  It refuses the options of the GPU path (`--backend`, `--cull`, `--occlusion`, `--packed-instances`, `--frame-graph`, `--particles`, `--models`, `--supersample`, `--frame-slots`, `--disable-tier`, `--msaa`) with exit code 2.
+  It refuses the options of the GPU path (`--backend`, `--cull`, `--occlusion`, `--packed-instances`, `--frame-graph`, `--particles`, `--models`, `--supersample`, `--frame-slots`, `--disable-tier`, `--msaa`, `--renderdoc-capture`) with exit code 2.
 
 An unknown option, or an option without its value, is a usage error: `prismlab_render` prints it and exits with code 2.
 Exit code 77 means skipped: no suitable GPU, or no compiled shaders.
@@ -319,7 +326,7 @@ build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx Source/Material/Tests/Mtlx/s
 - `--import-mtlx` reads a MaterialX file, compiles it and lists every node or input it could not map as a warning.
 - `--material NAME` picks one material of a file that holds several.
 - `--hlsl FILE` writes the compiled HLSL and needs `--import-mtlx`.
-- `--cache-lines NAME|all [--cache-line-bytes N]` prints the cache-line layout and padding of a reflected struct (or of all of them) and needs no other option ([TOOLS.md](TOOLS.md#prismlab_cli---cache-lines)).
+- `--cache-lines NAME|all [--cache-line-bytes N]` prints the cache-line layout and padding of the reflected structs whose name contains NAME (or of all of them) and needs no other option ([TOOLS.md](TOOLS.md#prismlab_cli---cache-lines)).
 - Exit code 0 is success, 1 a failed operation (the reason is on stderr), 2 a usage error.
 
 ## Profiling

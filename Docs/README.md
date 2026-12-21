@@ -28,17 +28,21 @@ Read these in order the first time:
 - [TESTING.md](TESTING.md):
   `Tools/Check.py` and its flags, CTest, writing tests, GPU tests, golden images, sanitizers, benchmarks, CI and releases.
 - [MANUAL_TESTING.md](MANUAL_TESTING.md): try every feature by hand, with pictures to compare.
+- [PERFORMANCE.md](PERFORMANCE.md): the current build time, memory, frame time and throughput.
 - [Benchmarks/README.md](Benchmarks/README.md): every benchmark page.
 - [CONTRIBUTING.md](CONTRIBUTING.md): the short route from a change to a commit.
 
 ## Understand and extend it
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): how the code is layered and who owns what, with a tour of each layer and the reusable engine modules.
-- [RenderingWalkthrough.md](RenderingWalkthrough.md): follow one mesh and material through import, tables, culling, the frame graph and the backends to the pixel on screen.
+- [ARCHITECTURE.md](ARCHITECTURE.md):
+  how the code is layered and who owns what, with a tour of each layer and the reusable engine modules.
+- [RenderingWalkthrough.md](RenderingWalkthrough.md):
+  follow one mesh and material through import, tables, culling, the frame graph and the backends to the pixel on screen.
 - [Learn/README.md](Learn/README.md): learn one part of the code step by step.
 - [Style/README.md](Style/README.md):
   the coding standard, as code that compiles and runs as a test.
-- [Editor setup](BUILDING.md#10-editor-setup-vs-code-and-zed): VS Code and Zed: extensions, tasks, debugging and formatting.
+- [Editor setup](BUILDING.md#10-editor-setup-vs-code-and-zed):
+  VS Code and Zed: extensions, tasks, debugging and formatting.
 - [TOOLS.md](TOOLS.md): the code generator, the formatter and the VS Code extension.
 
 ## Module documentation

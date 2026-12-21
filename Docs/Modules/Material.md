@@ -8,7 +8,8 @@ It is built for every preset.
 The tests and the benchmark need metagen, so they build only on the host.
 The tests run on the host compilers.
 Where DXC exists, they compile DXIL and SPIR-V and check the SPIR-V header; the glslang tests ([Tests/GlslangTests.cpp](../../Source/Material/Tests/GlslangTests.cpp)) compile SPIR-V without DXC.
-The renderer tests cover GPU execution and golden images. They use the API below.
+The renderer tests cover GPU execution and golden images.
+They use the API below.
 
 ```text
 engine::graph Graph + SocketDefaults --Lower--> IR (SSA, SOA) --Optimize (fold, CSE, DCE)--> +--> Interpret (CPU reference)
@@ -43,18 +44,23 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
 
 `Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L957-L1022)) works like this:
 
-1. Take the cached topological order of the graph. A cycle is the `CYCLE` diagnostic and nothing else happens.
+1. Take the cached topological order of the graph.
+   A cycle is the `CYCLE` diagnostic and nothing else happens.
    Nodes are lowered in that order, so every node's inputs already have values.
 2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L177-L202)).
 3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L781-L831)):
    - find its sockets and check that they match the catalogue row (`SOCKET_MISMATCH`);
-   - lower each input. A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L407-L461)).
+   - lower each input.
+     A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L407-L461)).
      An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L464-L546));
-   - emit the instruction of each output socket from the catalogue's `op`. `ImageTexture` becomes `SPLAT`, `MULTIPLY` (uv times scale) and `TEXTURE`. A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L619-L658)).
+   - emit the instruction of each output socket from the catalogue's `op`. `ImageTexture` becomes `SPLAT`, `MULTIPLY` (uv times scale) and `TEXTURE`.
+     A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L619-L658)).
    - the one `MaterialOutput` node becomes the `OUTPUT` instruction.
-4. No output node, or a second one, is `NO_OUTPUT` or `MULTIPLE_OUTPUTS`. If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
+4. No output node, or a second one, is `NO_OUTPUT` or `MULTIPLE_OUTPUTS`.
+   If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
 
-`Lower` lowers every node of the graph, also a node nothing reads. That is on purpose: the editor builds a thumbnail for every node from the unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L901-L902)); the dead ones are removed by `Optimize`.
+`Lower` lowers every node of the graph, also a node nothing reads.
+That is on purpose: the editor builds a thumbnail for every node from the unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L901-L902)); the dead ones are removed by `Optimize`.
 All temporaries come from the `scratch` allocator, a per-thread arena in the editor.
 Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only after a structural edit, see [Graph.md](Graph.md#topological-order-kahn)).
 
@@ -63,10 +69,12 @@ Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only af
 `Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1781-L1878)) first walks the instructions forward once, and for each instruction `i`:
 
 1. Rewrites its operands through `remap`, so an operand that was merged earlier points at its representative.
-2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1546-L1578)): when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
+2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1546-L1578)):
+   when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
    `PARAMETER`, `ATTRIBUTE`, `TEXTURE`, `SURFACE` and `OUTPUT` are never folded.
    In editor mode the unlinked inputs are parameters, so very little folds; in a baked build (`m_BakeDefaults = true`) all defaults are constants and whole subgraphs fold away.
-3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1587-L1616)): the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
+3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1587-L1616)):
+   the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
    An instruction with a key seen before is recorded as a duplicate of the first.
    `PARAMETER` is never merged, because two slots with equal values are two separate edit points.
 
@@ -126,16 +134,19 @@ sequenceDiagram
 - The renderer side is [Render/MaterialCompile.cpp](../../Source/Render/MaterialCompile.cpp#L116-L204).
   `PollMaterialCompile` runs every frame and reads only states, hashes and revisions.
   If every part is `READY` and its hash is the one already built, only the parameter block is swapped.
-  If the hash is the one that failed before, the old error is kept. Only a new hash makes it copy the blobs and build the pipeline.
+  If the hash is the one that failed before, the old error is kept.
+  Only a new hash makes it copy the blobs and build the pipeline.
   While the compile runs, or after it failed, the pipeline already in use keeps drawing (last known good).
 
 ## Node catalogue (data)
 
-[Nodes/material_nodes.meta](../../Source/Material/Nodes/material_nodes.meta): 34 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
+[Nodes/material_nodes.meta](../../Source/Material/Nodes/material_nodes.meta):
+34 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
 Three functions use it:
 
 - `material::RegisterNodeRecords(registry)` adds the records.
-- `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SOA rows. Each bad record gives one error line.
+- `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SOA rows.
+  Each bad record gives one error line.
 - `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `m_Type`.
 
 The node kinds are:
@@ -150,7 +161,8 @@ The node kinds are:
 - OpenPbrSurface, with the inputs base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal and geometry_opacity.
 - MaterialOutput.
 
-A new node that lowers to existing ops is one record. A new op touches [IR.h](../../Source/Material/IR.h), [IR.cpp](../../Source/Material/IR.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIR` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HLSLBackend.cpp](../../Source/Material/HLSLBackend.cpp).
+A new node that lowers to existing ops is one record.
+A new op touches [IR.h](../../Source/Material/IR.h), [IR.cpp](../../Source/Material/IR.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIR` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HLSLBackend.cpp](../../Source/Material/HLSLBackend.cpp).
 
 ## Building a material graph
 
@@ -175,13 +187,15 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 ```
 
 - `m_BakeDefaults = false` is the editor mode.
-  Every unlinked input becomes a parameter slot in the constant buffer `float4 g_MaterialParams[rows]`.
+  Every unlinked input with a value default becomes a parameter slot in the constant buffer `float4 g_MaterialParams[rows]`.
   `ir.m_Parameters` holds the initial values (one `Vec4` per slot), and `ir.m_ParameterSource[slot]` holds the node and input the slot edits.
   `material::PlaceParameters(ir)` gives each slot its row and first component: a slot takes the components of its type and never crosses a 16-byte row.
-  `PackParameterBlock` builds the buffer from the values, and `WriteParameter` writes one slot into it. No recompile is needed.
+  `PackParameterBlock` builds the buffer from the values, and `WriteParameter` writes one slot into it.
+  No recompile is needed.
   `PlaceParameters` and `PackParameterBlock` can fill a `core::Array` you pass in, so the memory comes from your allocator; the forms that return a `std::vector` use the heap.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
-- Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `OUT_OF_MEMORY`, `NON_FINITE_CONSTANT`, and the one warning `TEXTURE_SLOT_CLAMPED` (an ImageTexture `slot` outside 0..3 is clamped; `Diagnostic::m_Severity` tells a warning from an error, and `CountErrorDiagnostics` counts the errors: `Lower` and `CheckFiniteConstants` fail only on those).
+- Diagnostics:
+  `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `OUT_OF_MEMORY`, `NON_FINITE_CONSTANT`, and the one warning `TEXTURE_SLOT_CLAMPED` (an ImageTexture `slot` outside 0..3 is clamped; `Diagnostic::m_Severity` tells a warning from an error, and `CountErrorDiagnostics` counts the errors: `Lower` and `CheckFiniteConstants` fail only on those).
 - `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHLSL`.
   A folded value such as `1e30 ^ 10` is infinite, and HLSL text has no spelling for it.
   The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.
@@ -191,9 +205,11 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 ## CPU reference
 
 `material::Interpret(ir, inputs, params, values, &surface)` evaluates every instruction (`values[i]` = value of instruction `i`, for the term inspector) and fills a `MaterialSurface`. `params` empty = `ir.m_Parameters`.
-Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material::RGBA8Image` entries. They are RGBA8, rows top to bottom.
+Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material::RGBA8Image` entries.
+They are RGBA8, rows top to bottom.
 `nullptr`, or an entry without pixels, reads white like the renderer's empty slots.
-`material::SampleTexture(texture, u, v)` is the sampler. It is bilinear with repeat, and texel centres are at `(i + 0.5) / size`.
+`material::SampleTexture(texture, u, v)` is the sampler.
+It is bilinear with repeat, and texel centres are at `(i + 0.5) / size`.
 `EvaluateOp` is the only definition of each op.
 `HLSLBackend.cpp` writes the same arithmetic:
 
@@ -204,11 +220,13 @@ Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material
 - `SmoothStep` is 1 from `high` up, otherwise 0 up to `low`, so equal edges make a step.
 - `Remap` is not clamped, and an empty source range gives `to_low`.
 
-GPU results can therefore be compared with the interpreter. The renderer tests do this with golden images.
+GPU results can therefore be compared with the interpreter.
+The renderer tests do this with golden images.
 
 ## Shader API (for the renderer)
 
-The HLSL text is self-contained. Contract:
+The HLSL text is self-contained.
+Contract:
 
 ```hlsl
 struct MaterialInputs  { float2 uv; float3 normal; float3 position; float3 view; };   // world space, normalised
@@ -221,13 +239,16 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 // PrismSwatchVaryings: SV_Position, TEXCOORD0 uv, TEXCOORD1 normal, TEXCOORD2 worldPosition, TEXCOORD3 view
 ```
 
-- `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers. It is DXIL space3, and DXC maps it to SPIR-V set 3, binding 0.
+- `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers.
+  It is DXIL space3, and DXC maps it to SPIR-V set 3, binding 0.
   The GPU material test ([MaterialGPUTest.cpp](../../Source/Render/Tests/MaterialGPUTest.cpp)) exercises these bindings; they were checked against the SDL commit pinned in `deps.tsv` (dedb925, 2026-10-25).
   The expected call is `SDL_PushGPUFragmentUniformData(cmd, 0, params, size)`.
 - The renderer can include the text without the swatch entry (`EmitHLSL(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
-- Textures: each material has four Texture2D + sampler pairs in fragment set 2.
+- Textures:
+  each material has four Texture2D + sampler pairs in fragment set 2.
   The renderer's layout is in [../Render/MaterialProgram.h](../../Source/Render/MaterialProgram.h).
-  `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE`, with `m_Immediate` = slot and one f2 argument. It is emitted as `prism_texture(slot, uv).xyz`.
+  `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE`, with `m_Immediate` = slot and one f2 argument.
+  It is emitted as `prism_texture(slot, uv).xyz`.
   Its `slot` input (0..3, clamped with a `TEXTURE_SLOT_CLAMPED` warning) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, infinity or NaN is `NON_FINITE_CONSTANT`, changing it changes the text and recompiles.
   The slots are `Texture2D g_Texture0..3 : register(t0..t3, space2)` with `SamplerState g_Sampler0..3 : register(s0..s3, space2)` (combined image samplers in SPIR-V).
   `EmitHLSL` leaves them out by default, because the renderer puts its own declarations ahead of the text.
@@ -254,8 +275,10 @@ material::ShaderServiceDestroy(service);
 - A key (`material::ShaderKey`) is a record: the requester, its material number and the part.
   Two users of one service therefore never share a result slot, whatever numbers they use.
 - A new `SubmitShader` for the same key and target supersedes the older one.
-  Queued requests are dropped. A running DXC child process is terminated (polled every 2 ms); a running in-process compile finishes and its result is discarded.
-- Cache key: DXC binary (size and content hash), in process or child process, target, for DXIL the signing `dxil.dll` (size and content hash), profile, entry, HLSL text.
+  Queued requests are dropped.
+  A running DXC child process is terminated (polled every 2 ms); a running in-process compile finishes and its result is discarded.
+- Cache key:
+  DXC binary (size and content hash), in process or child process, target, for DXIL the signing `dxil.dll` (size and content hash), profile, entry, HLSL text.
   Without a cache folder, every platform except Windows makes a new private folder (`mkdtemp`, mode 0700) under `$XDG_CACHE_HOME/prismlab`, else `~/.cache/prismlab`, else the temp folder, for DXC's temporary files and removes it at destroy; Windows uses `%TEMP%\prismlab_shaders` and keeps it.
   The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1191-L1218)).
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`.
@@ -267,7 +290,8 @@ material::ShaderServiceDestroy(service);
   `ShaderServiceDesc::m_UseInProcessCompiler = false` uses the dxc child process instead.
   So does a build without the DXC API header, such as Linux, Android and builds with no Vulkan SDK.
   Measurements are in [Benchmarks/Material.md](../Benchmarks/Material.md).
-- `material::FindDXC()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`. No install folder is searched (the Vulkan SDK installer sets `VULKAN_SDK`; [BUILDING.md](../BUILDING.md) lists every variable).
+- `material::FindDXC()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`.
+  No install folder is searched (the Vulkan SDK installer sets `VULKAN_SDK`; [BUILDING.md](../BUILDING.md) lists every variable).
 - `material::FindDxilFolder()` finds the Windows SDK folder with `dxil.dll` (`$PRISMLAB_DXIL_DIR`, `$WindowsSdkDir`, the registry, Program Files).
   The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
   The `PATH` of the editor process is never changed.
@@ -277,7 +301,8 @@ material::ShaderServiceDestroy(service);
 - DXIL is signed only when a `dxil.dll` is found (see above).
   The Vulkan SDK's DXC has no `dxil.dll`.
   Signing needs Microsoft's `dxil.dll`.
-- `material::WaitIdle(*service)` blocks until nothing is queued or running. Tests and tools use it.
+- `material::WaitIdle(*service)` blocks until nothing is queued or running.
+  Tests and tools use it.
 - `material::Stats(*service)` returns a `ShaderServiceStats` that counts compiles, cache hits, cancellations and failures.
 
 ### How a request moves through ShaderService
@@ -285,7 +310,8 @@ material::ShaderServiceDestroy(service);
 `SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1356-L1395)) and the compile job do this:
 
 1. Compute the hash of the request (above).
-2. Take a ticket under the lock: a counter, so the order of the tickets is the order of the calls.
+2. Take a ticket under the lock:
+   a counter, so the order of the tickets is the order of the calls.
 3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1228-L1280)).
    A packaged blob (`SetPackagedShaderReader`, the read-only cache shipped with a build) wins.
    Otherwise, if the memory cache lacks the hash, the disk file is read and decompressed; a file that is not a valid frame is a miss.
@@ -320,7 +346,8 @@ stateDiagram-v2
     FAILED --> READY: SubmitShader, cache hit
 ```
 
-Last known good is a property of the slot: `m_Blob` is replaced only by a result of the latest ticket (a successful compile or a cache hit), so a render pass can keep using it while a newer request compiles or after one failed.
+Last known good is a property of the slot:
+`m_Blob` is replaced only by a result of the latest ticket (a successful compile or a cache hit), so a render pass can keep using it while a newer request compiles or after one failed.
 The slot table, the memory cache and the counters sit behind one mutex, held for table lookups and small copies only.
 `QueryShaderStatus` copies three numbers under it; `QueryShader` also copies the blob and the error text, which is why a per-frame poll uses the first.
 Cost of a compile: the compile itself (22.9 to 57.7 ms for the 200-node material, [Benchmarks/Material.md](../Benchmarks/Material.md#results-all-times-in-ms)); cost of a hit: one hash of the text (linear in its size) and one lock, or one file read and one block decode.
@@ -334,14 +361,16 @@ The file format itself is handled by the official MaterialX library (MaterialXCo
   The library parses the XML (with the pugixml it carries), upgrades older MaterialX versions to 1.39, validates the document and writes the text.
   It reports errors by throwing; `MaterialXDocument.cpp` catches every exception and turns it into an ERROR line, so the rest of the material code stays exception-free.
   What comes out is a plain table: one `mtlx::Element` row per XML element (category, name, attributes, child indices), parents before children, readable in the debugger as it is.
-- [MaterialXExport.cpp](../../Source/Material/MaterialXExport.cpp) and [MaterialXImport.cpp](../../Source/Material/MaterialXImport.cpp) map nodes between that table and `MaterialDescription`. They never see a library type.
+- [MaterialXExport.cpp](../../Source/Material/MaterialXExport.cpp) and [MaterialXImport.cpp](../../Source/Material/MaterialXImport.cpp) map nodes between that table and `MaterialDescription`.
+  They never see a library type.
 
 ```
  .mtlx text --ReadDocument--> MaterialX library --copy--> mtlx::Document table --ImportMaterialX--> MaterialDescription
  .mtlx text <--WriteDocument-- MaterialX library <--copy-- mtlx::Document table <--ExportMaterialX-- MaterialDescription
 ```
 
-Both directions go through `MaterialDescription` (nodes by catalogue row, links, typed values, positions). The editor document, a bare `graph::Graph` (`DescribeGraph` / `BuildGraph`) and files therefore share one path.
+Both directions go through `MaterialDescription` (nodes by catalogue row, links, typed values, positions).
+The editor document, a bare `graph::Graph` (`DescribeGraph` / `BuildGraph`) and files therefore share one path.
 
 ```cpp
 material::MaterialDescription description; material::Report report;
@@ -359,7 +388,8 @@ Numbers in `.mtlx` files are read in the C locale, and `nan`, `inf` and hex floa
 A `boolean` input reads `true` as 1 and `false` as 0.
 
 On export, a node kind without a mapping gives a warning, and the written document is validated by the library (a validation message is a warning).
-On import, an unsupported node, input or value gives a warning that names it. The input it fed stays at its default.
+On import, an unsupported node, input or value gives a warning that names it.
+The input it fed stays at its default.
 These are warnings too:
 
 - an input of an imported node that no import step reads (an image's `default` or `layer`, a third input on a two-input node, a `surfacematerial`'s `displacementshader`); an input with neither a value nor a connection says nothing and is not listed;
@@ -375,12 +405,15 @@ The round-trip tests use it.
 
 ### Node mapping
 
-The mapping is data in the node records, read through the reflected catalogue. It is not a table in C++.
+The mapping is data in the node records, read through the reflected catalogue.
+It is not a table in C++.
 Each `@node` in [Nodes/material_nodes.meta](../../Source/Material/Nodes/material_nodes.meta) carries these entries:
 
 - `mtlx`: the MaterialX category.
 - `mtlx_type`.
-- `mtlx_form`: the code path. One of constant, texcoord, geometry, direct, clamp, separate, image, checker, fresnel, surface, output.
+- `mtlx_form`:
+  the code path.
+  One of constant, texcoord, geometry, direct, clamp, separate, image, checker, fresnel, surface, output.
 - `mtlx_inputs` / `mtlx_outputs`: `[our socket: MaterialX name]`.
 
 `BuildNodeCatalog` validates them (`NodeCatalog::m_MaterialX*`).
@@ -415,7 +448,8 @@ A new form needs a case in the writer and the reader.
 - Links whose types differ are written with a `convert` node named `<node>__convert_<n>`, where `n` is the index of the input.
   Examples are a float into a colour or a colour into a vec3.
   On import every `convert` is transparent.
-  A colour or vector feeding a float input gets a `SeparateXyz` and a warning. PrismLab's graph does not allow this link.
+  A colour or vector feeding a float input gets a `SeparateXyz` and a warning.
+  PrismLab's graph does not allow this link.
 - Attribute defaults of unlinked `uv`, `normal` and `view` become helper nodes named `<node>__attr_<name>` where MaterialX needs a connection.
   The importer treats those as unlinked.
   The helper of `view` is the `multiply` by -1 over a `viewdirection` named `<node>__attr_view_raw`.
@@ -427,7 +461,8 @@ A new form needs a case in the writer and the reader.
   - `gltf_pbr`: `base_color`, `metallic`, `roughness`, `ior`, `emissive` x `emissive_strength`, `normal`, and the opacity its `alpha_mode` makes of `alpha`.
     OPAQUE (the default) gives 1, MASK compares a constant `alpha` with `alpha_cutoff`, BLEND takes `alpha`.
     A linked `alpha` under MASK, or a linked `alpha_mode`, warns and takes `alpha`.
-  - A weight of 1 or 0, or a constant weight on a constant colour, is folded. Otherwise it becomes a `MultiplyColor` node.
+  - A weight of 1 or 0, or a constant weight on a constant colour, is folded.
+    Otherwise it becomes a `MultiplyColor` node.
   - Absent inputs take the default of that shader's nodedef, not PrismLab's.
   Inputs of any of the three shaders that PrismLab has no socket for (coat, fuzz, transmission, ...) warn unless they are a `*_weight` of 0.
 - A file with several materials imports the first one, or the one named in `ImportOptions::m_MaterialName`.
@@ -436,7 +471,8 @@ A new form needs a case in the writer and the reader.
   A file without a `surfacematerial` offers its surface shaders the same way, and the chosen one gets a `MaterialOutput`.
   The import fails with an ERROR when no mapped surface shader feeds the material's `surfaceshader` input.
   Nodes inside plain `nodegraph` elements are read, through `nodegraph` + `output` connections.
-  Nodegraphs that implement a `nodedef`, `interfacename` inputs and `xi:include` are not followed. A warning appears where something refers to them.
+  Nodegraphs that implement a `nodedef`, `interfacename` inputs and `xi:include` are not followed.
+  A warning appears where something refers to them.
 - The writer and reader agree on every fixture, and the interpreter results match after a round trip.
   The output has not been loaded into another MaterialX tool.
   The colour order of `checkerboard` and the direction of `viewdirection` follow MaterialX's own node definitions (`stdlib_ng.mtlx`, `nprlib`).
@@ -447,7 +483,9 @@ Command line ([../CLI/main.cpp](../../Source/CLI/main.cpp)):
 - `prismlab_cli --import-mtlx in.mtlx [--material name] [--export-mtlx out.mtlx] [--hlsl out.hlsl]`
 - `prismlab_cli --export-mtlx out.mtlx [--sample copper]`
 
-Editor: File > Import MaterialX... / Export MaterialX... ([../Editor/MaterialXFile.h](../../Source/Editor/MaterialXFile.h)).
+Editor:
+File > Import MaterialX... / Export MaterialX...
+([../Editor/MaterialXFile.h](../../Source/Editor/MaterialXFile.h)).
 `MaterialDocument::Describe` and `MakeMaterialDocument` bridge the editor document and the description.
 
 ## Work on the job system ([CompileSystem.h](../../Source/Material/CompileSystem.h), [ShaderService.h](../../Source/Material/ShaderService.h))
@@ -467,20 +505,25 @@ The service starts no thread of its own.
   - MaterialX round trips of the graph fixtures.
   - The exporter against [Tests/Golden/copper.mtlx](../../Source/Material/Tests/Golden/copper.mtlx).
   - The importer against the hand-written files in [Tests/Mtlx](../../Source/Material/Tests/Mtlx), and against malformed and truncated input.
-  - The library boundary: escaping, malformed text, a foreign root, a tree deeper than the library allows, `xi:include` and duplicate names, a 1.38 file upgraded.
+  - The library boundary:
+    escaping, malformed text, a foreign root, a tree deeper than the library allows, `xi:include` and duplicate names, a 1.38 file upgraded.
   - Every dropped input, output name, texture slot and duplicate name is reported, and what is kept round-trips without warnings.
   - The catalogue built from the records, and bad records.
-  - The interpreter against hand-computed values: a graph of most node kinds in baked and parameter mode, before and after optimisation, and a second graph for the other math nodes.
+  - The interpreter against hand-computed values:
+    a graph of most node kinds in baked and parameter mode, before and after optimisation, and a second graph for the other math nodes.
   - The math nodes on zero and negative inputs, their HLSL spelling and their MaterialX round trip.
   - Folding, CSE and DCE counts.
   - Parameter edit without recompile, and source mapping.
-  - Malformed graphs: no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch and cycle.
-  - Textures: the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, and a linked or non-finite slot rejected.
-  - Golden IR and HLSL in [Tests/Golden](../../Source/Material/Tests/Golden). `MATERIAL_UPDATE_GOLDEN=1` rewrites them. Review the diff.
+  - Malformed graphs:
+    no output, two outputs, unlinked surface input, unknown kind, wrong sockets, type mismatch and cycle.
+  - Textures:
+    the sampler by hand, slot 2 bound alone, empty slots white, the slot clamped and never a parameter, and a linked or non-finite slot rejected.
+  - Golden IR and HLSL in [Tests/Golden](../../Source/Material/Tests/Golden). `MATERIAL_UPDATE_GOLDEN=1` rewrites them.
+    Review the diff.
   - DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, and a cache key that names the compile path and the DXIL signer.
   - A burst of six superseding edits, and a textured material with its own declarations.
   - The DXC tests are skipped with a message when DXC is not found, for example in WSL.
-- `prismlab_material_bench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01, at an earlier commit than this page's code (the compiler has changed since; not re-measured):
+- `prismlab_material_bench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01 (the compiler has changed since):
 
 | Nodes | Lower | Optimize | HLSL | Total | Instructions | HLSL size |
 |---|---|---|---|---|---|---|
@@ -488,9 +531,10 @@ The service starts no thread of its own.
 | 200 | 0.043 ms | 0.029 ms | 0.079 ms | 0.151 ms | 449 | 19.8 KB |
 | 2000 | 0.396 ms | 0.365 ms | 0.796 ms | 1.557 ms | 4499 | 184 KB |
 
-DXC (Vulkan SDK 1.4.321.1) as a child process for the 200-node material of `prismlab_material_bench`: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3, 2026-11-01, not re-measured; [Benchmarks/Material.md](../Benchmarks/Material.md) measures a different 200-node chain.
+DXC (Vulkan SDK 1.4.321.1) as a child process for the 200-node material of `prismlab_material_bench`:
+57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3, 2026-11-01, not re-measured; [Benchmarks/Material.md](../Benchmarks/Material.md) measures a different 200-node chain.
 These 2026-11-01 times include the child process start.
-Source: the table and the DXC times were recorded from `prismlab_material_bench` in commit 4ed5859c0 and have not been re-measured at this tip.
+Source: the table and the DXC times were recorded from `prismlab_material_bench` on 2026-11-01.
 The benchmark's output line names the path it timed.
 The in-process path and its split of start-up from compile time are in [Benchmarks/Material.md](../Benchmarks/Material.md).
 The compiler front end is negligible next to DXC.

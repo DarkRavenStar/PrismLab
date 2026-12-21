@@ -380,7 +380,7 @@ namespace
 	// queue kind, and the system functions below pick which one runs.
 
 	// QueueLock: test-and-set spin lock (or std::mutex under JOBS_MUTEX_QUEUES, for measuring).
-	void LockQueue(jobs::QueueLock& lock)
+	void LockQueue(jobs::QueueLock& lock) CORE_ACQUIRE(lock) CORE_NO_THREAD_SAFETY_ANALYSIS
 	{
 #if defined(JOBS_MUTEX_QUEUES)
 		lock.m_Mutex.lock();
@@ -395,7 +395,7 @@ namespace
 #endif
 	}
 
-	bool TryLockQueue(jobs::QueueLock& lock)
+	bool TryLockQueue(jobs::QueueLock& lock) CORE_TRY_ACQUIRE(true, lock) CORE_NO_THREAD_SAFETY_ANALYSIS
 	{
 #if defined(JOBS_MUTEX_QUEUES)
 		return lock.m_Mutex.try_lock();
@@ -413,7 +413,7 @@ namespace
 #endif
 	}
 
-	void UnlockQueue(jobs::QueueLock& lock)
+	void UnlockQueue(jobs::QueueLock& lock) CORE_RELEASE(lock) CORE_NO_THREAD_SAFETY_ANALYSIS
 	{
 #if defined(JOBS_MUTEX_QUEUES)
 		lock.m_Mutex.unlock();
@@ -902,7 +902,9 @@ namespace jobs
 	}
 
 	// The per-queue rings, or the per-queue slots of a lock-free queue.
+	// Not analysed: this runs inside CreateJobSystem before any worker thread exists, so the rings are set with no lock held.
 	static void AllocateQueueStorage(jobs::JobSystem& system, const core::Allocator& allocator, u32 capacity)
+		CORE_NO_THREAD_SAFETY_ANALYSIS
 	{
 		for (u32 i = 0; i < system.m_ScannedQueueCount; ++i)
 		{
@@ -941,12 +943,14 @@ namespace jobs
 	}
 
 	// The overflow, blocking and background lanes. Only a system with worker threads has them.
+	// Not analysed: this runs inside CreateJobSystem before any worker or blocking thread exists, so the lanes' rings are set
+	// with no lock held.
 	static void CreateLanes(
 		jobs::JobSystem& system,
 		const JobSystemDesc& desc,
 		const core::Allocator& allocator,
 		u32 blockingThreadCount
-	)
+	) CORE_NO_THREAD_SAFETY_ANALYSIS
 	{
 		system.m_ShouldRecordJobZones = desc.m_ShouldRecordJobZones;
 
@@ -1128,7 +1132,7 @@ namespace
 			// Taking the sleep mutex orders the quit store before any worker re-checks its predicate, so none can miss the
 			// notify below and sleep through shutdown (the timeout would catch it anyway, this just makes it prompt).
 			{
-				std::lock_guard<std::mutex> lock(system.m_SleepState->m_Mutex);
+				core::MutexLock lock(system.m_SleepState->m_Mutex);
 			}
 			system.m_SleepState->m_ConditionVariable.notify_all();
 		}
@@ -1155,7 +1159,8 @@ namespace jobs
 	// Order: workers first, blocking threads second. A running worker job may still call SubmitBlocking (a broken contract,
 	// which asserts), so the blocking lane must outlive every worker; freeing it first was a use after free. A running
 	// blocking job that submits normal jobs and waits needs no worker: Wait runs them on its own thread.
-	void DestroyJobSystem(jobs::JobSystem& system)
+	// Not analysed: the rings are freed after every worker has joined, so no thread can take a queue lock or a lane mutex.
+	void DestroyJobSystem(jobs::JobSystem& system) CORE_NO_THREAD_SAFETY_ANALYSIS
 	{
 		if (system.m_QueueCount == 0)
 		{
@@ -1240,7 +1245,7 @@ namespace jobs
 			) };
 
 		{
-			std::lock_guard<std::mutex> lock(lane.m_Mutex);
+			core::MutexLock lock(lane.m_Mutex);
 			lane.m_ShouldQuit = true;
 
 			for (u32 i = 0; i < lane.m_QueuedCount; ++i)
@@ -1262,7 +1267,12 @@ namespace jobs
 			system.m_BlockingThreads[i].join();
 		}
 
-		FreeRows(system.m_Allocator, lane.m_Ring, lane.m_Capacity);
+		{
+			// The blocking threads have joined, so this lock is free; it only tells the analysis what the ring is guarded by.
+			core::MutexLock lock(lane.m_Mutex);
+			FreeRows(system.m_Allocator, lane.m_Ring, lane.m_Capacity);
+		}
+
 		core::Destroy(system.m_Allocator, system.m_BlockingLane);
 		// a late SubmitBlocking (a broken contract) then runs on its caller
 		system.m_BlockingLane = nullptr;
@@ -1423,7 +1433,7 @@ namespace jobs
 	{
 		OverflowLane& lane = *system.m_OverflowLane;
 		{
-			std::lock_guard<std::mutex> lock(lane.m_Mutex);
+			core::MutexLock lock(lane.m_Mutex);
 			lane.m_Jobs.insert(lane.m_Jobs.end(), batch, batch + count);
 			// Before the caller's WakeAfterPush fence: a sleeper that checks after it sees the count (HasQueuedJobs).
 			lane.m_QueuedCount.store(static_cast<u32>(lane.m_Jobs.size()), std::memory_order_relaxed);
@@ -1446,7 +1456,7 @@ namespace jobs
 		}
 
 		OverflowLane& lane = *system.m_OverflowLane;
-		std::lock_guard<std::mutex> lock(lane.m_Mutex);
+		core::MutexLock lock(lane.m_Mutex);
 
 		if (lane.m_Jobs.empty())
 		{
@@ -1697,7 +1707,7 @@ namespace jobs
 		BlockingJobQueue& lane = *system.m_BlockingLane;
 		bool isLaneStopping = false;
 		{
-			std::lock_guard<std::mutex> lock(lane.m_Mutex);
+			core::MutexLock lock(lane.m_Mutex);
 			// Destruction may have started since the check above. Under the lock the lane's own flag is exact: a job pushed
 			// after StopBlockingLane emptied the ring would never run, and a Wait on it would never end.
 			isLaneStopping = lane.m_ShouldQuit;
@@ -1760,7 +1770,7 @@ namespace jobs
 		BackgroundJobQueue& lane = *system.m_BackgroundLane;
 		bool wasQueued = false;
 		{
-			std::lock_guard<std::mutex> lock(lane.m_Mutex);
+			core::MutexLock lock(lane.m_Mutex);
 			CountBackgroundLock(lane);
 			const u32 queuedCount = lane.m_QueuedCount.load(std::memory_order_relaxed);
 
@@ -1806,7 +1816,7 @@ namespace jobs
 			return false;
 		}
 
-		std::lock_guard<std::mutex> lock(lane.m_Mutex);
+		core::MutexLock lock(lane.m_Mutex);
 		CountBackgroundLock(lane);
 		const u32 queuedCount = lane.m_QueuedCount.load(std::memory_order_relaxed);
 
@@ -1885,11 +1895,12 @@ namespace jobs
 		{
 			jobs::Job job;
 			{
-				std::unique_lock<std::mutex> lock(lane.m_Mutex);
+				core::MutexLock lock(lane.m_Mutex);
 				lane.m_HasWork.wait
 				(
-					lock,
-					[&lane]()
+					lock.Native(),
+					// runs inside wait, with lane.m_Mutex held by the lock above
+					[&lane]() CORE_REQUIRES(lane.m_Mutex)
 					{
 						return lane.m_ShouldQuit || lane.m_QueuedCount != 0;
 					}
@@ -2544,7 +2555,7 @@ namespace jobs
 			return true;
 		}
 
-		std::unique_lock<std::mutex> lock(system.m_SleepState->m_Mutex);
+		core::MutexLock lock(system.m_SleepState->m_Mutex);
 		system.m_SleeperCount.fetch_add(1, std::memory_order_relaxed);
 		// A flag left set by a notification nobody consumed would silence later submits; going to sleep resets it.
 		system.m_IsWakePending.store(false, std::memory_order_relaxed);
@@ -2563,7 +2574,7 @@ namespace jobs
 		{
 			system.m_SleepState->m_ConditionVariable.wait_for
 			(
-				lock,
+				lock.Native(),
 				std::chrono::milliseconds(SleepTimeoutMilliseconds(system))
 			);
 		}

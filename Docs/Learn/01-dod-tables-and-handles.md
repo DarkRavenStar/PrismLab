@@ -15,11 +15,14 @@ A plain index survives growth, but after the row is freed and reused, an old ind
 
 ## The idea
 
-1. **Struct of arrays (SOA).** One array per field, all indexed by the same row.
+1. **Struct of arrays (SOA).**
+   One array per field, all indexed by the same row.
    A loop that needs only the bounds reads only the bounds arrays.
-2. **Generational handle.** The name of a row is `{ index, generation }`.
+2. **Generational handle.**
+   The name of a row is `{ index, generation }`.
    Freeing the row bumps the generation, so every old copy of the handle fails the check instead of reading someone else's data.
-3. **Free functions on plain data.** There is no class with hidden state.
+3. **Free functions on plain data.**
+   There is no class with hidden state.
    The table is a struct you can open in the debugger and read as rows.
 
 ```mermaid
@@ -63,7 +66,8 @@ The type parameter makes `Handle<MeshRecord>` and `Handle<MaterialRecord>` diffe
 - [`IsHandleValid`](../../Source/Core/HandlePool.h#L155) is the whole stale check: index below capacity, slot in use, generation equal.
 - [`FreeHandle`](../../Source/Core/HandlePool.h#L162) bumps the generation and pushes the slot on the free list; a slot whose generation would wrap to 0 is retired for good and never reused.
 
-Out of memory is a value, not an exception: `CreateHandlePool` returns an empty pool that behaves as full, and `AllocateHandle` returns a null handle when there is no free slot.
+Out of memory is a value, not an exception:
+`CreateHandlePool` returns an empty pool that behaves as full, and `AllocateHandle` returns a null handle when there is no free slot.
 [`Pool`](../../Source/Core/Study/Pool.h#L20) is the same without generations, for rows nobody names from outside.
 
 ### Tables built on it
@@ -76,7 +80,8 @@ The instance table is the SOA example: [`InstanceTable`](../../Source/Render/Ren
 - [`CullInstances`](../../Source/Render/Cull.cpp#L160) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 
-An instance is a plain **row index** rather than a handle: rows stay put until `RemoveInstance`, and the column loop wants the cheapest possible name.
+An instance is a plain **row index** rather than a handle:
+rows stay put until `RemoveInstance`, and the column loop wants the cheapest possible name.
 The rule of thumb is: handle when others keep the name across frames, row index inside one system's loop.
 
 ### A graph in tables
@@ -103,9 +108,9 @@ Everything works without it.
 
 - On GitHub, a link ending in `#L36` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Source/Core/HandlePool.h:36` from the repository root.
+- From a terminal, run `code -g Source/Core/HandlePool.h:37` from the repository root.
 - In the code, a header line `// Guide: Docs/Learn/01-dod-tables-and-handles.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
+- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

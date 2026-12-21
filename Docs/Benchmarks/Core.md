@@ -8,9 +8,11 @@ Each section says how to run its benchmark, then gives the measured numbers with
 
 `prismlab_material_allocator_bench` (Source/Material/Bench/AllocatorModesBench.cpp) runs each case in both allocator modes:
 
-- `passed`: scratch and frame memory come from arenas handed down, through `core::ScratchScope` and `core::GetFrameAllocator`.
+- `passed`:
+  scratch and frame memory come from arenas handed down, through `core::ScratchScope` and `core::GetFrameAllocator`.
   Other memory comes from `core::HeapAllocator()`, which is mimalloc.
-- `global`: the same code with every allocator replaced by `core::CrtHeapAllocator()` (malloc and free).
+- `global`:
+  the same code with every allocator replaced by `core::CrtHeapAllocator()` (malloc and free).
 
 Cases:
 
@@ -25,8 +27,11 @@ Columns:
 
 - `memory`: the mode (`passed`, `global`) or, for the core patterns, the allocator.
 - median and best time over `--repeat` runs (default 50).
-- `new/run`: the calls to operator new in one run. A replaced operator new in the benchmark counts them, for std containers.
-- `alloc/run` and `peak KiB`: the allocations through the allocator passed to the system, and their peak live bytes.
+- `new/run`:
+  the calls to operator new in one run.
+  A replaced operator new in the benchmark counts them, for std containers.
+- `alloc/run` and `peak KiB`:
+  the allocations through the allocator passed to the system, and their peak live bytes.
   They come from a separate run through `core::AllocationTracker`, so the timed runs carry no tracking cost.
 
 Run (Release):
@@ -108,7 +113,7 @@ Other variants, in the same loop shape (SSE2, ns per call):
 - Holding the matrix columns in registers in the caller took 0.95 to 1.00, level with the plain loop.
 - The same column form over an array of `Vec4` took 1.15 against 2.45 for the plain loop over an array (x2.1).
 
-Unverified: these variants are not in `Source/Core/Bench/SIMDMathBench.cpp`, so the timings above were recorded once and cannot be reproduced from the tree.
+These variants are not in `Source/Core/Bench/SIMDMathBench.cpp`, so the timings above were recorded once and cannot be reproduced from the tree.
 The plain loop wins for one call.
 The compiler overlaps the independent products of neighbouring calls.
 A row-major matrix also cannot be used as columns without a transpose.
@@ -119,7 +124,8 @@ A dependent chain of single calls (latency instead of throughput) is not benchma
 
 `engine_core_string_id_bench [names] [repeats]` (Source/Core/Bench/StringIDBench.cpp) interns 20,000 distinct names of about 40 characters, each eight
 times (160,000 calls), into `core::StringTable` and into the `core::FlatMap<std::string, u32>` the importers use, then finds
-every name again by `std::string_view`, compares neighbouring names and copies the list. Measured 2026-12-21, i7-14700KF,
+every name again by `std::string_view`, compares neighbouring names and copies the list.
+Measured 2026-12-21, i7-14700KF,
 MSVC 19.40.33821 Release, median of seven samples, microseconds (first of three runs; the repeats agree within 10 %):
 
 | Operation | std::string | StringID |
@@ -130,24 +136,25 @@ MSVC 19.40.33821 Release, median of seven samples, microseconds (first of three 
 | copy the 160,000-name list | 8,698.8 | 8.6 |
 
 Finding by text is 13 to 24 % slower with `StringTable` over the three runs (the hash lookup also checks the table); the gains are in storing each text once, comparing and
-copying ids (equality about 3.6 times faster, the copy of the list about a thousand times). The first user is the Frame Graph panel (Editor/FrameGraphPanel.cpp), which rebuilds its canvas rows whenever
-the renderer's plan changes. Its socket names are interned instead of copied into a `std::deque<std::string>`, a socket finds
+copying ids (equality about 3.6 times faster, the copy of the list about a thousand times).
+The first user is the Frame Graph panel (Editor/FrameGraphPanel.cpp), which rebuilds its canvas rows whenever
+the renderer's plan changes.
+Its socket names are interned instead of copied into a `std::deque<std::string>`, a socket finds
 its texture through a table indexed by StringID instead of a scan, and a reader finds its writers through per-name lists
 instead of comparing names across every socket pair (Source/Editor/Tests/FrameGraphPanelTests.cpp checks the links against that scan).
-`prismlab_frame_graph_panel_bench` (Source/Editor/Bench/FrameGraphPanelBench.cpp), microseconds per `SetFrameGraph`; After is the run of 2026-12-21 (i7-14700KF, MSVC 19.40.33821 Release, median of seven samples, first of three runs), Before is two alternating runs recorded earlier:
+`prismlab_frame_graph_panel_bench` (Source/Editor/Bench/FrameGraphPanelBench.cpp), microseconds per `SetFrameGraph`, the run of 2026-12-21 (i7-14700KF, MSVC 19.40.33821 Release, median of seven samples, first of three runs):
 
-| Plan | Before (earlier) | After (2026-12-21) |
-|---|---:|---:|
-| demo, 7 passes | 6.63 / 6.45 | 3.85 |
-| 50 passes, 247 sockets | 238.28 / 228.31 | 23.88 |
-| 200 passes, 997 sockets | 2,488.08 / 2,540.39 | 88.41 |
-| 800 passes, 3,997 sockets | 48,518.79 / 49,968.70 | 408.55 |
-
-Unverified: the Before column ran against the earlier panel code, which is no longer in the tree, so its ratios to the After column are not comparable.
+| Plan | Time (us) |
+|---|---:|
+| demo, 7 passes | 3.85 |
+| 50 passes, 247 sockets | 23.88 |
+| 200 passes, 997 sockets | 88.41 |
+| 800 passes, 3,997 sockets | 408.55 |
 
 ## Logging from many threads (Core/Log.cpp)
 
-`core::Log` and `core::LogTo` hold no lock: each call checks the level, formats into a stack buffer and calls the sink.
+`core::Log` and `core::LogTo` hold no lock:
+each call checks the level, formats into a stack buffer and calls the sink.
 `engine_core_log_bench [--stderr] [lines per thread]` (Source/Core/Bench/LogBench.cpp) logs a three-argument line (`%u %u %f`) from 1 to 16 threads at once, best of
 three runs, 2026-12-12, i7-14700KF (8 performance cores), MSVC Release:
 
@@ -160,13 +167,16 @@ three runs, 2026-12-12, i7-14700KF (8 performance cores), MSVC Release:
 | 16 | 499 | 32,050 | 85,837 | 186 |
 
 The default-sink columns ran with `--stderr` and stderr redirected to a file.
-A line below the minimum level costs 2.4 ns. With a sink that drops the line, throughput grows with the threads (the cost is
-`vsnprintf`), so the log itself has no contention to remove. With the default sink the file write serializes the threads.
+A line below the minimum level costs 2.4 ns.
+With a sink that drops the line, throughput grows with the threads (the cost is
+`vsnprintf`), so the log itself has no contention to remove.
+With the default sink the file write serializes the threads.
 The same measurement with three sinks, 50,000 lines per thread written to a file: `fprintf` 271 and 190 lines per ms (1 and
 8 threads), one `fwrite` of the formatted line 279 and 198, `WriteFile` on the stderr handle (no C runtime lock) 293 and 145.
-Unverified: `LogBench.cpp` has no such sink comparison, so these figures cannot be reproduced from the tree.
+`LogBench.cpp` has no such sink comparison, so these figures cannot be reproduced from the tree.
 The limit is the write itself, not a lock, and the default sink stays synchronous so that the lines logged just before an
-assert or a crash are written. Source/Core/Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
+assert or a crash are written.
+Source/Core/Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
 whole and in its thread's order, and that filtered lines never reach the sink.
 
 ## Container layouts: FlatMap probing and the SlotTable live-slot bitset
@@ -177,15 +187,23 @@ nanoseconds, median of seven samples; two runs on a quiet machine, separated by 
 ### FlatMap: linear probing, Robin Hood, inline-slot SwissTable
 
 Four maps from random u64 keys to u32, filled by `FindOrInsert` into an empty map (with growth), then looked up in
-shuffled order (hits) and with keys never inserted (misses). Churn erases a random live key and inserts a new one at a
+shuffled order (hits) and with keys never inserted (misses).
+Churn erases a random live key and inserts a new one at a
 constant size, ns per erase+insert pair:
 
-- `FlatMap`: `core::FlatMap<u64, u32>` itself (linear probing over 16-byte slots, grows at 3/4; it has no erase).
-- `linear`: the same layout written in the bench with backward-shift erase (Knuth's Algorithm R).
-- `robin`: Robin Hood probing over 16-byte `{key, value, distance}` slots, grows at 3/4. A lookup stops at the first entry
+- `FlatMap`:
+  `core::FlatMap<u64, u32>` itself (linear probing over 16-byte slots, grows at 3/4; it has no erase).
+- `linear`:
+  the same layout written in the bench with backward-shift erase (Knuth's Algorithm R).
+- `robin`:
+  Robin Hood probing over 16-byte `{key, value, distance}` slots, grows at 3/4.
+  A lookup stops at the first entry
   closer to its home than the probe, and erase shifts the rest of the run back (no tombstones).
-- `swiss`: a SwissTable with inline slots. 16 control bytes per group are compared with one SSE2 `pcmpeqb` against a 7-bit
-  hash fragment, and `{key, value}` slots sit in one array beside the control bytes (two memory touches per hit). Probing is
+- `swiss`:
+  a SwissTable with inline slots.
+  16 control bytes per group are compared with one SSE2 `pcmpeqb` against a 7-bit
+  hash fragment, and `{key, value}` slots sit in one array beside the control bytes (two memory touches per hit).
+  Probing is
   triangular over groups, it grows at 7/8, and erase leaves a tombstone only in a group that was ever full.
 
 | Entries | Map | Insert | Hit | Miss | Churn |
@@ -209,7 +227,8 @@ constant size, ns per erase+insert pair:
 
 FlatMap keeps linear probing.
 Robin Hood inserts 2.4 to 2.7 times slower than FlatMap at 64 and 1,000 entries, because every insert swaps entries along
-its run. Its early exit only pays on misses in large tables (10 % at 64,000), and its hits are slower at every size.
+its run.
+Its early exit only pays on misses in large tables (10 % at 64,000), and its hits are slower at every size.
 The inline-slot SwissTable wins clearly at 64,000 entries: misses 3.6 times faster, hits 1.4 times, inserts 1.25 times,
 churn 2.3 times against `linear`.
 At 1,000,000 entries its misses are still 3 to 3.6 times faster and its inserts 1.3 times, but its hits are slower than
@@ -223,13 +242,18 @@ against 25 for Robin Hood and 10.5 for the SwissTable).
 
 ### SlotTable: LIFO free list plus a live-slot bitset
 
-`core::SlotTable` keeps its LIFO free list for O(1) allocation and free. Beside its rows it now keeps a bitset of the
-slots in use: one bit per slot, plus a summary word per 64 words with a bit for each word that has any slot in use. Allocate
-and revive set one bit, and free and retire clear one. A summary bit flips when its word turns empty or non-empty.
+`core::SlotTable` keeps its LIFO free list for O(1) allocation and free.
+Beside its rows it now keeps a bitset of the
+slots in use: one bit per slot, plus a summary word per 64 words with a bit for each word that has any slot in use.
+Allocate
+and revive set one bit, and free and retire clear one.
+A summary bit flips when its word turns empty or non-empty.
 `ForEachLiveSlot` and `NextLiveSlot` walk the bits with count-trailing-zeros and skip 64 empty slots per zero word and 4,096 per
-zero summary bit. Measured on 1,048,576 slots, thinned at random to the occupancy:
+zero summary bit.
+Measured on 1,048,576 slots, thinned at random to the occupancy:
 
-- Churn frees a random live slot and allocates one, ns per free+allocate pair. The LIFO baseline is the same free list
+- Churn frees a random live slot and allocates one, ns per free+allocate pair.
+  The LIFO baseline is the same free list
   without the bitset, kept out of line as `core::AllocateSlot` and `core::FreeSlot` are.
 - Visiting sums every slot in use, ns per live slot. `rows` is Graph.cpp's `IsSlotInUse` loop over every row.
   `ForEach` is `ForEachLiveSlot`, and `Next` is a `NextLiveSlot` loop (one out-of-line call per slot).
@@ -257,7 +281,97 @@ about 3 times at 90 %.
 On HandlePool items it is 14 to 22 times faster at 10 %, 3.3 to 11.6 times at 50 %, and level to 2.4 times at 90 %.
 The bitset takes 1 bit per slot plus 1 bit per 64 slots: 128 KiB beside the 8 MiB of rows at 1,048,576 slots.
 `NextLiveSlot` makes one call per slot and is slower than `ForEachLiveSlot`; it is for a loop that must stop or resume.
-An earlier layout replaced the free list with a bitset of free slots (lowest slot first, 2026-12-12). It visited as fast,
+An earlier layout replaced the free list with a bitset of free slots (lowest slot first, 2026-12-12).
+It visited as fast,
 but its churn was 3 to 7 times slower (24 to 131 ns per pair), because every allocation searched the summary words.
-Unverified: that earlier layout is not in `ContainerBench.cpp`, so its figures cannot be reproduced from the tree.
+That earlier layout is not in `ContainerBench.cpp`, so its figures cannot be reproduced from the tree.
 The hybrid keeps the free list for churn and uses the bitset only for visiting.
+
+## Timing run 2026-12-21
+
+Commit `c787bc53ea`, build preset `msvc-release`.
+Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
+The new column is the median of the runs given for each benchmark; the old column is the value the page held before, or - when it held none.
+Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
+Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
+
+### `engine_core_radix_sort_bench`
+
+Command: `build\msvc\bin\Release\engine_core_radix_sort_bench.exe`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| items 10000: RadixSortLsb 8 bit | - | 0.184 | ms |
+| items 10000: local 11 bit | - | 0.106 | ms |
+| items 10000: std::stable_sort | - | 0.322 | ms |
+| items 10000: 8 bit / 11 bit | - | 1.71 | x |
+| items 100000: RadixSortLsb 8 bit | - | 2.037 | ms |
+| items 100000: local 11 bit | - | 1.275 | ms |
+| items 100000: std::stable_sort | - | 4.131 | ms |
+| items 100000: 8 bit / 11 bit | - | 1.6 | x |
+| items 1000000: RadixSortLsb 8 bit | - | 24.059 | ms |
+| items 1000000: local 11 bit | - | 14.693 | ms |
+| items 1000000: std::stable_sort | - | 53.138 | ms |
+| items 1000000: 8 bit / 11 bit | - | 1.63 | x |
+
+### `engine_core_tests` `--test-case=LinearToSRGB8*`
+
+Command: `build\msvc\bin\Release\engine_core_tests.exe --test-case=LinearToSRGB8*`; 1 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| max error over the sweep | - | 0.842 | codes |
+| mean error over the sweep | - | 0.272 | codes |
+| max difference of whole codes | - | 1 | codes |
+| max error below the linear segment end | - | 0.837 | codes |
+
+### `engine_core_container_bench`
+
+Command: `build\msvc\bin\Release\engine_core_container_bench.exe`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| entries 1000000 FlatMap: insert | - | 33.31 | ns |
+| entries 1000000 FlatMap: churn | - | 0 | ns |
+| entries 1000000 linear: insert | - | 38.85 | ns |
+| entries 1000000 linear: churn | - | 113 | ns |
+| entries 1000000 robin: insert | - | 46.84 | ns |
+| entries 1000000 robin: churn | - | 64.19 | ns |
+| entries 1000000 swiss: insert | - | 29.59 | ns |
+| entries 1000000 swiss: churn | - | 64.06 | ns |
+
+8 of 64 numbers shown.
+
+### `engine_core_container_pattern_bench`
+
+Command: `build\msvc\bin\Release\engine_core_container_pattern_bench.exe`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| u32 temporary rows, count 262144: std | - | 4.15 | ns |
+| Row16 temporary rows, count 262144: std | - | 12.3 | ns |
+| Row64 temporary rows, count 12: std | - | 9.46 | ns |
+| persistent rows, count 262144: std | - | 0.62 | ns |
+| lists of lists, nodes 65536: vector<vector> | - | 29.3 | ns |
+| key lookups, entries 262144 std::map: insert | - | 254.1 | ns |
+| key lookups, entries 262144 std::unordered: insert | - | 75.2 | ns |
+| key lookups, entries 262144 core::FlatMap: insert | - | 24.6 | ns |
+| key lookups, entries 262144 sorted vector: insert | - | 54.7 | ns |
+| short text, length 40: std::string | - | 30.32 | ns |
+
+10 of 174 numbers shown.
+
+### `engine_core_string_id_bench`
+
+Command: `build\msvc\bin\Release\engine_core_string_id_bench.exe`; 3 run(s).
+
+| label | old | new | unit |
+|---|---:|---:|---|
+| intern, FlatMap<std::string> | - | 5339.7 | us |
+| find, FlatMap<std::string> | - | 3687.8 | us |
+| intern, StringTable | - | 5389.9 | us |
+| find, StringTable | - | 4541.2 | us |
+| equality, std::string | - | 337.3 | us |
+| copy list, std::string | - | 8618.1 | us |
+| equality, StringID | - | 97 | us |
+| copy list, StringID | - | 8.7 | us |

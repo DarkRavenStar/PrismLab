@@ -1,11 +1,12 @@
 # The undo tree
 
 Every edit in the editor goes into one history.
-Undoing and then editing keeps the old edits as a branch, so no state you ever reached is lost.
+Undoing and then editing keeps the old edits as a branch, so they stay reachable until the history's limits prune the oldest steps.
 
 ## The problem
 
-A linear undo stack throws work away: undo three times, change one value, and the three undone edits are gone.
+A linear undo stack throws work away:
+undo three times, change one value, and the three undone edits are gone.
 
 An editor also holds several kinds of data (graph rows, layout rows, settings structs, scene nodes).
 When each kind has its own stack, "undo" has to guess which stack to pop, and one undo step cannot cover an edit that touches two kinds.
@@ -15,14 +16,18 @@ If undo of "delete node" creates a *new* node, every later step that mentions th
 
 ## The idea
 
-1. **A tree of steps.** Each edit is a *step*; a step has one parent.
+1. **A tree of steps.**
+   Each edit is a *step*; a step has one parent.
    Undo moves to the parent.
    An edit made after an undo adds a second child, so the old branch stays.
-2. **Plain tables.** Steps, changes and one byte arena for the old and new values are three vectors in one struct.
+2. **Plain tables.**
+   Steps, changes and one byte arena for the old and new values are three vectors in one struct.
    There are no command objects and no virtual calls.
-3. **Domains.** What a change *means* is told by its `ChangeDomain`, a static table of function pointers, one per kind of data.
+3. **Domains.**
+   What a change *means* is told by its `ChangeDomain`, a static table of function pointers, one per kind of data.
    The caller binds each domain to its data for every call, so the history never stores a pointer that could dangle when a graph moves.
-4. **Same handle back.** Deleting a row only *retires* it (see [guide 1](01-dod-tables-and-handles.md)), so undo revives the same handle.
+4. **Same handle back.**
+   Deleting a row only *retires* it (see [guide 1](01-dod-tables-and-handles.md)), so undo revives the same handle.
 
 ```mermaid
 flowchart TB
@@ -63,15 +68,18 @@ A non-zero key merges consecutive edits with the same key into one step, which i
 
 ### The tables
 
-- [`UndoStep`](../../Source/Undo/UndoHistory.h#L160): label, parent, first child, next sibling, redo child, depth, the range of its changes, its time and an id that pruning keeps.
+- [`UndoStep`](../../Source/Undo/UndoHistory.h#L160):
+  label, parent, first child, next sibling, redo child, depth, the range of its changes, its time and an id that pruning keeps.
   A step's index is the order it was made in, so the History panel is a plain loop.
-- [`UndoChange`](../../Source/Undo/UndoHistory.h#L180): the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
+- [`UndoChange`](../../Source/Undo/UndoHistory.h#L180):
+  the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
 - [`UndoHistory`](../../Source/Undo/UndoHistory.h#L210): the three vectors plus `m_Current`, `m_Saved` and the open step.
   Nothing is removed until `ClearHistory`, or `PruneHistory` once the history is past `m_StepLimit` or `m_ByteLimit`: it drops the oldest states and the branches made from them, and the next-oldest state becomes the root.
   The newest edit keeps its undo while the current state and its redo side fit under the limits below the state before it, and always while it is the newest step: then the oldest branches beside the current one go instead.
 - [`ChangeDomain`](../../Source/Undo/UndoHistory.h#L123): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release` and `m_Validate`.
   A null `m_Apply` means "patch these bytes into the resolved target", which is enough for plain structs and reflected objects.
-- [`DomainBinding`](../../Source/Undo/UndoHistory.h#L137): a domain and the pointer to its data for one call; for a domain without `m_Apply`, the object's size and type too.
+- [`DomainBinding`](../../Source/Undo/UndoHistory.h#L137):
+  a domain and the pointer to its data for one call; for a domain without `m_Apply`, the object's size and type too.
 
 The tree can be saved beside its document and loaded again ([UndoFile.h](../../Source/Undo/UndoFile.h)): pointers become names and ids, and a hash of the document keeps a stale history from patching the wrong data.
 
@@ -84,8 +92,10 @@ Rows read in the debugger without help, since labels and paths are character arr
   An empty step is dropped.
 - [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1615) appends a row and copies the old and new bytes into the arena.
 - [`Undo`](../../Source/Undo/UndoHistory.cpp#L1704) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
-- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1761) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1942), undo up to it, then redo down the path.
-- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L2036) is the generic patch: it writes only what fits the target object and its reflected type.
+- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1761) is the tree part:
+  find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1942), undo up to it, then redo down the path.
+- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L2036) is the generic patch:
+  it writes only what fits the target object and its reflected type.
 - Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L1027)).
   A generic patch that does not suit its target refuses the whole step the same way, with `APPLY_FAILED`.
 
@@ -102,7 +112,7 @@ Cancelling can be refused, for example when the group also holds changes of a do
 ### Guided tours
 
 A tour is a list of steps played on a fresh document, and it uses the tree directly: going back one tour step is `JumpToStep` to the state before it.
-[`StartTour`](../../Source/Editor/Tour.cpp#L589) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
+[`StartTour`](../../Source/Editor/Tour.cpp#L765) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
 The state is `IsModified` against `m_Saved`.
 
 ## Try it
@@ -121,7 +131,7 @@ Everything works without it.
 - From a terminal, run `code -g Source/Undo/UndoHistory.cpp:1003` from the repository root.
 - A header line `// Guide: Docs/Learn/06-undo-tree.md` is a plain path: copy it into `Ctrl+P`.
 - Without Visual Studio or GDB, read the tables as plain rows: print `history.m_Steps` and `history.m_Changes` with any debugger.
-- `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
+- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 
