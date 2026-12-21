@@ -403,6 +403,105 @@ TEST_CASE("RepeatedFlushesKeepEveryColumnWithItsNodeAndReuseTheScratch")
 	CHECK(scene.m_Runtime.m_ScratchNewRows.capacity() == scratchNewRowsCapacity);
 }
 
+TEST_CASE("EveryRowOfEveryColumnIsWrittenWhenTheFlushShrinksThenGrowsTheScratch")
+{
+	// What a node must read back after any number of flushes: the scratch a flush writes into holds the column of the flush
+	// before (another size, other rows), so a row a flush forgot to write would show as another node's value.
+	struct ExpectedNode
+	{
+		std::string m_Name;
+		f32 m_PositionX = 0.0f;
+		u8 m_IsVisible = 0;
+		scene::NodeHandle m_Parent = {};
+	};
+
+	scene::SceneTables scene;
+	std::vector<scene::NodeHandle> nodes;
+	std::vector<ExpectedNode> expected;
+
+	const auto addNodes = [&](u32 count, const char* prefix)
+	{
+		for (u32 i = 0; i < count; ++i)
+		{
+			const u32 id = static_cast<u32>(nodes.size());
+			const bool hasParent = i % 4 != 0 && !nodes.empty();
+			scene::NodeDesc desc;
+			desc.m_Name = std::string(prefix) + std::to_string(id);
+			desc.m_Local.m_Position[0] = static_cast<f32>(id) + 1.0f;
+			desc.m_IsVisible = id % 2 == 0;
+			desc.m_Parent = hasParent ? nodes.back() : scene::NodeHandle{};
+			nodes.push_back(scene::CreateNode(scene, desc));
+			REQUIRE(nodes.back().m_Generation != 0);
+			expected.push_back
+			(
+				{ desc.m_Name, desc.m_Local.m_Position[0], static_cast<u8>(desc.m_IsVisible ? 1 : 0), desc.m_Parent }
+			);
+		}
+	};
+
+	// Counts the live nodes it checked, so a round that checked nothing cannot pass.
+	const auto checkEveryNode = [&]() -> u32
+	{
+		scene::FlushStructure(scene);
+		const scene::SceneCheck check = scene::CheckInvariants(scene);
+		CHECK_MESSAGE(check.m_IsValid, check.m_Message.c_str());
+		u32 checkedCount = 0;
+
+		for (u32 i = 0; i < nodes.size(); ++i)
+		{
+			if (!scene::IsAlive(scene, nodes[i]))
+			{
+				continue;
+			}
+
+			const u32 row = scene::RowOf(scene, nodes[i]);
+			CHECK(scene.m_Names[row] == expected[i].m_Name);
+			CHECK(scene.m_Locals[row].m_Position[0] == expected[i].m_PositionX);
+			CHECK(static_cast<u32>(scene.m_IsVisible[row]) == static_cast<u32>(expected[i].m_IsVisible));
+			CHECK(scene::ParentOf(scene, nodes[i]) == expected[i].m_Parent);
+			++checkedCount;
+		}
+
+		return checkedCount;
+	};
+
+	constexpr u32 FIRST_COUNT = 300;
+	constexpr u32 SECOND_COUNT = 400;
+	addNodes(FIRST_COUNT, "first ");
+	CHECK(checkEveryNode() == FIRST_COUNT);
+
+	// Shrink: every third node goes (with the nodes that hang below it), so the new column is smaller than the scratch.
+	std::vector<scene::NodeHandle> doomed;
+
+	for (u32 i = 0; i < nodes.size(); i += 3)
+	{
+		doomed.push_back(nodes[i]);
+	}
+
+	scene::DestroyNodes(scene, doomed);
+	const u32 shrunkCount = checkEveryNode();
+	CHECK(shrunkCount > 0);
+	CHECK(shrunkCount < FIRST_COUNT);
+
+	// Grow: more new nodes than the scratch has rows.
+	addNodes(SECOND_COUNT, "second ");
+	const u32 grownCount = checkEveryNode();
+	CHECK(grownCount == shrunkCount + SECOND_COUNT);
+
+	// Shrink again, from the scratch the growing flush left behind.
+	doomed.clear();
+
+	for (u32 i = 1; i < nodes.size(); i += 2)
+	{
+		doomed.push_back(nodes[i]);
+	}
+
+	scene::DestroyNodes(scene, doomed);
+	const u32 secondShrunkCount = checkEveryNode();
+	CHECK(secondShrunkCount > 0);
+	CHECK(secondShrunkCount < grownCount);
+}
+
 TEST_CASE("SetParentHeightIgnoresMarksOfAnEarlierCall")
 {
 	// A chain whose tip leaves room for one more level below it, but not for two.

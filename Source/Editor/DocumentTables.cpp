@@ -222,8 +222,8 @@ namespace editor
 		graph::NodeHandle node,
 		u32 outputCount,
 		u32 inputCount,
-		std::vector<graph::SocketHandle>& outputs,
-		std::vector<graph::SocketHandle>& inputs
+		core::StdVector<graph::SocketHandle>& outputs,
+		core::StdVector<graph::SocketHandle>& inputs
 	)
 	{
 		outputs.assign(outputCount, graph::SocketHandle{});
@@ -233,7 +233,7 @@ namespace editor
 			 s = graph.m_Sockets.m_NextSocket[s])
 		{
 			const bool isOutput = graph.m_Sockets.m_Direction[s] == graph::Direction::OUTPUT;
-			std::vector<graph::SocketHandle>& bySlot = isOutput ? outputs : inputs;
+			core::StdVector<graph::SocketHandle>& bySlot = isOutput ? outputs : inputs;
 			const u32 slot = graph.m_Sockets.m_Position[s];
 
 			if (slot < bySlot.size())
@@ -292,9 +292,10 @@ namespace editor
 			return ui::INVALID_INDEX;
 		}
 
-		// One walk of the node's socket list, not a list search per slot.
-		std::vector<graph::SocketHandle> outputSockets;
-		std::vector<graph::SocketHandle> inputSockets;
+		// One walk of the node's socket list, not a list search per slot. The rows are the view's scratch (on the document's
+		// allocator, as CollectNodeSockets now takes): it refills them whole on every call, so no old content is read.
+		core::StdVector<graph::SocketHandle>& outputSockets = tables.m_View.m_OutputScratch;
+		core::StdVector<graph::SocketHandle>& inputSockets = tables.m_View.m_InputScratch;
 		CollectNodeSockets
 		(
 			tables.m_Graph,
@@ -449,10 +450,11 @@ namespace editor
 		FillTypeCompatibility(tables);
 
 		graph::ListNodes(tables.m_Graph, tables.m_View.m_NodeHandles);
-		std::vector<u32> socketToView(tables.m_Graph.m_Sockets.m_Pool.m_Slots.m_Capacity, ui::INVALID_INDEX);
+		core::StdVector<u32>& socketToView = tables.m_View.m_SocketToView;
+		socketToView.assign(tables.m_Graph.m_Sockets.m_Pool.m_Slots.m_Capacity, ui::INVALID_INDEX);
 
-		std::vector<graph::SocketHandle> outputSockets;
-		std::vector<graph::SocketHandle> inputSockets;
+		core::StdVector<graph::SocketHandle>& outputSockets = tables.m_View.m_OutputScratch;
+		core::StdVector<graph::SocketHandle>& inputSockets = tables.m_View.m_InputScratch;
 
 		for (graph::NodeHandle handle : tables.m_View.m_NodeHandles)
 		{
@@ -488,7 +490,7 @@ namespace editor
 			tables.m_View.m_NodeTypes.push_back(tables.m_Sidecar.m_NodeTypes[handle.m_Index]);
 		}
 
-		std::vector<graph::LinkHandle> links;
+		std::vector<graph::LinkHandle>& links = tables.m_View.m_LinkScratch;
 		graph::ListLinks(tables.m_Graph, links);
 
 		for (graph::LinkHandle handle : links)

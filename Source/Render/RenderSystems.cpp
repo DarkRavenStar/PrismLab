@@ -223,8 +223,7 @@ namespace render
 		{
 			std::memset
 			(
-				&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
-					pass * render::SORT_DIGIT_COUNT],
+				&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * render::SORT_DIGIT_COUNT],
 				0,
 				render::SORT_DIGIT_COUNT * sizeof(u32)
 			);
@@ -239,8 +238,7 @@ namespace render
 			[&](u32 begin, u32 end, u32 chunk)
 			{
 				u32* histogram =
-					&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
-						pass * render::SORT_DIGIT_COUNT];
+					&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * render::SORT_DIGIT_COUNT];
 
 				for (u32 i = begin; i < end; ++i)
 				{
@@ -250,18 +248,50 @@ namespace render
 		);
 	}
 
-	// Serial prefix over digit x chunk: the part that does not shrink with more workers.
+	// BuildPassOffsets keeps one count per digit on the stack. Fibers have 256 KB of stack (DEFAULT_FIBER_STACK_SIZE in
+	// Jobs/JobSystem.h), so the row stays small: past this limit it moves into FrameScratch.
+	static constexpr u32 SORT_DIGIT_ROW_STACK_LIMIT_BYTES = 16 * 1024;
+	static_assert(sizeof(u32) * render::SORT_DIGIT_COUNT <= SORT_DIGIT_ROW_STACK_LIMIT_BYTES);
+
+	// Serial prefix over digit x chunk: the part that does not shrink with more workers. The offset of (digit, chunk) is the
+	// count of every lower digit plus the count of this digit in the earlier chunks. Chunk is the outer loop, so every read
+	// walks one chunk's row of digit counts front to back (the histogram of a chunk is SORT_PASS_COUNT rows of
+	// SORT_DIGIT_COUNT counts); the digit-outer order read one count per chunk at a stride of a whole chunk histogram, a cache
+	// line each, and the serial part grew with the chunk count.
 	static void BuildPassOffsets(const std::vector<u32>& histograms, u32 chunkCount, u32 pass, std::vector<u32>& offsets)
 	{
+		u32 digitStart[render::SORT_DIGIT_COUNT] = {};
+
+		for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+		{
+			const u32* counts =
+				&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * render::SORT_DIGIT_COUNT];
+
+			for (u32 digit = 0; digit < render::SORT_DIGIT_COUNT; ++digit)
+			{
+				digitStart[digit] += counts[digit]; // the total of the digit over all chunks
+			}
+		}
+
 		u32 running = 0;
 
 		for (u32 digit = 0; digit < render::SORT_DIGIT_COUNT; ++digit)
 		{
-			for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+			const u32 total = digitStart[digit];
+			digitStart[digit] = running; // now where the digit's first chunk starts
+			running += total;
+		}
+
+		for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+		{
+			const u32* counts =
+				&histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * render::SORT_DIGIT_COUNT];
+			u32* chunkOffsets = &offsets[static_cast<size_t>(chunk) * render::SORT_DIGIT_COUNT];
+
+			for (u32 digit = 0; digit < render::SORT_DIGIT_COUNT; ++digit)
 			{
-				offsets[static_cast<size_t>(chunk) * render::SORT_DIGIT_COUNT + digit] = running;
-				running +=
-					histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * render::SORT_DIGIT_COUNT + digit];
+				chunkOffsets[digit] = digitStart[digit];
+				digitStart[digit] += counts[digit];
 			}
 		}
 	}

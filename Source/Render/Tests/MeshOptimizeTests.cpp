@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -259,6 +260,87 @@ TEST_CASE("CornerMeshWithTangentsPerCornerGetsLevelsOfDetail")
 	}
 
 	std::printf("\n");
+}
+
+TEST_CASE("TheLODTargetIsBelowTheIndexCountOrZero")
+{
+	// meshopt_simplify refuses a target above the index count (an assert in Debug builds); this checks the rule in every build.
+	constexpr f32 RATIO = 0.5f;
+	constexpr size_t MIN_TARGET = 12;
+
+	for (size_t triangleCount = 0; triangleCount <= 4; ++triangleCount)
+	{
+		CHECK(render::LODTargetIndexCount(triangleCount * 3, RATIO) == 0);
+	}
+
+	CHECK(render::LODTargetIndexCount(15, RATIO) == MIN_TARGET); // five triangles: the minimum is below the count
+	CHECK(render::LODTargetIndexCount(300, RATIO) == 150);
+	CHECK(render::LODTargetIndexCount(301, RATIO) == 150); // whole triangles
+	CHECK(render::LODTargetIndexCount(300, 1.0f) == 0); // a ratio of one asks for no reduction
+	CHECK(render::LODTargetIndexCount(300, 2.0f) == 0);
+
+	// A ratio outside 0..1 or not a number, and a count outside the 32-bit range, give a defined answer in every build (the
+	// cast of such a float to a size is undefined without the clamp).
+	constexpr f32 NOT_A_NUMBER = std::numeric_limits<f32>::quiet_NaN();
+	constexpr f32 INFINITE_RATIO = std::numeric_limits<f32>::infinity();
+	constexpr f32 HUGE_RATIO = 1.0e30f;
+	constexpr size_t LARGEST_COUNT = std::numeric_limits<size_t>::max();
+	CHECK(render::LODTargetIndexCount(300, NOT_A_NUMBER) == MIN_TARGET);
+	CHECK(render::LODTargetIndexCount(300, -RATIO) == MIN_TARGET);
+	CHECK(render::LODTargetIndexCount(300, -INFINITE_RATIO) == MIN_TARGET);
+	CHECK(render::LODTargetIndexCount(300, INFINITE_RATIO) == 0);
+	CHECK(render::LODTargetIndexCount(300, HUGE_RATIO) == 0);
+	CHECK(render::LODTargetIndexCount(LARGEST_COUNT, RATIO) == 0);
+	CHECK(render::LODTargetIndexCount(LARGEST_COUNT, NOT_A_NUMBER) == 0);
+
+	for (size_t indexCount = 0; indexCount <= 600; indexCount += 3)
+	{
+		const size_t target = render::LODTargetIndexCount(indexCount, RATIO);
+
+		CHECK((target == 0 || target < indexCount));
+		CHECK(target % 3 == 0);
+	}
+}
+
+TEST_CASE("MeshesWithFewerThanFourTrianglesGetNoLevelsAndNoInvalidTarget")
+{
+	// The first level asks for at least twelve indices (four triangles): above the index count of a mesh with one to three
+	// triangles, which meshopt_simplify refuses with an assert (Debug builds; a Release build made no level either way), and
+	// equal to the index count of four triangles, which gets no level too. The count of simplification requests is what shows
+	// it in a Release build: a too-small mesh must not ask at all.
+	const std::array<size_t, 4> triangleCounts = { 1, 2, 3, 4 };
+
+	for (const size_t triangleCount : triangleCounts)
+	{
+		render::ModelPrimitive primitive;
+
+		// a fan of triangles around vertex 0; neighbouring triangles share their rim vertices
+		primitive.m_Mesh.m_Vertices.resize(triangleCount + 2);
+
+		for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
+		{
+			const f32 angle = static_cast<f32>(i) * 0.5f;
+			primitive.m_Mesh.m_Vertices[i].m_Position[0] = i == 0 ? 0.0f : std::cos(angle);
+			primitive.m_Mesh.m_Vertices[i].m_Position[1] = i == 0 ? 0.0f : std::sin(angle);
+			primitive.m_Mesh.m_Vertices[i].m_Normal[2] = 1.0f;
+		}
+
+		for (size_t i = 0; i < triangleCount; ++i)
+		{
+			primitive.m_Mesh.m_Indices.push_back(0);
+			primitive.m_Mesh.m_Indices.push_back(static_cast<u32>(i + 1));
+			primitive.m_Mesh.m_Indices.push_back(static_cast<u32>(i + 2));
+		}
+
+		render::MeshOptimizeOptions options;
+		options.m_LodCount = 3;
+		const u32 simplifyCallCount = render::OptimizePrimitive(primitive, options);
+
+		CHECK(simplifyCallCount == 0);
+		CHECK(primitive.m_Lods.empty());
+		CHECK(primitive.m_LodIndices.empty());
+		CHECK(primitive.m_Mesh.m_Indices.size() == triangleCount * 3);
+	}
 }
 
 TEST_CASE("OptimizingAgainWithoutLevelsDropsTheOldOnes")

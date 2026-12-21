@@ -208,6 +208,9 @@ namespace jobs
 		};
 		std::atomic<u32> m_RunningCount{ 0 }; // workers inside TryRunBackgroundJob
 		std::atomic<u64> m_ExecutedCount{ 0 };
+		// Times m_Mutex was taken (submit and pop); written under m_Mutex, read by GetJobStats. A test uses it to show that a
+		// Wait on an empty lane does not lock.
+		std::atomic<u64> m_LockCount{ 0 };
 	};
 
 	// A push that finds its ring full puts the jobs that did not fit here, so no job runs before the rest of its batch is

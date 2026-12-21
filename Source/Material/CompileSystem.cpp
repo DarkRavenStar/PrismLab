@@ -223,6 +223,21 @@ namespace material
 		std::vector<Vec4>& colors
 	)
 	{
+		std::vector<PacketScratch> slots;
+		InterpretImage(context, ir, parameters, width, height, valueIds, colors, slots);
+	}
+
+	void InterpretImage(
+		const MaterialContext& context,
+		const IR& ir,
+		const std::vector<Vec4>& parameters,
+		u32 width,
+		u32 height,
+		std::span<const u32> valueIds,
+		std::vector<Vec4>& colors,
+		std::vector<PacketScratch>& slots
+	)
+	{
 		PROFILE_ZONE("material::InterpretImage");
 		const size_t perPixel = valueIds.size();
 		colors.assign(static_cast<size_t>(width) * height * perPixel, Vec4{});
@@ -253,7 +268,7 @@ namespace material
 		// All scratch exists before the dispatch; a slot is owned by exactly one ParallelFor item, so no job allocates and
 		// no thread index is needed.
 		const u32 slotCount = ImageSlotCount(context, height);
-		std::vector<PacketScratch> slots(slotCount);
+		slots.resize(slotCount);
 
 		for (PacketScratch& slot : slots)
 		{

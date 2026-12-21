@@ -169,7 +169,7 @@ flowchart TD
 Write: the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L227)).
 A struct is "packed" when its memory is exactly its stored form: no transient field, no vector, no padding between or after the fields, and every member stored as it is in memory.
 An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L451)).
-Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L33)).
+Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L40)).
 The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
 No binary-against-JSON measurement is recorded in the docs yet; `engine_reflect_bench_table` prints one (see "Tests and benchmark").
 

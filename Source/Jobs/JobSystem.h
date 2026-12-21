@@ -170,6 +170,8 @@ namespace jobs
 	// larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
 	inline constexpr u32 MAXIMUM_BLOCKING_THREAD_COUNT = 64;
 	inline constexpr u32 MAXIMUM_LANE_QUEUE_CAPACITY = 1u << 20;
+	// The largest wake backstop (JobPolicy::m_WakeBackstopMilliseconds) the policy and CreateJobSystem accept: one second.
+	inline constexpr u32 MAXIMUM_WAKE_BACKSTOP_MILLISECONDS = 1000;
 	// The largest per-thread queue CreateJobSystem makes (a power of two); a larger JobSystemDesc::m_QueueCapacity is
 	// lowered to it. Above 2^31 the round-up to a power of two would never end.
 	inline constexpr u32 MAXIMUM_QUEUE_CAPACITY = 1u << 20;
@@ -190,6 +192,11 @@ namespace jobs
 		u32 m_BlockingThreadCount = DEFAULT_BLOCKING_THREAD_COUNT;
 		// 0 = SubmitBackground runs the job on the caller
 		u32 m_BackgroundQueueCapacity = DEFAULT_BACKGROUND_QUEUE_CAPACITY;
+		// 0 = idle workers wait on the wake epoch with no timeout (WAIT_ON_ADDRESS as measured). Above 0 they sleep on a mutex
+		// and a condition variable instead and wake by themselves after this many milliseconds, which bounds how long a
+		// job nobody waits for can sit queued if a wake-up is ever missed; the wake-up itself then costs a mutex and a
+		// condition variable notification, not a futex. Off by default; PRISMLAB_JOB_POLICY=backstop=<ms> turns it on.
+		u32 m_WakeBackstopMilliseconds = 0;
 	};
 
 	// The process-wide default policy, read when a JobSystemDesc is made. Set it before creating job systems and from one
@@ -213,7 +220,8 @@ namespace jobs
 	const char* ParallelForTypeName(ParallelForType type);
 
 	const char* JobWaitTypeName(JobWaitType type);
-	// Writes "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024" (the inverse of ParseJobPolicy) into
+	// Writes "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024" (the inverse of ParseJobPolicy; a
+	// wake backstop above 0 adds ",backstop=<ms>" at the end) into
 	// `buffer` (at most `capacity` bytes, always terminated when capacity is above 0) and returns buffer. A plain char buffer
 	// keeps <string> out of this header, which every file that submits a job includes; JOB_POLICY_TEXT_CAPACITY is always enough.
 	inline constexpr u32 JOB_POLICY_TEXT_CAPACITY = 128;
@@ -251,6 +259,8 @@ namespace jobs
 		u32 m_BackgroundWorkerLimit = 0;
 		// 0 = SubmitBackground runs the job on the caller
 		u32 m_BackgroundQueueCapacity = DefaultJobPolicy().m_BackgroundQueueCapacity;
+		// See JobPolicy::m_WakeBackstopMilliseconds; lowered to MAXIMUM_WAKE_BACKSTOP_MILLISECONDS.
+		u32 m_WakeBackstopMilliseconds = DefaultJobPolicy().m_WakeBackstopMilliseconds;
 		// Every job is a profiler zone named after the job (Submit's `name`): in Tracy while it runs, in the zone
 		// statistics while they collect (Source/Profile).
 		bool m_ShouldRecordJobZones = true;
@@ -294,6 +304,9 @@ namespace jobs
 		// SubmitBlocking jobs run by the blocking threads (also in m_ExecutedCount)
 		u64 m_BlockingExecutedCount = 0;
 		u64 m_BackgroundExecutedCount = 0; // SubmitBackground jobs (also in m_ExecutedCount)
+		// Times the background lane's mutex was taken by a submit or a pop. An empty lane is never locked by a Wait or an
+		// idle worker, so this stays at the submit count plus one per job popped.
+		u64 m_BackgroundLockCount = 0;
 	};
 
 	// What a thread remembers about the isolated region it is in: which system, the bottom of its own deque when the region
@@ -369,6 +382,7 @@ namespace jobs
 		// Copied from JobSystemDesc by CreateJobSystem; the defaults here are the desc's, so the two never disagree.
 		JobQueueType m_QueueType = JobQueueType::CHASE_LEV_DEQUE;
 		JobWakeType m_WakeType = JobWakeType::WAIT_ON_ADDRESS;
+		u32 m_WakeBackstopMilliseconds = 0; // see JobPolicy
 		ParallelForType m_ParallelForType = ParallelForType::LAZY_BINARY_SPLITTING;
 		JobWaitType m_WaitType = JobWaitType::HELP;
 		u32 m_FiberStackSize = DEFAULT_FIBER_STACK_SIZE;
@@ -620,6 +634,17 @@ namespace jobs
 
 	// Summed over threads; the counts are cumulative. Relaxed reads, so a call made while jobs run is a snapshot.
 	JobStats GetJobStats(const JobSystem& system);
+
+#if JOBS_ENABLE_VARIANTS
+	// Test hook, test builds only (the switch of the variants): the next `count` notifications that wake a sleeping worker on the
+	// condition variable are dropped, after the submitter has marked one in flight, so a test can show that the sleep timeout
+	// of the wake backstop recovers a lost notification. Resets DroppedSleepNotificationCount to 0. The rows are process-wide:
+	// call it while no other job system is submitting.
+	void DropNextSleepNotifications(u32 count);
+
+	// How many notifications DropNextSleepNotifications has dropped since it was called.
+	u32 DroppedSleepNotificationCount();
+#endif
 
 	// IsolationScope's two halves: EnterIsolation makes this thread enter a region of `system` and returns the region it was
 	// in before; LeaveIsolation restores that region.

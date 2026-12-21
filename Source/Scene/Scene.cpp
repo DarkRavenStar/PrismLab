@@ -8,6 +8,7 @@
 #include <cstring>
 #include <utility>
 
+#include "Core/Assert.h"
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 
@@ -88,12 +89,14 @@ namespace
 		CountTransformEdit(scene.m_Runtime);
 	}
 
-	// out[newRow[r]] = in[r] for the rows that survive. `out` is caller-owned scratch: assign keeps its capacity, and the
+	// out[newRow[r]] = in[r] for the rows that survive. `out` is caller-owned scratch: resize keeps its capacity, and the
 	// swap hands the old column buffer to the scratch, so the next flush reuses both buffers instead of allocating.
 	template <typename T>
 	void PermuteColumn(std::vector<T>& column, std::vector<T>& out, const std::vector<u32>& newRow, u32 newCount)
 	{
-		out.assign(newCount, T{});
+		// resize keeps the elements the scratch holds: newRow maps the survivors onto exactly 0 .. newCount - 1, so every one
+		// of them is overwritten below (MoveColumnsToNewRows asserts it), and the zero fill would write each row twice.
+		out.resize(newCount);
 
 		for (u32 row = 0; row < newRow.size(); ++row)
 		{
@@ -329,10 +332,37 @@ namespace
 		return isIdentity;
 	}
 
+	// True when the surviving rows move to exactly the rows 0 .. newCount - 1, each once, so a permutation by `newRow` writes
+	// every row of its output column. Only the debug-build assert below calls it.
+	[[maybe_unused]] bool IsEveryNewRowWrittenOnce(const std::vector<u32>& newRow, u32 newCount)
+	{
+		std::vector<u8> isWritten(newCount, 0);
+		u32 writtenCount = 0;
+
+		for (u32 destination : newRow)
+		{
+			if (destination == scene::NO_ROW)
+			{
+				continue;
+			}
+
+			if (destination >= newCount || isWritten[destination] != 0)
+			{
+				return false;
+			}
+
+			isWritten[destination] = 1;
+			++writtenCount;
+		}
+
+		return writtenCount == newCount;
+	}
+
 	// Moves every column to its new row.
 	void MoveColumnsToNewRows(scene::SceneTables& scene, const std::vector<u32>& newRow, u32 rowCount, u32 aliveCount)
 	{
 		scene::SceneRuntime& runtime = scene.m_Runtime;
+		CORE_ASSERT(IsEveryNewRowWrittenOnce(newRow, aliveCount));
 		std::vector<u32>& parents = runtime.m_ScratchRows;
 		parents.assign(aliveCount, 0);
 

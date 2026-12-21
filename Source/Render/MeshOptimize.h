@@ -95,7 +95,15 @@ namespace render
 	// The levels are simplified as if corners equal in position, normal and UV were one vertex (the tangent is
 	// ignored), so a mesh stored with one vertex per triangle corner still gets levels; a level's indices point at existing
 	// vertices.
-	void OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options);
+	// Returns how many times a simplification was asked for a level (0 when no level was asked for, and for a mesh too small to
+	// have one), so a test can see in every build that a too-small mesh asks for none.
+	u32 OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options);
+
+	// The index count the next level of a mesh with `indexCount` indices aims for: `indexRatio` of them rounded down to whole
+	// triangles, and never under twelve (four triangles). 0 when that is not below `indexCount`: the mesh is too small for
+	// a level, and meshopt_simplify would be asked for more indices than it has. A ratio that is NaN or not above 0 gives the
+	// minimum, a ratio above 1 asks for no reduction (0), and an `indexCount` above the 32-bit range gets no level (0).
+	size_t LODTargetIndexCount(size_t indexCount, f32 indexRatio);
 
 	// OptimizePrimitive for every primitive of the model, in parallel when `jobSystem` is set.
 	OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& options, jobs::JobSystem* jobSystem);

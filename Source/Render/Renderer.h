@@ -32,6 +32,12 @@ namespace render
 		std::vector<u8> m_BindlessHeapFragmentSpirv;
 		std::vector<u8> m_BindlessAddressVertexSpirv;
 		std::vector<u8> m_BindlessAddressFragmentSpirv;
+		// The same four without the tangent (ForwardBindless.*NoTangent.spv, optional): for frames with no normal-mapped
+		// material.
+		std::vector<u8> m_BindlessHeapNoTangentVertexSpirv;
+		std::vector<u8> m_BindlessHeapNoTangentFragmentSpirv;
+		std::vector<u8> m_BindlessAddressNoTangentVertexSpirv;
+		std::vector<u8> m_BindlessAddressNoTangentFragmentSpirv;
 		// The vertex shader of the packed instance record (ForwardPacked.VSMainPacked, optional): Renderer::m_UsesPackedInstances.
 		std::vector<u8> m_PackedVertexSpirv;
 		std::vector<u8> m_PackedVertexDxil;
@@ -119,6 +125,13 @@ namespace render
 		ShaderHandle m_BindlessVertexShader;
 		ShaderHandle m_BindlessFragmentShader;
 		GraphicsPipelineHandle m_BindlessPipeline;
+		// The bindless forward shading without the tangent: no vertex attribute 4 and no tangent interpolant. Bound instead of
+		// m_BindlessPipeline (without an environment) while no material has a normal map; null when its blobs are missing.
+		ShaderHandle m_BindlessNoTangentVertexShader;
+		ShaderHandle m_BindlessNoTangentFragmentShader;
+		GraphicsPipelineHandle m_BindlessNoTangentPipeline;
+		// whether any material of the uploaded table has a normal map; true until the table is first synced
+		bool m_HasNormalMaps = true;
 		// the bindless pipeline reads the tables through buffer addresses
 		bool m_UsesBufferAddresses = false;
 		BufferHandle m_FrameData; // the frame constants as a storage buffer (bindless pipeline)
@@ -246,6 +259,10 @@ namespace render
 	// True when the attached environment lights the surfaces with their textures: the bindless surface pipeline exists.
 	bool HasBindlessEnvironment(const Renderer& renderer);
 
+	// The bindless pipeline a forward pass binds: the environment's surface pipeline when `usesEnvironment`; else the
+	// tangent-less one while no material has a normal map and it exists; else the full one (m_BindlessPipeline).
+	[[nodiscard]] GraphicsPipelineHandle ChooseBindlessForwardPipeline(const Renderer& renderer, bool usesEnvironment);
+
 	// The environment's constants for the bindless surface shader in this frame (the settings may change between frames).
 	BindlessEnvironmentConstants MakeBindlessEnvironmentConstants(const Renderer& renderer);
 
@@ -260,6 +277,9 @@ namespace render
 
 	// The same for the bindless shaders: the vertex also carries its tangent (location 4), and the layout is the heap's.
 	GraphicsPipelineDesc MakeBindlessForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader);
+
+	// The bindless pipeline of the tangent-less shaders: the forward vertex layout (no attribute 4) with the bindless layout.
+	GraphicsPipelineDesc MakeBindlessNoTangentPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader);
 
 	// Snapshot the native Vulkan frame-data rings; other backends report zero slots and peaks.
 	void CopyFrameDataStats(const Device& device, FrameStats& stats);

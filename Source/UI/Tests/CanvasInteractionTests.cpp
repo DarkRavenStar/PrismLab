@@ -3477,3 +3477,90 @@ TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 	CHECK(linkedCount == view.m_Sockets.size());
 	CHECK(markedCount > 0);
 }
+
+// What the layout rebuild costs while a node is dragged. A move bypasses the layout cache (ComputeLayout checks
+// DragType::MOVE), so every frame of the drag reads every NodeRow, SocketRow and LinkRow again. Nothing changes between the
+// timed calls, so the hit grid stays valid and the time is the rebuild itself. It prints microseconds per rebuild and per
+// card with the bytes of the rows read, and the cost of the same call when the cache holds. The numbers decide whether
+// NodeRow and SocketRow need a hot and cold split; the "ui.layout" profile zone shows the same cost in a trace.
+TEST_CASE("CanvasLayoutRebuildDuringNodeDragAt200And2000And10000Cards")
+{
+#ifdef NDEBUG
+	constexpr u32 REPEATS = 100;
+	constexpr u32 CACHE_HIT_REPEATS = 1'000'000; // a hit takes a few nanoseconds: a clock tick would be most of a short loop
+#else
+	// an unoptimized build compares nothing: a couple of calls show that the benchmark runs
+	constexpr u32 REPEATS = 2;
+	constexpr u32 CACHE_HIT_REPEATS = 2;
+#endif
+	constexpr u32 CHAIN_LENGTH = 10; // cards per linked column
+
+	for (const u32 cardCount : { 200u, 2000u, 10000u })
+	{
+		HeadlessCanvas canvas;
+
+		for (u32 column = 0; column < cardCount / CHAIN_LENGTH; ++column)
+		{
+			u32 previousOutput = ui::INVALID_INDEX;
+
+			for (u32 row = 0; row < CHAIN_LENGTH; ++row)
+			{
+				AddChainedCardAt
+				(
+					canvas,
+					ui::Vec2{
+						.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
+						.y = static_cast<f32>(row) * SEPARATE_CARD_SPACING,
+					},
+					previousOutput
+				);
+
+				previousOutput = static_cast<u32>(canvas.m_Sockets.size() - 2);
+			}
+		}
+
+		const ui::GraphView view = canvas.View();
+		ui::CanvasState& state = canvas.m_State;
+		state.m_DragType = ui::DragType::MOVE;
+		ui::ComputeLayout(state, view); // sizes the layout and hit grid inputs: the timed calls change nothing
+		REQUIRE(state.m_NodeLayouts.size() == view.m_Nodes.size());
+		const f64 dragNanoseconds = NanosecondsPerCall
+		(
+			REPEATS,
+			1,
+			[&] { ui::ComputeLayout(state, view); }
+		);
+
+		state.m_DragType = ui::DragType::NONE;
+		ui::ComputeLayout(state, view); // the first call after a drag rebuilds once and fills the cache
+		// A view with revision 0 never fills the cache: the loop below would then rebuild the whole layout on each of its
+		// CACHE_HIT_REPEATS calls instead of timing a hit.
+		REQUIRE(view.m_Revision != 0);
+		REQUIRE(state.m_LayoutCache.m_IsValid);
+		const f64 cachedNanoseconds = NanosecondsPerCall
+		(
+			CACHE_HIT_REPEATS,
+			1,
+			[&] { ui::ComputeLayout(state, view); }
+		);
+
+		std::printf
+		(
+			"layout rebuild, %u cards, node drag: %.1f us (%.1f ns per node); cache hit: %.3f us; rows: NodeRow %zu B x %zu, "
+			"SocketRow %zu B x %zu, LinkRow %zu B x %zu\n",
+			cardCount,
+			dragNanoseconds * 0.001,
+			dragNanoseconds / static_cast<f64>(view.m_Nodes.size()),
+			cachedNanoseconds * 0.001,
+			sizeof(ui::NodeRow),
+			view.m_Nodes.size(),
+			sizeof(ui::SocketRow),
+			view.m_Sockets.size(),
+			sizeof(ui::LinkRow),
+			view.m_Links.size()
+		);
+
+		CHECK(view.m_Nodes.size() == cardCount + 2u); // the two cards every headless canvas starts with
+		CHECK(state.m_NodeLayouts.size() == view.m_Nodes.size());
+	}
+}

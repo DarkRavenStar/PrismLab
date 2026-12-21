@@ -625,6 +625,8 @@ Each has a fallback.
     descriptor indexing (runtime arrays, partially bound, non-uniform sampled-image indexing, update-after-bind), 64-bit integers, 128 bytes of push constants and the descriptor limits above.
   - With the tier:
     one global descriptor heap of sampled images, samplers and storage buffers; every texture and storage buffer gets its heap index once at creation; the stress scene's forward pass binds no per-draw sets and names its tables in push constants ([Shaders/ForwardBindless.hlsl](../../Source/Render/Shaders/ForwardBindless.hlsl)).
+    While no material of the table has a normal map, the forward pass binds the `*NoTangent` entries of the same file instead: a vertex layout without the tangent attribute and no tangent interpolant (`Renderer::m_HasNormalMaps`, recomputed whenever the material table is uploaded).
+    The environment pipeline always keeps the tangent.
   - Fallback: per-stage descriptor sets (cached).
 - `buffer-address`.
   - Probe: buffer device address + 64-bit integers in shaders, and the bindless tier.

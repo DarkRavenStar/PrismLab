@@ -2,6 +2,7 @@
 // prismlab_scene_propagation_bench: transform propagation of the scene tables at 10k / 100k / 1M nodes.
 //
 // Usage: prismlab_scene_propagation_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
+// A worker count of 0 runs the job system inline; left out, --workers is 0,4,8.
 // Best of N runs (default 7). Not a CTest test; build in Release and run with nothing else running.
 // Free functions over the public tables of Scene.h and ModelScene.h; the only class used is jobs::JobSystem.
 //
@@ -41,6 +42,8 @@ namespace
 {
 	constexpr u32 DEFAULT_REPEAT = 7;
 	constexpr unsigned long MAXIMUM_REPEAT = 1000000;
+	constexpr u32 MINIMUM_SIZE = 1;
+	constexpr u32 MINIMUM_WORKER_COUNT = 0; // 0 = inline mode
 	constexpr const char* USAGE = "usage: prismlab_scene_propagation_bench [--repeat N] [--sizes a,b] [--workers a,b]\n";
 
 	// Set when a variant computes other world matrices than the shipped path: the run then exits with 1.
@@ -717,7 +720,8 @@ namespace
 		render::DestroyMeshTable(meshes);
 	}
 
-	std::vector<u32> ParseList(const char* text)
+	// A list like "0,4,8" of at least `minimum` each: a size is at least 1, a worker count may be 0 (inline mode).
+	std::vector<u32> ParseList(const char* text, u32 minimum)
 	{
 		std::vector<u32> values;
 
@@ -726,7 +730,7 @@ namespace
 			char* end = nullptr;
 			const unsigned long value = std::strtoul(p, &end, 10);
 
-			if (end == p || value == 0 || value > UINT32_MAX || (*end != '\0' && *end != ','))
+			if (end == p || value < minimum || value > UINT32_MAX || (*end != '\0' && *end != ','))
 			{
 				return {};
 			}
@@ -789,7 +793,7 @@ int main(int argc, char** argv)
 		}
 		else if (std::strcmp(argv[i], "--sizes") == 0)
 		{
-			sizes = ParseList(argv[i + 1]);
+			sizes = ParseList(argv[i + 1], MINIMUM_SIZE);
 
 			if (sizes.empty())
 			{
@@ -800,7 +804,7 @@ int main(int argc, char** argv)
 		}
 		else if (std::strcmp(argv[i], "--workers") == 0)
 		{
-			workers = ParseList(argv[i + 1]);
+			workers = ParseList(argv[i + 1], MINIMUM_WORKER_COUNT);
 
 			if (workers.empty())
 			{

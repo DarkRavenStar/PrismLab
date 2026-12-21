@@ -26,9 +26,9 @@ So the canvas never writes into the graph, and the same canvas serves the materi
   Zoom is 0.1 to 2.5 (`MIN_ZOOM`, `MAX_ZOOM`), a wheel notch is a factor 1.1, and zooming keeps the world point under the cursor still.
   `pixelScale` is the UI scale, so a card keeps its size on a high-density screen.
 - There is no layout solver.
-  A card is `NODE_WIDTH` (240) wide; its height is `header 30 + padding 8 + rows * 24 + padding 4`, plus 96 when it shows a preview (the preview is 92 and its padding 4) ([NodeCardHeight](../../Source/UI/Canvas.cpp#L411-L449)).
+  A card is `NODE_WIDTH` (240) wide; its height is `header 30 + padding 8 + rows * 24 + padding 4`, plus 96 when it shows a preview (the preview is 92 and its padding 4) ([NodeCardHeight](../../Source/UI/Canvas.cpp#L413-L451)).
   A socket takes one row, except an unlinked vector input, which takes one row per component, and a linked input, which takes one.
-  The position of every socket follows from its row, so the sockets are one array of world positions ([ComputeLayout](../../Source/UI/Canvas.cpp#L451-L528)).
+  The position of every socket follows from its row, so the sockets are one array of world positions ([ComputeLayout](../../Source/UI/Canvas.cpp#L453-L531)).
 - `ComputeLayout` rebuilds the layout arrays (card rectangles, socket positions and owners, the link that feeds each input, bounds) only when the graph revision, the counts or the move drag change.
   A frame in which nothing changed reads the arrays as they are.
 
@@ -44,7 +44,7 @@ So the canvas never writes into the graph, and the same canvas serves the materi
 5. Flush the queued text, show tooltips and the value popup, and store `CanvasStats` (visible nodes and links, draw commands, CPU milliseconds of the call).
 
 Culling is done on rectangles: a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4097-L4145), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2015-L2063)).
-A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L94-L106)).
+A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L105-L106)).
 
 **Level of detail.**
 Below 0.35 pixels per world unit (`CANVAS_LOD_LOW_ZOOM`) a card is drawn as a coloured block with a title bar, without shadow, sockets, labels, values or preview, and a link as 6 segments.
@@ -55,7 +55,7 @@ Hit tests and selection read the layout, not the drawing, so they do not change 
 
 Glyph quads are queued per layer in `MSDFTextBatch` and drawn in one run.
 Queued text must not show through a card drawn above it.
-So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4116-L4120)).
+So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [the flush in DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4116-L4120)).
 The grid is 32 x 32 cells over the canvas rectangle.
 A rectangle is filed in every cell it touches, and a query tests only the rectangles of the cells it touches, so N cards cost about O(N) and not O(N^2).
 It lives on the stack (at most 512 rectangles and 4096 cell entries, and when it is full the canvas flushes and empties it) and is reset in O(1) by a generation counter.
@@ -65,17 +65,17 @@ Before this batching a stress scene made 4,315 draw commands on the canvas (comm
 ### Hit tests
 
 A mouse hit test could test every card, socket and link each frame.
-`BuildHitGrid` ([Canvas.cpp](../../Source/UI/Canvas.cpp#L539-L598)) prepares a `HitGrid` instead: the same 32 x 32 cells over the visible world rectangle, filled by a counting sort (count, prefix sum, place) into one flat array, so there is no allocation per cell and nothing to chase ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L60-L104)).
+`BuildHitGrid` ([Canvas.cpp](../../Source/UI/Canvas.cpp#L542-L601)) prepares a `HitGrid` instead: the same 32 x 32 cells over the visible world rectangle, filled by a counting sort (count, prefix sum, place) into one flat array, so there is no allocation per cell and nothing to chase ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L60-L104)).
 Cards are filed grown by the socket hit radius and frames by their header; the link layer, filed with the link hover distance, is built when the first link test asks.
 A hit test reads the one cell under the cursor (1 to 3 ids on a normal canvas), tests those items exactly, topmost first, and returns the result.
 The grid only prunes: whatever it cannot hold (more than 2^30 nodes, frames or links, a point outside the area, a socket radius larger than the one the grid was built for) falls back to the test of every item, and the answer is the same.
-The grid is emptied only when a byte comparison finds that a layout it was built from changed, so hovering a still canvas builds it once ([EmptyHitGridIfChanged](../../Source/UI/Canvas.cpp#L60-L91)).
+The grid is emptied only when a byte comparison finds that a layout it was built from changed, so hovering a still canvas builds it once ([EmptyHitGridIfChanged](../../Source/UI/Canvas.cpp#L62-L93)).
 
 ### GPU-driven drawing (native Vulkan)
 
 On the native Vulkan editor the canvas does not tessellate cards and wires into Dear ImGui vertex buffers.
 `CanvasOptions::m_Gpu` carries a callback, and when it is set `DrawCanvas` fills `CanvasGPUScene` instead ([CanvasGPU.h](../../Source/UI/CanvasGPU.h), [CanvasGPUBuild.h](../../Source/UI/CanvasGPUBuild.h)) and adds Dear ImGui draw callbacks that the editor answers ([VulkanCanvas.cpp](../../Source/Editor/VulkanCanvas.cpp)).
-The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1836-L1842)).
+The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1866-L1872)).
 
 ```mermaid
 flowchart LR

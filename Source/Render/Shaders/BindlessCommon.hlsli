@@ -72,6 +72,26 @@ struct VertexOutput
 	float4 worldTangent : TEXCOORD4;
 };
 
+// The same stages without the tangent: no vertex attribute 4 and no worldTangent interpolant. Drawn while no material has a
+// normal map (Renderer::m_HasNormalMaps is false). A normal map read through it still works: the pixel shader derives the frame
+// from the screen-space derivatives, as for a mesh without tangents.
+struct VertexInputNoTangent
+{
+	float3 position : TEXCOORD0;
+	float3 normal : TEXCOORD1;
+	float2 uv : TEXCOORD2;
+	uint instanceRow : TEXCOORD3;
+};
+
+struct VertexOutputNoTangent
+{
+	float4 clip : SV_Position;
+	float3 worldPosition : TEXCOORD0;
+	float3 worldNormal : TEXCOORD1;
+	nointerpolation uint material : TEXCOORD2;
+	float2 uv : TEXCOORD3;
+};
+
 // The byte offset of a material row. An id past the table reads its last row, not whatever lies behind the buffer.
 uint MaterialOffset(uint material)
 {
@@ -194,38 +214,44 @@ float3 ApplyNormalMap(
 // A material row times its textures, as glTF 2.0 defines it: base colour factor * texture, metallic and roughness factors *
 // the texture's blue and green, the normal map's vector (x, y scaled by the normal scale, z read from blue), occlusion mixed by
 // its strength, emissive factor * emissive texture (a material without the texture keeps its factor's glow).
-BindlessSurface EvaluateBindlessSurface(VertexOutput input, BindlessMaterial material)
+BindlessSurface EvaluateBindlessSurfaceFrom(
+	float2 uv,
+	float3 worldPosition,
+	float3 worldNormal,
+	float4 worldTangent,
+	BindlessMaterial material
+)
 {
-	const float2 uvDx = ddx(input.uv);
-	const float2 uvDy = ddy(input.uv);
+	const float2 uvDx = ddx(uv);
+	const float2 uvDy = ddy(uv);
 	// before any branch on the material: derivatives need every pixel of the quad
-	const float3 positionDx = ddx(input.worldPosition);
-	const float3 positionDy = ddy(input.worldPosition);
+	const float3 positionDx = ddx(worldPosition);
+	const float3 positionDy = ddy(worldPosition);
 	BindlessSurface surface;
 	surface.baseColor = material.baseColorMetallic.rgb;
 	surface.metallic = material.baseColorMetallic.a;
 	surface.roughness = material.roughnessOcclusionStrength.x;
-	surface.normal = normalize(input.worldNormal);
+	surface.normal = normalize(worldNormal);
 	surface.occlusion = 1.0;
 	surface.emissive = material.emissiveNormalScale.rgb;
 
 	if (material.textureIndices.x != NO_TEXTURE)
 	{
-		surface.baseColor *= SampleMaterialTexture(material.textureIndices.x, input.uv, uvDx, uvDy).rgb;
+		surface.baseColor *= SampleMaterialTexture(material.textureIndices.x, uv, uvDx, uvDy).rgb;
 	}
 
 	if (material.textureIndices.y != NO_TEXTURE)
 	{
-		const float4 sample = SampleMaterialTexture(material.textureIndices.y, input.uv, uvDx, uvDy);
+		const float4 sample = SampleMaterialTexture(material.textureIndices.y, uv, uvDx, uvDy);
 		surface.roughness *= sample.g;
 		surface.metallic *= sample.b;
 	}
 
 	if (material.textureIndices.z != NO_TEXTURE)
 	{
-		float3 mapVector = SampleMaterialTexture(material.textureIndices.z, input.uv, uvDx, uvDy).xyz * 2.0 - 1.0;
+		float3 mapVector = SampleMaterialTexture(material.textureIndices.z, uv, uvDx, uvDy).xyz * 2.0 - 1.0;
 		mapVector.xy *= material.emissiveNormalScale.w;
-		surface.normal = ApplyNormalMap(surface.normal, input.worldTangent, mapVector, uvDx, uvDy, positionDx, positionDy);
+		surface.normal = ApplyNormalMap(surface.normal, worldTangent, mapVector, uvDx, uvDy, positionDx, positionDy);
 	}
 
 	if (material.textureIndices.w != NO_TEXTURE)
@@ -233,15 +259,26 @@ BindlessSurface EvaluateBindlessSurface(VertexOutput input, BindlessMaterial mat
 		surface.occlusion = lerp
 		(
 			1.0,
-			SampleMaterialTexture(material.textureIndices.w, input.uv, uvDx, uvDy).r,
+			SampleMaterialTexture(material.textureIndices.w, uv, uvDx, uvDy).r,
 			material.roughnessOcclusionStrength.y
 		);
 	}
 
 	if (material.emissiveTexture != NO_TEXTURE)
 	{
-		surface.emissive *= SampleMaterialTexture(material.emissiveTexture, input.uv, uvDx, uvDy).rgb;
+		surface.emissive *= SampleMaterialTexture(material.emissiveTexture, uv, uvDx, uvDy).rgb;
 	}
 
 	return surface;
+}
+
+BindlessSurface EvaluateBindlessSurface(VertexOutput input, BindlessMaterial material)
+{
+	return EvaluateBindlessSurfaceFrom(input.uv, input.worldPosition, input.worldNormal, input.worldTangent, material);
+}
+
+// A zero tangent is the sentinel of a mesh without one: ApplyNormalMap then derives the frame from the derivatives.
+BindlessSurface EvaluateBindlessSurfaceNoTangent(VertexOutputNoTangent input, BindlessMaterial material)
+{
+	return EvaluateBindlessSurfaceFrom(input.uv, input.worldPosition, input.worldNormal, float4(0.0, 0.0, 0.0, 0.0), material);
 }

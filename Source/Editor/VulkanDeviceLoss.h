@@ -1,0 +1,89 @@
+// Source/Editor/VulkanDeviceLoss.h
+// What the Vulkan UI host does with the result of a wait on the GPU: a lost device is noted so the editor host recreates it,
+// any other failure is a failure and nothing more. The waits are a row of function pointers (VulkanWaitCalls), so a test can
+// return VK_ERROR_DEVICE_LOST from a fence wait or from an idle wait. Host-free: no Vulkan, no SDL. Used by VulkanUIHost.cpp
+// and EditorHost.cpp; tests: Tests/VulkanDeviceLossTests.cpp.
+
+#pragma once
+
+#include "Core/BasicTypes.h"
+
+namespace editor
+{
+	// The VkResult values the rules below compare with; VulkanUIHost.cpp asserts that they match the Vulkan header.
+	inline constexpr i32 VULKAN_RESULT_SUCCESS = 0;
+	inline constexpr i32 VULKAN_RESULT_DEVICE_LOST = -4;
+
+	// The calls that wait for the GPU. The Vulkan handles travel as plain pointers: `device` is the VkDevice, `fence` the
+	// address of the VkFence. Both return the VkResult value.
+	struct VulkanWaitCalls
+	{
+		// vkWaitForFences on one fence, with no timeout
+		i32 (*m_WaitForFence)(void* device, const void* fence) = nullptr;
+		// vkDeviceWaitIdle
+		i32 (*m_WaitForDeviceIdle)(void* device) = nullptr;
+	};
+
+	// Waits for one fence. True when the wait succeeded. A lost device sets `isDeviceLost` (it is never cleared here).
+	[[nodiscard]] inline bool WaitForFenceNotingLoss(
+		const VulkanWaitCalls& calls,
+		void* device,
+		const void* fence,
+		bool& isDeviceLost
+	)
+	{
+		const i32 result = calls.m_WaitForFence(device, fence);
+
+		if (result == VULKAN_RESULT_DEVICE_LOST)
+		{
+			isDeviceLost = true;
+		}
+
+		return result == VULKAN_RESULT_SUCCESS;
+	}
+
+	// Waits for the device to go idle. True when it did. A lost device sets `isDeviceLost`. False without a loss means the wait
+	// itself failed (out of memory): the GPU may still read what was submitted, so the caller must not free it.
+	[[nodiscard]] inline bool WaitForDeviceIdleNotingLoss(const VulkanWaitCalls& calls, void* device, bool& isDeviceLost)
+	{
+		const i32 result = calls.m_WaitForDeviceIdle(device);
+
+		if (result == VULKAN_RESULT_DEVICE_LOST)
+		{
+			isDeviceLost = true;
+		}
+
+		return result == VULKAN_RESULT_SUCCESS;
+	}
+
+	// Whether the idle wait leaves it safe to free what the GPU read: it went idle, or the device is lost (a lost device runs
+	// nothing, and its objects may be destroyed).
+	[[nodiscard]] inline bool IsSafeToFreeAfterIdleWait(bool isIdle, bool isDeviceLost)
+	{
+		return isIdle || isDeviceLost;
+	}
+
+	// Waits for the device to go idle before something the GPU may read is freed. True when freeing is safe now: the device
+	// went idle, or it is lost. A loss is noted in `isDeviceLost`.
+	[[nodiscard]] inline bool WaitForIdleBeforeFreeing(const VulkanWaitCalls& calls, void* device, bool& isDeviceLost)
+	{
+		const bool isIdle = WaitForDeviceIdleNotingLoss(calls, device, isDeviceLost);
+
+		return IsSafeToFreeAfterIdleWait(isIdle, isDeviceLost);
+	}
+
+	// Whether the UI frame that was just submitted is presented: the host is ready, a swapchain image was acquired for it and
+	// the device is not lost (presenting on a lost device only fails again; the editor host recovers first).
+	[[nodiscard]] inline bool CanPresentUIFrame(bool isReady, bool hasAcquiredImage, bool isDeviceLost)
+	{
+		const bool isFrameSubmitted = isReady && hasAcquiredImage;
+
+		return isFrameSubmitted && !isDeviceLost;
+	}
+
+	// Whether the editor host must tear down and recreate the Vulkan side: the UI host or the render device saw a loss.
+	[[nodiscard]] inline bool IsRecoveryNeeded(bool isUiHostLost, bool isRenderDeviceLost)
+	{
+		return isUiHostLost || isRenderDeviceLost;
+	}
+} // namespace editor

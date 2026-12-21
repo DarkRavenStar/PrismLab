@@ -27,7 +27,7 @@ There are two renderers behind the same `Device` API, and it helps to know which
   The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L319) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L3365) (draw one frame).
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
-  It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2128).
+  It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2228).
   The editor's stress panel ([the editor's stress panel](../Source/Editor/StressGPU.cpp#L184)), the material preview and the render tool use it.
 
 Both paths record a frame graph, run it on a `Device`, and draw into an offscreen colour texture.
@@ -127,7 +127,7 @@ They live in [RenderTables.h](../Source/Render/RenderTables.h).
   An instance is named by its row number, and the row is the same row in the GPU instance buffer.
   Rows stay put until [`RemoveInstance`](../Source/Render/RenderTables.cpp#L441) frees one for reuse, so a row carries no generation: do not keep a row after removing it.
   [`AddInstance`](../Source/Render/RenderTables.cpp#L402) computes the world sphere from the mesh's sphere and the transform, and [`SetTransforms`](../Source/Render/RenderTables.cpp#L479) does the same for many rows at once, 64 at a time.
-  [`HideInstancesOfRemovedMeshes`](../Source/Render/RenderTables.cpp#L536) clears the pass mask of rows whose mesh was removed; [`RenderScene`](../Source/Render/Renderer.cpp#L2128) calls it before culling.
+  [`HideInstancesOfRemovedMeshes`](../Source/Render/RenderTables.cpp#L536) clears the pass mask of rows whose mesh was removed; [`RenderScene`](../Source/Render/Renderer.cpp#L2228) calls it before culling.
 
 **Dirty blocks.**
 [`MarkDirty`](../Source/Render/RenderTables.cpp#L293) marks the block of [`DIRTY_BLOCK_ROWS`](../Source/Render/RenderTables.h#L21) (256) rows that contains a changed row.
@@ -208,16 +208,16 @@ The field order puts the most expensive state change first, so a sorted list cha
 
 **Jobs.**
 The renderer does not call the serial functions directly.
-The `Forward` pass's prepare callback ([`PrepareCPUDrawStream`](../Source/Render/Renderer.cpp#L1232)) calls [`PrepareDrawStreamSystem`](../Source/Render/RenderSystems.cpp#L366).
+The `Forward` pass's prepare callback ([`PrepareCPUDrawStream`](../Source/Render/Renderer.cpp#L1285)) calls [`PrepareDrawStreamSystem`](../Source/Render/RenderSystems.cpp#L396).
 [`CullSystem`](../Source/Render/RenderSystems.cpp#L69) splits the rows into chunks with `ParallelFor`, prefix-sums the per-chunk counts, and gathers in a second `ParallelFor`.
 A **prefix sum** turns per-chunk counts into the start position of each chunk's output.
-[`DrawItemSystem`](../Source/Render/RenderSystems.cpp#L139) builds the keys in parallel, and [`SortSystem`](../Source/Render/RenderSystems.cpp#L298) counts histograms per chunk, does a serial prefix over digit and chunk, and scatters in parallel.
+[`DrawItemSystem`](../Source/Render/RenderSystems.cpp#L139) builds the keys in parallel, and [`SortSystem`](../Source/Render/RenderSystems.cpp#L328) counts histograms per chunk, does a serial prefix over digit and chunk, and scatters in parallel.
 [`BuildDrawStream`](../Source/Render/Cull.cpp#L319) stays serial.
 The header states that the output is [byte-equal](../Source/Render/RenderSystems.h#L8) to the serial version for any worker count.
 
 **Replay.**
-[`GPUDrawSink`](../Source/Render/Renderer.cpp#L218) receives the decoded stream from [`RunDrawList`](../Source/Render/Cull.h#L154) and turns each `DRAW` into one `DrawIndexed` call.
-Its [SetPipeline](../Source/Render/Renderer.cpp#L225) does nothing, because path B has one pipeline today.
+[`GPUDrawSink`](../Source/Render/Renderer.cpp#L272) receives the decoded stream from [`RunDrawList`](../Source/Render/Cull.h#L154) and turns each `DRAW` into one `DrawIndexed` call.
+Its [SetPipeline](../Source/Render/Renderer.cpp#L279) does nothing, because path B has one pipeline today.
 
 **Measured.**
 At 100,000 instances (22,549 visible, 5 draws) the stress scene costs 0.317 ms for the cull, 0.294 ms for keys and sort, 0.017 ms for the stream, and 0.631 ms in total on one thread ([Benchmarks/Render.md, "CPU"](Benchmarks/Render.md#cpu); that page notes the cull figure comes from the scalar loop that `CullSpheres` replaced).
@@ -243,7 +243,7 @@ Four compute kernels in [Cull.hlsl](../Source/Render/Shaders/Cull.hlsl) do the s
 
 The forward pass then draws with one `DrawIndexedIndirectCount`.
 The default is the CPU path (`Renderer::m_CullMode` starts as `CPU`).
-With [`CullMode`](../Source/Render/GPUCuller.h#L74) `AUTO`, [`ChooseFramePath`](../Source/Render/Renderer.cpp#L370) picks the GPU path when it is ready, the table has at most [`MAX_CULL_ROWS`](../Source/Render/GPUCuller.h#L41) rows, and the table has at least [`GPU_CULL_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L82) rows; once a frame took the GPU path, `AUTO` keeps it down to [`GPU_CULL_STAY_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L85) (24,000) rows.
+With [`CullMode`](../Source/Render/GPUCuller.h#L74) `AUTO`, [`ChooseFramePath`](../Source/Render/Renderer.cpp#L424) picks the GPU path when it is ready, the table has at most [`MAX_CULL_ROWS`](../Source/Render/GPUCuller.h#L41) rows, and the table has at least [`GPU_CULL_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L82) rows; once a frame took the GPU path, `AUTO` keeps it down to [`GPU_CULL_STAY_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L85) (24,000) rows.
 The GPU path gives up the sort by material and depth, and the order of rows inside one bucket is not deterministic; the set of rows is.
 At 100,000 instances the frame wall time fell from 1.470 ms to 0.972 ms, and at 1,000,000 from 13.168 ms to 6.503 ms ([Benchmarks/Render.md, "GPU-driven tier"](Benchmarks/Render.md#gpu-driven-tier-compute-culling-and-indirect-draws)).
 
@@ -264,7 +264,7 @@ At 1,000,000 instances on the stress scene the frame wall time fell from 6.463 m
 ### Path A: the viewer's draw lists
 
 The model viewer culls and sorts a few hundred draws, not millions of rows, so it does it simply on the CPU.
-[`BuildViewerDrawListsSystem`](../Source/Render/ViewerDrawLists.cpp#L468) skips hidden and empty draws and draws outside the camera ([a sphere-against-frustum test](../Source/Render/ViewerDrawLists.cpp#L501)), then splits the rest into opaque draws (front to back) and blended or transmissive draws (back to front).
+[`BuildViewerDrawListsSystem`](../Source/Render/ViewerDrawLists.cpp#L469) skips hidden and empty draws and draws outside the camera ([a sphere-against-frustum test](../Source/Render/ViewerDrawLists.cpp#L502)), then splits the rest into opaque draws (front to back) and blended or transmissive draws (back to front).
 [`ChooseDrawRange`](../Source/Render/ModelViewer.cpp#L553) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
 
 ## 5. The frame graph
@@ -294,9 +294,9 @@ Recording stays on one thread because `Device` keeps one command buffer and one 
 A pool texture that stays unused for more than [`FRAME_GRAPH_POOL_IDLE_FRAMES`](../Source/Render/FrameGraph/FrameGraph.h#L70) frames is released.
 
 **The path B frame.**
-[`RenderScene`](../Source/Render/Renderer.cpp#L2128) begins the frame, hides rows of removed meshes, chooses the path ([`ChooseFramePath`](../Source/Render/Renderer.cpp#L370)), syncs the tables to GPU buffers, builds the graph, runs it and ends the frame.
-[`SyncTables`](../Source/Render/Renderer.cpp#L739) follows the versions: [`SyncGeometry`](../Source/Render/Renderer.cpp#L507) uploads the change log (or everything), [`SyncMaterials`](../Source/Render/Renderer.cpp#L563) uploads the whole material table when its version changed, and [`SyncInstances`](../Source/Render/Renderer.cpp#L657) packs only the dirty row ranges straight into the upload ring.
-[`AddUploadsPass`](../Source/Render/Renderer.cpp#L946) adds a transfer pass that flushes the uploads.
+[`RenderScene`](../Source/Render/Renderer.cpp#L2228) begins the frame, hides rows of removed meshes, chooses the path ([`ChooseFramePath`](../Source/Render/Renderer.cpp#L424)), syncs the tables to GPU buffers, builds the graph, runs it and ends the frame.
+[`SyncTables`](../Source/Render/Renderer.cpp#L795) follows the versions: [`SyncGeometry`](../Source/Render/Renderer.cpp#L561) uploads the change log (or everything), [`SyncMaterials`](../Source/Render/Renderer.cpp#L617) uploads the whole material table when its version changed, and [`SyncInstances`](../Source/Render/Renderer.cpp#L713) packs only the dirty row ranges straight into the upload ring.
+[`AddUploadsPass`](../Source/Render/Renderer.cpp#L1002) adds a transfer pass that flushes the uploads.
 On the CPU path it first uploads the row list that the `Forward` prepare job built, which is why a pass that runs after the prepares can use their output.
 
 ```mermaid
@@ -312,7 +312,7 @@ flowchart TD
     end
 ```
 
-[`AddScenePasses`](../Source/Render/Renderer.cpp#L1665) chooses between the three shapes ([`AddForwardPass`](../Source/Render/Renderer.cpp#L1387), [`AddFrustumCullPasses`](../Source/Render/Renderer.cpp#L1439), [`AddOcclusionCullPasses`](../Source/Render/Renderer.cpp#L1620)).
+[`AddScenePasses`](../Source/Render/Renderer.cpp#L1718) chooses between the three shapes ([`AddForwardPass`](../Source/Render/Renderer.cpp#L1440), [`AddFrustumCullPasses`](../Source/Render/Renderer.cpp#L1492), [`AddOcclusionCullPasses`](../Source/Render/Renderer.cpp#L1673)).
 The forward pass has an imported colour target and a transient 32-bit float depth texture.
 
 **The path A frame.**
@@ -339,11 +339,11 @@ Everything else is an optional capability **tier** with a fallback ([tiers](../S
 
 | Step | SDL GPU | Native Vulkan |
 | --- | --- | --- |
-| begin | [`BeginFrame`](../Source/Render/Device.cpp#L2119) acquires a command buffer and maps the upload ring | [`BeginVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L1730) waits for the frame slot's earlier frame and resets its pools and rings |
-| upload | [`FlushUploads`](../Source/Render/Device.cpp#L2169) records a copy pass ([`SDL_BeginGPUCopyPass`](../Source/Render/Device.cpp#L2188)) | [`FlushVulkanUploads`](../Source/Render/Vulkan/VulkanCommands.cpp#L1823) copies from the ring between passes, after a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) |
-| render pass | [`SDL_BeginGPURenderPass`](../Source/Render/Device.cpp#L2929) | [`vkCmdBeginRendering`](../Source/Render/Vulkan/VulkanCommands.cpp#L2395) |
-| draw | [`SDL_DrawGPUIndexedPrimitives`](../Source/Render/Device.cpp#L3177) | [`vkCmdDrawIndexed`](../Source/Render/Vulkan/VulkanCommands.cpp#L2744) |
-| end | [`EndFrame`](../Source/Render/Device.cpp#L2730) submits and waits | [`EndVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L2130) records the readbacks, submits and calls [`WaitForGraphics`](../Source/Render/Vulkan/VulkanCommands.cpp#L516) |
+| begin | [`BeginFrame`](../Source/Render/Device.cpp#L2119) acquires a command buffer and maps the upload ring | [`BeginVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L1736) waits for the frame slot's earlier frame and resets its pools and rings |
+| upload | [`FlushUploads`](../Source/Render/Device.cpp#L2169) records a copy pass ([`SDL_BeginGPUCopyPass`](../Source/Render/Device.cpp#L2188)) | [`FlushVulkanUploads`](../Source/Render/Vulkan/VulkanCommands.cpp#L1829) copies from the ring between passes, after a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) |
+| render pass | [`SDL_BeginGPURenderPass`](../Source/Render/Device.cpp#L2929) | [`vkCmdBeginRendering`](../Source/Render/Vulkan/VulkanCommands.cpp#L2401) |
+| draw | [`SDL_DrawGPUIndexedPrimitives`](../Source/Render/Device.cpp#L3177) | [`vkCmdDrawIndexed`](../Source/Render/Vulkan/VulkanCommands.cpp#L2750) |
+| end | [`EndFrame`](../Source/Render/Device.cpp#L2730) submits and waits | [`EndVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L2136) records the readbacks, submits and calls [`WaitForGraphics`](../Source/Render/Vulkan/VulkanCommands.cpp#L516) |
 
 Copy commands are not allowed inside a render pass, so uploads are recorded between passes: that is why the frame graph has an `Uploads` transfer pass first.
 One frame slot ([`DEFAULT_FRAME_SLOT_COUNT`](../Source/Render/FrameSlots.h#L15), 1) is the default; `EndFrame` waits for the GPU, so one frame is in flight.
@@ -355,20 +355,20 @@ Every upload goes through a ring: a fixed staging buffer of [`UPLOAD_RING_BYTES`
 **Binding resources.**
 Normal pipelines remember the bound handles and fetch a cached descriptor set at draw time ([`FlushGraphicsBindings`](../Source/Render/Vulkan/VulkanCommands.cpp#L1026)).
 A **descriptor set** tells Vulkan which buffers and textures a shader sees.
-**Bindless** pipelines (native Vulkan, the bindless tier) bind [one global heap set](../Source/Render/Vulkan/VulkanCommands.cpp#L2477) once.
+**Bindless** pipelines (native Vulkan, the bindless tier) bind [one global heap set](../Source/Render/Vulkan/VulkanCommands.cpp#L2483) once.
 That heap holds [`BINDLESS_TEXTURE_CAPACITY`](../Source/Render/Device.h#L60) sampled images, the same number of samplers and of storage buffers, [partially bound and update-after-bind](../Source/Render/Vulkan/VulkanDevice.cpp#L516).
 Every sampled texture and storage buffer gets (while free slots remain) [a heap index from an offset allocator](../Source/Render/Vulkan/VulkanDevice.cpp#L1023) when it is created.
-Per-draw data goes in **push constants**, a few bytes written straight into the command buffer ([`PUSH_CONSTANT_BYTES`](../Source/Render/Device.h#L83) at most, [`vkCmdPushConstants`](../Source/Render/Vulkan/VulkanCommands.cpp#L2715)): the heap indices or, with the buffer-address tier, the GPU addresses of the instance, material and frame tables.
+Per-draw data goes in **push constants**, a few bytes written straight into the command buffer ([`PUSH_CONSTANT_BYTES`](../Source/Render/Device.h#L83) at most, [`vkCmdPushConstants`](../Source/Render/Vulkan/VulkanCommands.cpp#L2721)): the heap indices or, with the buffer-address tier, the GPU addresses of the instance, material and frame tables.
 [`PushConstants`](../Source/Render/Device.cpp#L3130) works only on native Vulkan with that tier.
 
 **Barriers.**
-Planned barriers are on by default ([`m_ShouldUsePlannedBarriers`](../Source/Render/Device.h#L524); set `PRISMLAB_PLANNED_BARRIERS=0` to turn them off): [`RecordVulkanTransitions`](../Source/Render/Vulkan/VulkanCommands.cpp#L3275) records exactly the transitions the frame graph planned, `vkCmdPipelineBarrier2` calls batched per pass (none when nothing is needed).
-Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L2362) (a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) that waits for everything).
+Planned barriers are on by default ([`m_ShouldUsePlannedBarriers`](../Source/Render/Device.h#L524); set `PRISMLAB_PLANNED_BARRIERS=0` to turn them off): [`RecordVulkanTransitions`](../Source/Render/Vulkan/VulkanCommands.cpp#L3281) records exactly the transitions the frame graph planned, `vkCmdPipelineBarrier2` calls batched per pass (none when nothing is needed).
+Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L2368) (a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) that waits for everything).
 SDL GPU places its own barriers.
 In [Benchmarks/Render.md, "Planned barriers"](Benchmarks/Render.md#planned-barriers-native-vulkan), frame wall time fell in every scene tried, by 0.3 % to 18.9 %.
 
 **Differences to remember.**
-The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L2396), so one shader serves both backends.
+The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L2402), so one shader serves both backends.
 SDL GPU has [no count buffer](../Source/Render/Device.cpp#L3238), so it submits the maximum draw count and the unused indirect draws carry zero instances.
 [Benchmarks/Render.md, "Native Vulkan against SDL GPU"](Benchmarks/Render.md#native-vulkan-against-sdl-gpu) found native Vulkan not faster than SDL GPU on Vulkan for that scene.
 
@@ -389,19 +389,19 @@ A **shader** is a program the GPU runs: the vertex shader places the corners of 
 **Out:** `.spv` (SPIR-V, for Vulkan) and `.dxil` (Direct3D 12) files next to the executable.
 [Tools/CompileShaders.py](../Tools/CompileShaders.py#L51) runs the DXC compiler on every entry named by a `// shader: <name> <stage>` comment; an entry marked `vulkan1.3` is SPIR-V only, for native Vulkan.
 The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/CompileShaders.py#L63)), not in the engine's job system.
-[`LoadShaderBlobs`](../Source/Render/Renderer.cpp#L1844) reads the forward shader files at run time, the format the device's backend takes.
+[`LoadShaderBlobs`](../Source/Render/Renderer.cpp#L1897) reads the forward shader files at run time, the format the device's backend takes.
 
 | Shader | Used for | Entry to read |
 | --- | --- | --- |
 | `Forward.hlsl` | path B, fixed shader, both backends | [`VSMain`](../Source/Render/Shaders/Forward.hlsl#L25) |
-| `ForwardBindless.hlsl` | path B, bindless native Vulkan | [`VSBindlessHeap`](../Source/Render/Shaders/ForwardBindless.hlsl#L52) |
+| `ForwardBindless.hlsl` | path B, bindless native Vulkan | [`VSBindlessHeap`](../Source/Render/Shaders/ForwardBindless.hlsl#L84) |
 | `ForwardShading.hlsli` | lighting shared by the forward shaders | [`ShadeForward`](../Source/Render/Shaders/ForwardShading.hlsli#L55) |
 | `PBR.hlsl` | path A, the model viewer | [`VSModel`](../Source/Render/Shaders/PBR.hlsl#L190) |
 | `Cull.hlsl`, `Hiz.hlsl` | GPU culling and the depth pyramid | [`CSCount`](../Source/Render/Shaders/Cull.hlsl#L379), [`CSBuildLevels`](../Source/Render/Shaders/Hiz.hlsl#L48) |
 | `Post.hlsl` | path A bloom and composite | [`PSComposite`](../Source/Render/Shaders/Post.hlsl#L133) |
 
 **One vertex in path B.**
-Stream 0 holds the [`Vertex`](../Source/Render/Mesh.h#L15); a second stream holds one instance row number per instance ([two vertex streams](../Source/Render/Renderer.cpp#L1166); [`VertexInput`](../Source/Render/Shaders/ForwardInterface.hlsli#L17) has the `instanceRow` input).
+Stream 0 holds the [`Vertex`](../Source/Render/Mesh.h#L15); a second stream holds one instance row number per instance ([two vertex streams](../Source/Render/Renderer.cpp#L1219); [`VertexInput`](../Source/Render/Shaders/ForwardInterface.hlsli#L17) has the `instanceRow` input).
 The vertex shader reads [`g_Instances`](../Source/Render/Shaders/Forward.hlsl#L27) at that row, transforms the position and the normal, and passes the material index on.
 The pixel shader reads the material record and shades with [`ShadeForward`](../Source/Render/Shaders/ForwardShading.hlsli#L55) and one directional light.
 Instance transforms are limited to [rotation and uniform scale](../Source/Render/Shaders/Forward.hlsl#L31), because the normal uses the same matrix.
@@ -410,7 +410,7 @@ Path A passes separate normal rows (the inverse transpose) instead.
 **Generated structs.**
 Five C++ structs in `RenderTables.h` and [`DrawIndexedArguments`](../Source/Render/Device.h#L711) in `Device.h` are tagged `.Hlsl = true`.
 **metagen**, our code generator, writes them as HLSL into `GpuStructs.generated.hlsli` ([the build](../Source/Render/CMakeLists.txt#L36)), and the shaders `#include` it instead of keeping their own copy.
-[`GpuRecordStructsComeFromTheGeneratedInclude`](../Source/Render/Tests/GPULayoutTests.cpp#L152) checks the sizes, that the generated text declares each struct, and that no shader declares its own copy.
+[`GpuRecordStructsComeFromTheGeneratedInclude`](../Source/Render/Tests/GPULayoutTests.cpp#L205) checks the sizes, that the generated text declares each struct, and that no shader declares its own copy.
 [`BindlessShaderReadsTheTablesAtTheSharedOffsets`](../Source/Render/Tests/GPULayoutTests.cpp#L113) checks that the bindless shaders state no byte offset of their own.
 A few uniform blocks are still written twice, once in C++ and once in HLSL, for example [`GPUCullParameters`](../Source/Render/GPUCuller.h#L115) and [`CullParameters`](../Source/Render/Shaders/Cull.hlsl#L43); the C++ side asserts the size, and both sides must change together.
 
@@ -434,8 +434,8 @@ What happens next depends on who asked for the frame.
   The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L2876)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
-  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L1820) takes the target's `VkImageView` ([`GetVulkanTextureView`](../Source/Render/Vulkan/VulkanPresentation.h#L38)) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L1871).
-  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1124) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1622) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1640).
+  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L1866) takes the target's `VkImageView` ([`GetVulkanTextureView`](../Source/Render/Vulkan/VulkanPresentation.h#L38)) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L1917).
+  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1165) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1655) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1675).
 - **Editor with an SDL renderer.**
   [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L545) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L203)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L282)).
   SDL then draws that texture and presents the window.

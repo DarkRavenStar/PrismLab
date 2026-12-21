@@ -16,6 +16,7 @@
 #include "Jobs/JobSystem.h"
 #include "Material/Compiler.h"
 #include "Material/IR.h"
+#include "Material/InterpretPacket.h"
 #include "Material/NodeCatalog.h"
 
 namespace material
@@ -86,6 +87,21 @@ namespace material
 		u32 height,
 		std::span<const u32> valueIds,
 		std::vector<Vec4>& colors
+	);
+
+	// The same with the scratch of the ParallelFor items passed in: `slots` is resized to ImageSlotCount and each item's
+	// buffers are refilled, so a caller that keeps `slots` between calls (one call per recompile of a value drag) takes nothing
+	// from the heap once the capacities have settled.
+	void InterpretImage
+	(
+		const MaterialContext& context,
+		const IR& ir,
+		const std::vector<Vec4>& parameters,
+		u32 width,
+		u32 height,
+		std::span<const u32> valueIds,
+		std::vector<Vec4>& colors,
+		std::vector<PacketScratch>& slots
 	);
 
 	// The ParallelFor items (logical scratch slots) InterpretImage uses for an image `height` rows high: a small multiple of the

@@ -163,6 +163,7 @@ namespace editor
 		std::vector<u32> m_MissingNodes;
 		std::vector<u32> m_MissingValues;
 		std::vector<material::Vec4> m_ThumbnailColors;
+		std::vector<material::PacketScratch> m_ImageScratch; // the interpreter's per-item buffers, kept between recompiles
 		std::vector<material::Vec4> m_CenterValues;
 		std::vector<u8> m_IsBypassed; // scratch of Update, by node slot
 		// More scratch of Update, kept so a recompile (every frame of a value drag) takes nothing from the heap once the

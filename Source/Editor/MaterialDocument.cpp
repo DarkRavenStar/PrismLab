@@ -624,7 +624,7 @@ namespace editor
 
 		if (!missingNodes.empty())
 		{
-			material::InterpretImage(m_Context, ir, {}, THUMBNAIL_SIZE, THUMBNAIL_SIZE, valueIds, colors);
+			material::InterpretImage(m_Context, ir, {}, THUMBNAIL_SIZE, THUMBNAIL_SIZE, valueIds, colors, m_ImageScratch);
 
 			for (size_t k = 0; k < missingNodes.size(); ++k)
 			{

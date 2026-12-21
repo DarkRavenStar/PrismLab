@@ -333,7 +333,8 @@ Unverified: no benchmark in `Source/Jobs/Bench` runs this test, so the table can
 Each thread does 20 million relaxed `fetch_add` on its own counter.
 Threads are pinned one per P-core of the machine above.
 Times are ns per increment, best of 3 to 7 repeats, 2026-11-08.
-Unverified: no benchmark in `Source/Jobs/Bench` runs this test, so the table cannot be reproduced from the tree.
+[FalseSharingBench.cpp](../../Source/Jobs/Bench/FalseSharingBench.cpp) (`engine_jobs_false_sharing_bench`) runs this test.
+The table below was measured before that program existed and has not been measured with it: Unverified until it is.
 
 | Threads | 8 bytes apart (one line) | 64 bytes apart | 128 bytes apart |
 |---|---|---|---|

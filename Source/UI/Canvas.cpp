@@ -8,6 +8,8 @@
 #include <limits>
 #include <type_traits>
 
+#include "Profile/Profile.h"
+
 namespace
 {
 	// pieces a link is cut into to meet it with a dropped node
@@ -464,6 +466,7 @@ namespace ui
 			return;
 		}
 
+		PROFILE_ZONE("ui.layout");
 		state.m_NodeLayouts.resize(nodeCount);
 		state.m_SocketPositions.assign(socketCount, {});
 		state.m_SocketOwnerNodes.assign(socketCount, INVALID_INDEX);

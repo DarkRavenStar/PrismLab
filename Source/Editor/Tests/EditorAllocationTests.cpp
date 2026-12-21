@@ -26,6 +26,9 @@ namespace
 	constexpr u64 UNTRACED_RECOMPILE_ALLOCATIONS = 2;
 	// Regression guard: a recompile of the pbr_error scene in the msvc Debug build on 2026-12-19 (132 before the fixes).
 	constexpr u64 DIAGNOSTICS_RECOMPILE_OPERATOR_NEW_LIMIT = 14;
+	// operator new calls of one drag frame with a new value before the view-rebuild and image-interpreter scratch were kept
+	// (msvc, 2026-12-20): a frame that reuses them must stay below it.
+	constexpr u64 DRAG_FRAME_OPERATOR_NEW_BEFORE_SCRATCH_REUSE = 11;
 	constexpr f32 DRAG_START_VALUE = 0.25f;
 	constexpr f32 DRAG_STEP_VALUE = 0.01f;
 	constexpr u32 DRAG_VALUE_COUNT = 2;
@@ -118,28 +121,49 @@ namespace
 		return most;
 	}
 
+	// What one counted frame of a drag made, split by phase: the edit (SetSocketValue: the undo step and the rebuild of the
+	// canvas view that the last recompile invalidated) and the recompile (Update: thumbnails of the new value, cache growth).
+	struct DragFrameCount
+	{
+		u64 m_Edit = 0;
+		u64 m_Recompile = 0;
+
+		u64 Total() const
+		{
+			return m_Edit + m_Recompile;
+		}
+	};
+
 	// A real drag: every frame writes a value not seen before and recompiles, both counted, so the edit and the thumbnail
-	// cache growth are in the count. Returns the most operator new calls of one counted frame.
-	u64 CountDragFrames(editor::IDocument& document)
+	// cache growth are in the count. Returns the counted frame with the most operator new calls.
+	DragFrameCount CountDragFrames(editor::IDocument& document)
 	{
 		document.Update();
-		u64 most = 0;
+		DragFrameCount most;
 
 		for (u32 frame = 0; frame < WARM_UP_FRAMES + COUNTED_FRAMES; ++frame)
 		{
 			const f32 value = DRAG_START_VALUE + DRAG_STEP_VALUE * static_cast<f32>(frame + 1);
 			const u32 revisionBefore = document.Revision();
-			const u64 count = CountAllocations
+			DragFrameCount count;
+			count.m_Edit = CountAllocations
 			(
 				[&]
 				{
 					document.SetSocketValue(0, value);
+				}
+			);
+
+			count.m_Recompile = CountAllocations
+			(
+				[&]
+				{
 					document.Update();
 				}
 			);
 
 			REQUIRE(document.Revision() != revisionBefore);
-			most = frame < WARM_UP_FRAMES ? most : std::max(most, count);
+			most = frame < WARM_UP_FRAMES || count.Total() <= most.Total() ? most : count;
 		}
 
 		return most;
@@ -219,16 +243,27 @@ TEST_CASE("MaterialWarmedRecompileAlmostCallsNoOperatorNew")
 	CHECK(count <= UNTRACED_RECOMPILE_ALLOCATIONS);
 }
 
-// Reported, not bounded: the thumbnail cache grows with every new value until THUMBNAIL_CACHE_LIMIT, so the count depends
-// on how far the drag has gone.
+// Reported, and bounded only by the count before the scratch was kept: the thumbnail cache grows with every new value until
+// THUMBNAIL_CACHE_LIMIT, so the count depends on how far the drag has gone.
 TEST_CASE("MaterialValueDragFrameCountsItsOperatorNew")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());
 	const std::unique_ptr<editor::IDocument> document = editor::MakeMaterialScene("pbr");
 	REQUIRE(document != nullptr);
-	const u64 count = CountDragFrames(*document);
+	const DragFrameCount count = CountDragFrames(*document);
 	REQUIRE(document->Material()->m_IsOk);
-	MESSAGE("SetSocketValue+Update of a drag frame with a new value (pbr scene): ", count, " operator new");
+	MESSAGE
+	(
+		"SetSocketValue+Update of a drag frame with a new value (pbr scene): ",
+		count.Total(),
+		" operator new (edit ",
+		count.m_Edit,
+		", recompile ",
+		count.m_Recompile,
+		")"
+	);
+
+	CHECK(count.Total() < DRAG_FRAME_OPERATOR_NEW_BEFORE_SCRATCH_REUSE);
 }
 
 // The scene whose output is not linked: every recompile reports its diagnostics again.

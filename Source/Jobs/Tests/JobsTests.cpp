@@ -2467,6 +2467,9 @@ namespace
 	constexpr u32 BACKGROUND_ABSENCE_WINDOW_MILLISECONDS = 30;
 	// long enough for the workers to be asleep
 	constexpr u32 SLEEP_PAST_WORKER_IDLE_MILLISECONDS = 20;
+	// how long a Wait spins on a running background job while the lane's lock count is watched: millions of spins when it
+	// takes the lock on each one, none when it does not
+	constexpr u32 EMPTY_LANE_OBSERVATION_MILLISECONDS = 30;
 
 	// Holds the one worker of a system until `release` is set, so nothing can leave a queue on its own.
 	struct BlockedWorker
@@ -2580,6 +2583,317 @@ TEST_CASE("JobsWaitOnABackgroundCounterRunsTheJob")
 		worker.Release(system);
 	}
 }
+
+// The job a Wait waits for is already running on a worker, so the lane is empty: spinning must not take its mutex each time.
+TEST_CASE("JobsWaitOnARunningBackgroundJobDoesNotLockTheEmptyLane")
+{
+	for (jobs::JobWaitType waitType : WAIT_KINDS)
+	{
+		CAPTURE(static_cast<int>(waitType));
+		jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WaitType = waitType });
+		std::atomic<bool> isRunning{ false };
+		std::atomic<bool> isReleased{ false };
+		jobs::Counter longJob;
+		jobs::SubmitBackground
+		(
+			system,
+			"long",
+			&longJob,
+			[&isRunning, &isReleased]()
+			{
+				isRunning.store(true, std::memory_order_release);
+				SpinUntil(isReleased);
+			}
+		);
+
+		SpinUntil(isRunning);
+		const u64 lockCountBefore = jobs::GetJobStats(system).m_BackgroundLockCount;
+		std::atomic<bool> isWaiterStarted{ false };
+		std::thread waiter
+		(
+			[&system, &longJob, &isWaiterStarted]()
+			{
+				isWaiterStarted.store(true, std::memory_order_release);
+				jobs::Wait(system, longJob);
+			}
+		);
+
+		// The window opens once the thread runs: a late thread start (a loaded machine) cannot make the test pass by
+		// observing nothing.
+		SpinUntil(isWaiterStarted);
+		std::this_thread::sleep_for(std::chrono::milliseconds(EMPTY_LANE_OBSERVATION_MILLISECONDS));
+		const u64 lockCountDuring = jobs::GetJobStats(system).m_BackgroundLockCount;
+		isReleased.store(true, std::memory_order_release);
+		waiter.join();
+
+		CHECK(lockCountDuring == lockCountBefore);
+		CHECK(jobs::IsCounterDone(longJob));
+	}
+}
+
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD) || defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+constexpr bool WAKE_TEST_SANITIZED = true;
+#else
+constexpr bool WAKE_TEST_SANITIZED = false;
+#endif
+
+// The deadline for a job nobody waits for. A sanitizer slows threads by 2x to 15x and a loaded machine deschedules them, so a
+// sanitized build gets a longer one.
+constexpr u32 WAKE_TEST_TIMEOUT_MILLISECONDS = WAKE_TEST_SANITIZED ? 60000 : 5000;
+
+// The last handshake of the worker sleep: two submitters push a job nobody waits for while the only worker goes to sleep. If
+// the wake were lost the job would stay queued with every worker asleep, and nothing here would wake it again.
+TEST_CASE("JobsTwoSubmittersAndAGoingToSleepWorkerNeverLoseTheWake")
+{
+	constexpr u32 ROUND_COUNT = 3000;
+	// The pause before a submit, in counter increments: from nothing to well past the worker's idle polling, so the two submits
+	// land on every step of the worker's way from polling to sleeping.
+	constexpr u32 MAXIMUM_SUBMIT_DELAY_SPINS = 4000;
+	// Time for one round's two jobs to run once the wake works (a thread wake takes microseconds); a lost wake never ends it.
+	constexpr u32 ROUND_TIMEOUT_MILLISECONDS = WAKE_TEST_TIMEOUT_MILLISECONDS;
+	constexpr u32 ASLEEP_ROUND_DIVISOR = 4; // at least this share of the rounds must start with the worker asleep
+	constexpr u32 JOBS_PER_ROUND = 2;
+	constexpr u32 RANDOM_SEED = 20261221;
+
+	for (jobs::JobWakeType wakeType : WAKE_KINDS)
+	{
+		CAPTURE(static_cast<int>(wakeType));
+		jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WakeType = wakeType });
+		std::atomic<u32> ranCount{ 0 };
+		std::atomic<u32> startedRound{ 0 };
+		std::atomic<bool> isStopped{ false };
+		std::atomic<u32> delaySink{ 0 };
+		std::vector<u32> mainDelays;
+		std::vector<u32> helperDelays;
+		u32 randomState = RANDOM_SEED;
+
+		for (u32 round = 0; round < ROUND_COUNT; ++round)
+		{
+			for (std::vector<u32>* delays : { &mainDelays, &helperDelays })
+			{
+				randomState ^= randomState << 13;
+				randomState ^= randomState >> 17;
+				randomState ^= randomState << 5;
+				delays->push_back(randomState % (MAXIMUM_SUBMIT_DELAY_SPINS + 1));
+			}
+		}
+
+		const auto spin = [&delaySink](u32 count)
+		{
+			for (u32 i = 0; i < count; ++i)
+			{
+				delaySink.fetch_add(1, std::memory_order_relaxed);
+			}
+		};
+
+		const auto submitJob = [&system, &ranCount](const char* name)
+		{
+			jobs::Submit
+			(
+				system,
+				name,
+				nullptr,
+				[&ranCount]() { ranCount.fetch_add(1, std::memory_order_release); }
+			);
+		};
+
+		// The second submitter is another thread: its jobs go to the foreign queue, the test thread's to the creator's deque.
+		std::thread helper
+		(
+			[&]()
+			{
+				for (u32 round = 1; round <= ROUND_COUNT; ++round)
+				{
+					while (startedRound.load(std::memory_order_acquire) < round)
+					{
+						if (isStopped.load(std::memory_order_acquire))
+						{
+							return;
+						}
+					}
+
+					spin(helperDelays[round - 1]);
+					submitJob("wake stress helper");
+				}
+			}
+		);
+
+		u32 asleepRoundCount = 0;
+		bool isLost = false;
+
+		for (u32 round = 1; round <= ROUND_COUNT && !isLost; ++round)
+		{
+			// every second round starts with the worker fully asleep, the others while it is on its way there
+			if (round % 2 == 0)
+			{
+				const auto asleepDeadline =
+					std::chrono::steady_clock::now() + std::chrono::milliseconds(ROUND_TIMEOUT_MILLISECONDS);
+
+				const auto isWaitingForSleep = [&]()
+				{
+					const bool isAwake = system.m_SleeperCount.load(std::memory_order_acquire) == 0;
+					const bool isBeforeDeadline = std::chrono::steady_clock::now() < asleepDeadline;
+
+					return isAwake && isBeforeDeadline;
+				};
+
+				while (isWaitingForSleep())
+				{
+					std::this_thread::yield();
+				}
+			}
+
+			if (system.m_SleeperCount.load(std::memory_order_acquire) != 0)
+			{
+				++asleepRoundCount;
+			}
+
+			startedRound.store(round, std::memory_order_release);
+			spin(mainDelays[round - 1]);
+			submitJob("wake stress main");
+
+			const u32 expectedCount = round * JOBS_PER_ROUND;
+			const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ROUND_TIMEOUT_MILLISECONDS);
+
+			while (ranCount.load(std::memory_order_acquire) < expectedCount)
+			{
+				if (std::chrono::steady_clock::now() >= deadline)
+				{
+					isLost = true;
+					FAIL_CHECK
+					(
+						"job not run within "
+						<< ROUND_TIMEOUT_MILLISECONDS << " ms; a lost wake or a descheduled thread: round " << round << " of "
+						<< ROUND_COUNT << ", " << ranCount.load() << " of " << expectedCount << " jobs ran"
+					);
+
+					break;
+				}
+
+				std::this_thread::yield();
+			}
+		}
+
+		isStopped.store(true, std::memory_order_release);
+		helper.join();
+
+		// Whether the worker is asleep when a round starts depends on scheduling; the floor only shows the test reaches the
+		// case on an ordinary build, so a sanitized build does not ask for it.
+		if (!WAKE_TEST_SANITIZED)
+		{
+			CHECK(asleepRoundCount >= ROUND_COUNT / ASLEEP_ROUND_DIVISOR);
+		}
+	}
+}
+
+// With a wake backstop the idle workers sleep on the condition variable with that timeout: a job nobody waits for runs, also
+// when the worker is asleep, and the system shuts down with the worker asleep.
+TEST_CASE("JobsWakeBackstopRunsAJobNobodyWaitsFor")
+{
+	constexpr u32 BACKSTOP_MILLISECONDS = 5;
+	constexpr u32 ROUND_COUNT = 200;
+	constexpr u32 ROUND_TIMEOUT_MILLISECONDS = WAKE_TEST_TIMEOUT_MILLISECONDS;
+	jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WakeBackstopMilliseconds = BACKSTOP_MILLISECONDS });
+	std::atomic<u32> ranCount{ 0 };
+
+	for (u32 round = 1; round <= ROUND_COUNT; ++round)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ROUND_TIMEOUT_MILLISECONDS);
+
+		while (system.m_SleeperCount.load(std::memory_order_acquire) == 0 && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::yield();
+		}
+
+		jobs::Submit
+		(
+			system,
+			"wake backstop",
+			nullptr,
+			[&ranCount]() { ranCount.fetch_add(1, std::memory_order_release); }
+		);
+
+		while (ranCount.load(std::memory_order_acquire) < round && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::yield();
+		}
+
+		const u32 ranCountAtDeadline = ranCount.load();
+		INFO
+		(
+			"job not run within " << ROUND_TIMEOUT_MILLISECONDS << " ms; a lost wake or a descheduled thread: round " << round
+		);
+
+		REQUIRE(ranCountAtDeadline == round);
+	}
+}
+
+#if JOBS_ENABLE_VARIANTS
+namespace
+{
+	// Arms the test hook that drops sleep notifications and disarms it when the test ends, also when a check fails.
+	struct DroppedNotificationScope
+	{
+		explicit DroppedNotificationScope(u32 count)
+		{
+			jobs::DropNextSleepNotifications(count);
+		}
+
+		~DroppedNotificationScope()
+		{
+			jobs::DropNextSleepNotifications(0);
+		}
+
+		DroppedNotificationScope(const DroppedNotificationScope&) = delete;
+		DroppedNotificationScope& operator=(const DroppedNotificationScope&) = delete;
+	};
+} // namespace
+
+// The wake backstop exists for a notification that never arrives. The test hook loses every notification that would wake
+// the sleeping worker, so the job can only run when the sleep timeout ends: without the timeout the worker would sleep for
+// ever and the round would run out of time. The hook count shows the notifications really were lost (a worker that was
+// awake when the job came needed none).
+TEST_CASE("JobsWakeBackstopRecoversALostNotification")
+{
+	constexpr u32 BACKSTOP_MILLISECONDS = 5;
+	constexpr u32 ROUND_COUNT = 100;
+	constexpr u32 DROPPED_ROUND_DIVISOR = 2; // at least this share of the rounds must have lost their notification
+	constexpr u32 ROUND_TIMEOUT_MILLISECONDS = WAKE_TEST_TIMEOUT_MILLISECONDS;
+	jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_WakeBackstopMilliseconds = BACKSTOP_MILLISECONDS });
+	std::atomic<u32> ranCount{ 0 };
+	const DroppedNotificationScope dropAll(ROUND_COUNT);
+
+	for (u32 round = 1; round <= ROUND_COUNT; ++round)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ROUND_TIMEOUT_MILLISECONDS);
+
+		while (system.m_SleeperCount.load(std::memory_order_acquire) == 0 && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::yield();
+		}
+
+		jobs::Submit
+		(
+			system,
+			"lost notification",
+			nullptr,
+			[&ranCount]() { ranCount.fetch_add(1, std::memory_order_release); }
+		);
+
+		while (ranCount.load(std::memory_order_acquire) < round && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::yield();
+		}
+
+		const u32 ranCountAtDeadline = ranCount.load();
+		INFO("job not run within " << ROUND_TIMEOUT_MILLISECONDS << " ms of a lost notification: round " << round);
+
+		REQUIRE(ranCountAtDeadline == round);
+	}
+
+	CHECK(jobs::DroppedSleepNotificationCount() >= ROUND_COUNT / DROPPED_ROUND_DIVISOR);
+}
+#endif
 
 TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 {
@@ -3897,6 +4211,17 @@ TEST_CASE("JobsPolicyDefaultsAreTheMeasuredBest")
 {
 	const jobs::JobPolicy policy;
 	CHECK(PolicyText(policy) == "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024");
+	// the wake backstop is off by default and named in the text only when it is on
+	CHECK(policy.m_WakeBackstopMilliseconds == 0);
+	jobs::JobPolicy withBackstop = policy;
+	REQUIRE(jobs::ParseJobPolicy("backstop=5", policy, withBackstop));
+	CHECK(withBackstop.m_WakeBackstopMilliseconds == 5);
+	CHECK(PolicyText(withBackstop) == "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024,backstop=5");
+	jobs::JobPolicy untouchedByBackstop = policy;
+	CHECK_FALSE(jobs::ParseJobPolicy("backstop=1001", untouchedByBackstop, untouchedByBackstop));
+	CHECK_FALSE(jobs::ParseJobPolicy("backstop=-1", untouchedByBackstop, untouchedByBackstop));
+	CHECK(untouchedByBackstop.m_WakeBackstopMilliseconds == 0);
+	CHECK(jobs::ParseJobPolicy("backstop=1000", untouchedByBackstop, untouchedByBackstop));
 
 	// A desc that names nothing takes the process default, which is the record above unless PRISMLAB_JOB_POLICY changed it.
 	const jobs::JobSystemDesc desc;

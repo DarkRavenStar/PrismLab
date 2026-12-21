@@ -71,4 +71,8 @@ if(ENGINE_BUILD_TESTS)
         # Burst latency with idle gaps (sleep / wake-up cost): engine_jobs_burst_bench [workers] [rounds].
         engine_add_benchmark(engine_jobs_burst_bench SOURCES Bench/JobsBurstBench.cpp LIBS engine::jobs)
     endif()
+
+    # Counters of neighbouring threads 8, 64 and 128 bytes apart: the measurement behind "one cache line per thread record"
+    # (Docs/Benchmarks/Jobs.md, "Per-thread records"): engine_jobs_false_sharing_bench [--threads 2,4,8] [--no-pin].
+    engine_add_benchmark(engine_jobs_false_sharing_bench SOURCES Bench/FalseSharingBench.cpp LIBS engine::jobs)
 endif()

@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -57,6 +56,7 @@
 #include "Editor/TouchGestures.h"
 #include "Editor/TouchpadWheel.h"
 #include "Editor/UIScale.h"
+#include "Editor/VulkanDeviceLoss.h"
 #include "Editor/VulkanUIHost.h"
 #ifdef _WIN32
 #include "Editor/WindowsTouchpad.h"
@@ -1398,8 +1398,13 @@ namespace
 	{
 		const EditorApplication& application = *host.m_Application;
 
-		return host.m_Window.m_IsNativeVulkan &&
-			(application.m_VulkanUi.m_IsDeviceLost || render::IsVulkanDeviceLost(application.m_EditorGpu.m_Device));
+		const bool isRenderDeviceLost = render::IsVulkanDeviceLost(application.m_EditorGpu.m_Device);
+
+		const bool isUiHostLost = application.m_VulkanUi.m_IsDeviceLost;
+
+		const bool isRecoveryNeeded = editor::IsRecoveryNeeded(isUiHostLost, isRenderDeviceLost);
+
+		return host.m_Window.m_IsNativeVulkan && isRecoveryNeeded;
 	}
 
 	// Creates the device, the swapchain and the UI backends again, the way InitializeFrameLoop did the first time; true when the
@@ -1677,7 +1682,39 @@ namespace
 #endif
 	}
 
-	// One SDL event: the lifecycle flags, the system back key, touch gestures, then ImGui.
+	editor::LifecycleEvent ClassifyLifecycleEvent(u32 sdlEventType)
+	{
+		switch (sdlEventType)
+		{
+			case SDL_EVENT_WILL_ENTER_BACKGROUND: return editor::LifecycleEvent::WILL_ENTER_BACKGROUND;
+
+			case SDL_EVENT_DID_ENTER_BACKGROUND: return editor::LifecycleEvent::DID_ENTER_BACKGROUND;
+
+			case SDL_EVENT_DID_ENTER_FOREGROUND: return editor::LifecycleEvent::DID_ENTER_FOREGROUND;
+
+			case SDL_EVENT_TERMINATING: return editor::LifecycleEvent::TERMINATING;
+
+			case SDL_EVENT_LOW_MEMORY: return editor::LifecycleEvent::LOW_MEMORY;
+
+			default: return editor::LifecycleEvent::OTHER;
+		}
+	}
+
+	void RunLifecycleStep(HostRun& host, editor::LifecycleStep step)
+	{
+		if (step == editor::LifecycleStep::SAVE_AUTOSAVE)
+		{
+			AutosaveNow(host);
+		}
+		else if (step == editor::LifecycleStep::RELEASE_SURFACE)
+		{
+			// Android destroys the window's surface in the background: the swapchain and the surface go now (both events,
+			// because a paused app may see them only after it is back) and the next frame makes them again.
+			editor::ReleaseVulkanUISurface(host.m_Application->m_VulkanUi);
+		}
+	}
+
+	// One SDL event: the lifecycle steps, the system back key, touch gestures, then ImGui.
 	void HandleEvent(HostRun& host, FrameLoop& loop, const SDL_Event& event, bool& hasInputEvent)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
@@ -1687,24 +1724,15 @@ namespace
 			return;
 		}
 #endif
-		const bool isBackgroundChange =
-			event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_DID_ENTER_FOREGROUND;
+		// The autosave and the surface release for the lifecycle events, in the order LifecycleActionsFor gives (the save first:
+		// the release waits for the GPU without a limit and must not hold the save back).
+		const editor::LifecycleEvent lifecycleEvent = ClassifyLifecycleEvent(event.type);
+		const editor::LifecycleActions lifecycleActions =
+			editor::LifecycleActionsFor(lifecycleEvent, host.m_Window.m_IsNativeVulkan);
 
-		if (isBackgroundChange && host.m_Window.m_IsNativeVulkan)
+		for (const editor::LifecycleStep step : lifecycleActions.m_Steps)
 		{
-			// Android destroys the window's surface in the background: the swapchain and the surface go now (both events,
-			// because a paused app may see them only after it is back) and the next frame makes them again.
-			editor::ReleaseVulkanUISurface(host.m_Application->m_VulkanUi);
-		}
-
-		// The app may be killed while it is in the background or low on memory: the autosave is written now.
-		// WILL_ENTER_BACKGROUND is the event the app is given time for; the later ones are kept in case it was missed.
-		const bool isLeaving = event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_DID_ENTER_BACKGROUND;
-		const bool isAtRisk = isLeaving || event.type == SDL_EVENT_TERMINATING || event.type == SDL_EVENT_LOW_MEMORY;
-
-		if (isAtRisk)
-		{
-			AutosaveNow(host);
+			RunLifecycleStep(host, step);
 		}
 
 		if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
@@ -2877,7 +2905,14 @@ namespace
 	{
 		if (host.m_Window.m_IsNativeVulkan)
 		{
-			editor::PresentVulkanUIFrame(host.m_Application->m_VulkanUi);
+			// A loss a panel's frame or the UI submit saw earlier in this frame: rebuild now, before the present touches the
+			// lost device; the frame is dropped.
+			const bool isLostBeforePresent = IsNativeVulkanLost(host);
+
+			if (!isLostBeforePresent)
+			{
+				editor::PresentVulkanUIFrame(host.m_Application->m_VulkanUi);
+			}
 
 			// A loss seen by the acquire, the submit, the present or a panel's frame: rebuild the GPU side now, between frames.
 			const bool isLost = IsNativeVulkanLost(host);

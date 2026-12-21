@@ -7,6 +7,7 @@
 #include <bit>
 
 #include "Core/RadixSort.h"
+#include "Profile/Profile.h"
 
 namespace
 {
@@ -537,46 +538,54 @@ namespace render
 	{
 		lists.m_BatchScratch.clear();
 
-		for (u32 i = 0; i < draws.size(); ++i)
 		{
-			const render::ViewerDraw& draw = draws[i];
+			PROFILE_ZONE("render::ViewerBatchItems");
 
-			if (!draw.m_IsVisible || draw.m_IndexCount == 0)
+			for (u32 i = 0; i < draws.size(); ++i)
 			{
-				continue;
+				const render::ViewerDraw& draw = draws[i];
+
+				if (!draw.m_IsVisible || draw.m_IndexCount == 0)
+				{
+					continue;
+				}
+
+				const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
+
+				if (alphaMode == AlphaMode::BLEND || materials[draw.m_Material].m_IsTransmissive)
+				{
+					continue;
+				}
+
+				const bool isMasked = alphaMode == AlphaMode::MASK;
+				lists.m_BatchScratch.push_back(
+				{
+					.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
+					.m_Material = isMasked ? draw.m_Material : 0u,
+					.m_FirstIndex = draw.m_FirstIndex,
+					.m_IndexCount = draw.m_IndexCount,
+					.m_BaseVertex = draw.m_BaseVertex,
+					.m_Position = i,
+					.m_Draw = i,
+				});
 			}
-
-			const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
-
-			if (alphaMode == AlphaMode::BLEND || materials[draw.m_Material].m_IsTransmissive)
-			{
-				continue;
-			}
-
-			const bool isMasked = alphaMode == AlphaMode::MASK;
-			lists.m_BatchScratch.push_back(
-			{
-				.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
-				.m_Material = isMasked ? draw.m_Material : 0u,
-				.m_FirstIndex = draw.m_FirstIndex,
-				.m_IndexCount = draw.m_IndexCount,
-				.m_BaseVertex = draw.m_BaseVertex,
-				.m_Position = i,
-				.m_Draw = i,
-			});
 		}
 
-		BatchSortedItems
-		(
-			lists.m_BatchScratch,
-			lists.m_BatchSortScratch,
-			lists.m_BatchKeyScratch,
-			draws,
-			true,
-			lists.m_ShadowBatches
-		);
+		{
+			PROFILE_ZONE("render::ViewerBatches");
 
-		WriteBatchInstances(lists, lists.m_ShadowBatches);
+			BatchSortedItems
+			(
+				lists.m_BatchScratch,
+				lists.m_BatchSortScratch,
+				lists.m_BatchKeyScratch,
+				draws,
+				true,
+				lists.m_ShadowBatches
+			);
+
+			WriteBatchInstances(lists, lists.m_ShadowBatches);
+		}
 	}
 
 	void BuildViewerDrawBatchesSystem(
@@ -601,6 +610,9 @@ namespace render
 		lists.m_BatchSortScratch.reserve(draws.size());
 		lists.m_BatchKeyScratch.reserve(draws.size() * 2);
 
+		// Two profile zones split the work: render::ViewerBatchItems is the building of the shadow and opaque items,
+		// render::ViewerBatches the sort, the grouping, the instance writing and the back-to-front lists, which build their
+		// items and batches in one loop.
 		if (includesShadow)
 		{
 			BuildShadowBatches(lists, draws, materials);
@@ -610,39 +622,60 @@ namespace render
 		// sided before double sided).
 		lists.m_BatchScratch.clear();
 
-		for (u32 position = 0; position < lists.m_OpaqueDraws.size(); ++position)
 		{
-			lists.m_BatchScratch.push_back
-			(
-				MakeCameraItem(lists, draws, materials, usesGraphMaterial, true, lists.m_OpaqueDraws[position], position)
-			);
+			PROFILE_ZONE("render::ViewerBatchItems");
+
+			for (u32 position = 0; position < lists.m_OpaqueDraws.size(); ++position)
+			{
+				lists.m_BatchScratch.push_back
+				(
+					MakeCameraItem(lists, draws, materials, usesGraphMaterial, true, lists.m_OpaqueDraws[position], position)
+				);
+			}
 		}
 
-		BatchSortedItems
-		(
-			lists.m_BatchScratch,
-			lists.m_BatchSortScratch,
-			lists.m_BatchKeyScratch,
-			draws,
-			false,
-			lists.m_OpaqueBatches
-		);
+		{
+			PROFILE_ZONE("render::ViewerBatches");
 
-		std::sort
-		(
-			lists.m_OpaqueBatches.begin(),
-			lists.m_OpaqueBatches.end(),
-			[](const render::ViewerDrawBatch& a, const render::ViewerDrawBatch& b)
-			{
-				return a.m_Order < b.m_Order; // distinct: every position belongs to one batch
-			}
-		);
+			BatchSortedItems
+			(
+				lists.m_BatchScratch,
+				lists.m_BatchSortScratch,
+				lists.m_BatchKeyScratch,
+				draws,
+				false,
+				lists.m_OpaqueBatches
+			);
 
-		WriteBatchInstances(lists, lists.m_OpaqueBatches);
+			std::sort
+			(
+				lists.m_OpaqueBatches.begin(),
+				lists.m_OpaqueBatches.end(),
+				[](const render::ViewerDrawBatch& a, const render::ViewerDrawBatch& b)
+				{
+					return a.m_Order < b.m_Order; // distinct: every position belongs to one batch
+				}
+			);
+
+			WriteBatchInstances(lists, lists.m_OpaqueBatches);
+		}
 
 		// Transmissive, then blended: back to front as listed; a draw joins the batch before it only when it has the same key.
-		BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_TransmissionDraws, lists.m_TransmissionBatches);
+		// Each list builds its items and batches in one loop, so it counts as batches.
+		{
+			PROFILE_ZONE("render::ViewerBatches");
 
-		BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_BlendDraws, lists.m_BlendBatches);
+			BatchBackToFront
+			(
+				lists,
+				draws,
+				materials,
+				usesGraphMaterial,
+				lists.m_TransmissionDraws,
+				lists.m_TransmissionBatches
+			);
+
+			BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_BlendDraws, lists.m_BlendBatches);
+		}
 	}
 } // namespace render

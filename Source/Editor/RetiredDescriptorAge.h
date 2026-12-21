@@ -70,4 +70,36 @@ namespace editor
 
 		retired.resize(keptCount);
 	}
+
+	// One flush of the retired list: waits for the device when ShouldWaitForRetiredDescriptors says so (and a device exists),
+	// then frees what FreeRetiredDescriptors frees. `waitForIdle` returns true when freeing is safe afterwards (the device went
+	// idle, or is lost); when it returns false nothing is freed and every entry stays for the next flush. Returns true when the
+	// flush waited and freed every entry (the caller then also finishes what else waited for the device).
+	template <typename RetiredDescriptor, typename WaitFunction, typename FreeFunction>
+	[[nodiscard]] bool FlushRetiredDescriptorSets(
+		std::vector<RetiredDescriptor>& retired,
+		u64 submitCount,
+		u32 framesInFlight,
+		bool isFullFlush,
+		bool hasDevice,
+		WaitFunction waitForIdle,
+		FreeFunction freeRetired
+	)
+	{
+		const bool isWaitingForDevice = ShouldWaitForRetiredDescriptors(retired.size(), isFullFlush);
+
+		if (isWaitingForDevice && hasDevice)
+		{
+			const bool isSafeToFree = waitForIdle();
+
+			if (!isSafeToFree)
+			{
+				return false;
+			}
+		}
+
+		FreeRetiredDescriptors(retired, submitCount, framesInFlight, isWaitingForDevice, freeRetired);
+
+		return isWaitingForDevice;
+	}
 } // namespace editor

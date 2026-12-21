@@ -6,8 +6,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <iterator>
 #include <limits>
+#include <queue>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -1215,4 +1217,266 @@ TEST_CASE("AddNodeWithManySocketsKeepsCreationOrder")
 	checkOrder(false);
 	REQUIRE(graph::Redo(g) == graph::Error::NONE);
 	checkOrder(true);
+}
+
+// What a graph that lost rows must still answer. A graph that lost rows (nodes with their sockets and links, then single
+// links) keeps holes in its tables, and the List queries, the topological order and Validate walk only the rows in use. Each
+// answer is checked against a plain walk over every slot, written here from the public columns.
+namespace
+{
+	// A plain walk: the slots of a table that are in use, ascending.
+	std::vector<u32> LiveSlotsByScan(const core::SlotTable& slots)
+	{
+		std::vector<u32> result;
+
+		for (u32 slot = 0; slot < slots.m_Capacity; ++slot)
+		{
+			if (core::IsSlotInUse(slots, slot))
+			{
+				result.push_back(slot);
+			}
+		}
+
+		return result;
+	}
+
+	template <typename Handles>
+	std::vector<u32> SlotsOf(const Handles& handles)
+	{
+		std::vector<u32> result;
+
+		for (const auto handle : handles)
+		{
+			result.push_back(handle.m_Index);
+		}
+
+		return result;
+	}
+
+	// Kahn's algorithm over the live rows with the ready nodes taken smallest slot first: the order the library documents.
+	std::vector<u32> ReferenceTopologicalOrder(
+		const graph::Graph& g,
+		const std::vector<u32>& nodeSlots,
+		const std::vector<u32>& linkSlots
+	)
+	{
+		std::vector<std::vector<u32>> successors(g.m_Nodes.m_Pool.m_Slots.m_Capacity);
+		std::vector<u32> inDegree(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
+
+		for (const u32 link : linkSlots)
+		{
+			const u32 fromNode = g.m_Sockets.m_Node[g.m_Links.m_FromSocket[link].m_Index].m_Index;
+			const u32 toNode = g.m_Sockets.m_Node[g.m_Links.m_ToSocket[link].m_Index].m_Index;
+			successors[fromNode].push_back(toNode);
+			++inDegree[toNode];
+		}
+
+		std::priority_queue<u32, std::vector<u32>, std::greater<u32>> ready;
+
+		for (const u32 node : nodeSlots)
+		{
+			if (inDegree[node] == 0)
+			{
+				ready.push(node);
+			}
+		}
+
+		std::vector<u32> order;
+
+		while (!ready.empty())
+		{
+			const u32 node = ready.top();
+			ready.pop();
+			order.push_back(node);
+
+			for (const u32 next : successors[node])
+			{
+				if (--inDegree[next] == 0)
+				{
+					ready.push(next);
+				}
+			}
+		}
+
+		return order;
+	}
+
+	struct ExpectedIssue
+	{
+		graph::Error m_Error;
+		u32 m_Index; // a link slot for DIRECTION_MISMATCH, a node slot for INPUT_OCCUPIED
+	};
+
+	// Validate reports the wrong-direction links by link slot, then the inputs that hold two links by socket slot.
+	std::vector<ExpectedIssue> ReferenceIssues(
+		const graph::Graph& g,
+		const std::vector<u32>& socketSlots,
+		const std::vector<u32>& linkSlots
+	)
+	{
+		std::vector<ExpectedIssue> issues;
+		std::vector<u32> linksIntoSocket(g.m_Sockets.m_Pool.m_Slots.m_Capacity, 0);
+
+		for (const u32 link : linkSlots)
+		{
+			const u32 from = g.m_Links.m_FromSocket[link].m_Index;
+			const u32 to = g.m_Links.m_ToSocket[link].m_Index;
+			++linksIntoSocket[to];
+
+			if (g.m_Sockets.m_Direction[from] != graph::Direction::OUTPUT ||
+				g.m_Sockets.m_Direction[to] != graph::Direction::INPUT)
+			{
+				issues.push_back({ .m_Error = graph::Error::DIRECTION_MISMATCH, .m_Index = link });
+			}
+		}
+
+		for (const u32 socket : socketSlots)
+		{
+			if (linksIntoSocket[socket] > 1)
+			{
+				issues.push_back({ .m_Error = graph::Error::INPUT_OCCUPIED, .m_Index = g.m_Sockets.m_Node[socket].m_Index });
+			}
+		}
+
+		return issues;
+	}
+
+	void CheckQueriesOnAHoledGraph(u32 nodeCount)
+	{
+		constexpr u32 NODE_REMOVE_STEP = 3; // every third node goes
+		constexpr u32 LINK_REMOVE_STEP = 4; // then every fourth link of the rest
+		constexpr u32 DEFECT_SPAN = 2; // a defect joins two nodes with the removed one between them
+		constexpr u32 FIRST_SOURCE_BACK = 1; // sources of the two links into the crowded input: nodes that stay (not 0 mod 3)
+		constexpr u32 SECOND_SOURCE_BACK = 4;
+		constexpr u32 DEFECT_GAP = 9; // the node whose input two links share lies this far after the first
+		constexpr u32 LOW_DEFECT_NODE = 11; // a node that stays: 11 % 3 == 2, and node 12 goes
+		constexpr u32 HIGH_DEFECT_DISTANCE = 30; // from the end of the chain
+
+		// tables of exactly nodeCount slots: the last bitset word is partial
+		graph::Graph g = MakeGraph(true, false, nodeCount);
+
+		const GraphGuard gGuard(g);
+		std::vector<graph::NodeHandle> nodes;
+
+		for (u32 i = 0; i < nodeCount; ++i)
+		{
+			nodes.push_back(AddMath(g));
+			REQUIRE(graph::IsValid(g, nodes.back()));
+
+			if (i > 0)
+			{
+				REQUIRE(Link(g, nodes[i - 1], nodes[i]) == graph::Error::NONE);
+			}
+		}
+
+		// Defects that Validate must report, one set in the low slots and one in the high slots (past slot 4096 in a big
+		// graph). Both sit on nodes that stay, between two nodes with a removed one between them, so no cycle appears.
+		std::vector<graph::LinkHandle> defects;
+		u32 highDefectNode = nodeCount - HIGH_DEFECT_DISTANCE;
+
+		while (highDefectNode % NODE_REMOVE_STEP != 2)
+		{
+			++highDefectNode;
+		}
+
+		for (const u32 first : { LOW_DEFECT_NODE, highDefectNode })
+		{
+			REQUIRE(first + DEFECT_GAP < nodeCount);
+			graph::LinkHandle link;
+			// a link from an input socket to an output socket: wrong direction
+			REQUIRE
+			(
+				graph::AddLinkUnchecked(g, In(g, nodes[first + DEFECT_SPAN], 1), Out(g, nodes[first]), &link) ==
+				graph::Error::NONE
+			);
+
+			defects.push_back(link);
+			// two links into one input
+			const graph::SocketHandle crowdedInput = In(g, nodes[first + DEFECT_GAP], 1);
+			REQUIRE
+			(
+				graph::AddLinkUnchecked(g, Out(g, nodes[first + DEFECT_GAP - FIRST_SOURCE_BACK]), crowdedInput, &link) ==
+				graph::Error::NONE
+			);
+
+			defects.push_back(link);
+			REQUIRE
+			(
+				graph::AddLinkUnchecked(g, Out(g, nodes[first + DEFECT_GAP - SECOND_SOURCE_BACK]), crowdedInput, &link) ==
+				graph::Error::NONE
+			);
+
+			defects.push_back(link);
+		}
+
+		for (u32 i = 0; i < nodeCount; i += NODE_REMOVE_STEP)
+		{
+			REQUIRE(graph::RemoveNode(g, nodes[i]) == graph::Error::NONE);
+		}
+
+		std::vector<graph::LinkHandle> links;
+		graph::ListLinks(g, links);
+
+		for (size_t i = 0; i < links.size(); i += LINK_REMOVE_STEP)
+		{
+			if (std::find(defects.begin(), defects.end(), links[i]) == defects.end())
+			{
+				REQUIRE(graph::RemoveLink(g, links[i]) == graph::Error::NONE);
+			}
+		}
+
+		std::vector<graph::NodeHandle> listedNodes;
+		std::vector<graph::SocketHandle> listedSockets;
+		std::vector<graph::LinkHandle> listedLinks;
+		graph::ListNodes(g, listedNodes);
+		graph::ListSockets(g, listedSockets);
+		graph::ListLinks(g, listedLinks);
+		core::Array<graph::LinkHandle> listedLinkArray(core::CrtHeapAllocator());
+		REQUIRE(graph::ListLinks(g, listedLinkArray));
+
+		const std::vector<u32> nodeSlots = LiveSlotsByScan(g.m_Nodes.m_Pool.m_Slots);
+		const std::vector<u32> socketSlots = LiveSlotsByScan(g.m_Sockets.m_Pool.m_Slots);
+		const std::vector<u32> linkSlots = LiveSlotsByScan(g.m_Links.m_Pool.m_Slots);
+		CHECK(nodeSlots.size() < g.m_Nodes.m_Pool.m_Slots.m_Capacity); // there are holes
+		CHECK(linkSlots.size() < g.m_Links.m_Pool.m_Slots.m_Capacity);
+		CHECK(SlotsOf(listedNodes) == nodeSlots);
+		CHECK(SlotsOf(listedSockets) == socketSlots);
+		CHECK(SlotsOf(listedLinks) == linkSlots);
+		CHECK(SlotsOf(std::span<const graph::LinkHandle>(core::AsSpan(listedLinkArray))) == linkSlots);
+
+		// the topological order is the reference order, node by node
+		std::span<const graph::NodeHandle> order;
+		CHECK(graph::TopologicalOrder(g, &order) == graph::Error::NONE);
+		CHECK(SlotsOf(order) == ReferenceTopologicalOrder(g, nodeSlots, linkSlots));
+
+		// Validate finds the defects, in the order of the walk: wrong-direction links by link slot, crowded inputs by socket
+		// slot
+		const std::vector<ExpectedIssue> expected = ReferenceIssues(g, socketSlots, linkSlots);
+		constexpr u32 EXPECTED_ISSUE_COUNT = 4; // two defect sets, each one wrong direction and one crowded input
+		REQUIRE(expected.size() == EXPECTED_ISSUE_COUNT);
+		std::vector<graph::ValidationIssue> issues(EXPECTED_ISSUE_COUNT + 2);
+		const u32 issueCount = graph::Validate(g, issues.data(), static_cast<u32>(issues.size()));
+		REQUIRE(issueCount == EXPECTED_ISSUE_COUNT);
+
+		for (u32 i = 0; i < issueCount; ++i)
+		{
+			CAPTURE(i);
+			CHECK(issues[i].m_Error == expected[i].m_Error);
+			const u32 reported =
+				expected[i].m_Error == graph::Error::DIRECTION_MISMATCH ? issues[i].m_Link.m_Index : issues[i].m_Node.m_Index;
+			CHECK(reported == expected[i].m_Index);
+		}
+	}
+} // namespace
+
+TEST_CASE("ListQueriesSkipHolesInAscendingSlotOrder")
+{
+	CheckQueriesOnAHoledGraph(200);
+}
+
+// Past slot 4096 the live bitset has a second summary word, and 4300 slots end in a partial word of 12 bits.
+TEST_CASE("ListQueriesSkipHolesAcrossTheSummaryWordBoundary")
+{
+	constexpr u32 NODE_COUNT = 4300; // 4300 = 67 * 64 + 12
+	CheckQueriesOnAHoledGraph(NODE_COUNT);
 }

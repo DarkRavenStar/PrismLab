@@ -890,6 +890,117 @@ namespace
 		render::DestroyRenderer(renderer);
 	}
 
+	// The tangent-less bindless pipeline against the full one on a scene without normal maps: the same picture, and the frame
+	// binds the tangent-less one on its own. Where the bindless tier is off both pipelines are null and nothing is compared.
+	void CompareTangentlessPicture(render::Device& device, const char* shaderDirectory, u32 instances)
+	{
+		std::printf("tangent-less versus full bindless picture, %u instances\n", instances);
+		constexpr u32 SIZE = 192;
+		// channel difference that counts a pixel as off, as in CompareRenderedPaths
+		constexpr u32 OFF_PIXEL_THRESHOLD = 2;
+		render::ShaderBlobs blobs;
+		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+		render::Renderer renderer;
+
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSPIRVShaders(device), blobs) ||
+			!render::CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext))
+		{
+			Check(false, "renderer created");
+
+			return;
+		}
+
+		if (core::IsNullHandle(renderer.m_BindlessPipeline))
+		{
+			std::printf("    skipped: no bindless pipeline on this backend\n");
+			render::DestroyRenderer(renderer);
+
+			return;
+		}
+
+		Check(!core::IsNullHandle(renderer.m_BindlessNoTangentPipeline), "the tangent-less pipeline exists");
+		renderer.m_CullMode = render::CullMode::CPU;
+		render::StressScene scene;
+		render::CreateStressScene(scene, { .m_InstanceCount = instances, .m_MaterialVariantCount = 32 }, 1.0f);
+
+		const render::CullView cullView =
+			r::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, r::PassType::FORWARD);
+
+		render::ViewParameters view;
+		view.m_ViewProjection = scene.m_ViewProjection;
+		view.m_CameraPosition = scene.m_CameraPosition;
+		render::FrameStats stats;
+		std::vector<u8> plainImage;
+		std::vector<u8> fullImage;
+		const auto draw = [&](std::vector<u8>& image)
+		{
+			return r::RenderScene
+			(
+				renderer,
+				scene.m_Meshes,
+				scene.m_Materials,
+				scene.m_Instances,
+				cullView,
+				view,
+				stats,
+				&image
+			);
+		};
+
+		// the first frame syncs the material table: the stress scene has no normal map, so the tangent-less pipeline draws it
+		Check(draw(plainImage), "the tangent-less pipeline renders");
+		Check(!renderer.m_HasNormalMaps, "the stress scene has no normal map");
+
+		// a material with a normal map joins the table that was already synced: the next frame's sync turns the flag on and the
+		// frame binds the full pipeline (no instance uses the new material, so the picture stays the same)
+		render::MaterialRecord mapped;
+		mapped.m_NormalTexture = 0;
+		const render::MaterialHandle mappedHandle = render::AddMaterial(scene.m_Materials, mapped);
+		Check(draw(fullImage), "the full pipeline renders");
+		Check(renderer.m_HasNormalMaps, "a normal map added after the first frame turns the flag on");
+		Check
+		(
+			render::ChooseBindlessForwardPipeline(renderer, false) == renderer.m_BindlessPipeline,
+			"the frame chooses the full pipeline"
+		);
+
+		Check(plainImage.size() == fullImage.size() && !plainImage.empty(), "both pictures have the same size");
+
+		u32 offPixelCount = 0;
+
+		for (size_t p = 0; p + 3 < plainImage.size() && p < fullImage.size(); p += 4)
+		{
+			u32 worst = 0;
+
+			for (u32 c = 0; c < 3; ++c)
+			{
+				const u32 d =
+					static_cast<u32>(std::abs(static_cast<int>(plainImage[p + c]) - static_cast<int>(fullImage[p + c])));
+
+				worst = std::max(worst, d);
+			}
+
+			offPixelCount += worst > OFF_PIXEL_THRESHOLD ? 1u : 0u;
+		}
+
+		std::printf("    pixels off by more than %u: %u\n", OFF_PIXEL_THRESHOLD, offPixelCount);
+		Check(offPixelCount == 0, "the tangent-less pipeline draws the same picture");
+
+		// the same slot without its normal map: the sync turns the flag off and the tangent-less pipeline draws again
+		render::SetMaterial(scene.m_Materials, mappedHandle, render::MaterialRecord{});
+		Check(draw(plainImage), "the tangent-less pipeline renders again");
+		Check(!renderer.m_HasNormalMaps, "removing the normal map turns the flag off");
+		Check
+		(
+			render::ChooseBindlessForwardPipeline(renderer, false) == renderer.m_BindlessNoTangentPipeline,
+			"the frame chooses the tangent-less pipeline"
+		);
+
+		render::DestroyStressScene(scene);
+		render::DestroyRenderer(renderer);
+	}
+
 	// GPU particles: the simulation, the live list and the indirect draw arguments come out of compute kernels. After a number
 	// of
 	// steps some particles are alive but not all; the instance count of the draw command equals the live counter; the run is
@@ -1301,6 +1412,7 @@ int main(int argc, char** argv)
 	CheckLimitedDrawPath(options, shaderDirectory, instanceCount, MANY_MESH_COUNT, ONE_DRAW_PER_INDIRECT_CALL, false);
 	CheckTwoRenderersShareOneTable(device, shaderDirectory, instanceCount);
 	ComparePackedInstances(device, shaderDirectory, instanceCount);
+	CompareTangentlessPicture(device, shaderDirectory, instanceCount);
 	CheckParticles(device, shaderDirectory);
 	CheckWaveSimulation(device, shaderDirectory);
 	CheckTooManyRowsAreRefused(device, culler, scene.m_Meshes);

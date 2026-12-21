@@ -471,3 +471,45 @@ TEST_CASE("InterpretImageUsesTheSlotCountAsItsItemCount")
 
 	CHECK(mat::ImageSlotCount({}, 64) >= 1); // no job system: still at least one slot
 }
+
+TEST_CASE("InterpretImageKeepsItsSlotsBetweenCallsOfDifferentPrograms")
+{
+	// one `slots` across a large program, a two-instruction one and the large one again: the colours equal a fresh run
+	// each time, and the slot buffers are not reallocated (the smaller program fits in what the larger one made)
+	const mat::IR large = BuildEveryOpProgram();
+	mat::IR small;
+	constexpr u32 UV_ATTRIBUTE = static_cast<u32>(mat::Attribute::UV);
+	constexpr u32 POSITION_ATTRIBUTE = static_cast<u32>(mat::Attribute::POSITION);
+	const u32 uv = mat::AppendInstruction(small, mat::Op::ATTRIBUTE, mat::ValueType::F2, {}, UV_ATTRIBUTE, {});
+	const u32 position = mat::AppendInstruction(small, mat::Op::ATTRIBUTE, mat::ValueType::F3, {}, POSITION_ATTRIBUTE, {});
+
+	const std::vector<u32> largeIds = { large.Count() - 1, 5 };
+	const std::vector<u32> smallIds = { position, uv };
+	constexpr u32 WIDTH = 9;
+	constexpr u32 HEIGHT = 5;
+
+	for (const u32 workers : WORKER_COUNTS)
+	{
+		jobs::JobSystem jobSystem(workers);
+		const mat::MaterialContext context{ .m_Jobs = &jobSystem };
+		std::vector<mat::PacketScratch> slots;
+		const mat::IR* const programs[] = { &large, &small, &large };
+		const std::vector<u32>* const idSets[] = { &largeIds, &smallIds, &largeIds };
+		const f32* firstBuffer = nullptr;
+
+		for (u32 call = 0; call < 3; ++call)
+		{
+			CAPTURE(workers);
+			CAPTURE(call);
+			std::vector<mat::Vec4> reused;
+			std::vector<mat::Vec4> fresh;
+			mat::InterpretImage(context, *programs[call], {}, WIDTH, HEIGHT, *idSets[call], reused, slots);
+			mat::InterpretImage(context, *programs[call], {}, WIDTH, HEIGHT, *idSets[call], fresh);
+			CHECK(CountImageMismatches(reused, fresh) == 0);
+			CHECK(CountImageMismatches(reused, ReferenceImage(*programs[call], {}, WIDTH, HEIGHT, *idSets[call])) == 0);
+			REQUIRE(slots.size() == mat::ImageSlotCount(context, HEIGHT));
+			firstBuffer = call == 0 ? slots[0].m_Lanes.data() : firstBuffer;
+			CHECK(slots[0].m_Lanes.data() == firstBuffer);
+		}
+	}
+}

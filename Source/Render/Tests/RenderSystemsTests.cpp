@@ -302,6 +302,78 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 	}
 }
 
+// The offset prefix of the sort runs over digit x chunk: one chunk, the most chunks (SORT_MAX_CHUNKS) and a chunk that holds
+// none of most digits (its keys are all equal) give the serial order. A job system has one thread more than its workers.
+TEST_CASE("SortSystemMatchesTheSerialSortAtOneChunkAndAtTheMostChunks")
+{
+	struct ChunkCase
+	{
+		u32 m_Workers = 0;
+		u32 m_ItemCount = 0;
+		bool m_IsFirstChunkConstant = false;
+		u32 m_ExpectedChunks = 0;
+	};
+
+	constexpr u64 KEY_SCRAMBLE = 0x9E3779B97F4A7C15ull;
+	constexpr ChunkCase CASES[] =
+	{
+		{
+			.m_Workers = 8,
+			.m_ItemCount = rg::SORT_MINIMUM_CHUNK_ITEMS,
+			.m_ExpectedChunks = 1,
+		},
+		{
+			.m_Workers = 8,
+			.m_ItemCount = 2,
+			.m_ExpectedChunks = 1,
+		},
+		{
+			.m_Workers = 8,
+			.m_ItemCount = 3 * rg::SORT_MINIMUM_CHUNK_ITEMS + 5,
+			.m_IsFirstChunkConstant = true,
+			.m_ExpectedChunks = 3,
+		},
+		{
+			.m_Workers = 1,
+			.m_ItemCount = 3 * rg::SORT_MINIMUM_CHUNK_ITEMS + 5,
+			.m_IsFirstChunkConstant = true,
+			.m_ExpectedChunks = 2,
+		},
+		{
+			.m_Workers = rg::SORT_MAX_CHUNKS - 1, // the creating thread is one more
+			.m_ItemCount = rg::SORT_MAX_CHUNKS * rg::SORT_MINIMUM_CHUNK_ITEMS + 7,
+			.m_ExpectedChunks = rg::SORT_MAX_CHUNKS,
+		},
+	};
+
+	for (const ChunkCase& chunkCase : CASES)
+	{
+		CAPTURE(chunkCase.m_Workers);
+		CAPTURE(chunkCase.m_ItemCount);
+		jobs::JobSystem jobSystem(chunkCase.m_Workers);
+		const rg::RenderContext context{ .m_Jobs = &jobSystem };
+		std::vector<rg::DrawItem> items;
+
+		for (u32 row = 0; row < chunkCase.m_ItemCount; ++row)
+		{
+			rg::DrawItem item{};
+			const bool isConstant = chunkCase.m_IsFirstChunkConstant && row < rg::SORT_MINIMUM_CHUNK_ITEMS;
+			item.m_Key = isConstant ? 0 : row * KEY_SCRAMBLE;
+			item.m_InstanceRow = row;
+			items.push_back(item);
+		}
+
+		std::vector<rg::DrawItem> expected = items;
+		std::vector<rg::DrawItem> expectedScratch;
+		rg::SortDrawItems(expected, expectedScratch);
+		rg::FrameScratch scratch;
+		rg::SortSystem(context, items, scratch);
+		CHECK(SameItems(items, expected));
+		// the chunk count the prefix ran over: one histogram of every pass per chunk
+		CHECK(scratch.m_SortOffsets.size() == static_cast<size_t>(chunkCase.m_ExpectedChunks) * rg::SORT_DIGIT_COUNT);
+	}
+}
+
 // A row whose material index is not in the pool falls back to slot 0 on the serial and on the parallel path alike.
 TEST_CASE("DrawItemSystemKeepsAForeignMaterialIndexInsideThePool")
 {

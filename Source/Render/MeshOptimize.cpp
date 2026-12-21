@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef> // offsetof
+#include <limits>
 
 #include "meshoptimizer.h"
 
@@ -14,6 +15,9 @@ namespace
 	// a level that keeps more than this fraction of the previous indices is not worth a level
 	constexpr f32 LOD_MIN_REDUCTION = 0.95f;
 	constexpr size_t MIN_LOD_INDICES = 12; // below this (four triangles) a level is not made
+	// MeshLOD::m_IndexCount and the level indices are 32-bit: a mesh with more indices than this gets no level, and a target
+	// never has to be computed from a count a 64-bit float product could not hold exactly.
+	constexpr size_t MAXIMUM_LOD_INDEX_COUNT = std::numeric_limits<u32>::max();
 	constexpr u32 SECOND_UV_COMPONENTS = 2;
 	constexpr u32 TANGENT_FLOATS = 4;
 
@@ -85,7 +89,8 @@ namespace
 		return shadow;
 	}
 
-	void BuildLods(render::ModelPrimitive& primitive, const render::MeshOptimizeOptions& options)
+	// Builds the levels; returns how many times meshopt_simplify was asked for one.
+	u32 BuildLods(render::ModelPrimitive& primitive, const render::MeshOptimizeOptions& options)
 	{
 		const render::MeshGeometry& mesh = primitive.m_Mesh;
 		const size_t vertexCount = mesh.m_Vertices.size();
@@ -94,17 +99,20 @@ namespace
 		const u32 levelCount = std::min(options.m_LodCount, render::MAX_MESH_LODS);
 		std::vector<u32> current = SimplificationIndices(primitive); // was mesh.m_Indices
 		f32 accumulatedError = 0.0f;
+		u32 simplifyCallCount = 0;
 
 		for (u32 level = 0; level < levelCount; ++level)
 		{
-			const size_t target = std::max<size_t>
-			(
-				MIN_LOD_INDICES,
-				static_cast<size_t>(static_cast<f32>(current.size()) * options.m_LodIndexRatio) / 3 * 3
-			);
+			const size_t target = render::LODTargetIndexCount(current.size(), options.m_LodIndexRatio);
+
+			if (target == 0)
+			{
+				break; // a mesh this small has no level to make
+			}
 
 			std::vector<u32> simplified(current.size());
 			f32 stepError = 0.0f;
+			++simplifyCallCount;
 			const size_t kept = meshopt_simplify
 			(
 				simplified.data(),
@@ -139,6 +147,8 @@ namespace
 
 			current.swap(simplified);
 		}
+
+		return simplifyCallCount;
 	}
 } // namespace
 
@@ -179,14 +189,30 @@ namespace render
 		return quality;
 	}
 
-	void OptimizePrimitive(render::ModelPrimitive& primitive, const render::MeshOptimizeOptions& options)
+	size_t LODTargetIndexCount(size_t indexCount, f32 indexRatio)
+	{
+		if (indexCount > MAXIMUM_LOD_INDEX_COUNT)
+		{
+			return 0;
+		}
+
+		// A ratio that is not above 0 (negative or NaN) keeps the minimum; a ratio above 1 asks for no reduction. The product is
+		// then between 0 and a 32-bit count in a 64-bit float, so the cast to a size cannot overflow or be undefined.
+		const f64 ratio = indexRatio > 0.0f ? std::min<f64>(indexRatio, 1.0) : 0.0;
+		const size_t ratioTarget = static_cast<size_t>(static_cast<f64>(indexCount) * ratio) / 3 * 3;
+		const size_t target = std::max<size_t>(MIN_LOD_INDICES, ratioTarget);
+
+		return target < indexCount ? target : 0;
+	}
+
+	u32 OptimizePrimitive(render::ModelPrimitive& primitive, const render::MeshOptimizeOptions& options)
 	{
 		render::MeshGeometry& mesh = primitive.m_Mesh;
 		const size_t vertexCount = mesh.m_Vertices.size();
 
 		if (mesh.m_Indices.size() < 3 || vertexCount == 0)
 		{
-			return;
+			return 0;
 		}
 
 		// Old levels index the old vertex order: they go whether or not new ones are asked for.
@@ -230,8 +256,10 @@ namespace render
 
 		if (options.m_LodCount > 0 && !mesh.m_Vertices.empty())
 		{
-			BuildLods(primitive, options);
+			return BuildLods(primitive, options);
 		}
+
+		return 0;
 	}
 
 	OptimizeReport OptimizeModel(ModelAsset& model, const render::MeshOptimizeOptions& options, jobs::JobSystem* jobSystem)

@@ -1409,7 +1409,7 @@ namespace
 namespace
 {
 	// Reads the finished frame's timestamp queries into the device's GPU timings (whole frame and each timer scope).
-	void ReadFrameGPUTimings(render::Device& device, const render::vulkan::VulkanDevice& vk)
+	void ReadFrameGPUTimings(render::Device& device, render::vulkan::VulkanDevice& vk)
 	{
 		// Each query is read as a (value, available) pair, without WAIT_BIT: the frame's wait already finished every written
 		// query, and a query that was never written (a scope cut short) must read as missing, not block forever.
@@ -1427,6 +1427,12 @@ namespace
 			QUERY_RESULT_WORDS * sizeof(u64),
 			VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT
 		);
+
+		if (read == VK_ERROR_DEVICE_LOST)
+		{
+			// Not "no timing data": the device is gone, and the next frame must not begin on it.
+			vk.m_IsDeviceLost = true;
+		}
 
 		const auto isAvailable = [&](u32 query)
 		{

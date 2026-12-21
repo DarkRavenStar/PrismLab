@@ -707,4 +707,19 @@ namespace render
 			out[i].m_EmissiveTexturePadding[0] = record.m_EmissiveTexture;
 		}
 	}
+
+	bool AnyMaterialHasNormalMap(const MaterialTable& table)
+	{
+		for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity; ++i)
+		{
+			const bool isInUse = core::IsSlotInUse(table.m_Pool.m_Slots, i);
+
+			if (isInUse && table.m_Pool.m_Items[i].m_NormalTexture != NO_MATERIAL_TEXTURE)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
 } // namespace render

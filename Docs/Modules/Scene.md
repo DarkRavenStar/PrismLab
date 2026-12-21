@@ -124,24 +124,24 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
 
 A `NodeHandle` is a slot number and a generation.
 Two columns of `SceneRuntime` connect the handle to the data: `m_SlotRows` (slot to row, `NO_ROW` for a free slot) and `m_Slots` (row to slot).
-A handle is alive when its generation equals the slot's current one and the slot still has a row ([Scene.cpp](../../Source/Scene/Scene.cpp#L22-L31)).
-`DestroyNode` frees the slot at once and bumps its generation, so every copy of the handle is stale immediately, while the row stays until the next flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L54-L75)).
+A handle is alive when its generation equals the slot's current one and the slot still has a row ([Scene.cpp](../../Source/Scene/Scene.cpp#L23-L32)).
+`DestroyNode` frees the slot at once and bumps its generation, so every copy of the handle is stale immediately, while the row stays until the next flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L55-L76)).
 A flush moves rows and rewrites `m_SlotRows`, so a handle survives it and a row number does not.
 
 ### Keeping rows in level order
 
 `CreateNode` appends a row (its cost is the walk up to the root, to check the depth limit) and `SetParent` rewrites one entry of the parent column.
 Both only mark the structure dirty.
-`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L592-L623)) repairs the order in one pass of four steps:
+`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L622-L653)) repairs the order in one pass of four steps:
 
 1. `ResolveDepths`:
    the depth of every row, and "dead because an ancestor is dead".
-   Each row is resolved once; an unresolved row walks up until it meets a resolved ancestor ([Scene.cpp](../../Source/Scene/Scene.cpp#L217-L273)).
+   Each row is resolved once; an unresolved row walks up until it meets a resolved ancestor ([Scene.cpp](../../Source/Scene/Scene.cpp#L220-L276)).
 2. `BuildLevelStarts` and `AssignNewRows`: a stable counting sort by depth.
    Count the survivors per depth, prefix-sum the counts, and give each survivor the next free place of its depth.
    If every survivor keeps its row, the move is skipped.
 3. `MoveColumnsToNewRows`:
-   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L332-L369)).
+   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L361-L399)).
 4. The level table `m_LevelStarts` is stored and the version counters move.
 
 ```mermaid
@@ -153,16 +153,16 @@ flowchart LR
 
 Cost:
 O(rows) for the flush, plus one pass over each column when rows move, with no comparison sort.
-`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L521-L590)).
+`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L551-L620)).
 The levels exist because a parent row is always before its child rows; the alternative, a pointer or handle tree walked from the root, makes each node chase memory, and a walk to the root for every node was measured 4 to 60 times slower on every shape but the flat one ([Benchmarks/Scene.md](../Benchmarks/Scene.md#how-the-parent-matrix-is-found-full-recompute)).
 
 ### Transform propagation
 
-`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L878-L913)):
+`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L908-L943)):
 
 1. Flush the structure.
    If no row is dirty, clear last frame's `m_WorldChanged` flags if any are set, and return: an idle scene costs nothing.
-2. For each level, in order, run the kernel over its rows ([PropagateRows](../../Source/Scene/Scene.cpp#L123-L158)).
+2. For each level, in order, run the kernel over its rows ([PropagateRows](../../Source/Scene/Scene.cpp#L126-L161)).
    A root with a dirty local gets `world = LocalMatrix(local)`.
    A child is recomputed when its own local is dirty or its parent's `m_WorldChanged` is set: `world = parentWorld * LocalMatrix(local)`, and `m_IsShown = own visibility and parent's m_IsShown`.
    `m_WorldChanged` is written for every row, so a change flows down the tree and no further.

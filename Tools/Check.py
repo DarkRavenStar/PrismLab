@@ -20,7 +20,7 @@ A test that skipped (ctest: exit code 77) is not a pass: the cell reads PASS+nSK
 --require gpu (default with --compilers all; "--require none" turns it off) a skipped GPU test on a Windows preset fails the
 step; --require dxc (same default) makes a missing DXC fail the shader step, and makes the spirv step fail when spirv-val is not
 found or a built Windows preset holds no SPIR-V blobs; --require extension (same default) fails the tools step when the VS Code
-extension tests cannot run (no node or npm, or no node_modules in Tools/CodeFormat/vscode). WSL and Android presets may skip GPU
+extension tests cannot run (no node or npm, or no node_modules in Tools/CodeFormat/vscode and `npm ci --offline` cannot fill it from the npm cache). WSL and Android presets may skip GPU
 tests.
 Every test runs under a 1 GB per-process commit cap (Tools/TestMemoryCap.py as CMAKE_TEST_LAUNCHER, Windows presets): a test
 that commits more, or that Windows would not put under the cap, fails and is named; so does the test step when the command of a
@@ -844,7 +844,11 @@ def tools_step(require=()):
     elif not node or not npm:
         no_extension_tests = "node or npm not on PATH"
     elif not (CODEFORMAT_EXTENSION / "node_modules").is_dir():
-        no_extension_tests = "npm install not run in Tools/CodeFormat/vscode"
+        # npm ci --offline fills node_modules from the npm cache and downloads nothing; without the cached packages it fails
+        result = run_limited([npm, "ci", "--offline"], cwd=CODEFORMAT_EXTENSION)
+        output += result.stdout + result.stderr
+        if result.returncode != 0:
+            no_extension_tests = "npm ci --offline failed in Tools/CodeFormat/vscode (the packages are not in the npm cache)"
     if not CODEFORMAT_EXTENSION.is_dir():
         pass
     elif no_extension_tests:

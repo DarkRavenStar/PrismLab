@@ -23,6 +23,9 @@ cmake --build --preset msvc-release --target prismlab_scene_propagation_bench
 build/msvc/bin/Release/prismlab_scene_propagation_bench.exe [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
 ```
 
+`--workers` takes worker counts, and 0 is one of them: the job system then runs inline.
+Left out, it is `0,4,8`.
+
 ## Transform propagation (`UpdateTransforms`)
 
 - `full` = every row dirty.

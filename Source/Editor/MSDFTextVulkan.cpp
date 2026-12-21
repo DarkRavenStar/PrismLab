@@ -211,10 +211,20 @@ namespace
 			.pCommandBufferInfos = &commandSubmit,
 		};
 
-		const bool isSubmitted = vkQueueSubmit2(handles.m_GraphicsQueue, 1, &submit, fence) == VK_SUCCESS;
-		const bool isFinished =
-			isSubmitted &&
-			vkWaitForFences(handles.m_Device, 1, &fence, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS) == VK_SUCCESS;
+		const VkResult submitResult = vkQueueSubmit2(handles.m_GraphicsQueue, 1, &submit, fence);
+		const bool isSubmitted = submitResult == VK_SUCCESS;
+		const VkResult waitResult =
+			isSubmitted
+			? vkWaitForFences(handles.m_Device, 1, &fence, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS)
+			: submitResult;
+		const bool isFinished = waitResult == VK_SUCCESS;
+
+		if (waitResult == VK_ERROR_DEVICE_LOST)
+		{
+			// The creation fails; say why, not just "text failed". This function only logs: the next fence wait of the UI host
+			// (or the render device's own wait) is what marks the device lost for the recovery check.
+			CORE_LOG_ERROR("msdf text: the device was lost while the atlas was uploaded (VK_ERROR_DEVICE_LOST)");
+		}
 
 		if (isSubmitted && !isFinished)
 		{

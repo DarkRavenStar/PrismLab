@@ -66,6 +66,26 @@ TEST_CASE("MaterialTexturePacking")
 	rg::DestroyMaterialTable(materials);
 }
 
+TEST_CASE("OnlyMaterialsInUseDecideWhetherNormalMapsAreDrawn")
+{
+	rg::MaterialTable materials = rg::CreateMaterialTable(4);
+	CHECK(!rg::AnyMaterialHasNormalMap(materials));
+
+	// the free slots of the packed table read as texture 0: they must not count as a normal map
+	rg::MaterialRecord plain;
+	const rg::MaterialHandle first = rg::AddMaterial(materials, plain);
+	rg::MaterialRecord mapped;
+	mapped.m_NormalTexture = 0;
+	const rg::MaterialHandle second = rg::AddMaterial(materials, mapped);
+	CHECK(rg::AnyMaterialHasNormalMap(materials));
+
+	// the same slot without its normal map: nothing else is left
+	rg::SetMaterial(materials, second, plain);
+	CHECK(!rg::AnyMaterialHasNormalMap(materials));
+	CHECK(first.m_Index != second.m_Index);
+	rg::DestroyMaterialTable(materials);
+}
+
 TEST_CASE("LodValidationAndIntegerPacking")
 {
 	rg::MeshTable meshes = rg::CreateMeshTable(4);

@@ -47,9 +47,15 @@ Its field defaults are the measured best mixture (Chase-Lev, futex wake, lazy bi
 - `DefaultJobPolicy()` is the process-wide policy a `JobSystemDesc` reads for every field it does not name.
   `SetDefaultJobPolicy(policy)` changes it; call it before creating job systems and from one thread (it is a plain record, not an atomic).
 - `ParseJobPolicy(text, base, policy)` reads `"key=value,key=value"` over `base`.
-  Keys: `queue`, `wake`, `pfor`, `wait` (the names `JobQueueTypeName`, `JobWakeTypeName`, `ParallelForTypeName` and `JobWaitTypeName` return: `chase_lev`, `futex`, `lazy`, `help`) and the counts `blocking` and `background`.
+  Keys: `queue`, `wake`, `pfor`, `wait` (the names `JobQueueTypeName`, `JobWakeTypeName`, `ParallelForTypeName` and `JobWaitTypeName` return: `chase_lev`, `futex`, `lazy`, `help`) and the counts `blocking`, `background` and `backstop`.
   It returns `false` and leaves `policy` unchanged on an unknown key, an unknown or missing value, or a method this build does not have.
 - `DescribeJobPolicy(policy, buffer, capacity)` writes the same text back (`queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024`), for logs and test names.
+- `backstop` (`m_WakeBackstopMilliseconds`, 0 to 1000, default 0) bounds how long an idle worker sleeps.
+  With 0 an idle worker waits on the wake epoch with no timeout, which is what the measurements use.
+  Above 0 it sleeps on a mutex and a condition variable and wakes by itself after that many milliseconds, so a missed notification recovers within about that time (longer only if the thread is descheduled).
+  The submitting side notifies without taking the mutex, so a notification can still be missed; the timeout is what recovers it.
+  The `CONDITION_VARIABLE` benchmark variant keeps its own fixed 2 ms timeout whatever the backstop says.
+  `DescribeJobPolicy` names it (`,backstop=5`) only when it is above 0.
 - The environment variable `PRISMLAB_JOB_POLICY` holds such a text.
   The first `DefaultJobPolicy()` read applies it, so any test, tool or editor run can change a method with no rebuild: `PRISMLAB_JOB_POLICY=blocking=0 engine_jobs_stress_tests` (PowerShell: set `$env:PRISMLAB_JOB_POLICY` first).
   A text that does not parse is reported on stderr and ignored.
@@ -391,16 +397,16 @@ flowchart TD
     X --> D["counter - 1 with release order; Wait and IsCounterDone read zero with acquire"]
 ```
 
-1. `Submit` copies the lambda into the 40-byte payload of a 64-byte `Job` ([FillJob](../../Source/Jobs/JobSystem.h#L439)).
+1. `Submit` copies the lambda into the 40-byte payload of a 64-byte `Job` ([FillJob](../../Source/Jobs/JobSystem.h#L453)).
    Three `static_assert`s refuse a lambda that is too big, over-aligned or not trivially copyable, because queues move jobs with plain copies.
-2. [SubmitJob](../../Source/Jobs/JobSystem.cpp#L1192) adds one to the counter before the job is visible.
+2. [SubmitJob](../../Source/Jobs/JobSystem.cpp#L1250) adds one to the counter before the job is visible.
    Otherwise a fast thief could finish the job and drive the counter to zero while the submitter still has work to push.
    It then pushes on the queue that belongs to the calling thread: queue 0 for the creator, queue `i` for worker `i`, and one extra locked queue for any other thread (`OwnQueueIndex`).
    Submitting from the creator or a worker takes no lock.
-3. [WakeAfterPush](../../Source/Jobs/JobSystem.cpp#L1389) wakes a sleeping worker only if one is asleep (see "Sleeping and waking").
-4. A thread that wants work calls [TryPopJob](../../Source/Jobs/JobSystem.cpp#L1834): its own deque (newest first), then the overflow list, then a steal scan.
+3. [WakeAfterPush](../../Source/Jobs/JobSystem.cpp#L1447) wakes a sleeping worker only if one is asleep (see "Sleeping and waking").
+4. A thread that wants work calls [TryPopJob](../../Source/Jobs/JobSystem.cpp#L1917): its own deque (newest first), then the overflow list, then a steal scan.
    A worker that finds nothing there also tries the background lane, then goes idle.
-5. [RunJob](../../Source/Jobs/JobSystem.cpp#L1468) calls the function and [CompleteJobCounter](../../Source/Jobs/JobSystem.cpp#L1510) subtracts one with an acquire-release compare-and-swap.
+5. [RunJob](../../Source/Jobs/JobSystem.cpp#L1535) calls the function and [CompleteJobCounter](../../Source/Jobs/JobSystem.cpp#L1577) subtracts one with an acquire-release compare-and-swap.
    So everything the job wrote is visible to the thread that reads zero with `IsCounterDone` (acquire).
 
 Measured floor for this path ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#inline-mode)): 9.5 to 11.7 ns per job in inline mode, which is the job record and the call without any queue.
@@ -429,17 +435,17 @@ flowchart LR
   Thieves write `m_Top`, the owner writes `m_Bottom`, and one shared line would make every push pay for the thieves' traffic.
   The owner also keeps `m_OwnerTop`, its last reading of `m_Top`, to test for a full ring without touching the thieves' line on every push.
   `m_Top` only grows, so a stale value can only make the ring look fuller than it is.
-- **Push** ([ChaseLevPush](../../Source/Jobs/JobSystem.cpp#L409), owner only): write the slot words with relaxed stores, then publish with one release store of `m_Bottom`.
+- **Push** ([ChaseLevPush](../../Source/Jobs/JobSystem.cpp#L452), owner only): write the slot words with relaxed stores, then publish with one release store of `m_Bottom`.
   A batch is published with that one store.
   When the ring is full it queues what fits and returns the count, and the caller sends the rest to the overflow list.
-- **Pop** ([ChaseLevPop](../../Source/Jobs/JobSystem.cpp#L440), owner only, newest job first):
+- **Pop** ([ChaseLevPop](../../Source/Jobs/JobSystem.cpp#L483), owner only, newest job first):
   1. Return at once if the deque looks empty (two relaxed loads).
   2. Store `m_Bottom - 1` to claim the newest slot, then a full fence, then read `m_Top`.
      The fence orders "claim" before "look at the thieves".
      Either a thief sees the smaller `m_Bottom`, or the owner sees the thief's larger `m_Top`.
   3. If more than one job was left, no thief can reach this one: copy it out and return.
   4. If it was the last job, race the thieves for it with the same compare-and-swap on `m_Top` that they use, and leave the deque empty either way.
-- **Steal** ([ChaseLevSteal](../../Source/Jobs/JobSystem.cpp#L492), any other thread, oldest job first):
+- **Steal** ([ChaseLevSteal](../../Source/Jobs/JobSystem.cpp#L535), any other thread, oldest job first):
   1. Return `EMPTY` at once if the deque looks empty.
   2. Load `m_Top`, full fence, load `m_Bottom`.
   3. Copy the slot, then compare-and-swap `m_Top` from `top` to `top + 1`.
@@ -481,7 +487,7 @@ In `CHASE_LEV_DEQUE` mode that queue is a spin-locked ring of the same capacity 
 
 ### Sleeping and waking
 
-A worker runs [WorkerMain](../../Source/Jobs/JobSystem.cpp#L2217):
+A worker runs [WorkerMain](../../Source/Jobs/JobSystem.cpp#L2300):
 
 ```mermaid
 stateDiagram-v2
@@ -493,7 +499,7 @@ stateDiagram-v2
     Sleep --> Run: woken by a submit
 ```
 
-- **Poll.** [WaitForWork](../../Source/Jobs/JobSystem.cpp#L2289) calls `HasQueuedJobs` up to `WORKER_IDLE_POLL_COUNT` (256) times with a CPU pause between.
+- **Poll.** [WaitForWork](../../Source/Jobs/JobSystem.cpp#L2372) calls `HasQueuedJobs` up to `WORKER_IDLE_POLL_COUNT` (256) times with a CPU pause between.
   This keeps a worker awake across the short gap between two bursts, so a burst needs no wake-up call.
 - **Sleep.** With the default `WAIT_ON_ADDRESS` the worker counts itself in `m_SleeperCount`, reads the epoch `m_WakeCounter`, fences, checks the queues once more, and only then waits in `std::atomic::wait` on the epoch (a futex on Linux, `WaitOnAddress` on Windows).
   There is no mutex and no timeout.
@@ -512,7 +518,7 @@ A sleeper pays the wake-up latency of the operating system, which is the floor o
 
 ### Waiting
 
-`Wait(counter)` ([source](../../Source/Jobs/JobSystem.cpp#L1989)) is what makes nesting safe and keeps the caller useful:
+`Wait(counter)` ([source](../../Source/Jobs/JobSystem.cpp#L2072)) is what makes nesting safe and keeps the caller useful:
 
 1. With `SUSPEND_FIBER` it may park instead (see "Fiber wait").
 2. Otherwise it loops until `IsCounterDone`: pop and run any job from `TryPopJob`, even an unrelated one.
@@ -527,12 +533,12 @@ The price is the stack depth (see "Known limits") and, for a lock holder, the de
 
 ### ParallelFor: lazy binary splitting
 
-`ParallelFor(system, name, count, minimumItemsPerJob, fn)` runs `fn(begin, end, chunk)` once per chunk of `minimumItemsPerJob` items ([ParallelForErased](../../Source/Jobs/JobSystem.cpp#L2915)).
+`ParallelFor(system, name, count, minimumItemsPerJob, fn)` runs `fn(begin, end, chunk)` once per chunk of `minimumItemsPerJob` items ([ParallelForErased](../../Source/Jobs/JobSystem.cpp#L2998)).
 
 1. `minimumItemsPerJob` is clamped to `[1, count]`, and the chunk count is `ceil(count / minimumItemsPerJob)`.
    Chunk bounds are computed in 64 bits, so a huge `minimumItemsPerJob` cannot wrap.
 2. One chunk, inline mode or no system: run the chunks on the caller, in order.
-3. Otherwise the caller runs [RunRange](../../Source/Jobs/JobSystem.cpp#L3010) over all chunks and then calls `Wait` on a counter it keeps on its own stack.
+3. Otherwise the caller runs [RunRange](../../Source/Jobs/JobSystem.cpp#L3093) over all chunks and then calls `Wait` on a counter it keeps on its own stack.
 
 ```mermaid
 flowchart TD

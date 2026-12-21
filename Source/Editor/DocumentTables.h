@@ -49,6 +49,9 @@ namespace editor
 			, m_SocketHandles(core::StdAllocator<graph::SocketHandle>(allocator))
 			, m_LinkHandles(core::StdAllocator<graph::LinkHandle>(allocator))
 			, m_NodeTypes(core::StdAllocator<u32>(allocator))
+			, m_SocketToView(core::StdAllocator<u32>(allocator))
+			, m_OutputScratch(core::StdAllocator<graph::SocketHandle>(allocator))
+			, m_InputScratch(core::StdAllocator<graph::SocketHandle>(allocator))
 		{
 		}
 
@@ -71,6 +74,12 @@ namespace editor
 		core::StdVector<graph::SocketHandle> m_SocketHandles;
 		core::StdVector<graph::LinkHandle> m_LinkHandles;
 		core::StdVector<u32> m_NodeTypes;
+		// Scratch of the full rebuild (EnsureView), kept so a rebuild takes nothing from the heap once the capacities have
+		// settled: a material document rebuilds the view after every recompile, that is on every frame of a value drag.
+		core::StdVector<u32> m_SocketToView;
+		core::StdVector<graph::SocketHandle> m_OutputScratch;
+		core::StdVector<graph::SocketHandle> m_InputScratch;
+		std::vector<graph::LinkHandle> m_LinkScratch; // std::vector: graph::ListLinks fills it, like m_NodeHandles
 	};
 
 	// Lets the owner of the tables adjust the row the canvas sees (thumbnail, error flag) without touching the stored

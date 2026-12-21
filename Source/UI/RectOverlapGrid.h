@@ -64,9 +64,9 @@ namespace ui
 	// sort (count, prefix sum, place), so there are no per-cell allocations and no pointers to chase; nothing is allocated once
 	// the grid exists.
 	//
-	// A grid is a pruning step and never the answer: it is only ever asked for a superset of the items a test can hit. Whatever it
-	// cannot hold (more than UINT32_MAX cell entries, an index past HIT_ID_INDEX_MASK, a point outside the area) is left
-	// to the caller's brute-force test, so a hit test gives the same result with or without it.
+	// A grid is a pruning step and never the answer: it is only ever asked for a superset of the items a test can hit.
+	// Whatever it cannot hold (more than UINT32_MAX cell entries, an index past HIT_ID_INDEX_MASK, a point outside the area)
+	// is left to the caller's brute-force test, so a hit test gives the same result with or without it.
 	//
 	// Two layers share the retained entry vector: cards (node and frame ids, built together) and links (built when the first link
 	// test asks). Storage grows as needed and is reused across frames so dense graphs stay indexed instead of falling back to

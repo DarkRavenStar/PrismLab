@@ -149,6 +149,59 @@ TEST_CASE("BindlessVertexShadersReadTheViewProjectionFromPushConstants")
 	CHECK(forwardText.find("BINDLESS_FRAME_VIEW_PROJECTION_OFFSET") == std::string::npos);
 }
 
+// The tangent-less entries (used while no material has a normal map) carry no tangent: their input and output structs have no
+// tangent member, the vertex shaders never read one, and every entry of the family exists for the compile script.
+TEST_CASE("TangentlessBindlessEntriesCarryNoTangent")
+{
+	const std::string forwardText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
+	const std::string commonText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/BindlessCommon.hlsli");
+	REQUIRE(!forwardText.empty());
+	REQUIRE(!commonText.empty());
+
+	const char* const entries[] =
+	{
+		"VSBindlessHeapNoTangent vs",
+		"PSBindlessHeapNoTangent ps",
+		"VSBindlessAddressNoTangent vs",
+		"PSBindlessAddressNoTangent ps",
+	};
+
+	for (const char* entry : entries)
+	{
+		INFO(entry);
+		CHECK(forwardText.find(std::string("// shader: ") + entry + " vulkan1.3") != std::string::npos);
+	}
+
+	// the text of one struct between its braces (the name is not part of it: it says "NoTangent")
+	const auto structBody = [&](const char* name)
+	{
+		const size_t declaration = commonText.find(std::string("struct ") + name + "\n");
+		const size_t begin = commonText.find('{', declaration);
+		const size_t end = commonText.find("};", begin);
+
+		return declaration == std::string::npos || begin == std::string::npos || end == std::string::npos
+			? std::string()
+			: commonText.substr(begin, end - begin);
+	};
+
+	const std::string input = structBody("VertexInputNoTangent");
+	const std::string output = structBody("VertexOutputNoTangent");
+	REQUIRE(!input.empty());
+	REQUIRE(!output.empty());
+	CHECK(input.find("angent") == std::string::npos);
+	CHECK(output.find("angent") == std::string::npos);
+	CHECK(structBody("VertexInput").find("float4 tangent : TEXCOORD4;") != std::string::npos);
+	CHECK(structBody("VertexOutput").find("float4 worldTangent : TEXCOORD4;") != std::string::npos);
+
+	const size_t noTangentBegin = forwardText.find("VertexOutputNoTangent TransformVertexNoTangent");
+	const size_t noTangentEnd = forwardText.find("float4x4 PushedViewProjection()");
+	REQUIRE(noTangentBegin != std::string::npos);
+	REQUIRE(noTangentEnd > noTangentBegin);
+	const std::string noTangentVertex = forwardText.substr(noTangentBegin, noTangentEnd - noTangentBegin);
+	CHECK(noTangentVertex.find("input.tangent") == std::string::npos);
+	CHECK(noTangentVertex.find("worldTangent") == std::string::npos);
+}
+
 TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 {
 	reflect::Registry registry = reflect::MakeRegistry();

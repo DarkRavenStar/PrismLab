@@ -145,7 +145,8 @@ namespace
 	// An idle worker polls the queues this many times (cheap wake-up for bursts) before it sleeps.
 	constexpr u32 WORKER_IDLE_POLL_COUNT = 256;
 	// The sleep timeout bounds the cost of a missed notification (see SubmitJob); it is not the normal wake-up path.
-	// Only JobWakeType::CONDITION_VARIABLE sleeps with it; WAIT_ON_ADDRESS has no timeout (see WaitForWork).
+	// JobWakeType::CONDITION_VARIABLE sleeps with it; WAIT_ON_ADDRESS has no timeout unless a wake backstop is set, which
+	// moves the sleep onto the same mutex and condition variable with the backstop as its timeout (see SleepsOnFutex).
 	constexpr u32 WORKER_SLEEP_TIMEOUT_MILLISECONDS = 2;
 	// ParallelForType::ONE_JOB_PER_CHUNK_BATCHED: chunk jobs built on the stack per SubmitBatch call (64 records = 4 KB of stack).
 	constexpr u32 PARALLEL_FOR_BATCH_JOB_COUNT = 64;
@@ -155,6 +156,23 @@ namespace
 	// The benchmark-only methods (JOBS_ENABLE_VARIANTS) as questions about a system. Without the switch their enumerators do not
 	// exist, so each answers false and the branches that serve them are constant-false code the compiler drops; CreateJobSystem
 	// has already replaced any other value by the production method (see ProductionMethodOrRequested).
+	// True when idle workers wait on the wake epoch (futex) with no timeout: the default. A wake backstop above 0 puts them on
+	// the mutex and condition variable with a timeout instead, so no job nobody waits for stays queued past it.
+	inline bool SleepsOnFutex(const jobs::JobSystem& system)
+	{
+		return system.m_WakeType == jobs::JobWakeType::WAIT_ON_ADDRESS && system.m_WakeBackstopMilliseconds == 0;
+	}
+
+	// How long a sleeping worker waits on the condition variable. The wake backstop sets it for WAIT_ON_ADDRESS only:
+	// JobWakeType::CONDITION_VARIABLE keeps its own fixed timeout whatever the backstop says.
+	inline u32 SleepTimeoutMilliseconds(const jobs::JobSystem& system)
+	{
+		const bool hasBackstop =
+			system.m_WakeType == jobs::JobWakeType::WAIT_ON_ADDRESS && system.m_WakeBackstopMilliseconds != 0;
+
+		return hasBackstop ? system.m_WakeBackstopMilliseconds : WORKER_SLEEP_TIMEOUT_MILLISECONDS;
+	}
+
 	inline bool UsesSharedRing(const jobs::JobSystem& system)
 	{
 #if JOBS_ENABLE_VARIANTS
@@ -247,6 +265,31 @@ namespace
 	thread_local BlockingThreadSlot t_BlockingThreadSlot;
 	// Source of JobSystem::m_SystemId; 0 is never handed out, so an untouched slot matches no system.
 	std::atomic<u64> g_NextSystemId{ 1 };
+
+#if JOBS_ENABLE_VARIANTS
+	// Test hook (jobs::DropNextSleepNotifications): the sleep notifications still to be dropped, and how many were. Test builds
+	// only; a production build has neither the rows nor the check in WakeOneSleeper.
+	std::atomic<u32> g_SleepNotificationsToDrop{ 0 };
+	std::atomic<u32> g_SleepNotificationsDropped{ 0 };
+
+	// True when this notification is one the test asked to lose. Takes one from the count to drop.
+	bool ShouldDropSleepNotification()
+	{
+		u32 toDrop = g_SleepNotificationsToDrop.load(std::memory_order_relaxed);
+
+		while (toDrop != 0)
+		{
+			if (g_SleepNotificationsToDrop.compare_exchange_weak(toDrop, toDrop - 1, std::memory_order_relaxed))
+			{
+				g_SleepNotificationsDropped.fetch_add(1, std::memory_order_relaxed);
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+#endif
 	// Victim-choice state, per thread (not per system): a thread that is not a worker keeps one too, seeded on first use.
 	thread_local u32 t_RandomState = 0;
 	// A job submitted inside a region carries one bit, in the low bit of its counter pointer: the 64-byte record has no
@@ -660,6 +703,8 @@ namespace jobs
 	void CompleteJobCounter(jobs::Counter* counter);
 	// The oldest background job, if any.
 	bool TryPopBackgroundJob(jobs::JobSystem& system, jobs::Job& job);
+	// Counts one acquisition of the background lane's mutex (call it under the lock).
+	void CountBackgroundLock(BackgroundJobQueue& lane);
 	void RunBackgroundJob(jobs::JobSystem& system, jobs::Job& job);
 	// A worker with nothing else to run takes one, within the worker limit; false when none was run.
 	bool TryRunBackgroundJob(jobs::JobSystem& system);
@@ -765,6 +810,7 @@ namespace jobs
 		system.m_QueueType = ProductionMethodOrRequested(desc.m_QueueType, jobs::JobQueueType::CHASE_LEV_DEQUE);
 
 		system.m_WakeType = ProductionMethodOrRequested(desc.m_WakeType, jobs::JobWakeType::WAIT_ON_ADDRESS);
+		system.m_WakeBackstopMilliseconds = std::min(desc.m_WakeBackstopMilliseconds, jobs::MAXIMUM_WAKE_BACKSTOP_MILLISECONDS);
 
 		system.m_ParallelForType =
 			ProductionMethodOrRequested(desc.m_ParallelForType, jobs::ParallelForType::LAZY_BINARY_SPLITTING);
@@ -999,6 +1045,18 @@ namespace jobs
 		StartBlockingThreads(system);
 	}
 
+#if JOBS_ENABLE_VARIANTS
+	void DropNextSleepNotifications(u32 count)
+	{
+		g_SleepNotificationsDropped.store(0, std::memory_order_relaxed);
+		g_SleepNotificationsToDrop.store(count, std::memory_order_relaxed);
+	}
+
+	u32 DroppedSleepNotificationCount()
+	{
+		return g_SleepNotificationsDropped.load(std::memory_order_relaxed);
+	}
+#endif
 } // namespace jobs
 
 namespace
@@ -1008,7 +1066,7 @@ namespace
 	{
 		system.m_ShouldQuit.store(true);
 
-		if (system.m_WakeType == jobs::JobWakeType::WAIT_ON_ADDRESS)
+		if (SleepsOnFutex(system))
 		{
 			// seq_cst after the quit store: a sleeper whose epoch read sees this bump also sees m_Quit (WorkerMain).
 			system.m_WakeCounter.fetch_add(1);
@@ -1416,7 +1474,7 @@ namespace jobs
 			return;
 		}
 
-		if (system.m_WakeType == jobs::JobWakeType::WAIT_ON_ADDRESS)
+		if (SleepsOnFutex(system))
 		{
 			// release: a sleeper whose epoch read sees this bump also sees the job pushed before it.
 			system.m_WakeCounter.fetch_add(1, std::memory_order_release);
@@ -1424,6 +1482,15 @@ namespace jobs
 		}
 		else
 		{
+#if JOBS_ENABLE_VARIANTS
+			// Test hook: the notification is lost after the flag was set, as a missed wake would be. Only the condition variable
+			// path has a timeout to recover it, so only this branch can drop one.
+			if (ShouldDropSleepNotification())
+			{
+				return;
+			}
+#endif
+
 			system.m_SleepState->m_ConditionVariable.notify_one();
 		}
 	}
@@ -1636,6 +1703,7 @@ namespace jobs
 		bool wasQueued = false;
 		{
 			std::lock_guard<std::mutex> lock(lane.m_Mutex);
+			CountBackgroundLock(lane);
 			const u32 queuedCount = lane.m_QueuedCount.load(std::memory_order_relaxed);
 
 			if (queuedCount != lane.m_Capacity)
@@ -1663,10 +1731,25 @@ namespace jobs
 		return false;
 	}
 
+	// A plain load and store, not a locked add: the mutex already orders the writers.
+	void CountBackgroundLock(BackgroundJobQueue& lane)
+	{
+		lane.m_LockCount.store(lane.m_LockCount.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+	}
+
 	bool TryPopBackgroundJob(jobs::JobSystem& system, jobs::Job& job)
 	{
 		BackgroundJobQueue& lane = *system.m_BackgroundLane;
+
+		// A Wait whose counter still has a background job running (not queued) comes here on every spin: without this check
+		// each spin took the mutex only to find the lane empty. Only a filter: a job pushed after it is seen on the next turn.
+		if (lane.m_QueuedCount.load(std::memory_order_relaxed) == 0)
+		{
+			return false;
+		}
+
 		std::lock_guard<std::mutex> lock(lane.m_Mutex);
+		CountBackgroundLock(lane);
 		const u32 queuedCount = lane.m_QueuedCount.load(std::memory_order_relaxed);
 
 		if (queuedCount == 0)
@@ -2305,7 +2388,7 @@ namespace jobs
 			return false;
 		}
 
-		if (system.m_WakeType == jobs::JobWakeType::WAIT_ON_ADDRESS)
+		if (SleepsOnFutex(system))
 		{
 			// No mutex and no timeout: the epoch read before the queue check closes the gap a timeout would cover.
 			// The submitter pushes, fences, then reads m_SleeperCount and m_IsWakePending; we raise m_SleeperCount, clear
@@ -2359,7 +2442,7 @@ namespace jobs
 			system.m_SleepState->m_ConditionVariable.wait_for
 			(
 				lock,
-				std::chrono::milliseconds(WORKER_SLEEP_TIMEOUT_MILLISECONDS)
+				std::chrono::milliseconds(SleepTimeoutMilliseconds(system))
 			);
 		}
 
@@ -3070,6 +3153,7 @@ namespace jobs
 		if (system.m_BackgroundLane != nullptr)
 		{
 			total.m_BackgroundExecutedCount = system.m_BackgroundLane->m_ExecutedCount.load(std::memory_order_relaxed);
+			total.m_BackgroundLockCount = system.m_BackgroundLane->m_LockCount.load(std::memory_order_relaxed);
 
 			total.m_ExecutedCount += total.m_BackgroundExecutedCount;
 		}
@@ -3270,6 +3354,14 @@ namespace jobs
 			policy.m_BackgroundQueueCapacity
 		);
 
+		// the backstop is named only when it is on, so the default text stays as it was
+		const u32 length = static_cast<u32>(std::strlen(buffer));
+
+		if (policy.m_WakeBackstopMilliseconds != 0 && length < capacity)
+		{
+			std::snprintf(buffer + length, capacity - length, ",backstop=%u", policy.m_WakeBackstopMilliseconds);
+		}
+
 		return buffer;
 	}
 
@@ -3320,6 +3412,10 @@ namespace jobs
 			else if (key == "background" && ParseCount(value, count) && count <= MAXIMUM_LANE_QUEUE_CAPACITY)
 			{
 				result.m_BackgroundQueueCapacity = count;
+			}
+			else if (key == "backstop" && ParseCount(value, count) && count <= MAXIMUM_WAKE_BACKSTOP_MILLISECONDS)
+			{
+				result.m_WakeBackstopMilliseconds = count;
 			}
 			else
 			{

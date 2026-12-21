@@ -141,6 +141,59 @@ namespace
 	static_assert(offsetof(BindlessPushConstants, m_ViewProjection) == 48, "BindlessCommon.hlsli: after the six heap indices");
 	static_assert(sizeof(core::Mat4) == sizeof(BindlessPushConstants::m_ViewProjection));
 
+	// The bindless forward pipeline without the tangent (vertex layout of MakeForwardPipelineDesc: no attribute 4). Optional:
+	// when its blobs are missing, m_BindlessPipeline draws every frame.
+	void CreateBindlessNoTangentPipeline(render::Renderer& renderer, const render::ShaderBlobs& blobs, bool usesAddresses)
+	{
+		render::Device& device = *renderer.m_Device;
+		const std::vector<u8>& vertex =
+			usesAddresses ? blobs.m_BindlessAddressNoTangentVertexSpirv
+			: blobs.m_BindlessHeapNoTangentVertexSpirv;
+		const std::vector<u8>& fragment =
+			usesAddresses ? blobs.m_BindlessAddressNoTangentFragmentSpirv
+			: blobs.m_BindlessHeapNoTangentFragmentSpirv;
+
+		const bool hasBlobs = !vertex.empty() && !fragment.empty();
+
+		if (!hasBlobs)
+		{
+			CORE_LOG_WARNING("render: tangent-less bindless shaders not found; every frame draws with the tangent");
+
+			return;
+		}
+
+		render::ShaderDesc vertexDesc;
+		vertexDesc.m_DebugName = "ForwardBindlessNoTangent.VS";
+		vertexDesc.m_Stage = render::ShaderStage::VERTEX;
+		vertexDesc.m_EntryPoint = usesAddresses ? "VSBindlessAddressNoTangent" : "VSBindlessHeapNoTangent";
+		vertexDesc.m_Spirv = vertex.data();
+		vertexDesc.m_SpirvSize = static_cast<u32>(vertex.size());
+		renderer.m_BindlessNoTangentVertexShader = CreateShader(device, vertexDesc);
+
+		render::ShaderDesc fragmentDesc;
+		fragmentDesc.m_DebugName = "ForwardBindlessNoTangent.PS";
+		fragmentDesc.m_Stage = render::ShaderStage::FRAGMENT;
+		fragmentDesc.m_EntryPoint = usesAddresses ? "PSBindlessAddressNoTangent" : "PSBindlessHeapNoTangent";
+		fragmentDesc.m_Spirv = fragment.data();
+		fragmentDesc.m_SpirvSize = static_cast<u32>(fragment.size());
+		renderer.m_BindlessNoTangentFragmentShader = CreateShader(device, fragmentDesc);
+
+		render::GraphicsPipelineDesc pipeline = render::MakeBindlessNoTangentPipelineDesc
+		(
+			renderer.m_BindlessNoTangentVertexShader,
+			renderer.m_BindlessNoTangentFragmentShader
+		);
+
+		pipeline.m_DebugName = usesAddresses ? "ForwardBindlessAddressNoTangent" : "ForwardBindlessHeapNoTangent";
+		pipeline.m_SampleCount = renderer.m_SampleCount;
+		renderer.m_BindlessNoTangentPipeline = render::CreateGraphicsPipeline(device, pipeline);
+
+		if (core::IsNullHandle(renderer.m_BindlessNoTangentPipeline))
+		{
+			CORE_LOG_WARNING("render: tangent-less bindless pipeline not created; every frame draws with the tangent");
+		}
+	}
+
 	// Creates the bindless forward pipeline when the device has the tier and the blobs exist; the compat pipeline stays the
 	// fallback. Not an error when it is unavailable.
 	void CreateBindlessPipeline(render::Renderer& renderer, const render::ShaderBlobs& blobs)
@@ -192,6 +245,7 @@ namespace
 		pipeline.m_DebugName = usesAddresses ? "ForwardBindlessAddress" : "ForwardBindlessHeap";
 		pipeline.m_SampleCount = renderer.m_SampleCount;
 		renderer.m_BindlessPipeline = render::CreateGraphicsPipeline(device, pipeline);
+		CreateBindlessNoTangentPipeline(renderer, blobs, usesAddresses);
 		renderer.m_FrameData = CreateBuffer
 		(
 			device,
@@ -599,6 +653,8 @@ namespace
 		}
 
 		renderer.m_MaterialVersion = materials.m_Version;
+		// with the version: a frame abandoned above keeps the flag of the table the GPU holds
+		renderer.m_HasNormalMaps = render::AnyMaterialHasNormalMap(materials);
 
 		return true;
 	}
@@ -1061,11 +1117,8 @@ namespace
 		if (frame.m_UsesBindless)
 		{
 			// Bindless: one pipeline bind binds the heap; the tables are named by heap index or buffer address.
-			render::BindGraphicsPipeline
-			(
-				device,
-				frame.m_UsesBindlessEnvironment ? renderer.m_Environment.m_BindlessSurfacePipeline : renderer.m_BindlessPipeline
-			);
+			const bool usesEnvironment = frame.m_UsesBindlessEnvironment;
+			render::BindGraphicsPipeline(device, render::ChooseBindlessForwardPipeline(renderer, usesEnvironment));
 
 			BindlessPushConstants push;
 
@@ -1869,6 +1922,29 @@ namespace render
 			ReadShaderBlob(directory, "ForwardBindless.VSBindlessAddress.spv", blobs.m_BindlessAddressVertexSpirv);
 
 			ReadShaderBlob(directory, "ForwardBindless.PSBindlessAddress.spv", blobs.m_BindlessAddressFragmentSpirv);
+
+			ReadShaderBlob(directory, "ForwardBindless.VSBindlessHeapNoTangent.spv", blobs.m_BindlessHeapNoTangentVertexSpirv);
+
+			ReadShaderBlob
+			(
+				directory,
+				"ForwardBindless.PSBindlessHeapNoTangent.spv",
+				blobs.m_BindlessHeapNoTangentFragmentSpirv
+			);
+
+			ReadShaderBlob
+			(
+				directory,
+				"ForwardBindless.VSBindlessAddressNoTangent.spv",
+				blobs.m_BindlessAddressNoTangentVertexSpirv
+			);
+
+			ReadShaderBlob
+			(
+				directory,
+				"ForwardBindless.PSBindlessAddressNoTangent.spv",
+				blobs.m_BindlessAddressNoTangentFragmentSpirv
+			);
 		}
 
 		if (!ok)
@@ -1883,6 +1959,19 @@ namespace render
 		return ok;
 	}
 
+	GraphicsPipelineHandle ChooseBindlessForwardPipeline(const Renderer& renderer, bool usesEnvironment)
+	{
+		if (usesEnvironment)
+		{
+			return renderer.m_Environment.m_BindlessSurfacePipeline;
+		}
+
+		const bool canDrawWithoutTangents =
+			!renderer.m_HasNormalMaps && !core::IsNullHandle(renderer.m_BindlessNoTangentPipeline);
+
+		return canDrawWithoutTangents ? renderer.m_BindlessNoTangentPipeline : renderer.m_BindlessPipeline;
+	}
+
 	render::GraphicsPipelineDesc MakeBindlessForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader)
 	{
 		render::GraphicsPipelineDesc pipeline = MakeForwardPipelineDesc(vertexShader, fragmentShader);
@@ -1894,6 +1983,14 @@ namespace render
 			.m_Offset = offsetof(render::Vertex, m_Tangent),
 		};
 
+		pipeline.m_IsBindless = true;
+
+		return pipeline;
+	}
+
+	render::GraphicsPipelineDesc MakeBindlessNoTangentPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader)
+	{
+		render::GraphicsPipelineDesc pipeline = MakeForwardPipelineDesc(vertexShader, fragmentShader);
 		pipeline.m_IsBindless = true;
 
 		return pipeline;
@@ -2052,6 +2149,9 @@ namespace render
 			DestroyGraphicsPipeline(device, renderer.m_BindlessPipeline);
 			DestroyShader(device, renderer.m_BindlessVertexShader);
 			DestroyShader(device, renderer.m_BindlessFragmentShader);
+			DestroyGraphicsPipeline(device, renderer.m_BindlessNoTangentPipeline);
+			DestroyShader(device, renderer.m_BindlessNoTangentVertexShader);
+			DestroyShader(device, renderer.m_BindlessNoTangentFragmentShader);
 			DestroyBuffer(device, renderer.m_FrameData);
 			DestroyShader(device, renderer.m_VertexShader);
 			DestroyShader(device, renderer.m_FragmentShader);

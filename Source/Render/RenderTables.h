@@ -391,4 +391,8 @@ namespace render
 	// Packs the material slots in pool order up to the highest one in use (free slots stay zero), so that a material id is its
 	// pool index.
 	void PackMaterialsGPU(const MaterialTable& table, std::vector<MaterialGPU>& out);
+
+	// True when a material in use has a normal map. The free slots of the packed table read as texture 0, so only the pool
+	// says.
+	[[nodiscard]] bool AnyMaterialHasNormalMap(const MaterialTable& table);
 } // namespace render

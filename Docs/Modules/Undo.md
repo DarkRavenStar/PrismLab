@@ -230,7 +230,7 @@ The panel only draws the rows in view.
 - **[Source/Scene](Scene.md)**: `scene::SCENE_CHANGES`. What it records: node name, parent, local transform and visibility.
 - **the editor's graph document**: `editor::GRAPH_DOCUMENT_CHANGES`. What it records: node layout, socket values, frames, node settings.
 - **the editor's plain-array document**: `editor::MOCK_DOCUMENT_CHANGES`. What it records: its row tables (`RecordRowsDiff`).
-- **a settings struct**: `undo::OBJECT_FIELDS`. What it records: reflected fields. Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1265)).
+- **a settings struct**: `undo::OBJECT_FIELDS`. What it records: reflected fields. Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1267)).
 
 ## Limits
 

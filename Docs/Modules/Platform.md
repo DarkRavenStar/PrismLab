@@ -206,8 +206,8 @@ flowchart TD
 - Why spin at the end: a sleep can wake a millisecond or more late, and the due time is fixed by the display rate.
 - Why measure from the due time: a late wake-up of one frame then does not push every following frame later.
 
-With the frame limiter on, the editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2896-L2922)).
-Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1243-L1247)).
+With the frame limiter on, the editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2933-L2959)).
+Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1245-L1249)).
 
 
 - **Windows**: `QueryPerformanceCounter`. Sleep: high-resolution waitable timer (Windows 10 1803 and later), `Sleep` before that.

@@ -18,7 +18,13 @@
 // chunked variant) and the permutation, nothing else. The swap of the real flush is O(1) and left out so the input stays the
 // same for every run. The first flush, or one that grows the column, still allocates and is not measured here. Element sizes
 // 4, 16 and 64 bytes stand for the scene columns: u8 flags, u32 rows, slots and depths, the 40-byte local transform, the
-// 48-byte world matrix.
+// 48-byte world matrix; std::string stands for the names column, the one column whose move is not a plain copy.
+// Before every run, outside the timed region, the scratch is refilled with poison elements to the old row count (what the
+// swap hands the next flush: a column of the old size holding stale rows), and a column of strings is copied back from a
+// pristine one, because a move empties its source. A slot a variant leaves unwritten then shows as FAIL.
+// After the table, a "fill" line per row count and element size compares the zero-fill by assign(newCount, T{}) with
+// resize(newCount), which keeps the old elements and relies on the permutation writing every slot: the row map is a bijection
+// onto [0, newCount), so no slot is left stale. Both columns are the sequential variant.
 // Free functions over plain vectors; the only class used is jobs::JobSystem.
 
 #include <algorithm>
@@ -28,7 +34,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -50,6 +58,8 @@ namespace
 	constexpr f64 HALF = 0.5;
 	constexpr u32 SEED = 20261221;
 	constexpr u32 WORD_MULTIPLIER = 2654435761u; // spreads the row number over the 32-bit words of an element
+	constexpr u32 POISON_ROW = UINT32_MAX; // the row number of the element a scratch is filled with before a run
+	constexpr u32 SELFTEST_ROW_COUNT = 300;
 	constexpr u32 ANY_WORKER_COUNT = 0; // summary filter: every worker count
 	constexpr const char* USAGE =
 		"usage: prismlab_scene_permute_bench [--repeat N] [--sizes a,b] [--workers a,b] [--chunks a,b] | --selftest\n";
@@ -142,8 +152,17 @@ namespace
 		return TryGetSpeedUp(sequentialMs, chunkedMs, speedUp) && speedUp > WIN_SPEED_UP;
 	}
 
-	// An element whose every word depends on the row, so a wrong destination shows in the comparison.
+	// An element whose every word depends on the row, so a wrong destination shows in the comparison. A name is a short
+	// string, like the scene's ("Node 123456" fits the small-string buffer).
 	template <typename T>
+		requires std::is_same_v<T, std::string>
+	T MakeElement(u32 row)
+	{
+		return "Node " + std::to_string(row);
+	}
+
+	template <typename T>
+		requires(!std::is_same_v<T, std::string>)
 	T MakeElement(u32 row)
 	{
 		constexpr u32 WORD_COUNT = static_cast<u32>(sizeof(T) / sizeof(u32));
@@ -209,6 +228,22 @@ namespace
 		}
 	}
 
+	// PermuteSequential with out.resize(newCount) in place of the zero-fill: the elements the scratch already holds stay and
+	// every one of them is overwritten below, because the new rows of the survivors are exactly 0 .. newCount - 1.
+	template <typename T>
+	void PermuteSequentialResize(std::vector<T>& column, std::vector<T>& out, const std::vector<u32>& newRow, u32 newCount)
+	{
+		out.resize(newCount);
+
+		for (u32 row = 0; row < newRow.size(); ++row)
+		{
+			if (newRow[row] != scene::NO_ROW)
+			{
+				out[newRow[row]] = std::move(column[row]);
+			}
+		}
+	}
+
 	// The same moves in chunks of source rows on the job system, after the same zero-fill of the scratch. Destinations
 	// newRow[row] are unique, so chunks write disjoint slots of out.
 	template <typename T>
@@ -244,14 +279,11 @@ namespace
 		);
 	}
 
+	// Two columns of the same size hold the same elements: by bytes for a trivially copyable type, by == otherwise.
 	template <typename T>
-	bool IsSameColumn(const std::vector<T>& actual, const std::vector<T>& expected)
+		requires std::is_trivially_copyable_v<T>
+	bool HaveSameElements(const std::vector<T>& actual, const std::vector<T>& expected)
 	{
-		if (actual.size() != expected.size())
-		{
-			return false;
-		}
-
 		// Two empty columns are the same; memcmp on the data() of an empty vector (maybe null) is undefined.
 		if (actual.empty())
 		{
@@ -261,15 +293,42 @@ namespace
 		return std::memcmp(actual.data(), expected.data(), actual.size() * sizeof(T)) == 0;
 	}
 
+	template <typename T>
+		requires(!std::is_trivially_copyable_v<T>)
+	bool HaveSameElements(const std::vector<T>& actual, const std::vector<T>& expected)
+	{
+		return actual == expected;
+	}
+
+	template <typename T>
+	bool IsSameColumn(const std::vector<T>& actual, const std::vector<T>& expected)
+	{
+		if (actual.size() != expected.size())
+		{
+			return false;
+		}
+
+		return HaveSameElements(actual, expected);
+	}
+
 	// Median time of `permute` (a callable that writes the permuted column into `output`) after the warm-up runs; `output` is
-	// compared with `expected` outside the timed region and isSame turns false on the first difference.
-	template <typename T, typename Function>
-	f64 MeasurePermute(u32 repeat, const std::vector<T>& output, const std::vector<T>& expected, bool& isSame, Function permute)
+	// compared with `expected` outside the timed region and isSame turns false on the first difference. `prepare` runs before
+	// every run, outside the timed region.
+	template <typename T, typename Prepare, typename Function>
+	f64 MeasurePermute(
+		u32 repeat,
+		const std::vector<T>& output,
+		const std::vector<T>& expected,
+		bool& isSame,
+		Prepare prepare,
+		Function permute
+	)
 	{
 		std::vector<f64> samples;
 
 		for (u32 run = 0; run < WARM_UP_RUNS + repeat; ++run)
 		{
+			prepare();
 			const f64 start = NowMs();
 			permute();
 			const f64 elapsed = NowMs() - start;
@@ -304,7 +363,7 @@ namespace
 			std::vector<T> column(rowCount);
 			std::vector<T> expected(newCount);
 			std::vector<T> scratch; // the output column of the flush: allocated once here, reused by every run below
-			scratch.reserve(newCount);
+			scratch.reserve(rowCount);
 
 			for (u32 row = 0; row < rowCount; ++row)
 			{
@@ -316,6 +375,25 @@ namespace
 				expected[newRow] = MakeElement<T>(map.m_SurvivorRows[newRow]);
 			}
 
+			// A move empties its source, so the input of a non-trivial element is copied back before every run.
+			std::vector<T> pristine;
+
+			if constexpr (!std::is_trivially_copyable_v<T>)
+			{
+				pristine = column;
+			}
+
+			const T poison = MakeElement<T>(POISON_ROW);
+			auto prepare = [&]()
+			{
+				if constexpr (!std::is_trivially_copyable_v<T>)
+				{
+					column = pristine;
+				}
+
+				scratch.assign(rowCount, poison);
+			};
+
 			bool isSequentialSame = true;
 			const f64 sequentialMs = MeasurePermute
 			(
@@ -323,9 +401,24 @@ namespace
 				scratch,
 				expected,
 				isSequentialSame,
+				prepare,
 				[&]()
 				{
 					PermuteSequential(column, scratch, map.m_NewRow, newCount);
+				}
+			);
+
+			bool isResizeSame = true;
+			const f64 resizeMs = MeasurePermute
+			(
+				options.m_Repeat,
+				scratch,
+				expected,
+				isResizeSame,
+				prepare,
+				[&]()
+				{
+					PermuteSequentialResize(column, scratch, map.m_NewRow, newCount);
 				}
 			);
 
@@ -344,6 +437,7 @@ namespace
 						scratch,
 						expected,
 						isSame,
+						prepare,
 						[&]()
 						{
 							PermuteChunked(column, scratch, map.m_NewRow, newCount, jobSystem, rowsPerChunk);
@@ -377,6 +471,32 @@ namespace
 				std::printf(" %s\n", isSame ? "same" : "FAIL");
 				hasWrongResult = hasWrongResult || !isSame;
 			}
+
+			// the sequential zero-fill by assign against resize, over the same poisoned scratch
+			char fillRatioText[SPEED_UP_TEXT_SIZE];
+			f64 fillRatio = 0.0;
+
+			if (TryGetSpeedUp(sequentialMs, resizeMs, fillRatio))
+			{
+				std::snprintf(fillRatioText, sizeof(fillRatioText), "%.2fx", fillRatio);
+			}
+			else
+			{
+				std::snprintf(fillRatioText, sizeof(fillRatioText), "n/a");
+			}
+
+			std::printf
+			(
+				"fill %9u rows %5u bytes: assign %10.4f ms, resize %10.4f ms, assign over resize %7s %s\n",
+				rowCount,
+				elementBytes,
+				sequentialMs,
+				resizeMs,
+				fillRatioText,
+				isResizeSame ? "same" : "FAIL"
+			);
+
+			hasWrongResult = hasWrongResult || !isResizeSame;
 		}
 
 		return hasWrongResult;
@@ -448,7 +568,7 @@ namespace
 	void PrintSummary(const std::vector<Measurement>& results, const Options& options)
 	{
 		std::printf("\nSmallest row count where chunked beats sequential by more than 10 percent (best chunk size):\n");
-		const u32 elementSizes[] = { sizeof(u32), sizeof(Element16), sizeof(Element64) };
+		const u32 elementSizes[] = { sizeof(u32), sizeof(Element16), sizeof(Element64), sizeof(std::string) };
 
 		for (u32 elementBytes : elementSizes)
 		{
@@ -534,6 +654,50 @@ namespace
 		}
 	}
 
+	// Runs both sequential fills over a poisoned scratch of the old size, in a new size smaller and in one larger than the
+	// scratch, and checks that each writes exactly the expected column: the resize variant relies on every slot being written.
+	template <typename T>
+	void CheckFillVariants(u32& failureCount)
+	{
+		const RowMap map = MakeRowMap(SELFTEST_ROW_COUNT);
+		const u32 newCount = static_cast<u32>(map.m_SurvivorRows.size());
+		std::vector<T> input(SELFTEST_ROW_COUNT);
+		std::vector<T> expected(newCount);
+
+		for (u32 row = 0; row < SELFTEST_ROW_COUNT; ++row)
+		{
+			input[row] = MakeElement<T>(row);
+		}
+
+		for (u32 newRow = 0; newRow < newCount; ++newRow)
+		{
+			expected[newRow] = MakeElement<T>(map.m_SurvivorRows[newRow]);
+		}
+
+		Expect
+		(
+			newCount > 0 && newCount < SELFTEST_ROW_COUNT,
+			"the self-test row map deletes some rows and keeps some",
+			failureCount
+		);
+
+		const T poison = MakeElement<T>(POISON_ROW);
+		const u32 scratchSizes[] = { SELFTEST_ROW_COUNT, newCount / 2, SELFTEST_ROW_COUNT * 2 };
+
+		for (u32 scratchSize : scratchSizes)
+		{
+			std::vector<T> column = input;
+			std::vector<T> scratch(scratchSize, poison);
+			PermuteSequential(column, scratch, map.m_NewRow, newCount);
+			Expect(IsSameColumn(scratch, expected), "the assign fill writes the expected column", failureCount);
+
+			column = input;
+			scratch.assign(scratchSize, poison);
+			PermuteSequentialResize(column, scratch, map.m_NewRow, newCount);
+			Expect(IsSameColumn(scratch, expected), "the resize fill writes every slot of a poisoned scratch", failureCount);
+		}
+	}
+
 	// Checks the helpers above without running a benchmark; returns the exit code of main.
 	int RunSelfTest()
 	{
@@ -595,6 +759,33 @@ namespace
 		Expect(HasMeasurableTime(measuredLoss, CHECKED_BYTES, ANY_WORKER_COUNT), "a measured loss is measurable", failureCount);
 		Expect(!HasMeasurableTime(measuredLoss, OTHER_BYTES, ANY_WORKER_COUNT), "another size has no data", failureCount);
 		Expect(SmallestWinningRows(measuredLoss, CHECKED_BYTES, CHECKED_WORKER_COUNT) == 0, "a loss is no win", failureCount);
+
+		Expect
+		(
+			IsSameColumn(std::vector<std::string>{ "a" }, std::vector<std::string>{ "a" }),
+			"equal names are the same",
+			failureCount
+		);
+
+		Expect
+		(
+			!IsSameColumn(std::vector<std::string>{ "a" }, std::vector<std::string>{ "b" }),
+			"other names differ",
+			failureCount
+		);
+
+		Expect(MakeElement<std::string>(1) != MakeElement<std::string>(2), "two rows make two names", failureCount);
+		Expect
+		(
+			MakeElement<std::string>(POISON_ROW) != MakeElement<std::string>(0),
+			"the poison name is no row's name",
+			failureCount
+		);
+
+		Expect(MakeElement<u32>(POISON_ROW) != MakeElement<u32>(0), "the poison word is no row's word", failureCount);
+		CheckFillVariants<u32>(failureCount);
+		CheckFillVariants<Element64>(failureCount);
+		CheckFillVariants<std::string>(failureCount);
 
 		std::printf("selftest: %s\n", failureCount == 0 ? "ok" : "FAILED");
 
@@ -721,6 +912,7 @@ int main(int argc, char** argv)
 	hasWrongResult = RunElementSize<u32>(options, jobSystems, results) || hasWrongResult;
 	hasWrongResult = RunElementSize<Element16>(options, jobSystems, results) || hasWrongResult;
 	hasWrongResult = RunElementSize<Element64>(options, jobSystems, results) || hasWrongResult;
+	hasWrongResult = RunElementSize<std::string>(options, jobSystems, results) || hasWrongResult;
 	PrintSummary(results, options);
 
 	if (hasWrongResult)

@@ -18,12 +18,47 @@
 #include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Editor/RetiredDescriptorAge.h"
+#include "Editor/VulkanDeviceLoss.h"
 
 namespace
 {
 
 	constexpr u32 IMGUI_DESCRIPTOR_POOL_SIZE = 64;
 	constexpr u64 FENCE_TIMEOUT_NANOSECONDS = ~0ull;
+
+	static_assert(editor::VULKAN_RESULT_SUCCESS == VK_SUCCESS);
+	static_assert(editor::VULKAN_RESULT_DEVICE_LOST == VK_ERROR_DEVICE_LOST);
+
+	i32 CallWaitForFence(void* device, const void* fence)
+	{
+		return vkWaitForFences
+		(
+			static_cast<VkDevice>(device),
+			1,
+			static_cast<const VkFence*>(fence),
+			VK_TRUE,
+			FENCE_TIMEOUT_NANOSECONDS
+		);
+	}
+
+	i32 CallWaitForDeviceIdle(void* device)
+	{
+		return vkDeviceWaitIdle(static_cast<VkDevice>(device));
+	}
+
+	// The waits of the host: the real Vulkan calls (tests give the rules in VulkanDeviceLoss.h their own row).
+	constexpr editor::VulkanWaitCalls REAL_WAIT_CALLS =
+	{
+		.m_WaitForFence = CallWaitForFence,
+		.m_WaitForDeviceIdle = CallWaitForDeviceIdle,
+	};
+
+	// Waits for the device to go idle before sets, frames or a swapchain are freed. True when that is safe now: the device went
+	// idle, or it is lost. A wait that failed for another reason (out of memory) leaves the GPU possibly still reading.
+	bool WaitForHostIdleBeforeFreeing(editor::VulkanUIHost& host)
+	{
+		return editor::WaitForIdleBeforeFreeing(REAL_WAIT_CALLS, host.m_Handles.m_Device, host.m_IsDeviceLost);
+	}
 
 	PFN_vkVoidFunction LoadVulkanFunction(const char* functionName, void* userData)
 	{
@@ -184,12 +219,11 @@ namespace
 			return;
 		}
 
-		const bool isWaitingForDevice = editor::ShouldWaitForRetiredDescriptors(host.m_RetiredDescriptors.size(), isFullFlush);
-
-		if (isWaitingForDevice && host.m_Handles.m_Device != VK_NULL_HANDLE)
+		const bool hasDevice = host.m_Handles.m_Device != VK_NULL_HANDLE;
+		const auto waitForIdle = [&host]()
 		{
-			vkDeviceWaitIdle(host.m_Handles.m_Device);
-		}
+			return WaitForHostIdleBeforeFreeing(host);
+		};
 
 		const auto removeRetiredTexture = [](const editor::VulkanRetiredDescriptor& retired)
 		{
@@ -199,17 +233,20 @@ namespace
 			}
 		};
 
-		editor::FreeRetiredDescriptors
+		// a failed idle wait keeps every set: the GPU may still read them
+		const bool isFreedAfterWait = editor::FlushRetiredDescriptorSets
 		(
 			host.m_RetiredDescriptors,
 			host.m_SubmitCount,
 			editor::VULKAN_UI_FRAMES_IN_FLIGHT,
-			isWaitingForDevice,
+			isFullFlush,
+			hasDevice,
+			waitForIdle,
 			removeRetiredTexture
 		);
 
 		// the views the descriptors pointed at (queued for destruction when the picture was replaced) go once the device is idle
-		if (isWaitingForDevice)
+		if (isFreedAfterWait)
 		{
 			FinishAllExternalFrames(host);
 		}
@@ -545,7 +582,11 @@ namespace
 			return false;
 		}
 
-		vkDeviceWaitIdle(host.m_Handles.m_Device);
+		if (!WaitForHostIdleBeforeFreeing(host))
+		{
+			return false;
+		}
+
 		const editor::SurfaceRotation previousRotation = host.m_PreRotation.m_Rotation;
 		editor::DestroyVulkanPreRotation(host.m_PreRotation, host.m_Handles);
 		const VkSurfaceFormatKHR surfaceFormat = PickSurfaceFormat(physicalDevice, surface);
@@ -1256,7 +1297,7 @@ namespace
 		if (result != VK_SUCCESS)
 		{
 			CORE_LOG_ERROR("vulkan ui: vkQueueSubmit2 failed (%d)", static_cast<int>(result));
-			host.m_IsDeviceLost = result == VK_ERROR_DEVICE_LOST;
+			host.m_IsDeviceLost = host.m_IsDeviceLost || result == VK_ERROR_DEVICE_LOST;
 
 			return false;
 		}
@@ -1268,7 +1309,7 @@ namespace
 	// back, with the
 	// device idle afterwards (a screenshot is one picture, not a stream).
 	bool CopyColorImageToBuffer(
-		const editor::VulkanUIHost& host,
+		editor::VulkanUIHost& host,
 		VkImage sourceImage,
 		VkExtent2D extent,
 		VkBuffer stagingBuffer,
@@ -1323,22 +1364,14 @@ namespace
 		}
 
 		// A failed wait (a lost device) leaves the buffer unwritten: the caller must not save it as a picture.
-		return vkDeviceWaitIdle(device) == VK_SUCCESS;
+		return editor::WaitForDeviceIdleNotingLoss(REAL_WAIT_CALLS, host.m_Handles.m_Device, host.m_IsDeviceLost);
 	}
 
 	// Waits for the fence of a frame slot. False when the wait failed; a lost device is recorded on the host, so the editor
 	// host recreates it and does not skip every frame from here on.
 	bool WaitForFrameSlot(editor::VulkanUIHost& host, const editor::VulkanUIFrameSlot& slot)
 	{
-		const VkDevice device = host.m_Handles.m_Device;
-		const VkResult result = vkWaitForFences(device, 1, &slot.m_InFlight, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS);
-
-		if (result == VK_ERROR_DEVICE_LOST)
-		{
-			host.m_IsDeviceLost = true;
-		}
-
-		return result == VK_SUCCESS;
+		return editor::WaitForFenceNotingLoss(REAL_WAIT_CALLS, host.m_Handles.m_Device, &slot.m_InFlight, host.m_IsDeviceLost);
 	}
 
 	// The copy in `readback` as an upright RGB PNG, through the same conversion as the frame sequence's pictures.
@@ -1621,7 +1654,9 @@ namespace editor
 
 	void PresentVulkanUIFrame(editor::VulkanUIHost& host)
 	{
-		if (!host.m_IsReady || !host.m_HasAcquiredImage)
+		const bool canPresent = editor::CanPresentUIFrame(host.m_IsReady, host.m_HasAcquiredImage, host.m_IsDeviceLost);
+
+		if (!canPresent)
 		{
 			return;
 		}
@@ -1653,7 +1688,7 @@ namespace editor
 		else if (presentResult != VK_SUCCESS)
 		{
 			CORE_LOG_ERROR("vulkan ui: vkQueuePresentKHR failed (%d)", static_cast<int>(presentResult));
-			host.m_IsDeviceLost = presentResult == VK_ERROR_DEVICE_LOST;
+			host.m_IsDeviceLost = host.m_IsDeviceLost || presentResult == VK_ERROR_DEVICE_LOST;
 		}
 	}
 
@@ -1754,7 +1789,12 @@ namespace editor
 		const VkDeviceSize byteSize =
 			static_cast<VkDeviceSize>(extent.width) * extent.height * editor::CAPTURED_BYTES_PER_PIXEL;
 
-		vkDeviceWaitIdle(device);
+		if (!WaitForHostIdleBeforeFreeing(host))
+		{
+			CORE_LOG_ERROR("vulkan ui: the device did not go idle, no screenshot is taken");
+
+			return false;
+		}
 
 		editor::VulkanFrameReadback readback;
 		VkCommandPool copyPool = VK_NULL_HANDLE;
@@ -1809,7 +1849,13 @@ namespace editor
 			return;
 		}
 
-		vkDeviceWaitIdle(host.m_Handles.m_Device);
+		if (!WaitForHostIdleBeforeFreeing(host))
+		{
+			CORE_LOG_ERROR("vulkan ui: the device did not go idle, the swapchain and the surface stay");
+
+			return;
+		}
+
 		FinishAllExternalFrames(host);
 		DestroySwapchain(host);
 		render::ReleaseVulkanPresentationSurface(*host.m_RenderDevice);
@@ -1879,12 +1925,13 @@ namespace editor
 	{
 		if (slot.m_DescriptorSet != VK_NULL_HANDLE && host.m_IsImGuiVulkanInitialized)
 		{
-			if (host.m_Handles.m_Device != VK_NULL_HANDLE)
-			{
-				vkDeviceWaitIdle(host.m_Handles.m_Device);
-			}
+			// A failed idle wait leaves the set alive (a leaked set) instead of freeing one the GPU may still read.
+			const bool isSafeToFree = host.m_Handles.m_Device == VK_NULL_HANDLE || WaitForHostIdleBeforeFreeing(host);
 
-			ImGui_ImplVulkan_RemoveTexture(slot.m_DescriptorSet);
+			if (isSafeToFree)
+			{
+				ImGui_ImplVulkan_RemoveTexture(slot.m_DescriptorSet);
+			}
 		}
 
 		slot = editor::VulkanPanelTexture{};
