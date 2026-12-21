@@ -487,8 +487,7 @@ TEST_CASE("LogShowsTheLinesOfWhatTheEditorDid")
 }
 
 // A text with line breaks (a shader failure) must take one row of the Log, or the clipper's row height is wrong: the row shows
-// the first line and a hint, the whole text is only the tooltip. The old row drew the whole text, so its later lines were
-// drawn too.
+// the first line and a hint, the whole text is only the tooltip.
 TEST_CASE("LogDrawsOnlyTheFirstLineOfAMultiLineEntryAndHintsTheRest")
 {
 	const HeadlessUI headless;

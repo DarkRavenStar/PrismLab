@@ -1,5 +1,5 @@
 // Source/Render/Tests/ViewerDrawSortParityTests.cpp
-// The viewer's radix sorts give exactly the order of the comparison sorts they replaced:
+// The viewer's radix sorts give exactly the order of a comparison sort:
 //   * SortFrontToBack / SortBackToFront against std::stable_sort by squared distance, with ties, zero, infinite and denormal
 //     distances, on both sides of the insertion-sort cut-over;
 //   * the NaN policy: every NaN distance (either sign, any payload) ties beyond +infinity, last nearest first and first

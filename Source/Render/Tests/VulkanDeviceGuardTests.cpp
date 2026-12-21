@@ -1,4 +1,4 @@
-// Source/Render/Tests/VulkanDeviceFindingsTests.cpp
+// Source/Render/Tests/VulkanDeviceGuardTests.cpp
 // Host-free tests of physical device rejection formatting and SDL GPU open-pass upload guards.
 // No GPU device or window is created.
 

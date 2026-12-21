@@ -35,7 +35,7 @@ Key features:
 - Layout checks:
   the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
 - Speed, measured in process on one machine:
-  2.6 ms warm and 18.8 ms cold over the 64 files of the repository on 2026-11-01, and about 175 to 182 ms warm for 2000 synthetic headers on 2026-12-18 ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
+  2.6 ms warm and 18.8 ms cold over the 64 files of the repository, and about 175 to 182 ms warm for 2000 synthetic headers ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
 
 By hand, for example to check that generated files are up to date:
 
@@ -62,7 +62,7 @@ Read: [Metagen/README.md](Metagen/README.md) (tags, every option, how to add a g
 
 A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` copies its program into `Tools/bin/` (`codeformat.exe`, `prismlab_lint.exe`); `Toolchains.py host-metagen` puts `metagen.exe` there.
 `python -I Tools/Toolchains.py build-tools` (the VS Code and Zed task "prismlab: build tools") builds all three, each only when a source is newer than its copy.
-`Source/Reflect/Cmake/MetagenTool.cmake` uses the `metagen` copy for a build without tests when the copy is newer than `Tools/Metagen/Src`, `Tools/Metagen/CMakeLists.txt` and `Tools/Common`; otherwise the prismlab build compiles metagen as before.
+`Source/Reflect/Cmake/MetagenTool.cmake` uses the `metagen` copy for a build without tests when the copy is newer than `Tools/Metagen/Src`, `Tools/Metagen/CMakeLists.txt` and `Tools/Common`; otherwise the prismlab build compiles metagen itself.
 Each tool keeps its own CMake project (`Tools/CodeFormat/Formatter`, `Tools/Lint`, `Tools/Metagen`), so none of them is a target of the prismlab build that a clean would delete.
 The folder is git-ignored and sits outside every `build/` folder, so deleting `build/` (or `Tools/*/build/`) keeps the tools.
 [Format.py](../Tools/Format.py) looks in `Tools/bin/` first and uses a copy there only when it is newer than its sources; otherwise it falls back to the build folders. [Lint.py](../Tools/Lint.py) uses the copy only when it is newer than its sources; otherwise it builds `prismlab_lint` (Release) with CMake first.
@@ -100,7 +100,7 @@ Differences fail the check by default; `--no-enforce-format` reports them as war
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
 The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`, and a copy in [Tools/bin](#toolsbin-the-built-tools); neither is on `PATH`, so call it by path or add the folder to `PATH`.
 `codeformat --server` keeps one process alive for editors.
-The folder [Tools/Style](../Tools/Style) holds the coding standard and formatter fixtures.
+The folder [Tools/Style](../Tools/Style) holds the formatter test fixtures and the four-space style configuration.
 Read: [CodeFormat/Formatter.md](CodeFormat/Formatter.md) and [the style options](CodeFormat/README.md#style-options-of-this-repository).
 
 ## The VS Code extension

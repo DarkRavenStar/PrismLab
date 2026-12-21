@@ -1,15 +1,14 @@
-# .clang-format -- the automatic part of the PrismLab / kit code style (prismlab/docs/style/README.md).
-# Source of truth: the .clang-format at the repository root of prismlab; kit keeps a copy.
-# Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (Tools/codeformat) for what clang-format cannot do.
-# Every option names the S item it serves; Docs/CodeFormat/README.md lists them.
+# .clang-format -- the automatic part of the PrismLab code style (Docs/Style/README.md).
+# Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (Tools/CodeFormat) for what clang-format cannot do.
+# Docs/CodeFormat/README.md lists what each option does.
 BasedOnStyle: Microsoft
 Language: Cpp
 Standard: c++20
 
-# indentation: 4 spaces. column limit: 120.
+# Indentation: 4 spaces; column limit: 120.
 IndentWidth: 4
 TabWidth: 4
-UseTab: Never  # R8 shows a tab on continuation lines; that needs AlignWithSpaces (and tab indentation), not decided for PrismLab
+UseTab: Never  # tabs on continuation lines would need AlignWithSpaces
 ContinuationIndentWidth: 4
 ColumnLimit: 120
 LineEnding: DeriveLF
@@ -17,7 +16,7 @@ InsertNewlineAtEOF: true
 MaxEmptyLinesToKeep: 1
 KeepEmptyLinesAtTheStartOfBlocks: false
 
-# braces: Allman everywhere, lambdas included.
+# Braces: Allman everywhere, lambdas included.
 BreakBeforeBraces: Custom
 BraceWrapping:
   AfterCaseLabel: true
@@ -40,7 +39,7 @@ BraceWrapping:
 InsertBraces: true
 SeparateDefinitionBlocks: Always
 
-# short functions: both styles are allowed, but clang-format cannot leave an existing one-liner alone
+# Short functions: both styles are allowed, but clang-format cannot leave an existing one-liner alone
 # (it joins or splits by option), so the fallback is "never": every body gets its own lines.
 AllowShortFunctionsOnASingleLine: None
 AllowShortBlocksOnASingleLine: Never
@@ -50,7 +49,7 @@ AllowShortLambdasOnASingleLine: None
 AllowShortCaseLabelsOnASingleLine: false
 AllowShortEnumsOnASingleLine: false
 
-# long calls: interim layout `name(` / one argument per line / `)` alone (codeformat moves `(` for the preferred form).
+# Long calls: interim layout `name(` / one argument per line / `)` alone (codeformat moves `(` for the preferred form).
 AlignAfterOpenBracket: BlockIndent
 BinPackArguments: false
 BinPackParameters: false
@@ -61,11 +60,11 @@ BreakBeforeBinaryOperators: NonAssignment
 AlignOperands: Align
 AlignEscapedNewlines: Left
 
-# enum layout (one value per line) is AllowShortEnumsOnASingleLine above; braces spacing: `{ 1, 2, 3 }`.
+# Enum layout (one value per line) is AllowShortEnumsOnASingleLine above; braces spacing: `{ 1, 2, 3 }`.
 Cpp11BracedListStyle: false
 BracedInitializerIndentWidth: 4
 
-# struct fields are not column-aligned.
+# Struct fields are not column-aligned.
 AlignConsecutiveAssignments: None
 AlignConsecutiveDeclarations: None
 AlignConsecutiveMacros: None
@@ -78,12 +77,12 @@ AlignTrailingComments:
   Kind: Leave
 SpacesBeforeTrailingComments: 2
 
-# leading-comma constructor initializers.
+# Leading-comma constructor initializers.
 BreakConstructorInitializers: BeforeComma
 PackConstructorInitializers: Never
 BreakInheritanceList: BeforeColon
 
-# pointers: `T* p`, `T& r`.
+# Pointers: `T* p`, `T& r`.
 PointerAlignment: Left
 ReferenceAlignment: Pointer
 DerivePointerAlignment: false

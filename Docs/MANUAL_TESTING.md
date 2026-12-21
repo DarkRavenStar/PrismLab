@@ -129,7 +129,6 @@ If the `test` step fails, `build/check-logs/window-test.log` names the failing t
 `--compilers all` runs the same for every compiler and takes much longer; the time depends on the machine (not measured here).
 A build can fail to link while a test program from an earlier run is still running (Windows locks the file).
 Check with `tasklist`, end that process and run again.
-End that process and run again.
 
 ## 4. The editor, each scene
 
@@ -339,7 +338,7 @@ Pictures:
 - [android_showcase_touch.png](Screenshots/android_showcase_touch.png) is the view after the pinch and drag.
   It shows 165 percent, and the zoom comes from SDL's own pinch event.
 
-Both Android pictures come from an earlier build, so their compile chip and panels differ from what the program shows now.
+The pictures may differ in small details from the current build.
 
 The log is `build/android-logs/logcat-x86_64.txt`.
 arm64: `python -I Tools/Android.py run --abi arm64-v8a --touch` runs the arm64 APK on an emulator image that translates arm64, such as the API 36 x86_64 image with Google APIs.
@@ -354,7 +353,7 @@ wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build
 
 Expect two PASS rows, because tests and smoke run in Linux.
 Then expect `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`.
-[linux_showcase.png](Screenshots/linux_showcase.png) is this scene rendered by an earlier Linux build, so its compile chip, tabs and left side differ from what the program shows now.
+[linux_showcase.png](Screenshots/linux_showcase.png) is this scene rendered on Linux; it may differ in small details from the current build.
 The `pbr` scene rendered in WSL is [linux_pbr.png](Screenshots/linux_pbr.png).
 `python -I Tools/SceneScreenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 
@@ -504,7 +503,7 @@ By hand, with a window (check by eye).
 6. Minimize the editor with unsaved changes and close it from the taskbar:
    the window comes back with the popup.
 7. Scripted runs never ask:
-   `--smoke`, `--screenshot`, `--selftest` and `--demo` exit as before.
+   `--smoke`, `--screenshot`, `--selftest` and `--demo` exit without asking.
 8. Change only the Outliner scene (press Add) and close the window:
    the popup names the Outliner scene and the file Save writes it to, and Save writes it and closes the editor.
    File > New: Empty does not ask about the scene, because it keeps it.

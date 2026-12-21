@@ -74,7 +74,7 @@ namespace editor
 
 			if (!gpu.m_IsReady && gpu.m_ExternalSDLGPUDevice != nullptr)
 			{
-				// The renderer's device cannot take the shaders: a device of its own, and the panels read back as before.
+				// Adopting the renderer's device failed: the editor tries a device of its own and reads the panels back.
 				CORE_LOG_INFO("editor gpu: the SDL renderer's GPU device was not adopted; using a device of its own");
 
 				gpu.m_ExternalSDLGPUDevice = nullptr;

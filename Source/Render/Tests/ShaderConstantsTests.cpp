@@ -140,8 +140,7 @@ TEST_CASE("PBRShaderGuardsItsDegenerateDirectionsAndTheExitPointBehindTheCamera"
 }
 
 // The thickness of a transmissive model is turned into world units by the cube root of the absolute determinant of the instance
-// matrix (the geometric mean of its three axis scales), not by the length of the x axis alone (an instance scaled differently
-// along its axes gave a wrong refraction).
+// matrix (the geometric mean of its three axis scales), not by the length of the x axis alone.
 TEST_CASE("PBRThicknessScaleUsesAllThreeInstanceAxes")
 {
 	const std::string pbrText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/PBR.hlsl");

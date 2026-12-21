@@ -126,7 +126,7 @@ namespace
 			"Earlier",
 			canUndo || history.m_Current > 0,
 			editor::HistoryAction::EARLIER,
-			"The state made before this one, on any branch (Ctrl+Alt+Z, Vim g-)",
+			"The state made before this one, on any branch (Ctrl+Alt+Z)",
 			widgets
 		);
 
@@ -136,7 +136,7 @@ namespace
 			"Later",
 			canLater,
 			editor::HistoryAction::LATER,
-			"The state made after this one, on any branch (Ctrl+Alt+Shift+Z, Vim g+)",
+			"The state made after this one, on any branch (Ctrl+Alt+Shift+Z)",
 			widgets
 		);
 	}

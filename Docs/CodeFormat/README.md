@@ -1,4 +1,4 @@
-# CodeFormat (shared formatter and VS Code extension)
+# CodeFormat (formatter and VS Code extension)
 
 This page is for anyone who wants to format C and C++ with PrismLab's formatter, in this repository or in another project.
 It explains how to switch a project on, which settings exist, how to run the formatter from a script or CI, and what each style option of this repository does.
@@ -9,7 +9,7 @@ Any project can opt in with one `.codeformat` file.
 The formatter and the extension are tracked in PrismLab under `Tools/CodeFormat`.
 
 Names:
-the folder, repository, runner and docs are `CodeFormat`; the program `codeformat.exe`, the marker `.codeformat`, the extension `codeformat-cpp` and the `codeformat.*` settings stay lowercase.
+the folder, runner and docs are `CodeFormat`; the program `codeformat.exe`, the marker `.codeformat`, the extension `codeformat-cpp` and the `codeformat.*` settings stay lowercase.
 
 Contents:
 
@@ -36,7 +36,7 @@ Contents:
 5. Saving a C++ file under that folder now runs clang-format and then codeformat.
 
 `.codeformat` is the file codeformat itself reads.
-It is YAML with one key per rule (`ParenOwnLine`, `ExpandInitializer`, `MaxRounds`, ...); the keys and passes are in [Formatter.md](Formatter.md), and the older `passes = ...` form is still read.
+It is YAML with one key per rule (`ParenOwnLine`, `ExpandInitializer`, `MaxRounds`, ...); the keys and passes are in [Formatter.md](Formatter.md), and the legacy `passes = ...` form is still read.
 One file therefore both switches the project on and holds the rules, so there is no second source of truth.
 The nearest `.codeformat` above a file wins, so a subfolder can have its own.
 Saving a `.codeformat` restarts the formatter process.
@@ -53,7 +53,7 @@ If the extension is the default formatter, setting `codeformat.format.enabled` t
 ## Runner
 
 Run it from `Tools/CodeFormat` (from elsewhere, give the path to `CodeFormat.bat`).
-`CodeFormat.bat` calls `Tools/Format.py`, the shared formatter driver used by `Tools/Check.py`; the `build`, `init`, `format`, `check` and `install` subcommands remain available, alongside `--file`, `--staged`, `--all`, `--check` and `--install-extension`.
+`CodeFormat.bat` calls `Tools/Format.py`, the formatter driver used by `Tools/Check.py`; the `build`, `init`, `format`, `check` and `install` subcommands remain available, alongside `--file`, `--staged`, `--all`, `--check` and `--install-extension`.
 
 ```powershell
 .\CodeFormat.bat format src\a.cpp include\
@@ -77,7 +77,7 @@ Steps and expected results for the extension: [the manual test](../MANUAL_TESTIN
 ## Include order
 
 clang-format's `IncludeBlocks: Regroup` and `IncludeCategories` keep six include groups ordered on save.
-The snippet is `Templates/include-groups.clang-format.snippet`; it was tried on a shuffled sample.
+The snippet is `Templates/include-groups.clang-format.snippet`.
 It cannot change `<core/X.h>` into `"core/X.h"`.
 
 So ordering needs no extra tool once the snippet is in `.clang-format`.
@@ -105,7 +105,6 @@ The parts, the path settings and the meta-tag settings are described in the [ext
 | `syntax.layoutTokens` | Colours for own-line `(` and `<` layouts. |
 
 Commands: `codeformat.formatDocument`, `codeformat.sortDesignatedInitializer` and `codeformat.toggleMetaTagsInHover`.
-The old `prismlabCpp.*` command ids no longer exist.
 
 ## Style options of this repository
 
@@ -116,7 +115,7 @@ It targets clang-format 19.1.5.
 `codeformat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`) adds what clang-format cannot do.
 Its keys are listed in the [formatter README](Formatter.md).
 Run order: `clang-format`, then `codeformat`.
-The older layout of the coding standard (namespace indentation, blank lines between definitions) is described under [the older layout](#the-older-layout-toolsstylestandard).
+The 4-space layout variant of the coding standard (namespace indentation, blank lines between definitions) is described under [the 4-space layout variant](#the-4-space-layout-variant-toolsstylestandard).
 These two files, at the repository root, are the source of truth; edit them there.
 
 ### Root clang-format options
@@ -182,14 +181,14 @@ python -I Tools/Style/TestGolden.py            # formats Tools/Style/Examples/*.
 python -I Tools/Style/TestGolden.py --update   # regenerate Expected/ after a deliberate config change; review the diff
 ```
 
-### The older layout: Tools/Style/Standard
+### The 4-space layout variant: Tools/Style/Standard
 
 Which formatter options produce the layout of the coding standard, and which layout needs `codeformat` because clang-format cannot do it.
 The rules themselves are in [README.md](../Style/README.md).
 [CodingStandard.h](../Style/CodingStandard.h) and [CodingStandard.cpp](../Style/CodingStandard.cpp) show the layout this configuration produces.
 The folder `Tools/Style/Standard` holds the formatter configuration that produces it: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
-The root [.clang-format](../../.clang-format) is the current layout; `Tools/Style/Standard` holds the older one, indented with spaces.
-[CodingStandard.h](../Style/CodingStandard.h) and [CodingStandard.cpp](../Style/CodingStandard.cpp) are written in the older layout (four spaces, `clang-format off`), but the text of each rule states what the root files and the repository do.
+The root [.clang-format](../../.clang-format) is the current layout; `Tools/Style/Standard` holds the variant indented with spaces.
+[CodingStandard.h](../Style/CodingStandard.h) and [CodingStandard.cpp](../Style/CodingStandard.cpp) are written in the 4-space variant (four spaces, `clang-format off`), but the text of each rule states what the root files and the repository do.
 The files there differ from the root ones in many options; some are listed below.
 
 #### clang-format options that differ
@@ -234,7 +233,7 @@ The [codeformat](Formatter.md) keys in [.codeformat](../../Tools/Style/Standard/
 Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [Tools/CodeFormat/Formatter/Tests](../../Tools/CodeFormat/Formatter/Tests).
 This configuration does not enable the `OneOperandPerLine` and `KeepAuthorBreaks` options.
 
-#### Running the older layout
+#### Running the 4-space layout variant
 
 ```powershell
 clang-format -i --style=file:Tools/Style/Standard/.clang-format <file>

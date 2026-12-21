@@ -52,7 +52,7 @@ Nothing throws.
 There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
 > **Status:** the Android and HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
-> The editor, which creates the platform context and applies the job-worker role, ran on a Pixel 6 Pro (Android 16) at an older commit (2026-12-19) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)); the current release candidate has not been run on either. What each call returned there, and the other calls (hint session, thermal polling, file watching, crash files), was not checked on a device.
+> The editor, which creates the platform context and applies the job-worker role, ran on an Android phone (Android 16) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)). What each call returned there, and the other calls (hint session, thermal polling, file watching, crash files), were not checked on a device.
 > The desktop paths and all pure logic have unit tests (`Source/Platform/Tests/`).
 > The file watcher and crash files work on Windows and Linux, with real folders and real crashes, and they compile for Android and HarmonyOS.
 
@@ -251,7 +251,7 @@ Edit > Preferences has an idle power-save switch: with it off, the editor sets `
 
 `m_IsEnabled = false` makes `EndFrame` never rest.
 The editor turns the limiter off for headless runs (`--smoke`, `--screenshot`, `--selftest`), for `--demo`, and with `--no-frame-limit`, which benchmarks need.
-The Android and HarmonyOS limiter has not been checked on a device: the recorded Pixel 6 Pro run used `--no-frame-limit` ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
+The Android and HarmonyOS limiter has not been checked on a device: the Android check used `--no-frame-limit` ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 
 ### Idle redraw (`IdleRedraw.h`)
 

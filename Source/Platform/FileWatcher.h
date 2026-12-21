@@ -1,6 +1,6 @@
 // Source/Platform/FileWatcher.h
 // Reports file changes under one directory, meant for shader and asset hot reload.
-// Study code (only tests use it, no shipped caller yet): it builds as engine::platform_study.
+// Not used by the application yet; only tests use it. It builds as engine::platform_study.
 // A watcher is a plain record owned by the caller; the calls are free functions.
 //
 // No thread is started here. PollFileWatcher never blocks and is meant to be called from the frame loop or a job; one

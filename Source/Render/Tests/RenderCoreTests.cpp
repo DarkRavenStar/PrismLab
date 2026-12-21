@@ -1072,7 +1072,7 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 	CHECK(viewerLevel(cool) == 1);
 	CHECK(viewerLevel(severe) == 2);
 	CHECK(viewerLevel(emergency) == 3);
-	// Without the mesh table or with a zero tolerance the CPU path keeps the full mesh, as before.
+	// Without the mesh table or with a zero tolerance the CPU path keeps the full mesh.
 	rg::CullView fullView = MakeTestView();
 	CHECK(rg::SelectInstanceLOD(instances, fullView, row) == 0);
 	fullView.m_Meshes = &meshes;
@@ -1244,7 +1244,7 @@ TEST_CASE("SortDrawItemsReusesTheCallersHistogramAndKeepsStableOrder")
 	std::vector<rg::DrawItem> scratch;
 	std::vector<u32> histogram;
 	rg::SortDrawItems(first, scratch, histogram);
-	// the counting scratch lives in the caller's vector now, not in a thread_local
+	// the counting scratch lives in the caller's vector, not in a thread_local
 	CHECK(!histogram.empty());
 
 	// Verify the order independently of the second sort.
@@ -1321,7 +1321,7 @@ TEST_CASE("BytesPerPixelMatchesTheFormats")
 {
 	CHECK(rg::BytesPerPixel(rg::TextureFormat::RGBA8) == 4);
 	CHECK(rg::BytesPerPixel(rg::TextureFormat::RGBA8_SRGB) == 4);
-	// SDL read back 4 bytes per RGBA16F pixel before
+	// RGBA16F is 8 bytes per pixel
 	CHECK(rg::BytesPerPixel(rg::TextureFormat::RGBA16F) == 8);
 
 	CHECK(rg::BytesPerPixel(rg::TextureFormat::RGBA32F) == 16);
@@ -1388,7 +1388,7 @@ TEST_CASE("BufferGrowthIsIntegerAndDoesNotWrap")
 	// 16 MiB + 1: exact in integers (a float multiply rounds above 16 Mi).
 	CHECK(core::ComputeGrownCapacity(16ull * 1024 * 1024 + 1) == 16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2);
 
-	// 3 GiB: half again is 4.5 GiB, above a u32 buffer size: capped, but never below the request (it did wrap in u32).
+	// 3 GiB: half again is 4.5 GiB, above a u32 buffer size: capped, but never below the request (a u32 sum would wrap).
 	const u64 grown = core::ComputeGrownCapacity(3 * GIB);
 	CHECK((grown >= 3 * GIB && grown <= core::MAX_GROWN_BUFFER_BYTES));
 	// Above the maximum the request comes back as is, so GrowBuffer sees it and refuses it.
@@ -1519,7 +1519,7 @@ TEST_CASE("ResourceCountsPastTheBindingArraysAreRefused")
 	CHECK(!rg::AreResourceCountsValid(compute));
 }
 
-// Release builds used to truncate such an index silently (the check was a debug-only assert).
+// Release builds refuse such an index too (not only a debug assert).
 TEST_CASE("PackingAnIndexThatDoesNotFitSixteenBitsIsRefused")
 {
 	std::vector<u8> bytes = { 1, 2, 3 };

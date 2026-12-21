@@ -478,7 +478,7 @@ namespace layout
     // stays in a nested if instead.
     // The same holds for a return that joins operands with && or || around a call: name the call results first, then return.
     // Checked by: prismlab_lint, regex rules compound_condition (if, while) and compound_return (return)
-    // (Tools/lint_rules.toml; the cap shrinks, a new violation fails).
+    // (Tools/lint_rules.toml).
     bool NamedCondition(const Device& device, u32 id, u32 flags)
     {
         const bool isReady = IsReady(device, flags);

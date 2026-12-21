@@ -1,5 +1,5 @@
 // Source/Render/Shaders/ForwardBindless.hlsl
-// The forward shader of Forward.hlsl in the bindless model of the native Vulkan backend (Aaltonen style): no per-draw
+// The forward shader of Forward.hlsl in the bindless model of the native Vulkan backend: no per-draw
 // descriptor sets. One global heap (set 0: sampled images, samplers, storage buffers) is bound once per pipeline; the push
 // constants say where this pass's tables are. Two variants of the same code:
 //   *Heap     the instance, material and frame tables are storage buffers of the heap, named by their heap index

@@ -1,5 +1,4 @@
 # .codeformat - the codeformat rules applied after clang-format (.clang-format beside this file).
-# This file at the repository root is the only copy (the Tools/Style copy and sync.py were removed).
 # The command line reads the nearest .codeformat at or above the folder it runs in; the editor extension reads the one
 # nearest above the source file, and works in a project only when there is one.
 # A key left out keeps the formatter's default; an unknown key stops the run. Keys: Docs/CodeFormat/Formatter.md.

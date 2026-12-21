@@ -4,7 +4,7 @@
 //   Initializers  designated-initializer completion in declaration order, a type inlay hint before anonymous '{' arguments,
 //                 "Sort Designated Initializer" and optional safe sort on save, //[[meta::...]] tag completion and hover;
 //   Syntax        colours for the own-line '(' and '<' layouts, clickable guide paths in comments and Markdown line links;
-//   Lint          a diagnostic on each range that Format Document would change (the file is not in the shared style there).
+//   Lint          a diagnostic on each range that Format Document would change (the file is not in the project style there).
 // Everything that can fail returns "nothing" instead of guessing (fail closed).
 
 import * as fs from 'fs';
@@ -662,7 +662,7 @@ function registerLint(f: Features, context: vscode.ExtensionContext): void
         diagnostics.set(d.uri, edits.map((e) =>
         {
             const marked = e.range.isEmpty ? d.lineAt(e.range.start.line).range : e.range;
-            const item = new vscode.Diagnostic(marked, 'Not in the shared style here: Format Document would change this.', vscode.DiagnosticSeverity.Information);
+            const item = new vscode.Diagnostic(marked, 'Not in the project style here: Format Document would change this.', vscode.DiagnosticSeverity.Information);
             item.source = 'codeformat';
             return item;
         }));

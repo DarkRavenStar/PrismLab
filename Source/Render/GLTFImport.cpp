@@ -507,7 +507,7 @@ namespace
 	// Whether `uri` (already percent-decoded) names a file inside the model's folder: a relative path whose ".." steps never
 	// climb above the folder. Absolute paths ("/x", "C:/x"), UNC paths ("//host/share", "\\host\share"), any other scheme
 	// ("file:", "http:") and drive-relative names are refused. The check is on the text alone: a symbolic link inside the
-	// folder that points outside it is followed (the user put it there).
+	// folder that points outside it is followed (whoever made the folder put it there).
 	// `normalized` receives the path with "." and ".." steps resolved and '/' separators ("sub/../a.png" -> "a.png"), which is
 	// the path to open: Windows resolves ".." on the text, but POSIX walks through each folder, so "sub/.." fails there when
 	// "sub" does not exist.

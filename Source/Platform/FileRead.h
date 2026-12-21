@@ -3,7 +3,7 @@
 // Free functions, no state.
 // Why: on Windows `std::fopen(char*)` reads the path in the ANSI code page, so a file saved under a folder with a non-ASCII
 // name (a user name with an accent) could be written (wide API) but never read back. One reader opens through the wide API
-// and checks `ferror`, which replaces the same fopen/fread loop that was hand-written in eight places.
+// and checks `ferror`, so callers need no fopen/fread loop of their own.
 // Who calls it: document, MaterialX, scene and settings loading, the CLI, the shader cache, glTF and texture-cache readers.
 
 #pragma once

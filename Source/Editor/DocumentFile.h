@@ -7,7 +7,7 @@
 // m_Type are required (ReadDocumentText): other JSON does not open as an empty document.
 // Nodes are stored by catalogue name (not row), links and values by node index and socket position, so the file survives a
 // reordered catalogue. The undo history is not part of this file: UndoFilePath / SaveUndoFile / LoadUndoFile write it beside
-// the document (Vim undofile, Source/Undo/UndoFile.h); SaveDocumentToPath and OpenDocumentFromPath call them for the material
+// the document (Source/Undo/UndoFile.h); SaveDocumentToPath and OpenDocumentFromPath call them for the material
 // graph, whose history names graph slots and generations (see SaveUndoFile).
 // Needs the material catalogue; without it every call reports why it cannot work.
 //

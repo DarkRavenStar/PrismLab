@@ -184,7 +184,7 @@ TEST_CASE("FrameGraphPanelSocketNamesAreInternedAndShaped")
 
 TEST_CASE("FrameGraphPanelEmptyTextureNameStaysATexture")
 {
-	// "" interns to the null id; a texture of that name must still shape the sockets that use it, as the text match did.
+	// "" interns to the null id; a texture of that name must still shape the sockets that use it.
 	render::FrameGraphDebugView view;
 	render::FrameGraphDebugPass& writer = view.m_Passes.emplace_back();
 	writer.m_Name = "writer";

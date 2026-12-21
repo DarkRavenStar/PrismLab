@@ -62,7 +62,7 @@ These are single runs in sequence, not medians.
 `metagen_target(... BATCH_SIZE n)` groups generated files into translation units; the default `REFLECT_METAGEN_BATCH_SIZE` is 16 ([Metagen.cmake](../../Source/Reflect/Cmake/Metagen.cmake)).
 The [build benchmark](../../Tools/Metagen/Bench/BuildBench/MeasureBuild.py) measures clean builds and single-header rebuilds with different batch sizes.
 
-## Measured 2026-11-01 (earlier set, kept whole)
+## Measured 2026-11-01
 
 Budgets:
 warm run of the repository < 10 ms, cold run < 100 ms, typical header < 1 ms.
@@ -80,8 +80,8 @@ In-process times of `metagen::Run` (the whole pipeline: cache, stat, read, parse
 
 | Input set | Files | Size | Cold | Warm (median of 20) | Touched (stat miss, hash hit) | Parse + emit per file |
 |---|---|---|---|---|---|---|
-| Repository at that date (an earlier folder layout, so the file count is not today's): every `.h`/`.hpp`/`.meta` in the engine and source folders, metagen's golden inputs | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
-| Synthetic, 10 tagged structs per header (9 fields each in the generator of the time, 8 today) | 100 | 344 KB | 36.0 ms | 4.2 ms | 6.0 ms | 0.062 ms median, 0.064 ms worst |
+| The repository at that date: every `.h`/`.hpp`/`.meta` in the source folders, metagen's golden inputs | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
+| Synthetic, 10 tagged structs per header (9 fields each; the generator writes 8 today) | 100 | 344 KB | 36.0 ms | 4.2 ms | 6.0 ms | 0.062 ms median, 0.064 ms worst |
 | Synthetic, same headers | 1000 | 3.45 MB | 348 ms | 38.3 ms | 46.8 ms | 0.062 ms median, 0.102 ms worst |
 
 Process wall time (Python `subprocess`, 20 runs):
@@ -99,11 +99,9 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
 | cold run < 100 ms | 18.8 ms (repository), 36 ms (100 headers) | met; 1000 headers take 348 ms (the repository is far from that) |
 | typical header < 1 ms | 0.06 ms per tagged header, untagged headers cost only the tag pre-scans | met; only the 200-struct fixture (57 KB, 2000 fields) takes 1.9 ms |
 
-### What the time goes to, and what changed
+### What the time goes to
 
-- Before the change the warm path took 6.7 ms for 100 headers (67 us per file).
-  `status`, `file_size`, `last_write_time` and an `exists` on the output were four file-system queries per input.
-  Now it makes one `directory_entry` query per input, which is one attribute query on Windows, and one listing of the output folder.
+- The warm path makes one `directory_entry` query per input, which is one attribute query on Windows, and one listing of the output folder.
   That takes 4.2 ms for 100 headers (42 us per file) and 2.6 ms for the repository.
   What remains per file is mostly that one attribute query plus path normalisation.
   1000 files need 38 ms warm, so a repository ten times larger than today's would break the 10 ms budget.
@@ -119,10 +117,10 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
 ### Profiles and scaling (2026-11-01)
 
 Machine:
-Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, Samsung 990 PRO 2 TB NVMe, Windows 11 Home 10.0.26200, NTFS, Microsoft Defender on.
+Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, NVMe SSD, Windows 11, NTFS, Microsoft Defender on.
 Build: MSVC 19.40, Release.
 Nothing else ran on the machine during the runs.
-Corpus: synthetic headers from `metagen_bench`, each with 10 tagged structs (3.4 KB per header with the generator of the time, 9 fields per struct; 3.5 KB with the 8 fields it writes today).
+Corpus: synthetic headers from `metagen_bench`, each with 10 tagged structs (3.4 KB per header with 9 fields per struct; the generator writes 8 fields, 3.5 KB, today).
 
 Commands (PowerShell, from `Tools\Metagen`, after a Release build of the `msvc` preset):
 
@@ -181,7 +179,7 @@ the outputs exist and are equal, so every file is read, hashed, parsed, emitted 
   That is the per-input `directory_entry` query in the naming loop, the cache file and the registry.
   The warm run of the same 5000 files does only that serial part and takes 229 ms of the 264 ms.
 - Write runs barely scale: creating a file is the cost, not metagen's work.
-  The profiled cold run used a Chrome trace (the writer Source/Profile had then), 28 threads and 3 runs × 1000 files.
+  The profiled cold run used a Chrome trace, 28 threads and 3 runs × 1000 files.
   It shows a mean per file of 9.2 ms in `write if changed`.
   The other stages are 0.11 ms emit, 0.09 ms read, 0.06 ms parse (lex 0.014 ms) and 0.001 ms hash.
   One cold run of 1000 files took about 390 ms wall time.
@@ -210,7 +208,7 @@ the outputs exist and are equal, so every file is read, hashed, parsed, emitted 
   Re-creating outputs is what costs.
   With 11 % of the outputs re-created the cost is +20 ms for 1000 and +344 ms for 5000.
 
-### Not measurable here, and why
+### Not measured, and why
 
 - A cold operating-system file cache:
   emptying the Windows standby list needs administrator rights (RAMMap / `NtSetSystemInformation`), which the measurements did not use.
@@ -231,9 +229,7 @@ the outputs exist and are equal, so every file is read, hashed, parsed, emitted 
 
 Same machine as above.
 MSVC 19.40 Release (`/O2`), Ninja, nothing else running.
-The cold-run profile raised the question whether file creation is the cost to attack.
-It is not.
-Compiling the generated files is.
+Compiling the generated files costs more than creating them.
 
 ### File creation alone (`metagen_bench --create <dir> 1000`, fopen + fwrite + fclose, best of 3)
 
@@ -277,14 +273,14 @@ For 1000 headers compiled one by one that is about 300 s of compiler time, again
 
 `metagen_target(... BATCH_SIZE n)` compiles `<target>.batch<k>.meta.cpp` files, each including up to n generated files.
 The generated files themselves are unchanged.
-Clean build = metagen plus every generated translation unit of the library (engine libraries and metagen built before).
+Clean build = metagen plus every generated translation unit of the library (the other libraries and metagen built before).
 Edit = one header gains a field, rebuild.
 
 | BATCH_SIZE | Translation units | Clean build | One header edited |
 |---|---|---|---|
-| 1 (before) | 1001 | 33.0 s | 0.87 s |
+| 1 | 1001 | 33.0 s | 0.87 s |
 | 4 | 251 | 9.0 s | 0.76 s |
-| **16 (new default)** | **63** | **3.3 s** | **0.74 s** |
+| **16 (default)** | **63** | **3.3 s** | **0.74 s** |
 | 64 | 16 | 1.9 s | 0.92 s |
 
 - 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, `Source/Reflect/Cmake/Metagen.cmake`).
@@ -294,7 +290,7 @@ Edit = one header gains a field, rebuild.
   Each test target compiles one batch object.
   The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.
 
-#### Pre-scan for comment tags (`metagen_bench --prescan @list`, 823 real headers of engine and prismlab including thirdparty, 17.3 MB, best of 20)
+#### Pre-scan for comment tags (`metagen_bench --prescan @list`, 823 headers of this repository including ThirdParty, 17.3 MB, best of 20)
 
 | Scan | Time | Throughput | Files with a hit |
 |---|---|---|---|

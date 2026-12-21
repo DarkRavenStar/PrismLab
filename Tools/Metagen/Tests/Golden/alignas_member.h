@@ -1,5 +1,5 @@
 // alignas_member.h - golden input: members with a leading alignas(...) and an array, the usual spelling on SIMD and GPU structs.
-// Before the fix every such member looked like a function (the '(' of alignas) and was dropped without a message.
+// A member with alignas(...) must not be mistaken for a function (the '(' of alignas).
 #pragma once
 
 META_STRUCT()

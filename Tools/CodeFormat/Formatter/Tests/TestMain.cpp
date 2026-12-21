@@ -202,8 +202,8 @@ TEST_CASE("CodeFormatLegacyConfigParser")
 	CHECK(parsed.entries[0].value.text == "paren-own-line");
 }
 
-// The old reader skipped lines without '=', accepted an empty value (`passes =` means no pass), cut at the first '#'
-// without looking at quotes, and kept any key; the old form must still read all of that.
+// The legacy form skips lines without '=', accepts an empty value (`passes =` means no pass), cuts at the first '#'
+// without looking at quotes, and keeps any key.
 TEST_CASE("CodeFormatLegacyConfigParserLeniency")
 {
 	codeformat::ParsedConfigFile parsed;
@@ -727,7 +727,7 @@ TEST_CASE("KeepAuthorBreaksLambdaBothLayouts")
 	CHECK(RestoreFrom(only, "void F()\n{\n    auto f = [](int x)\n    {\n        return x;\n    };\n}\n") == only);
 }
 
-// R8: a braced list of plain values keeps the line breaks the author wrote: rows, and a closing brace on its own line or after the last value.
+// A braced list of plain values keeps the line breaks the author wrote: rows, and a closing brace on its own line or after the last value.
 TEST_CASE("KeepAuthorBreaksBracedLists")
 {
 	CheckRestored
@@ -798,7 +798,7 @@ TEST_CASE("DetectIndentUnitSkipsNonCode")
 	CHECK(unitAfter("#define TEXT \"abc\\\\\r\n\\\r\n\" /* still in the string\"\r\n") == "\t");
 	// A `#` line inside a block comment that ends in `\` is not a directive: only the comment is skipped.
 	CHECK(unitAfter("/*\n# x \\\n*/\n") == "\t");
-	// R3, V2, , V3: continued directives, continued `//` comments and digit separators.
+	// Continued directives, continued `//` comments and digit separators.
 	CHECK(unitAfter("#define V \\\n  42\n") == "\t");
 	CHECK(unitAfter("// note \\\n  more\n") == "\t");
 	CHECK(unitAfter("int n = 1'000; /* open\n  more */\n") == "\t");

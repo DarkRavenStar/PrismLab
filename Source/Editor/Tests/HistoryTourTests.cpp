@@ -525,8 +525,7 @@ TEST_CASE("AnAddedLinkToASocketThatIsGoneIsRefusedWithAWarning")
 	}
 }
 
-// The old code called SetActiveNode with the missing node before it looked at the view: the document cleared the active flag of
-// every node and recorded a step (a revision) for it.
+// A missing node must not clear the active flag of every node or record a step (a revision).
 TEST_CASE("ANewActiveNodeThatDoesNotExistChangesNothingAndRecordsNoStep")
 {
 	for (bool useGraph : BACKENDS)
@@ -1441,7 +1440,7 @@ TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
 
 TEST_CASE("TourCommandNamesFollowTheBundledTourMenuNames")
 {
-	// The command table repeats the menu names of Tour.h (the all_features tour has no command yet, so the last entry is
+	// The command table repeats the menu names of Tour.h (the all_features tour has no command, so the last entry is
 	// not listed): a renamed tour with an old command name fails here.
 	constexpr std::string_view AREA = "Help";
 	constexpr std::string_view ACTION_PREFIX = "Tour - ";

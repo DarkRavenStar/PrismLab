@@ -411,8 +411,8 @@ namespace
 		editor::TourNext(run, *context.m_Workspace.m_Document);
 	}
 
-	// Regression: the Tour window sat over the Inspector, whose clipped text lines showed around its edges. It must lie
-	// wholly inside the Graph window, which no text panel shares.
+	// The Tour window must lie wholly inside the Graph window, which no text panel shares (clipped text lines of another
+	// panel would show around its edges).
 	bool PostTourWindowPlacement(TestContext& context)
 	{
 		const ImGuiWindow* tour = ImGui::FindWindowByName("Tour");

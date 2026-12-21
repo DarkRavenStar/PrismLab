@@ -992,7 +992,7 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	}
 }
 
-// Before the fix this case read from address 64 and ended the test executable.
+// A buffer view without data must not be read through a null pointer.
 TEST_CASE("ImageInABufferWithoutDataIsAWarningNotACrash")
 {
 	std::string text = TriangleWithImage("{ \"bufferView\": 2, \"mimeType\": \"image/png\" }");
@@ -1026,7 +1026,7 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 
 	if (root == nullptr)
 	{
-		// Optional data: Tools/Check.py reads the machine's gltf_samples row, runs this test with the variable set and fails when
+		// Optional data: Tools/Check.py runs this test with the variable set and fails when
 		// no model was imported, so a missing folder is reported there. A skip here would mark the whole executable skipped.
 		// The line is printed (not only a doctest MESSAGE) so that it is in every log, and it holds the text Check.py looks for.
 		std::printf("    PRISMLAB_GLTF_SAMPLES is not set: sample-model import not exercised\n");
@@ -1035,7 +1035,7 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 		return;
 	}
 
-	// Models with their licence as recorded in the sample assets' own README (checked 2026-11-02, see Docs/Modules/Render.md
+	// Models with their licence as recorded in the sample assets' own README (see Docs/Modules/Render.md
 	// "Test assets"): Box, BoxTextured, Avocado, MetalRoughSpheres, FlightHelmet, BoomBox, WaterBottle are CC-BY 4.0 or CC0;
 	// DamagedHelmet is excluded because part of its history is CC-BY-NC.
 	const char* const MODELS[] =
@@ -1372,9 +1372,9 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 
 TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 {
-	// ToyCar.glb's root node scales its meshes by 0.0001; `prismlab_render --scene stress --models ToyCar.glb --animate 1` used
-	// to write each moved placement's bare transform into instance row `placement`, dropping the model's normalizing and node
-	// transforms (and moving the wrong rows). Moving a placement must only shift every row it owns by the same offset.
+	// ToyCar.glb's root node scales its meshes by 0.0001; `prismlab_render --scene stress --models ToyCar.glb --animate 1` moves
+	// placements: a moved placement keeps the model's normalizing and node transforms in instance row `placement` (not its bare
+	// transform), and moving it must only shift every row it owns by the same offset.
 	std::string text = TRIANGLE_GLTF;
 	const std::string nodeScale = "\"scale\": [ 2, 2, 2 ]";
 	const std::size_t at = text.find(nodeScale);

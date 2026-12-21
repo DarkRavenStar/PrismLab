@@ -1,4 +1,4 @@
-// Examples/Layout.cpp -- golden input covering tab indentation, braces, enums, struct fields, constructor initializers, empty bodies, column limit, pointers, long calls (interim), long operator chains, requires clauses, extern "C", brace spacing and includes.
+// Examples/Layout.cpp -- golden input covering tab indentation, braces, enums, struct fields, constructor initializers, empty bodies, column limit, pointers, long calls, long operator chains, requires clauses, extern "C", brace spacing and includes.
 #include "Render/Device.h"
 #include <vector>
 #include <windows.h>
@@ -32,7 +32,7 @@ int Sign(int value) {
     return 0;
 }
 
-void S12(Device &device) {
+void CreateResources(Device &device) {
     Texture shadowMap = createTexture(device, { .debugName = "ShadowMap", .width = 2048, .height = 2048, .filter = Filter::Nearest, .renderTarget = true, });
     Buffer b = createBuffer(device, {.debugName="V", .data={1,2,3}});
     int values[] = {1,2,3};

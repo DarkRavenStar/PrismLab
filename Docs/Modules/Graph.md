@@ -312,9 +312,6 @@ The heap, and not a plain queue, is what makes the order depend only on which no
 The material compiler walks this order, so the instruction order of its IR is the same for the same graph.
 Kahn's algorithm was chosen over a depth-first sort because it produces the cycle evidence for free, and its steps are a chain of dependent updates that does not split across workers (the benchmark [GraphParallelBench.cpp](../../Source/Graph/Bench/GraphParallelBench.cpp#L11-L18) tries a level-synchronous variant, which gives up the smallest-slot order).
 
-Follow-up, not measured on this page: no file in [Docs/Benchmarks](../Benchmarks) holds numbers for `engine_graph_bench` or `engine_graph_dod_parallel_bench`.
-A table of insert, delete, validate and cold order times at 1k, 10k and 100k nodes needs a Release run of both targets with the timing lock held.
-
 
 ## Tests
 

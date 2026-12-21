@@ -162,14 +162,14 @@ The frame order on the GPU path with occlusion is in the overview above.
 
 ### Lifetimes, pool slots and aliasing
 
-A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3135)).
+A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3134)).
 Compiled passes are the merged groups, not the declared passes, so two merged passes count as one position on the timeline.
-A readback source is stretched to the end of the frame, so no later user of its memory takes over the slot while the frame still refers to it ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3164)).
+A readback source is stretched to the end of the frame, so no later user of its memory takes over the slot while the frame still refers to it ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3163)).
 
 There are two reuse levels, and only the second needs a Vulkan feature.
 
 1. **Pool slots (every backend).**
-   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L3355)) sorts the transients by first use and walks them in that order.
+   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L3354)) sorts the transients by first use and walks them in that order.
    For each one it first releases the slots whose last user has finished, then takes a free slot of equal description (format and size), or opens a new slot.
    The free slots sit in lists grouped by description, so a lookup does not scan the pool; `m_CompileOperationCount` counts the rows touched and a test holds it under a ceiling for 500 passes over 1,000 resources.
    The pool lives across frames, so a steady frame creates no GPU texture.
@@ -247,7 +247,7 @@ The rows are plain structs, so the debugger shows them as a table; [FrameGraph/f
 
 On native Vulkan the executor records them when `DeviceDesc::m_ShouldUsePlannedBarriers` is set (the default; `PRISMLAB_PLANNED_BARRIERS=0` turns it off): one `vkCmdPipelineBarrier2` per pass for the image and buffer barriers (plus one for the alias memory barriers when slots share bytes), with exact stages, accesses and layouts.
 Inside that bracket the device no longer places its own full barrier at a pass boundary, and attachments stay in their attachment layout until the plan moves them.
-The switch is on by default; the `*_vulkan_planned` tests run the goldens, the GPU culling test and the occlusion test with it set explicitly, and the `*_vulkan_full_barrier` tests run the goldens with `PRISMLAB_PLANNED_BARRIERS=0` so the older path keeps matching the stored pictures.
+The switch is on by default; the `*_vulkan_planned` tests run the goldens, the GPU culling test and the occlusion test with it set explicitly, and the `*_vulkan_full_barrier` tests run the goldens with `PRISMLAB_PLANNED_BARRIERS=0` so the full-barrier path keeps matching the stored pictures.
 If a planned layout ever disagrees with the layout the backend tracked, the backend keeps its own, counts it (`Device::m_PlannedLayoutMismatchCount`) and those tests fail.
 SDL GPU places its own barriers and ignores the switch.
 
@@ -332,7 +332,7 @@ They test a sphere against six planes, the same test as `CullInstances`.
 They count the visible instances per mesh.
 They prefix-sum the counts into one indexed indirect draw per mesh slot.
 They scatter the visible rows into that layout.
-The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L749)), and the scatter kernel only places the row there.
+The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L750)), and the scatter kernel only places the row there.
 The forward pass then issues all draws with one `DrawIndexedIndirectCount` (`vkCmdDrawIndexedIndirectCount` on native Vulkan with the `indirect-count` tier, `SDL_DrawGPUIndexedPrimitivesIndirect` on SDL GPU).
 The CPU never sees the visible set, and only a few hundred bytes of counters come back for the statistics.
 
@@ -838,7 +838,7 @@ Texture slots are four `Texture2D` + `SamplerState` pairs in fragment set 2 (`t0
 It compiles to Op::TEXTURE with the slot fixed at compile time, and the CPU side is `material::SampleTexture`.
 The golden test binds a 4 x 4 image to slot 0 and compares the interpreter with the GPU.
 The tolerance for texture fixtures is 6e-3 absolute, because the GPU filters with fixed-point weights.
-`CheckerTexture` is the old procedural node.
+`CheckerTexture` is the procedural checker node.
 
 ### Editor feed ([EditorPreview.h](../../Source/Render/EditorPreview.h))
 
@@ -948,7 +948,7 @@ The colour ones use sRGB formats, and the mip chains are made on the CPU.
 It builds the tangent frame from the vertex tangents when it can (see Tangents), else from screen-space derivatives, and writes linear light.
 The forward passes draw into a transient HDR target of the frame graph: `RGBA16F` (`VIEWER_HDR_FORMAT`), or `RG11B10F` (`VIEWER_PACKED_HDR_FORMAT`) on tile GPUs by default (`--hdr-format auto|rgba16f|rg11b10f`); [Shaders/Post.hlsl](../../Source/Render/Shaders/Post.hlsl) makes the picture in the passes after them.
 `BloomBright` (13-tap downsample of the scene, exposure, soft-knee threshold), `BloomDown` for each further level, `BloomUp` (3 x 3 tent of the coarser level plus the level's own light) and `Composite`, which adds the bloom, applies exposure, the ACES filmic fit and the sRGB transfer function, and writes the RGBA8 `ModelViewer::m_ColorTarget`.
-That target is what the editor shows and what the readback copies, so neither saw a change.
+That target is what the editor shows and what the readback copies.
 `ViewerSetBloom` turns the bloom off or shapes it (`ViewerBloomSettings`: threshold, knee, intensity, scatter, level count; the settings are in `HashViewerPicture`); with it off the composite is the only post pass.
 `m_FrameCost.m_PostPasses` counts the post draws.
 The viewer pushes the frame constants once per pipeline bind, and a material's constants and textures only when a draw has another material than the draw before (pushes and bindings last until the render pass ends, [Device.h](../../Source/Render/Device.h)).

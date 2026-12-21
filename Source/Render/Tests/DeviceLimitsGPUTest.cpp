@@ -1,6 +1,6 @@
 // Source/Render/Tests/DeviceLimitsGPUTest.cpp
 // Resource caps and lifetimes on a real device, per backend:
-//   - caps: 200 sampled textures and 200 storage buffers live at once (the caps were 64 each, below one glTF scene's images);
+//   - caps: 200 sampled textures and 200 storage buffers live at once;
 //   - bindless slots: textures destroyed inside a frame give their heap slots back only after the frame's wait, so the
 //     textures created right after them in the same frame get other slots (native Vulkan; the validation layer, when
 //     installed, checks the descriptors);
@@ -71,7 +71,7 @@ namespace
 	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
 	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
-	constexpr u32 RESOURCE_COUNT = 200; // above the old caps of 64, well below the new ones
+	constexpr u32 RESOURCE_COUNT = 200; // above 64, well below the limit
 	constexpr u32 TEXTURE_SIZE = 4;
 	constexpr u32 BUFFER_BYTES = 256;
 	constexpr u32 REUSE_COUNT = 8; // textures destroyed and created again inside one frame
@@ -1383,8 +1383,8 @@ namespace
 	}
 
 	// More rollovers in one frame than MAX_FRAME_DATA_ROLLOVERS, one in each pass: a pass that begins after a rollover submits
-	// the recorded work, waits for it and frees the replaced rings, so the count starts again and no push is lost. Before, the
-	// first rollover past the limit lost its push and EndFrame returned false.
+	// the recorded work, waits for it and frees the replaced rings, so the count starts again, no push is lost and
+	// EndFrame returns true.
 	void CheckRolloversAcrossPasses(
 		render::Device& device,
 		render::ComputePipelineHandle copyPipeline,

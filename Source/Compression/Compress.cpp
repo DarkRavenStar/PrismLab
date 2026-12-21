@@ -80,8 +80,8 @@ namespace
 		u32 m_BlockCount = 0;
 	};
 
-	// Rounds up without the overflow of `(size + blockSize - 1) / blockSize`, which wrapped for a size near 2^64 and let a
-	// 20-byte frame with no blocks claim 2^64 - 1 bytes.
+	// Rounds up without the overflow of `(size + blockSize - 1) / blockSize` (it wraps for a size near 2^64, which would let a
+	// 20-byte frame with no blocks claim 2^64 - 1 bytes).
 	u64 BlockCountFor(u64 size, u32 blockSize)
 	{
 		return size / blockSize + (size % blockSize != 0 ? 1 : 0);

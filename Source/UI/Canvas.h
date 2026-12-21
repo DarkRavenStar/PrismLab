@@ -427,7 +427,8 @@ namespace ui
 	// screen), in the hit grid of `state`, and empties its link layer; `linkMargin` is how far from a link's curve the link hover
 	// reaches, in world units. Until the next ComputeLayout, HitTestNode, HitTestSocket (for a radius up to `pinRadius`),
 	// HitTestFrameHeader (the overload with `state`) and FindHoveredLink then read one cell, not every card, for a point inside
-	// `area`; a point outside it, a larger radius and a grid that did not fit are tested the old way, with the same result. A call
+	// `area`; a point outside it, a larger radius and a grid that did not fit are tested without the grid, with the same result. A
+	// call
 	// with the same arguments after a ComputeLayout that changed nothing keeps the grid as it is.
 	// Call after ComputeLayout.
 	void BuildHitGrid(CanvasState& state, const GraphView& graph, const Rect& area, f32 pinRadius, f32 linkMargin);

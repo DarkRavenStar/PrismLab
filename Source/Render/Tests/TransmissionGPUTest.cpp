@@ -305,7 +305,7 @@ namespace
 
 	struct Pictures
 	{
-		std::vector<u8> m_Picture; // named after what it holds; there is no picture without the glass any more
+		std::vector<u8> m_Picture; // the picture with the glass
 		Probe m_Sphere;
 	};
 

@@ -70,7 +70,7 @@ if(ENGINE_BUILD_TESTS)
         Tests/HashTests.cpp Tests/FlatMapTests.cpp Tests/ArenaTests.cpp Tests/PoolTests.cpp Tests/HandlePoolTests.cpp Tests/SlotTableTests.cpp
         Tests/ListSpanTests.cpp Tests/RadixSortTests.cpp Tests/StringPoolTests.cpp Tests/StringIDTests.cpp Tests/LogAssertTests.cpp Tests/LogConcurrencyTests.cpp Tests/MathTests.cpp
         Tests/SIMDMathTests.cpp Tests/MathIdentityTests.cpp Tests/MathKnownValueTests.cpp Tests/AllocatorTests.cpp
-        Tests/PendingSlotsTests.cpp Tests/SRGBConversionTests.cpp) # PendingSlots moved from Render/Tests: it tests Core/PendingSlots.h
+        Tests/PendingSlotsTests.cpp Tests/SRGBConversionTests.cpp)
 
     # The SIMD tests again on the scalar fallback of Core/SIMD.h, which no supported target selects by itself. Only these
     # test files include Math.h in this executable, so no other translation unit holds a different copy of its inline code.

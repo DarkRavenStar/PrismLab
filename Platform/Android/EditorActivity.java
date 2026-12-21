@@ -54,7 +54,7 @@ public class EditorActivity extends SDLActivity {
         }
     }
 
-    // Asks for the display mode with the highest refresh rate at the current resolution (a 120 Hz phone such as the Pixel 6 Pro
+    // Asks for the display mode with the highest refresh rate at the current resolution (a 120 Hz phone
     // otherwise stays at 60 Hz). Display.Mode needs API 23.
     private void preferHighestRefreshRate() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {

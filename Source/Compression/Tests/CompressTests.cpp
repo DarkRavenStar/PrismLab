@@ -331,8 +331,8 @@ TEST_CASE("MutatedHeaderAndTableNeverDecodeToWrongBytes")
 	CHECK(rejectedFrameCount == mutatedFrameCount);
 }
 
-// A 20-byte frame whose size field is all ones: the old block-count check wrapped to 0 == 0 and passed, and the output
-// vector was then asked for 2^64 - 1 bytes (std::length_error from code that promises status values).
+// A 20-byte frame whose size field is all ones: a block-count check that wraps to 0 == 0 would pass, and the output
+// vector would then be asked for 2^64 - 1 bytes (std::length_error from code that promises status values).
 TEST_CASE("HeaderSizeThatWrapsTheBlockCountIsCorrupt")
 {
 	constexpr u64 ALL_ONES_SIZE = ~0ull;

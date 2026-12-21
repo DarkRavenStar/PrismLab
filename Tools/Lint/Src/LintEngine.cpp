@@ -1930,14 +1930,14 @@ namespace prismlint
 
 		using AcronymKey = std::tuple<std::string, std::string, std::string>; // (path, kind, name)
 
-		// What --update-baseline and --init-baseline write: the same header lines Tools/Lint.py wrote, so a rewritten file
+		// What --update-baseline and --init-baseline write: the header lines of a baseline file, so a rewritten file
 		// differs from the old one only in its rows.
 		constexpr std::string_view FUNCTION_BASELINE_HEADER_FIRST = "# Functions over ";
 		constexpr std::string_view FUNCTION_BASELINE_HEADER_REST =
 			" lines that existed before the limit (Tools/Lint.py function_length). A listed function may\n"
 			"# not grow past its count; lower a count when the function shrinks and drop the row when it fits. Never add rows.\n";
 		constexpr std::string_view ACRONYM_BASELINE_HEADER =
-			"# PascalCase names that spelled an acronym in title case before Tools/Lint.py acronyms existed (path, kind, name).\n"
+			"# PascalCase names that spell an acronym in title case and are allowed for now (path, kind, name).\n"
 			"# Rename them and drop their rows; never add rows (python -IB Tools/Lint.py --update-baseline only removes).\n";
 
 		// The folders above a file whose name spells a preferred acronym in title case (Source/Cli, not Source/CLI).
@@ -2483,7 +2483,7 @@ namespace prismlint
 			return Join(names, ",");
 		}
 
-		// The rows parity.py compares: F path name lines first depth offset local-types; A path kind name line problem;
+		// The per-file rows --dump prints: F path name lines first depth offset local-types; A path kind name line problem;
 		// H path line name (every use, before caps).
 		void Dump(
 			const LintConfig& config,

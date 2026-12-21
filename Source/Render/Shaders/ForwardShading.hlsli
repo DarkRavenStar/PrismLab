@@ -51,7 +51,7 @@ float4 ShadeForwardMaterial(
 	return float4(pow(saturate(color), 1.0 / 2.2), 1.0);
 }
 
-// The fixed forward path keeps its original factor-only lighting.
+// The fixed forward path uses factor-only lighting.
 float4 ShadeForward(
 	float3 baseColor,
 	float metallic,

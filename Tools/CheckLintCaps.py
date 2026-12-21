@@ -7,13 +7,13 @@ hot_containers entry, `max_allowed` of the nested anonymous namespaces rule, the
 exception, and the limits `max_lines` (function_length) and `max_depth` (control_nesting). A regex rule that existed at the base
 and is gone or has `enabled = false` is reported too. Every one of them is read from this tree's Tools/lint_rules.toml and from the same file at the base revision, and a
 cap that is higher than before is reported. A new rule or a new hot_containers entry may start at any value: it is reviewed once,
-and the pre-commit hook fails a cap above the real count (`lower its max_uses`), so a rename cannot hide room for new debt.
+and the pre-commit hook fails a cap above the real count (`lower its max_uses`), so a rename cannot hide room for new debt; a renamed rule (same pattern and
+folders; only `id`, `max_uses`, `description` or `message` changed) keeps its cap.
 Not covered: the baseline TSV files, `exempt_parts`, `dirs` and `pattern` edits (a review reads those). The base is `git merge-base HEAD main` (then origin/main); with --base it is any revision.
 Without a base (no git, no main) the check passes and says so: a clone of a release has nothing to compare with.
 --selftest first runs the comparison on fixtures that raise a cap and requires each raise to be reported (a checker that
 finds nothing is not a checker), then checks the real tree against its base.
-Why: design rule: counted debt must be able to go down only; "caps never grow" was a
-comment in lint_rules.toml, not a check.
+Why: counted debt must only go down; a comment in lint_rules.toml cannot enforce that, a check can.
 Exit code: 0 clean, 1 a raised cap or a failed self-test.
 """
 
@@ -53,16 +53,34 @@ def read_caps(text):
     return caps
 
 
+def renamed_rule(base_rule, new_rules):
+    """The new rule that is base_rule under another id (every field but `id`, `max_uses` and the prose of
+    `description` and `message` equal), or None."""
+
+    def same(rule):
+        return {key: value for key, value in rule.items() if key not in ("id", "max_uses", "description", "message")}
+
+    return next((rule for rule in new_rules if same(rule) == same(base_rule)), None)
+
+
 def raised_caps(base_text, head_text):
     """The caps of head_text that are higher than the same cap in base_text, as 'name: base -> head' lines (sorted)."""
     base, head = read_caps(base_text), read_caps(head_text)
     problems = [f"{name}: {base[name]} -> {head[name]}" for name in sorted(head) if name in base and head[name] > base[name]]
     head_rules = {rule["id"]: rule for rule in tomllib.loads(head_text).get("regex_rules", [])}
-    for rule in tomllib.loads(base_text).get("regex_rules", []):
+    base_rules = tomllib.loads(base_text).get("regex_rules", [])
+    base_ids = {rule["id"] for rule in base_rules}
+    for rule in base_rules:
         if not rule.get("enabled", True):
             continue
         if rule["id"] not in head_rules:
-            problems.append(f"regex_rules.{rule['id']}: removed")
+            renamed = renamed_rule(rule, [head for head in head_rules.values() if head["id"] not in base_ids])
+            if renamed is None:
+                problems.append(f"regex_rules.{rule['id']}: removed")
+            elif renamed.get("max_uses", 0) > rule.get("max_uses", 0):
+                problems.append(
+                    f"regex_rules.{rule['id']} (now {renamed['id']}).max_uses: {rule.get('max_uses', 0)} -> {renamed['max_uses']}"
+                )
         elif not head_rules[rule["id"]].get("enabled", True):
             problems.append(f"regex_rules.{rule['id']}: turned off (enabled = false)")
     return problems
@@ -164,6 +182,16 @@ def selftest():
             ["function_length.max_lines: 100 -> 200"],
         ),
         ("the nesting depth raised", FIXTURE_BASE.replace("max_depth = 3", "max_depth = 4"), ["control_nesting.max_depth: 3 -> 4"]),
+        (
+            "a rule renamed with the same cap",
+            FIXTURE_BASE.replace('id = "rule_b"', 'id = "rule_b_renamed"\ndescription = "reworded"'),
+            [],
+        ),
+        (
+            "a rule renamed with a higher cap",
+            FIXTURE_BASE.replace('id = "rule_b"\nmax_uses = 0', 'id = "rule_b_renamed"\nmax_uses = 1'),
+            ["regex_rules.rule_b (now rule_b_renamed).max_uses: 0 -> 1"],
+        ),
         ("a new rule may start with debt", FIXTURE_BASE + '[[regex_rules]]\nid = "rule_c"\nmax_uses = 50\n', []),
     )
     for name, head_text, expected in cases:

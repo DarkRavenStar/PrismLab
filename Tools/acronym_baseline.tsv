@@ -1,2 +1,2 @@
-# PascalCase names that spelled an acronym in title case before Tools/Lint.py acronyms existed (path, kind, name).
+# PascalCase names that spell an acronym in title case and are allowed for now (path, kind, name).
 # Rename them and drop their rows; never add rows (python -IB Tools/Lint.py --update-baseline only removes).

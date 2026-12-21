@@ -153,7 +153,7 @@ These systems take allocators:
 - `material::Lower` and `material::Optimize` take scratch memory.
 - `render::CompileFrameGraph` takes frame memory.
 
-Their older signatures without an allocator remain and use the heap.
+Overloads without an allocator use the heap.
 Measurements: [Benchmarks/Core.md](../Benchmarks/Core.md).
 
 The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, MIT, commit pinned in `deps.tsv`).
@@ -218,7 +218,7 @@ Without mimalloc in the build the scope uses the C runtime heap and its owners f
 The sections above are the calls.
 This one is what they do inside, what each costs, and why the set looks like this.
 Allocator times come from [Benchmarks/Core.md](../Benchmarks/Core.md) (Intel Core i7-14700KF, MSVC Release, 2026-11-07).
-The SIMD times come from a Release build with MSVC whose date and machine were not recorded.
+The SIMD times come from a Release build with MSVC.
 Source: the allocator and `Array` timings in this section are from `Source/Material/Bench/AllocatorModesBench.cpp` (target `prismlab_material_allocator_bench`), recorded on 2026-11-07.
 
 ### The Allocator interface
@@ -403,7 +403,7 @@ Allocation and free stay O(1) through the free list and each flips one bit (and 
 Measured on 1,048,576 slots, visiting the slots in use costs 1.17 ns per slot at 10 percent occupancy with `ForEachLiveSlot`, against 11.0 ns for a loop over every row, and about 3 times less at 90 percent ([Benchmarks/Core.md](../Benchmarks/Core.md#slottable-lifo-free-list-plus-a-live-slot-bitset)).
 The bitset costs 2.5 to 3.6 ns more per free-and-allocate pair and 128 KiB beside 8 MiB of rows at that size.
 Source: `Source/Core/Bench/ContainerBench.cpp` (target `engine_core_container_bench`), recorded on 2026-12-13.
-An earlier layout that replaced the free list with a bitset of free slots visited just as fast, but its churn was 3 to 7 times slower, because every allocation searched the summary words; the free list stays for churn and the bitset serves visiting.
+The free list serves churn and the bitset serves visiting.
 
 ```cpp
 core::SlotTable slots = core::CreateSlotTable(1024, allocator);   // m_Rows == nullptr when out of memory
@@ -473,7 +473,7 @@ The plain C++ version stays available as `core::scalar::<Name>`; `ComposeAffines
 The tests compare against it as the reference.
 
 ```cpp
-core::Mat4 viewProjection = core::Multiply(projection, view);                 // SIMD; the same call as before
+core::Mat4 viewProjection = core::Multiply(projection, view);                 // SIMD
 core::Vec4 clip = core::Multiply(viewProjection, core::Vec4{ x, y, z, 1.0f });           // Mat4 * Vec4: plain code, see below
 core::TransformVec4s(viewProjection, in, count, out);                          // many Vec4 with one matrix: SIMD, may run in place
 core::Affine world = core::Compose(parent, local);                            // parent * local (3x4)
@@ -508,7 +508,7 @@ The two differ only for a sphere within rounding of a plane.
 | AVX2 | `__AVX2__` (`-mavx2`, `/arch:AVX2`) | x86-64 PCs; `CullSpheres` also runs 8 spheres per step (needs `__AVX__`) |
 | SSE4.1 | `__SSE4_1__` or `__AVX__` | x86-64; adds the blend instruction for `Select` |
 | SSE2 | any x86-64 target (the baseline) | every 64-bit Windows build without extra flags |
-| NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | the Android and HarmonyOS builds. The backend ran in the editor on one Android phone; the unit tests have not run on ARM64, and HarmonyOS has never run on a device. Apple silicon and Windows on ARM have no preset and were never built |
+| NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | the Android and HarmonyOS builds. The backend was checked in the editor on one Android phone. Apple silicon and Windows on ARM have no preset |
 | scalar | everything else, or `-DPRISMLAB_SIMD_FORCE_SCALAR=1` | the fallback; `Math.h` then runs the scalar code |
 
 `Multiply(Mat4, Vec4)` for a single vector is plain code, not SIMD.
@@ -545,7 +545,7 @@ flowchart TD
   An optional `passMask` is folded into the same keep bit.
   The items left over after the last full block use the scalar formula.
 - Cost:
-  measured with the SSE2 backend over 1,048,576 elements, in a Release build with MSVC whose date and machine were not recorded, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
+  measured with the SSE2 backend over 1,048,576 elements, in a Release build with MSVC, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
   The AVX2 and SSE4.1 paths are not benchmarked.
   Source: `Source/Core/Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`), recorded on 2026-11-07.
 

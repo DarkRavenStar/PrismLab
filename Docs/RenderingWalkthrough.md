@@ -168,7 +168,7 @@ a stable id lets the CPU, the GPU culler and the shaders all name an instance by
 ## 3. Filling the instance table
 
 The tables do not fill themselves.
-These callers do it today:
+These callers fill it:
 
 - The stress scene calls [`AddMesh`](../Source/Render/RenderTables.cpp#L156), [`AddMaterial`](../Source/Render/RenderTables.cpp#L282) and [`AddInstance`](../Source/Render/RenderTables.cpp#L453) for many copies of five procedural shapes ([StressScene.cpp](../Source/Render/StressScene.cpp#L130)); the editor's stress panel and the render tool draw it.
 - [`CreateModelShowcase`](../Source/Render/ModelShowcase.cpp#L321) copies a loaded `ModelAsset` into the tables, one mesh per primitive and one instance per model instance, with the material factors and, on native Vulkan with the bindless tier, the textures.
@@ -221,7 +221,7 @@ The header states that the output is [byte-equal](../Source/Render/RenderSystems
 Its [SetPipeline](../Source/Render/Renderer.cpp#L284) does nothing, because path B has one pipeline today.
 
 **Measured.**
-On 2026-11-01, at 100,000 instances (22,549 visible, 5 draws) the stress scene cost 0.317 ms for the cull, 0.294 ms for keys and sort, 0.017 ms for the stream, and 0.631 ms in total on one thread ([Benchmarks/Render.md, "CPU"](Benchmarks/Render.md#cpu); that page notes the cull figure comes from the scalar loop that `CullSpheres` replaced).
+At 100,000 instances (22,549 visible, 5 draws) the stress scene cost 0.317 ms for the cull, 0.294 ms for keys and sort, 0.017 ms for the stream, and 0.631 ms in total on one thread ([Benchmarks/Render.md, "CPU"](Benchmarks/Render.md#cpu)).
 
 ```mermaid
 flowchart LR
@@ -247,7 +247,7 @@ The forward pass then draws with one `DrawIndexedIndirectCount`.
 The default is the CPU path (`Renderer::m_CullMode` starts as `CPU`).
 With [`CullMode`](../Source/Render/GPUCuller.h#L74) `AUTO`, [`ChooseFramePath`](../Source/Render/Renderer.cpp#L431) picks the GPU path when it is ready, the table has at most [`MAX_CULL_ROWS`](../Source/Render/GPUCuller.h#L41) rows, and the table has at least [`GPU_CULL_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L82) rows; once a frame took the GPU path, `AUTO` keeps it down to [`GPU_CULL_STAY_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L85) (24,000) rows.
 The GPU path gives up the sort by material and depth, and the order of rows inside one bucket is not deterministic; the set of rows is.
-At 100,000 instances the frame wall time fell from 1.470 ms to 0.972 ms, and at 1,000,000 from 13.168 ms to 6.503 ms (2026-11; [Benchmarks/Render.md, "GPU-driven tier"](Benchmarks/Render.md#gpu-driven-tier-compute-culling-and-indirect-draws)).
+At 100,000 instances the frame wall time fell from 1.470 ms to 0.972 ms, and at 1,000,000 from 13.168 ms to 6.503 ms ([Benchmarks/Render.md, "GPU-driven tier"](Benchmarks/Render.md#gpu-driven-tier-compute-culling-and-indirect-draws)).
 
 ### Occlusion culling with Hi-Z
 
@@ -261,7 +261,7 @@ Because a pyramid needs depth and depth needs drawing, the frame runs in two pha
 3. Phase 2 draws the remaining instances in the frustum that are not hidden by the pyramid ([`IsOccluded`](../Source/Render/Shaders/Cull.hlsl#L247)), in `ForwardPhase2`.
 4. [`CSHistory`](../Source/Render/Shaders/Cull.hlsl#L536) re-tests every instance and stores the history for the next frame.
 
-At 1,000,000 instances on the stress scene (Debug build, MinGW GCC, 2026-11-07) the frame wall time fell from 6.463 ms to 2.274 ms because far fewer triangles were drawn ([Benchmarks/Render.md, "Hi-Z occlusion culling"](Benchmarks/Render.md#hi-z-occlusion-culling)).
+At 1,000,000 instances on the stress scene (Debug build, MinGW GCC) the frame wall time fell from 6.463 ms to 2.274 ms because far fewer triangles were drawn ([Benchmarks/Render.md, "Hi-Z occlusion culling"](Benchmarks/Render.md#hi-z-occlusion-culling)).
 
 ### Path A: the viewer's draw lists
 
@@ -276,26 +276,26 @@ Every pass is added with [`AddPass`](../Source/Render/FrameGraph/FrameGraph.h#L5
 The declaration order is the timeline.
 [Learn/05-frame-graph-and-backends.md](Learn/05-frame-graph-and-backends.md) explains the idea; here is what the code does.
 
-[`CompileFrameGraph`](../Source/Render/FrameGraph/FrameGraph.cpp#L3678) runs these steps in order:
+[`CompileFrameGraph`](../Source/Render/FrameGraph/FrameGraph.cpp#L3677) runs these steps in order:
 
-1. [`CheckHandles`](../Source/Render/FrameGraph/FrameGraph.cpp#L2598):
+1. [`CheckHandles`](../Source/Render/FrameGraph/FrameGraph.cpp#L2597):
    every texture and buffer handle a pass uses must be in the graph.
-2. [`CullPasses`](../Source/Render/FrameGraph/FrameGraph.cpp#L2626):
+2. [`CullPasses`](../Source/Render/FrameGraph/FrameGraph.cpp#L2625):
    a pass is needed when it writes an output, has a side effect or writes an imported buffer, and so is every earlier pass that wrote something a needed pass reads.
-3. [`ValidatePassOrder`](../Source/Render/FrameGraph/FrameGraph.cpp#L2769):
+3. [`ValidatePassOrder`](../Source/Render/FrameGraph/FrameGraph.cpp#L2768):
    read before write, and feedback loops (sampling what the same pass writes).
    A graph with errors is not executed.
-4. [`BuildCompiledPasses`](../Source/Render/FrameGraph/FrameGraph.cpp#L3075):
+4. [`BuildCompiledPasses`](../Source/Render/FrameGraph/FrameGraph.cpp#L3074):
    adjacent render passes with the same attachments merge into one when the later one keeps what the earlier one drew (loads, no clear) and samples none of the attachments.
-5. [`ComputeTextureLifetimes`](../Source/Render/FrameGraph/FrameGraph.cpp#L3135), then [`ExtendLifetimesToFrameEnd`](../Source/Render/FrameGraph/FrameGraph.cpp#L3164): each transient texture is alive from its first to its last use; a readback source lives to the end of the frame, because `EndFrame` copies it after the last pass.
-6. [`DeriveAttachmentOps`](../Source/Render/FrameGraph/FrameGraph.cpp#L3253):
+5. [`ComputeTextureLifetimes`](../Source/Render/FrameGraph/FrameGraph.cpp#L3134), then [`ExtendLifetimesToFrameEnd`](../Source/Render/FrameGraph/FrameGraph.cpp#L3163): each transient texture is alive from its first to its last use; a readback source lives to the end of the frame, because `EndFrame` copies it after the last pass.
+6. [`DeriveAttachmentOps`](../Source/Render/FrameGraph/FrameGraph.cpp#L3252):
    a result is stored only when something reads it later or it leaves the graph, otherwise it can stay in tile memory.
-7. [`AssignPoolSlots`](../Source/Render/FrameGraph/FrameGraph.cpp#L3355):
+7. [`AssignPoolSlots`](../Source/Render/FrameGraph/FrameGraph.cpp#L3354):
    transient textures of equal format and size with disjoint lifetimes share one pool slot.
    On native Vulkan with the aliasing tier the executor also places slots of different size in one memory block ([`PlanAliasing`](../Source/Render/FrameGraph/FrameGraph.cpp#L323)).
-8. [`PlanBarriers`](../Source/Render/FrameGraph/FrameGraph.cpp#L3635), then [`PlanTransitions`](../Source/Render/FrameGraph/FrameGraph.cpp#L2101): the plan records the waits between a write and a later use, and the state and layout each resource needs before each pass.
+8. [`PlanBarriers`](../Source/Render/FrameGraph/FrameGraph.cpp#L3634), then [`PlanTransitions`](../Source/Render/FrameGraph/FrameGraph.cpp#L2100): the plan records the waits between a write and a later use, and the state and layout each resource needs before each pass.
 
-[`ExecuteFrameGraph`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L854) refuses a graph that is not compiled or has errors, creates the pool textures, and then calls [`RunFrameGraphPrepares`](../Source/Render/FrameGraph/FrameGraph.cpp#L1178): one job per prepare callback of a surviving pass, run on the job system and waited for (with no job system they run inline, in order).
+[`ExecuteFrameGraph`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L854) refuses a graph that is not compiled or has errors, creates the pool textures, and then calls [`RunFrameGraphPrepares`](../Source/Render/FrameGraph/FrameGraph.cpp#L1177): one job per prepare callback of a surviving pass, run on the job system and waited for (with no job system they run inline, in order).
 After that it records on the calling thread with [`RecordCompiledPasses`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L823).
 For each compiled pass it records the planned transitions; a copy, compute or transfer pass gets no render pass ([`RecordNonRenderGroup`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L623), its callback records its own work); every other pass gets [`BeginRenderPass`](../Source/Render/Device.cpp#L3174), the execute callbacks of the passes merged into it, and an end.
 Recording stays on one thread because `Device` keeps one command buffer and one set of binding state.
@@ -374,12 +374,12 @@ Per-draw data goes in **push constants**, a few bytes written straight into the 
 Planned barriers are on by default ([`m_ShouldUsePlannedBarriers`](../Source/Render/Device.h#L539); set `PRISMLAB_PLANNED_BARRIERS=0` to turn them off): [`RecordVulkanTransitions`](../Source/Render/Vulkan/VulkanCommands.cpp#L3486) records exactly the transitions the frame graph planned, `vkCmdPipelineBarrier2` calls batched per pass (none when nothing is needed).
 Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L2486) (a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) that waits for everything).
 SDL GPU places its own barriers.
-In [Benchmarks/Render.md, "Planned barriers"](Benchmarks/Render.md#planned-barriers-native-vulkan), frame wall time fell in every scene tried, by 0.3 % to 18.9 % (measured on 2026-12-02).
+In [Benchmarks/Render.md, "Planned barriers"](Benchmarks/Render.md#planned-barriers-native-vulkan), frame wall time fell in every scene tried, by 0.3 % to 18.9 %.
 
 **Differences to remember.**
 The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L2520), so one shader serves both backends.
 SDL GPU has [no count buffer](../Source/Render/Device.cpp#L3408), so it submits the maximum draw count and the unused indirect draws carry zero instances.
-[Benchmarks/Render.md, "Native Vulkan against SDL GPU"](Benchmarks/Render.md#native-vulkan-against-sdl-gpu) found native Vulkan not faster than SDL GPU on Vulkan for that scene (measured on 2026-11-10 with other processes running).
+[Benchmarks/Render.md, "Native Vulkan against SDL GPU"](Benchmarks/Render.md#native-vulkan-against-sdl-gpu) found native Vulkan not faster than SDL GPU on Vulkan for that scene (measured with other processes running).
 
 ```mermaid
 flowchart LR

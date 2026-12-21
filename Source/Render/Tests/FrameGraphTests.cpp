@@ -2556,8 +2556,8 @@ TEST_CASE("PlanAliasingBarriersEmitsHandoffForOverlappingPhysicalSlots")
 }
 
 // Three slots whose bytes overlap are used one after the other: the memory goes A -> B -> C, and C's first pass must wait for
-// both earlier owners, not only the nearest one (a handoff could be missed once memory had passed to another
-// slot). A is the largest, so the planner places it first at offset 0; B and C then fit inside it.
+// both earlier owners, not only the nearest one. A is the largest, so the planner places it first at offset 0; B and C then fit
+// inside it.
 TEST_CASE("PlanAliasingBarriersWaitsForEveryEarlierOwnerOfTheBytes")
 {
 	rg::FrameGraph graph;

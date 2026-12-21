@@ -48,8 +48,8 @@ namespace editor
 	// Lines the log keeps; the oldest line is overwritten by the next one.
 	constexpr std::size_t LOG_CAPACITY = 400;
 
-	// Fixed-capacity ring of log lines, oldest first: push_back is O(1) with no element shifting once full (the vector
-	// it replaced erased the first element at the cap). Read-only access by position, back() and range-for, like a vector.
+	// Fixed-capacity ring of log lines, oldest first: push_back is O(1) with no element shifting once full.
+	// Read-only access by position, back() and range-for, like a vector.
 	class LogRing
 	{
 	public:

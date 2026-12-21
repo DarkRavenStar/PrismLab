@@ -300,7 +300,7 @@ namespace metagen
 			bool ScanPrefixedLiteral(const char* begin, const char* quote)
 			{
 				// Only the five raw-string prefixes of C++ open a raw string; any other identifier that ends in R
-				// (BAR"x") is an identifier followed by an ordinary string.
+				// (VAR"x") is an identifier followed by an ordinary string.
 				bool isRawPrefix = false;
 				const bool isPrefix = toolscommon::IsStringPrefix(begin, static_cast<size_t>(quote - begin), isRawPrefix);
 

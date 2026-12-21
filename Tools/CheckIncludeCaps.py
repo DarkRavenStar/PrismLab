@@ -1,5 +1,5 @@
 # Tools/CheckIncludeCaps.py
-"""No file of Source/ has more #include lines than Tools/include_caps.toml allows (compile time, design rule).
+"""No file of Source/ has more #include lines than Tools/include_caps.toml allows (compile time).
 
 Usage: python -I Tools/CheckIncludeCaps.py [--selftest]
 Counts the #include lines of every .h, .hpp, .cpp and .inl file below Source/ (not ThirdParty). A file over `max_includes` needs

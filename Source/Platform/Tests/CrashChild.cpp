@@ -23,10 +23,11 @@ namespace
 	constexpr int EXIT_CLEAN = 0;
 	constexpr u32 RECURSION_BUFFER_BYTES = 1024;
 
-	// The kernel core dump is not under test (the handler writes its own report). Under WSL every crash of this program wrote a
-	// 0.4-1.7 GB dump into %TEMP%\wsl-crashes until the WSL service fell over. WSL routes dumps through a pipe handler, and
-	// the kernel ignores a zero RLIMIT_CORE for a piped dump, so the process is also marked not dumpable, which skips the
-	// dump however it is routed. The crash handler under test still runs.
+	// The kernel core dump is not under test (the handler writes its own report). The program disables kernel core dumps so a
+	// deliberate
+	// crash leaves no large dump behind. Some systems route dumps through a pipe handler, and the kernel ignores a zero
+	// RLIMIT_CORE for a piped dump, so the process is also marked not dumpable, which skips the dump however it is routed. The
+	// crash handler under test still runs.
 	void DisableKernelCoreDump()
 	{
 #if !defined(_WIN32)

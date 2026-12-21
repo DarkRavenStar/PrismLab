@@ -1,7 +1,7 @@
 // Source/Material/Bench/MaterialBench.cpp
 // Compile-time benchmark of the material compiler: lower + optimise + HLSL for chains of 20, 200 and 2000 nodes,
 // then one DXC compile (DXIL and SPIR-V) of the 200-node material when DXC is found. Results: Docs/Modules/Material.md.
-// It also times InterpretImage (SIMD packets) against the per-pixel scalar Interpret loop it replaced (ms and MPix/s).
+// It also times InterpretImage (SIMD packets) against the per-pixel scalar Interpret loop (ms and MPix/s).
 // USAGE: prismlab_material_bench [--repeat N]
 
 #include <algorithm>
@@ -35,7 +35,7 @@ namespace
 	constexpr double MILLISECONDS_PER_SECOND = 1e3;
 	constexpr double PIXELS_PER_MEGAPIXEL = 1e6;
 
-	// What InterpretImage did before the packet evaluator: one scalar Interpret per pixel, one ParallelFor item per row.
+	// The scalar baseline for InterpretImage: one scalar Interpret per pixel, one ParallelFor item per row.
 	void InterpretImageScalar(
 		const mat::MaterialContext& context,
 		const mat::IR& ir,

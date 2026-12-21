@@ -3,8 +3,8 @@
 // back (it must, on the thread that owns the renderer) and hands it over; a job of the job system converts it, encodes the
 // PNG once and writes it to every numbered file it fills (a self-test frame repeats to fit the video). A fixed ring of
 // slots bounds the memory: when every slot is busy the frame loop waits for the oldest one.
-// Before: one SDL_SavePNG per numbered file on the frame loop, about 7.4 files a second at 1920x1080 (from the PC
-// end-to-end pass, 2026-12-13), so a full self-test recording ran past 900 s.
+// Writing one SDL_SavePNG per numbered file on the frame loop reaches about 7.4 files a second at 1920x1080; this writer
+// encodes once per picture on a job.
 
 #pragma once
 
@@ -33,7 +33,7 @@ namespace editor
 
 	struct FrameSequenceWriter
 	{
-		// null: every picture is written on the caller, as before
+		// null: every picture is written on the caller
 		jobs::JobSystem* m_Jobs = nullptr;
 		std::unique_ptr<FrameSequenceSlot[]> m_Slots;
 		u32 m_SlotCount = 0;

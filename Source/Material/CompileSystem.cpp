@@ -166,8 +166,8 @@ namespace material
 			1,
 			[&](u32 begin, u32 end, u32)
 			{
-				// The scratch slot, not CurrentThreadIndex: that is 0 for blocking and foreign threads too, so a chunk they
-				// run would share the main thread's arena.
+				// The scratch slot (CurrentScratchSlot) is used because CurrentThreadIndex is 0 for blocking and foreign
+				// threads too, so a chunk they run would share the main thread's arena.
 				const u32 threadIndex =
 					context.m_Jobs != nullptr ? jobs::CurrentScratchSlot(*context.m_Jobs) : core::NO_SCRATCH_SLOT;
 

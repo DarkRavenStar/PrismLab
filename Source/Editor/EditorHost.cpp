@@ -131,7 +131,7 @@ namespace
 	// Internal only, never a process exit code: native Vulkan could not start by default, so the window starts again
 	// on SDL.
 	constexpr int EXIT_NATIVE_VULKAN_UNAVAILABLE = -77;
-	// A lost device is rebuilt this many times in one run; a GPU that keeps going away ends the run as it did before.
+	// A lost device is rebuilt this many times in one run; a GPU that keeps going away ends the run.
 	constexpr int MAX_DEVICE_RECOVERIES = 3;
 	// Attempts at creating the new device after a loss (the driver may still be resetting) and the pause between them.
 	constexpr int DEVICE_RECREATE_ATTEMPTS = 3;
@@ -387,7 +387,7 @@ namespace
 		return values[index];
 	}
 
-	// Everything the editor owns for its lifetime, in one struct (these were function-local statics). Large (text
+	// Everything the editor owns for its lifetime, in one struct. Large (text
 	// buffers), so it
 	// lives on the heap; its members are destroyed in reverse order when its owner goes out of scope, after the explicit
 	// shutdown calls.
@@ -1341,7 +1341,7 @@ namespace
 		const editor_host::HostArguments& options = host.m_Options;
 		editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
 		// A headless run's hidden window is never shown, so it does not wait for vsync: FIFO on an unmapped Wayland
-		// surface waits for a frame callback that never comes (the WSLg socket, with no display variables set).
+		// surface waits for a frame callback that never comes.
 		const bool shouldDisableVSync = options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
 
 		bool isStarted = editor::EnsureEditorGPU(editorGpu);
@@ -1542,7 +1542,7 @@ namespace
 	// The Vulkan device was lost (a driver reset, a GPU hang, a removed GPU): destroys everything that lived on it and makes
 	// the device, the swapchain and the UI backends again. The document and every panel's request stay; the panels' pictures
 	// and the canvas text are made again from them. False when it could not be done (or the GPU keeps going away): the run ends
-	// with the error, as a loss did before there was a recovery.
+	// with the error.
 	bool RecoverNativeVulkan(HostRun& host, FrameLoop& loop)
 	{
 		EditorApplication& application = *host.m_Application;
@@ -3546,7 +3546,7 @@ namespace
 		const std::string tourFolder = std::string(host.m_BasePath ? host.m_BasePath : "") + "tours/";
 		options.m_Workspace.m_TourFolder = tourFolder.c_str();
 		// The bundled examples are copied beside the executable too. Android (BundledFile maps the path to the APK assets) and
-		// OpenHarmony keep the relative path they read before.
+		// OpenHarmony read the relative path "Examples/" directly.
 #if defined(__ANDROID__) || defined(__OHOS__)
 		const std::string exampleFolder = "Examples/";
 #else

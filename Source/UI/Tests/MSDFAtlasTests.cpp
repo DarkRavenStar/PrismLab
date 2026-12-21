@@ -656,7 +656,7 @@ namespace
 	constexpr u32 SECOND_FONT_LAST_CODEPOINT = 100;
 	constexpr f32 PIXELS_PER_EM_FOR_WIDTH = 16.0f;
 
-	// The reference: a binary search over the sorted glyph table, what FindGlyph did before the direct table.
+	// The reference: a binary search over the sorted glyph table.
 	const ui::GlyphRecord* FindGlyphBySearch(const ui::MSDFAtlas& atlas, u32 codepoint)
 	{
 		const auto it = std::lower_bound

@@ -219,7 +219,7 @@ namespace jobs
 	};
 
 	// A push that finds its ring full puts the jobs that did not fit here, so no job runs before the rest of its batch is
-	// queued: running one on the submitter (the old way) hung when it waited for a later job of the same batch, which was
+	// queued: running one on the submitter would hang if it waited for a later job of the same batch, which is
 	// not queued yet.
 	// Unbounded and behind a mutex: it is used only when a ring of DEFAULT_QUEUE_CAPACITY is full, so the lock is never on
 	// the common path. Every thread takes from it (TryPopJob) right after its own deque, before stealing.

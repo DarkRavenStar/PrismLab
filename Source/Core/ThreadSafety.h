@@ -32,7 +32,7 @@
 
 namespace core
 {
-	// std::mutex as a capability. The calls are inline, so a lock costs what it did.
+	// std::mutex as a capability. The calls are inline, so a lock costs the same as a plain std::mutex.
 	struct CORE_CAPABILITY("mutex") Mutex
 	{
 		void lock() CORE_ACQUIRE() CORE_NO_THREAD_SAFETY_ANALYSIS

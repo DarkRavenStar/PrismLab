@@ -1,5 +1,5 @@
 // Source/Core/Tests/FlatMapTests.cpp
-// Adversarial coverage for collisions, ownership and refused capacity requests.
+// Coverage for collisions, ownership and refused capacity requests.
 
 #include <unordered_map>
 #include <utility>

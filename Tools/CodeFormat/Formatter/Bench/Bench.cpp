@@ -284,7 +284,7 @@ int main(int argc, char** argv)
 		);
 
 		std::printf("\none-line edit in a %zu KB document (min / median):\n", big.size() / 1024);
-		std::printf("  stateless, full annotate (before)   %8.1f / %8.1f us\n", statelessFull.minUs, statelessFull.medianUs);
+		std::printf("  stateless, full annotate            %8.1f / %8.1f us\n", statelessFull.minUs, statelessFull.medianUs);
 
 		std::printf("  stateless, local query              %8.1f / %8.1f us\n", statelessLocal.minUs, statelessLocal.medianUs);
 

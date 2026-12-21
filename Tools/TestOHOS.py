@@ -238,7 +238,7 @@ class OHOSSdkLinkTests(unittest.TestCase):
                 os.symlink(missing, link, target_is_directory=True)
             except OSError as error:
                 self.skipTest(f"symbolic links are not allowed here: {error}")
-            self.assertFalse(link.exists())  # the old test of this: it says "not there", then creating the link would crash
+            self.assertFalse(link.exists())  # a dangling link does not exist as a target, but it is still there
             self.assertFalse(ohos.make_sdk_link(link, root))
             self.assertTrue(os.path.lexists(link))
 

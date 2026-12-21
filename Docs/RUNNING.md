@@ -240,7 +240,7 @@ When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `g
 
 - `auto` (the default): the device's GPU culling probe decides, as in `prismlab_render --cull auto`.
   On desktop the GPU culls from 30,000 instance rows; a renderer that already culls on the GPU keeps it down to 24,000 rows.
-  On Android and OpenHarmony the GPU culls at any size; that choice rests on one Pixel 6 Pro (Mali) measurement at 10,000 instances and has not been measured on other GPUs or smaller scenes, so the one-instance material preview keeps the 30,000 crossover there.
+  On Android and OpenHarmony the GPU culls at any size; that choice rests on one Pixel 6 Pro (Mali) measurement at 10,000 instances and other GPUs and smaller scenes are untested, so the one-instance material preview keeps the 30,000 crossover there.
 - `cpu` or `gpu`: force a path.
 
 A device without indirect draw, or a GPU culler that cannot be created, leaves that renderer on the CPU path (logged once; a later renderer tries again).
@@ -291,7 +291,7 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--no-env`, `--no-tint` | the showcase without the default studio environment; every copy keeps the model's own colours |
 | `--lods N` | simplified levels of detail per primitive of an imported model |
 | `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench`, `--supersample N`, `--packed-instances on\|off`, `--frame-slots 1\|2` | the stress scene and its benchmark; see the notes below |
-| `--msaa 1\|2\|4\|8` | samples per pixel (MSAA) of `--preview` and the GPU stress scene: default 1, so stress benchmarks and preview pictures stay comparable with earlier runs; the device may give fewer than asked, the most it has below the request (`--caps` lists the counts); with `--occlusion on` a count above 1 needs a device with a MAX depth resolve (native Vulkan, `--caps` and the start-up log say whether it has one), because the occlusion pass reads the depth resolved with MAX; elsewhere the GPU stress run is a usage error (exit code 2); golden checks always draw one sample |
+| `--msaa 1\|2\|4\|8` | samples per pixel (MSAA) of `--preview` and the GPU stress scene: default 1; the device may give fewer than asked, the most it has below the request (`--caps` lists the counts); with `--occlusion on` a count above 1 needs a device with a MAX depth resolve (native Vulkan, `--caps` and the start-up log say whether it has one), because the occlusion pass reads the depth resolved with MAX; elsewhere the GPU stress run is a usage error (exit code 2); golden checks always draw one sample |
 | `--viewer ... --bench`, `--frames F`, `--instances N` | the model viewer's benchmark: CPU milliseconds per frame by stage ([Render module page](Modules/Render.md)) |
 | `--golden-check FILE`, `--viewer-golden FILE`, `--viewer-studio-golden FILE`, `--viewer-lights-golden FILE`, `--viewer-alpha-golden FILE`, `--viewer-coat-golden FILE`, `--viewer-normal-golden FILE`, each with `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
 | `--actual-dir DIR` | golden checks also save the rendered image in DIR |

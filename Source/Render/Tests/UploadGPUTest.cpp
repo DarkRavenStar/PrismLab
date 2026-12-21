@@ -1,13 +1,11 @@
 // Source/Render/Tests/UploadGPUTest.cpp
 // Uploads through the device's upload ring, per backend, read back and compared byte for byte:
 //   - a 4096x4096 RGBA8 mip chain (mip 0 alone is 64 MiB, twice the ring): it must reach the GPU in bands, not be dropped;
-//   - one buffer uploaded 20 times in one frame, each upload larger than half the ring, so the ring is recycled 20 times
-//     (native Vulkan ran out of command buffers after 16 recycles);
-//   - an RGBA16F texture read back at 8 bytes per pixel (SDL GPU read back 4) and given a sampler (SDL GPU gave none);
-//   - a BC7 mip chain with block-unaligned mips (20x12, 10x6, 5x3, ...), mip 0 read back (native Vulkan passed the pixel
-//     width as bufferRowLength, which the copy rules forbid for a width that is not a whole number of blocks);
-//   - uploads to destroyed (stale) buffers and textures: skipped, the frame still completes (SDL GPU passed NULL to the
-//     driver);
+//   - one buffer uploaded 20 times in one frame, each upload larger than half the ring, so the ring is recycled 20 times;
+//   - an RGBA16F texture read back at 8 bytes per pixel and given a sampler;
+//   - a BC7 mip chain with block-unaligned mips (20x12, 10x6, 5x3, ...), mip 0 read back (bufferRowLength must be a
+//     whole number of blocks, so it is not the pixel width of a block-unaligned mip);
+//   - uploads to destroyed (stale) buffers and textures: skipped, the frame still completes;
 //   - a range past the end of a buffer, for an upload and for a readback: refused, no out-of-range copy is recorded;
 //   - an upload to a size, mip or layer the texture does not have: refused, no copy is queued;
 //   - a readback whose source was destroyed: EndFrame returns false and its destination is empty.

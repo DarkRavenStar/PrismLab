@@ -20,12 +20,7 @@
 namespace metagen
 {
 	// Bump when the generated output changes for the same input: it is part of every cache key.
-	// 1.8.0: table-only generated reflection
 	constexpr std::string_view TOOL_VERSION = "metagen 1.8.0";
-
-	// 1.7.0: typed record tables (@schema, TypedRecords.cpp)
-	// 1.6.0: --hlsl-header (every .Hlsl struct as one shader include), .HlslStructured, the cache keeps HlslSource
-	// 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
 
 	struct Attribute
 	{

@@ -7,9 +7,9 @@ The project side (switching a project on with `.codeformat`) is in [Docs/CodeFor
 It is one global extension for the shared C++ style (PrismLab and any other project with a `.codeformat` file).
 It sits beside clangd; clangd stays the IntelliSense engine.
 The inner names are lowercase: extension id `codeformat.codeformat-cpp`, `codeformat.exe`, `.codeformat`, settings `codeformat.*`.
-Style rules: the shared coding standard, in [Docs/Style](../../../Docs/Style/README.md).
+Style rules: the coding standard, in [Docs/Style](../../../Docs/Style/README.md).
 
-Contents: [install](#install), [requirements](#requirements), [parts](#parts), [features](#features), [reorder-initializers](#command-line-reorder-initializers-s15-codemod), [excluded folders](#excluded-folders-exclude), [build, test, package](#build-test-package), [source layout](#source-layout), [limits](#limits).
+Contents: [install](#install), [requirements](#requirements), [parts](#parts), [features](#features), [reorder-initializers](#command-line-reorder-initializers), [excluded folders](#excluded-folders-exclude), [build, test, package](#build-test-package), [source layout](#source-layout), [limits](#limits).
 
 ## Install
 
@@ -112,7 +112,7 @@ Details:
 
 ### (f) Own-line layouts
 
-The shared C++ style puts `(` on its own line for wrapped calls and for declarations whose parameter spans lines, and `<` on its own line for wrapped template arguments.
+The C++ style puts `(` on its own line for wrapped calls and for declarations whose parameter spans lines, and `<` on its own line for wrapped template arguments.
 A TextMate grammar reads one line at a time, so with better-cpp-syntax (and the built-in grammar) the name before such a line is coloured as a variable, and the types inside the template arguments as variables too.
 Two parts fix it:
 
@@ -140,9 +140,9 @@ Source `src/doclinks.ts`, unit test `test/unit/doclinks.test.ts`, fixtures `test
 
 ### (h) Lint
 
-Lint runs the Format Document pipeline in the background (nothing is written) and marks what it would change, so a file that is not in the shared style shows in the Problems panel.
+Lint runs the Format Document pipeline in the background (nothing is written) and marks what it would change, so a file that is not in the style shows in the Problems panel.
 It works only in projects with a `.codeformat` file.
-Intent patterns (I1 to I7 of the shared style) are left alone by the formatter, so they are never marked.
+Intent patterns (author line breaks that carry meaning) are left alone by the formatter, so they are never marked.
 
 ### Failing closed
 
@@ -150,7 +150,7 @@ Everything fails closed:
 if the type or the fields cannot be determined (no clangd, no clang, a macro that hides the braces, a template not instantiated), nothing is offered and nothing is changed.
 Braced lists written inside a macro argument list (`MAKE(.a = 1)`) are not lists to the scanner and are left alone.
 
-## Command line: reorder-initializers (codemod)
+## Command line: reorder-initializers
 
 ```powershell
 node out\src\cli.js reorder-initializers [--struct gfx::Texture [--fields a,b,c]] [--check | --dry-run] [-q] <files or folders>

@@ -3,7 +3,7 @@
 // A region is a plain record; the calls are free functions. Offsets and sizes must be multiples of the page size.
 // The anonymous memory calls forward to Core/VirtualMemory.h and add status values and range checks.
 // Mapped files: CreateFileMapping on Windows, mmap(PROT_READ) on Linux, Android and HarmonyOS.
-// Study code (only tests use it): it builds as engine::platform_study.
+// Not used by the application yet; only tests use it. It builds as engine::platform_study.
 
 #pragma once
 

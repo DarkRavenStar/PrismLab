@@ -3820,7 +3820,7 @@ namespace
 
 		if (!isHistoryKeyConsumed && io.KeyCtrl && io.KeyAlt && isZPressed)
 		{
-			// Vim's g+ / g-
+			// g+ / g- steps the undo history
 			RunCommand(workspace, io.KeyShift ? Command::LATER : Command::EARLIER);
 		}
 		else if (!isHistoryKeyConsumed && io.KeyCtrl && isZPressed)

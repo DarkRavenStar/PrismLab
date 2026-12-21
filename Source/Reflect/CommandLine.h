@@ -38,7 +38,7 @@ namespace reflect
 		void* m_Object = nullptr;
 	};
 
-	// An older flag spelling kept working: "--<m_Flag>" means "--<m_Target>" ("jobs" -> "jobs.worker-thread-count").
+	// An alias, another spelling of a flag: "--<m_Flag>" means "--<m_Target>" ("jobs" -> "jobs.worker-thread-count").
 	struct CommandLineAlias
 	{
 		std::string_view m_Flag;

@@ -2336,7 +2336,7 @@ TEST_CASE("DXCCompilesDxilAndSPIRVWithCache")
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
 	const std::string hlsl = material::EmitHLSL(ir);
-	// A folder per run: a fixed name made parallel runs (CTest jobs, several Check.py trees) delete each other's cache.
+	// A folder per run, so parallel runs (CTest jobs) do not delete each other's cache.
 	std::random_device entropy;
 	const fs::path cache = fs::temp_directory_path() / ("prismlab_material_tests_cache_" + std::to_string(entropy()));
 
@@ -2535,7 +2535,7 @@ TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
 	const std::string hlsl = material::EmitHLSL(ir);
 	// u-umlaut: not ASCII, so the ANSI and the UTF-8 spelling of the path differ on Windows.
 	std::random_device entropy;
-	const std::u8string name = u8"prismlab_material_tests_J\u00fcrgen_";
+	const std::u8string name = u8"prismlab_material_tests_\u00fcber_";
 	const fs::path cache = fs::temp_directory_path() / (fs::path(name) += std::to_string(entropy()));
 
 	std::error_code ec;
@@ -2605,7 +2605,7 @@ TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
 #ifdef _WIN32
 // The DXC fallback starts a child process: its path, its arguments and its output files must survive a folder name that the
 // system code page cannot spell. The stand-in is a copy of cmd.exe named dxc.exe in such a folder; it fails on the DXC
-// arguments, but it must START (the old code reported "cannot start" because the narrow CreateProcess saw a different name).
+// arguments, but it must START (a narrow CreateProcess would report "cannot start" because it sees a different name).
 TEST_CASE("DXCFallbackProcessStartsFromAFolderTheCodePageCannotSpell")
 {
 	std::random_device entropy;
@@ -2794,8 +2794,8 @@ TEST_CASE("ShaderKeysThatDifferInOneFieldKeepTheirOwnResults")
 	material::ShaderService* service =
 		material::ShaderServiceCreate({ .m_DXCPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
 
-	// Part 2 of material 1 of the material programs and material 3 of the model viewer were both the number 6 while the
-	// callers computed `material * parts + part`: the second submit replaced the first one's result.
+	// Keys that differ in one field keep their own results: for example part 2 of material 1 of the material
+	// programs and material 3 of the model viewer must not collide, or the second submit would replace the first one's result.
 	const material::ShaderKey keys[] =
 	{
 		{
@@ -3731,9 +3731,9 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 	fs::remove_all(folder, ec);
 }
 
-// The compiler's identity in a cache key was the size and write time of dxc: a replaced binary that keeps both (a copy that
-// keeps the time, a restore from a backup, a build in the same second) kept every stale blob. The bytes of the file are part of
-// the key now.
+// The compiler's identity in a cache key includes the bytes of the dxc file, not only its size and write time: a replaced
+// binary that keeps both (a copy that
+// keeps the time, a restore from a backup, a build in the same second) must not keep stale blobs.
 TEST_CASE("DXCCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
 {
 	std::random_device entropy;

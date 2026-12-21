@@ -62,9 +62,9 @@ The type parameter makes `Handle<MeshRecord>` and `Handle<MaterialRecord>` diffe
 
 - [`Handle`](../../Source/Core/HandlePool.h#L20) is two `u32`: index and generation.
 - [`HandlePool`](../../Source/Core/HandlePool.h#L37) is the rows (`m_Items`) plus a `SlotTable` (`m_Slots`): one `{ m_Generation, m_NextFreeOrState }` row per slot, where the second word holds the next free slot or the slot's state, and the head of the free list.
-- [`AllocateHandle`](../../Source/Core/HandlePool.h#L140) pops the free-list head and returns `{ index, generation }`.
-- [`IsHandleValid`](../../Source/Core/HandlePool.h#L155) is the whole stale check: index below capacity, slot in use, generation equal.
-- [`FreeHandle`](../../Source/Core/HandlePool.h#L162) bumps the generation and pushes the slot on the free list; a slot whose generation would wrap to 0 is retired for good and never reused.
+- [`AllocateHandle`](../../Source/Core/HandlePool.h#L138) pops the free-list head and returns `{ index, generation }`.
+- [`IsHandleValid`](../../Source/Core/HandlePool.h#L153) is the whole stale check: index below capacity, slot in use, generation equal.
+- [`FreeHandle`](../../Source/Core/HandlePool.h#L160) bumps the generation and pushes the slot on the free list; a slot whose generation would wrap to 0 is retired for good and never reused.
 
 Out of memory is a value, not an exception:
 `CreateHandlePool` returns an empty pool that behaves as full, and `AllocateHandle` returns a null handle when there is no free slot.

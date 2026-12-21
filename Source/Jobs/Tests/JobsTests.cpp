@@ -1213,9 +1213,9 @@ TEST_CASE("JobsFiberSwitchPreservesStackAcrossResumes")
 }
 
 // Locals whose address escapes must survive a switch away and back, for the thread fiber and for a created fiber.
-// Under ASan with detect_stack_use_after_return they live on a per-fiber fake stack; SwitchFiber once told ASan that
-// every outgoing fiber was gone for good, which unmapped that fake stack, and the next fiber's fake stack (often mapped
-// at the same address) overwrote the suspended locals (the SUSPEND_FIBER crash in FinishFiberSwitch).
+// Under ASan with detect_stack_use_after_return they live on a per-fiber fake stack; SwitchFiber must not tell ASan
+// that an outgoing fiber is gone for good, because that unmaps the fake stack and the next fiber's fake stack (often
+// mapped at the same address) would overwrite the suspended locals.
 namespace
 {
 	constexpr u32 ESCAPED_LOCAL_COUNT = 64;
@@ -1689,7 +1689,8 @@ TEST_CASE("JobsFiberWaitInBackgroundJobGivesItsPlaceBack")
 		3 * FIBER_TEST_TIMEOUT
 	);
 
-	// Without the fix the late job is still queued here, and this wait runs it, so the test fails instead of hanging.
+	// If the job were not given back, the late job would still be queued here and this wait would run it, so the test fails
+	// instead of hanging.
 	jobs::Wait(system, outer);
 	CHECK(observations.m_WasWaiterParked.load());
 	CHECK(observations.m_DidLateJobRunInTime.load());
@@ -3667,8 +3668,9 @@ namespace
 	}
 } // namespace
 
-// A minimumItemsPerJob larger than the count is one chunk. With minimumItemsPerJob near UINT32_MAX, `count + minimumItemsPerJob - 1` wrapped to a small number
-// and the chunk count became 0, so nothing ran.
+// A minimumItemsPerJob larger than the count is one chunk. With minimumItemsPerJob near UINT32_MAX, `count + minimumItemsPerJob
+// - 1` must not wrap to a small number
+// and make the chunk count 0, so every item still runs.
 TEST_CASE("JobsParallelForWithAHugeMinimumItemsPerJobVisitsEveryItemOnce")
 {
 	constexpr u32 MAX_ITEM_COUNT = 100;
@@ -3773,7 +3775,7 @@ TEST_CASE("JobsParallelForChunksAddUpToTheCountNearTheU32Limit")
 
 // A job may wait for a job queued after it: here job SMALL_QUEUE_CAPACITY (the first that does not fit the ring) waits
 // for the next one. The worker is held by a gate, so the ring stays full. Running that job on the submitter before the
-// rest was queued made it wait for a job that could never be queued; the watchdog turns that hang into a failure.
+// rest is queued would make it wait for a job that can never be queued; the watchdog turns that hang into a failure.
 TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
 {
 	for (jobs::JobQueueType queueType : QUEUE_TYPES)
@@ -4056,10 +4058,9 @@ namespace
 	}
 } // namespace
 
-// The material compile used CurrentThreadIndex as its scratch index, which is 0 for the main thread and for every
-// blocking or foreign thread, so they shared one arena without a lock. CurrentScratchSlot gives the creator 0, the
+// CurrentThreadIndex is 0 for the main thread and for every blocking or foreign thread, so it cannot index scratch
+// arenas without sharing one. CurrentScratchSlot gives the creator 0, the
 // workers 1..N and the blocking threads N + 1 .. N + B; any other thread gets NO_SCRATCH_SLOT and the heap.
-// (Written with the fix: before it, CurrentScratchSlot and ScratchSlotCount did not exist.)
 TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 {
 	jobs::JobSystem system(
@@ -4112,7 +4113,7 @@ TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 
 	for (u32 i = 0; i < SCRATCH_TEST_BLOCKING_COUNT; ++i)
 	{
-		// the old index: the same as the main thread's
+		// CurrentThreadIndex: the same as the main thread's
 		CHECK(record.m_ThreadIndices[i].load() == 0u);
 
 		CHECK(record.m_Slots[i].load() >= firstBlockingSlot);

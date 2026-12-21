@@ -3,8 +3,7 @@
 
 The tools run as `python -I Tools/<name>.py`, and isolated mode leaves the script's own folder off sys.path, so they cannot
 `import` each other. Each one starts with the same four-line bootstrap (copy it from Tools/Check.py) that loads THIS file by
-path; every other tool is then `tool_common.load_tool("Toolchains")`. Before this file the loader was written out in
-Check.py (three times), Sanitize.py, SceneScreenshots.py, Android.py and Toolchains.py.
+path; every other tool is then `tool_common.load_tool("Toolchains")`.
 
 Tables that name build presets live in Tools/Toolchains.py (PRESETS, SANITIZER_PRESETS, WINDOWS_PRESETS, CROSS_PRESETS,
 STEP_TIMEOUT_SECONDS); the tools import them from there instead of keeping their own copies.
@@ -96,7 +95,7 @@ def find_vulkan_tool(name):
     return shutil.which(name)
 
 
-def parse_size(value):  # argparse type of the launchers' --size: WIDTHxHEIGHT, both positive (was Tools/window_size.py)
+def parse_size(value):  # argparse type of the launchers' --size: WIDTHxHEIGHT, both positive
     match = re.fullmatch(r"([0-9]+)x([0-9]+)", value)
     if not match or any(int(part) < 1 or int(part) > 2147483647 for part in match.groups()):
         raise argparse.ArgumentTypeError("size must be WIDTHxHEIGHT with positive integer dimensions")

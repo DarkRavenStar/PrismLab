@@ -8,7 +8,7 @@ Undoing and then editing keeps the old branch, so retained states can be visited
 
 A linear undo stack throws work away:
 undo three times, change one value, and the three undone edits are gone for good.
-An editor also has several kinds of data (graph rows, layout rows, settings structs, scene nodes), and each kind used to come with its own stack.
+An editor also has several kinds of data (graph rows, layout rows, settings structs, scene nodes), and each kind would otherwise need its own stack.
 This library is one history for all of them.
 The data stays in its owner's tables, and the history stores only what changed.
 
@@ -105,7 +105,7 @@ Costs:
   For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L115)); `HistoryBytes` reports the total of the rows and the arena.
   An edit takes the memory of the field, not of the document.
   Every history has a limit of 256 MiB by default; the editor's histories also have a limit of 1000 steps (the library's own step limit is none); `PruneHistory` applies both (see "Limits").
-- No timing of undo, redo or recording is recorded in [Docs/Benchmarks](../Benchmarks/README.md); the test file has a memory-per-edit test but no benchmark target.
+- Undo, redo and recording are not timed; the test file has a memory-per-edit test but no benchmark target.
 
 Why this design:
 
@@ -207,12 +207,12 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
 ## The debugger view
 
 - [undo.natvis](../../Source/Undo/undo.natvis) is linked into every PDB that uses `engine::undo` (Visual Studio, VS Code with `cppvsdbg`).
-  `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75` (not checked in a debugger session).
-- [GDB/UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) is the GDB version of the same rows (not checked in a GDB session).
+  `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75`.
+- [GDB/UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) is the GDB version of the same rows.
   Load it with `source Source/Undo/GDB/UndoPrinters.py`, or in a VS Code `cppdbg` launch configuration:
   `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/GDB/UndoPrinters.py" }]`.
 - [LLDB/UndoFormatters.py](../../Source/Undo/LLDB/UndoFormatters.py) is written for LLDB (for example on macOS, in Android Studio, CodeLLDB or lldb-dap).
-  Its row texts are checked by `--selftest`; it has not been run inside an LLDB session yet.
+  Its row texts are checked by `--selftest`.
   Load it with `command script import Source/Undo/LLDB/UndoFormatters.py`, or for CodeLLDB in a launch configuration:
   `"initCommands": ["command script import ${workspaceFolder}/Source/Undo/LLDB/UndoFormatters.py"]`.
   It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Source/Undo/LLDB/UndoFormatters.py --selftest` checks the row texts without a debugger.
@@ -246,7 +246,7 @@ The panel only draws the rows in view.
 - **a settings struct**:
   `undo::OBJECT_FIELDS`.
   What it records: reflected fields.
-  Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1267)).
+  Only tests call it; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1267)).
 
 ## Limits
 

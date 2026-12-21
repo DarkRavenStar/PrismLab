@@ -1,4 +1,4 @@
-// R7 needs both: five or more items AND the joined line past the column limit (120 here).
+// paren-own-line needs both: five or more items AND the joined line past the column limit (120 here).
 // Joined, the aligned CallWithALongName is 122 columns, so it moves; the other aligned Call fits and stays.
 Status Broken(
     const Report& report,

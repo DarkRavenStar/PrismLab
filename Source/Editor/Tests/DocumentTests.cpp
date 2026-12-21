@@ -2063,7 +2063,7 @@ TEST_CASE("FailedConnectLeavesGraphAndEditorHistoryInStep")
 TEST_CASE("CanvasAndGraphAgreeOnEveryTypePair")
 {
 	// The canvas judges links with the table the document hands it, so for every pair of the material's socket types the
-	// canvas answer must equal the graph rule. vec2 -> vec3 is the pair the old canvas rule accepted and the graph refused.
+	// canvas answer must equal the graph rule. vec2 -> vec3 is a pair both must refuse.
 	REQUIRE(editor::IsMaterialSceneAvailable());
 	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
@@ -3269,7 +3269,7 @@ namespace
 			static_cast<f64>(calls);
 	}
 
-	// The search that FindInputDefault did before it used the sorted socket blocks: every node until one owns the socket.
+	// Baseline for the benchmark: a linear scan over every node until one owns the socket.
 	const editor::SocketDeclaration* FindInputDefaultByScan(
 		const editor::IDocument& document,
 		const ui::GraphView& view,
@@ -3345,7 +3345,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			[&](u32 i)
 			{
 				document->SetSocketValue(input, -0.01f * static_cast<f32>(i + 1));
-				// what every edit did before: rebuild the whole view
+				// the baseline: rebuild the whole view on every edit
 				tables.m_View.m_BuiltRevision = 0;
 				sink += static_cast<u32>(document->View().m_Sockets.size());
 			}
@@ -3391,7 +3391,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		const ui::GraphView view = document->View();
 		u32 sink = 0;
-		const f64 oldWay = MicrosecondsPerCall
+		const f64 perSocketMicroseconds = MicrosecondsPerCall
 		(
 			20,
 			[&](u32)
@@ -3414,7 +3414,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 		);
 
 		std::vector<editor::SocketDefault> resettable;
-		const f64 newWay = MicrosecondsPerCall
+		const f64 batchMicroseconds = MicrosecondsPerCall
 		(
 			20,
 			[&](u32)
@@ -3430,9 +3430,9 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			"per-socket scans %.1f us, batch %.1f us, %.1fx (sink %u)\n",
 			NODES,
 			RESET_SOCKETS,
-			oldWay,
-			newWay,
-			oldWay / newWay,
+			perSocketMicroseconds,
+			batchMicroseconds,
+			perSocketMicroseconds / batchMicroseconds,
 			sink
 		);
 	}

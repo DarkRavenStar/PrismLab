@@ -66,7 +66,7 @@ namespace codeformat
 	} // namespace
 
 	// `X x = {` / `return {` followed by a multi-line list  ->  the `{` moves to its own line at the statement's indentation
-	// (Allman for initializers, codingstandard [init.named]). One-line lists stay where they are.
+	// (Allman for initializers, see Docs/Style, long designated initializers). One-line lists stay where they are.
 	void
 	BraceOwnLinePass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
 	{
@@ -656,7 +656,7 @@ namespace codeformat
 	// A single-line designated initializer with minFields or more fields, or with a nested list, becomes one field per line
 	// (with NestedLists, any list that has a braced list as an element does too)
 	// with a trailing comma; a matrixSize x matrixSize matrix becomes one row per line; a list that holds such a list
-	// expands too. Nested short lists stay on their field's line (codingstandard [call.nested]).
+	// expands too. Nested short lists stay on their field's line (see Docs/Style).
 	void ExpandInitializerPass(
 		const SourceText& source,
 		const TokenTable& tokens,
@@ -2099,7 +2099,7 @@ namespace codeformat
 	} // namespace
 
 	// A `namespace { ... }` inside a named namespace moves in front of the outermost named namespace (the standard keeps the
-	// anonymous namespace at the top of a .cpp, outside the named one; codingstandard [namespace.anonymous]). Nothing moves
+	// anonymous namespace at the top of a .cpp, outside the named one; see Docs/Style). Nothing moves
 	// when the file has no named namespace around the block. After the move the block is at file scope, so a second run finds nothing.
 	// A block stays when moving it could change the program: a preprocessor line lies between it and the outer namespace (or a
 	// conditional crosses its braces), or it looks up a name that this file declares in a named namespace before it. Names a
@@ -2897,7 +2897,7 @@ namespace codeformat
 	}
 
 	// True when the `'` at `at` is a digit separator (`1'000`, `0xFF'FF`): the word in front of it (letters, digits, `_`, `.`
-	// and earlier separators) starts with a digit, after any leading `.` (`.5'0`, V3). A prefixed character literal (`u8'x'`,
+	// and earlier separators) starts with a digit, after any leading `.` (`.5'0`). A prefixed character literal (`u8'x'`,
 	// `L'x'`) starts with a letter.
 	static bool IsDigitSeparator(std::string_view line, std::size_t at)
 	{
@@ -3677,7 +3677,7 @@ namespace codeformat
 				return;
 			}
 
-			// The gap before the comment as written (clang-format's SpacesBeforeTrailingComments: 1 in PrismLab, 2 in the shared
+			// The gap before the comment as written (clang-format's SpacesBeforeTrailingComments: 1 in this style, 2 in some other
 			// style), then the comment, both from where the joined statement ends.
 			const u32 gapBegin = EndOf(tokens, span.m_Semicolon);
 			u32 withCommentColumns = AdvanceColumns

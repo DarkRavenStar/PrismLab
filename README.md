@@ -43,7 +43,7 @@ flowchart LR
    a C++20 compiler (MSVC 2022, Clang or GCC), CMake, Ninja, Git, Python 3 and the Vulkan SDK.
    [Docs/BUILDING.md](Docs/BUILDING.md) lists the versions and what each one is for.
 2. Clone the repository with its submodules.
-   Use the clone address of this repository (its hosting page shows it once the repository is published) in place of `<repository URL>`:
+   Use the clone address of this repository in place of `<repository URL>`:
 
    ```sh
    git clone --recursive <repository URL> prismlab
@@ -186,7 +186,7 @@ Presets in `CMakePresets.json`:
 Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)):
 
 - Android: the editor runs on emulators.
-  It was started once on a Pixel 6 Pro (2026-12-19, from `adb`, without touch input); the interactive check on a device is not done.
+  It was started once on a Pixel 6 Pro (from `adb`, without touch input); the interactive check on a device is not done.
 - OpenHarmony:
   `prismlab_render` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
 - macOS and iOS: never built or run.

@@ -283,7 +283,7 @@ namespace
 		const render::MeshRecord* m_Mesh = nullptr;
 		u32 m_Lod = 0; // level of detail of m_Mesh (Cull.h EncodeMeshLOD)
 
-		void SetPipeline(u32) {} // one pipeline; the pipeline switch is a no-op until materials bring permutations
+		void SetPipeline(u32) {} // one pipeline; the pipeline switch is a no-op
 
 		void SetMesh(u32 argument)
 		{

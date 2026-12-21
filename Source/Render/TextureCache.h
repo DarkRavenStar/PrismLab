@@ -21,10 +21,8 @@
 
 namespace render
 {
-	// Part of the key: bump it when files are written differently or the key changes (1 was PLTX; 3: the key hashes one
-	// TextureFormat instead of a codec and an sRGB flag; 4: mip levels of odd sizes are filtered over three texels;
-	// 5: the pixels are hashed with XXH3 instead of FNV-1a; 6: the encoder revision is part of the key; 7: the mip filter
-	// weights colour by alpha where alpha differs and renormalises normals, so the cached mip levels differ).
+	// Part of the key: bump it when files are written differently or the key changes (the file layout, the key, the
+	// encoder revision or the mip filter changed).
 	inline constexpr u32 TEXTURE_CACHE_VERSION = 7;
 
 	// The revision of the compressed output of the vendored encoders (ThirdParty/astcenc, ThirdParty/bc7enc_rdo) and of the

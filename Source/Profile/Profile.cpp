@@ -38,8 +38,7 @@ namespace
 	{
 		RecordedZone* m_Zones = nullptr;
 		u32 m_ZoneCapacity = 0;
-		// u64, so the slot counter cannot wrap back into the array however long a collection runs (a u32 did after 2^32
-		// zones and overwrote early slots).
+		// u64, so the slot counter cannot wrap back into the array however long a collection runs.
 		std::atomic<u64> m_ZoneCount{ 0 };
 		std::atomic<u32> m_DroppedZoneCount{ 0 };
 		// Threads inside RecordZone right now. EndZoneStatistics waits for it to reach zero before it frees m_Zones: the

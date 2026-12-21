@@ -3,7 +3,7 @@
 // Usage: jobs_bench <workers> [spin|chaselev|ring] [condvar|futex] [eager|split|batches] [help|fiber]
 //   (defaults: 7 workers and the JobSystemDesc defaults). Best of REPEAT_COUNT for each test:
 //   tiny        one producer submits 2^20 jobs whose body is one atomic add on a SHARED counter, then waits (ns/job);
-//               the body itself bounces a cache line between all threads, so this is the original, pessimistic test
+//               the body itself bounces a cache line between all threads, so this is the pessimistic test
 //   tiny-own    the same, but each job adds to its own thread's padded counter: scheduler cost only (ns/job)
 //   tiny-batch  tiny-own, submitted 256 at a time through SubmitBatch (ns/job)
 //   pfor        ParallelFor over 2^20 items in 16-item chunks = 65,536 chunks (ns/chunk)

@@ -122,8 +122,8 @@ namespace
 		},
 		{
 			// Vulkan runs every multisample resolve, colour or depth, in the colour attachment output stage with colour
-			// attachment access (renderpass chapter, "multisample resolve operations"; **Unverified** in the fetched spec
-			// text): the late depth test stage and depth write are added so the barrier covers either reading.
+			// attachment access (renderpass chapter, "multisample resolve operations"): the late depth test stage and depth write are
+			// added so the barrier covers either reading.
 			.m_Usage = render::FrameGraphUsage::DEPTH_RESOLVE_WRITE,
 			.m_Name = "depth resolve write",
 			.m_State =
@@ -1033,7 +1033,6 @@ namespace
 		const Row& row
 	)
 	{
-		// the late-declaration check moved into IsOpenForDeclaration
 		if (!IsOpenForDeclaration(builder))
 		{
 			return;

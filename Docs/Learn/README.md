@@ -26,7 +26,7 @@ Each guide links to the code it explains, and the code points back at its guide.
   How do glTF and MaterialX files become plain tables safely?
   Main header: [GLTFImport.h](../../Source/Render/GLTFImport.h).
 
-There is no guide 2; the numbers are part of the file names.
+The numbers are part of the file names.
 Guide 1 is the data foundation; guides 3 and 4 explain the reflection and job systems used by later guides.
 Read them in order the first time, then jump to the one you need.
 

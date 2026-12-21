@@ -129,7 +129,7 @@ namespace scene
 	{
 		u32 m_FileVersion = SCENE_FILE_VERSION;
 		// reflect::LayoutHashOf(scene::LocalTransformComponent) of the build that wrote the file (SceneToJSON); 0 in files
-		// written before the hash existed. SceneFromJSON compares it with its own and reports a change (SceneCheck::m_Message).
+		// that carry no hash. SceneFromJSON compares it with its own and reports a change (SceneCheck::m_Message).
 		u64 m_LocalsLayoutHash = 0;
 		std::vector<std::string> m_Names;
 		std::vector<u32> m_Parents; // row of the parent, NO_ROW for a root

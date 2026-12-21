@@ -112,14 +112,14 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 
 - `FindType` hashes the name, and `TypeOf<T>` already has the id at compile time; both then do one hash-map lookup.
 - `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L472-L541)).
-  No measurement of these exists yet; the structs reflected today have few fields.
+  They are not measured; the structs reflected today have few fields.
 - Memory: the tables are static data of the module.
   The registry adds its own vector, the id map and the alias map; `FinalizeRegistry` writes the resolved pointers into the field rows.
 - Build cost is measured in [Metagen/BENCHMARKS.md](../Metagen/BENCHMARKS.md):
   For 2000 synthetic headers (7031.0 KB) a cold run takes 1732.07 ms and a warm run that hits the cache takes about 175 to 182 ms.
   On one thread, lexing takes 26.00 ms, parsing 57.48 ms and emitting 171.27 ms.
-  Compiling the generated files costs more than writing them, so they are compiled in batches: 16 files per translation unit (`REFLECT_METAGEN_BATCH_SIZE`) took 3.3 s for a clean build of 1000 synthetic headers against 33.0 s at one file per unit, and a rebuild after editing one header took 0.74 s against 0.87 s (an earlier measurement set, 2026-11-02; [BENCHMARKS.md](../Metagen/BENCHMARKS.md)).
-  Source: the "Measured 2026-12-18" set of that file, and the batching figures come from its "Compile cost and batching (2026-11-02)" set.
+  Compiling the generated files costs more than writing them, so they are compiled in batches: 16 files per translation unit (`REFLECT_METAGEN_BATCH_SIZE`) took 3.3 s for a clean build of 1000 synthetic headers against 33.0 s at one file per unit, and a rebuild after editing one header took 0.74 s against 0.87 s ([BENCHMARKS.md](../Metagen/BENCHMARKS.md)).
+  Source: [Metagen/BENCHMARKS.md](../Metagen/BENCHMARKS.md).
 
 ### Why generated tables
 
@@ -135,7 +135,7 @@ The header stays the one description: a new field, enum value or attribute reach
 
 For large scenes and caches, where JSON is too big and too slow.
 It uses the same tables as JSON, so a type tagged for one works with the other.
-No application file uses it yet; the tests and the benchmark are its callers.
+Only the tests and the benchmark call it.
 There is no generated per-type code.
 Memory for the output comes from the `core::Array<u8>` you pass, and temporary tables from the `scratch` allocator.
 
@@ -185,7 +185,7 @@ A struct is "packed" when its memory is exactly its stored form: no transient fi
 An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L474)).
 Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L40)).
 The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
-No binary-against-JSON measurement is recorded in the docs yet; `engine_reflect_bench_table` prints one (see "Tests and benchmark").
+`engine_reflect_bench_table` prints a binary-against-JSON comparison (see "Tests and benchmark").
 
 | Change between writing and reading | Result |
 |---|---|

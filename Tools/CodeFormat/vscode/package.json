@@ -186,7 +186,7 @@
                         "Always provide the layout tokens.",
                         "Never provide them."
                     ],
-                    "description": "Colour a function name whose '(' stands alone on the next line, the parameters of such a declaration, and a template name whose '<' stands alone on the next line (the shared style's own-line layouts, which the line-based C++ grammar colours as variables)."
+                    "description": "Colour a function name whose '(' stands alone on the next line, the parameters of such a declaration, and a template name whose '<' stands alone on the next line (own-line layouts, which the line-based C++ grammar colours as variables)."
                 }
             }
         }

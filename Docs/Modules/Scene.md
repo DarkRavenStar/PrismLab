@@ -177,7 +177,7 @@ flowchart TD
     L1 -.->|"level has 4096 rows or more"| P["ParallelFor, 2048 rows per chunk"]
 ```
 
-Measured cost, from [Benchmarks/Scene.md](../Benchmarks/Scene.md), produced by `prismlab_scene_propagation_bench` (Intel Core i7-14700KF, MSVC Release, 2026-11-08, best of 7): a full update of 1 000 000 flat nodes takes 4.9 ms serial and 1.9 ms on 4 or 8 workers; a 1 000 000 node tree of 6 or 20 levels takes 9.0 ms serial and 2.0 to 2.4 ms on 4 or 8 workers.
+Measured cost, from [Benchmarks/Scene.md](../Benchmarks/Scene.md), produced by `prismlab_scene_propagation_bench` (Intel Core i7-14700KF, MSVC Release, best of 7): a full update of 1 000 000 flat nodes takes 4.9 ms serial and 1.9 ms on 4 or 8 workers; a 1 000 000 node tree of 6 or 20 levels takes 9.0 ms serial and 2.0 to 2.4 ms on 4 or 8 workers.
 The shape with 1000 chains has 1000 levels of 1000 rows each, so every level is under 4096 rows and runs on the calling thread: it takes 8.9 ms in every worker column.
 The kernel visits every row of a dirty scene (a flag test per row), and an edited row dirties its whole subtree.
 So the "sparse" case (1 percent of the rows edited) is 5 times cheaper than a full update on the flat shape (0.96 ms against 4.9 ms serial at 1 000 000 nodes) but costs the same as a full update on the tree shapes (9.5 ms against 9.0 ms).

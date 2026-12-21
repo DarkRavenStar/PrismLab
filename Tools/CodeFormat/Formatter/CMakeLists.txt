@@ -10,13 +10,13 @@ if(NOT TARGET tools_common)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../Common tools_common)
 endif()
 
-# Layouts this folder is built in: <repo>/tools/codeformat/formatter (the old PrismLab copy, two levels below the repository)
-# and <repo>/tools/CodeFormat/formatter (CodeFormat as a submodule, three levels below), or CodeFormat on its own.
+# The host root is searched two and then three folder levels above this one (CodeFormat in a repository's tools
+# folder, or one level deeper as a submodule), or CodeFormat is built on its own.
 # Engine helpers and thirdparty folders are looked up in that order, nearest first.
 set(CODEFORMAT_HOST_ROOTS "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${CMAKE_CURRENT_SOURCE_DIR}/../../..")
 
 # Windows executables run as the invoking user (asInvoker manifest; a name such as "update" would otherwise trigger UAC).
-# The helper lives in the host engine; CodeFormat built on its own simply has no manifest.
+# The helper comes from the host repository; CodeFormat built on its own simply has no manifest.
 if(NOT COMMAND engine_embed_manifest)
     foreach(root IN LISTS CODEFORMAT_HOST_ROOTS)
         if(EXISTS "${root}/Cmake/EngineUtil.cmake")
@@ -41,7 +41,7 @@ foreach(root IN LISTS CODEFORMAT_HOST_ROOTS)
     endif()
 endforeach()
 set(TOOLS_DOCTEST_DIR "${codeformat_default_doctest}" CACHE PATH "doctest repository folder (holds doctest/doctest.h)")
-# A cache from before this layout search (or from another layout) may hold a path that no longer exists: replace it with
+# A cache from another layout may hold a path that no longer exists: replace it with
 # the found one instead of failing, but keep a cached path that does exist (an explicit -DTOOLS_DOCTEST_DIR).
 if(NOT EXISTS "${TOOLS_DOCTEST_DIR}/doctest/doctest.h" AND NOT codeformat_default_doctest STREQUAL "")
     set(TOOLS_DOCTEST_DIR "${codeformat_default_doctest}" CACHE PATH "doctest repository folder (holds doctest/doctest.h)" FORCE)

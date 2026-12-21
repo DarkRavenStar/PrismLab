@@ -314,9 +314,9 @@ namespace editor
 
 		virtual const char* RedoLabel() const = 0;
 
-		virtual bool Undo() = 0; // Vim's u: to the parent state
+		virtual bool Undo() = 0; // to the parent state
 
-		virtual bool Redo() = 0; // Vim's CTRL-R: down the branch undone last
+		virtual bool Redo() = 0; // down the branch undone last
 
 		virtual u32 Revision() const = 0; // increases with every change
 

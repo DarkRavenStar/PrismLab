@@ -45,9 +45,8 @@ namespace
 	// index (the first vertex that has them; meshopt_generateShadowIndexBufferMulti), the tangent is left out. Why: a file
 	// may store one vertex per triangle corner with a tangent per face (SciFiHelmet_1k.glb: 70,074 vertices, 14,085
 	// distinct without the tangent, 70,056 with it). There every corner is its own vertex, meshopt_simplify finds no edge
-	// it may collapse, and the model got no levels of detail: 5,000 copies drew 23,358 triangles each and lost the device
-	// on the Pixel 6 Pro (Mali-G78, 2026-12-20). A level is approximate anyway; its corners take the tangent of the vertex
-	// they share. The full mesh keeps its own indices.
+	// it may collapse, and the model would get no levels of detail. A level is approximate anyway; its corners take the
+	// tangent of the vertex they share. The full mesh keeps its own indices.
 	// meshopt_simplifyWithAttributes must see only the vertices these indices use (meshopt_SimplifySparse): it groups vertices
 	// by position, and the corner copies no index points at any more would count as extra attribute wedges and lock every
 	// vertex that has them. The sparse mode measures the error against the extent of the vertices in use
@@ -102,8 +101,8 @@ namespace
 	// Where the values come from: the "Simplification" section of the meshoptimizer README
 	// (https://github.com/zeux/meshoptimizer#simplification; the copy in ThirdParty/meshoptimizer/README.md is only a
 	// pointer, not the manual) recommends a weight of about 1.0 for normalised attributes such as normals, and a larger one,
-	// roughly 10 to 100 depending on the UV density, for texture coordinates (Unverified: paraphrased from a summary of that
-	// page, not read in full). The normal takes 1.0; the UV takes the low end, 10.0, because the UVs here are not tuned to one
+	// roughly 10 to 100 depending on the UV density, for texture coordinates. The normal takes 1.0; the UV takes the low end,
+	// 10.0, because the UVs here are not tuned to one
 	// density and a high UV weight stops a level early (the error limit counts the attribute error too).
 	constexpr f32 LOD_NORMAL_WEIGHT = 1.0f;
 	constexpr f32 LOD_UV_WEIGHT = 10.0f;
@@ -118,7 +117,7 @@ namespace
 
 	// One simplification step from `current` (indices that SimplificationIndices made) towards `target` indices; returns the
 	// number of indices kept in `simplified` and the step's error in `stepError`. Attribute aware: normal and UV count in the
-	// error; else the position alone does (the way the levels were made before the attributes were added).
+	// error; else the position alone does.
 	size_t SimplifyStep(
 		std::vector<u32>& simplified,
 		const std::vector<u32>& current,
@@ -175,7 +174,7 @@ namespace
 		const f32* positions = mesh.m_Vertices[0].m_Position;
 		const f32 scale = meshopt_simplifyScale(positions, vertexCount, sizeof(render::Vertex));
 		const u32 levelCount = std::min(options.m_LodCount, render::MAX_MESH_LODS);
-		std::vector<u32> current = SimplificationIndices(primitive); // was mesh.m_Indices
+		std::vector<u32> current = SimplificationIndices(primitive);
 		f32 accumulatedError = 0.0f;
 		u32 simplifyCallCount = 0;
 

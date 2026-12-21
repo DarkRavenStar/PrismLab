@@ -74,7 +74,7 @@ each tool is found through an environment variable, then `PATH` and the usual in
 
 ## 2. Get the source
 
-Use the clone address of this repository (its hosting page shows it once the repository is published) in place of `<repository URL>`:
+Use the clone address of this repository in place of `<repository URL>`:
 
 ```powershell
 git clone --recursive <repository URL> prismlab
@@ -202,7 +202,7 @@ python -I Tools/Toolchains.py run zig -- cmake --build --preset zig
 The `zig` preset (`Cmake/Toolchain/zig.cmake`) targets `x86_64-windows-gnu`:
 a Windows build with zig's clang and no Visual Studio or MinGW install.
 Set `ZIG_ROOT` to the folder with `zig.exe` when it is not on `PATH`.
-It builds the libraries, the tests and the editor (last checked on 2026-12-19 with `Check.py --compilers zig`).
+It builds the libraries, the tests and the editor.
 Its programs carry no Windows manifest, because zig has no resource compiler.
 `python -I Tools/Check.py --compilers all` leaves `zig` out; run it by name with `--compilers zig`.
 
@@ -510,7 +510,7 @@ The `zig` preset is the exception: it has no resource compiler, so its programs 
 
 - The pins of the five submodules are in [deps.tsv](../deps.tsv):
   `ThirdParty/sdl`, `ThirdParty/imgui`, `ThirdParty/doctest`, `ThirdParty/mimalloc` and `ThirdParty/glslang`.
-  SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) on every platform, because the OpenHarmony port is on SDL main.
+  SDL is pinned to a commit of SDL main (dedb925) on every platform, because the OpenHarmony port is on SDL main.
 - The project's C++ formatter lives in `Tools/CodeFormat`; it is not a submodule.
 - The engine modules (`Source/Core`, `Source/Platform`, `Source/Profile`, `Source/Jobs`, `Source/Reflect`, `Source/Undo`, `Source/Compression`, `Source/Graph`, `Source/UI`, `Source/Test`) share the `Source/` include root with the application modules and are built by the same presets.
   They never include an application header; `Tools/CheckLayers.py` and `Tools/layers.toml` enforce that.

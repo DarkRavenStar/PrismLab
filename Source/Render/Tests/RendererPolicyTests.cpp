@@ -1,4 +1,4 @@
-// Source/Render/Tests/RendererFindingsTests.cpp
+// Source/Render/Tests/RendererPolicyTests.cpp
 // Host-free tests of renderer policy and constant-building helpers (Renderer.h, RendererEnvironment.cpp).
 
 #include "doctest/doctest.h"

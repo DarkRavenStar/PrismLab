@@ -69,8 +69,8 @@ namespace codeformat
 			return true;
 		}
 
-		// YAML: a '#' starts a comment only at the line start or after a blank, so `a#b` is a value. The old `key = value` form
-		// cut at every '#' and knew no quotes; `isLegacy` keeps that, so an old file reads as it always did.
+		// YAML: a '#' starts a comment only at the line start or after a blank, so `a#b` is a value. The legacy `key = value` form
+		// cuts at every '#' and knows no quotes; `isLegacy` keeps that.
 		std::string_view StripComment(std::string_view line, bool isLegacy)
 		{
 			bool quoted = false;
@@ -329,7 +329,7 @@ namespace codeformat
 			return false;
 		}
 
-		// Splits text on '\n' into views (a trailing newline yields a final empty line, as before).
+		// Splits text on '\n' into views (a trailing newline yields a final empty line).
 		std::vector<std::string_view> SplitLines(std::string_view text)
 		{
 			std::vector<std::string_view> lines;
@@ -351,8 +351,8 @@ namespace codeformat
 			return lines;
 		}
 
-		// The first line that has an '=' or a ':' decides the form; a stray word line before it decides nothing (the old
-		// reader skipped lines without '=').
+		// The first line that has an '=' or a ':' decides the form; a stray word line before it decides nothing (the legacy
+		// form skips lines without '=').
 		bool DetectLegacyForm(const std::vector<std::string_view>& lines)
 		{
 			for (std::string_view line : lines)
@@ -373,7 +373,7 @@ namespace codeformat
 			return false;
 		}
 
-		// As the old reader: a line without '=' is skipped, the value may be empty (`passes =` means no pass), any key
+		// Legacy form: a line without '=' is skipped, the value may be empty (`passes =` means no pass), any key
 		// is kept and the caller warns about unknown ones.
 		void ParseLegacyEntries(const std::vector<std::string_view>& lines, ParsedConfigFile& out)
 		{

@@ -565,7 +565,7 @@ namespace
 	}
 
 	// The same scene with a primitive of its own for every instance: no two draws can share a batch, so the viewer draws one
-	// instance per draw call, as it did before batching.
+	// instance per draw call.
 	rg::ModelAsset WithPrimitivePerInstance(const rg::ModelAsset& source)
 	{
 		rg::ModelAsset model = source;
@@ -1018,8 +1018,8 @@ namespace
 		constexpr f32 RING_OUTER = EMITTER_RADIUS + 14.0f;
 		constexpr f64 MIN_GLOW_LEVELS = 3.0;
 		constexpr f32 BRIGHT_EMISSION = 80.0f;
-		// The packed format's rounding after exposure, bloom and tone mapping, in 8-bit levels. Measured 2026-12-20 on an
-		// RTX 4070 (Vulkan, Direct3D 12 and SDL GPU alike): bloom off identical; bloom on mean 1.262, worst 6, 3.08 % of the
+		// The packed format's rounding after exposure, bloom and tone mapping, in 8-bit levels. Measured on a
+		// desktop GPU (Vulkan, Direct3D 12 and SDL GPU alike): bloom off identical; bloom on mean 1.262, worst 6, 3.08 % of the
 		// pixels over 4 levels, the rounding of the bloom chain's levels adding up in the halo. The bounds keep headroom over
 		// that and fail on a wrong format or a broken chain (a lost halo is tens of levels).
 		constexpr f64 MAX_MEAN_LEVELS = 2.0;

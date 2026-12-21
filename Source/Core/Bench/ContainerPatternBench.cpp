@@ -2,8 +2,8 @@
 // Not a CTest test: the container patterns the frame paths of Source/ use, std containers against the engine's own, measured in
 // one program so the allocator and the layout are the only differences. Reads as "does the passed-down allocator or our
 // container win here, and by how much". Run the Release build: engine_core_container_pattern_bench.
-//   1. Temporary rows (a local vector filled once and dropped, which is most of the 261 local declarations the inventory
-//      found in Render, Scene, Graph, UI, Undo, Reflect): std::vector with and without reserve, core::Array on the CRT heap, on
+//   1. Temporary rows (a local vector filled once and dropped, which is most of the local container declarations
+//      in Render, Scene, Graph, UI, Undo and Reflect): std::vector with and without reserve, core::Array on the CRT heap, on
 //      mimalloc, on an arena that is reset each iteration (with and without Reserve), and core::StdVector on the arena.
 //   2. A persistent vector refilled every frame: std::vector against core::Array, both keeping their capacity.
 //   3. Lists of lists (children, adjacency): std::vector<std::vector<u32>> against one offsets array and one flat array.

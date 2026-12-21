@@ -25,7 +25,7 @@ set(METAGEN_EXECUTABLE "" CACHE FILEPATH "metagen built for the build host; requ
 set(METAGEN_HOST_STEP "python -I Tools/Toolchains.py host-metagen (Tools/Check.py and Tools/Android.py run it for you)")
 # A copy in Tools/bin (git-ignored, outside build/: a clean keeps it) serves the builds that do not build metagen's own tests,
 # when it is newer than every source it is built from; it is made by `python -I Tools/Toolchains.py host-metagen` or the
-# "build tools" tasks. Stale or missing: the case below builds metagen with the rest, as before.
+# "build tools" tasks. Stale or missing: the case below builds metagen with the rest.
 set(metagenStableProgram "")
 if(NOT METAGEN_EXECUTABLE AND NOT ENGINE_BUILD_TESTS AND metagenDir)
     set(metagenSuffix "")

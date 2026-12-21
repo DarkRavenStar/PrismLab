@@ -239,7 +239,7 @@ TEST_CASE("CornerMeshWithTangentsPerCornerGetsLevelsOfDetail")
 	// the full mesh keeps every corner and triangle
 	CHECK(primitive.m_Mesh.m_Vertices.size() == cornerCount);
 	CHECK(TriangleSet(primitive.m_Mesh) == before);
-	// without the shared simplification indices every corner was its own vertex and no level was made
+	// without the shared simplification indices every corner would be its own vertex and no level would be made
 	REQUIRE(!primitive.m_Lods.empty());
 	CHECK(primitive.m_Lods[0].m_IndexCount * 2 <= cornerCount); // the first level aims at half the triangles
 

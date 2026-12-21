@@ -1,7 +1,7 @@
 // Source/Editor/AppOptions.h
 // The editor's command-line options as one reflected struct: Source/Reflect turns the fields into flags
-// (--app.screenshot-path=out.png, --app.worker-thread-count=4, --help). The older spellings (--screenshot out.png,
-// --jobs 4, ...) are aliases listed in main.cpp. Attributes read by reflect::ParseCommandLine: min, max, tooltip.
+// (--app.screenshot-path=out.png, --app.worker-thread-count=4, --help). The short spellings (--screenshot out.png,
+// --jobs 4, ...) are aliases listed in EditorArguments.cpp. Attributes read by reflect::ParseCommandLine: min, max, tooltip.
 
 #pragma once
 

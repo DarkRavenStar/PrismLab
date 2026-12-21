@@ -2281,7 +2281,7 @@ TEST_CASE("Canvas strike-through of a bypassed card is drawn after the one text 
 	canvas.m_Nodes[SOURCE_NODE].m_Flags = ui::NODE_BYPASSED;
 	canvas.m_Nodes[TARGET_NODE].m_Position.y = FAR_BELOW_VIEW; // only the bypassed card is drawn
 
-	// the title and the rest of the card's text are one flush; the line follows it (it used to force a second flush)
+	// the title and the rest of the card's text are one flush; the line follows it
 	CHECK(DrawCanvasWithMSDFText(canvas) == 1);
 	const ImDrawList* cardList = nullptr;
 
@@ -2653,7 +2653,7 @@ namespace
 		counts.m_Nodes += node != ui::INVALID_INDEX ? 1 : 0;
 		counts.m_Mismatches += node != ui::HitTestNode(scene.m_Brute, view, world) ? 1 : 0;
 
-		// the radius of the grid, a smaller one, and one the grid does not cover (tested the old way)
+		// the radius of the grid, a smaller one, and one the grid does not cover (tested without the grid)
 		for (const f32 radius : { scene.m_PinRadius, scene.m_PinRadius * 0.5f, scene.m_PinRadius * 1.7f })
 		{
 			const u32 socket = ui::HitTestSocket(scene.m_Grid, view, world, radius);

@@ -1,11 +1,11 @@
 # Source/Render/Tests/CMakeLists.txt
 # The test targets and CTest entries of Source/Render: host-free doctest programs, the frame graph benchmark, and (with the apps)
-# the GPU test programs and the prismlab_render picture cases. Every target keeps the name it had in Source/Render/CMakeLists.txt.
+# the GPU test programs and the prismlab_render picture cases.
 # Variables and targets of the parent folder that this file uses: PRISMLAB_RENDER_SOURCE_DIRECTORY, prismlab::render_gpu,
 # prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(Tests)).
 if(PRISMLAB_BUILD_TESTS)
     # ShaderConstantsTests.cpp: the numbers Cull.hlsl copies from C++ match the C++ constants.
-    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp SampleCountTests.cpp FrameGraphTests.cpp FrameGraphMultisampleTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GLTFImportTests.cpp GLTFMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GPULayoutTests.cpp TextureCompressionTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp ShaderConstantsTests.cpp FrameGraphFindingsTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
+    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp SampleCountTests.cpp FrameGraphTests.cpp FrameGraphMultisampleTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GLTFImportTests.cpp GLTFMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp MeshOptimizeSeamTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GPULayoutTests.cpp TextureCompressionTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp ShaderConstantsTests.cpp FrameGraphInvariantTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # Cmake/Sanitizers.cmake
@@ -44,7 +44,7 @@ if(PRISMLAB_BUILD_APPS)
     # textures only), the material compile step, the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES BindlessPipelineChoiceTests.cpp FrameGraphExecutorTests.cpp RenderDocCaptureTests.cpp GPUCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp PictureCompareTests.cpp ModelViewerFindingsTests.cpp RendererFindingsTests.cpp VulkanDeviceFindingsTests.cpp LIBS prismlab::render_gpu prismlab_render_gpu_test_support prismlab_vulkan_thirdparty engine::core_study
+            prismlab_render_executor_tests SOURCES BindlessPipelineChoiceTests.cpp FrameGraphExecutorTests.cpp RenderDocCaptureTests.cpp GPUCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp PictureCompareTests.cpp ModelViewerNullDeviceTests.cpp RendererPolicyTests.cpp VulkanDeviceGuardTests.cpp LIBS prismlab::render_gpu prismlab_render_gpu_test_support prismlab_vulkan_thirdparty engine::core_study
         )
     endif()
 
@@ -147,8 +147,7 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/Golden/${pictureFile}" --backend vulkan
                 ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
             )
-            # The full barrier at every pass boundary (PRISMLAB_PLANNED_BARRIERS=0): planned barriers are the default, so the
-            # older path needs its own run to keep matching the same stored images.
+            # The full-barrier path (PRISMLAB_PLANNED_BARRIERS=0) keeps its own run so it matches the same stored images.
             prismlab_add_gpu_case(
                 prismlab_render_${pictureName}_vulkan_full_barrier TIMEOUT ${pictureTimeout}
                 COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/Golden/${pictureFile}" --backend vulkan
@@ -474,9 +473,8 @@ if(PRISMLAB_BUILD_APPS)
                                            --scene stress --bench --instances 100 --frames 1 ${gpuOnlyOption})
         endforeach()
         prismlab_add_gpu_case(prismlab_render_viewer_bench COMMAND prismlab_render --viewer grid --bench --instances 100 --frames 5)
-        # Regression: ViewerRender once crashed in Release only (0xC0000005) on a model with transmission, because the passes of the
-        # transmission block captured block-local state by reference and ran after the block ended (Debug kept those stack slots
-        # intact). The bundled glTF models with glass go through the whole import, upload and frame graph, under the validation layer.
+        # Guards against capturing block-local state by reference in the transmission passes (a Release-only crash otherwise: the
+        # passes run after the block ended, Debug keeps those stack slots intact). The bundled glTF models with glass go through the whole import, upload and frame graph, under the validation layer.
         foreach(glassModel ToyCar FlightHelmet_1k)
             prismlab_add_gpu_case(
                 prismlab_render_viewer_glass_${glassModel}

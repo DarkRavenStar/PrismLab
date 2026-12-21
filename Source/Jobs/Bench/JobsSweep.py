@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# name: jobs_bench arguments (queue, wake, ParallelFor kind[, wait kind]). The first is the original design.
+# name: jobs_bench arguments (queue, wake, ParallelFor kind[, wait kind]). The first is the baseline.
 VARIANTS = {
     "baseline": ("spin", "condvar", "eager"),
     "chaselev": ("chaselev", "condvar", "eager"),

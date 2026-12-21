@@ -371,7 +371,7 @@ namespace
 
 		CHECK_FMT
 		(
-			!toolscommon::IsStringPrefix("BAR", 3, isRaw) &&
+			!toolscommon::IsStringPrefix("VAR", 3, isRaw) &&
 				!toolscommon::IsStringPrefix("x", 1, isRaw),
 			"not a literal prefix"
 		);
@@ -553,15 +553,15 @@ namespace
 		CHECK_FMT(open.m_ErrorMessage != nullptr && open.m_ErrorLine == 2, "unclosed tag is an error on its line");
 	}
 
-	// Only R, u8R, uR, UR and LR open a raw string. An identifier that merely ends in R (BAR"x") is an identifier followed
+	// Only R, u8R, uR, UR and LR open a raw string. An identifier that merely ends in R (VAR"x") is an identifier followed
 	// by an ordinary string; it must not start a raw string (which would search the rest of the file for '(').
 	void TestRawStringPrefixes()
 	{
-		const metagen::LexResult plain = metagen::Tokenize("int BAR\"x\"; int y;", false);
+		const metagen::LexResult plain = metagen::Tokenize("int VAR\"x\"; int y;", false);
 		CHECK_FMT
 		(
 			!plain.m_ErrorMessage,
-			"BAR\"x\" lexes without error: %s",
+			"VAR\"x\" lexes without error: %s",
 			plain.m_ErrorMessage ? plain.m_ErrorMessage : "none"
 		);
 
@@ -569,10 +569,10 @@ namespace
 		(
 			plain.m_Tokens.size() > 2 &&
 				plain.m_Tokens[1].m_Type == metagen::TokenType::IDENTIFIER &&
-				plain.m_Tokens[1].m_Text == "BAR" &&
+				plain.m_Tokens[1].m_Text == "VAR" &&
 				plain.m_Tokens[2].m_Type == metagen::TokenType::STRING &&
 				plain.m_Tokens[2].m_Text == "\"x\"",
-			"BAR is an identifier and \"x\" a string"
+			"VAR is an identifier and \"x\" a string"
 		);
 
 		const char* const rawPrefixes[] = { "R", "u8R", "uR", "UR", "LR" };

@@ -1,4 +1,4 @@
-// Source/Render/Tests/ModelViewerFindingsTests.cpp
+// Source/Render/Tests/ModelViewerNullDeviceTests.cpp
 // Host-free tests of ModelViewer entry points on a viewer without a render device (default-constructed or destroyed).
 
 #include "doctest/doctest.h"

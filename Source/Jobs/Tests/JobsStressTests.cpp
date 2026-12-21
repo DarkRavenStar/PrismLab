@@ -3,7 +3,7 @@
 // same code runs under any combination without a rebuild: PRISMLAB_JOB_POLICY="pfor=lazy,blocking=0" engine_jobs_stress_tests
 // (more names with ENGINE_JOBS_ENABLE_VARIANTS, see JobPolicy in JobSystem.h). Every scenario compares its result with the
 // serial computation (determinism: the result of a parallel run equals the serial order) and returns, or the test timeout
-// fails the run (no deadlock). A hang found this way once: SUSPEND_FIBER with a shared FIFO queue.
+// fails the run (no deadlock).
 
 #include <atomic>
 #include <chrono>

@@ -1,5 +1,5 @@
 // metatag.ts - reading `//[[meta::tag[.Field = value, .Other(1, 2)]]]` comment lines (no vscode dependency).
-// Shapes seen in the design: payload in [] or (), elements `.Name = value`, `.Name(args)`, `name = value`.
+// Accepted shapes: payload in [] or (), elements `.Name = value`, `.Name(args)`, `name = value`.
 
 export interface TagContext
 {

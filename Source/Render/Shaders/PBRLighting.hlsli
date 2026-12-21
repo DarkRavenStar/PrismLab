@@ -16,7 +16,7 @@ static const float PI = 3.14159265;
 // Anything computed from a direction (normals, the tangent frame, their cosines and the Fresnel weight from a cosine) stays
 // float too. A half-precision cosine is off by up to 2^-11, which moves the weight (1 - cos)^5 by up to 5 x 2^-11 (about
 // 0.0024) near grazing angles, along silhouettes and the slopes of a normal map; a bright environment scales that past
-// one 8-bit step. (The normal-map golden failed at 0.85 % off pixels on a ARM Mali GPU with these cosines in half precision.)
+// one 8-bit step.
 // Schlick's Fresnel between f0 (normal incidence) and f90 (grazing): the weight in float, the colours it blends in min16float.
 min16float3 FresnelSchlick(min16float3 f0, min16float3 f90, float cosine)
 {

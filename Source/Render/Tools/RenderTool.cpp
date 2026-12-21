@@ -155,7 +155,7 @@ namespace
 		// --no-tint: every copy keeps the model's own colours (one tint variant)
 		bool m_IsTintOff = false;
 		const char* m_ViewerStudioGoldenPath = nullptr; // --viewer-studio-golden
-		// --bloom on|off (the golden runs of the older scenes keep it off)
+		// --bloom on|off (the golden runs of the material-feature scenes keep it off)
 		bool m_IsBloomEnabled = true;
 		// --hdr-format auto|rgba16f|rg11b10f: the viewer's HDR target (ModelViewer.h ChooseViewerHDRFormat), for A/B runs
 		// on a phone
@@ -231,7 +231,7 @@ namespace
 		// --packed-instances on|off: the 32-byte instance record (Renderer.h)
 		bool m_UsesPackedInstances = false;
 		// --msaa 1|2|4|8: samples per pixel of --preview and --scene stress (the device may give fewer; golden checks keep 1).
-		// One by default, so stress benchmarks and preview pictures stay comparable with those measured before MSAA existed;
+		// One by default, so stress benchmarks and preview pictures stay comparable between runs;
 		// the editor's views ask for DEFAULT_VIEW_SAMPLE_COUNT.
 		u32 m_SampleCount = render::SINGLE_SAMPLE;
 		render::MaterialRecord m_Material;
@@ -1355,7 +1355,7 @@ namespace
 
 	// the source cube made from an equirectangular image for the showcase bake
 	constexpr u32 STUDIO_CUBE_SIZE = 256;
-	constexpr u32 GOLDEN_CUBE_SIZE = 128; // what the golden runs have always used
+	constexpr u32 GOLDEN_CUBE_SIZE = 128; // the source cube size of the golden runs
 	constexpr u32 SKY_CUBE_SIZE = 256;
 	// Most specular mip levels a showcase bake of --ibl-size gets (a 2048 texel face has 12).
 	constexpr u32 MAX_SHOWCASE_SPECULAR_MIPS = 12;
@@ -1668,7 +1668,7 @@ namespace
 	}
 
 	// The golden runs of the earlier scenes keep their small bake and no bloom: they check the lighting and the tone curve, and
-	// their stored pictures are older than the larger IBL. They also sample their textures as RGBA8 on every GPU (the
+	// they keep the small bake so the stored pictures stay comparable. They also sample their textures as RGBA8 on every GPU (the
 	// ModelViewer.h contract for golden images): compressed, the normal map decodes from BC5 on desktop GPUs but from ASTC 4x4 on
 	// ARM Mali GPUs, so the bumps would differ by codec.
 	bool IsStoredGoldenRun(const FormatOptions& options)

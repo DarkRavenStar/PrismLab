@@ -113,7 +113,7 @@ namespace graph
 	// The whole document: three tables, rules, history, the version counters and the caches / scratch. A plain value:
 	// create it with CreateGraph, free it with DestroyGraph (the pools own raw memory), pass it by reference.
 	// GraphDesc::m_Allocator covers the three pools only; the topological cache and the scratch stacks are standard
-	// containers on the global heap and so are outside the allocator leak report (moving them to core::Array is open).
+	// containers on the global heap and so are outside the allocator leak report.
 	struct Graph
 	{
 		NodeTable m_Nodes;

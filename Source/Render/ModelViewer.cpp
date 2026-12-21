@@ -1563,7 +1563,7 @@ namespace render
 			return fail();
 		}
 
-		// V3: the UVs are stored as half floats; say so when a widely tiled model would show it.
+		// The UVs are stored as half floats; say so when a widely tiled model would show it.
 		const f32 uvErrorTexels = WorstHalfUVErrorInTexels(model);
 
 		if (uvErrorTexels > render::HALF_UV_WARNING_TEXELS)

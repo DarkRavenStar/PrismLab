@@ -15,8 +15,8 @@ macro(engine_enable_resources)
 endmacro()
 
 # Debugger views (.natvis) for every executable that links `target`. `target_sources(... INTERFACE x.natvis)` does not reach the
-# linker with Ninja (CMake 4.1.1: no /NATVIS appears in the link line), so the views never got into the PDB; the linker option
-# is given explicitly instead. link.exe and lld-link (clang-cl) both take /NATVIS:<file>; other toolchains ignore the views.
+# linker with Ninja (CMake 4.1.1: no /NATVIS appears in the link line), so the views do not get into the PDB; the linker option
+# is given explicitly because of that. link.exe and lld-link (clang-cl) both take /NATVIS:<file>; other toolchains ignore the views.
 function(engine_target_natvis target)
     if(MSVC)
         foreach(natvisFile IN LISTS ARGN)
@@ -87,7 +87,7 @@ function(engine_add_tests name)
     endif()
 endfunction()
 
-# Benchmark executable: prints numbers, is not a CTest test. The set-up every benchmark had written out by hand.
+# Benchmark executable: prints numbers, is not a CTest test. The one place for the set-up every benchmark needs.
 #   engine_add_benchmark(<exe-name> SOURCES a.cpp b.cpp LIBS engine::core)
 function(engine_add_benchmark name)
     cmake_parse_arguments(ARG "" "" "SOURCES;LIBS" ${ARGN})

@@ -127,7 +127,7 @@ namespace
 	}
 
 	// Updates the nearest socket of node `i` within `radius` of `world`. Visited topmost node first: an equal distance
-	// goes to the later visit, as it always has.
+	// goes to the later visit.
 	void TestNodeSockets(
 		const ui::CanvasState& state,
 		const ui::GraphView& graph,

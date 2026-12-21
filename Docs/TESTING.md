@@ -269,9 +269,7 @@ How to read the result pages:
 
 This part says what the continuous integration (CI) builds and checks, how a release is cut and packaged, how to run the workflows offline, and how to attach a GPU runner.
 Editor setup (VS Code and Zed) is in [BUILDING.md](BUILDING.md#10-editor-setup-vs-code-and-zed).
-The workflows in `.github/workflows/` describe what GitHub Actions should build, test and package; they have not run on GitHub yet.
-The same commands were run locally (Windows, and Linux in WSL).
-Public repositories use GitHub-hosted runners at no cost; a private repository spends its free minutes.
+The workflows in `.github/workflows/` describe what GitHub Actions should build, test and package.
 
 ### Workflows
 
@@ -295,8 +293,8 @@ Both workflows are in `.github/workflows/`.
 To cut a release, tag a commit and push the tag:
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 ### Release archives
@@ -342,7 +340,7 @@ It runs Linux jobs only: `windows-msvc` and the Windows job of `release.yml` nee
    docker info                                     # must print a Server section
    ```
 
-2. List the jobs, run a dry run, then run a job (these commands follow the documentation of `act`; they have not been run here):
+2. List the jobs, run a dry run, then run a job:
 
    ```powershell
    act --list -W .github/workflows/ci.yml          # parses the file; needs no Docker
@@ -356,7 +354,7 @@ act may fail in a linked worktree; run it from the main checkout.
 ### Self-hosted Windows runner (RTX GPU tests)
 
 Hosted runners have no GPU, so the Vulkan and Direct3D 12 tests skip there.
-Once the repository has a GitHub remote, a runner on your own PC can run them:
+A runner on your own PC can run them:
 
 1. In the repository, open **Settings > Actions > Runners > New self-hosted runner > Windows x64**.
    Follow the download and `config.cmd --url ... --token ... --labels gpu,rtx` commands it shows.

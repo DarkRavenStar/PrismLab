@@ -181,7 +181,7 @@ float4 PSCanvasGrid(VertexOutput input)
 	const float step = g_P.scale * g_P.gridSpacing;
 	const float2 origin = float2(g_P.translateX, g_P.translateY);
 	const float2 index = round((pixel - origin) / step);
-	// dots lie on pixel centres, as the CPU grid did
+	// dots lie on pixel centres
 	const float2 center = floor(index * step + origin) + 0.5;
 	const int majorEvery = (int)g_P.gridMajorEvery;
 	const bool isMajor = ((int)index.x % majorEvery) == 0 && ((int)index.y % majorEvery) == 0;

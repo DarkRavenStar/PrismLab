@@ -1,4 +1,4 @@
-// Source/Render/Tests/FrameGraphFindingsTests.cpp
+// Source/Render/Tests/FrameGraphInvariantTests.cpp
 // Host-free tests of frame graph aliasing barriers, state/merge invariants and combined random graphs.
 
 #include <algorithm>

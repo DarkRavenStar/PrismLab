@@ -1276,7 +1276,7 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invariant of Tools/Lint.py)")
+TEST_CASE("--update-baseline only shrinks, --init-baseline creates")
 {
 	TempTree tree;
 	tree.Write("Source/UiPanel.cpp", "namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n");

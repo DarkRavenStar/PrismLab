@@ -92,7 +92,7 @@ flowchart TD
   Work is linear in the input size: zstd's speed at the chosen level, spread over the blocks.
   Decoding is the same shape.
   A frame with fewer blocks than workers cannot use all of them: an input of one block (the default is 256 KiB) runs on one thread.
-  No throughput measurement of this module is recorded in [Docs/Benchmarks](../Benchmarks); see the follow-up in the test list below.
+  No throughput measurement of this module is recorded.
 - **Memory.**
   Compress holds the scratch buffer, which is about the input size (zstd's worst-case bound per block, `ZSTD_compressBound`, is a little above the block size), plus the output vector, plus one zstd context per running chunk.
   Decompress holds the output and 8 bytes per block for the start offsets.
@@ -113,7 +113,7 @@ flowchart TD
 
 `material::ShaderService` writes its on-disk shader cache as one frame per blob:
 the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L707-L715)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1269-L1278)).
-A file that is not a valid frame (an old uncompressed entry, a damaged file) counts as a cache miss and is rebuilt.
+A file that is not a valid frame (an uncompressed entry, a damaged file) counts as a cache miss and is rebuilt.
 The shader cache passes default options (no `m_Jobs`), so it compresses and decompresses its blocks one after the other; a typical blob is smaller than one 256 KiB block, so little would be gained.
 Large assets do: pass `m_Jobs`.
 
@@ -139,6 +139,4 @@ So every compiler builds the same C: MSVC, GCC, clang, zig and Android.
 - allocator accounting
 - the compression ratio on generated shader-like text, which the test prints
 
-Follow-up, not measured:
-a throughput and ratio table (MB/s of compress and decompress at 1, 4 and 8 workers, ratio at block sizes 64 KiB to 4 MiB, on a large asset) needs a benchmark target.
-None exists yet.
+Not measured: a throughput and ratio table (MB/s of compress and decompress at 1, 4 and 8 workers, ratio at block sizes 64 KiB to 4 MiB, on a large asset).

@@ -464,15 +464,15 @@ Nothing below them knows about them.
 ## Map of the main systems
 
 One short paragraph per system: what it does, how, and the page that has the detail.
-Numbers come from [PERFORMANCE.md](PERFORMANCE.md) unless a page is named; they were measured at the commit that page names and are not repeated per commit.
-Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_bench`, `prismlab_material_dxc_bench` and `prismlab_material_allocator_bench` (`Source/Material/Bench`), measured on 2026-12-05.
+Numbers come from [PERFORMANCE.md](PERFORMANCE.md) unless a page is named.
+Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_bench`, `prismlab_material_dxc_bench` and `prismlab_material_allocator_bench` (`Source/Material/Bench`).
 
 - **Jobs** ([page](Modules/Jobs.md)).
   One work-stealing job system for all CPU parallelism.
   A job is a fixed 64-byte record with a 40-byte payload, so a submit allocates nothing while the thread's queue (4096 jobs) has room.
   A caller owns a `Counter`, and `Wait` runs other jobs meanwhile, so nested `ParallelFor` cannot starve the pool.
   Blocking work (a compiler child process) goes to a separate lane of two threads by default.
-  With 7 workers a tiny job cost 162.6 ns and one `ParallelFor` chunk 17.3 ns (2026-12-05; [Job system](PERFORMANCE.md#job-system)).
+  With 7 workers a tiny job cost 162.6 ns and one `ParallelFor` chunk 17.3 ns ([Job system](PERFORMANCE.md#job-system)).
   Details: [Jobs](#jobs) below.
 - **Reflection and metagen** ([page](Modules/Reflect.md#how-it-works-from-a-tagged-header-to-a-lookup), [metagen](Metagen/HOW_IT_WORKS.md)).
   A type is described once, in its header.
@@ -506,7 +506,7 @@ Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_ben
   A node graph is lowered to an SSA intermediate representation stored as tables, optimised (constant folding, common-subexpression elimination, dead-code removal) and written out as HLSL; a CPU interpreter evaluates the same IR as the reference.
   In editor mode every unlinked input is a slot in one constant buffer, so editing a number needs no recompile.
   `ShaderService` compiles with DXC on the blocking lane and keeps the last good shader while you edit.
-  A 200-node graph lowers, optimises and emits in 0.076 ms in total (2026-12-21); one DXC compile to DXIL takes 22.9 ms in process against 46.5 ms as a child process (2026-11-08, [Material compile benchmark](Benchmarks/Material.md)).
+  A 200-node graph lowers, optimises and emits in 0.076 ms in total; one DXC compile to DXIL takes 22.9 ms in process against 46.5 ms as a child process ([Material compile benchmark](Benchmarks/Material.md)).
 - **UI canvas** ([page](Modules/UI.md)).
   The node canvas on Dear ImGui draws titles, sockets, values and previews at every zoom down to 10 percent and skips off-screen nodes and links.
   The inspector is generated from the reflection tables.
@@ -804,7 +804,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 
 The scene renderer and the model viewer schedule their passes through the frame graph.
 Each frame, the renderer declares passes and the resources they read and write.
-Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L3669)):
+Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L3668)):
 
 - It culls passes that contribute to no output or side effect.
 - It validates read-before-write and feedback loops; a graph with errors is not executed.
@@ -823,7 +823,7 @@ flowchart LR
 ```
 
 The compile cost grows with the declarations:
-a test builds 500 passes over 1,000 resources and holds the operation count under a ceiling ([Render module page](Modules/Render.md#frame-graph)), and compiling 64 passes took 0.009 ms with a frame arena (2026-12-21, [PERFORMANCE.md](PERFORMANCE.md#cpu-work)).
+a test builds 500 passes over 1,000 resources and holds the operation count under a ceiling ([Render module page](Modules/Render.md#frame-graph)), and compiling 64 passes took 0.009 ms with a frame arena ([PERFORMANCE.md](PERFORMANCE.md#cpu-work)).
 Declaring everything first and recording afterwards is what lets culling, memory sharing and barriers see every use of every resource before the first command is recorded.
 
 The graph has these parts:
@@ -902,7 +902,7 @@ No pixels travel to the CPU and back.
 | 512x512 | 1.883 ms/frame | 0.660 ms/frame | 2.85x |
 | 1024x1024 | 2.725 ms/frame | 0.673 ms/frame | 4.05x |
 
-Measured on an RTX 4070 on 2026-12-05 (20 frames per size, `--renderer gpu`).
+Measured on an RTX 4070 (20 frames per size, `--renderer gpu`).
 No benchmark executable in the tree reproduces these two rows.
 
 Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRGBAToSDLTexture`.
@@ -971,7 +971,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 - **Job system with work stealing, `ParallelFor`, counters, inline mode**:
   implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems, the scene, glTF import, the node thumbnails and, on the blocking lane, the shader service.
 - **Platform layer (`Source/Platform`):
-  thread roles, trace markers, thermal state, bundled assets, atomic file writes**: written for Windows, Linux, Android and HarmonyOS (virtual memory and file watching are written but only tests use them); desktop paths covered by tests; Android paths ran on a Pixel 6 Pro on 2026-12-19; HarmonyOS paths are only compiled and have never run on a device.
+  thread roles, trace markers, thermal state, bundled assets, atomic file writes**: written for Windows, Linux, Android and HarmonyOS (virtual memory and file watching are written but only tests use them); desktop paths covered by tests; Android paths ran on a Pixel 6 Pro; HarmonyOS paths are only compiled and have never run on a device.
 - **Fork-join tuning, fiber-based waits**:
   implemented: three `ParallelForType` strategies and `JobWaitType::SUSPEND_FIBER` (benchmark set only, `ENGINE_JOBS_ENABLE_VARIANTS`); costs in `Docs/Benchmarks/Jobs.md`.
 - **Blocking-work lane; shader service on it**:
@@ -994,7 +994,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 - **Field-level undo through reflection**:
   implemented in `Source/Undo`, not called by the editor yet (node settings use `Source/Editor/NodeFieldEdit.cpp`, scene edits `Source/Scene/SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Source/Undo](Modules/Undo.md)).
 - **Command-line flags from reflected options**:
-  in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (CTests run `--import-mtlx` and check that `--help` lists `--cli.import-mtlx`).
+  in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, flag aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (CTests run `--import-mtlx` and check that `--help` lists `--cli.import-mtlx`).
 - **MaterialX import and export**:
   partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code.
 - **HLSL struct generation with layout checks**: implemented: `GpuStructs.generated.hlsli` with `static_assert` layout checks.

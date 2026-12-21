@@ -241,7 +241,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 
 - `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers.
   It is DXIL space3, and DXC maps it to SPIR-V set 3, binding 0.
-  The GPU material test ([MaterialGPUTest.cpp](../../Source/Render/Tests/MaterialGPUTest.cpp)) exercises these bindings; they were checked against the SDL commit pinned in `deps.tsv` (dedb925, 2026-10-25).
+  The GPU material test ([MaterialGPUTest.cpp](../../Source/Render/Tests/MaterialGPUTest.cpp)) exercises these bindings; they were checked against the SDL version pinned in `deps.tsv`.
   The expected call is `SDL_PushGPUFragmentUniformData(cmd, 0, params, size)`.
 - The renderer can include the text without the swatch entry (`EmitHLSL(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
 - Textures:
@@ -254,7 +254,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
   `EmitHLSL` leaves them out by default, because the renderer puts its own declarations ahead of the text.
   `HLSLOptions::m_DeclareTextures = true` adds the same block, guarded by `PRISMLAB_TEXTURE_SLOTS_DECLARED`.
   Use it for a self-contained text, as in tests and tools.
-  `CheckerTexture` is the procedural checker the old `ImageTexture` stub drew.
+  `CheckerTexture` is a procedural checker.
 
 ### ShaderService: async compile, cancellation, last known good, cache
 
@@ -523,7 +523,7 @@ The service starts no thread of its own.
   - DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, and a cache key that names the compile path and the DXIL signer.
   - A burst of six superseding edits, and a textured material with its own declarations.
   - The DXC tests are skipped with a message when DXC is not found, for example in WSL.
-- `prismlab_material_bench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01 (the compiler has changed since):
+- `prismlab_material_bench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40:
 
 | Nodes | Lower | Optimize | HLSL | Total | Instructions | HLSL size |
 |---|---|---|---|---|---|---|
@@ -532,9 +532,9 @@ The service starts no thread of its own.
 | 2000 | 0.396 ms | 0.365 ms | 0.796 ms | 1.557 ms | 4499 | 184 KB |
 
 DXC (Vulkan SDK 1.4.321.1) as a child process for the 200-node material of `prismlab_material_bench`:
-57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3, 2026-11-01, not re-measured; [Benchmarks/Material.md](../Benchmarks/Material.md) measures a different 200-node chain.
-These 2026-11-01 times include the child process start.
-Source: the table and the DXC times were recorded from `prismlab_material_bench` on 2026-11-01.
+57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3; [Benchmarks/Material.md](../Benchmarks/Material.md) measures a different 200-node chain.
+These times include the child process start.
+Source: `prismlab_material_bench`.
 The benchmark's output line names the path it timed.
 The in-process path and its split of start-up from compile time are in [Benchmarks/Material.md](../Benchmarks/Material.md).
 The compiler front end is negligible next to DXC.

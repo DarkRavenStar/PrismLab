@@ -11,7 +11,7 @@
 
 namespace
 {
-	// The Pixel 6 Pro in landscape at its default resolution: the window is 2340x1080, the panel is natively portrait.
+	// A phone in landscape at 2340x1080: the window is 2340x1080, the panel is natively portrait.
 	constexpr editor::PixelSize PHONE_LANDSCAPE =
 	{
 		.m_Width = 2340,

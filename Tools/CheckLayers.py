@@ -211,7 +211,7 @@ def selftest(layers):
     return 0
 
 
-# design rule (testable by construction): every Source module that has .cpp files keeps a Tests folder beside them, so its
+# Testable by construction: every Source module that has .cpp files keeps a Tests folder beside them, so its
 # systems can run without a window or a device. Source/Test is the test-support library itself.
 MODULES_WITHOUT_TESTS = ("Test",)
 

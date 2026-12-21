@@ -1,5 +1,5 @@
-// Source/Render/Tests/CullMeshFindingsTests.cpp
-// Host-free regression tests for mesh optimization attribute preservation during LOD simplification.
+// Source/Render/Tests/MeshOptimizeSeamTests.cpp
+// Host-free tests: level-of-detail simplification keeps normal and UV seams.
 
 #include <cstddef>
 

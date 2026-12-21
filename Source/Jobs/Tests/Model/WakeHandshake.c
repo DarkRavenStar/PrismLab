@@ -13,7 +13,7 @@
  * One worker only (WORKERS 1): notify_one is not modelled, so with two workers every sleeper would wake on a bump, which is more
  * wake-ups than the futex gives. Tests/WakeModelTests.cpp covers two workers with the exact notify_one rule.
  *
- * GenMC (https://github.com/MPI-SWS/genmc, needs LLVM 19 to 22; not installed here):
+ * GenMC (https://github.com/MPI-SWS/genmc, needs LLVM 19 to 22):
  *     genmc -rc11 -check-liveness Source/Jobs/Tests/Model/WakeHandshake.c
  *     genmc -rc11 -check-liveness -DNO_SUBMITTER_FENCE=1 ...    (a mutation: must report a liveness violation)
  * Relacy (header-only, https://github.com/dvyukov/relacy): port the 40 lines of the three thread functions to rl::atomic<int>,
@@ -23,7 +23,7 @@
  *
  * Mutations (each must break it): NO_SUBMITTER_FENCE, NO_SLEEPER_FENCE (the C11 model needs it: relaxed fetch_add is no
  * barrier), NO_QUEUE_CHECK (no HasQueuedJobs between the epoch read and the wait), NO_PENDING_CLEAR (m_IsWakePending not
- * cleared when going to sleep), CLEAR_BEFORE_EPOCH (the flag cleared before the epoch read, as the code did before the fix: a
+ * cleared when going to sleep), CLEAR_BEFORE_EPOCH (the flag cleared before the epoch read, which loses a wake-up: a
  * submitter delayed between push and wake-up sets the flag after the clear and bumps the epoch before the read, after the
  * worker took its job; the worker then waits on that epoch while later submits see the stale flag). */
 
@@ -111,7 +111,7 @@ static void Sleep(void)
 {
 	atomic_fetch_add_explicit(&g_Sleepers, 1, memory_order_relaxed);
 #if !defined(NO_PENDING_CLEAR) && defined(CLEAR_BEFORE_EPOCH)
-	atomic_store_explicit(&g_Pending, false, memory_order_relaxed); /* the code before the fix */
+	atomic_store_explicit(&g_Pending, false, memory_order_relaxed); /* the ordering that loses a wake-up */
 #endif
 	const unsigned epoch = atomic_load_explicit(&g_Epoch, memory_order_acquire);
 #if !defined(NO_PENDING_CLEAR) && !defined(CLEAR_BEFORE_EPOCH)

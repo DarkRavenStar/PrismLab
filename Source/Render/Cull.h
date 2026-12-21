@@ -253,7 +253,7 @@ namespace render
 		std::vector<u32> m_VisibleRows;
 		std::vector<DrawItem> m_Items;
 		std::vector<DrawItem> m_SortScratch;
-		// counting scratch of the serial SortDrawItems (was a thread_local inside it)
+		// counting scratch of the serial SortDrawItems
 		std::vector<u32> m_SortHistogram;
 		// Buffers of the parallel systems (RenderSystems.h); unused by the serial reference functions.
 		// phase 1 output: chunk c keeps its rows at [c * minimumItemsPerJob, c * minimumItemsPerJob + count[c])

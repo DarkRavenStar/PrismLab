@@ -21,10 +21,10 @@
 preferred = ["UI", "IBL", "IR", "ID", "IO", "GPU", "CPU", "PBR", "HLSL", "MSDF", "SDL", "LOD", "SRGB", "HDR", "RGB", "RGBA", "BRDF", "SIMD",
              "API", "DPI", "UTF", "EXR", "PNG", "JSON", "XML", "CLI", "SPIRV", "KTX", "ASTC", "SSE", "NEON", "DOD", "VK", "OHOS",
              "MSAA", "UV", "OS", "URL", "CI", "TSV", "TOML", "CSV", "DXC", "GDB", "LLDB",
-             "GLTF", "URI", "WSL"]  # 2026-12-20: GLTFImport, ContentURI, WSLCrashDumps
+             "GLTF", "URI", "WSL"]  # GLTFImport, ContentURI, WSLCrashDumps
 check_filenames = true
 check_declarations = true
-# Docs and Cmake added to the scanned folders
+# Docs and Cmake are scanned too
 scan_dirs = ["Source", "Tests", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Metagen/Src", "Tools/Lint/Src", "Docs", "Cmake"]
 exempt_parts = ["ThirdParty", "Golden", "Malformed"]
 baseline = "Tools/acronym_baseline.tsv"
@@ -42,11 +42,11 @@ baseline = "Tools/function_length_baseline.tsv"
 # (same files as [function_length]). Flatten with early return / continue or a helper. Documented exceptions only:
 # allowed = { "Source/A.cpp:Type::Function" = { max = 4, reason = "why" } }; the depths may shrink, never grow.
 [control_nesting]
-# 2026-12-20: the limit is 2, ratcheted down from 3. The functions that were already 3 deep on that day are listed below, so
+# The limit is 2. The functions that are 3 deep are listed below, so
 # new and rewritten functions keep to 2; a listed one may not get deeper, and its row goes when it is flattened.
 max_depth = 2
 
-allowed = { "Source/Reflect/JSON.cpp:ReadJSONString" = { max = 3, reason = "depth 3 on 2026-12-20: flatten it when the function is next edited" }, "Source/Render/Vulkan/VulkanDevice.cpp:ChooseQueues" = { max = 3, reason = "depth 3 on 2026-12-20: flatten it when the function is next edited" }, "Source/Scene/ModelScene.cpp:FillSceneFromModel" = { max = 3, reason = "depth 3 on 2026-12-20: flatten it when the function is next edited" } }
+allowed = { "Source/Reflect/JSON.cpp:ReadJSONString" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Render/Vulkan/VulkanDevice.cpp:ChooseQueues" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Scene/ModelScene.cpp:FillSceneFromModel" = { max = 3, reason = "depth 3: flatten it when the function is next edited" } }
 
 # No struct / class / union defined inside a function body (same files as [function_length]): move it to the file's
 # anonymous namespace. Documented exceptions only: allowed = { "Source/A.cpp:Function" = { max = 1, reason = "why" } }.
@@ -56,8 +56,8 @@ allowed = {}
 # Hot modules stay data-oriented and lock-free (Docs/CONTRIBUTING.md, "Hot modules"): no node-based or type-erased std containers,
 # no mutex. Test and benchmark folders are exempt (a benchmark compares against the std containers on purpose).
 # max_uses caps the cold sites that still use one (per file and name); caps never grow.
-# 2026-12-20: the rule covers all of Source/, not seven modules; the sites of the folders that were
-# outside it (Jobs, Editor, Material) are the caps below, counted on that day, and only go down.
+# The rule covers all of Source/; the sites in Jobs, Editor and Material
+# are the caps below and only go down.
 [hot_containers]
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
@@ -118,7 +118,6 @@ suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
 pattern = '\b(?:std::(?:unordered_map|unordered_multimap|unordered_set|unordered_multiset|map|multimap|set|multiset|list|forward_list)|(?:core::)?StdUnorderedMap)\s*<'
 message = "node-based std container in production Source/: use core::FlatMap, core::Array, or std::vector"
-# 2026-12-20: 0 uses; the StdUnorderedMap alias was removed, its one test spells the type.
 max_uses = 0
 
 [[regex_rules]]
@@ -160,7 +159,7 @@ description = "a return that joins operands with && or || and contains a functio
 dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
-# The same call test as compound_condition, for `return a() && b;` (if, while and return). A return of plain operands
+# The same call test as compound_condition, for `return a() && b;`. A return of plain operands
 # is not flagged. Any call in the returned expression counts when the expression holds && or || anywhere, also when the operator
 # sits inside the call's arguments (`return Foo(a && b);`) or in a conditional (`return a && b ? Foo() : x;`). The expression may span lines.
 scanner = "compound_return"
@@ -176,7 +175,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 506
+max_uses = 498
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"
@@ -196,7 +195,7 @@ dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/S
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty"]
 # Matched in the raw text: with comments and literals blanked, a line that starts with a string or char literal (one argument
-# per line) looked like a run of leading spaces, and about half of the old 2240 matches were such false positives.
+# per line) looks like a run of leading spaces.
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
 code_only = false
@@ -212,9 +211,9 @@ pattern = '(?:\(void\)\s*\(?\s*|static_cast<void>\s*\(\s*)[A-Za-z_]\w*\s*\)?\s*;
 message = "(void)x: use MARK_UNUSED(x)"
 max_uses = 0
 
-# 2026-12-20: the project aliases u8 u16 u32 u64 i32 i64 (Core/BasicTypes.h, and
+# The project aliases u8 u16 u32 u64 i32 i64 (Core/BasicTypes.h, and
 # Tools/Lint/Src/ToolTypes.h for prismlab_lint), never the std:: names or unsigned int / unsigned char. `unsigned long long`
-# stays where a printf %llu needs it. Tools/CodeFormat, Tools/Metagen and Tools/Common are shared with another project and are not scanned.
+# stays where a printf %llu needs it. Tools/CodeFormat, Tools/Metagen and Tools/Common are vendored or shared components and are not scanned.
 [[regex_rules]]
 id = "no_raw_integer_types"
 description = "integers are u8 u16 u32 u64 i32 i64, not std::uint32_t, unsigned int, unsigned char or a bare unsigned"
@@ -226,7 +225,7 @@ message = "use the u8 u16 u32 u64 i32 i64 aliases, not std::uintN_t / unsigned i
 code_only = true
 max_uses = 0
 
-# 2026-12-20: a braced list passed as a call argument is named first, or laid out multi-line with { and } on lines of
+# A braced list passed as a call argument is named first, or laid out multi-line with { and } on lines of
 # their own. One line `F(x, { a, b })` hides the fields from the debugger and from a reader; a named local shows each one.
 [[regex_rules]]
 id = "braced_list_argument"
@@ -240,10 +239,10 @@ pattern = '\b[A-Za-z_]\w*\s*\((?:[^;{}\n]*,)?\s*\{[^{}\n]*[^{}\s][^{}\n]*\}'
 message = "braced list as a call argument on one line: assign it to a named local first, or put { and } on their own lines"
 max_uses = 180
 
-# 2026-12-20: every file in Source, Tests and Tools starts with its own path from the repository root, as `// <path>`
+# Every file in Source, Tests and Tools starts with its own path from the repository root, as `// <path>`
 # (`# <path>` in Python, TOML, CMake and CMakeLists.txt; after a `#!` line when there is one). A reader of a diff, a log or a pasted snippet
 # always knows which file it is. Not checked: vendored code, test data (Golden, Malformed, Expected, Examples, Data, fixtures), and the
-# components shared with another repository (Tools/CodeFormat, Tools/Metagen, Tools/Common), whose paths differ there.
+# vendored or shared components (Tools/CodeFormat, Tools/Metagen, Tools/Common), whose paths are not ours.
 [[regex_rules]]
 id = "path_header_slashes"
 description = "a C++, shader or script source file starts with `// <its path from the repository root>`"
@@ -286,7 +285,7 @@ pattern = '\b([A-Za-z_]\w*)->\w+\([^;{}]*\);(?:[^\n]*\n){1,4}[^\n]*\b\1\s*(?:!=|
 message = "call through a pointer before its nullptr check: test the pointer first and make the call inside the check"
 max_uses = 1  # one known false positive: Source/Editor/Tests/PanelCoverageTests.cpp, the pointer is assigned again before its check
 
-# 2026-12-20, naming by contract: Get cannot fail, Find may fail, Initialize (never Init), [[nodiscard]] on every
+# Naming by contract: Get cannot fail, Find may fail, Initialize (never Init), [[nodiscard]] on every
 # function that returns a status or a handle.
 [[regex_rules]]
 id = "no_init_names"
@@ -321,7 +320,6 @@ message = "returns a status or handle without [[nodiscard]]"
 code_only = true
 max_uses = 19
 
-# 2026-12-20.
 [[regex_rules]]
 id = "no_logic_in_macros"
 description = "a macro body has no control flow: macros are for checks, empty tags and logging, never for logic"
@@ -333,8 +331,8 @@ message = "control flow in a macro body: write a function instead (macros never 
 code_only = false
 max_uses = 0
 
-# 2026-12-20: two ratchets. Each starts at today's count and only falls.
-# design rule, explicit lifetimes: no raw heap call outside the allocator layer.
+# Two ratchets. Each cap only falls.
+# Explicit lifetimes: no raw heap call outside the allocator layer.
 [[regex_rules]]
 id = "no_raw_heap_calls"
 description = "malloc, calloc, realloc, free, operator new and delete live in the allocator layer only; everything else takes memory from an allocator or a scratch arena"
@@ -346,7 +344,7 @@ message = "raw heap call: take the memory from an allocator or a scratch arena (
 code_only = true
 max_uses = 7
 
-# design rule, no hidden global state: a mutable namespace-scope or static variable.
+# No hidden global state: a mutable namespace-scope or static variable.
 [[regex_rules]]
 id = "no_mutable_globals"
 description = "a variable at namespace scope that is not const or constexpr is hidden global state; hold it in the application or device registry"
@@ -358,7 +356,7 @@ message = "mutable global variable: hold the state in a registry created at star
 code_only = true
 max_uses = 0
 
-# 2026-12-20 (complexity defends itself): a loop inside a loop over the same count or the same range is O(n^2).
+# A loop inside a loop over the same count or the same range is O(n^2).
 # A hit is a prompt to write the defence next to the code (why not O(n), memory and cache cost) or to restructure; the count only falls.
 [[regex_rules]]
 id = "nested_loop_same_bound"
@@ -371,13 +369,13 @@ message = "nested loops over the same bound: O(n^2) needs a written defence"
 code_only = true
 max_uses = 16
 
-# 2026-12-20: lint rules for the design rule over all of
-# Source/, each with today's count as a cap that only goes down. design rule (locks) is [hot_containers] above, now over all of Source/.
+# Lint rules over all of
+# Source/, each with a cap that only goes down. The lock rule is [hot_containers] above.
 # Every rule has a bad sample and a good sample in Tools/Lint/Tests/CLITests.py, so a rule that stops matching fails a test.
 
 [[regex_rules]]
-id = "rule1_virtual"
-description = "design rule (design around data): no virtual functions in Source/; the 45 left are the IDocument interface of the editor"
+id = "no_virtual"
+description = "design around data: no virtual functions in Source/; the 45 left are the IDocument interface of the editor"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
@@ -386,8 +384,8 @@ message = "virtual in Source/: use a table of data and free functions"
 max_uses = 45
 
 [[regex_rules]]
-id = "rule1_inheritance"
-description = "design rule: no class or struct derives from a base in Source/; the 3 left implement IDocument"
+id = "no_inheritance"
+description = "no class or struct derives from a base in Source/; the 3 left implement IDocument"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
@@ -397,8 +395,8 @@ message = "base class in Source/: compose data instead of deriving"
 max_uses = 3
 
 [[regex_rules]]
-id = "rule1_shared_ptr"
-description = "design rule: no shared ownership in Source/ (ownership is a handle or an arena); 7 left in ShaderService.cpp"
+id = "no_shared_ownership"
+description = "no shared ownership in Source/ (ownership is a handle or an arena); 7 left in ShaderService.cpp"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
@@ -407,8 +405,8 @@ message = "shared ownership in Source/: use a handle, an arena or one owner"
 max_uses = 7
 
 [[regex_rules]]
-id = "rule2_raw_threads"
-description = "design rule (parallel work): threads are made by Source/Jobs and Source/Platform only (std::thread::hardware_concurrency is a query, not a thread)"
+id = "no_raw_threads"
+description = "threads are made by Source/Jobs and Source/Platform only (std::thread::hardware_concurrency is a query, not a thread)"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty", "Jobs", "Platform"]
@@ -417,8 +415,8 @@ message = "thread made outside Source/Jobs and Source/Platform: submit a job"
 max_uses = 0
 
 [[regex_rules]]
-id = "rule10_sfinae"
-description = "design rule (simple): no SFINAE helpers in Source/ (a concept, an overload or a plain function does it)"
+id = "no_sfinae"
+description = "no SFINAE helpers in Source/ (a concept, an overload or a plain function does it)"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
@@ -427,19 +425,19 @@ message = "SFINAE helper in Source/: use a concept or an overload"
 max_uses = 0
 
 [[regex_rules]]
-id = "rule12_untracked_todo"
-description = "design rule (no hacks): TODO, HACK, FIXME, XXX and 'workaround' name a task id (ABC-12) on the same line"
+id = "todo_needs_task_id"
+description = "TODO, HACK, FIXME, XXX and 'workaround' name a task id (for example ABC-12) on the same line"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl", ".hlsl", ".hlsli"]
 exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '\b(?:TODO|HACK|FIXME|XXX|todo|fixme)\b(?![^\n]*\b[A-Z]{2,}[A-Z0-9]*-\d+)|\b[Ww]orkaround\b(?![^\n]*\b[A-Z]{2,}[A-Z0-9]*-\d+)'
-message = "TODO, HACK, FIXME or workaround without a task id (for example PERF-12): name the task"
+message = "TODO, HACK, FIXME or workaround without a task id (for example ABC-12): name the task"
 code_only = false
 max_uses = 0
 
 [[regex_rules]]
-id = "rule12_disabled_code"
-description = "design rule: no #if 0 blocks of dead code in Source/ (git keeps history)"
+id = "no_disabled_code"
+description = "no #if 0 blocks of dead code in Source/ (git keeps history)"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty"]
@@ -449,8 +447,8 @@ code_only = false
 max_uses = 0
 
 [[regex_rules]]
-id = "rule12_sleep"
-description = "design rule: no sleeping to wait for something in Source/ outside tests and Source/Platform (frame limiter); two left (EditorHost.cpp background loop, ShaderService.cpp)"
+id = "no_sleep"
+description = "no sleeping to wait for something in Source/ outside tests and Source/Platform (frame limiter); two left (EditorHost.cpp background loop, ShaderService.cpp)"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty", "Platform"]

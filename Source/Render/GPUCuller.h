@@ -263,7 +263,7 @@ namespace render
 		u32 levelCount
 	);
 
-	// The single-phase tier in one call: uploads flushed, then FRUSTUM_ONLY (what the test and the first version used).
+	// The single-phase tier in one call: uploads flushed, then FRUSTUM_ONLY.
 	bool RecordGPUCull(GPUCuller& culler, const CullView& view);
 
 	// Byte offset of the GPU-written draw count inside an output set's m_State (the count buffer of DrawIndexedIndirectCount).

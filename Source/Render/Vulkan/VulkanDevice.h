@@ -333,7 +333,7 @@ namespace render
 			u32 m_QueueFamilies[2] = {};
 			u32 m_QueueFamilyCount = 1;
 			// Errors and warnings reported by the validation layer since creation. Atomic: the layer calls back on the thread that
-			// made the Vulkan call. Pipelines are created on the recording thread today; creating them on other threads would
+			// made the Vulkan call. Pipelines are created on the recording thread; creating them on other threads would
 			// also need a lock around the device's pipeline pools and set layouts, which have none.
 			std::atomic<u32> m_ValidationMessages{ 0 };
 			// The validation layer is loaded and its message callback is installed, so m_ValidationMessages can count (a count of 0
@@ -367,7 +367,7 @@ namespace render
 			u32 m_EmptySetLayout = 0;
 			// cached resource sets (freed individually)
 			VkDescriptorPool m_CachePool = VK_NULL_HANDLE;
-			// A resource set is written once for one tuple of resources (Aaltonen: immutable bind groups) and reused every
+			// A resource set is written once for one tuple of resources (immutable bind groups) and reused every
 			// frame; it is freed, never rewritten. The table says which row holds which tuple, m_CachedSets has the row's set.
 			DescriptorSetCache m_DescriptorSetCache;
 			// CACHED_DESCRIPTOR_SETS rows, VK_NULL_HANDLE where empty
@@ -381,7 +381,7 @@ namespace render
 			VkDescriptorSet m_HeapSet = VK_NULL_HANDLE;
 			VkPipelineLayout m_BindlessPipelineLayout = VK_NULL_HANDLE;
 			// Heap ranges come from Aaltonen's OffsetAllocator (O(1) allocate and free, ThirdParty/offset_allocator); one slot per
-			// resource today, ranges (a material's texture table) use the same call with a size.
+			// resource, ranges (a material's texture table) use the same call with a size.
 			OffsetAllocator::Allocator* m_TextureIndices = nullptr;
 			OffsetAllocator::Allocator* m_BufferIndices = nullptr;
 			// textures created while the heap was full (logged once, on the first)

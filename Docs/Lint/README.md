@@ -39,7 +39,7 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
   template/comparison syntax and user-defined C-style casts require type information; both preprocessor branches are scanned.
   `first_line = "// {path}"` requires the first line of every scanned file to be that text,
   `{path}` being the file's path from the repository root; a `#!` line before it is skipped, and a file that does not comply is one finding on the line that should hold it.
-  `path_header_slashes` and `path_header_hash` use it: every C++, shader, script, TOML and CMake source file in `Source`, `Tests` and `Tools` starts with its own path, except vendored code, test data and the shared `CodeFormat`, `Metagen` and `Common` folders.
+  `path_header_slashes` and `path_header_hash` use it: every C++, shader, script, TOML and CMake source file in `Source`, `Tests` and `Tools` starts with its own path, except vendored code, test data and the `CodeFormat`, `Metagen` and `Common` folders.
 
 ## Use
 
@@ -122,7 +122,7 @@ python -IB Tools\Lint\Tests\CLITests.py --timing   # from the repository root: t
 ```
 
 - `-DPRISMLINT_AVX2=ON` builds 32-byte lanes (needs an AVX2 CPU); the default SSE2 build runs on every x64 machine.
-- doctest comes from `ThirdParty/doctest`, else from `.tooling/doctest` beside the checkouts.
+- doctest comes from `ThirdParty/doctest`.
 - `Tests/LintTests.cpp` pins every rule's judgement, the SIMD scans against their scalar references, the anonymous-namespace pre-filter and the baseline options.
 - `Tests/CLITests.py` runs the engine and the launcher over this repository and over small synthetic trees (exit codes, report, baseline options, `--benchmark` phases).
 

@@ -15,7 +15,7 @@
 // variant is picked per JobSystem through JobSystemDesc:
 //   CHASE_LEV_DEQUE: the per-thread deque, lock-free. The owner's push is a slot write and one release store; its pop
 //     takes one seq_cst fence and a CAS only for the last job; a thief takes one fence and one CAS on `top`.
-//   SPIN_LOCKED_DEQUE: the same deque behind a test-and-set lock; thieves only try-lock (the original design).
+//   SPIN_LOCKED_DEQUE: the same deque behind a test-and-set lock; thieves only try-lock (the baseline design).
 //   SHARED_RING_BUFFER: no per-thread deques; every thread pushes to and pops from one bounded Vyukov MPMC ring (FIFO).
 //   WAIT_ON_ADDRESS: sleepers wait on m_WakeCounter with std::atomic::wait; CONDITION_VARIABLE: a mutex and a 2 ms timeout.
 //   LAZY_BINARY_SPLITTING: ParallelFor runs its range on the caller and gives away the upper half whenever the caller's
@@ -65,7 +65,7 @@
 namespace
 {
 
-	// `count` rows from the system's allocator, each default-initialised as new T[count] did (rows hold atomics,
+	// `count` rows from the system's allocator, each default-initialised as new T[count] would (rows hold atomics,
 	// mutexes or threads). Null for a count of 0; logs and aborts when there is no memory.
 	template <typename T>
 	T* AllocateRows(core::Allocator allocator, u64 count)
@@ -233,7 +233,7 @@ namespace
 
 	// Thread 0 is whoever created the system (and any foreign thread); workers are 1..N. Both thread_locals below are
 	// thread-wide, not per system, which is why ThreadSlot remembers which system set it.
-	// The three thread_locals of this file (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState) are a recorded decision, not
+	// The three thread_locals of this file (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState) are deliberate, not
 	// an omission (Docs/Modules/Jobs.md, "The record and its rows"): a thread's identity is per thread, SubmitJob and Wait
 	// read it on every call, and one TLS read is the cheapest way to get it.
 	// Which queue belongs to the current thread: workers of *this* system and its creator (index 0) are recorded here;
@@ -241,7 +241,7 @@ namespace
 	// The system is named by a unique id, not its address: a later system allocated at the same address must not
 	// inherit a slot that a destroyed one left on some thread.
 	// The IsolationScope region is here too, not in a thread_local of its own: SubmitJob and Wait read this block anyway, and a
-	// second thread_local meant one more TLS lookup per submit and wait, on the path where fib(27) showed a slowdown.
+	// second thread_local costs one more TLS lookup per submit and wait.
 	struct ThreadSlot
 	{
 		u64 m_SystemId = 0;
@@ -350,14 +350,14 @@ namespace
 	}
 
 	// ParallelFor: ceil(count / minimumItemsPerJob) without `count + minimumItemsPerJob - 1`, which wraps in 32 bits when minimumItemsPerJob is near UINT32_MAX
-	// (the chunk count then came out 0 and nothing ran). `minimumItemsPerJob` is at least 1.
+	// (the chunk count would wrap to 0). `minimumItemsPerJob` is at least 1.
 	u32 ComputeChunkCount(u32 count, u32 minimumItemsPerJob)
 	{
 		return count / minimumItemsPerJob + (count % minimumItemsPerJob != 0 ? 1u : 0u);
 	}
 
 	// ParallelFor: the item range of chunk `chunkIndex`, computed in 64 bits because `begin + minimumItemsPerJob` wraps in 32 bits for
-	// a large minimumItemsPerJob (end then came out below begin). Both bounds fit in u32 again: begin < count and end <= count.
+	// a large minimumItemsPerJob (end would come out below begin). Both bounds fit in u32 again: begin < count and end <= count.
 	struct ChunkRange
 	{
 		u32 m_Begin = 0;
@@ -422,11 +422,10 @@ namespace
 #endif
 	}
 
-	// Each word goes straight between the job and the slot. The first version staged the words in a local array and copied
-	// that array with one memcpy: MSVC then wrote the array with eight 8-byte stores and read it back with four 16-byte
-	// loads, which cannot be forwarded from the store buffer and stall until the stores retire (and the array added a /GS
-	// stack cookie and kept the function out of line). That copy was the whole extra cost of Chase-Lev in recursive
-	// fork-join.
+	// Each word goes straight between the job and the slot. Staging the words in a local array and copying it with one
+	// memcpy makes MSVC write the array with eight 8-byte stores and read it back with four 16-byte loads, which cannot be
+	// forwarded from the store buffer and stall until the stores retire (and the array adds a /GS stack cookie and keeps
+	// the function out of line).
 	void StoreSlot(jobs::JobSlot& slot, const jobs::Job& job)
 	{
 		const u8* bytes = reinterpret_cast<const u8*>(&job);
@@ -1157,7 +1156,7 @@ namespace jobs
 	// Stops the workers and frees everything. Jobs still queued are dropped, never run: callers Wait() on their counters
 	// first. A worker that is in the middle of a job finishes it before it sees m_Quit.
 	// Order: workers first, blocking threads second. A running worker job may still call SubmitBlocking (a broken contract,
-	// which asserts), so the blocking lane must outlive every worker; freeing it first was a use after free. A running
+	// which asserts), so the blocking lane must outlive every worker; freeing it first would be a use after free. A running
 	// blocking job that submits normal jobs and waits needs no worker: Wait runs them on its own thread.
 	// Not analysed: the rings are freed after every worker has joined, so no thread can take a queue lock or a lane mutex.
 	void DestroyJobSystem(jobs::JobSystem& system) CORE_NO_THREAD_SAFETY_ANALYSIS
@@ -2421,8 +2420,8 @@ namespace jobs
 	// the worker sees the new job or the submitter sees the sleeper. Sleep is timeout-bounded only on the condition-variable
 	// path or with a wake backstop; the default futex path relies on the handshake alone.
 	// m_IsWakePending: notifying for every job while any worker counts as asleep would make a burst of 64 jobs cost
-	// about 64 futex wake calls on the submitter (see Docs/Modules/Jobs.md "Wake-up cost: burst latency and its fix").
-	// Now only the submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if work
+	// about 64 futex wake calls on the submitter (see Docs/Modules/Jobs.md "Wake-up cost: burst latency").
+	// Only the submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if work
 	// is still queued, and both going to sleep and leaving the wait clear the flag so a stale one never mutes submits.
 	void WorkerMain(jobs::JobSystem& system, u32 threadIndex)
 	{
@@ -2527,7 +2526,7 @@ namespace jobs
 			// after the epoch read on purpose: a submitter delayed between its push and its wake-up can set the flag and bump
 			// the epoch after we took its job; cleared before the read, the flag would stay set while our read already
 			// holds that bump, and every later submit would see a flag nobody consumes while we wait on an epoch that never
-			// moves (found by Tests/WakeModelTests.cpp). Cleared after the read, a bump we read means the flag was set
+			// moves (modelled in Tests/WakeModelTests.cpp). Cleared after the read, a bump we read means the flag was set
 			// before our clear, so the clear removes it; a bump we do not read makes wait() return at once.
 			// Not covered: 2^32 wakes between the queue check and wait() would wrap the epoch (the usual futex ABA limit, theoretical).
 			system.m_SleeperCount.fetch_add(1, std::memory_order_relaxed);
@@ -3676,7 +3675,7 @@ namespace jobs
 			policy.m_BackgroundQueueCapacity
 		);
 
-		// the backstop is named only when it is on, so the default text stays as it was
+		// the backstop is named only when it is on, so the default text does not name it
 		const u32 length = static_cast<u32>(std::strlen(buffer));
 
 		if (policy.m_WakeBackstopMilliseconds != 0 && length < capacity)

@@ -1,7 +1,7 @@
 // Source/Platform/Tests/PlatformTests.cpp
 // Tests for engine::platform: the pure logic on every platform (path rules, core classification, thermal policy, frame
 // target) and the desktop paths against the real system (virtual memory, file mapping, assets, thread role, thermal poll).
-// (they need a device) and are compiled by the Android and HarmonyOS builds only.
+// Tests that need a device are compiled by the Android and HarmonyOS builds only.
 
 #include <atomic>
 #include <cmath>

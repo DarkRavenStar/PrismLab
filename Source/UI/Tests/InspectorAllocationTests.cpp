@@ -473,8 +473,7 @@ TEST_CASE("InspectorKeepsADraggedArrayElementInItsRange")
 }
 
 // Every frame of a drag edits the field again; the caller clears its edits each frame, as the outliner and the node
-// settings panel do. The rows of the edit list are reused, so a drag frame takes nothing from the heap (3 operator new per
-// edited field before the list kept its rows: two byte vectors and the field path).
+// settings panel do. The rows of the edit list are reused, so a drag frame takes nothing from the heap.
 TEST_CASE("InspectorDragFrameDoesNotAllocate")
 {
 	constexpr u32 DRAG_FRAMES = 6;

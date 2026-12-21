@@ -180,17 +180,18 @@ namespace codeformat
 	};
 
 	constexpr u32 DEFAULT_MAX_PIPELINE_ROUNDS = 4;
-	constexpr u32 DEFAULT_COLUMN_LIMIT = 120; // the shared style's ColumnLimit
+	constexpr u32 DEFAULT_COLUMN_LIMIT = 120; // the default ColumnLimit
 	constexpr u32 DEFAULT_TAB_WIDTH = 4; // columns a tab counts for when a line is measured
 
 	struct FormatOptions
 	{
 		bool m_ParenOwnLine = true;
-		// A later pass distinguishes calls from declarations; the current pass uses its existing heuristic.
+		// Which statements the paren pass splits: none, calls, or calls and declarations.
 		ParenOwnLineMode m_ParenOwnLineMode = ParenOwnLineMode::CALLS_AND_DECLARATIONS;
 		bool m_TrailingComma = true;
-		// R7: with a value above 0 the `(` goes on its own line only for a list of at least this many top-level arguments or
-		// parameters that already spans lines; 0 keeps the old rule (every wrapped list).
+		// paren-own-line: with a value above 0 the `(` goes on its own line only for a list of at least this many top-level arguments
+		// or
+		// parameters that already spans lines; 0 means every wrapped list qualifies.
 		u32 m_ParenOwnLineMinArguments = 0;
 		// Passes of the coding standard that clang-format cannot express; off until a .codeformat file or --passes enables them.
 		bool m_BraceOwnLine = false;
@@ -210,7 +211,7 @@ namespace codeformat
 		// the text is a header (.h, .hpp, .hlsli, ...): set by the caller from the file name
 		bool m_IsHeaderFile = false;
 		bool m_MoveAnonymousNamespace = false;
-		// Parsed now so the configuration is forward-compatible with the layout passes.
+		// Turns on the pass that puts a requires-expression's opening brace on its own line.
 		bool m_RequiresBraceOwnLine = false;
 		std::vector<std::string> m_OneOperandPerLine;
 		// `Exclude:` in .codeformat: path segments (relative to the .codeformat folder) whose files are left untouched.
@@ -221,15 +222,17 @@ namespace codeformat
 		bool m_TemplateArgsOwnLine = false;
 		bool m_BlankLineGroupsAroundMultiLineStatements = false;
 		bool m_KeepAuthorBreaks = false;
-		// R10: a trailing `//` comment that makes its statement longer than m_ColumnLimit moves to its own line above it.
+		// trailing-comment-above: a trailing `//` comment that makes its statement longer than m_ColumnLimit moves to its own line
+		// above it.
 		bool m_TrailingCommentAbove = false;
 		u32 m_ColumnLimit = DEFAULT_COLUMN_LIMIT;
 		u32 m_TabWidth = DEFAULT_TAB_WIDTH;
-		// R9: exactly one space on each side of `##` in a preprocessor line
+		// token-paste-spaces: exactly one space on each side of `##` in a preprocessor line
 		bool m_TokenPasteSpaces = false;
-		// R2: `{` and `}` on two lines after two or more initializers, ` {}` after one
+		// constructor-empty-body: `{` and `}` on two lines after two or more initializers, ` {}` after one
 		bool m_ConstructorEmptyBody = false;
-		// R6: a braced list with at least one braced list as an element expands too (`{ { a, 1 }, { b, 2 } }`); the inner lists stay on one line.
+		// expand-initializer: a braced list with at least one braced list as an element expands too (`{ { a, 1 }, { b, 2 } }`); the
+		// inner lists stay on one line.
 		bool m_ExpandNestedLists = false;
 		// a designated initializer with this many fields (or a nested list) becomes multi-line
 		u32 m_ExpandMinFieldCount = 3;
@@ -316,7 +319,7 @@ namespace codeformat
 	// What the file indents with: a tab when its first indented line starts with one, else four spaces.
 	std::string DetectIndentUnit(const SourceText& source);
 
-	// Line measuring (LayoutPasses.cpp), used by trailing-comment-above (R10) and paren-own-line (R7):
+	// Line measuring (LayoutPasses.cpp), used by trailing-comment-above and paren-own-line:
 	// the column after a text written from a given column (a tab, also inside a literal or comment, advances to the next
 	// multiple of tabWidth; every other code point counts once), columns of an indent, and the gap that replaces a line break
 	// when two tokens are joined onto one line ("" after `(` `[` `.` and before `)` `]` `,` `;` `.`).
@@ -420,7 +423,7 @@ namespace codeformat
 		const FormatOptions& options
 	);
 
-	// R2: the empty body of a constructor with an initializer list (see LayoutPasses.cpp).
+	// constructor-empty-body: the empty body of a constructor with an initializer list (see LayoutPasses.cpp).
 	void ConstructorEmptyBodyPass
 	(
 		const SourceText& source,
@@ -431,7 +434,7 @@ namespace codeformat
 		const FormatOptions& options
 	);
 
-	// R9: spaces around the token-pasting operator `##` (see LayoutPasses.cpp).
+	// token-paste-spaces: spaces around the token-pasting operator `##` (see LayoutPasses.cpp).
 	void TokenPasteSpacesPass
 	(
 		const SourceText& source,
@@ -442,7 +445,7 @@ namespace codeformat
 		const FormatOptions& options
 	);
 
-	// R10: an over-long trailing comment moves above its statement (see LayoutPasses.cpp).
+	// trailing-comment-above: an over-long trailing comment moves above its statement (see LayoutPasses.cpp).
 	void TrailingCommentAbovePass
 	(
 		const SourceText& source,
@@ -514,7 +517,7 @@ namespace codeformat
 		const FormatOptions& options
 	);
 
-	// KeepAuthorBreaks (style intent I3 to I6, R8): the author's line breaks in operator chains, method chains, ternaries,
+	// KeepAuthorBreaks: the author's line breaks in operator chains, method chains, ternaries,
 	// one-line lambdas and braced lists of plain values are recorded from the original text and put back into the formatted text. Constructs are matched by
 	// their tokens, so formatting that moves them does not matter. See AuthorBreaks.cpp.
 	enum class AuthorBreakKind : u8
@@ -523,7 +526,7 @@ namespace codeformat
 		METHOD_CHAIN, // `.Call()` / `.Call()` one per line
 		TERNARY, // `a ?` / `b :` / `c` one arm per line
 		LAMBDA, // a lambda the author wrote on one line
-		BRACED_LIST, // a braced list of plain values written over several lines: rows and the closing brace stay (R8)
+		BRACED_LIST, // a braced list of plain values written over several lines: rows and the closing brace stay
 	};
 
 	struct AuthorBreakRecord

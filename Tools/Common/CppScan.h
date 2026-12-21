@@ -66,7 +66,7 @@ namespace toolscommon
 	}
 
 	// Encoding prefixes that may precede a string or character literal: u8 u U L, each optionally followed by R (raw string).
-	// A bare R is a raw-string prefix too. Any other identifier ending in R (BAR"x") is an identifier followed by a string.
+	// A bare R is a raw-string prefix too. Any other identifier ending in R (VAR"x") is an identifier followed by a string.
 	inline bool IsStringPrefix(const char* text, std::size_t length, bool& isRaw)
 	{
 		isRaw = length > 0 && text[length - 1] == 'R';

@@ -261,7 +261,7 @@ def version_order(path):
 def find_ohos():
     """The `native` folder of the OpenHarmony SDK, or None."""
     workspace = ROOT.parent
-    tooling = workspace / ".tooling"
+    tooling = workspace / ".tooling"  # optional folder with SDKs beside the checkout
     # A new SDK or command-line-tools version is found by its folder pattern, newest name first, without an edit here.
     sdks = [
         os.environ.get("OHOS_SDK_NATIVE"),
@@ -691,7 +691,7 @@ def cmd_quoted(argument):
 
 def vsdev_command_line(args):
     """The command line that runs `args` through Tools/vsdev.cmd. cmd reads it twice (cmd /c, then %* in the script). /s makes
-    cmd remove exactly the outer pair of quotes; /d skips the AutoRun commands of this PC."""
+    cmd remove exactly the outer pair of quotes; /d skips the AutoRun commands of this machine."""
     line = " ".join(cmd_quoted(argument) for argument in [str(VSDEV), *args])
     return f'cmd /d /s /c "{line}"'
 

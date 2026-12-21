@@ -123,7 +123,7 @@ TEST_CASE("RectOverlapGrid files a rectangle whose maximum is NaN or below its m
 	auto grid = std::make_unique<ui::RectOverlapGrid>();
 	ui::InitializeRectOverlapGrid(*grid, GRID_AREA);
 
-	// a finite minimum with a NaN maximum used to give an inverted cell range whose count wrapped around
+	// a finite minimum with a NaN maximum must not give an inverted cell range whose count wraps around
 	ui::Rect nanMaximum =
 	{
 		{ 100.0f, 100.0f },

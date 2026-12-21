@@ -98,7 +98,7 @@ namespace jobs
 	{
 #if JOBS_ENABLE_VARIANTS
 		SPIN_LOCKED_DEQUE =
-			0, // one ring deque per thread behind a test-and-set lock; thieves only try-lock (the original design)
+			0, // one ring deque per thread behind a test-and-set lock; thieves only try-lock (the baseline design)
 #endif
 		CHASE_LEV_DEQUE = 1, // one lock-free work-stealing deque per thread (Chase-Lev 2005 in the C11 form of Le et al. 2013)
 #if JOBS_ENABLE_VARIANTS
@@ -115,7 +115,7 @@ namespace jobs
 	enum class JobWakeType : u8
 	{
 #if JOBS_ENABLE_VARIANTS
-		CONDITION_VARIABLE = 0, // mutex + condition variable with a 2 ms timeout as a backstop (the original design)
+		CONDITION_VARIABLE = 0, // mutex + condition variable with a 2 ms timeout as a backstop (the baseline design)
 #endif
 		WAIT_ON_ADDRESS = 1, // std::atomic wait / notify on a wake epoch (WaitOnAddress on Windows, futex on Linux), no mutex
 	};
@@ -124,7 +124,7 @@ namespace jobs
 	enum class ParallelForType : u8
 	{
 #if JOBS_ENABLE_VARIANTS
-		ONE_JOB_PER_CHUNK = 0, // the caller submits one job per chunk, then waits (the original design)
+		ONE_JOB_PER_CHUNK = 0, // the caller submits one job per chunk, then waits (the baseline design)
 #endif
 		LAZY_BINARY_SPLITTING =
 			1, // lazy binary splitting: a range gives away its upper half whenever its thread's queue is empty
@@ -136,7 +136,7 @@ namespace jobs
 	// What Wait() does while the counter is not done.
 	enum class JobWaitType : u8
 	{
-		// Run other queued jobs on the same stack (the original design). Cheap, but a wait inside a job nests the next
+		// Run other queued jobs on the same stack (the baseline design). Cheap, but a wait inside a job nests the next
 		// job on top of it, so the stack grows with the nesting of waits.
 		HELP = 0,
 #if JOBS_ENABLE_VARIANTS
@@ -168,7 +168,8 @@ namespace jobs
 
 	// The largest values the policy and CreateJobSystem accept for the blocking thread count and the two lane
 	// capacities. A job system allocates a ring of 64-byte jobs per lane and starts one thread per blocking thread, and
-	// a failed allocation aborts: PRISMLAB_JOB_POLICY=background=999999999 asked for 64 GB. ParseJobPolicy rejects a
+	// a failed allocation aborts: a value such as PRISMLAB_JOB_POLICY=background=999999999 would ask for 64 GB. ParseJobPolicy
+	// rejects a
 	// larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
 	inline constexpr u32 MAXIMUM_BLOCKING_THREAD_COUNT = 64;
 	inline constexpr u32 MAXIMUM_LANE_QUEUE_CAPACITY = 1u << 20;
@@ -244,8 +245,8 @@ namespace jobs
 		u32 m_StealSeed = 1;
 		// Defaults: the fastest correct combination in Docs/Benchmarks/Jobs.md (1.7 to 6.5 times cheaper single-producer jobs, 9 to
 		// 18 ns per ParallelFor chunk instead of 106 to 1,633, 7 times faster fan-out / fan-in at 28 threads), and recursive
-		// fork-join 5 percent faster than the earlier spin-locked deque (Docs/Benchmarks/Jobs.md, "Recursive
-		// fork-join against the earlier code"). JobWaitType::SUSPEND_FIBER is opt-in: it never measured faster than HELP.
+		// fork-join 5 percent faster than the spin-locked deque (Docs/Benchmarks/Jobs.md, section on recursive
+		// fork-join). JobWaitType::SUSPEND_FIBER is opt-in: it never measured faster than HELP.
 		// The four methods default to DefaultJobPolicy(), which is the list above unless start-up code or PRISMLAB_JOB_POLICY changed it.
 		JobQueueType m_QueueType = DefaultJobPolicy().m_QueueType;
 		JobWakeType m_WakeType = DefaultJobPolicy().m_WakeType;
@@ -484,8 +485,8 @@ namespace jobs
 	// static_asserts in FillJob reject anything that would not survive a memcpy between queues.
 	// Queues function(); `counter` (may be null) counts it until it returns. `function` must be trivially copyable and fit
 	// the payload: capture references, pointers and small values. Inline mode runs it right here, in submission order.
-	// The record is written once, in place: going through MakeJob's return value made MSVC build it in one stack temporary
-	// and copy into a second, reading back just-stored fields (Docs/Benchmarks/Jobs.md, "Recursive fork-join against the earlier code").
+	// The record is written once, in place: going through MakeJob's return value makes MSVC build it in one stack temporary
+	// and copy into a second, reading back just-stored fields (Docs/Benchmarks/Jobs.md, section on recursive fork-join).
 	template <typename Function>
 	void Submit(JobSystem& system, const char* name, Counter* counter, Function function)
 	{

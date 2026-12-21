@@ -12,7 +12,7 @@ if(ENGINE_BUILD_TESTS)
         Tests/PruneTests.cpp Tests/GraphPropertyTests.cpp)
 endif()
 
-# Benchmark executable, not registered with CTest: build/<preset>/Graph/Release/engine_graph_bench (Engine tree).
+# Benchmark executable, not registered with CTest: build/<preset>/Graph/Release/engine_graph_bench.
 option(ENGINE_GRAPH_BENCH "Build engine_graph_bench" OFF)
 if(ENGINE_GRAPH_BENCH)
     engine_add_benchmark(engine_graph_bench SOURCES Bench/GraphBench.cpp LIBS engine::graph)

@@ -678,7 +678,7 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	CHECK_MESSAGE(result.m_IsOk, result.m_Error);
 	CHECK(node.m_LargeSigned == std::numeric_limits<i64>::min());
 
-	// A bool flag without a value means true; an alias spells an old flag.
+	// A bool flag without a value means true; an alias is another spelling of a flag.
 	const char* second[] = { "program", "--n.is-visible", "--scale", "4" };
 	result = reflect::ParseCommandLine(TestRegistry(), 4, second, targets, aliases);
 	CHECK_MESSAGE(result.m_IsOk, result.m_Error);

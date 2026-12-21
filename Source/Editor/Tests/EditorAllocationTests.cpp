@@ -21,14 +21,13 @@ namespace
 {
 	constexpr u32 WARM_UP_FRAMES = 4; // the reused buffers reach their size
 	constexpr u32 COUNTED_FRAMES = 3;
-	// operator new calls a warmed recompile still made in the msvc Debug build (2026-12-19, after the IR swap and the validation
-	// message stopped building temporaries; 13 before): their source is not traced yet (Unverified).
+	// operator new calls a warmed recompile still makes in the msvc Debug build; their source is not traced.
 	constexpr u64 UNTRACED_RECOMPILE_ALLOCATIONS = 2;
-	// Regression guard: a recompile of the pbr_error scene in the msvc Debug build on 2026-12-19 (132 before the fixes).
+	// Regression guard: upper limit for a recompile of the pbr_error scene in the msvc Debug build.
 	constexpr u64 DIAGNOSTICS_RECOMPILE_OPERATOR_NEW_LIMIT = 14;
-	// operator new calls of one drag frame with a new value before the view-rebuild and image-interpreter scratch were kept
-	// (msvc, 2026-12-20): a frame that reuses them must stay below it.
-	constexpr u64 DRAG_FRAME_OPERATOR_NEW_BEFORE_SCRATCH_REUSE = 11;
+	// Upper bound of operator new calls for one drag frame with a new value (msvc): a frame that reuses the view-rebuild and
+	// image-interpreter scratch buffers must stay below it.
+	constexpr u64 DRAG_FRAME_OPERATOR_NEW_LIMIT = 11;
 	constexpr f32 DRAG_START_VALUE = 0.25f;
 	constexpr f32 DRAG_STEP_VALUE = 0.01f;
 	constexpr u32 DRAG_VALUE_COUNT = 2;
@@ -243,7 +242,7 @@ TEST_CASE("MaterialWarmedRecompileAlmostCallsNoOperatorNew")
 	CHECK(count <= UNTRACED_RECOMPILE_ALLOCATIONS);
 }
 
-// Reported, and bounded only by the count before the scratch was kept: the thumbnail cache grows with every new value until
+// Reported, and bounded by DRAG_FRAME_OPERATOR_NEW_LIMIT: the thumbnail cache grows with every new value until
 // THUMBNAIL_CACHE_LIMIT, so the count depends on how far the drag has gone.
 TEST_CASE("MaterialValueDragFrameCountsItsOperatorNew")
 {
@@ -263,7 +262,7 @@ TEST_CASE("MaterialValueDragFrameCountsItsOperatorNew")
 		")"
 	);
 
-	CHECK(count.Total() < DRAG_FRAME_OPERATOR_NEW_BEFORE_SCRATCH_REUSE);
+	CHECK(count.Total() < DRAG_FRAME_OPERATOR_NEW_LIMIT);
 }
 
 // The scene whose output is not linked: every recompile reports its diagnostics again.

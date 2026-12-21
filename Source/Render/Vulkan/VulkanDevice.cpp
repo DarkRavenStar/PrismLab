@@ -1869,7 +1869,7 @@ namespace
 		return true;
 	}
 
-	// The timestamp query pool (its result is not checked, as before), samplers, pipeline cache and resource tables.
+	// The timestamp query pool (its result is not checked), samplers, pipeline cache and resource tables.
 	// A failure reason, or nullptr.
 	const char* CreateDeviceResources(render::vulkan::VulkanDevice& vk, u32 tiers, const char* cacheDirectory)
 	{

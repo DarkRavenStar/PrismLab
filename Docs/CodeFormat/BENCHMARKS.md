@@ -10,7 +10,7 @@ Setup of the measurements:
 
 - Run: `codeformat_bench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
 - Corpus: 50 files, 993 KB.
-  It holds a third-party C++ code base (read only, not part of this repository) and `Tools/Style/Expected/*.cpp`.
+  It holds a large C++ code base (read only, not part of this repository) and `Tools/Style/Expected/*.cpp`.
 - Machine:
   Intel Core i7-14700KF (28 hardware threads), Windows 11, Release builds, 2026-11-01.
 - Timings are warm:
@@ -21,21 +21,23 @@ Setup of the measurements:
 
 ## Results (min / median of 400 repetitions per file)
 
+The file names of that code base are replaced by sample names.
+
 | File | Bytes | Lex only (min) | Full file (min / median) | Range 3 lines (min / median) |
 |---|---:|---:|---:|---:|
-| schedule_canvas.cpp | 96262 | 173.1 µs | 391.2 / 418.9 µs | 288.6 / 309.2 µs |
-| Theme.h | 10420 | 4.1 µs | 5.6 / 5.8 µs | 4.9 / 5.1 µs |
-| critical_path.cpp | 3450 | 3.9 µs | 6.5 / 6.7 µs | 5.8 / 6.0 µs |
-| Json.cpp | 55882 | 81.7 µs | 192.1 / 203.5 µs | 125.1 / 136.0 µs |
-| render_graph_layout.cpp | 13282 | 13.5 µs | 21.3 / 22.7 µs | 17.5 / 18.8 µs |
-| stage_probe.cpp | 1187 | 0.5 µs | 0.8 / 0.9 µs | 0.8 / 0.8 µs |
+| sample/file_16.cpp | 96262 | 173.1 µs | 391.2 / 418.9 µs | 288.6 / 309.2 µs |
+| sample/file_18.h | 10420 | 4.1 µs | 5.6 / 5.8 µs | 4.9 / 5.1 µs |
+| sample/file_23.cpp | 3450 | 3.9 µs | 6.5 / 6.7 µs | 5.8 / 6.0 µs |
+| sample/file_34.cpp | 55882 | 81.7 µs | 192.1 / 203.5 µs | 125.1 / 136.0 µs |
+| sample/file_40.cpp | 13282 | 13.5 µs | 21.3 / 22.7 µs | 17.5 / 18.8 µs |
+| sample/file_44.cpp | 1187 | 0.5 µs | 0.8 / 0.9 µs | 0.8 / 0.8 µs |
 
 | Summary | msvc | clang-cl |
 |---|---:|---:|
 | Median of per-file medians, full file | 13.6 µs | 9.3 µs |
 | Single-thread throughput | 370 MB/s | 470 MB/s |
-| Whole corpus (50 files), 1 worker | 4.6 ms (3.4 ms in an earlier quiet run) | 2.9 ms |
-| Whole corpus, 28 workers (thread start included) | 1.5 ms (0.8 ms earlier) | 0.8 ms |
+| Whole corpus (50 files), 1 worker | 4.6 ms | 2.9 ms |
+| Whole corpus, 28 workers (thread start included) | 1.5 ms | 0.8 ms |
 
 ## Against the targets
 
@@ -61,35 +63,32 @@ Setup of the measurements:
 - `-i` / `--check` on disk adds file IO and process start, a few ms on Windows.
   With `--clang-format` it also adds the clang-format process, tens of ms per file, which dominates everything above.
 
-## Range-mode profile and fix (2026-11-01)
+## Range-mode profile
 
-Recorded on 2026-11-01 with `codeformat_bench`; the output of this block and of the incremental table below is not kept in the repository.
+Recorded on 2026-11-01 with `codeformat_bench`.
 
 Why is range mode not proportional to the range?
-Profile of `schedule_canvas.cpp` (96 KB, 25k tokens, msvc, min of 500+):
+Profile of `sample/file_16.cpp` (96 KB, 25k tokens, msvc, min of 500+):
 
-| Phase | Before | After |
-|---|---:|---:|
-| Lex | 212 µs | 174 µs |
-| Annotate (bracket matching, brace classification) | 110 µs | 117 µs |
-| Passes + emit, whole file | ~75 µs | ~100 µs |
-| Passes + emit, 3-line range | ~75 µs | ~0 µs |
-| **Range mode total** | **390 µs** | **290 µs** |
-| Full file total | 396 µs | 391 µs |
+| Phase | Time |
+|---|---:|
+| Lex | 174 µs |
+| Annotate (bracket matching, brace classification) | 117 µs |
+| Passes + emit, whole file | ~100 µs |
+| Passes + emit, 3-line range | ~0 µs |
+| **Range mode total** | **290 µs** |
+| Full file total | 391 µs |
 
-Cause: no allocation problem, since the workspace is reused.
-Range mode lexed and annotated the whole file and then ran both passes over every token, only filtering edits at the end.
-Fixes:
+There is no allocation problem, since the workspace is reused.
+Range mode lexes and annotates the whole file; only the passes are limited to the range:
 
-- The passes now visit only the tokens on the requested lines.
+- The passes visit only the tokens on the requested lines.
   They are found by binary search on the line column, with 16 lines of slack for comments before `}`.
 - Token columns are plain arrays that are never zero-filled and keep their capacity between calls.
 - The lexer classifies bytes with a lookup table.
 - The annotate pass tests keywords by length first.
 
-Result:
-range mode is about 25% faster on large files and equals lex + annotate cost.
-What is left cannot be fixed locally.
+Range mode therefore costs about lex + annotate.
 Lexing and annotation must see the whole file, because a comment, raw string or `#if` far above decides what a later token is.
 `codeformat --server` addresses this:
 
@@ -100,16 +99,15 @@ Lexing and annotation must see the whole file, because a comment, raw string or 
 
 For files up to about 20 KB (most files) range mode is already 5-20 µs.
 
-## Incremental range mode (2026-11-01, second pass)
+## Incremental range mode
 
-Goal: a one-line edit in a 200 KB file well under 100 µs.
 Scenario (`codeformat_bench`, last block of its output): a 238 KB document made of corpus files concatenated.
 One character is typed in the middle, then the edited line is formatted.
 The numbers are min / median of 300 repetitions, msvc, in-process, with no pipe and no process start.
 
 | Method | min | median |
 |---|---:|---:|
-| Stateless, whole file lexed and annotated (the earlier range mode) | 539 µs | 581 µs |
+| Stateless, whole file lexed and annotated (range mode without kept tokens) | 539 µs | 581 µs |
 | Stateless, local query (no annotate; lex only) | 337 µs | 380 µs |
 | **`Document::Apply` + `Document::FormatRange`** (kept tokens, incremental re-lex, local query) | **26.7 µs** | **27.1 µs** |
 
@@ -123,7 +121,7 @@ How it works:
   - Tokens before the edit stay.
   - The unchanged tail is moved once with offsets and line numbers shifted (memmove plus three vectorisable add loops).
   - The cost is proportional to the damaged tokens plus a linear pass over the tail.
-- `FormatRange` no longer annotates the file.
+- `FormatRange` does not annotate the file.
   - The passes ask a `Query`: "partner of this bracket", "kind of this `{`".
   - The local implementation scans forward or backward only as far as the question needs.
   - That means matching brackets and walking back to the statement start for brace classification, memoised.
@@ -143,7 +141,7 @@ What is not included:
 
 - pipe and process overhead, tens of µs to a few ms depending on the host
 - the editor's own cost to convert UTF-16 offsets to bytes
-- the clang-format step of the extension pipeline, about 30 ms per call on the development machine (not kept as a file), which now dominates on-type use there
+- the clang-format step of the extension pipeline, about 30 ms per call, which dominates on-type use
 
 Limit:
 the tail shift is linear in the number of tokens after the edit.

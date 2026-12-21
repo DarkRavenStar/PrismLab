@@ -29,8 +29,7 @@ prismlab_add_cli_test(prismlab_cli_cache_lines_no_match 1 "no reflected struct" 
 
 # MaterialX through the command line: export the sample, import it again (exit code, "compile: ok"), convert it back,
 # and read a hand-written file with unsupported nodes (the report is printed, the rest still imports).
-# The export is a fixture of the import: the import test runs only after a passing export (DEPENDS only ordered them, and the
-# import then read a stale file of an older run).
+# The export is a fixture of the import: the import test runs only after a passing export, so it never reads a stale file.
 prismlab_add_cli_test(prismlab_cli_export_mtlx 0 "" --export-mtlx ${CMAKE_BINARY_DIR}/cli_sample.mtlx)
 set_tests_properties(prismlab_cli_export_mtlx PROPERTIES FIXTURES_SETUP cli_sample_mtlx)
 prismlab_add_cli_test(prismlab_cli_import_mtlx 0 "compile: ok"

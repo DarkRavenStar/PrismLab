@@ -10,8 +10,8 @@ A commit is in order when any of these holds:
   - its subject starts with docs, style, chore or format (no behaviour changes);
   - its message has a `Test: <what ran>` trailer, for example `Test: ctest -R PerformancePanel` or `Test: none, comment only`.
 The hook is enabled once per clone (git config core.hooksPath .githooks); it is the only enforcement: the range mode is for a
-reviewer and for CI on new branches, because the history before 2026-12-20 does not follow the rule.
-Why: design rule (tests guard fixes): a fix without a test is a decision, written down.
+reviewer and for CI on new branches.
+Why: a fix without a test is a decision, written down.
 Exit code: 0 in order, 1 a commit without a test or trailer, or a failed self-test.
 """
 

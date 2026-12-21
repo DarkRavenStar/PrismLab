@@ -47,7 +47,7 @@ namespace
 
 // The frame being built at the retire reads the old texture id, so submission (retire count + 1) is the last that may read the
 // set; with two frames in flight it has finished once more than two submissions were made since. Freeing it at exactly two
-// would free a set a queued frame can still read; waiting for a device every frame (the old code) never gets here.
+// would free a set a queued frame can still read; waiting for a device every frame would never get here.
 TEST_CASE("a retired descriptor is kept for the frames in flight and freed one submission after")
 {
 	CHECK_FALSE(editor::IsRetiredDescriptorFree(RETIRE_COUNT, RETIRE_COUNT, FRAMES_IN_FLIGHT));

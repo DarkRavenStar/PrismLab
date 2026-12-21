@@ -13,7 +13,7 @@
 //   2. core::SlotTable's live-slot bitset (one bit per slot plus a summary word per 64 words, kept beside the LIFO free list)
 //      against the free list alone, for allocate / free churn and for visiting the slots in use (Graph.cpp's IsSlotInUse
 //      loop over every row against ForEachLiveSlot), on 1,048,576 slots and on HandlePool<T> items.
-// Run the Release build: engine_core_container_bench. Results and the decision are in Docs/Benchmarks/Core.md.
+// Run the Release build: engine_core_container_bench. Results are in Docs/Benchmarks/Core.md.
 
 #include <algorithm>
 #include <bit>

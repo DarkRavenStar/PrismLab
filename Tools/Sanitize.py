@@ -7,7 +7,7 @@ linux-clang-asan-ubsan and linux-clang-tsan (clang inside the WSL distribution t
 Per preset: configure, build, then `ctest -L <label> --no-tests=error` once for stress and once for fuzz (labels set by
 engine_add_tests(... LABELS)). One run per label: the MSVC preset runs through cmd, which reads a `|` in a pattern as a pipe.
 Fibers run under sanitizers on supported POSIX backends; Windows ASan uses HELP (Source/Jobs/Fiber.h).
-Nothing is excluded by name. If EXCLUDED_TESTS is ever set again, the run first checks that the pattern
+Nothing is excluded by name. If EXCLUDED_TESTS is set, the run first checks that the pattern
 matches at least one test (`ctest -N -R`) and FAILS when it matches none: an exclusion that does nothing must not be printed as done.
 `--selftest` checks that rule.
 A preset whose toolchain is missing FAILS unless --allow-missing. Every command has a time limit. Not part of
@@ -53,7 +53,7 @@ def selftest():
     listing = "Test #1: engine_jobs_tests\nTest #2: engine_core_tests\n"
     checks = (
         ("a pattern that matches a name", exclusion_matches(listing, "jobs"), True),
-        ("the old fiber pattern matches nothing here", exclusion_matches(listing, "fiber|Fiber"), False),
+        ("a pattern that matches no test name", exclusion_matches(listing, "fiber|Fiber"), False),
         ("an empty listing matches nothing", exclusion_matches("", "jobs"), False),
     )
     failed = 0

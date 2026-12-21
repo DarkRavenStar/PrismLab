@@ -1,4 +1,4 @@
-// AuthorBreaks.cpp - KeepAuthorBreaks (style intent I3 to I6): keep the line breaks the author chose where the layout carries
+// AuthorBreaks.cpp - KeepAuthorBreaks: keep the line breaks the author chose where the layout carries
 // meaning, even though clang-format would join or move them.
 //
 // Two steps around the formatting pipeline:

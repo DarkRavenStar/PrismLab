@@ -10,7 +10,7 @@ prismlab_material_dxc_bench [--repeat N] [--batch K]
 ```
 
 Source: [Bench/DXCBench.cpp](../../Source/Material/Bench/DXCBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)).
-The numbers below were recorded on 2026-11-08; the page does not record which build was measured.
+The numbers below were recorded on 2026-11-08.
 The two paths: [DXCInProcess.cpp](../../Source/Material/DXCInProcess.cpp) and `RunCompileJob` in [ShaderService.cpp](../../Source/Material/ShaderService.cpp).
 
 Summary of the results below (one machine, one run):
@@ -23,7 +23,7 @@ Summary of the results below (one machine, one run):
 
 - Material:
   200-node chain, 451 IR instructions, 22.1 KB of HLSL (self-contained, textures declared).
-  The 20.8 KB of the first recording predates a change of the HLSL output; the size is deterministic, and a run on 2026-12-21 printed 22.1 KB.
+  The recorded compile times used a 20.8 KB HLSL source; the current generator writes 22.1 KB (the size is deterministic).
 - Targets: DXIL with `-T ps_6_0`, and SPIR-V with `-spirv -fspv-target-env=vulkan1.1`.
   Both use `-HV 2021`.
 - Child-process path:
@@ -119,9 +119,9 @@ Other hardware, DXC versions and materials were not measured.
 
 ## Timing run 2026-12-21
 
-Commit `c787bc53ea`, build preset `msvc-release`.
+Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
-The new column is the median of the runs given for each benchmark; the old column is the value the page held before, or - when it held none.
+Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
 
@@ -129,13 +129,13 @@ Each table shows the largest sizes only; the [full table of this run](Timing_202
 
 Command: `build\msvc\bin\Release\prismlab_material_blob_copy_bench.exe --repeat 15`; 1 run(s).
 
-| label | old | new | unit |
-|---|---:|---:|---|
-| blob KiB 512: copy assign | - | 7091.4 | ns |
-| blob KiB 512: copy construct | - | 8010.9 | ns |
-| blob KiB 512: share handout | - | 12.2 | ns |
-| blob KiB 512: publish by move | - | 38 | ns |
-| blob KiB 512: publish by copy | - | 8216.4 | ns |
+| label | median | unit |
+|---|---:|---|
+| blob KiB 512: copy assign | 7091.4 | ns |
+| blob KiB 512: copy construct | 8010.9 | ns |
+| blob KiB 512: share handout | 12.2 | ns |
+| blob KiB 512: publish by move | 38 | ns |
+| blob KiB 512: publish by copy | 8216.4 | ns |
 
 5 of 15 numbers shown.
 
@@ -143,13 +143,13 @@ Command: `build\msvc\bin\Release\prismlab_material_blob_copy_bench.exe --repeat 
 
 Command: `build\msvc\bin\Release\prismlab_material_bench.exe`; 3 run(s).
 
-| label | old | new | unit |
-|---|---:|---:|---|
-| nodes 2000: lower | - | 0.301 | ms |
-| nodes 2000: opt | - | 0.172 | ms |
-| nodes 2000: hlsl | - | 0.276 | ms |
-| nodes 2000: total | - | 0.748 | ms |
-| nodes 2000: instrs | - | 4501 | instructions |
-| nodes 2000: hlsl | - | 185.7 | KB |
+| label | median | unit |
+|---|---:|---|
+| nodes 2000: lower | 0.301 | ms |
+| nodes 2000: opt | 0.172 | ms |
+| nodes 2000: hlsl | 0.276 | ms |
+| nodes 2000: total | 0.748 | ms |
+| nodes 2000: instrs | 4501 | instructions |
+| nodes 2000: hlsl | 185.7 | KB |
 
 6 of 18 numbers shown.

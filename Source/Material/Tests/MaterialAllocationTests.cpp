@@ -28,8 +28,8 @@ namespace
 	constexpr u32 WARM_UP_RUNS = 3; // the reused buffers reach their size
 	constexpr u32 COUNTED_RUNS = 3;
 	constexpr u32 SHORT_CHAIN_NODE_COUNT = 50; // the chain shrinks to this between two recompiles
-	// Regression guards: the counts measured in the msvc Debug build on 2026-12-19 (checked iterators add a block per container;
-	// other builds count fewer). Before the container fixes: 1381 and 8756.
+	// Regression guards: the counts measured in the msvc Debug build (checked iterators add a block per container;
+	// other builds count fewer).
 	constexpr u64 FRESH_LOWER_OPTIMIZE_OPERATOR_NEW_LIMIT = 289;
 	constexpr u64 RETURNING_EMIT_OPERATOR_NEW_LIMIT = 10;
 
@@ -315,7 +315,7 @@ void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
 	CountedFree(memory);
 }
 
-// A fresh IR per run, the shape of AllocatorModesBench.cpp (267 operator new per run at 200 nodes on 2026-11-07, Release).
+// A fresh IR per run, the shape of AllocatorModesBench.cpp (267 operator new per run at 200 nodes, Release).
 TEST_CASE("MaterialLowerAndOptimizeIntoAFreshIRStaysUnderItsOperatorNewCount")
 {
 	Chain chain;

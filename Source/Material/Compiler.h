@@ -7,7 +7,7 @@
 //   if (material::Lower(graph, catalogue, defaults, {}, ir, diags)) { material::Optimize(ir); ... }
 //   for (const material::Diagnostic& d : diags) { ShowOnNode(d.m_Node, d.m_Slot, d.m_Message); }
 // MEMORY: every temporary of Lower and Optimize comes from the `scratch` allocator (a per-thread scratch arena from
-//   core::ScratchScope, or the heap in AllocatorMode::GLOBAL); the results (IR, diagnostics) use the heap as before.
+//   core::ScratchScope, or the heap in AllocatorMode::GLOBAL); the results (IR, diagnostics) use the heap.
 //   The overloads without `scratch` use core::HeapAllocator().
 // CALLED BY: tests, the shader service user (editor preview, renderer), the material benchmark.
 

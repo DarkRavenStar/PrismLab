@@ -27,7 +27,7 @@ namespace
 
 	u32 FloorLog2(u64 value)
 	{
-		// 0 gives 0, like the loop this replaced
+		// 0 gives 0
 		return value == 0 ? 0u : static_cast<u32>(std::bit_width(value)) - 1u;
 	}
 

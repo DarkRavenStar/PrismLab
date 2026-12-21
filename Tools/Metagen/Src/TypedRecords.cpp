@@ -217,8 +217,8 @@ namespace metagen
 			return index;
 		}
 
-		// A decimal number as NumberLiteral can turn into a float literal: [+-] digits [. digits] [e [+-] digits]. strtod also took
-		// hex (0x1E, which NumberLiteral then made 0x1Ef, the integer 495), nan and inf: those are errors now.
+		// A decimal number as NumberLiteral can turn into a float literal: [+-] digits [. digits] [e [+-] digits].
+		// Hex (0x1E), nan and inf are not accepted.
 		bool IsNumber(const std::string& text)
 		{
 			const size_t length = text.size();

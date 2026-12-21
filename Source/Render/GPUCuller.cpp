@@ -241,8 +241,8 @@ namespace
 		const u32 rowGroups = (culler.m_RowCount + render::CULL_THREADS_PER_GROUP - 1) / render::CULL_THREADS_PER_GROUP;
 		const u32 resetGroups = (StateWords(culler) + render::CULL_THREADS_PER_GROUP - 1) / render::CULL_THREADS_PER_GROUP;
 		// Native Vulkan with the async-compute tier: a phase that reads no pyramid of this frame (frustum only, occlusion phase 1)
-		// goes to the compute queue, and the draws that read its result wait for it through a timeline semaphore (Ubisoft's GPU
-		// instance renderer culls on the async queue the same way). Phase 2 and the history kernel read the pyramid the graphics
+		// goes to the compute queue, and the draws that read its result wait for it through a timeline semaphore.
+		// Phase 2 and the history kernel read the pyramid the graphics
 		// queue has just built: they stay on the graphics queue. Without the tier both calls do nothing.
 		const bool isAsync = pyramid == nullptr;
 
@@ -467,10 +467,11 @@ namespace render
 
 		if (isMobile)
 		{
-			// Measured on a Pixel 6 Pro (ARM Mali GPU, Vulkan 1.3.283, 2026-12-13), stress scene at 10,000 instances, GPU
-			// against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
-			// "Any size" rests on that one device and that one size: Unverified on other mobile GPUs (Adreno, PowerVR, Apple,
-			// other Mali) and below 10,000 instances, where the compute and indirect-draw overhead may not pay.
+			// Measured on a Pixel 6 Pro (ARM Mali GPU, Vulkan 1.3.283), stress scene at 10,000 instances, GPU
+			// against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame
+			// (Docs/Benchmarks/Render.md). "Any size" rests on that one device and that one size: other mobile GPUs (Adreno,
+			// PowerVR, Apple, other Mali) and fewer than 10,000 instances are not measured; there the compute and
+			// indirect-draw overhead may not pay.
 			return
 			{
 				.m_IsSupported = true,
@@ -708,7 +709,7 @@ namespace render
 			return false;
 		}
 
-		// In u64: the byte size of the rows can pass 4 GiB, which wrapped in u32 while the uploads below used full offsets.
+		// In u64: the byte size of the rows can pass 4 GiB, which a u32 would wrap while the uploads below use full offsets.
 		const core::BufferGrowth growth = EnsureBuffer
 		(
 			device,

@@ -73,7 +73,7 @@ namespace
 		return static_cast<i16>(code);
 	}
 
-	// V3: how far a coordinate is from its half float (round to nearest). A half float has 10 fraction bits, so a value in
+	// How far a coordinate is from its half float (round to nearest). A half float has 10 fraction bits, so a value in
 	// [2^(e-1), 2^e) sits on a grid of 2^(e-11); the grid stops shrinking below 2^-14 (denormals).
 	f32 HalfError(f32 value)
 	{
@@ -241,7 +241,6 @@ namespace render
 
 	f32 WorstHalfUVErrorInTexels(const ModelAsset& model)
 	{
-		// V3
 		f32 largestEdge = 0.0f;
 
 		for (const ModelImage& image : model.m_Images)

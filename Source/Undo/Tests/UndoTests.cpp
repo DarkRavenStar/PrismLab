@@ -2401,7 +2401,7 @@ TEST_CASE("SavedHistoryRefusesOrphanedChildAndDisconnectedRedoChild")
 	undo::UndoHistory target = undo::CreateHistory();
 	SetValue(target, counter, 99, "kept");
 
-	// Exact 2-step orphan-child counterexample: root has m_FirstChild = NO_STEP and m_RedoChild = NO_STEP,
+	// Exact 2-step orphan-child case: root has m_FirstChild = NO_STEP and m_RedoChild = NO_STEP,
 	// while step 1 still has m_Parent = 0 and m_Depth = 1.
 	std::vector<u8> orphan = bytes;
 	const u32 noStep = undo::NO_STEP;

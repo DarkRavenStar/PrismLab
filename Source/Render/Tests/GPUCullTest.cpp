@@ -696,8 +696,7 @@ namespace
 	}
 
 	// Two renderers mirror one instance table (two views of one scene): rows moved after both have drawn must reach both GPU
-	// copies, whichever renders first. With shared dirty bits the first renderer cleared them and the second drew the old
-	// positions.
+	// copies, whichever renders first, so each GPU copy tracks its own dirty bits.
 	void CheckTwoRenderersShareOneTable(render::Device& device, const char* shaderDirectory, u32 instances)
 	{
 		std::printf("two renderers share one instance table, %u instances\n", instances);
@@ -1248,7 +1247,7 @@ int main(int argc, char** argv)
 
 		if (std::strcmp(argv[i], "--instances") == 0 && i + 1 < argc)
 		{
-			// a count of at least one, digits only: atoi turned text into 0 and a negative number into a huge count
+			// a count of at least one, digits only: text and negative numbers are refused, not read as 0 or as a huge count
 			if (!ParseInstanceCount(argv[++i], instanceCount))
 			{
 				std::printf("FAIL: --instances needs a whole number of at least 1, got '%s'\n", argv[i]);

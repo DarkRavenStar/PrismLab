@@ -107,7 +107,7 @@ namespace ui
 		// Thumbnail of the node's own result: m_PreviewResolution x m_PreviewResolution packed colours (Rgba layout, row-major), owned by the
 		// document and valid until its next mutation. nullptr = draw the m_PreviewColor placeholder.
 		// The only producer is MaterialDocument (THUMBNAIL_SIZE = 12), so a card draws at most 144 sample rectangles.
-		// Nothing clamps a larger resolution: a second producer needs a clamp.
+		// Nothing clamps a larger resolution; a producer must keep it small.
 		const u32* m_PreviewPixels = nullptr;
 		u32 m_PreviewResolution = 0;
 		// The name of a node that stays the same across undo and redo, while its row index may move; 0 = no key.

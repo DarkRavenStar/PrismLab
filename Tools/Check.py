@@ -82,8 +82,8 @@ TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share
 TEST_TIMEOUT_SECONDS = 600
 # Time limit of each step in seconds: a hung step (a deadlock, a dialog, a stuck compiler) would block the whole run for hours.
 EXTRA_STEP_TIMEOUT_SECONDS = 1800  # format, lint, tools, spirv and the single commands inside them
-# The sanitizer step runs configure, build and test of every preset in one script: its limit is the sum of theirs (it was the
-# 1800 s of a single lint command, which a cold run cannot finish; Tools/Sanitize.py has the per-command limits).
+# The sanitizer step runs configure, build and test of every preset in one script: its limit is the sum of theirs
+# (Tools/Sanitize.py has the per-command limits).
 SANITIZER_STEP_TIMEOUT_SECONDS = len(TOOLCHAINS.SANITIZER_PRESETS) * (1800 + 5400 + 3600)
 MEMORY_CAP_LAUNCHER = ROOT / "Tools" / "TestMemoryCap.py"
 CELL_WIDTH = 13  # fits PASS+12SKIP
@@ -569,7 +569,7 @@ CODEFORMAT_CLI_TEST = (
     CODEFORMAT_FOLDER / "Tests" / "TestCLI.py"
 )  # the folder is "Tests": a lowercase spelling fails on a case-sensitive file system
 CODEFORMAT_GCC_TOOLCHAIN = "window" if os.name == "nt" else "linux-gcc"  # the preset of Tools/Toolchains.py that has GCC here
-# The compilers that can build the formatter, by preset of Tools/Toolchains.py; the first one found on this PC is used.
+# The compilers that can build the formatter, by preset of Tools/Toolchains.py; the first one found on this machine is used.
 # "folder" and "program" are below CODEFORMAT_FOLDER/build; "configure" and "build" are cmake arguments. The GCC build uses
 # the formatter's own "window" preset (GCC and Ninja) in a folder of its own, so the IDE database in build/window stays.
 CODEFORMAT_BUILDS = {
@@ -635,7 +635,7 @@ def worse_exit_code(first, second):
 
 def run_in_batches(tool_arguments, files):
     """Runs the formatter over `files` in batches whose command line stays under the OS limit (the gate covers Source/ and the
-    tools now, which is too many paths for one command on Windows). Returns (worst exit code, stdout, stderr)."""
+    tools, which is too many paths for one command on Windows). Returns (worst exit code, stdout, stderr)."""
     code, out, err, batch, size = 0, "", "", [], 0
     for path in files + [None]:
         if path is None or size + len(path) + 1 > COMMAND_LINE_LIMIT:
@@ -894,7 +894,7 @@ def lint_step():
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode != 0
-    # the engine's command line and a bad and a good sample for every core-tenet rule (Tools/Lint/Tests/CLITests.py).
+    # the engine's command line and a bad and a good sample for every lint rule (Tools/Lint/Tests/CLITests.py).
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Lint" / "Tests" / "CLITests.py")])
     output += result.stdout + result.stderr
     code += result.returncode != 0
@@ -1215,7 +1215,7 @@ def main():
         "--enforce-format",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="a file that differs from the formatter's output fails the run (default since 2026-12-17; --no-enforce-format reports it as WARN)",
+        help="a file that differs from the formatter's output fails the run (the default; --no-enforce-format reports it as WARN)",
     )
     parser.add_argument(
         "--format-clang-only",

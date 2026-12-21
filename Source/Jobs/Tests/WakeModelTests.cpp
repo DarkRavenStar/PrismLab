@@ -79,7 +79,8 @@ namespace
 		bool m_HasSleeperFence = true; // the fence between the epoch read and the queue check (WaitForWork)
 		bool m_ChecksQueueBeforeWaiting = true; // HasQueuedJobs after the fence
 		bool m_ClearsPendingWhenSleeping = true; // m_IsWakePending.store(false) when going to sleep
-		bool m_ClearsPendingBeforeEpochRead = false; // before the epoch read (the code before the fix) instead of after it
+		// clears m_IsWakePending before the epoch read instead of after it (the ordering the protocol must not use)
+		bool m_ClearsPendingBeforeEpochRead = false;
 	};
 
 	struct ThreadState
@@ -729,7 +730,7 @@ TEST_CASE("TheSleeperFenceIsNeededUnderTotalStoreOrderBecauseTheFlagClearIsAPlai
 	CHECK(RunModel(options).m_HasLostWakeUp);
 }
 
-// The code before the fix: the flag was cleared before the epoch read. A submitter delayed between its push and
+// A broken variant: the flag is cleared before the epoch read. A submitter delayed between its push and
 // its wake-up sets the flag after the clear and bumps the epoch before the read, after the worker took its job; the
 // worker waits on that epoch and the next submit sees the stale flag and wakes nobody.
 TEST_CASE("TheWakeHandshakeLosesAJobWhenTheFlagIsClearedBeforeTheEpochRead")

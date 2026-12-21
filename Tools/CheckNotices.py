@@ -7,7 +7,7 @@ counts too). A loose file next to the folders (imgui_user_config.h) is ours, not
 from git (`git ls-tree`, so a build folder or an untracked scratch folder never counts); without git the check reads the disk.
 --selftest first runs the check on fixtures with a missing row and requires it to be reported (a checker that finds nothing is
 not a checker), then checks the real tree.
-Why: design rule (borrowed libraries): the licence list cannot silently fall behind.
+Why: the licence list cannot silently fall behind.
 Exit code: 0 clean, 1 a folder without a row or a failed self-test.
 """
 

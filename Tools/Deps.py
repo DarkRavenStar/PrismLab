@@ -6,7 +6,7 @@ deps.tsv columns: name, path, url, commit, licence.
   url        canonical URL written to .gitmodules (what other people clone from)
   commit     exact pinned commit
 
-This machine's local reference clones (used instead of the network; objects are copied in: init dissociates, so
+Optional local reference clones (used instead of the network; objects are copied in: init dissociates, so
 moving the reference later does not break the submodule) are not committed. They come from, in order:
   environment variable PRISMLAB_REF_<NAME>   for example PRISMLAB_REF_SDL
   the untracked file deps.local.tsv          lines "name<TAB>folder"

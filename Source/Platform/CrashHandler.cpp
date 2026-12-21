@@ -438,7 +438,7 @@ namespace
 	// A sandbox that answers with an error code (a container's default profile) can refuse process_vm_readv with EPERM or
 	// ENOSYS; then the same read goes through /proc/self/mem, and when that fails too the read is reported as failed and the
 	// caller skips the row. A filter that kills the process with SIGSYS instead of answering with a code is not covered:
-	// the fallback never runs there. Whether an Android app's filter does that is not verified.
+	// the fallback never runs there. Whether an Android app's filter does that is not known, so this limit applies there.
 	bool ReadMemorySafely(u64 address, void* target, u64 bytes)
 	{
 		iovec local;

@@ -1,4 +1,4 @@
-// Examples/Layout.cpp -- golden input covering tab indentation, braces, enums, struct fields, constructor initializers, empty bodies, column limit, pointers, long calls (interim), long operator chains, requires clauses, extern "C", brace spacing and includes.
+// Examples/Layout.cpp -- golden input covering tab indentation, braces, enums, struct fields, constructor initializers, empty bodies, column limit, pointers, long calls, long operator chains, requires clauses, extern "C", brace spacing and includes.
 #include "layout.h"
 
 #include <cstdint>
@@ -64,7 +64,7 @@ namespace ex
 		return 0;
 	}
 
-	void S12(Device& device)
+	void CreateResources(Device& device)
 	{
 		Texture shadowMap = createTexture(
 			device,

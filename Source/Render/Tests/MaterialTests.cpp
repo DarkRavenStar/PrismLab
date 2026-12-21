@@ -1,5 +1,5 @@
 // Source/Render/Tests/MaterialTests.cpp
-// Host-free tests of the glTF material gaps: alpha modes, KHR_texture_transform, samplers, UV set 1, the KHR material
+// Host-free tests of glTF material features: alpha modes, KHR_texture_transform, samplers, UV set 1, the KHR material
 // extensions, the GPU constants a material packs into, parallel image decoding and mip chains. The glTF files are written out
 // in this source (a 3-vertex buffer and two 2 x 2 PNGs embedded as data URIs); nothing is downloaded.
 
@@ -710,7 +710,7 @@ TEST_CASE("HalfUvErrorInTexelsFollowsTheLargestCoordinate")
 	CHECK(render::WorstHalfUVErrorInTexels(model) == doctest::Approx(96.0f));
 }
 
-// V3: the measured error against the real packer: the largest |uv - half(uv)|, with half(uv) decoded from the bits
+// The measured error against the real packer: the largest |uv - half(uv)|, with half(uv) decoded from the bits
 // FloatToHalf makes, equals WorstHalfUVErrorInTexels at an image edge of 1.
 TEST_CASE("HalfUvErrorMatchesTheHalfFloatTheVertexStores")
 {

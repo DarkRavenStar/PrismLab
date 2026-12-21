@@ -1200,7 +1200,7 @@ namespace material
 		const u8 isInProcess = service.m_Library != nullptr ? 1 : 0;
 		hash = core::HashBytes64(&isInProcess, 1, hash);
 
-		// Version the fallback separately from DXC and from older empty-DXC cache keys.
+		// Version the fallback separately from DXC keys.
 		const bool isDXCMissing = service.m_DXCPath.empty();
 		const bool isGlslangBuilt = material::IsGlslangBuilt();
 
@@ -1278,7 +1278,7 @@ namespace material
 			return SharedBlob();
 		}
 
-		// A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
+		// A file that is not a valid frame (an uncompressed entry, a damaged file) counts as a miss and is rebuilt.
 		std::vector<u8> plain;
 		const compress::Status status = compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain);
 

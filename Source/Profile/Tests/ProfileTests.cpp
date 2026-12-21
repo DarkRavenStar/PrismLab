@@ -44,7 +44,7 @@ namespace
 
 	// Threads that record zones in a loop while the main thread starts and ends collections.
 	constexpr u32 RECORDING_THREAD_COUNT = 4;
-	// Begin/End rounds while those threads record; enough for the old free-while-writing bug to hit a write.
+	// Begin/End rounds while those threads record; enough to overlap with recording.
 	constexpr u32 COLLECTION_ROUND_COUNT = 300;
 	// Small, so the recorders also run into the full path.
 	constexpr u32 SMALL_ZONE_CAPACITY = 64;
@@ -154,8 +154,8 @@ TEST_CASE("ProfileSummarizesZonesPerName")
 	CHECK(!profile::WriteZoneSummary(summaryPath));
 }
 
-// A zone name is written whole, whatever its length. The summary row used to be one fixed 384-byte buffer that cut a longer
-// name (and the numbers after it); this name is longer than that buffer.
+// A zone name is written whole, whatever its length, with the numbers after it. This name is longer than 384 bytes, so a
+// fixed 384-byte row buffer would cut it.
 TEST_CASE("ProfileSummaryKeepsVeryLongZoneNames")
 {
 	constexpr u32 LONG_NAME_LENGTH = 600;
@@ -234,8 +234,7 @@ TEST_CASE("ProfileSummarizesOnlyWholeZonesWhileThreadsRecord")
 }
 
 // Ending a collection while other threads record must not free the array under a write in progress: EndZoneStatistics
-// waits for recorders that already saw the switch on. Before that wait existed, a recorder could write into freed
-// memory (heap corruption, found by the debug heap or a sanitizer, not always by a crash).
+// waits for recorders that already saw the switch on.
 TEST_CASE("ProfileEndsWhileOtherThreadsRecord")
 {
 	std::atomic<bool> shouldStop{ false };

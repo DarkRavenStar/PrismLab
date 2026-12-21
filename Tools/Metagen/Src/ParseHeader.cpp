@@ -1642,8 +1642,7 @@ namespace metagen
 
 				if (scanToken.Is('('))
 				{
-					// `alignas(16)` and `decltype(expr)` are part of a member's declaration, not a function's parameter list:
-					// counting them made every alignas member (the usual spelling on SIMD and GPU structs) look like a function.
+					// `alignas(16)` and `decltype(expr)` are part of a member's declaration, not a function's parameter list.
 					const bool hasPreviousToken = scanIndex > begin;
 					const Token& previousToken = hasPreviousToken ? m_Tokens[scanIndex - 1] : scanToken;
 					const bool isAlignas = previousToken.Is("alignas");

@@ -371,7 +371,7 @@ namespace editor
 		}
 
 		// One walk of the node's socket list, not a list search per slot. The rows are the view's scratch (on the document's
-		// allocator, as CollectNodeSockets now takes): it refills them whole on every call, so no old content is read.
+		// allocator, as CollectNodeSockets takes): it refills them whole on every call, so no old content is read.
 		core::StdVector<graph::SocketHandle>& outputSockets = tables.m_View.m_OutputScratch;
 		core::StdVector<graph::SocketHandle>& inputSockets = tables.m_View.m_InputScratch;
 		CollectNodeSockets

@@ -5,8 +5,8 @@
 // Exit code: 0 on success, 1 for a bad argument or when the jobs left a zero checksum (none ran).
 // Why it exists: jobs_bench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
 // varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
-// fully asleep workers. It produced the "before / after" numbers of the m_WakePending fix, recorded in
-// Docs/Modules/Jobs.md ("Wake-up cost: burst latency and its fix").
+// fully asleep workers. Its numbers for the wake-up handshake (m_IsWakePending) are in
+// Docs/Modules/Jobs.md ("Wake-up cost: burst latency").
 
 #if !JOBS_ENABLE_VARIANTS
 #error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"

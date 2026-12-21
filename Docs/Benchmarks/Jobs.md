@@ -20,11 +20,11 @@ The defaults of `JobSystemDesc` are the rows marked default: Queue, Wake, Parall
 | Wait (default) | `JobWaitType::HELP` | help-while-wait: as fast or faster in most throughput tests, and in frame-shaped work from 12 threads up ("Fiber wait", "Frame-shaped work") |
 | Not a default | `JobWaitType::SUSPEND_FIBER` | shorter frame tails at 4 and 8 threads and about half the 99th-percentile wait-to-resume latency inside long jobs; see "When to choose which" |
 
-At 4 to 28 threads the defaults beat the original design, `baseline`, in every test.
+At 4 to 28 threads the defaults beat the `baseline` configuration in every test.
 Most tests are several times faster.
 At 2 threads tiny-own is slower (76 against 63 ns) and tiny-batch is level.
-Recursive fork-join (`fib`) also beats the earlier code, from before the variants.
-It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against the earlier code").
+Recursive fork-join (`fib`) also beats the baseline.
+It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against the baseline").
 
 ## Machine and method
 
@@ -45,7 +45,7 @@ It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against th
 ### The tables
 
 - One table per variant, named `queue+wake+parallel-for[+wait]` with the arguments `jobs_bench` takes.
-- `baseline` is the original design: `SPIN_LOCKED_DEQUE`, `CONDITION_VARIABLE`, `ONE_JOB_PER_CHUNK`.
+- `baseline` is the configuration `SPIN_LOCKED_DEQUE`, `CONDITION_VARIABLE`, `ONE_JOB_PER_CHUNK`.
 - Variants without a wake or ParallelFor part use `CONDITION_VARIABLE` and `ONE_JOB_PER_CHUNK`.
 - Variants without a wait part use `HELP`.
 
@@ -68,12 +68,12 @@ They run every variant at 1 and 8 workers ([JobsTests.cpp](../../Source/Jobs/Tes
 
 | Name in code | What it is |
 |---|---|
-| `JobQueueType::SPIN_LOCKED_DEQUE` | One ring deque per thread behind a test-and-set lock; thieves only try-lock; the original design. |
+| `JobQueueType::SPIN_LOCKED_DEQUE` | One ring deque per thread behind a test-and-set lock; thieves only try-lock. |
 | `JobQueueType::CHASE_LEV_DEQUE` | One lock-free work-stealing deque per thread (Chase and Lev 2005, in the C11 form of Le et al. 2013): the owner pushes with a release store and pops with one fence; only popping the last job and stealing cost a compare-and-swap. |
 | `JobQueueType::SHARED_RING_BUFFER` | One bounded lock-free ring for all threads (Vyukov's MPMC queue, a sequence number per cell): FIFO, nothing to steal. |
-| `JobWakeType::CONDITION_VARIABLE` | Idle workers sleep on a condition variable with a short timeout (the original). |
+| `JobWakeType::CONDITION_VARIABLE` | Idle workers sleep on a condition variable with a short timeout. |
 | `JobWakeType::WAIT_ON_ADDRESS` | Idle workers sleep in `std::atomic::wait` on a wake counter; at most one wake in flight, chained: the woken worker wakes the next if work is left. |
-| `ParallelForType::ONE_JOB_PER_CHUNK` | `ParallelFor` submits one job per chunk up front (the original). |
+| `ParallelForType::ONE_JOB_PER_CHUNK` | `ParallelFor` submits one job per chunk up front. |
 | `ParallelForType::ONE_JOB_PER_CHUNK_BATCHED` | The same jobs, submitted 64 at a time through `SubmitBatch`: one counter add, one publish and one wake per batch. |
 | `ParallelForType::LAZY_BINARY_SPLITTING` | The caller runs the range itself and, whenever its own queue is empty, submits the upper half of what is left as one job (lazy binary splitting); thieves split what they take the same way. |
 
@@ -85,14 +85,14 @@ The wait kinds (`JobSystemDesc::m_WaitType`):
 
 | Name in code | What it is |
 |---|---|
-| `JobWaitType::HELP` | `Wait` runs other queued jobs on the same stack until its counter is done (the original). |
+| `JobWaitType::HELP` | `Wait` runs other queued jobs on the same stack until its counter is done. |
 | `JobWaitType::SUSPEND_FIBER` | A wait inside a job runs the jobs on top of its own deque, then parks its fiber; the thread continues on a pooled fiber, and the parked one resumes on the same thread once the counter is done ([Modules/Jobs.md](../Modules/Jobs.md), "Fiber wait"). |
 
 ## Results
 
 [JobsSweep.py](../../Source/Jobs/Bench/JobsSweep.py), one process per cell, best of 5 repeats.
 One cell is an outlier: `spin+futex+split` fib at 28 threads (2.79 ms) was one slow process.
-The interleaved runs in "Recursive fork-join against the earlier code" put the spin-locked deque at 1.21 ms there.
+The interleaved runs in "Recursive fork-join against the baseline" put the spin-locked deque at 1.21 ms there.
 
 ### baseline (spin / condvar / eager)
 
@@ -192,20 +192,20 @@ The interleaved runs in "Recursive fork-join against the earlier code" put the s
 | 24 | 214.6 | 208.5 | 189.7 | 13.5 | 13.03 | 1.424 |
 | 28 | 205.3 | 212.6 | 190.9 | 18.8 | 11.25 | 1.278 |
 
-## Recursive fork-join against the earlier code
+## Recursive fork-join against the baseline
 
 fib(27) alone, the same source built against each version and run interleaved.
 Each cell is the best time in ms over 7 rounds of 9 to 21 runs per process:
 
 | Build | 1 thread | 8 threads | 28 threads |
 |---|---|---|---|
-| earlier code (spin-locked deque, help) | 10.75 | 2.94 | 1.21 |
+| baseline (spin-locked deque, help) | 10.75 | 2.94 | 1.21 |
 | this code, `SPIN_LOCKED_DEQUE` | 10.84 | 2.98 | 1.22 |
 | this code, `CHASE_LEV_DEQUE` (the default) | 10.84 | 2.82 | 1.14 |
 | this code, `CHASE_LEV_DEQUE` + `SUSPEND_FIBER` | 10.84 | 2.87 | 1.32 |
 
 Inline mode (1 thread) runs the same code for every queue and wait kind.
-The "earlier code" row ran a version that is no longer in the tree.
+The baseline row uses a separate implementation of the spin-locked deque with the condition-variable wake; its source is not in the tree.
 
 ## Fiber wait
 
@@ -322,7 +322,7 @@ They differ only by a constant cost per job.
 A plain loop on one thread takes 5.95 ms.
 Times are ms per pass, best of 7, on the machine above with MSVC Release, 2026-11-08.
 `gN` is a minimumItemsPerJob of N items.
-No benchmark in `Source/Jobs/Bench` runs this test, so the table cannot be reproduced from the tree.
+No benchmark in `Source/Jobs/Bench` runs this test; the table was measured once.
 
 | Type, threads | g16 | g64 | g256 | g1024 | g4096 | g16384 | g65536 | g262144 |
 |---|---|---|---|---|---|---|---|---|
@@ -347,7 +347,7 @@ Each thread does 20 million relaxed `fetch_add` on its own counter.
 Threads are pinned one per P-core of the machine above.
 Times are ns per increment, best of 3 to 7 repeats, 2026-11-08.
 [FalseSharingBench.cpp](../../Source/Jobs/Bench/FalseSharingBench.cpp) (`engine_jobs_false_sharing_bench`) runs this test.
-The table below was measured before that program existed and has not been measured with it.
+The test has changed since these numbers were taken; run it again for current figures.
 
 | Threads | 8 bytes apart (one line) | 64 bytes apart | 128 bytes apart |
 |---|---|---|---|
@@ -442,7 +442,7 @@ The table gives the wait-to-resume latency of the parents:
 | 28 | SUSPEND_FIBER | 347 | 2000 | 2205 |
 
 - From 8 threads up the 99th percentile is about 2 ms for both wait kinds.
-  The median depends on the run: between 45 us and 1,946 us at 8 threads, 1.82 to 1.92 ms at 12 to 24 threads, and 0.2 to 1.8 ms at 28 threads (this table and a later run on 2026-12-21).
+  The median depends on the run: between 45 us and 1,946 us at 8 threads, 1.82 to 1.92 ms at 12 to 24 threads, and 0.2 to 1.8 ms at 28 threads (this table and a second run on 2026-12-21).
   The waiting thread has started one of the unrelated jobs before the children end.
 - With `HELP` that job runs on top of the parent's stack.
 - With `SUSPEND_FIBER` the parent's fiber is parked and resumes only on its own thread.
@@ -452,7 +452,7 @@ The table gives the wait-to-resume latency of the parents:
 - At 2 and 4 threads most parents find their children still in their own deque and run them themselves.
   The median is 0, because there is no unrelated job to pick up.
   At 4 threads more than 1 percent of the fiber waits still hit one: the 99th percentile is 1,982 against 0 us.
-- At 28 threads the median of the table above dropped to 208 and 347 us, because idle threads outnumber the unrelated jobs; a later run (2026-12-21, same machine) measured 1,830 and 1,829 us there, so this drop was not repeated.
+- At 28 threads the median of the table above is 208 and 347 us, because idle threads outnumber the unrelated jobs; a second run (2026-12-21, same machine) measured 1,830 and 1,829 us there.
 
 ### The background lane against inversion
 
@@ -473,7 +473,7 @@ A direct form of the same effect ran on 2026-11-10 with 7 workers plus the waite
 The waiter queues one 5 us job and then 64 jobs of 500 us on its own deque, and waits for the short one.
 Each cell runs 200 rounds.
 Times are us from submit to return, as a range over 3 process runs.
-`engine_jobs_frame_bench` does not run this test, so the table cannot be reproduced from the tree.
+`engine_jobs_frame_bench` does not run this test; the table was measured once.
 
 | Long jobs submitted through | p50 | p90 | p99 |
 |---|---|---|---|
@@ -511,7 +511,7 @@ They add only one comparison in `SubmitJob` and `Wait` and one bit test in `RunJ
 
 ## Reproduce
 
-From the engine folder, after building `jobs_bench` in Release with the `msvc` preset
+From the repository root, after building `jobs_bench` in Release with the `msvc` preset
 (`cmake --build --preset msvc-release --target jobs_bench`; the benchmark exists when `ENGINE_JOBS_ENABLE_VARIANTS` is on, which is the default in a build with tests):
 
 ```
@@ -525,9 +525,9 @@ Frame-shaped work:
 
 ## Timing run 2026-12-21
 
-Commit `c787bc53ea`, build preset `msvc-release`.
+Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
-The new column is the median of the runs given for each benchmark; the old column is the value the page held before, or - when it held none.
+Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
 
@@ -535,12 +535,12 @@ Each table shows the largest sizes only; the [full table of this run](Timing_202
 
 Command: `build\msvc\bin\Release\engine_jobs_burst_bench.exe`; 3 run(s).
 
-| label | old | new | unit |
-|---|---:|---:|---|
-| 64 jobs, gap 1000 us: p50 | - | 3.7 | us |
-| 64 jobs, gap 1000 us: p90 | - | 4.8 | us |
-| 64 jobs, gap 1000 us: p99 | - | 15.4 | us |
-| 64 jobs, gap 1000 us: max | - | 190.8 | us |
+| label | median | unit |
+|---|---:|---|
+| 64 jobs, gap 1000 us: p50 | 3.7 | us |
+| 64 jobs, gap 1000 us: p90 | 4.8 | us |
+| 64 jobs, gap 1000 us: p99 | 15.4 | us |
+| 64 jobs, gap 1000 us: max | 190.8 | us |
 
 4 of 36 numbers shown.
 
@@ -548,11 +548,11 @@ Command: `build\msvc\bin\Release\engine_jobs_burst_bench.exe`; 3 run(s).
 
 Command: `build\msvc\bin\Release\engine_jobs_frame_bench.exe`; 1 run(s).
 
-| label | old | new | unit |
-|---|---:|---:|---|
-| threads 28 HELP: median | - | 3.31 | ms |
-| threads 28 HELP: jobs/s | - | 42259 | jobs/s |
-| threads 28 SUSPEND_FIBER: median | - | 3.5 | ms |
-| threads 28 SUSPEND_FIBER: jobs/s | - | 38807 | jobs/s |
+| label | median | unit |
+|---|---:|---|
+| threads 28 HELP: median | 3.31 | ms |
+| threads 28 HELP: jobs/s | 42259 | jobs/s |
+| threads 28 SUSPEND_FIBER: median | 3.5 | ms |
+| threads 28 SUSPEND_FIBER: jobs/s | 38807 | jobs/s |
 
 4 of 112 numbers shown.

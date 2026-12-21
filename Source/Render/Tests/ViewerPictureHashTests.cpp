@@ -412,7 +412,7 @@ TEST_CASE("ViewerHDRFormatIsPackedOnlyOnTileGpusThatCanBlendIntoIt")
 	r::Capabilities tileWithoutPacked = tile;
 	tileWithoutPacked.m_SupportsRg11b10fColor = false;
 
-	// nothing asked: a desktop GPU keeps RGBA16F, so its pictures and goldens stay as they were
+	// nothing asked: a desktop GPU keeps RGBA16F, so its pictures and goldens are unchanged
 	CHECK(r::ChooseViewerHDRFormat(desktop, r::ViewerHDRFormat::AUTO) == r::VIEWER_HDR_FORMAT);
 	CHECK(r::ChooseViewerHDRFormat(tile, r::ViewerHDRFormat::AUTO) == r::VIEWER_PACKED_HDR_FORMAT);
 	CHECK(r::ChooseViewerHDRFormat(tileWithoutPacked, r::ViewerHDRFormat::AUTO) == r::VIEWER_HDR_FORMAT);
@@ -533,8 +533,8 @@ TEST_CASE("TheViewersModelArraysUseTheViewersAllocator")
 	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == ARRAY_COUNT + 1);
 }
 
-// A viewer that was destroyed has no device. Rendering, and a shadow map of another size, need one: they are refused, where
-// they used to go through the null pointer.
+// A viewer that was destroyed has no device. Rendering, and a shadow map of another size, need one: they are refused, never
+// passed through the null pointer.
 TEST_CASE("AViewerWithoutADeviceRefusesWhatNeedsOne")
 {
 	HashedViewer hashed;

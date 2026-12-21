@@ -10,8 +10,7 @@ target_link_libraries(engine_profile PRIVATE engine::platform)  # WriteZoneSumma
 engine_target_warnings(engine_profile)
 
 # Tracy 0.14.1 does not compile against HarmonyOS's C library (musl has no pthread_setcancelstate or
-# program_invocation_name), so there "tracy" means "native". Decided here, not as a cache default, so a build folder
-# configured earlier keeps working.
+# program_invocation_name), so there "tracy" means "native". Set here rather than as a cache default.
 set(ENGINE_PROFILER_EFFECTIVE "${ENGINE_PROFILER}")
 if(OHOS AND ENGINE_PROFILER STREQUAL "tracy")
     set(ENGINE_PROFILER_EFFECTIVE "native")

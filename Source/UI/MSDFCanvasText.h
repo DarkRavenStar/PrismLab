@@ -47,7 +47,7 @@ namespace ui
 
 	// The queue of glyph quads that FlushMSDFTextBatch draws in one go: QueueMSDFText adds a string's clipped quads to the run of its
 	// font. Without it every string is its own draw between two shader-switch callbacks: a draw command and an SDL render-state
-	// change per string (2026-12-14, stress scene: 4,315 draw commands on the canvas). Plain data a widget's state can own; the
+	// change per string (stress scene: 4,315 draw commands on the canvas). Plain data a widget's state can own; the
 	// vectors keep their capacity between frames, so a warm batch allocates nothing.
 	struct MSDFTextBatch
 	{

@@ -873,7 +873,6 @@ TEST_CASE("StdAllocatorDrivesStdContainers")
 {
 	core::Arena arena = core::CreateArena(core::HeapAllocator(), 1 << 20);
 	{
-		// the type was core::StdUnorderedMap before the alias was removed
 		std::unordered_map<u64, u32, std::hash<u64>, std::equal_to<u64>, core::StdAllocator<std::pair<const u64, u32>>> seen
 		(
 			16,

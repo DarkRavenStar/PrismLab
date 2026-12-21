@@ -325,7 +325,7 @@ four_rounds = RunWithConfig(rounds_config + "MaxRounds: 4\n", PIPELINE_ARGS, pip
 Expect("MaxRounds: 1 stops after one round", one_round.returncode == 0 and one_round.stdout != four_rounds.stdout)
 Expect("MaxRounds: 4 equals the default", RunWithConfig(rounds_config, PIPELINE_ARGS, pipeline_src).stdout == four_rounds.stdout)
 
-# The old form keeps working as it did before the YAML reader: nothing here may be an error.
+# The key = value form is still read: nothing here may be an error.
 for label, content in [
     ("empty passes list", "passes =\n"),
     ("unknown key", "passes =\nno_such_key = 1\n"),
@@ -343,7 +343,7 @@ Expect(
 )
 Expect("old form: an unknown key only warns", b"unknown key 'no_such_key'" in RunWithConfig("no_such_key = 1\n").stderr)
 Expect("old form: passes without paren-own-line leave the call alone", b"Call(\n" in RunWithConfig("passes = trailing-comma\n").stdout)
-# A .codeformat that is found by searching but cannot be read (here: a folder with that name) is skipped, as before.
+# A .codeformat that is found by searching but cannot be read (here: a folder with that name) is skipped.
 with tempfile.TemporaryDirectory() as folder:
     (pathlib.Path(folder) / ".codeformat").mkdir()
     unreadable = subprocess.run([CODEFORMAT, "--stdin"], input=mapping_src, capture_output=True, cwd=folder)

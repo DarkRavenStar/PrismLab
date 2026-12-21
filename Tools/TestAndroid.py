@@ -494,7 +494,7 @@ class DeviceShellQuotingTests(unittest.TestCase):
             self.assertEqual(shlex.split(android.device_shell_quoted(text)), [text])
 
 
-# Phone packaging (2026-12-20): the Vulkan uses-feature and the configuration changes the activity handles itself.
+# Phone packaging: the Vulkan uses-feature and the configuration changes the activity handles itself.
 class PhonePackagingTests(unittest.TestCase):
     MANIFEST = (
         '<manifest>\n    <uses-feature android:glEsVersion="0x00020000" />\n  <application>\n'
@@ -620,7 +620,7 @@ class EditorActivitySourceTests(unittest.TestCase):
         self.assertIn("sensorLandscape", android.lock_editor_orientation(ManifestOrientationTests.MANIFEST))
 
 
-class WindowSizeTests(unittest.TestCase):  # was Tools/test_window_size.py
+class WindowSizeTests(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(tool_common.parse_size("1280x720"), "1280x720")
 

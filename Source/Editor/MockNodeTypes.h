@@ -1,6 +1,6 @@
 // Source/Editor/MockNodeTypes.h
-// Node catalogue: the node types the editor can add (name, category, sockets). A mock until the real node registry
-// (Source/Graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
+// Node catalogue: the node types the editor can add (name, category, sockets): a fixed list in the editor;
+// the library panel, the search popup and the demo scenes read it.
 
 #pragma once
 

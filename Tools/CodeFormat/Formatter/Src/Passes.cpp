@@ -669,7 +669,8 @@ namespace codeformat
 
 			// `Type{1}` (the `{` written against the word, an expression inside) is a braced temporary in an expression, not a body:
 			// `x = F(a) & Type{1};` stays a call. Anything that may be a body stays a definition.
-			// When unsure, a definition is the safe reading, because R7 never moves one. So the braces are a temporary only when the shape is an
+			// When unsure, a definition is the safe reading, because paren-own-line never moves one. So the braces are a temporary only
+			// when the shape is an
 			// expression all the way down: closed, not empty, not starting with a block or a statement keyword, no directive, every
 			// inner `{` a nested list (`Type{{1, 2}}`, `Type{ Inner{1} }`, `f({1})`) or a lambda body (`[]{`, `[](int a) {`), and
 			// every `;` inside a lambda body (`Type{[]{ return 1; }()}`). A label (`x: {`), a macro statement (`FOREACH(x) {`) or a
@@ -842,7 +843,7 @@ namespace codeformat
 			return ClassifyScannedTail(source, tokens, next);
 		}
 
-		// Does a body follow the closing ')' (definition)? Never moved by R7.
+		// Does a body follow the closing ')' (definition)? Never moved by paren-own-line.
 		bool IsDefinitionTail(const SourceText& source, const TokenTable& tokens, u32 close)
 		{
 			return ClassifyTail(source, tokens, close) == TailKind::BODY;
@@ -1039,8 +1040,8 @@ namespace codeformat
 
 		// A `Name(...)` statement is a declaration when only type tokens (names, `::`, `*`, `&`, template arguments) stand
 		// between the start of the statement and the name, and at least one type token is there. A `return`, `=` or `(`
-		// before the name makes it a call. The scan fails closed: unfamiliar syntax counts as a call, which is what the
-		// pass did before this mode existed.
+		// before the name makes it a call. The scan fails closed: unfamiliar syntax counts as a call, so an unknown
+		// statement is never laid out as a declaration.
 		bool IsDeclaration(const SourceText& source, const TokenTable& tokens, u32 open, u32 close)
 		{
 			// only `);` and the bodyless tails (`) const;`, `= 0;`, `-> T;`) end a declaration
@@ -1175,7 +1176,8 @@ namespace codeformat
 		}
 	} // namespace
 
-	// R7: true when the line holding `Name(` would fit in ColumnLimit with the list from `open` to `close` joined onto it (and
+	// paren-own-line: true when the line holding `Name(` would fit in ColumnLimit with the list from `open` to `close` joined onto
+	// it (and
 	// the rest of the `)` line after it, trailing comments left out). Such a list was broken by its author, not by clang-format,
 	// and keeps its layout. A comment inside the list or a token that itself spans lines (a raw string) never fits.
 	static bool FitsJoined(
@@ -1260,7 +1262,8 @@ namespace codeformat
 		return columns <= options.m_ColumnLimit;
 	}
 
-	// R7: true when the list from `open` to `close` is short (under ParenOwnLineMinArguments items), or the author broke it
+	// paren-own-line: true when the list from `open` to `close` is short (under ParenOwnLineMinArguments items), or the author
+	// broke it
 	// although it fits the column limit joined: it keeps its layout. False when the minimum is 0.
 	static bool KeepsListLayout(
 		const SourceText& source,
@@ -1300,7 +1303,8 @@ namespace codeformat
 		return isCallName || previousPunctuation == '>';
 	}
 
-	// R7, aligned layout: `Name(first,` / aligned arguments / `last);` with the first argument on the `(` line. When the list has at
+	// paren-own-line, aligned layout: `Name(first,` / aligned arguments / `last);` with the first argument on the `(` line. When
+	// the list has at
 	// least ParenOwnLineMinArguments arguments, each on one line, no comments, and the call is not a definition or (in Calls mode) a
 	// declaration, it becomes `Name` / `(` / one argument per line one indent in / `)` followed by what came after the `)`.
 	static void AddAlignedCallEdits(

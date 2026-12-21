@@ -1,5 +1,5 @@
-# .clang-format -- the older 4-space layout of the coding standard (README.md beside this file).
-# The layout the repository is formatted with is the .clang-format at the repository root; nothing reads this file.
+# .clang-format -- the 4-space layout variant of the coding standard (README.md beside this file).
+# The repository's own formatting is configured by the .clang-format at the repository root.
 # Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (Tools/CodeFormat/Formatter) for what clang-format cannot do.
 # Docs/CodeFormat/README.md lists what each option does.
 BasedOnStyle: Microsoft
@@ -50,7 +50,7 @@ AllowShortLambdasOnASingleLine: None
 AllowShortCaseLabelsOnASingleLine: false
 AllowShortEnumsOnASingleLine: false
 
-# long calls: interim layout `name(` / one argument per line / `)` alone (codeformat moves `(` for the preferred form).
+# long calls: layout `name(` / one argument per line / `)` alone (codeformat moves `(` for the preferred form).
 AlignAfterOpenBracket: BlockIndent
 BinPackArguments: false
 BinPackParameters: false

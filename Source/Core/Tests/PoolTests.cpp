@@ -47,7 +47,7 @@ TEST_CASE("PoolZeroCapacity")
 
 TEST_CASE("PoolConstGetItemReadsTheSlot")
 {
-	// Instantiates the const overload of GetPoolItem, which did not compile while nothing used it.
+	// Instantiates the const overload of GetPoolItem.
 	core::Pool<Item> pool = core::CreatePool<Item>(2, core::HeapAllocator());
 	const u32 index = core::AllocatePoolSlot(pool);
 	core::GetPoolItem(pool, index).m_Value = 41;
@@ -59,7 +59,7 @@ TEST_CASE("PoolConstGetItemReadsTheSlot")
 TEST_CASE("PoolCreationFailureReturnsEmptyPool")
 {
 	// 4 billion slots of 1 KiB is 4 TiB, above POOL_MAXIMUM_CAPACITY: refused before any allocation (a heap that hands out huge
-	// blocks lazily, mimalloc on Linux, would otherwise be filled with zeros until the machine ran out of memory).
+	// blocks lazily, mimalloc on Linux, would otherwise be filled with zeros).
 	struct Large
 	{
 		u8 m_Bytes[1024];

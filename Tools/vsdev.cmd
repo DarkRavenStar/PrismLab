@@ -16,7 +16,7 @@ if not exist "%VSWHERE%" (
     echo vsdev: vswhere.exe not found at "%VSWHERE%" 1>&2
     exit /b 9009
 )
-rem Prefer VS 2022 (17.x, has the Windows SDK here); fall back to the newest install.
+rem Prefer VS 2022 (17.x); fall back to the newest install.
 for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -version [17.0^,18.0^) -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
 if not "%VSROOT%"=="" goto found
 for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"

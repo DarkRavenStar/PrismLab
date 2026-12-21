@@ -1,7 +1,7 @@
 // Source/Editor/PreRotation.h
 // The quarter turn a phone's display expects the app to apply before it presents (Vulkan pre-rotation), as integer maths.
 //
-// A phone panel has one native orientation (portrait on the Pixel 6 Pro). When the app runs in landscape, Android reports the
+// A phone panel has one native orientation (portrait on most phones). When the app runs in landscape, Android reports the
 // surface transform VK_SURFACE_TRANSFORM_ROTATE_90 (or 270 on the other landscape side). The swapchain then keeps the native
 // size (1080x2340), its preTransform says the content is already turned, and the display shows it without a composition pass
 // of its own. The editor lays its UI out at the size the window has (2340x1080); its vertex shaders turn every position into
@@ -156,8 +156,8 @@ namespace editor
 	// The sizes for a window of `window` pixels turned by `rotation`: the swapchain takes the window's size with the axes
 	// traded, clamped to the surface's image extent range (`minimum`, `maximum`, as the surface reports them, native
 	// orientation), and the UI takes the clamped size traded back, so the two always describe the same picture. The window
-	// is the source because Android's currentExtent follows the current orientation on some devices (2340x1080 on the
-	// Pixel 6 Pro in landscape) and the native one on others.
+	// is the source because Android's currentExtent follows the current orientation on some devices (for example 2340x1080 in
+	// landscape) and the native one on others.
 	constexpr TurnedSizes TurnedSwapchainSizes(PixelSize window, PixelSize minimum, PixelSize maximum, SurfaceRotation rotation)
 	{
 		const PixelSize swapchain = ClampPixelSize(SwapchainSizeOfDisplay(window, rotation), minimum, maximum);

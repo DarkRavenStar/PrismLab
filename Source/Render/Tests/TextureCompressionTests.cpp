@@ -634,7 +634,7 @@ TEST_CASE("TextureMips_FootprintWeightsPastThirtyTwoBitsDoNotWrap")
 {
 	// The footprint of an odd size past 65535 carries weights and a total whose products pass 2^32 (a 65537 x 65537 image
 	// would need 16 GiB), so the weights are set by hand on a 3 x 3 source: each axis weighs 65536 per texel, 196608 in
-	// total. The product of two totals is 2^32 x 9, which wrapped to zero in 32 bits and gave NaN for every texel.
+	// total. The product of two totals is 2^32 x 9, which needs 64 bits (it is zero in 32 bits).
 	constexpr u32 HEAVY_WEIGHT = 65536;
 	constexpr u32 SOURCE_SIZE = 3;
 	constexpr u8 DARK = 0;
@@ -856,8 +856,9 @@ TEST_CASE("TextureRoundTrip_Rgba8FallbackIsExact")
 	CHECK(!rg::CompressTexture(source, 30, 32, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, refused));
 }
 
-// The input is a pointer and two sizes, so a short buffer (an importer that decoded fewer bytes than width x height x 4) was
-// read past its end, and sizes whose product overflows were not caught. With the byte count, both are refused.
+// The input is a pointer and two sizes, so the byte count is checked: a short buffer (fewer bytes than width x height x 4) and
+// sizes
+// whose product overflows are both refused.
 TEST_CASE("TextureCompression_RefusesInputsThatAreTooSmallOrTooLarge")
 {
 	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
@@ -1037,9 +1038,9 @@ TEST_CASE("TextureCache_KeyDependsOnEncoderRevision")
 }
 
 // The mip chains are made by the shared texel filter (alpha-weighted colour, renormalised normals) before the encoder runs,
-// and the cache stores them: a cache written before that filter must not be found again, so the version is past the one the
-// filter replaced (6).
-TEST_CASE("TextureCache_VersionIsPastTheOldMipFilter")
+// and the cache stores them: a cache written with an older filter must not be found again, so the version is above the last one
+// written with the old filter.
+TEST_CASE("TextureCache_VersionCoversTheMipFilter")
 {
 	constexpr u32 VERSION_WITH_THE_OLD_MIP_FILTER = 6;
 	CHECK(rg::TEXTURE_CACHE_VERSION > VERSION_WITH_THE_OLD_MIP_FILTER);
@@ -1074,7 +1075,7 @@ TEST_CASE("TextureCache_RejectsDamagedFiles")
 	badMagic[1] = 'X';
 	CHECK(!rg::ParseCompressedTexture(badMagic.data(), badMagic.size(), parsed, key));
 	std::vector<u8> badFormat = good;
-	badFormat[KTX2_IDENTIFIER_BYTES] = 0; // vkFormat: no longer a format PrismLab writes
+	badFormat[KTX2_IDENTIFIER_BYTES] = 0; // vkFormat 0 is not a format PrismLab writes
 	badFormat[KTX2_IDENTIFIER_BYTES + 1] = 0;
 	CHECK(!rg::ParseCompressedTexture(badFormat.data(), badFormat.size(), parsed, key));
 

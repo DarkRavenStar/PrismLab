@@ -581,7 +581,7 @@ namespace
 	}
 
 	// The paren pass runs from the flag m_ParenOwnLine; the mode says how it treats declarations. Keep the two telling the
-	// same story whichever of --passes, the old form or the YAML key set the flag last.
+	// same story whichever of --passes, the key = value form or the YAML key set the flag last.
 	void SyncParenOwnLineMode(codeformat::FormatOptions& options)
 	{
 		if (!options.m_ParenOwnLine)
@@ -1024,7 +1024,7 @@ namespace
 		return false;
 	}
 
-	// How a config file load ended. An unreadable file found by searching is skipped (it always was); an invalid one stops.
+	// How a config file load ended. An unreadable file found by searching is skipped; an invalid one stops.
 	enum class ConfigLoadResult : codeformat::u8
 	{
 		LOADED,
@@ -1033,7 +1033,7 @@ namespace
 	};
 
 	// YAML is the current form. The parser still recognizes the legacy form so existing repositories migrate one release at a time.
-	// The legacy form behaves exactly as before the YAML reader: unknown keys and unknown passes only warn.
+	// In the legacy form unknown keys and unknown passes only warn.
 	ConfigLoadResult LoadConfigFile(const std::filesystem::path& path, codeformat::FormatOptions& options, std::string& error)
 	{
 		std::ifstream in(path, std::ios::binary);
@@ -1066,7 +1066,7 @@ namespace
 			{
 				if (entry.key == "passes")
 				{
-					// an unknown name is reported there and skipped, as before
+					// an unknown name is reported there and skipped
 					SelectPasses(entry.value.text, options);
 				}
 				else if (entry.key == "expand_min_fields")
@@ -1154,7 +1154,7 @@ namespace
 			std::string error;
 			const ConfigLoadResult loaded = LoadConfigFile(path, options, error);
 
-			// A .codeformat found by searching that cannot be read is skipped, as it always was; --config=FILE must be readable.
+			// A .codeformat found by searching that cannot be read is skipped; --config=FILE must be readable.
 			const bool hasConfigFile = !config.configFile.empty();
 
 			if (loaded == ConfigLoadResult::INVALID || (loaded == ConfigLoadResult::UNREADABLE && hasConfigFile))

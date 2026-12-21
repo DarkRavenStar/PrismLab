@@ -18,7 +18,7 @@ Off-screen nodes and links are culled.
 
 ## The node canvas
 
-`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L500), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4525-L4562)) draws and edits a node graph inside the current Dear ImGui window.
+`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L501), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4525-L4562)) draws and edits a node graph inside the current Dear ImGui window.
 It owns no document.
 The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L130-L146)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
 The canvas keeps only view and interaction state in `CanvasState` (pan and zoom, selection bitsets, the running drag, hover, caches) and reports what the user did as `CanvasEvents` (moved nodes, added and removed links, an edited value, a request to delete or paste).
@@ -67,7 +67,7 @@ The grid is 32 x 32 cells over the canvas rectangle.
 A rectangle is filed in every cell it touches, and a query tests only the rectangles of the cells it touches, so N cards cost about O(N) and not O(N^2).
 It lives on the stack (at most 512 rectangles and 4096 cell entries, and when it is full the canvas flushes and empties it) and is reset in O(1) by a generation counter.
 On a canvas of cards that do not overlap, all card text is drawn once.
-Before this batching a stress scene made 4,315 draw commands on the canvas (comment in [MSDFCanvasText.h](../../Source/UI/MSDFCanvasText.h#L48-L51), 2026-12-14); the count after is not recorded in a file.
+Before batching, a stress scene made 4,315 draw commands on the canvas (comment in [MSDFCanvasText.h](../../Source/UI/MSDFCanvasText.h#L48-L51)).
 
 ### Hit tests
 
@@ -101,8 +101,7 @@ flowchart LR
 - Because the GPU may still read a table while the CPU writes the next frame, each table keeps one list of pending ranges per frame slot (2 slots); more than 64 ranges collapse into one covering range.
 - The text of the cards is still queued and flushed through the MSDF text batch above.
 - Without the callback (software or SDL renderers, or the environment variable), the same canvas tessellates the grid, cards, sockets and links into the Dear ImGui draw list on the CPU.
-- In one capture of 2026-12-19 on a Pixel 6 Pro (debug build, native Vulkan), the `stress` scene with 200 nodes: 1.94 ms of 3.12 ms CPU per frame in the canvas, and the `pbr` scene 0.96 ms of 1.97 ms.
-  No file compares the CPU canvas with the GPU-driven one.
+- In one capture on an Android phone (debug build, native Vulkan), the `stress` scene with 200 nodes: 1.94 ms of 3.12 ms CPU per frame in the canvas, and the `pbr` scene 0.96 ms of 1.97 ms.
 
 ## Theme, fonts and UI scale
 
@@ -180,7 +179,7 @@ The ramp width follows the zoom through `fwidth`, which is why the same atlas is
 **Why not a bitmap font or a single-channel field.**
 A bitmap font is sharp only at the size it was baked at, and Dear ImGui bakes a glyph per pixel size, so a continuous zoom either re-bakes or blurs.
 A single-channel distance field scales but rounds sharp corners; the three channels with edge colouring keep them, and the atlas stores RGBA8 either way.
-This page has no measurement of the alternatives; the tests for edge sharpness (below) check the result.
+The tests for edge sharpness (below) check the result.
 
 ### Build the atlas
 
@@ -235,7 +234,7 @@ A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
 The editor does this on two renderers (`Source/Editor/MSDFTextHost.h`):
-SDL's GPU renderer, which is asked for with `prismlab_editor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`) and is the SDL fallback on Android when native Vulkan cannot start (the code path exists; on the phone only native Vulkan has been run), and native Vulkan, the default of every window that is not headless (`--renderer vulkan-native`, `Source/Editor/MSDFTextVulkan.h`).
+SDL's GPU renderer, which is asked for with `prismlab_editor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`) and is the SDL fallback on Android when native Vulkan cannot start (the code path exists), and native Vulkan, the default of every window that is not headless (`--renderer vulkan-native`, `Source/Editor/MSDFTextVulkan.h`).
 On SDL's GPU renderer the callbacks switch SDL to `PSMSDFTextSDL` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
 On native Vulkan they switch to the pipeline of `Shaders/MSDFTextImGui.hlsl` between two Dear ImGui draw commands.
 `ui::BuildTextUniforms` fills the constant buffer.

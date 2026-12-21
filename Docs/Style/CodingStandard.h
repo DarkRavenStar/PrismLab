@@ -23,7 +23,7 @@
 //   clang-format: clang-format with the .clang-format at the repository root, the layout the repository is formatted with.
 //   codeformat: Tools/CodeFormat, for what clang-format cannot express (settings in the .codeformat at the repository root).
 //   review: review only, no tool yet.
-//   These two files are written in the older four-space layout of Tools/Style/Standard and are not formatted (clang-format off).
+//   These two files use the four-space layout of Tools/Style/Standard and are not formatted (clang-format off).
 //   Where the layout of an example differs from the text of its rule, the text states what the formatter and the tree do.
 //   The differences are listed in Docs/CodeFormat/README.md.
 // ====================================================================================================================
@@ -101,7 +101,7 @@ struct Token
 //   // Arena: linear allocator over one block; free everything at once with ResetArena or rewind to a mark.
 //   // Three backings: a heap block (CreateArena), memory you own (CreateArenaFromBuffer), or reserved address space.
 //   #pragma once
-// Checked by: codeformat (check, later).
+// Checked by: review.
 
 // [header.guard] #pragma once, directly after the file header.
 //   No include guards.
@@ -234,7 +234,7 @@ enum class UIColor : u8
 
 // [namespace.indent] Everything inside a namespace is indented one level, including nested namespaces.
 //   The closing brace repeats the name in a comment, one space after the brace: } // namespace render.
-//   The examples here show two spaces, the older layout.
+//   Some examples here show two spaces; the rule above is the one the check enforces.
 // Checked by: clang-format (NamespaceIndentation: All).
 namespace render
 {
@@ -661,7 +661,7 @@ inline u32 WrapIndex(u32 index, u32 count)
 //   BAD  ->  // without its declaration.   (a column table, and a sentence wrapped onto the next line)
 // Checked by: review.
 
-// [comment.todo] TODO(name): ... with an owner, or a row in the task list.
+// [comment.todo] TODO(name): ... with an owner.
 //   No bare TODO.
 // Checked by: review.
 // TODO(owner): replace the linear search once the table is sorted

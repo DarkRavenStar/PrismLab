@@ -10,7 +10,7 @@ Machine and build:
 
 - Intel Core i7-14700KF with 20 cores and 28 logical processors.
 - Windows 11.
-- MSVC 19.40.33821 Release with `/O2`, engine preset `msvc`.
+- MSVC 19.40.33821 Release with `/O2`, preset `msvc`.
 - Measured on 2026-11-08 with nothing else running.
 
 All times are the best of 7 runs, in milliseconds.
@@ -35,7 +35,7 @@ Left out, it is `0,4,8`.
 - `serial` is the single-threaded reference.
 - `0w`, `4w` and `8w` use the job system with that many workers. `0w` runs inline.
 
-Earlier measurement (2026-11-08; the table entered this page with commit `807d3742`).
+Measured on 2026-11-08.
 The run of 2026-12-21 is in [Timing run 2026-12-21](#timing-run-2026-12-21) at the end of this page; where it measures the same rows, its numbers are the current ones.
 
 | Shape | Nodes | Levels | serial full | 0w full | 0w sparse | 4w full | 4w sparse | 8w full | 8w sparse |
@@ -62,10 +62,9 @@ Reading the table:
   It takes 8.9 ms in every column.
 - An idle scene costs nothing.
 
-The table was recorded on 2026-11-08 and entered this page with commit `807d3742`; the page does not record which build was measured.
-A recording of the same bench on 2026-12-21 (Intel Core i7-14700KF, MSVC 19.40.33821 Release) is close to this table at 1,000,000 nodes with 8 workers (flat 1.948 ms, wide 1.938 ms within 3 %; narrow 2.161 ms, 10 % higher) and 24 % below it for the flat 100,000-node case (0.061 ms).
-The rows measured again on 2026-12-21 (commit `4c7210dce0`) are in [Timing_2026-12-21.md](Timing_2026-12-21.md).
-The second table below is Part 2 of the bench, a different measurement, and is not comparable with either.
+The table was recorded on 2026-11-08.
+The rows measured again on 2026-12-21 are in [Timing_2026-12-21.md](Timing_2026-12-21.md).
+The second table below is Part 2 of the bench, a different measurement, and is not comparable with the first.
 
 ## How the parent matrix is found (full recompute)
 
@@ -81,7 +80,7 @@ The same level-by-level kernel finds the parent four ways:
 All four give the same matrices.
 `n/a` in the table: the benchmark does not run `walk` for 1000 chains above 100 000 nodes.
 
-Earlier measurement (2026-11-08; the table entered this page with commit `807d3742`).
+Measured on 2026-11-08.
 The run of 2026-12-21 is in [Timing run 2026-12-21](#timing-run-2026-12-21) at the end of this page; where it measures the same rows, its numbers are the current ones.
 
 | Shape | Nodes | 1 thread row | slot | handle | walk | 8w row | 8w slot | 8w handle |
@@ -107,7 +106,7 @@ Reading the table:
   - On the 1000 chains at 100 000 nodes it takes 57 ms against 0.9 ms.
   - It is not used.
 
-The table was recorded on 2026-11-08 (the build is not recorded).
+The table was recorded on 2026-11-08.
 
 ## Memory per scene row
 
@@ -132,9 +131,9 @@ Not included: `m_LevelStarts` (4 bytes per level), the list of free slots, the s
 
 ## Timing run 2026-12-21
 
-Commit `c787bc53ea`, build preset `msvc-release`.
+Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
-The new column is the median of the runs given for each benchmark; the old column is the value the page held before, or - when it held none.
+Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
 
@@ -142,20 +141,20 @@ Each table shows the largest sizes only; the [full table of this run](Timing_202
 
 Command: `build\msvc\bin\Release\prismlab_scene_permute_bench.exe --repeat 7 --sizes 1000,10000,100000,1000000 --workers 1,3,7`; 1 run(s).
 
-| label | old | new | unit |
-|---|---:|---:|---|
-| rows 1000000: element bytes (#1) | - | 4 | bytes |
-| chunked, 7 workers (#1) | - | 0 | ms |
-| chunked, 7 workers (#2) | - | 0 | ms |
-| chunked, 7 workers (#3) | - | 0.004 | ms |
-| chunked, 7 workers (#4) | - | 0.006 | ms |
-| chunked, 7 workers (#5) | - | 0.047 | ms |
-| chunked, 7 workers (#6) | - | 0.107 | ms |
-| chunked, 7 workers (#7) | - | 0.308 | ms |
-| chunked, 7 workers (#8) | - | 0.351 | ms |
-| chunked, 7 workers (#9) | - | 0.001 | ms |
-| chunked, 7 workers (#10) | - | 0.001 | ms |
-| chunked, 7 workers (#11) | - | 0.006 | ms |
+| label | median | unit |
+|---|---:|---|
+| rows 1000000: element bytes (#1) | 4 | bytes |
+| chunked, 7 workers (#1) | 0 | ms |
+| chunked, 7 workers (#2) | 0 | ms |
+| chunked, 7 workers (#3) | 0.004 | ms |
+| chunked, 7 workers (#4) | 0.006 | ms |
+| chunked, 7 workers (#5) | 0.047 | ms |
+| chunked, 7 workers (#6) | 0.107 | ms |
+| chunked, 7 workers (#7) | 0.308 | ms |
+| chunked, 7 workers (#8) | 0.351 | ms |
+| chunked, 7 workers (#9) | 0.001 | ms |
+| chunked, 7 workers (#10) | 0.001 | ms |
+| chunked, 7 workers (#11) | 0.006 | ms |
 
 12 of 144 numbers shown.
 
@@ -163,41 +162,40 @@ Command: `build\msvc\bin\Release\prismlab_scene_permute_bench.exe --repeat 7 --s
 
 Command: `build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --sizes 10000,100000 --repeat 5 --workers 4`; 1 run(s).
 
-| label | old | new | unit |
-|---|---:|---:|---|
-| UpdateTransforms flat, 100000 nodes, serial full | 0.348 | 0.347 | ms |
-| UpdateTransforms wide (x16), 100000 nodes, serial full | 0.870 | 0.866 | ms |
-| UpdateTransforms narrow (x2), 100000 nodes, serial full | 0.876 | 0.868 | ms |
-| UpdateTransforms 1000 chains, 100000 nodes, serial full | 0.868 | 0.865 | ms |
-| UpdateTransforms flat, 100000 nodes, 4 workers full | 0.077 | 0.08 | ms |
-| UpdateTransforms wide (x16), 100000 nodes, 4 workers full | 0.211 | 0.207 | ms |
-| UpdateTransforms narrow (x2), 100000 nodes, 4 workers full | 0.276 | 0.27 | ms |
-| UpdateTransforms 1000 chains, 100000 nodes, 4 workers full | 0.873 | 0.867 | ms |
-| UpdateTransforms flat, 100000 nodes, 4 workers sparse | 0.046 | 0.047 | ms |
-| UpdateTransforms wide (x16), 100000 nodes, 4 workers sparse | 0.060 | 0.06 | ms |
-| UpdateTransforms narrow (x2), 100000 nodes, 4 workers sparse | 0.085 | 0.086 | ms |
-| UpdateTransforms 1000 chains, 100000 nodes, 4 workers sparse | 0.433 | 0.439 | ms |
+| label | median | unit |
+|---|---:|---|
+| UpdateTransforms flat, 100000 nodes, serial full | 0.347 | ms |
+| UpdateTransforms wide (x16), 100000 nodes, serial full | 0.866 | ms |
+| UpdateTransforms narrow (x2), 100000 nodes, serial full | 0.868 | ms |
+| UpdateTransforms 1000 chains, 100000 nodes, serial full | 0.865 | ms |
+| UpdateTransforms flat, 100000 nodes, 4 workers full | 0.08 | ms |
+| UpdateTransforms wide (x16), 100000 nodes, 4 workers full | 0.207 | ms |
+| UpdateTransforms narrow (x2), 100000 nodes, 4 workers full | 0.27 | ms |
+| UpdateTransforms 1000 chains, 100000 nodes, 4 workers full | 0.867 | ms |
+| UpdateTransforms flat, 100000 nodes, 4 workers sparse | 0.047 | ms |
+| UpdateTransforms wide (x16), 100000 nodes, 4 workers sparse | 0.06 | ms |
+| UpdateTransforms narrow (x2), 100000 nodes, 4 workers sparse | 0.086 | ms |
+| UpdateTransforms 1000 chains, 100000 nodes, 4 workers sparse | 0.439 | ms |
 
 12 of 52 numbers shown.
 
 ### `prismlab_scene_propagation_bench` `--sizes 10000,100000,1000000 --repeat 7`
 
 Command: `build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --sizes 10000,100000,1000000 --repeat 7`; 3 run(s).
-Measured on commit `4c7210dce0`.
 
-| label | old | new | unit |
-|---|---:|---:|---|
-| UpdateTransforms flat, 1000000 nodes, serial full | 4.885 | 4.941 | ms |
-| UpdateTransforms wide (x16), 1000000 nodes, serial full | 8.962 | 9.249 | ms |
-| UpdateTransforms narrow (x2), 1000000 nodes, serial full | 8.956 | 9.159 | ms |
-| UpdateTransforms 1000 chains, 1000000 nodes, serial full | 8.957 | 9.154 | ms |
-| UpdateTransforms flat, 1000000 nodes, 8 workers full | 1.896 | 1.693 | ms |
-| UpdateTransforms wide (x16), 1000000 nodes, 8 workers full | 1.990 | 1.938 | ms |
-| UpdateTransforms narrow (x2), 1000000 nodes, 8 workers full | 1.971 | 1.899 | ms |
-| UpdateTransforms 1000 chains, 1000000 nodes, 8 workers full | 8.940 | 9.042 | ms |
-| UpdateTransforms flat, 1000000 nodes, 8 workers sparse | 0.359 | 0.485 | ms |
-| UpdateTransforms wide (x16), 1000000 nodes, 8 workers sparse | 2.520 | 2.888 | ms |
-| UpdateTransforms narrow (x2), 1000000 nodes, 8 workers sparse | 2.712 | 3.095 | ms |
-| UpdateTransforms 1000 chains, 1000000 nodes, 8 workers sparse | 8.870 | 9.416 | ms |
+| label | median | unit |
+|---|---:|---|
+| UpdateTransforms flat, 1000000 nodes, serial full | 4.941 | ms |
+| UpdateTransforms wide (x16), 1000000 nodes, serial full | 9.249 | ms |
+| UpdateTransforms narrow (x2), 1000000 nodes, serial full | 9.159 | ms |
+| UpdateTransforms 1000 chains, 1000000 nodes, serial full | 9.154 | ms |
+| UpdateTransforms flat, 1000000 nodes, 8 workers full | 1.693 | ms |
+| UpdateTransforms wide (x16), 1000000 nodes, 8 workers full | 1.938 | ms |
+| UpdateTransforms narrow (x2), 1000000 nodes, 8 workers full | 1.899 | ms |
+| UpdateTransforms 1000 chains, 1000000 nodes, 8 workers full | 9.042 | ms |
+| UpdateTransforms flat, 1000000 nodes, 8 workers sparse | 0.485 | ms |
+| UpdateTransforms wide (x16), 1000000 nodes, 8 workers sparse | 2.888 | ms |
+| UpdateTransforms narrow (x2), 1000000 nodes, 8 workers sparse | 3.095 | ms |
+| UpdateTransforms 1000 chains, 1000000 nodes, 8 workers sparse | 9.416 | ms |
 
 12 of 203 numbers shown.

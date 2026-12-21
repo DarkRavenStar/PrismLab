@@ -254,7 +254,7 @@ def lock_editor_orientation(manifest):
     return manifest[: match.start()] + element + manifest[match.end() :]
 
 
-# Packaging risks on phones (2026-12-20).
+# Phone packaging: declare Vulkan as optional and handle configuration changes.
 # The native renderer wants Vulkan 1.3 (0x403000); phones below it run the SDL GPU path, so the feature is declared but not required
 # (a required feature would hide the app from those phones in a store).
 VULKAN_FEATURE = '    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x403000" android:required="false" />\n'
@@ -336,7 +336,7 @@ def generate_host(abi, found, render_app=False):
 
     gradle = host / "app" / "build.gradle"
     text = gradle.read_text(encoding="utf-8")
-    text = re.sub(r"compileSdkVersion \d+", f"compileSdkVersion {COMPILE_SDK}", text)  # SDL main already says 36; older templates said 35
+    text = re.sub(r"compileSdkVersion \d+", f"compileSdkVersion {COMPILE_SDK}", text)
     text = replace_once(text, 'ndkVersion = "28.2.13676358"', f'ndkVersion = "{found["ndk"].name}"')
     text = replace_once(text, "minSdkVersion 21", f"minSdkVersion {MIN_SDK}")
     text = re.sub(r"targetSdkVersion \d+", f"targetSdkVersion {TARGET_SDK}", text)
@@ -409,7 +409,7 @@ PRE_ROTATION_BLOBS = ("PreRotation.VSImGuiTurned.spv", "PreRotation.PSImGuiTurne
 
 def require_pre_rotation_blobs(shaders_dir):
     """Exits when a PreRotation blob is not in shaders_dir: an APK without it shows a black screen in landscape, so it must
-    not be packed (a missing DXC used to be only a warning)."""
+    not be packed."""
     missing = [name for name in PRE_ROTATION_BLOBS if not (Path(shaders_dir) / name).is_file()]
     if missing:
         raise SystemExit(
@@ -719,7 +719,7 @@ def render_timeout_seconds(gpu):
 def push_to_app(found, serial, local_dir, remote_name):
     """Copies the files of local_dir into the app's private folder INTERNAL_DIR/remote_name: `adb push` to DEVICE_TRANSFER_DIR, then
     `run-as cp` (the app's folder is not writable for adb). Not through `adb shell ... cat >`: adb on Windows reads its stdin as text
-    and stops at the first byte 0x1A, which silently cut the SPIR-V files short. Every size is checked afterwards."""
+    and stops at the first byte 0x1A, which truncates binary files such as SPIR-V. Every size is checked afterwards."""
     transfer = f"{DEVICE_TRANSFER_DIR}/{remote_name}"
     adb(found, serial, "shell", "rm", "-rf", transfer)
     adb(found, serial, "shell", "mkdir", "-p", transfer)

@@ -144,7 +144,7 @@ def ensure_codeformat(context):
         return "ok", "", context["CODEFORMAT_BIN_PRESET"]
     for preset, build in context["CODEFORMAT_BUILDS"].items():
         program = context["codeformat_program"](preset)
-        # A binary older than its sources is rebuilt (an old exe once hid a new pass: "unknown pass").
+        # A binary older than its sources is rebuilt, so a new pass is never missing.
         is_current = is_newer_than_sources(program.stat().st_mtime if program.is_file() else None, source_times)
         if is_current:
             return "ok", "", preset

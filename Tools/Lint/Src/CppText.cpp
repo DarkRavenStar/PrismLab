@@ -49,7 +49,7 @@ namespace prismlint
 		}
 
 		// Offset just past the closing quote of the literal opened at `start`, or at the newline that ends an unclosed one.
-		// A backslash skips the next byte, a newline included (port of quoted_end).
+		// A backslash skips the next byte, a newline included.
 		std::size_t QuotedEnd(std::string_view text, std::size_t start, char quote)
 		{
 			std::size_t j = start + 1;

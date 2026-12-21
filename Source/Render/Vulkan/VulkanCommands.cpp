@@ -2048,7 +2048,7 @@ namespace render
 
 			AdvanceCompletedFrames(vk);
 			// Everything this queue was given this frame is finished, so its command buffers can be reused: a frame may recycle the
-			// ring any number of times (each recycle took one of the MAX_COMMAND_BUFFERS_PER_FRAME before). The timestamp reset and
+			// ring any number of times. The timestamp reset and
 			// the frame-start timestamp were in the first buffer and have executed; later timestamps go into the new buffers.
 			ResetFrameCommands(vk, GetFrameCommands(vk, queue));
 

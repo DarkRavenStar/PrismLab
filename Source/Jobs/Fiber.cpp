@@ -298,9 +298,8 @@ namespace jobs::fiber
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 		// Save the fake stack of `from`: a null save pointer tells ASan the fiber is leaving for good and unmaps its fake
 		// stack, yet every fiber switched away from here is resumed later (a parked job, a thread fiber, a pooled loop).
-		// With null, the locals of the suspended frames (a Counter on the waiter's stack, a ParallelFor task) were freed,
-		// and the next fiber's fake stack, often mapped at the same address, overwrote them: FinishFiberSwitch then wrote
-		// through a garbage m_CounterToPark (linux-clang-asan-ubsan, JobsEveryVariantGivesTheSameResults).
+		// With null, the locals of the suspended frames (a Counter on the waiter's stack, a ParallelFor task) would be freed,
+		// and the next fiber's fake stack, often mapped at the same address, would overwrite them.
 		// A fiber destroyed while still suspended (DestroyFiberContext) would keep its fake stack mapped, because ASan
 		// has no call to free a saved one; ExitFiber avoids that by switching away with a null save pointer when a
 		// pooled fiber retires during DestroyJobSystem.

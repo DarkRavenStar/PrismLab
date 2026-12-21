@@ -537,7 +537,7 @@ namespace
 	// the interpreter with floats.
 	constexpr f32 TOLERANCE_ABSOLUTE_TEXTURE = 6e-3f;
 
-	// the absolute tolerance is the caller's (CompareWithInterpreter), no longer a global set per fixture
+	// the absolute tolerance is the caller's (CompareWithInterpreter), not a global set per fixture
 	bool IsClose(f32 gpu, f32 cpu, f32 absoluteTolerance)
 	{
 		return std::fabs(gpu - cpu) <= absoluteTolerance + TOLERANCE_RELATIVE * std::fabs(cpu);

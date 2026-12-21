@@ -98,7 +98,7 @@ def repository_expectations(engine):
     return (
         ("the repository passes", (direct.returncode, lines[-1] if lines else ""), (0, "lint: PASS (0 failed rules)")),
         ("the launcher prints the engine's report unchanged", (launched.returncode, launched.stdout), (0, direct.stdout)),
-        # 2026-12-20: the regex rules are read from lint_rules.toml, so a new rule is not a stale list here
+        # the regex rules are read from lint_rules.toml, so the list never goes stale
         (
             "every enabled rule reports",
             [line.split(":")[0] for line in lines[:-1]],
@@ -233,24 +233,24 @@ def timing(engine, repeat):
         )
 
 
-# 2026-12-20: one bad and one good sample per core-tenet rule of Tools/lint_rules.toml. A rule whose pattern stops
-# matching, or starts matching good code, fails here. The real file is used with the tenet caps set to 0, so one match fails.
-TENET_SAMPLES = {
-    "rule1_virtual": ("struct A\n{\n\tvirtual void F();\n};\n", "struct A\n{\n\tvoid F();\n};\n"),
-    "rule1_inheritance": ("struct alignas(16) A : B\n{\n};\n", "enum class Mode : u8\n{\n\tA,\n};\nstruct A\n{\n\tB m_B;\n};\n"),
-    "rule1_shared_ptr": ("std::shared_ptr<int> g_Value;\n", "std::unique_ptr<int> g_Value;\n"),
-    "rule2_raw_threads": (
+# One bad and one good sample per architecture rule of Tools/lint_rules.toml. A rule whose pattern stops
+# matching, or starts matching good code, fails here. The real file is used with the rule caps set to 0, so one match fails.
+RULE_SAMPLES = {
+    "no_virtual": ("struct A\n{\n\tvirtual void F();\n};\n", "struct A\n{\n\tvoid F();\n};\n"),
+    "no_inheritance": ("struct alignas(16) A : B\n{\n};\n", "enum class Mode : u8\n{\n\tA,\n};\nstruct A\n{\n\tB m_B;\n};\n"),
+    "no_shared_ownership": ("std::shared_ptr<int> g_Value;\n", "std::unique_ptr<int> g_Value;\n"),
+    "no_raw_threads": (
         "void F()\n{\n\tstd::thread worker(Run);\n}\n",
         "void F()\n{\n\tjobs::Submit(Run);\n\tconst u32 count = std::thread::hardware_concurrency();\n}\n",
     ),
-    "rule2_raw_threads#sdl": ('void F()\n{\n\tSDL_CreateThread(Run, "n", nullptr);\n}\n', "void F()\n{\n\tjobs::Submit(Run);\n}\n"),
-    "rule10_sfinae": ("template <typename T, typename = std::enable_if_t<true>>\nvoid F(T);\n", "template <typename T>\nvoid F(T);\n"),
-    "rule12_untracked_todo": (
+    "no_raw_threads#sdl": ('void F()\n{\n\tSDL_CreateThread(Run, "n", nullptr);\n}\n', "void F()\n{\n\tjobs::Submit(Run);\n}\n"),
+    "no_sfinae": ("template <typename T, typename = std::enable_if_t<true>>\nvoid F(T);\n", "template <typename T>\nvoid F(T);\n"),
+    "todo_needs_task_id": (
         "// TODO make this faster\nvoid F();\n",
-        "// TODO(PERF-12) make this faster\n// TODO: explain this PERF-12\nvoid F();\n",
+        "// TODO(ABC-12) make this faster\n// TODO: explain this ABC-12\nvoid F();\n",
     ),
-    "rule12_disabled_code": ("#if 0\nvoid F();\n#endif\n", "#if 1\nvoid F();\n#endif\n"),
-    "rule12_sleep": ("void F()\n{\n\tSDL_Delay(5);\n}\n", "void F()\n{\n\tWaitOnEvent();\n}\n"),
+    "no_disabled_code": ("#if 0\nvoid F();\n#endif\n", "#if 1\nvoid F();\n#endif\n"),
+    "no_sleep": ("void F()\n{\n\tSDL_Delay(5);\n}\n", "void F()\n{\n\tWaitOnEvent();\n}\n"),
     # A braced list as a call argument on one line is the bad sample; named first, or multi-line, or empty is good.
     "braced_list_argument": (
         "void G()\n{\n\tF(a, { .m_X = 1, .m_Y = 2 });\n}\n",
@@ -277,10 +277,14 @@ def rule_folders(node):
     return folders
 
 
-def tenet_rule_expectations(engine):
-    """Each design rule fails on its bad sample and passes on its good one, over a synthetic tree with the repository's rules."""
+def rule_sample_expectations(engine):
+    """Each rule of RULE_SAMPLES fails on its bad sample and passes on its good one, over a synthetic tree with the repository's rules."""
     rules_text = (ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8")
-    zeroed = re.sub(r'(id = "(?:tenet|braced|compound_return)[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+', r"\1max_uses = 0", rules_text)
+    zeroed = re.sub(
+        r'(id = "(?:no_virtual|no_inheritance|no_shared_ownership|no_raw_threads|no_sfinae|todo_needs_task_id|no_disabled_code|no_sleep|braced|compound_return)[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+',
+        r"\1max_uses = 0",
+        rules_text,
+    )
     results = []
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -291,7 +295,7 @@ def tenet_rule_expectations(engine):
         for baseline in ("acronym_baseline.tsv", "function_length_baseline.tsv"):
             (root / "Tools" / baseline).write_text("", encoding="utf-8")
         sample = root / "Source" / "Sample.cpp"
-        for sample_name, (bad, good) in TENET_SAMPLES.items():
+        for sample_name, (bad, good) in RULE_SAMPLES.items():
             rule_id = sample_name.split("#")[0]  # "rule#variant": more than one bad sample for a rule
             sample.write_text(bad, encoding="utf-8")
             failing = run([engine, "--root", str(root), "--only", rule_id])
@@ -320,7 +324,7 @@ def main():
     for name, found, expected in (
         *repository_expectations(engine),
         *baseline_expectations(engine),
-        *tenet_rule_expectations(engine),
+        *rule_sample_expectations(engine),
         *launcher_expectations(),
     ):
         if found != expected:

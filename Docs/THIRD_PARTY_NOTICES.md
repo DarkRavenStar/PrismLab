@@ -6,7 +6,7 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 
 | Component | Where | Version | Licence | Licence text |
 |---|---|---|---|---|
-| SDL3 | `ThirdParty/sdl` (submodule) | main, commit dedb925 (2026-10-25) | zlib | [LICENSE.txt at dedb925](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/LICENSE.txt) |
+| SDL3 | `ThirdParty/sdl` (submodule) | main, commit dedb925 | zlib | [LICENSE.txt at dedb925](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/LICENSE.txt) |
 | Dear ImGui (docking branch) | `ThirdParty/imgui` (submodule) | v1.93.0-docking | MIT | [LICENSE.txt at b916186](https://github.com/ocornut/imgui/blob/b916186e66aa3c02b72c6ca17455516512ed8049/LICENSE.txt) |
 | glslang | `ThirdParty/glslang` (submodule) | 15.4.0 | BSD-3-Clause and others, per its LICENSE.txt | [LICENSE.txt at 8a85691](https://github.com/KhronosGroup/glslang/blob/8a85691a0740d390761a1008b4696f57facd02c4/LICENSE.txt) |
 | doctest | `ThirdParty/doctest` (submodule) | v2.5.3 | MIT | [LICENSE.txt at 2d0a935](https://github.com/doctest/doctest/blob/2d0a9359a60c51affe2a9bebb1be1dca47868151/LICENSE.txt) |
@@ -27,7 +27,7 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 | volk (zeux/volk) | `ThirdParty/volk` | vulkan-sdk-1.4.335.0 (4f3bcee7) | MIT | [ThirdParty/volk/LICENSE.md](../ThirdParty/volk/LICENSE.md) |
 | VulkanMemoryAllocator (AMD GPUOpen) | `ThirdParty/vma` | 3.3.0 (1d8f600f), with a `vmaCalculateLazilyAllocatedBytes` addition to upstream | MIT | [ThirdParty/vma/LICENSE.txt](../ThirdParty/vma/LICENSE.txt) |
 | OffsetAllocator (sebbbi/OffsetAllocator) | `ThirdParty/offset_allocator` | git 3610a737, with four fixes (allocation count, 16-bit nodes, maximum size, header guard), plus one local patch (see the notes) | MIT | [ThirdParty/offset_allocator/LICENSE](../ThirdParty/offset_allocator/LICENSE) |
-| bc7enc_rdo (BC7 encoder `bc7enc`, BC4/BC5 encoder `rgbcx`, BC7 decoder `bc7decomp`) | `ThirdParty/bc7enc_rdo` | copy from a local checkout; upstream [richgel999/bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo), submodule commit `e6990bc` (see the notes) | MIT or public domain (your choice) | [ThirdParty/bc7enc_rdo/LICENSE](../ThirdParty/bc7enc_rdo/LICENSE) |
+| bc7enc_rdo (BC7 encoder `bc7enc`, BC4/BC5 encoder `rgbcx`, BC7 decoder `bc7decomp`) | `ThirdParty/bc7enc_rdo` | copy of upstream [richgel999/bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo) at commit `e6990bc` (see the notes) | MIT or public domain (your choice) | [ThirdParty/bc7enc_rdo/LICENSE](../ThirdParty/bc7enc_rdo/LICENSE) |
 | astcenc (ASTC encoder and decoder, library sources only) | `ThirdParty/astcenc` | 5.3.0, [ARM-software/astc-encoder commit bf32abd0](https://github.com/ARM-software/astc-encoder/tree/bf32abd05eccaf3042170b2a85cebdf0bfee5873) | Apache-2.0 | [ThirdParty/astcenc/LICENSE.txt](../ThirdParty/astcenc/LICENSE.txt) |
 | libktx (KTX2 reader; no Basis Universal transcoder) | `ThirdParty/libktx` | 4.4.2, [KhronosGroup/KTX-Software commit 4d6fc70e](https://github.com/KhronosGroup/KTX-Software/tree/4d6fc70eaf62ad0558e63e8d97eb9766118327a6) | Apache-2.0 (dfdutils: see its LICENSE) | [ThirdParty/libktx/LICENSE.md](../ThirdParty/libktx/LICENSE.md), [Apache-2.0.txt](../ThirdParty/libktx/Apache-2.0.txt) |
 | MaterialX (MaterialXCore and MaterialXFormat, with the pugixml 1.9 it carries) | `ThirdParty/materialx` | [Version pin](../Cmake/MaterialXVersion.cmake), [AcademySoftwareFoundation/MaterialX tag v1.39.5, commit 7b64921e](https://github.com/AcademySoftwareFoundation/MaterialX/tree/7b64921ef1d42f2d57871e9d2c43dc11f041f26b) | Apache-2.0 (pugixml: MIT) | [ThirdParty/materialx/LICENSE](../ThirdParty/materialx/LICENSE), [THIRD-PARTY.md](../ThirdParty/materialx/THIRD-PARTY.md) |
@@ -42,7 +42,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 - **DirectX Shader Compiler**:
   The LLVM-based [DXC project](https://github.com/microsoft/DirectXShaderCompiler) is distributed under the University of Illinois Open Source License; see its [licence](https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT).
   The Windows editor zip includes `dxcompiler.dll` and `dxil.dll` when the build or the Vulkan SDK has them; the editor uses the `dxil.dll` of an installed Windows SDK first and the packed one when no SDK copy is found.
-  `dxil.dll` comes from the Windows SDK redistributables; its exact distribution terms are **Unverified**.
+  `dxil.dll` comes from the Windows SDK redistributables; see the Windows SDK redistribution terms.
 - **Tracy (`v0.14.1`)**:
   - Upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), Copyright (c) 2017–2026 Bartosz Taudul
   - Bundles `libbacktrace` (BSD-3-Clause, [LICENSE](../ThirdParty/tracy/public/libbacktrace/LICENSE)) and `rpmalloc` (public domain)
@@ -109,7 +109,7 @@ Six compact **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/` s
 | `Assets/SciFiHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SciFiHelmet) | CC0 1.0 | Public domain; repacked with 1024x1024 textures |
 
 Additional optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
-The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (checked at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models), 2026-11-23).
+The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (checked at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models)).
 Renders of Avocado, BoomBox, FlightHelmet and WaterBottle appear in `Docs/Screenshots` and in the READMEs, so these four are credited here.
 
 | Model | Used by | Licence | Credit |

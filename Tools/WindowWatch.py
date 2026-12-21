@@ -11,10 +11,9 @@ visible window), or when it belongs to the WSLg bridge (msrdc.exe: a Linux GUI w
 descendant wsl.exe was seen during the run (the bridge is not our child, so without that evidence it is unrelated).
 The bridge's own "Input Capture Window" never counts, and toolchains.invoke unsets DISPLAY and WAYLAND_DISPLAY for WSL runs.
 Ancestors of the watching process (the host application, the terminal, the shell) and unrelated processes never count:
-their windows are listed as "other" (the host application's own window once was reported as a child's).
+their windows are listed as "other".
 Windows reuses process ids and a process keeps the id of its parent after that parent has exited, so a process joins the
-descendants only when it did not start before the process that now holds its parent id (another program's game window once
-was reported as ours this way).
+descendants only when it did not start before the process that now holds its parent id.
 Windows that were already open at the start are ignored. Check.py uses WindowWatcher for its "windows" step.
 Exit code of the command line form = the command's exit code, or 99 when a culprit window appeared and the command passed.
 Windows only; on other systems the watcher reports nothing.
@@ -47,8 +46,8 @@ if IS_WINDOWS:
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    # Every handle is pointer sized: without argtypes/restype ctypes passes and returns a 32 bit int, which overflowed at
-    # kernel32.Process32FirstW(snapshot, ...) on 64 bit Windows.
+    # Every handle is pointer sized: without argtypes/restype ctypes passes and returns a 32 bit int, which truncates
+    # handles on 64 bit Windows.
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
     kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
