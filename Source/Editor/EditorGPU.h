@@ -54,9 +54,16 @@ namespace editor
 	// True for "cpu", "gpu" and "auto".
 	inline bool IsCullRequest(const char* request)
 	{
-		return request != nullptr &&
-			(std::strcmp(request, CPU_CULL_REQUEST) == 0 || std::strcmp(request, GPU_CULL_REQUEST) == 0 ||
-			 std::strcmp(request, AUTO_CULL_REQUEST) == 0);
+		if (request == nullptr)
+		{
+			return false;
+		}
+
+		const bool isCpuRequest = std::strcmp(request, CPU_CULL_REQUEST) == 0;
+		const bool isGpuRequest = std::strcmp(request, GPU_CULL_REQUEST) == 0;
+		const bool isAutoRequest = std::strcmp(request, AUTO_CULL_REQUEST) == 0;
+
+		return isCpuRequest || isGpuRequest || isAutoRequest;
 	}
 
 	struct EditorGPU

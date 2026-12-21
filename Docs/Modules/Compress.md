@@ -49,7 +49,7 @@ Compress ([Compress.cpp](../../Source/Compression/Compress.cpp#L402-L472)):
 3. `ParallelFor` over the blocks.
    Each chunk creates one zstd context (level and checksum flag set once) and compresses its blocks one after another with `ZSTD_compress2`, each into its own slot ([CompressChunk](../../Source/Compression/Compress.cpp#L277-L318)).
    No two blocks share an output byte, so there is no lock; the only shared write is an atomic failure flag.
-4. The calling thread writes the header and the size table, then copies the used part of every slot into `out`, back to back ([AssembleFrame](../../Source/Compression/Compress.cpp#L320-L360)).
+4. The calling thread writes the header and the size table, then copies the used part of every slot into `out`, back to back ([AssembleFrame](../../Source/Compression/Compress.cpp#L329-L369)).
 
 Decompress ([Compress.cpp](../../Source/Compression/Compress.cpp#L531-L625)):
 
@@ -98,7 +98,7 @@ flowchart TD
 
 ## Where it is used
 
-`material::ShaderService` writes its on-disk shader cache as one frame per blob: the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L692-L700)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1212-L1221)).
+`material::ShaderService` writes its on-disk shader cache as one frame per blob: the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L707-L715)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1269-L1278)).
 A file that is not a valid frame (an old uncompressed entry, a damaged file) counts as a cache miss and is rebuilt.
 The shader cache passes default options (no `m_Jobs`), so it compresses and decompresses its blocks one after the other; a typical blob is smaller than one 256 KiB block, so little would be gained.
 Large assets do: pass `m_Jobs`.

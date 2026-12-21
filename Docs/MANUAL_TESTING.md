@@ -40,7 +40,7 @@ VS Code offers to install these when you open the folder (or run **Extensions: S
   `.vscode/settings.json` already sets `C_Cpp.intelliSenseEngine` to `disabled`, so clangd does the IntelliSense.
 - `TimGJones.hlsltools`: highlighting and navigation in the `.hlsl` shaders.
 
-The project's formatter extension, `codeformat-cpp`, is not in this list; see [TOOLS.md](TOOLS.md#the-vs-code-extension).
+The project's formatter extension, `codeformat-cpp`, is not in this list; see [TOOLS.md](TOOLS.md#the-vs-code-extension) and [its manual test](#formatter-and-vs-code-extension).
 
 ### Tasks (`tasks.json`, Terminal > Run Task)
 
@@ -114,7 +114,7 @@ python -I Tools/Check.py
 Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
 Expected: all PASS. If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
 `--compilers all` runs the same for every compiler and takes much longer; the time depends on the machine (not measured here).
-`msvc` can fail to link while a stuck `prismlab_render_material_gpu_tests.exe` from an earlier run is still alive. Check with `tasklist`.
+A build can fail to link while a test program from an earlier run is still running (Windows locks the file). Check with `tasklist`, end that process and run again.
 End that process and run again.
 
 ## 4. The editor, each scene
@@ -308,7 +308,7 @@ The command does the following:
 - Injects a two-finger pinch and drag.
 - Reads the log and stops the emulator.
 
-Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom 0.620 -> 1.550 (OK)`, `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer <name>` (`vulkan-native`, or the SDL renderer's name when native Vulkan cannot start), `emulator stopped`, exit code 0.
+Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom <start> -> <end> (OK)` (the end value depends on the run; the recorded run gave 1.137), `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer <name>` (`vulkan-native`, or the SDL renderer's name when native Vulkan cannot start), `emulator stopped`, exit code 0.
 Pictures:
 
 - [android_showcase.png](Screenshots/android_showcase.png) is the view before.
@@ -342,8 +342,8 @@ The `pbr` scene rendered in WSL is [linux_pbr.png](Screenshots/linux_pbr.png).
 
 Headless, no window: `python -I Tools/Check.py --compilers msvc` runs two things.
 
-- `prismlab_scene_tests`: hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill and renderer extraction.
-- `prismlab_editor --selftest`. Its last nine cases click, ctrl-click, rename (F2), drag-reparent and undo rows of the Outliner. They also round-trip the scene through reflected JSON.
+- `prismlab_scene_tests`: hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill and the world matrices for the model viewer.
+- `prismlab_editor --selftest`. Its `outliner:` cases (12) click, ctrl-click, rename (F2), drag-reparent, toggle visibility and undo rows of the Outliner. They also round-trip the scene through reflected JSON.
 
 Expect `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
 
@@ -488,7 +488,41 @@ By hand, with a window (check by eye).
    ```
    Writing tours: [WRITING_TOURS.md](WRITING_TOURS.md).
 
+## Formatter and VS Code extension
+
+Check the formatter and its VS Code extension (codeformat opt-in) by hand, for example before a release.
+Run the steps in order from `Tools/CodeFormat`.
+Steps 1 to 4 are the automated suites; steps 5 to 12 are the opt-in behaviour, formatting on save and the editor features.
+Each step names the result to expect.
+
+1. Run `CodeFormat.bat build`.
+   Expect: it prints `built: ...codeformat.exe and ...codeformat-cpp.vsix`.
+2. Run `Formatter\build\msvc\Release\codeformat_tests.exe`.
+   The golden folder is compiled into the program.
+   Expect: `0 failures`.
+3. Run `python -I Formatter\Tests\TestCLI.py Formatter\build\msvc\Release\codeformat.exe`.
+   Expect: no line starts with `FAIL`.
+4. Run `cd vscode; npm run test:unit`.
+   Expect: `fail 0`.
+5. Copy a folder with a `.cpp` to a scratch place, then run `CodeFormat.bat init <scratch>` and `CodeFormat.bat format <scratch>\a.cpp`.
+   Expect: the file changes (`(` on its own line, trailing commas).
+6. Repeat step 5's `format`, then run `CodeFormat.bat check <scratch>\a.cpp`.
+   Expect: exit code 0 and nothing listed (a second run changes nothing).
+7. Delete `<scratch>\.codeformat`, then `check` a file with unaligned code.
+   Expect: it is listed as a plain clang-format difference, and no codeformat passes are applied.
+8. In VS Code, run `CodeFormat.bat install`, reload, open the scratch folder, break the indentation and press Ctrl+S.
+   Expect: the file is formatted; with the marker deleted only clang-format applies.
+9. In VS Code with better-cpp-syntax, open `vscode/test/fixtures/layout_colours.cpp`.
+   Expect: lines 12 to 20 and 22 to 28 have the colours of lines 8 and 9 (function yellow, types teal); see the [picture](CodeFormat/Examples/layout_colours_before_after.png).
+10. Open the settings and search `codeformat.parts`.
+    Expect: four switches (Format, Initializers, Syntax, Lint).
+    Turn Lint off and reload: the `codeformat` marks in Problems go away.
+11. Open `vscode/test/fixtures/guide_links.cpp` and Ctrl+click the path in its comment.
+    Expect: the guide opens.
+12. In an opted-in file, break the indentation of a line.
+    Expect: after about a second an information mark (source `codeformat`) appears on it; Format Document removes it.
+
 ## What is not testable yet
 
-- OpenHarmony.
-- Real touch screen, real Android device (on a device), iOS.
+- HarmonyOS (nothing has run on it) and OpenHarmony on a device; OpenHarmony x86_64 has run in an emulator at an earlier commit, arm64 only compiles (see [PLATFORM_STATUS.md](PLATFORM_STATUS.md)).
+- A real touch screen and a real Android device at this commit (a Pixel 6 Pro ran an earlier commit, see [PLATFORM_STATUS.md](PLATFORM_STATUS.md)); iOS and macOS (no preset).

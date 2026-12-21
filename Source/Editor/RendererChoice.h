@@ -22,12 +22,26 @@ namespace editor
 
 	inline bool IsNativeVulkanRenderer(const char* requested)
 	{
-		return requested != nullptr && std::strcmp(requested, NATIVE_VULKAN_RENDERER_NAME) == 0;
+		if (requested == nullptr)
+		{
+			return false;
+		}
+
+		const bool isNativeName = std::strcmp(requested, NATIVE_VULKAN_RENDERER_NAME) == 0;
+
+		return isNativeName;
 	}
 
 	inline bool IsAutoRenderer(const char* requested)
 	{
-		return requested != nullptr && std::strcmp(requested, AUTO_RENDERER_NAME) == 0;
+		if (requested == nullptr)
+		{
+			return false;
+		}
+
+		const bool isAutoName = std::strcmp(requested, AUTO_RENDERER_NAME) == 0;
+
+		return isAutoName;
 	}
 
 	// True when the run starts on native Vulkan: named, or by default ("auto", or no renderer on a window that is not
@@ -44,7 +58,10 @@ namespace editor
 			return false;
 		}
 
-		return IsAutoRenderer(requested) || (requested == nullptr && !isHeadless);
+		const bool isAuto = IsAutoRenderer(requested);
+		const bool isUnnamedWindow = requested == nullptr && !isHeadless;
+
+		return isAuto || isUnnamedWindow;
 	}
 
 	// True when a failed native Vulkan start may go on with an SDL renderer: only when native Vulkan was not named.
@@ -63,11 +80,14 @@ namespace editor
 	// name: it already tried native Vulkan.
 	inline const char* PickRendererName(const char* requested, bool isHeadless, bool isGpuDefault)
 	{
-		const bool isNamed = requested != nullptr && std::strcmp(requested, AUTO_RENDERER_NAME) != 0;
-
-		if (isNamed)
+		if (requested != nullptr)
 		{
-			return requested;
+			const bool isAutoName = std::strcmp(requested, AUTO_RENDERER_NAME) == 0;
+
+			if (!isAutoName)
+			{
+				return requested;
+			}
 		}
 
 		if (isHeadless)

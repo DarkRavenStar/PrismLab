@@ -155,7 +155,8 @@ namespace editor
 		std::vector<u8> code;
 
 		const bool isRead = render::ReadShaderBlob(directory, blobName, code);
-		const bool isWholeWords = !code.empty() && code.size() % sizeof(u32) == 0;
+		const std::size_t codeSize = code.size();
+		const bool isWholeWords = codeSize != 0 && codeSize % sizeof(u32) == 0;
 
 		if (!isRead || !isWholeWords)
 		{

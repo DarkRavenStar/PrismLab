@@ -170,9 +170,16 @@ namespace
 
 		for (u32 level = 0; level < render::HIZ_MAX_LEVELS; ++level)
 		{
-			const bool hasLevel = pyramid != nullptr && level < pyramid->m_LevelCount &&
-				core::FindHandlePoolItem(device.m_Textures, pyramid->m_Levels[level]) != nullptr;
-			bindings[level] = hasLevel ? pyramid->m_Levels[level] : culler.m_DummyLevel;
+			bindings[level] = culler.m_DummyLevel;
+
+			if (pyramid == nullptr || level >= pyramid->m_LevelCount)
+			{
+				continue;
+			}
+
+			const render::TextureHandle levelTexture = pyramid->m_Levels[level];
+			const bool hasLevel = core::FindHandlePoolItem(device.m_Textures, levelTexture) != nullptr;
+			bindings[level] = hasLevel ? levelTexture : culler.m_DummyLevel;
 		}
 	}
 
@@ -317,7 +324,10 @@ namespace
 			}
 		);
 
-		if (core::IsNullHandle(culler.m_HizKernel) || core::IsNullHandle(culler.m_DummyLevel))
+		const bool hasHizKernel = !core::IsNullHandle(culler.m_HizKernel);
+		const bool hasDummyLevel = !core::IsNullHandle(culler.m_DummyLevel);
+
+		if (!hasHizKernel || !hasDummyLevel)
 		{
 			return false;
 		}
@@ -424,6 +434,21 @@ namespace render
 		return RecommendGPUCulling(device.m_Capabilities.m_SupportsIndirectDraw, SDL_GetPlatform());
 	}
 
+	// True for the platform names of phones and tablets; a missing name is no mobile platform.
+	static bool IsMobilePlatform(const char* platform)
+	{
+		if (platform == nullptr)
+		{
+			return false;
+		}
+
+		const bool isAndroid = std::strcmp(platform, "Android") == 0;
+		const bool isIOS = std::strcmp(platform, "iOS") == 0;
+		const bool isOpenHarmony = std::strcmp(platform, "OpenHarmony") == 0;
+
+		return isAndroid || isIOS || isOpenHarmony;
+	}
+
 	GPUCullingProbe RecommendGPUCulling(bool supportsIndirectDraw, const char* platform)
 	{
 		// The GPU path draws from the culling pass's indirect arguments (DrawIndexedIndirectCount; without the
@@ -438,9 +463,7 @@ namespace render
 			};
 		}
 
-		const bool isMobile = platform != nullptr &&
-			(std::strcmp(platform, "Android") == 0 || std::strcmp(platform, "iOS") == 0 ||
-			 std::strcmp(platform, "OpenHarmony") == 0);
+		const bool isMobile = IsMobilePlatform(platform);
 
 		if (isMobile)
 		{
@@ -468,14 +491,21 @@ namespace render
 
 	CullMode ChooseCullMode(const char* request, const GPUCullingProbe& probe)
 	{
-		if (request != nullptr && std::strcmp(request, "cpu") == 0)
+		if (request != nullptr)
 		{
-			return CullMode::CPU;
-		}
+			const bool isCPURequested = std::strcmp(request, "cpu") == 0;
 
-		if (request != nullptr && std::strcmp(request, "gpu") == 0)
-		{
-			return CullMode::GPU;
+			if (isCPURequested)
+			{
+				return CullMode::CPU;
+			}
+
+			const bool isGPURequested = std::strcmp(request, "gpu") == 0;
+
+			if (isGPURequested)
+			{
+				return CullMode::GPU;
+			}
 		}
 
 		if (!probe.m_IsRecommended)
@@ -517,6 +547,40 @@ namespace render
 		culler = render::GPUCuller{};
 	}
 
+	// Packs and uploads one range of instance rows in pieces that fit the upload ring; false when the ring cannot be recycled.
+	static bool UploadCullRange(render::GPUCuller& culler, const InstanceTable& instances, const RowRange& range)
+	{
+		render::Device& device = *culler.m_Device;
+		constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(CullRecordGPU) / 2;
+
+		for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
+		{
+			const RowRange piece =
+			{
+				.m_First = range.m_First + done,
+				.m_Count = std::min(PIECE_ROWS, range.m_Count - done),
+			};
+
+			void* target = BeginUploadToBuffer
+			(
+				device,
+				culler.m_CullRecords,
+				piece.m_First * static_cast<u32>(sizeof(CullRecordGPU)),
+				piece.m_Count * static_cast<u32>(sizeof(CullRecordGPU))
+			);
+
+			if (target == nullptr)
+			{
+				// the ring could not be recycled: nothing to write into, the caller uploads every row again
+				return false;
+			}
+
+			PackCullRecords(instances, piece, static_cast<CullRecordGPU*>(target));
+		}
+
+		return true;
+	}
+
 	// Packs the instance rows of `ranges` (every row when `allRows`) into the cull-record buffer, through the upload ring.
 	static bool UploadCullRecords(
 		render::GPUCuller& culler,
@@ -527,40 +591,19 @@ namespace render
 		u32 rows
 	)
 	{
-		render::Device& device = *culler.m_Device;
 		const bool recreated = growth == core::BufferGrowth::RECREATED;
 		// every row: one range on the stack instead of a vector allocated on each such frame
 		const RowRange full = { .m_First = 0, .m_Count = rows };
 		const std::span<const RowRange> rangesToUpload =
 			recreated || allRows ? std::span<const RowRange>(&full, 1) : std::span<const RowRange>(ranges);
 
-		constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(CullRecordGPU) / 2;
-
 		for (const RowRange& range : rangesToUpload)
 		{
-			for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
+			const bool isUploaded = UploadCullRange(culler, instances, range);
+
+			if (!isUploaded)
 			{
-				const RowRange piece =
-				{
-					.m_First = range.m_First + done,
-					.m_Count = std::min(PIECE_ROWS, range.m_Count - done),
-				};
-
-				void* target = BeginUploadToBuffer
-				(
-					device,
-					culler.m_CullRecords,
-					piece.m_First * static_cast<u32>(sizeof(CullRecordGPU)),
-					piece.m_Count * static_cast<u32>(sizeof(CullRecordGPU))
-				);
-
-				if (target == nullptr)
-				{
-					// the ring could not be recycled: nothing to write into, the caller uploads every row again
-					return false;
-				}
-
-				PackCullRecords(instances, piece, static_cast<CullRecordGPU*>(target));
+				return false;
 			}
 		}
 
@@ -616,7 +659,14 @@ namespace render
 				return false;
 			}
 
-			return historyGrowth != core::BufferGrowth::RECREATED || ZeroNewHistory(culler);
+			if (historyGrowth != core::BufferGrowth::RECREATED)
+			{
+				return true;
+			}
+
+			const bool isNewHistoryZeroed = ZeroNewHistory(culler);
+
+			return isNewHistoryZeroed;
 		}
 
 		if (!core::IsNullHandle(culler.m_History))
@@ -761,8 +811,10 @@ namespace render
 		PROFILE_ZONE("render::RecordHizPass");
 		render::Device& device = *culler.m_Device;
 
+		const bool hasSource = core::FindHandlePoolItem(device.m_Textures, source) != nullptr;
+
 		if (levelCount == 0 || levelCount > render::HIZ_LEVELS_PER_PASS || firstLevel + levelCount > render::HIZ_MAX_LEVELS ||
-			core::FindHandlePoolItem(device.m_Textures, source) == nullptr)
+			!hasSource)
 		{
 			return false;
 		}

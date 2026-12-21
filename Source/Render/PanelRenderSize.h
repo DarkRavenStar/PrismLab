@@ -129,7 +129,23 @@ namespace render
 	{
 		u32 m_Width = 0;
 		u32 m_Height = 0;
+		u32 m_Age = 0; // updates that asked for this size since it was refused (AgeRefusedRenderSize)
 	};
+
+	// Updates asking for a refused size after which it is tried again: the memory may be free by then.
+	inline constexpr u32 REFUSED_RENDER_SIZE_RETRY_UPDATES = 600;
+
+	// Forgets the refusal when another size is asked for, or after REFUSED_RENDER_SIZE_RETRY_UPDATES updates asking for the
+	// same one. Call once per update, before ShouldTryRenderSize.
+	inline void AgeRefusedRenderSize(RefusedRenderSize& refused, u32 width, u32 height)
+	{
+		const bool isSameSize = width == refused.m_Width && height == refused.m_Height;
+
+		if (!isSameSize || ++refused.m_Age >= REFUSED_RENDER_SIZE_RETRY_UPDATES)
+		{
+			refused = {};
+		}
+	}
 
 	// True when width x height is worth an attempt: it is not the size last refused.
 	inline bool ShouldTryRenderSize(const RefusedRenderSize& refused, u32 width, u32 height)

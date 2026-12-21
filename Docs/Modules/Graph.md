@@ -226,11 +226,11 @@ The order of links inside a socket's adjacency list is not part of the state and
 `ForEachNodeByLevel(jobSystem, levels, minimumItemsPerJob, fn)` calls `fn(node, level)` for every node, one `ParallelFor` per level, levels one after another.
 The function reads what earlier levels wrote and writes only data of its own node, so the result does not depend on the worker count.
 
-How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1837-L1889)):
+How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1939-L1991)):
 
 1. Take the cached topological order.
 2. Walk it once.
-   The level of a node is 1 plus the largest level among the nodes it takes input from, so each node pushes `level + 1` forward to the nodes its output links reach ([PushLevelsForward](../../Source/Graph/Graph.cpp#L1097-L1114)).
+   The level of a node is 1 plus the largest level among the nodes it takes input from, so each node pushes `level + 1` forward to the nodes its output links reach ([PushLevelsForward](../../Source/Graph/Graph.cpp#L1195-L1212)).
    A node without inputs is level 0.
 3. Count the nodes per level, prefix-sum the counts into `m_LevelStart`, and place the nodes in ascending slot order inside each level (a counting sort).
    The result is therefore a function of the graph's content only.
@@ -260,7 +260,7 @@ flowchart LR
 
 ### Adding a link and the cycle check
 
-`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1427-L1483)).
+`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1578-L1634)).
 `CanLink` checks in this order, and the first failure is returned:
 
 1. both handles are current (`STALE_HANDLE`)
@@ -271,7 +271,7 @@ flowchart LR
 
 The cycle test relies on the graph being acyclic already.
 A link from node A to node B closes a cycle exactly when A can already be reached from B by following links downstream.
-`CanReach` ([Graph.cpp](../../Source/Graph/Graph.cpp#L843-L875)) is a depth-first walk with an explicit stack that starts at B and stops as soon as it meets A.
+`CanReach` ([Graph.cpp](../../Source/Graph/Graph.cpp#L872-L904)) is a depth-first walk with an explicit stack that starts at B and stops as soon as it meets A.
 "Visited" is a per-node stamp compared with a counter that goes up by one per query, so no visited array is cleared between queries (the array is cleared only when the 32-bit counter wraps).
 Cost: O(nodes and links reachable from B), worst case O(nodes + links), and nothing when A is B.
 The editor calls `AddLink` when a link is dropped ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1004)), so the walk runs once per drop and a refused link changes nothing; while the link is still being dragged the canvas checks socket types only (`ui::CanConnectSockets`, [Canvas.h](../../Source/UI/Canvas.h#L380)).
@@ -280,13 +280,13 @@ The walk was chosen over "add the link, run the full topological sort and undo o
 
 ### Topological order (Kahn)
 
-[RebuildTopologicalOrder](../../Source/Graph/Graph.cpp#L905-L974) does:
+[RebuildTopologicalOrder](../../Source/Graph/Graph.cpp#L941-L1010) does:
 
 1. Compute the in-degree of every node: one pass over the link table, two dependent loads per link.
 2. Put every node with in-degree 0 into a min-heap of slot numbers.
-3. Pop the smallest slot, append it to the order, and decrement the in-degree of the node behind each of its links ([ReleaseSuccessors](../../Source/Graph/Graph.cpp#L877-L903)); a node that reaches 0 is pushed.
+3. Pop the smallest slot, append it to the order, and decrement the in-degree of the node behind each of its links ([ReleaseSuccessors](../../Source/Graph/Graph.cpp#L928-L954)); a node that reaches 0 is pushed.
 4. If fewer nodes came out than exist, the rest sit on or behind a cycle: the result is `CYCLE` with an empty span.
-   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L1965-L1979)).
+   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L2070-L2084)).
 
 Cost: O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with both scratch vectors kept between rebuilds so a rebuild allocates nothing once warm.
 It runs lazily, only when `StructureVersion` differs from the version the cache was built for, so a value edit and every read between structural edits cost nothing.

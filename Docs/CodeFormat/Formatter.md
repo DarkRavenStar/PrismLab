@@ -7,7 +7,7 @@ codeformat is a small, fast formatter for what `clang-format` cannot do.
 It lexes C++ into structure-of-arrays tokens (kind, offset, length, line).
 It annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
 It serves the style rules in `Docs/Style/README.md`, such as `(` placement and trailing commas.
-The clang-format half is described in [Style setup](../Style/Setup.md).
+The clang-format half is described in [Style options](README.md#style-options-of-this-repository).
 
 Contents: [passes](#passes-v1), [build](#build), [usage](#usage), [VS Code](#vs-code), [tests](#tests), [persistent server](#persistent-server---server), [adding a pass](#adding-a-pass), [the layout passes and `.codeformat`](#the-coding-standards-layout-passes-and-codeformat), [limits](#limits).
 
@@ -87,7 +87,7 @@ To format on demand in another project, add a task there that runs `codeformat -
 ```powershell
 build\msvc\Release\codeformat_tests.exe                      # golden in/out pairs, idempotence, truncated-input robustness
 python -I Tests\TestCLI.py build\msvc\Release\codeformat.exe   # exit codes, stdin, --lines, -i, clang-format order
-python -I Tests\TestCodeformatPy.py                       # CodeFormat.py format/check results (no binary needed)
+python -IB ..\..\Format.py --selftest                       # shared driver format/check results (no binary needed)
 ctest --preset msvc                                          # golden tests and the benchmark on an empty file
 ```
 
@@ -112,7 +112,7 @@ A header it cannot read is answered with `E` and ends the process.
 `F` formats a whole text once.
 `O` / `C` / `G` open a document, apply a byte-offset edit and return the edits for a line range.
 Only the damaged tokens are re-lexed, and the file is not annotated.
-A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMARKS.md](BENCHMARKS.md).
+A one-line edit in a 238 KB document took about 27 us in process on 2026-11-01 (28 hardware threads, Windows 11, Release build, an earlier commit, not re-measured), see [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Adding a pass
 

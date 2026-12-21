@@ -86,8 +86,10 @@ namespace
 
 	bool EnsureCapacity(render::MSDFTextRenderer& renderer, u32 glyphCount)
 	{
-		if (glyphCount <= renderer.m_GlyphCapacity && !core::IsNullHandle(renderer.m_Vertices) &&
-			!core::IsNullHandle(renderer.m_Indices))
+		const bool hasVertexBuffer = !core::IsNullHandle(renderer.m_Vertices);
+		const bool hasIndexBuffer = !core::IsNullHandle(renderer.m_Indices);
+
+		if (glyphCount <= renderer.m_GlyphCapacity && hasVertexBuffer && hasIndexBuffer)
 		{
 			return true;
 		}
@@ -136,9 +138,15 @@ namespace
 			}
 		);
 
-		const bool areBuffersCreated = !core::IsNullHandle(renderer.m_Vertices) && !core::IsNullHandle(renderer.m_Indices);
+		const bool hasCreatedVertices = !core::IsNullHandle(renderer.m_Vertices);
+		const bool hasCreatedIndices = !core::IsNullHandle(renderer.m_Indices);
+		const bool areBuffersCreated = hasCreatedVertices && hasCreatedIndices;
+		bool areIndicesFilled = false;
 
-		const bool areIndicesFilled = areBuffersCreated && FillQuadIndices(renderer, capacity);
+		if (areBuffersCreated)
+		{
+			areIndicesFilled = FillQuadIndices(renderer, capacity);
+		}
 
 		if (!areIndicesFilled)
 		{
@@ -153,6 +161,52 @@ namespace
 		renderer.m_GlyphCapacity = capacity;
 
 		return true;
+	}
+
+	render::GraphicsPipelineDesc MakeMSDFTextPipelineDesc(
+		const render::MSDFTextRenderer& renderer,
+		render::TextureFormat targetFormat
+	)
+	{
+		render::GraphicsPipelineDesc pipeline;
+		pipeline.m_DebugName = "MSDFText";
+		pipeline.m_VertexShader = renderer.m_VertexShader;
+		pipeline.m_FragmentShader = renderer.m_FragmentShader;
+		pipeline.m_SlotCount = 1;
+		pipeline.m_Slots[0] = { .m_Stride = render::TEXT_VERTEX_STRIDE, .m_IsPerInstance = false };
+		pipeline.m_AttributeCount = 3;
+		pipeline.m_Attributes[0] =
+		{
+			.m_Location = VERTEX_LOCATION_POSITION,
+			.m_Slot = 0,
+			.m_Format = render::VertexFormat::FLOAT2,
+			.m_Offset = offsetof(ui::TextVertex, x),
+		};
+
+		pipeline.m_Attributes[1] =
+		{
+			.m_Location = VERTEX_LOCATION_UV,
+			.m_Slot = 0,
+			.m_Format = render::VertexFormat::FLOAT2,
+			.m_Offset = offsetof(ui::TextVertex, m_U),
+		};
+
+		pipeline.m_Attributes[2] =
+		{
+			.m_Location = VERTEX_LOCATION_COLOR,
+			.m_Slot = 0,
+			.m_Format = render::VertexFormat::UBYTE4_NORM,
+			.m_Offset = offsetof(ui::TextVertex, m_Color),
+		};
+
+		pipeline.m_ColorFormat = targetFormat;
+		pipeline.m_DepthFormat = render::TextureFormat::NONE;
+		pipeline.m_IsDepthTestEnabled = false;
+		pipeline.m_IsDepthWriteEnabled = false;
+		pipeline.m_IsBackFaceCullingEnabled = false;
+		pipeline.m_IsBlendEnabled = true;
+
+		return pipeline;
 	}
 } // namespace
 
@@ -172,8 +226,10 @@ namespace render
 		renderer.m_VertexShader = LoadShader(device, shaderDirectory, "VSMSDFText", render::ShaderStage::VERTEX, 1, 0);
 		renderer.m_FragmentShader = LoadShader(device, shaderDirectory, "PSMSDFText", render::ShaderStage::FRAGMENT, 1, 1);
 
-		if (core::IsNullHandle(renderer.m_VertexShader) ||
-			core::IsNullHandle(renderer.m_FragmentShader))
+		const bool hasVertexShader = !core::IsNullHandle(renderer.m_VertexShader);
+		const bool hasFragmentShader = !core::IsNullHandle(renderer.m_FragmentShader);
+
+		if (!hasVertexShader || !hasFragmentShader)
 		{
 			CORE_LOG_ERROR("render: MSDF text shaders not found in '%s'", shaderDirectory);
 			DestroyMSDFTextRenderer(renderer);
@@ -181,43 +237,7 @@ namespace render
 			return false;
 		}
 
-		GraphicsPipelineDesc pipeline;
-		pipeline.m_DebugName = "MSDFText";
-		pipeline.m_VertexShader = renderer.m_VertexShader;
-		pipeline.m_FragmentShader = renderer.m_FragmentShader;
-		pipeline.m_SlotCount = 1;
-		pipeline.m_Slots[0] = { .m_Stride = render::TEXT_VERTEX_STRIDE, .m_IsPerInstance = false };
-		pipeline.m_AttributeCount = 3;
-		pipeline.m_Attributes[0] =
-		{
-			.m_Location = VERTEX_LOCATION_POSITION,
-			.m_Slot = 0,
-			.m_Format = VertexFormat::FLOAT2,
-			.m_Offset = offsetof(ui::TextVertex, x),
-		};
-
-		pipeline.m_Attributes[1] =
-		{
-			.m_Location = VERTEX_LOCATION_UV,
-			.m_Slot = 0,
-			.m_Format = VertexFormat::FLOAT2,
-			.m_Offset = offsetof(ui::TextVertex, m_U),
-		};
-
-		pipeline.m_Attributes[2] =
-		{
-			.m_Location = VERTEX_LOCATION_COLOR,
-			.m_Slot = 0,
-			.m_Format = VertexFormat::UBYTE4_NORM,
-			.m_Offset = offsetof(ui::TextVertex, m_Color),
-		};
-
-		pipeline.m_ColorFormat = targetFormat;
-		pipeline.m_DepthFormat = TextureFormat::NONE;
-		pipeline.m_IsDepthTestEnabled = false;
-		pipeline.m_IsDepthWriteEnabled = false;
-		pipeline.m_IsBackFaceCullingEnabled = false;
-		pipeline.m_IsBlendEnabled = true;
+		const GraphicsPipelineDesc pipeline = MakeMSDFTextPipelineDesc(renderer, targetFormat);
 		renderer.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		renderer.m_AtlasTexture = CreateTexture
 		(

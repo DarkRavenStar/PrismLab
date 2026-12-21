@@ -140,7 +140,8 @@ namespace
 			std::wstring text(entry, length);
 
 			// an empty "PATH=" is the PATH entry too
-			const bool isPathEntry = length >= 5 && _wcsnicmp(entry, L"PATH=", 5) == 0;
+			const bool isPathPrefix = _wcsnicmp(entry, L"PATH=", 5) == 0;
+			const bool isPathEntry = length >= 5 && isPathPrefix;
 
 			if (!isPathWritten && isPathEntry)
 			{
@@ -377,18 +378,21 @@ namespace
 		}
 
 		std::error_code ec;
+		const bool isParentEmpty = parent.empty();
 
-		if (!parent.empty())
+		if (!isParentEmpty)
 		{
 			fs::create_directories(parent, ec);
 		}
 
-		if (parent.empty() || ec)
+		if (isParentEmpty || ec)
 		{
 			// mkdtemp keeps the new folder private even in a shared temp folder
 			parent = fs::temp_directory_path(ec);
 
-			const bool isTempUnavailable = static_cast<bool>(ec) || parent.empty();
+			const bool hasTempError = static_cast<bool>(ec);
+			const bool isTempParentEmpty = parent.empty();
+			const bool isTempUnavailable = hasTempError || isTempParentEmpty;
 
 			if (isTempUnavailable)
 			{
@@ -585,31 +589,42 @@ namespace
 		if (!processResult.m_HasStarted)
 		{
 			outcome.m_Message = "cannot start " + dxcPath;
+
+			return;
 		}
-		else if (processResult.m_ExitCode == 0 && !processResult.m_WasCanceled &&
-				 platform::TryReadWholeFile(PlatformPath(files.m_Output).c_str(), text))
+
+		const bool isCleanExit = processResult.m_ExitCode == 0 && !processResult.m_WasCanceled;
+		bool isOutputRead = false;
+
+		if (isCleanExit)
+		{
+			isOutputRead = platform::TryReadWholeFile(PlatformPath(files.m_Output).c_str(), text);
+		}
+
+		if (isOutputRead)
 		{
 			outcome.m_Blob.assign(text.begin(), text.end());
 			outcome.m_IsOk = true;
+
+			return;
 		}
-		else
+
+		// A missing log leaves the message empty; the fallback text below covers that.
+		static_cast<void>(platform::TryReadWholeFile(PlatformPath(files.m_ErrorLog).c_str(), outcome.m_Message));
+
+		if (outcome.m_Message.empty())
 		{
-			// A missing log leaves the message empty; the fallback text below covers that.
-			static_cast<void>(platform::TryReadWholeFile(PlatformPath(files.m_ErrorLog).c_str(), outcome.m_Message));
+			outcome.m_Message = "dxc exited with code " + std::to_string(processResult.m_ExitCode);
+		}
 
-			if (outcome.m_Message.empty())
-			{
-				outcome.m_Message = "dxc exited with code " + std::to_string(processResult.m_ExitCode);
-			}
+		std::string consoleText;
+		const bool isConsoleRead = platform::TryReadWholeFile(PlatformPath(files.m_ConsoleLog).c_str(), consoleText);
+		const bool hasConsoleText = !consoleText.empty();
 
-			std::string consoleText;
-
-			if (platform::TryReadWholeFile(PlatformPath(files.m_ConsoleLog).c_str(), consoleText) &&
-				!consoleText.empty())
-			{
-				// what DXC printed (file errors go here, not to -Fe)
-				outcome.m_Message += "\n" + consoleText;
-			}
+		if (isConsoleRead && hasConsoleText)
+		{
+			// what DXC printed (file errors go here, not to -Fe)
+			outcome.m_Message += "\n" + consoleText;
 		}
 	}
 
@@ -750,16 +765,18 @@ namespace
 
 		CompileOutcome outcome;
 		const auto compileStart = CompileClock::now();
+		const bool isDXCMissing = service.m_DXCPath.empty();
+		const bool isGlslangBuilt = material::IsGlslangBuilt();
 
 		if (service.m_Library)
 		{
 			CompileInProcess(service, job, outcome, compileStart);
 		}
-		else if (service.m_DXCPath.empty() && request.m_Target == material::ShaderTarget::SPIRV && material::IsGlslangBuilt())
+		else if (isDXCMissing && request.m_Target == material::ShaderTarget::SPIRV && isGlslangBuilt)
 		{
 			CompileWithGlslangStep(job, outcome, compileStart);
 		}
-		else if (service.m_DXCPath.empty())
+		else if (isDXCMissing)
 		{
 			outcome.m_Message = service.m_PackagedReader != nullptr
 				? "Preview shader is not packaged.\nDXC is unavailable on this device."
@@ -779,7 +796,8 @@ namespace
 		}
 
 		// only the child-process path writes files; the in-process and glslang paths and the early failures write none
-		const bool hasUsedFiles = !service.m_Library && !service.m_DXCPath.empty() && !service.m_WorkDirectory.empty();
+		const bool hasWorkDirectory = !service.m_WorkDirectory.empty();
+		const bool hasUsedFiles = !service.m_Library && !isDXCMissing && hasWorkDirectory;
 
 		if (hasUsedFiles)
 		{
@@ -863,6 +881,40 @@ namespace
 
 		return std::to_string(bytes.size()) + ":" + Hex(core::HashBytes64(bytes.data(), bytes.size()));
 	}
+
+	// The dxc inside the SDK's Bin or bin folder, or "" when it is in neither.
+	std::string FindDXCInSDK(const std::string& sdk, const char* exe)
+	{
+		for (const char* bin : { "Bin", "bin" })
+		{
+			const fs::path candidate = PathFromUTF8(sdk) / bin / exe;
+
+			if (IsFile(candidate))
+			{
+				return UTF8Generic(candidate);
+			}
+		}
+
+		return "";
+	}
+
+	// The dxc inside one PATH entry, the text of `path` from `begin` to `end`, or "" for an empty entry or no dxc.
+	std::string FindDXCInPathEntry(const std::string& path, size_t begin, size_t end, const char* exe)
+	{
+		if (end <= begin)
+		{
+			return "";
+		}
+
+		const fs::path candidate = PathFromUTF8(path.substr(begin, end - begin)) / exe;
+
+		if (!IsFile(candidate))
+		{
+			return "";
+		}
+
+		return UTF8Generic(candidate);
+	}
 } // namespace
 
 namespace material
@@ -939,14 +991,11 @@ namespace material
 
 		if (const std::string sdk = EnvironmentVariable("VULKAN_SDK"); !sdk.empty())
 		{
-			for (const char* bin : { "Bin", "bin" })
-			{
-				const fs::path candidate = PathFromUTF8(sdk) / bin / exe;
+			const std::string sdkDXC = FindDXCInSDK(sdk, exe);
 
-				if (IsFile(candidate))
-				{
-					return UTF8Generic(candidate);
-				}
+			if (!sdkDXC.empty())
+			{
+				return sdkDXC;
 			}
 		}
 
@@ -962,14 +1011,11 @@ namespace material
 				end = path.size();
 			}
 
-			if (end > begin)
-			{
-				const fs::path candidate = PathFromUTF8(path.substr(begin, end - begin)) / exe;
+			const std::string entryDXC = FindDXCInPathEntry(path, begin, end, exe);
 
-				if (IsFile(candidate))
-				{
-					return UTF8Generic(candidate);
-				}
+			if (!entryDXC.empty())
+			{
+				return entryDXC;
 			}
 
 			begin = end + 1;
@@ -989,7 +1035,9 @@ namespace material
 		service->m_Jobs = jobSystem;
 		service->m_DXCPath = desc.m_DXCPath.empty() ? FindDXC() : desc.m_DXCPath;
 
-		if (desc.m_UseInProcessCompiler && !service->m_DXCPath.empty())
+		const bool hasDXCPath = !service->m_DXCPath.empty();
+
+		if (desc.m_UseInProcessCompiler && hasDXCPath)
 		{
 			service->m_Library = DXCLibraryLoad(service->m_DXCPath, desc.m_DxilFolder, &service->m_LibraryError);
 		}
@@ -1025,7 +1073,9 @@ namespace material
 			// %TEMP% is per user
 			const fs::path tempFolder = fs::temp_directory_path(ec);
 
-			const bool isTempAvailable = !ec && !tempFolder.empty();
+			const bool hasTempError = static_cast<bool>(ec);
+			const bool isTempFolderEmpty = tempFolder.empty();
+			const bool isTempAvailable = !hasTempError && !isTempFolderEmpty;
 
 			if (isTempAvailable)
 			{
@@ -1075,7 +1125,9 @@ namespace material
 
 		DXCLibraryUnload(service->m_Library);
 
-		if (service->m_OwnsWorkDirectory && !service->m_WorkDirectory.empty())
+		const bool hasWorkDirectory = !service->m_WorkDirectory.empty();
+
+		if (service->m_OwnsWorkDirectory && hasWorkDirectory)
 		{
 			std::error_code ec;
 			fs::remove_all(service->m_WorkDirectory, ec);
@@ -1145,10 +1197,13 @@ namespace material
 		hash = core::HashBytes64(&isInProcess, 1, hash);
 
 		// Version the fallback separately from DXC and from older empty-DXC cache keys.
-		if (service.m_DXCPath.empty() && r.m_Target == material::ShaderTarget::SPIRV && material::IsGlslangBuilt())
+		const bool isDXCMissing = service.m_DXCPath.empty();
+		const bool isGlslangBuilt = material::IsGlslangBuilt();
+
+		if (isDXCMissing && r.m_Target == material::ShaderTarget::SPIRV && isGlslangBuilt)
 		{
-			constexpr char identity[] = "glslang-15.4.0-vulkan1.1-combined-v1";
-			hash = core::HashBytes64(identity, sizeof(identity) - 1, hash);
+			static const std::string identity = material::GlslangVersionText() + "-vulkan1.1-combined-v1";
+			hash = core::HashBytes64(identity.data(), identity.size(), hash);
 		}
 
 		const u8 target = static_cast<u8>(r.m_Target);
@@ -1170,8 +1225,8 @@ namespace material
 		service.m_PackagedReader = reader;
 	}
 
-	// Looks for a ready blob outside the result table: a packaged one wins, else the disk copy unless the memory cache
-	// already has the hash. Null when there is nothing to publish. `isPackaged` tells which kind was found.
+	// Called after a memory-cache miss: a packaged blob wins, else the disk copy.
+	// Null when there is nothing to publish. `isPackaged` tells which kind was found.
 	static SharedBlob LoadReusableBlob(
 		material::ShaderService& service,
 		const material::ShaderRequest& request,
@@ -1183,10 +1238,14 @@ namespace material
 		std::vector<u8> packagedData;
 		std::vector<u8> packagedBlob;
 
-		if (service.m_PackagedReader != nullptr &&
-			service.m_PackagedReader(PortableShaderCacheName(request).c_str(), packagedData))
+		if (service.m_PackagedReader != nullptr)
 		{
-			DecodePortableShader(request, packagedData, packagedBlob);
+			const bool isPackagedRead = service.m_PackagedReader(PortableShaderCacheName(request).c_str(), packagedData);
+
+			if (isPackagedRead)
+			{
+				DecodePortableShader(request, packagedData, packagedBlob);
+			}
 		}
 
 		isPackaged = !packagedBlob.empty();
@@ -1196,32 +1255,35 @@ namespace material
 
 		// The memory cache is checked under the lock; the disk read and the decompression run unlocked, and the result is
 		// published only if no other thread cached the same hash meanwhile.
-		SharedBlob fresh;
-
-		if (!packagedBlob.empty())
+		if (isPackaged)
 		{
-			fresh = std::make_shared<const std::vector<u8>>(std::move(packagedBlob));
-		}
-		else
-		{
-			bool isInMemory = false;
-			{
-				std::lock_guard<std::mutex> lock(service.m_Mutex);
-				isInMemory = service.m_MemoryCache.Contains(hash);
-			}
-			if (!isInMemory && !diskPath.empty() && platform::TryReadWholeFile(PlatformPath(diskPath).c_str(), diskBlob))
-			{
-				// A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
-				std::vector<u8> plain;
-
-				if (compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain) == compress::Status::OK)
-				{
-					fresh = std::make_shared<const std::vector<u8>>(std::move(plain));
-				}
-			}
+			return std::make_shared<const std::vector<u8>>(std::move(packagedBlob));
 		}
 
-		return fresh;
+		const bool hasDiskPath = !diskPath.empty();
+
+		if (!hasDiskPath)
+		{
+			return SharedBlob();
+		}
+
+		const bool isDiskRead = platform::TryReadWholeFile(PlatformPath(diskPath).c_str(), diskBlob);
+
+		if (!isDiskRead)
+		{
+			return SharedBlob();
+		}
+
+		// A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
+		std::vector<u8> plain;
+		const compress::Status status = compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain);
+
+		if (status != compress::Status::OK)
+		{
+			return SharedBlob();
+		}
+
+		return std::make_shared<const std::vector<u8>>(std::move(plain));
 	}
 
 	// Publishes `fresh`, supersedes the previous request of the key and fills the slot. Returns the job to run, or null
@@ -1295,14 +1357,22 @@ namespace material
 	{
 		const u64 hash = ShaderHash(service, request);
 		u64 ticket = 0;
+		bool isInMemory = false;
 		{
 			// Before the disk read, so the order of the tickets is the order of the calls.
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
 			ticket = service.m_NextTicket++;
+			isInMemory = service.m_MemoryCache.Contains(hash);
 		}
 
 		bool isPackaged = false;
-		SharedBlob fresh = LoadReusableBlob(service, request, hash, isPackaged);
+		SharedBlob fresh;
+
+		if (!isInMemory)
+		{
+			fresh = LoadReusableBlob(service, request, hash, isPackaged);
+		}
+
 		CompileJob* job = BeginCompileJob(service, request, hash, std::move(fresh), isPackaged, ticket);
 
 		if (job == nullptr)

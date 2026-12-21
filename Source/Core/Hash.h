@@ -79,7 +79,7 @@ namespace core
 		return Fnv1a32(std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)), seed);
 	}
 
-	inline u64 Fnv1a64(const void* data, u64 size, u64 seed = FNV1A_64_OFFSET_BASIS)
+	inline u64 Fnv1a64Bytes(const void* data, u64 size, u64 seed = FNV1A_64_OFFSET_BASIS)
 	{
 		return Fnv1a64(std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)), seed);
 	}

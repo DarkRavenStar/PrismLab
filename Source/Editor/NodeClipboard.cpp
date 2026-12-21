@@ -101,6 +101,17 @@ namespace
 		return inserted;
 	}
 
+	// True for the first element of an array; for the others, true when a comma is read.
+	bool ReadElementSeparator(reflect::JSONReader& reader, bool isFirstElement)
+	{
+		if (isFirstElement)
+		{
+			return true;
+		}
+
+		return reflect::ExpectJSONCharacter(reader, ',');
+	}
+
 	// Reads past one array and gives the number of its elements; false when there is no whole array.
 	bool CountJSONElements(reflect::JSONReader& reader, std::size_t& elementCount)
 	{
@@ -113,9 +124,16 @@ namespace
 
 		while (!reflect::PeekJSONCharacter(reader, ']'))
 		{
-			const bool isSeparated = elementCount == 0 || reflect::ExpectJSONCharacter(reader, ',');
+			const bool isSeparated = ReadElementSeparator(reader, elementCount == 0);
 
-			if (!isSeparated || !reflect::SkipJSONValue(reader))
+			if (!isSeparated)
+			{
+				return false;
+			}
+
+			const bool isSkipped = reflect::SkipJSONValue(reader);
+
+			if (!isSkipped)
 			{
 				return false;
 			}
@@ -124,6 +142,20 @@ namespace
 		}
 
 		return reflect::ExpectJSONCharacter(reader, ']');
+	}
+
+	// True when the array the reader is at holds exactly one number per element of DocumentValue::m_Value.
+	bool HasWholeNumberList(reflect::JSONReader& reader)
+	{
+		std::size_t elementCount = 0;
+		const bool isCounted = CountJSONElements(reader, elementCount);
+
+		if (!isCounted)
+		{
+			return false;
+		}
+
+		return elementCount == std::size(editor::DocumentValue{}.m_Value);
 	}
 
 	// True when the DocumentValue object the reader is at holds m_Value with exactly one number per element of the field.
@@ -144,28 +176,48 @@ namespace
 				return false;
 			}
 
-			if (key != "m_Value")
-			{
-				if (!reflect::SkipJSONValue(reader))
-				{
-					return false;
-				}
+			const bool isValueMember = key == "m_Value";
+			const bool isMemberRead = isValueMember ? HasWholeNumberList(reader) : reflect::SkipJSONValue(reader);
 
-				continue;
-			}
-
-			std::size_t elementCount = 0;
-
-			if (!CountJSONElements(reader, elementCount) ||
-				elementCount != std::size(editor::DocumentValue{}.m_Value))
+			if (!isMemberRead)
 			{
 				return false;
 			}
 
-			hasValue = true;
+			hasValue = hasValue || isValueMember;
 		}
 
 		return hasValue && reader.m_Error == nullptr;
+	}
+
+	// True when the reader is at an array of DocumentValue objects that each list all their numbers; reads past the array.
+	bool HasWholeValueList(reflect::JSONReader& reader)
+	{
+		const bool isListOpen = reflect::ExpectJSONCharacter(reader, '[');
+
+		if (!isListOpen)
+		{
+			return false;
+		}
+
+		for (bool isFirstValue = true; !reflect::PeekJSONCharacter(reader, ']'); isFirstValue = false)
+		{
+			const bool isSeparated = ReadElementSeparator(reader, isFirstValue);
+
+			if (!isSeparated)
+			{
+				return false;
+			}
+
+			const bool isWhole = HasWholeValue(reader);
+
+			if (!isWhole)
+			{
+				return false;
+			}
+		}
+
+		return reflect::ExpectJSONCharacter(reader, ']');
 	}
 
 	// True when every value of `text`, a text that ReadDocumentText accepts, lists all its numbers. The reflection reader
@@ -190,32 +242,10 @@ namespace
 				return false;
 			}
 
-			if (key != "m_Values")
-			{
-				if (!reflect::SkipJSONValue(reader))
-				{
-					return false;
-				}
+			const bool isValuesMember = key == "m_Values";
+			const bool isMemberRead = isValuesMember ? HasWholeValueList(reader) : reflect::SkipJSONValue(reader);
 
-				continue;
-			}
-
-			if (!reflect::ExpectJSONCharacter(reader, '['))
-			{
-				return false;
-			}
-
-			for (bool isFirstValue = true; !reflect::PeekJSONCharacter(reader, ']'); isFirstValue = false)
-			{
-				const bool isSeparated = isFirstValue || reflect::ExpectJSONCharacter(reader, ',');
-
-				if (!isSeparated || !HasWholeValue(reader))
-				{
-					return false;
-				}
-			}
-
-			if (!reflect::ExpectJSONCharacter(reader, ']'))
+			if (!isMemberRead)
 			{
 				return false;
 			}
@@ -238,10 +268,14 @@ namespace
 		for (const editor::DocumentNode& node : file.m_Nodes)
 		{
 			// Written so that a NaN fails the test too.
-			const bool isNear = std::fabs(node.m_Position[0]) <= editor::MAXIMUM_CLIPBOARD_COORDINATE &&
-				std::fabs(node.m_Position[1]) <= editor::MAXIMUM_CLIPBOARD_COORDINATE;
+			const f32 distanceX = std::fabs(node.m_Position[0]);
+			const f32 distanceY = std::fabs(node.m_Position[1]);
+			const bool isNear =
+				distanceX <= editor::MAXIMUM_CLIPBOARD_COORDINATE &&
+				distanceY <= editor::MAXIMUM_CLIPBOARD_COORDINATE;
+			const bool isWidthFinite = std::isfinite(node.m_Settings.m_Width);
 
-			if (!isNear || !std::isfinite(node.m_Settings.m_Width))
+			if (!isNear || !isWidthFinite)
 			{
 				return "a node has a position or width that is out of range";
 			}
@@ -273,12 +307,13 @@ namespace
 				return "a value names a node that does not exist";
 			}
 
-			for (f32 number : value.m_Value)
+			const auto isFinite = [](f32 number) { return std::isfinite(number); };
+
+			const bool isEveryNumberFinite = std::ranges::all_of(value.m_Value, isFinite);
+
+			if (!isEveryNumberFinite)
 			{
-				if (!std::isfinite(number))
-				{
-					return "a value is not a finite number";
-				}
+				return "a value is not a finite number";
 			}
 		}
 
@@ -296,6 +331,54 @@ namespace
 		}
 
 		return ui::INVALID_INDEX;
+	}
+
+	// Records the input sockets of the copied node `copy` (a row of `view`) and, unless it is a reroute, their values.
+	void CopyInputs(
+		editor::DocumentFile& file,
+		std::vector<CopiedSocket>& copiedSockets,
+		const ui::GraphView& view,
+		const ui::NodeRow& row,
+		bool isReroute,
+		u32 copy
+	)
+	{
+		const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
+
+		for (u32 input = 0; input < row.m_InputCount; ++input)
+		{
+			copiedSockets[firstInput + input] =
+			{
+				.m_Node = copy,
+				.m_Position = input,
+				.m_IsOutput = false,
+			};
+
+			if (!isReroute)
+			{
+				file.m_Values.push_back(EncodeValue(copy, input, view.m_Sockets[firstInput + input]));
+			}
+		}
+	}
+
+	// Adds `type` to `skippedTypes` when it is not listed yet.
+	void AddSkippedType(std::vector<std::string>& skippedTypes, const std::string& type)
+	{
+		if (std::ranges::find(skippedTypes, type) == skippedTypes.end())
+		{
+			skippedTypes.push_back(type);
+		}
+	}
+
+	// Sets the socket type of a reroute from the number a clipboard text holds; a number out of range changes nothing.
+	void SetRerouteType(editor::InsertedNode& node, f32 socketType)
+	{
+		const bool isInRange = socketType >= 0.0f && socketType < static_cast<f32>(ui::SocketType::COUNT);
+
+		if (isInRange)
+		{
+			node.m_RerouteType = static_cast<ui::SocketType>(static_cast<u8>(socketType));
+		}
 	}
 
 	// Puts the selected nodes on the clipboard. False, with a log line naming `operation` and the clipboard unchanged,
@@ -451,8 +534,9 @@ namespace editor
 			const u32 typeIndex = document.NodeTypeIndex(node);
 			const u32 socketCount = static_cast<u32>(row.m_OutputCount) + row.m_InputCount;
 			const bool hasType = isReroute ? socketCount > 0 : typeIndex < nodeTypes.size();
+			const std::size_t viewSocketCount = view.m_Sockets.size();
 
-			if (!hasType || row.m_FirstSocket + socketCount > view.m_Sockets.size())
+			if (!hasType || row.m_FirstSocket + socketCount > viewSocketCount)
 			{
 				continue;
 			}
@@ -474,22 +558,7 @@ namespace editor
 				};
 			}
 
-			const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
-
-			for (u32 input = 0; input < row.m_InputCount; ++input)
-			{
-				copiedSockets[firstInput + input] =
-				{
-					.m_Node = copy,
-					.m_Position = input,
-					.m_IsOutput = false,
-				};
-
-				if (!isReroute)
-				{
-					file.m_Values.push_back(EncodeValue(copy, input, view.m_Sockets[firstInput + input]));
-				}
-			}
+			CopyInputs(file, copiedSockets, view, row, isReroute, copy);
 
 			if (isReroute)
 			{
@@ -503,10 +572,12 @@ namespace editor
 			}
 		}
 
+		const std::size_t copiedSocketCount = copiedSockets.size();
+
 		for (const ui::LinkRow& link : view.m_Links)
 		{
-			if (link.m_FromSocket >= copiedSockets.size() ||
-				link.m_ToSocket >= copiedSockets.size())
+			if (link.m_FromSocket >= copiedSocketCount ||
+				link.m_ToSocket >= copiedSocketCount)
 			{
 				continue;
 			}
@@ -602,6 +673,7 @@ namespace editor
 		NodeInsertion insertion;
 		// Per node of the file: its index among the nodes to insert, or ui::INVALID_INDEX.
 		std::vector<u32> insertedNodes(file.m_Nodes.size(), ui::INVALID_INDEX);
+		const std::size_t insertedNodeCount = insertedNodes.size();
 
 		for (u32 i = 0; i < file.m_Nodes.size(); ++i)
 		{
@@ -613,10 +685,7 @@ namespace editor
 
 			if (!isKnown)
 			{
-				if (std::ranges::find(skippedTypes, saved.m_Type) == skippedTypes.end())
-				{
-					skippedTypes.push_back(saved.m_Type);
-				}
+				AddSkippedType(skippedTypes, saved.m_Type);
 
 				continue;
 			}
@@ -631,22 +700,23 @@ namespace editor
 
 		for (const DocumentValue& value : file.m_Values)
 		{
-			if (value.m_Node >= insertedNodes.size() ||
-				insertedNodes[value.m_Node] == ui::INVALID_INDEX)
+			if (value.m_Node >= insertedNodeCount)
 			{
 				continue;
 			}
 
-			InsertedNode& node = insertion.m_Nodes[insertedNodes[value.m_Node]];
+			const u32 insertedIndex = insertedNodes[value.m_Node];
+
+			if (insertedIndex == ui::INVALID_INDEX)
+			{
+				continue;
+			}
+
+			InsertedNode& node = insertion.m_Nodes[insertedIndex];
 
 			if (node.m_IsReroute)
 			{
-				const f32 socketType = value.m_Value[0];
-
-				if (socketType >= 0.0f && socketType < static_cast<f32>(ui::SocketType::COUNT))
-				{
-					node.m_RerouteType = static_cast<ui::SocketType>(static_cast<u8>(socketType));
-				}
+				SetRerouteType(node, value.m_Value[0]);
 
 				continue;
 			}
@@ -656,14 +726,14 @@ namespace editor
 			if (value.m_Input < nodeType.m_Inputs.size())
 			{
 				InsertedValue inserted = DecodeValue(value, nodeType.m_Inputs[value.m_Input]);
-				inserted.m_Node = insertedNodes[value.m_Node];
+				inserted.m_Node = insertedIndex;
 				insertion.m_Values.push_back(inserted);
 			}
 		}
 
 		for (const DocumentLink& link : file.m_Links)
 		{
-			if (link.m_FromNode >= insertedNodes.size() || link.m_ToNode >= insertedNodes.size())
+			if (link.m_FromNode >= insertedNodeCount || link.m_ToNode >= insertedNodeCount)
 			{
 				continue;
 			}

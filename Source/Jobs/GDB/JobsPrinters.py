@@ -58,8 +58,8 @@ class JobQueuePrinter:
         if int(self.value["m_Slots"]) == 0 and int(self.value["m_Ring"]) == 0:
             return "(no ring)"
         first, end, is_chase_lev = self._range()
-        kind = "Chase-Lev" if is_chase_lev else "spin-locked"
-        return "%s  %d jobs  [%d, %d)" % (kind, end - first, first, end)
+        queue_type = "Chase-Lev" if is_chase_lev else "spin-locked"
+        return "%s  %d jobs  [%d, %d)" % (queue_type, end - first, first, end)
 
     def children(self):
         if int(self.value["m_Slots"]) == 0 and int(self.value["m_Ring"]) == 0:

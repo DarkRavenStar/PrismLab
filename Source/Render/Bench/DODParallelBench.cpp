@@ -274,6 +274,7 @@ int main(int argc, char** argv)
 	std::vector<render::DrawItem> referenceSorted;
 	std::vector<render::DrawItem> items;
 	std::vector<render::DrawItem> scratchItems;
+	std::vector<u32> histogram;
 	render::DrawList stream;
 	render::InstanceTable builtTable;
 	const f64 buildSerialMs = BestOf
@@ -320,7 +321,7 @@ int main(int argc, char** argv)
 		},
 		[&]()
 		{
-			render::SortDrawItems(items, scratchItems);
+			render::SortDrawItems(items, scratchItems, histogram);
 		}
 	);
 

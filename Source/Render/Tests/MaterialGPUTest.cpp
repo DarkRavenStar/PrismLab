@@ -2067,7 +2067,7 @@ namespace
 				render::ExecuteFrameGraph(graph, pool, gpuPool, device, render::RenderContext{});
 
 			std::vector<u8> pixels;
-			const bool submitted = render::EndFrame(device, result.m_ReadbackTexture, &pixels);
+			const bool submitted = render::FinishFrameGraph(device, result, &pixels);
 			Check(context, result.m_Ok && submitted && executedPassCount == 4, "four render passes recorded and submitted");
 
 			Check

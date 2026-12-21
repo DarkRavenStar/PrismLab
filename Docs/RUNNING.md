@@ -14,7 +14,7 @@ The examples use the `msvc` Debug build.
 Replace the folder with the one of your preset (see [BUILDING.md](BUILDING.md#what-a-build-produces)).
 `prismlab_editor` and `prismlab_cli` print their flags with `--help`.
 The flags of `prismlab_render` are in the [table below](#prismlab_render).
-Every key and gesture of the editor is listed in [SHORTCUTS.md](SHORTCUTS.md).
+The keys and gestures of the editor are listed in [EDITOR_FEATURES.md](EDITOR_FEATURES.md#keyboard-shortcuts-and-mouse-gestures).
 
 ## Contents
 

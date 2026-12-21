@@ -17,7 +17,10 @@ namespace core
 	{
 		const auto place = std::lower_bound(slots.begin(), slots.end(), slot);
 
-		if (place == slots.end() || *place != slot)
+		const auto listEnd = slots.end();
+		const bool isListed = place != listEnd && *place == slot;
+
+		if (!isListed)
 		{
 			slots.insert(place, slot);
 		}
@@ -28,7 +31,10 @@ namespace core
 	{
 		const auto place = std::lower_bound(slots.begin(), slots.end(), slot);
 
-		if (place != slots.end() && *place == slot)
+		const auto listEnd = slots.end();
+		const bool isListed = place != listEnd && *place == slot;
+
+		if (isListed)
 		{
 			slots.erase(place);
 		}

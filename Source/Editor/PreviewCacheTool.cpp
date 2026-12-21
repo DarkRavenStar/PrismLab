@@ -37,6 +37,66 @@ namespace
 
 		return isStored;
 	}
+
+	// Compiles and stores the vertex and pixel shader of preview scene `scene`; false, with a message, when one fails.
+	bool StorePreviewScene(material::ShaderService& service, const char* cacheDirectory, int scene)
+	{
+		std::unique_ptr<editor::IDocument> document;
+
+		if (scene == 0)
+		{
+			document = editor::MakeMaterialScene("pbr");
+		}
+		else
+		{
+			document = editor::MakeNewMaterialDocument();
+		}
+
+		if (!document)
+		{
+			return false;
+		}
+
+		document->Update();
+		const editor::MaterialResult* result = document->Material();
+
+		if (result == nullptr)
+		{
+			return false;
+		}
+
+		const bool isHlslEmpty = result->m_Hlsl.empty();
+
+		if (!result->m_IsOk || isHlslEmpty)
+		{
+			return false;
+		}
+
+		const char* entries[] = { "VSLit", "MaterialPS" };
+		const char* profiles[] = { "vs_6_0", "ps_6_0" };
+
+		for (u32 part = 0; part < 2; ++part)
+		{
+			material::ShaderRequest request;
+			request.m_Key.m_Part = part;
+			request.m_Hlsl = render::WrapMaterialHLSL(result->m_Hlsl);
+			request.m_EntryPoint = entries[part];
+			request.m_Profile = profiles[part];
+			material::SubmitShader(service, request);
+			material::ShaderResult shader;
+
+			const bool isStored = QueryAndStoreShader(service, cacheDirectory, request, shader);
+
+			if (!isStored)
+			{
+				std::fprintf(stderr, "preview cache: %s: %s\n", entries[part], shader.m_Error.c_str());
+
+				return false;
+			}
+		}
+
+		return true;
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -69,55 +129,7 @@ int main(int argc, char** argv)
 
 	for (int scene = 0; scene < PREVIEW_SCENE_COUNT && ok; ++scene)
 	{
-		std::unique_ptr<editor::IDocument> document;
-
-		if (scene == 0)
-		{
-			document = editor::MakeMaterialScene("pbr");
-		}
-		else
-		{
-			document = editor::MakeNewMaterialDocument();
-		}
-
-		if (!document)
-		{
-			ok = false;
-			break;
-		}
-
-		document->Update();
-		const editor::MaterialResult* result = document->Material();
-
-		if (result == nullptr || !result->m_IsOk || result->m_Hlsl.empty())
-		{
-			ok = false;
-			break;
-		}
-
-		const char* entries[] = { "VSLit", "MaterialPS" };
-		const char* profiles[] = { "vs_6_0", "ps_6_0" };
-
-		for (u32 part = 0; part < 2; ++part)
-		{
-			material::ShaderRequest request;
-			request.m_Key.m_Part = part;
-			request.m_Hlsl = render::WrapMaterialHLSL(result->m_Hlsl);
-			request.m_EntryPoint = entries[part];
-			request.m_Profile = profiles[part];
-			material::SubmitShader(*service, request);
-			material::ShaderResult shader;
-
-			const bool isStored = QueryAndStoreShader(*service, argv[1], request, shader);
-
-			if (!isStored)
-			{
-				std::fprintf(stderr, "preview cache: %s: %s\n", entries[part], shader.m_Error.c_str());
-
-				ok = false;
-				break;
-			}
-		}
+		ok = StorePreviewScene(*service, argv[1], scene);
 	}
 
 	material::ShaderServiceDestroy(service);

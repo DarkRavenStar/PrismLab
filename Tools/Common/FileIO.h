@@ -65,9 +65,11 @@ namespace toolscommon
 	// Writes `data` into the open file and closes it; false when a byte did not arrive.
 	inline bool WriteAndClose(std::FILE* file, std::string_view data)
 	{
-		const bool isWritten = data.empty() || std::fwrite(data.data(), 1, data.size(), file) == data.size();
+		const std::size_t writtenCount = data.empty() ? 0 : std::fwrite(data.data(), 1, data.size(), file);
+		const bool isWritten = writtenCount == data.size();
+		const bool isClosed = std::fclose(file) == 0;
 
-		return std::fclose(file) == 0 && isWritten;
+		return isClosed && isWritten;
 	}
 
 	// Replaces the file's bytes in one step: they go to a temporary file beside it which is then renamed over it, so a killed
@@ -92,11 +94,18 @@ namespace toolscommon
 		const std::filesystem::file_status status = std::filesystem::status(target, error);
 		const bool isExisting = std::filesystem::exists(status);
 
-		if (isExisting && !std::filesystem::is_regular_file(status))
+		const bool isRegularFile = std::filesystem::is_regular_file(status);
+
+		if (isExisting && !isRegularFile)
 		{
 			std::FILE* device = std::fopen(target.string().c_str(), "wb");
 
-			return device != nullptr && WriteAndClose(device, data);
+			if (device == nullptr)
+			{
+				return false;
+			}
+
+			return WriteAndClose(device, data);
 		}
 
 		if (isExisting)
@@ -149,7 +158,9 @@ namespace toolscommon
 	{
 		std::string old;
 
-		if (ReadFileContents(path, old) && old == data)
+		const bool isOldRead = ReadFileContents(path, old);
+
+		if (isOldRead && old == data)
 		{
 			return 0;
 		}

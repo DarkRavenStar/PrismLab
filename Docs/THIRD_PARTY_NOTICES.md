@@ -30,7 +30,7 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 | bc7enc_rdo (BC7 encoder `bc7enc`, BC4/BC5 encoder `rgbcx`, BC7 decoder `bc7decomp`) | `ThirdParty/bc7enc_rdo` | copy from a local checkout; upstream [richgel999/bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo), submodule commit `e6990bc` (see the notes) | MIT or public domain (your choice) | [ThirdParty/bc7enc_rdo/LICENSE](../ThirdParty/bc7enc_rdo/LICENSE) |
 | astcenc (ASTC encoder and decoder, library sources only) | `ThirdParty/astcenc` | 5.3.0, [ARM-software/astc-encoder commit bf32abd0](https://github.com/ARM-software/astc-encoder/tree/bf32abd05eccaf3042170b2a85cebdf0bfee5873) | Apache-2.0 | [ThirdParty/astcenc/LICENSE.txt](../ThirdParty/astcenc/LICENSE.txt) |
 | libktx (KTX2 reader; no Basis Universal transcoder) | `ThirdParty/libktx` | 4.4.2, [KhronosGroup/KTX-Software commit 4d6fc70e](https://github.com/KhronosGroup/KTX-Software/tree/4d6fc70eaf62ad0558e63e8d97eb9766118327a6) | Apache-2.0 (dfdutils: see its LICENSE) | [ThirdParty/libktx/LICENSE.md](../ThirdParty/libktx/LICENSE.md), [Apache-2.0.txt](../ThirdParty/libktx/Apache-2.0.txt) |
-| MaterialX (MaterialXCore and MaterialXFormat, with the pugixml 1.9 it carries) | `ThirdParty/materialx` | 1.39.5, [AcademySoftwareFoundation/MaterialX tag v1.39.5, commit 7b64921e](https://github.com/AcademySoftwareFoundation/MaterialX/tree/7b64921ef1d42f2d57871e9d2c43dc11f041f26b) | Apache-2.0 (pugixml: MIT) | [ThirdParty/materialx/LICENSE](../ThirdParty/materialx/LICENSE), [THIRD-PARTY.md](../ThirdParty/materialx/THIRD-PARTY.md) |
+| MaterialX (MaterialXCore and MaterialXFormat, with the pugixml 1.9 it carries) | `ThirdParty/materialx` | [Version pin](../Cmake/MaterialXVersion.cmake), [AcademySoftwareFoundation/MaterialX tag v1.39.5, commit 7b64921e](https://github.com/AcademySoftwareFoundation/MaterialX/tree/7b64921ef1d42f2d57871e9d2c43dc11f041f26b) | Apache-2.0 (pugixml: MIT) | [ThirdParty/materialx/LICENSE](../ThirdParty/materialx/LICENSE), [THIRD-PARTY.md](../ThirdParty/materialx/THIRD-PARTY.md) |
 | Noto Sans | `ThirdParty/fonts` | 2022 | SIL Open Font License 1.1 | [ThirdParty/fonts/OFL.txt](../ThirdParty/fonts/OFL.txt) |
 | Cascadia Code | `ThirdParty/fonts` | see below | SIL Open Font License 1.1 (upstream) | [ThirdParty/fonts/OFL.txt](../ThirdParty/fonts/OFL.txt) |
 
@@ -39,12 +39,12 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 ## Notes
 
 - **DirectX Shader Compiler**: The LLVM-based [DXC project](https://github.com/microsoft/DirectXShaderCompiler) is distributed under the University of Illinois Open Source License; see its [licence](https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT).
-  The Windows editor zip includes `dxcompiler.dll` and `dxil.dll` when the build or the Vulkan SDK has them; the editor falls back to the `dxil.dll` of an installed Windows SDK when the zip has none.
+  The Windows editor zip includes `dxcompiler.dll` and `dxil.dll` when the build or the Vulkan SDK has them; the editor uses the `dxil.dll` of an installed Windows SDK first and the packed one when no SDK copy is found.
   `dxil.dll` comes from the Windows SDK redistributables; its exact distribution terms are **Unverified**.
 - **Tracy (`v0.14.1`)**:
   - Upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), Copyright (c) 2017–2026 Bartosz Taudul
   - Bundles `libbacktrace` (BSD-3-Clause, [LICENSE](../ThirdParty/tracy/public/libbacktrace/LICENSE)) and `rpmalloc` (public domain)
-- **MaterialX (`1.39.5`)**:
+- **MaterialX**:
   - Copyright Contributors to the MaterialX Project
   - Includes `MaterialXCore`, `MaterialXFormat`, `PugiXML`, and `libraries/stdlib/stdlib_defs.mtlx` (no shader-gen or renderer files)
 - **Vulkan Headers & volk**:
@@ -111,4 +111,4 @@ The editor screenshots in `Docs/Screenshots` are captures of PrismLab itself (it
 
 ## Zig stub libraries
 
-`Cmake/Toolchain/ZigStubLibs/` holds three tiny hand-made files (`mincore.lib`, `libmincore.a`, `libmincore.dll.a`, 72 bytes each) that contain no third-party code; see its [README](Build/ZigStubLibs.md).
+`Cmake/Toolchain/ZigStubLibs/` holds three tiny hand-made files (`mincore.lib`, `libmincore.a`, `libmincore.dll.a`, 72 bytes each) that contain no third-party code; see its [README](BUILDING.md#zig-stub-libraries).

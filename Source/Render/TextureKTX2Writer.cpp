@@ -65,11 +65,18 @@ namespace
 
 		for (const render::KTX2KeyValue& pair : keyValues)
 		{
-			ok = ok &&
-				ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value) == KTX_SUCCESS;
+			if (!ok)
+			{
+				continue;
+			}
+
+			const ktx_error_code_e added = ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value);
+			ok = added == KTX_SUCCESS;
 		}
 
-		if (ok && !keyValues.empty())
+		const bool hasKeyValues = !keyValues.empty();
+
+		if (ok && hasKeyValues)
 		{
 			ok = ktxHashList_Serialize(&list, &keyValueBytes, &keyValueData) == KTX_SUCCESS;
 		}
@@ -94,7 +101,9 @@ namespace render
 	{
 		bytes.clear();
 
-		if (levels.empty() || width == 0 || height == 0 || blockBytes == 0)
+		const bool hasNoLevels = levels.empty();
+
+		if (hasNoLevels || width == 0 || height == 0 || blockBytes == 0)
 		{
 			return false;
 		}

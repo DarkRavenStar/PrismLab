@@ -23,7 +23,7 @@ This page is for anyone who wants to know what the project is and how to start i
    a C++20 compiler (MSVC 2022, Clang or GCC), CMake, Ninja, Git, Python 3 and the Vulkan SDK.
    [Docs/BUILDING.md](Docs/BUILDING.md) lists the versions and what each one is for.
 2. Clone the repository with its submodules.
-   Replace `<repository URL>` with the repository address:
+   Use the clone address of this repository (its hosting page shows it once the repository is published) in place of `<repository URL>`:
 
    ```sh
    git clone --recursive <repository URL> prismlab
@@ -54,9 +54,10 @@ If native Vulkan cannot start on the machine, the editor starts again on SDL's d
 
 The fixed renderer shaders are compiled at build time with DXC, from the Vulkan SDK or from the path in `PRISMLAB_DXC`.
 Live material graphs compile with DXC when it is present and with the built-in `glslang` otherwise.
-GPU rendering needs a Vulkan 1.3 or Direct3D 12 GPU.
-Without a shader compiler at build time or a supported GPU, shader compilation and the GPU tests are skipped cleanly and the editor falls back to a CPU preview.
-CMake warns about a missing DXC at configure time, and `Tools/Check.py` reports the skipped GPU tests as SKIP with the reason, so a passing run without DXC is not a GPU result.
+The native Vulkan renderer needs a Vulkan 1.3 GPU; the SDL GPU renderer also runs on Direct3D 12 and on Vulkan 1.2 devices (checked on an Android emulator).
+Without a supported GPU the GPU tests are skipped.
+Without DXC (the Vulkan SDK) at build time the shaders are not compiled, the editor draws a CPU placeholder and the GPU tests are skipped, so a plain configure, build and `ctest` that passes proves nothing about the GPU.
+CMake warns about a missing DXC at configure time, `Tools/Check.py` reports the skipped GPU tests as SKIP with the reason, and `-DPRISMLAB_REQUIRE_DXC=ON` turns the skipped shader step into a build failure.
 [Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu) covers this.
 
 ## Documentation
@@ -67,13 +68,13 @@ The pages most people need:
 - [Building](Docs/BUILDING.md):
   prerequisites, the VS Code route, the command line, each platform, build options.
 - [Running](Docs/RUNNING.md): editor scenes, headless and screenshot modes, `prismlab_render`, `prismlab_cli`, profiling.
-- [Shortcuts](Docs/SHORTCUTS.md):
-  every keyboard shortcut, gesture and command-palette action of the editor.
+- [Shortcuts](Docs/EDITOR_FEATURES.md#keyboard-shortcuts-and-mouse-gestures):
+  the keyboard shortcuts, gestures and command-palette actions of the editor.
 - [Testing](Docs/TESTING.md): `Tools/Check.py`, CTest, GPU tests, golden images, sanitizers, benchmarks.
 - [Troubleshooting](Docs/TROUBLESHOOTING.md): common GPU, shader and toolchain problems.
 - [Architecture](Docs/ARCHITECTURE.md):
   layers, ownership, jobs, reflection, profiling and the frame graph.
-- [Engine layers](Docs/ENGINE_LAYERS.md):
+- [Engine layers](Docs/ARCHITECTURE.md#a-tour-of-the-layers):
   each layer with a small example and links to its module page.
 - [Tools](Docs/TOOLS.md): `Metagen`, `CodeFormat`, the cache-line audit and the check scripts.
 - [Platform status](Docs/PLATFORM_STATUS.md): what has been run on which platform, and how far.
@@ -148,6 +149,13 @@ Presets in `CMakePresets.json`:
 - Mobile: `android-arm64`, `android-x86_64`, `ohos-arm64`, `ohos-x86_64`.
 - macOS and iOS: no preset, not built.
   OpenHarmony: built locally, no CI job ([Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)).
+
+Mobile platforms, in short (commands, levels and numbers are in [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)):
+
+- Android: the editor runs on emulators, and it ran on one Pixel 6 Pro on 2026-12-19 (an older build, started from `adb`, not touched).
+  The current build has not been run on a phone.
+- OpenHarmony: `prismlab_render` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
+- macOS and iOS: never built or run.
 
 Measured facts live on their own pages:
 

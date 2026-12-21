@@ -79,13 +79,13 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The generator
 
-- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2308) runs per file and has no preprocessor and no AST.
+- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2687) runs per file and has no preprocessor and no AST.
   A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2288) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed; templates, base classes and nested tagged types are rejected with a file each in `Tools/Metagen/Tests/Malformed`.
-- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L196) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L226) write one `FieldInfo` row per field and one `TypeInfo` per struct.
+- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L209) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L239) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
-- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L127) writes the compile-time check of comment tags.
-- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L151) is the GPU layout check:
+- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L140) writes the compile-time check of comment tags.
+- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L164) is the GPU layout check:
   for a struct tagged `.Hlsl = true`, metagen writes the matching HLSL struct with constant-buffer packing, and this function emits `static_assert`s for every C++ offset and the total size.
   [`InstanceGPU`](../../Source/Render/RenderTables.h#L299) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
@@ -99,10 +99,10 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 ### The run-time side
 
 - [`FieldInfo`](../../Source/Reflect/Registry.h#L79) and [`TypeInfo`](../../Source/Reflect/Registry.h#L102) are plain structs of data.
-- [`Registry`](../../Source/Reflect/Registry.h#L171) is owned by the application and passed down; there is no global registry.
-- [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L187) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
-- [`FindType`](../../Source/Reflect/Registry.h#L190) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L338) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L528), a function with no ImGui call, so it is tested without a window.
+- [`Registry`](../../Source/Reflect/Registry.h#L172) is owned by the application and passed down; there is no global registry.
+- [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L188) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
+- [`FindType`](../../Source/Reflect/Registry.h#L191) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L339) by C++ type.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L564), a function with no ImGui call, so it is tested without a window.
 - JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L45)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it

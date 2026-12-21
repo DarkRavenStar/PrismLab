@@ -55,6 +55,7 @@ namespace editor
 		bool m_UsesZeroReadback = false;
 		// follows the panel's m_PanelWidth / m_PanelHeight
 		render::PanelRenderSizeTracker m_SizeTracker;
+		render::RefusedRenderSize m_RefusedSize;
 		// the size of the picture in m_Texture and m_Pixels
 		u32 m_Width = MODEL_VIEWER_PICTURE_SIZE;
 		u32 m_Height = MODEL_VIEWER_PICTURE_SIZE;

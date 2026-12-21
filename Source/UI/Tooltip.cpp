@@ -20,7 +20,14 @@ namespace
 		const bool hasText = text != nullptr && text[0] != '\0';
 		const bool hasLastLine = lastLine != nullptr && lastLine[0] != '\0';
 
-		if (!g_AreTooltipsShown || (!hasText && !hasLastLine) || ImGui::GetDragDropPayload() != nullptr)
+		if (!g_AreTooltipsShown || (!hasText && !hasLastLine))
+		{
+			return;
+		}
+
+		const bool hasDragDropPayload = ImGui::GetDragDropPayload() != nullptr;
+
+		if (hasDragDropPayload)
 		{
 			return;
 		}
@@ -28,7 +35,14 @@ namespace
 		// The pointer only: a search field that takes the keyboard focus would otherwise cover its own results.
 		const bool isPointedAt = ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_NoNavOverride);
 
-		if (!isPointedAt || !ImGui::BeginTooltip())
+		if (!isPointedAt)
+		{
+			return;
+		}
+
+		const bool isTooltipOpen = ImGui::BeginTooltip();
+
+		if (!isTooltipOpen)
 		{
 			return;
 		}

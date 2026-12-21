@@ -7,6 +7,19 @@
 
 #include "Core/Log.h"
 
+namespace
+{
+
+	// Packs one face of float RGBA texels (the fourth float is not stored) into one RG11B10F word per texel.
+	void PackSpecularFace(const f32* source, std::vector<u32>& packed)
+	{
+		for (size_t i = 0; i < packed.size(); ++i)
+		{
+			packed[i] = render::PackRg11B10(source[i * 4 + 0], source[i * 4 + 1], source[i * 4 + 2]);
+		}
+	}
+} // namespace
+
 namespace render
 {
 	// Identity is retained if the input is singular or non-finite.
@@ -33,8 +46,10 @@ namespace render
 	// The backdrop cube as half floats; false when it has data but did not create or upload.
 	static bool UploadBackgroundCube(Device& device, const BakedIBL& ibl, EnvironmentTextures& textures)
 	{
-		if (ibl.m_BackgroundSize == 0 ||
-			ibl.m_Background.size() < static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize * ibl.m_BackgroundSize * 4)
+		const size_t neededFloatCount = static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize * ibl.m_BackgroundSize * 4;
+		const size_t backgroundFloatCount = ibl.m_Background.size();
+
+		if (ibl.m_BackgroundSize == 0 || backgroundFloatCount < neededFloatCount)
 		{
 			return true;
 		}
@@ -82,7 +97,9 @@ namespace render
 				isUploaded;
 		}
 
-		return !core::IsNullHandle(textures.m_BackgroundCube) && isUploaded;
+		const bool isBackgroundNull = core::IsNullHandle(textures.m_BackgroundCube);
+
+		return !isBackgroundNull && isUploaded;
 	}
 
 	// Every mip and face of the prefiltered specular cube, packed to RG11B10F.
@@ -103,23 +120,21 @@ namespace render
 			{
 				const f32* source = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip) + faceTexels * 4 * face;
 
-				for (size_t i = 0; i < faceTexels; ++i)
-				{
-					packed[i] = PackRg11B10(source[i * 4 + 0], source[i * 4 + 1], source[i * 4 + 2]);
-				}
+				PackSpecularFace(source, packed);
 
-				isUploaded = UploadToTextureLevel
-							 (
-								 device,
-								 textures.m_SpecularCube,
-								 packed.data(),
-								 static_cast<u32>(packed.size() * sizeof(u32)),
-								 size,
-								 size,
-								 mip,
-								 face
-							 ) &&
-					isUploaded;
+				const bool isFaceUploaded = UploadToTextureLevel
+				(
+					device,
+					textures.m_SpecularCube,
+					packed.data(),
+					static_cast<u32>(packed.size() * sizeof(u32)),
+					size,
+					size,
+					mip,
+					face
+				);
+
+				isUploaded = isFaceUploaded && isUploaded;
 			}
 		}
 

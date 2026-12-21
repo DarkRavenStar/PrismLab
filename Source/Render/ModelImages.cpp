@@ -19,8 +19,15 @@ namespace render
 		const PreparedModelImage* ready
 	)
 	{
-		const bool isReady = ready != nullptr &&
-			(!ready->m_Compressed.m_Levels.empty() || !ready->m_MipChain.m_Levels.empty());
+		bool isReady = false;
+
+		if (ready != nullptr)
+		{
+			const bool hasCompressedLevels = !ready->m_Compressed.m_Levels.empty();
+			const bool hasMipLevels = !ready->m_MipChain.m_Levels.empty();
+			isReady = hasCompressedLevels || hasMipLevels;
+		}
+
 		PreparedModelImage made;
 
 		if (!isReady)
@@ -88,6 +95,20 @@ namespace render
 		CORE_ASSERT(entry.m_Image < models[entry.m_Model]->m_Images.size());
 
 		return models[entry.m_Model]->m_Images[entry.m_Image];
+	}
+
+	// Destroys every live texture of the list and empties it.
+	static void DestroyShowcaseTextures(Device& device, std::vector<TextureHandle>& textures)
+	{
+		for (const TextureHandle texture : textures)
+		{
+			if (!core::IsNullHandle(texture))
+			{
+				DestroyTexture(device, texture);
+			}
+		}
+
+		textures.clear();
 	}
 
 	bool UploadShowcaseTextures(
@@ -160,15 +181,7 @@ namespace render
 
 		if (!isUploaded)
 		{
-			for (const TextureHandle texture : textures)
-			{
-				if (!core::IsNullHandle(texture))
-				{
-					DestroyTexture(device, texture);
-				}
-			}
-
-			textures.clear();
+			DestroyShowcaseTextures(device, textures);
 
 			return false;
 		}
@@ -179,14 +192,16 @@ namespace render
 			return number < heapIndex.size() ? heapIndex[number] : NO_MATERIAL_TEXTURE;
 		};
 
-		for (u32 slot = 0; slot < scene.m_Materials.m_Pool.m_Slots.m_Capacity; ++slot)
+		core::HandlePool<MaterialRecord>& pool = scene.m_Materials.m_Pool;
+
+		for (u32 slot = 0; slot < pool.m_Slots.m_Capacity; ++slot)
 		{
-			if (!core::IsSlotInUse(scene.m_Materials.m_Pool.m_Slots, slot))
+			if (!core::IsSlotInUse(pool.m_Slots, slot))
 			{
 				continue;
 			}
 
-			MaterialRecord& record = scene.m_Materials.m_Pool.m_Items[slot];
+			MaterialRecord& record = pool.m_Items[slot];
 			record.m_BaseColorTexture = mapNumber(record.m_BaseColorTexture);
 			record.m_MetallicRoughnessTexture = mapNumber(record.m_MetallicRoughnessTexture);
 			record.m_NormalTexture = mapNumber(record.m_NormalTexture);

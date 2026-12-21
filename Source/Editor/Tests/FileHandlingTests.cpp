@@ -67,9 +67,9 @@ namespace
 
 			m_Path = "file_handling_tests_" + std::to_string(ticks);
 			std::error_code error;
-			std::filesystem::create_directory(m_Path, error);
+			const bool wasCreated = std::filesystem::create_directory(m_Path, error);
 			// a folder that was not made would show up as unrelated file failures later
-			REQUIRE_MESSAGE(!error, m_Path << ": " << error.message());
+			REQUIRE_MESSAGE((!error && wasCreated), m_Path << ": " << error.message());
 		}
 
 		~TestFolder()

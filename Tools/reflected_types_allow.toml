@@ -32,7 +32,6 @@ allow = [
     "Source/Render/FrameGraph/FrameGraph.h:FrameGraphTextureDesc",
     "Source/Render/FrameGraph/FrameGraph.h:FrameGraphAttachmentDesc",
     "Source/Scene/Scene.h:NodeDesc",
-    "Source/Scene/ModelScene.h:ExtractStats",
     # Nested in a namespace. Counters a study allocator and each job worker keep for their callers, read in code and tests.
     "Source/Core/TrackingAllocator.h:AllocationStats",
     "Source/Jobs/JobSystemTypes.h:JobThreadStats",

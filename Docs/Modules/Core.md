@@ -190,7 +190,7 @@ const VkAllocationCallbacks callbacks = core::MakeVulkanAllocationCallbacks(adap
 These callbacks free without a size, so each block carries a 16-byte header.
 The functions are `AllocateUnsized`, `ReallocateUnsized` and `FreeUnsized`.
 PrismLab code passes sizes, so it has no header cost.
-libktx, basis_universal and astcenc have no runtime allocation callbacks.
+libktx and astcenc are used without allocation callbacks.
 SDL has none either, since its `SDL_SetMemoryFunctions` is process-wide.
 Give these libraries caller-owned buffers where their API allows.
 stb_truetype takes the adaptor in `stbtt_fontinfo::userdata`.
@@ -215,7 +215,7 @@ Without mimalloc in the build the scope uses the C runtime heap and its owners f
 
 The sections above are the calls.
 This one is what they do inside, what each costs, and why the set looks like this.
-Measured times come from [Benchmarks/Core.md](../Benchmarks/Core.md) (Intel Core i7-14700KF, MSVC Release).
+Allocator times come from [Benchmarks/Core.md](../Benchmarks/Core.md) (Intel Core i7-14700KF, MSVC Release, 2026-11-07). The SIMD times come from a Release build with MSVC whose date and machine were not recorded.
 Source: the allocator and `Array` timings in this section are from `Source/Material/Bench/AllocatorModesBench.cpp` (target `prismlab_material_allocator_bench`), recorded in commit 98b6b325.
 
 ### The Allocator interface
@@ -228,7 +228,7 @@ The price is a rule for the caller: it must remember the size it allocated (`cor
 
 ### Arena: a bump pointer
 
-`AllocateFromArenaUninitialized` ([Arena.cpp](../../Source/Core/Arena.cpp#L163)) is five steps:
+`AllocateFromArenaUninitialized` ([Arena.cpp](../../Source/Core/Arena.cpp#L170)) is five steps:
 
 1. Compute the padding that aligns `base + used` up to the requested power-of-two alignment.
 2. Refuse (return `nullptr`) if padding plus size does not fit in the remaining bytes.
@@ -241,7 +241,7 @@ A mark is just the used size, and `RewindArena` stores it back, so freeing any n
 No atomics and no lock: an arena belongs to one thread at a time.
 `Free` of the newest block moves the end back, and `Resize` of the newest block moves it forward in place, which is how an `Array` on an arena grows without copying; any other free is ignored until the next rewind.
 
-A virtual arena ([CreateVirtualArena](../../Source/Core/Arena.cpp#L132)) reserves address space once (for example 1 GiB) and commits it in steps of at least `ARENA_COMMIT_GRANULARITY` (64 KiB).
+A virtual arena ([CreateVirtualArena](../../Source/Core/Arena.cpp#L139)) reserves address space once (for example 1 GiB) and commits it in steps of at least `ARENA_COMMIT_GRANULARITY` (64 KiB).
 The block stays contiguous however far it grows, so a mark stays a plain offset and pointers never move.
 The cost is one operating-system call per 64 KiB of growth, and none for a rewind.
 `DecommitArena` gives back the committed pages above the used size and `keepSize` (64 KiB by default).
@@ -497,7 +497,7 @@ The two differ only for a sphere within rounding of a plane.
 | AVX2 | `__AVX2__` (`-mavx2`, `/arch:AVX2`) | x86-64 PCs; `CullSpheres` also runs 8 spheres per step (needs `__AVX__`) |
 | SSE4.1 | `__SSE4_1__` or `__AVX__` | x86-64; adds the blend instruction for `Select` |
 | SSE2 | any x86-64 target (the baseline) | every 64-bit Windows build without extra flags |
-| NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | Android and HarmonyOS devices, Apple silicon, Windows on ARM |
+| NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | the Android and HarmonyOS builds. The backend ran in the editor on one Android phone; the unit tests have not run on ARM64, and HarmonyOS has never run on a device. Apple silicon and Windows on ARM have no preset and were never built |
 | scalar | everything else, or `-DPRISMLAB_SIMD_FORCE_SCALAR=1` | the fallback; `Math.h` then runs the scalar code |
 
 `Multiply(Mat4, Vec4)` for a single vector is plain code, not SIMD.
@@ -531,7 +531,7 @@ flowchart TD
   The mask goes through `MoveMask` into a bit pattern, and the visible indices are appended without a branch: the index is always written at `outRows[written]` and `written` grows by the keep bit (so `outRows` needs room for `count` entries).
   An optional `passMask` is folded into the same keep bit.
   The items left over after the last full block use the scalar formula.
-- Cost: measured with the SSE2 backend over 1,048,576 elements, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
+- Cost: measured with the SSE2 backend over 1,048,576 elements, in a Release build with MSVC whose date and machine were not recorded, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
   The AVX2 and SSE4.1 paths are not benchmarked.
   Source: `Source/Core/Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`), recorded in commit ce73e915.
 

@@ -82,6 +82,26 @@ namespace
 
 		return sortedGroup[rank - 1].m_DurationMicroseconds;
 	}
+
+	// The end of the group of equal zone names that starts at `begin` in the name-sorted `durations`.
+	std::size_t FindGroupEnd(const std::vector<ZoneDuration>& durations, std::size_t begin)
+	{
+		std::size_t end = begin + 1;
+
+		while (end < durations.size())
+		{
+			const int order = std::strcmp(durations[begin].m_Name, durations[end].m_Name);
+
+			if (order != 0)
+			{
+				break;
+			}
+
+			++end;
+		}
+
+		return end;
+	}
 } // namespace
 
 namespace profile
@@ -234,13 +254,7 @@ namespace profile
 
 		for (std::size_t begin = 0; begin < durations.size();)
 		{
-			std::size_t end = begin + 1;
-
-			while (end < durations.size() &&
-				std::strcmp(durations[begin].m_Name, durations[end].m_Name) == 0)
-			{
-				++end;
-			}
+			const std::size_t end = FindGroupEnd(durations, begin);
 
 			const u32 count = static_cast<u32>(end - begin);
 			u64 total = 0;

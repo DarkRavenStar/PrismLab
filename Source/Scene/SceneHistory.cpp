@@ -216,7 +216,9 @@ namespace scene
 	{
 		NodeRecord before;
 
-		if (!FindNodeRecord(scene, node, before) || before.m_Name == name)
+		const bool hasRecord = FindNodeRecord(scene, node, before);
+
+		if (!hasRecord || before.m_Name == name)
 		{
 			return false;
 		}
@@ -307,7 +309,9 @@ namespace scene
 	{
 		NodeRecord before;
 
-		if (!FindNodeRecord(scene, node, before) || before.m_IsVisible == isVisible)
+		const bool hasRecord = FindNodeRecord(scene, node, before);
+
+		if (!hasRecord || before.m_IsVisible == isVisible)
 		{
 			return false;
 		}

@@ -24,7 +24,9 @@ namespace prismlint
 		// Python str.isalnum for one byte.
 		bool IsAlphanumeric(u8 c)
 		{
-			return IsWord(c) && c != '_';
+			const bool isWordByte = IsWord(c);
+
+			return isWordByte && c != '_';
 		}
 
 		// Spaces over [start, stop), line breaks kept: one fill per line of the range, not one test per byte.
@@ -52,12 +54,14 @@ namespace prismlint
 		{
 			std::size_t j = start + 1;
 
-			while (j < text.size() && text[j] != quote && text[j] != '\n')
+			const std::size_t textSize = text.size();
+
+			while (j < textSize && text[j] != quote && text[j] != '\n')
 			{
 				j += text[j] == '\\' ? 2 : 1;
 			}
 
-			if (j < text.size() && text[j] == quote)
+			if (j < textSize && text[j] == quote)
 			{
 				return std::min(j + 1, text.size());
 			}
@@ -71,8 +75,15 @@ namespace prismlint
 		{
 			std::size_t start = quote;
 
-			while (start > 0 && IsWord(static_cast<u8>(text[start - 1])))
+			while (start > 0)
 			{
+				const bool isWordByte = IsWord(static_cast<u8>(text[start - 1]));
+
+				if (!isWordByte)
+				{
+					break;
+				}
+
 				--start;
 			}
 
@@ -92,8 +103,9 @@ namespace prismlint
 			}
 
 			const std::string_view delimiter = text.substr(quote + 1, open - quote - 1);
-			const bool isValid = delimiter.size() <= static_cast<std::size_t>(toolscommon::RAW_STRING_DELIMITER_MAX) &&
-				delimiter.find_first_of(" \n\"") == std::string_view::npos;
+			const bool isShortEnough = delimiter.size() <= static_cast<std::size_t>(toolscommon::RAW_STRING_DELIMITER_MAX);
+			const bool hasInvalidByte = delimiter.find_first_of(" \n\"") != std::string_view::npos;
+			const bool isValid = isShortEnough && !hasInvalidByte;
 
 			if (!isValid)
 			{
@@ -112,6 +124,20 @@ namespace prismlint
 			const char c = text[i];
 			const char next = i + 1 < text.size() ? text[i + 1] : '\0';
 			std::size_t end = i + 1;
+			const bool isPreviousAlphanumeric = i > 0 ? IsAlphanumeric(static_cast<u8>(text[i - 1])) : false;
+			const bool isNextAlphanumeric = IsAlphanumeric(static_cast<u8>(next));
+
+			if (c == '/' && next != '/' && next != '*')
+			{
+				return i + 1;
+			}
+
+			const bool isDigitSeparator = c != '/' && c != '"' && isPreviousAlphanumeric && isNextAlphanumeric;
+
+			if (isDigitSeparator)
+			{
+				return i + 1; // a digit separator: 1'000
+			}
 
 			if (c == '/' && next == '/')
 			{
@@ -122,20 +148,10 @@ namespace prismlint
 				const std::size_t close = text.find("*/", i + 2);
 				end = close == std::string_view::npos ? text.size() : close + 2;
 			}
-			else if (c == '/')
-			{
-				return i + 1;
-			}
 			else if (c == '"')
 			{
 				const std::size_t raw = RawStringEnd(text, i);
 				end = raw != std::string_view::npos ? raw : QuotedEnd(text, i, '"');
-			}
-
-			else if (i > 0 && IsAlphanumeric(static_cast<u8>(text[i - 1])) &&
-				IsAlphanumeric(static_cast<u8>(next)))
-			{
-				return i + 1; // a digit separator: 1'000
 			}
 			else
 			{
@@ -153,12 +169,14 @@ namespace prismlint
 		{
 			std::size_t i = lineStart;
 
-			while (i < code.size() && (code[i] == ' ' || code[i] == '\t'))
+			const std::size_t codeSize = code.size();
+
+			while (i < codeSize && (code[i] == ' ' || code[i] == '\t'))
 			{
 				++i;
 			}
 
-			if (i >= code.size() || code[i] != '#')
+			if (i >= codeSize || code[i] != '#')
 			{
 				return std::string_view::npos;
 			}
@@ -287,7 +305,9 @@ namespace prismlint
 				Blank(out, lineStart, end);
 			}
 
-			if (lineEnd == std::string_view::npos || lineEnd >= code.size())
+			const bool isPastEnd = lineEnd >= code.size();
+
+			if (lineEnd == std::string_view::npos || isPastEnd)
 			{
 				break;
 			}

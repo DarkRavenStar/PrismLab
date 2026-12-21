@@ -79,6 +79,12 @@ namespace jobs::fiber
 	// Suspends `from` (the fiber running on this thread) and runs `to` on this thread; returns when something switches
 	// back to `from`.
 	void SwitchFiber(FiberContext* from, FiberContext* to);
+
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+	// Switches from `from` (the fiber running on this thread) to `to` for good, telling AddressSanitizer to free
+	// `from`'s fake stack. Never returns; `from` must not be resumed afterwards and is freed with DestroyFiberContext.
+	[[noreturn]] void ExitFiber(FiberContext* from, FiberContext* to);
+#endif
 #endif
 
 #if JOBS_FIBER_HAS_STACK_GUARD

@@ -130,7 +130,9 @@ namespace prismlint
 			lines.resize(count);
 			const std::string_view bytes = reader.GetBytes(count * sizeof(u32));
 
-			if (reader.IsOk() && count > 0)
+			const bool isReaderOk = reader.IsOk();
+
+			if (isReaderOk && count > 0)
 			{
 				std::memcpy(lines.data(), bytes.data(), bytes.size());
 			}
@@ -308,7 +310,10 @@ namespace prismlint
 
 		Reader header(m_Blob);
 
-		if (header.GetBytes(MAGIC.size()) != MAGIC || header.Get<u32>() != FORMAT_VERSION)
+		const std::string_view magic = header.GetBytes(MAGIC.size());
+		const u32 version = header.Get<u32>();
+
+		if (magic != MAGIC || version != FORMAT_VERSION)
 		{
 			return;
 		}
@@ -320,8 +325,11 @@ namespace prismlint
 		stored.m_EngineStamp = header.Get<u64>();
 		const u64 count = header.Get<u64>();
 
-		if (!header.IsOk() || stored != identity || identity.m_EngineStamp == 0 ||
-			count > (m_Blob.size() - HEADER_BYTES) / sizeof(u32))
+		const bool isHeaderOk = header.IsOk();
+		const bool isIdentityChanged = stored != identity;
+		const u64 maxCount = (m_Blob.size() - HEADER_BYTES) / sizeof(u32);
+
+		if (!isHeaderOk || isIdentityChanged || identity.m_EngineStamp == 0 || count > maxCount)
 		{
 			return;
 		}
@@ -339,7 +347,10 @@ namespace prismlint
 			Reader body(payload);
 			const std::string_view path = body.GetBytes(body.Get<u32>());
 
-			if (!frame.IsOk() || !body.IsOk())
+			const bool isFrameOk = frame.IsOk();
+			const bool isBodyOk = body.IsOk();
+
+			if (!isFrameOk || !isBodyOk)
 			{
 				m_Records.clear(); // a damaged file is no cache at all
 
@@ -365,7 +376,9 @@ namespace prismlint
 		const u64 mtimeNs = reader.Get<u64>();
 		const u64 size = reader.Get<u64>();
 
-		if (!reader.IsOk() || mtimeNs != stamp.m_MtimeNs || size != stamp.m_Size)
+		const bool isReaderOk = reader.IsOk();
+
+		if (!isReaderOk || mtimeNs != stamp.m_MtimeNs || size != stamp.m_Size)
 		{
 			return false;
 		}
@@ -386,7 +399,10 @@ namespace prismlint
 		out.m_HasHeaderCommentViolation = reader.Get<u8>() != 0;
 		const std::size_t regexCount = reader.Get<u16>();
 
-		if (!reader.IsOk() || computed != selection.m_Computed || regexCount != selection.m_RegexPositions.size())
+		const bool isReaderOk = reader.IsOk();
+		const std::size_t expectedRegexCount = selection.m_RegexPositions.size();
+
+		if (!isReaderOk || computed != selection.m_Computed || regexCount != expectedRegexCount)
 		{
 			return false;
 		}
@@ -435,7 +451,10 @@ namespace prismlint
 			}
 		}
 
-		return reader.IsOk() && reader.IsAtEnd();
+		const bool isReaderStillOk = reader.IsOk();
+		const bool isAtEnd = reader.IsAtEnd();
+
+		return isReaderStillOk && isAtEnd;
 	}
 
 	bool LintCache::Save(

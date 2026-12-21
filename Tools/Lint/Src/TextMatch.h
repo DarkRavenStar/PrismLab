@@ -19,40 +19,81 @@ namespace prismlint::textmatch
 
 	inline bool StartsAt(std::string_view text, std::size_t at, std::string_view word)
 	{
-		return at <= text.size() && text.substr(at).starts_with(word);
+		if (at > text.size())
+		{
+			return false;
+		}
+
+		return text.substr(at).starts_with(word);
 	}
 
 	inline bool CharAt(std::string_view text, std::size_t at, char c)
 	{
-		return at < text.size() && text[at] == c;
+		if (at >= text.size())
+		{
+			return false;
+		}
+
+		return text[at] == c;
 	}
 
 	// \b before `at` (the byte at `at` being a word character).
 	inline bool BoundaryBefore(std::string_view text, std::size_t at)
 	{
-		return at == 0 || !IsWord(static_cast<u8>(text[at - 1]));
+		if (at == 0)
+		{
+			return true;
+		}
+
+		const u8 previousByte = static_cast<u8>(text[at - 1]);
+
+		return !IsWord(previousByte);
 	}
 
 	// \b after a word that ends at `at`.
 	inline bool BoundaryAfter(std::string_view text, std::size_t at)
 	{
-		return at >= text.size() || !IsWord(static_cast<u8>(text[at]));
+		if (at >= text.size())
+		{
+			return true;
+		}
+
+		const u8 nextByte = static_cast<u8>(text[at]);
+
+		return !IsWord(nextByte);
 	}
 
 	// `word` at `at` followed by \b.
 	inline bool WordAt(std::string_view text, std::size_t at, std::string_view word)
 	{
-		return StartsAt(text, at, word) && BoundaryAfter(text, at + word.size());
+		const bool isWordStart = StartsAt(text, at, word);
+		const bool isBoundaryAfter = BoundaryAfter(text, at + word.size());
+
+		return isWordStart && isBoundaryAfter;
 	}
 
 	inline bool IsSpaceAt(std::string_view text, std::size_t at)
 	{
-		return at < text.size() && IsSpace(static_cast<u8>(text[at]));
+		if (at >= text.size())
+		{
+			return false;
+		}
+
+		const u8 byte = static_cast<u8>(text[at]);
+
+		return IsSpace(byte);
 	}
 
 	inline bool IsIdentifierStartAt(std::string_view text, std::size_t at)
 	{
-		return at < text.size() && IsIdentifierStart(static_cast<u8>(text[at]));
+		if (at >= text.size())
+		{
+			return false;
+		}
+
+		const u8 byte = static_cast<u8>(text[at]);
+
+		return IsIdentifierStart(byte);
 	}
 
 	inline std::size_t SkipSpaces(std::string_view text, std::size_t at)
@@ -67,8 +108,16 @@ namespace prismlint::textmatch
 
 	inline std::size_t WordEnd(std::string_view text, std::size_t at)
 	{
-		while (at < text.size() && IsWord(static_cast<u8>(text[at])))
+		while (at < text.size())
 		{
+			const u8 byte = static_cast<u8>(text[at]);
+			const bool isWordByte = IsWord(byte);
+
+			if (!isWordByte)
+			{
+				break;
+			}
+
 			++at;
 		}
 
@@ -85,7 +134,9 @@ namespace prismlint::textmatch
 
 		const std::size_t close = text.find(']', at + 2);
 
-		return close != NPOS && StartsAt(text, close, "]]") ? close + 2 : NPOS;
+		const bool isClosed = StartsAt(text, close, "]]");
+
+		return close != NPOS && isClosed ? close + 2 : NPOS;
 	}
 
 	// (?:\[\[[^\]]*\]\]\s*|alignas\s*\([^()]*\)\s*)* at `at`: the offset after the attributes and alignas specifiers.
@@ -96,12 +147,13 @@ namespace prismlint::textmatch
 			const std::size_t attribute = AttributeEnd(text, at);
 			const std::size_t open = SkipSpaces(text, at + 7);
 			const std::size_t close = CharAt(text, open, '(') ? text.find_first_of("()", open + 1) : NPOS;
+			const bool isAlignas = StartsAt(text, at, "alignas");
 
 			if (attribute != NPOS)
 			{
 				at = SkipSpaces(text, attribute);
 			}
-			else if (StartsAt(text, at, "alignas") && close != NPOS && text[close] == ')')
+			else if (isAlignas && close != NPOS && text[close] == ')')
 			{
 				at = SkipSpaces(text, close + 1);
 			}

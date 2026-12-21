@@ -801,6 +801,27 @@ namespace
 		std::printf("fuzz: %d inputs x 2 parsers in %.0f ms\n", ITERATIONS, seconds * 1000.0);
 	}
 
+	TEST_CASE("GeneratedDeclarationsKeepTheirNamesAndTypes")
+	{
+		std::mt19937 rng(54321);
+		constexpr int ITERATIONS = 100;
+
+		for (int i = 0; i < ITERATIONS; ++i)
+		{
+			const std::string name = "Generated" + std::to_string(i);
+			const std::string field = "m_Field" + std::to_string(rng());
+			const std::string type = rng() % 2 == 0 ? "f32" : "i32";
+			const std::string text = "META_STRUCT()\nstruct " + name + " { " + type + " " + field + "; };\n";
+			const metagen::FileModel model = metagen::ParseHeader(text);
+			REQUIRE(model.m_Diagnostics.empty());
+			REQUIRE(model.m_Types.size() == 1);
+			CHECK(model.m_Types[0].m_Name == name);
+			REQUIRE(model.m_Types[0].m_Fields.size() == 1);
+			CHECK(model.m_Types[0].m_Fields[0].m_Name == field);
+			CHECK(model.m_Types[0].m_Fields[0].m_Type == type);
+		}
+	}
+
 	// Members metagen cannot read are reported (Malformed/macro_prefix_member.h, anonymous_union_member.h); skip is the user's
 	// way to leave one out, and the members around them are still read.
 	void TestUnreadableMembers()

@@ -13,7 +13,7 @@
 
 namespace
 {
-	// Environment variable that turns "no device" from a skip into a failure (Docs/Modules/Test.md).
+	// Environment variable that turns "no device" from a skip into a failure (Docs/TESTING.md).
 	constexpr const char* REQUIRE_GPU_VARIABLE = "PRISMLAB_REQUIRE_GPU";
 } // namespace
 

@@ -210,6 +210,40 @@ namespace
 		}
 	}
 
+	// The keys of a list whose fields fit in one 64-bit word: the fields from the top bit down, the item's index at the bottom.
+	void PackSingleWordKeys(
+		const std::vector<render::ViewerBatchItem>& items,
+		const u32 minimums[BATCH_KEY_FIELD_COUNT],
+		const u32 fieldBits[BATCH_KEY_FIELD_COUNT],
+		u32 totalBits,
+		render::ViewerBatchSortKey* keys
+	)
+	{
+		const u32 count = static_cast<u32>(items.size());
+		u32 fieldShifts[BATCH_KEY_FIELD_COUNT];
+		u32 shift = totalBits;
+
+		for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+		{
+			shift -= fieldBits[field];
+			fieldShifts[field] = fieldBits[field] == 0 ? 0 : shift;
+		}
+
+		for (u32 i = 0; i < count; ++i)
+		{
+			u32 fields[BATCH_KEY_FIELD_COUNT];
+			GetBatchKeyFields(items[i], fields);
+			u64 low = i;
+
+			for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
+			{
+				low |= static_cast<u64>(fields[field] - minimums[field]) << fieldShifts[field];
+			}
+
+			keys[i] = { .m_Low = low, .m_High = 0 };
+		}
+	}
+
 	// Sorts the items into IsItemBefore order. The callers fill `items` in m_Position order, so a stable sort by the key
 	// alone gives that order. Each field is stored less its smallest value in as few bits as its range needs, the item's
 	// index below them, in one 128-bit key; a stable LSD radix sort then runs only over the bytes that hold key bits (a
@@ -227,28 +261,7 @@ namespace
 
 		if (totalBits <= BITS_PER_WORD)
 		{
-			u32 fieldShifts[BATCH_KEY_FIELD_COUNT];
-			u32 shift = totalBits;
-
-			for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
-			{
-				shift -= fieldBits[field];
-				fieldShifts[field] = fieldBits[field] == 0 ? 0 : shift;
-			}
-
-			for (u32 i = 0; i < count; ++i)
-			{
-				u32 fields[BATCH_KEY_FIELD_COUNT];
-				GetBatchKeyFields(items[i], fields);
-				u64 low = i;
-
-				for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
-				{
-					low |= static_cast<u64>(fields[field] - minimums[field]) << fieldShifts[field];
-				}
-
-				keys[i] = { .m_Low = low, .m_High = 0 };
-			}
+			PackSingleWordKeys(items, minimums, fieldBits, totalBits, keys);
 
 			return;
 		}
@@ -366,7 +379,14 @@ namespace
 
 		for (u32 i = 0; i < items.size(); ++i)
 		{
-			if (i > 0 && HasSameKey(items[i - 1], items[i]))
+			bool isSameKey = false;
+
+			if (i > 0)
+			{
+				isSameKey = HasSameKey(items[i - 1], items[i]);
+			}
+
+			if (isSameKey)
 			{
 				++batches.back().m_InstanceCount;
 				continue;
@@ -413,7 +433,14 @@ namespace
 
 			lists.m_BatchScratch.push_back(item);
 
-			if (position > 0 && HasSameKey(lists.m_BatchScratch[position - 1], item))
+			bool isSameKey = false;
+
+			if (position > 0)
+			{
+				isSameKey = HasSameKey(lists.m_BatchScratch[position - 1], item);
+			}
+
+			if (isSameKey)
 			{
 				++batches.back().m_InstanceCount;
 				continue;
@@ -498,13 +525,16 @@ namespace render
 				continue;
 			}
 
-			if (frustum != nullptr &&
-				!core::IsSphereInFrustum
-				(
-					*frustum,
-					{ .m_Center = draw.m_WorldCenter,
-					.m_Radius = draw.m_LocalRadius * draw.m_WorldScale }
-				))
+			bool isInFrustum = true;
+
+			if (frustum != nullptr)
+			{
+				const f32 worldRadius = draw.m_LocalRadius * draw.m_WorldScale;
+				const core::Sphere drawSphere = { .m_Center = draw.m_WorldCenter, .m_Radius = worldRadius };
+				isInFrustum = core::IsSphereInFrustum(*frustum, drawSphere);
+			}
+
+			if (!isInFrustum)
 			{
 				continue;
 			}

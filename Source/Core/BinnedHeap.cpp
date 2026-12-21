@@ -75,6 +75,48 @@ namespace
 		std::atomic<bool>& m_Flag;
 	};
 
+	// Appends `span` when the list has room; otherwise `capacity` receives the size the list has to grow to.
+	// The lock is held for the whole call and guards only the read and the append, never an OS call.
+	bool AppendSpanIfRoom(core::BinnedHeap& heap, void* span, u32& capacity)
+	{
+		SpinLock lock(heap.m_IsSpanListLocked);
+
+		if (heap.m_SpanCount < heap.m_SpanCapacity)
+		{
+			heap.m_Spans[heap.m_SpanCount++] = span;
+
+			return true;
+		}
+
+		capacity = heap.m_SpanCapacity ? heap.m_SpanCapacity * 2 : INITIAL_SPAN_CAPACITY;
+
+		return false;
+	}
+
+	// Swaps `grown` in as the span list unless another thread already grew it to `capacity` or more.
+	// Taken over lists leave through the references: `grown` becomes nullptr when it was installed, and `replaced`
+	// holds the old list with its `replacedCapacity`. The lock guards only the pointer swap and the copy.
+	void SwapInSpanList(core::BinnedHeap& heap, void**& grown, u32 capacity, void**& replaced, u32& replacedCapacity)
+	{
+		SpinLock lock(heap.m_IsSpanListLocked);
+
+		if (heap.m_SpanCapacity >= capacity)
+		{
+			return;
+		}
+
+		if (heap.m_SpanCount > 0)
+		{
+			std::memcpy(grown, heap.m_Spans, sizeof(void*) * heap.m_SpanCount);
+		}
+
+		replaced = heap.m_Spans;
+		replacedCapacity = heap.m_SpanCapacity;
+		heap.m_Spans = grown;
+		heap.m_SpanCapacity = capacity;
+		grown = nullptr;
+	}
+
 	// Appends `span` to the heap's span list so DestroyBinnedHeap can release it; false when the list cannot grow.
 	// The list is replaced outside the lock: the lock guards only the pointer swap and the append, never an OS call
 	// (a thread holding it while the kernel maps pages would stall every other thread that needs a new span).
@@ -83,18 +125,13 @@ namespace
 		for (;;)
 		{
 			u32 capacity = 0;
+			const bool isAppended = AppendSpanIfRoom(heap, span, capacity);
+
+			if (isAppended)
 			{
-				SpinLock lock(heap.m_IsSpanListLocked);
-
-				if (heap.m_SpanCount < heap.m_SpanCapacity)
-				{
-					heap.m_Spans[heap.m_SpanCount++] = span;
-
-					return true;
-				}
-
-				capacity = heap.m_SpanCapacity ? heap.m_SpanCapacity * 2 : INITIAL_SPAN_CAPACITY;
+				return true;
 			}
+
 			void** grown = static_cast<void**>(core::Allocate(core::PageAllocator(), sizeof(void*) * capacity, alignof(void*)));
 
 			if (!grown)
@@ -104,23 +141,8 @@ namespace
 
 			void** replaced = nullptr;
 			u32 replacedCapacity = 0;
-			{
-				SpinLock lock(heap.m_IsSpanListLocked);
+			SwapInSpanList(heap, grown, capacity, replaced, replacedCapacity);
 
-				if (heap.m_SpanCapacity < capacity)
-				{
-					if (heap.m_SpanCount > 0)
-					{
-						std::memcpy(grown, heap.m_Spans, sizeof(void*) * heap.m_SpanCount);
-					}
-
-					replaced = heap.m_Spans;
-					replacedCapacity = heap.m_SpanCapacity;
-					heap.m_Spans = grown;
-					heap.m_SpanCapacity = capacity;
-					grown = nullptr;
-				}
-			}
 			// Either the old list (we replaced it) or our spare one (another thread grew first) is released here.
 			if (grown)
 			{
@@ -138,7 +160,14 @@ namespace
 	{
 		u8* span = static_cast<u8*>(core::Allocate(core::PageAllocator(), core::BINNED_HEAP_SPAN_SIZE, 1));
 
-		if (span && !RecordSpan(heap, span))
+		if (!span)
+		{
+			return nullptr;
+		}
+
+		const bool isRecorded = RecordSpan(heap, span);
+
+		if (!isRecorded)
 		{
 			core::Free(core::PageAllocator(), span, core::BINNED_HEAP_SPAN_SIZE, 1);
 
@@ -277,7 +306,9 @@ namespace core
 			request = RoundUpToPowerOfTwo(request > alignment ? request : alignment);
 		}
 
-		if (request > BINNED_HEAP_LARGEST_CLASS || alignment > GetPageSize())
+		const u64 pageSize = GetPageSize();
+
+		if (request > BINNED_HEAP_LARGEST_CLASS || alignment > pageSize)
 		{
 			return BINNED_HEAP_CLASS_COUNT;
 		}

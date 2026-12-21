@@ -38,6 +38,39 @@ namespace
 			return static_cast<f32>(Next() >> 8) * (1.0f / 16777216.0f);
 		}
 	};
+
+	// Queues the rows [firstRow, endRow) of one moved placement, each below its new transform when the scene has rows below,
+	// and writes the batch to the instance table whenever it is full.
+	void QueuePlacementRows(
+		render::StressScene& scene,
+		const core::Affine& placementTransform,
+		u32 firstRow,
+		u32 endRow,
+		bool hasRowsBelow,
+		u32* rows,
+		core::Affine* transforms,
+		u32& batch,
+		u32& movedRows
+	)
+	{
+		for (u32 row = firstRow; row < endRow; ++row)
+		{
+			rows[batch] = row;
+			const core::Affine rowTransform =
+				hasRowsBelow
+				? core::Compose(placementTransform, scene.m_RowFromPlacement[row])
+				: placementTransform;
+			transforms[batch] = rowTransform;
+			++batch;
+			++movedRows;
+
+			if (batch == ANIMATE_BATCH_ROWS)
+			{
+				render::SetTransforms(scene.m_Instances, scene.m_Meshes, rows, transforms, batch);
+				batch = 0;
+			}
+		}
+	}
 } // namespace
 
 namespace render
@@ -226,19 +259,7 @@ namespace render
 			const u32 firstRow = hasRowsBelow ? scene.m_PlacementFirstRow[placement] : placement;
 			const u32 endRow = hasRowsBelow ? scene.m_PlacementFirstRow[placement + 1] : placement + 1;
 
-			for (u32 row = firstRow; row < endRow; ++row)
-			{
-				rows[batch] = row;
-				transforms[batch] = hasRowsBelow ? core::Compose(a, scene.m_RowFromPlacement[row]) : a;
-				++batch;
-				++movedRows;
-
-				if (batch == ANIMATE_BATCH_ROWS)
-				{
-					SetTransforms(scene.m_Instances, scene.m_Meshes, rows, transforms, batch);
-					batch = 0;
-				}
-			}
+			QueuePlacementRows(scene, a, firstRow, endRow, hasRowsBelow, rows, transforms, batch, movedRows);
 		}
 
 		if (batch > 0)

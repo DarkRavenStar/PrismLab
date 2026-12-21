@@ -94,6 +94,23 @@ namespace
 		return true;
 	}
 
+	// Stores `item`'s MaterialX name on every socket of [begin, begin + count) it names; false when it names none.
+	bool AssignMaterialXName(material::NodeCatalog& catalog, const material::NameRecord& item, u32 begin, u32 count)
+	{
+		bool isFound = false;
+
+		for (u32 s = begin; s < begin + count; ++s)
+		{
+			if (catalog.m_Sockets.m_Name[s] == item.m_Name)
+			{
+				catalog.m_Sockets.m_MaterialXName[s] = item.m_Text;
+				isFound = true;
+			}
+		}
+
+		return isFound;
+	}
+
 	// Stores the MaterialX name of each listed socket within [begin, begin + count); an entry that names no socket is
 	// reported (with `listKey`, the meta key it came from) and false is returned.
 	bool AssignMaterialXNames(
@@ -108,16 +125,7 @@ namespace
 	{
 		for (const material::NameRecord& item : list)
 		{
-			bool isFound = false;
-
-			for (u32 s = begin; s < begin + count; ++s)
-			{
-				if (catalog.m_Sockets.m_Name[s] == item.m_Name)
-				{
-					catalog.m_Sockets.m_MaterialXName[s] = item.m_Text;
-					isFound = true;
-				}
-			}
+			const bool isFound = AssignMaterialXName(catalog, item, begin, count);
 
 			if (!isFound)
 			{
@@ -183,6 +191,8 @@ namespace
 		const u32 begins[2] = { inputBegin, outputBegin };
 		const u32 counts[2] = { inputCount, outputCount };
 
+		const bool isDirectOrSurface = form == material::MaterialXForm::DIRECT || form == material::MaterialXForm::SURFACE;
+
 		for (u32 pass = 0; pass < 2; ++pass)
 		{
 			if (!AssignMaterialXNames(catalog, record, lists[pass], listKeys[pass], begins[pass], counts[pass], errors))
@@ -190,9 +200,15 @@ namespace
 				return false;
 			}
 
-			if (pass == 0 &&
-				(form == material::MaterialXForm::DIRECT || form == material::MaterialXForm::SURFACE) &&
-				!RequireAllInputsNamed(catalog, record, begins[pass], counts[pass], errors))
+			const bool shouldRequireNames = pass == 0 && isDirectOrSurface;
+			bool areInputsNamed = true;
+
+			if (shouldRequireNames)
+			{
+				areInputsNamed = RequireAllInputsNamed(catalog, record, begins[pass], counts[pass], errors);
+			}
+
+			if (!areInputsNamed)
 			{
 				return false;
 			}
@@ -358,21 +374,22 @@ namespace
 
 	bool AddNodeType(material::NodeCatalog& catalog, const material::NodeRecord& record, std::string* errors)
 	{
-		const u32 inputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+		const material::SocketTable& sockets = catalog.m_Sockets;
+		const u32 inputBegin = static_cast<u32>(sockets.m_Name.size());
 
 		if (!AddSockets(catalog, record, record.m_Inputs, true, errors))
 		{
 			return false;
 		}
 
-		const u32 outputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+		const u32 outputBegin = static_cast<u32>(sockets.m_Name.size());
 
 		if (!AddSockets(catalog, record, record.m_Outputs, false, errors))
 		{
 			return false;
 		}
 
-		const u32 outputEnd = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+		const u32 outputEnd = static_cast<u32>(sockets.m_Name.size());
 		const u32 inputCount = outputBegin - inputBegin;
 		const u32 outputCount = outputEnd - outputBegin;
 
@@ -421,6 +438,37 @@ namespace
 
 		return true;
 	}
+
+	// Adds one record to `out`; on a failure the half-added sockets are dropped so the tables stay consistent.
+	bool AddCatalogRecord(material::NodeCatalog& out, const material::NodeRecord& record, std::string* errors)
+	{
+		if (material::FindNodeType(out, record.m_Name) != material::INVALID_TYPE)
+		{
+			ReportRecordError(errors, record, "defined twice");
+
+			return false;
+		}
+
+		const size_t socketsBefore = out.m_Sockets.m_Name.size();
+		const bool isAdded = AddNodeType(out, record, errors);
+
+		if (isAdded)
+		{
+			return true;
+		}
+
+		material::SocketTable& s = out.m_Sockets;
+		s.m_Name.resize(socketsBefore);
+		s.m_Type.resize(socketsBefore);
+		s.m_DefaultType.resize(socketsBefore);
+		s.m_Default.resize(socketsBefore);
+		s.m_Attribute.resize(socketsBefore);
+		s.m_Op.resize(socketsBefore);
+		s.m_Immediate.resize(socketsBefore);
+		s.m_MaterialXName.resize(socketsBefore);
+
+		return false;
+	}
 } // namespace
 
 namespace material
@@ -440,29 +488,8 @@ namespace material
 		{
 			for (const material::NodeRecord& record : table)
 			{
-				if (FindNodeType(out, record.m_Name) != INVALID_TYPE)
-				{
-					ReportRecordError(errors, record, "defined twice");
-					ok = false;
-					continue;
-				}
-
-				const size_t socketsBefore = out.m_Sockets.m_Name.size();
-
-				if (!AddNodeType(out, record, errors))
-				{
-					ok = false;
-					// Drop the half-added sockets so the tables stay consistent.
-					material::SocketTable& s = out.m_Sockets;
-					s.m_Name.resize(socketsBefore);
-					s.m_Type.resize(socketsBefore);
-					s.m_DefaultType.resize(socketsBefore);
-					s.m_Default.resize(socketsBefore);
-					s.m_Attribute.resize(socketsBefore);
-					s.m_Op.resize(socketsBefore);
-					s.m_Immediate.resize(socketsBefore);
-					s.m_MaterialXName.resize(socketsBefore);
-				}
+				const bool isAdded = AddCatalogRecord(out, record, errors);
+				ok = ok && isAdded;
 			}
 		}
 

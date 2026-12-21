@@ -6,7 +6,10 @@ namespace render
 {
 	bool IsComplete(const GraphMaterialPipelines& pipelines)
 	{
-		return !core::IsNullHandle(pipelines.m_FragmentShader) && !core::IsNullHandle(pipelines.m_Pipeline);
+		const bool isShaderNull = core::IsNullHandle(pipelines.m_FragmentShader);
+		const bool isPipelineNull = core::IsNullHandle(pipelines.m_Pipeline);
+
+		return !isShaderNull && !isPipelineNull;
 	}
 
 	bool SwapGraphMaterialPipelines(

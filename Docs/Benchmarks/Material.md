@@ -9,8 +9,8 @@ It records the measurements behind the default, which is in-process.
 prismlab_material_dxc_bench [--repeat N] [--batch K]
 ```
 
-Source: [Bench/DXCBench.cpp](../../Source/Material/Bench/DXCBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)), at commit 3c9d855 of this repository.
-The numbers below entered this page with commit `95a8263f`; the page does not record which build was measured.
+Source: [Bench/DXCBench.cpp](../../Source/Material/Bench/DXCBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)).
+The numbers below were recorded on 2026-11-08; the page does not record which build was measured.
 The two paths: [DXCInProcess.cpp](../../Source/Material/DXCInProcess.cpp) and `RunCompileJob` in [ShaderService.cpp](../../Source/Material/ShaderService.cpp).
 
 Summary of the results below (one machine, one run):
@@ -21,8 +21,8 @@ Summary of the results below (one machine, one run):
 
 ## What was measured
 
-- Material: 200-node chain, 451 IR instructions, 20.8 KB of HLSL (self-contained, textures declared).
-  Unverified: [README.md](README.md) records 21.1 KB and 22.1 KB for the same chain from later runs; see the note there.
+- Material: 200-node chain, 451 IR instructions, 22.1 KB of HLSL (self-contained, textures declared).
+  The 20.8 KB of the first recording predates a change of the HLSL output; the size is deterministic, and a run on 2026-12-21 printed 22.1 KB.
 - Targets: DXIL with `-T ps_6_0`, and SPIR-V with `-spirv -fspv-target-env=vulkan1.1`.
   Both use `-HV 2021`.
 - Child-process path: `dxc.exe` started per compile, source and results through temporary files.
@@ -92,6 +92,7 @@ Derived from the table:
 
 These numbers come from one machine and one run of the benchmark (best of 5 batches inside it).
 Other hardware, DXC versions and materials were not measured.
+Unverified: [README.md](README.md) holds a second recording with a slower child process (3.17x at 4 workers for DXIL); the child-process time varies between recordings, the in-process time (5.8 to 5.9 ms per compile) does not.
 
 ## Behaviour facts that go with the numbers
 
@@ -100,6 +101,8 @@ Other hardware, DXC versions and materials were not measured.
   - The DXC API header was not found at configure time.
   - The target is not Windows.
   - `dxcompiler.dll` cannot be loaded next to `dxc.exe`.
+
+  When no DXC is found at all there is no child process either: SPIR-V compiles then use glslang if it is built in.
 - One `IDxcCompiler3` per thread that compiles, created on its first compile.
   DXC's `DxcCreateInstance` is thread-safe, but the objects it creates are not.
   The DXC documentation advises using an object on the thread that created it.

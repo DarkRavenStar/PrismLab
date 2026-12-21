@@ -101,7 +101,8 @@ def find_sdk_cmake(sdk):
     if not sdk or not (sdk / "cmake").is_dir():
         return None
     versions = sorted(
-        (p for p in (sdk / "cmake").iterdir() if p.is_dir()), key=lambda p: [int(x) if x.isdigit() else 0 for x in re.split(r"\D+", p.name)]
+        (p for p in (sdk / "cmake").iterdir() if p.is_dir() and any(n.is_file() for n in (p / "bin").glob("ninja*"))),
+        key=lambda p: [int(x) if x.isdigit() else 0 for x in re.split(r"\D+", p.name)],
     )
     return versions[-1] if versions else None
 
@@ -482,10 +483,10 @@ def adb(found, serial, *args, timeout=60):
 def kill_emulator(found, serial):
     """Asks the emulator to quit. False when adb did not answer in time (a hung emulator keeps running)."""
     try:
-        adb(found, serial, "emu", "kill")
+        code, _ = adb(found, serial, "emu", "kill")
     except subprocess.TimeoutExpired:
         return False
-    return True
+    return code == 0
 
 
 def emulator_serial(found):
@@ -675,13 +676,17 @@ def run_on_emulator(
     finally:
         if process.poll() is None:  # an emulator that ended by itself leaves its port to whoever has it now
             if not kill_emulator(found, serial):
-                evidence.append("adb emu kill timed out: the emulator is not answering")
+                evidence.append("adb emu kill failed: stopping the emulator process")
+                process.kill()
         try:
             process.wait(timeout=60)
         except subprocess.TimeoutExpired:
             process.kill()
         emulator_log.close()
-        evidence.append("emulator stopped" + ("" if not is_listed(found, serial) else " (STILL LISTED)"))
+        try:
+            evidence.append("emulator stopped" + ("" if not is_listed(found, serial) else " (STILL LISTED)"))
+        except subprocess.TimeoutExpired:
+            evidence.append("adb device listing timed out")
     print("\n".join(evidence))
     return 0 if ok else 1
 

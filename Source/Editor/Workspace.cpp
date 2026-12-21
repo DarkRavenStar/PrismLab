@@ -80,6 +80,7 @@ namespace
 	constexpr f32 LIBRARY_DOT_EDGE = 10.0f; // output socket dots: distance of the first from the row's right edge
 	constexpr f32 LIBRARY_DOT_STEP = 11.0f;
 	constexpr f32 LIBRARY_DOT_RADIUS = 3.5f;
+	constexpr f32 LIBRARY_DOT_TEXT_GAP = 6.0f; // space kept between the end of a node name and its leftmost output dot
 	constexpr f32 SEARCH_SWATCH_LEFT = 6.0f; // the add-node search row's colour square
 	constexpr f32 SEARCH_SWATCH_RIGHT = 16.0f;
 	constexpr f32 SEARCH_SWATCH_HALF_HEIGHT = 5.0f;
@@ -993,11 +994,45 @@ namespace
 		ImGui::EndMenu();
 	}
 
+	// When the test probe waits for the menu item `label`, records the rectangle of the item drawn last.
+	void NoteProbedMenuItem(editor::Workspace& workspace, const char* label)
+	{
+		if (workspace.m_Probe == nullptr)
+		{
+			return;
+		}
+
+		const char* const probedLabel = workspace.m_Probe->m_CommandMenuItemLabel;
+
+		if (probedLabel == nullptr)
+		{
+			return;
+		}
+
+		const bool isProbed = std::strcmp(label, probedLabel) == 0;
+
+		if (!isProbed)
+		{
+			return;
+		}
+
+		workspace.m_Probe->m_CommandMenuItemRect =
+		{
+			.min = FromImVec2(ImGui::GetItemRectMin()),
+			.max = FromImVec2(ImGui::GetItemRectMax()),
+		};
+	}
+
 	// File > Open recent: one item per file, newest first.
 	void DrawRecentFilesMenu(editor::Workspace& workspace)
 	{
-		const bool isEnabled = !workspace.m_RecentFiles.empty() &&
-			IsCommandEnabled(workspace, Command::OPEN_DOCUMENT);
+		const bool hasRecentFiles = !workspace.m_RecentFiles.empty();
+		bool isEnabled = false;
+
+		if (hasRecentFiles)
+		{
+			isEnabled = IsCommandEnabled(workspace, Command::OPEN_DOCUMENT);
+		}
 
 		const bool isMenuOpen = ImGui::BeginMenu("Open recent", isEnabled);
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/Open recent");
@@ -1190,17 +1225,7 @@ namespace
 			}
 
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Undo");
-
-			if (workspace.m_Probe != nullptr &&
-				workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
-				std::strcmp(workspace.m_Probe->m_CommandMenuItemLabel, "UNDO") == 0)
-			{
-				workspace.m_Probe->m_CommandMenuItemRect =
-				{
-					.min = FromImVec2(ImGui::GetItemRectMin()),
-					.max = FromImVec2(ImGui::GetItemRectMax()),
-				};
-			}
+			NoteProbedMenuItem(workspace, "UNDO");
 
 			ui::ItemTooltip(CommandTooltip(Command::UNDO));
 			std::snprintf
@@ -1217,17 +1242,7 @@ namespace
 			}
 
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Redo");
-
-			if (workspace.m_Probe != nullptr &&
-				workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
-				std::strcmp(workspace.m_Probe->m_CommandMenuItemLabel, "REDO") == 0)
-			{
-				workspace.m_Probe->m_CommandMenuItemRect =
-				{
-					.min = FromImVec2(ImGui::GetItemRectMin()),
-					.max = FromImVec2(ImGui::GetItemRectMax()),
-				};
-			}
+			NoteProbedMenuItem(workspace, "REDO");
 
 			ui::ItemTooltip(CommandTooltip(Command::REDO));
 			menuItem("Earlier state", Command::EARLIER, "Ctrl+Alt+Z");
@@ -1446,17 +1461,7 @@ namespace
 			}
 
 			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", label);
-
-			if (workspace.m_Probe != nullptr &&
-				workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
-				std::strcmp(label, workspace.m_Probe->m_CommandMenuItemLabel) == 0)
-			{
-				workspace.m_Probe->m_CommandMenuItemRect =
-				{
-					.min = FromImVec2(ImGui::GetItemRectMin()),
-					.max = FromImVec2(ImGui::GetItemRectMax()),
-				};
-			}
+			NoteProbedMenuItem(workspace, label);
 
 			ui::ItemTooltip(CommandTooltip(command));
 		};
@@ -1562,8 +1567,19 @@ namespace
 		{
 			const u32 slot = static_cast<u32>(nodeType.m_Category);
 
-			if (slot < LIBRARY_CATEGORY_SLOTS &&
-				(filter == nullptr || editor::TypeMatches(nodeType, filter)))
+			if (slot >= LIBRARY_CATEGORY_SLOTS)
+			{
+				continue;
+			}
+
+			bool isListed = true;
+
+			if (filter != nullptr)
+			{
+				isListed = editor::TypeMatches(nodeType, filter);
+			}
+
+			if (isListed)
 			{
 				++counts[slot];
 			}
@@ -1660,14 +1676,30 @@ namespace
 		DrawLibraryTooltip(nodeType);
 		ImDrawList* rowDrawList = ImGui::GetWindowDrawList();
 		const f32 centerY = rowMin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
-		rowDrawList->AddText
+		const f32 firstDotX = rowMin.x + rowWidth - ui::Scaled(LIBRARY_DOT_EDGE);
+		const std::size_t outputCount = nodeType.m_Outputs.size();
+		const f32 dotsLeftX = outputCount == 0
+			? firstDotX
+			: firstDotX - static_cast<f32>(outputCount - 1) * ui::Scaled(LIBRARY_DOT_STEP) - ui::Scaled(LIBRARY_DOT_RADIUS);
+
+		// The name ends with "..." before the leftmost output dot, so a long name never runs under the dots.
+		const f32 nameMaxX = dotsLeftX - ui::Scaled(LIBRARY_DOT_TEXT_GAP);
+		const f32 halfFont = ImGui::GetFontSize() * 0.5f;
+		ImGui::PushStyleColor(ImGuiCol_Text, ui::ThemeColor(ui::ColorRole::TEXT));
+		ImGui::RenderTextEllipsis
 		(
-			ImVec2(rowMin.x + ui::Scaled(LIBRARY_ROW_TEXT_X), centerY - ImGui::GetFontSize() * 0.5f),
-			ui::ThemeColor(ui::ColorRole::TEXT),
-			nodeType.m_Name
+			rowDrawList,
+			ImVec2(rowMin.x + ui::Scaled(LIBRARY_ROW_TEXT_X), centerY - halfFont),
+			ImVec2(nameMaxX, centerY + halfFont),
+			nameMaxX,
+			nodeType.m_Name,
+			nullptr,
+			nullptr
 		);
 
-		f32 dotX = rowMin.x + rowWidth - ui::Scaled(LIBRARY_DOT_EDGE);
+		ImGui::PopStyleColor();
+
+		f32 dotX = firstDotX;
 
 		for (std::size_t o = nodeType.m_Outputs.size(); o-- > 0;)
 		{
@@ -1683,6 +1715,39 @@ namespace
 		}
 
 		ImGui::PopID();
+	}
+
+	// The rows of the node types of `category` that match the filter (when one is typed).
+	void DrawLibraryCategoryRows(
+		editor::Workspace& workspace,
+		const std::vector<editor::NodeType>& nodeTypes,
+		ui::NodeCategory category,
+		bool isFiltering
+	)
+	{
+		for (u32 i = 0; i < nodeTypes.size(); ++i)
+		{
+			const editor::NodeType& nodeType = nodeTypes[i];
+
+			if (nodeType.m_Category != category)
+			{
+				continue;
+			}
+
+			bool isListed = true;
+
+			if (isFiltering)
+			{
+				isListed = editor::TypeMatches(nodeType, workspace.m_LibraryFilter);
+			}
+
+			if (!isListed)
+			{
+				continue;
+			}
+
+			DrawLibraryRow(workspace, nodeType, i);
+		}
 	}
 
 	void DrawLibrary(editor::Workspace& workspace)
@@ -1748,19 +1813,7 @@ namespace
 				continue;
 			}
 
-			for (u32 i = 0; i < nodeTypes.size(); ++i)
-			{
-				const editor::NodeType& nodeType = nodeTypes[i];
-
-				if (nodeType.m_Category != category ||
-					(isFiltering && !editor::TypeMatches(nodeType, workspace.m_LibraryFilter)))
-				{
-					continue;
-				}
-
-				DrawLibraryRow(workspace, nodeType, i);
-			}
-
+			DrawLibraryCategoryRows(workspace, nodeTypes, category, isFiltering);
 			ImGui::TreePop();
 		}
 
@@ -1814,6 +1867,48 @@ namespace
 		}
 	}
 
+	// The context menu of one component field: reset the component, or the whole input; what it chooses goes into `reset`.
+	void DrawComponentContextMenu(
+		editor::Workspace& workspace,
+		const ui::GraphView& view,
+		u32 socketIndex,
+		u32 component,
+		InspectorReset& reset
+	)
+	{
+		// Recorded before the call: once the popup is open, Dear ImGui's last item is the popup's own window.
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginPopupContextItem/(dynamic)");
+
+		if (!ImGui::BeginPopupContextItem())
+		{
+			return;
+		}
+
+		const editor::IDocument& document = *workspace.m_Document;
+		const bool canResetComponent = CanResetSocketComponent(document, view, socketIndex, component);
+
+		if (ImGui::MenuItem(COMPONENT_RESET_LABELS[component], nullptr, false, canResetComponent))
+		{
+			reset = { .m_Socket = socketIndex, .m_Component = component };
+		}
+
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/(dynamic)");
+		ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", COMPONENT_RESET_LABELS[component]);
+		ui::ItemTooltip("Put this one component back to the node type's default.");
+
+		const bool canResetSocket = CanResetSocket(document, view, socketIndex);
+
+		if (ImGui::MenuItem("Reset to default", nullptr, false, canResetSocket))
+		{
+			reset = { .m_Socket = socketIndex, .m_IsWholeSocket = true };
+		}
+
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Reset to default");
+		ui::ItemTooltip("Put every component of this input back to the node type's default.");
+
+		ImGui::EndPopup();
+	}
+
 	// The fields of an unlinked vector input, one per component under each other. Each has the context menu of a value
 	// field on a card; what it chooses goes into `reset`, for after all rows are drawn. The fields are one group, so
 	// that what the caller puts beside them stands beside all of them.
@@ -1842,34 +1937,7 @@ namespace
 			ui::ValueDragTooltip("Component of this unlinked input; drag to change it in steps of 0.005, double-click to type, "
 								 "right-click to reset. No range limit.");
 
-			// Recorded before the call: once the popup is open, Dear ImGui's last item is the popup's own window.
-			ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginPopupContextItem/(dynamic)");
-
-			if (ImGui::BeginPopupContextItem())
-			{
-				const editor::IDocument& document = *workspace.m_Document;
-				const bool canResetComponent = CanResetSocketComponent(document, view, socketIndex, component);
-
-				if (ImGui::MenuItem(COMPONENT_RESET_LABELS[component], nullptr, false, canResetComponent))
-				{
-					reset = { .m_Socket = socketIndex, .m_Component = component };
-				}
-
-				ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/(dynamic)");
-				ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", COMPONENT_RESET_LABELS[component]);
-				ui::ItemTooltip("Put this one component back to the node type's default.");
-
-				if (ImGui::MenuItem("Reset to default", nullptr, false, CanResetSocket(document, view, socketIndex)))
-				{
-					reset = { .m_Socket = socketIndex, .m_IsWholeSocket = true };
-				}
-
-				ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Reset to default");
-				ui::ItemTooltip("Put every component of this input back to the node type's default.");
-
-				ImGui::EndPopup();
-			}
-
+			DrawComponentContextMenu(workspace, view, socketIndex, component, reset);
 			ImGui::PopID();
 		}
 
@@ -2081,8 +2149,14 @@ namespace
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/CollapsingHeader/Node");
 			ui::ItemTooltip("Show or hide the settings of the node itself.");
 
-			if (isNodeSectionOpen &&
-				DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, settings, edits))
+			bool hasNodeEdit = false;
+
+			if (isNodeSectionOpen)
+			{
+				hasNodeEdit = DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, settings, edits);
+			}
+
+			if (hasNodeEdit)
 			{
 				// Field-level undo: the document keeps the bytes of each changed field (flags reach the whole selection).
 				workspace.m_Document->EditNodeFields(node, workspace.m_Canvas.m_IsNodeSelected, ui::EditsOf(edits));
@@ -2132,54 +2206,56 @@ namespace
 	{
 		const std::vector<u32>& changedInputs = scratch.m_ResettableInputs;
 
-		if (row.m_InputCount > 0)
+		if (row.m_InputCount == 0)
 		{
-			const bool isOpen = ImGui::CollapsingHeader("Inputs", ImGuiTreeNodeFlags_DefaultOpen);
+			return;
+		}
 
-			ui::RecordWidget(&workspace.m_Widgets, "Workspace/CollapsingHeader/Inputs");
-			ui::ItemTooltip("Show or hide the inputs; a linked input takes its value from the link.");
+		const bool isOpen = ImGui::CollapsingHeader("Inputs", ImGuiTreeNodeFlags_DefaultOpen);
 
-			for (u32 s = 0; isOpen && s < row.m_InputCount; ++s)
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/CollapsingHeader/Inputs");
+		ui::ItemTooltip("Show or hide the inputs; a linked input takes its value from the link.");
+
+		for (u32 s = 0; isOpen && s < row.m_InputCount; ++s)
+		{
+			const u32 socket = row.m_FirstSocket + row.m_OutputCount + s;
+			DrawInspectorSocket(workspace, view, socket, true, scratch.m_LinkedInputs[s] != 0, fieldReset);
+
+			if (std::find(changedInputs.begin(), changedInputs.end(), socket) == changedInputs.end())
 			{
-				const u32 socket = row.m_FirstSocket + row.m_OutputCount + s;
-				DrawInspectorSocket(workspace, view, socket, true, scratch.m_LinkedInputs[s] != 0, fieldReset);
-
-				if (std::find(changedInputs.begin(), changedInputs.end(), socket) == changedInputs.end())
-				{
-					continue;
-				}
-
-				// As tall as the widget it resets: one row, or every row of a vector.
-				const f32 widgetHeight = ImGui::GetItemRectSize().y;
-				ImGui::SameLine();
-				ImGui::PushID(static_cast<int>(socket));
-
-				if (ImGui::Button(RESET_BUTTON_LABEL, ImVec2(0.0f, widgetHeight)))
-				{
-					scratch.m_SocketsToReset.push_back(socket);
-				}
-
-				ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset");
-				ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Button/Reset/%s", view.m_Sockets[socket].m_Name);
-				RecordResetButton(workspace, socket);
-				ui::ItemTooltip("Reset to default");
-				ImGui::PopID();
+				continue;
 			}
 
-			if (isOpen)
+			// As tall as the widget it resets: one row, or every row of a vector.
+			const f32 widgetHeight = ImGui::GetItemRectSize().y;
+			ImGui::SameLine();
+			ImGui::PushID(static_cast<int>(socket));
+
+			if (ImGui::Button(RESET_BUTTON_LABEL, ImVec2(0.0f, widgetHeight)))
 			{
-				ImGui::BeginDisabled(changedInputs.empty());
-
-				if (ImGui::Button("Reset all inputs"))
-				{
-					scratch.m_SocketsToReset = changedInputs;
-				}
-
-				ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset all inputs");
-				RecordResetButton(workspace, ui::INVALID_INDEX);
-				ImGui::EndDisabled();
-				ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
+				scratch.m_SocketsToReset.push_back(socket);
 			}
+
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset");
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Button/Reset/%s", view.m_Sockets[socket].m_Name);
+			RecordResetButton(workspace, socket);
+			ui::ItemTooltip("Reset to default");
+			ImGui::PopID();
+		}
+
+		if (isOpen)
+		{
+			ImGui::BeginDisabled(changedInputs.empty());
+
+			if (ImGui::Button("Reset all inputs"))
+			{
+				scratch.m_SocketsToReset = changedInputs;
+			}
+
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset all inputs");
+			RecordResetButton(workspace, ui::INVALID_INDEX);
+			ImGui::EndDisabled();
+			ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
 		}
 	}
 
@@ -2243,7 +2319,15 @@ namespace
 		CollectSelectedNodes(workspace.m_Canvas, selectedNodes);
 
 		// The selection is sized by the canvas: with the Graph panel hidden it can still name nodes that are gone.
-		if (selectedNodes.empty() || selectedNodes.front() >= view.m_Nodes.size())
+		const bool hasSelection = !selectedNodes.empty();
+		bool isSelectionValid = false;
+
+		if (hasSelection)
+		{
+			isSelectionValid = selectedNodes.front() < view.m_Nodes.size();
+		}
+
+		if (!isSelectionValid)
 		{
 			DrawInspectorEmptyState();
 
@@ -2759,9 +2843,10 @@ namespace
 
 		bool isComponentResetChosen = false;
 
-		if (socket < view.m_Sockets.size() &&
-			view.m_Sockets[socket].m_Type == ui::SocketType::VECTOR &&
-			component < ui::MAX_VECTOR_COMPONENTS)
+		const std::size_t viewSocketCount = view.m_Sockets.size();
+		const bool isVectorSocket = socket < viewSocketCount && view.m_Sockets[socket].m_Type == ui::SocketType::VECTOR;
+
+		if (isVectorSocket && component < ui::MAX_VECTOR_COMPONENTS)
 		{
 			const bool canResetComponent = CanResetSocketComponent(document, view, socket, component);
 
@@ -2813,8 +2898,21 @@ namespace
 	{
 		ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", label);
 
-		if (workspace.m_Probe != nullptr && workspace.m_Probe->m_ContextItemLabel != nullptr &&
-			std::strcmp(workspace.m_Probe->m_ContextItemLabel, label) == 0)
+		if (workspace.m_Probe == nullptr)
+		{
+			return;
+		}
+
+		const char* const probedLabel = workspace.m_Probe->m_ContextItemLabel;
+
+		if (probedLabel == nullptr)
+		{
+			return;
+		}
+
+		const bool isProbed = std::strcmp(probedLabel, label) == 0;
+
+		if (isProbed)
 		{
 			workspace.m_Probe->m_ContextItemRect =
 			{
@@ -3033,18 +3131,20 @@ namespace
 		bool& fromOutput
 	)
 	{
-		if (filterByLink)
+		if (!filterByLink)
 		{
-			linkType = ui::SocketTypeIDOf(view.m_Sockets[workspace.m_SearchFromSocket]);
-			linkDisplayType = view.m_Sockets[workspace.m_SearchFromSocket].m_Type;
+			return;
+		}
 
-			for (const ui::NodeRow& node : view.m_Nodes)
+		linkType = ui::SocketTypeIDOf(view.m_Sockets[workspace.m_SearchFromSocket]);
+		linkDisplayType = view.m_Sockets[workspace.m_SearchFromSocket].m_Type;
+
+		for (const ui::NodeRow& node : view.m_Nodes)
+		{
+			if (workspace.m_SearchFromSocket >= node.m_FirstSocket &&
+				workspace.m_SearchFromSocket < node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
 			{
-				if (workspace.m_SearchFromSocket >= node.m_FirstSocket &&
-					workspace.m_SearchFromSocket < node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
-				{
-					fromOutput = (workspace.m_SearchFromSocket - node.m_FirstSocket) < node.m_OutputCount;
-				}
+				fromOutput = (workspace.m_SearchFromSocket - node.m_FirstSocket) < node.m_OutputCount;
 			}
 		}
 	}
@@ -3248,8 +3348,9 @@ namespace
 		bool fromOutput = true;
 		u32 linkType = static_cast<u32>(ui::SocketType::FLOAT); // the document's type id
 		ui::SocketType linkDisplayType = ui::SocketType::FLOAT; // its colour and name
+		const std::size_t viewSocketCount = view.m_Sockets.size();
 		const bool filterByLink =
-			workspace.m_SearchFromSocket != ui::INVALID_INDEX && workspace.m_SearchFromSocket < view.m_Sockets.size();
+			workspace.m_SearchFromSocket != ui::INVALID_INDEX && workspace.m_SearchFromSocket < viewSocketCount;
 
 		ResolveSearchLink(workspace, view, filterByLink, linkType, linkDisplayType, fromOutput);
 
@@ -3289,7 +3390,10 @@ namespace
 				ImGui::TextDisabled("No matching node");
 			}
 
-			if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !hits.empty())
+			const bool isEnterPressed = ImGui::IsKeyPressed(ImGuiKey_Enter);
+			const bool hasHits = !hits.empty();
+
+			if (isEnterPressed && hasHits)
 			{
 				chosen = workspace.m_SearchIndex;
 			}
@@ -3305,8 +3409,9 @@ namespace
 				keepOpen = false;
 			}
 
-			if (!workspace.m_WasSearchJustOpened &&
-				!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+			const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+
+			if (!workspace.m_WasSearchJustOpened && !isFocused)
 			{
 				keepOpen = false;
 			}
@@ -3480,14 +3585,15 @@ namespace
 		ImGui::PushID(static_cast<int>(row));
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 
-		if (ImGui::Selectable
-			(
-				"##cmd",
-				static_cast<i32>(row) == workspace.m_PaletteIndex,
-				ImGuiSelectableFlags_None,
-				ImVec2(0.0f, RowHeight())
-			) &&
-			isEnabled)
+		const bool isClicked = ImGui::Selectable
+		(
+			"##cmd",
+			static_cast<i32>(row) == workspace.m_PaletteIndex,
+			ImGuiSelectableFlags_None,
+			ImVec2(0.0f, RowHeight())
+		);
+
+		if (isClicked && isEnabled)
 		{
 			chosen = static_cast<i32>(row);
 		}
@@ -3579,7 +3685,9 @@ namespace
 				ImGui::TextDisabled("No matching command");
 			}
 
-			bool shouldRunSelected = ImGui::IsKeyPressed(ImGuiKey_Enter) && !hits.empty();
+			const bool isEnterPressed = ImGui::IsKeyPressed(ImGuiKey_Enter);
+			const bool hasHits = !hits.empty();
+			bool shouldRunSelected = isEnterPressed && hasHits;
 
 			if (shouldRunSelected)
 			{
@@ -3681,8 +3789,9 @@ namespace
 		const bool isTourQuestionOpen =
 			workspace.m_Tour.m_Status == editor::TourStatus::NEEDS_SAVE_DECISION &&
 			!workspace.m_IsTourWaitingForSave;
-		const bool isQuestionOpen = workspace.m_PendingDiscard != editor::DiscardAction::NONE || isTourQuestionOpen ||
-			!workspace.m_Autosave.m_RecoveryOffers.empty();
+		const bool hasRecoveryOffers = !workspace.m_Autosave.m_RecoveryOffers.empty();
+		const bool isQuestionOpen =
+			workspace.m_PendingDiscard != editor::DiscardAction::NONE || isTourQuestionOpen || hasRecoveryOffers;
 
 		HandleFileShortcuts(workspace, isQuestionOpen);
 
@@ -3704,22 +3813,26 @@ namespace
 		const bool isHistoryKeyConsumed = workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed;
 		workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed = false;
 
-		if (!isHistoryKeyConsumed && io.KeyCtrl && io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+		const bool isZPressed = ImGui::IsKeyPressed(ImGuiKey_Z, false);
+		const bool isYPressed = ImGui::IsKeyPressed(ImGuiKey_Y, false);
+		const bool isPPressed = ImGui::IsKeyPressed(ImGuiKey_P, false);
+
+		if (!isHistoryKeyConsumed && io.KeyCtrl && io.KeyAlt && isZPressed)
 		{
 			// Vim's g+ / g-
 			RunCommand(workspace, io.KeyShift ? Command::LATER : Command::EARLIER);
 		}
-		else if (!isHistoryKeyConsumed && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+		else if (!isHistoryKeyConsumed && io.KeyCtrl && isZPressed)
 		{
 			RunCommand(workspace, io.KeyShift ? Command::REDO : Command::UNDO);
 		}
 
-		if (!isHistoryKeyConsumed && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Y, false))
+		if (!isHistoryKeyConsumed && io.KeyCtrl && isYPressed)
 		{
 			RunCommand(workspace, Command::REDO);
 		}
 
-		if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_P, false))
+		if (io.KeyCtrl && isPPressed)
 		{
 			workspace.m_IsPaletteOpen = true;
 			workspace.m_WasPaletteJustOpened = true;
@@ -3797,6 +3910,7 @@ namespace
 
 		workspace.m_Canvas.m_IsFrameSelected.Assign(static_cast<u32>(view.m_Frames.size()), false);
 
+		const std::size_t nodeCount = view.m_Nodes.size();
 		const char* cursor = workspace.m_Options.m_SelectNodes;
 
 		while (*cursor)
@@ -3809,7 +3923,7 @@ namespace
 				break;
 			}
 
-			if (index >= 0 && static_cast<std::size_t>(index) < view.m_Nodes.size())
+			if (index >= 0 && static_cast<std::size_t>(index) < nodeCount)
 			{
 				workspace.m_Canvas.m_IsNodeSelected.Set(static_cast<u32>(index));
 			}
@@ -3822,15 +3936,11 @@ namespace
 			ui::ComputeLayout(workspace.m_Canvas, view);
 			ui::Vec2 target = ui::RectCenter(workspace.m_Canvas.m_Bounds);
 
-			if (workspace.m_Options.m_FocusNode >= 0 &&
-				static_cast<std::size_t>(workspace.m_Options.m_FocusNode) < view.m_Nodes.size())
+			const i32 focusNode = workspace.m_Options.m_FocusNode;
+
+			if (focusNode >= 0 && static_cast<std::size_t>(focusNode) < nodeCount)
 			{
-				target = ui::RectCenter
-				(
-					workspace.m_Canvas
-						.m_NodeLayouts[static_cast<std::size_t>(workspace.m_Options.m_FocusNode)]
-						.m_Rect
-				);
+				target = ui::RectCenter(workspace.m_Canvas.m_NodeLayouts[static_cast<std::size_t>(focusNode)].m_Rect);
 			}
 
 			workspace.m_Canvas.m_View.m_Zoom = workspace.m_Options.m_Zoom;
@@ -4104,15 +4214,16 @@ namespace
 	static void DrawTourStepText(editor::TourRun& run)
 	{
 		const editor::TourStep* step = editor::ShownTourStep(run);
-		const u32 stepCount = static_cast<u32>(run.m_File.m_Steps.size());
+		const editor::TourFile& tourFile = run.m_File;
+		const u32 stepCount = static_cast<u32>(tourFile.m_Steps.size());
 		const ui::Fonts& fonts = ui::GetFonts();
-		ImGui::TextDisabled("%s   %u / %u", run.m_File.m_Name.c_str(), step == nullptr ? 0 : run.m_ShownStep + 1, stepCount);
+		ImGui::TextDisabled("%s   %u / %u", tourFile.m_Name.c_str(), step == nullptr ? 0 : run.m_ShownStep + 1, stepCount);
 
 		ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
-		ImGui::TextUnformatted(step == nullptr ? run.m_File.m_Name.c_str() : step->m_Title.c_str());
+		ImGui::TextUnformatted(step == nullptr ? tourFile.m_Name.c_str() : step->m_Title.c_str());
 
 		ImGui::PopFont();
-		ImGui::TextWrapped("%s", step == nullptr ? run.m_File.m_Description.c_str() : step->m_Text.c_str());
+		ImGui::TextWrapped("%s", step == nullptr ? tourFile.m_Description.c_str() : step->m_Text.c_str());
 
 		if (!run.m_Error.empty())
 		{
@@ -4199,7 +4310,14 @@ namespace
 			workspace.m_TourFocusedStep = run.m_ShownStep;
 		}
 
-		if (step != nullptr && !step->m_Highlight.empty())
+		bool hasHighlight = false;
+
+		if (step != nullptr)
+		{
+			hasHighlight = !step->m_Highlight.empty();
+		}
+
+		if (hasHighlight)
 		{
 			ImVec2 min;
 			ImVec2 max;
@@ -4453,7 +4571,9 @@ namespace
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Cancel");
 			ui::ItemTooltip("Keep everything open and do nothing (Escape).");
 
-			if (isCancelPressed || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+			const bool isEscapePressed = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+
+			if (isCancelPressed || isEscapePressed)
 			{
 				editor::AnswerDiscardQuestion(workspace, editor::DiscardAnswer::CANCEL);
 			}
@@ -4473,8 +4593,9 @@ namespace
 	{
 		const bool isTourQuestionOpen = workspace.m_Tour.m_Status == editor::TourStatus::NEEDS_SAVE_DECISION;
 
-		if (workspace.m_Autosave.m_RecoveryOffers.empty() || workspace.m_PendingDiscard != editor::DiscardAction::NONE ||
-			isTourQuestionOpen)
+		const bool hasRecoveryOffers = !workspace.m_Autosave.m_RecoveryOffers.empty();
+
+		if (!hasRecoveryOffers || workspace.m_PendingDiscard != editor::DiscardAction::NONE || isTourQuestionOpen)
 		{
 			return;
 		}
@@ -4509,7 +4630,8 @@ namespace
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Discard");
 		ui::ItemTooltip("Do not ask about these changes again. The autosave file stays.");
 
-		const bool isEscapePressed = wasOfferShown && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+		const bool isEscapeKeyPressed = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+		const bool isEscapePressed = wasOfferShown && isEscapeKeyPressed;
 
 		// Both answers change the list `offer` is in: nothing reads it from here on.
 		if (isRecoverPressed)
@@ -4538,26 +4660,23 @@ namespace
 	{
 		for (i32 i = 0; i < workspace.m_Options.m_TourStepCount; ++i)
 		{
-			if (!TourNext(workspace.m_Tour, *workspace.m_Document))
+			const bool isAdvanced = TourNext(workspace.m_Tour, *workspace.m_Document);
+
+			if (isAdvanced)
 			{
-				// no reason: the tour has fewer steps than asked for, which is not an error
-				if (workspace.m_Tour.m_Error.empty())
-				{
-					break;
-				}
+				continue;
+			}
 
-				editor::LogToWorkspace
-				(
-					workspace,
-					editor::LogLevel::ERR,
-					"Tour step %d: %s",
-					i,
-					workspace.m_Tour.m_Error.c_str()
-				);
-
-				workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
+			// no reason: the tour has fewer steps than asked for, which is not an error
+			if (workspace.m_Tour.m_Error.empty())
+			{
 				break;
 			}
+
+			editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "Tour step %d: %s", i, workspace.m_Tour.m_Error.c_str());
+
+			workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
+			break;
 		}
 	}
 
@@ -4617,6 +4736,59 @@ namespace
 
 namespace
 {
+	// The first character at or after `cursor` that is not white space (or the end of the text).
+	const char* SkipWhiteSpace(const char* cursor)
+	{
+		for (;;)
+		{
+			if (*cursor == '\0')
+			{
+				return cursor;
+			}
+
+			const bool isSpace = std::isspace(static_cast<u8>(*cursor)) != 0;
+
+			if (!isSpace)
+			{
+				return cursor;
+			}
+
+			++cursor;
+		}
+	}
+
+	// Copies the word at `cursor` into `token` (cut at `capacity` characters, ended with '\0') and sets its length; returns the
+	// first character after the word.
+	const char* ReadToken(const char* cursor, char* token, std::size_t capacity, std::size_t& length)
+	{
+		length = 0;
+
+		for (;;)
+		{
+			if (*cursor == '\0')
+			{
+				break;
+			}
+
+			const bool isSpace = std::isspace(static_cast<u8>(*cursor)) != 0;
+
+			if (isSpace)
+			{
+				break;
+			}
+
+			if (length < capacity)
+			{
+				token[length++] = *cursor;
+			}
+
+			++cursor;
+		}
+
+		token[length] = '\0';
+
+		return cursor;
+	}
 } // namespace
 
 namespace editor
@@ -4628,27 +4800,20 @@ namespace editor
 
 		while (*cursor != '\0')
 		{
-			while (*cursor != '\0' && std::isspace(static_cast<u8>(*cursor)))
-			{
-				++cursor;
-			}
+			cursor = SkipWhiteSpace(cursor);
 
 			char token[MAX_TOKEN_LENGTH + 1];
 			std::size_t length = 0;
+			cursor = ReadToken(cursor, token, MAX_TOKEN_LENGTH, length);
 
-			while (*cursor != '\0' && !std::isspace(static_cast<u8>(*cursor)))
+			if (length == 0)
 			{
-				if (length < MAX_TOKEN_LENGTH)
-				{
-					token[length++] = *cursor;
-				}
-
-				++cursor;
+				continue;
 			}
 
-			token[length] = '\0';
+			const bool isContained = ContainsIgnoreCase(name, token);
 
-			if (length > 0 && !ContainsIgnoreCase(name, token))
+			if (!isContained)
 			{
 				return false;
 			}
@@ -4917,7 +5082,10 @@ namespace editor
 
 	void ApplyNodeMove(editor::Workspace& workspace, const ui::CanvasEvents& events)
 	{
-		if (events.m_MovedNodes.empty() && events.m_MovedFrames.empty())
+		const bool hasMovedNodes = !events.m_MovedNodes.empty();
+		const bool hasMovedFrames = !events.m_MovedFrames.empty();
+
+		if (!hasMovedNodes && !hasMovedFrames)
 		{
 			return;
 		}
@@ -4951,7 +5119,14 @@ namespace editor
 
 	bool RequestDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
 	{
-		if (workspace.m_Options.m_IsScripted || !HasUnsavedWork(workspace, action))
+		bool shouldDiscardAtOnce = workspace.m_Options.m_IsScripted;
+
+		if (!shouldDiscardAtOnce)
+		{
+			shouldDiscardAtOnce = !HasUnsavedWork(workspace, action);
+		}
+
+		if (shouldDiscardAtOnce)
 		{
 			ClearDiscardQuestion(workspace);
 			PerformDiscard(workspace, action, target);
@@ -4988,8 +5163,13 @@ namespace editor
 			{
 				// The scene has a path of its own and is written at once; so is a document with a file, any other document
 				// needs the host's save dialog.
-				const bool isSceneSaved =
-					IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard) && OutlinerSave(workspace.m_OutlinerPanel);
+				const bool isSceneAtStake = IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard);
+				bool isSceneSaved = false;
+
+				if (isSceneAtStake)
+				{
+					isSceneSaved = OutlinerSave(workspace.m_OutlinerPanel);
+				}
 
 				const bool isDocumentModified = workspace.m_Document->IsModified();
 				const bool canSave = editor::CanSaveDocument(workspace);
@@ -5014,8 +5194,14 @@ namespace editor
 
 	void FinishDiscardAfterSave(editor::Workspace& workspace)
 	{
-		if (workspace.m_IsDiscardWaitingForSave &&
-			!HasUnsavedWork(workspace, workspace.m_PendingDiscard))
+		if (!workspace.m_IsDiscardWaitingForSave)
+		{
+			return;
+		}
+
+		const bool hasUnsavedWork = HasUnsavedWork(workspace, workspace.m_PendingDiscard);
+
+		if (!hasUnsavedWork)
 		{
 			RunPendingDiscard(workspace);
 		}
@@ -5031,10 +5217,16 @@ namespace editor
 			return false;
 		}
 
-		const bool isAllowedState = workspace.m_DocumentSerial == workspace.m_DiscardAllowedSerial &&
-			workspace.m_Document->Revision() == workspace.m_DiscardAllowedRevision;
+		bool isAllowedState = workspace.m_DocumentSerial == workspace.m_DiscardAllowedSerial;
 
-		if (workspace.m_Options.m_IsScripted || !workspace.m_Document->IsModified() || isAllowedState)
+		if (isAllowedState)
+		{
+			isAllowedState = workspace.m_Document->Revision() == workspace.m_DiscardAllowedRevision;
+		}
+
+		const bool isModified = workspace.m_Document->IsModified();
+
+		if (workspace.m_Options.m_IsScripted || !isModified || isAllowedState)
 		{
 			return true;
 		}
@@ -5226,8 +5418,14 @@ namespace editor
 			""
 		);
 
-		if (engine.m_Registry &&
-			BindNodeSettingsInspector(workspace.m_NodeSettingsInspector, *engine.m_Registry))
+		bool isInspectorBound = false;
+
+		if (engine.m_Registry)
+		{
+			isInspectorBound = BindNodeSettingsInspector(workspace.m_NodeSettingsInspector, *engine.m_Registry);
+		}
+
+		if (isInspectorBound)
 		{
 			editor::LogToWorkspace(workspace, editor::LogLevel::OK, "Inspector: generated from Source/Reflect type tables");
 		}
@@ -5261,13 +5459,17 @@ namespace editor
 		// replacing it would drop the question.
 		const bool isQuitAsked = workspace.m_PendingDiscard == editor::DiscardAction::QUIT;
 
-		if (!isQuitAsked && !workspace.m_PendingScene.empty())
+		const bool hasPendingScene = !workspace.m_PendingScene.empty();
+
+		if (!isQuitAsked && hasPendingScene)
 		{
 			editor::LoadScene(workspace, workspace.m_PendingScene.c_str());
 			workspace.m_PendingScene.clear();
 		}
 
-		if (!isQuitAsked && !workspace.m_PendingOpenPath.empty())
+		const bool hasPendingOpenPath = !workspace.m_PendingOpenPath.empty();
+
+		if (!isQuitAsked && hasPendingOpenPath)
 		{
 			const std::string path = std::exchange(workspace.m_PendingOpenPath, std::string());
 			OpenRecentDocument(workspace, path.c_str());
@@ -5373,7 +5575,10 @@ namespace editor
 		// A drag (slider, card width, socket value) is one undo step while the button is held; releasing it ends the step.
 		// Typing into a field that edits at every key (the hex field of a colour picker) is one step too, while the field
 		// has the keyboard.
-		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::GetIO().WantTextInput)
+		const bool isMouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+		const bool isTextInputWanted = ImGui::GetIO().WantTextInput;
+
+		if (!isMouseDown && !isTextInputWanted)
 		{
 			workspace.m_Document->EndCoalescing();
 		}

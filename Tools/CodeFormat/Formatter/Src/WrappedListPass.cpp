@@ -27,8 +27,9 @@ namespace codeformat
 			}
 
 			u32 end = start;
+			const std::size_t textSize = source.m_Text.size();
 
-			while (end < source.m_Text.size() && (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
+			while (end < textSize && (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
 			{
 				++end;
 			}
@@ -84,7 +85,9 @@ namespace codeformat
 						[](char ch) { return ch >= 'a' && ch <= 'z'; }
 					);
 
-					return name.size() >= 2 && hasLetter && !hasLower;
+					const std::size_t nameLength = name.size();
+
+					return nameLength >= 2 && hasLetter && !hasLower;
 				}
 			}
 
@@ -194,6 +197,27 @@ namespace codeformat
 				}
 			}
 		}
+
+		// Is the token at `at` an `=` written right after one of `=`, `!`, `<`, `>` (`==`, `!=`, `<=`, `>=`)?
+		bool IsJoinedEquals(const SourceText& source, const TokenTable& tokens, u32 at)
+		{
+			const char atPunctuation = Punct(source, tokens, at);
+
+			if (atPunctuation != '=' || at == 0)
+			{
+				return false;
+			}
+
+			const char beforePunctuation = Punct(source, tokens, at - 1);
+			const bool isOperatorCharacter = std::string_view("=!<>").find(beforePunctuation) != std::string_view::npos;
+
+			if (!isOperatorCharacter)
+			{
+				return false;
+			}
+
+			return End(tokens, at - 1) == tokens.m_Offsets[at];
+		}
 	} // namespace
 
 	void
@@ -204,7 +228,16 @@ namespace codeformat
 
 		for (u32 open = std::max(1u, scope.first); open < limit; ++open)
 		{
-			if (Punct(source, tokens, open) != '{' || query.GetBraceType(open) != StructureTable::BRACE_LIST)
+			const char openPunctuation = Punct(source, tokens, open);
+
+			if (openPunctuation != '{')
+			{
+				continue;
+			}
+
+			const u8 braceType = query.GetBraceType(open);
+
+			if (braceType != StructureTable::BRACE_LIST)
 			{
 				continue;
 			}
@@ -218,16 +251,25 @@ namespace codeformat
 
 			const u32 previous = open - 1;
 
-			if (Punct(source, tokens, previous) == '=' && previous > 0 &&
-				std::string_view("=!<>").find(Punct(source, tokens, previous - 1)) != std::string_view::npos &&
-				End(tokens, previous - 1) == tokens.m_Offsets[previous])
+			const bool isJoinedEquals = IsJoinedEquals(source, tokens, previous);
+
+			if (isJoinedEquals)
 			{
 				continue;
 			}
 
 			std::vector<Element> elements;
 
-			if (IsInMacroLikeCall(source, tokens, open) || !Parse(source, tokens, query, open, close, elements))
+			const bool isInMacroLikeCall = IsInMacroLikeCall(source, tokens, open);
+
+			if (isInMacroLikeCall)
+			{
+				continue;
+			}
+
+			const bool isParsed = Parse(source, tokens, query, open, close, elements);
+
+			if (!isParsed)
 			{
 				continue;
 			}

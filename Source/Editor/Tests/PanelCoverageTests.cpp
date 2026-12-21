@@ -246,6 +246,9 @@ namespace
 		ImVec2 position;
 		INFO(what);
 		REQUIRE(FindItem(items, id, position));
+		ImGui::GetIO().AddMousePosEvent(position.x, position.y);
+		frame();
+		REQUIRE(ImGui::GetCurrentContext()->HoveredId == id);
 		ClickAt(frame, position);
 	}
 
@@ -731,7 +734,9 @@ namespace
 	template <typename Frame>
 	void ChooseFromOpenCombo(Frame& frame, const char* entry)
 	{
-		ImGuiWindow* popup = ImGui::FindWindowByName("##Combo_00");
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+		REQUIRE(!context.OpenPopupStack.empty());
+		ImGuiWindow* popup = context.OpenPopupStack.back().Window;
 		REQUIRE(popup != nullptr);
 		REQUIRE(popup->WasActive);
 		const ItemMap items = ScanItems
@@ -1098,21 +1103,10 @@ TEST_CASE("StressPanelControlsWriteTheirChoices")
 
 	// the Instances combo: the smallest and the largest count
 	ClickItem(frame, items, window->GetID("Instances"), "Instances combo");
-	ImGuiWindow* popup = ImGui::FindWindowByName("##Combo_00");
-	REQUIRE(popup != nullptr);
-	const ItemMap entries = ScanItems
-	(
-		frame,
-		ImVec2(popup->Pos.x + SCAN_INSET, popup->Pos.y + 1.0f),
-		ImVec2(popup->Pos.x + popup->Size.x, popup->Pos.y + popup->Size.y),
-		popup->Size.x,
-		MENU_ITEM_SCAN_STEP
-	);
-
-	ClickItem(frame, entries, popup->GetID(STRESS_SMALLEST_LABEL), "smallest count");
+	ChooseFromOpenCombo(frame, STRESS_SMALLEST_LABEL);
 	CHECK(panel.m_InstanceCountIndex == 0);
 	ClickItem(frame, items, window->GetID("Instances"), "Instances combo");
-	ClickItem(frame, entries, popup->GetID(STRESS_LARGEST_LABEL), "largest count");
+	ChooseFromOpenCombo(frame, STRESS_LARGEST_LABEL);
 	CHECK(panel.m_InstanceCountIndex == LARGEST_COUNT_INDEX);
 }
 
@@ -1452,7 +1446,8 @@ TEST_CASE("PerformanceHUDGrowsWithTheUIScale")
 	const f32 single = hudWidthAt(1.0f);
 	const f32 doubled = hudWidthAt(2.0f);
 	CHECK(single > 0.0f);
-	// the sparkline, the padding and the text all scale: about twice as wide (whole-pixel rounding aside)
-	CHECK(doubled == doctest::Approx(2.0f * single).epsilon(0.1));
+	// Auto-sizing rounds each measured window edge to a pixel.
+	constexpr f32 HUD_WIDTH_ROUNDING_PIXELS = 2.0f;
+	CHECK(std::fabs(doubled - 2.0f * single) <= HUD_WIDTH_ROUNDING_PIXELS);
 	hudWidthAt(1.0f);
 }

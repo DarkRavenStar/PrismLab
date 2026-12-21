@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 #include "Platform/ContentURI.h"
 #include "Platform/WidePath.h"
@@ -63,7 +64,14 @@ namespace
 
 		const long long end = _ftelli64(file);
 
-		if (end < 0 || _fseeki64(file, 0, SEEK_SET) != 0)
+		if (end < 0)
+		{
+			return false;
+		}
+
+		const bool isRewound = _fseeki64(file, 0, SEEK_SET) == 0;
+
+		if (!isRewound)
 		{
 			return false;
 		}
@@ -75,7 +83,14 @@ namespace
 
 		const off_t end = ftello(file);
 
-		if (end < 0 || fseeko(file, 0, SEEK_SET) != 0)
+		if (end < 0)
+		{
+			return false;
+		}
+
+		const bool isRewound = fseeko(file, 0, SEEK_SET) == 0;
+
+		if (!isRewound)
 		{
 			return false;
 		}
@@ -180,6 +195,66 @@ namespace
 		};
 	}
 
+	// Reads a file of known `size` in one call. OUT_OF_MEMORY when the destination cannot hold it, IO_ERROR on a short read.
+	template <typename Destination, typename ResizeFunction, typename DataFunction>
+	platform::PlatformStatus ReadSizedFile(
+		std::FILE* file,
+		Destination& destination,
+		u64 size,
+		ResizeFunction Resize,
+		DataFunction Data
+	)
+	{
+		const bool isResized = Resize(destination, size);
+
+		if (!isResized)
+		{
+			return platform::PlatformStatus::OUT_OF_MEMORY;
+		}
+
+		const size_t bytesRead = std::fread(Data(destination), 1, static_cast<size_t>(size), file);
+
+		if (bytesRead != size)
+		{
+			return platform::PlatformStatus::IO_ERROR; // a short read is not a whole file
+		}
+
+		return platform::PlatformStatus::OK;
+	}
+
+	// Reads a file of unknown size chunk by chunk (files under /proc and /sys, pipes).
+	template <typename Destination, typename ResizeFunction, typename DataFunction>
+	platform::PlatformStatus ReadInChunks(std::FILE* file, Destination& destination, ResizeFunction Resize, DataFunction Data)
+	{
+		// fread returns 0 at the end of the file and on an error alike, so ferror decides which it was.
+		u8 chunk[UNSEEKABLE_CHUNK_BYTES];
+		u64 total = 0;
+
+		for (;;)
+		{
+			const size_t count = std::fread(chunk, 1, sizeof chunk, file);
+
+			if (count == 0)
+			{
+				break;
+			}
+
+			const bool isResized = Resize(destination, total + count);
+
+			if (!isResized)
+			{
+				return platform::PlatformStatus::OUT_OF_MEMORY;
+			}
+
+			std::memcpy(Data(destination) + total, chunk, count);
+			total += count;
+		}
+
+		const bool hasStreamError = std::ferror(file) != 0;
+
+		return hasStreamError ? platform::PlatformStatus::IO_ERROR : platform::PlatformStatus::OK;
+	}
+
 	// `Resize(destination, count)` makes the destination hold `count` bytes (false when it cannot); `Data(destination)` is
 	// its storage. One body for the three destination types, so the read loop exists once.
 	// A file or content above `maximumBytes` ends with OUT_OF_MEMORY and an empty destination.
@@ -231,45 +306,20 @@ namespace
 			return platform::PlatformStatus::PERMISSION_DENIED;
 		}
 #endif
-		platform::PlatformStatus status = platform::PlatformStatus::OK;
 		u64 size = 0;
-
+		const bool hasSize = GetFileSize(file, size);
 		// A size of 0 is not trusted: files under /proc and /sys report 0 and still hold content.
 		// They take the chunked path; an empty regular file takes it too and ends with the same empty result.
-		if (GetFileSize(file, size) && size > 0)
+		const bool isSizeTrusted = hasSize && size > 0;
+		platform::PlatformStatus status = platform::PlatformStatus::OK;
+
+		if (isSizeTrusted)
 		{
-			if (!LimitedResize(destination, size))
-			{
-				status = platform::PlatformStatus::OUT_OF_MEMORY;
-			}
-			else if (std::fread(Data(destination), 1, static_cast<size_t>(size), file) != size)
-			{
-				status = platform::PlatformStatus::IO_ERROR; // a short read is not a whole file
-			}
+			status = ReadSizedFile(file, destination, size, LimitedResize, Data);
 		}
 		else
 		{
-			// fread returns 0 at the end of the file and on an error alike, so ferror decides which it was.
-			u8 chunk[UNSEEKABLE_CHUNK_BYTES];
-			u64 total = 0;
-			size_t count = 0;
-
-			while ((count = std::fread(chunk, 1, sizeof chunk, file)) > 0)
-			{
-				if (!LimitedResize(destination, total + count))
-				{
-					status = platform::PlatformStatus::OUT_OF_MEMORY;
-					break;
-				}
-
-				std::memcpy(Data(destination) + total, chunk, count);
-				total += count;
-			}
-
-			if (status == platform::PlatformStatus::OK && std::ferror(file) != 0)
-			{
-				status = platform::PlatformStatus::IO_ERROR;
-			}
+			status = ReadInChunks(file, destination, LimitedResize, Data);
 		}
 
 		std::fclose(file);
@@ -329,7 +379,18 @@ namespace platform
 					return false;
 				}
 
+#if defined(__cpp_exceptions)
+				try
+				{
+					vector.resize(static_cast<size_t>(count));
+				}
+				catch (const std::bad_alloc&)
+				{
+					return false;
+				}
+#else
 				vector.resize(static_cast<size_t>(count));
+#endif
 
 				return true;
 			},
@@ -354,7 +415,18 @@ namespace platform
 					return false;
 				}
 
+#if defined(__cpp_exceptions)
+				try
+				{
+					string.resize(static_cast<size_t>(count));
+				}
+				catch (const std::bad_alloc&)
+				{
+					return false;
+				}
+#else
 				string.resize(static_cast<size_t>(count));
+#endif
 
 				return true;
 			},

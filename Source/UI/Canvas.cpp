@@ -48,8 +48,15 @@ namespace
 		static_assert(std::is_trivially_copyable_v<T>);
 
 		// an empty span may have a null data(), which memcmp must not see
-		if (saved.size() == now.size() &&
-			(now.empty() || std::memcmp(saved.data(), now.data(), now.size() * sizeof(T)) == 0))
+		const bool isNowEmpty = now.empty();
+		bool isSame = saved.size() == now.size();
+
+		if (isSame && !isNowEmpty)
+		{
+			isSame = std::memcmp(saved.data(), now.data(), now.size() * sizeof(T)) == 0;
+		}
+
+		if (isSame)
 		{
 			return false;
 		}
@@ -186,16 +193,10 @@ namespace
 		{
 			const ui::NodeRow& node = graph.m_Nodes[i];
 			const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+			const u32 endSocket = std::min(node.m_FirstSocket + nodeSocketCount, socketCount);
 
-			for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
+			for (u32 socket = node.m_FirstSocket; socket < endSocket; ++socket)
 			{
-				const u32 socket = node.m_FirstSocket + socketOffset;
-
-				if (socket >= socketCount)
-				{
-					break;
-				}
-
 				state.m_SocketOwnerNodes[socket] = i;
 			}
 		}
@@ -279,6 +280,50 @@ namespace
 
 		return doesCurveCross;
 	}
+
+	// The first input socket in [first, end) that an output socket of `fromSocket` can feed, or INVALID_INDEX.
+	u32 FindFeedableInputSocket(const ui::GraphView& graph, u32 fromSocket, u32 first, u32 end)
+	{
+		for (u32 socket = first; socket < end; ++socket)
+		{
+			if (ui::CanConnectSockets(graph, fromSocket, socket))
+			{
+				return socket;
+			}
+		}
+
+		return ui::INVALID_INDEX;
+	}
+
+	// The first output socket in [first, end) that can feed the input socket `toSocket`, or INVALID_INDEX.
+	u32 FindFeedingOutputSocket(const ui::GraphView& graph, u32 toSocket, u32 first, u32 end)
+	{
+		for (u32 socket = first; socket < end; ++socket)
+		{
+			if (ui::CanConnectSockets(graph, socket, toSocket))
+			{
+				return socket;
+			}
+		}
+
+		return ui::INVALID_INDEX;
+	}
+
+	// The index of the component of `socket` whose value field holds `world`, or INVALID_INDEX.
+	u32 FindHitValueComponent(const ui::CanvasState& state, const ui::GraphView& graph, u32 socket, core::Vec2 world)
+	{
+		const u32 componentCount = ui::ComponentCountOf(graph.m_Sockets[socket]);
+
+		for (u32 field = 0; field < componentCount; ++field)
+		{
+			if (ui::ContainsPoint(ui::ValueFieldRect(state, socket, field), world))
+			{
+				return field;
+			}
+		}
+
+		return ui::INVALID_INDEX;
+	}
 } // namespace
 
 namespace ui
@@ -327,8 +372,9 @@ namespace ui
 		{
 			const u64 index = static_cast<u64>(from) * graph.m_TypeCount + to;
 
-			return index < graph.m_TypeCompatibility.size() &&
-				graph.m_TypeCompatibility[index] != 0;
+			const std::size_t compatibilityCount = graph.m_TypeCompatibility.size();
+
+			return index < compatibilityCount && graph.m_TypeCompatibility[index] != 0;
 		}
 
 		return from == to && from != NO_TYPE_ID; // no table entry: only a type with itself
@@ -336,7 +382,9 @@ namespace ui
 
 	bool CanConnectSockets(const GraphView& graph, u32 outputSocket, u32 inputSocket)
 	{
-		if (outputSocket >= graph.m_Sockets.size() || inputSocket >= graph.m_Sockets.size())
+		const std::size_t socketCount = graph.m_Sockets.size();
+
+		if (outputSocket >= socketCount || inputSocket >= socketCount)
 		{
 			return false;
 		}
@@ -388,17 +436,22 @@ namespace ui
 
 	u32 SocketRowCount(const SocketRow& socket, bool isOutput, bool isLinked)
 	{
-		return isOutput || isLinked || !socket.m_HasValue ? 1u : ComponentCountOf(socket);
+		if (isOutput || isLinked || !socket.m_HasValue)
+		{
+			return 1u;
+		}
+
+		return ComponentCountOf(socket);
 	}
 
 	std::vector<u8> FindLinkedSockets(const GraphView& graph)
 	{
 		std::vector<u8> isSocketLinked(graph.m_Sockets.size(), 0);
+		const std::size_t linkedCount = isSocketLinked.size();
 
 		for (const LinkRow& link : graph.m_Links)
 		{
-			if (link.m_FromSocket >= isSocketLinked.size() ||
-				link.m_ToSocket >= isSocketLinked.size())
+			if (link.m_FromSocket >= linkedCount || link.m_ToSocket >= linkedCount)
 			{
 				continue;
 			}
@@ -424,19 +477,21 @@ namespace ui
 
 		u32 rowCount = 0;
 		const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+		const std::size_t graphSocketCount = graph.m_Sockets.size();
+		const std::size_t linkedCount = isSocketLinked.size();
 
 		for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
 		{
 			const u32 socket = node.m_FirstSocket + socketOffset;
 
-			if (socket >= graph.m_Sockets.size())
+			if (socket >= graphSocketCount)
 			{
 				++rowCount;
 				continue;
 			}
 
 			const bool isOutput = socketOffset < node.m_OutputCount;
-			const bool isLinked = socket < isSocketLinked.size() && isSocketLinked[socket] != 0;
+			const bool isLinked = socket < linkedCount && isSocketLinked[socket] != 0;
 			rowCount += SocketRowCount(graph.m_Sockets[socket], isOutput, isLinked);
 		}
 
@@ -456,12 +511,15 @@ namespace ui
 		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
 		const u32 linkCount = static_cast<u32>(graph.m_Links.size());
 		const u32 frameCount = static_cast<u32>(graph.m_Frames.size());
+		const NodeRow* nodesPtr = graph.m_Nodes.data();
 		const CanvasState::LayoutCache& cache = state.m_LayoutCache;
 
 		if (cache.m_IsValid && graph.m_Revision != 0 && cache.m_Revision == graph.m_Revision &&
 			state.m_DragType != DragType::MOVE && cache.m_DragType != DragType::MOVE &&
-			cache.m_NodesPtr == graph.m_Nodes.data() && cache.m_NodeCount == nodeCount && cache.m_SocketCount == socketCount &&
-			cache.m_LinkCount == linkCount && cache.m_FrameCount == frameCount)
+			cache.m_NodesPtr == nodesPtr &&
+			cache.m_NodeCount == nodeCount && cache.m_SocketCount == socketCount &&
+			cache.m_LinkCount == linkCount &&
+			cache.m_FrameCount == frameCount)
 		{
 			return;
 		}
@@ -520,7 +578,7 @@ namespace ui
 			.m_IsValid = graph.m_Revision != 0,
 			.m_Revision = graph.m_Revision,
 			.m_DragType = state.m_DragType,
-			.m_NodesPtr = graph.m_Nodes.data(),
+			.m_NodesPtr = nodesPtr,
 			.m_NodeCount = nodeCount,
 			.m_SocketCount = socketCount,
 			.m_LinkCount = linkCount,
@@ -543,8 +601,9 @@ namespace ui
 	{
 		HitGrid& grid = state.m_HitGrid;
 
-		if (grid.m_WasBuilt && std::memcmp(&grid.m_Area, &area, sizeof(Rect)) == 0 && grid.m_PinRadius == pinRadius &&
-			grid.m_LinkMargin == linkMargin)
+		const bool isSameArea = std::memcmp(&grid.m_Area, &area, sizeof(Rect)) == 0;
+
+		if (grid.m_WasBuilt && isSameArea && grid.m_PinRadius == pinRadius && grid.m_LinkMargin == linkMargin)
 		{
 			return; // built from these layouts for this area already
 		}
@@ -553,9 +612,10 @@ namespace ui
 		grid.m_WasBuilt = true;
 		const u32 nodeCount = static_cast<u32>(graph.m_Nodes.size());
 		const u32 frameCount = static_cast<u32>(graph.m_Frames.size());
+		const std::size_t layoutCount = state.m_NodeLayouts.size();
 
 		// ids carry their index in HIT_ID_INDEX_BITS: a bigger graph keeps the brute-force tests
-		if (nodeCount > HIT_ID_INDEX_MASK || frameCount > HIT_ID_INDEX_MASK || state.m_NodeLayouts.size() < nodeCount)
+		if (nodeCount > HIT_ID_INDEX_MASK || frameCount > HIT_ID_INDEX_MASK || layoutCount < nodeCount)
 		{
 			return;
 		}
@@ -628,9 +688,15 @@ namespace ui
 		u32 bestSocket = INVALID_INDEX;
 		f32 bestDistanceSquared = radius * radius;
 		HitCell cell;
+		const bool isRadiusTooLarge = radius > state.m_HitGrid.m_PinRadius;
+		bool hasCell = false;
 
-		if (radius > state.m_HitGrid.m_PinRadius ||
-			!FindHitCell(state.m_HitGrid, state.m_HitGrid.m_Cards, world, cell))
+		if (!isRadiusTooLarge)
+		{
+			hasCell = FindHitCell(state.m_HitGrid, state.m_HitGrid.m_Cards, world, cell);
+		}
+
+		if (!hasCell)
 		{
 			for (u32 i = static_cast<u32>(graph.m_Nodes.size()); i-- > 0;)
 			{
@@ -650,16 +716,18 @@ namespace ui
 
 	u32 LinkTargetSocket(const CanvasState& state, const GraphView& graph, u32 hitSocket, u32 sourceSocket)
 	{
-		if (hitSocket >= state.m_SocketOwnerNodes.size() ||
-			sourceSocket >= state.m_SocketOwnerNodes.size())
+		const std::size_t ownerCount = state.m_SocketOwnerNodes.size();
+
+		if (hitSocket >= ownerCount || sourceSocket >= ownerCount)
 		{
 			return hitSocket;
 		}
 
 		const u32 hitNode = state.m_SocketOwnerNodes[hitSocket];
 		const u32 sourceNode = state.m_SocketOwnerNodes[sourceSocket];
+		const std::size_t nodeCount = graph.m_Nodes.size();
 
-		if (hitNode >= graph.m_Nodes.size() || sourceNode >= graph.m_Nodes.size())
+		if (hitNode >= nodeCount || sourceNode >= nodeCount)
 		{
 			return hitSocket;
 		}
@@ -681,14 +749,17 @@ namespace ui
 
 	u32 BodyDropSocket(const CanvasState& state, const GraphView& graph, u32 node, u32 sourceSocket)
 	{
-		if (node >= graph.m_Nodes.size() || sourceSocket >= state.m_SocketOwnerNodes.size())
+		const std::size_t nodeCount = graph.m_Nodes.size();
+		const std::size_t ownerCount = state.m_SocketOwnerNodes.size();
+
+		if (node >= nodeCount || sourceSocket >= ownerCount)
 		{
 			return INVALID_INDEX;
 		}
 
 		const u32 sourceNode = state.m_SocketOwnerNodes[sourceSocket];
 
-		if (sourceNode >= graph.m_Nodes.size() || sourceNode == node)
+		if (sourceNode >= nodeCount || sourceNode == node)
 		{
 			return INVALID_INDEX;
 		}
@@ -700,12 +771,16 @@ namespace ui
 		const u32 first = target.m_FirstSocket + (isFromOutput ? target.m_OutputCount : 0u);
 		const u32 end = first + (isFromOutput ? target.m_InputCount : target.m_OutputCount);
 
-		for (u32 socket = first; socket < end && socket < state.m_SocketOwnerNodes.size(); ++socket)
+		for (u32 socket = first; socket < end && socket < ownerCount; ++socket)
 		{
-			const bool isFitting = isFromOutput
-				? state.m_SocketInputLinks[socket] == INVALID_INDEX &&
-				CanConnectSockets(graph, sourceSocket, socket)
-				: CanConnectSockets(graph, socket, sourceSocket);
+			if (isFromOutput && state.m_SocketInputLinks[socket] != INVALID_INDEX)
+			{
+				continue;
+			}
+
+			const u32 fromSocket = isFromOutput ? sourceSocket : socket;
+			const u32 toSocket = isFromOutput ? socket : sourceSocket;
+			const bool isFitting = CanConnectSockets(graph, fromSocket, toSocket);
 
 			if (isFitting)
 			{
@@ -760,8 +835,10 @@ namespace ui
 			const core::Vec2 fromPosition = state.m_SocketPositions[link.m_FromSocket];
 			const core::Vec2 toPosition = state.m_SocketPositions[link.m_ToSocket];
 
-			if (std::max(fromPosition.y, toPosition.y) < nodeRect.min.y ||
-				std::min(fromPosition.y, toPosition.y) > nodeRect.max.y)
+			const f32 highestY = std::max(fromPosition.y, toPosition.y);
+			const f32 lowestY = std::min(fromPosition.y, toPosition.y);
+
+			if (highestY < nodeRect.min.y || lowestY > nodeRect.max.y)
 			{
 				continue;
 			}
@@ -786,22 +863,9 @@ namespace ui
 				.m_Node = node,
 			};
 
-			for (u32 socket = firstInput; socket < end && insert.m_InputSocket == INVALID_INDEX; ++socket)
-			{
-				if (CanConnectSockets(graph, link.m_FromSocket, socket))
-				{
-					insert.m_InputSocket = socket;
-				}
-			}
-
-			for (u32 socket = row.m_FirstSocket; socket < firstInput && socket < end && insert.m_OutputSocket == INVALID_INDEX;
-				 ++socket)
-			{
-				if (CanConnectSockets(graph, socket, link.m_ToSocket))
-				{
-					insert.m_OutputSocket = socket;
-				}
-			}
+			insert.m_InputSocket = FindFeedableInputSocket(graph, link.m_FromSocket, firstInput, end);
+			const u32 outputEnd = std::min(firstInput, end);
+			insert.m_OutputSocket = FindFeedingOutputSocket(graph, link.m_ToSocket, row.m_FirstSocket, outputEnd);
 
 			if (insert.m_InputSocket != INVALID_INDEX && insert.m_OutputSocket != INVALID_INDEX)
 			{
@@ -871,11 +935,13 @@ namespace ui
 	u32 SelectedLink(const CanvasState& state, const GraphView& graph)
 	{
 		const LinkSelection& selection = state.m_LinkSelection;
+		const std::size_t socketCount = graph.m_Sockets.size();
+		const std::size_t linkCount = graph.m_Links.size();
 		const bool isSameView = selection.m_Revision == graph.m_Revision &&
-			selection.m_SocketCount == graph.m_Sockets.size() &&
-			selection.m_LinkCount == graph.m_Links.size();
+			selection.m_SocketCount == socketCount &&
+			selection.m_LinkCount == linkCount;
 
-		if (!isSameView || selection.m_Link >= graph.m_Links.size())
+		if (!isSameView || selection.m_Link >= linkCount)
 		{
 			return INVALID_INDEX;
 		}
@@ -910,7 +976,11 @@ namespace ui
 
 	void CancelStaleDrag(CanvasState& state, const GraphView& graph)
 	{
-		if (state.m_PressedNode != INVALID_INDEX && state.m_PressedNode >= graph.m_Nodes.size())
+		const std::size_t nodeCount = graph.m_Nodes.size();
+		const std::size_t socketCount = graph.m_Sockets.size();
+		const std::size_t linkCount = graph.m_Links.size();
+
+		if (state.m_PressedNode != INVALID_INDEX && state.m_PressedNode >= nodeCount)
 		{
 			state.m_PressedNode = INVALID_INDEX;
 		}
@@ -919,8 +989,7 @@ namespace ui
 			state.m_DragType == DragType::BOX_SELECT)
 		{
 			// The counts also protect a view that never sets its revision from an index past its rows.
-			const bool isSameShape =
-				state.m_DragSocketCount == graph.m_Sockets.size() && state.m_DragLinkCount == graph.m_Links.size();
+			const bool isSameShape = state.m_DragSocketCount == socketCount && state.m_DragLinkCount == linkCount;
 
 			const bool isExpectedRevision = state.m_DragRevision == graph.m_Revision || state.m_IsDragChangeExpected;
 			state.m_IsDragChangeExpected = false;
@@ -939,14 +1008,13 @@ namespace ui
 
 		if (edit.m_Type != ValueEditType::NONE)
 		{
-			const bool isSameShape = edit.m_SocketCount == graph.m_Sockets.size() &&
-				edit.m_LinkCount == graph.m_Links.size();
+			const bool isSameShape = edit.m_SocketCount == socketCount && edit.m_LinkCount == linkCount;
 
 			// A document applies a reported value as one revision step; any other step is a change from elsewhere.
 			const bool isOwnChange = edit.m_IsOwnChangePending && graph.m_Revision == edit.m_Revision + 1;
 			const bool isExpectedRevision = edit.m_Revision == graph.m_Revision || isOwnChange;
 
-			if (!isSameShape || !isExpectedRevision || edit.m_Socket >= graph.m_Sockets.size())
+			if (!isSameShape || !isExpectedRevision || edit.m_Socket >= socketCount)
 			{
 				EndValueEdit(state);
 			}
@@ -1001,7 +1069,10 @@ namespace ui
 
 	bool HasValueField(const CanvasState& state, const GraphView& graph, u32 socket)
 	{
-		if (socket >= graph.m_Sockets.size() || socket >= state.m_SocketOwnerNodes.size())
+		const std::size_t socketCount = graph.m_Sockets.size();
+		const std::size_t ownerCount = state.m_SocketOwnerNodes.size();
+
+		if (socket >= socketCount || socket >= ownerCount)
 		{
 			return false;
 		}
@@ -1068,20 +1139,19 @@ namespace ui
 				continue;
 			}
 
-			for (u32 field = 0; field < ComponentCountOf(graph.m_Sockets[socket]); ++field)
+			const u32 field = FindHitValueComponent(state, graph, socket, world);
+
+			if (field == INVALID_INDEX)
 			{
-				if (!ContainsPoint(ValueFieldRect(state, socket, field), world))
-				{
-					continue;
-				}
-
-				if (component != nullptr)
-				{
-					*component = field;
-				}
-
-				return socket;
+				continue;
 			}
+
+			if (component != nullptr)
+			{
+				*component = field;
+			}
+
+			return socket;
 		}
 
 		return INVALID_INDEX;

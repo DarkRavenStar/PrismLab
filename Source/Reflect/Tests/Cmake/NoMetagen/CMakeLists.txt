@@ -8,5 +8,7 @@ if(FIXTURE_CROSS)
     set(CMAKE_CROSSCOMPILING ON)
     set(CMAKE_SYSTEM_NAME Android)
 endif()
+# The repository's Tools/bin/metagen would satisfy the cross case; a build with tests never takes that copy.
+set(ENGINE_BUILD_TESTS ON)
 include("${REFLECT_CMAKE_DIR}/MetagenTool.cmake")
 message(STATUS "reflect_no_metagen: configured without an error (the test expects one)")

@@ -292,7 +292,12 @@ namespace
 		}
 
 		const bool isSquare = separator == nullptr;
-		const bool hasHeight = isSquare || ParseBoundedCount(separator + 1, MAX_SIZE_OPTION, parsedHeight);
+		bool hasHeight = true;
+
+		if (!isSquare)
+		{
+			hasHeight = ParseBoundedCount(separator + 1, MAX_SIZE_OPTION, parsedHeight);
+		}
 
 		if (!hasHeight || parsedWidth == 0 || (!isSquare && parsedHeight == 0))
 		{
@@ -322,17 +327,30 @@ namespace
 		"--msaa",
 	};
 
+	// The entry of GPU_ONLY_STRESS_OPTIONS that `argument` equals, or null.
+	const char* FindGPUOnlyStressOption(const char* argument)
+	{
+		for (const char* name : GPU_ONLY_STRESS_OPTIONS)
+		{
+			if (std::strcmp(argument, name) == 0)
+			{
+				return name;
+			}
+		}
+
+		return nullptr;
+	}
+
 	// The first GPU-only stress option on the command line, or null.
 	const char* FirstGPUOnlyStressOption(int argc, char** argv)
 	{
 		for (int i = 1; i < argc; ++i)
 		{
-			for (const char* name : GPU_ONLY_STRESS_OPTIONS)
+			const char* name = FindGPUOnlyStressOption(argv[i]);
+
+			if (name != nullptr)
 			{
-				if (std::strcmp(argv[i], name) == 0)
-				{
-					return name;
-				}
+				return name;
 			}
 		}
 
@@ -808,6 +826,28 @@ namespace
 		return isNumber;
 	}
 
+	// True when --scene names the stress scene.
+	bool IsStressSceneRequested(const FormatOptions& options)
+	{
+		if (options.m_Scene == nullptr)
+		{
+			return false;
+		}
+
+		return std::strcmp(options.m_Scene, "stress") == 0;
+	}
+
+	// True when argument `index` is followed by an argument that is not itself an option.
+	bool HasOptionValue(int argc, char** argv, int index)
+	{
+		if (index + 1 >= argc)
+		{
+			return false;
+		}
+
+		return std::strncmp(argv[index + 1], "--", 2) != 0;
+	}
+
 	FormatOptions ParseOptions(int argc, char** argv)
 	{
 		FormatOptions options;
@@ -817,16 +857,21 @@ namespace
 			const std::string arg = argv[i];
 			// An option's value is the next argument unless that is an option itself: "--frames --caps" lacks the frame count and
 			// must not swallow --caps, so --frames is incomplete (a usage error).
-			const bool hasValue = i + 1 < argc && std::strncmp(argv[i + 1], "--", 2) != 0;
+			const bool hasValue = HasOptionValue(argc, argv, i);
 
 			if (ParseFlagOption(options, arg))
 			{
 				continue;
 			}
 
-			const char* value = hasValue ? argv[i + 1] : nullptr;
+			bool isValueParsed = false;
 
-			if (value != nullptr && ParseValueOption(options, arg, value))
+			if (hasValue)
+			{
+				isValueParsed = ParseValueOption(options, arg, argv[i + 1]);
+			}
+
+			if (isValueParsed)
 			{
 				i += 1; // the value; clang rejects ++ here, the loop header already steps
 			}
@@ -1065,8 +1110,17 @@ namespace
 		render::SetMaterial(preview.m_Materials, preview.m_Material, options.m_Material);
 		render::SetPreviewYaw(preview, GOLDEN_YAW);
 		std::vector<u8> rgba;
-		const bool ok = render::RenderPreview(preview, rgba) &&
-			render::gputest::SavePNG(outputPath, rgba, options.m_Size, options.m_Size) && IsDeviceRunClean(device);
+		bool ok = render::RenderPreview(preview, rgba);
+
+		if (ok)
+		{
+			ok = render::gputest::SavePNG(outputPath, rgba, options.m_Size, options.m_Size);
+		}
+
+		if (ok)
+		{
+			ok = IsDeviceRunClean(device);
+		}
 
 		if (options.m_PrintFrameGraph)
 		{
@@ -1137,7 +1191,9 @@ namespace
 		u32 width = 0;
 		u32 height = 0;
 
-		if (!LoadPNG(goldenPath, golden, width, height) || width != size || height != size)
+		const bool isGoldenLoaded = LoadPNG(goldenPath, golden, width, height);
+
+		if (!isGoldenLoaded || width != size || height != size)
 		{
 			std::printf("FAIL: golden image %s missing or not %ux%u\n", goldenPath, size, size);
 
@@ -1224,7 +1280,14 @@ namespace
 			planOk ? "ok" : "FAIL"
 		);
 
-		if (!planOk || !IsDeviceRunClean(device))
+		bool isRunFailed = !planOk;
+
+		if (!isRunFailed)
+		{
+			isRunFailed = !IsDeviceRunClean(device);
+		}
+
+		if (isRunFailed)
 		{
 			render::DestroyDevice(device);
 
@@ -1393,6 +1456,8 @@ namespace
 			end = end == std::string::npos ? names.size() : end;
 			const std::string name = names.substr(begin, end - begin);
 			const f32 radius = std::fmax(bounds.m_Radius, 1e-3f);
+			const bool hasName = !name.empty();
+			const bool isModelName = name == "model";
 
 			if (name == "none")
 			{
@@ -1449,7 +1514,7 @@ namespace
 					)
 				);
 			}
-			else if (!name.empty() && name != "model")
+			else if (hasName && !isModelName)
 			{
 				std::fprintf(stderr, "prismlab_render: unknown --light %s (model|none|sun|point|spot)\n", name.c_str());
 			}
@@ -1552,7 +1617,14 @@ namespace
 			}
 		}
 
-		return options.m_ScreenshotPath == nullptr || render::ViewerRender(viewer, view, &rgba);
+		const bool isScreenshotWanted = options.m_ScreenshotPath != nullptr;
+
+		if (!isScreenshotWanted)
+		{
+			return true;
+		}
+
+		return render::ViewerRender(viewer, view, &rgba);
 	}
 
 	// The golden runs of the earlier scenes keep their small bake and no bloom: they check the lighting and the tone curve, and
@@ -1678,20 +1750,33 @@ namespace
 		const bool isStoredGolden = IsStoredGoldenRun(options);
 		viewer.m_IsTextureCompressionEnabled = !isStoredGolden;
 		render::BakedIBL ibl;
-		const bool ready =
-			BuildEnvironment
-			(
-				environment,
-				options.m_EnvironmentSearchDirectory.empty()
-					? nullptr
-					: options.m_EnvironmentSearchDirectory.c_str(),
-				!isStoredGolden,
-				options.m_IBLSize,
-				options.m_BackgroundSize,
-				jobSystem,
-				ibl
-			) &&
-			render::ViewerSetModel(viewer, model, &jobSystem) && render::ViewerSetEnvironment(viewer, ibl);
+		const char* searchDirectory = nullptr;
+
+		if (!options.m_EnvironmentSearchDirectory.empty())
+		{
+			searchDirectory = options.m_EnvironmentSearchDirectory.c_str();
+		}
+
+		bool ready = BuildEnvironment
+		(
+			environment,
+			searchDirectory,
+			!isStoredGolden,
+			options.m_IBLSize,
+			options.m_BackgroundSize,
+			jobSystem,
+			ibl
+		);
+
+		if (ready)
+		{
+			ready = render::ViewerSetModel(viewer, model, &jobSystem);
+		}
+
+		if (ready)
+		{
+			ready = render::ViewerSetEnvironment(viewer, ibl);
+		}
 
 		render::ViewerBloomSettings bloom;
 		bloom.m_IsEnabled = options.m_IsBloomEnabled && !isStoredGolden;
@@ -1726,6 +1811,30 @@ namespace
 		}
 
 		return render::ViewerRender(viewer, view, &rgba);
+	}
+
+	// Applies the shadow settings, renders what the options ask for, and takes the device verdict. False at the first failure.
+	bool RenderViewerChecked(
+		const FormatOptions& options,
+		const render::Device& device,
+		render::ModelViewer& viewer,
+		const render::ViewerCamera& view,
+		const render::ShadowSettings& shadow,
+		std::vector<u8>& rgba,
+		ViewerBenchRun* benchmark
+	)
+	{
+		if (!render::ViewerSetShadowSettings(viewer, shadow))
+		{
+			return false;
+		}
+
+		if (!RenderViewerOutput(options, viewer, view, rgba, benchmark))
+		{
+			return false;
+		}
+
+		return IsDeviceRunClean(device);
 	}
 
 	// Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size). With `benchmark` it renders the
@@ -1809,12 +1918,11 @@ namespace
 			ApplyLightOption(viewer, options.m_Light, model.m_BoundingSphere, options.m_SunScale);
 		}
 
-		bool ok = ready && render::ViewerSetShadowSettings(viewer, shadow);
+		bool ok = ready;
 
 		if (ok)
 		{
-			ok = RenderViewerOutput(options, viewer, view, rgba, benchmark) &&
-				IsDeviceRunClean(device);
+			ok = RenderViewerChecked(options, device, viewer, view, shadow, rgba, benchmark);
 		}
 
 		backend = render::GetBackendName(device);
@@ -1864,30 +1972,21 @@ namespace
 		return render::gputest::SavePNG(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size) ? 0 : 1;
 	}
 
-	// The options of a golden run: the user's own, except every setting that changes the picture, which goes back to its
-	// default, so a stray --exposure or --lods cannot make the render differ from the stored picture. The backend, the shader
-	// and environment folders and the golden paths stay as given; each golden run then sets its own view and lighting.
-	FormatOptions MakeGoldenOptions(const FormatOptions& options)
+	// Start from defaults so new picture options cannot change a stored golden.
+	// Keep backend and tier coverage, shader lookup and the paths that identify the golden fixtures.
+	[[nodiscard]] FormatOptions MakeGoldenOptions(const FormatOptions& options)
 	{
-		const FormatOptions defaults;
-		FormatOptions golden = options;
-		golden.m_Exposure = defaults.m_Exposure;
-		golden.m_DistanceScale = defaults.m_DistanceScale;
-		golden.m_BackgroundPeak = defaults.m_BackgroundPeak;
-		golden.m_EnvironmentYaw = defaults.m_EnvironmentYaw;
-		golden.m_LodCount = defaults.m_LodCount;
-		golden.m_AreTangentsGenerated = defaults.m_AreTangentsGenerated;
-		golden.m_BloomIntensity = defaults.m_BloomIntensity;
-		golden.m_HdrFormat = defaults.m_HdrFormat;
-		// the stored golden is one fixed picture: what changes the render or ends in a turntable is the canonical value
-		golden.m_IsBloomEnabled = defaults.m_IsBloomEnabled;
-		golden.m_IsShadowEnabled = defaults.m_IsShadowEnabled;
-		golden.m_ShadowSize = defaults.m_ShadowSize;
-		golden.m_Light = defaults.m_Light;
-		golden.m_SunScale = defaults.m_SunScale;
-		golden.m_IBLSize = defaults.m_IBLSize;
-		golden.m_BackgroundSize = defaults.m_BackgroundSize;
-		golden.m_TurntableDirectory = defaults.m_TurntableDirectory;
+		FormatOptions golden;
+		golden.m_Backend = options.m_Backend;
+		golden.m_DisabledTiers = options.m_DisabledTiers;
+		golden.m_ShaderDirectory = options.m_ShaderDirectory;
+		golden.m_GoldenPath = options.m_GoldenPath;
+		golden.m_ViewerGoldenPath = options.m_ViewerGoldenPath;
+		golden.m_ViewerStudioGoldenPath = options.m_ViewerStudioGoldenPath;
+		golden.m_ViewerLightsGoldenPath = options.m_ViewerLightsGoldenPath;
+		golden.m_ViewerAlphaGoldenPath = options.m_ViewerAlphaGoldenPath;
+		golden.m_ViewerCoatGoldenPath = options.m_ViewerCoatGoldenPath;
+		golden.m_ViewerNormalGoldenPath = options.m_ViewerNormalGoldenPath;
 
 		return golden;
 	}
@@ -1941,8 +2040,11 @@ namespace
 
 	bool IsSameBake(const render::BakedIBL& a, const render::BakedIBL& b)
 	{
-		return a.m_PrefilteredSpecular == b.m_PrefilteredSpecular && a.m_BrdfLut == b.m_BrdfLut &&
-			std::memcmp(a.m_ShIrradiance, b.m_ShIrradiance, sizeof a.m_ShIrradiance) == 0;
+		const bool isSameSpecular = a.m_PrefilteredSpecular == b.m_PrefilteredSpecular;
+		const bool isSameLut = a.m_BrdfLut == b.m_BrdfLut;
+		const bool isSameIrradiance = std::memcmp(a.m_ShIrradiance, b.m_ShIrradiance, sizeof a.m_ShIrradiance) == 0;
+
+		return isSameSpecular && isSameLut && isSameIrradiance;
 	}
 
 	// Bakes the environment of --env with the default and the showcase IBLDesc, on one thread and on the job system: prints both
@@ -1971,7 +2073,9 @@ namespace
 		const render::IBLDesc descs[] = { render::IBLDesc{}, VIEWER_IBL, render::MakeShowcaseIBLDesc() };
 		const char* const names[] = { "default", "golden ", "showcase" };
 
-		for (u32 i = 0; i < 3; ++i)
+		constexpr u32 IBL_BENCH_CASE_COUNT = 3;
+
+		for (u32 i = 0; i < IBL_BENCH_CASE_COUNT; ++i)
 		{
 			render::BakedIBL serial;
 			render::BakedIBL parallel;
@@ -2429,6 +2533,37 @@ namespace
 		return 0;
 	}
 
+	// --models a.glb,b.glb: loads each model into `models` (grid = the built-in material grid). False (after reporting it)
+	// when a file cannot be imported.
+	bool LoadShowcaseModels(const char* modelList, std::vector<render::ModelAsset>& models)
+	{
+		const std::string list = modelList;
+
+		for (size_t start = 0; start <= list.size();)
+		{
+			const size_t comma = std::min(list.find(',', start), list.size());
+			const std::string path = list.substr(start, comma - start);
+			start = comma + 1;
+			render::ModelAsset model;
+			render::GLTFReport report;
+
+			if (path == "grid")
+			{
+				model = render::MakeMaterialGridModel(3, 3);
+			}
+			else if (!render::ImportGLTFFile(path.c_str(), model, report))
+			{
+				std::fprintf(stderr, "prismlab_render: %s: %s\n", path.c_str(), report.m_Error.c_str());
+
+				return false;
+			}
+
+			models.push_back(std::move(model));
+		}
+
+		return true;
+	}
+
 	// The scene of the GPU stress run: the stress lattice, or with --models copies of those models (showcase). 0 = ok.
 	int MakeSceneForRun(
 		const FormatOptions& options,
@@ -2439,64 +2574,44 @@ namespace
 		f32 aspect
 	)
 	{
-		std::vector<render::ModelAsset> showcaseModels; // kept alive until the pointers are used
-
-		if (options.m_Models != nullptr)
-		{
-			// --models a.glb,b.glb: copies of these models instead of the five primitives (grid = the built-in material grid).
-			std::string list = options.m_Models;
-
-			for (size_t start = 0; start <= list.size();)
-			{
-				const size_t comma = std::min(list.find(',', start), list.size());
-				const std::string path = list.substr(start, comma - start);
-				start = comma + 1;
-				render::ModelAsset model;
-				render::GLTFReport report;
-
-				if (path == "grid")
-				{
-					model = render::MakeMaterialGridModel(3, 3);
-				}
-				else if (!render::ImportGLTFFile(path.c_str(), model, report))
-				{
-					std::fprintf(stderr, "prismlab_render: %s: %s\n", path.c_str(), report.m_Error.c_str());
-
-					return 1;
-				}
-
-				showcaseModels.push_back(std::move(model));
-			}
-
-			std::vector<const render::ModelAsset*> pointers;
-
-			for (const render::ModelAsset& model : showcaseModels)
-			{
-				pointers.push_back(&model);
-			}
-
-			render::ShowcaseTextures showcaseTextures;
-
-			if (!render::CreateModelShowcase(scene, pointers, desc, aspect, core::HeapAllocator(), &showcaseTextures))
-			{
-				std::fprintf(stderr, "prismlab_render: the showcase could not be built\n");
-
-				return 1;
-			}
-
-			// The textures go into the bindless heap; the device frees them with its pools.
-			std::vector<render::TextureHandle> showcaseTextureHandles;
-
-			if (!render::UploadShowcaseTextures(device, scene, pointers, showcaseTextures, &jobSystem, showcaseTextureHandles))
-			{
-				std::fprintf(stderr, "prismlab_render: the showcase textures need native Vulkan with the bindless tier\n");
-
-				return 1;
-			}
-		}
-		else
+		if (options.m_Models == nullptr)
 		{
 			render::CreateStressScene(scene, desc, aspect);
+
+			return 0;
+		}
+
+		std::vector<render::ModelAsset> showcaseModels; // kept alive until the pointers are used
+
+		if (!LoadShowcaseModels(options.m_Models, showcaseModels))
+		{
+			return 1;
+		}
+
+		std::vector<const render::ModelAsset*> pointers;
+
+		for (const render::ModelAsset& model : showcaseModels)
+		{
+			pointers.push_back(&model);
+		}
+
+		render::ShowcaseTextures showcaseTextures;
+
+		if (!render::CreateModelShowcase(scene, pointers, desc, aspect, core::HeapAllocator(), &showcaseTextures))
+		{
+			std::fprintf(stderr, "prismlab_render: the showcase could not be built\n");
+
+			return 1;
+		}
+
+		// The textures go into the bindless heap; the device frees them with its pools.
+		std::vector<render::TextureHandle> showcaseTextureHandles;
+
+		if (!render::UploadShowcaseTextures(device, scene, pointers, showcaseTextures, &jobSystem, showcaseTextureHandles))
+		{
+			std::fprintf(stderr, "prismlab_render: the showcase textures need native Vulkan with the bindless tier\n");
+
+			return 1;
 		}
 
 		return 0;
@@ -2520,23 +2635,38 @@ namespace
 		return sum;
 	}
 
+	// Averages the factor x factor block that becomes pixel (x, y), channel by channel, into `out`.
+	void DownsamplePixel(
+		std::vector<u8>& out,
+		const std::vector<u8>& source,
+		size_t sourceRowBytes,
+		u32 width,
+		u32 factor,
+		u32 x,
+		u32 y
+	)
+	{
+		const u32 sampleCount = factor * factor;
+
+		for (u32 c = 0; c < 4; ++c)
+		{
+			const u32 sum = SumBlockChannel(source, sourceRowBytes, factor, x, y, c);
+			out[(static_cast<size_t>(y) * width + x) * 4 + c] = static_cast<u8>((sum + sampleCount / 2) / sampleCount);
+		}
+	}
+
 	// Averages each factor x factor block of an RGBA8 picture of (width * factor) x (height * factor) into one pixel. The
 	// values are averaged as stored (sRGB), which keeps thin dark silhouettes from fading.
 	std::vector<u8> DownsamplePicture(const std::vector<u8>& source, u32 width, u32 height, u32 factor)
 	{
 		std::vector<u8> out(static_cast<size_t>(width) * height * 4);
 		const size_t sourceRowBytes = static_cast<size_t>(width) * factor * 4;
-		const u32 sampleCount = factor * factor;
 
 		for (u32 y = 0; y < height; ++y)
 		{
 			for (u32 x = 0; x < width; ++x)
 			{
-				for (u32 c = 0; c < 4; ++c)
-				{
-					const u32 sum = SumBlockChannel(source, sourceRowBytes, factor, x, y, c);
-					out[(static_cast<size_t>(y) * width + x) * 4 + c] = static_cast<u8>((sum + sampleCount / 2) / sampleCount);
-				}
+				DownsamplePixel(out, source, sourceRowBytes, width, factor, x, y);
 			}
 		}
 
@@ -2567,7 +2697,14 @@ namespace
 				: (renderer.m_CullMode == render::CullMode::AUTO ? "auto (gpu from the crossover)" : "cpu")
 		);
 
-		if (renderer.m_CullMode != render::CullMode::CPU && !render::EnableGPUCulling(renderer, shaderDir))
+		bool isGPUCullingUnavailable = false;
+
+		if (renderer.m_CullMode != render::CullMode::CPU)
+		{
+			isGPUCullingUnavailable = !render::EnableGPUCulling(renderer, shaderDir);
+		}
+
+		if (isGPUCullingUnavailable)
 		{
 			std::printf("GPU culling not available, using the CPU path\n");
 		}
@@ -2581,9 +2718,10 @@ namespace
 
 		renderer.m_UsesPackedInstances = options.m_UsesPackedInstances;
 
-		if (options.m_UsesPackedInstances &&
-			(core::IsNullHandle(renderer.m_PackedPipeline) ||
-				!core::IsNullHandle(renderer.m_BindlessPipeline)))
+		const bool hasNoPackedPipeline = core::IsNullHandle(renderer.m_PackedPipeline);
+		const bool hasBindlessPipeline = !core::IsNullHandle(renderer.m_BindlessPipeline);
+
+		if (options.m_UsesPackedInstances && (hasNoPackedPipeline || hasBindlessPipeline))
 		{
 			std::printf("--packed-instances on has no effect: no packed pipeline, or the bindless pipeline draws\n");
 		}
@@ -2872,6 +3010,17 @@ namespace
 		);
 	}
 
+	// True when the run has no --env, or its environment was set up (SetupStressEnvironment).
+	bool IsStressEnvironmentUsed(const FormatOptions& options, jobs::JobSystem& jobSystem, render::Renderer& renderer)
+	{
+		if (!options.m_HasEnvironment)
+		{
+			return true;
+		}
+
+		return SetupStressEnvironment(options, jobSystem, renderer);
+	}
+
 	// The screenshot of the last frame (down-sampled when rendered with supersampling) as a PNG; false when it cannot be saved.
 	bool SaveStressScreenshot(const FormatOptions& options, std::vector<u8>& rgba)
 	{
@@ -2895,7 +3044,12 @@ namespace
 			options.m_Models != nullptr && !options.m_HasEnvironment && !options.m_IsEnvironmentOff;
 
 		std::string studioPath;
-		const bool hasStudio = isShowcaseWithoutChoice && render::FindStudioEnvironment(studioPath);
+		bool hasStudio = false;
+
+		if (isShowcaseWithoutChoice)
+		{
+			hasStudio = render::FindStudioEnvironment(studioPath);
+		}
 
 		if (hasStudio)
 		{
@@ -3000,7 +3154,7 @@ namespace
 
 		ConfigureStressCullMode(renderer, device, options);
 
-		const bool isEnvironmentUsed = !options.m_HasEnvironment || SetupStressEnvironment(options, jobSystem, renderer);
+		const bool isEnvironmentUsed = IsStressEnvironmentUsed(options, jobSystem, renderer);
 
 		// a default environment that cannot be used leaves the directional light; one the user asked for is an error
 		if (!isEnvironmentUsed && !options.m_IsEnvironmentDefault)
@@ -3202,6 +3356,23 @@ namespace
 
 		return RunStressBench(options);
 	}
+
+	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line.
+	void RedirectStdoutFile(int argc, char** argv)
+	{
+		for (int i = 1; i + 1 < argc; ++i)
+		{
+			if (std::strcmp(argv[i], "--stdout-file") != 0)
+			{
+				continue;
+			}
+
+			if (std::freopen(argv[i + 1], "w", stdout) == nullptr)
+			{
+				SDL_Log("prismlab_render: cannot open %s: %s", argv[i + 1], std::strerror(errno));
+			}
+		}
+	}
 } // namespace
 
 int RunTool(int argc, char** argv)
@@ -3249,7 +3420,7 @@ int RunTool(int argc, char** argv)
 		return RunPreview(options, options.m_PreviewPath);
 	}
 
-	if (options.m_Scene != nullptr && std::strcmp(options.m_Scene, "stress") == 0)
+	if (IsStressSceneRequested(options))
 	{
 		return RunStressScene(options, FirstGPUOnlyStressOption(argc, argv));
 	}
@@ -3271,16 +3442,7 @@ int main(int argc, char** argv)
 #endif
 
 	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line.
-	for (int i = 1; i + 1 < argc; ++i)
-	{
-		if (std::strcmp(argv[i], "--stdout-file") == 0)
-		{
-			if (std::freopen(argv[i + 1], "w", stdout) == nullptr)
-			{
-				SDL_Log("prismlab_render: cannot open %s: %s", argv[i + 1], std::strerror(errno));
-			}
-		}
-	}
+	RedirectStdoutFile(argc, argv);
 
 	const int code = RunTool(argc, argv);
 	std::printf("EXIT=%d\n", code);

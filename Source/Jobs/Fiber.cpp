@@ -48,9 +48,10 @@ extern "C" void JobsFiberStart(void* context);
 namespace
 {
 #if JOBS_FIBER_HAS_STACK_GUARD
-	// Inaccessible pages below each stack. One is enough for frames up to a page; a single frame larger than a page could
-	// step over it.
-	constexpr u32 STACK_GUARD_PAGE_COUNT = 1;
+	// Inaccessible pages below each stack (16 KB on 4 KB pages; guard pages are address space only, never committed).
+	// Sized above the largest known fiber frame: the ParallelFor batch submit in JobSystem.cpp puts a 64-Job array
+	// (4096 bytes) on the stack, so a single guard page could be stepped over into an adjacent mapping.
+	constexpr u32 STACK_GUARD_PAGE_COUNT = 4;
 #endif
 
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
@@ -300,8 +301,9 @@ namespace jobs::fiber
 		// With null, the locals of the suspended frames (a Counter on the waiter's stack, a ParallelFor task) were freed,
 		// and the next fiber's fake stack, often mapped at the same address, overwrote them: FinishFiberSwitch then wrote
 		// through a garbage m_CounterToPark (linux-clang-asan-ubsan, JobsEveryVariantGivesTheSameResults).
-		// Cost: a fiber destroyed while suspended (DestroyFiberContext) keeps its fake stack mapped, as ASan has no call
-		// to free a saved one; ASan builds only, a few MB of address space per pooled fiber.
+		// A fiber destroyed while still suspended (DestroyFiberContext) would keep its fake stack mapped, because ASan
+		// has no call to free a saved one; ExitFiber avoids that by switching away with a null save pointer when a
+		// pooled fiber retires during DestroyJobSystem.
 		g_PreviousFiber = from;
 		__sanitizer_start_switch_fiber(&from->m_FakeStack, to->m_StackBottom, to->m_StackSize);
 #endif
@@ -324,6 +326,23 @@ namespace jobs::fiber
 		FinishSanitizerSwitch(fakeStack);
 #endif
 	}
+
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+	void ExitFiber(FiberContext* from, FiberContext* to)
+	{
+		// Null save pointer: tell ASan `from` is leaving for good so it frees `from`'s fake stack now.
+		// `from` stays alive until `to` runs FinishSanitizerSwitch (which reads g_PreviousFiber).
+		g_PreviousFiber = from;
+		__sanitizer_start_switch_fiber(nullptr, to->m_StackBottom, to->m_StackSize);
+		// no Windows branch: an ASan build on Windows has no fiber backend
+#if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY
+		JobsFiberSwitch(&from->m_StackPointer, to->m_StackPointer);
+#else
+		swapcontext(&from->m_Context, &to->m_Context);
+#endif
+		std::abort();
+	}
+#endif
 
 #if JOBS_FIBER_HAS_STACK_GUARD
 	StackOverflowGuard GetFiberStackGuard(const FiberContext* context)
@@ -420,14 +439,24 @@ __asm__(".text\n"
 		"    ud2\n"
 		".size JobsFiberTrampoline, .-JobsFiberTrampoline\n");
 #else
+#if defined(__has_feature)
+#if __has_feature(shadow_call_stack)
+// Shadow call stack keeps return addresses on a per-thread LIFO stack in x18; fiber switching interleaves two call
+// chains on one thread, so a parked fiber's entries would be popped by another fiber.
+#error "AArch64 assembly fibers are incompatible with -fsanitize=shadow-call-stack (per-thread LIFO x18 stack)"
+#endif
+#endif
 // AArch64 (AAPCS64). Callee-saved: x19-x28, x29, x30 (the return address of this call), d8-d15.
 // x0 = fromStackPointer, x1 = toStackPointer. The frame is 176 bytes (22 slots, a multiple of 16).
+// Both entry points begin with `hint #34` (bti c, a NOP on CPUs without BTI) so indirect range-extension veneers
+// placed by the linker land on a valid BTI target.
 __asm__(".text\n"
 		".p2align 4\n"
 		".globl JobsFiberSwitch\n"
 		".hidden JobsFiberSwitch\n"
 		".type JobsFiberSwitch, %function\n"
 		"JobsFiberSwitch:\n"
+		"    hint #34\n"
 		"    sub sp, sp, #176\n"
 		"    stp x19, x20, [sp, #0]\n"
 		"    stp x21, x22, [sp, #16]\n"
@@ -461,6 +490,7 @@ __asm__(".text\n"
 		".hidden JobsFiberTrampoline\n"
 		".type JobsFiberTrampoline, %function\n"
 		"JobsFiberTrampoline:\n"
+		"    hint #34\n"
 		"    mov x0, x19\n"
 		"    bl JobsFiberStart\n"
 		"    brk #0\n"

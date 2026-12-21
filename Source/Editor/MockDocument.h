@@ -11,6 +11,7 @@
 #include "Editor/Document.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeFieldEdit.h"
+#include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
 namespace editor
@@ -55,10 +56,10 @@ namespace editor
 			return m_Name;
 		}
 
-		// `node` must be a valid view index.
+		// An unknown `node` gives ui::INVALID_INDEX, as DocumentTables does.
 		u32 NodeTypeIndex(u32 node) const override
 		{
-			return m_Rows.m_NodeTypes[node];
+			return node < m_Rows.m_NodeTypes.size() ? m_Rows.m_NodeTypes[node] : ui::INVALID_INDEX;
 		}
 
 		const std::vector<NodeType>& NodeTypes() const override

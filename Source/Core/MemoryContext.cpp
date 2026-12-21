@@ -237,8 +237,11 @@ namespace core
 
 		ScratchSlotOwner& owner = scratch.m_SlotOwners[threadIndex];
 
-		if (owner.m_Thread.load(std::memory_order_relaxed) == CurrentScratchThreadToken() &&
-			--owner.m_OpenScopeCount == 0)
+		const std::uintptr_t ownerThread = owner.m_Thread.load(std::memory_order_relaxed);
+		const std::uintptr_t currentThread = CurrentScratchThreadToken();
+		const bool isOwnedByThisThread = ownerThread == currentThread;
+
+		if (isOwnedByThisThread && --owner.m_OpenScopeCount == 0)
 		{
 			owner.m_Thread.store(0, std::memory_order_release);
 		}

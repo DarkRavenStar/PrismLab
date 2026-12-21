@@ -115,7 +115,9 @@ namespace
 	// Quotes one argument for Win32 CreateProcessA command-line parsing (CommandLineToArgvW rules).
 	std::string Win32QuoteArg(const std::string& arg)
 	{
-		const bool needsQuotes = arg.empty() || arg.find_first_of(" \t\n\v\"") != std::string::npos;
+		const bool isEmpty = arg.empty();
+		const bool hasSpecialCharacter = arg.find_first_of(" \t\n\v\"") != std::string::npos;
+		const bool needsQuotes = isEmpty || hasSpecialCharacter;
 
 		if (!needsQuotes)
 		{
@@ -178,8 +180,14 @@ namespace
 		sa.nLength = sizeof(sa);
 		sa.bInheritHandle = TRUE;
 
-		if (!CreatePipe(&pipes.m_StdinRead, &pipes.m_StdinWrite, &sa, 0) ||
-			!CreatePipe(&pipes.m_StdoutRead, &pipes.m_StdoutWrite, &sa, 0))
+		bool hasPipes = CreatePipe(&pipes.m_StdinRead, &pipes.m_StdinWrite, &sa, 0) != FALSE;
+
+		if (hasPipes)
+		{
+			hasPipes = CreatePipe(&pipes.m_StdoutRead, &pipes.m_StdoutWrite, &sa, 0) != FALSE;
+		}
+
+		if (!hasPipes)
 		{
 			CloseHandleIfOpen(pipes.m_StdinRead);
 			CloseHandleIfOpen(pipes.m_StdinWrite);
@@ -231,17 +239,21 @@ namespace
 		std::vector<unsigned char> attrBuffer(attrListSize);
 		auto* attrList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrBuffer.data());
 		HANDLE inheritedHandles[2] = { pipes.m_StdinRead, pipes.m_StdoutWrite };
-		bool attrReady = InitializeProcThreadAttributeList(attrList, 1, 0, &attrListSize) != FALSE &&
-			UpdateProcThreadAttribute
-			(
-				attrList,
-				0,
-				PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-				inheritedHandles,
-				sizeof(inheritedHandles),
-				nullptr,
-				nullptr
-			) != FALSE;
+		bool attrReady = InitializeProcThreadAttributeList(attrList, 1, 0, &attrListSize) != FALSE;
+
+		if (attrReady)
+		{
+			attrReady = UpdateProcThreadAttribute
+						(
+							attrList,
+							0,
+							PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+							inheritedHandles,
+							sizeof(inheritedHandles),
+							nullptr,
+							nullptr
+						) != FALSE;
+		}
 
 		STARTUPINFOEXA si{};
 		si.StartupInfo.cb = sizeof(si);
@@ -287,7 +299,9 @@ namespace
 
 			DWORD written = 0;
 
-			if (!WriteFile(pipe, ptr, chunk, &written, nullptr) || written == 0)
+			const BOOL isWritten = WriteFile(pipe, ptr, chunk, &written, nullptr);
+
+			if (!isWritten || written == 0)
 			{
 				writeOk = false;
 				break;
@@ -308,8 +322,15 @@ namespace
 		char buffer[PIPE_CHUNK_BYTES];
 		DWORD bytesRead = 0;
 
-		while (ReadFile(pipe, buffer, sizeof(buffer), &bytesRead, nullptr) && bytesRead > 0)
+		for (;;)
 		{
+			const BOOL isRead = ReadFile(pipe, buffer, sizeof(buffer), &bytesRead, nullptr);
+
+			if (!isRead || bytesRead == 0)
+			{
+				break;
+			}
+
 			output.append(buffer, bytesRead);
 		}
 	}
@@ -369,7 +390,16 @@ namespace
 		const std::string temp = TempFilePath();
 		std::FILE* tempFile = std::fopen(temp.c_str(), "wb");
 
-		if (tempFile == nullptr || !toolscommon::WriteAndClose(tempFile, input))
+		if (tempFile == nullptr)
+		{
+			std::remove(temp.c_str());
+
+			return false;
+		}
+
+		const bool isWritten = toolscommon::WriteAndClose(tempFile, input);
+
+		if (!isWritten)
 		{
 			std::remove(temp.c_str());
 
@@ -410,7 +440,8 @@ namespace
 	codeformat::u32 CountLines(const std::string& text)
 	{
 		const auto breakCount = std::count(text.begin(), text.end(), '\n');
-		const bool hasOpenLine = !text.empty() && text.back() != '\n';
+		const char lastCharacter = text.empty() ? '\n' : text.back();
+		const bool hasOpenLine = lastCharacter != '\n';
 
 		return static_cast<codeformat::u32>(breakCount) + (hasOpenLine ? 1 : 0);
 	}
@@ -439,7 +470,10 @@ namespace
 
 		for (const codeformat::LineRange& range : ranges)
 		{
-			if (!merged.empty() && range.first <= static_cast<std::uint64_t>(merged.back().last) + 1)
+			const bool hasMerged = !merged.empty();
+			const codeformat::u32 mergedLast = hasMerged ? merged.back().last : 0;
+
+			if (hasMerged && range.first <= static_cast<std::uint64_t>(mergedLast) + 1)
 			{
 				merged.back().last = std::max(merged.back().last, range.last);
 			}
@@ -641,7 +675,9 @@ namespace
 		const char* end = begin + entry.value.text.size();
 		const auto result = std::from_chars(begin, end, option);
 
-		if (result.ec != std::errc() || result.ptr != end)
+		const bool isParsed = result.ec == std::errc();
+
+		if (!isParsed || result.ptr != end)
 		{
 			error = "integer is out of range";
 
@@ -932,7 +968,9 @@ namespace
 		std::string& error
 	)
 	{
-		if (!entry.childKey.empty() && entry.key != "ExpandInitializer" && entry.key != "BlankLineGroups")
+		const bool hasChildKey = !entry.childKey.empty();
+
+		if (hasChildKey && entry.key != "ExpandInitializer" && entry.key != "BlankLineGroups")
 		{
 			error = "nested values are not supported for '" + entry.key + "'";
 
@@ -1038,7 +1076,8 @@ namespace
 				}
 				else if (entry.key == "matrix_size")
 				{
-					options.matrixSize = static_cast<codeformat::u32>(std::strtoul(entry.value.text.c_str(), nullptr, 10));
+					const std::string& valueText = entry.value.text;
+					options.matrixSize = static_cast<codeformat::u32>(std::strtoul(valueText.c_str(), nullptr, 10));
 				}
 				else
 				{
@@ -1116,8 +1155,9 @@ namespace
 			const ConfigLoadResult loaded = LoadConfigFile(path, options, error);
 
 			// A .codeformat found by searching that cannot be read is skipped, as it always was; --config=FILE must be readable.
-			if (loaded == ConfigLoadResult::INVALID ||
-				(loaded == ConfigLoadResult::UNREADABLE && !config.configFile.empty()))
+			const bool hasConfigFile = !config.configFile.empty();
+
+			if (loaded == ConfigLoadResult::INVALID || (loaded == ConfigLoadResult::UNREADABLE && hasConfigFile))
 			{
 				std::fprintf(stderr, "codeformat: %s: %s\n", path.string().c_str(), error.c_str());
 
@@ -1155,7 +1195,10 @@ namespace
 	// changed. A path outside that folder, or options without a .codeformat, never match.
 	bool IsFileExcluded(const codeformat::FormatOptions& options, const std::string& name)
 	{
-		if (options.m_Exclude.empty() || options.m_ConfigFolder.empty())
+		const bool hasExclude = !options.m_Exclude.empty();
+		const bool hasConfigFolder = !options.m_ConfigFolder.empty();
+
+		if (!hasExclude || !hasConfigFolder)
 		{
 			return false;
 		}
@@ -1166,7 +1209,14 @@ namespace
 			.lexically_normal()
 			.lexically_relative(options.m_ConfigFolder);
 
-		if (relative.empty() || *relative.begin() == "..")
+		if (relative.empty())
+		{
+			return false;
+		}
+
+		const std::filesystem::path firstPart = *relative.begin();
+
+		if (firstPart == "..")
 		{
 			return false;
 		}
@@ -1220,14 +1270,18 @@ namespace
 		const char* const end = value.data() + value.size();
 		const auto first = std::from_chars(value.data(), end, range.first);
 
-		if (first.ec != std::errc() || first.ptr == end || *first.ptr != ':')
+		const bool isFirstParsed = first.ec == std::errc();
+
+		if (!isFirstParsed || first.ptr == end || *first.ptr != ':')
 		{
 			return false;
 		}
 
 		const auto last = std::from_chars(first.ptr + 1, end, range.last);
 
-		return last.ec == std::errc() && last.ptr == end && range.first >= 1 && range.first <= range.last;
+		const bool isLastParsed = last.ec == std::errc();
+
+		return isLastParsed && last.ptr == end && range.first >= 1 && range.first <= range.last;
 	}
 
 	// ParseCommandLine and ApplyOption return 100 + exit code to stop the program, and 0 to go on.
@@ -1387,7 +1441,9 @@ namespace
 				continue;
 			}
 
-			if (arg.size() > 1 && arg[0] == '-')
+			const std::size_t argLength = arg.size();
+
+			if (argLength > 1 && arg[0] == '-')
 			{
 				std::fprintf(stderr, "codeformat: unknown option '%s'\n", arg.c_str());
 
@@ -1398,6 +1454,19 @@ namespace
 		}
 
 		return 0;
+	}
+
+	// True when a layout pass is on that can make clang-format lay the text out differently again: only with clang-format
+	// and without line ranges.
+	bool NeedsFormatRounds(const Config& config, const codeformat::FormatOptions& options)
+	{
+		const bool hasClangFormat = !config.m_ClangFormatExecutable.empty();
+		const bool hasNoRanges = options.ranges.empty();
+		const bool isBracePassOn = options.m_BraceOwnLine || options.m_RequiresBraceOwnLine || options.m_AssignmentRhsOwnLine;
+		const bool isListPassOn = options.m_TemplateArgsOwnLine || options.m_ExpandInitializer || options.m_BlankBetweenBlocks;
+		const bool isLayoutPassOn = isBracePassOn || isListPassOn || options.m_MoveAnonymousNamespace;
+
+		return hasClangFormat && hasNoRanges && isLayoutPassOn;
 	}
 
 	// Formats `text` as the whole pipeline does: optional clang-format, then codeformat. Returns false on a tool failure.
@@ -1424,7 +1493,8 @@ namespace
 		codeformat::FormatOptions options = baseOptions;
 		options.m_IsHeaderFile = IsHeaderFileName(name);
 		// KeepAuthorBreaks: note the author's layout before anything changes the text, put it back after the last round.
-		const bool keepBreaks = options.m_KeepAuthorBreaks && options.ranges.empty();
+		const bool hasNoRanges = options.ranges.empty();
+		const bool keepBreaks = options.m_KeepAuthorBreaks && hasNoRanges;
 		codeformat::AuthorBreaks authorBreaks;
 
 		if (keepBreaks)
@@ -1459,10 +1529,7 @@ namespace
 		// The standard's layout passes can produce text that clang-format would lay out differently again (it joins `= {`
 		// and `Call(x, {` back up), so run the pair again until nothing changes. Cheap: files that are already stable stop
 		// after the first round, and nothing loops unless one of those passes is on.
-		const bool needsRounds = !config.m_ClangFormatExecutable.empty() && options.ranges.empty() &&
-			(options.m_BraceOwnLine || options.m_RequiresBraceOwnLine || options.m_AssignmentRhsOwnLine ||
-			 options.m_TemplateArgsOwnLine || options.m_ExpandInitializer || options.m_BlankBetweenBlocks ||
-			 options.m_MoveAnonymousNamespace);
+		const bool needsRounds = NeedsFormatRounds(config, options);
 
 		for (codeformat::u32 round = 1; needsRounds && changedFlags && round < options.m_MaxRounds; ++round)
 		{
@@ -1530,7 +1597,12 @@ namespace
 	{
 		into.resize(size);
 
-		return size == 0 || std::fread(into.data(), 1, size, stdin) == size;
+		if (size == 0)
+		{
+			return true;
+		}
+
+		return std::fread(into.data(), 1, size, stdin) == size;
 	}
 
 	void Reply(const char* header, const std::string& payload)
@@ -1626,7 +1698,16 @@ namespace
 		std::string id;
 		std::string body;
 
-		if (!ReadExact(id, request.m_IdLength) || !ReadExact(body, request.m_BodyLength))
+		const bool hasId = ReadExact(id, request.m_IdLength);
+
+		if (!hasId)
+		{
+			return false;
+		}
+
+		const bool hasBody = ReadExact(body, request.m_BodyLength);
+
+		if (!hasBody)
 		{
 			return false;
 		}
@@ -1729,9 +1810,24 @@ namespace
 		name.resize(nameLength);
 		text.resize(textLength);
 
-		if ((nameLength > 0 && std::fread(name.data(), 1, nameLength, stdin) != nameLength) ||
-			(textLength > 0 && std::fread(text.data(), 1, textLength, stdin) != textLength) ||
-			!ReadExact(buffers.m_Original, originalLength))
+		bool hasRequest = true;
+
+		if (nameLength > 0)
+		{
+			hasRequest = std::fread(name.data(), 1, nameLength, stdin) == nameLength;
+		}
+
+		if (hasRequest && textLength > 0)
+		{
+			hasRequest = std::fread(text.data(), 1, textLength, stdin) == textLength;
+		}
+
+		if (hasRequest)
+		{
+			hasRequest = ReadExact(buffers.m_Original, originalLength);
+		}
+
+		if (!hasRequest)
 		{
 			return false;
 		}
@@ -1758,7 +1854,10 @@ namespace
 		bool changed = codeformat::Format(text, options, work, buffers.m_Out);
 		const std::string* answer = changed ? &buffers.m_Out : &text;
 
-		if (options.m_KeepAuthorBreaks && options.ranges.empty() && !buffers.m_Original.empty())
+		const bool hasNoRanges = options.ranges.empty();
+		const bool hasOriginal = !buffers.m_Original.empty();
+
+		if (options.m_KeepAuthorBreaks && hasNoRanges && hasOriginal)
 		{
 			codeformat::AuthorBreaks authorBreaks;
 			codeformat::RecordAuthorBreaks(buffers.m_Original, options, authorBreaks);
@@ -2007,8 +2106,18 @@ namespace
 			return EXIT_ERROR;
 		}
 
-		if (!ReadStream(stdin, text) ||
-			!FormatPipeline(config, options, config.assumeFilename, text, work, out, scratch, changed))
+		const bool isRead = ReadStream(stdin, text);
+
+		if (!isRead)
+		{
+			std::fprintf(stderr, "codeformat: failed to read stdin or run clang-format\n");
+
+			return EXIT_ERROR;
+		}
+
+		const bool isFormatted = FormatPipeline(config, options, config.assumeFilename, text, work, out, scratch, changed);
+
+		if (!isFormatted)
 		{
 			std::fprintf(stderr, "codeformat: failed to read stdin or run clang-format\n");
 
@@ -2049,18 +2158,28 @@ namespace
 				std::string scratch;
 				bool didChange = false;
 
-				if (!ReadFileContents(config.m_Files[index], text) ||
-					!FormatPipeline
-					(
-						config,
-						fileOptions.m_Options[fileOptions.m_OptionIndexes[index]],
-						config.m_Files[index],
-						text,
-						workspaces[worker],
-						outputs[index],
-						scratch,
-						didChange
-					))
+				const bool isRead = ReadFileContents(config.m_Files[index], text);
+
+				if (!isRead)
+				{
+					failed[index] = 1;
+
+					return;
+				}
+
+				const bool isFormatted = FormatPipeline
+				(
+					config,
+					fileOptions.m_Options[fileOptions.m_OptionIndexes[index]],
+					config.m_Files[index],
+					text,
+					workspaces[worker],
+					outputs[index],
+					scratch,
+					didChange
+				);
+
+				if (!isFormatted)
 				{
 					failed[index] = 1;
 
@@ -2125,7 +2244,9 @@ namespace
 			return EXIT_ERROR;
 		}
 
-		if (!config.m_WritesInPlace && !config.m_IsCheckOnly && config.m_Files.size() > 1)
+		const std::size_t fileCount = config.m_Files.size();
+
+		if (!config.m_WritesInPlace && !config.m_IsCheckOnly && fileCount > 1)
 		{
 			std::fprintf(stderr, "codeformat: several files need -i or --check\n");
 
@@ -2139,7 +2260,6 @@ namespace
 			return EXIT_ERROR;
 		}
 
-		const std::size_t fileCount = config.m_Files.size();
 		std::vector<unsigned char> changed(fileCount, 0);
 		std::vector<unsigned char> failed(fileCount, 0);
 		std::vector<std::string> outputs(fileCount);

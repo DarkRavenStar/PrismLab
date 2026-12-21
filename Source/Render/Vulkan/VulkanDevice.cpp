@@ -5,6 +5,7 @@
 #include "VulkanDevice.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -116,6 +117,20 @@ namespace
 		u32 m_GraphicsTimestampBits = 0;
 	};
 
+	// True when the family can present to the surface (always true without a surface).
+	bool CanFamilyPresent(VkPhysicalDevice physicalDevice, u32 family, VkSurfaceKHR surface)
+	{
+		if (surface == VK_NULL_HANDLE)
+		{
+			return true;
+		}
+
+		VkBool32 canPresent = VK_FALSE;
+		MARK_UNUSED(vkGetPhysicalDeviceSurfaceSupportKHR(physicalDevice, family, surface, &canPresent));
+
+		return canPresent == VK_TRUE;
+	}
+
 	QueueChoice ChooseQueues(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface = VK_NULL_HANDLE)
 	{
 		u32 count = 0;
@@ -131,15 +146,9 @@ namespace
 
 			if (isGraphics && choice.m_Graphics == NO_QUEUE_FAMILY)
 			{
-				VkBool32 canPresent = VK_TRUE;
+				const bool canPresent = CanFamilyPresent(physicalDevice, i, surface);
 
-				if (surface != VK_NULL_HANDLE)
-				{
-					canPresent = VK_FALSE;
-					MARK_UNUSED(vkGetPhysicalDeviceSurfaceSupportKHR(physicalDevice, i, surface, &canPresent));
-				}
-
-				if (canPresent == VK_TRUE)
+				if (canPresent)
 				{
 					choice.m_Graphics = i;
 					choice.m_GraphicsTimestampBits = families[i].timestampValidBits;
@@ -811,15 +820,17 @@ namespace
 
 	void SavePipelineCache(render::vulkan::VulkanDevice& vk)
 	{
-		if (vk.m_PipelineCache == VK_NULL_HANDLE || vk.m_PipelineCachePath.empty())
+		const bool isPathEmpty = vk.m_PipelineCachePath.empty();
+
+		if (vk.m_PipelineCache == VK_NULL_HANDLE || isPathEmpty)
 		{
 			return;
 		}
 
 		size_t size = 0;
+		const VkResult sizeResult = vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, nullptr);
 
-		if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, nullptr) != VK_SUCCESS ||
-			size == 0)
+		if (sizeResult != VK_SUCCESS || size == 0)
 		{
 			return;
 		}
@@ -954,6 +965,26 @@ namespace
 		return hasMips ? render::vulkan::SamplerType::LINEAR_CLAMP_MIPS : render::vulkan::SamplerType::LINEAR_CLAMP;
 	}
 
+	// Gives the texture a bindless slot, or counts it (and warns once) when the heap is full.
+	void AssignBindlessSlot(render::vulkan::VulkanDevice& vk, render::vulkan::VulkanTexture& texture, const char* debugName)
+	{
+		const OffsetAllocator::Allocation slot = vk.m_TextureIndices->allocate(1);
+
+		if (slot.offset != OffsetAllocator::Allocation::NO_SPACE)
+		{
+			texture.m_BindlessIndex = slot.offset;
+			texture.m_BindlessMetadata = slot.metadata;
+			WriteBindlessTexture(vk, texture);
+
+			return;
+		}
+
+		if (vk.m_TexturesWithoutBindlessIndex++ == 0)
+		{
+			CORE_LOG_WARNING("render: bindless heap full; \"%s\" and later textures get no bindless index", debugName);
+		}
+	}
+
 	// Finishes a texture whose image exists: views, sampler kind, resting layout, bindless slot.
 	bool FinishTexture(
 		render::Device& device,
@@ -1022,22 +1053,7 @@ namespace
 
 		if (isSampled && vk.m_TextureIndices != nullptr)
 		{
-			const OffsetAllocator::Allocation slot = vk.m_TextureIndices->allocate(1);
-
-			if (slot.offset != OffsetAllocator::Allocation::NO_SPACE)
-			{
-				texture.m_BindlessIndex = slot.offset;
-				texture.m_BindlessMetadata = slot.metadata;
-				WriteBindlessTexture(vk, texture);
-			}
-			else
-			{
-				if (vk.m_TexturesWithoutBindlessIndex++ == 0)
-				{
-					const char* name = desc.m_DebugName;
-					CORE_LOG_WARNING("render: bindless heap full; \"%s\" and later textures get no bindless index", name);
-				}
-			}
+			AssignBindlessSlot(vk, texture, desc.m_DebugName);
 		}
 
 		AddPendingLayoutTexture(vk, handle.m_Index);
@@ -1072,6 +1088,31 @@ namespace
 		bool m_HasLocalRead = false;
 	};
 
+	// Looks the validation layer up among the installed layers and warns when it is missing.
+	void FindValidationLayer(InstanceProbe& probe)
+	{
+		u32 layerCount = 0;
+		vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
+		std::vector<VkLayerProperties> layers(layerCount);
+		vkEnumerateInstanceLayerProperties(&layerCount, layers.data());
+
+		for (const VkLayerProperties& layer : layers)
+		{
+			const bool isValidationLayer = std::strcmp(layer.layerName, VALIDATION_LAYER) == 0;
+
+			if (!probe.m_HasValidation && isValidationLayer)
+			{
+				probe.m_HasValidation = true;
+				probe.m_ValidationProperties = layer;
+			}
+		}
+
+		if (!probe.m_HasValidation)
+		{
+			CORE_LOG_WARNING("render: Vulkan validation requested but %s is not installed", VALIDATION_LAYER);
+		}
+	}
+
 	// Reads the loader's version, extensions and validation layer; false when the loader is older than 1.3.
 	bool ProbeInstance(const render::DeviceDesc& desc, InstanceProbe& probe)
 	{
@@ -1102,25 +1143,7 @@ namespace
 
 		if (probe.m_WantsValidation)
 		{
-			u32 layerCount = 0;
-			vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
-			std::vector<VkLayerProperties> layers(layerCount);
-			vkEnumerateInstanceLayerProperties(&layerCount, layers.data());
-
-			for (const VkLayerProperties& layer : layers)
-			{
-				if (!probe.m_HasValidation &&
-					std::strcmp(layer.layerName, VALIDATION_LAYER) == 0)
-				{
-					probe.m_HasValidation = true;
-					probe.m_ValidationProperties = layer;
-				}
-			}
-
-			if (!probe.m_HasValidation)
-			{
-				CORE_LOG_WARNING("render: Vulkan validation requested but %s is not installed", VALIDATION_LAYER);
-			}
+			FindValidationLayer(probe);
 		}
 
 		probe.m_UseDebugUtils = hasDebugUtils &&
@@ -1288,8 +1311,10 @@ namespace
 
 		VkBool32 isPresentSupported = VK_FALSE;
 
-		if (vkGetPhysicalDeviceSurfaceSupportKHR(candidate, graphicsFamily, surface, &isPresentSupported) != VK_SUCCESS ||
-			isPresentSupported != VK_TRUE)
+		const VkResult supportResult =
+			vkGetPhysicalDeviceSurfaceSupportKHR(candidate, graphicsFamily, surface, &isPresentSupported);
+
+		if (supportResult != VK_SUCCESS || isPresentSupported != VK_TRUE)
 		{
 			rejection = "graphics queue family cannot present to the window surface";
 
@@ -1312,16 +1337,45 @@ namespace
 	}
 
 	// Physical device: the first discrete GPU that meets the baseline, else the first integrated one that does.
-	// Returns VK_NULL_HANDLE and the reason of the last rejection when none qualifies.
-	VkPhysicalDevice ChoosePhysicalDevice(VkInstance instance, VkSurfaceKHR surface, const char*& rejection)
+	// Returns VK_NULL_HANDLE and accumulates every rejected device's name and reason into `rejection` when none qualifies.
+	VkPhysicalDevice ChoosePhysicalDevice(VkInstance instance, VkSurfaceKHR surface, char* rejection, u32 rejectionSize)
 	{
 		CORE_ASSERT(instance != VK_NULL_HANDLE);
+
+		if (rejection != nullptr && rejectionSize > 0)
+		{
+			rejection[0] = '\0';
+		}
 
 		u32 physicalCount = 0;
 		vkEnumeratePhysicalDevices(instance, &physicalCount, nullptr);
 		std::vector<VkPhysicalDevice> physicalDevices(physicalCount);
 		vkEnumeratePhysicalDevices(instance, &physicalCount, physicalDevices.data());
-		rejection = "no Vulkan device";
+
+		if (physicalDevices.empty())
+		{
+			WriteReason(rejection, rejectionSize, "no Vulkan device");
+
+			return VK_NULL_HANDLE;
+		}
+
+		const auto rejectCandidate = [&](const char* deviceName, const char* candidateReason)
+		{
+			CORE_LOG_INFO("render: skipped Vulkan device '%s': %s", deviceName, candidateReason);
+			render::vulkan::AppendPhysicalDeviceRejection(rejection, rejectionSize, deviceName, candidateReason);
+		};
+
+		// without a surface (headless) every device passes
+		const auto isSurfaceSupported = [&](VkPhysicalDevice candidate, u32 graphicsQueue, const char*& surfaceRejection)
+		{
+			if (surface == VK_NULL_HANDLE)
+			{
+				return true;
+			}
+
+			return SupportsSurfacePresentation(candidate, graphicsQueue, surface, surfaceRejection);
+		};
+
 		VkPhysicalDevice chosen = VK_NULL_HANDLE;
 		bool isChosenDiscrete = false;
 
@@ -1332,7 +1386,7 @@ namespace
 
 			if (properties.apiVersion < REQUIRED_API_VERSION)
 			{
-				rejection = "no device reports Vulkan 1.3";
+				rejectCandidate(properties.deviceName, "Vulkan API version is below 1.3");
 				continue;
 			}
 
@@ -1344,8 +1398,12 @@ namespace
 				!chain.m_Vulkan12.timelineSemaphore || !chain.m_Vulkan13.maintenance4 ||
 				!chain.m_Features2.features.drawIndirectFirstInstance)
 			{
-				rejection = "no device has dynamic rendering, synchronization2, timeline semaphores, maintenance4 and "
-							"drawIndirectFirstInstance";
+				rejectCandidate
+				(
+					properties.deviceName,
+					"missing dynamic rendering, synchronization2, timeline semaphores, maintenance4 or drawIndirectFirstInstance"
+				);
+
 				continue;
 			}
 
@@ -1353,15 +1411,20 @@ namespace
 
 			if (queues.m_Graphics == NO_QUEUE_FAMILY)
 			{
-				rejection = surface != VK_NULL_HANDLE
-					? "no device has a graphics, compute and present queue"
-													  : "no device has a graphics and compute queue";
+				const char* queueReason =
+					surface != VK_NULL_HANDLE
+					? "no graphics, compute and present queue"
+					: "no graphics and compute queue";
+				rejectCandidate(properties.deviceName, queueReason);
 				continue;
 			}
 
-			if (surface != VK_NULL_HANDLE &&
-				!SupportsSurfacePresentation(candidate, queues.m_Graphics, surface, rejection))
+			const char* surfaceRejection = nullptr;
+			const bool isSurfaceUsable = isSurfaceSupported(candidate, queues.m_Graphics, surfaceRejection);
+
+			if (!isSurfaceUsable)
 			{
+				rejectCandidate(properties.deviceName, surfaceRejection);
 				continue;
 			}
 
@@ -1653,6 +1716,29 @@ namespace
 		return nullptr;
 	}
 
+	// The graphics commands of a frame slot, and its compute commands when async compute is used.
+	bool CreateSlotCommands(
+		render::vulkan::VulkanDevice& vk,
+		const QueueChoice& queues,
+		render::vulkan::VulkanFrameSlot& slot,
+		bool useAsyncCompute
+	)
+	{
+		const bool hasGraphicsCommands = CreateFrameCommands(vk, queues.m_Graphics, slot.m_GraphicsCommands);
+
+		if (!hasGraphicsCommands)
+		{
+			return false;
+		}
+
+		if (!useAsyncCompute)
+		{
+			return true;
+		}
+
+		return CreateFrameCommands(vk, queues.m_AsyncCompute, slot.m_ComputeCommands);
+	}
+
 	// Descriptor pools: cached sets (freed one by one) here, per-frame sets (reset every frame) with the frame slots.
 	// Creates the cache pool and every frame slot's commands, descriptor pool and rings; returns the failure reason, or nullptr.
 	const char* CreateFramePools(
@@ -1680,21 +1766,11 @@ namespace
 			render::vulkan::VulkanFrameSlot& slot = vk.m_FrameSlots[slotIndex];
 			slot.m_TimestampFirstQuery = slotIndex * render::vulkan::TIMESTAMP_QUERY_COUNT;
 
-			const bool hasGraphicsCommands = CreateFrameCommands(vk, queues.m_Graphics, slot.m_GraphicsCommands);
+			const bool hasCommands = CreateSlotCommands(vk, queues, slot, useAsyncCompute);
 
-			if (!hasGraphicsCommands)
+			if (!hasCommands)
 			{
 				return "command pool setup failed";
-			}
-
-			if (useAsyncCompute)
-			{
-				const bool hasComputeCommands = CreateFrameCommands(vk, queues.m_AsyncCompute, slot.m_ComputeCommands);
-
-				if (!hasComputeCommands)
-				{
-					return "command pool setup failed";
-				}
 			}
 
 			if (!AddFrameDescriptorPool(vk, slot))
@@ -1731,7 +1807,16 @@ namespace
 			return "empty descriptor set layout creation failed";
 		}
 
-		if ((tiers & render::DEVICE_TIER_BINDLESS) != 0 && !CreateBindlessHeap(vk))
+		const bool wantsBindless = (tiers & render::DEVICE_TIER_BINDLESS) != 0;
+
+		if (!wantsBindless)
+		{
+			return nullptr;
+		}
+
+		const bool isBindlessHeapCreated = CreateBindlessHeap(vk);
+
+		if (!isBindlessHeapCreated)
 		{
 			return "bindless heap creation failed";
 		}
@@ -1830,8 +1915,9 @@ namespace
 			VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
 		capabilities.m_SupportsRgba8Color = SupportsFormat(chosen, VK_FORMAT_R8G8B8A8_UNORM, COLOR_FEATURES);
 
-		capabilities.m_SupportsD32FDepth =
-			SupportsFormat(chosen, VK_FORMAT_D32_SFLOAT, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT);
+		constexpr VkFormatFeatureFlags DEPTH_FEATURES =
+			VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+		capabilities.m_SupportsD32FDepth = SupportsFormat(chosen, VK_FORMAT_D32_SFLOAT, DEPTH_FEATURES);
 
 		capabilities.m_SupportsRgba32FColor =
 			SupportsFormat(chosen, VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT);
@@ -2044,6 +2130,36 @@ namespace render
 		}
 
 		// ------------------------------------------------------------------------------------------------ device
+		void AppendPhysicalDeviceRejection(char* buffer, u32 bufferSize, const char* deviceName, const char* reason)
+		{
+			const bool hasBuffer = buffer != nullptr && bufferSize > 0;
+			const bool hasReason = reason != nullptr && reason[0] != '\0';
+
+			if (!hasBuffer || !hasReason)
+			{
+				return;
+			}
+
+			const size_t used = std::strlen(buffer);
+
+			if (used + 1 >= bufferSize)
+			{
+				return;
+			}
+
+			const char* separator = used > 0 ? "; " : "";
+			const size_t remaining = bufferSize - used;
+
+			if (deviceName != nullptr && deviceName[0] != '\0')
+			{
+				std::snprintf(buffer + used, remaining, "%s%s: %s", separator, deviceName, reason);
+			}
+			else
+			{
+				std::snprintf(buffer + used, remaining, "%s%s", separator, reason);
+			}
+		}
+
 		bool CreateVulkanDevice(render::Device& device, const render::DeviceDesc& desc, char* reason, u32 reasonSize)
 		{
 			if (!LoadGlobalFunctions())
@@ -2109,12 +2225,13 @@ namespace render
 				return fail("SDL_Vulkan_CreateSurface failed");
 			}
 
-			const char* rejection = nullptr;
-			const VkPhysicalDevice chosen = ChoosePhysicalDevice(vk->m_Instance, vk->m_Surface, rejection);
+			char rejection[sizeof device.m_Capabilities.m_FallbackReason] = {};
+			const VkPhysicalDevice chosen =
+				ChoosePhysicalDevice(vk->m_Instance, vk->m_Surface, rejection, static_cast<u32>(sizeof rejection));
 
 			if (chosen == VK_NULL_HANDLE)
 			{
-				return fail(rejection);
+				return fail(rejection[0] != '\0' ? rejection : "no Vulkan device");
 			}
 
 			vk->m_PhysicalDevice = chosen;
@@ -2148,6 +2265,18 @@ namespace render
 			// destroyed), so what was held back after a failed wait goes now.
 			vk.m_IsDeviceLost = false;
 			RunDeferredDestroys(vk, EVERY_FRAME_FINISHED);
+
+			for (const TextureReadback& request : device.m_TextureReadbacks)
+			{
+				DestroyMappedBuffer
+				(
+					vk,
+					std::bit_cast<VkBuffer>(request.m_StagingBuffer),
+					static_cast<VmaAllocation>(request.m_StagingAllocation)
+				);
+			}
+
+			device.m_TextureReadbacks.clear();
 			SavePipelineCache(vk);
 
 			for (u32 i = 0; i < vk.m_GraphicsPipelines.size(); ++i)
@@ -2492,29 +2621,31 @@ namespace
 		u64& cursor
 	)
 	{
-		for (u32 stageIndex = 0; stageIndex < render::vulkan::SHADER_STAGE_COUNT; ++stageIndex)
+		// One flat loop over every (stage, slot) pair, stage-major.
+		const u32 sectionCount = render::vulkan::SHADER_STAGE_COUNT * render::MAX_UNIFORM_SLOTS;
+
+		for (u32 sectionIndex = 0; sectionIndex < sectionCount; ++sectionIndex)
 		{
-			for (u32 slot = 0; slot < render::MAX_UNIFORM_SLOTS; ++slot)
+			const u32 stageIndex = sectionIndex / render::MAX_UNIFORM_SLOTS;
+			const u32 slot = sectionIndex % render::MAX_UNIFORM_SLOTS;
+			cursor = render::AlignFrameDataOffset(cursor, vk.m_UniformAlignment);
+
+			if (cursor + render::vulkan::UNIFORM_SECTION_BYTES > capacity)
 			{
-				cursor = render::AlignFrameDataOffset(cursor, vk.m_UniformAlignment);
+				DestroyFrameDataRing(vk, grown);
 
-				if (cursor + render::vulkan::UNIFORM_SECTION_BYTES > capacity)
-				{
-					DestroyFrameDataRing(vk, grown);
-
-					return false;
-				}
-
-				packedOffsets[stageIndex][slot] = static_cast<u32>(cursor);
-				std::memcpy
-				(
-					grown.m_Memory + cursor,
-					ring.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
-					render::vulkan::UNIFORM_SECTION_BYTES
-				);
-
-				cursor += render::vulkan::UNIFORM_SECTION_BYTES;
+				return false;
 			}
+
+			packedOffsets[stageIndex][slot] = static_cast<u32>(cursor);
+			std::memcpy
+			(
+				grown.m_Memory + cursor,
+				ring.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
+				render::vulkan::UNIFORM_SECTION_BYTES
+			);
+
+			cursor += render::vulkan::UNIFORM_SECTION_BYTES;
 		}
 
 		return true;
@@ -2658,7 +2789,14 @@ namespace render
 			const u32 capacity =
 				ComputeFrameDataCapacity(GetCurrentFrameDataRing(vk).m_Capacity, requiredBytes, MAX_FRAME_DATA_RING_BYTES);
 
-			if (capacity == 0 || !ReplaceFrameDataRing(vk, capacity, false))
+			if (capacity == 0)
+			{
+				return false;
+			}
+
+			const bool isReplaced = ReplaceFrameDataRing(vk, capacity, false);
+
+			if (!isReplaced)
 			{
 				return false;
 			}
@@ -2888,6 +3026,7 @@ namespace render
 
 			effective.m_IsTransient = isLazy;
 			const VkImageCreateInfo info = MakeImageInfo(vk, effective);
+			texture.m_CanSample = (info.usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0;
 
 			if (!CreateImage(vk, info, isLazy, &texture.m_Image, &texture.m_Allocation))
 			{
@@ -2919,6 +3058,7 @@ namespace render
 			texture = render::vulkan::VulkanTexture{};
 			texture.m_Generation = handle.m_Generation;
 			const VkImageCreateInfo info = MakeImageInfo(vk, desc);
+			texture.m_CanSample = (info.usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0;
 
 			if (!CreateAliasedImage(vk, info, allocation, offset, &texture.m_Image))
 			{
@@ -3084,7 +3224,9 @@ namespace render
 		{
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
-			if (desc.m_IsBindless && !HasTier(device.m_Capabilities, render::DEVICE_TIER_BINDLESS))
+			const bool hasBindlessTier = HasTier(device.m_Capabilities, render::DEVICE_TIER_BINDLESS);
+
+			if (desc.m_IsBindless && !hasBindlessTier)
 			{
 				CORE_LOG_ERROR("render: pipeline '%s' is bindless but the bindless tier is off", desc.m_DebugName);
 
@@ -3722,8 +3864,14 @@ namespace render
 
 	VkImageView GetVulkanTextureView(const render::Device& device, render::TextureHandle handle)
 	{
-		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||
-			!core::IsHandleValid(device.m_Textures, handle))
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr)
+		{
+			return VK_NULL_HANDLE;
+		}
+
+		const bool isHandleValid = core::IsHandleValid(device.m_Textures, handle);
+
+		if (!isHandleValid)
 		{
 			return VK_NULL_HANDLE;
 		}
@@ -3733,8 +3881,14 @@ namespace render
 
 	VkImageLayout GetVulkanTextureLayout(const render::Device& device, render::TextureHandle handle)
 	{
-		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||
-			!core::IsHandleValid(device.m_Textures, handle))
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr)
+		{
+			return VK_IMAGE_LAYOUT_UNDEFINED;
+		}
+
+		const bool isHandleValid = core::IsHandleValid(device.m_Textures, handle);
+
+		if (!isHandleValid)
 		{
 			return VK_IMAGE_LAYOUT_UNDEFINED;
 		}

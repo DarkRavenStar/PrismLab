@@ -46,7 +46,9 @@ namespace
 		{
 			T value{};
 
-			if (m_IsFailed || m_Bytes.size() - m_Position < sizeof(T))
+			const std::size_t remainingBytes = m_Bytes.size() - m_Position;
+
+			if (m_IsFailed || remainingBytes < sizeof(T))
 			{
 				m_IsFailed = true;
 
@@ -62,7 +64,9 @@ namespace
 		// The next `size` bytes, or an empty span after setting m_IsFailed.
 		std::span<const u8> GetBytes(std::size_t size)
 		{
-			if (m_IsFailed || m_Bytes.size() - m_Position < size)
+			const std::size_t remainingBytes = m_Bytes.size() - m_Position;
+
+			if (m_IsFailed || remainingBytes < size)
 			{
 				m_IsFailed = true;
 
@@ -128,17 +132,48 @@ namespace
 			return false;
 		}
 
-		const auto isChild = [&steps, index](u32 child)
+		const std::size_t stepCount = steps.size();
+		const auto isChild = [&steps, stepCount, index](u32 child)
 		{
 			return child == undo::NO_STEP ||
-				(child > index && child < steps.size() && steps[child].m_Parent == index);
+				(child > index && child < stepCount && steps[child].m_Parent == index);
 		};
 
 		const u32 sibling = step.m_NextSibling;
 		const bool isSiblingValid = sibling == undo::NO_STEP ||
 			(!isRoot && sibling < index && sibling != undo::ROOT_STEP && steps[sibling].m_Parent == step.m_Parent);
 
-		return isChild(step.m_FirstChild) && isChild(step.m_RedoChild) && isSiblingValid;
+		const bool isFirstChildValid = isChild(step.m_FirstChild);
+		const bool isRedoChildValid = isChild(step.m_RedoChild);
+
+		return isFirstChildValid && isRedoChildValid && isSiblingValid;
+	}
+
+	// Walks the child chain of `parent`, marking each child in `visited` and counting it; false when a child was already
+	// marked. `foundRedo` becomes true when the redo child of `parent` is on the chain.
+	bool VisitChildren(
+		const std::vector<undo::UndoStep>& steps,
+		u32 parent,
+		std::vector<u8>& visited,
+		u32& visitedCount,
+		bool& foundRedo
+	)
+	{
+		const u32 redoChild = steps[parent].m_RedoChild;
+
+		for (u32 child = steps[parent].m_FirstChild; child != undo::NO_STEP; child = steps[child].m_NextSibling)
+		{
+			if (visited[child] != 0)
+			{
+				return false;
+			}
+
+			visited[child] = 1;
+			++visitedCount;
+			foundRedo = foundRedo || child == redoChild;
+		}
+
+		return true;
 	}
 
 	// Every non-root step must appear exactly once in its parent's m_FirstChild / m_NextSibling chain,
@@ -152,19 +187,12 @@ namespace
 
 		for (u32 parent = 0; parent < stepCount; ++parent)
 		{
-			const u32 redoChild = steps[parent].m_RedoChild;
-			bool foundRedo = redoChild == undo::NO_STEP;
+			bool foundRedo = steps[parent].m_RedoChild == undo::NO_STEP;
+			const bool areChildrenNew = VisitChildren(steps, parent, visited, visitedCount, foundRedo);
 
-			for (u32 child = steps[parent].m_FirstChild; child != undo::NO_STEP; child = steps[child].m_NextSibling)
+			if (!areChildrenNew)
 			{
-				if (visited[child] != 0)
-				{
-					return false;
-				}
-
-				visited[child] = 1;
-				++visitedCount;
-				foundRedo = foundRedo || child == redoChild;
+				return false;
 			}
 
 			if (!foundRedo)
@@ -284,7 +312,14 @@ namespace
 				step.m_Id < history.m_NextStepId &&
 				(i == undo::ROOT_STEP || step.m_Id > history.m_Steps[i - 1].m_Id);
 
-			if (!isParentValid || !isIdValid || !IsTreeLinkValid(history.m_Steps, i) || step.m_FirstChange != changesBefore)
+			if (!isParentValid || !isIdValid)
+			{
+				return false;
+			}
+
+			const bool isTreeLinkValid = IsTreeLinkValid(history.m_Steps, i);
+
+			if (!isTreeLinkValid || step.m_FirstChange != changesBefore)
 			{
 				return false;
 			}
@@ -292,7 +327,14 @@ namespace
 			changesBefore += step.m_ChangeCount;
 		}
 
-		if (changesBefore != changeCount || !AreChildChainsComplete(history.m_Steps))
+		if (changesBefore != changeCount)
+		{
+			return false;
+		}
+
+		const bool areChainsComplete = AreChildChainsComplete(history.m_Steps);
+
+		if (!areChainsComplete)
 		{
 			return false;
 		}
@@ -332,8 +374,14 @@ namespace
 
 		if (change.m_ValueType != nullptr)
 		{
-			if (context.m_Registry == nullptr ||
-				reflect::FindTypeByID(*context.m_Registry, change.m_ValueType->m_Id) != change.m_ValueType)
+			if (context.m_Registry == nullptr)
+			{
+				return undo::UndoFileStatus::UNKNOWN_TYPE;
+			}
+
+			const reflect::TypeInfo* registered = reflect::FindTypeByID(*context.m_Registry, change.m_ValueType->m_Id);
+
+			if (registered != change.m_ValueType)
 			{
 				return undo::UndoFileStatus::UNKNOWN_TYPE;
 			}
@@ -345,8 +393,14 @@ namespace
 		{
 			const reflect::TypeInfo* owner = nullptr;
 
-			if (context.m_Registry == nullptr ||
-				!FindFieldOwner(*context.m_Registry, *change.m_Field, owner, row.m_FieldIndex))
+			if (context.m_Registry == nullptr)
+			{
+				return undo::UndoFileStatus::UNKNOWN_TYPE;
+			}
+
+			const bool isOwnerFound = FindFieldOwner(*context.m_Registry, *change.m_Field, owner, row.m_FieldIndex);
+
+			if (!isOwnerFound)
 			{
 				return undo::UndoFileStatus::UNKNOWN_TYPE;
 			}
@@ -508,6 +562,29 @@ namespace
 		return undo::UndoFileStatus::OK;
 	}
 
+	// The domain of this build whose name is the `length` bytes of `name`, or null.
+	const undo::ChangeDomain* FindDomainByName(const undo::UndoFileContext& context, std::span<const u8> name, u32 length)
+	{
+		for (const undo::ChangeDomain* known : context.m_Domains)
+		{
+			const bool hasMatchingLength = std::strlen(known->m_Name) == length;
+
+			if (!hasMatchingLength)
+			{
+				continue;
+			}
+
+			const bool hasMatchingBytes = std::memcmp(known->m_Name, name.data(), length) == 0;
+
+			if (hasMatchingBytes)
+			{
+				return known;
+			}
+		}
+
+		return nullptr;
+	}
+
 	// The file's domain table, resolved against this build's list by name.
 	undo::UndoFileStatus ReadFileDomains(
 		Reader& reader,
@@ -531,22 +608,11 @@ namespace
 				return undo::UndoFileStatus::TRUNCATED;
 			}
 
-			for (const undo::ChangeDomain* known : context.m_Domains)
+			const undo::ChangeDomain* known = FindDomainByName(context, name, length);
+
+			if (known != nullptr)
 			{
-				const bool hasMatchingLength = std::strlen(known->m_Name) == length;
-
-				if (!hasMatchingLength)
-				{
-					continue;
-				}
-
-				const bool hasMatchingBytes = std::memcmp(known->m_Name, name.data(), length) == 0;
-
-				if (hasMatchingBytes)
-				{
-					fileDomains[i] = known;
-					break;
-				}
+				fileDomains[i] = known;
 			}
 		}
 

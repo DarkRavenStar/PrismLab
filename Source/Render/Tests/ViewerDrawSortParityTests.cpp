@@ -413,7 +413,7 @@ namespace
 	}
 
 	// Quiet NaNs of both signs and with different payloads. Whether the squared distance keeps the sign bit is up to the
-	// CPU (x86 does, others may return a default NaN); the policy holds for either sign, so the checks do not depend on it.
+	// CPU; the policy holds for either sign, so the checks do not depend on it.
 	constexpr u32 NAN_BIT_PATTERNS[] = { 0x7FC00000u, 0xFFC00000u, 0x7FC12345u,
 		0xFFC54321u, 0x7FFFFFFFu, 0xFFFFFFFFu };
 
@@ -505,7 +505,7 @@ TEST_CASE("ViewerDistanceSortsMatchStableSort")
 
 TEST_CASE("ViewerDistanceSortsPlaceEveryNanBeyondInfinity")
 {
-	// The NaN centres really give NaN distances of both signs.
+	// NaN centres give NaN distances regardless of the resulting sign.
 	const core::Vec3 eye{};
 	const f32 negativeNan = SquaredDistance({ .x = std::bit_cast<f32>(0xFFC00000u) }, eye);
 	CHECK(std::isnan(negativeNan));

@@ -21,7 +21,7 @@ namespace
 	constexpr u64 SEED_BASE = 0x9e3779b97f4a7c15ull;
 	constexpr u32 MODEL_FIELD_COUNT = 4;
 	constexpr u32 VALUE_RANGE = 1000;
-	constexpr u32 OPERATION_KIND_COUNT = 8;
+	constexpr u32 OPERATION_TYPE_COUNT = 8;
 	constexpr u32 MAX_NAVIGATION_COUNT = 4;
 	constexpr u64 DOCUMENT_HASH = 0x5eed;
 	// every 5th sequence also saves and loads after each operation
@@ -103,12 +103,12 @@ namespace
 	{
 		const undo::UndoHistory& history = fixture.m_History;
 		const undo::UndoStep& current = history.m_Steps[history.m_Current];
-		CHECK(undo::CanUndo(history) == (current.m_Parent != undo::NO_STEP));
-		CHECK(undo::CanRedo(history) == (current.m_FirstChild != undo::NO_STEP));
+		REQUIRE(undo::CanUndo(history) == (current.m_Parent != undo::NO_STEP));
+		REQUIRE(undo::CanRedo(history) == (current.m_FirstChild != undo::NO_STEP));
 
 		if (current.m_FirstChild != undo::NO_STEP)
 		{
-			CHECK(history.m_Steps[current.m_RedoChild].m_Parent == history.m_Current);
+			REQUIRE(history.m_Steps[current.m_RedoChild].m_Parent == history.m_Current);
 		}
 	}
 
@@ -119,7 +119,7 @@ namespace
 		{
 			const undo::UndoStep& row = history.m_Steps[step];
 			REQUIRE(row.m_Parent < step);
-			CHECK(row.m_Depth == history.m_Steps[row.m_Parent].m_Depth + 1);
+			REQUIRE(row.m_Depth == history.m_Steps[row.m_Parent].m_Depth + 1);
 		}
 
 		u32 childTotal = 0;
@@ -129,7 +129,7 @@ namespace
 			childTotal += undo::ChildCount(history, step);
 		}
 
-		CHECK(childTotal + 1 == history.m_Steps.size());
+		REQUIRE(childTotal + 1 == history.m_Steps.size());
 	}
 
 	// The model equals the active node's snapshot, and the topology answers match.
@@ -140,7 +140,7 @@ namespace
 		// REQUIRE: a model that has left its snapshot stays wrong in every later step, so the first failure ends the
 		// test and the log holds one failure with its sequence and operation (INFO) instead of thousands
 		REQUIRE(SameModel(fixture.m_Model, fixture.m_StepStates[history.m_Current]));
-		CHECK(fixture.m_StepStates.size() == undo::StepCount(history));
+		REQUIRE(fixture.m_StepStates.size() == undo::StepCount(history));
 		CheckTopology(fixture);
 		CheckTreeShape(history);
 	}
@@ -283,9 +283,9 @@ namespace
 
 	void Step(Fixture& fixture, u32 sequence)
 	{
-		const u32 operation = fixture.m_Random.Below(OPERATION_KIND_COUNT);
+		const u32 operation = fixture.m_Random.Below(OPERATION_TYPE_COUNT);
 
-		if (operation == 0 || operation == OPERATION_KIND_COUNT - 1)
+		if (operation == 0 || operation == OPERATION_TYPE_COUNT - 1)
 		{
 			// a push after a jump or an undo opens a new branch from that middle state
 			Push(fixture);

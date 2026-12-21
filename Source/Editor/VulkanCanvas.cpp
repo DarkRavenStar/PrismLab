@@ -71,8 +71,11 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!render::ReadShaderBlobForBackend(directory, SHADER_NAME, entry, true, spirv, dxil) || spirv.empty() ||
-			spirv.size() % 4 != 0)
+		const bool isRead = render::ReadShaderBlobForBackend(directory, SHADER_NAME, entry, true, spirv, dxil);
+		const std::size_t spirvSize = spirv.size();
+		const bool isWholeWords = spirvSize != 0 && spirvSize % 4 == 0;
+
+		if (!isRead || !isWholeWords)
 		{
 			CORE_LOG_WARNING("vulkan canvas: shader blob %s.%s.spv not found in %s", SHADER_NAME, entry, directory);
 
@@ -358,6 +361,46 @@ namespace
 		buffer = editor::VulkanCanvasBuffer{};
 	}
 
+	// Allocates the memory of `info`, binds it to `buffer` and maps it; false when a step fails (the caller frees the buffer).
+	bool AllocateMappedMemory(
+		const editor::VulkanCanvasRenderer& renderer,
+		editor::VulkanCanvasBuffer& buffer,
+		const VkMemoryAllocateInfo& info
+	)
+	{
+		if (info.memoryTypeIndex == ~0u)
+		{
+			return false;
+		}
+
+		const VkResult allocated = vkAllocateMemory(renderer.m_Device, &info, renderer.m_AllocationCallbacks, &buffer.m_Memory);
+
+		if (allocated != VK_SUCCESS)
+		{
+			return false;
+		}
+
+		const VkResult bound = vkBindBufferMemory(renderer.m_Device, buffer.m_Buffer, buffer.m_Memory, 0);
+
+		if (bound != VK_SUCCESS)
+		{
+			return false;
+		}
+
+		const VkResult mapped = vkMapMemory(renderer.m_Device, buffer.m_Memory, 0, VK_WHOLE_SIZE, 0, &buffer.m_Mapped);
+
+		return mapped == VK_SUCCESS;
+	}
+
+	// Frees the buffers of every table of one slot.
+	void DestroySlotBuffers(const editor::VulkanCanvasRenderer& renderer, editor::VulkanCanvasSceneSlot& slot)
+	{
+		for (editor::VulkanCanvasBuffer& buffer : slot.m_Tables)
+		{
+			DestroyBuffer(renderer, buffer);
+		}
+	}
+
 	// A mapped storage buffer of at least `bytes` (doubling from the old capacity). The slot's fence was waited, so the old one is idle.
 	bool GrowBuffer(const editor::VulkanCanvasRenderer& renderer, editor::VulkanCanvasBuffer& buffer, VkDeviceSize bytes)
 	{
@@ -393,10 +436,7 @@ namespace
 			.memoryTypeIndex = type,
 		};
 
-		const bool isAllocated = type != ~0u &&
-			vkAllocateMemory(renderer.m_Device, &allocateInfo, renderer.m_AllocationCallbacks, &fresh.m_Memory) == VK_SUCCESS &&
-			vkBindBufferMemory(renderer.m_Device, fresh.m_Buffer, fresh.m_Memory, 0) == VK_SUCCESS &&
-			vkMapMemory(renderer.m_Device, fresh.m_Memory, 0, VK_WHOLE_SIZE, 0, &fresh.m_Mapped) == VK_SUCCESS;
+		const bool isAllocated = AllocateMappedMemory(renderer, fresh, allocateInfo);
 
 		if (!isAllocated)
 		{
@@ -506,11 +546,7 @@ namespace
 
 			for (editor::VulkanCanvasSceneSlot& slot : candidate.m_Slots)
 			{
-				for (editor::VulkanCanvasBuffer& buffer : slot.m_Tables)
-				{
-					DestroyBuffer(renderer, buffer);
-				}
-
+				DestroySlotBuffers(renderer, slot);
 				slot.m_UploadedFrame = ~0ull;
 			}
 
@@ -773,10 +809,7 @@ namespace editor
 		{
 			for (VulkanCanvasSceneSlot& slot : renderer.m_Scenes[scene].m_Slots)
 			{
-				for (VulkanCanvasBuffer& buffer : slot.m_Tables)
-				{
-					DestroyBuffer(renderer, buffer);
-				}
+				DestroySlotBuffers(renderer, slot);
 			}
 		}
 
@@ -829,7 +862,14 @@ namespace editor
 
 		VulkanCanvasScene* entry = renderer.m_IsReady && state != nullptr ? FindOrAddScene(renderer, data.m_Scene) : nullptr;
 
-		if (entry == nullptr || !UploadScene(renderer, *entry, *data.m_Scene))
+		if (entry == nullptr)
+		{
+			return;
+		}
+
+		const bool isUploaded = UploadScene(renderer, *entry, *data.m_Scene);
+
+		if (!isUploaded)
 		{
 			return;
 		}

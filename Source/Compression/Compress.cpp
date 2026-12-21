@@ -281,9 +281,17 @@ namespace
 		ZSTD_CCtx* context = ZSTD_createCCtx_advanced(MakeCustomMemory(inputs.m_Adaptor));
 		// Each block ends with a checksum of its plain bytes: without it a changed byte can decode to the right
 		// length with the wrong content.
-		const bool isContextReady = context != nullptr &&
-			!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, inputs.m_Level)) &&
-			!ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_checksumFlag, 1));
+		bool isContextReady = context != nullptr;
+
+		if (isContextReady)
+		{
+			isContextReady = !ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_compressionLevel, inputs.m_Level));
+		}
+
+		if (isContextReady)
+		{
+			isContextReady = !ZSTD_isError(ZSTD_CCtx_setParameter(context, ZSTD_c_checksumFlag, 1));
+		}
 
 		for (u32 block = begin; block < end; ++block)
 		{
@@ -475,7 +483,14 @@ namespace compress
 	{
 		const u8* bytes = static_cast<const u8*>(frame);
 
-		if (frame == nullptr || frameSize < HEADER_FIXED_SIZE || ReadU32(bytes) != FRAME_MAGIC)
+		if (frame == nullptr || frameSize < HEADER_FIXED_SIZE)
+		{
+			return compress::Status::NOT_A_FRAME;
+		}
+
+		const u32 magic = ReadU32(bytes);
+
+		if (magic != FRAME_MAGIC)
 		{
 			return compress::Status::NOT_A_FRAME;
 		}
@@ -516,7 +531,14 @@ namespace compress
 			return true;
 		}
 
-		if (frameSize > SIZE_MAX || !core::Reserve(frameCopy, frameSize))
+		if (frameSize > SIZE_MAX)
+		{
+			return false;
+		}
+
+		const bool isReserved = core::Reserve(frameCopy, frameSize);
+
+		if (!isReserved)
 		{
 			return false;
 		}

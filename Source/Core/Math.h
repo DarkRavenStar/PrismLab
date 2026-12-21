@@ -379,6 +379,19 @@ namespace core
 	// Source/Core/Tests/SIMDMathTests.cpp), the fallback on CPUs without a vector backend and the baseline of the benchmark.
 	namespace scalar
 	{
+		// One element of a * b: the dot product of row `row` of `a` with column `column` of `b`.
+		inline f32 MultiplyElement(const Mat4& a, const Mat4& b, u32 row, u32 column)
+		{
+			f32 sum = 0.0f;
+
+			for (u32 k = 0; k < 4; ++k)
+			{
+				sum += a.m_Values[row * 4 + k] * b.m_Values[k * 4 + column];
+			}
+
+			return sum;
+		}
+
 		inline Mat4 Multiply(const Mat4& a, const Mat4& b)
 		{
 			Mat4 out;
@@ -387,14 +400,7 @@ namespace core
 			{
 				for (u32 column = 0; column < 4; ++column)
 				{
-					f32 sum = 0.0f;
-
-					for (u32 k = 0; k < 4; ++k)
-					{
-						sum += a.m_Values[row * 4 + k] * b.m_Values[k * 4 + column];
-					}
-
-					out.m_Values[row * 4 + column] = sum;
+					out.m_Values[row * 4 + column] = MultiplyElement(a, b, row, column);
 				}
 			}
 
@@ -636,6 +642,31 @@ namespace core
 		}
 	}
 
+	namespace detail
+	{
+		// One child of ComposeAffines: three output rows from the broadcast outer elements and the child's rows.
+		inline void ComposeAffineRows(const simd::Float4* splat, simd::Float4 bottom, const AffineRows& rows, f32* result)
+		{
+			for (u32 row = 0; row < 3; ++row)
+			{
+				const simd::Float4* s = splat + row * 4;
+				simd::Store
+				(
+					result + row * 4,
+					simd::Add
+					(
+						simd::Add
+						(
+							simd::Add(simd::Mul(s[0], rows.m_Row0), simd::Mul(s[1], rows.m_Row1)),
+							simd::Mul(s[2], rows.m_Row2)
+						),
+						simd::Mul(s[3], bottom)
+					)
+				);
+			}
+		}
+	} // namespace detail
+
 	// out[i] = outer * inners[i]: scene transform propagation of one parent over its children. `out` may equal `inners`.
 	inline void ComposeAffines(const Affine& outer, const Affine* inners, u32 count, Affine* out)
 	{
@@ -662,24 +693,7 @@ namespace core
 			{
 				const detail::AffineRows rows = detail::LoadAffineRows(inners[i]);
 				f32* result = out[i].m_Values;
-
-				for (u32 row = 0; row < 3; ++row)
-				{
-					const simd::Float4* s = splat + row * 4;
-					simd::Store
-					(
-						result + row * 4,
-						simd::Add
-						(
-							simd::Add
-							(
-								simd::Add(simd::Mul(s[0], rows.m_Row0), simd::Mul(s[1], rows.m_Row1)),
-								simd::Mul(s[2], rows.m_Row2)
-							),
-							simd::Mul(s[3], bottom)
-						)
-					);
-				}
+				detail::ComposeAffineRows(splat, bottom, rows, result);
 			}
 		}
 	}
@@ -735,6 +749,18 @@ namespace core
 		scalar::TransformPoints(a, x + i, y + i, z + i, count - i, outX + i, outY + i, outZ + i);
 	}
 
+	namespace detail
+	{
+		// Writes four transformed points from their separate x, y and z lanes.
+		inline void StoreVec3Lanes(const f32* resultX, const f32* resultY, const f32* resultZ, Vec3* out)
+		{
+			for (u32 lane = 0; lane < 4; ++lane)
+			{
+				out[lane] = { resultX[lane], resultY[lane], resultZ[lane] };
+			}
+		}
+	} // namespace detail
+
 	// The same for an array of Vec3 (struct of arrays is faster: this gathers four points per step). In place is fine.
 	inline void TransformPoints(const Affine& a, const Vec3* points, u32 count, Vec3* out)
 	{
@@ -777,10 +803,7 @@ namespace core
 					simd::Add(simd::Add(simd::Add(simd::Mul(m8, px), simd::Mul(m9, py)), simd::Mul(m10, pz)), m11)
 				);
 
-				for (u32 lane = 0; lane < 4; ++lane)
-				{
-					out[i + lane] = { resultX[lane], resultY[lane], resultZ[lane] };
-				}
+				detail::StoreVec3Lanes(resultX, resultY, resultZ, out + i);
 			}
 		}
 		for (; i < count; ++i)
@@ -890,6 +913,91 @@ namespace core
 		}
 	}
 
+	namespace detail
+	{
+		// Appends the rows of one block whose bit is set (and whose pass mask matches); branch-free like the scalar loop.
+		// Returns the new written count.
+		inline u32 AppendCulledRows(u32 bits, u32 first, u32 lanes, const u32* passMask, u32 passBit, u32* outRows, u32 written)
+		{
+			for (u32 lane = 0; lane < lanes; ++lane)
+			{
+				u32 keep = (bits >> lane) & 1u;
+
+				if (passMask != nullptr)
+				{
+					keep &= (passMask[first + lane] & passBit) != 0 ? 1u : 0u;
+				}
+
+				outRows[written] = first + lane;
+				written += keep;
+			}
+
+			return written;
+		}
+
+#ifdef PRISMLAB_SIMD_HAS_AVX
+		// Bit lane of the result is set when sphere `first + lane` is inside all six planes (eight spheres).
+		inline u32 InsideSphereBits8(
+			const Frustum& frustum,
+			const f32* x,
+			const f32* y,
+			const f32* z,
+			const f32* radius,
+			u32 first
+		)
+		{
+			const __m256 px = _mm256_loadu_ps(x + first);
+			const __m256 py = _mm256_loadu_ps(y + first);
+			const __m256 pz = _mm256_loadu_ps(z + first);
+			const __m256 pr = _mm256_loadu_ps(radius + first);
+			__m256 inside = _mm256_castsi256_ps(_mm256_set1_epi32(-1));
+
+			for (u32 p = 0; p < 6; ++p)
+			{
+				const f32* plane = frustum.m_Planes[p];
+				__m256 distance =
+					_mm256_add_ps(_mm256_mul_ps(_mm256_set1_ps(plane[0]), px), _mm256_mul_ps(_mm256_set1_ps(plane[1]), py));
+
+				distance = _mm256_add_ps(distance, _mm256_mul_ps(_mm256_set1_ps(plane[2]), pz));
+				distance = _mm256_add_ps(_mm256_add_ps(distance, _mm256_set1_ps(plane[3])), pr);
+				inside = _mm256_and_ps(inside, _mm256_cmp_ps(distance, _mm256_setzero_ps(), _CMP_GE_OQ));
+			}
+
+			return static_cast<u32>(_mm256_movemask_ps(inside));
+		}
+#endif
+
+		// The same for four spheres.
+		inline u32 InsideSphereBits4(
+			const Frustum& frustum,
+			const f32* x,
+			const f32* y,
+			const f32* z,
+			const f32* radius,
+			u32 first
+		)
+		{
+			const simd::Float4 px = simd::Load(x + first);
+			const simd::Float4 py = simd::Load(y + first);
+			const simd::Float4 pz = simd::Load(z + first);
+			const simd::Float4 pr = simd::Load(radius + first);
+			// all lanes true
+			simd::Float4 inside = simd::GreaterEqual(simd::Splat(1.0f), simd::Zero());
+
+			for (u32 p = 0; p < 6; ++p)
+			{
+				const f32* plane = frustum.m_Planes[p];
+				simd::Float4 distance = simd::Add(simd::Mul(simd::Splat(plane[0]), px), simd::Mul(simd::Splat(plane[1]), py));
+
+				distance = simd::Add(distance, simd::Mul(simd::Splat(plane[2]), pz));
+				distance = simd::Add(simd::Add(distance, simd::Splat(plane[3])), pr);
+				inside = simd::And(inside, simd::GreaterEqual(distance, simd::Zero()));
+			}
+
+			return simd::MoveMask(inside);
+		}
+	} // namespace detail
+
 	// Frustum culling of `count` spheres given as separate x, y, z and radius arrays. Writes the ascending indices of the
 	// visible ones to `outRows` (room for `count` entries: slot `written` is overwritten for every rejected sphere) and returns how many.
 	// `passMask` (may be null) keeps only entries whose mask has `passBit`.
@@ -910,66 +1018,17 @@ namespace core
 
 		if constexpr (simd::ACTIVE_LEVEL != simd::Level::SCALAR)
 		{
-			// Appends the rows of one block whose bit is set (and whose pass mask matches); branch-free like the scalar loop.
-			const auto append = [&](u32 bits, u32 first, u32 lanes)
-			{
-				for (u32 lane = 0; lane < lanes; ++lane)
-				{
-					u32 keep = (bits >> lane) & 1u;
-
-					if (passMask != nullptr)
-					{
-						keep &= (passMask[first + lane] & passBit) != 0 ? 1u : 0u;
-					}
-
-					outRows[written] = first + lane;
-					written += keep;
-				}
-			};
 #ifdef PRISMLAB_SIMD_HAS_AVX
 			for (; i + 8 <= count; i += 8)
 			{
-				const __m256 px = _mm256_loadu_ps(x + i);
-				const __m256 py = _mm256_loadu_ps(y + i);
-				const __m256 pz = _mm256_loadu_ps(z + i);
-				const __m256 pr = _mm256_loadu_ps(radius + i);
-				__m256 inside = _mm256_castsi256_ps(_mm256_set1_epi32(-1));
-
-				for (u32 p = 0; p < 6; ++p)
-				{
-					const f32* plane = frustum.m_Planes[p];
-					__m256 distance =
-						_mm256_add_ps(_mm256_mul_ps(_mm256_set1_ps(plane[0]), px), _mm256_mul_ps(_mm256_set1_ps(plane[1]), py));
-
-					distance = _mm256_add_ps(distance, _mm256_mul_ps(_mm256_set1_ps(plane[2]), pz));
-					distance = _mm256_add_ps(_mm256_add_ps(distance, _mm256_set1_ps(plane[3])), pr);
-					inside = _mm256_and_ps(inside, _mm256_cmp_ps(distance, _mm256_setzero_ps(), _CMP_GE_OQ));
-				}
-
-				append(static_cast<u32>(_mm256_movemask_ps(inside)), i, 8);
+				const u32 insideBits = detail::InsideSphereBits8(frustum, x, y, z, radius, i);
+				written = detail::AppendCulledRows(insideBits, i, 8, passMask, passBit, outRows, written);
 			}
 #endif
 			for (; i + 4 <= count; i += 4)
 			{
-				const simd::Float4 px = simd::Load(x + i);
-				const simd::Float4 py = simd::Load(y + i);
-				const simd::Float4 pz = simd::Load(z + i);
-				const simd::Float4 pr = simd::Load(radius + i);
-				// all lanes true
-				simd::Float4 inside = simd::GreaterEqual(simd::Splat(1.0f), simd::Zero());
-
-				for (u32 p = 0; p < 6; ++p)
-				{
-					const f32* plane = frustum.m_Planes[p];
-					simd::Float4 distance =
-						simd::Add(simd::Mul(simd::Splat(plane[0]), px), simd::Mul(simd::Splat(plane[1]), py));
-
-					distance = simd::Add(distance, simd::Mul(simd::Splat(plane[2]), pz));
-					distance = simd::Add(simd::Add(distance, simd::Splat(plane[3])), pr);
-					inside = simd::And(inside, simd::GreaterEqual(distance, simd::Zero()));
-				}
-
-				append(simd::MoveMask(inside), i, 4);
+				const u32 insideBits = detail::InsideSphereBits4(frustum, x, y, z, radius, i);
+				written = detail::AppendCulledRows(insideBits, i, 4, passMask, passBit, outRows, written);
 			}
 		}
 		// The tail (and the whole range on the scalar backend) uses the reference formula, continuing at index i.
@@ -1035,6 +1094,44 @@ namespace core
 	// Pivots smaller than this (in the double precision elimination) make Inverse report a singular matrix.
 	inline constexpr f64 INVERSE_PIVOT_EPSILON = 1e-12;
 
+	namespace detail
+	{
+		// The row at or below `column` with the largest absolute value in `column`: the partial pivot of Inverse.
+		inline u32 FindPivotRow(const f64 (&work)[4][8], u32 column)
+		{
+			u32 pivotRow = column;
+
+			for (u32 row = column + 1; row < 4; ++row)
+			{
+				if (std::fabs(work[row][column]) > std::fabs(work[pivotRow][column]))
+				{
+					pivotRow = row;
+				}
+			}
+
+			return pivotRow;
+		}
+
+		// Subtracts the pivot row `column` from every other row so that `column` is zero outside the diagonal.
+		inline void EliminateColumn(f64 (&work)[4][8], u32 column)
+		{
+			for (u32 row = 0; row < 4; ++row)
+			{
+				if (row == column)
+				{
+					continue;
+				}
+
+				const f64 factor = work[row][column];
+
+				for (u32 k = 0; k < 8; ++k)
+				{
+					work[row][k] -= factor * work[column][k];
+				}
+			}
+		}
+	} // namespace detail
+
 	// General 4x4 inverse by Gauss-Jordan elimination with partial pivoting, computed in double precision. Returns false and
 	// leaves `out` untouched when the matrix is singular (or has a non-finite element). Scalar code: it runs once per camera or
 	// per edited object, not per instance.
@@ -1062,16 +1159,7 @@ namespace core
 
 		for (u32 column = 0; column < 4; ++column)
 		{
-			u32 pivotRow = column;
-
-			for (u32 row = column + 1; row < 4; ++row)
-			{
-				if (std::fabs(work[row][column]) > std::fabs(work[pivotRow][column]))
-				{
-					pivotRow = row;
-				}
-			}
-
+			const u32 pivotRow = detail::FindPivotRow(work, column);
 			const f64 pivot = work[pivotRow][column];
 
 			if (!(std::fabs(pivot) >= INVERSE_PIVOT_EPSILON)) // also true for NaN
@@ -1092,20 +1180,7 @@ namespace core
 				work[column][k] *= inversePivot;
 			}
 
-			for (u32 row = 0; row < 4; ++row)
-			{
-				if (row == column)
-				{
-					continue;
-				}
-
-				const f64 factor = work[row][column];
-
-				for (u32 k = 0; k < 8; ++k)
-				{
-					work[row][k] -= factor * work[column][k];
-				}
-			}
+			detail::EliminateColumn(work, column);
 		}
 
 		for (u32 row = 0; row < 4; ++row)

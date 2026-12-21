@@ -42,7 +42,8 @@ build/msvc/bin/Release/prismlab_material_allocator_bench --repeat 50
 Measured on 2026-11-07 on an Intel Core i7-14700KF with 20 cores and 28 logical processors.
 The system was Windows 11 with nothing else running.
 The build was MSVC 19.40.33821 Release (`/O2`) with the engine preset `msvc`.
-Source: `prismlab_material_allocator_bench`; the table was added to this page in commit `c8e2b16c`.
+Source: `prismlab_material_allocator_bench`.
+The counts and peaks changed in later commits; re-run the command above for today's values.
 
 | Case | memory | median ms | best ms | new/run | alloc/run | peak KiB |
 |---|---|---|---|---|---|---|
@@ -74,7 +75,8 @@ The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 ## SIMD math (Core/Math.h)
 
 `engine_core_simd_math_bench` (Source/Core/Bench/SIMDMathBench.cpp, usage `engine_core_simd_math_bench [elements] [repeats]`) was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
-The table was added to this page in commit `c8e2b16c`; the date and machine of this run are not recorded.
+This table was recorded once on the development machine; the date of the run is not recorded.
+Build `engine_core_simd_math_bench` to reproduce it.
 The backend is SSE2, the baseline of an x86-64 build without extra flags.
 Each run used 1 048 576 elements, best of 15.
 Times are ns per element:
@@ -106,7 +108,7 @@ Other variants, in the same loop shape (SSE2, ns per call):
 - Holding the matrix columns in registers in the caller took 0.95 to 1.00, level with the plain loop.
 - The same column form over an array of `Vec4` took 1.15 against 2.45 for the plain loop over an array (x2.1).
 
-Unverified: these variants are not in `Source/Core/Bench/SIMDMathBench.cpp`, so the timings above (commit `c8e2b16c`) cannot be reproduced from the tree.
+Unverified: these variants are not in `Source/Core/Bench/SIMDMathBench.cpp`, so the timings above were recorded once and cannot be reproduced from the tree.
 The plain loop wins for one call.
 The compiler overlaps the independent products of neighbouring calls.
 A row-major matrix also cannot be used as columns without a transpose.
@@ -115,38 +117,38 @@ A dependent chain of single calls (latency instead of throughput) is not benchma
 
 ## Interned names: StringID (Core/StringID.h)
 
-`engine_core_string_id_bench [names] [repeats]` (Source/Core/Bench/StringIDBench.cpp) interns 20,000 distinct names of about 45 characters, each eight
+`engine_core_string_id_bench [names] [repeats]` (Source/Core/Bench/StringIDBench.cpp) interns 20,000 distinct names of about 40 characters, each eight
 times (160,000 calls), into `core::StringTable` and into the `core::FlatMap<std::string, u32>` the importers use, then finds
-every name again by `std::string_view`, compares neighbouring names and copies the list. Measured 2026-12-12 (commit `c8e2b16c`), i7-14700KF,
-MSVC Release, median of seven samples, two runs, microseconds:
+every name again by `std::string_view`, compares neighbouring names and copies the list. Measured 2026-12-21, i7-14700KF,
+MSVC 19.40.33821 Release, median of seven samples, microseconds (first of three runs; the repeats agree within 10 %):
 
 | Operation | std::string | StringID |
 |---|---:|---:|
-| intern 160,000 names | 13,233 / 17,268 | 10,928 / 11,410 |
-| find 160,000 names | 9,314 / 9,547 | 9,785 / 9,925 |
-| 160,000 equality tests | 1,319 / 2,014 | 195 / 194 |
-| copy the 160,000-name list | 22,500 / 21,816 | 31 / 18 |
+| intern 160,000 names (`FlatMap<std::string>` / `StringTable`) | 5,339.7 | 5,389.9 |
+| find 160,000 names (`FlatMap<std::string>` / `StringTable`) | 3,687.8 | 4,569.5 |
+| 160,000 equality tests | 344.9 | 97.0 |
+| copy the 160,000-name list | 8,698.8 | 8.6 |
 
-Finding by text costs the same (hashing the text dominates); the gains are in storing each text once, comparing and
-copying ids. The first user is the Frame Graph panel (Editor/FrameGraphPanel.cpp), which rebuilds its canvas rows whenever
+Finding by text is 13 to 24 % slower with `StringTable` over the three runs (the hash lookup also checks the table); the gains are in storing each text once, comparing and
+copying ids (equality about 3.6 times faster, the copy of the list about a thousand times). The first user is the Frame Graph panel (Editor/FrameGraphPanel.cpp), which rebuilds its canvas rows whenever
 the renderer's plan changes. Its socket names are interned instead of copied into a `std::deque<std::string>`, a socket finds
 its texture through a table indexed by StringID instead of a scan, and a reader finds its writers through per-name lists
 instead of comparing names across every socket pair (Source/Editor/Tests/FrameGraphPanelTests.cpp checks the links against that scan).
-`prismlab_frame_graph_panel_bench` (Source/Editor/Bench/FrameGraphPanelBench.cpp, table added in commit `c8e2b16c`), microseconds per `SetFrameGraph`, two alternating runs:
+`prismlab_frame_graph_panel_bench` (Source/Editor/Bench/FrameGraphPanelBench.cpp), microseconds per `SetFrameGraph`; After is the run of 2026-12-21 (i7-14700KF, MSVC 19.40.33821 Release, median of seven samples, first of three runs), Before is two alternating runs recorded earlier:
 
-| Plan | Before | After |
+| Plan | Before (earlier) | After (2026-12-21) |
 |---|---:|---:|
-| demo, 7 passes | 6.63 / 6.45 | 5.99 / 5.86 |
-| 50 passes, 247 sockets | 238.28 / 228.31 | 38.63 / 37.81 |
-| 200 passes, 997 sockets | 2,488.08 / 2,540.39 | 144.83 / 141.71 |
-| 800 passes, 3,997 sockets | 48,518.79 / 49,968.70 | 601.70 / 620.75 |
+| demo, 7 passes | 6.63 / 6.45 | 3.85 |
+| 50 passes, 247 sockets | 238.28 / 228.31 | 23.88 |
+| 200 passes, 997 sockets | 2,488.08 / 2,540.39 | 88.41 |
+| 800 passes, 3,997 sockets | 48,518.79 / 49,968.70 | 408.55 |
 
-Unverified: the Before column ran against the earlier panel code, which is no longer in the tree.
+Unverified: the Before column ran against the earlier panel code, which is no longer in the tree, so its ratios to the After column are not comparable.
 
 ## Logging from many threads (Core/Log.cpp)
 
 `core::Log` and `core::LogTo` hold no lock: each call checks the level, formats into a stack buffer and calls the sink.
-`engine_core_log_bench [--stderr] [lines per thread]` (Source/Core/Bench/LogBench.cpp, table added in commit `c8e2b16c`) logs a three-argument line (`%u %u %f`) from 1 to 16 threads at once, best of
+`engine_core_log_bench [--stderr] [lines per thread]` (Source/Core/Bench/LogBench.cpp) logs a three-argument line (`%u %u %f`) from 1 to 16 threads at once, best of
 three runs, 2026-12-12, i7-14700KF (8 performance cores), MSVC Release:
 
 | Threads | Dropping sink, ns per line per thread | lines per ms in all | Default sink to a file, ns per line per thread | lines per ms in all |
@@ -169,7 +171,7 @@ whole and in its thread's order, and that filtered lines never reach the sink.
 
 ## Container layouts: FlatMap probing and the SlotTable live-slot bitset
 
-`engine_core_container_bench` (Source/Core/Bench/ContainerBench.cpp, no arguments; tables added in commit `6d14ee5c`), 2026-12-13, i7-14700KF, MSVC 19.40.33821 Release (`/O2`),
+`engine_core_container_bench` (Source/Core/Bench/ContainerBench.cpp, no arguments), 2026-12-13, i7-14700KF, MSVC 19.40.33821 Release (`/O2`),
 nanoseconds, median of seven samples; two runs on a quiet machine, separated by `/`.
 
 ### FlatMap: linear probing, Robin Hood, inline-slot SwissTable
@@ -257,5 +259,5 @@ The bitset takes 1 bit per slot plus 1 bit per 64 slots: 128 KiB beside the 8 Mi
 `NextLiveSlot` makes one call per slot and is slower than `ForEachLiveSlot`; it is for a loop that must stop or resume.
 An earlier layout replaced the free list with a bitset of free slots (lowest slot first, 2026-12-12). It visited as fast,
 but its churn was 3 to 7 times slower (24 to 131 ns per pair), because every allocation searched the summary words.
-Unverified: that earlier layout is not in `ContainerBench.cpp`, so its figures (commit `6d14ee5c`) cannot be reproduced from the tree.
+Unverified: that earlier layout is not in `ContainerBench.cpp`, so its figures cannot be reproduced from the tree.
 The hybrid keeps the free list for churn and uses the bitset only for visiting.

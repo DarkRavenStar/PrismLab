@@ -207,7 +207,14 @@ namespace
 			return;
 		}
 
-		if (isHelperName && node.m_Name.find("attr_") != std::string::npos &&
+		bool hasAttributeMark = false;
+
+		if (isHelperName)
+		{
+			hasAttributeMark = node.m_Name.find("attr_") != std::string::npos;
+		}
+
+		if (isHelperName && hasAttributeMark &&
 			(category == "texcoord" || category == "normal" || category == "viewdirection" || category == "position"))
 		{
 			node.m_ImportRole = ImportRole::ATTRIBUTE_HELPER;
@@ -218,8 +225,10 @@ namespace
 		if (category == "multiply" && type == "vector2")
 		{
 			const u32 second = FindInputElement(importer, node.m_Element, "in2");
+			const std::string_view secondType =
+				second != NONE ? material::mtlx::AttributeOr(ElementOf(importer, second), "type") : std::string_view();
 
-			if (second != NONE && material::mtlx::AttributeOr(ElementOf(importer, second), "type") == "float")
+			if (secondType == "float")
 			{
 				node.m_ImportRole = ImportRole::UV_SCALE;
 
@@ -335,7 +344,9 @@ namespace
 				RecordNodeGraph(importer, child);
 			}
 
-			if (element.m_Category == "nodegraph" && !material::mtlx::FindAttribute(element, "nodedef"))
+			const bool hasNodeDefinition = material::mtlx::FindAttribute(element, "nodedef") != nullptr;
+
+			if (element.m_Category == "nodegraph" && !hasNodeDefinition)
 			{
 				AddNodeGraphNodes(importer, element);
 			}
@@ -365,8 +376,10 @@ namespace
 		{
 			const material::mtlx::Element& output = ElementOf(importer, outputChild);
 
+			const bool hasOutputName = !outputName.empty();
+
 			if (output.m_Category != "output" ||
-				(!outputName.empty() && output.m_Name != outputName))
+				(hasOutputName && output.m_Name != outputName))
 			{
 				continue;
 			}
@@ -810,9 +823,11 @@ namespace
 	// True when `value` is the grey `grey` in all three components.
 	bool IsGrey(const material::Vec4& value, f32 grey)
 	{
-		return std::fabs(value.x - grey) < VALUE_TOLERANCE &&
-			std::fabs(value.y - grey) < VALUE_TOLERANCE &&
-			std::fabs(value.z - grey) < VALUE_TOLERANCE;
+		const f32 differenceX = std::fabs(value.x - grey);
+		const f32 differenceY = std::fabs(value.y - grey);
+		const f32 differenceZ = std::fabs(value.z - grey);
+
+		return differenceX < VALUE_TOLERANCE && differenceY < VALUE_TOLERANCE && differenceZ < VALUE_TOLERANCE;
 	}
 
 	// True when input `name` of the node has a value or a connection of any sort.
@@ -911,8 +926,10 @@ namespace
 		// Absent colours are MaterialX's own defaults (white and black), which are not PrismLab's either.
 		const Source first = ReadInput(importer, node, "color1");
 		const Source second = ReadInput(importer, node, "color2");
-		const bool isFixedColors = first.m_Type == Source::Type::VALUE && second.m_Type == Source::Type::VALUE &&
-			IsGrey(first.m_Value, material::mtlx::CHECKER_LIGHT) && IsGrey(second.m_Value, material::mtlx::CHECKER_DARK);
+		const bool isFirstLight = IsGrey(first.m_Value, material::mtlx::CHECKER_LIGHT);
+		const bool isSecondDark = IsGrey(second.m_Value, material::mtlx::CHECKER_DARK);
+		const bool isFixedColors =
+			first.m_Type == Source::Type::VALUE && second.m_Type == Source::Type::VALUE && isFirstLight && isSecondDark;
 
 		if (!isFixedColors)
 		{
@@ -926,10 +943,10 @@ namespace
 		}
 
 		const Source offset = ReadInput(importer, node, "uvoffset");
+		const f32 offsetSize = std::fabs(offset.m_Value.x) + std::fabs(offset.m_Value.y);
 
 		if (offset.m_Type != Source::Type::NONE &&
-			!(offset.m_Type == Source::Type::VALUE &&
-			  std::fabs(offset.m_Value.x) + std::fabs(offset.m_Value.y) < VALUE_TOLERANCE))
+			!(offset.m_Type == Source::Type::VALUE && offsetSize < VALUE_TOLERANCE))
 		{
 			Warn(importer, label + ": uvoffset is not supported and is ignored");
 		}
@@ -941,8 +958,18 @@ namespace
 	{
 		const std::string_view prefix = material::mtlx::TEXTURE_FILE_PREFIX;
 
-		if (file.substr(0, prefix.size()) != prefix || file.size() <= prefix.size() || file[prefix.size()] < '0' ||
-			file[prefix.size()] > '9')
+		const size_t prefixLength = prefix.size();
+		const size_t fileLength = file.size();
+		const bool hasPrefix = file.substr(0, prefixLength) == prefix;
+
+		if (!hasPrefix || fileLength <= prefixLength)
+		{
+			return false;
+		}
+
+		const char firstDigit = file[prefixLength];
+
+		if (firstDigit < '0' || firstDigit > '9')
 		{
 			return false;
 		}
@@ -973,8 +1000,14 @@ namespace
 	{
 		for (const Node& node : importer.m_Nodes)
 		{
-			if (node.m_Description == NONE || node.m_ImportRole != ImportRole::MAPPED ||
-				MappingOfNode(importer, node).m_Form != material::mtlx::Form::IMAGE)
+			if (node.m_Description == NONE || node.m_ImportRole != ImportRole::MAPPED)
+			{
+				continue;
+			}
+
+			const material::mtlx::Form form = MappingOfNode(importer, node).m_Form;
+
+			if (form != material::mtlx::Form::IMAGE)
 			{
 				continue;
 			}
@@ -1097,7 +1130,9 @@ namespace
 				? std::string_view()
 				: material::mtlx::AttributeOr(ElementOf(importer, element), "value");
 
-			if (!value.empty() && value != "periodic")
+			const bool hasValue = !value.empty();
+
+			if (hasValue && value != "periodic")
 			{
 				Warn
 				(
@@ -1113,7 +1148,9 @@ namespace
 			? std::string_view()
 			: material::mtlx::AttributeOr(ElementOf(importer, filter), "value");
 
-		if (!filterValue.empty() && filterValue != "linear")
+		const bool hasFilterValue = !filterValue.empty();
+
+		if (hasFilterValue && filterValue != "linear")
 		{
 			Warn
 			(
@@ -1126,14 +1163,15 @@ namespace
 	// color * weight as a Source: folded when both are values or the weight is 0 or 1, else a MultiplyColor node.
 	Source Weighted(Importer& importer, const Source& color, const Source& weight, const std::string& label)
 	{
-		if (weight.m_Type == Source::Type::VALUE &&
-			std::fabs(weight.m_Value.x - 1.0f) < VALUE_TOLERANCE)
+		const f32 weightDistanceFromOne = std::fabs(weight.m_Value.x - 1.0f);
+		const f32 weightMagnitude = std::fabs(weight.m_Value.x);
+
+		if (weight.m_Type == Source::Type::VALUE && weightDistanceFromOne < VALUE_TOLERANCE)
 		{
 			return color;
 		}
 
-		if (weight.m_Type == Source::Type::VALUE &&
-			std::fabs(weight.m_Value.x) < VALUE_TOLERANCE)
+		if (weight.m_Type == Source::Type::VALUE && weightMagnitude < VALUE_TOLERANCE)
 		{
 			return ValueSource(0.0f, 0.0f, 0.0f, 3);
 		}
@@ -1180,7 +1218,10 @@ namespace
 
 		const material::Vec4& v = colorSource.m_Value;
 
-		if (std::fabs(v.x - v.y) > VALUE_TOLERANCE || std::fabs(v.x - v.z) > VALUE_TOLERANCE)
+		const f32 differenceXY = std::fabs(v.x - v.y);
+		const f32 differenceXZ = std::fabs(v.x - v.z);
+
+		if (differenceXY > VALUE_TOLERANCE || differenceXZ > VALUE_TOLERANCE)
 		{
 			Warn(importer, label + ": coloured opacity has different channels, their mean is used");
 		}
@@ -1204,11 +1245,13 @@ namespace
 	)
 	{
 		const bool isModeKnown = mode.m_Type == Source::Type::VALUE;
+		const f32 opaqueDistance = std::fabs(mode.m_Value.x - GLTF_ALPHA_OPAQUE);
+		const f32 maskDistance = std::fabs(mode.m_Value.x - GLTF_ALPHA_MASK);
 
-		if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_OPAQUE) < VALUE_TOLERANCE)
+		if (isModeKnown && opaqueDistance < VALUE_TOLERANCE)
 		{
-			const bool isOne = alpha.m_Type == Source::Type::VALUE &&
-				std::fabs(alpha.m_Value.x - 1.0f) < VALUE_TOLERANCE;
+			const f32 alphaDistanceFromOne = std::fabs(alpha.m_Value.x - 1.0f);
+			const bool isOne = alpha.m_Type == Source::Type::VALUE && alphaDistanceFromOne < VALUE_TOLERANCE;
 
 			if (!isOne)
 			{
@@ -1222,7 +1265,7 @@ namespace
 			return ValueSource(1.0f);
 		}
 
-		if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_MASK) < VALUE_TOLERANCE)
+		if (isModeKnown && maskDistance < VALUE_TOLERANCE)
 		{
 			if (alpha.m_Type == Source::Type::VALUE && cutoff.m_Type == Source::Type::VALUE)
 			{
@@ -1460,20 +1503,34 @@ namespace
 			const material::mtlx::Element& input = ElementOf(importer, child);
 			const std::string& name = input.m_Name;
 
-			if (input.m_Category != "input" ||
-				std::find(used.begin(), used.end(), name) != used.end())
+			if (input.m_Category != "input")
+			{
+				continue;
+			}
+
+			const bool isUsed = std::find(used.begin(), used.end(), name) != used.end();
+
+			if (isUsed)
 			{
 				continue;
 			}
 
 			const std::string_view value = material::mtlx::AttributeOr(input, "value");
-			const bool isConnected =
-				material::mtlx::FindAttribute(input, "nodename") || material::mtlx::FindAttribute(input, "nodegraph");
+			const bool hasNodeName = material::mtlx::FindAttribute(input, "nodename") != nullptr;
+			const bool hasNodeGraph = material::mtlx::FindAttribute(input, "nodegraph") != nullptr;
+			const bool isConnected = hasNodeName || hasNodeGraph;
+			const size_t nameLength = name.size();
+			bool hasWeightSuffix = false;
 
-			const bool isOff = !isConnected && name.size() > 7 && name.compare(name.size() - 7, 7, "_weight") == 0 &&
-				(value == "0" || value == "0.0");
+			if (nameLength > 7)
+			{
+				hasWeightSuffix = name.compare(nameLength - 7, 7, "_weight") == 0;
+			}
 
-			if (!isOff && (isConnected || !value.empty()))
+			const bool isOff = !isConnected && hasWeightSuffix && (value == "0" || value == "0.0");
+			const bool hasValue = !value.empty();
+
+			if (!isOff && (isConnected || hasValue))
 			{
 				Warn(importer, label + ": input '" + name + "' is not part of PrismLab's OpenPBR subset and is ignored");
 			}
@@ -1531,7 +1588,9 @@ namespace
 			? std::string_view()
 			: material::mtlx::AttributeOr(ElementOf(importer, space), "value");
 
-		if (value.empty() && node.m_Category == "normal")
+		const bool isValueEmpty = value.empty();
+
+		if (isValueEmpty && node.m_Category == "normal")
 		{
 			Warn
 			(
@@ -1540,7 +1599,7 @@ namespace
 					": no space input, MaterialX's default 'object' is not supported, the world space vector is used"
 			);
 		}
-		else if (!value.empty() && value != "world")
+		else if (!isValueEmpty && value != "world")
 		{
 			Warn
 			(
@@ -1554,14 +1613,16 @@ namespace
 	{
 		const u32 index = FindInputElement(importer, node.m_Element, "index");
 
-		if (index != NONE && material::mtlx::AttributeOr(ElementOf(importer, index), "value") != "0")
+		if (index == NONE)
 		{
-			Warn
-			(
-				importer,
-				label + ": only UV set 0 is available, index " +
-					std::string(material::mtlx::AttributeOr(ElementOf(importer, index), "value")) + " reads set 0"
-			);
+			return;
+		}
+
+		const std::string_view indexValue = material::mtlx::AttributeOr(ElementOf(importer, index), "value");
+
+		if (indexValue != "0")
+		{
+			Warn(importer, label + ": only UV set 0 is available, index " + std::string(indexValue) + " reads set 0");
 		}
 	}
 
@@ -1576,10 +1637,12 @@ namespace
 
 		const Source low = ReadInput(importer, node, "low");
 		const Source high = ReadInput(importer, node, "high");
+		const f32 lowMagnitude = std::fabs(low.m_Value.x);
+		const f32 highDistanceFromOne = std::fabs(high.m_Value.x - 1.0f);
 		const bool isUnit = low.m_Type == Source::Type::VALUE &&
 			high.m_Type == Source::Type::VALUE &&
-			std::fabs(low.m_Value.x) < VALUE_TOLERANCE &&
-			std::fabs(high.m_Value.x - 1.0f) < VALUE_TOLERANCE;
+			lowMagnitude < VALUE_TOLERANCE &&
+			highDistanceFromOne < VALUE_TOLERANCE;
 
 		if (!isUnit &&
 			(low.m_Type != Source::Type::NONE || high.m_Type != Source::Type::NONE))
@@ -1640,6 +1703,26 @@ namespace
 
 	// ---- selection and layout ----------------------------------------------------------------------------------------
 
+	// Queues the nodes that the input connections of `node` point to.
+	void PushConnectedSources(Importer& importer, const Node& node, std::vector<u32>& stack)
+	{
+		for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
+		{
+			if (ElementOf(importer, child).m_Category != "input")
+			{
+				continue;
+			}
+
+			std::string outputName;
+			const u32 source = ResolveConnection(importer, node, child, outputName);
+
+			if (source != NONE)
+			{
+				stack.push_back(source);
+			}
+		}
+	}
+
 	// Marks the nodes reachable from `start` (through any connection) as included.
 	void IncludeReachable(Importer& importer, u32 start)
 	{
@@ -1657,21 +1740,29 @@ namespace
 
 			importer.m_Nodes[index].m_IsIncluded = true;
 			const Node& node = importer.m_Nodes[index];
+			PushConnectedSources(importer, node, stack);
+		}
+	}
 
-			for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
+	// Gives the targets of the links leaving `from` their depth and queues those whose last incoming link was this one.
+	void ReleaseOutgoingLinks(
+		u32 from,
+		u32 count,
+		const std::vector<u32>& firstOut,
+		const std::vector<u32>& outTargets,
+		std::vector<u32>& depth,
+		std::vector<u32>& inDegree,
+		std::vector<u32>& ready
+	)
+	{
+		for (u32 edge = firstOut[from]; edge < firstOut[from + 1]; ++edge)
+		{
+			const u32 to = outTargets[edge];
+			depth[to] = std::max(depth[to], std::min(depth[from] + 1, count));
+
+			if (--inDegree[to] == 0)
 			{
-				if (ElementOf(importer, child).m_Category != "input")
-				{
-					continue;
-				}
-
-				std::string outputName;
-				const u32 source = ResolveConnection(importer, node, child, outputName);
-
-				if (source != NONE)
-				{
-					stack.push_back(source);
-				}
+				ready.push_back(to);
 			}
 		}
 	}
@@ -1731,17 +1822,7 @@ namespace
 		{
 			const u32 from = ready.back();
 			ready.pop_back();
-
-			for (u32 edge = firstOut[from]; edge < firstOut[from + 1]; ++edge)
-			{
-				const u32 to = outTargets[edge];
-				depth[to] = std::max(depth[to], std::min(depth[from] + 1, count));
-
-				if (--inDegree[to] == 0)
-				{
-					ready.push_back(to);
-				}
-			}
+			ReleaseOutgoingLinks(from, count, firstOut, outTargets, depth, inDegree, ready);
 		}
 
 		std::vector<u32> rowOfColumn(count + 1, 0);
@@ -1759,6 +1840,38 @@ namespace
 		}
 	}
 
+	// True when the input element carries a value or a connection of any sort.
+	bool HasValueOrConnection(const material::mtlx::Element& input)
+	{
+		const bool hasValue = material::mtlx::FindAttribute(input, "value") != nullptr;
+		const bool hasNodeName = material::mtlx::FindAttribute(input, "nodename") != nullptr;
+		const bool hasNodeGraph = material::mtlx::FindAttribute(input, "nodegraph") != nullptr;
+		const bool hasInterfaceName = material::mtlx::FindAttribute(input, "interfacename") != nullptr;
+
+		return hasValue || hasNodeName || hasNodeGraph || hasInterfaceName;
+	}
+
+	// Reports the inputs of `node` that no import step read and that hold a value or a connection.
+	void ReportUnreadInputsOfNode(Importer& importer, const Node& node)
+	{
+		for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
+		{
+			const material::mtlx::Element& input = ElementOf(importer, child);
+			const bool isSet = HasValueOrConnection(input);
+
+			if (input.m_Category != "input" || importer.m_IsInputRead[child] || !isSet)
+			{
+				continue;
+			}
+
+			Warn
+			(
+				importer,
+				Label(importer, node) + ": input '" + input.m_Name + "' has no equivalent in PrismLab and is ignored"
+			);
+		}
+	}
+
 	// Every <input> of an imported node that no import step asked for: an input PrismLab has no equivalent for (an image's
 	// `default` or `layer`, an extra input on a math node, a surfacematerial's `displacementshader`). Surface shaders report
 	// their own leftovers (ImportSurface), so they are skipped here. An input with neither a value nor a connection says
@@ -1772,24 +1885,7 @@ namespace
 				continue;
 			}
 
-			for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
-			{
-				const material::mtlx::Element& input = ElementOf(importer, child);
-				const bool isSet = material::mtlx::FindAttribute(input, "value") ||
-					material::mtlx::FindAttribute(input, "nodename") || material::mtlx::FindAttribute(input, "nodegraph") ||
-					material::mtlx::FindAttribute(input, "interfacename");
-
-				if (input.m_Category != "input" || importer.m_IsInputRead[child] || !isSet)
-				{
-					continue;
-				}
-
-				Warn
-				(
-					importer,
-					Label(importer, node) + ": input '" + input.m_Name + "' has no equivalent in PrismLab and is ignored"
-				);
-			}
+			ReportUnreadInputsOfNode(importer, node);
 		}
 	}
 
@@ -1815,8 +1911,9 @@ namespace
 	// The node index of the viewdirection that `node` multiplies by -1 (in1 = the node, in2 = -1), or NONE.
 	u32 FlippedViewSource(Importer& importer, const Node& node)
 	{
-		if (node.m_Category != "multiply" ||
-			material::mtlx::AttributeOr(ElementOf(importer, node.m_Element), "type") != "vector3")
+		const std::string_view nodeType = material::mtlx::AttributeOr(ElementOf(importer, node.m_Element), "type");
+
+		if (node.m_Category != "multiply" || nodeType != "vector3")
 		{
 			return NONE;
 		}
@@ -1877,6 +1974,37 @@ namespace
 		return material::INVALID_TYPE;
 	}
 
+	// True when `name` is the name of an attribute helper node (the helper mark and "attr_").
+	bool IsAttributeHelperName(const std::string& name)
+	{
+		if (name.find(material::mtlx::HELPER_MARK) == std::string::npos)
+		{
+			return false;
+		}
+
+		return name.find("attr_") != std::string::npos;
+	}
+
+	// Marks the nodes that the input connections of `node` read as they are.
+	void MarkReadAsItIs(Importer& importer, const Node& node, std::vector<u8>& isReadAsItIs)
+	{
+		for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
+		{
+			if (ElementOf(importer, child).m_Category != "input")
+			{
+				continue;
+			}
+
+			std::string outputName;
+			const u32 read = ResolveConnection(importer, node, child, outputName);
+
+			if (read != NONE)
+			{
+				isReadAsItIs[read] = 1;
+			}
+		}
+	}
+
 	// Gives the included multiplies by -1 over a viewdirection their meaning (ViewDirection, or the helper of an unlinked
 	// view input), and takes the viewdirection nodes that only they read out of the graph.
 	void ResolveViewDirectionFlips(Importer& importer)
@@ -1902,29 +2030,14 @@ namespace
 
 			if (source != NONE)
 			{
-				const bool isHelper = node.m_Name.find(material::mtlx::HELPER_MARK) != std::string::npos &&
-					node.m_Name.find("attr_") != std::string::npos;
+				const bool isHelper = IsAttributeHelperName(node.m_Name);
 				node.m_ImportRole = isHelper ? ImportRole::ATTRIBUTE_HELPER : ImportRole::MAPPED;
 				node.m_Type = viewType;
 				isFlipSource[source] = 1;
 				continue;
 			}
 
-			for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
-			{
-				if (ElementOf(importer, child).m_Category != "input")
-				{
-					continue;
-				}
-
-				std::string outputName;
-				const u32 read = ResolveConnection(importer, node, child, outputName);
-
-				if (read != NONE)
-				{
-					isReadAsItIs[read] = 1;
-				}
-			}
+			MarkReadAsItIs(importer, node, isReadAsItIs);
 		}
 
 		for (u32 i = 0; i < importer.m_Nodes.size(); ++i)
@@ -2026,7 +2139,10 @@ namespace
 			}
 		}
 
-		if (materials.empty() && shaders.empty())
+		const bool hasMaterials = !materials.empty();
+		const bool hasShaders = !shaders.empty();
+
+		if (!hasMaterials && !hasShaders)
 		{
 			importer.m_Report.Add
 			(
@@ -2042,10 +2158,11 @@ namespace
 		const std::vector<u32>& candidates = materials.empty() ? shaders : materials;
 		chosen = options.m_MaterialName.empty() ? candidates[0] : NONE;
 
+		const bool hasMaterialName = !options.m_MaterialName.empty();
+
 		for (const u32 candidate : candidates)
 		{
-			if (!options.m_MaterialName.empty() &&
-				importer.m_Nodes[candidate].m_Name == options.m_MaterialName)
+			if (hasMaterialName && importer.m_Nodes[candidate].m_Name == options.m_MaterialName)
 			{
 				chosen = candidate;
 			}
@@ -2112,8 +2229,12 @@ namespace
 			const material::mtlx::Element& element = ElementOf(importer, node.m_Element);
 			f32 x = 0.0f;
 			f32 y = 0.0f;
-			const bool hasPosition = ParseFloat(material::mtlx::AttributeOr(element, "xpos"), x) &&
-				ParseFloat(material::mtlx::AttributeOr(element, "ypos"), y);
+			bool hasPosition = ParseFloat(material::mtlx::AttributeOr(element, "xpos"), x);
+
+			if (hasPosition)
+			{
+				hasPosition = ParseFloat(material::mtlx::AttributeOr(element, "ypos"), y);
+			}
 
 			node.m_Description = AddDescriptionNode
 			(

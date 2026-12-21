@@ -217,13 +217,14 @@ namespace prismlint
 
 		bool IsStringList(const TOMLValue& value)
 		{
-			return value.m_Type == TOMLType::Array &&
-				std::all_of
-				(
-					   value.m_Items.begin(),
-					   value.m_Items.end(),
-					   [](const TOMLValue& item) { return item.m_Type == TOMLType::String; }
-				);
+			const bool isEveryItemString = std::all_of
+			(
+				value.m_Items.begin(),
+				value.m_Items.end(),
+				[](const TOMLValue& item) { return item.m_Type == TOMLType::String; }
+			);
+
+			return value.m_Type == TOMLType::Array && isEveryItemString;
 		}
 
 		bool KeyTypeMatches(const TOMLValue& value, KeyType keyType)
@@ -355,7 +356,9 @@ namespace prismlint
 
 			for (const KeySpec& key : keys)
 			{
-				if (key.m_IsRequired && table.Find(key.m_Name) == nullptr)
+				const bool isRequiredMissing = key.m_IsRequired ? table.Find(key.m_Name) == nullptr : false;
+
+				if (isRequiredMissing)
 				{
 					errors.push_back(where + ": missing required key " + std::string(key.m_Name));
 				}
@@ -370,8 +373,13 @@ namespace prismlint
 				if (isNested)
 				{
 					CheckNested(where + "." + table.m_Keys[i], table.m_Items[i], key->m_Type, errors);
+
+					continue;
 				}
-				else if (key != nullptr && !KeyTypeMatches(table.m_Items[i], key->m_Type))
+
+				const bool isTypeMismatch = key != nullptr ? !KeyTypeMatches(table.m_Items[i], key->m_Type) : false;
+
+				if (isTypeMismatch)
 				{
 					errors.push_back
 					(
@@ -433,8 +441,8 @@ namespace prismlint
 
 				const TOMLValue* pattern = rule->Find("pattern");
 				const TOMLValue* firstLine = rule->Find("first_line");
-				const bool hasPattern = pattern != nullptr && !pattern->m_String.empty();
-				const bool hasFirstLine = firstLine != nullptr && !firstLine->m_String.empty();
+				const bool hasPattern = pattern != nullptr ? !pattern->m_String.empty() : false;
+				const bool hasFirstLine = firstLine != nullptr ? !firstLine->m_String.empty() : false;
 
 				if (hasPattern == hasFirstLine)
 				{
@@ -522,7 +530,10 @@ namespace prismlint
 
 			for (const TableSpec& spec : SCHEMA)
 			{
-				if (requiresEveryTable && !spec.m_IsList && document.Find(spec.m_Name) == nullptr)
+				const bool isTableRequired = requiresEveryTable && !spec.m_IsList;
+				const bool isTableMissing = isTableRequired ? document.Find(spec.m_Name) == nullptr : false;
+
+				if (isTableMissing)
 				{
 					errors.push_back("missing table [" + std::string(spec.m_Name) + "]");
 				}
@@ -690,7 +701,10 @@ namespace prismlint
 		CheckTables(document, requiresEveryTable, errors);
 		CheckRegexNames(document, errors);
 
-		if (!root.empty() && errors.empty())
+		const bool hasRoot = !root.empty();
+		const bool isErrorsEmpty = errors.empty();
+
+		if (hasRoot && isErrorsEmpty)
 		{
 			CheckFolders(document, root, errors);
 		}

@@ -124,7 +124,10 @@ namespace core
 
 	core::StringPoolID FindString(const core::StringPool& pool, std::string_view text)
 	{
-		if (text.empty() || text.size() > MAX_TEXT_SIZE || !pool.m_Slots)
+		const bool isTextEmpty = text.empty();
+		const size_t textSize = text.size();
+
+		if (isTextEmpty || textSize > MAX_TEXT_SIZE || !pool.m_Slots)
 		{
 			return core::StringPoolID{};
 		}
@@ -134,7 +137,10 @@ namespace core
 
 	core::StringPoolID InternString(core::StringPool& pool, std::string_view text)
 	{
-		if (text.empty() || text.size() > MAX_TEXT_SIZE || !pool.m_Slots)
+		const bool isTextEmpty = text.empty();
+		const size_t textSize = text.size();
+
+		if (isTextEmpty || textSize > MAX_TEXT_SIZE || !pool.m_Slots)
 		{
 			// nothing to store, too long for 32-bit offsets, or the pool failed to allocate
 			return core::StringPoolID{};

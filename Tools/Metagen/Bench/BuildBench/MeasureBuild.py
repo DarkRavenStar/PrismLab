@@ -29,7 +29,7 @@ def main():
     corpus = work / "corpus"
     if not (corpus / "src").exists():
         # --synthetic writes the headers and runs its own benchmark; only the headers are used here.
-        subprocess.run([bench_exe, "--synthetic", str(corpus), str(count)], capture_output=True)
+        subprocess.run([bench_exe, "--synthetic", str(corpus), str(count)], capture_output=True, check=True)
     print(f"{count} synthetic headers, MSVC + Ninja, Release")
     print(f"{'batch size':>10} {'translation units':>18} {'clean build s':>14} {'one header edited s':>20}")
     for size in [int(s) for s in sizes.split(",")]:
@@ -58,7 +58,10 @@ def main():
         objects = len(list(build.rglob("*.meta.cpp.obj")))
         header = corpus / "src" / "synthetic_7.h"
         text = header.read_text(encoding="utf-8")
-        header.write_text(text.replace("f64 m_H = 0.0;", "f64 m_H = 0.0;\n    f64 m_Edited = 0.0;", 1), encoding="utf-8")
+        modified = text.replace("f64 m_H = 0.0;", "f64 m_H = 0.0;\n    f64 m_Edited = 0.0;", 1)
+        if modified == text:
+            sys.exit(f"error: expected edit target missing from {header}")
+        header.write_text(modified, encoding="utf-8")
         try:
             edited = run(["cmake", "--build", str(build), "--target", "build_bench"], work)
         finally:

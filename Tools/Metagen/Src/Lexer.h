@@ -30,7 +30,17 @@ namespace metagen
 
 		bool Is(char c) const
 		{
-			return m_Type == TokenType::PUNCTUATION && m_Text.size() == 1 && m_Text[0] == c;
+			const bool isPunctuation = m_Type == TokenType::PUNCTUATION;
+			const size_t length = m_Text.size();
+
+			if (!isPunctuation || length != 1)
+			{
+				return false;
+			}
+
+			const char first = m_Text[0];
+
+			return first == c;
 		}
 
 		// A word or multi-character punctuation ("::"); never matches inside string literals.

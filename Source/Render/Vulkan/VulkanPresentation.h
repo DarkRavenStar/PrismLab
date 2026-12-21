@@ -40,6 +40,12 @@ namespace render
 	// The currently tracked VkImageLayout of `handle` (native Vulkan only); VK_IMAGE_LAYOUT_UNDEFINED otherwise.
 	VkImageLayout GetVulkanTextureLayout(const Device& device, TextureHandle handle);
 
+	// Between frames: exports a sampled view only after its shader-read transition has completed successfully.
+	// Refuses invalid, unsampled, aliased, multisampled or depth textures, an open or failed frame and a lost device.
+	// Clears `view` on failure.
+	// A texture already in shader-read layout needs no submission; another layout uses a synchronous device frame.
+	[[nodiscard]] bool PrepareVulkanTextureForSampling(Device& device, TextureHandle handle, VkImageView& view);
+
 	// The window's own submissions (the editor's UI pass) sample device textures (the 3D pictures of the panels) outside the
 	// device's frame accounting. The owner of such a pass calls BeginVulkanExternalFrame as it submits one (the number it gets is
 	// the pass's, in submission order) and FinishVulkanExternalFrame(device, n) once the GPU is known to have finished pass n

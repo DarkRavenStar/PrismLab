@@ -66,8 +66,9 @@ namespace
 
 		const u32 width = gpu.m_SizeTracker.m_CurrentWidth;
 		const u32 height = gpu.m_SizeTracker.m_CurrentHeight;
-		const bool needsResize = width != 0 && height != 0 && (width != gpu.m_Width || height != gpu.m_Height) &&
-			render::ShouldTryRenderSize(gpu.m_RefusedSize, width, height);
+		const bool shouldTrySize = render::ShouldTryRenderSize(gpu.m_RefusedSize, width, height);
+		const bool isSizeChanged = width != gpu.m_Width || height != gpu.m_Height;
+		const bool needsResize = width != 0 && height != 0 && isSizeChanged && shouldTrySize;
 
 		const bool needsRecreate = gpu.m_RendererInstanceCount != requestedInstanceCount;
 
@@ -119,26 +120,32 @@ namespace
 		const u32 width = gpu.m_SizeTracker.m_CurrentWidth;
 		const u32 height = gpu.m_SizeTracker.m_CurrentHeight;
 
-		if (width == 0 || height == 0 || (width == gpu.m_Width && height == gpu.m_Height) ||
-			!render::ShouldTryRenderSize(gpu.m_RefusedSize, width, height))
+		const bool shouldTrySize = render::ShouldTryRenderSize(gpu.m_RefusedSize, width, height);
+		const bool isSizeUnchanged = width == gpu.m_Width && height == gpu.m_Height;
+
+		if (width == 0 || height == 0 || isSizeUnchanged || !shouldTrySize)
 		{
 			return;
 		}
 
-		if (gpu.m_RendererInstanceCount != 0 &&
-			!render::ResizeRenderer(gpu.m_Renderer, width, height))
+		if (gpu.m_RendererInstanceCount != 0)
 		{
-			gpu.m_RefusedSize = { .m_Width = width, .m_Height = height };
-			CORE_LOG_WARNING
-			(
-				"stress picture: cannot resize to %u x %u, keeping %u x %u",
-				width,
-				height,
-				gpu.m_Width,
-				gpu.m_Height
-			);
+			const bool isResized = render::ResizeRenderer(gpu.m_Renderer, width, height);
 
-			return;
+			if (!isResized)
+			{
+				gpu.m_RefusedSize = { .m_Width = width, .m_Height = height };
+				CORE_LOG_WARNING
+				(
+					"stress picture: cannot resize to %u x %u, keeping %u x %u",
+					width,
+					height,
+					gpu.m_Width,
+					gpu.m_Height
+				);
+
+				return;
+			}
 		}
 
 		gpu.m_RefusedSize = {};
@@ -246,10 +253,17 @@ namespace
 		viewParameters.m_ViewProjection = camera.m_ViewProjection;
 		viewParameters.m_CameraPosition = camera.m_Position;
 
-		if (canZeroReadback && !gpu.m_IsZeroReadbackDisabled &&
-			RenderStressPictureZeroReadback(gpu, editorGpu, panel, renderer, cullView, viewParameters, pictureKey))
+		const bool mayTryZeroReadback = canZeroReadback && !gpu.m_IsZeroReadbackDisabled;
+
+		if (mayTryZeroReadback)
 		{
-			return;
+			const bool isDrawn =
+				RenderStressPictureZeroReadback(gpu, editorGpu, panel, renderer, cullView, viewParameters, pictureKey);
+
+			if (isDrawn)
+			{
+				return;
+			}
 		}
 
 		if (gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
@@ -350,19 +364,30 @@ namespace editor
 		// before a renderer is (re)made, so that a new one starts at the tracked size
 		ResizeStressPicture(gpu);
 
-		if (gpu.m_RendererInstanceCount != panel.m_BuiltInstanceCount &&
-			!RecreateRenderer(gpu, editorGpu, panel.m_BuiltInstanceCount))
+		if (gpu.m_RendererInstanceCount != panel.m_BuiltInstanceCount)
 		{
-			gpu.m_IsReady = false; // creation failed once, do not retry every frame
+			const bool isRecreated = RecreateRenderer(gpu, editorGpu, panel.m_BuiltInstanceCount);
 
-			return gpu.m_Texture;
+			if (!isRecreated)
+			{
+				gpu.m_IsReady = false; // creation failed once, do not retry every frame
+
+				return gpu.m_Texture;
+			}
 		}
 
 		const StressPictureKey pictureKey = MakeStressPictureKey(gpu, panel);
 
 		// Only a stopped panel (Run off) keeps an unchanged picture: no render, no fence-wait readback, no re-upload. While Run is
 		// on every frame renders, so a fixed-camera benchmark (Orbit off) still measures real frames.
-		if (!panel.m_IsRunning && IsStressPictureCurrent(gpu, pictureKey))
+		bool isPictureKept = false;
+
+		if (!panel.m_IsRunning)
+		{
+			isPictureKept = IsStressPictureCurrent(gpu, pictureKey);
+		}
+
+		if (isPictureKept)
 		{
 			++gpu.m_SkippedPictureCount;
 
@@ -370,8 +395,14 @@ namespace editor
 		}
 
 		SDL_GPUDevice* const rendererDevice = render::GetSDLRendererGPUDevice(renderer);
-		const bool canZeroReadback = renderer != nullptr && rendererDevice != nullptr &&
-			render::GetNativeSDLGPUDevice(editorGpu.m_Device) == rendererDevice;
+		const bool hasRendererDevice = renderer != nullptr && rendererDevice != nullptr;
+		bool canZeroReadback = false;
+
+		if (hasRendererDevice)
+		{
+			canZeroReadback = render::GetNativeSDLGPUDevice(editorGpu.m_Device) == rendererDevice;
+		}
+
 		const u32 pictureCountBefore = gpu.m_PictureCount;
 		RenderStressPicture(gpu, editorGpu, panel, renderer, pictureKey, canZeroReadback);
 

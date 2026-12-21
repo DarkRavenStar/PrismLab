@@ -107,9 +107,6 @@ namespace
 	// the values of StressPanel::m_DisplayMode (the panel has no enum for them)
 	constexpr i32 STRESS_DISPLAY_MAP = 0;
 	constexpr i32 STRESS_DISPLAY_3D = 1;
-	// the repository's Examples folder, seen from the tour folder (Source/Editor/Tours/); the CMake definition names only
-	// the tour folder
-	constexpr const char* EXAMPLES_FROM_TOUR_FOLDER = "../../../Examples/";
 
 	const reflect::Registry& Registry()
 	{
@@ -1370,9 +1367,6 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 	DrawEditorFrame(*workspace);
 	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NEW_SCENE);
 	CHECK(workspace->m_PendingDiscardTarget == editor::NEW_DOCUMENT_SCENE);
-	// release the keys; no frame follows, as nothing is checked after it and the context ends with the test
-	io.AddKeyEvent(ImGuiKey_N, false);
-	io.AddKeyEvent(ImGuiMod_Ctrl, false);
 }
 
 TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
@@ -1395,10 +1389,6 @@ TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 	io.AddKeyEvent(ImGuiKey_S, true);
 	DrawEditorFrame(*workspace);
 	CHECK(workspace->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
-	// release the keys; no frame follows, as nothing is checked after it and the context ends with the test
-	io.AddKeyEvent(ImGuiKey_S, false);
-	io.AddKeyEvent(ImGuiMod_Shift, false);
-	io.AddKeyEvent(ImGuiMod_Ctrl, false);
 }
 
 TEST_CASE("F1OpensTheKeyboardShortcutsWindow")
@@ -1681,7 +1671,7 @@ TEST_CASE("TheStartupImportOpensAMaterialXExample")
 {
 	const HeadlessUI headless;
 	REQUIRE(editor::IsMaterialSceneAvailable());
-	const std::string example = std::string(PRISMLAB_TOUR_FOLDER) + EXAMPLES_FROM_TOUR_FOLDER + "01_brushed_copper.mtlx";
+	const std::string example = std::string(PRISMLAB_EXAMPLES_FOLDER) + "01_brushed_copper.mtlx";
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace
 	(
@@ -2216,7 +2206,7 @@ TEST_CASE("EveryExampleTourBuildsItsExample")
 		const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 		editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
-		const std::string example = std::string(PRISMLAB_TOUR_FOLDER) + EXAMPLES_FROM_TOUR_FOLDER + tour.m_Example;
+		const std::string example = std::string(PRISMLAB_EXAMPLES_FOLDER) + tour.m_Example;
 		REQUIRE(editor::ImportMaterialXFile(*workspace, example.c_str()));
 		const GraphSummary expected = Summarize(*workspace->m_Document);
 		const GraphSummary actual = Summarize(*built);
@@ -2321,14 +2311,17 @@ TEST_CASE("TourSetValueWritesTypedValuesAndRefusesOtherTypes")
 		CHECK(socket(4, "Value").m_Value == 0.25f);
 		CHECK(FirstNodeOfType(*document, TypeIndex(*document, "Value")) != ui::INVALID_INDEX);
 
-		// Each wrong type is refused with the input named, and the document is left as it was.
+		// Each refusal starts from the same valid tour prefix and must leave its progress and document unchanged.
 		for (u32 step = typedSteps; step < file.m_Steps.size(); ++step)
 		{
+			editor::TourRun refused = run;
+			refused.m_File.m_Steps.resize(typedSteps);
+			refused.m_File.m_Steps.push_back(file.m_Steps[step]);
 			const u32 revision = document->Revision();
-			CHECK(!editor::TourNext(run, *document));
-			CHECK(run.m_Error.find(file.m_Steps[step].m_Input) != std::string::npos);
+			CHECK(!editor::TourNext(refused, *document));
+			CHECK(refused.m_Error.find(file.m_Steps[step].m_Input) != std::string::npos);
 			CHECK(document->Revision() == revision);
-			run.m_ShownStep = step; // past the refused step, as if the author had fixed it
+			CHECK(refused.m_ShownStep == run.m_ShownStep);
 		}
 	}
 }

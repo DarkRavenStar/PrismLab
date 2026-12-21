@@ -501,6 +501,42 @@ namespace
 			ImGui::EndGroup();
 		}
 	}
+
+	// A GROUP_END row: leaves the collapsed group being skipped, else closes the open one.
+	void LeaveGroup(int& openGroupDepth, int& hiddenGroupDepth)
+	{
+		if (hiddenGroupDepth > 0)
+		{
+			--hiddenGroupDepth;
+		}
+		else if (openGroupDepth > 0)
+		{
+			ImGui::TreePop();
+			--openGroupDepth;
+		}
+	}
+
+	// A GROUP_BEGIN row: opens the group, or starts skipping its rows when it is collapsed.
+	void EnterGroup(const ui::InspectorRow& row, int& openGroupDepth, int& hiddenGroupDepth, ui::WidgetTable* widgets)
+	{
+		ImGui::PushID(row.m_FieldPath.c_str());
+		const bool isGroupOpen = ImGui::TreeNodeEx(row.m_Label.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+
+		ui::RecordWidget(widgets, "Inspector/TreeNodeEx/(dynamic)");
+		ui::RecordWidgetFormat(widgets, "Inspector/TreeNodeEx/%s", row.m_Label.c_str());
+		ui::ItemTooltip(row.m_Tooltip.c_str());
+
+		if (isGroupOpen)
+		{
+			++openGroupDepth;
+		}
+		else
+		{
+			++hiddenGroupDepth;
+		}
+
+		ImGui::PopID();
+	}
 } // namespace
 
 namespace ui
@@ -531,7 +567,9 @@ namespace ui
 
 	const char* InspectorValueText(const ui::InspectorRow& row, const void* object, std::span<char> buffer)
 	{
-		if (row.m_FieldType == nullptr || buffer.empty())
+		const bool isBufferEmpty = buffer.empty();
+
+		if (row.m_FieldType == nullptr || isBufferEmpty)
 		{
 			return "";
 		}
@@ -589,48 +627,26 @@ namespace ui
 		{
 			if (row.m_Widget == ui::InspectorWidget::GROUP_END)
 			{
-				if (hiddenGroupDepth > 0)
-				{
-					--hiddenGroupDepth;
-				}
-				else if (openGroupDepth > 0)
-				{
-					ImGui::TreePop();
-					--openGroupDepth;
-				}
+				LeaveGroup(openGroupDepth, hiddenGroupDepth);
+				continue;
+			}
 
+			const bool isGroupBegin = row.m_Widget == ui::InspectorWidget::GROUP_BEGIN;
+
+			if (hiddenGroupDepth > 0 && isGroupBegin)
+			{
+				++hiddenGroupDepth;
 				continue;
 			}
 
 			if (hiddenGroupDepth > 0)
 			{
-				if (row.m_Widget == ui::InspectorWidget::GROUP_BEGIN)
-				{
-					++hiddenGroupDepth;
-				}
-
 				continue;
 			}
 
-			if (row.m_Widget == ui::InspectorWidget::GROUP_BEGIN)
+			if (isGroupBegin)
 			{
-				ImGui::PushID(row.m_FieldPath.c_str());
-				const bool isGroupOpen = ImGui::TreeNodeEx(row.m_Label.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-
-				RecordWidget(edits.m_Widgets, "Inspector/TreeNodeEx/(dynamic)");
-				RecordWidgetFormat(edits.m_Widgets, "Inspector/TreeNodeEx/%s", row.m_Label.c_str());
-				ItemTooltip(row.m_Tooltip.c_str());
-
-				if (isGroupOpen)
-				{
-					++openGroupDepth;
-				}
-				else
-				{
-					++hiddenGroupDepth;
-				}
-
-				ImGui::PopID();
+				EnterGroup(row, openGroupDepth, hiddenGroupDepth, edits.m_Widgets);
 				continue;
 			}
 
@@ -653,7 +669,9 @@ namespace ui
 				DrawEditableRow(row, address, rootTypeId, edits);
 			}
 
-			if (!isShownAsText && IsDragWidget(row.m_Widget))
+			const bool isDragWidget = IsDragWidget(row.m_Widget);
+
+			if (!isShownAsText && isDragWidget)
 			{
 				ValueDragTooltip(row.m_Tooltip.c_str());
 			}

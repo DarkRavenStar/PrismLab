@@ -13,7 +13,7 @@ WHERE IT RUNS
         python -I Tools/TestMatrix.py all
     A full matrix run takes long and uses the whole machine: start it from your own build runner and keep other builds off the machine meanwhile.
     The script writes only under build/matrix/ (one folder per row, <name>.log per row, memory-cap.cmake) and takes no lock itself.
-    Each row uses the preset's compiler and environment (Tools/Toolchains.py, default preset window = MinGW GCC + Ninja),
+    Each row uses the preset's compiler and environment (Tools/Toolchains.py, default window on Windows and linux-gcc on Linux),
     the per-test memory cap of Check.py (Tools/TestMemoryCap.py) and a ctest --timeout.
 
 USAGES
@@ -25,7 +25,7 @@ HOW TO USE
     python -I Tools/TestMatrix.py all                     every row in turn; exit 1 if any failed, with a summary
     --dry-run      print the configure/build/test command of each row, run nothing
     --selftest     check the script itself (row parsing, command shape, containment under build/); builds nothing
-    --preset NAME  toolchain preset of Tools/Toolchains.py (default window)
+    --preset NAME  toolchain preset of Tools/Toolchains.py (default window on Windows, linux-gcc on Linux)
     --jobs N       limits build parallelism (0 = all cores)
     Exit codes: 0 all passed (also dry run and selftest ok); 1 a row failed or a selftest check failed;
     2 bad usage, unknown row, or the toolchain is not installed; a single `run` returns the failing step's exit code.
@@ -48,7 +48,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MATRIX_FILE = ROOT / "Tools" / "matrix.tsv"
 MATRIX_BUILD_ROOT = ROOT / "build" / "matrix"  # every file this script writes is under here
-DEFAULT_PRESET = "window"
+DEFAULT_PRESET = "window" if os.name == "nt" else "linux-gcc"
 TEST_TIMEOUT_SECONDS = 600  # ctest --timeout, as Tools/Check.py
 STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600}  # a hung step must not block the whole run
 EXIT_BAD_USAGE = 2
@@ -93,9 +93,11 @@ def write_memory_cap_cache(limit_mb):
     return path
 
 
-def row_steps(name, extra_args, preset, jobs, cache_file):
+def row_steps(name, extra_args, preset, jobs, cache_file, path_converter=None):
     """[(step, command list)] of one row. All build output goes to build/matrix/<name>."""
     build_dir = (MATRIX_BUILD_ROOT / name).as_posix()
+    if path_converter:
+        build_dir = path_converter(build_dir)
     configure = ["cmake", "--preset", preset, "-B", build_dir]
     if cache_file:
         configure += ["-C", cache_file.as_posix()]
@@ -128,7 +130,8 @@ def run_row(name, rows, preset, jobs, dry_run, toolchains, info):
             raise SystemExit(f"TestMatrix.py: refusing to clear {build_dir}")
         shutil.rmtree(build_dir)
     start_row_log(log_path, dry_run)
-    for step, command in row_steps(name, extra_args, preset, jobs, cache_file):
+    converter = toolchains.wsl_path if info and info["wsl"] else None
+    for step, command in row_steps(name, extra_args, preset, jobs, cache_file, converter):
         print("== " + name + " " + step + ": " + " ".join(command), flush=True)
         if dry_run:
             continue
@@ -182,6 +185,8 @@ def selftest():
         )
         check(name + ": every argument is a -D definition", all(a.startswith("-D") for a in extra))
     check("matrix root is under build/", MATRIX_BUILD_ROOT.parent == ROOT / "build")
+    converted = row_steps("row", [], DEFAULT_PRESET, 0, None, lambda path: "/wsl/row")
+    check("WSL build paths are converted", all("/wsl/row" in command for _, command in converted))
     with tempfile.TemporaryDirectory() as folder:
         stale = Path(folder) / "row.log"
         stale.write_text("== build: old run\n", encoding="utf-8")
@@ -200,7 +205,7 @@ def main():
     parser.add_argument("action", nargs="?", choices=["list", "run", "all"])
     parser.add_argument("name", nargs="?")
     parser.add_argument("--jobs", type=int, default=0, help="build parallelism (0 = all cores)")
-    parser.add_argument("--preset", default=DEFAULT_PRESET, help="toolchain preset of Tools/Toolchains.py (default window)")
+    parser.add_argument("--preset", default=DEFAULT_PRESET, help="toolchain preset of Tools/Toolchains.py (default: %(default)s)")
     parser.add_argument("--dry-run", action="store_true", help="print the commands of each row, run nothing (use with all or run NAME)")
     parser.add_argument("--selftest", action="store_true", help="check the script itself, build nothing")
     args = parser.parse_args()

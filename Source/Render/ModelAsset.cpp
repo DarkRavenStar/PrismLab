@@ -37,6 +37,25 @@ namespace
 	// the NaN's sign or payload, so all NaNs tie and keep their list order.
 	constexpr u32 NAN_DISTANCE_KEY = 0xFFFFFFFFu;
 
+	// Insertion sort on the key half only: stable, and no histograms to set up for a handful of draws.
+	void InsertionSortByKeyHalf(u64* keys, size_t count)
+	{
+		for (size_t i = 1; i < count; ++i)
+		{
+			const u64 item = keys[i];
+			size_t j = i;
+
+			while (j > 0 &&
+				(keys[j - 1] >> DRAW_ORDER_KEY_SHIFT) > (item >> DRAW_ORDER_KEY_SHIFT))
+			{
+				keys[j] = keys[j - 1];
+				--j;
+			}
+
+			keys[j] = item;
+		}
+	}
+
 	// A stable sort of `drawOrder` by each draw's squared distance from `eye`, ascending (or descending when `isFarthestFirst`),
 	// over the caller's buffer. Each distance is computed once and its float bits become an unsigned key: a squared distance is
 	// never negative, so the bits of two of them compare as the floats do (+0 and up to +infinity). The key goes in the high half
@@ -82,21 +101,7 @@ namespace
 
 		if (count < DRAW_ORDER_RADIX_MINIMUM)
 		{
-			// Insertion sort on the key half only: stable, and no histograms to set up for a handful of draws.
-			for (size_t i = 1; i < count; ++i)
-			{
-				const u64 item = keys[i];
-				size_t j = i;
-
-				while (j > 0 &&
-					(keys[j - 1] >> DRAW_ORDER_KEY_SHIFT) > (item >> DRAW_ORDER_KEY_SHIFT))
-				{
-					keys[j] = keys[j - 1];
-					--j;
-				}
-
-				keys[j] = item;
-			}
+			InsertionSortByKeyHalf(keys, count);
 		}
 		else
 		{
@@ -156,6 +161,15 @@ namespace
 		return affine;
 	}
 
+	// Writes the three colour channels of one checker pixel; the marker cell is darkened to a quarter.
+	void StoreCheckerColor(u8* pixel, const u8* color, bool isMarker)
+	{
+		for (u32 c = 0; c < 3; ++c)
+		{
+			pixel[c] = isMarker ? static_cast<u8>(color[c] / 4) : color[c];
+		}
+	}
+
 	// A square-pattern image: `squares` x `squares` cells alternate between `colorA` and `colorB`; the first cell (top left) is
 	// darkened so a rotation or a mirrored UV set is visible. When `holes` is set, colorB cells are fully transparent.
 	render::ModelImage MakeCheckerImage(u32 size, u32 squares, const u8 (&colorA)[3], const u8 (&colorB)[3], bool holes)
@@ -178,11 +192,7 @@ namespace
 				const u8* color = isA ? colorA : colorB;
 				u8* pixel = &image.m_Rgba[(static_cast<size_t>(y) * size + x) * 4];
 
-				for (u32 c = 0; c < 3; ++c)
-				{
-					pixel[c] = isMarker ? static_cast<u8>(color[c] / 4) : color[c];
-				}
-
+				StoreCheckerColor(pixel, color, isMarker);
 				pixel[3] = holes && !isA ? 0 : 255;
 			}
 		}
@@ -259,7 +269,9 @@ namespace render
 	{
 		ImageMipChain chain;
 
-		if (image.m_Rgba.empty() || image.m_Width == 0 || image.m_Height == 0)
+		const bool hasNoPixels = image.m_Rgba.empty();
+
+		if (hasNoPixels || image.m_Width == 0 || image.m_Height == 0)
 		{
 			return chain;
 		}
@@ -957,16 +969,10 @@ namespace render
 				const f32 dx = (static_cast<f32>(x % CELL_SIZE) + 0.5f - radius) / radius;
 				const f32 dy = (static_cast<f32>(y % CELL_SIZE) + 0.5f - radius) / radius;
 				const f32 distanceSquared = dx * dx + dy * dy;
-				f32 nx = 0.0f;
-				f32 ny = 0.0f;
-				f32 nz = 1.0f;
-
-				if (distanceSquared < 1.0f)
-				{
-					nx = dx * DOME_SLOPE;
-					ny = -dy * DOME_SLOPE;
-					nz = std::sqrt(std::fmax(0.0f, 1.0f - nx * nx - ny * ny));
-				}
+				const bool isInsideDome = distanceSquared < 1.0f;
+				const f32 nx = isInsideDome ? dx * DOME_SLOPE : 0.0f;
+				const f32 ny = isInsideDome ? -dy * DOME_SLOPE : 0.0f;
+				const f32 nz = isInsideDome ? std::sqrt(std::fmax(0.0f, 1.0f - nx * nx - ny * ny)) : 1.0f;
 
 				const f32 length = std::sqrt(nx * nx + ny * ny + nz * nz);
 				u8* pixel = &image.m_Rgba[(static_cast<size_t>(y) * IMAGE_SIZE + x) * 4];

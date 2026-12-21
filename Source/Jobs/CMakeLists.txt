@@ -45,6 +45,10 @@ if(ENGINE_BUILD_TESTS)
     # Docs/Modules/Jobs.md).
     engine_add_tests(engine_jobs_stress_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsStressTests.cpp)
 
+    # The wake handshake as a model searched over every interleaving (no job system code is linked): see the header of the test.
+    # Tests/Model/WakeHandshake.c is the C11 copy for a model checker; CMake does not build it.
+    engine_add_tests(engine_jobs_wake_model_tests SOURCES Tests/WakeModelTests.cpp)
+
     # The debugger view (jobs.natvis): well-formed, in the schema subset the project's views use. JobsQueueRows in
     # JobsTests.cpp reads a queue the way the view does.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)

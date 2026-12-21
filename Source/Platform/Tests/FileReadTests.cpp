@@ -422,3 +422,39 @@ TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the b
 		CHECK(array.m_Count == 0);
 	}
 }
+
+// A sanitizer allocator aborts on an impossible size instead of letting operator new throw.
+#if defined(__cpp_exceptions) && !defined(PRISMLAB_SANITIZE_BUILD)
+TEST_CASE("ReadWholeFile std::vector and std::string report OUT_OF_MEMORY when the allocation throws")
+{
+	const ReadHandlerRestore restore;
+	platform::SetContentURIHandler({
+		.m_Read =
+			[](const char*, void*, platform::ContentURIAppendFn append, void* destination)
+		{
+			// Below std::vector::max_size() and std::string::max_size() on 64-bit platforms, so resize throws
+			// std::bad_alloc instead of failing the max_size() check.
+			constexpr u64 HUGE_ALLOCATION_BYTES = u64{ 1 } << 61;
+			const u8 placeholder = 0;
+
+			const bool isAppended = append(destination, &placeholder, HUGE_ALLOCATION_BYTES);
+
+			if (!isAppended)
+			{
+				return platform::PlatformStatus::OUT_OF_MEMORY;
+			}
+
+			return platform::PlatformStatus::OK;
+		},
+		.m_UserData = nullptr,
+	});
+
+	std::vector<u8> bytes = { 1, 2, 3 };
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(bytes.empty());
+
+	std::string text = "stale";
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(text.empty());
+}
+#endif

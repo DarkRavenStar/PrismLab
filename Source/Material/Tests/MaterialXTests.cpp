@@ -154,9 +154,9 @@ namespace
 	}
 
 	// First node of the named kind, or ~0.
-	u32 FindNode(const material::MaterialDescription& description, const char* kindName, u32 occurrence = 0)
+	u32 FindNode(const material::MaterialDescription& description, const char* nodeTypeName, u32 occurrence = 0)
 	{
-		const u32 nodeType = material::FindNodeType(Catalog(), kindName);
+		const u32 nodeType = material::FindNodeType(Catalog(), nodeTypeName);
 
 		for (u32 i = 0; i < description.m_Nodes.size(); ++i)
 		{
@@ -536,6 +536,27 @@ TEST_CASE("EffectiveValueTakesTheLastStoredValueAndSurvivesBadIndices")
 	CHECK((noInput.x == 0.0f && noInput.y == 0.0f && noInput.z == 0.0f && noInput.w == 0.0f));
 }
 
+TEST_CASE("AreEquivalentRejectsANodeTypeOutsideTheCatalogue")
+{
+	material::MaterialDescription first;
+	first.m_Nodes.push_back(
+	{
+		.m_Type = Catalog().Count(),
+		.m_Position = {},
+	});
+
+	material::MaterialDescription second = first;
+	std::string difference;
+	CHECK_FALSE(material::AreEquivalent(first, second, Catalog(), 0.0f, &difference));
+	CHECK(difference.find("outside the catalogue") != std::string::npos);
+
+	first.m_Nodes[0].m_Type = material::INVALID_TYPE;
+	second.m_Nodes[0].m_Type = material::INVALID_TYPE;
+	difference.clear();
+	CHECK_FALSE(material::AreEquivalent(first, second, Catalog(), 0.0f, &difference));
+	CHECK(difference.find("outside the catalogue") != std::string::npos);
+}
+
 TEST_CASE("SampleRoundTripsAndEvaluatesTheSame")
 {
 	const material::MaterialDescription sample = material::MakeSampleDescription(Catalog(), "copper");
@@ -755,6 +776,36 @@ TEST_CASE("ImportReadsTheNamedNodegraphWhenNodeNamesRepeat")
 		const u32 source = BaseColorSource(FileWithBaseColorConnection("nodegraph=\"NG_a\"", rest), d, report);
 		REQUIRE(source != 0xffffffffu);
 		CHECK(ValueIs(d, source, 0, 0.9f, 0.1f, 0.1f));
+	}
+}
+
+TEST_CASE("ImportKeepsScopedConnectionsWithInvalidInputsInEitherOrder")
+{
+	const std::string first = ConstantGraph("NG_a", "out", "tint", "0.9, 0.1, 0.1");
+	const std::string second = ConstantGraph("NG_b", "out", "tint", "0.1, 0.8, 0.2");
+	const std::string connection = "<input name=\"base_color\" type=\"color3\" nodegraph=\"NG_b\" output=\"out\" />";
+	const std::string invalid = "<input name=\"base_metalness\" type=\"float\" value=\"abc\" />";
+	const std::string unsupported = "<input name=\"coat\" type=\"float\" value=\"0.5\" />";
+
+	constexpr u32 ORDER_COUNT = 4;
+	constexpr u32 INPUT_ORDER_BIT = 1;
+	constexpr u32 GRAPH_ORDER_BIT = 2;
+
+	for (u32 order = 0; order < ORDER_COUNT; ++order)
+	{
+		const bool reverseInputs = (order & INPUT_ORDER_BIT) != 0;
+		const bool reverseGraphs = (order & GRAPH_ORDER_BIT) != 0;
+		const std::string inputs = reverseInputs ? invalid + unsupported + connection : connection + unsupported + invalid;
+		const std::string graphs = reverseGraphs ? second + first : first + second;
+		const std::string text = "<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\">" +
+			inputs +
+			"</open_pbr_surface>" + graphs + "</materialx>";
+		material::MaterialDescription description;
+		material::Report report;
+		const u32 source = BaseColorSource(text, description, report);
+		REQUIRE(source != 0xffffffffu);
+		CHECK(ValueIs(description, source, 0, 0.1f, 0.8f, 0.2f));
+		CHECK(HasMessage(report, material::Severity::WARNING, "cannot be read"));
 	}
 }
 

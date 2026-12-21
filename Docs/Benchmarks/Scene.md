@@ -5,7 +5,7 @@ It says how to run the benchmark first, then gives the measured numbers.
 
 `prismlab_scene_propagation_bench` ([Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)) is not a CTest entry.
 It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
-It prints three parts: 1 is `UpdateTransforms` (first table below), 2 is how the parent matrix is found (second table), 3 is a structural edit (one node created and destroyed, each followed by `UpdateTransforms`), which this page does not record.
+It prints three parts: 1 is `UpdateTransforms` (first table below), 2 is how the parent matrix is found (second table) and 3 is a structural edit (one node created and destroyed, each followed by `UpdateTransforms`); this page records parts 1 and 2.
 Machine and build:
 
 - Intel Core i7-14700KF with 20 cores and 28 logical processors.
@@ -59,9 +59,9 @@ Reading the table:
   It takes 8.9 ms in every column.
 - An idle scene costs nothing.
 
-The table entered this page with commit `807d3742`; the page does not record which build was measured.
-A later recording of the same bench source, commit `dbf49e77` (2026-12-05), is in [README.md](README.md#scene-transform-propagation) and is the newer of the two: its serial full times agree with this table within 2 %, and this table's 8-worker full times are 4 to 38 % higher (flat, 100,000 nodes: 0.080 against 0.058 ms; 14 to 18 % higher at 1,000,000 nodes, 4 % on wide at 100,000).
-This page's table is from 2026-11-08 and has not been re-measured.
+The table was recorded on 2026-11-08 (the build is not recorded) and has not been re-measured.
+A recording of the same bench on 2026-12-21 (Intel Core i7-14700KF, MSVC 19.40.33821 Release) is close to this table at 1,000,000 nodes with 8 workers (flat 1.948 ms, wide 1.938 ms within 3 %; narrow 2.161 ms, 10 % higher) and 24 % below it for the flat 100,000-node case (0.061 ms).
+[README.md](README.md#scene-transform-propagation) holds a third recording (2026-12-05) whose 8-worker full times are 10 to 21 % lower than the 2026-12-21 run at 1,000,000 nodes; its serial full times agree with this table within 2 %.
 The second table below is Part 2 of the bench, a different measurement, and is not comparable with either.
 
 ## How the parent matrix is found (full recompute)
@@ -101,7 +101,7 @@ Reading the table:
   - On the 1000 chains at 100 000 nodes it takes 57 ms against 0.9 ms.
   - It is not used.
 
-The table entered this page with commit `807d3742`; the page does not record which build was measured.
+The table was recorded on 2026-11-08 (the build is not recorded).
 
 ## Memory per scene row
 
@@ -116,11 +116,11 @@ Vectors can hold more capacity than the rows in use.
 | saved: `m_Parents`, `m_ModelInstances`, `m_SourceNodes` (`u32` each) | 12 |
 | saved: `m_IsVisible` | 1 |
 | runtime: `m_Worlds` (`core::Affine`, 12 `f32`) | 48 |
-| runtime: `m_Slots`, `m_Depths`, `m_RenderRows` (`u32` each) | 12 |
+| runtime: `m_Slots`, `m_Depths` (`u32` each) | 8 |
 | runtime: `m_LocalDirty`, `m_WorldChanged`, `m_IsShown`, `m_IsSelected`, `m_IsDead` (`u8` each) | 5 |
 | per handle slot: `m_SlotRows`, `m_SlotGenerations` (`u32` each) | 8 |
-| total | 158 |
+| total | 154 |
 
-At 100,000 rows that is 15.8 MB (1 MB = 1,000,000 bytes).
-Not included: `m_RenderLinks` (4 bytes per render row), `m_LevelStarts` (4 bytes per level), the lists of free slots and removed render rows, the scratch of `ExtractToInstances`, the undo history.
+At 100,000 rows that is 15.4 MB (1 MB = 1,000,000 bytes).
+Not included: `m_LevelStarts` (4 bytes per level), the list of free slots, the scratch columns of the structure flush (`m_ScratchNames`, `m_ScratchLocals`, `m_ScratchWorlds` and others: they take the capacity of one row of names, locals and worlds, 120 B per row, once a flush has run), the undo history.
 

@@ -80,21 +80,21 @@ Rows read in the debugger without help, since labels and paths are character arr
 
 ### Recording and moving
 
-- [`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1257) and [`EndStep`](../../Source/Undo/UndoHistory.cpp#L1300) bracket an edit; nested pairs make one step.
+- [`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1400) and [`EndStep`](../../Source/Undo/UndoHistory.cpp#L1445) bracket an edit; nested pairs make one step.
   An empty step is dropped.
-- [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1468) appends a row and copies the old and new bytes into the arena.
-- [`Undo`](../../Source/Undo/UndoHistory.cpp#L1575) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
-- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1632) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1803), undo up to it, then redo down the path.
-- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L1897) is the generic patch: it writes only what fits the target object and its reflected type.
+- [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1615) appends a row and copies the old and new bytes into the arena.
+- [`Undo`](../../Source/Undo/UndoHistory.cpp#L1704) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
+- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1761) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1942), undo up to it, then redo down the path.
+- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L2036) is the generic patch: it writes only what fits the target object and its reflected type.
 - Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L1027)).
   A generic patch that does not suit its target refuses the whole step the same way, with `APPLY_FAILED`.
 
 ### How the graph uses it
 
-[`graph::Graph`](../../Source/Graph/Graph.h#L117) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1541).
+[`graph::Graph`](../../Source/Graph/Graph.h#L117) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1641).
 Its operations are [`GraphOp`](../../Source/Graph/Graph.h#L99): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Source/Graph/GraphTypes.h) as its bytes.
-[`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L705) is the domain's `m_Apply`.
-Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L469), so the node comes back with the same index and generation, and the later steps that name it still work.
+[`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L721) is the domain's `m_Apply`.
+Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L485), so the node comes back with the same index and generation, and the later steps that name it still work.
 `m_Release` frees the retired rows when the history is cleared.
 Several edits can be one step: `BeginCommandGroup`, `EndCommandGroup`, or `CancelCommandGroup` to abandon a half-failed multi-part edit without leaving a step.
 Cancelling can be refused, for example when the group also holds changes of a domain that is not bound there: the group is then closed with its changes kept as a normal step, and the call returns an error.
@@ -102,7 +102,7 @@ Cancelling can be refused, for example when the group also holds changes of a do
 ### Guided tours
 
 A tour is a list of steps played on a fresh document, and it uses the tree directly: going back one tour step is `JumpToStep` to the state before it.
-[`StartTour`](../../Source/Editor/Tour.cpp#L556) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
+[`StartTour`](../../Source/Editor/Tour.cpp#L589) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
 The state is `IsModified` against `m_Saved`.
 
 ## Try it

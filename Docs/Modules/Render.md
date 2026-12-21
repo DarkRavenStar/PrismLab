@@ -144,12 +144,12 @@ The renderer builds its CPU-path frame this way: `Uploads`, `Forward`, plus `Rea
 The preview is exactly one render pass whose only attachment traffic is storing the colour.
 `prismlab_render --golden-check` asserts it: 1 pass, width x height x 4 bytes.
 Pass kinds are `RENDER`, `COPY` (readback), `COMPUTE` and `TRANSFER`, set with `SetPassType`.
-A readback's copy to the CPU is recorded by `EndFrame`, after every pass, so the texture it reads lives to the end of the frame: no later pass takes over its pool slot.
-The executor runs a readback pass's callback at its place in the plan and lists every readback texture in `FrameGraphExecuteResult::m_ReadbackTextures`.
-`QueueFrameGraphReadbacks(device, result, pixels)` between `ExecuteFrameGraph` and `EndFrame` copies them all: `pixels[i]` holds the texture of readback `i` (a device-level `QueueTextureReadback` does the same for any texture).
+A readback pass records its own copy to a staging buffer at its place in the plan, so it captures the texture as it is at that pass.
+The executor then runs the pass's callback and lists the copy in `FrameGraphExecuteResult::m_ReadbackRequests`.
+`QueueFrameGraphReadbacks(device, result, pixels)` between `ExecuteFrameGraph` and `EndFrame` attaches a destination to each copy: `pixels[i]` holds the texture as readback `i` saw it (a device-level `QueueTextureReadback` copies any texture at the end of the frame).
 A caller that reads one texture may still pass `m_ReadbackTexture` (the last) to `EndFrame`.
 A compute or transfer pass is never merged.
-The executor opens no render pass for it (`BeginRenderPass` is called only for render passes, [FrameGraphExecutor.cpp](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L703)).
+The executor opens no render pass for it (`BeginRenderPass` is called only for render passes, [FrameGraphExecutor.cpp](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L804)).
 A compute callback records its own compute passes (`BeginComputePass`), and the `Uploads` transfer pass runs `FlushUploads`.
 `ResolveGraphTexture` / `ResolveGraphBuffer` ([FrameGraph/FrameGraphExecutor.h](../../Source/Render/FrameGraph/FrameGraphExecutor.h)) turn a graph handle into the GPU object inside a callback.
 A pass that writes an imported buffer is never culled, because the data outlives the frame.
@@ -162,27 +162,27 @@ The frame order on the GPU path with occlusion is in the overview above.
 
 ### Lifetimes, pool slots and aliasing
 
-A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2904)).
+A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3135)).
 Compiled passes are the merged groups, not the declared passes, so two merged passes count as one position on the timeline.
-A readback source is stretched to the end of the frame, because `EndFrame` copies it to the CPU after the last pass and a later user of its memory would overwrite the pixels first ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2937)).
+A readback source is stretched to the end of the frame, so no later user of its memory takes over the slot while the frame still refers to it ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3164)).
 
 There are two reuse levels, and only the second needs a Vulkan feature.
 
 1. **Pool slots (every backend).**
-   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L3120)) sorts the transients by first use and walks them in that order.
+   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L3355)) sorts the transients by first use and walks them in that order.
    For each one it first releases the slots whose last user has finished, then takes a free slot of equal description (format and size), or opens a new slot.
    The free slots sit in lists grouped by description, so a lookup does not scan the pool; `m_CompileOperationCount` counts the rows touched and a test holds it under a ceiling for 500 passes over 1,000 resources.
    The pool lives across frames, so a steady frame creates no GPU texture.
 2. **Memory aliasing (native Vulkan, `aliasing` tier).**
    Slots of different size cannot share a pool slot, but their lifetimes may still not overlap.
-   `PlanAliasing` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L298)) places every slot that needs real memory into one block, so that slots alive at the same time never share bytes and the others may.
+   `PlanAliasing` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L323)) places every slot that needs real memory into one block, so that slots alive at the same time never share bytes and the others may.
    The steps:
    - A slot's lifetime is the union of the lifetimes of the textures assigned to it this frame.
    - Slots are sorted by byte size, largest first (ties by slot index), and placed one at a time.
    - Candidate offsets for a slot are 0 and the end of every already placed slot whose lifetime overlaps it; the first candidate, rounded up to the texture's alignment, that overlaps no such slot wins.
    - The block size is the highest end offset (`m_TotalBytes`); the sum of all slot sizes is kept as `m_UnaliasedBytes`, so the saving is one subtraction.
    A slot whose texture is lazily allocated (the `transient` tier) takes no real memory and is left out.
-   The executor rebuilds the block and its textures only when the placement changes; a steady frame reuses them ([`PlaceAliasedSlots`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L249)).
+   The executor rebuilds the block and its textures only when the placement changes; a steady frame reuses them ([`PlaceAliasedSlots`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L310)).
 
 When a slot reuses bytes another slot's texture used earlier, the old contents are garbage and the GPU must finish the old user before the new one starts.
 `PlanAliasingBarriers` records one hand-off barrier for it at the first pass that uses the new texture: the union of the old users' stages and accesses before, the new use after.
@@ -197,7 +197,7 @@ flowchart LR
 ```
 
 Cost: `AssignPoolSlots` is one pass over the transients with list lookups, so it grows with the number of declarations.
-`PlanAliasing` compares each slot with the slots placed before it, and finds each offset with one sort and one sweep over the overlapping ones, so it is polynomial in the number of pool slots (not in instances or pixels); the scratch arrays are kept beside the plan so a warm frame allocates nothing.
+`PlanAliasing` compares each slot with the slots placed before it, and finds each offset with one sort and one sweep over the overlapping ones, so it is polynomial in the number of pool slots (not in instances or pixels); the scratch arrays are kept beside the plan and reused, so a warm frame is not expected to allocate (not tested).
 Why this and not one texture per use: without it a depth buffer and a Hi-Z level that are never alive together would still each hold memory for the whole frame.
 No measurement of the bytes saved is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md); `FrameGraphAliasingPlan` holds both numbers, so a run can print them.
 
@@ -244,7 +244,7 @@ transition group 1 texture Depth: depth attachment (stages 0x30, access 0x600) -
 The rows are plain structs, so the debugger shows them as a table; [FrameGraph/framegraph.natvis](../../Source/Render/FrameGraph/framegraph.natvis) adds a one-line summary per row in Visual Studio and VS Code.
 `DescribeFrameGraph` prints them as above.
 
-On native Vulkan the executor records them when `DeviceDesc::m_ShouldUsePlannedBarriers` is set (the default; `PRISMLAB_PLANNED_BARRIERS=0` turns it off): one `vkCmdPipelineBarrier2` per pass with exact stages, accesses and layouts.
+On native Vulkan the executor records them when `DeviceDesc::m_ShouldUsePlannedBarriers` is set (the default; `PRISMLAB_PLANNED_BARRIERS=0` turns it off): one `vkCmdPipelineBarrier2` per pass for the image and buffer barriers (plus one for the alias memory barriers when slots share bytes), with exact stages, accesses and layouts.
 Inside that bracket the device no longer places its own full barrier at a pass boundary, and attachments stay in their attachment layout until the plan moves them.
 The switch is on by default; the `*_vulkan_planned` tests run the goldens, the GPU culling test and the occlusion test with it set explicitly, and the `*_vulkan_full_barrier` tests run the goldens with `PRISMLAB_PLANNED_BARRIERS=0` so the older path keeps matching the stored pictures.
 If a planned layout ever disagrees with the layout the backend tracked, the backend keeps its own, counts it (`Device::m_PlannedLayoutMismatchCount`) and those tests fail.
@@ -253,7 +253,7 @@ SDL GPU places its own barriers and ignores the switch.
 Cost and why.
 Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
 At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L524)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
-Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
+Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, 2026-12-02, at an earlier commit and not repeated on the current code, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
 
 ## Frame preparation on the job system
@@ -316,7 +316,7 @@ flowchart LR
 Why a key and a radix sort: one integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L75-L79)).
 Depth sits in the lowest bits, so inside one material the draws come out near to far, which helps early depth rejection.
 Cost: the cull is one pass over the table, building keys is one pass over the visible rows, and the sort is 6 passes over them plus six 2,048-entry histograms, so the whole path is linear in the number of instances.
-Measured on the stress scene at 100,000 instances (22,549 visible, 5 draws): cull 0.317 ms, keys and sort 0.294 ms, stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU"; the cull figure comes from the scalar loop that `CullSpheres` replaced).
+Measured on the stress scene at 100,000 instances (22,549 visible, 5 draws; Intel Core i7-14700KF, 2026-11-01, at an earlier commit and not repeated on the current code): cull 0.317 ms, keys and sort 0.294 ms, stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU"; the cull figure comes from the scalar loop that `CullSpheres` replaced).
 The GPU path below skips the keys and the sort.
 
 ## GPU-driven culling (compute and indirect draws)
@@ -328,7 +328,7 @@ They test a sphere against six planes, the same test as `CullInstances`.
 They count the visible instances per mesh.
 They prefix-sum the counts into one indexed indirect draw per mesh slot.
 They scatter the visible rows into that layout.
-The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L699)), and the scatter kernel only places the row there.
+The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L749)), and the scatter kernel only places the row there.
 The forward pass then issues all draws with one `DrawIndexedIndirectCount` (`vkCmdDrawIndexedIndirectCount` on native Vulkan with the `indirect-count` tier, `SDL_DrawGPUIndexedPrimitivesIndirect` on SDL GPU).
 The CPU never sees the visible set, and only a few hundred bytes of counters come back for the statistics.
 
@@ -362,7 +362,7 @@ The order of rows inside a bucket is not deterministic (atomics), the set of row
 Cost: `CSCount` and `CSScatter` are one thread per instance, and each visible row costs one atomic add (or one per bucket and wave).
 `CSOffsets` works on `meshSlotCount * 4` buckets in one group, so it depends on the number of meshes, not of instances.
 Why a count, scan and scatter instead of appending rows to a list: the scan gives each mesh a contiguous range of the row list and one indirect draw per mesh, so the CPU issues one call and the vertex shader finds its instances by `first instance`.
-Measured at 100,000 instances (RTX 4070, Vulkan): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms; at 1,000,000 instances 13.168 ms against 6.503 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
+Measured at 100,000 instances (RTX 4070, Vulkan, 2026-11-01, at an earlier commit and not repeated on the current code): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms; at 1,000,000 instances 13.168 ms against 6.503 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
 It is a capability tier, and the CPU path is the default:
 
 ```cpp
@@ -376,7 +376,7 @@ const render::GPUCullingProbe probe = render::ProbeGPUCulling(device, shaderDir)
 `prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
 [Benchmarks/Render.md](../Benchmarks/Render.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
-The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included: on a Pixel 6 Pro (ARM Mali GPU) at 10,000 instances it was 3.6x faster in wall time than the CPU path ([Benchmarks/Render.md](../Benchmarks/Render.md)).
+The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included; the only mobile measurement is one Pixel 6 Pro (ARM Mali GPU) at 10,000 instances (2026-12-13, older commit), where it was 3.6x faster in wall time than the CPU path ([Benchmarks/Render.md](../Benchmarks/Render.md)); other mobile GPUs are untested.
 
 ## Hi-Z occlusion culling (off by default)
 
@@ -416,7 +416,7 @@ flowchart LR
 
 Cost: two culling phases, the history update, three pyramid dispatches and a second forward pass.
 The second forward pass loads colour and depth again and the depth is stored once for the pyramid; the frame graph plans both, and `--frame-graph` prints the attachment bytes.
-Measured on the stress scene at 1280 x 720 ([Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the GPU frame fell from 6.463 ms to 2.274 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 14 % (0.977 to 0.842 ms).
+Measured on the stress scene at 1280 x 720 (RTX 4070, 2026-11-07, at an earlier commit and not repeated on the current code, [Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the GPU frame fell from 6.463 ms to 2.274 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 14 % (0.977 to 0.842 ms).
 That table predates the three-dispatch pyramid build: it counts 14 compute passes (eleven pyramid levels, two culling phases and the history update), so its pass column is older than the code, while the triangle and time columns are what it measures.
 Why two phases and a history: a depth pyramid needs depth, and depth needs drawing.
 Drawing last frame's visible set first gives this frame's own depth to test against, and the second phase draws only what that depth does not hide.
@@ -460,7 +460,7 @@ Numbers: [Benchmarks/Render.md](../Benchmarks/Render.md).
 Source files: [Shaders/Cull.hlsl](../../Source/Render/Shaders/Cull.hlsl), [GPUCuller.h](../../Source/Render/GPUCuller.h), [Cull.h](../../Source/Render/Cull.h), [MeshOptimize.h](../../Source/Render/MeshOptimize.h).
 
 A mesh can carry up to three simplified index ranges behind the full mesh (`MAX_GPU_LOD_COUNT` is 4, the full mesh included).
-The importer makes them (see "Mesh optimisation" below).
+The importer makes them when asked (`--lods N`, `MeshOptimizeOptions::m_LodCount`; the model showcase asks for three), see "Mesh optimisation" below. By default a model has the full mesh only.
 Each instance takes the coarsest level whose error, projected to the screen, stays under a limit in pixels.
 A limit of 0 means always the full mesh.
 The CPU path chooses the level in `SelectInstanceLOD`, with the limit `Renderer::m_CpuLodMaxErrorPixels`.
@@ -546,7 +546,7 @@ Both backends use SDL GPU's slot convention, so one SPIR-V blob runs on both.
 #### The bindless heap (native Vulkan, `bindless` tier)
 
 With the tier, the backend makes one descriptor set at start-up and never writes a descriptor set per draw.
-The set is set 0 of the bindless pipeline layout and holds three runtime arrays ([VulkanDevice.cpp](../../Source/Render/Vulkan/VulkanDevice.cpp#L516-L554), [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli#L30-L32)):
+The set is set 0 of the bindless pipeline layout and holds three runtime arrays ([VulkanDevice.cpp](../../Source/Render/Vulkan/VulkanDevice.cpp#L524-L562), [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli#L30-L32)):
 
 - binding 0: sampled images, `BINDLESS_TEXTURE_CAPACITY` (4096) entries
 - binding 1: samplers, 4096 entries
@@ -605,7 +605,7 @@ The bindless slot allocators (OffsetAllocator, a documented local patch) and the
 
 Resource caps ([Device.h](../../Source/Render/Device.h)):
 textures and buffers are capped by the bindless heap (`BINDLESS_TEXTURE_CAPACITY`, `BINDLESS_BUFFER_CAPACITY`, 4096 each), graphics pipelines at 256 (one per compiled material, plus the renderer's own) and compute pipelines at 64.
-The caps size CPU arrays only (about 0.7 MiB per device); GPU memory is used only by resources that exist.
+The caps size CPU arrays only (under 1 MiB per device, estimated from the struct sizes; not measured); GPU memory is used only by resources that exist.
 
 Lifetimes:
 a destroyed image, buffer or pipeline is queued and freed after the frame's wait (`DeferredDestroy`), and its bindless heap slot goes back with it.
@@ -745,11 +745,11 @@ SPIR-V has one binding number per set, so they collide.
 DXC's `-fvk-b-shift`, `-fvk-t-shift`, `-fvk-s-shift` and `-fvk-u-shift` options add a per-class offset to the binding to separate them.
 Our shaders avoid the collision by using the register spaces SDL uses for HLSL, so the numbers are already right.
 
-Compiling `CSCount` and `CSScatter` of `Cull.hlsl`, and `VSMain` and `PSMain` of `Forward.hlsl`, with and without the `[[vk::binding]]` attributes gives byte-identical SPIR-V.
+When this page was first written, compiling `CSCount` and `CSScatter` of `Cull.hlsl`, and `VSMain` and `PSMain` of `Forward.hlsl`, with and without the `[[vk::binding]]` attributes gave byte-identical SPIR-V (not repeated on the current shaders).
 The DXC options are the same.
-So in these shaders the attributes only document the mapping.
-They matter only where one space holds two register classes with the same number, or where SDL's order differs from the register numbers.
-No shader here has that case.
+So in the shaders that SDL GPU binds the attributes only document the mapping.
+They would matter there only where one space holds two register classes with the same number, or where SDL's order differs from the register numbers; no such shader has that case.
+The SPIR-V-only bindless shaders ([BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli)) have no `register`, so for them the attributes are the only mapping.
 The generated material wrapper in `MaterialProgram.cpp` also uses `[[vk::combinedImageSampler]]`, a different attribute that merges a texture and its sampler into one SPIR-V combined image sampler.
 
 SDL GPU takes SPIR-V on Vulkan, so Android uses the same blob as desktop.
@@ -890,9 +890,9 @@ A model file can come from anywhere, so the importer treats it as untrusted inpu
   A hardened decoder is later work.
 - A node with a mirroring transform (for example `scale: [-1, 1, 1]`) gives instances with `m_IsMirrored`, because mirroring reverses the winding of every triangle.
 
-The tests in [Tests/GLTFImportTests.cpp](../../Source/Render/Tests/GLTFImportTests.cpp) hold one small hand-written file for each of these cases.
+The tests in [Tests/GLTFImportTests.cpp](../../Source/Render/Tests/GLTFImportTests.cpp) and [Tests/GLTFMeshoptTests.cpp](../../Source/Render/Tests/GLTFMeshoptTests.cpp) cover these cases with small files made in the test; the drive-letter and network-path forms are refused in the code but have no test of their own.
 
-Real models are never committed.
+Four small CC0 showcase models are committed in `Assets/` (the glass test uses ToyCar and FlightHelmet_1k). Other real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets.
 Without it the sample test prints a note and passes.
 `Tools/Check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `deps.local.tsv` and says in its note column whether the sample models were exercised.
@@ -916,7 +916,7 @@ The importance sampling is filtered (GPU Gems 3, chapter 20): each sample reads 
 `BuildIBL` takes an optional `jobs::JobSystem`: the SH projection runs a job per face, the specular mips by cube lines and the BRDF table by rows.
 The bytes are the same for any thread count (each value is written by one job, the SH partial sums are added in face order), which `--ibl-bench` and `BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread` check.
 `IBLDesc` defaults to a 128 texel specular cube with 8 mips; `MakeShowcaseIBLDesc()` is 256 texels, 9 mips and 128 samples for pictures that are looked at closely.
-Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`, three runs, the spread is under 10 percent):
+Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`), measured at an earlier commit and not repeated on the current code:
 
 | Bake | One thread (ms) | Job system (ms) | Speed-up (x) |
 |---|---|---|---|
@@ -1251,7 +1251,7 @@ Source files: [TextureCompression.h](../../Source/Render/TextureCompression.h), 
 Model images (glTF) are compressed when they are uploaded, so they take a quarter to an eighth of the GPU memory and bandwidth of RGBA8.
 The format depends on what the image is used for and what the device samples:
 
-| Image role (from the materials that use it) | Desktop (Direct3D 12, Vulkan on Windows) | Android, HarmonyOS | Neither |
+| Image role (from the materials that use it) | Desktop (Direct3D 12, Vulkan on Windows) | Devices that sample ASTC 4x4 (the Android and OpenHarmony targets; OpenHarmony has only run in an emulator) | Neither |
 |---|---|---|---|
 | base colour, emissive, specular colour, sheen (`COLOR`, sRGB) | BC7 sRGB, 8 bits per texel | ASTC 4x4 sRGB, 8 bits per texel | RGBA8 sRGB |
 | metallic-roughness, other data (`DATA`) | BC7 | ASTC 4x4 | RGBA8 |
@@ -1294,7 +1294,7 @@ flowchart LR
     write --> up
 ```
 
-The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L156)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
+The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L201)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
 The block size is fixed at 4x4 texels for every codec here (`TEXTURE_BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
 That is a quarter of the memory of RGBA8 for BC7 and ASTC 4x4, and an eighth for BC4.
 Compression time is paid once per image and settings, because the cache is keyed on both; no encode time per format is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md).
@@ -1310,8 +1310,8 @@ It is the slowest of the encoders, which the cache hides after the first load.
 All encoding goes through [TextureEncoders.cpp](../../Source/Render/TextureEncoders.cpp), so replacing an encoder touches one file.
 
 The cache is one `.ktx2` file per image and settings.
-Its name is a 64-bit hash of the pixels, size, role, format and quality.
-So a changed image or setting is a different file, and nothing is ever stale.
+Its name is a 64-bit hash of the pixels, size, role, format, quality, the cache version and an encoder revision that is bumped by hand when an encoder or its settings change.
+So a changed image or setting is a different file.
 The file is a standard KTX2 container read by libktx and written by `TextureKTX2Writer.cpp`, so a texture viewer opens it.
 The image role and the cache key are stored as key/value entries (see [TextureCache.h](../../Source/Render/TextureCache.h)).
 A truncated or inconsistent file is rejected and the image is compressed again.
@@ -1338,7 +1338,7 @@ They are drawn through the same CPU or GPU-driven path as the primitives.
 A copy has one instance row per glTF node; `StressScene::m_PlacementFirstRow` and `m_RowFromPlacement` record which rows a placement owns and their transform below it.
 So `--animate P` moves a copy's rows together and keeps the node transforms (ToyCar's 0.0001 node scale included).
 [Docs/Screenshots/render_showcase_models_20000.png](../Screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms.
-Setup: Direct3D 12, RTX 4070, Debug build of the tool.
+Setup: Direct3D 12, RTX 4070, Debug build of the tool, taken from the tool's output at that time and not repeated at the current commit.
 This is a single run, not a benchmark.
 Material parameters are per instance in both paths, with the material id in the instance record and the factors in a storage buffer.
 `prismlab_render_gpu_cull_gpu_tests` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path.
@@ -1409,7 +1409,7 @@ the source layout, the tests and what each proves, the limits and the planned wo
 - `prismlab::render_core`.
   - Files: [Mesh.h](../../Source/Render/Mesh.h), [RenderTables.h](../../Source/Render/RenderTables.h), [Cull.h](../../Source/Render/Cull.h), [StressScene.h](../../Source/Render/StressScene.h), [CameraControls.h](../../Source/Render/CameraControls.h), [FrameGraph/FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h), [RenderFormat.h](../../Source/Render/RenderFormat.h).
   - Needs:
-    no SDL, no GPU, no third-party library: builds and tests with every compiler.
+    no SDL and no GPU; it needs only the engine libraries (core, jobs, profile, reflect, platform), which carry their own vendored allocator: builds and tests with every compiler.
 - `prismlab::render_import`.
   - Files: [GLTFImport.h](../../Source/Render/GLTFImport.h), [ImageDecode.h](../../Source/Render/ImageDecode.h), [Tangents.h](../../Source/Render/Tangents.h), [MeshOptimize.h](../../Source/Render/MeshOptimize.h), [TextureCompression.h](../../Source/Render/TextureCompression.h), [TextureCache.h](../../Source/Render/TextureCache.h), [IBL.h](../../Source/Render/IBL.h).
   - Needs:
@@ -1497,7 +1497,7 @@ the source layout, the tests and what each proves, the limits and the planned wo
   What it proves: the capability report of the native backend prints.
   Where: needs a Vulkan 1.3 GPU, else SKIP (77).
 - `prismlab_render_executor_tests`.
-  What it proves: [Tests/FrameGraphExecutorTests.cpp](../../Source/Render/Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both textures are reported; [Tests/ViewerPictureHashTests.cpp](../../Source/Render/Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](../../Source/Render/Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format.
+  What it proves: [Tests/FrameGraphExecutorTests.cpp](../../Source/Render/Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both copies are reported; [Tests/ViewerPictureHashTests.cpp](../../Source/Render/Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](../../Source/Render/Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format.
   Where: host-free, apps build.
 - `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation`, `_vulkan_two_slots`.
   What it proves: [Tests/DeviceLimitsGPUTest.cpp](../../Source/Render/Tests/DeviceLimitsGPUTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it, then rolls over at the same size when needed, keeps every stage slot and makes an earlier dispatch read its constants; a push that cannot fit after rollover is logged, its draws and dispatches are skipped, and `EndFrame` returns false; with two frame slots (`_vulkan_two_slots`) a frame in each slot grows its own ring and leaves the other's; on a device with two slots, a frame submitted only after the next one was recorded still reads its own pushed constants and uploaded bytes; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` and `_vulkan_two_slots` runs when installed) reports nothing.
@@ -1534,7 +1534,7 @@ The renderer has these limits:
 - Placed-resource aliasing exists only on native Vulkan.
   SDL GPU has pool reuse.
 - Native Vulkan uses planned transitions by default; the full barrier path can be selected with `PRISMLAB_PLANNED_BARRIERS=0`.
-- The editor draws the model viewer, the stress view and the material preview one after another on its one GPU device, each in frames of its own, and shows their pictures by reading them back to the CPU.
+- The editor draws the model viewer, the stress view and the material preview one after another on its one GPU device, each in frames of its own, and shows their pictures by reading them back to the CPU, except with the SDL GPU renderer (`--renderer gpu`), where the colour target is shown without a readback.
 - Native Vulkan and SDL GPU share one device file that branches on the backend call by call.
 - Textures are compressed on the CPU.
 - A rollover of the frame-data ring does not submit the recorded work at once:
@@ -1545,7 +1545,7 @@ The renderer has these limits:
 - The model viewer draws opaque surfaces front to back, single-sided before double-sided; what the extra material binds of that order cost is not measured.
 
 Android: `render_core` and `render_gpu` compile.
-`Tools/Android.py render` runs `prismlab_render` and its shaders on the device as a render-only APK (see [PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
+`Tools/Android.py render` runs `prismlab_render` and its shaders as a render-only APK; it has run on the Android x86_64 emulator, not yet on a phone (see [PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 
 ### Planned work
 

@@ -1,4 +1,4 @@
-// Zed tasks (Zed: task: spawn). Same commands as .vscode/tasks.json; run from the worktree root. See Docs/CI.md.
+// Zed tasks (Zed: task: spawn). Same commands as .vscode/tasks.json; run from the worktree root. See Docs/BUILDING.md.
 // The MSVC tasks go through Tools/Toolchains.py, which finds Visual Studio (vswhere) and runs the command in its environment,
 // so nothing machine specific lives here. Run Editor works on a fresh clone (Tools/RunEditor.py).
 [

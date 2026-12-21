@@ -36,7 +36,9 @@ namespace
 			const bool isInUse = core::IsSlotInUse(slots, slot);
 			const bool isRetired = slots.m_Rows[slot].m_NextFreeOrState == core::SLOT_STATE_RETIRED;
 
-			if (isRetired || isInUse != (slot < slots.m_Count) || core::GetSlotGeneration(slots, slot) != 1)
+			const u32 generation = core::GetSlotGeneration(slots, slot);
+
+			if (isRetired || isInUse != (slot < slots.m_Count) || generation != 1)
 			{
 				return false;
 			}
@@ -153,7 +155,10 @@ namespace
 	// content:// URIs stay as-is.
 	std::string MakeAbsolutePathText(const std::string& path)
 	{
-		if (path.empty() || platform::IsContentURI(path.c_str()))
+		const bool isEmptyPath = path.empty();
+		const bool isContentURI = platform::IsContentURI(path.c_str());
+
+		if (isEmptyPath || isContentURI)
 		{
 			return path;
 		}
@@ -190,14 +195,19 @@ namespace
 			return;
 		}
 
-		if (restore == editor::BackupRestoreOp::RESTORE_SET_ASIDE_BACKUP &&
-			!RenameFile(setAsidePath, backupPath))
+		if (restore != editor::BackupRestoreOp::RESTORE_SET_ASIDE_BACKUP)
 		{
-			if (error != nullptr)
-			{
-				*error += "; the previous backup is at " + setAsidePath;
-			}
+			return;
 		}
+
+		const bool isRestored = RenameFile(setAsidePath, backupPath);
+
+		if (isRestored || error == nullptr)
+		{
+			return;
+		}
+
+		*error += "; the previous backup is at " + setAsidePath;
 	}
 
 	// Removes the autosave file that a save made useless.
@@ -280,7 +290,14 @@ namespace
 
 		std::string text;
 
-		if (recordType == nullptr || !platform::TryReadWholeFile(path, text, editor::MAXIMUM_RECOVERY_FILE_BYTES))
+		if (recordType == nullptr)
+		{
+			return false;
+		}
+
+		const bool isRead = platform::TryReadWholeFile(path, text, editor::MAXIMUM_RECOVERY_FILE_BYTES);
+
+		if (!isRead)
 		{
 			return false;
 		}
@@ -326,6 +343,18 @@ namespace
 
 	// True when following the links from some node leads back to it. Kahn's algorithm: nodes with no incoming link are peeled
 	// off repeatedly; whatever is left sits on a cycle (or downstream of one). The links are already range-checked.
+	// Takes one incoming link off every destination; a destination left with none is ready to be peeled.
+	void ReleaseDestinations(const std::vector<u32>& destinations, std::vector<u32>& incomingCount, std::vector<u32>& ready)
+	{
+		for (u32 destination : destinations)
+		{
+			if (--incomingCount[destination] == 0)
+			{
+				ready.push_back(destination);
+			}
+		}
+	}
+
 	bool HasLinkCycle(const editor::DocumentFile& file)
 	{
 		std::vector<u32> incomingCount(file.m_Nodes.size(), 0);
@@ -355,13 +384,7 @@ namespace
 			ready.pop_back();
 			++peeledCount;
 
-			for (u32 destination : outgoing[node])
-			{
-				if (--incomingCount[destination] == 0)
-				{
-					ready.push_back(destination);
-				}
-			}
+			ReleaseDestinations(outgoing[node], incomingCount, ready);
 		}
 
 		return peeledCount != file.m_Nodes.size();
@@ -391,13 +414,14 @@ namespace editor
 		std::vector<graph::NodeHandle> graphNodes;
 		graph::ListNodes(document.Graph(), graphNodes);
 		std::vector<u32> describedSlots;
+		const u32 catalogueTypeCount = catalogue.Count();
 
 		for (graph::NodeHandle handle : graphNodes)
 		{
 			graph::NodeRecord record;
+			const graph::Error findError = graph::FindNodeRecord(document.Graph(), handle, &record);
 
-			if (graph::FindNodeRecord(document.Graph(), handle, &record) == graph::Error::NONE &&
-				record.m_Type < catalogue.Count())
+			if (findError == graph::Error::NONE && record.m_Type < catalogueTypeCount)
 			{
 				describedSlots.push_back(handle.m_Index);
 			}
@@ -488,11 +512,13 @@ namespace editor
 		std::string* error
 	)
 	{
+		const size_t nodeCount = nodeTypes.size();
+
 		for (size_t i = 0; i < file.m_Links.size(); ++i)
 		{
 			const editor::DocumentLink& link = file.m_Links[i];
 
-			if (link.m_FromNode >= nodeTypes.size() || link.m_ToNode >= nodeTypes.size() ||
+			if (link.m_FromNode >= nodeCount || link.m_ToNode >= nodeCount ||
 				link.m_FromOutput >= catalogue.m_OutputCount[nodeTypes[link.m_FromNode]] ||
 				link.m_ToInput >= catalogue.m_InputCount[nodeTypes[link.m_ToNode]])
 			{
@@ -546,6 +572,20 @@ namespace editor
 		return true;
 	}
 
+	// True when every component of the stored value is a finite number.
+	static bool IsStoredValueFinite(const DocumentValue& value)
+	{
+		for (f32 component : value.m_Value)
+		{
+			if (!std::isfinite(component))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	// Every stored value names a node and input that exist.
 	static bool ValidateDocumentValues(
 		const editor::DocumentFile& file,
@@ -554,11 +594,13 @@ namespace editor
 		std::string* error
 	)
 	{
+		const size_t nodeCount = nodeTypes.size();
+
 		for (size_t i = 0; i < file.m_Values.size(); ++i)
 		{
 			const DocumentValue& value = file.m_Values[i];
 
-			if (value.m_Node >= nodeTypes.size() ||
+			if (value.m_Node >= nodeCount ||
 				value.m_Input >= catalogue.m_InputCount[nodeTypes[value.m_Node]])
 			{
 				SetDocumentFileError(error, "value " + std::to_string(i) + " names a node or input that does not exist");
@@ -566,14 +608,13 @@ namespace editor
 				return false;
 			}
 
-			for (f32 component : value.m_Value)
-			{
-				if (!std::isfinite(component))
-				{
-					SetDocumentFileError(error, "value " + std::to_string(i) + " contains a non-finite component");
+			const bool isValueFinite = IsStoredValueFinite(value);
 
-					return false;
-				}
+			if (!isValueFinite)
+			{
+				SetDocumentFileError(error, "value " + std::to_string(i) + " contains a non-finite component");
+
+				return false;
 			}
 		}
 
@@ -587,7 +628,10 @@ namespace editor
 		{
 			const DocumentNode& node = file.m_Nodes[i];
 
-			if (!std::isfinite(node.m_Position[0]) || !std::isfinite(node.m_Position[1]))
+			const bool isPositionXFinite = std::isfinite(node.m_Position[0]);
+			const bool isPositionYFinite = std::isfinite(node.m_Position[1]);
+
+			if (!isPositionXFinite || !isPositionYFinite)
 			{
 				SetDocumentFileError(error, "node " + std::to_string(i) + " has a position that is not a finite number");
 
@@ -599,9 +643,12 @@ namespace editor
 		for (size_t i = 0; i < file.m_Frames.size(); ++i)
 		{
 			const DocumentFrame& frame = file.m_Frames[i];
-			const bool isPositionFinite = std::isfinite(frame.m_Position[0]) && std::isfinite(frame.m_Position[1]);
-
-			const bool isSizeFinite = std::isfinite(frame.m_Size[0]) && std::isfinite(frame.m_Size[1]);
+			const bool isPositionXFinite = std::isfinite(frame.m_Position[0]);
+			const bool isPositionYFinite = std::isfinite(frame.m_Position[1]);
+			const bool isSizeWidthFinite = std::isfinite(frame.m_Size[0]);
+			const bool isSizeHeightFinite = std::isfinite(frame.m_Size[1]);
+			const bool isPositionFinite = isPositionXFinite && isPositionYFinite;
+			const bool isSizeFinite = isSizeWidthFinite && isSizeHeightFinite;
 
 			if (!isPositionFinite || !isSizeFinite || frame.m_Size[0] < 0.0f || frame.m_Size[1] < 0.0f)
 			{
@@ -827,7 +874,9 @@ namespace editor
 			return false;
 		}
 
-		if (parsed.m_Version == 0 || parsed.m_Type.empty())
+		const bool hasType = !parsed.m_Type.empty();
+
+		if (parsed.m_Version == 0 || !hasType)
 		{
 			SetDocumentFileError(error, "not a document: m_Version or m_Type is missing");
 
@@ -935,7 +984,14 @@ namespace editor
 		}
 
 		// Nothing has changed if the old backup cannot be moved.
-		if (hasOldBackup && !RenameFile(backupPath, setAsidePath))
+		bool isSetAside = true; // with no old backup there is nothing to move
+
+		if (hasOldBackup)
+		{
+			isSetAside = RenameFile(backupPath, setAsidePath);
+		}
+
+		if (!isSetAside)
 		{
 			SetDocumentFileError(error, "cannot write " + backupPath + ": the old backup cannot be moved to " + setAsidePath);
 
@@ -1031,8 +1087,14 @@ namespace editor
 		const bool isNewBackupWritten = WriteNewBackup(path, backupPath, previous, error);
 
 		// Step 3: the new content takes the place of the file. This is the last step that can fail the save.
-		if (isNewBackupWritten &&
-			WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error))
+		bool isDocumentWritten = false;
+
+		if (isNewBackupWritten)
+		{
+			isDocumentWritten = WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error);
+		}
+
+		if (isDocumentWritten)
 		{
 			if (hasOldBackup)
 			{
@@ -1083,7 +1145,13 @@ namespace editor
 	const editor::MaterialDocument* AsMaterialDocument(const editor::Workspace& workspace)
 	{
 		const editor::IDocument* document = workspace.m_Document.get();
-		const bool isMaterial = document != nullptr && std::strcmp(document->TypeName(), DOCUMENT_TYPE_MATERIAL) == 0;
+
+		if (document == nullptr)
+		{
+			return nullptr;
+		}
+
+		const bool isMaterial = std::strcmp(document->TypeName(), DOCUMENT_TYPE_MATERIAL) == 0;
 
 		return isMaterial ? static_cast<const editor::MaterialDocument*>(document) : nullptr;
 	}
@@ -1097,7 +1165,10 @@ namespace editor
 
 	bool CanSaveDocument(const editor::Workspace& workspace)
 	{
-		return workspace.m_Engine.m_Registry != nullptr && AsMaterialDocument(workspace) != nullptr;
+		const bool hasRegistry = workspace.m_Engine.m_Registry != nullptr;
+		const bool hasMaterialDocument = AsMaterialDocument(workspace) != nullptr;
+
+		return hasRegistry && hasMaterialDocument;
 	}
 
 	// Writes the undo tree beside the saved file, so the history survives a restart. The hash is of the document as saved: an edit
@@ -1247,10 +1318,16 @@ namespace editor
 
 	void SaveOpenDocument(editor::Workspace& workspace)
 	{
-		if (!workspace.m_DocumentPath.empty() &&
-			SaveDocumentToPath(workspace, workspace.m_DocumentPath.c_str()))
+		const bool hasPath = !workspace.m_DocumentPath.empty();
+
+		if (hasPath)
 		{
-			return;
+			const bool isSaved = SaveDocumentToPath(workspace, workspace.m_DocumentPath.c_str());
+
+			if (isSaved)
+			{
+				return;
+			}
 		}
 
 		workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
@@ -1292,7 +1369,10 @@ namespace editor
 	{
 		AutosaveState& state = workspace.m_Autosave;
 
-		if (workspace.m_Options.m_IsScripted || state.m_Folder.empty() || !CanSaveDocument(workspace))
+		const bool hasFolder = !state.m_Folder.empty();
+		const bool canSave = CanSaveDocument(workspace);
+
+		if (workspace.m_Options.m_IsScripted || !hasFolder || !canSave)
 		{
 			return;
 		}
@@ -1369,7 +1449,9 @@ namespace editor
 		AutosaveState& state = workspace.m_Autosave;
 		state.m_RecoveryOffers.clear();
 
-		if (workspace.m_Options.m_IsScripted || state.m_Folder.empty() || workspace.m_Engine.m_Registry == nullptr)
+		const bool hasFolder = !state.m_Folder.empty();
+
+		if (workspace.m_Options.m_IsScripted || !hasFolder || workspace.m_Engine.m_Registry == nullptr)
 		{
 			return;
 		}
@@ -1383,8 +1465,14 @@ namespace editor
 			const std::string autosavePath(AutosavePathOfRecord(recordPath));
 			editor::RecoveryRecord record;
 
-			if (autosavePath.empty() ||
-				!ReadRecoveryRecord(*workspace.m_Engine.m_Registry, recordPath.c_str(), record))
+			if (autosavePath.empty())
+			{
+				continue;
+			}
+
+			const bool isRecordRead = ReadRecoveryRecord(*workspace.m_Engine.m_Registry, recordPath.c_str(), record);
+
+			if (!isRecordRead)
 			{
 				continue;
 			}
@@ -1447,7 +1535,15 @@ namespace editor
 
 		takenPath = FreeAutosaveFilePath(state.m_Folder, offer.m_DocumentPath, state.m_SessionId, RECOVERED_AUTOSAVE_SERIAL);
 
-		if (takenPath.empty() || !RenameFile(offer.m_AutosavePath, takenPath))
+		bool isMoved = false;
+		const bool hasTakenPath = !takenPath.empty();
+
+		if (hasTakenPath)
+		{
+			isMoved = RenameFile(offer.m_AutosavePath, takenPath);
+		}
+
+		if (!isMoved)
 		{
 			state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
 			LogToWorkspace
@@ -1472,9 +1568,14 @@ namespace editor
 
 		// A file saved since the offer holds work that a Save of the recovered content would write over.
 		i64 documentTime = 0;
-		const bool isDocumentNewer = !offer.m_DocumentPath.empty() &&
-			ReadFileWriteTime(offer.m_DocumentPath, documentTime) &&
-			documentTime > offer.m_AutosaveTime;
+		bool isDocumentNewer = false;
+		const bool hasDocumentPath = !offer.m_DocumentPath.empty();
+
+		if (hasDocumentPath)
+		{
+			const bool isTimeRead = ReadFileWriteTime(offer.m_DocumentPath, documentTime);
+			isDocumentNewer = isTimeRead && documentTime > offer.m_AutosaveTime;
+		}
 
 		if (isDocumentNewer)
 		{
@@ -1514,7 +1615,9 @@ namespace editor
 	{
 		AutosaveState& state = workspace.m_Autosave;
 
-		if (state.m_RecoveryOffers.empty() || workspace.m_Engine.m_Registry == nullptr)
+		const bool hasOffers = !state.m_RecoveryOffers.empty();
+
+		if (!hasOffers || workspace.m_Engine.m_Registry == nullptr)
 		{
 			return false;
 		}

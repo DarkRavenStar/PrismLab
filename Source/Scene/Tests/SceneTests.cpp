@@ -1,7 +1,7 @@
 // Source/Scene/Tests/SceneTests.cpp
 // Host-free tests of the scene tables: hierarchy invariants under random edits, handles, propagation against a serial reference
 // (inline, 4 workers, serial path), incremental updates, JSON round trip through reflection, undo / redo, glTF fill
-// and renderer extraction.
+// and the world matrices for the model viewer.
 
 #include <cmath>
 #include <cstdio>
@@ -305,12 +305,6 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 	const std::vector<scene::NodeHandle> nodes = BuildRandomScene(batch, random, 300);
 	scene::FlushStructure(batch);
 
-	for (u32 row = 0; row < batch.m_Parents.size(); ++row)
-	{
-		// stand-ins for extracted rows: the removal list records them
-		batch.m_Runtime.m_RenderRows[row] = row;
-	}
-
 	scene::SceneTables oneByOne = batch; // the same rows and handles
 
 	// Unordered picks, so descendants come before ancestors too; then a repeated and a null handle.
@@ -342,7 +336,6 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 	CHECK(batch.m_Runtime.m_Slots == oneByOne.m_Runtime.m_Slots);
 	CHECK(batch.m_Runtime.m_SlotGenerations == oneByOne.m_Runtime.m_SlotGenerations);
 	CHECK(batch.m_Runtime.m_FreeSlots == oneByOne.m_Runtime.m_FreeSlots);
-	CHECK(batch.m_Runtime.m_RemovedRenderRows == oneByOne.m_Runtime.m_RemovedRenderRows);
 	const scene::SceneCheck check = scene::CheckInvariants(batch);
 	CHECK_MESSAGE(check.m_IsValid, check.m_Message.c_str());
 
@@ -1550,84 +1543,28 @@ TEST_CASE("BuiltInModelsBecomeARootWithOneNodePerInstance")
 	}
 }
 
-TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
+TEST_CASE("ExportInstanceWorldsKeepsMovesAcrossSkippedUpdates")
 {
-	render::ModelAsset model;
-	REQUIRE(ImportHierarchy(model));
-	render::MeshTable meshes = render::CreateMeshTable(16);
-	render::MaterialTable materials = render::CreateMaterialTable(16);
-	std::vector<render::MeshHandle> primitiveMeshes;
-
-	for (const render::ModelPrimitive& primitive : model.m_Primitives)
-	{
-		primitiveMeshes.push_back(render::AddMesh(meshes, primitive.m_Mesh));
-	}
-
-	const render::MaterialHandle material = render::AddMaterial(materials, {});
-	const scene::ModelBinding binding =
-	{
-		.m_Model = &model,
-		.m_PrimitiveMeshes = primitiveMeshes,
-		.m_DefaultMaterial = material,
-	};
-
-	render::InstanceTable instances;
-
 	scene::SceneTables scene;
-	std::vector<scene::NodeHandle> handles;
-	scene::FillSceneFromModel(scene, model, &handles);
-	jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
-	scene::UpdateTransforms(scene, jobs);
-	scene::ExtractStats stats = scene::ExtractToInstances(scene, binding, instances, meshes);
-	CHECK((stats.m_Added == 2 && stats.m_Updated == 0 && stats.m_Removed == 0));
-	CHECK(render::LiveInstanceCount(instances) == 2);
-
-	// Idle frame: nothing happens.
-	scene::UpdateTransforms(scene, jobs);
-	stats = scene::ExtractToInstances(scene, binding, instances, meshes);
-	CHECK((stats.m_Added == 0 && stats.m_Updated == 0 && stats.m_Removed == 0));
-	const u32 childRow = scene::RowOf(scene, handles[1]);
-	const u32 childLink = scene.m_ModelInstances[childRow];
-	scene.m_ModelInstances[childRow] = scene::NO_LINK;
-	stats = scene::ExtractToInstances(scene, binding, instances, meshes);
-	CHECK(stats.m_Removed == 1);
-	CHECK(render::LiveInstanceCount(instances) == 1);
-	scene.m_ModelInstances[childRow] = childLink;
-	stats = scene::ExtractToInstances(scene, binding, instances, meshes);
-	CHECK(stats.m_Added == 1);
-	CHECK(render::LiveInstanceCount(instances) == 2);
-
-	// Moving the parent moves both instances (the child follows).
-	scene::LocalTransformComponent moved = {};
+	const scene::NodeHandle parent = scene::CreateNode(scene, { .m_ModelInstance = 0 });
+	scene::CreateNode(scene, { .m_Parent = parent, .m_ModelInstance = 1 });
+	scene::UpdateTransformsSerial(scene);
+	std::vector<core::Affine> worlds;
+	std::vector<u8> shown;
+	constexpr u32 INSTANCE_COUNT = 2;
+	scene::ExportInstanceWorlds(scene, INSTANCE_COUNT, worlds, shown);
+	const u64 previousVersion = scene.m_Runtime.m_TransformVersion;
+	scene::LocalTransformComponent moved;
 	moved.m_Position[0] = 10.0f;
-	scene::SetLocal(scene, handles[0], moved);
-	scene::UpdateTransforms(scene, jobs);
-	stats = scene::ExtractToInstances(scene, binding, instances, meshes);
-	CHECK(stats.m_Updated == 2);
-	const u32 parentRow = scene.m_Runtime.m_RenderRows[scene::RowOf(scene, handles[0])];
-	REQUIRE(parentRow != scene::NO_LINK);
-	CHECK(instances.m_WorldFromLocal[parentRow].m_Values[3] == 10.0f);
-	// The moved rows went through the batch scratch of the scene: it holds their capacity and is empty again.
-	CHECK(scene.m_Runtime.m_MovedWorlds.capacity() >= 2);
-	CHECK(scene.m_Runtime.m_MovedRenderRows.empty());
-
-	// Hiding the parent hides the child too: both rows go back; showing adds them again.
-	scene::SetVisible(scene, handles[0], false);
-	scene::UpdateTransforms(scene, jobs);
-	stats = scene::ExtractToInstances(scene, binding, instances, meshes);
-	CHECK((stats.m_Removed == 2 && render::LiveInstanceCount(instances) == 0));
-	scene::SetVisible(scene, handles[0], true);
-	scene::UpdateTransforms(scene, jobs);
-	stats = scene::ExtractToInstances(scene, binding, instances, meshes);
-	CHECK((stats.m_Added == 2 && render::LiveInstanceCount(instances) == 2));
-
-	// Destroying a node releases its row at the next extraction.
-	scene::DestroyNode(scene, handles[1]);
-	scene::UpdateTransforms(scene, jobs);
-	stats = scene::ExtractToInstances(scene, binding, instances, meshes);
-	CHECK((stats.m_Removed == 1 && render::LiveInstanceCount(instances) == 1));
-	render::DestroyMaterialTable(materials);
-	render::DestroyMeshTable(meshes);
+	CHECK(scene::SetLocal(scene, parent, moved));
+	scene::UpdateTransformsSerial(scene);
+	scene::UpdateTransformsSerial(scene);
+	CHECK(scene.m_Runtime.m_TransformVersion != previousVersion);
+	scene::ExportInstanceWorlds(scene, INSTANCE_COUNT, worlds, shown);
+	CHECK(worlds[0].m_Values[3] == 10.0f);
+	CHECK(worlds[1].m_Values[3] == 10.0f);
+	CHECK(shown[0] == 1);
+	CHECK(shown[1] == 1);
 }
 
 // A history file with a valid checksum but a truncated reparent payload is refused when it is read, so no undo can reach

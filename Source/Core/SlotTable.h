@@ -106,11 +106,23 @@ namespace core
 	// True for a slot that is in use with exactly this generation.
 	inline bool IsSlotLive(const SlotTable& table, u32 slot, u32 generation)
 	{
-		return IsSlotInUse(table, slot) && table.m_Rows[slot].m_Generation == generation;
+		const bool isInUse = IsSlotInUse(table, slot);
+
+		return isInUse && table.m_Rows[slot].m_Generation == generation;
 	}
 
 	// The first slot IN USE at or after `from`, or SLOT_INDEX_NONE.
 	[[nodiscard]] u32 NextLiveSlot(const SlotTable& table, u32 from);
+
+	// Calls visit(slot) for every slot whose bit is set in live word `word`, lowest first.
+	template <typename Visitor>
+	void ForEachLiveSlotOfWord(const SlotTable& table, u32 word, Visitor& visit)
+	{
+		for (u64 bits = table.m_LiveWords[word]; bits != 0; bits &= bits - 1)
+		{
+			visit(word * SLOT_BITS_PER_WORD + static_cast<u32>(std::countr_zero(bits)));
+		}
+	}
 
 	// Calls visit(slot) for every slot IN USE, lowest first. Each word of the bitset is read once before its slots are
 	// visited, so the visitor may free or retire the slot it is given; slots allocated during the visit may be missed.
@@ -124,11 +136,7 @@ namespace core
 			for (u64 summary = table.m_LiveSummary[s]; summary != 0; summary &= summary - 1)
 			{
 				const u32 word = s * SLOT_BITS_PER_WORD + static_cast<u32>(std::countr_zero(summary));
-
-				for (u64 bits = table.m_LiveWords[word]; bits != 0; bits &= bits - 1)
-				{
-					visit(word * SLOT_BITS_PER_WORD + static_cast<u32>(std::countr_zero(bits)));
-				}
+				ForEachLiveSlotOfWord(table, word, visit);
 			}
 		}
 	}

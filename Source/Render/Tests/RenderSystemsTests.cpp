@@ -287,7 +287,8 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 
 			std::vector<rg::DrawItem> expected = items;
 			std::vector<rg::DrawItem> expectedScratch;
-			rg::SortDrawItems(expected, expectedScratch);
+			std::vector<u32> histogram;
+			rg::SortDrawItems(expected, expectedScratch, histogram);
 			rg::FrameScratch scratch;
 			const jobs::JobStats before = jobs::GetJobStats(jobSystem);
 			rg::SortSystem(context, items, scratch);
@@ -365,7 +366,8 @@ TEST_CASE("SortSystemMatchesTheSerialSortAtOneChunkAndAtTheMostChunks")
 
 		std::vector<rg::DrawItem> expected = items;
 		std::vector<rg::DrawItem> expectedScratch;
-		rg::SortDrawItems(expected, expectedScratch);
+		std::vector<u32> histogram;
+		rg::SortDrawItems(expected, expectedScratch, histogram);
 		rg::FrameScratch scratch;
 		rg::SortSystem(context, items, scratch);
 		CHECK(SameItems(items, expected));

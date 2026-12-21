@@ -263,6 +263,80 @@ namespace
 
 		return isValid;
 	}
+
+	// Resolves the type of one field and checks it; false when the field is not valid (the reason goes to `errors`).
+	bool FinalizeField(
+		const reflect::Registry& registry,
+		std::string* errors,
+		const reflect::TypeInfo& type,
+		reflect::FieldInfo& field
+	)
+	{
+		const reflect::TypeInfo* resolved = field.m_TypeId != 0
+			? reflect::FindTypeByID(registry, field.m_TypeId)
+																: ResolveTypeBySpelledName(registry, type, field.m_TypeName);
+
+		field.m_Type = resolved;
+
+		if (!resolved)
+		{
+			AppendError
+			(
+				errors,
+				type,
+				field,
+				std::string("type '") + (field.m_TypeName ? field.m_TypeName : "?") +
+					"' is not reflected (tag it META_STRUCT/META_ENUM, or name the real type of an alias with "
+					"META_PROPERTY(type = ...))"
+			);
+
+			return false;
+		}
+
+		bool isValid = true;
+
+		if (resolved->m_Size != field.m_ElementSize)
+		{
+			isValid = false;
+			AppendError
+			(
+				errors,
+				type,
+				field,
+				"size " + std::to_string(field.m_ElementSize) + " does not match type '" + resolved->m_Name +
+					"' of size " +
+					std::to_string(resolved->m_Size) + " (spelled '" + field.m_TypeName + "')"
+			);
+		}
+
+		const bool areBytesValid = AreFieldBytesValid(errors, type, field);
+
+		return isValid && areBytesValid;
+	}
+
+	// Replaces the record with the same type and name as `newRecord`; true when one was replaced.
+	bool ReplaceRecord(reflect::Registry& registry, const reflect::Record* newRecord)
+	{
+		bool wasReplaced = false;
+
+		for (const reflect::Record*& record : registry.m_Records)
+		{
+			bool isSameRecord = std::strcmp(record->m_Type, newRecord->m_Type) == 0;
+
+			if (isSameRecord)
+			{
+				isSameRecord = std::strcmp(record->m_Name, newRecord->m_Name) == 0;
+			}
+
+			if (isSameRecord)
+			{
+				record = newRecord;
+				wasReplaced = true;
+			}
+		}
+
+		return wasReplaced;
+	}
 } // namespace
 
 namespace reflect
@@ -277,51 +351,47 @@ namespace reflect
 
 	void AddType(reflect::Registry& registry, reflect::TypeInfo* type)
 	{
+		registry.m_IsFinalized = false;
 		const reflect::TypeInfo** found = registry.m_TypesById.Find(type->m_Id);
 
-		if (found != nullptr)
-		{
-			for (reflect::TypeInfo*& registeredType : registry.m_Types)
-			{
-				if (registeredType == *found)
-				{
-					// hot reload: the new module's tables replace the old ones
-					registeredType = type;
-				}
-			}
-
-			*found = type;
-		}
-		else
+		if (found == nullptr)
 		{
 			registry.m_TypesById.FindOrInsert(type->m_Id) = type;
 			registry.m_Types.push_back(type);
+
+			return;
 		}
 
-		registry.m_IsFinalized = false;
+		const bool isSameName = std::strcmp((*found)->m_Name, type->m_Name) == 0;
+
+		if (!isSameName)
+		{
+			registry.m_RegistrationErrors.push_back
+			(
+				std::string("type '") + type->m_Name + "' collides on id " + std::to_string(type->m_Id) +
+				" with already registered type '" + (*found)->m_Name + "'"
+			);
+
+			return;
+		}
+
+		for (reflect::TypeInfo*& registeredType : registry.m_Types)
+		{
+			if (registeredType == *found)
+			{
+				// hot reload: the new module's tables replace the old ones
+				registeredType = type;
+			}
+		}
+
+		*found = type;
 	}
 
 	void AddRecords(reflect::Registry& registry, const Record* records, u32 count)
 	{
 		for (u32 i = 0; i < count; ++i)
 		{
-			bool wasReplaced = false;
-
-			for (const Record*& record : registry.m_Records)
-			{
-				bool isSameRecord = std::strcmp(record->m_Type, records[i].m_Type) == 0;
-
-				if (isSameRecord)
-				{
-					isSameRecord = std::strcmp(record->m_Name, records[i].m_Name) == 0;
-				}
-
-				if (isSameRecord)
-				{
-					record = &records[i];
-					wasReplaced = true;
-				}
-			}
+			const bool wasReplaced = ReplaceRecord(registry, &records[i]);
 
 			if (!wasReplaced)
 			{
@@ -359,52 +429,23 @@ namespace reflect
 
 	bool FinalizeRegistry(reflect::Registry& registry, std::string* errors)
 	{
-		bool isValid = true;
+		bool isValid = registry.m_RegistrationErrors.empty();
+
+		if (errors != nullptr)
+		{
+			for (const std::string& registrationError : registry.m_RegistrationErrors)
+			{
+				*errors += registrationError;
+				*errors += '\n';
+			}
+		}
 
 		for (reflect::TypeInfo* type : registry.m_Types)
 		{
 			for (u32 i = 0; i < type->m_FieldCount; ++i)
 			{
-				reflect::FieldInfo& field = type->m_Fields[i];
-				const reflect::TypeInfo* resolved = field.m_TypeId != 0
-					? FindTypeByID(registry, field.m_TypeId)
-					: ResolveTypeBySpelledName(registry, *type, field.m_TypeName);
-
-				field.m_Type = resolved;
-
-				if (!resolved)
-				{
-					isValid = false;
-					AppendError
-					(
-						errors,
-						*type,
-						field,
-						std::string("type '") + (field.m_TypeName ? field.m_TypeName : "?") +
-							"' is not reflected (tag it META_STRUCT/META_ENUM, or name the real type of an alias with "
-							"META_PROPERTY(type = ...))"
-					);
-
-					continue;
-				}
-
-				if (resolved->m_Size != field.m_ElementSize)
-				{
-					isValid = false;
-					AppendError
-					(
-						errors,
-						*type,
-						field,
-						"size " + std::to_string(field.m_ElementSize) + " does not match type '" + resolved->m_Name +
-							"' of size " + std::to_string(resolved->m_Size) + " (spelled '" + field.m_TypeName + "')"
-					);
-				}
-
-				if (!AreFieldBytesValid(errors, *type, field))
-				{
-					isValid = false;
-				}
+				const bool isFieldValid = FinalizeField(registry, errors, *type, type->m_Fields[i]);
+				isValid = isValid && isFieldValid;
 			}
 		}
 
@@ -607,6 +648,9 @@ namespace reflect
 
 	bool DoesNumberFitF32(f64 number)
 	{
-		return !std::isfinite(number) || std::fabs(number) < F32_OVERFLOW_MAGNITUDE;
+		const bool isFinite = std::isfinite(number);
+		const f64 magnitude = std::fabs(number);
+
+		return !isFinite || magnitude < F32_OVERFLOW_MAGNITUDE;
 	}
 } // namespace reflect

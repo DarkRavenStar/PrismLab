@@ -23,6 +23,7 @@
   </Type>
 
   <Type Name="undo::UndoHistory">
+    <DisplayString Condition="m_Saved == 4294967295">{{ current {m_Current}, saved none, {m_Steps._Mypair._Myval2._Mylast - m_Steps._Mypair._Myval2._Myfirst} steps, {m_Changes._Mypair._Myval2._Mylast - m_Changes._Mypair._Myval2._Myfirst} changes, {m_Bytes._Mypair._Myval2._Mylast - m_Bytes._Mypair._Myval2._Myfirst} bytes }}</DisplayString>
     <DisplayString>{{ current {m_Current}, saved {m_Saved}, {m_Steps._Mypair._Myval2._Mylast - m_Steps._Mypair._Myval2._Myfirst} steps, {m_Changes._Mypair._Myval2._Mylast - m_Changes._Mypair._Myval2._Myfirst} changes, {m_Bytes._Mypair._Myval2._Mylast - m_Bytes._Mypair._Myval2._Myfirst} bytes }}</DisplayString>
     <Expand>
       <Item Name="current">m_Steps._Mypair._Myval2._Myfirst[m_Current]</Item>

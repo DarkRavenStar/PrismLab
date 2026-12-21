@@ -26,6 +26,56 @@ namespace
 		result.m_CenterX = (state.m_Fingers[0].x + state.m_Fingers[1].x) * 0.5f;
 		result.m_CenterY = (state.m_Fingers[0].y + state.m_Fingers[1].y) * 0.5f;
 	}
+
+	// A finger goes down: it takes a free slot; the second finger starts the gesture.
+	editor::TouchResult PutFingerDown(editor::TouchState& state, u64 fingerId, f32 x, f32 y, u64 milliseconds)
+	{
+		editor::TouchResult result;
+
+		if (FindFinger(state, fingerId))
+		{
+			return result;
+		}
+
+		for (editor::TouchFinger& finger : state.m_Fingers)
+		{
+			if (!finger.m_IsActive)
+			{
+				finger = editor::TouchFinger
+				{
+					.m_Id = fingerId,
+					.x = x,
+					.y = y,
+					.m_DownMilliseconds = milliseconds,
+					.m_DownX = x,
+					.m_DownY = y,
+					.m_IsActive = true,
+					.m_CanLongPress = true,
+				};
+
+				break;
+			}
+		}
+
+		if (state.m_Fingers[0].m_IsActive && state.m_Fingers[1].m_IsActive && !state.m_IsGestureActive)
+		{
+			state.m_IsGestureActive = true;
+			state.m_Fingers[0].m_CanLongPress = false;
+			state.m_Fingers[1].m_CanLongPress = false;
+
+			if (state.m_IsLongPressActive)
+			{
+				state.m_IsLongPressActive = false;
+				result.m_HasLongPressEnded = true;
+			}
+
+			result.m_HasGestureStarted = true;
+			result.m_IsGestureActive = true;
+			SetCenter(state, result);
+		}
+
+		return result;
+	}
 }  // namespace
 
 namespace editor
@@ -36,49 +86,7 @@ namespace editor
 
 		if (phase == TouchPhase::DOWN)
 		{
-			if (FindFinger(state, fingerId))
-			{
-				return result;
-			}
-
-			for (editor::TouchFinger& finger : state.m_Fingers)
-			{
-				if (!finger.m_IsActive)
-				{
-					finger = editor::TouchFinger
-					{
-						.m_Id = fingerId,
-						.x = x,
-						.y = y,
-						.m_DownMilliseconds = milliseconds,
-						.m_DownX = x,
-						.m_DownY = y,
-						.m_IsActive = true,
-						.m_CanLongPress = true,
-					};
-
-					break;
-				}
-			}
-
-			if (state.m_Fingers[0].m_IsActive && state.m_Fingers[1].m_IsActive && !state.m_IsGestureActive)
-			{
-				state.m_IsGestureActive = true;
-				state.m_Fingers[0].m_CanLongPress = false;
-				state.m_Fingers[1].m_CanLongPress = false;
-
-				if (state.m_IsLongPressActive)
-				{
-					state.m_IsLongPressActive = false;
-					result.m_HasLongPressEnded = true;
-				}
-
-				result.m_HasGestureStarted = true;
-				result.m_IsGestureActive = true;
-				SetCenter(state, result);
-			}
-
-			return result;
+			return PutFingerDown(state, fingerId, x, y, milliseconds);
 		}
 
 		editor::TouchFinger* finger = FindFinger(state, fingerId);

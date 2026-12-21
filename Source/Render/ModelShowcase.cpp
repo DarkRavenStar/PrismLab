@@ -76,8 +76,10 @@ namespace
 	{
 		const render::ModelPrimitive* source = &primitive;
 
-		if (primitive.m_Lods.empty() &&
-			primitive.m_Mesh.m_Indices.size() >= MIN_INDICES_FOR_LODS)
+		const bool hasNoLods = primitive.m_Lods.empty();
+		const size_t indexCount = primitive.m_Mesh.m_Indices.size();
+
+		if (hasNoLods && indexCount >= MIN_INDICES_FOR_LODS)
 		{
 			render::MeshOptimizeOptions options;
 			options.m_IsCacheOptimized = false;
@@ -98,8 +100,12 @@ namespace
 			// whole triangles inside m_LodIndices, finite non-negative errors that do not shrink (AddMesh checks the vertices)
 			const u64 lodEnd = static_cast<u64>(lod.m_FirstIndex) + lod.m_IndexCount;
 
-			if (lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0 || lodEnd > lodIndexTotal || !std::isfinite(lod.m_Error) ||
-				lod.m_Error < previousError)
+			const bool isWholeTriangles = lod.m_IndexCount >= 3 && lod.m_IndexCount % 3 == 0;
+			const bool isInsideIndices = lodEnd <= lodIndexTotal;
+			const bool isErrorFinite = std::isfinite(lod.m_Error);
+			const bool isErrorShrinking = lod.m_Error < previousError;
+
+			if (!isWholeTriangles || !isInsideIndices || !isErrorFinite || isErrorShrinking)
 			{
 				continue;
 			}
@@ -129,8 +135,9 @@ namespace
 	// usable image or the caller wants factors only (imageBase == NO_MODEL_INDEX).
 	u32 ImageNumber(const render::ModelAsset& model, const render::ModelTextureSlot& slot, u32 imageBase)
 	{
-		if (imageBase == render::NO_MODEL_INDEX || slot.m_Image == render::NO_MODEL_INDEX ||
-			slot.m_Image >= model.m_Images.size())
+		const size_t imageCount = model.m_Images.size();
+
+		if (imageBase == render::NO_MODEL_INDEX || slot.m_Image == render::NO_MODEL_INDEX || slot.m_Image >= imageCount)
 		{
 			return render::NO_MATERIAL_TEXTURE;
 		}
@@ -177,6 +184,33 @@ namespace
 		return record;
 	}
 
+	// Adds the tint variants of one material to the table and keeps the handles; false when the table is full.
+	bool AddMaterialVariants(
+		render::MaterialTable& materials,
+		const render::ModelAsset& model,
+		size_t material,
+		u32 variants,
+		u32 imageBase,
+		ModelHandles& modelHandles
+	)
+	{
+		for (u32 variant = 0; variant < variants; ++variant)
+		{
+			const render::MaterialRecord record = MakeShowcaseMaterialRecord(model, material, variant, imageBase);
+
+			const render::MaterialHandle handle = AddMaterial(materials, record);
+
+			if (core::IsNullHandle(handle))
+			{
+				return false;
+			}
+
+			modelHandles.m_Materials.push_back(handle);
+		}
+
+		return true;
+	}
+
 	// Adds every (material, variant) record of one model to the table and keeps the handles; false when the table is full.
 	bool AddModelMaterials(
 		render::MaterialTable& materials,
@@ -188,19 +222,43 @@ namespace
 	{
 		for (size_t material = 0; material <= model.m_Materials.size(); ++material)
 		{
-			for (u32 variant = 0; variant < variants; ++variant)
+			if (!AddMaterialVariants(materials, model, material, variants, imageBase, modelHandles))
 			{
-				const render::MaterialRecord record = MakeShowcaseMaterialRecord(model, material, variant, imageBase);
-
-				const render::MaterialHandle handle = AddMaterial(materials, record);
-
-				if (core::IsNullHandle(handle))
-				{
-					return false;
-				}
-
-				modelHandles.m_Materials.push_back(handle);
+				return false;
 			}
+		}
+
+		return true;
+	}
+
+	// Numbers every image of `model` in the showcase list and returns the number of the first one.
+	u32 AddShowcaseImages(render::ShowcaseTextures& textures, const render::ModelAsset& model, size_t modelIndex)
+	{
+		const u32 imageBase = static_cast<u32>(textures.m_Images.size());
+
+		for (u32 image = 0; image < model.m_Images.size(); ++image)
+		{
+			textures.m_Images.push_back({ .m_Model = static_cast<u32>(modelIndex), .m_Image = image });
+		}
+
+		return imageBase;
+	}
+
+	// Adds a mesh per primitive of `model` to the table and keeps the handles; false when the table is full.
+	bool AddModelMeshes(render::MeshTable& meshes, const render::ModelAsset& model, ModelHandles& modelHandles)
+	{
+		for (const render::ModelPrimitive& primitive : model.m_Primitives)
+		{
+			const render::ModelPrimitive tangented = WithVertexTangents(primitive);
+			render::ModelPrimitive builtLevels;
+			const render::MeshHandle mesh = AddMesh(meshes, tangented.m_Mesh, LevelsOf(tangented, builtLevels));
+
+			if (core::IsNullHandle(mesh))
+			{
+				return false;
+			}
+
+			modelHandles.m_Meshes.push_back(mesh);
 		}
 
 		return true;
@@ -295,26 +353,12 @@ namespace render
 
 			if (textures != nullptr)
 			{
-				imageBase = static_cast<u32>(textures->m_Images.size());
-
-				for (u32 image = 0; image < model.m_Images.size(); ++image)
-				{
-					textures->m_Images.push_back({ .m_Model = static_cast<u32>(m), .m_Image = image });
-				}
+				imageBase = AddShowcaseImages(*textures, model, m);
 			}
 
-			for (const render::ModelPrimitive& primitive : model.m_Primitives)
+			if (!AddModelMeshes(scene.m_Meshes, model, handles[m]))
 			{
-				const render::ModelPrimitive tangented = WithVertexTangents(primitive);
-				render::ModelPrimitive builtLevels;
-				const render::MeshHandle mesh = AddMesh(scene.m_Meshes, tangented.m_Mesh, LevelsOf(tangented, builtLevels));
-
-				if (core::IsNullHandle(mesh))
-				{
-					return false;
-				}
-
-				handles[m].m_Meshes.push_back(mesh);
+				return false;
 			}
 
 			if (!AddModelMaterials(scene.m_Materials, model, variants, imageBase, handles[m]))

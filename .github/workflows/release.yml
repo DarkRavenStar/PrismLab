@@ -1,7 +1,7 @@
 # .github/workflows/release.yml
 # Packs the user downloads with Tools/PackageRelease.py. A tag `v*` attaches the archives and SHA256SUMS to the GitHub Release;
 # a manual run (workflow_dispatch) keeps them as workflow artifacts. The package step also runs the smoke test (unpack into a clean
-# folder, run the programs). Docs/CI.md has the details.
+# folder, run the programs). Docs/TESTING.md has the details.
 name: release
 
 on:

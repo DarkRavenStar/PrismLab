@@ -360,25 +360,84 @@ namespace
 	// Copies the texels of a decoded block that lie inside the width x height image into `rgba`.
 	void CopyBlockToImage(const u8 (&block)[BLOCK_RGBA_BYTES], u32 blockRow, u32 blockColumn, u32 width, u32 height, u8* rgba)
 	{
-		for (u32 row = 0; row < render::TEXTURE_BLOCK_DIMENSION; ++row)
+		const u32 blockDimension = render::TEXTURE_BLOCK_DIMENSION;
+		const u32 firstY = blockRow * blockDimension;
+		const u32 firstX = blockColumn * blockDimension;
+		// the rows and columns of the block that lie inside the image
+		const u32 visibleRows = firstY < height ? std::min(blockDimension, height - firstY) : 0;
+		const u32 visibleColumns = firstX < width ? std::min(blockDimension, width - firstX) : 0;
+
+		for (u32 row = 0; row < visibleRows; ++row)
 		{
-			const u32 y = blockRow * render::TEXTURE_BLOCK_DIMENSION + row;
+			const u32 y = firstY + row;
 
-			for (u32 column = 0; column < render::TEXTURE_BLOCK_DIMENSION; ++column)
+			for (u32 column = 0; column < visibleColumns; ++column)
 			{
-				const u32 x = blockColumn * render::TEXTURE_BLOCK_DIMENSION + column;
-
-				if (x < width && y < height)
-				{
-					std::memcpy
-					(
-						rgba + (static_cast<size_t>(y) * width + x) * 4,
-						block + (row * render::TEXTURE_BLOCK_DIMENSION + column) * 4,
-						4
-					);
-				}
+				const u32 x = firstX + column;
+				std::memcpy(rgba + (static_cast<size_t>(y) * width + x) * 4, block + (row * blockDimension + column) * 4, 4);
 			}
 		}
+	}
+
+	// Encodes the blocks of one block row of `rgba` into `destinationRow`; false when a block failed.
+	bool EncodeBcBlockRow(
+		render::TextureFormat format,
+		render::CompressionQuality quality,
+		const bc7enc_compress_block_params& bc7Parameters,
+		const u8* rgba,
+		u32 width,
+		u32 height,
+		u32 sourceBlockRow,
+		u32 blocksPerRow,
+		u32 blockBytes,
+		u8* destinationRow
+	)
+	{
+		u8 block[BLOCK_RGBA_BYTES];
+
+		for (u32 blockColumn = 0; blockColumn < blocksPerRow; ++blockColumn)
+		{
+			GatherBlock(rgba, width, height, blockColumn, sourceBlockRow, block);
+			u8* destination = destinationRow + static_cast<size_t>(blockColumn) * blockBytes;
+			const bool isEncoded = EncodeBcBlock(format, quality, bc7Parameters, block, destination);
+
+			if (!isEncoded)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// Decodes the blocks of one block row from `sourceRow` into `rgba`; false when a block failed.
+	bool DecodeBcBlockRow(
+		render::TextureFormat format,
+		const u8* sourceRow,
+		u32 blockRow,
+		u32 blocksPerRow,
+		u32 blockBytes,
+		u32 width,
+		u32 height,
+		u8* rgba
+	)
+	{
+		u8 block[BLOCK_RGBA_BYTES];
+
+		for (u32 blockColumn = 0; blockColumn < blocksPerRow; ++blockColumn)
+		{
+			const u8* source = sourceRow + static_cast<size_t>(blockColumn) * blockBytes;
+			const bool isDecoded = DecodeBcBlock(format, source, block);
+
+			if (!isDecoded)
+			{
+				return false;
+			}
+
+			CopyBlockToImage(block, blockRow, blockColumn, width, height, rgba);
+		}
+
+		return true;
 	}
 } // namespace
 
@@ -423,7 +482,9 @@ namespace render
 		const u32 blocksPerRow = (width + TEXTURE_BLOCK_DIMENSION - 1) / TEXTURE_BLOCK_DIMENSION;
 		const u32 blockRows = (height + TEXTURE_BLOCK_DIMENSION - 1) / TEXTURE_BLOCK_DIMENSION;
 
-		if (rgba == nullptr || output == nullptr || firstBlockRow + blockRowCount > blockRows || slot >= contexts.m_Astc.size())
+		const size_t astcContextCount = contexts.m_Astc.size();
+
+		if (rgba == nullptr || output == nullptr || firstBlockRow + blockRowCount > blockRows || slot >= astcContextCount)
 		{
 			return false;
 		}
@@ -454,20 +515,27 @@ namespace render
 		bc7enc_compress_block_params bc7Parameters;
 		FillBc7Parameters(bc7Parameters, isSrgb, quality);
 		const u32 blockBytes = GetTextureFormatInfo(format).m_BytesPerBlock;
-		u8 block[BLOCK_RGBA_BYTES];
 
 		for (u32 blockRow = 0; blockRow < blockRowCount; ++blockRow)
 		{
-			for (u32 blockColumn = 0; blockColumn < blocksPerRow; ++blockColumn)
-			{
-				GatherBlock(rgba, width, height, blockColumn, firstBlockRow + blockRow, block);
-				u8* destination = output +
-					(static_cast<size_t>(blockRow) * blocksPerRow + blockColumn) * blockBytes;
+			u8* destinationRow = output + static_cast<size_t>(blockRow) * blocksPerRow * blockBytes;
+			const bool isRowEncoded = EncodeBcBlockRow
+			(
+				format,
+				quality,
+				bc7Parameters,
+				rgba,
+				width,
+				height,
+				firstBlockRow + blockRow,
+				blocksPerRow,
+				blockBytes,
+				destinationRow
+			);
 
-				if (!EncodeBcBlock(format, quality, bc7Parameters, block, destination))
-				{
-					return false;
-				}
+			if (!isRowEncoded)
+			{
+				return false;
 			}
 		}
 
@@ -492,21 +560,16 @@ namespace render
 		const u32 blocksPerRow = (width + TEXTURE_BLOCK_DIMENSION - 1) / TEXTURE_BLOCK_DIMENSION;
 		const u32 blockRows = (height + TEXTURE_BLOCK_DIMENSION - 1) / TEXTURE_BLOCK_DIMENSION;
 		const u32 blockBytes = GetTextureFormatInfo(format).m_BytesPerBlock;
-		u8 block[BLOCK_RGBA_BYTES];
 
 		for (u32 blockRow = 0; blockRow < blockRows; ++blockRow)
 		{
-			for (u32 blockColumn = 0; blockColumn < blocksPerRow; ++blockColumn)
+			const u8* sourceRow = data + static_cast<size_t>(blockRow) * blocksPerRow * blockBytes;
+			const bool isRowDecoded =
+				DecodeBcBlockRow(format, sourceRow, blockRow, blocksPerRow, blockBytes, width, height, rgba);
+
+			if (!isRowDecoded)
 			{
-				const u8* source = data +
-					(static_cast<size_t>(blockRow) * blocksPerRow + blockColumn) * blockBytes;
-
-				if (!DecodeBcBlock(format, source, block))
-				{
-					return false;
-				}
-
-				CopyBlockToImage(block, blockRow, blockColumn, width, height, rgba);
+				return false;
 			}
 		}
 

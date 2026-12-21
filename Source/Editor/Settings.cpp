@@ -92,8 +92,14 @@ namespace editor
 
 		UserSettings loaded = settings;
 
-		if (status != platform::PlatformStatus::OK ||
-			!ReadSettingsText(registry, text, loaded, nullptr))
+		if (status != platform::PlatformStatus::OK)
+		{
+			return SettingsLoadStatus::UNREADABLE;
+		}
+
+		const bool isRead = ReadSettingsText(registry, text, loaded, nullptr);
+
+		if (!isRead)
 		{
 			return SettingsLoadStatus::UNREADABLE;
 		}

@@ -176,6 +176,9 @@ namespace render
 		f32 m_CpuLodMaxErrorPixels = LOD_MAX_ERROR_PIXELS;
 		bool m_IsGpuCullingReady = false;
 		CullMode m_CullMode = CullMode::CPU;
+		// GPU culling only: read back the culler's state buffer each frame to fill FrameStats (visible/occluded/draws/
+		// triangles). True by default so stats panels and tests see the counts; set false to skip the per-frame buffer readback.
+		bool m_ReadsCullStats = true;
 		// The last RenderScene took the GPU-driven path (set by RenderScene; the editor reads it). AUTO's hysteresis: after a GPU
 		// frame the next stays on it down to GPU_CULL_STAY_MIN_INSTANCES (ShouldAutoUseGPUCulling). An application that remakes a
 		// renderer for a new scene may carry it over.
@@ -262,6 +265,9 @@ namespace render
 	// The bindless pipeline a forward pass binds: the environment's surface pipeline when `usesEnvironment`; else the
 	// tangent-less one while no material has a normal map and it exists; else the full one (m_BindlessPipeline).
 	[[nodiscard]] GraphicsPipelineHandle ChooseBindlessForwardPipeline(const Renderer& renderer, bool usesEnvironment);
+
+	// True when RenderScene should queue and collect the GPU culler's state readbacks for this frame.
+	[[nodiscard]] bool ShouldReadGPUCullStats(const Renderer& renderer, bool usesGpuCulling);
 
 	// The environment's constants for the bindless surface shader in this frame (the settings may change between frames).
 	BindlessEnvironmentConstants MakeBindlessEnvironmentConstants(const Renderer& renderer);

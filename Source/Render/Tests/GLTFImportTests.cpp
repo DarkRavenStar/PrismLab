@@ -1506,3 +1506,60 @@ TEST_CASE("MutatedFieldsNeverCrashTheImportAndAnAcceptedModelPointsOnlyAtWhatExi
 		}
 	}
 }
+
+TEST_CASE("CombinedAccessorBufferUriAndHierarchyMutationsStayConsistent")
+{
+	constexpr u32 SPARSE = 1;
+	constexpr u32 STRIDE = 2;
+	constexpr u32 OFFSET = 4;
+	constexpr u32 BUFFER_LENGTH = 8;
+	constexpr u32 URI = 16;
+	constexpr u32 HIERARCHY = 32;
+	constexpr u32 CASE_COUNT = 64;
+
+	for (u32 variant = 0; variant < CASE_COUNT; ++variant)
+	{
+		INFO("variant ", variant);
+		std::string text = TRIANGLE_GLTF;
+
+		if ((variant & SPARSE) != 0)
+		{
+			ReplaceOnce(text, R"("type": "VEC3", "min")", SparsePositions("1").c_str());
+		}
+
+		if ((variant & STRIDE) != 0)
+		{
+			ReplaceOnce(text, R"("byteLength": 36, "target": 34962)", R"("byteLength": 36, "byteStride": 12, "target": 34962)");
+		}
+
+		if ((variant & OFFSET) != 0)
+		{
+			ReplaceOnce(text, R"("bufferView": 0, "componentType")", R"("bufferView": 0, "byteOffset": 4, "componentType")");
+		}
+
+		if ((variant & BUFFER_LENGTH) != 0)
+		{
+			ReplaceOnce(text, R"("byteLength": 44,)", R"("byteLength": 35,)");
+		}
+
+		if ((variant & URI) != 0)
+		{
+			ReplaceOnce(text, "data:application/octet-stream;base64,", "%2e%2e/missing.bin");
+		}
+
+		if ((variant & HIERARCHY) != 0)
+		{
+			ReplaceOnce(text, R"("children": [ 1 ])", R"("children": [])");
+		}
+
+		render::ModelAsset model;
+		render::GLTFReport report;
+		const bool isImported = ImportGLTFText(text.c_str(), model, report);
+
+		if (isImported)
+		{
+			CHECK(report.m_Error.empty());
+			CHECK(PointsOnlyAtWhatExists(model));
+		}
+	}
+}

@@ -65,6 +65,13 @@ namespace editor
 	// Record the ID only when ImGui accepted the corresponding pan event.
 	void RecordWheelPan(WheelInput& input, u32 eventId);
 
+	// How many events ImGui holds queued; call before ImGui_ImplSDL3_ProcessEvent.
+	int QueuedInputEventCount();
+
+	// True when ImGui queued a mouse-wheel event after the first `previousCount` entries; records its EventId with
+	// RecordWheelPan.
+	bool RecordQueuedWheelPan(WheelInput& input, int previousCount);
+
 	// Read the events consumed by the current ImGui frame, retaining IDs of deferred events.
 	WheelFrameTotals ReadWheelFrame(WheelInput& input);
 

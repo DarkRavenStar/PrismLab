@@ -80,9 +80,21 @@ namespace
 		vkGetBufferMemoryRequirements(handles.m_Device, out.m_Buffer, &requirements);
 		const VkMemoryPropertyFlags flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
-		return AllocateAndBind(handles, requirements, flags, out.m_Memory) &&
-			vkBindBufferMemory(handles.m_Device, out.m_Buffer, out.m_Memory, 0) == VK_SUCCESS &&
-			vkMapMemory(handles.m_Device, out.m_Memory, 0, size, 0, &out.m_Mapped) == VK_SUCCESS;
+		const bool isAllocated = AllocateAndBind(handles, requirements, flags, out.m_Memory);
+
+		if (!isAllocated)
+		{
+			return false;
+		}
+
+		const VkResult bindResult = vkBindBufferMemory(handles.m_Device, out.m_Buffer, out.m_Memory, 0);
+
+		if (bindResult != VK_SUCCESS)
+		{
+			return false;
+		}
+
+		return vkMapMemory(handles.m_Device, out.m_Memory, 0, size, 0, &out.m_Mapped) == VK_SUCCESS;
 	}
 
 	void DestroyHostBuffer(const render::VulkanPresentationHandles& handles, HostBuffer& buffer)
@@ -124,8 +136,17 @@ namespace
 		VkMemoryRequirements requirements = {};
 		vkGetImageMemoryRequirements(handles.m_Device, text.m_Image, &requirements);
 
-		if (!AllocateAndBind(handles, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, text.m_ImageMemory) ||
-			vkBindImageMemory(handles.m_Device, text.m_Image, text.m_ImageMemory, 0) != VK_SUCCESS)
+		const VkMemoryPropertyFlags flags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+		const bool isAllocated = AllocateAndBind(handles, requirements, flags, text.m_ImageMemory);
+
+		if (!isAllocated)
+		{
+			return false;
+		}
+
+		const VkResult bindResult = vkBindImageMemory(handles.m_Device, text.m_Image, text.m_ImageMemory, 0);
+
+		if (bindResult != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -270,8 +291,12 @@ namespace
 		};
 
 		VkCommandBuffer commands = VK_NULL_HANDLE;
-		bool isDone = vkAllocateCommandBuffers(handles.m_Device, &allocateInfo, &commands) == VK_SUCCESS &&
-			vkBeginCommandBuffer(commands, &beginInfo) == VK_SUCCESS;
+		bool isDone = vkAllocateCommandBuffers(handles.m_Device, &allocateInfo, &commands) == VK_SUCCESS;
+
+		if (isDone)
+		{
+			isDone = vkBeginCommandBuffer(commands, &beginInfo) == VK_SUCCESS;
+		}
 
 		if (isDone)
 		{
@@ -343,8 +368,19 @@ namespace
 
 		HostBuffer uniformBuffer;
 
-		if (!isEveryLayoutMade || !CreateSampler(text) ||
-			!CreateHostBuffer(handles, sizeof uniforms, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, uniformBuffer))
+		bool areResourcesMade = isEveryLayoutMade;
+
+		if (areResourcesMade)
+		{
+			areResourcesMade = CreateSampler(text);
+		}
+
+		if (areResourcesMade)
+		{
+			areResourcesMade = CreateHostBuffer(handles, sizeof uniforms, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, uniformBuffer);
+		}
+
+		if (!areResourcesMade)
 		{
 			DestroyHostBuffer(handles, uniformBuffer);
 
@@ -506,9 +542,32 @@ namespace editor
 		text.m_Handles = handles;
 		const ui::TextUniforms uniforms = ui::BuildTextUniforms(sheet, style);
 
-		const bool isBuilt = handles.m_Device != VK_NULL_HANDLE && UploadSheet(text, sheet) &&
-			CreateDescriptors(text, uniforms) && AllocateAndWriteSets(text) && CreatePipelineLayout(text) &&
-			CreatePipeline(text, colorFormat, rotation);
+		bool isBuilt = handles.m_Device != VK_NULL_HANDLE;
+
+		if (isBuilt)
+		{
+			isBuilt = UploadSheet(text, sheet);
+		}
+
+		if (isBuilt)
+		{
+			isBuilt = CreateDescriptors(text, uniforms);
+		}
+
+		if (isBuilt)
+		{
+			isBuilt = AllocateAndWriteSets(text);
+		}
+
+		if (isBuilt)
+		{
+			isBuilt = CreatePipelineLayout(text);
+		}
+
+		if (isBuilt)
+		{
+			isBuilt = CreatePipeline(text, colorFormat, rotation);
+		}
 
 		if (!isBuilt)
 		{

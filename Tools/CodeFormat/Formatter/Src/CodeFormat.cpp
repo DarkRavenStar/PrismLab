@@ -177,36 +177,69 @@ namespace codeformat
 				m_Position = toolscommon::ScanNumber(m_Position, m_End);
 			}
 
+			// Does a number start at m_Position, whose byte is `c`: a digit, or a `.` followed by a digit?
+			bool StartsNumber(unsigned char c) const
+			{
+				if (IsDigit(c))
+				{
+					return true;
+				}
+
+				if (c != '.' || m_Position + 1 >= m_End)
+				{
+					return false;
+				}
+
+				return IsDigit(static_cast<unsigned char>(m_Position[1]));
+			}
+
 			TokenType LexWord(const char* start)
 			{
-				while (m_Position < m_End &&
-					IsIdentifierCharacter(static_cast<unsigned char>(*m_Position)))
+				while (m_Position < m_End)
 				{
+					const bool isWordCharacter = IsIdentifierCharacter(static_cast<unsigned char>(*m_Position));
+
+					if (!isWordCharacter)
+					{
+						break;
+					}
+
 					++m_Position;
 				}
 
 				bool raw = false;
 				const std::size_t n = static_cast<std::size_t>(m_Position - start);
+				const char nextCharacter = m_Position < m_End ? *m_Position : '\0';
 
-				if (m_Position < m_End && *m_Position == '"' && IsStringPrefix(start, n, raw))
+				if (nextCharacter == '"')
 				{
-					if (raw)
-					{
-						SkipRawString();
-					}
-					else
-					{
-						SkipQuoted();
-					}
+					const bool isStringPrefix = IsStringPrefix(start, n, raw);
 
-					return TokenType::STRING;
+					if (isStringPrefix)
+					{
+						if (raw)
+						{
+							SkipRawString();
+						}
+						else
+						{
+							SkipQuoted();
+						}
+
+						return TokenType::STRING;
+					}
 				}
 
-				if (m_Position < m_End && *m_Position == '\'' && IsStringPrefix(start, n, raw) && !raw)
+				if (nextCharacter == '\'')
 				{
-					SkipQuoted();
+					const bool isCharacterPrefix = IsStringPrefix(start, n, raw);
 
-					return TokenType::CHARACTER;
+					if (isCharacterPrefix && !raw)
+					{
+						SkipQuoted();
+
+						return TokenType::CHARACTER;
+					}
 				}
 
 				return TokenType::IDENTIFIER;
@@ -276,8 +309,7 @@ namespace codeformat
 						SkipQuoted();
 						kind = TokenType::CHARACTER;
 					}
-					else if (IsDigit(c) ||
-							 (c == '.' && m_Position + 1 < m_End && IsDigit(static_cast<unsigned char>(m_Position[1]))))
+					else if (StartsNumber(c))
 					{
 						SkipNumber();
 						kind = TokenType::NUMBER;
@@ -320,7 +352,12 @@ namespace codeformat
 
 		while (lexer.LexNextToken())
 		{
-			if (stop != nullptr && stop(context, out, out.m_Count - 1))
+			if (stop == nullptr)
+			{
+				continue;
+			}
+
+			if (stop(context, out, out.m_Count - 1))
 			{
 				return true;
 			}
@@ -394,8 +431,9 @@ namespace codeformat
 					return false;
 				}
 
-				if (c == '>' &&
-					!(i > 0 && PunctuationAt(source, tokens, i - 1) == '-')) // not the '>' of `->`
+				const char previousPunctuation = (c == '>' && i > 0) ? PunctuationAt(source, tokens, i - 1) : '\0';
+
+				if (c == '>' && previousPunctuation != '-') // not the '>' of `->`
 				{
 					++depth;
 				}
@@ -403,14 +441,25 @@ namespace codeformat
 				{
 					u32 before = i;
 
-					while (before > 0 &&
-						   (IsCommentType(tokens.m_Types[before - 1]) ||
-						   	tokens.m_Types[before - 1] == TokenType::PREPROCESSOR))
+					while (before > 0)
 					{
+						const TokenType previousType = tokens.m_Types[before - 1];
+						const bool isComment = IsCommentType(previousType);
+
+						if (!isComment && previousType != TokenType::PREPROCESSOR)
+						{
+							break;
+						}
+
 						--before;
 					}
 
-					return before > 0 && PunctuationAt(source, tokens, before - 1) == ']';
+					if (before == 0)
+					{
+						return false;
+					}
+
+					return PunctuationAt(source, tokens, before - 1) == ']';
 				}
 			}
 
@@ -466,10 +515,19 @@ namespace codeformat
 				return StructureTable::BRACE_LIST;
 			}
 
-			if (IsBlockLeadKeyword(previousWord) ||
-				(previousPunctuation == '>' && EndsLambdaTemplateList(source, tokens, previousToken)))
+			if (IsBlockLeadKeyword(previousWord))
 			{
 				return StructureTable::BRACE_BLOCK;
+			}
+
+			if (previousPunctuation == '>')
+			{
+				const bool endsTemplateList = EndsLambdaTemplateList(source, tokens, previousToken);
+
+				if (endsTemplateList)
+				{
+					return StructureTable::BRACE_BLOCK;
+				}
 			}
 
 			if (statementState & FLAG_ENUM_KEYWORD)
@@ -477,7 +535,9 @@ namespace codeformat
 				return StructureTable::BRACE_ENUM;
 			}
 
-			if (!(statementState & FLAG_TYPE_KEYWORD) && (statementState & FLAG_PAREN_CLOSED) && previousWord.size() > 0 &&
+			const bool hasPreviousWord = previousWord.size() > 0;
+
+			if (!(statementState & FLAG_TYPE_KEYWORD) && (statementState & FLAG_PAREN_CLOSED) && hasPreviousWord &&
 				tokenBeforePrevious != INVALID_INDEX)
 			{
 				// `Foo() : m_A{ ... }, m_B{ ... }`: a member initializer, not the function body.
@@ -505,7 +565,9 @@ namespace codeformat
 				return FLAG_TYPE_KEYWORD;
 			}
 
-			if (word.size() == 4 && word == "enum")
+			const std::size_t wordLength = word.size();
+
+			if (wordLength == 4 && word == "enum")
 			{
 				return FLAG_TYPE_KEYWORD | FLAG_ENUM_KEYWORD;
 			}
@@ -527,8 +589,10 @@ namespace codeformat
 			const u32 depth = state >> DEPTH_SHIFT;
 			const char opener = c == ')' ? '(' : '[';
 
-			if (!work.m_BracketStack.empty() &&
-				PunctuationAt(source, tokens, work.m_BracketStack.back()) == opener)
+			const bool hasOpenBracket = !work.m_BracketStack.empty();
+			const char innermost = hasOpenBracket ? PunctuationAt(source, tokens, work.m_BracketStack.back()) : '\0';
+
+			if (hasOpenBracket && innermost == opener)
 			{
 				out.m_PartnerTokens[i] = work.m_BracketStack.back();
 				out.m_PartnerTokens[work.m_BracketStack.back()] = i;
@@ -582,8 +646,12 @@ namespace codeformat
 			u32& state
 		)
 		{
-			if (work.m_BracketStack.empty() ||
-				PunctuationAt(source, tokens, work.m_BracketStack.back()) != '{')
+			if (work.m_BracketStack.empty())
+			{
+				return;
+			}
+
+			if (PunctuationAt(source, tokens, work.m_BracketStack.back()) != '{')
 			{
 				return;
 			}
@@ -656,7 +724,9 @@ namespace codeformat
 		{
 			const TokenType kind = tokens.m_Types[i];
 
-			if (IsCommentType(kind) || kind == TokenType::PREPROCESSOR)
+			const bool isComment = IsCommentType(kind);
+
+			if (isComment || kind == TokenType::PREPROCESSOR)
 			{
 				continue;
 			}
@@ -927,7 +997,8 @@ namespace codeformat
 			edits.Clear();
 			const TokenRange scope = TokenRangeForLines(work.tokens, options);
 			// A range run asks the local query; only whole-file runs need the annotation arrays.
-			const bool local = !options.ranges.empty() && !options.forceFullAnnotate;
+			const bool hasRanges = !options.ranges.empty();
+			const bool local = hasRanges && !options.forceFullAnnotate;
 
 			if (!local)
 			{

@@ -63,9 +63,14 @@ namespace
 
 	bool AreMetricsFinite(const CacheHeader& header)
 	{
-		return std::isfinite(header.m_PixelsPerEm) && header.m_PixelsPerEm > 0.0f && std::isfinite(header.m_FieldRangePixels) &&
-			header.m_FieldRangePixels > 0.0f && std::isfinite(header.m_AscentEm) && std::isfinite(header.m_DescentEm) &&
-			std::isfinite(header.m_LineGapEm);
+		const bool isPixelsPerEmFinite = std::isfinite(header.m_PixelsPerEm);
+		const bool isFieldRangeFinite = std::isfinite(header.m_FieldRangePixels);
+		const bool isAscentFinite = std::isfinite(header.m_AscentEm);
+		const bool isDescentFinite = std::isfinite(header.m_DescentEm);
+		const bool isLineGapFinite = std::isfinite(header.m_LineGapEm);
+
+		return isPixelsPerEmFinite && header.m_PixelsPerEm > 0.0f && isFieldRangeFinite && header.m_FieldRangePixels > 0.0f &&
+			isAscentFinite && isDescentFinite && isLineGapFinite;
 	}
 
 	// Glyph cells inside the atlas, code points strictly increasing (BuildGlyphLookup and the binary search need that), finite metrics.
@@ -75,11 +80,16 @@ namespace
 		{
 			const ui::GlyphRecord& glyph = glyphs[i];
 
+			const bool isAdvanceFinite = std::isfinite(glyph.m_AdvanceEm);
+			const bool isLeftFinite = std::isfinite(glyph.m_LeftEm);
+			const bool isBottomFinite = std::isfinite(glyph.m_BottomEm);
+			const bool isRightFinite = std::isfinite(glyph.m_RightEm);
+			const bool isTopFinite = std::isfinite(glyph.m_TopEm);
+
 			if ((i > 0 && glyph.m_Codepoint <= glyphs[i - 1].m_Codepoint) ||
 				static_cast<u32>(glyph.m_AtlasX) + glyph.m_AtlasWidth > width ||
-				static_cast<u32>(glyph.m_AtlasY) + glyph.m_AtlasHeight > height || !std::isfinite(glyph.m_AdvanceEm) ||
-				!std::isfinite(glyph.m_LeftEm) || !std::isfinite(glyph.m_BottomEm) || !std::isfinite(glyph.m_RightEm) ||
-				!std::isfinite(glyph.m_TopEm))
+				static_cast<u32>(glyph.m_AtlasY) + glyph.m_AtlasHeight > height || !isAdvanceFinite || !isLeftFinite ||
+				!isBottomFinite || !isRightFinite || !isTopFinite)
 			{
 				return false;
 			}
@@ -98,17 +108,19 @@ namespace
 				return false;
 			}
 
-			if (i > 0)
+			if (i == 0)
 			{
-				const ui::KerningPair& before = kerning[i - 1];
-				const ui::KerningPair& pair = kerning[i];
+				continue;
+			}
 
-				if (pair.m_LeftCodepoint < before.m_LeftCodepoint ||
-					(pair.m_LeftCodepoint == before.m_LeftCodepoint &&
-						pair.m_RightCodepoint <= before.m_RightCodepoint))
-				{
-					return false;
-				}
+			const ui::KerningPair& before = kerning[i - 1];
+			const ui::KerningPair& pair = kerning[i];
+
+			if (pair.m_LeftCodepoint < before.m_LeftCodepoint ||
+				(pair.m_LeftCodepoint == before.m_LeftCodepoint &&
+					pair.m_RightCodepoint <= before.m_RightCodepoint))
+			{
+				return false;
 			}
 		}
 
@@ -152,10 +164,11 @@ namespace ui
 		std::string path = directory;
 
 		// Only Windows treats a backslash as a separator; on POSIX it is a valid file-name character.
+		const char lastCharacter = path.back();
 #ifdef _WIN32
-		const bool isSeparator = path.back() == '/' || path.back() == '\\';
+		const bool isSeparator = lastCharacter == '/' || lastCharacter == '\\';
 #else
-		const bool isSeparator = path.back() == '/';
+		const bool isSeparator = lastCharacter == '/';
 #endif
 
 		if (!isSeparator)
@@ -219,9 +232,11 @@ namespace ui
 		CacheHeader header;
 		std::memcpy(&header, file.data(), sizeof header);
 
+		const bool areMetricsFinite = AreMetricsFinite(header);
+
 		if (header.m_Magic != ATLAS_CACHE_MAGIC || header.m_FormatVersion != ATLAS_CACHE_FORMAT_VERSION ||
 			header.m_Key != key || header.m_Reserved != 0 || header.m_Width == 0 || header.m_Height == 0 ||
-			header.m_Width > MAXIMUM_ATLAS_SIDE || header.m_Height > MAXIMUM_ATLAS_SIDE || !AreMetricsFinite(header))
+			header.m_Width > MAXIMUM_ATLAS_SIDE || header.m_Height > MAXIMUM_ATLAS_SIDE || !areMetricsFinite)
 		{
 			return false;
 		}
@@ -327,7 +342,10 @@ namespace ui
 
 	bool SaveMSDFAtlasCache(const std::string& path, u64 key, const ui::MSDFAtlas& atlas)
 	{
-		if (path.empty() || atlas.m_Pixels.empty())
+		const bool isPathEmpty = path.empty();
+		const bool arePixelsEmpty = atlas.m_Pixels.empty();
+
+		if (isPathEmpty || arePixelsEmpty)
 		{
 			return false;
 		}
@@ -357,7 +375,9 @@ namespace ui
 
 		const std::string path = MakeMSDFAtlasCachePath(cacheDirectory, slot);
 
-		if (path.empty() || fontData == nullptr || fontSize == 0)
+		const bool isPathEmpty = path.empty();
+
+		if (isPathEmpty || fontData == nullptr || fontSize == 0)
 		{
 			return BuildMSDFAtlas(fontData, fontSize, settings, jobs, atlas, allocator);
 		}

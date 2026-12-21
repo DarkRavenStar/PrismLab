@@ -67,7 +67,8 @@ namespace render
 
 	f32 InverseFarDistance(f32 farDistance)
 	{
-		const bool isUsable = farDistance > 0.0f && std::isfinite(farDistance);
+		const bool isFinite = std::isfinite(farDistance);
+		const bool isUsable = farDistance > 0.0f && isFinite;
 
 		return isUsable ? 1.0f / farDistance : 0.0f;
 	}
@@ -240,12 +241,6 @@ namespace render
 	// Why not std::sort: O(n) with sequential writes, and stability keeps equal keys in row order, so the output is deterministic.
 	// A pass whose digit is the same for every key is skipped (typical for the high bits: one pass kind, a few pipelines).
 	// `scratch` is the ping-pong buffer, owned by the caller (FrameScratch) so a frame allocates nothing once warm.
-	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch)
-	{
-		std::vector<u32> histogram;
-		SortDrawItems(items, scratch, histogram);
-	}
-
 	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram)
 	{
 		PROFILE_ZONE("render::SortDrawItems");
@@ -348,26 +343,31 @@ namespace render
 				flushRun();
 			}
 
-			if (runCount == 0)
+			if (runCount != 0)
 			{
-				runGroup = group;
-				const u32 itemPipeline = SortKeyPipeline(item.m_Key);
-				const u32 itemMesh = EncodeMeshLOD(SortKeyMesh(item.m_Key), SortKeyLOD(item.m_Key));
+				++runCount;
+				stream.m_InstanceRows.push_back(item.m_InstanceRow);
 
-				if (itemPipeline != pipeline)
-				{
-					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline));
+				continue;
+			}
 
-					pipeline = itemPipeline;
-					++stream.m_PipelineChanges;
-				}
+			runGroup = group;
+			const u32 itemPipeline = SortKeyPipeline(item.m_Key);
+			const u32 itemMesh = EncodeMeshLOD(SortKeyMesh(item.m_Key), SortKeyLOD(item.m_Key));
 
-				if (itemMesh != mesh)
-				{
-					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_MESH, itemMesh));
-					mesh = itemMesh;
-					++stream.m_MeshChanges;
-				}
+			if (itemPipeline != pipeline)
+			{
+				stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline));
+
+				pipeline = itemPipeline;
+				++stream.m_PipelineChanges;
+			}
+
+			if (itemMesh != mesh)
+			{
+				stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_MESH, itemMesh));
+				mesh = itemMesh;
+				++stream.m_MeshChanges;
 			}
 
 			++runCount;

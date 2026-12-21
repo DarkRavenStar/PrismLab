@@ -12,85 +12,134 @@
 namespace
 {
 
-	// Pool slots whose contents must exist in memory this frame: loaded, stored, sampled or read back. The others are transient.
+	// Marks the pool slot of `texture` as needing memory (an invalid or unknown handle marks nothing).
+	void MarkSlotNeedingMemory(
+		const render::FrameGraph& graph,
+		size_t slotCount,
+		std::vector<u8>& needsMemory,
+		render::FrameGraphTexture texture
+	)
+	{
+		const bool isValidTexture = render::IsValid(texture);
+		const bool isKnownTexture = texture.m_Index < graph.m_Textures.size();
+
+		if (!isValidTexture || !isKnownTexture)
+		{
+			return;
+		}
+
+		const i32 slot = graph.m_Textures[texture.m_Index].m_PoolSlot;
+
+		if (slot >= 0 && static_cast<size_t>(slot) < slotCount)
+		{
+			needsMemory[static_cast<size_t>(slot)] = 1;
+		}
+	}
+
+	void MarkTextureRows(
+		const render::FrameGraph& graph,
+		size_t slotCount,
+		std::vector<u8>& needsMemory,
+		std::span<const render::FrameGraphTexture> textures
+	)
+	{
+		for (const render::FrameGraphTexture texture : textures)
+		{
+			MarkSlotNeedingMemory(graph, slotCount, needsMemory, texture);
+		}
+	}
+
+	// The textures a declared pass samples, reads from or writes as storage.
+	void MarkPassTextures(
+		const render::FrameGraph& graph,
+		size_t slotCount,
+		std::vector<u8>& needsMemory,
+		const render::FrameGraphPassRecord& pass
+	)
+	{
+		MarkTextureRows(graph, slotCount, needsMemory, render::GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures));
+
+		MarkTextureRows
+		(
+			graph,
+			slotCount,
+			needsMemory,
+			render::GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures)
+		);
+
+		MarkTextureRows
+		(
+			graph,
+			slotCount,
+			needsMemory,
+			render::GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures)
+		);
+	}
+
+	// The textures a compiled pass reads back, samples, or loads, stores or resolves as attachments.
+	void MarkGroupTextures(
+		const render::FrameGraph& graph,
+		size_t slotCount,
+		std::vector<u8>& needsMemory,
+		const render::FrameGraphCompiledPass& group
+	)
+	{
+		MarkSlotNeedingMemory(graph, slotCount, needsMemory, group.m_ReadbackSource);
+
+		MarkTextureRows
+		(
+			graph,
+			slotCount,
+			needsMemory,
+			render::GetRows(graph.m_CompiledSampledTextures, group.m_SampledTextures)
+		);
+
+		for (const render::FrameGraphAttachmentPlan& attachment :
+			 render::GetRows(graph.m_CompiledColorAttachments, group.m_ColorAttachments))
+		{
+			if (attachment.m_LoadOp == render::LoadOp::LOAD ||
+				attachment.m_StoreOp == render::StoreOp::STORE)
+			{
+				MarkSlotNeedingMemory(graph, slotCount, needsMemory, attachment.m_Texture);
+			}
+
+			// the resolve writes it to memory (an invalid handle marks nothing)
+			MarkSlotNeedingMemory(graph, slotCount, needsMemory, attachment.m_ResolveTarget);
+		}
+
+		if (group.m_HasDepth &&
+			(group.m_DepthAttachment.m_LoadOp == render::LoadOp::LOAD ||
+			 group.m_DepthAttachment.m_StoreOp == render::StoreOp::STORE))
+		{
+			MarkSlotNeedingMemory(graph, slotCount, needsMemory, group.m_DepthAttachment.m_Texture);
+		}
+
+		if (group.m_HasDepth)
+		{
+			// the depth resolve writes it to memory (invalid: nothing)
+			MarkSlotNeedingMemory(graph, slotCount, needsMemory, group.m_DepthAttachment.m_ResolveTarget);
+		}
+	}
+
+	// Pool slots whose contents must exist in memory this frame: loaded, stored, sampled or read back; the rest are transient.
 	void FindSlotsNeedingMemory(const render::FrameGraph& graph, size_t slotCount, std::vector<u8>& needsMemory)
 	{
 		needsMemory.assign(slotCount, 0);
-		const auto mark = [&](render::FrameGraphTexture texture)
-		{
-			if (!render::IsValid(texture) || texture.m_Index >= graph.m_Textures.size())
-			{
-				return;
-			}
-
-			const i32 slot = graph.m_Textures[texture.m_Index].m_PoolSlot;
-
-			if (slot >= 0 && static_cast<size_t>(slot) < slotCount)
-			{
-				needsMemory[static_cast<size_t>(slot)] = 1;
-			}
-		};
 
 		for (const render::FrameGraphCompiledPass& group : graph.m_CompiledPasses)
 		{
 			for (const u32 passIndex : render::GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses))
 			{
-				const render::FrameGraphPassRecord& pass = graph.m_Passes[passIndex];
-
-				for (const render::FrameGraphTexture texture :
-					 render::GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
-				{
-					mark(texture);
-				}
-
-				for (const render::FrameGraphTexture texture :
-					 render::GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures))
-				{
-					mark(texture);
-				}
-
-				for (const render::FrameGraphTexture texture :
-					 render::GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures))
-				{
-					mark(texture);
-				}
+				MarkPassTextures(graph, slotCount, needsMemory, graph.m_Passes[passIndex]);
 			}
 
-			mark(group.m_ReadbackSource);
-
-			for (const render::FrameGraphTexture texture :
-				 render::GetRows(graph.m_CompiledSampledTextures, group.m_SampledTextures))
-			{
-				mark(texture);
-			}
-
-			for (const render::FrameGraphAttachmentPlan& attachment :
-				 render::GetRows(graph.m_CompiledColorAttachments, group.m_ColorAttachments))
-			{
-				if (attachment.m_LoadOp == render::LoadOp::LOAD ||
-					attachment.m_StoreOp == render::StoreOp::STORE)
-				{
-					mark(attachment.m_Texture);
-				}
-
-				mark(attachment.m_ResolveTarget); // the resolve writes it to memory (an invalid handle marks nothing)
-			}
-
-			if (group.m_HasDepth &&
-				(group.m_DepthAttachment.m_LoadOp == render::LoadOp::LOAD ||
-				 group.m_DepthAttachment.m_StoreOp == render::StoreOp::STORE))
-			{
-				mark(group.m_DepthAttachment.m_Texture);
-			}
-
-			if (group.m_HasDepth)
-			{
-				mark(group.m_DepthAttachment.m_ResolveTarget); // the depth resolve writes it to memory (invalid: nothing)
-			}
+			MarkGroupTextures(graph, slotCount, needsMemory, group);
 		}
 	}
 
 	constexpr u64 NOT_IN_BLOCK = ~0ull;
+	// an aliasing block is reused while it is at most this many times what the frame's plan needs
+	constexpr u64 BLOCK_REUSE_MAXIMUM_RATIO = 2;
 
 	// Whether a pool texture made for `have` serves a slot that now wants `want` (names do not count).
 	bool IsSameSlotTexture(const render::FrameGraphTextureDesc& have, const render::FrameGraphTextureDesc& want)
@@ -117,27 +166,6 @@ namespace
 			: render::TextureHandle{};
 	}
 
-	// Destroys the textures of the slots [0, slotCount) that were placed in the aliasing block (offset != NOT_IN_BLOCK).
-	void DestroyPlacedTextures(
-		render::Device& device,
-		render::FrameGraphGPUPool& gpuPool,
-		const std::vector<u64>& offsets,
-		size_t slotCount
-	)
-	{
-		for (size_t slotIndex = 0; slotIndex < slotCount; ++slotIndex)
-		{
-			if (offsets[slotIndex] == NOT_IN_BLOCK)
-			{
-				continue;
-			}
-
-			render::DestroyTexture(device, gpuPool.m_Textures[slotIndex]);
-			gpuPool.m_Textures[slotIndex] = {};
-			gpuPool.m_Descs[slotIndex] = {};
-		}
-	}
-
 	// Sizes the texture of every pool slot that takes real memory this frame into the scratch (bytes, alignments, descs).
 	// Returns the memory types all of them can live in.
 	u32 MeasureSlots(
@@ -161,9 +189,8 @@ namespace
 		for (size_t slotIndex = 0; slotIndex < slotCount; ++slotIndex)
 		{
 			const render::FrameGraphPoolSlot& slot = pool.m_Slots[slotIndex];
-			const bool isLazy =
-				needsMemory[slotIndex] == 0 &&
-				render::HasTier(device.m_Capabilities, render::DEVICE_TIER_TRANSIENT);
+			const bool hasTransientTier = render::HasTier(device.m_Capabilities, render::DEVICE_TIER_TRANSIENT);
+			const bool isLazy = needsMemory[slotIndex] == 0 && hasTransientTier;
 
 			if (!slot.m_IsAlive || slot.m_UseCountThisFrame == 0 || isLazy)
 			{
@@ -192,20 +219,23 @@ namespace
 		const std::vector<u64>& offsets
 	)
 	{
-		bool isSame = offsets == gpuPool.m_BlockOffsets && gpuPool.m_Block.m_Size >= plan.m_TotalBytes;
+		const bool hasEnoughOffsets = gpuPool.m_BlockOffsets.size() >= offsets.size();
+		const bool isBlockBigEnough = gpuPool.m_Block.m_Size >= plan.m_TotalBytes;
+		bool isSame = hasEnoughOffsets && isBlockBigEnough;
 
 		for (size_t slotIndex = 0; slotIndex < offsets.size() && isSame; ++slotIndex)
 		{
 			const render::FrameGraphTextureDesc& have = gpuPool.m_Descs[slotIndex];
 			const render::FrameGraphTextureDesc& want = pool.m_Slots[slotIndex].m_Desc;
-			isSame = offsets[slotIndex] == NOT_IN_BLOCK || IsSameSlotTexture(have, want);
+			isSame = offsets[slotIndex] == NOT_IN_BLOCK ||
+				(offsets[slotIndex] == gpuPool.m_BlockOffsets[slotIndex] && IsSameSlotTexture(have, want) &&
+				 !core::IsNullHandle(gpuPool.m_Textures[slotIndex]));
 		}
 
 		return isSame;
 	}
 
-	// Creates the aliased texture of every slot placed in the new block. False when one fails, with the block and the
-	// textures already made destroyed again.
+	// Replaces only textures whose placement or description changed; unused slots keep their textures for later frames.
 	bool CreatePlacedTextures(
 		const render::FrameGraphPool& pool,
 		render::FrameGraphGPUPool& gpuPool,
@@ -221,6 +251,17 @@ namespace
 				continue;
 			}
 
+			const bool isSameTexture = IsSameSlotTexture(gpuPool.m_Descs[slotIndex], pool.m_Slots[slotIndex].m_Desc);
+			const bool hasTexture = !core::IsNullHandle(gpuPool.m_Textures[slotIndex]);
+
+			if (gpuPool.m_BlockOffsets[slotIndex] == offsets[slotIndex] && isSameTexture && hasTexture)
+			{
+				continue;
+			}
+
+			render::DestroyTexture(device, gpuPool.m_Textures[slotIndex]);
+			gpuPool.m_Textures[slotIndex] = {};
+			gpuPool.m_BlockOffsets[slotIndex] = NOT_IN_BLOCK;
 			gpuPool.m_DebugNames[slotIndex] = std::string("FrameGraphAliased") + std::to_string(slotIndex);
 
 			descs[slotIndex].m_DebugName = gpuPool.m_DebugNames[slotIndex].c_str();
@@ -229,23 +270,43 @@ namespace
 
 			if (core::IsNullHandle(gpuPool.m_Textures[slotIndex]))
 			{
-				// Roll back textures already placed in this block so no slot keeps a handle into a destroyed block.
-				DestroyPlacedTextures(device, gpuPool, offsets, slotIndex);
-
-				render::DestroyAliasingBlock(device, gpuPool.m_Block);
-
 				return false;
 			}
 
 			gpuPool.m_Descs[slotIndex] = pool.m_Slots[slotIndex].m_Desc;
 			gpuPool.m_IsTransient[slotIndex] = 0;
+			gpuPool.m_BlockOffsets[slotIndex] = offsets[slotIndex];
 		}
 
 		return true;
 	}
 
+	// Whether the current aliasing block can hold the plan. A block far larger than the plan needs is rebuilt, so a window
+	// made smaller gives its memory back.
+	bool CanReusePlacedBlock(
+		const render::Device& device,
+		const render::FrameGraphGPUPool& gpuPool,
+		const render::FrameGraphAliasingPlan& plan,
+		u32 memoryTypeBits
+	)
+	{
+		if (plan.m_TotalBytes == 0)
+		{
+			return true;
+		}
+
+		const bool isOversized = gpuPool.m_Block.m_Size / BLOCK_REUSE_MAXIMUM_RATIO > plan.m_TotalBytes;
+
+		if (isOversized)
+		{
+			return false;
+		}
+
+		return render::CanReuseAliasingBlock(device, gpuPool.m_Block, plan.m_TotalBytes, memoryTypeBits);
+	}
+
 	// Places every pool slot that needs memory this frame in one aliasing block (PlanAliasing). The textures and the block are
-	// rebuilt only when the placement changes (a new slot, another size); a steady frame reuses them.
+	// rebuilt only when the block no longer fits; within a compatible block only changed slots are replaced.
 	bool PlaceAliasedSlots(
 		const render::FrameGraph& graph,
 		render::FrameGraphPool& pool,
@@ -269,15 +330,25 @@ namespace
 
 		if (IsPlacementUnchanged(pool, gpuPool, plan, offsets))
 		{
+			gpuPool.m_UnaliasedBytes = plan.m_UnaliasedBytes;
+
 			return true;
+		}
+
+		if (CanReusePlacedBlock(device, gpuPool, plan, memoryTypeBits))
+		{
+			gpuPool.m_BlockOffsets.resize(slotCount, NOT_IN_BLOCK);
+			gpuPool.m_AliasedBytes = plan.m_TotalBytes;
+			gpuPool.m_UnaliasedBytes = plan.m_UnaliasedBytes;
+
+			return CreatePlacedTextures(pool, gpuPool, device, offsets, scratch.m_SlotDescs);
 		}
 
 		// Rebuild: drop the textures placed in the old block and every texture of a slot that moves into the new one.
 		for (size_t slotIndex = 0; slotIndex < slotCount; ++slotIndex)
 		{
-			const bool wasPlaced =
-				slotIndex < gpuPool.m_BlockOffsets.size() &&
-				gpuPool.m_BlockOffsets[slotIndex] != NOT_IN_BLOCK;
+			const bool isInBlockRange = slotIndex < gpuPool.m_BlockOffsets.size();
+			const bool wasPlaced = isInBlockRange && gpuPool.m_BlockOffsets[slotIndex] != NOT_IN_BLOCK;
 
 			if (wasPlaced || offsets[slotIndex] != NOT_IN_BLOCK)
 			{
@@ -291,11 +362,6 @@ namespace
 		gpuPool.m_BlockOffsets.assign(slotCount, NOT_IN_BLOCK);
 		gpuPool.m_AliasedBytes = 0;
 		gpuPool.m_UnaliasedBytes = 0;
-
-		if (plan.m_TotalBytes == 0)
-		{
-			return true;
-		}
 
 		u64 blockAlignment = 1;
 
@@ -313,10 +379,11 @@ namespace
 
 		if (!CreatePlacedTextures(pool, gpuPool, device, offsets, scratch.m_SlotDescs))
 		{
+			gpuPool.m_AliasedBytes = gpuPool.m_Block.m_Size;
+
 			return false;
 		}
 
-		gpuPool.m_BlockOffsets = offsets;
 		gpuPool.m_AliasedBytes = plan.m_TotalBytes;
 		gpuPool.m_UnaliasedBytes = plan.m_UnaliasedBytes;
 
@@ -452,7 +519,14 @@ namespace render
 
 	render::TextureHandle ResolveGraphTexture(const render::FrameGraphPassContext& context, render::FrameGraphTexture texture)
 	{
-		if (context.m_Graph == nullptr || context.m_GpuPool == nullptr || texture.m_Index >= context.m_Graph->m_Textures.size())
+		if (context.m_Graph == nullptr || context.m_GpuPool == nullptr)
+		{
+			return {};
+		}
+
+		const size_t textureCount = context.m_Graph->m_Textures.size();
+
+		if (texture.m_Index >= textureCount)
 		{
 			return {};
 		}
@@ -462,7 +536,14 @@ namespace render
 
 	BufferHandle ResolveGraphBuffer(const render::FrameGraphPassContext& context, FrameGraphBuffer buffer)
 	{
-		if (context.m_Graph == nullptr || buffer.m_Index >= context.m_Graph->m_Buffers.size())
+		if (context.m_Graph == nullptr)
+		{
+			return {};
+		}
+
+		const size_t bufferCount = context.m_Graph->m_Buffers.size();
+
+		if (buffer.m_Index >= bufferCount)
 		{
 			return {};
 		}
@@ -479,6 +560,10 @@ namespace render
 		const std::vector<u8>& needsMemory
 	)
 	{
+		const bool hasAliasing = render::HasTier(device.m_Capabilities, DEVICE_TIER_ALIASING);
+		const bool isVulkan = device.m_Backend == DeviceBackend::VULKAN;
+		const std::vector<u64>& slotOffsets = gpuPool.m_Scratch.m_SlotOffsets;
+
 		for (size_t slotIndex = 0; slotIndex < pool.m_Slots.size(); ++slotIndex)
 		{
 			const render::FrameGraphPoolSlot& slot = pool.m_Slots[slotIndex];
@@ -488,8 +573,10 @@ namespace render
 				continue;
 			}
 
-			if (slotIndex < gpuPool.m_BlockOffsets.size() &&
-				gpuPool.m_BlockOffsets[slotIndex] != NOT_IN_BLOCK)
+			const bool hasSlotOffset = slotIndex < slotOffsets.size();
+			const bool isPlaced = hasAliasing && isVulkan && hasSlotOffset && slotOffsets[slotIndex] != NOT_IN_BLOCK;
+
+			if (isPlaced)
 			{
 				continue; // placed in the aliasing block
 			}
@@ -497,24 +584,35 @@ namespace render
 			const render::FrameGraphTextureDesc& want = slot.m_Desc;
 			const render::FrameGraphTextureDesc& have = gpuPool.m_Descs[slotIndex];
 			const u8 isTransient = needsMemory[slotIndex] == 0 ? 1 : 0;
-			const bool matches = !core::IsNullHandle(gpuPool.m_Textures[slotIndex]) && IsSameSlotTexture(have, want) &&
-				gpuPool.m_IsTransient[slotIndex] == isTransient;
+			const bool isInBlockRange = slotIndex < gpuPool.m_BlockOffsets.size();
+			const bool wasPlaced = isInBlockRange && gpuPool.m_BlockOffsets[slotIndex] != NOT_IN_BLOCK;
+			const bool hasTexture = !core::IsNullHandle(gpuPool.m_Textures[slotIndex]);
+			const bool isSameTexture = IsSameSlotTexture(have, want);
+			const bool isSameTransience = gpuPool.m_IsTransient[slotIndex] == isTransient;
+			const bool matches = !wasPlaced && hasTexture && isSameTexture && isSameTransience;
 
-			if (!matches)
+			if (matches)
 			{
-				render::DestroyTexture(device, gpuPool.m_Textures[slotIndex]);
-				gpuPool.m_DebugNames[slotIndex] = std::string("FrameGraphPool") + std::to_string(slotIndex);
+				continue;
+			}
 
-				gpuPool.m_Textures[slotIndex] =
-					CreateTexture(device, MakeSlotTextureDesc(gpuPool.m_DebugNames[slotIndex].c_str(), want, isTransient != 0));
+			if (isInBlockRange)
+			{
+				gpuPool.m_BlockOffsets[slotIndex] = NOT_IN_BLOCK;
+			}
 
-				gpuPool.m_Descs[slotIndex] = want;
-				gpuPool.m_IsTransient[slotIndex] = isTransient;
+			render::DestroyTexture(device, gpuPool.m_Textures[slotIndex]);
+			gpuPool.m_DebugNames[slotIndex] = std::string("FrameGraphPool") + std::to_string(slotIndex);
 
-				if (core::IsNullHandle(gpuPool.m_Textures[slotIndex]))
-				{
-					return false;
-				}
+			gpuPool.m_Textures[slotIndex] =
+				CreateTexture(device, MakeSlotTextureDesc(gpuPool.m_DebugNames[slotIndex].c_str(), want, isTransient != 0));
+
+			gpuPool.m_Descs[slotIndex] = want;
+			gpuPool.m_IsTransient[slotIndex] = isTransient;
+
+			if (core::IsNullHandle(gpuPool.m_Textures[slotIndex]))
+			{
+				return false;
 			}
 		}
 
@@ -522,24 +620,26 @@ namespace render
 	}
 
 	// A compiled pass with no render pass (copy, compute, transfer): runs the callbacks, which record their own work.
-	static void RecordNonRenderGroup(
+	static bool RecordNonRenderGroup(
 		const render::FrameGraph& graph,
 		const render::FrameGraphGPUPool& gpuPool,
 		const render::FrameGraphCompiledPass& group,
+		Device& device,
 		FrameGraphExecuteResult& result
 	)
 	{
+		bool isRecorded = true;
+
 		if (group.m_Type == FrameGraphPassType::COPY)
 		{
-			// The copies are recorded by EndFrame (QueueFrameGraphReadbacks queues them all); the callback runs here.
-			// KNOWN LIMIT: a readback therefore captures the texture as it is at the END of the frame, not as it was
-			// at this copy pass. Two readbacks of one texture that is rewritten between them (clear red, read back,
-			// clear blue, read back) both see the final contents. A faithful readback needs a staging copy recorded
-			// here, in pass order, and Device has no mid-frame copy-to-staging-buffer call: QueueTextureReadback only
-			// queues work for EndFrame, on both backends. Adding one is a Device / backend API change (a recorded
-			// texture-to-buffer copy with its own barriers and buffer lifetime), not done in this function.
 			result.m_ReadbackTexture = FindGPUTexture(graph, gpuPool, group.m_ReadbackSource);
-			result.m_ReadbackTextures.push_back(result.m_ReadbackTexture);
+			const u32 request = RecordTextureReadback(device, result.m_ReadbackTexture);
+			isRecorded = request != INVALID_TEXTURE_READBACK;
+
+			if (isRecorded)
+			{
+				result.m_ReadbackRequests.push_back(request);
+			}
 		}
 
 		// No render pass: the callback records its own compute passes (BeginComputePass) or copies, in declaration order.
@@ -547,6 +647,8 @@ namespace render
 		{
 			RunPassExecute(graph, gpuPool, passIndex);
 		}
+
+		return isRecorded;
 	}
 
 	// The render pass description of a compiled pass: its attachments resolved to this frame's textures.
@@ -621,7 +723,7 @@ namespace render
 		else
 		{
 			std::vector<render::FrameGraphTransition>& prefixExits = gpuPool.m_Scratch.m_PrefixExitTransitions;
-			PlanPrefixExitTransitions(graph, recordedTransitionGroupCount, prefixExits);
+			PlanPrefixExitTransitions(graph, recordedTransitionGroupCount, gpuPool.m_Scratch.m_AliasingScratch, prefixExits);
 			transitionScratch.clear();
 
 			for (const render::FrameGraphTransition& transition : prefixExits)
@@ -644,6 +746,78 @@ namespace render
 		gpuPool.m_IsTransient.resize(pool.m_Slots.size(), 0);
 	}
 
+	// Records the planned entry transitions of compiled pass `groupIndex`, with the aliasing barrier due before it (the cursor
+	// moves past it).
+	static void RecordGroupEntryTransitions(
+		const render::FrameGraph& graph,
+		render::FrameGraphGPUPool& gpuPool,
+		render::Device& device,
+		u32 groupIndex,
+		size_t& aliasBarrierCursor
+	)
+	{
+		const render::FrameGraphCompiledPass& group = graph.m_CompiledPasses[groupIndex];
+		std::vector<render::ResourceTransition>& transitionScratch = gpuPool.m_Scratch.m_Transitions;
+		const std::vector<render::FrameGraphAliasBarrier>& aliasBarriers = gpuPool.m_Scratch.m_AliasBarriers;
+		const render::FrameGraphAliasBarrier* aliasBarrier = nullptr;
+		const bool hasPendingAliasBarrier = aliasBarrierCursor < aliasBarriers.size();
+
+		if (hasPendingAliasBarrier && aliasBarriers[aliasBarrierCursor].m_CompiledPass == groupIndex)
+		{
+			aliasBarrier = &aliasBarriers[aliasBarrierCursor++];
+		}
+
+		RecordPlannedTransitions
+		(
+			graph,
+			gpuPool,
+			device,
+			group.m_FirstTransition,
+			group.m_TransitionCount,
+			transitionScratch,
+			aliasBarrier
+		);
+	}
+
+	// Records one compiled pass: the callbacks of a pass with no render pass, or its render pass with the callbacks inside it.
+	static bool RecordCompiledGroup(
+		const render::FrameGraph& graph,
+		const render::FrameGraphGPUPool& gpuPool,
+		const render::FrameGraphCompiledPass& group,
+		Device& device,
+		FrameGraphExecuteResult& result
+	)
+	{
+		const bool isNonRenderGroup = group.m_Type == FrameGraphPassType::COPY ||
+			group.m_Type == FrameGraphPassType::COMPUTE ||
+			group.m_Type == FrameGraphPassType::TRANSFER;
+
+		if (isNonRenderGroup)
+		{
+			return RecordNonRenderGroup(graph, gpuPool, group, device, result);
+		}
+
+		const std::span<const u32> declaredPasses = render::GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses);
+
+		const RenderPassDesc passDesc = MakeGroupPassDesc(graph, gpuPool, group);
+
+		if (!BeginRenderPass(device, passDesc))
+		{
+			CORE_LOG_ERROR("render: frame graph render pass failed");
+
+			return false;
+		}
+
+		for (const u32 passIndex : declaredPasses)
+		{
+			RunPassExecute(graph, gpuPool, passIndex);
+		}
+
+		EndRenderPass(device);
+
+		return true;
+	}
+
 	// Records all compiled passes in plan order; returns true if every pass succeeded, and writes how many
 	// groups had their planned entry transitions recorded into `recordedTransitionGroupCount`.
 	static bool RecordCompiledPasses(
@@ -655,8 +829,6 @@ namespace render
 		u32& recordedTransitionGroupCount
 	)
 	{
-		std::vector<render::ResourceTransition>& transitionScratch = gpuPool.m_Scratch.m_Transitions;
-		const std::vector<render::FrameGraphAliasBarrier>& aliasBarriers = gpuPool.m_Scratch.m_AliasBarriers;
 		size_t aliasBarrierCursor = 0;
 
 		for (u32 groupIndex = 0; groupIndex < graph.m_CompiledPasses.size(); ++groupIndex)
@@ -665,54 +837,15 @@ namespace render
 
 			if (isPlanned)
 			{
-				const render::FrameGraphAliasBarrier* aliasBarrier = nullptr;
-
-				if (aliasBarrierCursor < aliasBarriers.size() &&
-					aliasBarriers[aliasBarrierCursor].m_CompiledPass == groupIndex)
-				{
-					aliasBarrier = &aliasBarriers[aliasBarrierCursor++];
-				}
-
-				RecordPlannedTransitions
-				(
-					graph,
-					gpuPool,
-					device,
-					group.m_FirstTransition,
-					group.m_TransitionCount,
-					transitionScratch,
-					aliasBarrier
-				);
+				RecordGroupEntryTransitions(graph, gpuPool, device, groupIndex, aliasBarrierCursor);
 
 				recordedTransitionGroupCount = groupIndex + 1;
 			}
 
-			if (group.m_Type == FrameGraphPassType::COPY ||
-				group.m_Type == FrameGraphPassType::COMPUTE ||
-				group.m_Type == FrameGraphPassType::TRANSFER)
+			if (!RecordCompiledGroup(graph, gpuPool, group, device, result))
 			{
-				RecordNonRenderGroup(graph, gpuPool, group, result);
-
-				continue;
-			}
-
-			const std::span<const u32> declaredPasses = render::GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses);
-
-			const RenderPassDesc passDesc = MakeGroupPassDesc(graph, gpuPool, group);
-
-			if (!BeginRenderPass(device, passDesc))
-			{
-				CORE_LOG_ERROR("render: frame graph render pass failed");
-
 				return false;
 			}
-
-			for (const u32 passIndex : declaredPasses)
-			{
-				RunPassExecute(graph, gpuPool, passIndex);
-			}
-
-			EndRenderPass(device);
 		}
 
 		return true;
@@ -741,8 +874,10 @@ namespace render
 		std::vector<u8>& needsMemory = gpuPool.m_Scratch.m_NeedsMemory;
 		FindSlotsNeedingMemory(graph, pool.m_Slots.size(), needsMemory);
 
-		if (render::HasTier(device.m_Capabilities, DEVICE_TIER_ALIASING) &&
-			device.m_Backend == DeviceBackend::VULKAN)
+		const bool hasAliasing = render::HasTier(device.m_Capabilities, DEVICE_TIER_ALIASING);
+		const bool isVulkan = device.m_Backend == DeviceBackend::VULKAN;
+
+		if (hasAliasing && isVulkan)
 		{
 			if (!PlaceAliasedSlots(graph, pool, gpuPool, device, needsMemory))
 			{
@@ -799,13 +934,36 @@ namespace render
 	)
 	{
 		// Resized before any pointer is handed out: a later resize would move the rows the device writes into.
-		pixels.resize(result.m_ReadbackTextures.size());
+		pixels.resize(result.m_ReadbackRequests.size());
 
-		for (size_t i = 0; i < result.m_ReadbackTextures.size(); ++i)
+		for (size_t i = 0; i < result.m_ReadbackRequests.size(); ++i)
 		{
 			pixels[i].clear();
-			QueueTextureReadback(device, result.m_ReadbackTextures[i], &pixels[i]);
+
+			if (!SetTextureReadbackDestination(device, result.m_ReadbackRequests[i], pixels[i]))
+			{
+				CORE_LOG_ERROR("render: frame graph readback destination could not be attached");
+			}
 		}
+	}
+
+	bool FinishFrameGraph(Device& device, const FrameGraphExecuteResult& result, std::vector<u8>* pixels)
+	{
+		bool isDestinationAttached = true;
+
+		if (pixels != nullptr)
+		{
+			pixels->clear();
+
+			if (!result.m_ReadbackRequests.empty())
+			{
+				isDestinationAttached = SetTextureReadbackDestination(device, result.m_ReadbackRequests.back(), *pixels);
+			}
+		}
+
+		const bool isSubmitted = EndFrame(device, {}, nullptr);
+
+		return isSubmitted && isDestinationAttached;
 	}
 
 	void TrimGPUPool(render::FrameGraphPool& pool, render::FrameGraphGPUPool& gpuPool, render::Device& device)

@@ -149,6 +149,67 @@ namespace
 
 		return order;
 	}
+
+	// Element capacities of every vector inside ViewerDrawLists, used to check that peak capacity stays flat after warmup.
+	struct ViewerDrawListCapacities
+	{
+		size_t m_OpaqueDraws = 0;
+		size_t m_BlendDraws = 0;
+		size_t m_TransmissionDraws = 0;
+		size_t m_DrawCenters = 0;
+		size_t m_SortScratch = 0;
+		size_t m_DistanceSortScratch = 0;
+		size_t m_DrawRanges = 0;
+		size_t m_ShadowBatches = 0;
+		size_t m_OpaqueBatches = 0;
+		size_t m_BlendBatches = 0;
+		size_t m_TransmissionBatches = 0;
+		size_t m_InstanceIndices = 0;
+		size_t m_BatchScratch = 0;
+		size_t m_BatchSortScratch = 0;
+		size_t m_BatchKeyScratch = 0;
+	};
+
+	ViewerDrawListCapacities CaptureCapacities(const render::ViewerDrawLists& lists)
+	{
+		return
+		{
+			.m_OpaqueDraws = lists.m_OpaqueDraws.capacity(),
+			.m_BlendDraws = lists.m_BlendDraws.capacity(),
+			.m_TransmissionDraws = lists.m_TransmissionDraws.capacity(),
+			.m_DrawCenters = lists.m_DrawCenters.capacity(),
+			.m_SortScratch = lists.m_SortScratch.capacity(),
+			.m_DistanceSortScratch = lists.m_DistanceSortScratch.capacity(),
+			.m_DrawRanges = lists.m_DrawRanges.capacity(),
+			.m_ShadowBatches = lists.m_ShadowBatches.capacity(),
+			.m_OpaqueBatches = lists.m_OpaqueBatches.capacity(),
+			.m_BlendBatches = lists.m_BlendBatches.capacity(),
+			.m_TransmissionBatches = lists.m_TransmissionBatches.capacity(),
+			.m_InstanceIndices = lists.m_InstanceIndices.capacity(),
+			.m_BatchScratch = lists.m_BatchScratch.capacity(),
+			.m_BatchSortScratch = lists.m_BatchSortScratch.capacity(),
+			.m_BatchKeyScratch = lists.m_BatchKeyScratch.capacity(),
+		};
+	}
+
+	void RecordPeakCapacities(ViewerDrawListCapacities& peak, const ViewerDrawListCapacities& current)
+	{
+		peak.m_OpaqueDraws = std::max(peak.m_OpaqueDraws, current.m_OpaqueDraws);
+		peak.m_BlendDraws = std::max(peak.m_BlendDraws, current.m_BlendDraws);
+		peak.m_TransmissionDraws = std::max(peak.m_TransmissionDraws, current.m_TransmissionDraws);
+		peak.m_DrawCenters = std::max(peak.m_DrawCenters, current.m_DrawCenters);
+		peak.m_SortScratch = std::max(peak.m_SortScratch, current.m_SortScratch);
+		peak.m_DistanceSortScratch = std::max(peak.m_DistanceSortScratch, current.m_DistanceSortScratch);
+		peak.m_DrawRanges = std::max(peak.m_DrawRanges, current.m_DrawRanges);
+		peak.m_ShadowBatches = std::max(peak.m_ShadowBatches, current.m_ShadowBatches);
+		peak.m_OpaqueBatches = std::max(peak.m_OpaqueBatches, current.m_OpaqueBatches);
+		peak.m_BlendBatches = std::max(peak.m_BlendBatches, current.m_BlendBatches);
+		peak.m_TransmissionBatches = std::max(peak.m_TransmissionBatches, current.m_TransmissionBatches);
+		peak.m_InstanceIndices = std::max(peak.m_InstanceIndices, current.m_InstanceIndices);
+		peak.m_BatchScratch = std::max(peak.m_BatchScratch, current.m_BatchScratch);
+		peak.m_BatchSortScratch = std::max(peak.m_BatchSortScratch, current.m_BatchSortScratch);
+		peak.m_BatchKeyScratch = std::max(peak.m_BatchKeyScratch, current.m_BatchKeyScratch);
+	}
 } // namespace
 
 TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
@@ -848,4 +909,101 @@ TEST_CASE("ViewerTransmissiveDrawsHaveTheirOwnBackToFrontPass")
 	CHECK(lists.m_TransmissionDraws.empty());
 	CHECK(lists.m_TransmissionBatches.empty());
 	CHECK(lists.m_OpaqueDraws.size() == draws.size());
+}
+
+TEST_CASE("ViewerDrawListsPeakCapacityStaysFlatAfterWarmup")
+{
+	// Double-sized buffers hold ping-pong sort scratch or combined shadow and camera instances.
+	constexpr size_t DOUBLE_CAPACITY_FACTOR = 2;
+	constexpr u32 INDICES_PER_TRIANGLE = 3;
+	constexpr u32 MIRRORED_DRAW_STRIDE = 5;
+	constexpr f32 INITIAL_EYE_Z = 20.0f;
+	constexpr f32 FRAME_EYE_STEP = 2.5f;
+
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	const u32 transmissiveMaterial = static_cast<u32>(materials.size());
+	materials.push_back(materials[OPAQUE_MATERIAL]);
+	materials[transmissiveMaterial].m_IsTransmissive = true;
+	const u32 totalMaterials = static_cast<u32>(materials.size());
+
+	std::vector<render::ViewerDraw> draws;
+	draws.reserve(LARGE_SCENE_DRAWS);
+
+	for (u32 i = 0; i < LARGE_SCENE_DRAWS; ++i)
+	{
+		render::ViewerDraw draw = MakeDraw(i % totalMaterials, static_cast<f32>(i % DISTINCT_DEPTHS));
+		draw.m_FirstIndex = ((i / totalMaterials) % DISTINCT_DEPTHS) * INDICES_PER_TRIANGLE;
+
+		if (i % MIRRORED_DRAW_STRIDE == 0)
+		{
+			draw.m_WorldFromLocal = MakeMirroredAffine();
+		}
+
+		draws.push_back(draw);
+	}
+
+	render::ViewerDrawLists lists;
+	core::Vec3 eye =
+	{
+		.x = 0.0f,
+		.y = 0.0f,
+		.z = INITIAL_EYE_Z,
+	};
+
+	const u64 warmupAllocations = BuildBatchesAndCountAllocations(lists, draws, materials, false, eye);
+	CHECK(warmupAllocations > 0);
+
+	const ViewerDrawListCapacities warmed = CaptureCapacities(lists);
+	const size_t drawCount = draws.size();
+	CHECK(warmed.m_OpaqueDraws >= drawCount);
+	CHECK(warmed.m_BlendDraws >= drawCount);
+	CHECK(warmed.m_TransmissionDraws >= drawCount);
+	CHECK(warmed.m_DrawCenters >= drawCount);
+	CHECK(warmed.m_SortScratch >= drawCount);
+	CHECK(warmed.m_DistanceSortScratch >= drawCount * DOUBLE_CAPACITY_FACTOR);
+	CHECK(warmed.m_DrawRanges == 0);
+	CHECK(warmed.m_ShadowBatches >= drawCount);
+	CHECK(warmed.m_OpaqueBatches >= drawCount);
+	CHECK(warmed.m_BlendBatches >= drawCount);
+	CHECK(warmed.m_TransmissionBatches >= drawCount);
+	CHECK(warmed.m_InstanceIndices >= drawCount * DOUBLE_CAPACITY_FACTOR);
+	CHECK(warmed.m_BatchScratch >= drawCount);
+	CHECK(warmed.m_BatchSortScratch >= drawCount);
+	CHECK(warmed.m_BatchKeyScratch >= drawCount * DOUBLE_CAPACITY_FACTOR);
+
+	ViewerDrawListCapacities peak = warmed;
+
+	for (u32 frame = 0; frame < REPEATED_FRAMES; ++frame)
+	{
+		eye =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = static_cast<f32>(frame) * FRAME_EYE_STEP,
+		};
+
+		CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) == 0);
+		RecordPeakCapacities(peak, CaptureCapacities(lists));
+	}
+
+	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, true, eye) == 0);
+	RecordPeakCapacities(peak, CaptureCapacities(lists));
+	CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) == 0);
+	RecordPeakCapacities(peak, CaptureCapacities(lists));
+
+	CHECK(peak.m_OpaqueDraws == warmed.m_OpaqueDraws);
+	CHECK(peak.m_BlendDraws == warmed.m_BlendDraws);
+	CHECK(peak.m_TransmissionDraws == warmed.m_TransmissionDraws);
+	CHECK(peak.m_DrawCenters == warmed.m_DrawCenters);
+	CHECK(peak.m_SortScratch == warmed.m_SortScratch);
+	CHECK(peak.m_DistanceSortScratch == warmed.m_DistanceSortScratch);
+	CHECK(peak.m_DrawRanges == warmed.m_DrawRanges);
+	CHECK(peak.m_ShadowBatches == warmed.m_ShadowBatches);
+	CHECK(peak.m_OpaqueBatches == warmed.m_OpaqueBatches);
+	CHECK(peak.m_BlendBatches == warmed.m_BlendBatches);
+	CHECK(peak.m_TransmissionBatches == warmed.m_TransmissionBatches);
+	CHECK(peak.m_InstanceIndices == warmed.m_InstanceIndices);
+	CHECK(peak.m_BatchScratch == warmed.m_BatchScratch);
+	CHECK(peak.m_BatchSortScratch == warmed.m_BatchSortScratch);
+	CHECK(peak.m_BatchKeyScratch == warmed.m_BatchKeyScratch);
 }

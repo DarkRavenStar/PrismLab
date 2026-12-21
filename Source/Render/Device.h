@@ -364,7 +364,7 @@ namespace render
 		bool m_SupportsDxil = false;
 		// R8G8B8A8_UNORM as a colour target and a sampled texture
 		bool m_SupportsRgba8Color = false;
-		bool m_SupportsD32FDepth = false; // D32_FLOAT as a depth target
+		bool m_SupportsD32FDepth = false; // D32_FLOAT as a depth target that can also be sampled
 		bool m_SupportsRgba32FColor = false; // R32G32B32A32_FLOAT as a colour target
 		// R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
 		bool m_SupportsRgba16FColor = false;
@@ -376,7 +376,7 @@ namespace render
 		bool m_SupportsBC4 = false; // BC4 unorm
 		bool m_SupportsAstc4x4 = false; // ASTC 4x4 unorm and sRGB (LDR)
 		bool m_SupportsIndirectDraw = true; // multi-draw indirect with a CPU count (both backends)
-		// Sample counts an RGBA8 colour target and a D32F depth target can both have (SampleCount.h: the bit of a count is the
+		// Sample counts an RGBA8 colour target and the chosen scene depth target can both have (the bit of a count is the
 		// count). Native Vulkan: framebufferColorSampleCounts & framebufferDepthSampleCounts; SDL GPU:
 		// SDL_GPUTextureSupportsSampleCount for both formats. SINGLE_SAMPLE is always in it.
 		u32 m_AttachmentSampleCounts = SINGLE_SAMPLE;
@@ -393,6 +393,12 @@ namespace render
 	inline bool HasTier(const Capabilities& capabilities, u32 tierBit)
 	{
 		return (capabilities.m_Tiers & tierBit) != 0;
+	}
+
+	// Scene attachments and their pipelines must agree, including the depth sampled by the Hi-Z build.
+	[[nodiscard]] constexpr TextureFormat ChooseSceneDepthFormat(const Capabilities& capabilities)
+	{
+		return capabilities.m_SupportsD32FDepth ? TextureFormat::D32F : TextureFormat::D16;
 	}
 
 	// ------------------------------------------------------------------------------------------------ device
@@ -433,6 +439,11 @@ namespace render
 	{
 		TextureHandle m_Source;
 		std::vector<u8>* m_Destination = nullptr;
+		// An immediate copy owns its staging storage here until EndFrame; deferred requests leave these empty.
+		u64 m_StagingBuffer = 0;
+		void* m_StagingAllocation = nullptr;
+		void* m_Mapped = nullptr;
+		u32 m_Size = 0;
 	};
 
 	// One named GPU time scope of the last finished frame (timestamps tier).
@@ -627,6 +638,15 @@ namespace render
 	// that does not exist or whose level does not fit a transfer buffer.
 	void QueueTextureReadback(Device& device, TextureHandle source, std::vector<u8>* destination);
 
+	inline constexpr u32 INVALID_TEXTURE_READBACK = ~u32{ 0 };
+
+	// Records a distinct mip-0 staging copy now, between passes of an active frame; returns its request index, or invalid.
+	// EndFrame owns the staging storage even if no destination is attached. Indices are valid only until EndFrame.
+	[[nodiscard]] u32 RecordTextureReadback(Device& device, TextureHandle source);
+
+	// Attaches CPU output to an immediate copy; the destination must remain alive and unmoved through EndFrame.
+	[[nodiscard]] bool SetTextureReadbackDestination(Device& device, u32 requestIndex, std::vector<u8>& destination);
+
 	// Bindless tier: the heap index written once when the resource was created (INVALID_BINDLESS_INDEX without the tier).
 	// Textures: index into the sampled-image array, and the same index into the sampler array (the texture's own sampler).
 	// Buffers with storage usage: index into the storage-buffer array.
@@ -657,12 +677,22 @@ namespace render
 
 	bool CreateAliasingBlock(Device& device, u64 size, u64 alignment, u32 memoryTypeBits, AliasingBlock& block);
 
+	// Checks the allocation's actual memory type as well as its capacity before placing another set of textures.
+	[[nodiscard]] bool CanReuseAliasingBlock(const Device& device, const AliasingBlock& block, u64 size, u32 memoryTypeBits);
+
 	// Freed after the GPU is done with the frame (like every destroy inside a frame). Destroy the textures placed in it first.
 	void DestroyAliasingBlock(Device& device, AliasingBlock& block);
 
 	TextureHandle CreateAliasedTexture(Device& device, const TextureDesc& desc, const AliasingBlock& block, u64 offset);
 
 	// ------------------------------------------------------------------------------------------------ frame
+	// True when an SDL GPU render or compute pass is currently open on `device`. Copy passes (uploads and readbacks) cannot
+	// start while a render or compute pass is open.
+	[[nodiscard]] inline bool HasOpenSDLPass(const Device& device)
+	{
+		return device.m_RenderPass != nullptr || device.m_ComputePass != nullptr;
+	}
+
 	bool BeginFrame(Device& device);
 
 	// On native Vulkan, a frame that loses recorded work delivers no readbacks.

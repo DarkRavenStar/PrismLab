@@ -532,6 +532,39 @@ TEST_CASE("ReportsCompressionRatio")
 	CHECK(packed.size() * 4 < text.size());
 }
 
+TEST_CASE("BlockBoundariesAndPartialOverlap")
+{
+	constexpr size_t PREFIX_BYTES = 7;
+	constexpr size_t BLOCK = c::MIN_BLOCK_SIZE;
+	const size_t sizes[] =
+	{
+		BLOCK - 1,
+		BLOCK,
+		BLOCK + 1,
+		2 * BLOCK,
+		2 * BLOCK + 1,
+	};
+
+	for (const size_t size : sizes)
+	{
+		const std::vector<u8> input = MakeNoise(size);
+		std::vector<u8> frame;
+		REQUIRE(c::Compress(input.data(), input.size(), { .m_BlockSize = c::MIN_BLOCK_SIZE }, frame) == c::Status::OK);
+		std::vector<u8> storage(PREFIX_BYTES, 0);
+		storage.insert(storage.end(), frame.begin(), frame.end());
+		REQUIRE(c::Decompress(storage.data() + PREFIX_BYTES, frame.size(), {}, storage) == c::Status::OK);
+		CHECK(storage == input);
+
+		core::Array<u8> array(core::HeapAllocator());
+		REQUIRE(core::Reserve(array, PREFIX_BYTES + frame.size()));
+		std::memcpy(array.m_Items + PREFIX_BYTES, frame.data(), frame.size());
+		array.m_Count = PREFIX_BYTES + frame.size();
+		REQUIRE(c::Decompress(array.m_Items + PREFIX_BYTES, frame.size(), {}, array) == c::Status::OK);
+		REQUIRE(array.m_Count == input.size());
+		CHECK(std::memcmp(array.m_Items, input.data(), input.size()) == 0);
+	}
+}
+
 // Decompressing a frame into the buffer that holds it must not read freed memory when `out` grows.
 TEST_CASE("DecompressIntoTheBufferHoldingTheFrameIsSafe")
 {

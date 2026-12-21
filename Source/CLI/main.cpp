@@ -179,7 +179,14 @@ namespace
 			return ImportResult::COMPILE_FAILED;
 		}
 
-		if (arguments.m_HlslPath && !WriteFile(arguments.m_HlslPath, hlsl))
+		if (arguments.m_HlslPath == nullptr)
+		{
+			return ImportResult::COMPILED;
+		}
+
+		const bool isHlslWritten = WriteFile(arguments.m_HlslPath, hlsl);
+
+		if (!isHlslWritten)
 		{
 			std::fprintf(stderr, "error: cannot write %s\n", arguments.m_HlslPath);
 
@@ -202,7 +209,16 @@ namespace
 
 		PrintReport(exportReport);
 
-		if (!isExported || !WriteFile(arguments.m_ExportPath, text))
+		if (!isExported)
+		{
+			std::fprintf(stderr, "error: cannot write %s\n", arguments.m_ExportPath);
+
+			return false;
+		}
+
+		const bool isWritten = WriteFile(arguments.m_ExportPath, text);
+
+		if (!isWritten)
 		{
 			std::fprintf(stderr, "error: cannot write %s\n", arguments.m_ExportPath);
 
@@ -255,9 +271,14 @@ namespace
 			}
 		}
 
-		if (arguments.m_ExportPath && !ExportDescription(arguments, catalogue, description))
+		if (arguments.m_ExportPath != nullptr)
 		{
-			return EXIT_FAILED;
+			const bool isExportDone = ExportDescription(arguments, catalogue, description);
+
+			if (!isExportDone)
+			{
+				return EXIT_FAILED;
+			}
 		}
 
 		return isCompileFailed ? EXIT_FAILED : EXIT_OK;

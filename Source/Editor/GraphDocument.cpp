@@ -7,6 +7,28 @@
 
 namespace
 {
+	// Allows the conversions from socket type `from` to every other type it is compatible with.
+	void AllowConversionsFrom(graph::TypeRules& rules, u32 from, u32 count)
+	{
+		for (u32 to = 0; to < count; ++to)
+		{
+			if (from == to)
+			{
+				continue;
+			}
+
+			const bool isCompatible =
+				editor::AreMockSocketTypesCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to));
+
+			if (!isCompatible)
+			{
+				continue;
+			}
+
+			graph::AllowTypeConversion(rules, static_cast<graph::SocketTypeID>(from), static_cast<graph::SocketTypeID>(to));
+		}
+	}
+
 	graph::TypeRules MakeTypeRules()
 	{
 		const u32 count = static_cast<u32>(ui::SocketType::COUNT);
@@ -14,19 +36,7 @@ namespace
 
 		for (u32 from = 0; from < count; ++from)
 		{
-			for (u32 to = 0; to < count; ++to)
-			{
-				if (from != to &&
-					editor::AreMockSocketTypesCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to)))
-				{
-					graph::AllowTypeConversion
-					(
-						rules,
-						static_cast<graph::SocketTypeID>(from),
-						static_cast<graph::SocketTypeID>(to)
-					);
-				}
-			}
+			AllowConversionsFrom(rules, from, count);
 		}
 
 		return rules;

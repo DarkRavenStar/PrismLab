@@ -190,8 +190,13 @@ namespace prismlint
 
 			name.assign(text.begin(), text.end());
 
-			while (!name.empty() && name.back() == '/')
+			while (!name.empty())
 			{
+				if (name.back() != '/')
+				{
+					break;
+				}
+
 				name.pop_back();
 			}
 
@@ -200,14 +205,40 @@ namespace prismlint
 				name.clear();
 			}
 
-			return !name.starts_with("..") && !std::filesystem::path(name).is_absolute();
+			const bool isParent = name.starts_with("..");
+
+			if (isParent)
+			{
+				return false;
+			}
+
+			const bool isAbsolute = std::filesystem::path(name).is_absolute();
+
+			return !isAbsolute;
 		}
 
 		// Whether the files of folder `inner` are among those of folder `outer` (both NormalFolder forms).
 		bool IsInside(const std::string& inner, const std::string& outer)
 		{
-			return outer.empty() || inner == outer ||
-				(inner.size() > outer.size() && inner.starts_with(outer) && inner[outer.size()] == '/');
+			const bool isOuterEmpty = outer.empty();
+
+			if (isOuterEmpty || inner == outer)
+			{
+				return true;
+			}
+
+			const bool isInnerLonger = inner.size() > outer.size();
+
+			if (!isInnerLonger)
+			{
+				return false;
+			}
+
+			const bool hasOuterPrefix = inner.starts_with(outer);
+
+			const char nextCharacter = inner[outer.size()];
+
+			return hasOuterPrefix && nextCharacter == '/';
 		}
 
 		// Every regular file under one folder: (sort key, path relative to the root), in Python's sorted(rglob("*")) order.
@@ -283,10 +314,20 @@ namespace prismlint
 					(
 						names.begin(),
 						names.end(),
-						[&](const std::string& other) { return other != name && IsInside(name, other); }
+						[&](const std::string& other)
+						{
+							if (other == name)
+							{
+								return false;
+							}
+
+							return IsInside(name, other);
+						}
 					);
 
-					if (!isCovered && IsDirectory(root, name))
+					const bool isUncoveredFolder = isCovered ? false : IsDirectory(root, name);
+
+					if (isUncoveredFolder)
 					{
 						m_Walks.emplace_back().m_Folder = name;
 					}
@@ -353,10 +394,13 @@ namespace prismlint
 					}
 
 					const std::string directory = name + "/";
+					const bool isNameEmpty = name.empty();
 
 					for (const Entry& file : walked.m_Files)
 					{
-						if (name.empty() || name == walked.m_Folder || file.m_Path.starts_with(directory))
+						const bool isUnderDirectory = file.m_Path.starts_with(directory);
+
+						if (isNameEmpty || name == walked.m_Folder || isUnderDirectory)
 						{
 							files.push_back(&file);
 						}
@@ -410,11 +454,21 @@ namespace prismlint
 			{
 				const std::string& relative = file->m_Path;
 
-				if ((suffixes.empty() || Contains(suffixes, FileSuffix(relative))) &&
-					!HasExemptPart(relative, exemptParts))
+				const bool isSuffixMatch = suffixes.empty() ? true : Contains(suffixes, FileSuffix(relative));
+
+				if (!isSuffixMatch)
 				{
-					scanned.push_back({ relative, file->m_Stamp });
+					continue;
 				}
+
+				const bool isExempt = HasExemptPart(relative, exemptParts);
+
+				if (isExempt)
+				{
+					continue;
+				}
+
+				scanned.push_back({ relative, file->m_Stamp });
 			}
 
 			return true;
@@ -645,8 +699,16 @@ namespace prismlint
 
 			for (std::size_t i = 0; i < config.m_RegexRules.size(); ++i)
 			{
-				if (config.m_RegexRules[i].m_IsEnabled &&
-					Contains(names, config.m_RegexRules[i].m_Name))
+				const RegexRule& rule = config.m_RegexRules[i];
+
+				if (!rule.m_IsEnabled)
+				{
+					continue;
+				}
+
+				const bool isNamed = Contains(names, rule.m_Name);
+
+				if (isNamed)
 				{
 					selection.m_Regex.push_back(i);
 				}
@@ -678,7 +740,9 @@ namespace prismlint
 				const std::string_view line = std::string_view(text).substr(start, end - start);
 				const bool isBlank = line.find_first_not_of(" \t\v\f\r") == std::string_view::npos;
 
-				if (!isBlank && !line.starts_with("#"))
+				const bool isComment = line.starts_with("#");
+
+				if (!isBlank && !isComment)
 				{
 					break;
 				}
@@ -719,7 +783,9 @@ namespace prismlint
 				start = end + 1;
 				const bool isBlank = line.find_first_not_of(" \t\v\f") == std::string::npos;
 
-				if (isBlank || line.starts_with("#"))
+				const bool isComment = line.starts_with("#");
+
+				if (isBlank || isComment)
 				{
 					continue;
 				}
@@ -767,7 +833,9 @@ namespace prismlint
 
 			for (const ScannedFile& file : scanned)
 			{
-				if (!inputs.m_HasFilter || inputs.m_Filter.count(file.m_Path) != 0)
+				const bool isInFilter = inputs.m_HasFilter ? inputs.m_Filter.count(file.m_Path) != 0 : true;
+
+				if (isInFilter)
 				{
 					list.push_back(inputs.m_Files.Add(file.m_Path, needs, file.m_Stamp));
 				}
@@ -795,7 +863,9 @@ namespace prismlint
 			{
 				const u8 needs = rule.m_ChecksDeclarations && IsCppFile(file.m_Path) ? NEEDS_ACRONYMS : 0;
 
-				if (!inputs.m_HasFilter || inputs.m_Filter.count(file.m_Path) != 0)
+				const bool isInFilter = inputs.m_HasFilter ? inputs.m_Filter.count(file.m_Path) != 0 : true;
+
+				if (isInFilter)
 				{
 					inputs.m_AcronymFiles.push_back(inputs.m_Files.Add(file.m_Path, needs, file.m_Stamp));
 				}
@@ -841,7 +911,9 @@ namespace prismlint
 					std::vector<u16>& rules = inputs.m_Files.m_RegexRules[file];
 
 					// positions arrive in order, so a repeat of this rule is always the last entry
-					if (rules.empty() || rules.back() != rulePosition)
+					const bool isRepeat = rules.empty() ? false : rules.back() == rulePosition;
+
+					if (!isRepeat)
 					{
 						rules.push_back(rulePosition);
 					}
@@ -885,14 +957,18 @@ namespace prismlint
 			{
 				std::error_code ignored;
 
-				if (isSelected &&
-					!std::filesystem::is_regular_file(options.m_Root / *baseline, ignored))
+				const bool isBaselineMissing =
+					isSelected ? !std::filesystem::is_regular_file(options.m_Root / *baseline, ignored) : false;
+
+				if (isBaselineMissing)
 				{
 					missing.push_back(*baseline);
 				}
 			}
 
-			if (!missing.empty() && !options.m_InitBaseline)
+			const bool hasMissing = !missing.empty();
+
+			if (hasMissing && !options.m_InitBaseline)
 			{
 				error = "baseline file(s) " + Join(missing, ", ") +
 					" missing: restore them (git checkout), or pass --init-baseline to create a brand-new baseline holding every "
@@ -948,6 +1024,36 @@ namespace prismlint
 			return inputs.m_Tree.Walk(root, wanted, error);
 		}
 
+		// The files of the anonymous-namespace rule: its check is prepared first, then the folders it reads are listed.
+		bool AddAnonymousNamespaceFiles(
+			const LintConfig& config,
+			const std::filesystem::path& root,
+			RunInputs& inputs,
+			std::string& error
+		)
+		{
+			const AnonymousNamespacesRule& anonymous = config.m_AnonymousNamespaces;
+			const bool isCheckPrepared =
+				PrepareAnonymousNamespaceCheck(root, anonymous.m_PassName, inputs.m_AnonymousCheck, error);
+
+			if (!isCheckPrepared)
+			{
+				return false;
+			}
+
+			return AddRuleFiles
+			(
+				root,
+				inputs,
+				anonymous.m_Dirs,
+				{ std::string(ANONYMOUS_SUFFIX) },
+				anonymous.m_ExemptParts,
+				NEEDS_ANONYMOUS,
+				inputs.m_AnonymousFiles,
+				error
+			);
+		}
+
 		bool GatherInputs(const LintConfig& config, const RunOptions& options, RunInputs& inputs, std::string& error)
 		{
 			const Selection& selection = inputs.m_Selection;
@@ -963,14 +1069,29 @@ namespace prismlint
 				return false;
 			}
 
-			if (selection.m_Hot &&
-				!AddRuleFiles(root, inputs, hot.m_Dirs, hot.m_Suffixes, hot.m_ExemptParts, NEEDS_HOT, inputs.m_HotFiles, error))
+			if (selection.m_Hot)
 			{
-				return false;
+				const bool areHotFilesListed = AddRuleFiles
+				(
+					root,
+					inputs,
+					hot.m_Dirs,
+					hot.m_Suffixes,
+					hot.m_ExemptParts,
+					NEEDS_HOT,
+					inputs.m_HotFiles,
+					error
+				);
+
+				if (!areHotFilesListed)
+				{
+					return false;
+				}
 			}
 
-			const bool areFunctionsListed = !selection.NeedsFunctionRows() ||
-				AddRuleFiles
+			if (selection.NeedsFunctionRows())
+			{
+				const bool areFunctionsListed = AddRuleFiles
 				(
 					root,
 					inputs,
@@ -982,35 +1103,36 @@ namespace prismlint
 					error
 				);
 
-			if (!areFunctionsListed ||
-				(selection.m_Acronyms && !AddAcronymFiles(root, config.m_Acronyms, inputs, error)))
-			{
-				return false;
+				if (!areFunctionsListed)
+				{
+					return false;
+				}
 			}
 
-			const AnonymousNamespacesRule& anonymous = config.m_AnonymousNamespaces;
-
-			if (selection.m_Anonymous &&
-				(!PrepareAnonymousNamespaceCheck(root, anonymous.m_PassName, inputs.m_AnonymousCheck, error) ||
-				 !AddRuleFiles
-				 (
-					 root,
-					 inputs,
-					 anonymous.m_Dirs,
-					 { std::string(ANONYMOUS_SUFFIX) },
-					 anonymous.m_ExemptParts,
-					 NEEDS_ANONYMOUS,
-					 inputs.m_AnonymousFiles,
-					 error
-				 )))
+			if (selection.m_Acronyms)
 			{
-				return false;
+				const bool areAcronymFilesListed = AddAcronymFiles(root, config.m_Acronyms, inputs, error);
+
+				if (!areAcronymFilesListed)
+				{
+					return false;
+				}
 			}
 
-			const HeaderCommentRule& header = config.m_HeaderComment;
+			if (selection.m_Anonymous)
+			{
+				const bool areAnonymousFilesListed = AddAnonymousNamespaceFiles(config, root, inputs, error);
 
-			if (selection.m_HeaderComment &&
-				!AddRuleFiles
+				if (!areAnonymousFilesListed)
+				{
+					return false;
+				}
+			}
+
+			if (selection.m_HeaderComment)
+			{
+				const HeaderCommentRule& header = config.m_HeaderComment;
+				const bool areHeaderFilesListed = AddRuleFiles
 				(
 					root,
 					inputs,
@@ -1020,9 +1142,12 @@ namespace prismlint
 					NEEDS_HEADER_COMMENT,
 					inputs.m_HeaderCommentFiles,
 					error
-				))
-			{
-				return false;
+				);
+
+				if (!areHeaderFilesListed)
+				{
+					return false;
+				}
 			}
 
 			return AddRegexRules(config, root, inputs, error);
@@ -1038,6 +1163,7 @@ namespace prismlint
 			}
 
 			const std::size_t first = pos;
+			const std::size_t textSize = text.size();
 
 			while (text.substr(pos, 2) == "//")
 			{
@@ -1051,19 +1177,17 @@ namespace prismlint
 				pos = end + 1;
 			}
 
-			if (pos == first || pos == text.size())
+			if (pos == first || pos == textSize)
 			{
 				return false;
 			}
 
-			while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t'))
+			while (pos < textSize && (text[pos] == ' ' || text[pos] == '\t'))
 			{
 				++pos;
 			}
 
-			return pos < text.size() &&
-				text[pos] != '\n' &&
-				!(text[pos] == '\r' && pos + 1 < text.size() && text[pos + 1] == '\n');
+			return pos < textSize && text[pos] != '\n' && !(text[pos] == '\r' && pos + 1 < textSize && text[pos + 1] == '\n');
 		}
 
 		// A first-line rule: the file starts with the rule's line, `{path}` replaced by the file's path, or (after a
@@ -1227,7 +1351,9 @@ namespace prismlint
 			const u8 needs = inputs.m_Files.m_Needs[index];
 			const std::vector<u16>& regexRules = inputs.m_Files.m_RegexRules[index];
 
-			if (needs == 0 && regexRules.empty())
+			const bool areRegexRulesEmpty = regexRules.empty();
+
+			if (needs == 0 && areRegexRulesEmpty)
 			{
 				return; // only its name is checked
 			}
@@ -1298,7 +1424,7 @@ namespace prismlint
 				inputs.m_AnonymousNs += ElapsedNs(stepStart);
 			}
 
-			if ((needs & ~(NEEDS_ANONYMOUS | NEEDS_HEADER_COMMENT)) == 0 && regexRules.empty())
+			if ((needs & ~(NEEDS_ANONYMOUS | NEEDS_HEADER_COMMENT)) == 0 && areRegexRulesEmpty)
 			{
 				return;
 			}
@@ -1424,7 +1550,7 @@ namespace prismlint
 		// A note about a baseline or allowance row is only given when its file was scanned (always, without --file).
 		bool IsNoted(const RunInputs& inputs, const std::string& path)
 		{
-			return !inputs.m_HasFilter || inputs.m_Filter.count(path) != 0;
+			return inputs.m_HasFilter ? inputs.m_Filter.count(path) != 0 : true;
 		}
 
 		// The rows of a baseline or allowance table, numbered in their sorted key order (the order of the notes), with a hash
@@ -1659,7 +1785,14 @@ namespace prismlint
 			{
 				const PathKey& key = table.KeyAt(slot);
 
-				if (IsNoted(inputs, key.first) && deepest[slot] < table.ValueAt(slot))
+				const bool isNoted = IsNoted(inputs, key.first);
+
+				if (!isNoted)
+				{
+					continue;
+				}
+
+				if (deepest[slot] < table.ValueAt(slot))
 				{
 					out.m_Notes.push_back
 					(
@@ -1940,7 +2073,9 @@ namespace prismlint
 				}
 			}
 
-			if (layout.m_IsPresent && !text.empty() && text.back() != '\n')
+			const bool isLineOpen = text.empty() ? false : text.back() != '\n';
+
+			if (layout.m_IsPresent && isLineOpen)
 			{
 				text += layout.m_IsCrlf ? "\r\n" : "\n"; // a header cut off at the end of the file
 			}
@@ -1985,7 +2120,9 @@ namespace prismlint
 			{
 				const auto old = baseline.find(key);
 
-				if (layout.m_IsPresent && old == baseline.end())
+				const bool isUnlisted = old == baseline.end();
+
+				if (layout.m_IsPresent && isUnlisted)
 				{
 					// a function over the limit that the baseline never listed is not added
 					continue;
@@ -2006,7 +2143,12 @@ namespace prismlint
 
 			baseline = std::move(kept);
 
-			return !isChanged || WriteBaseline(options.m_Root / baselineFile, text, error);
+			if (!isChanged)
+			{
+				return true;
+			}
+
+			return WriteBaseline(options.m_Root / baselineFile, text, error);
 		}
 
 		// --update-baseline for acronyms: the rows that still exist (all current ones when the file is being created, which only
@@ -2048,7 +2190,9 @@ namespace prismlint
 
 			for (const AcronymKey& key : current)
 			{
-				if (!layout.m_IsPresent || baseline.count(key) != 0)
+				const bool isKept = layout.m_IsPresent ? baseline.count(key) != 0 : true;
+
+				if (isKept)
 				{
 					kept.insert(key);
 				}
@@ -2066,7 +2210,12 @@ namespace prismlint
 
 			baseline = std::move(kept);
 
-			return !isChanged || WriteBaseline(options.m_Root / baselineFile, text, error);
+			if (!isChanged)
+			{
+				return true;
+			}
+
+			return WriteBaseline(options.m_Root / baselineFile, text, error);
 		}
 
 		void ReportAcronyms(
@@ -2108,7 +2257,10 @@ namespace prismlint
 
 			for (const AcronymKey& key : baseline)
 			{
-				if (current.count(key) == 0 && IsNoted(inputs, std::get<0>(key)))
+				const bool isFixed = current.count(key) == 0;
+				const bool isNoted = IsNoted(inputs, std::get<0>(key));
+
+				if (isFixed && isNoted)
 				{
 					out.m_Notes.push_back
 					(
@@ -2373,7 +2525,9 @@ namespace prismlint
 			const char separator = static_cast<char>(std::filesystem::path::preferred_separator);
 			std::string rootText = std::filesystem::path(options.m_Root).make_preferred().string();
 
-			if (!rootText.empty() && rootText.back() != separator)
+			const bool isSeparatorMissing = rootText.empty() ? false : rootText.back() != separator;
+
+			if (isSeparatorMissing)
 			{
 				rootText += separator;
 			}
@@ -2431,6 +2585,47 @@ namespace prismlint
 			report.m_Output += line + "\n";
 		}
 
+		// --update-baseline for the selected baselines, function_length first; false with `error` set when one fails.
+		bool UpdateSelectedBaselines(
+			const LintConfig& config,
+			const RunOptions& options,
+			const RunInputs& inputs,
+			const std::vector<FileFindings>& findings,
+			const std::vector<FunctionRow>& rows,
+			const BaselineLayout& functionLayout,
+			std::map<PathKey, i64>& functionBaseline,
+			const BaselineLayout& acronymLayout,
+			std::set<AcronymKey>& acronymBaseline,
+			std::string& error
+		)
+		{
+			const Selection& selection = inputs.m_Selection;
+
+			if (selection.m_FunctionLength)
+			{
+				const bool isFunctionBaselineUpdated =
+					UpdateFunctionBaseline(config, options, rows, functionLayout, functionBaseline, error);
+
+				if (!isFunctionBaselineUpdated)
+				{
+					return false;
+				}
+			}
+
+			if (selection.m_Acronyms)
+			{
+				const bool isAcronymBaselineUpdated =
+					UpdateAcronymBaseline(config, options, inputs, findings, acronymLayout, acronymBaseline, error);
+
+				if (!isAcronymBaselineUpdated)
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		bool Judge(
 			const LintConfig& config,
 			const RunOptions& options,
@@ -2445,8 +2640,10 @@ namespace prismlint
 			std::set<AcronymKey> acronymBaseline;
 			BaselineLayout functionLayout;
 			BaselineLayout acronymLayout;
-			const bool isFunctionBaselineRead = !selection.m_FunctionLength ||
-				ReadFunctionBaseline
+
+			if (selection.m_FunctionLength)
+			{
+				const bool isFunctionBaselineRead = ReadFunctionBaseline
 				(
 					options.m_Root / config.m_FunctionLength.m_Baseline,
 					functionBaseline,
@@ -2454,11 +2651,21 @@ namespace prismlint
 					error
 				);
 
-			if (!isFunctionBaselineRead ||
-				(selection.m_Acronyms &&
-				 !ReadAcronymBaseline(options.m_Root / config.m_Acronyms.m_Baseline, acronymBaseline, acronymLayout, error)))
+				if (!isFunctionBaselineRead)
+				{
+					return false;
+				}
+			}
+
+			if (selection.m_Acronyms)
 			{
-				return false;
+				const bool isAcronymBaselineRead =
+					ReadAcronymBaseline(options.m_Root / config.m_Acronyms.m_Baseline, acronymBaseline, acronymLayout, error);
+
+				if (!isAcronymBaselineRead)
+				{
+					return false;
+				}
 			}
 
 			if (options.m_IsDump)
@@ -2487,16 +2694,26 @@ namespace prismlint
 				return true;
 			}
 
-			if (options.m_UpdateBaseline && selection.m_FunctionLength &&
-				!UpdateFunctionBaseline(config, options, rows, functionLayout, functionBaseline, error))
+			if (options.m_UpdateBaseline)
 			{
-				return false;
-			}
+				const bool areBaselinesUpdated = UpdateSelectedBaselines
+				(
+					config,
+					options,
+					inputs,
+					findings,
+					rows,
+					functionLayout,
+					functionBaseline,
+					acronymLayout,
+					acronymBaseline,
+					error
+				);
 
-			if (options.m_UpdateBaseline && selection.m_Acronyms &&
-				!UpdateAcronymBaseline(config, options, inputs, findings, acronymLayout, acronymBaseline, error))
-			{
-				return false;
+				if (!areBaselinesUpdated)
+				{
+					return false;
+				}
 			}
 
 			ReportFunctionRules(config, inputs, rows, functionBaseline, report);
@@ -2530,8 +2747,16 @@ namespace prismlint
 			const std::u8string text = root.generic_u8string();
 			std::string out(text.begin(), text.end());
 
-			while (out.size() > 1 && out.back() == '/' && out[out.size() - 2] != ':')
+			while (out.size() > 1)
 			{
+				const char lastCharacter = out.back();
+				const char previousCharacter = out[out.size() - 2];
+
+				if (lastCharacter != '/' || previousCharacter == ':')
+				{
+					break;
+				}
+
 				out.pop_back();
 			}
 
@@ -2623,8 +2848,10 @@ namespace prismlint
 		// A file with no need beyond its name is not analysed (and not cached).
 		bool IsAnalysed(const RunInputs& inputs, u32 index)
 		{
-			return inputs.m_Files.m_Needs[index] != 0 ||
-				!inputs.m_Files.m_RegexRules[index].empty();
+			const bool hasNeeds = inputs.m_Files.m_Needs[index] != 0;
+			const bool hasRegexRules = !inputs.m_Files.m_RegexRules[index].empty();
+
+			return hasNeeds || hasRegexRules;
 		}
 
 		// The incremental cache of one run: what it is valid for, its records, and whether this run may read / rewrite it.
@@ -2680,8 +2907,11 @@ namespace prismlint
 				const FindingsSelection selection{ ComputedMask(inputs, i), inputs.m_Files.m_RegexRules[i] };
 				std::string_view record;
 
-				if (session.m_IsRead &&
-					session.m_Cache.Find(inputs.m_Files.m_Paths[i], inputs.m_Files.m_Stamps[i], record))
+				const std::string& recordPath = inputs.m_Files.m_Paths[i];
+				const FileStamp& recordStamp = inputs.m_Files.m_Stamps[i];
+				const bool isCached = session.m_IsRead ? session.m_Cache.Find(recordPath, recordStamp, record) : false;
+
+				if (isCached)
 				{
 					if (LintCache::Decode(record, selection, findings[i]))
 					{
@@ -2711,8 +2941,10 @@ namespace prismlint
 			CacheSession& session
 		)
 		{
-			if (!session.m_IsWritten ||
-				(missingCount == 0 && session.m_Hits == session.m_Cache.Size()))
+			const std::size_t cachedCount = session.m_Cache.Size();
+			const bool isUnchanged = missingCount == 0 && session.m_Hits == cachedCount;
+
+			if (!session.m_IsWritten || isUnchanged)
 			{
 				return false;
 			}
@@ -2749,7 +2981,10 @@ namespace prismlint
 		const char* const end = field.data() + field.size();
 		const std::from_chars_result parsed = std::from_chars(field.data(), end, count);
 
-		return !field.empty() && parsed.ec == std::errc() && parsed.ptr == end;
+		const bool isFieldEmpty = field.empty();
+		const bool isParsedOk = parsed.ec == std::errc();
+
+		return !isFieldEmpty && isParsedOk && parsed.ptr == end;
 	}
 
 	bool ScanPaths(
@@ -2765,8 +3000,16 @@ namespace prismlint
 
 		std::vector<ScannedFile> scanned;
 
-		if (!tree.Walk(root, dirs, error) ||
-			!ScanIndexed(root, tree, dirs, suffixes, exemptParts, scanned, error))
+		const bool isWalked = tree.Walk(root, dirs, error);
+
+		if (!isWalked)
+		{
+			return false;
+		}
+
+		const bool isScanned = ScanIndexed(root, tree, dirs, suffixes, exemptParts, scanned, error);
+
+		if (!isScanned)
 		{
 			return false;
 		}
@@ -2784,9 +3027,23 @@ namespace prismlint
 		const Clock::time_point discoveryStart = Clock::now();
 		RunInputs inputs;
 
-		if (!SelectRules(config, options.m_Only, inputs.m_Selection, error) ||
-			!CheckBaselineRequest(config, options, inputs.m_Selection, error) ||
-			!GatherInputs(config, options, inputs, error))
+		const bool areRulesSelected = SelectRules(config, options.m_Only, inputs.m_Selection, error);
+
+		if (!areRulesSelected)
+		{
+			return false;
+		}
+
+		const bool isBaselineRequestValid = CheckBaselineRequest(config, options, inputs.m_Selection, error);
+
+		if (!isBaselineRequestValid)
+		{
+			return false;
+		}
+
+		const bool areInputsGathered = GatherInputs(config, options, inputs, error);
+
+		if (!areInputsGathered)
 		{
 			return false;
 		}

@@ -43,6 +43,52 @@ namespace
 	{
 		return c == ' ' || c == ',' || c == '\t' || c == '\n' || c == '\r';
 	}
+
+	// The first index from `begin` that is not a value separator (text.size() when there is none).
+	size_t SkipValueSeparators(std::string_view text, size_t begin)
+	{
+		size_t cursor = begin;
+
+		for (;;)
+		{
+			if (cursor >= text.size())
+			{
+				return cursor;
+			}
+
+			const bool isSeparator = IsValueSeparator(text[cursor]);
+
+			if (!isSeparator)
+			{
+				return cursor;
+			}
+
+			++cursor;
+		}
+	}
+
+	// The first index from `begin` that is a value separator (text.size() when there is none).
+	size_t FindValueEnd(std::string_view text, size_t begin)
+	{
+		size_t end = begin;
+
+		for (;;)
+		{
+			if (end >= text.size())
+			{
+				return end;
+			}
+
+			const bool isSeparator = IsValueSeparator(text[end]);
+
+			if (isSeparator)
+			{
+				return end;
+			}
+
+			++end;
+		}
+	}
 } // namespace
 
 namespace material::mtlx
@@ -65,7 +111,15 @@ namespace material::mtlx
 		mapping.m_Catalogue = &catalogue;
 		mapping.m_NodeType = nodeType;
 
-		if (nodeType < catalogue.Count() && !catalogue.m_MaterialXCategory[nodeType].empty())
+		const u32 typeCount = catalogue.Count();
+		bool hasCategory = false;
+
+		if (nodeType < typeCount)
+		{
+			hasCategory = !catalogue.m_MaterialXCategory[nodeType].empty();
+		}
+
+		if (hasCategory)
 		{
 			mapping.m_Form = catalogue.m_MaterialXForm[nodeType];
 			mapping.m_Category = catalogue.m_MaterialXCategory[nodeType].c_str();
@@ -79,8 +133,9 @@ namespace material::mtlx
 	{
 		for (u32 nodeType = 0; nodeType < catalogue.Count(); ++nodeType)
 		{
-			if (catalogue.m_MaterialXCategory[nodeType].size() &&
-				catalogue.m_MaterialXForm[nodeType] == form)
+			const bool hasCategory = catalogue.m_MaterialXCategory[nodeType].size() != 0;
+
+			if (hasCategory && catalogue.m_MaterialXForm[nodeType] == form)
 			{
 				return nodeType;
 			}
@@ -161,7 +216,9 @@ namespace material::mtlx
 		// decimal point is '.'. A result that overflows to infinity is refused as well.
 		constexpr u32 MAX_NUMBER_LENGTH = 63;
 
-		if (token.empty() || token.size() > MAX_NUMBER_LENGTH)
+		const size_t tokenLength = token.size();
+
+		if (tokenLength == 0 || tokenLength > MAX_NUMBER_LENGTH)
 		{
 			return false;
 		}
@@ -178,12 +235,14 @@ namespace material::mtlx
 		}
 
 		char buffer[MAX_NUMBER_LENGTH + 1];
-		std::memcpy(buffer, token.data(), token.size());
-		buffer[token.size()] = '\0';
+		std::memcpy(buffer, token.data(), tokenLength);
+		buffer[tokenLength] = '\0';
 		char* end = nullptr;
 		const f32 parsed = std::strtof(buffer, &end);
 
-		if (end != buffer + token.size() || !std::isfinite(parsed))
+		const bool isParsedFinite = std::isfinite(parsed);
+
+		if (end != buffer + tokenLength || !isParsedFinite)
 		{
 			return false;
 		}
@@ -220,25 +279,23 @@ namespace material::mtlx
 
 		while (cursor < text.size())
 		{
-			while (cursor < text.size() && IsValueSeparator(text[cursor]))
-			{
-				++cursor;
-			}
+			cursor = SkipValueSeparators(text, cursor);
 
 			if (cursor >= text.size())
 			{
 				break;
 			}
 
-			size_t end = cursor;
+			const size_t end = FindValueEnd(text, cursor);
 
-			while (end < text.size() && !IsValueSeparator(text[end]))
+			if (count >= 4)
 			{
-				++end;
+				return false;
 			}
 
-			if (count >= 4 ||
-				!ParseFiniteFloat(text.substr(cursor, end - cursor), components[count]))
+			const bool isParsed = ParseFiniteFloat(text.substr(cursor, end - cursor), components[count]);
+
+			if (!isParsed)
 			{
 				return false;
 			}
@@ -390,6 +447,54 @@ namespace
 		return std::string();
 	}
 
+	// Empty when every unlinked value input of node `node` is equal within `tolerance`, else a description of the first
+	// difference.
+	std::string FindNodeValueDifference(
+		const material::MaterialDescription& first,
+		const material::MaterialDescription& second,
+		const material::NodeCatalog& catalogue,
+		const std::vector<material::DescriptionLink>& linksA,
+		u32 node,
+		f32 tolerance
+	)
+	{
+		const u32 nodeType = first.m_Nodes[node].m_Type;
+
+		for (u32 input = 0; input < catalogue.m_InputCount[nodeType]; ++input)
+		{
+			const u32 socket = catalogue.m_InputBegin[nodeType] + input;
+
+			if (catalogue.m_Sockets.m_DefaultType[socket] != material::DefaultType::VALUE)
+			{
+				continue;
+			}
+
+			const bool isLinked = std::any_of
+			(
+				linksA.begin(),
+				linksA.end(),
+				[&](const material::DescriptionLink& link)
+				{
+					return link.m_ToNode == node && link.m_ToInput == input;
+				}
+			);
+
+			if (isLinked)
+			{
+				continue;
+			}
+
+			const bool isEqual = AreInputValuesEqual(first, second, catalogue, node, input, tolerance);
+
+			if (!isEqual)
+			{
+				return std::string("value of node " + std::to_string(node) + " input " + std::to_string(input) + " differs");
+			}
+		}
+
+		return std::string();
+	}
+
 	// Empty when every unlinked value input is equal within `tolerance`, else a description of the first difference.
 	std::string FindValueDifference(
 		const material::MaterialDescription& first,
@@ -401,39 +506,11 @@ namespace
 	{
 		for (u32 node = 0; node < first.m_Nodes.size(); ++node)
 		{
-			const u32 nodeType = first.m_Nodes[node].m_Type;
+			const std::string difference = FindNodeValueDifference(first, second, catalogue, linksA, node, tolerance);
 
-			for (u32 input = 0; input < catalogue.m_InputCount[nodeType]; ++input)
+			if (!difference.empty())
 			{
-				const u32 socket = catalogue.m_InputBegin[nodeType] + input;
-
-				if (catalogue.m_Sockets.m_DefaultType[socket] != material::DefaultType::VALUE)
-				{
-					continue;
-				}
-
-				const bool isLinked = std::any_of
-				(
-					linksA.begin(),
-					linksA.end(),
-					[&](const material::DescriptionLink& link)
-					{
-						return link.m_ToNode == node && link.m_ToInput == input;
-					}
-				);
-
-				if (isLinked)
-				{
-					continue;
-				}
-
-				if (!AreInputValuesEqual(first, second, catalogue, node, input, tolerance))
-				{
-					return std::string
-					(
-						"value of node " + std::to_string(node) + " input " + std::to_string(input) + " differs"
-					);
-				}
+				return difference;
 			}
 		}
 
@@ -473,6 +550,11 @@ namespace material
 			{
 				return fail("node " + std::to_string(i) + " has a different kind");
 			}
+
+			if (first.m_Nodes[i].m_Type >= catalogue.Count())
+			{
+				return fail("node " + std::to_string(i) + " has a kind outside the catalogue");
+			}
 		}
 
 		const std::vector<material::DescriptionLink> linksA = SortedLinks(first);
@@ -495,6 +577,35 @@ namespace material
 		return true;
 	}
 
+	// The values `defaults` holds for the inputs of node `handle`, as description values of description node `nodeIndex`.
+	static void AddNodeValues(
+		const graph::Graph& graph,
+		const material::NodeCatalog& catalogue,
+		const SocketDefaults& defaults,
+		graph::NodeHandle handle,
+		u32 nodeType,
+		u32 nodeIndex,
+		material::MaterialDescription& description
+	)
+	{
+		const size_t defaultCount = defaults.m_IsSet.size();
+
+		for (u32 input = 0; input < catalogue.m_InputCount[nodeType]; ++input)
+		{
+			const graph::SocketHandle socket = graph::FindSocket(graph, handle, graph::Direction::INPUT, input);
+
+			if (socket.m_Index < defaultCount && defaults.m_IsSet[socket.m_Index])
+			{
+				description.m_Values.push_back(
+				{
+					.m_Node = nodeIndex,
+					.m_Input = input,
+					.m_Value = defaults.m_Value[socket.m_Index],
+				});
+			}
+		}
+	}
+
 	material::MaterialDescription DescribeGraph(
 		const graph::Graph& graph,
 		const material::NodeCatalog& catalogue,
@@ -506,13 +617,19 @@ namespace material
 		std::vector<graph::NodeHandle> nodes;
 		graph::ListNodes(graph, nodes);
 		std::vector<u32> indexBySlot(graph.m_Nodes.m_Pool.m_Slots.m_Capacity, 0xffffffffu);
+		const u32 typeCount = catalogue.Count();
 
 		for (graph::NodeHandle handle : nodes)
 		{
 			graph::NodeRecord record;
+			const bool hasRecord = graph::FindNodeRecord(graph, handle, &record) == graph::Error::NONE;
 
-			if (graph::FindNodeRecord(graph, handle, &record) != graph::Error::NONE ||
-				record.m_Type >= catalogue.Count())
+			if (!hasRecord)
+			{
+				continue;
+			}
+
+			if (record.m_Type >= typeCount)
 			{
 				continue;
 			}
@@ -524,20 +641,7 @@ namespace material
 												? positions[handle.m_Index]
 												: Vec2{} });
 
-			for (u32 input = 0; input < catalogue.m_InputCount[record.m_Type]; ++input)
-			{
-				const graph::SocketHandle socket = graph::FindSocket(graph, handle, graph::Direction::INPUT, input);
-
-				if (socket.m_Index < defaults.m_IsSet.size() && defaults.m_IsSet[socket.m_Index])
-				{
-					description.m_Values.push_back(
-					{
-						.m_Node = indexBySlot[handle.m_Index],
-						.m_Input = input,
-						.m_Value = defaults.m_Value[socket.m_Index],
-					});
-				}
-			}
+			AddNodeValues(graph, catalogue, defaults, handle, record.m_Type, indexBySlot[handle.m_Index], description);
 		}
 
 		std::vector<graph::LinkHandle> links;
@@ -588,6 +692,29 @@ namespace material
 		return description;
 	}
 
+	// Adds the link described by `link` between the graph nodes `handles`; INVALID_ARGUMENT for a node outside the description.
+	static graph::Error AddDescriptionLink(
+		const material::DescriptionLink& link,
+		const std::vector<graph::NodeHandle>& handles,
+		graph::Graph& graph
+	)
+	{
+		const size_t handleCount = handles.size();
+
+		if (link.m_FromNode >= handleCount || link.m_ToNode >= handleCount)
+		{
+			return graph::Error::INVALID_ARGUMENT;
+		}
+
+		return graph::AddLink
+		(
+			graph,
+			graph::FindSocket(graph, handles[link.m_FromNode], graph::Direction::OUTPUT, link.m_FromOutput),
+			graph::FindSocket(graph, handles[link.m_ToNode], graph::Direction::INPUT, link.m_ToInput),
+			nullptr
+		);
+	}
+
 	graph::Error BuildGraph(
 		const material::MaterialDescription& description,
 		const material::NodeCatalog& catalogue,
@@ -618,37 +745,34 @@ namespace material
 
 		for (u32 linkIndex = 0; linkIndex < description.m_Links.size(); ++linkIndex)
 		{
-			const material::DescriptionLink& link = description.m_Links[linkIndex];
-			// a node index outside the description
-			graph::Error error = graph::Error::INVALID_ARGUMENT;
+			const graph::Error error = AddDescriptionLink(description.m_Links[linkIndex], handles, graph);
 
-			if (link.m_FromNode < handles.size() && link.m_ToNode < handles.size())
+			if (error == graph::Error::NONE)
 			{
-				error = graph::AddLink
-				(
-					graph,
-					graph::FindSocket(graph, handles[link.m_FromNode], graph::Direction::OUTPUT, link.m_FromOutput),
-					graph::FindSocket(graph, handles[link.m_ToNode], graph::Direction::INPUT, link.m_ToInput),
-					nullptr
-				);
+				continue;
 			}
 
-			if (error != graph::Error::NONE)
+			if (failedLink)
 			{
-				if (failedLink)
-				{
-					*failedLink = linkIndex;
-				}
-
-				return error;
+				*failedLink = linkIndex;
 			}
+
+			return error;
 		}
 
 		for (const DescriptionValue& value : description.m_Values)
 		{
 			// The input index is checked as well: FindSocket asks for a socket of the node, not for a catalogue row.
-			if (value.m_Node >= handles.size() ||
-				value.m_Input >= catalogue.m_InputCount[description.m_Nodes[value.m_Node].m_Type])
+			const size_t handleCount = handles.size();
+
+			if (value.m_Node >= handleCount)
+			{
+				return graph::Error::INVALID_ARGUMENT;
+			}
+
+			const u32 valueNodeType = description.m_Nodes[value.m_Node].m_Type;
+
+			if (value.m_Input >= catalogue.m_InputCount[valueNodeType])
 			{
 				return graph::Error::INVALID_ARGUMENT;
 			}
@@ -774,7 +898,7 @@ namespace material
 			return description;
 		}
 
-		const char* kinds[] =
+		const char* nodeTypeNames[] =
 		{
 			"TextureCoordinate",
 			"CheckerTexture",
@@ -800,7 +924,7 @@ namespace material
 
 		for (u32 i = 0; i < 8; ++i)
 		{
-			const u32 nodeType = FindNodeType(catalogue, kinds[i]);
+			const u32 nodeType = FindNodeType(catalogue, nodeTypeNames[i]);
 
 			if (nodeType == INVALID_TYPE)
 			{

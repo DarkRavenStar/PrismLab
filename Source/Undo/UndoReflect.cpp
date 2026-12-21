@@ -18,8 +18,46 @@ namespace
 
 	bool IsFieldTriviallyCopyable(const reflect::FieldInfo& field)
 	{
-		return field.m_Container != reflect::ContainerType::VECTOR && field.m_Type != nullptr &&
-			undo::IsTriviallyCopyable(*field.m_Type);
+		if (field.m_Container == reflect::ContainerType::VECTOR)
+		{
+			return false;
+		}
+
+		if (field.m_Type == nullptr)
+		{
+			return false;
+		}
+
+		return undo::IsTriviallyCopyable(*field.m_Type);
+	}
+
+	bool AreAllFieldsTriviallyCopyable(const reflect::TypeInfo& type)
+	{
+		for (const reflect::FieldInfo& field : reflect::Fields(type))
+		{
+			if (!IsFieldTriviallyCopyable(field))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// True when both byte ranges have the same size and the same bytes.
+	bool AreBytesEqual(const void* oldData, std::size_t oldSize, const void* newData, std::size_t newSize)
+	{
+		if (oldSize != newSize)
+		{
+			return false;
+		}
+
+		if (oldSize == 0)
+		{
+			return true;
+		}
+
+		return std::memcmp(oldData, newData, oldSize) == 0;
 	}
 
 	// One field (not a nested struct to walk): compares and records. Returns 1 when recorded, 0 when equal, -1 when skipped.
@@ -45,7 +83,14 @@ namespace
 
 		if (field.m_Container == reflect::ContainerType::VECTOR)
 		{
-			if (field.m_VectorOperations == nullptr || field.m_Type == nullptr || !undo::IsTriviallyCopyable(*field.m_Type))
+			if (field.m_VectorOperations == nullptr || field.m_Type == nullptr)
+			{
+				return -1;
+			}
+
+			const bool isCopyable = undo::IsTriviallyCopyable(*field.m_Type);
+
+			if (!isCopyable)
 			{
 				return -1;
 			}
@@ -59,8 +104,9 @@ namespace
 			const void* oldData = oldSize > 0 ? operations.m_Data(oldVector) : nullptr;
 			const void* newData = newSize > 0 ? operations.m_Data(newVector) : nullptr;
 
-			if (oldSize == newSize &&
-				(oldSize == 0 || std::memcmp(oldData, newData, oldSize) == 0))
+			const bool areVectorsEqual = AreBytesEqual(oldData, oldSize, newData, newSize);
+
+			if (areVectorsEqual)
 			{
 				return 0;
 			}
@@ -167,16 +213,7 @@ namespace undo
 		{
 			case reflect::TypeCode::STRING:
 			case reflect::TypeCode::NONE: return false;
-			case reflect::TypeCode::STRUCT:
-				for (const reflect::FieldInfo& field : reflect::Fields(type))
-				{
-					if (!IsFieldTriviallyCopyable(field))
-					{
-						return false;
-					}
-				}
-
-				return true;
+			case reflect::TypeCode::STRUCT: return AreAllFieldsTriviallyCopyable(type);
 			default: return true;
 		}
 	}
@@ -191,14 +228,31 @@ namespace undo
 		switch (encoding)
 		{
 			case undo::PayloadEncoding::BYTES:
-				return IsFieldTriviallyCopyable(field) &&
-				size <= static_cast<u64>(field.m_ElementSize) * field.m_Count;
+			{
+				const bool isCopyable = IsFieldTriviallyCopyable(field);
+				const u64 capacity = static_cast<u64>(field.m_ElementSize) * field.m_Count;
+
+				return isCopyable && size <= capacity;
+			}
 			case undo::PayloadEncoding::STRING:
-				return field.m_Container == reflect::ContainerType::NONE &&
-				field.m_Type->m_Type == reflect::TypeCode::STRING;
+			{
+				const reflect::TypeCode typeCode = field.m_Type->m_Type;
+
+				return field.m_Container == reflect::ContainerType::NONE && typeCode == reflect::TypeCode::STRING;
+			}
 			case undo::PayloadEncoding::VECTOR:
-				return field.m_Container == reflect::ContainerType::VECTOR && field.m_VectorOperations != nullptr &&
-					undo::IsTriviallyCopyable(*field.m_Type) && size % field.m_VectorOperations->m_ElementSize == 0;
+			{
+				const reflect::VectorOperations* operations = field.m_VectorOperations;
+
+				if (field.m_Container != reflect::ContainerType::VECTOR || operations == nullptr)
+				{
+					return false;
+				}
+
+				const bool isCopyable = undo::IsTriviallyCopyable(*field.m_Type);
+
+				return isCopyable && size % operations->m_ElementSize == 0;
+			}
 		}
 
 		return false;

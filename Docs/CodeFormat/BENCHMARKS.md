@@ -10,11 +10,11 @@ Setup of the measurements:
 - Run: `codeformat_bench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
 - Corpus: 50 files, 993 KB.
   It holds a third-party C++ code base (read only, not part of this repository) and `Tools/Style/Expected/*.cpp`.
-- Machine: 28 hardware threads, Windows 11, Release builds, 2026-11-01.
+- Machine: Intel Core i7-14700KF (28 hardware threads), Windows 11, Release builds, 2026-11-01.
 - Timings are warm: the workspace is reused and the text is in memory, the way an editor server would run them.
   The CLI adds process start and file IO on top.
-- Full table: [bench-output.txt](../../Tools/CodeFormat/Formatter/bench-output.txt) for the msvc build.
-  The clang-cl table is [bench-output-clang-cl.txt](../../Tools/CodeFormat/Formatter/bench-output-clang-cl.txt).
+- Full table: [bench-output.txt](bench-output.txt) for the msvc build.
+  The clang-cl table is [bench-output-clang-cl.txt](bench-output-clang-cl.txt).
 
 ## Results (min / median of 400 repetitions per file)
 
@@ -32,7 +32,7 @@ Setup of the measurements:
 | Median of per-file medians, full file | 13.6 µs | 9.3 µs |
 | Single-thread throughput | 370 MB/s | 470 MB/s |
 | Whole corpus (50 files), 1 worker | 4.6 ms (3.4 ms in an earlier quiet run) | 2.9 ms |
-| Whole corpus, 28 workers (thread start included) | 1.5 ms (0.8 ms earlier) | 0.9 ms |
+| Whole corpus, 28 workers (thread start included) | 1.5 ms (0.8 ms earlier) | 0.8 ms |
 
 ## Against the targets
 
@@ -50,13 +50,15 @@ Setup of the measurements:
   The passes and emit are negligible on typical input.
 - **On-type speed:** `codeformat --server` keeps the token arrays per document and re-lexes only the damaged region.
   The cost follows the edit, not the file (see [the formatter page](Formatter.md)).
-- **Parallel scaling:** the corpus runs 4x faster with the pool, not 28x.
+- **Parallel scaling:** the corpus runs 3 to 4 times faster with the pool, not 28 times.
   50 small files finish in 3 ms single-threaded, so thread start-up (about 20-30 µs each) and the largest file dominate.
   The pool pays off for hundreds of files.
 - `-i` / `--check` on disk adds file IO and process start, a few ms on Windows.
   With `--clang-format` it also adds the clang-format process, tens of ms per file, which dominates everything above.
 
 ## Range-mode profile and fix (2026-11-01)
+
+Recorded on 2026-11-01 with `codeformat_bench`; the output of this block and of the incremental table below is not kept in the repository.
 
 Why is range mode not proportional to the range? Profile of `schedule_canvas.cpp` (96 KB, 25k tokens, msvc, min of 500+):
 
@@ -119,10 +121,10 @@ How it works:
   - The local implementation scans forward or backward only as far as the question needs.
   - That means matching brackets and walking back to the statement start for brace classification, memoised.
   - The whole-file path still uses the annotation arrays.
-- Tests: `codeformat_tests` applies 150 random structure-changing edits per document (braces, quotes, `/*`, `#`, newlines, raw-string prefixes).
+- Tests: `codeformat_tests` applies 150 random structure-changing edits per document (40 for documents over 200,000 bytes; braces, quotes, `/*`, `#`, newlines, raw-string prefixes).
   - It requires the repaired tokens to equal a fresh lex in every column.
   - It compares local-query range runs with full-annotate range runs on edited valid code.
-  - All 50 corpus files and the golden inputs pass.
+  - The golden inputs always pass; with `CODEFORMAT_CORPUS` set to a C++ code base, every file of it passes too (all 50 files of the corpus measured here did).
 - The server speaks it, in `codeformat --server`:
   - `O` opens a document.
   - `C` applies an edit by byte offset.
@@ -133,7 +135,7 @@ What is not included:
 
 - pipe and process overhead, tens of µs to a few ms depending on the host
 - the editor's own cost to convert UTF-16 offsets to bytes
-- the clang-format step of the extension pipeline, about 30 ms per call, which now dominates on-type use there
+- the clang-format step of the extension pipeline, about 30 ms per call on the development machine (not kept as a file), which now dominates on-type use there
 
 Limit: the tail shift is linear in the number of tokens after the edit.
 It takes about 25 µs at 238 KB for an edit in the middle.

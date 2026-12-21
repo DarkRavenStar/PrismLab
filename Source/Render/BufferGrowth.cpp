@@ -16,7 +16,10 @@ namespace render
 		const char* name
 	)
 	{
-		if (capacityBytes >= bytes && core::FindHandlePoolItem(device.m_Buffers, handle) != nullptr)
+		const bool isBigEnough = capacityBytes >= bytes;
+		const bool isHandleLive = core::FindHandlePoolItem(device.m_Buffers, handle) != nullptr;
+
+		if (isBigEnough && isHandleLive)
 		{
 			return core::BufferGrowth::KEPT;
 		}

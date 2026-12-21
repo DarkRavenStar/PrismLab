@@ -105,3 +105,33 @@ TEST_CASE("EditorWheelTotalsFollowImGuiConsumedEvents")
 	ImGui::EndFrame();
 	ImGui::DestroyContext(context);
 }
+
+TEST_CASE("EditorQueuedWheelEventsAreRecordedAsPans")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(800.0f, 600.0f);
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+	editor::WheelInput input;
+
+	const int before = editor::QueuedInputEventCount();
+	CHECK(before == 0);
+
+	io.AddMouseWheelEvent(0.0f, 1.0f);
+	CHECK(editor::RecordQueuedWheelPan(input, before));
+	CHECK(input.m_PanEventIds.size() == 1);
+	CHECK(input.m_PanEventIds[0] == context->InputEventsQueue.back().EventId);
+
+	CHECK_FALSE(editor::RecordQueuedWheelPan(input, editor::QueuedInputEventCount()));
+
+	const int beforeKey = editor::QueuedInputEventCount();
+	io.AddKeyEvent(ImGuiKey_A, true);
+	CHECK_FALSE(editor::RecordQueuedWheelPan(input, beforeKey));
+	CHECK(input.m_PanEventIds.size() == 1);
+
+	ImGui::DestroyContext(context);
+}

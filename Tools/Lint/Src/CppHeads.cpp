@@ -59,8 +59,15 @@ namespace prismlint
 
 		std::string_view RightStrip(std::string_view text)
 		{
-			while (!text.empty() && IsSpace(static_cast<u8>(text.back())))
+			while (!text.empty())
 			{
+				const bool isSpaceByte = IsSpace(static_cast<u8>(text.back()));
+
+				if (!isSpaceByte)
+				{
+					break;
+				}
+
 				text.remove_suffix(1);
 			}
 
@@ -80,8 +87,10 @@ namespace prismlint
 			for (std::string_view word : ACCESS_WORDS)
 			{
 				const std::size_t colon = textmatch::SkipSpaces(head, at + word.size());
-				const bool isAccess = textmatch::StartsAt(head, at, word) && textmatch::StartsAt(head, colon, ":") &&
-					!textmatch::StartsAt(head, colon, "::");
+				const bool isWordAtStart = textmatch::StartsAt(head, at, word);
+				const bool isColonAfter = textmatch::StartsAt(head, colon, ":");
+				const bool isScopeAfter = textmatch::StartsAt(head, colon, "::");
+				const bool isAccess = isWordAtStart && isColonAfter && !isScopeAfter;
 
 				if (isAccess)
 				{
@@ -102,7 +111,10 @@ namespace prismlint
 				const std::size_t word = textmatch::SkipSpaces(head, 0);
 				const std::size_t angle = textmatch::SkipSpaces(head, word + 8);
 
-				if (!textmatch::StartsAt(head, word, "template") || !textmatch::StartsAt(head, angle, "<"))
+				const bool isTemplateWord = textmatch::StartsAt(head, word, "template");
+				const bool isAngleOpen = textmatch::StartsAt(head, angle, "<");
+
+				if (!isTemplateWord || !isAngleOpen)
 				{
 					return head;
 				}
@@ -127,10 +139,17 @@ namespace prismlint
 		// \b(?:alignas|__declspec)\s*\([^()]*\) at `at`: the offset after it, or NPOS.
 		std::size_t SpecifierCallEnd(std::string_view head, std::size_t at)
 		{
-			const bool isWord = textmatch::BoundaryBefore(head, at) &&
-				(textmatch::StartsAt(head, at, "alignas") || textmatch::StartsAt(head, at, "__declspec"));
+			const bool isBoundaryBefore = textmatch::BoundaryBefore(head, at);
 
-			if (!isWord)
+			if (!isBoundaryBefore)
+			{
+				return NPOS;
+			}
+
+			const bool isAlignas = textmatch::StartsAt(head, at, "alignas");
+			const bool isDeclspec = textmatch::StartsAt(head, at, "__declspec");
+
+			if (!isAlignas && !isDeclspec)
 			{
 				return NPOS;
 			}
@@ -177,7 +196,10 @@ namespace prismlint
 		{
 			std::size_t at = 0;
 
-			if (textmatch::StartsAt(plain, 0, "typedef") && textmatch::IsSpaceAt(plain, 7))
+			const bool isTypedef = textmatch::StartsAt(plain, 0, "typedef");
+			const bool isSpaceAfterTypedef = textmatch::IsSpaceAt(plain, 7);
+
+			if (isTypedef && isSpaceAfterTypedef)
 			{
 				at = textmatch::SkipSpaces(plain, 7);
 			}
@@ -212,13 +234,18 @@ namespace prismlint
 		{
 			const std::size_t afterInline = textmatch::IsSpaceAt(head, 6) ? textmatch::SkipSpaces(head, 6) : NPOS;
 
-			if (textmatch::StartsAt(head, 0, "inline") && afterInline != NPOS &&
-				textmatch::WordAt(head, afterInline, "namespace"))
+			const bool isInline = textmatch::StartsAt(head, 0, "inline");
+			const bool isNamespaceAfterInline = textmatch::WordAt(head, afterInline, "namespace");
+
+			if (isInline && afterInline != NPOS && isNamespaceAfterInline)
 			{
 				return true;
 			}
 
-			return textmatch::WordAt(head, 0, "namespace") || textmatch::WordAt(head, 0, "extern");
+			const bool isNamespace = textmatch::WordAt(head, 0, "namespace");
+			const bool isExtern = textmatch::WordAt(head, 0, "extern");
+
+			return isNamespace || isExtern;
 		}
 
 		// top_level_groups: the parenthesised groups that are not inside another one.
@@ -261,7 +288,10 @@ namespace prismlint
 			{
 				for (std::size_t at = text.find(word); at != NPOS; at = text.find(word, at + 1))
 				{
-					if (textmatch::BoundaryBefore(text, at) && textmatch::BoundaryAfter(text, at + word.size()))
+					const bool isBoundaryBefore = textmatch::BoundaryBefore(text, at);
+					const bool isBoundaryAfter = textmatch::BoundaryAfter(text, at + word.size());
+
+					if (isBoundaryBefore && isBoundaryAfter)
 					{
 						return true;
 					}
@@ -280,7 +310,16 @@ namespace prismlint
 				const bool isColon = head[i] == ':' && head[i + 1] != ':' && head[i - 1] != ':';
 				const bool isArrow = textmatch::StartsAt(head, i, "->");
 
-				if ((isColon || isArrow) && !IsInsideGroup(groups, i))
+				const bool isDeclaratorMark = isColon || isArrow;
+
+				if (!isDeclaratorMark)
+				{
+					continue;
+				}
+
+				const bool isInsideGroup = IsInsideGroup(groups, i);
+
+				if (!isInsideGroup)
 				{
 					return i;
 				}
@@ -298,7 +337,9 @@ namespace prismlint
 				const bool isDestructor = text[at] == '~';
 				at = isDestructor ? textmatch::SkipSpaces(text, at + 1) : at;
 
-				if (at >= text.size() || !IsIdentifierStart(static_cast<u8>(text[at])))
+				const bool isNameStart = textmatch::IsIdentifierStartAt(text, at);
+
+				if (!isNameStart)
 				{
 					return NPOS;
 				}
@@ -311,7 +352,9 @@ namespace prismlint
 					return end;
 				}
 
-				if (isDestructor || !textmatch::StartsAt(text, next, "::"))
+				const bool isScopeNext = textmatch::StartsAt(text, next, "::");
+
+				if (isDestructor || !isScopeNext)
 				{
 					return NPOS;
 				}
@@ -334,20 +377,35 @@ namespace prismlint
 			const std::size_t callClose =
 				textmatch::StartsAt(text, symbol, "(") ? textmatch::SkipSpaces(text, symbol + 1) : NPOS;
 
-			if (callClose != NPOS && textmatch::StartsAt(text, callClose, ")") &&
-				textmatch::SkipSpaces(text, callClose + 1) == text.size())
+			const bool isCallClose = textmatch::StartsAt(text, callClose, ")");
+
+			if (callClose != NPOS && isCallClose)
 			{
-				return callClose + 1;
+				const bool isCallLast = textmatch::SkipSpaces(text, callClose + 1) == text.size();
+
+				if (isCallLast)
+				{
+					return callClose + 1;
+				}
 			}
 
 			std::size_t end = symbol;
 
-			while (end < text.size() && text[end] != '(' && !IsSpace(static_cast<u8>(text[end])))
+			while (end < text.size())
 			{
+				const bool isSpaceByte = IsSpace(static_cast<u8>(text[end]));
+
+				if (text[end] == '(' || isSpaceByte)
+				{
+					break;
+				}
+
 				++end;
 			}
 
-			return end > symbol && textmatch::SkipSpaces(text, end) == text.size() ? end : NPOS;
+			const bool isNameLast = textmatch::SkipSpaces(text, end) == text.size();
+
+			return end > symbol && isNameLast ? end : NPOS;
 		}
 
 		// HEAD_NAME.search: the leftmost start from which a (qualified) name or an operator name runs to the end of `prefix`.
@@ -357,7 +415,9 @@ namespace prismlint
 			{
 				const u8 c = static_cast<u8>(prefix[at]);
 
-				if (!IsIdentifierStart(c) && c != '~')
+				const bool isNameStart = IsIdentifierStart(c);
+
+				if (!isNameStart && c != '~')
 				{
 					continue;
 				}
@@ -381,10 +441,24 @@ namespace prismlint
 		{
 			for (std::size_t at = 0; at < trailer.size(); ++at)
 			{
-				const bool isWord = textmatch::BoundaryBefore(trailer, at) &&
-					(textmatch::StartsAt(trailer, at, "noexcept") || textmatch::StartsAt(trailer, at, "requires"));
+				const bool isBoundaryBefore = textmatch::BoundaryBefore(trailer, at);
 
-				if (isWord && textmatch::StartsAt(trailer, textmatch::SkipSpaces(trailer, at + 8), "("))
+				if (!isBoundaryBefore)
+				{
+					continue;
+				}
+
+				const bool isNoexcept = textmatch::StartsAt(trailer, at, "noexcept");
+				const bool isRequires = textmatch::StartsAt(trailer, at, "requires");
+
+				if (!isNoexcept && !isRequires)
+				{
+					continue;
+				}
+
+				const bool isClauseOpen = textmatch::StartsAt(trailer, textmatch::SkipSpaces(trailer, at + 8), "(");
+
+				if (isClauseOpen)
 				{
 					return trailer.substr(0, at);
 				}
@@ -400,7 +474,9 @@ namespace prismlint
 
 			while (at < trailer.size())
 			{
-				if (IsSpace(static_cast<u8>(trailer[at])) || trailer[at] == '&')
+				const bool isSpaceByte = IsSpace(static_cast<u8>(trailer[at]));
+
+				if (isSpaceByte || trailer[at] == '&')
 				{
 					++at;
 					continue;
@@ -471,7 +547,11 @@ namespace prismlint
 			const bool isControl =
 				std::find(std::begin(CONTROL_WORDS), std::end(CONTROL_WORDS), last) != std::end(CONTROL_WORDS);
 
-			return isControl || (last.size() > 1 && IsUpperName(last));
+			const bool isUpperName = IsUpperName(last);
+
+			const bool isLongName = last.size() > 1;
+
+			return isControl || (isLongName && isUpperName);
 		}
 
 		// The function a declarator names: the last parameter list whose prefix ends in a name and whose trailer holds only
@@ -487,7 +567,16 @@ namespace prismlint
 
 				std::string name;
 
-				if (!SearchHeadName(prefix, name) || !IsHeadTrailer(trailer))
+				const bool isNameFound = SearchHeadName(prefix, name);
+
+				if (!isNameFound)
+				{
+					continue;
+				}
+
+				const bool isTrailer = IsHeadTrailer(trailer);
+
+				if (!isTrailer)
 				{
 					continue;
 				}
@@ -540,7 +629,10 @@ namespace prismlint
 
 			for (std::size_t at = 0; at < head.size(); ++at)
 			{
-				if ((head[at] == ' ' || head[at] == '[') && IsAttributeChainToEnd(head, at))
+				const bool isChainStart = head[at] == ' ' || head[at] == '[';
+				const bool isChain = isChainStart ? IsAttributeChainToEnd(head, at) : false;
+
+				if (isChain)
 				{
 					return head.substr(0, at);
 				}
@@ -581,7 +673,10 @@ namespace prismlint
 		// strip_leading_label: the head without one leading `case <expr>:`, `default:` or `label:`; false when there is none.
 		bool StripLeadingLabel(std::string_view head, std::string_view& rest)
 		{
-			if (head.starts_with("else") || head.starts_with("do"))
+			const bool isElse = head.starts_with("else");
+			const bool isDo = head.starts_with("do");
+
+			if (isElse || isDo)
 			{
 				return false;
 			}
@@ -594,14 +689,19 @@ namespace prismlint
 				return end != NPOS;
 			}
 
-			if (head.empty() || !IsIdentifierStart(static_cast<u8>(head[0])))
+			const bool isLabelStart = textmatch::IsIdentifierStartAt(head, 0);
+
+			if (!isLabelStart)
 			{
 				return false;
 			}
 
 			const std::size_t colon = textmatch::SkipSpaces(head, textmatch::WordEnd(head, 0));
 
-			if (!textmatch::StartsAt(head, colon, ":") || textmatch::StartsAt(head, colon, "::"))
+			const bool isColonAfter = textmatch::StartsAt(head, colon, ":");
+			const bool isScopeAfter = textmatch::StartsAt(head, colon, "::");
+
+			if (!isColonAfter || isScopeAfter)
 			{
 				return false;
 			}
@@ -623,8 +723,10 @@ namespace prismlint
 				const std::size_t constexprAt = textmatch::SkipSpaces(head, at + 2);
 				const std::size_t afterConstexpr = textmatch::SkipSpaces(head, constexprAt + 9);
 
-				if (constexprAt > at + 2 && textmatch::StartsAt(head, constexprAt, "constexpr") &&
-					textmatch::StartsAt(head, afterConstexpr, "("))
+				const bool isConstexpr = textmatch::StartsAt(head, constexprAt, "constexpr");
+				const bool isOpenAfterConstexpr = textmatch::StartsAt(head, afterConstexpr, "(");
+
+				if (constexprAt > at + 2 && isConstexpr && isOpenAfterConstexpr)
 				{
 					return afterConstexpr + 1;
 				}
@@ -707,7 +809,10 @@ namespace prismlint
 		const std::string plain = RemoveSpecifierCalls(head);
 		HeadClass result;
 
-		if (MatchTypeHead(plain, result.m_Name) && plain.find('(') == NPOS)
+		const bool isTypeHead = MatchTypeHead(plain, result.m_Name);
+		const bool hasParenthesis = plain.find('(') != NPOS;
+
+		if (isTypeHead && !hasParenthesis)
 		{
 			result.m_Type = HeadType::Scope;
 
@@ -732,7 +837,9 @@ namespace prismlint
 
 		const bool hasTrailingReturn = head.find("->", groups.front().second + 1) != NPOS;
 
-		if (HasScopeKeyword(head.substr(groups.back().second + 1)) && !hasTrailingReturn)
+		const bool hasScopeKeyword = HasScopeKeyword(head.substr(groups.back().second + 1));
+
+		if (hasScopeKeyword && !hasTrailingReturn)
 		{
 			return
 			{
@@ -743,7 +850,10 @@ namespace prismlint
 
 		const std::string_view beforeParameters = head.substr(0, groups.front().first);
 
-		if (beforeParameters.find('=') != NPOS && beforeParameters.find(OPERATOR_WORD) == NPOS)
+		const bool hasAssignment = beforeParameters.find('=') != NPOS;
+		const bool hasOperatorWord = beforeParameters.find(OPERATOR_WORD) != NPOS;
+
+		if (hasAssignment && !hasOperatorWord)
 		{
 			return {}; // an initializer: auto x = F(...) { ... }
 		}
@@ -764,8 +874,14 @@ namespace prismlint
 				std::end(PURE_TAILS),
 				[&](std::string_view tail)
 				{
-					return textmatch::StartsAt(head, value, tail) &&
-						textmatch::SkipSpaces(head, value + tail.size()) == head.size();
+					const bool isTailAt = textmatch::StartsAt(head, value, tail);
+
+					if (!isTailAt)
+					{
+						return false;
+					}
+
+					return textmatch::SkipSpaces(head, value + tail.size()) == head.size();
 				}
 			);
 

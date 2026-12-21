@@ -183,31 +183,32 @@ namespace
 		}
 
 		const std::string_view span = r.m_Text.substr(begin, end - begin);
+		const size_t spanSize = span.size();
 		size_t i = 0;
 
-		if (i < span.size() && span[i] == '-')
+		if (i < spanSize && span[i] == '-')
 		{
 			++i;
 		}
 
-		if (i == span.size() || span[i] < '0' || span[i] > '9')
+		if (i == spanSize || span[i] < '0' || span[i] > '9')
 		{
 			return span.substr(0, 0);
 		}
 
 		if (span[i++] != '0')
 		{
-			while (i < span.size() && span[i] >= '0' && span[i] <= '9')
+			while (i < spanSize && span[i] >= '0' && span[i] <= '9')
 			{
 				++i;
 			}
 		}
 
-		if (i < span.size() && span[i] == '.')
+		if (i < spanSize && span[i] == '.')
 		{
 			const size_t digits = ++i;
 
-			while (i < span.size() && span[i] >= '0' && span[i] <= '9')
+			while (i < spanSize && span[i] >= '0' && span[i] <= '9')
 			{
 				++i;
 			}
@@ -218,18 +219,18 @@ namespace
 			}
 		}
 
-		if (i < span.size() && (span[i] == 'e' || span[i] == 'E'))
+		if (i < spanSize && (span[i] == 'e' || span[i] == 'E'))
 		{
 			++i;
 
-			if (i < span.size() && (span[i] == '+' || span[i] == '-'))
+			if (i < spanSize && (span[i] == '+' || span[i] == '-'))
 			{
 				++i;
 			}
 
 			const size_t digits = i;
 
-			while (i < span.size() && span[i] >= '0' && span[i] <= '9')
+			while (i < spanSize && span[i] >= '0' && span[i] <= '9')
 			{
 				++i;
 			}
@@ -240,7 +241,7 @@ namespace
 			}
 		}
 
-		return i == span.size() ? span : span.substr(0, 0);
+		return i == spanSize ? span : span.substr(0, 0);
 	}
 
 	// Reads the number at the current position. A magnitude beyond the f64 range comes back as infinity: a skipped
@@ -456,6 +457,26 @@ namespace reflect
 		out.push_back('"');
 	}
 
+	static void WriteJSONStruct(reflect::JSONWriter& w, const void* value, const TypeInfo& type)
+	{
+		BeginJSONObject(w);
+
+		for (u32 i = 0; i < type.m_FieldCount; ++i)
+		{
+			const FieldInfo& field = type.m_Fields[i];
+
+			if (field.m_Flags & field_flags::TRANSIENT)
+			{
+				continue;
+			}
+
+			WriteJSONKey(w, field.m_Name);
+			WriteJSONField(w, value, field);
+		}
+
+		EndJSONObject(w);
+	}
+
 	static void WriteJSONValue(reflect::JSONWriter& w, const void* value, const TypeInfo& type)
 	{
 		switch (type.m_Type)
@@ -487,24 +508,7 @@ namespace reflect
 
 				break;
 			}
-			case TypeCode::STRUCT:
-				BeginJSONObject(w);
-
-				for (u32 i = 0; i < type.m_FieldCount; ++i)
-				{
-					const FieldInfo& field = type.m_Fields[i];
-
-					if (field.m_Flags & field_flags::TRANSIENT)
-					{
-						continue;
-					}
-
-					WriteJSONKey(w, field.m_Name);
-					WriteJSONField(w, value, field);
-				}
-
-				EndJSONObject(w);
-				break;
+			case TypeCode::STRUCT: WriteJSONStruct(w, value, type); break;
 			case TypeCode::NONE:
 				WriteValueSeparator(w);
 				w.m_Output->append("null");
@@ -563,17 +567,28 @@ namespace reflect
 
 	static bool SkipJSONWhitespace(reflect::JSONReader& r)
 	{
-		while (r.m_Position < r.m_Text.size() && IsJSONWhitespace(r.m_Text[r.m_Position]))
+		const size_t textSize = r.m_Text.size();
+
+		while (r.m_Position < textSize)
 		{
+			const bool isWhitespace = IsJSONWhitespace(r.m_Text[r.m_Position]);
+
+			if (!isWhitespace)
+			{
+				break;
+			}
+
 			++r.m_Position;
 		}
 
-		return r.m_Position < r.m_Text.size();
+		return r.m_Position < textSize;
 	}
 
 	bool ExpectJSONCharacter(reflect::JSONReader& r, char c)
 	{
-		if (SkipJSONWhitespace(r) && r.m_Text[r.m_Position] == c)
+		const bool hasCharacter = SkipJSONWhitespace(r);
+
+		if (hasCharacter && r.m_Text[r.m_Position] == c)
 		{
 			++r.m_Position;
 
@@ -592,7 +607,9 @@ namespace reflect
 
 	bool PeekJSONCharacter(reflect::JSONReader& r, char c)
 	{
-		return SkipJSONWhitespace(r) && r.m_Text[r.m_Position] == c;
+		const bool hasCharacter = SkipJSONWhitespace(r);
+
+		return hasCharacter && r.m_Text[r.m_Position] == c;
 	}
 
 	// Reads the four hex digits after "\u" (plus the low surrogate of a pair) and appends the code point as UTF-8.
@@ -621,7 +638,9 @@ namespace reflect
 
 			r.m_Position += 2;
 
-			if (!ReadFourHexDigits(r, lowSurrogate) || lowSurrogate < 0xDC00 || lowSurrogate >= 0xE000)
+			const bool hasDigits = ReadFourHexDigits(r, lowSurrogate);
+
+			if (!hasDigits || lowSurrogate < 0xDC00 || lowSurrogate >= 0xE000)
 			{
 				return Fail(r, "bad surrogate pair");
 			}
@@ -634,24 +653,53 @@ namespace reflect
 		return true;
 	}
 
+	// Appends the character an escape sequence stands for; `escapeCharacter` is the one after the backslash.
+	static bool AppendEscape(reflect::JSONReader& r, char escapeCharacter, std::string& value)
+	{
+		switch (escapeCharacter)
+		{
+			case '"':
+			case '\\':
+			case '/': value.push_back(escapeCharacter); return true;
+			case 'n': value.push_back('\n'); return true;
+			case 'r': value.push_back('\r'); return true;
+			case 't': value.push_back('\t'); return true;
+			case 'b': value.push_back('\b'); return true;
+			case 'f': value.push_back('\f'); return true;
+			case 'u': return ReadUnicodeEscape(r, value);
+			default: return Fail(r, "bad escape in string");
+		}
+	}
+
 	static bool ReadJSONString(reflect::JSONReader& r, std::string& value)
 	{
-		if (!SkipJSONWhitespace(r) || r.m_Text[r.m_Position] != '"')
+		const bool hasCharacter = SkipJSONWhitespace(r);
+
+		if (!hasCharacter || r.m_Text[r.m_Position] != '"')
 		{
 			return Fail(r, "expected a string");
 		}
 
 		++r.m_Position;
 		value.clear();
+		const size_t textSize = r.m_Text.size();
 
 		while (true)
 		{
 			// Copy the run up to the next quote, backslash or control character in one append.
 			size_t runEnd = r.m_Position;
 
-			while (runEnd < r.m_Text.size() && r.m_Text[runEnd] != '"' && r.m_Text[runEnd] != '\\' &&
-				   static_cast<u8>(r.m_Text[runEnd]) >= FIRST_UNESCAPED_CHARACTER)
+			while (runEnd < textSize)
 			{
+				const char current = r.m_Text[runEnd];
+				const u8 currentByte = static_cast<u8>(current);
+				const bool isPlain = current != '"' && current != '\\' && currentByte >= FIRST_UNESCAPED_CHARACTER;
+
+				if (!isPlain)
+				{
+					break;
+				}
+
 				++runEnd;
 			}
 
@@ -684,26 +732,11 @@ namespace reflect
 
 			const char escapeCharacter = r.m_Text[r.m_Position++];
 
-			switch (escapeCharacter)
-			{
-				case '"':
-				case '\\':
-				case '/': value.push_back(escapeCharacter); break;
-				case 'n': value.push_back('\n'); break;
-				case 'r': value.push_back('\r'); break;
-				case 't': value.push_back('\t'); break;
-				case 'b': value.push_back('\b'); break;
-				case 'f': value.push_back('\f'); break;
-				case 'u':
-				{
-					if (!ReadUnicodeEscape(r, value))
-					{
-						return false;
-					}
+			const bool isEscapeRead = AppendEscape(r, escapeCharacter, value);
 
-					break;
-				}
-				default: return Fail(r, "bad escape in string");
+			if (!isEscapeRead)
+			{
+				return false;
 			}
 		}
 	}
@@ -747,9 +780,12 @@ namespace reflect
 	{
 		SkipJSONWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
-		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
+		const char* spanEnd = span.data() + span.size();
+		const auto result = std::from_chars(span.data(), spanEnd, value);
+		const bool isEmpty = span.empty();
+		const bool isParseFailed = result.ec != std::errc();
 
-		if (result.ec != std::errc() || result.ptr != span.data() + span.size() || span.empty())
+		if (isParseFailed || result.ptr != spanEnd || isEmpty)
 		{
 			return Fail(r, result.ec == std::errc::result_out_of_range ? "integer out of range"
 				: "expected an integer");
@@ -764,9 +800,12 @@ namespace reflect
 	{
 		SkipJSONWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
-		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
+		const char* spanEnd = span.data() + span.size();
+		const auto result = std::from_chars(span.data(), spanEnd, value);
+		const bool isEmpty = span.empty();
+		const bool isParseFailed = result.ec != std::errc();
 
-		if (result.ec != std::errc() || result.ptr != span.data() + span.size() || span.empty())
+		if (isParseFailed || result.ptr != spanEnd || isEmpty)
 		{
 			return Fail
 			(
@@ -828,6 +867,65 @@ namespace reflect
 		return true;
 	}
 
+	// Skips one member of an object (comma, key, value) or one element of an array (comma, value).
+	static bool SkipJSONMember(reflect::JSONReader& r, char openingCharacter, bool isFirst)
+	{
+		if (!isFirst)
+		{
+			const bool hasComma = ExpectJSONCharacter(r, ',');
+
+			if (!hasComma)
+			{
+				return false;
+			}
+		}
+
+		if (openingCharacter == '{')
+		{
+			const bool hasKey = ReadJSONKey(r, r.m_KeyBuffer);
+
+			if (!hasKey)
+			{
+				return false;
+			}
+		}
+
+		return SkipJSONValue(r);
+	}
+
+	// Skips an object or an array that starts at the current position; `openingCharacter` is its '{' or '['.
+	static bool SkipJSONContainer(reflect::JSONReader& r, char openingCharacter)
+	{
+		if (++r.m_Depth > JSON_MAX_NESTING_DEPTH)
+		{
+			return Fail(r, "nesting too deep");
+		}
+
+		const char closingCharacter = openingCharacter == '{' ? '}' : ']';
+		++r.m_Position;
+		bool isFirst = true;
+
+		while (true)
+		{
+			if (PeekJSONCharacter(r, closingCharacter))
+			{
+				++r.m_Position;
+				--r.m_Depth;
+
+				return true;
+			}
+
+			const bool isMemberSkipped = SkipJSONMember(r, openingCharacter, isFirst);
+
+			if (!isMemberSkipped)
+			{
+				return false;
+			}
+
+			isFirst = false;
+		}
+	}
+
 	bool SkipJSONValue(reflect::JSONReader& r)
 	{
 		if (!SkipJSONWhitespace(r))
@@ -844,42 +942,7 @@ namespace reflect
 
 		if (c == '{' || c == '[')
 		{
-			if (++r.m_Depth > JSON_MAX_NESTING_DEPTH)
-			{
-				return Fail(r, "nesting too deep");
-			}
-
-			const char closingCharacter = c == '{' ? '}' : ']';
-			++r.m_Position;
-			bool isFirst = true;
-
-			while (true)
-			{
-				if (PeekJSONCharacter(r, closingCharacter))
-				{
-					++r.m_Position;
-					--r.m_Depth;
-
-					return true;
-				}
-
-				if (!isFirst && !ExpectJSONCharacter(r, ','))
-				{
-					return false;
-				}
-
-				isFirst = false;
-
-				if (c == '{' && !ReadJSONKey(r, r.m_KeyBuffer))
-				{
-					return false;
-				}
-
-				if (!SkipJSONValue(r))
-				{
-					return false;
-				}
-			}
+			return SkipJSONContainer(r, c);
 		}
 
 		const bool isTrueLiteral = ReadLiteral(r, "true");
@@ -1016,8 +1079,15 @@ namespace reflect
 		bool isOk = ExpectJSONCharacter(r, '{');
 		bool first = true;
 
-		while (isOk && AdvanceToNextJSONMember(r, first))
+		while (isOk)
 		{
+			const bool hasMember = AdvanceToNextJSONMember(r, first);
+
+			if (!hasMember)
+			{
+				break;
+			}
+
 			first = false;
 
 			if (!ReadJSONKey(r, r.m_KeyBuffer))
@@ -1062,6 +1132,37 @@ namespace reflect
 		return Fail(r, "unknown type kind");
 	}
 
+	// Reads element `index` of an array field (after a comma when it is not the first); elements past the end of a fixed
+	// array are skipped.
+	static bool ReadJSONArrayElement(reflect::JSONReader& r, char* base, const FieldInfo& field, u64 index)
+	{
+		if (index > 0)
+		{
+			const bool hasComma = ExpectJSONCharacter(r, ',');
+
+			if (!hasComma)
+			{
+				return false;
+			}
+		}
+
+		if (field.m_Container == ContainerType::VECTOR)
+		{
+			// geometric growth inside std::vector keeps this amortised
+			field.m_VectorOperations->m_Resize(base, index + 1);
+			char* data = static_cast<char*>(field.m_VectorOperations->m_Data(base));
+
+			return ReadJSONValue(r, data + index * field.m_ElementSize, *field.m_Type);
+		}
+
+		if (index < field.m_Count)
+		{
+			return ReadJSONValue(r, base + index * field.m_ElementSize, *field.m_Type);
+		}
+
+		return SkipJSONValue(r); // extra elements of a fixed array are ignored
+	}
+
 	static bool ReadJSONField(reflect::JSONReader& r, void* object, const FieldInfo& field)
 	{
 		char* base = static_cast<char*>(object) + field.m_Offset;
@@ -1092,33 +1193,13 @@ namespace reflect
 				return true;
 			}
 
-			if (index > 0 && !ExpectJSONCharacter(r, ','))
+			const bool isElementRead = ReadJSONArrayElement(r, base, field, index);
+
+			if (!isElementRead)
 			{
 				return false;
 			}
 
-			if (field.m_Container == ContainerType::VECTOR)
-			{
-				// geometric growth inside std::vector keeps this amortised
-				field.m_VectorOperations->m_Resize(base, index + 1);
-				char* data = static_cast<char*>(field.m_VectorOperations->m_Data(base));
-
-				if (!ReadJSONValue(r, data + index * field.m_ElementSize, *field.m_Type))
-				{
-					return false;
-				}
-			}
-			else if (index < field.m_Count)
-			{
-				if (!ReadJSONValue(r, base + index * field.m_ElementSize, *field.m_Type))
-				{
-					return false;
-				}
-			}
-			else if (!SkipJSONValue(r)) // extra elements of a fixed array are ignored
-			{
-				return false;
-			}
 			++index;
 		}
 	}

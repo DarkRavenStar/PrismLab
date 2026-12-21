@@ -84,9 +84,11 @@ namespace prismlint
 			std::string out;
 			out.reserve(text.size());
 
-			for (std::size_t i = 0; i < text.size(); ++i)
+			const std::size_t textSize = text.size();
+
+			for (std::size_t i = 0; i < textSize; ++i)
 			{
-				if (!(text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n'))
+				if (!(text[i] == '\r' && i + 1 < textSize && text[i + 1] == '\n'))
 				{
 					out += text[i];
 				}
@@ -156,8 +158,15 @@ namespace prismlint
 
 		void TOMLParser::SkipBlanks()
 		{
-			while (Peek() == ' ' || Peek() == '\t')
+			for (;;)
 			{
+				const char c = Peek();
+
+				if (c != ' ' && c != '\t')
+				{
+					break;
+				}
+
 				++m_Pos;
 			}
 		}
@@ -169,8 +178,13 @@ namespace prismlint
 				return;
 			}
 
-			while (!AtEnd() && Peek() != '\n')
+			while (!AtEnd())
 			{
+				if (Peek() == '\n')
+				{
+					break;
+				}
+
 				++m_Pos;
 			}
 		}
@@ -309,9 +323,14 @@ namespace prismlint
 
 			++m_Pos;
 
-			while (!AtEnd() && Peek() != '"')
+			while (!AtEnd())
 			{
 				const char c = Peek();
+
+				if (c == '"')
+				{
+					break;
+				}
 
 				if (c == '\n' || (static_cast<u8>(c) < FIRST_PRINTABLE && c != '\t'))
 				{
@@ -349,9 +368,16 @@ namespace prismlint
 
 			++m_Pos;
 
-			while (!AtEnd() && Peek() != '\'' && Peek() != '\n')
+			while (!AtEnd())
 			{
-				out += Peek();
+				const char c = Peek();
+
+				if (c == '\'' || c == '\n')
+				{
+					break;
+				}
+
+				out += c;
 				++m_Pos;
 			}
 
@@ -369,7 +395,9 @@ namespace prismlint
 		{
 			const bool isTrue = LooksAt("true");
 
-			if (!isTrue && !LooksAt("false"))
+			const bool isFalse = LooksAt("false");
+
+			if (!isTrue && !isFalse)
 			{
 				return Fail(std::string("unexpected '") + Peek() + "' (expected a value)");
 			}
@@ -389,9 +417,10 @@ namespace prismlint
 
 		bool TOMLParser::ParseInteger(TOMLValue& value)
 		{
-			const bool isNegative = Peek() == '-';
+			const char signCharacter = Peek();
+			const bool isNegative = signCharacter == '-';
 
-			if (Peek() == '+' || Peek() == '-')
+			if (signCharacter == '+' || signCharacter == '-')
 			{
 				++m_Pos;
 			}
@@ -421,7 +450,10 @@ namespace prismlint
 				return Fail("bad integer (no digits, or a leading zero)");
 			}
 
-			if (IsBareKeyCharacter(Peek()) || Peek() == '.' || Peek() == ':')
+			const char following = Peek();
+			const bool isBareKey = IsBareKeyCharacter(following);
+
+			if (isBareKey || following == '.' || following == ':')
 			{
 				return Fail("floats, dates and non-decimal integers are not supported");
 			}
@@ -491,7 +523,14 @@ namespace prismlint
 			SkipBlanks();
 			TOMLValue item;
 
-			return ParseValue(item) && AddKey(table, std::move(key), std::move(item));
+			const bool isValueParsed = ParseValue(item);
+
+			if (!isValueParsed)
+			{
+				return false;
+			}
+
+			return AddKey(table, std::move(key), std::move(item));
 		}
 
 		bool TOMLParser::ParseInlineTable(TOMLValue& value)
@@ -555,7 +594,9 @@ namespace prismlint
 				return ParseInlineTable(value);
 			}
 
-			if (IsDigit(c) || c == '+' || c == '-')
+			const bool isDigit = IsDigit(c);
+
+			if (isDigit || c == '+' || c == '-')
 			{
 				return ParseInteger(value);
 			}
@@ -596,7 +637,21 @@ namespace prismlint
 			SkipBlanks();
 			TOMLValue value;
 
-			return ParseValue(value) && AddKey(table, std::move(key), std::move(value)) && SkipLineEnd();
+			const bool isValueParsed = ParseValue(value);
+
+			if (!isValueParsed)
+			{
+				return false;
+			}
+
+			const bool isKeyAdded = AddKey(table, std::move(key), std::move(value));
+
+			if (!isKeyAdded)
+			{
+				return false;
+			}
+
+			return SkipLineEnd();
 		}
 
 		bool TOMLParser::ParseHeader(TOMLValue& root, TOMLValue*& current)

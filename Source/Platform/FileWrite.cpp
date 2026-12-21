@@ -290,9 +290,11 @@ namespace platform
 #if !PLATFORM_IS_WINDOWS
 		CopyPermissions(target, file);
 #endif
-		const bool isWritten = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+		const bool isEmpty = bytes.empty();
+		const size_t writtenBytes = isEmpty ? 0 : std::fwrite(bytes.data(), 1, bytes.size(), file);
+		const bool isWritten = writtenBytes == bytes.size();
 
-		const bool isFlushed = isWritten && FlushToDisk(file);
+		const bool isFlushed = isWritten ? FlushToDisk(file) : false;
 		const bool isClosed = std::fclose(file) == 0;
 
 		if (!isWritten || !isFlushed || !isClosed)

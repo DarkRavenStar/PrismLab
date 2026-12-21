@@ -187,7 +187,14 @@ namespace render
 
 		const char* name = SDL_GetRendererName(renderer);
 
-		if (name == nullptr || std::strcmp(name, GPU_RENDERER_NAME) != 0)
+		if (name == nullptr)
+		{
+			return nullptr;
+		}
+
+		const bool isGpuRenderer = std::strcmp(name, GPU_RENDERER_NAME) == 0;
+
+		if (!isGpuRenderer)
 		{
 			return nullptr;
 		}

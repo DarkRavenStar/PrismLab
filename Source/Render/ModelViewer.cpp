@@ -226,8 +226,9 @@ namespace
 		);
 	}
 
-	render::ShaderHandle LoadShader(
+	[[nodiscard]] render::ShaderHandle LoadShader(
 		render::Device& device,
+		core::Allocator allocator,
 		const char* directory,
 		const char* entry,
 		render::ShaderStage stage,
@@ -237,28 +238,31 @@ namespace
 		const char* shaderFile = "PBR"
 	)
 	{
-		std::vector<u8> spirv;
-		std::vector<u8> dxil;
+		render::ShaderBlobBuffers blobs;
 
-		if (!render::ReadShaderBlobForBackend(directory, shaderFile, entry, UsesSPIRVShaders(device), spirv, dxil))
+		if (!render::ReadShaderBlobForBackend(directory, shaderFile, entry, UsesSPIRVShaders(device), allocator, blobs))
 		{
 			return {};
 		}
 
-		return CreateShader
+		const render::ShaderHandle shader = CreateShader
 		(
 			device,
 			{ .m_DebugName = entry,
 			  .m_Stage = stage,
 			  .m_EntryPoint = entry,
-			  .m_Spirv = spirv.data(),
-			  .m_SpirvSize = static_cast<u32>(spirv.size()),
-			  .m_Dxil = dxil.data(),
-			  .m_DxilSize = static_cast<u32>(dxil.size()),
+			  .m_Spirv = blobs.m_Spirv.data(),
+			  .m_SpirvSize = static_cast<u32>(blobs.m_Spirv.size()),
+			  .m_Dxil = blobs.m_Dxil.data(),
+			  .m_DxilSize = static_cast<u32>(blobs.m_Dxil.size()),
 			  .m_StorageBufferCount = storageBuffers,
 			  .m_UniformBufferCount = uniforms,
 			  .m_SamplerCount = samplers }
 		);
+
+		render::DestroyShaderBlobBuffers(allocator, blobs);
+
+		return shader;
 	}
 
 	// Rows of the inverse transpose of the linear part of `world`, up to a positive factor which the shader removes by
@@ -601,6 +605,7 @@ namespace render
 		viewer.m_ModelVertexShader = LoadShader
 		(
 			device,
+			allocator,
 			shaderDirectory,
 			"VSModel",
 			render::ShaderStage::VERTEX,
@@ -612,6 +617,7 @@ namespace render
 		viewer.m_ModelFragment = LoadShader
 		(
 			device,
+			allocator,
 			shaderDirectory,
 			"PSModel",
 			render::ShaderStage::FRAGMENT,
@@ -622,6 +628,7 @@ namespace render
 		viewer.m_MaskedFragment = LoadShader
 		(
 			device,
+			allocator,
 			shaderDirectory,
 			"PSModelMasked",
 			render::ShaderStage::FRAGMENT,
@@ -632,6 +639,7 @@ namespace render
 		viewer.m_TransmissionFragment = LoadShader
 		(
 			device,
+			allocator,
 			shaderDirectory,
 			"PSModelTransmission",
 			render::ShaderStage::FRAGMENT,
@@ -643,6 +651,7 @@ namespace render
 		viewer.m_ShadowVertexShader = LoadShader
 		(
 			device,
+			allocator,
 			shaderDirectory,
 			"VSShadow",
 			render::ShaderStage::VERTEX,
@@ -651,11 +660,13 @@ namespace render
 			VERTEX_STORAGE_COUNT_MODEL
 		);
 
-		viewer.m_ShadowFragmentShader = LoadShader(device, shaderDirectory, "PSShadow", render::ShaderStage::FRAGMENT, 0, 0);
+		viewer.m_ShadowFragmentShader =
+			LoadShader(device, allocator, shaderDirectory, "PSShadow", render::ShaderStage::FRAGMENT, 0, 0);
 
 		viewer.m_ShadowMaskVertexShader = LoadShader
 		(
 			device,
+			allocator,
 			shaderDirectory,
 			"VSShadowMask",
 			render::ShaderStage::VERTEX,
@@ -664,14 +675,24 @@ namespace render
 			VERTEX_STORAGE_COUNT_MODEL
 		);
 
-		viewer.m_ShadowMaskFragmentShader =
-			LoadShader(device, shaderDirectory, "PSShadowMask", render::ShaderStage::FRAGMENT, FRAGMENT_UNIFORM_COUNT_MODEL, 1);
+		viewer.m_ShadowMaskFragmentShader = LoadShader
+		(
+			device,
+			allocator,
+			shaderDirectory,
+			"PSShadowMask",
+			render::ShaderStage::FRAGMENT,
+			FRAGMENT_UNIFORM_COUNT_MODEL,
+			1
+		);
 
-		viewer.m_BackgroundVertex = LoadShader(device, shaderDirectory, "VSBackground", render::ShaderStage::VERTEX, 1, 0);
+		viewer.m_BackgroundVertex =
+			LoadShader(device, allocator, shaderDirectory, "VSBackground", render::ShaderStage::VERTEX, 1, 0);
 
 		viewer.m_BackgroundFragment = LoadShader
 		(
 			device,
+			allocator,
 			shaderDirectory,
 			"PSBackground",
 			render::ShaderStage::FRAGMENT,
@@ -688,27 +709,31 @@ namespace render
 		u32 height
 	)
 	{
+		const core::Allocator allocator = viewer.m_Allocator;
+
 		viewer.m_ColorTarget = CreateViewerColorTarget(device, width, height);
-		viewer.m_PostVertexShader = LoadShader(device, shaderDirectory, "VSPost", render::ShaderStage::VERTEX, 0, 0, 0, "Post");
+		viewer.m_PostVertexShader =
+			LoadShader(device, allocator, shaderDirectory, "VSPost", render::ShaderStage::VERTEX, 0, 0, 0, "Post");
 
 		viewer.m_BloomBrightFragment =
-			LoadShader(device, shaderDirectory, "PSBloomBright", render::ShaderStage::FRAGMENT, 1, 1, 0, "Post");
+			LoadShader(device, allocator, shaderDirectory, "PSBloomBright", render::ShaderStage::FRAGMENT, 1, 1, 0, "Post");
 
 		viewer.m_BloomDownFragment =
-			LoadShader(device, shaderDirectory, "PSBloomDown", render::ShaderStage::FRAGMENT, 1, 1, 0, "Post");
+			LoadShader(device, allocator, shaderDirectory, "PSBloomDown", render::ShaderStage::FRAGMENT, 1, 1, 0, "Post");
 
 		viewer.m_BloomUpFragment =
-			LoadShader(device, shaderDirectory, "PSBloomUp", render::ShaderStage::FRAGMENT, 1, 2, 0, "Post");
+			LoadShader(device, allocator, shaderDirectory, "PSBloomUp", render::ShaderStage::FRAGMENT, 1, 2, 0, "Post");
 
 		viewer.m_CompositeFragment =
-			LoadShader(device, shaderDirectory, "PSComposite", render::ShaderStage::FRAGMENT, 1, 2, 0, "Post");
+			LoadShader(device, allocator, shaderDirectory, "PSComposite", render::ShaderStage::FRAGMENT, 1, 2, 0, "Post");
 
 		viewer.m_SceneDownFragment =
-			LoadShader(device, shaderDirectory, "PSSceneDown", render::ShaderStage::FRAGMENT, 1, 1, 0, "Post");
+			LoadShader(device, allocator, shaderDirectory, "PSSceneDown", render::ShaderStage::FRAGMENT, 1, 1, 0, "Post");
 
 		viewer.m_SceneAtlasFragment = LoadShader
 		(
 			device,
+			allocator,
 			shaderDirectory,
 			"PSSceneAtlas",
 			render::ShaderStage::FRAGMENT,
@@ -768,6 +793,7 @@ namespace render
 		modelPipeline.m_DebugName = "pbr model";
 		// linear light; Post.hlsl makes the picture
 		modelPipeline.m_ColorFormat = viewer.m_HdrFormat;
+		modelPipeline.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		modelPipeline.m_VertexShader = viewer.m_ModelVertexShader;
 		modelPipeline.m_FragmentShader = viewer.m_ModelFragment;
 		FillModelVertexLayout(modelPipeline);
@@ -865,6 +891,7 @@ namespace render
 		render::GraphicsPipelineDesc background;
 		background.m_DebugName = "pbr background";
 		background.m_ColorFormat = viewer.m_HdrFormat;
+		background.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		background.m_VertexShader = viewer.m_BackgroundVertex;
 		background.m_FragmentShader = viewer.m_BackgroundFragment;
 		background.m_IsDepthTestEnabled = false;
@@ -877,38 +904,63 @@ namespace render
 
 	static bool HasAllViewerResources(const render::ModelViewer& viewer)
 	{
-		return !core::IsNullHandle(viewer.m_ModelVertexShader) &&
-			!core::IsNullHandle(viewer.m_ModelFragment) &&
-			!core::IsNullHandle(viewer.m_BackgroundVertex) &&
-			!core::IsNullHandle(viewer.m_BackgroundFragment) &&
-			!core::IsNullHandle(viewer.m_ModelPipeline) &&
-			!core::IsNullHandle(viewer.m_ModelPipelineDoubleSided) &&
-			!core::IsNullHandle(viewer.m_MaskedFragment) &&
-			!core::IsNullHandle(viewer.m_MaskedPipeline) &&
-			!core::IsNullHandle(viewer.m_MaskedPipelineDoubleSided) &&
-			!core::IsNullHandle(viewer.m_MaskedPipelineMirrored) &&
-			!core::IsNullHandle(viewer.m_BackgroundPipeline) &&
-			!core::IsNullHandle(viewer.m_ColorTarget) &&
-			!core::IsNullHandle(viewer.m_ShadowPipeline) &&
-			!core::IsNullHandle(viewer.m_ShadowMap) &&
-			!core::IsNullHandle(viewer.m_ShadowSampler) &&
-			!core::IsNullHandle(viewer.m_ShadowMaskPipeline) &&
-			!core::IsNullHandle(viewer.m_BlendPipeline) &&
-			!core::IsNullHandle(viewer.m_BlendPipelineDoubleSided) &&
-			!core::IsNullHandle(viewer.m_ModelPipelineMirrored) &&
-			!core::IsNullHandle(viewer.m_BlendPipelineMirrored) &&
-			!core::IsNullHandle(viewer.m_DefaultWhite) &&
-			!core::IsNullHandle(viewer.m_DefaultNormal) &&
-			!core::IsNullHandle(viewer.m_BloomBrightPipeline) &&
-			!core::IsNullHandle(viewer.m_BloomDownPipeline) &&
-			!core::IsNullHandle(viewer.m_BloomUpPipeline) &&
-			!core::IsNullHandle(viewer.m_CompositePipeline) &&
-			!core::IsNullHandle(viewer.m_PostSampler) &&
-			!core::IsNullHandle(viewer.m_TransmissionPipeline) &&
-			!core::IsNullHandle(viewer.m_TransmissionPipelineDoubleSided) &&
-			!core::IsNullHandle(viewer.m_TransmissionPipelineMirrored) &&
-			!core::IsNullHandle(viewer.m_SceneDownPipeline) &&
-			!core::IsNullHandle(viewer.m_SceneAtlasPipeline);
+		const bool hasModelVertexShader = !core::IsNullHandle(viewer.m_ModelVertexShader);
+		const bool hasModelFragment = !core::IsNullHandle(viewer.m_ModelFragment);
+		const bool hasBackgroundVertex = !core::IsNullHandle(viewer.m_BackgroundVertex);
+		const bool hasBackgroundFragment = !core::IsNullHandle(viewer.m_BackgroundFragment);
+		const bool hasMaskedFragment = !core::IsNullHandle(viewer.m_MaskedFragment);
+		const bool hasModelShaders = hasModelVertexShader && hasModelFragment && hasMaskedFragment;
+		const bool hasBackgroundShaders = hasBackgroundVertex && hasBackgroundFragment;
+		const bool hasShaders = hasModelShaders && hasBackgroundShaders;
+
+		const bool hasModelPipeline = !core::IsNullHandle(viewer.m_ModelPipeline);
+		const bool hasModelPipelineDoubleSided = !core::IsNullHandle(viewer.m_ModelPipelineDoubleSided);
+		const bool hasModelPipelineMirrored = !core::IsNullHandle(viewer.m_ModelPipelineMirrored);
+		const bool hasModelPipelines = hasModelPipeline && hasModelPipelineDoubleSided && hasModelPipelineMirrored;
+
+		const bool hasMaskedPipeline = !core::IsNullHandle(viewer.m_MaskedPipeline);
+		const bool hasMaskedPipelineDoubleSided = !core::IsNullHandle(viewer.m_MaskedPipelineDoubleSided);
+		const bool hasMaskedPipelineMirrored = !core::IsNullHandle(viewer.m_MaskedPipelineMirrored);
+		const bool hasMaskedPipelines = hasMaskedPipeline && hasMaskedPipelineDoubleSided && hasMaskedPipelineMirrored;
+
+		const bool hasBlendPipeline = !core::IsNullHandle(viewer.m_BlendPipeline);
+		const bool hasBlendPipelineDoubleSided = !core::IsNullHandle(viewer.m_BlendPipelineDoubleSided);
+		const bool hasBlendPipelineMirrored = !core::IsNullHandle(viewer.m_BlendPipelineMirrored);
+		const bool hasBlendPipelines = hasBlendPipeline && hasBlendPipelineDoubleSided && hasBlendPipelineMirrored;
+
+		const bool hasShadowPipeline = !core::IsNullHandle(viewer.m_ShadowPipeline);
+		const bool hasShadowMap = !core::IsNullHandle(viewer.m_ShadowMap);
+		const bool hasShadowSampler = !core::IsNullHandle(viewer.m_ShadowSampler);
+		const bool hasShadowMaskPipeline = !core::IsNullHandle(viewer.m_ShadowMaskPipeline);
+		const bool hasShadowResources = hasShadowPipeline && hasShadowMap && hasShadowSampler && hasShadowMaskPipeline;
+
+		const bool hasBackgroundPipeline = !core::IsNullHandle(viewer.m_BackgroundPipeline);
+		const bool hasColorTarget = !core::IsNullHandle(viewer.m_ColorTarget);
+		const bool hasDefaultWhite = !core::IsNullHandle(viewer.m_DefaultWhite);
+		const bool hasDefaultNormal = !core::IsNullHandle(viewer.m_DefaultNormal);
+		const bool hasBaseResources = hasBackgroundPipeline && hasColorTarget && hasDefaultWhite && hasDefaultNormal;
+
+		const bool hasBloomBrightPipeline = !core::IsNullHandle(viewer.m_BloomBrightPipeline);
+		const bool hasBloomDownPipeline = !core::IsNullHandle(viewer.m_BloomDownPipeline);
+		const bool hasBloomUpPipeline = !core::IsNullHandle(viewer.m_BloomUpPipeline);
+		const bool hasCompositePipeline = !core::IsNullHandle(viewer.m_CompositePipeline);
+		const bool hasPostSampler = !core::IsNullHandle(viewer.m_PostSampler);
+		const bool hasBloomPipelines = hasBloomBrightPipeline && hasBloomDownPipeline && hasBloomUpPipeline;
+		const bool hasPostResources = hasBloomPipelines && hasCompositePipeline && hasPostSampler;
+
+		const bool hasTransmissionPipeline = !core::IsNullHandle(viewer.m_TransmissionPipeline);
+		const bool hasTransmissionPipelineDoubleSided = !core::IsNullHandle(viewer.m_TransmissionPipelineDoubleSided);
+		const bool hasTransmissionPipelineMirrored = !core::IsNullHandle(viewer.m_TransmissionPipelineMirrored);
+		const bool hasSceneDownPipeline = !core::IsNullHandle(viewer.m_SceneDownPipeline);
+		const bool hasSceneAtlasPipeline = !core::IsNullHandle(viewer.m_SceneAtlasPipeline);
+		const bool hasTransmissionCore = hasTransmissionPipeline && hasTransmissionPipelineMirrored;
+		const bool hasSceneAtlas = hasSceneDownPipeline && hasSceneAtlasPipeline;
+		const bool hasTransmission = hasTransmissionCore && hasTransmissionPipelineDoubleSided && hasSceneAtlas;
+
+		const bool hasForwardPipelines = hasModelPipelines && hasMaskedPipelines && hasBlendPipelines;
+		const bool hasExtraResources = hasShadowResources && hasPostResources && hasTransmission;
+
+		return hasShaders && hasBaseResources && hasForwardPipelines && hasExtraResources;
 	}
 
 	TextureFormat ChooseViewerHDRFormat(const Capabilities& capabilities, ViewerHDRFormat request)
@@ -1268,8 +1320,12 @@ namespace render
 			  .m_Usage = BUFFER_USAGE_VERTEX }
 		);
 
-		return !core::IsNullHandle(viewer.m_Vertices) && !core::IsNullHandle(viewer.m_Indices) &&
-			!core::IsNullHandle(viewer.m_InstanceBuffer) && !core::IsNullHandle(viewer.m_InstanceIndexBuffer);
+		const bool hasVertices = !core::IsNullHandle(viewer.m_Vertices);
+		const bool hasIndices = !core::IsNullHandle(viewer.m_Indices);
+		const bool hasInstanceBuffer = !core::IsNullHandle(viewer.m_InstanceBuffer);
+		const bool hasInstanceIndexBuffer = !core::IsNullHandle(viewer.m_InstanceIndexBuffer);
+
+		return hasVertices && hasIndices && hasInstanceBuffer && hasInstanceIndexBuffer;
 	}
 
 	// Uploads the vertices, the indices and the default textures, and creates the model's image textures (into imageTextures).
@@ -1355,9 +1411,13 @@ namespace render
 		{
 			const ModelTextureSlot& texture = PBRSlotOf(source, slot);
 			const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
-			const bool hasImage = texture.m_Image != NO_MODEL_INDEX &&
-				texture.m_Image < imageTextures.m_Count &&
-				!core::IsNullHandle(imageTextures[texture.m_Image]);
+			const bool hasValidImageIndex = texture.m_Image != NO_MODEL_INDEX && texture.m_Image < imageTextures.m_Count;
+			bool hasImage = false;
+
+			if (hasValidImageIndex)
+			{
+				hasImage = !core::IsNullHandle(imageTextures[texture.m_Image]);
+			}
 
 			const auto fallbackTexture = isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite;
 			target.m_Textures[slot] = hasImage ? imageTextures[texture.m_Image] : fallbackTexture;
@@ -1472,6 +1532,14 @@ namespace render
 		}
 	}
 
+	// A viewer that was destroyed has no device; a model without instances has nothing to show.
+	static bool CanReplaceModel(const render::ModelViewer& viewer, const ModelAsset& model)
+	{
+		const bool isModelEmpty = model.m_Instances.empty();
+
+		return viewer.m_Device != nullptr && !isModelEmpty;
+	}
+
 	bool ViewerSetModel(
 		render::ModelViewer& viewer,
 		const ModelAsset& model,
@@ -1481,13 +1549,13 @@ namespace render
 	)
 	{
 		PROFILE_ZONE("render::ViewerSetModel");
-		render::Device& device = *viewer.m_Device;
 
-		if (model.m_Instances.empty())
+		if (!CanReplaceModel(viewer, model))
 		{
 			return false;
 		}
 
+		render::Device& device = *viewer.m_Device;
 		LoadedModel oldModel = MoveModel(viewer);
 		const auto fail = [&]()
 		{
@@ -1583,6 +1651,13 @@ namespace render
 	bool ViewerSetEnvironment(render::ModelViewer& viewer, const BakedIBL& ibl)
 	{
 		PROFILE_ZONE("render::ViewerSetEnvironment");
+
+		// a viewer that was destroyed has no device
+		if (viewer.m_Device == nullptr)
+		{
+			return false;
+		}
+
 		++viewer.m_ContentRevision;
 		ReleaseEnvironment(viewer);
 		EnvironmentTextures textures;
@@ -1768,6 +1843,7 @@ namespace render
 		render::GraphicsPipelineDesc model;
 		model.m_DebugName = "pbr graph";
 		model.m_ColorFormat = viewer.m_HdrFormat;
+		model.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		model.m_VertexShader = viewer.m_ModelVertexShader;
 		model.m_FragmentShader = candidate.m_FragmentShader;
 		FillModelVertexLayout(model);
@@ -1923,11 +1999,11 @@ namespace render
 	u32 ViewerBloomLevelCount(u32 width, u32 height, u32 requested)
 	{
 		const u32 shortEdge = std::min(width, height);
+		const u32 maxLevelCount = std::min(requested, render::VIEWER_MAX_BLOOM_LEVELS);
 		u32 count = 0;
 
 		// Level i has a short side of shortEdge >> (i + 1) texels.
-		while (count < std::min(requested, render::VIEWER_MAX_BLOOM_LEVELS) &&
-			   (shortEdge >> (count + 1)) >= BLOOM_MIN_LEVEL_EDGE)
+		while (count < maxLevelCount && (shortEdge >> (count + 1)) >= BLOOM_MIN_LEVEL_EDGE)
 		{
 			++count;
 		}
@@ -1977,7 +2053,8 @@ namespace render
 			return (static_cast<u64>(handle.m_Index) << 32) | handle.m_Generation;
 		};
 
-		const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && IsComplete(viewer.m_GraphPipelines);
+		const bool hasGraphPipelines = IsComplete(viewer.m_GraphPipelines);
+		const bool usesGraphMaterial = viewer.m_UsesGraphMaterial && hasGraphPipelines;
 
 		const u64 numbers[] =
 		{
@@ -2452,8 +2529,15 @@ namespace
 		CORE_ASSERT(drawLists.m_InstanceIndices.size() <= viewer.m_Draws.m_Count * INSTANCE_INDICES_PER_DRAW);
 		const u32 instanceIndexBytes = static_cast<u32>(drawLists.m_InstanceIndices.size() * sizeof(u32));
 
-		if (instanceIndexBytes != 0 &&
-			!UploadToBuffer(device, viewer.m_InstanceIndexBuffer, 0, drawLists.m_InstanceIndices.data(), instanceIndexBytes))
+		if (instanceIndexBytes == 0)
+		{
+			return;
+		}
+
+		const bool isUploaded =
+			UploadToBuffer(device, viewer.m_InstanceIndexBuffer, 0, drawLists.m_InstanceIndices.data(), instanceIndexBytes);
+
+		if (!isUploaded)
 		{
 			CORE_LOG_ERROR("render: the instance index list could not be uploaded, this frame draws stale instances");
 		}
@@ -2580,8 +2664,14 @@ namespace
 	{
 		for (u32 slot = 0; slot < render::PBR_CORE_TEXTURE_COUNT; ++slot)
 		{
-			const bool hasTexture = slot < render::MATERIAL_TEXTURE_SLOT_COUNT &&
-				core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) != nullptr;
+			const bool isGraphSlot = slot < render::MATERIAL_TEXTURE_SLOT_COUNT;
+			bool hasTexture = false;
+
+			if (isGraphSlot)
+			{
+				hasTexture = core::FindHandlePoolItem(device.m_Textures, viewer.m_GraphTextures[slot]) != nullptr;
+			}
+
 			state.m_GraphBindings[slot] = hasTexture ? viewer.m_GraphTextures[slot] : viewer.m_DefaultWhite;
 		}
 
@@ -2860,7 +2950,7 @@ namespace
 				.m_DebugName = "ViewerDepth",
 				.m_Width = viewer.m_Width,
 				.m_Height = viewer.m_Height,
-				.m_Format = render::TextureFormat::D32F,
+				.m_Format = render::ChooseSceneDepthFormat(frame.m_Device.m_Capabilities),
 			}
 		);
 
@@ -3350,7 +3440,7 @@ namespace
 
 		const f64 submitStart = render::GetTimeInSeconds();
 		cost.m_RecordMs = GetMilliseconds(recordStart, submitStart);
-		const bool isSubmitted = render::EndFrame(device, executed.m_ReadbackTexture, pixels);
+		const bool isSubmitted = render::FinishFrameGraph(device, executed, pixels);
 		const f64 frameEnd = render::GetTimeInSeconds();
 		cost.m_SubmitMs = GetMilliseconds(submitStart, frameEnd);
 		cost.m_TotalMs = GetMilliseconds(setupStart, frameEnd);
@@ -3377,7 +3467,9 @@ namespace render
 
 		render::Device& device = *viewer.m_Device;
 
-		if (viewer.m_Draws.m_Count == 0 || core::IsNullHandle(viewer.m_SpecularCube))
+		const bool isSpecularNull = core::IsNullHandle(viewer.m_SpecularCube);
+
+		if (viewer.m_Draws.m_Count == 0 || isSpecularNull)
 		{
 			return false;
 		}

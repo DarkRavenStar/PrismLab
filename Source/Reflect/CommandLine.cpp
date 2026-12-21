@@ -45,10 +45,11 @@ namespace
 	{
 		std::vector<std::string_view> parts;
 		size_t begin = 0;
+		const size_t textSize = text.size();
 
-		for (size_t i = 0; i <= text.size(); ++i)
+		for (size_t i = 0; i <= textSize; ++i)
 		{
-			if (i == text.size() || text[i] == '.')
+			if (i == textSize || text[i] == '.')
 			{
 				parts.push_back(text.substr(begin, i - begin));
 				begin = i + 1;
@@ -118,19 +119,22 @@ namespace
 				return {};
 			}
 
-			if (path.size() > 1)
+			const bool hasSubPath = path.size() > 1;
+			const bool isStruct = field.m_Type->m_Type == reflect::TypeCode::STRUCT;
+
+			if (hasSubPath && !isStruct)
 			{
-				if (field.m_Type->m_Type != reflect::TypeCode::STRUCT)
-				{
-					*problem = std::string(field.m_Name) + " has no sub-fields";
+				*problem = std::string(field.m_Name) + " has no sub-fields";
 
-					return {};
-				}
+				return {};
+			}
 
+			if (hasSubPath)
+			{
 				return ResolvePath(*field.m_Type, address, path.subspan(1), problem);
 			}
 
-			if (field.m_Type->m_Type == reflect::TypeCode::STRUCT)
+			if (isStruct)
 			{
 				*problem = std::string(field.m_Name) + " is a struct: name one of its fields";
 
@@ -375,7 +379,8 @@ namespace
 	// An optional sign and digits only (strtoll would also skip leading spaces).
 	bool IsPlainIntegerText(const std::string& text)
 	{
-		const bool hasSign = !text.empty() && (text[0] == '-' || text[0] == '+');
+		const bool isEmpty = text.empty();
+		const bool hasSign = !isEmpty && (text[0] == '-' || text[0] == '+');
 		const size_t firstDigit = hasSign ? size_t{ 1 } : size_t{ 0 };
 
 		for (size_t i = firstDigit; i < text.size(); ++i)
@@ -395,7 +400,8 @@ namespace
 		char* end = nullptr;
 		const bool isPlainText = IsPlainDecimalText(valueText);
 		const double value = isPlainText ? std::strtod(valueText.c_str(), &end) : 0.0;
-		const bool isWholeText = isPlainText && end == valueText.c_str() + valueText.size();
+		const char* textEnd = valueText.c_str() + valueText.size();
+		const bool isWholeText = isPlainText && end == textEnd;
 
 		if (!isWholeText)
 		{
@@ -444,13 +450,15 @@ namespace
 		char* end = nullptr;
 		errno = 0;
 		const bool isUnsignedWide = !type.m_IsEnumSigned && type.m_Size >= sizeof(i64);
+		const char* textEnd = valueText.c_str() + valueText.size();
 
 		if (isUnsignedWide)
 		{
 			const bool isNegative = valueText[0] == '-';
 			const char* digits = valueText.c_str() + (valueText[0] == '+' ? 1 : 0);
 			const unsigned long long magnitude = isNegative ? 0 : std::strtoull(digits, &end, 10);
-			const bool isWholeNumber = !isNegative && errno != ERANGE && end == valueText.c_str() + valueText.size();
+			const bool isInRange = errno != ERANGE;
+			const bool isWholeNumber = !isNegative && isInRange && end == textEnd;
 			number = static_cast<i64>(magnitude);
 
 			return isWholeNumber;
@@ -458,8 +466,25 @@ namespace
 
 		const long long signedNumber = std::strtoll(valueText.c_str(), &end, 10);
 		number = static_cast<i64>(signedNumber);
+		const bool isInRange = errno != ERANGE;
 
-		return errno != ERANGE && end == valueText.c_str() + valueText.size();
+		return isInRange && end == textEnd;
+	}
+
+	bool IsFlagsEnum(const reflect::TypeInfo& type)
+	{
+		const reflect::Attribute* flagsAttribute = FindAttribute(type.m_Attributes, type.m_AttributeCount, "flags");
+
+		if (flagsAttribute == nullptr)
+		{
+			return false;
+		}
+
+		// META_ENUM(flags) stores an empty value, the comment tag `.Flags = true` stores "true".
+		const bool isEmptyValue = flagsAttribute->m_Value[0] == '\0';
+		const bool isTrueValue = std::strcmp(flagsAttribute->m_Value, "true") == 0;
+
+		return isEmptyValue || isTrueValue;
 	}
 
 	bool StoreEnumText(const TextConversion& conversion)
@@ -489,10 +514,7 @@ namespace
 		}
 
 		// A number names a declared value; only a Flags enum takes any number that fits its type (a combination of bits).
-		const reflect::Attribute* flagsAttribute = FindAttribute(type.m_Attributes, type.m_AttributeCount, "flags");
-		// META_ENUM(flags) stores an empty value, the comment tag `.Flags = true` stores "true".
-		const bool isFlagsEnum = flagsAttribute != nullptr &&
-			(flagsAttribute->m_Value[0] == '\0' || std::strcmp(flagsAttribute->m_Value, "true") == 0);
+		const bool isFlagsEnum = IsFlagsEnum(type);
 
 		i64 value = 0;
 		const bool isWholeNumber = ParseEnumNumber(type, valueText, value);
@@ -500,7 +522,8 @@ namespace
 		if (isWholeNumber)
 		{
 			const bool isDeclared = FindEnumValue(type, value) != nullptr;
-			const bool isAllowedCombination = isFlagsEnum && reflect::DoesNumberFitEnum(type, value);
+			const bool doesNumberFit = reflect::DoesNumberFitEnum(type, value);
+			const bool isAllowedCombination = isFlagsEnum && doesNumberFit;
 
 			if (isDeclared || isAllowedCombination)
 			{
@@ -517,16 +540,19 @@ namespace
 	{
 		const reflect::TypeInfo& type = conversion.m_Type;
 		const std::string& valueText = conversion.m_ValueText;
-		const bool isNegative = !valueText.empty() && valueText[0] == '-';
-		const bool hasSign = isNegative || (!valueText.empty() && valueText[0] == '+');
+		const bool isEmpty = valueText.empty();
+		const bool isNegative = !isEmpty && valueText[0] == '-';
+		const bool hasSign = isNegative || (!isEmpty && valueText[0] == '+');
 		const char* digits = valueText.c_str() + (hasSign ? 1 : 0);
 		// strtoull skips spaces and takes a second sign, which turns " -1" into the largest u64: digits only.
 		const bool startsWithDigit = *digits >= '0' && *digits <= '9';
 		char* end = nullptr;
 		errno = 0;
 		const unsigned long long magnitude = std::strtoull(digits, &end, 10);
+		const bool isOutOfRange = errno == ERANGE;
+		const char* textEnd = valueText.c_str() + valueText.size();
 
-		if (!startsWithDigit || end != valueText.c_str() + valueText.size() || errno == ERANGE)
+		if (!startsWithDigit || end != textEnd || isOutOfRange)
 		{
 			return FailConversion(conversion, "is not an integer");
 		}
@@ -671,6 +697,53 @@ namespace
 		return flag;
 	}
 
+	// Takes the value of a flag written without "=": a bool flag reads the next argument only when it is a bool word and
+	// otherwise means true; any other flag needs the next argument. `i` moves on when the next argument is used.
+	bool TakeFlagValue(
+		reflect::TypeCode typeCode,
+		int argc,
+		const char* const* argv,
+		int& i,
+		FlagText& flag,
+		std::string& error
+	)
+	{
+		const bool hasNextArgument = i + 1 < argc;
+
+		if (typeCode != reflect::TypeCode::BOOL)
+		{
+			if (!hasNextArgument)
+			{
+				error = "--" + std::string(flag.m_Name) + " needs a value";
+
+				return false;
+			}
+
+			flag.m_Value = argv[++i];
+
+			return true;
+		}
+
+		bool value = false;
+		bool nextIsBool = false;
+
+		if (hasNextArgument)
+		{
+			nextIsBool = ParseBool(argv[i + 1], &value);
+		}
+
+		if (nextIsBool)
+		{
+			flag.m_Value = argv[++i];
+		}
+		else
+		{
+			flag.m_Value = "true";
+		}
+
+		return true;
+	}
+
 	// Handles one "--name[=value]" flag (without the dashes): `i` moves on when the value is the next argument.
 	// On failure writes the message to `error`.
 	bool ParseFlag(
@@ -697,7 +770,9 @@ namespace
 			}
 		}
 
-		if (target == nullptr || path.size() < 2)
+		const bool isPathTooShort = path.size() < 2;
+
+		if (target == nullptr || isPathTooShort)
 		{
 			error = "unknown flag --" + std::string(flag.m_Name);
 
@@ -726,33 +801,10 @@ namespace
 
 		if (!flag.m_HasValue)
 		{
-			if (found.m_Field->m_Type->m_Type == reflect::TypeCode::BOOL)
-			{
-				bool value = false;
-				bool nextIsBool = false;
+			const bool hasValue = TakeFlagValue(found.m_Field->m_Type->m_Type, argc, argv, i, flag, error);
 
-				if (i + 1 < argc)
-				{
-					nextIsBool = ParseBool(argv[i + 1], &value);
-				}
-
-				if (nextIsBool)
-				{
-					flag.m_Value = argv[++i];
-				}
-				else
-				{
-					flag.m_Value = "true";
-				}
-			}
-			else if (i + 1 < argc)
+			if (!hasValue)
 			{
-				flag.m_Value = argv[++i];
-			}
-			else
-			{
-				error = "--" + std::string(flag.m_Name) + " needs a value";
-
 				return false;
 			}
 		}
@@ -779,15 +831,23 @@ namespace reflect
 
 		std::string name;
 
-		for (size_t i = 0; i < fieldName.size(); ++i)
+		const size_t fieldNameSize = fieldName.size();
+
+		for (size_t i = 0; i < fieldNameSize; ++i)
 		{
 			const char c = fieldName[i];
+			// NUL stands for "no neighbour" at either end; it is neither upper nor lower case.
+			const char previousChar = i > 0 ? fieldName[i - 1] : '\0';
+			const char nextChar = i + 1 < fieldNameSize ? fieldName[i + 1] : '\0';
 			// A capital starts a word after a lower-case letter or digit, or as the last capital of an acronym ("UIScale").
-			const bool isAfterAcronym = i > 0 && IsUpperAscii(fieldName[i - 1]);
-			const bool isBeforeLowerCase = i + 1 < fieldName.size() && fieldName[i + 1] >= 'a' && fieldName[i + 1] <= 'z';
-			const bool startsWord = IsUpperAscii(c) && (!isAfterAcronym || isBeforeLowerCase);
+			const bool isAfterAcronym = IsUpperAscii(previousChar);
+			const bool isBeforeLowerCase = nextChar >= 'a' && nextChar <= 'z';
+			const bool isUpperCase = IsUpperAscii(c);
+			const bool startsWord = isUpperCase && (!isAfterAcronym || isBeforeLowerCase);
+			const bool isNameEmpty = name.empty();
+			const char lastChar = isNameEmpty ? '\0' : name.back();
 
-			if (startsWord && !name.empty() && name.back() != '-')
+			if (startsWord && !isNameEmpty && lastChar != '-')
 			{
 				name += '-';
 			}

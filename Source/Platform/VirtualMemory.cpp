@@ -29,8 +29,10 @@ namespace
 			return false;
 		}
 
-		if (!platform::IsAligned(offsetBytes, pageSize) ||
-			!platform::IsAligned(sizeBytes, pageSize))
+		const bool isOffsetAligned = platform::IsAligned(offsetBytes, pageSize);
+		const bool isSizeAligned = platform::IsAligned(sizeBytes, pageSize);
+
+		if (!isOffsetAligned || !isSizeAligned)
 		{
 			return false;
 		}

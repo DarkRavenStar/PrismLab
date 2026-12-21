@@ -979,9 +979,9 @@ TEST_CASE("SortKeyHandlesNonFiniteDepth")
 
 TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 {
-	// One cube with three simplified levels (6, 3 and 3 indices) at the origin, seen from z = 10 (MakeTestView, 90 degree
-	// field of view) on a 1000 pixel high target: a local error e shows about 60 e pixels, so the levels show about 0.6, 1.5
-	// and 3 pixels.
+	// One cube with three simplified levels (6, 3 and 3 indices) at the origin, seen from z = 10.
+	// MakeTestView has a 90 degree field of view on a 1000 pixel high target: a local error e shows about 60 e pixels,
+	// so the levels show about 0.6, 1.5 and 3 pixels.
 	constexpr f32 TARGET_HEIGHT_PIXELS = 1000.0f;
 	rg::MeshTable meshes = rg::CreateMeshTable(4);
 	const u32 indices[] = { 0, 1, 2, 0, 2, 3 };
@@ -1090,8 +1090,7 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 	{
 		state = state * 1664525u + 1013904223u;
 		// Few distinct keys, so ties are common and stability matters; high bits set to exercise every digit.
-		items.push_back({ .m_Key = (static_cast<u64>(state >> 20) << 40) | (state & 0xff),
-			.m_InstanceRow = i });
+		items.push_back({ .m_Key = (static_cast<u64>(state >> 20) << 40) | (state & 0xff), .m_InstanceRow = i });
 	}
 
 	std::vector<rg::DrawItem> expected = items;
@@ -1106,7 +1105,8 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 	);
 
 	std::vector<rg::DrawItem> scratch;
-	rg::SortDrawItems(items, scratch);
+	std::vector<u32> histogram;
+	rg::SortDrawItems(items, scratch, histogram);
 	REQUIRE(items.size() == expected.size());
 	bool same = true;
 
@@ -1227,8 +1227,8 @@ TEST_CASE("EmptyViewMakesAnEmptyStream")
 	rg::DestroyStressScene(scene);
 }
 
-// renamed: the test proves the order, the caller's histogram and the agreement of the two overloads
-TEST_CASE("SortDrawItemsOrdersByKeyWithTheCallersHistogramAndMatchesTheOtherOverload")
+// Reusing the histogram preserves stable ordering and its storage.
+TEST_CASE("SortDrawItemsReusesTheCallersHistogramAndKeepsStableOrder")
 {
 	std::vector<rg::DrawItem> first;
 
@@ -1247,7 +1247,7 @@ TEST_CASE("SortDrawItemsOrdersByKeyWithTheCallersHistogramAndMatchesTheOtherOver
 	// the counting scratch lives in the caller's vector now, not in a thread_local
 	CHECK(!histogram.empty());
 
-	// the output is ordered by itself, so two overloads that are wrong in the same way cannot pass
+	// Verify the order independently of the second sort.
 	const auto isKeyOrdered = [](const rg::DrawItem& a, const rg::DrawItem& b)
 	{
 		return a.m_Key < b.m_Key;
@@ -1256,7 +1256,9 @@ TEST_CASE("SortDrawItemsOrdersByKeyWithTheCallersHistogramAndMatchesTheOtherOver
 	CHECK(std::is_sorted(first.begin(), first.end(), isKeyOrdered));
 
 	std::vector<rg::DrawItem> scratchTwo;
-	rg::SortDrawItems(second, scratchTwo);
+	const u32* storage = histogram.data();
+	rg::SortDrawItems(second, scratchTwo, histogram);
+	CHECK(storage == histogram.data());
 	bool same = first.size() == second.size();
 
 	for (size_t i = 0; same && i < first.size(); ++i)
@@ -1304,6 +1306,16 @@ namespace
 		return nextRow == height && nextOffset == rg::TextureLevelBytes(format, width, height);
 	}
 } // namespace
+
+TEST_CASE("SceneDepthFormatFallsBackToD16WithoutD32FSupport")
+{
+	rg::Capabilities capabilities;
+	CHECK(rg::ChooseSceneDepthFormat(capabilities) == rg::TextureFormat::D16);
+	capabilities.m_SupportsD32FDepth = true;
+	CHECK(rg::ChooseSceneDepthFormat(capabilities) == rg::TextureFormat::D32F);
+	capabilities.m_SupportsD32FDepth = false;
+	CHECK(rg::ChooseSceneDepthFormat(capabilities) == rg::TextureFormat::D16);
+}
 
 TEST_CASE("BytesPerPixelMatchesTheFormats")
 {

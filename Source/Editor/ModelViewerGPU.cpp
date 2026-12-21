@@ -15,6 +15,7 @@
 #include "Editor/EditorGPU.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/OutlinerPanel.h"
+#include "Editor/ViewerLighting.h"
 #include "Render/GLTFImport.h"
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
@@ -64,6 +65,43 @@ namespace
 		return true;
 	}
 
+	// Uploads the image of graph slot `slot` to the viewer. False when the model has no image there or the upload failed
+	// (logged).
+	bool BindModelImageToGraphSlot(editor::ModelViewerGPU& gpu, const render::ModelAsset& model, u32 slot)
+	{
+		const std::size_t imageCount = model.m_Images.size();
+
+		if (slot >= imageCount)
+		{
+			return false;
+		}
+
+		const render::ModelImage& image = model.m_Images[slot];
+		const bool hasPixels = !image.m_Rgba.empty();
+
+		if (!hasPixels)
+		{
+			return false;
+		}
+
+		const bool isUploaded = render::ViewerSetGraphTexture
+		(
+			gpu.m_Viewer,
+			slot,
+			image.m_Rgba.data(),
+			image.m_Width,
+			image.m_Height,
+			image.m_IsSrgb
+		);
+
+		if (!isUploaded)
+		{
+			CORE_LOG_INFO("model viewer: graph texture %u was not uploaded", slot);
+		}
+
+		return isUploaded;
+	}
+
 	// The graph's ImageTexture nodes name a slot, and the document holds no image of its own: slot k samples the k-th image of the
 	// loaded model (a slot without one reads white). Called once per model, after ViewerSetModel; every slot the model does not
 	// fill is cleared, so no texture of the previous model stays bound.
@@ -71,29 +109,12 @@ namespace
 	{
 		for (u32 slot = 0; slot < render::MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
 		{
-			const bool hasImage = slot < model.m_Images.size() && !model.m_Images[slot].m_Rgba.empty();
+			const bool isBound = BindModelImageToGraphSlot(gpu, model, slot);
 
-			if (hasImage)
+			if (!isBound)
 			{
-				const render::ModelImage& image = model.m_Images[slot];
-
-				if (render::ViewerSetGraphTexture
-					(
-						gpu.m_Viewer,
-						slot,
-						image.m_Rgba.data(),
-						image.m_Width,
-						image.m_Height,
-						image.m_IsSrgb
-					))
-				{
-					continue;
-				}
-
-				CORE_LOG_INFO("model viewer: graph texture %u was not uploaded", slot);
+				render::ViewerClearGraphTexture(gpu.m_Viewer, slot);
 			}
-
-			render::ViewerClearGraphTexture(gpu.m_Viewer, slot);
 		}
 	}
 
@@ -199,10 +220,14 @@ namespace
 		}
 
 		// The Outliner gate is asked now, not when the load started: edits made while loading must not be lost.
-		if (outliner != nullptr &&
-			!editor::OutlinerMayTakeModel(*outliner, panel.m_Request.m_ModelPath, true))
+		if (outliner != nullptr)
 		{
-			return;
+			const bool mayTakeModel = editor::OutlinerMayTakeModel(*outliner, panel.m_Request.m_ModelPath, true);
+
+			if (!mayTakeModel)
+			{
+				return;
+			}
 		}
 
 		panel.m_Status = load.m_Report.m_Warnings.empty() ? std::string() : load.m_Report.m_Warnings.front();
@@ -226,8 +251,9 @@ namespace
 	}
 
 	// The environment the request names: a Radiance .hdr file, or the procedural sky when the path is empty. false (with
-	// panel.m_Status set) when the file cannot be read; the previous environment then stays.
-	bool LoadEnvironment(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel)
+	// panel.m_Status set) when the file cannot be read; the previous environment then stays. The lighting is baked on `jobs`
+	// when it is not nullptr, else on the calling thread.
+	bool LoadEnvironment(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, jobs::JobSystem* jobs)
 	{
 		constexpr u32 SKY_CUBE_SIZE = 256;
 		constexpr u32 HDR_CUBE_SIZE = 128;
@@ -250,8 +276,13 @@ namespace
 			std::vector<f32> rgbPixels;
 			u32 width = 0;
 			u32 height = 0;
-			const bool decoded = bytes != nullptr &&
-				render::DecodeHDRImage(static_cast<const u8*>(bytes), byteCount, width, height, rgbPixels, gpu.m_Allocator);
+			bool decoded = false;
+
+			if (bytes != nullptr)
+			{
+				const u8* const encoded = static_cast<const u8*>(bytes);
+				decoded = render::DecodeHDRImage(encoded, byteCount, width, height, rgbPixels, gpu.m_Allocator);
+			}
 
 			SDL_free(bytes);
 
@@ -266,7 +297,7 @@ namespace
 		}
 
 		render::BakedIBL ibl;
-		render::BuildIBL(cube, render::IBLDesc{}, ibl);
+		editor::BakeViewerLighting(cube, jobs, ibl);
 
 		return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
 	}
@@ -423,7 +454,8 @@ namespace editor
 		ModelViewerGPU& gpu,
 		ModelViewerPanel& panel,
 		OutlinerPanel* outliner,
-		jobs::JobSystem* loadJobs
+		jobs::JobSystem* loadJobs,
+		jobs::JobSystem* bakeJobs
 	)
 	{
 		const ModelViewerRequest& request = panel.m_Request;
@@ -471,7 +503,7 @@ namespace editor
 		if (!gpu.m_IsLoaded || gpu.m_LoadedEnvironmentPath != request.m_EnvironmentPath)
 		{
 			gpu.m_LoadedEnvironmentPath = request.m_EnvironmentPath;
-			LoadEnvironment(gpu, panel);
+			LoadEnvironment(gpu, panel, bakeJobs);
 		}
 
 		gpu.m_IsLoaded = true;
@@ -480,8 +512,14 @@ namespace editor
 	// Pushes the Outliner scene's draw matrices and visibility to the viewer when they changed.
 	static void SendSceneTransforms(ModelViewerGPU& gpu, OutlinerPanel* outliner)
 	{
-		if (outliner == nullptr ||
-			outliner->m_TransformVersionSent == outliner->m_Scene.m_Runtime.m_TransformVersion)
+		if (outliner == nullptr)
+		{
+			return;
+		}
+
+		const scene::SceneRuntime& runtime = outliner->m_Scene.m_Runtime;
+
+		if (outliner->m_TransformVersionSent == runtime.m_TransformVersion)
 		{
 			return;
 		}
@@ -490,32 +528,44 @@ namespace editor
 		scene::ExportInstanceWorlds(outliner->m_Scene, outliner->m_ModelInstanceCount, gpu.m_SceneWorlds, gpu.m_SceneShown);
 
 		render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
-		outliner->m_TransformVersionSent = outliner->m_Scene.m_Runtime.m_TransformVersion;
+		outliner->m_TransformVersionSent = runtime.m_TransformVersion;
 	}
 
-	// Resizes the viewer to the tracked panel size and drops the picture the resize made stale.
-	static void ResizeViewerToPanel(ModelViewerGPU& gpu)
+	// Resizes the viewer to the tracked panel size and drops the picture the resize made stale. False when the resize waits
+	// one frame: this frame's already-recorded UI draw data samples the wrapper over the colour target the resize releases.
+	static bool ResizeViewerToPanel(ModelViewerGPU& gpu)
 	{
-		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
-		const u32 oldWidth = gpu.m_Viewer.m_Width;
-		const u32 oldHeight = gpu.m_Viewer.m_Height;
-		const bool isResizeDue = gpu.m_SizeTracker.m_CurrentWidth != oldWidth ||
-			gpu.m_SizeTracker.m_CurrentHeight != oldHeight;
+		const u32 width = gpu.m_SizeTracker.m_CurrentWidth;
+		const u32 height = gpu.m_SizeTracker.m_CurrentHeight;
+		render::AgeRefusedRenderSize(gpu.m_RefusedSize, width, height);
+		const bool shouldTrySize = render::ShouldTryRenderSize(gpu.m_RefusedSize, width, height);
+		const bool isResizeDue = (width != gpu.m_Viewer.m_Width || height != gpu.m_Viewer.m_Height) && shouldTrySize;
 
-		if (isResizeDue && gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
+		if (!isResizeDue)
 		{
-			// The wrapper shows the colour target the resize releases: it goes first, and the next render wraps the new one.
-			// Retired, not destroyed: the last frame's draw data may still reference it.
+			return true;
+		}
+
+		if (gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
+		{
+			// The wrapper is retired and the target kept: the next update destroys the wrapper, then resizes.
 			render::RetireSDLTexture(gpu.m_Texture, gpu.m_RetiredTexture);
 			gpu.m_HasPicture = false;
+
+			return false;
 		}
 
-		render::ResizeModelViewer(gpu.m_Viewer, gpu.m_SizeTracker.m_CurrentWidth, gpu.m_SizeTracker.m_CurrentHeight);
-
-		if (gpu.m_Viewer.m_Width != oldWidth || gpu.m_Viewer.m_Height != oldHeight)
+		if (!render::ResizeModelViewer(gpu.m_Viewer, width, height))
 		{
-			gpu.m_HasPicture = false;
+			gpu.m_RefusedSize = { .m_Width = width, .m_Height = height }; // the old size is kept
+
+			return true;
 		}
+
+		gpu.m_RefusedSize = {};
+		gpu.m_HasPicture = false;
+
+		return true;
 	}
 
 	// Advances the orbit and builds this frame's camera.
@@ -640,15 +690,21 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
-		UpdateModelAndEnvironment(gpu, panel, outliner, loadJobs);
+		// `loadJobs` is null in headless runs, demos and tours, which load inside the frame. The lighting bake returns only
+		// when it is done and gives the same bytes on any thread count, so it uses the workers in those runs too.
+		UpdateModelAndEnvironment(gpu, panel, outliner, loadJobs, editorGpu.m_Context.m_Jobs);
 		SendSceneTransforms(gpu, outliner);
 
 		// The window renderer can draw the viewer's colour target itself (same SDL_GPUDevice): no readback, no upload.
 		SDL_GPUDevice* const rendererDevice = render::GetSDLRendererGPUDevice(renderer);
-		const bool canZeroReadback =
-			rendererDevice != nullptr &&
-			render::GetNativeSDLGPUDevice(editorGpu.m_Device) == rendererDevice;
-		ResizeViewerToPanel(gpu);
+		SDL_GPUDevice* const nativeDevice = render::GetNativeSDLGPUDevice(editorGpu.m_Device);
+		const bool canZeroReadback = rendererDevice != nullptr && nativeDevice == rendererDevice;
+
+		if (!ResizeViewerToPanel(gpu))
+		{
+			return nullptr; // no picture for the frame between
+		}
+
 		UpdateLights(gpu, panel.m_Request);
 		UpdateGraphMaterial(gpu, editorGpu, panel, material);
 		const render::ViewerCamera view = BuildViewerCamera(gpu, panel);

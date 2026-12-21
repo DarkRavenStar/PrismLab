@@ -33,7 +33,7 @@ Use it in two steps:
    ```
 
 The exit code is the number of failed steps.
-With `--compilers all` (every preset except `zig`, which you run by name: `--compilers zig`), a preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it.
+With `--compilers all` (every preset of `Tools/Toolchains.py` except `zig`, which you run by name: `--compilers zig`; the sanitizer presets run through `Tools/Sanitize.py`; the Android and OpenHarmony presets build with tests off, so they only build), a preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it.
 `--compilers all` also requires a GPU, DXC and the VS Code extension tests unless you pass `--require none`.
 [TESTING.md](TESTING.md) explains the flags, the result table, single tests with CTest, golden images and sanitizers.
 
@@ -75,7 +75,7 @@ Outside the test and benchmark folders, the lint step of `Check.py` rejects:
 
 The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/lint_rules.toml](../Tools/lint_rules.toml); the caps may shrink, never grow.
 `Tools/CheckLintCaps.py` checks that: a cap higher than at the merge base with `main` fails the lint step.
-Every lint policy lives in that file and runs through [Tools/Lint.py](../Tools/Lint.py) (`python -IB Tools/Lint.py`, `--only acronyms`, `--selftest`).
+The per-file rules (containers, function length, nesting, local types, acronyms, regex rules) live in that file and run through [Tools/Lint.py](../Tools/Lint.py); the layer, integration, include-cap and natvis checks have their own files (see [TOOLS.md](TOOLS.md)); run Lint.py with `python -IB Tools/Lint.py` (`--only acronyms`, `--selftest`).
 Per-frame or per-edit work in these modules does not allocate: reuse member buffers or take scratch memory from `core::ScratchScope`.
 
 ## Commits
@@ -91,5 +91,5 @@ A commit that changes the code of a module changes that module's tests too, or i
 
 ## CI and releases
 
-GitHub Actions runs build, test and lint jobs on every pull request and builds the release archives on a tag.
-[CI.md](CI.md) also covers testing the workflows offline with `act`, a self-hosted GPU runner, and the VS Code and Zed setup.
+The workflows in `.github/workflows` run build, test and lint jobs on every pull request and build the release archives on a tag (they have not run yet: the repository has no remote).
+[TESTING.md](TESTING.md#ci-and-releases) also covers testing the workflows offline with `act` and a self-hosted GPU runner; the VS Code and Zed setup is in [BUILDING.md](BUILDING.md#10-editor-setup-vs-code-and-zed).

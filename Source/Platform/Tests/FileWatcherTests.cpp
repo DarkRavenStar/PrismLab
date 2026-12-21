@@ -370,6 +370,9 @@ TEST_CASE("file watcher: folders created during a queue overflow are watched")
 
 	std::filesystem::create_directories(folder.m_Path / "late");
 	REQUIRE(folder.WaitFor(platform::FileChangeType::OVERFLOWED, ""));
+	// The later inotify event proves the overflow and all earlier queued events were consumed.
+	folder.WriteFile("sentinel.txt", "x");
+	REQUIRE(folder.WaitFor(platform::FileChangeType::ADDED, "sentinel.txt"));
 	CHECK_FALSE(folder.HasSeenPath("late"));
 
 	folder.m_Seen.clear();
@@ -403,11 +406,9 @@ TEST_CASE("file watcher: a folder moved out of the root during a queue overflow 
 	std::FILE* file = std::fopen((outside / "inside.txt").string().c_str(), "wb");
 	REQUIRE(file != nullptr);
 	std::fclose(file);
-	// Events reach the watcher in the order they happen, so once this later change in the root has arrived, an event
-	// of the
-	// moved folder would have arrived before it: the absence below is proven, not just unseen for a quiet period.
+	// inotify orders events on this descriptor, so the later root event fences all events of the moved folder.
 	folder.WriteFile("sentinel.txt", "x");
-	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "sentinel.txt"));
+	REQUIRE(folder.WaitFor(platform::FileChangeType::ADDED, "sentinel.txt"));
 	CHECK_FALSE(folder.HasSeenPath("moved/inside.txt"));
 	std::filesystem::remove_all(outside, ignored);
 }
@@ -566,13 +567,12 @@ TEST_CASE("file watcher: non-recursive mode ignores sub-folders")
 {
 	WatchedFolder folder("prismlab_watcher_flat", false);
 	std::filesystem::create_directories(folder.m_Path / "inner");
-	folder.WaitFor(platform::FileChangeType::ADDED, "inner");
+	REQUIRE(folder.WaitFor(platform::FileChangeType::ADDED, "inner"));
 	folder.m_Seen.clear();
 
 	folder.WriteFile("inner/hidden.txt", "x");
 	folder.WriteFile("top.txt", "x");
-	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "top.txt"));
-	folder.PollQuietly();
+	REQUIRE(folder.WaitFor(platform::FileChangeType::ADDED, "top.txt"));
 	CHECK_FALSE(folder.HasSeenPath("inner/hidden.txt"));
 }
 

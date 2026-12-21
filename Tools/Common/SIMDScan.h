@@ -333,7 +333,9 @@ namespace simdscan
 		// skips almost every block of ordinary text.
 		inline std::size_t FindSequence(const char* data, std::size_t size, std::size_t from, std::string_view needle)
 		{
-			if (needle.size() < 2 || needle.size() > size)
+			const std::size_t needleLength = needle.size();
+
+			if (needleLength < 2 || needleLength > size)
 			{
 				return scalar::FindSequence(data, size, from, needle);
 			}

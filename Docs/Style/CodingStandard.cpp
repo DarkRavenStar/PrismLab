@@ -209,10 +209,11 @@ namespace render
         particles.m_Ages.clear();
     }
 
-    // [func.short] A body is never joined to the signature: it always has its own lines.
+    // [func.short] A non-empty body is never joined to the signature: it always has its own lines.
+    // Only an empty body shares the line: {}.
     // Hand-written one-liners are tolerated in code that is not reformatted.
     // The formatter expands them.
-    // Checked by: clang-format (AllowShortFunctionsOnASingleLine: None).
+    // Checked by: clang-format (AllowShortFunctionsOnASingleLine: Empty, SplitEmptyFunction: false).
     u32 Zero()
     {
         return 0;
@@ -328,8 +329,8 @@ namespace layout
     // [init.short] A designated initializer stays on one line when it has fewer than 3 fields and no nested list.
     // It also needs room on the line.
     // It has no trailing comma.
-    // 3 or more fields is a block (expand_min_fields = 3).
-    // 3 or more fields on one line is allowed.
+    // 3 or more fields is a block (ExpandInitializer: MinFields: 3).
+    // The formatter expands a one-line initializer with 3 or more fields.
     // Spaces inside the braces: { .a = 1 } not {.a = 1}.
     // Checked by: codeformat (expand-initializer), clang-format (Cpp11BracedListStyle: false).
     u32 ShortInitializers()
@@ -419,10 +420,11 @@ namespace layout
     }
     // BAD ->  if (value == 0) return 0; else return value;
 
-    // [flow.blank] A blank line between unrelated if blocks.
-    // Related checks of one value stay together.
+    // [flow.blank] A blank line between if blocks.
     // A blank line after a block's closing brace when something else follows, except for else/else if.
-    // Not checked by a tool: where blank lines go is the author's choice (.codeformat, BlankBetweenBlocks: false).
+    // A blank line above an if, for, while, switch, try or do that follows a statement.
+    // The formatter adds the blank line after every such block, related or not.
+    // Checked by: codeformat (BlankBetweenBlocks: true, BlankBeforeBlocks: true).
     u32 UnrelatedBlocks(const NodeTable& nodes, u32 id)
     {
         if (nodes.m_Types.empty())
@@ -453,16 +455,16 @@ namespace layout
     }
     // BAD ->  if (id < nodes.m_Types.size()) { return nodes.m_Types[id] + 1; } else { return 0; }
 
-    // [flow.condition] A long condition breaks BEFORE the logical operator.
+    // [flow.condition] A long condition breaks AFTER the logical operator: the operator ends the line.
     // The continuation is indented one level.
     // Lines are filled up to 128 columns.
-    // One operand per line is not produced by clang-format.
-    // It would need a codeformat pass.
-    // Checked by: clang-format (BreakBeforeBinaryOperators: NonAssignment).
+    // One operand per line is kept when the author wrote it so (OneOperandPerLine with KeepAuthorBreaks).
+    // clang-format alone fills the lines.
+    // Checked by: clang-format (BreakBeforeBinaryOperators: None), codeformat (OneOperandPerLine, KeepAuthorBreaks).
     bool LongCondition(const Device& device, u32 id, u32 other, u32 flags)
     {
-        if (IsReady(device, flags) && IsVisible(id) && (HasChildren(id) || CanMerge(id, other)) && flags != 0
-            && other != id && CanMerge(other, id) && HasChildren(other) && IsVisible(other) && IsReady(device, 0))
+        if (IsReady(device, flags) && IsVisible(id) && (HasChildren(id) || CanMerge(id, other)) && flags != 0 &&
+            other != id && CanMerge(other, id) && HasChildren(other) && IsVisible(other) && IsReady(device, 0))
         {
             return true;
         }
@@ -505,10 +507,12 @@ namespace layout
     }
 
     // [flow.switch] case labels are indented one level inside the switch.
-    // The body of a case is in braces on their own lines.
+    // A case whose body is one short statement stays on the label's line: case X: return y;
+    // Otherwise the statements sit one level in under the label.
+    // A body in braces has the braces on their own lines, as below.
     // Fallthrough is marked.
     // default is last.
-    // Checked by: clang-format (IndentCaseLabels: true, AfterCaseLabel: true).
+    // Checked by: clang-format (IndentCaseLabels: true, AfterCaseLabel: true, AllowShortCaseLabelsOnASingleLine: true).
     const char* FilterName(Filter filter)
     {
         switch (filter)
@@ -618,22 +622,23 @@ namespace layout
     }
     // BAD ->  out += "struct " + name + "\n{\n    u32 m_Command = 0;\n};\n";
 
-    // [string.long] A string literal that does not fit is split into adjacent literals.
-    // One literal per line, aligned.
-    // Checked by: clang-format (BreakStringLiterals).
+    // [string.long] A string literal that does not fit is split by the author into adjacent literals.
+    // One literal per line, the continuation one level in.
+    // clang-format neither splits nor joins literals (BreakStringLiterals: false).
+    // Checked by: review.
     const char* LongMessage()
     {
         return "A string literal that is longer than the column limit is split into adjacent literals, "
-               "one per line, aligned under the first quote, so the compiler joins them.";
+            "one per line, one level in, so the compiler joins them.";
     }
 
     // [comment.align] Trailing comments are not aligned by the formatter.
-    // They stay where written, two spaces after the code.
-    // Checked by: clang-format.
+    // They stay where written, with at least one space after the code (the tree uses one).
+    // Checked by: clang-format (AlignTrailingComments: Leave, SpacesBeforeTrailingComments: 1).
     u32 TrailingComments()
     {
-        const u32 first = 1;  // two spaces before a trailing comment
-        const u32 second = 22;  // the formatter does not align this one with the line above
+        const u32 first = 1; // one space before a trailing comment
+        const u32 second = 22; // the formatter does not align this one with the line above
 
         return first + second;
     }

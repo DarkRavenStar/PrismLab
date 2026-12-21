@@ -282,17 +282,19 @@ namespace core
 
 			for (Slot& slot : old)
 			{
-				if (slot.m_IsUsed)
+				if (!slot.m_IsUsed)
 				{
-					u64 index = Hash{}(slot.m_Key) & mask;
-
-					while (m_Slots[index].m_IsUsed)
-					{
-						index = (index + 1) & mask;
-					}
-
-					m_Slots[index] = std::move(slot);
+					continue;
 				}
+
+				u64 index = Hash{}(slot.m_Key) & mask;
+
+				while (m_Slots[index].m_IsUsed)
+				{
+					index = (index + 1) & mask;
+				}
+
+				m_Slots[index] = std::move(slot);
 			}
 		}
 

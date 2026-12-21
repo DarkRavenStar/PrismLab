@@ -11,11 +11,10 @@ import stat
 import subprocess
 import sys
 import tempfile
-import time
 
 CODEFORMAT = str(pathlib.Path(sys.argv[1]).resolve())
 HERE = pathlib.Path(__file__).resolve().parent
-STYLE = HERE / "Proposed"  # copy of templates/.clang-format
+STYLE = HERE / "Proposed"  # copy of Templates/.clang-format
 failures = 0
 
 # Every codeformat started below without its own cwd runs in this empty folder: run from a checkout that has a .codeformat
@@ -56,10 +55,18 @@ def FindClangFormat():
 
 
 # A stand-in for clang-format, for what the real one cannot show: it copies stdin to stdout and notes when it ran and with
-# which arguments. FAKE_SLEEP delays its read; FAKE_GROW adds two lines above the first line of every --lines range.
+# which arguments. FAKE_BARRIER synchronizes runs; FAKE_GROW adds two lines above the first line of every --lines range.
 FAKE_CLANG_FORMAT = """import json, os, sys, time
 started = time.time()
-time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
+if os.environ.get("FAKE_BARRIER"):
+    from pathlib import Path
+    folder = Path(os.environ["FAKE_LOG"])
+    (folder / (str(os.getpid()) + ".ready")).touch()
+    deadline = time.monotonic() + 30
+    while len(list(folder.glob("*.ready"))) < int(os.environ["FAKE_BARRIER"]):
+        if time.monotonic() >= deadline:
+            sys.exit(3)
+        time.sleep(0.01)
 data = sys.stdin.buffer.read()
 if os.environ.get("FAKE_GROW"):
     lines = data.splitlines(keepends=True)
@@ -309,7 +316,7 @@ for config_text, message in bad_cases:
     Expect("bad .codeformat exits 2: " + config_text.splitlines()[-1], bad.returncode == 2 and message in bad.stderr and bad.stdout == b"")
 
 # MaxRounds: one round does not reach the fixed point of the layout passes, the default four do.
-standard = HERE / "Proposed" / "x.cpp"  # Tests/proposed/.clang-format: a copy of templates/.clang-format
+standard = HERE / "Proposed" / "x.cpp"  # Tests/Proposed/.clang-format: a copy of Templates/.clang-format
 pipeline_src = b"const float m[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };\nvoid F()\n{\n    Call(x, { .a = 1, .b = 2, .c = 3 });\n}\n"
 PIPELINE_ARGS = [CLANG_FORMAT_OPTION, "--clang-format-style=" + str(STYLE / ".clang-format")]
 rounds_config = YAML_ALL.replace("MinFields: 4", "MinFields: 3")
@@ -389,17 +396,15 @@ with tempfile.TemporaryDirectory() as tmp:
     files = [pathlib.Path(tmp) / f"p{i}.cpp" for i in range(4)]
     for f in files:
         f.write_bytes(src)
-    environment, log = FakeEnvironment(FAKE_SLEEP="1")
+    environment, log = FakeEnvironment(FAKE_BARRIER="4")
     r = subprocess.run(
         [CODEFORMAT, "-i", "--jobs=4", "--no-config", "--passes=", FAKE_OPTION, *map(str, files)], capture_output=True, env=environment
     )
     runs = FakeRuns(log)
-    Expect(
-        "--jobs=4 runs clang-format for several files at once", r.returncode == 0 and len(runs) == 4 and runs[1]["start"] < runs[0]["end"]
-    )
+    Expect("--jobs=4 runs clang-format for several files at once", r.returncode == 0 and len(runs) == 4)
 
 # Two processes at once: each clang-format run reads its own process's text.
-environment, log = FakeEnvironment(FAKE_SLEEP="1.5")
+environment, log = FakeEnvironment(FAKE_BARRIER="2")
 command = [CODEFORMAT, "--stdin", "--no-config", "--passes=", FAKE_OPTION]
 processes = []
 for text in (b"int first;\n", b"int second_one;\n"):
@@ -407,7 +412,6 @@ for text in (b"int first;\n", b"int second_one;\n"):
     process.stdin.write(text)
     process.stdin.close()
     processes.append((process, text))
-    time.sleep(0.5)
 answers = [(process.stdout.read(), process.wait(timeout=30), text) for process, text in processes]
 Expect("two runs at once keep their own text", all(output == text and code == 0 for output, code, text in answers))
 
@@ -441,11 +445,12 @@ with tempfile.TemporaryDirectory() as tmp:
     Expect("-i leaves no temporary file", sorted(os.listdir(tmp)) == ["a.cpp", "link.cpp"])
     target.write_bytes(src)
     os.chmod(target, stat.S_IREAD)
-    r = Run(["-i", "--no-config", str(target)])
-    Expect(
-        "-i leaves a read-only file alone",
-        r.returncode == 2 and target.read_bytes() == src and sorted(os.listdir(tmp)) == ["a.cpp", "link.cpp"],
-    )
+    if not os.access(target, os.W_OK):
+        r = Run(["-i", "--no-config", str(target)])
+        Expect(
+            "-i leaves a read-only file alone",
+            r.returncode == 2 and target.read_bytes() == src and sorted(os.listdir(tmp)) == ["a.cpp", "link.cpp"],
+        )
     os.chmod(target, stat.S_IREAD | stat.S_IWRITE)
 
 # A header the server cannot read ends it: the bytes that follow cannot be told from headers.
@@ -595,4 +600,25 @@ with tempfile.TemporaryDirectory() as folder:
         [CODEFORMAT, "--stdin", "--assume-filename=" + str(tail_file)], input=tail_out, capture_output=True, cwd=folder
     ).stdout
     Expect("BlankBeforeBlocks: do-while tail with comments, a second run changes nothing", tail_twice == tail_out)
+# Empty independent loops and actual braceless do bodies have the same condition/semicolon suffix.
+for ending in (b"\n", b"\r\n"):
+    independent = b"void F()\n{\n    foo();\n    while /*c*/ (x) /*c*/ ;\n}\n".replace(b"\n", ending)
+    result = Run(["--stdin", "--passes=blank-before-blocks"], independent)
+    expected = independent.replace(b"foo();" + ending, b"foo();" + ending + ending)
+    Expect("empty while gets a blank line for " + repr(ending), result.returncode == 0 and result.stdout == expected)
+    for body in (b";", b"foo();", b"if (x) foo(); else bar();", b"while (x);", b"do foo(); while (y);"):
+        tail = b"void F()\n{\n    do " + body + b" /*body*/\n    while /*c*/ (x) /*c*/ ;\n}\n"
+        tail = tail.replace(b"\n", ending)
+        result = Run(["--stdin", "--passes=blank-before-blocks"], tail)
+        Expect("do tail stays attached for " + repr(body) + repr(ending), result.returncode == 0 and result.stdout == tail)
+
+# The group pass attributes its insertion to line 3, outside these disjoint ranges; the block pass owns line 4.
+range_source = b"void F() { foo(\n    x\n);\nif (x) {}\n}\n"
+range_expected = range_source.replace(b");\nif", b");\n\nif")
+for passes in ("blank-before-blocks", "blank-line-groups,blank-before-blocks"):
+    result = Run(["--stdin", "--passes=" + passes, "--lines=1:1", "--lines=4:4"], range_source)
+    Expect("disjoint ranges retain the required insertion with " + passes, result.returncode == 0 and result.stdout == range_expected)
+result = Run(["--stdin", "--passes=blank-line-groups,blank-before-blocks"], range_source)
+Expect("whole-file duplicate insertions coalesce", result.returncode == 0 and result.stdout == range_expected)
+
 sys.exit(1 if failures else 0)

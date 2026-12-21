@@ -3,7 +3,6 @@
 // frame records with them, the backdrop and the bindings of the lit pipeline. Shaders: ForwardEnvironment.hlsl.
 
 #include <cstring>
-#include <vector>
 
 #include "Renderer.h"
 #include "ShaderBlobs.h"
@@ -15,8 +14,9 @@ namespace
 {
 	constexpr u32 ENVIRONMENT_SAMPLER_COUNT = 2; // specular cube, BRDF table
 
-	render::ShaderHandle LoadEnvironmentShader(
+	[[nodiscard]] render::ShaderHandle LoadEnvironmentShader(
 		render::Device& device,
+		core::Allocator allocator,
 		const char* directory,
 		const char* entry,
 		render::ShaderStage stage,
@@ -24,8 +24,7 @@ namespace
 		u32 samplerCount
 	)
 	{
-		std::vector<u8> spirv;
-		std::vector<u8> dxil;
+		render::ShaderBlobBuffers blobs;
 
 		if (!render::ReadShaderBlobForBackend
 			(
@@ -33,8 +32,8 @@ namespace
 				"ForwardEnvironment",
 				entry,
 				render::UsesSPIRVShaders(device),
-				spirv,
-				dxil
+				allocator,
+				blobs
 			))
 		{
 			CORE_LOG_WARNING("render: ForwardEnvironment.%s not found in %s", entry, directory);
@@ -42,25 +41,29 @@ namespace
 			return {};
 		}
 
-		return render::CreateShader
+		const render::ShaderHandle shader = render::CreateShader
 		(
 			device,
 			{ .m_DebugName = entry,
 			  .m_Stage = stage,
 			  .m_EntryPoint = entry,
-			  .m_Spirv = spirv.data(),
-			  .m_SpirvSize = static_cast<u32>(spirv.size()),
-			  .m_Dxil = dxil.data(),
-			  .m_DxilSize = static_cast<u32>(dxil.size()),
+			  .m_Spirv = blobs.m_Spirv.data(),
+			  .m_SpirvSize = static_cast<u32>(blobs.m_Spirv.size()),
+			  .m_Dxil = blobs.m_Dxil.data(),
+			  .m_DxilSize = static_cast<u32>(blobs.m_Dxil.size()),
 			  .m_StorageBufferCount = storageBufferCount,
 			  .m_UniformBufferCount = 1,
 			  .m_SamplerCount = samplerCount }
 		);
+
+		render::DestroyShaderBlobBuffers(allocator, blobs);
+
+		return shader;
 	}
 
 	// The bindless surface pipeline of ForwardEnvironmentBindless.hlsl, when the device runs the forward renderer bindless and
 	// the blobs exist. Optional: without it the environment draws the material factors only.
-	void CreateBindlessSurfacePipeline(render::Renderer& renderer, const char* directory)
+	void CreateBindlessSurfacePipeline(render::Renderer& renderer, const char* directory, core::Allocator allocator)
 	{
 		render::Device& device = *renderer.m_Device;
 
@@ -71,10 +74,9 @@ namespace
 
 		const bool usesAddresses = renderer.m_UsesBufferAddresses;
 		const char* entry = usesAddresses ? "PSEnvironmentBindlessAddress" : "PSEnvironmentBindlessHeap";
-		std::vector<u8> spirv;
-		std::vector<u8> dxil;
+		render::ShaderBlobBuffers blobs;
 
-		if (!render::ReadShaderBlobForBackend(directory, "ForwardEnvironmentBindless", entry, true, spirv, dxil))
+		if (!render::ReadShaderBlobForBackend(directory, "ForwardEnvironmentBindless", entry, true, allocator, blobs))
 		{
 			const char* const message = "render: ForwardEnvironmentBindless.%s not in %s; the environment shows factors only";
 			CORE_LOG_WARNING(message, entry, directory);
@@ -90,26 +92,30 @@ namespace
 				.m_DebugName = entry,
 				.m_Stage = render::ShaderStage::FRAGMENT,
 				.m_EntryPoint = entry,
-				.m_Spirv = spirv.data(),
-				.m_SpirvSize = static_cast<u32>(spirv.size()),
+				.m_Spirv = blobs.m_Spirv.data(),
+				.m_SpirvSize = static_cast<u32>(blobs.m_Spirv.size()),
 			}
 		);
+
+		render::DestroyShaderBlobBuffers(allocator, blobs);
 
 		render::GraphicsPipelineDesc surface =
 			render::MakeBindlessForwardPipelineDesc(renderer.m_BindlessVertexShader, environment.m_BindlessSurfaceShader);
 
 		surface.m_DebugName = usesAddresses ? "forwardEnvironmentBindlessAddress" : "forwardEnvironmentBindlessHeap";
+		surface.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		surface.m_SampleCount = renderer.m_SampleCount;
 		environment.m_BindlessSurfacePipeline = render::CreateGraphicsPipeline(device, surface);
 	}
 
-	bool CreateEnvironmentPipelines(render::Renderer& renderer, const char* directory)
+	bool CreateEnvironmentPipelines(render::Renderer& renderer, const char* directory, core::Allocator allocator)
 	{
 		render::Device& device = *renderer.m_Device;
 		render::RendererEnvironment& environment = renderer.m_Environment;
 		environment.m_SurfaceShader = LoadEnvironmentShader
 		(
 			device,
+			allocator,
 			directory,
 			"PSEnvironment",
 			render::ShaderStage::FRAGMENT,
@@ -117,14 +123,25 @@ namespace
 			ENVIRONMENT_SAMPLER_COUNT
 		);
 
-		environment.m_SkyVertexShader = LoadEnvironmentShader(device, directory, "VSSky", render::ShaderStage::VERTEX, 0, 0);
+		environment.m_SkyVertexShader =
+			LoadEnvironmentShader(device, allocator, directory, "VSSky", render::ShaderStage::VERTEX, 0, 0);
 
-		environment.m_SkyFragmentShader =
-			LoadEnvironmentShader(device, directory, "PSSky", render::ShaderStage::FRAGMENT, 0, ENVIRONMENT_SAMPLER_COUNT);
+		environment.m_SkyFragmentShader = LoadEnvironmentShader
+		(
+			device,
+			allocator,
+			directory,
+			"PSSky",
+			render::ShaderStage::FRAGMENT,
+			0,
+			ENVIRONMENT_SAMPLER_COUNT
+		);
 
-		if (core::IsNullHandle(environment.m_SurfaceShader) ||
-			core::IsNullHandle(environment.m_SkyVertexShader) ||
-			core::IsNullHandle(environment.m_SkyFragmentShader))
+		const bool hasSurfaceShader = !core::IsNullHandle(environment.m_SurfaceShader);
+		const bool hasSkyVertexShader = !core::IsNullHandle(environment.m_SkyVertexShader);
+		const bool hasSkyFragmentShader = !core::IsNullHandle(environment.m_SkyFragmentShader);
+
+		if (!hasSurfaceShader || !hasSkyVertexShader || !hasSkyFragmentShader)
 		{
 			return false;
 		}
@@ -133,12 +150,14 @@ namespace
 			render::MakeForwardPipelineDesc(renderer.m_VertexShader, environment.m_SurfaceShader);
 
 		surface.m_DebugName = "forwardEnvironment";
+		surface.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		surface.m_SampleCount = renderer.m_SampleCount; // drawn in the forward passes, like the sky below
 		environment.m_SurfacePipeline = render::CreateGraphicsPipeline(device, surface);
 
 		// Drawn first in the forward pass, so the geometry covers it: it neither tests nor writes the pass's depth.
 		render::GraphicsPipelineDesc sky;
 		sky.m_DebugName = "forwardSky";
+		sky.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		sky.m_VertexShader = environment.m_SkyVertexShader;
 		sky.m_FragmentShader = environment.m_SkyFragmentShader;
 		sky.m_IsDepthTestEnabled = false;
@@ -146,10 +165,18 @@ namespace
 		sky.m_IsBackFaceCullingEnabled = false;
 		sky.m_SampleCount = renderer.m_SampleCount;
 		environment.m_SkyPipeline = render::CreateGraphicsPipeline(device, sky);
-		CreateBindlessSurfacePipeline(renderer, directory);
+		CreateBindlessSurfacePipeline(renderer, directory, allocator);
 
-		return !core::IsNullHandle(environment.m_SurfacePipeline) &&
-			!core::IsNullHandle(environment.m_SkyPipeline);
+		const bool hasSurfacePipeline = !core::IsNullHandle(environment.m_SurfacePipeline);
+		const bool hasSkyPipeline = !core::IsNullHandle(environment.m_SkyPipeline);
+
+		return hasSurfacePipeline && hasSkyPipeline;
+	}
+
+	// Highest valid mip index for the specular cube; 0 when the count is 0 so u32 subtraction never wraps.
+	f32 HighestSpecularMip(u32 mipCount)
+	{
+		return mipCount > 0 ? static_cast<f32>(mipCount - 1) : 0.0f;
 	}
 
 	render::FrameConstantsFragment MakeEnvironmentConstants(
@@ -165,7 +192,7 @@ namespace
 		constants.m_CameraPosition[2] = view.m_CameraPosition.z;
 		std::memcpy(constants.m_Sh, environment.m_ShIrradiance, sizeof constants.m_Sh);
 		constants.m_ExposureAndSpecularMip[0] = settings.m_Exposure;
-		constants.m_ExposureAndSpecularMip[1] = static_cast<f32>(environment.m_SpecularMipCount - 1);
+		constants.m_ExposureAndSpecularMip[1] = HighestSpecularMip(environment.m_SpecularMipCount);
 
 		constants.m_ExposureAndSpecularMip[2] = settings.m_Yaw;
 		constants.m_ExposureAndSpecularMip[3] = settings.m_BackgroundPeak;
@@ -196,7 +223,7 @@ namespace render
 		BindlessEnvironmentConstants constants = {};
 		std::memcpy(constants.m_Sh, environment.m_ShIrradiance, sizeof constants.m_Sh);
 		constants.m_ExposureAndSpecularMip[0] = settings.m_Exposure;
-		constants.m_ExposureAndSpecularMip[1] = static_cast<f32>(environment.m_SpecularMipCount - 1);
+		constants.m_ExposureAndSpecularMip[1] = HighestSpecularMip(environment.m_SpecularMipCount);
 		constants.m_ExposureAndSpecularMip[2] = settings.m_Yaw;
 
 		return constants;
@@ -234,7 +261,7 @@ namespace render
 			return false;
 		}
 
-		const bool hasPipelines = CreateEnvironmentPipelines(renderer, shaderDirectory);
+		const bool hasPipelines = CreateEnvironmentPipelines(renderer, shaderDirectory, core::HeapAllocator());
 
 		if (!hasPipelines)
 		{

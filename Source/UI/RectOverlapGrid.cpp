@@ -44,12 +44,16 @@ namespace
 
 	CellRange CellsOf(const ui::RectOverlapGrid& grid, const ui::Rect& rect)
 	{
+		const ui::Rect& area = grid.m_Area;
+		const f32 areaMinX = area.min.x;
+		const f32 areaMinY = area.min.y;
+
 		return OrderedCellRange(CellRange
 		{
-			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerPixel.x),
-			.m_FirstY = CellOf(rect.min.y, grid.m_Area.min.y, grid.m_CellsPerPixel.y),
-			.m_LastX = CellOf(rect.max.x, grid.m_Area.min.x, grid.m_CellsPerPixel.x),
-			.m_LastY = CellOf(rect.max.y, grid.m_Area.min.y, grid.m_CellsPerPixel.y),
+			.m_FirstX = CellOf(rect.min.x, areaMinX, grid.m_CellsPerPixel.x),
+			.m_FirstY = CellOf(rect.min.y, areaMinY, grid.m_CellsPerPixel.y),
+			.m_LastX = CellOf(rect.max.x, areaMinX, grid.m_CellsPerPixel.x),
+			.m_LastY = CellOf(rect.max.y, areaMinY, grid.m_CellsPerPixel.y),
 		});
 	}
 
@@ -79,13 +83,31 @@ namespace
 
 	CellRange HitCellsOf(const ui::HitGrid& grid, const ui::Rect& rect)
 	{
+		const ui::Rect& area = grid.m_Area;
+		const f32 areaMinX = area.min.x;
+		const f32 areaMinY = area.min.y;
+
 		return OrderedCellRange(CellRange
 		{
-			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),
-			.m_FirstY = CellOf(rect.min.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y),
-			.m_LastX = CellOf(rect.max.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),
-			.m_LastY = CellOf(rect.max.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y),
+			.m_FirstX = CellOf(rect.min.x, areaMinX, grid.m_CellsPerUnit.x),
+			.m_FirstY = CellOf(rect.min.y, areaMinY, grid.m_CellsPerUnit.y),
+			.m_LastX = CellOf(rect.max.x, areaMinX, grid.m_CellsPerUnit.x),
+			.m_LastY = CellOf(rect.max.y, areaMinY, grid.m_CellsPerUnit.y),
 		});
+	}
+
+	// True when a rectangle filed in a cell of row `y`, from column `firstX` to `lastX`, overlaps `rect`.
+	bool DoesRowHoldOverlap(const ui::RectOverlapGrid& grid, u32 y, u32 firstX, u32 lastX, const ui::Rect& rect)
+	{
+		for (u32 x = firstX; x <= lastX; ++x)
+		{
+			if (DoesCellHoldOverlap(grid, y * ui::RECT_GRID_CELLS_PER_AXIS + x, rect))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 } // namespace
 
@@ -127,7 +149,9 @@ namespace ui
 	{
 		const CellRange cells = CellsOf(grid, rect);
 
-		if (grid.m_RectCount == RECT_GRID_MAX_RECTS || grid.m_EntryCount + CellCount(cells) > RECT_GRID_MAX_ENTRIES)
+		const u32 cellCount = CellCount(cells);
+
+		if (grid.m_RectCount == RECT_GRID_MAX_RECTS || grid.m_EntryCount + cellCount > RECT_GRID_MAX_ENTRIES)
 		{
 			return false;
 		}
@@ -163,12 +187,9 @@ namespace ui
 
 		for (u32 y = cells.m_FirstY; y <= cells.m_LastY; ++y)
 		{
-			for (u32 x = cells.m_FirstX; x <= cells.m_LastX; ++x)
+			if (DoesRowHoldOverlap(grid, y, cells.m_FirstX, cells.m_LastX, rect))
 			{
-				if (DoesCellHoldOverlap(grid, y * RECT_GRID_CELLS_PER_AXIS + x, rect))
-				{
-					return true;
-				}
+				return true;
 			}
 		}
 
@@ -285,13 +306,18 @@ namespace ui
 
 	bool FindHitCell(const HitGrid& grid, const HitLayer& layer, Vec2 world, HitCell& cell)
 	{
-		if (!layer.m_IsReady || !ContainsPoint(grid.m_Area, world))
+		const bool isInsideArea = ContainsPoint(grid.m_Area, world);
+
+		if (!layer.m_IsReady || !isInsideArea)
 		{
 			return false;
 		}
 
-		const u32 x = CellOf(world.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x);
-		const u32 y = CellOf(world.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y);
+		const ui::Rect& area = grid.m_Area;
+		const f32 areaMinX = area.min.x;
+		const f32 areaMinY = area.min.y;
+		const u32 x = CellOf(world.x, areaMinX, grid.m_CellsPerUnit.x);
+		const u32 y = CellOf(world.y, areaMinY, grid.m_CellsPerUnit.y);
 		const u32 index = y * RECT_GRID_CELLS_PER_AXIS + x;
 		cell.m_Begin = grid.m_Entries.data() + layer.m_Starts[index];
 		cell.m_End = grid.m_Entries.data() + layer.m_Starts[index + 1];

@@ -217,6 +217,31 @@ namespace
 		}
 	}
 
+	// The levels 1 and up of one face, each from the level before.
+	void BuildFaceMipChain(SourceMips& mips, u32 face)
+	{
+		f32* levelBase = mips.m_Storage.data();
+
+		for (u32 level = 1; level < mips.LevelCount(); ++level)
+		{
+			const CubeLevel& from = mips.m_Levels[level - 1];
+			const CubeLevel& to = mips.m_Levels[level];
+			const u64 fromRowFloats = static_cast<u64>(from.m_Size) * 4;
+			const u64 toRowFloats = static_cast<u64>(to.m_Size) * 4;
+			const f32* sourceRow = from.m_Texels + face * from.m_Size * fromRowFloats;
+			f32* destinationRow = levelBase + face * to.m_Size * toRowFloats;
+			levelBase += CubeFloatCount(to.m_Size);
+
+			for (u32 row = 0; row < to.m_Size; ++row)
+			{
+				DownsampleRow(sourceRow, sourceRow + fromRowFloats, destinationRow, to.m_Size);
+
+				sourceRow += fromRowFloats * 2;
+				destinationRow += toRowFloats;
+			}
+		}
+	}
+
 	// Every face of every level depends on the same face of the level before only, so one job builds the whole chain of a face.
 	void BuildSourceMips(const render::EnvironmentCube& source, SourceMips& mips, jobs::JobSystem* jobSystem)
 	{
@@ -246,26 +271,7 @@ namespace
 
 			for (u32 face = begin; face < end; ++face)
 			{
-				f32* levelBase = mips.m_Storage.data();
-
-				for (u32 level = 1; level < mips.LevelCount(); ++level)
-				{
-					const CubeLevel& from = mips.m_Levels[level - 1];
-					const CubeLevel& to = mips.m_Levels[level];
-					const u64 fromRowFloats = static_cast<u64>(from.m_Size) * 4;
-					const u64 toRowFloats = static_cast<u64>(to.m_Size) * 4;
-					const f32* sourceRow = from.m_Texels + face * from.m_Size * fromRowFloats;
-					f32* destinationRow = levelBase + face * to.m_Size * toRowFloats;
-					levelBase += CubeFloatCount(to.m_Size);
-
-					for (u32 row = 0; row < to.m_Size; ++row)
-					{
-						DownsampleRow(sourceRow, sourceRow + fromRowFloats, destinationRow, to.m_Size);
-
-						sourceRow += fromRowFloats * 2;
-						destinationRow += toRowFloats;
-					}
-				}
+				BuildFaceMipChain(mips, face);
 			}
 		};
 
@@ -525,6 +531,31 @@ namespace
 		return clamped / (1.0f - clamped);
 	}
 
+	// Widens the range of the four nearest texels (the middle taps of the 4 x 4 lookup) by one compressed tap.
+	void WidenCenterRange(i32 tapX, i32 tapY, core::Vec3 compressed, core::Vec3& lowest, core::Vec3& highest)
+	{
+		const bool isCenterTap = (tapX == 1 || tapX == 2) && (tapY == 1 || tapY == 2);
+
+		if (!isCenterTap)
+		{
+			return;
+		}
+
+		lowest =
+		{
+			.x = std::fmin(lowest.x, compressed.x),
+			.y = std::fmin(lowest.y, compressed.y),
+			.z = std::fmin(lowest.z, compressed.z),
+		};
+
+		highest =
+		{
+			.x = std::fmax(highest.x, compressed.x),
+			.y = std::fmax(highest.y, compressed.y),
+			.z = std::fmax(highest.z, compressed.z),
+		};
+	}
+
 	// Bicubic (Catmull-Rom) lookup of an equirectangular image at (u, v), wrapping around in longitude.
 	core::Vec3 SampleEquirectangularSmooth(const f32* rgb, u32 width, u32 height, f32 u, f32 v)
 	{
@@ -569,22 +600,7 @@ namespace
 
 				smooth = smooth + compressed * weight;
 
-				if ((tapX == 1 || tapX == 2) && (tapY == 1 || tapY == 2))
-				{
-					lowest =
-					{
-						.x = std::fmin(lowest.x, compressed.x),
-						.y = std::fmin(lowest.y, compressed.y),
-						.z = std::fmin(lowest.z, compressed.z),
-					};
-
-					highest =
-					{
-						.x = std::fmax(highest.x, compressed.x),
-						.y = std::fmax(highest.y, compressed.y),
-						.z = std::fmax(highest.z, compressed.z),
-					};
-				}
+				WidenCenterRange(tapX, tapY, compressed, lowest, highest);
 			}
 		}
 
@@ -629,6 +645,109 @@ namespace
 		return value;
 	}
 
+	// Adds radiance x basis x weight of one texel to the running sum of every SH coefficient.
+	void AddBasisTerms(
+		core::simd::Float4 radiance,
+		const f32 (&basis)[render::SH_COEFFICIENT_COUNT],
+		core::simd::Float4 weight,
+		core::simd::Float4 (&sums)[render::SH_COEFFICIENT_COUNT]
+	)
+	{
+		for (u32 i = 0; i < render::SH_COEFFICIENT_COUNT; ++i)
+		{
+			const core::simd::Float4 term = core::simd::Mul(core::simd::Mul(radiance, core::simd::Splat(basis[i])), weight);
+
+			sums[i] = core::simd::Add(sums[i], term);
+		}
+	}
+
+	// Adds the partial sums of one face to the totals (r, g, b of every coefficient).
+	void AddFacePartials(
+		const f32 (&partials)[render::SH_COEFFICIENT_COUNT][4],
+		f32 (&projected)[render::SH_COEFFICIENT_COUNT][3]
+	)
+	{
+		for (u32 i = 0; i < render::SH_COEFFICIENT_COUNT; ++i)
+		{
+			for (u32 c = 0; c < 3; ++c)
+			{
+				projected[i][c] += partials[i][c];
+			}
+		}
+	}
+
+	// One cube face of a sky, texel by texel.
+	void RenderSkyFace(const render::SkyDesc& sky, u32 size, u32 face, render::EnvironmentCube& cube)
+	{
+		for (u32 row = 0; row < size; ++row)
+		{
+			for (u32 column = 0; column < size; ++column)
+			{
+				StoreTexel
+				(
+					cube.m_Rgba,
+					(static_cast<u64>(face) * size + row) * size + column,
+					render::EvaluateSky(sky, render::CubeDirection(face, column, row, size))
+				);
+			}
+		}
+	}
+
+	// One cube face of an equirectangular image, turned by the yaw (as its cosine and sine).
+	void ConvertEquirectangularFace(
+		const f32* rgb,
+		u32 width,
+		u32 height,
+		f32 cosYaw,
+		f32 sinYaw,
+		u32 face,
+		bool isSmooth,
+		render::EnvironmentCube& cube
+	)
+	{
+		const u32 size = cube.m_Size;
+
+		for (u32 row = 0; row < size; ++row)
+		{
+			for (u32 column = 0; column < size; ++column)
+			{
+				core::Vec3 d = render::CubeDirection(face, column, row, size);
+				d =
+				{
+					.x = cosYaw * d.x + sinYaw * d.z,
+					.y = d.y,
+					.z = -sinYaw * d.x + cosYaw * d.z,
+				};
+
+				const f32 u = std::atan2(d.x, -d.z) / TWO_PI + 0.5f;
+				const f32 v = 0.5f - std::asin(std::fmin(std::fmax(d.y, -1.0f), 1.0f)) / core::PI;
+				const core::Vec3 value = isSmooth
+					? SampleEquirectangularSmooth(rgb, width, height, u, v)
+												  : SampleEquirectangularBilinear(rgb, width, height, u, v);
+
+				StoreTexel(cube.m_Rgba, (static_cast<u64>(face) * size + row) * size + column, value);
+			}
+		}
+	}
+
+	// The first path of the studio environments that is a file inside `directory`; false when it holds none.
+	bool FindStudioEnvironmentIn(const std::filesystem::path& directory, std::error_code& error, std::string& path)
+	{
+		for (const std::string_view relativePath : render::STUDIO_ENVIRONMENT_PATHS)
+		{
+			const std::filesystem::path candidate = directory / relativePath;
+
+			if (std::filesystem::is_regular_file(candidate, error))
+			{
+				path = candidate.generic_string();
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	// Projects one cube face of the source onto the SH basis: radiance x basis x texel solid angle, summed over the face
 	// into `partials` (r, g, b and an unused lane per coefficient).
 	void ProjectFaceOntoSh(const render::EnvironmentCube& source, u32 face, f32 (&partials)[render::SH_COEFFICIENT_COUNT][4])
@@ -653,13 +772,7 @@ namespace
 				f32 basis[render::SH_COEFFICIENT_COUNT];
 				render::EvaluateShBasis(direction, basis);
 
-				for (u32 i = 0; i < render::SH_COEFFICIENT_COUNT; ++i)
-				{
-					const core::simd::Float4 term =
-						core::simd::Mul(core::simd::Mul(radiance, core::simd::Splat(basis[i])), weight);
-
-					sums[i] = core::simd::Add(sums[i], term);
-				}
+				AddBasisTerms(radiance, basis, weight, sums);
 			}
 		}
 
@@ -771,18 +884,7 @@ namespace render
 
 		for (u32 face = 0; face < render::CUBE_FACE_COUNT; ++face)
 		{
-			for (u32 row = 0; row < size; ++row)
-			{
-				for (u32 column = 0; column < size; ++column)
-				{
-					StoreTexel
-					(
-						cube.m_Rgba,
-						(static_cast<u64>(face) * size + row) * size + column,
-						EvaluateSky(sky, render::CubeDirection(face, column, row, size))
-					);
-				}
-			}
+			RenderSkyFace(sky, size, face, cube);
 		}
 	}
 
@@ -803,27 +905,7 @@ namespace render
 
 		for (u32 face = 0; face < render::CUBE_FACE_COUNT; ++face)
 		{
-			for (u32 row = 0; row < size; ++row)
-			{
-				for (u32 column = 0; column < size; ++column)
-				{
-					core::Vec3 d = render::CubeDirection(face, column, row, size);
-					d =
-					{
-						.x = cosYaw * d.x + sinYaw * d.z,
-						.y = d.y,
-						.z = -sinYaw * d.x + cosYaw * d.z,
-					};
-
-					const f32 u = std::atan2(d.x, -d.z) / TWO_PI + 0.5f;
-					const f32 v = 0.5f - std::asin(std::fmin(std::fmax(d.y, -1.0f), 1.0f)) / core::PI;
-					const core::Vec3 value = isSmooth
-						? SampleEquirectangularSmooth(rgb, width, height, u, v)
-													  : SampleEquirectangularBilinear(rgb, width, height, u, v);
-
-					StoreTexel(cube.m_Rgba, (static_cast<u64>(face) * size + row) * size + column, value);
-				}
-			}
+			ConvertEquirectangularFace(rgb, width, height, cosYaw, sinYaw, face, isSmooth, cube);
 		}
 	}
 
@@ -839,16 +921,11 @@ namespace render
 
 		while (!directory.empty())
 		{
-			for (const std::string_view relativePath : STUDIO_ENVIRONMENT_PATHS)
+			const bool isFound = FindStudioEnvironmentIn(directory, error, path);
+
+			if (isFound)
 			{
-				const std::filesystem::path candidate = directory / relativePath;
-
-				if (std::filesystem::is_regular_file(candidate, error))
-				{
-					path = candidate.generic_string();
-
-					return true;
-				}
+				return true;
 			}
 
 			const std::filesystem::path parent = directory.parent_path();
@@ -996,13 +1073,7 @@ namespace render
 
 		for (u32 face = 0; face < render::CUBE_FACE_COUNT; ++face)
 		{
-			for (u32 i = 0; i < render::SH_COEFFICIENT_COUNT; ++i)
-			{
-				for (u32 c = 0; c < 3; ++c)
-				{
-					projected[i][c] += facePartials[face][i][c];
-				}
-			}
+			AddFacePartials(facePartials[face], projected);
 		}
 
 		const f32 lobe[render::SH_COEFFICIENT_COUNT] =

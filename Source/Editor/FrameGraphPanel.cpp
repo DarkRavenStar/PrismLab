@@ -83,9 +83,10 @@ namespace
 		);
 
 		panel.m_SummaryText = summary;
-		panel.m_TextureTexts.resize(panel.m_View.m_Textures.size());
+		const std::size_t textureCount = panel.m_View.m_Textures.size();
+		panel.m_TextureTexts.resize(textureCount);
 
-		for (std::size_t i = 0; i < panel.m_View.m_Textures.size(); ++i)
+		for (std::size_t i = 0; i < textureCount; ++i)
 		{
 			const render::FrameGraphDebugTexture& resource = panel.m_View.m_Textures[i];
 			editor::FrameGraphTextureText& text = panel.m_TextureTexts[i];
@@ -98,9 +99,10 @@ namespace
 			}
 		}
 
-		panel.m_BufferSizeTexts.resize(panel.m_View.m_Buffers.size());
+		const std::size_t bufferCount = panel.m_View.m_Buffers.size();
+		panel.m_BufferSizeTexts.resize(bufferCount);
 
-		for (std::size_t i = 0; i < panel.m_View.m_Buffers.size(); ++i)
+		for (std::size_t i = 0; i < bufferCount; ++i)
 		{
 			panel.m_BufferSizeTexts[i] = FormatBytes(panel.m_View.m_Buffers[i].m_Size);
 		}
@@ -221,6 +223,26 @@ namespace
 		panel.m_Sockets.push_back(row);
 	}
 
+	// no writer of a name yet, in the lists of FindLinkPairs
+	constexpr u32 NO_WRITER = 0xFFFFFFFFu;
+
+	// The writer to keep as the newest of an earlier pass once `socket` writes its name: the newest writer so far when it
+	// sits in another pass, else the one kept before.
+	u32 NextEarlierWriter(
+		const std::vector<ResourceSocket>& resourceSockets,
+		const ResourceSocket& socket,
+		u32 latest,
+		u32 earlier
+	)
+	{
+		if (latest == NO_WRITER || resourceSockets[latest].m_Pass == socket.m_Pass)
+		{
+			return earlier;
+		}
+
+		return latest;
+	}
+
 	// writer -> later readers of the same texture: a reader is fed by the writers of its texture in the latest pass before its
 	// own (all of them when one pass writes the texture twice). One walk over the sockets, which are listed in pass order,
 	// tracks per name the latest writer and the latest writer of an earlier pass; writers of a name are chained backwards, so
@@ -228,7 +250,6 @@ namespace
 	// by writer, stable, so readers stay ascending): O(N + E) with no binary search and no std::sort.
 	std::vector<LinkPair> FindLinkPairs(const std::vector<ResourceSocket>& resourceSockets, u32 nameSlots)
 	{
-		constexpr u32 NO_WRITER = 0xFFFFFFFFu;
 		// newest writer of the name (in the newest writing pass)
 		std::vector<u32> latestWriter(nameSlots, NO_WRITER);
 
@@ -247,11 +268,7 @@ namespace
 
 			if (socket.m_IsOutput)
 			{
-				if (latest != NO_WRITER && resourceSockets[latest].m_Pass != socket.m_Pass)
-				{
-					earlierWriter[name] = latest;
-				}
-
+				earlierWriter[name] = NextEarlierWriter(resourceSockets, socket, latest, earlierWriter[name]);
 				previousWriter[index] = latest;
 				latestWriter[name] = index;
 				continue;
@@ -315,12 +332,13 @@ namespace
 		const render::FrameGraphDebugView& plan = panel.m_View;
 
 		std::vector<GroupBounds> bounds(plan.m_CompiledPasses.size());
+		const std::size_t groupCount = bounds.size();
 
 		for (u32 passIndex = 0; passIndex < plan.m_Passes.size(); ++passIndex)
 		{
 			const i32 groupIndex = plan.m_Passes[passIndex].m_CompiledPass;
 
-			if (groupIndex < 0 || static_cast<size_t>(groupIndex) >= bounds.size())
+			if (groupIndex < 0 || static_cast<size_t>(groupIndex) >= groupCount)
 			{
 				continue;
 			}
@@ -350,8 +368,9 @@ namespace
 		for (u32 groupIndex = 0; groupIndex < bounds.size(); ++groupIndex)
 		{
 			const GroupBounds& group = bounds[groupIndex];
+			const std::size_t passNameCount = plan.m_CompiledPasses[groupIndex].m_PassNames.size();
 
-			if (plan.m_CompiledPasses[groupIndex].m_PassNames.size() < 2 ||
+			if (passNameCount < 2 ||
 				group.m_MemberCount == 0)
 			{
 				continue;
@@ -669,7 +688,10 @@ namespace editor
 
 		for (const render::FrameGraphDebugDiagnostic& diagnostic : panel.m_View.m_Diagnostics)
 		{
-			if (!diagnostic.m_PassName.empty() && !diagnostic.m_TextureName.empty())
+			const bool hasPassName = !diagnostic.m_PassName.empty();
+			const bool hasTextureName = !diagnostic.m_TextureName.empty();
+
+			if (hasPassName && hasTextureName)
 			{
 				ImGui::BulletText
 				(
@@ -679,7 +701,7 @@ namespace editor
 					diagnostic.m_Message.c_str()
 				);
 			}
-			else if (!diagnostic.m_PassName.empty())
+			else if (hasPassName)
 			{
 				ImGui::BulletText("%s: %s", diagnostic.m_PassName.c_str(), diagnostic.m_Message.c_str());
 			}
@@ -723,6 +745,46 @@ namespace editor
 		ImGui::Dummy(ImVec2(LifetimeBarWidth(), barHeight));
 	}
 
+	// One row of the resource table: size, format, bytes, lifetime bar, pool slot and the textures sharing the slot.
+	static void DrawFrameGraphResourceRow(
+		const render::FrameGraphDebugTexture& r,
+		const FrameGraphTextureText& text,
+		i32 groupCount
+	)
+	{
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		ImGui::TextUnformatted(r.m_Name.c_str());
+
+		if (r.m_IsImported)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("imported%s", r.m_IsOutput ? ", output" : "");
+		}
+
+		ImGui::TableSetColumnIndex(1);
+		ImGui::Text("%u x %u", r.m_Width, r.m_Height);
+		ImGui::TableSetColumnIndex(2);
+		ImGui::TextUnformatted(render::TextureFormatName(r.m_Format));
+		ImGui::TableSetColumnIndex(3);
+		ImGui::TextUnformatted(text.m_Bytes.c_str());
+		ImGui::TableSetColumnIndex(4);
+		DrawLifetimeBar(r, groupCount);
+		ImGui::TableSetColumnIndex(5);
+
+		if (r.m_PoolSlot >= 0)
+		{
+			ImGui::Text("%d", r.m_PoolSlot);
+		}
+		else
+		{
+			ImGui::TextDisabled("-");
+		}
+
+		ImGui::TableSetColumnIndex(6);
+		ImGui::TextUnformatted(text.m_SharesSlotWith.c_str());
+	}
+
 	static void DrawFrameGraphResourceTable(const FrameGraphPanel& panel)
 	{
 		if (ImGui::BeginTable
@@ -742,42 +804,11 @@ namespace editor
 			ImGui::TableSetupColumn("Shares slot with");
 			ImGui::TableHeadersRow();
 			const i32 groupCount = static_cast<i32>(std::max<std::size_t>(panel.m_View.m_CompiledPasses.size(), 1));
+			const std::size_t textureCount = panel.m_View.m_Textures.size();
 
-			for (std::size_t i = 0; i < panel.m_View.m_Textures.size(); ++i)
+			for (std::size_t i = 0; i < textureCount; ++i)
 			{
-				const render::FrameGraphDebugTexture& r = panel.m_View.m_Textures[i];
-				const FrameGraphTextureText& text = panel.m_TextureTexts[i];
-				ImGui::TableNextRow();
-				ImGui::TableSetColumnIndex(0);
-				ImGui::TextUnformatted(r.m_Name.c_str());
-
-				if (r.m_IsImported)
-				{
-					ImGui::SameLine();
-					ImGui::TextDisabled("imported%s", r.m_IsOutput ? ", output" : "");
-				}
-
-				ImGui::TableSetColumnIndex(1);
-				ImGui::Text("%u x %u", r.m_Width, r.m_Height);
-				ImGui::TableSetColumnIndex(2);
-				ImGui::TextUnformatted(render::TextureFormatName(r.m_Format));
-				ImGui::TableSetColumnIndex(3);
-				ImGui::TextUnformatted(text.m_Bytes.c_str());
-				ImGui::TableSetColumnIndex(4);
-				DrawLifetimeBar(r, groupCount);
-				ImGui::TableSetColumnIndex(5);
-
-				if (r.m_PoolSlot >= 0)
-				{
-					ImGui::Text("%d", r.m_PoolSlot);
-				}
-				else
-				{
-					ImGui::TextDisabled("-");
-				}
-
-				ImGui::TableSetColumnIndex(6);
-				ImGui::TextUnformatted(text.m_SharesSlotWith.c_str());
+				DrawFrameGraphResourceRow(panel.m_View.m_Textures[i], panel.m_TextureTexts[i], groupCount);
 			}
 
 			ImGui::EndTable();
@@ -788,7 +819,10 @@ namespace editor
 	{
 		bool areBuffersOpen = false;
 
-		if (!panel.m_View.m_Buffers.empty() || !panel.m_View.m_Barriers.empty())
+		const bool hasBuffers = !panel.m_View.m_Buffers.empty();
+		const bool hasBarriers = !panel.m_View.m_Barriers.empty();
+
+		if (hasBuffers || hasBarriers)
 		{
 			areBuffersOpen = ImGui::CollapsingHeader("Buffers and barriers");
 			ui::RecordWidget(panel.m_Widgets, "FrameGraphPanel/CollapsingHeader/Buffers and barriers");

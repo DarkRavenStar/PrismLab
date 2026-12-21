@@ -70,6 +70,27 @@ namespace
 
 	// cgltf_validate checks sparse indices only where a buffer holds them, and cgltf_accessor_unpack_floats writes at each
 	// index without a check, so the indices in decoded views are tested here. Their ranges inside the views were checked.
+	bool IsEverySparseIndexInRange(const cgltf_accessor& accessor)
+	{
+		const cgltf_accessor_sparse& sparse = accessor.sparse;
+		const cgltf_size indexBytes = cgltf_component_size(sparse.indices_component_type);
+		const u8* indices = static_cast<const u8*>(sparse.indices_buffer_view->data) +
+			sparse.indices_byte_offset;
+
+		for (cgltf_size k = 0; k < sparse.count; ++k)
+		{
+			u32 index = 0; // glTF data is little-endian, as every target of this project is
+			std::memcpy(&index, indices + k * indexBytes, indexBytes);
+
+			if (index >= accessor.count)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	bool IsEveryDecodedSparseIndexInRange(const cgltf_data& gltf)
 	{
 		for (cgltf_size i = 0; i < gltf.accessors_count; ++i)
@@ -81,20 +102,11 @@ namespace
 				continue;
 			}
 
-			const cgltf_accessor_sparse& sparse = accessor.sparse;
-			const cgltf_size indexBytes = cgltf_component_size(sparse.indices_component_type);
-			const u8* indices = static_cast<const u8*>(sparse.indices_buffer_view->data) +
-				sparse.indices_byte_offset;
+			const bool isInRange = IsEverySparseIndexInRange(accessor);
 
-			for (cgltf_size k = 0; k < sparse.count; ++k)
+			if (!isInRange)
 			{
-				u32 index = 0; // glTF data is little-endian, as every target of this project is
-				std::memcpy(&index, indices + k * indexBytes, indexBytes);
-
-				if (index >= accessor.count)
-				{
-					return false;
-				}
+				return false;
 			}
 		}
 

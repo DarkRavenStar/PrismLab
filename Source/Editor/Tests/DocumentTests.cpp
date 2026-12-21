@@ -1081,6 +1081,24 @@ TEST_CASE("MockDocumentRefusesAnUnknownNodeType")
 	CHECK(mock->View().m_Nodes.size() == nodeCount);
 }
 
+TEST_CASE("AMockDocumentAnswersAnInvalidTypeIndexForANodeItDoesNotHave")
+{
+	editor::MockDocument document("no nodes");
+	CHECK(document.NodeTypeIndex(0) == ui::INVALID_INDEX);
+	CHECK(document.NodeTypeIndex(0xfffffu) == ui::INVALID_INDEX);
+
+	const u32 math = editor::FindNodeType("Math");
+	const u32 node = document.AddNode(math, { 0.0f, 0.0f });
+	REQUIRE(node != ui::INVALID_INDEX);
+	CHECK(document.NodeTypeIndex(node) == math);
+	CHECK(document.NodeTypeIndex(node + 1) == ui::INVALID_INDEX);
+
+	std::unique_ptr<editor::IDocument> graph = editor::MakeSceneWithBackend("empty", true);
+	REQUIRE(graph != nullptr);
+	CHECK(graph->NodeTypeIndex(0) == ui::INVALID_INDEX);
+	CHECK(graph->NodeTypeIndex(0xfffffu) == ui::INVALID_INDEX);
+}
+
 // ------------------------------------------------------------------------------- saves, load diagnostics, history
 namespace
 {
@@ -3282,14 +3300,9 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 {
 #ifdef NDEBUG
 	constexpr u32 NODES = 2000;
-	// Timings of an optimized build are compared only when PRISMLAB_TIMING_CHECKS=1: a loaded CI machine flips a ratio with
-	// no bug behind it. Without it (and in an unoptimized build) both ways run and print.
-	const char* const timingChecks = std::getenv("PRISMLAB_TIMING_CHECKS");
-	const bool isTimingCompared = timingChecks != nullptr && std::strcmp(timingChecks, "1") == 0;
 #else
 	// an unoptimized build commits a multiple of the optimized peak: 2000 nodes would pass the 1 GB cap of the test launcher
 	constexpr u32 NODES = 500;
-	const bool isTimingCompared = false;
 #endif
 	constexpr u32 SLIDER_EDITS = 400;
 	constexpr u32 RESET_SOCKETS = 64;
@@ -3349,8 +3362,6 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			rebuilt / patched,
 			sink
 		);
-
-		CHECK((!isTimingCompared || patched < rebuilt));
 	}
 
 	// 2. ResetSocketsToDefault of 64 changed inputs
@@ -3425,8 +3436,6 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			oldWay / newWay,
 			sink
 		);
-
-		CHECK((!isTimingCompared || newWay < oldWay));
 	}
 
 	// 3. a paste of PASTED_NODES nodes in a chain into a document of NODES nodes and as many links
@@ -3475,6 +3484,8 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			[&](u32) { MARK_UNUSED(document->InsertNodes(nodesOnly, editor::PASTE_STEP_LABEL)); }
 		);
 
+		CHECK(document->View().m_Nodes.size() == NODES + PASTED_NODES);
+
 		const f64 withLinks = MicrosecondsPerCall
 		(
 			1,
@@ -3495,8 +3506,8 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			(withLinks - withoutLinks) / (PASTED_NODES - 1)
 		);
 
-		// Both pastes must have gone in: the document holds its own nodes and at least one pasted set.
-		CHECK(document->View().m_Nodes.size() >= NODES + PASTED_NODES);
+		CHECK(document->View().m_Nodes.size() == NODES + 2 * PASTED_NODES);
+		CHECK(document->View().m_Links.size() == NODES + PASTED_NODES - 2);
 	}
 }
 

@@ -90,7 +90,9 @@ namespace
 			}
 		);
 
-		if (it != atlas.m_Kerning.end() && it->m_LeftCodepoint == left && it->m_RightCodepoint == right)
+		const bool hasPair = it != atlas.m_Kerning.end();
+
+		if (hasPair && it->m_LeftCodepoint == left && it->m_RightCodepoint == right)
 		{
 			return it->m_AdvanceEm;
 		}
@@ -105,8 +107,10 @@ namespace
 			return 0.0f;
 		}
 
-		if (atlas.m_LookupKerningCount != atlas.m_Kerning.size() ||
-			atlas.m_KerningTable.empty())
+		const size_t kerningCount = atlas.m_Kerning.size();
+		const bool isTableEmpty = atlas.m_KerningTable.empty();
+
+		if (atlas.m_LookupKerningCount != kerningCount || isTableEmpty)
 		{
 			return KerningBySearch(atlas, left, right);
 		}
@@ -161,6 +165,79 @@ namespace
 		const u64 storedTexelCount = atlas.m_Pixels.size() / ATLAS_CHANNEL_COUNT;
 
 		return isSideInRange && texelCount != 0 && storedTexelCount >= texelCount;
+	}
+
+	// Builds the open-addressing table of the kerning pairs of `atlas`: `capacity` slots (a power of two, half full at most).
+	void FillKerningTable(ui::MSDFAtlas& atlas, size_t capacity)
+	{
+		atlas.m_KerningTable.assign(capacity, ui::KerningSlot{});
+		const size_t mask = capacity - 1;
+		const u32 tableBits = KerningTableBits(capacity);
+
+		for (const ui::KerningPair& pair : atlas.m_Kerning)
+		{
+			const u64 key = KerningKey(pair.m_LeftCodepoint, pair.m_RightCodepoint);
+			size_t slot = KerningHomeSlot(key, tableBits);
+
+			while (atlas.m_KerningTable[slot].m_Key != ui::EMPTY_KERNING_KEY && atlas.m_KerningTable[slot].m_Key != key)
+			{
+				slot = (slot + 1) & mask;
+			}
+
+			atlas.m_KerningTable[slot] = ui::KerningSlot{ .m_Key = key, .m_AdvanceEm = pair.m_AdvanceEm };
+		}
+	}
+
+	// Shades the pixels a glyph quad covers into `rgba` (width x height texels); the quad has finite corners and a size.
+	void ShadeQuadPixels(
+		const ui::MSDFAtlas& atlas,
+		const ui::TextUniforms& uniforms,
+		const ui::TextVertex& topLeft,
+		const ui::TextVertex& bottomRight,
+		u32 width,
+		u32 height,
+		u8* rgba
+	)
+	{
+		const f32 quadWidth = bottomRight.x - topLeft.x;
+		const f32 quadHeight = bottomRight.y - topLeft.y;
+		const f32 uvPerPixelX = (bottomRight.m_U - topLeft.m_U) / quadWidth;
+		const f32 uvPerPixelY = (bottomRight.m_V - topLeft.m_V) / quadHeight;
+		const f32 screenRange = ui::ScreenPixelRange(uniforms, uvPerPixelX, uvPerPixelY);
+		const f32 fill[4] =
+		{ static_cast<f32>(topLeft.m_Color & 0xff) / BYTE_MAX,
+							  static_cast<f32>((topLeft.m_Color >> 8) & 0xff) / BYTE_MAX,
+							  static_cast<f32>((topLeft.m_Color >> 16) & 0xff) / BYTE_MAX,
+							  static_cast<f32>((topLeft.m_Color >> 24) & 0xff) / BYTE_MAX };
+
+		// clamped as floats first: a corner far off the target must not overflow the i32 cast
+		const f32 maxCoordinate = static_cast<f32>(std::max(width, height));
+		const i32 firstX = std::max(static_cast<i32>(std::ceil(std::clamp(topLeft.x - HALF, -1.0f, maxCoordinate))), 0);
+		const i32 lastX = std::min
+		(
+			static_cast<i32>(std::ceil(std::clamp(bottomRight.x - HALF, -1.0f, maxCoordinate))) - 1,
+			static_cast<i32>(width) - 1
+		);
+
+		const i32 firstY = std::max(static_cast<i32>(std::ceil(std::clamp(topLeft.y - HALF, -1.0f, maxCoordinate))), 0);
+		const i32 lastY = std::min
+		(
+			static_cast<i32>(std::ceil(std::clamp(bottomRight.y - HALF, -1.0f, maxCoordinate))) - 1,
+			static_cast<i32>(height) - 1
+		);
+
+		for (i32 y = firstY; y <= lastY; ++y)
+		{
+			for (i32 x = firstX; x <= lastX; ++x)
+			{
+				const f32 u = topLeft.m_U + (static_cast<f32>(x) + HALF - topLeft.x) * uvPerPixelX;
+				const f32 v = topLeft.m_V + (static_cast<f32>(y) + HALF - topLeft.y) * uvPerPixelY;
+				f32 source[4];
+				ui::ShadeMSDFPixel(atlas, uniforms, u, v, screenRange, fill, source);
+				u8* target = rgba + (static_cast<size_t>(y) * width + static_cast<size_t>(x)) * 4;
+				BlendSourceOver(source, target);
+			}
+		}
 	}
 } // namespace
 
@@ -255,23 +332,7 @@ namespace ui
 
 		if (!atlas.m_Kerning.empty())
 		{
-			atlas.m_KerningTable.assign(capacity, KerningSlot{});
-			const size_t mask = capacity - 1;
-			const u32 tableBits = KerningTableBits(capacity);
-
-			for (const ui::KerningPair& pair : atlas.m_Kerning)
-			{
-				const u64 key = KerningKey(pair.m_LeftCodepoint, pair.m_RightCodepoint);
-				size_t slot = KerningHomeSlot(key, tableBits);
-
-				while (atlas.m_KerningTable[slot].m_Key != ui::EMPTY_KERNING_KEY &&
-					atlas.m_KerningTable[slot].m_Key != key)
-				{
-					slot = (slot + 1) & mask;
-				}
-
-				atlas.m_KerningTable[slot] = KerningSlot{ .m_Key = key, .m_AdvanceEm = pair.m_AdvanceEm };
-			}
+			FillKerningTable(atlas, capacity);
 		}
 
 		atlas.m_LookupKerningCount = static_cast<u32>(atlas.m_Kerning.size());
@@ -280,13 +341,16 @@ namespace ui
 	const ui::GlyphRecord* FindGlyph(const ui::MSDFAtlas& atlas, u32 codepoint)
 	{
 		// O(1) for ASCII and Latin-1 once the lookup is built; a stale or missing table falls back to the search
-		if (atlas.m_LookupGlyphCount == atlas.m_Glyphs.size() && !atlas.m_Glyphs.empty() && codepoint < DIRECT_GLYPH_TABLE_SIZE)
+		const size_t glyphCount = atlas.m_Glyphs.size();
+		const bool hasGlyphs = !atlas.m_Glyphs.empty();
+
+		if (atlas.m_LookupGlyphCount == glyphCount && hasGlyphs && codepoint < DIRECT_GLYPH_TABLE_SIZE)
 		{
 			const u16 index = atlas.m_ByteGlyphIndex[codepoint];
 
 			// a same-size edit of m_Glyphs (codepoints changed in place) must neither return another glyph nor hide a new one:
 			// check the hit, else search (a code point the atlas lacks is a miss in the search too)
-			if (index != NO_GLYPH_INDEX && index < atlas.m_Glyphs.size() && atlas.m_Glyphs[index].m_Codepoint == codepoint)
+			if (index != NO_GLYPH_INDEX && index < glyphCount && atlas.m_Glyphs[index].m_Codepoint == codepoint)
 			{
 				return &atlas.m_Glyphs[index];
 			}
@@ -303,7 +367,9 @@ namespace ui
 			}
 		);
 
-		return it != atlas.m_Glyphs.end() && it->m_Codepoint == codepoint ? &*it : nullptr;
+		const bool hasCandidate = it != atlas.m_Glyphs.end();
+
+		return hasCandidate && it->m_Codepoint == codepoint ? &*it : nullptr;
 	}
 
 	f32 MeasureTextWidth(const ui::MSDFAtlas& atlas, const char* utf8, f32 pixelsPerEm)
@@ -511,7 +577,9 @@ namespace ui
 		const f32 x = u * static_cast<f32>(atlas.m_Width) - HALF;
 		const f32 y = v * static_cast<f32>(atlas.m_Height) - HALF;
 
-		const bool isCoordinateFinite = std::isfinite(x) && std::isfinite(y);
+		const bool isXFinite = std::isfinite(x);
+		const bool isYFinite = std::isfinite(y);
+		const bool isCoordinateFinite = isXFinite && isYFinite;
 		const bool hasTexels = HasAtlasTexels(atlas);
 
 		if (!hasTexels || !isCoordinateFinite)
@@ -626,55 +694,26 @@ namespace ui
 			const f32 quadHeight = bottomRight.y - topLeft.y;
 
 			// a NaN or infinite corner has no pixel range: quadWidth <= 0 is false for NaN, so it is tested here
-			const bool isFiniteQuad =
-				std::isfinite(topLeft.x) && std::isfinite(topLeft.y) && std::isfinite(quadWidth) && std::isfinite(quadHeight);
+			const bool isLeftFinite = std::isfinite(topLeft.x);
+			const bool isTopFinite = std::isfinite(topLeft.y);
+			const bool isWidthFinite = std::isfinite(quadWidth);
+			const bool isHeightFinite = std::isfinite(quadHeight);
+			const bool isFiniteQuad = isLeftFinite && isTopFinite && isWidthFinite && isHeightFinite;
 
 			// the texture coordinates of the two corners feed the pixel range: a NaN there would reach the coverage
-			const bool areCoordinatesFinite = std::isfinite(topLeft.m_U) && std::isfinite(topLeft.m_V) &&
-				std::isfinite(bottomRight.m_U) && std::isfinite(bottomRight.m_V);
+			const bool isTopLeftUFinite = std::isfinite(topLeft.m_U);
+			const bool isTopLeftVFinite = std::isfinite(topLeft.m_V);
+			const bool isBottomRightUFinite = std::isfinite(bottomRight.m_U);
+			const bool isBottomRightVFinite = std::isfinite(bottomRight.m_V);
+			const bool areCoordinatesFinite =
+				isTopLeftUFinite && isTopLeftVFinite && isBottomRightUFinite && isBottomRightVFinite;
 
 			if (!isFiniteQuad || !areCoordinatesFinite || quadWidth <= 0.0f || quadHeight <= 0.0f)
 			{
 				continue;
 			}
 
-			const f32 uvPerPixelX = (bottomRight.m_U - topLeft.m_U) / quadWidth;
-			const f32 uvPerPixelY = (bottomRight.m_V - topLeft.m_V) / quadHeight;
-			const f32 screenRange = ScreenPixelRange(uniforms, uvPerPixelX, uvPerPixelY);
-			const f32 fill[4] =
-			{ static_cast<f32>(topLeft.m_Color & 0xff) / BYTE_MAX,
-								  static_cast<f32>((topLeft.m_Color >> 8) & 0xff) / BYTE_MAX,
-								  static_cast<f32>((topLeft.m_Color >> 16) & 0xff) / BYTE_MAX,
-								  static_cast<f32>((topLeft.m_Color >> 24) & 0xff) / BYTE_MAX };
-
-			// clamped as floats first: a corner far off the target must not overflow the i32 cast
-			const f32 maxCoordinate = static_cast<f32>(std::max(width, height));
-			const i32 firstX = std::max(static_cast<i32>(std::ceil(std::clamp(topLeft.x - HALF, -1.0f, maxCoordinate))), 0);
-			const i32 lastX = std::min
-			(
-				static_cast<i32>(std::ceil(std::clamp(bottomRight.x - HALF, -1.0f, maxCoordinate))) - 1,
-				static_cast<i32>(width) - 1
-			);
-
-			const i32 firstY = std::max(static_cast<i32>(std::ceil(std::clamp(topLeft.y - HALF, -1.0f, maxCoordinate))), 0);
-			const i32 lastY = std::min
-			(
-				static_cast<i32>(std::ceil(std::clamp(bottomRight.y - HALF, -1.0f, maxCoordinate))) - 1,
-				static_cast<i32>(height) - 1
-			);
-
-			for (i32 y = firstY; y <= lastY; ++y)
-			{
-				for (i32 x = firstX; x <= lastX; ++x)
-				{
-					const f32 u = topLeft.m_U + (static_cast<f32>(x) + HALF - topLeft.x) * uvPerPixelX;
-					const f32 v = topLeft.m_V + (static_cast<f32>(y) + HALF - topLeft.y) * uvPerPixelY;
-					f32 source[4];
-					ShadeMSDFPixel(atlas, uniforms, u, v, screenRange, fill, source);
-					u8* target = rgba + (static_cast<size_t>(y) * width + static_cast<size_t>(x)) * 4;
-					BlendSourceOver(source, target);
-				}
-			}
+			ShadeQuadPixels(atlas, uniforms, topLeft, bottomRight, width, height, rgba);
 		}
 	}
 } // namespace ui

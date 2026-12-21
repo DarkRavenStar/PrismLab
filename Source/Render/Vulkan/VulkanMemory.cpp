@@ -4,6 +4,8 @@
 
 #include "VulkanMemory.h"
 
+#include <utility>
+
 #define VMA_STATIC_VULKAN_FUNCTIONS 0
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
 #define VMA_IMPLEMENTATION
@@ -102,9 +104,15 @@ namespace render
 			VmaAllocation* allocation,
 			void** mapped,
 			const char* name,
-			bool isReadback
+			bool isReadback,
+			u32 memoryTypeBits
 		)
 		{
+			if (std::exchange(vk.m_Faults.m_ShouldFailMappedBufferAllocation, false))
+			{
+				return VK_NULL_HANDLE;
+			}
+
 			// Concurrent when the async compute queue exists: the frame-data ring is read by both queues.
 			const bool isShared = vk.m_QueueFamilyCount > 1;
 			const VkBufferCreateInfo info =
@@ -122,6 +130,8 @@ namespace render
 			allocationInfo.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
 				(isReadback ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT
 							: VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+
+			allocationInfo.memoryTypeBits = memoryTypeBits;
 
 			VkBuffer buffer = VK_NULL_HANDLE;
 			VmaAllocationInfo result = {};
@@ -225,6 +235,14 @@ namespace render
 			}
 
 			return allocation;
+		}
+
+		bool IsAliasingMemoryCompatible(const VulkanDevice& vk, VmaAllocation allocation, u32 memoryTypeBits)
+		{
+			VmaAllocationInfo info = {};
+			vmaGetAllocationInfo(vk.m_Allocator, allocation, &info);
+
+			return (memoryTypeBits & (1u << info.memoryType)) != 0;
 		}
 
 		void FreeAliasingBlock(VulkanDevice& vk, VmaAllocation allocation)

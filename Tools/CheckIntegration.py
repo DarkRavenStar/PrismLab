@@ -65,7 +65,7 @@ def load_allowlist(root):
 
 
 def matches(name, globs):
-    return any(fnmatch.fnmatch(name, g) for g in globs)
+    return any(fnmatch.fnmatchcase(name, g) for g in globs)
 
 
 def code_lines(text, name):
@@ -113,6 +113,9 @@ def check(root, files=None):
 
 
 def selftest():
+    if not matches("Source/A.cpp", ["Source/*.cpp"]) or matches("source/A.cpp", ["Source/*.cpp"]):
+        print("selftest failed: glob matching must be case-sensitive on every host")
+        return 1
     with tempfile.TemporaryDirectory() as folder:
         fixture = Path(folder)
         (fixture / "Tools" / "IntegrationRules").mkdir(parents=True)

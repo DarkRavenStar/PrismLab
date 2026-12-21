@@ -71,7 +71,18 @@ namespace
 	// FNV-1a 64 over the native bytes of `value`, continuing from `hash` (8 bytes: the serial multiply chain is short).
 	u64 HashValue(u64 hash, u64 value)
 	{
-		return core::Fnv1a64(&value, sizeof value, hash);
+		return core::Fnv1a64Bytes(&value, sizeof value, hash);
+	}
+
+	// True once the caller asked for the compression to stop.
+	bool IsCancelRequested(const render::CompressOptions& options)
+	{
+		if (options.m_Cancel == nullptr)
+		{
+			return false;
+		}
+
+		return options.m_Cancel->load(std::memory_order_relaxed);
 	}
 } // namespace
 
@@ -183,22 +194,33 @@ namespace render
 		}
 
 		bool ok = ktx->supercompressionScheme == KTX_SS_NONE && !ktx->isArray && !ktx->isCubemap && ktx->numDimensions == 2 &&
-			ktx->numLayers == 1 && ktx->numFaces == 1 && ktx->baseWidth > 0 && ktx->baseHeight > 0 &&
-			ktx->numLevels == FullMipCount(ktx->baseWidth, ktx->baseHeight) && FromVKFormat(ktx->vkFormat, texture.m_Format);
+			ktx->numLayers == 1 && ktx->numFaces == 1 && ktx->baseWidth > 0 && ktx->baseHeight > 0;
+
+		if (ok)
+		{
+			const bool isMipCountFull = ktx->numLevels == FullMipCount(ktx->baseWidth, ktx->baseHeight);
+			ok = isMipCountFull && FromVKFormat(ktx->vkFormat, texture.m_Format);
+		}
 
 		void* value = nullptr;
 		u32 valueSize = 0;
-		ok = ok && ktxHashList_FindValue(&ktx->kvDataHead, ROLE_ENTRY, &valueSize, &value) == KTX_SUCCESS && valueSize == 1 &&
-			static_cast<const u8*>(value)[0] <= ROLE_LAST;
+
+		if (ok)
+		{
+			const ktx_error_code_e roleFound = ktxHashList_FindValue(&ktx->kvDataHead, ROLE_ENTRY, &valueSize, &value);
+			ok = roleFound == KTX_SUCCESS && valueSize == 1 && static_cast<const u8*>(value)[0] <= ROLE_LAST;
+		}
 
 		if (ok)
 		{
 			texture.m_Role = static_cast<TextureRole>(static_cast<const u8*>(value)[0]);
 		}
 
-		ok = ok &&
-			ktxHashList_FindValue(&ktx->kvDataHead, KEY_ENTRY, &valueSize, &value) == KTX_SUCCESS &&
-			valueSize == KEY_BYTES;
+		if (ok)
+		{
+			const ktx_error_code_e keyFound = ktxHashList_FindValue(&ktx->kvDataHead, KEY_ENTRY, &valueSize, &value);
+			ok = keyFound == KTX_SUCCESS && valueSize == KEY_BYTES;
+		}
 
 		if (ok)
 		{
@@ -221,9 +243,14 @@ namespace render
 			info.m_Height = std::max(1u, ktx->baseHeight >> level);
 			info.m_Size = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
 			ktx_size_t offset = 0;
-			ok = ktxTexture_GetImageOffset(ktxTexture(ktx), level, 0, 0, &offset) == KTX_SUCCESS &&
-				ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size && offset <= ktx->dataSize &&
-				info.m_Size <= ktx->dataSize - offset;
+			const ktx_error_code_e offsetFound = ktxTexture_GetImageOffset(ktxTexture(ktx), level, 0, 0, &offset);
+			ok = offsetFound == KTX_SUCCESS;
+
+			if (ok)
+			{
+				const ktx_size_t imageSize = ktxTexture_GetImageSize(ktxTexture(ktx), level);
+				ok = imageSize == info.m_Size && offset <= ktx->dataSize && info.m_Size <= ktx->dataSize - offset;
+			}
 
 			if (ok)
 			{
@@ -286,8 +313,9 @@ namespace render
 
 		u64 storedKey = 0;
 
-		if (!ParseCompressedTexture(bytes.data(), bytes.size(), texture, storedKey) ||
-			storedKey != expectedKey)
+		const bool isParsed = ParseCompressedTexture(bytes.data(), bytes.size(), texture, storedKey);
+
+		if (!isParsed || storedKey != expectedKey)
 		{
 			texture = {};
 
@@ -309,10 +337,10 @@ namespace render
 		bool* wasCached
 	)
 	{
-		if (wasCached != nullptr)
-		{
-			*wasCached = false;
-		}
+		// Written even when the caller does not ask for it, so no branch is needed where it is set.
+		bool isCachedIgnored = false;
+		bool* const isCachedOut = wasCached != nullptr ? wasCached : &isCachedIgnored;
+		*isCachedOut = false;
 
 		// The key hashes width x height x 4 bytes of the pixels: refuse a short buffer or an absurd size before it is read.
 		const bool isImageSizeValid = IsRGBAInputValid(width, height, rgba.size());
@@ -325,7 +353,9 @@ namespace render
 		}
 
 		// RGBA8 is the uncompressed fallback: reading it back from disk would be no faster than rebuilding it.
-		const bool usesCache = !cacheDirectory.empty() && IsBlockCompressed(format);
+		const bool hasCacheDirectory = !cacheDirectory.empty();
+		const bool isBlockFormat = IsBlockCompressed(format);
+		const bool usesCache = hasCacheDirectory && isBlockFormat;
 		u64 key = 0;
 		std::string path;
 
@@ -334,12 +364,11 @@ namespace render
 			key = MakeTextureCacheKey(rgba.data(), width, height, role, format, options.m_Quality);
 			path = TextureCacheFilePath(cacheDirectory, key);
 
-			if (ReadTextureCacheFile(path, key, texture))
+			const bool isCacheHit = ReadTextureCacheFile(path, key, texture);
+
+			if (isCacheHit)
 			{
-				if (wasCached != nullptr)
-				{
-					*wasCached = true;
-				}
+				*isCachedOut = true;
 
 				return true;
 			}
@@ -350,7 +379,9 @@ namespace render
 			return false;
 		}
 
-		if (options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed))
+		const bool isCancelled = IsCancelRequested(options);
+
+		if (isCancelled)
 		{
 			texture = {};
 
@@ -406,7 +437,9 @@ namespace render
 			}
 		}
 
-		if (options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed))
+		const bool isCancelled = IsCancelRequested(options);
+
+		if (isCancelled)
 		{
 			return prepared;
 		}

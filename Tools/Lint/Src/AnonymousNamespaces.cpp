@@ -127,7 +127,9 @@ namespace prismlint
 
 			for (const codeformat::ConfigEntry& entry : parsed.entries)
 			{
-				if (entry.key != EXCLUDE_KEY || !entry.childKey.empty())
+				const bool hasChildKey = !entry.childKey.empty();
+
+				if (entry.key != EXCLUDE_KEY || hasChildKey)
 				{
 					continue;
 				}
@@ -189,13 +191,23 @@ namespace prismlint
 	{
 		bool IsWordByte(char c)
 		{
-			return IsNameStart(c) || (c >= '0' && c <= '9');
+			const bool isNameStart = IsNameStart(c);
+			const bool isDigit = c >= '0' && c <= '9';
+
+			return isNameStart || isDigit;
 		}
 
 		std::size_t SkipWhitespace(std::string_view code, std::size_t at)
 		{
-			while (at < code.size() && WHITESPACE.find(code[at]) != std::string_view::npos)
+			while (at < code.size())
 			{
+				const std::size_t whitespaceAt = WHITESPACE.find(code[at]);
+
+				if (whitespaceAt == std::string_view::npos)
+				{
+					break;
+				}
+
 				++at;
 			}
 
@@ -221,26 +233,55 @@ namespace prismlint
 		{
 			const std::size_t after = at + NAMESPACE_WORD.size();
 
-			if ((at > 0 && IsWordByte(code[at - 1])) ||
-				(after < code.size() && IsWordByte(code[after])))
+			if (at > 0)
 			{
-				return KeywordScan::NOT_A_BODY;
+				const bool isWordBefore = IsWordByte(code[at - 1]);
+
+				if (isWordBefore)
+				{
+					return KeywordScan::NOT_A_BODY;
+				}
+			}
+
+			if (after < code.size())
+			{
+				const bool isWordAfter = IsWordByte(code[after]);
+
+				if (isWordAfter)
+				{
+					return KeywordScan::NOT_A_BODY;
+				}
 			}
 
 			std::size_t next = SkipWhitespace(code, after);
 			brace.m_IsNamed = false;
 			bool isAfterScope = false;
 
-			while (next < code.size() && IsNameStart(code[next]))
+			while (next < code.size())
 			{
+				const bool isNameStart = IsNameStart(code[next]);
+
+				if (!isNameStart)
+				{
+					break;
+				}
+
 				const std::size_t wordStart = next;
 
-				while (next < code.size() && IsWordByte(code[next]))
+				while (next < code.size())
 				{
+					const bool isWordByte = IsWordByte(code[next]);
+
+					if (!isWordByte)
+					{
+						break;
+					}
+
 					++next;
 				}
 
-				const bool isInlineSpecifier = isAfterScope && code.substr(wordStart, next - wordStart) == INLINE_WORD;
+				const bool isInlineWord = code.substr(wordStart, next - wordStart) == INLINE_WORD;
+				const bool isInlineSpecifier = isAfterScope && isInlineWord;
 				next = SkipWhitespace(code, next);
 
 				// `namespace a::inline b {`: `inline` after a `::` is a specifier of the next name, not a name
@@ -262,7 +303,9 @@ namespace prismlint
 				isAfterScope = true;
 			}
 
-			if (next >= code.size() || code[next] == '[')
+			const bool isTextEnd = next >= code.size();
+
+			if (isTextEnd || code[next] == '[')
 			{
 				return KeywordScan::UNSURE; // an attribute, or the text ends: the pass has to look
 			}
@@ -319,7 +362,8 @@ namespace prismlint
 				continue;
 			}
 
-			const bool isBody = body < bodies.size() && bodies[body].m_Offset == offset;
+			const bool hasBody = body < bodies.size();
+			const bool isBody = hasBody && bodies[body].m_Offset == offset;
 
 			if (isBody && !bodies[body].m_IsNamed && namedOpen > 0)
 			{
@@ -366,8 +410,19 @@ namespace prismlint
 					.lexically_normal()
 					.lexically_relative(excludes.m_Folder);
 
-			return !relative.empty() && *relative.begin() != ".." &&
-				codeformat::IsExcludedPath(relative.generic_string(), excludes.m_Exclude);
+			if (relative.empty())
+			{
+				return false;
+			}
+
+			const bool isOutsideRoot = *relative.begin() == "..";
+
+			if (isOutsideRoot)
+			{
+				return false;
+			}
+
+			return codeformat::IsExcludedPath(relative.generic_string(), excludes.m_Exclude);
 		}
 	} // namespace
 
@@ -391,7 +446,10 @@ namespace prismlint
 			return false;
 		}
 
-		if (!excludes->m_Exclude.empty() && IsExcluded(check, *excludes, relativePath))
+		const bool hasExcludeList = !excludes->m_Exclude.empty();
+		const bool isExcluded = hasExcludeList ? IsExcluded(check, *excludes, relativePath) : false;
+
+		if (isExcluded)
 		{
 			return true;
 		}

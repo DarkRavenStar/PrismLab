@@ -111,8 +111,17 @@ namespace core
 
 		u8* raw = static_cast<u8*>(memory) - header->m_PrefixSize;
 
-		if (newSize <= ~0ull - header->m_PrefixSize &&
-			Resize(allocator, raw, header->m_PrefixSize + header->m_Size, header->m_PrefixSize + newSize, header->m_Alignment))
+		const bool canResizeInPlace = newSize <= ~0ull - header->m_PrefixSize;
+		bool isResized = false;
+
+		if (canResizeInPlace)
+		{
+			const u64 oldTotalSize = header->m_PrefixSize + header->m_Size;
+			const u64 newTotalSize = header->m_PrefixSize + newSize;
+			isResized = Resize(allocator, raw, oldTotalSize, newTotalSize, header->m_Alignment);
+		}
+
+		if (isResized)
 		{
 			header->m_Size = newSize;
 

@@ -72,10 +72,12 @@ def find_unreflected(root, allowed):
 
 def generated_headers(root):
     """Paths (relative to root, forward slashes) of every header named in the HEADERS of a metagen_target() call."""
-    listed = set()
-    for cmake in root.rglob("CMakeLists.txt"):
-        if "ThirdParty" in cmake.parts or "thirdparty" in cmake.parts or "build" in cmake.relative_to(root).parts:
+    listed, problems = set(), []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [name for name in dirs if name.lower() != "thirdparty" and not name.lower().startswith("build") and name != ".git"]
+        if "CMakeLists.txt" not in files:
             continue
+        cmake = Path(folder) / "CMakeLists.txt"
         for call in METAGEN_CALL.findall(cmake.read_text(encoding="utf-8", errors="replace")):
             words = re.sub(r"#[^\n]*", "", call).split()
             section = None
@@ -85,9 +87,9 @@ def generated_headers(root):
                 elif section == "HEADERS" and "${" not in word:
                     try:
                         listed.add((cmake.parent / word.strip('"')).resolve().relative_to(root.resolve()).as_posix())
-                    except ValueError:  # a header outside the repository (../Other/x.h) is no header of Source
-                        continue
-    return listed
+                    except ValueError:
+                        problems.append(f"{cmake.relative_to(root).as_posix()}: header {word} is outside the repository")
+    return listed, problems
 
 
 def is_listed(name, listed):
@@ -98,8 +100,7 @@ def is_listed(name, listed):
 
 def find_ungenerated(root):
     """Tagged headers that no metagen_target() generates code for."""
-    listed = generated_headers(root)
-    problems = []
+    listed, problems = generated_headers(root)
     for name in list_headers(root):
         text = (root / name).read_text(encoding="utf-8", errors="replace")
         if any(TAG.match(line) for line in text.split("\n")) and not is_listed(name, listed):
@@ -147,8 +148,15 @@ def selftest():
         (fixture / "Source" / "Outside" / "CMakeLists.txt").write_text(
             "metagen_target(lib HEADERS ../../../Other/x.h)\n", encoding="utf-8"
         )  # a header outside the repository must not abort the check
-        if find_ungenerated(fixture) != found:
-            print("selftest failed (header outside the repository)")
+        (fixture / "build-debug").mkdir()
+        (fixture / "build-debug" / "CMakeLists.txt").write_text("metagen_target(lib HEADERS ../Source/c.h)\n", encoding="utf-8")
+        outside = find_ungenerated(fixture)
+        if (
+            len(outside) != 2
+            or not any("../../../Other/x.h" in problem for problem in outside)
+            or not any(problem.startswith("Source/c.h") for problem in outside)
+        ):
+            print("selftest failed (header outside the repository):", outside)
             return 1
         if shutil.which("git"):  # a header git has never seen is checked, one it tracks but that is gone from disk is not
             for arguments in (["init", "-q"], ["add", "-A"]):

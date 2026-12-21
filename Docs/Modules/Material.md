@@ -46,11 +46,11 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
 1. Take the cached topological order of the graph. A cycle is the `CYCLE` diagnostic and nothing else happens.
    Nodes are lowered in that order, so every node's inputs already have values.
 2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L177-L202)).
-3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L755-L805)):
+3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L781-L831)):
    - find its sockets and check that they match the catalogue row (`SOCKET_MISMATCH`);
-   - lower each input. A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L393-L447)).
-     An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L449-L531));
-   - emit the instruction of each output socket from the catalogue's `op`. `ImageTexture` becomes `SPLAT`, `MULTIPLY` (uv times scale) and `TEXTURE`. A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L603-L642)).
+   - lower each input. A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L407-L461)).
+     An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L464-L546));
+   - emit the instruction of each output socket from the catalogue's `op`. `ImageTexture` becomes `SPLAT`, `MULTIPLY` (uv times scale) and `TEXTURE`. A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L619-L658)).
    - the one `MaterialOutput` node becomes the `OUTPUT` instruction.
 4. No output node, or a second one, is `NO_OUTPUT` or `MULTIPLE_OUTPUTS`. If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
 
@@ -60,17 +60,17 @@ Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only af
 
 ### Optimize: fold, merge, remove
 
-`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1654-L1751)) first walks the instructions forward once, and for each instruction `i`:
+`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1781-L1878)) first walks the instructions forward once, and for each instruction `i`:
 
 1. Rewrites its operands through `remap`, so an operand that was merged earlier points at its representative.
-2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1457-L1489)): when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
+2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1546-L1578)): when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
    `PARAMETER`, `ATTRIBUTE`, `TEXTURE`, `SURFACE` and `OUTPUT` are never folded.
    In editor mode the unlinked inputs are parameters, so very little folds; in a baked build (`m_BakeDefaults = true`) all defaults are constants and whole subgraphs fold away.
-3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1497-L1526)): the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
+3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1587-L1616)): the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
    An instruction with a key seen before is recorded as a duplicate of the first.
    `PARAMETER` is never merged, because two slots with equal values are two separate edit points.
 
-Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1584-L1630)).
+Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1722-L1768)).
 `OptimizeStats` returns the folded, merged and removed counts.
 Cost: O(instructions), one hash insert per instruction.
 If the scratch allocator runs out, the IR is left unoptimised and still valid.
@@ -121,7 +121,7 @@ sequenceDiagram
     end
 ```
 
-- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L836-L932) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
+- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L899-L995) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
   Only a changed text bumps the material version that the renderer reacts to.
 - The renderer side is [Render/MaterialCompile.cpp](../../Source/Render/MaterialCompile.cpp#L116-L204).
   `PollMaterialCompile` runs every frame and reads only states, hashes and revisions.
@@ -222,7 +222,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 ```
 
 - `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers. It is DXIL space3, and DXC maps it to SPIR-V set 3, binding 0.
-  The GPU material test ([MaterialGPUTest.cpp](../../Source/Render/Tests/MaterialGPUTest.cpp)) runs these bindings against SDL main at commit dedb925 (2026-10-25).
+  The GPU material test ([MaterialGPUTest.cpp](../../Source/Render/Tests/MaterialGPUTest.cpp)) exercises these bindings; they were checked against the SDL commit pinned in `deps.tsv` (dedb925, 2026-10-25).
   The expected call is `SDL_PushGPUFragmentUniformData(cmd, 0, params, size)`.
 - The renderer can include the text without the swatch entry (`EmitHLSL(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
 - Textures: each material has four Texture2D + sampler pairs in fragment set 2.
@@ -257,9 +257,9 @@ material::ShaderServiceDestroy(service);
   Queued requests are dropped. A running DXC child process is terminated (polled every 2 ms); a running in-process compile finishes and its result is discarded.
 - Cache key: DXC binary (size and content hash), in process or child process, target, for DXIL the signing `dxil.dll` (size and content hash), profile, entry, HLSL text.
   Without a cache folder, every platform except Windows makes a new private folder (`mkdtemp`, mode 0700) under `$XDG_CACHE_HOME/prismlab`, else `~/.cache/prismlab`, else the temp folder, for DXC's temporary files and removes it at destroy; Windows uses `%TEMP%\prismlab_shaders` and keeps it.
-  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1139-L1166)).
+  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1191-L1218)).
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`.
-  The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L654-L669)).
+  The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L669-L684)).
   The disk file is a compressed frame of [Source/Compression](Compress.md).
   A hit completes inside `SubmitShader`.
 - DXC compiles in this process by default.
@@ -282,27 +282,27 @@ material::ShaderServiceDestroy(service);
 
 ### How a request moves through ShaderService
 
-`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1294-L1333)) and the compile job do this:
+`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1356-L1395)) and the compile job do this:
 
 1. Compute the hash of the request (above).
 2. Take a ticket under the lock: a counter, so the order of the tickets is the order of the calls.
-3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1173-L1225)).
+3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1228-L1280)).
    A packaged blob (`SetPackagedShaderReader`, the read-only cache shipped with a build) wins.
    Otherwise, if the memory cache lacks the hash, the disk file is read and decompressed; a file that is not a valid frame is a miss.
    This runs on the calling thread and outside the lock.
-4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1227-L1292)):
+4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1291-L1356)):
    - publish the blob that was found into the memory cache;
    - if the key's slot already holds a newer ticket, return (a slow older call never replaces a newer one);
    - set the cancel flag of the slot's previous request and give the slot a new ticket and a new flag;
    - bump the revision;
    - if the memory cache now holds the hash, the slot becomes `READY` (`m_IsFromCache`) and nothing else happens; otherwise it becomes `COMPILING` and a `CompileJob` is made.
 5. The job is queued with `jobs::SubmitBlocking` on the blocking lane of the job system; with no job system it runs on the calling thread.
-6. When the job runs it first looks at its cancel flag and is skipped when set ([RunQueuedCompile](../../Source/Material/ShaderService.cpp#L801-L815)).
-   Otherwise [RunCompileJob](../../Source/Material/ShaderService.cpp#L738-L799) compiles in process, or with glslang (SPIR-V, no DXC), or by writing the HLSL to a temporary file and starting the dxc child process, which is polled every 2 ms and killed when the flag is set.
+6. When the job runs it first looks at its cancel flag and is skipped when set ([RunQueuedCompile](../../Source/Material/ShaderService.cpp#L819-L833)).
+   Otherwise [RunCompileJob](../../Source/Material/ShaderService.cpp#L753-L814) compiles in process, or with glslang (SPIR-V, no DXC), or by writing the HLSL to a temporary file and starting the dxc child process, which is polled every 2 ms and killed when the flag is set.
    Only the child-process path writes files; the temporary files it wrote are removed afterwards.
    The lock is not held during the compile.
 7. A successful blob goes into the memory cache and, as a compressed frame, to the disk cache, even when the request was superseded, because the user may go back to that graph.
-8. [PublishCompileResult](../../Source/Material/ShaderService.cpp#L704-L736) takes the lock again.
+8. [PublishCompileResult](../../Source/Material/ShaderService.cpp#L719-L751) takes the lock again.
    If the job was cancelled or its ticket is no longer the slot's latest, the result is dropped and counted as cancelled.
    Otherwise the revision moves, and the slot becomes `READY` with the new blob, or `FAILED` with DXC's text while the old blob stays in place.
 
@@ -328,7 +328,7 @@ Cost of a compile: the compile itself (22.9 to 57.7 ms for the 200-node material
 ## MaterialX (.mtlx) import and export
 
 [MaterialX.h](../../Source/Material/MaterialX.h) reads and writes MaterialX 1.39 documents.
-The file format itself is handled by the official MaterialX library (MaterialXCore and MaterialXFormat 1.39.5, vendored in `ThirdParty/materialx`); the node mapping is ours.
+The file format itself is handled by the official MaterialX library (MaterialXCore and MaterialXFormat, [version pin](../../Cmake/MaterialXVersion.cmake), vendored in `ThirdParty/materialx`); the node mapping is ours.
 
 - [MaterialXDocument.h](../../Source/Material/MaterialXDocument.h) is the only place that calls the library.
   The library parses the XML (with the pugixml it carries), upgrades older MaterialX versions to 1.39, validates the document and writes the text.
@@ -480,7 +480,7 @@ The service starts no thread of its own.
   - DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, and a cache key that names the compile path and the DXIL signer.
   - A burst of six superseding edits, and a textured material with its own declarations.
   - The DXC tests are skipped with a message when DXC is not found, for example in WSL.
-- `prismlab_material_bench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01:
+- `prismlab_material_bench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40, 2026-11-01, at an earlier commit than this page's code (the compiler has changed since; not re-measured):
 
 | Nodes | Lower | Optimize | HLSL | Total | Instructions | HLSL size |
 |---|---|---|---|---|---|---|
@@ -488,7 +488,7 @@ The service starts no thread of its own.
 | 200 | 0.043 ms | 0.029 ms | 0.079 ms | 0.151 ms | 449 | 19.8 KB |
 | 2000 | 0.396 ms | 0.365 ms | 0.796 ms | 1.557 ms | 4499 | 184 KB |
 
-DXC (Vulkan SDK 1.4.321.1) for the 200-node material: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3.
+DXC (Vulkan SDK 1.4.321.1) as a child process for the 200-node material of `prismlab_material_bench`: 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3, 2026-11-01, not re-measured; [Benchmarks/Material.md](../Benchmarks/Material.md) measures a different 200-node chain.
 These 2026-11-01 times include the child process start.
 Source: the table and the DXC times were recorded from `prismlab_material_bench` in commit 4ed5859c0 and have not been re-measured at this tip.
 The benchmark's output line names the path it timed.

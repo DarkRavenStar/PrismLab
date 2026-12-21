@@ -86,6 +86,34 @@ namespace metagen
 			return c == '\r' || c == ' ' || c == '\t';
 		}
 
+		// The end of [position, lineEnd) without its trailing horizontal whitespace.
+		const char* TrimTrailingSpace(const char* position, const char* lineEnd)
+		{
+			const char* last = lineEnd;
+
+			while (true)
+			{
+				const bool isEmpty = last <= position;
+
+				if (isEmpty)
+				{
+					break;
+				}
+
+				const char previous = last[-1];
+				const bool isTrailingSpace = IsLineTrailingSpace(previous);
+
+				if (!isTrailingSpace)
+				{
+					break;
+				}
+
+				--last;
+			}
+
+			return last;
+		}
+
 		// True for whitespace bytes that are skipped without producing a token (newline is handled separately).
 		bool IsSkippedWhitespace(char c)
 		{
@@ -126,10 +154,17 @@ namespace metagen
 				return m_Cursor.m_Position + 1 < m_Cursor.m_End && m_Cursor.m_Position[1] == next;
 			}
 
-			// True when the byte after the current one exists and is a decimal digit.
-			bool IsDigitNext() const
+			// The byte after the current one, or '\0' when there is none (no token starts with '\0').
+			char NextCharacter() const
 			{
-				return m_Cursor.m_Position + 1 < m_Cursor.m_End && IsDigit(m_Cursor.m_Position[1]);
+				const bool hasNext = m_Cursor.m_Position + 1 < m_Cursor.m_End;
+
+				if (!hasNext)
+				{
+					return '\0';
+				}
+
+				return m_Cursor.m_Position[1];
 			}
 
 			// Consumes the newline at the cursor and starts a fresh line.
@@ -162,12 +197,7 @@ namespace metagen
 			// Emits the COMMENT_TAG token for a //[[ ... ]] line, or fails when the closing ]] is missing.
 			void PushCommentTag(const char* position, const char* lineEnd)
 			{
-				const char* last = lineEnd;
-
-				while (last > position && IsLineTrailingSpace(last[-1]))
-				{
-					--last;
-				}
+				const char* last = TrimTrailingSpace(position, lineEnd);
 
 				if (last - position < COMMENT_TAG_MIN_LENGTH || last[-1] != ']' || last[-2] != ']')
 				{
@@ -208,12 +238,7 @@ namespace metagen
 					const void* newline = std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
 
 					const char* lineEnd = newline ? static_cast<const char*>(newline) : m_Cursor.m_End;
-					const char* last = lineEnd;
-
-					while (last > position && IsLineTrailingSpace(last[-1]))
-					{
-						--last;
-					}
+					const char* last = TrimTrailingSpace(position, lineEnd);
 
 					if (newline && last > position && last[-1] == '\\')
 					{
@@ -235,16 +260,36 @@ namespace metagen
 				const char* begin = m_Cursor.m_Position;
 				const char* position = begin + 1;
 
-				while (position < m_Cursor.m_End && IsIdentifierCharacter(*position))
+				while (true)
 				{
+					const bool isAtEnd = position >= m_Cursor.m_End;
+
+					if (isAtEnd)
+					{
+						break;
+					}
+
+					const char character = *position;
+					const bool isIdentifierCharacter = IsIdentifierCharacter(character);
+
+					if (!isIdentifierCharacter)
+					{
+						break;
+					}
+
 					++position;
 				}
 
 				const bool isQuoteNext = position < m_Cursor.m_End && (*position == '"' || *position == '\'');
 
-				if (isQuoteNext && ScanPrefixedLiteral(begin, position))
+				if (isQuoteNext)
 				{
-					return;
+					const bool isLiteral = ScanPrefixedLiteral(begin, position);
+
+					if (isLiteral)
+					{
+						return;
+					}
 				}
 
 				PushToken(TokenType::IDENTIFIER, begin, position);
@@ -330,6 +375,12 @@ namespace metagen
 			void ScanNext()
 			{
 				const char c = *m_Cursor.m_Position;
+				const char nextCharacter = NextCharacter();
+				const bool isLineCommentStart = c == '/' && nextCharacter == '/';
+				const bool isBlockCommentStart = c == '/' && nextCharacter == '*';
+				const bool isDigitStart = IsDigit(c);
+				const bool isDigitNext = IsDigit(nextCharacter);
+				const bool isNumberStart = isDigitStart || (c == '.' && isDigitNext);
 
 				if (c == '\n')
 				{
@@ -339,11 +390,11 @@ namespace metagen
 				{
 					++m_Cursor.m_Position;
 				}
-				else if (c == '/' && NextIs('/'))
+				else if (isLineCommentStart)
 				{
 					ScanLineComment();
 				}
-				else if (c == '/' && NextIs('*'))
+				else if (isBlockCommentStart)
 				{
 					ScanBlockComment();
 				}
@@ -355,7 +406,7 @@ namespace metagen
 				{
 					ScanIdentifier();
 				}
-				else if (IsDigit(c) || (c == '.' && IsDigitNext()))
+				else if (isNumberStart)
 				{
 					ScanNumber();
 				}

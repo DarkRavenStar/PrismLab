@@ -8,7 +8,9 @@ namespace
 {
 	bool IsTrivia(const TokenTable& tokens, u32 i)
 	{
-		return IsCommentType(tokens.m_Types[i]) || tokens.m_Types[i] == TokenType::PREPROCESSOR;
+		const bool isComment = IsCommentType(tokens.m_Types[i]);
+
+		return isComment || tokens.m_Types[i] == TokenType::PREPROCESSOR;
 	}
 
 	bool IsPunctuationCharacter(const SourceText& source, const TokenTable& tokens, u32 i, char c)
@@ -91,7 +93,9 @@ namespace
 	{
 		const auto at = std::lower_bound(memo.m_OpenBraces.begin(), memo.m_OpenBraces.end(), open);
 
-		if (at == memo.m_OpenBraces.end() || *at != open)
+		const bool isAtEnd = at == memo.m_OpenBraces.end();
+
+		if (isAtEnd || *at != open)
 		{
 			return StructureTable::BRACE_NONE;
 		}
@@ -263,8 +267,10 @@ namespace
 
 		u32 parent = StructureTable::BRACE_BLOCK;
 
-		if (walk.m_EnclosingBrace != INVALID_INDEX && prev != INVALID_INDEX &&
-			IsPunctuationCharacter(source, tokens, prev, '{'))
+		const bool hasPrevious = walk.m_EnclosingBrace != INVALID_INDEX && prev != INVALID_INDEX;
+		const bool isAfterBrace = hasPrevious ? IsPunctuationCharacter(source, tokens, prev, '{') : false;
+
+		if (isAfterBrace)
 		{
 			parent = FindClassifiedBrace(memo, walk.m_EnclosingBrace);
 

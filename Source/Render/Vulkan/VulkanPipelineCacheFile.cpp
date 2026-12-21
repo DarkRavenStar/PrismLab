@@ -16,15 +16,17 @@ namespace render::vulkan
 	static std::string JoinDirectory(const char* directory)
 	{
 		std::string path = directory;
+		const bool hasPath = !path.empty();
+		const char lastCharacter = hasPath ? path.back() : '\0';
 
 		// Only Windows treats a backslash as a separator; on POSIX it is a valid file-name character.
 #ifdef _WIN32
-		const bool isSeparator = !path.empty() && (path.back() == '/' || path.back() == '\\');
+		const bool isSeparator = lastCharacter == '/' || lastCharacter == '\\';
 #else
-		const bool isSeparator = !path.empty() && path.back() == '/';
+		const bool isSeparator = lastCharacter == '/';
 #endif
 
-		if (!path.empty() && !isSeparator)
+		if (hasPath && !isSeparator)
 		{
 			path += '/';
 		}
@@ -65,10 +67,12 @@ namespace render::vulkan
 		VkPipelineCacheHeaderVersionOne header = {};
 		std::memcpy(&header, blob.data(), sizeof header);
 
-		return header.headerSize >= sizeof header && header.headerSize <= blob.size() &&
-			header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE && header.vendorID == properties.vendorID &&
-			header.deviceID == properties.deviceID &&
-			std::memcmp(header.pipelineCacheUUID, properties.pipelineCacheUUID, VK_UUID_SIZE) == 0;
+		const size_t blobSize = blob.size();
+		const bool isSizeValid = header.headerSize >= sizeof header && header.headerSize <= blobSize;
+		const bool isSameUuid = std::memcmp(header.pipelineCacheUUID, properties.pipelineCacheUUID, VK_UUID_SIZE) == 0;
+
+		return isSizeValid && header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
+			header.vendorID == properties.vendorID && header.deviceID == properties.deviceID && isSameUuid;
 	}
 
 	std::vector<u8> EncodePipelineCacheFile(std::span<const u8> blob)
@@ -124,7 +128,10 @@ namespace render::vulkan
 
 	bool SavePipelineCacheBlob(const std::string& path, std::span<const u8> blob)
 	{
-		if (path.empty() || blob.empty())
+		const bool isPathEmpty = path.empty();
+		const bool isBlobEmpty = blob.empty();
+
+		if (isPathEmpty || isBlobEmpty)
 		{
 			return false;
 		}

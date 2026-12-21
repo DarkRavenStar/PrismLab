@@ -1,5 +1,5 @@
 # Tools/PackageRelease.py
-# Builds the Release programs and packs them into the archives a user downloads (Docs/CI.md), then proves they run from a clean folder.
+# Builds the Release programs and packs them into the archives a user downloads (Docs/TESTING.md), then proves they run from a clean folder.
 """Usage: python -IB Tools/PackageRelease.py --out dist --smoke-test
        python -IB Tools/PackageRelease.py --out dist --skip-build        pack what is already built (Release)
        python -IB Tools/PackageRelease.py --out dist --tools-only        only the tools archive (the Linux release job)
@@ -26,6 +26,7 @@ cannot hide a missing file: prismlab_lint --version --root . (it looks for a rep
 Exit codes: 0 packed (and the smoke test passed), 1 a step failed, 2 bad usage."""
 
 import argparse
+import gzip
 import hashlib
 import io
 import os
@@ -65,7 +66,7 @@ TOOLS = (  # (folder below the root, Windows preset, program); Linux configures 
     ("Tools/CodeFormat/Formatter", "msvc", "codeformat"),
     ("Tools/Metagen", "msvc", "metagen"),
 )
-LINUX_BUILD_FOLDER = "build/linux-release"  # below each tool's folder; find_tool's build/ search finds it
+LINUX_BUILD_FOLDER = "build/linux-release"
 SHADER_BLOB_SUFFIXES = (".spv", ".dxil")  # compiled shaders the editor package must hold (raw HLSL alone is not enough)
 # The shipped editor leaves out --selftest and the --demo scripts (Source/Editor/SelfTestDisabled.cpp).
 EDITOR_OPTIONS = ("-DENGINE_EDITOR_SELFTEST=OFF",)
@@ -123,12 +124,6 @@ def is_debug_path(path):
     return any(part.lower() == "debug" for part in Path(path).parts)
 
 
-def newest(candidates):
-    """The most recently written existing non-Debug file of `candidates`, or None."""
-    existing = [path for path in candidates if path.is_file() and not is_debug_path(path)]
-    return max(existing, key=lambda path: path.stat().st_mtime) if existing else None
-
-
 def tool_build_folder(folder, windows_preset, root=ROOT):
     """The one build tree of a tool that build_tool fills: build/<preset> on Windows, LINUX_BUILD_FOLDER elsewhere. A stray tree of
     another compiler (build/gcc, build/clang-cl) beside it is never packed."""
@@ -136,11 +131,11 @@ def tool_build_folder(folder, windows_preset, root=ROOT):
 
 
 def find_tool(folder, program, windows_preset, root=ROOT):
-    """The Release build of `program`: below the build tree of build_tool, else the Tools/bin copy a Release build makes."""
+    """The exact Release output of the build configured by build_tool."""
     name = program + EXE
-    found = newest(list(tool_build_folder(folder, windows_preset, root).glob("**/" + name)))
-    found = found or newest([root / "Tools" / "bin" / name])
-    if not found:
+    build = tool_build_folder(folder, windows_preset, root)
+    found = build / "Release" / name if IS_WINDOWS else build / name
+    if not found.is_file():
         raise PackagingError(f"{name} not found: build {folder} (Release) or run without --skip-build")
     return found
 
@@ -272,21 +267,43 @@ def editor_entries():
     return top, entries
 
 
+def archive_mode(name):
+    executable_names = {program + EXE for _, _, program in TOOLS} | {"prismlab_editor.exe", "prismlab_cli.exe"}
+    return 0o755 if Path(name).name in executable_names else 0o644
+
+
 def write_zip(archive, top, entries, readme):
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zipped:
-        for name, path in sorted(entries.items()):
-            zipped.write(path, name)
-        zipped.writestr(f"{top}/README.txt", readme)
+        for name in sorted([*entries, f"{top}/README.txt"]):
+            path = entries.get(name)
+            info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = (0o100000 | (archive_mode(name) if path else 0o644)) << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            with zipped.open(info, "w") as target:
+                if path:
+                    with path.open("rb") as source:
+                        shutil.copyfileobj(source, target)
+                else:
+                    target.write(readme.encode("utf-8"))
 
 
 def write_tar(archive, top, entries, readme):
-    with tarfile.open(archive, "w:gz") as packed:
-        for name, path in sorted(entries.items()):
-            packed.add(path, name)
-        data = readme.encode("utf-8")
-        info = tarfile.TarInfo(f"{top}/README.txt")
-        info.size = len(data)
-        packed.addfile(info, io.BytesIO(data))
+    with open(archive, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
+        with tarfile.open(fileobj=compressed, mode="w") as packed:
+            for name in sorted([*entries, f"{top}/README.txt"]):
+                path = entries.get(name)
+                info = tarfile.TarInfo(name)
+                if path:
+                    info.mode = archive_mode(name)
+                    info.size = path.stat().st_size
+                    with path.open("rb") as source:
+                        packed.addfile(info, source)
+                else:
+                    data = readme.encode("utf-8")
+                    info.mode = 0o644
+                    info.size = len(data)
+                    packed.addfile(info, io.BytesIO(data))
 
 
 def sha256_of(path):
@@ -389,6 +406,18 @@ def selftest():
         write_zip(archive, "top", {"top/a.bin": data}, "readme")
         with zipfile.ZipFile(archive) as zipped:
             expect("zip holds the entry and the readme", sorted(zipped.namelist()) == ["top/README.txt", "top/a.bin"])
+        archive_bytes = archive.read_bytes()
+        tar = Path(folder) / "t.tar.gz"
+        write_tar(tar, "top", {"top/a.bin": data}, "readme")
+        tar_bytes = tar.read_bytes()
+        os.utime(data, (2000, 2000))
+        write_zip(archive, "top", {"top/a.bin": data}, "readme")
+        write_tar(tar, "top", {"top/a.bin": data}, "readme")
+        expect("zip ignores file timestamps", archive.read_bytes() == archive_bytes)
+        expect("tar and gzip ignore file timestamps", tar.read_bytes() == tar_bytes)
+        with tarfile.open(tar) as packed:
+            entry = packed.getmember("top/a.bin")
+            expect("tar omits owner metadata", (entry.uid, entry.gid, entry.uname, entry.gname) == (0, 0, "", ""))
         lines = write_sums(Path(folder), [archive], "SUMS.txt")
         expect("sums line format", lines[0].endswith(" *t.zip") and len(lines[0].split(" ")[0]) == 64)
         tree = {}
@@ -417,12 +446,12 @@ def selftest():
         expect("another name is not", not has_entry({"top/DXCOMPILER.DLL": 1}, "top/dxil.dll"))
         expect("a stale SDL3d.dll is left out", [dll.name for dll in left_out] == ["SDL3d.dll"])
         tool_name = "prismlab_lint" + EXE
-        for stray, mtime in (("gcc", 2000), (tool_build_folder("Tools/Lint", "msvc", bin_dir).name, 1000)):
-            tool = bin_dir / "Tools" / "Lint" / "build" / stray / tool_name
+        release = tool_build_folder("Tools/Lint", "msvc", bin_dir) / ("Release" if IS_WINDOWS else "") / tool_name
+        for tool, mtime in ((bin_dir / "Tools" / "Lint" / "build" / "gcc" / tool_name, 2000), (release, 1000)):
             tool.parent.mkdir(parents=True, exist_ok=True)
             tool.write_bytes(b"x")
             os.utime(tool, (mtime, mtime))
-        expect("a newer stray gcc build is not picked", find_tool("Tools/Lint", "prismlab_lint", "msvc", bin_dir).parts[-2] != "gcc")
+        expect("a newer stray gcc build is not picked", find_tool("Tools/Lint", "prismlab_lint", "msvc", bin_dir) == release)
     expect("clean PATH has no repository", str(ROOT) not in clean_environment()["PATH"])
     for failure in failures:
         print("FAIL:", failure)

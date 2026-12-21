@@ -77,7 +77,7 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 
 - **Offsets and sizes come from the compiler.** The generated file computes them with `offsetof`, `sizeof` and `alignof`, so a table cannot disagree with the real layout.
   metagen itself never interprets a member's type ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#headerparser)).
-- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L82), [TypeIDFromName](../../Source/Reflect/Registry.h#L264)).
+- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L82), [TypeIDFromName](../../Source/Reflect/Registry.h#L265)).
   Lookups and the binary schema compare these numbers instead of strings.
 - **A field names its type as text, not as a pointer.** The row keeps `"geo::Vec3"` as spelled and a null `m_Type`; start-up fills the pointer in.
   This is why `m_Fields` is mutable ([Registry.h](../../Source/Reflect/Registry.h#L110)).
@@ -95,14 +95,14 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
    A type with an id that is already registered replaces the old one (hot reload) and marks the registry as not finalized ([Registry.cpp](../../Source/Reflect/Registry.cpp#L278)).
 3. `FinalizeRegistry` visits every field of every type and sets `m_Type`: by id when the row has one, else by the spelled name, searched from the owner's namespace outwards the way C++ looks a name up ([Registry.cpp](../../Source/Reflect/Registry.cpp#L124)).
    It checks that the field's element size equals the resolved type's size, that a vector field has its operations and that the field lies inside the struct.
-   Every problem becomes one line in `errors`, and the call returns `false` if there was any ([Registry.cpp](../../Source/Reflect/Registry.cpp#L360)).
+   Every problem becomes one line in `errors`, and the call returns `false` if there was any ([Registry.cpp](../../Source/Reflect/Registry.cpp#L372)).
 4. After that the registry is read-only.
    The application passes it down by `const` reference.
 
 ### What a lookup costs
 
 - `FindType` hashes the name, and `TypeOf<T>` already has the id at compile time; both then do one hash-map lookup.
-- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L451-L520)).
+- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L472-L541)).
   No measurement of these exists yet; the structs reflected today have few fields.
 - Memory: the tables are static data of the module.
   The registry adds its own vector, the id map and the alias map; `FinalizeRegistry` writes the resolved pointers into the field rows.
@@ -146,7 +146,7 @@ Layout, little-endian:
 - **Payload**: the root value: numbers, bools and enums as in memory, strings and vectors as a variable-length count followed by the contents; struct fields in schema order with no tags.
 
 Counts and type indexes are varints: 7 bits per byte, the high bit says that another byte follows, at most 10 bytes for a `u64` ([Binary.cpp](../../Source/Reflect/Binary.cpp#L138)).
-A struct field costs 10 bytes in the schema for a number, bool or string (8-byte name hash, container byte, kind byte), plus a type index for a struct or enum and a length for a fixed array ([Binary.cpp](../../Source/Reflect/Binary.cpp#L400)).
+A struct field costs 10 bytes in the schema for a number, bool or string (8-byte name hash, container byte, kind byte), plus a type index for a struct or enum and a length for a fixed array ([Binary.cpp](../../Source/Reflect/Binary.cpp#L448)).
 
 The schema is why the payload needs no tags and why old files still read.
 The reader binds each stored field to the current field by name hash once per struct, then walks the payload.
@@ -166,9 +166,9 @@ flowchart TD
     end
 ```
 
-Write: the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L227)).
+Write: the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L234)).
 A struct is "packed" when its memory is exactly its stored form: no transient field, no vector, no padding between or after the fields, and every member stored as it is in memory.
-An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L451)).
+An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L474)).
 Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L40)).
 The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
 No binary-against-JSON measurement is recorded in the docs yet; `engine_reflect_bench_table` prints one (see "Tests and benchmark").

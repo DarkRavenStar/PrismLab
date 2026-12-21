@@ -123,8 +123,14 @@ namespace ui
 	{
 		const FT_UInt glyphIndex = FT_Get_Char_Index(face, codepoint);
 
-		if (glyphIndex == 0 ||
-			FT_Load_Glyph(face, glyphIndex, FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0)
+		if (glyphIndex == 0)
+		{
+			return; // not in the font
+		}
+
+		const FT_Error loadError = FT_Load_Glyph(face, glyphIndex, FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP);
+
+		if (loadError != 0)
 		{
 			return; // not in the font
 		}

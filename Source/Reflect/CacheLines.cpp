@@ -118,8 +118,12 @@ namespace reflect
 
 		for (const TypeInfo* type : registry.m_Types)
 		{
-			const bool isNamed = isEveryType ||
-				std::string_view(type->m_Name).find(filter) != std::string_view::npos;
+			bool isNamed = isEveryType;
+
+			if (!isNamed)
+			{
+				isNamed = std::string_view(type->m_Name).find(filter) != std::string_view::npos;
+			}
 
 			if (type->m_Type == TypeCode::STRUCT && type->m_Size != 0 && isNamed)
 			{

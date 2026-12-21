@@ -20,9 +20,12 @@
 //   Both forms of such a case are legal and the author chooses.
 //
 // WHO CHECKS WHAT   (the last line of each rule is "Checked by: ...")
-//   clang-format: clang-format with Tools/Style/Standard/.clang-format.
-//   codeformat: Tools/CodeFormat, for what clang-format cannot express (rules in Tools/Style/Standard/.codeformat).
+//   clang-format: clang-format with the .clang-format at the repository root, the layout the repository is formatted with.
+//   codeformat: Tools/CodeFormat, for what clang-format cannot express (settings in the .codeformat at the repository root).
 //   review: review only, no tool yet.
+//   These two files are written in the older four-space layout of Tools/Style/Standard and are not formatted (clang-format off).
+//   Where the layout of an example differs from the text of its rule, the text states what the formatter and the tree do.
+//   The differences are listed in Docs/CodeFormat/README.md.
 // ====================================================================================================================
 
 #pragma once
@@ -230,7 +233,8 @@ enum class UIColor : u8
 // --------------------------------------------------------------------------------------------------------------------
 
 // [namespace.indent] Everything inside a namespace is indented one level, including nested namespaces.
-//   The closing brace repeats the name in a comment.
+//   The closing brace repeats the name in a comment, one space after the brace: } // namespace render.
+//   The examples here show two spaces, the older layout.
 // Checked by: clang-format (NamespaceIndentation: All).
 namespace render
 {

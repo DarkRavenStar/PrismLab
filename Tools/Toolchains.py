@@ -132,7 +132,7 @@ def find_ninja():
     return Path(found).parent if found else None
 
 
-def find_visual_studio():
+def find_visual_studio(pin=True):
     """The Visual Studio installation every MSVC-family build of this build folder uses. The first one found is written to
     build/vs-install.txt and reused while it still exists: without the pin, a lookup that finds no 17.x install (while an
     installer holds it, or after one more Visual Studio appears) falls back to the newest, and one build folder ends up with
@@ -142,7 +142,7 @@ def find_visual_studio():
     if pinned is not None:
         return pinned
     found = search_visual_studio()
-    if found is not None:
+    if found is not None and pin:
         pin_visual_studio(found)
     return found
 
@@ -186,11 +186,11 @@ def search_visual_studio():
     return None
 
 
-def find_llvm():
+def find_llvm(pin=True):
     candidates = []
     if os.environ.get("LLVM_ROOT"):
         candidates.append(Path(os.environ["LLVM_ROOT"]) / "bin")
-    install = find_visual_studio()
+    install = find_visual_studio(pin)
     if install:
         candidates += [install / "VC/Tools/Llvm/x64/bin", install / "VC/Tools/Llvm/bin"]
     candidates += [folder / "bin" for folder in installer_folders("ProgramFiles", "LLVM")]
@@ -276,7 +276,7 @@ def find_ohos():
     return sdk
 
 
-def resolve(preset):
+def resolve(preset, pin=True):
     """Returns dict: found (bool), detail (str), path (list of folders to put first on PATH), env, vsdev, wsl."""
     info = dict(found=False, detail="", path=[], env={}, vsdev=False, wsl=None)
     if preset == "window":
@@ -295,14 +295,14 @@ def resolve(preset):
                 env={"MINGW_ROOT": str(mingw.parent)},
             )
     elif preset in ("msvc", "clang-cl", "clang", "msvc-asan"):
-        install = find_visual_studio() if os.name == "nt" else None
+        install = find_visual_studio(pin) if os.name == "nt" else None
         ninja = find_ninja()
         if not install:
             info["detail"] = "Visual Studio C++ tools not found"
         elif not ninja:
             info["detail"] = "ninja not found"
         elif preset == "clang":
-            llvm = find_llvm()
+            llvm = find_llvm(pin)
             if llvm:
                 info.update(found=True, detail=f"clang++ {llvm}", path=[llvm, ninja], vsdev=True, env={"PRISMLAB_VSROOT": str(install)})
             else:
@@ -755,7 +755,7 @@ def main():
         return build_tools()
     if len(sys.argv) >= 2 and sys.argv[1] == "list":
         for preset in PRESETS:
-            info = resolve(preset)
+            info = resolve(preset, pin=False)
             print(f"{preset:<12}{'found' if info['found'] else 'MISSING':<8}{info['detail']}")
         return 0
     if len(sys.argv) == 2 and sys.argv[1] == "selftest":

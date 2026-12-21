@@ -28,6 +28,7 @@ HOW TO MAKE YOUR OWN
 """
 
 import argparse
+import os
 import re
 import sys
 import tempfile
@@ -121,7 +122,7 @@ def collect_headings(path):
     return slugs
 
 
-def check_markdown(path, problems):
+def check_markdown(path, problems, heading_cache=None):
     lines = read_lines(path)
     in_fence = False
     fence_count = 0
@@ -140,7 +141,7 @@ def check_markdown(path, problems):
         if in_fence:
             continue
         for match in LINK_PATTERN.finditer(line):
-            check_link(path, number, linked_symbol(line, match), match.group(2), problems)
+            check_link(path, number, linked_symbol(line, match), match.group(2), problems, heading_cache)
     if fence_count % 2 != 0:
         problems.append(f"{path}: a code fence is never closed")
     if path.parent == GUIDE_FOLDER and path.name != "README.md":
@@ -150,7 +151,7 @@ def check_markdown(path, problems):
             problems.append(f'{path}: no "Without the VS Code extension" section')
 
 
-def check_link(source, line_number, symbol, target, problems):
+def check_link(source, line_number, symbol, target, problems, heading_cache=None):
     """One link; `symbol` is the identifier it names (linked_symbol) or None."""
     if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target):  # http:, https:, mailto:
         return
@@ -177,16 +178,23 @@ def check_link(source, line_number, symbol, target, problems):
             if not re.search(r"\b" + re.escape(symbol) + r"\b", symbol_window(target_lines, first)):
                 problems.append(f"{where}: `{symbol}` is not at {path_part}#L{first} (the code moved?)")
         return
-    if destination.suffix == ".md" and heading_slug(fragment) not in collect_headings(destination):
-        if fragment not in collect_headings(destination):
+    if destination.suffix == ".md":
+        if heading_cache is None:
+            heading_cache = {}
+        if destination not in heading_cache:
+            heading_cache[destination] = collect_headings(destination)
+        headings = heading_cache[destination]
+        if heading_slug(fragment) not in headings and fragment not in headings:
             problems.append(f"{where}: no heading #{fragment} in {path_part or source.name}")
 
 
 def code_files():
     for folder in CODE_FOLDERS:
-        for path in (REPOSITORY_ROOT / folder).rglob("*"):
-            if path.suffix in CODE_SUFFIXES and not (SKIPPED_FOLDER_NAMES & set(path.relative_to(REPOSITORY_ROOT).parts)):
-                yield path
+        for directory, dirs, files in os.walk(REPOSITORY_ROOT / folder):
+            dirs[:] = [name for name in dirs if name not in SKIPPED_FOLDER_NAMES and not name.startswith("build")]
+            for name in files:
+                if Path(name).suffix in CODE_SUFFIXES:
+                    yield Path(directory) / name
 
 
 def check_comments(guides, problems):
@@ -250,10 +258,17 @@ def selftest():
         problems = []
         for target in ("with%20space.md", "with%20space.md#part-1", "with%20space.md#part-2", "missing%20file.md"):
             check_link(guide, 1, "t", target, problems)
+        cache = {}
+        cached_problems = []
+        check_link(guide, 1, None, "with%20space.md#part-1", cached_problems, cache)
+        (root / "with space.md").write_text("# Changed\n", encoding="utf-8")
+        check_link(guide, 2, None, "with%20space.md#part-1", cached_problems, cache)
         (root / "numbered.md").write_text("## Part\n\n## Part\n\n## Part 1\n\n## Part\n", encoding="utf-8")
         numbered = collect_headings(root / "numbered.md")
         anchor_problems, default_names = selftest_anchors(root)
     failures = []
+    if cached_problems or len(cache) != 1:
+        failures.append(f"heading links reuse the cached target: {cached_problems}")
     if numbered != {"part", "part-1", "part-1-1", "part-2"}:
         failures.append(f"a repeat never reuses a slug that a heading already has: {sorted(numbered)}")
     if headings != {"title", "part", "part-1"}:
@@ -287,11 +302,12 @@ def main():
         return 2
 
     problems = []
+    heading_cache = {}
     for path in markdown_files:
         if not path.exists():
             print(f"missing file: {path}", file=sys.stderr)
             return 2
-        check_markdown(path, problems)
+        check_markdown(path, problems, heading_cache)
     if not arguments.no_comments:
         check_comments(sorted(GUIDE_FOLDER.glob("*.md")), problems)
 

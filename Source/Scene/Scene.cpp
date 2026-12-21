@@ -22,8 +22,17 @@ namespace
 	// ------------------------------------------------------------------------------------------------ handles
 	bool IsSlotAlive(const scene::SceneRuntime& runtime, scene::NodeHandle node)
 	{
-		return node.m_Generation != 0 && node.m_Index < runtime.m_SlotRows.size() &&
-			runtime.m_SlotGenerations[node.m_Index] == node.m_Generation && runtime.m_SlotRows[node.m_Index] != scene::NO_ROW;
+		const size_t slotCount = runtime.m_SlotRows.size();
+
+		if (node.m_Generation == 0 || node.m_Index >= slotCount)
+		{
+			return false;
+		}
+
+		const bool isGenerationCurrent = runtime.m_SlotGenerations[node.m_Index] == node.m_Generation;
+		const bool isRowAssigned = runtime.m_SlotRows[node.m_Index] != scene::NO_ROW;
+
+		return isGenerationCurrent && isRowAssigned;
 	}
 
 	u32 RowOfNoFlush(const scene::SceneRuntime& runtime, scene::NodeHandle node)
@@ -61,18 +70,12 @@ namespace
 		runtime.m_FreeSlots.push_back(slot);
 	}
 
-	// Destroys one row: its handle goes stale at once and its InstanceTable row is queued for removal; the row itself
-	// goes at the next flush.
+	// Destroys one row: its handle goes stale at once; the row goes at the next flush.
 	void MarkRowDead(scene::SceneRuntime& runtime, u32 row)
 	{
 		runtime.m_IsDead[row] = 1;
 		runtime.m_IsSelected[row] = 0; // SelectionCount must not count a destroyed node before the next flush
 		FreeSlot(runtime, runtime.m_Slots[row]);
-
-		if (runtime.m_RenderRows[row] != scene::NO_LINK)
-		{
-			runtime.m_RemovedRenderRows.push_back(runtime.m_RenderRows[row]);
-		}
 	}
 
 	// An edit that can change what is drawn: both counters move.
@@ -122,6 +125,35 @@ namespace
 		u8* m_IsShown = nullptr;
 	};
 
+	// One root row: its world is its local transform.
+	void PropagateRootRow(const PropagateColumns& columns, u32 row)
+	{
+		const u8 changed = columns.m_LocalDirty[row];
+
+		if (changed)
+		{
+			columns.m_Worlds[row] = scene::LocalMatrix(columns.m_Locals[row]);
+			columns.m_IsShown[row] = columns.m_IsVisible[row];
+		}
+
+		columns.m_WorldChanged[row] = changed;
+	}
+
+	// One child row: its world is the parent's world times its local transform.
+	void PropagateChildRow(const PropagateColumns& columns, u32 row, u32 parent)
+	{
+		const u8 changed = columns.m_LocalDirty[row] | columns.m_WorldChanged[parent];
+
+		if (changed)
+		{
+			columns.m_Worlds[row] = scene::MultiplyAffine(columns.m_Worlds[parent], scene::LocalMatrix(columns.m_Locals[row]));
+
+			columns.m_IsShown[row] = columns.m_IsVisible[row] & columns.m_IsShown[parent];
+		}
+
+		columns.m_WorldChanged[row] = changed;
+	}
+
 	// Rows [begin, end) of one level: the parents are in earlier levels and already final.
 	void PropagateRows(const PropagateColumns& columns, u32 begin, u32 end)
 	{
@@ -131,29 +163,11 @@ namespace
 
 			if (parent == scene::NO_ROW)
 			{
-				const u8 changed = columns.m_LocalDirty[row];
-
-				if (changed)
-				{
-					columns.m_Worlds[row] = scene::LocalMatrix(columns.m_Locals[row]);
-					columns.m_IsShown[row] = columns.m_IsVisible[row];
-				}
-
-				columns.m_WorldChanged[row] = changed;
+				PropagateRootRow(columns, row);
 			}
 			else
 			{
-				const u8 changed = columns.m_LocalDirty[row] | columns.m_WorldChanged[parent];
-
-				if (changed)
-				{
-					columns.m_Worlds[row] =
-						scene::MultiplyAffine(columns.m_Worlds[parent], scene::LocalMatrix(columns.m_Locals[row]));
-
-					columns.m_IsShown[row] = columns.m_IsVisible[row] & columns.m_IsShown[parent];
-				}
-
-				columns.m_WorldChanged[row] = changed;
+				PropagateChildRow(columns, row, parent);
 			}
 
 			columns.m_LocalDirty[row] = 0;
@@ -207,8 +221,6 @@ namespace
 	{
 		runtime.m_Worlds.assign(rowCount, core::Affine{});
 		runtime.m_Depths.assign(rowCount, 0);
-		runtime.m_RenderRows.assign(rowCount, scene::NO_LINK);
-		runtime.m_RenderLinks.assign(rowCount, scene::NO_LINK);
 		runtime.m_LocalDirty.assign(rowCount, 1);
 		runtime.m_WorldChanged.assign(rowCount, 0);
 		runtime.m_IsShown.assign(rowCount, 1);
@@ -384,8 +396,6 @@ namespace
 		PermuteColumn(runtime.m_Worlds, runtime.m_ScratchWorlds, newRow, aliveCount);
 		PermuteColumn(runtime.m_Slots, runtime.m_ScratchRows, newRow, aliveCount);
 		PermuteColumn(runtime.m_Depths, runtime.m_ScratchRows, newRow, aliveCount);
-		PermuteColumn(runtime.m_RenderRows, runtime.m_ScratchRows, newRow, aliveCount);
-		PermuteColumn(runtime.m_RenderLinks, runtime.m_ScratchRows, newRow, aliveCount);
 		PermuteColumn(runtime.m_LocalDirty, runtime.m_ScratchBytes, newRow, aliveCount);
 		PermuteColumn(runtime.m_WorldChanged, runtime.m_ScratchBytes, newRow, aliveCount);
 		PermuteColumn(runtime.m_IsShown, runtime.m_ScratchBytes, newRow, aliveCount);
@@ -441,8 +451,6 @@ namespace scene
 		runtime.m_Worlds.emplace_back();
 		runtime.m_Slots.push_back(handle.m_Index);
 		runtime.m_Depths.push_back(0);
-		runtime.m_RenderRows.push_back(scene::NO_LINK);
-		runtime.m_RenderLinks.push_back(scene::NO_LINK);
 		runtime.m_LocalDirty.push_back(1);
 		runtime.m_WorldChanged.push_back(0);
 		runtime.m_IsShown.push_back(1);
@@ -663,14 +671,6 @@ namespace scene
 		scene::SceneRuntime& runtime = scene.m_Runtime;
 		const u64 version = runtime.m_Version + 1;
 
-		for (u32 renderRow : runtime.m_RenderRows)
-		{
-			if (renderRow != scene::NO_LINK)
-			{
-				runtime.m_RemovedRenderRows.push_back(renderRow);
-			}
-		}
-
 		// Keep the generations so handles from before the clear stay stale.
 		for (u32 slot = 0; slot < runtime.m_SlotRows.size(); ++slot)
 		{
@@ -704,8 +704,6 @@ namespace scene
 		runtime.m_Worlds.reserve(rowCapacity);
 		runtime.m_Slots.reserve(rowCapacity);
 		runtime.m_Depths.reserve(rowCapacity);
-		runtime.m_RenderRows.reserve(rowCapacity);
-		runtime.m_RenderLinks.reserve(rowCapacity);
 		runtime.m_LocalDirty.reserve(rowCapacity);
 		runtime.m_WorldChanged.reserve(rowCapacity);
 		runtime.m_IsShown.reserve(rowCapacity);
@@ -971,6 +969,71 @@ namespace scene
 	}
 
 	// ------------------------------------------------------------------------------------------------ checks
+	// True when the five saved columns all have one entry per row.
+	bool AreSavedColumnsSized(const scene::SceneTables& scene, size_t rows)
+	{
+		const size_t nameCount = scene.m_Names.size();
+		const size_t localCount = scene.m_Locals.size();
+		const size_t visibleCount = scene.m_IsVisible.size();
+		const size_t instanceCount = scene.m_ModelInstances.size();
+		const size_t sourceCount = scene.m_SourceNodes.size();
+
+		return nameCount == rows && localCount == rows && visibleCount == rows && instanceCount == rows &&
+			sourceCount == rows;
+	}
+
+	// True when the five runtime columns that CheckInvariants compares all have one entry per row.
+	bool AreRuntimeColumnsSized(const scene::SceneRuntime& runtime, size_t rows)
+	{
+		const size_t worldCount = runtime.m_Worlds.size();
+		const size_t slotCount = runtime.m_Slots.size();
+		const size_t depthCount = runtime.m_Depths.size();
+		const size_t dirtyCount = runtime.m_LocalDirty.size();
+		const size_t selectedCount = runtime.m_IsSelected.size();
+
+		return worldCount == rows && slotCount == rows && depthCount == rows && dirtyCount == rows && selectedCount == rows;
+	}
+
+	// The first row of the level whose depth is not the level, or scene::NO_ROW when every row fits.
+	u32 FindRowOutsideLevel(const scene::SceneRuntime& runtime, size_t level)
+	{
+		for (u32 row = runtime.m_LevelStarts[level]; row < runtime.m_LevelStarts[level + 1]; ++row)
+		{
+			if (runtime.m_Depths[row] != level)
+			{
+				return row;
+			}
+		}
+
+		return scene::NO_ROW;
+	}
+
+	// Walks up from `up` and collects the rows into `chain` until it reaches a root or a measured row (left in `up`).
+	// False when the chain is longer than MAX_HIERARCHY_DEPTH.
+	bool CollectUnmeasuredChain(
+		const scene::SceneTables& scene,
+		const std::vector<u32>& chainLengths,
+		std::vector<u32>& chain,
+		u32& up
+	)
+	{
+		chain.clear();
+
+		while (up != scene::NO_ROW && chainLengths[up] == 0)
+		{
+			// A cycle never reaches a root or a measured row, so it ends here too.
+			if (chain.size() >= MAX_HIERARCHY_DEPTH)
+			{
+				return false;
+			}
+
+			chain.push_back(up);
+			up = scene.m_Parents[up];
+		}
+
+		return true;
+	}
+
 	SceneCheck CheckInvariants(const scene::SceneTables& scene)
 	{
 		const scene::SceneRuntime& runtime = scene.m_Runtime;
@@ -987,10 +1050,10 @@ namespace scene
 			return fail("structure not flushed", 0);
 		}
 
-		if (scene.m_Names.size() != rows || scene.m_Locals.size() != rows || scene.m_IsVisible.size() != rows ||
-			scene.m_ModelInstances.size() != rows || scene.m_SourceNodes.size() != rows || runtime.m_Worlds.size() != rows ||
-			runtime.m_Slots.size() != rows || runtime.m_Depths.size() != rows || runtime.m_LocalDirty.size() != rows ||
-			runtime.m_IsSelected.size() != rows)
+		const bool areSavedColumnsSized = AreSavedColumnsSized(scene, rows);
+		const bool areRuntimeColumnsSized = AreRuntimeColumnsSized(runtime, rows);
+
+		if (!areSavedColumnsSized || !areRuntimeColumnsSized)
 		{
 			return fail("column sizes differ", 0);
 		}
@@ -1010,12 +1073,11 @@ namespace scene
 			if (parent == scene::NO_ROW ? depth != 0
 				: (parent >= row || depth != runtime.m_Depths[parent] + 1))
 			{
-				return fail
-				(
-					parent != scene::NO_ROW && parent >= row ? "parent row is not before the child"
-															 : "depth does not follow the parent",
-					row
-				);
+				const bool isParentNotBefore = parent != scene::NO_ROW && parent >= row;
+				const char* const message =
+					isParentNotBefore ? "parent row is not before the child" : "depth does not follow the parent";
+
+				return fail(message, row);
 			}
 
 			if (depth < previousDepth || depth >= MAX_HIERARCHY_DEPTH)
@@ -1025,8 +1087,9 @@ namespace scene
 
 			previousDepth = depth;
 			const u32 slot = runtime.m_Slots[row];
+			const size_t slotRowCount = runtime.m_SlotRows.size();
 
-			if (slot >= runtime.m_SlotRows.size() || runtime.m_SlotRows[slot] != row)
+			if (slot >= slotRowCount || runtime.m_SlotRows[slot] != row)
 			{
 				return fail("slot does not map back to its row", row);
 			}
@@ -1034,19 +1097,27 @@ namespace scene
 
 		const size_t levels = runtime.m_Depths[rows - 1] + 1;
 
-		if (runtime.m_LevelStarts.size() != levels + 1 || runtime.m_LevelStarts.back() != rows)
+		const size_t levelStartCount = runtime.m_LevelStarts.size();
+
+		if (levelStartCount != levels + 1)
+		{
+			return fail("level table does not match the rows", 0);
+		}
+
+		const u32 lastLevelStart = runtime.m_LevelStarts.back();
+
+		if (lastLevelStart != rows)
 		{
 			return fail("level table does not match the rows", 0);
 		}
 
 		for (size_t level = 0; level < levels; ++level)
 		{
-			for (u32 row = runtime.m_LevelStarts[level]; row < runtime.m_LevelStarts[level + 1]; ++row)
+			const u32 misplacedRow = FindRowOutsideLevel(runtime, level);
+
+			if (misplacedRow != scene::NO_ROW)
 			{
-				if (runtime.m_Depths[row] != level)
-				{
-					return fail("row is outside its level range", row);
-				}
+				return fail("row is outside its level range", misplacedRow);
 			}
 		}
 
@@ -1064,8 +1135,9 @@ namespace scene
 				"unsupported scene file version " + std::to_string(scene.m_FileVersion) };
 		}
 
-		if (scene.m_Names.size() != rows || scene.m_Locals.size() != rows || scene.m_IsVisible.size() != rows ||
-			scene.m_ModelInstances.size() != rows || scene.m_SourceNodes.size() != rows)
+		const bool areColumnsSized = AreSavedColumnsSized(scene, rows);
+
+		if (!areColumnsSized)
 		{
 			return { .m_IsValid = false, .m_Message = "the columns have different lengths" };
 		}
@@ -1099,19 +1171,12 @@ namespace scene
 
 		for (u32 row = 0; row < rows; ++row)
 		{
-			chain.clear();
 			u32 up = row;
+			const bool isChainShallow = CollectUnmeasuredChain(scene, chainLengths, chain, up);
 
-			while (up != scene::NO_ROW && chainLengths[up] == 0)
+			if (!isChainShallow)
 			{
-				// A cycle never reaches a root or a measured row, so it ends here too.
-				if (chain.size() >= MAX_HIERARCHY_DEPTH)
-				{
-					return { .m_IsValid = false, .m_Message = BAD_CHAIN };
-				}
-
-				chain.push_back(up);
-				up = scene.m_Parents[up];
+				return { .m_IsValid = false, .m_Message = BAD_CHAIN };
 			}
 
 			u32 length = up == scene::NO_ROW ? 0 : chainLengths[up];

@@ -164,6 +164,20 @@ namespace scene
 		return m;
 	}
 
+	// One entry of a * b (see MultiplyAffine): row `row`, column `column`.
+	inline f32 MultiplyAffineEntry(const core::Affine& a, const core::Affine& b, u32 row, u32 column)
+	{
+		const f32* r = a.m_Values + row * 4;
+		f32 sum = r[0] * b.m_Values[column] + r[1] * b.m_Values[4 + column] + r[2] * b.m_Values[8 + column];
+
+		if (column == 3)
+		{
+			sum += r[3];
+		}
+
+		return sum;
+	}
+
 	// a * b for affine transforms (the implicit fourth row is 0 0 0 1): world = parentWorld * local. The operation order is fixed so
 	// the job, the serial path and the test reference produce the same bits.
 	inline core::Affine MultiplyAffine(const core::Affine& a, const core::Affine& b)
@@ -172,18 +186,9 @@ namespace scene
 
 		for (u32 row = 0; row < 3; ++row)
 		{
-			const f32* r = a.m_Values + row * 4;
-
 			for (u32 column = 0; column < 4; ++column)
 			{
-				f32 sum = r[0] * b.m_Values[column] + r[1] * b.m_Values[4 + column] + r[2] * b.m_Values[8 + column];
-
-				if (column == 3)
-				{
-					sum += r[3];
-				}
-
-				out.m_Values[row * 4 + column] = sum;
+				out.m_Values[row * 4 + column] = MultiplyAffineEntry(a, b, row, column);
 			}
 		}
 

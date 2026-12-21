@@ -65,7 +65,7 @@ namespace editor
 			key.m_RendererSerial,
 		};
 
-		return core::Fnv1a64(words, sizeof words);
+		return core::Fnv1a64Bytes(words, sizeof words);
 	}
 
 	struct StressGPU
@@ -105,7 +105,12 @@ namespace editor
 	// True when the picture on the texture is already the one for `key`.
 	inline bool IsStressPictureCurrent(const StressGPU& gpu, const StressPictureKey& key)
 	{
-		return gpu.m_HasPicture && gpu.m_PictureHash == HashStressPicture(key);
+		if (!gpu.m_HasPicture)
+		{
+			return false;
+		}
+
+		return gpu.m_PictureHash == HashStressPicture(key);
 	}
 
 	// Renders one picture of `panel`'s scene at the tracked size for `request` (StressPictureRequest; 0 x 0 keeps the current

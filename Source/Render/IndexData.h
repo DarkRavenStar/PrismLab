@@ -105,11 +105,14 @@ namespace render
 	// first `count` is written.
 	[[nodiscard]] inline bool TryPackIndices(std::span<const u32> indices, IndexType type, core::Array<u8>& bytes)
 	{
-		const bool isRangeValid = type != IndexType::UINT16 || AreIndicesBelowRestart(indices);
-
-		if (!isRangeValid)
+		if (type == IndexType::UINT16)
 		{
-			return false;
+			const bool isRangeValid = AreIndicesBelowRestart(indices);
+
+			if (!isRangeValid)
+			{
+				return false;
+			}
 		}
 
 		if (!core::SetCount(bytes, indices.size() * IndexBytes(type)))

@@ -192,7 +192,9 @@ namespace platform
 
 	f32 SmoothThermalScale(f32 current, f32 target, f32 elapsedSeconds, f32 timeConstantSeconds)
 	{
-		if (!(timeConstantSeconds > 0.0f) || !std::isfinite(current))
+		const bool isCurrentFinite = std::isfinite(current);
+
+		if (!(timeConstantSeconds > 0.0f) || !isCurrentFinite)
 		{
 			return target;
 		}

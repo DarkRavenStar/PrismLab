@@ -140,7 +140,15 @@ namespace ui
 			return;
 		}
 
-		if (!ranges.empty() && first <= ranges.back().m_First + ranges.back().m_Count && first >= ranges.back().m_First)
+		bool isMergeable = false;
+
+		if (!ranges.empty())
+		{
+			const CanvasGPURange& lastRange = ranges.back();
+			isMergeable = first <= lastRange.m_First + lastRange.m_Count && first >= lastRange.m_First;
+		}
+
+		if (isMergeable)
 		{
 			const u32 end = first + count;
 			const u32 oldEnd = ranges.back().m_First + ranges.back().m_Count;

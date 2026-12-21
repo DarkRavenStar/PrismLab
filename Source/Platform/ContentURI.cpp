@@ -24,8 +24,14 @@ namespace platform
 {
 	bool IsContentURI(const char* path)
 	{
-		return path != nullptr &&
-			std::strncmp(path, CONTENT_URI_PREFIX, CONTENT_URI_PREFIX_LENGTH) == 0;
+		if (path == nullptr)
+		{
+			return false;
+		}
+
+		const bool hasPrefix = std::strncmp(path, CONTENT_URI_PREFIX, CONTENT_URI_PREFIX_LENGTH) == 0;
+
+		return hasPrefix;
 	}
 
 	void SetContentURIHandler(const ContentURIHandler& handler)
@@ -33,9 +39,25 @@ namespace platform
 		u64 sequence = s_Sequence.load(std::memory_order_relaxed);
 
 		// take the write side (even -> odd) so concurrent writers serialise
-		while ((sequence & 1) != 0 ||
-			   !s_Sequence.compare_exchange_weak(sequence, sequence + 1, std::memory_order_acquire, std::memory_order_relaxed))
+		for (;;)
 		{
+			const bool isWriterActive = (sequence & 1) != 0;
+
+			if (isWriterActive)
+			{
+				sequence = s_Sequence.load(std::memory_order_relaxed);
+
+				continue;
+			}
+
+			const bool isTaken =
+				s_Sequence.compare_exchange_weak(sequence, sequence + 1, std::memory_order_acquire, std::memory_order_relaxed);
+
+			if (isTaken)
+			{
+				break;
+			}
+
 			sequence = s_Sequence.load(std::memory_order_relaxed);
 		}
 

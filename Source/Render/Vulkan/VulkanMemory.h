@@ -29,6 +29,7 @@ namespace render
 		);
 
 		// CPU-visible, persistently mapped buffer (upload ring, frame data, readback). `isReadback` picks cached memory for CPU reads.
+		// Nonzero `memoryTypeBits` restricts memory placement, including tests that require non-coherent memory.
 		VkBuffer CreateMappedBuffer
 		(
 			VulkanDevice& vk,
@@ -37,7 +38,8 @@ namespace render
 			VmaAllocation* allocation,
 			void** mapped,
 			const char* name,
-			bool isReadback = false
+			bool isReadback = false,
+			u32 memoryTypeBits = 0
 		);
 
 		void DestroyMappedBuffer(VulkanDevice& vk, VkBuffer buffer, VmaAllocation allocation);
@@ -64,6 +66,8 @@ namespace render
 
 		// Returns null on allocation failure; free the block after destroying its aliased images.
 		VmaAllocation AllocateAliasingBlock(VulkanDevice& vk, const VkMemoryRequirements& requirements);
+
+		[[nodiscard]] bool IsAliasingMemoryCompatible(const VulkanDevice& vk, VmaAllocation allocation, u32 memoryTypeBits);
 
 		void FreeAliasingBlock(VulkanDevice& vk, VmaAllocation allocation);
 

@@ -1043,3 +1043,74 @@ TEST_CASE("BuiltinTypesAreOneConstantTableSharedByEveryRegistry")
 	CHECK(u32InFirst->m_Size == 4);
 	CHECK(reflect::FindType(first, "unsigned int") == u32InFirst); // spelled aliases resolve to it
 }
+
+TEST_CASE("AddType refuses a type whose id collides with a different name")
+{
+	constexpr u64 COLLIDING_TYPE_ID = 0x123456789ABCDEF0ull; // Forced id to exercise hash-collision handling.
+
+	reflect::Registry registry = reflect::MakeRegistry();
+	reflect::TypeInfo one{};
+	one.m_Name = "a::One";
+	one.m_Namespace = "a";
+	one.m_Id = COLLIDING_TYPE_ID;
+	one.m_Type = reflect::TypeCode::STRUCT;
+	one.m_Size = 4;
+	one.m_AlignmentBytes = 4;
+
+	reflect::TypeInfo two{};
+	two.m_Name = "b::Two";
+	two.m_Namespace = "b";
+	two.m_Id = COLLIDING_TYPE_ID;
+	two.m_Type = reflect::TypeCode::STRUCT;
+	two.m_Size = 8;
+	two.m_AlignmentBytes = 4;
+
+	reflect::AddType(registry, &one);
+	reflect::AddType(registry, &two);
+	CHECK(reflect::FindTypeByID(registry, COLLIDING_TYPE_ID) == &one);
+
+	std::string errors;
+	CHECK_FALSE(reflect::FinalizeRegistry(registry, &errors));
+	CHECK(errors.find("a::One") != std::string::npos);
+	CHECK(errors.find("b::Two") != std::string::npos);
+
+	// Re-adding the same name with the same id still replaces it (hot reload).
+	reflect::Registry reloadRegistry = reflect::MakeRegistry();
+	reflect::TypeInfo original{};
+	original.m_Name = "a::One";
+	original.m_Namespace = "a";
+	original.m_Id = reflect::TypeIDFromName("a::One");
+	original.m_Type = reflect::TypeCode::STRUCT;
+	original.m_Size = 4;
+	original.m_AlignmentBytes = 4;
+
+	reflect::TypeInfo reloaded = original;
+	reloaded.m_Size = 8;
+
+	reflect::AddType(reloadRegistry, &original);
+	reflect::AddType(reloadRegistry, &reloaded);
+	std::string reloadErrors;
+	CHECK(reflect::FinalizeRegistry(reloadRegistry, &reloadErrors));
+	CHECK(reloadErrors.empty());
+	CHECK(reflect::FindType(reloadRegistry, "a::One") == &reloaded);
+
+	// A user type whose id collides with a builtin must not replace the builtin.
+	reflect::Registry builtinRegistry = reflect::MakeRegistry();
+	const reflect::TypeInfo* builtinU32 = reflect::FindType(builtinRegistry, "u32");
+	REQUIRE(builtinU32 != nullptr);
+
+	reflect::TypeInfo impostor{};
+	impostor.m_Name = "fake::NotU32";
+	impostor.m_Namespace = "fake";
+	impostor.m_Id = builtinU32->m_Id;
+	impostor.m_Type = reflect::TypeCode::STRUCT;
+	impostor.m_Size = 16;
+	impostor.m_AlignmentBytes = 4;
+
+	reflect::AddType(builtinRegistry, &impostor);
+	CHECK(reflect::FindType(builtinRegistry, "u32") == builtinU32);
+	std::string builtinErrors;
+	CHECK_FALSE(reflect::FinalizeRegistry(builtinRegistry, &builtinErrors));
+	CHECK(builtinErrors.find("u32") != std::string::npos);
+	CHECK(builtinErrors.find("fake::NotU32") != std::string::npos);
+}

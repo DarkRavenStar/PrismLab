@@ -73,7 +73,9 @@ namespace
 			ImGui::PushID(static_cast<int>(node.m_Index));
 			const ImGuiID openStateId = ImGui::GetID(label);
 			// Open unless the user closed it.
-			const bool isOpen = tree.m_FirstChild[row] != scene::NO_ROW && openStates.GetInt(openStateId, 1) != 0;
+			const bool hasChildren = tree.m_FirstChild[row] != scene::NO_ROW;
+			const bool isOpenStateSet = openStates.GetInt(openStateId, 1) != 0;
+			const bool isOpen = hasChildren && isOpenStateSet;
 			tree.m_Lines.push_back(
 			{
 				.m_Row = row,
@@ -267,6 +269,25 @@ namespace
 		return isOpen;
 	}
 
+	// When the row's name would reach the checkbox column at the right, clips the row in front of it and returns true (the
+	// caller pops the clip rect). Other rows are left alone: every clip change splits the draw list.
+	bool ClipRowBeforeToggle(const char* name)
+	{
+		const ImVec2 windowPos = ImGui::GetWindowPos();
+		const f32 rowRight = windowPos.x + ImGui::GetWindowWidth() - VisibilityColumnWidth() - ImGui::GetStyle().ScrollbarSize -
+			ImGui::GetStyle().ItemSpacing.x;
+		const f32 nameRight = ImGui::GetCursorScreenPos().x + ImGui::GetTreeNodeToLabelSpacing() + ImGui::CalcTextSize(name).x;
+
+		if (nameRight <= rowRight)
+		{
+			return false;
+		}
+
+		ImGui::PushClipRect(ImVec2(windowPos.x, windowPos.y), ImVec2(rowRight, windowPos.y + ImGui::GetWindowHeight()), true);
+
+		return true;
+	}
+
 	bool DrawNamedRow(
 		editor::OutlinerPanel& panel,
 		const editor::OutlinerTreeLine& line,
@@ -283,8 +304,21 @@ namespace
 			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 		}
 
+		const bool isTreeCurrent = IsTreeCurrent(panel);
+		bool hasNameUnderToggle = false;
+
+		if (isTreeCurrent)
+		{
+			hasNameUnderToggle = ClipRowBeforeToggle(sceneTables.m_Names[row].c_str());
+		}
+
 		ImGui::SetNextItemStorageID(line.m_OpenStateId);
 		const bool isOpen = ImGui::TreeNodeEx(NODE_ROW_LABEL, flags, "%s", sceneTables.m_Names[row].c_str());
+
+		if (hasNameUnderToggle)
+		{
+			ImGui::PopClipRect();
+		}
 
 		if (isHidden)
 		{
@@ -517,6 +551,20 @@ namespace
 		}
 	}
 
+	// Draws the lines `first` up to (not including) `last` while the tree is current.
+	void DrawLineRange(editor::OutlinerPanel& panel, int first, int last)
+	{
+		for (int line = first; line < last; ++line)
+		{
+			const bool isTreeCurrent = IsTreeCurrent(panel);
+
+			if (isTreeCurrent)
+			{
+				DrawRow(panel, panel.m_Tree.m_Lines[static_cast<size_t>(line)]);
+			}
+		}
+	}
+
 	// Draws the lines in view. The renamed node, a dragged one and the one whose context menu is open are submitted
 	// wherever they are, because ImGui drops the text field, the drag preview or the menu of an item that is not.
 	void DrawTreeRows(editor::OutlinerPanel& panel)
@@ -542,7 +590,8 @@ namespace
 		const scene::NodeHandle heldNodes[] = { panel.m_Renaming, dragged, panel.m_ContextNode };
 		panel.m_ContextNode = {}; // set again by the row whose menu is still open
 		ImGuiListClipper clipper;
-		clipper.Begin(static_cast<int>(panel.m_Tree.m_Lines.size()));
+		const editor::OutlinerTree& tree = panel.m_Tree;
+		clipper.Begin(static_cast<int>(tree.m_Lines.size()));
 
 		for (const scene::NodeHandle node : heldNodes)
 		{
@@ -551,13 +600,7 @@ namespace
 
 		while (clipper.Step())
 		{
-			for (int line = clipper.DisplayStart; line < clipper.DisplayEnd; ++line)
-			{
-				if (IsTreeCurrent(panel))
-				{
-					DrawRow(panel, panel.m_Tree.m_Lines[static_cast<size_t>(line)]);
-				}
-			}
+			DrawLineRange(panel, clipper.DisplayStart, clipper.DisplayEnd);
 		}
 	}
 
@@ -742,17 +785,22 @@ namespace
 
 	void HandleShortcuts(editor::OutlinerPanel& panel)
 	{
-		if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) ||
-			ImGui::GetIO().WantTextInput)
+		const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+		const ImGuiIO& io = ImGui::GetIO();
+
+		if (!isFocused || io.WantTextInput)
 		{
 			return;
 		}
 
-		const ImGuiIO& io = ImGui::GetIO();
 		// With Alt it is another shortcut (the workspace's earlier / later), and AltGr arrives as Ctrl and Alt.
 		const bool isHistoryChord = io.KeyCtrl && !io.KeyAlt;
+		const bool isPlainKey = !io.KeyCtrl && !io.KeyAlt;
+		const bool isZPressed = ImGui::IsKeyPressed(ImGuiKey_Z, false);
+		const bool isYPressed = ImGui::IsKeyPressed(ImGuiKey_Y, false);
+		const bool isDeletePressed = ImGui::IsKeyPressed(ImGuiKey_Delete, false);
 
-		if (isHistoryChord && ImGui::IsKeyPressed(ImGuiKey_Z, false))
+		if (isHistoryChord && isZPressed)
 		{
 			panel.m_IsHistoryKeyConsumed = true;
 
@@ -765,7 +813,7 @@ namespace
 				editor::OutlinerUndo(panel);
 			}
 		}
-		else if (isHistoryChord && ImGui::IsKeyPressed(ImGuiKey_Y, false))
+		else if (isHistoryChord && isYPressed)
 		{
 			panel.m_IsHistoryKeyConsumed = true;
 			editor::OutlinerRedo(panel);
@@ -774,7 +822,7 @@ namespace
 		{
 			editor::OutlinerBeginRename(panel, panel.m_Active);
 		}
-		else if (!io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+		else if (isPlainKey && isDeletePressed)
 		{
 			editor::OutlinerDeleteSelection(panel);
 		}
@@ -787,7 +835,14 @@ namespace
 		scene::NodeRecord& record = panel.m_InspectorRecord;
 		const reflect::TypeInfo* type = panel.m_NodeRecordType;
 
-		if (type == nullptr || !scene::FindNodeRecord(panel.m_Scene, panel.m_Active, record))
+		bool isRecordFound = false;
+
+		if (type != nullptr)
+		{
+			isRecordFound = scene::FindNodeRecord(panel.m_Scene, panel.m_Active, record);
+		}
+
+		if (!isRecordFound)
 		{
 			ImGui::TextDisabled("Select a node to inspect it.");
 			panel.m_IsInspectorDragging = false;
@@ -836,6 +891,30 @@ namespace
 
 		// A frame without a change does not end a drag: the mouse may rest while the button stays down.
 		panel.m_IsInspectorDragging = isButtonDown && (isChanged || panel.m_IsInspectorDragging);
+	}
+
+	// The empty area below the tree: drop a row here to make it a root.
+	void DrawRootDropArea(editor::OutlinerPanel& panel)
+	{
+		const f32 rest = std::max(ui::Scaled(ROOT_DROP_MIN_HEIGHT), ImGui::GetContentRegionAvail().y);
+
+		ImGui::InvisibleButton("##root-drop", ImVec2(-1.0f, rest));
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/InvisibleButton/##root-drop");
+		ui::ItemTooltip("Drop a node here to detach it from its parent and make it a root.");
+
+		if (!ImGui::BeginDragDropTarget())
+		{
+			return;
+		}
+
+		scene::NodeHandle dragged;
+
+		if (AcceptDraggedNode(dragged))
+		{
+			editor::OutlinerReparent(panel, dragged, {});
+		}
+
+		ImGui::EndDragDropTarget();
 	}
 } // namespace
 
@@ -1056,8 +1135,14 @@ namespace editor
 	{
 		std::string error;
 
-		if (panel.m_Registry == nullptr ||
-			!scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
+		bool isSaved = false;
+
+		if (panel.m_Registry != nullptr)
+		{
+			isSaved = scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error);
+		}
+
+		if (!isSaved)
 		{
 			panel.m_Status = "save: " + error;
 
@@ -1114,8 +1199,14 @@ namespace editor
 	{
 		std::string error;
 
-		if (panel.m_Registry == nullptr ||
-			!scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error))
+		bool isLoaded = false;
+
+		if (panel.m_Registry != nullptr)
+		{
+			isLoaded = scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error);
+		}
+
+		if (!isLoaded)
 		{
 			panel.m_Status = "load: " + error;
 
@@ -1164,10 +1255,12 @@ namespace editor
 		const u32 nodeCount = scene::NodeCount(panel.m_Scene); // flushes
 
 		// Counting the selected rows is O(rows): only after an edit (every selection change counts as one).
-		if (panel.m_SelectionCountVersion != panel.m_Scene.m_Runtime.m_Version)
+		const u64 sceneVersion = panel.m_Scene.m_Runtime.m_Version;
+
+		if (panel.m_SelectionCountVersion != sceneVersion)
 		{
 			panel.m_SelectionCount = scene::SelectionCount(panel.m_Scene);
-			panel.m_SelectionCountVersion = panel.m_Scene.m_Runtime.m_Version;
+			panel.m_SelectionCountVersion = sceneVersion;
 		}
 
 		ImGui::TextDisabled("%u nodes, %u selected", nodeCount, panel.m_SelectionCount);
@@ -1189,24 +1282,7 @@ namespace editor
 			panel.m_RowRects.clear();
 			DrawTreeRows(panel);
 			panel.m_DrawnRowCount = static_cast<u32>(panel.m_RowRects.size());
-			// The empty area below the tree: drop a row here to make it a root.
-			const f32 rest = std::max(ui::Scaled(ROOT_DROP_MIN_HEIGHT), ImGui::GetContentRegionAvail().y);
-
-			ImGui::InvisibleButton("##root-drop", ImVec2(-1.0f, rest));
-			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/InvisibleButton/##root-drop");
-			ui::ItemTooltip("Drop a node here to detach it from its parent and make it a root.");
-
-			if (ImGui::BeginDragDropTarget())
-			{
-				scene::NodeHandle dragged;
-
-				if (AcceptDraggedNode(dragged))
-				{
-					editor::OutlinerReparent(panel, dragged, {});
-				}
-
-				ImGui::EndDragDropTarget();
-			}
+			DrawRootDropArea(panel);
 		}
 
 		ImGui::EndChild();

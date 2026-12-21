@@ -74,11 +74,13 @@ namespace jobs
 	};
 
 	static_assert(sizeof(void*) != 8 || sizeof(Counter) == 16, "a counter stays two words: many are made per frame");
-	// Far above any real job count, so the flag never mixes with the count of jobs.
+	// Counter::m_PendingCount holds the pending job count in its low 29 bits (at most COUNTER_RESUMING_BIT - 1,
+	// i.e. 2^29 - 1 pending jobs per counter) and two flag bits above it so the count never mixes with the flags.
 	inline constexpr i32 COUNTER_WAITER_BIT = 1 << 30;
 	// JobWaitType::SUSPEND_FIBER only: set beside COUNTER_WAITER_BIT while one job resumes the parked waiter. Jobs added
 	// to the counter and finished in that moment then count down to the two flags and leave the waiter alone.
 	inline constexpr i32 COUNTER_RESUMING_BIT = 1 << 29;
+	static_assert(COUNTER_WAITER_BIT == 2 * COUNTER_RESUMING_BIT, "waiter bit must sit directly above resuming bit");
 
 	inline bool IsCounterDone(const Counter& counter)
 	{

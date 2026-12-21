@@ -101,7 +101,7 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 **`--compilers all` fails on skipped GPU tests.**
 
-- Cause: `--require gpu,dxc` is on by default with `all`, so a skip on Windows is a failure.
+- Cause: `--require gpu,dxc,extension` is on by default with `all`, so a skipped GPU test on Windows is a failure.
 - Fix: fix the GPU or DXC, or pass `--require none` to accept skips.
 
 **The `spirv` step is `SKIP`.**

@@ -9,13 +9,16 @@ namespace
 	// True when layout.m_Rows show `history`.
 	bool IsLayoutCurrent(const undo::UndoHistory& history, const undo::HistoryLayout& layout)
 	{
-		if (layout.m_Parents.size() != history.m_Steps.size() || layout.m_Current != history.m_Current ||
+		const std::size_t layoutParentCount = layout.m_Parents.size();
+		const std::size_t stepCount = history.m_Steps.size();
+
+		if (layoutParentCount != stepCount || layout.m_Current != history.m_Current ||
 			layout.m_Saved != history.m_Saved)
 		{
 			return false;
 		}
 
-		for (std::size_t step = 0; step < history.m_Steps.size(); ++step)
+		for (std::size_t step = 0; step < stepCount; ++step)
 		{
 			if (layout.m_Parents[step] != history.m_Steps[step].m_Parent)
 			{

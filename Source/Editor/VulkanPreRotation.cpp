@@ -185,7 +185,12 @@ namespace editor
 		preRotation.m_Format = format;
 
 		// the pipeline needs the layout
-		const bool isCreated = CreateLayouts(preRotation, handles) && CreateImGuiPipeline(preRotation, handles);
+		bool isCreated = CreateLayouts(preRotation, handles);
+
+		if (isCreated)
+		{
+			isCreated = CreateImGuiPipeline(preRotation, handles);
+		}
 
 		if (!isCreated)
 		{

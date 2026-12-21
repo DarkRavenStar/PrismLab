@@ -1,6 +1,6 @@
 # .github/workflows/ci.yml
 # CPU / headless CI on GitHub-hosted runners (free for public repositories). GPU tests skip themselves (exit code 77) without a GPU;
-# Docs/CI.md explains running this file offline with `act` and attaching a self-hosted Windows runner for the RTX GPU tests.
+# Docs/TESTING.md explains running this file offline with `act` and attaching a self-hosted Windows runner for the RTX GPU tests.
 name: ci
 
 on:

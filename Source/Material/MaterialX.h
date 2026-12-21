@@ -120,6 +120,7 @@ namespace material
 
 	// True when both describe the same graph: same node kinds in the same order, same links, same effective values in every
 	// unlinked input (positions are ignored, values compare the components that matter for the socket type, within `tolerance`).
+	// A node kind outside the catalogue makes them differ.
 	// On a difference `difference` (optional) names the first one.
 	bool AreEquivalent
 	(

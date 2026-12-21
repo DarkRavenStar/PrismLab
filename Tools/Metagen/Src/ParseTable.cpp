@@ -46,8 +46,14 @@ namespace metagen
 
 			static bool IsWordPart(const Token& token)
 			{
-				return token.m_Type == TokenType::IDENTIFIER || token.m_Type == TokenType::NUMBER || token.Is('.') ||
-					token.Is('-') || token.Is('+') || token.Is("::");
+				const bool isIdentifier = token.m_Type == TokenType::IDENTIFIER;
+				const bool isNumber = token.m_Type == TokenType::NUMBER;
+				const bool isDot = token.Is('.');
+				const bool isMinus = token.Is('-');
+				const bool isPlus = token.Is('+');
+				const bool isScope = token.Is("::");
+
+				return isIdentifier || isNumber || isDot || isMinus || isPlus || isScope;
 			}
 
 			bool ParseWord(std::string& out)
@@ -81,7 +87,10 @@ namespace metagen
 
 				if (token.m_Type == TokenType::STRING)
 				{
-					if (token.m_Text.size() < 2 || token.m_Text.front() != '"')
+					const bool isTooShort = token.m_Text.size() < 2;
+					const char firstCharacter = isTooShort ? '\0' : token.m_Text.front();
+
+					if (isTooShort || firstCharacter != '"')
 					{
 						Error(token, "only plain \"...\" strings are allowed in .meta files");
 
@@ -128,7 +137,10 @@ namespace metagen
 						return false;
 					}
 
-					if (Peek().m_Type != TokenType::IDENTIFIER || !Peek(1).Is(':'))
+					const bool isKeyStart = Peek().m_Type == TokenType::IDENTIFIER;
+					const bool isColonNext = Peek(1).Is(':');
+
+					if (!isKeyStart || !isColonNext)
 					{
 						Error(Peek(), "expected `key: value`, found '" + std::string(Peek().m_Text) + "'");
 
@@ -181,7 +193,10 @@ namespace metagen
 			// One list item: `name: type = default` or plain values.
 			bool ParseItem(TableValue& value, int depth)
 			{
-				if (Peek().m_Type != TokenType::IDENTIFIER || !Peek(1).Is(':'))
+				const bool isKeyStart = Peek().m_Type == TokenType::IDENTIFIER;
+				const bool isColonNext = Peek(1).Is(':');
+
+				if (!isKeyStart || !isColonNext)
 				{
 					return ParseFloatList(value, depth);
 				}
@@ -189,7 +204,14 @@ namespace metagen
 				value.m_Key = std::string(Peek().m_Text);
 				m_Position += 2;
 
-				return ParseFloatList(value, depth) && ParseItemDefault(value);
+				const bool isValueParsed = ParseFloatList(value, depth);
+
+				if (!isValueParsed)
+				{
+					return false;
+				}
+
+				return ParseItemDefault(value);
 			}
 
 			// List items up to `closer`.
@@ -253,7 +275,11 @@ namespace metagen
 					record.m_Line = at.m_Line;
 					++m_Position;
 
-					if (Peek().m_Type != TokenType::IDENTIFIER || Peek(1).m_Type != TokenType::IDENTIFIER || !Peek(2).Is('{'))
+					const bool isRecordTypeName = Peek().m_Type == TokenType::IDENTIFIER;
+					const bool isNameIdentifier = Peek(1).m_Type == TokenType::IDENTIFIER;
+					const bool isBraceNext = Peek(2).Is('{');
+
+					if (!isRecordTypeName || !isNameIdentifier || !isBraceNext)
 					{
 						Error(Peek(), "expected '@kind Name {' after '@'");
 						SkipToNextRecord();
@@ -279,8 +305,16 @@ namespace metagen
 			{
 				++m_Position;
 
-				while (Peek().m_Type != TokenType::END_OF_TEXT && !Peek().Is('@'))
+				while (true)
 				{
+					const bool isEndOfText = Peek().m_Type == TokenType::END_OF_TEXT;
+					const bool isRecordStart = Peek().Is('@');
+
+					if (isEndOfText || isRecordStart)
+					{
+						break;
+					}
+
 					++m_Position;
 				}
 			}

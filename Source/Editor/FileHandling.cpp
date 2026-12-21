@@ -46,7 +46,14 @@ namespace
 
 		const std::size_t dot = name.find_last_of('.');
 
-		return dot == std::string_view::npos || dot == 0 ? name : name.substr(0, dot);
+		const bool isWithoutExtension = dot == std::string_view::npos || dot == 0;
+
+		if (isWithoutExtension)
+		{
+			return name;
+		}
+
+		return name.substr(0, dot);
 	}
 
 	// A character as paths compare it.
@@ -181,7 +188,10 @@ namespace editor
 				[&entry](const std::string& kept) { return IsSameFilePath(kept, entry); }
 			);
 
-			if (!entry.empty() && !isKnown && cleaned.size() < RECENT_FILE_CAPACITY)
+			const bool hasEntry = !entry.empty();
+			const std::size_t keptCount = cleaned.size();
+
+			if (hasEntry && !isKnown && keptCount < RECENT_FILE_CAPACITY)
 			{
 				cleaned.push_back(entry);
 			}
@@ -280,9 +290,16 @@ namespace editor
 		const std::string_view stem = FileStem(documentPath);
 		std::string path(folder);
 
-		if (!path.empty() && PATH_SEPARATORS.find(path.back()) == std::string_view::npos)
+		const bool hasFolder = !path.empty();
+
+		if (hasFolder)
 		{
-			path += '/';
+			const bool endsWithSeparator = PATH_SEPARATORS.find(path.back()) != std::string_view::npos;
+
+			if (!endsWithSeparator)
+			{
+				path += '/';
+			}
 		}
 
 		path += stem.empty() ? UNNAMED_DOCUMENT : stem;
@@ -317,7 +334,9 @@ namespace editor
 
 	std::string TakeAutosaveToRemove(AutosaveState& state, u32 documentSerial, std::string_view savedPath)
 	{
-		if (documentSerial != state.m_DocumentSerial || state.m_WrittenPath.empty())
+		const bool hasWrittenPath = !state.m_WrittenPath.empty();
+
+		if (documentSerial != state.m_DocumentSerial || !hasWrittenPath)
 		{
 			return "";
 		}
@@ -352,12 +371,16 @@ namespace editor
 	{
 		const std::string_view suffix = RECOVERY_RECORD_SUFFIX;
 
-		if (recordPath.size() <= suffix.size() || !recordPath.ends_with(suffix))
+		const std::size_t recordLength = recordPath.size();
+		const std::size_t suffixLength = suffix.size();
+		const bool hasSuffix = recordPath.ends_with(suffix);
+
+		if (recordLength <= suffixLength || !hasSuffix)
 		{
 			return {};
 		}
 
-		return recordPath.substr(0, recordPath.size() - suffix.size());
+		return recordPath.substr(0, recordLength - suffixLength);
 	}
 
 	std::string FindWrittenAutosave(const AutosaveState& state, u32 documentSerial)
@@ -424,7 +447,9 @@ namespace editor
 
 	bool IsOtherProcessRunning(u32 processNumber, u64 recordedStartTime)
 	{
-		if (processNumber == 0 || processNumber == CurrentProcessNumber())
+		const u32 ownProcessNumber = CurrentProcessNumber();
+
+		if (processNumber == 0 || processNumber == ownProcessNumber)
 		{
 			return false;
 		}
@@ -456,7 +481,9 @@ namespace editor
 		}
 
 		// Signal 0 sends nothing: it only asks whether the process is there. EPERM: it is, and belongs to someone else.
-		return kill(static_cast<pid_t>(processNumber), 0) == 0 || errno == EPERM;
+		const bool isSignalSent = kill(static_cast<pid_t>(processNumber), 0) == 0;
+
+		return isSignalSent || errno == EPERM;
 #endif
 	}
 } // namespace editor

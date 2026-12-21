@@ -75,7 +75,12 @@ namespace
 	// True once the caller asked for the compression to stop.
 	bool IsCancelRequested(const render::CompressOptions& options)
 	{
-		return options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed);
+		if (options.m_Cancel == nullptr)
+		{
+			return false;
+		}
+
+		return options.m_Cancel->load(std::memory_order_relaxed);
 	}
 
 	// Encodes one mip level into `destination` with the block codec, the block rows as parallel jobs. False when a row failed
@@ -130,6 +135,46 @@ namespace
 		const bool isCancelRequested = IsCancelRequested(options);
 
 		return !isCancelRequested;
+	}
+
+	// The use bit a material texture slot stands for: metallic-roughness, specular, clearcoat and roughness stay
+	// four-channel data.
+	u32 UseOfSlot(u32 slot)
+	{
+		if (slot == render::PBR_SLOT_BASE_COLOR || slot == render::PBR_SLOT_EMISSIVE ||
+			slot == render::PBR_SLOT_SPECULAR_COLOR || slot == render::PBR_SLOT_SHEEN)
+		{
+			return USE_COLOR;
+		}
+
+		if (slot == render::PBR_SLOT_NORMAL || slot == render::PBR_SLOT_CLEARCOAT_NORMAL)
+		{
+			return USE_NORMAL;
+		}
+
+		if (slot == render::PBR_SLOT_OCCLUSION)
+		{
+			return USE_OCCLUSION;
+		}
+
+		return USE_DATA;
+	}
+
+	// Adds the squared error of the channels of `channelMask` of one pixel to `squaredError` and counts them in `samples`.
+	void AddPixelError(const u8* expected, const u8* actual, u64 pixel, u32 channelMask, f64& squaredError, u64& samples)
+	{
+		for (u32 c = 0; c < CHANNEL_COUNT; ++c)
+		{
+			if ((channelMask & (1u << c)) == 0)
+			{
+				continue;
+			}
+
+			const f64 difference = static_cast<f64>(expected[pixel * 4 + c]) - static_cast<f64>(actual[pixel * 4 + c]);
+
+			squaredError += difference * difference;
+			++samples;
+		}
 	}
 } // namespace
 
@@ -220,22 +265,7 @@ namespace render
 		{
 			for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 			{
-				// metallic-roughness, specular, clearcoat and roughness stay four-channel data
-				u32 use = USE_DATA;
-
-				if (slot == PBR_SLOT_BASE_COLOR || slot == PBR_SLOT_EMISSIVE || slot == PBR_SLOT_SPECULAR_COLOR ||
-					slot == PBR_SLOT_SHEEN)
-				{
-					use = USE_COLOR;
-				}
-				else if (slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL)
-				{
-					use = USE_NORMAL;
-				}
-				else if (slot == PBR_SLOT_OCCLUSION)
-				{
-					use = USE_OCCLUSION;
-				}
+				const u32 use = UseOfSlot(slot);
 
 				mark(PBRSlotOf(material, slot).m_Image, use);
 			}
@@ -316,7 +346,9 @@ namespace render
 
 		const bool isUncompressed = format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB;
 
-		const bool canBlockCompress = IsBlockCompressed(format) && CanBlockCompress(width, height);
+		const bool isBlockFormat = IsBlockCompressed(format);
+		const bool isSizeBlockCompressible = CanBlockCompress(width, height);
+		const bool canBlockCompress = isBlockFormat && isSizeBlockCompressible;
 
 		if (!isUncompressed && !canBlockCompress)
 		{
@@ -404,8 +436,9 @@ namespace render
 
 		const CompressedLevel& info = texture.m_Levels[level];
 
-		if (info.m_Width == 0 || info.m_Height == 0 || info.m_Offset > texture.m_Data.size() ||
-			info.m_Size > texture.m_Data.size() - info.m_Offset)
+		const size_t dataSize = texture.m_Data.size();
+
+		if (info.m_Width == 0 || info.m_Height == 0 || info.m_Offset > dataSize || info.m_Size > dataSize - info.m_Offset)
 		{
 			return false;
 		}
@@ -450,16 +483,7 @@ namespace render
 
 		for (u64 pixel = 0; pixel < pixelCount; ++pixel)
 		{
-			for (u32 c = 0; c < CHANNEL_COUNT; ++c)
-			{
-				if ((channelMask & (1u << c)) != 0)
-				{
-					const f64 difference = static_cast<f64>(expected[pixel * 4 + c]) - static_cast<f64>(actual[pixel * 4 + c]);
-
-					squaredError += difference * difference;
-					++samples;
-				}
-			}
+			AddPixelError(expected, actual, pixel, channelMask, squaredError, samples);
 		}
 
 		if (samples == 0 || squaredError == 0.0)

@@ -25,6 +25,98 @@ namespace metagen
 			return token.m_Type == TokenType::IDENTIFIER || token.m_Type == TokenType::NUMBER;
 		}
 
+		// True for '(' '[' '{'.
+		bool IsOpeningBracket(const Token& token)
+		{
+			const bool isParenthesis = token.Is('(');
+			const bool isSquare = token.Is('[');
+			const bool isCurly = token.Is('{');
+
+			return isParenthesis || isSquare || isCurly;
+		}
+
+		// True for ')' ']' '}'.
+		bool IsClosingBracket(const Token& token)
+		{
+			const bool isParenthesis = token.Is(')');
+			const bool isSquare = token.Is(']');
+			const bool isCurly = token.Is('}');
+
+			return isParenthesis || isSquare || isCurly;
+		}
+
+		// True for `public`, `private` and `protected`.
+		bool IsAccessSpecifier(const Token& token)
+		{
+			const bool isPublic = token.Is("public");
+			const bool isPrivate = token.Is("private");
+			const bool isProtected = token.Is("protected");
+
+			return isPublic || isPrivate || isProtected;
+		}
+
+		// True for `union`, `struct` and `class`.
+		bool IsRecordKeyword(const Token& token)
+		{
+			const bool isUnion = token.Is("union");
+			const bool isStruct = token.Is("struct");
+			const bool isClass = token.Is("class");
+
+			return isUnion || isStruct || isClass;
+		}
+
+		// True for `struct`, `class`, `union` and `enum`: the words that start a nested type.
+		bool IsTypeDefinitionKeyword(const Token& token)
+		{
+			const bool isRecord = IsRecordKeyword(token);
+			const bool isEnum = token.Is("enum");
+
+			return isRecord || isEnum;
+		}
+
+		// True for `mutable`, `const` and `volatile`.
+		bool IsMemberQualifierKeyword(const Token& token)
+		{
+			const bool isMutable = token.Is("mutable");
+			const bool isConst = token.Is("const");
+			const bool isVolatile = token.Is("volatile");
+
+			return isMutable || isConst || isVolatile;
+		}
+
+		// True for `decltype` and `alignas`: words that are followed by '(' without being a macro call.
+		bool IsDecltypeOrAlignas(const Token& token)
+		{
+			const bool isDecltype = token.Is("decltype");
+			const bool isAlignas = token.Is("alignas");
+
+			return isDecltype || isAlignas;
+		}
+
+		// True when the token after `index` lies below `end` and is '('.
+		bool IsCallStart(const std::vector<Token>& tokens, size_t index, size_t end)
+		{
+			const size_t next = index + 1;
+
+			if (next >= end)
+			{
+				return false;
+			}
+
+			return tokens[next].Is('(');
+		}
+
+		// True for an identifier that starts with `META_`: a declaration tag macro.
+		bool IsTagMacroToken(const Token& token)
+		{
+			if (token.m_Type != TokenType::IDENTIFIER)
+			{
+				return false;
+			}
+
+			return token.m_Text.substr(0, TAG_PREFIX.size()) == TAG_PREFIX;
+		}
+
 		// Joins tokens into normalised source text: no spaces except between two words and after commas.
 		std::string JoinTokens(const Token* begin, const Token* end)
 		{
@@ -32,14 +124,22 @@ namespace metagen
 
 			for (const Token* token = begin; token != end; ++token)
 			{
-				if (token != begin && IsWordToken(*token) && IsWordToken(token[-1]))
+				const bool isFirst = token == begin;
+				const Token& previous = isFirst ? *token : token[-1];
+				const bool isWord = IsWordToken(*token);
+				const bool isPreviousWord = IsWordToken(previous);
+
+				if (!isFirst && isWord && isPreviousWord)
 				{
 					out.push_back(' ');
 				}
 
 				out.append(token->m_Text);
 
-				if (token->Is(',') && token + 1 != end)
+				const bool isComma = token->Is(',');
+				const bool isLastToken = token + 1 == end;
+
+				if (isComma && !isLastToken)
 				{
 					out.push_back(' ');
 				}
@@ -59,13 +159,41 @@ namespace metagen
 
 		std::string_view TrimSpaces(std::string_view text)
 		{
-			while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
+			while (true)
 			{
+				const bool isEmpty = text.empty();
+
+				if (isEmpty)
+				{
+					break;
+				}
+
+				const char first = text.front();
+
+				if (first != ' ' && first != '\t')
+				{
+					break;
+				}
+
 				text.remove_prefix(1);
 			}
 
-			while (!text.empty() && (text.back() == ' ' || text.back() == '\t'))
+			while (true)
 			{
+				const bool isEmpty = text.empty();
+
+				if (isEmpty)
+				{
+					break;
+				}
+
+				const char last = text.back();
+
+				if (last != ' ' && last != '\t')
+				{
+					break;
+				}
+
 				text.remove_suffix(1);
 			}
 
@@ -75,6 +203,30 @@ namespace metagen
 		bool IsWordCharacter(char c)
 		{
 			return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+		}
+
+		// The index of the first character at or after `index` that is not a word character (or the text's size).
+		size_t SkipWordCharacters(std::string_view text, size_t index)
+		{
+			while (true)
+			{
+				const bool isAtEnd = index >= text.size();
+
+				if (isAtEnd)
+				{
+					return index;
+				}
+
+				const char character = text[index];
+				const bool isWordCharacter = IsWordCharacter(character);
+
+				if (!isWordCharacter)
+				{
+					return index;
+				}
+
+				++index;
+			}
 		}
 
 		// Splits `a = 1, b = "x,y", c = f(1, 2)` at the commas outside strings and brackets.
@@ -138,12 +290,7 @@ namespace metagen
 			}
 
 			text.remove_prefix(NAMESPACE_PREFIX.size());
-			size_t nameEnd = 0;
-
-			while (nameEnd < text.size() && IsWordCharacter(text[nameEnd]))
-			{
-				++nameEnd;
-			}
+			const size_t nameEnd = SkipWordCharacters(text, 0);
 
 			out.m_Name = std::string(text.substr(0, nameEnd));
 
@@ -171,7 +318,10 @@ namespace metagen
 				return {};
 			}
 
-			if (text.front() != '[' || text.back() != ']')
+			const char firstCharacter = text.front();
+			const char lastCharacter = text.back();
+
+			if (firstCharacter != '[' || lastCharacter != ']')
 			{
 				return "expected meta::" + out.m_Name + "[.Designator = value, ...] or just meta::" + out.m_Name;
 			}
@@ -187,29 +337,30 @@ namespace metagen
 			{
 				item = TrimSpaces(item);
 
-				if (item.empty() || item.front() != '.')
+				const bool isItemEmpty = item.empty();
+				const char itemFirst = isItemEmpty ? '\0' : item.front();
+
+				if (isItemEmpty || itemFirst != '.')
 				{
 					return "meta::" + out.m_Name + " items are designators like .Name = value, found '" + std::string(item) +
 						"'";
 				}
 
-				size_t keyEnd = 1;
-
-				while (keyEnd < item.size() && IsWordCharacter(item[keyEnd]))
-				{
-					++keyEnd;
-				}
-
+				const size_t keyEnd = SkipWordCharacters(item, 1);
 				const std::string_view rest = TrimSpaces(item.substr(keyEnd));
+				const bool isRestEmpty = rest.empty();
+				const char restFirst = isRestEmpty ? '\0' : rest.front();
+				const std::string_view valueText = isRestEmpty ? rest : TrimSpaces(rest.substr(1));
+				const bool isValueEmpty = valueText.empty();
 
-				if (keyEnd == 1 || rest.empty() || rest.front() != '=' || TrimSpaces(rest.substr(1)).empty())
+				if (keyEnd == 1 || isRestEmpty || restFirst != '=' || isValueEmpty)
 				{
 					return "designator '" + std::string(item) + "' needs a name and a value: .Name = value";
 				}
 
 				Attribute designator;
 				designator.m_Key = std::string(item.substr(1, keyEnd - 1));
-				designator.m_Value = std::string(TrimSpaces(rest.substr(1)));
+				designator.m_Value = std::string(valueText);
 				out.m_Designators.push_back(std::move(designator));
 			}
 
@@ -239,7 +390,12 @@ namespace metagen
 				Attribute attribute = designator;
 				const std::string& value = designator.m_Value;
 
-				if (designator.m_Key == "Type" && value.size() >= 2 && value.front() == '"' && value.back() == '"')
+				const bool isTypeKey = designator.m_Key == "Type";
+				const bool isLongEnough = value.size() >= 2;
+				const char firstCharacter = isLongEnough ? value.front() : '\0';
+				const char lastCharacter = isLongEnough ? value.back() : '\0';
+
+				if (isTypeKey && firstCharacter == '"' && lastCharacter == '"')
 				{
 					attribute.m_Key = "type";
 					attribute.m_Value = value.substr(1, value.size() - 2);
@@ -280,7 +436,11 @@ namespace metagen
 
 		std::string Unquote(const std::string& text)
 		{
-			if (text.size() >= 2 && text.front() == '"' && text.back() == '"')
+			const bool isLongEnough = text.size() >= 2;
+			const char firstCharacter = isLongEnough ? text.front() : '\0';
+			const char lastCharacter = isLongEnough ? text.back() : '\0';
+
+			if (firstCharacter == '"' && lastCharacter == '"')
 			{
 				return text.substr(1, text.size() - 2);
 			}
@@ -328,10 +488,13 @@ namespace metagen
 		// A C array of 2 to 4 scalars (`f32 m_Row0[4]`) is the HLSL vector of that width: the bytes are the same. 0 otherwise.
 		uint32_t HLSLArrayVectorWidth(const FieldDeclaration& field)
 		{
-			if (field.m_ContainerType == ContainerType::ARRAY && field.m_CountExpression.size() == 1 &&
-				field.m_CountExpression[0] >= '2' && field.m_CountExpression[0] <= '4')
+			const bool isArray = field.m_ContainerType == ContainerType::ARRAY;
+			const bool isSingleDigit = field.m_CountExpression.size() == 1;
+			const char countCharacter = isSingleDigit ? field.m_CountExpression[0] : '\0';
+
+			if (isArray && countCharacter >= '2' && countCharacter <= '4')
 			{
-				return static_cast<uint32_t>(field.m_CountExpression[0] - '0');
+				return static_cast<uint32_t>(countCharacter - '0');
 			}
 
 			return 0;
@@ -393,8 +556,18 @@ namespace metagen
 		{
 			const size_t typeLength = static_cast<size_t>(typeEnd - typeBegin);
 
-			return typeLength >= STD_CONTAINER_MIN_TOKENS && typeBegin[0].Is("std") && typeBegin[1].Is("::") &&
-				typeBegin[2].Is(name) && typeBegin[3].Is('<') && typeEnd[-1].Is('>');
+			if (typeLength < STD_CONTAINER_MIN_TOKENS)
+			{
+				return false;
+			}
+
+			const bool isStd = typeBegin[0].Is("std");
+			const bool isScope = typeBegin[1].Is("::");
+			const bool isName = typeBegin[2].Is(name);
+			const bool isOpenAngle = typeBegin[3].Is('<');
+			const bool isCloseAngle = typeEnd[-1].Is('>');
+
+			return isStd && isScope && isName && isOpenAngle && isCloseAngle;
 		}
 
 		// The first '=' token in [begin, end), or nullptr.
@@ -417,13 +590,34 @@ namespace metagen
 		{
 			++index;
 
-			if (tokens[index].Is('(') && tokens[index + 1].Is(')'))
+			const bool isOpenParenthesis = tokens[index].Is('(');
+
+			if (isOpenParenthesis)
 			{
-				index += 2;
+				const bool isEmptyParentheses = tokens[index + 1].Is(')');
+
+				if (isEmptyParentheses)
+				{
+					index += 2;
+				}
 			}
 
-			while (index < close && !tokens[index].Is('('))
+			while (true)
 			{
+				const bool isAtClose = index >= close;
+
+				if (isAtClose)
+				{
+					break;
+				}
+
+				const bool isOpenParameterList = tokens[index].Is('(');
+
+				if (isOpenParameterList)
+				{
+					break;
+				}
+
 				++index;
 			}
 
@@ -543,13 +737,22 @@ namespace metagen
 						return i;
 					}
 
-					if (token.Is(opener))
+					const bool isOpener = token.Is(opener);
+					const bool isCloser = token.Is(closer);
+					const bool isFinalCloser = isCloser && depth == 1;
+
+					if (isFinalCloser)
+					{
+						return i;
+					}
+
+					if (isOpener)
 					{
 						++depth;
 					}
-					else if (token.Is(closer) && --depth == 0)
+					else if (isCloser)
 					{
-						return i;
+						--depth;
 					}
 				}
 
@@ -589,16 +792,21 @@ namespace metagen
 				{
 					const Token& token = m_Tokens[i];
 
-					if (token.Is('(') || token.Is('[') || token.Is('{'))
+					const bool isOpening = IsOpeningBracket(token);
+					const bool isClosing = IsClosingBracket(token);
+					const bool isComma = token.Is(',');
+					const bool isLastToken = i == close;
+
+					if (isOpening)
 					{
 						++depth;
 					}
-					else if ((token.Is(')') || token.Is(']') || token.Is('}')) && i != close)
+					else if (isClosing && !isLastToken)
 					{
 						--depth;
 					}
 
-					if (i != close && (depth != 0 || !token.Is(',')))
+					if (!isLastToken && (depth != 0 || !isComma))
 					{
 						continue;
 					}
@@ -649,11 +857,16 @@ namespace metagen
 			{
 				while (true)
 				{
-					if (Peek().Is('[') && Peek(1).Is('['))
+					const bool isSquareStart = Peek().Is('[');
+					const bool isSecondSquare = Peek(1).Is('[');
+					const bool isAlignas = Peek().Is("alignas");
+					const bool isParenthesisNext = Peek(1).Is('(');
+
+					if (isSquareStart && isSecondSquare)
 					{
 						m_Position = FindClosingBracket(m_Position) + 1;
 					}
-					else if (Peek().Is("alignas") && Peek(1).Is('('))
+					else if (isAlignas && isParenthesisNext)
 					{
 						m_Position = FindClosingBracket(m_Position + 1) + 1;
 					}
@@ -684,6 +897,7 @@ namespace metagen
 			size_t ReadMacroPropertyTag(size_t index, PendingProperty& pending);
 			bool ConsumeStructBodyNoise(size_t& index, const TypeDeclaration& declaration, PendingProperty& pending);
 			MemberExtent ScanMemberExtent(size_t begin, size_t close) const;
+			bool IsMacroPrefixGroup(size_t open, size_t afterGroup) const;
 			void FinishMemberDeclaration
 			(
 				size_t begin,
@@ -764,9 +978,18 @@ namespace metagen
 			size_t i = m_Position + 1;
 			std::string name;
 
-			while (m_Tokens[i].m_Type == TokenType::IDENTIFIER || m_Tokens[i].Is("::"))
+			while (true)
 			{
-				name.append(m_Tokens[i].m_Text);
+				const Token& nameToken = m_Tokens[i];
+				const bool isIdentifier = nameToken.m_Type == TokenType::IDENTIFIER;
+				const bool isScope = nameToken.Is("::");
+
+				if (!isIdentifier && !isScope)
+				{
+					break;
+				}
+
+				name.append(nameToken.m_Text);
 				++i;
 			}
 
@@ -887,8 +1110,7 @@ namespace metagen
 				{
 					ParseTopLevelCommentTag(token);
 				}
-				else if (token.m_Type == TokenType::IDENTIFIER &&
-					token.m_Text.substr(0, TAG_PREFIX.size()) == TAG_PREFIX)
+				else if (IsTagMacroToken(token))
 				{
 					ParseTopLevelMacroTag(token);
 				}
@@ -1066,8 +1288,10 @@ namespace metagen
 				ParseTaggedEnum(tag, declaration);
 			}
 
-			if (m_Model.m_Diagnostics.size() == errorsBefore &&
-				declaration.m_RecordType == DeclarationType::STRUCT)
+			const bool isParseClean = m_Model.m_Diagnostics.size() == errorsBefore;
+			const bool isStruct = declaration.m_RecordType == DeclarationType::STRUCT;
+
+			if (isParseClean && isStruct)
 			{
 				for (const Attribute& attribute : declaration.m_Attributes)
 				{
@@ -1117,7 +1341,10 @@ namespace metagen
 				return false;
 			}
 
-			if (!next.Is("struct") && !next.Is("class"))
+			const bool isStructKeyword = next.Is("struct");
+			const bool isClassKeyword = next.Is("class");
+
+			if (!isStructKeyword && !isClassKeyword)
 			{
 				ReportError
 				(
@@ -1283,12 +1510,18 @@ namespace metagen
 				return true;
 			}
 
-			if ((token.Is("public") || token.Is("private") || token.Is("protected")) &&
-				m_Tokens[index + 1].Is(':'))
-			{
-				index += 2;
+			const bool isAccessSpecifier = IsAccessSpecifier(token);
 
-				return true;
+			if (isAccessSpecifier)
+			{
+				const bool isColonNext = m_Tokens[index + 1].Is(':');
+
+				if (isColonNext)
+				{
+					index += 2;
+
+					return true;
+				}
 			}
 
 			if (token.Is(';'))
@@ -1313,7 +1546,10 @@ namespace metagen
 				return true;
 			}
 
-			if (token.Is(TAG_STRUCT) || token.Is(TAG_ENUM))
+			const bool isStructTag = token.Is(TAG_STRUCT);
+			const bool isEnumTag = token.Is(TAG_ENUM);
+
+			if (isStructTag || isEnumTag)
 			{
 				ReportError
 				(
@@ -1328,6 +1564,28 @@ namespace metagen
 			}
 
 			return false;
+		}
+
+		// True when the group opened at `open` (closing just before `afterGroup`) is `MACRO(args)` in front of a type: a macro
+		// call, not a parameter list.
+		bool HeaderParser::IsMacroPrefixGroup(size_t open, size_t afterGroup) const
+		{
+			const Token& macroName = m_Tokens[open - 1];
+			const Token& groupFollower = m_Tokens[afterGroup];
+			const Token& followerNext = m_Tokens[afterGroup + 1];
+			const bool isFollowerIdentifier = followerNext.m_Type == TokenType::IDENTIFIER;
+			const bool isFollowerScope = followerNext.Is("::");
+			const bool isFollowerOpenAngle = followerNext.Is('<');
+			const bool isNameStart = isFollowerIdentifier || isFollowerScope || isFollowerOpenAngle;
+
+			const bool isPointer = followerNext.Is('*');
+			const bool isReference = followerNext.Is('&');
+			const bool isRvalueReference = followerNext.Is("&&");
+			const bool isTypeSuffix = isPointer || isReference || isRvalueReference;
+			const bool isQualifier = IsFunctionQualifier(groupFollower);
+			const bool isTypeToken = groupFollower.m_Type == TokenType::IDENTIFIER && !isQualifier;
+
+			return macroName.m_Type == TokenType::IDENTIFIER && isTypeToken && (isNameStart || isTypeSuffix);
 		}
 
 		// Finds the end of the member declaration starting at `begin` in a struct body that closes at `close`: its ';', the
@@ -1348,8 +1606,12 @@ namespace metagen
 			{
 				const Token& scanToken = m_Tokens[scanIndex];
 
-				if (scanToken.m_Type == TokenType::PREPROCESSOR || scanToken.m_Type == TokenType::COMMENT_TAG ||
-					scanToken.Is(';'))
+				const bool isSemicolon = scanToken.Is(';');
+				const bool isOpenAngle = scanToken.Is('<');
+				const bool isCloseAngle = scanToken.Is('>');
+				const bool isColon = scanToken.Is(':');
+
+				if (scanToken.m_Type == TokenType::PREPROCESSOR || scanToken.m_Type == TokenType::COMMENT_TAG || isSemicolon)
 				{
 					extent.m_End = scanIndex;
 					break;
@@ -1361,11 +1623,11 @@ namespace metagen
 					continue;
 				}
 
-				if (!hasAssignment && scanToken.Is('<'))
+				if (!hasAssignment && isOpenAngle)
 				{
 					++angleDepth;
 				}
-				else if (!hasAssignment && scanToken.Is('>') && angleDepth > 0)
+				else if (!hasAssignment && isCloseAngle && angleDepth > 0)
 				{
 					--angleDepth;
 				}
@@ -1373,7 +1635,7 @@ namespace metagen
 				{
 					hasAssignment = true;
 				}
-				else if (scanToken.Is(':') && hasParenthesis)
+				else if (isColon && hasParenthesis)
 				{
 					isInMemberInitializers = true;
 				}
@@ -1382,9 +1644,11 @@ namespace metagen
 				{
 					// `alignas(16)` and `decltype(expr)` are part of a member's declaration, not a function's parameter list:
 					// counting them made every alignas member (the usual spelling on SIMD and GPU structs) look like a function.
-					const bool isDeclarationSpecifier =
-						scanIndex > begin && (m_Tokens[scanIndex - 1].Is("alignas") ||
-							m_Tokens[scanIndex - 1].Is("decltype"));
+					const bool hasPreviousToken = scanIndex > begin;
+					const Token& previousToken = hasPreviousToken ? m_Tokens[scanIndex - 1] : scanToken;
+					const bool isAlignas = previousToken.Is("alignas");
+					const bool isDecltype = previousToken.Is("decltype");
+					const bool isDeclarationSpecifier = hasPreviousToken && (isAlignas || isDecltype);
 
 					const size_t afterGroup = FindClosingBracket(scanIndex) + 1;
 
@@ -1396,18 +1660,7 @@ namespace metagen
 
 					if (isFirstGroup)
 					{
-						const Token& macroName = m_Tokens[scanIndex - 1];
-						const Token& groupFollower = m_Tokens[afterGroup];
-						const Token& followerNext = m_Tokens[afterGroup + 1];
-						const bool isNameStart =
-							followerNext.m_Type == TokenType::IDENTIFIER || followerNext.Is("::") || followerNext.Is('<');
-
-						const bool isTypeSuffix = followerNext.Is('*') || followerNext.Is('&') || followerNext.Is("&&");
-						const bool isTypeToken =
-							groupFollower.m_Type == TokenType::IDENTIFIER && !IsFunctionQualifier(groupFollower);
-
-						isMacroPrefix =
-							macroName.m_Type == TokenType::IDENTIFIER && isTypeToken && (isNameStart || isTypeSuffix);
+						isMacroPrefix = IsMacroPrefixGroup(scanIndex, afterGroup);
 					}
 
 					if (!hasAssignment && angleDepth == 0 && !hasParenthesis && !isDeclarationSpecifier && !isMacroPrefix)
@@ -1428,8 +1681,10 @@ namespace metagen
 				if (scanToken.Is('{'))
 				{
 					const Token& prev = m_Tokens[scanIndex - 1];
+					const bool isPreviousClose = prev.Is(')');
+					const bool isPreviousCurly = prev.Is('}');
 					const bool isBody =
-						hasParenthesis && !hasAssignment && (!isInMemberInitializers || prev.Is(')') || prev.Is('}'));
+						hasParenthesis && !hasAssignment && (!isInMemberInitializers || isPreviousClose || isPreviousCurly);
 
 					scanIndex = FindClosingBracket(scanIndex) + 1;
 
@@ -1479,8 +1734,9 @@ namespace metagen
 
 			const size_t fieldsBefore = declaration.m_Fields.size();
 
-			if (!ParseMember(begin, extent.m_End, pending.m_Attributes, declaration) &&
-				pending.m_HasTag)
+			const bool isParsed = ParseMember(begin, extent.m_End, pending.m_Attributes, declaration);
+
+			if (!isParsed && pending.m_HasTag)
 			{
 				ReportError(*pending.m_Tag, pending.m_TagName + " must be followed by a data member");
 			}
@@ -1526,7 +1782,16 @@ namespace metagen
 
 		void HeaderParser::ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration)
 		{
-			if (!CheckStructKeyword(tag) || !ParseStructName(declaration))
+			const bool hasStructKeyword = CheckStructKeyword(tag);
+
+			if (!hasStructKeyword)
+			{
+				return;
+			}
+
+			const bool hasStructName = ParseStructName(declaration);
+
+			if (!hasStructName)
 			{
 				return;
 			}
@@ -1562,11 +1827,22 @@ namespace metagen
 		{
 			size_t index = begin;
 
-			while (index < end &&
-				((m_Tokens[index].Is('[') && m_Tokens[index + 1].Is('[')) ||
-				m_Tokens[index].Is("alignas")))
+			while (index < end)
 			{
-				const size_t openIndex = m_Tokens[index].Is("alignas") ? index + 1 : index;
+				const Token& token = m_Tokens[index];
+				const bool isSquare = token.Is('[');
+				const bool isAlignas = token.Is("alignas");
+				// a '[' is never the last token, so the next one exists; for any other token `second` is the token itself
+				const Token& second = isSquare ? m_Tokens[index + 1] : token;
+				const bool isSecondSquare = second.Is('[');
+				const bool isDoubleSquare = isSquare && isSecondSquare;
+
+				if (!isDoubleSquare && !isAlignas)
+				{
+					break;
+				}
+
+				const size_t openIndex = isAlignas ? index + 1 : index;
 				index = FindClosingBracket(openIndex) + 1;
 			}
 
@@ -1607,7 +1883,7 @@ namespace metagen
 		{
 			const Token& first = m_Tokens[typeStart];
 
-			const bool isRecordKeyword = first.Is("union") || first.Is("struct") || first.Is("class");
+			const bool isRecordKeyword = IsRecordKeyword(first);
 
 			if (!isRecordKeyword || typeStart + 1 >= end)
 			{
@@ -1680,7 +1956,7 @@ namespace metagen
 				return MemberStatus::FINISHED;
 			}
 
-			if (first.Is("struct") || first.Is("class") || first.Is("union") || first.Is("enum"))
+			if (IsTypeDefinitionKeyword(first))
 			{
 				// Nested type definition: allowed when nothing is declared with it.
 				if (IsNestedTypeDefinition(typeStart, end, declaration))
@@ -1706,7 +1982,7 @@ namespace metagen
 				}
 			}
 
-			if (first.Is("mutable") || first.Is("const") || first.Is("volatile"))
+			if (IsMemberQualifierKeyword(first))
 			{
 				ReportError
 				(
@@ -1720,10 +1996,10 @@ namespace metagen
 			// A member cannot start with `name(`: a macro call before the type (ScanMemberExtent let it through as data).
 			const Token& head = m_Tokens[typeStart];
 
-			const bool isCallStart = typeStart + 1 < end && m_Tokens[typeStart + 1].Is('(');
+			const bool isCallStart = IsCallStart(m_Tokens, typeStart, end);
 
 			// decltype(expr) is a type, not a macro: ReportDecltypeMember gives it its own message.
-			const bool isTypeSpecifier = head.Is("decltype") || head.Is("alignas");
+			const bool isTypeSpecifier = IsDecltypeOrAlignas(head);
 
 			if (head.m_Type == TokenType::IDENTIFIER && isCallStart && !isTypeSpecifier)
 			{
@@ -1757,7 +2033,10 @@ namespace metagen
 					return true;
 				}
 
-				if (m_Tokens[k].Is('=') || m_Tokens[k].Is('{'))
+				const bool isEquals = m_Tokens[k].Is('=');
+				const bool isOpenBrace = m_Tokens[k].Is('{');
+
+				if (isEquals || isOpenBrace)
 				{
 					break; // the type is over; a decltype in the initializer is fine
 				}
@@ -1781,26 +2060,34 @@ namespace metagen
 			for (size_t k = begin; k < end; ++k)
 			{
 				const Token& token = m_Tokens[k];
+				const bool isOpenAngle = token.Is('<');
+				const bool isCloseAngle = token.Is('>');
+				const bool isEquals = token.Is('=');
+				const bool isOpenBrace = token.Is('{');
+				const bool isOpenParenthesis = token.Is('(');
+				const bool isOpenSquare = token.Is('[');
+				const bool isComma = token.Is(',');
+				const bool isColon = token.Is(':');
 
-				if (token.Is('<'))
+				if (isOpenAngle)
 				{
 					++angle;
 				}
-				else if (token.Is('>') && angle > 0)
+				else if (isCloseAngle && angle > 0)
 				{
 					--angle;
 				}
-				else if (angle == 0 && (token.Is('=') || token.Is('{')))
+				else if (angle == 0 && (isEquals || isOpenBrace))
 				{
 					declaratorEnd = k;
 					break;
 				}
 
-				if (token.Is('(') || token.Is('['))
+				if (isOpenParenthesis || isOpenSquare)
 				{
 					k = FindClosingBracket(k);
 				}
-				else if (angle == 0 && token.Is(','))
+				else if (angle == 0 && isComma)
 				{
 					ReportError
 					(
@@ -1811,7 +2098,7 @@ namespace metagen
 					return false;
 				}
 
-				if (angle == 0 && token.Is(':'))
+				if (angle == 0 && isColon)
 				{
 					ReportError(token, "bit-field members cannot be reflected (" + declaration.m_Name + ")");
 
@@ -1833,20 +2120,28 @@ namespace metagen
 			{
 				const Token& token = m_Tokens[k];
 
-				if (token.Is('(') || token.Is('[') || token.Is('{'))
+				const bool isOpening = IsOpeningBracket(token);
+				const bool isOpenAngle = token.Is('<');
+				const bool isCloseAngle = token.Is('>');
+				const bool isComma = token.Is(',');
+				const bool hasPreviousToken = k > declaratorEnd;
+				const Token& previousToken = hasPreviousToken ? m_Tokens[k - 1] : token;
+				const bool isPreviousIdentifier = previousToken.m_Type == TokenType::IDENTIFIER;
+
+				if (isOpening)
 				{
 					k = FindClosingBracket(k);
 				}
-				else if (token.Is('<') && k > declaratorEnd && m_Tokens[k - 1].m_Type == TokenType::IDENTIFIER)
+				else if (isOpenAngle && hasPreviousToken && isPreviousIdentifier)
 				{
 					// `Foo<1, 2>::value`: the comma belongs to the template arguments
 					++initializerAngle;
 				}
-				else if (token.Is('>') && initializerAngle > 0)
+				else if (isCloseAngle && initializerAngle > 0)
 				{
 					--initializerAngle;
 				}
-				else if (token.Is(',') && initializerAngle == 0)
+				else if (isComma && initializerAngle == 0)
 				{
 					ReportError
 					(
@@ -1872,8 +2167,15 @@ namespace metagen
 		{
 			size_t open = nameIndex;
 
-			while (open > typeStart && !m_Tokens[open].Is('['))
+			while (open > typeStart)
 			{
+				const bool isOpenSquare = m_Tokens[open].Is('[');
+
+				if (isOpenSquare)
+				{
+					break;
+				}
+
 				--open;
 			}
 
@@ -1885,7 +2187,11 @@ namespace metagen
 				return false;
 			}
 
-			if (open > typeStart && m_Tokens[open - 1].Is(']'))
+			const bool hasPreviousToken = open > typeStart;
+			const Token& previousToken = hasPreviousToken ? m_Tokens[open - 1] : m_Tokens[open];
+			const bool isPreviousClose = previousToken.Is(']');
+
+			if (hasPreviousToken && isPreviousClose)
 			{
 				ReportError(m_Tokens[open], "multi-dimensional arrays cannot be reflected (" + declaration.m_Name + ")");
 
@@ -1920,10 +2226,16 @@ namespace metagen
 		{
 			nameIndex = declaratorEnd - 1;
 
-			if (m_Tokens[nameIndex].Is(']') &&
-				!ReadArraySuffix(typeStart, nameIndex, field, declaration))
+			const bool isArraySuffix = m_Tokens[nameIndex].Is(']');
+
+			if (isArraySuffix)
 			{
-				return false;
+				const bool isSuffixRead = ReadArraySuffix(typeStart, nameIndex, field, declaration);
+
+				if (!isSuffixRead)
+				{
+					return false;
+				}
 			}
 
 			if (nameIndex < typeStart || nameIndex >= end || m_Tokens[nameIndex].m_Type != TokenType::IDENTIFIER ||
@@ -1954,7 +2266,12 @@ namespace metagen
 		{
 			for (size_t k = typeStart; k < nameIndex; ++k)
 			{
-				if (m_Tokens[k].Is('*') || m_Tokens[k].Is('&'))
+				const bool isPointer = m_Tokens[k].Is('*');
+				const bool isReference = m_Tokens[k].Is('&');
+				const bool isConst = m_Tokens[k].Is("const");
+				const bool isVolatile = m_Tokens[k].Is("volatile");
+
+				if (isPointer || isReference)
 				{
 					ReportError
 					(
@@ -1966,7 +2283,7 @@ namespace metagen
 					return false;
 				}
 
-				if (m_Tokens[k].Is("const") || m_Tokens[k].Is("volatile"))
+				if (isConst || isVolatile)
 				{
 					ReportError(m_Tokens[k], "const members cannot be reflected: " + declaration.m_Name + "::" + field.m_Name);
 
@@ -1990,15 +2307,21 @@ namespace metagen
 
 			for (const Token* p = typeBegin + STD_CONTAINER_ARGUMENTS_OFFSET; p != typeEnd - 1; ++p)
 			{
-				if (p->Is('<') || p->Is('('))
+				const bool isOpenAngle = p->Is('<');
+				const bool isOpenParenthesis = p->Is('(');
+				const bool isCloseAngle = p->Is('>');
+				const bool isCloseParenthesis = p->Is(')');
+				const bool isComma = p->Is(',');
+
+				if (isOpenAngle || isOpenParenthesis)
 				{
 					++depth;
 				}
-				else if (p->Is('>') || p->Is(')'))
+				else if (isCloseAngle || isCloseParenthesis)
 				{
 					--depth;
 				}
-				else if (depth == 0 && p->Is(','))
+				else if (depth == 0 && isComma)
 				{
 					comma = p;
 				}
@@ -2031,20 +2354,22 @@ namespace metagen
 			const Token* typeBegin = &m_Tokens[typeStart];
 			const Token* typeEnd = &m_Tokens[nameIndex];
 			const bool isPlain = field.m_ContainerType == ContainerType::NONE;
+			const bool isStdVector = IsStdContainer(typeBegin, typeEnd, "vector");
+			const bool isStdArray = IsStdContainer(typeBegin, typeEnd, "array");
 
-			if (isPlain && IsStdContainer(typeBegin, typeEnd, "vector"))
+			if (isPlain && isStdVector)
 			{
 				field.m_ContainerType = ContainerType::VECTOR;
 				field.m_Type = JoinTokens(typeBegin + STD_CONTAINER_ARGUMENTS_OFFSET, typeEnd - 1);
 			}
-			else if (isPlain && IsStdContainer(typeBegin, typeEnd, "array"))
+			else if (isPlain && isStdArray)
 			{
 				if (!ReadStdArray(typeBegin, typeEnd, field, declaration))
 				{
 					return false;
 				}
 			}
-			else if (!isPlain && IsStdContainer(typeBegin, typeEnd, "vector"))
+			else if (!isPlain && isStdVector)
 			{
 				ReportError
 				(
@@ -2061,15 +2386,19 @@ namespace metagen
 
 			for (const Attribute& attribute : pending)
 			{
-				if (attribute.m_Key == "type" && !attribute.m_Value.empty())
+				const bool hasValue = !attribute.m_Value.empty();
+
+				if (attribute.m_Key == "type" && hasValue)
 				{
 					// META_PROPERTY(type = Vec4) for aliases the registry cannot see
 					field.m_Type = attribute.m_Value;
 				}
 			}
 
-			if (field.m_Type.find('<') != std::string::npos &&
-				field.m_Type.rfind("std::string", 0) != 0)
+			const bool hasTemplateBracket = field.m_Type.find('<') != std::string::npos;
+			const bool isStdString = field.m_Type.rfind("std::string", 0) == 0;
+
+			if (hasTemplateBracket && !isStdString)
 			{
 				ReportError
 				(
@@ -2106,14 +2435,44 @@ namespace metagen
 			field.m_Attributes = pending;
 
 			// Every check below reports its own error and ends the declaration (still a data member, so true).
-			const bool isReadable = !ReportDecltypeMember(typeStart, end, declaration) &&
-				FindDeclaratorEnd(typeStart, end, declaration, declaratorEnd) &&
-				!ReportInitializerComma(declaratorEnd, end, declaration) &&
-				ReadDeclaratorName(typeStart, end, declaratorEnd, field, declaration, nameIndex) &&
-				CheckQualifiers(typeStart, nameIndex, field, declaration) &&
-				ReadFieldType(typeStart, nameIndex, pending, field, declaration);
+			const bool hasDecltype = ReportDecltypeMember(typeStart, end, declaration);
 
-			if (isReadable)
+			if (hasDecltype)
+			{
+				return true;
+			}
+
+			const bool isDeclaratorEndFound = FindDeclaratorEnd(typeStart, end, declaration, declaratorEnd);
+
+			if (!isDeclaratorEndFound)
+			{
+				return true;
+			}
+
+			const bool hasInitializerComma = ReportInitializerComma(declaratorEnd, end, declaration);
+
+			if (hasInitializerComma)
+			{
+				return true;
+			}
+
+			const bool isNameRead = ReadDeclaratorName(typeStart, end, declaratorEnd, field, declaration, nameIndex);
+
+			if (!isNameRead)
+			{
+				return true;
+			}
+
+			const bool areQualifiersValid = CheckQualifiers(typeStart, nameIndex, field, declaration);
+
+			if (!areQualifiersValid)
+			{
+				return true;
+			}
+
+			const bool isTypeRead = ReadFieldType(typeStart, nameIndex, pending, field, declaration);
+
+			if (isTypeRead)
 			{
 				declaration.m_Fields.push_back(std::move(field));
 			}
@@ -2147,7 +2506,10 @@ namespace metagen
 
 			++m_Position;
 
-			if (Peek().Is("class") || Peek().Is("struct"))
+			const bool isClassKeyword = Peek().Is("class");
+			const bool isStructKeyword = Peek().Is("struct");
+
+			if (isClassKeyword || isStructKeyword)
 			{
 				++m_Position;
 			}
@@ -2169,8 +2531,16 @@ namespace metagen
 				++m_Position;
 				const size_t typeBegin = m_Position;
 
-				while (Peek().m_Type == TokenType::IDENTIFIER || Peek().Is("::"))
+				while (true)
 				{
+					const bool isIdentifier = Peek().m_Type == TokenType::IDENTIFIER;
+					const bool isScope = Peek().Is("::");
+
+					if (!isIdentifier && !isScope)
+					{
+						break;
+					}
+
 					++m_Position;
 				}
 
@@ -2201,9 +2571,18 @@ namespace metagen
 		// Skips `= expr` after an enumerator up to the next top-level ','; returns the index after that comma.
 		size_t HeaderParser::SkipEnumeratorValue(size_t index, size_t close) const
 		{
-			while (index < close && !m_Tokens[index].Is(','))
+			while (index < close)
 			{
-				if (m_Tokens[index].Is('(') || m_Tokens[index].Is('[') || m_Tokens[index].Is('{'))
+				const bool isComma = m_Tokens[index].Is(',');
+
+				if (isComma)
+				{
+					break;
+				}
+
+				const bool isOpening = IsOpeningBracket(m_Tokens[index]);
+
+				if (isOpening)
 				{
 					index = FindClosingBracket(index);
 				}
@@ -2310,7 +2689,9 @@ namespace metagen
 		FileModel model;
 		const bool hasCommentTags = HasCommentTags(text);
 
-		if (!hasCommentTags && !HasHeaderTags(text))
+		const bool hasMetaTags = hasCommentTags ? true : HasHeaderTags(text);
+
+		if (!hasMetaTags)
 		{
 			return model;
 		}

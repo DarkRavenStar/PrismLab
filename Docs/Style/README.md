@@ -9,7 +9,7 @@ Summary:
 - Naming, member layout and file headers are enforced in review.
 - Reflection tags are read by metagen.
 
-Related pages: [Standard.md](Standard.md) (layout rules and options in detail), [Setup.md](Setup.md) (the formatter configuration), [Metagen](../Metagen/README.md) (reflection tags), [CodeFormat](../CodeFormat/README.md).
+Related pages: [the style options](../CodeFormat/README.md#style-options-of-this-repository) (the formatter configuration, layout rules and options in detail), [Metagen](../Metagen/README.md) (reflection tags), [CodeFormat](../CodeFormat/README.md).
 
 ## The rules
 

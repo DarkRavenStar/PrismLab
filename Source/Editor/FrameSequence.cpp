@@ -37,7 +37,9 @@ namespace
 
 		const bool isWritten = std::fwrite(bytes, 1, size, file) == size;
 
-		return (std::fclose(file) == 0) && isWritten;
+		const bool isClosed = std::fclose(file) == 0;
+
+		return isClosed && isWritten;
 	}
 
 	// The job: drop the alpha (RGB24, as SaveScreenshot), encode the PNG once into memory, write every numbered copy.
@@ -55,7 +57,13 @@ namespace
 		}
 
 		SDL_IOStream* memory = SDL_IOFromDynamicMem();
-		bool isOk = memory != nullptr && SDL_SavePNG_IO(rgb, memory, false);
+		bool isOk = memory != nullptr;
+
+		if (isOk)
+		{
+			isOk = SDL_SavePNG_IO(rgb, memory, false);
+		}
+
 		SDL_DestroySurface(rgb);
 
 		if (!isOk)

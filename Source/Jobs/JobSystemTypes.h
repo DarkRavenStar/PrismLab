@@ -166,6 +166,10 @@ namespace jobs
 		Counter* m_CounterToPark = nullptr;
 		// owner only: ready fibers taken from m_ReadyStack, resumed one by one
 		SuspendedFiber* m_ReadyList = nullptr;
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+		// set during shutdown while pooled fibers are resumed one by one so each can leave through ExitFiber
+		bool m_IsRetiringFibers = false;
+#endif
 		// Parked fibers whose counter is done, pushed by the job that finished the counter (any thread).
 		alignas(CACHE_LINE_BYTES) std::atomic<SuspendedFiber*> m_ReadyStack{ nullptr };
 	};

@@ -38,20 +38,6 @@ namespace
 		return local;
 	}
 
-	render::MaterialHandle MaterialOf(const scene::ModelBinding& binding, const render::ModelInstance& instance)
-	{
-		const render::ModelAsset& model = *binding.m_Model;
-		const u32 index = instance.m_Material != render::NO_MODEL_INDEX
-			? instance.m_Material
-																		: model.m_Primitives[instance.m_Primitive].m_Material;
-
-		const bool isMaterialKnown = index != render::NO_MODEL_INDEX && index < binding.m_Materials.size();
-
-		return isMaterialKnown
-			? binding.m_Materials[index]
-			: binding.m_DefaultMaterial;
-	}
-
 	// Left-out nodes (past the depth limit, or under one) have a null handle; the import would otherwise look complete.
 	// The extra primitive nodes of a node have no entry in `nodeHandles`, so the caller counts them: the ones whose
 	// creation failed, and the ones never attempted because their node was left out.
@@ -197,107 +183,6 @@ namespace scene
 		}
 
 		return static_cast<u32>(scene.m_Parents.size()) - firstRow;
-	}
-
-	ExtractStats ExtractToInstances(
-		SceneTables& scene,
-		const scene::ModelBinding& binding,
-		render::InstanceTable& instances,
-		const render::MeshTable& meshes
-	)
-	{
-		FlushStructure(scene);
-		SceneRuntime& runtime = scene.m_Runtime;
-		ExtractStats stats;
-
-		for (u32 renderRow : runtime.m_RemovedRenderRows)
-		{
-			render::RemoveInstance(instances, renderRow);
-			++stats.m_Removed;
-		}
-
-		runtime.m_RemovedRenderRows.clear();
-		const render::ModelAsset& model = *binding.m_Model;
-
-		for (u32 row = 0; row < scene.m_Parents.size(); ++row)
-		{
-			const u32 link = scene.m_ModelInstances[row];
-			u32& renderRow = runtime.m_RenderRows[row];
-
-			if (link == NO_LINK || link >= model.m_Instances.size())
-			{
-				if (renderRow != NO_LINK)
-				{
-					render::RemoveInstance(instances, renderRow);
-					renderRow = NO_LINK;
-					runtime.m_RenderLinks[row] = NO_LINK;
-					++stats.m_Removed;
-				}
-
-				continue;
-			}
-
-			if (renderRow != NO_LINK && runtime.m_RenderLinks[row] != link)
-			{
-				render::RemoveInstance(instances, renderRow);
-				renderRow = NO_LINK;
-				runtime.m_RenderLinks[row] = NO_LINK;
-				++stats.m_Removed;
-			}
-
-			const bool isShown = runtime.m_IsShown[row] != 0;
-
-			if (renderRow == NO_LINK)
-			{
-				if (!isShown)
-				{
-					continue;
-				}
-
-				const render::ModelInstance& instance = model.m_Instances[link];
-				renderRow = render::AddInstance
-				(
-					instances,
-					meshes,
-					{
-						.m_Mesh = binding.m_PrimitiveMeshes[instance.m_Primitive],
-						.m_Material = MaterialOf(binding, instance),
-						.m_WorldFromLocal = runtime.m_Worlds[row],
-					}
-				);
-
-				++stats.m_Added;
-				runtime.m_RenderLinks[row] = link;
-			}
-			else if (!isShown)
-			{
-				render::RemoveInstance(instances, renderRow);
-				renderRow = NO_LINK;
-				runtime.m_RenderLinks[row] = NO_LINK;
-				++stats.m_Removed;
-			}
-			else if (runtime.m_WorldChanged[row])
-			{
-				runtime.m_MovedRenderRows.push_back(renderRow);
-				runtime.m_MovedWorlds.push_back(runtime.m_Worlds[row]);
-			}
-		}
-
-		// Applied after the walk: each moved row belongs to one node, so no add or remove above touches it.
-		stats.m_Updated = static_cast<u32>(runtime.m_MovedRenderRows.size());
-		render::SetTransforms
-		(
-			instances,
-			meshes,
-			runtime.m_MovedRenderRows.data(),
-			runtime.m_MovedWorlds.data(),
-			stats.m_Updated
-		);
-
-		runtime.m_MovedRenderRows.clear();
-		runtime.m_MovedWorlds.clear();
-
-		return stats;
 	}
 
 	void ExportInstanceWorlds(SceneTables& scene, u32 instanceCount, std::vector<core::Affine>& worlds, std::vector<u8>& shown)

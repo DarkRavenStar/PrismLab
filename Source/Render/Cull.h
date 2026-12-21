@@ -202,9 +202,6 @@ namespace render
 	// `histogram` is the counting scratch (resized here, kept by the caller so a frame allocates nothing once warm; FrameScratch::m_SortHistogram).
 	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram);
 
-	// Same with a histogram of its own (one allocation per call): for tests and tools.
-	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch);
-
 	// Replaces the stream; items must be sorted by key so adjacent instances can be grouped.
 	void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream);
 

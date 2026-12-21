@@ -32,7 +32,7 @@ Key features:
 - Build-time reflection from `META_STRUCT`, `META_ENUM`, `META_PROPERTY` and `.meta` tables.
 - HLSL structs for GPU data: `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one include.
 - Layout checks: the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
-- Speed: 2.6 ms warm and 18.8 ms cold over 64 input files, and about 175 to 182 ms warm for 2000 synthetic headers, measured in process ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
+- Speed, measured in process on one machine: 2.6 ms warm and 18.8 ms cold over the 64 files of the repository on 2026-11-01, and about 175 to 182 ms warm for 2000 synthetic headers on 2026-12-18 ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
 
 By hand, for example to check that generated files are up to date:
 
@@ -76,7 +76,7 @@ python -I Tools/Toolchains.py build-tools                                       
 ## codeformat: the formatter
 
 A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
-Its settings are the YAML file `.codeformat` at the repository root ([Style/Setup.md](Style/Setup.md) lists what each key does).
+Its settings are the YAML file `.codeformat` at the repository root ([the style options](CodeFormat/README.md#style-options-of-this-repository) list what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 
 Key features: layout passes on top of `clang-format`, settings in `.codeformat`, a `--server` mode and a [VS Code extension](#the-vs-code-extension).
@@ -96,7 +96,8 @@ Differences fail the check by default; `--no-enforce-format` reports them as war
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
 The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`, and a copy in [Tools/bin](#toolsbin-the-built-tools); neither is on `PATH`, so call it by path or add the folder to `PATH`.
 `codeformat --server` keeps one process alive for editors.
-Read: [CodeFormat/Formatter.md](CodeFormat/Formatter.md) and [Style/Setup.md](Style/Setup.md).
+The folder [Tools/Style](../Tools/Style) holds the coding standard and formatter fixtures.
+Read: [CodeFormat/Formatter.md](CodeFormat/Formatter.md) and [the style options](CodeFormat/README.md#style-options-of-this-repository).
 
 ## The VS Code extension
 
@@ -110,7 +111,7 @@ The extension makes no edits to an excluded file, unless a `.clang-format` of it
 
 ### 1. Format on save with codeformat-cpp.vsix
 
-1. Get `codeformat-cpp.vsix`: download it from the GitHub Release of the repository, or build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
+1. Get `codeformat-cpp.vsix`: build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
 2. Install it: `code --install-extension codeformat-cpp.vsix`, then reload VS Code.
 3. Build `codeformat` once (`python -IB Tools/Format.py --all --check` does it) and put `Tools/CodeFormat/Formatter/build/msvc/Release` on `PATH`, or set `codeformat.codeformatPath`; `clang-format` must be on `PATH` or set in `codeformat.clangFormatPath`.
 4. `.vscode/settings.json` already sets `"editor.defaultFormatter": "codeformat.codeformat-cpp"` and `"editor.formatOnSave": true` for `[cpp]` and `[c]`, so saving any first-party file formats it automatically while leaving `ThirdParty/` untouched.
@@ -214,14 +215,14 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [Deps.py](../Tools/Deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `deps.tsv` |
 | [CompileShaders.py](../Tools/CompileShaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
 | [Android.py](../Tools/Android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#7-android)) |
-| [OHOS.py](../Tools/OHOS.py) | `run` and `app` on an OpenHarmony emulator, with `--abi arm64-v8a` or `x86_64` |
+| [OHOS.py](../Tools/OHOS.py) | `run` and `app` on an OpenHarmony x86_64 emulator (`--abi x86_64`; `arm64-v8a` is accepted for a build folder of that ABI, but no arm64 build has run) |
 | [GenCompileCommands.py](../Tools/GenCompileCommands.py) | writes `compile_commands.json` at the repository root for clangd, from a preset or an existing build |
 | [RunEditor.py](../Tools/RunEditor.py) | fetches missing submodules, configures if needed and builds the editor (`--preset msvc\|clang-cl\|window` on Windows, `--release`), and starts it with `--run`; the `msvc: build`, `msvc: build (release)` and `clang-cl: build` VS Code tasks call it |
 | [IncludeOrder.py](../Tools/IncludeOrder.py) | the include rule: `--dry-run` (default), `--check`, `--apply`, `--selftest` |
 | [TestMatrix.py](../Tools/TestMatrix.py) | builds and tests the tree for each row of [matrix.tsv](../Tools/matrix.tsv) (`list`, `run NAME`, `all`, `--dry-run`) |
 | [EncodeTour.py](../Tools/EncodeTour.py) | encodes numbered tour or self-test PNG files to a video with `ffmpeg` ([WRITING_TOURS.md](WRITING_TOURS.md#recording-a-tour)) |
 | [WSLCrashDumps.py](../Tools/WSLCrashDumps.py) | judges the crash dumps WSL writes while a Linux test step runs; used by `Check.py` |
-| [PackageRelease.py](../Tools/PackageRelease.py) | builds and packs the release archives ([CI.md](CI.md#release-archives)) |
+| [PackageRelease.py](../Tools/PackageRelease.py) | builds and packs the release archives ([TESTING.md](TESTING.md#release-archives)) |
 | [Format.py](../Tools/Format.py) | formats or checks files with `clang-format` then `codeformat` (`--file`, `--staged`, `--all`, `--check`) |
 | [SceneScreenshots.py](../Tools/SceneScreenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |
 | [Sanitize.py](../Tools/Sanitize.py) | the AddressSanitizer, UBSan and ThreadSanitizer builds on the stress and fuzz tests |
@@ -230,7 +231,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [CheckIntegration.py](../Tools/CheckIntegration.py) | no code bypasses the job system, the reflection registry or the other shared systems ([rules](../Tools/IntegrationRules)) |
 | [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py) | every `m_Name` in a header comment exists in the code |
 | [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
-| [CheckDocLinks.py](../Tools/CheckDocLinks.py) | the links of the learning guides resolve and still name the code they point at |
+| [CheckDocLinks.py](../Tools/CheckDocLinks.py) | every link of the Markdown files under `Docs/` and of `README.md` resolves (file, `#L` lines, heading) and a link on a code name still finds it; the `// Guide:` comments name existing guides |
 | [CheckElfAlignment.py](../Tools/CheckElfAlignment.py) | every 64-bit native library of an Android build (an APK, a folder or single `.so` files) has segments aligned for 16 KB pages, and an uncompressed library in an APK starts at a multiple of 16384 bytes (`--selftest`; `Tools/Android.py` runs it on its APK, [Modules/Android.md](Modules/Android.md)) |
 | [CheckIncludeCaps.py](../Tools/CheckIncludeCaps.py) | no file of `Source/` has more `#include` lines than [include_caps.toml](../Tools/include_caps.toml) allows; a row above a file's real count is reported too, so the rows only shrink |
 | [CheckLintCaps.py](../Tools/CheckLintCaps.py) | no cap in [lint_rules.toml](../Tools/lint_rules.toml) is higher than at the merge base with `main` |
@@ -244,7 +245,64 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [vsdev.cmd](../Tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`Tools\vsdev.cmd cmake --preset msvc`) |
 
 Every lint script has `--selftest`; `check_layers`, `check_integration`, `check_reflected_types`, `check_lint_caps`, `check_notices`, `check_test_trailer`, `check_include_caps` and `check_natvis_coverage` also run in CTest as `prismlab_<script>`.
-[Tools/README.md](Tools/README.md) has more details on several of them.
+[Script details](#script-details) says more about several of them.
+
+### Script details
+
+More on the scripts whose one line in the table above is not enough.
+
+- `Check.py` ([TESTING.md](TESTING.md#the-check-script) has its flags and steps):
+  - The format check builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/build/msvc` (`build/gate-gcc` with GCC where there is no MSVC); `--clean-after` keeps that build.
+  - It reports free disk space:
+    one line at the start and one above the total, and a `disk:` line at the end of every compiler step log.
+    This is a report only; no step fails because of it.
+- `TestMemoryCap.py`:
+  runs one command inside a Windows Job Object that caps its commit: `python -I Tools/TestMemoryCap.py --limit-mb 1024 -- <command>`.
+  It is the CTest launcher on the Windows presets.
+- `Sanitize.py` (`sanitize.bat`): builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `Cmake/Sanitizers.cmake`) and runs `ctest -L stress` and `ctest -L fuzz`.
+  Tests are labelled with `engine_add_tests(... LABELS stress|fuzz)`.
+  No test is excluded; only the Windows AddressSanitizer preset (`msvc-asan`) has no fiber backend, so its `SUSPEND_FIBER` waits run as `HELP`; the Linux sanitizer presets run fibers.
+  It is slow and not part of `--compilers all`.
+- `TestMatrix.py` (`test_matrix.bat`) with `matrix.tsv`: the option matrix.
+  Each row of `matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, reflection batch size, job queues, job method variants, build type).
+  The script configures, builds and tests the tree again for it in `build/matrix/<name>`.
+  - `list` prints the rows, `run NAME` runs one, `all` runs every row, `--dry-run` prints the commands without running them, `--selftest` checks the script.
+  - A full matrix run takes long and uses the whole machine, so start it from your own build runner.
+  - A new combination is one more line in `matrix.tsv`; the header of the script has the exit codes.
+- `Toolchains.py`: finds the compilers and CMake presets that `Check.py` uses (`list`, `run <preset> -- <command>`, `host-metagen`, `selftest`).
+  After each MSVC-family configure, `Check.py` compares `CMAKE_LINKER`, `CMAKE_AR` and the compiler in `CMakeCache.txt` with the Visual Studio pinned in `build/vs-install.txt`.
+  A tool from another install deletes `build/<preset>` and configures once more, and the summary note shows the MSVC version used.
+- `OHOS.py`:
+  runs the renderer's capability report and golden checks on an OpenHarmony x86_64 emulator and pulls the images.
+- `CompileShaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
+  DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDXC`, `Source/Material/ShaderService.cpp`): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable, `$VULKAN_SDK/Bin`, then `PATH`.
+  A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`Check.py --require dxc` sets it).
+- `SceneScreenshots.py`:
+  runs the editor headless on every demo scene and checks the screenshots.
+- `IncludeOrder.py` (`include_order.bat`): the include rule `[header.incl.order]` of `Docs/Style/CodingStandard.h`.
+  It quotes project, third-party and `Tools/Common` headers and sorts every include run into six groups (own header, standard, other angled, third party, same folder, project).
+  - `--dry-run` prints what would change (the default), `--check` exits 1 when a file would change (a `Check.py` lint step), and `--apply` rewrites the files.
+  - `--selftest` checks the rules and that the `IncludeCategories` of `.clang-format` give the same groups.
+  - A quoted include that a same-named file next to the includer would shadow stays angled and is listed.
+  - The header of the script has the rules and exit codes.
+- `CheckDocLinks.py`:
+  checks the links of every Markdown file under `Docs/` and of `README.md` (files, `#L` lines, headings, code names), and the `// Guide:` comments that tie the guides in `Docs/Learn` to the code.
+  Pass Markdown paths to check other files.
+- `WindowWatch.py`:
+  a read-only watcher that logs every window that becomes visible, with its process and command line.
+  - Windows of processes that descend from the watching process (and the WSLg bridge after a descendant `wsl.exe`) count as culprits.
+    Ancestors (the terminal, the desktop app) and unrelated processes never do.
+  - `python -I Tools/WindowWatch.py -- <command>` watches while a command runs.
+  - `--selftest` checks the rules on a synthetic process table.
+  - It never sends input or touches a window.
+- `WSLCrashDumps.py`:
+  what `Check.py` uses to judge the dumps WSL writes to `%TEMP%/wsl-crashes` while a Linux test step or the sanitizer step runs.
+  A new dump of a program under that step's build folder fails the step, is reported with program, signal and size, and is deleted.
+  Files from before the step and files of other programs are kept.
+  `--selftest` checks this on synthetic files, without WSL.
+- `SymbolizeCrash.py`: turns a crash report from `engine::platform` into function names.
+  It reads the crash reports of Linux and Android (the OpenHarmony and HarmonyOS reports have the same format, but none has been produced on a device), and uses kept unstripped files matched by build id (`--symbols`, `--symbolizer`).
+  `--selftest` checks the parser.
 
 ## Writing your own tool
 

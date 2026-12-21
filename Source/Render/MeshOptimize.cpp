@@ -127,8 +127,11 @@ namespace
 				&stepError
 			);
 
-			if (kept < MIN_LOD_INDICES ||
-				static_cast<f32>(kept) > static_cast<f32>(current.size()) * LOD_MIN_REDUCTION)
+			const bool isTooSmall = kept < MIN_LOD_INDICES;
+			const f32 maxKeptCount = static_cast<f32>(current.size()) * LOD_MIN_REDUCTION;
+			const bool isReductionTooSmall = static_cast<f32>(kept) > maxKeptCount;
+
+			if (isTooSmall || isReductionTooSmall)
 			{
 				break; // the mesh cannot be reduced further within the error limit
 			}
@@ -160,7 +163,10 @@ namespace render
 		quality.m_VertexCount = static_cast<u32>(mesh.m_Vertices.size());
 		quality.m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
 
-		if (mesh.m_Indices.empty() || mesh.m_Vertices.empty())
+		const bool hasNoIndices = mesh.m_Indices.empty();
+		const bool hasNoVertices = mesh.m_Vertices.empty();
+
+		if (hasNoIndices || hasNoVertices)
 		{
 			return quality;
 		}
@@ -210,7 +216,9 @@ namespace render
 		render::MeshGeometry& mesh = primitive.m_Mesh;
 		const size_t vertexCount = mesh.m_Vertices.size();
 
-		if (mesh.m_Indices.size() < 3 || vertexCount == 0)
+		const size_t indexCount = mesh.m_Indices.size();
+
+		if (indexCount < 3 || vertexCount == 0)
 		{
 			return 0;
 		}
@@ -254,7 +262,9 @@ namespace render
 
 		ComputeBoundingSphere(mesh);
 
-		if (options.m_LodCount > 0 && !mesh.m_Vertices.empty())
+		const bool hasVerticesLeft = !mesh.m_Vertices.empty();
+
+		if (options.m_LodCount > 0 && hasVerticesLeft)
 		{
 			return BuildLods(primitive, options);
 		}

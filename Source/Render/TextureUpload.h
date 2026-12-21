@@ -1,7 +1,7 @@
 // Source/Render/TextureUpload.h
 // The GPU side of texture compression: the device probe -> TextureCodecSupport and the upload of a
 // CompressedTexture. The choice itself lives in ChooseTextureFormat (TextureCompression.h); this file only reports what
-// the device can sample, so the native Vulkan backend (later) fills the same struct and nothing else changes.
+// the device can sample, so each backend fills the same struct.
 
 #pragma once
 
@@ -10,7 +10,7 @@
 
 namespace render
 {
-	// What the device samples, from the probe in CreateDevice (SDL_GPUTextureSupportsFormat today).
+	// What the device samples, from the capability probe in CreateDevice.
 	TextureCodecSupport QueryTextureCodecSupport(const Capabilities& capabilities);
 
 	// How many of the top mip levels of a chain that starts at width x height to leave out so that the first one kept has no side

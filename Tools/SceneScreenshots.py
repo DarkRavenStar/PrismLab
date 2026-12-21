@@ -33,6 +33,9 @@ SCENES = ("pbr", "pbr_error", "material", "stress", "showcase", "empty")  # Edit
 SCREENSHOT_FOLDER_NAME = "screenshots"  # the folder the editor is told to write (shot below) and this script reads: one spelling, or a case-sensitive host fails every scene
 SCREENSHOT_DIR = ROOT / "build" / SCREENSHOT_FOLDER_NAME
 WINDOWS_PRESETS = toolchains.WINDOWS_PRESETS
+# A rendered scene has at least this many distinct colours in the sampled rows: the pictures in Docs/Screenshots have
+# 561 (128x128) to 39385, a cleared window with a speck or a lone panel has a handful.
+MIN_DISTINCT_COLOURS = 64
 
 
 def editor_screenshot_argument(name):
@@ -100,7 +103,7 @@ def decode_png_info(data):
                 return None
         if row % max(1, height // 40) == 0:
             values.update(tuple(scanline[index : index + channels]) for index in range(0, len(scanline), channels))
-            if len(values) > 1:
+            if len(values) >= MIN_DISTINCT_COLOURS:
                 break
         previous = scanline
     return width, height, len(values)
@@ -119,7 +122,11 @@ def selftest():
 
     flat = make_png([[(9, 9, 9)] * 4] * 4)
     varied = make_png([[(0, 0, 0), (255, 255, 255), (9, 9, 9), (1, 2, 3)]] * 4)
+    enough = make_png([[(shade, 0, 0) for shade in range(MIN_DISTINCT_COLOURS)]])
+    speck = make_png([[(9, 9, 9)] * 3 + [(10, 9, 9)]] * 4)
     expectations = (
+        ("a flat picture with a speck has too few colours", decode_png_info(speck)[2] < MIN_DISTINCT_COLOURS, True),
+        ("a picture at the threshold passes", decode_png_info(enough)[2], MIN_DISTINCT_COLOURS),
         ("a flat picture has one colour", decode_png_info(flat), (4, 4, 1)),
         ("a varied picture has more", decode_png_info(varied)[2] > 1, True),
         ("a truncated picture is no picture, not a traceback", [png_info_of(flat[:cut]) for cut in (60, len(flat) - 20)], [None, None]),
@@ -174,7 +181,7 @@ def main():
             result, size = "FAIL", ""
             if code == 0 and png.exists():
                 png_data = png_info(png)
-                if png_data and png_data[2] != 1:
+                if png_data and png_data[2] >= MIN_DISTINCT_COLOURS:
                     result, size = "PASS", f"{png_data[0]}x{png_data[1]}"
             failures += result == "FAIL"
             print(f"{preset:<12}{scene:<10}{result:<8}{size:<12}{seconds:>6.1f}  {png.relative_to(ROOT).as_posix()}")

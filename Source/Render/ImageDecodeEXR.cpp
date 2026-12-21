@@ -46,9 +46,10 @@ namespace
 		constexpr const char* NAMES[] = { "NONE", "RLE", "ZIPS", "ZIP", "PIZ",
 			"PXR24", "B44", "B44A", "DWAA", "DWAB" };
 
-		return compression >= 0 && compression < static_cast<i32>(std::size(NAMES))
-			? NAMES[compression]
-			: "unknown";
+		const i32 nameCount = static_cast<i32>(std::size(NAMES));
+		const bool isKnown = compression >= 0 && compression < nameCount;
+
+		return isKnown ? NAMES[compression] : "unknown";
 	}
 } // namespace
 
@@ -58,8 +59,14 @@ namespace render
 	{
 		EXRVersion version;
 
-		if (data == nullptr || size == 0 ||
-			ParseEXRVersionFromMemory(&version, data, static_cast<size_t>(size)) != TINYEXR_SUCCESS)
+		if (data == nullptr || size == 0)
+		{
+			return false;
+		}
+
+		const int versionResult = ParseEXRVersionFromMemory(&version, data, static_cast<size_t>(size));
+
+		if (versionResult != TINYEXR_SUCCESS)
 		{
 			return false;
 		}

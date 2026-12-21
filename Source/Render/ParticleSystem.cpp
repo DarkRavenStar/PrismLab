@@ -224,6 +224,7 @@ namespace render
 
 		GraphicsPipelineDesc pipeline;
 		pipeline.m_DebugName = "particles";
+		pipeline.m_DepthFormat = ChooseSceneDepthFormat(device.m_Capabilities);
 		pipeline.m_VertexShader = system.m_VertexShader;
 		pipeline.m_FragmentShader = system.m_FragmentShader;
 		pipeline.m_IsBackFaceCullingEnabled = false;
@@ -231,10 +232,16 @@ namespace render
 		system.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		CreateParticleBuffers(system, device, desc.m_Capacity);
 
-		const bool ok = !core::IsNullHandle(system.m_VertexShader) && !core::IsNullHandle(system.m_FragmentShader) &&
-			!core::IsNullHandle(system.m_Pipeline) && !core::IsNullHandle(system.m_Particles) &&
-			!core::IsNullHandle(system.m_LiveIndices) && !core::IsNullHandle(system.m_Counter) &&
-			!core::IsNullHandle(system.m_DrawArguments) && !core::IsNullHandle(system.m_QuadIndices);
+		const bool hasVertexShader = !core::IsNullHandle(system.m_VertexShader);
+		const bool hasFragmentShader = !core::IsNullHandle(system.m_FragmentShader);
+		const bool hasPipeline = !core::IsNullHandle(system.m_Pipeline);
+		const bool hasParticles = !core::IsNullHandle(system.m_Particles);
+		const bool hasLiveIndices = !core::IsNullHandle(system.m_LiveIndices);
+		const bool hasCounter = !core::IsNullHandle(system.m_Counter);
+		const bool hasDrawArguments = !core::IsNullHandle(system.m_DrawArguments);
+		const bool hasQuadIndices = !core::IsNullHandle(system.m_QuadIndices);
+		const bool ok = hasVertexShader && hasFragmentShader && hasPipeline && hasParticles && hasLiveIndices && hasCounter &&
+			hasDrawArguments && hasQuadIndices;
 
 		if (!ok)
 		{

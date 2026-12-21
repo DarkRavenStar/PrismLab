@@ -48,9 +48,22 @@ namespace metagen
 		// Attribute values written as a single string literal lose their quotes: `tooltip = "Scale"` stores `Scale`.
 		std::string AttributeValue(const std::string& value)
 		{
-			if (value.size() >= 2 && value.front() == '"' && value.back() == '"' && value.find('"', 1) == value.size() - 1)
+			const size_t length = value.size();
+			const bool isLongEnough = length >= 2;
+			const char firstCharacter = isLongEnough ? value.front() : '\0';
+			const char lastCharacter = isLongEnough ? value.back() : '\0';
+			const bool isQuoted = firstCharacter == '"' && lastCharacter == '"';
+
+			if (!isQuoted)
 			{
-				return value.substr(1, value.size() - 2);
+				return value;
+			}
+
+			const size_t secondQuote = value.find('"', 1);
+
+			if (secondQuote == length - 1)
+			{
+				return value.substr(1, length - 2);
 			}
 
 			return value;
@@ -339,7 +352,11 @@ namespace metagen
 
 				std::string defaultText = value.m_Default;
 
-				if (!(defaultText.size() >= 2 && defaultText.front() == '"'))
+				const bool isLongEnough = defaultText.size() >= 2;
+				const char firstCharacter = isLongEnough ? defaultText.front() : '\0';
+				const bool isQuoted = firstCharacter == '"';
+
+				if (!isQuoted)
 				{
 					defaultText = Quote(defaultText);
 				}
@@ -366,7 +383,11 @@ namespace metagen
 			out.push_back(ok ? character : '_');
 		}
 
-		if (out.empty() || (out[0] >= '0' && out[0] <= '9'))
+		const bool isEmpty = out.empty();
+		const char firstCharacter = isEmpty ? '\0' : out[0];
+		const bool isDigitFirst = firstCharacter >= '0' && firstCharacter <= '9';
+
+		if (isEmpty || isDigitFirst)
 		{
 			out.insert(out.begin(), '_');
 		}
@@ -546,7 +567,10 @@ namespace metagen
 		{
 			std::vector<std::string> ids;
 
-			if (model.m_Types.empty() && model.m_Records.empty())
+			const bool hasNoTypes = model.m_Types.empty();
+			const bool hasNoRecords = model.m_Records.empty();
+
+			if (hasNoTypes && hasNoRecords)
 			{
 				return ids;
 			}
@@ -578,7 +602,10 @@ namespace metagen
 		)
 		{
 			const std::string target = MakeIdentifier(options.m_Target);
-			const bool empty = ids.empty() && untypedRecords.empty() && typed.m_Registrations.empty();
+			const bool hasNoIds = ids.empty();
+			const bool hasNoUntypedRecords = untypedRecords.empty();
+			const bool hasNoRegistrations = typed.m_Registrations.empty();
+			const bool empty = hasNoIds && hasNoUntypedRecords && hasNoRegistrations;
 
 			const char* parameter =
 				empty

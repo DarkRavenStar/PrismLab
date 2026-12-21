@@ -9,7 +9,7 @@ See [JobSystem.h](../../Source/Jobs/JobSystem.h).
 
 ## Summary
 
-The defaults of `JobSystemDesc` are the first three rows.
+The defaults of `JobSystemDesc` are the rows marked default: Queue, Wake, ParallelFor and Wait (`HELP`).
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -36,7 +36,7 @@ It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against th
 - [JobsSweep.py](../../Source/Jobs/Bench/JobsSweep.py) runs every variant at 1, 2, 4, 8, 12, 16, 20, 24 and 28 threads.
 - Nothing else ran on the machine during the sweep.
 - 1 thread is inline mode (no workers), the same code for every variant, so it is run once and repeated in each column.
-- Source: `jobs_bench` (Source/Jobs/Bench/JobsBench.cpp) for the variant tables and the sections that name it, `engine_jobs_frame_bench` (Source/Jobs/Bench/JobsFrameBench.cpp) for the frame-shaped tables; these tables were added to this page in commit `c8e2b16c`.
+- Source: `jobs_bench` (Source/Jobs/Bench/JobsBench.cpp) for the variant tables and the sections that name it, `engine_jobs_frame_bench` (Source/Jobs/Bench/JobsFrameBench.cpp) for the frame-shaped tables.
   Sections whose test has no benchmark source in the tree say so and are Unverified.
 
 ### The tables
@@ -205,7 +205,7 @@ Unverified: the "earlier code" row ran a version that is no longer in the tree.
 
 From the tables above (`chaselev+futex+split+fiber` against `chaselev+futex+split`) and the fork-join table:
 
-- tiny-batch, ParallelFor and fan-out: level with `HELP` at every thread count.
+- tiny-batch and fan-out: level with `HELP` at every thread count; ParallelFor is within 30 % either way (10 to 19 ns per chunk, the noise of that test).
 - tiny and tiny-own: level from 4 threads up.
   At 2 threads they are 22 to 27 percent slower (96 and 97 against 78 and 76 ns per job).
 - fib(27): level up to 8 threads, 3 to 11 percent slower at 12 to 28 threads.
@@ -424,8 +424,8 @@ The table gives the wait-to-resume latency of the parents:
 | 28 | HELP | 208 | 2005 | 2160 |
 | 28 | SUSPEND_FIBER | 347 | 2000 | 2205 |
 
-- From 8 threads up, both wait kinds return from `Wait` about 2 ms after the children ended.
-  The median is 1.82 to 1.95 ms up to 24 threads, and the 99th percentile is 2.0 ms.
+- From 8 threads up the 99th percentile is about 2 ms for both wait kinds.
+  The median depends on the run: between 45 us and 1,946 us at 8 threads, 1.82 to 1.92 ms at 12 to 24 threads, and 0.2 to 1.8 ms at 28 threads (this table and a later run on 2026-12-21).
   The waiting thread has started one of the unrelated jobs before the children end.
 - With `HELP` that job runs on top of the parent's stack.
 - With `SUSPEND_FIBER` the parent's fiber is parked and resumes only on its own thread.
@@ -435,7 +435,7 @@ The table gives the wait-to-resume latency of the parents:
 - At 2 and 4 threads most parents find their children still in their own deque and run them themselves.
   The median is 0, because there is no unrelated job to pick up.
   At 4 threads more than 1 percent of the fiber waits still hit one: the 99th percentile is 1,982 against 0 us.
-- At 28 threads the median drops to 208 and 347 us, because idle threads outnumber the unrelated jobs.
+- At 28 threads the median of the table above dropped to 208 and 347 us, because idle threads outnumber the unrelated jobs; a later run (2026-12-21, same machine) measured 1,830 and 1,829 us there, so this drop was not repeated.
 
 ### The background lane against inversion
 
@@ -457,7 +457,7 @@ The waiter queues one 5 us job and then 64 jobs of 500 us on its own deque, and 
 Each cell runs 200 rounds.
 Times are us from submit to return, as a range over 3 process runs.
 Unverified: `engine_jobs_frame_bench` does not run this test, so the table cannot be reproduced from the tree.
-[README.md](README.md) gives a later recording of the frame bench (commit `dbf49e77`, 2026-12-05) with a background-lane median of 0 to 8 us; the 10 us at 28 threads here is outside that range, and neither run is repeated.
+[README.md](README.md) gives a later recording of the frame bench (2026-12-05) with a background-lane median of 0 to 8 us; the 10 us at 28 threads here is outside that range, and neither run is repeated.
 
 | Long jobs submitted through | p50 | p90 | p99 |
 |---|---|---|---|
@@ -468,7 +468,7 @@ Unverified: `engine_jobs_frame_bench` does not run this test, so the table canno
 
 `SubmitBackground`, the lane and `IsolationScope` add no work per job on the default path.
 They add only one comparison in `SubmitJob` and `Wait` and one bit test in `RunJob`.
-`jobs_bench` ran before (a46ead4) and after on the default variant, with process runs alternating, on 2026-11-10.
+`jobs_bench` ran before the background lane was added (2026-11-10) and after it on the default variant, with process runs alternating, on 2026-11-10.
 Each column has 5 runs, given as median and then range in brackets.
 
 | Test | 8 threads before | 8 threads after | 28 threads before | 28 threads after |

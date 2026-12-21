@@ -26,6 +26,7 @@ namespace editor
 		size_t m_LinkCount = 0; // links the document had when the case started (or after its own setup link)
 		size_t m_NodeFrameCount = 0; // frames (boxes drawn around nodes) the document had when the case started
 		size_t m_NodeCount = 0;
+		u32 m_SelectedCount = 0;
 		bool m_HasLinkDragStarted = false;
 		bool m_IsRoundTripEqual = false; // the scene saved as text and loaded back matched the original
 		// The context-menu cases: the node that was active before the case, which a Preview undo must restore.
@@ -46,17 +47,6 @@ namespace editor
 		// The selection cases: whether the start (or the step in between) was as intended, and a second node's position.
 		bool m_IsStartRight = false;
 		ui::Vec2 m_OtherPosition;
-		// The system clipboard before a copy, cut or paste case overwrote it; the case's check puts it back.
-		std::string m_SavedClipboard;
-	};
-
-	// What the "X deletes the selection" case hands to the "Ctrl+Z restores the deleted nodes" case that runs right after it.
-	// It is the one value that goes from a case to the next, so it has its own place: SelfTestCaseMemory is cleared before
-	// every case.
-	struct SelfTestDeleteChain
-	{
-		size_t m_NodeCountBeforeDelete = 0;
-		u32 m_SelectedCountBeforeDelete = 0;
 	};
 
 	// The scene the outliner tests share: Rig(Arm(Hand), Leg) and Prop. The handles are kept so the checks name nodes, not rows.
@@ -89,7 +79,8 @@ namespace editor
 		u32 m_FailedCount = 0;
 		bool m_IsDone = false;
 		SelfTestCaseMemory m_Case; // cleared before every case, so a case sees only what it wrote itself
-		SelfTestDeleteChain m_DeleteChain;
+		std::string m_SavedClipboard;
+		bool m_HasSavedClipboard = false;
 		SelfTestOutlinerNodes m_Outliner;
 		SelfTestHistoryRouting m_HistoryRouting;
 		WidgetProbe m_Probe; // the workspace fills it while the test runs
@@ -105,14 +96,16 @@ namespace editor
 	// The case about to run, or an empty name during warmup or after the test.
 	SelfTestFrameInfo GetSelfTestFrameInfo(const SelfTest& test);
 
+	// Restores the clipboard after a completed or interrupted run, before the ImGui context is destroyed.
+	void RestoreSelfTestClipboard(SelfTest& test);
+
 	// Queues this frame's input; call before ImGui::NewFrame.
 	void SelfTestBeforeFrame(SelfTest& test, Workspace& workspace);
 
 	// Checks the state after DrawWorkspace; advances to the next test when the current one is finished.
 	void SelfTestAfterFrame(SelfTest& test, Workspace& workspace);
 
-	// Whether DemoBeforeFrame knows the name. The demos, like the self test, address the nodes of the material scene by
-	// index: run them on no other scene.
+	// Whether DemoBeforeFrame knows the name. The demos find the material scene nodes by title.
 	bool IsDemoName(const char* demoName);
 
 	// Holds one interaction for a screenshot (`--demo link|box|hover|menu`): input for frame `frame`, called before ImGui::NewFrame.

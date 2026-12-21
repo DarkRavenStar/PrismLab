@@ -142,7 +142,8 @@ namespace ui
 		NodeGPU MakeReroute(const CanvasState& state, const GraphView& graph, u32 index)
 		{
 			const NodeRow& node = graph.m_Nodes[index];
-			const bool hasOutput = node.m_OutputCount > 0 && node.m_FirstSocket < graph.m_Sockets.size();
+			const std::size_t socketCount = graph.m_Sockets.size();
+			const bool hasOutput = node.m_OutputCount > 0 && node.m_FirstSocket < socketCount;
 			const SocketType type = hasOutput ? graph.m_Sockets[node.m_FirstSocket].m_Type : SocketType::FLOAT;
 			const bool isSelected = state.m_IsNodeSelected[index];
 			const Rect& rect = state.m_NodeLayouts[index].m_Rect;

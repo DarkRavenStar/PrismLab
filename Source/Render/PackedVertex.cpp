@@ -21,7 +21,9 @@ namespace
 		point[1] = 0.0f;
 		const f32 norm = std::fabs(direction.x) + std::fabs(direction.y) + std::fabs(direction.z);
 
-		if (!(norm > 0.0f) || !std::isfinite(norm))
+		const bool isNormFinite = std::isfinite(norm);
+
+		if (!(norm > 0.0f) || !isNormFinite)
 		{
 			return;
 		}
@@ -251,13 +253,15 @@ namespace render
 
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
-			for (const Vertex& vertex : primitive.m_Mesh.m_Vertices)
+			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
+
+			for (const Vertex& vertex : vertices)
 			{
 				worstError = std::max({ worstError, HalfError(vertex.m_Uv[0]), HalfError(vertex.m_Uv[1]) });
 			}
 
 			// PackModelVertices packs the second set only when it has two floats per vertex.
-			const bool hasSecondUv = primitive.m_SecondUv.size() == primitive.m_Mesh.m_Vertices.size() * MODEL_SECOND_UV_FLOATS;
+			const bool hasSecondUv = primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
 
 			if (!hasSecondUv)
 			{
@@ -280,7 +284,8 @@ namespace render
 
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
-			vertexCount += primitive.m_Mesh.m_Vertices.size();
+			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
+			vertexCount += vertices.size();
 		}
 
 		packed.m_Vertices.reserve(vertexCount);

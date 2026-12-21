@@ -152,9 +152,15 @@ namespace
 		const ui::NodeRow& node = view.m_Nodes[nodeIndex];
 		const u32 socketCount = CountNodeSockets(view, node);
 
-		if (before.m_Key != node.m_Key || before.m_Position != node.m_Position || before.m_Width != node.m_Width ||
-			before.m_Flags != (node.m_Flags & ~IGNORED_NODE_FLAGS) || before.m_OutputCount != node.m_OutputCount ||
-			before.m_InputCount != node.m_InputCount || before.m_Sockets.size() != socketCount)
+		const u32 currentFlags = node.m_Flags & ~IGNORED_NODE_FLAGS;
+		const std::size_t savedSocketCount = before.m_Sockets.size();
+		const bool isSameKey = before.m_Key == node.m_Key;
+		const bool isSamePlace = before.m_Position == node.m_Position && before.m_Width == node.m_Width;
+		const bool isSameFlags = before.m_Flags == currentFlags;
+		const bool isSameCounts = before.m_OutputCount == node.m_OutputCount && before.m_InputCount == node.m_InputCount;
+		const bool isSameSocketCount = savedSocketCount == socketCount;
+
+		if (!isSameKey || !isSamePlace || !isSameFlags || !isSameCounts || !isSameSocketCount)
 		{
 			return false;
 		}
@@ -213,8 +219,14 @@ namespace
 				[](const Entry& entry, u32 wanted) { return entry.m_Key < wanted; }
 			);
 
-			return found != m_Entries.end() && found->m_Key == key ? found->m_Index
-				: ui::INVALID_INDEX;
+			if (found == m_Entries.end())
+			{
+				return ui::INVALID_INDEX;
+			}
+
+			const bool isKeyFound = found->m_Key == key;
+
+			return isKeyFound ? found->m_Index : ui::INVALID_INDEX;
 		}
 	};
 
@@ -229,7 +241,14 @@ namespace
 	{
 		if (key == 0)
 		{
-			const bool isInPlace = nodeIndex < before.m_Nodes.size() && before.m_Nodes[nodeIndex].m_Key == 0;
+			const std::size_t beforeNodeCount = before.m_Nodes.size();
+
+			if (nodeIndex >= beforeNodeCount)
+			{
+				return nullptr;
+			}
+
+			const bool isInPlace = before.m_Nodes[nodeIndex].m_Key == 0;
 
 			return isInPlace ? &before.m_Nodes[nodeIndex] : nullptr;
 		}
@@ -270,6 +289,66 @@ namespace
 		u32 m_Index = 0;
 	};
 
+	// The first still free entry at or after `position` (path-compressed), or beforeEntries.size() when none is left.
+	u32 FindFreeEntry(std::vector<u32>& nextFree, u32 position)
+	{
+		u32 root = position;
+
+		while (nextFree[root] != root)
+		{
+			root = nextFree[root];
+		}
+
+		while (nextFree[position] != root)
+		{
+			const u32 following = nextFree[position];
+			nextFree[position] = root;
+			position = following;
+		}
+
+		return root;
+	}
+
+	// Takes the first free entry from `firstPosition` on that has `hash` and holds a frame identical to `frame`; returns the
+	// index of that frame of `before`, or ui::INVALID_INDEX when there is none (a hash collision is not the same frame).
+	u32 TakeIdenticalFrame(
+		const editor::NavigationSnapshot& before,
+		const std::vector<FramesEntry>& beforeEntries,
+		std::vector<u32>& nextFree,
+		u32 firstPosition,
+		u64 hash,
+		const ui::FrameRow& frame
+	)
+	{
+		const std::size_t entryCount = beforeEntries.size();
+		u32 position = FindFreeEntry(nextFree, firstPosition);
+
+		for (;;)
+		{
+			if (position >= entryCount)
+			{
+				return ui::INVALID_INDEX;
+			}
+
+			if (beforeEntries[position].m_Hash != hash)
+			{
+				return ui::INVALID_INDEX;
+			}
+
+			const u32 beforeIndex = beforeEntries[position].m_Index;
+			const bool isSameFrame = IsSameFrame(before.m_Frames[beforeIndex], frame);
+
+			if (isSameFrame)
+			{
+				nextFree[position] = position + 1; // taken
+
+				return beforeIndex;
+			}
+
+			position = FindFreeEntry(nextFree, position + 1); // a hash collision, not the same frame
+		}
+	}
+
 	// Pairs every frame of `after` with the first still unpaired identical frame of `before` (ui::INVALID_INDEX = none).
 	// Frames are bucketed by hash, so the pairing is linear instead of every frame against every other.
 	std::vector<u32> MatchFrames(const editor::NavigationSnapshot& before, const ui::GraphView& after)
@@ -304,25 +383,6 @@ namespace
 			nextFree[position] = position;
 		}
 
-		const auto findFree = [&nextFree](u32 position)
-		{
-			u32 root = position;
-
-			while (nextFree[root] != root)
-			{
-				root = nextFree[root];
-			}
-
-			while (nextFree[position] != root)
-			{
-				const u32 following = nextFree[position];
-				nextFree[position] = root;
-				position = following;
-			}
-
-			return root;
-		};
-
 		for (u32 frameIndex = 0; frameIndex < after.m_Frames.size(); ++frameIndex)
 		{
 			const u64 hash = HashFrame(after.m_Frames[frameIndex]);
@@ -334,21 +394,9 @@ namespace
 				[](const FramesEntry& entry, u64 wanted) { return entry.m_Hash < wanted; }
 			);
 
-			u32 position = findFree(static_cast<u32>(lowerBound - beforeEntries.begin()));
-
-			while (position < beforeEntries.size() && beforeEntries[position].m_Hash == hash)
-			{
-				const u32 beforeIndex = beforeEntries[position].m_Index;
-
-				if (IsSameFrame(before.m_Frames[beforeIndex], after.m_Frames[frameIndex]))
-				{
-					nextFree[position] = position + 1; // taken
-					matches[frameIndex] = beforeIndex;
-					break;
-				}
-
-				position = findFree(position + 1); // a hash collision, not the same frame
-			}
+			const u32 firstPosition = static_cast<u32>(lowerBound - beforeEntries.begin());
+			const ui::FrameRow& frame = after.m_Frames[frameIndex];
+			matches[frameIndex] = TakeIdenticalFrame(before, beforeEntries, nextFree, firstPosition, hash, frame);
 		}
 
 		return matches;
@@ -400,7 +448,13 @@ namespace editor
 			const NavigationNodeSnapshot* const oldNode =
 				FindNodeBefore(before, keyIndex, after.m_Nodes[nodeIndex].m_Key, nodeIndex);
 
-			const bool isChanged = !oldNode || !IsSameNode(*oldNode, after, connections, nodeIndex);
+			bool isChanged = oldNode == nullptr;
+
+			if (!isChanged)
+			{
+				isChanged = !IsSameNode(*oldNode, after, connections, nodeIndex);
+			}
+
 			canvas.m_IsNodeSelected.Set(nodeIndex, isChanged);
 			hasChangedRows = hasChangedRows || isChanged;
 		}

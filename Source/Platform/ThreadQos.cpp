@@ -10,7 +10,7 @@
 #include "Platform/PlatformContext.h"
 
 #if PLATFORM_IS_WINDOWS
-#include <string>
+#include <memory>
 #include <vector>
 
 #include <windows.h>
@@ -186,8 +186,14 @@ namespace
 				}
 			);
 
-			if (!cpuSetIds.empty() &&
-				!SetThreadSelectedCpuSets(thread, cpuSetIds.data(), static_cast<ULONG>(cpuSetIds.size())))
+			if (cpuSetIds.empty())
+			{
+				return result;
+			}
+
+			const bool isApplied = SetThreadSelectedCpuSets(thread, cpuSetIds.data(), static_cast<ULONG>(cpuSetIds.size()));
+
+			if (!isApplied)
 			{
 				result = platform::PlatformStatus::PERMISSION_DENIED;
 			}
@@ -210,7 +216,9 @@ namespace
 			}
 		);
 
-		if (!didQuery || scores.empty())
+		const bool isEmpty = scores.empty();
+
+		if (!didQuery || isEmpty)
 		{
 			return platform::PlatformStatus::NOT_SUPPORTED;
 		}
@@ -290,6 +298,23 @@ namespace
 	}
 
 #if !PLATFORM_IS_HARMONY
+	// The CPU set holding every core whose bit is set in `coreMask`.
+	cpu_set_t MakeCoreSet(u64 coreMask)
+	{
+		cpu_set_t set;
+		CPU_ZERO(&set);
+
+		for (u32 core = 0; core < MAX_MASKED_CORES; ++core)
+		{
+			if ((coreMask & GetCoreBit(core)) != 0)
+			{
+				CPU_SET(core, &set);
+			}
+		}
+
+		return set;
+	}
+
 	platform::PlatformStatus ApplyRoleLinuxKernel(
 		const platform::PlatformContext& context,
 		const platform::ThreadRolePolicy& policy
@@ -305,24 +330,17 @@ namespace
 
 		const u64 coreMask = GetRoleCoreMask(context, policy);
 
-		if (coreMask != 0)
+		if (coreMask == 0)
 		{
-			cpu_set_t set;
-			CPU_ZERO(&set);
+			return result;
+		}
 
-			for (u32 core = 0; core < MAX_MASKED_CORES; ++core)
-			{
-				if ((coreMask & GetCoreBit(core)) != 0)
-				{
-					CPU_SET(core, &set);
-				}
-			}
+		const cpu_set_t set = MakeCoreSet(coreMask);
 
-			// pid 0 = the calling thread on Linux and Android.
-			if (sched_setaffinity(0, sizeof(set), &set) != 0)
-			{
-				result = platform::PlatformStatus::PERMISSION_DENIED;
-			}
+		// pid 0 = the calling thread on Linux and Android.
+		if (sched_setaffinity(0, sizeof(set), &set) != 0)
+		{
+			result = platform::PlatformStatus::PERMISSION_DENIED;
 		}
 
 		return result;
@@ -529,9 +547,19 @@ namespace platform
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		std::wstring wideName(static_cast<size_t>(neededLength), L'\0');
+		// A name that fits is converted on the stack: a job thread names itself, and the job system takes no memory from
+		// the global heap. Only a longer name, which is cut below, needs a buffer of its own.
+		wchar_t shortName[THREAD_NAME_CAPACITY];
+		std::unique_ptr<wchar_t[]> longName;
+		wchar_t* wideName = shortName;
 
-		if (MultiByteToWideChar(CP_UTF8, 0, name, -1, wideName.data(), neededLength) == 0)
+		if (neededLength > THREAD_NAME_CAPACITY)
+		{
+			longName = std::make_unique<wchar_t[]>(static_cast<size_t>(neededLength));
+			wideName = longName.get();
+		}
+
+		if (MultiByteToWideChar(CP_UTF8, 0, name, -1, wideName, neededLength) == 0)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
@@ -549,10 +577,11 @@ namespace platform
 			}
 		}
 
-		wideName.resize(keptLength);
-		return SUCCEEDED(setThreadDescription(GetCurrentThread(), wideName.c_str()))
+		wideName[keptLength] = L'\0';
+
+		return SUCCEEDED(setThreadDescription(GetCurrentThread(), wideName))
 			? PlatformStatus::OK
-																					 : PlatformStatus::UNAVAILABLE;
+			: PlatformStatus::UNAVAILABLE;
 #elif PLATFORM_HAS_LINUX_KERNEL
 		return prctl(PR_SET_NAME, name, 0, 0, 0) == 0 ? PlatformStatus::OK
 			: PlatformStatus::INVALID_ARGUMENT;
@@ -597,10 +626,15 @@ namespace platform
 
 		u32 slot = registered;
 
-		while (slot < HINT_THREAD_CAPACITY &&
-			!context.m_HintThreadCount.compare_exchange_weak(slot, slot + 1))
+		// compare_exchange_weak reloads `slot` on failure; loop until the claim succeeds or the table is full.
+		while (slot < HINT_THREAD_CAPACITY)
 		{
-			// compare_exchange_weak reloads `slot` on failure; loop until the claim succeeds or the table is full.
+			const bool isClaimed = context.m_HintThreadCount.compare_exchange_weak(slot, slot + 1);
+
+			if (isClaimed)
+			{
+				break;
+			}
 		}
 
 		if (slot >= HINT_THREAD_CAPACITY)

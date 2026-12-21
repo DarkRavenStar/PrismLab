@@ -136,7 +136,7 @@ namespace
 		};
 	}
 
-	static void AddInputNodeTypes(std::vector<editor::NodeType>& nodeTypes)
+	void AddInputNodeTypes(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		nodeTypes.push_back(
@@ -219,7 +219,7 @@ namespace
 		});
 	}
 
-	static void AddTextureNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
+	void AddTextureNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		nodeTypes.push_back(
@@ -277,7 +277,7 @@ namespace
 		});
 	}
 
-	static void AddTextureNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
+	void AddTextureNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		nodeTypes.push_back(
@@ -374,7 +374,7 @@ namespace
 		});
 	}
 
-	static void AddColorNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
+	void AddColorNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		nodeTypes.push_back(
@@ -439,7 +439,7 @@ namespace
 		});
 	}
 
-	static void AddColorNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
+	void AddColorNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
 	{
 		nodeTypes.push_back(
 		{
@@ -482,7 +482,7 @@ namespace
 		});
 	}
 
-	static void AddVectorNodeTypes(std::vector<editor::NodeType>& nodeTypes)
+	void AddVectorNodeTypes(std::vector<editor::NodeType>& nodeTypes)
 	{
 		nodeTypes.push_back(
 		{
@@ -582,7 +582,7 @@ namespace
 		});
 	}
 
-	static void AddShaderNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
+	void AddShaderNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		nodeTypes.push_back(
@@ -661,7 +661,7 @@ namespace
 		});
 	}
 
-	static void AddShaderNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
+	void AddShaderNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		nodeTypes.push_back(
@@ -717,7 +717,7 @@ namespace
 		});
 	}
 
-	static void AddUtilityNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
+	void AddUtilityNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
 	{
 		nodeTypes.push_back(
 		{
@@ -777,7 +777,7 @@ namespace
 		});
 	}
 
-	static void AddUtilityNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
+	void AddUtilityNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
 	{
 		nodeTypes.push_back(
 		{
@@ -835,7 +835,7 @@ namespace
 		});
 	}
 
-	static void AddOutputNodeTypes(std::vector<editor::NodeType>& nodeTypes)
+	void AddOutputNodeTypes(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		nodeTypes.push_back(
@@ -913,7 +913,27 @@ namespace
 	{
 		return static_cast<char>(std::tolower(static_cast<u8>(c)));
 	}
-}  // namespace
+
+	// How many leading characters of `text` match the start of `needle` ignoring case, at most `needleLength`; the text may end
+	// first.
+	std::size_t CountMatchingIgnoreCase(const char* text, const char* needle, std::size_t needleLength)
+	{
+		std::size_t matched = 0;
+
+		for (; matched < needleLength && text[matched] != '\0'; ++matched)
+		{
+			const char textChar = ToLower(text[matched]);
+			const char needleChar = ToLower(needle[matched]);
+
+			if (textChar != needleChar)
+			{
+				break;
+			}
+		}
+
+		return matched;
+	}
+} // namespace
 
 namespace editor
 {
@@ -928,14 +948,9 @@ namespace editor
 
 		for (const char* start = haystack; *start; ++start)
 		{
-			std::size_t i = 0;
+			const std::size_t matchedLength = CountMatchingIgnoreCase(start, needle, needleLength);
 
-			while (i < needleLength && start[i] && ToLower(start[i]) == ToLower(needle[i]))
-			{
-				++i;
-			}
-
-			if (i == needleLength)
+			if (matchedLength == needleLength)
 			{
 				return true;
 			}
@@ -1020,13 +1035,18 @@ namespace editor
 			return false;
 		}
 
-		if (from == to || (isNumeric(from) && isNumeric(to)) || (isVectorLike(from) && isVectorLike(to)))
+		const bool isFromNumeric = isNumeric(from);
+		const bool isToNumeric = isNumeric(to);
+		const bool isFromVectorLike = isVectorLike(from);
+		const bool isToVectorLike = isVectorLike(to);
+
+		if (from == to || (isFromNumeric && isToNumeric) || (isFromVectorLike && isToVectorLike))
 		{
 			return true;
 		}
 
-    // A scalar broadcasts to a vector or colour; a texture sampler yields a colour.
-		return (isNumeric(from) && isVectorLike(to)) || (from == ui::SocketType::TEXTURE && isVectorLike(to));
+		// A scalar broadcasts to a vector or colour; a texture sampler yields a colour.
+		return (isFromNumeric && isToVectorLike) || (from == ui::SocketType::TEXTURE && isToVectorLike);
 	}
 
 	std::span<const u8> MockSocketCompatibilityTable()
@@ -1072,4 +1092,4 @@ namespace editor
 
 		return matchesDescription;
 	}
-}  // namespace editor
+} // namespace editor

@@ -217,7 +217,7 @@ namespace editor
 	(
 		VulkanUIHost& host,
 		VulkanPanelTexture& slot,
-		const render::Device& device,
+		render::Device& device,
 		render::TextureHandle handle
 	);
 

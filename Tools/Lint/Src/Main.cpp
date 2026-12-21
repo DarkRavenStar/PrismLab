@@ -150,8 +150,15 @@ namespace
 		{
 			arguments.m_Run.m_HasFileFilter = true;
 
-			while (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--"))
+			while (i + 1 < argc)
 			{
+				const bool isOption = std::string_view(argv[i + 1]).starts_with("--");
+
+				if (isOption)
+				{
+					break;
+				}
+
 				arguments.m_Run.m_Files.emplace_back(argv[++i]);
 			}
 
@@ -307,8 +314,10 @@ namespace
 		std::string names;
 		std::string stage;
 
-		if (!ReadCommand(git + "diff --cached --name-only --diff-filter=ACM --no-renames -z", names) ||
-			!ReadCommand(git + "ls-files --stage -z", stage))
+		const bool isDiffRead = ReadCommand(git + "diff --cached --name-only --diff-filter=ACM --no-renames -z", names);
+		const bool isStageRead = isDiffRead ? ReadCommand(git + "ls-files --stage -z", stage) : false;
+
+		if (!isDiffRead || !isStageRead)
 		{
 			error = "git diff --cached / ls-files --stage failed in " + root.string();
 
@@ -325,8 +334,17 @@ namespace
 			const std::size_t number = entry.rfind(' ', tab);
 
 			// a submodule (gitlink) entry names a commit, not a text: nothing to lint
-			if (tab != std::string::npos && blob != std::string::npos && number > blob &&
-				entry.substr(number + 1, tab - number - 1) == "0" && !entry.starts_with(GITLINK_MODE))
+			const bool hasSeparators = tab != std::string::npos && blob != std::string::npos && number > blob;
+
+			if (!hasSeparators)
+			{
+				continue;
+			}
+
+			const bool isStageZero = entry.substr(number + 1, tab - number - 1) == "0";
+			const bool isGitlink = entry.starts_with(GITLINK_MODE);
+
+			if (isStageZero && !isGitlink)
 			{
 				blobs[entry.substr(tab + 1)] = entry.substr(blob + 1, number - blob - 1);
 			}
@@ -398,10 +416,15 @@ namespace
 			return false;
 		}
 
-		if (arguments.m_IsStaged &&
-			!ReadStagedFiles(arguments.m_Root, arguments.m_Run.m_Files, arguments.m_Run.m_Contents, error))
+		if (arguments.m_IsStaged)
 		{
-			return false;
+			const bool areStagedFilesRead =
+				ReadStagedFiles(arguments.m_Root, arguments.m_Run.m_Files, arguments.m_Run.m_Contents, error);
+
+			if (!areStagedFilesRead)
+			{
+				return false;
+			}
 		}
 
 		if (arguments.m_IsChanged && arguments.m_Run.m_UpdateBaseline)

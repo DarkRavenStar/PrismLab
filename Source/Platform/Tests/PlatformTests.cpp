@@ -6,8 +6,10 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <new>
 #include <string>
 #include <thread>
 #include <vector>
@@ -180,7 +182,61 @@ namespace
 		return text;
 	}
 #endif // !PLATFORM_IS_MOBILE
+
+// A sanitizer runtime owns operator new and delete (ThreadSanitizer does not link a replacement).
+#if defined(__cpp_exceptions) && !defined(PRISMLAB_SANITIZE_BUILD)
+	// Non-zero during the out-of-memory asset test so operator new throws std::bad_alloc deterministically.
+	std::atomic<std::size_t> g_FailAllocationMinimumBytes{ 0 };
+
+	struct ScopedAllocationFailure
+	{
+		explicit ScopedAllocationFailure(std::size_t minimumBytes)
+		{
+			g_FailAllocationMinimumBytes.store(minimumBytes, std::memory_order_release);
+		}
+
+		~ScopedAllocationFailure()
+		{
+			g_FailAllocationMinimumBytes.store(0, std::memory_order_release);
+		}
+
+		ScopedAllocationFailure(const ScopedAllocationFailure&) = delete;
+		ScopedAllocationFailure& operator=(const ScopedAllocationFailure&) = delete;
+	};
+#endif
 } // namespace
+
+#if defined(__cpp_exceptions) && !defined(PRISMLAB_SANITIZE_BUILD)
+void* operator new(std::size_t size)
+{
+	const std::size_t minimumBytes = g_FailAllocationMinimumBytes.load(std::memory_order_acquire);
+
+	if (minimumBytes != 0 && size >= minimumBytes)
+	{
+		throw std::bad_alloc();
+	}
+
+	const std::size_t allocationSize = size == 0 ? 1 : size;
+	void* pointer = std::malloc(allocationSize);
+
+	if (pointer == nullptr)
+	{
+		throw std::bad_alloc();
+	}
+
+	return pointer;
+}
+
+void operator delete(void* pointer) noexcept
+{
+	std::free(pointer);
+}
+
+void operator delete(void* pointer, std::size_t) noexcept
+{
+	std::free(pointer);
+}
+#endif
 
 TEST_CASE("asset paths: accepted and rejected forms")
 {
@@ -216,6 +272,16 @@ TEST_CASE("asset paths: accepted and rejected forms")
 	separated.pop_back();
 	CHECK(platform::IsValidAssetPath(separated.c_str()));
 	CHECK_FALSE(platform::IsValidAssetPath((separated + "/a").c_str()));
+}
+
+TEST_CASE("asset paths: Windows device names are refused")
+{
+	CHECK_FALSE(platform::IsValidAssetPath("fonts/NUL"));
+	CHECK_FALSE(platform::IsValidAssetPath("con.txt"));
+	CHECK_FALSE(platform::IsValidAssetPath("a/Com1.bin"));
+	CHECK_FALSE(platform::IsValidAssetPath("lpt9"));
+	CHECK(platform::IsValidAssetPath("console.txt"));
+	CHECK(platform::IsValidAssetPath("nul2"));
 }
 
 TEST_CASE("asset paths: join adds exactly one separator and checks the capacity")
@@ -633,6 +699,57 @@ TEST_CASE("assets (desktop): open, read ranges, size, missing file, bad path")
 	CHECK(bytes.empty());
 	platform::DestroyPlatformContext(context);
 }
+
+#if PLATFORM_IS_WINDOWS
+TEST_CASE("assets (Windows): a path that is not valid UTF-8 returns INVALID_ARGUMENT, not NOT_FOUND")
+{
+	TempFolder folder("platform_tests_windows_assets");
+	platform::PlatformContext context;
+	platform::PlatformDesc desc;
+	const std::string root = folder.m_Path.generic_string();
+	desc.m_AssetRootDirectory = root.c_str();
+	REQUIRE(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::OK);
+
+	platform::Asset asset;
+	CHECK(platform::OpenAsset(context, "\xC3", asset) == platform::PlatformStatus::INVALID_ARGUMENT);
+	platform::DestroyPlatformContext(context);
+}
+#endif
+
+#if defined(__cpp_exceptions) && !defined(PRISMLAB_SANITIZE_BUILD)
+TEST_CASE("ReadWholeAsset reports OUT_OF_MEMORY and closes the asset when the allocation fails")
+{
+	TempFolder folder("platform_tests_read_whole_asset_oom");
+	constexpr u32 ASSET_BYTES = 4096; // Large enough to isolate the resize allocation from tiny helper allocations.
+	const std::string text = MakePatternText(ASSET_BYTES);
+	const std::string filePath = folder.Write("data/oom.bin", text);
+
+	platform::PlatformContext context;
+	platform::PlatformDesc desc;
+	const std::string root = folder.m_Path.generic_string();
+	desc.m_AssetRootDirectory = root.c_str();
+	REQUIRE(platform::CreatePlatformContext(desc, context) == platform::PlatformStatus::OK);
+
+	std::vector<u8> bytes = { 1, 2, 3 };
+	platform::PlatformStatus status = platform::PlatformStatus::OK;
+
+	{
+		const ScopedAllocationFailure failAllocations(ASSET_BYTES);
+		status = platform::ReadWholeAsset(context, "data/oom.bin", bytes);
+	}
+
+	CHECK(status == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(bytes.empty());
+
+	// Removing the file fails with a sharing violation on Windows if the file handle was leaked.
+	std::error_code removeError;
+	const bool removed = std::filesystem::remove(filePath, removeError);
+	CHECK(removed);
+	CHECK_FALSE(removeError);
+
+	platform::DestroyPlatformContext(context);
+}
+#endif
 
 TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit reads zero, release")
 {

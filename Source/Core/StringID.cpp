@@ -22,7 +22,9 @@ namespace
 	{
 		const u64 needed = text.size() + 1;
 
-		if (table.m_Chunks.empty() || table.m_ChunkUsed + needed > table.m_ChunkCapacity)
+		const bool hasChunk = !table.m_Chunks.empty();
+
+		if (!hasChunk || table.m_ChunkUsed + needed > table.m_ChunkCapacity)
 		{
 			const u64 capacity = std::max<u64>(core::STRING_TABLE_CHUNK_BYTES, needed);
 			// left unfilled: every byte read was written
@@ -115,7 +117,9 @@ namespace core
 
 	std::string_view GetStringIDText(const StringTable& table, StringID id)
 	{
-		if (id.m_Value == 0 || id.m_Value > table.m_Texts.size())
+		const u64 textCount = table.m_Texts.size();
+
+		if (id.m_Value == 0 || id.m_Value > textCount)
 		{
 			return std::string_view(""); // a C string too, like every interned text
 		}

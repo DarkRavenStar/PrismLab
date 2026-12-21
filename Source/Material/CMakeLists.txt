@@ -29,15 +29,17 @@ if(PRISMLAB_ENABLE_GLSLANG)
     target_compile_definitions(prismlab_material PRIVATE PRISMLAB_HAS_GLSLANG)
 endif()
 
-# MaterialX 1.39.5 (Apache-2.0, ThirdParty/materialx; Docs/THIRD_PARTY_NOTICES.md): MaterialXCore and MaterialXFormat with the
+# MaterialX (Apache-2.0, ThirdParty/materialx; Docs/THIRD_PARTY_NOTICES.md): MaterialXCore and MaterialXFormat with the
 # pugixml it carries, read and write .mtlx files. Third-party code, compiled without our warning flags, as a static
 # library (MATERIALX_BUILD_SHARED_LIBS stays undefined, so its export macros are empty). Generated.h is configured here
-# the way the upstream CMakeLists does it (version and the versioned namespace MaterialX_v1_39_5).
+# the way the upstream CMakeLists does it (version and the versioned namespace).
 # The library reports errors by throwing; only MaterialXDocument.cpp calls it, and catches everything (MaterialXDocument.h).
 set(PRISMLAB_MATERIALX_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/materialx/source)
-set(MATERIALX_MAJOR_VERSION 1)
-set(MATERIALX_MINOR_VERSION 39)
-set(MATERIALX_BUILD_VERSION 5)
+include(${CMAKE_SOURCE_DIR}/Cmake/MaterialXVersion.cmake)
+string(REPLACE "." ";" PRISMLAB_MATERIALX_VERSION_PARTS "${PRISMLAB_MATERIALX_VERSION}")
+list(GET PRISMLAB_MATERIALX_VERSION_PARTS 0 MATERIALX_MAJOR_VERSION)
+list(GET PRISMLAB_MATERIALX_VERSION_PARTS 1 MATERIALX_MINOR_VERSION)
+list(GET PRISMLAB_MATERIALX_VERSION_PARTS 2 MATERIALX_BUILD_VERSION)
 set(MATERIALX_NAMESPACE "MaterialX_v${MATERIALX_MAJOR_VERSION}_${MATERIALX_MINOR_VERSION}_${MATERIALX_BUILD_VERSION}")
 configure_file(${PRISMLAB_MATERIALX_DIR}/MaterialXCore/Generated.h.in ${CMAKE_CURRENT_BINARY_DIR}/materialx/MaterialXCore/Generated.h)
 file(GLOB PRISMLAB_MATERIALX_SOURCES CONFIGURE_DEPENDS
@@ -86,6 +88,10 @@ metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES Nodes
 if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp Tests/InterpretPacketTests.cpp LIBS prismlab::material engine::core_study)
     target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
+    if(PRISMLAB_ENABLE_GLSLANG)
+        # The glslang checkout in use (ThirdParty, or PRISMLAB_DEP_GLSLANG_DIR).
+        target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_GLSLANG_DIRECTORY="${GLSLANG_DIR}")
+    endif()
     set_tests_properties(prismlab_material_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED
     if(PRISMLAB_REQUIRE_DXC)  # the option of Source/Render: the DXC tests then fail instead of skipping
         target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_REQUIRE_DXC)

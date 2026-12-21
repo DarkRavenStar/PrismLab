@@ -93,10 +93,21 @@ namespace codeformat
 			}
 
 			const u32 offset = tokens.m_Offsets[at];
-			const bool joinsBefore =
-				at > 0 && PunctuationAt(source, tokens, at - 1) == c && tokens.m_Offsets[at - 1] + 1 == offset;
-			const bool joinsAfter =
-				at + 1 < tokens.Count() && PunctuationAt(source, tokens, at + 1) == c && tokens.m_Offsets[at + 1] == offset + 1;
+			const u32 tokenCount = tokens.Count();
+			bool joinsBefore = false;
+			bool joinsAfter = false;
+
+			if (at > 0)
+			{
+				const char previousPunctuation = PunctuationAt(source, tokens, at - 1);
+				joinsBefore = previousPunctuation == c && tokens.m_Offsets[at - 1] + 1 == offset;
+			}
+
+			if (at + 1 < tokenCount)
+			{
+				const char nextPunctuation = PunctuationAt(source, tokens, at + 1);
+				joinsAfter = nextPunctuation == c && tokens.m_Offsets[at + 1] == offset + 1;
+			}
 
 			return !joinsBefore && !joinsAfter;
 		}
@@ -137,13 +148,39 @@ namespace codeformat
 			return at;
 		}
 
+		// `last`, moved back past comment tokens, but never before `open`.
+		u32 SkipCommentsBackward(const TokenTable& tokens, u32 last, u32 open)
+		{
+			while (last > open)
+			{
+				const bool isComment = IsCommentType(tokens.m_Types[last]);
+
+				if (!isComment)
+				{
+					break;
+				}
+
+				--last;
+			}
+
+			return last;
+		}
+
 		// The first token after `at` that is not a comment, or the token count when there is none.
 		u32 NextCode(const TokenTable& tokens, u32 at)
 		{
 			u32 n = at + 1;
+			const u32 tokenCount = tokens.Count();
 
-			while (n < tokens.Count() && IsCommentType(tokens.m_Types[n]))
+			while (n < tokenCount)
 			{
+				const bool isComment = IsCommentType(tokens.m_Types[n]);
+
+				if (!isComment)
+				{
+					break;
+				}
+
 				++n;
 			}
 
@@ -205,14 +242,19 @@ namespace codeformat
 		bool OpensCaptureList(const SourceText& source, const TokenTable& tokens, u32 bracket, u32 prev, char before)
 		{
 			const u32 afterBracket = NextCode(tokens, bracket);
-			const bool isAttribute =
-				before == '[' ||
-				(afterBracket < tokens.Count() &&
-					PunctuationAt(source, tokens, afterBracket) == '[');
+			const u32 tokenCount = tokens.Count();
+			bool isAttribute = before == '[';
+			bool afterOperatorWord = false;
 
-			const bool afterOperatorWord =
-				tokens.m_Types[prev] == TokenType::IDENTIFIER &&
-				IsOperatorWord(WordAt(source, tokens, prev));
+			if (!isAttribute && afterBracket < tokenCount)
+			{
+				isAttribute = PunctuationAt(source, tokens, afterBracket) == '[';
+			}
+
+			if (tokens.m_Types[prev] == TokenType::IDENTIFIER)
+			{
+				afterOperatorWord = IsOperatorWord(WordAt(source, tokens, prev));
+			}
 
 			return ((before != '\0' && before != ')' && before != ']') || afterOperatorWord) &&
 				!isAttribute;
@@ -234,11 +276,28 @@ namespace codeformat
 		{
 			u32 specifierStart = prev;
 
-			while (tokens.m_Types[specifierStart] == TokenType::IDENTIFIER &&
-				   IsLambdaSpecifier(WordAt(source, tokens, specifierStart)) &&
-				   PreviousCode(tokens, specifierStart) != specifierStart)
+			for (;;)
 			{
-				specifierStart = PreviousCode(tokens, specifierStart);
+				if (tokens.m_Types[specifierStart] != TokenType::IDENTIFIER)
+				{
+					break;
+				}
+
+				const bool isSpecifier = IsLambdaSpecifier(WordAt(source, tokens, specifierStart));
+
+				if (!isSpecifier)
+				{
+					break;
+				}
+
+				const u32 previousStart = PreviousCode(tokens, specifierStart);
+
+				if (previousStart == specifierStart)
+				{
+					break;
+				}
+
+				specifierStart = previousStart;
 			}
 
 			const bool afterSpecifiers = specifierStart != prev &&
@@ -256,9 +315,11 @@ namespace codeformat
 			const u32 firstColon = PreviousCode(tokens, colon);
 			const u32 scope = PreviousCode(tokens, firstColon);
 
-			if (colon == nameStart || firstColon == colon || scope == firstColon ||
-				PunctuationAt(source, tokens, colon) != ':' || PunctuationAt(source, tokens, firstColon) != ':' ||
-				tokens.m_Types[scope] != TokenType::IDENTIFIER)
+			const char colonPunctuation = PunctuationAt(source, tokens, colon);
+			const char firstColonPunctuation = PunctuationAt(source, tokens, firstColon);
+
+			if (colon == nameStart || firstColon == colon || scope == firstColon || colonPunctuation != ':' ||
+				firstColonPunctuation != ':' || tokens.m_Types[scope] != TokenType::IDENTIFIER)
 			{
 				return nameStart;
 			}
@@ -280,8 +341,11 @@ namespace codeformat
 			const u32 globalColon = PreviousCode(tokens, nameStart);
 			const u32 globalFirst = PreviousCode(tokens, globalColon);
 
-			if (globalColon != nameStart && globalFirst != globalColon && PunctuationAt(source, tokens, globalColon) == ':' &&
-				PunctuationAt(source, tokens, globalFirst) == ':')
+			const char globalColonPunctuation = PunctuationAt(source, tokens, globalColon);
+			const char globalFirstPunctuation = PunctuationAt(source, tokens, globalFirst);
+
+			if (globalColon != nameStart && globalFirst != globalColon && globalColonPunctuation == ':' &&
+				globalFirstPunctuation == ':')
 			{
 				nameStart = globalFirst;
 			}
@@ -306,16 +370,38 @@ namespace codeformat
 				? WordAt(source, tokens, prev)
 				: std::string_view{};
 
-			if (!IsAdjacentWordBrace(tokens, brace) || IsStatementKeyword(word) || IsNonCallKeyword(word))
+			const bool isAdjacentWord = IsAdjacentWordBrace(tokens, brace);
+
+			if (!isAdjacentWord)
+			{
+				return false;
+			}
+
+			const bool isStatementWord = IsStatementKeyword(word);
+
+			if (isStatementWord)
+			{
+				return false;
+			}
+
+			const bool isNonCallWord = IsNonCallKeyword(word);
+
+			if (isNonCallWord)
 			{
 				return false;
 			}
 
 			const u32 afterOpen = NextCode(tokens, brace);
-			const bool isEmptyBlock = afterOpen < tokens.Count() &&
-				PunctuationAt(source, tokens, afterOpen) == '}';
+			const u32 tokenCount = tokens.Count();
 
-			if (!isEmptyBlock)
+			if (afterOpen >= tokenCount)
+			{
+				return true;
+			}
+
+			const char afterOpenPunctuation = PunctuationAt(source, tokens, afterOpen);
+
+			if (afterOpenPunctuation != '}')
 			{
 				return true;
 			}
@@ -342,9 +428,14 @@ namespace codeformat
 		{
 			const bool isLambdaBody = IsLambdaBodyBrace(source, tokens, prev, before, scan);
 
-			if (!isLambdaBody && !IsNestedListBrace(source, tokens, brace, prev, before))
+			if (!isLambdaBody)
 			{
-				return false;
+				const bool isNestedList = IsNestedListBrace(source, tokens, brace, prev, before);
+
+				if (!isNestedList)
+				{
+					return false;
+				}
 			}
 
 			scan.m_BraceIsLambda.push_back(isLambdaBody);
@@ -394,9 +485,14 @@ namespace codeformat
 					continue;
 				}
 
-				if (!hasContent &&
-					(p == '{' ||
-						(type == TokenType::IDENTIFIER && IsStatementKeyword(WordAt(source, tokens, b)))))
+				bool isBlockedStart = !hasContent && p == '{';
+
+				if (!hasContent && !isBlockedStart && type == TokenType::IDENTIFIER)
+				{
+					isBlockedStart = IsStatementKeyword(WordAt(source, tokens, b));
+				}
+
+				if (isBlockedStart)
 				{
 					return false; // `ATTR{ {} }`, `ATTR{ if (x) {} }`
 				}
@@ -404,12 +500,14 @@ namespace codeformat
 				hasContent = true;
 				const u32 prev = PreviousCode(tokens, b);
 				const char before = PunctuationAt(source, tokens, prev);
+				const bool hasOpenBracket = !scan.m_BracketIsCapture.empty();
+				const bool hasOpenParen = !scan.m_ParenIsLambdaParams.empty();
 
 				if (p == '[')
 				{
 					scan.m_BracketIsCapture.push_back(OpensCaptureList(source, tokens, b, prev, before));
 				}
-				else if (p == ']' && !scan.m_BracketIsCapture.empty())
+				else if (p == ']' && hasOpenBracket)
 				{
 					scan.m_LambdaCaptureClose = scan.m_BracketIsCapture.back() ? b : scan.m_LambdaCaptureClose;
 					scan.m_BracketIsCapture.pop_back();
@@ -418,7 +516,7 @@ namespace codeformat
 				{
 					scan.m_ParenIsLambdaParams.push_back(prev == scan.m_LambdaCaptureClose);
 				}
-				else if (p == ')' && !scan.m_ParenIsLambdaParams.empty())
+				else if (p == ')' && hasOpenParen)
 				{
 					scan.m_LambdaParamsClose = scan.m_ParenIsLambdaParams.back() ? b : scan.m_LambdaParamsClose;
 					scan.m_ParenIsLambdaParams.pop_back();
@@ -428,7 +526,14 @@ namespace codeformat
 					return false; // a statement outside any lambda: a body
 				}
 
-				if (p == '{' && !AcceptInnerBrace(source, tokens, b, prev, before, scan))
+				if (p != '{')
+				{
+					continue;
+				}
+
+				const bool isAccepted = AcceptInnerBrace(source, tokens, b, prev, before, scan);
+
+				if (!isAccepted)
 				{
 					return false;
 				}
@@ -478,9 +583,16 @@ namespace codeformat
 			{
 				const char p0 = PunctuationAt(source, tokens, t);
 				// `::`
-				const bool isScope = p0 == ':' && !IsLonePunctuation(source, tokens, t, ':');
+				bool isScope = false;
 
-				if (tokens.m_Types[t] == TokenType::IDENTIFIER || IsCommentType(tokens.m_Types[t]) || isScope)
+				if (p0 == ':')
+				{
+					isScope = !IsLonePunctuation(source, tokens, t, ':');
+				}
+
+				const bool isComment = IsCommentType(tokens.m_Types[t]);
+
+				if (tokens.m_Types[t] == TokenType::IDENTIFIER || isComment || isScope)
 				{
 					++t;
 				}
@@ -502,16 +614,22 @@ namespace codeformat
 		TailKind ClassifyRefQualifiedTail(const SourceText& source, const TokenTable& tokens, u32 next)
 		{
 			u32 last = next;
+			const u32 tokenCount = tokens.Count();
 
-			if (last + 1 < tokens.Count() && PunctuationAt(source, tokens, last + 1) == '&' &&
-				tokens.m_Offsets[last + 1] == tokens.m_Offsets[last] + 1)
+			if (last + 1 < tokenCount)
 			{
-				++last;
+				const char followingPunctuation = PunctuationAt(source, tokens, last + 1);
+				const bool isJoined = tokens.m_Offsets[last + 1] == tokens.m_Offsets[last] + 1;
+
+				if (followingPunctuation == '&' && isJoined)
+				{
+					++last;
+				}
 			}
 
 			const u32 after = NextCode(tokens, last);
 
-			if (after >= tokens.Count())
+			if (after >= tokenCount)
 			{
 				return TailKind::OTHER;
 			}
@@ -537,7 +655,14 @@ namespace codeformat
 			// initializer list) and stays OTHER.
 			const u32 t = SkipAttributeMacros(source, tokens, after);
 
-			if (t >= tokens.Count() || PunctuationAt(source, tokens, t) != '{')
+			if (t >= tokenCount)
+			{
+				return TailKind::OTHER;
+			}
+
+			const char bracePunctuation = PunctuationAt(source, tokens, t);
+
+			if (bracePunctuation != '{')
 			{
 				return TailKind::OTHER;
 			}
@@ -557,14 +682,21 @@ namespace codeformat
 		TailKind ClassifyPunctuationTail(const SourceText& source, const TokenTable& tokens, u32 next)
 		{
 			const char c = PunctuationAt(source, tokens, next);
+			const u32 tokenCount = tokens.Count();
 
 			if (c == '{' || c == ':')
 			{
 				return TailKind::BODY;
 			}
 
-			if (c == '=' &&
-				!(next + 1 < tokens.Count() && PunctuationAt(source, tokens, next + 1) == '='))
+			bool isEqualsPair = false;
+
+			if (c == '=' && next + 1 < tokenCount)
+			{
+				isEqualsPair = PunctuationAt(source, tokens, next + 1) == '=';
+			}
+
+			if (c == '=' && !isEqualsPair)
 			{
 				return IsBodylessInitializer(source, tokens, next + 1) ? TailKind::BODYLESS
 					: TailKind::BODY;
@@ -579,8 +711,9 @@ namespace codeformat
 		{
 			u32 depth = 0;
 			u32 angles = 0;
+			const u32 tokenCount = tokens.Count();
 
-			for (u32 t = next; t < tokens.Count(); ++t)
+			for (u32 t = next; t < tokenCount; ++t)
 			{
 				if (tokens.m_Types[t] != TokenType::PUNCTUATION)
 				{
@@ -607,11 +740,18 @@ namespace codeformat
 					continue;
 				}
 
+				bool isAngleClose = false;
+
+				if (c == '>' && angles > 0)
+				{
+					isAngleClose = PunctuationAt(source, tokens, t - 1) != '-';
+				}
+
 				if (c == '<' && t > 0 && tokens.m_Types[t - 1] == TokenType::IDENTIFIER)
 				{
 					++angles; // a template argument list: its commas belong to it
 				}
-				else if (c == '>' && angles > 0 && PunctuationAt(source, tokens, t - 1) != '-')
+				else if (isAngleClose)
 				{
 					--angles;
 				}
@@ -646,13 +786,21 @@ namespace codeformat
 					return TailKind::BODY; // constructor initializer list
 				}
 
-				if (IsLonePunctuation(source, tokens, t, '=') && t + 1 < tokens.Count() &&
-					PunctuationAt(source, tokens, t - 1) != '<' && PunctuationAt(source, tokens, t - 1) != '>' &&
-					PunctuationAt(source, tokens, t - 1) != '!')
+				const bool isLoneEquals = IsLonePunctuation(source, tokens, t, '=');
+
+				if (!isLoneEquals || t + 1 >= tokenCount)
 				{
-					return IsBodylessInitializer(source, tokens, t + 1) ? TailKind::BODYLESS
-						: TailKind::BODY;
+					continue;
 				}
+
+				const char previousPunctuation = PunctuationAt(source, tokens, t - 1);
+
+				if (previousPunctuation == '<' || previousPunctuation == '>' || previousPunctuation == '!')
+				{
+					continue;
+				}
+
+				return IsBodylessInitializer(source, tokens, t + 1) ? TailKind::BODYLESS : TailKind::BODY;
 			}
 
 			return TailKind::OTHER;
@@ -665,19 +813,26 @@ namespace codeformat
 		TailKind ClassifyTail(const SourceText& source, const TokenTable& tokens, u32 close)
 		{
 			const u32 next = NextCode(tokens, close);
+			const u32 tokenCount = tokens.Count();
 
-			if (next >= tokens.Count())
+			if (next >= tokenCount)
 			{
 				return TailKind::OTHER;
 			}
 
-			if (PunctuationAt(source, tokens, next) == '&')
+			const char nextPunctuation = PunctuationAt(source, tokens, next);
+
+			if (nextPunctuation == '&')
 			{
 				return ClassifyRefQualifiedTail(source, tokens, next);
 			}
 
-			const bool isArrow = PunctuationAt(source, tokens, next) == '-' && next + 1 < tokens.Count() &&
-				PunctuationAt(source, tokens, next + 1) == '>';
+			bool isArrow = false;
+
+			if (nextPunctuation == '-' && next + 1 < tokenCount)
+			{
+				isArrow = PunctuationAt(source, tokens, next + 1) == '>';
+			}
 
 			if (tokens.m_Types[next] != TokenType::IDENTIFIER && !isArrow)
 			{
@@ -704,9 +859,9 @@ namespace codeformat
 			}
 
 			std::size_t end = begin;
+			const std::size_t textSize = source.m_Text.size();
 
-			while (end < source.m_Text.size() &&
-				(source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
+			while (end < textSize && (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
 			{
 				++end;
 			}
@@ -774,15 +929,33 @@ namespace codeformat
 		{
 			u32 qualifierStart = name;
 
-			while (qualifierStart >= 2 &&
-				PunctuationAt(source, tokens, qualifierStart - 1) == ':' &&
-				   PunctuationAt(source, tokens, qualifierStart - 2) == ':')
+			for (;;)
 			{
+				if (qualifierStart < 2)
+				{
+					break;
+				}
+
+				const char firstColon = PunctuationAt(source, tokens, qualifierStart - 1);
+				const char secondColon = PunctuationAt(source, tokens, qualifierStart - 2);
+
+				if (firstColon != ':' || secondColon != ':')
+				{
+					break;
+				}
+
 				qualifierStart -= 2;
 
-				if (qualifierStart > 0 &&
-					tokens.m_Types[qualifierStart - 1] == TokenType::IDENTIFIER &&
-					!IsNonCallKeyword(WordAt(source, tokens, qualifierStart - 1)))
+				const bool hasQualifierWord = qualifierStart > 0 && tokens.m_Types[qualifierStart - 1] == TokenType::IDENTIFIER;
+
+				if (!hasQualifierWord)
+				{
+					continue;
+				}
+
+				const bool isNonCallWord = IsNonCallKeyword(WordAt(source, tokens, qualifierStart - 1));
+
+				if (!isNonCallWord)
 				{
 					--qualifierStart;
 				}
@@ -795,8 +968,15 @@ namespace codeformat
 
 			u32 beforeQualifier = qualifierStart;
 
-			while (beforeQualifier > 0 && IsCommentType(tokens.m_Types[beforeQualifier - 1]))
+			while (beforeQualifier > 0)
 			{
+				const bool isComment = IsCommentType(tokens.m_Types[beforeQualifier - 1]);
+
+				if (!isComment)
+				{
+					break;
+				}
+
 				--beforeQualifier;
 			}
 
@@ -832,7 +1012,9 @@ namespace codeformat
 				}
 				else if (c == ':')
 				{
-					if (token > 0 && PunctuationAt(source, tokens, token - 1) == ':')
+					const char previousPunctuation = token > 0 ? PunctuationAt(source, tokens, token - 1) : '\0';
+
+					if (previousPunctuation == ':')
 					{
 						--token; // `::` is part of a qualified type
 						++typeTokens;
@@ -862,22 +1044,45 @@ namespace codeformat
 		bool IsDeclaration(const SourceText& source, const TokenTable& tokens, u32 open, u32 close)
 		{
 			// only `);` and the bodyless tails (`) const;`, `= 0;`, `-> T;`) end a declaration
-			if (NextCode(tokens, close) >= tokens.Count() ||
-				ClassifyTail(source, tokens, close) != TailKind::BODYLESS)
+			const u32 afterClose = NextCode(tokens, close);
+			const u32 tokenCount = tokens.Count();
+
+			if (afterClose >= tokenCount)
+			{
+				return false;
+			}
+
+			const TailKind tail = ClassifyTail(source, tokens, close);
+
+			if (tail != TailKind::BODYLESS)
 			{
 				return false;
 			}
 
 			const u32 name = open - 1;
 
-			if (tokens.m_Types[name] != TokenType::IDENTIFIER ||
-				IsQualifiedCallStart(source, tokens, name))
+			if (tokens.m_Types[name] != TokenType::IDENTIFIER)
 			{
 				return false;
 			}
 
-			return CountTypeTokensBefore(source, tokens, name) > 0 &&
-				!HasMultiLineParameter(source, tokens, open, close);
+			const bool isQualifiedCall = IsQualifiedCallStart(source, tokens, name);
+
+			if (isQualifiedCall)
+			{
+				return false;
+			}
+
+			const u32 typeTokenCount = CountTypeTokensBefore(source, tokens, name);
+
+			if (typeTokenCount == 0)
+			{
+				return false;
+			}
+
+			const bool hasMultiLineParameter = HasMultiLineParameter(source, tokens, open, close);
+
+			return !hasMultiLineParameter;
 		}
 	} // namespace
 
@@ -894,6 +1099,7 @@ namespace codeformat
 			for (; j < close && angle > 0; ++j)
 			{
 				const char d = PunctuationAt(source, tokens, j);
+				const char previousPunctuation = PunctuationAt(source, tokens, j - 1);
 
 				if (d == '(' || d == '[' || d == '{')
 				{
@@ -907,7 +1113,7 @@ namespace codeformat
 				{
 					++angle;
 				}
-				else if (bracket == 0 && d == '>' && PunctuationAt(source, tokens, j - 1) != '-')
+				else if (bracket == 0 && d == '>' && previousPunctuation != '-')
 				{
 					--angle;
 				}
@@ -983,18 +1189,31 @@ namespace codeformat
 		u32 first = open;
 
 		// Back to the start of the statement on this line: an earlier statement (`a = 1; Call(`) or a comment before it is not measured.
-		while (first > 0 && tokens.m_EndLines[first - 1] == tokens.m_Lines[open] && !IsCommentType(tokens.m_Types[first - 1]) &&
-			   PunctuationAt(source, tokens, first - 1) != ';' && PunctuationAt(source, tokens, first - 1) != '{' &&
-			   PunctuationAt(source, tokens, first - 1) != '}')
+		while (first > 0 && tokens.m_EndLines[first - 1] == tokens.m_Lines[open])
 		{
+			const bool isComment = IsCommentType(tokens.m_Types[first - 1]);
+			const char previousPunctuation = PunctuationAt(source, tokens, first - 1);
+
+			if (isComment || previousPunctuation == ';' || previousPunctuation == '{' || previousPunctuation == '}')
+			{
+				break;
+			}
+
 			--first;
 		}
 
 		u32 last = close;
+		const u32 tokenCount = tokens.Count();
 
-		while (last + 1 < tokens.Count() && tokens.m_Lines[last + 1] == tokens.m_EndLines[close] &&
-			   !IsCommentType(tokens.m_Types[last + 1]))
+		while (last + 1 < tokenCount && tokens.m_Lines[last + 1] == tokens.m_EndLines[close])
 		{
+			const bool isComment = IsCommentType(tokens.m_Types[last + 1]);
+
+			if (isComment)
+			{
+				break;
+			}
+
 			++last;
 		}
 
@@ -1002,8 +1221,10 @@ namespace codeformat
 
 		for (u32 i = first; i <= last; ++i)
 		{
-			if (tokens.m_Lines[i] != tokens.m_EndLines[i] ||
-				(i > open && i < close && IsCommentType(tokens.m_Types[i])))
+			const bool isComment = IsCommentType(tokens.m_Types[i]);
+			const bool isInnerComment = i > open && i < close && isComment;
+
+			if (tokens.m_Lines[i] != tokens.m_EndLines[i] || isInnerComment)
 			{
 				return false;
 			}
@@ -1039,6 +1260,46 @@ namespace codeformat
 		return columns <= options.m_ColumnLimit;
 	}
 
+	// R7: true when the list from `open` to `close` is short (under ParenOwnLineMinArguments items), or the author broke it
+	// although it fits the column limit joined: it keeps its layout. False when the minimum is 0.
+	static bool KeepsListLayout(
+		const SourceText& source,
+		const TokenTable& tokens,
+		u32 open,
+		u32 close,
+		const FormatOptions& options
+	)
+	{
+		if (options.m_ParenOwnLineMinArguments == 0)
+		{
+			return false;
+		}
+
+		const u32 itemCount = CountTopLevelItems(source, tokens, open, close);
+
+		if (itemCount < options.m_ParenOwnLineMinArguments)
+		{
+			return true;
+		}
+
+		return FitsJoined(source, tokens, open, close, options);
+	}
+
+	// Is the token before the `(` at `open` a name that can be called (not `if`, `while` ...)
+	// or the `>` of a template argument list?
+	static bool IsAfterCallName(const SourceText& source, const TokenTable& tokens, u32 open)
+	{
+		const char previousPunctuation = PunctuationAt(source, tokens, open - 1);
+		bool isCallName = false;
+
+		if (tokens.m_Types[open - 1] == TokenType::IDENTIFIER)
+		{
+			isCallName = !IsNonCallKeyword(WordAt(source, tokens, open - 1));
+		}
+
+		return isCallName || previousPunctuation == '>';
+	}
+
 	// R7, aligned layout: `Name(first,` / aligned arguments / `last);` with the first argument on the `(` line. When the list has at
 	// least ParenOwnLineMinArguments arguments, each on one line, no comments, and the call is not a definition or (in Calls mode) a
 	// declaration, it becomes `Name` / `(` / one argument per line one indent in / `)` followed by what came after the `)`.
@@ -1051,17 +1312,30 @@ namespace codeformat
 		EditTable& edits
 	)
 	{
-		if (IsDefinitionTail(source, tokens, close) ||
-			(options.m_ParenOwnLineMode == ParenOwnLineMode::CALLS &&
-				IsDeclaration(source, tokens, open, close)))
+		const bool isDefinition = IsDefinitionTail(source, tokens, close);
+		bool isCallDeclaration = false;
+
+		if (!isDefinition && options.m_ParenOwnLineMode == ParenOwnLineMode::CALLS)
+		{
+			isCallDeclaration = IsDeclaration(source, tokens, open, close);
+		}
+
+		if (isDefinition || isCallDeclaration)
 		{
 			return;
 		}
 
 		std::vector<u32> commas;
+		const u32 itemCount = CountTopLevelItems(source, tokens, open, close, &commas);
 
-		if (CountTopLevelItems(source, tokens, open, close, &commas) < options.m_ParenOwnLineMinArguments ||
-			FitsJoined(source, tokens, open, close, options))
+		if (itemCount < options.m_ParenOwnLineMinArguments)
+		{
+			return;
+		}
+
+		const bool fitsJoined = FitsJoined(source, tokens, open, close, options);
+
+		if (fitsJoined)
 		{
 			return;
 		}
@@ -1074,8 +1348,9 @@ namespace codeformat
 		{
 			for (u32 token = argumentFirst; token < end; ++token)
 			{
-				if (IsCommentType(tokens.m_Types[token]) ||
-					tokens.m_Types[token] == TokenType::PREPROCESSOR)
+				const bool isComment = IsCommentType(tokens.m_Types[token]);
+
+				if (isComment || tokens.m_Types[token] == TokenType::PREPROCESSOR)
 				{
 					return;
 				}
@@ -1152,10 +1427,7 @@ namespace codeformat
 				continue;
 			}
 
-			const bool isAfterName =
-				(tokens.m_Types[i - 1] == TokenType::IDENTIFIER &&
-					!IsNonCallKeyword(WordAt(source, tokens, i - 1))) ||
-				PunctuationAt(source, tokens, i - 1) == '>';
+			const bool isAfterName = IsAfterCallName(source, tokens, i);
 
 			if (!isAfterName || tokens.m_EndLines[i - 1] != tokens.m_Lines[i])
 			{
@@ -1180,25 +1452,41 @@ namespace codeformat
 				continue; // '(' not last on its line, or ')' not first on its line
 			}
 
-			const bool isMetaMacro =
-				tokens.m_Types[i - 1] == TokenType::IDENTIFIER &&
-				WordAt(source, tokens, i - 1).starts_with("META_");
+			bool isMetaMacro = false;
 
-			if (!isMetaMacro && IsDefinitionTail(source, tokens, close))
+			if (tokens.m_Types[i - 1] == TokenType::IDENTIFIER)
+			{
+				isMetaMacro = WordAt(source, tokens, i - 1).starts_with("META_");
+			}
+
+			bool isDefinitionTail = false;
+
+			if (!isMetaMacro)
+			{
+				isDefinitionTail = IsDefinitionTail(source, tokens, close);
+			}
+
+			if (isDefinitionTail)
 			{
 				continue;
 			}
 
-			if (options.m_ParenOwnLineMinArguments > 0 &&
-				(CountTopLevelItems(source, tokens, i, close) < options.m_ParenOwnLineMinArguments ||
-				 FitsJoined(source, tokens, i, close, options)))
+			const bool keepsLayout = KeepsListLayout(source, tokens, i, close, options);
+
+			if (keepsLayout)
 			{
 				// a short list, or one the author broke that fits the column limit, keeps its layout
 				continue;
 			}
 
-			if (options.m_ParenOwnLineMode == ParenOwnLineMode::CALLS &&
-				IsDeclaration(source, tokens, i, close))
+			bool isCallDeclaration = false;
+
+			if (options.m_ParenOwnLineMode == ParenOwnLineMode::CALLS)
+			{
+				isCallDeclaration = IsDeclaration(source, tokens, i, close);
+			}
+
+			if (isCallDeclaration)
 			{
 				continue;
 			}
@@ -1240,12 +1528,7 @@ namespace codeformat
 				continue; // not a list, or '}' not first on its line
 			}
 
-			u32 last = close - 1;
-
-			while (last > open && IsCommentType(tokens.m_Types[last]))
-			{
-				--last;
-			}
+			const u32 last = SkipCommentsBackward(tokens, close - 1, open);
 
 			if (last <= open)
 			{

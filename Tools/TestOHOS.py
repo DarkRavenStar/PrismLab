@@ -23,6 +23,29 @@ def touch(path, text=""):
     path.write_text(text, encoding="utf-8")
 
 
+def write_elf(path, abi):
+    machines = {"x86_64": 62, "arm64-v8a": 183}
+    header = bytearray(20)
+    header[:6] = b"\x7fELF\x02\x01"
+    header[18:20] = machines[abi].to_bytes(2, "little")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(header)
+
+
+class OHOSLibraryTests(unittest.TestCase):
+    def test_elf_machine_must_match_abi(self):
+        with tempfile.TemporaryDirectory() as folder:
+            library = Path(folder) / "lib.so"
+            for abi, other in (("x86_64", "arm64-v8a"), ("arm64-v8a", "x86_64")):
+                write_elf(library, abi)
+                ohos.check_elf_abi(library, abi)
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    ohos.check_elf_abi(library, other)
+            library.write_bytes(b"short")
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ohos.check_elf_abi(library, "x86_64")
+
+
 class OHOSTemplateTests(unittest.TestCase):
     MODULE = '{\n  "module": {\n    "name": "entry",\n    "abilities": [],\n    "extensionAbilities": [ { "name": "Backup" } ]\n  }\n}\n'
 
@@ -41,9 +64,20 @@ class OHOSTemplateTests(unittest.TestCase):
         self.assertIn('"abilities": []', cut)
         self.assertTrue(cut.rstrip().endswith("}\n}") or cut.endswith("  }\n}\n"))
 
-    def test_a_template_without_extension_abilities_is_kept_whole(self):
+    def test_a_template_without_extension_abilities_stops_with_a_message(self):
         plain = '{ "module": { "name": "entry" } }\n'
-        self.assertEqual(ohos.module_without_extension_abilities(plain), plain)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
+            ohos.module_without_extension_abilities(plain)
+        self.assertIn("extensionAbilities", errors.getvalue())
+
+    def test_invalid_device_exit_code_stops_with_a_message(self):
+        device = mock.Mock()
+        device.shell.return_value = "output\nEXITCODE=truncated"
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
+            ohos.run_render(device, "")
+        self.assertIn("invalid exit code", errors.getvalue())
 
 
 class OHOSAbiTests(unittest.TestCase):
@@ -112,14 +146,14 @@ class OHOSPackTests(unittest.TestCase):
                 (template / folder).mkdir()
 
             touch(build / "CMakeCache.txt", f"OHOS_ARCH:STRING={abi}\nSDL3_SOURCE_DIR:STATIC={sdl.as_posix()}\n")
-            touch(build / "bin/libmain.so")
-            touch(build / "sdl/libSDL3.so")
+            write_elf(build / "bin/libmain.so", abi)
+            write_elf(build / "sdl/libSDL3.so", abi)
             for folder in ("fonts", "tours"):
                 touch(build / "bin" / folder / "file")
             touch(shaders / "shader.spv")
             touch(sdk.parent / "toolchains/oh-uni-package.json", '{ "apiVersion": "20" }')
             for triple in TRIPLES.values():
-                touch(sdk / "llvm/lib" / triple / "libc++_shared.so")
+                write_elf(sdk / "llvm/lib" / triple / "libc++_shared.so", next(key for key, value in TRIPLES.items() if value == triple))
 
             stripped = {}  # output -> input of every llvm-strip call
 
@@ -228,6 +262,12 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 preview_cache.generate(shaders, shaders, tool)
             self.assertTrue((shaders / "a.spv").is_file())
+
+    def test_repository_destination_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            shaders, tool = self.make_inputs(Path(temporary_directory))
+            with self.assertRaises(SystemExit):
+                preview_cache.generate(shaders, preview_cache.ROOT, tool)
 
     def test_a_destination_that_is_a_link_loses_only_the_link(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

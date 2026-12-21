@@ -58,7 +58,7 @@ Compiled with warnings as errors, `[[meta::...]]` attributes are diagnosed by ev
 - clang-cl, clang and zig: `-Wunknown-attributes`
 - GCC: `-Wattributes`
 
-Only GCC 12 and later can silence the `meta::` namespace alone, with `-Wno-attributes=meta::`.
+Only GCC 12 and later can silence the `meta::` namespace alone, with `-Wno-attributes=meta::` (Unverified: taken from the GCC manual, not tested here with an older GCC).
 On the other compilers the switch would also hide misspelled standard attributes such as `[[nodiscrad]]`.
 The tags are therefore macros that expand to nothing.
 

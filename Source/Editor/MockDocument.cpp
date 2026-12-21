@@ -102,6 +102,19 @@ namespace
 			}
 		}
 
+		// Marks the nodes that `node` feeds as reached and queues those that were not reached before.
+		void QueueUnreachedDownstream(u32 node)
+		{
+			for (const u32 next : m_Downstream[node])
+			{
+				if (m_IsReached[next] != m_VisitStamp)
+				{
+					m_IsReached[next] = m_VisitStamp;
+					m_PendingNodes.push_back(next);
+				}
+			}
+		}
+
 		// True when a link from `outputSocket` to `inputSocket` closes a cycle: the node of the input is the node of the output,
 		// or leads to it already. A socket that is out of range or that no node row owns (a damaged document) cannot take part in
 		// a link, so it counts as closing a cycle: the link is refused instead of indexing the adjacency with a missing node.
@@ -151,14 +164,7 @@ namespace
 					return true;
 				}
 
-				for (const u32 next : m_Downstream[node])
-				{
-					if (m_IsReached[next] != m_VisitStamp)
-					{
-						m_IsReached[next] = m_VisitStamp;
-						m_PendingNodes.push_back(next);
-					}
-				}
+				QueueUnreachedDownstream(node);
 			}
 
 			return false;
@@ -459,7 +465,14 @@ namespace editor
 	{
 		InsertionResult result;
 
-		if (insertion.m_Nodes.empty() || !CanInsertNodes(*this, insertion))
+		if (insertion.m_Nodes.empty())
+		{
+			return result;
+		}
+
+		const bool canInsert = CanInsertNodes(*this, insertion);
+
+		if (!canInsert)
 		{
 			return result;
 		}
@@ -480,7 +493,9 @@ namespace editor
 		// Adds one pasted link when its sockets exist, its types fit and it closes no cycle.
 		const auto tryAddLink = [&](const InsertedLink& link)
 		{
-			if (link.m_FromNode >= result.m_Nodes.size() || link.m_ToNode >= result.m_Nodes.size())
+			const std::size_t insertedNodeCount = result.m_Nodes.size();
+
+			if (link.m_FromNode >= insertedNodeCount || link.m_ToNode >= insertedNodeCount)
 			{
 				return false;
 			}
@@ -547,7 +562,10 @@ namespace editor
 
 	void MockDocument::MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
 	{
-		if (nodes.empty() && frames.empty())
+		const bool hasNodes = !nodes.empty();
+		const bool hasFrames = !frames.empty();
+
+		if (!hasNodes && !hasFrames)
 		{
 			return;
 		}
@@ -573,7 +591,10 @@ namespace editor
 
 	bool MockDocument::InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta)
 	{
-		if (insert.m_Link >= m_Rows.m_Links.size() || insert.m_Node >= m_Rows.m_Nodes.size())
+		const std::size_t linkCount = m_Rows.m_Links.size();
+		const std::size_t nodeCount = m_Rows.m_Nodes.size();
+
+		if (insert.m_Link >= linkCount || insert.m_Node >= nodeCount)
 		{
 			return false;
 		}
@@ -620,7 +641,9 @@ namespace editor
 
 	bool MockDocument::Connect(u32 outputSocket, u32 inputSocket)
 	{
-		if (outputSocket >= m_Rows.m_Sockets.size() || inputSocket >= m_Rows.m_Sockets.size())
+		const std::size_t socketCount = m_Rows.m_Sockets.size();
+
+		if (outputSocket >= socketCount || inputSocket >= socketCount)
 		{
 			return false;
 		}
@@ -652,7 +675,10 @@ namespace editor
 
 	bool MockDocument::MoveLink(u32 link, u32 outputSocket, u32 inputSocket)
 	{
-		if (link >= m_Rows.m_Links.size() || outputSocket >= m_Rows.m_Sockets.size() || inputSocket >= m_Rows.m_Sockets.size())
+		const std::size_t linkCount = m_Rows.m_Links.size();
+		const std::size_t socketCount = m_Rows.m_Sockets.size();
+
+		if (link >= linkCount || outputSocket >= socketCount || inputSocket >= socketCount)
 		{
 			return false; // nothing changed: the old link stays and no undo step is pushed
 		}
@@ -763,10 +789,11 @@ namespace editor
 	{
 		MockGraphRows remaining;
 		std::vector<u32> socketMap(m_Rows.m_Sockets.size(), ui::INVALID_INDEX);
+		const u32 nodeSelectionSize = nodes.Size();
 
 		for (u32 i = 0; i < m_Rows.m_Nodes.size(); ++i)
 		{
-			if (i < nodes.Size() && nodes[i])
+			if (i < nodeSelectionSize && nodes[i])
 			{
 				continue;
 			}
@@ -797,9 +824,11 @@ namespace editor
 			}
 		}
 
+		const u32 frameSelectionSize = frames.Size();
+
 		for (u32 f = 0; f < m_Rows.m_Frames.size(); ++f)
 		{
-			if (f < frames.Size() && frames[f])
+			if (f < frameSelectionSize && frames[f])
 			{
 				continue;
 			}
@@ -842,7 +871,9 @@ namespace editor
 
 	void MockDocument::SetNodeWidth(u32 node, f32 width)
 	{
-		if (node >= m_Rows.m_Nodes.size() || m_Rows.m_Nodes[node].m_Width == width)
+		const std::size_t nodeCount = m_Rows.m_Nodes.size();
+
+		if (node >= nodeCount || m_Rows.m_Nodes[node].m_Width == width)
 		{
 			return;
 		}
@@ -862,12 +893,13 @@ namespace editor
 
 		std::vector<u32> liveNodes(m_Rows.m_Nodes.size());
 		std::vector<u32> selectedNodes;
+		const u32 selectionSize = selection.Size();
 
 		for (u32 i = 0; i < liveNodes.size(); ++i)
 		{
 			liveNodes[i] = i;
 
-			if (i < selection.Size() && selection[i])
+			if (i < selectionSize && selection[i])
 			{
 				selectedNodes.push_back(i);
 			}
@@ -884,8 +916,17 @@ namespace editor
 
 	void MockDocument::SetSocketComponent(u32 socket, u32 component, f32 value)
 	{
-		if (socket >= m_Rows.m_Sockets.size() || component >= ui::ComponentCountOf(m_Rows.m_Sockets[socket]) ||
-			!std::isfinite(value))
+		const std::size_t socketCount = m_Rows.m_Sockets.size();
+
+		if (socket >= socketCount)
+		{
+			return;
+		}
+
+		const u32 componentCount = ui::ComponentCountOf(m_Rows.m_Sockets[socket]);
+		const bool isValueFinite = std::isfinite(value);
+
+		if (component >= componentCount || !isValueFinite)
 		{
 			return;
 		}
@@ -902,15 +943,20 @@ namespace editor
 	void MockDocument::SetSocketColor(u32 socket, const ui::ColorRGBA& color)
 	{
 		// A NaN channel compares unequal to itself: it would record a step per call. Same rule as the graph document.
-		const bool isFinite =
-			std::isfinite(color.r) && std::isfinite(color.g) && std::isfinite(color.b) && std::isfinite(color.a);
+		const bool isRedFinite = std::isfinite(color.r);
+		const bool isGreenFinite = std::isfinite(color.g);
+		const bool isBlueFinite = std::isfinite(color.b);
+		const bool isAlphaFinite = std::isfinite(color.a);
+		const bool isFinite = isRedFinite && isGreenFinite && isBlueFinite && isAlphaFinite;
 
 		if (!isFinite)
 		{
 			return;
 		}
 
-		if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Color != color)
+		const std::size_t socketCount = m_Rows.m_Sockets.size();
+
+		if (socket < socketCount && m_Rows.m_Sockets[socket].m_Color != color)
 		{
 			// one undo step per drag
 			const EditScope edit(*this, "Edit colour", COALESCE_SOCKET_COLOR | socket);

@@ -46,7 +46,7 @@ Nothing throws.
 There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
 > **Status:** the Android and HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
-> The editor, which creates the platform context and applies the job-worker role, runs on a Pixel 6 Pro (Android 16) and on an OpenHarmony emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)); what each call returned there, and the other calls (hint session, thermal polling, file watching, crash files), was not checked on a device.
+> The editor, which creates the platform context and applies the job-worker role, ran on a Pixel 6 Pro (Android 16) at an older commit (2026-12-19) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)); the current release candidate has not been run on either. What each call returned there, and the other calls (hint session, thermal polling, file watching, crash files), was not checked on a device.
 > The desktop paths and all pure logic have unit tests (`Source/Platform/Tests/`).
 > The file watcher and crash files work on Windows and Linux, with real folders and real crashes, and they compile for Android and HarmonyOS.
 
@@ -164,7 +164,7 @@ Poll about once per second.
 When level, battery mode or power saver changed, the context's `ThermalChangedCallback` is called.
 
 - **Android**: `AThermal_getCurrentThermalStatus` (API 30), `AThermal_getThermalHeadroom` (API 31).
-- **HarmonyOS**: the SDK 5.1.1 headers have no native thermal call; the app forwards the level of the common event `usual.event.THERMAL_LEVEL_CHANGED` with `platform::SubmitHarmonyThermalLevel`.
+- **HarmonyOS**: the SDK 5.1.1 headers have no native thermal call; an application is expected to forward the level of the common event `usual.event.THERMAL_LEVEL_CHANGED` with `platform::SubmitHarmonyThermalLevel`; nothing in this repository does that yet, so the level stays unknown on HarmonyOS.
 - **Windows**: `GetSystemPowerStatus` (battery, battery saver); the level stays `UNKNOWN`.
 - **Linux**: `NOT_SUPPORTED`.
 
@@ -206,7 +206,7 @@ flowchart TD
 - Why spin at the end: a sleep can wake a millisecond or more late, and the due time is fixed by the display rate.
 - Why measure from the due time: a late wake-up of one frame then does not push every following frame later.
 
-With the frame limiter on, the editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2933-L2959)).
+With the frame limiter on, the editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2926-L2952)).
 Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1245-L1249)).
 
 
@@ -353,7 +353,7 @@ Installing also turns off the Windows error dialog and the C runtime's assert di
 The state is allocated once from `CrashHandlerDesc::m_Allocator`, and a crash allocates nothing.
 The one global in this module is a pointer to that state, because crash callbacks take no user data.
 A second install returns `UNAVAILABLE`.
-The handler starts no thread of its own.
+Installing the handler starts no thread.
 On Windows a short-lived thread is created during the crash to write the dump, as the `MiniDumpWriteDump` documentation advises.
 
 Reading the output, with no symbols in the shipped program:

@@ -40,13 +40,15 @@ namespace
 
 		for (u32 side = 0; side < SIDE_COUNT; ++side)
 		{
-			if (outwardSteps[side] == 0.0f)
-			{
-				if (insideDistances[side] < 0.0f)
-				{
-					return false;
-				}
+			const bool isParallel = outwardSteps[side] == 0.0f;
 
+			if (isParallel && insideDistances[side] < 0.0f)
+			{
+				return false; // parallel to the side and outside of it
+			}
+
+			if (isParallel)
+			{
 				continue;
 			}
 
@@ -63,6 +65,43 @@ namespace
 		}
 
 		return enter <= leave;
+	}
+
+	// The end of the whole words of `text` from `begin` that fit within `maxWidth`; `begin` when not even the first does.
+	size_t EndOfFittingWords(
+		const char* text,
+		size_t length,
+		size_t begin,
+		f32 maxWidth,
+		ui::MeasureTextFunction measure,
+		const void* context
+	)
+	{
+		size_t fitEnd = begin;
+
+		while (fitEnd < length)
+		{
+			size_t wordEnd = fitEnd;
+
+			while (wordEnd < length && text[wordEnd] == ' ')
+			{
+				++wordEnd;
+			}
+
+			while (wordEnd < length && text[wordEnd] != ' ')
+			{
+				++wordEnd;
+			}
+
+			if (measure(context, text + begin, wordEnd - begin) > maxWidth)
+			{
+				break;
+			}
+
+			fitEnd = wordEnd;
+		}
+
+		return fitEnd;
 	}
 
 	f32 DistanceSquaredToSegment(core::Vec2 p, core::Vec2 a, core::Vec2 b)
@@ -325,26 +364,9 @@ namespace ui
 			size_t fitEnd = begin;
 
 			// whole words while they fit; the last line skips this and takes the rest
-			while (!isLastLine && fitEnd < length)
+			if (!isLastLine)
 			{
-				size_t wordEnd = fitEnd;
-
-				while (wordEnd < length && text[wordEnd] == ' ')
-				{
-					++wordEnd;
-				}
-
-				while (wordEnd < length && text[wordEnd] != ' ')
-				{
-					++wordEnd;
-				}
-
-				if (measure(context, text + begin, wordEnd - begin) > maxWidth)
-				{
-					break;
-				}
-
-				fitEnd = wordEnd;
+				fitEnd = EndOfFittingWords(text, length, begin, maxWidth, measure, context);
 			}
 
 			// the last line, or a first word too wide for a line: the rest of the text, shortened by the caller

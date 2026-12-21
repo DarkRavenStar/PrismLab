@@ -244,7 +244,10 @@ namespace
 			return false;
 		}
 
-		if (!argument.empty() && argument[0] == '-')
+		const bool hasArgument = !argument.empty();
+		const char firstCharacter = hasArgument ? argument[0] : '\0';
+
+		if (firstCharacter == '-')
 		{
 			std::fprintf(stderr, "metagen: error: unknown option %s\n%s", argument.c_str(), USAGE);
 			exitCode = EXIT_USAGE;

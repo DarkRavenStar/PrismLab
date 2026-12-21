@@ -130,6 +130,15 @@ namespace
 		return !quads.empty();
 	}
 
+	// Copies the vertices of one glyph quad (`destination` may be `source`).
+	void CopyQuadVertices(const ui::TextVertex* source, ui::TextVertex* destination)
+	{
+		for (u32 i = 0; i < ui::VERTICES_PER_GLYPH; ++i)
+		{
+			destination[i] = source[i];
+		}
+	}
+
 	// Copies the quads of `source` to `destination` (which may be `source`: it then compacts in place), cut at `clip`
 	// (null: uncut); glyphs entirely outside are dropped. Returns the vertices written.
 	size_t CopyClippedQuads(const ui::TextVertex* source, size_t vertexCount, const ImVec4* clip, ui::TextVertex* destination)
@@ -140,11 +149,7 @@ namespace
 		{
 			if (clip == nullptr)
 			{
-				for (u32 i = 0; i < ui::VERTICES_PER_GLYPH; ++i)
-				{
-					destination[written + i] = source[first + i];
-				}
-
+				CopyQuadVertices(&source[first], &destination[written]);
 				written += ui::VERTICES_PER_GLYPH;
 			}
 			else if (ClipQuad(&source[first], *clip, &destination[written]))
@@ -273,9 +278,14 @@ namespace ui
 
 		u32 font = 0;
 
-		while (font < batch.m_FontCount && !SharesDrawState(*batch.m_Backends[font], backend))
+		for (; font < batch.m_FontCount; ++font)
 		{
-			++font;
+			const bool isSharing = SharesDrawState(*batch.m_Backends[font], backend);
+
+			if (isSharing)
+			{
+				break;
+			}
 		}
 
 		if (font == batch.m_FontCount)

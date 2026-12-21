@@ -691,6 +691,8 @@ namespace render
 		std::vector<std::pair<u64, u64>> m_Conflicts;
 		std::vector<ResourceState> m_SlotStates; // working state for PlanAliasingBarriers
 		std::vector<u8> m_SlotHasState;
+		// prefix maximum of (offset + size) over placed slots sorted by offset, for binary-searching overlap starts
+		std::vector<u64> m_PlacedMaxEnd;
 	};
 
 	// `slotBytes` and `slotAlignments` per pool slot (from the device's memory requirements); 0 bytes keeps a slot out.
@@ -756,6 +758,7 @@ namespace render
 	(
 		const FrameGraph& graph,
 		u32 recordedTransitionGroupCount,
+		FrameGraphAliasingScratch& scratch,
 		std::vector<FrameGraphTransition>& out
 	);
 

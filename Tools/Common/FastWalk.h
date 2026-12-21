@@ -99,8 +99,9 @@ namespace toolscommon
 		{
 			WIN32_FILE_ATTRIBUTE_DATA data = {};
 
-			if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) == 0 ||
-				(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+			const bool isQueried = GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) != 0;
+
+			if (!isQueried || (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
 			{
 				return false;
 			}
@@ -172,8 +173,10 @@ namespace toolscommon
 				std::uint64_t mtimeNs = Combine(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime) *
 					NANOSECONDS_PER_FILETIME_TICK;
 
-				if (!isLink ||
-					ReadLinkedFile(task.m_Directory + L"\\" + std::wstring(name), size, mtimeNs))
+				const bool isEntryKnown =
+					isLink ? ReadLinkedFile(task.m_Directory + L"\\" + std::wstring(name), size, mtimeNs) : true;
+
+				if (isEntryKnown)
 				{
 					files.push_back({ task.m_Top, task.m_Prefix + utf8, size, mtimeNs });
 				}
@@ -276,10 +279,20 @@ namespace toolscommon
 					queue.m_Wake.wait
 					(
 						lock,
-						[&] { return !queue.m_Pending.empty() || queue.m_Active == 0 || !queue.m_Error.empty(); }
+						[&]
+						{
+							const bool hasPending = !queue.m_Pending.empty();
+							const bool isIdle = queue.m_Active == 0;
+							const bool hasError = !queue.m_Error.empty();
+
+							return hasPending || isIdle || hasError;
+						}
 					);
 
-					if (queue.m_Pending.empty() || !queue.m_Error.empty())
+					const bool isPendingEmpty = queue.m_Pending.empty();
+					const bool hasWalkError = !queue.m_Error.empty();
+
+					if (isPendingEmpty || hasWalkError)
 					{
 						// the walk is over (or failed): wake the others to leave too
 						queue.m_Wake.notify_all();
@@ -300,7 +313,9 @@ namespace toolscommon
 					const std::lock_guard<std::mutex> lock(queue.m_Mutex);
 					--queue.m_Active;
 
-					if (!isListed && queue.m_Error.empty())
+					const bool isErrorEmpty = queue.m_Error.empty();
+
+					if (!isListed && isErrorEmpty)
 					{
 						queue.m_Error = std::move(error);
 					}
@@ -338,9 +353,16 @@ namespace toolscommon
 #ifdef _WIN32
 			task.m_Directory = std::filesystem::path(directory).make_preferred().native();
 
-			while (task.m_Directory.size() > 1 && task.m_Directory.back() == L'\\' &&
-				   task.m_Directory[task.m_Directory.size() - 2] != L':')
+			while (task.m_Directory.size() > 1)
 			{
+				const wchar_t lastCharacter = task.m_Directory.back();
+				const wchar_t previousCharacter = task.m_Directory[task.m_Directory.size() - 2];
+
+				if (lastCharacter != L'\\' || previousCharacter == L':')
+				{
+					break;
+				}
+
 				task.m_Directory.pop_back();
 			}
 #else

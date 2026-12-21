@@ -127,6 +127,27 @@ TEST_CASE("RefusedRenderSizeIsNotRetriedUntilTheSizeChanges")
 	CHECK(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, START_HEIGHT));
 }
 
+// The refusal is not for good: another size forgets it, and so does asking for the same one long enough.
+TEST_CASE("RefusedRenderSizeExpires")
+{
+	constexpr u32 REFUSED_WIDTH = 3840;
+	constexpr u32 REFUSED_HEIGHT = 2160;
+	render::RefusedRenderSize refused = { .m_Width = REFUSED_WIDTH, .m_Height = REFUSED_HEIGHT };
+
+	for (u32 update = 1; update < render::REFUSED_RENDER_SIZE_RETRY_UPDATES; ++update)
+	{
+		render::AgeRefusedRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT);
+		CHECK_FALSE(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+	}
+
+	render::AgeRefusedRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT);
+	CHECK(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+
+	refused = { .m_Width = REFUSED_WIDTH, .m_Height = REFUSED_HEIGHT };
+	render::AgeRefusedRenderSize(refused, START_WIDTH, START_HEIGHT);
+	CHECK(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+}
+
 TEST_CASE("PanelRenderSizeWithMinimumAboveMaximumDoesNotCrash")
 {
 	render::PanelRenderSizeTracker tracker;

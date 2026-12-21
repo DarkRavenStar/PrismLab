@@ -1,26 +1,178 @@
-# Editor feature coverage (working inventory)
+# Editor shortcuts, commands and feature coverage
 
-This page lists the controls, gestures and commands of the editor and says which of them a test covers.
-It is for a contributor who wants to find an untested control or add a test.
+This page lists the keys, mouse gestures, touch gestures, commands and controls of the editor and says which of them a test covers.
+It is for anyone using the editor who wants to work without the menus, and for a contributor who wants to find an untested control or add a test.
+The keys, gestures and commands are the ones the editor's own help lists (**Help > Keyboard shortcuts**, `F1`, and the command palette, `Ctrl+P`); a few more gestures exist in the editor and are [listed separately](#keys-and-gestures-outside-the-shortcuts-table).
+Their sources are `Source/Editor/Shortcuts.cpp` (gestures) and the `COMMANDS` table in `Source/Editor/Workspace.cpp` (commands).
 
 It is a source-based starting inventory, not proof that every editor feature works.
-A checked entry names the test that covers it.
-An unchecked entry has no verified UI test mapping.
+In the tables, **Tested by** names the test that covers a row, or `none`.
+In the lists, a checked entry names the test that covers it and an unchecked entry has no verified UI test mapping.
 Dynamic labels, custom widgets, commands and controls implemented outside `Source/Editor` need a manual audit.
 Backend tests alone do not prove a UI control.
 A named test denotes existing coverage, not a passing result in this run.
 
 ## Contents
 
-- [Controls found in editor source](#controls-found-in-editor-source)
-- [Listed gestures and shortcuts](#listed-gestures-and-shortcuts)
+- [Keyboard shortcuts and mouse gestures](#keyboard-shortcuts-and-mouse-gestures)
+- [Touch and touchpad](#touch-and-touchpad)
+- [Command palette](#command-palette)
 - [Keys and gestures outside the shortcuts table](#keys-and-gestures-outside-the-shortcuts-table)
+- [Controls found in editor source](#controls-found-in-editor-source)
 - [Other existing interaction coverage](#other-existing-interaction-coverage)
-- [Command-driven menu items and palette commands](#command-driven-menu-items-and-palette-commands)
+- [Command-driven menu items](#command-driven-menu-items)
 - [Runtime-generated menus and inspector controls](#runtime-generated-menus-and-inspector-controls)
 - [Command-line options](#command-line-options)
 - [Tour model](#tour-model)
 - [Additional literal controls](#additional-literal-controls)
+
+## Keyboard shortcuts and mouse gestures
+
+These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also require an audit.
+
+### General
+
+| Keys / gesture | Action | Tested by |
+| --- | --- | --- |
+| `Ctrl+P` | Command palette | `ControlPOpensAndEscapeClosesTheCommandPalette` |
+| `Ctrl+Y` | Redo | `ControlYRedoesAGraphEdit` |
+| `Alt+F4` | Quit | none |
+| `Up, Down, Enter` | Choose and run in a search popup | none |
+| `Escape` | Close a popup | none |
+| `Shift+drag a number` | Change it in ten times finer steps | `Shift drags a field ten times finer and a field drag starts no box select` (SelfTest.cpp) |
+| `Double-click a number` | Type its value | `double-click on a number types a value, Enter commits it` (SelfTest.cpp) |
+
+### Graph
+
+| Keys / gesture | Action | Tested by |
+| --- | --- | --- |
+| `Ctrl+A` | Select all | `A and Ctrl+A select every node` (SelfTest.cpp) |
+| `Alt+A` | Clear the selection | `graph: Alt+A clears selection` (SelfTest.cpp) |
+| `Delete` | Delete the selected link, frames or nodes | partly: node covered by `graph: Delete removes the selected node` (SelfTest.cpp); links and frames remain uncovered |
+| `Ctrl+Backspace` | Delete and reconnect, like Ctrl+Delete | none |
+| `Ctrl+D` | Duplicate the selected nodes | `graph: Ctrl+D duplicates the selected node` (SelfTest.cpp) |
+| `Middle drag, Space+drag, right drag` | Pan the view | `UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu` |
+| `Wheel` | Zoom | `wheel zooms at the cursor (the world point under it stays put)` (SelfTest.cpp) |
+| `Two-finger scroll` | Pan the view | `UiATouchpadScrollPansBothAxesAndKeepsTheZoom` (wheel-pan input) |
+| `Touchpad pinch` | Zoom around the pointer | none |
+| `Click or drag the minimap` | Move the view | none |
+| `Click` | Select a node, a frame or a link | none |
+| `Shift+click` | Add a node to the selection | `Shift+click adds a node to the selection and never removes it` (SelfTest.cpp) |
+| `Ctrl+click` | Add or remove a node | `Ctrl+click adds a node and takes a selected one out` (SelfTest.cpp) |
+| `Ctrl+Shift+click` | Preview a node | `Ctrl+Shift+click makes a node the previewed one and keeps the selection` (SelfTest.cpp) |
+| `Drag empty space` | Box select | `box select selects the nodes it touches` (SelfTest.cpp) |
+| `Shift, Ctrl or Alt+box` | Add to, invert or remove from the selection | `Shift+drag adds the box to the selection; Ctrl+drag inverts the selection of what the box covers; Alt+drag removes the box from the selection` (SelfTest.cpp) |
+| `Drag a node` | Move; onto a link to put it in | none |
+| `Ctrl while moving` | Snap to the grid | none |
+| `Alt while moving` | Do not put the node into a link | `UiAltHeldDuringANodeDragOnlyMovesTheNode`, `UiAltLetGoDuringANodeDragBringsTheInsertBack` |
+| `Drag a socket` | Make a link | `dragging output to input connects compatible sockets` (SelfTest.cpp) |
+| `Alt+click a link or socket` | Remove its links | `UiAnAltClickOnALinkRemovesIt`, `UiAnAltClickOnASocketRemovesAllItsLinksInOneFrame` |
+| `Escape or right click` | Cancel a left drag | `UiEscapeCancelsANodeDrag`, `UiRightClickCancelsANodeDragAndOpensNoMenu` |
+| `Right click` | Context menu; on a value field, reset it | partly: empty canvas request covered by `UiRightClickOnEmptyCanvasOpensAContextMenuWithoutPanning`; value-field reset covered by `right-click on a field resets it from the menu` (SelfTest.cpp) |
+| `Double-click empty space` | Add a node | none |
+| `Click a switch or colour` | Switch it, or open the colour picker | `clicking a bool field toggles it, undo restores; clicking a colour field opens the picker that changes the colour` (SelfTest.cpp) |
+
+### Outliner
+
+| Keys / gesture | Action | Tested by |
+| --- | --- | --- |
+| `Ctrl+click` | Add or remove a node | `outliner: ctrl-click adds a row to the selection` (SelfTest.cpp) |
+| `Double-click, F2` | Rename | none |
+| `Drag onto a node` | Make it a child | `outliner: dragging a row onto another reparents it (second undo step)` (SelfTest.cpp) |
+| `Right click` | Context menu | none |
+| `Delete` | Delete the selected nodes | none |
+| `Ctrl+Z` | Undo a scene edit | `outliner: Ctrl+Z with the outliner focused undoes the scene only, not the material graph` (SelfTest.cpp) |
+| `Ctrl+Shift+Z, Ctrl+Y` | Redo a scene edit | `outliner: Ctrl+Y redoes the scene rename`; `outliner: Ctrl+Shift+Z redoes the scene rename` (SelfTest.cpp) |
+
+### Viewer
+
+| Keys / gesture | Action | Tested by |
+| --- | --- | --- |
+| `Left drag` | Orbit the model | ModelViewerPictureDragOrbitsAndKeepsTheWindow |
+| `Wheel` | Zoom | ModelViewerPictureWheelZoomsWithoutScrolling |
+| `Double-click` | Return to the first view | ModelViewerPictureDoubleClickGoesBackToTheFirstView |
+
+## Touch and touchpad
+
+| Gesture | Action | Tested by |
+| --- | --- | --- |
+| Two-finger drag on the canvas | Pan the view (the finger centre acts as a middle-button drag) | none |
+| Pinch on the canvas | Zoom around the fingers (about one wheel notch per 10 % change of the finger distance) | none |
+| Touchpad two-finger scroll | Pan the view | `UiATouchpadScrollPansBothAxesAndKeepsTheZoom` (wheel-pan input) |
+| Touchpad pinch | Zoom around the pointer | none |
+| Long press (500 ms) without moving | Same as a right click | none |
+
+## Command palette
+
+Open it with `Ctrl+P` (or **Help > Command palette...**), type words of a command name in any order and any case (`perf hud` finds *View: Toggle Performance HUD*), choose with `Up` / `Down`, run with `Enter`, close with `Escape`.
+The shortcut column shows the key of each command.
+The shortcut column is what the command table advertises, not evidence that pressing it works.
+
+| Command | Shortcut | What it does | Tested by |
+| --- | --- | --- | --- |
+| Edit: Undo | `Ctrl+Z` | Take back the last edit of the open document (Ctrl+Z). | `palette: Edit: Undo` (SelfTest.cpp) |
+| Edit: Redo | `Ctrl+Shift+Z` | Apply the edit that was undone last again (Ctrl+Shift+Z or Ctrl+Y). | `palette: Edit: Redo` (SelfTest.cpp) |
+| Edit: Earlier state (any branch) | `Ctrl+Alt+Z` | Go to the state made before this one, on any undo branch (Ctrl+Alt+Z). | none |
+| Edit: Later state (any branch) | `Ctrl+Alt+Shift+Z` | Go to the state made after this one, on any undo branch (Ctrl+Alt+Shift+Z). | none |
+| View: History (undo tree) |  | Bring the History panel, which shows the undo tree, to the front. | none |
+| Help: Tour - node editor basics |  | Start the guided tour that builds a graph step by step in a fresh document; asks first when yours has unsaved changes. | none |
+| Help: Keyboard shortcuts | `F1` | List every key and mouse gesture of the editor (F1). | `palette: Help: Keyboard shortcuts` (SelfTest.cpp) |
+| Node: Add node... | `Shift+A` | Search the node catalogue and add the chosen node to the graph (Shift+A). | `palette: Node: Add node...` (SelfTest.cpp) |
+| Node: Delete selection | `X` | Remove the selected link, or the selected frames and nodes with their links (X or Delete). | `palette: Node: Delete selection` (SelfTest.cpp) |
+| Node: Delete and reconnect | `Ctrl+Delete` | Remove the selected nodes and link what fed them to what they fed, where the types fit (Ctrl+Delete or Ctrl+Backspace). | none |
+| Edit: Cut nodes | `Ctrl+X` | Move the selected nodes, with the links among them, to the clipboard (Ctrl+X). | none |
+| Edit: Copy nodes | `Ctrl+C` | Copy the selected nodes, with the links among them, to the clipboard (Ctrl+C). | none |
+| Edit: Paste nodes | `Ctrl+V` | Add the copied nodes: at the pointer when it is over the graph, beside the originals otherwise (Ctrl+V). | none |
+| Node: Duplicate selection | `Shift+D` | Copy the selected nodes, with the links among them, beside themselves; the clipboard stays as it is (Shift+D or Ctrl+D). | `palette: Node: Duplicate selection` (SelfTest.cpp) |
+| Node: Bypass selection | `M` | Bypass the selected nodes: the cards are dimmed and the compiled material passes each matching input through (M). | `palette: Node: Bypass selection` (SelfTest.cpp) |
+| Node: Frame selection | `Ctrl+J` | Draw a new frame around the selected nodes (Ctrl+J). | `palette: Node: Frame selection` (SelfTest.cpp) |
+| Select: All | `A` | Select every node and frame of the graph (A or Ctrl+A). | `palette: Select: All` (SelfTest.cpp) |
+| View: Fit all | `Home` | Move and zoom the graph view to show every node and frame, at 100 percent zoom at most (Home). | none |
+| View: Fit selection | `.` | Move and zoom the graph view to show the selected nodes, at 100 percent zoom at most (period key). | none |
+| View: Toggle minimap |  | Show or hide the small map of the whole graph on the canvas. | `palette: View: Toggle minimap` (SelfTest.cpp) |
+| View: Toggle grid |  | Show or hide the background grid of the canvas. | `palette: type Toggle grid and press Enter to change the grid` (SelfTest.cpp) |
+| View: Reset Dock Layout |  | Put the panels back into the default dock layout. | none |
+| Scene: Material (copper) |  | Replace the open document with the copper material graph; asks first when there are unsaved changes. | none |
+| Scene: Stress (200 nodes) |  | Replace the open document with a 200-node test graph; asks first when there are unsaved changes. | none |
+| Scene: Showcase (card states) |  | Replace the open document with a graph that shows the node card states; asks first when there are unsaved changes. | none |
+| Scene: Empty |  | Replace the open document with an empty graph; asks first when there are unsaved changes. | none |
+| File: Import MaterialX... |  | Open a MaterialX file (.mtlx) as a new material graph; what cannot be mapped is listed in the Log. | none |
+| File: Export MaterialX... |  | Write the open material graph to a MaterialX file (.mtlx). | none |
+| File: New document | `Ctrl+N` | Replace the open document with a new material graph (a surface and the output); asks first when there are unsaved changes (Ctrl+N). | none |
+| File: Open document... | `Ctrl+O` | Open a saved material graph (.prismdoc); asks first when there are unsaved changes (Ctrl+O). | none |
+| File: Save document | `Ctrl+S` | Save the open material graph to its file; the first save asks for a name. Other graphs cannot be saved (Ctrl+S). | none |
+| File: Save document as... | `Ctrl+Shift+S` | Save the open material graph to another .prismdoc file, which Save then writes to (Ctrl+Shift+S). | none |
+| Edit: Preferences |  | Open the preferences: idle power-save, Performance HUD, UI scale and autosave. | none |
+| View: Toggle Idle Power-Save |  | Rest at 15 frames per second while nothing changes, or draw at the full rate always. | none |
+| View: Toggle Performance HUD |  | Show or hide the live frame numbers over the node canvas. | none |
+| View: Performance |  | Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory. | none |
+| View: UI Scale Increase |  | Make the interface 25 % larger (at most 400 %). | none |
+| View: UI Scale Decrease |  | Make the interface 25 % smaller (at least 50 %). | none |
+| View: UI Scale Reset |  | Set the interface scale back to 100 %. | none |
+
+Eight more commands, `Help: Tour - <name>`, start a bundled guided tour in a fresh document and ask first when yours has unsaved changes.
+The names are brushed copper PBR material, clearcoat car paint PBR material, emissive energy core PBR material, matte ceramic PBR material, procedural anodized metal PBR material, model viewer, outliner and lights, renderer stress and Frame Graph, and complete feature showcase ([WRITING_TOURS.md](WRITING_TOURS.md#where-tours-live)).
+No test covers these eight palette entries.
+
+## Keys and gestures outside the shortcuts table
+
+The gesture tables above come from `Shortcuts.cpp`. These exist in the code and are not in that table.
+
+- [ ] Key: Android and OHOS back key - closes the top popup, else asks to quit (`HandleBackKey`, `EditorHost.cpp`): none
+- [ ] Key: ImGui keyboard navigation - Tab, arrows, Enter and Space on widgets (`NavEnableKeyboard`, `EditorHost.cpp`; the Graph window sets `NoNavInputs`): none
+- [ ] Graph: Drag the end of an existing link (press an occupied input) - Move or remove that link: none
+- [ ] Graph: Drop a new link on empty canvas - Opens the add-node search with that socket: none
+- [ ] Graph: Overlay buttons zoom in, zoom out and Fit (bottom corner of the canvas; View > Zoom controls and status hides them): none
+- [ ] Graph: Drag near the canvas edge - Edge pan while a move, box or link drag is held (after `EDGE_PAN_DELAY_SECONDS`): none
+- [ ] Graph: Press and drag a number field - Change the value (the Shift and double-click rows above are the variants): none
+- [ ] Graph: Press a frame header - Select the frame with its nodes and drag them: none
+- [ ] Library: Click a row - Add the node at the view centre; drag a row onto the graph also adds it: none
+- [ ] Library: Click a category header - Collapse or expand it: none
+- [ ] Outliner: Click select, Ctrl+click add or remove, expand arrow, double-click rename, right-click menu, drag to re-parent or to root, visibility checkbox: individual cases are listed above.
+- [ ] Viewport (material preview): Left drag turns the shape, wheel zooms, middle drag pans, double-click resets (`ControlPreviewView`, `ViewportSlot.h`): none
+- [ ] Touch: Long press (500 ms) - Same as a right click (`TOUCH_LONG_PRESS_MILLISECONDS`, `TouchGestures.h`): none
+- [ ] Docking: Drag a window tab to move, split or tab a panel; `imgui.ini` keeps the layout (View > Reset panel layout restores it): none
+- [ ] Windows: Close box of Preferences, Keyboard shortcuts, the add-node search and the command palette (`Begin(..., &open)`): none
 
 ## Controls found in editor source
 
@@ -198,73 +350,6 @@ Not counted: the status bar, the self-test caption bar and `render::DrawStatsWin
 - [ ] `DragScalarN` `##v`: reflected float array (Outliner Position, Rotation, Scale): none
 - [ ] `TreeNodeEx` `(dynamic)`: reflected group header (Local transform of the Outliner record): none
 
-## Listed gestures and shortcuts
-
-These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also require an audit.
-
-- [x] General: Ctrl+P - Command palette: `ControlPOpensAndEscapeClosesTheCommandPalette`
-- [x] General: Ctrl+Y - Redo: `ControlYRedoesAGraphEdit`
-- [ ] General: Alt+F4 - Quit: none
-- [ ] General: Up, Down, Enter - Choose and run in a search popup: none
-- [ ] General: Escape - Close a popup: none
-- [x] General: Shift+drag a number - Change it in ten times finer steps: `Shift drags a field ten times finer and a field drag starts no box select` (SelfTest.cpp)
-- [x] General: Double-click a number - Type its value: `double-click on a number types a value, Enter commits it` (SelfTest.cpp)
-- [x] Graph: Ctrl+A - Select all: `A and Ctrl+A select every node` (SelfTest.cpp)
-- [x] Graph: Alt+A - Clear the selection: `graph: Alt+A clears selection` (SelfTest.cpp)
-- [ ] Graph: Delete - Delete the selected link, frames or nodes: node covered by `graph: Delete removes the selected node` (SelfTest.cpp); links and frames remain uncovered.
-- [ ] Graph: Ctrl+Backspace - Delete and reconnect, like Ctrl+Delete: none
-- [x] Graph: Ctrl+D - Duplicate the selected nodes: `graph: Ctrl+D duplicates the selected node` (SelfTest.cpp)
-- [x] Graph: Middle drag, Space+drag, right drag - Pan the view: `UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu`
-- [x] Graph: Wheel - Zoom: `wheel zooms at the cursor (the world point under it stays put)` (SelfTest.cpp)
-- [x] Graph: Two-finger scroll - Pan the view: `UiATouchpadScrollPansBothAxesAndKeepsTheZoom` (wheel-pan input)
-- [ ] Graph: Touchpad pinch - Zoom around the pointer: none
-- [ ] Graph: Click or drag the minimap - Move the view: none
-- [ ] Graph: Click - Select a node, a frame or a link: none
-- [x] Graph: Shift+click - Add a node to the selection: `Shift+click adds a node to the selection and never removes it` (SelfTest.cpp)
-- [x] Graph: Ctrl+click - Add or remove a node: `Ctrl+click adds a node and takes a selected one out` (SelfTest.cpp)
-- [x] Graph: Ctrl+Shift+click - Preview a node: `Ctrl+Shift+click makes a node the previewed one and keeps the selection` (SelfTest.cpp)
-- [x] Graph: Drag empty space - Box select: `box select selects the nodes it touches` (SelfTest.cpp)
-- [x] Graph: Shift, Ctrl or Alt+box - Add to, invert or remove from the selection: `Shift+drag adds the box to the selection; Ctrl+drag inverts the selection of what the box covers; Alt+drag removes the box from the selection` (SelfTest.cpp)
-- [ ] Graph: Drag a node - Move; onto a link to put it in: none
-- [ ] Graph: Ctrl while moving - Snap to the grid: none
-- [x] Graph: Alt while moving - Do not put the node into a link: `UiAltHeldDuringANodeDragOnlyMovesTheNode`, `UiAltLetGoDuringANodeDragBringsTheInsertBack`
-- [x] Graph: Drag a socket - Make a link: `dragging output to input connects compatible sockets` (SelfTest.cpp)
-- [x] Graph: Alt+click a link or socket - Remove its links: `UiAnAltClickOnALinkRemovesIt`, `UiAnAltClickOnASocketRemovesAllItsLinksInOneFrame`
-- [x] Graph: Escape or right click - Cancel a left drag: `UiEscapeCancelsANodeDrag`, `UiRightClickCancelsANodeDragAndOpensNoMenu`
-- [ ] Graph: Right click - Context menu; on a value field, reset it: empty canvas request covered by `UiRightClickOnEmptyCanvasOpensAContextMenuWithoutPanning`; value-field reset covered by `right-click on a field resets it from the menu` (SelfTest.cpp).
-- [ ] Graph: Double-click empty space - Add a node: none
-- [x] Graph: Click a switch or colour - Switch it, or open the colour picker: `clicking a bool field toggles it, undo restores; clicking a colour field opens the picker that changes the colour` (SelfTest.cpp)
-- [x] Outliner: Ctrl+click - Add or remove a node: `outliner: ctrl-click adds a row to the selection` (SelfTest.cpp)
-- [ ] Outliner: Double-click, F2 - Rename: none
-- [x] Outliner: Drag onto a node - Make it a child: `outliner: dragging a row onto another reparents it (second undo step)` (SelfTest.cpp)
-- [ ] Outliner: Right click - Context menu: none
-- [ ] Outliner: Delete - Delete the selected nodes: none
-- [x] Outliner: Ctrl+Z - Undo a scene edit: `outliner: Ctrl+Z with the outliner focused undoes the scene only, not the material graph` (SelfTest.cpp)
-- [x] Outliner: Ctrl+Shift+Z, Ctrl+Y - Redo a scene edit: `outliner: Ctrl+Y redoes the scene rename`; `outliner: Ctrl+Shift+Z redoes the scene rename` (SelfTest.cpp)
-- [x] Viewer: Left drag - Orbit the model: ModelViewerPictureDragOrbitsAndKeepsTheWindow
-- [x] Viewer: Wheel - Zoom: ModelViewerPictureWheelZoomsWithoutScrolling
-- [x] Viewer: Double-click - Return to the first view: ModelViewerPictureDoubleClickGoesBackToTheFirstView
-
-## Keys and gestures outside the shortcuts table
-
-The rows above come from `Shortcuts.cpp`. These exist in the code and are not in that table.
-
-- [ ] Key: Android and OHOS back key - closes the top popup, else asks to quit (`HandleBackKey`, `EditorHost.cpp`): none
-- [ ] Key: ImGui keyboard navigation - Tab, arrows, Enter and Space on widgets (`NavEnableKeyboard`, `EditorHost.cpp`; the Graph window sets `NoNavInputs`): none
-- [ ] Graph: Drag the end of an existing link (press an occupied input) - Move or remove that link: none
-- [ ] Graph: Drop a new link on empty canvas - Opens the add-node search with that socket: none
-- [ ] Graph: Overlay buttons zoom in, zoom out and Fit (bottom corner of the canvas; View > Zoom controls and status hides them): none
-- [ ] Graph: Drag near the canvas edge - Edge pan while a move, box or link drag is held (after `EDGE_PAN_DELAY_SECONDS`): none
-- [ ] Graph: Press and drag a number field - Change the value (the Shift and double-click rows above are the variants): none
-- [ ] Graph: Press a frame header - Select the frame with its nodes and drag them: none
-- [ ] Library: Click a row - Add the node at the view centre; drag a row onto the graph also adds it: none
-- [ ] Library: Click a category header - Collapse or expand it: none
-- [ ] Outliner: Click select, Ctrl+click add or remove, expand arrow, double-click rename, right-click menu, drag to re-parent or to root, visibility checkbox: individual cases are listed above.
-- [ ] Viewport (material preview): Left drag turns the shape, wheel zooms, middle drag pans, double-click resets (`ControlPreviewView`, `ViewportSlot.h`): none
-- [ ] Touch: Long press (500 ms) - Same as a right click (`TOUCH_LONG_PRESS_MILLISECONDS`, `TouchGestures.h`): none
-- [ ] Docking: Drag a window tab to move, split or tab a panel; `imgui.ini` keeps the layout (View > Reset panel layout restores it): none
-- [ ] Windows: Close box of Preferences, Keyboard shortcuts, the add-node search and the command palette (`Begin(..., &open)`): none
-
 ## Other existing interaction coverage
 
 - [x] Graph zoom, pan, selection, links and node fields: individually named above where the full gesture is covered by `Source/Editor/SelfTest.cpp`.
@@ -273,9 +358,9 @@ The rows above come from `Shortcuts.cpp`. These exist in the code and are not in
 - [ ] Frame graph controls: none mapped.
 - [ ] Complete dynamic menus and reflected property controls: none mapped.
 
-## Command-driven menu items and palette commands
+## Command-driven menu items
 
-A command's menu item and palette entry are separate interaction paths. Unless a named test says otherwise, neither is covered. Shortcuts listed here are the command table's advertised shortcuts, not evidence that pressing them works.
+A command's menu item and palette entry are separate interaction paths (palette coverage is in the [command palette](#command-palette) table). Unless a named test says otherwise, neither is covered. Shortcuts listed here are the command table's advertised shortcuts, not evidence that pressing them works.
 
 - [ ] Menu `New document` (Ctrl+N): none
 - [ ] Menu `New: Material scene`: none
@@ -318,54 +403,6 @@ A command's menu item and palette entry are separate interaction paths. Unless a
 - [ ] Menu `Complete Feature Showcase` (Help > Tours): none
 - [ ] Menu `Editor graph features` (Help > Tours, the tenth bundled tour, `all_features.tour.json`): none; it has no palette command
 - [ ] Menu `Bundled Examples`, each of the five `.mtlx` files (File menu): none
-
-- [x] Palette `Edit: Undo` (Ctrl+Z): `palette: Edit: Undo` (SelfTest.cpp)
-- [x] Palette `Edit: Redo` (Ctrl+Shift+Z): `palette: Edit: Redo` (SelfTest.cpp)
-- [ ] Palette `Edit: Earlier state (any branch)` (Ctrl+Alt+Z): none
-- [ ] Palette `Edit: Later state (any branch)` (Ctrl+Alt+Shift+Z): none
-- [ ] Palette `View: History (undo tree)`: none
-- [ ] Palette `Help: Tour - node editor basics`: none
-- [ ] Palette `Help: Tour - brushed copper PBR material`: none
-- [ ] Palette `Help: Tour - clearcoat car paint PBR material`: none
-- [ ] Palette `Help: Tour - emissive energy core PBR material`: none
-- [ ] Palette `Help: Tour - matte ceramic PBR material`: none
-- [ ] Palette `Help: Tour - procedural anodized metal PBR material`: none
-- [ ] Palette `Help: Tour - model viewer, outliner and lights`: none
-- [ ] Palette `Help: Tour - renderer stress and Frame Graph`: none
-- [ ] Palette `Help: Tour - complete feature showcase`: none
-- [x] Palette `Help: Keyboard shortcuts` (F1): `palette: Help: Keyboard shortcuts` (SelfTest.cpp)
-- [x] Palette `Node: Add node...` (Shift+A): `palette: Node: Add node...` (SelfTest.cpp)
-- [x] Palette `Node: Delete selection` (X): `palette: Node: Delete selection` (SelfTest.cpp)
-- [ ] Palette `Node: Delete and reconnect` (Ctrl+Delete): none
-- [ ] Palette `Edit: Cut nodes` (Ctrl+X): none
-- [ ] Palette `Edit: Copy nodes` (Ctrl+C): none
-- [ ] Palette `Edit: Paste nodes` (Ctrl+V): none
-- [x] Palette `Node: Duplicate selection` (Shift+D): `palette: Node: Duplicate selection` (SelfTest.cpp)
-- [x] Palette `Node: Bypass selection` (M): `palette: Node: Bypass selection` (SelfTest.cpp)
-- [x] Palette `Node: Frame selection` (Ctrl+J): `palette: Node: Frame selection` (SelfTest.cpp)
-- [x] Palette `Select: All` (A): `palette: Select: All` (SelfTest.cpp)
-- [ ] Palette `View: Fit all` (Home): none
-- [ ] Palette `View: Fit selection` (.): none
-- [x] Palette `View: Toggle minimap`: `palette: View: Toggle minimap` (SelfTest.cpp)
-- [x] Palette `View: Toggle grid`: `palette: type Toggle grid and press Enter to change the grid` (SelfTest.cpp)
-- [ ] Palette `View: Reset Dock Layout`: none
-- [ ] Palette `Scene: Material (copper)`: none
-- [ ] Palette `Scene: Stress (200 nodes)`: none
-- [ ] Palette `Scene: Showcase (card states)`: none
-- [ ] Palette `Scene: Empty`: none
-- [ ] Palette `File: Import MaterialX...`: none
-- [ ] Palette `File: Export MaterialX...`: none
-- [ ] Palette `File: New document` (Ctrl+N): none
-- [ ] Palette `File: Open document...` (Ctrl+O): none
-- [ ] Palette `File: Save document` (Ctrl+S): none
-- [ ] Palette `File: Save document as...` (Ctrl+Shift+S): none
-- [ ] Palette `Edit: Preferences`: none
-- [ ] Palette `View: Toggle Idle Power-Save`: none
-- [ ] Palette `View: Toggle Performance HUD`: none
-- [ ] Palette `View: Performance`: none
-- [ ] Palette `View: UI Scale Increase`: none
-- [ ] Palette `View: UI Scale Decrease`: none
-- [ ] Palette `View: UI Scale Reset`: none
 
 ## Runtime-generated menus and inspector controls
 

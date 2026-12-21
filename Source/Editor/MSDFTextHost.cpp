@@ -141,14 +141,20 @@ namespace
 			static_cast<int>(host.m_Sheet.m_Height)
 		);
 
-		if (host.m_Texture == nullptr ||
-			!SDL_UpdateTexture
-			(
-				host.m_Texture,
-				nullptr,
-				host.m_Sheet.m_Pixels.data(),
-				static_cast<int>(host.m_Sheet.m_Width * 4)
-			))
+		if (host.m_Texture == nullptr)
+		{
+			return false;
+		}
+
+		const bool isUploaded = SDL_UpdateTexture
+		(
+			host.m_Texture,
+			nullptr,
+			host.m_Sheet.m_Pixels.data(),
+			static_cast<int>(host.m_Sheet.m_Width * 4)
+		);
+
+		if (!isUploaded)
 		{
 			return false;
 		}
@@ -281,7 +287,12 @@ namespace
 			}
 		}
 
-		return builtCount > 0 && ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet);
+		if (builtCount == 0)
+		{
+			return false;
+		}
+
+		return ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet);
 	}
 
 	void ConnectBuiltFonts(
@@ -322,7 +333,14 @@ namespace editor
 
 		const char* name = SDL_GetRendererName(renderer);
 
-		if (name == nullptr || std::strcmp(name, GPU_RENDERER_NAME) != 0)
+		if (name == nullptr)
+		{
+			return false;
+		}
+
+		const bool isGpuRenderer = std::strcmp(name, GPU_RENDERER_NAME) == 0;
+
+		if (!isGpuRenderer)
 		{
 			return false;
 		}
@@ -384,8 +402,12 @@ namespace editor
 	{
 		host = editor::MSDFTextHost{};
 		bool isBuilt[MSDF_FONT_COUNT] = {};
-		bool isReady = BuildSheet(host, fonts, jobs, allocator, cacheDirectory, isBuilt) &&
-			CreateMSDFVulkanText(host.m_Vulkan, handles, colorFormat, rotation, host.m_Sheet, style);
+		bool isReady = BuildSheet(host, fonts, jobs, allocator, cacheDirectory, isBuilt);
+
+		if (isReady)
+		{
+			isReady = CreateMSDFVulkanText(host.m_Vulkan, handles, colorFormat, rotation, host.m_Sheet, style);
+		}
 
 		if (!isReady)
 		{

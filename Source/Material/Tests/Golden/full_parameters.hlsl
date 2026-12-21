@@ -117,7 +117,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
     input.position = v.worldPosition;
     input.view = normalize(v.view);
     MaterialSurface s = EvaluateMaterial(input);
-    float3 n = normalize(s.geometry_normal);
+    float3 n = dot(s.geometry_normal, s.geometry_normal) > 0.0 ? normalize(s.geometry_normal) : input.normal;
     float3 l = normalize(float3(0.4, 0.8, 0.45));
     float diffuse = saturate(dot(n, l)) * (1.0 - s.base_metalness);
     float3 h = normalize(l + input.view);

@@ -34,6 +34,17 @@ namespace
 
 		return farthest;
 	}
+
+	// Reduces row `y` of a level: every texel takes the farthest depth of its 2 x 2 source block.
+	void ReduceHizRow(const f32* source, u32 sourceWidth, u32 sourceHeight, f32* destination, u32 levelWidth, u32 y)
+	{
+		for (u32 x = 0; x < levelWidth; ++x)
+		{
+			const f32 farthest = FarthestOfBlock(source, sourceWidth, sourceHeight, x, y);
+
+			destination[static_cast<size_t>(y) * levelWidth + x] = farthest;
+		}
+	}
 } // namespace
 
 namespace render
@@ -50,9 +61,16 @@ namespace render
 		const u32 limit = std::clamp(maxLevels, 1u, HIZ_MAX_LEVELS);
 		u32 levels = 1;
 
-		while (levels < limit &&
-			(HizLevelExtent(width, levels - 1) > 1 || HizLevelExtent(height, levels - 1) > 1))
+		while (levels < limit)
 		{
+			const bool isWidthAboveOne = HizLevelExtent(width, levels - 1) > 1;
+			const bool isHeightAboveOne = HizLevelExtent(height, levels - 1) > 1;
+
+			if (!isWidthAboveOne && !isHeightAboveOne)
+			{
+				break;
+			}
+
 			++levels;
 		}
 
@@ -152,12 +170,7 @@ namespace render
 			{
 				for (u32 y = firstRow; y < endRow; ++y)
 				{
-					for (u32 x = 0; x < levelWidth; ++x)
-					{
-						const f32 farthest = FarthestOfBlock(source, sourceWidth, sourceHeight, x, y);
-
-						destination[static_cast<size_t>(y) * levelWidth + x] = farthest;
-					}
+					ReduceHizRow(source, sourceWidth, sourceHeight, destination, levelWidth, y);
 				}
 			};
 

@@ -22,15 +22,18 @@ namespace
 
 	const render::Vertex& CornerVertex(const TangentJob& job, int face, int corner)
 	{
-		return job.m_Primitive->m_Mesh
-			.m_Vertices[job.m_Primitive->m_Mesh.m_Indices[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)]];
+		const render::MeshGeometry& mesh = job.m_Primitive->m_Mesh;
+
+		return mesh.m_Vertices[mesh.m_Indices[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)]];
 	}
 
 	int GetFaceCount(const SMikkTSpaceContext* context)
 	{
 		const TangentJob* job = static_cast<const TangentJob*>(context->m_pUserData);
 
-		return static_cast<int>(job->m_Primitive->m_Mesh.m_Indices.size() / 3);
+		const std::vector<u32>& indices = job->m_Primitive->m_Mesh.m_Indices;
+
+		return static_cast<int>(indices.size() / 3);
 	}
 
 	int GetVerticesOfFace(const SMikkTSpaceContext*, const int)
@@ -62,8 +65,8 @@ namespace
 		}
 		else
 		{
-			const u32 vertexIndex =
-				job.m_Primitive->m_Mesh.m_Indices[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)];
+			const render::MeshGeometry& mesh = job.m_Primitive->m_Mesh;
+			const u32 vertexIndex = mesh.m_Indices[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)];
 			std::memcpy(out, &job.m_Primitive->m_SecondUv[static_cast<size_t>(vertexIndex) * 2], 2 * sizeof(f32));
 		}
 
@@ -200,8 +203,11 @@ namespace render
 		MeshGeometry& mesh = primitive.m_Mesh;
 		const size_t cornerCount = mesh.m_Indices.size();
 
-		if (cornerCount < 3 || mesh.m_Vertices.empty() || uvSet > 1 ||
-			(uvSet == 1 && primitive.m_SecondUv.size() != mesh.m_Vertices.size() * 2))
+		const size_t vertexCount = mesh.m_Vertices.size();
+		const size_t secondUvCount = primitive.m_SecondUv.size();
+		const bool isSecondUvMismatched = uvSet == 1 && secondUvCount != vertexCount * 2;
+
+		if (cornerCount < 3 || vertexCount == 0 || uvSet > 1 || isSecondUvMismatched)
 		{
 			return false;
 		}
@@ -246,9 +252,18 @@ namespace render
 			verticesBefore[i] = static_cast<u32>(primitive.m_Mesh.m_Vertices.size());
 			verticesAfter[i] = verticesBefore[i];
 
-			if (primitive.m_Tangents.empty() && primitive.m_Material != NO_MODEL_INDEX &&
-				primitive.m_Material < model.m_Materials.size() &&
-				model.m_Materials[primitive.m_Material].m_NormalTexture.m_Image != NO_MODEL_INDEX)
+			const bool isTangentsEmpty = primitive.m_Tangents.empty();
+			const size_t materialCount = model.m_Materials.size();
+			const bool isMaterialValid = primitive.m_Material != NO_MODEL_INDEX && primitive.m_Material < materialCount;
+
+			if (!isTangentsEmpty || !isMaterialValid)
+			{
+				continue;
+			}
+
+			const ModelTextureSlot& normalTexture = model.m_Materials[primitive.m_Material].m_NormalTexture;
+
+			if (normalTexture.m_Image != NO_MODEL_INDEX)
 			{
 				candidates.push_back(i);
 			}
@@ -263,7 +278,8 @@ namespace render
 				render::ModelPrimitive& primitive = model.m_Primitives[i];
 				const ModelTextureSlot& normalMap = model.m_Materials[primitive.m_Material].m_NormalTexture;
 				wasGenerated[i] = GenerateTangents(primitive, normalMap.m_TexCoord) ? 1 : 0;
-				verticesAfter[i] = static_cast<u32>(primitive.m_Mesh.m_Vertices.size());
+				const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
+				verticesAfter[i] = static_cast<u32>(vertices.size());
 			}
 		};
 

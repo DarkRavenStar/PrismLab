@@ -80,8 +80,14 @@ namespace
 		const editor::NodeSettings current = editor::ReadStoredNodeSettings(row);
 		const u32 size = static_cast<u32>(newBytes.size());
 
-		if (offset + size > sizeof(editor::NodeSettings) ||
-			std::memcmp(reinterpret_cast<const u8*>(&current) + offset, newBytes.data(), size) == 0)
+		if (offset + size > sizeof(editor::NodeSettings))
+		{
+			return;
+		}
+
+		const bool isUnchanged = std::memcmp(reinterpret_cast<const u8*>(&current) + offset, newBytes.data(), size) == 0;
+
+		if (isUnchanged)
 		{
 			return;
 		}
@@ -115,6 +121,31 @@ namespace
 			}
 		}
 	}
+
+	// When the edit turns the "active" field of the target on, clears that field of every other live node.
+	void ClearActiveOfOtherNodes(
+		editor::NodeFieldChanges& changes,
+		std::span<const ui::NodeRow> rows,
+		std::span<const u32> liveNodes,
+		u32 target,
+		const ui::FieldEdit& edit
+	)
+	{
+		if (edit.m_NewBytes.empty())
+		{
+			return;
+		}
+
+		const bool isNowActive = edit.m_NewBytes[0] != 0;
+
+		if (!isNowActive)
+		{
+			return;
+		}
+
+		const std::vector<u8> cleared(edit.m_NewBytes.size(), 0);
+		AddChangeToOtherNodes(changes, rows, liveNodes, target, edit.m_Offset, cleared);
+	}
 } // namespace
 
 namespace editor
@@ -138,16 +169,12 @@ namespace editor
 
 			if (isActiveField)
 			{
-				const bool isNowActive = !edit.m_NewBytes.empty() && edit.m_NewBytes[0] != 0;
+				ClearActiveOfOtherNodes(changes, rows, liveNodes, target, edit);
 
-				if (isNowActive)
-				{
-					const std::vector<u8> cleared(edit.m_NewBytes.size(), 0);
-					AddChangeToOtherNodes(changes, rows, liveNodes, target, edit.m_Offset, cleared);
-				}
+				continue;
 			}
 
-			else if (IsFlagEdit(edit))
+			if (IsFlagEdit(edit))
 			{
 				AddChangeToOtherNodes(changes, rows, selectedNodes, target, edit.m_Offset, edit.m_NewBytes);
 			}

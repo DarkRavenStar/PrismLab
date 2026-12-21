@@ -275,6 +275,7 @@ namespace
 	int CheckIncremental(const std::string& name, const std::string& original)
 	{
 		const char ALPHABET[] = "{}()[];,.=/*\"'#\n R<>:ab0 ";
+		const char SPLICE_ALPHABET[] = "\\\nR\"/<>*#ab ";
 		std::uint32_t seed = 12345;
 		auto next = [&]()
 		{
@@ -306,7 +307,8 @@ namespace
 
 			for (codeformat::u32 n = next() % 4; n > 0; --n)
 			{
-				insert += ALPHABET[next() % (sizeof(ALPHABET) - 1)];
+				insert += round % 2 == 0 ? ALPHABET[next() % (sizeof(ALPHABET) - 1)]
+										 : SPLICE_ALPHABET[next() % (sizeof(SPLICE_ALPHABET) - 1)];
 			}
 
 			doc.ApplyEdit(offset, remove, insert);
@@ -388,6 +390,15 @@ namespace
 		return failures;
 	}
 } // namespace
+
+TEST_CASE("IncrementalComplexTokensAndRanges")
+{
+	const std::string text = "#define VALUE(x) x + \\\n  1\n"
+							 "template<class T> struct Box {};\n"
+							 "Box<Box<int>> value; // comment\n"
+							 "const char* raw = R\"tag({ /* text */ })tag\";\n";
+	CHECK(CheckIncremental("complex tokens", text) == 0);
+}
 
 // The local query classifies every earlier row of a table to type one near its end; that must not take a stack frame
 // per row.

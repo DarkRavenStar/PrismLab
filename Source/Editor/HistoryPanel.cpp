@@ -183,24 +183,26 @@ namespace
 			const undo::UndoStep& step = history.m_Steps[row.m_Step];
 
 			// The line to the parent: down this row's column, then across to the parent's column at the parent's row.
-			if (step.m_Parent != undo::NO_STEP)
+			if (step.m_Parent == undo::NO_STEP)
 			{
-				const u32 parentRow = rowCount - 1 - step.m_Parent;
-				const f32 rowY = HistoryRowY(geometry, r);
-				const f32 parentY = HistoryRowY(geometry, parentRow);
-
-				if (rowY > visibleBottom || parentY < visibleTop)
-				{
-					continue;
-				}
-
-				const f32 columnX = HistoryColumnX(geometry, row.m_Column);
-				const ImVec2 from(columnX, rowY);
-				const ImVec2 corner(columnX, parentY - geometry.m_RowHeight * 0.5f);
-				const ImVec2 to(HistoryColumnX(geometry, row.m_ParentColumn), parentY);
-				drawList->AddLine(from, corner, geometry.m_LineColor, LineThickness());
-				drawList->AddLine(corner, to, geometry.m_LineColor, LineThickness());
+				continue;
 			}
+
+			const u32 parentRow = rowCount - 1 - step.m_Parent;
+			const f32 rowY = HistoryRowY(geometry, r);
+			const f32 parentY = HistoryRowY(geometry, parentRow);
+
+			if (rowY > visibleBottom || parentY < visibleTop)
+			{
+				continue;
+			}
+
+			const f32 columnX = HistoryColumnX(geometry, row.m_Column);
+			const ImVec2 from(columnX, rowY);
+			const ImVec2 corner(columnX, parentY - geometry.m_RowHeight * 0.5f);
+			const ImVec2 to(HistoryColumnX(geometry, row.m_ParentColumn), parentY);
+			drawList->AddLine(from, corner, geometry.m_LineColor, LineThickness());
+			drawList->AddLine(corner, to, geometry.m_LineColor, LineThickness());
 		}
 	}
 
@@ -272,8 +274,9 @@ namespace
 
 		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
 
-		if (ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)) &&
-			!row.m_IsCurrent)
+		const bool isClicked = ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f));
+
+		if (isClicked && !row.m_IsCurrent)
 		{
 			result.m_Action = editor::HistoryAction::JUMP;
 			result.m_Step = row.m_Step;

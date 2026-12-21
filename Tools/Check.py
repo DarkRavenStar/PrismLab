@@ -618,42 +618,8 @@ def codeformat_sources():
 
 
 def ensure_codeformat():
-    """Builds the formatter of Tools/CodeFormat (Release; MSVC, or GCC where there is no MSVC) once below
-    Tools/CodeFormat/Formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
-    Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
-    to build it with) or fail (the build failed)."""
-    sources = codeformat_sources()
-    missing = []
-    # A fresh Tools/bin copy serves even when the build folders were deleted.
-    if CODEFORMAT_BIN.is_file() and all(path.stat().st_mtime <= CODEFORMAT_BIN.stat().st_mtime for path in sources if path.exists()):
-        return "ok", "", CODEFORMAT_BIN_PRESET
-    for preset, build in CODEFORMAT_BUILDS.items():
-        program = codeformat_program(preset)
-        # A binary older than its sources is rebuilt (an old exe once hid a new pass: "unknown pass").
-        is_current = program.exists() and all(path.stat().st_mtime <= program.stat().st_mtime for path in sources if path.exists())
-        if is_current:
-            return "ok", "", preset
-        info = TOOLCHAINS.resolve(preset)
-        if not info["found"]:
-            missing.append(f"{preset}: {info['detail']}")
-            continue
-        output = ""
-        # The formatter looks for doctest two folders up from its own (its default fits a repository that holds it directly under Tools/), so the folder is passed explicitly.
-        doctest = f"-DTOOLS_DOCTEST_DIR={(ROOT / 'ThirdParty' / 'doctest').as_posix()}"
-        for command in (["cmake", *build["configure"], doctest], ["cmake", *build["build"]]):
-            code, out = TOOLCHAINS.invoke(preset, command, CODEFORMAT_FOLDER, info, STEP_TIMEOUT_SECONDS["build"])
-            output += out
-            if code != 0:
-                write_log("codeformat", "build", output)
-                return (
-                    "fail",
-                    f"building Tools/CodeFormat/Formatter with {preset} failed (build/check-logs/codeformat-build.log):\n"
-                    + "\n".join(output.strip().splitlines()[-15:]),
-                    preset,
-                )
-        write_log("codeformat", "build", output)
-        return ("ok", "", preset) if program.exists() else ("fail", f"codeformat build finished but {program} is missing", preset)
-    return "skip", "codeformat is not built and no compiler is available to build it (" + ", ".join(missing) + ")", None
+    """Use the shared formatter build driver."""
+    return tool_common.load_tool("Format").ensure_codeformat(globals())
 
 
 COMMAND_LINE_LIMIT = 24000  # characters of file names per formatter run: Windows refuses a command line over 32767

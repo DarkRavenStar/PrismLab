@@ -173,7 +173,14 @@ namespace
 				return false;
 			}
 
-			if (field.m_Type == nullptr || !IsStoredAsInMemory(*field.m_Type) || field.m_ElementSize != field.m_Type->m_Size)
+			if (field.m_Type == nullptr)
+			{
+				return false;
+			}
+
+			const bool isStoredAsInMemory = IsStoredAsInMemory(*field.m_Type);
+
+			if (!isStoredAsInMemory || field.m_ElementSize != field.m_Type->m_Size)
 			{
 				return false;
 			}
@@ -354,6 +361,56 @@ namespace
 		}
 	}
 
+	void AppendEnumSchema(WriteState& writer, const reflect::TypeInfo& type)
+	{
+		AppendU8(writer, static_cast<u8>(type.m_Size));
+		AppendU8(writer, static_cast<u8>(type.m_IsEnumSigned));
+		AppendVarint(writer, type.m_EnumValueCount);
+
+		for (u32 i = 0; i < type.m_EnumValueCount; ++i)
+		{
+			const reflect::EnumValue& value = type.m_EnumValues[i];
+			AppendU64(writer, core::Fnv1a64(std::string_view(value.m_Name)));
+			AppendU64(writer, static_cast<u64>(value.m_Value));
+		}
+	}
+
+	void AppendStructSchema(
+		WriteState& writer,
+		const core::Array<const reflect::TypeInfo*>& types,
+		const reflect::TypeInfo& type
+	)
+	{
+		u32 storedFieldCount = 0;
+
+		for (u32 i = 0; i < type.m_FieldCount; ++i)
+		{
+			storedFieldCount += (type.m_Fields[i].m_Flags & reflect::field_flags::TRANSIENT) == 0 ? 1 : 0;
+		}
+
+		AppendVarint(writer, storedFieldCount);
+
+		for (u32 i = 0; i < type.m_FieldCount; ++i)
+		{
+			const reflect::FieldInfo& field = type.m_Fields[i];
+
+			if ((field.m_Flags & reflect::field_flags::TRANSIENT) != 0)
+			{
+				continue;
+			}
+
+			AppendU64(writer, field.m_NameHash);
+			AppendU8(writer, static_cast<u8>(field.m_Container));
+
+			if (field.m_Container == reflect::ContainerType::ARRAY)
+			{
+				AppendVarint(writer, field.m_Count);
+			}
+
+			AppendTypeAndTypeIndex(writer, types, *field.m_Type);
+		}
+	}
+
 	void AppendSchema(WriteState& writer, const core::Array<const reflect::TypeInfo*>& types, const reflect::TypeInfo& root)
 	{
 		AppendTypeAndTypeIndex(writer, types, root);
@@ -365,52 +422,29 @@ namespace
 
 			if (type->m_Type == reflect::TypeCode::ENUM)
 			{
-				AppendU8(writer, static_cast<u8>(type->m_Size));
-				AppendU8(writer, static_cast<u8>(type->m_IsEnumSigned));
-				AppendVarint(writer, type->m_EnumValueCount);
-
-				for (u32 i = 0; i < type->m_EnumValueCount; ++i)
-				{
-					const reflect::EnumValue& value = type->m_EnumValues[i];
-					AppendU64(writer, core::Fnv1a64(std::string_view(value.m_Name)));
-					AppendU64(writer, static_cast<u64>(value.m_Value));
-				}
+				AppendEnumSchema(writer, *type);
 
 				continue;
 			}
 
-			u32 storedFieldCount = 0;
-
-			for (u32 i = 0; i < type->m_FieldCount; ++i)
-			{
-				storedFieldCount += (type->m_Fields[i].m_Flags & reflect::field_flags::TRANSIENT) == 0 ? 1 : 0;
-			}
-
-			AppendVarint(writer, storedFieldCount);
-
-			for (u32 i = 0; i < type->m_FieldCount; ++i)
-			{
-				const reflect::FieldInfo& field = type->m_Fields[i];
-
-				if ((field.m_Flags & reflect::field_flags::TRANSIENT) != 0)
-				{
-					continue;
-				}
-
-				AppendU64(writer, field.m_NameHash);
-				AppendU8(writer, static_cast<u8>(field.m_Container));
-
-				if (field.m_Container == reflect::ContainerType::ARRAY)
-				{
-					AppendVarint(writer, field.m_Count);
-				}
-
-				AppendTypeAndTypeIndex(writer, types, *field.m_Type);
-			}
+			AppendStructSchema(writer, types, *type);
 		}
 	}
 
 	void WriteField(WriteState& writer, const char* object, const reflect::FieldInfo& field);
+
+	void WriteStructFields(WriteState& writer, const char* value, const reflect::TypeInfo& type)
+	{
+		for (u32 i = 0; i < type.m_FieldCount; ++i)
+		{
+			const reflect::FieldInfo& field = type.m_Fields[i];
+
+			if ((field.m_Flags & reflect::field_flags::TRANSIENT) == 0)
+			{
+				WriteField(writer, value, field);
+			}
+		}
+	}
 
 	void WriteValue(WriteState& writer, const char* value, const reflect::TypeInfo& type)
 	{
@@ -427,18 +461,7 @@ namespace
 				return;
 			}
 
-			case reflect::TypeCode::STRUCT:
-				for (u32 i = 0; i < type.m_FieldCount; ++i)
-				{
-					const reflect::FieldInfo& field = type.m_Fields[i];
-
-					if ((field.m_Flags & reflect::field_flags::TRANSIENT) == 0)
-					{
-						WriteField(writer, value, field);
-					}
-				}
-
-				return;
+			case reflect::TypeCode::STRUCT: WriteStructFields(writer, value, type); return;
 
 			default:
 				// numbers, bools and enums are stored as they are in memory
@@ -838,7 +861,14 @@ namespace
 
 			field.m_Container = static_cast<reflect::ContainerType>(container);
 
-			if (field.m_Container == reflect::ContainerType::ARRAY && !ReadVarintU32(reader, field.m_Count))
+			bool isCountRead = true;
+
+			if (field.m_Container == reflect::ContainerType::ARRAY)
+			{
+				isCountRead = ReadVarintU32(reader, field.m_Count);
+			}
+
+			if (!isCountRead)
 			{
 				return false;
 			}
@@ -859,8 +889,14 @@ namespace
 
 	bool IsValidTypeReference(const ReadState& reader, reflect::TypeCode typeCode, u32 typeIndex)
 	{
-		return !HasTypeIndex(typeCode) ||
-			(typeIndex < reader.m_Types.m_Count && reader.m_Types.m_Items[typeIndex].m_Type == typeCode);
+		const bool hasTypeIndex = HasTypeIndex(typeCode);
+
+		if (!hasTypeIndex)
+		{
+			return true;
+		}
+
+		return typeIndex < reader.m_Types.m_Count && reader.m_Types.m_Items[typeIndex].m_Type == typeCode;
 	}
 
 	u64 MultiplySaturated(u64 a, u64 b)
@@ -931,8 +967,14 @@ namespace
 				continue;
 			}
 
-			if (field.m_Type == reflect::TypeCode::STRUCT &&
-				!ComputeStructSizes(reader, field.m_TypeIndex, depth + 1))
+			bool areStructSizesComputed = true;
+
+			if (field.m_Type == reflect::TypeCode::STRUCT)
+			{
+				areStructSizesComputed = ComputeStructSizes(reader, field.m_TypeIndex, depth + 1);
+			}
+
+			if (!areStructSizesComputed)
 			{
 				return false;
 			}
@@ -1027,11 +1069,28 @@ namespace
 			}
 		}
 
-		const bool isTableAllocated = core::SetCount(reader.m_LocalFields, reader.m_Fields.m_Count) &&
-			core::SetCount(reader.m_LocalEnumValues, reader.m_EnumValues.m_Count) &&
-			core::SetCount(reader.m_HasLocalEnumValue, reader.m_EnumValues.m_Count);
+		const bool isLocalFieldsAllocated = core::SetCount(reader.m_LocalFields, reader.m_Fields.m_Count);
 
-		return isTableAllocated || Fail(reader, reflect::BinaryStatus::OUT_OF_MEMORY);
+		if (!isLocalFieldsAllocated)
+		{
+			return Fail(reader, reflect::BinaryStatus::OUT_OF_MEMORY);
+		}
+
+		const bool isLocalEnumValuesAllocated = core::SetCount(reader.m_LocalEnumValues, reader.m_EnumValues.m_Count);
+
+		if (!isLocalEnumValuesAllocated)
+		{
+			return Fail(reader, reflect::BinaryStatus::OUT_OF_MEMORY);
+		}
+
+		const bool isEnumValueFlagsAllocated = core::SetCount(reader.m_HasLocalEnumValue, reader.m_EnumValues.m_Count);
+
+		if (!isEnumValueFlagsAllocated)
+		{
+			return Fail(reader, reflect::BinaryStatus::OUT_OF_MEMORY);
+		}
+
+		return true;
 	}
 
 	const reflect::FieldInfo* FindLocalField(const reflect::TypeInfo& local, u64 nameHash, u32& searchStart)
@@ -1114,6 +1173,22 @@ namespace
 		type.m_CanCopyWhole = canCopyWhole && expectedOffset == local.m_Size;
 	}
 
+	// The first enum value of `local` whose name hashes to `nameHash`; false when there is none.
+	bool FindLocalEnumValue(const reflect::TypeInfo& local, u64 nameHash, u32& valueIndex)
+	{
+		for (u32 k = 0; k < local.m_EnumValueCount; ++k)
+		{
+			if (core::Fnv1a64(std::string_view(local.m_EnumValues[k].m_Name)) == nameHash)
+			{
+				valueIndex = k;
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	void BindEnum(ReadState& reader, u32 wireTypeIndex, const reflect::TypeInfo& local)
 	{
 		WireType& type = reader.m_Types.m_Items[wireTypeIndex];
@@ -1130,15 +1205,12 @@ namespace
 		{
 			const u32 row = type.m_FirstItem + i;
 			const WireEnumValue& wire = reader.m_EnumValues.m_Items[row];
-			bool isFound = false;
+			u32 localValueIndex = 0;
+			const bool isFound = FindLocalEnumValue(local, wire.m_NameHash, localValueIndex);
 
-			for (u32 k = 0; k < local.m_EnumValueCount && !isFound; ++k)
+			if (isFound)
 			{
-				if (core::Fnv1a64(std::string_view(local.m_EnumValues[k].m_Name)) == wire.m_NameHash)
-				{
-					reader.m_LocalEnumValues.m_Items[row] = local.m_EnumValues[k].m_Value;
-					isFound = true;
-				}
+				reader.m_LocalEnumValues.m_Items[row] = local.m_EnumValues[localValueIndex].m_Value;
 			}
 
 			reader.m_HasLocalEnumValue.m_Items[row] = static_cast<u8>(isFound);
@@ -1193,7 +1265,16 @@ namespace
 	{
 		if (number.m_IsFloat)
 		{
-			if (!std::isfinite(number.m_Float) || std::floor(number.m_Float) != number.m_Float)
+			const bool isFinite = std::isfinite(number.m_Float);
+
+			if (!isFinite)
+			{
+				return false;
+			}
+
+			const f64 floored = std::floor(number.m_Float);
+
+			if (floored != number.m_Float)
 			{
 				return false;
 			}
@@ -1241,17 +1322,17 @@ namespace
 			if (typeCode == reflect::TypeCode::F64)
 			{
 				std::memcpy(target, &value, sizeof(value));
-			}
-			else
-			{
-				if (!reflect::DoesNumberFitF32(value))
-				{
-					return Fail(reader, reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
-				}
 
-				const f32 narrowed = static_cast<f32>(value);
-				std::memcpy(target, &narrowed, sizeof(narrowed));
+				return true;
 			}
+
+			if (!reflect::DoesNumberFitF32(value))
+			{
+				return Fail(reader, reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
+			}
+
+			const f32 narrowed = static_cast<f32>(value);
+			std::memcpy(target, &narrowed, sizeof(narrowed));
 
 			return true;
 		}
@@ -1289,13 +1370,70 @@ namespace
 	bool SkipField(ReadState& reader, const WireField& wire)
 	{
 		u64 count = wire.m_Count;
+		bool isCountRead = true;
 
-		if (wire.m_Container == reflect::ContainerType::VECTOR && !ReadVarint(reader, count))
+		if (wire.m_Container == reflect::ContainerType::VECTOR)
+		{
+			isCountRead = ReadVarint(reader, count);
+		}
+
+		if (!isCountRead)
 		{
 			return false;
 		}
 
 		return SkipElements(reader, wire.m_Type, wire.m_TypeIndex, count);
+	}
+
+	bool SkipStrings(ReadState& reader, u64 count)
+	{
+		for (u64 i = 0; i < count; ++i)
+		{
+			u64 length = 0;
+			const u8* data = nullptr;
+
+			const bool hasLength = ReadVarint(reader, length);
+
+			if (!hasLength)
+			{
+				return false;
+			}
+
+			const bool hasBytes = TakeBytes(reader, length, data);
+
+			if (!hasBytes)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	bool SkipStructFields(ReadState& reader, const WireType& type)
+	{
+		for (u32 k = 0; k < type.m_ItemCount; ++k)
+		{
+			if (!SkipField(reader, reader.m_Fields.m_Items[type.m_FirstItem + k]))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	bool SkipStructs(ReadState& reader, const WireType& type, u64 count)
+	{
+		for (u64 i = 0; i < count; ++i)
+		{
+			if (!SkipStructFields(reader, type))
+			{
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	bool SkipElements(ReadState& reader, reflect::TypeCode typeCode, u32 typeIndex, u64 count)
@@ -1321,27 +1459,7 @@ namespace
 
 		if (typeCode == reflect::TypeCode::STRING)
 		{
-			for (u64 i = 0; i < count; ++i)
-			{
-				u64 length = 0;
-				const u8* data = nullptr;
-
-				const bool hasLength = ReadVarint(reader, length);
-
-				if (!hasLength)
-				{
-					return false;
-				}
-
-				const bool hasBytes = TakeBytes(reader, length, data);
-
-				if (!hasBytes)
-				{
-					return false;
-				}
-			}
-
-			return true;
+			return SkipStrings(reader, count);
 		}
 
 		if (++reader.m_Depth > MAX_NESTING_DEPTH)
@@ -1351,15 +1469,11 @@ namespace
 
 		const WireType& type = reader.m_Types.m_Items[typeIndex];
 
-		for (u64 i = 0; i < count; ++i)
+		const bool areStructsSkipped = SkipStructs(reader, type, count);
+
+		if (!areStructsSkipped)
 		{
-			for (u32 k = 0; k < type.m_ItemCount; ++k)
-			{
-				if (!SkipField(reader, reader.m_Fields.m_Items[type.m_FirstItem + k]))
-				{
-					return false;
-				}
-			}
+			return false;
 		}
 
 		--reader.m_Depth;
@@ -1377,6 +1491,38 @@ namespace
 			case 4: return type.m_IsEnumSigned ? reflect::TypeCode::I32 : reflect::TypeCode::U32;
 			default: return type.m_IsEnumSigned ? reflect::TypeCode::I64 : reflect::TypeCode::U64;
 		}
+	}
+
+	// Maps a stored enum number to the current enum's value of the same name (`isRenumbered` tells whether a stored value
+	// matched). False, with the status set, when the stored value has no current counterpart.
+	bool RenumberEnumValue(ReadState& reader, const WireType& type, i64& value, bool& isRenumbered)
+	{
+		if (type.m_IsEnumIdentity)
+		{
+			return true;
+		}
+
+		for (u32 i = 0; i < type.m_ItemCount; ++i)
+		{
+			const u32 row = type.m_FirstItem + i;
+
+			if (reader.m_EnumValues.m_Items[row].m_Value != value)
+			{
+				continue;
+			}
+
+			if (reader.m_HasLocalEnumValue.m_Items[row] == 0)
+			{
+				return Fail(reader, reflect::BinaryStatus::UNKNOWN_ENUM_VALUE);
+			}
+
+			value = reader.m_LocalEnumValues.m_Items[row];
+			isRenumbered = true;
+
+			return true;
+		}
+
+		return true;
 	}
 
 	bool ReadEnumValue(
@@ -1424,27 +1570,11 @@ namespace
 		}
 
 		bool isRenumbered = false;
+		const bool isMapped = RenumberEnumValue(reader, type, value, isRenumbered);
 
-		if (!type.m_IsEnumIdentity)
+		if (!isMapped)
 		{
-			for (u32 i = 0; i < type.m_ItemCount; ++i)
-			{
-				const u32 row = type.m_FirstItem + i;
-
-				if (reader.m_EnumValues.m_Items[row].m_Value != value)
-				{
-					continue;
-				}
-
-				if (reader.m_HasLocalEnumValue.m_Items[row] == 0)
-				{
-					return Fail(reader, reflect::BinaryStatus::UNKNOWN_ENUM_VALUE);
-				}
-
-				value = reader.m_LocalEnumValues.m_Items[row];
-				isRenumbered = true;
-				break;
-			}
+			return false;
 		}
 
 		if (isRenumbered)
@@ -1663,8 +1793,14 @@ namespace
 		}
 
 		u64 count = wire.m_Count;
+		bool isCountRead = true;
 
-		if (wire.m_Container == reflect::ContainerType::VECTOR && !ReadVarint(reader, count))
+		if (wire.m_Container == reflect::ContainerType::VECTOR)
+		{
+			isCountRead = ReadVarint(reader, count);
+		}
+
+		if (!isCountRead)
 		{
 			return false;
 		}
@@ -1718,10 +1854,14 @@ namespace
 				return Fail(reader, reflect::BinaryStatus::TYPE_MISMATCH);
 			}
 		}
-		else if (readCount > 0 &&
-			!ReadElements(reader, wire, local, elements, readCount, elementBytes))
+		else if (readCount > 0)
 		{
-			return false;
+			const bool areElementsRead = ReadElements(reader, wire, local, elements, readCount, elementBytes);
+
+			if (!areElementsRead)
+			{
+				return false;
+			}
 		}
 
 		return SkipElements(reader, wire.m_Type, wire.m_TypeIndex, count - readCount);
@@ -1830,9 +1970,14 @@ namespace reflect
 	{
 		if (bytes.size() < BINARY_HEADER_BYTES)
 		{
-			return bytes.size() >= sizeof(u32) && GetU32(bytes.data()) != BINARY_MAGIC
-				? reflect::BinaryStatus::BAD_MAGIC
-																					   : reflect::BinaryStatus::TRUNCATED;
+			if (bytes.size() < sizeof(u32))
+			{
+				return reflect::BinaryStatus::TRUNCATED;
+			}
+
+			const u32 magic = GetU32(bytes.data());
+
+			return magic != BINARY_MAGIC ? reflect::BinaryStatus::BAD_MAGIC : reflect::BinaryStatus::TRUNCATED;
 		}
 
 		const u8* data = bytes.data();
@@ -1867,7 +2012,9 @@ namespace reflect
 		result.m_DocumentVersion = header.m_DocumentVersion;
 		const u64 schemaEnd = BINARY_HEADER_BYTES + static_cast<u64>(header.m_SchemaBytes);
 
-		if (header.m_PayloadBytes > SATURATED_BYTES - schemaEnd || schemaEnd + header.m_PayloadBytes > bytes.size())
+		const u64 byteCount = bytes.size();
+
+		if (header.m_PayloadBytes > SATURATED_BYTES - schemaEnd || schemaEnd + header.m_PayloadBytes > byteCount)
 		{
 			result.m_Status = reflect::BinaryStatus::TRUNCATED;
 
@@ -1903,8 +2050,9 @@ namespace reflect
 		{
 			reader.m_End = fileEnd;
 
-			if (ReadValue(reader, rootType, rootTypeIndex, static_cast<char*>(object), type) &&
-				reader.m_Position != fileEnd)
+			const bool isRootRead = ReadValue(reader, rootType, rootTypeIndex, static_cast<char*>(object), type);
+
+			if (isRootRead && reader.m_Position != fileEnd)
 			{
 				Fail(reader, reflect::BinaryStatus::MALFORMED);
 			}

@@ -17,6 +17,7 @@ namespace
 {
 	constexpr u32 THREAD_COUNT = 8;
 	constexpr u32 LINES_PER_THREAD = 20000;
+	thread_local bool g_IsTestLogThread = false;
 
 	// What one thread's lines looked like when they reached the sink.
 	struct ThreadRecord
@@ -39,6 +40,11 @@ namespace
 
 	void RecordSink(void* userData, core::LogLevel level, const char* message)
 	{
+		if (!g_IsTestLogThread)
+		{
+			return;
+		}
+
 		ThreadRecords& records = *static_cast<ThreadRecords*>(userData);
 		u32 thread = 0;
 		u32 line = 0;
@@ -78,11 +84,13 @@ namespace
 	{
 		~DefaultLogRestorer()
 		{
-			core::SetLogSink(nullptr, nullptr);
+			core::SetLogSink(m_PreviousSink, m_PreviousUserData);
 			core::SetMinimumLogLevel(m_PreviousMinimum);
 		}
 
 		core::LogLevel m_PreviousMinimum = core::GetMinimumLogLevel();
+		core::LogSink m_PreviousSink = core::DefaultLogContext().m_Sink;
+		void* m_PreviousUserData = core::DefaultLogContext().m_SinkUserData;
 	};
 } // namespace
 
@@ -100,6 +108,8 @@ TEST_CASE("LogToFromManyThreadsDeliversEveryLineWhole")
 		(
 			[&context, t]
 			{
+				g_IsTestLogThread = true;
+
 				for (u32 line = 0; line < LINES_PER_THREAD; ++line)
 				{
 					core::LogTo(context, core::LogLevel::INFO, "thread %u line %u %s", t, line, PADDING);
@@ -133,6 +143,8 @@ TEST_CASE("DefaultLogFromManyThreadsDeliversEveryLineWhole")
 		(
 			[t]
 			{
+				g_IsTestLogThread = true;
+
 				for (u32 line = 0; line < LINES_PER_THREAD; ++line)
 				{
 					CORE_LOG_WARNING("thread %u line %u %s", t, line, PADDING);

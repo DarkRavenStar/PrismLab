@@ -473,14 +473,15 @@ namespace
 		while (written < state.m_ReportBytesUsed)
 		{
 			const ssize_t result = write(state.m_ReportFile, state.m_ReportBuffer + written, state.m_ReportBytesUsed - written);
+			const bool isInterrupted = result < 0 && errno == EINTR;
+
+			if (isInterrupted)
+			{
+				continue;
+			}
 
 			if (result <= 0)
 			{
-				if (result < 0 && errno == EINTR)
-				{
-					continue;
-				}
-
 				break;
 			}
 
@@ -604,6 +605,76 @@ namespace
 		}
 	}
 
+	// True when the note is a GNU build id note (type, name size and the name "GNU"); the name is read from `nameAddress`.
+	bool IsGNUBuildIDNote(const Elf64_Nhdr& note, u64 nameAddress)
+	{
+		char name[4] = {};
+
+		if (note.n_type != NT_GNU_BUILD_ID || note.n_namesz != sizeof(name))
+		{
+			return false;
+		}
+
+		const bool isNameRead = ReadMemorySafely(nameAddress, name, sizeof(name));
+
+		if (!isNameRead)
+		{
+			return false;
+		}
+
+		return std::memcmp(name, "GNU", sizeof(name)) == 0;
+	}
+
+	// Copies the build id bytes of `note` (stored at `descriptionAddress`) into the module; false when they do not fit or
+	// cannot be read.
+	bool ReadBuildIDBytes(ModuleRow& module, const Elf64_Nhdr& note, u64 descriptionAddress)
+	{
+		if (note.n_descsz == 0 || note.n_descsz > BUILD_ID_CAPACITY)
+		{
+			return false;
+		}
+
+		const bool isRead = ReadMemorySafely(descriptionAddress, module.m_BuildId, note.n_descsz);
+
+		if (!isRead)
+		{
+			return false;
+		}
+
+		module.m_BuildIdBytes = note.n_descsz;
+
+		return true;
+	}
+
+	// Walks the notes in [noteAddress, noteEnd) and fills in the module's build id; true when one was found.
+	bool ReadBuildIDFromNotes(ModuleRow& module, u64 noteAddress, u64 noteEnd)
+	{
+		while (noteAddress + sizeof(Elf64_Nhdr) <= noteEnd)
+		{
+			Elf64_Nhdr note;
+			const bool isNoteRead = ReadMemorySafely(noteAddress, &note, sizeof(note));
+
+			if (!isNoteRead)
+			{
+				break;
+			}
+
+			const u64 nameAddress = noteAddress + sizeof(note);
+			const u64 descriptionAddress = nameAddress + ((static_cast<u64>(note.n_namesz) + 3) & ~3ull);
+			const bool isBuildId = IsGNUBuildIDNote(note, nameAddress);
+			const bool isFilled = isBuildId ? ReadBuildIDBytes(module, note, descriptionAddress) : false;
+
+			if (isFilled)
+			{
+				return true;
+			}
+
+			noteAddress = descriptionAddress + ((static_cast<u64>(note.n_descsz) + 3) & ~3ull);
+		}
+
+		return false;
+	}
+
 	// Fills in the load bias and the build id by reading the ELF program headers from memory.
 	void ReadElfInformation(ModuleRow& module)
 	{
@@ -657,36 +728,13 @@ namespace
 				continue;
 			}
 
-			u64 noteAddress = module.m_LoadBias + programHeader.p_vaddr;
+			const u64 noteAddress = module.m_LoadBias + programHeader.p_vaddr;
 			const u64 noteEnd = noteAddress + programHeader.p_memsz;
+			const bool isBuildIdFound = ReadBuildIDFromNotes(module, noteAddress, noteEnd);
 
-			while (noteAddress + sizeof(Elf64_Nhdr) <= noteEnd)
+			if (isBuildIdFound)
 			{
-				Elf64_Nhdr note;
-
-				if (!ReadMemorySafely(noteAddress, &note, sizeof(note)))
-				{
-					break;
-				}
-
-				const u64 nameAddress = noteAddress + sizeof(note);
-				const u64 descriptionAddress = nameAddress + ((static_cast<u64>(note.n_namesz) + 3) & ~3ull);
-
-				char name[4] = {};
-				const bool isBuildId = note.n_type == NT_GNU_BUILD_ID &&
-					note.n_namesz == sizeof(name) &&
-					ReadMemorySafely(nameAddress, name, sizeof(name)) &&
-					std::memcmp(name, "GNU", sizeof(name)) == 0;
-
-				if (isBuildId && note.n_descsz > 0 && note.n_descsz <= BUILD_ID_CAPACITY &&
-					ReadMemorySafely(descriptionAddress, module.m_BuildId, note.n_descsz))
-				{
-					module.m_BuildIdBytes = note.n_descsz;
-
-					return;
-				}
-
-				noteAddress = descriptionAddress + ((static_cast<u64>(note.n_descsz) + 3) & ~3ull);
+				return;
 			}
 		}
 	}
@@ -717,19 +765,23 @@ namespace
 			++path;
 		}
 
-		if (*path != '/' || std::strncmp(path, "/dev/", 5) == 0)
+		const bool isDeviceFile = std::strncmp(path, "/dev/", 5) == 0;
+
+		if (*path != '/' || isDeviceFile)
 		{
 			return;
 		}
 
 		u8 magic[SELFMAG];
-		const bool isElfStart = ReadMemorySafely(start, magic, sizeof(magic)) &&
-			std::memcmp(magic, ELFMAG, SELFMAG) == 0;
+		const bool isMagicRead = ReadMemorySafely(start, magic, sizeof(magic));
+		const bool isElfStart = isMagicRead ? std::memcmp(magic, ELFMAG, SELFMAG) == 0 : false;
 
 		if (!isElfStart)
 		{
-			if (state.m_ModuleCount > 0 &&
-				std::strcmp(state.m_Modules[state.m_ModuleCount - 1].m_Path, path) == 0)
+			const bool hasModule = state.m_ModuleCount > 0;
+			const bool isSameFile = hasModule ? std::strcmp(state.m_Modules[state.m_ModuleCount - 1].m_Path, path) == 0 : false;
+
+			if (isSameFile)
 			{
 				// a later segment of the same file
 				state.m_Modules[state.m_ModuleCount - 1].m_End = end;
@@ -754,6 +806,27 @@ namespace
 		std::memcpy(module.m_Path, path, length);
 		module.m_Path[length] = '\0';
 		ReadElfInformation(module);
+	}
+
+	// Feeds the `chunkBytes` bytes of the maps chunk to the line buffer; every finished line is handled. `lineLength` carries
+	// a partial line over to the next chunk.
+	void HandleMapsChunk(platform::CrashHandlerState& state, ssize_t chunkBytes, u32& lineLength)
+	{
+		for (ssize_t i = 0; i < chunkBytes; ++i)
+		{
+			const char c = state.m_MapsChunk[i];
+
+			if (c == '\n')
+			{
+				state.m_MapsLine[lineLength] = '\0';
+				HandleMapsLine(state, state.m_MapsLine);
+				lineLength = 0;
+			}
+			else if (lineLength + 1 < MAPS_LINE_CAPACITY)
+			{
+				state.m_MapsLine[lineLength++] = c;
+			}
+		}
 	}
 
 	void CollectModules(platform::CrashHandlerState& state)
@@ -781,21 +854,7 @@ namespace
 				break;
 			}
 
-			for (ssize_t i = 0; i < chunkBytes; ++i)
-			{
-				const char c = state.m_MapsChunk[i];
-
-				if (c == '\n')
-				{
-					state.m_MapsLine[lineLength] = '\0';
-					HandleMapsLine(state, state.m_MapsLine);
-					lineLength = 0;
-				}
-				else if (lineLength + 1 < MAPS_LINE_CAPACITY)
-				{
-					state.m_MapsLine[lineLength++] = c;
-				}
-			}
+			HandleMapsChunk(state, chunkBytes, lineLength);
 		}
 
 		close(file);
@@ -874,8 +933,9 @@ namespace
 		{
 			u64 frameRecord[2] = {};
 
-			if (!ReadMemorySafely(framePointer, frameRecord, sizeof(frameRecord)) ||
-				frameRecord[1] == 0)
+			const bool isRecordRead = ReadMemorySafely(framePointer, frameRecord, sizeof(frameRecord));
+
+			if (!isRecordRead || frameRecord[1] == 0)
 			{
 				break;
 			}
@@ -1068,7 +1128,9 @@ namespace
 	{
 		stack_t current = {};
 
-		if (sigaltstack(nullptr, &current) == 0 && current.ss_sp != nullptr)
+		const int queryResult = sigaltstack(nullptr, &current);
+
+		if (queryResult == 0 && current.ss_sp != nullptr)
 		{
 			const u8* address = static_cast<const u8*>(current.ss_sp);
 
@@ -1120,7 +1182,9 @@ namespace
 	{
 		stack_t current = {};
 
-		if (sigaltstack(nullptr, &current) != 0 || current.ss_sp == nullptr)
+		const int queryResult = sigaltstack(nullptr, &current);
+
+		if (queryResult != 0 || current.ss_sp == nullptr)
 		{
 			return;
 		}
@@ -1257,7 +1321,9 @@ namespace platform
 {
 	platform::PlatformStatus InstallCrashHandler(const CrashHandlerDesc& desc, CrashHandler& handler)
 	{
-		if (desc.m_OutputDirectory == nullptr || desc.m_FilePrefix == nullptr || !core::IsValid(desc.m_Allocator))
+		const bool isAllocatorValid = core::IsValid(desc.m_Allocator);
+
+		if (desc.m_OutputDirectory == nullptr || desc.m_FilePrefix == nullptr || !isAllocatorValid)
 		{
 			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}

@@ -22,6 +22,25 @@ namespace
 		std::span<const u32> m_ValueIds;
 	};
 
+	// Copies the requested values of one packet lane into the pixel (x + lane, y) of `colors`.
+	void StorePacketLane(
+		const ImageRowRequest& request,
+		const material::PacketScratch& scratch,
+		u32 x,
+		u32 y,
+		u32 lane,
+		std::vector<material::Vec4>& colors
+	)
+	{
+		const size_t perPixel = request.m_ValueIds.size();
+		material::Vec4* out = &colors[(static_cast<size_t>(y) * request.m_Width + x + lane) * perPixel];
+
+		for (size_t k = 0; k < perPixel; ++k)
+		{
+			out[k] = material::PacketValueAt(scratch, request.m_ValueIds[k], lane);
+		}
+	}
+
 	// Evaluates row `y`: whole packets of material::PACKET_WIDTH pixels, then the 1 .. material::PACKET_WIDTH - 1 pixels left at the row end
 	// through the scalar Interpret in the scratch's value buffer. Writes only inside the row's output range.
 	void InterpretRow(
@@ -47,12 +66,7 @@ namespace
 
 			for (u32 lane = 0; lane < material::PACKET_WIDTH; ++lane)
 			{
-				material::Vec4* out = &colors[(static_cast<size_t>(y) * request.m_Width + x + lane) * perPixel];
-
-				for (size_t k = 0; k < perPixel; ++k)
-				{
-					out[k] = material::PacketValueAt(scratch, request.m_ValueIds[k], lane);
-				}
+				StorePacketLane(request, scratch, x, y, lane, colors);
 			}
 		}
 

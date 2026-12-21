@@ -88,6 +88,22 @@ namespace
 		}
 	}
 
+	// The first of `formats` that has format `target` and the sRGB nonlinear colour space, or nullptr.
+	const VkSurfaceFormatKHR* FindSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& formats, VkFormat target)
+	{
+		for (const VkSurfaceFormatKHR& candidate : formats)
+		{
+			const bool isMatch = candidate.format == target && candidate.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+
+			if (isMatch)
+			{
+				return &candidate;
+			}
+		}
+
+		return nullptr;
+	}
+
 	VkSurfaceFormatKHR PickSurfaceFormat(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface)
 	{
 		u32 count = 0;
@@ -101,13 +117,11 @@ namespace
 
 		for (VkFormat target : preferred)
 		{
-			for (const VkSurfaceFormatKHR& candidate : formats)
+			const VkSurfaceFormatKHR* const found = FindSurfaceFormat(formats, target);
+
+			if (found != nullptr)
 			{
-				if (candidate.format == target &&
-					candidate.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
-				{
-					return candidate;
-				}
+				return *found;
 			}
 		}
 
@@ -212,7 +226,9 @@ namespace
 	// device and frees everything (shutdown, or too many sets waiting).
 	void FlushRetiredDescriptors(editor::VulkanUIHost& host, bool isFullFlush)
 	{
-		if (host.m_RetiredDescriptors.empty() || !host.m_IsImGuiVulkanInitialized)
+		const bool isRetiredEmpty = host.m_RetiredDescriptors.empty();
+
+		if (isRetiredEmpty || !host.m_IsImGuiVulkanInitialized)
 		{
 			host.m_RetiredDescriptors.clear();
 
@@ -338,8 +354,17 @@ namespace
 				.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
 			};
 
-			if (vkCreateImageView(device, &viewInfo, allocator, &host.m_ImageViews[i]) != VK_SUCCESS ||
-				vkCreateSemaphore(device, &semInfo, allocator, &host.m_RenderFinishedSemaphores[i]) != VK_SUCCESS)
+			const VkResult viewResult = vkCreateImageView(device, &viewInfo, allocator, &host.m_ImageViews[i]);
+
+			if (viewResult != VK_SUCCESS)
+			{
+				return false;
+			}
+
+			VkSemaphore& finishedSemaphore = host.m_RenderFinishedSemaphores[i];
+			const VkResult semaphoreResult = vkCreateSemaphore(device, &semInfo, allocator, &finishedSemaphore);
+
+			if (semaphoreResult != VK_SUCCESS)
 			{
 				return false;
 			}
@@ -498,12 +523,15 @@ namespace
 			return false;
 		}
 
-		const bool isTurnedUIMissing = editor::NeedsPreRotation(rotation) &&
-			!editor::CreateVulkanPreRotation(host.m_PreRotation, host.m_Handles, rotation, host.m_SwapchainFormat);
-
-		if (isTurnedUIMissing)
+		if (editor::NeedsPreRotation(rotation))
 		{
-			return false;
+			const bool isTurnedUICreated =
+				editor::CreateVulkanPreRotation(host.m_PreRotation, host.m_Handles, rotation, host.m_SwapchainFormat);
+
+			if (!isTurnedUICreated)
+			{
+				return false;
+			}
 		}
 
 		const VkExtent2D image = host.m_Extent;
@@ -549,7 +577,9 @@ namespace
 		int pixelWidth = 0;
 		int pixelHeight = 0;
 
-		if (!SDL_GetWindowSizeInPixels(host.m_Window, &pixelWidth, &pixelHeight) || pixelWidth <= 0 || pixelHeight <= 0)
+		const bool isSizeRead = SDL_GetWindowSizeInPixels(host.m_Window, &pixelWidth, &pixelHeight);
+
+		if (!isSizeRead || pixelWidth <= 0 || pixelHeight <= 0)
 		{
 			return false;
 		}
@@ -677,6 +707,39 @@ namespace
 		readback = editor::VulkanFrameReadback{};
 	}
 
+	// Allocates the memory of `info`, binds it to the buffer of `readback` and maps it into `mapped`; false when a step fails.
+	bool AllocateMappedReadbackMemory(
+		VkDevice device,
+		const VkAllocationCallbacks* allocator,
+		const VkMemoryAllocateInfo& info,
+		editor::VulkanFrameReadback& readback,
+		void*& mapped
+	)
+	{
+		if (info.memoryTypeIndex == ~0u)
+		{
+			return false;
+		}
+
+		const VkResult allocated = vkAllocateMemory(device, &info, allocator, &readback.m_Memory);
+
+		if (allocated != VK_SUCCESS)
+		{
+			return false;
+		}
+
+		const VkResult bound = vkBindBufferMemory(device, readback.m_Buffer, readback.m_Memory, 0);
+
+		if (bound != VK_SUCCESS)
+		{
+			return false;
+		}
+
+		const VkResult isMapped = vkMapMemory(device, readback.m_Memory, 0, VK_WHOLE_SIZE, 0, &mapped);
+
+		return isMapped == VK_SUCCESS;
+	}
+
 	// Makes sure `readback` holds a mapped buffer of at least `byteSize` bytes, making it again when it is smaller.
 	// The GPU must
 	// be done with the old buffer (the caller has waited for the slot's fence).
@@ -726,10 +789,7 @@ namespace
 
 		void* mapped = nullptr;
 
-		const bool isReady = memoryType != ~0u &&
-			vkAllocateMemory(device, &allocInfo, allocator, &readback.m_Memory) == VK_SUCCESS &&
-			vkBindBufferMemory(device, readback.m_Buffer, readback.m_Memory, 0) == VK_SUCCESS &&
-			vkMapMemory(device, readback.m_Memory, 0, VK_WHOLE_SIZE, 0, &mapped) == VK_SUCCESS;
+		const bool isReady = AllocateMappedReadbackMemory(device, allocator, allocInfo, readback, mapped);
 
 		if (!isReady)
 		{
@@ -960,9 +1020,23 @@ namespace
 				.commandBufferCount = 1,
 			};
 
-			if (vkAllocateCommandBuffers(device, &allocInfo, &slot.m_CommandBuffer) != VK_SUCCESS ||
-				vkCreateSemaphore(device, &semInfo, allocator, &slot.m_ImageAcquired) != VK_SUCCESS ||
-				vkCreateFence(device, &fenceInfo, allocator, &slot.m_InFlight) != VK_SUCCESS)
+			const VkResult bufferResult = vkAllocateCommandBuffers(device, &allocInfo, &slot.m_CommandBuffer);
+
+			if (bufferResult != VK_SUCCESS)
+			{
+				return false;
+			}
+
+			const VkResult semaphoreResult = vkCreateSemaphore(device, &semInfo, allocator, &slot.m_ImageAcquired);
+
+			if (semaphoreResult != VK_SUCCESS)
+			{
+				return false;
+			}
+
+			const VkResult fenceResult = vkCreateFence(device, &fenceInfo, allocator, &slot.m_InFlight);
+
+			if (fenceResult != VK_SUCCESS)
 			{
 				return false;
 			}
@@ -1014,7 +1088,12 @@ namespace
 		editor::CapturedByteOrder order = editor::CapturedByteOrder::BGRA;
 
 		const bool isFormatKnown = CapturedByteOrderOfFormat(host.m_SwapchainFormat, order);
-		const bool isBufferReady = isFormatKnown && EnsureReadbackBuffer(host, readback, byteSize);
+		bool isBufferReady = false;
+
+		if (isFormatKnown)
+		{
+			isBufferReady = EnsureReadbackBuffer(host, readback, byteSize);
+		}
 
 		if (!isBufferReady)
 		{
@@ -1207,10 +1286,11 @@ namespace
 			.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
 		};
 
-		colorAttachment.clearValue.color.float32[0] = clearColor[0];
-		colorAttachment.clearValue.color.float32[1] = clearColor[1];
-		colorAttachment.clearValue.color.float32[2] = clearColor[2];
-		colorAttachment.clearValue.color.float32[3] = clearColor[3];
+		f32* const clearComponents = colorAttachment.clearValue.color.float32;
+		clearComponents[0] = clearColor[0];
+		clearComponents[1] = clearColor[1];
+		clearComponents[2] = clearColor[2];
+		clearComponents[3] = clearColor[3];
 
 		const VkRenderingInfo renderingInfo =
 		{
@@ -1332,8 +1412,16 @@ namespace
 			.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
 		};
 
-		if (vkAllocateCommandBuffers(device, &cmdAlloc, &copyCmd) != VK_SUCCESS ||
-			vkBeginCommandBuffer(copyCmd, &cmdBegin) != VK_SUCCESS)
+		const VkResult allocateResult = vkAllocateCommandBuffers(device, &cmdAlloc, &copyCmd);
+
+		if (allocateResult != VK_SUCCESS)
+		{
+			return false;
+		}
+
+		const VkResult beginResult = vkBeginCommandBuffer(copyCmd, &cmdBegin);
+
+		if (beginResult != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -1397,42 +1485,10 @@ namespace
 
 		return saved;
 	}
-} // namespace
 
-namespace editor
-{
-	bool InitializeVulkanUIHost(editor::VulkanUIHost& host, SDL_Window* window, render::Device& device, bool disableVSync)
+	// The settings Dear ImGui's Vulkan backend starts with; the format pointer names the host's swapchain format.
+	ImGui_ImplVulkan_InitInfo MakeImGuiVulkanInitInfo(editor::VulkanUIHost& host)
 	{
-		host = editor::VulkanUIHost{};
-		host.m_Window = window;
-		host.m_RenderDevice = &device;
-		host.m_DisableVSync = disableVSync;
-
-		if (window == nullptr || !render::FindVulkanPresentationHandles(device, host.m_Handles))
-		{
-			CORE_LOG_ERROR("vulkan ui: render device has no native Vulkan presentation surface");
-
-			return false;
-		}
-
-		if (!CreateOrRecreateSwapchain(host) || !CreateFrameSlots(host) ||
-			!ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, LoadVulkanFunction, host.m_Handles.m_Instance))
-		{
-			ShutdownVulkanUIHost(host);
-
-			return false;
-		}
-
-		if (!ImGui_ImplSDL3_InitForVulkan(window))
-		{
-			CORE_LOG_ERROR("vulkan ui: ImGui_ImplSDL3_InitForVulkan failed: %s", SDL_GetError());
-			ShutdownVulkanUIHost(host);
-
-			return false;
-		}
-
-		host.m_IsImGuiSDLInitialized = true;
-
 		ImGui_ImplVulkan_InitInfo initInfo = {};
 		initInfo.ApiVersion = VK_API_VERSION_1_3;
 		initInfo.Instance = host.m_Handles.m_Instance;
@@ -1455,6 +1511,104 @@ namespace editor
 
 		initInfo.Allocator = host.m_Handles.m_AllocationCallbacks;
 		initInfo.CheckVkResultFn = CheckImGuiVulkanResult;
+
+		return initInfo;
+	}
+
+	// Makes the surface again after a loss and the swapchain again when it is stale or the window changed size.
+	bool EnsureSwapchainForFrame(editor::VulkanUIHost& host, bool isResized)
+	{
+		if (host.m_Handles.m_Surface == VK_NULL_HANDLE)
+		{
+			// released when the app went to the background, or lost: made again once the platform has a window
+			const bool hasSurface = RecreateSurface(host);
+
+			if (!hasSurface)
+			{
+				return false;
+			}
+		}
+
+		if (host.m_NeedsRecreate || host.m_Swapchain == VK_NULL_HANDLE || isResized)
+		{
+			if (!CreateOrRecreateSwapchain(host))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// Takes in what the slot's earlier frame left once its fence has signalled.
+	void FinishSlotEarlierFrame(editor::VulkanUIHost& host, editor::VulkanUIFrameSlot& slot)
+	{
+		// the fence has signalled: the copy this slot made two frames ago is in its buffer
+		ReadSlotCapture(host, slot);
+
+		// and so has the pass: the textures it sampled may be destroyed now (a panel picture that was resized meanwhile)
+		if (slot.m_ExternalFrame != 0 && host.m_RenderDevice != nullptr)
+		{
+			render::FinishVulkanExternalFrame(*host.m_RenderDevice, slot.m_ExternalFrame);
+		}
+
+		slot.m_ExternalFrame = 0;
+	}
+} // namespace
+
+namespace editor
+{
+	bool InitializeVulkanUIHost(editor::VulkanUIHost& host, SDL_Window* window, render::Device& device, bool disableVSync)
+	{
+		host = editor::VulkanUIHost{};
+		host.m_Window = window;
+		host.m_RenderDevice = &device;
+		host.m_DisableVSync = disableVSync;
+
+		bool hasPresentationHandles = false;
+
+		if (window != nullptr)
+		{
+			hasPresentationHandles = render::FindVulkanPresentationHandles(device, host.m_Handles);
+		}
+
+		if (!hasPresentationHandles)
+		{
+			CORE_LOG_ERROR("vulkan ui: render device has no native Vulkan presentation surface");
+
+			return false;
+		}
+
+		bool isStarted = CreateOrRecreateSwapchain(host);
+
+		if (isStarted)
+		{
+			isStarted = CreateFrameSlots(host);
+		}
+
+		if (isStarted)
+		{
+			isStarted = ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, LoadVulkanFunction, host.m_Handles.m_Instance);
+		}
+
+		if (!isStarted)
+		{
+			ShutdownVulkanUIHost(host);
+
+			return false;
+		}
+
+		if (!ImGui_ImplSDL3_InitForVulkan(window))
+		{
+			CORE_LOG_ERROR("vulkan ui: ImGui_ImplSDL3_InitForVulkan failed: %s", SDL_GetError());
+			ShutdownVulkanUIHost(host);
+
+			return false;
+		}
+
+		host.m_IsImGuiSDLInitialized = true;
+
+		ImGui_ImplVulkan_InitInfo initInfo = MakeImGuiVulkanInitInfo(host);
 
 		if (!ImGui_ImplVulkan_Init(&initInfo))
 		{
@@ -1577,23 +1731,9 @@ namespace editor
 		const bool isResized = static_cast<u32>(pixelWidth) != host.m_DisplayExtent.width ||
 			static_cast<u32>(pixelHeight) != host.m_DisplayExtent.height;
 
-		if (host.m_Handles.m_Surface == VK_NULL_HANDLE)
+		if (!EnsureSwapchainForFrame(host, isResized))
 		{
-			// released when the app went to the background, or lost: made again once the platform has a window
-			const bool hasSurface = RecreateSurface(host);
-
-			if (!hasSurface)
-			{
-				return false;
-			}
-		}
-
-		if (host.m_NeedsRecreate || host.m_Swapchain == VK_NULL_HANDLE || isResized)
-		{
-			if (!CreateOrRecreateSwapchain(host))
-			{
-				return false;
-			}
+			return false;
 		}
 
 		editor::VulkanUIFrameSlot& slot = host.m_Frames[host.m_FrameSlot];
@@ -1603,16 +1743,7 @@ namespace editor
 			return false;
 		}
 
-		// the fence has signalled: the copy this slot made two frames ago is in its buffer
-		ReadSlotCapture(host, slot);
-
-		// and so has the pass: the textures it sampled may be destroyed now (a panel picture that was resized meanwhile)
-		if (slot.m_ExternalFrame != 0 && host.m_RenderDevice != nullptr)
-		{
-			render::FinishVulkanExternalFrame(*host.m_RenderDevice, slot.m_ExternalFrame);
-		}
-
-		slot.m_ExternalFrame = 0;
+		FinishSlotEarlierFrame(host, slot);
 
 		u32 imageIndex = 0;
 
@@ -1621,14 +1752,28 @@ namespace editor
 			return false;
 		}
 
-		const bool isCapturing = host.m_HasCaptureRequest && PrepareCapture(host, slot);
+		bool isCapturing = false;
+
+		if (host.m_HasCaptureRequest)
+		{
+			isCapturing = PrepareCapture(host, slot);
+		}
+
 		// This pass samples the panel pictures. The number is taken here, in submission order: what is destroyed from now on
 		// waits for the next pass to be taken and finished (its draw data may name it), and for the ones in flight before it.
 		// Finishing a number finishes every earlier one, which holds because the passes complete in the order they were submitted.
 		const u64 externalFrame = host.m_RenderDevice != nullptr ? render::BeginVulkanExternalFrame(*host.m_RenderDevice) : 0;
 
-		if (!RecordImGuiPass(host, slot, imageIndex, clearColor, isCapturing ? slot.m_Readback.m_Buffer : VK_NULL_HANDLE) ||
-			!SubmitImGuiPass(host, slot, imageIndex))
+		const VkBuffer captureBuffer = isCapturing ? slot.m_Readback.m_Buffer : VK_NULL_HANDLE;
+		const bool isRecorded = RecordImGuiPass(host, slot, imageIndex, clearColor, captureBuffer);
+		bool isSubmitted = false;
+
+		if (isRecorded)
+		{
+			isSubmitted = SubmitImGuiPass(host, slot, imageIndex);
+		}
+
+		if (!isRecorded || !isSubmitted)
 		{
 			RenewSlotSynchronization(host, slot);
 			host.m_NeedsRecreate = true;
@@ -1696,8 +1841,14 @@ namespace editor
 	{
 		editor::CapturedByteOrder order = editor::CapturedByteOrder::BGRA;
 
-		return (host.m_SwapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0 &&
-			CapturedByteOrderOfFormat(host.m_SwapchainFormat, order);
+		const bool hasTransferSource = (host.m_SwapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
+
+		if (!hasTransferSource)
+		{
+			return false;
+		}
+
+		return CapturedByteOrderOfFormat(host.m_SwapchainFormat, order);
 	}
 
 	bool RequestVulkanUIFrameCapture(editor::VulkanUIHost& host, const editor::VulkanFrameCaptureRequest& request)
@@ -1810,11 +1961,29 @@ namespace editor
 		editor::CapturedByteOrder order = editor::CapturedByteOrder::BGRA;
 
 		const bool isFormatKnown = CapturedByteOrderOfFormat(host.m_SwapchainFormat, order);
-		const bool isBufferReady = isFormatKnown && EnsureReadbackBuffer(host, readback, byteSize);
-		const bool isPoolReady = isBufferReady && vkCreateCommandPool(device, &poolInfo, allocator, &copyPool) == VK_SUCCESS;
-		const VkImage image = host.m_Images[host.m_AcquiredImageIndex];
+		bool isBufferReady = false;
 
-		if (isPoolReady && CopyColorImageToBuffer(host, image, extent, readback.m_Buffer, copyPool))
+		if (isFormatKnown)
+		{
+			isBufferReady = EnsureReadbackBuffer(host, readback, byteSize);
+		}
+
+		bool isPoolReady = false;
+
+		if (isBufferReady)
+		{
+			isPoolReady = vkCreateCommandPool(device, &poolInfo, allocator, &copyPool) == VK_SUCCESS;
+		}
+
+		const VkImage image = host.m_Images[host.m_AcquiredImageIndex];
+		bool isCopied = false;
+
+		if (isPoolReady)
+		{
+			isCopied = CopyColorImageToBuffer(host, image, extent, readback.m_Buffer, copyPool);
+		}
+
+		if (isCopied)
 		{
 			readback.m_SwapchainSize = { .m_Width = extent.width, .m_Height = extent.height };
 			readback.m_ByteOrder = order;
@@ -1866,7 +2035,7 @@ namespace editor
 	u64 SyncVulkanPanelTexture(
 		editor::VulkanUIHost& host,
 		editor::VulkanPanelTexture& slot,
-		const render::Device& device,
+		render::Device& device,
 		render::TextureHandle handle
 	)
 	{
@@ -1875,9 +2044,10 @@ namespace editor
 			return 0;
 		}
 
-		const VkImageView view = render::GetVulkanTextureView(device, handle);
+		VkImageView view = VK_NULL_HANDLE;
+		const bool isSampleable = render::PrepareVulkanTextureForSampling(device, handle, view);
 
-		if (view == VK_NULL_HANDLE)
+		if (!isSampleable)
 		{
 			if (slot.m_DescriptorSet != VK_NULL_HANDLE)
 			{
@@ -1909,12 +2079,7 @@ namespace editor
 			});
 		}
 
-		const VkImageLayout layout = render::GetVulkanTextureLayout(device, handle);
-		const VkImageLayout sampleLayout =
-			layout == VK_IMAGE_LAYOUT_UNDEFINED
-			? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-			: layout;
-		slot.m_DescriptorSet = ImGui_ImplVulkan_AddTexture(view, sampleLayout);
+		slot.m_DescriptorSet = ImGui_ImplVulkan_AddTexture(view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 		slot.m_Handle = handle;
 		slot.m_View = view;
 
@@ -1926,7 +2091,12 @@ namespace editor
 		if (slot.m_DescriptorSet != VK_NULL_HANDLE && host.m_IsImGuiVulkanInitialized)
 		{
 			// A failed idle wait leaves the set alive (a leaked set) instead of freeing one the GPU may still read.
-			const bool isSafeToFree = host.m_Handles.m_Device == VK_NULL_HANDLE || WaitForHostIdleBeforeFreeing(host);
+			bool isSafeToFree = host.m_Handles.m_Device == VK_NULL_HANDLE;
+
+			if (!isSafeToFree)
+			{
+				isSafeToFree = WaitForHostIdleBeforeFreeing(host);
+			}
 
 			if (isSafeToFree)
 			{

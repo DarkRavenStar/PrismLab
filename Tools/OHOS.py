@@ -94,7 +94,7 @@ def required_path(variable):
 def detect_abi(build, explicit_abi=None):
     """The ABI of a build folder (OHOS_ARCH in its CMake cache), checked against an explicitly requested one."""
     cache = build / "CMakeCache.txt"
-    text = cache.read_text(errors="replace") if cache.is_file() else ""
+    text = cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else ""
     found = re.search(r"^OHOS_ARCH:\w+=(.*)$", text, re.M)
     cached = found[1].strip() if found else None
     if explicit_abi is not None and explicit_abi not in OHOS_ABI_TRIPLES:
@@ -116,16 +116,26 @@ def sdk_api_version(text):
 
 
 def module_without_extension_abilities(text):
-    """The template's module.json5 cut before "extensionAbilities" (the backup ability is not packed); a template that has none
-    (the key renamed or removed upstream) is kept whole, because there is nothing to cut."""
+    """The template's module.json5 cut before "extensionAbilities" (the backup ability is not packed)."""
     start = text.find('"extensionAbilities"')
     if start < 0:
-        return text
+        fail('SDL module template has no "extensionAbilities"')
     return text[:start].rstrip().rstrip(",") + "\n  }\n}\n"
 
 
 def cxx_shared_path(sdk, abi):
     return sdk / "llvm" / "lib" / OHOS_ABI_TRIPLES[abi] / "libc++_shared.so"
+
+
+def check_elf_abi(path, abi):
+    """Reject libraries whose ELF machine does not match the package ABI."""
+    machines = {"x86_64": 62, "arm64-v8a": 183}
+    with path.open("rb") as library:
+        header = library.read(20)
+    if len(header) < 20 or header[:4] != b"\x7fELF" or header[4] != 2 or header[5] != 1:
+        fail(f"{path} is not a little-endian 64-bit ELF library")
+    if int.from_bytes(header[18:20], "little") != machines[abi]:
+        fail(f"{path} does not match ABI {abi}")
 
 
 def app_libs_dir(project, abi):
@@ -144,6 +154,7 @@ class Device:
                 [self.hdc, *arguments],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 errors="replace",
                 stdin=subprocess.DEVNULL,
                 timeout=limit,
@@ -216,7 +227,10 @@ def run_render(device, arguments):
     text, marker, code = output.rpartition(EXIT_MARKER)
     if not marker:
         return None, output
-    return int(code.strip()), text
+    try:
+        return int(code.strip()), text
+    except ValueError:
+        fail("invalid exit code in device output")
 
 
 def run(options):
@@ -313,7 +327,7 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
     resolved_abi = detect_abi(build, abi)
     # The SDL sources the build used, from its CMake cache.
     cache = build / "CMakeCache.txt"
-    found = re.search(r"^SDL3_SOURCE_DIR:\w+=(.+)$", cache.read_text(errors="replace"), re.M) if cache.is_file() else None
+    found = re.search(r"^SDL3_SOURCE_DIR:\w+=(.+)$", cache.read_text(encoding="utf-8", errors="replace"), re.M) if cache.is_file() else None
     template = Path(found[1].strip() if found else tool_common.ROOT / "ThirdParty" / "sdl") / "openharmony-project"
     if not template.is_dir():
         fail(f"{template} is missing (is {build} a build folder? python -I Tools/Deps.py init)")
@@ -373,11 +387,15 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
     main_library = find_one(build, "libmain.so")
     strip = sdk / "llvm" / "bin" / ("llvm-strip.exe" if os.name == "nt" else "llvm-strip")
     for source in (main_library, find_one(build, "libSDL3.so"), cxx_shared_path(sdk, resolved_abi)):
+        check_elf_abi(source, resolved_abi)
         subprocess.run([str(strip), "-o", str(libraries / source.name), str(source)], check=True, timeout=COMMAND_LIMIT_SECONDS)
     swiftshader = os.environ.get("PRISMLAB_OHOS_SWIFTSHADER")
     if swiftshader and Path(swiftshader).is_file():
+        check_elf_abi(Path(swiftshader), resolved_abi)
         subprocess.run([str(strip), "-o", str(libraries / "libvk_swiftshader.so"), swiftshader], check=True, timeout=COMMAND_LIMIT_SECONDS)
     for folder in ("fonts", "tours"):
+        if not (main_library.parent / folder).is_dir():
+            fail(f"missing {main_library.parent / folder}")
         shutil.copytree(main_library.parent / folder, project / "entry/src/main/resources/rawfile" / folder)
     shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/shaders")
     preview_cache.generate(shaders, project / "entry/src/main/resources/rawfile/preview_cache", preview_cache_tool)

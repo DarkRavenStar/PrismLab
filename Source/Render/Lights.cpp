@@ -208,12 +208,20 @@ namespace render
 
 		for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity && out.m_Count < MAX_SHADER_LIGHTS; ++i)
 		{
-			if (!core::IsSlotInUse(table.m_Pool.m_Slots, i) || !table.m_Pool.m_Items[i].m_IsEnabled)
+			const bool isSlotInUse = core::IsSlotInUse(table.m_Pool.m_Slots, i);
+
+			if (!isSlotInUse)
 			{
 				continue;
 			}
 
 			const LightRecord& light = table.m_Pool.m_Items[i];
+
+			if (!light.m_IsEnabled)
+			{
+				continue;
+			}
+
 			ShaderLight& packed = out.m_Lights[out.m_Count++];
 			packed.m_PositionRange[0] = light.m_Position.x;
 			packed.m_PositionRange[1] = light.m_Position.y;
@@ -235,8 +243,8 @@ namespace render
 			const f32 scale = 1.0f / std::max(MIN_CONE_COSINE_RANGE, cosInner - cosOuter);
 			packed.m_SpotScaleOffset[0] = scale;
 			packed.m_SpotScaleOffset[1] = -cosOuter * scale;
-			const bool isShadowCaster =
-				light.m_Type == LightType::DIRECTIONAL && light.m_CastsShadow && core::IsNullHandle(out.m_ShadowCaster);
+			const bool isShadowCasterFree = core::IsNullHandle(out.m_ShadowCaster);
+			const bool isShadowCaster = light.m_Type == LightType::DIRECTIONAL && light.m_CastsShadow && isShadowCasterFree;
 
 			packed.m_SpotScaleOffset[2] = isShadowCaster ? 1.0f : 0.0f;
 			packed.m_SpotScaleOffset[3] = 0.0f;
@@ -257,7 +265,9 @@ namespace render
 		ShadowFit fit;
 		const core::Vec3 forward = core::Normalize(direction);
 
-		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f || resolution < MIN_SHADOW_FIT_RESOLUTION)
+		const f32 forwardLength = core::Length(forward);
+
+		if (forwardLength == 0.0f || bounds.m_Radius <= 0.0f || resolution < MIN_SHADOW_FIT_RESOLUTION)
 		{
 			return fit;
 		}

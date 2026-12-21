@@ -3,7 +3,6 @@
 import argparse
 import contextlib
 import importlib.util
-import inspect
 import io
 import os
 import subprocess
@@ -364,9 +363,6 @@ class BundledContentTests(unittest.TestCase):
             self.assertIn("01_brushed_copper.mtlx", examples)
             self.assertTrue(all(name.endswith(".mtlx") for name in examples))
 
-    def test_generate_host_copies_them(self):
-        self.assertIn("copy_bundled_content(host / ", inspect.getsource(android.generate_host))
-
 
 class ManifestOrientationTests(unittest.TestCase):
     MANIFEST = (
@@ -413,9 +409,11 @@ class SdkCmakeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             sdk = Path(temporary_directory)
             for version in ("3.22.1", "3.9.0", "4.0.2"):
-                (sdk / "cmake" / version).mkdir(parents=True)
+                bin_dir = sdk / "cmake" / version / "bin"
+                bin_dir.mkdir(parents=True)
+                (bin_dir / "ninja").touch()
             self.assertEqual(android.find_sdk_cmake(sdk), sdk / "cmake" / "4.0.2")
-            (sdk / "cmake" / "4.0.2").rmdir()
+            (sdk / "cmake" / "4.0.2" / "bin" / "ninja").unlink()
             self.assertEqual(android.find_sdk_cmake(sdk), sdk / "cmake" / "3.22.1")
 
     def test_an_empty_or_missing_cmake_folder_is_not_found_instead_of_an_error(self):
@@ -425,6 +423,8 @@ class SdkCmakeTests(unittest.TestCase):
             (sdk / "cmake").mkdir()
             self.assertIsNone(android.find_sdk_cmake(sdk))
             (sdk / "cmake" / "stray.txt").write_text("", encoding="utf-8")
+            self.assertIsNone(android.find_sdk_cmake(sdk))
+            (sdk / "cmake" / "5.0" / "bin" / "ninja").mkdir(parents=True)
             self.assertIsNone(android.find_sdk_cmake(sdk))
             self.assertIsNone(android.find_sdk_cmake(None))
 
@@ -438,6 +438,36 @@ class EmulatorKillTests(unittest.TestCase):
         with mock.patch.object(android, "adb", return_value=(0, "")) as adb:
             self.assertTrue(android.kill_emulator({}, "emulator-5554"))
         adb.assert_called_once_with({}, "emulator-5554", "emu", "kill")
+
+    def test_a_failed_kill_is_reported(self):
+        with mock.patch.object(android, "adb", return_value=(1, "error")):
+            self.assertFalse(android.kill_emulator({}, "emulator-5554"))
+
+    def test_run_cleanup_kills_process_and_preserves_boot_timeout(self):
+        process = mock.Mock()
+        process.poll.return_value = None
+        log = mock.mock_open()
+        timeout = subprocess.TimeoutExpired("adb", 60)
+        found = {"adb": "adb", "emulator": "emulator", "avd_home": "avd", "avds": ["test"]}
+        with (
+            mock.patch.object(android, "missing", return_value=[]),
+            mock.patch.object(android, "choose_avd", return_value="test"),
+            mock.patch.object(android, "build_apk", return_value=Path("app.apk")),
+            mock.patch.object(android, "emulator_serial", return_value=None),
+            mock.patch.object(android, "next_emulator_port", return_value=5554),
+            mock.patch.object(android, "LOG_DIR"),
+            mock.patch("builtins.open", log),
+            mock.patch.object(android, "environment", return_value={}),
+            mock.patch.object(android.subprocess, "Popen", return_value=process),
+            mock.patch.object(android, "wait_for_emulator"),
+            mock.patch.object(android, "adb", side_effect=timeout),
+            self.assertRaises(subprocess.TimeoutExpired) as raised,
+        ):
+            android.run_on_emulator("x86_64", "test", found)
+        self.assertIs(raised.exception, timeout)
+        process.kill.assert_called_once()
+        process.wait.assert_called_once_with(timeout=60)
+        log().close.assert_called_once()
 
     def test_stop_emulators_survives_a_hung_emulator(self):
         found = {"adb": Path(__file__)}
@@ -462,14 +492,6 @@ class DeviceShellQuotingTests(unittest.TestCase):
 
         for text in ("--scene pbr", "it's", "a'; echo hi; '", "$HOME `id`"):
             self.assertEqual(shlex.split(android.device_shell_quoted(text)), [text])
-
-
-class SourceSpellingTests(unittest.TestCase):
-    def test_the_android_host_folders_use_one_case(self):
-        # Gradle reads src/main/assets; "Assets" lands beside it on a case-sensitive host and the fonts miss the APK.
-        source = inspect.getsource(android.generate_host)
-        self.assertNotIn('"Assets"', source)
-        self.assertIn('"assets" / "fonts"', source)
 
 
 # Phone packaging (2026-12-20): the Vulkan uses-feature and the configuration changes the activity handles itself.
@@ -527,8 +549,60 @@ class PhonePackagingTests(unittest.TestCase):
         self.assertIn("|mcc|mnc|touchscreen", declared)
         self.assertEqual(android.declare_phone_packaging(declared), declared)
 
-    def test_generate_host_applies_it(self):
-        self.assertIn("declare_phone_packaging(", inspect.getsource(android.generate_host))
+
+class GenerateHostTests(unittest.TestCase):
+    def test_generated_host_contains_assets_and_phone_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            host = root / "host"
+            generator = root / "sdl" / "build-scripts" / "create-android-project.py"
+            generator.parent.mkdir(parents=True)
+            generator.touch()
+            activity = root / "Platform" / "Android" / "EditorActivity.java"
+            activity.parent.mkdir(parents=True)
+            activity.write_text("activity", encoding="utf-8")
+            fonts = root / "ThirdParty" / "fonts"
+            fonts.mkdir(parents=True)
+            (fonts / "font.ttf").write_bytes(b"font")
+            tours = root / "Source" / "Editor" / "Tours"
+            tours.mkdir(parents=True)
+            (tours / "sample.tour.json").write_text("{}", encoding="utf-8")
+            examples = root / "Examples"
+            examples.mkdir()
+            (examples / "sample.mtlx").write_text("sample", encoding="utf-8")
+
+            def create_project(*args, **kwargs):
+                main = host / "app" / "src" / "main"
+                (main / "java" / android.PACKAGE.replace(".", "/")).mkdir(parents=True)
+                (main / "AndroidManifest.xml").write_text(PhonePackagingTests.MANIFEST, encoding="utf-8")
+                (host / "app" / "build.gradle").write_text(
+                    'compileSdkVersion 36\nndkVersion = "28.2.13676358"\nminSdkVersion 21\ntargetSdkVersion 36\n'
+                    'arguments "-DANDROID_PLATFORM=android-21", "-DANDROID_STL=c++_static"\n'
+                    "abiFilters 'arm64-v8a'\npath 'jni/CMakeLists.txt'\n",
+                    encoding="utf-8",
+                )
+                return subprocess.CompletedProcess([], 0, "", "")
+
+            found = {"sdk": root, "ndk": root / "ndk", "jdk": root}
+            with (
+                mock.patch.object(android, "ROOT", root),
+                mock.patch.object(android, "SDL_DIR", root / "sdl"),
+                mock.patch.object(android, "missing", return_value=[]),
+                mock.patch.object(android, "host_metagen", return_value=root / "metagen"),
+                mock.patch.object(android, "host_dir", return_value=host),
+                mock.patch.object(android, "environment", return_value={}),
+                mock.patch.object(android.subprocess, "run", side_effect=create_project),
+            ):
+                android.generate_host("x86_64", found)
+            main = host / "app" / "src" / "main"
+            # Listed names keep their case: Gradle reads "assets", and a Windows path check would accept "Assets".
+            self.assertIn("assets", os.listdir(main))
+            for name in ("fonts/font.ttf", "tours/sample.tour.json", "examples/sample.mtlx"):
+                self.assertTrue((main / "assets" / name).is_file(), name)
+            manifest = (main / "AndroidManifest.xml").read_text(encoding="utf-8")
+            self.assertIn("android.hardware.vulkan.version", manifest)
+            self.assertIn("sensorLandscape", manifest)
+            self.assertIn("mcc|mnc|touchscreen", manifest)
 
 
 class EditorActivitySourceTests(unittest.TestCase):

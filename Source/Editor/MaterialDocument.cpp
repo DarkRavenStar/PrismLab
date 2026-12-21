@@ -121,6 +121,42 @@ namespace
 		return declaration;
 	}
 
+	// The first free slot of the open-addressing table that the hash `primary` probes to; the table is never full.
+	std::size_t FindFreeTableSlot(const std::vector<u32>& table, u64 primary)
+	{
+		const std::size_t mask = table.size() - 1;
+		std::size_t slot = static_cast<std::size_t>(primary) & mask;
+
+		while (table[slot] != ui::INVALID_INDEX)
+		{
+			slot = (slot + 1) & mask;
+		}
+
+		return slot;
+	}
+
+	// Appends the output and input sockets that the catalogue gives node type `nodeTypeIndex`.
+	void AddNodeTypeSockets(const material::NodeCatalog& catalog, u32 nodeTypeIndex, editor::NodeType& nodeType)
+	{
+		for (u32 i = 0; i < catalog.m_OutputCount[nodeTypeIndex]; ++i)
+		{
+			editor::SocketDeclaration declaration =
+				MakeSocketDeclaration(catalog, catalog.m_OutputBegin[nodeTypeIndex] + i, false);
+
+			if (catalog.m_Sockets.m_Op[catalog.m_OutputBegin[nodeTypeIndex] + i] == material::Op::ATTRIBUTE)
+			{
+				declaration.m_Shape = ui::SocketShape::DIAMOND; // varies per pixel
+			}
+
+			nodeType.m_Outputs.push_back(declaration);
+		}
+
+		for (u32 i = 0; i < catalog.m_InputCount[nodeTypeIndex]; ++i)
+		{
+			nodeType.m_Inputs.push_back(MakeSocketDeclaration(catalog, catalog.m_InputBegin[nodeTypeIndex] + i, true));
+		}
+	}
+
 	MaterialNodeLibrary BuildMaterialNodeLibrary()
 	{
 		MaterialNodeLibrary kit;
@@ -143,25 +179,10 @@ namespace
 			nodeType.m_Category = ToUICategory(catalog.m_Category[nodeTypeIndex]);
 			nodeType.m_Description = catalog.m_Description[nodeTypeIndex].c_str();
 
-			for (u32 i = 0; i < catalog.m_OutputCount[nodeTypeIndex]; ++i)
-			{
-				editor::SocketDeclaration declaration =
-					MakeSocketDeclaration(catalog, catalog.m_OutputBegin[nodeTypeIndex] + i, false);
+			AddNodeTypeSockets(catalog, nodeTypeIndex, nodeType);
 
-				if (catalog.m_Sockets.m_Op[catalog.m_OutputBegin[nodeTypeIndex] + i] == material::Op::ATTRIBUTE)
-				{
-					declaration.m_Shape = ui::SocketShape::DIAMOND; // varies per pixel
-				}
-
-				nodeType.m_Outputs.push_back(declaration);
-			}
-
-			for (u32 i = 0; i < catalog.m_InputCount[nodeTypeIndex]; ++i)
-			{
-				nodeType.m_Inputs.push_back(MakeSocketDeclaration(catalog, catalog.m_InputBegin[nodeTypeIndex] + i, true));
-			}
-
-			const bool isSurface = !nodeType.m_Outputs.empty() && nodeType.m_Outputs[0].m_Type == ui::SocketType::SHADER;
+			const bool hasOutputs = !nodeType.m_Outputs.empty();
+			const bool isSurface = hasOutputs && nodeType.m_Outputs[0].m_Type == ui::SocketType::SHADER;
 			nodeType.m_Flags = ui::NODE_SHOW_PREVIEW;
 
 			if (isSurface)
@@ -352,15 +373,23 @@ namespace editor
 
 		for (u32 s = 0; s < row.m_OutputCount; ++s)
 		{
-			if (std::strcmp(view.m_Sockets[row.m_FirstSocket + s].m_Name, output) == 0)
+			if (std::strcmp(view.m_Sockets[row.m_FirstSocket + s].m_Name, output) != 0)
 			{
-				const u32 inputs = FindInput(toNode, input);
-				const bool isConnected = inputs != ui::INVALID_INDEX && Connect(row.m_FirstSocket + s, inputs);
-				// a demo scene link that is refused counts like a refused link of a loaded document
-				m_LoadIssueCount += isConnected ? 0u : 1u;
-
-				return isConnected;
+				continue;
 			}
+
+			const u32 inputs = FindInput(toNode, input);
+			bool isConnected = false;
+
+			if (inputs != ui::INVALID_INDEX)
+			{
+				isConnected = Connect(row.m_FirstSocket + s, inputs);
+			}
+
+			// a demo scene link that is refused counts like a refused link of a loaded document
+			m_LoadIssueCount += isConnected ? 0u : 1u;
+
+			return isConnected;
 		}
 
 		++m_LoadIssueCount;
@@ -398,7 +427,16 @@ namespace editor
 	{
 		const graph::NodeHandle handle = NodeAt(m_Tables, node);
 
-		if (handle.m_Generation == 0 || handle.m_Index >= m_NodeDiagnostics.size() || m_NodeDiagnostics[handle.m_Index].empty())
+		const std::size_t diagnosticSlotCount = m_NodeDiagnostics.size();
+
+		if (handle.m_Generation == 0 || handle.m_Index >= diagnosticSlotCount)
+		{
+			return nullptr;
+		}
+
+		const bool hasDiagnostic = !m_NodeDiagnostics[handle.m_Index].empty();
+
+		if (!hasDiagnostic)
 		{
 			return nullptr;
 		}
@@ -408,17 +446,27 @@ namespace editor
 
 	void MaterialDocument::DecorateViewNode(u32, graph::NodeHandle node, ui::NodeRow& row) const
 	{
-		if (node.m_Index < m_NodeDiagnostics.size() && !m_NodeDiagnostics[node.m_Index].empty())
+		const std::size_t diagnosticSlotCount = m_NodeDiagnostics.size();
+		const std::size_t surfaceColorCount = m_NodeSurfaceColors.size();
+		const std::size_t thumbnailSlotCount = m_NodeThumbnails.size();
+		bool hasDiagnostic = false;
+
+		if (node.m_Index < diagnosticSlotCount)
+		{
+			hasDiagnostic = !m_NodeDiagnostics[node.m_Index].empty();
+		}
+
+		if (hasDiagnostic)
 		{
 			row.m_Flags |= ui::NODE_ERROR;
 		}
 
-		if (node.m_Index < m_NodeSurfaceColors.size() && m_NodeSurfaceColors[node.m_Index] != 0)
+		if (node.m_Index < surfaceColorCount && m_NodeSurfaceColors[node.m_Index] != 0)
 		{
 			row.m_Flags |= ui::NODE_PREVIEW_SPHERE;
 			row.m_PreviewColor = ui::UnpackColor(m_NodeSurfaceColors[node.m_Index]);
 		}
-		else if (node.m_Index < m_NodeThumbnails.size() &&
+		else if (node.m_Index < thumbnailSlotCount &&
 			m_NodeThumbnails[node.m_Index] != ui::INVALID_INDEX)
 		{
 			row.m_Flags &= ~ui::NODE_PREVIEW_SPHERE;
@@ -470,23 +518,11 @@ namespace editor
 
 			for (u32 index = 0; index < m_Keys.size(); ++index)
 			{
-				std::size_t slot = static_cast<std::size_t>(m_Keys[index].m_Primary) & (m_Table.size() - 1);
-
-				while (m_Table[slot] != ui::INVALID_INDEX)
-				{
-					slot = (slot + 1) & (m_Table.size() - 1);
-				}
-
-				m_Table[slot] = index;
+				m_Table[FindFreeTableSlot(m_Table, m_Keys[index].m_Primary)] = index;
 			}
 		}
 
-		std::size_t slot = static_cast<std::size_t>(key.m_Primary) & (m_Table.size() - 1);
-
-		while (m_Table[slot] != ui::INVALID_INDEX)
-		{
-			slot = (slot + 1) & (m_Table.size() - 1);
-		}
+		const std::size_t slot = FindFreeTableSlot(m_Table, key.m_Primary);
 
 		const u32 index = static_cast<u32>(m_Keys.size());
 		m_Table[slot] = index;
@@ -621,21 +657,24 @@ namespace editor
 		}
 
 		std::vector<material::Vec4>& colors = m_ThumbnailColors;
+		const bool hasMissingNodes = !missingNodes.empty();
 
-		if (!missingNodes.empty())
+		if (!hasMissingNodes)
 		{
-			material::InterpretImage(m_Context, ir, {}, THUMBNAIL_SIZE, THUMBNAIL_SIZE, valueIds, colors, m_ImageScratch);
+			return;
+		}
 
-			for (size_t k = 0; k < missingNodes.size(); ++k)
+		material::InterpretImage(m_Context, ir, {}, THUMBNAIL_SIZE, THUMBNAIL_SIZE, valueIds, colors, m_ImageScratch);
+
+		for (size_t k = 0; k < missingNodes.size(); ++k)
+		{
+			const material::ValueType type = ir.m_Type[valueIds[k]];
+			Thumbnail& thumbnail = m_Thumbnails.m_Pixels[m_Thumbnails.Find(hashes[valueIds[k]])];
+
+			for (u32 pixelIndex = 0; pixelIndex < THUMBNAIL_SIZE * THUMBNAIL_SIZE; ++pixelIndex)
 			{
-				const material::ValueType type = ir.m_Type[valueIds[k]];
-				Thumbnail& thumbnail = m_Thumbnails.m_Pixels[m_Thumbnails.Find(hashes[valueIds[k]])];
-
-				for (u32 pixelIndex = 0; pixelIndex < THUMBNAIL_SIZE * THUMBNAIL_SIZE; ++pixelIndex)
-				{
-					const material::Vec4& color = colors[pixelIndex * missingNodes.size() + k];
-					thumbnail[pixelIndex] = EncodeThumbnailPixel(type, color);
-				}
+				const material::Vec4& color = colors[pixelIndex * missingNodes.size() + k];
+				thumbnail[pixelIndex] = EncodeThumbnailPixel(type, color);
 			}
 		}
 	}
@@ -698,68 +737,87 @@ namespace editor
 		return defaults;
 	}
 
+	// The default a value socket of type `type` starts from: its row's value in every lane, a colour's channels, or a vector's.
+	static material::Vec4 MakeDefaultValue(material::SocketType type, const ui::SocketRow& row)
+	{
+		if (type == material::SocketType::COLOR)
+		{
+			return
+			{
+				.x = row.m_Color.r,
+				.y = row.m_Color.g,
+				.z = row.m_Color.b,
+				.w = 1.0f,
+			};
+		}
+
+		if (ComponentCountOfType(type) > 1)
+		{
+			return
+			{
+				.x = row.m_Vector[0],
+				.y = row.m_Vector[1],
+				.z = row.m_Vector[2],
+				.w = 0.0f,
+			};
+		}
+
+		return
+		{
+			.x = row.m_Value,
+			.y = row.m_Value,
+			.z = row.m_Value,
+			.w = row.m_Value,
+		};
+	}
+
+	// Records the default of every value socket of node `handle`, whose type is catalogue entry `typeIndex`.
+	static void AddNodeDefaults(
+		const DocumentTables& tables,
+		const material::NodeCatalog& catalog,
+		graph::NodeHandle handle,
+		u32 typeIndex,
+		material::SocketDefaults& defaults
+	)
+	{
+		for (u32 i = 0; i < catalog.m_InputCount[typeIndex]; ++i)
+		{
+			const u32 catalogSocket = catalog.m_InputBegin[typeIndex] + i;
+
+			if (catalog.m_Sockets.m_DefaultType[catalogSocket] != material::DefaultType::VALUE)
+			{
+				continue;
+			}
+
+			const graph::SocketHandle socket = graph::FindSocket(tables.m_Graph, handle, graph::Direction::INPUT, i);
+
+			const ui::SocketRow& row = tables.m_Sidecar.m_Sockets[socket.m_Index];
+			const material::SocketType type = catalog.m_Sockets.m_Type[catalogSocket];
+			const material::Vec4 defaultValue = MakeDefaultValue(type, row);
+
+			material::SetDefault(defaults, socket, defaultValue);
+		}
+	}
+
 	void MaterialDocument::FillDefaults(material::SocketDefaults& defaults, std::vector<graph::NodeHandle>& nodes) const
 	{
 		const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
 		defaults.m_Value.clear();
 		defaults.m_IsSet.clear();
 		graph::ListNodes(m_Tables.m_Graph, nodes);
+		const u32 catalogTypeCount = catalog.Count();
 
 		for (graph::NodeHandle handle : nodes)
 		{
 			graph::NodeRecord record;
+			const graph::Error findError = graph::FindNodeRecord(m_Tables.m_Graph, handle, &record);
 
-			if (graph::FindNodeRecord(m_Tables.m_Graph, handle, &record) != graph::Error::NONE ||
-				record.m_Type >= catalog.Count())
+			if (findError != graph::Error::NONE || record.m_Type >= catalogTypeCount)
 			{
 				continue;
 			}
 
-			for (u32 i = 0; i < catalog.m_InputCount[record.m_Type]; ++i)
-			{
-				const u32 catalogSocket = catalog.m_InputBegin[record.m_Type] + i;
-
-				if (catalog.m_Sockets.m_DefaultType[catalogSocket] != material::DefaultType::VALUE)
-				{
-					continue;
-				}
-
-				const graph::SocketHandle socket = graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::INPUT, i);
-
-				const ui::SocketRow& row = m_Tables.m_Sidecar.m_Sockets[socket.m_Index];
-				material::Vec4 defaultValue
-				{
-					.x = row.m_Value,
-					.y = row.m_Value,
-					.z = row.m_Value,
-					.w = row.m_Value,
-				};
-
-				const material::SocketType type = catalog.m_Sockets.m_Type[catalogSocket];
-
-				if (type == material::SocketType::COLOR)
-				{
-					defaultValue =
-					{
-						.x = row.m_Color.r,
-						.y = row.m_Color.g,
-						.z = row.m_Color.b,
-						.w = 1.0f,
-					};
-				}
-				else if (ComponentCountOfType(type) > 1)
-				{
-					defaultValue =
-					{
-						.x = row.m_Vector[0],
-						.y = row.m_Vector[1],
-						.z = row.m_Vector[2],
-						.w = 0.0f,
-					};
-				}
-
-				material::SetDefault(defaults, socket, defaultValue);
-			}
+			AddNodeDefaults(m_Tables, catalog, handle, record.m_Type, defaults);
 		}
 	}
 
@@ -770,26 +828,31 @@ namespace editor
 		std::vector<u32>& writtenSlots
 	)
 	{
+		const std::size_t slotCount = nodeDiagnostics.size();
+
 		for (const material::Diagnostic& declaration : diagnostics)
 		{
-			if (declaration.m_Node.m_Generation != 0 &&
-				declaration.m_Node.m_Index < nodeDiagnostics.size())
+			const bool isSlotKnown = declaration.m_Node.m_Generation != 0 && declaration.m_Node.m_Index < slotCount;
+
+			if (!isSlotKnown)
 			{
-				std::string& text = nodeDiagnostics[declaration.m_Node.m_Index];
-
-				if (text.empty())
-				{
-					writtenSlots.push_back(declaration.m_Node.m_Index);
-				}
-				else
-				{
-					text += '\n';
-				}
-
-				text += material::DiagnosticCodeName(declaration.m_Code);
-				text += ": ";
-				text += declaration.m_Message;
+				continue;
 			}
+
+			std::string& text = nodeDiagnostics[declaration.m_Node.m_Index];
+
+			if (text.empty())
+			{
+				writtenSlots.push_back(declaration.m_Node.m_Index);
+			}
+			else
+			{
+				text += '\n';
+			}
+
+			text += material::DiagnosticCodeName(declaration.m_Code);
+			text += ": ";
+			text += declaration.m_Message;
 		}
 	}
 
@@ -858,9 +921,10 @@ namespace editor
 		core::ScratchScope scratch(m_Context.m_Memory != nullptr ? *m_Context.m_Memory : HEAP_ONLY, scratchSlot);
 
 		std::vector<u8>& isBypassed = m_IsBypassed;
-		isBypassed.assign(m_Tables.m_Sidecar.m_Nodes.size(), 0);
+		const size_t nodeRowCount = m_Tables.m_Sidecar.m_Nodes.size();
+		isBypassed.assign(nodeRowCount, 0);
 
-		for (size_t i = 0; i < m_Tables.m_Sidecar.m_Nodes.size(); ++i)
+		for (size_t i = 0; i < nodeRowCount; ++i)
 		{
 			isBypassed[i] = (m_Tables.m_Sidecar.m_Nodes[i].m_Flags & ui::NODE_BYPASSED) != 0 ? 1u : 0u;
 		}
@@ -936,7 +1000,9 @@ namespace editor
 		const MaterialNodeLibrary& kit = GetMaterialNodeLibrary();
 		const bool hasOutputLink = std::strcmp(name, "pbr") == 0;
 
-		if (!kit.m_IsValid || (!hasOutputLink && std::strcmp(name, "pbr_error") != 0))
+		const bool isErrorScene = std::strcmp(name, "pbr_error") == 0;
+
+		if (!kit.m_IsValid || (!hasOutputLink && !isErrorScene))
 		{
 			return nullptr;
 		}

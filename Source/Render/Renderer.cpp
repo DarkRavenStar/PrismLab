@@ -153,7 +153,9 @@ namespace
 			usesAddresses ? blobs.m_BindlessAddressNoTangentFragmentSpirv
 			: blobs.m_BindlessHeapNoTangentFragmentSpirv;
 
-		const bool hasBlobs = !vertex.empty() && !fragment.empty();
+		const bool hasVertexBlob = !vertex.empty();
+		const bool hasFragmentBlob = !fragment.empty();
+		const bool hasBlobs = hasVertexBlob && hasFragmentBlob;
 
 		if (!hasBlobs)
 		{
@@ -185,6 +187,7 @@ namespace
 		);
 
 		pipeline.m_DebugName = usesAddresses ? "ForwardBindlessAddressNoTangent" : "ForwardBindlessHeapNoTangent";
+		pipeline.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		pipeline.m_SampleCount = renderer.m_SampleCount;
 		renderer.m_BindlessNoTangentPipeline = render::CreateGraphicsPipeline(device, pipeline);
 
@@ -212,7 +215,10 @@ namespace
 			usesAddresses ? blobs.m_BindlessAddressFragmentSpirv
 			: blobs.m_BindlessHeapFragmentSpirv;
 
-		if (vertex.empty() || fragment.empty())
+		const bool isVertexEmpty = vertex.empty();
+		const bool isFragmentEmpty = fragment.empty();
+
+		if (isVertexEmpty || isFragmentEmpty)
 		{
 			CORE_LOG_WARNING("render: bindless forward shaders not found; the compat pipeline is used");
 
@@ -243,6 +249,7 @@ namespace
 			render::MakeBindlessForwardPipelineDesc(renderer.m_BindlessVertexShader, renderer.m_BindlessFragmentShader);
 
 		pipeline.m_DebugName = usesAddresses ? "ForwardBindlessAddress" : "ForwardBindlessHeap";
+		pipeline.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		pipeline.m_SampleCount = renderer.m_SampleCount;
 		renderer.m_BindlessPipeline = render::CreateGraphicsPipeline(device, pipeline);
 		CreateBindlessNoTangentPipeline(renderer, blobs, usesAddresses);
@@ -430,8 +437,8 @@ namespace
 		// AUTO's threshold is the measured crossover (Docs/Benchmarks/Render.md); the CPU (DOD) path wins below it on desktop.
 		// AUTO keeps the GPU path a little below it (GPU_CULL_STAY_MIN_INSTANCES), so a scene near the line does not flip.
 		// More rows than one dispatch covers (MAX_CULL_ROWS) take the CPU path whatever was asked for.
-		const bool autoUsesGpu = renderer.m_CullMode == render::CullMode::AUTO &&
-			render::ShouldAutoUseGPUCulling(instanceRowCount, renderer.m_DidLastFrameUseGpuCulling);
+		const bool shouldAutoUseGPU = render::ShouldAutoUseGPUCulling(instanceRowCount, renderer.m_DidLastFrameUseGpuCulling);
+		const bool autoUsesGpu = renderer.m_CullMode == render::CullMode::AUTO && shouldAutoUseGPU;
 
 		frame.m_UsesGpuCulling = renderer.m_IsGpuCullingReady && instanceRowCount <= render::MAX_CULL_ROWS &&
 			(renderer.m_CullMode == render::CullMode::GPU || autoUsesGpu);
@@ -517,40 +524,43 @@ namespace
 			);
 		}
 
-		if (canFollowLog)
+		if (!canFollowLog)
 		{
-			for (const render::GeometryChange& change : meshes.m_GeometryChanges)
+			return isGeometryUploaded;
+		}
+
+		const bool shouldUploadVertexChanges = vertexGrowth != core::BufferGrowth::RECREATED;
+		const bool shouldUploadIndexChanges = indexGrowth != core::BufferGrowth::RECREATED;
+
+		for (const render::GeometryChange& change : meshes.m_GeometryChanges)
+		{
+			if (change.m_Version <= renderer.m_GeometryVersion)
 			{
-				if (change.m_Version <= renderer.m_GeometryVersion)
-				{
-					continue;
-				}
+				continue;
+			}
 
-				if (vertexGrowth != core::BufferGrowth::RECREATED &&
-					change.m_Vertices.m_Count > 0)
-				{
-					isGeometryUploaded &= render::UploadToBuffer
-					(
-						device,
-						renderer.m_Vertices,
-						change.m_Vertices.m_First * static_cast<u32>(sizeof(render::Vertex)),
-						meshes.m_Vertices.data() + change.m_Vertices.m_First,
-						change.m_Vertices.m_Count * static_cast<u32>(sizeof(render::Vertex))
-					);
-				}
+			if (shouldUploadVertexChanges && change.m_Vertices.m_Count > 0)
+			{
+				isGeometryUploaded &= render::UploadToBuffer
+				(
+					device,
+					renderer.m_Vertices,
+					change.m_Vertices.m_First * static_cast<u32>(sizeof(render::Vertex)),
+					meshes.m_Vertices.data() + change.m_Vertices.m_First,
+					change.m_Vertices.m_Count * static_cast<u32>(sizeof(render::Vertex))
+				);
+			}
 
-				if (indexGrowth != core::BufferGrowth::RECREATED &&
-					change.m_Indices.m_Count > 0)
-				{
-					isGeometryUploaded &= render::UploadToBuffer
-					(
-						device,
-						renderer.m_Indices,
-						change.m_Indices.m_First * static_cast<u32>(sizeof(u32)),
-						meshes.m_Indices.data() + change.m_Indices.m_First,
-						change.m_Indices.m_Count * static_cast<u32>(sizeof(u32))
-					);
-				}
+			if (shouldUploadIndexChanges && change.m_Indices.m_Count > 0)
+			{
+				isGeometryUploaded &= render::UploadToBuffer
+				(
+					device,
+					renderer.m_Indices,
+					change.m_Indices.m_First * static_cast<u32>(sizeof(u32)),
+					meshes.m_Indices.data() + change.m_Indices.m_First,
+					change.m_Indices.m_Count * static_cast<u32>(sizeof(u32))
+				);
 			}
 		}
 
@@ -659,47 +669,59 @@ namespace
 		return true;
 	}
 
+	// Packs one dirty row range into the upload ring in pieces that fit it. False when the ring cannot be recycled.
+	bool UploadInstanceRange(SceneFrame& frame, const render::RowRange& range, u32 recordBytes)
+	{
+		render::Renderer& renderer = frame.m_Renderer;
+		render::Device& device = frame.m_Device;
+		render::InstanceTable& instances = frame.m_Instances;
+		// Pack straight into the upload ring, in pieces that fit it.
+		const u32 pieceRows = render::UPLOAD_RING_BYTES / recordBytes / 2;
+
+		for (u32 done = 0; done < range.m_Count; done += pieceRows)
+		{
+			const render::RowRange piece =
+			{
+				.m_First = range.m_First + done,
+				.m_Count = std::min(pieceRows, range.m_Count - done),
+			};
+
+			void* target =
+				BeginUploadToBuffer(device, renderer.m_Instances, piece.m_First * recordBytes, piece.m_Count * recordBytes);
+
+			if (target == nullptr)
+			{
+				// The ring could not be recycled (device lost, submit failed): nothing to write into. The dirty rows stay
+				// dirty, and the buffer may hold only part of the rows, so the next frame uploads every row.
+				renderer.m_AreInstancesStale = true;
+
+				return false;
+			}
+
+			if (frame.m_UsesPackedInstances)
+			{
+				PackInstancesPackedGPU(instances, piece, static_cast<render::InstancePackedGPU*>(target));
+			}
+			else
+			{
+				PackInstancesGPU(instances, piece, static_cast<render::InstanceGPU*>(target));
+			}
+		}
+
+		return true;
+	}
+
 	// Packs the rows of renderer.m_RowRanges straight into the upload ring. False means the frame must be abandoned.
 	bool UploadInstanceRows(SceneFrame& frame, u32 recordBytes, u32& dirtyRows)
 	{
 		CORE_ASSERT_MESSAGE(recordBytes != 0, "a row has a record size");
-		render::Renderer& renderer = frame.m_Renderer;
-		render::Device& device = frame.m_Device;
-		render::InstanceTable& instances = frame.m_Instances;
+		const render::Renderer& renderer = frame.m_Renderer;
 
 		for (const render::RowRange& range : renderer.m_RowRanges)
 		{
-			// Pack straight into the upload ring, in pieces that fit it.
-			const u32 pieceRows = render::UPLOAD_RING_BYTES / recordBytes / 2;
-
-			for (u32 done = 0; done < range.m_Count; done += pieceRows)
+			if (!UploadInstanceRange(frame, range, recordBytes))
 			{
-				const render::RowRange piece =
-				{
-					.m_First = range.m_First + done,
-					.m_Count = std::min(pieceRows, range.m_Count - done),
-				};
-
-				void* target =
-					BeginUploadToBuffer(device, renderer.m_Instances, piece.m_First * recordBytes, piece.m_Count * recordBytes);
-
-				if (target == nullptr)
-				{
-					// The ring could not be recycled (device lost, submit failed): nothing to write into. The dirty rows stay
-					// dirty, and the buffer may hold only part of the rows, so the next frame uploads every row.
-					renderer.m_AreInstancesStale = true;
-
-					return false;
-				}
-
-				if (frame.m_UsesPackedInstances)
-				{
-					PackInstancesPackedGPU(instances, piece, static_cast<render::InstancePackedGPU*>(target));
-				}
-				else
-				{
-					PackInstancesGPU(instances, piece, static_cast<render::InstanceGPU*>(target));
-				}
+				return false;
 			}
 
 			dirtyRows += range.m_Count;
@@ -765,12 +787,13 @@ namespace
 
 		// the level of detail is chosen for this target
 		renderer.m_GpuCuller.m_ViewportHeight = renderer.m_Height;
+		const bool shouldUploadAllRows = recreated || renderer.m_IsGpuCullerStale;
 		const bool areCullTablesUploaded = UploadCullTables
 		(
 			renderer.m_GpuCuller,
 			frame.m_Meshes,
 			frame.m_Instances,
-			recreated || renderer.m_IsGpuCullerStale,
+			shouldUploadAllRows,
 			renderer.m_RowRanges,
 			frame.m_UsesOcclusion
 		);
@@ -834,9 +857,14 @@ namespace
 			return false;
 		}
 
-		if (frame.m_UsesGpuCulling && !UploadGPUCullerTables(frame, recreated))
+		if (frame.m_UsesGpuCulling)
 		{
-			return false;
+			const bool areCullTablesUploaded = UploadGPUCullerTables(frame, recreated);
+
+			if (!areCullTablesUploaded)
+			{
+				return false;
+			}
 		}
 
 		// a CPU frame leaves the culler behind
@@ -876,7 +904,8 @@ namespace
 
 		frame.m_FrameConstants = MakeFrameConstants(frame.m_View);
 		// An environment draws bindless too when its textured surface pipeline exists; otherwise the fixed one, factors only.
-		const bool canDrawEnvironment = !frame.m_UsesEnvironment || render::HasBindlessEnvironment(renderer);
+		const bool hasBindlessEnvironment = render::HasBindlessEnvironment(renderer);
+		const bool canDrawEnvironment = !frame.m_UsesEnvironment || hasBindlessEnvironment;
 		const bool hasBindlessPipeline = !core::IsNullHandle(renderer.m_BindlessPipeline);
 		const bool hasMaterialBinding = !core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 		frame.m_UsesBindless = canDrawEnvironment && hasBindlessPipeline && !hasMaterialBinding;
@@ -1337,7 +1366,7 @@ namespace
 					.m_DebugName = "Depth",
 					.m_Width = renderer.m_Width,
 					.m_Height = renderer.m_Height,
-					.m_Format = render::TextureFormat::D32F,
+					.m_Format = render::ChooseSceneDepthFormat(frame.m_Device.m_Capabilities),
 					.m_SampleCount = samples,
 				}
 			);
@@ -1367,7 +1396,7 @@ namespace
 					.m_DebugName = "DepthResolved",
 					.m_Width = renderer.m_Width,
 					.m_Height = renderer.m_Height,
-					.m_Format = render::TextureFormat::D32F,
+					.m_Format = render::ChooseSceneDepthFormat(frame.m_Device.m_Capabilities),
 				}
 			);
 
@@ -1817,6 +1846,8 @@ namespace
 	{
 		CORE_ASSERT_MESSAGE(frame.m_UsesGpuCulling, "only the GPU path has cull counters");
 		render::Renderer& renderer = frame.m_Renderer;
+		renderer.m_StateReadback.clear();
+		renderer.m_SecondStateReadback.clear();
 		// The counters come back with the frame (a few hundred bytes) for the statistics.
 		QueueBufferReadback(frame.m_Device, renderer.m_GpuCuller.m_Outputs[0].m_State, stateBytes, &renderer.m_StateReadback);
 
@@ -1832,29 +1863,40 @@ namespace
 		}
 	}
 
+	// Reads a word without assuming the byte buffer has u32 alignment.
+	u32 ReadCullStateWord(const std::vector<u8>& state, u32 word)
+	{
+		u32 value;
+		std::memcpy(&value, state.data() + static_cast<size_t>(word) * sizeof(value), sizeof(value));
+
+		return value;
+	}
+
 	// Adds the counters of one culling phase to the frame statistics.
-	void AccumulateCullState(SceneFrame& frame, const u32* state, u32 set)
+	void AccumulateCullState(SceneFrame& frame, const std::vector<u8>& state, u32 set)
 	{
 		CORE_ASSERT_MESSAGE(set < render::CULL_OUTPUT_SET_COUNT, "a phase has one of the cull output sets");
 
 		render::FrameStats& stats = frame.m_Stats;
 		const u32 slots = frame.m_Renderer.m_GpuCuller.m_MeshSlotCount;
 		const u32 buckets = frame.m_Renderer.m_GpuCuller.m_BucketCount;
-		stats.m_InstancesVisible += state[render::GPUCullStateExtraWord(buckets, render::CULL_STATE_TOTAL)];
+		stats.m_InstancesVisible += ReadCullStateWord(state, render::GPUCullStateExtraWord(buckets, render::CULL_STATE_TOTAL));
 
 		// a bucket is (level, mesh slot): level * slots + slot
 		for (u32 bucket = 0; bucket < buckets && slots > 0; ++bucket)
 		{
-			stats.m_DrawCalls += state[bucket] != 0 ? 1u : 0u;
+			const u32 count = ReadCullStateWord(state, bucket);
+			stats.m_DrawCalls += count != 0 ? 1u : 0u;
 			stats.m_TrianglesSubmitted +=
 				static_cast<u64>(render::MeshLODIndexCount(frame.m_Meshes.m_Pool.m_Items[bucket % slots], bucket / slots) / 3) *
-				state[bucket];
+				count;
 		}
 
 		if (set == 1)
 		{
-			stats.m_InstancesOccluded = state[render::GPUCullStateExtraWord(buckets, render::CULL_STATE_FRUSTUM_COUNT)] -
-				state[render::GPUCullStateExtraWord(buckets, render::CULL_STATE_NOT_OCCLUDED_COUNT)];
+			stats.m_InstancesOccluded =
+				ReadCullStateWord(state, render::GPUCullStateExtraWord(buckets, render::CULL_STATE_FRUSTUM_COUNT)) -
+				ReadCullStateWord(state, render::GPUCullStateExtraWord(buckets, render::CULL_STATE_NOT_OCCLUDED_COUNT));
 		}
 	}
 
@@ -1881,7 +1923,7 @@ namespace
 				continue;
 			}
 
-			AccumulateCullState(frame, reinterpret_cast<const u32*>(readbacks[set]->data()), set);
+			AccumulateCullState(frame, *readbacks[set], set);
 		}
 	}
 } // namespace
@@ -1897,9 +1939,25 @@ namespace render
 	bool LoadShaderBlobs(const char* directory, bool usesSpirv, render::ShaderBlobs& blobs)
 	{
 		blobs = render::ShaderBlobs{};
-		const bool ok =
-			ReadShaderBlobForBackend(directory, "Forward", "VSMain", usesSpirv, blobs.m_VertexSpirv, blobs.m_VertexDxil) &&
-			ReadShaderBlobForBackend(directory, "Forward", "PSMain", usesSpirv, blobs.m_FragmentSpirv, blobs.m_FragmentDxil);
+		const bool hasVertexShader =
+			ReadShaderBlobForBackend(directory, "Forward", "VSMain", usesSpirv, blobs.m_VertexSpirv, blobs.m_VertexDxil);
+
+		bool hasFragmentShader = false;
+
+		if (hasVertexShader)
+		{
+			hasFragmentShader = ReadShaderBlobForBackend
+			(
+				directory,
+				"Forward",
+				"PSMain",
+				usesSpirv,
+				blobs.m_FragmentSpirv,
+				blobs.m_FragmentDxil
+			);
+		}
+
+		const bool ok = hasVertexShader && hasFragmentShader;
 
 		// Optional: the packed instance record experiment (Renderer::m_UsesPackedInstances).
 		ReadShaderBlobForBackend
@@ -1966,10 +2024,15 @@ namespace render
 			return renderer.m_Environment.m_BindlessSurfacePipeline;
 		}
 
-		const bool canDrawWithoutTangents =
-			!renderer.m_HasNormalMaps && !core::IsNullHandle(renderer.m_BindlessNoTangentPipeline);
+		const bool hasBindlessNoTangentPipeline = !core::IsNullHandle(renderer.m_BindlessNoTangentPipeline);
+		const bool canDrawWithoutTangents = !renderer.m_HasNormalMaps && hasBindlessNoTangentPipeline;
 
 		return canDrawWithoutTangents ? renderer.m_BindlessNoTangentPipeline : renderer.m_BindlessPipeline;
+	}
+
+	bool ShouldReadGPUCullStats(const Renderer& renderer, bool usesGpuCulling)
+	{
+		return usesGpuCulling && renderer.m_ReadsCullStats;
 	}
 
 	render::GraphicsPipelineDesc MakeBindlessForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader)
@@ -2089,11 +2152,15 @@ namespace render
 
 		render::GraphicsPipelineDesc pipeline = MakeForwardPipelineDesc(renderer.m_VertexShader, renderer.m_FragmentShader);
 
+		pipeline.m_DepthFormat = ChooseSceneDepthFormat(device.m_Capabilities);
 		pipeline.m_SampleCount = renderer.m_SampleCount; // the packed copy below keeps it
 		renderer.m_Pipeline = render::CreateGraphicsPipeline(device, pipeline);
 		CreateBindlessPipeline(renderer, blobs);
 
-		if (!blobs.m_PackedVertexSpirv.empty() || !blobs.m_PackedVertexDxil.empty())
+		const bool hasPackedVertexSPIRV = !blobs.m_PackedVertexSpirv.empty();
+		const bool hasPackedVertexDXIL = !blobs.m_PackedVertexDxil.empty();
+
+		if (hasPackedVertexSPIRV || hasPackedVertexDXIL)
 		{
 			renderer.m_PackedVertexShader = CreateShader
 			(
@@ -2115,7 +2182,9 @@ namespace render
 			renderer.m_PackedPipeline = render::CreateGraphicsPipeline(device, packed);
 		}
 
-		const bool ok = !core::IsNullHandle(renderer.m_ColorTarget) && !core::IsNullHandle(renderer.m_Pipeline);
+		const bool hasColorTarget = !core::IsNullHandle(renderer.m_ColorTarget);
+		const bool hasPipeline = !core::IsNullHandle(renderer.m_Pipeline);
+		const bool ok = hasColorTarget && hasPipeline;
 
 		if (!ok)
 		{
@@ -2290,7 +2359,9 @@ namespace render
 		const u32 stateBytes = render::GPUCullStateExtraWord(renderer.m_GpuCuller.m_BucketCount, CULL_STATE_EXTRA_WORDS) *
 			static_cast<u32>(sizeof(u32));
 
-		if (frame.m_UsesGpuCulling)
+		const bool readsCullStats = ShouldReadGPUCullStats(renderer, frame.m_UsesGpuCulling);
+
+		if (readsCullStats)
 		{
 			QueueCullStateReadbacks(frame, stateBytes);
 		}
@@ -2298,7 +2369,7 @@ namespace render
 		stats.m_RenderPasses = frame.m_Graph.m_Stats.m_RenderPassCount;
 		stats.m_ComputePasses = frame.m_Graph.m_Stats.m_ComputePassCount;
 		stats.m_AttachmentBytes = frame.m_Graph.m_Stats.m_AttachmentBytes;
-		const bool isSubmitted = EndFrame(device, executed.m_ReadbackTexture, readback);
+		const bool isSubmitted = FinishFrameGraph(device, executed, readback);
 		CopyFrameDataStats(device, stats);
 
 		if (renderer.m_Particles != nullptr)
@@ -2308,7 +2379,9 @@ namespace render
 
 		const bool ok = isSubmitted && executed.m_Ok;
 
-		if (frame.m_UsesGpuCulling && renderer.m_StateReadback.size() >= stateBytes)
+		const bool hasStateReadback = renderer.m_StateReadback.size() >= stateBytes;
+
+		if (readsCullStats && hasStateReadback)
 		{
 			CollectCullStats(frame, stateBytes);
 		}

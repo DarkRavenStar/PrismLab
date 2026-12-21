@@ -64,7 +64,14 @@ namespace
 
 		const u64 offset = static_cast<u64>(static_cast<u8*>(memory) - arena.m_Base);
 
-		if (newSize > arena.m_Capacity - offset || !EnsureCommitted(arena, offset + newSize))
+		if (newSize > arena.m_Capacity - offset)
+		{
+			return false;
+		}
+
+		const bool isCommitted = EnsureCommitted(arena, offset + newSize);
+
+		if (!isCommitted)
 		{
 			return false;
 		}
@@ -244,8 +251,14 @@ namespace core
 		}
 
 		// A refused decommit leaves the committed size as it was: those pages are still usable.
-		if (keep < arena.m_CommittedSize &&
-			DecommitVirtualMemory(arena.m_Base + keep, arena.m_CommittedSize - keep))
+		if (keep >= arena.m_CommittedSize)
+		{
+			return;
+		}
+
+		const bool isDecommitted = DecommitVirtualMemory(arena.m_Base + keep, arena.m_CommittedSize - keep);
+
+		if (isDecommitted)
 		{
 			arena.m_CommittedSize = keep;
 		}

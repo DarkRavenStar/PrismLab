@@ -144,7 +144,10 @@ namespace metagen
 			job.m_NewEntry.m_LastWriteTime = job.m_Time;
 			auto found = cache.find(job.m_Input);
 
-			if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
+			const bool isKnownInput = found != cache.end();
+			const bool hasSameHash = isKnownInput && found->second.m_Hash == job.m_NewEntry.m_Hash;
+
+			if (hasSameHash && job.m_OutputExists)
 			{
 				job.m_IsCacheHit = true; // touched, not changed
 				job.m_NewEntry.m_Types = found->second.m_Types;
@@ -225,8 +228,14 @@ namespace metagen
 		// \t\t<hlsl text>: the generated HLSL of the type above.
 		bool IsHLSLLine(std::string_view line, const CacheEntry* lastEntry)
 		{
-			return line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX && lastEntry != nullptr &&
-				!lastEntry->m_Types.empty();
+			const bool hasPrefix = line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX;
+
+			if (!hasPrefix || lastEntry == nullptr)
+			{
+				return false;
+			}
+
+			return !lastEntry->m_Types.empty();
 		}
 
 		void ApplyHLSLLine(std::string_view line, CacheEntry& entry)
@@ -243,8 +252,10 @@ namespace metagen
 			unsigned declaredLine = 0;
 			int typeConsumed = 0;
 
-			if (std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed) != 1 ||
-				typeConsumed <= 0)
+			const int scannedCount = std::sscanf(typeText.c_str(), "%u %n", &declaredLine, &typeConsumed);
+			const bool isMalformed = scannedCount != 1 || typeConsumed <= 0;
+
+			if (isMalformed)
 			{
 				return;
 			}
@@ -267,8 +278,10 @@ namespace metagen
 			int consumed = 0;
 			const std::string copy(line);
 
-			if (std::sscanf(copy.c_str(), "%llx %llu %lld %n", &hash, &size, &time, &consumed) != 3 ||
-				consumed <= 0)
+			const int scannedCount = std::sscanf(copy.c_str(), "%llx %llu %lld %n", &hash, &size, &time, &consumed);
+			const bool isMalformed = scannedCount != 3 || consumed <= 0;
+
+			if (isMalformed)
 			{
 				return nullptr;
 			}
@@ -296,7 +309,9 @@ namespace metagen
 			char header[64];
 			std::snprintf(header, sizeof(header), "%s %016llx", CACHE_MAGIC.data(), static_cast<unsigned long long>(seed));
 
-			if (!reader.Next(line) || line != header)
+			const bool hasHeaderLine = reader.Next(line);
+
+			if (!hasHeaderLine || line != header)
 			{
 				return cache; // other tool version or options: everything is a miss
 			}
@@ -311,7 +326,10 @@ namespace metagen
 					continue;
 				}
 
-				if (!line.empty() && line[0] == '\t' && lastEntry != nullptr)
+				const bool hasLine = !line.empty();
+				const char firstCharacter = hasLine ? line[0] : '\0';
+
+				if (firstCharacter == '\t' && lastEntry != nullptr)
 				{
 					ApplyTypeLine(line, *lastEntry);
 					continue;
@@ -377,7 +395,10 @@ namespace metagen
 				{
 					const fs::path relativePath = absolutePath.lexically_relative(includeRoot);
 
-					if (!relativePath.empty() && relativePath.native()[0] != '.')
+					const bool hasRelativePath = !relativePath.empty();
+					const fs::path::value_type firstCharacter = hasRelativePath ? relativePath.native()[0] : '\0';
+
+					if (hasRelativePath && firstCharacter != '.')
 					{
 						include = relativePath.generic_string();
 					}
@@ -596,7 +617,14 @@ namespace metagen
 			std::error_code ec;
 			const fs::directory_entry entry(fs::path(job.m_Input), ec);
 
-			if (ec || !entry.is_regular_file(ec))
+			if (ec)
+			{
+				return false;
+			}
+
+			const bool isRegularFile = entry.is_regular_file(ec);
+
+			if (!isRegularFile)
 			{
 				return false;
 			}
@@ -606,8 +634,11 @@ namespace metagen
 			job.m_OutputExists = existingOutputs.count(job.m_Output) != 0;
 			auto found = cache.find(job.m_Input);
 
-			if (found != cache.end() && found->second.m_Size == job.m_Size && found->second.m_LastWriteTime == job.m_Time &&
-				job.m_OutputExists)
+			const bool isKnownInput = found != cache.end();
+			const bool isSameStat =
+				isKnownInput && found->second.m_Size == job.m_Size && found->second.m_LastWriteTime == job.m_Time;
+
+			if (isSameStat && job.m_OutputExists)
 			{
 				job.m_IsCacheHit = true;
 				job.m_NewEntry = found->second;
@@ -729,9 +760,17 @@ namespace metagen
 		{
 			auto found = state.m_Cache.find(job.m_Input);
 
-			return found == state.m_Cache.end() || found->second.m_Hash != job.m_NewEntry.m_Hash ||
-				found->second.m_Size != job.m_NewEntry.m_Size ||
-				found->second.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
+			const bool isKnownEntry = found != state.m_Cache.end();
+
+			if (!isKnownEntry)
+			{
+				return true;
+			}
+
+			const CacheEntry& knownEntry = found->second;
+
+			return knownEntry.m_Hash != job.m_NewEntry.m_Hash || knownEntry.m_Size != job.m_NewEntry.m_Size ||
+				knownEntry.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
 		}
 
 		// Serial: counts and messages per job, in input order. Returns whether the cache manifest must be rewritten; stems gets the
@@ -829,7 +868,9 @@ namespace metagen
 				);
 			}();
 
-			if (!state.m_Options.m_HlslHeader.empty() && registryWrite >= 0)
+			const bool hasHlslHeader = !state.m_Options.m_HlslHeader.empty();
+
+			if (hasHlslHeader && registryWrite >= 0)
 			{
 				WriteHLSLHeader(state);
 			}
@@ -1007,7 +1048,9 @@ namespace metagen
 			WriteDepfile(state);
 		}
 
-		if (!options.m_Stamp.empty() && state.m_ExitCode == 0)
+		const bool hasStamp = !options.m_Stamp.empty();
+
+		if (hasStamp && state.m_ExitCode == 0)
 		{
 			// Touched on every successful run; without it the build reruns metagen every time.
 			if (!WriteFileContents(options.m_Stamp, ""))

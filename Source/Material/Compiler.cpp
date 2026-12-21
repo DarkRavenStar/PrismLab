@@ -189,8 +189,15 @@ namespace
 			graph::LinkRecord linkRecord;
 			graph::FindLinkRecord(g, link, &linkRecord);
 
-			if (index.m_From.m_Count <= linkRecord.m_ToSocket.m_Index &&
-				!core::SetCount(index.m_From, linkRecord.m_ToSocket.m_Index + 1))
+			const bool isGrowNeeded = index.m_From.m_Count <= linkRecord.m_ToSocket.m_Index;
+			bool isGrown = true;
+
+			if (isGrowNeeded)
+			{
+				isGrown = core::SetCount(index.m_From, linkRecord.m_ToSocket.m_Index + 1);
+			}
+
+			if (!isGrown)
 			{
 				return false;
 			}
@@ -269,8 +276,14 @@ namespace
 		graph::Graph& g = state.m_Graph;
 		const material::NodeCatalog& catalog = state.m_Catalog;
 		const graph::NodeHandle node = nk.m_Node;
-		bool isShapeValid = !graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::INPUT, nk.m_InputCount)) &&
-			!graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::OUTPUT, nk.m_OutputCount));
+		const graph::SocketHandle extraInput = graph::FindSocket(g, node, graph::Direction::INPUT, nk.m_InputCount);
+		bool isShapeValid = !graph::IsValid(g, extraInput);
+
+		if (isShapeValid)
+		{
+			const graph::SocketHandle extraOutput = graph::FindSocket(g, node, graph::Direction::OUTPUT, nk.m_OutputCount);
+			isShapeValid = !graph::IsValid(g, extraOutput);
+		}
 
 		core::Clear(state.m_InputSockets);
 		core::Clear(state.m_OutputSockets);
@@ -347,8 +360,8 @@ namespace
 			return false;
 		}
 
-		const bool isSet = socket.m_Index < state.m_Defaults.m_IsSet.size() &&
-			state.m_Defaults.m_IsSet[socket.m_Index];
+		const size_t defaultCount = state.m_Defaults.m_IsSet.size();
+		const bool isSet = socket.m_Index < defaultCount && state.m_Defaults.m_IsSet[socket.m_Index];
 		const f32 typed = isSet ? state.m_Defaults.m_Value[socket.m_Index].x
 			: catalog.m_Sockets.m_Default[row].x;
 
@@ -412,12 +425,13 @@ namespace
 
 		const material::ValueType linkedType = material::ValueTypeOf(state.m_TypeOfOutput[from.m_Index]);
 		const material::ValueType neededType = material::ValueTypeOf(wantedType);
+		const u32 neededComponentCount = ComponentCount(neededType);
 
 		if (linkedType == neededType)
 		{
 			state.m_Arguments[slot] = linkedValue;
 		}
-		else if (linkedType == material::ValueType::F1 && ComponentCount(neededType) > 1)
+		else if (linkedType == material::ValueType::F1 && neededComponentCount > 1)
 		{
 			state.m_Arguments[slot] =
 				material::AppendInstruction(state.m_Ir, material::Op::SPLAT, neededType, { linkedValue }, 0, source);
@@ -486,8 +500,8 @@ namespace
 			case material::DefaultType::VALUE:
 			{
 				const graph::SocketHandle socket = state.m_InputSockets[slot];
-				const bool isSet = socket.m_Index < state.m_Defaults.m_IsSet.size() &&
-					state.m_Defaults.m_IsSet[socket.m_Index];
+				const size_t defaultCount = state.m_Defaults.m_IsSet.size();
+				const bool isSet = socket.m_Index < defaultCount && state.m_Defaults.m_IsSet[socket.m_Index];
 				const material::Vec4 value = MaskToType
 				(
 					isSet ? state.m_Defaults.m_Value[socket.m_Index]
@@ -716,18 +730,18 @@ namespace
 	bool LowerOutputs(LowerState& state, const NodeRows& nk, u32 textureSlot)
 	{
 		CORE_ASSERT(state.m_OutputSockets.m_Count == nk.m_OutputCount);
-		const bool isNodeBypassed =
-			nk.m_Node.m_Index < state.m_Options.m_IsBypassed.size() &&
-			state.m_Options.m_IsBypassed[nk.m_Node.m_Index] != 0;
+		const size_t bypassCount = state.m_Options.m_IsBypassed.size();
+		const bool isNodeBypassed = nk.m_Node.m_Index < bypassCount && state.m_Options.m_IsBypassed[nk.m_Node.m_Index] != 0;
 
 		for (u32 slot = 0; slot < nk.m_OutputCount; ++slot)
 		{
 			const u32 row = nk.m_OutputBegin + slot;
+			const material::SocketType outputType = state.m_Catalog.m_Sockets.m_Type[row];
 			u32 linkedValue = material::INVALID_VALUE;
 
 			if (isNodeBypassed)
 			{
-				linkedValue = FindBypassValue(state, nk, material::ValueTypeOf(state.m_Catalog.m_Sockets.m_Type[row]));
+				linkedValue = FindBypassValue(state, nk, material::ValueTypeOf(outputType));
 			}
 
 			// bypassed with a compatible input: pass it straight through
@@ -738,15 +752,26 @@ namespace
 
 			const u32 outputIndex = state.m_OutputSockets[slot].m_Index;
 
-			if (state.m_ValueOfOutput.m_Count <= outputIndex &&
-				(!core::SetCount(state.m_ValueOfOutput, outputIndex + 1, material::INVALID_VALUE) ||
-				 !core::SetCount(state.m_TypeOfOutput, outputIndex + 1, material::SocketType::FLOAT)))
+			const bool isGrowNeeded = state.m_ValueOfOutput.m_Count <= outputIndex;
+			bool areOutputsGrown = true;
+
+			if (isGrowNeeded)
+			{
+				areOutputsGrown = core::SetCount(state.m_ValueOfOutput, outputIndex + 1, material::INVALID_VALUE);
+			}
+
+			if (isGrowNeeded && areOutputsGrown)
+			{
+				areOutputsGrown = core::SetCount(state.m_TypeOfOutput, outputIndex + 1, material::SocketType::FLOAT);
+			}
+
+			if (!areOutputsGrown)
 			{
 				return false;
 			}
 
 			state.m_ValueOfOutput[outputIndex] = linkedValue;
-			state.m_TypeOfOutput[outputIndex] = state.m_Catalog.m_Sockets.m_Type[row];
+			state.m_TypeOfOutput[outputIndex] = outputType;
 		}
 
 		return true;
@@ -1009,7 +1034,12 @@ namespace material
 
 		// The message is only built for a broken IR: a valid one (every recompile of a drag) needs no string.
 		const bool hasNoErrors = CountErrorDiagnostics(diagnostics) == errorsBefore;
-		const bool isBroken = hasNoErrors && !ValidateIR(ir, nullptr);
+		bool isBroken = false;
+
+		if (hasNoErrors)
+		{
+			isBroken = !ValidateIR(ir, nullptr);
+		}
 
 		if (isBroken)
 		{
@@ -1113,12 +1143,21 @@ namespace material
 			case material::Op::COSINE:
 			case material::Op::FLOOR:
 			case material::Op::FRACTION:
-				if (!hasOne || ir.m_Type[Argument(ir, i, 0)] != type)
+			{
+				if (!hasOne)
+				{
+					return "needs one argument of the result type";
+				}
+
+				const material::ValueType argumentType = ir.m_Type[Argument(ir, i, 0)];
+
+				if (argumentType != type)
 				{
 					return "needs one argument of the result type";
 				}
 
 				break;
+			}
 			case material::Op::SMOOTH_STEP:
 			case material::Op::REMAP:
 				if (!AllArgumentsHaveType(ir, i, type))
@@ -1255,6 +1294,19 @@ namespace material
 		return nullptr;
 	}
 
+	// True when instruction `i` has exactly one argument and its value type is `type`.
+	static bool HasOneArgumentOfType(const material::IR& ir, u32 i, material::ValueType type)
+	{
+		if (ir.m_ArgumentCount[i] != 1)
+		{
+			return false;
+		}
+
+		const material::ValueType argumentType = ir.m_Type[Argument(ir, i, 0)];
+
+		return argumentType == type;
+	}
+
 	// Per-op checks for vector, texture, surface and output ops. Returns nullptr when valid.
 	static const char* ValidateVectorOp(const material::IR& ir, u32 i)
 	{
@@ -1264,13 +1316,21 @@ namespace material
 		switch (ir.m_Op[i])
 		{
 			case material::Op::LENGTH:
-				if (argumentCount != 1 || type != material::ValueType::F1 ||
-					ir.m_Type[Argument(ir, i, 0)] == material::ValueType::SURFACE)
+			{
+				if (argumentCount != 1 || type != material::ValueType::F1)
+				{
+					return "needs one vector argument and an f1 result";
+				}
+
+				const material::ValueType argumentType = ir.m_Type[Argument(ir, i, 0)];
+
+				if (argumentType == material::ValueType::SURFACE)
 				{
 					return "needs one vector argument and an f1 result";
 				}
 
 				break;
+			}
 			case material::Op::MIX:
 				if (!IsValidMixOp(ir, i))
 				{
@@ -1286,7 +1346,7 @@ namespace material
 
 				break;
 			case material::Op::SPLAT:
-				if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::F1)
+				if (!HasOneArgumentOfType(ir, i, material::ValueType::F1))
 				{
 					return "needs one f1 argument";
 				}
@@ -1305,16 +1365,20 @@ namespace material
 
 				break;
 			case material::Op::TEXTURE:
-				if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::F2 ||
-					ir.m_Immediate[i] >= material::TEXTURE_SLOT_COUNT ||
-					(type != material::ValueType::F3 && type != material::ValueType::F4))
+			{
+				const bool hasUv = HasOneArgumentOfType(ir, i, material::ValueType::F2);
+				const bool isColorResult = type == material::ValueType::F3 || type == material::ValueType::F4;
+				const bool isSlotValid = ir.m_Immediate[i] < material::TEXTURE_SLOT_COUNT;
+
+				if (!hasUv || !isSlotValid || !isColorResult)
 				{
 					return "needs one f2 uv, a slot below TEXTURE_SLOT_COUNT and an f3 / f4 result";
 				}
 
 				break;
+			}
 			case material::Op::OUTPUT:
-				if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::SURFACE)
+				if (!HasOneArgumentOfType(ir, i, material::ValueType::SURFACE))
 				{
 					return "needs one surface argument";
 				}
@@ -1345,7 +1409,9 @@ namespace material
 			return "builtin index out of range";
 		}
 
-		if (IsArithmeticOp(op) && ir.m_Type[i] == material::ValueType::SURFACE)
+		const bool isArithmetic = IsArithmeticOp(op);
+
+		if (isArithmetic && ir.m_Type[i] == material::ValueType::SURFACE)
 		{
 			return "arithmetic operations cannot produce a surface";
 		}
@@ -1376,18 +1442,28 @@ namespace material
 		return ValidateVectorOp(ir, i);
 	}
 
+	// Writes the reason instruction `i` is invalid into `error` when the caller wants one.
+	static void ReportInvalidInstruction(const material::IR& ir, u32 i, const char* what, std::string* error)
+	{
+		if (error == nullptr)
+		{
+			return;
+		}
+
+		*error = "instruction %" + std::to_string(i) + " (" + OpKeyword(ir.m_Op[i]) + "): " + what;
+	}
+
 	bool ValidateIR(const material::IR& ir, std::string* error)
 	{
 		u32 outputCount = 0;
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			if (const char* what = ValidateInstruction(ir, i))
+			const char* what = ValidateInstruction(ir, i);
+
+			if (what != nullptr)
 			{
-				if (error)
-				{
-					*error = "instruction %" + std::to_string(i) + " (" + OpKeyword(ir.m_Op[i]) + "): " + what;
-				}
+				ReportInvalidInstruction(ir, i, what, error);
 
 				return false;
 			}
@@ -1415,14 +1491,26 @@ namespace material
 	{
 		const auto isFinite = [](const material::Vec4& value)
 		{
-			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) && std::isfinite(value.w);
+			const bool isXFinite = std::isfinite(value.x);
+			const bool isYFinite = std::isfinite(value.y);
+			const bool isZFinite = std::isfinite(value.z);
+			const bool isWFinite = std::isfinite(value.w);
+
+			return isXFinite && isYFinite && isZFinite && isWFinite;
 		};
 
 		const u32 errorsBefore = CountErrorDiagnostics(diagnostics);
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			if (ir.m_Op[i] == material::Op::CONSTANT && !isFinite(ir.m_Constants[ir.m_Immediate[i]]))
+			if (ir.m_Op[i] != material::Op::CONSTANT)
+			{
+				continue;
+			}
+
+			const bool isConstantFinite = isFinite(ir.m_Constants[ir.m_Immediate[i]]);
+
+			if (!isConstantFinite)
 			{
 				// An output slot is reported as slot 0: the diagnostic's slot is an input slot, and the node is what matters.
 				AddDiagnostic
@@ -1527,7 +1615,14 @@ namespace material
 
 	static bool AreKeysEqual(const CSEKey& first, const CSEKey& second)
 	{
-		return first.m_Length == second.m_Length && std::memcmp(first.m_Bytes, second.m_Bytes, first.m_Length) == 0;
+		if (first.m_Length != second.m_Length)
+		{
+			return false;
+		}
+
+		const int comparison = std::memcmp(first.m_Bytes, second.m_Bytes, first.m_Length);
+
+		return comparison == 0;
 	}
 
 	// The first instruction with the key of `instruction`, which is entered when no earlier one has it. The table holds
@@ -1551,8 +1646,21 @@ namespace material
 				return instruction;
 			}
 
-			const bool isSameKey =
-				table.m_Hashes[slot] == hash && BuildCSEKey(ir, stored, storedKey) && AreKeysEqual(key, storedKey);
+			const bool isSameHash = table.m_Hashes[slot] == hash;
+
+			if (!isSameHash)
+			{
+				continue;
+			}
+
+			const bool hasStoredKey = BuildCSEKey(ir, stored, storedKey);
+
+			if (!hasStoredKey)
+			{
+				continue;
+			}
+
+			const bool isSameKey = AreKeysEqual(key, storedKey);
 
 			if (isSameKey)
 			{
@@ -1571,14 +1679,43 @@ namespace material
 				live[i] = 1;
 			}
 
-			if (live[i])
+			if (!live[i])
 			{
-				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
-				{
-					live[Argument(ir, i, a)] = 1;
-				}
+				continue;
+			}
+
+			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+			{
+				live[Argument(ir, i, a)] = 1;
 			}
 		}
+	}
+
+	// The immediate of live instruction `i` in the compacted IR `out`: a constant or parameter moves to its new slot.
+	static u32 CompactImmediate(const material::IR& ir, u32 i, core::Array<u32>& newParameterSlot, material::IR& out)
+	{
+		const u32 immediate = ir.m_Immediate[i];
+
+		if (ir.m_Op[i] == material::Op::CONSTANT)
+		{
+			out.m_Constants.push_back(ir.m_Constants[immediate]);
+
+			return static_cast<u32>(out.m_Constants.size() - 1);
+		}
+
+		if (ir.m_Op[i] != material::Op::PARAMETER)
+		{
+			return immediate;
+		}
+
+		if (newParameterSlot[immediate] == material::INVALID_VALUE)
+		{
+			newParameterSlot[immediate] = static_cast<u32>(out.m_Parameters.size());
+			out.m_Parameters.push_back(ir.m_Parameters[immediate]);
+			out.m_ParameterSource.push_back(ir.m_ParameterSource[immediate]);
+		}
+
+		return newParameterSlot[immediate];
 	}
 
 	// Copies the live instructions of ir into out, compacting values, constants and parameter slots.
@@ -1599,25 +1736,7 @@ namespace material
 				continue;
 			}
 
-			u32 immediate = ir.m_Immediate[i];
-
-			if (ir.m_Op[i] == material::Op::CONSTANT)
-			{
-				out.m_Constants.push_back(ir.m_Constants[immediate]);
-				immediate = static_cast<u32>(out.m_Constants.size() - 1);
-			}
-			else if (ir.m_Op[i] == material::Op::PARAMETER)
-			{
-				if (newParameterSlot[immediate] == material::INVALID_VALUE)
-				{
-					newParameterSlot[immediate] = static_cast<u32>(out.m_Parameters.size());
-					out.m_Parameters.push_back(ir.m_Parameters[immediate]);
-					out.m_ParameterSource.push_back(ir.m_ParameterSource[immediate]);
-				}
-
-				immediate = newParameterSlot[immediate];
-			}
-
+			const u32 immediate = CompactImmediate(ir, i, newParameterSlot, out);
 			u32 args[material::SURFACE_FIELD_COUNT];
 
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
@@ -1640,8 +1759,16 @@ namespace material
 			tableSlotCount *= 2;
 		}
 
-		return core::SetCount(table.m_Instructions, tableSlotCount, material::INVALID_VALUE) &&
-			core::SetCount(table.m_Hashes, tableSlotCount, u64{ 0 });
+		const bool hasInstructions = core::SetCount(table.m_Instructions, tableSlotCount, material::INVALID_VALUE);
+
+		if (!hasInstructions)
+		{
+			return false;
+		}
+
+		const bool hasHashes = core::SetCount(table.m_Hashes, tableSlotCount, u64{ 0 });
+
+		return hasHashes;
 	}
 
 	OptimizeStats Optimize(material::IR& ir, core::Allocator scratch)
@@ -2198,6 +2325,80 @@ namespace material
 		};
 	}
 
+	// Computes the value of instruction `i` from the values of its arguments; `args` is scratch for the argument values.
+	static void InterpretInstruction(
+		const material::IR& ir,
+		u32 i,
+		const MaterialInputs& inputs,
+		const std::vector<material::Vec4>& parameterValues,
+		std::vector<material::Vec4>& values,
+		material::Vec4* args
+	)
+	{
+		const material::Op op = ir.m_Op[i];
+		const material::ValueType type = ir.m_Type[i];
+
+		switch (op)
+		{
+			case material::Op::CONSTANT: values[i] = ir.m_Constants[ir.m_Immediate[i]]; break;
+			case material::Op::PARAMETER:
+				values[i] = MaskToType
+				(
+					ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]]
+						: material::Vec4{},
+					type
+				);
+
+				break;
+			case material::Op::ATTRIBUTE:
+			{
+				const Attribute attribute = static_cast<Attribute>(ir.m_Immediate[i]);
+				const material::Vec4& v = attribute == Attribute::UV ? inputs.m_Uv
+					: attribute == Attribute::NORMAL                 ? inputs.m_Normal
+					: attribute == Attribute::POSITION               ? inputs.m_Position
+																	 : inputs.m_ViewDirection;
+				values[i] = MaskToType(v, type);
+				break;
+			}
+			case material::Op::TEXTURE:
+			{
+				const material::Vec4& uv = values[Argument(ir, i, 0)];
+				const RGBA8Image white{};
+				const RGBA8Image& texture = inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
+				values[i] = MaskToType(SampleTexture(texture, uv.x, uv.y), type);
+				break;
+			}
+			case material::Op::SURFACE:
+			case material::Op::OUTPUT: break; // records, not values
+			default:
+				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
+				{
+					args[a] = values[Argument(ir, i, a)];
+				}
+
+				values[i] = EvaluateOp(op, type, ir.m_Immediate[i], args, ir.m_ArgumentCount[i]);
+				break;
+		}
+	}
+
+	// Copies the fields of the surface record feeding OUTPUT instruction `i` into `surface`.
+	static void StoreSurface(const material::IR& ir, u32 i, const std::vector<material::Vec4>& values, MaterialSurface& surface)
+	{
+		const u32 surfaceValue = Argument(ir, i, 0);
+		auto field = [&](SurfaceField f)
+		{
+			return values[Argument(ir, surfaceValue, static_cast<u32>(f))];
+		};
+
+		surface.m_BaseColor = field(SurfaceField::BASE_COLOR);
+		surface.m_BaseMetalness = field(SurfaceField::BASE_METALNESS).x;
+		surface.m_SpecularRoughness = field(SurfaceField::SPECULAR_ROUGHNESS).x;
+		surface.m_SpecularIor = field(SurfaceField::SPECULAR_IOR).x;
+		surface.m_EmissionColor = field(SurfaceField::EMISSION_COLOR);
+		surface.m_GeometryNormal = field(SurfaceField::GEOMETRY_NORMAL);
+		surface.m_GeometryOpacity = field(SurfaceField::GEOMETRY_OPACITY).x;
+	}
+
 	void Interpret(
 		const material::IR& ir,
 		const MaterialInputs& inputs,
@@ -2212,66 +2413,11 @@ namespace material
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			const material::Op op = ir.m_Op[i];
-			const material::ValueType type = ir.m_Type[i];
+			InterpretInstruction(ir, i, inputs, parameterValues, values, args);
 
-			switch (op)
+			if (ir.m_Op[i] == material::Op::OUTPUT && surface)
 			{
-				case material::Op::CONSTANT: values[i] = ir.m_Constants[ir.m_Immediate[i]]; break;
-				case material::Op::PARAMETER:
-					values[i] = MaskToType
-					(
-						ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]]
-							: material::Vec4{},
-						type
-					);
-
-					break;
-				case material::Op::ATTRIBUTE:
-				{
-					const Attribute attribute = static_cast<Attribute>(ir.m_Immediate[i]);
-					const material::Vec4& v = attribute == Attribute::UV ? inputs.m_Uv
-						: attribute == Attribute::NORMAL                 ? inputs.m_Normal
-						: attribute == Attribute::POSITION               ? inputs.m_Position
-																		 : inputs.m_ViewDirection;
-					values[i] = MaskToType(v, type);
-					break;
-				}
-				case material::Op::TEXTURE:
-				{
-					const material::Vec4& uv = values[Argument(ir, i, 0)];
-					const RGBA8Image white{};
-					const RGBA8Image& texture = inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
-					values[i] = MaskToType(SampleTexture(texture, uv.x, uv.y), type);
-					break;
-				}
-				case material::Op::SURFACE:
-				case material::Op::OUTPUT: break; // records, not values
-				default:
-					for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
-					{
-						args[a] = values[Argument(ir, i, a)];
-					}
-
-					values[i] = EvaluateOp(op, type, ir.m_Immediate[i], args, ir.m_ArgumentCount[i]);
-					break;
-			}
-
-			if (op == material::Op::OUTPUT && surface)
-			{
-				const u32 surfaceValue = Argument(ir, i, 0);
-				auto field = [&](SurfaceField f)
-				{
-					return values[Argument(ir, surfaceValue, static_cast<u32>(f))];
-				};
-
-				surface->m_BaseColor = field(SurfaceField::BASE_COLOR);
-				surface->m_BaseMetalness = field(SurfaceField::BASE_METALNESS).x;
-				surface->m_SpecularRoughness = field(SurfaceField::SPECULAR_ROUGHNESS).x;
-				surface->m_SpecularIor = field(SurfaceField::SPECULAR_IOR).x;
-				surface->m_EmissionColor = field(SurfaceField::EMISSION_COLOR);
-				surface->m_GeometryNormal = field(SurfaceField::GEOMETRY_NORMAL);
-				surface->m_GeometryOpacity = field(SurfaceField::GEOMETRY_OPACITY).x;
+				StoreSurface(ir, i, values, *surface);
 			}
 		}
 	}

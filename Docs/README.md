@@ -2,7 +2,7 @@
 
 This page is the map of the documentation.
 Find the task you have, and follow the link; each page links on to its detail.
-Every document of the repository lives under `Docs/`, except the top-level README, the README of the VS Code extension in `Tools/CodeFormat/vscode/`, and the short notes and licence files beside each vendored library in `ThirdParty/`; the tools and the build folders hold code and project files only.
+Every document of the repository lives under `Docs/`, except the top-level README, the README of the VS Code extension in `Tools/CodeFormat/vscode/`, and the short notes and licence files beside each vendored library in `ThirdParty/`; the tools and the build folders hold code, project files, test fixtures and recorded outputs only.
 
 ## First steps
 
@@ -17,9 +17,8 @@ Read these in order the first time:
 ## Use it
 
 - [RUNNING.md](RUNNING.md): scenes, headless modes, every flag of `prismlab_editor`, `prismlab_render` and `prismlab_cli`, profiling.
-- [SHORTCUTS.md](SHORTCUTS.md):
-  look up a keyboard shortcut, gesture or command-palette action.
-- [EDITOR_FEATURES.md](EDITOR_FEATURES.md): which editor controls and gestures a test covers.
+- [EDITOR_FEATURES.md](EDITOR_FEATURES.md):
+  look up a keyboard shortcut, gesture or command-palette action, and see which controls a test covers.
 - [Examples/README.md](Examples/README.md): the example material graphs in `Examples/`.
 - [PLATFORM_STATUS.md](PLATFORM_STATUS.md): what runs on which platform.
 - [WRITING_TOURS.md](WRITING_TOURS.md): write a guided tour for the editor.
@@ -27,23 +26,19 @@ Read these in order the first time:
 ## Test and release
 
 - [TESTING.md](TESTING.md):
-  `Tools/Check.py` and its flags, CTest, GPU tests, golden images, sanitizers, benchmarks.
+  `Tools/Check.py` and its flags, CTest, writing tests, GPU tests, golden images, sanitizers, benchmarks, CI and releases.
 - [MANUAL_TESTING.md](MANUAL_TESTING.md): try every feature by hand, with pictures to compare.
-- [CI.md](CI.md):
-  what the continuous integration builds and publishes, and running it offline.
 - [Benchmarks/README.md](Benchmarks/README.md): every benchmark page.
 - [CONTRIBUTING.md](CONTRIBUTING.md): the short route from a change to a commit.
 
 ## Understand and extend it
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): how the code is layered and who owns what.
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the code is layered and who owns what, with a tour of each layer and the reusable engine modules.
 - [RenderingWalkthrough.md](RenderingWalkthrough.md): follow one mesh and material through import, tables, culling, the frame graph and the backends to the pixel on screen.
-- [ENGINE_LAYERS.md](ENGINE_LAYERS.md):
-  use one engine layer in your own code; each layer has an example and a link to its module page.
 - [Learn/README.md](Learn/README.md): learn one part of the code step by step.
 - [Style/README.md](Style/README.md):
   the coding standard, as code that compiles and runs as a test.
-- [IDE_SETUP.md](IDE_SETUP.md): VS Code and Zed: extensions, tasks, debugging and formatting.
+- [Editor setup](BUILDING.md#10-editor-setup-vs-code-and-zed): VS Code and Zed: extensions, tasks, debugging and formatting.
 - [TOOLS.md](TOOLS.md): the code generator, the formatter and the VS Code extension.
 
 ## Module documentation
@@ -51,7 +46,7 @@ Read these in order the first time:
 Each engine module and library has its page in `Docs/Modules/`.
 The measured ones also have a benchmark page in `Docs/Benchmarks/`.
 
-- Engine overview: [Engine.md](Modules/Engine.md).
+- Engine overview: [the reusable engine modules](ARCHITECTURE.md#the-reusable-engine-modules).
 - `Source/Core`: [Core.md](Modules/Core.md), [benchmarks](Benchmarks/Core.md).
 - `Source/Platform`: [Platform.md](Modules/Platform.md).
 - `Source/Profile`: [Profile.md](Modules/Profile.md).
@@ -61,7 +56,7 @@ The measured ones also have a benchmark page in `Docs/Benchmarks/`.
 - `Source/Compression`: [Compress.md](Modules/Compress.md).
 - `Source/Graph`: [Graph.md](Modules/Graph.md).
 - `Source/UI`: [UI.md](Modules/UI.md).
-- `Source/Test`: [Test.md](Modules/Test.md).
+- `Source/Test`: [Writing tests](TESTING.md#writing-tests).
 - `Source/Material`: [Material.md](Modules/Material.md), [benchmarks](Benchmarks/Material.md).
 - `Source/Render`: [Render.md](Modules/Render.md), [benchmarks](Benchmarks/Render.md).
 - `Source/Scene`: [Scene.md](Modules/Scene.md), [benchmarks](Benchmarks/Scene.md).
@@ -69,10 +64,10 @@ The measured ones also have a benchmark page in `Docs/Benchmarks/`.
 
 ## Tools, project and build files
 
-- All tools and scripts in `Tools/`: [Tools/README.md](Tools/README.md).
+- All tools and scripts in `Tools/`: [TOOLS.md](TOOLS.md).
 - Code generator `Tools/Metagen`: [Metagen/README.md](Metagen/README.md), [how it works](Metagen/HOW_IT_WORKS.md), [benchmarks](Metagen/BENCHMARKS.md).
 - Linter `Tools/Lint`: [Lint/README.md](Lint/README.md).
-- Formatter `Tools/CodeFormat`: [CodeFormat/README.md](CodeFormat/README.md), [formatter options](CodeFormat/Formatter.md), [manual test](CodeFormat/MANUAL_TEST.md), [benchmarks](CodeFormat/BENCHMARKS.md).
-- Style files in `Tools/Style`: [Setup.md](Style/Setup.md), [Standard.md](Style/Standard.md).
-- Zig stub libraries in `Cmake/Toolchain/ZigStubLibs`: [Build/ZigStubLibs.md](Build/ZigStubLibs.md).
+- Formatter `Tools/CodeFormat`: [CodeFormat/README.md](CodeFormat/README.md), [formatter options](CodeFormat/Formatter.md), [manual test](MANUAL_TESTING.md#formatter-and-vs-code-extension), [benchmarks](CodeFormat/BENCHMARKS.md).
+- Style files in `Tools/Style`: [the style options](CodeFormat/README.md#style-options-of-this-repository).
+- Zig stub libraries in `Cmake/Toolchain/ZigStubLibs`: [zig stub libraries](BUILDING.md#zig-stub-libraries).
 - Third-party licences and asset credits: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

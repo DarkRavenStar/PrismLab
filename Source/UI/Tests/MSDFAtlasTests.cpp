@@ -1262,6 +1262,37 @@ TEST_CASE("AtlasCacheFileIsRefusedWhenCutDamagedOrOfAnotherVersionKeyOrLayout")
 	CHECK(ui::DecodeMSDFAtlasCache(good, TEST_CACHE_KEY, out)); // the intact file still loads
 }
 
+TEST_CASE("AtlasCacheChecksKerningAndCountsAcrossValidMetricsAndGlyphCells")
+{
+	constexpr size_t GLYPH_COUNT_OFFSET = 44;
+
+	for (const f32 ascent : { -1.0f, 2.0f })
+	{
+		for (const u16 width : { u16{ 1 }, u16{ 4 } })
+		{
+			ui::MSDFAtlas atlas = MakeCacheTestAtlas();
+			atlas.m_AscentEm = ascent;
+			atlas.m_Glyphs[0].m_AtlasWidth = width;
+			ui::MSDFAtlas out;
+			const std::vector<u8> good = ui::EncodeMSDFAtlasCache(atlas, TEST_CACHE_KEY);
+			CHECK(ui::DecodeMSDFAtlasCache(good, TEST_CACHE_KEY, out));
+
+			ui::MSDFAtlas duplicate = atlas;
+			duplicate.m_Kerning[1] = duplicate.m_Kerning[0];
+			CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(duplicate, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
+
+			ui::MSDFAtlas reordered = atlas;
+			std::swap(reordered.m_Kerning[0], reordered.m_Kerning[1]);
+			CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(reordered, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
+
+			std::vector<u8> wrongCount = good;
+			wrongCount[GLYPH_COUNT_OFFSET] += 1;
+			ResealFooter(wrongCount);
+			CHECK_FALSE(ui::DecodeMSDFAtlasCache(wrongCount, TEST_CACHE_KEY, out));
+		}
+	}
+}
+
 TEST_CASE("AtlasCacheFilesAreWrittenAtomicallyAndOnlyReadWhenIntact")
 {
 	const TemporaryFolder folder("prismlab_msdf_cache_files");

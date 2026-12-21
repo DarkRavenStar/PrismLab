@@ -5,7 +5,7 @@
 # prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(Tests)).
 if(PRISMLAB_BUILD_TESTS)
     # ShaderConstantsTests.cpp: the numbers Cull.hlsl copies from C++ match the C++ constants.
-    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp SampleCountTests.cpp FrameGraphTests.cpp FrameGraphMultisampleTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GLTFImportTests.cpp GLTFMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GPULayoutTests.cpp TextureCompressionTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp ShaderConstantsTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
+    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp SampleCountTests.cpp FrameGraphTests.cpp FrameGraphMultisampleTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GLTFImportTests.cpp GLTFMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GPULayoutTests.cpp TextureCompressionTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp ShaderConstantsTests.cpp FrameGraphFindingsTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # Cmake/Sanitizers.cmake
@@ -44,7 +44,7 @@ if(PRISMLAB_BUILD_APPS)
     # textures only), the material compile step, the model viewer's picture hash and the shader blob reader.
     if(PRISMLAB_BUILD_TESTS)
         engine_add_tests(
-            prismlab_render_executor_tests SOURCES BindlessPipelineChoiceTests.cpp FrameGraphExecutorTests.cpp GPUCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp PictureCompareTests.cpp LIBS prismlab::render_gpu prismlab_render_gpu_test_support engine::core_study
+            prismlab_render_executor_tests SOURCES BindlessPipelineChoiceTests.cpp FrameGraphExecutorTests.cpp GPUCullProbeTests.cpp MaterialCompileTests.cpp ParticleSystemTests.cpp ViewerPictureHashTests.cpp ShaderBlobTests.cpp PictureCompareTests.cpp ModelViewerFindingsTests.cpp RendererFindingsTests.cpp VulkanDeviceFindingsTests.cpp LIBS prismlab::render_gpu prismlab_render_gpu_test_support prismlab_vulkan_thirdparty engine::core_study
         )
     endif()
 
@@ -121,6 +121,17 @@ if(PRISMLAB_BUILD_APPS)
                     prismlab_render_${pictureName}_${backend} TIMEOUT ${pictureTimeout}
                     COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/Golden/${pictureFile}" --backend ${backend}
                 )
+                # Picture options on the command line must not change a golden run: one picture stands for all of them.
+                if(pictureName STREQUAL "viewer_golden")
+                    prismlab_add_gpu_case(
+                        prismlab_render_${pictureName}_${backend}_default_options TIMEOUT ${pictureTimeout}
+                        COMMAND prismlab_render ${pictureOption} "${CMAKE_CURRENT_SOURCE_DIR}/Golden/${pictureFile}"
+                                --backend ${backend} --exposure 2 --distance-scale 0.5 --env-yaw 1 --background-peak 1
+                                --lods 2 --tangents off --bloom off --bloom-intensity 2 --hdr-format rgba16f --ibl-size 32
+                                --background-size 32 --light none --shadow off --shadow-size 32 --sun-scale 2 --yaw 1
+                                --pitch 1 --size 32 --shape cube --color 0,1,0 --metallic 1 --roughness 1 --msaa 4 --env sky
+                    )
+                endif()
             endforeach()
         endforeach()
         # The native Vulkan pictures again with the frame graph's planned barriers (PRISMLAB_PLANNED_BARRIERS=1): the same stored

@@ -21,7 +21,7 @@ namespace
 	constexpr u32 TYPE_COUNT = 2;
 	constexpr u32 SOCKETS_PER_NODE_LIMIT = 3;
 	constexpr u32 NODE_LIMIT = 10; // nodes stay few so the per-step checks stay cheap
-	constexpr u32 OPERATION_KIND_COUNT = 10;
+	constexpr u32 OPERATION_TYPE_COUNT = 10;
 	constexpr u32 PRUNING_STEP_LIMIT = 6;
 	constexpr u32 UNDO_ONE_IN_N = 4; // of the undo / redo operations, one in four redoes
 
@@ -291,7 +291,7 @@ namespace
 
 	void Step(Fixture& fixture)
 	{
-		switch (fixture.m_Random.Below(OPERATION_KIND_COUNT))
+		switch (fixture.m_Random.Below(OPERATION_TYPE_COUNT))
 		{
 			case 0:
 			case 1: AddRandomNode(fixture); break;

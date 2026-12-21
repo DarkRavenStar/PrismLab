@@ -69,16 +69,24 @@ namespace
 			render::RetireSDLTexture(preview.m_Texture, preview.m_RetiredTexture);
 		}
 
-		const bool isShown = RenderPreview(preview.m_Preview, nullptr) &&
-			render::WrapSDLGPUTextureDeferringOld
+		const bool isRendered = RenderPreview(preview.m_Preview, nullptr);
+		bool isShown = false;
+
+		if (isRendered)
+		{
+			SDL_GPUTexture* const colorTexture =
+				GetNativeSDLGPUTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget);
+
+			isShown = render::WrapSDLGPUTextureDeferringOld
 			(
-								 renderer,
-								 preview.m_Texture,
-								 preview.m_RetiredTexture,
-								 GetNativeSDLGPUTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
-								 width,
-								 height
+				renderer,
+				preview.m_Texture,
+				preview.m_RetiredTexture,
+				colorTexture,
+				width,
+				height
 			);
+		}
 
 		// m_Texture is a wrapper or nothing, also after a failed render
 		preview.m_UsesZeroReadback = true;
@@ -95,8 +103,13 @@ namespace
 			render::RetireSDLTexture(preview.m_Texture, preview.m_RetiredTexture);
 		}
 
-		const bool isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
-			render::UploadRGBAToSDLTexture(renderer, preview.m_Texture, preview.m_Pixels.data(), width, height);
+		const bool isRendered = RenderPreview(preview.m_Preview, &preview.m_Pixels);
+		bool isShown = false;
+
+		if (isRendered)
+		{
+			isShown = render::UploadRGBAToSDLTexture(renderer, preview.m_Texture, preview.m_Pixels.data(), width, height);
+		}
 
 		preview.m_UsesZeroReadback = false;
 
@@ -121,21 +134,59 @@ namespace
 			preview.m_Width != width || preview.m_Height != height || missingPicture;
 	}
 
-	// Releases a wrapper over the colour target the resize replaces, then resizes the preview to the tracked panel size.
-	void ApplyPreviewResize(render::EditorPreview& preview)
+	// Remembers what the shown picture was made from, so IsPreviewStale can tell when it no longer matches.
+	void RecordRenderedState(
+		render::EditorPreview& preview,
+		const render::EditorPreviewInput& input,
+		u32 width,
+		u32 height,
+		render::GraphicsPipelineHandle litPipeline
+	)
 	{
-		const bool isResizeDue = preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
-			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
+		preview.m_Width = width;
+		preview.m_Height = height;
+		const render::MaterialCompile& compile = preview.m_Program.m_Compile;
+		preview.m_RenderedParameters = compile.m_Parameters;
+		preview.m_RenderedVersion = input.m_Version;
+		preview.m_RenderedYaw = input.m_Yaw;
+		preview.m_RenderedCamera = input.m_Camera;
+		preview.m_RenderedShape = input.m_Shape;
+		preview.m_RenderedLitPipeline = litPipeline;
+		++preview.m_RenderCount;
+	}
 
-		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
+	// Resizes the preview to the tracked panel size. False when the resize waits one frame: this frame's already-recorded UI
+	// draw data samples the wrapper over the colour target the resize releases.
+	bool ApplyPreviewResize(render::EditorPreview& preview)
+	{
+		const u32 width = preview.m_SizeTracker.m_CurrentWidth;
+		const u32 height = preview.m_SizeTracker.m_CurrentHeight;
+		render::AgeRefusedRenderSize(preview.m_RefusedSize, width, height);
+		const bool shouldTrySize = render::ShouldTryRenderSize(preview.m_RefusedSize, width, height);
+		const u32 rendererWidth = preview.m_Preview.m_Renderer.m_Width;
+		const u32 rendererHeight = preview.m_Preview.m_Renderer.m_Height;
+		const bool isResizeDue = (width != rendererWidth || height != rendererHeight) && shouldTrySize;
+
+		if (!isResizeDue)
 		{
-			// The wrapper shows the colour target the resize releases: it goes first (a null texture renders again below).
-			// Retired, not destroyed: the last frame's draw data may still reference it.
-			render::RetireSDLTexture(preview.m_Texture, preview.m_RetiredTexture);
+			return true;
 		}
 
-		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
-		ResizeMaterialPreview(preview.m_Preview, preview.m_SizeTracker.m_CurrentWidth, preview.m_SizeTracker.m_CurrentHeight);
+		if (preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
+		{
+			// The wrapper is retired and the target kept: the next update destroys the wrapper, then resizes. The null
+			// texture renders again after that.
+			render::RetireSDLTexture(preview.m_Texture, preview.m_RetiredTexture);
+
+			return false;
+		}
+
+		// A failed resize keeps the old size.
+		preview.m_RefusedSize = ResizeMaterialPreview(preview.m_Preview, width, height)
+			? render::RefusedRenderSize{}
+			: render::RefusedRenderSize{ .m_Width = width, .m_Height = height };
+
+		return true;
 	}
 } // namespace
 
@@ -197,9 +248,16 @@ namespace render
 		}
 
 		if (!preview.m_IsReady || input.m_Hlsl == nullptr || input.m_Parameters == nullptr ||
-			input.m_ParameterPlaces == nullptr || input.m_Hlsl->empty())
+			input.m_ParameterPlaces == nullptr)
 		{
 			return preview.m_Texture; // whatever was last good (nullptr at first)
+		}
+
+		const bool isHlslEmpty = input.m_Hlsl->empty();
+
+		if (isHlslEmpty)
+		{
+			return preview.m_Texture; // no source yet
 		}
 
 		// Counted every frame, so a panel size settles even while nothing else changes.
@@ -231,7 +289,10 @@ namespace render
 			return preview.m_Texture;
 		}
 
-		if (core::IsNullHandle(preview.m_Program.m_Pipelines.m_LitPipeline))
+		// The lit pipeline handle changes when a compile finished (the new pipelines read the new parameter layout).
+		const render::GraphicsPipelineHandle litPipeline = preview.m_Program.m_Pipelines.m_LitPipeline;
+
+		if (core::IsNullHandle(litPipeline))
 		{
 			return preview.m_Texture; // first compile still running: nothing to draw with yet
 		}
@@ -245,15 +306,18 @@ namespace render
 		const bool isNativeVulkanUI = renderer == nullptr;
 		SDL_GPUDevice* const rendererDevice = isNativeVulkanUI ? nullptr : GetSDLRendererGPUDevice(renderer);
 
-		const bool canZeroReadback = rendererDevice != nullptr && GetNativeSDLGPUDevice(*preview.m_Device) == rendererDevice;
+		SDL_GPUDevice* const nativeDevice = GetNativeSDLGPUDevice(*preview.m_Device);
+		const bool canZeroReadback = rendererDevice != nullptr && nativeDevice == rendererDevice;
 		// The texture the last resize replaced was drawn by the last frame's ImGui render, which is done by now.
 		ReleaseRetiredSDLTexture(preview.m_RetiredTexture);
-		ApplyPreviewResize(preview);
+
+		if (!ApplyPreviewResize(preview))
+		{
+			return nullptr; // no picture for the frame between
+		}
 
 		const u32 width = preview.m_Preview.m_Renderer.m_Width;
 		const u32 height = preview.m_Preview.m_Renderer.m_Height;
-		// The lit pipeline handle changes when a compile finished (the new pipelines read the new parameter layout).
-		const render::GraphicsPipelineHandle litPipeline = preview.m_Program.m_Pipelines.m_LitPipeline;
 		const bool changed = IsPreviewStale(preview, input, width, height, litPipeline, isNativeVulkanUI);
 
 		if (!changed)
@@ -270,15 +334,7 @@ namespace render
 
 		if (isShown)
 		{
-			preview.m_Width = width;
-			preview.m_Height = height;
-			preview.m_RenderedParameters = preview.m_Program.m_Compile.m_Parameters;
-			preview.m_RenderedVersion = input.m_Version;
-			preview.m_RenderedYaw = input.m_Yaw;
-			preview.m_RenderedCamera = input.m_Camera;
-			preview.m_RenderedShape = input.m_Shape;
-			preview.m_RenderedLitPipeline = litPipeline;
-			++preview.m_RenderCount;
+			RecordRenderedState(preview, input, width, height, litPipeline);
 		}
 
 		return preview.m_Texture;

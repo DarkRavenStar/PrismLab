@@ -8,6 +8,7 @@ fields that the usage blocks at the top of headers still name). Exit code: 0 cle
 --selftest first runs the checker on a fixture that holds one stale name and requires it to be reported, then checks the tree.
 """
 
+import os
 import re
 import sys
 import tempfile
@@ -24,15 +25,11 @@ ALLOWED = {"m_Name", "m_Foo", "m_Bar", "m_Value"}
 
 
 def source_files(root):
-    for path in sorted(root.rglob("*")):
-        parts = set(path.relative_to(root).parts)
-        if (
-            path.is_file()
-            and path.suffix in CODE_SUFFIXES
-            and not (parts & SKIPPED_PARTS)
-            and not any(p.startswith("build") for p in path.relative_to(root).parts[:1])
-        ):
-            yield path
+    paths = []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [name for name in dirs if name not in SKIPPED_PARTS and (Path(folder) != root or not name.startswith("build"))]
+        paths.extend(Path(folder) / name for name in files if Path(name).suffix in CODE_SUFFIXES)
+    yield from sorted(paths)
 
 
 def split_code_and_comment(line):

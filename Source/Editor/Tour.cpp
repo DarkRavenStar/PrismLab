@@ -264,8 +264,16 @@ namespace
 
 		const i32 target = step.m_TourStep;
 
-		if (target < 0 || static_cast<u32>(target) >= run.m_StateAfter.size() ||
-			run.m_StateAfter[static_cast<u32>(target)] == editor::NO_TOUR_INDEX)
+		const std::size_t stateCount = run.m_StateAfter.size();
+		const bool isTargetInRange = target >= 0 && static_cast<u32>(target) < stateCount;
+		bool isTargetApplied = false;
+
+		if (isTargetInRange)
+		{
+			isTargetApplied = run.m_StateAfter[static_cast<u32>(target)] != editor::NO_TOUR_INDEX;
+		}
+
+		if (!isTargetApplied)
 		{
 			return Fail(run, "tour step %s has not been applied", std::to_string(target).c_str());
 		}
@@ -370,15 +378,20 @@ namespace
 			return true;
 		}
 
-		const bool isFinite = std::isfinite(step.m_Value) && std::isfinite(step.m_Vector[0]) &&
-			std::isfinite(step.m_Vector[1]) && std::isfinite(step.m_Vector[2]);
+		const bool isValueFinite = std::isfinite(step.m_Value);
+		const bool isVectorXFinite = std::isfinite(step.m_Vector[0]);
+		const bool isVectorYFinite = std::isfinite(step.m_Vector[1]);
+		const bool isVectorZFinite = std::isfinite(step.m_Vector[2]);
+		const bool isFinite = isValueFinite && isVectorXFinite && isVectorYFinite && isVectorZFinite;
 
 		if (!isFinite)
 		{
 			return SetError(error, where + "the value is not a finite number");
 		}
 
-		if (step.m_ValueType == editor::TourValueType::INT && std::trunc(step.m_Value) != step.m_Value)
+		const bool isWhole = std::trunc(step.m_Value) == step.m_Value;
+
+		if (step.m_ValueType == editor::TourValueType::INT && !isWhole)
 		{
 			return SetError(error, where + "an INT value must be a whole number");
 		}
@@ -396,22 +409,40 @@ namespace
 	{
 		const std::string& highlight = step.m_Highlight;
 
-		if (highlight.rfind("node:", 0) == 0)
-		{
-			char* end = nullptr;
-			const long number = std::strtol(highlight.c_str() + 5, &end, 10);
+		const bool isNodeHighlight = highlight.rfind("node:", 0) == 0;
+		bool isPanelMissing = false;
 
-			if (end == highlight.c_str() + 5 || *end != '\0' || number < 0 || number >= nodeCount)
+		const bool hasHighlight = !highlight.empty();
+
+		if (!isNodeHighlight && hasHighlight)
+		{
+			isPanelMissing = editor::FindTourPanelTarget(highlight) == nullptr;
+		}
+
+		if (isNodeHighlight)
+		{
+			const char* const numberStart = highlight.c_str() + 5;
+			char* end = nullptr;
+			const long number = std::strtol(numberStart, &end, 10);
+
+			if (end == numberStart || *end != '\0' || number < 0 || number >= nodeCount)
 			{
 				return SetError(error, where + "m_Highlight '" + highlight + "' names no added node");
 			}
 		}
-		else if (!highlight.empty() && editor::FindTourPanelTarget(highlight) == nullptr)
+		else if (isPanelMissing)
 		{
 			return SetError(error, where + "m_Highlight '" + highlight + "' is no panel");
 		}
 
-		if (!step.m_OpenPanel.empty() && !editor::IsTourPanelSetup(step.m_OpenPanel))
+		bool isPanelSetupMissing = false;
+
+		if (!step.m_OpenPanel.empty())
+		{
+			isPanelSetupMissing = !editor::IsTourPanelSetup(step.m_OpenPanel);
+		}
+
+		if (isPanelSetupMissing)
 		{
 			return SetError(error, where + "m_OpenPanel '" + step.m_OpenPanel + "' is no panel setup");
 		}
@@ -607,7 +638,9 @@ namespace
 
 			const bool placesNode =
 				step.m_Command == editor::TourCommand::ADD_NODE || step.m_Command == editor::TourCommand::MOVE_NODE;
-			const bool positionIsFinite = std::isfinite(step.m_Position[0]) && std::isfinite(step.m_Position[1]);
+			const bool isPositionXFinite = std::isfinite(step.m_Position[0]);
+			const bool isPositionYFinite = std::isfinite(step.m_Position[1]);
+			const bool positionIsFinite = isPositionXFinite && isPositionYFinite;
 
 			if (placesNode && !positionIsFinite)
 			{
@@ -797,9 +830,10 @@ namespace editor
 			return false;
 		}
 
+		const editor::TourFile& file = run.m_File;
 		const u32 next = run.m_ShownStep == editor::NO_TOUR_INDEX ? 0 : run.m_ShownStep + 1;
 
-		if (next >= run.m_File.m_Steps.size())
+		if (next >= file.m_Steps.size())
 		{
 			run.m_Status = TourStatus::FINISHED;
 
@@ -841,7 +875,7 @@ namespace editor
 		run.m_ExpectedState = CurrentState(document);
 		++run.m_ShowSerial;
 
-		if (next + 1 == run.m_File.m_Steps.size())
+		if (next + 1 == file.m_Steps.size())
 		{
 			run.m_Status = TourStatus::FINISHED;
 		}
@@ -875,8 +909,16 @@ namespace editor
 
 	bool IsTourOffPath(const editor::TourRun& run, const editor::IDocument& document)
 	{
-		return (run.m_Status == TourStatus::RUNNING || run.m_Status == TourStatus::FINISHED) &&
-			CurrentState(document) != run.m_ExpectedState;
+		const bool isOnTour = run.m_Status == TourStatus::RUNNING || run.m_Status == TourStatus::FINISHED;
+
+		if (!isOnTour)
+		{
+			return false;
+		}
+
+		const u32 currentState = CurrentState(document);
+
+		return currentState != run.m_ExpectedState;
 	}
 
 	bool ReturnToTour(editor::TourRun& run, editor::IDocument& document)
@@ -891,12 +933,20 @@ namespace editor
 
 	u32 TourNodeViewIndex(const editor::TourRun& run, const editor::IDocument& document, i32 node)
 	{
-		if (node < 0 || static_cast<u32>(node) >= run.m_NodeKeys.size() || run.m_NodeKeys[static_cast<u32>(node)] == 0)
+		const std::size_t keyCount = run.m_NodeKeys.size();
+
+		if (node < 0 || static_cast<u32>(node) >= keyCount)
 		{
 			return editor::NO_TOUR_INDEX;
 		}
 
 		const u32 key = run.m_NodeKeys[static_cast<u32>(node)];
+
+		if (key == 0)
+		{
+			return editor::NO_TOUR_INDEX;
+		}
+
 		const ui::GraphView view = document.View();
 
 		for (u32 index = 0; index < view.m_Nodes.size(); ++index)
@@ -912,8 +962,9 @@ namespace editor
 
 	const editor::TourStep* ShownTourStep(const editor::TourRun& run)
 	{
-		return run.m_ShownStep < run.m_File.m_Steps.size() ? &run.m_File.m_Steps[run.m_ShownStep]
-			: nullptr;
+		const std::vector<editor::TourStep>& steps = run.m_File.m_Steps;
+
+		return run.m_ShownStep < steps.size() ? &steps[run.m_ShownStep] : nullptr;
 	}
 
 	const TourPanelTarget* FindTourPanelTarget(std::string_view name)

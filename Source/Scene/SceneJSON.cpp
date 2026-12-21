@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "Core/Assert.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
@@ -102,8 +103,10 @@ namespace scene
 			RepairRotation(local.m_Rotation);
 		}
 
-		// Build the runtime of the incoming scene aside first: if that fails, `scene` has not been touched. Only then is the
-		// old content cleared (which keeps its handle generations, so old handles go stale) and the new columns moved in.
+		// Build the runtime of the incoming scene aside first: every content check (CheckSavedColumns, bad parent chains,
+		// CheckInvariants) runs here on `incoming`, so a refused file leaves `scene` untouched; the second RebuildRuntime of
+		// the same columns cannot refuse (CORE_ASSERT below). Only then is the old content cleared (which keeps its handle
+		// generations, so old handles go stale) and the new columns moved in.
 		const SceneCheck prepared = RebuildRuntime(incoming);
 
 		if (!prepared.m_IsValid)
@@ -127,6 +130,7 @@ namespace scene
 		scene.m_ModelInstances = std::move(incoming.m_ModelInstances);
 		scene.m_SourceNodes = std::move(incoming.m_SourceNodes);
 		SceneCheck result = RebuildRuntime(scene);
+		CORE_ASSERT(result.m_IsValid);
 
 		if (result.m_IsValid && isLayoutChanged)
 		{

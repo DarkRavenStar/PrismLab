@@ -23,6 +23,7 @@ TEST_CASE("Fnv1a64KnownVectors")
 	CHECK(core::Fnv1a64("") == 0xcbf29ce484222325ull);
 	CHECK(core::Fnv1a64("a") == 0xaf63dc4c8601ec8cull);
 	CHECK(core::Fnv1a64("foobar") == 0x85944171f73967e8ull);
+	CHECK(core::Fnv1a64("name", 7) == core::Fnv1a64(std::string_view("name"), 7));
 }
 
 TEST_CASE("Fnv1aIsConstexprAndBytesMatch")
@@ -31,7 +32,7 @@ TEST_CASE("Fnv1aIsConstexprAndBytesMatch")
 	static_assert(compileTimeHash == 0xbf9cf968u);
 	const char bytes[] = { 'f', 'o', 'o', 'b', 'a', 'r' };
 	CHECK(core::Fnv1a32(bytes, sizeof(bytes)) == compileTimeHash);
-	CHECK(core::Fnv1a64(bytes, sizeof(bytes)) == core::Fnv1a64("foobar"));
+	CHECK(core::Fnv1a64Bytes(bytes, sizeof(bytes)) == core::Fnv1a64("foobar"));
 }
 
 TEST_CASE("HashBytes64KnownVectorAndProperties")
@@ -104,7 +105,7 @@ TEST_CASE("HashThroughputFnvVersusXxh3")
 	(
 		[&]
 		{
-			return core::Fnv1a64(bytes.data(), bytes.size());
+			return core::Fnv1a64Bytes(bytes.data(), bytes.size());
 		}
 	);
 
@@ -119,11 +120,11 @@ TEST_CASE("HashThroughputFnvVersusXxh3")
 	MESSAGE("16 MiB: FNV-1a 64 ", fnvMs, " ms, XXH3 64 ", xxhMs, " ms");
 
 	// A timing cannot fail, so the same run checks what a hash must do: repeat itself and notice one changed byte.
-	const u64 fnvBefore = core::Fnv1a64(bytes.data(), bytes.size());
+	const u64 fnvBefore = core::Fnv1a64Bytes(bytes.data(), bytes.size());
 	const u64 xxhBefore = core::HashBytes64(bytes.data(), bytes.size());
-	CHECK(fnvBefore == core::Fnv1a64(bytes.data(), bytes.size()));
+	CHECK(fnvBefore == core::Fnv1a64Bytes(bytes.data(), bytes.size()));
 	CHECK(xxhBefore == core::HashBytes64(bytes.data(), bytes.size()));
 	bytes.back() ^= 1u;
-	CHECK(fnvBefore != core::Fnv1a64(bytes.data(), bytes.size()));
+	CHECK(fnvBefore != core::Fnv1a64Bytes(bytes.data(), bytes.size()));
 	CHECK(xxhBefore != core::HashBytes64(bytes.data(), bytes.size()));
 }

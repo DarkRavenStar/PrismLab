@@ -72,7 +72,7 @@ A table is a pool plus the columns that go with it.
 Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/RenderTables.h#L104)).
 The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L232) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
-- [`AddInstance`](../../Source/Render/RenderTables.cpp#L402) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
+- [`AddInstance`](../../Source/Render/RenderTables.cpp#L453) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
 - [`CullInstances`](../../Source/Render/Cull.cpp#L160) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 
@@ -108,4 +108,6 @@ Everything works without it.
 - `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
 
 ## Where next
+
+[Metagen and reflection](03-metagen-and-reflection.md) shows how the engine learns the fields of a struct without a runtime parser; [The job system](04-job-system.md) shows how rows like these are processed in parallel.
 

@@ -649,17 +649,18 @@ TEST_CASE("SharedDeviceDrawsTheSamePicturesAsDevicesOfTheirOwn")
 	std::printf("three panels on one EditorGPU\n");
 	PanelPictures shared;
 	DrawPanels(*inputs, ALL_PANEL_BITS, shared);
-	// The three single-panel runs fill one member of this each.
-	PanelPictures alone;
+	PanelPictures modelViewerAlone;
+	PanelPictures stressAlone;
+	PanelPictures previewAlone;
 	std::printf("model viewer alone\n");
-	DrawPanels(*inputs, MODEL_VIEWER_BIT, alone);
+	DrawPanels(*inputs, MODEL_VIEWER_BIT, modelViewerAlone);
 	std::printf("stress picture alone\n");
-	DrawPanels(*inputs, STRESS_BIT, alone);
+	DrawPanels(*inputs, STRESS_BIT, stressAlone);
 	std::printf("material preview alone\n");
-	DrawPanels(*inputs, PREVIEW_BIT, alone);
-	CheckSamePicture(shared.m_ModelViewer, alone.m_ModelViewer, "model viewer picture");
-	CheckSamePicture(shared.m_Stress, alone.m_Stress, "stress picture");
-	CheckSamePicture(shared.m_Preview, alone.m_Preview, "material preview picture");
+	DrawPanels(*inputs, PREVIEW_BIT, previewAlone);
+	CheckSamePicture(shared.m_ModelViewer, modelViewerAlone.m_ModelViewer, "model viewer picture");
+	CheckSamePicture(shared.m_Stress, stressAlone.m_Stress, "stress picture");
+	CheckSamePicture(shared.m_Preview, previewAlone.m_Preview, "material preview picture");
 
 	const char* const folder = SDL_getenv(PICTURE_FOLDER_ENVIRONMENT);
 

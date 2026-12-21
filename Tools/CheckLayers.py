@@ -17,6 +17,7 @@ listed. Exit code: 0 clean, 1 a violation or a failed self-test.
 nothing is not a checker), then checks the real tree.
 """
 
+import os
 import re
 import sys
 import tempfile
@@ -45,11 +46,12 @@ def load_unlayered(root):
 
 
 def cmake_files(root):
-    for path in sorted([*root.rglob("CMakeLists.txt"), *root.rglob("*.cmake")]):
-        first = path.relative_to(root).parts[0]
-        if first in SKIPPED_DIRS or first.startswith("build"):
-            continue
-        yield path
+    paths = []
+    for folder, dirs, files in os.walk(root):
+        if Path(folder) == root:
+            dirs[:] = [name for name in dirs if name not in SKIPPED_DIRS and not name.startswith("build")]
+        paths.extend(Path(folder) / name for name in files if name == "CMakeLists.txt" or name.endswith(".cmake"))
+    yield from sorted(paths)
 
 
 def variable_values(text):

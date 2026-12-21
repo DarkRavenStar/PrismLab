@@ -50,9 +50,9 @@ namespace codeformat
 			}
 
 			std::size_t end = begin;
+			const std::size_t textSize = source.m_Text.size();
 
-			while (end < source.m_Text.size() &&
-				(source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
+			while (end < textSize && (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
 			{
 				++end;
 			}
@@ -75,19 +75,22 @@ namespace codeformat
 
 		for (u32 m_Open = std::max(1u, scope.first); m_Open < count && m_Open < tokens.Count(); ++m_Open)
 		{
-			if (PunctuationAt(source, tokens, m_Open) != '{' ||
-				query.GetBraceType(m_Open) != StructureTable::BRACE_LIST)
+			if (PunctuationAt(source, tokens, m_Open) != '{')
+			{
+				continue;
+			}
+
+			if (query.GetBraceType(m_Open) != StructureTable::BRACE_LIST)
 			{
 				continue;
 			}
 
 			const u32 before = m_Open - 1;
-			const bool isAfterEquals = PunctuationAt(source, tokens, before) == '=' &&
-				!(before > 0 &&
-				  (PunctuationAt(source, tokens, before - 1) == '=' ||
-				  	PunctuationAt(source, tokens, before - 1) == '!' ||
-				   PunctuationAt(source, tokens, before - 1) == '<' ||
-				  	PunctuationAt(source, tokens, before - 1) == '>'));
+			const char punctuationBefore = PunctuationAt(source, tokens, before);
+			const char punctuationBeforeThat = before > 0 ? PunctuationAt(source, tokens, before - 1) : '\0';
+			const bool isComparison = punctuationBeforeThat == '=' || punctuationBeforeThat == '!' ||
+				punctuationBeforeThat == '<' || punctuationBeforeThat == '>';
+			const bool isAfterEquals = punctuationBefore == '=' && !isComparison;
 
 			const bool isAfterReturn = WordAt(source, tokens, before) == "return";
 
@@ -130,15 +133,18 @@ namespace codeformat
 			EditTable& edits
 		)
 		{
-			if (bodyClose == open + 1 || PunctuationAt(source, tokens, bodyClose - 1) != ';')
+			const char lastBodyPunctuation = PunctuationAt(source, tokens, bodyClose - 1);
+
+			if (bodyClose == open + 1 || lastBodyPunctuation != ';')
 			{
 				return; // empty body, or a body whose last statement has no `;`
 			}
 
 			for (u32 i = open + 1; i < bodyClose; ++i)
 			{
-				if (IsCommentType(tokens.m_Types[i]) ||
-					tokens.m_Types[i] == TokenType::PREPROCESSOR)
+				const bool isComment = IsCommentType(tokens.m_Types[i]);
+
+				if (isComment || tokens.m_Types[i] == TokenType::PREPROCESSOR)
 				{
 					return;
 				}
@@ -193,8 +199,12 @@ namespace codeformat
 
 		for (u32 keyword = scope.first; keyword + 2 < count && keyword + 2 < tokens.Count(); ++keyword)
 		{
-			if (WordAt(source, tokens, keyword) != "requires" ||
-				PunctuationAt(source, tokens, keyword + 1) != '(')
+			if (WordAt(source, tokens, keyword) != "requires")
+			{
+				continue;
+			}
+
+			if (PunctuationAt(source, tokens, keyword + 1) != '(')
 			{
 				continue;
 			}
@@ -203,12 +213,11 @@ namespace codeformat
 			// is the function body, which clang-format already puts on its own line.
 			// An ad-hoc constraint `requires requires(T t) {` is a requires-expression after the clause keyword.
 			const char beforeKeyword = keyword > 0 ? PunctuationAt(source, tokens, keyword - 1) : NO_PUNCTUATION;
-			const bool isExpression = (beforeKeyword != NO_PUNCTUATION &&
-									   REQUIRES_EXPRESSION_PREFIXES.find(beforeKeyword) != std::string_view::npos) ||
-				(keyword > 0 &&
-				 (WordAt(source, tokens, keyword - 1) == "return" ||
-				 	WordAt(source, tokens, keyword - 1) == "requires")
-				); // `requires requires(...) {`
+			const bool isPrefixCharacter = REQUIRES_EXPRESSION_PREFIXES.find(beforeKeyword) != std::string_view::npos;
+			const std::string_view wordBefore = keyword > 0 ? WordAt(source, tokens, keyword - 1) : std::string_view();
+			// `requires requires(...) {`
+			const bool isAfterKeyword = wordBefore == "return" || wordBefore == "requires";
+			const bool isExpression = (beforeKeyword != NO_PUNCTUATION && isPrefixCharacter) || isAfterKeyword;
 
 			if (!isExpression)
 			{
@@ -217,8 +226,19 @@ namespace codeformat
 
 			const u32 close = query.FindPartnerBracket(keyword + 1);
 
-			if (close == INVALID_INDEX || close + 1 >= tokens.Count() || PunctuationAt(source, tokens, close + 1) != '{' ||
-				tokens.m_EndLines[close] != tokens.m_Lines[close + 1])
+			const u32 tokenCount = tokens.Count();
+
+			if (close == INVALID_INDEX || close + 1 >= tokenCount)
+			{
+				continue;
+			}
+
+			if (PunctuationAt(source, tokens, close + 1) != '{')
+			{
+				continue;
+			}
+
+			if (tokens.m_EndLines[close] != tokens.m_Lines[close + 1])
 			{
 				continue;
 			}
@@ -301,7 +321,9 @@ namespace codeformat
 			{
 				const ParsedList list = Parse(open);
 
-				if (!list.m_IsUnderstood || list.m_Elements.size() < 2)
+				const std::size_t elementCount = list.m_Elements.size();
+
+				if (!list.m_IsUnderstood || elementCount < 2)
 				{
 					return;
 				}
@@ -348,11 +370,18 @@ namespace codeformat
 			// bracketed groups. false when the element holds a comment, a directive, a `<`, or an unbalanced bracket.
 			bool SkipElement(u32 close, u32& i) const
 			{
-				while (i < close && !IsPunct(i, ','))
+				while (i < close)
 				{
 					const char c = PunctuationAt(m_Source, m_Tokens, i);
 
-					if (IsCommentType(m_Tokens.m_Types[i]) || m_Tokens.m_Types[i] == TokenType::PREPROCESSOR || c == '<')
+					if (c == ',')
+					{
+						break;
+					}
+
+					const bool isComment = IsCommentType(m_Tokens.m_Types[i]);
+
+					if (isComment || m_Tokens.m_Types[i] == TokenType::PREPROCESSOR || c == '<')
 					{
 						return false;
 					}
@@ -418,8 +447,14 @@ namespace codeformat
 
 			bool IsDesignated(const ContainerTraits& element) const
 			{
-				return element.last > element.first && IsPunct(element.first, '.') &&
-					m_Tokens.m_Types[element.first + 1] == TokenType::IDENTIFIER;
+				if (element.last <= element.first)
+				{
+					return false;
+				}
+
+				const bool isDot = IsPunct(element.first, '.');
+
+				return isDot && m_Tokens.m_Types[element.first + 1] == TokenType::IDENTIFIER;
 			}
 
 			// The `{` that starts an element's value: `{ ... }` or `.name = { ... }`; NONE when the value is something else.
@@ -431,15 +466,27 @@ namespace codeformat
 				{
 					at = e.first + 2;
 
-					if (at <= e.last && IsPunct(at, '='))
+					const bool isAtEquals = at <= e.last ? IsPunct(at, '=') : false;
+
+					if (isAtEquals)
 					{
 						++at;
 					}
 				}
 
-				return at <= e.last && IsPunct(at, '{') && m_Query.FindPartnerBracket(at) == e.last
-					? at
-					: INVALID_INDEX;
+				if (at > e.last)
+				{
+					return INVALID_INDEX;
+				}
+
+				if (!IsPunct(at, '{'))
+				{
+					return INVALID_INDEX;
+				}
+
+				const u32 partner = m_Query.FindPartnerBracket(at);
+
+				return partner == e.last ? at : INVALID_INDEX;
 			}
 
 			// A matrix cell is a plain value: no braces and no designator.
@@ -473,7 +520,9 @@ namespace codeformat
 
 				const ParsedList cells = Parse(child);
 
-				if (!cells.m_IsUnderstood || cells.m_Elements.size() != m_Options.matrixSize)
+				const std::size_t cellCount = cells.m_Elements.size();
+
+				if (!cells.m_IsUnderstood || cellCount != m_Options.matrixSize)
 				{
 					return false;
 				}
@@ -492,7 +541,9 @@ namespace codeformat
 			// A matrix: matrixSize rows, each a braced list of matrixSize plain values.
 			bool IsMatrix(const ParsedList& list) const
 			{
-				if (m_Options.matrixSize < 2 || list.m_Elements.size() != m_Options.matrixSize)
+				const std::size_t rowCount = list.m_Elements.size();
+
+				if (m_Options.matrixSize < 2 || rowCount != m_Options.matrixSize)
 				{
 					return false;
 				}
@@ -542,9 +593,9 @@ namespace codeformat
 				}
 
 				const bool designated = IsDesignated(list.m_Elements.front());
+				const bool hasEnoughFields = list.m_Elements.size() >= m_Options.m_ExpandMinFieldCount;
 				const bool isExpandedByShape =
-					(designated &&
-						(list.m_Elements.size() >= m_Options.m_ExpandMinFieldCount || hasChild)) ||
+					(designated && (hasEnoughFields || hasChild)) ||
 					(m_Options.m_ExpandNestedLists && hasChild);
 
 				if (isExpandedByShape || childExpands)
@@ -586,8 +637,14 @@ namespace codeformat
 				{
 					const u32 child = FindChildListOpen(e);
 
-					if (child != INVALID_INDEX &&
-						std::find(expand.begin(), expand.end(), child) != expand.end())
+					if (child == INVALID_INDEX)
+					{
+						continue;
+					}
+
+					const bool isExpanding = std::find(expand.begin(), expand.end(), child) != expand.end();
+
+					if (isExpanding)
 					{
 						WriteExpandedList(child, inner, expand);
 					}
@@ -615,8 +672,17 @@ namespace codeformat
 
 		for (u32 open = std::max(1u, scope.first); open < count && open < tokens.Count(); ++open)
 		{
-			if (open < skipUntil || PunctuationAt(source, tokens, open) != '{' ||
-				query.GetBraceType(open) != StructureTable::BRACE_LIST)
+			if (open < skipUntil)
+			{
+				continue;
+			}
+
+			if (PunctuationAt(source, tokens, open) != '{')
+			{
+				continue;
+			}
+
+			if (query.GetBraceType(open) != StructureTable::BRACE_LIST)
 			{
 				continue;
 			}
@@ -674,7 +740,12 @@ namespace codeformat
 
 			const u32 paren = query.FindPartnerBracket(before);
 
-			return paren != INVALID_INDEX && paren > 0 && IsBlockControlKeyword(WordAt(source, tokens, paren - 1));
+			if (paren == INVALID_INDEX || paren == 0)
+			{
+				return false;
+			}
+
+			return IsBlockControlKeyword(WordAt(source, tokens, paren - 1));
 		}
 	} // namespace
 
@@ -683,9 +754,10 @@ namespace codeformat
 	void
 	BlankBetweenBlocksPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
 	{
-		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
+		const u32 tokenCount = tokens.Count();
+		const u32 count = scope.last == INVALID_INDEX ? tokenCount : scope.last;
 
-		for (u32 close = std::max(1u, scope.first); close < count && close < tokens.Count(); ++close)
+		for (u32 close = std::max(1u, scope.first); close < count && close < tokenCount; ++close)
 		{
 			if (PunctuationAt(source, tokens, close) != '}')
 			{
@@ -694,8 +766,17 @@ namespace codeformat
 
 			const u32 open = query.FindPartnerBracket(close);
 
-			if (open == INVALID_INDEX || query.GetBraceType(open) != StructureTable::BRACE_BLOCK ||
-				!IsControlBody(source, tokens, query, open))
+			if (open == INVALID_INDEX)
+			{
+				continue;
+			}
+
+			if (query.GetBraceType(open) != StructureTable::BRACE_BLOCK)
+			{
+				continue;
+			}
+
+			if (!IsControlBody(source, tokens, query, open))
 			{
 				continue;
 			}
@@ -704,14 +785,20 @@ namespace codeformat
 			u32 lastOnLine = close;
 			u32 next = close + 1;
 
-			while (next < tokens.Count() && IsCommentType(tokens.m_Types[next]) &&
-				   tokens.m_Lines[next] == tokens.m_EndLines[lastOnLine])
+			while (next < tokenCount)
 			{
+				const bool isComment = IsCommentType(tokens.m_Types[next]);
+
+				if (!isComment || tokens.m_Lines[next] != tokens.m_EndLines[lastOnLine])
+				{
+					break;
+				}
+
 				lastOnLine = next;
 				++next;
 			}
 
-			if (next >= tokens.Count())
+			if (next >= tokenCount)
 			{
 				continue;
 			}
@@ -737,13 +824,14 @@ namespace codeformat
 
 			// Insert after the line break that ends the brace's line.
 			std::size_t at = EndOf(tokens, lastOnLine);
+			const std::size_t textSize = source.m_Text.size();
 
-			while (at < source.m_Text.size() && source.m_Text[at] != '\n')
+			while (at < textSize && source.m_Text[at] != '\n')
 			{
 				++at;
 			}
 
-			if (at >= source.m_Text.size())
+			if (at >= textSize)
 			{
 				continue;
 			}
@@ -825,21 +913,36 @@ namespace codeformat
 
 			name = partner - 1;
 
-			if (PunctuationAt(source, tokens, name) == '>' &&
-				!SkipTemplateArgumentsBackwards(source, tokens, name))
+			if (PunctuationAt(source, tokens, name) == '>')
+			{
+				const bool isSkipped = SkipTemplateArgumentsBackwards(source, tokens, name);
+
+				if (!isSkipped)
+				{
+					return false;
+				}
+			}
+
+			if (tokens.m_Types[name] != TokenType::IDENTIFIER)
 			{
 				return false;
 			}
 
-			if (tokens.m_Types[name] != TokenType::IDENTIFIER ||
-				IsControlWord(WordAt(source, tokens, name)))
+			if (IsControlWord(WordAt(source, tokens, name)))
 			{
 				return false;
 			}
 
-			while (name >= 2 && PunctuationAt(source, tokens, name - 1) == ':' && PunctuationAt(source, tokens, name - 2) == ':'
-			)
+			while (name >= 2)
 			{
+				const char colonBefore = PunctuationAt(source, tokens, name - 1);
+				const char colonBeforeThat = PunctuationAt(source, tokens, name - 2);
+
+				if (colonBefore != ':' || colonBeforeThat != ':')
+				{
+					break;
+				}
+
 				name -= 2; // `ns::Name`
 
 				if (name > 0 && tokens.m_Types[name - 1] == TokenType::IDENTIFIER)
@@ -885,16 +988,22 @@ namespace codeformat
 					continue;
 				}
 
-				if (c != ':' || PunctuationAt(source, tokens, separator - 1) == ':')
+				if (c != ':')
+				{
+					return 0;
+				}
+
+				if (PunctuationAt(source, tokens, separator - 1) == ':')
 				{
 					return 0;
 				}
 
 				// The `)` of the parameter list (or `noexcept`) stands before the colon; `public:`, `case 1:` and `?:` do not qualify.
 				const u32 beforeColon = separator - 1;
+				const char punctuationBeforeColon = PunctuationAt(source, tokens, beforeColon);
+				const std::string_view wordBeforeColon = WordAt(source, tokens, beforeColon);
 
-				if (PunctuationAt(source, tokens, beforeColon) != ')' &&
-					WordAt(source, tokens, beforeColon) != "noexcept")
+				if (punctuationBeforeColon != ')' && wordBeforeColon != "noexcept")
 				{
 					return 0;
 				}
@@ -935,8 +1044,12 @@ namespace codeformat
 
 		for (u32 open = std::max(3u, scope.first); open + 1 < count && open + 1 < tokens.Count(); ++open)
 		{
-			if (PunctuationAt(source, tokens, open) != '{' ||
-				PunctuationAt(source, tokens, open + 1) != '}')
+			if (PunctuationAt(source, tokens, open) != '{')
+			{
+				continue;
+			}
+
+			if (PunctuationAt(source, tokens, open + 1) != '}')
 			{
 				continue;
 			}
@@ -1025,14 +1138,24 @@ namespace codeformat
 		bool IsIncludeDirective(std::string_view directive)
 		{
 			std::size_t at = 1; // after the `#`
+			const std::size_t directiveSize = directive.size();
 
-			while (at < directive.size() && IsBlank(directive[at]))
+			while (at < directiveSize)
 			{
+				const bool isBlank = IsBlank(directive[at]);
+
+				if (!isBlank)
+				{
+					break;
+				}
+
 				++at;
 			}
 
-			return directive.compare(at, 7, "include") == 0 ||
-				directive.compare(at, 6, "import") == 0;
+			const bool isInclude = directive.compare(at, 7, "include") == 0;
+			const bool isImport = directive.compare(at, 6, "import") == 0;
+
+			return isInclude || isImport;
 		}
 
 		// Fixes the spaces around the `##` at `at` in the directive held by token `index`; returns the position of the last
@@ -1047,23 +1170,40 @@ namespace codeformat
 		{
 			std::size_t left = at;
 
-			while (left > 0 && IsBlank(directive[left - 1]))
+			while (left > 0)
 			{
+				const bool isBlank = IsBlank(directive[left - 1]);
+
+				if (!isBlank)
+				{
+					break;
+				}
+
 				--left;
 			}
 
 			std::size_t right = at + 2;
+			const std::size_t directiveSize = directive.size();
 
-			while (right < directive.size() && IsBlank(directive[right]))
+			while (right < directiveSize)
 			{
+				const bool isBlank = IsBlank(directive[right]);
+
+				if (!isBlank)
+				{
+					break;
+				}
+
 				++right;
 			}
 
 			const bool startsLine = left == 0 || directive[left - 1] == '\n';
 			const bool endsLine =
-				right >= directive.size() || directive[right] == '\n' || directive[right] == '\r' || directive[right] == '\\';
+				right >= directiveSize || directive[right] == '\n' || directive[right] == '\r' || directive[right] == '\\';
+			const bool isSingleSpaceBefore = directive.substr(left, at - left) == " ";
+			const bool isSingleSpaceAfter = directive.substr(at + 2, right - at - 2) == " ";
 
-			if (!startsLine && directive.substr(left, at - left) != " ")
+			if (!startsLine && !isSingleSpaceBefore)
 			{
 				edits.Add
 				(
@@ -1074,7 +1214,7 @@ namespace codeformat
 				);
 			}
 
-			if (!endsLine && directive.substr(at + 2, right - at - 2) != " ")
+			if (!endsLine && !isSingleSpaceAfter)
 			{
 				edits.Add
 				(
@@ -1091,24 +1231,27 @@ namespace codeformat
 		// Walks one directive and spaces every `##` that is outside strings, character literals and comments.
 		void SpaceTokenPastesInDirective(const TokenTable& tokens, u32 index, std::string_view directive, EditTable& edits)
 		{
-			for (std::size_t at = 1; at < directive.size(); ++at)
+			const std::size_t directiveSize = directive.size();
+
+			for (std::size_t at = 1; at < directiveSize; ++at)
 			{
 				const char c = directive[at];
+				const char next = at + 1 < directiveSize ? directive[at + 1] : '\0';
 
 				if (c == '"' || c == '\'')
 				{
 					at = SkipQuotedLiteral(directive, at) - 1;
 				}
-				else if (c == '/' && at + 1 < directive.size() && directive[at + 1] == '/')
+				else if (c == '/' && next == '/')
 				{
 					at = SkipLineComment(directive, at) - 1;
 				}
-				else if (c == '/' && at + 1 < directive.size() && directive[at + 1] == '*')
+				else if (c == '/' && next == '*')
 				{
 					const std::size_t end = directive.find("*/", at + 2);
 					at = end == std::string_view::npos ? directive.size() : end + 1;
 				}
-				else if (c == '#' && at + 1 < directive.size() && directive[at + 1] == '#')
+				else if (c == '#' && next == '#')
 				{
 					at = SpaceTokenPaste(tokens, index, directive, at, edits);
 				}
@@ -1173,9 +1316,15 @@ namespace codeformat
 			}
 
 			// namespace a::b::c  -> identifiers and ':' back to the keyword.
-			while (tokens.m_Types[i] == TokenType::IDENTIFIER ||
-				PunctuationAt(source, tokens, i) == ':')
+			for (;;)
 			{
+				const char punctuation = PunctuationAt(source, tokens, i);
+
+				if (tokens.m_Types[i] != TokenType::IDENTIFIER && punctuation != ':')
+				{
+					break;
+				}
+
 				if (WordAt(source, tokens, i) == "namespace")
 				{
 					keyword = i;
@@ -1253,7 +1402,9 @@ namespace codeformat
 			const std::size_t after =
 				static_cast<std::size_t>(std::lower_bound(offsets, offsets + tokens.Count(), lineStart) - offsets);
 
-			if (after > 0 && EndOf(tokens, static_cast<u32>(after - 1)) > lineStart)
+			const std::size_t endOfPrevious = after > 0 ? EndOf(tokens, static_cast<u32>(after - 1)) : 0;
+
+			if (after > 0 && endOfPrevious > lineStart)
 			{
 				return true;
 			}
@@ -1442,8 +1593,8 @@ namespace codeformat
 			const u32 next = NextCodeToken(tokens, i);
 			const char before = PunctuationOrNone(source, tokens, previous);
 			const char after = PunctuationOrNone(source, tokens, next);
-			const bool isQualifier = after == ':' &&
-				PunctuationOrNone(source, tokens, NextCodeToken(tokens, next)) == ':';
+			const char afterThat = after == ':' ? PunctuationOrNone(source, tokens, NextCodeToken(tokens, next)) : '\0';
+			const bool isQualifier = after == ':' && afterThat == ':';
 
 			if (before == '*' && after == ')')
 			{
@@ -1468,7 +1619,12 @@ namespace codeformat
 				return true;
 			}
 
-			if (before == '=' || !IsUnqualifiedName(source, tokens, i))
+			if (before == '=')
+			{
+				return false;
+			}
+
+			if (!IsUnqualifiedName(source, tokens, i))
 			{
 				return false;
 			}
@@ -1513,7 +1669,9 @@ namespace codeformat
 
 			std::size_t end = begin;
 
-			while (end < line.size() && line[end] >= 'a' && line[end] <= 'z')
+			const std::size_t lineSize = line.size();
+
+			while (end < lineSize && line[end] >= 'a' && line[end] <= 'z')
 			{
 				++end;
 			}
@@ -1550,11 +1708,14 @@ namespace codeformat
 
 				const std::string_view name = DirectiveName(source, tokens, i);
 
-				if (name.starts_with("if"))
+				const bool isIfDirective = name.starts_with("if");
+				const bool isElseDirective = name.starts_with("el");
+
+				if (isIfDirective)
 				{
 					++depth;
 				}
-				else if (name == "endif" || name.starts_with("el"))
+				else if (name == "endif" || isElseDirective)
 				{
 					if (depth == 0)
 					{
@@ -1579,9 +1740,17 @@ namespace codeformat
 		{
 			for (u32 i = blockKeyword + 1; i < close; ++i)
 			{
-				if (tokens.m_Types[i] == TokenType::IDENTIFIER &&
-					names.contains(WordAt(source, tokens, i)) &&
-					IsUnqualifiedName(source, tokens, i))
+				if (tokens.m_Types[i] != TokenType::IDENTIFIER)
+				{
+					continue;
+				}
+
+				if (!names.contains(WordAt(source, tokens, i)))
+				{
+					continue;
+				}
+
+				if (IsUnqualifiedName(source, tokens, i))
 				{
 					return true;
 				}
@@ -1608,27 +1777,32 @@ namespace codeformat
 		{
 			u32 last = close;
 
-			while (last + 1 < tokens.Count() && tokens.m_Types[last + 1] == TokenType::LINE_COMMENT &&
+			const u32 tokenCount = tokens.Count();
+
+			while (last + 1 < tokenCount && tokens.m_Types[last + 1] == TokenType::LINE_COMMENT &&
 				   tokens.m_Lines[last + 1] == tokens.m_EndLines[close])
 			{
 				++last;
 			}
 
 			std::size_t blockEnd = EndOf(tokens, last);
+			const std::size_t textSize = source.m_Text.size();
 
-			while (blockEnd < source.m_Text.size() && source.m_Text[blockEnd] != '\n')
+			while (blockEnd < textSize && source.m_Text[blockEnd] != '\n')
 			{
 				++blockEnd;
 			}
 
-			return std::min(blockEnd + 1, source.m_Text.size());
+			return std::min(blockEnd + 1, textSize);
 		}
 
 		// Where the removal of a block that ends at `blockEnd` stops: one blank line after the block goes with it.
 		std::size_t RemovalEndOffset(const SourceText& source, std::size_t blockEnd)
 		{
-			if (blockEnd < source.m_Text.size() &&
-				(source.m_Text[blockEnd] == '\n' || source.m_Text.compare(blockEnd, 2, "\r\n") == 0))
+			const bool isInText = blockEnd < source.m_Text.size();
+			const bool isCrLf = isInText ? source.m_Text.compare(blockEnd, 2, "\r\n") == 0 : false;
+
+			if (isInText && (source.m_Text[blockEnd] == '\n' || isCrLf))
 			{
 				return blockEnd + (source.m_Text[blockEnd] == '\r' ? 2 : 1);
 			}
@@ -1655,12 +1829,14 @@ namespace codeformat
 				for (u32 i = 0; i < m_Tokens.Count(); ++i)
 				{
 					const char c = PunctuationAt(m_Source, m_Tokens, i);
+					const bool hasFrames = !m_Stack.empty();
+					const bool isInUnscopedEnum = IsInUnscopedEnum();
 
 					if (c == '{')
 					{
 						OpenBrace(i);
 					}
-					else if (c == '}' && !m_Stack.empty())
+					else if (c == '}' && hasFrames)
 					{
 						CloseBrace(i);
 					}
@@ -1668,7 +1844,7 @@ namespace codeformat
 					{
 						ScanNamespaceBodyToken(i, c);
 					}
-					else if (IsInUnscopedEnum() && m_Tokens.m_Types[i] == TokenType::IDENTIFIER)
+					else if (isInUnscopedEnum && m_Tokens.m_Types[i] == TokenType::IDENTIFIER)
 					{
 						ScanEnumerator(i);
 					}
@@ -1693,13 +1869,22 @@ namespace codeformat
 			// Directly inside namespaces only (and inside at least one).
 			bool IsInNamespaceBody() const
 			{
-				return !m_Stack.empty() && m_OtherDepth == 0;
+				const bool hasFrames = !m_Stack.empty();
+
+				return hasFrames && m_OtherDepth == 0;
 			}
 
 			// Directly inside the braces of an unscoped enum that stands in namespaces only.
 			bool IsInUnscopedEnum() const
 			{
-				return !m_Stack.empty() && m_Stack.back().m_IsUnscopedEnum && m_OtherDepth == 1;
+				if (m_Stack.empty())
+				{
+					return false;
+				}
+
+				const bool isUnscopedEnum = m_Stack.back().m_IsUnscopedEnum;
+
+				return isUnscopedEnum && m_OtherDepth == 1;
 			}
 
 			// Where a name declared at the current position goes: the nearest anonymous namespace holds it, else a named one
@@ -1765,11 +1950,42 @@ namespace codeformat
 			// only (a nested one moves with it).
 			bool CanMove(const NamespaceFrame& frame, u32 outerKeyword, u32 close) const
 			{
-				return outerKeyword != INVALID_INDEX && !IsInsideAnonymousNamespace() && m_OtherDepth == 0 &&
-					frame.m_Keyword >= m_ScopeFirst && frame.m_Keyword < m_Count &&
-					OnlyIndentBefore(m_Source, m_Tokens.m_Offsets[frame.m_Keyword]) &&
-					IsFreeOfOutsideDirectives(m_Source, m_Tokens, outerKeyword, frame.m_Keyword, close) &&
-					!m_HasUsingDirective && !UsesAnyName(m_Source, m_Tokens, frame.m_Keyword, close, m_NamespaceNames);
+				if (outerKeyword == INVALID_INDEX)
+				{
+					return false;
+				}
+
+				if (m_OtherDepth != 0)
+				{
+					return false;
+				}
+
+				if (IsInsideAnonymousNamespace())
+				{
+					return false;
+				}
+
+				if (frame.m_Keyword < m_ScopeFirst || frame.m_Keyword >= m_Count)
+				{
+					return false;
+				}
+
+				if (!OnlyIndentBefore(m_Source, m_Tokens.m_Offsets[frame.m_Keyword]))
+				{
+					return false;
+				}
+
+				if (!IsFreeOfOutsideDirectives(m_Source, m_Tokens, outerKeyword, frame.m_Keyword, close))
+				{
+					return false;
+				}
+
+				if (m_HasUsingDirective)
+				{
+					return false;
+				}
+
+				return !UsesAnyName(m_Source, m_Tokens, frame.m_Keyword, close, m_NamespaceNames);
 			}
 
 			// Cuts the block (leading comment lines, the namespace up to its closing brace at `close`, a trailing comment and the
@@ -1858,10 +2074,14 @@ namespace codeformat
 				{
 					NoteUsing(i);
 				}
-				else if (m_Tokens.m_Types[i] == TokenType::IDENTIFIER &&
-						 LooksLikeDeclaredName(m_Source, m_Tokens, i, m_Statement))
+				else if (m_Tokens.m_Types[i] == TokenType::IDENTIFIER)
 				{
-					Declare(WordAt(m_Source, m_Tokens, i));
+					const bool isDeclaredName = LooksLikeDeclaredName(m_Source, m_Tokens, i, m_Statement);
+
+					if (isDeclaredName)
+					{
+						Declare(WordAt(m_Source, m_Tokens, i));
+					}
 				}
 			}
 
@@ -1914,6 +2134,7 @@ namespace codeformat
 				}
 
 				const char c = PunctuationAt(source, tokens, i);
+				const char previousPunctuation = c == '>' ? PunctuationAt(source, tokens, i - 1) : '\0';
 
 				if (c == '(' || c == '[' || c == '{')
 				{
@@ -1930,7 +2151,7 @@ namespace codeformat
 				{
 					++depth;
 				}
-				else if (c == '>' && PunctuationAt(source, tokens, i - 1) != '-')
+				else if (c == '>' && previousPunctuation != '-')
 				{
 					if (--depth == 0)
 					{
@@ -1971,8 +2192,9 @@ namespace codeformat
 		{
 			for (u32 i = first; i <= last; ++i)
 			{
-				if (IsCommentType(tokens.m_Types[i]) ||
-					tokens.m_Types[i] == TokenType::PREPROCESSOR)
+				const bool isComment = IsCommentType(tokens.m_Types[i]);
+
+				if (isComment || tokens.m_Types[i] == TokenType::PREPROCESSOR)
 				{
 					return true;
 				}
@@ -1986,9 +2208,16 @@ namespace codeformat
 		{
 			u32 first = name;
 
-			while (first >= 3 && PunctuationAt(source, tokens, first - 1) == ':' &&
-				   PunctuationAt(source, tokens, first - 2) == ':' && tokens.m_Types[first - 3] == TokenType::IDENTIFIER)
+			while (first >= 3)
 			{
+				const char colonBefore = PunctuationAt(source, tokens, first - 1);
+				const char colonBeforeThat = PunctuationAt(source, tokens, first - 2);
+
+				if (colonBefore != ':' || colonBeforeThat != ':' || tokens.m_Types[first - 3] != TokenType::IDENTIFIER)
+				{
+					break;
+				}
+
 				first -= 3;
 			}
 
@@ -1998,17 +2227,25 @@ namespace codeformat
 		// Is the token a plain `=` (not `==`, `<=`, `+=` ...)?
 		bool IsPlainAssign(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
-			if (PunctuationAt(source, tokens, i) != '=' || i == 0)
+			const char punctuation = PunctuationAt(source, tokens, i);
+
+			if (punctuation != '=' || i == 0)
 			{
 				return false;
 			}
 
 			const char before = PunctuationAt(source, tokens, i - 1);
-			const bool isCompound = before != '\0' &&
-				std::string_view("=!<>+-*/%&|^").find(before) != std::string_view::npos;
+			const bool isCompoundCharacter = std::string_view("=!<>+-*/%&|^").find(before) != std::string_view::npos;
+			const bool isCompound = before != '\0' && isCompoundCharacter;
 
-			return !isCompound &&
-				!(i + 1 < tokens.Count() && PunctuationAt(source, tokens, i + 1) == '=');
+			if (isCompound)
+			{
+				return false;
+			}
+
+			const char after = i + 1 < tokens.Count() ? PunctuationAt(source, tokens, i + 1) : '\0';
+
+			return after != '=';
 		}
 
 		// The top-level commas between `open` (`<`) and `close` (`>`): not inside brackets and not inside a nested argument list.
@@ -2026,6 +2263,7 @@ namespace codeformat
 			for (u32 i = open + 1; i < close; ++i)
 			{
 				const char c = PunctuationAt(source, tokens, i);
+				const char previousPunctuation = c == '>' ? PunctuationAt(source, tokens, i - 1) : '\0';
 
 				if (c == '(' || c == '[' || c == '{')
 				{
@@ -2036,7 +2274,7 @@ namespace codeformat
 				{
 					++angleDepth;
 				}
-				else if (c == '>' && angleDepth > 0 && PunctuationAt(source, tokens, i - 1) != '-')
+				else if (c == '>' && angleDepth > 0 && previousPunctuation != '-')
 				{
 					--angleDepth;
 				}
@@ -2090,7 +2328,9 @@ namespace codeformat
 				const u32 name = open - 1;
 				const std::string_view word = WordAt(m_Source, m_Tokens, name);
 
-				if (word.empty() || word == "template" || word == "operator" || word == "return" || word == "case" ||
+				const bool isEmptyWord = word.empty();
+
+				if (isEmptyWord || word == "template" || word == "operator" || word == "return" || word == "case" ||
 					m_Tokens.m_EndLines[name] != m_Tokens.m_Lines[open])
 				{
 					// not directly after a name on its line (also true once the pass has run: idempotent)
@@ -2108,8 +2348,14 @@ namespace codeformat
 				const bool isLastOnLine = m_Tokens.m_Lines[open + 1] > m_Tokens.m_EndLines[open];
 				list.m_Close = FindTemplateClose(m_Source, m_Tokens, m_Query, open);
 
-				if (list.m_Close == INVALID_INDEX || list.m_Close == open + 1 ||
-					HasCommentOrDirective(m_Tokens, open, list.m_Close))
+				if (list.m_Close == INVALID_INDEX || list.m_Close == open + 1)
+				{
+					return;
+				}
+
+				const bool hasCommentOrDirective = HasCommentOrDirective(m_Tokens, open, list.m_Close);
+
+				if (hasCommentOrDirective)
 				{
 					return;
 				}
@@ -2182,8 +2428,12 @@ namespace codeformat
 				const u32 open = list.m_Open;
 				const u32 close = list.m_Close;
 
-				if (m_Tokens.m_EndLines[close - 1] >= m_Tokens.m_Lines[close] ||
-					LineIndent(m_Source, m_Tokens.m_Offsets[open]) != LineIndent(m_Source, m_Tokens.m_Offsets[close]))
+				if (m_Tokens.m_EndLines[close - 1] >= m_Tokens.m_Lines[close])
+				{
+					return;
+				}
+
+				if (LineIndent(m_Source, m_Tokens.m_Offsets[open]) != LineIndent(m_Source, m_Tokens.m_Offsets[close]))
 				{
 					return;
 				}
@@ -2241,11 +2491,20 @@ namespace codeformat
 			{
 				const char beforeFirst = first > 0 ? PunctuationAt(m_Source, m_Tokens, first - 1) : ';';
 
-				return first == 0 || beforeFirst == ';' || beforeFirst == '{' || beforeFirst == '}' ||
-					(m_Tokens.m_Types[first - 1] == TokenType::IDENTIFIER &&
-						WordAt(m_Source, m_Tokens, first - 1) != "return"
-					) ||
-					IsPlainAssign(m_Source, m_Tokens, first - 1);
+				if (first == 0)
+				{
+					return true;
+				}
+
+				const bool isIdentifierBefore = m_Tokens.m_Types[first - 1] == TokenType::IDENTIFIER;
+				const bool isReturnBefore = WordAt(m_Source, m_Tokens, first - 1) == "return";
+
+				if (beforeFirst == ';' || beforeFirst == '{' || beforeFirst == '}' || (isIdentifierBefore && !isReturnBefore))
+				{
+					return true;
+				}
+
+				return IsPlainAssign(m_Source, m_Tokens, first - 1);
 			}
 
 			// Shape B: `=` ends its line, then `Name<args>;`.
@@ -2256,9 +2515,12 @@ namespace codeformat
 				const u32 open = list.m_Open;
 				const u32 close = list.m_Close;
 				const u32 first = list.m_First;
-				const bool isShapeB =
-					list.m_IsAfterAssign && close + 1 < m_Tokens.Count() && PunctuationAt(m_Source, m_Tokens, close + 1) == ';';
-				const bool isShapeC = IsQualifierSplit(list) && IsDeclarationStart(first);
+				const char punctuationAfterClose =
+					close + 1 < m_Tokens.Count() ? PunctuationAt(m_Source, m_Tokens, close + 1) : '\0';
+				const bool isShapeB = list.m_IsAfterAssign && punctuationAfterClose == ';';
+				const bool isQualifierSplit = IsQualifierSplit(list);
+				const bool isDeclarationStart = IsDeclarationStart(first);
+				const bool isShapeC = isQualifierSplit && isDeclarationStart;
 
 				if ((!isShapeB && !isShapeC) ||
 					m_Tokens.m_Lines[open] != m_Tokens.m_EndLines[close])
@@ -2266,7 +2528,7 @@ namespace codeformat
 					return;
 				}
 
-				const bool isAssigned = first > 0 && IsPlainAssign(m_Source, m_Tokens, first - 1);
+				const bool isAssigned = first > 0 ? IsPlainAssign(m_Source, m_Tokens, first - 1) : false;
 				const std::string base(LineIndent(m_Source, m_Tokens.m_Offsets[isAssigned ? first - 1 : first]));
 
 				const std::string bracketIndent = base + m_BracketIndentUnit;
@@ -2379,8 +2641,9 @@ namespace codeformat
 			std::vector<StatementFrame> frames;
 			u32 start = INVALID_INDEX;
 			u32 parenDepth = 0;
+			const u32 tokenCount = tokens.Count();
 
-			for (u32 i = 0; i < tokens.Count(); ++i)
+			for (u32 i = 0; i < tokenCount; ++i)
 			{
 				const TokenType kind = tokens.m_Types[i];
 
@@ -2401,6 +2664,7 @@ namespace codeformat
 				}
 
 				const char c = PunctuationAt(source, tokens, i);
+				const bool hasFrames = !frames.empty();
 
 				if (c == '(' || c == '[')
 				{
@@ -2416,21 +2680,27 @@ namespace codeformat
 					start = INVALID_INDEX;
 					parenDepth = 0;
 				}
-				else if (c == '}' && !frames.empty())
+				else if (c == '}' && hasFrames)
 				{
 					const StatementFrame frame = frames.back();
 					frames.pop_back();
 					parenDepth = frame.m_ParenDepth;
 					u32 next = i + 1;
 
-					while (next < tokens.Count() && IsCommentType(tokens.m_Types[next]))
+					while (next < tokenCount)
 					{
+						const bool isComment = IsCommentType(tokens.m_Types[next]);
+
+						if (!isComment)
+						{
+							break;
+						}
+
 						++next;
 					}
 
-					const bool continues =
-						next < tokens.Count() &&
-						ContinuesStatementAfterBrace(PunctuationAt(source, tokens, next));
+					const char punctuationAfter = next < tokenCount ? PunctuationAt(source, tokens, next) : '\0';
+					const bool continues = ContinuesStatementAfterBrace(punctuationAfter);
 
 					start = continues ? frame.m_Start : INVALID_INDEX;
 				}
@@ -2440,12 +2710,23 @@ namespace codeformat
 
 					start = INVALID_INDEX;
 				}
-				else if (c == ':' && parenDepth == 0 && i > 0 && PunctuationAt(source, tokens, i - 1) != ':' &&
-						 (i + 1 >= tokens.Count() || PunctuationAt(source, tokens, i + 1) != ':') &&
-						 IsLabelStart(source, tokens, start, i))
+				else if (c == ':' && parenDepth == 0 && i > 0)
 				{
-					// `case 1:`, `default:`, `public:`, `label:` end before the next statement
-					start = INVALID_INDEX;
+					const char punctuationBefore = PunctuationAt(source, tokens, i - 1);
+					const char punctuationNext = i + 1 < tokenCount ? PunctuationAt(source, tokens, i + 1) : '\0';
+
+					if (punctuationBefore == ':' || punctuationNext == ':')
+					{
+						continue;
+					}
+
+					const bool isLabelStart = IsLabelStart(source, tokens, start, i);
+
+					if (isLabelStart)
+					{
+						// `case 1:`, `default:`, `public:`, `label:` end before the next statement
+						start = INVALID_INDEX;
+					}
 				}
 			}
 
@@ -2487,57 +2768,23 @@ namespace codeformat
 
 			return false;
 		}
-	} // namespace
 
-	// A statement that spans lines and ends in `);`, `};` or `}();` (a wrapped call, a lambda definition, a multi-line
-	// initializer) gets a blank line after it when another statement follows in the same block. A blank line that is
-	// already there stays, none is ever removed, none is added before `}`. Declarations in a class or
-	// namespace, and type definitions, are not statements in this sense.
-	void
-	BlankLineGroupsPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
-	{
-		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
-
-		for (const StatementSpan& span : CollectStatements(source, tokens))
+		// The first token at or after `next` that is not a comment glued to what follows it: a comment followed by a blank line
+		// is not attached to the next statement, so the walk stops there.
+		u32 SkipAttachedComments(const TokenTable& tokens, u32 next)
 		{
-			if (span.m_Semicolon < scope.first || span.m_Semicolon >= count || span.m_Open == INVALID_INDEX ||
-				IsRecordOrNamespaceBody(source, tokens, span.m_Open) || span.m_Semicolon == span.m_First)
-			{
-				continue;
-			}
-
-			const char lastBeforeSemicolon = PunctuationAt(source, tokens, span.m_Semicolon - 1);
-
-			if ((lastBeforeSemicolon != ')' && lastBeforeSemicolon != '}') ||
-				IsTypeDefinitionWord(WordAt(source, tokens, span.m_First)) ||
-				tokens.m_Lines[span.m_First] == tokens.m_EndLines[span.m_Semicolon])
-			{
-				continue;
-			}
-
-			// Trailing comments on the line of the `;` belong to the statement.
-			u32 lastOnLine = span.m_Semicolon;
-			u32 next = lastOnLine + 1;
-
-			while (next < tokens.Count() && IsCommentType(tokens.m_Types[next]) &&
-				   tokens.m_Lines[next] == tokens.m_EndLines[lastOnLine])
-			{
-				lastOnLine = next;
-				++next;
-			}
-
-			if (next >= tokens.Count() || tokens.m_Lines[next] <= tokens.m_EndLines[lastOnLine] ||
-				tokens.m_Lines[next] - tokens.m_EndLines[lastOnLine] >= 2)
-			{
-				// end of file, another statement on the same line, or a blank line is already there
-				continue;
-			}
-
-			// Comment lines glued to the next statement stay with it; the blank line goes above them.
+			const u32 tokenCount = tokens.Count();
 			u32 following = next;
 
-			while (following + 1 < tokens.Count() && IsCommentType(tokens.m_Types[following]))
+			while (following + 1 < tokenCount)
 			{
+				const bool isFollowingComment = IsCommentType(tokens.m_Types[following]);
+
+				if (!isFollowingComment)
+				{
+					break;
+				}
+
 				if (tokens.m_Lines[following + 1] - tokens.m_EndLines[following] >= 2)
 				{
 					// a blank line after the comment: the comment is not attached to what follows
@@ -2547,8 +2794,75 @@ namespace codeformat
 				++following;
 			}
 
-			if (IsCommentType(tokens.m_Types[following]) ||
-				tokens.m_Types[following] == TokenType::PREPROCESSOR)
+			return following;
+		}
+	} // namespace
+
+	// A statement that spans lines and ends in `);`, `};` or `}();` (a wrapped call, a lambda definition, a multi-line
+	// initializer) gets a blank line after it when another statement follows in the same block. A blank line that is
+	// already there stays, none is ever removed, none is added before `}`. Declarations in a class or
+	// namespace, and type definitions, are not statements in this sense.
+	void
+	BlankLineGroupsPass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
+	{
+		const u32 tokenCount = tokens.Count();
+		const u32 count = scope.last == INVALID_INDEX ? tokenCount : scope.last;
+
+		for (const StatementSpan& span : CollectStatements(source, tokens))
+		{
+			if (span.m_Semicolon < scope.first || span.m_Semicolon >= count || span.m_Open == INVALID_INDEX)
+			{
+				continue;
+			}
+
+			if (IsRecordOrNamespaceBody(source, tokens, span.m_Open))
+			{
+				continue;
+			}
+
+			if (span.m_Semicolon == span.m_First)
+			{
+				continue;
+			}
+
+			const char lastBeforeSemicolon = PunctuationAt(source, tokens, span.m_Semicolon - 1);
+			const bool isTypeDefinition = IsTypeDefinitionWord(WordAt(source, tokens, span.m_First));
+
+			if ((lastBeforeSemicolon != ')' && lastBeforeSemicolon != '}') || isTypeDefinition ||
+				tokens.m_Lines[span.m_First] == tokens.m_EndLines[span.m_Semicolon])
+			{
+				continue;
+			}
+
+			// Trailing comments on the line of the `;` belong to the statement.
+			u32 lastOnLine = span.m_Semicolon;
+			u32 next = lastOnLine + 1;
+
+			while (next < tokenCount)
+			{
+				const bool isTrailingComment = IsCommentType(tokens.m_Types[next]);
+
+				if (!isTrailingComment || tokens.m_Lines[next] != tokens.m_EndLines[lastOnLine])
+				{
+					break;
+				}
+
+				lastOnLine = next;
+				++next;
+			}
+
+			if (next >= tokenCount || tokens.m_Lines[next] <= tokens.m_EndLines[lastOnLine] ||
+				tokens.m_Lines[next] - tokens.m_EndLines[lastOnLine] >= 2)
+			{
+				// end of file, another statement on the same line, or a blank line is already there
+				continue;
+			}
+
+			// Comment lines glued to the next statement stay with it; the blank line goes above them.
+			const u32 following = SkipAttachedComments(tokens, next);
+			const bool isCommentFollowing = IsCommentType(tokens.m_Types[following]);
+
+			if (isCommentFollowing || tokens.m_Types[following] == TokenType::PREPROCESSOR)
 			{
 				continue;
 			}
@@ -2566,13 +2880,14 @@ namespace codeformat
 			}
 
 			std::size_t at = EndOf(tokens, lastOnLine);
+			const std::size_t textSize = source.m_Text.size();
 
-			while (at < source.m_Text.size() && source.m_Text[at] != '\n')
+			while (at < textSize && source.m_Text[at] != '\n')
 			{
 				++at;
 			}
 
-			if (at >= source.m_Text.size())
+			if (at >= textSize)
 			{
 				continue;
 			}
@@ -2592,7 +2907,9 @@ namespace codeformat
 		{
 			const unsigned char before = static_cast<unsigned char>(line[start - 1]);
 
-			if (!std::isalnum(before) && before != '_' && before != '.' && before != '\'')
+			const bool isAlphanumeric = std::isalnum(before) != 0;
+
+			if (!isAlphanumeric && before != '_' && before != '.' && before != '\'')
 			{
 				break;
 			}
@@ -2605,7 +2922,12 @@ namespace codeformat
 			++start;
 		}
 
-		return start < at && std::isdigit(static_cast<unsigned char>(line[start])) != 0;
+		if (start >= at)
+		{
+			return false;
+		}
+
+		return std::isdigit(static_cast<unsigned char>(line[start])) != 0;
 	}
 
 	// The closing `quote` of a literal on `line`, searched from `from`; npos when the line ends first. The `\` at `lastText` of
@@ -2772,6 +3094,7 @@ namespace codeformat
 			{
 				const char c = text[k];
 				const char next = k + 1 < text.size() ? text[k + 1] : '\0';
+				const bool isDigitSeparator = c == '\'' ? IsDigitSeparator(text, k) : false;
 				bool keepScanning = true;
 
 				if (state.m_OpenQuote != '\0')
@@ -2801,7 +3124,7 @@ namespace codeformat
 				{
 					keepScanning = StartRawString(state, text, k);
 				}
-				else if (c == '\'' && IsDigitSeparator(text, k))
+				else if (c == '\'' && isDigitSeparator)
 				{
 					// `1'000`: part of a number, not a character literal
 				}
@@ -2843,8 +3166,9 @@ namespace codeformat
 			scanLine.m_Text = text.substr(at, lineEnd - at);
 			const std::string_view line = scanLine.m_Text;
 			const std::size_t firstText = line.find_first_not_of(" \t\r");
+			const bool isInRawString = !state.m_RawEnd.empty();
 			const bool startsInComment =
-				state.m_InBlockComment || !state.m_RawEnd.empty() || state.m_InLineComment || state.m_OpenQuote != '\0';
+				state.m_InBlockComment || isInRawString || state.m_InLineComment || state.m_OpenQuote != '\0';
 
 			const bool startsInside = startsInComment || state.m_InDirective;
 			// A `#` inside a comment or a literal is not a directive.
@@ -2862,9 +3186,12 @@ namespace codeformat
 			// `// text \` continues the comment on the next line
 			state.m_InLineComment = hasLineComment && scanLine.m_EndsInBackslash;
 			// A line starting with `*` counts: inside a block comment `startsInside` already excludes it, outside it is a dereference.
+			const std::string_view lineStartText =
+				firstText != std::string_view::npos ? line.substr(firstText, 2) : std::string_view();
+
 			const bool isNotCode = startsInside ||
 				(firstText != std::string_view::npos &&
-				 (line[firstText] == '#' || line.substr(firstText, 2) == "//" || line.substr(firstText, 2) == "/*"));
+				 (line[firstText] == '#' || lineStartText == "//" || lineStartText == "/*"));
 
 			if (firstText != std::string_view::npos && firstText > 0 && !isNotCode)
 			{
@@ -2885,7 +3212,12 @@ namespace codeformat
 		// A line that ends in one of these continues the expression on the next line (an operator at the end of the line).
 		bool IsContinuationOperator(char c)
 		{
-			return c != '\0' && std::string_view("+-*/%&|^?:").find(c) != std::string_view::npos;
+			if (c == '\0')
+			{
+				return false;
+			}
+
+			return std::string_view("+-*/%&|^?:").find(c) != std::string_view::npos;
 		}
 
 		// The first plain `=` of the statement at bracket depth 0 (not `==`, `<=`, `+=`, `operator=`), or INVALID_INDEX.
@@ -2910,9 +3242,8 @@ namespace codeformat
 					const char before = PunctuationAt(source, tokens, i - 1);
 					const char after = PunctuationAt(source, tokens, i + 1);
 					const bool isOperatorName = WordAt(source, tokens, i - 1) == "operator";
-					const bool isCompound =
-						before != '\0' &&
-						std::string_view("=!<>+-*/%&|^").find(before) != std::string_view::npos;
+					const bool isCompoundCharacter = std::string_view("=!<>+-*/%&|^").find(before) != std::string_view::npos;
+					const bool isCompound = before != '\0' && isCompoundCharacter;
 
 					if (!isOperatorName && !isCompound && after != '=')
 					{
@@ -2938,6 +3269,7 @@ namespace codeformat
 				}
 
 				const char c = PunctuationAt(source, tokens, i);
+				const bool isContinuationOperator = IsContinuationOperator(c);
 
 				if (c == '(' || c == '[' || c == '{')
 				{
@@ -2947,10 +3279,12 @@ namespace codeformat
 				{
 					depth = depth > 0 ? depth - 1 : 0;
 				}
-				else if (depth == 0 && IsContinuationOperator(c) && tokens.m_Lines[i + 1] > tokens.m_EndLines[i] &&
-						 PunctuationAt(source, tokens, i + 1) != '{')
+				else if (depth == 0 && isContinuationOperator && tokens.m_Lines[i + 1] > tokens.m_EndLines[i])
 				{
-					return true;
+					if (PunctuationAt(source, tokens, i + 1) != '{')
+					{
+						return true;
+					}
 				}
 			}
 
@@ -2969,8 +3303,9 @@ namespace codeformat
 
 		for (const StatementSpan& span : CollectStatements(source, tokens))
 		{
-			if (span.m_Semicolon < scope.first || span.m_Semicolon >= count ||
-				WordAt(source, tokens, span.m_First) == "template")
+			const std::string_view firstWord = WordAt(source, tokens, span.m_First);
+
+			if (span.m_Semicolon < scope.first || span.m_Semicolon >= count || firstWord == "template")
 			{
 				continue;
 			}
@@ -2984,12 +3319,16 @@ namespace codeformat
 
 			const u32 rhs = assign + 1;
 
-			if (IsCommentType(tokens.m_Types[rhs]) ||
-				tokens.m_Lines[rhs] > tokens.m_EndLines[assign] ||
-				!IsWrappedRightHandSide(source, tokens, rhs, span.m_Semicolon))
+			const bool isComment = IsCommentType(tokens.m_Types[rhs]);
+
+			if (isComment || tokens.m_Lines[rhs] > tokens.m_EndLines[assign])
 			{
-				// already on the next line (idempotent), or the right-hand side does not wrap
-				continue;
+				continue; // already on the next line (idempotent)
+			}
+
+			if (!IsWrappedRightHandSide(source, tokens, rhs, span.m_Semicolon))
+			{
+				continue; // the right-hand side does not wrap
 			}
 
 			text.assign(source.m_LineEnding);
@@ -3013,7 +3352,12 @@ namespace codeformat
 			const u32 open = isOpen ? brace : query.FindPartnerBracket(brace);
 			const u32 close = isOpen ? query.FindPartnerBracket(brace) : brace;
 
-			if (open == INVALID_INDEX || close == INVALID_INDEX || query.GetBraceType(open) != StructureTable::BRACE_LIST)
+			if (open == INVALID_INDEX || close == INVALID_INDEX)
+			{
+				return false;
+			}
+
+			if (query.GetBraceType(open) != StructureTable::BRACE_LIST)
 			{
 				return false;
 			}
@@ -3023,7 +3367,9 @@ namespace codeformat
 				const char c = PunctuationAt(source, tokens, i);
 				const char before = PunctuationAt(source, tokens, i - 1);
 
-				if (c == '{' || IsCommentType(tokens.m_Types[i]) || (c == '.' && (before == '{' || before == ',')))
+				const bool isComment = IsCommentType(tokens.m_Types[i]);
+
+				if (c == '{' || isComment || (c == '.' && (before == '{' || before == ',')))
 				{
 					return false;
 				}
@@ -3037,7 +3383,15 @@ namespace codeformat
 		{
 			const std::string_view word = WordAt(source, tokens, i);
 
-			if (word.size() < 2 || i + 1 >= tokens.Count() || PunctuationAt(source, tokens, i + 1) != '(')
+			const std::size_t wordLength = word.size();
+			const u32 tokenCount = tokens.Count();
+
+			if (wordLength < 2 || i + 1 >= tokenCount)
+			{
+				return false;
+			}
+
+			if (PunctuationAt(source, tokens, i + 1) != '(')
 			{
 				return false;
 			}
@@ -3099,8 +3453,9 @@ namespace codeformat
 		u32 FindTrailingComment(const TokenTable& tokens, const StatementSpan& span, u32 scopeFirst, u32 scopeEnd)
 		{
 			const u32 comment = span.m_Semicolon + 1;
+			const u32 tokenCount = tokens.Count();
 
-			if (span.m_Semicolon < scopeFirst || span.m_Semicolon >= scopeEnd || comment >= tokens.Count() ||
+			if (span.m_Semicolon < scopeFirst || span.m_Semicolon >= scopeEnd || comment >= tokenCount ||
 				tokens.m_Types[comment] != TokenType::LINE_COMMENT ||
 				tokens.m_Lines[comment] != tokens.m_EndLines[span.m_Semicolon])
 			{
@@ -3227,9 +3582,15 @@ namespace codeformat
 		{
 			std::string_view commentText = source.m_Text.substr(tokens.m_Offsets[comment], tokens.m_Lengths[comment]);
 
-			while (!commentText.empty() &&
-				   (commentText.back() == ' ' || commentText.back() == '\t' || commentText.back() == '\r'))
+			while (!commentText.empty())
 			{
+				const char last = commentText.back();
+
+				if (last != ' ' && last != '\t' && last != '\r')
+				{
+					break;
+				}
+
 				commentText.remove_suffix(1);
 			}
 

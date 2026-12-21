@@ -89,6 +89,9 @@ namespace metagen
 
 			for (const TableValue& entry : record.m_Entries)
 			{
+				const bool isList = entry.m_Type == MetaValueType::LIST;
+				const bool hasTypeAndMember = entry.m_Items.size() >= 2;
+
 				if (entry.m_Key == "header" && entry.m_Type == MetaValueType::STRING)
 				{
 					schema.m_Header = entry.m_Text;
@@ -97,7 +100,7 @@ namespace metagen
 				{
 					schema.m_Row = entry.m_Text;
 				}
-				else if (entry.m_Type == MetaValueType::LIST && entry.m_Items.size() >= 2)
+				else if (isList && hasTypeAndMember)
 				{
 					SchemaField field;
 					field.m_Key = entry.m_Key;
@@ -269,7 +272,11 @@ namespace metagen
 
 		bool IsIdentifier(const std::string& text)
 		{
-			if (text.empty() || (text[0] >= '0' && text[0] <= '9'))
+			const bool isEmpty = text.empty();
+			const char firstCharacter = isEmpty ? '\0' : text[0];
+			const bool isDigitFirst = firstCharacter >= '0' && firstCharacter <= '9';
+
+			if (isEmpty || isDigitFirst)
 			{
 				return false;
 			}
@@ -285,6 +292,19 @@ namespace metagen
 			}
 
 			return true;
+		}
+
+		// "attr.<name>": a default that names an attribute of the node.
+		bool IsAttributeReference(const std::string& text)
+		{
+			const bool hasPrefix = text.rfind("attr.", 0) == 0;
+
+			if (!hasPrefix)
+			{
+				return false;
+			}
+
+			return IsIdentifier(text.substr(5));
 		}
 
 		std::string Upper(std::string text)
@@ -312,7 +332,18 @@ namespace metagen
 			name = value.m_Text.substr(0, dot);
 			immediate = dot == std::string::npos ? "0" : value.m_Text.substr(dot + 1);
 
-			return IsIdentifier(name) && !immediate.empty() && immediate.find_first_not_of("0123456789") == std::string::npos;
+			const bool isNameValid = IsIdentifier(name);
+
+			const bool isImmediateEmpty = immediate.empty();
+
+			if (!isNameValid || isImmediateEmpty)
+			{
+				return false;
+			}
+
+			const size_t firstNonDigit = immediate.find_first_not_of("0123456789");
+
+			return firstNonDigit == std::string::npos;
 		}
 
 		// Why `value` does not fit `field`, or "".
@@ -331,9 +362,14 @@ namespace metagen
 
 			if (type == "enum")
 			{
-				return value.m_Type == MetaValueType::WORD && IsIdentifier(value.m_Text)
-					? ""
-					: "needs one name";
+				if (value.m_Type != MetaValueType::WORD)
+				{
+					return "needs one name";
+				}
+
+				const bool isNameValid = IsIdentifier(value.m_Text);
+
+				return isNameValid ? "" : "needs one name";
 			}
 
 			if (type == "op")
@@ -348,28 +384,39 @@ namespace metagen
 
 			for (const TableValue& item : value.m_Items)
 			{
-				if (type == "ops" && !SplitOpWord(item, name, immediate))
+				if (type == "ops")
 				{
-					return "items need `name` or `name.N`";
+					const bool isOpWord = SplitOpWord(item, name, immediate);
+
+					if (!isOpWord)
+					{
+						return "items need `name` or `name.N`";
+					}
 				}
 
-				if (type == "names" &&
-					(item.m_Key.empty() || item.m_Type == MetaValueType::LIST || item.m_Type == MetaValueType::OBJECT))
+				const bool hasNoKey = item.m_Key.empty();
+				const bool isNestedValue = item.m_Type == MetaValueType::LIST || item.m_Type == MetaValueType::OBJECT;
+
+				if (type == "names" && (hasNoKey || isNestedValue))
 				{
 					return "items need `name: word`";
 				}
 
 				if (type == "sockets")
 				{
-					if (item.m_Key.empty() || item.m_Type != MetaValueType::WORD || !IsIdentifier(item.m_Text))
+					const bool isNameValid = IsIdentifier(item.m_Text);
+
+					if (hasNoKey || item.m_Type != MetaValueType::WORD || !isNameValid)
 					{
 						return "items need `name: type`";
 					}
 
 					const std::string& defaultText = item.m_Default;
-					const bool isAttribute = defaultText.rfind("attr.", 0) == 0 && IsIdentifier(defaultText.substr(5));
+					const bool isAttribute = IsAttributeReference(defaultText);
+					const bool hasDefault = !defaultText.empty();
+					const bool isNumber = IsNumber(defaultText);
 
-					if (!defaultText.empty() && !isAttribute && !IsNumber(defaultText))
+					if (hasDefault && !isAttribute && !isNumber)
 					{
 						return "bad default '" + defaultText + "' (a number or attr.<name>)";
 					}

@@ -21,7 +21,9 @@ namespace ui
 			.m_IsShiftDown = io.KeyShift,
 		};
 
-		if (io.KeyShift && ImGui::IsMouseDown(ImGuiMouseButton_Left) && !io.WantTextInput)
+		const bool isLeftMouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+
+		if (io.KeyShift && isLeftMouseDown && !io.WantTextInput)
 		{
 			const f32 factor = ValueDragSpeedFactor(io.KeyShift);
 			io.KeyShift = false;

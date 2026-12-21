@@ -14,6 +14,7 @@
 // Rows move only inside FlushStructure (Update and every row reader call it): CreateNode appends, SetParent edits the parent
 // column, DestroyNode marks the subtree; the next flush counting-sorts the rows by depth. Handles stay valid across a flush,
 // row numbers do not.
+// The supported renderer link is ModelScene.h ExportInstanceWorlds; the editor compares m_TransformVersion before exporting.
 
 #pragma once
 
@@ -37,7 +38,7 @@ namespace scene
 {
 	// ------------------------------------------------------------------------------------------------ named values
 	inline constexpr u32 NO_ROW = 0xffffffffu; // no parent, no row
-	inline constexpr u32 NO_LINK = 0xffffffffu; // no model instance, no source node, no render row
+	inline constexpr u32 NO_LINK = 0xffffffffu; // no model instance, no source node
 	// deepest level + 1; one ParallelFor per level, so a deeper tree would only add serial work
 	inline constexpr u32 MAX_HIERARCHY_DEPTH = 4096;
 	inline constexpr u32 PROPAGATE_ROWS_PER_JOB = 2048; // rows per ParallelFor chunk of propagation
@@ -88,9 +89,6 @@ namespace scene
 		std::vector<core::Affine> m_Worlds; // object to world, written by propagation
 		std::vector<u32> m_Slots; // row -> handle slot
 		std::vector<u32> m_Depths; // 0 for roots
-		// row in the renderer's InstanceTable, NO_LINK before extraction
-		std::vector<u32> m_RenderRows;
-		std::vector<u32> m_RenderLinks; // model-instance link represented by each render row
 		std::vector<u8> m_LocalDirty; // 1 = recompute this row's world matrix
 		// 1 = the world matrix or visibility changed in the last propagation
 		std::vector<u8> m_WorldChanged;
@@ -102,12 +100,6 @@ namespace scene
 		std::vector<u32> m_SlotRows; // handle slot -> row, NO_ROW for a free slot
 		std::vector<u32> m_SlotGenerations;
 		std::vector<u32> m_FreeSlots;
-		// InstanceTable rows of destroyed nodes, released by the next extraction
-		std::vector<u32> m_RemovedRenderRows;
-		// Scratch of ExtractToInstances (ModelScene.cpp): the moved InstanceTable rows and their matrices, in step, for one
-		// render::SetTransforms call. Empty between calls; the capacity is kept.
-		std::vector<u32> m_MovedRenderRows;
-		std::vector<core::Affine> m_MovedWorlds;
 		// Scratch of FlushStructure and SetParent: one output buffer per column element type, so a flush moves every column
 		// without allocating once the buffers have grown. Their content is meaningless between calls; the capacity is kept.
 		// m_ScratchRows also holds the walk-up chain and the per-level cursors of a flush before it holds column data.
@@ -173,7 +165,7 @@ namespace scene
 	void DestroyNode(SceneTables& scene, NodeHandle node);
 
 	// DestroyNode for each of `nodes` in turn (stale, repeated and nested ones allowed), with the same order of freed
-	// handle slots and render rows, but with one flush and one pass over the rows instead of one per node.
+	// handle slots, but with one flush and one pass over the rows instead of one per node.
 	void DestroyNodes(SceneTables& scene, std::span<const NodeHandle> nodes);
 
 	// Removes dead rows, orders rows by depth, rebuilds the level table and the handle map. Cheap when nothing changed.

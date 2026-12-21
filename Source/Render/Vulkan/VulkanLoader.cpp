@@ -30,6 +30,71 @@ namespace
 	};
 
 	LoaderState g_Loader;
+
+	// Opens the driver library: the named one directly, or SDL's own.
+	bool OpenLibrary(bool direct)
+	{
+		if (!direct)
+		{
+			return SDL_Vulkan_LoadLibrary(nullptr);
+		}
+
+		g_Loader.m_Library = SDL_LoadObject(g_Loader.m_DirectDriver.c_str());
+
+		return g_Loader.m_Library != nullptr;
+	}
+
+	void CloseLibrary(bool direct)
+	{
+		if (direct)
+		{
+			SDL_UnloadObject(g_Loader.m_Library);
+		}
+		else
+		{
+			SDL_Vulkan_UnloadLibrary();
+		}
+
+		g_Loader.m_Library = nullptr;
+	}
+
+	// The first user opens the library and initialises volk; false leaves everything closed.
+	bool InitializeFirstUser()
+	{
+		const bool direct = !g_Loader.m_DirectDriver.empty();
+
+		if (!OpenLibrary(direct))
+		{
+			return false;
+		}
+
+		g_Loader.m_UsesDirectDriver = direct;
+		// The plain entry point: SwiftShader refuses Vulkan above 1.0 through vk_icd* without the loader's version handshake.
+		SDL_FunctionPointer getInstanceProcAddrSymbol =
+			direct ? SDL_LoadFunction(g_Loader.m_Library, "vkGetInstanceProcAddr") : SDL_Vulkan_GetVkGetInstanceProcAddr();
+
+		const PFN_vkGetInstanceProcAddr getInstanceProcAddr =
+			reinterpret_cast<PFN_vkGetInstanceProcAddr>(getInstanceProcAddrSymbol);
+
+		if (getInstanceProcAddr == nullptr)
+		{
+			CloseLibrary(direct);
+
+			return false;
+		}
+
+		volkInitializeCustom(getInstanceProcAddr);
+
+		if (vkCreateInstance == nullptr)
+		{
+			volkFinalize();
+			CloseLibrary(direct);
+
+			return false;
+		}
+
+		return true;
+	}
 } // namespace
 
 namespace render
@@ -48,68 +113,18 @@ namespace render
 
 		bool LoadGlobalFunctions()
 		{
-			if (g_Loader.m_UserCount == 0)
+			if (g_Loader.m_UserCount != 0)
 			{
-				const bool direct = !g_Loader.m_DirectDriver.empty();
+				++g_Loader.m_UserCount;
 
-				if (direct)
-				{
-					g_Loader.m_Library = SDL_LoadObject(g_Loader.m_DirectDriver.c_str());
+				return true;
+			}
 
-					if (g_Loader.m_Library == nullptr)
-					{
-						return false;
-					}
-				}
-				else if (!SDL_Vulkan_LoadLibrary(nullptr))
-				{
-					return false;
-				}
+			const bool isInitialized = InitializeFirstUser();
 
-				g_Loader.m_UsesDirectDriver = direct;
-				// The plain entry point: SwiftShader refuses Vulkan above 1.0 through vk_icd* without the loader's version handshake.
-				SDL_FunctionPointer getInstanceProcAddrSymbol = direct
-					? SDL_LoadFunction(g_Loader.m_Library, "vkGetInstanceProcAddr")
-					: SDL_Vulkan_GetVkGetInstanceProcAddr();
-
-				const PFN_vkGetInstanceProcAddr getInstanceProcAddr =
-					reinterpret_cast<PFN_vkGetInstanceProcAddr>(getInstanceProcAddrSymbol);
-
-				if (getInstanceProcAddr == nullptr)
-				{
-					if (direct)
-					{
-						SDL_UnloadObject(g_Loader.m_Library);
-					}
-					else
-					{
-						SDL_Vulkan_UnloadLibrary();
-					}
-
-					g_Loader.m_Library = nullptr;
-
-					return false;
-				}
-
-				volkInitializeCustom(getInstanceProcAddr);
-
-				if (vkCreateInstance == nullptr)
-				{
-					volkFinalize();
-
-					if (direct)
-					{
-						SDL_UnloadObject(g_Loader.m_Library);
-					}
-					else
-					{
-						SDL_Vulkan_UnloadLibrary();
-					}
-
-					g_Loader.m_Library = nullptr;
-
-					return false;
-				}
+			if (!isInitialized)
+			{
+				return false;
 			}
 
 			++g_Loader.m_UserCount;

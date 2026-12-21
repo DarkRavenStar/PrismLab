@@ -15,7 +15,7 @@ How metagen works: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Usage: [README.md](README
 
 ## Measured 2026-12-18
 
-Release build of `metagen_bench` at commit `9c78b8a6`, MSVC 14.40.33807, on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
+Release build of `metagen_bench` (MSVC 19.40.33821) on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
 The `metagen_bench --scaling` run used 2000 synthetic headers (7031.0 KB); timings depend on the machine and file system.
 The benchmark implementation is in [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 
@@ -78,7 +78,7 @@ In-process times of `metagen::Run` (the whole pipeline: cache, stat, read, parse
 | Input set | Files | Size | Cold | Warm (median of 20) | Touched (stat miss, hash hit) | Parse + emit per file |
 |---|---|---|---|---|---|---|
 | Repository at that date (an earlier folder layout, so the file count is not today's): every `.h`/`.hpp`/`.meta` in the engine and source folders, metagen's golden inputs | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
-| Synthetic, 10 tagged structs x 9 fields per header | 100 | 344 KB | 36.0 ms | 4.2 ms | 6.0 ms | 0.062 ms median, 0.064 ms worst |
+| Synthetic, 10 tagged structs per header (9 fields each in the generator of the time, 8 today) | 100 | 344 KB | 36.0 ms | 4.2 ms | 6.0 ms | 0.062 ms median, 0.064 ms worst |
 | Synthetic, same headers | 1000 | 3.45 MB | 348 ms | 38.3 ms | 46.8 ms | 0.062 ms median, 0.102 ms worst |
 
 Process wall time (Python `subprocess`, 20 runs):
@@ -116,7 +116,7 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
 Machine: Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, Samsung 990 PRO 2 TB NVMe, Windows 11 Home 10.0.26200, NTFS, Microsoft Defender on.
 Build: MSVC 19.40, Release.
 Nothing else ran on the machine during the runs.
-Corpus: synthetic headers from `metagen_bench`, each with 10 tagged structs × 9 fields (3.4 KB per header).
+Corpus: synthetic headers from `metagen_bench`, each with 10 tagged structs (3.4 KB per header with the generator of the time, 9 fields per struct; 3.5 KB with the 8 fields it writes today).
 
 Commands (PowerShell, from `Tools\Metagen`, after a Release build of the `msvc` preset):
 

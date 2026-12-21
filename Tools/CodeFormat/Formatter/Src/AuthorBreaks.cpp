@@ -66,9 +66,9 @@ namespace codeformat
 			}
 
 			std::size_t end = begin;
+			const std::size_t textSize = source.m_Text.size();
 
-			while (end < source.m_Text.size() &&
-				(source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
+			while (end < textSize && (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
 			{
 				++end;
 			}
@@ -95,8 +95,9 @@ namespace codeformat
 		{
 			for (u32 i = begin; i < end; ++i)
 			{
-				if (IsCommentType(tokens.m_Types[i]) ||
-					tokens.m_Types[i] == TokenType::PREPROCESSOR)
+				const bool isComment = IsCommentType(tokens.m_Types[i]);
+
+				if (isComment || tokens.m_Types[i] == TokenType::PREPROCESSOR)
 				{
 					return true;
 				}
@@ -172,7 +173,12 @@ namespace codeformat
 
 			bool EndsLine(u32 i) const
 			{
-				return i + 1 >= m_Tokens.Count() || m_Tokens.m_Lines[i + 1] > m_Tokens.m_EndLines[i];
+				if (i + 1 >= m_Tokens.Count())
+				{
+					return true;
+				}
+
+				return m_Tokens.m_Lines[i + 1] > m_Tokens.m_EndLines[i];
 			}
 
 			// Splits the tokens [begin, end) of one bracket level into segments at `;`, `,` and `{`...`}`; nested bracket
@@ -238,19 +244,39 @@ namespace codeformat
 						continue;
 					}
 
-					if (c == '\0' || OPERATOR_CHARACTERS.find(c) == std::string_view::npos)
+					const bool isOperatorCharacter = OPERATOR_CHARACTERS.find(c) != std::string_view::npos;
+
+					if (c == '\0' || !isOperatorCharacter)
 					{
 						continue;
 					}
 
 					OperatorToken token{ i, i, std::string(1, c) };
 
-					while (token.m_Last + 1 < end && Punct(token.m_Last + 1) != '\0' &&
-						   OPERATOR_CHARACTERS.find(Punct(token.m_Last + 1)) != std::string_view::npos &&
-						   m_Tokens.m_Offsets[token.m_Last + 1] == EndOf(m_Tokens, token.m_Last))
+					for (;;)
 					{
-						++token.m_Last;
-						token.m_Text += Punct(token.m_Last);
+						const u32 next = token.m_Last + 1;
+
+						if (next >= end)
+						{
+							break;
+						}
+
+						const char nextPunct = Punct(next);
+						const bool isNextOperator = OPERATOR_CHARACTERS.find(nextPunct) != std::string_view::npos;
+
+						if (nextPunct == '\0' || !isNextOperator)
+						{
+							break;
+						}
+
+						if (m_Tokens.m_Offsets[next] != EndOf(m_Tokens, token.m_Last))
+						{
+							break;
+						}
+
+						token.m_Last = next;
+						token.m_Text += nextPunct;
 					}
 
 					i = token.m_Last;
@@ -282,8 +308,9 @@ namespace codeformat
 			{
 				u32 first = begin;
 
-				if (TextOf(m_Source, m_Tokens, begin) == "return" ||
-					TextOf(m_Source, m_Tokens, begin) == "co_return")
+				const std::string_view firstWord = TextOf(m_Source, m_Tokens, begin);
+
+				if (firstWord == "return" || firstWord == "co_return")
 				{
 					first = begin + 1;
 				}
@@ -301,7 +328,14 @@ namespace codeformat
 
 			void ProcessSegment(u32 begin, u32 end)
 			{
-				if (end <= begin + 2 || HasCommentOrDirective(m_Tokens, begin, end))
+				if (end <= begin + 2)
+				{
+					return;
+				}
+
+				const bool hasCommentOrDirective = HasCommentOrDirective(m_Tokens, begin, end);
+
+				if (hasCommentOrDirective)
 				{
 					return;
 				}
@@ -353,8 +387,14 @@ namespace codeformat
 
 				for (const OperatorToken& op : operators)
 				{
-					if (!IsChainOperator(op.m_Text) ||
-						std::find(done.begin(), done.end(), op.m_Text) != done.end())
+					if (!IsChainOperator(op.m_Text))
+					{
+						continue;
+					}
+
+					const bool isDone = std::find(done.begin(), done.end(), op.m_Text) != done.end();
+
+					if (isDone)
 					{
 						continue;
 					}
@@ -446,8 +486,10 @@ namespace codeformat
 					}
 
 					const bool isColon = op.m_Text == ":";
-					const bool atEnd = op.m_Last + 1 < end && EndsLine(op.m_Last);
-					const bool atStart = op.m_First > begin && StartsLine(op.m_First);
+					const bool endsLine = EndsLine(op.m_Last);
+					const bool startsLine = StartsLine(op.m_First);
+					const bool atEnd = op.m_Last + 1 < end && endsLine;
+					const bool atStart = op.m_First > begin && startsLine;
 					(isColon ? colonCount : questionCount) += 1;
 
 					if (isColon)
@@ -486,8 +528,11 @@ namespace codeformat
 			// front of it).
 			bool IsLambdaIntroducerStart(u32 open) const
 			{
-				if (Punct(open) != '[' || (open + 1 < m_Tokens.Count() && Punct(open + 1) == '[') ||
-					(open > 0 && Punct(open - 1) == '['))
+				const char openPunct = Punct(open);
+				const char nextPunct = open + 1 < m_Tokens.Count() ? Punct(open + 1) : '\0';
+				const char previousPunct = open > 0 ? Punct(open - 1) : '\0';
+
+				if (openPunct != '[' || nextPunct == '[' || previousPunct == '[')
 				{
 					return false;
 				}
@@ -498,9 +543,9 @@ namespace codeformat
 				}
 
 				const std::string_view before = TextOf(m_Source, m_Tokens, open - 1);
-				const bool isOperand =
-					(m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER && before != "return" && before != "co_return") ||
-					Punct(open - 1) == ')' || Punct(open - 1) == ']';
+				const bool isNamedOperand =
+					m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER && before != "return" && before != "co_return";
+				const bool isOperand = isNamedOperand || previousPunct == ')' || previousPunct == ']';
 
 				return !isOperand;
 			}
@@ -538,7 +583,9 @@ namespace codeformat
 
 				u32 head = introducerClose + 1;
 
-				if (head < m_Tokens.Count() && Punct(head) == '(')
+				const char punctAtHead = head < m_Tokens.Count() ? Punct(head) : '\0';
+
+				if (punctAtHead == '(')
 				{
 					const u32 parameterClose = m_Query.FindPartnerBracket(head);
 
@@ -552,17 +599,40 @@ namespace codeformat
 
 				head = SkipLambdaSpecifiers(head);
 
-				return head < m_Tokens.Count() && Punct(head) == '{' ? head : INVALID_INDEX;
+				const char punctAtBody = head < m_Tokens.Count() ? Punct(head) : '\0';
+
+				return punctAtBody == '{' ? head : INVALID_INDEX;
 			}
 
 			// Is the lambda `open .. close` the only argument of a call (`name( [..]{..} )`) that is written on one line (or the
 			// lambda spans lines)? Then the whole call is kept together.
 			bool IsOnlyArgumentOfCall(u32 open, u32 close, bool isMultiLine) const
 			{
-				return open >= 2 && close + 1 < m_Tokens.Count() && Punct(open - 1) == '(' && Punct(close + 1) == ')' &&
-					m_Query.FindPartnerBracket(open - 1) == close + 1 && m_Tokens.m_Types[open - 2] == TokenType::IDENTIFIER &&
-					(isMultiLine || m_Tokens.m_Lines[open - 2] == m_Tokens.m_EndLines[close + 1]) &&
-					!IsControlKeyword(TextOf(m_Source, m_Tokens, open - 2));
+				const u32 tokenCount = m_Tokens.Count();
+
+				if (open < 2 || close + 1 >= tokenCount)
+				{
+					return false;
+				}
+
+				const char punctBefore = Punct(open - 1);
+				const char punctAfter = Punct(close + 1);
+
+				if (punctBefore != '(' || punctAfter != ')')
+				{
+					return false;
+				}
+
+				const u32 callClose = m_Query.FindPartnerBracket(open - 1);
+				const bool isCallName = m_Tokens.m_Types[open - 2] == TokenType::IDENTIFIER;
+				const bool isOnOneLine = isMultiLine || m_Tokens.m_Lines[open - 2] == m_Tokens.m_EndLines[close + 1];
+
+				if (callClose != close + 1 || !isCallName || !isOnOneLine)
+				{
+					return false;
+				}
+
+				return !IsControlKeyword(TextOf(m_Source, m_Tokens, open - 2));
 			}
 
 			// Records the tokens first .. last as a lambda with the author's own spacing in every gap.
@@ -607,7 +677,14 @@ namespace codeformat
 
 					const u32 close = m_Query.FindPartnerBracket(body);
 
-					if (close == INVALID_INDEX || close == body + 1 || HasCommentOrDirective(m_Tokens, open, close + 1))
+					if (close == INVALID_INDEX || close == body + 1)
+					{
+						continue;
+					}
+
+					const bool hasCommentOrDirective = HasCommentOrDirective(m_Tokens, open, close + 1);
+
+					if (hasCommentOrDirective)
 					{
 						continue;
 					}
@@ -638,15 +715,26 @@ namespace codeformat
 			{
 				for (u32 open = 0; open < m_Tokens.Count(); ++open)
 				{
-					if (Punct(open) != '{' ||
-						m_Query.GetBraceType(open) != StructureTable::BRACE_LIST)
+					if (Punct(open) != '{')
+					{
+						continue;
+					}
+
+					if (m_Query.GetBraceType(open) != StructureTable::BRACE_LIST)
 					{
 						continue;
 					}
 
 					const u32 close = m_Query.FindPartnerBracket(open);
 
-					if (close == INVALID_INDEX || close <= open + 1 || HasCommentOrDirective(m_Tokens, open, close + 1))
+					if (close == INVALID_INDEX || close <= open + 1)
+					{
+						continue;
+					}
+
+					const bool hasCommentOrDirective = HasCommentOrDirective(m_Tokens, open, close + 1);
+
+					if (hasCommentOrDirective)
 					{
 						continue;
 					}
@@ -671,9 +759,11 @@ namespace codeformat
 					while (begin > 0 && open - begin < BRACED_LIST_CONTEXT_TOKENS)
 					{
 						const char c = Punct(begin - 1);
+						const bool isComment = IsCommentType(m_Tokens.m_Types[begin - 1]);
 
-						if (c == ';' || c == '{' || c == '}' || m_Tokens.m_Types[begin - 1] == TokenType::PREPROCESSOR ||
-							IsCommentType(m_Tokens.m_Types[begin - 1]))
+						const bool isDirective = m_Tokens.m_Types[begin - 1] == TokenType::PREPROCESSOR;
+
+						if (c == ';' || c == '{' || c == '}' || isDirective || isComment)
 						{
 							break;
 						}
@@ -803,7 +893,9 @@ namespace codeformat
 			{
 				const AuthorBreakRecord& record = breaks.m_Records[r];
 
-				if (record.m_IsConflict || record.m_IsMultiLine || record.m_Tokens.empty())
+				const bool hasNoTokens = record.m_Tokens.empty();
+
+				if (record.m_IsConflict || record.m_IsMultiLine || hasNoTokens)
 				{
 					continue;
 				}
@@ -826,8 +918,10 @@ namespace codeformat
 
 			for (u32 k = 1; k < length; ++k)
 			{
-				if (TextOf(source, tokens, start + k) != record.m_Tokens[k] ||
-					IsCommentType(tokens.m_Types[start + k]))
+				const bool isSameText = TextOf(source, tokens, start + k) == record.m_Tokens[k];
+				const bool isComment = IsCommentType(tokens.m_Types[start + k]);
+
+				if (!isSameText || isComment)
 				{
 					return false;
 				}
@@ -1053,7 +1147,12 @@ namespace codeformat
 			{
 				const AuthorBreakRecord& record = breaks.m_Records[r];
 
-				if (start + record.m_Tokens.size() <= tokens.Count() && MatchesRecordTokens(source, tokens, start, record))
+				if (start + record.m_Tokens.size() > tokens.Count())
+				{
+					continue;
+				}
+
+				if (MatchesRecordTokens(source, tokens, start, record))
 				{
 					PlanRecordChanges(source, tokens, start, record, unit, changes);
 				}

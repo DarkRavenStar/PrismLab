@@ -5,12 +5,34 @@
 
 #pragma once
 
+#include <span>
 #include <vector>
 
+#include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 
 namespace render
 {
+	// Owns the selected format's bytes; destroy with the same allocator used to read them.
+	struct ShaderBlobBuffers
+	{
+		std::span<u8> m_Spirv;
+		std::span<u8> m_Dxil;
+	};
+
+	void DestroyShaderBlobBuffers(core::Allocator allocator, ShaderBlobBuffers& blobs);
+
+	// Replaces the owned buffers, freeing previous bytes first. Failure leaves both views empty.
+	[[nodiscard]] bool ReadShaderBlobForBackend
+	(
+		const char* directory,
+		const char* shader,
+		const char* entry,
+		bool usesSpirv,
+		core::Allocator allocator,
+		ShaderBlobBuffers& blobs
+	);
+
 	// False leaves out unchanged when the packaged preview shader cannot be read.
 	bool ReadPackagedPreviewShader(const char* fileName, std::vector<u8>& out);
 

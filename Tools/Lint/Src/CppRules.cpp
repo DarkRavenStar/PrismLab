@@ -59,7 +59,10 @@ namespace prismlint
 
 		std::string FunctionScanner::Qualify(const std::string& name) const
 		{
-			if (name.find("::") != std::string::npos || m_Scope.empty())
+			const bool isQualified = name.find("::") != std::string::npos;
+			const bool isScopeEmpty = m_Scope.empty();
+
+			if (isQualified || isScopeEmpty)
 			{
 				return name;
 			}
@@ -122,8 +125,9 @@ namespace prismlint
 			const std::vector<u32>& structure = m_File.m_Structure;
 			std::size_t headStart = start;
 			std::size_t k = FirstAtOrAfter(structure, start);
+			const std::size_t structureSize = structure.size();
 
-			while (k < structure.size() && structure[k] < stop)
+			while (k < structureSize && structure[k] < stop)
 			{
 				const std::size_t at = structure[k];
 				const char c = m_Code[at];
@@ -195,8 +199,9 @@ namespace prismlint
 			std::size_t headStart = start;
 			int parens = 0;
 			std::size_t k = FirstAtOrAfter(structure, start);
+			const std::size_t structureSize = structure.size();
 
-			while (k < structure.size() && structure[k] < stop)
+			while (k < structureSize && structure[k] < stop)
 			{
 				const std::size_t at = structure[k];
 				const char c = m_Code[at];
@@ -301,14 +306,22 @@ namespace prismlint
 		{
 			LocalTypeMatch match;
 
-			if (at > 0 && (IsWord(static_cast<u8>(text[at - 1])) || text[at - 1] == ':'))
+			if (at > 0)
 			{
-				return match;
+				const bool isWordBefore = IsWord(static_cast<u8>(text[at - 1]));
+
+				if (isWordBefore || text[at - 1] == ':')
+				{
+					return match;
+				}
 			}
 
 			std::size_t q = at;
 
-			if (textmatch::StartsAt(text, q, "enum") && textmatch::IsSpaceAt(text, q + 4))
+			const bool isEnumWord = textmatch::StartsAt(text, q, "enum");
+			const bool isSpaceAfterEnum = textmatch::IsSpaceAt(text, q + 4);
+
+			if (isEnumWord && isSpaceAfterEnum)
 			{
 				match.m_IsEnum = true;
 				q = textmatch::SkipSpaces(text, q + 4);
@@ -316,7 +329,9 @@ namespace prismlint
 
 			const std::size_t keyword = RecordWordLength(text, q);
 
-			if (keyword == 0 || !textmatch::IsSpaceAt(text, q + keyword))
+			const bool isSpaceAfterKeyword = textmatch::IsSpaceAt(text, q + keyword);
+
+			if (keyword == 0 || !isSpaceAfterKeyword)
 			{
 				return match;
 			}
@@ -339,9 +354,13 @@ namespace prismlint
 		// The lookahead of TYPE_DECLARATION after a name: { ; a ':' that is not '::', or `final`.
 		bool IsDeclarationEnd(std::string_view code, std::size_t at)
 		{
-			return textmatch::CharAt(code, at, '{') || textmatch::CharAt(code, at, ';') ||
-				(textmatch::CharAt(code, at, ':') && !textmatch::StartsAt(code, at, "::")) ||
-				textmatch::WordAt(code, at, "final");
+			const bool isBrace = textmatch::CharAt(code, at, '{');
+			const bool isSemicolon = textmatch::CharAt(code, at, ';');
+			const bool isColon = textmatch::CharAt(code, at, ':');
+			const bool isScope = textmatch::StartsAt(code, at, "::");
+			const bool isFinalWord = textmatch::WordAt(code, at, "final");
+
+			return isBrace || isSemicolon || (isColon && !isScope) || isFinalWord;
 		}
 
 		struct DeclarationMatch
@@ -367,7 +386,8 @@ namespace prismlint
 				return { after, code.substr(at, end - at) };
 			}
 
-			const bool isFinalSuffix = end - at > 5 && code.substr(end - 5, 5) == "final";
+			const bool hasFinalRoom = end - at > 5;
+			const bool isFinalSuffix = hasFinalRoom ? code.substr(end - 5, 5) == "final" : false;
 
 			return isFinalSuffix ? DeclarationMatch{ end - 5, code.substr(at, end - 5 - at) } : DeclarationMatch{};
 		}
@@ -383,7 +403,9 @@ namespace prismlint
 			const std::size_t nameStart = textmatch::SkipTypeAttributes(code, textmatch::SkipSpaces(code, at));
 			std::size_t macroEnd = nameStart;
 
-			while (macroEnd < code.size() &&
+			const std::size_t codeSize = code.size();
+
+			while (macroEnd < codeSize &&
 				   ((code[macroEnd] >= 'A' && code[macroEnd] <= 'Z') ||
 					(code[macroEnd] >= '0' && code[macroEnd] <= '9' && macroEnd > nameStart) ||
 					(code[macroEnd] == '_' && macroEnd > nameStart)))
@@ -391,7 +413,9 @@ namespace prismlint
 				++macroEnd;
 			}
 
-			if (macroEnd > nameStart && textmatch::IsSpaceAt(code, macroEnd))
+			const bool isSpaceAfterMacro = textmatch::IsSpaceAt(code, macroEnd);
+
+			if (macroEnd > nameStart && isSpaceAfterMacro)
 			{
 				const DeclarationMatch afterMacro = MatchDeclaredName(code, textmatch::SkipSpaces(code, macroEnd));
 
@@ -412,7 +436,10 @@ namespace prismlint
 				return {};
 			}
 
-			if (textmatch::StartsAt(code, at, "enum") && textmatch::IsSpaceAt(code, at + 4))
+			const bool isEnumWord = textmatch::StartsAt(code, at, "enum");
+			const bool isSpaceAfterEnum = textmatch::IsSpaceAt(code, at + 4);
+
+			if (isEnumWord && isSpaceAfterEnum)
 			{
 				const std::size_t inner = textmatch::SkipSpaces(code, at + 4);
 				const std::size_t length =
@@ -444,12 +471,29 @@ namespace prismlint
 			const std::size_t window = at > FRIEND_LOOKBACK ? at - FRIEND_LOOKBACK : 0;
 			std::size_t end = at;
 
-			while (end > window && IsSpace(static_cast<u8>(code[end - 1])))
+			while (end > window)
 			{
+				const bool isSpaceByte = IsSpace(static_cast<u8>(code[end - 1]));
+
+				if (!isSpaceByte)
+				{
+					break;
+				}
+
 				--end;
 			}
 
-			return end >= window + 6 && code.substr(end - 6, 6) == "friend" && textmatch::BoundaryBefore(code, end - 6);
+			const bool hasFriendRoom = end >= window + 6;
+
+			if (!hasFriendRoom)
+			{
+				return false;
+			}
+
+			const bool isFriendWord = code.substr(end - 6, 6) == "friend";
+			const bool isBoundaryBefore = textmatch::BoundaryBefore(code, end - 6);
+
+			return isFriendWord && isBoundaryBefore;
 		}
 
 		// ALIAS_DECLARATION at `at`: \b(?:using|concept)\s+(Name)\s*=
@@ -458,7 +502,10 @@ namespace prismlint
 			const std::size_t length =
 				textmatch::StartsAt(code, at, "using") ? 5 : (textmatch::StartsAt(code, at, "concept") ? 7 : 0);
 
-			if (length == 0 || !textmatch::BoundaryBefore(code, at) || !textmatch::IsSpaceAt(code, at + length))
+			const bool isBoundaryBefore = textmatch::BoundaryBefore(code, at);
+			const bool isSpaceAfterWord = textmatch::IsSpaceAt(code, at + length);
+
+			if (length == 0 || !isBoundaryBefore || !isSpaceAfterWord)
 			{
 				return {};
 			}
@@ -467,7 +514,10 @@ namespace prismlint
 			const std::size_t nameEnd = textmatch::WordEnd(code, nameStart);
 			const std::size_t equals = textmatch::SkipSpaces(code, nameEnd);
 
-			if (!textmatch::IsIdentifierStartAt(code, nameStart) || !textmatch::CharAt(code, equals, '='))
+			const bool isNameStart = textmatch::IsIdentifierStartAt(code, nameStart);
+			const bool isEquals = textmatch::CharAt(code, equals, '=');
+
+			if (!isNameStart || !isEquals)
 			{
 				return {};
 			}
@@ -488,8 +538,11 @@ namespace prismlint
 			const std::size_t part = textmatch::SkipSpaces(code, colons + 2);
 			const std::size_t afterInline = textmatch::SkipSpaces(code, part + 6);
 
-			if (textmatch::StartsAt(code, part, "inline") && textmatch::IsSpaceAt(code, part + 6) &&
-				textmatch::IsIdentifierStartAt(code, afterInline))
+			const bool isInlineWord = textmatch::StartsAt(code, part, "inline");
+			const bool isSpaceAfterInline = textmatch::IsSpaceAt(code, part + 6);
+			const bool isNameAfterInline = textmatch::IsIdentifierStartAt(code, afterInline);
+
+			if (isInlineWord && isSpaceAfterInline && isNameAfterInline)
 			{
 				return textmatch::WordEnd(code, afterInline);
 			}
@@ -500,8 +553,11 @@ namespace prismlint
 		// NAMESPACE_DECLARATION at `at`: \bnamespace\s+ [[attributes]] A::inline B::C, then { or = (the name is the whole chain).
 		DeclarationMatch MatchNamespace(std::string_view code, std::size_t at)
 		{
-			if (!textmatch::BoundaryBefore(code, at) || !textmatch::StartsAt(code, at, "namespace") ||
-				!textmatch::IsSpaceAt(code, at + 9))
+			const bool isBoundaryBefore = textmatch::BoundaryBefore(code, at);
+			const bool isNamespaceWord = textmatch::StartsAt(code, at, "namespace");
+			const bool isSpaceAfterWord = textmatch::IsSpaceAt(code, at + 9);
+
+			if (!isBoundaryBefore || !isNamespaceWord || !isSpaceAfterWord)
 			{
 				return {};
 			}
@@ -528,7 +584,10 @@ namespace prismlint
 
 			const std::size_t after = textmatch::SkipSpaces(code, nameEnd);
 
-			if (!textmatch::CharAt(code, after, '{') && !textmatch::CharAt(code, after, '='))
+			const bool isBrace = textmatch::CharAt(code, after, '{');
+			const bool isEquals = textmatch::CharAt(code, after, '=');
+
+			if (!isBrace && !isEquals)
 			{
 				return {};
 			}
@@ -541,8 +600,15 @@ namespace prismlint
 			const std::size_t first = textmatch::SkipSpaces(text, 0);
 			std::size_t last = text.size();
 
-			while (last > first && IsSpace(static_cast<u8>(text[last - 1])))
+			while (last > first)
 			{
+				const bool isSpaceByte = IsSpace(static_cast<u8>(text[last - 1]));
+
+				if (!isSpaceByte)
+				{
+					break;
+				}
+
 				--last;
 			}
 
@@ -557,7 +623,10 @@ namespace prismlint
 				const std::size_t separator = std::min(chain.find("::", start), chain.size());
 				std::string_view part = StripSpaces(chain.substr(start, separator - start));
 
-				if (part.starts_with("inline") && textmatch::IsSpaceAt(part, 6))
+				const bool isInlineWord = part.starts_with("inline");
+				const bool isSpaceAfterInline = textmatch::IsSpaceAt(part, 6);
+
+				if (isInlineWord && isSpaceAfterInline)
 				{
 					part = part.substr(textmatch::SkipSpaces(part, 6));
 				}
@@ -589,16 +658,42 @@ namespace prismlint
 			(
 				name.begin(),
 				name.end(),
-				[](char c) { return IsUpper(c) || IsLower(c) || IsAsciiDigit(c); }
+				[](char c)
+				{
+					const bool isUpper = IsUpper(c);
+					const bool isLower = IsLower(c);
+					const bool isDigit = IsAsciiDigit(c);
+
+					return isUpper || isLower || isDigit;
+				}
 			);
 
-			return !name.empty() && IsUpper(name[0]) && isAlphanumeric && std::any_of(name.begin() + 1, name.end(), IsLower);
+			if (name.empty())
+			{
+				return false;
+			}
+
+			const bool isUpperFirst = IsUpper(name[0]);
+
+			if (!isUpperFirst || !isAlphanumeric)
+			{
+				return false;
+			}
+
+			return std::any_of(name.begin() + 1, name.end(), IsLower);
 		}
 
 		std::size_t RunEnd(std::string_view name, std::size_t at, bool (*isClass)(char))
 		{
-			while (at < name.size() && isClass(name[at]))
+			while (at < name.size())
 			{
+				const bool isInClass = isClass(name[at]);
+
+				if (!isInClass)
+				{
+					break;
+				}
+
 				++at;
 			}
 
@@ -619,13 +714,15 @@ namespace prismlint
 			}
 
 			const std::size_t upperEnd = RunEnd(name, at, IsUpper);
+			const bool hasNextLetter = upperEnd < name.size();
+			const bool isLowerNext = hasNextLetter ? IsLower(name[upperEnd]) : false;
 
-			if (upperEnd - at >= 2 && upperEnd < name.size() && IsLower(name[upperEnd]))
+			if (upperEnd - at >= 2 && isLowerNext)
 			{
 				return upperEnd - 1;
 			}
 
-			if (upperEnd - at == 1 && upperEnd < name.size() && IsLower(name[upperEnd]))
+			if (upperEnd - at == 1 && isLowerNext)
 			{
 				return RunEnd(name, upperEnd, IsLower);
 			}
@@ -743,9 +840,11 @@ namespace prismlint
 				const std::string_view name =
 					code.substr(std::min(nameStart, code.size()), nameEnd - std::min(nameStart, nameEnd));
 
-				const bool isUse = textmatch::StartsAt(code, at, "std") && textmatch::BoundaryBefore(code, at) &&
-					textmatch::StartsAt(code, colons, "::") &&
-					std::find(banned.begin(), banned.end(), name) != banned.end();
+				const bool isStdWord = textmatch::StartsAt(code, at, "std");
+				const bool isBoundaryBefore = textmatch::BoundaryBefore(code, at);
+				const bool isScopeAfter = textmatch::StartsAt(code, colons, "::");
+				const bool isBanned = std::find(banned.begin(), banned.end(), name) != banned.end();
+				const bool isUse = isStdWord && isBoundaryBefore && isScopeAfter && isBanned;
 
 				if (!isUse)
 				{
@@ -778,7 +877,11 @@ namespace prismlint
 			const std::string_view acronym = PreferredSpelling(word, preferred);
 			at = end;
 
-			if (acronym.empty() || std::find(seen.begin(), seen.end(), word) != seen.end())
+			const bool isSeen = std::find(seen.begin(), seen.end(), word) != seen.end();
+
+			const bool isAcronymEmpty = acronym.empty();
+
+			if (isAcronymEmpty || isSeen)
 			{
 				continue;
 			}
@@ -806,9 +909,10 @@ namespace prismlint
 
 		const std::size_t dot = name.rfind('.');
 
-		return dot != std::string_view::npos && dot > 0 && dot + 1 < name.size()
-			? name.substr(dot)
-			: std::string_view();
+		const std::size_t nameLength = name.size();
+		const bool hasSuffix = dot != std::string_view::npos && dot > 0 && dot + 1 < nameLength;
+
+		return hasSuffix ? name.substr(dot) : std::string_view();
 	}
 
 	std::vector<NamedDeclaration> FindTypeDeclarations(const SourceFile& file)
@@ -824,7 +928,9 @@ namespace prismlint
 			{
 				const DeclarationMatch match = MatchTypeDeclaration(code, at);
 
-				if (match.m_End != NPOS && !IsAfterFriend(code, at))
+				const bool isAfterFriend = match.m_End != NPOS ? IsAfterFriend(code, at) : false;
+
+				if (match.m_End != NPOS && !isAfterFriend)
 				{
 					named.push_back({ at, std::string(match.m_Name) });
 				}

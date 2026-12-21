@@ -10,7 +10,9 @@ namespace editor
 {
 	bool IsValidUIScale(f32 scale)
 	{
-		return std::isfinite(scale) && scale >= MIN_UI_SCALE && scale <= MAX_UI_SCALE;
+		const bool isFinite = std::isfinite(scale);
+
+		return isFinite && scale >= MIN_UI_SCALE && scale <= MAX_UI_SCALE;
 	}
 
 	bool ParseUIScale(const char* text, f32& scale)
@@ -23,7 +25,14 @@ namespace editor
 		char* end = nullptr;
 		const f32 value = std::strtof(text, &end);
 
-		if (end == text || *end != '\0' || !IsValidUIScale(value))
+		if (end == text || *end != '\0')
+		{
+			return false;
+		}
+
+		const bool isValid = IsValidUIScale(value);
+
+		if (!isValid)
 		{
 			return false;
 		}

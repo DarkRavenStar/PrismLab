@@ -165,6 +165,7 @@ namespace reflect
 		core::FlatMap<std::string_view, u64, core::StringHash> m_BuiltinIdsByAlias;
 		std::vector<const Record*> m_Records;
 		std::vector<TypedRecords> m_TypedRecords; // one table per file and kind
+		std::vector<std::string> m_RegistrationErrors; // errors recorded during AddType (e.g. id collision)
 		bool m_IsFinalized = false;
 	};
 
@@ -209,7 +210,7 @@ namespace reflect
 
 	const MetaValue* FindEntry(const Record& record, std::string_view key);
 
-	// Every typed table of `kind`, in registration order. The row type must be the one the generated code was built with:
+	// Every typed table of `recordType`, in registration order. The row type must be the one the generated code was built with:
 	// a row size mismatch returns no tables (the layout hash would be overkill for a struct compiled from the same header).
 	std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view recordType, u32 rowSize);
 

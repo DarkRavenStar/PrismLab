@@ -150,8 +150,18 @@ namespace toolscommon
 
 			position = static_cast<const char*>(paren);
 
-			if (static_cast<std::size_t>(end - position) > delimiterLength + 1 &&
-				std::memcmp(position + 1, delimiter, delimiterLength) == 0 && position[1 + delimiterLength] == '"')
+			const bool hasRoomForDelimiter = static_cast<std::size_t>(end - position) > delimiterLength + 1;
+
+			if (!hasRoomForDelimiter)
+			{
+				++position;
+
+				continue;
+			}
+
+			const bool isDelimiterMatch = std::memcmp(position + 1, delimiter, delimiterLength) == 0;
+
+			if (isDelimiterMatch && position[1 + delimiterLength] == '"')
 			{
 				return { position + delimiterLength + 2, true };
 			}
@@ -195,7 +205,9 @@ namespace toolscommon
 		{
 			const unsigned char c = static_cast<unsigned char>(*position);
 
-			if (IsIdentifierCharacter(c) || c == '.')
+			const bool isIdentifierByte = IsIdentifierCharacter(c);
+
+			if (isIdentifierByte || c == '.')
 			{
 				// exponent signs: 1e+3, 0x1p-2
 				if ((c == 'e' || c == 'E' || c == 'p' || c == 'P') && position + 1 < end &&
@@ -205,15 +217,25 @@ namespace toolscommon
 				}
 
 				++position;
+
+				continue;
 			}
-			else if (c == '\'' && position + 1 < end && IsIdentifierCharacter(static_cast<unsigned char>(position[1])))
-			{
-				position += 2;
-			}
-			else
+
+			const bool isSeparatorCandidate = c == '\'' && position + 1 < end;
+
+			if (!isSeparatorCandidate)
 			{
 				break;
 			}
+
+			const bool isNextIdentifierByte = IsIdentifierCharacter(static_cast<unsigned char>(position[1]));
+
+			if (!isNextIdentifierByte)
+			{
+				break;
+			}
+
+			position += 2;
 		}
 
 		return position;

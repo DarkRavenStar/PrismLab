@@ -12,6 +12,8 @@
 #include "doctest/doctest.h"
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
 #include "Material/NodeCatalog.h"
@@ -63,6 +65,38 @@ namespace
 	{
 		const editor::OutlinerRowRect rect = panel.m_RowRects.front();
 		ClickAt(panel, ImVec2(rect.m_MinX + ARROW_OFFSET, (rect.m_MinY + rect.m_MaxY) * 0.5f));
+	}
+
+	// Finds the position widget by its field path without editing any candidate widget.
+	f32 FindPositionField(editor::OutlinerPanel& panel)
+	{
+		const ImGuiWindow* window = ImGui::FindWindowByName("Outliner");
+		REQUIRE(window != nullptr);
+		const ImGuiID group = ImHashStr("m_Local", 0, window->ID);
+		const ImGuiID field = ImHashStr("m_Local.m_Position", 0, group);
+		constexpr i32 FIRST_LINE = 0;
+		const ImGuiID line = ImHashData(&FIRST_LINE, sizeof(FIRST_LINE), field);
+		const ImGuiID values = ImHashStr("##v", 0, line);
+		constexpr i32 POSITION_COMPONENT_COUNT = 3;
+
+		for (f32 y = DRAG_SCAN_TOP; y < WINDOW_SIZE; y += DRAG_SCAN_STEP)
+		{
+			ImGui::GetIO().AddMousePosEvent(DRAG_START_X, y);
+			DrawFrame(panel);
+			const ImGuiID hovered = ImGui::GetCurrentContext()->HoveredId;
+
+			for (i32 component = 0; component < POSITION_COMPONENT_COUNT; ++component)
+			{
+				const ImGuiID id = ImHashData(&component, sizeof(component), values);
+
+				if (hovered == id)
+				{
+					return y;
+				}
+			}
+		}
+
+		return -1.0f;
 	}
 
 	bool IsDrawn(const editor::OutlinerPanel& panel, scene::NodeHandle node)
@@ -173,14 +207,8 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 
 	REQUIRE(panel.m_RowRects.size() == 1);
 
-	// The panel draws the checkbox OUTLINER_VISIBILITY_COLUMN_WIDTH and one scrollbar width left of the tree window's right
-	// edge.
 	const editor::OutlinerRowRect rect = panel.m_RowRects.front();
-	const ImGuiStyle& style = ImGui::GetStyle();
-	const f32 checkboxHalfSize = (ImGui::GetFontSize() + style.FramePadding.y * 2.0f) * 0.5f;
-	const f32 checkboxLeft =
-		rect.m_MaxX + style.WindowPadding.x - editor::OUTLINER_VISIBILITY_COLUMN_WIDTH - style.ScrollbarSize;
-	ClickAt(panel, ImVec2(checkboxLeft + checkboxHalfSize, (rect.m_MinY + rect.m_MaxY) * 0.5f));
+	ClickAt(panel, ImVec2(rect.m_VisibilityX, rect.m_VisibilityY));
 
 	scene::NodeRecord record;
 	REQUIRE(scene::FindNodeRecord(panel.m_Scene, node, record));
@@ -237,25 +265,10 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 		DrawFrame(panel);
 	};
 
-	// The first height under the tree where a sideways drag records an edit is a drag field of the inspector.
-	f32 fieldY = -1.0f;
-
-	for (f32 y = DRAG_SCAN_TOP; y < WINDOW_SIZE && fieldY < 0.0f; y += DRAG_SCAN_STEP)
-	{
-		const u32 before = stepCount();
-		moveTo(DRAG_START_X, y);
-		setButton(true);
-		moveTo(DRAG_START_X + DRAG_DISTANCE, y);
-		moveTo(DRAG_START_X + 2.0f * DRAG_DISTANCE, y);
-		setButton(false);
-
-		if (stepCount() != before)
-		{
-			fieldY = y;
-		}
-	}
-
+	const u32 beforeScan = stepCount();
+	const f32 fieldY = FindPositionField(panel);
 	REQUIRE(fieldY >= 0.0f);
+	CHECK(stepCount() == beforeScan);
 
 	const u32 before = stepCount();
 	moveTo(DRAG_START_X, fieldY);

@@ -37,6 +37,23 @@ namespace
 		};
 	}
 
+	// Appends the two triangles of the quad whose first corner is `a`; `stride` is the vertex count of one grid row.
+	void AddGridQuad(render::MeshGeometry& mesh, u32 a, u32 stride, bool isWindingFlipped)
+	{
+		const u32 b = a + 1;
+		const u32 c = a + stride;
+		const u32 d = c + 1;
+
+		if (isWindingFlipped)
+		{
+			mesh.m_Indices.insert(mesh.m_Indices.end(), { a, b, c, b, d, c });
+
+			return;
+		}
+
+		mesh.m_Indices.insert(mesh.m_Indices.end(), { a, c, b, b, c, d });
+	}
+
 	// A grid of (columns x rows) quads over a surface; `at` maps (u, v) in 0..1 to a position and writes the normal.
 	// `flip` swaps the winding so the front face (counter-clockwise) points outwards for the surface's parametrisation.
 	template <typename SurfaceFunction>
@@ -63,18 +80,7 @@ namespace
 			for (u32 column = 0; column < columns; ++column)
 			{
 				const u32 a = first + row * stride + column;
-				const u32 b = a + 1;
-				const u32 c = a + stride;
-				const u32 d = c + 1;
-
-				if (isWindingFlipped)
-				{
-					mesh.m_Indices.insert(mesh.m_Indices.end(), { a, b, c, b, d, c });
-				}
-				else
-				{
-					mesh.m_Indices.insert(mesh.m_Indices.end(), { a, c, b, b, c, d });
-				}
+				AddGridQuad(mesh, a, stride, isWindingFlipped);
 			}
 		}
 	}
@@ -332,15 +338,10 @@ namespace
 			for (u32 i = 0; i < segments; ++i)
 			{
 				const u32 a = center + 1 + i;
-
-				if (cap == 0)
-				{
-					mesh.m_Indices.insert(mesh.m_Indices.end(), { center, a + 1, a });
-				}
-				else
-				{
-					mesh.m_Indices.insert(mesh.m_Indices.end(), { center, a, a + 1 });
-				}
+				const bool isTopCap = cap == 0;
+				const u32 secondCorner = isTopCap ? a + 1 : a;
+				const u32 thirdCorner = isTopCap ? a : a + 1;
+				mesh.m_Indices.insert(mesh.m_Indices.end(), { center, secondCorner, thirdCorner });
 			}
 		}
 	}

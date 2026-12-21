@@ -199,9 +199,15 @@ namespace
 		rg::DestroyTexture(device, secondTarget);
 	}
 
-	// Two readback passes in one frame, of a pool texture and an imported one, each cleared to its own colour: both
-	// arrive on the
-	// CPU (QueueFrameGraphReadbacks). Before, EndFrame copied only the last readback texture, so the first had no pixels.
+	// Rewriting a texture after a copy must not change the pixels captured by that copy.
+	void AddClearAndReadback(rg::FrameGraph& graph, rg::FrameGraphTexture texture, const rg::FrameGraphClearValue& clear)
+	{
+		rg::FrameGraphPassBuilder write = rg::BeginPass(graph, "ClearAgain");
+		rg::WriteColorAttachment(write, texture, { .m_HasClear = true, .m_ClearValue = clear });
+		rg::FrameGraphPassBuilder read = rg::BeginPass(graph, "ReadAgain");
+		rg::ReadbackTexture(read, texture);
+	}
+
 	void CheckEveryReadback(rg::Device& device, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Every readback of a frame\n");
@@ -267,6 +273,7 @@ namespace
 			}
 		);
 
+		AddClearAndReadback(graph, first, SECOND_CLEAR);
 		const rg::FrameGraphTexture second = rg::ImportTexture(graph, desc, false, rg::PackTextureHandle(importedTarget));
 
 		rg::AddPass
@@ -295,13 +302,19 @@ namespace
 			}
 		);
 
+		AddClearAndReadback(graph, second, FIRST_CLEAR);
+		rg::FrameGraphPassBuilder finalClear = rg::BeginPass(graph, "FinalClear");
+		rg::WriteColorAttachment(finalClear, second, { .m_HasClear = true, .m_ClearValue = SECOND_CLEAR });
+		// Nothing in the graph reads this clear; EndFrame's own readback does, so the pass must not be culled.
+		rg::MarkSideEffect(finalClear);
 		Check(rg::CompileFrameGraph(graph, pool), "graph compiled");
 		Check(rg::BeginFrame(device), "frame begun");
 		const rg::FrameGraphExecuteResult result = rg::ExecuteFrameGraph(graph, pool, gpuPool, device, context);
 
 		std::vector<std::vector<u8>> pixels;
 		rg::QueueFrameGraphReadbacks(device, result, pixels);
-		Check(rg::EndFrame(device, {}, nullptr) && result.m_Ok, "frame executed and submitted");
+		std::vector<u8> finalPixels;
+		Check(rg::EndFrame(device, importedTarget, &finalPixels) && result.m_Ok, "frame executed and submitted");
 		constexpr size_t EXPECTED_BYTES = size_t{ TARGET_SIZE } * TARGET_SIZE * 4; // RGBA8
 		const auto isFilledWith = [&](const std::vector<u8>& rgba, u8 red, u8 blue)
 		{
@@ -321,15 +334,108 @@ namespace
 			return true;
 		};
 
-		Check(result.m_ReadbackTextures.size() == 2 && pixels.size() == 2, "two readbacks reported");
+		Check(result.m_ReadbackRequests.size() == 4 && pixels.size() == 4, "four distinct copies reported");
 
-		Check(pixels.size() == 2 && isFilledWith(pixels[0], 255, 0), "the first readback (pool texture) arrived, red");
+		Check(pixels.size() == 4 && isFilledWith(pixels[0], 255, 0), "pool texture was red at its first copy");
 
-		Check(pixels.size() == 2 && isFilledWith(pixels[1], 0, 255), "the second readback (imported texture) arrived, blue");
+		Check(pixels.size() == 4 && isFilledWith(pixels[1], 0, 255), "pool texture was blue at its second copy");
+		Check(pixels.size() == 4 && isFilledWith(pixels[2], 0, 255), "imported texture was blue at its first copy");
+		Check(pixels.size() == 4 && isFilledWith(pixels[3], 255, 0), "imported texture was red at its second copy");
+		Check(isFilledWith(finalPixels, 0, 255), "EndFrame's explicit readback still captures the final contents");
 
 		Check(device.m_TextureReadbacks.empty(), "EndFrame emptied the texture readback queue");
 		rg::DestroyGPUPool(gpuPool, device);
 		rg::DestroyTexture(device, importedTarget);
+	}
+
+	void CheckAliasingSurvivesOptionalPasses(rg::Device& device)
+	{
+		if (device.m_Backend != rg::DeviceBackend::VULKAN || !rg::HasTier(device.m_Capabilities, rg::DEVICE_TIER_ALIASING))
+		{
+			return;
+		}
+
+		rg::FrameGraph graph;
+		rg::FrameGraphPool pool;
+		rg::FrameGraphGPUPool gpuPool;
+		void* block = nullptr;
+		rg::TextureHandle commonHandle;
+		rg::TextureHandle optionalHandle;
+		constexpr u32 TOGGLE_FRAME_COUNT = 4;
+		constexpr u32 OPTIONAL_TARGET_SIZE = TARGET_SIZE / 2;
+		const bool hasTransient = rg::HasTier(device.m_Capabilities, rg::DEVICE_TIER_TRANSIENT);
+		const u32 frameCount = TOGGLE_FRAME_COUNT + (hasTransient ? 1u : 0u);
+
+		for (u32 frame = 0; frame < frameCount; ++frame)
+		{
+			rg::ResetFrameGraph(graph);
+			const bool isTransient = frame == TOGGLE_FRAME_COUNT;
+			const bool hasOptional = frame % 2 == 0;
+			rg::FrameGraphTextureDesc desc =
+			{
+				.m_DebugName = "Common",
+				.m_Width = TARGET_SIZE,
+				.m_Height = TARGET_SIZE,
+				.m_Format = rg::TextureFormat::RGBA8,
+			};
+
+			rg::FrameGraphPassBuilder write = rg::BeginPass(graph, "Common");
+			const rg::FrameGraphTexture common = rg::CreateTransientTexture(write, desc);
+			rg::WriteColorAttachment(write, common, { .m_HasClear = true });
+			rg::MarkSideEffect(write);
+			rg::FrameGraphTexture optional;
+
+			if (hasOptional)
+			{
+				desc.m_Width = OPTIONAL_TARGET_SIZE;
+				rg::FrameGraphPassBuilder extra = rg::BeginPass(graph, "Optional");
+				optional = rg::CreateTransientTexture(extra, desc);
+				rg::WriteColorAttachment(extra, optional, { .m_HasClear = true });
+				rg::FrameGraphPassBuilder read = rg::BeginPass(graph, "ReadOptional");
+				rg::ReadbackTexture(read, optional);
+			}
+
+			if (!isTransient)
+			{
+				rg::FrameGraphPassBuilder read = rg::BeginPass(graph, "ReadCommon");
+				rg::ReadbackTexture(read, common);
+			}
+
+			if (!rg::CompileFrameGraph(graph, pool) || !rg::BeginFrame(device))
+			{
+				Check(false, "optional-pass graph compiled and began");
+				break;
+			}
+
+			const rg::FrameGraphExecuteResult result = rg::ExecuteFrameGraph(graph, pool, gpuPool, device, {});
+			Check(rg::EndFrame(device, {}, nullptr) && result.m_Ok, "optional-pass frame finished");
+			const size_t commonSlot = static_cast<size_t>(graph.m_Textures[common.m_Index].m_PoolSlot);
+
+			if (frame == 0)
+			{
+				block = gpuPool.m_Block.m_Allocation;
+				commonHandle = gpuPool.m_Textures[commonSlot];
+				optionalHandle = gpuPool.m_Textures[static_cast<size_t>(graph.m_Textures[optional.m_Index].m_PoolSlot)];
+				Check(block != nullptr, "alias block was allocated");
+			}
+
+			Check(gpuPool.m_Block.m_Allocation == block, "toggling a pass keeps the alias block");
+			Check(isTransient || gpuPool.m_Textures[commonSlot] == commonHandle, "the common placed texture is reused");
+
+			if (hasOptional && !isTransient)
+			{
+				const size_t slot = static_cast<size_t>(graph.m_Textures[optional.m_Index].m_PoolSlot);
+				Check(gpuPool.m_Textures[slot] == optionalHandle, "the optional placed texture survives its inactive frame");
+			}
+
+			Check
+			(
+				!isTransient || gpuPool.m_IsTransient[commonSlot] != 0,
+				"an active lazy attachment leaves cached alias placement"
+			);
+		}
+
+		rg::DestroyGPUPool(gpuPool, device);
 	}
 
 	void CheckRenderer(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
@@ -409,6 +515,7 @@ int main(int argc, char** argv)
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		CheckExecutor(device, jobSystem);
 		CheckEveryReadback(device, jobSystem);
+		CheckAliasingSurvivesOptionalPasses(device);
 		CheckRenderer(device, shaderDirectory, jobSystem);
 	}
 	rg::DestroyDevice(device);

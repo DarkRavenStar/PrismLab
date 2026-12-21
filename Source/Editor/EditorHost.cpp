@@ -156,7 +156,9 @@ namespace
 		SDL_Rect safeArea;
 
 		// A minimized or zero-sized window has an empty safe area, which would collapse the work area.
-		if (!SDL_GetWindowSafeArea(window, &safeArea) || safeArea.w <= 0 || safeArea.h <= 0)
+		const bool hasSafeArea = SDL_GetWindowSafeArea(window, &safeArea);
+
+		if (!hasSafeArea || safeArea.w <= 0 || safeArea.h <= 0)
 		{
 			return;
 		}
@@ -208,7 +210,9 @@ namespace
 		}
 
 		// SDL_ReadIO returns 0 at the end of the content and on an error alike, so the stream status decides.
-		if (status == platform::PlatformStatus::OK && SDL_GetIOStatus(stream) != SDL_IO_STATUS_EOF)
+		const SDL_IOStatus streamStatus = SDL_GetIOStatus(stream);
+
+		if (status == platform::PlatformStatus::OK && streamStatus != SDL_IO_STATUS_EOF)
 		{
 			status = platform::PlatformStatus::IO_ERROR;
 		}
@@ -230,9 +234,21 @@ namespace
 			return platform::PlatformStatus::IO_ERROR;
 		}
 
-		const bool isWritten = bytes.empty() || SDL_WriteIO(stream, bytes.data(), bytes.size()) == bytes.size();
+		const bool hasBytes = !bytes.empty();
+		bool isWritten = true; // no bytes: nothing to write
 
-		const bool isFlushed = isWritten && SDL_FlushIO(stream);
+		if (hasBytes)
+		{
+			isWritten = SDL_WriteIO(stream, bytes.data(), bytes.size()) == bytes.size();
+		}
+
+		bool isFlushed = false;
+
+		if (isWritten)
+		{
+			isFlushed = SDL_FlushIO(stream);
+		}
+
 		const bool isClosed = SDL_CloseIO(stream); // always, also after a failure
 
 		return isFlushed && isClosed ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
@@ -684,11 +700,16 @@ namespace
 	{
 		const bool isDemo = options.m_DemoName[0] != '\0';
 
-		if (isDemo && !editor::IsDemoName(options.m_DemoName))
+		if (isDemo)
 		{
-			std::fprintf(stderr, "prismlab_editor: unknown demo '%s'\n", options.m_DemoName);
+			const bool isKnownDemo = editor::IsDemoName(options.m_DemoName);
 
-			return false;
+			if (!isKnownDemo)
+			{
+				std::fprintf(stderr, "prismlab_editor: unknown demo '%s'\n", options.m_DemoName);
+
+				return false;
+			}
 		}
 
 		const bool usesMaterialNodes = options.m_IsSelfTest || isDemo;
@@ -705,18 +726,30 @@ namespace
 		options.m_Workspace.m_IsScripted = isHeadless || isDemo;
 
 		// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
-		if (isHeadless && options.m_HasScene && editor::MakeScene(options.m_Workspace.m_Scene) == nullptr)
-		{
-			std::fprintf(stderr, "prismlab_editor: unknown scene '%s'\n", options.m_Workspace.m_Scene);
+		const bool isSceneChecked = isHeadless && options.m_HasScene;
 
-			return false;
+		if (isSceneChecked)
+		{
+			const bool isKnownScene = editor::MakeScene(options.m_Workspace.m_Scene) != nullptr;
+
+			if (!isKnownScene)
+			{
+				std::fprintf(stderr, "prismlab_editor: unknown scene '%s'\n", options.m_Workspace.m_Scene);
+
+				return false;
+			}
 		}
 
-		if (usesMaterialNodes && std::strcmp(options.m_Workspace.m_Scene, "material") != 0)
+		if (usesMaterialNodes)
 		{
-			std::fprintf(stderr, "prismlab_editor: the self test and the demos run on the material scene only\n");
+			const bool isMaterialScene = std::strcmp(options.m_Workspace.m_Scene, "material") == 0;
 
-			return false;
+			if (!isMaterialScene)
+			{
+				std::fprintf(stderr, "prismlab_editor: the self test and the demos run on the material scene only\n");
+
+				return false;
+			}
 		}
 
 		return true;
@@ -804,7 +837,12 @@ namespace
 
 		SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, rendererName) : nullptr;
 
-		const bool isRendererDefault = options.m_RendererName == nullptr || editor::IsAutoRenderer(options.m_RendererName);
+		bool isRendererDefault = options.m_RendererName == nullptr;
+
+		if (!isRendererDefault)
+		{
+			isRendererDefault = editor::IsAutoRenderer(options.m_RendererName);
+		}
 
 		if (window != nullptr && renderer == nullptr && isRendererDefault && rendererName != nullptr)
 		{
@@ -1273,6 +1311,61 @@ namespace
 		}
 	}
 
+	// Starts native Vulkan for the frame loop: the device, the swapchain and the UI backends. False (logged, and
+	// m_HasNativeVulkanFailed set) when it cannot start.
+	bool StartNativeVulkan(HostRun& host, EditorApplication& application, editor::EditorGPU& editorGpu)
+	{
+		const editor_host::HostArguments& options = host.m_Options;
+		editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
+		// A headless run's hidden window is never shown, so it does not wait for vsync: FIFO on an unmapped Wayland
+		// surface waits for a frame callback that never comes (the WSLg socket, with no display variables set).
+		const bool shouldDisableVSync = options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
+
+		bool isStarted = editor::EnsureEditorGPU(editorGpu);
+
+		if (isStarted)
+		{
+			isStarted = editor::InitializeVulkanUIHost
+			(
+				application.m_VulkanUi,
+				host.m_Window.m_Window,
+				editorGpu.m_Device,
+				shouldDisableVSync
+			);
+		}
+
+		// A frame sequence copies the swapchain image: a surface that cannot be copied (no TRANSFER_SRC usage, or a
+		// format of another size than four bytes) cannot record, and a window that may fall back records on SDL
+		// instead.
+		const bool capturesFrames = options.m_TourFramePrefix != nullptr || options.m_SelfTestFramePrefix != nullptr;
+
+		const bool isCopyable = editor::CanCaptureVulkanUIFrames(application.m_VulkanUi);
+
+		if (isStarted && capturesFrames && !isCopyable)
+		{
+			CORE_LOG_WARNING("vulkan ui: this swapchain cannot be copied, so it cannot record a frame sequence");
+			isStarted = false;
+		}
+
+		if (isStarted)
+		{
+			return true;
+		}
+
+		host.m_HasNativeVulkanFailed = true;
+
+		if (host.m_Window.m_MayFallBackToSDL)
+		{
+			CORE_LOG_WARNING("vulkan ui: native Vulkan cannot start on this device; the editor starts again on SDL");
+		}
+		else
+		{
+			CORE_LOG_ERROR("vulkan ui: unified native Vulkan initialization failed");
+		}
+
+		return false;
+	}
+
 	// Sets the frame loop up as it is when the first frame starts: frame target, background loads, frame limiter, GPU.
 	bool InitializeFrameLoop(HostRun& host, FrameLoop& loop, reflect::PlotNames& plotNames)
 	{
@@ -1318,46 +1411,10 @@ namespace
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
-			editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
-			// A headless run's hidden window is never shown, so it does not wait for vsync: FIFO on an unmapped Wayland
-			// surface waits for a frame callback that never comes (the WSLg socket, with no display variables set).
-			const bool shouldDisableVSync = options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
+			const bool isNativeVulkanStarted = StartNativeVulkan(host, application, editorGpu);
 
-			bool isStarted = editor::EnsureEditorGPU(editorGpu) &&
-				editor::InitializeVulkanUIHost
-				(
-								 application.m_VulkanUi,
-								 host.m_Window.m_Window,
-								 editorGpu.m_Device,
-								 shouldDisableVSync
-				);
-
-			// A frame sequence copies the swapchain image: a surface that cannot be copied (no TRANSFER_SRC usage, or a
-			// format of another size than four bytes) cannot record, and a window that may fall back records on SDL
-			// instead.
-			const bool capturesFrames = options.m_TourFramePrefix != nullptr || options.m_SelfTestFramePrefix != nullptr;
-
-			const bool isCopyable = editor::CanCaptureVulkanUIFrames(application.m_VulkanUi);
-
-			if (isStarted && capturesFrames && !isCopyable)
+			if (!isNativeVulkanStarted)
 			{
-				CORE_LOG_WARNING("vulkan ui: this swapchain cannot be copied, so it cannot record a frame sequence");
-				isStarted = false;
-			}
-
-			if (!isStarted)
-			{
-				host.m_HasNativeVulkanFailed = true;
-
-				if (host.m_Window.m_MayFallBackToSDL)
-				{
-					CORE_LOG_WARNING("vulkan ui: native Vulkan cannot start on this device; the editor starts again on SDL");
-				}
-				else
-				{
-					CORE_LOG_ERROR("vulkan ui: unified native Vulkan initialization failed");
-				}
-
 				return false;
 			}
 		}
@@ -1567,15 +1624,9 @@ namespace
 		return true;
 	}
 
-	// InputEventsQueue is an imgui_internal.h member (here and in TouchpadWheel.cpp): ImGui offers no public way to read the
-	// event ids of queued wheel events. Pinned to the vendored version (deps.tsv), so an ImGui upgrade fails the build here
-	// until both uses are checked against the new imgui_internal.h and this number is raised.
-	static_assert(IMGUI_VERSION_NUM == 19300, "re-check the InputEventsQueue / ImGuiInputEvent uses after an ImGui upgrade");
-
 	// Remembers a wheel event that the touchpad hook announced as a pan, once ImGui has queued it.
 	void RecordWheelPanEvent(FrameLoop& loop, const SDL_Event& event, int previousInputCount)
 	{
-		const ImVector<ImGuiInputEvent>& inputEvents = ImGui::GetCurrentContext()->InputEventsQueue;
 		const f32 expectedDelta = static_cast<f32>(loop.m_NextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
 
 		const bool matchesMarker = loop.m_IsNextWheelHorizontal ?
@@ -1583,10 +1634,9 @@ namespace
 																:
 			(event.wheel.x == 0.0f && event.wheel.y == expectedDelta);
 
-		if (loop.m_IsNextWheelPan && matchesMarker && inputEvents.Size > previousInputCount &&
-			inputEvents.back().Type == ImGuiInputEventType_MouseWheel)
+		if (loop.m_IsNextWheelPan && matchesMarker)
 		{
-			editor::RecordWheelPan(loop.m_WheelInput, inputEvents.back().EventId);
+			editor::RecordQueuedWheelPan(loop.m_WheelInput, previousInputCount);
 		}
 
 		loop.m_IsNextWheelPan = false;
@@ -1635,7 +1685,7 @@ namespace
 	void ForwardToImGui(FrameLoop& loop, const SDL_Event& event)
 	{
 #ifdef _WIN32
-		const int previousInputCount = ImGui::GetCurrentContext()->InputEventsQueue.Size;
+		const int previousInputCount = editor::QueuedInputEventCount();
 #endif
 		ImGui_ImplSDL3_ProcessEvent(&event);
 #ifdef _WIN32
@@ -1771,8 +1821,11 @@ namespace
 		// again, so the scales never multiply).
 		const f32 userScale = host.m_Application->m_Workspace.m_UIScaleSetting;
 
+		const bool isHostScaleValid = editor::IsValidUIScale(host.m_Options.m_UIScale);
+		const bool isUserScaleValid = editor::IsValidUIScale(userScale);
+
 		if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED && !host.m_IsHeadless &&
-			(!editor::IsValidUIScale(host.m_Options.m_UIScale) || editor::IsValidUIScale(userScale)))
+			(!isHostScaleValid || isUserScaleValid))
 		{
 			ApplyHostUIScale(*host.m_Application, host, userScale);
 		}
@@ -2324,7 +2377,15 @@ namespace
 			slot.m_Height = texture ? editorPreview.m_Height : 0;
 		}
 
-		if (programState == render::MaterialProgramState::FAILED && !programError->empty())
+		const bool isProgramFailed = programState == render::MaterialProgramState::FAILED;
+		bool hasProgramError = false;
+
+		if (isProgramFailed)
+		{
+			hasProgramError = !programError->empty();
+		}
+
+		if (hasProgramError)
 		{
 			std::snprintf(slot.m_OverlayText, sizeof slot.m_OverlayText, "%s", programError->c_str());
 		}
@@ -2680,9 +2741,11 @@ namespace
 	{
 		const ui::View& view = workspace.m_Canvas.m_View;
 
-		if (std::fabs(view.m_Zoom - loop.m_LoggedView.m_Zoom) > 0.005f ||
-			std::fabs(view.m_Pan.x - loop.m_LoggedView.m_Pan.x) > 1.0f ||
-			std::fabs(view.m_Pan.y - loop.m_LoggedView.m_Pan.y) > 1.0f)
+		const f32 zoomChange = std::fabs(view.m_Zoom - loop.m_LoggedView.m_Zoom);
+		const f32 panChangeX = std::fabs(view.m_Pan.x - loop.m_LoggedView.m_Pan.x);
+		const f32 panChangeY = std::fabs(view.m_Pan.y - loop.m_LoggedView.m_Pan.y);
+
+		if (zoomChange > 0.005f || panChangeX > 1.0f || panChangeY > 1.0f)
 		{
 			CORE_LOG_INFO
 			(
@@ -2856,7 +2919,14 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			// a frame the Vulkan host skipped (a minimised window) was not copied: its numbers go back
-			if (plan.m_IsRequested && !editor::EndVulkanUIFrameCapture(host.m_Application->m_VulkanUi))
+			bool isFrameCopied = true; // nothing was requested: nothing to take back
+
+			if (plan.m_IsRequested)
+			{
+				isFrameCopied = editor::EndVulkanUIFrameCapture(host.m_Application->m_VulkanUi);
+			}
+
+			if (!isFrameCopied)
 			{
 				CancelSequenceFrame(loop, plan);
 			}
@@ -2955,7 +3025,12 @@ namespace
 
 			// A loss seen by the acquire, the submit, the present or a panel's frame: rebuild the GPU side now, between frames.
 			const bool isLost = IsNativeVulkanLost(host);
-			const bool isRecovered = isLost && RecoverNativeVulkan(host, loop);
+			bool isRecovered = false;
+
+			if (isLost)
+			{
+				isRecovered = RecoverNativeVulkan(host, loop);
+			}
 
 			if (isLost && !isRecovered)
 			{
@@ -3015,15 +3090,38 @@ namespace
 		const editor_host::HostArguments& options = host.m_Options;
 		const editor::Workspace& workspace = host.m_Application->m_Workspace;
 
+		const bool hasStartupFailure = !workspace.m_StartupFailure.empty();
+
 		return (options.m_TourFramePrefix &&
-				(loop.m_HasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
-					IsTourRecorded(workspace, loop))) ||
+				(loop.m_HasScreenshotFailed || hasStartupFailure ||
+				 (workspace.m_Tour.m_Status == editor::TourStatus::FINISHED &&
+				  (loop.m_FrameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0))) ||
 			workspace.m_IsQuitRequested ||
 			(loop.m_TargetFrameCount > 0 && loop.m_FrameCount >= loop.m_TargetFrameCount) ||
 			(options.m_IsSelfTest &&
 				(loop.m_SelfTest.m_IsDone ||
 				(options.m_SelfTestFramePrefix && loop.m_HasScreenshotFailed))
 			);
+	}
+
+	// How many draw commands the ImGui frame just rendered holds, over all its lists.
+	u32 CountUIDrawCommands()
+	{
+		const ImDrawData* drawData = ImGui::GetDrawData();
+
+		if (drawData == nullptr || !drawData->Valid)
+		{
+			return 0;
+		}
+
+		u32 commandCount = 0;
+
+		for (const ImDrawList* list : drawData->CmdLists)
+		{
+			commandCount += static_cast<u32>(list->CmdBuffer.Size);
+		}
+
+		return commandCount;
 	}
 
 	// One frame: input-driven setup, the workspace, the panels' pictures, the self test, rendering, captures, present.
@@ -3062,15 +3160,7 @@ namespace
 			loop.m_FrameMillis.push_back(cpuMillis);
 			loop.m_VisibleNodeCount = workspace.m_Canvas.m_Stats.m_VisibleNodeCount;
 			loop.m_CanvasDrawCommandCount = workspace.m_Canvas.m_Stats.m_DrawCommandCount;
-			loop.m_UiDrawCommandCount = 0;
-
-			if (const ImDrawData* drawData = ImGui::GetDrawData(); drawData != nullptr && drawData->Valid)
-			{
-				for (const ImDrawList* list : drawData->CmdLists)
-				{
-					loop.m_UiDrawCommandCount += static_cast<u32>(list->CmdBuffer.Size);
-				}
-			}
+			loop.m_UiDrawCommandCount = CountUIDrawCommands();
 		}
 
 		SaveTargetScreenshot(host, loop);
@@ -3167,9 +3257,10 @@ namespace
 			loop.m_CanvasDrawCommandCount
 		);
 
-		if (host.m_Window.m_IsNativeVulkan && host.m_Application->m_VulkanUi.m_Canvas.m_IsReady)
+		const editor::VulkanCanvasRenderer& canvas = host.m_Application->m_VulkanUi.m_Canvas;
+
+		if (host.m_Window.m_IsNativeVulkan && canvas.m_IsReady)
 		{
-			const editor::VulkanCanvasRenderer& canvas = host.m_Application->m_VulkanUi.m_Canvas;
 			const ui::CanvasGPUScene& scene = workspace.m_Canvas.m_GpuScene;
 			std::printf
 			(
@@ -3229,6 +3320,8 @@ namespace
 		EditorApplication& application = *host.m_Application;
 		editor::Workspace& workspace = application.m_Workspace;
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
+
+		editor::RestoreSelfTestClipboard(loop.m_SelfTest);
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
@@ -3366,7 +3459,9 @@ namespace
 			return 1;
 		}
 
-		if (host.m_IsHeadless && !workspace.m_StartupFailure.empty())
+		const bool hasStartupFailure = !workspace.m_StartupFailure.empty();
+
+		if (host.m_IsHeadless && hasStartupFailure)
 		{
 			std::fprintf(stderr, "prismlab_editor: %s\n", workspace.m_StartupFailure.c_str());
 
@@ -3633,7 +3728,9 @@ namespace
 		// Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
 		const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
 
-		if (options.m_ShouldStartProfiler && !profile::IsProfilerRunning())
+		const bool isProfilerRunning = profile::IsProfilerRunning();
+
+		if (options.m_ShouldStartProfiler && !isProfilerRunning)
 		{
 			CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)");
 		}

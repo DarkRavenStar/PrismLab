@@ -194,8 +194,13 @@ namespace render
 	bool RenderPreview(render::MaterialPreview& preview, std::vector<u8>* rgba)
 	{
 		// The override is refreshed every frame: the program's parameter block may have been reallocated or edited.
-		const bool hasProgramPipeline =
-			preview.m_Program != nullptr && !core::IsNullHandle(preview.m_Program->m_Pipelines.m_LitPipeline);
+		const bool hasProgram = preview.m_Program != nullptr;
+		bool hasProgramPipeline = false;
+
+		if (hasProgram)
+		{
+			hasProgramPipeline = !core::IsNullHandle(preview.m_Program->m_Pipelines.m_LitPipeline);
+		}
 
 		// A pipeline built for another sample count cannot draw into this pass (both APIs reject it); the fixed
 		// pipeline draws until the program is rebuilt with MaterialProgram::m_SampleCount set to the renderer's.

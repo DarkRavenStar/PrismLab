@@ -32,6 +32,33 @@ namespace material
 #endif
 	}
 
+	const std::string& GlslangVersionText()
+	{
+#ifdef PRISMLAB_HAS_GLSLANG
+		static const std::string text = []()
+		{
+			const glslang::Version version = glslang::GetVersion();
+			std::string result = "glslang-";
+			result += std::to_string(version.major) + "." + std::to_string(version.minor) + "." +
+				std::to_string(version.patch);
+
+			if (version.flavor != nullptr && version.flavor[0] != '\0')
+			{
+				result += "-";
+				result += version.flavor;
+			}
+
+			return result;
+		}();
+
+		return text;
+#else
+		static const std::string empty;
+
+		return empty;
+#endif
+	}
+
 #ifdef PRISMLAB_HAS_GLSLANG
 	// Checks the request and picks the stage; false (with `output.m_Message` set) when glslang cannot compile it.
 	static bool PrepareGlslangRequest(const ShaderRequest& request, EShLanguage& stage, GlslangCompileOutput& output)

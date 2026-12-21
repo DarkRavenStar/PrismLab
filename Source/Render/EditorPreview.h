@@ -85,6 +85,7 @@ namespace render
 		// (resize) or destroyed.
 		bool m_UsesZeroReadback = false;
 		PanelRenderSizeTracker m_SizeTracker;
+		RefusedRenderSize m_RefusedSize;
 		u32 m_Width = EDITOR_PREVIEW_SIZE; // the size of the picture in m_Texture and m_Pixels
 		u32 m_Height = EDITOR_PREVIEW_SIZE;
 		// What the last rendered picture was made from.

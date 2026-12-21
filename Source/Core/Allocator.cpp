@@ -233,7 +233,14 @@ namespace
 		const u64 bytes = core::AlignUp(size ? size : 1, pageSize);
 		void* memory = core::ReserveVirtualMemory(bytes);
 
-		if (memory && !core::CommitVirtualMemory(memory, bytes))
+		if (!memory)
+		{
+			return nullptr;
+		}
+
+		const bool isCommitted = core::CommitVirtualMemory(memory, bytes);
+
+		if (!isCommitted)
 		{
 			core::ReleaseVirtualMemory(memory, bytes);
 

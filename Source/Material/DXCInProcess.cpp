@@ -275,7 +275,8 @@ namespace material
 
 		const HRESULT errorsResult = result.GetOutput(DXC_OUT_ERRORS, INTERFACE_ID_IDXCBLOBUTF8, errors.Receive(), nullptr);
 
-		bool hasErrors = SUCCEEDED(errorsResult) && errors.m_Pointer != nullptr;
+		const bool didGetErrors = SUCCEEDED(errorsResult);
+		bool hasErrors = didGetErrors && errors.m_Pointer != nullptr;
 
 		if (hasErrors)
 		{
@@ -369,7 +370,9 @@ namespace material
 			result.Receive()
 		);
 
-		if (FAILED(compileCall) || !result.m_Pointer)
+		const bool isCompileCallFailed = FAILED(compileCall);
+
+		if (isCompileCallFailed || !result.m_Pointer)
 		{
 			output.m_Message = "IDxcCompiler3::Compile failed";
 		}

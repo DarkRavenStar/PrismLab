@@ -37,7 +37,8 @@ namespace codeformat
 		u32 TokenStartingAt(const TokenTable& tokens, u32 from, u32 offset)
 		{
 			u32 lo = from;
-			u32 hi = tokens.Count();
+			const u32 tokenCount = tokens.Count();
+			u32 hi = tokenCount;
 
 			while (lo < hi)
 			{
@@ -53,7 +54,7 @@ namespace codeformat
 				}
 			}
 
-			return (lo < tokens.Count() && tokens.m_Offsets[lo] == offset) ? lo : INVALID_INDEX;
+			return (lo < tokenCount && tokens.m_Offsets[lo] == offset) ? lo : INVALID_INDEX;
 		}
 
 		struct ResyncState
@@ -137,7 +138,10 @@ namespace codeformat
 	{
 		++m_Version;
 
-		if (tokens.Count() == 0 || offset > text.size())
+		const bool hasNoTokens = tokens.Count() == 0;
+		const bool isPastEnd = offset > text.size();
+
+		if (hasNoTokens || isPastEnd)
 		{
 			text.replace(std::min<std::size_t>(offset, text.size()), removeLength, insert);
 			Tokenize(text, tokens);
@@ -165,7 +169,8 @@ namespace codeformat
 			--back;
 		}
 
-		const bool atLineStart = back == toolscommon::ByteOrderMarkLength(text) || back == 0 || text[back - 1] == '\n';
+		const bool isAfterByteOrderMark = back == toolscommon::ByteOrderMarkLength(text);
+		const bool atLineStart = isAfterByteOrderMark || back == 0 || text[back - 1] == '\n';
 
 		scratch.Clear();
 		scratch.Reserve(64);

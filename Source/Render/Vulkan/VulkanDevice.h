@@ -112,6 +112,8 @@ namespace render
 			SamplerType m_SamplerType = SamplerType::NONE;
 			// memory belongs to an aliasing block (not freed with the image)
 			bool m_IsAliased = false;
+			// Actual sampled usage of the image, independent of its resting layout.
+			bool m_CanSample = false;
 			// Aliased storage textures: the frame (VulkanDevice::m_FrameIndex) of the last storage write. The first write of a frame
 			// discards the old contents (another image may have used the memory since).
 			u64 m_StorageWriteFrame = 0;
@@ -265,7 +267,7 @@ namespace render
 		{
 			bool m_ShouldFailGraphicsSubmit = false;
 			bool m_ShouldFailComputeSubmit = false;
-			bool m_ShouldFailReadbackAllocation = false;
+			bool m_ShouldFailMappedBufferAllocation = false;
 			bool m_ShouldFailSetLayout = false;
 		};
 
@@ -486,6 +488,10 @@ namespace render
 		};
 
 		// ------------------------------------------------------------------------------------------------ VulkanDevice.cpp
+		// Appends one skipped physical device and its reason ("<name>: <reason>", separated by "; ") into `buffer`, preserving
+		// earlier candidates' reasons instead of keeping only the last device's. Truncates cleanly at `bufferSize`.
+		void AppendPhysicalDeviceRejection(char* buffer, u32 bufferSize, const char* deviceName, const char* reason);
+
 		// Creates the instance and device, probes the baseline and the tiers into device.m_Capabilities. On failure writes the
 		// reason (shown by --caps when the probe falls back to SDL GPU) and leaves the device empty.
 		bool CreateVulkanDevice(Device& device, const DeviceDesc& desc, char* reason, u32 reasonSize);
@@ -575,6 +581,8 @@ namespace render
 
 		// copies Device::m_TextureReadbacks and m_BufferReadbacks, submits, waits
 		bool EndVulkanFrame(Device& device);
+
+		[[nodiscard]] bool RecordVulkanTextureReadback(Device& device, TextureReadback& request);
 
 		void FlushVulkanUploads(Device& device);
 

@@ -50,9 +50,10 @@ namespace
 	// exist, and an atlas whose texels the 16-bit glyph rectangles can name.
 	bool AreSettingsUsable(const ui::FontSettings& settings)
 	{
-		if (settings.m_MaxAtlasSize > MAXIMUM_ATLAS_SIDE ||
-			!std::isfinite(settings.m_PixelsPerEm) ||
-			!std::isfinite(settings.m_FieldRangePixels))
+		const bool isPixelsPerEmFinite = std::isfinite(settings.m_PixelsPerEm);
+		const bool isFieldRangeFinite = std::isfinite(settings.m_FieldRangePixels);
+
+		if (settings.m_MaxAtlasSize > MAXIMUM_ATLAS_SIDE || !isPixelsPerEmFinite || !isFieldRangeFinite)
 		{
 			return false;
 		}
@@ -70,6 +71,41 @@ namespace
 		return msdfgen::Point2(static_cast<double>(x) * emScale, static_cast<double>(y) * emScale);
 	}
 
+	// Adds the edge a glyph outline vertex ends, from `current` to `target`, to `contour`.
+	void AddOutlineEdge(
+		msdfgen::Contour& contour,
+		const stbtt_vertex& vertex,
+		const msdfgen::Point2& current,
+		const msdfgen::Point2& target,
+		f32 emScale
+	)
+	{
+		switch (vertex.type)
+		{
+			case STBTT_vline:
+				if (!(target == current))
+				{
+					contour.addEdge(msdfgen::EdgeHolder(current, target));
+				}
+
+				break;
+			case STBTT_vcurve:
+				contour.addEdge(msdfgen::EdgeHolder(current, ToPoint(vertex.cx, vertex.cy, emScale), target));
+				break;
+			case STBTT_vcubic:
+				contour.addEdge(msdfgen::EdgeHolder
+				(
+					current,
+					ToPoint(vertex.cx, vertex.cy, emScale),
+					ToPoint(vertex.cx1, vertex.cy1, emScale),
+					target
+				));
+
+				break;
+			default: break;
+		}
+	}
+
 	// Copies a glyph outline (lines, quadratic and cubic curves) into an msdfgen shape in em units.
 	void BuildShape(const stbtt_vertex* vertices, int vertexCount, f32 emScale, msdfgen::Shape& shape)
 	{
@@ -81,34 +117,13 @@ namespace
 			const stbtt_vertex& v = vertices[i];
 			const msdfgen::Point2 target = ToPoint(v.x, v.y, emScale);
 
-			switch (v.type)
+			if (v.type == STBTT_vmove)
 			{
-				case STBTT_vmove: contour = &shape.addContour(); break;
-				case STBTT_vline:
-					if (contour != nullptr && !(target == current))
-					{
-						contour->addEdge(msdfgen::EdgeHolder(current, target));
-					}
-
-					break;
-				case STBTT_vcurve:
-					if (contour != nullptr)
-					{
-						contour->addEdge(msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), target));
-					}
-
-					break;
-				case STBTT_vcubic:
-					if (contour != nullptr)
-					{
-						contour->addEdge
-						(
-							msdfgen::EdgeHolder(current, ToPoint(v.cx, v.cy, emScale), ToPoint(v.cx1, v.cy1, emScale), target)
-						);
-					}
-
-					break;
-				default: break;
+				contour = &shape.addContour();
+			}
+			else if (contour != nullptr)
+			{
+				AddOutlineEdge(*contour, v, current, target, emScale);
 			}
 
 			current = target;
@@ -308,6 +323,28 @@ namespace
 
 		jobs::ParallelFor(jobs, "ui.msdf_atlas", glyphCount, 1, generateRange);
 	}
+
+	// Appends the kerning of the glyph `left` with every glyph of the atlas as its right neighbour.
+	void AppendKerningOfLeft(
+		const stbtt_fontinfo& font,
+		const std::vector<int>& glyphIndices,
+		size_t left,
+		f32 emScale,
+		ui::LoadedFont& loaded
+	)
+	{
+		for (size_t right = 0; right < loaded.m_Works.size(); ++right)
+		{
+			const int kern = stbtt_GetGlyphKernAdvance(&font, glyphIndices[left], glyphIndices[right]);
+
+			if (kern != 0)
+			{
+				loaded.m_Kerning.push_back({ .m_LeftCodepoint = loaded.m_Works[left].m_Record.m_Codepoint,
+											 .m_RightCodepoint = loaded.m_Works[right].m_Record.m_Codepoint,
+											 .m_AdvanceEm = static_cast<f32>(kern) * emScale });
+			}
+		}
+	}
 } // namespace
 
 namespace ui
@@ -335,7 +372,14 @@ namespace ui
 		font.userdata = &adaptor; // stbtt_InitFont keeps it
 		const int fontOffset = stbtt_GetFontOffsetForIndex(bytes, 0);
 
-		if (fontOffset < 0 || stbtt_InitFont(&font, bytes, fontOffset) == 0)
+		if (fontOffset < 0)
+		{
+			return;
+		}
+
+		const bool isInitialized = stbtt_InitFont(&font, bytes, fontOffset) != 0;
+
+		if (!isInitialized)
 		{
 			return;
 		}
@@ -350,17 +394,7 @@ namespace ui
 
 		for (size_t left = 0; left < loaded.m_Works.size(); ++left)
 		{
-			for (size_t right = 0; right < loaded.m_Works.size(); ++right)
-			{
-				const int kern = stbtt_GetGlyphKernAdvance(&font, glyphIndices[left], glyphIndices[right]);
-
-				if (kern != 0)
-				{
-					loaded.m_Kerning.push_back({ .m_LeftCodepoint = loaded.m_Works[left].m_Record.m_Codepoint,
-												 .m_RightCodepoint = loaded.m_Works[right].m_Record.m_Codepoint,
-												 .m_AdvanceEm = static_cast<f32>(kern) * emScale });
-				}
-			}
+			AppendKerningOfLeft(font, glyphIndices, left, emScale, loaded);
 		}
 	}
 
@@ -379,7 +413,14 @@ namespace ui
 		font.userdata = &adaptor; // stbtt_InitFont keeps it
 		const int fontOffset = stbtt_GetFontOffsetForIndex(bytes, 0);
 
-		if (fontOffset < 0 || stbtt_InitFont(&font, bytes, fontOffset) == 0)
+		if (fontOffset < 0)
+		{
+			return false;
+		}
+
+		const bool isInitialized = stbtt_InitFont(&font, bytes, fontOffset) != 0;
+
+		if (!isInitialized)
 		{
 			return false;
 		}
@@ -461,7 +502,9 @@ namespace ui
 	{
 		atlas = ui::MSDFAtlas{};
 
-		if (fontData == nullptr || fontSize == 0 || !AreSettingsUsable(settings))
+		const bool areSettingsUsable = AreSettingsUsable(settings);
+
+		if (fontData == nullptr || fontSize == 0 || !areSettingsUsable)
 		{
 			return false;
 		}
@@ -471,7 +514,9 @@ namespace ui
 			? LoadFontWithFreeType(fontData, fontSize, settings, allocator, loaded)
 			: LoadFontWithStb(fontData, fontSize, settings, allocator, loaded);
 
-		if (!isLoaded || loaded.m_Works.empty())
+		const bool hasGlyphWorks = !loaded.m_Works.empty();
+
+		if (!isLoaded || !hasGlyphWorks)
 		{
 			return false;
 		}
@@ -522,8 +567,10 @@ namespace ui
 		{
 			const ui::MSDFAtlas& font = *fonts[i];
 
+			const size_t pixelByteCount = font.m_Pixels.size();
+
 			if (font.m_Width == 0 || font.m_Height == 0 ||
-				font.m_Pixels.size() != static_cast<size_t>(font.m_Width) * font.m_Height * 4 ||
+				pixelByteCount != static_cast<size_t>(font.m_Width) * font.m_Height * 4 ||
 				font.m_PixelsPerEm != fonts[0]->m_PixelsPerEm || font.m_FieldRangePixels != fonts[0]->m_FieldRangePixels)
 			{
 				return false;

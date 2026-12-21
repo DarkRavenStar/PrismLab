@@ -37,7 +37,7 @@ int main()
 
 | State | Cost of one `PROFILE_ZONE` |
 |---|---|
-| Tracy not started, statistics off | two atomic loads |
+| Tracy not started, statistics off | two atomic loads on desktop without PIX; on Android, HarmonyOS and Windows with PIX one system trace call more at the start and at the end |
 | Tracy started, no viewer connected | the loads plus one more check inside Tracy |
 | Tracy connected | two timer reads and a write into Tracy's per-thread queue |
 | Zone statistics on | two `steady_clock` reads, three atomic adds (the active-recorder count up and down, the slot counter) and three stores into a flat array |
@@ -54,14 +54,14 @@ flowchart TD
     D --> R["slot = zone count fetch_add; fill the slot; publish the name with release"]
 ```
 
-`PROFILE_ZONE` is two objects in the enclosing scope: a Tracy zone and a `StatisticsZone` ([Profile.h](../../Source/Profile/Profile.h#L255-L257)).
+`PROFILE_ZONE` is two objects in the enclosing scope: a Tracy zone and a `StatisticsZone` ([Profile.h](../../Source/Profile/Profile.h#L270-L272)).
 Both look at a switch first (`g_IsProfilerRunning`, `g_IsCollectingZoneStatistics`), which is why a zone with nothing recording costs two loads.
-A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1554) opens the zone itself and records the span, so a job's name is its zone name.
+A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1602) opens the zone itself and records the span, so a job's name is its zone name.
 
 ### The recorder
 
 The zone statistics recorder ([Profile.cpp](../../Source/Profile/Profile.cpp#L27-L52)) is one flat array of `RecordedZone { atomic name pointer, start, duration }`, 24 bytes each, so the default capacity of 262,144 zones (`1 << 18`) is 6 MiB (from the layout, not a measurement).
-Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L333)):
+Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L347)):
 
 1. Count this thread as an active recorder, then check the switch (both sequentially consistent).
 2. Claim a slot with one relaxed `fetch_add` on a 64-bit counter.
@@ -78,7 +78,7 @@ The counter is 64 bits so that it cannot wrap back into the array on a long run.
 
 ### The summary
 
-`SummarizeZones` ([Profile.cpp](../../Source/Profile/Profile.cpp#L196)) runs at the end, not per zone:
+`SummarizeZones` ([Profile.cpp](../../Source/Profile/Profile.cpp#L216)) runs at the end, not per zone:
 
 1. Copy every finished slot as a (name, duration) pair.
 2. Sort the pairs by name text, then by duration.

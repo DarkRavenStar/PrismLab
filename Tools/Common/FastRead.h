@@ -95,7 +95,8 @@ namespace toolscommon
 		}
 
 		LARGE_INTEGER size = {};
-		bool isRead = GetFileSizeEx(file, &size) != 0 && size.QuadPart >= 0;
+		const bool hasSize = GetFileSizeEx(file, &size) != 0;
+		bool isRead = hasSize && size.QuadPart >= 0;
 		std::size_t total = 0;
 
 		if (isRead)
@@ -108,7 +109,9 @@ namespace toolscommon
 
 				DWORD got = 0;
 
-				if (ReadFile(file, out.data() + total, wanted, &got, nullptr) == 0 || got == 0)
+				const bool isChunkRead = ReadFile(file, out.data() + total, wanted, &got, nullptr) != 0;
+
+				if (!isChunkRead || got == 0)
 				{
 					break;
 				}
@@ -130,7 +133,8 @@ namespace toolscommon
 		}
 
 		struct stat info = {};
-		bool isRead = fstat(file, &info) == 0 && S_ISREG(info.st_mode);
+		const bool isStatted = fstat(file, &info) == 0;
+		bool isRead = isStatted ? S_ISREG(info.st_mode) != 0 : false;
 		std::size_t total = 0;
 
 		if (isRead)

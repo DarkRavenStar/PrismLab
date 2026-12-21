@@ -23,8 +23,14 @@ namespace
 
 	bool IsSameKey(const render::DescriptorSetKey& a, const render::DescriptorSetKey& b)
 	{
-		return a.m_SetLayout == b.m_SetLayout && a.m_ResourceCount == b.m_ResourceCount &&
-			std::memcmp(a.m_Resources, b.m_Resources, a.m_ResourceCount * sizeof(u64)) == 0;
+		if (a.m_SetLayout != b.m_SetLayout || a.m_ResourceCount != b.m_ResourceCount)
+		{
+			return false;
+		}
+
+		const bool areResourcesEqual = std::memcmp(a.m_Resources, b.m_Resources, a.m_ResourceCount * sizeof(u64)) == 0;
+
+		return areResourcesEqual;
 	}
 
 	u32 BucketMask(const render::DescriptorSetCache& cache)
@@ -154,7 +160,14 @@ namespace render
 			const u32 row = cache.m_Buckets[bucket];
 			render::CachedSetRow& entry = cache.m_Rows[row];
 
-			if (entry.m_Hash != hash || !IsSameKey(entry.m_Key, key))
+			if (entry.m_Hash != hash)
+			{
+				continue;
+			}
+
+			const bool isSameKey = IsSameKey(entry.m_Key, key);
+
+			if (!isSameKey)
 			{
 				continue;
 			}

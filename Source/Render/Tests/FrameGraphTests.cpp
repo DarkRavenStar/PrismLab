@@ -2930,9 +2930,10 @@ TEST_CASE("PlanPrefixExitTransitionsMatchesRecordedPrefixOnEarlyFailure")
 	REQUIRE(graph.m_CompiledPasses.size() == 3);
 
 	std::vector<rg::FrameGraphTransition> prefix;
+	rg::FrameGraphAliasingScratch scratch;
 
 	// Failure on group 0 (after group 0's entry transitions were recorded): only texA needs exit from COLOR_ATTACHMENT.
-	rg::PlanPrefixExitTransitions(graph, 1, prefix);
+	rg::PlanPrefixExitTransitions(graph, 1, scratch, prefix);
 	REQUIRE(prefix.size() == 1);
 	CHECK(!prefix[0].m_IsBuffer);
 	CHECK(prefix[0].m_Resource == texA.m_Index);
@@ -2940,7 +2941,7 @@ TEST_CASE("PlanPrefixExitTransitionsMatchesRecordedPrefixOnEarlyFailure")
 	CHECK(prefix[0].m_After == rg::FRAME_GRAPH_IMPORTED_EXIT_STATE);
 
 	// Failure on group 1: texA is in SHADER_READ, texB is in COLOR_ATTACHMENT, buf untouched.
-	rg::PlanPrefixExitTransitions(graph, 2, prefix);
+	rg::PlanPrefixExitTransitions(graph, 2, scratch, prefix);
 	REQUIRE(prefix.size() == 2);
 	CHECK(prefix[0].m_Resource == texA.m_Index);
 	CHECK(prefix[0].m_Before.m_Layout == rg::TextureLayout::SHADER_READ);
@@ -2948,7 +2949,14 @@ TEST_CASE("PlanPrefixExitTransitionsMatchesRecordedPrefixOnEarlyFailure")
 	CHECK(prefix[1].m_Before.m_Layout == rg::TextureLayout::COLOR_ATTACHMENT);
 
 	// Full prefix (3 groups): matches the compiled graph's exit transitions (texA, texB, buf).
-	rg::PlanPrefixExitTransitions(graph, 3, prefix);
+	rg::PlanPrefixExitTransitions(graph, 3, scratch, prefix);
+	const auto* states = scratch.m_SlotStates.data();
+	const auto* touched = scratch.m_SlotHasState.data();
+	rg::PlanPrefixExitTransitions(graph, 0, scratch, prefix);
+	CHECK(prefix.empty());
+	CHECK(states == scratch.m_SlotStates.data());
+	CHECK(touched == scratch.m_SlotHasState.data());
+	rg::PlanPrefixExitTransitions(graph, 3, scratch, prefix);
 	const u32 fullExitCount = static_cast<u32>(graph.m_Transitions.size()) - graph.m_FirstExitTransition;
 	REQUIRE(prefix.size() == fullExitCount);
 	CHECK(prefix[2].m_IsBuffer);

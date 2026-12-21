@@ -2,6 +2,7 @@
 // Host-free tests of the shader blob reader (ShaderBlobs.h): only the file of the backend's format is read. The files
 // are short made-up bytes in a folder of the system's temporary directory; no device is created.
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <random>
@@ -11,6 +12,8 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Arena.h"
+#include "Core/TrackingAllocator.h"
 #include "Render/Device.h"
 #include "Render/ShaderBlobs.h"
 
@@ -82,6 +85,69 @@ TEST_CASE("ShaderBlobsReadOnlyTheFormatOfTheBackend")
 	CHECK(spirv == spirvBytes);
 	CHECK(!render::ReadShaderBlobForBackend(folder.c_str(), "SPIRVOnly", "Entry", false, spirv, dxil));
 	CHECK((spirv.empty() && dxil.empty()));
+	std::filesystem::remove_all(directory, ignored);
+}
+
+TEST_CASE("ShaderBlobBuffersUseThePassedAllocatorAndReleaseEveryReplacement")
+{
+	const std::filesystem::path directory = CreateOwnTemporaryDirectory();
+	REQUIRE(!directory.empty());
+	const std::vector<u8> spirvBytes = { 1, 2, 3, 4 };
+	const std::vector<u8> dxilBytes = { 5, 6 };
+	REQUIRE(WriteBytes(directory / "Both.Entry.spv", spirvBytes));
+	REQUIRE(WriteBytes(directory / "Both.Entry.dxil", dxilBytes));
+	REQUIRE(WriteBytes(directory / "Empty.Entry.spv", {}));
+	const std::string folder = directory.string();
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	render::ShaderBlobBuffers blobs;
+
+	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", true, allocator, blobs));
+	CHECK(std::equal(blobs.m_Spirv.begin(), blobs.m_Spirv.end(), spirvBytes.begin(), spirvBytes.end()));
+	CHECK(blobs.m_Dxil.empty());
+	CHECK(core::GetAllocationStats(tracker).m_LiveBytes == spirvBytes.size());
+	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", false, allocator, blobs));
+	CHECK(blobs.m_Spirv.empty());
+	CHECK(std::equal(blobs.m_Dxil.begin(), blobs.m_Dxil.end(), dxilBytes.begin(), dxilBytes.end()));
+	CHECK(core::GetAllocationStats(tracker).m_LiveBytes == dxilBytes.size());
+	CHECK(!render::ReadShaderBlobForBackend(folder.c_str(), "Missing", "Entry", true, allocator, blobs));
+	CHECK((blobs.m_Spirv.empty() && blobs.m_Dxil.empty()));
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+
+	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", true, allocator, blobs));
+	render::DestroyShaderBlobBuffers(allocator, blobs);
+	render::DestroyShaderBlobBuffers(allocator, blobs);
+	CHECK((blobs.m_Spirv.empty() && blobs.m_Dxil.empty()));
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount > 0);
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == core::GetAllocationStats(tracker).m_FreeCount);
+	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "Empty", "Entry", true, allocator, blobs));
+	CHECK((blobs.m_Spirv.empty() && blobs.m_Dxil.empty()));
+	render::DestroyShaderBlobBuffers(allocator, blobs);
+	std::error_code ignored;
+	std::filesystem::remove_all(directory, ignored);
+}
+
+TEST_CASE("ShaderBlobBuffersReportAllocationFailureWithoutRetainingBytes")
+{
+	const std::filesystem::path directory = CreateOwnTemporaryDirectory();
+	REQUIRE(!directory.empty());
+	const std::vector<u8> bytes = { 1, 2, 3, 4 };
+	REQUIRE(WriteBytes(directory / "Only.Entry.spv", bytes));
+	const std::string folder = directory.string();
+	constexpr u32 TOO_SMALL_CAPACITY = 1;
+	u8 storage[TOO_SMALL_CAPACITY] = {};
+	core::Arena arena = core::CreateArenaFromBuffer(storage, sizeof storage);
+	core::AllocationTracker tracker{ .m_Parent = core::ArenaAllocator(arena) };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	render::ShaderBlobBuffers blobs;
+	CHECK(!render::ReadShaderBlobForBackend(folder.c_str(), "Only", "Entry", true, allocator, blobs));
+	CHECK((blobs.m_Spirv.empty() && blobs.m_Dxil.empty()));
+	CHECK(core::GetAllocationStats(tracker).m_FailedCount == 1);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+	render::DestroyShaderBlobBuffers(allocator, blobs);
+	core::DestroyArena(arena);
+	std::error_code ignored;
 	std::filesystem::remove_all(directory, ignored);
 }
 

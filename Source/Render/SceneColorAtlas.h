@@ -47,10 +47,15 @@ namespace render
 	{
 		u32 count = 1;
 
-		while (count < SCENE_COLOR_MAX_LEVELS &&
-			   std::min(SceneColorLevelExtent(width, count), SceneColorLevelExtent(height, count)) >= SCENE_COLOR_MIN_LEVEL_EDGE
-		)
+		while (count < SCENE_COLOR_MAX_LEVELS)
 		{
+			const u32 shortSide = std::min(SceneColorLevelExtent(width, count), SceneColorLevelExtent(height, count));
+
+			if (shortSide < SCENE_COLOR_MIN_LEVEL_EDGE)
+			{
+				break;
+			}
+
 			++count;
 		}
 

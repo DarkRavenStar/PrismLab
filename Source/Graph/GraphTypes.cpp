@@ -1,5 +1,5 @@
 // Source/Graph/GraphTypes.cpp
-// Error names, type rules and the shared command stack.
+// Error names and type rules.
 // Free functions over the plain records of GraphTypes.h; no state of their own.
 
 #include "Graph/GraphTypes.h"

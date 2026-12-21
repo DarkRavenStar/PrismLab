@@ -31,6 +31,8 @@ PT_NOTE = 4
 NT_GNU_BUILD_ID = 3
 GNU_NOTE_NAME = b"GNU\0"
 ELF64_PROGRAM_HEADER_BYTES = 56
+ELF32_PROGRAM_HEADER_BYTES = 32
+MAX_BUILD_ID_BYTES = 4096
 
 
 def parse_report(text):
@@ -63,35 +65,43 @@ def parse_report(text):
 
 
 def read_build_id(path):
-    """The GNU build id of a 64-bit ELF file as hex, or None."""
+    """The GNU build id of an ELF32 or ELF64 file as hex, or None."""
     try:
-        data = Path(path).read_bytes()
-    except OSError:
+        with open(path, "rb") as stream:
+            size = stream.seek(0, 2)
+            stream.seek(0)
+            header = stream.read(64)
+            if len(header) < 52 or header[:4] != ELF_MAGIC or header[4] not in (1, 2) or header[5] not in (1, 2):
+                return None
+            endian = "<" if header[5] == 1 else ">"
+            is_64 = header[4] == ELF64_CLASS
+            program_offset = struct.unpack_from(endian + ("Q" if is_64 else "I"), header, 32 if is_64 else 28)[0]
+            entry_size, count = struct.unpack_from(endian + "HH", header, 54 if is_64 else 42)
+            minimum = ELF64_PROGRAM_HEADER_BYTES if is_64 else ELF32_PROGRAM_HEADER_BYTES
+            if entry_size < minimum or program_offset + entry_size * count > size:
+                return None
+            for index in range(count):
+                stream.seek(program_offset + index * entry_size)
+                program = stream.read(minimum)
+                if struct.unpack_from(endian + "I", program)[0] != PT_NOTE:
+                    continue
+                note = struct.unpack_from(endian + ("Q" if is_64 else "I"), program, 8 if is_64 else 4)[0]
+                length = struct.unpack_from(endian + ("Q" if is_64 else "I"), program, 32 if is_64 else 16)[0]
+                end = min(size, note + length)
+                while note + 12 <= end:
+                    stream.seek(note)
+                    name_size, description_size, note_type = struct.unpack(endian + "III", stream.read(12))
+                    name_start = note + 12
+                    description_start = name_start + ((name_size + 3) & ~3)
+                    if description_start + description_size > end:
+                        break
+                    if note_type == NT_GNU_BUILD_ID and name_size == len(GNU_NOTE_NAME) and description_size <= MAX_BUILD_ID_BYTES:
+                        if stream.read(name_size) == GNU_NOTE_NAME:
+                            stream.seek(description_start)
+                            return stream.read(description_size).hex()
+                    note = description_start + ((description_size + 3) & ~3)
+    except (OSError, ValueError, OverflowError, struct.error):
         return None
-    if len(data) < 64 or data[:4] != ELF_MAGIC or data[4] != ELF64_CLASS:
-        return None
-    try:
-        program_offset = struct.unpack_from("<Q", data, 32)[0]
-        program_count = struct.unpack_from("<H", data, 56)[0]
-    except struct.error:
-        return None
-    for i in range(program_count):
-        offset = program_offset + i * ELF64_PROGRAM_HEADER_BYTES
-        if offset + ELF64_PROGRAM_HEADER_BYTES > len(data):
-            return None
-        if struct.unpack_from("<I", data, offset)[0] != PT_NOTE:
-            continue
-        note = struct.unpack_from("<Q", data, offset + 8)[0]
-        end = min(len(data), note + struct.unpack_from("<Q", data, offset + 32)[0])
-        while note + 12 <= end:
-            name_size, description_size, note_type = struct.unpack_from("<III", data, note)
-            name_start = note + 12
-            description_start = name_start + ((name_size + 3) & ~3)
-            if description_start + description_size > end:
-                break
-            if note_type == NT_GNU_BUILD_ID and data[name_start : name_start + name_size] == GNU_NOTE_NAME:
-                return data[description_start : description_start + description_size].hex()
-            note = description_start + ((description_size + 3) & ~3)
     return None
 
 
@@ -165,13 +175,28 @@ def make_selftest_elf(build_id):
     header = bytearray(header_bytes)
     header[:4] = ELF_MAGIC
     header[4] = ELF64_CLASS
+    header[5] = 1
     struct.pack_into("<Q", header, 32, header_bytes)
     struct.pack_into("<H", header, 56, 1)
+    struct.pack_into("<H", header, 54, ELF64_PROGRAM_HEADER_BYTES)
     program = bytearray(ELF64_PROGRAM_HEADER_BYTES)
     struct.pack_into("<I", program, 0, PT_NOTE)
     note_offset = header_bytes + ELF64_PROGRAM_HEADER_BYTES
     struct.pack_into("<Q", program, 8, note_offset)
     struct.pack_into("<Q", program, 32, len(note))
+    return bytes(header) + bytes(program) + note
+
+
+def make_selftest_elf32(build_id, endian):
+    note = struct.pack(endian + "III", 4, len(build_id), NT_GNU_BUILD_ID) + GNU_NOTE_NAME + build_id
+    header = bytearray(52)
+    header[:4] = ELF_MAGIC
+    header[4:6] = bytes((1, 1 if endian == "<" else 2))
+    struct.pack_into(endian + "I", header, 28, len(header))
+    struct.pack_into(endian + "HH", header, 42, ELF32_PROGRAM_HEADER_BYTES, 1)
+    program = bytearray(ELF32_PROGRAM_HEADER_BYTES)
+    struct.pack_into(endian + "II", program, 0, PT_NOTE, len(header) + len(program))
+    struct.pack_into(endian + "I", program, 16, len(note))
     return bytes(header) + bytes(program) + note
 
 
@@ -199,6 +224,12 @@ def selftest():
         wrong.parent.mkdir()
         wrong.write_bytes(make_selftest_elf(bytes.fromhex("ffff")))
         assert read_build_id(good) == "abcd"
+        for endian in ("<", ">"):
+            elf32 = Path(folder) / ("little32" if endian == "<" else "big32")
+            elf32.write_bytes(make_selftest_elf32(bytes.fromhex("1234"), endian))
+            assert read_build_id(elf32) == "1234"
+            elf32.write_bytes(elf32.read_bytes()[:-1])
+            assert read_build_id(elf32) is None
         assert find_symbol_file(folder, modules[0]) == good
         assert find_symbol_file(folder, dict(build_id="1234", path="/x/my prog")) is None
         bracketed = Path(folder) / "lib[1].so"

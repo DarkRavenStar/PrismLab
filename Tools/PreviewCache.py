@@ -6,6 +6,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+
 
 def is_link(path):
     """True for a symbolic link and, on Windows, a junction: removing it must not touch what it points at."""
@@ -57,8 +59,8 @@ def generate(shaders, destination, executable=None):
         raise SystemExit("desktop prismlab_preview_cache not found; pass --preview-cache-tool")
     destination = Path(destination)
     resolved = destination.resolve()
-    if resolved == shaders or resolved in shaders.parents or resolved in tool.parents:  # it is emptied below
-        raise SystemExit(f"{resolved} holds the shaders or the cache tool: pass a folder of its own")
+    if resolved == shaders or resolved in shaders.parents or resolved in tool.parents or resolved == ROOT or resolved in ROOT.parents:
+        raise SystemExit(f"{resolved} holds the shaders, repository or cache tool: pass a folder of its own")
     if is_link(destination):  # only the link goes: a folder it points at is not ours to empty
         remove_link(destination)
     else:

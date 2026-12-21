@@ -26,7 +26,10 @@ namespace
 		const u32 socket = row.m_FirstSocket + row.m_OutputCount + input;
 		const u32 typeIndex = document.NodeTypeIndex(node);
 
-		if (typeIndex >= document.NodeTypes().size() || socket >= view.m_Sockets.size())
+		const std::size_t nodeTypeCount = document.NodeTypes().size();
+		const std::size_t socketCount = view.m_Sockets.size();
+
+		if (typeIndex >= nodeTypeCount || socket >= socketCount)
 		{
 			return nullptr;
 		}
@@ -45,6 +48,21 @@ namespace
 		return hasDefault ? &declaration : nullptr;
 	}
 
+	bool VectorDiffersFromDefault(const ui::SocketRow& row, const editor::SocketDeclaration& declaration)
+	{
+		const u32 componentCount = ui::ComponentCountOf(row);
+
+		for (u32 component = 0; component < componentCount; ++component)
+		{
+			if (row.m_Vector[component] != declaration.m_Vector[component])
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	bool DiffersFromDefault(const ui::SocketRow& row, const editor::SocketDeclaration& declaration)
 	{
 		if (row.m_Type == ui::SocketType::COLOR)
@@ -54,15 +72,7 @@ namespace
 
 		if (row.m_Type == ui::SocketType::VECTOR)
 		{
-			for (u32 component = 0; component < ui::ComponentCountOf(row); ++component)
-			{
-				if (row.m_Vector[component] != declaration.m_Vector[component])
-				{
-					return true;
-				}
-			}
-
-			return false;
+			return VectorDiffersFromDefault(row, declaration);
 		}
 
 		return row.m_Value != declaration.m_Value;
@@ -120,7 +130,14 @@ namespace
 
 	bool IsMarked(const ui::SelectionBitset& nodes, u32 node)
 	{
-		return node < nodes.Size() && nodes[node] != 0;
+		const u32 nodeCount = nodes.Size();
+
+		if (node >= nodeCount)
+		{
+			return false;
+		}
+
+		return nodes[node] != 0;
 	}
 
 	// Puts the inputs of `node` on the stack of inputs to look at, the first one on top.
@@ -162,17 +179,26 @@ namespace
 				continue;
 			}
 
-			if (!IsMarked(removedNodes, sourceNode))
+			const bool isSourceMarked = IsMarked(removedNodes, sourceNode);
+
+			if (isSourceMarked && isSearched[sourceNode] != 0)
 			{
-				if (ui::CanConnectSockets(view, source, destinationInput))
-				{
-					return source;
-				}
+				continue;
 			}
-			else if (!isSearched[sourceNode])
+
+			if (isSourceMarked)
 			{
 				isSearched[sourceNode] = 1;
 				PushInputs(view.m_Nodes[sourceNode], pendingInputs);
+
+				continue;
+			}
+
+			const bool canConnect = ui::CanConnectSockets(view, source, destinationInput);
+
+			if (canConnect)
+			{
+				return source;
 			}
 		}
 
@@ -242,7 +268,16 @@ namespace editor
 
 		for (const InsertedValue& value : insertion.m_Values)
 		{
-			if (value.m_Node >= rows.size() || value.m_Input >= rows[value.m_Node].m_Inputs.size())
+			const std::size_t insertedCount = rows.size();
+
+			if (value.m_Node >= insertedCount)
+			{
+				continue;
+			}
+
+			const std::size_t inputCount = rows[value.m_Node].m_Inputs.size();
+
+			if (value.m_Input >= inputCount)
 			{
 				continue;
 			}
@@ -316,7 +351,14 @@ namespace editor
 		{
 			const SocketDeclaration* declaration = FindInputDefault(document, view, socket);
 
-			if (declaration != nullptr && DiffersFromDefault(view.m_Sockets[socket], *declaration))
+			if (declaration == nullptr)
+			{
+				continue;
+			}
+
+			const bool isDifferent = DiffersFromDefault(view.m_Sockets[socket], *declaration);
+
+			if (isDifferent)
 			{
 				resettable.push_back({ .m_Socket = socket, .m_Declaration = declaration });
 			}
@@ -399,8 +441,14 @@ namespace editor
 
 		const SocketDeclaration& declaration = *FindInputDefault(document, view, socket);
 
-		return component < ui::ComponentCountOf(row) &&
-			row.m_Vector[component] != declaration.m_Vector[component];
+		const u32 componentCount = ui::ComponentCountOf(row);
+
+		if (component >= componentCount)
+		{
+			return false;
+		}
+
+		return row.m_Vector[component] != declaration.m_Vector[component];
 	}
 
 	void ApplyDefaultValue(const SocketDeclaration& declaration, ui::SocketRow& row)
@@ -474,7 +522,14 @@ namespace editor
 
 			const u32 socket = row.m_FirstSocket + row.m_OutputCount + input;
 
-			if (declaration != nullptr && DiffersFromDefault(view.m_Sockets[socket], *declaration))
+			if (declaration == nullptr)
+			{
+				continue;
+			}
+
+			const bool isDifferent = DiffersFromDefault(view.m_Sockets[socket], *declaration);
+
+			if (isDifferent)
 			{
 				sockets.push_back(socket);
 			}
@@ -548,11 +603,12 @@ namespace editor
 	{
 		const UpstreamLinks upstream = FindUpstreamLinks(view);
 		std::vector<ui::LinkRow> reconnections;
+		const std::size_t socketCount = view.m_Sockets.size();
 
 		for (const ui::LinkRow& link : view.m_Links)
 		{
-			if (link.m_FromSocket >= view.m_Sockets.size() ||
-				link.m_ToSocket >= view.m_Sockets.size())
+			if (link.m_FromSocket >= socketCount ||
+				link.m_ToSocket >= socketCount)
 			{
 				continue;
 			}

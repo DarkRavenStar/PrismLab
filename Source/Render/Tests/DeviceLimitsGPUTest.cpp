@@ -59,6 +59,7 @@
 #include "Render/ShaderBlobs.h"
 #include "Render/Vulkan/VulkanDevice.h"
 #include "Render/Vulkan/VulkanMemory.h"
+#include "Render/Vulkan/VulkanPresentation.h"
 
 // 1 where the build has to make the shader blobs (Tests/CMakeLists.txt).
 #ifndef PRISMLAB_HAS_SHADER_BLOBS
@@ -1973,6 +1974,322 @@ namespace
 		render::DestroyTexture(device, valid);
 	}
 
+	void CheckNonCoherentMappedCopies(render::Device& device)
+	{
+		if (SkipUnlessNativeVulkan(device))
+		{
+			return;
+		}
+
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		u32 memoryTypeBits = 0;
+
+		for (u32 type = 0; type < vk.m_MemoryProperties.memoryTypeCount; ++type)
+		{
+			const VkMemoryPropertyFlags flags = vk.m_MemoryProperties.memoryTypes[type].propertyFlags;
+
+			if ((flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0 && (flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) == 0)
+			{
+				memoryTypeBits |= 1u << type;
+			}
+		}
+
+		if (memoryTypeBits == 0)
+		{
+			std::printf("  skipped: device has no host-visible non-coherent memory type\n");
+			g_HasSkippedSection = true;
+
+			return;
+		}
+
+		VmaAllocation sourceAllocation = nullptr;
+		VmaAllocation destinationAllocation = nullptr;
+		void* sourceMemory = nullptr;
+		void* destinationMemory = nullptr;
+		const VkBuffer source = render::vulkan::CreateMappedBuffer
+		(
+			vk,
+			BUFFER_BYTES,
+			VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+			&sourceAllocation,
+			&sourceMemory,
+			"NonCoherentSource",
+			false,
+			memoryTypeBits
+		);
+
+		const VkBuffer destination = render::vulkan::CreateMappedBuffer
+		(
+			vk,
+			BUFFER_BYTES,
+			VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+			&destinationAllocation,
+			&destinationMemory,
+			"NonCoherentDestination",
+			true,
+			memoryTypeBits
+		);
+
+		if (source == VK_NULL_HANDLE || destination == VK_NULL_HANDLE)
+		{
+			Check(false, "non-coherent buffers allocated");
+			render::vulkan::DestroyMappedBuffer(vk, source, sourceAllocation);
+			render::vulkan::DestroyMappedBuffer(vk, destination, destinationAllocation);
+
+			return;
+		}
+
+		// Buffer-copy alignment is smaller than a typical non-coherent atom; VMA must expand the flush range safely.
+		constexpr u32 COPY_OFFSET = sizeof(u32);
+		constexpr u32 COPY_BYTES = BUFFER_BYTES - COPY_OFFSET * 2;
+		std::memset(sourceMemory, FILLING_UNIFORM_BYTE, BUFFER_BYTES);
+		render::vulkan::FlushMapped(vk, sourceAllocation, COPY_OFFSET, COPY_BYTES);
+		const bool isFrameOpen = render::BeginFrame(device);
+		Check(isFrameOpen, "non-coherent copy frame begins");
+
+		if (isFrameOpen)
+		{
+			const VkBufferCopy copy =
+			{
+				.srcOffset = COPY_OFFSET,
+				.dstOffset = COPY_OFFSET,
+				.size = COPY_BYTES,
+			};
+
+			vkCmdCopyBuffer(vk.m_CommandBuffer, source, destination, 1, &copy);
+			const VkMemoryBarrier2 barrier =
+			{
+				.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+				.pNext = nullptr,
+				.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+				.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+				.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+				.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
+			};
+
+			const VkDependencyInfo dependency =
+			{
+				.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+				.pNext = nullptr,
+				.dependencyFlags = 0,
+				.memoryBarrierCount = 1,
+				.pMemoryBarriers = &barrier,
+				.bufferMemoryBarrierCount = 0,
+				.pBufferMemoryBarriers = nullptr,
+				.imageMemoryBarrierCount = 0,
+				.pImageMemoryBarriers = nullptr,
+			};
+
+			vkCmdPipelineBarrier2(vk.m_CommandBuffer, &dependency);
+			const bool isDone = render::EndFrame(device, {}, nullptr);
+			Check(isDone, "non-coherent copy submitted and waited");
+
+			if (isDone)
+			{
+				render::vulkan::InvalidateMapped(vk, destinationAllocation);
+				Check
+				(
+					std::memcmp
+					(
+						static_cast<u8*>(sourceMemory) + COPY_OFFSET,
+						static_cast<u8*>(destinationMemory) + COPY_OFFSET,
+						COPY_BYTES
+					) == 0,
+					"flush and invalidate expose the copied non-coherent bytes"
+				);
+			}
+		}
+
+		if (vk.m_IsDeviceLost)
+		{
+			// A failed wait may leave either buffer in use; device teardown drains these deferred objects.
+			render::vulkan::QueueDeferredDestroy(vk, { .m_Buffer = source, .m_Allocation = sourceAllocation });
+			render::vulkan::QueueDeferredDestroy(vk, { .m_Buffer = destination, .m_Allocation = destinationAllocation });
+
+			return;
+		}
+
+		render::vulkan::DestroyMappedBuffer(vk, source, sourceAllocation);
+		render::vulkan::DestroyMappedBuffer(vk, destination, destinationAllocation);
+	}
+
+	void CheckFailedFrameDataAllocationKeepsTheRing(render::Device& device)
+	{
+		if (SkipUnlessNativeVulkan(device))
+		{
+			return;
+		}
+
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+
+		if (!render::BeginFrame(device))
+		{
+			Check(false, "frame-data allocation failure frame begins");
+
+			return;
+		}
+
+		const render::vulkan::FrameDataRing& ring = render::vulkan::GetCurrentFrameDataRing(vk);
+		const VkBuffer buffer = ring.m_Buffer;
+		const u32 capacity = ring.m_Capacity;
+		const u32 offset = vk.m_FrameDataOffset;
+		const u32 rollovers = vk.m_FrameDataRolloverCount;
+		vk.m_Faults.m_ShouldFailMappedBufferAllocation = true;
+		Check(!render::vulkan::RollOverFrameDataRing(vk), "injected ring allocation failure is returned");
+		Check(!vk.m_Faults.m_ShouldFailMappedBufferAllocation, "ring replacement consumed the allocation failure");
+		Check(ring.m_Buffer == buffer && ring.m_Capacity == capacity, "failed allocation preserves the live ring");
+		Check
+		(
+			vk.m_FrameDataOffset == offset && vk.m_FrameDataRolloverCount == rollovers,
+			"failed allocation preserves counters"
+		);
+
+		Check(render::EndFrame(device, {}, nullptr), "a refused explicit replacement leaves the frame usable");
+	}
+
+	void CheckRecordedReadbackFailures(render::Device& device)
+	{
+		if (SkipUnlessNativeVulkan(device))
+		{
+			return;
+		}
+
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const render::TextureHandle texture = CreateSmallTexture(device);
+		std::vector<u8> pixels(TEXTURE_SIZE * TEXTURE_SIZE * 4, FILLING_UNIFORM_BYTE);
+
+		if (core::IsNullHandle(texture))
+		{
+			Check(false, "recorded readback texture created");
+
+			return;
+		}
+
+		constexpr u32 ALLOCATION_FAILURE = 0;
+		constexpr u32 RECYCLE_THEN_SUBMIT_FAILURE = 2;
+		constexpr u32 COMPUTE_SUBMIT_FAILURE = 3;
+		const bool hasAsyncCompute = render::HasTier(device.m_Capabilities, render::DEVICE_TIER_ASYNC_COMPUTE);
+		const u32 failureCaseCount = COMPUTE_SUBMIT_FAILURE + (hasAsyncCompute ? 1u : 0u);
+
+		for (u32 failure = 0; failure < failureCaseCount; ++failure)
+		{
+			if (!render::BeginFrame(device))
+			{
+				Check(false, "recorded readback failure frame begins");
+				break;
+			}
+
+			if (failure == ALLOCATION_FAILURE)
+			{
+				vk.m_Faults.m_ShouldFailMappedBufferAllocation = true;
+				Check
+				(
+					render::RecordTextureReadback(device, texture) == render::INVALID_TEXTURE_READBACK,
+					"failed immediate staging allocation is returned"
+				);
+
+				Check(device.m_TextureReadbacks.empty(), "failed immediate copy leaves no owned staging buffer");
+				Check(render::EndFrame(device, {}, nullptr), "refused immediate copy leaves recording usable");
+				continue;
+			}
+
+			Check(render::UploadToTexture(device, texture, pixels.data(), TEXTURE_SIZE, TEXTURE_SIZE), "texture upload queued");
+			const u32 request = render::RecordTextureReadback(device, texture);
+			Check(request != render::INVALID_TEXTURE_READBACK, "immediate copy recorded");
+			Check(render::SetTextureReadbackDestination(device, request, pixels), "immediate copy destination attached");
+
+			if (failure == RECYCLE_THEN_SUBMIT_FAILURE)
+			{
+				Check(render::vulkan::RecycleVulkanUploadRing(device), "copy submitted before the final submission fails");
+			}
+
+			if (failure == COMPUTE_SUBMIT_FAILURE)
+			{
+				render::BeginAsyncCompute(device);
+				vk.m_Faults.m_ShouldFailComputeSubmit = true;
+				render::EndAsyncCompute(device);
+				Check(vk.m_CommandBuffer == VK_NULL_HANDLE, "failed queue switch drops the remaining recording");
+			}
+			else
+			{
+				vk.m_Faults.m_ShouldFailGraphicsSubmit = true;
+			}
+
+			Check(!render::EndFrame(device, {}, nullptr), "failed final submission rejects recorded readback");
+			Check(pixels.empty(), "a failed frame delivers no stale captured pixels");
+			Check(device.m_TextureReadbacks.empty(), "failed frame releases recorded readback ownership");
+			pixels.assign(TEXTURE_SIZE * TEXTURE_SIZE * 4, FILLING_UNIFORM_BYTE);
+		}
+
+		Check(render::BeginFrame(device) && render::EndFrame(device, {}, nullptr), "the next readback frame is usable");
+		render::DestroyTexture(device, texture);
+	}
+
+	void CheckSamplingExportIsChecked(render::Device& device)
+	{
+		if (SkipUnlessNativeVulkan(device))
+		{
+			return;
+		}
+
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const render::TextureHandle texture = CreateSmallTexture(device);
+		VkImageView view = VK_NULL_HANDLE;
+
+		if (core::IsNullHandle(texture))
+		{
+			Check(false, "sampling export texture created");
+
+			return;
+		}
+
+		vk.m_Faults.m_ShouldFailGraphicsSubmit = true;
+		Check(!render::PrepareVulkanTextureForSampling(device, texture, view), "failed export transition is refused");
+		Check(view == VK_NULL_HANDLE, "failed export clears the view");
+		Check(vk.m_Textures[texture.m_Index].m_Layout == VK_IMAGE_LAYOUT_UNDEFINED, "failed export restores its old layout");
+		Check(!render::PrepareVulkanTextureForSampling(device, texture, view), "a lost frame cannot export its texture");
+		Check(render::BeginFrame(device) && render::EndFrame(device, {}, nullptr), "a new frame recovers after failed export");
+		Check(render::PrepareVulkanTextureForSampling(device, texture, view), "an undefined texture is prepared for sampling");
+		Check(view != VK_NULL_HANDLE, "prepared export has a view");
+		Check
+		(
+			render::GetVulkanTextureLayout(device, texture) == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+			"prepared export completed its shader-read transition"
+		);
+
+		const u64 frameNumber = device.m_FrameNumber;
+		Check(render::PrepareVulkanTextureForSampling(device, texture, view), "already readable texture exports again");
+		Check(device.m_FrameNumber == frameNumber, "already readable export submits no frame");
+
+		if (render::BeginFrame(device))
+		{
+			Check(!render::PrepareVulkanTextureForSampling(device, texture, view), "export during recording is refused");
+			Check(view == VK_NULL_HANDLE, "refused export clears a previously exported view");
+			Check(render::EndFrame(device, {}, nullptr), "recording survives refused export");
+		}
+
+		vk.m_Textures[texture.m_Index].m_IsAliased = true;
+		Check(!render::PrepareVulkanTextureForSampling(device, texture, view), "aliased storage cannot escape its lifetime");
+		vk.m_Textures[texture.m_Index].m_IsAliased = false;
+		render::DestroyTexture(device, texture);
+		Check(!render::PrepareVulkanTextureForSampling(device, texture, view), "destroyed texture export is refused");
+		const render::TextureHandle unsampled = render::CreateTexture
+		(
+			device,
+			{
+				.m_DebugName = "UnsampledExport",
+				.m_Width = TEXTURE_SIZE,
+				.m_Height = TEXTURE_SIZE,
+				.m_Format = render::TextureFormat::RGBA32F,
+			}
+		);
+
+		Check(!core::IsNullHandle(unsampled), "unsampled target created");
+		Check(!render::PrepareVulkanTextureForSampling(device, unsampled, view), "image without sampled usage cannot export");
+		Check(view == VK_NULL_HANDLE, "unsampled export has no view");
+		render::DestroyTexture(device, unsampled);
+	}
+
 	// Native Vulkan only: a readback whose staging memory cannot be allocated fails the frame and leaves no old bytes.
 	void CheckFailedReadbackAllocationFailsTheFrame(render::Device& device)
 	{
@@ -1989,7 +2306,7 @@ namespace
 		if (render::BeginFrame(device))
 		{
 			render::QueueBufferReadback(device, buffer, BUFFER_BYTES, &copied);
-			vk.m_Faults.m_ShouldFailReadbackAllocation = true;
+			vk.m_Faults.m_ShouldFailMappedBufferAllocation = true;
 			Check(!render::EndFrame(device, {}, nullptr), "a frame that drops a readback returns false");
 			Check(copied.empty(), "the dropped readback's destination is empty");
 		}
@@ -2356,6 +2673,10 @@ int main(int argc, char** argv)
 	CheckRefusedPassMovesNoAttachment(device);
 	CheckRefusedComputePassMovesNoTexture(device);
 	CheckFailedReadbackAllocationFailsTheFrame(device);
+	CheckFailedFrameDataAllocationKeepsTheRing(device);
+	CheckNonCoherentMappedCopies(device);
+	CheckRecordedReadbackFailures(device);
+	CheckSamplingExportIsChecked(device);
 	CheckBarriersAreCountedPerFrame(device);
 	CheckFailedGraphicsSubmitRestoresLayouts(device);
 	CheckFailedWhiteTextureIsDropped(device);

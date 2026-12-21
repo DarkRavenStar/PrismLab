@@ -102,6 +102,12 @@ namespace editor
 		load.m_Stage = ModelLoadStage::PREPARING;
 	}
 
+	// How many jobs of the load have not finished.
+	static i32 CountPendingJobs(const ModelLoad& load)
+	{
+		return load.m_Counter.m_PendingCount.load(std::memory_order_acquire);
+	}
+
 	static void UpdatePrepareStage(ModelLoad& load, jobs::JobSystem& system)
 	{
 		if (load.m_HasPending)
@@ -110,9 +116,18 @@ namespace editor
 			return;
 		}
 
-		while (load.m_NextImage < load.m_Model.m_Images.size() &&
-			   load.m_Counter.m_PendingCount.load(std::memory_order_acquire) < 2)
+		const render::ModelAsset& model = load.m_Model;
+		const std::size_t imageCount = model.m_Images.size();
+
+		for (;;)
 		{
+			const i32 pendingCount = CountPendingJobs(load);
+
+			if (load.m_NextImage >= imageCount || pendingCount >= 2)
+			{
+				break;
+			}
+
 			const u32 imageIndex = load.m_NextImage;
 			auto prepareWork = [loadPointer = &load, imageIndex]()
 			{
@@ -136,8 +151,9 @@ namespace editor
 			++load.m_NextImage;
 		}
 
-		if (load.m_NextImage == load.m_Model.m_Images.size() &&
-			jobs::IsCounterDone(load.m_Counter))
+		const bool isCounterDone = jobs::IsCounterDone(load.m_Counter);
+
+		if (load.m_NextImage == imageCount && isCounterDone)
 		{
 			load.m_Stage = ModelLoadStage::READY;
 		}
@@ -146,7 +162,7 @@ namespace editor
 	static void AdvanceModelLoad(ModelLoad& load, jobs::JobSystem& system)
 	{
 		const bool isDone = jobs::IsCounterDone(load.m_Counter);
-		const i32 pendingCount = load.m_Counter.m_PendingCount.load(std::memory_order_acquire);
+		const i32 pendingCount = CountPendingJobs(load);
 
 		if (!isDone && (load.m_Stage != ModelLoadStage::PREPARING || pendingCount >= 2))
 		{
@@ -243,7 +259,12 @@ namespace editor
 	{
 		load.m_IsCanceled.store(true, std::memory_order_release);
 
-		const bool hasPendingJobs = load.m_QueuedOn != nullptr && !jobs::IsCounterDone(load.m_Counter);
+		bool hasPendingJobs = false;
+
+		if (load.m_QueuedOn != nullptr)
+		{
+			hasPendingJobs = !jobs::IsCounterDone(load.m_Counter);
+		}
 
 		if (hasPendingJobs)
 		{

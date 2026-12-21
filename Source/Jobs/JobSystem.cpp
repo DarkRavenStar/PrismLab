@@ -312,6 +312,18 @@ namespace
 		return (reinterpret_cast<std::uintptr_t>(counter) & JOB_ISOLATED_COUNTER_BIT) != 0;
 	}
 
+	// Increments a counter's pending job count before jobs become visible to other threads. In asserted builds, checks
+	// that the pending count stays below COUNTER_RESUMING_BIT (at most 2^29 - 1 pending jobs per counter); masking out
+	// the flag bits allows jobs to be added while a fiber is parked on the counter.
+	void AddPendingJobs(jobs::Counter& counter, i32 count)
+	{
+		const i32 previous = counter.m_PendingCount.fetch_add(count, std::memory_order_relaxed);
+		const i32 pendingBefore = previous & (jobs::COUNTER_RESUMING_BIT - 1);
+		CORE_ASSERT(count >= 0);
+		CORE_ASSERT(pendingBefore < jobs::COUNTER_RESUMING_BIT - count);
+		MARK_UNUSED(pendingBefore);
+	}
+
 	// Small, fast pseudo-random generator for the victim choice. Quality does not matter, only that threads differ.
 	u32 NextXorShift32(u32& state)
 	{
@@ -572,27 +584,53 @@ namespace
 			const u64 sequence = cell.m_Sequence.load(std::memory_order_acquire);
 			const i64 difference = static_cast<i64>(sequence - position);
 
-			if (difference == 0)
-			{
-				// compare_exchange_weak reloads `position` on failure: another producer took this position, try the next.
-				if (ring.m_EnqueuePosition.compare_exchange_weak(position, position + 1, std::memory_order_relaxed))
-				{
-					// the cell is ours alone until the release below hands it to a consumer
-					cell.m_Job = job;
-					cell.m_Sequence.store(position + 1, std::memory_order_release);
-
-					return true;
-				}
-			}
-			else if (difference < 0)
+			if (difference < 0)
 			{
 				return false; // the cell still holds a job from one lap ago: the ring is full
 			}
-			else
+
+			if (difference > 0)
 			{
 				position = ring.m_EnqueuePosition.load(std::memory_order_relaxed);
+
+				continue;
 			}
+
+			// compare_exchange_weak reloads `position` on failure: another producer took this position, try the next.
+			const bool isPositionTaken =
+				ring.m_EnqueuePosition.compare_exchange_weak(position, position + 1, std::memory_order_relaxed);
+
+			if (!isPositionTaken)
+			{
+				continue;
+			}
+
+			// the cell is ours alone until the release below hands it to a consumer
+			cell.m_Job = job;
+			cell.m_Sequence.store(position + 1, std::memory_order_release);
+
+			return true;
 		}
+	}
+
+	// Pushes `batch` in order and stops at the first job the ring refuses; returns how many it took.
+	u32 PushBatchToSharedRing(jobs::SharedRingBuffer& ring, const jobs::Job* batch, u32 count)
+	{
+		u32 pushed = 0;
+
+		while (pushed < count)
+		{
+			const bool isPushed = PushToSharedRing(ring, batch[pushed]);
+
+			if (!isPushed)
+			{
+				break;
+			}
+
+			++pushed;
+		}
+
+		return pushed;
 	}
 
 	bool PopFromSharedRing(jobs::SharedRingBuffer& ring, jobs::Job& job)
@@ -605,26 +643,32 @@ namespace
 			const u64 sequence = cell.m_Sequence.load(std::memory_order_acquire);
 			const i64 difference = static_cast<i64>(sequence - (position + 1));
 
-			if (difference == 0)
-			{
-				if (ring.m_DequeuePosition.compare_exchange_weak(position, position + 1, std::memory_order_relaxed))
-				{
-					job = cell.m_Job;
-					// Free the cell for the producer one lap later.
-					cell.m_Sequence.store(position + ring.m_IndexMask + 1, std::memory_order_release);
-
-					return true;
-				}
-			}
-			else if (difference < 0)
+			if (difference < 0)
 			{
 				// not filled yet: empty (or a producer is between its CAS and its release)
 				return false;
 			}
-			else
+
+			if (difference > 0)
 			{
 				position = ring.m_DequeuePosition.load(std::memory_order_relaxed);
+
+				continue;
 			}
+
+			const bool isPositionTaken =
+				ring.m_DequeuePosition.compare_exchange_weak(position, position + 1, std::memory_order_relaxed);
+
+			if (!isPositionTaken)
+			{
+				continue;
+			}
+
+			job = cell.m_Job;
+			// Free the cell for the producer one lap later.
+			cell.m_Sequence.store(position + ring.m_IndexMask + 1, std::memory_order_release);
+
+			return true;
 		}
 	}
 
@@ -673,7 +717,9 @@ namespace jobs
 	// True when queue `index` uses the spin-locked ring code (every queue in SPIN_LOCKED_DEQUE mode, else the foreign queue).
 	inline bool IsLockedQueue(const jobs::JobSystem& system, u32 index)
 	{
-		return UsesSpinLockedDeques(system) || index == system.m_QueueCount;
+		const bool isSpinLocked = UsesSpinLockedDeques(system);
+
+		return isSpinLocked || index == system.m_QueueCount;
 	}
 
 	// The destructor's second half: stops the blocking threads after the workers have joined.
@@ -733,6 +779,9 @@ namespace jobs
 	void WakeAnotherWorker(jobs::JobSystem& system);
 	void CreateFiberThreads(jobs::JobSystem& system);
 	void DestroyFiberThreads(jobs::JobSystem& system);
+#if JOBS_HAS_FIBERS && defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+	void RetirePooledFibers(jobs::JobSystem& system, FiberThread& fiberThread);
+#endif
 	// JobWaitType::SUSPEND_FIBER. The calling thread's fiber state: the creator's or a worker's, null for other threads.
 	FiberThread* CurrentFiberThread(const jobs::JobSystem& system);
 	// Runs own-deque jobs, then parks; false when the caller must help instead (see WaitBySuspending).
@@ -1031,7 +1080,9 @@ namespace jobs
 		const core::Allocator allocator = system.m_Allocator;
 		AllocateQueues(system, desc, allocator);
 
-		if (WaitsBySuspendingFibers(system) && desc.m_WorkerThreadCount != 0)
+		const bool isFiberWait = WaitsBySuspendingFibers(system);
+
+		if (isFiberWait && desc.m_WorkerThreadCount != 0)
 		{
 			CreateFiberThreads(system);
 		}
@@ -1272,7 +1323,7 @@ namespace jobs
 		// counter to zero while the submitter still believes work is outstanding.
 		if (job.m_Counter)
 		{
-			job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed);
+			AddPendingJobs(*job.m_Counter, 1);
 		}
 
 		const u32 ownQueueIndex = slot.m_SystemId == system.m_SystemId ? slot.m_Index : OwnQueueIndex(system);
@@ -1349,7 +1400,7 @@ namespace jobs
 
 			if (counter)
 			{
-				counter->m_PendingCount.fetch_add(static_cast<i32>(end - i), std::memory_order_relaxed);
+				AddPendingJobs(*counter, static_cast<i32>(end - i));
 			}
 
 			i = end;
@@ -1382,8 +1433,14 @@ namespace jobs
 
 	bool TryPopOverflowJob(jobs::JobSystem& system, jobs::Job& job)
 	{
-		if (system.m_OverflowLane == nullptr ||
-			system.m_OverflowLane->m_QueuedCount.load(std::memory_order_relaxed) == 0)
+		if (system.m_OverflowLane == nullptr)
+		{
+			return false;
+		}
+
+		const u32 queuedCount = system.m_OverflowLane->m_QueuedCount.load(std::memory_order_relaxed);
+
+		if (queuedCount == 0)
 		{
 			return false;
 		}
@@ -1408,14 +1465,7 @@ namespace jobs
 	{
 		if (UsesSharedRing(system))
 		{
-			u32 pushed = 0;
-
-			while (pushed < count && PushToSharedRing(*system.m_SharedRing, batch[pushed]))
-			{
-				++pushed;
-			}
-
-			return pushed;
+			return PushBatchToSharedRing(*system.m_SharedRing, batch, count);
 		}
 
 		jobs::JobQueue& queue = system.m_Queues[ownQueueIndex];
@@ -1443,7 +1493,8 @@ namespace jobs
 
 	// Wake a sleeper only if one exists, so submit stays cheap when everyone is busy. The fence pairs with the one in
 	// WaitForWork (store-buffer pattern): either the sleeper sees our job, or we see the sleeper (and, in Futex mode, the
-	// cleared m_IsWakePending). The CondVar sleep timeout covers anything this reasoning misses.
+	// cleared m_IsWakePending). Sleep is timeout-bounded only on the condition-variable path or with a wake backstop;
+	// the default futex path relies on the handshake alone.
 	void WakeAfterPush(jobs::JobSystem& system)
 	{
 		std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -1555,7 +1606,14 @@ namespace jobs
 	{
 		const bool isCollecting = profile::IsCollectingZoneStatistics();
 
-		if (system.m_ShouldRecordJobZones && (isCollecting || profile::IsProfilerRunning()))
+		bool isRecordingJobZone = system.m_ShouldRecordJobZones;
+
+		if (isRecordingJobZone && !isCollecting)
+		{
+			isRecordingJobZone = profile::IsProfilerRunning();
+		}
+
+		if (isRecordingJobZone)
 		{
 			const char* name = job.m_Name != nullptr ? job.m_Name : "job";
 			const u64 startMicroseconds = isCollecting ? profile::CurrentTimeMicroseconds() : 0;
@@ -1633,7 +1691,7 @@ namespace jobs
 		if (job.m_Counter)
 		{
 			// before the job is visible
-			job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed);
+			AddPendingJobs(*job.m_Counter, 1);
 		}
 
 		BlockingJobQueue& lane = *system.m_BlockingLane;
@@ -1711,7 +1769,7 @@ namespace jobs
 				if (job.m_Counter)
 				{
 					// before the job is visible
-					job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed);
+					AddPendingJobs(*job.m_Counter, 1);
 
 					job.m_Counter->m_BackgroundPendingCount.fetch_add(1, std::memory_order_relaxed);
 				}
@@ -1914,6 +1972,58 @@ namespace jobs
 		return isPoppedFromOverflow;
 	}
 
+	// One steal attempt on the queue `victimIndex` (never a blocking wait on it); true when `job` was taken.
+	bool TryStealFromQueue(jobs::JobSystem& system, u32 self, u32 victimIndex, jobs::Job& job)
+	{
+		jobs::JobQueue& victim = system.m_Queues[victimIndex];
+
+		if (!IsLockedQueue(system, victimIndex))
+		{
+			const StealResult result = ChaseLevSteal(victim, job);
+
+			if (result == StealResult::STOLEN)
+			{
+				system.m_ThreadStats[self].m_StealCount.fetch_add(1, std::memory_order_relaxed);
+
+				return true;
+			}
+
+			if (result == StealResult::LOST)
+			{
+				system.m_ThreadStats[self].m_FailedStealCount.fetch_add(1, std::memory_order_relaxed);
+			}
+
+			return false;
+		}
+
+		if (victim.m_JobCount.load(std::memory_order_relaxed) == 0)
+		{
+			return false;
+		}
+
+		if (!TryLockQueue(victim.m_Lock))
+		{
+			system.m_ThreadStats[self].m_FailedStealCount.fetch_add(1, std::memory_order_relaxed);
+
+			return false;
+		}
+
+		if (victim.m_Tail == victim.m_Head)
+		{
+			UnlockQueue(victim.m_Lock);
+
+			return false;
+		}
+
+		job = victim.m_Ring[victim.m_Head & victim.m_IndexMask];
+		++victim.m_Head;
+		victim.m_JobCount.store(victim.m_Tail - victim.m_Head, std::memory_order_relaxed);
+		UnlockQueue(victim.m_Lock);
+		system.m_ThreadStats[self].m_StealCount.fetch_add(1, std::memory_order_relaxed);
+
+		return true;
+	}
+
 	bool TryPopJob(jobs::JobSystem& system, u32 self, jobs::Job& job)
 	{
 		if (UsesSharedRing(system))
@@ -1956,51 +2066,10 @@ namespace jobs
 				continue;
 			}
 
-			jobs::JobQueue& victim = system.m_Queues[victimIndex];
-
-			if (!IsLockedQueue(system, victimIndex))
+			if (TryStealFromQueue(system, self, victimIndex, job))
 			{
-				const StealResult result = ChaseLevSteal(victim, job);
-
-				if (result == StealResult::STOLEN)
-				{
-					system.m_ThreadStats[self].m_StealCount.fetch_add(1, std::memory_order_relaxed);
-
-					return true;
-				}
-
-				if (result == StealResult::LOST)
-				{
-					system.m_ThreadStats[self].m_FailedStealCount.fetch_add(1, std::memory_order_relaxed);
-				}
-
-				continue;
-			}
-
-			if (victim.m_JobCount.load(std::memory_order_relaxed) == 0)
-			{
-				continue;
-			}
-
-			if (!TryLockQueue(victim.m_Lock))
-			{
-				system.m_ThreadStats[self].m_FailedStealCount.fetch_add(1, std::memory_order_relaxed);
-
-				continue;
-			}
-
-			if (victim.m_Tail != victim.m_Head)
-			{
-				job = victim.m_Ring[victim.m_Head & victim.m_IndexMask];
-				++victim.m_Head;
-				victim.m_JobCount.store(victim.m_Tail - victim.m_Head, std::memory_order_relaxed);
-				UnlockQueue(victim.m_Lock);
-				system.m_ThreadStats[self].m_StealCount.fetch_add(1, std::memory_order_relaxed);
-
 				return true;
 			}
-
-			UnlockQueue(victim.m_Lock);
 		}
 
 		return false;
@@ -2065,15 +2134,10 @@ namespace jobs
 		return false;
 	}
 
-	// Help-while-wait. Why it never sleeps: the awaited jobs run on other threads and may finish any microsecond, and
-	// running any queued job (even an unrelated one) keeps this thread useful. That also makes nesting safe: a job that
-	// calls ParallelFor and waits keeps executing queued jobs, so the pool cannot deadlock with every thread waiting.
-	// Back-off when there is nothing to run: WAIT_SPINS_BEFORE_YIELD pause instructions, then a yield per iteration.
-	void Wait(jobs::JobSystem& system, jobs::Counter& counter)
+	// A wait that parks the calling fiber instead of helping. True when it parked and has been resumed; false when this
+	// wait must help instead (no fibers, an isolation region, or nothing to park on).
+	bool TryWaitBySuspending(jobs::JobSystem& system, jobs::Counter& counter, bool isIsolated)
 	{
-		const ThreadSlot& slot = t_ThreadSlot;
-		const bool isIsolated = slot.m_Isolation.m_SystemId == system.m_SystemId;
-
 		// A region does not park: the thread would go on to run unrelated jobs on another fiber, and a parked lock holder
 		// resumes only on this thread (IsolationScope), so one of those jobs waiting for that lock would deadlock it.
 		// A wait on pending background jobs does not park either: only a helping wait runs them itself.
@@ -2089,14 +2153,30 @@ namespace jobs
 			canSuspendFiber = counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) == 0;
 		}
 
-		if (canSuspendFiber)
-		{
-			FiberThread* fiberThread = CurrentFiberThread(system);
+		FiberThread* fiberThread = canSuspendFiber ? CurrentFiberThread(system) : nullptr;
 
-			if (fiberThread != nullptr && WaitBySuspending(system, *fiberThread, counter))
-			{
-				return;
-			}
+		if (fiberThread == nullptr)
+		{
+			return false;
+		}
+
+		return WaitBySuspending(system, *fiberThread, counter);
+	}
+
+	// Help-while-wait. Why it never sleeps: the awaited jobs run on other threads and may finish any microsecond, and
+	// running any queued job (even an unrelated one) keeps this thread useful. That also makes nesting safe: a job that
+	// calls ParallelFor and waits keeps executing queued jobs, so the pool cannot deadlock with every thread waiting.
+	// Back-off when there is nothing to run: WAIT_SPINS_BEFORE_YIELD pause instructions, then a yield per iteration.
+	void Wait(jobs::JobSystem& system, jobs::Counter& counter)
+	{
+		const ThreadSlot& slot = t_ThreadSlot;
+		const bool isIsolated = slot.m_Isolation.m_SystemId == system.m_SystemId;
+
+		const bool isSuspended = TryWaitBySuspending(system, counter, isIsolated);
+
+		if (isSuspended)
+		{
+			return;
 		}
 
 		const u32 self = slot.m_SystemId == system.m_SystemId ? slot.m_Index : OwnQueueIndex(system);
@@ -2123,7 +2203,15 @@ namespace jobs
 			// Only a wait that asked for background work runs it. No limit here: this thread is waiting for that work.
 			const bool hasBackgroundJobs = counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) != 0;
 
-			if (!isIsolated && system.m_BackgroundLane != nullptr && hasBackgroundJobs && TryPopBackgroundJob(system, job))
+			const bool canPopBackgroundJob = !isIsolated && system.m_BackgroundLane != nullptr && hasBackgroundJobs;
+			bool isBackgroundJobPopped = false;
+
+			if (canPopBackgroundJob)
+			{
+				isBackgroundJobPopped = TryPopBackgroundJob(system, job);
+			}
+
+			if (isBackgroundJobPopped)
 			{
 				idleStartMicroseconds = RecordIdleSpan(idleStartMicroseconds);
 				RunBackgroundJob(system, job);
@@ -2131,14 +2219,28 @@ namespace jobs
 				continue;
 			}
 
-			if (!hasBackgroundJobs && YieldToReadyFiber(system))
+			bool isFiberYielded = false;
+
+			if (!hasBackgroundJobs)
+			{
+				isFiberYielded = YieldToReadyFiber(system);
+			}
+
+			if (isFiberYielded)
 			{
 				idleStartMicroseconds = RecordIdleSpan(idleStartMicroseconds);
 				spinCount = 0;
 				continue;
 			}
 
-			if (idleStartMicroseconds == 0 && profile::IsCollectingZoneStatistics())
+			bool isIdleSpanStarting = idleStartMicroseconds == 0;
+
+			if (isIdleSpanStarting)
+			{
+				isIdleSpanStarting = profile::IsCollectingZoneStatistics();
+			}
+
+			if (isIdleSpanStarting)
 			{
 				idleStartMicroseconds = profile::CurrentTimeMicroseconds();
 			}
@@ -2169,8 +2271,10 @@ namespace jobs
 	{
 		const jobs::IsolationRegion previous = t_ThreadSlot.m_Isolation;
 		const u32 self = OwnQueueIndex(system);
-		const bool canQueueJobs = system.m_WorkerThreadCount != 0 &&
-			system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE && !IsLockedQueue(system, self);
+		const bool isLockedQueue = IsLockedQueue(system, self);
+		const bool canQueueJobs =
+			system.m_WorkerThreadCount != 0 &&
+			system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE && !isLockedQueue;
 
 		t_ThreadSlot.m_Isolation = jobs::IsolationRegion
 		{
@@ -2192,7 +2296,7 @@ namespace jobs
 		if (job.m_Counter != nullptr)
 		{
 			// before the job is visible
-			job.m_Counter->m_PendingCount.fetch_add(1, std::memory_order_relaxed);
+			AddPendingJobs(*job.m_Counter, 1);
 		}
 
 		const u32 self = OwnQueueIndex(system);
@@ -2221,8 +2325,12 @@ namespace jobs
 
 	bool TryPopIsolatedJob(jobs::JobSystem& system, u32 self, jobs::Job& job)
 	{
-		return t_ThreadSlot.m_Isolation.m_CanQueueJobs &&
-			ChaseLevPopAbove(system.m_Queues[self], t_ThreadSlot.m_Isolation.m_QueueBottomAtEntry, job);
+		if (!t_ThreadSlot.m_Isolation.m_CanQueueJobs)
+		{
+			return false;
+		}
+
+		return ChaseLevPopAbove(system.m_Queues[self], t_ThreadSlot.m_Isolation.m_QueueBottomAtEntry, job);
 	}
 
 	void RunIsolatedJob(jobs::JobSystem& system, u32 self, jobs::Job& job)
@@ -2242,8 +2350,9 @@ namespace jobs
 		t_ThreadSlot.m_Isolation = previous;
 	}
 
-	// Approximate (relaxed, unlocked) answer. A false positive or negative only costs one extra poll or a short sleep,
-	// because sleeping is bounded by WORKER_SLEEP_TIMEOUT_MILLISECONDS and the fence pairing in SubmitJob / WorkerMain.
+	// Approximate (relaxed, unlocked) answer. A false positive or negative only costs one extra poll or a sleep; sleep
+	// is timeout-bounded only on the condition-variable path or with a wake backstop (the default futex path relies on
+	// the handshake alone).
 	bool HasQueuedJobs(const jobs::JobSystem& system)
 	{
 		// At the worker limit the lane is not work for this worker: counting it would keep idle workers polling forever.
@@ -2266,8 +2375,14 @@ namespace jobs
 			return true;
 		}
 
-		if (system.m_OverflowLane != nullptr &&
-			system.m_OverflowLane->m_QueuedCount.load(std::memory_order_relaxed) != 0)
+		u32 overflowQueuedCount = 0;
+
+		if (system.m_OverflowLane != nullptr)
+		{
+			overflowQueuedCount = system.m_OverflowLane->m_QueuedCount.load(std::memory_order_relaxed);
+		}
+
+		if (overflowQueuedCount != 0)
 		{
 			return true;
 		}
@@ -2292,7 +2407,8 @@ namespace jobs
 	// wake-up for bursts), (3) sleep (wait-on-address or the condition variable, JobWakeType).
 	// Condition variable sleeper scheme: m_SleeperCount is raised under the sleep mutex, then a seq_cst fence, then the
 	// queues are re-checked; the submitter does push, seq_cst fence, read m_SleeperCount (store-buffer pattern), so either
-	// the worker sees the new job or the submitter sees the sleeper. The 2 ms timeout is the backstop for what that misses.
+	// the worker sees the new job or the submitter sees the sleeper. Sleep is timeout-bounded only on the condition-variable
+	// path or with a wake backstop; the default futex path relies on the handshake alone.
 	// m_IsWakePending: notifying for every job while any worker counts as asleep would make a burst of 64 jobs cost
 	// about 64 futex wake calls on the submitter (see Docs/Modules/Jobs.md "Wake-up cost: burst latency and its fix").
 	// Now only the submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if work
@@ -2313,6 +2429,9 @@ namespace jobs
 				fiberThread.m_RunningFiber = &fiberThread.m_ThreadFiber;
 				// returns on this thread's own fiber once m_ShouldQuit is set
 				RunFiberLoop(system, fiberThread);
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+				RetirePooledFibers(system, fiberThread);
+#endif
 
 				fiberThread.m_RunningFiber = nullptr;
 				fiber::ReleaseThreadFiber(fiberThread.m_ThreadFiber.m_Context);
@@ -2391,15 +2510,18 @@ namespace jobs
 		if (SleepsOnFutex(system))
 		{
 			// No mutex and no timeout: the epoch read before the queue check closes the gap a timeout would cover.
-			// The submitter pushes, fences, then reads m_SleeperCount and m_IsWakePending; we raise m_SleeperCount, clear
-			// m_IsWakePending, read the epoch, fence, then check the queues. Either we see the job, or the submitter sees
-			// us and a cleared flag and bumps the epoch, and a bump after our read makes wait() return at once. If the
-			// submitter instead sees a flag another submitter set after our clear, that submitter's bump comes later
-			// still: either our epoch read is older (wait returns) or it saw the bump and with it that job (release /
-			// acquire), so the queue check fails and we never wait.
+			// The submitter pushes, fences, then reads m_SleeperCount and m_IsWakePending; we raise m_SleeperCount, read the
+			// epoch, clear m_IsWakePending, fence, then check the queues. Either we see the job, or the submitter sees us and
+			// a cleared flag and bumps the epoch, and a bump after our read makes wait() return at once. The clear comes
+			// after the epoch read on purpose: a submitter delayed between its push and its wake-up can set the flag and bump
+			// the epoch after we took its job; cleared before the read, the flag would stay set while our read already
+			// holds that bump, and every later submit would see a flag nobody consumes while we wait on an epoch that never
+			// moves (found by Tests/WakeModelTests.cpp). Cleared after the read, a bump we read means the flag was set
+			// before our clear, so the clear removes it; a bump we do not read makes wait() return at once.
+			// Not covered: 2^32 wakes between the queue check and wait() would wrap the epoch (the usual futex ABA limit, theoretical).
 			system.m_SleeperCount.fetch_add(1, std::memory_order_relaxed);
-			system.m_IsWakePending.store(false, std::memory_order_relaxed);
 			const u32 epoch = system.m_WakeCounter.load(std::memory_order_acquire);
+			system.m_IsWakePending.store(false, std::memory_order_relaxed);
 			// pairs with the fence in WakeAfterPush
 			std::atomic_thread_fence(std::memory_order_seq_cst);
 
@@ -2491,9 +2613,46 @@ namespace jobs
 		creator.m_RunningFiber = creator.m_ThreadFiber.m_Context != nullptr ? &creator.m_ThreadFiber : nullptr;
 	}
 
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+	// Lets every free pooled fiber of this thread run to the end of FiberMain and leave through ExitFiber, so
+	// AddressSanitizer frees its fake stack instead of retaining it across repeated job-system lifecycles.
+	void RetirePooledFibers(jobs::JobSystem& system, FiberThread& fiberThread)
+	{
+		if (fiberThread.m_RunningFiber != &fiberThread.m_ThreadFiber)
+		{
+			return;
+		}
+
+		fiberThread.m_IsRetiringFibers = true;
+
+		while (fiberThread.m_FreeFiberCount != 0)
+		{
+			SuspendedFiber* const pooled = fiberThread.m_FreeFibers[--fiberThread.m_FreeFiberCount];
+
+			if (pooled == &fiberThread.m_ThreadFiber)
+			{
+				continue;
+			}
+
+			SwitchThreadToFiber(system, fiberThread, pooled);
+		}
+
+		fiberThread.m_IsRetiringFibers = false;
+	}
+#endif
+
 	// After the workers joined: every pooled fiber is parked in its loop or free, never running.
 	void DestroyFiberThreads(jobs::JobSystem& system)
 	{
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+		FiberThread& creatorForRetire = system.m_FiberThreads[0];
+		const bool isCreatorThread = std::this_thread::get_id() == system.m_CreatorThreadId;
+
+		if (creatorForRetire.m_ThreadFiber.m_Context != nullptr && isCreatorThread)
+		{
+			RetirePooledFibers(system, creatorForRetire);
+		}
+#endif
 		for (u32 i = 0; i < system.m_QueueCount; ++i)
 		{
 			FiberThread& fiberThread = system.m_FiberThreads[i];
@@ -2649,6 +2808,37 @@ namespace jobs
 		FinishFiberSwitch(system, fiberThread);
 	}
 
+	// Sets the waiter flag on `counter` while jobs are still pending; false when the count reached 0 first or another
+	// waiter's flag is set.
+	static bool TrySetCounterWaiterFlag(jobs::Counter& counter)
+	{
+		// release: the job whose decrement leaves only the flag (acquire) sees m_SuspendedWaiter set by the caller.
+		i32 count = counter.m_PendingCount.load(std::memory_order_relaxed);
+
+		for (;;)
+		{
+			const bool isWaitable = count != 0 && count < COUNTER_WAITER_BIT;
+
+			if (!isWaitable)
+			{
+				return false;
+			}
+
+			const bool isFlagSet = counter.m_PendingCount.compare_exchange_weak
+			(
+				count,
+				count + COUNTER_WAITER_BIT,
+				std::memory_order_acq_rel,
+				std::memory_order_relaxed
+			);
+
+			if (isFlagSet)
+			{
+				return true;
+			}
+		}
+	}
+
 	void FinishFiberSwitch(jobs::JobSystem& system, FiberThread& fiberThread)
 	{
 		// the same signature as every fiber step; this one only touches the thread's own record
@@ -2675,21 +2865,7 @@ namespace jobs
 
 		if (counter.m_SuspendedWaiter.compare_exchange_strong(noWaiter, parked, std::memory_order_relaxed))
 		{
-			// release: the job whose decrement leaves only the flag (acquire) sees m_SuspendedWaiter set above.
-			i32 count = counter.m_PendingCount.load(std::memory_order_relaxed);
-
-			while (count != 0 && count < COUNTER_WAITER_BIT &&
-				   !counter.m_PendingCount.compare_exchange_weak
-				   (
-					   count,
-					   count + COUNTER_WAITER_BIT,
-					   std::memory_order_acq_rel,
-					   std::memory_order_relaxed
-				   ))
-			{
-			}
-
-			isRegistered = count != 0 && count < COUNTER_WAITER_BIT;
+			isRegistered = TrySetCounterWaiterFlag(counter);
 
 			if (!isRegistered)
 			{
@@ -2718,6 +2894,7 @@ namespace jobs
 		// release: the waiter that reads 0 after its resume sees every job's writes (they were acquired by our RMW).
 		counter.m_PendingCount.fetch_sub(COUNTER_WAITER_BIT + COUNTER_RESUMING_BIT, std::memory_order_release);
 
+		CORE_ASSERT(waiter != nullptr);
 		FiberThread& owner = *waiter->m_Owner;
 		SuspendedFiber* head = owner.m_ReadyStack.load(std::memory_order_relaxed);
 
@@ -2750,9 +2927,14 @@ namespace jobs
 
 	bool YieldToReadyFiber(jobs::JobSystem& system)
 	{
-		if (system.m_FiberThreads == nullptr ||
-			t_ThreadSlot.m_Isolation.m_SystemId == system.m_SystemId ||
-			core::OpenScratchScopeCount() != 0)
+		if (system.m_FiberThreads == nullptr || t_ThreadSlot.m_Isolation.m_SystemId == system.m_SystemId)
+		{
+			return false;
+		}
+
+		const u32 scratchScopeCount = core::OpenScratchScopeCount();
+
+		if (scratchScopeCount != 0)
 		{
 			return false;
 		}
@@ -2844,6 +3026,11 @@ namespace jobs
 		FiberThread& fiberThread = *static_cast<FiberThread*>(fiberThreadPointer);
 		FinishFiberSwitch(*fiberThread.m_System, fiberThread); // the switch that started this fiber
 		RunFiberLoop(*fiberThread.m_System, fiberThread);
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+		SuspendedFiber* const retiring = fiberThread.m_RunningFiber;
+		fiberThread.m_RunningFiber = &fiberThread.m_ThreadFiber;
+		fiber::ExitFiber(retiring->m_Context, fiberThread.m_ThreadFiber.m_Context);
+#endif
 	}
 
 	// Takes the thread's own fiber out of its free list (swap with the last entry) if it is in there.
@@ -2871,18 +3058,33 @@ namespace jobs
 
 		for (;;)
 		{
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
+			if (fiberThread.m_IsRetiringFibers)
+			{
+				return;
+			}
+#endif
 			if (ResumeReadyFiber(system, fiberThread))
 			{
 				continue; // this fiber was released and has now been taken from the pool again
 			}
 
-			if (isWorker && fiberThread.m_ParkedFiberCount == 0 && system.m_ShouldQuit.load(std::memory_order_acquire))
-			{
-				if (fiberThread.m_RunningFiber == &fiberThread.m_ThreadFiber)
-				{
-					return;
-				}
+			bool isQuitting = isWorker && fiberThread.m_ParkedFiberCount == 0;
 
+			if (isQuitting)
+			{
+				isQuitting = system.m_ShouldQuit.load(std::memory_order_acquire);
+			}
+
+			const bool isOnThreadFiber = fiberThread.m_RunningFiber == &fiberThread.m_ThreadFiber;
+
+			if (isQuitting && isOnThreadFiber)
+			{
+				return;
+			}
+
+			if (isQuitting)
+			{
 				// A pooled fiber: hand the thread back to its own fiber, which is free since nothing is parked.
 				RemoveThreadFiberFromFreeList(fiberThread);
 				fiberThread.m_FiberToRelease = fiberThread.m_RunningFiber;
@@ -2902,7 +3104,14 @@ namespace jobs
 				continue;
 			}
 
-			if (isWorker && TryRunBackgroundJob(system))
+			bool isBackgroundJobRun = false;
+
+			if (isWorker)
+			{
+				isBackgroundJobRun = TryRunBackgroundJob(system);
+			}
+
+			if (isBackgroundJobRun)
 			{
 				spinCount = 0;
 				continue;
@@ -3097,7 +3306,14 @@ namespace jobs
 
 		while (first < last)
 		{
-			if (last - first > 1 && IsQueueEmpty(system, self))
+			bool isSplitDue = last - first > 1;
+
+			if (isSplitDue)
+			{
+				isSplitDue = IsQueueEmpty(system, self);
+			}
+
+			if (isSplitDue)
 			{
 				const u32 middle = first + (last - first) / 2;
 				Submit
@@ -3254,7 +3470,9 @@ namespace
 		// 999,999,999 fits in u32; longer is a typo, not a thread count
 		constexpr std::size_t MAXIMUM_DIGIT_COUNT = 9;
 
-		if (text.empty() || text.size() > MAXIMUM_DIGIT_COUNT)
+		const std::size_t textSize = text.size();
+
+		if (textSize == 0 || textSize > MAXIMUM_DIGIT_COUNT)
 		{
 			return false;
 		}
@@ -3276,6 +3494,92 @@ namespace
 		return true;
 	}
 
+	// Applies one `key=value` item to `result`; false when the key, the value or the number is not accepted.
+	bool ApplyPolicyItem(jobs::JobPolicy& result, std::string_view key, std::string_view value)
+	{
+		u8 method = 0;
+		u32 count = 0;
+
+		if (key == "queue")
+		{
+			const bool isNameKnown = ValueOf(QUEUE_NAMES, value, method);
+
+			if (isNameKnown)
+			{
+				result.m_QueueType = static_cast<jobs::JobQueueType>(method);
+			}
+
+			return isNameKnown;
+		}
+
+		if (key == "wake")
+		{
+			const bool isNameKnown = ValueOf(WAKE_NAMES, value, method);
+
+			if (isNameKnown)
+			{
+				result.m_WakeType = static_cast<jobs::JobWakeType>(method);
+			}
+
+			return isNameKnown;
+		}
+
+		if (key == "pfor")
+		{
+			const bool isNameKnown = ValueOf(PARALLEL_FOR_NAMES, value, method);
+
+			if (isNameKnown)
+			{
+				result.m_ParallelForType = static_cast<jobs::ParallelForType>(method);
+			}
+
+			return isNameKnown;
+		}
+
+		if (key == "wait")
+		{
+			const bool isNameKnown = ValueOf(WAIT_NAMES, value, method);
+
+			if (isNameKnown)
+			{
+				result.m_WaitType = static_cast<jobs::JobWaitType>(method);
+			}
+
+			return isNameKnown;
+		}
+
+		const bool isCountParsed = ParseCount(value, count);
+
+		if (!isCountParsed)
+		{
+			return false;
+		}
+
+		if (key == "blocking" && count <= jobs::MAXIMUM_BLOCKING_THREAD_COUNT)
+		{
+			result.m_BlockingThreadCount = count;
+
+			return true;
+		}
+
+		if (key == "background" && count <= jobs::MAXIMUM_LANE_QUEUE_CAPACITY)
+		{
+			result.m_BackgroundQueueCapacity = count;
+
+			return true;
+		}
+
+		if (key == "backstop" && count <= jobs::MAXIMUM_WAKE_BACKSTOP_MILLISECONDS)
+		{
+			result.m_WakeBackstopMilliseconds = count;
+
+			return true;
+		}
+
+		// unknown key, unknown or unavailable value, empty value
+		return false;
+	}
+
 	jobs::JobPolicy& MutableDefaultJobPolicy()
 	{
 		static jobs::JobPolicy policy = []
@@ -3283,7 +3587,14 @@ namespace
 			jobs::JobPolicy initial;
 			const char* text = std::getenv(JOB_POLICY_ENVIRONMENT_VARIABLE);
 
-			if (text != nullptr && !ParseJobPolicy(text, initial, initial))
+			bool isPolicyValid = true;
+
+			if (text != nullptr)
+			{
+				isPolicyValid = ParseJobPolicy(text, initial, initial);
+			}
+
+			if (!isPolicyValid)
 			{
 				std::fprintf
 				(
@@ -3386,38 +3697,8 @@ namespace jobs
 
 			const std::string_view key = item.substr(0, equals);
 			const std::string_view value = item.substr(equals + 1);
-			u8 method = 0;
-			u32 count = 0;
 
-			if (key == "queue" && ValueOf(QUEUE_NAMES, value, method))
-			{
-				result.m_QueueType = static_cast<jobs::JobQueueType>(method);
-			}
-			else if (key == "wake" && ValueOf(WAKE_NAMES, value, method))
-			{
-				result.m_WakeType = static_cast<jobs::JobWakeType>(method);
-			}
-			else if (key == "pfor" && ValueOf(PARALLEL_FOR_NAMES, value, method))
-			{
-				result.m_ParallelForType = static_cast<jobs::ParallelForType>(method);
-			}
-			else if (key == "wait" && ValueOf(WAIT_NAMES, value, method))
-			{
-				result.m_WaitType = static_cast<jobs::JobWaitType>(method);
-			}
-			else if (key == "blocking" && ParseCount(value, count) && count <= MAXIMUM_BLOCKING_THREAD_COUNT)
-			{
-				result.m_BlockingThreadCount = count;
-			}
-			else if (key == "background" && ParseCount(value, count) && count <= MAXIMUM_LANE_QUEUE_CAPACITY)
-			{
-				result.m_BackgroundQueueCapacity = count;
-			}
-			else if (key == "backstop" && ParseCount(value, count) && count <= MAXIMUM_WAKE_BACKSTOP_MILLISECONDS)
-			{
-				result.m_WakeBackstopMilliseconds = count;
-			}
-			else
+			if (!ApplyPolicyItem(result, key, value))
 			{
 				// unknown key, unknown or unavailable value, empty value; `policy` stays as it was
 				return false;

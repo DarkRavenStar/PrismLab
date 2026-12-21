@@ -1,7 +1,7 @@
 // Source/Jobs/Tests/JobSystemGlobalNewTest.cpp
 // A job system given an allocator takes all of its memory from it. The balance of a counting allocator cannot show a row
-// that goes to the global heap instead, so this program replaces the global operator new and counts the calls the creating
-// thread makes while it creates and destroys a job system. It is a program of its own: the replacement would otherwise
+// that goes to the global heap instead, so this program replaces the global operator new and counts calls on every
+// thread while it creates and destroys a job system. It is a program of its own: the replacement would otherwise
 // reach every other test.
 //
 // std::thread itself takes memory with global new, on the thread that starts it. The program measures that cost for one
@@ -24,8 +24,8 @@ namespace
 	constexpr u32 TEST_WORKER_COUNT = 2;
 	constexpr u32 TEST_BLOCKING_THREAD_COUNT = 1;
 
-	// Per thread: only the creating thread counts, so what a started worker does on its own does not add to the result.
-	thread_local bool g_IsCountingGlobalNew = false;
+	// The interval includes startup and shutdown on the workers and the blocking lane as well as the caller.
+	std::atomic<bool> g_IsCountingGlobalNew{ false };
 	std::atomic<u64> g_GlobalNewCount{ 0 };
 
 	// Memory straight from the C heap, so neither the test allocator nor the replaced operators call operator new.
@@ -62,7 +62,7 @@ namespace
 
 	void* AllocateGlobal(size_t size, size_t alignment)
 	{
-		if (g_IsCountingGlobalNew)
+		if (g_IsCountingGlobalNew.load(std::memory_order_acquire))
 		{
 			g_GlobalNewCount.fetch_add(1, std::memory_order_relaxed);
 		}
@@ -102,12 +102,12 @@ namespace
 	void StartCounting()
 	{
 		g_GlobalNewCount.store(0, std::memory_order_relaxed);
-		g_IsCountingGlobalNew = true;
+		g_IsCountingGlobalNew.store(true, std::memory_order_release);
 	}
 
 	u64 StopCounting()
 	{
-		g_IsCountingGlobalNew = false;
+		g_IsCountingGlobalNew.store(false, std::memory_order_release);
 
 		return g_GlobalNewCount.load(std::memory_order_relaxed);
 	}
@@ -123,10 +123,30 @@ namespace
 			}
 		);
 
-		const u64 count = StopCounting();
 		thread.join();
+		const u64 count = StopCounting();
 
 		return count;
+	}
+
+	[[nodiscard]] bool CountsAllocationsOnStartedThread(u64 allocationsPerThread)
+	{
+		constexpr size_t PROBE_BYTES = 32;
+		StartCounting();
+		std::thread thread
+		(
+			[]
+			{
+				// An explicit call cannot be elided like a new-expression whose result never escapes.
+				void* memory = ::operator new(PROBE_BYTES);
+				::operator delete(memory);
+			}
+		);
+
+		thread.join();
+		const u64 count = StopCounting();
+
+		return count == allocationsPerThread + 1;
 	}
 
 	bool IsEveryRowFromTheAllocator(jobs::JobWaitType waitType, const char* waitName, u64 allocationsPerThread)
@@ -271,6 +291,14 @@ void operator delete[](void* memory, std::align_val_t alignment, const std::noth
 int main()
 {
 	const u64 allocationsPerThread = CountThreadStartAllocations();
+
+	if (!CountsAllocationsOnStartedThread(allocationsPerThread))
+	{
+		std::printf("global operator new counting missed an allocation on a started thread\n");
+
+		return 1;
+	}
+
 	const bool isHelpClean = IsEveryRowFromTheAllocator(jobs::JobWaitType::HELP, "help", allocationsPerThread);
 
 	const bool isFiberClean =

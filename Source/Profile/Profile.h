@@ -180,9 +180,9 @@ namespace profile
 				  "profile::TracyZone",
 				  sizeof("profile::TracyZone") - 1,
 				  name,
-				  isActive && IsProfilerRunning() ? std::strlen(name) : 0,
+				  IsZoneSent(isActive) ? std::strlen(name) : 0,
 				  -1,
-				  isActive && IsProfilerRunning()
+				  IsZoneSent(isActive)
 			  )
 #endif
 		{
@@ -198,6 +198,19 @@ namespace profile
 
 	private:
 #if defined(PROFILE_TRACY) && !defined(PROFILE_DISABLE)
+		// Whether the zone is sent to Tracy: it is active and the profiler runs.
+		static bool IsZoneSent(bool isActive)
+		{
+			if (!isActive)
+			{
+				return false;
+			}
+
+			const bool isRunning = IsProfilerRunning();
+
+			return isRunning;
+		}
+
 		tracy::ScopedZone m_Zone;
 #endif
 	};

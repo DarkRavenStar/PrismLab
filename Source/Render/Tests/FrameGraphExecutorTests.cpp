@@ -1,8 +1,6 @@
 // Source/Render/Tests/FrameGraphExecutorTests.cpp
-// Host-free tests of the frame graph executor's plan walk: they need no GPU because every texture is imported (no pool slot
-// is created) and no pass opens a render pass, so ExecuteFrameGraph never calls the device.
-//   - every readback pass runs its callback, at its place in the plan, and every readback texture is reported in order
-//     (before, the executor skipped COPY callbacks and kept only the last readback).
+// Host-free tests of frame graph recording failures and texture descriptions.
+// An imported handle that the device does not own must fail its copy and stop the plan walk.
 
 #include <vector>
 
@@ -74,7 +72,7 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("EveryReadbackPassRunsItsCallbackAndIsReported")
+TEST_CASE("AReadbackThatCannotBeRecordedStopsThePlanWalk")
 {
 	rg::FrameGraph graph;
 	rg::FrameGraphPool pool;
@@ -100,14 +98,20 @@ TEST_CASE("EveryReadbackPassRunsItsCallbackAndIsReported")
 	REQUIRE(graph.m_Stats.m_CopyPassCount == 2);
 	const rg::FrameGraphExecuteResult result = rg::ExecuteFrameGraph(graph, pool, gpuPool, device, rg::RenderContext{});
 
-	CHECK(result.m_Ok);
-	CHECK((order == std::vector<u32>{ WRITE_FIRST, READ_FIRST, WRITE_SECOND, READ_SECOND }));
-	REQUIRE(result.m_ReadbackTextures.size() == 2);
-	CHECK((result.m_ReadbackTextures[0] == FIRST_HANDLE &&
-		result.m_ReadbackTextures[1] == SECOND_HANDLE));
+	CHECK_FALSE(result.m_Ok);
+	CHECK((order == std::vector<u32>{ WRITE_FIRST, READ_FIRST }));
+	CHECK(result.m_ReadbackRequests.empty());
+	CHECK(device.m_TextureReadbacks.empty());
+	CHECK(result.m_ReadbackTexture == FIRST_HANDLE);
+}
 
-	// what EndFrame copies: the last one, as before
-	CHECK(result.m_ReadbackTexture == SECOND_HANDLE);
+TEST_CASE("AReadbackDestinationMustNameARecordedCopy")
+{
+	rg::Device device;
+	std::vector<u8> pixels;
+	CHECK_FALSE(rg::SetTextureReadbackDestination(device, rg::INVALID_TEXTURE_READBACK, pixels));
+	device.m_TextureReadbacks.push_back({ .m_Source = FIRST_HANDLE });
+	CHECK_FALSE(rg::SetTextureReadbackDestination(device, 0, pixels));
 }
 
 TEST_CASE("BufferReadbackWithoutADestinationIsNotQueued")

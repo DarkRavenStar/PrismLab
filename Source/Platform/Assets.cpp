@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 #include "Platform/PlatformContext.h"
 #include "Platform/WidePath.h"
@@ -19,24 +20,159 @@ namespace
 {
 	constexpr u32 MAX_ASSET_PATH_BYTES = 1024;
 	constexpr u64 MAX_WHOLE_ASSET_BYTES = 1ull << 30; // ReadWholeAsset refuses anything above 1 GiB
-	[[maybe_unused]] constexpr u32 WIDE_PATH_CAPACITY = 1024;
+	// A UTF-8 path never needs more UTF-16 code units than bytes; matches fullPath capacity (about 3 KB on stack).
+	[[maybe_unused]] constexpr u32 WIDE_PATH_CAPACITY = MAX_ASSET_PATH_BYTES + platform::ASSET_ROOT_CAPACITY + 2;
+
+	char ToASCIIUpper(char character)
+	{
+		if (character >= 'a' && character <= 'z')
+		{
+			return static_cast<char>(character - ('a' - 'A'));
+		}
+
+		return character;
+	}
+
+	// Windows reserves CON, PRN, AUX, NUL, COM1-9 and LPT1-9 as device names even with an extension (e.g. "nul.txt").
+	// Refused on every platform so asset paths behave identically everywhere.
+	bool IsReservedDeviceComponent(const char* component, u32 length)
+	{
+		constexpr u32 SHORT_DEVICE_NAME_LENGTH = 3; // CON, PRN, AUX, NUL
+		constexpr u32 NUMBERED_DEVICE_NAME_LENGTH = 4; // COM1-9, LPT1-9
+
+		u32 stemLength = 0;
+
+		while (stemLength < length && component[stemLength] != '.')
+		{
+			++stemLength;
+		}
+
+		if (stemLength != SHORT_DEVICE_NAME_LENGTH && stemLength != NUMBERED_DEVICE_NAME_LENGTH)
+		{
+			return false;
+		}
+
+		char upper[NUMBERED_DEVICE_NAME_LENGTH] = {};
+
+		for (u32 i = 0; i < stemLength; ++i)
+		{
+			upper[i] = ToASCIIUpper(component[i]);
+		}
+
+		if (stemLength == SHORT_DEVICE_NAME_LENGTH)
+		{
+			const bool isCon = std::memcmp(upper, "CON", SHORT_DEVICE_NAME_LENGTH) == 0;
+			const bool isPrn = std::memcmp(upper, "PRN", SHORT_DEVICE_NAME_LENGTH) == 0;
+			const bool isAux = std::memcmp(upper, "AUX", SHORT_DEVICE_NAME_LENGTH) == 0;
+			const bool isNul = std::memcmp(upper, "NUL", SHORT_DEVICE_NAME_LENGTH) == 0;
+
+			return isCon || isPrn || isAux || isNul;
+		}
+
+		const bool isDigitOneToNine = upper[3] >= '1' && upper[3] <= '9';
+
+		if (!isDigitOneToNine)
+		{
+			return false;
+		}
+
+		const bool isCom = std::memcmp(upper, "COM", SHORT_DEVICE_NAME_LENGTH) == 0;
+		const bool isLpt = std::memcmp(upper, "LPT", SHORT_DEVICE_NAME_LENGTH) == 0;
+
+		return isCom || isLpt;
+	}
+
+	// Where IsValidAssetPath stands in the path: the current component and the bytes counted so far.
+	struct AssetPathScan
+	{
+		const char* m_ComponentStart = nullptr;
+		u32 m_ComponentLength = 0;
+		u32 m_ComponentDots = 0; // characters of the current component that are '.'
+		u32 m_TotalLength = 0;
+	};
+
+	enum class AssetPathStep
+	{
+		INVALID,
+		DONE,
+		CONTINUE,
+	};
+
+	// Takes the character at `cursor` into `scan`: INVALID when the path is refused, DONE at the NUL ending a valid path.
+	AssetPathStep ScanAssetPathCharacter(const char* cursor, AssetPathScan& scan)
+	{
+		const char character = *cursor;
+
+		if (character == '/' || character == '\0')
+		{
+			const bool isEmpty = scan.m_ComponentLength == 0;
+			const bool isDotComponent =
+				scan.m_ComponentLength > 0 && scan.m_ComponentDots == scan.m_ComponentLength && scan.m_ComponentLength <= 2;
+			const bool isReservedDevice = IsReservedDeviceComponent(scan.m_ComponentStart, scan.m_ComponentLength);
+
+			if (isEmpty || isDotComponent || isReservedDevice)
+			{
+				return AssetPathStep::INVALID; // "a//b", "a/", "./a", "a/../b", or a Windows reserved device name
+			}
+
+			if (character == '\0')
+			{
+				return AssetPathStep::DONE;
+			}
+
+			// The separator is a byte of the path too: the limit is on the whole path, as the constant name says.
+			if (++scan.m_TotalLength > MAX_ASSET_PATH_BYTES)
+			{
+				return AssetPathStep::INVALID;
+			}
+
+			scan.m_ComponentStart = cursor + 1;
+			scan.m_ComponentLength = 0;
+			scan.m_ComponentDots = 0;
+
+			return AssetPathStep::CONTINUE;
+		}
+
+		// Backslashes, drive colons and control characters would mean different things on different platforms.
+		if (character == '\\' || character == ':' || static_cast<u8>(character) < 0x20)
+		{
+			return AssetPathStep::INVALID;
+		}
+
+		if (++scan.m_TotalLength > MAX_ASSET_PATH_BYTES)
+		{
+			return AssetPathStep::INVALID;
+		}
+
+		++scan.m_ComponentLength;
+		scan.m_ComponentDots += character == '.' ? 1u : 0u;
+
+		return AssetPathStep::CONTINUE;
+	}
 
 #if !PLATFORM_IS_ANDROID && !PLATFORM_IS_HARMONY
 	// Plain-file back end (Windows, Linux, anything else). Paths are UTF-8; Windows converts them for the wide API.
-	std::FILE* OpenFileForRead(const char* path)
+	[[nodiscard]] platform::PlatformStatus OpenFileForRead(const char* path, std::FILE*& file)
 	{
+		file = nullptr;
 #if PLATFORM_IS_WINDOWS
 		wchar_t widePath[WIDE_PATH_CAPACITY];
 
 		if (!platform::detail::ConvertUTF8ToWidePath(path, widePath, static_cast<int>(WIDE_PATH_CAPACITY)))
 		{
-			return nullptr;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		return _wfopen(widePath, L"rb");
+		file = _wfopen(widePath, L"rb");
 #else
-		return std::fopen(path, "rb");
+		file = std::fopen(path, "rb");
 #endif
+		if (file == nullptr)
+		{
+			return platform::PlatformStatus::NOT_FOUND;
+		}
+
+		return platform::PlatformStatus::OK;
 	}
 
 	bool SeekFile(std::FILE* file, u64 offset, int origin)
@@ -68,59 +204,30 @@ namespace platform
 			return false;
 		}
 
-		u32 componentLength = 0;
-		u32 componentDots = 0; // characters of the current component that are '.'
-		u32 totalLength = 0;
+		AssetPathScan scan;
+		scan.m_ComponentStart = path;
 
 		for (const char* cursor = path;; ++cursor)
 		{
-			const char character = *cursor;
+			const AssetPathStep step = ScanAssetPathCharacter(cursor, scan);
 
-			if (character == '/' || character == '\0')
-			{
-				const bool isEmpty = componentLength == 0;
-				const bool isDotComponent = componentLength > 0 && componentDots == componentLength && componentLength <= 2;
-
-				if (isEmpty || isDotComponent)
-				{
-					return false; // "a//b", "a/", "./a", "a/../b"
-				}
-
-				if (character == '\0')
-				{
-					return true;
-				}
-
-				// The separator is a byte of the path too: the limit is on the whole path, as the constant name says.
-				if (++totalLength > MAX_ASSET_PATH_BYTES)
-				{
-					return false;
-				}
-
-				componentLength = 0;
-				componentDots = 0;
-				continue;
-			}
-
-			// Backslashes, drive colons and control characters would mean different things on different platforms.
-			if (character == '\\' || character == ':' || static_cast<u8>(character) < 0x20)
+			if (step == AssetPathStep::INVALID)
 			{
 				return false;
 			}
 
-			if (++totalLength > MAX_ASSET_PATH_BYTES)
+			if (step == AssetPathStep::DONE)
 			{
-				return false;
+				return true;
 			}
-
-			++componentLength;
-			componentDots += character == '.' ? 1u : 0u;
 		}
 	}
 
 	PlatformStatus JoinAssetPath(const char* root, const char* path, char* output, u32 outputCapacity)
 	{
-		if (!IsValidAssetPath(path) || root == nullptr || output == nullptr || outputCapacity == 0)
+		const bool isPathValid = IsValidAssetPath(path);
+
+		if (!isPathValid || root == nullptr || output == nullptr || outputCapacity == 0)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
@@ -190,11 +297,12 @@ namespace platform
 			return joined;
 		}
 
-		std::FILE* file = OpenFileForRead(fullPath);
+		std::FILE* file = nullptr;
+		const PlatformStatus opened = OpenFileForRead(fullPath, file);
 
-		if (file == nullptr)
+		if (opened != PlatformStatus::OK)
 		{
-			return PlatformStatus::NOT_FOUND;
+			return opened;
 		}
 #if !PLATFORM_IS_WINDOWS
 		// POSIX fopen opens a folder and then reports an absurd size. A folder is no asset, as on the other back ends.
@@ -248,7 +356,9 @@ namespace platform
 
 		std::FILE* file = static_cast<std::FILE*>(asset.m_Native);
 
-		if (offset >= asset.m_SizeBytes || output.empty())
+		const bool isOutputEmpty = output.empty();
+
+		if (offset >= asset.m_SizeBytes || isOutputEmpty)
 		{
 			return PlatformStatus::OK;
 		}
@@ -260,7 +370,11 @@ namespace platform
 
 		bytesRead = std::fread(output.data(), 1, output.size(), file);
 
-		if (bytesRead < output.size() && std::ferror(file) != 0)
+		const bool isShortRead = bytesRead < output.size();
+
+		const bool hasStreamError = std::ferror(file) != 0;
+
+		if (isShortRead && hasStreamError)
 		{
 			return PlatformStatus::IO_ERROR;
 		}
@@ -297,13 +411,29 @@ namespace platform
 			return PlatformStatus::OUT_OF_MEMORY;
 		}
 
+#if defined(__cpp_exceptions)
+		try
+		{
+			bytes.resize(static_cast<std::size_t>(asset.m_SizeBytes));
+		}
+		catch (const std::bad_alloc&)
+		{
+			CloseAsset(asset);
+			bytes.clear();
+
+			return PlatformStatus::OUT_OF_MEMORY;
+		}
+#else
 		bytes.resize(static_cast<std::size_t>(asset.m_SizeBytes));
+#endif
 		u64 bytesRead = 0;
 		const PlatformStatus read = ReadAsset(asset, 0, std::span<u8>(bytes.data(), bytes.size()), bytesRead);
 
 		CloseAsset(asset);
 
-		if (read != PlatformStatus::OK || bytesRead != bytes.size())
+		const bool isSizeMismatch = bytesRead != bytes.size();
+
+		if (read != PlatformStatus::OK || isSizeMismatch)
 		{
 			bytes.clear();
 

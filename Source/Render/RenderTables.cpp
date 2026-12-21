@@ -57,14 +57,18 @@ namespace
 
 		size_t at = 0;
 
-		while (at < freeRanges.size() && freeRanges[at].m_First < range.m_First)
+		const size_t rangeCountBefore = freeRanges.size();
+
+		while (at < rangeCountBefore && freeRanges[at].m_First < range.m_First)
 		{
 			++at;
 		}
 
 		freeRanges.insert(freeRanges.begin() + static_cast<std::ptrdiff_t>(at), range);
 
-		if (at + 1 < freeRanges.size() && freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
+		const size_t rangeCount = freeRanges.size();
+
+		if (at + 1 < rangeCount && freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
 		{
 			freeRanges[at].m_Count += freeRanges[at + 1].m_Count;
 			freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at) + 1);
@@ -107,7 +111,9 @@ namespace
 			return false;
 		}
 
-		if (!std::isfinite(lod.m_Error) || lod.m_Error < 0.0f || lod.m_Error < previousError)
+		const bool isErrorFinite = std::isfinite(lod.m_Error);
+
+		if (!isErrorFinite || lod.m_Error < 0.0f || lod.m_Error < previousError)
 		{
 			return false;
 		}
@@ -394,6 +400,51 @@ namespace
 
 		return core::FindHandlePoolItem(meshes.m_Pool, handle);
 	}
+
+	// Rows SetTransforms handles per batch (its scratch arrays live on the stack: 64 * (12 + 48 + 16 + 4) bytes).
+	constexpr u32 TRANSFORM_CHUNK_ROWS = 64;
+
+	// Collects the live rows of `rows` from `index` on, until the chunk is full or the list ends: their row numbers, the
+	// local bounds of their meshes and their new transforms. `index` ends after the last entry looked at; returns the count.
+	u32 GatherTransformChunk(
+		const render::InstanceTable& table,
+		const render::MeshTable& meshes,
+		const u32* rows,
+		const core::Affine* worldFromLocal,
+		u32 count,
+		u32& index,
+		u32* chunkRows,
+		core::Sphere* localSpheres,
+		core::Affine* transforms
+	)
+	{
+		u32 inChunk = 0;
+
+		for (; index < count && inChunk < TRANSFORM_CHUNK_ROWS; ++index)
+		{
+			const u32 row = rows[index];
+			const u32 rowCount = InstanceRowCount(table);
+
+			if (row >= rowCount || table.m_MeshGeneration[row] == 0)
+			{
+				continue;
+			}
+
+			const render::MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
+
+			if (mesh == nullptr)
+			{
+				continue;
+			}
+
+			chunkRows[inChunk] = row;
+			localSpheres[inChunk] = mesh->m_BoundingSphere;
+			transforms[inChunk] = worldFromLocal[index];
+			++inChunk;
+		}
+
+		return inChunk;
+	}
 } // namespace
 
 namespace render
@@ -441,7 +492,9 @@ namespace render
 	void RemoveInstance(render::InstanceTable& table, u32 row)
 	{
 		// The generation says whether the row is free; the pass mask cannot, a hidden row has mask 0 as well.
-		if (row >= InstanceRowCount(table) || table.m_MeshGeneration[row] == 0)
+		const u32 rowCount = InstanceRowCount(table);
+
+		if (row >= rowCount || table.m_MeshGeneration[row] == 0)
 		{
 			return;
 		}
@@ -461,7 +514,9 @@ namespace render
 	)
 	{
 		// As in RemoveInstance: the generation says whether the row is free, a hidden row (mask 0) takes transforms.
-		if (row >= InstanceRowCount(table) || table.m_MeshGeneration[row] == 0)
+		const u32 rowCount = InstanceRowCount(table);
+
+		if (row >= rowCount || table.m_MeshGeneration[row] == 0)
 		{
 			return;
 		}
@@ -485,38 +540,16 @@ namespace render
 	)
 	{
 		// the scratch arrays below live on the stack: 64 * (12 + 48 + 16 + 4) bytes
-		constexpr u32 CHUNK_ROWS = 64;
-		core::Sphere localSpheres[CHUNK_ROWS];
-		core::Affine transforms[CHUNK_ROWS];
-		core::Sphere bounds[CHUNK_ROWS];
-		u32 chunkRows[CHUNK_ROWS];
+		core::Sphere localSpheres[TRANSFORM_CHUNK_ROWS];
+		core::Affine transforms[TRANSFORM_CHUNK_ROWS];
+		core::Sphere bounds[TRANSFORM_CHUNK_ROWS];
+		u32 chunkRows[TRANSFORM_CHUNK_ROWS];
 		u32 index = 0;
 
 		while (index < count)
 		{
-			u32 inChunk = 0;
-
-			for (; index < count && inChunk < CHUNK_ROWS; ++index)
-			{
-				const u32 row = rows[index];
-
-				if (row >= InstanceRowCount(table) || table.m_MeshGeneration[row] == 0)
-				{
-					continue;
-				}
-
-				const render::MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
-
-				if (mesh == nullptr)
-				{
-					continue;
-				}
-
-				chunkRows[inChunk] = row;
-				localSpheres[inChunk] = mesh->m_BoundingSphere;
-				transforms[inChunk] = worldFromLocal[index];
-				++inChunk;
-			}
+			const u32 inChunk =
+				GatherTransformChunk(table, meshes, rows, worldFromLocal, count, index, chunkRows, localSpheres, transforms);
 
 			core::TransformSpheres(localSpheres, transforms, inChunk, bounds);
 
@@ -542,7 +575,14 @@ namespace render
 
 		for (u32 row = 0; row < InstanceRowCount(table); ++row)
 		{
-			if (table.m_PassMask[row] != 0 && FindInstanceMesh(table, meshes, row) == nullptr)
+			if (table.m_PassMask[row] == 0)
+			{
+				continue;
+			}
+
+			const render::MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
+
+			if (mesh == nullptr)
 			{
 				table.m_PassMask[row] = 0;
 				MarkDirty(table.m_DirtyRows, row);
@@ -710,11 +750,13 @@ namespace render
 
 	bool AnyMaterialHasNormalMap(const MaterialTable& table)
 	{
-		for (u32 i = 0; i < table.m_Pool.m_Slots.m_Capacity; ++i)
-		{
-			const bool isInUse = core::IsSlotInUse(table.m_Pool.m_Slots, i);
+		const core::HandlePool<MaterialRecord>& pool = table.m_Pool;
 
-			if (isInUse && table.m_Pool.m_Items[i].m_NormalTexture != NO_MATERIAL_TEXTURE)
+		for (u32 i = 0; i < pool.m_Slots.m_Capacity; ++i)
+		{
+			const bool isInUse = core::IsSlotInUse(pool.m_Slots, i);
+
+			if (isInUse && pool.m_Items[i].m_NormalTexture != NO_MATERIAL_TEXTURE)
 			{
 				return true;
 			}

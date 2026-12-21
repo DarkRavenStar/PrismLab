@@ -17,13 +17,27 @@ namespace codeformat
 
 		std::string_view Trim(std::string_view value)
 		{
-			while (!value.empty() && IsBlank(value.front()))
+			while (!value.empty())
 			{
+				const bool isLeadingBlank = IsBlank(value.front());
+
+				if (!isLeadingBlank)
+				{
+					break;
+				}
+
 				value.remove_prefix(1);
 			}
 
-			while (!value.empty() && IsBlank(value.back()))
+			while (!value.empty())
 			{
+				const bool isTrailingBlank = IsBlank(value.back());
+
+				if (!isTrailingBlank)
+				{
+					break;
+				}
+
 				value.remove_suffix(1);
 			}
 
@@ -32,7 +46,14 @@ namespace codeformat
 
 		bool IsKey(std::string_view key)
 		{
-			if (key.empty() || !std::isalpha(static_cast<unsigned char>(key.front())))
+			if (key.empty())
+			{
+				return false;
+			}
+
+			const bool isLetter = std::isalpha(static_cast<unsigned char>(key.front())) != 0;
+
+			if (!isLetter)
 			{
 				return false;
 			}
@@ -69,6 +90,9 @@ namespace codeformat
 					continue;
 				}
 
+				const char previous = i > 0 ? line[i - 1] : ' '; // the line start counts as a blank
+				const bool isAfterBlank = IsBlank(previous);
+
 				if (quoted && escaped)
 				{
 					escaped = false;
@@ -81,7 +105,7 @@ namespace codeformat
 				{
 					quoted = !quoted;
 				}
-				else if (!quoted && c == '#' && (i == 0 || IsBlank(line[i - 1])))
+				else if (!quoted && c == '#' && isAfterBlank)
 				{
 					return line.substr(0, i);
 				}
@@ -122,7 +146,11 @@ namespace codeformat
 
 		bool ParseQuotedString(std::string_view text, std::string& out, std::string& reason)
 		{
-			if (text.size() < 2 || text.front() != '"' || text.back() != '"')
+			const bool isTooShort = text.size() < 2;
+			const char firstCharacter = isTooShort ? '\0' : text.front();
+			const char lastCharacter = isTooShort ? '\0' : text.back();
+
+			if (isTooShort || firstCharacter != '"' || lastCharacter != '"')
 			{
 				reason = "unterminated double-quoted string";
 
@@ -191,8 +219,16 @@ namespace codeformat
 				const std::string_view item = Trim(rest.substr(0, comma));
 				ConfigValue itemValue;
 
-				if (item.empty() || item.front() == '[' || !ParseScalar(item, itemValue, reason) ||
-					itemValue.kind == ConfigValueKind::LIST)
+				const bool hasItem = !item.empty();
+				const char itemFirst = hasItem ? item.front() : '\0';
+				bool isScalar = false;
+
+				if (hasItem && itemFirst != '[')
+				{
+					isScalar = ParseScalar(item, itemValue, reason);
+				}
+
+				if (!isScalar || itemValue.kind == ConfigValueKind::LIST)
 				{
 					if (reason.empty())
 					{
@@ -248,7 +284,9 @@ namespace codeformat
 			// A ':' inside is plain YAML (`X:/dir/.clang-format`); only a trailing one would read as a key.
 			for (char c : text)
 			{
-				if (IsBlank(c) || c == '=' || c == ',' || c == '{' || c == '}' || c == ']' || c == '"')
+				const bool isBlank = IsBlank(c);
+
+				if (isBlank || c == '=' || c == ',' || c == '{' || c == '}' || c == ']' || c == '"')
 				{
 					reason = "invalid bare scalar";
 
@@ -435,7 +473,9 @@ namespace codeformat
 				state.childIndent = actualIndent;
 			}
 
-			if (actualIndent != state.childIndent || value.empty())
+			const bool hasValue = !value.empty();
+
+			if (actualIndent != state.childIndent || !hasValue)
 			{
 				return Fail(lineNumber, "only one indented `Key: scalar` level is supported", error);
 			}
@@ -487,7 +527,9 @@ namespace codeformat
 				return Fail(lineNumber, "tabs are not valid YAML indentation", error);
 			}
 
-			if (actualIndent == 0 && !state.parentKey.empty() && state.childIndent == 0)
+			const bool hasParentKey = !state.parentKey.empty();
+
+			if (actualIndent == 0 && hasParentKey && state.childIndent == 0)
 			{
 				return Fail(state.parentLine, "expected an indented key after `" + state.parentKey + ":`", error);
 			}
@@ -496,7 +538,9 @@ namespace codeformat
 			const std::string_view key = Trim(line.substr(0, colon));
 			const std::string_view value = colon == std::string_view::npos ? std::string_view() : Trim(line.substr(colon + 1));
 
-			if (colon == std::string_view::npos || !IsKey(key))
+			const bool isKey = IsKey(key);
+
+			if (colon == std::string_view::npos || !isKey)
 			{
 				return Fail(lineNumber, "expected `Key: value`", error);
 			}
@@ -542,7 +586,9 @@ namespace codeformat
 			}
 		}
 
-		if (!state.parentKey.empty() && state.childIndent == 0)
+		const bool hasParentKey = !state.parentKey.empty();
+
+		if (hasParentKey && state.childIndent == 0)
 		{
 			return Fail(state.parentLine, "expected an indented key after `" + state.parentKey + ":`", error);
 		}
@@ -557,13 +603,20 @@ namespace codeformat
 			std::vector<std::string_view> segments;
 			std::size_t start = 0;
 
-			for (std::size_t i = 0; i <= path.size(); ++i)
+			const std::size_t pathLength = path.size();
+
+			for (std::size_t i = 0; i <= pathLength; ++i)
 			{
-				if (i == path.size() || path[i] == '/' || path[i] == '\\')
+				const bool isEnd = i == pathLength;
+				const char c = isEnd ? '\0' : path[i];
+
+				if (isEnd || c == '/' || c == '\\')
 				{
-					if (i > start && path.substr(start, i - start) != ".")
+					const std::string_view segment = i > start ? path.substr(start, i - start) : std::string_view();
+
+					if (i > start && segment != ".")
 					{
-						segments.push_back(path.substr(start, i - start));
+						segments.push_back(segment);
 					}
 
 					start = i + 1;
@@ -582,7 +635,11 @@ namespace codeformat
 		{
 			const std::vector<std::string_view> wanted = SplitSegments(exclude);
 
-			if (wanted.empty() || wanted.size() > path.size())
+			const bool hasNoSegments = wanted.empty();
+
+			const bool isLongerThanPath = wanted.size() > path.size();
+
+			if (hasNoSegments || isLongerThanPath)
 			{
 				continue;
 			}

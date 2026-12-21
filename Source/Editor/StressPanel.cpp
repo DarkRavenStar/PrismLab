@@ -131,14 +131,17 @@ namespace
 	// 3D picture had replaced the CPU cull of its draw stream.
 	void StepStressPanel(editor::StressPanel& panel)
 	{
-		if (editor::IsStressPictureShown(panel))
+		const bool isPictureShown = editor::IsStressPictureShown(panel);
+
+		if (isPictureShown)
 		{
 			// no CPU cull while the renderer's picture is shown, even with Run off: the Map needs a fresh one when it comes back
 			panel.m_IsDrawStreamStale = true;
 		}
 
-		if (panel.m_IsRunning || panel.m_FrameCount == 0 ||
-			(panel.m_IsDrawStreamStale && !editor::IsStressPictureShown(panel)) ||
+		const bool isDrawStreamDue = panel.m_IsDrawStreamStale && !isPictureShown;
+
+		if (panel.m_IsRunning || panel.m_FrameCount == 0 || isDrawStreamDue ||
 			panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
 		{
 			StepStressFrame(panel);
@@ -289,6 +292,23 @@ namespace
 		return showsPicture;
 	}
 
+	// The entries of the instance count combo, each with the tooltip `tooltip`.
+	void DrawInstanceCountChoices(editor::StressPanel& panel, const char* tooltip)
+	{
+		for (int choice = 0; choice < 4; ++choice)
+		{
+			const bool isSelected = panel.m_InstanceCountIndex == choice;
+
+			if (ImGui::Selectable(STRESS_COUNT_LABELS[choice], isSelected))
+			{
+				panel.m_InstanceCountIndex = choice;
+			}
+
+			ui::RecordWidgetFormat(panel.m_Widgets, "StressPanel/Selectable/%s", STRESS_COUNT_LABELS[choice]);
+			ui::ItemTooltip(tooltip);
+		}
+	}
+
 	void DrawStressControls(editor::StressPanel& panel)
 	{
 		ImGui::SetNextItemWidth(ui::Scaled(COUNT_COMBO_WIDTH));
@@ -300,17 +320,7 @@ namespace
 
 		if (isCountListOpen)
 		{
-			for (int choice = 0; choice < 4; ++choice)
-			{
-				if (ImGui::Selectable(STRESS_COUNT_LABELS[choice], panel.m_InstanceCountIndex == choice))
-				{
-					panel.m_InstanceCountIndex = choice;
-				}
-
-				ui::RecordWidgetFormat(panel.m_Widgets, "StressPanel/Selectable/%s", STRESS_COUNT_LABELS[choice]);
-				ui::ItemTooltip(INSTANCE_TOOLTIP);
-			}
-
+			DrawInstanceCountChoices(panel, INSTANCE_TOOLTIP);
 			ImGui::EndCombo();
 		}
 		else

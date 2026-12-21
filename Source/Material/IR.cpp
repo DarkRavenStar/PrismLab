@@ -22,9 +22,11 @@ namespace
 			place.m_ComponentCount = 0;
 		}
 
+		const size_t placeCount = places.size();
+
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			if (ir.m_Op[i] == material::Op::PARAMETER && ir.m_Immediate[i] < places.size())
+			if (ir.m_Op[i] == material::Op::PARAMETER && ir.m_Immediate[i] < placeCount)
 			{
 				u32& componentCount = places[ir.m_Immediate[i]].m_ComponentCount;
 				componentCount = std::max(componentCount, material::ComponentCount(ir.m_Type[i]));

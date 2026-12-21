@@ -13,7 +13,7 @@ Nothing machine specific is stored in the repository.
 The baseline is Android 10 (minSdk 29).
 compileSdk and targetSdk are 36.
 A window starts on native Vulkan, which needs a Vulkan 1.3 device ([RendererChoice.h](../../Source/Editor/RendererChoice.h)).
-When native Vulkan cannot start, the editor draws with SDL's GPU renderer (`gpu`), and with SDL's default renderer when that cannot start either; on the emulator's SwiftShader device (Vulkan 1.2) that default is OpenGL ES 2.
+When native Vulkan cannot start, the editor draws with SDL's GPU renderer (`gpu`), and with SDL's default renderer when that cannot start either (on the emulator's SwiftShader device, Vulkan 1.2, the `gpu` renderer does start).
 `Tools/Android.py render` also packages the renderer tool `prismlab_render` as a render-only APK.
 
 ## Commands
@@ -64,13 +64,13 @@ The scripts download nothing. If Gradle needs a plugin that is not in the cache,
 - **The x86_64 APK builds.**
   Check: `python -I Tools/Android.py build` exits with 0.
 - **The editor starts on the Android 16 (API 36) x86_64 emulator and renders 3 frames.**
-  Check `build/android-logs/logcat-x86_64.txt` for the SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer opengles2`, and a live process.
+  Check `build/android-logs/logcat-x86_64.txt` for the SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer gpu` (older builds logged `renderer opengles2`), and a live process.
 - **The `prismlab_render` render-only APK runs on the x86_64 emulator with Vulkan, and its images are compared with the goldens.**
   Check: `python -I Tools/Android.py render`.
   Results and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
-- **arm64-v8a, translated on the API 36 x86_64 emulator: editor run and golden images.**
+- **arm64-v8a, translated on the API 36 x86_64 emulator: editor run and golden images** (last run 2026-12-19, not repeated on the current build).
   Commands and results are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
-- **Pixel 6 Pro, Android 16, arm64-v8a: the editor runs on native Vulkan on the device.**
+- **Pixel 6 Pro, Android 16, arm64-v8a: the editor ran on native Vulkan on the device** (2026-12-19, debug APK, started from `adb`, not touched; the current build has not been run there).
   Commands, frame times and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
 
 `Tools/Android.py` starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.
@@ -97,7 +97,7 @@ Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothin
 
 - `run` sets the emulator display to 1280x720 with `wm size`. The AVD default is a 320x640 phone, and the editor layout has no phone mode yet.
 - A plain native executable cannot use SDL on Android, because SDL needs the Java VM. It crashed with a null JNI environment. The tool therefore needs an app process.
-- Android system-bar insets: `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and applies the insets to the main ImGui viewport work rect (`WorkInsetMin`/`WorkInsetMax` and `BuildWorkInsetMin`/`BuildWorkInsetMax`). Checked on a Pixel 6 Pro (Android 16, native Vulkan, landscape, 2026-12-19, `adb exec-out screencap`): the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them. The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`); the mirrored landscape side was not captured, because turning the phone needs a change of its rotation setting. Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
+- Android system-bar insets: `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and applies the insets to the main ImGui viewport work rect (`WorkInsetMin`/`WorkInsetMax` and `BuildWorkInsetMin`/`BuildWorkInsetMax`). Checked by hand on a Pixel 6 Pro (Android 16, native Vulkan, landscape, December 2026, debug APK, `adb exec-out screencap`; no capture of it is kept in the repository, so this is **Unverified**): the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them. The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`); the mirrored landscape side was not captured, because turning the phone needs a change of its rotation setting. Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
 - Android `content://` URIs: `Source/Platform/ContentURI.h` plugs an Android `SDL_IOFromFile` handler (registered in `Source/Editor/EditorHost.cpp`) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and `Source/Editor/DocumentFile.cpp` skips sibling `.bak` files and `std::filesystem::absolute` for `content://` URIs. Covered by desktop unit tests (`FileReadTests.cpp`, `FileWriteTests.cpp`); not yet exercised interactively on a device.
 
 ## Android touch mapping
@@ -114,9 +114,9 @@ SDL's synthesized mouse events are dropped while a two-finger gesture or a long 
 
 Emulator test: `Platform/Android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
 The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas. The app logs each canvas view change.
-The log shows `pinch out zoom 0.620 -> 1.550 (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.
-The committed picture [android_showcase_touch.png](../Screenshots/android_showcase_touch.png), taken after both gestures, shows 165 percent.
-Source: the log lines and the picture are from an emulator `run --touch`, recorded by commit `597bd4a1`; they were not repeated for this page: Unverified.
+The log shows `pinch out zoom 0.620 -> 1.137 (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.
+The committed picture [android_showcase_touch.png](../Screenshots/android_showcase_touch.png), taken after both gestures in an earlier run, shows 165 percent, so it is not from the run that gave the log line above.
+Source: the log lines are from emulator `run --touch` runs (2026-12-02 and 2026-12-19); the picture is from an earlier build; neither was repeated for this page: Unverified.
 Not covered:
 
 - The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator. Android reports those devices as inoperable until their display exists.

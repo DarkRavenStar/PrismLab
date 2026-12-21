@@ -148,7 +148,9 @@ namespace editor_host
 			return false;
 		}
 
-		if (storage.m_IsFullscreen && !storage.m_Size.empty())
+		const bool hasSize = !storage.m_Size.empty();
+
+		if (storage.m_IsFullscreen && hasSize)
 		{
 			std::fprintf(stderr, "prismlab_editor: --size and --fullscreen cannot be combined\n");
 			*exitCode = 2;
@@ -156,7 +158,7 @@ namespace editor_host
 			return false;
 		}
 
-		if (!storage.m_Size.empty())
+		if (hasSize)
 		{
 			const bool isSizeParsed = ParseWindowSizeText(storage.m_Size, options.m_Width, options.m_Height);
 			const bool isSizeInRange = options.m_Width > 0 && options.m_Width <= MAX_WINDOW_DIMENSION && options.m_Height > 0 &&
@@ -179,8 +181,15 @@ namespace editor_host
 			}
 		}
 
-		if (!storage.m_UIScale.empty() &&
-			!editor::ParseUIScale(storage.m_UIScale.c_str(), options.m_UIScale))
+		const bool hasUIScale = !storage.m_UIScale.empty();
+		bool isUIScaleValid = true;
+
+		if (hasUIScale)
+		{
+			isUIScaleValid = editor::ParseUIScale(storage.m_UIScale.c_str(), options.m_UIScale);
+		}
+
+		if (!isUIScaleValid)
 		{
 			const char* const scaleText = storage.m_UIScale.c_str();
 			std::fprintf
@@ -271,9 +280,14 @@ namespace editor_host
 
 		options.m_SelfTestFramePrefix = storage.m_SelfTestFramePrefix.empty() ? nullptr : storage.m_SelfTestFramePrefix.c_str();
 
+		const bool hasScreenshotPath = !storage.m_ScreenshotPath.empty();
+		const bool hasTourPath = !storage.m_TourPath.empty();
+		const bool hasTourFramePrefix = !storage.m_TourFramePrefix.empty();
+		const bool hasDemoName = !storage.m_DemoName.empty();
+
 		if (options.m_SelfTestFramePrefix &&
-			(!storage.m_IsSelfTest || storage.m_IsSmokeRun || !storage.m_ScreenshotPath.empty() ||
-			 !storage.m_TourPath.empty() || !storage.m_TourFramePrefix.empty() || !storage.m_DemoName.empty()))
+			(!storage.m_IsSelfTest || storage.m_IsSmokeRun || hasScreenshotPath || hasTourPath || hasTourFramePrefix ||
+			 hasDemoName))
 		{
 			std::fprintf(stderr, "prismlab_editor: --selftest-frames requires --selftest and no other scripted mode\n");
 
@@ -285,8 +299,8 @@ namespace editor_host
 		options.m_TourFramePrefix = storage.m_TourFramePrefix.empty() ? nullptr : storage.m_TourFramePrefix.c_str();
 
 		if (options.m_TourFramePrefix &&
-			(storage.m_TourPath.empty() || storage.m_IsSelfTest || storage.m_IsSmokeRun || !storage.m_ScreenshotPath.empty() ||
-			 storage.m_TourStepCount != 0 || !storage.m_DemoName.empty()))
+			(!hasTourPath || storage.m_IsSelfTest || storage.m_IsSmokeRun || hasScreenshotPath ||
+			 storage.m_TourStepCount != 0 || hasDemoName))
 		{
 			std::fprintf(stderr, "prismlab_editor: --tour-frames requires --tour and no other scripted mode or --tour-steps\n");
 

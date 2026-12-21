@@ -231,6 +231,26 @@ namespace
 		}
 	}
 
+	u32 StressNodeFlags(u32 roll)
+	{
+		if (roll == 0)
+		{
+			return ui::NODE_ERROR;
+		}
+
+		if (roll == 1)
+		{
+			return ui::NODE_BYPASSED;
+		}
+
+		if (roll == 2)
+		{
+			return ui::NODE_COLLAPSED;
+		}
+
+		return 0;
+	}
+
 	std::unique_ptr<editor::MockDocument> BuildStressScene()
 	{
 		constexpr u32 COLUMNS = 19;
@@ -250,21 +270,8 @@ namespace
 			{
 				const u32 nodeType = random.Next() % static_cast<u32>(nodeTypes.size());
 				const f32 jitterY = static_cast<f32>(random.Next() % 40);
-				u32 flags = 0;
 				const u32 roll = random.Next() % 40;
-
-				if (roll == 0)
-				{
-					flags = ui::NODE_ERROR;
-				}
-				else if (roll == 1)
-				{
-					flags = ui::NODE_BYPASSED;
-				}
-				else if (roll == 2)
-				{
-					flags = ui::NODE_COLLAPSED;
-				}
+				const u32 flags = StressNodeFlags(roll);
 
 				const u32 node = document->AddNode
 				(
@@ -387,17 +394,25 @@ namespace editor
 		const bool isNewDocument = std::strcmp(name, NEW_DOCUMENT_SCENE) == 0;
 		const bool isEmptyMaterial = std::strcmp(name, "material_empty") == 0;
 
-		if (isEmptyMaterial && useGraph && IsMaterialSceneAvailable())
-		{
-			return MakeEmptyMaterialDocument();
-		}
+		const bool isMaterialDocumentWanted = (isEmptyMaterial || isNewDocument) && useGraph;
 
-		if (isNewDocument && useGraph && IsMaterialSceneAvailable())
+		if (isMaterialDocumentWanted)
 		{
-			return MakeNewMaterialDocument();
+			const bool isMaterialSceneAvailable = IsMaterialSceneAvailable();
+
+			if (isMaterialSceneAvailable && isEmptyMaterial)
+			{
+				return MakeEmptyMaterialDocument();
+			}
+
+			if (isMaterialSceneAvailable && isNewDocument)
+			{
+				return MakeNewMaterialDocument();
+			}
 		}
 
 		std::unique_ptr<MockDocument> mock;
+		const bool isEmptyName = std::strcmp(name, "empty") == 0;
 
 		if (std::strcmp(name, "material") == 0)
 		{
@@ -411,7 +426,7 @@ namespace editor
 		{
 			mock = BuildShowcaseScene();
 		}
-		else if (std::strcmp(name, "empty") == 0 || isNewDocument || isEmptyMaterial)
+		else if (isEmptyName || isNewDocument || isEmptyMaterial)
 		{
 			mock = std::make_unique<MockDocument>("Empty");
 		}

@@ -46,17 +46,26 @@ namespace
 
 	material::SocketType InputType(const Writer& writer, u32 node, u32 input)
 	{
-		return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_InputBegin[NodeTypeOf(writer, node)] + input];
+		const material::NodeCatalog& catalogue = writer.m_Catalogue;
+		const u32 row = catalogue.m_InputBegin[NodeTypeOf(writer, node)] + input;
+
+		return catalogue.m_Sockets.m_Type[row];
 	}
 
 	material::SocketType OutputType(const Writer& writer, u32 node, u32 output)
 	{
-		return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_OutputBegin[NodeTypeOf(writer, node)] + output];
+		const material::NodeCatalog& catalogue = writer.m_Catalogue;
+		const u32 row = catalogue.m_OutputBegin[NodeTypeOf(writer, node)] + output;
+
+		return catalogue.m_Sockets.m_Type[row];
 	}
 
 	material::DefaultType InputDefaultType(const Writer& writer, u32 node, u32 input)
 	{
-		return writer.m_Catalogue.m_Sockets.m_DefaultType[writer.m_Catalogue.m_InputBegin[NodeTypeOf(writer, node)] + input];
+		const material::NodeCatalog& catalogue = writer.m_Catalogue;
+		const u32 row = catalogue.m_InputBegin[NodeTypeOf(writer, node)] + input;
+
+		return catalogue.m_Sockets.m_DefaultType[row];
 	}
 
 	u32 IncomingLink(const Writer& writer, u32 node, u32 input)
@@ -67,7 +76,9 @@ namespace
 	// The type the MaterialX node declares for this input (the socket type, except the checkerboard's vector2 tiling).
 	material::SocketType DeclaredType(const Writer& writer, u32 node, u32 input)
 	{
-		if (MappingOf(writer, node).m_Form == material::mtlx::Form::CHECKER && input == CHECKER_SCALE_INPUT)
+		const material::mtlx::Form form = MappingOf(writer, node).m_Form;
+
+		if (form == material::mtlx::Form::CHECKER && input == CHECKER_SCALE_INPUT)
 		{
 			return material::SocketType::VEC2;
 		}
@@ -175,7 +186,9 @@ namespace
 			const material::SocketType from = OutputType(writer, link.m_FromNode, link.m_FromOutput);
 			const material::SocketType to = DeclaredType(writer, node, input);
 
-			if (material::mtlx::IsSameType(from, to) || to == material::SocketType::SURFACE)
+			const bool isSameType = material::mtlx::IsSameType(from, to);
+
+			if (isSameType || to == material::SocketType::SURFACE)
 			{
 				continue;
 			}
@@ -243,7 +256,8 @@ namespace
 		{
 			const material::DescriptionLink& link = writer.m_Description.m_Links[linkIndex];
 			const material::SocketType from = OutputType(writer, link.m_FromNode, link.m_FromOutput);
-			const bool isConverted = !material::mtlx::IsSameType(from, declared) && declared != material::SocketType::SURFACE;
+			const bool isSameType = material::mtlx::IsSameType(from, declared);
+			const bool isConverted = !isSameType && declared != material::SocketType::SURFACE;
 			const std::string source = isConverted ? ConvertName(writer, node, input)
 				: writer.m_Names[link.m_FromNode];
 			const u32 element = AddLinkedInput(writer, parent, name, material::mtlx::TypeName(declared), source);
@@ -273,8 +287,9 @@ namespace
 
 		material::Vec4 value = material::EffectiveValue(writer.m_Description, writer.m_Catalogue, node, input);
 
-		if (InputType(writer, node, input) == material::SocketType::FLOAT &&
-			declared != material::SocketType::FLOAT)
+		const material::SocketType inputType = InputType(writer, node, input);
+
+		if (inputType == material::SocketType::FLOAT && declared != material::SocketType::FLOAT)
 		{
 			// PrismLab broadcasts a float into vectors and colours
 			value =
@@ -463,16 +478,19 @@ namespace
 		const u32 firstInput = writer.m_Catalogue.m_InputBegin[nodeType];
 		const std::string normalName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_normal";
 		const std::string viewName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_view";
+		const material::SocketTable& sockets = writer.m_Catalogue.m_Sockets;
+		const material::Attribute normalAttribute = sockets.m_Attribute[firstInput + 1];
+		const material::Attribute viewAttribute = sockets.m_Attribute[firstInput + 2];
 		EmitConversions(writer, node);
 
 		if (IncomingLink(writer, node, 1) == NO_LINK)
 		{
-			EmitAttributeHelper(writer, normalName, writer.m_Catalogue.m_Sockets.m_Attribute[firstInput + 1]);
+			EmitAttributeHelper(writer, normalName, normalAttribute);
 		}
 
 		if (IncomingLink(writer, node, 2) == NO_LINK)
 		{
-			EmitAttributeHelper(writer, viewName, writer.m_Catalogue.m_Sockets.m_Attribute[firstInput + 2]);
+			EmitAttributeHelper(writer, viewName, viewAttribute);
 		}
 
 		const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);

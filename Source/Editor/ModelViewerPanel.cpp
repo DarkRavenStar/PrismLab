@@ -79,6 +79,20 @@ namespace
 		panel.m_IsScanned = true;
 	}
 
+	// A click on entry `entry` of a file combo: it becomes the selection when its full path fits in `path`; else the
+	// selection stays and a warning says why.
+	void SelectFileEntry(const char* folder, const std::string& name, size_t entry, i32& index, char* path)
+	{
+		const bool isSelected =
+			editor::SelectAssetFile(folder, name.c_str(), static_cast<i32>(entry), index, path, editor::ASSET_PATH_CAPACITY);
+
+		if (!isSelected)
+		{
+			// the selection stays as it was; say why the click did nothing
+			CORE_LOG_WARNING("editor: %s/%s is too long for an asset path", folder, name.c_str());
+		}
+	}
+
 	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none". The combo is
 	// recorded in `widgets` as `widgetName`.
 	void DrawFileCombo(
@@ -119,21 +133,7 @@ namespace
 
 			if (ImGui::Selectable(names[entry].c_str(), selected))
 			{
-				const bool isSelected = editor::SelectAssetFile
-				(
-					folder,
-					names[entry].c_str(),
-					static_cast<i32>(entry),
-					index,
-					path,
-					editor::ASSET_PATH_CAPACITY
-				);
-
-				if (!isSelected)
-				{
-					// the selection stays as it was; say why the click did nothing
-					CORE_LOG_WARNING("editor: %s/%s is too long for an asset path", folder, names[entry].c_str());
-				}
+				SelectFileEntry(folder, names[entry], entry, index, path);
 			}
 
 			ui::RecordWidget(widgets, "ModelViewerPanel/Selectable/(dynamic)");
@@ -166,14 +166,31 @@ namespace
 		}
 
 		// The frame of the press is left out: its pointer movement happened before the button went down.
-		if (panel.m_IsPictureHeld && !ImGui::IsItemActivated())
+		const bool isActivated = ImGui::IsItemActivated();
+
+		if (panel.m_IsPictureHeld && !isActivated)
 		{
 			render::DragViewerOrbit(panel.m_Orbit, io.MouseDelta.x, io.MouseDelta.y);
 		}
 
-		if (panel.m_IsPictureHeld || ImGui::IsItemHovered())
+		if (panel.m_IsPictureHeld || isHovered)
 		{
 			render::ZoomViewerOrbit(panel.m_Orbit, io.MouseWheel);
+		}
+	}
+
+	// The entries of the light type dropdown; `type` follows a click.
+	void DrawLightTypeChoices(int& type, ui::WidgetTable* widgets)
+	{
+		for (int choice = 0; choice < static_cast<int>(std::size(LIGHT_TYPE_LABELS)); ++choice)
+		{
+			if (ImGui::Selectable(LIGHT_TYPE_LABELS[choice], type == choice))
+			{
+				type = choice;
+			}
+
+			ui::RecordWidgetFormat(widgets, "ModelViewerPanel/Selectable/%s", LIGHT_TYPE_LABELS[choice]);
+			ui::ItemTooltip(LIGHT_TYPE_TOOLTIP);
 		}
 	}
 
@@ -184,26 +201,17 @@ namespace
 		const bool isOpen = ImGui::BeginCombo("Type", LIGHT_TYPE_LABELS[type]);
 		ui::RecordWidget(widgets, "ModelViewerPanel/BeginCombo/Type");
 
-		if (!isOpen)
+		if (isOpen)
 		{
-			ui::ItemTooltip(LIGHT_TYPE_TOOLTIP);
+			DrawLightTypeChoices(type, widgets);
 
-			return;
+			ImGui::EndCombo();
 		}
-
-		for (int choice = 0; choice < static_cast<int>(std::size(LIGHT_TYPE_LABELS)); ++choice)
+		else
 		{
-			if (ImGui::Selectable(LIGHT_TYPE_LABELS[choice], type == choice))
-			{
-				type = choice;
-			}
-
-			ui::RecordWidgetFormat(widgets, "ModelViewerPanel/Selectable/%s", LIGHT_TYPE_LABELS[choice]);
-
 			ui::ItemTooltip(LIGHT_TYPE_TOOLTIP);
 		}
 
-		ImGui::EndCombo();
 		light.m_Type = static_cast<editor::PanelLightType>(type);
 	}
 
@@ -393,7 +401,8 @@ namespace editor
 		// A narrow dock stacks the picture above the scrollable controls.
 		const ImVec2 available = ImGui::GetContentRegionAvail();
 		// Stacked only in a tall, narrow dock; otherwise the picture is at the left, at least as wide as the dock is high.
-		const bool stackControls = available.x < ui::Scaled(CONTROLS_WIDTH + MIN_PICTURE_WIDTH) && available.y > available.x;
+		const f32 minimumWidth = ui::Scaled(CONTROLS_WIDTH + MIN_PICTURE_WIDTH);
+		const bool stackControls = available.x < minimumWidth && available.y > available.x;
 
 		if (stackControls)
 		{
@@ -570,7 +579,10 @@ namespace editor
 
 		DrawMaterialAndLookControls(panel, request);
 
-		if (panel.m_ModelFileNames.empty() && panel.m_EnvironmentFileNames.empty())
+		const bool hasModelFiles = !panel.m_ModelFileNames.empty();
+		const bool hasEnvironmentFiles = !panel.m_EnvironmentFileNames.empty();
+
+		if (!hasModelFiles && !hasEnvironmentFiles)
 		{
 			ImGui::TextDisabled("Set PRISMLAB_MODELS / PRISMLAB_ENVIRONMENTS or type a folder above.");
 		}

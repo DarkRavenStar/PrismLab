@@ -4,12 +4,13 @@
        python -IB Tools/Format.py --staged                           format the staged first-party files (re-stage them afterwards)
        python -IB Tools/Format.py --all                              format every file the Check.py format step covers
        python -IB Tools/Format.py ... --check                        change nothing; list the files that need formatting, exit 1 if any
+       python -IB Tools/Format.py --install-extension                install the packaged VS Code extension
        python -IB Tools/Format.py --selftest                         checks this script's own judgements; starts nothing
 
 It runs the same pipeline as `Tools/Check.py` (the format step): clang-format first, then codeformat (`.codeformat` at the
 repository root). codeformat is Tools/bin/codeformat(.exe) when that copy (a Release build of Tools/CodeFormat/Formatter puts
-it there; git-ignored, kept when build/ is deleted) is newer than its sources, else the one Check.py finds or builds once below
-Tools/CodeFormat/Formatter/build (`ensure_codeformat`); clang-format is `TOOLCHAINS.find_clang_format`.
+it there; git-ignored, kept when build/ is deleted) is newer than its sources, else the shared driver finds or builds one below
+Tools/CodeFormat/Formatter/build (the shared `ensure_codeformat` driver); clang-format is `TOOLCHAINS.find_clang_format`.
 Files under a folder named in `Exclude:` of `.codeformat` (ThirdParty, build, ...) are never changed, and the file lists here
 skip FORMAT_SKIPPED_FOLDERS as well. A --file outside FORMAT_DIRS is formatted too (an editor may pass any open file) unless
 it is in a skipped folder or has another suffix.
@@ -18,6 +19,7 @@ Exit codes: 0 done / nothing to change, 1 --check found files that need formatti
 import argparse
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +33,13 @@ EXIT_FAILED = 2
 GIT_TIMEOUT_SECONDS = 60  # `git diff --cached` on a large index
 TOOLS_BIN = ROOT / "Tools" / "bin"  # Release copies of codeformat and prismlab_lint, outside build/ (Docs/TOOLS.md)
 CODEFORMAT_NAME = "codeformat" + (".exe" if os.name == "nt" else "")
+EXTENSION = ROOT / "Tools" / "CodeFormat" / "vscode"
+TEMPLATES = ROOT / "Tools" / "CodeFormat" / "Templates"
+MARKER = ".codeformat"
+CLANG_FORMAT_FILE = ".clang-format"
+EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl"}
+SKIP_DIRS = {".git", "build", "third_party", "ThirdParty", "node_modules", "out", "dist"}
+VIOLATION = b"-Wclang-format-violations"
 
 
 def load_check():
@@ -122,15 +131,92 @@ def is_newer_than_sources(program_time, source_times):
     return program_time is not None and all(program_time >= time for time in source_times)
 
 
+def ensure_codeformat(context):
+    """Builds the formatter of Tools/CodeFormat (Release; MSVC, or GCC where there is no MSVC) once below
+    Tools/CodeFormat/Formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
+    Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
+    to build it with) or fail (the build failed)."""
+    sources = context["codeformat_sources"]()
+    source_times = [path.stat().st_mtime for path in sources if path.exists()]
+    missing = []
+    # A fresh Tools/bin copy serves even when the build folders were deleted.
+    if is_newer_than_sources(context["CODEFORMAT_BIN"].stat().st_mtime if context["CODEFORMAT_BIN"].is_file() else None, source_times):
+        return "ok", "", context["CODEFORMAT_BIN_PRESET"]
+    for preset, build in context["CODEFORMAT_BUILDS"].items():
+        program = context["codeformat_program"](preset)
+        # A binary older than its sources is rebuilt (an old exe once hid a new pass: "unknown pass").
+        is_current = is_newer_than_sources(program.stat().st_mtime if program.is_file() else None, source_times)
+        if is_current:
+            return "ok", "", preset
+        info = context["TOOLCHAINS"].resolve(preset)
+        if not info["found"]:
+            missing.append(f"{preset}: {info['detail']}")
+            continue
+        output = ""
+        # The formatter looks for doctest two folders up from its own (its default fits a repository that holds it directly under Tools/), so the folder is passed explicitly.
+        doctest = f"-DTOOLS_DOCTEST_DIR={(ROOT / 'ThirdParty' / 'doctest').as_posix()}"
+        for command in (["cmake", *build["configure"], doctest], ["cmake", *build["build"]]):
+            code, out = context["TOOLCHAINS"].invoke(
+                preset, command, context["CODEFORMAT_FOLDER"], info, context["STEP_TIMEOUT_SECONDS"]["build"]
+            )
+            output += out
+            if code != 0:
+                context["write_log"]("codeformat", "build", output)
+                return (
+                    "fail",
+                    f"building Tools/CodeFormat/Formatter with {preset} failed (build/check-logs/codeformat-build.log):\n"
+                    + "\n".join(output.strip().splitlines()[-15:]),
+                    preset,
+                )
+        context["write_log"]("codeformat", "build", output)
+        return ("ok", "", preset) if program.exists() else ("fail", f"codeformat build finished but {program} is missing", preset)
+    return "skip", "codeformat is not built and no compiler is available to build it (" + ", ".join(missing) + ")", None
+
+
 def find_codeformat(check):
-    """(program, problem): Tools/bin/codeformat when it is current, else Check.py's build (built now when missing or stale);
-    program is None with the reason when neither is available."""
-    program = TOOLS_BIN / CODEFORMAT_NAME
-    program_time = program.stat().st_mtime if program.is_file() else None
-    if is_newer_than_sources(program_time, [path.stat().st_mtime for path in check.codeformat_sources() if path.exists()]):
-        return program, ""
-    state, detail, preset = check.ensure_codeformat()
+    """Resolve or build codeformat through the one freshness check used by every caller."""
+    state, detail, preset = ensure_codeformat(vars(check))
     return (check.codeformat_program(preset), "") if state == "ok" else (None, detail or state)
+
+
+def has_marker(path):
+    return any((d / MARKER).is_file() for d in [path.parent, *path.parent.parents])
+
+
+def sources(paths):
+    for p in map(Path, paths):
+        if p.is_dir():
+            for f in sorted(p.rglob("*")):
+                if f.suffix in EXTENSIONS and not (SKIP_DIRS & set(f.relative_to(p).parts)):
+                    yield f.resolve()
+        else:
+            yield p.resolve()
+
+
+def tool_error(f, result):
+    stderr = result.stderr.decode(errors="replace") if isinstance(result.stderr, bytes) else result.stderr
+    print("error:", f, f"exit code {result.returncode}", stderr.strip())
+    return 2
+
+
+def plain_clang_format(f, check, clang_format):
+    """Plain clang-format for one file: whether it differs from the formatted text; None when clang-format failed."""
+    try:
+        r = subprocess.run([str(clang_format), "--dry-run", "-Werror", str(f)], capture_output=True)
+        if r.returncode == 0:
+            return False
+        if VIOLATION not in r.stderr:  # an unreadable file or a bad .clang-format, not a difference
+            tool_error(f, r)
+            return None
+        if not check:
+            r = subprocess.run([str(clang_format), "-i", str(f)], capture_output=True)
+            if r.returncode != 0:
+                tool_error(f, r)
+                return None
+    except FileNotFoundError:
+        print("error:", f, "clang-format is not on PATH")
+        return None
+    return True
 
 
 def run_formatter(check, files, check_only):
@@ -142,28 +228,79 @@ def run_formatter(check, files, check_only):
     if not clang_format:
         print("format: clang-format not found (install LLVM or put clang-format on PATH)", file=sys.stderr)
         return EXIT_FAILED
+    opted_in = [Path(file) for file in files if has_marker(Path(file))]
+    plain = [Path(file) for file in files if not has_marker(Path(file))]
+    needs_formatting = False
+    if opted_in:
+        program, problem = find_codeformat(check)
+        if program is None:
+            print("format: codeformat is not available: " + problem, file=sys.stderr)
+            return EXIT_FAILED
+        arguments = [str(program), "--check" if check_only else "-i", f"--clang-format={clang_format}"]
+        code, out, err = check.run_in_batches(arguments, [str(file) for file in opted_in])
+        if out.strip():
+            print(out.strip())
+        if err.strip():
+            print(err.strip(), file=sys.stderr)
+        if code != EXIT_OK and not (check_only and code == EXIT_NEEDS_FORMATTING):
+            print(f"format: the formatter failed (exit code {code})", file=sys.stderr)
+            return EXIT_FAILED
+        needs_formatting = code == EXIT_NEEDS_FORMATTING
+    for file in plain:
+        differs = plain_clang_format(file, check_only, clang_format)
+        if differs is None:
+            return EXIT_FAILED
+        if differs:
+            print(("would change: " if check_only else "formatted: ") + str(file))
+            needs_formatting = True
+    if check_only and needs_formatting:
+        return EXIT_NEEDS_FORMATTING
+    print(f"format: {len(files)} files {'are formatted' if check_only else 'formatted'}")
+    return EXIT_OK
+
+
+def build_extension(check):
+    """Build codeformat through the shared driver and package the VS Code extension."""
     program, problem = find_codeformat(check)
     if program is None:
-        print("format: codeformat is not available: " + problem, file=sys.stderr)
+        print("format: " + problem, file=sys.stderr)
         return EXIT_FAILED
-    arguments = [str(program), "--check" if check_only else "-i", f"--clang-format={clang_format}"]
-    code, out, err = check.run_in_batches(arguments, files)
-    if out.strip():
-        print(out.strip())
-    if err.strip():
-        print(err.strip(), file=sys.stderr)
-    if code == EXIT_NEEDS_FORMATTING and check_only:
-        print(f"format: {len(out.split())} of {len(files)} files need formatting (run without --check)", file=sys.stderr)
-        return EXIT_NEEDS_FORMATTING
-    if code != 0:
-        print(f"format: the formatter failed (exit code {code})", file=sys.stderr)
+    TOOLS_BIN.mkdir(exist_ok=True)
+    destination = TOOLS_BIN / CODEFORMAT_NAME
+    if program.resolve() != destination.resolve():
+        shutil.copy2(program, destination)
+    npm = shutil.which("npm") or "npm"
+    subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=EXTENSION, check=True)
+    (EXTENSION / "dist").mkdir(exist_ok=True)
+    subprocess.run([npm, "run", "package"], cwd=EXTENSION, check=True)
+    return EXIT_OK
+
+
+def initialize_project(project):
+    if not project.is_dir():
+        print("format: not a folder: " + str(project), file=sys.stderr)
         return EXIT_FAILED
-    print(f"format: {len(files)} files {'are formatted' if check_only else 'formatted'}")
+    for name in (MARKER, CLANG_FORMAT_FILE):
+        target = project / name
+        if target.exists():
+            print("kept existing", target)
+        else:
+            shutil.copy2(TEMPLATES / name, target)
+            print("created", target)
+    return EXIT_OK
+
+
+def install_extension():
+    package = EXTENSION / "dist" / "codeformat-cpp.vsix"
+    subprocess.run([shutil.which("code") or "code", "--install-extension", str(package)], check=True)
     return EXIT_OK
 
 
 def build_parser():
     parser = argparse.ArgumentParser(prog="Format.py", description="Format first-party C++/HLSL files (clang-format + codeformat).")
+    parser.add_argument("command", nargs="?", choices=("build", "init", "format", "check", "install"), help="external-project commands")
+    parser.add_argument("paths", nargs="*", help="project folder or external C/C++ files and folders")
+    parser.add_argument("--install-extension", action="store_true", help="install the packaged VS Code extension")
     parser.add_argument("--file", action="append", default=[], metavar="PATH", help="format this file (repeatable)")
     parser.add_argument("--staged", action="store_true", help="format the staged first-party files")
     parser.add_argument("--all", action="store_true", help="format every file the Check.py format step covers")
@@ -172,8 +309,71 @@ def build_parser():
     return parser
 
 
+def formatter_result_selftest(expect):
+    """Regression cases for both pipelines; every process is replaced by a tool result."""
+    import contextlib
+    import io
+    import tempfile
+    from types import SimpleNamespace
+    from unittest import mock
+
+    def format_with(results, check_only, opted_in):
+        calls = []
+        pending = list(results)
+
+        def answer(command, **options):
+            calls.append([str(part) for part in command])
+            result = pending.pop(0)
+            if isinstance(result, BaseException):
+                raise result
+            code, stderr = result
+            empty = "" if options.get("text") else b""
+            return subprocess.CompletedProcess(command, code, empty, stderr.decode() if options.get("text") else stderr)
+
+        def batches(arguments, files):
+            result = answer([*arguments, *files], text=True)
+            return result.returncode, result.stdout, result.stderr
+
+        check = SimpleNamespace(TOOLCHAINS=SimpleNamespace(find_clang_format=lambda: "clang-format"), run_in_batches=batches)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            file = root / "a.cpp"
+            file.write_bytes(b"int   x;\n")
+            (root / CLANG_FORMAT_FILE).write_bytes(b"BasedOnStyle: LLVM\n")
+            if opted_in:
+                (root / MARKER).write_bytes(b"Version: 1\n")
+            with mock.patch.dict(globals(), ROOT=root, find_codeformat=lambda _: (Path("codeformat"), "")):
+                with (
+                    mock.patch.object(subprocess, "run", answer),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    contextlib.redirect_stderr(io.StringIO()),
+                ):
+                    code = run_formatter(check, [str(file)], check_only)
+        return code, calls
+
+    crash_exit_code = -1073741819  # Windows access violation
+    violation = b"a.cpp:1:4: error: code should be clang-formatted [-Wclang-format-violations]\n"
+    for check_only in (True, False):
+        code, _ = format_with([(crash_exit_code, b"")], check_only, True)
+        expect("a codeformat crash is a failure", code == EXIT_FAILED)
+        code, _ = format_with([(1, b"error: cannot read a.cpp\n")], check_only, False)
+        expect("a clang-format error is a failure", code == EXIT_FAILED)
+        code, _ = format_with([FileNotFoundError("clang-format")], check_only, False)
+        expect("a missing clang-format is a failure", code == EXIT_FAILED)
+    code, _ = format_with([(1, b"")], True, True)
+    expect("codeformat exit 1 in check mode means a difference", code == EXIT_NEEDS_FORMATTING)
+    code, _ = format_with([(1, b"")], False, True)
+    expect("codeformat exit 1 in format mode is a failure", code == EXIT_FAILED)
+    code, calls = format_with([(1, violation)], True, False)
+    expect("a clang-format violation means a difference", code == EXIT_NEEDS_FORMATTING and len(calls) == 1)
+    code, calls = format_with([(1, violation), (0, b"")], False, False)
+    expect("a clang-format violation rewrites the file", code == EXIT_OK and len(calls) == 2 and "-i" in calls[1])
+    code, _ = format_with([(1, violation), (1, b"error: cannot write a.cpp\n")], False, False)
+    expect("a failing clang-format write is a failure", code == EXIT_FAILED)
+
+
 def selftest():
-    """Pure checks of the file selection and the argument rules; starts no process."""
+    """Checks selection, arguments and tool results with mocked processes; starts no process."""
     suffixes = (".h", ".cpp", ".hlsl", ".hlsli")
     skipped = ("ThirdParty", "build", "Golden")
     failures = []
@@ -202,6 +402,10 @@ def selftest():
     expect("--file is repeatable", parser.parse_args(["--file", "a.cpp", "--file", "b.h"]).file == ["a.cpp", "b.h"])
     expect("--check combines with --all", parser.parse_args(["--all", "--check"]).check)
     expect("modes default to off", not any([parser.parse_args([]).staged, parser.parse_args([]).all, parser.parse_args([]).file]))
+    expect("extension flag parses", parser.parse_args(["--install-extension"]).install_extension)
+    expect("external command parses", parser.parse_args(["check", "src"]).paths == ["src"])
+
+    formatter_result_selftest(expect)
     for failure in failures:
         print("FAIL " + failure)
     print(f"format selftest: {'FAILED' if failures else 'ok'}")
@@ -213,6 +417,20 @@ def main(argv):
     options = parser.parse_args(argv)
     if options.selftest:
         return selftest()
+    if options.install_extension or options.command == "install":
+        return install_extension()
+    if options.command == "init":
+        if len(options.paths) != 1:
+            print("format: init requires one project folder", file=sys.stderr)
+            return EXIT_FAILED
+        return initialize_project(Path(options.paths[0]))
+    if options.command == "build":
+        return build_extension(load_check())
+    if options.command in ("format", "check"):
+        if not options.paths:
+            print("format: the command requires files or folders", file=sys.stderr)
+            return EXIT_FAILED
+        return run_formatter(load_check(), [str(file) for file in sources(options.paths)], options.command == "check")
     if not (options.file or options.staged or options.all):
         parser.print_usage(sys.stderr)
         print("format: choose --file PATH, --staged or --all", file=sys.stderr)
@@ -235,4 +453,8 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (subprocess.CalledProcessError, OSError) as error:
+        print("format: " + str(error), file=sys.stderr)
+        sys.exit(EXIT_FAILED)

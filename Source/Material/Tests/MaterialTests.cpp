@@ -58,6 +58,17 @@ TEST_CASE("DiagnosticNamesAreCorrectAndInvalidCodesAreSafe")
 namespace
 {
 	constexpr f32 EPSILON = 1e-6f;
+	u32 g_PackagedReadCount = 0;
+	std::vector<u8> g_PackagedShader;
+
+	bool ReadTestPackagedShader(const char* name, std::vector<u8>& data)
+	{
+		MARK_UNUSED(name);
+		++g_PackagedReadCount;
+		data = g_PackagedShader;
+
+		return true;
+	}
 
 	// For a test that found no DXC: fails the run where DXC is required, else records the skip. The caller returns.
 	void SkipWithoutDXC()
@@ -944,6 +955,18 @@ TEST_CASE("OptimizerFoldsMergesAndRemoves")
 	CHECK(liveStats.m_ParametersRemoved > 0); // the unused Multiply's second input
 	CHECK(MatchesGolden("full_parameters.opt.ir", material::DumpIR(live)));
 	CHECK(MatchesGolden("full_parameters.hlsl", material::EmitHLSL(live)));
+}
+
+TEST_CASE("SwatchUsesTheInterpolatedNormalForAZeroGeometryNormal")
+{
+	Fixture fixture;
+	BuildFullGraph(fixture);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
+	const std::string text = material::EmitHLSL(ir);
+	CHECK(text.find("dot(s.geometry_normal, s.geometry_normal) > 0.0") != std::string::npos);
+	CHECK(text.find("= normalize(s.geometry_normal);") == std::string::npos);
 }
 
 TEST_CASE("ParameterEditNeedsNoRecompile")
@@ -3751,6 +3774,39 @@ TEST_CASE("DXCCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
 
 	CHECK(hashes[0] != hashes[1]);
 	fs::remove_all(folder, ec);
+}
+
+TEST_CASE("PackagedShaderIsReadOnlyOnMemoryCacheMiss")
+{
+	material::ShaderRequest request;
+	request.m_Hlsl = "packaged shader";
+	const std::vector<u8> expected = { 1, 2, 3, 4 };
+	REQUIRE(material::EncodePortableShader(request, expected, g_PackagedShader));
+	g_PackagedReadCount = 0;
+	material::ShaderService* service =
+		material::ShaderServiceCreate({ .m_DXCPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
+
+	REQUIRE(service != nullptr);
+	material::SetPackagedShaderReader(*service, ReadTestPackagedShader);
+	material::SubmitShader(*service, request);
+	CHECK(g_PackagedReadCount == 1);
+	material::ShaderResult first;
+	CHECK(material::QueryShader(*service, request.m_Key, request.m_Target, &first));
+	CHECK(first.m_State == material::ShaderState::READY);
+	CHECK(first.m_Blob == expected);
+
+	// A different result key still shares the content cache and publishes a new revision.
+	++request.m_Key.m_Material;
+	material::SubmitShader(*service, request);
+	CHECK(g_PackagedReadCount == 1);
+	material::ShaderResult second;
+	CHECK(material::QueryShader(*service, request.m_Key, request.m_Target, &second));
+	CHECK(second.m_State == material::ShaderState::READY);
+	CHECK(second.m_Blob == expected);
+	CHECK(second.m_Revision != first.m_Revision);
+	CHECK(material::Stats(*service).m_CacheHits == 2);
+	material::ShaderServiceDestroy(service);
+	g_PackagedShader.clear();
 }
 
 TEST_CASE("portable shader cache validates hits, misses and damage")

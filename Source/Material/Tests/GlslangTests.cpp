@@ -14,6 +14,7 @@
 
 #include "Material/GlslangCompiler.h"
 #include "Material/ShaderService.h"
+#include "Render/MaterialWrapperHLSL.h"
 #include "Test/TestSkip.h"
 
 namespace
@@ -167,13 +168,7 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 	}
 
 	const std::string directory = PRISMLAB_MATERIAL_TEST_DIRECTORY;
-	const std::string renderer = ReadText(directory + "/../../Render/MaterialProgram.cpp");
-	const std::string start = "const char* const MATERIAL_WRAPPER_HLSL = R\"(";
-	const size_t begin = renderer.find(start);
-	REQUIRE(begin != std::string::npos);
-	const size_t end = renderer.find(")\";", begin + start.size());
-	REQUIRE(end != std::string::npos);
-	const std::string wrapper = renderer.substr(begin + start.size(), end - begin - start.size());
+	const std::string wrapper = render::MATERIAL_WRAPPER_HLSL;
 
 	for (const char* name : { "full_parameters.hlsl", "texture_baked.hlsl" })
 	{
@@ -230,4 +225,47 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 	invalid.m_Target = material::ShaderTarget::SPIRV;
 	invalid.m_Profile = "cs_6_0";
 	CHECK_FALSE(material::CompileGlslang(invalid).m_IsOk);
+}
+
+TEST_CASE("GlslangVersionTextMatchesTheVendoredChangesHeading")
+{
+	if (!material::IsGlslangBuilt())
+	{
+		engine::test::MarkTestSkipped();
+
+		return;
+	}
+
+	const std::string& versionText = material::GlslangVersionText();
+	CHECK(versionText.starts_with("glslang-"));
+
+#if defined(PRISMLAB_GLSLANG_DIRECTORY)
+	const std::string changes = ReadText(std::string(PRISMLAB_GLSLANG_DIRECTORY) + "/CHANGES.md");
+	REQUIRE(!changes.empty());
+
+	size_t headingBegin = std::string::npos;
+
+	if (changes.starts_with("## "))
+	{
+		headingBegin = 3;
+	}
+	else
+	{
+		const size_t newlineHeading = changes.find("\n## ");
+
+		if (newlineHeading != std::string::npos)
+		{
+			headingBegin = newlineHeading + 4;
+		}
+	}
+
+	REQUIRE(headingBegin != std::string::npos);
+	const size_t versionEnd = changes.find_first_of(" \r\n", headingBegin);
+	const std::string headingVersion = versionEnd == std::string::npos
+		? changes.substr(headingBegin)
+		: changes.substr(headingBegin, versionEnd - headingBegin);
+
+	REQUIRE(!headingVersion.empty());
+	CHECK(versionText == "glslang-" + headingVersion);
+#endif
 }

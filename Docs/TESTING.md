@@ -1,18 +1,20 @@
 # Testing PrismLab
 
-This page explains how to run the tests:
-the one script that builds and tests everything, CTest underneath it, the GPU tests, golden images, sanitizers and benchmarks.
-It is for a contributor who wants to check a change before committing.
+This page explains how to run and write the tests:
+the one script that builds and tests everything, CTest underneath it, the GPU tests, golden images, sanitizers and benchmarks, and what continuous integration and releases do.
+It is for a contributor who wants to check a change before committing, and for maintainers who cut a release.
 
 ## Contents
 
 - [The check script](#the-check-script)
 - [Reading the result table](#reading-the-result-table)
 - [CTest](#ctest)
+- [Writing tests](#writing-tests)
 - [GPU tests](#gpu-tests)
 - [Golden images](#golden-images)
 - [Sanitizers](#sanitizers)
 - [Benchmarks](#benchmarks)
+- [CI and releases](#ci-and-releases)
 - [Manual testing](#manual-testing)
 
 ## The check script
@@ -57,12 +59,12 @@ Then, once per run:
    - [CheckIntegration.py](../Tools/CheckIntegration.py): no bypass of the shared job system or registry.
    - [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py): member names in comments exist.
    - [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py): `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
-   - The selftests of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py` and `Lint.py`, then `IncludeOrder.py --check`.
-   - [CheckDocLinks.py](../Tools/CheckDocLinks.py): the links of the learning guides.
+   - The selftests of every `Check*.py` script and of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py`, `Lint.py`, `SceneScreenshots.py`, `SymbolizeCrash.py` and the reflection benchmark script, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
+   - [CheckDocLinks.py](../Tools/CheckDocLinks.py): every link of the Markdown files under `Docs/` and of `README.md`, and the `// Guide:` comments of the learning guides.
    - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
-   the codeformat tests and `TestCLI.py`, `lint_tests` (the lint rules' unit tests, built from `Tools/Lint` with its own preset), `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and window-size scripts, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
+   the codeformat tests and `TestCLI.py`, `lint_tests` (the lint rules' unit tests, built from `Tools/Lint` with its own preset), `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and struct-layout scripts (`TestAndroid.py`, `TestOHOS.py`, `TestStructLayout.py`), and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
    A host that cannot build codeformat skips its tests, skips `TestGolden.py` when `clang-format` is not on `PATH`, and skips `lint_tests` without `cmake` or `ThirdParty/doctest`; the step names what it skipped and runs the rest.
 4. `spirv`:
    `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.
@@ -94,7 +96,7 @@ The log of every step is in `build/check-logs/<preset>-<step>.log`; a failed ste
 
 Limits that protect the machine:
 
-- Every test runs under a 1 GB per-process commit cap on the Windows presets ([TestMemoryCap.py](../Tools/TestMemoryCap.py) as the CTest launcher); a test that commits more fails and is named.
+- Every test program runs under a 1 GB per-process commit cap on the Windows presets (the natvis checks and one configure test of `Source/Reflect` are the only tests without it) ([TestMemoryCap.py](../Tools/TestMemoryCap.py) as the CTest launcher); a test that commits more fails and is named.
 - Every step has a time limit; a step that runs over is ended with its process tree and fails.
 - GPU tests share one CTest resource lock, so only one of them holds a GPU device at a time.
 
@@ -126,7 +128,7 @@ The cells mean:
 - `n/a`:
   the step does not apply, for example tests of a cross build or a manifest on Linux or zig.
 
-The note column says whether the glTF sample-model test ran.
+The note column says whether the glTF sample-model test ran: `gltf samples: exercised` or `not exercised`.
 To run it, clone [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) and add the row `gltf_samples<TAB><its Models folder>` to the untracked file `deps.local.tsv`.
 A second table prints the seconds of every step.
 
@@ -146,10 +148,36 @@ Most engine modules have a test program, named `engine_<module>_tests` (for exam
 Eight lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration`, `prismlab_check_reflected_types`, `prismlab_check_lint_caps`, `prismlab_check_notices`, `prismlab_check_test_trailer`, `prismlab_check_include_caps` and `prismlab_check_natvis_coverage`.
 
 A test program can run on its own, which is the fastest way to step through one test.
-Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Source/Test](Modules/Test.md)): `-tc=<name>` runs one test case and `-ltc` lists them.
+Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Writing tests](#writing-tests)): `-tc=<name>` runs one test case and `-ltc` lists them.
 The GPU test programs have their own `main` and take `--backend <name>`.
 `metagen_tests` and `codeformat_tests` (tools) are doctest programs too.
 `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, and `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
+
+## Writing tests
+
+All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, pinned commit in the `deps.tsv` of this repository); the GPU test programs have their own `main`.
+There is no own test registry: the `engine::test` namespace holds only `MarkTestSkipped` and `EXIT_SKIPPED` ([TestSkip.h](../Source/Test/TestSkip.h)).
+
+1. Add the sources to the module's `CMakeLists.txt`: `engine_add_tests(engine_x_tests LIBS engine::x SOURCES Tests/XTests.cpp)`.
+   That links `engine::doctest` (doctest plus one shared `main`); do not define your own `main` or `DOCTEST_CONFIG_IMPLEMENT`.
+2. `#include <doctest/doctest.h>`, then `TEST_CASE("Name") { CHECK(a == b); REQUIRE(ptr != nullptr); }`.
+   A condition with `&&` or `||` needs a second pair of parentheses: `CHECK((a && b))`.
+   Split it into two checks when you want the operand values in the failure text; keep it together when the second part depends on the first.
+3. Build with `PRISMLAB_BUILD_TESTS` on: the root `CMakeLists.txt` then sets `ENGINE_DOCTEST_DIR` to the `ThirdParty/doctest` folder of `deps.tsv`, the copy the application build uses too.
+4. Run the executable: it prints the number of test cases and assertions.
+   `--help` lists the filters (`-tc=<name>`, `-ltc` to list), and `--reporters=junit` writes XML.
+5. Useful: `CHECK(x == doctest::Approx(1.0))`, `SUBCASE("name")` for shared setup, `TEST_CASE_TEMPLATE` for several types.
+6. MSVC: `CHECK(stringView == "text")` fails with C2027 (undefined `std::basic_ostream`); add `#include <ostream>` to that test file.
+7. The exit code is 0 or 1, never the failure count (an exit code is taken modulo 256).
+   A test that cannot run here calls `engine::test::MarkTestSkipped()` ([TestSkip.h](../Source/Test/TestSkip.h)) before it returns; a run with a skip and no failure exits with 77.
+   Give that executable `SKIP_RETURN_CODE 77` in its `CMakeLists.txt`, so CTest reports it as skipped (the whole executable, not the one test case).
+   The GPU test programs skip (exit 77) when no device can be created; on a machine that has a GPU set the environment variable `PRISMLAB_REQUIRE_GPU=1` and a device that cannot be created prints `FAIL: no GPU device` and exits 1 instead (`render::gputest::CreateTestDevice`).
+   `PRISMLAB_TIMING_CHECKS=1` turns on the speed comparison of `EditorMicrobenchmarkAt2000Nodes` in an optimized build (patched view faster than rebuild); without it the timings are printed and not asserted, because a loaded machine flips them.
+8. Standalone tools (`Tools/Metagen`, `Tools/CodeFormat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
+
+### Where doctest comes from
+
+`ThirdParty/doctest` is a submodule of https://github.com/doctest/doctest.git, pinned to commit `2d0a9359a60c51affe2a9bebb1be1dca47868151` in `deps.tsv`.
 
 ## GPU tests
 
@@ -171,7 +199,7 @@ A GPU test exits with 77 when it cannot run:
 no such device, or no compiled shaders (no DXC at build time).
 CTest reports that as skipped, and the check table as `PASS+<n>SKIP`.
 With `--require gpu` (the default of `--compilers all`) a skipped GPU test on a Windows preset fails the run, so a broken GPU path cannot hide behind a skip.
-WSL and the Android presets may skip GPU tests.
+WSL may skip GPU tests; the Android and OpenHarmony presets build with tests off and run none.
 
 To see validation messages, set `PRISMLAB_VULKAN_VALIDATION=1`; `prismlab_render_device_limits_vulkan_validation` runs with it and fails on any message.
 
@@ -202,7 +230,7 @@ The flags are in [Cmake/Sanitizers.cmake](../Cmake/Sanitizers.cmake).
 
 ## Benchmarks
 
-Benchmarks are programs, not CTest entries (except the short smoke runs `prismlab_render_stress_bench` and `prismlab_render_viewer_bench`).
+Benchmarks are programs, not CTest entries (except short smoke or self-test runs such as `prismlab_render_stress_bench`, `prismlab_render_viewer_bench`, `prismlab_scene_permute_bench_selftest` and the `codeformat_bench` run on an empty file).
 Measure in Release with nothing else running, in the Visual Studio environment (a developer prompt, or `Tools\vsdev.cmd` before each command):
 
 ```powershell
@@ -233,6 +261,117 @@ How to read the result pages:
   compare a row across thread counts, not across tables measured on different days.
 - Where the numbers chose a default, the page says so (the job system's page opens with a summary of its default queue, wake and wait types).
   A later measurement that changes a number then shows which default to revisit.
+
+## CI and releases
+
+This part says what the continuous integration (CI) builds and checks, how a release is cut and packaged, how to run the workflows offline, and how to attach a GPU runner.
+Editor setup (VS Code and Zed) is in [BUILDING.md](BUILDING.md#10-editor-setup-vs-code-and-zed).
+The workflows in `.github/workflows/` describe what GitHub Actions should build, test and package; they have not run on GitHub yet.
+The same commands were run locally (Windows, and Linux in WSL).
+Public repositories use GitHub-hosted runners at no cost; a private repository spends its free minutes.
+
+### Workflows
+
+Both workflows are in `.github/workflows/`.
+
+- [ci.yml](../.github/workflows/ci.yml) runs on a push to `main`, on pull requests and by hand.
+  Its jobs:
+  - `linux-gcc`: configure, build and test the `linux-gcc` preset, then `Tools/Lint.py`, `Tools/Format.py --all --check` and `Tools/CheckDocLinks.py`.
+  - `linux-asan-ubsan`:
+    the same tests under AddressSanitizer and UBSan (the `linux-clang-asan-ubsan` preset).
+  - `android-arm64`:
+    compile only, the native `android-arm64` build with the runner's NDK; no APK and no tests.
+  - There is no OpenHarmony job.
+    OpenHarmony is built locally (`python -I Tools/Check.py --compilers ohos`, [BUILDING.md](BUILDING.md#8-openharmony)), and [PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmony) lists what was run.
+  - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/Lint.py` and `Tools/CheckDocLinks.py`.
+  - The test jobs run the CPU and headless `ctest` with GPU tests excluded (`-E gpu`); GPU tests exit 77 without a GPU.
+- [release.yml](../.github/workflows/release.yml) runs on a tag `v*` and by hand.
+  - It runs `Tools/PackageRelease.py --smoke-test` on Windows (`windows-x64` job) and, for the tools only, on Linux (`linux-tools` job).
+  - A tag attaches the archives and the checksum files to the GitHub Release (`softprops/action-gh-release@v2`); a manual run keeps them as workflow artifacts.
+
+To cut a release, tag a commit and push the tag:
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+### Release archives
+
+`Tools/PackageRelease.py` builds and packs the archives:
+
+```powershell
+python -IB Tools/PackageRelease.py --out dist --smoke-test     # build, pack, then run from a clean temp folder
+python -IB Tools/PackageRelease.py --out dist --skip-build     # pack what is already built
+```
+
+`dist/` is git-ignored.
+The archives:
+
+- `prismlab-tools-win-x64.zip`: `prismlab_lint.exe`, `codeformat.exe`, `metagen.exe`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
+- `prismlab-editor-win-x64.zip`: `prismlab_editor.exe`, `prismlab_cli.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs, when found), `fonts/`, `tours/`, compiled `shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
+- `prismlab-tools-linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
+- `SHA256SUMS.txt`: in `sha256sum -c` format.
+  The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.
+
+Packaging rules:
+
+- The Windows jobs run on `windows-2022`.
+- The packager never packs a path with a `Debug` folder.
+- It fails, and never falls back to raw HLSL, when the editor build has no compiled `.spv` or `.dxil` shaders in `shaders/`.
+- On Linux each tool is configured directly with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release`; no preset is needed.
+- The programs link the dynamic C runtime.
+  Users need the Microsoft Visual C++ Redistributable 2015-2022 (x64), <https://aka.ms/vs/17/release/vc_redist.x64.exe>, if `VCRUNTIME140.dll` or `MSVCP140.dll` is reported missing; both `README.txt` files say so.
+
+The smoke test unpacks every archive below the system temp folder, outside the repository.
+It runs the lint, formatter, `metagen` and editor programs (the editor with `--smoke`) with a `PATH` of the Windows folders only, so a missing DLL or a path into the repository fails it.
+
+### Run the CI offline with act
+
+[nektos/act](https://github.com/nektos/act) runs a workflow in Docker containers.
+It runs Linux jobs only: `windows-msvc` and the Windows job of `release.yml` need a real Windows machine.
+
+1. Install it once, start Docker Desktop and wait for "Engine running":
+
+   ```powershell
+   winget install nektos.act
+   docker info                                     # must print a Server section
+   ```
+
+2. List the jobs, run a dry run, then run a job (these `act` commands follow its documentation; they were not run for this release):
+
+   ```powershell
+   act --list -W .github/workflows/ci.yml          # parses the file; needs no Docker
+   act -n -W .github/workflows/ci.yml -j linux-gcc # dry run
+   act -W .github/workflows/ci.yml -j linux-gcc -P ubuntu-latest=catthehacker/ubuntu:act-latest
+   ```
+
+act reads the Git repository of the folder it runs in.
+act may fail in a linked worktree; run it from the main checkout.
+
+### Self-hosted Windows runner (RTX GPU tests)
+
+Hosted runners have no GPU, so the Vulkan and Direct3D 12 tests skip there.
+Once the repository has a GitHub remote, a runner on your own PC can run them:
+
+1. In the repository, open **Settings > Actions > Runners > New self-hosted runner > Windows x64**.
+   Follow the download and `config.cmd --url ... --token ... --labels gpu,rtx` commands it shows.
+2. Run `run.cmd` in a logged-in session, or install it as a service with the user account that owns the GPU (a service in session 0 may not see the GPU).
+3. Add a job that targets the labels:
+
+   ```yaml
+   windows-gpu:
+       runs-on: [self-hosted, windows, gpu]
+       steps:
+           - uses: actions/checkout@v4
+             with: { submodules: recursive }
+           - run: python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc
+           - run: python -IB Tools/Toolchains.py run msvc -- cmake --build --preset msvc-release
+           - run: python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure
+   ```
+
+Never run pull requests from forks on a self-hosted runner: they execute code on your machine.
+Use `if: github.event.pull_request.head.repo.full_name == github.repository`, or run the job on `push` and `workflow_dispatch` only.
 
 ## Manual testing
 

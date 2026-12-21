@@ -64,7 +64,9 @@ namespace
 			const std::string_view name = children[order].attribute("name").value();
 
 			// an xi:include is never imported, so its name does not shadow a later element
-			if (category != "xi:include" && !name.empty())
+			const bool isNameEmpty = name.empty();
+
+			if (category != "xi:include" && !isNameEmpty)
 			{
 				const NamedChild child
 				{
@@ -101,6 +103,59 @@ namespace
 		}
 	}
 
+	// Puts the element children of `node` into `children`, in document order.
+	void CollectElementChildren(const pugi::xml_node& node, std::vector<pugi::xml_node>& children)
+	{
+		children.clear();
+
+		for (const pugi::xml_node& child : node.children())
+		{
+			if (child.type() == pugi::node_element)
+			{
+				children.push_back(child);
+			}
+		}
+	}
+
+	// Reports `child` of `node` when the library skips it, otherwise queues it for the walk.
+	void WalkOrReportChild(
+		const pugi::xml_node& node,
+		const pugi::xml_node& child,
+		bool isRepeated,
+		std::vector<pugi::xml_node>& stack,
+		material::Report& report
+	)
+	{
+		const std::string_view category = child.name();
+		const std::string_view name = child.attribute("name").value();
+
+		if (category == "xi:include")
+		{
+			report.Add
+			(
+				material::Severity::WARNING,
+				"xi:include '" + std::string(child.attribute("href").value()) +
+					"' is not followed (files are not read on behalf of a document): its nodes are missing"
+			);
+
+			return;
+		}
+
+		if (isRepeated)
+		{
+			report.Add
+			(
+				material::Severity::WARNING,
+				std::string(category) + " '" + std::string(name) + "' in <" + node.name() +
+					"> has the name of an earlier element there: the second one is not imported"
+			);
+
+			return;
+		}
+
+		stack.push_back(child);
+	}
+
 	// The library skips some elements without a message (MaterialXFormat/XmlIo.cpp, elementFromXml): a child whose name an
 	// earlier sibling already has, and xi:include. This walk over the parsed XML reports each of them.
 	void ReportSkippedElements(const pugi::xml_node& root, material::Report& report)
@@ -115,51 +170,31 @@ namespace
 		{
 			const pugi::xml_node node = stack.back();
 			stack.pop_back();
-			children.clear();
-
-			for (const pugi::xml_node& child : node.children())
-			{
-				if (child.type() == pugi::node_element)
-				{
-					children.push_back(child);
-				}
-			}
-
+			CollectElementChildren(node, children);
 			MarkRepeatedNames(children, named, isRepeated);
 
 			for (u32 order = 0; order < children.size(); ++order)
 			{
-				const pugi::xml_node& child = children[order];
-				const std::string_view category = child.name();
-				const std::string_view name = child.attribute("name").value();
-
-				if (category == "xi:include")
-				{
-					report.Add
-					(
-						material::Severity::WARNING,
-						"xi:include '" + std::string(child.attribute("href").value()) +
-							"' is not followed (files are not read on behalf of a document): its nodes are missing"
-					);
-
-					continue;
-				}
-
-				if (isRepeated[order])
-				{
-					report.Add
-					(
-						material::Severity::WARNING,
-						std::string(category) + " '" + std::string(name) + "' in <" + node.name() +
-							"> has the name of an earlier element there: the second one is not imported"
-					);
-
-					continue;
-				}
-
-				stack.push_back(child);
+				WalkOrReportChild(node, children[order], isRepeated[order] != 0, stack, report);
 			}
 		}
+	}
+
+	// Reports one line of a validation message while fewer than VALIDATION_LINE_LIMIT lines were reported.
+	void ReportValidationLine(
+		std::string_view line,
+		u32 lineCount,
+		material::Severity severity,
+		const char* prefix,
+		material::Report& report
+	)
+	{
+		if (lineCount >= VALIDATION_LINE_LIMIT)
+		{
+			return;
+		}
+
+		report.Add(severity, std::string(prefix) + std::string(line));
 	}
 
 	// One report line per line of a library validation message.
@@ -175,11 +210,7 @@ namespace
 
 			if (end > begin)
 			{
-				if (lineCount < VALIDATION_LINE_LIMIT)
-				{
-					report.Add(severity, std::string(prefix) + message.substr(begin, end - begin));
-				}
-
+				ReportValidationLine(std::string_view(message).substr(begin, end - begin), lineCount, severity, prefix, report);
 				++lineCount;
 			}
 
@@ -288,16 +319,22 @@ namespace
 		}
 	}
 
+	// Sets every attribute of `attributes` on `element`.
+	void CopyAttributes(const std::vector<material::mtlx::ElementAttribute>& attributes, const mx::ElementPtr& element)
+	{
+		for (const material::mtlx::ElementAttribute& attribute : attributes)
+		{
+			element->setAttribute(attribute.m_Name, attribute.m_Value);
+		}
+	}
+
 	// Table -> library document.
 	mx::DocumentPtr CopyToLibrary(const material::mtlx::Document& document)
 	{
 		mx::DocumentPtr target = mx::createDocument();
 		const material::mtlx::Element& root = document.m_Elements[document.m_Root];
 
-		for (const material::mtlx::ElementAttribute& attribute : root.m_Attributes)
-		{
-			target->setAttribute(attribute.m_Name, attribute.m_Value);
-		}
+		CopyAttributes(root.m_Attributes, target);
 
 		std::vector<std::pair<u32, mx::ElementPtr>> stack
 		{
@@ -314,11 +351,7 @@ namespace
 				const material::mtlx::Element& child = document.m_Elements[childIndex];
 				mx::ElementPtr created = element->addChildOfCategory(child.m_Category, child.m_Name);
 
-				for (const material::mtlx::ElementAttribute& attribute : child.m_Attributes)
-				{
-					created->setAttribute(attribute.m_Name, attribute.m_Value);
-				}
-
+				CopyAttributes(child.m_Attributes, created);
 				stack.emplace_back(childIndex, created);
 			}
 		}

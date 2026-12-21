@@ -1,1 +1,1 @@
-@python -I "%~dp0CodeFormat.py" %*
+@python -I "%~dp0..\Format.py" %*

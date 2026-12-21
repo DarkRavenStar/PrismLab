@@ -89,15 +89,17 @@ namespace
 	{
 		for (reflect::PlotTypeSeries& list : names.m_Types)
 		{
-			if (list.m_Type == &type)
+			if (list.m_Type != &type)
 			{
-				if (list.m_Fields != type.m_Fields || list.m_FieldCount != type.m_FieldCount)
-				{
-					AppendSeries(names, type, list);
-				}
-
-				return list;
+				continue;
 			}
+
+			if (list.m_Fields != type.m_Fields || list.m_FieldCount != type.m_FieldCount)
+			{
+				AppendSeries(names, type, list);
+			}
+
+			return list;
 		}
 
 		names.m_Types.push_back({ .m_Type = &type });

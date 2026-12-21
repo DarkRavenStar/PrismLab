@@ -84,14 +84,17 @@ namespace
 
 			const u32 inMember = offset - member.m_Offset;
 
-			if (member.m_Container == reflect::ContainerType::VECTOR)
-			{
-				// The elements are not inside the object: only the vector itself can be patched.
-				if (&member == &field && inMember == 0)
-				{
-					return true;
-				}
+			// The elements of a vector are not inside the object: only the vector itself can be patched.
+			const bool isVector = member.m_Container == reflect::ContainerType::VECTOR;
+			const bool isVectorPatched = isVector && &member == &field && inMember == 0;
 
+			if (isVectorPatched)
+			{
+				return true;
+			}
+
+			if (isVector)
+			{
 				continue;
 			}
 
@@ -107,8 +110,14 @@ namespace
 			const bool isInStruct =
 				member.m_Type != nullptr && member.m_Type->m_Type == reflect::TypeCode::STRUCT && inMember < memberSize;
 
-			if (isInStruct &&
-				HasFieldAt(*member.m_Type, field, encoding, inMember % member.m_ElementSize, size))
+			if (!isInStruct)
+			{
+				continue;
+			}
+
+			const bool hasNestedField = HasFieldAt(*member.m_Type, field, encoding, inMember % member.m_ElementSize, size);
+
+			if (hasNestedField)
 			{
 				return true;
 			}
@@ -136,7 +145,17 @@ namespace
 
 		if (change.m_Field == nullptr)
 		{
-			return isBytes && (target.m_Type == nullptr || undo::IsTriviallyCopyable(*target.m_Type));
+			if (!isBytes)
+			{
+				return false;
+			}
+
+			if (target.m_Type == nullptr)
+			{
+				return true;
+			}
+
+			return undo::IsTriviallyCopyable(*target.m_Type);
 		}
 
 		if (!undo::IsPayloadValidForField(*change.m_Field, change.m_Encoding, size))
@@ -569,7 +588,8 @@ namespace
 				continue;
 			}
 
-			const bool arePatches = isPatch && IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+			const bool isChangePatch = IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+			const bool arePatches = isPatch && isChangePatch;
 
 			if (arePatches ? OverlapsRange(change, desc.m_Offset, desc.m_Offset + newSize)
 				: change.m_Offset == desc.m_Offset)
@@ -591,14 +611,47 @@ namespace
 		{
 			const undo::UndoChange& change = history.m_Changes[i];
 
-			if (IsSameTarget(change, desc) &&
-				OverlapsRange(change, covered.m_Offset, covered.m_Offset + covered.m_NewSize))
+			const bool isSameTarget = IsSameTarget(change, desc);
+			const bool isOverlapping = OverlapsRange(change, covered.m_Offset, covered.m_Offset + covered.m_NewSize);
+
+			if (isSameTarget && isOverlapping)
 			{
 				return true;
 			}
 		}
 
 		return false;
+	}
+
+	// True when `change` is a byte patch of the target of `desc` that touches the range [begin, end).
+	bool IsPatchTouching(const undo::UndoChange& change, const undo::ChangeDesc& desc, u32 begin, u32 end)
+	{
+		const bool isSameTarget = IsSameTarget(change, desc);
+		const bool isPatch = IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+		const bool isOverlapping = OverlapsRange(change, begin, end);
+
+		return isSameTarget && isPatch && isOverlapping;
+	}
+
+	// One pass over `changes` that widens [begin, end) over every touching patch that reaches outside it; true when it grew.
+	bool WidenRangeOnce(std::span<const undo::UndoChange> changes, const undo::ChangeDesc& desc, u32& begin, u32& end)
+	{
+		bool hasGrown = false;
+
+		for (const undo::UndoChange& change : changes)
+		{
+			const u32 changeEnd = change.m_Offset + change.m_NewSize;
+			const bool isTouched = IsPatchTouching(change, desc, begin, end);
+
+			if (isTouched && (change.m_Offset < begin || changeEnd > end))
+			{
+				begin = std::min(begin, change.m_Offset);
+				end = std::max(end, changeEnd);
+				hasGrown = true;
+			}
+		}
+
+		return hasGrown;
 	}
 
 	struct WidenedPatch
@@ -624,35 +677,18 @@ namespace
 	{
 		u32 begin = desc.m_Offset;
 		u32 end = begin + static_cast<u32>(newBytes.size());
-		const auto isTouched = [&](const undo::UndoChange& change)
-		{
-			return IsSameTarget(change, desc) &&
-				IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize) &&
-				OverlapsRange(change, begin, end);
-		};
-
 		bool hasGrown = true;
 
 		while (hasGrown)
 		{
-			hasGrown = false;
-
-			for (const undo::UndoChange& change : changes)
-			{
-				const u32 changeEnd = change.m_Offset + change.m_NewSize;
-
-				if (isTouched(change) && (change.m_Offset < begin || changeEnd > end))
-				{
-					begin = std::min(begin, change.m_Offset);
-					end = std::max(end, changeEnd);
-					hasGrown = true;
-				}
-			}
+			hasGrown = WidenRangeOnce(changes, desc, begin, end);
 		}
 
 		for (const undo::UndoChange& change : changes)
 		{
-			if (isTouched(change) && change.m_Field != desc.m_Field)
+			const bool isTouched = IsPatchTouching(change, desc, begin, end);
+
+			if (isTouched && change.m_Field != desc.m_Field)
 			{
 				return false;
 			}
@@ -664,7 +700,9 @@ namespace
 		// In order, so the newest change of a byte wins: its new side is what the data holds now.
 		for (const undo::UndoChange& change : changes)
 		{
-			if (isTouched(change))
+			const bool isTouched = IsPatchTouching(change, desc, begin, end);
+
+			if (isTouched)
 			{
 				const std::span<const u8> bytes = NewBytes(history, change);
 				std::memcpy(patch.m_Old.data() + (change.m_Offset - begin), bytes.data(), bytes.size());
@@ -686,15 +724,18 @@ namespace
 		const u32 current = history.m_Current;
 		const undo::UndoStep& row = history.m_Steps[current];
 
-		return current != undo::ROOT_STEP && row.m_CoalesceKey != undo::NO_COALESCE_KEY &&
-			current + 1 == history.m_Steps.size() && row.m_FirstChild == undo::NO_STEP && history.m_Saved != current;
+		const std::size_t stepCount = history.m_Steps.size();
+
+		return current != undo::ROOT_STEP && row.m_CoalesceKey != undo::NO_COALESCE_KEY && current + 1 == stepCount &&
+			row.m_FirstChild == undo::NO_STEP && history.m_Saved != current;
 	}
 
 	// A byte patch of one row or object. A change of a whole table replaces it, like text of another length.
 	bool IsPatchOfOneTarget(const undo::UndoChange& change)
 	{
-		return IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize) &&
-			change.m_TargetIndex != undo::WHOLE_TABLE;
+		const bool isPatch = IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+
+		return isPatch && change.m_TargetIndex != undo::WHOLE_TABLE;
 	}
 
 	bool WritesSameTarget(const undo::UndoChange& first, const undo::UndoChange& second)
@@ -706,6 +747,37 @@ namespace
 	bool CoversByte(const undo::UndoChange& patch, u32 offset)
 	{
 		return offset >= patch.m_Offset && offset - patch.m_Offset < patch.m_NewSize;
+	}
+
+	// True when `other` is a patch of the same target as `change` that covers the byte at `offset`.
+	bool IsWriteOfByte(const undo::UndoChange& change, const undo::UndoChange& other, u32 offset)
+	{
+		const bool isPatchOfOneTarget = IsPatchOfOneTarget(other);
+		const bool isSameTarget = WritesSameTarget(change, other);
+		const bool isCovering = CoversByte(other, offset);
+
+		return isPatchOfOneTarget && isSameTarget && isCovering;
+	}
+
+	// The value the byte at `offset` holds after the last of `laterChanges` that writes it (0 when none does).
+	u8 LastWrittenByte(
+		const undo::UndoHistory& history,
+		std::span<const undo::UndoChange> laterChanges,
+		const undo::UndoChange& change,
+		u32 offset
+	)
+	{
+		u8 last = 0;
+
+		for (const undo::UndoChange& other : laterChanges)
+		{
+			if (IsWriteOfByte(change, other, offset))
+			{
+				last = NewBytes(history, other)[offset - other.m_Offset];
+			}
+		}
+
+		return last;
 	}
 
 	// True when every byte of the patch changes[index] wrote ends, after the last patch that covers it, on the value
@@ -724,7 +796,7 @@ namespace
 			const u32 offset = change.m_Offset + position;
 			const auto isWriteOfByte = [&change, offset](const undo::UndoChange& other)
 			{
-				return IsPatchOfOneTarget(other) && WritesSameTarget(change, other) && CoversByte(other, offset);
+				return IsWriteOfByte(change, other, offset);
 			};
 
 			const std::span<const undo::UndoChange> earlier = changes.first(index);
@@ -734,15 +806,7 @@ namespace
 				continue; // compared at the first patch that covers the byte
 			}
 
-			u8 last = 0;
-
-			for (const undo::UndoChange& other : changes.subspan(index))
-			{
-				if (isWriteOfByte(other))
-				{
-					last = NewBytes(history, other)[offset - other.m_Offset];
-				}
-			}
+			const u8 last = LastWrittenByte(history, changes.subspan(index), change, offset);
 
 			if (last != before[position])
 			{
@@ -756,33 +820,35 @@ namespace
 	// True when the changes of one step, by their bytes, leave the data as it was before the first of them: every byte
 	// a patch wrote holds, after the last patch that covers it, what it held before the first one. Another change has
 	// to end on its own old bytes.
+	bool IsChangeUnchanged(const undo::UndoHistory& history, std::span<const undo::UndoChange> changes, std::size_t index)
+	{
+		const undo::UndoChange& change = changes[index];
+
+		// Without a single byte, nothing says what a domain's own apply did.
+		if (change.m_Domain->m_Apply != nullptr && change.m_OldSize == 0 && change.m_NewSize == 0)
+		{
+			return false;
+		}
+
+		const std::span<const u8> before = OldBytes(history, change);
+
+		if (IsPatchOfOneTarget(change))
+		{
+			return AreRewrittenBytesRestored(history, changes, index, before);
+		}
+
+		const std::span<const u8> after = NewBytes(history, change);
+
+		return std::equal(before.begin(), before.end(), after.begin(), after.end());
+	}
+
 	bool IsUnchanged(const undo::UndoHistory& history, std::span<const undo::UndoChange> changes)
 	{
 		for (std::size_t index = 0; index < changes.size(); ++index)
 		{
-			const undo::UndoChange& change = changes[index];
+			const bool isChangeUnchanged = IsChangeUnchanged(history, changes, index);
 
-			// Without a single byte, nothing says what a domain's own apply did.
-			if (change.m_Domain->m_Apply != nullptr && change.m_OldSize == 0 && change.m_NewSize == 0)
-			{
-				return false;
-			}
-
-			const std::span<const u8> before = OldBytes(history, change);
-
-			if (!IsPatchOfOneTarget(change))
-			{
-				const std::span<const u8> after = NewBytes(history, change);
-
-				if (!std::equal(before.begin(), before.end(), after.begin(), after.end()))
-				{
-					return false;
-				}
-
-				continue;
-			}
-
-			if (!AreRewrittenBytesRestored(history, changes, index, before))
+			if (!isChangeUnchanged)
 			{
 				return false;
 			}
@@ -912,15 +978,24 @@ namespace
 	)
 	{
 		undo::UndoChange& change = history.m_Changes[target];
-		const bool arePatches = IsBytePatch(desc.m_Encoding, oldSize, newSize) &&
-			IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+		const bool isDescPatch = IsBytePatch(desc.m_Encoding, oldSize, newSize);
+		const bool isChangePatch = IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
+		const bool arePatches = isDescPatch && isChangePatch;
+		const bool isInsideRange = offset >= change.m_Offset && offset + newSize <= change.m_Offset + change.m_NewSize;
 
-		const bool isInside = offset >= change.m_Offset && offset + newSize <= change.m_Offset + change.m_NewSize &&
-			!IsCoveredLater(history, row, target, desc);
-
-		if (arePatches && !isInside)
+		if (arePatches && !isInsideRange)
 		{
 			return false;
+		}
+
+		if (arePatches)
+		{
+			const bool isCoveredLater = IsCoveredLater(history, row, target, desc);
+
+			if (isCoveredLater)
+			{
+				return false;
+			}
 		}
 
 		if (target < row.m_FirstChange + history.m_ReopenedChangeCount)
@@ -946,6 +1021,57 @@ namespace
 		change.m_NewSize = newSize;
 
 		return true;
+	}
+
+	// An edit to a reopened step. True when it was merged into an existing change of the step, so nothing is left to
+	// append. Otherwise a patch that reaches outside the change it meets is widened (isWidened) and the byte spans,
+	// sizes and offset then describe the widened patch, which `widened` owns.
+	bool MergeIntoReopenedStep(
+		undo::UndoHistory& history,
+		u32 step,
+		const undo::ChangeDesc& desc,
+		std::span<const u8>& oldBytes,
+		std::span<const u8>& newBytes,
+		u32& oldSize,
+		u32& newSize,
+		u32& offset,
+		WidenedPatch& widened,
+		bool& isWidened
+	)
+	{
+		const undo::UndoStep& row = history.m_Steps[step];
+		const u32 first = FirstMergeableChange(history, row, desc);
+		const u32 target = FindMergeTarget(history, row, first, desc, oldSize, newSize);
+
+		if (target == NO_CHANGE)
+		{
+			return false;
+		}
+
+		const bool isMerged = TryMergeIntoChange(history, row, target, desc, newBytes, oldSize, newSize, offset);
+
+		if (isMerged)
+		{
+			return true;
+		}
+
+		const std::span<const undo::UndoChange> mergeable =
+			std::span(history.m_Changes).subspan(first, row.m_FirstChange + row.m_ChangeCount - first);
+
+		isWidened = WidenPatch(history, mergeable, desc, oldBytes, newBytes, widened);
+
+		if (!isWidened)
+		{
+			return false;
+		}
+
+		offset = widened.m_Offset;
+		oldBytes = widened.m_Old;
+		newBytes = widened.m_New;
+		oldSize = static_cast<u32>(oldBytes.size());
+		newSize = static_cast<u32>(newBytes.size());
+
+		return false;
 	}
 
 	// The cost of the subtree of every step: steps are appended after their parent, so one backward pass adds them up.
@@ -1004,12 +1130,21 @@ namespace
 		const std::size_t deepestIndex = isCurrentNewest && path.size() > 1 ? path.size() - 2 : path.size() - 1;
 		std::size_t pathIndex = 0;
 
-		while (pathIndex < deepestIndex &&
-			!IsWithinLimits(target, CostAsRoot(history, subtrees, path[pathIndex])))
+		const bool isCurrentWithinLimits = IsWithinLimits(limits, currentBelowParent);
+
+		while (pathIndex < deepestIndex)
 		{
+			const TreeCost rootCost = CostAsRoot(history, subtrees, path[pathIndex]);
+			const bool isRootWithinTarget = IsWithinLimits(target, rootCost);
+
+			if (isRootWithinTarget)
+			{
+				break;
+			}
+
 			const bool isNextCurrent = pathIndex + 2 == path.size();
 
-			if (isNextCurrent && IsWithinLimits(limits, currentBelowParent))
+			if (isNextCurrent && isCurrentWithinLimits)
 			{
 				break;
 			}
@@ -1167,7 +1302,9 @@ namespace undo
 		const PruneLimits limits = { .m_StepLimit = history.m_StepLimit,
 			.m_ByteLimit = history.m_ByteLimit };
 
-		if (history.m_OpenDepth > 0 || IsWithinLimits(limits, held))
+		const bool isHeldWithinLimits = IsWithinLimits(limits, held);
+
+		if (history.m_OpenDepth > 0 || isHeldWithinLimits)
 		{
 			return 0;
 		}
@@ -1187,10 +1324,16 @@ namespace undo
 		const u32 newRoot = path[ChooseNewRootIndex(history, subtrees, path, limits, target, currentBelowParent)];
 		std::vector<u8> isDroppedBranch(stepCount, 0);
 
-		if (newRoot == history.m_Steps[history.m_Current].m_Parent &&
-			!IsWithinLimits(target, CostAsRoot(history, subtrees, newRoot)))
+		const bool isNewRootParent = newRoot == history.m_Steps[history.m_Current].m_Parent;
+
+		if (isNewRootParent)
 		{
-			isDroppedBranch = UnlinkOldestBranches(history, newRoot, subtrees, target, currentBelowParent);
+			const bool isRootWithinTarget = IsWithinLimits(target, CostAsRoot(history, subtrees, newRoot));
+
+			if (!isRootWithinTarget)
+			{
+				isDroppedBranch = UnlinkOldestBranches(history, newRoot, subtrees, target, currentBelowParent);
+			}
 		}
 
 		u32 keptCount = 0;
@@ -1263,7 +1406,9 @@ namespace undo
 
 		const u32 current = history.m_Current;
 		const undo::UndoStep& currentRow = history.m_Steps[current];
-		const bool canReopen = currentRow.m_CoalesceKey == coalesceKey && CanStillMerge(history);
+		const bool hasSameKey = currentRow.m_CoalesceKey == coalesceKey;
+		const bool canMerge = CanStillMerge(history);
+		const bool canReopen = hasSameKey && canMerge;
 
 		if (canReopen)
 		{
@@ -1364,7 +1509,9 @@ namespace undo
 		if (wasReopened)
 		{
 			// A save made during this edit saw values that are taken back here.
-			const bool hasEdited = changes.size() > keep || !history.m_ReopenedChanges.empty();
+			const std::size_t changeCount = changes.size();
+			const bool hasReopenedChanges = !history.m_ReopenedChanges.empty();
+			const bool hasEdited = changeCount > keep || hasReopenedChanges;
 
 			if (hasEdited && history.m_Saved == step)
 			{
@@ -1506,30 +1653,12 @@ namespace undo
 
 		if (history.m_IsReopened)
 		{
-			const undo::UndoStep& row = history.m_Steps[step];
-			const u32 first = FirstMergeableChange(history, row, desc);
-			const u32 target = FindMergeTarget(history, row, first, desc, oldSize, newSize);
+			const bool isMerged =
+				MergeIntoReopenedStep(history, step, desc, oldBytes, newBytes, oldSize, newSize, offset, widened, isWidened);
 
-			if (target != NO_CHANGE)
+			if (isMerged)
 			{
-				if (TryMergeIntoChange(history, row, target, desc, newBytes, oldSize, newSize, offset))
-				{
-					return;
-				}
-
-				const std::span<const undo::UndoChange> mergeable =
-					std::span(history.m_Changes).subspan(first, row.m_FirstChange + row.m_ChangeCount - first);
-
-				isWidened = WidenPatch(history, mergeable, desc, oldBytes, newBytes, widened);
-
-				if (isWidened)
-				{
-					offset = widened.m_Offset;
-					oldBytes = widened.m_Old;
-					newBytes = widened.m_New;
-					oldSize = static_cast<u32>(oldBytes.size());
-					newSize = static_cast<u32>(newBytes.size());
-				}
+				return;
 			}
 
 			// A change the drag had not touched yet: append it. The step is the newest, so its rows are the last ones.
@@ -1731,7 +1860,9 @@ namespace undo
 
 	undo::UndoError SelectRedoChild(undo::UndoHistory& history, u32 step, u32 child)
 	{
-		if (step >= history.m_Steps.size() || child >= history.m_Steps.size() || history.m_Steps[child].m_Parent != step)
+		const std::size_t stepCount = history.m_Steps.size();
+
+		if (step >= stepCount || child >= stepCount || history.m_Steps[child].m_Parent != step)
 		{
 			return undo::UndoError::NO_SUCH_STEP;
 		}
@@ -1782,9 +1913,17 @@ namespace undo
 			}
 		);
 
-		return found != history.m_Steps.end() && found->m_Id == id
-			? static_cast<u32>(found - history.m_Steps.begin())
-																   : undo::NO_STEP;
+		if (found == history.m_Steps.end())
+		{
+			return undo::NO_STEP;
+		}
+
+		if (found->m_Id != id)
+		{
+			return undo::NO_STEP;
+		}
+
+		return static_cast<u32>(found - history.m_Steps.begin());
 	}
 
 	u32 ChildCount(const undo::UndoHistory& history, u32 step)

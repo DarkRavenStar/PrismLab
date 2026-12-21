@@ -93,8 +93,9 @@ namespace render
 		u32 headerWidth = 0;
 		u32 headerHeight = 0;
 
-		if (!ReadImageSize(data, size, headerWidth, headerHeight) ||
-			u64{ headerWidth } * headerHeight > MAX_DECODED_IMAGE_PIXELS)
+		const bool isSizeRead = ReadImageSize(data, size, headerWidth, headerHeight);
+
+		if (!isSizeRead || u64{ headerWidth } * headerHeight > MAX_DECODED_IMAGE_PIXELS)
 		{
 			return false;
 		}

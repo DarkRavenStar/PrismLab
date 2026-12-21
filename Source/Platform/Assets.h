@@ -23,7 +23,8 @@ namespace platform
 	};
 
 	// True for a path an asset call accepts: not empty, relative, forward slashes only, no "." or ".." component, no
-	// empty component, no control characters. Pure; the backends call it first.
+	// empty component, no control characters, and no Windows reserved device name (CON, PRN, AUX, NUL, COM1-9, LPT1-9).
+	// Pure; the backends call it first.
 	bool IsValidAssetPath(const char* path);
 
 	// Joins root and path with one '/' into `output`; INVALID_ARGUMENT when the path is invalid or does not fit. Pure.
@@ -38,5 +39,6 @@ namespace platform
 	void CloseAsset(Asset& asset);
 
 	// Open, read all, close. For shaders and fonts. The vector is resized to the asset size.
+	// Returns OUT_OF_MEMORY when the file exceeds the limit or the allocation fails.
 	[[nodiscard]] PlatformStatus ReadWholeAsset(const PlatformContext& context, const char* path, std::vector<u8>& bytes);
 } // namespace platform

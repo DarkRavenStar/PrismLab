@@ -209,8 +209,17 @@ namespace render
 
 		for (u32 part = 0; part < compile.m_PartCount; ++part)
 		{
-			if (!material::QueryShader(*compile.m_Service, PartKey(compile, part), compile.m_Target, &results[part]) ||
-				results[part].m_Revision != compile.m_PolledRevisions[part])
+			const bool wasQueried =
+				material::QueryShader(*compile.m_Service, PartKey(compile, part), compile.m_Target, &results[part]);
+
+			if (!wasQueried)
+			{
+				return false;
+			}
+
+			const bool isRevisionStale = results[part].m_Revision != compile.m_PolledRevisions[part];
+
+			if (isRevisionStale)
 			{
 				return false;
 			}
