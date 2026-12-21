@@ -962,10 +962,9 @@ namespace
 				const graph::SocketHandle from = graph.m_Links.m_FromSocket[l];
 				const graph::SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-				const bool isFromValid = IsValid(graph, from);
-				const bool isToValid = IsValid(graph, to);
+				const bool areSocketsValid = IsValid(graph, from) && IsValid(graph, to);
 
-				if (isFromValid && isToValid)
+				if (areSocketsValid)
 				{
 					++topologicalOrder.m_InDegree[graph.m_Sockets.m_Node[to.m_Index].m_Index];
 				}
@@ -1521,10 +1520,9 @@ namespace graph
 	// check only touches scratch stamps), so a rejected link leaves the graph and its versions untouched.
 	graph::Error CanLink(graph::Graph& graph, graph::SocketHandle from, graph::SocketHandle to)
 	{
-		const bool isFromValid = IsValid(graph, from);
-		const bool isToValid = IsValid(graph, to);
+		const bool areSocketsValid = IsValid(graph, from) && IsValid(graph, to);
 
-		if (!isFromValid || !isToValid)
+		if (!areSocketsValid)
 		{
 			return graph::Error::STALE_HANDLE;
 		}
@@ -2024,10 +2022,9 @@ namespace graph
 				const graph::SocketHandle from = graph.m_Links.m_FromSocket[l];
 				const graph::SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-				const bool isFromValid = IsValid(graph, from);
-				const bool isToValid = IsValid(graph, to);
+				const bool areSocketsValid = IsValid(graph, from) && IsValid(graph, to);
 
-				if (!isFromValid || !isToValid)
+				if (!areSocketsValid)
 				{
 					report(graph::Error::DANGLING_LINK, link, graph::NodeHandle{});
 				}

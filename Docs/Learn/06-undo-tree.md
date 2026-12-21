@@ -101,7 +101,7 @@ Rows read in the debugger without help, since labels and paths are character arr
 
 ### How the graph uses it
 
-[`graph::Graph`](../../Source/Graph/Graph.h#L117) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1641).
+[`graph::Graph`](../../Source/Graph/Graph.h#L117) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1639).
 Its operations are [`GraphOp`](../../Source/Graph/Graph.h#L99): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Source/Graph/GraphTypes.h) as its bytes.
 [`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L721) is the domain's `m_Apply`.
 Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L485), so the node comes back with the same index and generation, and the later steps that name it still work.

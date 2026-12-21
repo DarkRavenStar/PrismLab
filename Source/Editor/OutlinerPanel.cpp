@@ -326,17 +326,18 @@ namespace
 		}
 
 		const bool isLeftClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
-		const bool isToggledOpen = ImGui::IsItemToggledOpen();
 
-		if (isLeftClicked && !isToggledOpen)
+		const bool isSelectRequested = isLeftClicked && !ImGui::IsItemToggledOpen();
+
+		if (isSelectRequested)
 		{
 			editor::OutlinerSelect(panel, node, ImGui::GetIO().KeyCtrl);
 		}
 
 		const bool isHovered = ImGui::IsItemHovered();
-		const bool isDoubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+		const bool isRenameRequested = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
-		if (isHovered && isDoubleClicked)
+		if (isRenameRequested)
 		{
 			editor::OutlinerBeginRename(panel, node);
 		}

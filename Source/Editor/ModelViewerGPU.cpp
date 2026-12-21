@@ -273,7 +273,7 @@ namespace
 			const bool isTooLarge = hasInfo && pathInfo.size > MAX_ENVIRONMENT_FILE_BYTES;
 			size_t byteCount = 0;
 			void* bytes = isTooLarge ? nullptr : SDL_LoadFile(path, &byteCount);
-			std::vector<f32> rgbPixels;
+			render::ImageDecodeBuffers pixels;
 			u32 width = 0;
 			u32 height = 0;
 			bool decoded = false;
@@ -281,7 +281,7 @@ namespace
 			if (bytes != nullptr)
 			{
 				const u8* const encoded = static_cast<const u8*>(bytes);
-				decoded = render::DecodeHDRImage(encoded, byteCount, width, height, rgbPixels, gpu.m_Allocator);
+				decoded = render::DecodeHDRImage(encoded, byteCount, width, height, pixels, gpu.m_Allocator);
 			}
 
 			SDL_free(bytes);
@@ -293,7 +293,8 @@ namespace
 				return false;
 			}
 
-			render::ConvertEquirectangularToCube(rgbPixels.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
+			render::ConvertEquirectangularToCube(pixels.m_Rgb.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
+			render::DestroyImageDecodeBuffers(gpu.m_Allocator, pixels);
 		}
 
 		render::BakedIBL ibl;

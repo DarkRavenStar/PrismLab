@@ -65,8 +65,9 @@ namespace render
 
 	struct GLTFImportOptions
 	{
-		// Memory for cgltf (its parsed data, buffers and base64 payloads, through cgltf_options::memory) and for the stb_image decodes
-		// (ImageDecode.h). Must be thread-safe: images decode on the job threads. Everything cgltf holds is freed before the import returns.
+		// Memory for cgltf, source file bytes, image decoding and temporary attribute/normal/conversion buffers.
+		// Must be thread-safe: image and primitive jobs share it. These allocations are freed before import returns.
+		// ModelAsset's persistent vectors still use the global heap.
 		core::Allocator m_Allocator = core::HeapAllocator();
 		// image decoding and mesh optimisation run on it when set (the app's job system); null = inline
 		jobs::JobSystem* m_Jobs = nullptr;

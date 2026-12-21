@@ -57,6 +57,39 @@ def newest_source_time(sources=SOURCES):
     return newest
 
 
+def load_toolchains():
+    """Tools/Toolchains.py, loaded by path through Tools/ToolCommon.py: isolated mode keeps Tools/ off sys.path."""
+    import importlib.util
+
+    common = sys.modules.get("ToolCommon")
+    if common is None:
+        spec = importlib.util.spec_from_file_location("ToolCommon", os.path.join(ROOT, "Tools", "ToolCommon.py"))
+        common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(common)
+    return common.load_tool("Toolchains")
+
+
+def run_build_step(step, folder):
+    """A build step under the time limit. Over it the whole process tree ends (cmake, ninja, the compilers), not cmake alone."""
+    import subprocess
+
+    process = subprocess.Popen(
+        step,
+        cwd=folder,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        start_new_session=os.name != "nt",
+    )
+    try:
+        out, err = process.communicate(timeout=BUILD_TIMEOUT_SECONDS)
+    except BaseException:  # also Ctrl-C, which does not reach a session of its own
+        load_toolchains().kill_tree(process)
+        raise
+    return subprocess.CompletedProcess(step, process.returncode, out, err)
+
+
 def build_engine():
     """Builds prismlab_lint (Release) with CMake; returns "" or why that failed. A missing doctest only drops lint_tests."""
     import shutil
@@ -69,7 +102,7 @@ def build_engine():
     for extra in ([], ["-DPRISMLINT_BUILD_TESTS=OFF"]):
         for step in ([cmake, "--preset", BUILD_PRESET, *extra], [cmake, "--build", "--preset", BUILD_PRESET, "--target", "prismlab_lint"]):
             try:
-                result = subprocess.run(step, cwd=folder, capture_output=True, text=True, errors="replace", timeout=BUILD_TIMEOUT_SECONDS)
+                result = run_build_step(step, folder)
             except subprocess.TimeoutExpired:
                 return f"building prismlab_lint took longer than {BUILD_TIMEOUT_SECONDS} s"
             if result.returncode != 0:

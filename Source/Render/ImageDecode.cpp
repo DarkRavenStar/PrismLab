@@ -88,23 +88,41 @@ namespace render
 		return true;
 	}
 
-	bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba, core::Allocator allocator)
+	void DestroyImageDecodeBuffers(core::Allocator allocator, ImageDecodeBuffers& buffers)
 	{
+		// stb_image allocations carry the size header installed by LibraryAllocators.
+		core::FreeUnsized(allocator, buffers.m_Rgba.data());
+		core::FreeUnsized(allocator, buffers.m_Rgb.data());
+		buffers = {};
+	}
+
+	bool DecodeLdrImage(
+		const u8* data,
+		u64 size,
+		u32& width,
+		u32& height,
+		ImageDecodeBuffers& buffers,
+		core::Allocator allocator
+	)
+	{
+		DestroyImageDecodeBuffers(allocator, buffers);
+		StbiAllocatorScope scope(allocator);
+		width = 0;
+		height = 0;
 		u32 headerWidth = 0;
 		u32 headerHeight = 0;
-
 		const bool isSizeRead = ReadImageSize(data, size, headerWidth, headerHeight);
+		const bool isWithinLimit = isSizeRead && u64{ headerWidth } * headerHeight <= MAX_DECODED_IMAGE_PIXELS;
 
-		if (!isSizeRead || u64{ headerWidth } * headerHeight > MAX_DECODED_IMAGE_PIXELS)
+		if (!isWithinLimit)
 		{
 			return false;
 		}
 
-		StbiAllocatorScope scope(allocator);
 		int w = 0;
 		int h = 0;
 		int channels = 0;
-		u8* pixels = stbi_load_from_memory(data, static_cast<int>(size), &w, &h, &channels, 4);
+		u8* pixels = stbi_load_from_memory(data, static_cast<int>(size), &w, &h, &channels, DECODED_RGBA_CHANNELS);
 
 		if (pixels == nullptr)
 		{
@@ -113,8 +131,80 @@ namespace render
 
 		width = static_cast<u32>(w);
 		height = static_cast<u32>(h);
-		rgba.assign(pixels, pixels + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
-		stbi_image_free(pixels);
+		const size_t valueCount = static_cast<size_t>(w) * static_cast<size_t>(h) * DECODED_RGBA_CHANNELS;
+		buffers.m_Rgba = { pixels, valueCount };
+
+		return true;
+	}
+
+	bool DecodeHDRImage(
+		const u8* data,
+		u64 size,
+		u32& width,
+		u32& height,
+		ImageDecodeBuffers& buffers,
+		core::Allocator allocator
+	)
+	{
+		DestroyImageDecodeBuffers(allocator, buffers);
+		StbiAllocatorScope scope(allocator);
+		width = 0;
+		height = 0;
+		u32 headerWidth = 0;
+		u32 headerHeight = 0;
+		const bool hasSize = ReadImageSize(data, size, headerWidth, headerHeight);
+		const bool isWithinLimit = hasSize && u64{ headerWidth } * headerHeight <= MAX_DECODED_IMAGE_PIXELS;
+
+		if (!isWithinLimit)
+		{
+			return false;
+		}
+
+		if (!stbi_is_hdr_from_memory(data, static_cast<int>(size)))
+		{
+			return false;
+		}
+
+		int w = 0;
+		int h = 0;
+		int channels = 0;
+		f32* pixels = stbi_loadf_from_memory(data, static_cast<int>(size), &w, &h, &channels, DECODED_RGB_CHANNELS);
+
+		if (pixels == nullptr)
+		{
+			return false;
+		}
+
+		width = static_cast<u32>(w);
+		height = static_cast<u32>(h);
+		const size_t valueCount = static_cast<size_t>(w) * static_cast<size_t>(h) * DECODED_RGB_CHANNELS;
+
+		// Clamp in place: retained RGBE output needs no second pixel buffer.
+		for (size_t i = 0; i < valueCount; ++i)
+		{
+			pixels[i] = SanitizeEnvironmentTexel(pixels[i]);
+		}
+
+		buffers.m_Rgb = { pixels, valueCount };
+
+		return true;
+	}
+
+	bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba, core::Allocator allocator)
+	{
+		ImageDecodeBuffers buffers;
+		u32 decodedWidth = 0;
+		u32 decodedHeight = 0;
+
+		if (!DecodeLdrImage(data, size, decodedWidth, decodedHeight, buffers, allocator))
+		{
+			return false;
+		}
+
+		rgba.assign(buffers.m_Rgba.begin(), buffers.m_Rgba.end());
+		width = decodedWidth;
+		height = decodedHeight;
+		DestroyImageDecodeBuffers(allocator, buffers);
 
 		return true;
 	}

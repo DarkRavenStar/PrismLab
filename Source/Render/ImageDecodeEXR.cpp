@@ -9,6 +9,7 @@
 
 #include "ImageDecode.h"
 
+#include "Core/LibraryAllocators.h"
 #include "Core/Log.h"
 
 #define TINYEXR_USE_MINIZ 1
@@ -105,11 +106,8 @@ namespace render
 			width * height <= PIXEL_LIMIT;
 	}
 
-	bool DecodeEXRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb)
+	static bool DecodeEXRPixels(const u8* data, u64 size, f32*& rgba, int& w, int& h)
 	{
-		float* rgba = nullptr;
-		int w = 0;
-		int h = 0;
 		const char* error = nullptr;
 
 		// tinyexr limits each side only and allocates from the header's size.
@@ -128,21 +126,89 @@ namespace render
 				FreeEXRErrorMessage(error);
 			}
 
+			std::free(rgba);
+			rgba = nullptr;
+
+			return false;
+		}
+
+		return true;
+	}
+
+	static void SanitizeEXRPixels(const f32* rgba, std::span<f32> rgb)
+	{
+		const size_t pixelCount = rgb.size() / DECODED_RGB_CHANNELS;
+
+		constexpr u32 RED_CHANNEL = 0;
+		constexpr u32 GREEN_CHANNEL = 1;
+		constexpr u32 BLUE_CHANNEL = 2;
+
+		for (size_t i = 0; i < pixelCount; ++i)
+		{
+			f32* target = rgb.data() + i * DECODED_RGB_CHANNELS;
+			const f32* source = rgba + i * DECODED_RGBA_CHANNELS;
+			target[RED_CHANNEL] = SanitizeEnvironmentTexel(source[RED_CHANNEL]);
+			target[GREEN_CHANNEL] = SanitizeEnvironmentTexel(source[GREEN_CHANNEL]);
+			target[BLUE_CHANNEL] = SanitizeEnvironmentTexel(source[BLUE_CHANNEL]);
+		}
+	}
+
+	bool DecodeEXRImage(
+		const u8* data,
+		u64 size,
+		u32& width,
+		u32& height,
+		ImageDecodeBuffers& buffers,
+		core::Allocator allocator
+	)
+	{
+		DestroyImageDecodeBuffers(allocator, buffers);
+		width = 0;
+		height = 0;
+		f32* rgba = nullptr;
+		int w = 0;
+		int h = 0;
+
+		if (!DecodeEXRPixels(data, size, rgba, w, h))
+		{
+			return false;
+		}
+
+		const size_t valueCount = static_cast<size_t>(w) * static_cast<size_t>(h) * DECODED_RGB_CHANNELS;
+		f32* rgb = static_cast<f32*>(core::AllocateUnsized(allocator, valueCount * sizeof(f32)));
+
+		if (rgb == nullptr)
+		{
+			std::free(rgba);
+
+			return false;
+		}
+
+		buffers.m_Rgb = { rgb, valueCount };
+		SanitizeEXRPixels(rgba, buffers.m_Rgb);
+		std::free(rgba);
+		width = static_cast<u32>(w);
+		height = static_cast<u32>(h);
+
+		return true;
+	}
+
+	bool DecodeEXRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb)
+	{
+		f32* rgba = nullptr;
+		int w = 0;
+		int h = 0;
+
+		if (!DecodeEXRPixels(data, size, rgba, w, h))
+		{
 			return false;
 		}
 
 		width = static_cast<u32>(w);
 		height = static_cast<u32>(h);
-		const size_t pixelCount = static_cast<size_t>(w) * static_cast<size_t>(h);
-		rgb.resize(pixelCount * 3);
-
-		for (size_t i = 0; i < pixelCount; ++i)
-		{
-			rgb[i * 3 + 0] = render::SanitizeEnvironmentTexel(rgba[i * 4 + 0]);
-			rgb[i * 3 + 1] = render::SanitizeEnvironmentTexel(rgba[i * 4 + 1]);
-			rgb[i * 3 + 2] = render::SanitizeEnvironmentTexel(rgba[i * 4 + 2]);
-		}
-
+		const size_t valueCount = static_cast<size_t>(w) * static_cast<size_t>(h) * DECODED_RGB_CHANNELS;
+		rgb.resize(valueCount);
+		SanitizeEXRPixels(rgba, rgb);
 		std::free(rgba);
 
 		return true;

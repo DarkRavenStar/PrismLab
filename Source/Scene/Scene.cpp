@@ -759,8 +759,9 @@ namespace scene
 	{
 		const u32 row = RowOf(scene, node);
 
-		return row == scene::NO_ROW || scene.m_Parents[row] == scene::NO_ROW ? scene::NodeHandle{}
-																			 : HandleAt(scene, scene.m_Parents[row]);
+		const bool isRoot = row == scene::NO_ROW || scene.m_Parents[row] == scene::NO_ROW;
+
+		return isRoot ? scene::NodeHandle{} : HandleAt(scene, scene.m_Parents[row]);
 	}
 
 	// ------------------------------------------------------------------------------------------------ edits

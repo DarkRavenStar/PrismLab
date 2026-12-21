@@ -239,11 +239,14 @@ namespace
 			return change.m_Encoding == undo::PayloadEncoding::BYTES;
 		}
 
-		const bool isOldPayloadValid = undo::IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize);
+		if (!undo::IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize))
+		{
+			return false;
+		}
 
 		const bool isNewPayloadValid = undo::IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_NewSize);
 
-		return isOldPayloadValid && isNewPayloadValid;
+		return isNewPayloadValid;
 	}
 
 	bool IsChangeConsistent(const undo::UndoHistory& history, const undo::UndoChange& change, u64 byteCount)

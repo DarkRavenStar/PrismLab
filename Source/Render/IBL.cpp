@@ -941,10 +941,17 @@ namespace render
 		return false;
 	}
 
-	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, render::EnvironmentCube& cube, bool isSmooth)
+	bool LoadEnvironmentCube(
+		const char* path,
+		f32 yawRadians,
+		u32 size,
+		render::EnvironmentCube& cube,
+		bool isSmooth,
+		core::Allocator allocator
+	)
 	{
-		std::vector<u8> bytes;
-		std::vector<f32> rgb;
+		core::Array<u8> bytes(allocator);
+		ImageDecodeBuffers pixels;
 		u32 width = 0;
 		u32 height = 0;
 
@@ -953,11 +960,11 @@ namespace render
 
 		if (readStatus == platform::PlatformStatus::OK)
 		{
-			isDecoded = DecodeHDRImage(bytes.data(), bytes.size(), width, height, rgb, core::HeapAllocator());
+			isDecoded = DecodeHDRImage(bytes.m_Items, bytes.m_Count, width, height, pixels, allocator);
 
 			if (!isDecoded)
 			{
-				isDecoded = DecodeEXRImage(bytes.data(), bytes.size(), width, height, rgb);
+				isDecoded = DecodeEXRImage(bytes.m_Items, bytes.m_Count, width, height, pixels, allocator);
 			}
 		}
 
@@ -969,7 +976,8 @@ namespace render
 			return false;
 		}
 
-		ConvertEquirectangularToCube(rgb.data(), width, height, yawRadians, size, cube, isSmooth);
+		ConvertEquirectangularToCube(pixels.m_Rgb.data(), width, height, yawRadians, size, cube, isSmooth);
+		DestroyImageDecodeBuffers(allocator, pixels);
 
 		return true;
 	}

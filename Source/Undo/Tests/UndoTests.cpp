@@ -1500,6 +1500,52 @@ TEST_CASE("HistoryBytesFollowUndoRedoBranchesAndDroppedSteps")
 	CHECK(history.m_ByteLimit == ValueHistoryBytes(3));
 }
 
+TEST_CASE("HistoryBytesGrowWithTheEditNotTheDocumentSize")
+{
+	constexpr u32 LARGE_PADDING_BYTES = 4096;
+	constexpr u32 EDIT_COUNT = 5;
+
+	struct LargeDocument
+	{
+		u8 m_Padding[LARGE_PADDING_BYTES] = {};
+		i32 m_Value = 0;
+	};
+
+	LargeDocument document;
+	undo::UndoHistory history = undo::CreateHistory();
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, document) };
+
+	for (u32 step = 1; step <= EDIT_COUNT; ++step)
+	{
+		const i32 oldValue = document.m_Value;
+		const i32 newValue = static_cast<i32>(step);
+		document.m_Value = newValue;
+		undo::BeginStep(history, "Edit field");
+		undo::ChangeDesc desc;
+		desc.m_Domain = &undo::OBJECT_FIELDS;
+		desc.m_Offset = static_cast<u32>(offsetof(LargeDocument, m_Value));
+		desc.m_Path = "m_Value";
+		undo::RecordChange
+		(
+			history,
+			desc,
+			{ reinterpret_cast<const u8*>(&oldValue), sizeof(i32) },
+			{ reinterpret_cast<const u8*>(&newValue), sizeof(i32) }
+		);
+
+		REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	}
+
+	CHECK(undo::HistoryBytes(history) == ValueHistoryBytes(EDIT_COUNT));
+	CHECK(undo::HistoryBytes(history) < sizeof(LargeDocument));
+
+	for (i32 expected = static_cast<i32>(EDIT_COUNT) - 1; expected >= 0; --expected)
+	{
+		REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+		CHECK(document.m_Value == expected);
+	}
+}
+
 TEST_CASE("ByteLimitPacksTheArenaOfACoalescedStep")
 {
 	undo::UndoHistory history = undo::CreateHistory();

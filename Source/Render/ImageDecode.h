@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include "Core/Allocator.h"
@@ -10,6 +11,52 @@
 
 namespace render
 {
+	inline constexpr u32 DECODED_RGBA_CHANNELS = 4;
+	inline constexpr u32 DECODED_RGB_CHANNELS = 3;
+
+	// Owns decoder output through the supplied allocator. The views contain no allocator state.
+	// Do not copy ownership; destroy with the allocator used to decode. The allocator must outlive these buffers.
+	struct ImageDecodeBuffers
+	{
+		std::span<u8> m_Rgba;
+		std::span<f32> m_Rgb;
+	};
+
+	void DestroyImageDecodeBuffers(core::Allocator allocator, ImageDecodeBuffers& buffers);
+
+	// Replaces both buffers, releasing previous output first. Failure leaves both views empty and dimensions zero.
+	// PNG/JPEG and Radiance output retain the decoder's allocation directly, without copying the pixels.
+	[[nodiscard]] bool DecodeLdrImage
+	(
+		const u8* data,
+		u64 size,
+		u32& width,
+		u32& height,
+		ImageDecodeBuffers& buffers,
+		core::Allocator allocator
+	);
+
+	[[nodiscard]] bool DecodeHDRImage
+	(
+		const u8* data,
+		u64 size,
+		u32& width,
+		u32& height,
+		ImageDecodeBuffers& buffers,
+		core::Allocator allocator
+	);
+
+	// tinyexr's internal allocations still use its own heap; the final RGB buffer uses the supplied allocator.
+	[[nodiscard]] bool DecodeEXRImage
+	(
+		const u8* data,
+		u64 size,
+		u32& width,
+		u32& height,
+		ImageDecodeBuffers& buffers,
+		core::Allocator allocator
+	);
+
 	// Largest width or height any decode accepts (stb_image's STBI_MAX_DIMENSIONS). 16384 is the largest 2D texture desktop GPUs
 	// create (Vulkan maxImageDimension2D on current desktop drivers), so a bigger image could not be used anyway.
 	inline constexpr u32 MAX_DECODED_IMAGE_SIDE = 16384;

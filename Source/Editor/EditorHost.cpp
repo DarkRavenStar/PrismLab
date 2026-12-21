@@ -447,6 +447,26 @@ namespace
 		jobs::JobSystem& m_System;
 	};
 
+	// Writes the zone summary and ends zone statistics on every exit path of RunWithWindow once BeginZoneStatistics ran,
+	// including SDL_Init, CreateHostWindow and InitializeImGui failures, and after any native-Vulkan-to-SDL fallback.
+	struct ZoneSummaryGuard
+	{
+		const char* m_Path = nullptr;
+
+		~ZoneSummaryGuard()
+		{
+			if (m_Path != nullptr)
+			{
+				if (!profile::WriteZoneSummary(m_Path))
+				{
+					CORE_LOG_ERROR("zone summary not written: %s", m_Path);
+				}
+
+				profile::EndZoneStatistics();
+			}
+		}
+	};
+
 	// MaterialX file dialogs (File menu): SDL calls the callback when the user chooses or cancels, possibly on another
 	// thread.
 	struct FileDialogResult
@@ -1298,9 +1318,11 @@ namespace
 			loop.m_AppliedUIScaleSetting = setting;
 
 			const bool isSettingValid = editor::IsValidUIScale(setting);
-			const bool hasOptionScale = editor::IsValidUIScale(host.m_Options.m_UIScale);
+			const bool shouldCheckOption = isSettingValid && !host.m_IsHeadless;
+			// the option is read only when the setting could be applied at all
+			const bool shouldApplySetting = shouldCheckOption && !editor::IsValidUIScale(host.m_Options.m_UIScale);
 
-			if (isSettingValid && !host.m_IsHeadless && !hasOptionScale)
+			if (shouldApplySetting)
 			{
 				ApplyHostUIScale(*host.m_Application, host, setting);
 			}
@@ -3106,11 +3128,10 @@ namespace
 		const editor::Workspace& workspace = host.m_Application->m_Workspace;
 
 		const bool hasStartupFailure = !workspace.m_StartupFailure.empty();
+		const bool isTourRecorded = IsTourRecorded(workspace, loop);
 
 		return (options.m_TourFramePrefix &&
-				(loop.m_HasScreenshotFailed || hasStartupFailure ||
-				 (workspace.m_Tour.m_Status == editor::TourStatus::FINISHED &&
-				  (loop.m_FrameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0))) ||
+			(loop.m_HasScreenshotFailed || hasStartupFailure || isTourRecorded)) ||
 			workspace.m_IsQuitRequested ||
 			(loop.m_TargetFrameCount > 0 && loop.m_FrameCount >= loop.m_TargetFrameCount) ||
 			(options.m_IsSelfTest &&
@@ -3331,7 +3352,6 @@ namespace
 	// the zone summary.
 	void ShutdownEditor(HostRun& host, FrameLoop& loop, const std::string& settingsPath)
 	{
-		const editor_host::HostArguments& options = host.m_Options;
 		EditorApplication& application = *host.m_Application;
 		editor::Workspace& workspace = application.m_Workspace;
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
@@ -3385,16 +3405,6 @@ namespace
 		}
 
 		SDL_Quit();
-
-		if (options.m_ZoneSummaryPath)
-		{
-			if (!profile::WriteZoneSummary(options.m_ZoneSummaryPath))
-			{
-				CORE_LOG_ERROR("zone summary not written: %s", options.m_ZoneSummaryPath);
-			}
-
-			profile::EndZoneStatistics();
-		}
 	}
 
 	// A smoke or screenshot run given --cull cpu or gpu checks the path every frame of the editor's renderers took (the default,
@@ -3756,6 +3766,8 @@ namespace
 		{
 			profile::BeginZoneStatistics();
 		}
+
+		const ZoneSummaryGuard zoneSummaryGuard{ .m_Path = options.m_ZoneSummaryPath };
 
 		if (!SDL_Init(SDL_INIT_VIDEO))
 		{

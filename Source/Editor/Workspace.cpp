@@ -4448,9 +4448,13 @@ namespace
 	bool HasUnsavedWork(const editor::Workspace& workspace, editor::DiscardAction action)
 	{
 		const bool isDocumentModified = workspace.m_Document->IsModified();
-		const bool isOutlinerAtStake = IsOutlinerSceneAtStake(workspace, action);
 
-		return isDocumentModified || isOutlinerAtStake;
+		if (isDocumentModified)
+		{
+			return true;
+		}
+
+		return IsOutlinerSceneAtStake(workspace, action);
 	}
 
 	// Runs a request that was allowed: nothing is unsaved, or the user answered.
@@ -5175,9 +5179,10 @@ namespace editor
 				}
 
 				const bool isDocumentModified = workspace.m_Document->IsModified();
-				const bool canSave = editor::CanSaveDocument(workspace);
 
-				if (isDocumentModified && canSave)
+				const bool shouldSaveDocument = isDocumentModified && editor::CanSaveDocument(workspace);
+
+				if (shouldSaveDocument)
 				{
 					workspace.m_IsDiscardWaitingForSave = true;
 					editor::SaveOpenDocument(workspace);

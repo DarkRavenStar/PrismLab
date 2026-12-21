@@ -106,12 +106,18 @@ namespace prismlint
 		};
 		constexpr KeySpec REGEX_KEYS[] =
 		{
-			{ "id", KeyType::String, true },          { "dirs", KeyType::Strings, true },
-			{ "pattern", KeyType::String, false }, // a rule has a pattern or a first_line (CheckRegexNames)
-			{ "first_line", KeyType::String, false }, { "message", KeyType::String, true },
-			{ "enabled", KeyType::Boolean, false },   { "description", KeyType::String, false },
-			{ "suffixes", KeyType::Strings, false },  { "exempt_parts", KeyType::Strings, false },
-			{ "max_uses", KeyType::Integer, false },  { "code_only", KeyType::Boolean, false },
+			{ "id", KeyType::String, true },
+			{ "dirs", KeyType::Strings, true },
+			{ "pattern", KeyType::String, false }, // exactly one matcher (CheckRegexNames)
+			{ "scanner", KeyType::String, false },
+			{ "first_line", KeyType::String, false },
+			{ "message", KeyType::String, true },
+			{ "enabled", KeyType::Boolean, false },
+			{ "description", KeyType::String, false },
+			{ "suffixes", KeyType::Strings, false },
+			{ "exempt_parts", KeyType::Strings, false },
+			{ "max_uses", KeyType::Integer, false },
+			{ "code_only", KeyType::Boolean, false },
 		};
 		constexpr KeySpec ALLOWANCE_KEYS[] =
 		{
@@ -443,10 +449,24 @@ namespace prismlint
 				const TOMLValue* firstLine = rule->Find("first_line");
 				const bool hasPattern = pattern != nullptr ? !pattern->m_String.empty() : false;
 				const bool hasFirstLine = firstLine != nullptr ? !firstLine->m_String.empty() : false;
+				const TOMLValue* scanner = rule->Find("scanner");
+				const bool hasScanner = scanner != nullptr ? !scanner->m_String.empty() : false;
+				const int matcherCount = int(hasPattern) + int(hasFirstLine) + int(hasScanner);
 
-				if (hasPattern == hasFirstLine)
+				if (matcherCount != 1)
 				{
-					errors.push_back("regex_rules id '" + name + "' needs exactly one non-empty pattern or first_line");
+					errors.push_back
+					(
+						"regex_rules id '" + name + "' needs exactly one non-empty pattern or first_line or scanner"
+					);
+				}
+
+				const bool isKnownScanner =
+					hasScanner ? scanner->m_String == "compound_condition" || scanner->m_String == "compound_return" : true;
+
+				if (!isKnownScanner)
+				{
+					errors.push_back("regex_rules id '" + name + "' has an unknown scanner");
 				}
 			}
 		}
@@ -683,6 +703,7 @@ namespace prismlint
 			rule.m_IsEnabled = ReadBoolean(table, "enabled", true);
 			rule.m_Name = ReadString(table, "id");
 			rule.m_Pattern = ReadString(table, "pattern");
+			rule.m_Scanner = ReadString(table, "scanner");
 			rule.m_FirstLine = ReadString(table, "first_line");
 			rule.m_Message = ReadString(table, "message");
 			rule.m_Dirs = ReadStrings(table, "dirs");

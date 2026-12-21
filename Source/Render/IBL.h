@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 #include "Core/HalfFloat.h" // FloatToHalf: the float tables are uploaded as half-float textures
 #include "Core/Math.h"
@@ -114,8 +115,17 @@ namespace render
 
 	// Reads a Radiance .hdr or an OpenEXR file (either is recognised by its bytes) as an equirectangular image and converts it to a
 	// cube of `size` (ConvertEquirectangularToCube, `yawRadians` turns it around +Y). False, with a message on stderr, when the
-	// file cannot be read or decoded; `cube` is then unchanged.
-	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube, bool isSmooth = false);
+	// file cannot be read or decoded; `cube` is then unchanged. `allocator` owns temporary file bytes and decoded RGB;
+	// both are freed before return. The cube's persistent vector still uses the global heap.
+	bool LoadEnvironmentCube
+	(
+		const char* path,
+		f32 yawRadians,
+		u32 size,
+		EnvironmentCube& cube,
+		bool isSmooth = false,
+		core::Allocator allocator = core::HeapAllocator()
+	);
 
 	META_STRUCT(inspect)
 

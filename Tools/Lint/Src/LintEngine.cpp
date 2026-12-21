@@ -884,12 +884,10 @@ namespace prismlint
 
 				try
 				{
-					// a first-line rule has no pattern
-					compiled.m_Pattern = std::regex
-					(
-						compiled.m_Rule->m_Pattern.empty() ? "(?!)" : compiled.m_Rule->m_Pattern,
-						std::regex::ECMAScript
-					);
+					if (!compiled.m_Rule->m_Pattern.empty())
+					{
+						compiled.m_Pattern = std::regex(compiled.m_Rule->m_Pattern, std::regex::ECMAScript);
+					}
 				}
 				catch (const std::regex_error& problem)
 				{
@@ -1396,6 +1394,19 @@ namespace prismlint
 			const u8 needsStructure = needs & (NEEDS_FUNCTIONS | NEEDS_ACRONYMS | NEEDS_ANONYMOUS);
 
 			PrepareSource(file, needsStructure != 0);
+			// Scanner-backed policy tables need directive-free code, but not the structural offset arrays.
+			bool needsCompound = false;
+
+			for (const u16 position : regexRules)
+			{
+				needsCompound |= !inputs.m_Regex[position].m_Rule->m_Scanner.empty();
+			}
+
+			if (needsCompound && needsStructure == 0)
+			{
+				file.m_Stripped = StripPreprocessor(file.m_Code);
+			}
+
 			inputs.m_RulesNs += ElapsedNs(stepStart);
 
 			if ((needs & NEEDS_ANONYMOUS) != 0)
@@ -1455,10 +1466,21 @@ namespace prismlint
 			}
 
 			findings.m_RegexLines.resize(inputs.m_Regex.size());
+			const CompoundExpressions compound = needsCompound ? FindCompoundExpressions(file) : CompoundExpressions{};
 
 			for (const u16 position : regexRules)
 			{
-				RunRegex(file, inputs.m_Regex[position], path, findings.m_RegexLines[position], findings.m_Error);
+				const std::string& scanner = inputs.m_Regex[position].m_Rule->m_Scanner;
+
+				if (!scanner.empty())
+				{
+					findings.m_RegexLines[position] =
+						scanner == "compound_condition" ? compound.m_Conditions : compound.m_Returns;
+				}
+				else
+				{
+					RunRegex(file, inputs.m_Regex[position], path, findings.m_RegexLines[position], findings.m_Error);
+				}
 			}
 
 			inputs.m_RulesNs += ElapsedNs(stepStart);

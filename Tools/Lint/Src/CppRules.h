@@ -71,6 +71,15 @@ namespace prismlint
 	// The uses of `std::<banned>` in the blanked code (SourceFile::m_Code), in order.
 	std::vector<ContainerUse> FindContainerUses(const SourceFile& file, const std::vector<std::string>& banned);
 
+	struct CompoundExpressions
+	{
+		std::vector<u32> m_Conditions;
+		std::vector<u32> m_Returns;
+	};
+
+	// Balanced expression ranges in m_Stripped; both policies share one token scan.
+	CompoundExpressions FindCompoundExpressions(const SourceFile& file);
+
 	// "write UI, not Ui" when a PascalCase name spells a preferred acronym in title case, else "".
 	std::string AcronymProblem(std::string_view name, const std::vector<std::string>& preferred);
 

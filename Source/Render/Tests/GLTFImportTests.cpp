@@ -31,6 +31,154 @@ namespace r = render;
 
 namespace
 {
+	// A 2 x 2 RGBA PNG shared by the vector and allocator-owned output tests.
+	constexpr u8 PNG_2X2[] =
+	{
+		0x89,
+		0x50,
+		0x4e,
+		0x47,
+		0x0d,
+		0x0a,
+		0x1a,
+		0x0a,
+		0x00,
+		0x00,
+		0x00,
+		0x0d,
+		0x49,
+		0x48,
+		0x44,
+		0x52,
+		0x00,
+		0x00,
+		0x00,
+		0x02,
+		0x00,
+		0x00,
+		0x00,
+		0x02,
+		0x08,
+		0x06,
+		0x00,
+		0x00,
+		0x00,
+		0x72,
+		0xb6,
+		0x0d,
+		0x24,
+		0x00,
+		0x00,
+		0x00,
+		0x10,
+		0x49,
+		0x44,
+		0x41,
+		0x54,
+		0x78,
+		0x9c,
+		0x63,
+		0xf8,
+		0xcf,
+		0xc0,
+		0xf0,
+		0x1f,
+		0x0a,
+		0x21,
+		0x14,
+		0x00,
+		0x45,
+		0xcc,
+		0x07,
+		0xf9,
+		0x66,
+		0xcb,
+		0xff,
+		0x39,
+		0x00,
+		0x00,
+		0x00,
+		0x00,
+		0x49,
+		0x45,
+		0x4e,
+		0x44,
+		0xae,
+		0x42,
+		0x60,
+		0x82,
+	};
+
+	struct AllocationFailure
+	{
+		u64 m_Attempts = 0;
+		u64 m_FailAt = 0; // zero never matches an allocation attempt
+	};
+
+	core::Allocator FailingAllocator(AllocationFailure& failure)
+	{
+		static const core::AllocatorFunctions FUNCTIONS =
+		{
+			.m_Allocate = [](void* context, u64 size, u64 alignment) -> void*
+			{
+				AllocationFailure& state = *static_cast<AllocationFailure*>(context);
+
+				if (++state.m_Attempts == state.m_FailAt)
+				{
+					return nullptr;
+				}
+
+				return core::Allocate(core::HeapAllocator(), size, alignment);
+			},
+			.m_Resize =
+				[](void*, void*, u64, u64, u64) { return false; },
+			.m_Free =
+				[](void*, void* memory, u64 size, u64 alignment)
+			{
+				core::Free(core::HeapAllocator(), memory, size, alignment);
+			},
+		};
+
+		return { .m_Context = &failure, .m_Functions = &FUNCTIONS };
+	}
+
+	// Fails one of the importer's own scratch allocations (element alignment) and passes the parser's malloc-aligned ones
+	// through: the vendored glTF parser crashes when one of its own allocations fails.
+	struct ScratchFailure
+	{
+		core::Allocator m_Parent;
+		u64 m_Attempts = 0;
+		u64 m_FailAt = 0; // zero never matches an allocation attempt
+	};
+
+	core::Allocator ScratchFailingAllocator(ScratchFailure& failure)
+	{
+		static const core::AllocatorFunctions FUNCTIONS =
+		{
+			.m_Allocate = [](void* context, u64 size, u64 alignment) -> void*
+			{
+				ScratchFailure& state = *static_cast<ScratchFailure*>(context);
+				const bool isScratch = alignment < core::MALLOC_ALIGNMENT;
+
+				if (isScratch && ++state.m_Attempts == state.m_FailAt)
+				{
+					return nullptr;
+				}
+
+				return core::Allocate(state.m_Parent, size, alignment);
+			},
+			.m_Resize =
+				[](void*, void*, u64, u64, u64) { return false; },
+			.m_Free =
+				[](void* context, void* memory, u64 size, u64 alignment)
+			{
+				core::Free(static_cast<ScratchFailure*>(context)->m_Parent, memory, size, alignment);
+			},
+		};
+
+		return { .m_Context = &failure, .m_Functions = &FUNCTIONS };
+	}
+
 	// One triangle (positions (0,0,0) (1,0,0) (0,1,0), u16 indices) in a base64 buffer; node 0 is at x = 2 and has a child at
 	// y = 3
 	// with scale 2; the material is a rough red metal with an emissive factor.
@@ -116,82 +264,6 @@ TEST_CASE("GLTFImportAndImageDecodeUseThePassedAllocator")
 	CHECK(core::ReportLeaks(tracker, false) == 0); // and all of it went back
 
 	// A 2x2 RGBA PNG: stb_image's scratch and pixel memory come from the allocator too.
-	static const u8 PNG_2X2[] =
-	{
-		0x89,
-		0x50,
-		0x4e,
-		0x47,
-		0x0d,
-		0x0a,
-		0x1a,
-		0x0a,
-		0x00,
-		0x00,
-		0x00,
-		0x0d,
-		0x49,
-		0x48,
-		0x44,
-		0x52,
-		0x00,
-		0x00,
-		0x00,
-		0x02,
-		0x00,
-		0x00,
-		0x00,
-		0x02,
-		0x08,
-		0x06,
-		0x00,
-		0x00,
-		0x00,
-		0x72,
-		0xb6,
-		0x0d,
-		0x24,
-		0x00,
-		0x00,
-		0x00,
-		0x10,
-		0x49,
-		0x44,
-		0x41,
-		0x54,
-		0x78,
-		0x9c,
-		0x63,
-		0xf8,
-		0xcf,
-		0xc0,
-		0xf0,
-		0x1f,
-		0x0a,
-		0x21,
-		0x14,
-		0x00,
-		0x45,
-		0xcc,
-		0x07,
-		0xf9,
-		0x66,
-		0xcb,
-		0xff,
-		0x39,
-		0x00,
-		0x00,
-		0x00,
-		0x00,
-		0x49,
-		0x45,
-		0x4e,
-		0x44,
-		0xae,
-		0x42,
-		0x60,
-		0x82,
-	};
 
 	core::AllocationTracker imageTracker{ .m_Parent = core::HeapAllocator(),
 		.m_Name = "stb_image" };
@@ -204,6 +276,103 @@ TEST_CASE("GLTFImportAndImageDecodeUseThePassedAllocator")
 	CHECK((width == 2 && height == 2 && rgba.size() == 16 && rgba[0] == 255 && rgba[5] == 255));
 	CHECK(core::GetAllocationStats(imageTracker).m_AllocationCount > 0);
 	CHECK(core::ReportLeaks(imageTracker, false) == 0);
+}
+
+TEST_CASE("DecodedImageBuffersKeepOnlyTheOutputAndReleaseEveryReplacement")
+{
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	render::ImageDecodeBuffers pixels;
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<u8> expected;
+	REQUIRE(render::DecodeLdrImage(PNG_2X2, sizeof PNG_2X2, width, height, expected, core::HeapAllocator()));
+
+	constexpr u32 RELOAD_COUNT = 3;
+
+	for (u32 reload = 0; reload < RELOAD_COUNT; ++reload)
+	{
+		REQUIRE(render::DecodeLdrImage(PNG_2X2, sizeof PNG_2X2, width, height, pixels, allocator));
+		CHECK((width == 2 && height == 2));
+		CHECK(std::equal(pixels.m_Rgba.begin(), pixels.m_Rgba.end(), expected.begin(), expected.end()));
+		CHECK(pixels.m_Rgb.empty());
+		CHECK(core::GetAllocationStats(tracker).m_LiveCount == 1);
+	}
+
+	CHECK_FALSE(render::DecodeLdrImage(nullptr, 0, width, height, pixels, allocator));
+	CHECK((width == 0 && height == 0));
+	CHECK((pixels.m_Rgba.empty() && pixels.m_Rgb.empty()));
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+	render::DestroyImageDecodeBuffers(allocator, pixels);
+	render::DestroyImageDecodeBuffers(allocator, pixels);
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == core::GetAllocationStats(tracker).m_FreeCount);
+}
+
+TEST_CASE("DecodedImageBuffersReleaseScratchAtEveryFailedAllocation")
+{
+	AllocationFailure baseline;
+	core::AllocationTracker tracker{ .m_Parent = FailingAllocator(baseline) };
+	render::ImageDecodeBuffers pixels;
+	u32 width = 0;
+	u32 height = 0;
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	REQUIRE(render::DecodeLdrImage(PNG_2X2, sizeof PNG_2X2, width, height, pixels, allocator));
+	const u64 attemptCount = baseline.m_Attempts;
+	render::DestroyImageDecodeBuffers(allocator, pixels);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+
+	for (u64 failAt = 1; failAt <= attemptCount; ++failAt)
+	{
+		AllocationFailure failure{ .m_FailAt = failAt };
+		core::AllocationTracker failedTracker{ .m_Parent = FailingAllocator(failure) };
+		const core::Allocator failing = core::TrackingAllocator(failedTracker);
+		const bool isDecoded = render::DecodeLdrImage(PNG_2X2, sizeof PNG_2X2, width, height, pixels, failing);
+		CHECK(core::GetAllocationStats(failedTracker).m_FailedCount > 0);
+
+		if (!isDecoded)
+		{
+			CHECK((width == 0 && height == 0));
+			CHECK((pixels.m_Rgba.empty() && pixels.m_Rgb.empty()));
+		}
+
+		render::DestroyImageDecodeBuffers(failing, pixels);
+		CHECK(core::GetAllocationStats(failedTracker).m_LiveCount == 0);
+		CHECK(core::GetAllocationStats(failedTracker).m_AllocationCount == core::GetAllocationStats(failedTracker).m_FreeCount);
+	}
+}
+
+TEST_CASE("PrimitiveImportScratchUsesThePassedAllocatorOnFailureAndReload")
+{
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	ScratchFailure baseline{ .m_Parent = core::TrackingAllocator(tracker) };
+	render::GLTFImportOptions options;
+	options.m_Allocator = ScratchFailingAllocator(baseline);
+	options.m_AreTangentsGenerated = false;
+	options.m_IsMeshOptimized = false;
+	render::ModelAsset model;
+	render::GLTFReport report;
+	const u8* bytes = reinterpret_cast<const u8*>(TRIANGLE_GLTF);
+	const size_t byteCount = std::strlen(TRIANGLE_GLTF);
+	REQUIRE(r::ImportGLTFMemory(bytes, byteCount, "", model, report, options));
+	const u64 attemptCount = baseline.m_Attempts;
+	CHECK(attemptCount > 0);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+
+	for (u64 failAt = 1; failAt <= attemptCount; ++failAt)
+	{
+		core::AllocationTracker failedTracker{ .m_Parent = core::HeapAllocator() };
+		ScratchFailure failure{ .m_Parent = core::TrackingAllocator(failedTracker), .m_FailAt = failAt };
+		options.m_Allocator = ScratchFailingAllocator(failure);
+		MARK_UNUSED(r::ImportGLTFMemory(bytes, byteCount, "", model, report, options));
+		CHECK(failure.m_Attempts >= failAt);
+		CHECK(core::GetAllocationStats(failedTracker).m_LiveCount == 0);
+		CHECK(core::GetAllocationStats(failedTracker).m_AllocationCount == core::GetAllocationStats(failedTracker).m_FreeCount);
+	}
+
+	options.m_Allocator = core::TrackingAllocator(tracker);
+	REQUIRE(r::ImportGLTFMemory(bytes, byteCount, "", model, report, options));
+	CHECK(model.m_Primitives.size() == 1);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
 }
 
 TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
@@ -1283,6 +1452,46 @@ TEST_CASE("HDRTexelsBeyondHalfFloatAreClamped")
 	CHECK(rgb[0] == render::MAX_ENVIRONMENT_TEXEL);
 	CHECK(rgb[1] == render::MAX_ENVIRONMENT_TEXEL);
 	CHECK(rgb[2] == 0.0f);
+
+	AllocationFailure baseline;
+	core::AllocationTracker tracker{ .m_Parent = FailingAllocator(baseline) };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	render::ImageDecodeBuffers pixels;
+	REQUIRE(render::DecodeLdrImage(PNG_2X2, sizeof PNG_2X2, width, height, pixels, allocator));
+	baseline.m_Attempts = 0;
+	REQUIRE(render::DecodeHDRImage(file.data(), file.size(), width, height, pixels, allocator));
+	const u64 attemptCount = baseline.m_Attempts;
+	CHECK((width == 1 && height == 1));
+	CHECK(pixels.m_Rgba.empty());
+	CHECK(std::equal(pixels.m_Rgb.begin(), pixels.m_Rgb.end(), rgb.begin(), rgb.end()));
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 1);
+	REQUIRE(render::DecodeHDRImage(file.data(), file.size(), width, height, pixels, allocator));
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 1);
+	CHECK_FALSE(render::DecodeHDRImage(nullptr, 0, width, height, pixels, allocator));
+	CHECK((width == 0 && height == 0));
+	CHECK((pixels.m_Rgba.empty() && pixels.m_Rgb.empty()));
+	render::DestroyImageDecodeBuffers(allocator, pixels);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == core::GetAllocationStats(tracker).m_FreeCount);
+
+	for (u64 failAt = 1; failAt <= attemptCount; ++failAt)
+	{
+		AllocationFailure failure{ .m_FailAt = failAt };
+		core::AllocationTracker failedTracker{ .m_Parent = FailingAllocator(failure) };
+		const core::Allocator failing = core::TrackingAllocator(failedTracker);
+		const bool isDecoded = render::DecodeHDRImage(file.data(), file.size(), width, height, pixels, failing);
+		CHECK(core::GetAllocationStats(failedTracker).m_FailedCount > 0);
+
+		if (!isDecoded)
+		{
+			CHECK((width == 0 && height == 0));
+			CHECK((pixels.m_Rgba.empty() && pixels.m_Rgb.empty()));
+		}
+
+		render::DestroyImageDecodeBuffers(failing, pixels);
+		CHECK(core::GetAllocationStats(failedTracker).m_LiveCount == 0);
+		CHECK(core::GetAllocationStats(failedTracker).m_AllocationCount == core::GetAllocationStats(failedTracker).m_FreeCount);
+	}
 }
 
 TEST_CASE("OversizedHDRIsRejectedBeforePixelAllocation")
@@ -1315,6 +1524,34 @@ TEST_CASE("OversizedHDRIsRejectedBeforePixelAllocation")
 	));
 
 	CHECK(allocations == 0);
+	u64 largestRequest = 0;
+	const core::AllocatorFunctions noPixels =
+	{
+		.m_Allocate = [](void* context, u64 size, u64) -> void*
+		{
+			u64& largest = *static_cast<u64*>(context);
+			largest = std::max(largest, size);
+
+			return nullptr;
+		},
+	};
+
+	render::ImageDecodeBuffers pixels;
+	CHECK_FALSE(render::DecodeHDRImage
+	(
+		reinterpret_cast<const u8*>(header),
+		sizeof(header) - 1,
+		width,
+		height,
+		pixels,
+		{ .m_Context = &largestRequest, .m_Functions = &noPixels }
+	));
+
+	// Header parsing may request small format-detection scratch, but never the oversized pixel buffer.
+	constexpr u64 OVERSIZED_PIXEL_BYTES = u64{ 16384 } * 16384 * render::DECODED_RGB_CHANNELS * sizeof(f32);
+	CHECK(largestRequest < OVERSIZED_PIXEL_BYTES);
+	CHECK((width == 0 && height == 0));
+	CHECK((pixels.m_Rgba.empty() && pixels.m_Rgb.empty()));
 }
 
 // --- Mutated fields ---------------------------------------------------------------------------------------------------

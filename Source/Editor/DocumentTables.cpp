@@ -1456,34 +1456,15 @@ namespace editor
 	void WrapInFrame(DocumentTables& tables, const ui::SelectionBitset& nodes, const char* title)
 	{
 		const ui::GraphView view = MakeGraphView(tables);
-		const std::vector<u8> isSocketLinked = ui::FindLinkedSockets(view);
-		bool have = false;
 		ui::Rect box{};
 
-		for (u32 i = 0; i < tables.m_View.m_Nodes.size() && i < nodes.Size(); ++i)
-		{
-			if (!nodes[i])
-			{
-				continue;
-			}
-
-			const ui::NodeRow& node = tables.m_View.m_Nodes[i];
-			const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
-			const f32 h = ui::NodeCardHeight(view, node, isSocketLinked);
-			const ui::Rect r = ui::MakeRect(node.m_Position, { .x = w, .y = h });
-			box = have ? ui::RectUnion(box, r) : r;
-			have = true;
-		}
-
-		if (!have)
+		if (!ComputeWrapFrameBounds(view, nodes, box))
 		{
 			return;
 		}
 
 		const core::StdVector<ui::FrameRow> beforeFrames = tables.m_Sidecar.m_Frames;
 		const std::vector<std::string> beforeTitles = tables.m_Sidecar.m_FrameTitles;
-		box = ui::ExpandRect(box, FRAME_PADDING);
-		box.min.y -= ui::FRAME_HEADER_HEIGHT;
 		tables.m_Sidecar.m_FrameTitles.emplace_back(title);
 		ui::FrameRow frame;
 		frame.m_Position = box.min;

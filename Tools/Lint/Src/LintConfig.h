@@ -105,6 +105,7 @@ namespace prismlint
 	{
 		std::string m_Name; // the rule's id
 		std::string m_Pattern;
+		std::string m_Scanner; // compound_condition or compound_return, instead of a pattern / first_line
 		// The line a file must start with, `{path}` standing for its path from the repository root ("// {path}").
 		// A `#!` line before it is skipped. A rule has a pattern or a first line.
 		std::string m_FirstLine;

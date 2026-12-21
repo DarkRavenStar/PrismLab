@@ -28,7 +28,16 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
   `check_filenames = false` turns off both name checks; the files and folders are those of `scan_dirs`, whatever their suffix.
 - `[header_comment_spacing]` checks the initial block of `//` lines, accepts LF and CRLF, and requires a blank line or end of file.
   Its `dirs`, `suffixes`, `exempt_parts`, `enabled` and shrinking `max_uses` configure the scan and its allowance.
-- A `[[regex_rules]]` table has a `pattern` or a `first_line`. `first_line = "// {path}"` requires the first line of every scanned file to be that text,
+- A `[[regex_rules]]` table has exactly one of `pattern`, `first_line` or `scanner`.
+  `scanner = "compound_condition"` and `scanner = "compound_return"` use balanced C++ expression ranges, sharing one token scan
+  per file. They ignore comments, literals and preprocessor directives, handle template and indirect calls, and retain the
+  normal table's file selection, exemptions, `enabled`, `--only`, cache and shrinking `max_uses` cap.
+  The condition starts after an `if` initializer's semicolon and ends at its matching parenthesis; a return ends at its
+  statement semicolon, skipping nested delimiters. Calls and joins anywhere in that range count, including call arguments.
+  Plain operands, casts, `sizeof`, `alignof`, `decltype`, and `CORE_` / `MARK_` invocations alone are exempt.
+  This is a lexical scanner: it does not expand macros, resolve types or evaluate conditional compilation. Ambiguous
+  template/comparison syntax and user-defined C-style casts require type information; both preprocessor branches are scanned.
+  `first_line = "// {path}"` requires the first line of every scanned file to be that text,
   `{path}` being the file's path from the repository root; a `#!` line before it is skipped, and a file that does not comply is one finding on the line that should hold it.
   `path_header_slashes` and `path_header_hash` use it: every C++, shader, script, TOML and CMake source file in `Source`, `Tests` and `Tools` starts with its own path, except vendored code, test data and the shared `CodeFormat`, `Metagen` and `Common` folders.
 

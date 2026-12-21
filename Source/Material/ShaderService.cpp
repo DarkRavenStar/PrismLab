@@ -955,8 +955,10 @@ namespace material
 		}
 
 		// PRISMLAB_DXIL_DIR names the folder holding dxil.dll itself (for a Windows SDK in a non-standard place); it wins.
-		if (const std::string explicitFolder = EnvironmentVariable("PRISMLAB_DXIL_DIR");
-			!explicitFolder.empty() && IsFile(PathFromUTF8(explicitFolder) / "dxil.dll"))
+		const std::string explicitFolder = EnvironmentVariable("PRISMLAB_DXIL_DIR");
+		const bool isUsableFolder = !explicitFolder.empty() && IsFile(PathFromUTF8(explicitFolder) / "dxil.dll");
+
+		if (isUsableFolder)
 		{
 			return explicitFolder;
 		}
@@ -983,8 +985,10 @@ namespace material
 		const char* exe = "dxc";
 		const char separator = ':';
 #endif
-		if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC");
-			!explicitPath.empty() && IsFile(PathFromUTF8(explicitPath)))
+		const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC");
+		const bool isUsablePath = !explicitPath.empty() && IsFile(PathFromUTF8(explicitPath));
+
+		if (isUsablePath)
 		{
 			return UTF8Generic(PathFromUTF8(explicitPath));
 		}

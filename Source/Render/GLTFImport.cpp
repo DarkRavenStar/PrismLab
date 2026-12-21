@@ -709,7 +709,7 @@ namespace
 	void ReadFileImage(
 		const ImportContext& context,
 		const char* uri,
-		std::vector<u8>& bytes,
+		core::Array<u8>& bytes,
 		const u8*& encoded,
 		size_t& encodedSize,
 		std::string& refusal
@@ -726,8 +726,8 @@ namespace
 		}
 		else if (platform::TryReadWholeFile((context.m_BaseDirectory + normalized).c_str(), bytes))
 		{
-			encoded = bytes.data();
-			encodedSize = bytes.size();
+			encoded = bytes.m_Items;
+			encodedSize = static_cast<size_t>(bytes.m_Count);
 		}
 	}
 
@@ -738,7 +738,7 @@ namespace
 		const cgltf_image& source = context.m_GLTF->images[index];
 		render::ModelImage& image = context.m_Model->m_Images[index];
 		const std::string name = std::string("image ") + std::to_string(index);
-		std::vector<u8> bytes;
+		core::Array<u8> bytes(context.m_Allocator);
 		void* allocated = nullptr;
 		const u8* encoded = nullptr;
 		size_t encodedSize = 0;
@@ -808,8 +808,8 @@ namespace
 		const u32 (&corners)[3],
 		core::Vec3 faceNormal,
 		bool hasArea,
-		std::vector<core::Vec3>& sums,
-		std::vector<core::Vec3>& firstFaceNormals
+		std::span<core::Vec3> sums,
+		std::span<core::Vec3> firstFaceNormals
 	)
 	{
 		for (const u32 corner : corners)
@@ -827,11 +827,19 @@ namespace
 	// Adds the vertex normals of a mesh that came without them: the area-weighted average of the faces around each vertex.
 	// A vertex whose faces have no area, or cancel out (two faces back to back), would get (0, 0, 0), which the shader normalises
 	// into NaN; it takes the normal of the first face around it that has an area, and +Y when there is none.
-	void ComputeNormals(render::MeshGeometry& mesh)
+	bool ComputeNormals(render::MeshGeometry& mesh, core::Allocator allocator)
 	{
 		const size_t vertexCount = mesh.m_Vertices.size();
-		std::vector<core::Vec3> sums(vertexCount, core::Vec3{});
-		std::vector<core::Vec3> firstFaceNormals(vertexCount, core::Vec3{});
+		core::Array<core::Vec3> sums(allocator);
+		core::Array<core::Vec3> firstFaceNormals(allocator);
+		const bool hasSums = core::SetCount(sums, vertexCount);
+		const bool hasFirstFaces = core::SetCount(firstFaceNormals, vertexCount);
+		const bool hasStorage = hasSums && hasFirstFaces;
+
+		if (!hasStorage)
+		{
+			return false;
+		}
 
 		for (size_t i = 0; i + 2 < mesh.m_Indices.size(); i += 3)
 		{
@@ -865,7 +873,7 @@ namespace
 			const core::Vec3 faceNormal = Cross(pb - pa, pc - pa);
 			const bool hasArea = Dot(faceNormal, faceNormal) > MIN_NORMAL_LENGTH_SQUARED;
 
-			AddFaceNormalToCorners(corners, faceNormal, hasArea, sums, firstFaceNormals);
+			AddFaceNormalToCorners(corners, faceNormal, hasArea, core::AsSpan(sums), core::AsSpan(firstFaceNormals));
 		}
 
 		const core::Vec3 UP =
@@ -893,6 +901,8 @@ namespace
 			vertex.m_Normal[1] = normal.y;
 			vertex.m_Normal[2] = normal.z;
 		}
+
+		return true;
 	}
 
 	// Elements an accessor without a buffer view may have: its values are zeros (plus the sparse substitutes), so the
@@ -1030,6 +1040,27 @@ namespace
 		return unpackedCount == wanted;
 	}
 
+	bool UnpackFloats(const cgltf_accessor& accessor, cgltf_size components, core::Array<f32>& values)
+	{
+		const cgltf_size wanted = accessor.count * components;
+
+		if (!core::SetCount(values, wanted))
+		{
+			return false;
+		}
+
+		const bool hasExpectedComponents = cgltf_num_components(accessor.type) == components;
+
+		if (!hasExpectedComponents)
+		{
+			return false;
+		}
+
+		const cgltf_size unpackedCount = cgltf_accessor_unpack_floats(&accessor, values.m_Items, wanted);
+
+		return unpackedCount == wanted;
+	}
+
 	// The accessors of one primitive's vertex attributes (nullptr when absent).
 	struct PrimitiveAttributes
 	{
@@ -1075,10 +1106,15 @@ namespace
 
 	// Reads the vertex attributes into `primitive`; returns the name of the first attribute that could not be read, or nullptr.
 	// `hasNormals` tells whether the file supplied the normals.
-	const char* ReadVertexAttributes(const PrimitiveAttributes& attributes, render::ModelPrimitive& primitive, bool& hasNormals)
+	const char* ReadVertexAttributes(
+		const PrimitiveAttributes& attributes,
+		render::ModelPrimitive& primitive,
+		bool& hasNormals,
+		core::Allocator allocator
+	)
 	{
 		const cgltf_size vertexCount = attributes.m_Positions->count;
-		std::vector<f32> values;
+		core::Array<f32> values(allocator);
 		render::MeshGeometry& mesh = primitive.m_Mesh;
 		mesh.m_Vertices.resize(vertexCount);
 
@@ -1197,7 +1233,8 @@ namespace
 		const cgltf_data& gltf,
 		const cgltf_primitive& source,
 		render::ModelPrimitive& primitive,
-		std::string& warning
+		std::string& warning,
+		core::Allocator allocator
 	)
 	{
 		if (source.type != cgltf_primitive_type_triangles)
@@ -1236,7 +1273,7 @@ namespace
 		render::MeshGeometry& mesh = primitive.m_Mesh;
 		bool hasNormals = false;
 
-		if (const char* failed = ReadVertexAttributes(attributes, primitive, hasNormals))
+		if (const char* failed = ReadVertexAttributes(attributes, primitive, hasNormals, allocator))
 		{
 			return unreadable(failed);
 		}
@@ -1260,7 +1297,10 @@ namespace
 
 		if (!hasNormals)
 		{
-			ComputeNormals(mesh);
+			if (!ComputeNormals(mesh, allocator))
+			{
+				return unreadable("normals (out of memory)");
+			}
 		}
 
 		render::ComputeBoundingSphere(mesh);
@@ -1451,25 +1491,37 @@ namespace
 	// decoding), one job each on the caller's job system, inline without one. Each job writes only its own slot; the survivors
 	// are numbered in slot order and the instances that point at a skipped primitive are dropped, so the model is identical for
 	// every worker count.
-	void ConvertPendingPrimitives(ImportContext& context)
+	bool ConvertPendingPrimitives(ImportContext& context)
 	{
 		const u32 count = static_cast<u32>(context.m_PendingPrimitives.size());
 		std::vector<render::ModelPrimitive> converted(count);
 		std::vector<std::string> warnings(count);
-		std::vector<u8> isConverted(count, 0);
+		core::Array<u8> isConverted(context.m_Allocator);
+		core::Array<u32> finalIndex(context.m_Allocator);
+		const bool hasFlags = core::SetCount(isConverted, count);
+		const bool hasIndices = core::SetCount(finalIndex, count, render::NO_MODEL_INDEX);
+		const bool hasStorage = hasFlags && hasIndices;
+
+		if (!hasStorage)
+		{
+			context.m_Report->m_Error = "out of memory converting glTF primitives";
+
+			return false;
+		}
+
 		const cgltf_data& gltf = *context.m_GLTF;
 		const auto convertRange = [&](u32 begin, u32 end, u32)
 		{
 			for (u32 i = begin; i < end; ++i)
 			{
-				isConverted[i] = ImportPrimitive(gltf, *context.m_PendingPrimitives[i], converted[i], warnings[i])
-					? 1
-					: 0;
+				const bool isPrimitiveConverted =
+					ImportPrimitive(gltf, *context.m_PendingPrimitives[i], converted[i], warnings[i], context.m_Allocator);
+
+				isConverted[i] = isPrimitiveConverted ? 1 : 0;
 			}
 		};
 
 		jobs::ParallelFor(context.m_Jobs, "gltf primitive convert", count, 1, convertRange);
-		std::vector<u32> finalIndex(count, render::NO_MODEL_INDEX);
 
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -1500,6 +1552,8 @@ namespace
 		}
 
 		instances.resize(kept);
+
+		return true;
 	}
 
 	std::string DirectoryOf(const char* path)
@@ -1701,7 +1755,10 @@ namespace
 		DecodeImages(context, data);
 		ImportScene(context, data);
 
-		ConvertPendingPrimitives(context);
+		if (!ConvertPendingPrimitives(context))
+		{
+			return false;
+		}
 
 		if (data.animations_count > 0)
 		{
@@ -1888,7 +1945,7 @@ namespace render
 		const render::GLTFImportOptions& options
 	)
 	{
-		std::vector<u8> bytes;
+		core::Array<u8> bytes(options.m_Allocator);
 
 		bool isRead = false;
 
@@ -1905,7 +1962,7 @@ namespace render
 			return false;
 		}
 
-		const bool ok = ImportGLTFMemory(bytes.data(), bytes.size(), DirectoryOf(path).c_str(), model, report, options);
+		const bool ok = ImportGLTFMemory(bytes.m_Items, bytes.m_Count, DirectoryOf(path).c_str(), model, report, options);
 
 		if (ok)
 		{

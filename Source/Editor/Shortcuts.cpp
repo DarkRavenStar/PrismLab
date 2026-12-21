@@ -304,9 +304,9 @@ namespace editor
 			DrawShortcutTable(rows);
 
 			const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-			const bool isEscapePressed = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+			const bool isClosedByEscape = isFocused && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 
-			if (isFocused && isEscapePressed)
+			if (isClosedByEscape)
 			{
 				isOpen = false;
 			}

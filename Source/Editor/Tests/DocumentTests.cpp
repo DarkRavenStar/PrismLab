@@ -1339,12 +1339,11 @@ TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 	// The new content cannot be written: on Windows after the new backup was, elsewhere before.
 	if (CanBlockSaves())
 	{
-		SetSaveBlocked(std::filesystem::path(path), true);
+		const SaveBlockGuard blocked{ std::filesystem::path(path) };
 		CHECK(!editor::SaveDocumentFile(registry, *document, path.c_str(), &error));
 		CHECK(ReadTextFile(path.c_str()) == saved);
 		CHECK(ReadTextFile(backupPath.c_str()) == backup);
 		CHECK(!std::filesystem::exists(setAsidePath));
-		SetSaveBlocked(std::filesystem::path(path), false);
 	}
 	else
 	{

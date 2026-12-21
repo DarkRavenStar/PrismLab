@@ -482,13 +482,15 @@ namespace render
 	{
 		const bool isSingleSample = want.m_SampleCount == SINGLE_SAMPLE;
 
+		const bool isSampledDepth = IsDepthFormat(want.m_Format) && !isTransient && isSingleSample;
+
 		return
 		{
 			.m_DebugName = debugName,
 			.m_Width = want.m_Width,
 			.m_Height = want.m_Height,
 			.m_Format = want.m_Format,
-			.m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient && isSingleSample,
+			.m_IsSampledDepth = isSampledDepth,
 			.m_IsComputeWritable = want.m_IsComputeWritable && !isTransient && isSingleSample, // declared, not inferred
 			.m_IsTransient = isTransient,
 			.m_SampleCount = want.m_SampleCount,

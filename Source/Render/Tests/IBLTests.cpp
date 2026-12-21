@@ -2,6 +2,7 @@
 // Host-free tests of the image based lighting construction: cube addressing, the SH irradiance of a constant and of a sky
 // environment, the prefiltered specular mips, the BRDF table and the equirectangular conversion.
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -11,7 +12,10 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Arena.h"
+#include "Core/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
+#include "Platform/FileRead.h"
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 
@@ -592,6 +596,55 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 	CHECK(largest > BACKGROUND); // but it is there: the mip is not just the background
 }
 
+TEST_CASE("EnvironmentDecodeBuffersUseThePassedAllocatorAndReleaseReplacedEXR")
+{
+	std::string path;
+	REQUIRE(r::FindStudioEnvironment(path, PRISMLAB_SHADER_SOURCE_DIR));
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+
+	{
+		core::Array<u8> bytes(allocator);
+		REQUIRE(platform::TryReadWholeFile(path.c_str(), bytes));
+		r::ImageDecodeBuffers pixels;
+		u32 width = 0;
+		u32 height = 0;
+		std::vector<f32> expected;
+		REQUIRE(r::DecodeEXRImage(bytes.m_Items, bytes.m_Count, width, height, expected));
+		const u32 expectedWidth = width;
+		const u32 expectedHeight = height;
+		REQUIRE(r::DecodeEXRImage(bytes.m_Items, bytes.m_Count, width, height, pixels, allocator));
+		CHECK((width == expectedWidth && height == expectedHeight));
+		CHECK(pixels.m_Rgba.empty());
+		CHECK(std::equal(pixels.m_Rgb.begin(), pixels.m_Rgb.end(), expected.begin(), expected.end()));
+		CHECK(core::GetAllocationStats(tracker).m_LiveCount == 2); // file bytes and the RGB result
+		REQUIRE(r::DecodeEXRImage(bytes.m_Items, bytes.m_Count, width, height, pixels, allocator));
+		CHECK(core::GetAllocationStats(tracker).m_LiveCount == 2);
+		CHECK_FALSE(r::DecodeEXRImage(nullptr, 0, width, height, pixels, allocator));
+		CHECK((width == 0 && height == 0));
+		CHECK((pixels.m_Rgba.empty() && pixels.m_Rgb.empty()));
+		r::DestroyImageDecodeBuffers(allocator, pixels);
+		r::DestroyImageDecodeBuffers(allocator, pixels);
+		CHECK(core::GetAllocationStats(tracker).m_LiveCount == 1); // only the file bytes remain
+
+		constexpr u32 TOO_SMALL_CAPACITY = 1;
+		u8 storage[TOO_SMALL_CAPACITY] = {};
+		core::Arena arena = core::CreateArenaFromBuffer(storage, sizeof storage);
+		core::AllocationTracker failedTracker{ .m_Parent = core::ArenaAllocator(arena) };
+		const core::Allocator failing = core::TrackingAllocator(failedTracker);
+		CHECK_FALSE(r::DecodeEXRImage(bytes.m_Items, bytes.m_Count, width, height, pixels, failing));
+		CHECK((width == 0 && height == 0));
+		CHECK((pixels.m_Rgba.empty() && pixels.m_Rgb.empty()));
+		CHECK(core::GetAllocationStats(failedTracker).m_FailedCount == 1);
+		CHECK(core::GetAllocationStats(failedTracker).m_LiveCount == 0);
+		r::DestroyImageDecodeBuffers(failing, pixels);
+		core::DestroyArena(arena);
+	}
+
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == core::GetAllocationStats(tracker).m_FreeCount);
+}
+
 TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 {
 	std::string path;
@@ -605,7 +658,11 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 
 	constexpr u32 SIZE = 64;
 	r::EnvironmentCube cube;
-	REQUIRE(r::LoadEnvironmentCube(path.c_str(), 0.0f, SIZE, cube));
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	REQUIRE(r::LoadEnvironmentCube(path.c_str(), 0.0f, SIZE, cube, false, allocator));
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount > 0);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
 	CHECK(cube.m_Size == SIZE);
 	REQUIRE(cube.m_Rgba.size() == static_cast<size_t>(r::CUBE_FACE_COUNT) * SIZE * SIZE * 4);
 	f32 brightest = 0.0f;
@@ -669,7 +726,9 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	// A turned environment is another picture of the same light: other texels, the same total (the L0 coefficient is the mean
 	// radiance over the sphere, weighted by solid angle, which a plain sum over cube texels is not).
 	r::EnvironmentCube turned;
-	REQUIRE(r::LoadEnvironmentCube(path.c_str(), 1.5f, SIZE, turned));
+	REQUIRE(r::LoadEnvironmentCube(path.c_str(), 1.5f, SIZE, turned, false, allocator));
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == core::GetAllocationStats(tracker).m_FreeCount);
 	CHECK(turned.m_Rgba != cube.m_Rgba);
 	r::BakedIBL turnedIBL;
 	r::BuildIBL(turned, MakeSmallIBLDesc(), turnedIBL);

@@ -428,6 +428,9 @@ namespace editor
 	// False when a node of `insertion` is of a type the document cannot add.
 	bool CanInsertNodes(const IDocument& document, const NodeInsertion& insertion);
 
+	// Bounding rectangle of a frame wrapping `nodes` in `view` (padded, including header height); false when none are selected.
+	bool ComputeWrapFrameBounds(const ui::GraphView& view, const ui::SelectionBitset& nodes, ui::Rect& bounds);
+
 	// The scene of File > New document: a surface linked to the material output (MakeNewMaterialDocument), which can be
 	// saved. The plain-array backend and a build without the material catalogue give the "empty" scene.
 	inline constexpr const char* NEW_DOCUMENT_SCENE = "untitled";

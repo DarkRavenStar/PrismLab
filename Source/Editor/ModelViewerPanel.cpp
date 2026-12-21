@@ -158,9 +158,10 @@ namespace
 		panel.m_IsPictureHeld = ImGui::IsItemActive();
 
 		const bool isHovered = ImGui::IsItemHovered();
-		const bool isDoubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
-		if (isHovered && isDoubleClicked)
+		const bool isResetRequested = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+
+		if (isResetRequested)
 		{
 			panel.m_Orbit = {}; // a double click goes back to the first view
 		}

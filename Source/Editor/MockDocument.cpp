@@ -1003,33 +1003,14 @@ namespace editor
 	void MockDocument::WrapInFrame(const ui::SelectionBitset& nodes, const char* title)
 	{
 		const ui::GraphView view = View();
-		const std::vector<u8> isSocketLinked = ui::FindLinkedSockets(view);
-		bool hasBounds = false;
 		ui::Rect bounds{};
 
-		for (u32 i = 0; i < m_Rows.m_Nodes.size() && i < nodes.Size(); ++i)
-		{
-			if (!nodes[i])
-			{
-				continue;
-			}
-
-			const ui::NodeRow& node = m_Rows.m_Nodes[i];
-			const f32 w = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
-			const f32 h = ui::NodeCardHeight(view, node, isSocketLinked);
-			const ui::Rect nodeRect = ui::MakeRect(node.m_Position, { .x = w, .y = h });
-			bounds = hasBounds ? ui::RectUnion(bounds, nodeRect) : nodeRect;
-			hasBounds = true;
-		}
-
-		if (!hasBounds)
+		if (!ComputeWrapFrameBounds(view, nodes, bounds))
 		{
 			return;
 		}
 
 		const EditScope edit(*this, "Frame");
-		bounds = ui::ExpandRect(bounds, FRAME_PADDING);
-		bounds.min.y -= ui::FRAME_HEADER_HEIGHT;
 		AddFrame(title, bounds.min, ui::RectSize(bounds), NextFrameNestingDepth(m_Rows.m_Frames.size()));
 	}
 } // namespace editor

@@ -7,6 +7,7 @@
 #include <functional>
 #include <iterator>
 
+#include "Editor/DocumentEditConstants.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "UI/Canvas.h"
@@ -644,5 +645,37 @@ namespace editor
 		}
 
 		return reconnections;
+	}
+
+	bool ComputeWrapFrameBounds(const ui::GraphView& view, const ui::SelectionBitset& nodes, ui::Rect& bounds)
+	{
+		const std::vector<u8> isSocketLinked = ui::FindLinkedSockets(view);
+		const u32 nodeCount = std::min(static_cast<u32>(view.m_Nodes.size()), nodes.Size());
+		bool hasBounds = false;
+
+		for (u32 i = 0; i < nodeCount; ++i)
+		{
+			if (!nodes[i])
+			{
+				continue;
+			}
+
+			const ui::NodeRow& node = view.m_Nodes[i];
+			const f32 width = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
+			const f32 height = ui::NodeCardHeight(view, node, isSocketLinked);
+			const ui::Rect nodeRect = ui::MakeRect(node.m_Position, { .x = width, .y = height });
+			bounds = hasBounds ? ui::RectUnion(bounds, nodeRect) : nodeRect;
+			hasBounds = true;
+		}
+
+		if (!hasBounds)
+		{
+			return false;
+		}
+
+		bounds = ui::ExpandRect(bounds, FRAME_PADDING);
+		bounds.min.y -= ui::FRAME_HEADER_HEIGHT;
+
+		return true;
 	}
 } // namespace editor

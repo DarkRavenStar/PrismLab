@@ -94,6 +94,7 @@ skip_folders = ["ThirdParty", "thirdparty", "build", "node_modules", "Golden", "
 #   description  what the rule protects
 #   dirs         folders to scan;  suffixes: file suffixes to scan
 #   pattern      ECMAScript (std::regex) regular expression, searched in the code with comments and string/char literals blanked
+#   scanner      exact C++ scanner, instead of pattern: compound_condition or compound_return (directives also blanked)
 #   message      printed after "path:line:" for each match
 #   max_uses     optional: matches allowed in total (a shrinking cap for existing debt); default 0
 #   exempt_parts optional: path segments to skip (for example "Tests")
@@ -139,7 +140,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "build", "Golden", "Malformed"]
 max_uses = 0
 
 # Rules every new line must meet; existing debt is a shrinking cap in max_uses.
-# They are regex rules, so no engine code changed; a rule needing more than a regex belongs in Tools/Lint/Src/CppRules.cpp with a test.
+# Scanner-backed tables share the regex rules' selection, exemptions, report and shrinking max_uses caps.
 
 [[regex_rules]]
 id = "compound_condition"
@@ -149,7 +150,7 @@ suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
 # Plain operands (variables, members, comparisons, !x) may be joined freely. A call (IsReady(x), list.size() > 0) or a transformation inside a joined condition is the case.
 # The condition may span lines; sizeof, alignof, decltype, casts and CORE_/MARK_ macros are not calls here.
-pattern = '\b(?:if|while)\s*\((?=[^;{}]*(?:&&|\|\|))[^;{}]*?\b(?!(?:sizeof|alignof|decltype|static_cast|reinterpret_cast|const_cast|defined|if|while)\b)[A-Za-z_]\w*(?:(?:::|\.|->)\w+)*\s*\('
+scanner = "compound_condition"
 message = "joined condition (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
 max_uses = 0
 
@@ -162,7 +163,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
 # The same call test as compound_condition, for `return a() && b;` (if, while and return). A return of plain operands
 # is not flagged. Any call in the returned expression counts when the expression holds && or || anywhere, also when the operator
 # sits inside the call's arguments (`return Foo(a && b);`) or in a conditional (`return a && b ? Foo() : x;`). The expression may span lines.
-pattern = '\breturn\b(?=[^;{}]*(?:&&|\|\|))[^;{}]*?\b(?!(?:sizeof|alignof|decltype|static_cast|reinterpret_cast|const_cast|defined)\b)[A-Za-z_]\w*(?:(?:::|\.|->)\w+)*\s*\('
+scanner = "compound_return"
 message = "return that joins operands (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
 max_uses = 0
 
@@ -175,7 +176,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 508
+max_uses = 506
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"
@@ -199,7 +200,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
 code_only = false
-max_uses = 1114
+max_uses = 1113
 
 [[regex_rules]]
 id = "no_void_cast_unused"
@@ -237,7 +238,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
 # Empty braces `{}` and typed temporaries `Vec3{ ... }` are not matched; the list is closed on the same line, so a multi-line list passes.
 pattern = '\b[A-Za-z_]\w*\s*\((?:[^;{}\n]*,)?\s*\{[^{}\n]*[^{}\s][^{}\n]*\}'
 message = "braced list as a call argument on one line: assign it to a named local first, or put { and } on their own lines"
-max_uses = 181
+max_uses = 180
 
 # 2026-12-20: every file in Source, Tests and Tools starts with its own path from the repository root, as `// <path>`
 # (`# <path>` in Python, TOML, CMake and CMakeLists.txt; after a `#!` line when there is one). A reader of a diff, a log or a pasted snippet

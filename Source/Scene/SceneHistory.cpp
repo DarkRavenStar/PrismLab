@@ -170,10 +170,14 @@ namespace
 			case scene::SceneChangeOp::COUNT: return false;
 		}
 
-		const bool isOldSizeValid = undo::OldBytes(history, change).size() == expectedSize;
+		if (undo::OldBytes(history, change).size() != expectedSize)
+		{
+			return false;
+		}
+
 		const bool isNewSizeValid = undo::NewBytes(history, change).size() == expectedSize;
 
-		return isOldSizeValid && isNewSizeValid;
+		return isNewSizeValid;
 	}
 } // namespace
 

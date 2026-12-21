@@ -151,7 +151,7 @@ The levels exist because a parent row is always before its child rows; the alter
 
 ### Transform propagation
 
-`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L906-L941)):
+`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L907-L942)):
 
 1. Flush the structure.
    If no row is dirty, clear last frame's `m_WorldChanged` flags if any are set, and return: an idle scene costs nothing.

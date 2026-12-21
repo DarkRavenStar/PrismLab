@@ -1886,3 +1886,199 @@ TEST_CASE("a regex rule with an empty first_line, or with both a pattern and a f
 	CHECK_FALSE(RunTree(tree, both, {}, report, error));
 	CHECK(Has(error, "needs exactly one non-empty pattern or first_line"));
 }
+
+TEST_CASE("compound conditions use the balanced condition only and recognize call syntax")
+{
+	const std::pair<std::string_view, std::size_t> cases[] =
+	{
+		{ "if (ready) log(a || b);", 0 },
+		{ "if (ready && check<int>()) {}", 1 },
+		{ "if (ready && (*fn)()) {}", 1 },
+		{ "while (ready || check()) tick();", 1 },
+		{ "do {} while (ready && check());", 1 },
+		{ "if constexpr (ready && check<T>()) {}", 1 },
+		{ "if (ready && ns::check<A<B>>()) {}", 1 },
+		{ "if (check<T&&>()) {}", 0 },
+		{ "if (ready && check<T&&>()) {}", 1 },
+		{ "if (check<(a && b)>()) {}", 1 },
+		{ "if (ready && obj.template check<T>()) {}", 1 },
+		{ "if (ready && table[index]()) {}", 1 },
+		{ "if (ready && (obj.*method)()) {}", 1 },
+		{ "if (ready && make()()) {}", 1 },
+		{ "if (ready && [] { return true; }()) {}", 1 },
+		{ "if (ready && []() { return true; }()) {}", 1 },
+		{ "if (ready && []() { return true; }) {}", 0 },
+		{ "if (ready && check<decltype([] {})>()) {}", 1 },
+		{ "if (ready && check(Value{1, 2})) {}", 1 },
+		{ "if (check(a || b)) {}", 1 },
+		{ "if (a || b ? check() : c) {}", 1 },
+		{ "if ((a || b) && !c.member) log();", 0 },
+		{ "if (a && (b > c)) {}", 0 },
+		{ "if (a && b) check(); else log(c || d);", 0 },
+		{ "if (check()) log(a || b);", 0 },
+		{ "if (ready) if (check()) log(a || b);", 0 },
+		{ "if (ready && check()) if (other || check()) {}", 2 },
+		{ "if (auto x = check(a || b); ready) {}", 0 },
+		{ "if (auto x = check(); ready && x) {}", 0 },
+		{ "if (auto x = value; ready && check(x)) {}", 1 },
+		{ "if (a && sizeof(b)) {}", 0 },
+		{ "if (a && alignof(T)) {}", 0 },
+		{ "if (a && decltype(b)(x)) {}", 0 },
+		{ "if (a && static_cast<bool>(b)) {}", 0 },
+		{ "if (a && reinterpret_cast<T*>(b)) {}", 0 },
+		{ "if (a && const_cast<T*>(b)) {}", 0 },
+		{ "if (a && dynamic_cast<T*>(b)) {}", 0 },
+		{ "if (a && (bool)(b)) {}", 0 },
+		{ "if (a && CORE_READY(b) && MARK_READY(c)) {}", 0 },
+		{ "if (a && CORE_READY(check())) {}", 1 },
+		{ "if (a && static_cast<bool>(check())) {}", 1 },
+		{ "if (a /* check() || */ && b) {}", 0 },
+		{ "if (a // check() ||\n && b) {}", 0 },
+		{ "if (a && check /* comment */ <int> /* comment */ ()) {}", 1 },
+		{ "if (ready\r\n &&\r\n check()) {}", 1 },
+		{ "const char* s = \"if (a && check())\";", 0 },
+		{ "auto s = R\"tag(if (a && check()))tag\";", 0 },
+		{ "if (a && '\\'' == c) {}", 0 },
+		{ "#define BAD if (a && check())\n", 0 },
+		{ "#define BAD \\\n if (a && check())\n", 0 },
+		{ "#if ENABLED\nif (a && check()) {}\n#else\nif (b || check()) {}\n#endif", 2 },
+	};
+
+	for (const auto& [code, expected] : cases)
+	{
+		CAPTURE(code);
+		const auto found = prismlint::FindCompoundExpressions(Prepare(code));
+		CHECK(found.m_Conditions.size() == expected);
+	}
+}
+
+TEST_CASE("compound returns end at their own statement and include nested argument joins")
+{
+	const std::pair<std::string_view, std::size_t> cases[] =
+	{
+		{ "return a() && b;", 1 },
+		{ "return any(v, [](int x) { return x > 0 && x < 9; });", 0 },
+		{ "return ready && any(v, [](int x) { return x > 0; });", 1 },
+		{ "return ready && check<int>();", 1 },
+		{ "return check<T&&>();", 0 },
+		{ "return ready && (*fn)();", 1 },
+		{ "return Foo(a && b);", 1 },
+		{ "return a && b ? Foo() : x;", 1 },
+		{ "return Foo{a && check()};", 1 },
+		{ "return a && Foo(Value{1, 2});", 1 },
+		{ "return a\n ||\n Foo();", 1 },
+		{ "return a && b; Foo();", 0 },
+		{ "return Foo(); log(a || b);", 0 },
+		{ "return a; if (b && Foo()) {}", 0 },
+		{ "return a && sizeof(b);", 0 },
+		{ "return a && static_cast<bool>(b);", 0 },
+		{ "return CORE_OK(a && b);", 0 },
+		{ "return a && MARK_OK(b);", 0 },
+		{ "return \"Foo() && b\";", 0 },
+		{ "return R\"(Foo() && b)\";", 0 },
+		{ "return a /* && Foo() */;", 0 },
+		{ "#define BAD return a && Foo();\n", 0 },
+		{ "return a && [] { int x = 1; return check(); }();", 1 },
+		{ "return a && []() { return true; };", 0 },
+		{ "return [] { return a && Foo(); };", 1 }, // the inner return only: a lambda body is not the outer value
+	};
+
+	for (const auto& [code, expected] : cases)
+	{
+		CAPTURE(code);
+		const auto found = prismlint::FindCompoundExpressions(Prepare(code));
+		CHECK(found.m_Returns.size() == expected);
+	}
+}
+
+TEST_CASE("compound expression lines retain their keyword offsets")
+{
+	const auto found =
+		prismlint::FindCompoundExpressions(Prepare("// heading\r\nif (a\r\n && check()) {}\r\nreturn a\r\n || check();\r\n"));
+
+	CHECK(found.m_Conditions == std::vector<u32>{ 2 });
+	CHECK(found.m_Returns == std::vector<u32>{ 4 });
+}
+
+TEST_CASE("compound scanners use policy selection, exemptions and shrinking caps")
+{
+	TempTree tree;
+	tree.Write("Source/A.cpp", "if (ready && check<int>()) {}\nreturn a && (*fn)();\n");
+	tree.Write("Source/Tests/Skip.cpp", "if (a && check()) {}\nreturn a && check();\n");
+	tree.Write("Source/Skip.txt", "if (a && check()) {}\nreturn a && check();\n");
+	const std::string condition =
+		"[[regex_rules]]\nid = 'compound_condition'\nscanner = 'compound_condition'\n"
+		"dirs = ['Source']\nsuffixes = ['.cpp']\nexempt_parts = ['Tests']\nmessage = 'name the call'\n";
+	const std::string returns =
+		"[[regex_rules]]\nid = 'compound_return'\nscanner = 'compound_return'\n"
+		"dirs = ['Source']\nsuffixes = ['.cpp']\nexempt_parts = ['Tests']\nmessage = 'name the return call'\n";
+	prismlint::RunReport report;
+	std::string error;
+	REQUIRE(RunTree(tree, condition + returns, {}, report, error));
+	CHECK(report.m_FailedRules == 2);
+	CHECK(Has(report.m_Output, "Source/A.cpp:1: name the call"));
+	CHECK(Has(report.m_Output, "Source/A.cpp:2: name the return call"));
+	CHECK_FALSE(Has(report.m_Output, "Skip"));
+	REQUIRE(RunTree(tree, condition + "max_uses = 1\n" + returns + "max_uses = 2\n", {}, report, error));
+	CHECK(report.m_FailedRules == 0);
+	CHECK(Has(report.m_Output, "compound_return: 1 matches now: lower its max_uses from 2"));
+	REQUIRE(RunTree(tree, condition + returns, { "compound_condition" }, report, error));
+	CHECK(report.m_FailedRules == 1);
+	CHECK_FALSE(Has(report.m_Output, "compound_return"));
+	REQUIRE(RunTree(tree, condition + "enabled = false\n" + returns, {}, report, error));
+	CHECK_FALSE(Has(report.m_Output, "compound_condition"));
+}
+
+TEST_CASE("scanner policy names and exclusive matcher configuration are checked")
+{
+	const std::string rule = "[[regex_rules]]\nid = 'c'\ndirs = ['Source']\nmessage = 'm'\n";
+	CHECK(Problem(rule + "scanner = 'compound_condition'\n").empty());
+	CHECK(Problem(rule + "scanner = 'compound_return'\n").empty());
+	CHECK(Has(Problem(rule + "scanner = 'unknown'\n"), "unknown scanner"));
+	CHECK(Has(Problem(rule + "scanner = ''\n"), "needs exactly one"));
+	CHECK(Has(Problem(rule + "scanner = 'compound_condition'\npattern = 'x'\n"), "needs exactly one"));
+	CHECK(Has(Problem(rule + "scanner = 'compound_condition'\nfirst_line = 'x'\n"), "needs exactly one"));
+}
+
+TEST_CASE("compound scanner findings survive the shared policy cache")
+{
+	TempTree tree;
+	fs::create_directories(tree.m_Root / "Tools/bin");
+	tree.Write("Source/A.cpp", "if (ready && check<int>()) {}\nreturn a && (*fn)();\n");
+	const std::string rules =
+		"[[regex_rules]]\nid = 'compound_condition'\nscanner = 'compound_condition'\ndirs = ['Source']\nmessage = 'c'\n"
+		"[[regex_rules]]\nid = 'compound_return'\nscanner = 'compound_return'\ndirs = ['Source']\nmessage = 'r'\n";
+	prismlint::RunReport cold;
+	prismlint::RunReport first;
+	prismlint::RunReport warm;
+	std::string error;
+	REQUIRE_MESSAGE(RunCached(tree, rules, false, cold, error), error);
+	REQUIRE_MESSAGE(RunCached(tree, rules, true, first, error), error);
+	REQUIRE_MESSAGE(RunCached(tree, rules, true, warm, error), error);
+	CHECK(cold.m_FailedRules == 2);
+	CHECK(first.m_Output == cold.m_Output);
+	CHECK(warm.m_Output == cold.m_Output);
+	CHECK(warm.m_CacheHits == 1);
+	CHECK(warm.m_CacheMisses == 0);
+}
+
+TEST_CASE("compound scanning handles deep nested ranges without recursion")
+{
+	constexpr std::size_t NESTING_COUNT = 2048;
+	std::string code;
+
+	for (std::size_t i = 0; i < NESTING_COUNT; ++i)
+	{
+		code += "if (a && [] { ";
+	}
+
+	code += "return true;";
+
+	for (std::size_t i = 0; i < NESTING_COUNT; ++i)
+	{
+		code += " }()) {}";
+	}
+
+	const auto found = prismlint::FindCompoundExpressions(Prepare(code));
+	CHECK(found.m_Conditions.size() == NESTING_COUNT);
+}

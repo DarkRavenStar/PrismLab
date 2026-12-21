@@ -5,6 +5,7 @@
 #include "CppRules.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include "CppHeads.h"
@@ -26,6 +27,266 @@ namespace prismlint
 		constexpr std::string_view ALIAS_WORDS[] = { "using", "concept" };
 		constexpr std::string_view NAMESPACE_WORDS[] = { "namespace" };
 		constexpr std::string_view STD_WORDS[] = { "std" };
+
+		constexpr std::string_view NON_CALL_WORDS[] =
+		{
+			"if",
+			"while",
+			"for",
+			"switch",
+			"catch",
+			"return",
+			"constexpr",
+			"sizeof",
+			"alignof",
+			"decltype",
+			"defined",
+			"static_cast",
+			"reinterpret_cast",
+			"const_cast",
+			"dynamic_cast",
+			"noexcept",
+			"requires",
+			"typeid",
+			"bool",
+			"char",
+			"char8_t",
+			"char16_t",
+			"char32_t",
+			"wchar_t",
+			"short",
+			"int",
+			"long",
+			"float",
+			"double",
+			"signed",
+			"unsigned",
+			"void",
+		};
+
+		bool IsConditionCallName(std::string_view word)
+		{
+			const bool isMacro = word.starts_with("CORE_") || word.starts_with("MARK_");
+			const bool isExcluded =
+				std::find(std::begin(NON_CALL_WORDS), std::end(NON_CALL_WORDS), word) != std::end(NON_CALL_WORDS);
+
+			const bool isIdentifier = !word.empty() ? IsIdentifierStart(static_cast<u8>(word.front())) : false;
+
+			return isIdentifier && !isMacro && !isExcluded;
+		}
+
+		struct ConditionToken
+		{
+			std::string_view m_Text;
+			std::size_t m_Offset = 0;
+			std::size_t m_Mate = NPOS;
+			std::size_t m_Separator = NPOS; // last top-level semicolon of an opening delimiter
+			std::string_view m_TemplateName{}; // base name of a balanced <...> ending here
+			std::size_t m_Calls = 0; // inclusive prefix counts
+			std::size_t m_Joins = 0;
+			bool m_IsLambdaBody = false; // an opening brace whose calls and joins belong to the lambda's own statements
+		};
+
+		struct TemplateOpen
+		{
+			std::size_t m_Token;
+			std::size_t m_Depth;
+		};
+
+		bool IsExpressionCall(const std::vector<ConditionToken>& tokens, std::size_t at)
+		{
+			if (at == 0)
+			{
+				return false;
+			}
+
+			const ConditionToken& previous = tokens[at - 1];
+			const std::string_view text = previous.m_Text;
+
+			if (text == ">")
+			{
+				return IsConditionCallName(previous.m_TemplateName);
+			}
+
+			if (text == ")")
+			{
+				// A builtin C-style cast is not a parenthesized callable.
+				const std::size_t open = previous.m_Mate;
+				const bool hasPrefix = open != NPOS && open > 0;
+				const bool isDecltype = hasPrefix ? tokens[open - 1].m_Text == "decltype" : false;
+				const bool isSingleWord = open != NPOS ? open + 2 == at - 1 : false;
+				const bool isTypeWord = isSingleWord ? !IsConditionCallName(tokens[open + 1].m_Text) : false;
+
+				return !isDecltype && !isTypeWord;
+			}
+
+			if (text == "]")
+			{
+				// [](...) declares lambda parameters; array[index](...) invokes a callable element.
+				const std::size_t open = previous.m_Mate;
+				const bool hasBase = open != NPOS && open > 0;
+				const std::string_view base = hasBase ? tokens[open - 1].m_Text : std::string_view{};
+				const bool isName = IsConditionCallName(base);
+
+				return isName || base == ")" || base == "]" || base == ">";
+			}
+
+			const bool isName = IsConditionCallName(text);
+
+			return text == "}" || isName;
+		}
+
+		// A `[` that does not follow something that can be subscripted starts a lambda.
+		bool IsLambdaIntroducer(const std::vector<ConditionToken>& tokens, std::size_t open)
+		{
+			if (open == 0)
+			{
+				return true;
+			}
+
+			const std::string_view before = tokens[open - 1].m_Text;
+			const bool isName = IsConditionCallName(before);
+
+			return !isName && before != ")" && before != "]" && before != ">";
+		}
+
+		// One forward token pass. Delimiter stacks and prefix counts make all later range queries constant time.
+		std::vector<ConditionToken> ConditionTokens(std::string_view code)
+		{
+			std::vector<ConditionToken> tokens;
+			std::vector<std::size_t> delimiters;
+			std::vector<TemplateOpen> angles;
+			std::size_t calls = 0;
+			std::size_t joins = 0;
+			std::size_t lambdaDepth = NPOS; // delimiter depth of a lambda introducer whose body has not opened yet
+
+			for (std::size_t at = 0; at < code.size();)
+			{
+				if (IsSpace(static_cast<u8>(code[at])))
+				{
+					++at;
+					continue;
+				}
+
+				const std::size_t start = at++;
+				const bool isWord = IsWord(static_cast<u8>(code[start]));
+
+				if (isWord)
+				{
+					at = textmatch::WordEnd(code, start);
+				}
+				else
+				{
+					const bool hasNext = at < code.size();
+					const bool isJoin = hasNext ? (code[start] == '&' || code[start] == '|') && code[at] == code[start] : false;
+					at += isJoin ? 1 : 0;
+				}
+
+				const std::size_t index = tokens.size();
+				tokens.push_back({ code.substr(start, at - start), start });
+				ConditionToken& token = tokens.back();
+				const std::string_view text = token.m_Text;
+				const bool isOpen = text == "(" || text == "[" || text == "{";
+				const bool isClose = text == ")" || text == "]" || text == "}";
+				const bool isCall = text == "(" ? IsExpressionCall(tokens, index) : false;
+				const std::size_t next = textmatch::SkipSpaces(code, at);
+				const char after = next < code.size() ? code[next] : '\0';
+				const bool isTypeEnd = after == '>' || after == ',' || after == ')' || after == '.';
+				const bool hasAngles = !angles.empty();
+				// A trailing T&& in template type arguments is a reference, not a logical join.
+				const bool isReference = text == "&&" && hasAngles && isTypeEnd;
+				const bool isJoin = text == "&&" || text == "||";
+				calls += isCall ? 1 : 0;
+				joins += isJoin && !isReference ? 1 : 0;
+				token.m_Calls = calls;
+				token.m_Joins = joins;
+				const bool hasDelimiters = !delimiters.empty();
+
+				if (isOpen)
+				{
+					const bool isLambdaBody = text == "{" && lambdaDepth == delimiters.size();
+
+					if (isLambdaBody)
+					{
+						token.m_IsLambdaBody = true;
+						lambdaDepth = NPOS;
+					}
+
+					delimiters.push_back(index);
+				}
+				else if (isClose && hasDelimiters)
+				{
+					const std::size_t open = delimiters.back();
+					const std::string_view opening = tokens[open].m_Text;
+					const bool isPair =
+						(opening == "(" && text == ")") || (opening == "[" && text == "]") || (opening == "{" && text == "}");
+
+					if (isPair)
+					{
+						token.m_Mate = open;
+						tokens[open].m_Mate = index;
+					}
+
+					delimiters.pop_back();
+
+					if (isPair && tokens[open].m_IsLambdaBody)
+					{
+						// The body is left out of every range around the lambda: its own if and return are checked there.
+						calls = tokens[open].m_Calls;
+						joins = tokens[open].m_Joins;
+						token.m_Calls = calls;
+						token.m_Joins = joins;
+					}
+
+					const bool isLambdaStart = isPair && text == "]" && IsLambdaIntroducer(tokens, open);
+
+					if (isLambdaStart)
+					{
+						lambdaDepth = delimiters.size();
+					}
+				}
+				else if (text == ";" && hasDelimiters)
+				{
+					tokens[delimiters.back()].m_Separator = index;
+				}
+
+				if (text == "<" && index > 0)
+				{
+					const std::string_view before = tokens[index - 1].m_Text;
+					const bool isName = IsIdentifierStart(static_cast<u8>(before.front()));
+
+					if (isName || before == ">")
+					{
+						angles.push_back({ index, delimiters.size() });
+					}
+				}
+				else if (text == ">" && hasAngles)
+				{
+					const TemplateOpen open = angles.back();
+
+					if (open.m_Depth == delimiters.size())
+					{
+						token.m_TemplateName = tokens[open.m_Token - 1].m_Text;
+						angles.pop_back();
+					}
+				}
+
+				while (!angles.empty())
+				{
+					const bool isOutside = angles.back().m_Depth > delimiters.size();
+					const bool isBoundary = text == ";" && angles.back().m_Depth == delimiters.size();
+
+					if (!isOutside && !isBoundary)
+					{
+						break;
+					}
+
+					angles.pop_back();
+				}
+			}
+
+			return tokens;
+		}
 
 		// Walks the braces of a namespace / type / extern block: functions are recorded, scopes walked into (scan of scan_cpp).
 		class FunctionScanner
@@ -760,6 +1021,73 @@ namespace prismlint
 			return found;
 		}
 	} // namespace
+
+	CompoundExpressions FindCompoundExpressions(const SourceFile& file)
+	{
+		const std::vector<ConditionToken> tokens = ConditionTokens(file.m_Stripped);
+		const std::size_t count = tokens.size();
+		std::vector<std::size_t> statementEnds(count + 1, count);
+
+		// The next semicolon at this delimiter level. Nested lambdas and braced initializers are skipped as units.
+		for (std::size_t i = count; i > 0;)
+		{
+			--i;
+			const ConditionToken& token = tokens[i];
+			const bool isEnd = token.m_Text == ";" || token.m_Text == "}";
+			const bool isOpening = token.m_Mate != NPOS && token.m_Mate > i;
+			statementEnds[i] = isEnd ? i : statementEnds[isOpening ? token.m_Mate + 1 : i + 1];
+		}
+
+		CompoundExpressions found;
+
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			const std::string_view word = tokens[i].m_Text;
+			const bool isCondition = word == "if" || word == "while";
+			const bool isReturn = word == "return";
+
+			if (!isCondition && !isReturn)
+			{
+				continue;
+			}
+
+			std::size_t start = i;
+			std::size_t end = statementEnds[i + 1];
+
+			if (isCondition)
+			{
+				std::size_t open = i + 1;
+
+				if (open < count && tokens[open].m_Text == "constexpr")
+				{
+					++open;
+				}
+
+				const bool hasOpen = open < count ? tokens[open].m_Text == "(" : false;
+				const bool hasClose = hasOpen ? tokens[open].m_Mate != NPOS : false;
+
+				if (!hasClose)
+				{
+					continue;
+				}
+
+				start = tokens[open].m_Separator == NPOS ? open : tokens[open].m_Separator;
+				end = tokens[open].m_Mate;
+			}
+
+			const bool hasEnd = end < count;
+			const bool hasCalls = hasEnd ? tokens[end].m_Calls > tokens[start].m_Calls : false;
+			const bool hasJoins = hasEnd ? tokens[end].m_Joins > tokens[start].m_Joins : false;
+
+			if (hasCalls && hasJoins)
+			{
+				std::vector<u32>& lines = isReturn ? found.m_Returns : found.m_Conditions;
+				lines.push_back(file.LineOf(tokens[i].m_Offset));
+			}
+		}
+
+		return found;
+	}
 
 	void ScanFunctions(
 		const SourceFile& file,
