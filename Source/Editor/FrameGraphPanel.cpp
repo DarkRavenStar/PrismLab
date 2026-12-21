@@ -9,6 +9,8 @@
 
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "Editor/DocumentEditConstants.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
@@ -22,6 +24,7 @@ namespace
 	constexpr u32 PASSES_PER_ROW = 3;  // longer plans wrap onto a second row
 	constexpr f32 TABLE_MIN_HEIGHT = 120.0f;
 	constexpr f32 LIFETIME_BAR_WIDTH = 150.0f;
+	constexpr const char* RESOURCE_TABLE = "##fg_resources"; // the ImGui ID of the texture table
 	constexpr u32 NO_TEXTURE = ~0u; // a socket name that no texture of the plan has (a buffer)
 
 	// The lifetime bar width at the UI scale (UI/Theme.h).
@@ -787,12 +790,16 @@ namespace editor
 
 	static void DrawFrameGraphResourceTable(const FrameGraphPanel& panel)
 	{
+		// Proportional column widths come from what ImGui measured in the frame before. On the frame it makes a table every
+		// measured width is 0 and the weights come out as 0 / 0, so that one frame gets equal widths.
+		const bool isNewTable = ImGui::TableFindByID(ImGui::GetID(RESOURCE_TABLE)) == nullptr;
+		const ImGuiTableFlags sizing = isNewTable ? ImGuiTableFlags_SizingStretchSame : ImGuiTableFlags_SizingStretchProp;
+
 		if (ImGui::BeginTable
 			(
-				"##fg_resources",
+				RESOURCE_TABLE,
 				7,
-				ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp |
-					ImGuiTableFlags_BordersInnerV
+				ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | sizing
 			))
 		{
 			ImGui::TableSetupColumn("Texture");

@@ -821,3 +821,49 @@ TEST_CASE("OutlinerDrawsOnlyTheNodeOfADragThatCarriesExactlyOneNodeHandle")
 	// Another drag's payload, even one that happens to be handle sized, is not a node drag.
 	CHECK_FALSE(IsFarNodeDrawnWhileDragging("FILE_PATH", HANDLE_SIZE));
 }
+
+// An installed app starts in a folder it cannot write. Here the working directory has a folder where the default scene
+// file would go, so a save that used it would fail on every platform.
+TEST_CASE("OutlinerSavesAndLoadsItsDefaultPathInTheSceneFolder")
+{
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+
+	const std::filesystem::path before = std::filesystem::current_path();
+	const std::filesystem::path root = std::filesystem::absolute("outliner_scene_folder_tests");
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "start" / "scene.json");
+	std::filesystem::create_directories(root / "preferences");
+	std::filesystem::current_path(root / "start");
+
+	{
+		editor::OutlinerPanel panel;
+		editor::BindOutliner(panel, { .m_Registry = &registry });
+		CHECK(editor::OutlinerSceneFile(panel) == "scene.json");
+		CHECK(!editor::OutlinerSave(panel)); // without a scene folder the path is the working directory's
+
+		const std::u8string folder = (root / "preferences" / "").u8string();
+		panel.m_SceneFolder.assign(reinterpret_cast<const char*>(folder.data()), folder.size());
+		editor::OutlinerAddNode(panel, {}, "kept");
+		CHECK(!editor::OutlinerWouldReplaceForeignFile(panel));
+		CHECK(editor::OutlinerSave(panel));
+		CHECK(std::filesystem::is_regular_file(root / "preferences" / "scene.json"));
+		CHECK(panel.m_Status.find("preferences") != std::string::npos);
+		editor::OutlinerAddNode(panel, {}, "unsaved");
+		CHECK(editor::OutlinerLoad(panel));
+		CHECK(scene::NodeCount(panel.m_Scene) == 1);
+
+		// an absolute path and a content:// URI are not moved into the folder
+		const std::u8string absolute = (root / "elsewhere.json").u8string();
+		std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", reinterpret_cast<const char*>(absolute.c_str()));
+		CHECK(editor::OutlinerSceneFile(panel) == panel.m_ScenePath);
+		std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", "content://provider/scene.json");
+		CHECK(editor::OutlinerSceneFile(panel) == panel.m_ScenePath);
+	}
+
+	std::filesystem::current_path(before);
+	std::filesystem::remove_all(root);
+}

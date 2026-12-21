@@ -2477,7 +2477,7 @@ namespace
 	}
 
 	static void DrawPlaceholderSphere(
-		const editor::ViewportSlot& slot,
+		const char* footer,
 		ImDrawList* drawList,
 		const ImVec2& origin,
 		const ImVec2& available,
@@ -2507,7 +2507,7 @@ namespace
 		(
 			ImVec2(origin.x + 12.0f, origin.y + available.y - 24.0f),
 			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
-			editor::MaterialPlaceholderFooter(slot.m_MaterialProgramState)
+			footer
 		);
 	}
 
@@ -2604,10 +2604,23 @@ namespace
 		{
 			ui::ColorRGBA baseColor = {};
 			title = ChoosePlaceholderBaseColor(workspace, slot, baseColor);
-			DrawPlaceholderSphere(slot, drawList, origin, available, baseColor);
+			const char* footer =
+				editor::MaterialPlaceholderFooter(workspace.m_Document->Material(), slot.m_MaterialProgramState);
+
+			DrawPlaceholderSphere(footer, drawList, origin, available, baseColor);
 		}
 
-		drawList->AddText(ImVec2(origin.x + 12.0f, origin.y + 10.0f), ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), title);
+		// wraps: the hint for an empty graph is longer than a narrow Viewport
+		drawList->AddText
+		(
+			ImGui::GetFont(),
+			ImGui::GetFontSize(),
+			ImVec2(origin.x + 12.0f, origin.y + 10.0f),
+			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
+			title,
+			nullptr,
+			std::max(available.x - 24.0f, 1.0f)
+		);
 
 		DrawViewportOverlayText(slot, drawList, origin);
 
@@ -3428,7 +3441,7 @@ namespace
 
 		PlaceSearchWindow(workspace, mouse);
 
-		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(SEARCH_WIDTH), 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(std::min(ui::Scaled(SEARCH_WIDTH), ImGui::GetMainViewport()->WorkSize.x), 0.0f));
 		PushScaledWindowPadding(8.0f, 8.0f);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
@@ -3479,6 +3492,45 @@ namespace
 	constexpr f32 PREFERENCES_WIDTH = 420.0f; // pixels at UI scale 1
 	constexpr f32 PREFERENCES_SLIDER_WIDTH = 220.0f;
 	constexpr i32 AUTOSAVE_STEP_SECONDS = 10;
+	// between a command's group and its own name: "View: Performance"
+	constexpr const char* COMMAND_GROUP_SEPARATOR = ": ";
+	constexpr const char* AUTOSAVE_LABEL = "Autosave (seconds, 0 = off)";
+
+	// `width` pixels, or less on a display that is too narrow for it (a phone at a large UI scale).
+	static f32 WidthInWorkArea(f32 width)
+	{
+		return std::min(width, ImGui::GetMainViewport()->WorkSize.x);
+	}
+
+	// Moves the current window back inside the display's usable area. Call right after Begin.
+	static void KeepWindowInWorkArea()
+	{
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 size = ImGui::GetWindowSize();
+		const ImVec2 position = ImGui::GetWindowPos();
+		const f32 lastX = viewport->WorkPos.x + std::max(viewport->WorkSize.x - size.x, 0.0f);
+		const f32 lastY = viewport->WorkPos.y + std::max(viewport->WorkSize.y - size.y, 0.0f);
+		const ImVec2 inside
+		(
+			std::clamp(position.x, viewport->WorkPos.x, lastX),
+			std::clamp(position.y, viewport->WorkPos.y, lastY)
+		);
+
+		const bool isOutside = inside.x != position.x || inside.y != position.y;
+
+		if (isOutside)
+		{
+			ImGui::SetWindowPos(inside);
+		}
+	}
+
+	// Width of a Preferences control that leaves `trailingWidth` pixels of its row for what follows it.
+	static f32 PreferencesItemWidth(f32 trailingWidth)
+	{
+		const f32 room = ImGui::GetContentRegionAvail().x - trailingWidth;
+
+		return std::max(std::min(ui::Scaled(PREFERENCES_SLIDER_WIDTH), room), 1.0f);
+	}
 
 	// Edit > Preferences: the settings that are saved in the settings file and act at once.
 	void DrawPreferencesWindow(editor::Workspace& workspace)
@@ -3488,15 +3540,18 @@ namespace
 			return;
 		}
 
-		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(PREFERENCES_WIDTH), 0.0f), ImGuiCond_FirstUseEver);
+		// every frame, so that a new UI scale or a turned display resizes it; what does not fit scrolls
+		ImGui::SetNextWindowSize(ImVec2(WidthInWorkArea(ui::Scaled(PREFERENCES_WIDTH)), 0.0f), ImGuiCond_Always);
+		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImGui::GetMainViewport()->WorkSize);
 
-		if (!ImGui::Begin("Preferences", &workspace.m_IsPreferencesOpen))
+		if (!ImGui::Begin("Preferences", &workspace.m_IsPreferencesOpen, ImGuiWindowFlags_NoResize))
 		{
 			ImGui::End();
 
 			return;
 		}
 
+		KeepWindowInWorkArea();
 		ImGui::Checkbox("Idle power-save (15 FPS when idle)", &workspace.m_IsIdlePowerSaveEnabled);
 
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Checkbox/Idle power-save (15 FPS when idle)");
@@ -3518,7 +3573,9 @@ namespace
 			draft = CurrentUIScale(workspace);
 		}
 
-		ImGui::SetNextItemWidth(ui::Scaled(PREFERENCES_SLIDER_WIDTH));
+		const ImGuiStyle& style = ImGui::GetStyle();
+		const f32 resetWidth = ImGui::CalcTextSize("Reset").x + style.FramePadding.x * 2.0f + style.ItemSpacing.x;
+		ImGui::SetNextItemWidth(PreferencesItemWidth(resetWidth));
 		ImGui::SliderFloat("##ui_scale", &draft, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE, "UI scale %.2f");
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/SliderFloat/##ui_scale");
 
@@ -3540,11 +3597,11 @@ namespace
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset");
 		ui::ItemTooltip("Set the UI scale back to 1.0.");
 		i32 seconds = static_cast<i32>(workspace.m_AutosaveIntervalSeconds);
-		ImGui::SetNextItemWidth(ui::Scaled(PREFERENCES_SLIDER_WIDTH));
+		ImGui::SetNextItemWidth(PreferencesItemWidth(ImGui::CalcTextSize(AUTOSAVE_LABEL).x + style.ItemInnerSpacing.x));
 
 		if (ImGui::InputInt
 			(
-				"Autosave (seconds, 0 = off)",
+				AUTOSAVE_LABEL,
 				&seconds,
 				AUTOSAVE_STEP_SECONDS,
 				AUTOSAVE_STEP_SECONDS * 6,
@@ -3590,7 +3647,7 @@ namespace
 			ImVec2(0.5f, 0.0f)
 		);
 
-		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(PALETTE_WIDTH), 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(std::min(ui::Scaled(PALETTE_WIDTH), mainViewport->WorkSize.x), 0.0f));
 		PushScaledWindowPadding(10.0f, 10.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
 		ImGui::PushStyleColor(ImGuiCol_Border, ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)));
@@ -3605,6 +3662,14 @@ namespace
 				hits.push_back(i);
 			}
 		}
+
+		// a command named exactly as typed runs on Enter, ahead of a longer one that only holds the words
+		const auto isWholeName = [&workspace](u32 index)
+		{
+			return editor::IsWholeCommandName(COMMANDS[index].m_Name, workspace.m_PaletteQuery);
+		};
+
+		std::stable_partition(hits.begin(), hits.end(), isWholeName);
 
 		workspace.m_PaletteIndex =
 			hits.empty()
@@ -4445,7 +4510,8 @@ namespace
 
 		ImGui::SetNextWindowPos(TourWindowCorner(workspace), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
 
-		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(TOUR_WINDOW_WIDTH), 0.0f), ImGuiCond_Always);
+		const f32 tourRoom = ImGui::GetMainViewport()->WorkSize.x - ui::Scaled(TOUR_WINDOW_MARGIN);
+		ImGui::SetNextWindowSize(ImVec2(std::min(ui::Scaled(TOUR_WINDOW_WIDTH), tourRoom), 0.0f), ImGuiCond_Always);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
 			ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize;
 		bool isOpen = true;
@@ -4576,7 +4642,7 @@ namespace
 			editor::OutlinerWouldReplaceForeignFile(outliner)
 				? "Save replaces the file %s, which the Outliner did not load or write."
 				: "Save writes the scene to %s",
-			outliner.m_ScenePath
+			editor::OutlinerSceneFile(outliner).c_str()
 		);
 
 		if (outliner.m_Status.starts_with("save: "))
@@ -4912,6 +4978,27 @@ namespace editor
 		return true;
 	}
 
+	bool IsWholeCommandName(const char* name, const char* query)
+	{
+		const char* separator = std::strstr(name, COMMAND_GROUP_SEPARATOR);
+		const char* shortName = separator != nullptr ? separator + std::strlen(COMMAND_GROUP_SEPARATOR) : name;
+		const std::size_t length = std::strlen(query);
+		const bool hasNameLength = std::strlen(name) == length;
+		const bool hasShortNameLength = std::strlen(shortName) == length;
+
+		if (hasNameLength)
+		{
+			return ContainsIgnoreCase(name, query);
+		}
+
+		if (hasShortNameLength)
+		{
+			return ContainsIgnoreCase(shortName, query);
+		}
+
+		return false;
+	}
+
 	bool StartTourFromPath(editor::Workspace& workspace, const char* path)
 	{
 		if (workspace.m_Engine.m_Registry == nullptr)
@@ -5207,9 +5294,36 @@ namespace editor
 		document.MoveSelection(events.m_MovedNodes, events.m_MovedFrames, events.m_MoveDelta);
 	}
 
+	bool IsTourDriving(const editor::Workspace& workspace)
+	{
+		const editor::TourStatus status = workspace.m_Tour.m_Status;
+
+		if (!workspace.m_Options.m_IsTourAutoPlayed)
+		{
+			return false;
+		}
+
+		if (status == editor::TourStatus::RUNNING)
+		{
+			return true;
+		}
+
+		// the last step is applied before its pointer command has played
+		const bool isPointerIdle = editor::IsTourPointerIdle(workspace.m_TourPointer, workspace.m_Tour);
+
+		return status == editor::TourStatus::FINISHED && !isPointerIdle;
+	}
+
+	bool IsUnattendedRun(const editor::Workspace& workspace)
+	{
+		const bool isDriving = IsTourDriving(workspace);
+
+		return workspace.m_Options.m_IsScripted || isDriving;
+	}
+
 	bool RequestDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
 	{
-		bool shouldDiscardAtOnce = workspace.m_Options.m_IsScripted;
+		bool shouldDiscardAtOnce = editor::IsUnattendedRun(workspace);
 
 		if (!shouldDiscardAtOnce)
 		{
@@ -5317,7 +5431,9 @@ namespace editor
 
 		const bool isModified = workspace.m_Document->IsModified();
 
-		if (workspace.m_Options.m_IsScripted || !isModified || isAllowedState)
+		const bool isUnattended = editor::IsUnattendedRun(workspace);
+
+		if (isUnattended || !isModified || isAllowedState)
 		{
 			return true;
 		}

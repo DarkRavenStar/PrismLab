@@ -39,7 +39,15 @@ namespace
 #endif
 	}
 
-	void CrashWithBadPointer()
+	// The null store below is the crash under test. Under UBSan the sanitizer aborts on it before the SIGSEGV the crash handler
+	// must report, so the check for it is switched off for this one function.
+#if defined(__clang__) || defined(__GNUC__)
+#define CRASH_CHILD_NO_UBSAN __attribute__((no_sanitize("undefined")))
+#else
+#define CRASH_CHILD_NO_UBSAN
+#endif
+
+	CRASH_CHILD_NO_UBSAN void CrashWithBadPointer()
 	{
 		int* volatile target = nullptr; // volatile so the compiler cannot prove the write away
 		*target = 1;

@@ -397,9 +397,9 @@ It shows the built-in model as `material grid` with one child per sphere.
    Dropping a row onto its own subtree shows `reparent: the new parent is inside the node's own subtree` and changes nothing.
 5. Untick the checkbox at the right of a row: the node and its children disappear from the Model Viewer.
 6. Save, then change something, then Load.
-   The toolbar asks first: Cancel keeps the change, Discard and load restores the saved state from the scene file `scene.json`.
+   The toolbar asks first: Cancel keeps the change, Discard and load restores the saved state from the scene file `scene.json`, which is in the folder that holds the settings.
    The path is in the box in the panel, and the line above the tree shows the full path after a save (Save replaces the file without asking).
-   Delete and Add clear the Undo history.
+   Undo reverses Add and Delete too; Load clears the Undo history.
 7. Pick a `.gltf`/`.glb` in the Model Viewer panel: the Outliner shows the file's node hierarchy.
 8. Change something in the Outliner without saving, then pick another model:
    the scene and the picture stay, and the Outliner shows "Discard edits and show the model".
@@ -514,7 +514,7 @@ By hand, with a window (check by eye).
 10. Where the file dialog does not block the window: move a node, choose File > New: Empty and press Save.
     Leave the dialog open, press Discard in the popup, then confirm the dialog with an existing file.
     The file stays as it was, and the Log says that nothing was written.
-11. Start where `scene.json` already exists, press Add in the Outliner and then Save.
+11. Start where that folder already holds a `scene.json`, press Add in the Outliner and then Save.
     The Outliner offers "Replace file" and Cancel, and the file stays as it was until "Replace file" is pressed.
     A second Save writes at once.
 

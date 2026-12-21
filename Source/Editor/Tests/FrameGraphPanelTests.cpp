@@ -3,13 +3,18 @@
 // a reader is fed by the writers of its texture in the latest earlier pass), socket names point at interned text that equal
 // names share, and texture sockets get their texture's shape.
 
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include "doctest/doctest.h"
+#include "imgui.h"
+
+#include "imgui_internal.h"
 
 #include "Editor/FrameGraphPanel.h"
+#include "UI/Theme.h"
 
 namespace
 {
@@ -271,4 +276,44 @@ TEST_CASE("FrameGraphPanelFramesOnlyMergedCompiledPasses")
 			CHECK(node.m_Position.y <= frameBottom + EXTENT_TOLERANCE);
 		}
 	}
+}
+
+// A width that is not a number reaches the window's content size, and truncating it to an integer is undefined. The
+// first frame matters most: ImGui has measured nothing of a table it has just made.
+TEST_CASE("FrameGraphPanelResourceTableHasFiniteWidthsFromItsFirstFrame")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(1600.0f, 900.0f);
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+	ui::Context fonts;
+	ui::SetCurrentContext(&fonts);
+
+	{
+		editor::FrameGraphPanel panel;
+		editor::SetFrameGraph(panel, editor::MakeDemoFrameGraph(), false);
+
+		for (u32 frame = 0; frame < 3; ++frame)
+		{
+			ImGui::NewFrame();
+			ImGui::SetNextWindowSize(ImVec2(900.0f, 600.0f));
+			editor::DrawFrameGraphPanel(panel);
+			ImGui::Render();
+
+			const ImGuiWindow* window = ImGui::FindWindowByName("Frame Graph");
+			REQUIRE(window != nullptr);
+			const ImGuiTable* table = ImGui::TableFindByID(ImHashStr("##fg_resources", 0, window->ID));
+			REQUIRE(table != nullptr);
+			CAPTURE(frame);
+			CHECK(std::isfinite(table->ColumnsAutoFitWidth));
+			CHECK(std::isfinite(window->DC.IdealMaxPos.x));
+		}
+	}
+
+	ui::SetCurrentContext(nullptr);
+	ImGui::DestroyContext(context);
 }

@@ -211,36 +211,36 @@ namespace editor
 
 	struct TourStep
 	{
-		std::string m_Title;
-		std::string m_Text;
+		std::string m_Title{};
+		std::string m_Text{};
 		TourCommand m_Command = TourCommand::NONE;
-		std::string m_NodeType; // ADD_NODE: catalogue name, e.g. "Principled BSDF"
+		std::string m_NodeType{}; // ADD_NODE: catalogue name, e.g. "Principled BSDF"
 		f32 m_Position[2] = { 0.0f, 0.0f }; // ADD_NODE: canvas position; MOVE_NODE: offset
 		i32 m_Node = -1; // tour node number
-		std::string m_Output; // CONNECT: output socket name of m_Node
+		std::string m_Output{}; // CONNECT: output socket name of m_Node
 		i32 m_ToNode = -1; // CONNECT: tour node number of the input side
-		std::string m_Input; // CONNECT, SET_VALUE: input socket name
+		std::string m_Input{}; // CONNECT, SET_VALUE: input socket name
 		TourValueType m_ValueType = TourValueType::FLOAT; // SET_VALUE
 		f32 m_Value = 0.0f; // SET_VALUE of a FLOAT, INT or BOOL
 		f32 m_Vector[3] = { 0.0f, 0.0f, 0.0f }; // SET_VALUE of a VECTOR2, VECTOR3 or COLOR3
 		i32 m_TourStep = -1; // JUMP_TO_STEP: index of the tour step whose result to return to
 		// What the overlay outlines: a TOUR_PANEL_TARGETS name or "node:N" (tour node number); empty = nothing.
-		std::string m_Highlight;
+		std::string m_Highlight{};
 		// A TOUR_PANEL_SETUPS name, applied when the step is shown; empty = none.
-		std::string m_OpenPanel;
+		std::string m_OpenPanel{};
 		// Pointer commands: the widget the pointer goes to, by its name in the widget table ("model_viewer/exposure",
 		// "menu:View", "outliner/row:0") or a generic target ("node:N", "socket:N:name", "value:N:name", "frame:N",
 		// "canvas:centre", "panel:<TOUR_PANEL_TARGETS name>", "window:<window title>", "close:<window title>"). Optional
 		// for TYPE_TEXT and PRESS_KEY.
-		std::string m_Target;
-		std::string m_DragTarget; // DRAG: the widget the drag ends on; empty = m_DragOffset from the start
+		std::string m_Target{};
+		std::string m_DragTarget{}; // DRAG: the widget the drag ends on; empty = m_DragOffset from the start
 		// DRAG without m_DragTarget: how far the pointer moves while the button is held, in pixels at UI scale 1
 		f32 m_DragOffset[2] = { 0.0f, 0.0f };
-		std::string m_TypedText; // TYPE_TEXT: UTF-8 text, one character per few frames
+		std::string m_TypedText{}; // TYPE_TEXT: UTF-8 text, one character per few frames
 		// PRESS_KEY: the key pressed. CLICK, DOUBLE_CLICK, DRAG, WHEEL: a key held down during the action ("Space" for
 		// Space+drag); empty = none.
-		std::string m_Key;
-		std::string m_Modifiers; // held during the action: "Ctrl", "Shift", "Alt" or joined: "Ctrl+Shift"
+		std::string m_Key{};
+		std::string m_Modifiers{}; // held during the action: "Ctrl", "Shift", "Alt" or joined: "Ctrl+Shift"
 		TourMouseButton m_Button = TourMouseButton::LEFT; // CLICK, DOUBLE_CLICK, DRAG
 		u32 m_HoldFrames = 0; // CLICK, PRESS_KEY: frames the button or key stays down; DRAG: held at its end (0 = one frame)
 		f32 m_Wheel[2] = { 0.0f, 0.0f }; // WHEEL: notches across and up (positive is up, like ImGuiIO::AddMouseWheelEvent)
@@ -248,7 +248,7 @@ namespace editor
 		u32 m_Pause = 0;
 		// Pointer commands: a widget that should be on screen after the command; when it is not, a line goes to the Log
 		// and the tour goes on. Empty = no check.
-		std::string m_Expect;
+		std::string m_Expect{};
 	};
 
 	META_STRUCT(tour)

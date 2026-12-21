@@ -113,6 +113,9 @@ namespace editor
 		char m_RenameBuffer[OUTLINER_NAME_CAPACITY] = {};
 		bool m_ShouldFocusRename = false;
 		char m_ScenePath[OUTLINER_PATH_CAPACITY] = "scene.json";
+		// Where a relative m_ScenePath starts, UTF-8 and ending in a separator: the host sets the app's preferences folder,
+		// since an installed app cannot write to the folder it starts in. "" = the working directory.
+		std::string m_SceneFolder;
 		std::string m_Status;
 		// the scene files this panel loaded or saved for the model it shows
 		std::vector<std::string> m_OwnScenePaths;
@@ -187,9 +190,13 @@ namespace editor
 
 	bool OutlinerRedo(OutlinerPanel& panel);
 
-	bool OutlinerSave(OutlinerPanel& panel); // m_ScenePath, through reflection, without asking
+	// The file that Save writes and Load reads: m_ScenePath, a relative one inside m_SceneFolder. An absolute path, a
+	// content:// URI and "" stay as typed.
+	std::string OutlinerSceneFile(const OutlinerPanel& panel);
 
-	// True when a file is at m_ScenePath that this panel neither loaded nor saved: a save would lose its content.
+	bool OutlinerSave(OutlinerPanel& panel); // OutlinerSceneFile, through reflection, without asking
+
+	// True when a file is at OutlinerSceneFile that this panel neither loaded nor saved: a save would lose its content.
 	bool OutlinerWouldReplaceForeignFile(const OutlinerPanel& panel);
 
 	// The Save button: saves at once unless that would replace such a file, else only sets m_IsSaveConfirmPending and

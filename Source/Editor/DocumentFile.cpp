@@ -1372,7 +1372,9 @@ namespace editor
 		const bool hasFolder = !state.m_Folder.empty();
 		const bool canSave = CanSaveDocument(workspace);
 
-		if (workspace.m_Options.m_IsScripted || !hasFolder || !canSave)
+		const bool isUnattended = editor::IsUnattendedRun(workspace);
+
+		if (isUnattended || !hasFolder || !canSave)
 		{
 			return;
 		}
@@ -1451,7 +1453,9 @@ namespace editor
 
 		const bool hasFolder = !state.m_Folder.empty();
 
-		if (workspace.m_Options.m_IsScripted || !hasFolder || workspace.m_Engine.m_Registry == nullptr)
+		const bool isUnattended = editor::IsUnattendedRun(workspace);
+
+		if (isUnattended || !hasFolder || workspace.m_Engine.m_Registry == nullptr)
 		{
 			return;
 		}

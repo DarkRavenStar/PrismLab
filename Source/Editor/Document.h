@@ -118,8 +118,20 @@ namespace editor
 		return MaterialPreviewTitle(result);
 	}
 
-	inline const char* MaterialPlaceholderFooter(render::MaterialProgramState state)
+	// `material` is null for a document without a material, which has no material preview on any GPU. Empty when no
+	// compile ever succeeded: there is no shader to show, the title says why, and the GPU preview may well work.
+	inline const char* MaterialPlaceholderFooter(const MaterialResult* material, render::MaterialProgramState state)
 	{
+		if (material == nullptr)
+		{
+			return "Not a material graph: no material preview";
+		}
+
+		if (!HasGoodCompile(*material))
+		{
+			return "";
+		}
+
 		if (state == render::MaterialProgramState::COMPILING)
 		{
 			return "CPU placeholder (shader compiling)";

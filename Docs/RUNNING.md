@@ -210,7 +210,7 @@ The OpenHarmony app also reads extra arguments from an `arguments.txt` in its ra
 | `--selftest` | `--app.is-self-test` | run the scripted self test headless and exit |
 | `--selftest-frames PREFIX` | `--app.self-test-frame-prefix` | record the self test to numbered PNG files named with this prefix |
 | `--tour-frames PREFIX` | `--app.tour-frame-prefix` | record a headless tour to numbered PNG files named with this prefix |
-| `--tour-play` | `--app.should-play-tour` | with `--tour`, the tour takes its next step by itself (a presentation, a screen recording); the on-screen keyboard stays closed |
+| `--tour-play` | `--app.should-play-tour` | with `--tour`, the tour takes its next step by itself (a presentation, a screen recording); until the tour ends, or a key, click or touch takes the window over, the on-screen keyboard stays closed, nothing asks and no autosave file is written; recovery of an earlier run is offered at the next start without this flag |
 | `--demo NAME` | `--app.demo-name` | scripted demo: `link`, `box`, `hover`, `menu` |
 | `--open PANEL` | `--app.open-panel` | panel or popup to open on the first frames |
 | `--select 1,2` | `--app.select-nodes` | nodes to select on the first frame |

@@ -12,6 +12,7 @@
 
 #include "Editor/NodeSettingsInspector.h"
 #include "Jobs/JobSystem.h"
+#include "Platform/ContentURI.h"
 #include "Reflect/Registry.h"
 #include "Scene/ModelScene.h"
 #include "Scene/SceneJSON.h"
@@ -137,9 +138,21 @@ namespace
 		panel.m_Status = text;
 	}
 
-	std::filesystem::path ScenePathOf(const editor::OutlinerPanel& panel) // m_ScenePath is UTF-8
+	std::filesystem::path PathOfText(const char* text) // UTF-8
 	{
-		return std::filesystem::path(reinterpret_cast<const char8_t*>(panel.m_ScenePath));
+		return std::filesystem::path(reinterpret_cast<const char8_t*>(text));
+	}
+
+	std::string TextOfPath(const std::filesystem::path& path)
+	{
+		const std::u8string text = path.u8string();
+
+		return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+	}
+
+	std::filesystem::path ScenePathOf(const editor::OutlinerPanel& panel)
+	{
+		return PathOfText(editor::OutlinerSceneFile(panel).c_str());
 	}
 
 	// The scene path as one comparable text: absolute and normalised, so "scene.json", "./scene.json" and the same file
@@ -151,13 +164,12 @@ namespace
 
 		if (error)
 		{
-			return panel.m_ScenePath;
+			return editor::OutlinerSceneFile(panel);
 		}
 
 		const std::filesystem::path resolved = std::filesystem::weakly_canonical(full, error);
-		const std::u8string text = (error ? full.lexically_normal() : resolved).u8string();
 
-		return std::string(reinterpret_cast<const char*>(text.c_str()), text.size());
+		return TextOfPath(error ? full.lexically_normal() : resolved);
 	}
 
 	bool IsOwnScenePath(const editor::OutlinerPanel& panel)
@@ -358,7 +370,7 @@ namespace
 			}
 
 			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/MenuItem/Add child");
-			ui::ItemTooltip("Add a node named New node under this one. This clears the Outliner undo history.");
+			ui::ItemTooltip("Add a node named New node under this one.");
 
 			if (ImGui::MenuItem("Rename", "F2"))
 			{
@@ -383,7 +395,7 @@ namespace
 			}
 
 			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/MenuItem/Delete");
-			ui::ItemTooltip("Delete this node and everything under it (Del). This clears the Outliner undo history.");
+			ui::ItemTooltip("Delete this node and everything under it (Del); Undo brings it back.");
 
 			ImGui::EndPopup();
 		}
@@ -654,11 +666,7 @@ namespace
 
 		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Add");
 		RecordToolbarButtonCenter(panel, 2);
-		ui::ItemTooltip
-		(
-			"Add a node named New node under the first selected node, or at the top level. This clears the Outliner "
-			"undo history."
-		);
+		ui::ItemTooltip("Add a node named New node under the first selected node, or at the top level.");
 
 		SameLineIfButtonFits("Delete");
 
@@ -669,7 +677,7 @@ namespace
 
 		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Delete");
 		RecordToolbarButtonCenter(panel, 3);
-		ui::ItemTooltip("Delete the selected nodes and everything under them (Del). This clears the Outliner undo history.");
+		ui::ItemTooltip("Delete the selected nodes and everything under them (Del); Undo brings them back.");
 	}
 
 	void DrawSaveLoadButtons(editor::OutlinerPanel& panel)
@@ -769,7 +777,17 @@ namespace
 		}
 
 		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/InputText/##path");
-		ui::ItemTooltip("File that Save writes and Load reads; a relative path starts at the working directory.");
+		ui::ItemTooltip("File that Save writes and Load reads; a relative path starts in the app's own folder, shown under it."
+		);
+
+		const std::string sceneFile = editor::OutlinerSceneFile(panel);
+
+		if (sceneFile != panel.m_ScenePath)
+		{
+			ImGui::PushTextWrapPos(0.0f);
+			ImGui::TextDisabled("%s", sceneFile.c_str());
+			ImGui::PopTextWrapPos();
+		}
 	}
 
 	void HandleShortcuts(editor::OutlinerPanel& panel)
@@ -1121,6 +1139,21 @@ namespace editor
 		return isRedone;
 	}
 
+	std::string OutlinerSceneFile(const OutlinerPanel& panel)
+	{
+		const bool hasNoFolder = panel.m_SceneFolder.empty() || panel.m_ScenePath[0] == '\0';
+
+		const bool isContentURI = platform::IsContentURI(panel.m_ScenePath);
+
+		if (hasNoFolder || isContentURI)
+		{
+			return panel.m_ScenePath;
+		}
+
+		// operator/ keeps a path that is absolute as it is
+		return TextOfPath(PathOfText(panel.m_SceneFolder.c_str()) / PathOfText(panel.m_ScenePath));
+	}
+
 	bool OutlinerSave(OutlinerPanel& panel)
 	{
 		std::string error;
@@ -1129,7 +1162,7 @@ namespace editor
 
 		if (panel.m_Registry != nullptr)
 		{
-			isSaved = scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error);
+			isSaved = scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, OutlinerSceneFile(panel).c_str(), &error);
 		}
 
 		if (!isSaved)
@@ -1145,13 +1178,17 @@ namespace editor
 		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
 		panel.m_IsModelChangeAllowed = false;
-		// The full path: a relative one lands in the working directory, wherever that is.
-		std::error_code pathError;
-		const std::u8string fullPath = std::filesystem::absolute(ScenePathOf(panel), pathError).u8string();
+		// The full path: a relative one without a scene folder lands in the working directory, wherever that is.
+		std::string savedFile = OutlinerSceneFile(panel);
 
-		panel.m_Status =
-			std::string("saved ") +
-			(pathError ? panel.m_ScenePath : reinterpret_cast<const char*>(fullPath.c_str()));
+		if (!platform::IsContentURI(savedFile.c_str()))
+		{
+			std::error_code pathError;
+			const std::filesystem::path fullPath = std::filesystem::absolute(ScenePathOf(panel), pathError);
+			savedFile = pathError ? savedFile : TextOfPath(fullPath);
+		}
+
+		panel.m_Status = "saved " + savedFile;
 
 		return true;
 	}
@@ -1193,7 +1230,7 @@ namespace editor
 
 		if (panel.m_Registry != nullptr)
 		{
-			isLoaded = scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, panel.m_ScenePath, &error);
+			isLoaded = scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, OutlinerSceneFile(panel).c_str(), &error);
 		}
 
 		if (!isLoaded)
@@ -1212,7 +1249,7 @@ namespace editor
 		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
 		panel.m_IsModelChangeAllowed = false;
-		panel.m_Status = std::string("loaded ") + panel.m_ScenePath;
+		panel.m_Status = "loaded " + OutlinerSceneFile(panel);
 
 		// The loaded nodes link to model instances by index; the renderer keeps the model it has.
 		return true;

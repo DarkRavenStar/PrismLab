@@ -861,29 +861,42 @@ TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
 		"shader failed (showing the last good one)"
 	);
 
+	editor::MaterialResult compiled;
+	compiled.m_Version = 1;
 	CHECK
 	(
-		std::string(editor::MaterialPlaceholderFooter(render::MaterialProgramState::EMPTY)) ==
+		std::string(editor::MaterialPlaceholderFooter(&compiled, render::MaterialProgramState::EMPTY)) ==
 		"CPU placeholder (no GPU preview available)"
 	);
 
 	CHECK
 	(
-		std::string(editor::MaterialPlaceholderFooter(render::MaterialProgramState::COMPILING)) ==
+		std::string(editor::MaterialPlaceholderFooter(&compiled, render::MaterialProgramState::COMPILING)) ==
 		"CPU placeholder (shader compiling)"
 	);
 
 	CHECK
 	(
-		std::string(editor::MaterialPlaceholderFooter(render::MaterialProgramState::READY)) ==
+		std::string(editor::MaterialPlaceholderFooter(&compiled, render::MaterialProgramState::READY)) ==
 		"CPU placeholder (no GPU preview available)"
 	);
 
 	CHECK
 	(
-		std::string(editor::MaterialPlaceholderFooter(render::MaterialProgramState::FAILED)) ==
+		std::string(editor::MaterialPlaceholderFooter(&compiled, render::MaterialProgramState::FAILED)) ==
 		"CPU placeholder (shader failed)"
 	);
+
+	// a graph that is not a material says so instead of blaming the GPU
+	CHECK
+	(
+		std::string(editor::MaterialPlaceholderFooter(nullptr, render::MaterialProgramState::EMPTY)) ==
+		"Not a material graph: no material preview"
+	);
+
+	// a graph that never compiled has no shader to preview: no words about the GPU preview
+	const editor::MaterialResult neverCompiled;
+	CHECK(std::string(editor::MaterialPlaceholderFooter(&neverCompiled, render::MaterialProgramState::EMPTY)).empty());
 }
 
 TEST_CASE("MockDocumentAppliesFieldEdits")

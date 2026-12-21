@@ -1673,7 +1673,7 @@ namespace
 
 	constexpr u32 PRINCIPLED_IOR_INPUT = 3;
 	constexpr u32 PRINCIPLED_EMISSION_INPUT = 5;
-	constexpr f32 COLOR_SWATCH_FIELD_FRACTION = 0.55f;
+	constexpr f32 COLOR_SWATCH_FIELD_FRACTION = ui::VALUE_FIELD_LEFT_FRACTION + 0.08f; // on the swatch
 	constexpr f32 COLOR_PICKER_CLICK_OFFSET_X = 90.0f;
 	constexpr f32 COLOR_PICKER_CLICK_OFFSET_Y = 60.0f;
 	constexpr ui::ColorRGBA CHANGED_EMISSION =

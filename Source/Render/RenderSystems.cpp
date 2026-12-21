@@ -125,12 +125,14 @@ namespace render
 			{
 				for (u32 chunk = beginChunk; chunk < endChunk; ++chunk)
 				{
-					std::memcpy
-					(
-						out + offsets[chunk],
-						slices + chunk * minimumItemsPerJob,
-						counts[chunk * render::CULL_COUNTER_STRIDE] * sizeof(u32)
-					);
+					const u32 visibleCount = counts[chunk * render::CULL_COUNTER_STRIDE];
+
+					if (visibleCount == 0)
+					{
+						continue; // memcpy of zero bytes with a null pointer (nothing is visible at all) is undefined behaviour
+					}
+
+					std::memcpy(out + offsets[chunk], slices + chunk * minimumItemsPerJob, visibleCount * sizeof(u32));
 				}
 			}
 		);

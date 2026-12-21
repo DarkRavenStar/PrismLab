@@ -1254,6 +1254,31 @@ TEST_CASE("CommandPaletteQueryMatchesEveryWordInAnyOrderIgnoringCase")
 	CHECK_FALSE(ed::MatchesCommandQuery("Edit: Undo", "perf hud"));
 }
 
+TEST_CASE("TheCommandPaletteRunsTheWholeNameBeforeALongerMatch")
+{
+	CHECK(ed::IsWholeCommandName("View: Performance", "view: performance"));
+	CHECK(ed::IsWholeCommandName("View: Performance", "performance"));
+	CHECK_FALSE(ed::IsWholeCommandName("View: Toggle Performance HUD", "View: Performance"));
+
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_PerformancePanel.m_IsHUDVisible = false;
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	std::snprintf(workspace->m_PaletteQuery, sizeof(workspace->m_PaletteQuery), "%s", "View: Performance");
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+	DrawEditorFrame(*workspace);
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+	DrawEditorFrame(*workspace);
+
+	// "View: Toggle Performance HUD" is listed first and holds both words
+	CHECK_FALSE(workspace->m_IsPaletteOpen);
+	CHECK_FALSE(workspace->m_PerformancePanel.m_IsHUDVisible);
+}
+
 // ---- the Performance panel and HUD ---------------------------------------------------------------------------------------
 
 namespace
@@ -1437,6 +1462,31 @@ TEST_CASE("PerformanceTabDocksBesideTheLogAndTheHUDFollowsTheViewMenuFlag")
 	DrawEditorFrame(*workspace);
 	DrawEditorFrame(*workspace);
 	CHECK(!ImGui::FindWindowByName("Performance HUD")->Active);
+}
+
+TEST_CASE("ThePreferencesWindowStaysInsideANarrowDisplay")
+{
+	constexpr f32 PHONE_WIDTH = 300.0f; // narrower than the window at UI scale 1
+	constexpr f32 PHONE_HEIGHT = 640.0f;
+	const HeadlessUI headless;
+	ImGui::GetIO().DisplaySize = ImVec2(PHONE_WIDTH, PHONE_HEIGHT);
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_IsPreferencesOpen = true;
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+
+	// as a drag, or a position saved on a wider display, would leave it
+	ImGui::SetWindowPos("Preferences", ImVec2(-120.0f, PHONE_HEIGHT));
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+
+	const ImGuiWindow* window = ImGui::FindWindowByName("Preferences");
+	REQUIRE(window != nullptr);
+	CHECK(window->Pos.x >= 0.0f);
+	CHECK(window->Pos.y >= 0.0f);
+	CHECK(window->Pos.x + window->Size.x <= PHONE_WIDTH);
+	CHECK(window->Pos.y + window->Size.y <= PHONE_HEIGHT);
 }
 
 TEST_CASE("PerformanceHUDGrowsWithTheUIScale")

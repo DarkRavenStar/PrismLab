@@ -926,6 +926,36 @@ TEST_CASE("AnOlderAutosaveAndAScriptedRunGetNoRecoveryOffer")
 	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
 }
 
+TEST_CASE("AfterTheAutoTourClosingWithChangesAsks")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	workspace->m_Options.m_IsTourAutoPlayed = true;
+	workspace->m_Tour.m_Status = editor::TourStatus::RUNNING;
+
+	// while the tour plays: no autosave file and no question
+	CHECK(AutosaveChanges(*workspace, folder.m_Path, 1).empty());
+	CHECK(editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+
+	workspace->m_Tour.m_Status = editor::TourStatus::FINISHED;
+	CHECK(!editor::IsUnattendedRun(*workspace));
+	CHECK(!AutosaveChanges(*workspace, folder.m_Path, 1).empty());
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+}
+
+TEST_CASE("AUserWhoTakesOverAPlayingTourIsAsked")
+{
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	workspace->m_Options.m_IsTourAutoPlayed = true;
+	workspace->m_Tour.m_Status = editor::TourStatus::RUNNING;
+	MoveFirstNode(*workspace);
+	REQUIRE(editor::IsUnattendedRun(*workspace));
+
+	// what the host does on the first press
+	workspace->m_Options.m_IsTourAutoPlayed = false;
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, editor::NEW_DOCUMENT_SCENE));
+}
+
 TEST_CASE("DiscardedChangesAreNotOfferedAgain")
 {
 	const TestFolder folder;

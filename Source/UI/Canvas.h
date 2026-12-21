@@ -59,10 +59,11 @@ namespace ui
 	// frame after the position it was made at, and its release a frame after that.
 	inline constexpr i32 DRAG_CANCEL_SETTLE_FRAMES = 3;
 
-	// The value field on the row of an unlinked input: it starts at this fraction of the card width, ends this far from
+	// The value field on the row of an unlinked input: it starts at this fraction of the card width (right of the longest
+	// input name of the built-in nodes, "specular_roughness"), ends this far from
 	// the right edge and reaches this fraction of a row above and below the middle of its row. A vector input has one
 	// field per component, on its socket's row and the rows below it.
-	inline constexpr f32 VALUE_FIELD_LEFT_FRACTION = 0.47f;
+	inline constexpr f32 VALUE_FIELD_LEFT_FRACTION = 0.55f;
 	inline constexpr f32 VALUE_FIELD_RIGHT_MARGIN = 12.0f;
 	inline constexpr f32 VALUE_FIELD_HALF_HEIGHT_FRACTION = 0.36f;
 

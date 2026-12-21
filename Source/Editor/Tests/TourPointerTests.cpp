@@ -108,6 +108,7 @@ namespace
 		return
 		{
 			.m_Title = "Add a value",
+			.m_Text = "",
 			.m_Command = editor::TourCommand::ADD_NODE,
 			.m_NodeType = VALUE_NODE_TYPE,
 		};
@@ -174,10 +175,12 @@ TEST_CASE("TourPointerClicksThroughAMenuPath")
 	const editor::TourFile file =
 	{
 		.m_Name = "menu",
+		.m_Description = "",
 		.m_Steps =
 		{
 			{
 				.m_Title = "Grid",
+				.m_Text = "",
 				.m_Command = editor::TourCommand::CLICK,
 				.m_Target = "Workspace/BeginMenu/View > Workspace/MenuItem/Grid",
 			},
@@ -198,15 +201,18 @@ TEST_CASE("TourPointerRunsAPaletteCommandAndPressesAKey")
 	const editor::TourFile file =
 	{
 		.m_Name = "keys",
+		.m_Description = "",
 		.m_Steps =
 		{
 			{
 				.m_Title = "Minimap",
+				.m_Text = "",
 				.m_Command = editor::TourCommand::RUN_COMMAND,
 				.m_TypedText = "Toggle minimap",
 			},
 			{
 				.m_Title = "Shortcuts",
+				.m_Text = "",
 				.m_Command = editor::TourCommand::PRESS_KEY,
 				.m_Key = "F1",
 			},
@@ -229,10 +235,12 @@ TEST_CASE("TourPointerTypesIntoTheLibraryFilter")
 	const editor::TourFile file =
 	{
 		.m_Name = "type",
+		.m_Description = "",
 		.m_Steps =
 		{
 			{
 				.m_Title = "Filter",
+				.m_Text = "",
 				.m_Command = editor::TourCommand::TYPE_TEXT,
 				.m_Target = "Workspace/InputTextWithHint/##library_filter",
 				.m_TypedText = "noise",
@@ -252,11 +260,13 @@ TEST_CASE("TourPointerDragsACardValueField")
 	const editor::TourFile file =
 	{
 		.m_Name = "drag",
+		.m_Description = "",
 		.m_Steps =
 		{
 			AddValueNodeStep(),
 			{
 				.m_Title = "Drag the value",
+				.m_Text = "",
 				.m_Command = editor::TourCommand::DRAG,
 				.m_Target = std::string("value:0:") + VALUE_INPUT_NAME,
 				.m_DragOffset = { VALUE_DRAG_PIXELS, 0.0f },
@@ -281,10 +291,12 @@ TEST_CASE("TourPointerReportsATargetThatIsNotOnScreen")
 	const editor::TourFile file =
 	{
 		.m_Name = "missing",
+		.m_Description = "",
 		.m_Steps =
 		{
 			{
 				.m_Title = "Nothing there",
+				.m_Text = "",
 				.m_Command = editor::TourCommand::CLICK,
 				.m_Target = "Workspace/Button/No such button",
 			},

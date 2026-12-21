@@ -185,6 +185,8 @@ namespace editor
 		const char* m_ImportPath = "";
 		// The command line drives the run: nothing asks, so nothing waits for an answer.
 		bool m_IsScripted = false;
+		// --tour-play: the tour takes its next step by itself; cleared once the user takes the window over
+		bool m_IsTourAutoPlayed = false;
 		// --perf-hud: the Performance HUD from the first frame
 		bool m_ShouldShowPerformanceHUD = false;
 	};
@@ -464,6 +466,12 @@ namespace editor
 	// of OPEN_RECENT_DOCUMENT; the other requests do not read it.
 	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* target);
 
+	// A --tour-play tour that still has something to play and that nobody has taken over.
+	bool IsTourDriving(const Workspace& workspace);
+
+	// The command line or a driving tour runs the editor: nothing asks and nothing is autosaved.
+	bool IsUnattendedRun(const Workspace& workspace);
+
 	// The popup's buttons. SAVE keeps the request pending: for a quit it writes an unsaved Outliner scene to its path, and
 	// it saves an unsaved document as SaveOpenDocument does: to its file, else through the host's save dialog (not for a
 	// document that cannot be saved). DISCARD runs the request, CANCEL drops it.
@@ -492,6 +500,10 @@ namespace editor
 	// True when every whitespace-separated token of `query` is in `name`, ignoring case ("perf hud" finds "View: Toggle Performance
 	// HUD"); an empty query matches everything. The command palette's match.
 	bool MatchesCommandQuery(const char* name, const char* query);
+
+	// True when `query` is all of `name`, or all of it after its group ("performance" for "View: Performance"), ignoring
+	// case. The command palette lists such a command first.
+	bool IsWholeCommandName(const char* name, const char* query);
 
 	// The path of the bundled example file `fileName`: <m_ExampleFolder><fileName> (the folder ends in a slash).
 	std::string BundledExamplePath(const Workspace& workspace, const char* fileName);

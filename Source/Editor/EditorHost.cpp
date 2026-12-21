@@ -534,6 +534,8 @@ namespace
 		// PRISMLAB_CPU_CANVAS is set (read once in InitializeFrameLoop: the environment cannot change under a running frame loop)
 		bool m_IsCpuCanvas = false;
 		bool m_IsBackgrounded = false;
+		// IsTourDriving of the last frame: CreateHostWindow closed the keyboard for a --tour-play run
+		bool m_WasTourDriving = true;
 		bool m_HasScreenshotFailed = false;
 		// Native Vulkan device losses the run recovered from (RecoverNativeVulkan), and whether the --inject-device-loss one
 		// was made.
@@ -742,8 +744,9 @@ namespace
 
 		isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr ||
 			options.m_TourFramePrefix != nullptr;
-		// No question may stop a run that the command line drives (a --demo plays in a window).
+		// No question may stop a run that the command line drives (--demo plays in a window).
 		options.m_Workspace.m_IsScripted = isHeadless || isDemo;
+		options.m_Workspace.m_IsTourAutoPlayed = options.m_ShouldPlayTour;
 
 		// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
 		const bool isSceneChecked = isHeadless && options.m_HasScene;
@@ -1197,6 +1200,8 @@ namespace
 
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		settingsPath = std::string(preferencesFolder) + "settings.json";
+		// the Outliner's scene file too: the folder an installed app starts in is not writable
+		workspace.m_OutlinerPanel.m_SceneFolder = preferencesFolder;
 
 		// Autosave files go beside the settings, a folder the user can write to. A demo drives itself: no files.
 		if (!host.m_Options.m_Workspace.m_IsScripted)
@@ -1206,8 +1211,12 @@ namespace
 			SDL_GetCurrentTime(&startTime);
 			editor::EnableAutosave(workspace, preferencesFolder, static_cast<u64>(SDL_NS_TO_MS(startTime)));
 
-			// what a run that did not close cleanly left there
-			editor::FindRecoveryOffers(workspace);
+			// What a run that did not close cleanly left there. The question would stop a --tour-play tour, so such a run
+			// leaves it for the next start.
+			if (!host.m_Options.m_ShouldPlayTour)
+			{
+				editor::FindRecoveryOffers(workspace);
+			}
 		}
 
 		SDL_free(preferencesFolder);
@@ -1311,6 +1320,15 @@ namespace
 		loop.m_IdleRedrawConfig.m_IsEnabled = isPowerSave && loop.m_IsIdleRedrawAllowed;
 		workspace.m_IsIdleThrottled = isPowerSave && loop.m_FrameLimiterConfig.m_IsEnabled && !hasInputEvent &&
 			loop.m_FrameLimiterState.m_UnchangedFrameCount >= loop.m_FrameLimiterConfig.m_IdleAfterFrames;
+
+		const bool isTourDriving = editor::IsTourDriving(workspace);
+
+		// Once the tour has ended or the user has taken over, the on-screen keyboard is theirs again.
+		if (host.m_Options.m_ShouldPlayTour && isTourDriving != loop.m_WasTourDriving)
+		{
+			SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, isTourDriving ? "0" : "auto");
+			loop.m_WasTourDriving = isTourDriving;
+		}
 
 		const f32 setting = workspace.m_UIScaleSetting;
 
@@ -1793,6 +1811,22 @@ namespace
 	}
 
 	// One SDL event: the lifecycle steps, the system back key, touch gestures, then ImGui.
+	// A key, button, wheel, finger, text or dropped file: something only a person at the window does.
+	bool IsUserPress(u32 eventType)
+	{
+		switch (eventType)
+		{
+			case SDL_EVENT_KEY_DOWN:
+			case SDL_EVENT_TEXT_INPUT:
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			case SDL_EVENT_MOUSE_WHEEL:
+			case SDL_EVENT_FINGER_DOWN:
+			case SDL_EVENT_DROP_FILE: return true;
+
+			default: return false;
+		}
+	}
+
 	void HandleEvent(HostRun& host, FrameLoop& loop, const SDL_Event& event, bool& hasInputEvent)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
@@ -1811,6 +1845,13 @@ namespace
 		for (const editor::LifecycleStep step : lifecycleActions.m_Steps)
 		{
 			RunLifecycleStep(host, step);
+		}
+
+		// The tour's pointer feeds Dear ImGui directly, so a press that arrives here is a person's: questions and
+		// autosaves are back.
+		if (IsUserPress(event.type))
+		{
+			workspace.m_Options.m_IsTourAutoPlayed = false;
 		}
 
 		if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
