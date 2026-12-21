@@ -734,8 +734,9 @@ namespace
 		CHECK_MESSAGE
 		(
 			isDrawn,
-			control.m_Name << " has no row in the widget table of any headless frame (rows dropped in the worst frame: "
-						   << session.m_MostDroppedRows << ")"
+			control.m_Name,
+			" has no row in the widget table of any headless frame; rows dropped in the worst frame: ",
+			session.m_MostDroppedRows
 		);
 	}
 } // namespace

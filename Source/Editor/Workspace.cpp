@@ -2860,6 +2860,7 @@ namespace
 		const bool isResetChosen = ImGui::MenuItem("Reset to default", nullptr, false, canReset);
 
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Reset to default");
+
 		if (workspace.m_Probe != nullptr)
 		{
 			workspace.m_Probe->m_ContextResetRect =
@@ -3988,7 +3989,9 @@ namespace
 			return;
 		}
 
-		const editor::HistoryPanelResult result = editor::DrawHistoryPanel(*history, workspace.m_HistoryLayout, &workspace.m_Widgets);
+		const editor::HistoryPanelResult result =
+			editor::DrawHistoryPanel(*history, workspace.m_HistoryLayout, &workspace.m_Widgets);
+
 		ImGui::End();
 
 		switch (result.m_Action)

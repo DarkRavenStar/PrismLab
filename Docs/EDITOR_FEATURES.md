@@ -435,6 +435,7 @@ The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOp
 - [ ] `--app.zone-summary-path` (alias `--zone-summary`)
 - [ ] `--app.screenshot-path` (alias `--screenshot`)
 - [ ] `--app.tour-frame-prefix` (alias `--tour-frames`)
+- [ ] `--app.should-play-tour` (alias `--tour-play`)
 - [ ] `--app.screenshot-after-frames` (alias `--after`)
 - [ ] `--app.size` (alias `--size`)
 - [ ] `--app.ui-scale` (alias `--ui-scale`)

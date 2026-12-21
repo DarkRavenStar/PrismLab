@@ -74,6 +74,7 @@ namespace
 		{ .m_Flag = "zone-summary", .m_Target = "app.zone-summary-path" },
 		{ .m_Flag = "screenshot", .m_Target = "app.screenshot-path" },
 		{ .m_Flag = "tour-frames", .m_Target = "app.tour-frame-prefix" },
+		{ .m_Flag = "tour-play", .m_Target = "app.should-play-tour" },
 		{ .m_Flag = "after", .m_Target = "app.screenshot-after-frames" },
 		{ .m_Flag = "size", .m_Target = "app.size" },
 		{ .m_Flag = "ui-scale", .m_Target = "app.ui-scale" },
@@ -229,6 +230,38 @@ namespace editor_host
 		return true;
 	}
 
+	// --tour-frames and --tour-play: both play the tour of --tour; false (printed) for a combination that cannot run.
+	bool ParseTourOptions(const editor::AppOptions& storage, HostArguments& options, int* exitCode)
+	{
+		const bool hasTourPath = !storage.m_TourPath.empty();
+		const bool hasOtherScript = storage.m_IsSelfTest || storage.m_IsSmokeRun || !storage.m_ScreenshotPath.empty() ||
+			storage.m_TourStepCount != 0 || !storage.m_DemoName.empty();
+
+		options.m_TourFramePrefix = storage.m_TourFramePrefix.empty() ? nullptr : storage.m_TourFramePrefix.c_str();
+
+		if (options.m_TourFramePrefix && (!hasTourPath || hasOtherScript))
+		{
+			std::fprintf(stderr, "prismlab_editor: --tour-frames requires --tour and no other scripted mode or --tour-steps\n");
+
+			*exitCode = 2;
+
+			return false;
+		}
+
+		options.m_ShouldPlayTour = storage.m_ShouldPlayTour;
+
+		if (options.m_ShouldPlayTour && !hasTourPath)
+		{
+			std::fprintf(stderr, "prismlab_editor: --tour-play requires --tour\n");
+
+			*exitCode = 2;
+
+			return false;
+		}
+
+		return true;
+	}
+
 	// Flags generated from editor::AppOptions (Source/Reflect/CommandLine.h), plus COMMAND_LINE_ALIASES. `storage` owns the strings that
 	// `options` points into. Returns false when the program should exit now with *exitCode (--help or a bad flag).
 	bool ParseOptionsReflected(
@@ -296,16 +329,8 @@ namespace editor_host
 			return false;
 		}
 
-		options.m_TourFramePrefix = storage.m_TourFramePrefix.empty() ? nullptr : storage.m_TourFramePrefix.c_str();
-
-		if (options.m_TourFramePrefix &&
-			(!hasTourPath || storage.m_IsSelfTest || storage.m_IsSmokeRun || hasScreenshotPath ||
-			 storage.m_TourStepCount != 0 || hasDemoName))
+		if (!ParseTourOptions(storage, options, exitCode))
 		{
-			std::fprintf(stderr, "prismlab_editor: --tour-frames requires --tour and no other scripted mode or --tour-steps\n");
-
-			*exitCode = 2;
-
 			return false;
 		}
 

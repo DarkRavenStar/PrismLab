@@ -272,7 +272,13 @@ namespace
 
 	// One integer drag field in the type of the value: an unsigned field never shows or stores a negative number.
 	template <typename T>
-	bool DrawIntegerEditor(const ui::InspectorRow& row, ImGuiDataType dataType, ImGuiSliderFlags flags, u8* bytes, ui::WidgetTable* widgets)
+	bool DrawIntegerEditor(
+		const ui::InspectorRow& row,
+		ImGuiDataType dataType,
+		ImGuiSliderFlags flags,
+		u8* bytes,
+		ui::WidgetTable* widgets
+	)
 	{
 		const bool hasRange = row.m_Maximum > row.m_Minimum;
 		const T minimum = BoundAs<T>(row.m_Minimum);

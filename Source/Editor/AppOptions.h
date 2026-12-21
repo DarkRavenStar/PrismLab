@@ -37,6 +37,9 @@ namespace editor
 		META_PROPERTY(tooltip = "Record a headless tour to numbered PNG files using this path prefix")
 		std::string m_TourFramePrefix;
 
+		META_PROPERTY(tooltip = "Play the tour of --tour by itself, one step at a time, without recording")
+		bool m_ShouldPlayTour = false;
+
 		META_PROPERTY(min = 1, tooltip = "Frames rendered before the screenshot is taken")
 		i32 m_ScreenshotAfterFrames = 8;
 

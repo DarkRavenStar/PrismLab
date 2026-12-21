@@ -450,16 +450,17 @@ namespace
 		return true;
 	}
 
-	// A generic pointer target that names a node ("node:N", "socket:N:name") names one added by this or an earlier step, and
-	// "panel:" names a panel. Widget names are only known while the editor draws: a missing one fails when the step plays.
+	// A generic pointer target that names a node ("node:N", "socket:N:name", "value:N:name") names one added by this or an
+	// earlier step, and "panel:" names a panel. Widget names are only known while the editor draws: a missing one fails when
+	// the step plays.
 	bool CheckPointerTarget(const std::string& target, i32 nodeCount, const std::string& where, std::string* error)
 	{
 		const bool isNode = target.rfind("node:", 0) == 0;
-		const bool isSocket = target.rfind("socket:", 0) == 0;
+		const bool isSocket = target.rfind("socket:", 0) == 0 || target.rfind("value:", 0) == 0;
 
 		if (isNode || isSocket)
 		{
-			const char* number = target.c_str() + (isNode ? 5 : 7);
+			const char* number = target.c_str() + target.find(':') + 1;
 			char* end = nullptr;
 			const long node = std::strtol(number, &end, 10);
 			const char expectedEnd = isNode ? '\0' : ':';

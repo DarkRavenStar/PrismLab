@@ -15,6 +15,7 @@
 
 #include "imgui_internal.h"
 
+#include "Core/Log.h"
 #include "Editor/Tour.h"
 #include "Editor/Workspace.h"
 #include "UI/Theme.h"
@@ -152,10 +153,14 @@ namespace
 		return ui::ContainsPoint(area, point);
 	}
 
-	// "node:N" and "socket:N:name": the tour node's title, or its socket called `name`, on the canvas.
-	TargetPoint NodePoint(const editor::Workspace& workspace, std::string_view target, bool isSocket)
+	// "node:N", "socket:N:name" and "value:N:name": the tour node's title, its socket called `name`, or the value field that
+	// socket's row shows on the card.
+	TargetPoint NodePoint(const editor::Workspace& workspace, std::string_view target)
 	{
-		const std::string_view rest = target.substr(isSocket ? 7 : 5);
+		const bool isValue = target.starts_with("value:");
+		const bool isSocket = isValue || target.starts_with("socket:");
+		const std::size_t prefixLength = target.find(':') + 1;
+		const std::string_view rest = target.substr(prefixLength);
 		const std::size_t colon = rest.find(':');
 		const std::string number(rest.substr(0, colon));
 		const i32 tourNode = static_cast<i32>(std::strtol(number.c_str(), nullptr, 10));
@@ -182,8 +187,10 @@ namespace
 			);
 
 			u32 found = end;
+			// a value field belongs to an input; an output may have the same name
+			const u32 first = node.m_FirstSocket + (isValue ? node.m_OutputCount : 0);
 
-			for (u32 socket = node.m_FirstSocket; socket < end && found == end; ++socket)
+			for (u32 socket = first; socket < end && found == end; ++socket)
 			{
 				found = socketName == view.m_Sockets[socket].m_Name ? socket : end;
 			}
@@ -193,7 +200,14 @@ namespace
 				return {};
 			}
 
-			world = canvas.m_SocketPositions[found];
+			const bool hasNoField = isValue && !ui::HasValueField(canvas, view, found);
+
+			if (hasNoField)
+			{
+				return {};
+			}
+
+			world = isValue ? ui::RectCenter(ui::ValueFieldRect(canvas, found, 0)) : canvas.m_SocketPositions[found];
 		}
 
 		ui::Vec2 point = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, world);
@@ -207,16 +221,51 @@ namespace
 		};
 	}
 
-	// Where the widget `target` was drawn: a generic target (node, socket, canvas, panel, window, close box) or a name of the
-	// widget table; a "<file>/Begin/<title>" or "<file>/BeginPopupModal/<title>" name is the window with that title.
+	// "frame:N": the middle of the header of the graph's frame number N, where a drag moves the frame.
+	TargetPoint FramePoint(const editor::Workspace& workspace, std::string_view number)
+	{
+		const std::string digits(number);
+		const u32 frameIndex = static_cast<u32>(std::strtoul(digits.c_str(), nullptr, 10));
+		const ui::GraphView view = workspace.m_Document->View();
+
+		if (frameIndex >= view.m_Frames.size())
+		{
+			return {};
+		}
+
+		const ui::FrameRow& frame = view.m_Frames[frameIndex];
+		const ui::Vec2 world =
+		{
+			.x = frame.m_Position.x + frame.m_Size.x * 0.5f,
+			.y = frame.m_Position.y + ui::FRAME_HEADER_HEIGHT * 0.5f,
+		};
+
+		const ui::CanvasState& canvas = workspace.m_Canvas;
+		const ui::Vec2 point = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, world);
+
+		return
+		{
+			.m_Point = point,
+			.m_IsFound = true,
+			.m_IsVisible = IsOnCanvas(canvas, point),
+		};
+	}
+
+	// Where the widget `target` was drawn: a generic target (node, socket, frame, canvas, panel, window, close box) or a
+	// name of the widget table; a "<file>/Begin/<title>" or "<file>/BeginPopupModal/<title>" name is the window with that title.
 	TargetPoint ResolveTarget(const editor::Workspace& workspace, std::string_view target)
 	{
 		const bool isNode = target.starts_with("node:");
-		const bool isSocket = target.starts_with("socket:");
+		const bool isSocket = target.starts_with("socket:") || target.starts_with("value:");
 
 		if (isNode || isSocket)
 		{
-			return NodePoint(workspace, target, isSocket);
+			return NodePoint(workspace, target);
+		}
+
+		if (target.starts_with("frame:"))
+		{
+			return FramePoint(workspace, target.substr(6));
 		}
 
 		if (target == "canvas:centre")
@@ -399,7 +448,8 @@ namespace
 				AppendButton(pointer, editor::TourPointerOp::BUTTON_DOWN, button);
 				AppendWait(pointer, DRAG_HOLD_FRAMES);
 				Append(pointer, editor::TourPointerOp::GLIDE_DRAG);
-				AppendWait(pointer, 1);
+				// held at the end: an edge pan goes on while the button stays down
+				AppendWait(pointer, std::max(1u, step.m_HoldFrames));
 				AppendButton(pointer, editor::TourPointerOp::BUTTON_UP, button);
 				Append(pointer, editor::TourPointerOp::KEYS_UP);
 				break;
@@ -468,6 +518,8 @@ namespace
 		std::snprintf(text, sizeof(text), "%s '%.*s'", reason, static_cast<int>(target.size()), target.data());
 		workspace.m_Tour.m_Error = text;
 		editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Tour step '%s': %s", StepName(workspace), text);
+		// the program log too (stderr, logcat on Android): a recording reads it
+		CORE_LOG_WARNING("tour step '%s': %s", StepName(workspace), text);
 		ReleaseHeld(pointer, io);
 		pointer.m_ActionIndex = pointer.m_ActionCount;
 	}
@@ -656,6 +708,14 @@ namespace
 
 		if (!point.m_IsFound)
 		{
+			CORE_LOG_WARNING
+			(
+				"tour step '%s': the expected widget '%.*s' is not on screen",
+				StepName(workspace),
+				static_cast<int>(widget.size()),
+				widget.data()
+			);
+
 			editor::LogToWorkspace
 			(
 				workspace,

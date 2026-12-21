@@ -1280,7 +1280,8 @@ namespace
 	void ApplyPreferences(HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
-		const bool isPowerSave = workspace.m_IsIdlePowerSaveEnabled;
+		// a tour that plays by itself has no input events: at the idle rate its steps would crawl
+		const bool isPowerSave = workspace.m_IsIdlePowerSaveEnabled && !host.m_Options.m_ShouldPlayTour;
 		// no idle frame count is ever reached with the power-save off
 		loop.m_FrameLimiterConfig.m_IdleAfterFrames =
 			isPowerSave ? loop.m_DefaultIdleAfterFrames : std::numeric_limits<u32>::max();
@@ -1908,16 +1909,17 @@ namespace
 		return frame;
 	}
 
-	// A tour recording (--tour-frames) takes its next step once the shown step has stood TOUR_STEP_FRAME_INTERVAL frames
+	// A tour recording (--tour-frames) or a --tour-play run takes its next step once the shown step has stood
+	// TOUR_STEP_FRAME_INTERVAL frames
 	// with its pointer command played. Frames while the pointer acts are not counted, so a tour without pointer commands
 	// steps on the same frames as before (the 121st, the 241st, ...). A pointer command that cannot find its widget writes a
 	// line to the Log and the recording goes on.
 	void AdvanceTourRecording(HostRun& host, FrameLoop& loop)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
-		const bool isRecording = host.m_Options.m_TourFramePrefix != nullptr;
+		const bool isAdvancing = host.m_Options.m_TourFramePrefix != nullptr || host.m_Options.m_ShouldPlayTour;
 
-		if (!isRecording || loop.m_FrameCount <= 1)
+		if (!isAdvancing || loop.m_FrameCount <= 1)
 		{
 			return;
 		}
@@ -1945,12 +1947,25 @@ namespace
 
 		if (!editor::TourNext(workspace.m_Tour, *workspace.m_Document))
 		{
-			std::fprintf(stderr, "tour recording failed: %s\n", workspace.m_Tour.m_Error.c_str());
+			CORE_LOG_WARNING("tour recording failed: %s", workspace.m_Tour.m_Error.c_str());
 
 			loop.m_HasScreenshotFailed = true;
+
+			return;
 		}
 
-		ui::ClearSelection(workspace.m_Canvas);
+		// which frame each step starts on, for the chapters of an encoded video
+		const u32 frame = static_cast<u32>(loop.m_FrameCount);
+		CORE_LOG_INFO("tour step %u at frame %u", workspace.m_Tour.m_ShownStep, frame);
+
+		// A pointer step acts on what the step before left selected; other steps start with nothing selected.
+		const editor::TourStep* step = editor::ShownTourStep(workspace.m_Tour);
+		const bool isPointerStep = step != nullptr && editor::IsTourPointerCommand(step->m_Command);
+
+		if (!isPointerStep)
+		{
+			ui::ClearSelection(workspace.m_Canvas);
+		}
 	}
 
 	// Starts the backends' frames and ImGui's own; a tour recording takes its next step and the tour's pointer plays in

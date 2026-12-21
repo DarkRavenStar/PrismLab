@@ -4414,6 +4414,11 @@ namespace
 		DrawOverlayButton(painter, overlays.m_ZoomOutButton, OverlayButtonType::ZOOM_OUT, frame.m_IsOverZoomOut);
 
 		DrawOverlayButton(painter, overlays.m_FitButton, OverlayButtonType::FIT, frame.m_IsOverFitButton);
+
+		ui::WidgetTable* widgets = frame.m_State.m_Widgets;
+		ui::RecordWidgetRect(widgets, overlays.m_ZoomInButton, true, "CanvasDraw/Overlay/Zoom in");
+		ui::RecordWidgetRect(widgets, overlays.m_ZoomOutButton, true, "CanvasDraw/Overlay/Zoom out");
+		ui::RecordWidgetRect(widgets, overlays.m_FitButton, true, "CanvasDraw/Overlay/Fit");
 	}
 
 	// Draws the canvas inside its clip rectangle: grid, frames, links, cards, live link, overlays.
@@ -4501,6 +4506,7 @@ namespace
 		if (frame.m_Options.m_ShowMinimap)
 		{
 			DrawMinimap(painter, frame.m_State, frame.m_Overlays, frame.m_State.m_ScreenSize);
+			ui::RecordWidgetRect(frame.m_State.m_Widgets, frame.m_Overlays.m_Minimap, true, "CanvasDraw/Overlay/Minimap");
 		}
 
 		painter.FlushText(); // anything queued by the overlays

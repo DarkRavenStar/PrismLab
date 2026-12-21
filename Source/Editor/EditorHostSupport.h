@@ -31,6 +31,7 @@ namespace editor_host
 		const char* m_ZoneSummaryPath = nullptr;
 		const char* m_ScreenshotPath = nullptr;
 		const char* m_TourFramePrefix = nullptr;
+		bool m_ShouldPlayTour = false; // the tour takes its next step by itself
 		const char* m_SelfTestFramePrefix = nullptr;
 		int m_ScreenshotAfterFrames = 8;
 		int m_Width = 0;

@@ -229,9 +229,9 @@ namespace editor
 		// A TOUR_PANEL_SETUPS name, applied when the step is shown; empty = none.
 		std::string m_OpenPanel;
 		// Pointer commands: the widget the pointer goes to, by its name in the widget table ("model_viewer/exposure",
-		// "menu:View", "outliner/row:0") or a generic target ("node:N", "socket:N:name", "canvas:centre",
-		// "panel:<TOUR_PANEL_TARGETS name>", "window:<window title>", "close:<window title>"). Optional for TYPE_TEXT and
-		// PRESS_KEY.
+		// "menu:View", "outliner/row:0") or a generic target ("node:N", "socket:N:name", "value:N:name", "frame:N",
+		// "canvas:centre", "panel:<TOUR_PANEL_TARGETS name>", "window:<window title>", "close:<window title>"). Optional
+		// for TYPE_TEXT and PRESS_KEY.
 		std::string m_Target;
 		std::string m_DragTarget; // DRAG: the widget the drag ends on; empty = m_DragOffset from the start
 		// DRAG without m_DragTarget: how far the pointer moves while the button is held, in pixels at UI scale 1
@@ -242,7 +242,7 @@ namespace editor
 		std::string m_Key;
 		std::string m_Modifiers; // held during the action: "Ctrl", "Shift", "Alt" or joined: "Ctrl+Shift"
 		TourMouseButton m_Button = TourMouseButton::LEFT; // CLICK, DOUBLE_CLICK, DRAG
-		u32 m_HoldFrames = 0; // CLICK, PRESS_KEY: frames the button or key stays down (0 = one frame)
+		u32 m_HoldFrames = 0; // CLICK, PRESS_KEY: frames the button or key stays down; DRAG: held at its end (0 = one frame)
 		f32 m_Wheel[2] = { 0.0f, 0.0f }; // WHEEL: notches across and up (positive is up, like ImGuiIO::AddMouseWheelEvent)
 		// pointer commands: frames the pointer stands still after the command, before the step counts as played
 		u32 m_Pause = 0;

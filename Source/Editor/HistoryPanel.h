@@ -42,5 +42,10 @@ namespace editor
 	// Draws the panel's content inside the current ImGui window. `layout` keeps the rows between frames (it belongs to
 	// this panel; it follows whatever history it is given). `widgets` (null: none) records the buttons and rows as
 	// "HistoryPanel/<ImGui call>/<label>" (UI/WidgetTable.h).
-	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history, undo::HistoryLayout& layout, ui::WidgetTable* widgets);
+	HistoryPanelResult DrawHistoryPanel
+	(
+		const undo::UndoHistory& history,
+		undo::HistoryLayout& layout,
+		ui::WidgetTable* widgets
+	);
 } // namespace editor
