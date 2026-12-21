@@ -35,8 +35,14 @@ namespace reflect
 	struct TypeInfo;
 } // namespace reflect
 
+namespace ui
+{
+	struct WidgetTable;
+} // namespace ui
+
 namespace editor
 {
+
 	inline constexpr u32 OUTLINER_NAME_CAPACITY = 128;
 	inline constexpr u32 OUTLINER_PATH_CAPACITY = 260;
 	// Width of the visibility checkbox column at the right of a tree row, in pixels before the UI scale.
@@ -137,6 +143,8 @@ namespace editor
 		u32 m_DrawnRowCount = 0; // rows the tree drew last frame: the ones in view (tests)
 		std::vector<OutlinerRowRect> m_RowRects; // the rows drawn last frame, for the selftest
 		f32 m_ToolbarButtonCenters[4][2] = {}; // undo, redo, add and delete
+		// not owned; set by the workspace: where the panel records its named controls for the tour pointer (UI/WidgetTable.h)
+		ui::WidgetTable* m_Widgets = nullptr;
 	};
 
 	// Connects the panel to the application's job system and registry (EngineContext) and builds the node inspector rows. The registry may

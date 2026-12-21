@@ -14,8 +14,14 @@
 #include "Render/RenderSystems.h"
 #include "Render/StressScene.h"
 
+namespace ui
+{
+	struct WidgetTable;
+} // namespace ui
+
 namespace editor
 {
+
 	inline constexpr u32 STRESS_HISTORY_LENGTH = 120;
 
 	// The extent of the lattice in x / z, which the top-down map fits into its area.
@@ -72,6 +78,8 @@ namespace editor
 		f32 m_History[STRESS_HISTORY_LENGTH] = {}; // CPU ms per frame
 		u32 m_HistoryWriteIndex = 0; // next slot of m_History, always below STRESS_HISTORY_LENGTH (it wraps, never counts up)
 		f32 m_BuildMs = 0.0f; // time to build the scene
+		// not owned; set by the workspace: where the panel records its named controls for the tour pointer (UI/WidgetTable.h)
+		ui::WidgetTable* m_Widgets = nullptr;
 	};
 
 	void DrawStressPanel(StressPanel& panel);

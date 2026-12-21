@@ -87,7 +87,8 @@ namespace
 {
 	constexpr int SMOKE_FRAME_COUNT = 3;
 	constexpr const char* CPU_CANVAS_ENVIRONMENT = "PRISMLAB_CPU_CANVAS";
-	constexpr int TOUR_STEP_FRAME_INTERVAL = 120; // Recorded frames between tour steps.
+	// Recorded frames a tour step stands before the next (frames while its pointer command plays are not counted).
+	constexpr int TOUR_STEP_FRAME_INTERVAL = 120;
 	constexpr float FPS_SMOOTHING_WEIGHT = 0.1f; // Weight of the latest frame in the FPS estimate.
 	// Keep polling lifecycle events without rendering.
 	constexpr u32 BACKGROUND_WAIT_MILLISECONDS = 50;
@@ -489,6 +490,8 @@ namespace
 		int m_SkippedFrameCount = 0;
 		bool m_IsFrameSkipped = false; // the native Vulkan frame of this loop pass was not drawn
 		int m_RecordedFrameCount = 0;
+		// A tour recording: frames the shown step has stood with its pointer command played (AdvanceTourRecording).
+		int m_TourFramesSinceStep = 0;
 		int m_SelfTestHoverFrames = 0;
 		int m_TargetFrameCount = 0;
 		bool m_IsRunning = true;
@@ -1852,7 +1855,53 @@ namespace
 		return frame;
 	}
 
-	// Starts the backends' frames and ImGui's own; a tour recording takes its next step in between.
+	// A tour recording (--tour-frames) takes its next step once the shown step has stood TOUR_STEP_FRAME_INTERVAL frames
+	// with its pointer command played. Frames while the pointer acts are not counted, so a tour without pointer commands
+	// steps on the same frames as before (the 121st, the 241st, ...). A pointer command that cannot find its widget writes a
+	// line to the Log and the recording goes on.
+	void AdvanceTourRecording(HostRun& host, FrameLoop& loop)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		const bool isRecording = host.m_Options.m_TourFramePrefix != nullptr;
+
+		if (!isRecording || loop.m_FrameCount <= 1)
+		{
+			return;
+		}
+
+		const bool isPointerIdle = editor::IsTourPointerIdle(workspace.m_TourPointer, workspace.m_Tour);
+
+		if (!isPointerIdle)
+		{
+			return;
+		}
+
+		++loop.m_TourFramesSinceStep;
+
+		if (loop.m_TourFramesSinceStep < TOUR_STEP_FRAME_INTERVAL)
+		{
+			return;
+		}
+
+		loop.m_TourFramesSinceStep = 0;
+
+		if (workspace.m_Tour.m_Status != editor::TourStatus::RUNNING)
+		{
+			return;
+		}
+
+		if (!editor::TourNext(workspace.m_Tour, *workspace.m_Document))
+		{
+			std::fprintf(stderr, "tour recording failed: %s\n", workspace.m_Tour.m_Error.c_str());
+
+			loop.m_HasScreenshotFailed = true;
+		}
+
+		ui::ClearSelection(workspace.m_Canvas);
+	}
+
+	// Starts the backends' frames and ImGui's own; a tour recording takes its next step and the tour's pointer plays in
+	// between.
 	void StartImGuiFrame(HostRun& host, FrameLoop& loop)
 	{
 		const editor_host::HostArguments& options = host.m_Options;
@@ -1882,19 +1931,9 @@ namespace
 			ImGui::GetIO().DeltaTime = SELF_TEST_SECONDS_PER_FRAME;
 		}
 
-		if (options.m_TourFramePrefix && loop.m_FrameCount > 1 && (loop.m_FrameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0 &&
-			workspace.m_Tour.m_Status == editor::TourStatus::RUNNING)
-		{
-			if (!editor::TourNext(workspace.m_Tour, *workspace.m_Document))
-			{
-				std::fprintf(stderr, "tour recording failed: %s\n", workspace.m_Tour.m_Error.c_str());
-
-				loop.m_HasScreenshotFailed = true;
-			}
-
-			ui::ClearSelection(workspace.m_Canvas);
-		}
-
+		AdvanceTourRecording(host, loop);
+		// After the backend, which may have queued the real mouse: the tour's pointer has the last word while it acts.
+		editor::TourPointerBeforeFrame(workspace, ImGui::GetIO());
 		ImGui::NewFrame();
 	}
 
@@ -2957,6 +2996,19 @@ namespace
 		));
 	}
 
+	// The last tour step has stood its frames (AdvanceTourRecording counts them).
+	bool IsTourRecorded(const editor::Workspace& workspace, const FrameLoop& loop)
+	{
+		if (workspace.m_Tour.m_Status != editor::TourStatus::FINISHED)
+		{
+			return false;
+		}
+
+		const bool isPointerIdle = editor::IsTourPointerIdle(workspace.m_TourPointer, workspace.m_Tour);
+
+		return isPointerIdle && loop.m_TourFramesSinceStep + 1 >= TOUR_STEP_FRAME_INTERVAL;
+	}
+
 	// Whether the run is over: a tour recorded, a quit asked for, the target frame count reached, or the self test done.
 	bool IsRunFinished(const HostRun& host, const FrameLoop& loop)
 	{
@@ -2965,8 +3017,7 @@ namespace
 
 		return (options.m_TourFramePrefix &&
 				(loop.m_HasScreenshotFailed || !workspace.m_StartupFailure.empty() ||
-				 (workspace.m_Tour.m_Status == editor::TourStatus::FINISHED &&
-				  (loop.m_FrameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0))) ||
+					IsTourRecorded(workspace, loop))) ||
 			workspace.m_IsQuitRequested ||
 			(loop.m_TargetFrameCount > 0 && loop.m_FrameCount >= loop.m_TargetFrameCount) ||
 			(options.m_IsSelfTest &&

@@ -8,6 +8,7 @@
 
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
+#include "UI/WidgetTable.h"
 #include "Undo/HistoryRows.h"
 #include "Undo/UndoHistory.h"
 
@@ -64,6 +65,7 @@ namespace
 		f32 m_GraphWidth;
 		u32 m_LineColor;
 		u32 m_CurrentColor;
+		ui::WidgetTable* m_Widgets; // not owned
 	};
 
 	f32 HistoryColumnX(const HistoryGeometry& geometry, u32 column)
@@ -83,7 +85,8 @@ namespace
 		const char* label,
 		bool isEnabled,
 		editor::HistoryAction action,
-		const char* tooltip
+		const char* tooltip,
+		ui::WidgetTable* widgets
 	)
 	{
 		ImGui::BeginDisabled(!isEnabled);
@@ -93,20 +96,29 @@ namespace
 			result.m_Action = action;
 		}
 
+		ui::RecordWidgetFormat(widgets, "HistoryPanel/SmallButton/%s", label);
 		ImGui::EndDisabled();
 		ui::ItemTooltip(tooltip);
 		ImGui::SameLine();
 	}
 
-	void DrawHistoryButtons(const undo::UndoHistory& history, editor::HistoryPanelResult& result)
+	void DrawHistoryButtons(const undo::UndoHistory& history, editor::HistoryPanelResult& result, ui::WidgetTable* widgets)
 	{
 		const bool canUndo = undo::CanUndo(history);
 		const bool canRedo = undo::CanRedo(history);
 		const bool canLater = history.m_Current + 1 < history.m_Steps.size();
 
-		DrawHistoryButton(result, "Undo", canUndo, editor::HistoryAction::UNDO, "Back to the parent state (Ctrl+Z)");
+		DrawHistoryButton(result, "Undo", canUndo, editor::HistoryAction::UNDO, "Back to the parent state (Ctrl+Z)", widgets);
 
-		DrawHistoryButton(result, "Redo", canRedo, editor::HistoryAction::REDO, "Down the branch undone last (Ctrl+Shift+Z)");
+		DrawHistoryButton
+		(
+			result,
+			"Redo",
+			canRedo,
+			editor::HistoryAction::REDO,
+			"Down the branch undone last (Ctrl+Shift+Z)",
+			widgets
+		);
 
 		DrawHistoryButton
 		(
@@ -114,7 +126,8 @@ namespace
 			"Earlier",
 			canUndo || history.m_Current > 0,
 			editor::HistoryAction::EARLIER,
-			"The state made before this one, on any branch (Ctrl+Alt+Z, Vim g-)"
+			"The state made before this one, on any branch (Ctrl+Alt+Z, Vim g-)",
+			widgets
 		);
 
 		DrawHistoryButton
@@ -123,7 +136,8 @@ namespace
 			"Later",
 			canLater,
 			editor::HistoryAction::LATER,
-			"The state made after this one, on any branch (Ctrl+Alt+Shift+Z, Vim g+)"
+			"The state made after this one, on any branch (Ctrl+Alt+Shift+Z, Vim g+)",
+			widgets
 		);
 	}
 
@@ -265,6 +279,8 @@ namespace
 			result.m_Step = row.m_Step;
 		}
 
+		ui::RecordWidget(geometry.m_Widgets, "HistoryPanel/Selectable/(dynamic)");
+		ui::RecordWidgetFormat(geometry.m_Widgets, "HistoryPanel/Selectable/state %u", row.m_Step);
 		ImGui::PopStyleColor();
 
 		if (ImGui::IsItemHovered())
@@ -283,10 +299,10 @@ namespace
 
 namespace editor
 {
-	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history, undo::HistoryLayout& layout)
+	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history, undo::HistoryLayout& layout, ui::WidgetTable* widgets)
 	{
 		HistoryPanelResult result;
-		DrawHistoryButtons(history, result);
+		DrawHistoryButtons(history, result, widgets);
 
 		ImGui::NewLine();
 		DrawHistorySummary(history);
@@ -306,6 +322,7 @@ namespace editor
 			static_cast<f32>(layout.m_ColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f,
 			.m_LineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			.m_CurrentColor = ui::ThemeColor(ui::ColorRole::ACCENT),
+			.m_Widgets = widgets,
 		};
 
 		const u64 now = undo::NowMs(history);

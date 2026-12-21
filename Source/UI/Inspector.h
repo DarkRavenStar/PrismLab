@@ -25,6 +25,8 @@
 
 namespace ui
 {
+	struct WidgetTable;
+
 	enum class InspectorWidget : u8
 	{
 		CHECKBOX,
@@ -75,6 +77,8 @@ namespace ui
 	{
 		std::vector<FieldEdit> m_Rows;
 		u32 m_Count = 0;
+		// Where DrawInspector records its controls as "Inspector/<ImGui call>/<label>" (UI/WidgetTable.h); null: nowhere.
+		ui::WidgetTable* m_Widgets = nullptr; // not owned
 	};
 
 	// Drops the edits; the rows keep their memory.

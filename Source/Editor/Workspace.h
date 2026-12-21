@@ -26,6 +26,7 @@
 #include "Editor/ViewportSlot.h"
 #include "UI/Canvas.h"
 #include "UI/Inspector.h"
+#include "UI/WidgetTable.h"
 #include "Undo/HistoryRows.h"
 
 namespace editor
@@ -346,6 +347,9 @@ namespace editor
 		u32 m_ContextMenuRevision = 0;
 		ui::Vec2 m_ContextMenuWorldPosition;
 		WidgetProbe* m_Probe = nullptr; // not owned; null: widget rectangles are not recorded
+		// The named controls of the last frame (UI/WidgetTable.h): recorded while a tour plays or m_Probe is set, for the tour's
+		// virtual pointer and the tests. The panels hold a pointer to it.
+		ui::WidgetTable m_Widgets;
 
 		// world point at the middle of the canvas, where library clicks add nodes
 		ui::Vec2 m_GraphCenterWorld;
@@ -362,6 +366,8 @@ namespace editor
 		// the History panel's rows, built again when the shown history changes
 		undo::HistoryLayout m_HistoryLayout;
 		TourRun m_Tour; // the guided tour being played (Tour.h); m_Status IDLE when none
+		// plays the pointer commands of the shown tour step (TourPointer.cpp); advanced by TourPointerBeforeFrame
+		TourPointer m_TourPointer;
 		// a READY tour gets its fresh document at the start of the next frame
 		bool m_IsTourStartPending = false;
 		// "Save first" was chosen: the tour starts once the document is saved

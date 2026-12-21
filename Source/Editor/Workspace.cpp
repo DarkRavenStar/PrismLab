@@ -820,6 +820,7 @@ namespace
 	void DrawViewMenuPanelItems(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		ImGui::MenuItem("Tooltips", nullptr, &workspace.m_ShowTooltips);
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Tooltips");
 
 		if (workspace.m_Probe != nullptr)
 		{
@@ -839,9 +840,11 @@ namespace
 			ImGui::SetWindowFocus("Performance");
 		}
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Performance");
 		ui::ItemTooltip("Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory.");
 
 		ImGui::MenuItem("Performance HUD", nullptr, &workspace.m_PerformancePanel.m_IsHUDVisible);
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Performance HUD");
 
 		ui::ItemTooltip("Show or hide the live frame numbers in the top-right corner (--perf-hud at start).");
 	}
@@ -963,7 +966,10 @@ namespace
 
 	void DrawAutosaveMenu(editor::Workspace& workspace)
 	{
-		if (!ImGui::BeginMenu("Autosave"))
+		const bool isMenuOpen = ImGui::BeginMenu("Autosave");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/Autosave");
+
+		if (!isMenuOpen)
 		{
 			ui::ItemTooltip(AUTOSAVE_TOOLTIP);
 
@@ -979,6 +985,8 @@ namespace
 				workspace.m_AutosaveIntervalSeconds = choice.m_Seconds;
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/##autosave");
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/##autosave/%s", choice.m_Label);
 			ui::ItemTooltip(AUTOSAVE_TOOLTIP);
 		}
 
@@ -991,7 +999,10 @@ namespace
 		const bool isEnabled = !workspace.m_RecentFiles.empty() &&
 			IsCommandEnabled(workspace, Command::OPEN_DOCUMENT);
 
-		if (!ImGui::BeginMenu("Open recent", isEnabled))
+		const bool isMenuOpen = ImGui::BeginMenu("Open recent", isEnabled);
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/Open recent");
+
+		if (!isMenuOpen)
 		{
 			ui::ItemTooltip("The material graphs opened or saved last, newest first.");
 
@@ -1010,6 +1021,8 @@ namespace
 				chosenPath = workspace.m_RecentFiles[i];
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Selectable/##path");
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Selectable/##path/%s", workspace.m_RecentFiles[i].c_str());
 			ui::ItemTooltip("Open this file; asks first when there are unsaved changes.");
 			ImGui::PopID();
 		}
@@ -1044,6 +1057,7 @@ namespace
 				editor::StartBundledTour(workspace, editor::BUNDLED_TOURS[i].m_FileStem);
 			}
 
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", editor::BUNDLED_TOURS[i].m_MenuName);
 			ui::ItemTooltip("Start this guided tour in a fresh document; asks first when yours has unsaved changes.");
 		}
 
@@ -1078,7 +1092,10 @@ namespace
 			"05_procedural_anodized_metal.mtlx",
 		};
 
-		if (!ImGui::BeginMenu("Bundled Examples"))
+		const bool isMenuOpen = ImGui::BeginMenu("Bundled Examples");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/Bundled Examples");
+
+		if (!isMenuOpen)
 		{
 			return;
 		}
@@ -1090,6 +1107,8 @@ namespace
 				ImportMaterialXFile(workspace, editor::BundledExamplePath(workspace, example).c_str());
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/##example");
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/##example/%s", example);
 			ui::ItemTooltip("Import this MaterialX example into the open graph.");
 		}
 
@@ -1099,7 +1118,10 @@ namespace
 	template <typename MenuItem>
 	static void DrawFileMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
-		if (ImGui::BeginMenu("File"))
+		const bool isFileMenuOpen = ImGui::BeginMenu("File");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/File");
+
+		if (isFileMenuOpen)
 		{
 			menuItem("New document", Command::NEW_DOCUMENT, "Ctrl+N");
 			menuItem("New: Material scene", Command::SCENE_MATERIAL, "");
@@ -1123,6 +1145,8 @@ namespace
 				editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Quit");
+
 			ui::ItemTooltip("Close the editor; asks first when the document or the Outliner scene has unsaved changes (Alt+F4)."
 			);
 
@@ -1138,6 +1162,7 @@ namespace
 	static void DrawEditMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		const bool isEditMenuOpen = ImGui::BeginMenu("Edit");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/Edit");
 
 		if (!isEditMenuOpen && workspace.m_Probe != nullptr)
 		{
@@ -1164,6 +1189,8 @@ namespace
 				RunCommand(workspace, Command::UNDO);
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Undo");
+
 			if (workspace.m_Probe != nullptr &&
 				workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
 				std::strcmp(workspace.m_Probe->m_CommandMenuItemLabel, "UNDO") == 0)
@@ -1188,6 +1215,8 @@ namespace
 			{
 				RunCommand(workspace, Command::REDO);
 			}
+
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Redo");
 
 			if (workspace.m_Probe != nullptr &&
 				workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
@@ -1217,6 +1246,7 @@ namespace
 	static void DrawViewMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		const bool isViewMenuOpen = ImGui::BeginMenu("View");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/View");
 
 		if (!isViewMenuOpen && workspace.m_Probe != nullptr)
 		{
@@ -1233,6 +1263,7 @@ namespace
 			menuItem("Fit selection", Command::FIT_SELECTION, ".");
 			ImGui::Separator();
 			ImGui::MenuItem("Minimap", nullptr, &workspace.m_CanvasOptions.m_ShowMinimap);
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Minimap");
 
 			if (workspace.m_Probe != nullptr)
 			{
@@ -1245,6 +1276,7 @@ namespace
 
 			ui::ItemTooltip(CommandTooltip(Command::TOGGLE_MINIMAP));
 			ImGui::MenuItem("Grid", nullptr, &workspace.m_CanvasOptions.m_ShowGrid);
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Grid");
 
 			if (workspace.m_Probe != nullptr)
 			{
@@ -1257,6 +1289,7 @@ namespace
 
 			ui::ItemTooltip(CommandTooltip(Command::TOGGLE_GRID));
 			ImGui::MenuItem("Zoom controls and status", nullptr, &workspace.m_CanvasOptions.m_ShowOverlays);
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Zoom controls and status");
 
 			if (workspace.m_Probe != nullptr)
 			{
@@ -1284,6 +1317,7 @@ namespace
 	static void DrawNodeMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		const bool isNodeMenuOpen = ImGui::BeginMenu("Node");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/Node");
 
 		if (!isNodeMenuOpen && workspace.m_Probe != nullptr)
 		{
@@ -1310,7 +1344,10 @@ namespace
 	template <typename MenuItem>
 	static void DrawHelpMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
-		if (ImGui::BeginMenu("Help"))
+		const bool isHelpMenuOpen = ImGui::BeginMenu("Help");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/Help");
+
+		if (isHelpMenuOpen)
 		{
 			if (ImGui::MenuItem("Command palette...", "Ctrl+P"))
 			{
@@ -1319,10 +1356,14 @@ namespace
 				workspace.m_PaletteQuery[0] = '\0';
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Command palette...");
 			ui::ItemTooltip("Search the commands by name and run one (Ctrl+P).");
 			menuItem("Keyboard shortcuts", Command::SHOW_SHORTCUTS, "F1");
 
-			if (ImGui::BeginMenu("Tours"))
+			const bool isToursMenuOpen = ImGui::BeginMenu("Tours");
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginMenu/Tours");
+
+			if (isToursMenuOpen)
 			{
 				menuItem(editor::BUNDLED_TOURS[0].m_MenuName, Command::START_TOUR, "");
 				EndToursMenu(workspace);
@@ -1403,6 +1444,8 @@ namespace
 			{
 				RunCommand(workspace, command);
 			}
+
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", label);
 
 			if (workspace.m_Probe != nullptr &&
 				workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
@@ -1547,7 +1590,7 @@ namespace
 		ui::ItemTooltip(tooltip);
 	}
 
-	static bool DrawLibraryCategoryHeader(ui::NodeCategory category, u32 count, bool isFiltering)
+	static bool DrawLibraryCategoryHeader(editor::Workspace& workspace, ui::NodeCategory category, u32 count, bool isFiltering)
 	{
 		char header[64];
 		std::snprintf
@@ -1570,6 +1613,9 @@ namespace
 			header,
 			ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth
 		);
+
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/TreeNodeEx/(dynamic)");
+		ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/TreeNodeEx/%s", ui::NodeCategoryName(category));
 
 		const ImVec2 itemMin = ImGui::GetItemRectMin();
 		const f32 midY = (itemMin.y + ImGui::GetItemRectMax().y) * 0.5f;
@@ -1600,6 +1646,9 @@ namespace
 			SelectOnly(workspace, node);
 			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Added %s", nodeType.m_Name);
 		}
+
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Selectable/##kind");
+		ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Selectable/##kind/%s", nodeType.m_Name);
 
 		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
 		{
@@ -1654,6 +1703,7 @@ namespace
 			sizeof(workspace.m_LibraryFilter)
 		);
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/InputTextWithHint/##library_filter");
 		ui::ItemTooltip("List only the nodes whose name, category or description contains this text; letter case is ignored.");
 
 		ImGui::Spacing();
@@ -1691,7 +1741,7 @@ namespace
 				continue;
 			}
 
-			const bool isOpen = DrawLibraryCategoryHeader(category, count, isFiltering);
+			const bool isOpen = DrawLibraryCategoryHeader(workspace, category, count, isFiltering);
 
 			if (!isOpen)
 			{
@@ -1731,8 +1781,28 @@ namespace
 		}
 	}
 
-	void RecordInspectorSocket(editor::Workspace& workspace, u32 socket, u32 component)
+	// Records the Inspector field just drawn: in the widget table under its call and label (`widgetName`,
+	// "Workspace/DragFloat/##f") and under the socket's name, "Workspace/Inspector/<socket name>" (a vector component after
+	// the first as "Workspace/Inspector/<socket name>:<component>"), and for the probe of a test that asked for this socket.
+	void RecordInspectorSocket(
+		editor::Workspace& workspace,
+		const char* widgetName,
+		const char* socketName,
+		u32 socket,
+		u32 component
+	)
 	{
+		ui::RecordWidget(&workspace.m_Widgets, widgetName);
+
+		if (component == 0)
+		{
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Inspector/%s", socketName);
+		}
+		else
+		{
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Inspector/%s:%u", socketName, component);
+		}
+
 		if (workspace.m_Probe != nullptr && workspace.m_Probe->m_InspectorSocket == socket &&
 			workspace.m_Probe->m_InspectorComponent == component)
 		{
@@ -1761,7 +1831,7 @@ namespace
 			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 			const bool isDragged = ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, COMPONENT_FIELD_FORMATS[component]);
 
-			RecordInspectorSocket(workspace, socketIndex, component);
+			RecordInspectorSocket(workspace, "Workspace/DragFloat/##v", socket.m_Name, socketIndex, component);
 			ui::EndValueDragWidget(dragInput);
 
 			if (isDragged)
@@ -1771,6 +1841,9 @@ namespace
 
 			ui::ValueDragTooltip("Component of this unlinked input; drag to change it in steps of 0.005, double-click to type, "
 								 "right-click to reset. No range limit.");
+
+			// Recorded before the call: once the popup is open, Dear ImGui's last item is the popup's own window.
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/BeginPopupContextItem/(dynamic)");
 
 			if (ImGui::BeginPopupContextItem())
 			{
@@ -1782,6 +1855,8 @@ namespace
 					reset = { .m_Socket = socketIndex, .m_Component = component };
 				}
 
+				ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/(dynamic)");
+				ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", COMPONENT_RESET_LABELS[component]);
 				ui::ItemTooltip("Put this one component back to the node type's default.");
 
 				if (ImGui::MenuItem("Reset to default", nullptr, false, CanResetSocket(document, view, socketIndex)))
@@ -1789,6 +1864,7 @@ namespace
 					reset = { .m_Socket = socketIndex, .m_IsWholeSocket = true };
 				}
 
+				ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Reset to default");
 				ui::ItemTooltip("Put every component of this input back to the node type's default.");
 
 				ImGui::EndPopup();
@@ -1806,7 +1882,7 @@ namespace
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 		const bool isPicked = ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
 
-		RecordInspectorSocket(workspace, socketIndex, 0);
+		RecordInspectorSocket(workspace, "Workspace/ColorEdit3/##c", socket.m_Name, socketIndex, 0);
 		ui::EndValueDragWidget(dragInput);
 
 		if (isPicked)
@@ -1830,7 +1906,7 @@ namespace
 	{
 		bool isOn = socket.m_Value > 0.5f;
 		const bool isChanged = ImGui::Checkbox("##b", &isOn);
-		RecordInspectorSocket(workspace, socketIndex, 0);
+		RecordInspectorSocket(workspace, "Workspace/Checkbox/##b", socket.m_Name, socketIndex, 0);
 
 		if (isChanged)
 		{
@@ -1845,7 +1921,7 @@ namespace
 		int value = ui::SocketValueToInteger(socket.m_Value);
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 		const bool isDragged = ImGui::DragInt("##i", &value);
-		RecordInspectorSocket(workspace, socketIndex, 0);
+		RecordInspectorSocket(workspace, "Workspace/DragInt/##i", socket.m_Name, socketIndex, 0);
 		ui::EndValueDragWidget(dragInput);
 
 		if (isDragged)
@@ -1861,7 +1937,7 @@ namespace
 		f32 value = socket.m_Value;
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 		const bool isDragged = ImGui::DragFloat("##f", &value, 0.005f, 0.0f, 0.0f, "%.3f");
-		RecordInspectorSocket(workspace, socketIndex, 0);
+		RecordInspectorSocket(workspace, "Workspace/DragFloat/##f", socket.m_Name, socketIndex, 0);
 		ui::EndValueDragWidget(dragInput);
 
 		if (isDragged)
@@ -2002,6 +2078,7 @@ namespace
 			ui::ClearFieldEdits(edits);
 			const bool isNodeSectionOpen = ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen);
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/CollapsingHeader/Node");
 			ui::ItemTooltip("Show or hide the settings of the node itself.");
 
 			if (isNodeSectionOpen &&
@@ -2022,6 +2099,7 @@ namespace
 				workspace.m_Document->ToggleFlag(workspace.m_Canvas.m_IsNodeSelected, ui::NODE_SHOW_PREVIEW);
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Checkbox/Thumbnail");
 			ui::ItemTooltip("Show a thumbnail inside the card of each selected node.");
 			ImGui::SameLine();
 
@@ -2030,6 +2108,7 @@ namespace
 				workspace.m_Document->ToggleFlag(workspace.m_Canvas.m_IsNodeSelected, ui::NODE_BYPASSED);
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Checkbox/Bypass");
 			ui::ItemTooltip(CommandTooltip(Command::BYPASS));
 			ImGui::SameLine();
 
@@ -2038,6 +2117,7 @@ namespace
 				workspace.m_Document->SetActiveNode(active ? node : ui::INVALID_INDEX);
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Checkbox/Preview this");
 			ui::ItemTooltip(PREVIEW_NODE_TOOLTIP);
 		}
 	}
@@ -2056,6 +2136,7 @@ namespace
 		{
 			const bool isOpen = ImGui::CollapsingHeader("Inputs", ImGuiTreeNodeFlags_DefaultOpen);
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/CollapsingHeader/Inputs");
 			ui::ItemTooltip("Show or hide the inputs; a linked input takes its value from the link.");
 
 			for (u32 s = 0; isOpen && s < row.m_InputCount; ++s)
@@ -2078,6 +2159,8 @@ namespace
 					scratch.m_SocketsToReset.push_back(socket);
 				}
 
+				ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset");
+				ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Button/Reset/%s", view.m_Sockets[socket].m_Name);
 				RecordResetButton(workspace, socket);
 				ui::ItemTooltip("Reset to default");
 				ImGui::PopID();
@@ -2092,6 +2175,7 @@ namespace
 					scratch.m_SocketsToReset = changedInputs;
 				}
 
+				ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset all inputs");
 				RecordResetButton(workspace, ui::INVALID_INDEX);
 				ImGui::EndDisabled();
 				ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
@@ -2110,6 +2194,7 @@ namespace
 		{
 			const bool isOpen = ImGui::CollapsingHeader("Outputs", ImGuiTreeNodeFlags_DefaultOpen);
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/CollapsingHeader/Outputs");
 			ui::ItemTooltip("Show or hide the output sockets and their types.");
 
 			for (u32 s = 0; isOpen && s < row.m_OutputCount; ++s)
@@ -2439,6 +2524,7 @@ namespace
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
 		);
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/InvisibleButton/##viewport_input");
 		UpdateViewportInput(slot, io, origin);
 
 		ImGui::End();
@@ -2478,6 +2564,7 @@ namespace
 			workspace.m_Log.clear();
 		}
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/SmallButton/Clear");
 		ui::ItemTooltip("Remove every line from the Log.");
 		ImGui::Separator();
 		ImGui::BeginChild("##log_lines", ImVec2(0, 0), ImGuiChildFlags_None);
@@ -2680,11 +2767,14 @@ namespace
 
 			isComponentResetChosen = ImGui::MenuItem(COMPONENT_RESET_LABELS[component], nullptr, false, canResetComponent);
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/(dynamic)");
+			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", COMPONENT_RESET_LABELS[component]);
 			ui::ItemTooltip("Put this component back to the default of its node type.");
 		}
 
 		const bool isResetChosen = ImGui::MenuItem("Reset to default", nullptr, false, canReset);
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Reset to default");
 		if (workspace.m_Probe != nullptr)
 		{
 			workspace.m_Probe->m_ContextResetRect =
@@ -2718,8 +2808,11 @@ namespace
 		}
 	}
 
+	// Records the menu item just drawn under "Workspace/MenuItem/<label>" and for the probe of a test that asked for it.
 	void RecordContextItem(editor::Workspace& workspace, const char* label)
 	{
+		ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", label);
+
 		if (workspace.m_Probe != nullptr && workspace.m_Probe->m_ContextItemLabel != nullptr &&
 			std::strcmp(workspace.m_Probe->m_ContextItemLabel, label) == 0)
 		{
@@ -2776,6 +2869,8 @@ namespace
 		{
 			OpenSearch(workspace, workspace.m_ContextMenuWorldPosition, ui::INVALID_INDEX);
 		}
+
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Add node...");
 
 		if (workspace.m_Probe != nullptr)
 		{
@@ -3045,6 +3140,7 @@ namespace
 			workspace.m_SearchIndex = 0;
 		}
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/InputTextWithHint/##q");
 		ui::ItemTooltip("Type part of a node's name, category or description. Up and Down choose, Enter adds, Escape "
 						"closes.");
 
@@ -3082,6 +3178,8 @@ namespace
 			chosen = static_cast<i32>(row);
 		}
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Selectable/##hit");
+		ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Selectable/##hit/%s", nodeType.m_Name);
 		ui::ItemTooltip(nodeType.m_Description);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const f32 centerY = origin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
@@ -3243,12 +3341,14 @@ namespace
 
 		ImGui::Checkbox("Idle power-save (15 FPS when idle)", &workspace.m_IsIdlePowerSaveEnabled);
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Checkbox/Idle power-save (15 FPS when idle)");
 		ui::ItemTooltip
 		(
 			"Rest at 15 frames per second while nothing changes, to save power and heat. Any input ends the rest at once."
 		);
 
 		ImGui::Checkbox("Performance HUD", &workspace.m_PerformancePanel.m_IsHUDVisible);
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Checkbox/Performance HUD");
 		ui::ItemTooltip("Show the live frame numbers over the node canvas; drag it where you want it.");
 
 		// the slider keeps its value while it is dragged; the scale changes when it is let go (the layout is rebuilt)
@@ -3262,6 +3362,7 @@ namespace
 
 		ImGui::SetNextItemWidth(ui::Scaled(PREFERENCES_SLIDER_WIDTH));
 		ImGui::SliderFloat("##ui_scale", &draft, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE, "UI scale %.2f");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/SliderFloat/##ui_scale");
 
 		if (ImGui::IsItemDeactivatedAfterEdit())
 		{
@@ -3278,6 +3379,7 @@ namespace
 			draft = DEFAULT_PREFERENCES_UI_SCALE;
 		}
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset");
 		ui::ItemTooltip("Set the UI scale back to 1.0.");
 		i32 seconds = static_cast<i32>(workspace.m_AutosaveIntervalSeconds);
 		ImGui::SetNextItemWidth(ui::Scaled(PREFERENCES_SLIDER_WIDTH));
@@ -3294,6 +3396,7 @@ namespace
 			workspace.m_AutosaveIntervalSeconds = editor::ValidAutosaveInterval(static_cast<u32>(std::max(seconds, 0)));
 		}
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/InputInt/Autosave (seconds, 0 = off)");
 		ui::ItemTooltip
 		(
 			"Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off. Press Enter to apply."
@@ -3361,6 +3464,7 @@ namespace
 			workspace.m_PaletteIndex = 0;
 		}
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/InputTextWithHint/##pq");
 		ui::ItemTooltip
 		(
 			"Type words of a command name, in any order (\"perf hud\"). Up and Down choose, Enter runs, Escape closes."
@@ -3388,6 +3492,8 @@ namespace
 			chosen = static_cast<i32>(row);
 		}
 
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Selectable/##cmd");
+		ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Selectable/##cmd/%s", command.m_Name);
 		ui::ItemTooltip(command.m_Tooltip);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const f32 centerY = origin.y + (RowHeight() - ImGui::GetFontSize()) * 0.5f;
@@ -3772,7 +3878,7 @@ namespace
 			return;
 		}
 
-		const editor::HistoryPanelResult result = editor::DrawHistoryPanel(*history, workspace.m_HistoryLayout);
+		const editor::HistoryPanelResult result = editor::DrawHistoryPanel(*history, workspace.m_HistoryLayout, &workspace.m_Widgets);
 		ImGui::End();
 
 		switch (result.m_Action)
@@ -3957,6 +4063,7 @@ namespace
 				ImGui::CloseCurrentPopup();
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Save first");
 			ImGui::EndDisabled();
 			ui::ItemTooltip("Save the open document (a document without a file asks for a name), then start the tour. Only a "
 							"material graph can be saved.");
@@ -3970,10 +4077,13 @@ namespace
 				ImGui::CloseCurrentPopup();
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Discard and start");
 			ui::ItemTooltip("Start the tour in a fresh document and drop the unsaved changes.");
 			ImGui::SameLine();
 
 			bool isCancelled = ImGui::Button("Cancel");
+
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Cancel");
 
 			if (!isCancelled)
 			{
@@ -4037,6 +4147,7 @@ namespace
 				ui::ClearSelection(workspace.m_Canvas);
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Return to the tour");
 			ui::ItemTooltip("Go back to the state the shown step made; your edits stay in the History.");
 		}
 		else
@@ -4049,6 +4160,7 @@ namespace
 				ui::ClearSelection(workspace.m_Canvas);
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Back");
 			ImGui::EndDisabled();
 			ui::ItemTooltip("Return the graph to the state before the shown step and show the step before it.");
 
@@ -4059,6 +4171,14 @@ namespace
 			{
 				TourNext(run, document);
 				ui::ClearSelection(workspace.m_Canvas);
+			}
+
+			// One call whose label switches: the page lists "Start", and the label it shows now is a row too.
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Start");
+
+			if (run.m_ShownStep != editor::NO_TOUR_INDEX)
+			{
+				ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Next");
 			}
 
 			ImGui::EndDisabled();
@@ -4137,6 +4257,7 @@ namespace
 		{
 			ImGui::TextWrapped("The tour starts once the document is saved.");
 			const bool isCancelPressed = ImGui::Button("Cancel the tour");
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Cancel the tour");
 			ui::ItemTooltip("Do not start the tour; the open document stays.");
 
 			if (isCancelPressed || !isOpen) // the title bar's close button means the same
@@ -4159,6 +4280,14 @@ namespace
 		ImGui::SameLine();
 		const bool isStopPressed = ImGui::Button(run.m_Status == editor::TourStatus::FINISHED ? "Close" : "Stop");
 
+		// One call whose label switches: the page lists "Close", and the label it shows now is a row too.
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Close");
+
+		if (run.m_Status != editor::TourStatus::FINISHED)
+		{
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Stop");
+		}
+
 		ui::ItemTooltip("End the tour and close its window; the graph stays as it is.");
 
 		if (isStopPressed || !isOpen)
@@ -4169,6 +4298,14 @@ namespace
 		ImGui::End();
 
 		DrawTourHighlight(workspace, run);
+
+		// Stop or Close above may have ended the tour: then nothing of it is drawn.
+		const bool isStillPlaying = run.m_Status == editor::TourStatus::RUNNING || run.m_Status == editor::TourStatus::FINISHED;
+
+		if (isStillPlaying)
+		{
+			DrawTourPointer(workspace.m_TourPointer);
+		}
 	}
 
 	constexpr const char* DISCARD_POPUP_TITLE = "Unsaved changes";
@@ -4299,6 +4436,7 @@ namespace
 				editor::AnswerDiscardQuestion(workspace, editor::DiscardAnswer::SAVE);
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Save");
 			ImGui::EndDisabled();
 			ui::ItemTooltip("Save the unsaved work, then carry on with what you asked for.");
 			ImGui::SameLine();
@@ -4308,9 +4446,11 @@ namespace
 				editor::AnswerDiscardQuestion(workspace, editor::DiscardAnswer::DISCARD);
 			}
 
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Discard");
 			ui::ItemTooltip("Carry on and lose the unsaved changes.");
 			ImGui::SameLine();
 			const bool isCancelPressed = ImGui::Button("Cancel");
+			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Cancel");
 			ui::ItemTooltip("Keep everything open and do nothing (Escape).");
 
 			if (isCancelPressed || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
@@ -4361,10 +4501,12 @@ namespace
 
 		ImGui::Spacing();
 		const bool isRecoverPressed = ImGui::Button("Recover");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Recover");
 		ui::ItemTooltip("Open the autosaved content as unsaved changes. The file changes only when you save.");
 
 		ImGui::SameLine();
 		const bool isDiscardPressed = ImGui::Button("Discard");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Discard");
 		ui::ItemTooltip("Do not ask about these changes again. The autosave file stays.");
 
 		const bool isEscapePressed = wasOfferShown && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
@@ -5175,6 +5317,12 @@ namespace editor
 		DrawInspector(workspace);
 		DrawViewport(workspace);
 		DrawLog(workspace);
+		workspace.m_FrameGraphPanel.m_Widgets = &workspace.m_Widgets;
+		workspace.m_StressPanel.m_Widgets = &workspace.m_Widgets;
+		workspace.m_ModelViewerPanel.m_Widgets = &workspace.m_Widgets;
+		workspace.m_OutlinerPanel.m_Widgets = &workspace.m_Widgets;
+		workspace.m_Canvas.m_Widgets = &workspace.m_Widgets;
+		workspace.m_Scratch.m_FieldEdits.m_Widgets = &workspace.m_Widgets;
 		DrawFrameGraphPanel(workspace.m_FrameGraphPanel);
 		DrawStressPanel(workspace.m_StressPanel);
 		workspace.m_ModelViewerPanel.m_HasGraphMaterial = workspace.m_Document->Material() != nullptr;
@@ -5202,6 +5350,12 @@ namespace editor
 		UpdateAutosave(workspace, ImGui::GetIO().DeltaTime);
 
 		LogMaterialCompile(workspace);
+
+		// The named controls are recorded only while a tour plays or a test probe looks (UI/WidgetTable.h).
+		const bool isTourRunning = workspace.m_Tour.m_Status == TourStatus::RUNNING;
+		const bool isTourFinished = workspace.m_Tour.m_Status == TourStatus::FINISHED;
+		const bool isProbing = workspace.m_Probe != nullptr;
+		ui::BeginWidgetFrame(workspace.m_Widgets, isTourRunning || isTourFinished || isProbing);
 
 		// A click starts an undo step of its own, also while a text field still holds the one before open.
 		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))

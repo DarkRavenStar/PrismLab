@@ -14,6 +14,7 @@
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
+#include "UI/WidgetTable.h"
 
 namespace
 {
@@ -271,7 +272,7 @@ namespace
 
 	// One integer drag field in the type of the value: an unsigned field never shows or stores a negative number.
 	template <typename T>
-	bool DrawIntegerEditor(const ui::InspectorRow& row, ImGuiDataType dataType, ImGuiSliderFlags flags, u8* bytes)
+	bool DrawIntegerEditor(const ui::InspectorRow& row, ImGuiDataType dataType, ImGuiSliderFlags flags, u8* bytes, ui::WidgetTable* widgets)
 	{
 		const bool hasRange = row.m_Maximum > row.m_Minimum;
 		const T minimum = BoundAs<T>(row.m_Minimum);
@@ -279,17 +280,21 @@ namespace
 		T value = ReadValue<T>(bytes);
 		const f32 speed = std::max(static_cast<f32>(row.m_Step), MINIMUM_INTEGER_DRAG_SPEED);
 
-		if (!ImGui::DragScalar
-			(
-				"##v",
-				dataType,
-				&value,
-				speed,
-				hasRange ? &minimum : nullptr,
-				hasRange ? &maximum : nullptr,
-				nullptr,
-				flags
-			))
+		const bool isDragged = ImGui::DragScalar
+		(
+			"##v",
+			dataType,
+			&value,
+			speed,
+			hasRange ? &minimum : nullptr,
+			hasRange ? &maximum : nullptr,
+			nullptr,
+			flags
+		);
+
+		ui::RecordWidget(widgets, "Inspector/DragScalar/##v");
+
+		if (!isDragged)
 		{
 			return false;
 		}
@@ -300,7 +305,7 @@ namespace
 	}
 
 	// A combo box over the values of an enum type, editing the enum stored in `bytes`. True when the user picked a value.
-	bool DrawEnumCombo(const reflect::TypeInfo& type, u8* bytes)
+	bool DrawEnumCombo(const reflect::TypeInfo& type, u8* bytes, ui::WidgetTable* widgets)
 	{
 		const i64 current = reflect::ReadEnum(bytes, type);
 		const char* currentName = "?";
@@ -315,7 +320,10 @@ namespace
 
 		bool changed = false;
 
-		if (!ImGui::BeginCombo("##v", currentName))
+		const bool isOpen = ImGui::BeginCombo("##v", currentName);
+		ui::RecordWidget(widgets, "Inspector/BeginCombo/##v");
+
+		if (!isOpen)
 		{
 			return changed;
 		}
@@ -328,6 +336,8 @@ namespace
 				changed = true;
 			}
 
+			ui::RecordWidget(widgets, "Inspector/Selectable/(dynamic)");
+			ui::RecordWidgetFormat(widgets, "Inspector/Selectable/%s", type.m_EnumValues[index].m_Name);
 			ui::ItemTooltip("Select this value for the property.");
 		}
 
@@ -338,7 +348,7 @@ namespace
 
 	// Draws one line of an editable row's widget on a copy of `byteCount` bytes of the field (at most
 	// MAXIMUM_EDITED_BYTES). True when the user changed it.
-	bool DrawEditor(const ui::InspectorRow& row, u8* bytes, u32 byteCount)
+	bool DrawEditor(const ui::InspectorRow& row, u8* bytes, u32 byteCount, ui::WidgetTable* widgets)
 	{
 		// A declared range also holds for a typed value (Ctrl+click), not only for a drag.
 		const ImGuiSliderFlags rangeFlags =
@@ -350,36 +360,39 @@ namespace
 			{
 				bool value = bytes[0] != 0;
 
-				if (ImGui::Checkbox("##v", &value))
+				const bool isChanged = ImGui::Checkbox("##v", &value);
+				ui::RecordWidget(widgets, "Inspector/Checkbox/##v");
+
+				if (isChanged)
 				{
 					bytes[0] = value ? 1 : 0;
-
-					return true;
 				}
 
-				return false;
+				return isChanged;
 			}
 			case ui::InspectorWidget::DRAG_FLOAT:
 			{
 				f32 value = ReadValue<f32>(bytes);
 
-				if (ImGui::DragFloat
-					(
-						"##v",
-						&value,
-						static_cast<f32>(row.m_Step),
-						static_cast<f32>(row.m_Minimum),
-						static_cast<f32>(row.m_Maximum),
-						"%.3f",
-						rangeFlags
-					))
+				const bool isDragged = ImGui::DragFloat
+				(
+					"##v",
+					&value,
+					static_cast<f32>(row.m_Step),
+					static_cast<f32>(row.m_Minimum),
+					static_cast<f32>(row.m_Maximum),
+					"%.3f",
+					rangeFlags
+				);
+
+				ui::RecordWidget(widgets, "Inspector/DragFloat/##v");
+
+				if (isDragged)
 				{
 					std::memcpy(bytes, &value, sizeof value);
-
-					return true;
 				}
 
-				return false;
+				return isDragged;
 			}
 			case ui::InspectorWidget::DRAG_FLOAT_ARRAY:
 			{
@@ -390,40 +403,42 @@ namespace
 				const f32 minimum = static_cast<f32>(row.m_Minimum);
 				const f32 maximum = static_cast<f32>(row.m_Maximum);
 
-				if (ImGui::DragScalarN
-					(
-						"##v",
-						ImGuiDataType_Float,
-						values,
-						static_cast<int>(count),
-						static_cast<f32>(row.m_Step),
-						hasRange ? &minimum : nullptr,
-						hasRange ? &maximum : nullptr,
-						"%.3f",
-						rangeFlags
-					))
+				const bool isDragged = ImGui::DragScalarN
+				(
+					"##v",
+					ImGuiDataType_Float,
+					values,
+					static_cast<int>(count),
+					static_cast<f32>(row.m_Step),
+					hasRange ? &minimum : nullptr,
+					hasRange ? &maximum : nullptr,
+					"%.3f",
+					rangeFlags
+				);
+
+				ui::RecordWidget(widgets, "Inspector/DragScalarN/##v");
+
+				if (isDragged)
 				{
 					std::memcpy(bytes, values, count * sizeof(f32));
-
-					return true;
 				}
 
-				return false;
+				return isDragged;
 			}
 			case ui::InspectorWidget::DRAG_INT:
 			{
 				if (row.m_FieldType->m_Type == reflect::TypeCode::I32)
 				{
-					const bool isEdited = DrawIntegerEditor<i32>(row, ImGuiDataType_S32, rangeFlags, bytes);
+					const bool isEdited = DrawIntegerEditor<i32>(row, ImGuiDataType_S32, rangeFlags, bytes, widgets);
 
 					return isEdited;
 				}
 
-				const bool isEdited = DrawIntegerEditor<u32>(row, ImGuiDataType_U32, rangeFlags, bytes);
+				const bool isEdited = DrawIntegerEditor<u32>(row, ImGuiDataType_U32, rangeFlags, bytes, widgets);
 
 				return isEdited;
 			}
-			case ui::InspectorWidget::COMBO: return DrawEnumCombo(*row.m_FieldType, bytes);
+			case ui::InspectorWidget::COMBO: return DrawEnumCombo(*row.m_FieldType, bytes, widgets);
 			default: return false;
 		}
 	}
@@ -457,7 +472,13 @@ namespace
 			ImGui::PushID(static_cast<int>(lineBegin));
 			ImGui::SetNextItemWidth(-1.0f);
 			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-			const bool isEdited = DrawEditor(row, editedBytes, lineByteCount);
+			const bool isEdited = DrawEditor(row, editedBytes, lineByteCount, edits.m_Widgets);
+
+			if (lineBegin == 0)
+			{
+				ui::RecordWidgetFormat(edits.m_Widgets, "Inspector/Field/%s", row.m_Label.c_str());
+			}
+
 			ui::EndValueDragWidget(dragInput);
 
 			if (isEdited)
@@ -596,6 +617,8 @@ namespace ui
 				ImGui::PushID(row.m_FieldPath.c_str());
 				const bool isGroupOpen = ImGui::TreeNodeEx(row.m_Label.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
 
+				RecordWidget(edits.m_Widgets, "Inspector/TreeNodeEx/(dynamic)");
+				RecordWidgetFormat(edits.m_Widgets, "Inspector/TreeNodeEx/%s", row.m_Label.c_str());
 				ItemTooltip(row.m_Tooltip.c_str());
 
 				if (isGroupOpen)

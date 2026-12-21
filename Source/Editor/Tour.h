@@ -7,6 +7,9 @@
 // captions, and whatever the user does between steps stays in the history as a branch.
 // Plain structs (the file, the run) and free functions over IDocument; no tour object, no virtuals.
 // The overlay that draws the text and the highlight is in Workspace.cpp; this file needs no window, so the tests run it.
+// Pointer commands (MOVE_POINTER .. RUN_COMMAND) change nothing when Next applies them: while their step is shown, the tour's
+// virtual pointer (TourPointer, TourPointer.cpp) moves to a named widget (WidgetTable.h) and feeds Dear ImGui the clicks,
+// drags and keys a user would make. It feeds the editor's own ImGui input queue, never the operating system's.
 //
 // USAGE:
 //   editor::TourFile file;
@@ -27,6 +30,9 @@
 
 #include "Core/BasicTypes.h"
 #include "Reflect/MetaTags.h"
+#include "UI/CanvasMath.h"
+
+struct ImGuiIO;
 
 namespace reflect
 {
@@ -36,8 +42,10 @@ namespace reflect
 namespace editor
 {
 	class IDocument;
+	struct Workspace;
 
-	inline constexpr u32 TOUR_FILE_VERSION = 1;
+	// 2: the pointer commands and their fields
+	inline constexpr u32 TOUR_FILE_VERSION = 2;
 	inline constexpr const char* TOUR_FILE_EXTENSION = ".tour.json";
 	inline constexpr u32 NO_TOUR_INDEX = 0xffffffffu;
 
@@ -54,7 +62,31 @@ namespace editor
 		UNDO, // one undo step
 		REDO, // one redo step (down the branch undone last)
 		JUMP_TO_STEP, // back to the state right after tour step m_TourStep (another branch of the undo tree)
+		// The pointer commands: played by the virtual pointer while the step is shown, on the widget named m_Target (a target
+		// path "A > B > C" clicks A and B first: menus and submenus).
+		MOVE_POINTER, // glide to m_Target
+		CLICK, // glide to m_Target and click m_Button (with m_Modifiers held)
+		DOUBLE_CLICK, // glide to m_Target and click twice
+		DRAG, // glide to m_Target, hold m_Button, glide to m_DragTarget (or by m_DragOffset), release
+		TYPE_TEXT, // click m_Target when one is named, then type m_TypedText into the field that has the keyboard
+		PRESS_KEY, // click m_Target when one is named, then press m_Key (with m_Modifiers held) for m_HoldFrames
+		WHEEL, // glide to m_Target and turn the wheel by m_Wheel notches (a touchpad pinch reaches ImGui the same way)
+		RUN_COMMAND, // the command palette: Ctrl+P, type m_TypedText (a command name), Enter
 	};
+
+	// The mouse button a pointer command presses.
+	META_ENUM()
+	enum class TourMouseButton : u8
+	{
+		LEFT,
+		RIGHT,
+		MIDDLE,
+	};
+
+	// The modifier keys of TourStep::m_Modifiers ("Ctrl", "Shift", "Alt", joined by '+'), as bits.
+	inline constexpr u32 TOUR_MODIFIER_CTRL = 1u << 0;
+	inline constexpr u32 TOUR_MODIFIER_SHIFT = 1u << 1;
+	inline constexpr u32 TOUR_MODIFIER_ALT = 1u << 2;
 
 	// The type of the value SET_VALUE writes; it must be the type of the input.
 	META_ENUM()
@@ -196,6 +228,27 @@ namespace editor
 		std::string m_Highlight;
 		// A TOUR_PANEL_SETUPS name, applied when the step is shown; empty = none.
 		std::string m_OpenPanel;
+		// Pointer commands: the widget the pointer goes to, by its name in the widget table ("model_viewer/exposure",
+		// "menu:View", "outliner/row:0") or a generic target ("node:N", "socket:N:name", "canvas:centre",
+		// "panel:<TOUR_PANEL_TARGETS name>", "window:<window title>", "close:<window title>"). Optional for TYPE_TEXT and
+		// PRESS_KEY.
+		std::string m_Target;
+		std::string m_DragTarget; // DRAG: the widget the drag ends on; empty = m_DragOffset from the start
+		// DRAG without m_DragTarget: how far the pointer moves while the button is held, in pixels at UI scale 1
+		f32 m_DragOffset[2] = { 0.0f, 0.0f };
+		std::string m_TypedText; // TYPE_TEXT: UTF-8 text, one character per few frames
+		// PRESS_KEY: the key pressed. CLICK, DOUBLE_CLICK, DRAG, WHEEL: a key held down during the action ("Space" for
+		// Space+drag); empty = none.
+		std::string m_Key;
+		std::string m_Modifiers; // held during the action: "Ctrl", "Shift", "Alt" or joined: "Ctrl+Shift"
+		TourMouseButton m_Button = TourMouseButton::LEFT; // CLICK, DOUBLE_CLICK, DRAG
+		u32 m_HoldFrames = 0; // CLICK, PRESS_KEY: frames the button or key stays down (0 = one frame)
+		f32 m_Wheel[2] = { 0.0f, 0.0f }; // WHEEL: notches across and up (positive is up, like ImGuiIO::AddMouseWheelEvent)
+		// pointer commands: frames the pointer stands still after the command, before the step counts as played
+		u32 m_Pause = 0;
+		// Pointer commands: a widget that should be on screen after the command; when it is not, a line goes to the Log
+		// and the tour goes on. Empty = no check.
+		std::string m_Expect;
 	};
 
 	META_STRUCT(tour)
@@ -238,6 +291,67 @@ namespace editor
 		// cancel (IDLE: no run was playing).
 		TourFile m_PendingFile;
 		TourStatus m_InterruptedStatus = TourStatus::IDLE;
+		// Counts the times a step was shown (Next or Back): the virtual pointer starts a step's pointer command when it
+		// changes, so going back and forward again plays the command again.
+		u32 m_ShowSerial = 0;
+	};
+
+	// One input action of the virtual pointer; a pointer command becomes a short list of them (TourPointer.cpp).
+	enum class TourPointerOp : u8
+	{
+		FIND, // wait until widget m_Segment of the target path is drawn on screen (a menu opening, a scroll, a panel)
+		GLIDE, // move to widget m_Segment of the target path, eased, at TOUR_POINTER_SPEED
+		GLIDE_DRAG, // move to the drag's end (m_DragTarget, or the start plus m_DragOffset)
+		KEYS_DOWN, // press m_Modifiers and m_Key
+		KEYS_UP, // release them
+		BUTTON_DOWN, // press m_Button
+		BUTTON_UP, // release it; a click ring starts here
+		WHEEL, // turn the wheel by the step's m_Wheel notches
+		TYPE, // type m_Text, a character every few frames
+		WAIT, // stand still for m_Frames frames
+		EXPECT, // log a line when the step's m_Expect widget is not on screen
+	};
+
+	struct TourPointerAction
+	{
+		TourPointerOp m_Op = TourPointerOp::WAIT;
+		u8 m_Segment = 0; // FIND, GLIDE: which widget of the target path
+		i8 m_Button = 0; // BUTTON_DOWN, BUTTON_UP: ImGuiMouseButton
+		u32 m_Modifiers = 0; // KEYS_DOWN: TOUR_MODIFIER_* bits
+		i32 m_Key = 0; // KEYS_DOWN: ImGuiKey; 0 = modifiers only
+		u32 m_Frames = 0; // WAIT
+		const char* m_Text = nullptr; // TYPE: UTF-8, owned by the tour step
+	};
+
+	// Actions one pointer step can hold: a target path of TOUR_TARGET_PATH_CAPACITY widgets and the command's own.
+	inline constexpr u32 TOUR_POINTER_ACTION_CAPACITY = 48;
+	// Widgets of one target path ("Workspace/BeginMenu/File > Workspace/BeginMenu/Open recent > ...").
+	inline constexpr u32 TOUR_TARGET_PATH_CAPACITY = 6;
+	// Separates the widgets of a target path: each but the last is clicked in turn, then the command acts on the last.
+	inline constexpr std::string_view TOUR_TARGET_PATH_SEPARATOR = " > ";
+
+	// The tour's virtual pointer: plain state advanced once per frame by TourPointerBeforeFrame, before ImGui::NewFrame.
+	// Positions are screen pixels. Whatever it holds (a button, keys) is released when the shown step changes (Next, Back, a
+	// jump) or the tour ends.
+	struct TourPointer
+	{
+		u32 m_ShowSerial = 0; // TourRun::m_ShowSerial of the step being played
+		u32 m_Step = NO_TOUR_INDEX; // the tour step being played
+		TourPointerAction m_Actions[TOUR_POINTER_ACTION_CAPACITY];
+		u32 m_ActionCount = 0;
+		u32 m_ActionIndex = 0; // the action being played; m_ActionCount = the step has played (or failed)
+		u32 m_ActionFrame = 0; // frames spent in the action
+		u32 m_GlideFrameCount = 0; // frames of the current glide
+		ui::Vec2 m_From; // start of the current glide
+		ui::Vec2 m_Position; // where the pointer is
+		ui::Vec2 m_DragStart; // where the button went down, for m_DragOffset
+		bool m_HasPosition = false; // false until the first glide: nothing is drawn
+		i32 m_HeldButton = -1; // the ImGuiMouseButton held down; -1 = none
+		u32 m_HeldModifiers = 0; // TOUR_MODIFIER_* bits held down
+		i32 m_HeldKey = 0; // the ImGuiKey held down; 0 = none
+		u32 m_TypedBytes = 0; // bytes of the TYPE text typed so far
+		u32 m_FlashFrames = 0; // frames left of the ring drawn where the last click landed
+		ui::Vec2 m_FlashPosition;
 	};
 
 	// Reads and checks a tour file (version, command arguments). False with `error` set when it cannot be used.
@@ -288,4 +402,28 @@ namespace editor
 
 	// True for a name in TOUR_PANEL_SETUPS.
 	bool IsTourPanelSetup(std::string_view name);
+
+	// True for the pointer commands (MOVE_POINTER .. RUN_COMMAND).
+	bool IsTourPointerCommand(TourCommand command);
+
+	// The pointer command of the shown step played to its end: the edits it made to the document are the tour's own, so
+	// the overlay does not offer to return to the tour.
+	void AcceptTourPointerEdits(TourRun& run, const IDocument& document);
+
+	// TourPointer.cpp. Advances the pointer of `workspace` by one frame and queues its input on `io`. Call after the
+	// platform backend's NewFrame (which may queue the real mouse) and before ImGui::NewFrame. Touches nothing while no
+	// tour plays and the pointer holds nothing.
+	void TourPointerBeforeFrame(Workspace& workspace, ImGuiIO& io);
+
+	// Draws the arrow and the click ring on the foreground draw list; nothing before the first glide.
+	void DrawTourPointer(const TourPointer& pointer);
+
+	// True while the shown step has no pointer command, or its command has played (or failed).
+	bool IsTourPointerIdle(const TourPointer& pointer, const TourRun& run);
+
+	// True for a Dear ImGui key name ("F1", "Enter", "Escape", "Space", "A", ...).
+	bool IsTourKeyName(std::string_view name);
+
+	// The TOUR_MODIFIER_* bits of "Ctrl", "Shift", "Alt" joined by '+'; false for another word. Empty is 0.
+	[[nodiscard]] bool ParseTourModifiers(std::string_view text, u32& modifiers);
 } // namespace editor

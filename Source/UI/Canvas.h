@@ -213,9 +213,13 @@ namespace ui
 		std::vector<Rect> m_FrameHeaders;
 	};
 
+	struct WidgetTable;
+
 	struct CanvasState
 	{
 		View m_View;
+		// Where the canvas records its controls as "CanvasDraw/<ImGui call>/<label>" (UI/WidgetTable.h); null: nowhere.
+		WidgetTable* m_Widgets = nullptr; // not owned
 		// The host sets it before the frame while the wheel input is a touchpad's two-finger scroll: the canvas then
 		// pans along both axes. Otherwise the wheel zooms.
 		bool m_DoesWheelPan = false;

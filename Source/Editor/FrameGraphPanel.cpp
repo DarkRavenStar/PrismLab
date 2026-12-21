@@ -12,6 +12,7 @@
 #include "Editor/DocumentEditConstants.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
+#include "UI/WidgetTable.h"
 
 namespace
 {
@@ -790,6 +791,7 @@ namespace editor
 		if (!panel.m_View.m_Buffers.empty() || !panel.m_View.m_Barriers.empty())
 		{
 			areBuffersOpen = ImGui::CollapsingHeader("Buffers and barriers");
+			ui::RecordWidget(panel.m_Widgets, "FrameGraphPanel/CollapsingHeader/Buffers and barriers");
 			ui::ItemTooltip("Show the buffers with the passes that use them, and the barriers between passes.");
 		}
 
@@ -866,6 +868,7 @@ namespace editor
 		ui::DrawCanvas(panel.m_Canvas, graph, panel.m_Options, panel.m_Events);
 
 		ImGui::EndChild();
+		ui::RecordWidget(panel.m_Widgets, "FrameGraphPanel/BeginChild/##fg_canvas");
 
 		DrawFrameGraphResourceTable(panel);
 

@@ -2,10 +2,12 @@
 
 #include "Editor/Tour.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 #include <utility>
 
 #include "Editor/BundledFile.h"
@@ -336,6 +338,15 @@ namespace
 				return Fail(run, "%s", "nothing to redo");
 			}
 			case editor::TourCommand::JUMP_TO_STEP: return ApplyJumpStep(run, document, stepIndex);
+			// played by the virtual pointer while the step is shown (TourPointer.cpp)
+			case editor::TourCommand::MOVE_POINTER:
+			case editor::TourCommand::CLICK:
+			case editor::TourCommand::DOUBLE_CLICK:
+			case editor::TourCommand::DRAG:
+			case editor::TourCommand::TYPE_TEXT:
+			case editor::TourCommand::PRESS_KEY:
+			case editor::TourCommand::WHEEL:
+			case editor::TourCommand::RUN_COMMAND: return true;
 		}
 
 		return Fail(run, "%s", "unknown command");
@@ -403,6 +414,163 @@ namespace
 		if (!step.m_OpenPanel.empty() && !editor::IsTourPanelSetup(step.m_OpenPanel))
 		{
 			return SetError(error, where + "m_OpenPanel '" + step.m_OpenPanel + "' is no panel setup");
+		}
+
+		return true;
+	}
+
+	// A generic pointer target that names a node ("node:N", "socket:N:name") names one added by this or an earlier step, and
+	// "panel:" names a panel. Widget names are only known while the editor draws: a missing one fails when the step plays.
+	bool CheckPointerTarget(const std::string& target, i32 nodeCount, const std::string& where, std::string* error)
+	{
+		const bool isNode = target.rfind("node:", 0) == 0;
+		const bool isSocket = target.rfind("socket:", 0) == 0;
+
+		if (isNode || isSocket)
+		{
+			const char* number = target.c_str() + (isNode ? 5 : 7);
+			char* end = nullptr;
+			const long node = std::strtol(number, &end, 10);
+			const char expectedEnd = isNode ? '\0' : ':';
+			const bool isNumber = end != number && *end == expectedEnd;
+
+			if (!isNumber || node < 0 || node >= nodeCount)
+			{
+				return SetError(error, where + "target '" + target + "' names no added node");
+			}
+
+			return true;
+		}
+
+		const bool isPanel = target.rfind("panel:", 0) == 0;
+
+		if (!isPanel)
+		{
+			return true;
+		}
+
+		const bool isKnownPanel = editor::FindTourPanelTarget(target.substr(6)) != nullptr;
+
+		if (!isKnownPanel)
+		{
+			return SetError(error, where + "target '" + target + "' names no panel");
+		}
+
+		return true;
+	}
+
+	// Each widget of the target path `path` ("A > B > C") passes CheckPointerTarget, and the path is not too long.
+	bool CheckPointerPath(const std::string& path, i32 nodeCount, const std::string& where, std::string* error)
+	{
+		const std::string_view separator = editor::TOUR_TARGET_PATH_SEPARATOR;
+		std::size_t start = 0;
+		u32 count = 0;
+
+		while (start <= path.size())
+		{
+			const std::size_t end = std::min(path.find(separator, start), path.size());
+			++count;
+
+			if (count > editor::TOUR_TARGET_PATH_CAPACITY)
+			{
+				return SetError(error, where + "the target path '" + path + "' has too many widgets");
+			}
+
+			const bool isWidgetValid = CheckPointerTarget(path.substr(start, end - start), nodeCount, where, error);
+
+			if (!isWidgetValid)
+			{
+				return false;
+			}
+
+			start = end + separator.size();
+		}
+
+		return true;
+	}
+
+	// m_Target is there unless the command can do without; m_Target, m_DragTarget and m_Expect are valid targets.
+	bool CheckPointerTargets(const editor::TourStep& step, i32 nodeCount, const std::string& where, std::string* error)
+	{
+		const editor::TourCommand command = step.m_Command;
+		const bool isTargetOptional = command == editor::TourCommand::TYPE_TEXT ||
+			command == editor::TourCommand::PRESS_KEY ||
+			command == editor::TourCommand::RUN_COMMAND;
+		const bool hasTarget = !step.m_Target.empty();
+
+		if (!hasTarget && !isTargetOptional)
+		{
+			return SetError(error, where + "m_Target names no widget");
+		}
+
+		const std::string* const targets[] = { &step.m_Target, &step.m_DragTarget, &step.m_Expect };
+
+		for (const std::string* target : targets)
+		{
+			if (target->empty())
+			{
+				continue;
+			}
+
+			const bool isValid = CheckPointerPath(*target, nodeCount, where, error);
+
+			if (!isValid)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// The arguments of a pointer command: its targets, known keys and modifiers, text where it types, finite numbers.
+	bool CheckStepPointer(const editor::TourStep& step, i32 nodeCount, const std::string& where, std::string* error)
+	{
+		const editor::TourCommand command = step.m_Command;
+
+		if (!editor::IsTourPointerCommand(command))
+		{
+			return true;
+		}
+
+		const bool areTargetsValid = CheckPointerTargets(step, nodeCount, where, error);
+
+		if (!areTargetsValid)
+		{
+			return false;
+		}
+
+		u32 modifiers = 0;
+		const bool areModifiersKnown = editor::ParseTourModifiers(step.m_Modifiers, modifiers);
+
+		if (!areModifiersKnown)
+		{
+			return SetError(error, where + "m_Modifiers '" + step.m_Modifiers + "' is not Ctrl, Shift or Alt joined by '+'");
+		}
+
+		const bool areNumbersFinite = std::isfinite(step.m_DragOffset[0]) && std::isfinite(step.m_DragOffset[1]) &&
+			std::isfinite(step.m_Wheel[0]) && std::isfinite(step.m_Wheel[1]);
+
+		if (!areNumbersFinite)
+		{
+			return SetError(error, where + "m_DragOffset and m_Wheel must be finite");
+		}
+
+		const bool typesText = command == editor::TourCommand::TYPE_TEXT || command == editor::TourCommand::RUN_COMMAND;
+		const bool hasText = !step.m_TypedText.empty();
+
+		if (typesText && !hasText)
+		{
+			return SetError(error, where + "m_TypedText is empty");
+		}
+
+		const bool needsKey = command == editor::TourCommand::PRESS_KEY;
+		const bool hasKey = !step.m_Key.empty();
+		const bool isKeyKnown = editor::IsTourKeyName(step.m_Key);
+
+		if ((needsKey || hasKey) && !isKeyKnown)
+		{
+			return SetError(error, where + "m_Key '" + step.m_Key + "' is no key name");
 		}
 
 		return true;
@@ -483,6 +651,13 @@ namespace
 			const bool areTargetsValid = CheckStepTargets(step, nodeCount, where, error);
 
 			if (!areTargetsValid)
+			{
+				return false;
+			}
+
+			const bool isPointerValid = CheckStepPointer(step, nodeCount, where, error);
+
+			if (!isPointerValid)
 			{
 				return false;
 			}
@@ -664,6 +839,7 @@ namespace editor
 		run.m_Error.clear();
 		run.m_ShownStep = next;
 		run.m_ExpectedState = CurrentState(document);
+		++run.m_ShowSerial;
 
 		if (next + 1 == run.m_File.m_Steps.size())
 		{
@@ -692,6 +868,7 @@ namespace editor
 		run.m_ShownStep = shown == 0 ? editor::NO_TOUR_INDEX : shown - 1;
 		run.m_ExpectedState = CurrentState(document);
 		run.m_Error.clear();
+		++run.m_ShowSerial;
 
 		return true;
 	}
@@ -750,6 +927,16 @@ namespace editor
 		}
 
 		return nullptr;
+	}
+
+	bool IsTourPointerCommand(TourCommand command)
+	{
+		return command >= TourCommand::MOVE_POINTER && command <= TourCommand::RUN_COMMAND;
+	}
+
+	void AcceptTourPointerEdits(TourRun& run, const IDocument& document)
+	{
+		run.m_ExpectedState = CurrentState(document);
 	}
 
 	bool IsTourPanelSetup(std::string_view name)

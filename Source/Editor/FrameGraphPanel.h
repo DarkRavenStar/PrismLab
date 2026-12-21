@@ -20,8 +20,14 @@
 #include "Render/FrameGraph/FrameGraph.h"
 #include "UI/Canvas.h"
 
+namespace ui
+{
+	struct WidgetTable;
+} // namespace ui
+
 namespace editor
 {
+
 	// The formatted text of one row of the texture table.
 	struct FrameGraphTextureText
 	{
@@ -54,6 +60,8 @@ namespace editor
 		core::StringTable m_Names;
 		// monotonic revision incremented by SetFrameGraph so CanvasState::LayoutCache never serves stale plans
 		u32 m_GraphRevision = 1;
+		// not owned; set by the workspace: where the panel records its named controls for the tour pointer (UI/WidgetTable.h)
+		ui::WidgetTable* m_Widgets = nullptr;
 	};
 
 	// Replaces the plan and rebuilds the canvas rows and texts; the view is fitted again.

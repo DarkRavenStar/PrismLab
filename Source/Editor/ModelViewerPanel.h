@@ -18,8 +18,14 @@
 #include "Render/CameraControls.h"
 #include "UI/CanvasMath.h"
 
+namespace ui
+{
+	struct WidgetTable;
+} // namespace ui
+
 namespace editor
 {
+
 	inline constexpr u32 ASSET_PATH_CAPACITY = 260;
 
 	// the built-in model (empty model path): spheres, metallic down the rows, roughness along the columns
@@ -96,6 +102,8 @@ namespace editor
 		// written by the workspace: the open document has a compiled material
 		bool m_HasGraphMaterial = false;
 		ui::Rect* m_ModelFolderRect = nullptr; // optional location of the folder field
+		// not owned; set by the workspace: where the panel records its named controls for the tour pointer (UI/WidgetTable.h)
+		ui::WidgetTable* m_Widgets = nullptr;
 	};
 
 	// Lists `folder` into `names`: files whose extension is one of `extensions` (lower case, with the dot), sorted by name.

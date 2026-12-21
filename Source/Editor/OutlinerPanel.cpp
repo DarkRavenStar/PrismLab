@@ -17,6 +17,7 @@
 #include "Scene/SceneJSON.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
+#include "UI/WidgetTable.h"
 #include "Undo/UndoHistory.h"
 
 namespace
@@ -250,6 +251,8 @@ namespace
 			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll
 		);
 
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/InputText/##name");
+
 		if (isDone)
 		{
 			editor::OutlinerCommitRename(panel);
@@ -331,6 +334,7 @@ namespace
 				editor::OutlinerAddNode(panel, node, "New node");
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/MenuItem/Add child");
 			ui::ItemTooltip("Add a node named New node under this one. This clears the Outliner undo history.");
 
 			if (ImGui::MenuItem("Rename", "F2"))
@@ -338,6 +342,7 @@ namespace
 				editor::OutlinerBeginRename(panel, node);
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/MenuItem/Rename");
 			ui::ItemTooltip("Type a new name for this node (F2).");
 
 			if (ImGui::MenuItem("Make root", nullptr, false, sceneTables.m_Parents[row] != scene::NO_ROW))
@@ -345,6 +350,7 @@ namespace
 				editor::OutlinerReparent(panel, node, {});
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/MenuItem/Make root");
 			ui::ItemTooltip("Detach this node from its parent, so it becomes a top-level node.");
 
 			if (ImGui::MenuItem("Delete", "Del"))
@@ -353,6 +359,7 @@ namespace
 				editor::OutlinerDeleteSelection(panel);
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/MenuItem/Delete");
 			ui::ItemTooltip("Delete this node and everything under it (Del). This clears the Outliner undo history.");
 
 			ImGui::EndPopup();
@@ -425,6 +432,7 @@ namespace
 				RefreshUnsavedState(panel);
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Checkbox/##visible");
 			const ImVec2 min = ImGui::GetItemRectMin();
 			const ImVec2 max = ImGui::GetItemRectMax();
 			panel.m_RowRects.back().m_VisibilityX = (min.x + max.x) * 0.5f;
@@ -459,6 +467,8 @@ namespace
 
 		const bool isOpen = isRenaming ? DrawRenamingRow(panel, line, flags)
 			: DrawNamedRow(panel, line, node, flags);
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/TreeNodeEx/(dynamic)");
+		ui::RecordWidgetFormat(panel.m_Widgets, "OutlinerPanel/TreeNodeEx/%s", sceneTables.m_Names[row].c_str());
 
 		if (hasChildren && isOpen != line.m_IsOpen)
 		{
@@ -580,6 +590,7 @@ namespace
 			editor::OutlinerUndo(panel);
 		}
 
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Undo");
 		RecordToolbarButtonCenter(panel, 0);
 		ImGui::EndDisabled();
 		ui::ItemTooltip("Take back the last Outliner edit (Ctrl+Z while the Outliner has the focus).");
@@ -592,6 +603,7 @@ namespace
 			editor::OutlinerRedo(panel);
 		}
 
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Redo");
 		RecordToolbarButtonCenter(panel, 1);
 		ImGui::EndDisabled();
 		ui::ItemTooltip("Apply the undone Outliner edit again (Ctrl+Shift+Z or Ctrl+Y while the Outliner has the focus).");
@@ -608,6 +620,7 @@ namespace
 			editor::OutlinerAddNode(panel, selection.empty() ? scene::NodeHandle{} : selection.front(), "New node");
 		}
 
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Add");
 		RecordToolbarButtonCenter(panel, 2);
 		ui::ItemTooltip
 		(
@@ -622,6 +635,7 @@ namespace
 			editor::OutlinerDeleteSelection(panel);
 		}
 
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Delete");
 		RecordToolbarButtonCenter(panel, 3);
 		ui::ItemTooltip("Delete the selected nodes and everything under them (Del). This clears the Outliner undo history.");
 	}
@@ -635,6 +649,7 @@ namespace
 			editor::OutlinerRequestSave(panel);
 		}
 
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Save");
 		ui::ItemTooltip
 		(
 			"Write the scene to the file named below; asks before replacing a file this panel did not load or write."
@@ -649,6 +664,7 @@ namespace
 				editor::OutlinerRequestLoad(panel);
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Load");
 			ui::ItemTooltip("Read the scene from the file named below; asks first if there are unsaved edits. This clears the "
 							"Outliner undo history.");
 		}
@@ -660,6 +676,7 @@ namespace
 				editor::OutlinerLoad(panel);
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Discard and load");
 			ui::ItemTooltip("Load the file and lose the unsaved edits.");
 			SameLineIfButtonFits("Cancel");
 
@@ -668,6 +685,7 @@ namespace
 				panel.m_IsLoadConfirmPending = false;
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Cancel");
 			ui::ItemTooltip("Keep the current scene and do not load.");
 		}
 	}
@@ -686,6 +704,7 @@ namespace
 				panel.m_IsModelChangeAllowed = true;
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Discard edits and show the model");
 			ui::ItemTooltip("Replace the unsaved scene with the nodes of the newly chosen model.");
 		}
 
@@ -696,6 +715,7 @@ namespace
 				editor::OutlinerSave(panel);
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Replace file");
 			ui::ItemTooltip("Overwrite the file named below with this scene.");
 			SameLineIfButtonFits("Cancel##save");
 
@@ -704,6 +724,7 @@ namespace
 				panel.m_IsSaveConfirmPending = false;
 			}
 
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Cancel##save");
 			ui::ItemTooltip("Leave the file as it is and do not save.");
 		}
 
@@ -715,6 +736,7 @@ namespace
 			panel.m_IsSaveConfirmPending = false;
 		}
 
+		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/InputText/##path");
 		ui::ItemTooltip("File that Save writes and Load reads; a relative path starts at the working directory.");
 	}
 
@@ -776,6 +798,7 @@ namespace
 		const bool wasVisible = record.m_IsVisible;
 		ui::FieldEdits& edits = panel.m_InspectorEdits;
 		ui::ClearFieldEdits(edits);
+		edits.m_Widgets = panel.m_Widgets;
 		ui::DrawInspector(panel.m_NodeRecordRows, &record, type->m_Id, edits);
 
 		for (const ui::FieldEdit& edit : ui::EditsOf(edits))
@@ -1170,6 +1193,7 @@ namespace editor
 			const f32 rest = std::max(ui::Scaled(ROOT_DROP_MIN_HEIGHT), ImGui::GetContentRegionAvail().y);
 
 			ImGui::InvisibleButton("##root-drop", ImVec2(-1.0f, rest));
+			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/InvisibleButton/##root-drop");
 			ui::ItemTooltip("Drop a node here to detach it from its parent and make it a root.");
 
 			if (ImGui::BeginDragDropTarget())

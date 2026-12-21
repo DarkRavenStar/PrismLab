@@ -25,6 +25,7 @@
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
+#include "UI/WidgetTable.h"
 
 namespace
 {
@@ -3032,6 +3033,7 @@ namespace
 
 		ImGui::SetNextItemWidth(ScaledPixels(canvasState.m_View, VALUE_INPUT_WIDTH));
 		const bool isEntered = ImGui::InputText("##value", edit.m_Text, sizeof(edit.m_Text), flags);
+		ui::RecordWidget(canvasState.m_Widgets, "CanvasDraw/InputText/##value");
 		ui::ItemTooltip("Type a value and press Enter to apply it, or Escape to cancel.");
 
 		if (!isEntered)
@@ -3050,6 +3052,7 @@ namespace
 		ImGui::SetNextItemWidth(ScaledPixels(canvasState.m_View, VALUE_PICKER_WIDTH));
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 		const bool isPicked = ImGui::ColorPicker3("##color", channels);
+		ui::RecordWidget(canvasState.m_Widgets, "CanvasDraw/ColorPicker3/##color");
 		ui::EndValueDragWidget(dragInput);
 		ui::ItemTooltip("Choose a color for this input.");
 
@@ -3219,6 +3222,7 @@ namespace
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
 		);
 
+		ui::RecordWidget(canvasState.m_Widgets, "CanvasDraw/InvisibleButton/##node_canvas");
 		frame.m_Hovered = ImGui::IsItemHovered();
 		// A right press closes an open popup; it must still reach the canvas.
 		frame.m_IsHoveredBelowPopup = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);

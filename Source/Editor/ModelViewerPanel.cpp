@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <iterator>
 
 #include "SDL3/SDL.h"
 #include "imgui.h"
@@ -14,6 +15,7 @@
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
+#include "UI/WidgetTable.h"
 
 namespace
 {
@@ -24,6 +26,15 @@ namespace
 
 	const std::vector<std::string> MODEL_EXTENSIONS = { ".gltf", ".glb" };
 	const std::vector<std::string> ENVIRONMENT_EXTENSIONS = { ".hdr" };
+
+	// The entries of the light type dropdown, in the order of editor::PanelLightType.
+	constexpr const char* LIGHT_TYPE_LABELS[] =
+	{
+		"Directional (lux)",
+		"Point (candela)",
+		"Spot (candela)",
+	};
+	constexpr const char* LIGHT_TYPE_TOOLTIP = "Directional light is measured in lux; point and spot lights in candela.";
 
 	// Names go to ImGui and to the platform file functions, which both take UTF-8; path::string() would use the Windows
 	// code page and throws on a name that does not fit it.
@@ -68,7 +79,8 @@ namespace
 		panel.m_IsScanned = true;
 	}
 
-	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none".
+	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none". The combo is
+	// recorded in `widgets` as `widgetName`.
 	void DrawFileCombo(
 		const char* label,
 		const char* noneLabel,
@@ -76,11 +88,14 @@ namespace
 		const std::vector<std::string>& names,
 		i32& index,
 		char* path,
-		const char* tooltip
+		const char* tooltip,
+		ui::WidgetTable* widgets,
+		const char* widgetName
 	)
 	{
 		const char* preview = index < 0 ? noneLabel : names[static_cast<size_t>(index)].c_str();
 		const bool isOpen = ImGui::BeginCombo(label, preview);
+		ui::RecordWidget(widgets, widgetName);
 
 		if (!isOpen)
 		{
@@ -95,6 +110,7 @@ namespace
 			path[0] = '\0';
 		}
 
+		ui::RecordWidgetFormat(widgets, "ModelViewerPanel/Selectable/%s", noneLabel);
 		ui::ItemTooltip(tooltip);
 
 		for (size_t entry = 0; entry < names.size(); ++entry)
@@ -120,6 +136,8 @@ namespace
 				}
 			}
 
+			ui::RecordWidget(widgets, "ModelViewerPanel/Selectable/(dynamic)");
+			ui::RecordWidgetFormat(widgets, "ModelViewerPanel/Selectable/%s", names[entry].c_str());
 			ui::ItemTooltip(tooltip);
 		}
 
@@ -132,6 +150,7 @@ namespace
 	{
 		ImGui::SetCursorScreenPos(origin);
 		ImGui::InvisibleButton("##picture_camera", size);
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/InvisibleButton/##picture_camera");
 		ui::ItemTooltip("Drag to orbit the camera, wheel to zoom, double-click for the first view.");
 
 		ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
@@ -159,59 +178,64 @@ namespace
 	}
 
 	// The light type dropdown; writes the choice back to the light.
-	void DrawLightTypeCombo(editor::PanelLight& light)
+	void DrawLightTypeCombo(editor::PanelLight& light, ui::WidgetTable* widgets)
 	{
 		int type = static_cast<int>(light.m_Type);
-		const char* lightTypes[] = { "Directional (lux)",
-			"Point (candela)",
-			"Spot (candela)" };
+		const bool isOpen = ImGui::BeginCombo("Type", LIGHT_TYPE_LABELS[type]);
+		ui::RecordWidget(widgets, "ModelViewerPanel/BeginCombo/Type");
 
-		if (ImGui::BeginCombo("Type", lightTypes[type]))
+		if (!isOpen)
 		{
-			for (int choice = 0; choice < 3; ++choice)
-			{
-				if (ImGui::Selectable(lightTypes[choice], type == choice))
-				{
-					type = choice;
-				}
+			ui::ItemTooltip(LIGHT_TYPE_TOOLTIP);
 
-				ui::ItemTooltip("Directional light is measured in lux; point and spot lights in candela.");
+			return;
+		}
+
+		for (int choice = 0; choice < static_cast<int>(std::size(LIGHT_TYPE_LABELS)); ++choice)
+		{
+			if (ImGui::Selectable(LIGHT_TYPE_LABELS[choice], type == choice))
+			{
+				type = choice;
 			}
 
-			ImGui::EndCombo();
-		}
-		else
-		{
-			ui::ItemTooltip("Directional light is measured in lux; point and spot lights in candela.");
+			ui::RecordWidgetFormat(widgets, "ModelViewerPanel/Selectable/%s", LIGHT_TYPE_LABELS[choice]);
+
+			ui::ItemTooltip(LIGHT_TYPE_TOOLTIP);
 		}
 
+		ImGui::EndCombo();
 		light.m_Type = static_cast<editor::PanelLightType>(type);
 	}
 
 	// The settings of one open light.
-	void DrawLightSettings(editor::PanelLight& light)
+	void DrawLightSettings(editor::PanelLight& light, ui::WidgetTable* widgets)
 	{
-		DrawLightTypeCombo(light);
+		DrawLightTypeCombo(light, widgets);
 		const ui::ValueDragInput colorDragInput = ui::BeginValueDragWidget();
 		ImGui::ColorEdit4("Colour", light.m_Color, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float);
+		ui::RecordWidget(widgets, "ModelViewerPanel/ColorEdit4/Colour");
 
 		ui::EndValueDragWidget(colorDragInput);
 		ui::ValueDragTooltip("Colour of the light as linear RGB.");
 		const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
 		ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f");
+		ui::RecordWidget(widgets, "ModelViewerPanel/DragFloat/Intensity");
 		ui::EndValueDragWidget(intensityDragInput);
 		ui::ValueDragTooltip("0 to 1000: lux for a directional light, otherwise candela per squared radius of the model.");
 
 		ImGui::SliderFloat("Azimuth", &light.m_AzimuthDegrees, 0.0f, 360.0f, "%.0f deg");
+		ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Azimuth");
 		ui::ItemTooltip("Direction of the light around the up axis, 0 to 360 degrees: 0 is +Z, 90 is +X.");
 
 		ImGui::SliderFloat("Elevation", &light.m_ElevationDegrees, -89.0f, 89.0f, "%.0f deg");
+		ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Elevation");
 
 		ui::ItemTooltip("Height of the light, -89 to 89 degrees; positive is above the model.");
 
 		if (light.m_Type != editor::PanelLightType::DIRECTIONAL)
 		{
 			ImGui::SliderFloat("Distance", &light.m_DistanceRadii, 0.5f, 8.0f, "%.1f radii");
+			ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Distance");
 
 			ui::ItemTooltip("Distance from the model, 0.5 to 8 radii of its bounding sphere.");
 		}
@@ -219,20 +243,47 @@ namespace
 		if (light.m_Type == editor::PanelLightType::SPOT)
 		{
 			ImGui::SliderFloat("Cone", &light.m_OuterConeDegrees, 5.0f, 80.0f, "%.0f deg");
+			ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Cone");
 			ui::ItemTooltip("Outer half-angle of the spot cone, 5 to 80 degrees; the inner cone is 0.7 of it.");
 		}
 
 		if (light.m_Type == editor::PanelLightType::DIRECTIONAL)
 		{
 			ImGui::Checkbox("Casts shadows", &light.m_CastsShadow);
+			ui::RecordWidget(widgets, "ModelViewerPanel/Checkbox/Casts shadows");
 			ui::ItemTooltip("Let this light cast the shadow; the first directional light that asks for it gets it.");
 		}
 	}
 
+	// The shadow section under the lights.
+	void DrawShadowControls(editor::ModelViewerRequest& request, ui::WidgetTable* widgets)
+	{
+		ImGui::Checkbox("Shadows", &request.m_IsShadowEnabled);
+		ui::RecordWidget(widgets, "ModelViewerPanel/Checkbox/Shadows");
+		ui::ItemTooltip("Draw shadows; the settings below apply to them.");
+		ImGui::BeginDisabled(!request.m_IsShadowEnabled);
+		ImGui::SliderFloat("Depth bias (texels)", &request.m_ShadowDepthBiasTexels, 0.0f, 8.0f, "%.1f");
+		ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Depth bias (texels)");
+
+		ui::ItemTooltip("Move the shadow test toward the light, 0 to 8 shadow map texels, against self-shadowing.");
+
+		ImGui::SliderFloat("Normal bias (texels)", &request.m_ShadowNormalBiasTexels, 0.0f, 8.0f, "%.1f");
+		ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Normal bias (texels)");
+
+		ui::ItemTooltip("Move the shadow test along the surface normal, 0 to 8 shadow map texels, against self-shadowing.");
+
+		ImGui::SliderInt("Filter radius (texels)", &request.m_ShadowPcfRadius, 0, 3);
+		ui::RecordWidget(widgets, "ModelViewerPanel/SliderInt/Filter radius (texels)");
+		ui::ItemTooltip("Soften shadow edges: radius 0 to 3 texels, with (2 x radius + 1) squared samples.");
+
+		ImGui::EndDisabled();
+	}
+
 	// The light list: the model's own lights on/off, and a few editable lights with a shadow section.
-	void DrawLightControls(editor::ModelViewerRequest& request)
+	void DrawLightControls(editor::ModelViewerRequest& request, ui::WidgetTable* widgets)
 	{
 		const bool isLightsSectionOpen = ImGui::CollapsingHeader("Lights");
+		ui::RecordWidget(widgets, "ModelViewerPanel/CollapsingHeader/Lights");
 		ui::ItemTooltip("Show or hide the lights and the shadow settings.");
 
 		if (!isLightsSectionOpen)
@@ -241,6 +292,7 @@ namespace
 		}
 
 		ImGui::Checkbox("Use the model's lights", &request.m_UsesModelLights);
+		ui::RecordWidget(widgets, "ModelViewerPanel/Checkbox/Use the model's lights");
 		ui::ItemTooltip("Light the model with the lights stored in its glTF file (KHR_lights_punctual).");
 
 		for (u32 index = 0; index < editor::PANEL_LIGHT_COUNT; ++index)
@@ -250,14 +302,16 @@ namespace
 			char title[32];
 			std::snprintf(title, sizeof title, "Light %u", index + 1);
 			ImGui::Checkbox("##enabled", &light.m_IsEnabled);
+			ui::RecordWidget(widgets, "ModelViewerPanel/Checkbox/##enabled");
 			ui::ItemTooltip("Switch this light on or off.");
 			ImGui::SameLine();
 			const bool isLightOpen = ImGui::TreeNode(title);
+			ui::RecordWidget(widgets, "ModelViewerPanel/TreeNode/(dynamic)");
 			ui::ItemTooltip("Show or hide the settings of this light.");
 
 			if (isLightOpen)
 			{
-				DrawLightSettings(light);
+				DrawLightSettings(light, widgets);
 
 				ImGui::TreePop();
 			}
@@ -265,21 +319,7 @@ namespace
 			ImGui::PopID();
 		}
 
-		ImGui::Checkbox("Shadows", &request.m_IsShadowEnabled);
-		ui::ItemTooltip("Draw shadows; the settings below apply to them.");
-		ImGui::BeginDisabled(!request.m_IsShadowEnabled);
-		ImGui::SliderFloat("Depth bias (texels)", &request.m_ShadowDepthBiasTexels, 0.0f, 8.0f, "%.1f");
-
-		ui::ItemTooltip("Move the shadow test toward the light, 0 to 8 shadow map texels, against self-shadowing.");
-
-		ImGui::SliderFloat("Normal bias (texels)", &request.m_ShadowNormalBiasTexels, 0.0f, 8.0f, "%.1f");
-
-		ui::ItemTooltip("Move the shadow test along the surface normal, 0 to 8 shadow map texels, against self-shadowing.");
-
-		ImGui::SliderInt("Filter radius (texels)", &request.m_ShadowPcfRadius, 0, 3);
-		ui::ItemTooltip("Soften shadow edges: radius 0 to 3 texels, with (2 x radius + 1) squared samples.");
-
-		ImGui::EndDisabled();
+		DrawShadowControls(request, widgets);
 	}
 } // namespace
 
@@ -401,6 +441,7 @@ namespace editor
 	static void DrawFolderInputs(ModelViewerPanel& panel)
 	{
 		bool folderEdited = ImGui::InputText("Model folder", panel.m_ModelFolder, ASSET_PATH_CAPACITY);
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/InputText/Model folder");
 
 		if (panel.m_ModelFolderRect != nullptr)
 		{
@@ -417,6 +458,7 @@ namespace editor
 						"built-in model and sky.");
 
 		folderEdited |= ImGui::InputText("Environment folder", panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY);
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/InputText/Environment folder");
 
 		ui::ItemTooltip
 		(
@@ -435,29 +477,34 @@ namespace editor
 		ImGui::BeginDisabled(!panel.m_HasGraphMaterial);
 		int materialSource = request.m_UsesGraphMaterial && panel.m_HasGraphMaterial ? 1 : 0;
 		ImGui::RadioButton("Model materials", &materialSource, 0);
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/RadioButton/Model materials");
 		ui::ItemTooltip("Shade the model with its own materials.");
 		ImGui::SameLine();
 		ImGui::RadioButton("Open material graph", &materialSource, 1);
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/RadioButton/Open material graph");
 		ui::ItemTooltip("Shade the model with the open material graph; needs a compiled material graph.");
 
 		request.m_UsesGraphMaterial = materialSource == 1;
 		ImGui::EndDisabled();
 		ImGui::SliderFloat("Exposure", &request.m_Exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Exposure");
 
 		ui::ItemTooltip("Brightness factor applied before the tone curve, 0.1 to 8 on a logarithmic scale; 1 is the default.");
 
 		ImGui::SliderFloat("Environment rotation", &request.m_EnvironmentRotation, 0.0f, 360.0f, "%.0f deg");
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Environment rotation");
 
 		ui::ItemTooltip("Rotate the background and image-based lighting around the model, 0 to 360 degrees.");
 
 		ImGui::Checkbox("Orbit", &request.m_IsOrbiting);
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/Checkbox/Orbit");
 		ui::ItemTooltip
 		(
 			"Turn the camera around the model by itself, about 29 degrees per second; it waits while the picture is "
 			"dragged."
 		);
 
-		DrawLightControls(request);
+		DrawLightControls(request, panel.m_Widgets);
 	}
 
 	void DrawModelViewerPanel(ModelViewerPanel& panel)
@@ -503,7 +550,9 @@ namespace editor
 			panel.m_ModelIndex,
 			request.m_ModelPath,
 			"Model to show: the built-in spheres or a file from the model folder. "
-			"A change waits while the Outliner scene has unsaved edits."
+			"A change waits while the Outliner scene has unsaved edits.",
+			panel.m_Widgets,
+			"ModelViewerPanel/BeginCombo/Model"
 		);
 
 		DrawFileCombo
@@ -514,7 +563,9 @@ namespace editor
 			panel.m_EnvironmentFileNames,
 			panel.m_EnvironmentIndex,
 			request.m_EnvironmentPath,
-			"Surroundings that light the model: the procedural sky or a Radiance .hdr file from the environment folder."
+			"Surroundings that light the model: the procedural sky or a Radiance .hdr file from the environment folder.",
+			panel.m_Widgets,
+			"ModelViewerPanel/BeginCombo/Environment"
 		);
 
 		DrawMaterialAndLookControls(panel, request);

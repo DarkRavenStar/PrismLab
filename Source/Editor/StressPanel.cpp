@@ -13,6 +13,7 @@
 #include "Profile/Profile.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
+#include "UI/WidgetTable.h"
 
 namespace
 {
@@ -294,7 +295,10 @@ namespace
 		constexpr const char* INSTANCE_TOOLTIP =
 			"Number of instances in the test scene; a change rebuilds the scene and restarts the CPU plot.";
 
-		if (ImGui::BeginCombo("Instances", STRESS_COUNT_LABELS[panel.m_InstanceCountIndex]))
+		const bool isCountListOpen = ImGui::BeginCombo("Instances", STRESS_COUNT_LABELS[panel.m_InstanceCountIndex]);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/BeginCombo/Instances");
+
+		if (isCountListOpen)
 		{
 			for (int choice = 0; choice < 4; ++choice)
 			{
@@ -303,6 +307,7 @@ namespace
 					panel.m_InstanceCountIndex = choice;
 				}
 
+				ui::RecordWidgetFormat(panel.m_Widgets, "StressPanel/Selectable/%s", STRESS_COUNT_LABELS[choice]);
 				ui::ItemTooltip(INSTANCE_TOOLTIP);
 			}
 
@@ -315,18 +320,23 @@ namespace
 
 		ImGui::SameLine();
 		ImGui::Checkbox("Orbit", &panel.m_IsOrbiting);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/Checkbox/Orbit");
 		ui::ItemTooltip("Move the camera around the scene; it moves only while Run is on.");
 		ImGui::SameLine();
 		ImGui::Checkbox("Run", &panel.m_IsRunning);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/Checkbox/Run");
 		ui::ItemTooltip("Cull, sort and stream a new frame every time; when off, the last frame stays.");
 
 		ImGui::RadioButton("Map", &panel.m_DisplayMode, 0);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/RadioButton/Map");
 		ui::ItemTooltip("Show the scene as a top-down map in this panel.");
 		ImGui::SameLine();
 		ImGui::RadioButton("3D", &panel.m_DisplayMode, 1);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/RadioButton/3D");
 		ui::ItemTooltip("Show the renderer's 3D picture in this panel; needs a GPU.");
 		ImGui::SameLine();
 		ImGui::Checkbox("Viewport", &panel.m_ShowsInViewport);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/Checkbox/Viewport");
 		ui::ItemTooltip("Also show the 3D picture, with its statistics, in the Viewport panel.");
 		panel.m_WantsPicture = panel.m_DisplayMode == 1 || panel.m_ShowsInViewport;
 	}
