@@ -180,7 +180,7 @@ namespace render
 
 	void DestroyMaterialTable(MaterialTable& table);
 
-	MaterialHandle AddMaterial(MaterialTable& table, const MaterialRecord& rec);
+	[[nodiscard]] MaterialHandle AddMaterial(MaterialTable& table, const MaterialRecord& rec);
 
 	// A stale handle leaves the table unchanged.
 	void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record);

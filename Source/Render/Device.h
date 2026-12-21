@@ -473,6 +473,10 @@ namespace render
 		std::vector<BufferReadback> m_BufferReadbacks;
 		// queued by QueueTextureReadback (and EndFrame's own argument)
 		std::vector<TextureReadback> m_TextureReadbacks;
+		// SDL GPU only: the download buffers of one EndFrame, kept so a frame with readbacks does not allocate them again.
+		std::vector<SDL_GPUTransferBuffer*> m_TextureDownloads;
+		std::vector<u32> m_TextureDownloadBytes;
+		std::vector<SDL_GPUTransferBuffer*> m_BufferDownloads;
 		// Frames in flight (FrameSlots.h): the slots, the slot of the open frame and the newest frames begun and completed.
 		u32 m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
 		u32 m_CurrentFrameSlot = 0; // slot of the open (or last) frame
@@ -584,11 +588,11 @@ namespace render
 	// The SDL GPU device behind `device` (owned or adopted); nullptr on native Vulkan or without a device.
 	SDL_GPUDevice* GetNativeSDLGPUDevice(const Device& device);
 
-	BufferHandle CreateBuffer(Device& device, const BufferDesc& desc);
+	[[nodiscard]] BufferHandle CreateBuffer(Device& device, const BufferDesc& desc);
 
 	void DestroyBuffer(Device& device, BufferHandle handle);
 
-	TextureHandle CreateTexture(Device& device, const TextureDesc& desc);
+	[[nodiscard]] TextureHandle CreateTexture(Device& device, const TextureDesc& desc);
 
 	void DestroyTexture(Device& device, TextureHandle handle);
 
@@ -615,17 +619,30 @@ namespace render
 
 	[[nodiscard]] ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
 
+	// Reads the blob of `shader`.`entry` that this device's backend takes (ShaderBlobs.h) and creates the shader from it. `desc`
+	// gives the stage and the resource counts; its name, entry point and blob fields are filled here. The blob bytes come from
+	// `allocator` and are freed before returning. An empty handle when the blob is missing.
+	[[nodiscard]] ShaderHandle CreateShaderFromBlobs
+	(
+		Device& device,
+		core::Allocator allocator,
+		const char* directory,
+		const char* shader,
+		const char* entry,
+		ShaderDesc desc
+	);
+
 	void DestroyShader(Device& device, ShaderHandle handle);
 
 	[[nodiscard]] GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc);
 
 	void DestroyGraphicsPipeline(Device& device, GraphicsPipelineHandle handle);
 
-	ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelineDesc& desc);
+	[[nodiscard]] ComputePipelineHandle CreateComputePipeline(Device& device, const ComputePipelineDesc& desc);
 
 	void DestroyComputePipeline(Device& device, ComputePipelineHandle handle);
 
-	SamplerHandle CreateSampler(Device& device, const SamplerDesc& desc);
+	[[nodiscard]] SamplerHandle CreateSampler(Device& device, const SamplerDesc& desc);
 
 	void DestroySampler(Device& device, SamplerHandle handle);
 
@@ -683,7 +700,13 @@ namespace render
 	// Freed after the GPU is done with the frame (like every destroy inside a frame). Destroy the textures placed in it first.
 	void DestroyAliasingBlock(Device& device, AliasingBlock& block);
 
-	TextureHandle CreateAliasedTexture(Device& device, const TextureDesc& desc, const AliasingBlock& block, u64 offset);
+	[[nodiscard]] TextureHandle CreateAliasedTexture
+	(
+		Device& device,
+		const TextureDesc& desc,
+		const AliasingBlock& block,
+		u64 offset
+	);
 
 	// ------------------------------------------------------------------------------------------------ frame
 	// True when an SDL GPU render or compute pass is currently open on `device`. Copy passes (uploads and readbacks) cannot

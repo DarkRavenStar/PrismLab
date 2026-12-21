@@ -651,20 +651,28 @@ namespace prismlint
 				if (head[i] == '?')
 				{
 					++depth;
+
+					continue;
 				}
 
-				else if (textmatch::StartsAt(head, i, "::"))
+				if (textmatch::StartsAt(head, i, "::"))
 				{
 					++i;
+
+					continue;
 				}
-				else if (head[i] == ':' && depth == 0)
+
+				if (head[i] != ':')
+				{
+					continue;
+				}
+
+				if (depth == 0)
 				{
 					return i + 1;
 				}
-				else if (head[i] == ':')
-				{
-					--depth;
-				}
+
+				--depth;
 			}
 
 			return NPOS;

@@ -112,19 +112,23 @@ int main(int argumentCount, char** arguments)
 	{
 		CrashWithBadPointer();
 	}
-	else if (std::strcmp(scenario, "abort") == 0)
+
+	if (std::strcmp(scenario, "abort") == 0)
 	{
 		std::abort();
 	}
-	else if (std::strcmp(scenario, "divide") == 0)
+
+	if (std::strcmp(scenario, "divide") == 0)
 	{
 		CrashWithDivision();
 	}
-	else if (std::strcmp(scenario, "stack") == 0)
+
+	if (std::strcmp(scenario, "stack") == 0)
 	{
 		return static_cast<int>(RecurseForever(0));
 	}
-	else if (std::strcmp(scenario, "thread") == 0)
+
+	if (std::strcmp(scenario, "thread") == 0)
 	{
 		std::thread worker
 		(
@@ -139,12 +143,14 @@ int main(int argumentCount, char** arguments)
 		worker.join();
 	}
 #if !defined(_WIN32)
-	else if (std::strcmp(scenario, "trap") == 0)
+
+	if (std::strcmp(scenario, "trap") == 0)
 	{
 		CrashWithBreakpoint();
 	}
 #endif
-	else if (std::strcmp(scenario, "exit") == 0)
+
+	if (std::strcmp(scenario, "exit") == 0)
 	{
 		platform::UninstallCrashHandler(handler);
 

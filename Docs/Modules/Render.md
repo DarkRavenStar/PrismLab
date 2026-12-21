@@ -253,7 +253,7 @@ SDL GPU places its own barriers and ignores the switch.
 
 Cost and why.
 Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
-At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L524)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
+At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L528)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
 Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, 2026-12-02, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
 

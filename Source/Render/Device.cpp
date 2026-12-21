@@ -13,6 +13,7 @@
 #include "SDL3/SDL_gpu.h"
 
 #include "IBL.h" // CUBE_FACE_COUNT
+#include "ShaderBlobs.h"
 #include "TextureUploadRegions.h"
 #include "Vulkan/VulkanDevice.h"
 #include "Vulkan/VulkanMemory.h"
@@ -1434,6 +1435,34 @@ namespace render
 	SDL_GPUTexture* GetNativeSDLGPUTexture(const render::Device& device, render::TextureHandle handle)
 	{
 		return device.m_Backend == render::DeviceBackend::SDL_GPU ? GetNative(device, handle) : nullptr;
+	}
+
+	ShaderHandle CreateShaderFromBlobs(
+		Device& device,
+		core::Allocator allocator,
+		const char* directory,
+		const char* shader,
+		const char* entry,
+		ShaderDesc desc
+	)
+	{
+		ShaderBlobBuffers blobs;
+
+		if (!ReadShaderBlobForBackend(directory, shader, entry, UsesSPIRVShaders(device), allocator, blobs))
+		{
+			return {};
+		}
+
+		desc.m_DebugName = entry;
+		desc.m_EntryPoint = entry;
+		desc.m_Spirv = blobs.m_Spirv.data();
+		desc.m_SpirvSize = static_cast<u32>(blobs.m_Spirv.size());
+		desc.m_Dxil = blobs.m_Dxil.data();
+		desc.m_DxilSize = static_cast<u32>(blobs.m_Dxil.size());
+		const ShaderHandle handle = CreateShader(device, desc);
+		DestroyShaderBlobBuffers(allocator, blobs);
+
+		return handle;
 	}
 
 	ShaderHandle CreateShader(render::Device& device, const ShaderDesc& desc)
@@ -3041,8 +3070,10 @@ namespace render
 		// every queued readback was recorded, mapped and copied out
 		bool areReadbacksComplete = true;
 		// Queued texture readbacks: one download transfer buffer each, copied in one copy pass after every pass of the frame.
-		std::vector<SDL_GPUTransferBuffer*> textureDownloads;
-		std::vector<u32> textureDownloadBytes;
+		std::vector<SDL_GPUTransferBuffer*>& textureDownloads = device.m_TextureDownloads;
+		std::vector<u32>& textureDownloadBytes = device.m_TextureDownloadBytes;
+		textureDownloads.clear();
+		textureDownloadBytes.clear();
 
 		if (!device.m_TextureReadbacks.empty())
 		{
@@ -3050,7 +3081,8 @@ namespace render
 		}
 
 		// Queued buffer readbacks: one download transfer buffer each, copied in one copy pass.
-		std::vector<SDL_GPUTransferBuffer*> bufferDownloads;
+		std::vector<SDL_GPUTransferBuffer*>& bufferDownloads = device.m_BufferDownloads;
+		bufferDownloads.clear();
 
 		if (!device.m_BufferReadbacks.empty())
 		{

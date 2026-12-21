@@ -2357,6 +2357,17 @@ namespace metagen
 			const bool isStdVector = IsStdContainer(typeBegin, typeEnd, "vector");
 			const bool isStdArray = IsStdContainer(typeBegin, typeEnd, "array");
 
+			if (!isPlain && isStdVector)
+			{
+				ReportError
+				(
+					*typeBegin,
+					"arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")"
+				);
+
+				return false;
+			}
+
 			if (isPlain && isStdVector)
 			{
 				field.m_ContainerType = ContainerType::VECTOR;
@@ -2368,16 +2379,6 @@ namespace metagen
 				{
 					return false;
 				}
-			}
-			else if (!isPlain && isStdVector)
-			{
-				ReportError
-				(
-					*typeBegin,
-					"arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")"
-				);
-
-				return false;
 			}
 			else
 			{

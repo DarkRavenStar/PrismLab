@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <type_traits>
 
 namespace reflect
 {
@@ -776,7 +777,9 @@ namespace reflect
 		return Fail(r, "expected true or false");
 	}
 
-	static bool ReadJSONI64(reflect::JSONReader& r, i64& value)
+	// A JSON integer that fits T (i64 or u64); `value` is unchanged on failure.
+	template <typename T>
+	static bool ReadJSONInteger(reflect::JSONReader& r, T& value)
 	{
 		SkipJSONWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
@@ -787,32 +790,10 @@ namespace reflect
 
 		if (isParseFailed || result.ptr != spanEnd || isEmpty)
 		{
-			return Fail(r, result.ec == std::errc::result_out_of_range ? "integer out of range"
-				: "expected an integer");
-		}
+			const bool isOutOfRange = result.ec == std::errc::result_out_of_range;
+			const char* const expected = std::is_signed_v<T> ? "expected an integer" : "expected an unsigned integer";
 
-		r.m_Position += span.size();
-
-		return true;
-	}
-
-	static bool ReadJSONU64(reflect::JSONReader& r, u64& value)
-	{
-		SkipJSONWhitespace(r);
-		const std::string_view span = FindNumberSpan(r);
-		const char* spanEnd = span.data() + span.size();
-		const auto result = std::from_chars(span.data(), spanEnd, value);
-		const bool isEmpty = span.empty();
-		const bool isParseFailed = result.ec != std::errc();
-
-		if (isParseFailed || result.ptr != spanEnd || isEmpty)
-		{
-			return Fail
-			(
-				r,
-				result.ec == std::errc::result_out_of_range ? "integer out of range"
-					: "expected an unsigned integer"
-			);
+			return Fail(r, isOutOfRange ? "integer out of range" : expected);
 		}
 
 		r.m_Position += span.size();
@@ -997,7 +978,7 @@ namespace reflect
 	{
 		i64 number = 0;
 
-		if (!ReadJSONI64(r, number))
+		if (!ReadJSONInteger(r, number))
 		{
 			return false;
 		}
@@ -1015,7 +996,7 @@ namespace reflect
 	{
 		u64 number = 0;
 
-		if (!ReadJSONU64(r, number))
+		if (!ReadJSONInteger(r, number))
 		{
 			return false;
 		}
@@ -1053,7 +1034,7 @@ namespace reflect
 
 		i64 number = 0;
 
-		if (!ReadJSONI64(r, number))
+		if (!ReadJSONInteger(r, number))
 		{
 			return false;
 		}

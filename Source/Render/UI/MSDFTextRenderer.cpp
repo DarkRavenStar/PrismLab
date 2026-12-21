@@ -8,7 +8,6 @@
 #include "SDL3/SDL.h"
 
 #include "Core/Log.h"
-#include "Render/ShaderBlobs.h"
 
 namespace
 {
@@ -22,38 +21,6 @@ namespace
 	constexpr u32 VERTEX_LOCATION_POSITION = 0;
 	constexpr u32 VERTEX_LOCATION_UV = 1;
 	constexpr u32 VERTEX_LOCATION_COLOR = 2;
-
-	render::ShaderHandle LoadShader(
-		render::Device& device,
-		const char* directory,
-		const char* entry,
-		render::ShaderStage stage,
-		u32 uniforms,
-		u32 samplers
-	)
-	{
-		std::vector<u8> spirv;
-		std::vector<u8> dxil;
-
-		if (!render::ReadShaderBlobForBackend(directory, "MSDFText", entry, UsesSPIRVShaders(device), spirv, dxil))
-		{
-			return {};
-		}
-
-		return CreateShader
-		(
-			device,
-			{ .m_DebugName = entry,
-			  .m_Stage = stage,
-			  .m_EntryPoint = entry,
-			  .m_Spirv = spirv.data(),
-			  .m_SpirvSize = static_cast<u32>(spirv.size()),
-			  .m_Dxil = dxil.data(),
-			  .m_DxilSize = static_cast<u32>(dxil.size()),
-			  .m_UniformBufferCount = uniforms,
-			  .m_SamplerCount = samplers }
-		);
-	}
 
 	// Writes the quad indices (0 1 2, 0 2 3 per glyph) of `glyphCapacity` glyphs into the index buffer. They never change: a draw
 	// of N glyphs uses the first N * 6, so this runs once per growth instead of once per draw.
@@ -223,8 +190,29 @@ namespace render
 		renderer = render::MSDFTextRenderer{};
 		renderer.m_Device = &device;
 		renderer.m_Atlas = &atlas;
-		renderer.m_VertexShader = LoadShader(device, shaderDirectory, "VSMSDFText", render::ShaderStage::VERTEX, 1, 0);
-		renderer.m_FragmentShader = LoadShader(device, shaderDirectory, "PSMSDFText", render::ShaderStage::FRAGMENT, 1, 1);
+		renderer.m_VertexShader = render::CreateShaderFromBlobs
+		(
+			device,
+			core::HeapAllocator(),
+			shaderDirectory,
+			"MSDFText",
+			"VSMSDFText",
+			{ .m_Stage = render::ShaderStage::VERTEX, .m_UniformBufferCount = 1 }
+		);
+
+		renderer.m_FragmentShader = render::CreateShaderFromBlobs
+		(
+			device,
+			core::HeapAllocator(),
+			shaderDirectory,
+			"MSDFText",
+			"PSMSDFText",
+			{
+				.m_Stage = render::ShaderStage::FRAGMENT,
+				.m_UniformBufferCount = 1,
+				.m_SamplerCount = 1,
+			}
+		);
 
 		const bool hasVertexShader = !core::IsNullHandle(renderer.m_VertexShader);
 		const bool hasFragmentShader = !core::IsNullHandle(renderer.m_FragmentShader);

@@ -377,6 +377,26 @@ namespace render
 		flushRun();
 	}
 
+	void FillDrawStreamStats(
+		const InstanceTable& table,
+		const FrameScratch& scratch,
+		const DrawList& stream,
+		const DrawStreamTimes& times,
+		FrameStats& stats
+	)
+	{
+		stats.m_InstancesTotal = LiveInstanceCount(table);
+		stats.m_InstancesVisible = static_cast<u32>(scratch.m_VisibleRows.size());
+		stats.m_DrawCalls = stream.m_DrawCount;
+		stats.m_PipelineChanges = stream.m_PipelineChanges;
+		stats.m_MeshChanges = stream.m_MeshChanges;
+		stats.m_StreamWords = static_cast<u32>(stream.m_Words.size());
+		stats.m_CullMs = static_cast<f32>((times.m_Culled - times.m_Start) * 1000.0);
+		stats.m_SortMs = static_cast<f32>((times.m_Sorted - times.m_Culled) * 1000.0);
+		stats.m_StreamMs = static_cast<f32>((times.m_Streamed - times.m_Sorted) * 1000.0);
+		stats.m_CpuMs = static_cast<f32>((times.m_Streamed - times.m_Start) * 1000.0);
+	}
+
 	// What: the whole CPU-side frame preparation for one pass (cull, keys, sort, stream) plus the timings the stats panel shows.
 	// Where: the renderer's CPU path calls it (Renderer.cpp, RenderScene); the benchmarks call it directly to time the CPU path.
 	void PrepareDrawStream(
@@ -396,17 +416,15 @@ namespace render
 		SortDrawItems(scratch.m_Items, scratch.m_SortScratch, scratch.m_SortHistogram);
 		const f64 t2 = GetTimeInSeconds();
 		BuildDrawStream(scratch.m_Items, stream);
-		const f64 t3 = GetTimeInSeconds();
-		stats.m_InstancesTotal = LiveInstanceCount(table);
-		stats.m_InstancesVisible = static_cast<u32>(scratch.m_VisibleRows.size());
-		stats.m_DrawCalls = stream.m_DrawCount;
-		stats.m_PipelineChanges = stream.m_PipelineChanges;
-		stats.m_MeshChanges = stream.m_MeshChanges;
-		stats.m_StreamWords = static_cast<u32>(stream.m_Words.size());
-		stats.m_CullMs = static_cast<f32>((t1 - t0) * 1000.0);
-		stats.m_SortMs = static_cast<f32>((t2 - t1) * 1000.0);
-		stats.m_StreamMs = static_cast<f32>((t3 - t2) * 1000.0);
-		stats.m_CpuMs = static_cast<f32>((t3 - t0) * 1000.0);
+		const DrawStreamTimes times
+		{
+			.m_Start = t0,
+			.m_Culled = t1,
+			.m_Sorted = t2,
+			.m_Streamed = GetTimeInSeconds(),
+		};
+
+		FillDrawStreamStats(table, scratch, stream, times, stats);
 	}
 
 	u64 CountStreamTriangles(const DrawList& stream, const render::MeshTable& meshes)

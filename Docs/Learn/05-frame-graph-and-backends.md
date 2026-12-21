@@ -109,7 +109,7 @@ The safe default is a full barrier at every pass boundary.
 The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2101) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
 A second read at a stage that already saw the last write records nothing.
 On native Vulkan the executor batches each pass's rows into `vkCmdPipelineBarrier2` calls: none when the pass needs no barrier, and a separate earlier call for aliasing barriers.
-That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L524)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
+That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L528)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
 SDL GPU places its own barriers and ignores the switch.
 Measured on native Vulkan on 2026-12-02 (RTX 4070) in [Benchmarks/Render.md](../Benchmarks/Render.md) ("Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 [Docs/Modules/Render.md](../Modules/Render.md) has the step-by-step version of both, with diagrams.
@@ -124,7 +124,7 @@ A prepare reads only what its pass declared, writes only what its own execute re
 
 [`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L854) creates and recreates the GPU textures of the pool slots ([`FrameGraphGPUPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L47)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2294) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3455).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2294) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3444).
 
 ### One `Device`, two backends
 
@@ -132,10 +132,10 @@ Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2294)
 [`Device`](../../Source/Render/Device.h#L457) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
 Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-checked index, not a native object.
 
-[`CreateDevice`](../../Source/Render/Device.cpp#L869) tries native Vulkan first:
+[`CreateDevice`](../../Source/Render/Device.cpp#L870) tries native Vulkan first:
 [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
 Each API function then dispatches on the tag.
-[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L3237) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
+[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L3269) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
 Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../Source/Render/Device.h#L321)).
 
 The frame graph never touches a backend directly, so the same plan runs on both.

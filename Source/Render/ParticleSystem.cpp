@@ -53,38 +53,6 @@ namespace
 	};
 
 	static_assert(sizeof(DrawConstants) == 96);
-
-	render::ShaderHandle LoadShader(
-		render::Device& device,
-		const char* directory,
-		const char* entry,
-		render::ShaderStage stage,
-		u32 storageBufferCount,
-		u32 uniformBufferCount
-	)
-	{
-		std::vector<u8> spirv;
-		std::vector<u8> dxil;
-
-		if (!render::ReadShaderBlobForBackend(directory, "Particles", entry, UsesSPIRVShaders(device), spirv, dxil))
-		{
-			return {};
-		}
-
-		return CreateShader
-		(
-			device,
-			{ .m_DebugName = entry,
-			  .m_Stage = stage,
-			  .m_EntryPoint = entry,
-			  .m_Spirv = spirv.data(),
-			  .m_SpirvSize = static_cast<u32>(spirv.size()),
-			  .m_Dxil = dxil.data(),
-			  .m_DxilSize = static_cast<u32>(dxil.size()),
-			  .m_StorageBufferCount = storageBufferCount,
-			  .m_UniformBufferCount = uniformBufferCount }
-		);
-	}
 } // namespace
 
 namespace render
@@ -218,9 +186,29 @@ namespace render
 			return false;
 		}
 
-		system.m_VertexShader = LoadShader(device, shaderDirectory, "VSParticle", render::ShaderStage::VERTEX, 2, 1);
+		system.m_VertexShader = render::CreateShaderFromBlobs
+		(
+			device,
+			core::HeapAllocator(),
+			shaderDirectory,
+			"Particles",
+			"VSParticle",
+			{
+				.m_Stage = render::ShaderStage::VERTEX,
+				.m_StorageBufferCount = 2,
+				.m_UniformBufferCount = 1,
+			}
+		);
 
-		system.m_FragmentShader = LoadShader(device, shaderDirectory, "PSParticle", render::ShaderStage::FRAGMENT, 0, 0);
+		system.m_FragmentShader = render::CreateShaderFromBlobs
+		(
+			device,
+			core::HeapAllocator(),
+			shaderDirectory,
+			"Particles",
+			"PSParticle",
+			{ .m_Stage = render::ShaderStage::FRAGMENT }
+		);
 
 		GraphicsPipelineDesc pipeline;
 		pipeline.m_DebugName = "particles";

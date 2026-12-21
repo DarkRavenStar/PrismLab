@@ -115,6 +115,9 @@ namespace editor
 		std::vector<VkImageView> m_ImageViews;
 		// Per-swapchain-image render-finished semaphores (Khronos swapchain_semaphore_reuse guidance).
 		std::vector<VkSemaphore> m_RenderFinishedSemaphores;
+		// The previous swapchain's semaphores: a present may still wait on them after vkDeviceWaitIdle, so they are destroyed
+		// one recreation later (no VK_EXT_swapchain_maintenance1 fence).
+		std::vector<VkSemaphore> m_RetiredSemaphores;
 		// Descriptors retired during panel resize/recreate; freed after the UI submissions that may read them completed.
 		std::vector<VulkanRetiredDescriptor> m_RetiredDescriptors;
 		// UI frames submitted to the queue so far (a frame that failed before its submit is not counted).

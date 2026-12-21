@@ -224,7 +224,7 @@ namespace graph
 	Error FindLinkRecord(const Graph& graph, LinkHandle link, LinkRecord* out);
 
 	// null if none
-	SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction, u32 position);
+	[[nodiscard]] SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction, u32 position);
 
 	// live handles, ascending slot index
 	void ListNodes(const Graph& graph, std::vector<NodeHandle>& out);

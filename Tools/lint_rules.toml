@@ -199,7 +199,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
 code_only = false
-max_uses = 1139
+max_uses = 1114
 
 [[regex_rules]]
 id = "no_void_cast_unused"
@@ -273,7 +273,7 @@ suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '\b(?:return|continue|break|throw)\b[^;{}]*;\s*\}\s*else\b'
 message = "else after return/continue/break/throw: drop the else and let the main path continue unnested ([flow.early])"
-max_uses = 61
+max_uses = 8
 
 [[regex_rules]]
 id = "call_before_null_check"
@@ -318,7 +318,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)[ \t]*(?:static\s+|inline\s+)*(?:[A-Za-z_:]*Status|Error|[A-Za-z_:]*Handle)\s+[A-Z]\w*\s*\('
 message = "returns a status or handle without [[nodiscard]]"
 code_only = true
-max_uses = 29
+max_uses = 19
 
 # 2026-12-20.
 [[regex_rules]]

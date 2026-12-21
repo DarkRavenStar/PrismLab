@@ -238,31 +238,20 @@ namespace
 		const char* shaderFile = "PBR"
 	)
 	{
-		render::ShaderBlobBuffers blobs;
-
-		if (!render::ReadShaderBlobForBackend(directory, shaderFile, entry, UsesSPIRVShaders(device), allocator, blobs))
-		{
-			return {};
-		}
-
-		const render::ShaderHandle shader = CreateShader
+		return render::CreateShaderFromBlobs
 		(
 			device,
-			{ .m_DebugName = entry,
-			  .m_Stage = stage,
-			  .m_EntryPoint = entry,
-			  .m_Spirv = blobs.m_Spirv.data(),
-			  .m_SpirvSize = static_cast<u32>(blobs.m_Spirv.size()),
-			  .m_Dxil = blobs.m_Dxil.data(),
-			  .m_DxilSize = static_cast<u32>(blobs.m_Dxil.size()),
-			  .m_StorageBufferCount = storageBuffers,
-			  .m_UniformBufferCount = uniforms,
-			  .m_SamplerCount = samplers }
+			allocator,
+			directory,
+			shaderFile,
+			entry,
+			{
+				.m_Stage = stage,
+				.m_StorageBufferCount = storageBuffers,
+				.m_UniformBufferCount = uniforms,
+				.m_SamplerCount = samplers,
+			}
 		);
-
-		render::DestroyShaderBlobBuffers(allocator, blobs);
-
-		return shader;
 	}
 
 	// Rows of the inverse transpose of the linear part of `world`, up to a positive factor which the shader removes by

@@ -11,7 +11,7 @@
 
 namespace render
 {
-	TextureHandle CreateModelImageTexture
+	[[nodiscard]] TextureHandle CreateModelImageTexture
 	(
 		Device& device,
 		const ModelImage& image,

@@ -550,18 +550,15 @@ int main(int argc, char** argv)
 	{
 		rg::DestroyDevice(device);
 
-		if constexpr (PRISMLAB_HAS_SHADER_BLOBS != 0)
-		{
-			Check(false, "shader blobs of this build");
+#if PRISMLAB_HAS_SHADER_BLOBS
+		Check(false, "shader blobs of this build");
 
-			return rg::gputest::FinishTest(g_FailureCount);
-		}
-		else
-		{
-			std::printf("SKIP: shader blobs not built here (they need DXC)\n");
+		return rg::gputest::FinishTest(g_FailureCount);
+#else
+		std::printf("SKIP: shader blobs not built here (they need DXC)\n");
 
-			return rg::gputest::EXIT_SKIPPED;
-		}
+		return rg::gputest::EXIT_SKIPPED;
+#endif
 	}
 
 	const char* const validation = std::getenv("PRISMLAB_VULKAN_VALIDATION");

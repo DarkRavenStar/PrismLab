@@ -168,7 +168,7 @@ namespace material
 	bool QueryShader(const ShaderService& service, const ShaderKey& key, ShaderTarget target, ShaderResult* out);
 
 	// The same lookup under the same lock, copying only the state, hash and revision (no allocation): for per-frame polls.
-	ShaderStatus QueryShaderStatus(const ShaderService& service, const ShaderKey& key, ShaderTarget target);
+	[[nodiscard]] ShaderStatus QueryShaderStatus(const ShaderService& service, const ShaderKey& key, ShaderTarget target);
 
 	// Blocks until no request is queued or running (tests, tools).
 	void WaitIdle(ShaderService& service);

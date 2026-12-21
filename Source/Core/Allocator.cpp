@@ -20,6 +20,8 @@
 
 #if defined(CORE_HAS_MIMALLOC) && CORE_HAS_MIMALLOC
 #include "mimalloc.h"
+
+#include "Core/MimallocBlocks.h"
 #endif
 
 namespace
@@ -164,37 +166,11 @@ namespace
 		return mi_zalloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
 	}
 
-	bool MimallocResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
-	{
-		MARK_UNUSED(context);
-		MARK_UNUSED(alignment);
-
-		if (newSize > core::MAX_ALLOCATION_BYTES)
-		{
-			return false; // would be truncated to a smaller size below
-		}
-
-		if (newSize <= oldSize)
-		{
-			// the block keeps its size class; mi_free_size_aligned accepts the smaller size
-			return true;
-		}
-
-		// Grows only within the block's size class (mi_expand never moves); otherwise the caller copies.
-		return mi_expand(memory, static_cast<size_t>(newSize)) != nullptr;
-	}
-
-	void MimallocFree(void* context, void* memory, u64 size, u64 alignment)
-	{
-		MARK_UNUSED(context);
-		mi_free_size_aligned(memory, static_cast<size_t>(size), static_cast<size_t>(alignment));
-	}
-
 	constexpr core::AllocatorFunctions MIMALLOC_FUNCTIONS =
 	{
 		.m_Allocate = MimallocAllocate,
-		.m_Resize = MimallocResize,
-		.m_Free = MimallocFree,
+		.m_Resize = core::ResizeMimallocBlock,
+		.m_Free = core::FreeMimallocBlock,
 		.m_AllocateZeroed = MimallocAllocateZeroed,
 	};
 #endif

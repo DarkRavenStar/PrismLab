@@ -619,18 +619,26 @@ namespace
 		return undo::UndoFileStatus::OK;
 	}
 
+	// A string field stored with its full capacity: copied and terminated; `text` is unchanged when the file is too short.
+	template <std::size_t CAPACITY>
+	void ReadFixedString(Reader& reader, char (&text)[CAPACITY])
+	{
+		const std::span<const u8> bytes = reader.GetBytes(CAPACITY);
+
+		if (bytes.empty())
+		{
+			return;
+		}
+
+		std::memcpy(text, bytes.data(), CAPACITY);
+		text[CAPACITY - 1] = '\0';
+	}
+
 	void ReadFileSteps(Reader& reader, std::vector<undo::UndoStep>& steps)
 	{
 		for (undo::UndoStep& step : steps)
 		{
-			const std::span<const u8> label = reader.GetBytes(undo::LABEL_CAPACITY);
-
-			if (!label.empty())
-			{
-				std::memcpy(step.m_Label, label.data(), undo::LABEL_CAPACITY);
-				step.m_Label[undo::LABEL_CAPACITY - 1] = '\0';
-			}
-
+			ReadFixedString(reader, step.m_Label);
 			step.m_Parent = reader.Get<u32>();
 			step.m_FirstChild = reader.Get<u32>();
 			step.m_NextSibling = reader.Get<u32>();
@@ -666,14 +674,7 @@ namespace
 		raw.m_FieldOwnerID = reader.Get<u64>();
 		raw.m_FieldIndex = reader.Get<u32>();
 		raw.m_FieldNameHash = reader.Get<u64>();
-		const std::span<const u8> path = reader.GetBytes(undo::PATH_CAPACITY);
-
-		if (!path.empty())
-		{
-			std::memcpy(change.m_Path, path.data(), undo::PATH_CAPACITY);
-			change.m_Path[undo::PATH_CAPACITY - 1] = '\0';
-		}
-
+		ReadFixedString(reader, change.m_Path);
 		change.m_Offset = reader.Get<u32>();
 		change.m_OldBegin = reader.Get<u32>();
 		change.m_OldSize = reader.Get<u32>();

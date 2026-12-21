@@ -444,17 +444,11 @@ namespace
 	template <ViewToggle TOGGLE>
 	bool& ViewToggleValue(editor::Workspace& workspace)
 	{
-		if constexpr (TOGGLE == ViewToggle::MINIMAP)
+		switch (TOGGLE)
 		{
-			return workspace.m_CanvasOptions.m_ShowMinimap;
-		}
-		else if constexpr (TOGGLE == ViewToggle::OVERLAYS)
-		{
-			return workspace.m_CanvasOptions.m_ShowOverlays;
-		}
-		else
-		{
-			return workspace.m_ShowTooltips;
+			case ViewToggle::MINIMAP: return workspace.m_CanvasOptions.m_ShowMinimap;
+			case ViewToggle::OVERLAYS: return workspace.m_CanvasOptions.m_ShowOverlays;
+			default: return workspace.m_ShowTooltips;
 		}
 	}
 
@@ -1190,41 +1184,17 @@ namespace
 	template <ContextCommand COMMAND>
 	const char* ContextCommandLabel()
 	{
-		if constexpr (COMMAND == ContextCommand::BYPASS)
+		switch (COMMAND)
 		{
-			return "Bypass";
-		}
-		else if constexpr (COMMAND == ContextCommand::FRAME)
-		{
-			return "Frame selection";
-		}
-		else if constexpr (COMMAND == ContextCommand::PREVIEW)
-		{
-			return "Preview this node";
-		}
-		else if constexpr (COMMAND == ContextCommand::CUT)
-		{
-			return "Cut";
-		}
-		else if constexpr (COMMAND == ContextCommand::COPY)
-		{
-			return "Copy";
-		}
-		else if constexpr (COMMAND == ContextCommand::PASTE)
-		{
-			return "Paste";
-		}
-		else if constexpr (COMMAND == ContextCommand::DUPLICATE)
-		{
-			return "Duplicate";
-		}
-		else if constexpr (COMMAND == ContextCommand::DELETE_NODE)
-		{
-			return "Delete";
-		}
-		else
-		{
-			return "Delete and reconnect";
+			case ContextCommand::BYPASS: return "Bypass";
+			case ContextCommand::FRAME: return "Frame selection";
+			case ContextCommand::PREVIEW: return "Preview this node";
+			case ContextCommand::CUT: return "Cut";
+			case ContextCommand::COPY: return "Copy";
+			case ContextCommand::PASTE: return "Paste";
+			case ContextCommand::DUPLICATE: return "Duplicate";
+			case ContextCommand::DELETE_NODE: return "Delete";
+			default: return "Delete and reconnect";
 		}
 	}
 
@@ -1796,17 +1766,11 @@ namespace
 	template <InspectorInputCase CASE>
 	constexpr u32 InspectorComponent()
 	{
-		if constexpr (CASE == InspectorInputCase::VECTOR_Y)
+		switch (CASE)
 		{
-			return 1;
-		}
-		else if constexpr (CASE == InspectorInputCase::VECTOR_Z)
-		{
-			return 2;
-		}
-		else
-		{
-			return 0;
+			case InspectorInputCase::VECTOR_Y: return 1;
+			case InspectorInputCase::VECTOR_Z: return 2;
+			default: return 0;
 		}
 	}
 
@@ -3107,65 +3071,71 @@ namespace
 	{
 		editor::OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 
-		if constexpr (CASE == OutlinerToolbarCase::UNDO || CASE == OutlinerToolbarCase::REDO)
+		switch (CASE)
 		{
-			scene::NodeRecord record;
-			const bool hasRecord = scene::FindNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record);
-
-			if (!hasRecord)
+			case OutlinerToolbarCase::UNDO:
+			case OutlinerToolbarCase::REDO:
 			{
-				return false;
+				scene::NodeRecord record;
+				const bool hasRecord = scene::FindNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record);
+
+				if (!hasRecord)
+				{
+					return false;
+				}
+
+				if (record.m_IsVisible != (CASE == OutlinerToolbarCase::UNDO))
+				{
+					return false;
+				}
+
+				const bool hasHistoryState =
+					CASE == OutlinerToolbarCase::UNDO
+					? scene::CanRedo(panel.m_History)
+					: scene::CanUndo(panel.m_History);
+
+				return hasHistoryState;
 			}
 
-			if (record.m_IsVisible != (CASE == OutlinerToolbarCase::UNDO))
+			case OutlinerToolbarCase::ADD:
 			{
-				return false;
+				const u32 nodeCount = scene::NodeCount(panel.m_Scene);
+
+				if (nodeCount != 6)
+				{
+					return false;
+				}
+
+				const std::string activeName = OutlinerNameOf(panel, panel.m_Active);
+
+				if (activeName != "New node")
+				{
+					return false;
+				}
+
+				const scene::NodeHandle activeParent = scene::ParentOf(panel.m_Scene, panel.m_Active);
+
+				return activeParent == context.m_Outliner.m_Arm;
 			}
 
-			const bool hasHistoryState =
-				CASE == OutlinerToolbarCase::UNDO
-				? scene::CanRedo(panel.m_History)
-				: scene::CanUndo(panel.m_History);
-
-			return hasHistoryState;
-		}
-		else if constexpr (CASE == OutlinerToolbarCase::ADD)
-		{
-			const u32 nodeCount = scene::NodeCount(panel.m_Scene);
-
-			if (nodeCount != 6)
+			default:
 			{
-				return false;
+				const u32 nodeCount = scene::NodeCount(panel.m_Scene);
+
+				if (nodeCount != 3)
+				{
+					return false;
+				}
+
+				const bool isArmAlive = scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Arm);
+
+				if (isArmAlive)
+				{
+					return false;
+				}
+
+				return !scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Hand);
 			}
-
-			const std::string activeName = OutlinerNameOf(panel, panel.m_Active);
-
-			if (activeName != "New node")
-			{
-				return false;
-			}
-
-			const scene::NodeHandle activeParent = scene::ParentOf(panel.m_Scene, panel.m_Active);
-
-			return activeParent == context.m_Outliner.m_Arm;
-		}
-		else
-		{
-			const u32 nodeCount = scene::NodeCount(panel.m_Scene);
-
-			if (nodeCount != 3)
-			{
-				return false;
-			}
-
-			const bool isArmAlive = scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Arm);
-
-			if (isArmAlive)
-			{
-				return false;
-			}
-
-			return !scene::IsAlive(panel.m_Scene, context.m_Outliner.m_Hand);
 		}
 	}
 
@@ -3743,69 +3713,24 @@ namespace
 	template <PaletteCase CASE>
 	const char* PaletteQuery()
 	{
-		if constexpr (CASE == PaletteCase::UNDO)
+		switch (CASE)
 		{
-			return "Edit: Undo";
-		}
-		else if constexpr (CASE == PaletteCase::REDO)
-		{
-			return "Edit: Redo";
-		}
-		else if constexpr (CASE == PaletteCase::SELECT_ALL)
-		{
-			return "Select: All";
-		}
-		else if constexpr (CASE == PaletteCase::DELETE_NODE)
-		{
-			return "Node: Delete selection";
-		}
-		else if constexpr (CASE == PaletteCase::DUPLICATE)
-		{
-			return "Node: Duplicate selection";
-		}
-		else if constexpr (CASE == PaletteCase::BYPASS)
-		{
-			return "Node: Bypass selection";
-		}
-		else if constexpr (CASE == PaletteCase::FRAME)
-		{
-			return "Node: Frame selection";
-		}
-		else if constexpr (CASE == PaletteCase::MINIMAP)
-		{
-			return "View: Toggle minimap";
-		}
-		else if constexpr (CASE == PaletteCase::ADD_NODE)
-		{
-			return "Node: Add node...";
-		}
-		else if constexpr (CASE == PaletteCase::EARLIER)
-		{
-			return "Edit: Earlier state (any branch)";
-		}
-		else if constexpr (CASE == PaletteCase::LATER)
-		{
-			return "Edit: Later state (any branch)";
-		}
-		else if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
-		{
-			return "Node: Delete and reconnect";
-		}
-		else if constexpr (CASE == PaletteCase::CUT)
-		{
-			return "Edit: Cut nodes";
-		}
-		else if constexpr (CASE == PaletteCase::COPY)
-		{
-			return "Edit: Copy nodes";
-		}
-		else if constexpr (CASE == PaletteCase::PASTE)
-		{
-			return "Edit: Paste nodes";
-		}
-		else
-		{
-			return "Help: Keyboard shortcuts";
+			case PaletteCase::UNDO: return "Edit: Undo";
+			case PaletteCase::REDO: return "Edit: Redo";
+			case PaletteCase::SELECT_ALL: return "Select: All";
+			case PaletteCase::DELETE_NODE: return "Node: Delete selection";
+			case PaletteCase::DUPLICATE: return "Node: Duplicate selection";
+			case PaletteCase::BYPASS: return "Node: Bypass selection";
+			case PaletteCase::FRAME: return "Node: Frame selection";
+			case PaletteCase::MINIMAP: return "View: Toggle minimap";
+			case PaletteCase::ADD_NODE: return "Node: Add node...";
+			case PaletteCase::EARLIER: return "Edit: Earlier state (any branch)";
+			case PaletteCase::LATER: return "Edit: Later state (any branch)";
+			case PaletteCase::DELETE_RECONNECT: return "Node: Delete and reconnect";
+			case PaletteCase::CUT: return "Edit: Cut nodes";
+			case PaletteCase::COPY: return "Edit: Copy nodes";
+			case PaletteCase::PASTE: return "Edit: Paste nodes";
+			default: return "Help: Keyboard shortcuts";
 		}
 	}
 
@@ -4072,37 +3997,16 @@ namespace
 	template <PaletteCase CASE>
 	const char* MainMenuItemLabel()
 	{
-		if constexpr (CASE == PaletteCase::UNDO)
+		switch (CASE)
 		{
-			return "UNDO";
-		}
-		else if constexpr (CASE == PaletteCase::REDO)
-		{
-			return "REDO";
-		}
-		else if constexpr (CASE == PaletteCase::SELECT_ALL)
-		{
-			return "Select all";
-		}
-		else if constexpr (CASE == PaletteCase::DELETE_NODE)
-		{
-			return "Delete";
-		}
-		else if constexpr (CASE == PaletteCase::DUPLICATE)
-		{
-			return "Duplicate";
-		}
-		else if constexpr (CASE == PaletteCase::BYPASS)
-		{
-			return "Bypass";
-		}
-		else if constexpr (CASE == PaletteCase::FRAME)
-		{
-			return "Frame selection";
-		}
-		else
-		{
-			return "Add node...";
+			case PaletteCase::UNDO: return "UNDO";
+			case PaletteCase::REDO: return "REDO";
+			case PaletteCase::SELECT_ALL: return "Select all";
+			case PaletteCase::DELETE_NODE: return "Delete";
+			case PaletteCase::DUPLICATE: return "Duplicate";
+			case PaletteCase::BYPASS: return "Bypass";
+			case PaletteCase::FRAME: return "Frame selection";
+			default: return "Add node...";
 		}
 	}
 
@@ -4242,27 +4146,28 @@ namespace
 	template <GraphKeyCase CASE>
 	bool PostGraphKey(TestContext& context)
 	{
-		if constexpr (CASE == GraphKeyCase::CLEAR_SELECTION)
+		switch (CASE)
 		{
-			return ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == 0;
-		}
-		else
-		{
-			const size_t expected =
-				CASE == GraphKeyCase::DELETE_NODE
-				? context.m_Case.m_NodeCount - 1
-				: context.m_Case.m_NodeCount + 1;
-			editor::IDocument& document = *context.m_Workspace.m_Document;
-			const bool isCountExpected = NodeCount(context) == expected;
-			const bool canUndo = document.CanUndo();
-			const bool hasEffect = isCountExpected && canUndo;
+			case GraphKeyCase::CLEAR_SELECTION: return ui::SelectedNodeCount(context.m_Workspace.m_Canvas) == 0;
 
-			if (hasEffect)
+			default:
 			{
-				document.Undo();
-			}
+				const size_t expected =
+					CASE == GraphKeyCase::DELETE_NODE
+					? context.m_Case.m_NodeCount - 1
+					: context.m_Case.m_NodeCount + 1;
+				editor::IDocument& document = *context.m_Workspace.m_Document;
+				const bool isCountExpected = NodeCount(context) == expected;
+				const bool canUndo = document.CanUndo();
+				const bool hasEffect = isCountExpected && canUndo;
 
-			return hasEffect;
+				if (hasEffect)
+				{
+					document.Undo();
+				}
+
+				return hasEffect;
+			}
 		}
 	}
 
@@ -4296,41 +4201,17 @@ namespace
 	template <CommandCase CASE>
 	const char* CommandQuery()
 	{
-		if constexpr (CASE == CommandCase::FIT_ALL)
+		switch (CASE)
 		{
-			return "View: Fit all";
-		}
-		else if constexpr (CASE == CommandCase::FIT_SELECTION)
-		{
-			return "View: Fit selection";
-		}
-		else if constexpr (CASE == CommandCase::SHOW_HISTORY)
-		{
-			return "View: History";
-		}
-		else if constexpr (CASE == CommandCase::RESET_LAYOUT)
-		{
-			return "View: Reset Dock Layout";
-		}
-		else if constexpr (CASE == CommandCase::START_TOUR)
-		{
-			return "Help: Tour";
-		}
-		else if constexpr (CASE == CommandCase::SCENE_STRESS)
-		{
-			return "Scene: Stress";
-		}
-		else if constexpr (CASE == CommandCase::SCENE_SHOWCASE)
-		{
-			return "Scene: Showcase";
-		}
-		else if constexpr (CASE == CommandCase::SCENE_EMPTY)
-		{
-			return "Scene: Empty";
-		}
-		else
-		{
-			return "Scene: Material";
+			case CommandCase::FIT_ALL: return "View: Fit all";
+			case CommandCase::FIT_SELECTION: return "View: Fit selection";
+			case CommandCase::SHOW_HISTORY: return "View: History";
+			case CommandCase::RESET_LAYOUT: return "View: Reset Dock Layout";
+			case CommandCase::START_TOUR: return "Help: Tour";
+			case CommandCase::SCENE_STRESS: return "Scene: Stress";
+			case CommandCase::SCENE_SHOWCASE: return "Scene: Showcase";
+			case CommandCase::SCENE_EMPTY: return "Scene: Empty";
+			default: return "Scene: Material";
 		}
 	}
 
@@ -4338,25 +4219,13 @@ namespace
 	template <CommandCase CASE>
 	const char* CommandSceneName()
 	{
-		if constexpr (CASE == CommandCase::SCENE_STRESS)
+		switch (CASE)
 		{
-			return "stress";
-		}
-		else if constexpr (CASE == CommandCase::SCENE_SHOWCASE)
-		{
-			return "showcase";
-		}
-		else if constexpr (CASE == CommandCase::SCENE_EMPTY)
-		{
-			return "empty";
-		}
-		else if constexpr (CASE == CommandCase::SCENE_MATERIAL)
-		{
-			return "material";
-		}
-		else
-		{
-			return nullptr;
+			case CommandCase::SCENE_STRESS: return "stress";
+			case CommandCase::SCENE_SHOWCASE: return "showcase";
+			case CommandCase::SCENE_EMPTY: return "empty";
+			case CommandCase::SCENE_MATERIAL: return "material";
+			default: return nullptr;
 		}
 	}
 

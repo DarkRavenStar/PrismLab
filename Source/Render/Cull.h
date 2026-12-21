@@ -264,6 +264,25 @@ namespace render
 		std::vector<u32> m_SortOffsets; // [chunk][digit] for the pass being scattered
 	};
 
+	// GetTimeInSeconds() at the four boundaries of one CPU frame preparation.
+	struct DrawStreamTimes
+	{
+		f64 m_Start = 0.0;
+		f64 m_Culled = 0.0;
+		f64 m_Sorted = 0.0;
+		f64 m_Streamed = 0.0;
+	};
+
+	// The CPU part of `stats` after a preparation; the serial and the parallel path both end with it.
+	void FillDrawStreamStats
+	(
+		const InstanceTable& table,
+		const FrameScratch& scratch,
+		const DrawList& stream,
+		const DrawStreamTimes& times,
+		FrameStats& stats
+	);
+
 	// cull -> keys -> sort -> stream, filling the CPU part of `stats`.
 	void PrepareDrawStream
 	(

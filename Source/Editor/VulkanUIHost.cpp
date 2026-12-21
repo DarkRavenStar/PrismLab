@@ -268,6 +268,19 @@ namespace
 		}
 	}
 
+	void DestroySemaphores(editor::VulkanUIHost& host, std::vector<VkSemaphore>& semaphores)
+	{
+		for (VkSemaphore semaphore : semaphores)
+		{
+			if (semaphore != VK_NULL_HANDLE)
+			{
+				vkDestroySemaphore(host.m_Handles.m_Device, semaphore, host.m_Handles.m_AllocationCallbacks);
+			}
+		}
+
+		semaphores.clear();
+	}
+
 	void DestroySwapchainViewsAndSemaphores(editor::VulkanUIHost& host)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
@@ -284,20 +297,14 @@ namespace
 		host.m_ImageViews.clear();
 		host.m_Images.clear();
 
-		for (VkSemaphore semaphore : host.m_RenderFinishedSemaphores)
-		{
-			if (semaphore != VK_NULL_HANDLE)
-			{
-				vkDestroySemaphore(device, semaphore, allocator);
-			}
-		}
-
-		host.m_RenderFinishedSemaphores.clear();
+		DestroySemaphores(host, host.m_RetiredSemaphores);
+		host.m_RetiredSemaphores.swap(host.m_RenderFinishedSemaphores);
 	}
 
 	void DestroySwapchain(editor::VulkanUIHost& host)
 	{
 		DestroySwapchainViewsAndSemaphores(host);
+		DestroySemaphores(host, host.m_RetiredSemaphores);
 		editor::DestroyVulkanPreRotation(host.m_PreRotation, host.m_Handles);
 
 		if (host.m_Swapchain != VK_NULL_HANDLE)

@@ -87,7 +87,7 @@ namespace render
 	[[nodiscard]] BufferHandle UnpackBufferHandle(u64 userData);
 
 	// Inside a pass callback: the GPU object behind a graph handle (a pool slot's texture, an imported texture or buffer).
-	TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
+	[[nodiscard]] TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
 
 	[[nodiscard]] BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
 
