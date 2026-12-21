@@ -250,9 +250,27 @@ namespace
 		editor::TakeModelLoadResult(load);
 	}
 
-	// The environment the request names: a Radiance .hdr file, or the procedural sky when the path is empty. false (with
-	// panel.m_Status set) when the file cannot be read; the previous environment then stays. The lighting is baked on `jobs`
-	// when it is not nullptr, else on the calling thread.
+	// A Radiance .hdr or an OpenEXR image, told apart by its bytes.
+	bool DecodeEnvironmentImage(
+		const u8* data,
+		u64 size,
+		u32& width,
+		u32& height,
+		render::ImageDecodeBuffers& pixels,
+		core::Allocator allocator
+	)
+	{
+		if (render::DecodeHDRImage(data, size, width, height, pixels, allocator))
+		{
+			return true;
+		}
+
+		return render::DecodeEXRImage(data, size, width, height, pixels, allocator);
+	}
+
+	// The environment the request names: a Radiance .hdr or OpenEXR file, or the procedural sky when the path is empty. false
+	// (with panel.m_Status set) when the file cannot be read; the previous environment then stays. The lighting is baked on
+	// `jobs` when it is not nullptr, else on the calling thread.
 	bool LoadEnvironment(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, jobs::JobSystem* jobs)
 	{
 		constexpr u32 SKY_CUBE_SIZE = 256;
@@ -266,8 +284,8 @@ namespace
 		}
 		else
 		{
-			// A Radiance file of the largest accepted image takes 4 bytes a pixel (RGBE, flat); a bigger one cannot decode.
-			constexpr u64 MAX_ENVIRONMENT_FILE_BYTES = render::MAX_DECODED_IMAGE_PIXELS * 4;
+			// The largest image as uncompressed half-float RGBA (OpenEXR) takes 8 bytes a pixel, a flat Radiance file 4.
+			constexpr u64 MAX_ENVIRONMENT_FILE_BYTES = render::MAX_DECODED_IMAGE_PIXELS * 8;
 			SDL_PathInfo pathInfo{};
 			const bool hasInfo = SDL_GetPathInfo(path, &pathInfo);
 			const bool isTooLarge = hasInfo && pathInfo.size > MAX_ENVIRONMENT_FILE_BYTES;
@@ -281,14 +299,14 @@ namespace
 			if (bytes != nullptr)
 			{
 				const u8* const encoded = static_cast<const u8*>(bytes);
-				decoded = render::DecodeHDRImage(encoded, byteCount, width, height, pixels, gpu.m_Allocator);
+				decoded = DecodeEnvironmentImage(encoded, byteCount, width, height, pixels, gpu.m_Allocator);
 			}
 
 			SDL_free(bytes);
 
 			if (!decoded)
 			{
-				panel.m_Status = std::string("environment: cannot read ") + path + " (Radiance .hdr only)";
+				panel.m_Status = std::string("environment: cannot read ") + path + " (.hdr or .exr)";
 
 				return false;
 			}

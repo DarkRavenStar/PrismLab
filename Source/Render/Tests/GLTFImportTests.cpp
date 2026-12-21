@@ -17,6 +17,7 @@
 #include <unistd.h>
 #endif
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -657,6 +658,28 @@ TEST_CASE("AccessorCountThatWrapsTheByteRangeFailsTheImport")
 	render::GLTFReport report;
 	CHECK(!ImportGLTFText(text.c_str(), model, report));
 	CHECK(report.m_Error.find("failed validation") != std::string::npos);
+}
+
+TEST_CASE("AccessorDataNotAlignedToItsComponentSizeFailsTheImport")
+{
+	// 16-bit indices at an odd offset, float positions 2 bytes off, and a stride that leaves every second float off
+	const std::pair<const char*, const char*> replacements[] =
+	{
+		{ R"("byteOffset": 36)", R"("byteOffset": 37)" },
+		{ R"("bufferView": 0, "componentType")", R"("bufferView": 0, "byteOffset": 2, "componentType")" },
+		{ R"("byteLength": 36, "target": 34962)", R"("byteLength": 36, "byteStride": 14, "target": 34962)" },
+	};
+
+	for (const auto& [from, to] : replacements)
+	{
+		INFO("replaced ", from, " by ", to);
+		std::string text = TRIANGLE_GLTF;
+		ReplaceOnce(text, from, to);
+		render::ModelAsset model;
+		render::GLTFReport report;
+		CHECK(!ImportGLTFText(text.c_str(), model, report));
+		CHECK(!report.m_Error.empty());
+	}
 }
 
 TEST_CASE("LongNodeChainImportsInOrder")

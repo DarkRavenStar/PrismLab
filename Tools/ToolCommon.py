@@ -10,13 +10,16 @@ STEP_TIMEOUT_SECONDS); the tools import them from there instead of keeping their
 """
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -25,6 +28,8 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_HEADER_BYTES = 26  # signature (8) + IHDR length and type (8) + width, height, bit depth, colour type (10)
+SUBMODULE_LOCK_NAME = "prismlab-submodules.lock"  # in the git folder of this checkout or worktree
+LOCK_RETRY_SECONDS = 1
 # Where this machine keeps the programs the repository does not ship (Vulkan SDK, compilers, Android and OpenHarmony SDKs).
 # Lookup order everywhere: the environment variable, then this per-user file (CMake's own untracked file, listed in .gitignore),
 # then PATH. No drive letter or install folder is written into the repository. Variables and an example: CMakeUserPresets.example.json.
@@ -78,6 +83,64 @@ def load_tool(name):
         del _loaded[name]
         raise
     return module
+
+
+@contextlib.contextmanager
+def exclusive_lock(path, waiting_message):
+    """Holds an operating system lock on `path` while the block runs, waiting for another process that holds it. The system
+    drops the lock when the holder dies, so a closed terminal leaves nothing stale."""
+    with open(path, "a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            def take():
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+
+            def drop():
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+        else:
+            import fcntl
+
+            def take():
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+            def drop():
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+        waiting = False
+        while True:
+            try:
+                take()
+                break
+            except OSError:
+                if not waiting:
+                    print(waiting_message, flush=True)
+                    waiting = True
+                time.sleep(LOCK_RETRY_SECONDS)
+        try:
+            yield
+        finally:
+            drop()
+
+
+def submodule_lock_path(root=ROOT):
+    path = subprocess.check_output(["git", "rev-parse", "--git-path", SUBMODULE_LOCK_NAME], cwd=root, text=True).strip()
+    return Path(root) / path
+
+
+def fetch_missing_submodules(root=ROOT):
+    """`git submodule update --init --recursive` when a submodule is missing, one process at a time: VS Code's folder-open task
+    and a build started right after opening the folder both arrive here, and git fails when two fetch at once. A folder that
+    is not a git checkout is left alone (CMake then names the missing dependency)."""
+    if not (Path(root) / ".git").exists():
+        return
+    with exclusive_lock(submodule_lock_path(root), "waiting for another task that is fetching the submodules"):
+        status = subprocess.check_output(["git", "submodule", "status"], cwd=root, text=True)
+        if any(line.startswith("-") for line in status.splitlines()):
+            subprocess.check_call(["git", "submodule", "update", "--init", "--recursive"], cwd=root)
 
 
 def find_vulkan_tool(name):

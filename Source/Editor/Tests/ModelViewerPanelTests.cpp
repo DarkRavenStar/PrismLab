@@ -3,8 +3,11 @@
 // neither moves nor scrolls the window. And the way back to the resting view of the material preview (ViewportSlot.h).
 
 #include <cmath>
+#include <filesystem>
 #include <string>
+#include <vector>
 
+#include "SDL3/SDL.h"
 #include "doctest/doctest.h"
 #include "imgui.h"
 
@@ -79,6 +82,38 @@ namespace
 		return DrawFrame(panel);
 	}
 
+	// Unsets an environment variable for the scope and puts the earlier value back after it.
+	struct ScopedUnsetVariable
+	{
+		const char* m_Name;
+		std::string m_PreviousValue;
+		bool m_HadValue = false;
+
+		explicit ScopedUnsetVariable(const char* name)
+			: m_Name(name)
+		{
+			const char* previous = SDL_getenv(name);
+			m_HadValue = previous != nullptr;
+
+			if (m_HadValue)
+			{
+				m_PreviousValue = previous;
+				SDL_unsetenv_unsafe(name);
+			}
+		}
+
+		~ScopedUnsetVariable()
+		{
+			if (m_HadValue)
+			{
+				SDL_setenv_unsafe(m_Name, m_PreviousValue.c_str(), 1);
+			}
+		}
+
+		ScopedUnsetVariable(const ScopedUnsetVariable&) = delete;
+		ScopedUnsetVariable& operator=(const ScopedUnsetVariable&) = delete;
+	};
+
 	// A headless ImGui context and a panel that holds a picture (any texture number: nothing is rendered).
 	ImGuiContext* CreatePanelContext(editor::ModelViewerPanel& panel)
 	{
@@ -150,6 +185,39 @@ TEST_CASE("ModelViewerSelectionTakesAPathThatFillsTheBufferAndRefusesOneByteLess
 	CHECK(!editor::SelectAssetFile("new", "model.glb", 2, index, oneShort, sizeof(oneShort)));
 	CHECK(index == 1);
 	CHECK(std::string(oneShort) == "old");
+}
+
+TEST_CASE("AFreshModelViewerWithoutTheVariablesListsTheBundledAssets")
+{
+	const ScopedUnsetVariable modelsVariable("PRISMLAB_MODELS");
+	const ScopedUnsetVariable environmentsVariable("PRISMLAB_ENVIRONMENTS");
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+
+	const std::vector<std::string> models =
+	{
+		"ClearCoatCarPaint.glb",
+		"FlightHelmet_1k.glb",
+		"SciFiHelmet_1k.glb",
+		"ToyCar.glb",
+	};
+
+	const std::vector<std::string> environments =
+	{
+		"courtyard.exr",
+		"studio.exr",
+	};
+
+	CHECK(panel.m_ModelFileNames == models);
+	CHECK(panel.m_EnvironmentFileNames == environments);
+
+	// Picking a listed file gives a path that opens.
+	char path[editor::ASSET_PATH_CAPACITY] = {};
+	i32 index = -1;
+	REQUIRE(editor::SelectAssetFile(panel.m_EnvironmentFolder, "courtyard.exr", 0, index, path, sizeof(path)));
+	CHECK(std::filesystem::is_regular_file(path));
+
+	ImGui::DestroyContext(context);
 }
 
 TEST_CASE("ModelViewerPictureDragOrbitsAndKeepsTheWindow")

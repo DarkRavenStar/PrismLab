@@ -55,6 +55,7 @@ namespace platform
 	// OUT_OF_MEMORY when m_MaxThreads threads are already registered.
 	[[nodiscard]] PlatformStatus RegisterThreadForCrashHandling(CrashHandler& handler);
 
-	// Call before a registered thread ends if it will be replaced by others, so that its slot can be reused.
+	// Call before a registered thread ends if it will be replaced by others, so that its slot can be reused. A thread that
+	// ends without the call gets back what it had before registration, but its slot stays taken.
 	void UnregisterThreadFromCrashHandling(CrashHandler& handler);
 } // namespace platform

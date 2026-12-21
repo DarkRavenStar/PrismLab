@@ -822,6 +822,8 @@ namespace
 		// Landscape only, turning between the two landscape sides (sensorLandscape, as EditorActivity.java asks).
 		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
+		// A tour that plays by itself types its own text: the on-screen keyboard would only cover the editor.
+		SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, appOptions.m_ShouldPlayTour ? "0" : "auto");
 		SDL_Window* window = nullptr;
 
 		if (isNativeVulkan)

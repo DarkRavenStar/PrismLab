@@ -105,7 +105,7 @@ WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
 # presets that --compilers all leaves out (the preset stays; name it: --compilers zig)
 ALL_EXCLUDED_PRESETS = ("zig",)
 # Tools/Test*.py: the unittest files the tools step runs, and the test scripts that are not (they build or have their own selftest).
-UNITTEST_FILES = ("TestAndroid.py", "TestOHOS.py", "TestStructLayout.py")
+UNITTEST_FILES = ("TestAndroid.py", "TestOHOS.py", "TestStructLayout.py", "TestSubmodules.py")
 OTHER_TEST_SCRIPTS = ("TestMatrix.py", "TestMemoryCap.py")
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
 ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (Tools/Android.py run and render)
@@ -871,6 +871,7 @@ def lint_step():
         "CheckCommentIdentifiers.py",
         "IncludeOrder.py",
         "CheckDocLinks.py",
+        "GenCompileCommands.py",
         "WindowWatch.py",
         "WSLCrashDumps.py",
         "Lint.py",

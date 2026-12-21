@@ -26,7 +26,8 @@ namespace
 
 	HeapAllocationCounter g_HeapCounter;
 
-	void* CountedAllocate(std::size_t size, std::size_t alignment)
+	// Null when the system has no memory left.
+	void* TryCountedAllocate(std::size_t size, std::size_t alignment) noexcept
 	{
 		if (g_HeapCounter.m_IsCounting.load(std::memory_order_relaxed))
 		{
@@ -39,6 +40,14 @@ namespace
 #else
 		memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
 #endif
+
+		return memory;
+	}
+
+	void* CountedAllocate(std::size_t size, std::size_t alignment)
+	{
+		void* memory = TryCountedAllocate(size, alignment);
+
 		if (memory == nullptr)
 		{
 			throw std::bad_alloc();
@@ -58,7 +67,8 @@ namespace
 } // namespace
 
 // Replacement global allocation functions (the whole test executable): count, then allocate. The default alignment goes through
-// the same path so one release function matches every form.
+// the same path so one release function matches every form. Every form is replaced, the nothrow ones too (std::stable_sort
+// takes its buffer through them): one left to the runtime would hand memory to a release function that is not its own.
 void* operator new(std::size_t size)
 {
 	return CountedAllocate(size, alignof(std::max_align_t));
@@ -115,6 +125,46 @@ void operator delete(void* memory, std::size_t, std::align_val_t) noexcept
 }
 
 void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
+{
+	CountedFree(memory);
+}
+
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept
+{
+	return TryCountedAllocate(size, alignof(std::max_align_t));
+}
+
+void* operator new(std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept
+{
+	return TryCountedAllocate(size, static_cast<std::size_t>(alignment));
+}
+
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept
+{
+	return TryCountedAllocate(size, alignof(std::max_align_t));
+}
+
+void* operator new[](std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept
+{
+	return TryCountedAllocate(size, static_cast<std::size_t>(alignment));
+}
+
+void operator delete(void* memory, const std::nothrow_t&) noexcept
+{
+	CountedFree(memory);
+}
+
+void operator delete(void* memory, std::align_val_t, const std::nothrow_t&) noexcept
+{
+	CountedFree(memory);
+}
+
+void operator delete[](void* memory, const std::nothrow_t&) noexcept
+{
+	CountedFree(memory);
+}
+
+void operator delete[](void* memory, std::align_val_t, const std::nothrow_t&) noexcept
 {
 	CountedFree(memory);
 }

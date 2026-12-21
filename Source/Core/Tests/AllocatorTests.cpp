@@ -567,6 +567,76 @@ TEST_CASE("TrackingResizeHoldsTheLockWhileTheParentResizes")
 	core::Free(allocator, block, 64, 16);
 }
 
+// The same rule with a second thread: a block is resized in place again and again while another thread scans the
+// guards. Without the tracker's lock held across the parent's resize and the header update, the reader sees the new size
+// before the guard bytes move (it counts a broken guard) and a thread sanitizer reports the two unsynchronised accesses to
+// the header size and the guard bytes on its first overlap, so this test does not rely on the reader getting unlucky.
+TEST_CASE("TrackingCheckGuardsRunsWhileAnotherThreadResizesTheBlock")
+{
+	constexpr u32 RESIZE_COUNT = 20000;
+	constexpr u64 GUARD_BYTES = 8;
+	constexpr u64 SMALL_BYTES = 32;
+	constexpr u64 LARGE_BYTES = 256;
+	constexpr u64 ARENA_BYTES = 4096;
+	constexpr u64 ALIGNMENT = 16;
+	// Only the resizing thread touches the arena; the arena grows and shrinks its top block in place.
+	core::Arena arena = core::CreateArena(core::HeapAllocator(), ARENA_BYTES);
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::ArenaAllocator(arena),
+		.m_GuardSize = GUARD_BYTES,
+		.m_IsThreadSafe = true,
+	};
+
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	void* block = core::Allocate(allocator, SMALL_BYTES, ALIGNMENT);
+	REQUIRE(block != nullptr);
+	std::atomic<bool> isResizing{ true };
+	std::atomic<u32> refusedResizeCount{ 0 };
+	std::thread resizer
+	(
+		[&]
+		{
+			u64 size = SMALL_BYTES;
+
+			for (u32 round = 0; round < RESIZE_COUNT; ++round)
+			{
+				const u64 newSize = size == SMALL_BYTES ? LARGE_BYTES : SMALL_BYTES;
+
+				if (core::Resize(allocator, block, size, newSize, ALIGNMENT))
+				{
+					size = newSize;
+				}
+				else
+				{
+					refusedResizeCount.fetch_add(1);
+				}
+			}
+
+			isResizing.store(false);
+		}
+	);
+
+	u64 brokenGuardCount = 0;
+	u64 scanCount = 0;
+
+	do
+	{
+		brokenGuardCount += core::CheckGuards(tracker);
+		++scanCount;
+	} while (isResizing.load());
+
+	resizer.join();
+	CHECK(refusedResizeCount.load() == 0);
+	CHECK(scanCount > 0);
+	CHECK(brokenGuardCount == 0);
+	CHECK(core::CheckGuards(tracker) == 0);
+	const u64 finalSize = core::GetAllocationStats(tracker).m_LiveBytes;
+	CHECK((finalSize == SMALL_BYTES || finalSize == LARGE_BYTES));
+	core::Free(allocator, block, finalSize, ALIGNMENT);
+	core::DestroyArena(arena);
+}
+
 // Every default-aligned request must come back 16-byte aligned, whichever path the heap takes for it (plain malloc on
 // 64-bit targets, where the C runtime guarantees 16).
 TEST_CASE("DefaultAlignedBlocksOfTheHeapsAreSixteenByteAligned")

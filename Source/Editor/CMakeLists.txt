@@ -207,7 +207,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_DOCS_FOLDER="${CMAKE_SOURCE_DIR}/Docs/")
     # The debugger view (editor.natvis): well-formed, in the schema subset the project's views use.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    add_test(NAME prismlab_editor_natvis COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Cmake/CheckNatvis.py" "${CMAKE_CURRENT_SOURCE_DIR}/editor.natvis")
+    add_test(NAME prismlab_editor_natvis COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Cmake/CheckNatvis.py" "${CMAKE_CURRENT_SOURCE_DIR}/editor.natvis")
     target_compile_definitions(prismlab_editor_document_tests PRIVATE PRISMLAB_EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/Examples/")
     # The three GPU panels on one EditorGPU: one device is created, and each panel draws the picture it draws with a device to
     # itself. Off screen (a software SDL_Renderer on a surface); exit code 77 = skipped (no GPU, no shaders or no DXC).

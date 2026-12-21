@@ -33,6 +33,12 @@
             "label": "prismlab: ruff (check and format --check)",
             "type": "shell",
             "command": "python -m ruff check && python -m ruff format --check",
+            // Windows PowerShell 5.1 has no `&&`: run the chain in cmd.exe there.
+            "windows": {
+                "options": {
+                    "shell": { "executable": "cmd.exe", "args": [ "/d", "/c" ] }
+                }
+            },
             "problemMatcher": []
         },
         {
@@ -56,11 +62,9 @@
         {
             "label": "window: build",
             "type": "shell",
-            "command": "python -IB Tools/Toolchains.py run window -- cmake --build --preset window",
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            },
+            // RunEditor.py fetches missing submodules and configures the preset first, so this works on a fresh clone.
+            "command": "python -IB Tools/RunEditor.py --preset window",
+            "group": "build",
             "problemMatcher": [
                 "$gcc"
             ]
@@ -69,10 +73,7 @@
             "label": "window: test",
             "type": "shell",
             "command": "python -IB Tools/Toolchains.py run window -- ctest --preset window",
-            "group": {
-                "kind": "test",
-                "isDefault": true
-            },
+            "group": "test",
             "dependsOn": "window: build",
             "problemMatcher": []
         },
@@ -89,10 +90,16 @@
             "command": "python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc",
             "problemMatcher": []
         },
+        // The default build task (Ctrl+Shift+B) builds what the first launch configuration (F5) starts: the msvc Debug tree on
+        // Windows, the linux-gcc tree on Linux (Tools/RunEditor.py picks the preset).
         {
             "label": "msvc: build",
             "type": "shell",
             "command": "python -IB Tools/RunEditor.py",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
             "problemMatcher": [
                 "$msCompile"
             ]
@@ -109,6 +116,10 @@
             "label": "msvc: test",
             "type": "shell",
             "command": "python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
             "dependsOn": "msvc: build",
             "problemMatcher": []
         },

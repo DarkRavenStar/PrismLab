@@ -20,7 +20,8 @@ Pictures that show what to expect are committed in [Docs/Screenshots](Screenshot
    ```
    You should see `sdl`, `imgui`, `doctest`, `mimalloc` and `glslang` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 ohos-x86_64 linux-gcc linux-clang`) `found`.
 3. IntelliSense (clangd) reads `compile_commands.json` in the repository root (`.clangd` sets `CompilationDatabase: .`).
-   The task `prismlab: ensure compile_commands.json` writes it when the folder opens; run `prismlab: generate compile_commands.json` to write it again.
+   The first build task or F5 writes it when it is missing; run `prismlab: generate compile_commands.json` to write it again.
+   The task `prismlab: ensure compile_commands.json` also writes it when the folder opens, if you allow automatic tasks (**Tasks: Manage Automatic Tasks**; off by default).
    Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
    The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed, and every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'".
    Closing and reopening the file or touching `.clangd` does not help.
@@ -54,12 +55,12 @@ Run it from Terminal > Run Task and check that it does the same as the command.
 | `prismlab: deps init` | `python -IB Tools/Deps.py init` |
 | `prismlab: toolchains` | `python -IB Tools/Toolchains.py list` |
 | `window: configure` | `python -IB Tools/Toolchains.py run window -- cmake --preset window` |
-| `prismlab: ensure compile_commands.json` (runs when the folder opens), `prismlab: generate compile_commands.json` | `python -IB Tools/GenCompileCommands.py --if-missing`, `python -IB Tools/GenCompileCommands.py` |
-| `window: build` (Ctrl+Shift+B) | `python -IB Tools/Toolchains.py run window -- cmake --build --preset window` |
+| `prismlab: ensure compile_commands.json` (runs when the folder opens, if automatic tasks are allowed), `prismlab: generate compile_commands.json` | `python -IB Tools/GenCompileCommands.py --if-missing`, `python -IB Tools/GenCompileCommands.py` |
+| `window: build` | `python -IB Tools/RunEditor.py --preset window` (fetches missing submodules, configures if needed, builds) |
 | `window: test` (builds first) | `python -IB Tools/Toolchains.py run window -- ctest --preset window` |
 | `window: run editor` (builds first) | starts `build\window\bin\Debug\prismlab_editor.exe` |
 | `msvc: configure` | `python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc` |
-| `msvc: build` | `python -IB Tools/RunEditor.py` (fetches missing submodules, configures if needed, builds) |
+| `msvc: build` (Ctrl+Shift+B) | `python -IB Tools/RunEditor.py` (fetches missing submodules, configures if needed, builds) |
 | `msvc: test` (builds first) | `python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc` |
 | `msvc: build (release)` | `python -IB Tools/RunEditor.py --release` |
 | `msvc: test (release)` (builds first) | `python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure` |
@@ -101,8 +102,7 @@ Other flags (`--avd`, `--args`, `--size`, `--touch`, `--gpu`) have no task; add 
 
 ### Debugging (`launch.json`, Run and Debug)
 
-Each entry builds first.
-Run the matching `configure` task once before.
+Each entry builds first, and the build configures the tree when it has to.
 The `gdb` entries need `gdb` on PATH (it comes with MinGW-w64).
 The `cppvsdbg` entries use the Visual Studio debugger.
 

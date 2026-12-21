@@ -159,7 +159,6 @@ namespace platform
 		u32 m_InstalledSignalCount = 0;
 		u8* m_AlternateStacks = nullptr;
 		std::atomic<u32>* m_SlotInUse = nullptr;
-		stack_t* m_PreviousAlternateStacks = nullptr;
 		u32 m_MaxThreads = 0;
 		std::atomic<u32> m_IsHandling{ 0 };
 
@@ -1124,6 +1123,35 @@ namespace
 		}
 	}
 
+	// What the calling thread had before it registered. It is put back when the thread unregisters, and also when the thread
+	// ends while still registered: a thread's teardown must not find our stack installed (AddressSanitizer unmaps whatever
+	// stack is installed then). One per thread, as the alternate stack is per-thread system state; it holds copies and no
+	// pointer to the handler state, which may be gone when the thread ends.
+	struct ThreadAlternateStack
+	{
+		stack_t m_Previous = {};
+		const void* m_Installed = nullptr; // null until the thread registers
+
+		~ThreadAlternateStack()
+		{
+			if (m_Installed == nullptr)
+			{
+				return;
+			}
+
+			stack_t current = {};
+			const bool isCurrentKnown = sigaltstack(nullptr, &current) == 0;
+
+			// only while ours is still the installed one: another library may have put its own there since
+			if (isCurrentKnown && current.ss_sp == m_Installed)
+			{
+				sigaltstack(&m_Previous, nullptr);
+			}
+		}
+	};
+
+	thread_local ThreadAlternateStack t_AlternateStack;
+
 	platform::PlatformStatus RegisterThreadNative(platform::CrashHandlerState& state)
 	{
 		stack_t current = {};
@@ -1170,7 +1198,13 @@ namespace
 				return platform::PlatformStatus::IO_ERROR;
 			}
 
-			state.m_PreviousAlternateStacks[i] = previous;
+			// a thread that still has the stack of an uninstalled handler keeps what it had before that one
+			if (previous.ss_sp == nullptr || previous.ss_sp != t_AlternateStack.m_Installed)
+			{
+				t_AlternateStack.m_Previous = previous;
+			}
+
+			t_AlternateStack.m_Installed = alternate.ss_sp;
 
 			return platform::PlatformStatus::OK;
 		}
@@ -1198,7 +1232,7 @@ namespace
 		}
 
 		const u64 slot = static_cast<u64>(address - state.m_AlternateStacks) / ALTERNATE_STACK_BYTES;
-		sigaltstack(&state.m_PreviousAlternateStacks[slot], nullptr);
+		sigaltstack(&t_AlternateStack.m_Previous, nullptr);
 		state.m_SlotInUse[slot].store(0, std::memory_order_release);
 	}
 
@@ -1239,9 +1273,7 @@ namespace
 
 		state.m_SlotInUse = core::AllocateArray<std::atomic<u32>>(desc.m_Allocator, state.m_MaxThreads);
 
-		state.m_PreviousAlternateStacks = core::AllocateArray<stack_t>(desc.m_Allocator, state.m_MaxThreads);
-
-		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr || state.m_PreviousAlternateStacks == nullptr)
+		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr)
 		{
 			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
@@ -1298,7 +1330,6 @@ namespace
 		}
 
 		core::FreeArray(state.m_Allocator, state.m_SlotInUse, state.m_MaxThreads);
-		core::FreeArray(state.m_Allocator, state.m_PreviousAlternateStacks, state.m_MaxThreads);
 	}
 #else
 	platform::PlatformStatus InstallNative(const platform::CrashHandlerDesc&, platform::CrashHandlerState&)

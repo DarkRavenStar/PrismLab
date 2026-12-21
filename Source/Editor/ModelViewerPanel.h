@@ -6,8 +6,9 @@
 // Mouse on the picture: a left drag that starts on it orbits the camera (the Orbit turn waits meanwhile), the wheel zooms,
 // a double click goes back to the first view.
 //
-// Asset folders are never committed: they come from the environment variables PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS
-// (a folder each; models .gltf/.glb, environments Radiance .hdr), or from the folder fields in the panel.
+// Asset folders (models .gltf/.glb, environments Radiance .hdr or OpenEXR .exr) start from the environment variables
+// PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS, each unset one from the bundled Assets folder; the panel's folder fields
+// change them.
 
 #pragma once
 

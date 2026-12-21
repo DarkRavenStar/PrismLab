@@ -739,7 +739,8 @@ namespace
 
 			if (std::filesystem::is_regular_file(candidate, error))
 			{
-				path = candidate.generic_string();
+				const std::u8string text = candidate.generic_u8string();
+				path.assign(reinterpret_cast<const char*>(text.data()), text.size());
 
 				return true;
 			}
@@ -912,9 +913,8 @@ namespace render
 	bool FindStudioEnvironment(std::string& path, const char* startDirectory)
 	{
 		std::error_code error;
-		std::filesystem::path directory =
-			startDirectory != nullptr
-			? std::filesystem::path(startDirectory)
+		std::filesystem::path directory = startDirectory != nullptr
+			? std::filesystem::path(reinterpret_cast<const char8_t*>(startDirectory)) // UTF-8, as SDL gives it
 			: std::filesystem::current_path(error);
 
 		directory = std::filesystem::absolute(directory, error);

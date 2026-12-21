@@ -76,7 +76,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 
 - [`GLTFImportOptions`](../../Source/Render/GLTFImport.h#L66) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation, mesh optimisation and meshopt decoding.
   The importer never creates a thread and never reads a global.
-- [`ImportGLTFMemory`](../../Source/Render/GLTFImport.cpp#L1835) is the entry; [`ImportGLTFFile`](../../Source/Render/GLTFImport.cpp#L1941) reads the file and calls it.
+- [`ImportGLTFMemory`](../../Source/Render/GLTFImport.cpp#L1900) is the entry; [`ImportGLTFFile`](../../Source/Render/GLTFImport.cpp#L2006) reads the file and calls it.
   Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`NormalizeURIInsideModelFolder`](../../Source/Render/GLTFImport.cpp#L507)), `cgltf_validate`, decode compressed buffer views ([`DecodeMeshoptViews`](../../Source/Render/GLTFMeshopt.h#L40)), then import.
 - [`ImportParsed`](../../Source/Render/GLTFImport.cpp#L1732) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Source/Jobs/JobSystem.h#L582) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
 - [`ImportPrimitive`](../../Source/Render/GLTFImport.cpp#L1232) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.

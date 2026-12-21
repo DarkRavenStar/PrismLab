@@ -210,7 +210,7 @@ The OpenHarmony app also reads extra arguments from an `arguments.txt` in its ra
 | `--selftest` | `--app.is-self-test` | run the scripted self test headless and exit |
 | `--selftest-frames PREFIX` | `--app.self-test-frame-prefix` | record the self test to numbered PNG files named with this prefix |
 | `--tour-frames PREFIX` | `--app.tour-frame-prefix` | record a headless tour to numbered PNG files named with this prefix |
-| `--tour-play` | `--app.should-play-tour` | with `--tour`, the tour takes its next step by itself (a presentation, a screen recording) |
+| `--tour-play` | `--app.should-play-tour` | with `--tour`, the tour takes its next step by itself (a presentation, a screen recording); the on-screen keyboard stays closed |
 | `--demo NAME` | `--app.demo-name` | scripted demo: `link`, `box`, `hover`, `menu` |
 | `--open PANEL` | `--app.open-panel` | panel or popup to open on the first frames |
 | `--select 1,2` | `--app.select-nodes` | nodes to select on the first frame |
@@ -251,7 +251,7 @@ It exits 77 when it cannot check: no frame drawn (no GPU device, or the three `-
 Environment variables the editor reads:
 
 - `PRISMLAB_MODELS`, `PRISMLAB_ENVIRONMENTS`:
-  start folders of the Model Viewer's model and environment lists.
+  start folders of the Model Viewer's model (`.gltf`, `.glb`) and environment (`.hdr`, `.exr`) lists; an unset one starts as the bundled `Assets/` folder, found above the program or the current directory.
 - `PRISMLAB_CPU_CANVAS`: draw the node canvas on the CPU.
 - `PRISMLAB_PLANNED_BARRIERS`:
   `0` turns the planned Vulkan barriers off; they are on by default.

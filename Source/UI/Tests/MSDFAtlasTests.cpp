@@ -1079,9 +1079,17 @@ namespace
 		CHECK(a.m_Pixels == b.m_Pixels);
 		REQUIRE(a.m_Glyphs.size() == b.m_Glyphs.size());
 		REQUIRE(a.m_Kerning.size() == b.m_Kerning.size());
-		CHECK(std::memcmp(a.m_Glyphs.data(), b.m_Glyphs.data(), a.m_Glyphs.size() * sizeof(ui::GlyphRecord)) == 0);
 
-		CHECK(std::memcmp(a.m_Kerning.data(), b.m_Kerning.data(), a.m_Kerning.size() * sizeof(ui::KerningPair)) == 0);
+		// an empty table's data() may be null, which memcmp must not get even with a length of 0
+		if (!a.m_Glyphs.empty())
+		{
+			CHECK(std::memcmp(a.m_Glyphs.data(), b.m_Glyphs.data(), a.m_Glyphs.size() * sizeof(ui::GlyphRecord)) == 0);
+		}
+
+		if (!a.m_Kerning.empty())
+		{
+			CHECK(std::memcmp(a.m_Kerning.data(), b.m_Kerning.data(), a.m_Kerning.size() * sizeof(ui::KerningPair)) == 0);
+		}
 
 		CHECK(a.m_PixelsPerEm == b.m_PixelsPerEm);
 		CHECK(a.m_FieldRangePixels == b.m_FieldRangePixels);

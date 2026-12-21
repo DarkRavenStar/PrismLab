@@ -12,6 +12,7 @@
 #include "imgui.h"
 
 #include "Core/Log.h"
+#include "Render/IBL.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -25,7 +26,7 @@ namespace
 	constexpr f32 MIN_PICTURE_WIDTH = 300.0f;
 
 	const std::vector<std::string> MODEL_EXTENSIONS = { ".gltf", ".glb" };
-	const std::vector<std::string> ENVIRONMENT_EXTENSIONS = { ".hdr" };
+	const std::vector<std::string> ENVIRONMENT_EXTENSIONS = { ".hdr", ".exr" };
 
 	// The entries of the light type dropdown, in the order of editor::PanelLightType.
 	constexpr const char* LIGHT_TYPE_LABELS[] =
@@ -65,6 +66,39 @@ namespace
 	void CopyText(char* destination, u32 capacity, const char* source)
 	{
 		std::snprintf(destination, capacity, "%s", source != nullptr ? source : "");
+	}
+
+	// The bundled Assets folder (a clone has it at its root, the release package ships it beside the program): searched from
+	// the program's folder and then from the current directory, each with their parents. Relative when it lies below the
+	// current directory, so the panel does not show where the repository sits. Empty when there is none.
+	std::string FindBundledAssetFolder()
+	{
+		std::string environmentPath;
+		const char* programFolder = SDL_GetBasePath();
+		const bool isAboveProgram = programFolder != nullptr && render::FindStudioEnvironment(environmentPath, programFolder);
+		const bool isFound = isAboveProgram || render::FindStudioEnvironment(environmentPath);
+
+		if (!isFound)
+		{
+			return {};
+		}
+
+		const std::filesystem::path found(reinterpret_cast<const char8_t*>(environmentPath.c_str()));
+		const std::filesystem::path folder = found.parent_path();
+		std::error_code error;
+		const std::filesystem::path relative = folder.lexically_relative(std::filesystem::current_path(error));
+		const bool isBelowCurrent = !relative.empty() && *relative.begin() != "..";
+
+		return ToUTF8(isBelowCurrent ? relative : folder);
+	}
+
+	// The start folder of an asset list: the environment variable's when it is set, else the bundled one.
+	void SetStartFolder(char* folder, const char* variable, const std::string& bundledFolder)
+	{
+		const char* value = SDL_getenv(variable);
+		const bool isSet = value != nullptr && value[0] != '\0';
+
+		CopyText(folder, editor::ASSET_PATH_CAPACITY, isSet ? value : bundledFolder.c_str());
 	}
 
 	void RescanAssetFolders(editor::ModelViewerPanel& panel)
@@ -464,16 +498,16 @@ namespace editor
 			};
 		}
 
-		ui::ItemTooltip("Folder searched for .gltf and .glb files (starts as PRISMLAB_MODELS). Editing it goes back to the "
-						"built-in model and sky.");
+		ui::ItemTooltip("Folder searched for .gltf and .glb files. It starts as PRISMLAB_MODELS when that is set, else as the "
+						"bundled Assets folder. Editing it goes back to the built-in model and sky.");
 
 		folderEdited |= ImGui::InputText("Environment folder", panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY);
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/InputText/Environment folder");
 
 		ui::ItemTooltip
 		(
-			"Folder searched for .hdr files (starts as PRISMLAB_ENVIRONMENTS). Editing it goes back to the built-in "
-			"model and sky."
+			"Folder searched for .hdr and .exr files. It starts as PRISMLAB_ENVIRONMENTS when that is set, else as the "
+			"bundled Assets folder. Editing it goes back to the built-in model and sky."
 		);
 
 		if (folderEdited)
@@ -533,8 +567,9 @@ namespace editor
 
 		if (!panel.m_IsScanned)
 		{
-			CopyText(panel.m_ModelFolder, ASSET_PATH_CAPACITY, SDL_getenv("PRISMLAB_MODELS"));
-			CopyText(panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY, SDL_getenv("PRISMLAB_ENVIRONMENTS"));
+			const std::string bundledFolder = FindBundledAssetFolder();
+			SetStartFolder(panel.m_ModelFolder, "PRISMLAB_MODELS", bundledFolder);
+			SetStartFolder(panel.m_EnvironmentFolder, "PRISMLAB_ENVIRONMENTS", bundledFolder);
 
 			RescanAssetFolders(panel);
 		}
@@ -573,7 +608,7 @@ namespace editor
 			panel.m_EnvironmentFileNames,
 			panel.m_EnvironmentIndex,
 			request.m_EnvironmentPath,
-			"Surroundings that light the model: the procedural sky or a Radiance .hdr file from the environment folder.",
+			"Surroundings that light the model: the procedural sky or a .hdr or .exr file from the environment folder.",
 			panel.m_Widgets,
 			"ModelViewerPanel/BeginCombo/Environment"
 		);
@@ -585,7 +620,7 @@ namespace editor
 
 		if (!hasModelFiles && !hasEnvironmentFiles)
 		{
-			ImGui::TextDisabled("Set PRISMLAB_MODELS / PRISMLAB_ENVIRONMENTS or type a folder above.");
+			ImGui::TextDisabled("No files: set PRISMLAB_MODELS / PRISMLAB_ENVIRONMENTS or type a folder above.");
 		}
 
 		if (!panel.m_Status.empty())

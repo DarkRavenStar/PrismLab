@@ -6,7 +6,8 @@
 //     name), and every panel keeps its fallback and none tries again;
 //   StressPictureFollowsTheAreaItIsShownAt: the stress picture follows the size it is shown at (a 1280 x 720 area, then a
 //     4K one) once that size settles;
-//   NativeVulkanStressPanelResizesAndRecreatesUnderValidation: the same under native Vulkan with the validation layer.
+//   NativeVulkanStressPanelResizesAndRecreatesUnderValidation: the same under native Vulkan with the validation layer;
+//   TheBundledHelmetRendersInTheBundledCourtyard: a bundled model and OpenEXR environment picked in the viewer are drawn.
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
 // USAGE: prismlab_editor_gpu_tests [doctest options]   with the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a
 // folder, the three pictures of the shared run are saved there as .bmp.
@@ -31,6 +32,7 @@
 #include "Editor/OutlinerPanel.h"
 #include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
+#include "Render/IBL.h"
 #include "Render/Vulkan/VulkanPresentation.h"
 #include "Test/TestSkip.h"
 
@@ -511,6 +513,54 @@ namespace
 		DestroyPanels(*panels, editorGpu);
 	}
 
+	// What a user of an empty project picks: the bundled helmet, lit by the procedural sky and then by the bundled courtyard
+	// (OpenEXR).
+	void RunBundledShowcase(const SharedInputs& inputs)
+	{
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		editor::ModelViewerPanel& panel = panels->m_ModelViewer;
+		editor::ModelViewerRequest& request = panel.m_Request;
+		request.m_IsOrbiting = false;
+		i32 index = -1;
+		REQUIRE(editor::SelectAssetFile
+		(
+			folder.c_str(),
+			"FlightHelmet_1k.glb",
+			0,
+			index,
+			request.m_ModelPath,
+			editor::ASSET_PATH_CAPACITY
+		));
+
+		UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT);
+		const std::vector<u8> underSky = panels->m_ModelViewerGpu.m_Pixels;
+		CHECK_MESSAGE(panel.m_Status.empty(), panel.m_Status);
+
+		REQUIRE(editor::SelectAssetFile
+		(
+			folder.c_str(),
+			"courtyard.exr",
+			0,
+			index,
+			request.m_EnvironmentPath,
+			editor::ASSET_PATH_CAPACITY
+		));
+
+		UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT);
+		CHECK_MESSAGE(panel.m_Status.empty(), panel.m_Status);
+		const std::vector<u8>& underCourtyard = panels->m_ModelViewerGpu.m_Pixels;
+		Check(!underSky.empty() && !underCourtyard.empty(), "both pictures were drawn");
+		Check(underSky != underCourtyard, "the courtyard lights the model differently from the sky");
+
+		DestroyPanels(*panels, editorGpu);
+	}
+
 	// A device can be created and its shaders and DXC are there.
 	bool CanDraw()
 	{
@@ -698,6 +748,16 @@ TEST_CASE("NativeVulkanStressPanelResizesAndRecreatesUnderValidation")
 	if (inputs != nullptr)
 	{
 		RunNativeVulkanRecreate(*inputs);
+	}
+}
+
+TEST_CASE("TheBundledHelmetRendersInTheBundledCourtyard")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunBundledShowcase(*inputs);
 	}
 }
 

@@ -33,7 +33,8 @@ Every platform needs:
 
 On Windows, install one of these compilers.
 If you only want one, take Visual Studio and use the `msvc` preset.
-`Tools/Check.py` and Ctrl+Shift+B in VS Code default to `window` (MinGW-w64), so without MinGW pass `--compilers msvc` and use F5 or the `msvc` build tasks.
+F5 and Ctrl+Shift+B in VS Code use `msvc`.
+`Tools/Check.py` defaults to `window` (MinGW-w64), so without MinGW pass it `--compilers msvc`.
 
 
 - Visual Studio 2022 with the "Desktop development with C++" workload, or the Build Tools for Visual Studio 2022.
@@ -56,6 +57,7 @@ Optional:
 
 - VS Code with the recommended extensions (clangd, CMake Tools, C/C++); VS Code offers them when you open the folder.
 - LLVM (clang, clang-cl, clang-format), for the presets `clang-cl` and `clang` and the format check.
+- ruff (`python -m pip install ruff`), for the Python checks: the task `prismlab: ruff` and `Tools/Check.py`.
 - WSL with a Linux distribution that has `g++` or `clang++`, `cmake` and `ninja`, to build the Linux presets from Windows.
 - The Android SDK, NDK and JDK 17 or 21, for Android.
 - The OpenHarmony SDK (its `native` folder), for OpenHarmony.
@@ -102,7 +104,7 @@ Other useful entries:
 - Launch configurations: `msvc: editor (Release)`, `clang-cl: editor (Debug)`, and `window: editor (gdb)` for the MinGW build (needs `gdb` on `PATH`).
 - Tasks: `msvc: build`, `msvc: test`, `msvc: build (release)`, `msvc: test (release)`, `window: configure`, `window: build`, `window: test`, `window: run editor`, `prismlab: check (window)`, `prismlab: lint`, `prismlab: format all`, and the `android:` tasks.
 - Code completion:
-  clangd reads `compile_commands.json` at the repository root; the task `prismlab: generate compile_commands.json` writes it, and opening the folder writes it once if it is missing.
+  clangd reads `compile_commands.json` at the repository root; the first build through `Tools/RunEditor.py` (every `msvc`, `clang-cl` and `window` build task and F5) writes it, and so does the task `prismlab: generate compile_commands.json`.
 
 On Linux, or without VS Code, the same one-step build and start is:
 
@@ -525,7 +527,7 @@ Nothing in them is specific to one machine: compilers, SDKs and Visual Studio ar
 
 - **Code intelligence: clangd.**
   Completion, hover, go to definition and diagnostics come from clangd, which reads `compile_commands.json` at the repository root through [`.clangd`](../.clangd).
-  Run the task `prismlab: generate compile_commands.json` once after cloning (and after adding source files); it needs no build.
+  Run the task `prismlab: generate compile_commands.json` once after cloning (and after adding source files); it needs no build, and fetches the submodules first when they are missing.
 - **Build and run: the Python tools.**
   Every build task calls [`Tools/RunEditor.py`](../Tools/RunEditor.py) or [`Tools/Toolchains.py`](../Tools/Toolchains.py).
   On Windows they find Visual Studio with `vswhere` and load its environment for that one command, so you never need a Visual Studio developer prompt.
@@ -538,7 +540,12 @@ Nothing in them is specific to one machine: compilers, SDKs and Visual Studio ar
 
 #### First open
 
-1. Open the repository folder (*File > Open Folder*).
+1. Open the repository folder (*File > Open Folder*) and trust it when VS Code asks.
+   VS Code then asks, once for this folder, whether to allow automatic tasks: click **Allow**.
+   This allows them in every folder you trust.
+   It lets the task `prismlab: ensure compile_commands.json` write the file clangd needs as soon as the folder opens.
+   If you dismiss or disallow it, nothing breaks, because the first build writes the same file.
+   To change the choice later, run **Tasks: Manage Automatic Tasks** from the Command Palette.
 2. Install the recommended extensions.
    VS Code shows a prompt to install the list in [`.vscode/extensions.json`](../.vscode/extensions.json) the first time the folder opens; it never installs them by itself.
    If you dismissed the prompt, run the task `prismlab: install recommended extensions` (*Terminal > Run Task*), or open the Extensions view and search `@recommended`.
@@ -555,8 +562,7 @@ Nothing in them is specific to one machine: compilers, SDKs and Visual Studio ar
    Run the task `prismlab: build and install the formatter extension` (needs Node.js and npm).
    It runs `npm ci`, packages `dist/codeformat-cpp.vsix` and installs it with `code --install-extension`.
    Until it is installed, saving a C++ file does not format it; use the task `prismlab: format active file` instead.
-4. Run the task `prismlab: generate compile_commands.json`.
-   (The task `prismlab: ensure compile_commands.json` also writes it once when the folder opens and the file is missing.)
+4. If you did not click **Allow** in step 1, run the task `prismlab: generate compile_commands.json`, or just build: the first build writes it too.
 
 #### Build, run and debug
 
@@ -566,7 +572,10 @@ Nothing in them is specific to one machine: compilers, SDKs and Visual Studio ar
   - `msvc: editor (Release)`, `msvc: tests (cppvsdbg)`, `msvc: cli --version (cppvsdbg)`;
   - `clang-cl: editor (Debug)`;
   - `window: editor (gdb)`, `window: editor --smoke (gdb)`, `window: tests (gdb)` for the MinGW build (needs `gdb` on `PATH`, or `miDebuggerPath` in your user settings).
-- **Ctrl+Shift+B** runs the default build task, `window: build` (MinGW-w64).
+- **Ctrl+Shift+B** runs the default build task, `msvc: build`, which builds what F5 starts; *Tasks: Run Test Task* runs `msvc: test`.
+- Every build task and every launch configuration fetches missing submodules and configures first, so each works on a fresh clone.
+- On Linux, `msvc: build` builds the `linux-gcc` preset (`Tools/RunEditor.py` picks it).
+  The other `msvc`, `clang-cl` and `window` tasks and all the launch configurations are Windows only.
 - The tasks, by group (*Terminal > Run Task*):
   - Setup: `prismlab: deps init`, `prismlab: toolchains`, `prismlab: generate compile_commands.json`, `prismlab: install recommended extensions`, `prismlab: build and install the formatter extension`.
   - Windows, Visual Studio: `msvc: configure`, `msvc: build`, `msvc: build (release)`, `msvc: test`, `msvc: test (release)`, `clang-cl: build`.

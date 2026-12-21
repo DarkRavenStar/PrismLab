@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -1815,11 +1816,75 @@ namespace
 		return nullptr;
 	}
 
+	// True when `offset` bytes into the buffer is at an address that is a multiple of the component size. A buffer without
+	// data (a meshopt fallback) is judged by the file's offsets alone.
+	bool IsAligned(const cgltf_buffer& buffer, cgltf_size offset, cgltf_size componentBytes)
+	{
+		return componentBytes <= 1 || (reinterpret_cast<std::uintptr_t>(buffer.data) + offset) % componentBytes == 0;
+	}
+
+	// The accessor's own elements, their stride and, when sparse, its index and value arrays.
+	bool IsAccessorAligned(const cgltf_accessor& accessor)
+	{
+		const cgltf_size componentBytes = cgltf_component_size(accessor.component_type);
+		const cgltf_buffer_view* view = accessor.buffer_view;
+
+		if (view != nullptr)
+		{
+			const bool isStartAligned = IsAligned(*view->buffer, view->offset + accessor.offset, componentBytes);
+			const bool isStrideAligned = componentBytes <= 1 || accessor.stride % componentBytes == 0;
+
+			if (!isStartAligned || !isStrideAligned)
+			{
+				return false;
+			}
+		}
+
+		if (!accessor.is_sparse)
+		{
+			return true;
+		}
+
+		const cgltf_accessor_sparse& sparse = accessor.sparse;
+		const cgltf_buffer_view& indices = *sparse.indices_buffer_view;
+		const cgltf_buffer_view& values = *sparse.values_buffer_view;
+		const cgltf_size indexBytes = cgltf_component_size(sparse.indices_component_type);
+		const bool areIndicesAligned = IsAligned(*indices.buffer, indices.offset + sparse.indices_byte_offset, indexBytes);
+		const bool areValuesAligned = IsAligned(*values.buffer, values.offset + sparse.values_byte_offset, componentBytes);
+
+		return areIndicesAligned && areValuesAligned;
+	}
+
+	// glTF requires accessor data to be aligned to its component size, and cgltf reads it through typed pointers: data that
+	// is not (a wrong offset or stride, a GLB chunk without its padding) is refused before cgltf_validate reads the indices.
+	// Call after IsEveryRangeInside.
+	bool IsEveryAccessorAligned(const cgltf_data& gltf)
+	{
+		for (cgltf_size i = 0; i < gltf.accessors_count; ++i)
+		{
+			const bool isAligned = IsAccessorAligned(gltf.accessors[i]);
+
+			if (!isAligned)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	bool ValidateParsedGLTF(cgltf_data& parsed)
 	{
 		const bool areRangesValid = IsEveryRangeInside(parsed);
 
 		if (!areRangesValid)
+		{
+			return false;
+		}
+
+		const bool areAccessorsAligned = IsEveryAccessorAligned(parsed);
+
+		if (!areAccessorsAligned)
 		{
 			return false;
 		}

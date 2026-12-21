@@ -27,6 +27,7 @@
 #include <crtdbg.h>
 #include <signal.h>
 #elif PLATFORM_HAS_LINUX_KERNEL
+#include <pthread.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -391,6 +392,47 @@ TEST_CASE("crash handler: a thread gets its own alternate stack back")
 	CHECK((restored.ss_flags & SS_DISABLE) == 0);
 	platform::UninstallCrashHandler(handler);
 	REQUIRE(sigaltstack(&previousBeforeTest, nullptr) == 0);
+}
+#endif
+
+#if PLATFORM_HAS_LINUX_KERNEL
+namespace
+{
+	// A thread-specific-data destructor: it runs after the thread's thread_local destructors, the last look a test gets.
+	void RecordAlternateStack(void* record)
+	{
+		sigaltstack(nullptr, static_cast<stack_t*>(record));
+	}
+} // namespace
+
+TEST_CASE("crash handler: a thread that ends while registered leaves with what it had before")
+{
+	const InstallFolder folder("prismlab_crash_thread_exit");
+	platform::CrashHandlerDesc desc;
+	desc.m_OutputDirectory = folder.m_Text.c_str();
+	platform::CrashHandler handler;
+	REQUIRE(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::OK);
+	pthread_key_t key{};
+	REQUIRE(pthread_key_create(&key, &RecordAlternateStack) == 0);
+
+	stack_t before = {};
+	stack_t atExit = {};
+	std::thread worker
+	(
+		[&]
+		{
+			// no stack of its own here: a sanitizer's teardown unmaps the installed one, so it must stay the runtime's
+			CHECK(sigaltstack(nullptr, &before) == 0);
+			CHECK(platform::RegisterThreadForCrashHandling(handler) == platform::PlatformStatus::OK);
+			CHECK(pthread_setspecific(key, &atExit) == 0);
+		}
+	);
+
+	worker.join();
+	CHECK(atExit.ss_sp == before.ss_sp);
+	CHECK((atExit.ss_flags & SS_DISABLE) == (before.ss_flags & SS_DISABLE));
+	platform::UninstallCrashHandler(handler);
+	CHECK(pthread_key_delete(key) == 0);
 }
 #endif
 

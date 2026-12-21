@@ -4,13 +4,23 @@
 Usage: python -IB Tools/RunEditor.py [--release] [--run] [--preset NAME]
 --preset picks another compiler: clang-cl (Windows, Debug only) or window (MinGW, Debug only); the default is the one below.
 Fetches the submodules and configures the preset when they are missing, then builds: on Windows the msvc preset through
-Tools/Toolchains.py (Debug, or Release with --release), on Linux the linux-gcc preset. --run starts the editor afterwards."""
+Tools/Toolchains.py (Debug, or Release with --release), on Linux the linux-gcc preset. After the build it writes
+compile_commands.json at the repository root when that is missing. --run starts the editor afterwards."""
 
 import argparse
+import importlib.util
 import os
 import pathlib
 import subprocess
 import sys
+
+# The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
+# four lines as in Tools/Check.py).
+tool_common = sys.modules.get("ToolCommon")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("ToolCommon", pathlib.Path(__file__).resolve().with_name("ToolCommon.py"))
+    tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_PRESET = "msvc" if os.name == "nt" else "linux-gcc"
@@ -26,11 +36,6 @@ def in_toolchain(*command):
     call([sys.executable, "-IB", ROOT / "Tools" / "Toolchains.py", "run", PRESET, "--", *command])
 
 
-def has_missing_submodules():
-    status = subprocess.check_output(["git", "submodule", "status"], cwd=ROOT, text=True)
-    return any(line.startswith("-") for line in status.splitlines())
-
-
 def main():
     global PRESET
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -42,8 +47,7 @@ def main():
     if options.release and PRESET != "msvc":
         print(f"RunEditor.py: --release changes only the msvc preset; {PRESET} builds Debug", file=sys.stderr)
 
-    if has_missing_submodules():
-        call(["git", "submodule", "update", "--init", "--recursive"])
+    tool_common.fetch_missing_submodules()
 
     # build.ninja is written only by a configure that finished; CMakeCache.txt is left behind by a failed one too.
     build = ROOT / "build" / PRESET
@@ -53,6 +57,11 @@ def main():
 
     build_preset = "msvc-release" if PRESET == "msvc" and options.release else PRESET
     in_toolchain("cmake", "--build", "--preset", build_preset)
+
+    # IntelliSense reads compile_commands.json at the repository root. VS Code runs the folder-open task that writes it only
+    # when automatic tasks are allowed (off by default), so the first build writes it too.
+    if (build / "compile_commands.json").is_file():
+        call([sys.executable, "-IB", ROOT / "Tools" / "GenCompileCommands.py", "--if-missing", "--from-build", build])
 
     if options.run:
         configuration = "Release" if PRESET == "msvc" and options.release else "Debug"
