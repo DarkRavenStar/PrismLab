@@ -20,7 +20,7 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 | xxHash (XXH3) | `ThirdParty/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [ThirdParty/xxhash/LICENSE](../ThirdParty/xxhash/LICENSE) |
 | zstd (engine::compress, and the KTX2 reader of libktx) | `ThirdParty/zstd` | 1.5.7 | BSD-3-Clause (dual with GPLv2; PrismLab uses it under BSD) | [ThirdParty/zstd/LICENSE](../ThirdParty/zstd/LICENSE) |
 | meshoptimizer | `ThirdParty/meshoptimizer` | 1.2 (commit 9d9890c) | MIT | [ThirdParty/meshoptimizer/LICENSE.md](../ThirdParty/meshoptimizer/LICENSE.md) |
-| MikkTSpace | `ThirdParty/mikktspace` | 2011 reference implementation | zlib | top of [ThirdParty/mikktspace/mikktspace.h](../ThirdParty/mikktspace/mikktspace.h) |
+| MikkTSpace | `ThirdParty/mikktspace` | 2011 reference implementation, with one local patch (see the notes) | zlib | top of [ThirdParty/mikktspace/mikktspace.h](../ThirdParty/mikktspace/mikktspace.h) |
 | msdfgen | `ThirdParty/msdfgen` | 1.13 | MIT | [ThirdParty/msdfgen/LICENSE.txt](../ThirdParty/msdfgen/LICENSE.txt) |
 | stb_truetype | `ThirdParty/stb_truetype` | 1.25 | MIT or public domain | end of [ThirdParty/stb_truetype/stb_truetype.h](../ThirdParty/stb_truetype/stb_truetype.h) |
 | Vulkan headers (Khronos `Vulkan-Headers`) | `ThirdParty/vulkan/include` | vulkan-sdk-1.4.335.0 (2fa20342) | Apache-2.0 | [ThirdParty/vulkan/LICENSE.md](../ThirdParty/vulkan/LICENSE.md) |
@@ -53,6 +53,8 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
   - Header-only Vulkan definitions (`volk` loads entry points at runtime from SDL's Vulkan loader)
 - **OffsetAllocator**:
   - Includes a local `MemoryCallbacks` patch so the Vulkan backend allocates node arrays through `DeviceDesc::m_Allocator`
+- **MikkTSpace**:
+  - Includes a local patch: the random-seed rotate in the two sorts of `mikktspace.c` (`QuickSort`, `QuickSortEdges`) shifts by `(32-t)&31`, not `32-t`, so a shift by 32 (undefined behaviour) cannot happen; the result is unchanged, see [ThirdParty/mikktspace/README.md](../ThirdParty/mikktspace/README.md)
 - **Texture & Mesh Codecs**:
   - `bc7enc_rdo`:
     Copyright (c) 2020–2021 Richard Geldreich, Jr. (BC7, BC4/BC5 encoders and decoder only)
