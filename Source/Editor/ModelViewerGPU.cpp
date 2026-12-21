@@ -11,6 +11,7 @@
 
 #include "Core/Assert.h"
 #include "Core/Log.h"
+#include "Editor/BundledModel.h"
 #include "Editor/Document.h"
 #include "Editor/EditorGPU.h"
 #include "Editor/ModelViewerPanel.h"
@@ -133,7 +134,7 @@ namespace
 		{
 			render::GLTFReport report;
 
-			if (!render::ImportGLTFFile(path, model, report))
+			if (!editor::ImportBundledGLTF(path, model, report))
 			{
 				panel.m_Status = "model: " + report.m_Error;
 
@@ -605,6 +606,7 @@ namespace editor
 		view.m_Pitch = panel.m_Orbit.m_Pitch;
 		view.m_DistanceScale = panel.m_Orbit.m_DistanceScale;
 		view.m_Exposure = request.m_Exposure;
+		render::ViewerSetBloom(gpu.m_Viewer, request.m_Bloom);
 		view.m_EnvironmentRotation = request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
 
 		return view;

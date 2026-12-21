@@ -821,6 +821,21 @@ TEST_CASE("PreviewTitleNamesALastGoodCompileOnlyWhenThereIsOne")
 	CHECK(std::string(editor::MaterialPreviewTitle(*document->Material())) == "material (last good compile)");
 }
 
+TEST_CASE("AnEmptyGraphShowsAHintAndNotACompileError")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeEmptyMaterialDocument();
+	REQUIRE(document != nullptr);
+	document->Update();
+	REQUIRE(document->Material()->m_IsEmptyGraph);
+	CHECK(std::string(editor::MaterialPreviewTitle(*document->Material())) == editor::EMPTY_GRAPH_HINT);
+	CHECK
+	(
+		std::string(editor::MaterialGPUPreviewTitle(*document->Material(), render::MaterialProgramState::EMPTY, false)) ==
+		editor::EMPTY_GRAPH_HINT
+	);
+}
+
 TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
 {
 	editor::MaterialResult result;

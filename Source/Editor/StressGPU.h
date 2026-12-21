@@ -25,6 +25,7 @@
 #include "Core/BasicTypes.h"
 #include "Core/Hash.h"
 #include "Editor/StressPanel.h"
+#include "Render/ParticleSystem.h"
 #include "Render/Renderer.h"
 
 struct SDL_Renderer;
@@ -48,6 +49,8 @@ namespace editor
 		f32 m_GpuLodMaxErrorPixels = 0.0f;
 		// counts the renderers made: a new one has drawn nothing yet
 		u32 m_RendererSerial = 0;
+		u32 m_ParticleCount = 0; // 0 = no particles
+		u32 m_CullChoice = 0; // editor::StressCullChoice
 	};
 
 	// 64-bit hash of every field (bit patterns for the floats), equal for equal keys.
@@ -63,6 +66,8 @@ namespace editor
 			std::bit_cast<u32>(key.m_CpuLodMaxErrorPixels),
 			std::bit_cast<u32>(key.m_GpuLodMaxErrorPixels),
 			key.m_RendererSerial,
+			key.m_ParticleCount,
+			key.m_CullChoice,
 		};
 
 		return core::Fnv1a64Bytes(words, sizeof words);
@@ -76,6 +81,13 @@ namespace editor
 		render::Renderer m_Renderer;
 		// the instance count the renderer's GPU tables were built for
 		u32 m_RendererInstanceCount = 0;
+		// the culling the editor set up for this renderer: what the panel's Auto goes back to
+		render::CullMode m_ConfiguredCullMode = render::CullMode::CPU;
+		// the panel's particle fountain (m_Renderer.m_Particles points here while it is drawn), the count and the renderer it
+		// was made for
+		render::ParticleSystem m_Particles;
+		u32 m_ParticleCount = 0;
+		u32 m_ParticleRendererSerial = 0;
 		SDL_Texture* m_Texture = nullptr;
 		// the texture a resize replaced: ImGui may still draw it this frame, so it goes at the next update
 		SDL_Texture* m_RetiredTexture = nullptr;

@@ -982,8 +982,10 @@ prismlab_render --ibl-bench [--env studio|sky|file]
 The golden is a 7 x 5 grid of spheres in the procedural sky, with roughness along the columns and metallic down the rows.
 CTest `prismlab_render_viewer_golden_<backend>` checks every backend against one stored image within a tolerance.
 The earlier goldens run with the bloom off and their small bake (they check the lighting and the tone curve); `--viewer-studio-golden` is the same grid in the studio environment with the bloom on and the showcase bake.
-Hero captures with the studio environment and bloom (`--exposure 2`): [FlightHelmet](../Screenshots/render_hero_flighthelmet_studio.png), [ToyCar](../Screenshots/render_hero_toycar_studio.png), [ClearCoatCarPaint](../Screenshots/render_hero_clearcoat_studio.png).
+Hero captures with the courtyard environment and bloom (`--exposure 2`): [FlightHelmet](../Screenshots/render_hero_flighthelmet_studio.png), [ToyCar](../Screenshots/render_hero_toycar_studio.png), [ClearCoatCarPaint](../Screenshots/render_hero_clearcoat_studio.png).
+The environment angle of these captures was not recorded; this command renders the same models and lighting: `prismlab_render --viewer Assets/<model>.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 Screenshots of real models: [WaterBottle](../Screenshots/render_viewer_waterbottle.png), [FlightHelmet](../Screenshots/render_viewer_flighthelmet.png), the grid [render_viewer_material_grid.png](../Screenshots/render_viewer_material_grid.png).
+They are 512x512 pictures of `prismlab_render --viewer model.glb|grid --screenshot out.png`; WaterBottle is not among the bundled `Assets/`.
 
 Benchmark of the viewer (offscreen, no window; use a Release build for numbers):
 
@@ -1351,9 +1353,9 @@ Each is normalised to about one unit and tinted by a pattern of 8 tints over `St
 They are drawn through the same CPU or GPU-driven path as the primitives.
 A copy has one instance row per glTF node; `StressScene::m_PlacementFirstRow` and `m_RowFromPlacement` record which rows a placement owns and their transform below it.
 So `--animate P` moves a copy's rows together and keeps the node transforms (ToyCar's 0.0001 node scale included).
-[Docs/Screenshots/render_showcase_models_20000.png](../Screenshots/render_showcase_models_20000.png): 20,000 copies of WaterBottle, Avocado and BoomBox, 19.4 million triangles submitted, GPU culling, frame wall time 3.4 ms.
-Setup: Direct3D 12, RTX 4070, Debug build of the tool, taken from the tool's output at that time and not repeated at the current commit.
-This is a single run, not a benchmark.
+[Docs/Screenshots/render_showcase_models_20000.png](../Screenshots/render_showcase_models_20000.png): 20,000 copies of FlightHelmet and SciFiHelmet from `Assets/` under `courtyard.exr`, with GPU culling.
+The environment angle of this capture was not recorded; this command renders the same scene: `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/courtyard.exr --size 1600x900 --screenshot out.png`.
+The tool picks its default backend: native Vulkan when the machine has it, else SDL GPU.
 Material parameters are per instance in both paths, with the material id in the instance record and the factors in a storage buffer.
 `prismlab_render_gpu_cull_gpu_tests` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path.
 The two pictures are equal within the test's tolerance (mean difference under 1.5, under 1 % of pixels off by more than 24).
@@ -1382,7 +1384,7 @@ One indirect indexed draw of camera-facing quads draws them.
 The CPU only supplies the time step.
 `renderer.m_Particles = &system` makes `RenderScene` record the simulation before the forward pass and draw inside it.
 The camera axes come from `ViewParameters`.
-`prismlab_render --scene stress --models ... --particles 200000 --screenshot out.png`: [Docs/Screenshots/render_showcase_particles.png](../Screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
+`prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 3000 --cull gpu --particles 20000 --env Assets/courtyard.exr --env-yaw 3 --frames 120 --size 1280x720 --screenshot out.png`: [Docs/Screenshots/render_showcase_particles.png](../Screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
 Numbers and limits are in [Benchmarks/Render.md](../Benchmarks/Render.md), "GPU particles".
 
 ## MSDF text

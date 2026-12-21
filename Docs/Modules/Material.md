@@ -129,7 +129,7 @@ sequenceDiagram
     end
 ```
 
-- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L899-L995) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
+- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L899-L996) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
   Only a changed text bumps the material version that the renderer reacts to.
 - The renderer side is [Render/MaterialCompile.cpp](../../Source/Render/MaterialCompile.cpp#L116-L204).
   `PollMaterialCompile` runs every frame and reads only states, hashes and revisions.

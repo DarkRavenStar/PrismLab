@@ -106,6 +106,7 @@ namespace
 		// the editor's culling path (EditorGPU.h): the 50,000 and 100,000 instance scenes pass the GPU-driven crossover
 		editor::ConfigureEditorRendererCulling(editorGpu, gpu.m_Renderer, editor::RendererSceneSize::MANY_INSTANCES);
 		gpu.m_Renderer.m_DidLastFrameUseGpuCulling = didLastFrameUseGpuCulling;
+		gpu.m_ConfiguredCullMode = gpu.m_Renderer.m_CullMode;
 		gpu.m_RendererInstanceCount = instanceCount;
 		++gpu.m_RendererSerial;
 		gpu.m_HasPicture = false; // the new renderer has drawn nothing
@@ -168,7 +169,92 @@ namespace
 			.m_CpuLodMaxErrorPixels = gpu.m_Renderer.m_CpuLodMaxErrorPixels,
 			.m_GpuLodMaxErrorPixels = gpu.m_Renderer.m_GpuCuller.m_LodMaxErrorPixels,
 			.m_RendererSerial = gpu.m_RendererSerial,
+			.m_ParticleCount = gpu.m_ParticleCount,
+			.m_CullChoice = static_cast<u32>(panel.m_CullChoice),
 		};
+	}
+
+	// The panel's culling choice on the present renderer. GPU falls back to the CPU path where the device has no indirect
+	// draw or the culler cannot be made.
+	void ApplyStressCullChoice(editor::StressGPU& gpu, editor::EditorGPU& editorGpu, editor::StressCullChoice choice)
+	{
+		render::Renderer& renderer = gpu.m_Renderer;
+
+		if (choice == editor::StressCullChoice::AUTO)
+		{
+			renderer.m_CullMode = gpu.m_ConfiguredCullMode;
+
+			return;
+		}
+
+		renderer.m_CullMode = render::CullMode::CPU;
+
+		if (choice == editor::StressCullChoice::CPU || !editorGpu.m_Device.m_Capabilities.m_SupportsIndirectDraw)
+		{
+			return;
+		}
+
+		if (!renderer.m_IsGpuCullingReady)
+		{
+			char shaderDirectory[512];
+			render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+			render::EnableGPUCulling(renderer, shaderDirectory);
+		}
+
+		if (renderer.m_IsGpuCullingReady)
+		{
+			renderer.m_CullMode = render::CullMode::GPU;
+		}
+	}
+
+	void DestroyStressParticles(editor::StressGPU& gpu)
+	{
+		gpu.m_Renderer.m_Particles = nullptr;
+
+		if (gpu.m_ParticleCount != 0)
+		{
+			render::DestroyParticles(gpu.m_Particles);
+		}
+
+		gpu.m_Particles = render::ParticleSystem{};
+		gpu.m_ParticleCount = 0;
+	}
+
+	// Makes, remakes or destroys the fountain so that it matches the panel's choice and the present renderer. A failed
+	// creation is not retried until the choice or the renderer changes.
+	void UpdateStressParticles(editor::StressGPU& gpu, editor::EditorGPU& editorGpu, const editor::StressPanel& panel)
+	{
+		const u32 wanted = panel.m_AreParticlesShown ? editor::STRESS_PARTICLE_COUNTS[panel.m_ParticleCountIndex] : 0u;
+		const bool isForThisRenderer = wanted == 0 || gpu.m_ParticleRendererSerial == gpu.m_RendererSerial;
+
+		if (wanted == gpu.m_ParticleCount && isForThisRenderer)
+		{
+			return;
+		}
+
+		DestroyStressParticles(gpu);
+		gpu.m_HasPicture = false;
+
+		if (wanted == 0)
+		{
+			return;
+		}
+
+		gpu.m_ParticleCount = wanted;
+		gpu.m_ParticleRendererSerial = gpu.m_RendererSerial;
+		char shaderDirectory[512];
+		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		const render::ParticleDesc desc =
+			render::MakeStressParticleDesc(panel.m_BuiltInstanceCount, STRESS_LATTICE_SPACING, wanted);
+
+		if (!render::CreateParticles(gpu.m_Particles, editorGpu.m_Device, desc, shaderDirectory, gpu.m_Renderer.m_SampleCount))
+		{
+			CORE_LOG_WARNING("stress picture: no particles, their shaders were not found in %s", shaderDirectory);
+
+			return;
+		}
+
+		gpu.m_Renderer.m_Particles = &gpu.m_Particles;
 	}
 
 	// Returns true when the zero-readback path succeeded (or rendered nothing to fall back from); false when wrapping
@@ -252,6 +338,7 @@ namespace
 		render::ViewParameters viewParameters;
 		viewParameters.m_ViewProjection = camera.m_ViewProjection;
 		viewParameters.m_CameraPosition = camera.m_Position;
+		render::ComputeCameraAxes(camera.m_Position, {}, viewParameters.m_CameraRight, viewParameters.m_CameraUp);
 
 		const bool mayTryZeroReadback = canZeroReadback && !gpu.m_IsZeroReadbackDisabled;
 
@@ -376,6 +463,8 @@ namespace editor
 			}
 		}
 
+		ApplyStressCullChoice(gpu, editorGpu, panel.m_CullChoice);
+		UpdateStressParticles(gpu, editorGpu, panel);
 		const StressPictureKey pictureKey = MakeStressPictureKey(gpu, panel);
 
 		// Only a stopped panel (Run off) keeps an unchanged picture: no render, no fence-wait readback, no re-upload. While Run is
@@ -424,6 +513,8 @@ namespace editor
 		}
 
 		render::ReleaseRetiredSDLTexture(gpu.m_RetiredTexture);
+
+		DestroyStressParticles(gpu);
 
 		if (gpu.m_RendererInstanceCount != 0)
 		{

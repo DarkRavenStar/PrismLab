@@ -154,6 +154,15 @@ namespace scene
 		u32 m_SourceNode = NO_LINK;
 	};
 
+	// A node with the handle and the row it has, so a destroyed node can come back as the same one (the undo history).
+	struct NodeSnapshot
+	{
+		NodeHandle m_Handle = {};
+		NodeHandle m_Parent = {};
+		u32 m_Row = NO_ROW;
+		NodeRecord m_Record = {};
+	};
+
 	// ------------------------------------------------------------------------------------------------ structure
 	// Returns a null handle when the parent is stale or the tree would get deeper than MAX_HIERARCHY_DEPTH.
 	NodeHandle CreateNode(SceneTables& scene, const NodeDesc& desc);
@@ -167,6 +176,13 @@ namespace scene
 	// DestroyNode for each of `nodes` in turn (stale, repeated and nested ones allowed), with the same order of freed
 	// handle slots, but with one flush and one pass over the rows instead of one per node.
 	void DestroyNodes(SceneTables& scene, std::span<const NodeHandle> nodes);
+
+	// Replaces `out` with `roots` and everything under them, in row order (parents first). Stale handles are ignored.
+	void SnapshotSubtrees(SceneTables& scene, std::span<const NodeHandle> roots, std::vector<NodeSnapshot>& out);
+
+	// Brings destroyed nodes back with their old handles at their old rows; `nodes` is in row order. False, changing
+	// nothing, when a handle's slot is in use or a parent is missing.
+	bool ReviveNodes(SceneTables& scene, std::span<const NodeSnapshot> nodes);
 
 	// Removes dead rows, orders rows by depth, rebuilds the level table and the handle map. Cheap when nothing changed.
 	void FlushStructure(SceneTables& scene);

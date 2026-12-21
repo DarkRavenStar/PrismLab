@@ -112,6 +112,64 @@ namespace
 		column.swap(out);
 	}
 
+	// Appends one row to every column; the caller sets m_SlotRows and the dirty flags.
+	void AppendRow(scene::SceneTables& scene, u32 parentRow, u32 slot, const scene::NodeDesc& desc)
+	{
+		scene::SceneRuntime& runtime = scene.m_Runtime;
+		scene.m_Names.push_back(desc.m_Name);
+		scene.m_Parents.push_back(parentRow);
+		scene.m_Locals.push_back(desc.m_Local);
+		scene.m_IsVisible.push_back(desc.m_IsVisible ? 1 : 0);
+		scene.m_ModelInstances.push_back(desc.m_ModelInstance);
+		scene.m_SourceNodes.push_back(desc.m_SourceNode);
+		runtime.m_Worlds.emplace_back();
+		runtime.m_Slots.push_back(slot);
+		runtime.m_Depths.push_back(0);
+		runtime.m_LocalDirty.push_back(1);
+		runtime.m_WorldChanged.push_back(0);
+		runtime.m_IsShown.push_back(1);
+		runtime.m_IsSelected.push_back(0);
+		runtime.m_IsDead.push_back(0);
+	}
+
+	// True when every node's slot is free and its parent is null, alive, or earlier in the list.
+	bool CanRevive(const scene::SceneRuntime& runtime, std::span<const scene::NodeSnapshot> nodes)
+	{
+		const size_t slotCount = runtime.m_SlotRows.size();
+		// per slot: the generation this list brings back, 0 for none
+		std::vector<u32> revived(slotCount, 0);
+
+		for (const scene::NodeSnapshot& node : nodes)
+		{
+			const scene::NodeHandle handle = node.m_Handle;
+
+			if (handle.m_Generation == 0 || handle.m_Index >= slotCount)
+			{
+				return false;
+			}
+
+			if (runtime.m_SlotRows[handle.m_Index] != scene::NO_ROW || revived[handle.m_Index] != 0)
+			{
+				return false;
+			}
+
+			const scene::NodeHandle parent = node.m_Parent;
+			const bool isRoot = parent.m_Generation == 0;
+			const bool isEarlier = parent.m_Index < slotCount && revived[parent.m_Index] == parent.m_Generation;
+
+			const bool isAlive = IsSlotAlive(runtime, parent);
+
+			if (!isRoot && !isEarlier && !isAlive)
+			{
+				return false;
+			}
+
+			revived[handle.m_Index] = handle.m_Generation;
+		}
+
+		return true;
+	}
+
 	// ------------------------------------------------------------------------------------------------ propagation kernel
 	// Raw column pointers of one propagation pass (a job captures the address of this struct).
 	struct PropagateColumns
@@ -441,21 +499,8 @@ namespace scene
 		}
 
 		const u32 row = static_cast<u32>(scene.m_Parents.size());
-		scene.m_Names.push_back(desc.m_Name);
-		scene.m_Parents.push_back(parentRow);
-		scene.m_Locals.push_back(desc.m_Local);
-		scene.m_IsVisible.push_back(desc.m_IsVisible ? 1 : 0);
-		scene.m_ModelInstances.push_back(desc.m_ModelInstance);
-		scene.m_SourceNodes.push_back(desc.m_SourceNode);
 		const scene::NodeHandle handle = AllocateSlot(runtime, row);
-		runtime.m_Worlds.emplace_back();
-		runtime.m_Slots.push_back(handle.m_Index);
-		runtime.m_Depths.push_back(0);
-		runtime.m_LocalDirty.push_back(1);
-		runtime.m_WorldChanged.push_back(0);
-		runtime.m_IsShown.push_back(1);
-		runtime.m_IsSelected.push_back(0);
-		runtime.m_IsDead.push_back(0);
+		AppendRow(scene, parentRow, handle.m_Index, desc);
 		runtime.m_IsStructureDirty = true;
 		runtime.m_HasDirtyRows = true;
 		CountTransformEdit(runtime);
@@ -625,6 +670,107 @@ namespace scene
 		runtime.m_DeadCount += deadCount;
 		runtime.m_IsStructureDirty = true;
 		CountTransformEdit(runtime);
+	}
+
+	void SnapshotSubtrees(
+		scene::SceneTables& scene,
+		std::span<const scene::NodeHandle> roots,
+		std::vector<scene::NodeSnapshot>& out
+	)
+	{
+		FlushStructure(scene);
+		const scene::SceneRuntime& runtime = scene.m_Runtime;
+		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
+		std::vector<u8> isTaken(rowCount, 0);
+
+		for (const scene::NodeHandle root : roots)
+		{
+			const u32 row = RowOfNoFlush(runtime, root);
+
+			if (row != scene::NO_ROW)
+			{
+				isTaken[row] = 1;
+			}
+		}
+
+		out.clear();
+
+		// Parents are in earlier rows, so one forward pass takes every subtree.
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			const u32 parent = scene.m_Parents[row];
+			const bool isUnderTaken = parent != scene::NO_ROW && isTaken[parent] != 0;
+
+			if (isTaken[row] == 0 && !isUnderTaken)
+			{
+				continue;
+			}
+
+			isTaken[row] = 1;
+			scene::NodeSnapshot& node = out.emplace_back();
+			node.m_Handle = HandleAt(scene, row);
+			node.m_Parent = parent == scene::NO_ROW ? scene::NodeHandle{} : HandleAt(scene, parent);
+			node.m_Row = row;
+			FindNodeRecord(scene, node.m_Handle, node.m_Record);
+		}
+	}
+
+	bool ReviveNodes(scene::SceneTables& scene, std::span<const scene::NodeSnapshot> nodes)
+	{
+		FlushStructure(scene);
+		scene::SceneRuntime& runtime = scene.m_Runtime;
+
+		if (!CanRevive(runtime, nodes))
+		{
+			return false;
+		}
+
+		const u32 oldCount = static_cast<u32>(scene.m_Parents.size());
+		const u32 reviveCount = static_cast<u32>(nodes.size());
+
+		for (const scene::NodeSnapshot& node : nodes)
+		{
+			const bool isRoot = node.m_Parent.m_Generation == 0;
+			const u32 parentRow = isRoot ? scene::NO_ROW : RowOfNoFlush(runtime, node.m_Parent);
+			const u32 slot = node.m_Handle.m_Index;
+			std::erase(runtime.m_FreeSlots, slot);
+			runtime.m_SlotGenerations[slot] = node.m_Handle.m_Generation;
+			runtime.m_SlotRows[slot] = static_cast<u32>(scene.m_Parents.size());
+			AppendRow
+			(
+				scene,
+				parentRow,
+				slot,
+				{
+					.m_Name = node.m_Record.m_Name,
+					.m_Local = node.m_Record.m_Local,
+					.m_IsVisible = node.m_Record.m_IsVisible,
+					.m_ModelInstance = node.m_Record.m_ModelInstance,
+					.m_SourceNode = node.m_Record.m_SourceNode,
+				}
+			);
+		}
+
+		// Put each revived row back where it was, so sibling order returns too.
+		const u32 rowCount = oldCount + reviveCount;
+		std::vector<u32>& newRow = runtime.m_ScratchNewRows;
+		newRow.assign(rowCount, scene::NO_ROW);
+		u32 existing = 0;
+		u32 revived = 0;
+
+		for (u32 target = 0; target < rowCount; ++target)
+		{
+			const bool isRevivedNext = revived < reviveCount && (nodes[revived].m_Row <= target || existing == oldCount);
+			const u32 source = isRevivedNext ? oldCount + revived++ : existing++;
+			newRow[source] = target;
+		}
+
+		MoveColumnsToNewRows(scene, newRow, rowCount, rowCount);
+		runtime.m_IsStructureDirty = true;
+		runtime.m_HasDirtyRows = true;
+		CountTransformEdit(runtime);
+
+		return true;
 	}
 
 	void FlushStructure(scene::SceneTables& scene)

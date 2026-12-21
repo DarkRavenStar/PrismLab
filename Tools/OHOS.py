@@ -397,6 +397,17 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
         if not (main_library.parent / folder).is_dir():
             fail(f"missing {main_library.parent / folder}")
         shutil.copytree(main_library.parent / folder, project / "entry/src/main/resources/rawfile" / folder)
+    # the same content and folder names as the APK (Tools/Android.py copy_bundled_content): Editor/BundledFile.h reads them
+    for source, folder, pattern in (
+        (tool_common.ROOT / "Examples", "examples", "*.mtlx"),
+        (tool_common.ROOT / "Assets", "models", "*.glb"),
+        (tool_common.ROOT / "Assets", "models", "*.exr"),
+        (tool_common.ROOT / "Assets", "models", "bundled.txt"),
+    ):
+        destination = project / "entry/src/main/resources/rawfile" / folder
+        destination.mkdir(parents=True, exist_ok=True)
+        for file in sorted(source.glob(pattern)):
+            shutil.copyfile(file, destination / file.name)
     shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/shaders")
     preview_cache.generate(shaders, project / "entry/src/main/resources/rawfile/preview_cache", preview_cache_tool)
     if panel:

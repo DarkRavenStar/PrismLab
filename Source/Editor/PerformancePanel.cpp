@@ -145,7 +145,7 @@ namespace
 		}
 		else
 		{
-			ImGui::TextUnformatted("Persistent Heap: n/a (not tracked in this build)");
+			ImGui::TextUnformatted("Persistent Heap: n/a (counted in Debug builds only)");
 		}
 
 		if (context.m_HasScratchArena)

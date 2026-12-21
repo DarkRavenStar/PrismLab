@@ -12,6 +12,7 @@
 #include "imgui.h"
 
 #include "Core/Log.h"
+#include "Editor/BundledFile.h"
 #include "Render/IBL.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
@@ -46,6 +47,9 @@ namespace
 		return { reinterpret_cast<const char*>(text.data()), text.size() };
 	}
 
+	// in a folder that cannot be listed: the names of its files, one a line, `#` starts a comment line
+	constexpr const char* ASSET_MANIFEST_NAME = "bundled.txt";
+
 	std::string LowercaseExtension(const std::filesystem::path& path)
 	{
 		std::string extension = ToUTF8(path.extension());
@@ -73,6 +77,9 @@ namespace
 	// current directory, so the panel does not show where the repository sits. Empty when there is none.
 	std::string FindBundledAssetFolder()
 	{
+#if defined(__ANDROID__) || defined(__OHOS__)
+		return "models"; // the folder of the package, listed by its bundled.txt
+#else
 		std::string environmentPath;
 		const char* programFolder = SDL_GetBasePath();
 		const bool isAboveProgram = programFolder != nullptr && render::FindStudioEnvironment(environmentPath, programFolder);
@@ -90,6 +97,7 @@ namespace
 		const bool isBelowCurrent = !relative.empty() && *relative.begin() != "..";
 
 		return ToUTF8(isBelowCurrent ? relative : folder);
+#endif
 	}
 
 	// The start folder of an asset list: the environment variable's when it is set, else the bundled one.
@@ -382,6 +390,19 @@ namespace editor
 
 		std::filesystem::directory_iterator entry(folderPath, error);
 
+		if (error)
+		{
+			// not a folder the file system knows: a package folder, listed by its manifest
+			std::string manifest;
+
+			if (editor::ReadBundledText((std::string(folder) + "/" + ASSET_MANIFEST_NAME).c_str(), manifest))
+			{
+				AppendManifestNames(manifest, extensions, names);
+			}
+
+			return;
+		}
+
 		for (; entry != std::filesystem::directory_iterator(); entry.increment(error))
 		{
 			// a failed construction leaves the end iterator; a failed increment sets the error: stop on either
@@ -402,6 +423,44 @@ namespace editor
 			if (std::find(extensions.begin(), extensions.end(), extension) != extensions.end())
 			{
 				names.push_back(ToUTF8(entry->path().filename()));
+			}
+		}
+
+		std::sort(names.begin(), names.end());
+	}
+
+	void AppendManifestNames(
+		std::string_view manifest,
+		const std::vector<std::string>& extensions,
+		std::vector<std::string>& names
+	)
+	{
+		while (!manifest.empty())
+		{
+			const size_t lineEnd = manifest.find('\n');
+			std::string_view line = manifest.substr(0, lineEnd);
+			manifest.remove_prefix(lineEnd == std::string_view::npos ? manifest.size() : lineEnd + 1);
+
+			const bool hasCarriageReturn = line.ends_with('\r');
+
+			if (hasCarriageReturn)
+			{
+				line.remove_suffix(1);
+			}
+
+			const bool isSkipped = line.empty() ? true : line.starts_with('#');
+
+			if (isSkipped)
+			{
+				continue;
+			}
+
+			const std::filesystem::path path(reinterpret_cast<const char8_t*>(std::string(line).c_str()));
+			const std::string extension = LowercaseExtension(path);
+
+			if (std::find(extensions.begin(), extensions.end(), extension) != extensions.end())
+			{
+				names.emplace_back(line);
 			}
 		}
 
@@ -534,6 +593,16 @@ namespace editor
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Exposure");
 
 		ui::ItemTooltip("Brightness factor applied before the tone curve, 0.1 to 8 on a logarithmic scale; 1 is the default.");
+
+		ImGui::Checkbox("Bloom", &request.m_Bloom.m_IsEnabled);
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/Checkbox/Bloom");
+		ui::ItemTooltip("Let bright parts of the picture glow.");
+
+		ImGui::BeginDisabled(!request.m_Bloom.m_IsEnabled);
+		ImGui::SliderFloat("Bloom strength", &request.m_Bloom.m_Intensity, 0.0f, 1.0f, "%.3f");
+		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Bloom strength");
+		ui::ItemTooltip("Share of the blurred light added to the picture, 0 to 1; 0.08 is the default.");
+		ImGui::EndDisabled();
 
 		ImGui::SliderFloat("Environment rotation", &request.m_EnvironmentRotation, 0.0f, 360.0f, "%.0f deg");
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Environment rotation");

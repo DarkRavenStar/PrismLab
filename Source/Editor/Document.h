@@ -53,6 +53,8 @@ namespace editor
 		// The newest edit compiled. When false the fields below are the last good result, or still the defaults if no compile
 		// has succeeded (HasGoodCompile).
 		bool m_IsOk = false;
+		// the graph has no node at all: nothing to compile, which the user sees as a hint and not as an error
+		bool m_IsEmptyGraph = false;
 		u32 m_ErrorCount = 0; // diagnostics of the newest edit
 		u32 m_InstructionCount = 0;
 		f32 m_CompileMs = 0.0f;
@@ -66,6 +68,9 @@ namespace editor
 		f32 m_Emission[3] = {};
 	};
 
+	// What the Viewport and the status bar say about an empty graph.
+	inline constexpr const char* EMPTY_GRAPH_HINT = "Add a surface node and connect it to the output to see a preview";
+
 	// Whether any compile of the document succeeded: m_Version stays 0 until the first one.
 	inline bool HasGoodCompile(const MaterialResult& result)
 	{
@@ -75,6 +80,11 @@ namespace editor
 	// Title of the viewport's CPU placeholder: which compile its sphere shows.
 	inline const char* MaterialPreviewTitle(const MaterialResult& result)
 	{
+		if (result.m_IsEmptyGraph)
+		{
+			return EMPTY_GRAPH_HINT;
+		}
+
 		if (result.m_IsOk)
 		{
 			return "material result";
@@ -90,6 +100,11 @@ namespace editor
 		bool hasPipeline
 	)
 	{
+		if (result.m_IsEmptyGraph)
+		{
+			return EMPTY_GRAPH_HINT;
+		}
+
 		if (state == render::MaterialProgramState::COMPILING)
 		{
 			return "shader compiling";

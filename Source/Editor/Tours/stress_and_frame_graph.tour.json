@@ -17,7 +17,7 @@
     },
     {
       "m_Title": "Instances, Orbit and Run",
-      "m_Text": "Instances picks 1 000, 10 000, 50 000 or 100 000 copies of the meshes: the draw stream groups them by mesh and material, so the draws stay few. Orbit moves the camera around the lattice; Run culls a new frame every time. The plot shows the CPU time per frame.",
+      "m_Text": "Instances picks 1 000 to 400 000 copies of the meshes: the draw stream groups them by mesh and material, so the draws stay few. Orbit moves the camera around the lattice; Run culls a new frame every time. The plot shows the CPU time per frame.",
       "m_Highlight": "stress"
     },
     {
@@ -34,7 +34,7 @@
     },
     {
       "m_Title": "Which path made these numbers",
-      "m_Text": "The counters here come from the CPU culling path. GPU-driven culling with a Hi-Z occlusion pass runs in the headless prismlab_render tool, which reports its own numbers; this panel does not claim them.",
+      "m_Text": "The Map counts the CPU culling path. The 3D and Viewport pictures use the Culling choice; on Auto they cull on the GPU from 30 000 instances.",
       "m_Highlight": "stress"
     },
     {

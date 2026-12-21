@@ -322,6 +322,8 @@ python -I Tools/Android.py doctor
 python -I Tools/Android.py run --abi x86_64 --args "--scene showcase" --touch
 ```
 
+The app splits `--args` at spaces; quote an argument that holds one, for example `--args "--open '/sdcard/My Files/a.prismdoc'"`.
+
 The command does the following:
 
 - Builds the APK.

@@ -33,12 +33,26 @@ namespace editor
 		f32 m_MaxZ = 0.0f;
 	};
 
+	inline constexpr u32 STRESS_PARTICLE_COUNTS[] = { 5000, 20000, 100000 };
+
+	// Who culls the instances of the 3D picture. AUTO is the editor's own choice (--cull).
+	enum class StressCullChoice : u8
+	{
+		AUTO,
+		CPU,
+		GPU,
+	};
+
 	struct StressPanel
 	{
 		// the application's job system (the workspace sets it); the panel does nothing without
 		render::RenderContext m_Context;
 		// choices
 		i32 m_InstanceCountIndex = 1; // into STRESS_INSTANCE_COUNTS
+		StressCullChoice m_CullChoice = StressCullChoice::AUTO;
+		// a fountain of GPU particles in the middle of the 3D picture's lattice
+		bool m_AreParticlesShown = false;
+		i32 m_ParticleCountIndex = 1; // into STRESS_PARTICLE_COUNTS
 		bool m_IsOrbiting = true; // orbit the camera
 		bool m_IsRunning = true;
 		i32 m_DisplayMode = 0; // 0 = top-down map, 1 = the renderer's 3D picture

@@ -19,7 +19,7 @@ The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor
   `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine`.
 - **[Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp)**:
   `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks.
-- **[SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp)**: undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups.
+- **[SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp)**: undo / redo of rename, reparent, local transform, visibility, and adding and deleting nodes on the undo tree (`SCENE_CHANGES`); groups.
 - **[ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp)**: fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer.
 - **[SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)**: save and load through reflection.
 - **[Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp)**: `prismlab_scene_tests` (CTest).
@@ -68,7 +68,7 @@ scene::SetSelected(scene, child, true);  scene::CollectSelection(scene, handles)
 scene::SceneCheck check = scene::CheckInvariants(scene);       // after a flush; used by the tests
 ```
 
-Undo / redo on the undo tree of Source/Undo (`history.m_Undo`; undoing and then editing keeps the old branch; after nodes are destroyed or loaded, call `scene::ClearHistory(scene, history)`, because older steps hold handles):
+Undo / redo on the undo tree of Source/Undo (`history.m_Undo`; undoing and then editing keeps the old branch; `EditCreateNode` and `EditDestroyNodes` record adds and deletes, and a deleted node comes back with its handle and row; after a load, or after `CreateNode` or `DestroyNode` without the history, call `scene::ClearHistory(scene, history)`, because older steps hold handles):
 
 ```cpp
 #include <Scene/SceneHistory.h>
@@ -125,16 +125,16 @@ A flush moves rows and rewrites `m_SlotRows`, so a handle survives it and a row 
 
 `CreateNode` appends a row (its cost is the walk up to the root, to check the depth limit) and `SetParent` rewrites one entry of the parent column.
 Both only mark the structure dirty.
-`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L630-L661)) repairs the order in one pass of four steps:
+`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L776-L807)) repairs the order in one pass of four steps:
 
 1. `ResolveDepths`:
    the depth of every row, and "dead because an ancestor is dead".
-   Each row is resolved once; an unresolved row walks up until it meets a resolved ancestor ([Scene.cpp](../../Source/Scene/Scene.cpp#L240-L296)).
+   Each row is resolved once; an unresolved row walks up until it meets a resolved ancestor ([Scene.cpp](../../Source/Scene/Scene.cpp#L298-L354)).
 2. `BuildLevelStarts` and `AssignNewRows`: a stable counting sort by depth.
    Count the survivors per depth, prefix-sum the counts, and give each survivor the next free place of its depth.
    If every survivor keeps its row, the move is skipped.
 3. `MoveColumnsToNewRows`:
-   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L381-L419)).
+   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L439-L477)).
 4. The level table `m_LevelStarts` is stored and the version counters move.
 
 ```mermaid
@@ -146,16 +146,16 @@ flowchart LR
 
 Cost:
 O(rows) for the flush, plus one pass over each column when rows move, with no comparison sort.
-`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L571-L640)).
+`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L616-L786)).
 The levels exist because a parent row is always before its child rows; the alternative, a pointer or handle tree walked from the root, makes each node chase memory, and a walk to the root for every node was measured 4 to 60 times slower on every shape but the flat one ([Benchmarks/Scene.md](../Benchmarks/Scene.md#how-the-parent-matrix-is-found-full-recompute)).
 
 ### Transform propagation
 
-`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L907-L942)):
+`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L1053-L1088)):
 
 1. Flush the structure.
    If no row is dirty, clear last frame's `m_WorldChanged` flags if any are set, and return: an idle scene costs nothing.
-2. For each level, in order, run the kernel over its rows ([PropagateRows](../../Source/Scene/Scene.cpp#L158-L193)).
+2. For each level, in order, run the kernel over its rows ([PropagateRows](../../Source/Scene/Scene.cpp#L216-L251)).
    A root with a dirty local gets `world = LocalMatrix(local)`.
    A child is recomputed when its own local is dirty or its parent's `m_WorldChanged` is set: `world = parentWorld * LocalMatrix(local)`, and `m_IsShown = own visibility and parent's m_IsShown`.
    `m_WorldChanged` is written for every row, so a change flows down the tree and no further.

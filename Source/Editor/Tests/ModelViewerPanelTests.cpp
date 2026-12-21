@@ -11,6 +11,7 @@
 #include "doctest/doctest.h"
 #include "imgui.h"
 
+#include "Editor/BundledFile.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/ViewportSlot.h"
 #include "UI/MSDFText.h"
@@ -210,6 +211,16 @@ TEST_CASE("AFreshModelViewerWithoutTheVariablesListsTheBundledAssets")
 
 	CHECK(panel.m_ModelFileNames == models);
 	CHECK(panel.m_EnvironmentFileNames == environments);
+
+	// a phone cannot list the package folder: its manifest must name the same files
+	std::string manifest;
+	REQUIRE(editor::ReadBundledText((std::string(panel.m_ModelFolder) + "/bundled.txt").c_str(), manifest));
+	std::vector<std::string> listedModels;
+	editor::AppendManifestNames(manifest, { ".glb" }, listedModels);
+	CHECK(listedModels == models);
+	std::vector<std::string> listedEnvironments;
+	editor::AppendManifestNames(manifest, { ".hdr", ".exr" }, listedEnvironments);
+	CHECK(listedEnvironments == environments);
 
 	// Picking a listed file gives a path that opens.
 	char path[editor::ASSET_PATH_CAPACITY] = {};

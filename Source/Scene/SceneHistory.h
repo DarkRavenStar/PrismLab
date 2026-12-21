@@ -2,9 +2,10 @@
 // Undo / redo for scene edits on the undo tree (Source/Undo): the history is an undo::UndoHistory, the scene is one change
 // domain (SCENE_CHANGES) bound to the SceneTables for each call. Undoing and then editing keeps the old branch, as in every
 // other document (Docs/Learn/06-undo-tree.md).
-// Undoable: rename (string payload), reparent (the new parent's handle), local transform and visibility (byte patches).
-// Structural changes that remove or re-create nodes (destroy, load, clear) invalidate the handles older changes hold, so the
-// history is cleared there (ClearHistory).
+// Undoable: rename (string payload), reparent (the new parent's handle), local transform and visibility (byte patches),
+// and adding and deleting nodes (EditCreateNode, EditDestroyNodes: a deleted node comes back with its old handle and row).
+// Load, clear and the unrecorded CreateNode / DestroyNode invalidate what older changes name: clear the history there
+// (ClearHistory).
 //
 // Usage:
 //   scene::SceneHistory history;
@@ -30,6 +31,8 @@ namespace scene
 		REPARENT, // payload: the NodeHandle of the parent (a null handle = a root)
 		SET_LOCAL, // payload: the bytes of a LocalTransformComponent
 		SET_VISIBLE, // payload: one byte, 0 or 1
+		CREATE_NODES, // new payload: the node's snapshot
+		DESTROY_NODES, // old payload: the snapshots of the deleted subtrees
 		COUNT,
 	};
 
@@ -48,8 +51,15 @@ namespace scene
 	// prunes the oldest steps past the limit
 	void EndHistoryGroup(SceneTables& scene, SceneHistory& history);
 
-	// Forgets every step; the scene is the new root. Call it after the scene was cleared, loaded or had nodes created or destroyed.
+	// Forgets every step; the scene is the new root. Call it after the scene was cleared or loaded, or had nodes created
+	// or destroyed without the history.
 	void ClearHistory(SceneTables& scene, SceneHistory& history);
+
+	// CreateNode as one step; a null handle (nothing recorded) where CreateNode returns one.
+	[[nodiscard]] NodeHandle EditCreateNode(SceneTables& scene, SceneHistory& history, const NodeDesc& desc);
+
+	// DestroyNodes as one step; false, recording nothing, when every handle is stale.
+	bool EditDestroyNodes(SceneTables& scene, SceneHistory& history, std::span<const NodeHandle> nodes);
 
 	// Each applies the edit to the scene and records it as one step. A no-op edit (same value) records nothing.
 	// `isContinuation` folds the edit into the previous step when that was the same kind of edit on the same node (a drag or typing in an

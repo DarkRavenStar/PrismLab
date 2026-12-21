@@ -1,9 +1,11 @@
 // Source/Editor/BundledFile.h
-// Reads a bundled text file (a tour, an example material): from the file system, and on Android from the APK assets.
+// Reads a bundled file (a tour, an example material, a showcase asset): from the file system, and on Android and HarmonyOS
+// from the package.
 // USAGE: std::string text; if (editor::ReadBundledText("tours/node_editor_basics.tour.json", text)) { ... }
-// Android has no files next to the executable: Tools/Android.py packs Source/Editor/Tours into assets/tours and Examples into
-// assets/examples, and SDL_LoadFile reads a relative path from the APK assets (as it does for fonts and shaders).
-// Who calls it: Tour.cpp (ReadTourFile), MaterialXFile.cpp (ImportMaterialXFile).
+// A phone has no files next to the executable: Tools/Android.py and Tools/OHOS.py pack Source/Editor/Tours as tours/,
+// Examples as examples/ and Assets as models/, and SDL_LoadFile reads a relative path from the package (as it does for fonts
+// and shaders).
+// Who calls it: Tour.cpp (ReadTourFile), MaterialXFile.cpp (ImportMaterialXFile), ModelViewerPanel.cpp (the asset list).
 
 #pragma once
 
@@ -11,7 +13,7 @@
 
 #include "Platform/FileRead.h"
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__OHOS__)
 #include "SDL3/SDL.h"
 #endif
 
@@ -24,8 +26,8 @@ namespace editor
 		{
 			return true;
 		}
-#if defined(__ANDROID__)
-		// The repository folder is Examples/, the APK folder is assets/examples: a path naming the first reads the second.
+#if defined(__ANDROID__) || defined(__OHOS__)
+		// The repository folder is Examples/, the packaged one is examples: a path naming the first reads the second.
 		std::string assetPath = path;
 
 		if (assetPath.rfind("Examples/", 0) == 0)

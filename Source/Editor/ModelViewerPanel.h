@@ -13,10 +13,12 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Core/BasicTypes.h"
 #include "Render/CameraControls.h"
+#include "Render/ViewerBloom.h"
 #include "UI/CanvasMath.h"
 
 namespace ui
@@ -67,6 +69,7 @@ namespace editor
 		// false = the model's own materials, true = the open material graph
 		bool m_UsesGraphMaterial = false;
 		f32 m_Exposure = 1.0f;
+		render::ViewerBloomSettings m_Bloom;
 		f32 m_EnvironmentRotation = 0.0f; // degrees around the up axis
 		bool m_IsOrbiting = true;
 		// Direct lights (they add to the image based lighting) and the shadow map of the first shadow-casting directional light.
@@ -109,6 +112,14 @@ namespace editor
 
 	// Lists `folder` into `names`: files whose extension is one of `extensions` (lower case, with the dot), sorted by name.
 	void ScanAssetFolder(const char* folder, const std::vector<std::string>& extensions, std::vector<std::string>& names);
+
+	// Adds the manifest's names with one of `extensions` to `names` and sorts them: the listing of a package folder.
+	void AppendManifestNames
+	(
+		std::string_view manifest,
+		const std::vector<std::string>& extensions,
+		std::vector<std::string>& names
+	);
 
 	// Joins a folder and a file name with one forward slash into `out`; returns false when it does not fit.
 	bool JoinAssetPath(const char* folder, const char* name, char* path, u32 capacity);

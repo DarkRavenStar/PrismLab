@@ -405,6 +405,23 @@ namespace render
 		return count;
 	}
 
+	ParticleDesc MakeStressParticleDesc(u32 instanceCount, f32 spacing, u32 capacity)
+	{
+		const f32 extent = std::ceil(std::cbrt(static_cast<f32>(std::max(instanceCount, 1u)))) * spacing;
+
+		return
+		{
+			.m_Capacity = capacity,
+			.m_EmitterPosition = { 0.0f, -extent * 0.15f, 0.0f },
+			.m_SpawnRadius = extent * 0.06f,
+			.m_Gravity = { 0.0f, -extent * 0.06f, 0.0f },
+			.m_Lifetime = 4.0f,
+			.m_Speed = extent * 0.11f,
+			.m_RespawnProbability = 0.05f,
+			.m_HalfSize = extent * 0.0025f,
+		};
+	}
+
 	void ComputeCameraAxes(core::Vec3 position, core::Vec3 target, core::Vec3& right, core::Vec3& up)
 	{
 		const core::Vec3 forward = Normalize(target - position);

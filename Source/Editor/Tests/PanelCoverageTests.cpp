@@ -1030,12 +1030,17 @@ TEST_CASE("FrameGraphPanelWithoutBuffersHasNoBuffersSection")
 
 namespace
 {
-	constexpr f32 STRESS_SCAN_HEIGHT = 120.0f; // the two lines of controls at the top of the window
+	constexpr f32 STRESS_SCAN_HEIGHT = 170.0f; // the lines of controls at the top of the window
 	constexpr f32 STRESS_SCAN_STEP_X = 8.0f;
 	// the combo entries by their labels: the last one is the largest count, the first one the smallest
 	constexpr const char* STRESS_SMALLEST_LABEL = "1 000";
-	constexpr const char* STRESS_LARGEST_LABEL = "100 000";
-	constexpr i32 LARGEST_COUNT_INDEX = 3; // the last of the four counts of the Instances combo
+	constexpr const char* STRESS_LARGEST_LABEL = "400 000";
+	constexpr const char* STRESS_SHOWCASE_LABEL = "20 000";
+	constexpr const char* STRESS_PARTICLE_LABEL = "100 000"; // of the particle count combo
+	constexpr const char* STRESS_CULL_LABEL = "GPU"; // of the culling combo
+	constexpr i32 LARGEST_COUNT_INDEX = 5; // the last of the six counts of the Instances combo
+	constexpr i32 SHOWCASE_COUNT_INDEX = 2; // 20 000, the count of the README picture
+	constexpr i32 LARGEST_PARTICLE_INDEX = 2;
 
 	void DrawStressFrame(ed::StressPanel& panel)
 	{
@@ -1107,6 +1112,22 @@ TEST_CASE("StressPanelControlsWriteTheirChoices")
 	ClickItem(frame, items, window->GetID("Instances"), "Instances combo");
 	ChooseFromOpenCombo(frame, STRESS_LARGEST_LABEL);
 	CHECK(panel.m_InstanceCountIndex == LARGEST_COUNT_INDEX);
+	ClickItem(frame, items, window->GetID("Instances"), "Instances combo");
+	ChooseFromOpenCombo(frame, STRESS_SHOWCASE_LABEL);
+	CHECK(panel.m_InstanceCountIndex == SHOWCASE_COUNT_INDEX);
+
+	REQUIRE(panel.m_CullChoice == ed::StressCullChoice::AUTO);
+	ClickItem(frame, items, window->GetID("Culling"), "Culling combo");
+	ChooseFromOpenCombo(frame, STRESS_CULL_LABEL);
+	CHECK(panel.m_CullChoice == ed::StressCullChoice::GPU);
+
+	// the particle fountain: off at first, then its count
+	REQUIRE(!panel.m_AreParticlesShown);
+	ClickItem(frame, items, window->GetID("Particles"), "Particles checkbox");
+	CHECK(panel.m_AreParticlesShown);
+	ClickItem(frame, items, window->GetID("Particle count"), "Particle count combo");
+	ChooseFromOpenCombo(frame, STRESS_PARTICLE_LABEL);
+	CHECK(panel.m_ParticleCountIndex == LARGEST_PARTICLE_INDEX);
 }
 
 TEST_CASE("StressPictureIsRenderedAgainOnlyWhenSomethingItDependsOnChanges")

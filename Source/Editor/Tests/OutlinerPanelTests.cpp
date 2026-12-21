@@ -380,8 +380,6 @@ TEST_CASE("OutlinerUndoBackToTheSavedSceneIsNotUnsaved")
 	editor::BindOutliner(panel, { .m_Registry = &registry });
 	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", SCENE_PATH);
 	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
-	// Adding a node is no undo step, so no undo takes it back.
-	CHECK(!editor::OutlinerUndo(panel));
 	CHECK(panel.m_HasUnsavedEdits);
 	REQUIRE(editor::OutlinerSave(panel));
 	// A root made a root again changes nothing.
@@ -405,10 +403,57 @@ TEST_CASE("OutlinerUndoBackToTheSavedSceneIsNotUnsaved")
 	REQUIRE(editor::OutlinerRedo(panel));
 	CHECK(!panel.m_HasUnsavedEdits);
 
-	// Adding a node drops the history; what was unsaved before stays unsaved.
+	// Adding a node is a step like the others: undoing it returns to the saved scene.
 	editor::OutlinerAddNode(panel, {}, "third");
 	CHECK(panel.m_HasUnsavedEdits);
+	REQUIRE(editor::OutlinerUndo(panel));
+	CHECK(!panel.m_HasUnsavedEdits);
 	std::filesystem::remove(SCENE_PATH);
+}
+
+TEST_CASE("OutlinerUndoReversesAddAndDelete")
+{
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle root = editor::OutlinerAddNode(panel, {}, "root");
+	const scene::NodeHandle first = editor::OutlinerAddNode(panel, root, "first");
+	const scene::NodeHandle leaf = editor::OutlinerAddNode(panel, first, "leaf");
+	const scene::NodeHandle second = editor::OutlinerAddNode(panel, root, "second");
+	const u64 before = scene::SceneChecksum(panel.m_Scene);
+	const scene::NodeHandle added = editor::OutlinerAddNode(panel, root, "added");
+	const u64 withAdded = scene::SceneChecksum(panel.m_Scene);
+	editor::OutlinerSelect(panel, first, false);
+	editor::OutlinerDeleteSelection(panel);
+	CHECK(scene::NodeCount(panel.m_Scene) == 3);
+	const u64 afterDelete = scene::SceneChecksum(panel.m_Scene);
+
+	// Undo, undo: the delete comes back with the same handles and order, then the addition goes.
+	REQUIRE(editor::OutlinerUndo(panel));
+	CHECK(scene::SceneChecksum(panel.m_Scene) == withAdded);
+	CHECK(scene::IsAlive(panel.m_Scene, first));
+	CHECK(scene::IsAlive(panel.m_Scene, leaf));
+	CHECK(scene::ParentOf(panel.m_Scene, leaf) == first);
+	REQUIRE(editor::OutlinerUndo(panel));
+	CHECK(scene::SceneChecksum(panel.m_Scene) == before);
+	CHECK(!scene::IsAlive(panel.m_Scene, added));
+	CHECK(scene::IsAlive(panel.m_Scene, second));
+	CHECK(scene::CheckInvariants(panel.m_Scene).m_IsValid);
+
+	REQUIRE(editor::OutlinerRedo(panel));
+	CHECK(scene::SceneChecksum(panel.m_Scene) == withAdded);
+	REQUIRE(editor::OutlinerRedo(panel));
+	CHECK(scene::SceneChecksum(panel.m_Scene) == afterDelete);
+	CHECK(!scene::IsAlive(panel.m_Scene, leaf));
+
+	// An edit older than the delete can still be undone.
+	REQUIRE(editor::OutlinerUndo(panel));
+	editor::OutlinerBeginRename(panel, leaf);
+	std::snprintf(panel.m_RenameBuffer, sizeof(panel.m_RenameBuffer), "%s", "renamed");
+	REQUIRE(editor::OutlinerCommitRename(panel));
+	editor::OutlinerSelect(panel, first, false);
+	editor::OutlinerDeleteSelection(panel);
+	REQUIRE(editor::OutlinerUndo(panel));
+	REQUIRE(editor::OutlinerUndo(panel));
+	CHECK(scene::SceneChecksum(panel.m_Scene) == withAdded);
 }
 
 TEST_CASE("OutlinerFailedAddKeepsUndoHistory")

@@ -211,7 +211,8 @@ namespace codeformat
 		// the text is a header (.h, .hpp, .hlsli, ...): set by the caller from the file name
 		bool m_IsHeaderFile = false;
 		bool m_MoveAnonymousNamespace = false;
-		// Turns on the pass that puts a requires-expression's opening brace on its own line.
+		// Turns on the pass that puts a requires-expression's opening brace on its own line. It also expands a body written on
+		// one line to one statement per line, when the body ends in `;` and holds no comment or preprocessor line.
 		bool m_RequiresBraceOwnLine = false;
 		std::vector<std::string> m_OneOperandPerLine;
 		// `Exclude:` in .codeformat: path segments (relative to the .codeformat folder) whose files are left untouched.

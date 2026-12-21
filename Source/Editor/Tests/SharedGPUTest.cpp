@@ -7,7 +7,8 @@
 //   StressPictureFollowsTheAreaItIsShownAt: the stress picture follows the size it is shown at (a 1280 x 720 area, then a
 //     4K one) once that size settles;
 //   NativeVulkanStressPanelResizesAndRecreatesUnderValidation: the same under native Vulkan with the validation layer;
-//   TheBundledHelmetRendersInTheBundledCourtyard: a bundled model and OpenEXR environment picked in the viewer are drawn.
+//   TheBundledHelmetRendersInTheBundledCourtyard: a bundled model and OpenEXR environment picked in the viewer are drawn;
+//   TheParticlesAndTheBloomControlsChangeTheirPictures: the panels' particle and bloom choices reach their pictures.
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
 // USAGE: prismlab_editor_gpu_tests [doctest options]   with the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a
 // folder, the three pictures of the shared run are saved there as .bmp.
@@ -52,6 +53,9 @@ namespace
 	constexpr editor::StressPictureSize STRESS_AREA_4K = { .m_Width = 3840, .m_Height = 2160 };
 	// frames a new size may take to settle (render::PANEL_RENDER_SETTLE_FRAMES) plus the picture after it
 	constexpr int STRESS_RESIZE_FRAME_COUNT = 16;
+	// frames of the fixed 1/60 s particle step: enough for the fountain to have risen
+	constexpr int PARTICLE_FRAME_COUNT = 90;
+	constexpr f32 STRONG_BLOOM_INTENSITY = 1.0f;
 
 	constexpr u32 MODEL_VIEWER_BIT = 1u << 0;
 	constexpr u32 STRESS_BIT = 1u << 1;
@@ -515,6 +519,78 @@ namespace
 
 	// What a user of an empty project picks: the bundled helmet, lit by the procedural sky and then by the bundled courtyard
 	// (OpenEXR).
+	// Updates the panels of `panelBits` for `frameCount` frames.
+	void UpdatePanelFrames(
+		Panels& panels,
+		editor::EditorGPU& editorGpu,
+		const SharedInputs& inputs,
+		u32 panelBits,
+		int frameCount
+	)
+	{
+		for (int frame = 0; frame < frameCount; ++frame)
+		{
+			UpdatePanels(panels, editorGpu, inputs, panelBits);
+		}
+	}
+
+	// The controls that used to be command line only: the particles of Renderer Stress and the bloom of the Model Viewer.
+	void RunParticlesAndBloom(const SharedInputs& inputs)
+	{
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		PreparePanels(*panels);
+
+		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, STRESS_BIT); ++frame)
+		{
+			UpdatePanels(*panels, editorGpu, inputs, STRESS_BIT);
+		}
+
+		const std::vector<u8> withoutParticles = panels->m_StressGPU.m_Pixels;
+		panels->m_Stress.m_AreParticlesShown = true;
+		UpdatePanelFrames(*panels, editorGpu, inputs, STRESS_BIT, PARTICLE_FRAME_COUNT);
+		const std::vector<u8> withParticles = panels->m_StressGPU.m_Pixels;
+		panels->m_Stress.m_AreParticlesShown = false;
+		UpdatePanelFrames(*panels, editorGpu, inputs, STRESS_BIT, STRESS_RESIZE_FRAME_COUNT);
+
+		Check(!withoutParticles.empty(), "the stress picture was drawn");
+		Check(withParticles != withoutParticles, "the particles change the stress picture");
+		Check(panels->m_StressGPU.m_Pixels == withoutParticles, "without the particles the first picture is back");
+
+		panels->m_Stress.m_CullChoice = editor::StressCullChoice::CPU;
+		UpdatePanelFrames(*panels, editorGpu, inputs, STRESS_BIT, STRESS_RESIZE_FRAME_COUNT);
+		Check(!panels->m_StressGPU.m_Renderer.m_DidLastFrameUseGpuCulling, "CPU culling is used when it is chosen");
+		panels->m_Stress.m_CullChoice = editor::StressCullChoice::GPU;
+		UpdatePanelFrames(*panels, editorGpu, inputs, STRESS_BIT, STRESS_RESIZE_FRAME_COUNT);
+		Check
+		(
+			panels->m_StressGPU.m_Renderer.m_DidLastFrameUseGpuCulling ||
+				!editorGpu.m_Device.m_Capabilities.m_SupportsIndirectDraw,
+			"GPU culling is used when it is chosen"
+		);
+
+		panels->m_Stress.m_CullChoice = editor::StressCullChoice::AUTO;
+
+		editor::ModelViewerRequest& request = panels->m_ModelViewer.m_Request;
+		request.m_Bloom.m_IsEnabled = false;
+
+		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, MODEL_VIEWER_BIT); ++frame)
+		{
+			UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT);
+		}
+
+		const std::vector<u8> withoutBloom = panels->m_ModelViewerGpu.m_Pixels;
+		request.m_Bloom.m_IsEnabled = true;
+		request.m_Bloom.m_Intensity = STRONG_BLOOM_INTENSITY;
+		UpdatePanelFrames(*panels, editorGpu, inputs, MODEL_VIEWER_BIT, STRESS_RESIZE_FRAME_COUNT);
+
+		Check(!withoutBloom.empty(), "the model picture was drawn");
+		Check(panels->m_ModelViewerGpu.m_Pixels != withoutBloom, "the bloom changes the model picture");
+
+		DestroyPanels(*panels, editorGpu);
+	}
+
 	void RunBundledShowcase(const SharedInputs& inputs)
 	{
 		std::string studioPath;
@@ -758,6 +834,16 @@ TEST_CASE("TheBundledHelmetRendersInTheBundledCourtyard")
 	if (inputs != nullptr)
 	{
 		RunBundledShowcase(*inputs);
+	}
+}
+
+TEST_CASE("TheParticlesAndTheBloomControlsChangeTheirPictures")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunParticlesAndBloom(*inputs);
 	}
 }
 

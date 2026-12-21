@@ -35,6 +35,7 @@
 #include "Editor/UIScale.h"
 #include "Profile/Profile.h"
 #include "Render/ModelAsset.h"
+#include "UI/FingerScroll.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -508,7 +509,7 @@ namespace
 		},
 		{
 			.m_Command = Command::START_TOUR_3,
-			.m_Name = "Help: Tour - clearcoat car paint PBR material",
+			.m_Name = "Help: Tour - glossy car paint PBR material",
 			.m_Shortcut = "",
 			.m_Tooltip =
 			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
@@ -872,6 +873,10 @@ namespace
 				material->m_InstructionCount,
 				static_cast<double>(material->m_CompileMs)
 			);
+		}
+		else if (material->m_IsEmptyGraph)
+		{
+			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "%s", editor::EMPTY_GRAPH_HINT);
 		}
 		else if (material->m_ErrorCount > 0)
 		{
@@ -1415,6 +1420,10 @@ namespace
 					static_cast<double>(material->m_CompileMs),
 					material->m_InstructionCount
 				);
+			}
+			else if (material->m_IsEmptyGraph)
+			{
+				std::snprintf(chipText, sizeof(chipText), "%s", editor::EMPTY_GRAPH_HINT);
 			}
 			else
 			{
@@ -2408,7 +2417,9 @@ namespace
 			slot.m_MaterialProgramState == render::MaterialProgramState::FAILED;
 		const editor::MaterialResult* material = workspace.m_Document->Material();
 
-		if (isShaderNotReady && material != nullptr)
+		const bool isEmptyGraph = material != nullptr && material->m_IsEmptyGraph;
+
+		if ((isShaderNotReady && material != nullptr) || isEmptyGraph)
 		{
 			title = editor::MaterialGPUPreviewTitle(*material, slot.m_MaterialProgramState, slot.m_HasMaterialPipeline);
 		}
@@ -3227,8 +3238,11 @@ namespace
 		ImGui::PopFont();
 	}
 
-	static void DrawSearchInput(editor::Workspace& workspace, size_t hitCount)
+	// True when the selected result may have moved out of the list: just opened, a new query or an arrow key.
+	static bool DrawSearchInput(editor::Workspace& workspace, size_t hitCount)
 	{
+		bool isSelectionMoved = workspace.m_WasSearchJustOpened;
+
 		if (workspace.m_WasSearchJustOpened)
 		{
 			ImGui::SetKeyboardFocusHere();
@@ -3239,6 +3253,7 @@ namespace
 		if (ImGui::InputTextWithHint("##q", "Type to search...", workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery)))
 		{
 			workspace.m_SearchIndex = 0;
+			isSelectionMoved = true;
 		}
 
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/InputTextWithHint/##q");
@@ -3248,12 +3263,16 @@ namespace
 		if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 		{
 			workspace.m_SearchIndex = std::min(workspace.m_SearchIndex + 1, static_cast<i32>(hitCount) - 1);
+			isSelectionMoved = true;
 		}
 
 		if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
 		{
 			workspace.m_SearchIndex = std::max(workspace.m_SearchIndex - 1, 0);
+			isSelectionMoved = true;
 		}
+
+		return isSelectionMoved;
 	}
 
 	static void DrawSearchRow(
@@ -3312,6 +3331,50 @@ namespace
 		);
 
 		ImGui::PopID();
+	}
+
+	// Opens the scrolling result list of the node search and the command palette, at most `visibleRows` rows high.
+	// End it with ImGui::EndChild.
+	static void BeginResultList(const char* id, f32 rowHeight, size_t rowCount, u32 visibleRows)
+	{
+		const u32 shownRows = static_cast<u32>(std::min(rowCount, static_cast<size_t>(visibleRows)));
+		const f32 spacing = ImGui::GetStyle().ItemSpacing.y;
+		ImGui::BeginChild(id, ImVec2(0.0f, static_cast<f32>(shownRows) * (rowHeight + spacing) - spacing));
+	}
+
+	static void DrawSearchResults(
+		editor::Workspace& workspace,
+		const std::vector<editor::NodeType>& nodeTypes,
+		const std::vector<u32>& hits,
+		bool isSelectionMoved,
+		i32& chosen
+	)
+	{
+		if (hits.empty())
+		{
+			ImGui::TextDisabled("No matching node");
+
+			return;
+		}
+
+		BeginResultList("##search_results", ui::Scaled(ROW_HEIGHT - 2.0f), hits.size(), SEARCH_VISIBLE_ROWS);
+
+		for (u32 row = 0; row < hits.size(); ++row)
+		{
+			DrawSearchRow(workspace, nodeTypes, hits, row, chosen);
+
+			if (isSelectionMoved && static_cast<i32>(row) == workspace.m_SearchIndex)
+			{
+				ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+			}
+		}
+
+		if (ui::ScrollWindowByFingerDrag())
+		{
+			chosen = -1;
+		}
+
+		ImGui::EndChild();
 	}
 
 	static void AddSearchedNode(
@@ -3375,21 +3438,10 @@ namespace
 		{
 			DrawSearchHeading(filterByLink, linkDisplayType, fromOutput);
 
-			DrawSearchInput(workspace, hits.size());
+			const bool isSelectionMoved = DrawSearchInput(workspace, hits.size());
 
 			i32 chosen = -1;
-			const u32 first =
-				static_cast<u32>(std::max(workspace.m_SearchIndex - static_cast<i32>(SEARCH_VISIBLE_ROWS) + 1, 0));
-
-			for (u32 row = first; row < hits.size() && row < first + SEARCH_VISIBLE_ROWS; ++row)
-			{
-				DrawSearchRow(workspace, nodeTypes, hits, row, chosen);
-			}
-
-			if (hits.empty())
-			{
-				ImGui::TextDisabled("No matching node");
-			}
+			DrawSearchResults(workspace, nodeTypes, hits, isSelectionMoved, chosen);
 
 			const bool isEnterPressed = ImGui::IsKeyPressed(ImGuiKey_Enter);
 			const bool hasHits = !hits.empty();
@@ -3560,12 +3612,16 @@ namespace
 			: std::clamp(workspace.m_PaletteIndex, 0, static_cast<i32>(hits.size()) - 1);
 	}
 
-	static void DrawPaletteQueryInput(editor::Workspace& workspace)
+	// True when the query changed, so the first result is selected again.
+	static bool DrawPaletteQueryInput(editor::Workspace& workspace)
 	{
 		ImGui::PushFont(ui::GetFonts().m_Regular, 18.0f);
 		ImGui::SetNextItemWidth(-1.0f);
 
-		if (ImGui::InputTextWithHint("##pq", "Type a command...", workspace.m_PaletteQuery, sizeof(workspace.m_PaletteQuery)))
+		const bool isQueryChanged =
+			ImGui::InputTextWithHint("##pq", "Type a command...", workspace.m_PaletteQuery, sizeof(workspace.m_PaletteQuery));
+
+		if (isQueryChanged)
 		{
 			workspace.m_PaletteIndex = 0;
 		}
@@ -3577,6 +3633,8 @@ namespace
 		);
 
 		ImGui::PopFont();
+
+		return isQueryChanged;
 	}
 
 	static void DrawPaletteRow(editor::Workspace& workspace, const std::vector<u32>& hits, u32 row, i32& chosen)
@@ -3635,6 +3693,40 @@ namespace
 		ImGui::PopID();
 	}
 
+	static void DrawPaletteResults(
+		editor::Workspace& workspace,
+		const std::vector<u32>& hits,
+		bool isSelectionMoved,
+		i32& chosen
+	)
+	{
+		if (hits.empty())
+		{
+			ImGui::TextDisabled("No matching command");
+
+			return;
+		}
+
+		BeginResultList("##palette_results", RowHeight(), hits.size(), PALETTE_VISIBLE_ROWS);
+
+		for (u32 row = 0; row < hits.size(); ++row)
+		{
+			DrawPaletteRow(workspace, hits, row, chosen);
+
+			if (isSelectionMoved && static_cast<i32>(row) == workspace.m_PaletteIndex)
+			{
+				ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+			}
+		}
+
+		if (ui::ScrollWindowByFingerDrag())
+		{
+			chosen = -1;
+		}
+
+		ImGui::EndChild();
+	}
+
 	void DrawCommandPalette(editor::Workspace& workspace)
 	{
 		if (!workspace.m_IsPaletteOpen)
@@ -3660,31 +3752,22 @@ namespace
 				ImGui::SetKeyboardFocusHere();
 			}
 
-			DrawPaletteQueryInput(workspace);
+			bool isSelectionMoved = DrawPaletteQueryInput(workspace) || workspace.m_WasPaletteJustOpened;
 
 			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 			{
 				workspace.m_PaletteIndex = std::min(workspace.m_PaletteIndex + 1, static_cast<i32>(hits.size()) - 1);
+				isSelectionMoved = true;
 			}
 
 			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
 			{
 				workspace.m_PaletteIndex = std::max(workspace.m_PaletteIndex - 1, 0);
+				isSelectionMoved = true;
 			}
 
 			i32 chosen = -1;
-			const u32 first =
-				static_cast<u32>(std::max(workspace.m_PaletteIndex - static_cast<i32>(PALETTE_VISIBLE_ROWS) + 1, 0));
-
-			for (u32 row = first; row < hits.size() && row < first + PALETTE_VISIBLE_ROWS; ++row)
-			{
-				DrawPaletteRow(workspace, hits, row, chosen);
-			}
-
-			if (hits.empty())
-			{
-				ImGui::TextDisabled("No matching command");
-			}
+			DrawPaletteResults(workspace, hits, isSelectionMoved, chosen);
 
 			const bool isEnterPressed = ImGui::IsKeyPressed(ImGuiKey_Enter);
 			const bool hasHits = !hits.empty();

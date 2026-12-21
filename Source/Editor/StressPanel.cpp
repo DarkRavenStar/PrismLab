@@ -17,8 +17,14 @@
 
 namespace
 {
-	constexpr u32 STRESS_INSTANCE_COUNTS[] = { 1000, 10000, 50000, 100000 };
-	constexpr const char* STRESS_COUNT_LABELS[] = { "1 000", "10 000", "50 000", "100 000" };
+	constexpr u32 STRESS_INSTANCE_COUNTS[] = { 1000, 10000, 20000, 50000, 100000, 400000 };
+	constexpr const char* STRESS_COUNT_LABELS[] = { "1 000", "10 000", "20 000", "50 000", "100 000", "400 000" };
+	static_assert(std::size(STRESS_COUNT_LABELS) == std::size(STRESS_INSTANCE_COUNTS));
+	constexpr const char* PARTICLE_COUNT_LABELS[] = { "5 000", "20 000", "100 000" };
+	// in the order of editor::StressCullChoice
+	constexpr const char* CULL_CHOICE_LABELS[] = { "Auto", "CPU", "GPU" };
+	constexpr f32 CULL_COMBO_WIDTH = 80.0f;
+	static_assert(std::size(PARTICLE_COUNT_LABELS) == std::size(editor::STRESS_PARTICLE_COUNTS));
 	constexpr f32 ORBIT_RADIANS_PER_FRAME = 0.004f;
 	constexpr f32 DEFAULT_ASPECT = 16.0f / 9.0f;
 	// dots drawn per layer, so 100k instances stay cheap to draw
@@ -295,7 +301,7 @@ namespace
 	// The entries of the instance count combo, each with the tooltip `tooltip`.
 	void DrawInstanceCountChoices(editor::StressPanel& panel, const char* tooltip)
 	{
-		for (int choice = 0; choice < 4; ++choice)
+		for (int choice = 0; choice < static_cast<int>(std::size(STRESS_INSTANCE_COUNTS)); ++choice)
 		{
 			const bool isSelected = panel.m_InstanceCountIndex == choice;
 
@@ -306,6 +312,86 @@ namespace
 
 			ui::RecordWidgetFormat(panel.m_Widgets, "StressPanel/Selectable/%s", STRESS_COUNT_LABELS[choice]);
 			ui::ItemTooltip(tooltip);
+		}
+	}
+
+	// The entries of the particle count combo.
+	void DrawParticleCountChoices(editor::StressPanel& panel, const char* tooltip)
+	{
+		for (int choice = 0; choice < static_cast<int>(std::size(PARTICLE_COUNT_LABELS)); ++choice)
+		{
+			const bool isSelected = panel.m_ParticleCountIndex == choice;
+
+			if (ImGui::Selectable(PARTICLE_COUNT_LABELS[choice], isSelected))
+			{
+				panel.m_ParticleCountIndex = choice;
+			}
+
+			ui::RecordWidgetFormat(panel.m_Widgets, "StressPanel/Selectable/Particles %s", PARTICLE_COUNT_LABELS[choice]);
+			ui::ItemTooltip(tooltip);
+		}
+	}
+
+	void DrawParticleControls(editor::StressPanel& panel)
+	{
+		ImGui::Checkbox("Particles", &panel.m_AreParticlesShown);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/Checkbox/Particles");
+		ui::ItemTooltip("Add a fountain of GPU particles to the 3D picture; they move while Run is on.");
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!panel.m_AreParticlesShown);
+		ImGui::SetNextItemWidth(ui::Scaled(COUNT_COMBO_WIDTH));
+		constexpr const char* COUNT_TOOLTIP = "Number of particles of the fountain.";
+
+		const bool isListOpen = ImGui::BeginCombo("Particle count", PARTICLE_COUNT_LABELS[panel.m_ParticleCountIndex]);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/BeginCombo/Particle count");
+
+		if (isListOpen)
+		{
+			DrawParticleCountChoices(panel, COUNT_TOOLTIP);
+			ImGui::EndCombo();
+		}
+		else
+		{
+			ui::ItemTooltip(COUNT_TOOLTIP);
+		}
+
+		ImGui::EndDisabled();
+	}
+
+	void DrawCullChoices(editor::StressPanel& panel, const char* tooltip)
+	{
+		for (int choice = 0; choice < static_cast<int>(std::size(CULL_CHOICE_LABELS)); ++choice)
+		{
+			const editor::StressCullChoice value = static_cast<editor::StressCullChoice>(choice);
+
+			if (ImGui::Selectable(CULL_CHOICE_LABELS[choice], panel.m_CullChoice == value))
+			{
+				panel.m_CullChoice = value;
+			}
+
+			ui::RecordWidgetFormat(panel.m_Widgets, "StressPanel/Selectable/Culling %s", CULL_CHOICE_LABELS[choice]);
+			ui::ItemTooltip(tooltip);
+		}
+	}
+
+	void DrawCullControl(editor::StressPanel& panel)
+	{
+		ImGui::SetNextItemWidth(ui::Scaled(CULL_COMBO_WIDTH));
+		constexpr const char* CULL_TOOLTIP =
+			"Culling of the 3D picture: Auto is the editor's choice (GPU for large scenes), or force CPU or GPU. The Map "
+			"always culls on the CPU.";
+
+		const bool isListOpen = ImGui::BeginCombo("Culling", CULL_CHOICE_LABELS[static_cast<int>(panel.m_CullChoice)]);
+		ui::RecordWidget(panel.m_Widgets, "StressPanel/BeginCombo/Culling");
+
+		if (isListOpen)
+		{
+			DrawCullChoices(panel, CULL_TOOLTIP);
+			ImGui::EndCombo();
+		}
+		else
+		{
+			ui::ItemTooltip(CULL_TOOLTIP);
 		}
 	}
 
@@ -329,6 +415,7 @@ namespace
 		}
 
 		ImGui::SameLine();
+		DrawCullControl(panel);
 		ImGui::Checkbox("Orbit", &panel.m_IsOrbiting);
 		ui::RecordWidget(panel.m_Widgets, "StressPanel/Checkbox/Orbit");
 		ui::ItemTooltip("Move the camera around the scene; it moves only while Run is on.");
@@ -349,6 +436,7 @@ namespace
 		ui::RecordWidget(panel.m_Widgets, "StressPanel/Checkbox/Viewport");
 		ui::ItemTooltip("Also show the 3D picture, with its statistics, in the Viewport panel.");
 		panel.m_WantsPicture = panel.m_DisplayMode == 1 || panel.m_ShowsInViewport;
+		DrawParticleControls(panel);
 	}
 
 	void DrawStressNumbers(const editor::StressPanel& panel)

@@ -118,10 +118,8 @@ namespace editor
 		std::vector<std::string> m_OwnScenePaths;
 		bool m_IsSaveConfirmPending = false; // Save would replace another file: the toolbar asks
 		// The scene differs from the one last filled, saved or loaded: kept up to date by the editing functions, from
-		// the saved step of m_History and from m_HasEditsOutsideHistory. Undo back to the saved step clears it.
+		// the saved step of m_History. Undo back to the saved step clears it.
 		bool m_HasUnsavedEdits = false;
-		// unsaved edits no history step holds: nodes added or deleted
-		bool m_HasEditsOutsideHistory = false;
 		// Load was pressed over unsaved edits: the toolbar asks
 		bool m_IsLoadConfirmPending = false;
 		// another model would drop unsaved edits: the toolbar offers it
@@ -179,10 +177,10 @@ namespace editor
 
 	scene::SceneResult OutlinerReparent(OutlinerPanel& panel, scene::NodeHandle node, scene::NodeHandle newParent);
 
-	// A successful addition clears the history and selects the new node; failure returns a handle with generation 0.
+	// A successful addition is one undo step and selects the new node; failure returns a handle with generation 0.
 	scene::NodeHandle OutlinerAddNode(OutlinerPanel& panel, scene::NodeHandle parent, const std::string& name);
 
-	// destroys the selected subtrees; the history is cleared (handles die)
+	// destroys the selected subtrees as one undo step
 	void OutlinerDeleteSelection(OutlinerPanel& panel);
 
 	bool OutlinerUndo(OutlinerPanel& panel);

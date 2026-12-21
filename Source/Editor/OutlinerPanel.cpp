@@ -178,25 +178,13 @@ namespace
 	// m_HasUnsavedEdits after an edit, an undo or a redo.
 	void RefreshUnsavedState(editor::OutlinerPanel& panel)
 	{
-		panel.m_HasUnsavedEdits = panel.m_HasEditsOutsideHistory || undo::IsModified(panel.m_History.m_Undo);
+		panel.m_HasUnsavedEdits = undo::IsModified(panel.m_History.m_Undo);
 	}
 
 	// The scene as it is now is what the model or the file holds.
 	void MarkSceneSaved(editor::OutlinerPanel& panel)
 	{
 		undo::MarkSaved(panel.m_History.m_Undo);
-		panel.m_HasEditsOutsideHistory = false;
-		RefreshUnsavedState(panel);
-	}
-
-	// Forgets the history after nodes were added or deleted (`isSceneChanged`). Unsaved edits its steps held stay
-	// unsaved.
-	void DropHistory(editor::OutlinerPanel& panel, bool isSceneChanged)
-	{
-		panel.m_HasEditsOutsideHistory =
-			panel.m_HasEditsOutsideHistory || isSceneChanged || undo::IsModified(panel.m_History.m_Undo);
-
-		scene::ClearHistory(panel.m_Scene, panel.m_History);
 		RefreshUnsavedState(panel);
 	}
 
@@ -1089,13 +1077,13 @@ namespace editor
 
 	scene::NodeHandle OutlinerAddNode(OutlinerPanel& panel, scene::NodeHandle parent, const std::string& name)
 	{
-		const scene::NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Parent = parent, .m_Name = name });
+		const scene::NodeDesc desc = { .m_Parent = parent, .m_Name = name };
+		const scene::NodeHandle node = scene::EditCreateNode(panel.m_Scene, panel.m_History, desc);
 
 		if (node.m_Generation != 0)
 		{
-			// Older edits may name nodes that a later undo would resurrect out of order.
-			DropHistory(panel, true);
 			OutlinerSelect(panel, node, false);
+			RefreshUnsavedState(panel);
 		}
 
 		return node;
@@ -1105,15 +1093,16 @@ namespace editor
 	{
 		std::vector<scene::NodeHandle> selection;
 		scene::CollectSelection(panel.m_Scene, selection);
-		// One batch: a selected node inside another selected subtree goes with it, and the rows are flushed once.
-		scene::DestroyNodes(panel.m_Scene, selection);
 
-		if (!selection.empty())
+		// One batch: a selected node inside another selected subtree goes with it, and the rows are flushed once.
+		if (!scene::EditDestroyNodes(panel.m_Scene, panel.m_History, selection))
 		{
-			DropHistory(panel, true);
-			panel.m_Active = {};
-			panel.m_Renaming = {};
+			return;
 		}
+
+		panel.m_Active = {};
+		panel.m_Renaming = {};
+		RefreshUnsavedState(panel);
 	}
 
 	bool OutlinerUndo(OutlinerPanel& panel)

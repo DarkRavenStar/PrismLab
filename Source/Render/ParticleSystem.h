@@ -90,6 +90,10 @@ namespace render
 	// The live count read back by the last frame that asked (0 before any).
 	u32 ParticleLiveCount(const ParticleSystem& system);
 
+	// The fountain of the stress scene: in the middle of its lattice of `instanceCount` instances `spacing` apart and scaled to
+	// its size (the command line's --particles and the editor's Renderer Stress panel).
+	ParticleDesc MakeStressParticleDesc(u32 instanceCount, f32 spacing, u32 capacity);
+
 	// Camera axes for a camera at `position` looking at `target` with +Y up: for the billboards.
 	void ComputeCameraAxes(core::Vec3 position, core::Vec3 target, core::Vec3& right, core::Vec3& up);
 } // namespace render

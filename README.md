@@ -118,26 +118,34 @@ The pages most people need:
 ## Showcase
 
 FlightHelmet: outdoor image-based lighting, refractive glass and bloom.
+Made with the render tool; this command renders the same model and lighting (the environment angle of this picture was not recorded): `prismlab_render --viewer Assets/FlightHelmet_1k.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![FlightHelmet outdoor PBR and glass transmission](Docs/Screenshots/render_hero_flighthelmet_studio.png)
 
 SciFiHelmet: metallic PBR in a sunlit courtyard.
+Made with the render tool; this command renders the same model and lighting (the environment angle of this picture was not recorded): `prismlab_render --viewer Assets/SciFiHelmet_1k.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![SciFiHelmet metallic PBR](Docs/Screenshots/render_hero_scifihelmet_studio.png)
 
 ToyCar: clearcoat paint, chrome and refractive glass.
+Made with the render tool; this command renders the same model and lighting (the environment angle of this picture was not recorded): `prismlab_render --viewer Assets/ToyCar.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![ToyCar clearcoat and refractive glass](Docs/Screenshots/render_hero_toycar_studio.png)
 
 20,000 instances with GPU culling.
+Made with the render tool; this command renders the same scene (the environment angle of this picture was not recorded): `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/courtyard.exr --size 1600x900 --screenshot out.png`.
+In the editor: Renderer Stress, Instances 20 000, Culling GPU, 3D (with its own primitive meshes).
 
 ![Model showcase](Docs/Screenshots/render_showcase_models_20000.png)
 
 The frame graph plan.
+Made with the editor: the Frame Graph tab beside the Log, here with its built-in demo frame.
 
 ![Frame graph](Docs/Screenshots/frame_graph.png)
 
 GPU particles.
+Made with the render tool: `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 3000 --cull gpu --particles 20000 --env Assets/courtyard.exr --env-yaw 3 --frames 120 --size 1280x720 --screenshot out.png`.
+In the editor: Renderer Stress, 3D, Particles.
 
 ![GPU particles](Docs/Screenshots/render_showcase_particles.png)
 

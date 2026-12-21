@@ -2844,18 +2844,8 @@ namespace
 	{
 		char defaultDir[512];
 		render::DefaultShaderDirectory(defaultDir, sizeof defaultDir);
-		const f32 extent = std::ceil(std::cbrt(static_cast<f32>(std::max(desc.m_InstanceCount, 1u)))) * desc.m_Spacing;
 		const render::ParticleDesc particleDesc =
-		{
-			.m_Capacity = options.m_ParticleCount,
-			.m_EmitterPosition = { 0.0f, -extent * 0.15f, 0.0f },
-			.m_SpawnRadius = extent * 0.06f,
-			.m_Gravity = { 0.0f, -extent * 0.06f, 0.0f },
-			.m_Lifetime = 4.0f,
-			.m_Speed = extent * 0.11f,
-			.m_RespawnProbability = 0.05f,
-			.m_HalfSize = extent * 0.0025f,
-		};
+			render::MakeStressParticleDesc(desc.m_InstanceCount, desc.m_Spacing, options.m_ParticleCount);
 
 		if (!render::CreateParticles
 			(

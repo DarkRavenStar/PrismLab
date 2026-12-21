@@ -958,6 +958,7 @@ namespace editor
 		RecordDiagnostics(m_NodeDiagnostics, diagnostics, m_DiagnosticSlots);
 
 		m_Result.m_ErrorCount = material::CountErrorDiagnostics(diagnostics);
+		m_Result.m_IsEmptyGraph = graph::NodeCount(m_Tables.m_Graph) == 0;
 		m_Result.m_IsOk = isLowered;
 
 		if (isLowered)

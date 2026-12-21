@@ -1,7 +1,8 @@
 // Platform/Android/EditorActivity.java
 // The editor's Android activity (copied into the generated Gradle host by Tools/Android.py host):
-// passes the intent extra "args" to main() as its command line, and with the extra "touchtest" injects a two-finger
-// pinch and drag into the window so a headless emulator run can prove the touch mapping (Source/Editor/TouchGestures.cpp).
+// passes the intent extra "args" to main() as its command line (split by CommandLine.java: quote an argument that
+// holds spaces), and with the extra "touchtest" injects a two-finger pinch and drag into the window so a headless
+// emulator run can prove the touch mapping (Source/Editor/TouchGestures.cpp).
 // The editor is landscape only and turns between the two landscape sides with the device (sensorLandscape, also set on the
 // activity in the generated AndroidManifest.xml).
 package org.prismlab.editor;
@@ -29,7 +30,7 @@ public class EditorActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         String args = getIntent().getStringExtra("args");
-        return (args == null || args.trim().isEmpty()) ? new String[0] : args.trim().split("\\s+");
+        return args == null ? new String[0] : CommandLine.split(args);
     }
 
     // SDL asks for an orientation when the window is created (USER_LANDSCAPE for both landscape sides, which follows the

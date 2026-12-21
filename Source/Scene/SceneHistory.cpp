@@ -7,11 +7,20 @@
 #include <cstring>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace
 {
 
-	const char* const SCENE_OP_NAMES[] = { "RENAME", "REPARENT", "SET_LOCAL", "SET_VISIBLE" };
+	const char* const SCENE_OP_NAMES[] =
+	{
+		"RENAME",
+		"REPARENT",
+		"SET_LOCAL",
+		"SET_VISIBLE",
+		"CREATE_NODES",
+		"DESTROY_NODES",
+	};
 
 	// Labels of the steps the edits make (the History panel shows them).
 	constexpr const char* LABEL_RENAME = "Rename";
@@ -19,6 +28,21 @@ namespace
 	constexpr const char* LABEL_SET_LOCAL = "Edit transform";
 	constexpr const char* LABEL_SET_VISIBLE = "Toggle visibility";
 	constexpr const char* LABEL_GROUP = "Edit scene";
+	constexpr const char* LABEL_CREATE_NODES = "Add node";
+	constexpr const char* LABEL_DESTROY_NODES = "Delete nodes";
+
+	// The fixed part of one snapshot in a payload; the name's characters follow it.
+	struct SnapshotHeader
+	{
+		scene::NodeHandle m_Handle;
+		scene::NodeHandle m_Parent;
+		u32 m_Row = scene::NO_ROW;
+		scene::LocalTransformComponent m_Local;
+		u32 m_IsVisible = 0;
+		u32 m_ModelInstance = scene::NO_LINK;
+		u32 m_SourceNode = scene::NO_LINK;
+		u32 m_NameSize = 0;
+	};
 
 	// Coalesce key of a drag or of typing: the op in the top 4 bits, the node's generation below it, its slot in the low 32 bits.
 	// Equal keys on consecutive edits merge into one step; a collision only merges the steps (each change keeps its own target).
@@ -41,6 +65,119 @@ namespace
 	std::span<const u8> BytesOf(const void* value, std::size_t size)
 	{
 		return { static_cast<const u8*>(value), size };
+	}
+
+	std::vector<u8> EncodeSnapshots(std::span<const scene::NodeSnapshot> nodes)
+	{
+		std::vector<u8> bytes;
+
+		for (const scene::NodeSnapshot& node : nodes)
+		{
+			const SnapshotHeader header{
+				.m_Handle = node.m_Handle,
+				.m_Parent = node.m_Parent,
+				.m_Row = node.m_Row,
+				.m_Local = node.m_Record.m_Local,
+				.m_IsVisible = node.m_Record.m_IsVisible ? 1u : 0u,
+				.m_ModelInstance = node.m_Record.m_ModelInstance,
+				.m_SourceNode = node.m_Record.m_SourceNode,
+				.m_NameSize = static_cast<u32>(node.m_Record.m_Name.size()),
+			};
+
+			const std::span<const u8> headerBytes = BytesOf(&header, sizeof(header));
+			const std::span<const u8> nameBytes = BytesOf(node.m_Record.m_Name.data(), header.m_NameSize);
+			bytes.insert(bytes.end(), headerBytes.begin(), headerBytes.end());
+			bytes.insert(bytes.end(), nameBytes.begin(), nameBytes.end());
+		}
+
+		return bytes;
+	}
+
+	// False for bytes that are not whole snapshots, or hold none.
+	bool DecodeSnapshots(std::span<const u8> bytes, std::vector<scene::NodeSnapshot>& out)
+	{
+		out.clear();
+
+		while (bytes.size() >= sizeof(SnapshotHeader))
+		{
+			SnapshotHeader header;
+			std::memcpy(&header, bytes.data(), sizeof(header));
+			bytes = bytes.subspan(sizeof(header));
+
+			if (header.m_NameSize > bytes.size())
+			{
+				return false;
+			}
+
+			out.push_back
+			({
+				.m_Handle = header.m_Handle,
+				.m_Parent = header.m_Parent,
+				.m_Row = header.m_Row,
+				.m_Record =
+				{
+					.m_Name = std::string(reinterpret_cast<const char*>(bytes.data()), header.m_NameSize),
+					.m_Local = header.m_Local,
+					.m_IsVisible = header.m_IsVisible != 0,
+					.m_ModelInstance = header.m_ModelInstance,
+					.m_SourceNode = header.m_SourceNode,
+				},
+			});
+
+			bytes = bytes.subspan(header.m_NameSize);
+		}
+
+		const bool isWhole = bytes.empty();
+		const bool hasNodes = !out.empty();
+
+		return isWhole && hasNodes;
+	}
+
+	bool IsStructureOp(scene::SceneChangeOp op)
+	{
+		return op == scene::SceneChangeOp::CREATE_NODES || op == scene::SceneChangeOp::DESTROY_NODES;
+	}
+
+	// The side of a structure change that holds its snapshots; the other side is empty.
+	std::span<const u8> SnapshotBytes(const undo::UndoHistory& history, const undo::UndoChange& change)
+	{
+		return static_cast<scene::SceneChangeOp>(change.m_Op) == scene::SceneChangeOp::CREATE_NODES
+			? undo::NewBytes(history, change)
+			: undo::OldBytes(history, change);
+	}
+
+	// Redo of an add and undo of a delete bring the nodes back; the other two directions destroy them.
+	undo::UndoError ApplyStructureChange(
+		scene::SceneTables& scene,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		undo::ApplyDirection direction
+	)
+	{
+		std::vector<scene::NodeSnapshot> nodes;
+
+		if (!DecodeSnapshots(SnapshotBytes(history, change), nodes))
+		{
+			return undo::UndoError::APPLY_FAILED;
+		}
+
+		const bool isCreate = static_cast<scene::SceneChangeOp>(change.m_Op) == scene::SceneChangeOp::CREATE_NODES;
+
+		if (isCreate == (direction == undo::ApplyDirection::APPLY))
+		{
+			return scene::ReviveNodes(scene, nodes) ? undo::UndoError::NONE : undo::UndoError::APPLY_FAILED;
+		}
+
+		std::vector<scene::NodeHandle> handles;
+
+		for (const scene::NodeSnapshot& node : nodes)
+		{
+			handles.push_back(node.m_Handle);
+		}
+
+		scene::DestroyNodes(scene, handles);
+
+		return undo::UndoError::NONE;
 	}
 
 	undo::ChangeDesc DescribeChange(scene::SceneChangeOp op, scene::NodeHandle node, const char* path)
@@ -79,6 +216,29 @@ namespace
 		undo::PruneHistory(history.m_Undo, bindings);
 	}
 
+	// One add or delete as one step; `nodes` is what was added or is about to be deleted.
+	void RecordStructureEdit(
+		scene::SceneTables& scene,
+		scene::SceneHistory& history,
+		scene::SceneChangeOp op,
+		std::span<const scene::NodeSnapshot> nodes
+	)
+	{
+		const bool isCreate = op == scene::SceneChangeOp::CREATE_NODES;
+		const std::vector<u8> bytes = EncodeSnapshots(nodes);
+		const std::span<const u8> none;
+		RecordEdit
+		(
+			scene,
+			history,
+			isCreate ? LABEL_CREATE_NODES : LABEL_DESTROY_NODES,
+			undo::NO_COALESCE_KEY,
+			DescribeChange(op, nodes.front().m_Handle, "node"),
+			isCreate ? none : std::span<const u8>(bytes),
+			isCreate ? std::span<const u8>(bytes) : none
+		);
+	}
+
 	// The first edit of a drag must not merge into an older step of the same key: that step stops coalescing before the new one.
 	u64 PrepareCoalescing(scene::SceneHistory& history, scene::SceneChangeOp op, scene::NodeHandle node, bool isContinuation)
 	{
@@ -100,6 +260,12 @@ namespace
 	)
 	{
 		scene::SceneTables& scene = *static_cast<scene::SceneTables*>(context);
+
+		if (IsStructureOp(static_cast<scene::SceneChangeOp>(change.m_Op)))
+		{
+			return ApplyStructureChange(scene, history, change, direction);
+		}
+
 		const scene::NodeHandle node = { .m_Index = change.m_TargetIndex,
 			.m_Generation = change.m_TargetGeneration };
 
@@ -150,6 +316,8 @@ namespace
 
 				scene::SetVisible(scene, node, bytes[0] != 0);
 				return undo::UndoError::NONE;
+			case scene::SceneChangeOp::CREATE_NODES:
+			case scene::SceneChangeOp::DESTROY_NODES: // applied above, before the node has to be alive
 			case scene::SceneChangeOp::COUNT: break;
 		}
 
@@ -167,6 +335,14 @@ namespace
 			case scene::SceneChangeOp::REPARENT: expectedSize = sizeof(scene::NodeHandle); break;
 			case scene::SceneChangeOp::SET_LOCAL: expectedSize = sizeof(scene::LocalTransformComponent); break;
 			case scene::SceneChangeOp::SET_VISIBLE: expectedSize = 1; break;
+			case scene::SceneChangeOp::CREATE_NODES:
+			case scene::SceneChangeOp::DESTROY_NODES:
+			{
+				std::vector<scene::NodeSnapshot> nodes;
+
+				return DecodeSnapshots(SnapshotBytes(history, change), nodes);
+			}
+
 			case scene::SceneChangeOp::COUNT: return false;
 		}
 
@@ -208,6 +384,39 @@ namespace scene
 	{
 		const undo::DomainBinding bindings[] = { Binding(scene) };
 		undo::ClearHistory(history.m_Undo, bindings);
+	}
+
+	scene::NodeHandle EditCreateNode(scene::SceneTables& scene, scene::SceneHistory& history, const scene::NodeDesc& desc)
+	{
+		const scene::NodeHandle node = scene::CreateNode(scene, desc);
+
+		if (node.m_Generation == 0)
+		{
+			return {};
+		}
+
+		std::vector<scene::NodeSnapshot> nodes;
+		const std::span<const scene::NodeHandle> added(&node, 1);
+		scene::SnapshotSubtrees(scene, added, nodes);
+		RecordStructureEdit(scene, history, scene::SceneChangeOp::CREATE_NODES, nodes);
+
+		return node;
+	}
+
+	bool EditDestroyNodes(scene::SceneTables& scene, scene::SceneHistory& history, std::span<const scene::NodeHandle> nodes)
+	{
+		std::vector<scene::NodeSnapshot> snapshots;
+		scene::SnapshotSubtrees(scene, nodes, snapshots);
+
+		if (snapshots.empty())
+		{
+			return false;
+		}
+
+		RecordStructureEdit(scene, history, scene::SceneChangeOp::DESTROY_NODES, snapshots);
+		scene::DestroyNodes(scene, nodes);
+
+		return true;
 	}
 
 	bool EditRename(

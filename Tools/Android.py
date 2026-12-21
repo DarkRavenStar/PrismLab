@@ -299,11 +299,15 @@ def host_metagen():
 
 
 def copy_bundled_content(assets):
-    """Packs the guided tours (Help > Tours, --tour) into assets/tours and the MaterialX examples into assets/examples; the editor
-    reads them with SDL_LoadFile (Editor/BundledFile.h). The .glb models stay out: they are 0.1-10 MB each and the APK stays small."""
+    """Packs the guided tours (Help > Tours, --tour) into assets/tours, the MaterialX examples into assets/examples and the
+    showcase models and environments into assets/models (about 24 MB, listed by its bundled.txt for the Model Viewer); the editor
+    reads them with SDL_LoadFile (Editor/BundledFile.h)."""
     for source, folder, pattern in (
         (ROOT / "Source" / "Editor" / "Tours", "tours", "*.tour.json"),
         (ROOT / "Examples", "examples", "*.mtlx"),
+        (ROOT / "Assets", "models", "*.glb"),
+        (ROOT / "Assets", "models", "*.exr"),
+        (ROOT / "Assets", "models", "bundled.txt"),
     ):
         (assets / folder).mkdir(parents=True, exist_ok=True)
         for file in sorted(source.glob(pattern)):
@@ -353,8 +357,10 @@ def generate_host(abi, found, render_app=False):
     # the project-local SDK path keeps the global configuration untouched
     (host / "local.properties").write_text("sdk.dir=" + found["sdk"].as_posix(), encoding="utf-8", newline="")
     # Activity with the command line (--es args "--scene showcase") and the touch self test (--ez touchtest true).
-    activity = host / "app" / "src" / "main" / "java" / PACKAGE.replace(".", "/") / "EditorActivity.java"
-    shutil.copyfile(ROOT / "Platform" / "Android" / "EditorActivity.java", activity)
+    sources = host / "app" / "src" / "main" / "java" / PACKAGE.replace(".", "/")
+
+    for name in ("EditorActivity.java", "CommandLine.java"):
+        shutil.copyfile(ROOT / "Platform" / "Android" / name, sources / name)
     manifest = host / "app" / "src" / "main" / "AndroidManifest.xml"
     manifest.write_text(
         declare_phone_packaging(lock_editor_orientation(manifest.read_text(encoding="utf-8"))), encoding="utf-8", newline=""

@@ -28,7 +28,7 @@ There are two renderers behind the same `Device` API, and it helps to know which
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
   It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2294).
-  The editor's stress panel ([the editor's stress panel](../Source/Editor/StressGPU.cpp#L184)), the material preview and the render tool use it.
+  The editor's stress panel ([the editor's stress panel](../Source/Editor/StressGPU.cpp#L270)), the material preview and the render tool use it.
 
 Both paths record a frame graph, run it on a `Device`, and draw into an offscreen colour texture.
 Neither draws into a swapchain image.
@@ -87,8 +87,8 @@ A [`ModelInstance`](../Source/Render/ModelAsset.h#L68) is one draw of one primit
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L66), and the model is the same for any worker count.
 [The render tool](../Source/Render/Tools/RenderTool.cpp#L1683) passes one.
-The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L319) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L210)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
-Its import call uses [`ImportWithDefaultOptions`](../Source/Editor/ModelLoad.cpp#L7), which passes no job system, so inside that job the images decode one after the other.
+The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L319) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L211)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
+Its import call uses [`ImportWithDefaultOptions`](../Source/Editor/ModelLoad.cpp#L9), which passes no job system, so inside that job the images decode one after the other.
 
 ```mermaid
 flowchart LR
@@ -174,8 +174,8 @@ These callers fill it:
 - [`CreateModelShowcase`](../Source/Render/ModelShowcase.cpp#L321) copies a loaded `ModelAsset` into the tables, one mesh per primitive and one instance per model instance, with the material factors and, on native Vulkan with the bindless tier, the textures.
 - [the material preview](../Source/Render/MaterialPreview.cpp#L72) adds one instance of a preview shape.
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) feeds the renderer through the model viewer.
-  [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L228) computes world matrices level by level with `ParallelFor`.
-  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L508) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1104), so path A moves with the scene.
+  [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L244) computes world matrices level by level with `ParallelFor`.
+  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L509) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1104), so path A moves with the scene.
 
 ## 4. Culling, sort key and draw stream
 
@@ -441,13 +441,13 @@ What happens next depends on who asked for the frame.
 
 - **Readback to the CPU.**
   When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L3024) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
-  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3034)) and the golden-image tests use this.
+  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3024)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
   [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2042) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2089).
   Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1251) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1807) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1827).
 - **Editor with an SDL renderer.**
-  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L614) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L210)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L296)).
+  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L616) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L296)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L383)).
   SDL then draws that texture and presents the window.
 
 ## Not covered here

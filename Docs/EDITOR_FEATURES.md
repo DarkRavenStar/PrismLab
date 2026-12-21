@@ -151,7 +151,7 @@ The shortcut column is what the command table advertises, not evidence that pres
 | View: UI Scale Reset |  | Set the interface scale back to 100 %. | none |
 
 Eight more commands, `Help: Tour - <name>`, start a bundled guided tour in a fresh document and ask first when yours has unsaved changes.
-The names are brushed copper PBR material, clearcoat car paint PBR material, emissive energy core PBR material, matte ceramic PBR material, procedural anodized metal PBR material, model viewer, outliner and lights, renderer stress and Frame Graph, and complete feature showcase ([WRITING_TOURS.md](WRITING_TOURS.md#where-tours-live)).
+The names are brushed copper PBR material, glossy car paint PBR material, emissive energy core PBR material, matte ceramic PBR material, procedural anodized metal PBR material, model viewer, outliner and lights, renderer stress and Frame Graph, and complete feature showcase ([WRITING_TOURS.md](WRITING_TOURS.md#where-tours-live)).
 No test covers these eight palette entries.
 
 ## Keys and gestures outside the shortcuts table
@@ -209,6 +209,8 @@ Not counted: the status bar, the self-test caption bar and `render::DrawStatsWin
 - [ ] `RadioButton` `Model materials`: none
 - [ ] `RadioButton` `Open material graph`: none
 - [ ] `SliderFloat` `Exposure`: none
+- [ ] `Checkbox` `Bloom`: none
+- [ ] `SliderFloat` `Bloom strength`: none
 - [ ] `SliderFloat` `Environment rotation`: none
 - [ ] `Checkbox` `Orbit`: none
 - [ ] `Begin` `Model Viewer`: none
@@ -247,6 +249,9 @@ Not counted: the status bar, the self-test caption bar and `render::DrawStatsWin
 ### StressPanel.cpp
 
 - [ ] `BeginCombo` `Instances`: none
+- [ ] `BeginCombo` `Particle count`: none
+- [ ] `BeginCombo` `Culling`: none
+- [ ] `Checkbox` `Particles`: none
 - [ ] `Checkbox` `Orbit`: none
 - [ ] `Checkbox` `Run`: none
 - [ ] `RadioButton` `Map`: none
@@ -394,7 +399,7 @@ A command's menu item and palette entry are separate interaction paths (palette 
 - [ ] Menu `Keyboard shortcuts` (F1): none
 - [ ] Menu `Node editor basics` (Help > Tours): none
 - [ ] Menu `Brushed copper PBR material` (Help > Tours): none
-- [ ] Menu `Clearcoat car paint PBR material` (Help > Tours): none
+- [ ] Menu `Glossy car paint PBR material` (Help > Tours): none
 - [ ] Menu `Emissive energy core PBR material` (Help > Tours): none
 - [ ] Menu `Matte ceramic PBR material` (Help > Tours): none
 - [ ] Menu `Procedural anodized metal PBR material` (Help > Tours): none
@@ -469,7 +474,7 @@ A tour is a `.tour.json` file ([Docs/WRITING_TOURS.md](WRITING_TOURS.md) has the
 - [ ] `TourValueType`: `FLOAT`, `INT`, `BOOL`, `VECTOR2`, `VECTOR3`, `COLOR3` (no bundled tour sets an `INT`, `BOOL`, `VECTOR2` or `VECTOR3` value)
 - [ ] Panel targets (`m_Highlight`, `TOUR_PANEL_TARGETS`): `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, `model_viewer`, `frame_graph`, `stress`, `menu`, or `node:N`
 - [ ] Panel setups (`m_OpenPanel`, `TOUR_PANEL_SETUPS`): `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d`, `stress-viewport`
-- [ ] Bundled tours (`BUNDLED_TOURS`, Help > Tours, 10): node editor basics, brushed copper, clearcoat car paint, emissive energy core, matte ceramic, procedural anodized metal, Model Viewer and Outliner, renderer stress and Frame Graph, Complete Feature Showcase, Editor graph features
+- [ ] Bundled tours (`BUNDLED_TOURS`, Help > Tours, 10): node editor basics, brushed copper, glossy car paint, emissive energy core, matte ceramic, procedural anodized metal, Model Viewer and Outliner, renderer stress and Frame Graph, Complete Feature Showcase, Editor graph features
 
 ## Additional literal controls
 

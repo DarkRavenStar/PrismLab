@@ -130,6 +130,9 @@ Two fingers do two things:
 A one-finger long press (500 ms, less than 12 pixels of movement) cancels the drag and sends a right click.
 SDL's synthesized mouse events are dropped while a two-finger gesture or a long press runs.
 
+Command line:
+the intent extra `args` is split into the arguments of `main()` by `Platform/Android/CommandLine.java`: white space separates them, and quotes keep an argument with spaces whole.
+
 Emulator test:
 `Platform/Android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
 The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas.

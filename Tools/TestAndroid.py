@@ -360,6 +360,10 @@ class BundledContentTests(unittest.TestCase):
             examples = sorted(path.name for path in (assets / "examples").iterdir())
             self.assertIn("node_editor_basics.tour.json", tours)
             self.assertTrue(all(name.endswith(".tour.json") for name in tours))
+            models = sorted(path.name for path in (assets / "models").iterdir())
+            self.assertIn("FlightHelmet_1k.glb", models)
+            self.assertIn("courtyard.exr", models)
+            self.assertIn("bundled.txt", models)
             self.assertIn("01_brushed_copper.mtlx", examples)
             self.assertTrue(all(name.endswith(".mtlx") for name in examples))
 
@@ -561,6 +565,7 @@ class GenerateHostTests(unittest.TestCase):
             activity = root / "Platform" / "Android" / "EditorActivity.java"
             activity.parent.mkdir(parents=True)
             activity.write_text("activity", encoding="utf-8")
+            activity.with_name("CommandLine.java").write_text("splitter", encoding="utf-8")
             fonts = root / "ThirdParty" / "fonts"
             fonts.mkdir(parents=True)
             (fonts / "font.ttf").write_bytes(b"font")
@@ -595,6 +600,11 @@ class GenerateHostTests(unittest.TestCase):
             ):
                 android.generate_host("x86_64", found)
             main = host / "app" / "src" / "main"
+            sources = main / "java" / android.PACKAGE.replace(".", "/")
+
+            for name in ("EditorActivity.java", "CommandLine.java"):
+                self.assertTrue((sources / name).is_file(), name)
+
             # Listed names keep their case: Gradle reads "assets", and a Windows path check would accept "Assets".
             self.assertIn("assets", os.listdir(main))
             for name in ("fonts/font.ttf", "tours/sample.tour.json", "examples/sample.mtlx"):
@@ -618,6 +628,58 @@ class EditorActivitySourceTests(unittest.TestCase):
     def test_activity_stays_sensor_landscape(self):
         self.assertIn("SCREEN_ORIENTATION_SENSOR_LANDSCAPE", self.SOURCE)
         self.assertIn("sensorLandscape", android.lock_editor_orientation(ManifestOrientationTests.MANIFEST))
+
+
+class CommandLineSplitTests(unittest.TestCase):
+    # one intent extra "args" per case, and the arguments main() gets from it
+    CASES = [
+        ("--scene showcase", ["--scene", "showcase"]),
+        ("  --smoke   ", ["--smoke"]),
+        ("--open '/sdcard/My Files/a.prismdoc'", ["--open", "/sdcard/My Files/a.prismdoc"]),
+        ('--open "/sdcard/My Files/it\'s.prismdoc"', ["--open", "/sdcard/My Files/it's.prismdoc"]),
+        ('--name "a \\"b\\" c"', ["--name", 'a "b" c']),
+        ("a\\ b c\\d", ["a b", "c\\d"]),
+        ('--title ""', ["--title", ""]),
+        ("'left open", ["left open"]),
+        ("   ", []),
+    ]
+    DRIVER = (
+        "package org.prismlab.editor;\n"
+        "public class Driver {\n"
+        "    public static void main(String[] lines) {\n"
+        "        for (String line : lines) {\n"
+        '            System.out.println(String.join("\\u0001", CommandLine.split(line)) + "\\u0002"\n'
+        "                + CommandLine.split(line).length);\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+    )
+
+    def test_quoted_arguments_stay_whole(self):
+        jdk = android.find_jdk()
+
+        if jdk is None:
+            self.skipTest("no JDK 17 or 21 here")
+
+        source = android.ROOT / "Platform" / "Android" / "CommandLine.java"
+        suffix = ".exe" if os.name == "nt" else ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            driver = Path(folder) / "Driver.java"
+            driver.write_text(self.DRIVER, encoding="utf-8")
+            compile_command = [str(jdk / "bin" / ("javac" + suffix)), "-d", folder, str(source), str(driver)]
+            subprocess.run(compile_command, check=True, capture_output=True, text=True)
+            run_command = [str(jdk / "bin" / ("java" + suffix)), "-cp", folder, "org.prismlab.editor.Driver"]
+            lines = [line for line, _ in self.CASES]
+            output = subprocess.run(run_command + lines, check=True, capture_output=True, text=True).stdout
+
+        results = []
+
+        for row in output.splitlines():
+            joined, count = row.split("\x02")
+            results.append(joined.split("\x01") if int(count) else [])
+
+        self.assertEqual(results, [expected for _, expected in self.CASES])
 
 
 class WindowSizeTests(unittest.TestCase):

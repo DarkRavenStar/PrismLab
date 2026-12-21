@@ -166,6 +166,42 @@ namespace
 		ImGui::Render();
 	}
 
+	ImGuiWindow* FindWindowNamed(const char* part)
+	{
+		for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+		{
+			if (std::strstr(window->Name, part) != nullptr && window->WasActive)
+			{
+				return window;
+			}
+		}
+
+		return nullptr;
+	}
+
+	// A finger pressed in the middle of the list, moved up by `distance` pixels over a few frames, then lifted.
+	void SwipeUp(editor::Workspace& workspace, const ImGuiWindow& list, f32 distance)
+	{
+		constexpr u32 MOVE_FRAMES = 4;
+		ImGuiIO& io = ImGui::GetIO();
+		const ImVec2 start = list.InnerRect.GetCenter();
+		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+		io.AddMousePosEvent(start.x, start.y);
+		DrawEditorFrame(workspace);
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		DrawEditorFrame(workspace);
+
+		for (u32 frame = 1; frame <= MOVE_FRAMES; ++frame)
+		{
+			io.AddMousePosEvent(start.x, start.y - distance * static_cast<f32>(frame) / static_cast<f32>(MOVE_FRAMES));
+			DrawEditorFrame(workspace);
+		}
+
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		DrawEditorFrame(workspace);
+		DrawEditorFrame(workspace);
+	}
+
 	// The bundled tour `fileStem`, read and checked; an empty file (with the reason printed) when it cannot be read.
 	editor::TourFile LoadBundledTour(const char* fileStem)
 	{
@@ -2382,4 +2418,43 @@ TEST_CASE("TourFileRefusesBadValuesHighlightsAndPanelSetups")
 		accepted.m_Steps[1].m_OpenPanel = setup;
 		CHECK_MESSAGE(editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), accepted), accepted, &error), error);
 	}
+}
+
+TEST_CASE("AFingerDragScrollsTheCommandPaletteAndTheNodeSearch")
+{
+	constexpr f32 SWIPE_PIXELS = 90.0f;
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+
+	for (u32 frame = 0; frame < 3; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* palette = FindWindowNamed("##palette_results");
+	REQUIRE(palette != nullptr);
+	CHECK(palette->Scroll.y == 0.0f);
+	SwipeUp(*workspace, *palette, SWIPE_PIXELS);
+	CHECK(palette->Scroll.y > 0.0f);
+	// the swipe ran no command: the palette is still open
+	CHECK(workspace->m_IsPaletteOpen);
+
+	workspace->m_IsPaletteOpen = false;
+	workspace->m_IsSearchOpen = true;
+	workspace->m_WasSearchJustOpened = true;
+
+	for (u32 frame = 0; frame < 3; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* search = FindWindowNamed("##search_results");
+	REQUIRE(search != nullptr);
+	CHECK(search->Scroll.y == 0.0f);
+	SwipeUp(*workspace, *search, SWIPE_PIXELS);
+	CHECK(search->Scroll.y > 0.0f);
+	CHECK(workspace->m_IsSearchOpen);
 }

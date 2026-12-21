@@ -10,7 +10,7 @@ The two targets are:
   MSDF glyph atlas, text layout, text style, CPU reference of the text shader.
   Needs: `engine::core` and `engine::reflect` (public); `engine::jobs`, `engine::platform`, msdfgen and FreeType (private).
 - **`engine::ui`**:
-  `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, the Dear ImGui text adapter.
+  `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, `FingerScroll` (a finger drag scrolls a list), the Dear ImGui text adapter.
   Needs: `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`).
 
 The canvas draws node titles, socket names, values and previews at every zoom, including the 10 percent minimum.
