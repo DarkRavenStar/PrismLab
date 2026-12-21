@@ -23,7 +23,7 @@ Run them from the repository root, for example `python -I Tools/Check.py --compi
   It prints a matrix of the results, and a second table with the seconds of every step.
   The flags and steps are in [TESTING.md](../TESTING.md#the-check-script).
   Extra facts:
-  - The format check builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/build/msvc`; `--clean-after` keeps that build.
+  - The format check builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/build/msvc` (`build/gate-gcc` with GCC where there is no MSVC); `--clean-after` keeps that build.
   - Iterate with `python -I Tools/Check.py --fast`; run `--compilers all` once before committing.
   - A row `gltf_samples<TAB><Models folder of a glTF-Sample-Assets clone>` in the untracked `deps.local.tsv` makes the glTF sample-model test run.
     The note column says `gltf samples: exercised` or `not exercised`.
@@ -38,7 +38,7 @@ Run them from the repository root, for example `python -I Tools/Check.py --compi
   It is the CTest launcher on the Windows presets.
 - `Sanitize.py` (`sanitize.bat`): builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `Cmake/Sanitizers.cmake`) and runs `ctest -L stress` and `ctest -L fuzz`.
   Tests are labelled with `engine_add_tests(... LABELS stress|fuzz)`.
-  No test is excluded; until the fiber stack-switch annotations exist, a sanitizer build runs `SUSPEND_FIBER` waits as `HELP`.
+  No test is excluded; only the Windows AddressSanitizer preset (`msvc-asan`) has no fiber backend, so its `SUSPEND_FIBER` waits run as `HELP`; the Linux sanitizer presets run fibers.
   It is slow and not part of `--compilers all`.
 - `TestMatrix.py` (`test_matrix.bat`) with `matrix.tsv`: the option matrix.
   Each row of `matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, reflection batch size, job queues, job method variants, build type).

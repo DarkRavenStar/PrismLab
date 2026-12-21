@@ -30,7 +30,7 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
   Its `dirs`, `suffixes`, `exempt_parts`, `enabled` and shrinking `max_uses` configure the scan and its allowance.
 - A `[[regex_rules]]` table has a `pattern` or a `first_line`. `first_line = "// {path}"` requires the first line of every scanned file to be that text,
   `{path}` being the file's path from the repository root; a `#!` line before it is skipped, and a file that does not comply is one finding on the line that should hold it.
-  `path_header_slashes` and `path_header_hash` use it: every file in `Source`, `Tests` and `Tools` starts with its own path.
+  `path_header_slashes` and `path_header_hash` use it: every C++, shader, script, TOML and CMake source file in `Source`, `Tests` and `Tools` starts with its own path, except vendored code, test data and the shared `CodeFormat`, `Metagen` and `Common` folders.
 
 ## Use
 
@@ -132,5 +132,5 @@ python -IB Tools\Lint\Tests\CLITests.py --timing   # from the repository root: t
 - `Src/AnonymousNamespaces.*`:
   `nested_anonymous_namespaces`, codeformat's pass on a file's stored bytes (`Exclude:` of `.codeformat` honoured).
 
-When a judgement or report line changes, bump `PROTOCOL_VERSION` in `Src/Main.cpp` together with `ENGINE_PROTOCOL` in `Tools/Lint.py`.
+When a judgement or report line changes, bump `PROTOCOL_VERSION` in `Src/LintEngine.h` together with `ENGINE_PROTOCOL` in `Tools/Lint.py`.
 An older binary then refuses the run until it is rebuilt.

@@ -237,7 +237,7 @@ How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1813-
 
 Cost: O(nodes + links) after the order exists, and no allocation beyond the output and two scratch vectors (one level per node slot, one cursor per level).
 The time of a parallel pass is bounded by the number of levels, not the number of nodes, because the levels run one after the other: a long chain has one node per level and gets no speed-up, a wide shallow graph gets as many workers as it has nodes in a level.
-Nothing outside the graph tests calls `TopologicalLevels` or `ForEachNodeByLevel` today.
+Only the graph tests and `engine_graph_level_bench` call `TopologicalLevels` or `ForEachNodeByLevel` today.
 The material compiler walks the plain topological order on one thread ([Material.md](Material.md)).
 
 ## How it works

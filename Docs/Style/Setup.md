@@ -20,7 +20,7 @@ These two files, at the repository root, are the source of truth; edit them ther
 | `UseTab: ForContinuationAndIndentation`, `IndentWidth: 4`, `TabWidth: 4` | tabs of width 4, a wrapped line continues one tab in |
 | `LineEnding: LF`, `InsertNewlineAtEOF` | LF endings, final newline (`.gitattributes` and `.editorconfig` agree) |
 | `BreakBeforeBraces: Custom` + `BraceWrapping` (incl. `AfterExternBlock`, `BeforeLambdaBody`), `InsertBraces: true` | Allman braces, always braces, `extern "C"` too |
-| `IndentExternBlock: Indent`, `NamespaceIndentation: All`, `FixNamespaceComments: false` | contents of `extern "C"` and of namespaces are indented, no closing comment |
+| `IndentExternBlock: Indent`, `NamespaceIndentation: All`, `FixNamespaceComments: true` | contents of `extern "C"` and of namespaces are indented, the closing namespace comment is fixed |
 | `AllowShortFunctionsOnASingleLine: Empty`, `SplitEmptyFunction/Record: false` | an empty body is `{}`, a non-empty body is never on one line |
 | `AlignConsecutive*: None`, `AlignArrayOfStructures: None` | fields not column-aligned |
 | `BreakConstructorInitializers: BeforeComma`, `PackConstructorInitializers: Never` | leading-comma initializers |
@@ -34,7 +34,7 @@ These two files, at the repository root, are the source of truth; edit them ther
 | `AllowShortEnumsOnASingleLine: false` | one enum value per line |
 | `IncludeBlocks: Regroup`, `IncludeCategories`, `SortIncludes` | six include groups: own header, std, other `<>`, third party `""`, same folder `""`, project `""` (`Tools/IncludeOrder.py` does the angle-to-quote part) |
 | `ReflowComments: false`, `AlignTrailingComments: Leave` | comments are never touched |
-| `IndentCaseLabels: false`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine`, `IndentRequiresClause: true` | layout details of the project style |
+| `IndentCaseLabels: true`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine`, `IndentRequiresClause: true` | layout details of the project style |
 
 ## What codeformat adds
 

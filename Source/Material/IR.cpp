@@ -11,7 +11,7 @@
 namespace
 {
 	// m_ArgumentCount is a byte per instruction.
-	constexpr u32 MAXIMUM_ARGUMENT_COUNT = 0xffu;
+	[[maybe_unused]] constexpr u32 MAXIMUM_ARGUMENT_COUNT = 0xffu; // read only by CORE_ASSERT, which release builds drop
 
 	// Fills one place per slot (places.size() == ir.m_Parameters.size()) in the places' own memory: m_ComponentCount first
 	// collects the widest read of the slot, then the slots are laid out in order.

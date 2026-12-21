@@ -1427,9 +1427,9 @@ namespace render
 			{
 				CORE_LOG_ERROR
 				(
-					"render: a model instance names primitive %u of %zu; skipped",
+					"render: a model instance names primitive %u of %u; skipped",
 					instance.m_Primitive,
-					static_cast<size_t>(primitiveSlices.m_Count)
+					static_cast<u32>(primitiveSlices.m_Count)
 				);
 
 				continue;

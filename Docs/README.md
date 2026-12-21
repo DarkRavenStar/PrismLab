@@ -2,7 +2,7 @@
 
 This page is the map of the documentation.
 Find the task you have, and follow the link; each page links on to its detail.
-Every document of the repository lives under `Docs/`; the tools and the build folders hold code and project files only.
+Every document of the repository lives under `Docs/`, except the top-level README, the README of the VS Code extension in `Tools/CodeFormat/vscode/`, and the short notes and licence files beside each vendored library in `ThirdParty/`; the tools and the build folders hold code and project files only.
 
 ## First steps
 

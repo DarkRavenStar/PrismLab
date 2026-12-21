@@ -63,6 +63,12 @@ Median of 7 samples (50% opaque, 50% blended); executable `prismlab_viewer_prepa
 | 10,000 | 629.71 us |
 | 100,000 | 8,048.78 us |
 
+Unverified: this table comes from the older bench, which printed one time per draw count (commit `f73cc243`, 2026-12-04).
+Commit `083cca85` (2026-12-12) made the bench print the lists and the batches separately, so a run of the current bench cannot refresh this column; see the lists and batches table in [Render.md](Render.md#model-viewer-draw-list-preparation).
+[Render.md](Render.md#model-viewer-draw-list-preparation) holds a separate recording of the older bench (2026-12-04): 0.98, 24.80, 609.90 and 7,962.57 us.
+The 1,000-draw rows differ by 38 % (17.95 against 24.80 us), the others by 1 to 15 %.
+This page does not record when its run was made.
+
 ### `prismlab_render_dod_parallel_bench` (100,000 instances, 24,465 visible)
 
 Best of 5 runs (ms); source Source/Render/Bench/DODParallelBench.cpp, usage `prismlab_render_dod_parallel_bench [--repeat N] [--instances N]`:
@@ -91,7 +97,7 @@ Source: Source/Jobs/Bench/JobsBench.cpp; the benchmark is built when `ENGINE_JOB
 ### `engine_jobs_frame_bench` (1,000 frames after 50 warm-up)
 
 Source: Source/Jobs/Bench/JobsFrameBench.cpp, usage `engine_jobs_frame_bench [--threads 2,4,8,...] [--frames N] [--rounds N]`.
-Unverified: this run differs slightly from the one in [Jobs.md](Jobs.md), and its "workers" are not reconciled with `--threads`, which counts the creating thread.
+Unverified: this run differs slightly from the one in [Jobs.md](Jobs.md) (2026-11-08: 3.89 and 3.94 ms at 8 workers, background-lane medians 0, 1 and 10 us against 0 to 8 us here), and its "workers" are not reconciled with `--threads`, which counts the creating thread.
 
 
 - 8 workers: **3.88 ms** median (`SUSPEND_FIBER`, 34,720 jobs/s) / **3.93 ms** (`HELP`, 34,209 jobs/s).
@@ -161,6 +167,9 @@ Source: Source/Scene/Bench/SceneBench.cpp, usage `prismlab_scene_propagation_ben
 | Flat | 1,000,000 | 1 | 4.834 | 1.611 (3.00x) | 0.296 | 0.0000 |
 | Wide (x16) | 1,000,000 | 6 | 9.044 | 1.747 (5.18x) | 2.144 | 0.0000 |
 | Narrow (x2) | 1,000,000 | 20 | 9.082 | 1.709 (5.31x) | 2.253 | 0.0000 |
+
+This is the newer recording (commit `dbf49e77`, 2026-12-05).
+[Scene.md](Scene.md) holds an older one (2026-11-08) with more columns; its serial full times agree within 2 % and its 8-worker full times are 4 to 38 % higher.
 
 ## Cache-Line Layout Audit
 

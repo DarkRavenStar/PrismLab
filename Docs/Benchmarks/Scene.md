@@ -57,6 +57,9 @@ Reading the table:
 - An idle scene costs nothing.
 
 The table entered this page with commit `807d3742`; the page does not record which build was measured.
+A later recording of the same bench source, commit `dbf49e77` (2026-12-05), is in [README.md](README.md#scene-transform-propagation) and is the newer of the two: its serial full times agree with this table within 2 %, and this table's 8-worker full times are 4 to 38 % higher (flat, 100,000 nodes: 0.080 against 0.058 ms; 14 to 18 % higher at 1,000,000 nodes, 4 % on wide at 100,000).
+This page's table is from 2026-11-08 and has not been re-measured.
+The second table below is Part 2 of the bench, a different measurement, and is not comparable with either.
 
 ## How the parent matrix is found (full recompute)
 

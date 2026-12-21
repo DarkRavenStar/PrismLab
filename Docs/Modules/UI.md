@@ -68,7 +68,7 @@ A mouse hit test could test every card, socket and link each frame.
 `BuildHitGrid` ([Canvas.cpp](../../Source/UI/Canvas.cpp#L539-L598)) prepares a `HitGrid` instead: the same 32 x 32 cells over the visible world rectangle, filled by a counting sort (count, prefix sum, place) into one flat array, so there is no allocation per cell and nothing to chase ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L60-L104)).
 Cards are filed grown by the socket hit radius and frames by their header; the link layer, filed with the link hover distance, is built when the first link test asks.
 A hit test reads the one cell under the cursor (1 to 3 ids on a normal canvas), tests those items exactly, topmost first, and returns the result.
-The grid only prunes: whatever it cannot hold (too many entries, a point outside the area) falls back to the test of every item, and the answer is the same.
+The grid only prunes: whatever it cannot hold (more than 2^30 nodes, frames or links, a point outside the area, a socket radius larger than the one the grid was built for) falls back to the test of every item, and the answer is the same.
 The grid is emptied only when a byte comparison finds that a layout it was built from changed, so hovering a still canvas builds it once ([EmptyHitGridIfChanged](../../Source/UI/Canvas.cpp#L60-L91)).
 
 ### GPU-driven drawing (native Vulkan)

@@ -126,7 +126,8 @@ int main(int argc, char** argv)
 	u32 repeat = 5;
 	u32 batch = 16;
 
-	for (int i = 1; i < argc; ++i)
+	// every option takes one value, so each pass reads a flag and its value
+	for (int i = 1; i < argc; i += 2)
 	{
 		u32* option = nullptr;
 
@@ -147,8 +148,6 @@ int main(int argc, char** argv)
 
 			return 1;
 		}
-
-		++i;
 	}
 
 	const std::string dxc = mat::FindDXC();

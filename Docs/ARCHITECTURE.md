@@ -451,7 +451,7 @@ The two scene paths ask different things of the device.
   Its full form needs the native Vulkan 1.3 backend.
   - Bindless forward pipeline: used when the device has `DEVICE_TIER_BINDLESS` and the bindless shaders are present; otherwise the slot-bound pipeline draws.
   - GPU frustum culling and two-phase Hi-Z occlusion culling: opt-in (`EnableGPUCulling`, then `CullMode::GPU` or `AUTO`).
-    The default is `CullMode::CPU`, and `AUTO` stays on the CPU below `GPU_CULL_MIN_INSTANCES`.
+    The default is `CullMode::CPU`, and `AUTO` stays on the CPU below `GPU_CULL_MIN_INSTANCES` (30,000 rows; once on the GPU path it stays there down to 24,000).
     `prismlab_render` picks with `ChooseCullMode` from the probe: `--cull auto` (its default) takes `GPU` on mobile, `AUTO` on desktop, `CPU` where the probe does not recommend the GPU path.
     The tests, `prismlab_render` and the editor (`--cull`, `auto` by default) enable it.
   - Indirect draws: `vkCmdDrawIndexedIndirectCount` with `DEVICE_TIER_INDIRECT_COUNT`, otherwise `vkCmdDrawIndexedIndirect`.
@@ -493,7 +493,7 @@ That page does not name the executable that measured them, so the method is Unve
 
 Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRGBAToSDLTexture`.
 If the SDL device cannot be adopted, the editor creates its own.
-The stress panel still reads back.
+The stress panel takes the same path: it wraps its colour target and reads back only when the devices differ or the wrap fails.
 
 The model viewer and material preview render at the panel's size ([PanelRenderSize.h](../Source/Render/PanelRenderSize.h)).
 Each side is clamped to 64-3840 px and aligned to 8 px.
@@ -537,7 +537,7 @@ The state per platform:
 
 - **Windows**: Direct3D 12 (Vulkan also tested); status: golden images pass on both.
 - **Linux**: Vulkan; status: unit tests and headless scene screenshots pass under WSL (GCC and clang); no GPU window run.
-- **Android**: Vulkan (minSdk 29, Vulkan 1.1); status: the editor draws with native Vulkan (Vulkan 1.3 devices), else through an SDL renderer; the GPU renderer tool is run by `Tools/Android.py render`.
+- **Android**: Vulkan (minSdk 29); status: the editor draws with native Vulkan (Vulkan 1.3 devices), else through an SDL renderer; the GPU renderer tool is run by `Tools/Android.py render`.
 - **OpenHarmony**: Vulkan; status: build step in `Tools/Check.py --compilers ohos`; see `Docs/PLATFORM_STATUS.md`.
 
 SDL GPU exposes a small common feature set.
@@ -574,7 +574,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 - **Frame graph render passes, transient pool, pass merging**: implemented, with planned barriers on native Vulkan (on by default) and memory aliasing under the `aliasing` tier.
 - **Instanced material batches in the model viewer**: implemented ([Rendering tiers](#rendering-tiers-frame-pacing-and-viewport-display)).
 - **Panel-sized render targets for the model viewer and material preview**: implemented.
-- **Zero-readback viewport display**: implemented for the model viewer and material preview on `--renderer gpu`; the stress panel reads back.
+- **Zero-readback viewport display**: implemented for the model viewer, the material preview and the stress panel on `--renderer gpu`; they read back only when the devices differ or the wrap fails.
 - **Bindless / multi-draw-indirect path for the model viewer**: planned.
 - **Two or more frames in flight**: deferred: `EndFrame` waits for the GPU.
 - **Compute and transfer passes, buffer resources**: partial.

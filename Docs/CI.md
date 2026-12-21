@@ -47,7 +47,7 @@ python -IB Tools/PackageRelease.py --out dist --skip-build     # pack what is al
 The archives:
 
 - `prismlab-tools-win-x64.zip`: `prismlab_lint.exe`, `codeformat.exe`, `metagen.exe`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
-- `prismlab-editor-win-x64.zip`: `prismlab_editor.exe`, `prismlab_cli.exe`, the DLLs built beside them, `fonts/`, `tours/`, compiled `shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
+- `prismlab-editor-win-x64.zip`: `prismlab_editor.exe`, `prismlab_cli.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs, when found), `fonts/`, `tours/`, compiled `shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
 - `prismlab-tools-linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
 - `SHA256SUMS.txt`: in `sha256sum -c` format.
   The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.

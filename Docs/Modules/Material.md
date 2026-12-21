@@ -181,9 +181,9 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
   `PackParameterBlock` builds the buffer from the values, and `WriteParameter` writes one slot into it. No recompile is needed.
   `PlaceParameters` and `PackParameterBlock` can fill a `core::Array` you pass in, so the memory comes from your allocator; the forms that return a `std::vector` use the heap.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
-- Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`, `OUT_OF_MEMORY`, and the one warning `TEXTURE_SLOT_CLAMPED` (an ImageTexture `slot` outside 0..3 is clamped; `Diagnostic::m_Severity` tells a warning from an error, and `CountErrorDiagnostics` counts the errors: `Lower` and `CheckFiniteConstants` fail only on those).
+- Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `OUT_OF_MEMORY`, `NON_FINITE_CONSTANT`, and the one warning `TEXTURE_SLOT_CLAMPED` (an ImageTexture `slot` outside 0..3 is clamped; `Diagnostic::m_Severity` tells a warning from an error, and `CountErrorDiagnostics` counts the errors: `Lower` and `CheckFiniteConstants` fail only on those).
 - `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHLSL`.
-  A folded value such as `0 ^ -1` is infinite, and HLSL text has no spelling for it.
+  A folded value such as `1e30 ^ 10` is infinite, and HLSL text has no spelling for it.
   The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.
 - `ValidateIR` checks the argument count of every operation and the immediate of attributes, components, builtins and slots.
 - `material::DumpIR(ir)` prints one line per instruction with its source node (term inspector, golden tests).
@@ -256,7 +256,7 @@ material::ShaderServiceDestroy(service);
 - A new `SubmitShader` for the same key and target supersedes the older one.
   Queued requests are dropped. A running DXC child process is terminated (polled every 2 ms); a running in-process compile finishes and its result is discarded.
 - Cache key: DXC binary (size and content hash), in process or child process, target, for DXIL the signing `dxil.dll` (size and content hash), profile, entry, HLSL text.
-  Without a cache folder, Linux and Android make a new private folder (`mkdtemp`, mode 0700) under the user's cache folder (the temp folder when there is none) for DXC's temporary files and remove it at destroy.
+  Without a cache folder, every platform except Windows makes a new private folder (`mkdtemp`, mode 0700) under `$XDG_CACHE_HOME/prismlab`, else `~/.cache/prismlab`, else the temp folder, for DXC's temporary files and removes it at destroy; Windows uses `%TEMP%\prismlab_shaders` and keeps it.
   The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1139-L1166)).
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`.
   The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L654-L669)).
@@ -320,7 +320,7 @@ stateDiagram-v2
     FAILED --> READY: SubmitShader, cache hit
 ```
 
-Last known good is a property of the slot: `m_Blob` is replaced only by a successful compile of the latest ticket, so a render pass can keep using it while a newer request compiles or after one failed.
+Last known good is a property of the slot: `m_Blob` is replaced only by a result of the latest ticket (a successful compile or a cache hit), so a render pass can keep using it while a newer request compiles or after one failed.
 The slot table, the memory cache and the counters sit behind one mutex, held for table lookups and small copies only.
 `QueryShaderStatus` copies three numbers under it; `QueryShader` also copies the blob and the error text, which is why a per-frame poll uses the first.
 Cost of a compile: the compile itself (22.9 to 57.7 ms for the 200-node material, [Benchmarks/Material.md](../Benchmarks/Material.md#results-all-times-in-ms)); cost of a hit: one hash of the text (linear in its size) and one lock, or one file read and one block decode.
@@ -412,7 +412,7 @@ A new form needs a case in the writer and the reader.
 | `OpenPbrSurface` | `open_pbr_surface` | `base_color`, `base_metalness`, `specular_roughness`, `specular_ior`, `emission_color` (with `emission_luminance` 1: the nodedef default is 0), `geometry_opacity`, `geometry_normal` (omitted when unlinked) |
 | `MaterialOutput` | `surfacematerial` | its `surfaceshader` input |
 
-- Links whose types differ are written with a `convert` node named `<node>__convert_<input>`.
+- Links whose types differ are written with a `convert` node named `<node>__convert_<n>`, where `n` is the index of the input.
   Examples are a float into a colour or a colour into a vec3.
   On import every `convert` is transparent.
   A colour or vector feeding a float input gets a `SeparateXyz` and a warning. PrismLab's graph does not allow this link.

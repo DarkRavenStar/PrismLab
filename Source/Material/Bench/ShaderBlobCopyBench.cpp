@@ -226,7 +226,8 @@ int main(int argc, char** argv)
 {
 	u32 repeat = DEFAULT_REPEAT;
 
-	for (int i = 1; i < argc; ++i)
+	// the only option takes one value, so each pass reads a flag and its value
+	for (int i = 1; i < argc; i += 2)
 	{
 		const bool isRepeatFlag = std::strcmp(argv[i], "--repeat") == 0;
 		const bool hasValue = i + 1 < argc;
@@ -244,8 +245,6 @@ int main(int argc, char** argv)
 
 			return 1;
 		}
-
-		++i;
 	}
 
 	std::printf("repeat %u; ns per operation (median); blob = std::vector<u8> of the given size\n", repeat);

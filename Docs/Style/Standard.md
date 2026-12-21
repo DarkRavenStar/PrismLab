@@ -12,7 +12,6 @@ The files there differ from the root ones in many options; some are listed below
 
 | Option | Root file | `Tools/Style/Standard` | Effect |
 |---|---|---|---|
-| `SeparateDefinitionBlocks` | default (`Leave`) | `Always` | one blank line between function definitions |
 | `BreakBeforeBinaryOperators` | `None` | `NonAssignment` | long conditions break before `&&` and `\|\|` |
 
 The root configuration uses a 128-column limit; `Tools/Style/Standard` uses 120 columns.
@@ -26,7 +25,7 @@ Both files share these settings:
 - pointers aligned left
 - designated-initializer blocks and matrix rows kept by their trailing commas
 
-In `Tools/Style/Standard`, `FixNamespaceComments` is on and writes `}  // namespace x` with two spaces before the comment; the root file turns it off.
+`FixNamespaceComments` is on in both files; `Tools/Style/Standard` writes `}  // namespace x` with two spaces before the comment, the root file with one.
 
 ## Layout that needs codeformat
 

@@ -468,7 +468,7 @@ The slots are atomic words so the "read first, claim second" step is defined beh
 
 When a thread's own deque and the overflow list are empty, `TryPopJob` scans the other queues:
 
-1. The start victim is `random % m_ScannedQueueCount`, from a per-thread xorshift32 state seeded from `m_StealSeed` and the thread index.
+1. The start victim is a xorshift32 number scaled into `0 .. m_ScannedQueueCount - 1` by a multiply and a shift (no divide), from a per-thread state seeded from `m_StealSeed` and the thread index.
    With a fixed order (`self + 1`, `self + 2`, ...) every idle thread would hit the same neighbour first and they would all pile onto one deque.
 2. It visits every queue once from there, skipping its own, and tries `ChaseLevSteal` on each.
    A thief takes **one** job per visit: stealing half the victim's deque (at most 8 jobs) made no measurable difference when it was measured (see "Measurements").
@@ -477,7 +477,7 @@ When a thread's own deque and the overflow list are empty, `TryPopJob` scans the
 
 The scan is O(queues) in the worst case, and each empty queue costs two relaxed loads.
 The foreign-thread queue is part of the scan, so a job submitted by a non-worker thread is stolen like any other.
-That queue is a small spin-locked ring, and thieves only try-lock it: a thief that waits is not doing work either.
+In `CHASE_LEV_DEQUE` mode that queue is a spin-locked ring of the same capacity as the others (4096 jobs by default), and thieves only try-lock it: a thief that waits is not doing work either.
 
 ### Sleeping and waking
 
@@ -517,7 +517,7 @@ A sleeper pays the wake-up latency of the operating system, which is the floor o
 1. With `SUSPEND_FIBER` it may park instead (see "Fiber wait").
 2. Otherwise it loops until `IsCounterDone`: pop and run any job from `TryPopJob`, even an unrelated one.
 3. If the counter has background jobs pending, it may run one from the background lane.
-4. With nothing to run it spins `WAIT_SPINS_BEFORE_YIELD` (64) CPU pauses, then yields the thread on every further turn.
+4. With nothing to run it spins a CPU pause on each of the first 63 turns (`WAIT_SPINS_BEFORE_YIELD` is 64), then yields the thread on every turn from the 64th.
    It never sleeps: the awaited job may finish within a microsecond, and a sleep-and-wake round trip costs microseconds (see the wake-up numbers below).
    The cost is that a long wait with nothing to run keeps a core busy (see "Known limits").
    With the statistics on, the time spent here shows as "wait (idle)".

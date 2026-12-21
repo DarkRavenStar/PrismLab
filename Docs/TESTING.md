@@ -49,7 +49,7 @@ With `msvc` selected (not with `--fast`) a second row, `msvc-rel`, configures an
 Then, once per run:
 
 1. `format`: `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over the folders listed under `[format]` in [lint_rules.toml](../Tools/lint_rules.toml).
-   These are `Source`, `Tests`, `Tools/Metagen`, `Tools/Common`, the formatter's own sources, tests and benchmark, `Tools/Lint` and `Docs/Style`.
+   These are `Source`, `Tests`, `Tools/Metagen`, `Tools/Common`, the formatter's own sources, tests and benchmark, the sources and tests of `Tools/Lint`, and `Docs/Style`.
    Differences are a FAIL by default and a WARN with `--no-enforce-format`.
    A format check that cannot run is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL.
 2. `lint`:
@@ -122,7 +122,7 @@ The cells mean:
 - `MISSING`: the preset's toolchain is not installed ([BUILDING.md](BUILDING.md#1-prerequisites)).
   It counts as a failure unless named in `--allow-missing`.
 - `SKIP`: not run, with the reason printed.
-- `WARN`: only for `format`: files differ from the formatter's output.
+- `WARN`: for `format` (files differ from the formatter's output) and for `tidy` (findings).
 - `n/a`:
   the step does not apply, for example tests of a cross build or a manifest on Linux or zig.
 
@@ -142,8 +142,8 @@ ctest --preset msvc -N                        # list the tests without running t
 ctest --preset msvc -R prismlab_render_ --output-on-failure -V
 ```
 
-Every engine module has a test program (`engine_<module>_tests`); PrismLab's own are under `Source/*/Tests` and `Tests/`.
-Three lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration` and `prismlab_check_reflected_types`.
+Most engine modules have a test program, named `engine_<module>_tests` (for example `engine_core_tests`); PrismLab's own are under `Source/*/Tests` and `Tests/`.
+Eight lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration`, `prismlab_check_reflected_types`, `prismlab_check_lint_caps`, `prismlab_check_notices`, `prismlab_check_test_trailer`, `prismlab_check_include_caps` and `prismlab_check_natvis_coverage`.
 
 A test program can run on its own, which is the fastest way to step through one test.
 Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Source/Test](Modules/Test.md)): `-tc=<name>` runs one test case and `-ltc` lists them.

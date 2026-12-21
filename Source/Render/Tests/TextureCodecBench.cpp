@@ -310,7 +310,7 @@ namespace
 			}
 			else if (std::strcmp(argument, "--quality") == 0 && hasValue)
 			{
-				++index;
+				index += 1; // the value; clang rejects ++ here, the loop header already steps
 
 				if (!ParseQuality(arguments[index], options.m_Quality))
 				{
@@ -319,7 +319,7 @@ namespace
 			}
 			else if (std::strcmp(argument, "--repeats") == 0 && hasValue)
 			{
-				++index;
+				index += 1; // the value; clang rejects ++ here, the loop header already steps
 
 				if (!ParseBoundedCount(arguments[index], MINIMUM_REPEAT_COUNT, MAXIMUM_REPEAT_COUNT, options.m_RepeatCount))
 				{

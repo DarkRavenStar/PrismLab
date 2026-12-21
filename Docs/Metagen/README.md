@@ -85,7 +85,7 @@ The rules:
   Their arguments are free-form `key = value` items (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`) with no type check.
 - **Per layer:**
   tag the struct and its members; nothing else is needed per type.
-  The editor reads `Label`, `Min`, `Max`, `Step` and `Widget`; the serialiser honours `Skip`, `Transient` and `Serialize`.
+  The command line reads `min`, `max`, `tooltip` and `flags`; the editor's inspector reads `min`, `max`, `step` and `tooltip`; the serialisers and the inspector skip `Transient` members, and metagen drops `Skip` members. The other designators are stored for consumers; nothing reads them yet.
 - **Editor help:**
   `codeformat --server` provides formatting and designated-initializer helpers for editors alongside `clangd`.
 
@@ -113,7 +113,7 @@ The layout rules:
 
 What metagen produces:
 
-- The HLSL text is stored as the type attribute `HlslSource` (`reflect::FindAttribute(type, "HlslSource")`).
+- The HLSL text is stored as the type attribute `HlslSource` (`reflect::FindAttribute(type.m_Attributes, type.m_AttributeCount, "HlslSource")`).
   A consumer writes it into the shader build; nothing is per type.
 - The generated file `static_assert`s every member offset and the total size (a multiple of 16) against that layout.
   A C++ struct that does not match fails to compile: add explicit padding members.
@@ -132,7 +132,7 @@ metagen --out-dir <dir> [options] <inputs...> [@response-file]
 | Option | Meaning |
 |---|---|
 | `--out-dir <dir>` | Folder for the generated files (required). |
-| `--target <name>` | Generated function `MetaRegister_<name>` (default: `metagen`). |
+| `--target <name>` | Generated function `MetaRegister_<name>` (default: `Metagen`). |
 | `--include-root <dir>` | Include inputs under `<dir>` by their relative path (default: absolute paths). |
 | `--depfile <file>` | Makefile-style depfile for `<stamp>`. |
 | `--stamp <file>` | Touched after every successful run (the CMake `OUTPUT`). |
@@ -152,7 +152,7 @@ Parse errors are `path:line:col: error: message` (clickable in VS Code).
 
 ## Build, test and benchmark by hand
 
-There are no VS Code tasks for metagen yet.
+The VS Code task `prismlab: build tools (metagen, lint, codeformat)` builds the tool into `Tools/bin`; the tests and the benchmark have no task.
 Run these from a PowerShell terminal, in the `Tools/Metagen` folder of the repository:
 
 ```powershell

@@ -65,7 +65,7 @@ namespace ui
 	// the grid exists.
 	//
 	// A grid is a pruning step and never the answer: it is only ever asked for a superset of the items a test can hit. Whatever it
-	// cannot hold (more than HIT_GRID_MAX_ENTRIES cell entries, an index past HIT_ID_INDEX_MASK, a point outside the area) is left
+	// cannot hold (more than UINT32_MAX cell entries, an index past HIT_ID_INDEX_MASK, a point outside the area) is left
 	// to the caller's brute-force test, so a hit test gives the same result with or without it.
 	//
 	// Two layers share the retained entry vector: cards (node and frame ids, built together) and links (built when the first link

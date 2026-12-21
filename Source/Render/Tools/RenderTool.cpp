@@ -828,7 +828,7 @@ namespace
 
 			if (value != nullptr && ParseValueOption(options, arg, value))
 			{
-				++i;
+				i += 1; // the value; clang rejects ++ here, the loop header already steps
 			}
 			else
 			{

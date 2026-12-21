@@ -63,15 +63,15 @@ A non-zero key merges consecutive edits with the same key into one step, which i
 
 ### The tables
 
-- [`UndoStep`](../../Source/Undo/UndoHistory.h#L156): label, parent, first child, next sibling, redo child, depth, the range of its changes, its time and an id that pruning keeps.
+- [`UndoStep`](../../Source/Undo/UndoHistory.h#L160): label, parent, first child, next sibling, redo child, depth, the range of its changes, its time and an id that pruning keeps.
   A step's index is the order it was made in, so the History panel is a plain loop.
-- [`UndoChange`](../../Source/Undo/UndoHistory.h#L176): the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
-- [`UndoHistory`](../../Source/Undo/UndoHistory.h#L206): the three vectors plus `m_Current`, `m_Saved` and the open step.
+- [`UndoChange`](../../Source/Undo/UndoHistory.h#L180): the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
+- [`UndoHistory`](../../Source/Undo/UndoHistory.h#L210): the three vectors plus `m_Current`, `m_Saved` and the open step.
   Nothing is removed until `ClearHistory`, or `PruneHistory` once the history is past `m_StepLimit` or `m_ByteLimit`: it drops the oldest states and the branches made from them, and the next-oldest state becomes the root.
   The newest edit keeps its undo while the current state and its redo side fit under the limits below the state before it, and always while it is the newest step: then the oldest branches beside the current one go instead.
-- [`ChangeDomain`](../../Source/Undo/UndoHistory.h#L119): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release`.
+- [`ChangeDomain`](../../Source/Undo/UndoHistory.h#L123): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release` and `m_Validate`.
   A null `m_Apply` means "patch these bytes into the resolved target", which is enough for plain structs and reflected objects.
-- [`DomainBinding`](../../Source/Undo/UndoHistory.h#L132): a domain and the pointer to its data for one call; for a domain without `m_Apply`, the object's size and type too.
+- [`DomainBinding`](../../Source/Undo/UndoHistory.h#L137): a domain and the pointer to its data for one call; for a domain without `m_Apply`, the object's size and type too.
 
 The tree can be saved beside its document and loaded again ([UndoFile.h](../../Source/Undo/UndoFile.h)): pointers become names and ids, and a hash of the document keeps a stale history from patching the wrong data.
 
@@ -91,10 +91,10 @@ Rows read in the debugger without help, since labels and paths are character arr
 
 ### How the graph uses it
 
-[`graph::Graph`](../../Source/Graph/Graph.h#L114) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1521).
-Its operations are [`GraphOp`](../../Source/Graph/Graph.h#L97): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Source/Graph/GraphTypes.h) as its bytes.
-[`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L702) is the domain's `m_Apply`.
-Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L466), so the node comes back with the same index and generation, and the later steps that name it still work.
+[`graph::Graph`](../../Source/Graph/Graph.h#L117) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1521).
+Its operations are [`GraphOp`](../../Source/Graph/Graph.h#L99): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Source/Graph/GraphTypes.h) as its bytes.
+[`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L705) is the domain's `m_Apply`.
+Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L469), so the node comes back with the same index and generation, and the later steps that name it still work.
 `m_Release` frees the retired rows when the history is cleared.
 Several edits can be one step: `BeginCommandGroup`, `EndCommandGroup`, or `CancelCommandGroup` to abandon a half-failed multi-part edit without leaving a step.
 Cancelling can be refused, for example when the group also holds changes of a domain that is not bound there: the group is then closed with its changes kept as a normal step, and the call returns an error.

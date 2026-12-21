@@ -22,7 +22,7 @@ if (compress::Decompress(packed.data(), packed.size(), { .m_Jobs = &jobSystem },
 - **Memory through the passed allocator.**
   Every zstd context is created with `ZSTD_createCCtx_advanced` / `ZSTD_createDCtx_advanced` and a `ZSTD_customMem` that calls `core::CallbackMalloc` / `core::CallbackFree` on `CompressOptions::m_Allocator`. With a job system the allocator must be thread-safe (the default `core::HeapAllocator()` is). A test counts the allocations through an `AllocationTracker` and checks that none is left.
 - **Explicit errors.**
-  `compress::Status` (`OK`, `OUT_OF_MEMORY`, `INPUT_TOO_LARGE`, `NOT_A_FRAME`, `CORRUPT`, `OUTPUT_TOO_LARGE`). The decoder checks the header against the data (block count without overflow, sizes, total length) and the plain size against `CompressOptions::m_MaximumOutputBytes` (1 GiB by default) before it allocates anything. The `core::Array<u8>` form of `Decompress` allocates through the array's allocator and reports `OUT_OF_MEMORY`; the `std::vector<u8>` form keeps the vector's own allocation, which throws when memory runs out.
+  `compress::Status` (`OK`, `OUT_OF_MEMORY`, `NOT_A_FRAME`, `CORRUPT`, `OUTPUT_TOO_LARGE`, `INPUT_TOO_LARGE`). The decoder checks the header against the data (block count without overflow, sizes, total length) and the plain size against `CompressOptions::m_MaximumOutputBytes` (1 GiB by default) before it allocates anything. The `core::Array<u8>` form of `Decompress` allocates through the array's allocator and reports `OUT_OF_MEMORY`; the `std::vector<u8>` form keeps the vector's own allocation, which throws `std::bad_alloc` when memory runs out (nothing catches it, so the program ends).
 
 ## Frame layout
 
@@ -100,7 +100,7 @@ flowchart TD
 
 `material::ShaderService` writes its on-disk shader cache as one frame per blob: the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L692-L700)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1212-L1221)).
 A file that is not a valid frame (an old uncompressed entry, a damaged file) counts as a cache miss and is rebuilt.
-Shader blobs are far smaller than one block, so the cache itself does not use the job system.
+The shader cache passes default options (no `m_Jobs`), so it compresses and decompresses its blocks one after the other; a typical blob is smaller than one 256 KiB block, so little would be gained.
 Large assets do: pass `m_Jobs`.
 
 This module is plain byte compression.
@@ -109,7 +109,7 @@ zstd is also linked for the KTX2 reader of libktx, which calls it directly and n
 
 ## zstd copy
 
-The folders `common/`, `compress/`, `decompress/` and `zstd.h`, `zstd_errors.h` of zstd 1.5.7 (commit f8745da), unchanged.
+The folders `common/`, `compress/`, `decompress/` and `zstd.h`, `zstd_errors.h` of zstd 1.5.7, taken from the release as it is; only the build settings differ ([CMakeLists.txt](../../Source/Compression/CMakeLists.txt)).
 The x86-64 assembly Huffman decoder, `huf_decompress_amd64.S`, is not included, and `ZSTD_DISABLE_ASM` is set.
 So every compiler builds the same C: MSVC, GCC, clang, zig and Android.
 `pool.c` and `threading.c` are in the folder but compile to stubs without `ZSTD_MULTITHREAD`; `zstdmt_compress.c` is compiled too, but its context cannot be created.

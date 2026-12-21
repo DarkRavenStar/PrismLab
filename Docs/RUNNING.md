@@ -153,7 +153,7 @@ A window that is asked for a scene it cannot build falls back to `material` and 
 ## Headless runs and screenshots
 
 The editor runs without a display when it only has to render.
-`--smoke`, `--selftest` and `--screenshot` use SDL's dummy video driver and a hidden window.
+`--smoke`, `--selftest`, `--screenshot` and `--tour-frames` run headless in a hidden window; they use SDL's dummy video driver unless `--renderer` is given.
 
 ```powershell
 build/msvc/bin/Debug/prismlab_editor.exe --smoke                                            # prints "smoke ok: 3 frames (0 not drawn), driver dummy, scene pbr, crash folder ..., workers started N of N"
@@ -192,7 +192,7 @@ build/msvc/bin/Release/prismlab_editor.exe --scene pbr --reset-layout --renderer
 The flags are generated from the reflected struct `editor::AppOptions` ([Source/Editor/AppOptions.h](../Source/Editor/AppOptions.h)).
 Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones, a short alias (`--screenshot out.png`); the aliases are listed in [Source/Editor/EditorArguments.cpp](../Source/Editor/EditorArguments.cpp).
 An unknown flag is an error.
-A packaged app also reads extra arguments from an `arguments.txt` next to it.
+The OpenHarmony app also reads extra arguments from an `arguments.txt` in its raw files, one per line; no other build reads one.
 `--size` and `--fullscreen` cannot be combined, and `--selftest-frames` needs `--selftest` and no other scripted mode.
 
 | Alias | Long form | Meaning |
@@ -235,7 +235,7 @@ When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `g
 `--cull` sets the culling of the editor's renderers (the stress picture and the material preview):
 
 - `auto` (the default): the device's GPU culling probe decides, as in `prismlab_render --cull auto`.
-  On desktop the GPU culls from 30,000 instance rows and the CPU only below 24,000.
+  On desktop the GPU culls from 30,000 instance rows; a renderer that already culls on the GPU keeps it down to 24,000 rows.
   On Android, iOS and OpenHarmony the GPU culls at any size; that choice rests on one Pixel 6 Pro (Mali) measurement at 10,000 instances and is **Unverified** on other GPUs and smaller scenes, so the one-instance material preview keeps the 30,000 crossover there.
 - `cpu` or `gpu`: force a path.
 
@@ -300,7 +300,7 @@ Notes on the stress scene:
 - `--cull` defaults to `auto`, the recommendation of the GPU culling probe.
 - `--frame-graph` prints the frame graph plan.
 - `--bench` without `--screenshot` is the CPU benchmark and opens no GPU device.
-  It refuses the options of the GPU path (`--backend`, `--cull`, `--occlusion`, `--packed-instances`, `--frame-graph`, `--particles`, `--models`, `--supersample`, `--frame-slots`, `--disable-tier`) with exit code 2.
+  It refuses the options of the GPU path (`--backend`, `--cull`, `--occlusion`, `--packed-instances`, `--frame-graph`, `--particles`, `--models`, `--supersample`, `--frame-slots`, `--disable-tier`, `--msaa`) with exit code 2.
 
 An unknown option, or an option without its value, is a usage error: `prismlab_render` prints it and exits with code 2.
 Exit code 77 means skipped: no suitable GPU, or no compiled shaders.

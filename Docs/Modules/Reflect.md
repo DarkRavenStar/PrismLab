@@ -167,7 +167,7 @@ flowchart TD
 ```
 
 Write: the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L227)).
-A struct is "packed" when its memory is exactly its stored form: no transient field, no vector, no padding between fields, and every member stored as it is in memory.
+A struct is "packed" when its memory is exactly its stored form: no transient field, no vector, no padding between or after the fields, and every member stored as it is in memory.
 An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L451)).
 Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L33)).
 The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
@@ -183,7 +183,7 @@ No binary-against-JSON measurement is recorded in the docs yet; `engine_reflect_
 | Float to integer | converted when whole and in range, else `VALUE_OUT_OF_RANGE` |
 | Fixed array length changed | extra elements dropped, missing ones keep their value |
 | Fixed array and vector swapped | converted |
-| Enum renumbered | matched by value name; an unnamed number is kept when it fits the enum, else `VALUE_OUT_OF_RANGE` |
+| Enum renumbered | matched by value name; an unnamed number is kept when it fits the enum's integer type, else `VALUE_OUT_OF_RANGE` |
 | Enum value's name removed | `UNKNOWN_ENUM_VALUE` |
 | Any other change of kind (string to number, value to list) | `TYPE_MISMATCH` |
 
@@ -238,7 +238,7 @@ the material node catalogue all read them, and no hand-written fallback exists f
 So a configure that has no metagen to run stops with an error that says how to get one
 ([Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake)).
 
-The one hard case is a cross build to another operating system (the `android-*` and `ohos-arm64` presets).
+The one hard case is a cross build to another operating system (the `android-*` and `ohos-*` presets).
 metagen runs during the build, on the machine that builds; a metagen compiled by the Android compiler is an Android program and cannot run there.
 The cross build therefore needs a second, small build first: metagen compiled for the build host.
 
@@ -256,8 +256,8 @@ The cross build therefore needs a second, small build first: metagen compiled fo
 - `Tools/Check.py`, `Tools/Toolchains.py run <cross preset> -- ...` and `Tools/Android.py` call it before they configure.
   The cross presets read the result from the environment variable `PRISMLAB_HOST_METAGEN` into the cache variable `METAGEN_EXECUTABLE`; `Android.py` passes `-DMETAGEN_EXECUTABLE=...` to Gradle's CMake run.
 - By hand: `cmake --preset android-arm64 -DMETAGEN_EXECUTABLE=<the printed path>`.
-- Without it the configure stops with `cross-compiling to Android needs metagen built for this host ...`; a `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
-- `Tools/Check.py` proves the generated code reached the cross build: its smoke step for `android-*` and `ohos-arm64` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_material_nodes`).
+- Without it, and without a current `Tools/bin/metagen` (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`; a `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
+- `Tools/Check.py` proves the generated code reached the cross build: its smoke step for `android-*` and `ohos-*` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_material_nodes`).
 
 This is the way LLVM cross-compiles: its code generator `llvm-tblgen` also has to run during the build.
 The CMake reference ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)) describes `LLVM_TABLEGEN` as the full path to a native TableGen executable, "intended for cross-compiling", and `LLVM_NATIVE_TOOL_DIR` as a folder of executables for the build host; when either is set, LLVM builds no native version of those tools itself.
@@ -288,7 +288,7 @@ Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABL
    metagen runs and nothing is recompiled.
    Build again and you get `ninja: no work to do`.
 4. Run `engine_reflect_tests_table --test-case="binary:*"`: all pass, including the case that changes every bit of a file in turn.
-5. Configure a cross build without the host tool: `cmake --preset android-arm64` in a shell where `PRISMLAB_HOST_METAGEN` is not set.
+5. Configure a cross build without the host tool: `cmake --preset android-arm64` in a shell where `PRISMLAB_HOST_METAGEN` is not set and `Tools/bin/metagen` is missing or older than its sources.
    It stops with `cross-compiling to Android needs metagen built for this host`.
    `python -I Tools/Toolchains.py run android-arm64 -- cmake --preset android-arm64` builds the host metagen first and configures.
 6. Write `int* m_P;` into a tagged struct: the build stops with `ReflectTestTypes.h:<line>:<col>: error: pointer and reference members cannot be reflected ...`.

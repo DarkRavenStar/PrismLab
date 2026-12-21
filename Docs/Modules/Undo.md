@@ -101,7 +101,7 @@ Costs:
 - Memory is what is recorded: one step row per edit, one change row per changed field, and the old and new bytes of each.
   For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L115)); `HistoryBytes` reports the total of the rows and the arena.
   An edit takes the memory of the field, not of the document.
-  The defaults cap a history at 1000 steps and 256 MiB (see "Limits").
+  Every history caps at 256 MiB by default; the editor's histories also cap at 1000 steps (the library's own step limit is none, see "Limits").
 - No timing of undo, redo or recording is recorded in [Docs/Benchmarks](../Benchmarks/README.md); the test file has a memory-per-edit test but no benchmark target.
 
 Why this design:

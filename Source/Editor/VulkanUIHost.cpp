@@ -39,7 +39,8 @@ namespace
 		return static_cast<u64>(reinterpret_cast<std::uintptr_t>(handle));
 	}
 
-	u64 DescriptorHandleToTextureID(u64 handle)
+	// Used where a descriptor set handle is a plain integer (32-bit targets); unused where it is a pointer.
+	[[maybe_unused]] u64 DescriptorHandleToTextureID(u64 handle)
 	{
 		return handle;
 	}

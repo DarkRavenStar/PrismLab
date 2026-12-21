@@ -55,7 +55,7 @@ When disabled the condition is not evaluated.
 ```cpp
 CORE_LOG_INFO("loaded %u nodes from %s", count, path);   // TRACE DEBUG INFO WARNING ERROR
 core::SetMinimumLogLevel(core::LogLevel::DEBUG);                  // default INFO
-core::SetLogSink(MySink, &userData);                      // MySink(user, level, message); nullptr = stderr
+core::SetLogSink(MySink, &userData);                      // MySink(user, level, message); nullptr = the default sink (stderr; logcat on Android; stderr and hilog on HarmonyOS)
 core::LogContext mine{ .m_MinimumLevel = core::LogLevel::TRACE, .m_Sink = MySink, .m_SinkUserData = &userData };
 core::LogTo(mine, core::LogLevel::INFO, "own log %d", 1);  // a log with its own level and sink; the macros use core::DefaultLogContext()
 ```
@@ -433,7 +433,7 @@ core::DestroyStringPool(pool);
 The next `InternString` invalidates pointers from `GetString`.
 Keep ids instead.
 Text may contain NUL characters; `GetStringView` returns all of it.
-`InternString` returns id 0 for text of 4 GiB or more and when memory runs out; the pool stays valid.
+`InternString` returns id 0 for text longer than 4,294,967,289 bytes (4 GiB minus 7) and when memory runs out; the pool stays valid.
 
 ## Hash.h
 

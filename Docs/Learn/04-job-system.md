@@ -65,23 +65,23 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 ### The records
 
-- [`Job`](../../Source/Jobs/JobSystem.h#L273): the 64-byte row, with a `static_assert` on its size.
-  The comment above [`JOB_SIZE_BYTES`](../../Source/Jobs/JobSystem.h#L47) says why it is a fixed record.
-- [`Counter`](../../Source/Jobs/JobSystem.h#L62): a pending count, a background count and a waiter pointer, 16 bytes.
-- [`JobSystemDesc`](../../Source/Jobs/JobSystem.h#L226): the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
+- [`Job`](../../Source/Jobs/JobSystem.h#L268): the 64-byte row, with a `static_assert` on its size.
+  The comment above [`JOB_SIZE_BYTES`](../../Source/Jobs/JobSystem.h#L48) says why it is a fixed record.
+- [`Counter`](../../Source/Jobs/JobSystem.h#L63): a pending count, a background count and a waiter pointer, 16 bytes.
+- [`JobSystemDesc`](../../Source/Jobs/JobSystem.h#L228): the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
 ### The calls
 
-- [`JobSystem`](../../Source/Jobs/JobSystem.h#L327) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L474) erases a lambda into a `Job`.
+- [`JobSystem`](../../Source/Jobs/JobSystem.h#L335) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L474) erases a lambda into a `Job`.
 - [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L487) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1318).
 - [`Wait`](../../Source/Jobs/JobSystem.h#L531) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L1989).
 - [`ParallelFor`](../../Source/Jobs/JobSystem.h#L566) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L2915).
-- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L651) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L648) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 
-The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L406), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L437), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L489)).
+The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L409), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L440), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L492)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
 [`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L1834) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.

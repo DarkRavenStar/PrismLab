@@ -149,15 +149,15 @@ The executor runs a readback pass's callback at its place in the plan and lists 
 `QueueFrameGraphReadbacks(device, result, pixels)` between `ExecuteFrameGraph` and `EndFrame` copies them all: `pixels[i]` holds the texture of readback `i` (a device-level `QueueTextureReadback` does the same for any texture).
 A caller that reads one texture may still pass `m_ReadbackTexture` (the last) to `EndFrame`.
 A compute or transfer pass is never merged.
-The executor opens no render pass for it (`BeginRenderPass` is called only for render passes, FrameGraphExecutor.cpp:678).
+The executor opens no render pass for it (`BeginRenderPass` is called only for render passes, [FrameGraphExecutor.cpp](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L703)).
 A compute callback records its own compute passes (`BeginComputePass`), and the `Uploads` transfer pass runs `FlushUploads`.
 `ResolveGraphTexture` / `ResolveGraphBuffer` ([FrameGraph/FrameGraphExecutor.h](../../Source/Render/FrameGraph/FrameGraphExecutor.h)) turn a graph handle into the GPU object inside a callback.
 A pass that writes an imported buffer is never culled, because the data outlives the frame.
 Buffers are imported only, and there is no transient buffer pool yet.
 `R32F` is a texture format for compute-written storage textures, used by the Hi-Z levels.
-Not in the graph yet are the material surface-dump pass and the GPU particle system's own buffers.
+Not in the graph yet is the material surface-dump pass.
 The golden test records the surface dump on its own.
-The particle simulation pass is declared, with no buffer edges.
+The particle simulation pass writes the particle, live-index, counter and draw-argument buffers (imported), and the forward pass reads them; the quad indices are not listed.
 The frame order on the GPU path with occlusion is in the overview above.
 
 ### Lifetimes, pool slots and aliasing
@@ -197,7 +197,7 @@ flowchart LR
 ```
 
 Cost: `AssignPoolSlots` is one pass over the transients with list lookups, so it grows with the number of declarations.
-`PlanAliasing` compares each slot with the slots placed before it, and each candidate offset against the overlapping ones, so it is polynomial in the number of pool slots (not in instances or pixels); the scratch arrays are kept beside the plan so a warm frame allocates nothing.
+`PlanAliasing` compares each slot with the slots placed before it, and finds each offset with one sort and one sweep over the overlapping ones, so it is polynomial in the number of pool slots (not in instances or pixels); the scratch arrays are kept beside the plan so a warm frame allocates nothing.
 Why this and not one texture per use: without it a depth buffer and a Hi-Z level that are never alive together would still each hold memory for the whole frame.
 No measurement of the bytes saved is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md); `FrameGraphAliasingPlan` holds both numbers, so a run can print them.
 
@@ -367,7 +367,7 @@ It is a capability tier, and the CPU path is the default:
 
 ```cpp
 render::EnableGPUCulling(renderer, shaderDir);               // creates the compute pipelines; false = not available
-renderer.m_CullMode = render::CullMode::AUTO;                // CPU (default), GPU, or AUTO: GPU from 30000 instances, only when the probe recommends it
+renderer.m_CullMode = render::CullMode::AUTO;                // CPU (default), GPU, or AUTO: GPU from 30000 instances (it stays on the GPU down to 24000), when `EnableGPUCulling` succeeded
 const render::GPUCullingProbe probe = render::ProbeGPUCulling(device, shaderDir);   // supported / recommended / reason
 ```
 
@@ -517,7 +517,7 @@ With no `--backend` and `CreateDevice(device, {})`, native Vulkan is used when t
 - synchronization2
 - timeline semaphores
 - maintenance4
-- multi-draw indirect with a first instance
+- indirect draws with a first instance (`drawIndirectFirstInstance`)
 
 Otherwise SDL GPU is used, and `--caps` prints why.
 SDL stays in charge of the window, input and the Vulkan loader on every platform.
@@ -559,7 +559,7 @@ The shader samples texture `i` with sampler `i`.
 The index goes back only after the frame's wait (see "Resource caps and lifetimes").
 
 How a draw uses it: the heap is bound once per pipeline.
-The per-draw information is at most 128 bytes of push constants (`PUSH_CONSTANT_BYTES`, [Device.h](../../Source/Render/Device.h#L83)): the heap indices of the instance, material and frame tables, or with the `buffer-address` tier their 64-bit addresses, plus the material count and the environment's heap indices (`BindlessPushConstants`).
+The per-draw information is at most 128 bytes of push constants (`PUSH_CONSTANT_BYTES`, [Device.h](../../Source/Render/Device.h#L83)): the heap indices of the instance, material and frame tables, or with the `buffer-address` tier their 64-bit addresses, plus the material count, the environment's heap indices and the frame's view-projection matrix (`BindlessPushConstants`, 112 bytes).
 The vertex shader reads the instance row it is given and loads its transform and material id from the instance table; the pixel shader loads the material, whose texture indices select entries of the heap, with `NonUniformResourceIndex` because neighbouring pixels may use different materials.
 
 ```mermaid
@@ -573,7 +573,7 @@ flowchart LR
 ```
 
 Cost and why: a draw binds no descriptor set and writes none, so recording is a push-constant write plus the draw, and a GPU-driven indirect draw can use any material's textures with one pipeline.
-The price is a fixed capacity: a texture created while the heap is full is logged once and gets no index (`m_TexturesWithoutBindlessIndex`), and the feature set needed is descriptor indexing with runtime arrays, partially bound and update-after-bind (the probe of the tier).
+The price is a fixed capacity: a texture created while the heap is full is logged once and gets no index (`m_TexturesWithoutBindlessIndex`), and the feature set needed is descriptor indexing with runtime arrays, partially bound, non-uniform sampled-image indexing and update-after-bind, 64-bit integers, 128 bytes of push constants, and descriptor limits that hold 4096 images, 4096 samplers and 4096 buffers (the probe of the tier).
 Without the tier the backend uses the cached per-stage sets below, and SDL GPU has no bindless tables at all.
 
 #### Descriptor sets and uniform data (native Vulkan)
@@ -588,7 +588,7 @@ A uniform push is a copy into the frame-data ring of the frame's slot plus a dyn
 When a frame's pushes do not fit, the ring grows ([FrameDataRing.h](../../Source/Render/FrameDataRing.h): doubled up to `MAX_FRAME_DATA_RING_BYTES`) and stays that large: the uniform slots keep their offsets and data, the sets over the ring are written anew, and the old ring goes after the frame's wait.
 Only the ring of the frame's slot is replaced.
 If it cannot grow, it is replaced by a fresh ring of the same size with every stage's uniform slot data packed at its start.
-A frame does that at most `MAX_FRAME_DATA_ROLLOVERS` times, because each replaced ring is held until the frame's wait.
+Between two waits it does that at most `MAX_FRAME_DATA_ROLLOVERS` times; a pass that begins after a rollover submits the recorded work and waits, which frees the replaced rings and restarts the count.
 Only when that fails too is the push logged, the draws and dispatches that would read the slot skipped, and `EndFrame` false.
 Compute storage textures rest in the `GENERAL` layout on native Vulkan.
 These are the textures with `TextureDesc::m_IsComputeWritable`, such as the Hi-Z levels.
@@ -622,12 +622,12 @@ Each has a fallback.
 
 - `bindless`.
   - Probe:
-    descriptor indexing (runtime arrays, partially bound, update-after-bind).
+    descriptor indexing (runtime arrays, partially bound, non-uniform sampled-image indexing, update-after-bind), 64-bit integers, 128 bytes of push constants and the descriptor limits above.
   - With the tier:
     one global descriptor heap of sampled images, samplers and storage buffers; every texture and storage buffer gets its heap index once at creation; the stress scene's forward pass binds no per-draw sets and names its tables in push constants ([Shaders/ForwardBindless.hlsl](../../Source/Render/Shaders/ForwardBindless.hlsl)).
   - Fallback: per-stage descriptor sets (cached).
 - `buffer-address`.
-  - Probe: buffer device address + 64-bit integers in shaders.
+  - Probe: buffer device address + 64-bit integers in shaders, and the bindless tier.
   - With the tier:
     the bindless forward pass reads the instance, material and frame tables through GPU addresses.
   - Fallback: heap indices.
@@ -685,13 +685,13 @@ At device creation the log names the layer and its version; `IsValidationActive(
 
 ## Shaders
 
-[Tools/CompileShaders.py](../../Tools/CompileShaders.py) compiles every `Shaders/*.hlsl` with DXC into `.dxil` and `.spv` (Vulkan 1.1 target; the `vulkan1.3` entries, in `ForwardBindless.hlsl` and `Particles.hlsl`, are SPIR-V only) beside the executable.
+[Tools/CompileShaders.py](../../Tools/CompileShaders.py) compiles every `Shaders/*.hlsl` with DXC into `.dxil` and `.spv` (Vulkan 1.1 target; the entries marked `vulkan1.3` (the bindless, buffer-address, wave-operation, particle, canvas, pre-rotation and MSDF text shaders) are SPIR-V only) beside the executable.
 Unless `--dxc` or `PRISMLAB_DXC` names one, it looks for DXC in the Vulkan SDK first, because only that build emits SPIR-V.
 It signs DXIL with `dxil.dll` from the Windows SDK.
 When DXC is missing the build passes `--allow-missing`, so it prints SKIP and exits 0 (unless `PRISMLAB_REQUIRE_DXC` is ON); a machine without the SDK still builds and the GPU tests report SKIP.
 With `PRISMLAB_REQUIRE_DXC` the device limit and frame prepare programs also fail a section that finds no shader blob; without it they exit with the skip code.
 Entry points are declared in the HLSL header as `// shader: VSMain vs`.
-GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGPU`, `MaterialGPU`, `CullRecordGPU`, `MeshRecordGPU` in [RenderTables.h](../../Source/Render/RenderTables.h), `DrawIndexedArguments` in [Device.h](../../Source/Render/Device.h)) are written by metagen to `GpuStructs.generated.hlsli` in the build folder, and `Forward.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `CompileShaders.py --include-dir`).
+GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGPU`, `InstancePackedGPU`, `MaterialGPU`, `CullRecordGPU`, `MeshRecordGPU` in [RenderTables.h](../../Source/Render/RenderTables.h), `DrawIndexedArguments` in [Device.h](../../Source/Render/Device.h)) are written by metagen to `GpuStructs.generated.hlsli` in the build folder, and `Forward.hlsl`, `ForwardPacked.hlsl`, `ForwardEnvironment.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `CompileShaders.py --include-dir`).
 Shader members keep the C++ names (`instance.m_Row0`).
 One reader, [ShaderBlobs.h](../../Source/Render/ShaderBlobs.h) (`ReadShaderBlob`, `ReadShaderBlobForBackend`), loads every compiled blob for the renderer, culler, particles, model viewer and text.
 Each of them reads only the format the device's backend takes (`UsesSPIRVShaders`); the forward renderer passes that to `LoadShaderBlobs`.
@@ -706,7 +706,7 @@ The device does not compile them at startup.
 
 - Android: in `Assets/shaders/` of the APK.
   When `--shaders` is omitted, `Tools/Android.py build` runs the native build, then `Tools/CompileShaders.py --spirv-only`.
-  Without DXC it warns and builds the APK without them.
+  Without DXC it warns, then stops with an error because the PreRotation blobs are missing (an APK without them shows a black screen in landscape).
   With `--shaders`, it copies that folder.
 - OpenHarmony: in `resources/rawfile/shaders/` of the HAP.
   `Tools/OHOS.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
@@ -793,7 +793,7 @@ A material graph becomes pixels in four steps:
 1. `material::Lower` + `Optimize` give the IR.
 2. `EmitHLSL` gives the material text.
 3. [MaterialProgram.cpp](../../Source/Render/MaterialProgram.cpp) adds the renderer's wrapper: vertex shader, lighting and a surface-dump entry.
-4. `material::ShaderService` compiles it with DXC into DXIL or SPIR-V.
+4. `material::ShaderService` compiles it with DXC into DXIL or SPIR-V (glslang makes the SPIR-V when DXC is absent).
    DXIL is for Direct3D 12 and is signed.
    SPIR-V is for Vulkan 1.1.
    Compilation is asynchronous and cached, and the last known good result is kept.
@@ -932,13 +932,13 @@ The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IBLTests.cpp](../../Sourc
 `PBR.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
 The colour ones use sRGB formats, and the mip chains are made on the CPU.
 It builds the tangent frame from the vertex tangents when it can (see Tangents), else from screen-space derivatives, and writes linear light.
-The forward passes draw into an `RGBA16F` target (`VIEWER_HDR_FORMAT`), a transient of the frame graph; [Shaders/Post.hlsl](../../Source/Render/Shaders/Post.hlsl) makes the picture in the passes after them.
+The forward passes draw into a transient HDR target of the frame graph: `RGBA16F` (`VIEWER_HDR_FORMAT`), or `RG11B10F` (`VIEWER_PACKED_HDR_FORMAT`) on tile GPUs by default (`--hdr-format auto|rgba16f|rg11b10f`); [Shaders/Post.hlsl](../../Source/Render/Shaders/Post.hlsl) makes the picture in the passes after them.
 `BloomBright` (13-tap downsample of the scene, exposure, soft-knee threshold), `BloomDown` for each further level, `BloomUp` (3 x 3 tent of the coarser level plus the level's own light) and `Composite`, which adds the bloom, applies exposure, the ACES filmic fit and the sRGB transfer function, and writes the RGBA8 `ModelViewer::m_ColorTarget`.
 That target is what the editor shows and what the readback copies, so neither saw a change.
 `ViewerSetBloom` turns the bloom off or shapes it (`ViewerBloomSettings`: threshold, knee, intensity, scatter, level count; the settings are in `HashViewerPicture`); with it off the composite is the only post pass.
 `m_FrameCost.m_PostPasses` counts the post draws.
 The viewer pushes the frame constants once per pipeline bind, and a material's constants and textures only when a draw has another material than the draw before (pushes and bindings last until the render pass ends, [Device.h](../../Source/Render/Device.h)).
-The vertex constants are two blocks: the camera (128 bytes, vertex slot 0) goes in once per pass, and each draw pushes only its instance's transform (96 bytes, slot 1).
+The vertex constants are one block: the camera (128 bytes, vertex uniform slot 0), pushed once per pass. The instance transforms are 96-byte rows of an instance buffer (vertex storage slot 0) that a per-instance index stream selects, so no draw pushes them.
 `ModelViewer::m_FrameCost` counts the draws, the pushes and the bytes of the last `ViewerRender`.
 Not done:
 
@@ -1015,7 +1015,7 @@ Sizes are 64-bit: a 16384x16384 RGBA32F level is 4 GiB.
 Tables that grow (vertices, materials, instance rows, cull records) grow their buffers with `GrowBuffer`.
 The new capacity is the request plus half, in integers.
 When the device cannot create the bigger buffer, `GrowBuffer` returns `FAILED`, the old buffer stays, and the renderer ends that frame without drawing.
-Tests: `prismlab_render_tests` (bands, sizes, growth) and `prismlab_render_upload_gpu_tests` per backend (4096x4096 mip chain, 20 recycles in one frame, RGBA16F and BC7 readback, destroyed destinations).
+Tests: `prismlab_render_tests` (bands, sizes, growth) and `prismlab_render_upload_gpu_tests` per backend (4096x4096 mip chain, 20 recycles in one frame (4 on the SDL GPU backends), RGBA16F and BC7 readback, destroyed destinations).
 
 ## glTF materials
 
@@ -1047,9 +1047,9 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
   - Import:
     thickness factor and texture (green, in the transmission slot: two different images are packed into one at import), attenuation distance and colour.
   - Rendering:
-    the ray leaves the surface along `refract(-view, normal, 1 / ior)` for `thickness x instance scale`; the point it reaches is projected into the opaque picture (screen-space refraction), and the light is dimmed by Beer-Lambert `exp(-ln(attenuationColor) / attenuationDistance x ray length)`.
+    the ray leaves the surface along `refract(-view, normal, 1 / ior)` for `thickness x instance scale`; the point it reaches is projected into the opaque picture (screen-space refraction), and the light is dimmed by Beer-Lambert `exp(ln(attenuationColor) / attenuationDistance x ray length)`.
     Thickness 0 is a thin surface: no offset.
-    Roughness picks a blurrier level of the atlas, `roughness x clamp(2 ior - 2, 0, 1)` levels in.
+    Roughness picks a blurrier level of the atlas, `roughness x clamp(2 ior - 2, 0, 1)` of the way down the chain, that is that factor times (level count - 1) levels in.
 - `KHR_texture_transform`.
   - Import: offset, rotation, scale and `texCoord` per texture slot.
   - Rendering:
@@ -1125,7 +1125,7 @@ The atlas, not a mipped texture, because the device draws into whole textures on
 The chain and the atlas are frame graph transients of the picture's size, so a resize needs no extra code; a frame without transmissive instances adds no pass.
 
 Not drawn:
-the sheen / iridescence / anisotropy / diffuse transmission extensions are reported by the importer and ignored.
+the iridescence / anisotropy / diffuse transmission / unlit extensions are reported by the importer and ignored.
 
 ## Mesh optimisation
 
@@ -1228,7 +1228,7 @@ So glTF materials, which use `PBR.hlsl`, get the same result as compiled materia
   So `prismlab_render_core` registers them with `REFLECT_DECLARE_MODULE(prismlab_render_core)`, and they serialise to JSON (tested).
   The position and direction of a light stay out of the tables because `core::Vec3` is not a reflected type yet.
   The editor panel's light controls are still hand-written ImGui.
-  The fragment constants are one C++ struct, `FrameConstantsFragment` in `ModelViewer.cpp`, mirrored by one HLSL struct.
+  The fragment constants are one C++ struct, `FrameConstantsFragment` in `EnvironmentLighting.h`, mirrored by one HLSL struct.
   `static_assert` checks every member offset and the size.
   Nothing here is parallelised, because the loops are over at most 8 lights.
 - **glTF.** `KHR_lights_punctual` lights become `ModelAsset::m_Lights` (world space, directional lights cast shadows) and `ViewerSetModel` adds them to the table.
@@ -1251,7 +1251,7 @@ The format depends on what the image is used for and what the device samples:
 
 | Image role (from the materials that use it) | Desktop (Direct3D 12, Vulkan on Windows) | Android, HarmonyOS | Neither |
 |---|---|---|---|
-| base colour, emissive (`COLOR`, sRGB) | BC7 sRGB, 8 bits per texel | ASTC 4x4 sRGB, 8 bits per texel | RGBA8 sRGB |
+| base colour, emissive, specular colour, sheen (`COLOR`, sRGB) | BC7 sRGB, 8 bits per texel | ASTC 4x4 sRGB, 8 bits per texel | RGBA8 sRGB |
 | metallic-roughness, other data (`DATA`) | BC7 | ASTC 4x4 | RGBA8 |
 | normal map used only as a normal (`NORMAL`) | BC5 (red and green; `PBR.hlsl` reads `.xy`) | ASTC 4x4, blue and alpha constant and not counted by the encoder | RGBA8 |
 | occlusion map no other slot shares (`SINGLE_CHANNEL`) | BC4 (red) | ASTC 4x4, red copied to rgb | RGBA8 |
@@ -1313,7 +1313,7 @@ So a changed image or setting is a different file, and nothing is ever stale.
 The file is a standard KTX2 container read by libktx and written by `TextureKTX2Writer.cpp`, so a texture viewer opens it.
 The image role and the cache key are stored as key/value entries (see [TextureCache.h](../../Source/Render/TextureCache.h)).
 A truncated or inconsistent file is rejected and the image is compressed again.
-The device probe is `Capabilities::m_SupportsBC7 / Bc5 / Bc4 / Astc4x4`, filled in `CreateDevice` by both backends (SDL GPU asks `SDL_GPUTextureSupportsFormat`).
+The device probe is `Capabilities::m_SupportsBC7 / BC5 / BC4 / Astc4x4`, filled in `CreateDevice` by both backends (SDL GPU asks `SDL_GPUTextureSupportsFormat`).
 `QueryTextureCodecSupport` turns them into `TextureCodecSupport`.
 
 ## Mouse camera control
@@ -1331,7 +1331,7 @@ Both cameras stop short of a vertical view and keep the distance inside named li
 Source files: [ModelShowcase.h](../../Source/Render/ModelShowcase.h).
 
 `prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models.
-Each is normalised to about one unit and tinted in 8 material variants.
+Each is normalised to about one unit and tinted by a pattern of 8 tints over `StressDesc::m_MaterialVariantCount` variants (32 by default, `--material-variants N`; `--no-tint` gives 1).
 They are drawn through the same CPU or GPU-driven path as the primitives.
 A copy has one instance row per glTF node; `StressScene::m_PlacementFirstRow` and `m_RowFromPlacement` record which rows a placement owns and their transform below it.
 So `--animate P` moves a copy's rows together and keeps the node transforms (ToyCar's 0.0001 node scale included).
@@ -1501,7 +1501,7 @@ the source layout, the tests and what each proves, the limits and the planned wo
   What it proves: [Tests/DeviceLimitsGPUTest.cpp](../../Source/Render/Tests/DeviceLimitsGPUTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it, then rolls over at the same size when needed, keeps every stage slot and makes an earlier dispatch read its constants; a push that cannot fit after rollover is logged, its draws and dispatches are skipped, and `EndFrame` returns false; with two frame slots (`_vulkan_two_slots`) a frame in each slot grows its own ring and leaves the other's; on a device with two slots, a frame submitted only after the next one was recorded still reads its own pushed constants and uploaded bytes; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` and `_vulkan_two_slots` runs when installed) reports nothing.
   Where: needs a GPU and compiled shaders, else SKIP (77).
 - `prismlab_render_frame_slots_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
-  What it proves: [Tests/FrameSlotsGPUTest.cpp](../../Source/Render/Tests/FrameSlotsGPUTest.cpp): slot selection and the completed frame number (SDL GPU keeps one slot); on native Vulkan a destroy inside a frame waits for that frame, and with two slots each has its own command pools, descriptor pools and timestamp queries, which the other slot's frame leaves as they are; skips when `PRISMLAB_FRAME_SLOTS` is set.
+  What it proves: [Tests/FrameSlotsGPUTest.cpp](../../Source/Render/Tests/FrameSlotsGPUTest.cpp): slot selection and the completed frame number (SDL GPU keeps one slot); on native Vulkan a destroy inside a frame waits for that frame, and with two slots each has its own command pools, descriptor pools and timestamp queries, which the other slot's frame leaves as they are; drops `PRISMLAB_FRAME_SLOTS` from its own environment, so the variable does not change the result (a separate CTest case runs it with the variable set).
   Where: needs a GPU, else SKIP (77).
 - `prismlab_render_tests` (MSAA).
   What it proves: [Tests/SampleCountTests.cpp](../../Source/Render/Tests/SampleCountTests.cpp): the count a view gets from the device's counts and the values of `--msaa`; [Tests/FrameGraphMultisampleTests.cpp](../../Source/Render/Tests/FrameGraphMultisampleTests.cpp): the resolve plan (samples never stored, only the resolved bytes counted, the resolve target's transition), a resolve target read after its pass, the `SAMPLE_COUNT_MISMATCH` cases and pool slots per count.

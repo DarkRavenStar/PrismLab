@@ -50,30 +50,30 @@ Handle<Thing> second = AllocateHandle(pool, Thing{ .m_Id = 22 });  // same slot 
 DestroyHandlePool(pool);
 ```
 
-Generation 0 is never issued, so a default `Handle<T>{}` is the null handle ([`IsNullHandle`](../../Source/Core/HandlePool.h#L28)).
+Generation 0 is never issued, so a default `Handle<T>{}` is the null handle ([`IsNullHandle`](../../Source/Core/HandlePool.h#L29)).
 The type parameter makes `Handle<MeshRecord>` and `Handle<MaterialRecord>` different types, so mixing them is a compile error.
 
 ## The real code
 
 ### The pool
 
-- [`Handle`](../../Source/Core/HandlePool.h#L19) is two `u32`: index and generation.
-- [`HandlePool`](../../Source/Core/HandlePool.h#L36) is the rows (`m_Items`) plus a `SlotTable` (`m_Slots`): one `{ m_Generation, m_NextFreeOrState }` row per slot, where the second word holds the next free slot or the slot's state, and the head of the free list.
-- [`AllocateHandle`](../../Source/Core/HandlePool.h#L139) pops the free-list head and returns `{ index, generation }`.
-- [`IsHandleValid`](../../Source/Core/HandlePool.h#L154) is the whole stale check: index below capacity, slot in use, generation equal.
-- [`FreeHandle`](../../Source/Core/HandlePool.h#L161) bumps the generation (skipping 0 on wrap-around) and pushes the slot on the free list.
+- [`Handle`](../../Source/Core/HandlePool.h#L20) is two `u32`: index and generation.
+- [`HandlePool`](../../Source/Core/HandlePool.h#L37) is the rows (`m_Items`) plus a `SlotTable` (`m_Slots`): one `{ m_Generation, m_NextFreeOrState }` row per slot, where the second word holds the next free slot or the slot's state, and the head of the free list.
+- [`AllocateHandle`](../../Source/Core/HandlePool.h#L140) pops the free-list head and returns `{ index, generation }`.
+- [`IsHandleValid`](../../Source/Core/HandlePool.h#L155) is the whole stale check: index below capacity, slot in use, generation equal.
+- [`FreeHandle`](../../Source/Core/HandlePool.h#L162) bumps the generation and pushes the slot on the free list; a slot whose generation would wrap to 0 is retired for good and never reused.
 
 Out of memory is a value, not an exception: `CreateHandlePool` returns an empty pool that behaves as full, and `AllocateHandle` returns a null handle when there is no free slot.
-[`Pool`](../../Source/Core/Study/Pool.h#L19) is the same without generations, for rows nobody names from outside.
+[`Pool`](../../Source/Core/Study/Pool.h#L20) is the same without generations, for rows nobody names from outside.
 
 ### Tables built on it
 
 A table is a pool plus the columns that go with it.
 Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/RenderTables.h#L104)).
-The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L231) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
+The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L232) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
-- [`AddInstance`](../../Source/Render/RenderTables.cpp#L398) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
-- [`CullInstances`](../../Source/Render/Cull.cpp#L158) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
+- [`AddInstance`](../../Source/Render/RenderTables.cpp#L402) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
+- [`CullInstances`](../../Source/Render/Cull.cpp#L160) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 
 An instance is a plain **row index** rather than a handle: rows stay put until `RemoveInstance`, and the column loop wants the cheapest possible name.
@@ -82,9 +82,9 @@ The rule of thumb is: handle when others keep the name across frames, row index 
 ### A graph in tables
 
 The node graph of the material editor uses the same shapes at larger scale.
-[`NodeTable`](../../Source/Graph/Graph.h#L42), [`SocketTable`](../../Source/Graph/Graph.h#L53) and [`LinkTable`](../../Source/Graph/Graph.h#L66) are each a pool plus columns.
+[`NodeTable`](../../Source/Graph/Graph.h#L43), [`SocketTable`](../../Source/Graph/Graph.h#L54) and [`LinkTable`](../../Source/Graph/Graph.h#L67) are each a pool plus columns.
 Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `m_NextSocket`, `m_FirstFromLink`), so walking from a link to its node is a few array loads.
-[`Graph`](../../Source/Graph/Graph.h#L114) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
+[`Graph`](../../Source/Graph/Graph.h#L117) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
 [`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L77) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L101) can bring the same handle back.

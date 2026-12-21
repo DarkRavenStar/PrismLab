@@ -28,7 +28,7 @@ Pictures that show what to expect are committed in [Docs/Screenshots](Screenshot
 
 ## 2. VS Code: extensions, tasks and debugging
 
-The three files in `.vscode` are `extensions.json`, `tasks.json` and `launch.json`.
+The files in `.vscode` that this page uses are `extensions.json`, `tasks.json` and `launch.json` (the folder also holds `settings.json` and `c_cpp_properties.json`).
 
 ### Extensions (`extensions.json`)
 
@@ -38,6 +38,7 @@ VS Code offers to install these when you open the folder (or run **Extensions: S
 - `ms-vscode.cmake-tools`: CMake support.
 - `ms-vscode.cpptools`: Microsoft C/C++, which provides the `cppdbg` and `cppvsdbg` debuggers used by `launch.json`.
   `.vscode/settings.json` already sets `C_Cpp.intelliSenseEngine` to `disabled`, so clangd does the IntelliSense.
+- `TimGJones.hlsltools`: highlighting and navigation in the `.hlsl` shaders.
 
 The project's formatter extension, `codeformat-cpp`, is not in this list; see [TOOLS.md](TOOLS.md#the-vs-code-extension).
 

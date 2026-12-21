@@ -40,7 +40,7 @@ codeformat [options] --stdin [--assume-filename=NAME]    text from stdin, result
   -i                    rewrite files in place (changed files only)
   --check               print names of files that would change, exit 1 if any (stdin: exit code only)
   --lines=A:B           edit only lines A..B (1-based, inclusive, 1 <= A <= B); repeat for several ranges
-  --passes=a,b          only these passes (default: all); see --list-passes
+  --passes=a,b          only these passes (default: the passes `.codeformat` turns on; without one, `paren-own-line` and `trailing-comma`); see --list-passes
   --clang-format[=EXE]  run clang-format first, then codeformat (the order that works, see below)
   --jobs=N              worker threads for several files (default: hardware threads)
   --config=FILE         use this .codeformat instead of searching for one
@@ -116,7 +116,7 @@ A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMAR
 
 ## Adding a pass
 
-1. Write `void PassX(const SourceText&, const TokenTable&, const StructureTable&, EditTable&)` in `Src/Passes.cpp`.
+1. Write `void PassX(const SourceText&, const TokenTable&, const StructureQuery&, TokenRange, EditTable&, const FormatOptions&)` in `Src/Passes.cpp`.
    It only appends edits (`edits.Add(offset, removeBytes, line, text)`) and never changes text.
 2. Declare it in `Src/CodeFormat.h`.
    Add a `bool x = true;` to `FormatOptions`.
@@ -196,7 +196,7 @@ Keys with their own rules:
 - `ParenOwnLine` is `Calls`, `CallsAndDeclarations`, or `Off`.
   `Calls` moves `(` only for calls: a wrapped declaration keeps `Name(`, unless one of its parameters itself spans lines (a lambda default argument), then it is laid out like a call.
   `CallsAndDeclarations` keeps the older behaviour for both.
-- `ParenOwnLineMinArguments: 5` (R7; PrismLab uses 1, so every wrapped list qualifies) limits either mode to lists with at least that many top-level arguments or parameters that span lines AND are past `ColumnLimit`.
+- `ParenOwnLineMinArguments: 5` (R7; PrismLab uses 0, so every wrapped list qualifies) limits either mode to lists with at least that many top-level arguments or parameters that span lines AND are past `ColumnLimit`.
   Joined onto the `Name(` line (with the rest of the `)` line, trailing comments left out) they would not fit; shorter lists, and lists the author broke that would fit, keep their layout.
   A list with a comment inside never fits. Template argument commas do not count. A definition with a body (`)` followed by `{`) is never moved.
   Absent or 0 keeps the old rule.

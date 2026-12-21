@@ -311,7 +311,7 @@ All three backends drew the same number of visible instances and 5 draws in ever
   Of six rows it is clearly ahead in one, 10k GPU culling with 15 % less frame wall time.
   At 1M instances the two are within 3 %.
 - SDL GPU on Vulkan is ahead at 100k instances.
-  It has 13 % less frame wall time on the CPU path and 9 % on the GPU path.
+  It has 11 % less frame wall time on the CPU path (1.001 against 1.130 ms) and 9 % on the GPU path (0.767 against 0.839 ms).
   The cause is unknown.
 - Runs of the same case differed by up to 8 % (native Vulkan, 100k, CPU path: 1.129 to 1.224 ms).
   So smaller differences are noise.
@@ -364,6 +364,9 @@ not represent complete viewer frame time. The camera and draws stay fixed across
 | 100,000 | 50,000 | 50,000 | 7,962.57 |
 
 These numbers entered this page with commit `f73cc243`.
+Unverified: the table above comes from the older bench, which printed one time per draw count.
+Commit `083cca85` (2026-12-12) made the bench print the lists and the batches separately (the sorting table below), so a run of the current bench cannot refresh it.
+[README.md](README.md#prismlab_viewer_prepare_bench-cpu-draw-list--instanced-batch-build) gives a separate recording of the older bench (1.13, 17.95, 629.71 and 8,048.78 us); at 1,000 draws it is 28 % lower than the 24.80 us here, and neither run is repeated.
 
 ### Sorting (2026-12-12)
 

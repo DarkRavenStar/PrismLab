@@ -456,6 +456,7 @@ The waiter queues one 5 us job and then 64 jobs of 500 us on its own deque, and 
 Each cell runs 200 rounds.
 Times are us from submit to return, as a range over 3 process runs.
 Unverified: `engine_jobs_frame_bench` does not run this test, so the table cannot be reproduced from the tree.
+[README.md](README.md) gives a later recording of the frame bench (commit `dbf49e77`, 2026-12-05) with a background-lane median of 0 to 8 us; the 10 us at 28 threads here is outside that range, and neither run is repeated.
 
 | Long jobs submitted through | p50 | p90 | p99 |
 |---|---|---|---|

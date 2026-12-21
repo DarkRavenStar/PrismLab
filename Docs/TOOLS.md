@@ -62,7 +62,7 @@ A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` copies its progr
 `Source/Reflect/Cmake/MetagenTool.cmake` uses the `metagen` copy for a build without tests when the copy is newer than `Tools/Metagen/Src`, `Tools/Metagen/CMakeLists.txt` and `Tools/Common`; otherwise the prismlab build compiles metagen as before.
 Each tool keeps its own CMake project (`Tools/CodeFormat/Formatter`, `Tools/Lint`, `Tools/Metagen`), so none of them is a target of the prismlab build that a clean would delete.
 The folder is git-ignored and sits outside every `build/` folder, so deleting `build/` (or `Tools/*/build/`) keeps the tools.
-[Format.py](../Tools/Format.py) and [Lint.py](../Tools/Lint.py) look in `Tools/bin/` first and use a copy there only when it is newer than its sources; otherwise they fall back to the build folders.
+[Format.py](../Tools/Format.py) looks in `Tools/bin/` first and uses a copy there only when it is newer than its sources; otherwise it falls back to the build folders. [Lint.py](../Tools/Lint.py) uses the copy only when it is newer than its sources; otherwise it builds `prismlab_lint` (Release) with CMake first.
 
 ```powershell
 # from the repository root
@@ -176,8 +176,8 @@ Read: [the Reflect module page](Modules/Reflect.md#cache-line-report).
 The two main gates:
 
 ```powershell
-python -I Tools/Check.py --fast                      # configure, build and test the default compiler
-python -I Tools/Check.py --compilers all             # every installed compiler
+python -I Tools/Check.py --fast                      # one compiler: msvc on Windows, linux-gcc elsewhere (without --fast the default on Windows is the window preset)
+python -I Tools/Check.py --compilers all             # every preset except zig; a missing toolchain fails the run unless --allow-missing names it
 python -I Tools/Check.py --fast --require gpu,dxc    # fail instead of skipping GPU and shader tests
 python -I Tools/Sanitize.py                          # all three sanitizer presets
 ```
@@ -231,13 +231,19 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py) | every `m_Name` in a header comment exists in the code |
 | [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
 | [CheckDocLinks.py](../Tools/CheckDocLinks.py) | the links of the learning guides resolve and still name the code they point at |
+| [CheckElfAlignment.py](../Tools/CheckElfAlignment.py) | every 64-bit native library of an Android build (an APK, a folder or single `.so` files) has segments aligned for 16 KB pages, and an uncompressed library in an APK starts at a multiple of 16384 bytes (`--selftest`; `Tools/Android.py` runs it on its APK, [Modules/Android.md](Modules/Android.md)) |
+| [CheckIncludeCaps.py](../Tools/CheckIncludeCaps.py) | no file of `Source/` has more `#include` lines than [include_caps.toml](../Tools/include_caps.toml) allows; a row above a file's real count is reported too, so the rows only shrink |
+| [CheckLintCaps.py](../Tools/CheckLintCaps.py) | no cap in [lint_rules.toml](../Tools/lint_rules.toml) is higher than at the merge base with `main` |
+| [CheckNatvisCoverage.py](../Tools/CheckNatvisCoverage.py) | every `*Table` or `*Tables` struct of `Source/` has a natvis entry or a row in [natvis_missing.toml](../Tools/natvis_missing.toml) |
+| [CheckNotices.py](../Tools/CheckNotices.py) | every folder of `ThirdParty/` has a row in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
+| [CheckTestTrailer.py](../Tools/CheckTestTrailer.py) | a commit that changes the code of a module changes its tests or has a `Test:` trailer; it runs as the commit-msg hook |
 | [Lint.py](../Tools/Lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (a pass-through launcher of the C++ engine `prismlab_lint` in [Tools/bin](#toolsbin-the-built-tools), built on demand, [Docs/Lint/README.md](Lint/README.md)); `--only`, `--file`, `--staged`, `--benchmark`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
 | [TestMemoryCap.py](../Tools/TestMemoryCap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [WindowWatch.py](../Tools/WindowWatch.py) | logs every window a command and its children open; the check run fails on any |
 | [SymbolizeCrash.py](../Tools/SymbolizeCrash.py) | turns a crash file from `Source/Platform` into function names |
 | [vsdev.cmd](../Tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`Tools\vsdev.cmd cmake --preset msvc`) |
 
-Every lint script except `CheckDocLinks.py` has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.
+Every lint script has `--selftest`; `check_layers`, `check_integration`, `check_reflected_types`, `check_lint_caps`, `check_notices`, `check_test_trailer`, `check_include_caps` and `check_natvis_coverage` also run in CTest as `prismlab_<script>`.
 [Tools/README.md](Tools/README.md) has more details on several of them.
 
 ## Writing your own tool

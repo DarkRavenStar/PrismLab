@@ -882,7 +882,8 @@ def tools_step(require=()):
 
 
 def lint_step():
-    """Layer check, integration lint, reflected-type lint and comment-name lint (Tools/check_*.py), each with its selftest, the
+    """Layer check, integration lint, reflected-type lint and comment-name lint (Tools/CheckLayers.py, CheckIntegration.py,
+    CheckReflectedTypes.py, CheckCommentIdentifiers.py), each with its selftest, the
     include rule (Tools/IncludeOrder.py --selftest and --check), the learning-guide links (Tools/CheckDocLinks.py), the
     rules of Tools/lint_rules.toml run by Tools/Lint.py (hot-module containers, function length, local types, control nesting,
     acronyms, regex rules) and the anonymous-namespace count. Returns (number of failed parts, output)."""
@@ -1121,17 +1122,12 @@ def lint_tests_outcome(codes, configure_text=""):
     """lint_tests_step driven by a runner that returns the exit `codes` in order (the first one with `configure_text` as its output):
     (code, skipped reason) of the step, or (0, "") for a pass."""
     remaining = list(codes)
+    calls = []
 
     def run(command, cwd=None):
-        code = remaining.pop(0)
-        return subprocess.CompletedProcess(
-            command,
-            code,
-            stdout=configure_text
-            if not len(remaining) + 1 == len(codes) - len(codes) + len(remaining) + 1 and False
-            else (configure_text if len(remaining) == len(codes) - 1 else ""),
-            stderr="",
-        )
+        calls.append(command)
+        stdout = configure_text if len(calls) == 1 else ""
+        return subprocess.CompletedProcess(command, remaining.pop(0), stdout=stdout, stderr="")
 
     code, _, skipped = lint_tests_step("msvc", run=run, is_cmake_present=lambda: True)
     return code, skipped

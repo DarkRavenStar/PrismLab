@@ -106,6 +106,12 @@ def row_steps(name, extra_args, preset, jobs, cache_file):
     return [("configure", configure), ("build", build), ("test", test)]
 
 
+def start_row_log(log_path, dry_run):
+    """One log per run of a row, not every run since the folder was made: a real run drops the old one, a dry run keeps it."""
+    if not dry_run:
+        log_path.unlink(missing_ok=True)
+
+
 def run_row(name, rows, preset, jobs, dry_run, toolchains, info):
     if name not in rows:
         print("unknown row " + name + "; rows: " + ", ".join(rows))
@@ -121,8 +127,7 @@ def run_row(name, rows, preset, jobs, dry_run, toolchains, info):
         if build_dir.resolve().parent != MATRIX_BUILD_ROOT.resolve():
             raise SystemExit(f"TestMatrix.py: refusing to clear {build_dir}")
         shutil.rmtree(build_dir)
-    if not dry_run:
-        log_path.unlink(missing_ok=True)  # one log per run of the row, not every run since the folder was made
+    start_row_log(log_path, dry_run)
     for step, command in row_steps(name, extra_args, preset, jobs, cache_file):
         print("== " + name + " " + step + ": " + " ".join(command), flush=True)
         if dry_run:
@@ -177,6 +182,15 @@ def selftest():
         )
         check(name + ": every argument is a -D definition", all(a.startswith("-D") for a in extra))
     check("matrix root is under build/", MATRIX_BUILD_ROOT.parent == ROOT / "build")
+    with tempfile.TemporaryDirectory() as folder:
+        stale = Path(folder) / "row.log"
+        stale.write_text("== build: old run\n", encoding="utf-8")
+        start_row_log(stale, True)
+        check("a dry run keeps the old row log", stale.exists())
+        start_row_log(stale, False)
+        check("a real run starts the row log empty", not stale.exists())
+        start_row_log(stale, False)
+        check("starting a row log that does not exist is fine", not stale.exists())
     print("selftest: " + ("ok" if not failures else str(len(failures)) + " failed"))
     return 1 if failures else 0
 

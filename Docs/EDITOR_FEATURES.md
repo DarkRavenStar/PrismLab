@@ -405,6 +405,7 @@ The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOp
 - [ ] `--app.should-report-timing` (alias `--report-timing`)
 - [ ] `--app.should-show-performance-hud` (alias `--perf-hud`)
 - [ ] `--app.should-disable-frame-limit` (alias `--no-frame-limit`)
+- [ ] `--app.inject-device-loss-frame` (alias `--inject-device-loss`)
 - [ ] `--app.scene` (alias `--scene`)
 - [ ] `--app.renderer-name` (alias `--renderer`)
 - [ ] `--app.cull-mode` (alias `--cull`)

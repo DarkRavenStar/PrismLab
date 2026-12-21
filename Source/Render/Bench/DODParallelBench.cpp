@@ -239,7 +239,8 @@ int main(int argc, char** argv)
 	u32 repeat = DEFAULT_REPEAT;
 	u32 instanceCount = DEFAULT_INSTANCE_COUNT;
 
-	for (int i = 1; i < argc; ++i) // a bad value or an unknown option is a usage error, not a silent default
+	// a bad value or an unknown option is a usage error, not a silent default; every option takes one value
+	for (int i = 1; i < argc; i += 2)
 	{
 		const bool isRepeat = std::strcmp(argv[i], "--repeat") == 0;
 		const bool isInstances = std::strcmp(argv[i], "--instances") == 0;
@@ -251,8 +252,6 @@ int main(int argc, char** argv)
 
 			return 2;
 		}
-
-		++i;
 	}
 
 	render::StressDesc desc;

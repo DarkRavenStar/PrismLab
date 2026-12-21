@@ -175,7 +175,7 @@ It never goes below `m_MinimumScale`.
 ### Frame limiter (`FrameLimiter.h`)
 
 Finishes each frame fast, then rests until the next frame is due.
-This saves battery and keeps a phone cool; Windows uses the same code.
+This is meant to save battery and keep a phone cool (not measured); Windows uses the same code.
 The editor calls `platform::EndFrame(config, state, clock, thermal, hasChanged)` once after the present.
 It measures the time the frame took, rests the remainder, and returns the rest it asked for.
 
@@ -206,7 +206,7 @@ flowchart TD
 - Why spin at the end: a sleep can wake a millisecond or more late, and the due time is fixed by the display rate.
 - Why measure from the due time: a late wake-up of one frame then does not push every following frame later.
 
-The editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2896-L2922)).
+With the frame limiter on, the editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2896-L2922)).
 Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1243-L1247)).
 
 
@@ -317,7 +317,7 @@ So the cost per poll is one system call plus the rows it returns, with no thread
 A recursive Linux watcher scans the tree again after an overflow, so folders created during the burst are watched and folders moved out of the root no longer are.
 A sub-folder that may not be read stays unwatched until a change of its permissions makes it readable; an unreadable root is `PERMISSION_DENIED`.
 A renamed file gives `RENAMED_FROM` and `RENAMED_TO`.
-Moving it out of the watched folder gives only `RENAMED_FROM` on Linux; Windows reports `REMOVED`.
+Moving it out of the watched folder gives only `RENAMED_FROM` on Linux. On Windows the system's own report is mapped (`FILE_ACTION_REMOVED` gives `REMOVED`); no test moves a file out of the folder.
 
 - **Windows**: one `ReadDirectoryChangesW` always outstanding with `OVERLAPPED`; the poll calls `GetOverlappedResult` without waiting. Zero bytes returned means the kernel's queue overflowed.
 - **Linux, Android, HarmonyOS**: non-blocking `inotify`, one watch per directory; a new folder is watched as soon as its creation is seen and then scanned, because files may already be in it.

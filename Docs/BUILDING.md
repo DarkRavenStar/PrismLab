@@ -114,7 +114,7 @@ The full editor setup (every extension, task and debug configuration, the format
 ## 4. The command line way
 
 Every build goes through a preset in [CMakePresets.json](../CMakePresets.json), and the build folder is `build/<preset>` unless you pass `-B`.
-For a configure preset (`msvc`, `clang-cl`, `clang`, `window`, `zig`, `linux-gcc`, `linux-clang`) the three steps are:
+For a configure preset (for example `msvc`, `clang-cl`, `clang`, `window`, `zig`, `linux-gcc`, `linux-clang`; the full list is in [CMakePresets.json](../CMakePresets.json)) the three steps are:
 
 ```powershell
 cmake --preset <preset>
@@ -254,7 +254,7 @@ All options are in [the Android options table](#android-tool-options).
 
 Good to know:
 
-- The baseline is minSdk 29 (Android 10) and Vulkan 1.1.
+- The baseline is minSdk 29 (Android 10). Native Vulkan needs a Vulkan 1.3 device; a phone below that draws with SDL's GPU renderer.
 - `--abi arm64-v8a` runs on the emulator when the image translates arm64, such as the API 36 x86_64 image with Google APIs.
 - The Gradle build runs offline from the cache in `GRADLE_USER_HOME`.
 - The presets `android-arm64` and `android-x86_64` build only the native libraries; `python -I Tools/Check.py --compilers android-arm64` runs them.
