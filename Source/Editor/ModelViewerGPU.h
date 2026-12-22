@@ -63,6 +63,8 @@ namespace editor
 		std::vector<render::LightHandle> m_PanelLights;
 		// the request's path the viewer currently holds ("" = the material grid)
 		std::string m_LoadedModelPath;
+		// the request's model path as the last update saw it: a change is a new choice
+		std::string m_ChosenModelPath;
 		std::string m_LoadedEnvironmentPath;
 		// scratch: the scene's world matrix per model instance
 		std::vector<core::Affine> m_SceneWorlds;

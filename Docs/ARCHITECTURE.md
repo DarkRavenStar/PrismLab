@@ -648,7 +648,7 @@ Each item names the work, the layer it lives in, how it is split into jobs, and 
   State: implemented: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp).
 - **Scene world transforms** (scene layer):
   the hierarchy is kept sorted by depth; `ParallelFor` runs inside each level that has enough rows, and levels run in order.
-  State: implemented: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L1052); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
+  State: implemented: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L1114); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
 - **Shader compilation (DXC, in process; dxc child process as the fallback)** (material layer):
   blocking lane, see below.
   State: implemented: `ShaderService` submits with `SubmitBlocking`.
@@ -771,7 +771,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 - **Undo diffs.** `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record an edit to a reflected field as one change in the undo tree ([Source/Undo](Modules/Undo.md)).
   The change points at the field's type and field info, holds the field path, and the old and new bytes of that field.
   Applying or reverting it is a generic function over the type table, so a reflected struct is undoable without per-type command code, and an edit takes the memory of the field, not of the document.
-  The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([`EditNodeFields`](../Source/Editor/DocumentTables.cpp#L1298)).
+  The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([`EditNodeFields`](../Source/Editor/DocumentTables.cpp#L1338)).
 - **Command-line flags.**
   The editor and the CLI derive their flags from reflected option structs: `--app.worker-thread-count=4`, `--app.screenshot-path=out.png` (the editor's group is `app`, `Source/Editor/AppOptions.h`).
   The help text comes from the `Tooltip` attributes, and the parser checks types and ranges from the same table.

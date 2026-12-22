@@ -2,10 +2,15 @@
 
 #include "Editor/ModelLoad.h"
 
+#include <new>
+
 #include "Editor/BundledModel.h"
 
 namespace
 {
+	// short enough for the string's own buffer: saying it takes no memory
+	constexpr const char* OUT_OF_MEMORY_ERROR = "out of memory";
+
 	bool ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GLTFReport& report, void*)
 	{
 		return editor::ImportBundledGLTF(path, model, report);
@@ -20,6 +25,7 @@ namespace
 		load.m_NextImage = 0;
 		load.m_IsImported = false;
 		load.m_IsImportQueued = false;
+		load.m_IsOutOfMemory.store(false, std::memory_order_release);
 		load.m_Path = path;
 		load.m_Settings = settings;
 		load.m_IsCanceled.store(false, std::memory_order_release);
@@ -38,6 +44,51 @@ namespace
 		}
 
 		return jobs::TrySubmitBackground(system, name, &counter, std::move(work));
+	}
+
+	// Runs a job's work; false when it ran out of memory. An exception that leaves a job ends the process.
+	template <typename Function>
+	bool RunWithinMemory(Function work)
+	{
+#if defined(__cpp_exceptions)
+		try
+		{
+			work();
+		}
+		catch (const std::bad_alloc&)
+		{
+			return false;
+		}
+#else
+		work();
+#endif
+
+		return true;
+	}
+
+	// The import job's work.
+	void ImportModel(editor::ModelLoad& load)
+	{
+		const editor::ModelImportFunction importFunction = load.m_Import != nullptr ? load.m_Import : ImportWithDefaultOptions;
+		load.m_IsImported = importFunction(load.m_Path.c_str(), load.m_Model, load.m_Report, load.m_ImportUserData);
+
+		if (load.m_IsImported)
+		{
+			load.m_Roles = render::ClassifyModelImages(load.m_Model);
+		}
+	}
+
+	// One image preparation job's work.
+	void PrepareImage(editor::ModelLoad& load, u32 imageIndex)
+	{
+		load.m_Prepared[imageIndex] = render::PrepareModelImage
+		(
+			load.m_Settings.m_CacheDirectory,
+			load.m_Model.m_Images[imageIndex],
+			load.m_Roles[imageIndex],
+			load.m_Settings.m_Support,
+			{ .m_Quality = load.m_Settings.m_Quality, .m_Cancel = &load.m_IsCanceled }
+		);
 	}
 } // namespace
 
@@ -68,14 +119,12 @@ namespace editor
 			auto importWork = [loadPointer = &load]()
 			{
 				ModelLoad& jobLoad = *loadPointer;
-				const ModelImportFunction importFunction =
-					jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
-				jobLoad.m_IsImported =
-					importFunction(jobLoad.m_Path.c_str(), jobLoad.m_Model, jobLoad.m_Report, jobLoad.m_ImportUserData);
+				const bool hasMemory = RunWithinMemory([&jobLoad]() { ImportModel(jobLoad); });
 
-				if (jobLoad.m_IsImported)
+				if (!hasMemory)
 				{
-					jobLoad.m_Roles = render::ClassifyModelImages(jobLoad.m_Model);
+					jobLoad.m_IsImported = false;
+					jobLoad.m_Report.m_Error = OUT_OF_MEMORY_ERROR;
 				}
 			};
 
@@ -125,7 +174,9 @@ namespace editor
 		{
 			const i32 pendingCount = CountPendingJobs(load);
 
-			if (load.m_NextImage >= imageCount || pendingCount >= 2)
+			const bool isOutOfMemory = load.m_IsOutOfMemory.load(std::memory_order_acquire);
+
+			if (isOutOfMemory || load.m_NextImage >= imageCount || pendingCount >= 2)
 			{
 				break;
 			}
@@ -134,15 +185,12 @@ namespace editor
 			auto prepareWork = [loadPointer = &load, imageIndex]()
 			{
 				ModelLoad& jobLoad = *loadPointer;
-				jobLoad.m_Prepared[imageIndex] = render::PrepareModelImage
-				(
-					jobLoad.m_Settings.m_CacheDirectory,
-					jobLoad.m_Model.m_Images[imageIndex],
-					jobLoad.m_Roles[imageIndex],
-					jobLoad.m_Settings.m_Support,
-					{ .m_Quality = jobLoad.m_Settings.m_Quality,
-						.m_Cancel = &jobLoad.m_IsCanceled }
-				);
+				const bool hasMemory = RunWithinMemory([&jobLoad, imageIndex]() { PrepareImage(jobLoad, imageIndex); });
+
+				if (!hasMemory)
+				{
+					jobLoad.m_IsOutOfMemory.store(true, std::memory_order_release);
+				}
 			};
 
 			if (!SubmitBackgroundWork(system, "model image preparation", load.m_Counter, std::move(prepareWork)))
@@ -155,7 +203,20 @@ namespace editor
 
 		const bool isCounterDone = jobs::IsCounterDone(load.m_Counter);
 
-		if (load.m_NextImage == imageCount && isCounterDone)
+		if (!isCounterDone)
+		{
+			return;
+		}
+
+		// read after the counter: the last job may have just set it
+		const bool hasRunOutOfMemory = load.m_IsOutOfMemory.load(std::memory_order_acquire);
+
+		if (hasRunOutOfMemory)
+		{
+			load.m_Report.m_Error = OUT_OF_MEMORY_ERROR;
+			load.m_Stage = ModelLoadStage::FAILED;
+		}
+		else if (load.m_NextImage == imageCount)
 		{
 			load.m_Stage = ModelLoadStage::READY;
 		}

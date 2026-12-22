@@ -2,6 +2,7 @@
 
 #include "Editor/NodeFieldEdit.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <iterator>
@@ -69,6 +70,23 @@ namespace
 	}
 
 	// Appends the change of one field of one node when the bytes differ from what the row holds now.
+	// A typed "nan" passes the inspector's clamp (both of its comparisons are false): such a width is not stored.
+	bool IsNotANumberWidth(u32 offset, const std::vector<u8>& newBytes)
+	{
+		const bool isWidth = offset == offsetof(editor::NodeSettings, m_Width);
+		const bool isWholeFloat = newBytes.size() == sizeof(f32);
+
+		if (!isWidth || !isWholeFloat)
+		{
+			return false;
+		}
+
+		f32 width = 0.0f;
+		std::memcpy(&width, newBytes.data(), sizeof(width));
+
+		return std::isnan(width);
+	}
+
 	void AddChange(
 		editor::NodeFieldChanges& changes,
 		const ui::NodeRow& row,
@@ -81,6 +99,11 @@ namespace
 		const u32 size = static_cast<u32>(newBytes.size());
 
 		if (offset + size > sizeof(editor::NodeSettings))
+		{
+			return;
+		}
+
+		if (IsNotANumberWidth(offset, newBytes))
 		{
 			return;
 		}

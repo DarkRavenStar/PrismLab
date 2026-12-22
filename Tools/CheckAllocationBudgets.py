@@ -4,7 +4,7 @@
 Usage: python -I Tools/CheckAllocationBudgets.py [--base REVISION] [--selftest]
 The allocation tests (Source/*/Tests/*AllocationTests.cpp) replace the global operator new, count the calls of one piece of work
 (a warmed recompile, a drag frame, a draw list) and compare the count with a named constant such as
-`WARMED_FRAME_OPERATOR_NEW_LIMIT = 0`. Those constants are the counted budgets of design rule (and 54): a budget that is
+`WARMED_FRAME_OPERATOR_NEW_LIMIT = 0`. Those constants are counted budgets that may only go down: a budget that is
 higher than at the merge base with main lets a regression hide inside the old room, so it is reported, and so is a budget
 that was deleted. A budget is a `constexpr` integer whose name contains OPERATOR_NEW or ALLOCATIONS, in a file named
 *AllocationTests.cpp. A new file or a new constant may start at any value: it is reviewed once. Lowering one is always fine.
@@ -12,7 +12,7 @@ The base is `git merge-base HEAD main` (then origin/main), or the --base revisio
 no main) the check passes and says so: a clone of a release has nothing to compare with.
 --selftest first runs the comparison on fixtures that raise, delete and rename budgets and requires each to be reported (a
 checker that finds nothing is not a checker), then checks the real tree against its base.
-Why: design rule (counted debt goes down only), the same rule Tools/CheckLintCaps.py holds for the lint caps; the allocation counter
+Why: counted debt only goes down, the same rule Tools/CheckLintCaps.py holds for the lint caps; the allocation counter
 itself is the test executables' own (Source/Editor/Tests/EditorAllocationTests.cpp), this script does not count, it compares.
 Exit code: 0 clean, 1 a raised or deleted budget or a failed self-test.
 """

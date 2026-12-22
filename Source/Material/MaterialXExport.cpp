@@ -564,6 +564,16 @@ namespace
 			case material::mtlx::Form::SURFACE: WriteSurfaceNode(writer, node, mapping); break;
 			case material::mtlx::Form::OUTPUT:
 			{
+				// import refuses a material whose surface is not fed: say so while the graph can still be wired
+				if (IncomingLink(writer, node, 0) == NO_LINK)
+				{
+					writer.m_Report.Add
+					(
+						material::Severity::WARNING,
+						"MaterialX export: nothing is wired to the material output; PrismLab cannot import this file"
+					);
+				}
+
 				const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 				WriteInput(writer, element, node, 0, mapping.InputName(0));
 				break;

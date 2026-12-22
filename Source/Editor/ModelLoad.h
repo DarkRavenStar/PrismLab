@@ -49,6 +49,7 @@ namespace editor
 		std::vector<render::PreparedModelImage> m_Prepared;
 		u32 m_NextImage = 0;
 		bool m_IsImported = false;
+		std::atomic<bool> m_IsOutOfMemory{ false }; // an image preparation job could not get its memory
 		ModelImportFunction m_Import = nullptr;
 		void* m_ImportUserData = nullptr;
 		bool m_IsImportQueued = false;

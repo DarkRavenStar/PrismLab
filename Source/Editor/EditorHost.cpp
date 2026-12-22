@@ -3395,11 +3395,7 @@ namespace
 		loop.m_GpuCulledFrameCount = editorGpu.m_GpuCulledFrameCount;
 		loop.m_CpuCulledFrameCount = editorGpu.m_CpuCulledFrameCount;
 
-		// A clean exit: the user was asked about unsaved changes. A loop that ended otherwise leaves them to be recovered.
-		if (workspace.m_IsQuitRequested)
-		{
-			editor::RemoveRecoveryRecords(workspace);
-		}
+		editor::EndDocumentSession(workspace);
 
 		FileDialogResult& fileDialog = *loop.m_FileDialogOwner;
 		const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);

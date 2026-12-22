@@ -795,6 +795,32 @@ TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
 	CHECK(panel.m_Request.m_EnvironmentPath[0] == '\0');
 }
 
+TEST_CASE("ModelViewerHoldsATypedValueToTheFieldsRange")
+{
+	const HeadlessUI headless;
+	ed::ModelViewerPanel panel;
+	panel.m_IsScanned = true;
+	auto frame = [&]
+	{
+		DrawViewerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
+	REQUIRE(controls != nullptr);
+	ItemMap items = ScanWindow(frame, *controls, VIEWER_SCAN_STEP_X);
+	ImVec2 position;
+	REQUIRE(FindItem(items, controls->GetID("Exposure"), position));
+	TypeIntoField(frame, position, "-1");
+	CHECK(panel.m_Request.m_Exposure > 0.0f);
+	TypeIntoField(frame, position, "1000");
+	CHECK(panel.m_Request.m_Exposure <= 8.0f);
+}
+
 TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
 {
 	const HeadlessUI headless;

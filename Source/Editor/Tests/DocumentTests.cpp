@@ -294,6 +294,17 @@ TEST_CASE("DocumentFileKeepsNodeSettings")
 	CHECK(!loaded->StoredNodeSettings(0).m_IsCollapsed);
 }
 
+TEST_CASE("ANodeWidthTypedAsNotANumberIsNotStored")
+{
+	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
+	REQUIRE(document != nullptr);
+	const ui::SelectionBitset none;
+	const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, std::numeric_limits<f32>::quiet_NaN());
+	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&width, 1));
+	CHECK(document->StoredNodeSettings(0).m_Width == DEFAULT_WIDTH);
+	CHECK(!document->CanUndo());
+}
+
 TEST_CASE("DocumentFileKeepsFrames")
 {
 	std::unique_ptr<editor::MaterialDocument> document = MakePBR();

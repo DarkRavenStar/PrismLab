@@ -1618,6 +1618,12 @@ namespace editor
 		if (!WriteRecoveryRecord(workspace, takenPath, workspace.m_DocumentPath))
 		{
 			state.m_HasWritten = false; // the next interval writes the file and its record again
+
+			// Without a record nothing offers the taken file: it goes back to the name its old record has.
+			if (RenameFile(takenPath, offer.m_AutosavePath))
+			{
+				return;
+			}
 		}
 
 		RemoveRecoveryRecord(workspace, offer.m_AutosavePath); // it names a file that has moved
@@ -1711,6 +1717,19 @@ namespace editor
 		{
 			RemoveRecoveryRecord(workspace, autosavePath);
 		}
+	}
+
+	void EndDocumentSession(editor::Workspace& workspace)
+	{
+		if (workspace.m_IsQuitRequested)
+		{
+			RemoveRecoveryRecords(workspace); // the user was asked about unsaved changes
+
+			return;
+		}
+
+		// An interval's worth of seconds makes the autosave due now.
+		UpdateAutosave(workspace, static_cast<f32>(workspace.m_AutosaveIntervalSeconds));
 	}
 
 	void RemoveOwnRecoveryRecord(editor::Workspace& workspace, const std::string& autosavePath)

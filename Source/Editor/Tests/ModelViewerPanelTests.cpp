@@ -188,6 +188,26 @@ TEST_CASE("ModelViewerSelectionTakesAPathThatFillsTheBufferAndRefusesOneByteLess
 	CHECK(std::string(oneShort) == "old");
 }
 
+TEST_CASE("AModelFolderTooLongForItsFieldIsCutBetweenCharacters")
+{
+	const ScopedUnsetVariable modelsVariable("PRISMLAB_MODELS");
+	std::string folder = "xx"; // the field ends inside one of the two-byte characters that follow
+
+	while (folder.size() < editor::ASSET_PATH_CAPACITY + 8)
+	{
+		folder += "\xc3\xa9";
+	}
+
+	SDL_setenv_unsafe("PRISMLAB_MODELS", folder.c_str(), 1);
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+	SDL_unsetenv_unsafe("PRISMLAB_MODELS");
+
+	CHECK(folder.starts_with(panel.m_ModelFolder));
+	CHECK(std::string(panel.m_ModelFolder).size() == editor::ASSET_PATH_CAPACITY - 2);
+	ImGui::DestroyContext(context);
+}
+
 TEST_CASE("AFreshModelViewerWithoutTheVariablesListsTheBundledAssets")
 {
 	const ScopedUnsetVariable modelsVariable("PRISMLAB_MODELS");

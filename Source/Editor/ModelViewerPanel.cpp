@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <iterator>
 
@@ -25,6 +26,8 @@ namespace
 	constexpr f32 CONTROLS_ITEM_WIDTH = 170.0f;
 	// narrower than the controls plus this (pixels at UI scale 1), a tall dock stacks the picture above them
 	constexpr f32 MIN_PICTURE_WIDTH = 300.0f;
+	// a value typed into a field is held to the field's range, as a dragged one is
+	constexpr ImGuiSliderFlags CLAMP_TYPED = ImGuiSliderFlags_AlwaysClamp;
 
 	const std::vector<std::string> MODEL_EXTENSIONS = { ".gltf", ".glb" };
 	const std::vector<std::string> ENVIRONMENT_EXTENSIONS = { ".hdr", ".exr" };
@@ -67,9 +70,36 @@ namespace
 		return extension;
 	}
 
+	// The top two bits of every byte of a UTF-8 character after its first are 10.
+	bool IsInsideUTF8Character(char byte)
+	{
+		constexpr u8 TOP_BITS = 0xc0;
+		constexpr u8 CONTINUATION_BITS = 0x80;
+
+		return (static_cast<u8>(byte) & TOP_BITS) == CONTINUATION_BITS;
+	}
+
+	// Copies what fits and cuts between characters: converting a path of broken UTF-8 throws.
 	void CopyText(char* destination, u32 capacity, const char* source)
 	{
-		std::snprintf(destination, capacity, "%s", source != nullptr ? source : "");
+		const char* const text = source != nullptr ? source : "";
+		size_t length = std::strlen(text);
+
+		if (length >= capacity)
+		{
+			length = capacity - 1;
+
+			bool isInside = IsInsideUTF8Character(text[length]);
+
+			while (isInside && length > 0)
+			{
+				--length;
+				isInside = IsInsideUTF8Character(text[length]);
+			}
+		}
+
+		std::memcpy(destination, text, length);
+		destination[length] = '\0';
 	}
 
 	// The bundled Assets folder (a clone has it at its root, the release package ships it beside the program): searched from
@@ -269,23 +299,23 @@ namespace
 		ui::EndValueDragWidget(colorDragInput);
 		ui::ValueDragTooltip("Colour of the light as linear RGB.");
 		const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
-		ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f");
+		ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f", CLAMP_TYPED);
 		ui::RecordWidget(widgets, "ModelViewerPanel/DragFloat/Intensity");
 		ui::EndValueDragWidget(intensityDragInput);
 		ui::ValueDragTooltip("0 to 1000: lux for a directional light, otherwise candela per squared radius of the model.");
 
-		ImGui::SliderFloat("Azimuth", &light.m_AzimuthDegrees, 0.0f, 360.0f, "%.0f deg");
+		ImGui::SliderFloat("Azimuth", &light.m_AzimuthDegrees, 0.0f, 360.0f, "%.0f deg", CLAMP_TYPED);
 		ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Azimuth");
 		ui::ItemTooltip("Direction of the light around the up axis, 0 to 360 degrees: 0 is +Z, 90 is +X.");
 
-		ImGui::SliderFloat("Elevation", &light.m_ElevationDegrees, -89.0f, 89.0f, "%.0f deg");
+		ImGui::SliderFloat("Elevation", &light.m_ElevationDegrees, -89.0f, 89.0f, "%.0f deg", CLAMP_TYPED);
 		ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Elevation");
 
 		ui::ItemTooltip("Height of the light, -89 to 89 degrees; positive is above the model.");
 
 		if (light.m_Type != editor::PanelLightType::DIRECTIONAL)
 		{
-			ImGui::SliderFloat("Distance", &light.m_DistanceRadii, 0.5f, 8.0f, "%.1f radii");
+			ImGui::SliderFloat("Distance", &light.m_DistanceRadii, 0.5f, 8.0f, "%.1f radii", CLAMP_TYPED);
 			ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Distance");
 
 			ui::ItemTooltip("Distance from the model, 0.5 to 8 radii of its bounding sphere.");
@@ -293,7 +323,7 @@ namespace
 
 		if (light.m_Type == editor::PanelLightType::SPOT)
 		{
-			ImGui::SliderFloat("Cone", &light.m_OuterConeDegrees, 5.0f, 80.0f, "%.0f deg");
+			ImGui::SliderFloat("Cone", &light.m_OuterConeDegrees, 5.0f, 80.0f, "%.0f deg", CLAMP_TYPED);
 			ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Cone");
 			ui::ItemTooltip("Outer half-angle of the spot cone, 5 to 80 degrees; the inner cone is 0.7 of it.");
 		}
@@ -313,17 +343,17 @@ namespace
 		ui::RecordWidget(widgets, "ModelViewerPanel/Checkbox/Shadows");
 		ui::ItemTooltip("Draw shadows; the settings below apply to them.");
 		ImGui::BeginDisabled(!request.m_IsShadowEnabled);
-		ImGui::SliderFloat("Depth bias (texels)", &request.m_ShadowDepthBiasTexels, 0.0f, 8.0f, "%.1f");
+		ImGui::SliderFloat("Depth bias (texels)", &request.m_ShadowDepthBiasTexels, 0.0f, 8.0f, "%.1f", CLAMP_TYPED);
 		ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Depth bias (texels)");
 
 		ui::ItemTooltip("Move the shadow test toward the light, 0 to 8 shadow map texels, against self-shadowing.");
 
-		ImGui::SliderFloat("Normal bias (texels)", &request.m_ShadowNormalBiasTexels, 0.0f, 8.0f, "%.1f");
+		ImGui::SliderFloat("Normal bias (texels)", &request.m_ShadowNormalBiasTexels, 0.0f, 8.0f, "%.1f", CLAMP_TYPED);
 		ui::RecordWidget(widgets, "ModelViewerPanel/SliderFloat/Normal bias (texels)");
 
 		ui::ItemTooltip("Move the shadow test along the surface normal, 0 to 8 shadow map texels, against self-shadowing.");
 
-		ImGui::SliderInt("Filter radius (texels)", &request.m_ShadowPcfRadius, 0, 3);
+		ImGui::SliderInt("Filter radius (texels)", &request.m_ShadowPcfRadius, 0, 3, "%d", CLAMP_TYPED);
 		ui::RecordWidget(widgets, "ModelViewerPanel/SliderInt/Filter radius (texels)");
 		ui::ItemTooltip("Soften shadow edges: radius 0 to 3 texels, with (2 x radius + 1) squared samples.");
 
@@ -589,7 +619,7 @@ namespace editor
 
 		request.m_UsesGraphMaterial = materialSource == 1;
 		ImGui::EndDisabled();
-		ImGui::SliderFloat("Exposure", &request.m_Exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+		ImGui::SliderFloat("Exposure", &request.m_Exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic | CLAMP_TYPED);
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Exposure");
 
 		ui::ItemTooltip("Brightness factor applied before the tone curve, 0.1 to 8 on a logarithmic scale; 1 is the default.");
@@ -599,12 +629,12 @@ namespace editor
 		ui::ItemTooltip("Let bright parts of the picture glow.");
 
 		ImGui::BeginDisabled(!request.m_Bloom.m_IsEnabled);
-		ImGui::SliderFloat("Bloom strength", &request.m_Bloom.m_Intensity, 0.0f, 1.0f, "%.3f");
+		ImGui::SliderFloat("Bloom strength", &request.m_Bloom.m_Intensity, 0.0f, 1.0f, "%.3f", CLAMP_TYPED);
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Bloom strength");
 		ui::ItemTooltip("Share of the blurred light added to the picture, 0 to 1; 0.08 is the default.");
 		ImGui::EndDisabled();
 
-		ImGui::SliderFloat("Environment rotation", &request.m_EnvironmentRotation, 0.0f, 360.0f, "%.0f deg");
+		ImGui::SliderFloat("Environment rotation", &request.m_EnvironmentRotation, 0.0f, 360.0f, "%.0f deg", CLAMP_TYPED);
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Environment rotation");
 
 		ui::ItemTooltip("Rotate the background and image-based lighting around the model, 0 to 360 degrees.");

@@ -467,6 +467,22 @@ TEST_CASE("ExportOfSampleMatchesGoldenAndIsWellFormed")
 }
 
 // A typed value that is NaN or infinite is written as a finite one with a WARNING, so the file reads back.
+TEST_CASE("ExportWarnsAboutAnUnwiredMaterialOutput")
+{
+	material::MaterialDescription sample = material::MakeSampleDescription(Catalog(), "copper");
+	const u32 output = material::FindNodeType(Catalog(), "MaterialOutput");
+	const auto feedsTheOutput = [&](const material::DescriptionLink& link)
+	{
+		return sample.m_Nodes[link.m_ToNode].m_Type == output;
+	};
+
+	REQUIRE(std::erase_if(sample.m_Links, feedsTheOutput) == 1);
+	std::string text;
+	material::Report report;
+	REQUIRE(material::ExportMaterialX(sample, Catalog(), text, report));
+	CHECK(HasMessage(report, material::Severity::WARNING, "nothing is wired to the material output"));
+}
+
 TEST_CASE("ExportReplacesNonFiniteValuesAndTheFileReadsBack")
 {
 	material::MaterialDescription sample = material::MakeSampleDescription(Catalog(), "copper");

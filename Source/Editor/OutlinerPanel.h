@@ -129,10 +129,13 @@ namespace editor
 		bool m_IsLoadConfirmPending = false;
 		// another model would drop unsaved edits: the toolbar offers it
 		bool m_IsModelChangeWaiting = false;
-		// that offer was taken: the next load may replace the scene
+		// that offer was taken: the next load may replace the scene. A later edit or a failed load withdraws it.
 		bool m_IsModelChangeAllowed = false;
 		// What the scene was filled from: "" is the built-in model, otherwise the glTF path.
 		std::string m_ModelKey = OUTLINER_MODEL_KEY_NONE;
+		// the scene was loaded from a file after the model was chosen: that choice may not replace it. The host clears it
+		// when the choice changes.
+		bool m_IsModelChoiceOutdated = false;
 		// an inspector edit with the button still down: the next change continues the same undo step
 		bool m_IsInspectorDragging = false;
 		// m_Scene.m_Runtime.m_TransformVersion when the viewer last got the matrices
@@ -164,8 +167,9 @@ namespace editor
 	[[nodiscard]] bool ReadDraggedNode(const ImGuiPayload* payload, scene::NodeHandle& dragged);
 
 	// The host asks every frame before it loads the model `key`; `isLoadDue` says that it has not tried that key yet.
-	// True: load it now. False when no load is due, and while the load would drop unsaved edits: the toolbar then
-	// offers "Discard edits and show the model", and one press allows one load.
+	// True: load it now. False when no load is due, when a scene was loaded from a file after the choice, and while the
+	// load would drop unsaved edits: the toolbar then offers "Discard edits and show the model", and one press allows one
+	// load.
 	bool OutlinerMayTakeModel(OutlinerPanel& panel, std::string_view key, bool isLoadDue);
 
 	// Once per frame: propagates the transforms (job when m_Jobs is set).

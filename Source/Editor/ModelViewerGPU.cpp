@@ -30,6 +30,7 @@ namespace
 	constexpr const char* NO_MODEL_PATH = "\x01"; // as m_LoadedModelPath: matches no requested path
 	constexpr const char* MODEL_WAITING_STATUS = "model: the Outliner has unsaved edits, save or discard them there";
 	constexpr const char* MODEL_LOADING_STATUS = "Loading model...";
+	constexpr const char* MODEL_DROPPED_STATUS = "model: the loaded scene is kept; choose the other model again to show it";
 	// A model loaded inside the frame (tours, demos, captures, headless runs) holds that frame until its textures are encoded, so
 	// it takes the fastest encoder preset; a model loaded in the background keeps the viewer's default quality.
 	constexpr render::CompressionQuality IN_FRAME_LOAD_QUALITY = render::CompressionQuality::FAST;
@@ -171,6 +172,57 @@ namespace
 		}
 
 		return true;
+	}
+
+	// The entry of the panel's model list that names `path`, or -1.
+	i32 FindModelIndex(const editor::ModelViewerPanel& panel, const std::string& path)
+	{
+		char candidate[editor::ASSET_PATH_CAPACITY];
+
+		for (std::size_t entry = 0; entry < panel.m_ModelFileNames.size(); ++entry)
+		{
+			const char* const name = panel.m_ModelFileNames[entry].c_str();
+			const bool isJoined = editor::JoinAssetPath(panel.m_ModelFolder, name, candidate, sizeof candidate);
+			const bool isSame = isJoined && path == candidate;
+
+			if (isSame)
+			{
+				return static_cast<i32>(entry);
+			}
+		}
+
+		return -1;
+	}
+
+	// A scene loaded from a file after a model was chosen stays: the choice goes back to the model on screen, so choosing
+	// the other one again is a new choice.
+	void DropOutdatedModelChoice(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, editor::OutlinerPanel& outliner)
+	{
+		editor::ModelViewerRequest& request = panel.m_Request;
+
+		if (gpu.m_ChosenModelPath != request.m_ModelPath)
+		{
+			gpu.m_ChosenModelPath = request.m_ModelPath;
+			outliner.m_IsModelChoiceOutdated = false;
+
+			return;
+		}
+
+		const bool hasSceneModel = outliner.m_ModelKey != editor::OUTLINER_MODEL_KEY_NONE;
+		const bool isOtherModel = outliner.m_ModelKey != request.m_ModelPath;
+		const bool isDropDue = outliner.m_IsModelChoiceOutdated && hasSceneModel && isOtherModel;
+
+		if (!isDropDue)
+		{
+			return;
+		}
+
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", outliner.m_ModelKey.c_str());
+
+		gpu.m_ChosenModelPath = outliner.m_ModelKey;
+		gpu.m_LoadedModelPath = outliner.m_ModelKey; // it is on screen: nothing to load
+		panel.m_ModelIndex = FindModelIndex(panel, outliner.m_ModelKey);
+		panel.m_Status = MODEL_DROPPED_STATUS;
 	}
 
 	// Starts (or replaces) the background load of the request's model file.
@@ -502,6 +554,11 @@ namespace editor
 		jobs::JobSystem* workerJobs
 	)
 	{
+		if (outliner != nullptr)
+		{
+			DropOutdatedModelChoice(gpu, panel, *outliner);
+		}
+
 		const ModelViewerRequest& request = panel.m_Request;
 		const bool isLoadDue = !gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath;
 		// A model file loads in the background; the built-in grid is cheap and is made here.

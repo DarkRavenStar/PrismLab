@@ -2,7 +2,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <new>
 #include <thread>
+#include <vector>
 
 #include "doctest/doctest.h"
 
@@ -54,6 +56,31 @@ namespace
 
 		REQUIRE(gate.m_IsStarted.load(std::memory_order_acquire));
 	}
+
+#if defined(__cpp_exceptions)
+	// An import that runs out of memory, as a huge file would make it.
+	bool OutOfMemoryImport(const char*, render::ModelAsset&, render::GLTFReport&, void*)
+	{
+		throw std::bad_alloc();
+	}
+#endif
+
+	// A sanitizer build stops at the request itself instead of throwing.
+#if defined(__cpp_exceptions) && !defined(PRISMLAB_SANITIZE_BUILD)
+	constexpr u32 HUGE_IMAGE_SIDE = 1u << 20; // the first mip level below it alone takes a terabyte
+
+	// An import that succeeds with an image whose preparation cannot get its memory.
+	bool HugeImageImport(const char*, render::ModelAsset& model, render::GLTFReport&, void*)
+	{
+		model.m_Images.push_back({
+			.m_Width = HUGE_IMAGE_SIDE,
+			.m_Height = HUGE_IMAGE_SIDE,
+			.m_Rgba = std::vector<u8>(4),
+		});
+
+		return true;
+	}
+#endif
 
 	void UpdateUntilTerminal(editor::ModelLoad& load, jobs::JobSystem& system)
 	{
@@ -263,3 +290,39 @@ TEST_CASE("a model load finishes in inline mode with zero workers")
 	CHECK(load.m_Stage == editor::ModelLoadStage::READY);
 	editor::ShutdownModelLoad(load, system);
 }
+
+#if defined(__cpp_exceptions)
+TEST_CASE("a model import that runs out of memory gives a failed load")
+{
+	jobs::JobSystem system(2);
+	editor::ModelLoad load;
+	load.m_Import = OutOfMemoryImport;
+	editor::RequestModelLoad(load, "huge.gltf", {});
+	UpdateUntilTerminal(load, system);
+	CHECK(load.m_Stage == editor::ModelLoadStage::FAILED);
+	CHECK(load.m_Report.m_Error == "out of memory");
+	editor::ShutdownModelLoad(load, system);
+}
+#endif
+
+#if defined(__cpp_exceptions) && !defined(PRISMLAB_SANITIZE_BUILD)
+TEST_CASE("an image preparation that runs out of memory gives a failed load, and the next load works")
+{
+	jobs::JobSystem system(2);
+	ImportGate gate;
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	editor::ModelLoad load;
+	load.m_Import = HugeImageImport;
+	editor::RequestModelLoad(load, "huge.gltf", {});
+	UpdateUntilTerminal(load, system);
+	CHECK(load.m_Stage == editor::ModelLoadStage::FAILED);
+	CHECK(load.m_Report.m_Error == "out of memory");
+
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+	editor::RequestModelLoad(load, "small.gltf", {});
+	UpdateUntilTerminal(load, system);
+	CHECK(load.m_Stage == editor::ModelLoadStage::READY);
+	editor::ShutdownModelLoad(load, system);
+}
+#endif

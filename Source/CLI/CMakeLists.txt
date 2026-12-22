@@ -63,12 +63,14 @@ foreach(exampleName 01_brushed_copper 02_clearcoat_carpaint 03_emissive_energy_c
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectHLSLFile.cmake)
 endforeach()
 
-# A textured material's --hlsl file declares the texture slots it samples: it compiles on its own.
+# A textured material's --hlsl file declares the texture slots it samples: it compiles on its own (checked where DXC is).
+find_program(PRISMLAB_CLI_DXC dxc HINTS "$ENV{VULKAN_SDK}/Bin")
 add_test(NAME prismlab_cli_textured_hlsl_declares_textures
          COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND}
                  "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;--import-mtlx;${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/open_pbr_basic.mtlx;--hlsl;${CMAKE_BINARY_DIR}/cli_textured.hlsl"
                  -DHLSL_FILE=${CMAKE_BINARY_DIR}/cli_textured.hlsl
                  "-DALSO_EXPECTED=float4 prism_texture(uint slot"
+                 "-DDXC=$<$<BOOL:${PRISMLAB_CLI_DXC}>:${PRISMLAB_CLI_DXC}>"
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectHLSLFile.cmake)
 
 # The parse of the reflected options without starting the program (defaults, aliases, unknown flags); the CTest cases above run it.

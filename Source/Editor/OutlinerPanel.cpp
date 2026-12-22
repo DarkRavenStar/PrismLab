@@ -191,6 +191,8 @@ namespace
 	void RefreshUnsavedState(editor::OutlinerPanel& panel)
 	{
 		panel.m_HasUnsavedEdits = undo::IsModified(panel.m_History.m_Undo);
+		// "Discard edits and show the model" was about the edits there were, not about this one
+		panel.m_IsModelChangeAllowed = false;
 	}
 
 	// The scene as it is now is what the model or the file holds.
@@ -1013,11 +1015,15 @@ namespace editor
 	bool OutlinerMayTakeModel(OutlinerPanel& panel, std::string_view key, bool isLoadDue)
 	{
 		// The key the scene was filled from keeps the scene (SetOutlinerModel), so it loses nothing.
-		const bool isHeld = isLoadDue && key != panel.m_ModelKey && panel.m_HasUnsavedEdits && !panel.m_IsModelChangeAllowed;
+		const bool isNewModel = isLoadDue && key != panel.m_ModelKey;
+		// a scene loaded after the choice stays; before the first model there is nothing else to show
+		const bool isAfterSceneLoad = panel.m_IsModelChoiceOutdated && panel.m_ModelKey != OUTLINER_MODEL_KEY_NONE;
+		const bool isOutdated = isNewModel && isAfterSceneLoad;
+		const bool isHeld = isNewModel && !isOutdated && panel.m_HasUnsavedEdits && !panel.m_IsModelChangeAllowed;
 		panel.m_IsModelChangeWaiting = isHeld;
 		panel.m_IsModelChangeAllowed = false;
 
-		return isLoadDue && !isHeld;
+		return isLoadDue && !isHeld && !isOutdated;
 	}
 
 	void UpdateOutliner(OutlinerPanel& panel)
@@ -1252,6 +1258,7 @@ namespace editor
 		panel.m_IsSaveConfirmPending = false;
 		panel.m_IsModelChangeWaiting = false;
 		panel.m_IsModelChangeAllowed = false;
+		panel.m_IsModelChoiceOutdated = true;
 		panel.m_Status = "loaded " + OutlinerSceneFile(panel);
 
 		if (!error.empty())

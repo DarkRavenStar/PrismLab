@@ -782,6 +782,24 @@ TEST_CASE("AnAutosaveLeftBehindIsRecoveredAsAnUnsavedChangeOfItsFile")
 	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(takenPath).c_str()));
 }
 
+TEST_CASE("ARecoveredAutosaveWithoutItsNewRecordIsStillOffered")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(!AutosaveChanges(*crashed, folder.m_Path, 1).empty());
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+
+	// A directory that is not empty stands where the record of the recovering run goes.
+	const std::string blocked = editor::RecoveryRecordPath(editor::AutosaveFilePath(folder.m_Path, "", 2, 0));
+	REQUIRE(std::filesystem::create_directories(blocked + "/taken"));
+	REQUIRE(editor::RecoverAutosave(*next));
+
+	const std::unique_ptr<editor::Workspace> third = MakeLaterRun(folder.m_Path, 3);
+	CHECK(third->m_Autosave.m_RecoveryOffers.size() == 1);
+}
+
 TEST_CASE("AFileSavedAfterTheOfferIsNotWrittenOverByTheRecoveredDocument")
 {
 	const TestFolder folder;
@@ -904,6 +922,31 @@ TEST_CASE("ACleanExitRemovesTheRecoveryRecordsOfItsRunOnly")
 	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 3);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
 	CHECK(editor::IsSameFilePath(next->m_Autosave.m_RecoveryOffers[0].m_AutosavePath, crashedPath));
+}
+
+// The graphics device went away for good: the editor quits without a question, so it keeps the changes made since the last
+// autosave.
+TEST_CASE("ARunThatEndsWithoutAskingAutosavesItsLastChanges")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> ended = MakeFileWorkspace();
+	REQUIRE(!AutosaveChanges(*ended, folder.m_Path, 1).empty());
+	MoveFirstNode(*ended); // after the last autosave
+	const ui::Vec2 lastPosition = ended->m_Document->View().m_Nodes[0].m_Position;
+	editor::EndDocumentSession(*ended);
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	REQUIRE(editor::RecoverAutosave(*next));
+	const ui::Vec2 recoveredPosition = next->m_Document->View().m_Nodes[0].m_Position;
+	CHECK(recoveredPosition.x == lastPosition.x);
+	CHECK(recoveredPosition.y == lastPosition.y);
+
+	// The user closed this one and was asked: nothing is offered again.
+	next->m_IsQuitRequested = true;
+	editor::EndDocumentSession(*next);
+	const std::unique_ptr<editor::Workspace> third = MakeLaterRun(folder.m_Path, 3);
+	CHECK(third->m_Autosave.m_RecoveryOffers.empty());
 }
 
 TEST_CASE("AnOlderAutosaveAndAScriptedRunGetNoRecoveryOffer")

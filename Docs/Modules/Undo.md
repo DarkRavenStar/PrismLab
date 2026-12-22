@@ -246,7 +246,7 @@ The panel only draws the rows in view.
 - **a settings struct**:
   `undo::OBJECT_FIELDS`.
   What it records: reflected fields.
-  Only tests call it; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1267)).
+  Only tests call it; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1307)).
 
 ## Limits
 

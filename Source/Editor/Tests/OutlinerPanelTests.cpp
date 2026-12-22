@@ -683,6 +683,19 @@ TEST_CASE("OutlinerRefusesModelOverUnsavedEdits")
 	std::remove(SCENE_PATH);
 }
 
+TEST_CASE("OutlinerEditAfterDiscardingForAModelIsKept")
+{
+	editor::OutlinerPanel panel;
+	panel.m_ModelKey = "first.gltf";
+	editor::OutlinerAddNode(panel, {}, "unsaved");
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	// "Discard edits and show the model", then another edit before a model arrived.
+	panel.m_IsModelChangeAllowed = true;
+	editor::OutlinerAddNode(panel, {}, "later");
+	CHECK(!editor::OutlinerMayTakeModel(panel, "third.gltf", true));
+	CHECK(panel.m_IsModelChangeWaiting);
+}
+
 TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
 {
 	constexpr const char* FOREIGN_PATH = "outliner_replace_tests_foreign.json";
@@ -731,6 +744,31 @@ TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
 
 	std::filesystem::remove(FOREIGN_PATH);
 	std::filesystem::remove(FREE_PATH);
+}
+
+TEST_CASE("OutlinerLoadWinsOverAWaitingModel")
+{
+	constexpr const char* SCENE_PATH = "outliner_load_over_model_tests_scene.json";
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", SCENE_PATH);
+	panel.m_ModelKey = "first.gltf";
+	editor::OutlinerAddNode(panel, {}, "saved");
+	REQUIRE(editor::OutlinerSave(panel));
+	editor::OutlinerAddNode(panel, {}, "unsaved");
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	// Load asks first; "Discard and load" then reads the saved file. The waiting model may not replace it.
+	CHECK(!editor::OutlinerRequestLoad(panel));
+	REQUIRE(editor::OutlinerLoad(panel));
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	CHECK(!panel.m_IsModelChangeWaiting);
+	CHECK(editor::OutlinerMayTakeModel(panel, "first.gltf", true));
+	std::remove(SCENE_PATH);
 }
 
 TEST_CASE("ADragPayloadThatIsNotExactlyOneNodeHandleIsNotRead")

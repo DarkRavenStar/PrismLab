@@ -35,9 +35,12 @@
 #include "Editor/EditorGPU.h"
 #include "Editor/ModelViewerGPU.h"
 #include "Editor/ModelViewerPanel.h"
+#include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
 #include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
+#include "Material/NodeCatalog.h"
+#include "Reflect/Registry.h"
 #include "Render/IBL.h"
 #include "Render/TextureUpload.h"
 #include "Render/Vulkan/VulkanPresentation.h"
@@ -739,6 +742,120 @@ namespace
 		CHECK_MESSAGE(result.m_LoadItemCount > 0, "the loops had block rows to share");
 	}
 
+	// A model chosen over unsaved Outliner edits, then "Discard and load": the loaded scene stays and the choice goes back
+	// to the model on screen. With `isStillLoading` Load is pressed before the chosen model arrived.
+	void RunSceneLoadOverAChosenModel(const SharedInputs& inputs, bool isStillLoading)
+	{
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
+		const std::string scenePath =
+			(std::filesystem::temp_directory_path() / "prismlab_load_over_model_test_scene.json").string();
+
+		reflect::Registry registry = reflect::MakeRegistry();
+		editor::RegisterEditorReflection(registry);
+		material::RegisterNodeRecords(registry);
+		std::string errors;
+		REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		editor::BindOutliner(*outliner, { .m_Registry = &registry });
+		std::snprintf(outliner->m_ScenePath, sizeof outliner->m_ScenePath, "%s", scenePath.c_str());
+		editor::ModelViewerRequest& request = panel->m_Request;
+		request.m_IsOrbiting = false;
+		std::snprintf(panel->m_ModelFolder, sizeof panel->m_ModelFolder, "%s", folder.c_str());
+		panel->m_ModelFileNames = { "FlightHelmet_1k.glb", "ToyCar.glb" };
+
+		const auto choose = [&](i32 entry)
+		{
+			REQUIRE(editor::SelectAssetFile
+			(
+				panel->m_ModelFolder,
+				panel->m_ModelFileNames[static_cast<size_t>(entry)].c_str(),
+				entry,
+				panel->m_ModelIndex,
+				request.m_ModelPath,
+				editor::ASSET_PATH_CAPACITY
+			));
+		};
+
+		const auto frame = [&]()
+		{
+			editor::UpdateModelViewerGPU
+			(
+				*gpu,
+				editorGpu,
+				inputs.m_Renderer,
+				*panel,
+				inputs.m_Material,
+				outliner.get(),
+				inputs.m_Jobs
+			);
+
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		choose(0);
+		const std::string shownPath = request.m_ModelPath;
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != shownPath; ++i)
+		{
+			frame();
+		}
+
+		REQUIRE(outliner->m_ModelKey == shownPath);
+
+		editor::OutlinerAddNode(*outliner, {}, "saved");
+		REQUIRE(editor::OutlinerSave(*outliner));
+		const u32 savedNodeCount = scene::NodeCount(outliner->m_Scene);
+		editor::OutlinerAddNode(*outliner, {}, "unsaved");
+		choose(1);
+		const std::string chosenPath = request.m_ModelPath;
+		frame();
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && !isStillLoading && !outliner->m_IsModelChangeWaiting; ++i)
+		{
+			frame();
+		}
+
+		REQUIRE(outliner->m_IsModelChangeWaiting != isStillLoading);
+		REQUIRE(editor::OutlinerLoad(*outliner));
+
+		// until the chosen model's load is over
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT; ++i)
+		{
+			frame();
+
+			if (gpu->m_ModelLoad->m_Stage == editor::ModelLoadStage::IDLE)
+			{
+				break;
+			}
+		}
+
+		CHECK(outliner->m_ModelKey == shownPath);
+		CHECK(scene::NodeCount(outliner->m_Scene) == savedNodeCount);
+		CHECK(std::string(request.m_ModelPath) == shownPath);
+		CHECK(panel->m_ModelIndex == 0);
+
+		// choosing it again is a new choice, and nothing is unsaved: it loads
+		choose(1);
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != chosenPath; ++i)
+		{
+			frame();
+		}
+
+		CHECK(outliner->m_ModelKey == chosenPath);
+
+		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
+		editor::DestroyEditorGPU(editorGpu);
+		std::remove(scenePath.c_str());
+	}
+
 	// The .ktx2 files of the texture cache folder.
 	size_t CountCacheFiles(const std::filesystem::path& folder)
 	{
@@ -943,6 +1060,8 @@ namespace
 
 		REQUIRE(outliner->m_IsModelChangeWaiting);
 
+		// "Discard edits and show the model" pressed while the model that will fail is chosen
+		outliner->m_IsModelChangeAllowed = true;
 		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s/missing.glb", folder.c_str());
 
 		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_IsModelChangeWaiting; ++i)
@@ -951,6 +1070,8 @@ namespace
 		}
 
 		CHECK(!outliner->m_IsModelChangeWaiting);
+		CHECK(!outliner->m_IsModelChangeAllowed);
+		CHECK(outliner->m_HasUnsavedEdits);
 
 		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
 		editor::DestroyEditorGPU(editorGpu);
@@ -1173,6 +1294,17 @@ TEST_CASE("AModelLoadedInsideTheFrameUsesTheTextureCache")
 	if (inputs != nullptr)
 	{
 		RunInFrameModelLoadUsesTheTextureCache(*inputs);
+	}
+}
+
+TEST_CASE("ASceneLoadWinsOverAModelChosenBeforeIt")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunSceneLoadOverAChosenModel(*inputs, false);
+		RunSceneLoadOverAChosenModel(*inputs, true);
 	}
 }
 

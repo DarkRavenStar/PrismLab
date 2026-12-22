@@ -245,6 +245,10 @@ namespace editor
 
 	void RemoveRecoveryRecords(Workspace& workspace);
 
+	// The last thing a run does with its document. A clean exit removes the recovery records. A run that ends without asking
+	// about unsaved changes (the graphics device is gone for good) writes the autosave first, for the next start to offer.
+	void EndDocumentSession(Workspace& workspace);
+
 	// For changes that are not to be offered any more, because they were saved, discarded or undone: removes the record of
 	// the autosave file at `autosavePath` when this run wrote it, and does nothing otherwise. The autosave file stays.
 	void RemoveOwnRecoveryRecord(Workspace& workspace, const std::string& autosavePath);
