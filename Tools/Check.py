@@ -891,6 +891,7 @@ def lint_step():
         "CheckTestTrailer.py",
         "CheckIncludeCaps.py",
         "CheckNatvisCoverage.py",
+        "CheckAllocationBudgets.py",  # the operator new budgets of the allocation tests only shrink
     ):
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
         output += result.stdout + result.stderr

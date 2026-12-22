@@ -75,6 +75,7 @@ Outside the test and benchmark folders, the lint step of `Check.py` rejects:
 
 The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/lint_rules.toml](../Tools/lint_rules.toml); the caps may shrink, never grow.
 `Tools/CheckLintCaps.py` checks that: a cap higher than at the merge base with `main` fails the lint step.
+`Tools/CheckAllocationBudgets.py` does the same for the counted `operator new` budgets of the allocation tests (`Source/*/Tests/*AllocationTests.cpp`): a budget may shrink, never grow, and is not deleted.
 The per-file rules (containers, function length, nesting, local types, acronyms, regex rules) live in that file and run through [Tools/Lint.py](../Tools/Lint.py); the layer, integration, include-cap and natvis checks have their own files (see [TOOLS.md](TOOLS.md)); run Lint.py with `python -IB Tools/Lint.py` (`--only acronyms`, `--selftest`).
 Per-frame or per-edit work in these modules does not allocate: reuse member buffers or take scratch memory from `core::ScratchScope`.
 

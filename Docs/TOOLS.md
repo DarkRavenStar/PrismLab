@@ -243,6 +243,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [CheckElfAlignment.py](../Tools/CheckElfAlignment.py) | every 64-bit native library of an Android build (an APK, a folder or single `.so` files) has segments aligned for 16 KB pages, and an uncompressed library in an APK starts at a multiple of 16384 bytes (`--selftest`; `Tools/Android.py` runs it on its APK, [Modules/Android.md](Modules/Android.md)) |
 | [CheckIncludeCaps.py](../Tools/CheckIncludeCaps.py) | no file of `Source/` has more `#include` lines than [include_caps.toml](../Tools/include_caps.toml) allows; a row above a file's real count is reported too, so the rows only shrink |
 | [CheckLintCaps.py](../Tools/CheckLintCaps.py) | no cap in [lint_rules.toml](../Tools/lint_rules.toml) is higher than at the merge base with `main` |
+| [CheckAllocationBudgets.py](../Tools/CheckAllocationBudgets.py) | no `operator new` budget in the `*AllocationTests.cpp` files is higher than at the merge base with `main`, and none is deleted |
 | [CheckNatvisCoverage.py](../Tools/CheckNatvisCoverage.py) | every `*Table` or `*Tables` struct of `Source/` has a natvis entry or a row in [natvis_missing.toml](../Tools/natvis_missing.toml) |
 | [CheckNotices.py](../Tools/CheckNotices.py) | every folder of `ThirdParty/` has a row in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 | [CheckTestTrailer.py](../Tools/CheckTestTrailer.py) | a commit that changes the code of a module changes its tests or has a `Test:` trailer; it runs as the commit-msg hook |
