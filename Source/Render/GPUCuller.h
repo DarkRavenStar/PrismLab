@@ -199,8 +199,15 @@ namespace render
 	// pipelines are missing: the capability probe uses this.
 	bool CreateGPUCuller(GPUCuller& culler, Device& device, const char* shaderDirectory);
 
-	// Capability probe: tries to create the compute pipelines, then RecommendGPUCulling with the device's indirect draw support.
+	// Capability probe: tries to create the compute pipelines, then RecommendGPUCullingForDevice. On a software rasteriser
+	// (Capabilities::m_DeviceType CPU) it builds no pipeline: creating the culling pipelines hung the Android emulator's
+	// SwiftShader at start, and a synchronous pipeline creation cannot be given a time limit.
 	GPUCullingProbe ProbeGPUCulling(Device& device, const char* shaderDir);
+
+	// The verdict for a device with `capabilities` on `platform` (SDL_GetPlatform()'s name, may be null): a software
+	// rasteriser (DeviceType::CPU) is neither supported nor recommended, so --cull auto takes the CPU path (an explicit
+	// --cull gpu still takes the GPU path); any other device gets RecommendGPUCulling with its indirect draw support.
+	GPUCullingProbe RecommendGPUCullingForDevice(const Capabilities& capabilities, const char* platform);
 
 	// The probe's verdict once the compute pipelines exist: supported and recommended with indirect draw, on desktop and on
 	// mobile (Android, OpenHarmony, iOS: measured faster than the CPU path on a ARM Mali GPU at 10,000 instances); without

@@ -114,7 +114,7 @@ namespace editor
 		bool m_ShouldFocusRename = false;
 		char m_ScenePath[OUTLINER_PATH_CAPACITY] = "scene.json";
 		// Where a relative m_ScenePath starts, UTF-8 and ending in a separator: the host sets the app's preferences folder,
-		// since an installed app cannot write to the folder it starts in. "" = the working directory.
+		// since an installed app may not be able to write where it starts. "" = the working directory.
 		std::string m_SceneFolder;
 		std::string m_Status;
 		// the scene files this panel loaded or saved for the model it shows

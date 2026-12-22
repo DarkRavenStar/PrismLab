@@ -19,7 +19,8 @@ namespace render
 {
 	namespace vulkan
 	{
-		// Opens the Vulkan library through SDL (first user) and loads the global entry points. False when there is no Vulkan loader.
+		// Opens the Vulkan library through SDL or the direct driver (first user) and loads the global entry points. False when
+		// the library cannot be opened or has no usable entry points; the step that failed is logged with SDL's error.
 		// Every true return is matched by one UnloadFunctions.
 		bool LoadGlobalFunctions();
 

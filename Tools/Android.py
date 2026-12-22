@@ -167,7 +167,10 @@ def image_abis(found, avd):
     properties = Path(found["sdk"]) / sysdir.group(1).replace("\\", "/") / "build.prop"
     if not properties.is_file():
         return []
-    listed = re.search(r"^ro\.system\.product\.cpu\.abilist=(.*)$", properties.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+    # Newer images name the property ro.system.product.cpu.abilist, API 29 images ro.product.cpu.abilist.
+    listed = re.search(
+        r"^ro\.(?:system\.)?product\.cpu\.abilist=(.*)$", properties.read_text(encoding="utf-8", errors="replace"), re.MULTILINE
+    )
     return [name.strip() for name in listed.group(1).split(",") if name.strip()] if listed else []
 
 

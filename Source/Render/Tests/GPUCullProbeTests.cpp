@@ -2,6 +2,9 @@
 // The GPU-driven culling recommendation (RecommendGPUCulling, the part of ProbeGPUCulling after the compute pipelines are
 // made): mobile Vulkan devices with indirect draw get the GPU path like desktop ones (measured faster on a ARM Mali GPU), and a
 // device without indirect draw cannot run it anywhere. ChooseCullMode: --cull auto (and no --cull) follow that verdict.
+// RecommendGPUCullingForDevice: a software rasteriser (DeviceType::CPU, ClassifyDeviceType) gets the CPU path under auto.
+
+#include <cstring>
 
 #include "doctest/doctest.h"
 
@@ -129,4 +132,74 @@ TEST_CASE("gpu culling auto: switches up at the crossover and down only below th
 
 	CHECK(isGpuCulled);
 	CHECK(switchCount == 1);
+}
+
+TEST_CASE("gpu culling probe: auto takes the CPU path on a software rasteriser, an explicit gpu still takes the GPU path")
+{
+	// a software rasteriser that claims indirect draw, as SwiftShader does
+	render::Capabilities softwareDevice;
+	softwareDevice.m_DeviceType = render::DeviceType::CPU;
+	softwareDevice.m_SupportsIndirectDraw = true;
+
+	for (const char* platform : { "Android", "Windows", "Linux" })
+	{
+		const render::GPUCullingProbe probe = render::RecommendGPUCullingForDevice(softwareDevice, platform);
+		CHECK_FALSE_MESSAGE(probe.m_IsSupported, platform);
+		CHECK_FALSE_MESSAGE(probe.m_IsRecommended, platform);
+		CHECK_MESSAGE(render::ChooseCullMode("auto", probe) == render::CullMode::CPU, platform);
+		CHECK_MESSAGE(render::ChooseCullMode(nullptr, probe) == render::CullMode::CPU, platform);
+		CHECK_MESSAGE(render::ChooseCullMode("cpu", probe) == render::CullMode::CPU, platform);
+		CHECK_MESSAGE(render::ChooseCullMode("gpu", probe) == render::CullMode::GPU, platform);
+	}
+}
+
+TEST_CASE("gpu culling probe: a hardware GPU keeps the indirect-draw verdict")
+{
+	constexpr render::DeviceType HARDWARE_TYPES[] =
+	{
+		render::DeviceType::DISCRETE_GPU,
+		render::DeviceType::INTEGRATED_GPU,
+		render::DeviceType::VIRTUAL_GPU,
+		render::DeviceType::UNKNOWN,
+	};
+
+	for (const render::DeviceType type : HARDWARE_TYPES)
+	{
+		render::Capabilities gpuDevice;
+		gpuDevice.m_DeviceType = type;
+		gpuDevice.m_SupportsIndirectDraw = true;
+		const render::GPUCullingProbe mobile = render::RecommendGPUCullingForDevice(gpuDevice, "Android");
+		const render::GPUCullingProbe desktop = render::RecommendGPUCullingForDevice(gpuDevice, "Windows");
+		const char* const typeName = render::GetDeviceTypeName(type);
+		CHECK_MESSAGE(render::ChooseCullMode("auto", mobile) == render::CullMode::GPU, typeName);
+		CHECK_MESSAGE(render::ChooseCullMode("auto", desktop) == render::CullMode::AUTO, typeName);
+		CHECK_MESSAGE(render::ChooseCullMode("cpu", desktop) == render::CullMode::CPU, typeName);
+
+		gpuDevice.m_SupportsIndirectDraw = false;
+		const render::GPUCullingProbe noIndirectDraw = render::RecommendGPUCullingForDevice(gpuDevice, "Android");
+		CHECK_MESSAGE(render::ChooseCullMode("auto", noIndirectDraw) == render::CullMode::CPU, typeName);
+	}
+}
+
+TEST_CASE("device type: the reported CPU type or a software rasteriser's name is CPU, other devices keep their type")
+{
+	// Names as the drivers report them (VkPhysicalDeviceProperties::deviceName, SDL_PROP_GPU_DEVICE_NAME_STRING).
+	const render::DeviceType cpu = render::DeviceType::CPU;
+	const render::DeviceType unknown = render::DeviceType::UNKNOWN;
+	CHECK(render::ClassifyDeviceType(cpu, "Some Device") == cpu);
+	CHECK(render::ClassifyDeviceType(unknown, "SwiftShader Device (Subzero)") == cpu);
+	CHECK(render::ClassifyDeviceType(unknown, "llvmpipe (LLVM 15.0.7, 256 bits)") == cpu);
+	CHECK(render::ClassifyDeviceType(unknown, "lavapipe") == cpu);
+	// a software rasteriser behind a layer that reports another type is still CPU
+	CHECK(render::ClassifyDeviceType(render::DeviceType::OTHER, "swiftshader device (llvm)") == cpu);
+
+	const render::DeviceType discrete = render::DeviceType::DISCRETE_GPU;
+	const render::DeviceType integrated = render::DeviceType::INTEGRATED_GPU;
+	CHECK(render::ClassifyDeviceType(discrete, "NVIDIA GeForce RTX 4090") == discrete);
+	CHECK(render::ClassifyDeviceType(integrated, "Mali-G78") == integrated);
+	CHECK(render::ClassifyDeviceType(integrated, "Adreno (TM) 740") == integrated);
+	CHECK(render::ClassifyDeviceType(unknown, "") == unknown);
+	CHECK(render::ClassifyDeviceType(unknown, nullptr) == unknown);
+	CHECK_FALSE(render::IsSoftwareRasterizerName(nullptr));
+	CHECK(std::strcmp(render::GetDeviceTypeName(cpu), "cpu") == 0);
 }

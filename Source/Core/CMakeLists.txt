@@ -43,6 +43,12 @@ if(ENGINE_MIMALLOC_DIR)
     add_library(engine::mimalloc ALIAS engine_mimalloc)
     target_include_directories(engine_mimalloc SYSTEM PUBLIC "${ENGINE_MIMALLOC_DIR}/include")
     set_target_properties(engine_mimalloc PROPERTIES POSITION_INDEPENDENT_CODE ON)  # linked into the Android .so
+    if("thread" IN_LIST PRISMLAB_SANITIZE)
+        # mimalloc's own ThreadSanitizer mode (its issue 130): one byte per page flag, so a thread freeing a block does not race the
+        # thread that sets the neighbouring flag in the same byte (engine_jobs_tests, mi_page_has_aligned); it also leaves out the
+        # debug asserts that read another thread's page state.
+        target_compile_definitions(engine_mimalloc PRIVATE MI_TSAN=1)
+    endif()
     if(WIN32)
         target_link_libraries(engine_mimalloc PUBLIC psapi shell32 user32 advapi32 bcrypt)  # as mimalloc's CMakeLists
     else()

@@ -1,7 +1,7 @@
 # Source/Editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (the name avoids words such as setup or install, which make Windows treat an executable as an installer).
-add_library(prismlab_editor_lib STATIC Document.cpp MockNodeTypes.cpp MockDocument.cpp DocumentTables.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp PerformancePanel.cpp StressPanel.cpp ModelViewerPanel.cpp ModelLoad.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp TourPointer.cpp Shortcuts.cpp UIScale.cpp FrameCapturePixels.cpp ViewerLighting.cpp)
+add_library(prismlab_editor_lib STATIC Document.cpp MockNodeTypes.cpp MockDocument.cpp DocumentTables.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp PrivateClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp PerformancePanel.cpp StressPanel.cpp ModelViewerPanel.cpp ModelLoad.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp TourPointer.cpp Shortcuts.cpp UIScale.cpp FrameCapturePixels.cpp ViewerLighting.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
 target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::render_import prismlab::scene imgui)
@@ -189,7 +189,7 @@ endif()
 # Headless tests of the document file, of field-level undo (they need the generated node catalogue) and of the Outliner tree.
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
-        Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/FrameGraphPanelTests.cpp Tests/UIScaleTests.cpp Tests/PreRotationTests.cpp Tests/FrameCapturePixelsTests.cpp Tests/PanelCoverageTests.cpp Tests/MemorySoakTests.cpp
+        Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/PrivateClipboardTests.cpp Tests/FrameGraphPanelTests.cpp Tests/UIScaleTests.cpp Tests/PreRotationTests.cpp Tests/FrameCapturePixelsTests.cpp Tests/PanelCoverageTests.cpp Tests/MemorySoakTests.cpp
         Tests/LifecycleActionsTests.cpp Tests/RetiredDescriptorAgeTests.cpp Tests/VulkanDeviceLossTests.cpp Tests/TourPointerTests.cpp Tests/WidgetCoverageTests.cpp Tests/ViewerLightingTests.cpp
         LIBS prismlab::editor)
     set_tests_properties(prismlab_editor_document_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED: a save-block check that cannot run (root)

@@ -74,7 +74,7 @@ GPU:
 |---|---|---:|
 | instance records (`InstanceGPU`) | both paths | 64 |
 | cull records (`CullRecordGPU`) | GPU culling | 32 |
-| bucket positions | GPU culling | 8 (2 words, `BUCKET_POSITION_WORDS_PER_ROW`, [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L750)) |
+| bucket positions | GPU culling | 8 (2 words, `BUCKET_POSITION_WORDS_PER_ROW`, [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L774)) |
 | visible row list | GPU culling | 4 |
 | second visible row list and visibility history | GPU culling with occlusion | 8 |
 

@@ -21,6 +21,7 @@
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeClipboard.h"
 #include "Editor/NodeSettingsInspector.h"
+#include "Editor/PrivateClipboard.h"
 #include "Editor/Workspace.h"
 #include "Material/NodeCatalog.h"
 #include "UI/Canvas.h"
@@ -220,17 +221,7 @@ namespace
 		return target.InsertNodes(insertion, ed::PASTE_STEP_LABEL);
 	}
 
-	const char* ReadTestClipboard(ImGuiContext*)
-	{
-		return static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)->c_str();
-	}
-
-	void WriteTestClipboard(ImGuiContext*, const char* text)
-	{
-		*static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData) = text;
-	}
-
-	// An ImGui context whose clipboard is m_Text.
+	// An ImGui context whose clipboard is m_Clipboard.m_Text (the private clipboard of an automated run, PrivateClipboard.h).
 	struct TestClipboard
 	{
 		TestClipboard()
@@ -238,10 +229,7 @@ namespace
 			m_ImGui = ImGui::CreateContext();
 			ImGui::SetCurrentContext(m_ImGui);
 			ImGui::GetIO().IniFilename = nullptr;
-			ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
-			platform.Platform_GetClipboardTextFn = ReadTestClipboard;
-			platform.Platform_SetClipboardTextFn = WriteTestClipboard;
-			platform.Platform_ClipboardUserData = &m_Text;
+			ed::InstallPrivateClipboard(ImGui::GetPlatformIO(), m_Clipboard);
 		}
 
 		~TestClipboard()
@@ -253,7 +241,7 @@ namespace
 		TestClipboard& operator=(const TestClipboard&) = delete;
 
 		ImGuiContext* m_ImGui = nullptr;
-		std::string m_Text;
+		ed::PrivateClipboard m_Clipboard;
 	};
 
 	std::unique_ptr<ed::Workspace> MakePairWorkspace(bool useGraph)
@@ -664,7 +652,7 @@ TEST_CASE("CutPasteAndDuplicateAreOneUndoStepEach")
 		CHECK(NodeCount(document) == 0);
 		CHECK(CurrentStep(*workspace) == start + 1);
 		CHECK(std::strcmp(document.UndoLabel(), ed::CUT_STEP_LABEL) == 0);
-		CHECK(!clipboard.m_Text.empty());
+		CHECK(!clipboard.m_Clipboard.m_Text.empty());
 		REQUIRE(document.Undo());
 		CHECK(NodeCount(document) == 2);
 		CHECK(LinkCount(document) == 1);
@@ -678,13 +666,13 @@ TEST_CASE("CutPasteAndDuplicateAreOneUndoStepEach")
 		CHECK(ui::SelectedNodeCount(workspace->m_Canvas) == 2);
 		CHECK(document.View().m_Nodes[0].m_Position.x == ed::PASTE_OFFSET);
 
-		const std::string copied = clipboard.m_Text;
+		const std::string copied = clipboard.m_Clipboard.m_Text;
 		ed::DuplicateSelectedNodes(*workspace);
 		REQUIRE(NodeCount(document) == 4);
 		CHECK(LinkCount(document) == 2);
 		CHECK(CurrentStep(*workspace) == start + 3);
 		CHECK(std::strcmp(document.UndoLabel(), ed::DUPLICATE_STEP_LABEL) == 0);
-		CHECK(clipboard.m_Text == copied);
+		CHECK(clipboard.m_Clipboard.m_Text == copied);
 		CHECK(ui::SelectedNodeCount(workspace->m_Canvas) == 2);
 		CHECK(workspace->m_Canvas.m_IsNodeSelected[2] == 1);
 		CHECK(workspace->m_Canvas.m_IsNodeSelected[3] == 1);
@@ -721,7 +709,7 @@ TEST_CASE("AForeignClipboardTextChangesNothing")
 		const std::unique_ptr<ed::Workspace> workspace = MakePairWorkspace(true);
 		Select(*workspace, { 0 });
 		const u32 start = CurrentStep(*workspace);
-		clipboard.m_Text = text;
+		clipboard.m_Clipboard.m_Text = text;
 
 		ed::PasteClipboardNodes(*workspace, nullptr);
 
@@ -738,7 +726,7 @@ TEST_CASE("APasteNamesTheNodeTypeItSkips")
 	const std::unique_ptr<ed::Workspace> workspace = MakePairWorkspace(false);
 	ed::DocumentFile file = TwoLinkedValues();
 	file.m_Nodes[1] = NodeOfType(UNKNOWN_TYPE_NAME);
-	clipboard.m_Text = TextOf(file);
+	clipboard.m_Clipboard.m_Text = TextOf(file);
 
 	ed::PasteClipboardNodes(*workspace, nullptr);
 
@@ -752,14 +740,14 @@ TEST_CASE("ACutThatCannotCopyRemovesNothing")
 	const std::unique_ptr<ed::Workspace> workspace = MakePairWorkspace(true);
 	Select(*workspace, { 0, 1 });
 	workspace->m_Engine.m_Registry = nullptr;
-	clipboard.m_Text = "before";
+	clipboard.m_Clipboard.m_Text = "before";
 	const u32 start = CurrentStep(*workspace);
 
 	ed::CutSelectedNodes(*workspace);
 
 	CHECK(NodeCount(*workspace->m_Document) == 2);
 	CHECK(CurrentStep(*workspace) == start);
-	CHECK(clipboard.m_Text == "before");
+	CHECK(clipboard.m_Clipboard.m_Text == "before");
 }
 
 TEST_CASE("ACutWhoseCopyCannotBeReadBackRemovesNothing")
@@ -775,14 +763,14 @@ TEST_CASE("ACutWhoseCopyCannotBeReadBackRemovesNothing")
 		document.MoveSelection({ &farNode, 1 }, {}, { .x = 2.0f * ed::MAXIMUM_CLIPBOARD_COORDINATE, .y = 0.0f });
 
 		Select(*workspace, { 0, 1 });
-		clipboard.m_Text = "before";
+		clipboard.m_Clipboard.m_Text = "before";
 		const u32 start = CurrentStep(*workspace);
 
 		ed::CutSelectedNodes(*workspace);
 
 		CHECK(NodeCount(document) == 2);
 		CHECK(CurrentStep(*workspace) == start);
-		CHECK(clipboard.m_Text == "before");
+		CHECK(clipboard.m_Clipboard.m_Text == "before");
 		CHECK(HasLogLine(*workspace, "out of range"));
 	}
 }
@@ -791,7 +779,7 @@ TEST_CASE("TheCommandsDoNothingWithoutASelection")
 {
 	TestClipboard clipboard;
 	const std::unique_ptr<ed::Workspace> workspace = MakePairWorkspace(true);
-	clipboard.m_Text = "before";
+	clipboard.m_Clipboard.m_Text = "before";
 	const u32 start = CurrentStep(*workspace);
 
 	CHECK(!ed::CopySelectedNodes(*workspace));
@@ -800,5 +788,5 @@ TEST_CASE("TheCommandsDoNothingWithoutASelection")
 
 	CHECK(NodeCount(*workspace->m_Document) == 2);
 	CHECK(CurrentStep(*workspace) == start);
-	CHECK(clipboard.m_Text == "before");
+	CHECK(clipboard.m_Clipboard.m_Text == "before");
 }

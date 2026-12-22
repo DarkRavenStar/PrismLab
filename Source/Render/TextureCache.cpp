@@ -16,6 +16,10 @@
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
+// libktx defines this function (texture2.c) but ktx.h declares only the vtable macro ktxTexture_GetImageSize, which calls it
+// through a function pointer of another type (the clang function sanitizer reports that). It is declared and called directly.
+extern "C" ktx_size_t ktxTexture2_GetImageSize(ktxTexture2* This, ktx_uint32_t level);
+
 namespace
 {
 	constexpr u32 HEX_DIGITS = 16;
@@ -243,12 +247,12 @@ namespace render
 			info.m_Height = std::max(1u, ktx->baseHeight >> level);
 			info.m_Size = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
 			ktx_size_t offset = 0;
-			const ktx_error_code_e offsetFound = ktxTexture_GetImageOffset(ktxTexture(ktx), level, 0, 0, &offset);
+			const ktx_error_code_e offsetFound = ktxTexture2_GetImageOffset(ktx, level, 0, 0, &offset);
 			ok = offsetFound == KTX_SUCCESS;
 
 			if (ok)
 			{
-				const ktx_size_t imageSize = ktxTexture_GetImageSize(ktxTexture(ktx), level);
+				const ktx_size_t imageSize = ktxTexture2_GetImageSize(ktx, level);
 				ok = imageSize == info.m_Size && offset <= ktx->dataSize && info.m_Size <= ktx->dataSize - offset;
 			}
 
@@ -261,7 +265,7 @@ namespace render
 			}
 		}
 
-		ktxTexture_Destroy(ktxTexture(ktx));
+		ktxTexture2_Destroy(ktx);
 
 		if (!ok)
 		{

@@ -47,7 +47,7 @@ namespace
 	constexpr u32 SHADER_DIRECTORY_CAPACITY = 512;
 	constexpr u32 VIEWER_SIZE = 64; // the viewer's target; no frame is drawn
 	constexpr f64 MILLISECONDS_PER_SECOND = 1000.0;
-	constexpr u32 FLIPPED_BYTE_OFFSET_FROM_END = 64; // inside the body, clear of the footer
+	constexpr u32 FLIPPED_BODY_DIVISOR = 2; // the flipped byte is in the middle of the body
 	constexpr u32 TRUNCATED_DIVISOR = 2;
 	constexpr u8 FLIP_MASK = 0xFF;
 	constexpr u32 FAKE_VENDOR = 0x1234;
@@ -397,9 +397,13 @@ int main(int argc, char** argv)
 	);
 
 	const std::vector<u8> good = ReadAll(file);
-	Check(good.size() > FLIPPED_BYTE_OFFSET_FROM_END, "saved file is longer than the flip offset");
+	// a driver's cache blob can be a few dozen bytes (llvmpipe: 32), so the byte is chosen inside the body, whatever its size
+	const u64 bodyBytes = good.size() > render::vulkan::PIPELINE_CACHE_FOOTER_BYTES
+		? good.size() - render::vulkan::PIPELINE_CACHE_FOOTER_BYTES
+		: 0;
+	Check(bodyBytes > 0, "saved file has a body to damage");
 
-	if (good.size() <= FLIPPED_BYTE_OFFSET_FROM_END)
+	if (bodyBytes == 0)
 	{
 		std::filesystem::remove_all(directory, error);
 
@@ -410,7 +414,7 @@ int main(int argc, char** argv)
 
 	CheckDamagedStart(options, directory, file, shaderDirectory, truncated, "truncated");
 	std::vector<u8> flipped = good;
-	flipped[flipped.size() - FLIPPED_BYTE_OFFSET_FROM_END] ^= FLIP_MASK;
+	flipped[bodyBytes / FLIPPED_BODY_DIVISOR] ^= FLIP_MASK;
 	CheckDamagedStart(options, directory, file, shaderDirectory, flipped, "flipped byte");
 	CheckDamagedStart(options, directory, file, shaderDirectory, {}, "empty file");
 	CheckDamagedStart(options, directory, file, shaderDirectory, std::vector<u8>(512, 0xAB), "garbage");

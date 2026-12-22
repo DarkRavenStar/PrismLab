@@ -822,7 +822,7 @@ TEST_CASE("OutlinerDrawsOnlyTheNodeOfADragThatCarriesExactlyOneNodeHandle")
 	CHECK_FALSE(IsFarNodeDrawnWhileDragging("FILE_PATH", HANDLE_SIZE));
 }
 
-// An installed app starts in a folder it cannot write. Here the working directory has a folder where the default scene
+// An installed app may start in a folder it cannot write. Here the working directory has a folder where the default scene
 // file would go, so a save that used it would fail on every platform.
 TEST_CASE("OutlinerSavesAndLoadsItsDefaultPathInTheSceneFolder")
 {

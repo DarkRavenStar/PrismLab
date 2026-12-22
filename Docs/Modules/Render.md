@@ -253,7 +253,7 @@ SDL GPU places its own barriers and ignores the switch.
 
 Cost and why.
 Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
-At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L528)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
+At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L557)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
 Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, 2026-12-02, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
 
@@ -332,7 +332,7 @@ They test a sphere against six planes, the same test as `CullInstances`.
 They count the visible instances per mesh.
 They prefix-sum the counts into one indexed indirect draw per mesh slot.
 They scatter the visible rows into that layout.
-The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L750)), and the scatter kernel only places the row there.
+The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L774)), and the scatter kernel only places the row there.
 The forward pass then issues all draws with one `DrawIndexedIndirectCount` (`vkCmdDrawIndexedIndirectCount` on native Vulkan with the `indirect-count` tier, `SDL_DrawGPUIndexedPrimitivesIndirect` on SDL GPU).
 The CPU never sees the visible set, and only a few hundred bytes of counters come back for the statistics.
 
@@ -1321,7 +1321,7 @@ Libraries, all vendored (see [Docs/THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICE
 - [astcenc](../../ThirdParty/astcenc) 5.3.0 for ASTC 4x4 (Apache-2.0).
 - [libktx](../../ThirdParty/libktx) 4.4.2 with zstd 1.5.7 for the KTX2 cache container (Apache-2.0 and BSD-3-Clause).
 
-astcenc is built without SIMD, so one build serves every platform and compiler.
+astcenc uses NEON on 64-bit Arm, SSE4.1 on x86-64, and scalar code on other targets. It is optimized in Debug builds too.
 It is the slowest of the encoders, which the cache hides after the first load.
 All encoding goes through [TextureEncoders.cpp](../../Source/Render/TextureEncoders.cpp), so replacing an encoder touches one file.
 

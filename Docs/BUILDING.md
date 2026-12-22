@@ -57,7 +57,7 @@ Optional:
 
 - VS Code with the recommended extensions (clangd, CMake Tools, C/C++); VS Code offers them when you open the folder.
 - LLVM (clang, clang-cl, clang-format), for the presets `clang-cl` and `clang` and the format check.
-- ruff (`python -m pip install ruff`), for the Python checks: the task `prismlab: ruff` and `Tools/Check.py`.
+- ruff (`python -m pip install ruff`), for the Python checks: the task `prismlab: ruff (check and format --check)` and `Tools/Check.py`.
 - WSL with a Linux distribution that has `g++` or `clang++`, `cmake` and `ninja`, to build the Linux presets from Windows.
 - The Android SDK, NDK and JDK 17 or 21, for Android.
 - The OpenHarmony SDK (its `native` folder), for OpenHarmony.

@@ -417,6 +417,15 @@ namespace render
 
 	GPUCullingProbe ProbeGPUCulling(render::Device& device, const char* shaderDir)
 	{
+		const char* const platform = SDL_GetPlatform();
+		const bool isSoftwareRasterizer = device.m_Capabilities.m_DeviceType == render::DeviceType::CPU;
+
+		// decided before any pipeline is built: building them is what hangs on a software rasteriser
+		if (isSoftwareRasterizer)
+		{
+			return RecommendGPUCullingForDevice(device.m_Capabilities, platform);
+		}
+
 		render::GPUCuller probe;
 
 		if (!CreateGPUCuller(probe, device, shaderDir))
@@ -431,7 +440,22 @@ namespace render
 
 		DestroyGPUCuller(probe);
 
-		return RecommendGPUCulling(device.m_Capabilities.m_SupportsIndirectDraw, SDL_GetPlatform());
+		return RecommendGPUCullingForDevice(device.m_Capabilities, platform);
+	}
+
+	GPUCullingProbe RecommendGPUCullingForDevice(const render::Capabilities& capabilities, const char* platform)
+	{
+		if (capabilities.m_DeviceType == render::DeviceType::CPU)
+		{
+			return
+			{
+				.m_IsSupported = false,
+				.m_IsRecommended = false,
+				.m_Reason = "software rasteriser (CPU device type): culling compute pipelines not built",
+			};
+		}
+
+		return RecommendGPUCulling(capabilities.m_SupportsIndirectDraw, platform);
 	}
 
 	// True for the platform names of phones and tablets; a missing name is no mobile platform.

@@ -570,7 +570,7 @@ TEST_CASE("TrackingResizeHoldsTheLockWhileTheParentResizes")
 // The same rule with a second thread: a block is resized in place again and again while another thread scans the
 // guards. Without the tracker's lock held across the parent's resize and the header update, the reader sees the new size
 // before the guard bytes move (it counts a broken guard) and a thread sanitizer reports the two unsynchronised accesses to
-// the header size and the guard bytes on its first overlap, so this test does not rely on the reader getting unlucky.
+// the header size and the guard bytes, so under it this test does not rely on the reader getting unlucky.
 TEST_CASE("TrackingCheckGuardsRunsWhileAnotherThreadResizesTheBlock")
 {
 	constexpr u32 RESIZE_COUNT = 20000;

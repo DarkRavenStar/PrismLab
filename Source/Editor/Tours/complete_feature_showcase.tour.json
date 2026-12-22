@@ -237,7 +237,7 @@
     },
     {
       "m_Title": "Renderer Stress",
-      "m_Text": "The Renderer Stress panel culls 1 000 to 400 000 instances on the CPU every frame; the map marks the visible ones.",
+      "m_Text": "The Renderer Stress map culls 1 000 to 400 000 instances on the CPU while Run is on and marks the visible ones.",
       "m_OpenPanel": "stress",
       "m_Highlight": "stress"
     },

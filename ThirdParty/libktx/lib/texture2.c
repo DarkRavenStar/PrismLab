@@ -1097,8 +1097,12 @@ ktxTexture2_constructFromStream(ktxTexture2* This, ktxStream* pStream,
 
     // Read header.
     result = pStream->read(pStream, &header, KTX2_HEADER_SIZE);
-    if (result != KTX_SUCCESS)
+    if (result != KTX_SUCCESS) {
+        // Local patch: the texture owns the stream from here (every later failure frees it through the texture's
+        // destructor), so a header that cannot be read must free it too; the memory stream leaked here before.
+        pStream->destruct(pStream);
         return result;
+    }
 
 #if IS_BIG_ENDIAN
     // byte swap the header

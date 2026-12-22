@@ -74,7 +74,7 @@ namespace
 
 	// The bundled Assets folder (a clone has it at its root, the release package ships it beside the program): searched from
 	// the program's folder and then from the current directory, each with their parents. Relative when it lies below the
-	// current directory, so the panel does not show where the repository sits. Empty when there is none.
+	// current directory, so the panel does not show where the repository sits, else absolute. Empty when there is none.
 	std::string FindBundledAssetFolder()
 	{
 #if defined(__ANDROID__) || defined(__OHOS__)
@@ -558,7 +558,7 @@ namespace editor
 		}
 
 		ui::ItemTooltip("Folder searched for .gltf and .glb files. It starts as PRISMLAB_MODELS when that is set, else as the "
-						"bundled Assets folder. Editing it goes back to the built-in model and sky.");
+						"bundled Assets folder, if any. Editing it goes back to the built-in model and sky.");
 
 		folderEdited |= ImGui::InputText("Environment folder", panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY);
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/InputText/Environment folder");
@@ -566,7 +566,7 @@ namespace editor
 		ui::ItemTooltip
 		(
 			"Folder searched for .hdr and .exr files. It starts as PRISMLAB_ENVIRONMENTS when that is set, else as the "
-			"bundled Assets folder. Editing it goes back to the built-in model and sky."
+			"bundled Assets folder, if any. Editing it goes back to the built-in model and sky."
 		);
 
 		if (folderEdited)

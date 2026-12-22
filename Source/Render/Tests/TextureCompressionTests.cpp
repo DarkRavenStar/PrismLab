@@ -891,6 +891,52 @@ TEST_CASE("TextureCompression_RefusesInputsThatAreTooSmallOrTooLarge")
 	CHECK(texture.m_Levels.size() == 15);
 }
 
+// The model viewer encodes at the default BALANCED quality on whatever thread count the machine has (tours, demos and captures
+// load inside the frame on the editor's workers): the bytes must not depend on it.
+TEST_CASE("TextureCompression_BalancedBytesDoNotDependOnTheThreadCount")
+{
+	const std::vector<u8> source = MakeColorFixture(PARALLEL_FIXTURE_WIDTH, PARALLEL_FIXTURE_HEIGHT);
+	jobs::JobSystem oneWorker(1);
+	jobs::JobSystem manyWorkers(WORKER_COUNT);
+
+	for (const rg::TextureFormat format : { rg::TextureFormat::BC7_SRGB, rg::TextureFormat::ASTC_4X4_SRGB })
+	{
+		rg::CompressOptions options;
+		options.m_Quality = rg::CompressionQuality::BALANCED;
+		rg::CompressedTexture withoutJobs;
+		REQUIRE(rg::CompressTexture
+		(
+			source,
+			PARALLEL_FIXTURE_WIDTH,
+			PARALLEL_FIXTURE_HEIGHT,
+			rg::TextureRole::COLOR,
+			format,
+			options,
+			withoutJobs
+		));
+
+		for (jobs::JobSystem* const system : { &oneWorker, &manyWorkers })
+		{
+			options.m_Jobs = system;
+			rg::CompressedTexture withJobs;
+			REQUIRE(rg::CompressTexture
+			(
+				source,
+				PARALLEL_FIXTURE_WIDTH,
+				PARALLEL_FIXTURE_HEIGHT,
+				rg::TextureRole::COLOR,
+				format,
+				options,
+				withJobs
+			));
+
+			CHECK(!withoutJobs.m_Data.empty());
+			CHECK(withJobs.m_Data == withoutJobs.m_Data);
+			CHECK(withJobs.m_Levels.size() == withoutJobs.m_Levels.size());
+		}
+	}
+}
+
 TEST_CASE("TextureCompression_ParallelEqualsSerial")
 {
 	const std::vector<u8> source = MakeColorFixture(PARALLEL_FIXTURE_WIDTH, PARALLEL_FIXTURE_HEIGHT);

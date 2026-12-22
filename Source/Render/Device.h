@@ -346,13 +346,42 @@ namespace render
 	// Parses "bindless,indirect-count" (a --disable-tier argument) into tier bits; unknown names are logged and skipped.
 	u32 ParseTierList(const char* list);
 
+	// What the device runs on, VkPhysicalDeviceType's values. CPU is a software rasteriser (SwiftShader, as in the Android
+	// emulator, llvmpipe, lavapipe): --cull auto takes the CPU path there without building the culling pipelines
+	// (RecommendGPUCullingForDevice). UNKNOWN: the backend does not say (SDL GPU) and the name is not a known software one.
+	enum class DeviceType : u8
+	{
+		UNKNOWN,
+		OTHER,
+		INTEGRATED_GPU,
+		DISCRETE_GPU,
+		VIRTUAL_GPU,
+		CPU,
+	};
+
+	// "unknown", "other", "integrated", "discrete", "virtual", "cpu"
+	const char* GetDeviceTypeName(DeviceType type);
+
+	// True when `deviceName` holds the name of a known software rasteriser (SOFTWARE_RASTERIZER_NAMES in Device.cpp, case
+	// ignored); false for null. Only for a backend that reports no device type, or one that reports another type for such a
+	// device.
+	bool IsSoftwareRasterizerName(const char* deviceName);
+
+	// The type to keep for a device the backend reports as `reportedType` (UNKNOWN when it reports none): CPU when the
+	// reported type is CPU or the name is a software rasteriser's, otherwise the reported type.
+	DeviceType ClassifyDeviceType(DeviceType reportedType, const char* deviceName);
+
 	// ------------------------------------------------------------------------------------------------ capabilities
 	// Probed once at creation. Verified for the backends the golden test covers (see Docs/Benchmarks/Render.md).
 	struct Capabilities
 	{
 		char m_Driver[16] = {}; // graphics API: "direct3d12", "vulkan", "metal", ...
-		char m_DeviceName[64] = {}; // adapter name (native Vulkan; SDL GPU does not report it)
+		// adapter name (native Vulkan: deviceName; SDL GPU: SDL_PROP_GPU_DEVICE_NAME_STRING, empty when the driver gives none)
+		char m_DeviceName[64] = {};
 		char m_FallbackReason[128] = {}; // why native Vulkan was not used when no backend was named
+		// native Vulkan: VkPhysicalDeviceProperties::deviceType; SDL GPU reports no type, so CPU only for a known software
+		// rasteriser's name, UNKNOWN otherwise (ClassifyDeviceType)
+		DeviceType m_DeviceType = DeviceType::UNKNOWN;
 		u32 m_ApiVersion = 0; // native Vulkan: the device's VkPhysicalDeviceProperties::apiVersion
 		u32 m_Tiers = 0; // DeviceFeature bits that are on (probed and not disabled)
 		// DeviceFeature bits the device supports, before DeviceDesc::m_DisabledTiers

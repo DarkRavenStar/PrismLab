@@ -1,13 +1,16 @@
 // Source/Render/Tests/VulkanDeviceGuardTests.cpp
-// Host-free tests of physical device rejection formatting and SDL GPU open-pass upload guards.
-// No GPU device or window is created.
+// Host-free tests of physical device rejection formatting, SDL GPU open-pass upload guards and the log line of a Vulkan
+// library that cannot be opened. No GPU device or window is created.
 
 #include <cstring>
+#include <string>
 
 #include "doctest/doctest.h"
 
+#include "Core/Log.h"
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanDevice.h"
+#include "Render/Vulkan/VulkanLoader.h"
 
 namespace
 {
@@ -17,6 +20,16 @@ namespace
 	constexpr u32 TEST_TEXTURE_SIDE = 4;
 	constexpr u32 RGBA8_BYTES_PER_PIXEL = 4;
 	constexpr u32 TEST_TEXTURE_BYTES = TEST_TEXTURE_SIDE * TEST_TEXTURE_SIDE * RGBA8_BYTES_PER_PIXEL;
+	constexpr const char* MISSING_DRIVER_NAME = "prismlab_no_such_vulkan_driver";
+
+	// Every log line, one after another.
+	void AppendLogLine(void* userData, core::LogLevel level, const char* message)
+	{
+		MARK_UNUSED(level);
+		std::string& lines = *static_cast<std::string*>(userData);
+		lines += message;
+		lines += '\n';
+	}
 } // namespace
 
 TEST_CASE("PhysicalDeviceRejectionsAccumulateAcrossCandidates")
@@ -98,4 +111,30 @@ TEST_CASE("SDLPassGuardsRefuseUploadsAndFlushesWhilePassIsOpen")
 	device.m_ComputePass = nullptr;
 	CHECK_FALSE(render::HasOpenSDLPass(device));
 	core::DestroyHandlePool(device.m_Textures);
+}
+
+TEST_CASE("AVulkanDriverThatCannotBeOpenedLogsTheCallThatFailed")
+{
+	std::string logLines;
+	const core::LogLevel previousLevel = core::GetMinimumLogLevel();
+	core::SetLogSink(AppendLogLine, &logLines);
+	core::SetMinimumLogLevel(core::LogLevel::WARNING);
+	render::vulkan::SetDirectDriver(MISSING_DRIVER_NAME);
+
+	const bool isLoaded = render::vulkan::LoadGlobalFunctions();
+
+	render::vulkan::SetDirectDriver(nullptr);
+	core::SetMinimumLogLevel(previousLevel);
+	core::SetLogSink(nullptr, nullptr);
+
+	if (isLoaded)
+	{
+		render::vulkan::UnloadFunctions(); // another user held the loader, so the driver name was ignored
+	}
+
+	REQUIRE_FALSE(isLoaded);
+	CAPTURE(logLines);
+	// the line names the call and the library, not "no Vulkan loader"
+	CHECK(logLines.find("SDL_LoadObject") != std::string::npos);
+	CHECK(logLines.find(MISSING_DRIVER_NAME) != std::string::npos);
 }

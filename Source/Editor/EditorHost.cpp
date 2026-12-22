@@ -48,12 +48,12 @@
 #include "Editor/MSDFTextHost.h"
 #include "Editor/MaterialXFile.h"
 #include "Editor/ModelViewerGPU.h"
+#include "Editor/PrivateClipboard.h"
 #include "Editor/RendererChoice.h"
 #include "Editor/Screenshot.h"
 #include "Editor/SelfTest.h"
 #include "Editor/Settings.h"
 #include "Editor/StressGPU.h"
-#include "Editor/TouchGestures.h"
 #include "Editor/TouchpadWheel.h"
 #include "Editor/UIScale.h"
 #include "Editor/VulkanDeviceLoss.h"
@@ -520,6 +520,9 @@ namespace
 	struct FrameLoop
 	{
 		editor::SelfTest m_SelfTest;
+		// The clipboard of a run the command line drives (ApplyClipboardMode); it outlives the ImGui context, which
+		// ShutdownEditor destroys.
+		editor::PrivateClipboard m_PrivateClipboard;
 		// Loop passes: demos, tours, screenshots and the self test step by it, so it advances on every pass.
 		int m_FrameCount = 0;
 		// passes whose native Vulkan frame was not drawn (no swapchain image yet); --smoke reports them
@@ -1200,7 +1203,7 @@ namespace
 
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		settingsPath = std::string(preferencesFolder) + "settings.json";
-		// the Outliner's scene file too: the folder an installed app starts in is not writable
+		// the Outliner's scene file too: the folder an installed app starts in may not be writable
 		workspace.m_OutlinerPanel.m_SceneFolder = preferencesFolder;
 
 		// Autosave files go beside the settings, a folder the user can write to. A demo drives itself: no files.
@@ -1409,6 +1412,20 @@ namespace
 		return false;
 	}
 
+	// A run the command line drives copies and pastes in loop.m_PrivateClipboard, never on the system clipboard
+	// (PrivateClipboard.h). Called after each start of the ImGui platform backend, which sets its own SDL hooks.
+	void ApplyClipboardMode(const HostRun& host, FrameLoop& loop)
+	{
+		const char* const videoDriverName = SDL_GetCurrentVideoDriver();
+
+		const editor::ClipboardMode mode = editor::ChooseClipboardMode(host.m_Options, videoDriverName);
+
+		if (mode == editor::ClipboardMode::PRIVATE)
+		{
+			editor::InstallPrivateClipboard(ImGui::GetPlatformIO(), loop.m_PrivateClipboard);
+		}
+	}
+
 	// Sets the frame loop up as it is when the first frame starts: frame target, background loads, frame limiter, GPU.
 	bool InitializeFrameLoop(HostRun& host, FrameLoop& loop, reflect::PlotNames& plotNames)
 	{
@@ -1468,6 +1485,7 @@ namespace
 		}
 
 		loop.m_LoggedView = application.m_Workspace.m_Canvas.m_View;
+		ApplyClipboardMode(host, loop);
 #ifdef _WIN32
 		loop.m_WheelMarkerEvent = editor::InstallWindowsTouchpadHook(loop.m_WheelHold);
 #endif
@@ -1624,6 +1642,8 @@ namespace
 		}
 
 		InitializeCanvasMSDFTextVulkan(host);
+		// the UI host started the ImGui platform backend again, with its SDL clipboard hooks
+		ApplyClipboardMode(host, loop);
 		++loop.m_DeviceRecoveryCount;
 		CORE_LOG_INFO("vulkan ui: the device was recreated (recovery %d)", loop.m_DeviceRecoveryCount);
 
@@ -1810,8 +1830,7 @@ namespace
 		}
 	}
 
-	// One SDL event: the lifecycle steps, the system back key, touch gestures, then ImGui.
-	// A key, button, wheel, finger, text or dropped file: something only a person at the window does.
+	// A key, button, wheel, finger, text or dropped file that came through the window; the tour's pointer makes none.
 	bool IsUserPress(u32 eventType)
 	{
 		switch (eventType)
@@ -1827,6 +1846,7 @@ namespace
 		}
 	}
 
+	// One SDL event: the lifecycle steps, the system back key, touch gestures, then ImGui.
 	void HandleEvent(HostRun& host, FrameLoop& loop, const SDL_Event& event, bool& hasInputEvent)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
@@ -1847,8 +1867,8 @@ namespace
 			RunLifecycleStep(host, step);
 		}
 
-		// The tour's pointer feeds Dear ImGui directly, so a press that arrives here is a person's: questions and
-		// autosaves are back.
+		// The tour's pointer feeds Dear ImGui directly, so a press that arrives here did not come from the tour:
+		// questions and autosaves are back.
 		if (IsUserPress(event.type))
 		{
 			workspace.m_Options.m_IsTourAutoPlayed = false;
@@ -1977,7 +1997,7 @@ namespace
 	// A tour recording (--tour-frames) or a --tour-play run takes its next step once the shown step has stood
 	// TOUR_STEP_FRAME_INTERVAL frames
 	// with its pointer command played. Frames while the pointer acts are not counted, so a tour without pointer commands
-	// steps on the same frames as before (the 121st, the 241st, ...). A pointer command that cannot find its widget writes a
+	// steps on frames 121, 241 and so on. A pointer command that cannot find its widget writes a
 	// line to the Log and the recording goes on.
 	void AdvanceTourRecording(HostRun& host, FrameLoop& loop)
 	{

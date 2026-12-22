@@ -378,8 +378,8 @@ namespace
 	{
 		ImGui::SetNextItemWidth(ui::Scaled(CULL_COMBO_WIDTH));
 		constexpr const char* CULL_TOOLTIP =
-			"Culling of the 3D picture: Auto is the editor's choice (GPU for large scenes), or force CPU or GPU. The Map "
-			"always culls on the CPU.";
+			"Culling of the 3D picture: Auto is the editor's choice (GPU for large scenes), or force CPU or GPU (CPU where "
+			"the GPU cannot cull). The Map always culls on the CPU.";
 
 		const bool isListOpen = ImGui::BeginCombo("Culling", CULL_CHOICE_LABELS[static_cast<int>(panel.m_CullChoice)]);
 		ui::RecordWidget(panel.m_Widgets, "StressPanel/BeginCombo/Culling");

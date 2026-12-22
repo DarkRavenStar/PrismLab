@@ -6,20 +6,14 @@
 add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/ThirdParty/miniz/miniz.c)
 target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/ThirdParty/miniz)
 # Texture encoders (vendored, see Docs/THIRD_PARTY_NOTICES.md): bc7enc_rdo (BC7, BC4/BC5, BC7 decoder) and astcenc (ASTC 4x4).
-# Third-party code, compiled without our warning flags. astcenc is built without SIMD (ASTCENC_*=0, the portable vector
-# library) so one source list serves Windows, Android and HarmonyOS with every compiler; speed is the price.
+# Third-party code, compiled without our warning flags. astcenc selects SIMD for the target architecture.
 add_library(prismlab_bc7enc STATIC
     ${CMAKE_SOURCE_DIR}/ThirdParty/bc7enc_rdo/bc7enc.cpp ${CMAKE_SOURCE_DIR}/ThirdParty/bc7enc_rdo/rgbcx.cpp ${CMAKE_SOURCE_DIR}/ThirdParty/bc7enc_rdo/bc7decomp.cpp)
 target_include_directories(prismlab_bc7enc SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/ThirdParty/bc7enc_rdo)
 target_compile_definitions(prismlab_bc7enc PUBLIC RGBCX_USE_SMALLER_TABLES=1)
-file(GLOB PRISMLAB_ASTCENC_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/ThirdParty/astcenc/astcenc_*.cpp)
-add_library(prismlab_astcenc STATIC ${PRISMLAB_ASTCENC_SOURCES})
-target_include_directories(prismlab_astcenc SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/ThirdParty/astcenc)
-target_compile_definitions(prismlab_astcenc PRIVATE ASTCENC_SSE=0 ASTCENC_AVX=0 ASTCENC_POPCNT=0 ASTCENC_F16C=0 ASTCENC_NEON=0 ASTCENC_SVE=0)
-if(NOT WIN32)  # as engine_mimalloc: on Windows the toolchain needs no pthread library (zig would look for pthreads.lib)
-    find_package(Threads REQUIRED)
-    target_link_libraries(prismlab_astcenc PRIVATE Threads::Threads)
-endif()
+# astcenc picks NEON on 64-bit Arm and SSE4.1 on x86-64 and is optimised in Debug builds: its own directory, because the Debug flags
+# are set per directory.
+add_subdirectory(astcenc)
 
 # libktx 4.4.2 (KTX2 container: the texture cache files) and zstd 1.5.7 (its reader decodes zstd-compressed levels; the one copy of zstd is
 # engine_zstd in ThirdParty/zstd, shared with engine::compress).

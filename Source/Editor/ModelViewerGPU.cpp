@@ -30,6 +30,9 @@ namespace
 	constexpr const char* NO_MODEL_PATH = "\x01"; // as m_LoadedModelPath: matches no requested path
 	constexpr const char* MODEL_WAITING_STATUS = "model: the Outliner has unsaved edits, save or discard them there";
 	constexpr const char* MODEL_LOADING_STATUS = "Loading model...";
+	// A model loaded inside the frame (tours, demos, captures, headless runs) holds that frame until its textures are encoded, so
+	// it takes the fastest encoder preset; a model loaded in the background keeps the viewer's default quality.
+	constexpr render::CompressionQuality IN_FRAME_LOAD_QUALITY = render::CompressionQuality::FAST;
 
 	bool CreateModelViewerGPU(editor::ModelViewerGPU& gpu, editor::EditorGPU& editorGpu)
 	{
@@ -120,7 +123,14 @@ namespace
 	}
 
 	// Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
-	bool LoadModel(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, editor::OutlinerPanel* outliner)
+	// The load returns when it is done. `jobs` (may be null) is where the model's texture blocks encode in parallel; without it
+	// they encode one after the other on this thread (minutes for a model of 4K textures on a phone).
+	bool LoadModel(
+		editor::ModelViewerGPU& gpu,
+		editor::ModelViewerPanel& panel,
+		editor::OutlinerPanel* outliner,
+		jobs::JobSystem* jobs
+	)
 	{
 		panel.m_Status.clear();
 		render::ModelAsset model;
@@ -144,7 +154,7 @@ namespace
 			panel.m_Status = report.m_Warnings.empty() ? std::string() : report.m_Warnings.front();
 		}
 
-		if (!render::ViewerSetModel(gpu.m_Viewer, model, nullptr, nullptr, gpu.m_Allocator))
+		if (!render::ViewerSetModel(gpu.m_Viewer, model, jobs, nullptr, gpu.m_Allocator))
 		{
 			panel.m_Status = "model: viewer rejected the model";
 
@@ -475,7 +485,7 @@ namespace editor
 		ModelViewerPanel& panel,
 		OutlinerPanel* outliner,
 		jobs::JobSystem* loadJobs,
-		jobs::JobSystem* bakeJobs
+		jobs::JobSystem* workerJobs
 	)
 	{
 		const ModelViewerRequest& request = panel.m_Request;
@@ -499,7 +509,7 @@ namespace editor
 		{
 			// set before loading: a bad file is not retried every frame
 			gpu.m_LoadedModelPath = request.m_ModelPath;
-			LoadModel(gpu, panel, outliner);
+			LoadModel(gpu, panel, outliner, workerJobs);
 		}
 		else if (!gpu.m_IsLoaded)
 		{
@@ -523,7 +533,7 @@ namespace editor
 		if (!gpu.m_IsLoaded || gpu.m_LoadedEnvironmentPath != request.m_EnvironmentPath)
 		{
 			gpu.m_LoadedEnvironmentPath = request.m_EnvironmentPath;
-			LoadEnvironment(gpu, panel, bakeJobs);
+			LoadEnvironment(gpu, panel, workerJobs);
 		}
 
 		gpu.m_IsLoaded = true;
@@ -673,6 +683,18 @@ namespace editor
 		gpu.m_UsesZeroReadback = false;
 	}
 
+	static void ChooseTextureSettings(ModelViewerGPU& gpu, bool isLoadingInBackground)
+	{
+		// Both kinds of run keep the compressed textures in the cache folder, so a later load reads them instead of encoding.
+		// The key holds the pixels, the format and the quality, so a file made by one preset never stands in for another.
+		gpu.m_Viewer.m_TextureCacheDirectory = gpu.m_TextureCacheDirectory;
+
+		if (!isLoadingInBackground)
+		{
+			gpu.m_Viewer.m_TextureQuality = IN_FRAME_LOAD_QUALITY;
+		}
+	}
+
 	SDL_Texture* UpdateModelViewerGPU(
 		ModelViewerGPU& gpu,
 		EditorGPU& editorGpu,
@@ -700,9 +722,9 @@ namespace editor
 		{
 			CreateModelViewerGPU(gpu, editorGpu);
 
-			if (gpu.m_IsReady && loadJobs != nullptr)
+			if (gpu.m_IsReady)
 			{
-				gpu.m_Viewer.m_TextureCacheDirectory = gpu.m_TextureCacheDirectory;
+				ChooseTextureSettings(gpu, loadJobs != nullptr);
 			}
 		}
 
@@ -711,8 +733,9 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
-		// `loadJobs` is null in headless runs, demos and tours, which load inside the frame. The lighting bake returns only
-		// when it is done and gives the same bytes on any thread count, so it uses the workers in those runs too.
+		// `loadJobs` is null in headless runs, demos and tours, which load inside the frame. The lighting bake and the texture
+		// encode of a model return only when they are done and give the same bytes on any thread count, so both use the
+		// workers in those runs too.
 		UpdateModelAndEnvironment(gpu, panel, outliner, loadJobs, editorGpu.m_Context.m_Jobs);
 		SendSceneTransforms(gpu, outliner);
 

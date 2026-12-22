@@ -249,9 +249,9 @@ Not counted: the status bar, the self-test caption bar and `render::DrawStatsWin
 ### StressPanel.cpp
 
 - [ ] `BeginCombo` `Instances`: none
-- [ ] `BeginCombo` `Particle count`: none
-- [ ] `BeginCombo` `Culling`: none
-- [ ] `Checkbox` `Particles`: none
+- [x] `BeginCombo` `Particle count`: `StressPanelControlsWriteTheirChoices`
+- [x] `BeginCombo` `Culling`: `StressPanelControlsWriteTheirChoices`
+- [x] `Checkbox` `Particles`: `StressPanelControlsWriteTheirChoices`
 - [ ] `Checkbox` `Orbit`: none
 - [ ] `Checkbox` `Run`: none
 - [ ] `RadioButton` `Map`: none
@@ -463,7 +463,7 @@ The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOp
 - [ ] `--app.import-path` (alias `--import`)
 - [ ] `--app.tour-step-count` (alias `--tour-steps`)
 - [ ] `--help` and the errors for unknown flags (`reflect::CommandLine`)
-- [ ] Environment variables: `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` (start folders of the Model Viewer, else the bundled `Assets/` folder, `ModelViewerPanel.cpp`), `PRISMLAB_CPU_CANVAS` (draw the canvas on the CPU, `EditorHost.cpp`), `PRISMLAB_PLANNED_BARRIERS` (`0` disables planned barriers, `Source/Render/Device.cpp`)
+- [ ] Environment variables: `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` (start folders of the Model Viewer, else the bundled `Assets/` folder when one is found, or the package's `models` folder on Android and HarmonyOS, `ModelViewerPanel.cpp`), `PRISMLAB_CPU_CANVAS` (draw the canvas on the CPU, `EditorHost.cpp`), `PRISMLAB_PLANNED_BARRIERS` (`0` disables planned barriers, `Source/Render/Device.cpp`)
 - [ ] The separate `prismlab_cli` tool (`Source/CLI/CLIOptions.h`): `--cli.import-mtlx`, `--cli.export-mtlx`, `--cli.hlsl`, `--cli.material`, `--cli.sample`, `--cli.cache-lines`, `--cli.cache-line-bytes`, `--version`, `--help`
 
 ## Tour model

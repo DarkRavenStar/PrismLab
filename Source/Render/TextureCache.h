@@ -29,7 +29,8 @@ namespace render
 	// settings TextureEncoders.cpp gives them. Part of the key: bump it when either library is updated or a setting changes,
 	// so a cache written by the older encoder is made again and not reused. Neither library exposes a version number we could
 	// hash instead; the versions in use are listed in Docs/THIRD_PARTY_NOTICES.md.
-	inline constexpr u32 TEXTURE_ENCODER_REVISION = 1;
+	// SIMD and optimization may change encoded blocks, so discard caches made by the scalar build.
+	inline constexpr u32 TEXTURE_ENCODER_REVISION = 2;
 
 	// A 64-bit hash (XXH3 of the pixels, FNV-1a of the numbers) of the source pixels, size, role, format, quality, the cache version and the encoder revision: the file name and the stale check.
 	u64 MakeTextureCacheKey

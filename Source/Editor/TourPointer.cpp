@@ -23,8 +23,8 @@
 
 namespace
 {
-	// Glide speed in pixels per second at UI scale 1, played at a fixed TOUR_POINTER_FRAMES_PER_SECOND so a recording is the
-	// same on every machine.
+	// Glide speed in pixels per second at UI scale 1, stepped at a fixed TOUR_POINTER_FRAMES_PER_SECOND: how many frames a
+	// glide takes depends on its distance, not on the frame rate of the machine.
 	constexpr f32 TOUR_POINTER_SPEED = 900.0f;
 	constexpr f32 TOUR_POINTER_FRAMES_PER_SECOND = 60.0f;
 	constexpr u32 MIN_GLIDE_FRAMES = 6; // even a short move is seen

@@ -34,6 +34,18 @@ namespace
 	// A number: DeviceDesc::m_MaxDrawIndirectCount for every device (1 = the Mali-G78 draw path on any GPU).
 	constexpr const char* MAX_DRAW_INDIRECT_ENVIRONMENT = "PRISMLAB_MAX_DRAW_INDIRECT";
 
+	// Parts of the adapter names of software rasterisers, matched with case ignored (IsSoftwareRasterizerName). Only used
+	// where the device type is not reported (SDL GPU) or not CPU: "SwiftShader Device (Subzero)" (Android emulator,
+	// Chromium), "llvmpipe (LLVM ...)" (Mesa's lavapipe Vulkan driver reports this name), "lavapipe", and "Software"
+	// for other drivers that say so in their name.
+	constexpr const char* SOFTWARE_RASTERIZER_NAMES[] =
+	{
+		"SwiftShader",
+		"llvmpipe",
+		"lavapipe",
+		"Software",
+	};
+
 	SDL_GPUTextureFormat ToSDL(render::TextureFormat format)
 	{
 		switch (format)
@@ -484,6 +496,49 @@ namespace render
 		return GetBackendName(device.m_Backend, device.m_Capabilities.m_Driver);
 	}
 
+	const char* GetDeviceTypeName(render::DeviceType type)
+	{
+		switch (type)
+		{
+			case render::DeviceType::OTHER: return "other";
+			case render::DeviceType::INTEGRATED_GPU: return "integrated";
+			case render::DeviceType::DISCRETE_GPU: return "discrete";
+			case render::DeviceType::VIRTUAL_GPU: return "virtual";
+			case render::DeviceType::CPU: return "cpu";
+			default: return "unknown";
+		}
+	}
+
+	bool IsSoftwareRasterizerName(const char* deviceName)
+	{
+		if (deviceName == nullptr)
+		{
+			return false;
+		}
+
+		for (const char* softwareName : SOFTWARE_RASTERIZER_NAMES)
+		{
+			if (SDL_strcasestr(deviceName, softwareName) != nullptr)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	render::DeviceType ClassifyDeviceType(render::DeviceType reportedType, const char* deviceName)
+	{
+		const bool isSoftwareName = IsSoftwareRasterizerName(deviceName);
+
+		if (reportedType == render::DeviceType::CPU || isSoftwareName)
+		{
+			return render::DeviceType::CPU;
+		}
+
+		return reportedType;
+	}
+
 	u32 GetFrameSlotCount(const render::Device& device)
 	{
 		return device.m_FrameSlotCount;
@@ -603,8 +658,9 @@ namespace render
 
 		CORE_LOG_INFO
 		(
-			"render: native Vulkan on %s (api %u.%u, tiers 0x%x of 0x%x)",
+			"render: native Vulkan on %s (device type %s, api %u.%u, tiers 0x%x of 0x%x)",
 			device.m_Capabilities.m_DeviceName,
+			render::GetDeviceTypeName(device.m_Capabilities.m_DeviceType),
 			VK_API_VERSION_MAJOR(device.m_Capabilities.m_ApiVersion),
 			VK_API_VERSION_MINOR(device.m_Capabilities.m_ApiVersion),
 			device.m_Capabilities.m_Tiers,
@@ -673,6 +729,12 @@ namespace render
 
 		const char* driver = SDL_GetGPUDeviceDriver(device.m_Native);
 		SDL_strlcpy(device.m_Capabilities.m_Driver, driver ? driver : "?", sizeof device.m_Capabilities.m_Driver);
+		// SDL GPU names the adapter but reports no device type (its Vulkan driver reads deviceType only to rank adapters),
+		// so a software rasteriser is known by its name alone.
+		const SDL_PropertiesID properties = SDL_GetGPUDeviceProperties(device.m_Native);
+		const char* deviceName = SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_NAME_STRING, "");
+		SDL_strlcpy(device.m_Capabilities.m_DeviceName, deviceName, sizeof device.m_Capabilities.m_DeviceName);
+		device.m_Capabilities.m_DeviceType = render::ClassifyDeviceType(render::DeviceType::UNKNOWN, deviceName);
 
 		const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device.m_Native);
 		device.m_Capabilities.m_SupportsSpirv = (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
@@ -770,8 +832,10 @@ namespace render
 
 		CORE_LOG_INFO
 		(
-			"render: GPU device on %s (rgba8 %d, d32f %d, rgba16f %d)",
+			"render: GPU device on %s ('%s', device type %s, rgba8 %d, d32f %d, rgba16f %d)",
 			device.m_Capabilities.m_Driver,
+			device.m_Capabilities.m_DeviceName,
+			render::GetDeviceTypeName(device.m_Capabilities.m_DeviceType),
 			device.m_Capabilities.m_SupportsRgba8Color,
 			device.m_Capabilities.m_SupportsD32FDepth,
 			device.m_Capabilities.m_SupportsRgba16FColor

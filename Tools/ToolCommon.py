@@ -132,7 +132,7 @@ def submodule_lock_path(root=ROOT):
 
 
 def fetch_missing_submodules(root=ROOT):
-    """`git submodule update --init --recursive` when a submodule is missing, one process at a time: VS Code's folder-open task
+    """`git submodule update --init --recursive` when a top-level submodule is missing, one at a time: VS Code's folder-open task
     and a build started right after opening the folder both arrive here, and git fails when two fetch at once. A folder that
     is not a git checkout is left alone (CMake then names the missing dependency)."""
     if not (Path(root) / ".git").exists():

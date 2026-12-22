@@ -8,7 +8,11 @@
 //     4K one) once that size settles;
 //   NativeVulkanStressPanelResizesAndRecreatesUnderValidation: the same under native Vulkan with the validation layer;
 //   TheBundledHelmetRendersInTheBundledCourtyard: a bundled model and OpenEXR environment picked in the viewer are drawn;
-//   TheParticlesAndTheBloomControlsChangeTheirPictures: the panels' particle and bloom choices reach their pictures.
+//   AModelLoadedInsideTheFrameUsesTheTextureCache: that load takes the fastest preset, writes the cache folder and
+//     reads it back;
+//   TheParticlesAndTheBloomControlsChangeTheirPictures: the panels' particle and bloom choices reach their pictures;
+//   AModelLoadedInsideTheFrameEncodesItsTexturesOnTheWorkers: a model loaded with no background load (tours, demos,
+//     captures) gives its texture encode to the editor's job system.
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
 // USAGE: prismlab_editor_gpu_tests [doctest options]   with the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a
 // folder, the three pictures of the shared run are saved there as .bmp.
@@ -17,6 +21,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,6 +39,7 @@
 #include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
 #include "Render/IBL.h"
+#include "Render/TextureUpload.h"
 #include "Render/Vulkan/VulkanPresentation.h"
 #include "Test/TestSkip.h"
 
@@ -517,8 +523,6 @@ namespace
 		DestroyPanels(*panels, editorGpu);
 	}
 
-	// What a user of an empty project picks: the bundled helmet, lit by the procedural sky and then by the bundled courtyard
-	// (OpenEXR).
 	// Updates the panels of `panelBits` for `frameCount` frames.
 	void UpdatePanelFrames(
 		Panels& panels,
@@ -534,7 +538,7 @@ namespace
 		}
 	}
 
-	// The controls that used to be command line only: the particles of Renderer Stress and the bloom of the Model Viewer.
+	// The particles and the culling choice of Renderer Stress, and the bloom of the Model Viewer.
 	void RunParticlesAndBloom(const SharedInputs& inputs)
 	{
 		editor::EditorGPU editorGpu;
@@ -591,6 +595,8 @@ namespace
 		DestroyPanels(*panels, editorGpu);
 	}
 
+	// What a user of an empty project picks: the bundled helmet, lit by the procedural sky and then by the bundled courtyard
+	// (OpenEXR).
 	void RunBundledShowcase(const SharedInputs& inputs)
 	{
 		std::string studioPath;
@@ -635,6 +641,148 @@ namespace
 		Check(underSky != underCourtyard, "the courtyard lights the model differently from the sky");
 
 		DestroyPanels(*panels, editorGpu);
+	}
+
+	// What one in-frame load of FlightHelmet did: the parallel loops of the frame that loaded it and of a steady frame before it.
+	struct InFrameLoadResult
+	{
+		bool m_IsMeasured = false; // false: the device samples no compressed colour format, so no texture is encoded
+		u64 m_SteadyLoopCount = 0;
+		u64 m_LoadLoopCount = 0;
+		u64 m_LoadItemCount = 0;
+		render::CompressionQuality m_Quality = render::CompressionQuality::BALANCED;
+	};
+
+	// Loads the bundled FlightHelmet in one frame with no background load (a tour, a demo, a capture) on a fresh device;
+	// `cacheFolder` (may be empty) is the folder the viewer keeps compressed textures in.
+	InFrameLoadResult LoadHelmetInFrame(const SharedInputs& inputs, const std::string& cacheFolder)
+	{
+		InFrameLoadResult result;
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		panels->m_ModelViewerGpu.m_TextureCacheDirectory = cacheFolder;
+		PreparePanels(*panels);
+
+		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, MODEL_VIEWER_BIT); ++frame)
+		{
+			UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT);
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		}
+
+		REQUIRE_MESSAGE(AreDrawn(*panels, MODEL_VIEWER_BIT), "the grid was drawn before the model is picked");
+		const render::TextureCodecSupport support = render::QueryTextureCodecSupport(editorGpu.m_Device.m_Capabilities);
+
+		if (!support.m_HasBC7 && !support.m_HasASTC4x4)
+		{
+			std::printf("SKIP: the device samples no compressed colour format, so the model's textures are not encoded\n");
+			DestroyPanels(*panels, editorGpu);
+
+			return result;
+		}
+
+		const jobs::JobStats beforeSteadyFrame = jobs::GetJobStats(*inputs.m_Jobs);
+		UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT);
+		const jobs::JobStats afterSteadyFrame = jobs::GetJobStats(*inputs.m_Jobs);
+		result.m_SteadyLoopCount = afterSteadyFrame.m_ParallelForCallCount - beforeSteadyFrame.m_ParallelForCallCount;
+
+		editor::ModelViewerRequest& request = panels->m_ModelViewer.m_Request;
+		i32 index = -1;
+		REQUIRE(editor::SelectAssetFile
+		(
+			folder.c_str(),
+			"FlightHelmet_1k.glb",
+			0,
+			index,
+			request.m_ModelPath,
+			editor::ASSET_PATH_CAPACITY
+		));
+
+		const jobs::JobStats beforeLoad = jobs::GetJobStats(*inputs.m_Jobs);
+		UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT);
+		const jobs::JobStats afterLoad = jobs::GetJobStats(*inputs.m_Jobs);
+		result.m_LoadLoopCount = afterLoad.m_ParallelForCallCount - beforeLoad.m_ParallelForCallCount;
+		result.m_LoadItemCount = afterLoad.m_ParallelForItemCount - beforeLoad.m_ParallelForItemCount;
+		result.m_Quality = panels->m_ModelViewerGpu.m_Viewer.m_TextureQuality;
+		result.m_IsMeasured = true;
+
+		CHECK_MESSAGE(panels->m_ModelViewer.m_Status.empty(), panels->m_ModelViewer.m_Status);
+		Check(panels->m_ModelViewerGpu.m_LoadedModelPath == request.m_ModelPath, "the model loaded inside that frame");
+		DestroyPanels(*panels, editorGpu);
+
+		return result;
+	}
+
+	// A model that loads inside the frame (a tour, a demo, a capture: no background load) encodes its textures on the editor's
+	// workers: the frame that loads FlightHelmet runs more parallel loops than a frame that draws it.
+	void RunInFrameModelLoadUsesTheWorkers(const SharedInputs& inputs)
+	{
+		const InFrameLoadResult result = LoadHelmetInFrame(inputs, "");
+
+		if (!result.m_IsMeasured)
+		{
+			return;
+		}
+
+		// FlightHelmet has several textures of 1024 x 1024: each level of each one is a parallel loop of its block rows.
+		CHECK_MESSAGE
+		(
+			result.m_LoadLoopCount > result.m_SteadyLoopCount,
+			"loops in the load frame " << result.m_LoadLoopCount << ", in a steady frame " << result.m_SteadyLoopCount
+		);
+
+		CHECK_MESSAGE(result.m_LoadItemCount > 0, "the loops had block rows to share");
+	}
+
+	// The .ktx2 files of the texture cache folder.
+	size_t CountCacheFiles(const std::filesystem::path& folder)
+	{
+		size_t count = 0;
+		std::error_code error;
+
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder, error))
+		{
+			count += entry.path().extension() == ".ktx2" ? 1 : 0;
+		}
+
+		return count;
+	}
+
+	// The in-frame load takes the fastest preset and keeps its compressed textures in the cache folder: the first load writes
+	// the files, a second load on a fresh device reads them (its frame runs fewer encode loops) and writes no more.
+	void RunInFrameModelLoadUsesTheTextureCache(const SharedInputs& inputs)
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "prismlab_in_frame_texture_cache_test";
+		std::error_code error;
+		std::filesystem::remove_all(folder, error);
+		std::filesystem::create_directories(folder, error);
+
+		const InFrameLoadResult first = LoadHelmetInFrame(inputs, folder.string());
+
+		if (first.m_IsMeasured)
+		{
+			const size_t writtenCount = CountCacheFiles(folder);
+			const InFrameLoadResult second = LoadHelmetInFrame(inputs, folder.string());
+			Check(first.m_Quality == render::CompressionQuality::FAST, "the in-frame load takes the fastest preset");
+			CHECK_MESSAGE(writtenCount > 0, "the first load wrote compressed textures to the cache folder");
+			CHECK_MESSAGE
+			(
+				CountCacheFiles(folder) == writtenCount,
+				"the second load wrote nothing new: every texture was a hit"
+			);
+
+			CHECK_MESSAGE
+			(
+				second.m_LoadLoopCount < first.m_LoadLoopCount,
+				"encode loops in the first load " << first.m_LoadLoopCount << ", in the cached load " << second.m_LoadLoopCount
+			);
+		}
+
+		std::filesystem::remove_all(folder, error);
 	}
 
 	// A device can be created and its shaders and DXC are there.
@@ -834,6 +982,26 @@ TEST_CASE("TheBundledHelmetRendersInTheBundledCourtyard")
 	if (inputs != nullptr)
 	{
 		RunBundledShowcase(*inputs);
+	}
+}
+
+TEST_CASE("AModelLoadedInsideTheFrameEncodesItsTexturesOnTheWorkers")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunInFrameModelLoadUsesTheWorkers(*inputs);
+	}
+}
+
+TEST_CASE("AModelLoadedInsideTheFrameUsesTheTextureCache")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunInFrameModelLoadUsesTheTextureCache(*inputs);
 	}
 }
 

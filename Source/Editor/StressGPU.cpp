@@ -249,7 +249,7 @@ namespace
 
 		if (!render::CreateParticles(gpu.m_Particles, editorGpu.m_Device, desc, shaderDirectory, gpu.m_Renderer.m_SampleCount))
 		{
-			CORE_LOG_WARNING("stress picture: no particles, their shaders were not found in %s", shaderDirectory);
+			CORE_LOG_WARNING("stress picture: could not create the particles (shader folder: %s)", shaderDirectory);
 
 			return;
 		}

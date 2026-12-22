@@ -21,7 +21,7 @@
     "C_Cpp.default.compileCommands": "${workspaceFolder}/compile_commands.json",
     "cmake.configureOnOpen": false,
     // The submodules under ThirdParty/ are not opened as repositories of their own: while one is being fetched, Source Control
-    // shows every file of the half cloned repository as changed (401 for doctest) and can keep that count afterwards.
+    // can show the files of a partially cloned submodule as changed, and can keep showing them afterwards.
     "git.detectSubmodules": false,
     "C_Cpp.files.exclude": {
         "**/.git": true,

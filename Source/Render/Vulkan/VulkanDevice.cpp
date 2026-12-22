@@ -1906,6 +1906,18 @@ namespace
 		return nullptr;
 	}
 
+	render::DeviceType ToDeviceType(VkPhysicalDeviceType type)
+	{
+		switch (type)
+		{
+			case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return render::DeviceType::INTEGRATED_GPU;
+			case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return render::DeviceType::DISCRETE_GPU;
+			case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: return render::DeviceType::VIRTUAL_GPU;
+			case VK_PHYSICAL_DEVICE_TYPE_CPU: return render::DeviceType::CPU;
+			default: return render::DeviceType::OTHER;
+		}
+	}
+
 	// The format-support flags of the capabilities (compressed formats: the whole probe, ChooseTextureFormat reads only these flags).
 	void FillFormatCapabilities(render::Capabilities& capabilities, VkPhysicalDevice chosen)
 	{
@@ -1951,6 +1963,8 @@ namespace
 		std::snprintf(capabilities.m_Driver, sizeof capabilities.m_Driver, "vulkan");
 		// Cut to the capability field (the driver may report up to VK_MAX_PHYSICAL_DEVICE_NAME_SIZE bytes).
 		SDL_strlcpy(capabilities.m_DeviceName, vk.m_Properties.deviceName, sizeof capabilities.m_DeviceName);
+		const render::DeviceType reportedType = ToDeviceType(vk.m_Properties.deviceType);
+		capabilities.m_DeviceType = render::ClassifyDeviceType(reportedType, vk.m_Properties.deviceName);
 
 		capabilities.m_ApiVersion = vk.m_Properties.apiVersion;
 		capabilities.m_TimestampPeriodNs = vk.m_Properties.limits.timestampPeriod;
@@ -2164,7 +2178,8 @@ namespace render
 		{
 			if (!LoadGlobalFunctions())
 			{
-				WriteReason(reason, reasonSize, "no Vulkan loader on this system");
+				// m_FallbackReason holds 128 characters: the loader logs which call failed and SDL's error
+				WriteReason(reason, reasonSize, "cannot open the Vulkan library or load its entry points (see the log)");
 
 				return false;
 			}
