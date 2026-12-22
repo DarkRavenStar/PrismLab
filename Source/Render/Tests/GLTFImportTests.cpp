@@ -768,6 +768,25 @@ TEST_CASE("SpecularStrengthSharesTheSpecularColourImage")
 	CHECK(model.m_Materials[0].m_SpecularColorTexture.m_Image == 0);
 }
 
+// EXT_mesh_gpu_instancing: one node stands for many copies of its mesh. Without the copies the picture lacks most of the scene.
+TEST_CASE("IgnoredGPUInstancesAreReported")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce
+	(
+		text,
+		"\"mesh\": 0",
+		"\"mesh\": 0, \"extensions\": { \"EXT_mesh_gpu_instancing\": { \"attributes\": { \"TRANSLATION\": 0 } } }"
+	);
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(model.m_Instances.size() == 2);
+	CHECK(HasWarningContaining(report, "EXT_mesh_gpu_instancing"));
+	CHECK(report.m_Warnings.size() == 1);
+}
+
 TEST_CASE("DataURIImageMustBeBase64")
 {
 	// "data:image/png,<bytes>" (percent-encoded, no ";base64") is legal in a URI but not what glTF writers produce; it is

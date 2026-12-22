@@ -56,3 +56,13 @@ reason = "tests that core::Log delivers every line whole while threads the test 
 rule = "no-raw-threads"
 path = "Source/Core/Bench/LogBench.cpp"
 reason = "measures core::Log from 1 to 16 threads the benchmark starts itself; Source/Core sits below the job system, so it cannot use jobs"
+
+[[allow]]
+rule = "no-raw-threads"
+path = "Source/Editor/Tests/LifecycleWatchTests.cpp"
+reason = "tests that a lifecycle event reported from another thread than the main one is saved on the main thread: the test starts the reporting thread itself, the way the Android host does, and a job would run on a worker the test does not control"
+
+[[allow]]
+rule = "no-hand-parsed-flags"
+path = "Source/CLI/main.cpp"
+reason = "HasImportFlag looks for the import flag in its raw spellings (one dash, empty value) that the reflected parser drops without a word, so that a command line that lost its input file is refused with exit 2 instead of exporting the built-in sample over the output file"

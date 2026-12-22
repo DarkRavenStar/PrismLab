@@ -965,6 +965,7 @@ Not done:
 - Order-independent transparency.
   Blended surfaces are sorted per instance, not per triangle.
 - Skins and animation.
+- The copies of a mesh in EXT_mesh_gpu_instancing: it is drawn once, and the importer warns.
 - Cascaded shadow maps, and shadows from point and spot lights.
   There is one shadow map, for the first shadow-casting directional light.
 - Area lights.

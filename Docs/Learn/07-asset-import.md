@@ -76,9 +76,9 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 
 - [`GLTFImportOptions`](../../Source/Render/GLTFImport.h#L66) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation, mesh optimisation and meshopt decoding.
   The importer never creates a thread and never reads a global.
-- [`ImportGLTFMemory`](../../Source/Render/GLTFImport.cpp#L2016) is the entry; [`ImportGLTFFile`](../../Source/Render/GLTFImport.cpp#L2125) reads the file and calls it.
+- [`ImportGLTFMemory`](../../Source/Render/GLTFImport.cpp#L2045) is the entry; [`ImportGLTFFile`](../../Source/Render/GLTFImport.cpp#L2154) reads the file and calls it.
   Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`NormalizeURIInsideModelFolder`](../../Source/Render/GLTFImport.cpp#L507)), `cgltf_validate`, decode compressed buffer views ([`DecodeMeshoptViews`](../../Source/Render/GLTFMeshopt.h#L40)), then import.
-- [`ImportParsed`](../../Source/Render/GLTFImport.cpp#L1846) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Source/Jobs/JobSystem.h#L582) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
+- [`ImportParsed`](../../Source/Render/GLTFImport.cpp#L1874) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Source/Jobs/JobSystem.h#L582) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
 - [`ImportPrimitive`](../../Source/Render/GLTFImport.cpp#L1346) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
 - The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L81), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).

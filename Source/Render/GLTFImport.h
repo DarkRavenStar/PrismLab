@@ -8,7 +8,7 @@
 // KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume / sheen, the scene's node hierarchy flattened into
 // world transforms, the file's copyright text, KHR_lights_punctual lights (ModelAsset::m_Lights). What is not (reported in
 // GLTFReport::m_Warnings, never a failure): skins, animations, morph targets, cameras, sparse accessors beyond what cgltf
-// unpacks, KHR_materials_iridescence / anisotropy / unlit, specular-glossiness materials,
+// unpacks, EXT_mesh_gpu_instancing, KHR_materials_iridescence / anisotropy / unlit, specular-glossiness materials,
 // non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
 //
 // Colour space: an image that colour slots read is sRGB (ModelImage::m_IsSrgb). When data slots read the same image too,

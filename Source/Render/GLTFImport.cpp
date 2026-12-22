@@ -1574,6 +1574,35 @@ namespace
 		return nodeIndex;
 	}
 
+	// Says once per file that nodes with EXT_mesh_gpu_instancing draw their mesh once and not once per copy.
+	void WarnIgnoredInstances(ImportContext& context, const cgltf_data& data)
+	{
+		cgltf_size nodeCount = 0;
+		cgltf_size copyCount = 0;
+
+		for (cgltf_size i = 0; i < data.nodes_count; ++i)
+		{
+			const cgltf_node& node = data.nodes[i];
+
+			if (node.mesh != nullptr && node.has_mesh_gpu_instancing && node.mesh_gpu_instancing.attributes_count > 0)
+			{
+				++nodeCount;
+				copyCount += node.mesh_gpu_instancing.attributes[0].data->count;
+			}
+		}
+
+		if (nodeCount > 0)
+		{
+			Warn
+			(
+				context,
+				"EXT_mesh_gpu_instancing is not imported: " + std::to_string(nodeCount) +
+					" mesh(es) drawn once each instead of " +
+					std::to_string(copyCount) + " copies"
+			);
+		}
+	}
+
 	struct PendingNode
 	{
 		const cgltf_node* m_Node = nullptr;
@@ -1881,6 +1910,7 @@ namespace
 		}
 
 		WarnIgnoredGeometry(context, data);
+		WarnIgnoredInstances(context, data);
 
 		if (model.m_Instances.empty())
 		{

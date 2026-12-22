@@ -7,6 +7,7 @@
 #include "doctest/doctest.h"
 
 #include "EXRTestFile.h"
+
 #include "Render/ImageDecode.h"
 
 namespace
