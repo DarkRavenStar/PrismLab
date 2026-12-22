@@ -724,6 +724,44 @@ namespace
 		return ending == BASE64_MARK;
 	}
 
+	// True when a buffer states more bytes than the base64 text of its data URI can hold. cgltf takes memory for the stated
+	// length before it reads the text, so such a buffer is refused first.
+	bool IsAnyDataURIBufferTooShort(const cgltf_data& gltf)
+	{
+		for (cgltf_size i = 0; i < gltf.buffers_count; ++i)
+		{
+			const cgltf_buffer& buffer = gltf.buffers[i];
+			const bool isDataURI = buffer.uri != nullptr && std::strncmp(buffer.uri, "data:", 5) == 0;
+			const char* const comma = isDataURI ? std::strchr(buffer.uri, ',') : nullptr;
+
+			if (comma == nullptr)
+			{
+				continue; // cgltf reads the others, and refuses a data URI without data
+			}
+
+			constexpr size_t CHARACTERS_PER_GROUP = 4; // 4 characters carry 3 bytes
+			constexpr size_t BYTES_PER_GROUP = 3;
+			const size_t largestBytes = (std::strlen(comma + 1) / CHARACTERS_PER_GROUP + 1) * BYTES_PER_GROUP;
+
+			if (buffer.size > largestBytes)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool LoadBuffers(const cgltf_options& options, cgltf_data& gltf, const char* path)
+	{
+		if (IsAnyDataURIBufferTooShort(gltf))
+		{
+			return false;
+		}
+
+		return cgltf_load_buffers(&options, &gltf, path) == cgltf_result_success;
+	}
+
 	// Decodes the base64 payload of the data URI `uri` with the context's allocator. On success `encoded` points into
 	// `allocated` (the caller frees it); otherwise `refusal` says why not.
 	void ReadDataURIImage(
@@ -1723,8 +1761,9 @@ namespace
 		return image.m_Rgba.data() + index * RGBA_CHANNELS;
 	}
 
-	// A packed image: the texels of `source`, with `channel` taken from `channelSource`; the larger width and height of both.
-	void FillPackedImage(
+	// A packed image: the texels of `source`, with `channel` taken from `channelSource`; the larger width and height of both,
+	// the longer side halved until the image has at most MAX_DECODED_IMAGE_PIXELS pixels. True when a side was halved.
+	bool FillPackedImage(
 		const render::ModelImage& source,
 		const render::ModelImage& channelSource,
 		u32 channel,
@@ -1733,6 +1772,15 @@ namespace
 	{
 		target.m_Width = std::max(source.m_Width, channelSource.m_Width);
 		target.m_Height = std::max(source.m_Height, channelSource.m_Height);
+		bool isScaledDown = false;
+
+		while (u64{ target.m_Width } * target.m_Height > render::MAX_DECODED_IMAGE_PIXELS)
+		{
+			u32& longerSide = target.m_Width >= target.m_Height ? target.m_Width : target.m_Height;
+			longerSide = (longerSide + 1) / 2;
+			isScaledDown = true;
+		}
+
 		target.m_Rgba.resize(static_cast<size_t>(target.m_Width) * target.m_Height * RGBA_CHANNELS);
 
 		for (u32 y = 0; y < target.m_Height; ++y)
@@ -1746,11 +1794,13 @@ namespace
 				texel[channel] = NearestTexel(channelSource, x, y, target.m_Width, target.m_Height)[channel];
 			}
 		}
+
+		return isScaledDown;
 	}
 
 	// Fills the images appended after the file's `fileImageCount` (DerivedImage), in order, once the file's are decoded. A
-	// packed image takes the larger width and height of its two sources, each read at the nearest texel; when either could
-	// not be decoded it is a copy of m_Source.
+	// packed image takes the larger width and height of its two sources (scaled down when that is more than an image may
+	// have), each read at the nearest texel; when either could not be decoded it is a copy of m_Source.
 	void FillDerivedImages(ImportContext& context, u32 fileImageCount)
 	{
 		std::vector<render::ModelImage>& images = context.m_Model->m_Images;
@@ -1778,7 +1828,18 @@ namespace
 				continue;
 			}
 
-			FillPackedImage(source, images[derived.m_ChannelSource], derived.m_Channel, target);
+			const bool isScaledDown = FillPackedImage(source, images[derived.m_ChannelSource], derived.m_Channel, target);
+
+			if (isScaledDown)
+			{
+				Warn
+				(
+					context,
+					"two textures packed into one image were scaled down to " + std::to_string(target.m_Width) + " x " +
+						std::to_string(target.m_Height) + " pixels, at most " +
+						std::to_string(render::MAX_DECODED_IMAGE_PIXELS) + " pixels an image may have"
+				);
+			}
 		}
 	}
 
@@ -2118,7 +2179,7 @@ namespace render
 		parseOptions.file.user_data = &bufferScope;
 		bool ok = false;
 
-		if (cgltf_load_buffers(&parseOptions, parsed, fakePath.c_str()) != cgltf_result_success)
+		if (!LoadBuffers(parseOptions, *parsed, fakePath.c_str()))
 		{
 			report.m_Error = bufferScope.m_RefusedURI.empty()
 				? "a buffer of the glTF file could not be loaded"

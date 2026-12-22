@@ -4223,8 +4223,8 @@ namespace
 		{
 			case CommandCase::SCENE_STRESS: return "stress";
 			case CommandCase::SCENE_SHOWCASE: return "showcase";
-			case CommandCase::SCENE_EMPTY: return "empty";
-			case CommandCase::SCENE_MATERIAL: return "material";
+			case CommandCase::SCENE_EMPTY: return "material_empty";
+			case CommandCase::SCENE_MATERIAL: return "pbr";
 			default: return nullptr;
 		}
 	}

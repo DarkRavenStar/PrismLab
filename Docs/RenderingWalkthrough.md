@@ -54,28 +54,28 @@ flowchart TD
 
 **In:** a `.gltf` or `.glb` file, or its bytes.
 **Out:** a [`ModelAsset`](../Source/Render/ModelAsset.h#L81) and a [`GLTFReport`](../Source/Render/GLTFImport.h#L56) (one error string, a list of warnings, and the tangent and mesh-optimisation figures).
-**Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L2154) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L2045).
+**Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L2215) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L2106).
 The longer story of this stage is in [Learn/07-asset-import.md](Learn/07-asset-import.md).
 
 The order is the safety order, cheapest check first:
 
-1. [`cgltf_parse`](../Source/Render/GLTFImport.cpp#L2071) reads the JSON and the binary container.
-2. [`FindUnimplementedExtension`](../Source/Render/GLTFImport.cpp#L1937) refuses a file whose `extensionsRequired` lists an extension outside [`IMPLEMENTED_EXTENSIONS`](../Source/Render/GLTFImport.cpp#L33), and the error names it.
-3. [`cgltf_load_buffers`](../Source/Render/GLTFImport.cpp#L2120) loads the binary data through a reader that refuses a path leaving the model's folder ([`NormalizeURIInsideModelFolder`](../Source/Render/GLTFImport.cpp#L507)).
-4. [`ValidateParsedGLTF`](../Source/Render/GLTFImport.cpp#L2021) checks that every accessor range lies inside its buffer ([`IsEveryRangeInside`](../Source/Render/GLTFImport.cpp#L1016)) and aligned to its component size ([`IsEveryAccessorAligned`](../Source/Render/GLTFImport.cpp#L2006)), and then runs `cgltf_validate`.
-5. When the file uses `EXT_meshopt_compression`, [`DecodeMeshoptViews`](../Source/Render/GLTFImport.cpp#L2134) decodes the compressed views.
-6. [`ImportParsed`](../Source/Render/GLTFImport.cpp#L1874) copies everything into our own data, in this order: samplers, materials, images, the node tree, then the primitives.
+1. [`cgltf_parse`](../Source/Render/GLTFImport.cpp#L2132) reads the JSON and the binary container.
+2. [`FindUnimplementedExtension`](../Source/Render/GLTFImport.cpp#L1998) refuses a file whose `extensionsRequired` lists an extension outside [`IMPLEMENTED_EXTENSIONS`](../Source/Render/GLTFImport.cpp#L33), and the error names it.
+3. [`cgltf_load_buffers`](../Source/Render/GLTFImport.cpp#L762) loads the binary data through a reader that refuses a path leaving the model's folder ([`NormalizeURIInsideModelFolder`](../Source/Render/GLTFImport.cpp#L507)).
+4. [`ValidateParsedGLTF`](../Source/Render/GLTFImport.cpp#L2082) checks that every accessor range lies inside its buffer ([`IsEveryRangeInside`](../Source/Render/GLTFImport.cpp#L1054)) and aligned to its component size ([`IsEveryAccessorAligned`](../Source/Render/GLTFImport.cpp#L2067)), and then runs `cgltf_validate`.
+5. When the file uses `EXT_meshopt_compression`, [`DecodeMeshoptViews`](../Source/Render/GLTFImport.cpp#L2195) decodes the compressed views.
+6. [`ImportParsed`](../Source/Render/GLTFImport.cpp#L1935) copies everything into our own data, in this order: samplers, materials, images, the node tree, then the primitives.
 
 Inside `ImportParsed`:
 
-- [`DecodeImages`](../Source/Render/GLTFImport.cpp#L1813) decodes every image with `ParallelFor`, one image per chunk.
-- [`ImportScene`](../Source/Render/GLTFImport.cpp#L1852) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GLTFImport.cpp#L1522) per node).
+- [`DecodeImages`](../Source/Render/GLTFImport.cpp#L1874) decodes every image with `ParallelFor`, one image per chunk.
+- [`ImportScene`](../Source/Render/GLTFImport.cpp#L1913) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GLTFImport.cpp#L1560) per node).
   A **primitive** is one drawable piece of a glTF mesh with one material.
   Each primitive is queued once, and one instance is added for every placement of it, with the node's world transform.
-  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1416) sets `m_IsMirrored`, because it turns every triangle's winding around.
-- [`ConvertPendingPrimitives`](../Source/Render/GLTFImport.cpp#L1636) then runs [`ImportPrimitive`](../Source/Render/GLTFImport.cpp#L1346) once per queued primitive with `ParallelFor`, one primitive per chunk: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GLTFImport.cpp#L1420)).
-- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L1726) is an error.
-- When the import options ask for it (the default), [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L1923) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L1928) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
+  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1454) sets `m_IsMirrored`, because it turns every triangle's winding around.
+- [`ConvertPendingPrimitives`](../Source/Render/GLTFImport.cpp#L1674) then runs [`ImportPrimitive`](../Source/Render/GLTFImport.cpp#L1384) once per queued primitive with `ParallelFor`, one primitive per chunk: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GLTFImport.cpp#L1458)).
+- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L1764) is an error.
+- When the import options ask for it (the default), [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L1984) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L1989) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
 
 **Data layout.**
 A [`ModelAsset`](../Source/Render/ModelAsset.h#L81) is a set of plain vectors: primitives, materials, images, samplers, nodes, instances and lights.
@@ -87,7 +87,7 @@ A [`ModelInstance`](../Source/Render/ModelAsset.h#L68) is one draw of one primit
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L66), and the model is the same for any worker count.
 [The render tool](../Source/Render/Tools/RenderTool.cpp#L1683) passes one.
-The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L319) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L263)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
+The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L319) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L265)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
 Its import call uses [`ImportWithDefaultOptions`](../Source/Editor/ModelLoad.cpp#L14), which passes no job system, so inside that job the images decode one after the other.
 
 ```mermaid
@@ -175,7 +175,7 @@ These callers fill it:
 - [the material preview](../Source/Render/MaterialPreview.cpp#L72) adds one instance of a preview shape.
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) feeds the renderer through the model viewer.
   [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L252) computes world matrices level by level with `ParallelFor`.
-  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L580) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1104), so path A moves with the scene.
+  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L591) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1104), so path A moves with the scene.
 
 ## 4. Culling, sort key and draw stream
 
@@ -447,7 +447,7 @@ What happens next depends on who asked for the frame.
   [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2043) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2090).
   Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1252) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1808) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1828).
 - **Editor with an SDL renderer.**
-  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L694) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L389)).
+  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L705) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L389)).
   SDL then draws that texture and presents the window.
 
 ## Not covered here

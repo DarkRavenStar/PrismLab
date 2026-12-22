@@ -253,6 +253,7 @@ Environment variables the editor reads:
 - `PRISMLAB_MODELS`, `PRISMLAB_ENVIRONMENTS`:
   start folders of the Model Viewer's model (`.gltf`, `.glb`) and environment (`.hdr`, `.exr`) lists; an unset one starts as the bundled `Assets/` folder, found above the program or the current directory.
 - `PRISMLAB_CPU_CANVAS`: draw the node canvas on the CPU.
+- `PRISMLAB_FAIL_DEVICE_RECOVERY`: a test's switch: after a lost Vulkan device every attempt to make it again fails.
 - `PRISMLAB_PLANNED_BARRIERS`:
   `0` turns the planned Vulkan barriers off; they are on by default.
 - `PRISMLAB_VULKAN_VALIDATION`: `1` loads the Vulkan validation layer.

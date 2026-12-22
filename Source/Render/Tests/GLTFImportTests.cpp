@@ -649,6 +649,54 @@ TEST_CASE("HugeAccessorCountInABufferWithoutDataSkipsThePrimitive")
 	CHECK(HasWarningContaining(report, "could not be read"));
 }
 
+// A buffer's length is only a number in the file: memory of that size must not be asked for when the data is shorter.
+TEST_CASE("ABufferShorterThanItsStatedLengthIsRefusedWithoutAskingForThatMemory")
+{
+	constexpr u64 STATED_BYTES = 64 * 1024 * 1024;
+	constexpr u64 LARGEST_EXPECTED_BYTES = 1024 * 1024;
+	const std::string statedLength = "\"byteLength\": " + std::to_string(STATED_BYTES) + ",";
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_short_gltf_buffer_test";
+	std::filesystem::create_directories(root);
+	std::ofstream(root / "short.bin", std::ios::binary) << "only a few bytes";
+
+	std::string embedded = TRIANGLE_GLTF;
+	ReplaceOnce(embedded, "\"byteLength\": 44,", statedLength.c_str());
+	std::string external = embedded;
+	ReplaceOnce
+	(
+		external,
+		"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=",
+		"short.bin"
+	);
+
+	for (const std::string& text : { embedded, external })
+	{
+		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_IsThreadSafe = true };
+		render::GLTFImportOptions options;
+		options.m_Allocator = core::TrackingAllocator(tracker);
+		render::ModelAsset model;
+		render::GLTFReport report;
+		const std::string directory = root.string();
+
+		CHECK(!render::ImportGLTFMemory
+		(
+			reinterpret_cast<const u8*>(text.data()),
+			text.size(),
+			directory.c_str(),
+			model,
+			report,
+			options
+		));
+
+		CHECK(report.m_Error == "a buffer of the glTF file could not be loaded");
+		CHECK(core::GetAllocationStats(tracker).m_PeakBytes < LARGEST_EXPECTED_BYTES);
+	}
+
+	std::error_code error;
+	std::filesystem::remove(root / "short.bin", error);
+	std::filesystem::remove(root, error);
+}
+
 TEST_CASE("AccessorCountThatWrapsTheByteRangeFailsTheImport")
 {
 	// 2^62 positions of 12 bytes: the last byte's offset wraps to 0 in 64 bits, which an unchecked range test accepts.
@@ -874,6 +922,48 @@ TEST_CASE("ImageLargerThanTheDecodeLimitIsRefusedBeforeDecoding")
 	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	CHECK(model.m_Images[0].m_Rgba.empty());
 	CHECK(HasWarningContaining(report, "larger than"));
+}
+
+TEST_CASE("PackedImageOfAWideAndATallTextureStaysWithinTheDecodeLimit")
+{
+	// A 16384 x 1 grey PNG (value 200) as the sheen colour and a 1 x 4097 grey and alpha PNG (alpha 64) as the sheen
+	// roughness. Each is far below the decode limit, but the larger width times the larger height of the two is above it.
+	std::string text = TriangleWithImage
+	(
+		"{ \"uri\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAQAAAAAABCAAAAAAD9OmEAAAAKElEQVR42u3BIQEAAAACIP8v"
+		"c5YzLEAKAAAAAAAAAAAAAAAAAAAA3A0G+gLvxGs6qgAAAABJRU5ErkJggg==\" }, "
+		"{ \"uri\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAABABCAQAAADSwpDMAAAAJ0lEQVR42u3CMQ0AAAwDoN5V"
+		"Vf+qZmMHhHRRVVVVVVVVVVVVVVXfP+JloIfuXm3uAAAAAElFTkSuQmCC\" }"
+	);
+
+	ReplaceOnce(text, "\"textures\": [ { \"source\": 0 } ]", "\"textures\": [ { \"source\": 0 }, { \"source\": 1 } ]");
+
+	ReplaceOnce
+	(
+		text,
+		"\"emissiveTexture\": { \"index\": 0 }",
+		"\"extensions\": { \"KHR_materials_sheen\": { \"sheenColorTexture\": { \"index\": 0 },"
+		" \"sheenRoughnessTexture\": { \"index\": 1 } } }"
+	);
+
+	ReplaceOnce(text, "\"scene\": 0,", "\"scene\": 0, \"extensionsUsed\": [ \"KHR_materials_sheen\" ],");
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	REQUIRE((model.m_Materials.size() == 1 && model.m_Images.size() == 3));
+	CHECK((model.m_Images[0].m_Width == 16384 && model.m_Images[1].m_Height == 4097));
+
+	for (const render::ModelImage& image : model.m_Images)
+	{
+		CHECK(u64{ image.m_Width } * image.m_Height <= render::MAX_DECODED_IMAGE_PIXELS);
+		CHECK(image.m_Rgba.size() == size_t{ image.m_Width } * image.m_Height * 4);
+	}
+
+	const render::ModelImage& packed = model.m_Images[model.m_Materials[0].m_SheenTexture.m_Image];
+	REQUIRE(packed.m_Rgba.size() >= 4);
+	CHECK((packed.m_Rgba[0] == 200 && packed.m_Rgba[3] == 64));
+	CHECK(HasWarningContaining(report, "scaled down"));
 }
 
 TEST_CASE("ImageURIOutsideTheModelFolderIsRefused")

@@ -16,6 +16,7 @@
 
 #include "App/Version.h"
 #include "CLI/CLIOptions.h"
+#include "CLI/ImportFlagGuard.h"
 #include "Material/Compiler.h"
 #include "Material/HLSLBackend.h"
 #include "Material/MaterialX.h"
@@ -319,23 +320,6 @@ namespace
 		return EXIT_OK;
 	}
 
-	// Whether the command line names the import flag, in the usage text's spelling or the reflected one.
-	bool HasImportFlag(int argc, const char* const* argv)
-	{
-		for (int i = 1; i < argc; ++i)
-		{
-			const std::string_view argument = argv[i];
-			const std::string_view name = argument.substr(0, argument.find('='));
-
-			if (name == "--import-mtlx" || name == "--cli.import-mtlx")
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
-
 	// Flags generated from cli::CLIOptions (Source/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
 	int ParseReflected(int argc, char** argv, cli::CLIOptions& storage, Arguments& arguments)
 	{
@@ -397,7 +381,7 @@ namespace
 		}
 
 		// The same for an import without a file name (--import-mtlx "$UNSET" of a script).
-		const bool isImportNameLost = storage.m_ImportMtlx.empty() && HasImportFlag(argc, argv);
+		const bool isImportNameLost = storage.m_ImportMtlx.empty() && cli::HasImportFlag(argc, argv);
 
 		if (isImportNameLost)
 		{

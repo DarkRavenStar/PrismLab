@@ -7,7 +7,7 @@ target_link_libraries(prismlab_cli_options PUBLIC engine::reflect)
 engine_target_warnings(prismlab_cli_options)
 metagen_target(prismlab_cli_options HEADERS CLIOptions.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
-add_executable(prismlab_cli main.cpp)
+add_executable(prismlab_cli main.cpp ImportFlagGuard.cpp)
 target_link_libraries(prismlab_cli PRIVATE prismlab::app prismlab::material prismlab::render_core prismlab::scene prismlab_cli_options
                       engine::platform)
 engine_target_warnings(prismlab_cli)

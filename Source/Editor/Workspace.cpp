@@ -27,6 +27,7 @@
 #include "Editor/DocumentFile.h"
 #include "Editor/FileHandling.h"
 #include "Editor/HistoryPanel.h"
+#include "Editor/MaterialDocument.h"
 #include "Editor/MaterialXFile.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NavigationSelection.h"
@@ -774,13 +775,22 @@ namespace
 			case Command::TOGGLE_GRID: workspace.m_CanvasOptions.m_ShowGrid = !workspace.m_CanvasOptions.m_ShowGrid; break;
 			case Command::RESET_LAYOUT: workspace.m_ShouldResetLayout = true; break;
 			case Command::SCENE_MATERIAL:
-				editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "material");
+				// a material graph, which can be saved; without the material compiler the demo graph stands in
+				editor::RequestDiscard
+				(
+					workspace,
+					editor::DiscardAction::NEW_SCENE,
+					editor::IsMaterialSceneAvailable() ? "pbr" : "material"
+				);
+
 				break;
 			case Command::SCENE_STRESS: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "stress"); break;
 			case Command::SCENE_SHOWCASE:
 				editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "showcase");
 				break;
-			case Command::SCENE_EMPTY: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "empty"); break;
+			case Command::SCENE_EMPTY:
+				editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "material_empty");
+				break;
 			case Command::IMPORT_MATERIALX:
 				editor::RequestDiscard(workspace, editor::DiscardAction::IMPORT_MATERIALX, "");
 				break;
@@ -4112,7 +4122,7 @@ namespace
 				target = ui::RectCenter(workspace.m_Canvas.m_NodeLayouts[static_cast<std::size_t>(focusNode)].m_Rect);
 			}
 
-			workspace.m_Canvas.m_View.m_Zoom = workspace.m_Options.m_Zoom;
+			workspace.m_Canvas.m_View.m_Zoom = std::clamp(workspace.m_Options.m_Zoom, ui::MIN_ZOOM, ui::MAX_ZOOM);
 			workspace.m_Canvas.m_View = ui::CenterViewOn(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenSize, target);
 
 			workspace.m_Canvas.m_IsFitPending = false;

@@ -1435,6 +1435,49 @@ TEST_CASE("ImportReportsWhatItDropsAndTheRestRoundTrips")
 	CHECK((backReport.Count(material::Severity::WARNING) == 0 && backReport.Count(material::Severity::ERROR) == 0));
 }
 
+// An input the file leaves out has the default of its MaterialX node definition (stdlib_defs.mtlx), not PrismLab's.
+TEST_CASE("ImportReadsAnOmittedInputAsMaterialXsDefault")
+{
+	const char* text =
+		"<materialx version=\"1.39\">"
+		"<constant name=\"black\" type=\"color3\" />"
+		"<multiply name=\"m\" type=\"float\"><input name=\"in2\" type=\"float\" value=\"5\" /></multiply>"
+		"<divide name=\"d\" type=\"float\" />"
+		"<power name=\"p\" type=\"float\" />"
+		"<mix name=\"x\" type=\"float\"><input name=\"fg\" type=\"float\" value=\"1\" /></mix>"
+		"<open_pbr_surface name=\"s\" type=\"surfaceshader\"><input name=\"base_color\" type=\"color3\" nodename=\"black\" />"
+		"<input name=\"base_metalness\" type=\"float\" nodename=\"m\" />"
+		"<input name=\"specular_roughness\" type=\"float\" nodename=\"d\" />"
+		"<input name=\"specular_ior\" type=\"float\" nodename=\"p\" />"
+		"<input name=\"geometry_opacity\" type=\"float\" nodename=\"x\" /></open_pbr_surface>"
+		"<surfacematerial name=\"mat\" type=\"material\">"
+		"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial>"
+		"</materialx>";
+	material::MaterialDescription d;
+	material::Report report;
+	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, d, report));
+	PrintReport(report);
+
+	const u32 constant = FindNode(d, "RGB");
+	const u32 multiply = FindNode(d, "Multiply");
+	const u32 divide = FindNode(d, "Divide");
+	const u32 power = FindNode(d, "Power");
+	const u32 mix = FindNode(d, "Mix");
+	REQUIRE((constant != 0xffffffffu && multiply != 0xffffffffu && divide != 0xffffffffu));
+	REQUIRE((power != 0xffffffffu && mix != 0xffffffffu));
+
+	CHECK(ValueIs(d, constant, 0, 0.0f, 0.0f, 0.0f));
+	CHECK(ValueIs(d, multiply, 0, 0.0f));
+	CHECK(ValueIs(d, multiply, 1, 5.0f));
+	CHECK(ValueIs(d, divide, 0, 0.0f));
+	CHECK(ValueIs(d, divide, 1, 1.0f));
+	CHECK(ValueIs(d, power, 0, 0.0f));
+	CHECK(ValueIs(d, power, 1, 1.0f));
+	CHECK(ValueIs(d, mix, 0, 0.0f)); // factor
+	CHECK(ValueIs(d, mix, 1, 0.0f)); // bg
+	CHECK(ValueIs(d, mix, 2, 1.0f));
+}
+
 // separate3 has two node definitions: a vector3 comes out as outx, outy, outz and a color3 as outr, outg, outb.
 TEST_CASE("ImportReadsTheChannelsOfASeparatedColour")
 {

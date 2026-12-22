@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <span>
 #include <string>
@@ -22,6 +23,7 @@
 #include "Editor/Settings.h"
 #include "Editor/Workspace.h"
 #include "Material/NodeCatalog.h"
+#include "Platform/ContentURI.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
@@ -57,6 +59,69 @@ namespace
 
 		return registry;
 	}
+
+	constexpr const char* PICKED_DOCUMENT_URI = "content://prismlab.test/document/wall.prismdoc";
+
+	// Stands in for Android's content resolver: keeps what is written and every URI it was asked for.
+	struct PickedFiles
+	{
+		std::map<std::string, std::vector<u8>> m_Contents;
+		std::vector<std::string> m_RequestedURIs;
+	};
+
+	platform::PlatformStatus ReadPickedFile(
+		const char* uri,
+		void* userData,
+		platform::ContentURIAppendFn append,
+		void* destination
+	)
+	{
+		PickedFiles& files = *static_cast<PickedFiles*>(userData);
+		files.m_RequestedURIs.push_back(uri);
+		const auto found = files.m_Contents.find(uri);
+
+		if (found == files.m_Contents.end())
+		{
+			return platform::PlatformStatus::NOT_FOUND;
+		}
+
+		const bool isAppended = append(destination, found->second.data(), found->second.size());
+
+		return isAppended ? platform::PlatformStatus::OK : platform::PlatformStatus::OUT_OF_MEMORY;
+	}
+
+	platform::PlatformStatus WritePickedFile(const char* uri, std::span<const u8> bytes, void* userData)
+	{
+		PickedFiles& files = *static_cast<PickedFiles*>(userData);
+		files.m_RequestedURIs.push_back(uri);
+		files.m_Contents[uri].assign(bytes.begin(), bytes.end());
+
+		return platform::PlatformStatus::OK;
+	}
+
+	// Registers `files` for its own lifetime and puts the previous handler back.
+	struct PickedFilesRegistration
+	{
+		platform::ContentURIHandler m_Previous = platform::GetContentURIHandler();
+
+		explicit PickedFilesRegistration(PickedFiles& files)
+		{
+			platform::SetContentURIHandler(
+			{
+				.m_Read = ReadPickedFile,
+				.m_Write = WritePickedFile,
+				.m_UserData = &files,
+			});
+		}
+
+		~PickedFilesRegistration()
+		{
+			platform::SetContentURIHandler(m_Previous);
+		}
+
+		PickedFilesRegistration(const PickedFilesRegistration&) = delete;
+		PickedFilesRegistration& operator=(const PickedFilesRegistration&) = delete;
+	};
 
 	// A new folder, removed with everything in it at the end of the test. The clock keeps two runs apart.
 	struct TestFolder
@@ -371,6 +436,27 @@ TEST_CASE("SaveKeepsTheUndoHistoryBesideTheFileAndOpenRestoresIt")
 	REQUIRE(editor::OpenDocumentFromPath(*stale, path.c_str()));
 	CHECK(undo::StepCount(*stale->m_Document->History()) == 1);
 	CHECK(!stale->m_Document->CanUndo());
+}
+
+TEST_CASE("ADocumentFromAnAndroidFilePickerIsTheOnlyFileThatSaveAndOpenTouch")
+{
+	PickedFiles picked;
+	const PickedFilesRegistration registration(picked);
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	MoveFirstNode(*workspace);
+	REQUIRE(editor::SaveDocumentToPath(*workspace, PICKED_DOCUMENT_URI));
+	CHECK(picked.m_Contents.count(PICKED_DOCUMENT_URI) == 1);
+
+	const std::unique_ptr<editor::Workspace> reopened = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*reopened, PICKED_DOCUMENT_URI));
+	CHECK(!reopened->m_Document->IsModified());
+
+	// The user granted access to the picked file alone: Android answers a request for any other URI with a
+	// SecurityException.
+	for (const std::string& uri : picked.m_RequestedURIs)
+	{
+		CHECK(uri == PICKED_DOCUMENT_URI);
+	}
 }
 
 TEST_CASE("ADocumentThatLostANodeKeepsNoUndoFileBecauseItsSlotsDoNotReload")

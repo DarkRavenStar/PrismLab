@@ -21,6 +21,7 @@
 #include "imgui_internal.h"
 
 #include "Editor/Document.h"
+#include "Editor/DocumentFile.h"
 #include "Editor/FrameGraphPanel.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
@@ -785,6 +786,36 @@ TEST_CASE("ABundledExampleAsksBeforeItReplacesUnsavedWork")
 	workspace->m_Probe = nullptr;
 }
 
+TEST_CASE("TheNewMenuItemsOfTheFileMenuGiveADocumentThatCanBeSaved")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	// a demo scene, which cannot be saved, so that every item below has to replace it
+	const editor::WorkspaceOptions options = { .m_Scene = "showcase" };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	REQUIRE(!editor::CanSaveDocument(*workspace));
+
+	for (const char* item :
+		 { "Workspace/MenuItem/New document", "Workspace/MenuItem/New: Material scene", "Workspace/MenuItem/New: Empty" })
+	{
+		CAPTURE(item);
+		const u32 serial = workspace->m_DocumentSerial;
+		REQUIRE(ClickWidget(session, "Workspace/BeginMenu/File", ImGuiMouseButton_Left));
+		REQUIRE(ClickWidget(session, item, ImGuiMouseButton_Left));
+		RunFrames(session, SETTLE_FRAMES);
+		CHECK(workspace->m_DocumentSerial != serial);
+		CHECK(editor::CanSaveDocument(*workspace));
+	}
+
+	workspace->m_Probe = nullptr;
+}
+
 TEST_CASE("DraggingARotationInTheOutlinerInspectorKeepsItAUnitQuaternion")
 {
 	constexpr f32 DRAG_PIXELS = 60.0f;
@@ -919,4 +950,34 @@ TEST_CASE("EveryEditorFeaturesControlHasARegisteredTarget")
 	}
 
 	workspace->m_Probe = nullptr;
+}
+
+// --zoom takes any positive number; far outside the canvas's own range the text size reached infinity and the editor stopped.
+TEST_CASE("AZoomOptionOutsideTheCanvasRangeIsLimitedToIt")
+{
+	const f32 requests[] = { 50.0f, 0.001f };
+
+	for (const f32 request : requests)
+	{
+		const HeadlessUI headless;
+		const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		const editor::WorkspaceOptions options =
+		{
+			.m_Scene = "material",
+			.m_HasZoom = true,
+			.m_Zoom = request,
+			.m_IsScripted = true,
+		};
+
+		const app::EngineContext engine = { .m_Registry = &Registry() };
+		editor::InitializeWorkspace(*workspace, options, engine);
+
+		Session session;
+		session.m_Workspace = workspace.get();
+		workspace->m_Probe = &session.m_Probe;
+		RunFrames(session, SETTLE_FRAMES);
+		CAPTURE(request);
+		CHECK(workspace->m_Canvas.m_View.m_Zoom == (request > ui::MAX_ZOOM ? ui::MAX_ZOOM : ui::MIN_ZOOM));
+		workspace->m_Probe = nullptr;
+	}
 }

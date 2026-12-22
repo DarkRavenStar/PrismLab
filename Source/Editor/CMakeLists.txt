@@ -91,6 +91,16 @@ elseif(NOT ANDROID)
              COMMAND prismlab_editor --smoke --renderer vulkan-native --inject-device-loss 3)
     set_tests_properties(prismlab_editor_smoke_device_lost PROPERTIES
         PASS_REGULAR_EXPRESSION "device loss: recovered 1 time" SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+    # A device that cannot be made again ends the run with exit 1, never with "smoke ok".
+    add_test(NAME prismlab_editor_smoke_device_unrecovered_exits_1
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1
+                     "-DEXPECTED_OUTPUT=the Vulkan device was lost after"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--renderer;vulkan-native;--inject-device-loss;2"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    # ExpectExitCode.cmake turns the skip code of a machine without native Vulkan (77) into this line.
+    set_tests_properties(prismlab_editor_smoke_device_unrecovered_exits_1 PROPERTIES
+        ENVIRONMENT "PRISMLAB_FAIL_DEVICE_RECOVERY=1" SKIP_REGULAR_EXPRESSION "expected exit code 1, got 77"
+        TIMEOUT 120 RESOURCE_LOCK gpu)
     # The editor tests may create a GPU device (preview, stress scene): one at a time, like the render tests (RESOURCE_LOCK gpu).
     set_tests_properties(prismlab_editor_smoke prismlab_editor_screenshot PROPERTIES RESOURCE_LOCK gpu)
     if(ENGINE_EDITOR_SELFTEST)
@@ -107,6 +117,14 @@ elseif(NOT ANDROID)
                  COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_cull_${cull}.png --after 10 --scene stress
                          --open stress-3d --cull ${cull})
         set_tests_properties(prismlab_editor_smoke_cull_${cull} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+    endforeach()
+    # --cull must still hold on the device made after a loss. A screenshot run for the same reason as above.
+    foreach(cull cpu gpu)
+        add_test(NAME prismlab_editor_screenshot_device_lost_cull_${cull}
+                 COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/device_lost_cull_${cull}.png --after 10 --scene stress
+                         --open stress-3d --renderer vulkan-native --inject-device-loss 3 --cull ${cull})
+        set_tests_properties(prismlab_editor_screenshot_device_lost_cull_${cull} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
+                             RESOURCE_LOCK gpu)
     endforeach()
     # The `cmake -P` tests below name CMAKE_TEST_LAUNCHER, which CMake adds by itself only to tests of a target.
     # A screenshot that cannot be written must fail the run.

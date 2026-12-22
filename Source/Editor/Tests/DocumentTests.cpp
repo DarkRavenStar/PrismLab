@@ -2513,6 +2513,87 @@ TEST_CASE("AGraphWithMoreValuesThanTheParameterBlockHoldsStillFitsIt")
 	CHECK(material::ParameterRowCount(result->m_ParameterPlaces) <= material::MAX_PARAMETER_ROWS);
 }
 
+// Past the parameter block the values are baked into the text, so an overflow folds into the shader as "inf".
+TEST_CASE("ABakedOverflowOfALargeGraphIsAnErrorAndNotShaderText")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const material::NodeCatalog& catalogue = editor::MaterialCatalogue();
+	const u32 mix = material::FindNodeType(catalogue, "MixColor");
+	const u32 power = material::FindNodeType(catalogue, "Power");
+	const u32 surface = material::FindNodeType(catalogue, "OpenPbrSurface");
+	const u32 output = material::FindNodeType(catalogue, "MaterialOutput");
+	REQUIRE(mix != material::INVALID_TYPE);
+	REQUIRE(power != material::INVALID_TYPE);
+	// each Mix Color of the chain keeps one row of values
+	constexpr u32 MIX_COUNT = material::MAX_PARAMETER_ROWS + 64;
+	material::MaterialDescription description;
+
+	for (u32 i = 0; i < MIX_COUNT; ++i)
+	{
+		description.m_Nodes.push_back({ .m_Type = mix });
+
+		if (i > 0)
+		{
+			description.m_Links.push_back(
+			{
+				.m_FromNode = i - 1,
+				.m_FromOutput = 0,
+				.m_ToNode = i,
+				.m_ToInput = 1,
+			});
+		}
+	}
+
+	description.m_Nodes.push_back({ .m_Type = surface });
+	description.m_Nodes.push_back({ .m_Type = output });
+	description.m_Nodes.push_back({ .m_Type = power });
+	description.m_Links.push_back(
+	{
+		.m_FromNode = MIX_COUNT - 1,
+		.m_FromOutput = 0,
+		.m_ToNode = MIX_COUNT,
+		.m_ToInput = 0,
+	});
+
+	description.m_Links.push_back(
+	{
+		.m_FromNode = MIX_COUNT,
+		.m_FromOutput = 0,
+		.m_ToNode = MIX_COUNT + 1,
+		.m_ToInput = 0,
+	});
+
+	description.m_Links.push_back(
+	{
+		.m_FromNode = MIX_COUNT + 2,
+		.m_FromOutput = 0,
+		.m_ToNode = MIX_COUNT,
+		.m_ToInput = 1,
+	});
+
+	description.m_Values.push_back(
+	{
+		.m_Node = MIX_COUNT + 2,
+		.m_Input = 0,
+		.m_Value = { 1.0e30f, 0.0f, 0.0f, 0.0f },
+	});
+
+	description.m_Values.push_back(
+	{
+		.m_Node = MIX_COUNT + 2,
+		.m_Input = 1,
+		.m_Value = { 2.0f, 0.0f, 0.0f, 0.0f },
+	});
+
+	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "overflow");
+	REQUIRE(document != nullptr);
+	document->Update();
+	const editor::MaterialResult* const result = document->Material();
+	REQUIRE(result != nullptr);
+	CHECK(result->m_ErrorCount > 0);
+	CHECK_FALSE(result->m_IsOk);
+}
+
 TEST_CASE("MaterialXImportReportsSkippedLinks")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());

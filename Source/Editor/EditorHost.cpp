@@ -87,6 +87,8 @@ namespace
 {
 	constexpr int SMOKE_FRAME_COUNT = 3;
 	constexpr const char* CPU_CANVAS_ENVIRONMENT = "PRISMLAB_CPU_CANVAS";
+	// A test sets it: every attempt to make a lost device again fails, as when the driver does not come back.
+	constexpr const char* FAIL_DEVICE_RECOVERY_ENVIRONMENT = "PRISMLAB_FAIL_DEVICE_RECOVERY";
 	// Recorded frames a tour step stands before the next (frames while its pointer command plays are not counted).
 	constexpr int TOUR_STEP_FRAME_INTERVAL = 120;
 	constexpr float FPS_SMOOTHING_WEIGHT = 0.1f; // Weight of the latest frame in the FPS estimate.
@@ -545,6 +547,8 @@ namespace
 		// Native Vulkan device losses the run recovered from (RecoverNativeVulkan), and whether the --inject-device-loss one
 		// was made.
 		int m_DeviceRecoveryCount = 0;
+		// read before ShutdownEditor resets the UI host; FinishRun reports the run as lost
+		bool m_IsEndedByDeviceLoss = false;
 		bool m_HasInjectedDeviceLoss = false;
 		editor::FrameSequenceWriter m_FrameSequence; // --tour-frames, --selftest-frames
 		std::vector<float> m_CanvasMillis;
@@ -1585,6 +1589,8 @@ namespace
 		EditorApplication& application = *host.m_Application;
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
 		editorGpu.m_Context = { .m_Jobs = host.m_Jobs, .m_Allocator = host.m_Allocator };
+		// DestroyEditorGPU reset it: without this a recovery falls back to automatic culling
+		editorGpu.m_CullRequest = host.m_Options.m_CullRequest;
 		editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
 		// as in InitializeFrameLoop: a headless run's hidden window never waits for vsync
 		const bool shouldDisableVSync = host.m_Options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
@@ -1670,6 +1676,7 @@ namespace
 		DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
 		ForgetPanelPictures(application, loop);
 		application.m_ModelViewerGpu.m_TextureCacheDirectory = textureCacheFolder;
+		const bool isRecreationRefused = SDL_getenv(FAIL_DEVICE_RECOVERY_ENVIRONMENT) != nullptr;
 		bool isStarted = false;
 
 		for (int attempt = 0; attempt < DEVICE_RECREATE_ATTEMPTS && !isStarted; ++attempt)
@@ -1680,7 +1687,7 @@ namespace
 				DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
 			}
 
-			isStarted = StartNativeVulkan(host);
+			isStarted = !isRecreationRefused && StartNativeVulkan(host);
 		}
 
 		if (!isStarted)
@@ -3474,6 +3481,7 @@ namespace
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
 
 		editor::RestoreSelfTestClipboard(loop.m_SelfTest);
+		loop.m_IsEndedByDeviceLoss = host.m_Window.m_IsNativeVulkan && application.m_VulkanUi.m_IsDeviceLost;
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
@@ -3586,7 +3594,7 @@ namespace
 		}
 
 		// a run that lost its device and could not recover ended early: never a success
-		if (host.m_Window.m_IsNativeVulkan && host.m_Application->m_VulkanUi.m_IsDeviceLost)
+		if (loop.m_IsEndedByDeviceLoss)
 		{
 			std::fprintf(stderr, "prismlab_editor: the Vulkan device was lost after %d frames\n", loop.m_FrameCount);
 

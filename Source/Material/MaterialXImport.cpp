@@ -863,6 +863,16 @@ namespace
 
 	// ---- per-form import ---------------------------------------------------------------------------------------------
 
+	// What a node reads for an input the file leaves out: the default of its MaterialX node definition (stdlib_defs.mtlx), which
+	// is not always PrismLab's (multiply's in1 is 0 there, mix's factor is 0).
+	f32 OmittedValueOf(std::string_view category, std::string_view input)
+	{
+		const bool isScale = category == "multiply" || category == "divide" || category == "power";
+		const bool isUpperBound = input == "high" || input == "inhigh" || input == "outhigh";
+
+		return (isScale && input == "in2") || isUpperBound ? 1.0f : 0.0f;
+	}
+
 	void ImportDirect(Importer& importer, const Node& node)
 	{
 		const material::mtlx::NodeTypeMapping mapping = MappingOfNode(importer, node);
@@ -878,6 +888,8 @@ namespace
 			if (element == NONE)
 			{
 				missing += (missing.empty() ? "" : ", ") + std::string(name);
+				const Source omitted = ValueSource(OmittedValueOf(node.m_Category, name));
+				Apply(importer, node.m_Description, input, omitted, Label(importer, node));
 				continue;
 			}
 
@@ -896,7 +908,7 @@ namespace
 			importer.m_Report.Add
 			(
 				material::Severity::INFO,
-				Label(importer, node) + ": no value for " + missing + " in the file, PrismLab's default is used"
+				Label(importer, node) + ": no value for " + missing + " in the file, MaterialX's default is used"
 			);
 		}
 	}
@@ -1757,6 +1769,13 @@ namespace
 		switch (form)
 		{
 			case material::mtlx::Form::CONSTANT:
+				if (FindInputElement(importer, node.m_Element, mapping.InputName(0)) == NONE)
+				{
+					Apply(importer, node.m_Description, 0, ValueSource(0.0f), label); // MaterialX's default
+
+					break;
+				}
+
 				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
 				break;

@@ -1077,6 +1077,78 @@ namespace
 		editor::DestroyEditorGPU(editorGpu);
 	}
 
+	// A material that does not compile, then one that does: the viewer stops showing the error of the first.
+	void RunMaterialErrorIsCleared(const SharedInputs& inputs)
+	{
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		panel->m_Request.m_IsOrbiting = false;
+		panel->m_Request.m_UsesGraphMaterial = true;
+
+		const auto updateUntil = [&](const editor::MaterialResult& material, render::MaterialProgramState state)
+		{
+			for (int frame = 0; frame < MAXIMUM_FRAME_COUNT; ++frame)
+			{
+				editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, &material, nullptr, inputs.m_Jobs);
+
+				if (gpu->m_GraphVersion == material.m_Version && gpu->m_Viewer.m_GraphCompile.m_State == state)
+				{
+					return true;
+				}
+
+				SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+			}
+
+			return false;
+		};
+
+		editor::MaterialResult broken = *inputs.m_Material;
+		broken.m_Version = inputs.m_Material->m_Version + 1;
+		broken.m_Hlsl = "this is not a shader";
+		REQUIRE(updateUntil(broken, render::MaterialProgramState::FAILED));
+		// The state can change while the picture is drawn, after the status was set: one more frame shows it.
+		REQUIRE(updateUntil(broken, render::MaterialProgramState::FAILED));
+		CHECK_MESSAGE(panel->m_Status.starts_with("material graph: "), panel->m_Status);
+
+		editor::MaterialResult repaired = *inputs.m_Material;
+		repaired.m_Version = broken.m_Version + 1;
+		REQUIRE(updateUntil(repaired, render::MaterialProgramState::READY));
+		REQUIRE(updateUntil(repaired, render::MaterialProgramState::READY));
+		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
+
+		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
+		editor::DestroyEditorGPU(editorGpu);
+	}
+
+	// An environment picture that is not there, then the built-in sky: the viewer stops showing the error of the first.
+	void RunEnvironmentErrorIsCleared(const SharedInputs& inputs)
+	{
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		panel->m_Request.m_IsOrbiting = false;
+
+		const auto update = [&]()
+		{
+			editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, nullptr, nullptr, inputs.m_Jobs);
+		};
+
+		update();
+		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
+		SDL_strlcpy(panel->m_Request.m_EnvironmentPath, "no_such_sky.hdr", sizeof(panel->m_Request.m_EnvironmentPath));
+		update();
+		CHECK_MESSAGE(panel->m_Status.starts_with("environment: "), panel->m_Status);
+		panel->m_Request.m_EnvironmentPath[0] = '\0';
+		update();
+		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
+
+		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
+		editor::DestroyEditorGPU(editorGpu);
+	}
+
 	// A device can be created and its shaders and DXC are there.
 	bool CanDraw()
 	{
@@ -1355,5 +1427,25 @@ TEST_CASE("AFailedModelLoadEndsTheQuestionAboutAHeldOne")
 	if (inputs != nullptr)
 	{
 		RunFailedModelAfterAHeldOne(*inputs);
+	}
+}
+
+TEST_CASE("ARepairedMaterialClearsTheViewersMaterialError")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunMaterialErrorIsCleared(*inputs);
+	}
+}
+
+TEST_CASE("AnEnvironmentThatLoadsClearsTheErrorOfTheOneBefore")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunEnvironmentErrorIsCleared(*inputs);
 	}
 }

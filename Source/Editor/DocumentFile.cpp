@@ -1184,6 +1184,12 @@ namespace editor
 	// slots a rebuilt graph does not have, so its history is not saved (and an older undo file is removed).
 	static void SaveUndoBesideDocument(editor::Workspace& workspace, const editor::MaterialDocument& document, const char* path)
 	{
+		// The user granted access to the picked document alone: Android refuses the URI of a file beside it with an exception.
+		if (platform::IsContentURI(path))
+		{
+			return;
+		}
+
 		const reflect::Registry& registry = *workspace.m_Engine.m_Registry;
 
 		if (!IsGraphLayoutReproducible(document.Graph()))
@@ -1208,6 +1214,11 @@ namespace editor
 	// foreign file is reported and the document keeps its empty history.
 	static void LoadUndoBesideDocument(editor::Workspace& workspace, editor::MaterialDocument& document, const char* path)
 	{
+		if (platform::IsContentURI(path)) // no undo file was written beside it (see SaveUndoBesideDocument)
+		{
+			return;
+		}
+
 		std::vector<u8> probe;
 
 		if (platform::ReadWholeFile(UndoFilePath(path).c_str(), probe) == platform::PlatformStatus::NOT_FOUND)

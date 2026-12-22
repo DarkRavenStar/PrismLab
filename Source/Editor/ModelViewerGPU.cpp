@@ -31,6 +31,8 @@ namespace
 	constexpr const char* MODEL_WAITING_STATUS = "model: the Outliner has unsaved edits, save or discard them there";
 	constexpr const char* MODEL_LOADING_STATUS = "Loading model...";
 	constexpr const char* MODEL_DROPPED_STATUS = "model: the loaded scene is kept; choose the other model again to show it";
+	constexpr const char* MATERIAL_ERROR_PREFIX = "material graph: "; // starts a status about the graph material
+	constexpr const char* ENVIRONMENT_ERROR_PREFIX = "environment: "; // starts a status about the environment picture
 	// A model loaded inside the frame (tours, demos, captures, headless runs) holds that frame until its textures are encoded, so
 	// it takes the fastest encoder preset; a model loaded in the background keeps the viewer's default quality.
 	constexpr render::CompressionQuality IN_FRAME_LOAD_QUALITY = render::CompressionQuality::FAST;
@@ -383,13 +385,18 @@ namespace
 
 			if (!decoded)
 			{
-				panel.m_Status = std::string("environment: cannot read ") + path + " (.hdr or .exr)";
+				panel.m_Status = std::string(ENVIRONMENT_ERROR_PREFIX) + "cannot read " + path + " (.hdr or .exr)";
 
 				return false;
 			}
 
 			render::ConvertEquirectangularToCube(pixels.m_Rgb.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
 			render::DestroyImageDecodeBuffers(gpu.m_Allocator, pixels);
+		}
+
+		if (panel.m_Status.starts_with(ENVIRONMENT_ERROR_PREFIX))
+		{
+			panel.m_Status.clear(); // this one was read
 		}
 
 		render::BakedIBL ibl;
@@ -538,7 +545,11 @@ namespace
 		if (usesGraphMaterial &&
 			gpu.m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::FAILED)
 		{
-			panel.m_Status = "material graph: " + gpu.m_Viewer.m_GraphCompile.m_Error;
+			panel.m_Status = MATERIAL_ERROR_PREFIX + gpu.m_Viewer.m_GraphCompile.m_Error;
+		}
+		else if (panel.m_Status.starts_with(MATERIAL_ERROR_PREFIX))
+		{
+			panel.m_Status.clear(); // the material was repaired, or the viewer shows the model's own again
 		}
 	}
 } // namespace

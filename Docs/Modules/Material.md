@@ -60,7 +60,7 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
    If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
 
 `Lower` lowers every node of the graph, also a node nothing reads.
-That is on purpose: the editor builds a thumbnail for every node from the unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L945-L946)); the dead ones are removed by `Optimize`.
+That is on purpose: the editor builds a thumbnail for every node from the unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L978-L979)); the dead ones are removed by `Optimize`.
 All temporaries come from the `scratch` allocator, a per-thread arena in the editor.
 Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only after a structural edit, see [Graph.md](Graph.md#topological-order-kahn)).
 
@@ -129,7 +129,7 @@ sequenceDiagram
     end
 ```
 
-- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L943-L1042) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
+- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L976-L1064) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
   Only a changed text bumps the material version that the renderer reacts to.
 - The renderer side is [Render/MaterialCompile.cpp](../../Source/Render/MaterialCompile.cpp#L116-L204).
   `PollMaterialCompile` runs every frame and reads only states, hashes and revisions.
@@ -465,6 +465,8 @@ A new form needs a case in the writer and the reader.
     Otherwise it becomes a `MultiplyColor` node.
   - Absent inputs take the default of that shader's nodedef, not PrismLab's.
   Inputs of any of the three shaders that PrismLab has no socket for (coat, fuzz, transmission, ...) warn unless they are a `*_weight` of 0.
+- An input another node leaves out reads as its MaterialX node definition's default: `multiply`'s `in1` is 0 and
+  `mix`'s factor is 0, where PrismLab's new nodes start at 1 and 0.5.
 - A file with several materials imports the first one, or the one named in `ImportOptions::m_MaterialName`.
   A name the file does not have is an error, also when there is only one material.
   It imports the nodes that material uses and says which were left.

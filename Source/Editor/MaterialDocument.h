@@ -146,7 +146,9 @@ namespace editor
 
 		u32 FindInput(u32 node, const char* input) const;
 
-		void BakeValuesThatDoNotFit(core::Allocator allocator);
+		bool BakeValuesThatDoNotFit(core::Allocator allocator);
+
+		void EmitShaderText(const material::IR& ir);
 
 		void BuildThumbnails(const material::IR& ir);
 

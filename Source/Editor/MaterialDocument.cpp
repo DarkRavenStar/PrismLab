@@ -917,11 +917,11 @@ namespace editor
 
 	// A graph with more values than the renderer's parameter block holds has them written into the shader text, so
 	// there every value edit recompiles it. Lowers m_IR again; the diagnostics repeat the recorded ones.
-	void MaterialDocument::BakeValuesThatDoNotFit(core::Allocator allocator)
+	bool MaterialDocument::BakeValuesThatDoNotFit(core::Allocator allocator)
 	{
 		if (material::ParameterRowCount(m_Result.m_ParameterPlaces) <= material::MAX_PARAMETER_ROWS)
 		{
-			return;
+			return true;
 		}
 
 		m_Diagnostics.clear();
@@ -938,6 +938,39 @@ namespace editor
 
 		material::Optimize(m_IR, m_OptimizeSpare, allocator);
 		material::PlaceParameters(m_IR, m_Result.m_ParameterPlaces);
+
+		// folded values are written into the shader text, where an overflow is not a number any compiler reads
+		std::vector<material::Diagnostic> overflows;
+		const bool isFinite = material::CheckFiniteConstants(m_IR, overflows);
+		RecordDiagnostics(m_NodeDiagnostics, overflows, m_DiagnosticSlots);
+		m_Diagnostics.insert(m_Diagnostics.end(), overflows.begin(), overflows.end());
+
+		return isFinite;
+	}
+
+	// Writes the shader text, its parameters and the surface summary of the optimised `ir` into the result.
+	void MaterialDocument::EmitShaderText(const material::IR& ir)
+	{
+		const material::HLSLOptions options;
+		material::EmitHLSL(ir, options, m_Result.m_ParameterPlaces, m_HlslScratch);
+		// value edits change m_Parameters only: the renderer keeps its pipeline
+		const bool hasTextChanged = m_HlslScratch != m_Result.m_Hlsl;
+		m_Result.m_Parameters.clear();
+
+		for (const material::Vec4& p : ir.m_Parameters)
+		{
+			m_Result.m_Parameters.insert(m_Result.m_Parameters.end(), { p.x, p.y, p.z, p.w });
+		}
+
+		m_Result.m_InstructionCount = ir.Count();
+		SummarizeSurface(ir, m_CenterValues, m_Result);
+
+		if (hasTextChanged)
+		{
+			// the old text stays in the scratch string, whose memory the next recompile reuses
+			m_Result.m_Hlsl.swap(m_HlslScratch);
+			m_Result.m_Version = ++lastMaterialVersion;
+		}
 	}
 
 	void MaterialDocument::Update()
@@ -1013,27 +1046,16 @@ namespace editor
 			material::Optimize(ir, m_OptimizeSpare, scratch.m_Allocator);
 			// the places are computed once: the text reads them, and the renderer packs the parameters with them
 			material::PlaceParameters(ir, m_Result.m_ParameterPlaces);
-			BakeValuesThatDoNotFit(scratch.m_Allocator);
 
-			const material::HLSLOptions options;
-			material::EmitHLSL(ir, options, m_Result.m_ParameterPlaces, m_HlslScratch);
-			// value edits change m_Parameters only: the renderer keeps its pipeline
-			const bool hasTextChanged = m_HlslScratch != m_Result.m_Hlsl;
-			m_Result.m_Parameters.clear();
-
-			for (const material::Vec4& p : ir.m_Parameters)
+			if (BakeValuesThatDoNotFit(scratch.m_Allocator))
 			{
-				m_Result.m_Parameters.insert(m_Result.m_Parameters.end(), { p.x, p.y, p.z, p.w });
+				EmitShaderText(ir);
 			}
-
-			m_Result.m_InstructionCount = ir.Count();
-			SummarizeSurface(ir, m_CenterValues, m_Result);
-
-			if (hasTextChanged)
+			else
 			{
-				// the old text stays in the scratch string, whose memory the next recompile reuses
-				m_Result.m_Hlsl.swap(m_HlslScratch);
-				m_Result.m_Version = ++lastMaterialVersion;
+				// the preview keeps the last good text
+				m_Result.m_ErrorCount = material::CountErrorDiagnostics(m_Diagnostics);
+				m_Result.m_IsOk = false;
 			}
 		}
 
