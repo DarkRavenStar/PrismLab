@@ -1,0 +1,12 @@
+--- a/ThirdParty/freetype/include/freetype/config/ftoption.h
++++ b/ThirdParty/freetype/include/freetype/config/ftoption.h
+@@ -195,7 +195,8 @@
+    *   Define this macro if you want to enable this 'feature'.  See also the
+    *   macro `FT_CONFIG_OPTION_SYSTEM_ZLIB` below.
+    */
+-#define FT_CONFIG_OPTION_USE_ZLIB
++/* PrismLab: compressed (gzip, WOFF) fonts are not read, so the zlib part of FreeType is not built. */
++/* #define FT_CONFIG_OPTION_USE_ZLIB */
+ 
+ 
+   /**************************************************************************

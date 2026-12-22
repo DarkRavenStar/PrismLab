@@ -888,6 +888,7 @@ def lint_step():
         "CheckLintCaps.py",
         "CheckElfAlignment.py",
         "CheckNotices.py",
+        "CheckThirdPartyPatches.py",  # every local change to a bundled library is a patch file that is applied in the tree
         "CheckTestTrailer.py",
         "CheckIncludeCaps.py",
         "CheckNatvisCoverage.py",

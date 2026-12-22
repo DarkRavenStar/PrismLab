@@ -52,11 +52,15 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 - **Vulkan Headers & volk**:
   - Header-only Vulkan definitions (`volk` loads entry points at runtime from SDL's Vulkan loader)
 - **OffsetAllocator**:
-  - Includes a local `MemoryCallbacks` patch so the Vulkan backend allocates node arrays through `DeviceDesc::m_Allocator`
+  - Includes the four fixes and a local `MemoryCallbacks` patch ([ThirdParty/patches/offset_allocator](../ThirdParty/patches/offset_allocator/0001-fixes-and-memory-callbacks.patch)) so the Vulkan backend allocates node arrays through `DeviceDesc::m_Allocator`
 - **libktx**:
-  - Includes a local patch: `ktxTexture2_constructFromStream` (`ThirdParty/libktx/lib/texture2.c`) destructs the stream when the header cannot be read, so a truncated file no longer leaks the memory stream that `ktxTexture2_CreateFromMemory` built (every later failure already frees it through the texture's destructor)
+  - Includes a local patch ([ThirdParty/patches/libktx](../ThirdParty/patches/libktx/0001-unreadable-header-frees-the-stream.patch)): `ktxTexture2_constructFromStream` (`ThirdParty/libktx/lib/texture2.c`) destructs the stream when the header cannot be read, so a truncated file no longer leaks the memory stream that `ktxTexture2_CreateFromMemory` built (every later failure already frees it through the texture's destructor)
 - **MikkTSpace**:
-  - Includes a local patch: the random-seed rotate in the two sorts of `mikktspace.c` (`QuickSort`, `QuickSortEdges`) shifts by `(32-t)&31`, not `32-t`, so a shift by 32 (undefined behaviour) cannot happen; the result is unchanged, see [ThirdParty/mikktspace/README.md](../ThirdParty/mikktspace/README.md)
+  - Includes a local patch ([ThirdParty/patches/mikktspace](../ThirdParty/patches/mikktspace/0001-shift-by-32-in-the-sorts.patch)): the random-seed rotate in the two sorts of `mikktspace.c` (`QuickSort`, `QuickSortEdges`) shifts by `(32-t)&31`, not `32-t`, so a shift by 32 (undefined behaviour) cannot happen; the result is unchanged, see [ThirdParty/mikktspace/README.md](../ThirdParty/mikktspace/README.md)
+- **VulkanMemoryAllocator**:
+  - Includes the `vmaCalculateLazilyAllocatedBytes` addition ([ThirdParty/patches/vma](../ThirdParty/patches/vma/0001-calculate-lazily-allocated-bytes.patch))
+- **Local patch files**:
+  - Every local change to a bundled library is a patch file in [ThirdParty/patches](../ThirdParty/patches/README.md) with the steps to apply them again after an update; `Tools/CheckThirdPartyPatches.py` checks that each is applied.
 - **Texture & Mesh Codecs**:
   - `bc7enc_rdo`:
     Copyright (c) 2020–2021 Richard Geldreich, Jr. (BC7, BC4/BC5 encoders and decoder only)
@@ -81,7 +85,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
     - Built:
       `src/base` (ftbase, ftbbox, ftdebug, ftglyph, ftinit, ftsystem), `truetype`, `sfnt`, `psnames`, `cff`, `psaux`, `pshinter`, plus `src/base/ftbitmap.c` and `src/base/ftmm.c`.
     - Two local changes:
-      `include/freetype/config/ftmodule.h` lists only those drivers (no renderers), and `ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off (no gzip or WOFF fonts).
+      `include/freetype/config/ftmodule.h` lists only those drivers (no renderers), and `ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off (no gzip or WOFF fonts; [patch file](../ThirdParty/patches/freetype/0001-no-zlib.patch), `ftmodule.h` has none yet).
   - `msdfgen`:
     Upstream https://github.com/Chlumsky/msdfgen, commit `1874bcf7d9624ccc85b4bc9a85d78116f690f35b` (upstream tag `v1.13`).
     An unmodified trimmed copy of upstream `core/` without `export-svg.*` and `save-*.*`, and `msdfgen.h` without their includes; the distance field generator is used, without font loading, image saving or SVG export.

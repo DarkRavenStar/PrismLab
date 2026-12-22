@@ -1,0 +1,38 @@
+# Local changes to the bundled libraries
+
+Every change we made to the text of a bundled library is a patch file here, so an update of the library can bring the change back.
+A patch goes from the upstream text to ours: `git apply` on an updated upstream copy puts our change in, and `git apply --reverse` on our
+tree takes it out again.
+
+| Library | Patch | What it changes |
+|---|---|---|
+| libktx | [0001-unreadable-header-frees-the-stream.patch](libktx/0001-unreadable-header-frees-the-stream.patch) | `ktxTexture2_constructFromStream` (`lib/texture2.c`) destructs the memory stream when the header cannot be read, so a truncated file does not leak it |
+| MikkTSpace | [0001-shift-by-32-in-the-sorts.patch](mikktspace/0001-shift-by-32-in-the-sorts.patch) | the random-seed rotate in `QuickSort` and `QuickSortEdges` (`mikktspace.c`) shifts by `(32-t)&31`, so a shift by 32 (undefined behaviour) cannot happen |
+| OffsetAllocator | [0001-fixes-and-memory-callbacks.patch](offset_allocator/0001-fixes-and-memory-callbacks.patch) | the four fixes (allocation count, 16-bit nodes, maximum size, header guard) and the `MemoryCallbacks` that let the Vulkan backend place the node arrays in its own allocator |
+| VulkanMemoryAllocator | [0001-calculate-lazily-allocated-bytes.patch](vma/0001-calculate-lazily-allocated-bytes.patch) | adds `vmaCalculateLazilyAllocatedBytes` (declaration and body in `vk_mem_alloc.h`) |
+| FreeType | [0001-no-zlib.patch](freetype/0001-no-zlib.patch) | `include/freetype/config/ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off |
+
+## Updating a library
+
+1. Replace the library's files with the new upstream release (the version and commit of the library's row in
+   [THIRD_PARTY_NOTICES.md](../../Docs/THIRD_PARTY_NOTICES.md)).
+2. From the repository root, apply that library's patches in file-name order:
+   `git apply ThirdParty/patches/<library>/0001-<name>.patch`, then `0002-...`.
+3. A patch that does not apply cleanly means upstream changed the lines around it: make the change by hand in the new text, regenerate
+   the patch with `diff -u --label a/<path> --label b/<path> <upstream file> <our file>` (paths from the repository root), and replace
+   the old file.
+4. Run `python -I Tools/CheckThirdPartyPatches.py --selftest`. It runs `git apply --reverse --check` on every patch, so it fails when
+   a patch is not applied in the tree. `python -I Tools/Check.py` runs it too.
+5. Change the version in the notices row.
+
+A new local change to a bundled library gets a new patch file with the next number, in the same commit as the change.
+
+## What the patches are measured against
+
+- libktx and MikkTSpace: the patch is the diff of the commit that made the change, so it is exact against the previous text.
+- OffsetAllocator, VulkanMemoryAllocator and FreeType: the repository holds only our text, so the upstream side was rebuilt. OffsetAllocator
+  from a plain upstream copy of `offsetAllocator.hpp` and `.cpp` (its commit is not recorded, the notices row names git 3610a737);
+  VulkanMemoryAllocator by removing the added function from our `vk_mem_alloc.h`; FreeType by restoring the one option line. These three
+  apply to the text they were made from; when you update one, treat a failing hunk as a reason to look, not as a defect of the patch.
+- FreeType's `include/freetype/config/ftmodule.h` (the driver list, see the notices) has no patch file yet: it is a short list of module
+  lines, rewritten whole. Its upstream text is not kept here, so the next update starts from the file as it is.
