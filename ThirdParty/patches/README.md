@@ -10,6 +10,7 @@ tree takes it out again.
 | MikkTSpace | [0001-shift-by-32-in-the-sorts.patch](mikktspace/0001-shift-by-32-in-the-sorts.patch) | the random-seed rotate in `QuickSort` and `QuickSortEdges` (`mikktspace.c`) shifts by `(32-t)&31`, so a shift by 32 (undefined behaviour) cannot happen |
 | OffsetAllocator | [0001-fixes-and-memory-callbacks.patch](offset_allocator/0001-fixes-and-memory-callbacks.patch) | the four fixes (allocation count, 16-bit nodes, maximum size, header guard) and the `MemoryCallbacks` that let the Vulkan backend place the node arrays in its own allocator |
 | VulkanMemoryAllocator | [0001-calculate-lazily-allocated-bytes.patch](vma/0001-calculate-lazily-allocated-bytes.patch) | adds `vmaCalculateLazilyAllocatedBytes` (declaration and body in `vk_mem_alloc.h`) |
+| stb_image | [0001-hdr-file-that-ends-inside-a-row.patch](stb/0001-hdr-file-that-ends-inside-a-row.patch) | `stbi__hdr_load` (`stb_image.h`) refuses an HDR picture that ends inside a row, which it read for ever |
 | FreeType | [0001-no-zlib.patch](freetype/0001-no-zlib.patch) | `include/freetype/config/ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off |
 
 ## Updating a library
@@ -29,7 +30,7 @@ A new local change to a bundled library gets a new patch file with the next numb
 
 ## What the patches are measured against
 
-- libktx and MikkTSpace: the patch is the diff of the commit that made the change, so it is exact against the previous text.
+- libktx, MikkTSpace and stb_image: the patch is the diff of the commit that made the change, so it is exact against the previous text.
 - OffsetAllocator, VulkanMemoryAllocator and FreeType: the repository holds only our text, so the upstream side was rebuilt. OffsetAllocator
   from a plain upstream copy of `offsetAllocator.hpp` and `.cpp` (its commit is not recorded, the notices row names git 3610a737);
   VulkanMemoryAllocator by removing the added function from our `vk_mem_alloc.h`; FreeType by restoring the one option line. These three

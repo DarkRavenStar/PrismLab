@@ -444,6 +444,40 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 	CHECK(!render::IsEXRWithinPixelLimit(nullptr, 0));
 }
 
+// Radiance files store a row as four channels of runs. A file that ends inside a row (a stopped download, a full disk) must be
+// refused: the decoder once waited for the rest of the row for ever, and the editor with it.
+TEST_CASE("AnHDRFileThatEndsInsideARowIsRefused")
+{
+	constexpr u32 WIDTH = 8; // the narrowest row stored as runs
+	constexpr u32 CHANNEL_COUNT = 4; // red, green, blue, exponent
+	constexpr u8 RUN_OF_A_ROW = 128 + WIDTH; // counts above 128 repeat the next byte (count - 128) times
+	constexpr u8 HALF = 128; // both the mantissa and the exponent of 0.5
+	const std::string header = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n";
+	std::vector<u8> file(header.begin(), header.end());
+	const std::vector<u8> rowStart = { 2, 2, 0, WIDTH };
+	file.insert(file.end(), rowStart.begin(), rowStart.end());
+
+	for (u32 channel = 0; channel < CHANNEL_COUNT; ++channel)
+	{
+		file.push_back(RUN_OF_A_ROW);
+		file.push_back(HALF);
+	}
+
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<f32> rgb;
+	REQUIRE(render::DecodeHDRImage(file.data(), file.size(), width, height, rgb, core::HeapAllocator()));
+	CHECK((width == WIDTH && height == 1));
+	CHECK((rgb == std::vector<f32>(WIDTH * 3, 0.5f)));
+
+	// cut after each byte of the row, up to the last whole run
+	for (size_t size = header.size() + rowStart.size(); size + 1 < file.size(); ++size)
+	{
+		CAPTURE(size);
+		CHECK_FALSE(render::DecodeHDRImage(file.data(), size, width, height, rgb, core::HeapAllocator()));
+	}
+}
+
 TEST_CASE("EnvironmentTexelsAreMadeFiniteAndNonNegative")
 {
 	// pixel / (1 + pixel) in the filtering turns an infinity into NaN and a texel of exactly -1 into a division by zero
