@@ -683,6 +683,57 @@ TEST_CASE("AccessorDataNotAlignedToItsComponentSizeFailsTheImport")
 	}
 }
 
+TEST_CASE("SparseValuesOverAnInterleavedViewAreReadTightlyPacked")
+{
+	// Positions over a view with a byte stride of 16, all three replaced by sparse values, which the format packs tightly
+	// whatever the stride of the view below. The 96 bytes: 44 zeros for that view, the u16 indices 0 1 2 at 44, the floats
+	// 1 2 3, 4 5 6, 7 8 10 at 52, then 8 zero bytes, so that a reader stepping by the stride stays inside the buffer.
+	const char* const text = R"({
+"asset": { "version": "2.0" },
+"scene": 0,
+"scenes": [ { "nodes": [ 0 ] } ],
+"nodes": [ { "mesh": 0 } ],
+"meshes": [ { "primitives": [ { "attributes": { "POSITION": 0 } } ] } ],
+"buffers": [ { "byteLength": 96, "uri": "data:application/octet-stream;base64,)"
+							 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAgAAAAAAgD8AAABAAABAQAAAgEAA"
+							 R"(AKBAAADAQAAA4EAAAABBAAAgQQAAAAAAAAAA" } ],
+"bufferViews": [
+{ "buffer": 0, "byteOffset": 0, "byteLength": 44, "byteStride": 16 },
+{ "buffer": 0, "byteOffset": 44, "byteLength": 6 },
+{ "buffer": 0, "byteOffset": 52, "byteLength": 36 }
+],
+"accessors": [ {
+"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+"sparse": { "count": 3, "indices": { "bufferView": 1, "componentType": 5123 }, "values": { "bufferView": 2 } }
+} ]
+})";
+
+	render::GLTFImportOptions options;
+	options.m_IsMeshOptimized = false;
+	render::ModelAsset model;
+	render::GLTFReport report;
+	const u8* bytes = reinterpret_cast<const u8*>(text);
+	REQUIRE(r::ImportGLTFMemory(bytes, std::strlen(text), "", model, report, options));
+	REQUIRE(model.m_Primitives.size() == 1);
+	const render::MeshGeometry& mesh = model.m_Primitives[0].m_Mesh;
+	REQUIRE(mesh.m_Vertices.size() == 3);
+	const f32 expected[3][3] =
+	{
+		{ 1.0f, 2.0f, 3.0f },
+		{ 4.0f, 5.0f, 6.0f },
+		{ 7.0f, 8.0f, 10.0f },
+	};
+
+	for (u32 vertex = 0; vertex < 3; ++vertex)
+	{
+		for (u32 axis = 0; axis < 3; ++axis)
+		{
+			INFO("vertex ", vertex, " axis ", axis);
+			CHECK(mesh.m_Vertices[vertex].m_Position[axis] == expected[vertex][axis]);
+		}
+	}
+}
+
 TEST_CASE("LongNodeChainImportsInOrder")
 {
 	// Each node is the only child of the one before: an importer that recurses per node runs out of call stack.

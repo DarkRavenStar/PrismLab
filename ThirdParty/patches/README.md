@@ -10,6 +10,7 @@ tree takes it out again.
 | MikkTSpace | [0001-shift-by-32-in-the-sorts.patch](mikktspace/0001-shift-by-32-in-the-sorts.patch) | the random-seed rotate in `QuickSort` and `QuickSortEdges` (`mikktspace.c`) shifts by `(32-t)&31`, so a shift by 32 (undefined behaviour) cannot happen |
 | OffsetAllocator | [0001-fixes-and-memory-callbacks.patch](offset_allocator/0001-fixes-and-memory-callbacks.patch) | the four fixes (allocation count, 16-bit nodes, maximum size, header guard) and the `MemoryCallbacks` that let the Vulkan backend place the node arrays in its own allocator |
 | VulkanMemoryAllocator | [0001-calculate-lazily-allocated-bytes.patch](vma/0001-calculate-lazily-allocated-bytes.patch) | adds `vmaCalculateLazilyAllocatedBytes` (declaration and body in `vk_mem_alloc.h`) |
+| cgltf | [0001-sparse-values-are-tightly-packed.patch](cgltf/0001-sparse-values-are-tightly-packed.patch) | `cgltf_accessor_unpack_floats` (`cgltf.h`) steps through the values of a sparse accessor by the element size, not by the byte stride of the base buffer view, which gave wrong values and read past the buffer |
 | stb_image | [0001-hdr-file-that-ends-inside-a-row.patch](stb/0001-hdr-file-that-ends-inside-a-row.patch) | `stbi__hdr_load` (`stb_image.h`) refuses an HDR picture that ends inside a row, which it read for ever |
 | stb_image | [0001-jpeg-table-of-more-than-256-codes.patch](stb/0001-jpeg-table-of-more-than-256-codes.patch) | `stbi__process_marker` (`stb_image.h`) refuses a JPEG Huffman table of more than 256 codes, which was written past its array |
 | tinyexr | [0001-damaged-tiled-files.patch](tinyexr/0001-damaged-tiled-files.patch) | `tinyexr.h` refuses a `tiles` attribute of a wrong size, a tile outside the picture and an offset table larger than the file |
@@ -34,7 +35,7 @@ A new local change to a bundled library gets a new patch file with the next numb
 
 ## What the patches are measured against
 
-- libktx, MikkTSpace, stb_image and tinyexr: the patch is the diff of the commit that made the change, so it is exact against the previous text.
+- cgltf, libktx, MikkTSpace, stb_image and tinyexr: the patch is the diff of the commit that made the change, so it is exact against the previous text.
 - OffsetAllocator, VulkanMemoryAllocator and FreeType: the repository holds only our text, so the upstream side was rebuilt. OffsetAllocator
   from a plain upstream copy of `offsetAllocator.hpp` and `.cpp` (its commit is not recorded, the notices row names git 3610a737);
   VulkanMemoryAllocator by removing the added function from our `vk_mem_alloc.h`; FreeType by restoring the one option line. These three
