@@ -14,6 +14,7 @@ tree takes it out again.
 | stb_image | [0001-jpeg-table-of-more-than-256-codes.patch](stb/0001-jpeg-table-of-more-than-256-codes.patch) | `stbi__process_marker` (`stb_image.h`) refuses a JPEG Huffman table of more than 256 codes, which was written past its array |
 | tinyexr | [0001-damaged-tiled-files.patch](tinyexr/0001-damaged-tiled-files.patch) | `tinyexr.h` refuses a `tiles` attribute of a wrong size, a tile outside the picture and an offset table larger than the file |
 | tinyexr | [0002-rows-of-files-written-bottom-up.patch](tinyexr/0002-rows-of-files-written-bottom-up.patch) | `DecodeChunk` (`tinyexr.h`) puts each row where its block says, so a file with the line order `DECREASING_Y` is not upside down |
+| tinyexr | [0003-failed-decode-frees-what-it-holds.patch](tinyexr/0003-failed-decode-frees-what-it-holds.patch) | `DecodeChunk`, `DecodeEXRImage` and `LoadEXRFromMemory` (`tinyexr.h`) free the header, the tiles and the channel images of a file that is refused after its header was read |
 | FreeType | [0001-no-zlib.patch](freetype/0001-no-zlib.patch) | `include/freetype/config/ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off |
 
 ## Updating a library

@@ -1,0 +1,56 @@
+diff --git a/ThirdParty/tinyexr/tinyexr.h b/ThirdParty/tinyexr/tinyexr.h
+index 9b7155e98..aef83df4a 100644
+--- a/ThirdParty/tinyexr/tinyexr.h
++++ b/ThirdParty/tinyexr/tinyexr.h
+@@ -11030,6 +11030,8 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+ 
+     exr_image->tiles = static_cast<EXRTile *>(
+         calloc(sizeof(EXRTile), static_cast<size_t>(num_tiles)));
++    exr_image->num_channels = num_channels;
++    exr_image->num_tiles = static_cast<int>(num_tiles);
+ 
+     int err_code = TINYEXR_SUCCESS;
+ 
+@@ -11175,6 +11177,7 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+     exr_image->images = tinyexr::AllocateImage(
+         num_channels, exr_header->channels, exr_header->requested_pixel_types,
+         data_width, data_height);
++    exr_image->num_channels = num_channels;
+ 
+ #if (__cplusplus > 199711L) && (TINYEXR_USE_THREAD > 0)
+     std::vector<std::thread> workers;
+@@ -11935,6 +11938,7 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
+   InitEXRImage(&exr_image);
+   ret = LoadEXRImageFromMemory(&exr_image, &exr_header, memory, size, err);
+   if (ret != TINYEXR_SUCCESS) {
++    FreeEXRHeader(&exr_header);
+     return ret;
+   }
+ 
+@@ -12008,20 +12012,22 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
+ 
+     if (idxR == -1) {
+       tinyexr::SetErrorMessage("R channel not found", err);
+-
+-      // @todo { free exr_image }
++      FreeEXRHeader(&exr_header);
++      FreeEXRImage(&exr_image);
+       return TINYEXR_ERROR_INVALID_DATA;
+     }
+ 
+     if (idxG == -1) {
+       tinyexr::SetErrorMessage("G channel not found", err);
+-      // @todo { free exr_image }
++      FreeEXRHeader(&exr_header);
++      FreeEXRImage(&exr_image);
+       return TINYEXR_ERROR_INVALID_DATA;
+     }
+ 
+     if (idxB == -1) {
+       tinyexr::SetErrorMessage("B channel not found", err);
+-      // @todo { free exr_image }
++      FreeEXRHeader(&exr_header);
++      FreeEXRImage(&exr_image);
+       return TINYEXR_ERROR_INVALID_DATA;
+     }
+ 
