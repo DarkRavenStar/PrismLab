@@ -1854,6 +1854,35 @@ TEST_CASE("ExternalBufferInAFolderWithANonASCIINameIsRead")
 	std::filesystem::remove_all(root);
 }
 
+TEST_CASE("AnEmptyExternalBufferFileIsRefusedByName")
+{
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_gltf_empty_buffer";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root);
+	std::ofstream(root / "tri.bin", std::ios::binary).flush();
+
+	std::string text = TRIANGLE_GLTF;
+	const size_t start = text.find("data:application/octet-stream");
+	REQUIRE(start != std::string::npos);
+	text.replace(start, text.find('"', start) - start, "tri.bin");
+
+	// The file says 44 bytes, then nothing: a length of 0 and none at all, where the file's own size is read.
+	for (const char* length : { R"("byteLength": 44,)", R"("byteLength": 0,)", "" })
+	{
+		CAPTURE(length);
+		std::string variant = text;
+		ReplaceOnce(variant, R"("byteLength": 44,)", length);
+		std::ofstream(root / "tri.gltf", std::ios::binary) << variant;
+
+		render::ModelAsset model;
+		render::GLTFReport report;
+		CHECK_FALSE(render::ImportGLTFFile((root / "tri.gltf").string().c_str(), model, report));
+		CHECK_MESSAGE(report.m_Error.find("buffer") != std::string::npos, report.m_Error);
+	}
+
+	std::filesystem::remove_all(root);
+}
+
 TEST_CASE("JSONEscapesInNamesAndURIsAreDecoded")
 {
 	std::string text = TRIANGLE_GLTF;

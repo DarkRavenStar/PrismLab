@@ -1,5 +1,5 @@
 // Source/Platform/WidePath.h
-// Private to Source/Platform (not installed, not included by other modules): the one UTF-8 to UTF-16 path conversion.
+// Private to Source/Platform (not installed, not included by other modules): the path conversions between UTF-8 and UTF-16.
 // Why: every path in the engine is UTF-8 (SDL hands out UTF-8), but the Windows C runtime reads a plain `char*` path in the
 // ANSI code page, so a folder named with a non-ASCII character is only reachable through the wide API. Keep this the single
 // conversion so every caller uses the same flags.
@@ -46,6 +46,24 @@ namespace platform::detail
 		wide.assign(static_cast<size_t>(length), L'\0');
 		MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide.data(), length);
 		wide.resize(static_cast<size_t>(length) - 1); // drop the terminator the conversion wrote
+
+		return true;
+	}
+
+	// The way back, for a path Windows hands out; false when it is not valid UTF-16.
+	[[nodiscard]] inline bool ConvertWidePathToUTF8(const std::wstring& wide, std::string& path)
+	{
+		const int wideLength = static_cast<int>(wide.size());
+		const int length =
+			WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), wideLength, nullptr, 0, nullptr, nullptr);
+
+		if (length <= 0)
+		{
+			return false;
+		}
+
+		path.assign(static_cast<size_t>(length), '\0');
+		WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), wideLength, path.data(), length, nullptr, nullptr);
 
 		return true;
 	}

@@ -513,6 +513,8 @@ namespace
 		app::EngineContext* m_Engine = nullptr;
 		// the editor allocator's counters (Debug builds); nullptr when the allocator does not count
 		const core::AllocationTracker* m_AllocationTracker = nullptr;
+		// settings.json; null or empty when nothing is to be saved (LoadHostSettings)
+		const std::string* m_SettingsPath = nullptr;
 	};
 
 	// The state of the frame loop. It owns the self test, so the position of its local in the run fixes when the self
@@ -900,9 +902,31 @@ namespace
 		return true;
 	}
 
+	// ImGui keeps the dock layout in "imgui.ini" in the working directory by default, which is wherever the editor was
+	// started: a run the user drives keeps it in the preferences folder. `layoutFile` holds the path ImGui points at.
+	void SetLayoutFile(const editor_host::HostArguments& options, ImGuiIO& io, std::string& layoutFile)
+	{
+		char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab");
+		const editor::ClipboardMode mode = editor::ChooseClipboardMode(options, SDL_GetCurrentVideoDriver());
+		// the runs that must not touch the user's clipboard must not touch the user's layout either
+		layoutFile = editor::LayoutFilePath(preferencesFolder, mode == editor::ClipboardMode::PRIVATE);
+		SDL_free(preferencesFolder);
+
+		if (!layoutFile.empty())
+		{
+			io.IniFilename = layoutFile.c_str();
+		}
+	}
+
 	// Creates the ImGui context and starts its two SDL backends. A backend that fails is logged and what did start is shut
 	// down again (the context included), so the caller has only the renderer, the window and SDL left to tear down.
-	bool InitializeImGui(const HostWindow& window, bool isHeadless)
+	// `layoutFile` outlives the context.
+	bool InitializeImGui(
+		const HostWindow& window,
+		const editor_host::HostArguments& options,
+		bool isHeadless,
+		std::string& layoutFile
+	)
 	{
 		CORE_ASSERT_MESSAGE
 		(
@@ -918,6 +942,10 @@ namespace
 		if (isHeadless)
 		{
 			io.IniFilename = nullptr; // headless runs must not write imgui.ini
+		}
+		else
+		{
+			SetLayoutFile(options, io, layoutFile);
 		}
 #if defined(__ANDROID__) || defined(PRISMLAB_OHOS_APP)
 		// the working directory of an app package is not kept for ImGui's layout file
@@ -1183,6 +1211,28 @@ namespace
 		);
 
 		CORE_LOG_INFO("canvas text: MSDF on the native Vulkan renderer");
+	}
+
+	// Writes the settings and the recent files, when this run saves them.
+	void SaveHostSettings(HostRun& host)
+	{
+		if (host.m_SettingsPath == nullptr)
+		{
+			return;
+		}
+
+		if (host.m_SettingsPath->empty())
+		{
+			return;
+		}
+
+		const editor::UserSettings userSettings = editor::ReadUserSettings(host.m_Application->m_Workspace);
+		const char* const path = host.m_SettingsPath->c_str();
+
+		if (!editor::SaveSettingsFile(host.m_Registry, path, userSettings))
+		{
+			CORE_LOG_ERROR("settings not saved: %s", path);
+		}
 	}
 
 	// Persistent user settings (Editor/Settings.h): loaded now, saved at exit. Headless runs never read or write the file.
@@ -1798,35 +1848,34 @@ namespace
 #endif
 	}
 
-	editor::LifecycleEvent ClassifyLifecycleEvent(u32 sdlEventType)
-	{
-		switch (sdlEventType)
-		{
-			case SDL_EVENT_WILL_ENTER_BACKGROUND: return editor::LifecycleEvent::WILL_ENTER_BACKGROUND;
-
-			case SDL_EVENT_DID_ENTER_BACKGROUND: return editor::LifecycleEvent::DID_ENTER_BACKGROUND;
-
-			case SDL_EVENT_DID_ENTER_FOREGROUND: return editor::LifecycleEvent::DID_ENTER_FOREGROUND;
-
-			case SDL_EVENT_TERMINATING: return editor::LifecycleEvent::TERMINATING;
-
-			case SDL_EVENT_LOW_MEMORY: return editor::LifecycleEvent::LOW_MEMORY;
-
-			default: return editor::LifecycleEvent::OTHER;
-		}
-	}
-
 	void RunLifecycleStep(HostRun& host, editor::LifecycleStep step)
 	{
 		if (step == editor::LifecycleStep::SAVE_AUTOSAVE)
 		{
 			AutosaveNow(host);
 		}
+		else if (step == editor::LifecycleStep::SAVE_SETTINGS)
+		{
+			SaveHostSettings(host);
+		}
 		else if (step == editor::LifecycleStep::RELEASE_SURFACE)
 		{
 			// Android destroys the window's surface in the background: the swapchain and the surface go now (both events,
 			// because a paused app may see them only after it is back) and the next frame makes them again.
 			editor::ReleaseVulkanUISurface(host.m_Application->m_VulkanUi);
+		}
+	}
+
+	// The saves of a lifecycle event (the autosave and the settings), run from the event watch (Editor/LifecycleWatch.h).
+	// The surface release is not among them: it stays with HandleEvent.
+	void SaveForLifecycleEvent(editor::LifecycleEvent lifecycleEvent, void* userData)
+	{
+		HostRun& host = *static_cast<HostRun*>(userData);
+		const editor::LifecycleActions lifecycleActions = editor::LifecycleActionsFor(lifecycleEvent, false);
+
+		for (const editor::LifecycleStep step : lifecycleActions.m_Steps)
+		{
+			RunLifecycleStep(host, step);
 		}
 	}
 
@@ -1858,7 +1907,7 @@ namespace
 #endif
 		// The autosave and the surface release for the lifecycle events, in the order LifecycleActionsFor gives (the save first:
 		// the release waits for the GPU without a limit and must not hold the save back).
-		const editor::LifecycleEvent lifecycleEvent = ClassifyLifecycleEvent(event.type);
+		const editor::LifecycleEvent lifecycleEvent = editor_host::ClassifyLifecycleEvent(event.type);
 		const editor::LifecycleActions lifecycleActions =
 			editor::LifecycleActionsFor(lifecycleEvent, host.m_Window.m_IsNativeVulkan);
 
@@ -3286,6 +3335,13 @@ namespace
 
 	void RunFrameLoop(HostRun& host, FrameLoop& loop)
 	{
+		editor_host::LifecycleWatch lifecycleWatch;
+
+		if (!editor_host::StartLifecycleWatch(lifecycleWatch, SaveForLifecycleEvent, &host))
+		{
+			CORE_LOG_WARNING("no autosave when the app goes to the background: %s", SDL_GetError());
+		}
+
 		while (loop.m_IsRunning)
 		{
 			PROFILE_ZONE("Frame");
@@ -3314,6 +3370,8 @@ namespace
 
 			RunFrame(host, loop, hasInputEvent);
 		}
+
+		editor_host::StopLifecycleWatch(lifecycleWatch);
 	}
 
 	// What the run prints about its frame times (--timing).
@@ -3409,7 +3467,7 @@ namespace
 
 	// Destroys the GPU state, the backends, the context, the window and SDL (in that order), saves the settings and writes
 	// the zone summary.
-	void ShutdownEditor(HostRun& host, FrameLoop& loop, const std::string& settingsPath)
+	void ShutdownEditor(HostRun& host, FrameLoop& loop)
 	{
 		EditorApplication& application = *host.m_Application;
 		editor::Workspace& workspace = application.m_Workspace;
@@ -3448,15 +3506,7 @@ namespace
 
 		SDL_DestroyWindow(host.m_Window.m_Window);
 
-		if (!settingsPath.empty())
-		{
-			const editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
-
-			if (!editor::SaveSettingsFile(host.m_Registry, settingsPath.c_str(), userSettings))
-			{
-				CORE_LOG_ERROR("settings not saved: %s", settingsPath.c_str());
-			}
-		}
+		SaveHostSettings(host);
 
 		if (IsFallingBackToSDL(host))
 		{
@@ -3615,12 +3665,13 @@ namespace
 		editor::InitializeWorkspace(workspace, options.m_Workspace, *host.m_Engine);
 		std::string settingsPath;
 		LoadHostSettings(host, settingsPath);
+		host.m_SettingsPath = &settingsPath;
 		FrameLoop loop;
 
 		if (!InitializeFrameLoop(host, loop, plotNames))
 		{
 			EndFrameLoop(host, loop);
-			ShutdownEditor(host, loop, settingsPath);
+			ShutdownEditor(host, loop);
 
 			if (IsFallingBackToSDL(host))
 			{
@@ -3670,7 +3721,7 @@ namespace
 		const std::string videoDriver = videoDriverName != nullptr ? videoDriverName : "(none)";
 
 		ReportTiming(host, loop);
-		ShutdownEditor(host, loop, settingsPath);
+		ShutdownEditor(host, loop);
 
 		return FinishRun(host, loop, videoDriver);
 	}
@@ -3783,7 +3834,9 @@ namespace
 			return 1;
 		}
 
-		if (!InitializeImGui(window, isHeadless))
+		std::string layoutFile; // ImGui points at it until its context is destroyed
+
+		if (!InitializeImGui(window, options, isHeadless, layoutFile))
 		{
 			SDL_DestroyRenderer(window.m_Renderer);
 			SDL_DestroyWindow(window.m_Window);

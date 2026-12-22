@@ -10,6 +10,7 @@
 #include "SDL3/SDL.h"
 
 #include "Core/Log.h"
+#include "Platform/FileWrite.h"
 
 namespace
 {
@@ -24,23 +25,19 @@ namespace
 		return prefix + frameNumber;
 	}
 
-	// `path` is UTF-8, which SDL opens as such on Windows too (std::fopen takes the ANSI code page there).
+	// The whole file or nothing: a failed write leaves the file that was there.
 	bool WriteFileBytes(const std::string& path, const void* bytes, size_t size)
 	{
-		SDL_IOStream* file = SDL_IOFromFile(path.c_str(), "wb");
+		const std::span<const u8> content(static_cast<const u8*>(bytes), size);
+		const platform::PlatformStatus status =
+			platform::WriteFileAtomically(path.c_str(), content, platform::FailedReplaceOp::REMOVE_TEMPORARY);
 
-		if (file == nullptr)
+		if (status != platform::PlatformStatus::OK)
 		{
-			CORE_LOG_ERROR("frame sequence: cannot open %s: %s", path.c_str(), SDL_GetError());
-
-			return false;
+			CORE_LOG_ERROR("frame sequence: %s not written: %s", path.c_str(), platform::GetPlatformStatusName(status));
 		}
 
-		const bool isWritten = SDL_WriteIO(file, bytes, size) == size;
-
-		const bool isClosed = SDL_CloseIO(file);
-
-		return isClosed && isWritten;
+		return status == platform::PlatformStatus::OK;
 	}
 
 	// The job: drop the alpha (RGB24, as SaveScreenshot), encode the PNG once into memory, write every numbered copy.

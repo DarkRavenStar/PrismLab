@@ -12,6 +12,7 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "App/Version.h"
 #include "CLI/CLIOptions.h"
@@ -21,6 +22,7 @@
 #include "Material/NodeCatalog.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
+#include "Platform/ProcessArguments.h"
 #include "Reflect/CacheLines.h"
 #include "Reflect/CommandLine.h"
 #include "Reflect/Registry.h"
@@ -317,6 +319,23 @@ namespace
 		return EXIT_OK;
 	}
 
+	// Whether the command line names the import flag, in the usage text's spelling or the reflected one.
+	bool HasImportFlag(int argc, const char* const* argv)
+	{
+		for (int i = 1; i < argc; ++i)
+		{
+			const std::string_view argument = argv[i];
+			const std::string_view name = argument.substr(0, argument.find('='));
+
+			if (name == "--import-mtlx" || name == "--cli.import-mtlx")
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	// Flags generated from cli::CLIOptions (Source/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
 	int ParseReflected(int argc, char** argv, cli::CLIOptions& storage, Arguments& arguments)
 	{
@@ -341,8 +360,18 @@ namespace
 			},
 		};
 
+		// The paths of the engine are UTF-8, which argv is not on Windows.
+		const std::vector<std::string> utf8Arguments = platform::ReadUTF8Arguments(argc, argv);
+		std::vector<const char*> argumentTexts;
+
+		for (const std::string& argument : utf8Arguments)
+		{
+			argumentTexts.push_back(argument.c_str());
+		}
+
+		const int argumentCount = static_cast<int>(argumentTexts.size());
 		const reflect::CommandLineResult result =
-			reflect::ParseCommandLine(registry, argc, argv, targets, cli::CLIFlagAliases());
+			reflect::ParseCommandLine(registry, argumentCount, argumentTexts.data(), targets, cli::CLIFlagAliases());
 
 		if (result.m_WantsHelp)
 		{
@@ -354,6 +383,25 @@ namespace
 		if (!result.m_IsOk)
 		{
 			std::fprintf(stderr, "error: %s\n%s", result.m_Error.c_str(), USAGE);
+
+			return EXIT_USAGE;
+		}
+
+		// An argument no flag takes is a mistake in the command line (a forgotten flag name, a flag with one dash): going on
+		// would export the built-in sample over the output file and report success.
+		if (!result.m_Positional.empty())
+		{
+			std::fprintf(stderr, "error: unexpected argument %s\n%s", result.m_Positional.front().c_str(), USAGE);
+
+			return EXIT_USAGE;
+		}
+
+		// The same for an import without a file name (--import-mtlx "$UNSET" of a script).
+		const bool isImportNameLost = storage.m_ImportMtlx.empty() && HasImportFlag(argc, argv);
+
+		if (isImportNameLost)
+		{
+			std::fprintf(stderr, "error: --import-mtlx needs a file name\n%s", USAGE);
 
 			return EXIT_USAGE;
 		}

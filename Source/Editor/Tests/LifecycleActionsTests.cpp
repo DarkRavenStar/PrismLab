@@ -11,6 +11,7 @@ namespace
 {
 	constexpr editor::LifecycleStep NONE = editor::LifecycleStep::NONE;
 	constexpr editor::LifecycleStep SAVE = editor::LifecycleStep::SAVE_AUTOSAVE;
+	constexpr editor::LifecycleStep SETTINGS = editor::LifecycleStep::SAVE_SETTINGS;
 	constexpr editor::LifecycleStep RELEASE = editor::LifecycleStep::RELEASE_SURFACE;
 
 	using Steps = std::array<editor::LifecycleStep, editor::LIFECYCLE_STEP_COUNT>;
@@ -31,62 +32,62 @@ TEST_CASE("the five lifecycle events and any other event run the expected steps 
 			{
 				.m_Event = editor::LifecycleEvent::WILL_ENTER_BACKGROUND,
 				.m_IsNativeVulkan = true,
-				.m_Expected = { SAVE, RELEASE },
+				.m_Expected = { SAVE, SETTINGS, RELEASE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::WILL_ENTER_BACKGROUND,
 				.m_IsNativeVulkan = false,
-				.m_Expected = { SAVE, NONE },
+				.m_Expected = { SAVE, SETTINGS, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::DID_ENTER_BACKGROUND,
 				.m_IsNativeVulkan = true,
-				.m_Expected = { SAVE, NONE },
+				.m_Expected = { SAVE, SETTINGS, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::DID_ENTER_BACKGROUND,
 				.m_IsNativeVulkan = false,
-				.m_Expected = { SAVE, NONE },
+				.m_Expected = { SAVE, SETTINGS, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::DID_ENTER_FOREGROUND,
 				.m_IsNativeVulkan = true,
-				.m_Expected = { RELEASE, NONE },
+				.m_Expected = { RELEASE, NONE, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::DID_ENTER_FOREGROUND,
 				.m_IsNativeVulkan = false,
-				.m_Expected = { NONE, NONE },
+				.m_Expected = { NONE, NONE, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::TERMINATING,
 				.m_IsNativeVulkan = true,
-				.m_Expected = { SAVE, NONE },
+				.m_Expected = { SAVE, SETTINGS, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::TERMINATING,
 				.m_IsNativeVulkan = false,
-				.m_Expected = { SAVE, NONE },
+				.m_Expected = { SAVE, SETTINGS, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::LOW_MEMORY,
 				.m_IsNativeVulkan = true,
-				.m_Expected = { SAVE, NONE },
+				.m_Expected = { SAVE, SETTINGS, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::LOW_MEMORY,
 				.m_IsNativeVulkan = false,
-				.m_Expected = { SAVE, NONE },
+				.m_Expected = { SAVE, SETTINGS, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::OTHER,
 				.m_IsNativeVulkan = true,
-				.m_Expected = { NONE, NONE },
+				.m_Expected = { NONE, NONE, NONE },
 			},
 			{
 				.m_Event = editor::LifecycleEvent::OTHER,
 				.m_IsNativeVulkan = false,
-				.m_Expected = { NONE, NONE },
+				.m_Expected = { NONE, NONE, NONE },
 			},
 		},
 	};
@@ -104,5 +105,6 @@ TEST_CASE("going to the background saves before the surface is released, so a st
 	const editor::LifecycleActions actions = editor::LifecycleActionsFor(editor::LifecycleEvent::WILL_ENTER_BACKGROUND, true);
 
 	REQUIRE(actions.m_Steps[0] == SAVE);
-	REQUIRE(actions.m_Steps[1] == RELEASE);
+	REQUIRE(actions.m_Steps[1] == SETTINGS);
+	REQUIRE(actions.m_Steps[2] == RELEASE);
 }

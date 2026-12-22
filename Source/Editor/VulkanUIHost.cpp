@@ -18,6 +18,7 @@
 #include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Editor/RetiredDescriptorAge.h"
+#include "Editor/Screenshot.h"
 #include "Editor/VulkanDeviceLoss.h"
 
 namespace
@@ -1487,7 +1488,7 @@ namespace
 			return false;
 		}
 
-		const bool saved = SDL_SavePNG(rgb, path);
+		const bool saved = editor::SavePNGFile(rgb, path);
 		SDL_DestroySurface(rgb);
 
 		return saved;

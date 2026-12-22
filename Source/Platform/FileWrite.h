@@ -27,6 +27,7 @@ namespace platform
 
 	// Writes `bytes` to `<path>.<process id>-<sequence>.tmp`, a name of its own for every call, flushes it to the disk,
 	// then renames it over `path` (Windows: MoveFileExW with REPLACE_EXISTING and WRITE_THROUGH; elsewhere rename).
+	// A symbolic link to a file is followed: the file it names is replaced and the link stays.
 	// Writers of one path therefore never mix their bytes: the target holds what one of them wrote. On Windows a rename
 	// can be refused while another writer replaces the same target. `path` is UTF-8. Returns:
 	//   OK                the target holds the new bytes;
@@ -34,12 +35,14 @@ namespace platform
 	//   NOT_FOUND         the folder does not exist;
 	//   PERMISSION_DENIED the temporary file or the replace was refused (read-only target, another program holds it open
 	//                     without share-delete, e.g. an editor or a virus scanner);
-	//   IO_ERROR          write, flush or close failed (disk full).
+	//   IO_ERROR          write, flush or close failed (disk full), or symbolic links that loop or are more than 40 deep.
 	// For content:// paths, the registered handler performs the write; atomicity depends on the handler.
 	// For filesystem paths, failure before replacement leaves the target untouched; temporary-file cleanup is best effort.
 	// If replacement fails, the target is untouched; `failedReplace` says whether to keep the temporary file or try to remove it.
 	// By default it stays, preserving the new content; each failed attempt leaves one file of its own.
-	// Elsewhere than Windows the new file keeps the permissions of the file it replaces, where the file system allows it,
+	// Elsewhere than Windows a chain of symbolic links is followed to its end (at most 40 deep), a file without write
+	// permission is refused, and the new file keeps the permissions of the file it replaces, where the file system
+	// allows it,
 	// and the folder is flushed after the rename so the replacement itself survives a power cut (also as far as the file
 	// system allows: a refused folder flush is not reported).
 	[[nodiscard]] PlatformStatus WriteFileAtomically

@@ -4,7 +4,7 @@
 
 #pragma once
 #include "Core/BasicTypes.h"
-#include "Editor/LifecycleActions.h"
+#include "Editor/LifecycleWatch.h"
 #include "Editor/TouchGestures.h"
 #include "Editor/Workspace.h"
 

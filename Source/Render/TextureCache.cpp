@@ -23,9 +23,10 @@ extern "C" ktx_size_t ktxTexture2_GetImageSize(ktxTexture2* This, ktx_uint32_t l
 namespace
 {
 	constexpr u32 HEX_DIGITS = 16;
-	constexpr u32 KEY_BYTES = 8;
+	constexpr u32 U64_BYTES = 8;
 	constexpr char ROLE_ENTRY[] = "PrismLabRole";
 	constexpr char KEY_ENTRY[] = "PrismLabKey";
+	constexpr char CHECK_ENTRY[] = "PrismLabCheck";
 	constexpr u8 ROLE_LAST = static_cast<u8>(render::TextureRole::SINGLE_CHANNEL);
 
 	// The Vulkan VkFormat numbers that KTX2 stores (libktx's vkformat_enum.h has the same values).
@@ -76,6 +77,55 @@ namespace
 	u64 HashValue(u64 hash, u64 value)
 	{
 		return core::Fnv1a64Bytes(&value, sizeof value, hash);
+	}
+
+	// XXH3 of every level's blocks, seeded with what the file says about them. KTX2 has no checksum and the key hashes the
+	// source pixels, so the file carries this: a damaged file does not match it.
+	u64 HashContent(const render::CompressedTexture& texture)
+	{
+		u64 hash = core::FNV1A_64_OFFSET_BASIS;
+		hash = HashValue(hash, texture.m_Width);
+		hash = HashValue(hash, texture.m_Height);
+		hash = HashValue(hash, static_cast<u64>(texture.m_Format));
+		hash = HashValue(hash, static_cast<u64>(texture.m_Role));
+
+		for (const render::CompressedLevel& level : texture.m_Levels)
+		{
+			hash = core::HashBytes64(texture.m_Data.data() + level.m_Offset, level.m_Size, hash);
+		}
+
+		return hash;
+	}
+
+	// The 8 bytes of `value`, little endian: how the key/value entries of the file store a u64.
+	void StoreU64(u64 value, u8 (&bytes)[U64_BYTES])
+	{
+		for (u32 i = 0; i < U64_BYTES; ++i)
+		{
+			bytes[i] = static_cast<u8>(value >> (8 * i));
+		}
+	}
+
+	// false when the file has no 8-byte entry `name`.
+	bool FindU64Entry(ktxTexture2& ktx, const char* name, u64& value)
+	{
+		void* bytes = nullptr;
+		u32 byteCount = 0;
+		const ktx_error_code_e found = ktxHashList_FindValue(&ktx.kvDataHead, name, &byteCount, &bytes);
+
+		if (found != KTX_SUCCESS || byteCount != U64_BYTES)
+		{
+			return false;
+		}
+
+		value = 0;
+
+		for (u32 i = 0; i < U64_BYTES; ++i)
+		{
+			value |= static_cast<u64>(static_cast<const u8*>(bytes)[i]) << (8 * i);
+		}
+
+		return true;
 	}
 
 	// True once the caller asked for the compression to stop.
@@ -139,12 +189,10 @@ namespace render
 		}
 
 		const u8 role = static_cast<u8>(texture.m_Role);
-		u8 keyBytes[KEY_BYTES];
-
-		for (u32 i = 0; i < KEY_BYTES; ++i)
-		{
-			keyBytes[i] = static_cast<u8>(key >> (8 * i));
-		}
+		u8 keyBytes[U64_BYTES];
+		StoreU64(key, keyBytes);
+		u8 checkBytes[U64_BYTES];
+		StoreU64(HashContent(texture), checkBytes);
 
 		const std::vector<KTX2KeyValue> keyValues =
 		{
@@ -156,7 +204,12 @@ namespace render
 			{
 				.m_Key = KEY_ENTRY,
 				.m_Value = keyBytes,
-				.m_ValueSize = KEY_BYTES,
+				.m_ValueSize = U64_BYTES,
+			},
+			{
+				.m_Key = CHECK_ENTRY,
+				.m_Value = checkBytes,
+				.m_ValueSize = U64_BYTES,
 			},
 		};
 
@@ -220,21 +273,15 @@ namespace render
 			texture.m_Role = static_cast<TextureRole>(static_cast<const u8*>(value)[0]);
 		}
 
+		u64 storedCheck = 0;
+
 		if (ok)
 		{
-			const ktx_error_code_e keyFound = ktxHashList_FindValue(&ktx->kvDataHead, KEY_ENTRY, &valueSize, &value);
-			ok = keyFound == KTX_SUCCESS && valueSize == KEY_BYTES;
+			ok = FindU64Entry(*ktx, KEY_ENTRY, key) && FindU64Entry(*ktx, CHECK_ENTRY, storedCheck);
 		}
 
 		if (ok)
 		{
-			key = 0;
-
-			for (u32 i = 0; i < KEY_BYTES; ++i)
-			{
-				key |= static_cast<u64>(static_cast<const u8*>(value)[i]) << (8 * i);
-			}
-
 			texture.m_Width = ktx->baseWidth;
 			texture.m_Height = ktx->baseHeight;
 		}
@@ -266,6 +313,11 @@ namespace render
 		}
 
 		ktxTexture2_Destroy(ktx);
+
+		if (ok)
+		{
+			ok = HashContent(texture) == storedCheck;
+		}
 
 		if (!ok)
 		{

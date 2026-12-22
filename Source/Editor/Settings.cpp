@@ -80,6 +80,16 @@ namespace editor
 		return platform::WriteFileAtomically(path, bytes) == platform::PlatformStatus::OK;
 	}
 
+	std::string LayoutFilePath(const char* preferencesFolder, bool isAutomated)
+	{
+		if (preferencesFolder == nullptr || isAutomated)
+		{
+			return "";
+		}
+
+		return std::string(preferencesFolder) + "imgui.ini";
+	}
+
 	SettingsLoadStatus LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
 	{
 		std::string text;
@@ -134,9 +144,9 @@ namespace editor
 		workspace.m_CanvasOptions.m_ShowOverlays = settings.m_ShowOverlays;
 		workspace.m_ShowTooltips = settings.m_ShowTooltips;
 		workspace.m_IsIdlePowerSaveEnabled = settings.m_IsIdlePowerSaveEnabled;
-		// --perf-hud shows it for the run whatever the file says
+		// --perf-hud shows it for the run whatever the file says; a file that shows it too keeps it
 		workspace.m_PerformancePanel.m_IsHUDShownByFlagOnly =
-			workspace.m_PerformancePanel.m_IsHUDVisible && !settings.m_ShowPerformanceHUD;
+			workspace.m_PerformancePanel.m_IsHUDShownByFlagOnly && !settings.m_ShowPerformanceHUD;
 		workspace.m_PerformancePanel.m_IsHUDVisible =
 			workspace.m_PerformancePanel.m_IsHUDVisible || settings.m_ShowPerformanceHUD;
 		workspace.m_UIScaleSetting = IsValidUIScale(settings.m_UIScale) ? settings.m_UIScale : 0.0f;

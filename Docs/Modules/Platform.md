@@ -23,6 +23,7 @@ Each entry below names the module, its state and who calls it.
 
 - **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/EditorHost.cpp`).
 - **`FileWrite`** (used): editor documents and settings, scene JSON.
+- **`ProcessArguments`** (used): the CLI (`Source/CLI/main.cpp`); the command line as UTF-8 on Windows.
 - **`FileRead`** (used):
   editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
 - **`ThreadQos`** (used):
@@ -238,8 +239,8 @@ flowchart TD
   a late wake-up of one frame then does not push every following frame later.
 
 With the frame limiter on, the editor calls it at the end of every frame in this order:
-`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2926-L2952)).
-Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1245-L1249)).
+`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2975-L3001)).
+Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1295-L1299)).
 
 
 - **Windows**:
@@ -307,6 +308,7 @@ Every call has its own temporary file, so two threads or processes that save one
 When the final rename is refused the temporary file stays; a caller that can make the content again (a cache) passes `FailedReplaceOp::REMOVE_TEMPORARY`.
 On Windows a rename can be refused while another writer replaces the same target.
 On Windows the rename is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`; elsewhere it is `rename`.
+A symbolic link to a file is followed: the file it names is replaced and the link stays; the temporary file is written next to that file.
 A crash or a full disk during the save leaves the old file whole.
 If the write or flush fails, the temporary file is removed.
 If only the replace fails (the target is read-only, or another program holds it open without share-delete), the temporary file stays so the new content is not lost, and the call returns `PERMISSION_DENIED`.

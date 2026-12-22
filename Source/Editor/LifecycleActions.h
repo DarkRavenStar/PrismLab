@@ -28,10 +28,11 @@ namespace editor
 	{
 		NONE,
 		SAVE_AUTOSAVE,
+		SAVE_SETTINGS, // the settings and the recent files; a quit writes them too, a killed app never gets there
 		RELEASE_SURFACE,
 	};
 
-	inline constexpr u32 LIFECYCLE_STEP_COUNT = 2;
+	inline constexpr u32 LIFECYCLE_STEP_COUNT = 3;
 
 	// The steps for one event, in the order they run; a NONE entry ends the list.
 	struct LifecycleActions
@@ -59,6 +60,8 @@ namespace editor
 		if (isSavedAtRisk)
 		{
 			actions.m_Steps[count] = LifecycleStep::SAVE_AUTOSAVE;
+			++count;
+			actions.m_Steps[count] = LifecycleStep::SAVE_SETTINGS;
 			++count;
 		}
 

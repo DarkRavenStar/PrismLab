@@ -110,6 +110,59 @@ namespace
 		return isCommitted;
 	}
 
+	// The path of the file a symbolic link names, or `path` itself when it is no link or the file is gone. Only a link is
+	// followed: the placeholder files of cloud folders carry a reparse point too and must stay as they are.
+	std::string FindSaveTarget(const std::string& path)
+	{
+		std::wstring widePath;
+
+		if (!platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath))
+		{
+			return path;
+		}
+
+		WIN32_FIND_DATAW entry = {};
+		const HANDLE search = FindFirstFileW(widePath.c_str(), &entry);
+
+		if (search == INVALID_HANDLE_VALUE)
+		{
+			return path;
+		}
+
+		FindClose(search);
+		const bool hasReparsePoint = (entry.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+
+		if (!hasReparsePoint || entry.dwReserved0 != IO_REPARSE_TAG_SYMLINK)
+		{
+			return path;
+		}
+
+		constexpr DWORD SHARE_ALL = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+		const HANDLE file = CreateFileW(widePath.c_str(), 0, SHARE_ALL, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+		if (file == INVALID_HANDLE_VALUE)
+		{
+			return path;
+		}
+
+		std::wstring wideTarget;
+		const DWORD capacity = GetFinalPathNameByHandleW(file, nullptr, 0, FILE_NAME_NORMALIZED);
+		wideTarget.resize(capacity);
+		const DWORD length = GetFinalPathNameByHandleW(file, wideTarget.data(), capacity, FILE_NAME_NORMALIZED);
+		CloseHandle(file);
+
+		if (length == 0 || length >= capacity)
+		{
+			return path;
+		}
+
+		wideTarget.resize(length);
+		std::string target;
+		const bool isConverted = platform::detail::ConvertWidePathToUTF8(wideTarget, target);
+
+		return isConverted ? target : path;
+	}
+
 	void RemoveFile(const std::string& path)
 	{
 		std::wstring widePath;
@@ -171,6 +224,66 @@ namespace
 		}
 
 		return file;
+	}
+
+	constexpr u32 MAXIMUM_LINK_HOPS = 40; // as deep as Linux itself follows
+	constexpr size_t LINK_TARGET_CAPACITY = 4096;
+
+	// The file a save writes: the end of a chain of symbolic links, else `path` itself. Renaming over the link would
+	// replace it with a file and leave the file it points at with the old content.
+	std::string FollowLinks(const std::string& path)
+	{
+		std::string target = path;
+
+		for (u32 hop = 0; hop < MAXIMUM_LINK_HOPS; ++hop)
+		{
+			char link[LINK_TARGET_CAPACITY];
+			const ssize_t length = readlink(target.c_str(), link, sizeof link);
+
+			// not a link (or one too long to follow)
+			if (length <= 0 || static_cast<size_t>(length) == sizeof link)
+			{
+				break;
+			}
+
+			const std::string next(link, static_cast<size_t>(length));
+			const std::size_t lastSlash = target.find_last_of('/');
+			const bool isRelative = next[0] != '/' && lastSlash != std::string::npos;
+			target = isRelative ? target.substr(0, lastSlash + 1) + next : next;
+		}
+
+		return target;
+	}
+
+	// After FollowLinks only a chain it did not reach the end of (too deep, or a loop) still leaves a link.
+	bool IsLink(const std::string& path)
+	{
+		struct stat information;
+
+		const bool hasInformation = lstat(path.c_str(), &information) == 0;
+
+		if (!hasInformation)
+		{
+			return false;
+		}
+
+		return S_ISLNK(information.st_mode);
+	}
+
+	// The rename only needs a writable folder: a file its owner made read-only is refused here, as Windows does. Every
+	// other failure (no file yet, a loop or a file among the folders) is left to the open of the temporary file to report.
+	bool IsWriteRefused(const std::string& targetPath)
+	{
+		const bool isAllowed = access(targetPath.c_str(), W_OK) == 0;
+
+		if (isAllowed)
+		{
+			return false;
+		}
+
+		const bool isRefusal = errno == EACCES || errno == EROFS || errno == EPERM;
+
+		return isRefusal;
 	}
 
 	// The new file replaces the target, so it takes the target's permissions before any content is written to it. A
@@ -266,7 +379,23 @@ namespace platform
 			return handler.m_Write(path, bytes, handler.m_UserData);
 		}
 
-		const std::string target = path;
+#if PLATFORM_IS_WINDOWS
+		// Renaming over a link would replace the link and leave the file it names with its old content.
+		const std::string target = FindSaveTarget(path);
+#else
+		const std::string target = FollowLinks(path);
+
+		// the rename would put a file where the link is
+		if (IsLink(target))
+		{
+			return platform::PlatformStatus::IO_ERROR;
+		}
+
+		if (IsWriteRefused(target))
+		{
+			return platform::PlatformStatus::PERMISSION_DENIED;
+		}
+#endif
 		std::string temporary;
 		std::FILE* file = nullptr;
 

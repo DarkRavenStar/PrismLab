@@ -5,9 +5,10 @@
 // (libktx has no writer in the vendored reader-only set; the descriptor and key/value block still come from libktx), no supercompression:
 // the VkFormat is the GPU format (BC7 / BC5 / BC4 / ASTC 4x4 unorm or sRGB blocks, or R8G8B8A8 for the fallback), the levels are
 // the mip chain. libktx stores them smallest first in the file; ParseCompressedTexture returns them level 0 first.
-// Two key/value entries carry what KTX2 has no field for:
+// Three key/value entries carry what KTX2 has no field for:
 //   "PrismLabRole"  1 byte, a TextureRole (0 COLOR, 1 DATA, 2 NORMAL, 3 SINGLE_CHANNEL)
 //   "PrismLabKey"   8 bytes little endian, MakeTextureCacheKey of the source pixels and settings (a stale file has another key)
+//   "PrismLabCheck" 8 bytes little endian, a hash of the blocks, size, format and role (a damaged file does not match it)
 // Any KTX2 viewer opens these files; BC7/BC5/BC4/ASTC data is the plain block data of the format.
 
 #pragma once
@@ -23,7 +24,7 @@ namespace render
 {
 	// Part of the key: bump it when files are written differently or the key changes (the file layout, the key, the
 	// encoder revision or the mip filter changed).
-	inline constexpr u32 TEXTURE_CACHE_VERSION = 7;
+	inline constexpr u32 TEXTURE_CACHE_VERSION = 8;
 
 	// The revision of the compressed output of the vendored encoders (ThirdParty/astcenc, ThirdParty/bc7enc_rdo) and of the
 	// settings TextureEncoders.cpp gives them. Part of the key: bump it when either library is updated or a setting changes,

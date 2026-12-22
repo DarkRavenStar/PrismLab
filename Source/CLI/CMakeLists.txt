@@ -23,6 +23,17 @@ function(prismlab_add_cli_test name expectedExitCode expectedOutput)
 endfunction()
 prismlab_add_cli_test(prismlab_cli_version 0 "^prismlab [0-9]+\\.[0-9]+\\.[0-9]+" --version)
 
+# An argument no flag takes (a forgotten --import-mtlx, a flag typed with one dash) and an import without a file name (an unset
+# variable of a script) are usage errors: going on would export the built-in sample over the output file and report success.
+foreach(strayCase "forgotten;in.mtlx" "one_dash;-import-mtlx;in.mtlx" "empty_name;--import-mtlx=")
+    list(POP_FRONT strayCase caseName)
+    set(keptFile ${CMAKE_BINARY_DIR}/cli_stray_${caseName}.mtlx)
+    add_test(NAME prismlab_cli_stray_argument_${caseName}
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DKEPT_FILE=${keptFile}
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;${strayCase};--export-mtlx;${keptFile}"
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectKeptFile.cmake)
+endforeach()
+
 # The cache-line report reads the generated tables of the linked modules; a name that matches nothing is a failure.
 prismlab_add_cli_test(prismlab_cli_cache_lines 0 "cli::CLIOptions +[0-9]+" --cache-lines cli::)
 prismlab_add_cli_test(prismlab_cli_cache_lines_no_match 1 "no reflected struct" --cache-lines NoSuchType)
@@ -51,6 +62,10 @@ prismlab_add_cli_test(prismlab_cli_help 0 "--cli.import-mtlx" --help)
 prismlab_add_cli_test(prismlab_cli_unknown_flag 2 "no-such-flag" --no-such-flag)  # exit code 2 = usage error, not a crash
 prismlab_add_cli_test(prismlab_cli_hlsl_without_import 2 "--hlsl needs --import-mtlx"
                       --export-mtlx ${CMAKE_BINARY_DIR}/cli_hlsl_without_import.mtlx --hlsl ${CMAKE_BINARY_DIR}/cli_unused.hlsl)
+# File names outside ASCII (and outside the Windows ANSI code page) are read and written under their own names.
+add_test(NAME prismlab_cli_unicode_paths
+         COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:prismlab_cli> -DDIRECTORY=${CMAKE_BINARY_DIR}
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectUnicodePaths.cmake)
 
 # The five MaterialX examples of Examples/ import and compile (exit code 0, "compile: ok"), and --hlsl writes the generated shader.
 foreach(exampleName 01_brushed_copper 02_clearcoat_carpaint 03_emissive_energy_core 04_matte_ceramic 05_procedural_anodized_metal)

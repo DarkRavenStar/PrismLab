@@ -25,10 +25,10 @@ endif()
 
 if(ANDROID OR PRISMLAB_OHOS_APP)
     # The SDL host of the app package loads libmain.so and calls SDL_main (main() with SDL_main.h).
-    add_library(prismlab_editor SHARED main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
+    add_library(prismlab_editor SHARED main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp LifecycleWatch.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
     set_target_properties(prismlab_editor PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
+    add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp LifecycleWatch.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
 endif()
 # Vulkan create-info structs are filled with designated initializers that leave pNext and other fields zero on purpose;
 # GCC and clang -Wextra would flag every one of them (same rule as Source/Render/CMakeLists.txt).
@@ -219,10 +219,14 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     if(TARGET prismlab_render_shaders)  # without Python no shader target exists and configure must not fail
         add_dependencies(prismlab_editor_gpu_tests prismlab_render_shaders)
     endif()
-    # The parallel PNG writer of --tour-frames and --selftest-frames (no window, no GPU).
-    engine_add_tests(prismlab_editor_frame_sequence_tests SOURCES Tests/FrameSequenceTests.cpp FrameSequence.cpp
-        LIBS engine::core engine::jobs ${PRISMLAB_SDL_TARGET})
+    # The PNG writers of --screenshot, --tour-frames and --selftest-frames (no window, no GPU).
+    engine_add_tests(prismlab_editor_frame_sequence_tests SOURCES Tests/FrameSequenceTests.cpp FrameSequence.cpp Screenshot.cpp
+        LIBS engine::core engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})
     target_include_directories(prismlab_editor_frame_sequence_tests PRIVATE ..)
+    # The saves made for SDL's lifecycle events (no window, no GPU).
+    engine_add_tests(prismlab_editor_lifecycle_tests SOURCES Tests/LifecycleWatchTests.cpp LifecycleWatch.cpp
+        LIBS engine::core ${PRISMLAB_SDL_TARGET})
+    target_include_directories(prismlab_editor_lifecycle_tests PRIVATE ..)
     # A short tour recorded with the native Vulkan renderer in a hidden window: numbered PNG files of the window size that are not
     # one colour. Exit code 77 = skipped (no Vulkan 1.3 device or no video device).
     if(Python3_Interpreter_FOUND AND NOT PRISMLAB_OHOS_APP)

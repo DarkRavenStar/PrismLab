@@ -127,6 +127,24 @@ namespace
 		return workspace;
 	}
 
+	// The workspace as the host starts it with --perf-hud, before any settings file is read.
+	std::unique_ptr<editor::Workspace> StartWithPerfHUDFlag()
+	{
+		std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		editor::InitializeWorkspace
+		(
+			*workspace,
+			{
+				.m_Scene = "empty",
+				.m_IsScripted = true,
+				.m_ShouldShowPerformanceHUD = true,
+			},
+			{ .m_Registry = &FileTestRegistry() }
+		);
+
+		return workspace;
+	}
+
 	// Gives `path` a last write that is `offset` away from that of `reference`, whatever the file system's resolution.
 	void SetWriteTimeFrom(const std::string& path, const std::string& reference, std::chrono::hours offset)
 	{
@@ -229,6 +247,15 @@ namespace
 		REQUIRE(platform::WriteFileAtomically(recordPath.c_str(), text) == platform::PlatformStatus::OK);
 	}
 } // namespace
+
+// ImGui's default is "imgui.ini" in the working directory, which is wherever the editor happened to be started.
+TEST_CASE("TheDockLayoutIsKeptInThePreferencesFolder")
+{
+	CHECK(editor::LayoutFilePath("preferences/", false) == "preferences/imgui.ini");
+	// a run the command line drives, and a test, write nothing there
+	CHECK(editor::LayoutFilePath("preferences/", true).empty());
+	CHECK(editor::LayoutFilePath(nullptr, false).empty());
+}
 
 TEST_CASE("TheRecentListKeepsTheNewestFirstWithoutRepeats")
 {
@@ -1074,9 +1101,16 @@ TEST_CASE("TheAutosaveIntervalGoesThroughTheSettingsFile")
 
 TEST_CASE("ThePerfHUDFlagIsNotSavedToTheSettings")
 {
-	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
-	workspace->m_PerformancePanel.m_IsHUDVisible = true; // as --perf-hud leaves it
+	const std::unique_ptr<editor::Workspace> workspace = StartWithPerfHUDFlag();
 	editor::ApplyUserSettings(editor::UserSettings{}, *workspace);
+	CHECK(workspace->m_PerformancePanel.m_IsHUDVisible);
+	CHECK(!editor::ReadUserSettings(*workspace).m_ShowPerformanceHUD);
+}
+
+TEST_CASE("ThePerfHUDFlagIsNotSavedOnARunWithoutASettingsFile")
+{
+	// no settings file yet: nothing is applied after the workspace starts
+	const std::unique_ptr<editor::Workspace> workspace = StartWithPerfHUDFlag();
 	CHECK(workspace->m_PerformancePanel.m_IsHUDVisible);
 	CHECK(!editor::ReadUserSettings(*workspace).m_ShowPerformanceHUD);
 }

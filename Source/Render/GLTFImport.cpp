@@ -665,6 +665,12 @@ namespace
 			return cgltf_result_io_error;
 		}
 
+		// An empty file with no length asked for: there is no buffer to hand over (a glTF buffer has at least 1 byte).
+		if (wanted == 0)
+		{
+			return cgltf_result_data_too_short;
+		}
+
 		void* const copy = memoryOptions->alloc_func(memoryOptions->user_data, wanted);
 
 		if (copy == nullptr)

@@ -23,6 +23,7 @@
 
 #include "Core/SRGBConversion.h"
 #include "Jobs/JobSystem.h"
+#include "Platform/FileWrite.h"
 #include "Render/MipFilter.h"
 #include "Render/TextureCache.h"
 #include "Render/TextureCompression.h"
@@ -1148,6 +1149,54 @@ TEST_CASE("TextureCache_RejectsDamagedFiles")
 	// low word of level 0's byteOffset
 	const std::vector<u8> levelOutsideFile = withWord(KTX2_LEVEL_INDEX_OFFSET, HUGE_DIMENSION);
 	CHECK(!rg::ParseCompressedTexture(levelOutsideFile.data(), levelOutsideFile.size(), parsed, key));
+}
+
+// KTX2 has no checksum and the key hashes the source pixels, so the file has to check its own blocks: one that changed on
+// disk must be a miss, or the cache hands out wrong pixels for good.
+TEST_CASE("TextureCache_DamagedBlocksAreAMiss")
+{
+	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
+	rg::CompressedTexture texture;
+	rg::CompressOptions options;
+	options.m_Quality = rg::CompressionQuality::FAST;
+	REQUIRE(rg::CompressTexture
+	(
+		source,
+		FIXTURE_SIZE,
+		FIXTURE_SIZE,
+		rg::TextureRole::COLOR,
+		rg::TextureFormat::BC7_SRGB,
+		options,
+		texture
+	));
+
+#ifdef _WIN32
+	const int processId = _getpid();
+#else
+	const int processId = getpid();
+#endif
+	const std::filesystem::path file = std::filesystem::temp_directory_path() /
+		("prismlab_texture_cache_damaged_" + std::to_string(processId) + "_" +
+		 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".ktx2");
+
+	const std::string path = file.string();
+	rg::CompressedTexture parsed;
+	REQUIRE(rg::WriteTextureCacheFile(path, texture, 7));
+	CHECK(rg::ReadTextureCacheFile(path, 7, parsed));
+
+	std::vector<u8> damaged = rg::SerializeCompressedTexture(texture, 7);
+	damaged.back() ^= 1u; // the last byte of the file is a block byte: level 0 is stored last
+	REQUIRE
+	(
+		platform::WriteFileAtomically(path.c_str(), damaged, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
+		platform::PlatformStatus::OK
+	);
+
+	CHECK(!rg::ReadTextureCacheFile(path, 7, parsed));
+	CHECK(parsed.m_Data.empty());
+
+	std::error_code ignored;
+	std::filesystem::remove(file, ignored);
 }
 
 TEST_CASE("TextureCache_FailedReadsAndCompressionClearTheOutput")

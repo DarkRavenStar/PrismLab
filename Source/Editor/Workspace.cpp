@@ -5621,6 +5621,8 @@ namespace editor
 
 		workspace.m_ShouldResetLayout = options.m_ShouldResetLayout;
 		workspace.m_PerformancePanel.m_IsHUDVisible = options.m_ShouldShowPerformanceHUD;
+		// set here and not by the settings file, which the first run does not have
+		workspace.m_PerformancePanel.m_IsHUDShownByFlagOnly = options.m_ShouldShowPerformanceHUD;
 		editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "PrismLab editor started");
 		editor::LogToWorkspace
 		(

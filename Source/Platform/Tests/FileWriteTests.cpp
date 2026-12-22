@@ -246,6 +246,39 @@ TEST_CASE("WriteFileAtomically onto a target that cannot be replaced keeps the o
 	CHECK(CountEntries(folder.m_Path) == 2); // this attempt left nothing behind
 }
 
+// A link to a file (settings kept in another folder, a shared material) stays a link, and the file it names is saved.
+TEST_CASE("WriteFileAtomically through a symbolic link saves the file it names and keeps the link")
+{
+	WriteTestFolder folder("prismlab_filewrite_link");
+	const std::filesystem::path shared = folder.m_Path / "shared";
+	std::filesystem::create_directories(shared);
+	const std::filesystem::path target = shared / "material.txt";
+	const std::filesystem::path link = folder.m_Path / "link.txt";
+	WriteText(target, "old");
+
+	std::error_code linkError;
+	std::filesystem::create_symlink(std::filesystem::path("shared") / "material.txt", link, linkError);
+
+	if (linkError)
+	{
+		MESSAGE("this account may not create symbolic links, nothing was tested");
+
+		return;
+	}
+
+	CHECK(Save(link, "new") == platform::PlatformStatus::OK);
+	CHECK(std::filesystem::is_symlink(link));
+	CHECK(ReadText(target) == "new");
+	CHECK(ReadText(link) == "new");
+	CHECK(CountEntries(folder.m_Path) == 2);
+	CHECK(CountEntries(shared) == 1);
+
+	// A link whose file is gone names nothing to save into: the save must still succeed and be readable at the path.
+	std::filesystem::remove(target);
+	CHECK(Save(link, "again") == platform::PlatformStatus::OK);
+	CHECK(ReadText(link) == "again");
+}
+
 #if !PLATFORM_IS_WINDOWS
 TEST_CASE("WriteFileAtomically keeps the target's permissions (POSIX)")
 {
@@ -257,6 +290,87 @@ TEST_CASE("WriteFileAtomically keeps the target's permissions (POSIX)")
 	CHECK(Save(target, "new") == platform::PlatformStatus::OK);
 	CHECK(ReadText(target) == "new");
 	CHECK(std::filesystem::status(target).permissions() == ownerOnly);
+}
+
+TEST_CASE("WriteFileAtomically through a symbolic link writes the file it points at")
+{
+	WriteTestFolder folder("prismlab_filewrite_link");
+	std::filesystem::create_directory(folder.m_Path / "kept");
+	const std::filesystem::path target = folder.m_Path / "kept" / "real.txt";
+	const std::filesystem::path link = folder.m_Path / "link.txt";
+	WriteText(target, "old");
+	std::filesystem::create_symlink("kept/real.txt", link);
+
+	CHECK(Save(link, "new") == platform::PlatformStatus::OK);
+	CHECK(std::filesystem::is_symlink(link));
+	CHECK(ReadText(target) == "new");
+}
+
+TEST_CASE("WriteFileAtomically refuses a chain of more links than it follows and leaves every link alone")
+{
+	WriteTestFolder folder("prismlab_filewrite_long_chain");
+	const std::filesystem::path target = folder.m_Path / "real.txt";
+	WriteText(target, "old");
+
+	// one more than the 40 the save follows (and Linux itself): link0 -> link1 -> ... -> link40 -> real.txt
+	constexpr u32 LINK_COUNT = 41;
+
+	for (u32 index = 0; index < LINK_COUNT; ++index)
+	{
+		const bool isLast = index == LINK_COUNT - 1;
+		const std::string next = isLast ? std::string("real.txt") : "link" + std::to_string(index + 1);
+		std::filesystem::create_symlink(next, folder.m_Path / ("link" + std::to_string(index)));
+	}
+
+	CHECK(Save(folder.m_Path / "link0", "new") == platform::PlatformStatus::IO_ERROR);
+	CHECK(ReadText(target) == "old");
+
+	for (u32 index = 0; index < LINK_COUNT; ++index)
+	{
+		CAPTURE(index);
+		CHECK(std::filesystem::is_symlink(folder.m_Path / ("link" + std::to_string(index))));
+	}
+
+	CHECK(CountEntries(folder.m_Path) == LINK_COUNT + 1); // no temporary file left behind
+
+	// the longest chain that is still followed to its end
+	CHECK(Save(folder.m_Path / "link1", "new") == platform::PlatformStatus::OK);
+	CHECK(ReadText(target) == "new");
+	CHECK(std::filesystem::is_symlink(folder.m_Path / "link40"));
+}
+
+TEST_CASE("WriteFileAtomically onto a symbolic link loop reports an error that is not a refusal")
+{
+	WriteTestFolder folder("prismlab_filewrite_loop");
+	std::filesystem::create_symlink("second", folder.m_Path / "first");
+	std::filesystem::create_symlink("first", folder.m_Path / "second");
+	std::filesystem::create_symlink("self", folder.m_Path / "self");
+
+	// the path itself loops
+	CHECK(Save(folder.m_Path / "first", "new") == platform::PlatformStatus::IO_ERROR);
+	CHECK(std::filesystem::is_symlink(folder.m_Path / "first"));
+	CHECK(std::filesystem::is_symlink(folder.m_Path / "second"));
+
+	// a folder on the way loops
+	CHECK(Save(folder.m_Path / "self" / "file.txt", "new") == platform::PlatformStatus::IO_ERROR);
+	CHECK(CountEntries(folder.m_Path) == 3);
+}
+
+TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (POSIX)")
+{
+	// root writes in spite of the permissions
+	if (geteuid() == 0)
+	{
+		return;
+	}
+
+	WriteTestFolder folder("prismlab_filewrite_readonly_posix");
+	const std::filesystem::path target = folder.m_Path / "readonly.txt";
+	WriteText(target, "old");
+	std::filesystem::permissions(target, std::filesystem::perms::owner_read);
+
+	CHECK(Save(target, "new") == platform::PlatformStatus::PERMISSION_DENIED);
+	CHECK(ReadText(target) == "old");
 }
 #endif
 

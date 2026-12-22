@@ -87,6 +87,11 @@ namespace editor
 		UserSettings& settings
 	);
 
+	// Where ImGui keeps the dock layout: "imgui.ini" in `preferencesFolder` (ending in a separator, as SDL_GetPrefPath gives
+	// it), beside the settings. Empty when the run keeps the path ImGui has: `isAutomated` (the command line drives it, or a
+	// test) or there is no preferences folder.
+	std::string LayoutFilePath(const char* preferencesFolder, bool isAutomated);
+
 	// The settings as the workspace holds them now, and the loaded ones put into it.
 	UserSettings ReadUserSettings(const Workspace& workspace);
 

@@ -19,6 +19,7 @@ add_library(engine_platform STATIC
     FrameLimiter.cpp
     IdleRedraw.cpp
     PlatformContext.cpp
+    ProcessArguments.cpp
     Thermal.cpp
     ThreadQos.cpp)
 add_library(engine::platform ALIAS engine_platform)

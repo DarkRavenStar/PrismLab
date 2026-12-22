@@ -4,6 +4,8 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -11,6 +13,7 @@
 #include "doctest/doctest.h"
 
 #include "Editor/FrameSequence.h"
+#include "Editor/Screenshot.h"
 #include "Jobs/JobSystem.h"
 
 TEST_CASE("FrameSequenceFailureSurvivesLazyInitialization")
@@ -114,6 +117,54 @@ namespace
 		std::filesystem::remove_all(folder);
 	}
 } // namespace
+
+namespace
+{
+	// A folder holding `name` with the text "old" and a second name for that same file, "keep.png". A writer that writes
+	// into the file changes both; one that writes a new file and renames it over `name` leaves "keep.png" as it was.
+	std::filesystem::path MakeFolderWithOldFile(const char* folderName, const char* name)
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / folderName;
+		std::filesystem::remove_all(folder);
+		std::filesystem::create_directories(folder);
+		std::ofstream(folder / name, std::ios::binary) << "old";
+		std::filesystem::create_hard_link(folder / name, folder / "keep.png");
+
+		return folder;
+	}
+
+	std::string ReadText(const std::filesystem::path& path)
+	{
+		std::ifstream file(path, std::ios::binary);
+
+		return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	}
+} // namespace
+
+TEST_CASE("frame sequence: an existing picture is replaced whole, never written into")
+{
+	const std::filesystem::path folder = MakeFolderWithOldFile("prismlab_frame_sequence_replace", "p000001.png");
+	editor::FrameSequenceWriter writer;
+	editor::InitializeFrameSequenceWriter(writer, nullptr);
+	CHECK(editor::QueueSequenceSurface(writer, MakePicture(0), (folder / "p").string(), 1, 1));
+	CHECK(editor::FinishFrameSequence(writer));
+	CHECK(ReadText(folder / "keep.png") == "old");
+	CHECK(ReadText(folder / "p000001.png") != "old");
+
+	std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("screenshot: an existing picture is replaced whole, never written into")
+{
+	const std::filesystem::path folder = MakeFolderWithOldFile("prismlab_screenshot_replace", "shot.png");
+	SDL_Surface* picture = MakePicture(0);
+	CHECK(editor::SavePNGFile(picture, (folder / "shot.png").string().c_str()));
+	SDL_DestroySurface(picture);
+	CHECK(ReadText(folder / "keep.png") == "old");
+	CHECK(ReadText(folder / "shot.png") != "old");
+
+	std::filesystem::remove_all(folder);
+}
 
 TEST_CASE("frame sequence: every numbered copy is written, on the caller")
 {
