@@ -3575,3 +3575,102 @@ TEST_CASE("CanvasLayoutRebuildDuringNodeDragAt200And2000And10000Cards")
 		CHECK(state.m_NodeLayouts.size() == view.m_Nodes.size());
 	}
 }
+
+// Dear ImGui releases every button and drops the mouse position when the window loses focus (Alt+Tab, a dialog).
+TEST_CASE("UiAFocusLossEndsANodeDragWhereTheCursorWasLastSeen")
+{
+	HeadlessCanvas canvas;
+	StartNodeDrag(canvas);
+
+	ImGui::GetIO().AddFocusEvent(false);
+	canvas.DrawFrame();
+
+	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
+	CHECK(canvas.m_MovedNodeCount == 1);
+	CHECK(std::fabs(canvas.m_MoveDelta.x) < WORLD_TOLERANCE);
+	CHECK(std::fabs(canvas.m_MoveDelta.y - DRAG_PIXELS) < WORLD_TOLERANCE);
+}
+
+TEST_CASE("UiAFocusLossDuringAValueDragKeepsTheLastValue")
+{
+	HeadlessCanvas canvas;
+	canvas.m_Sockets[FREE_FLOAT_SOCKET].m_HasValue = true;
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+	const ui::Vec2 field = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	canvas.MoveMouse(field);
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse(field + ui::Vec2{ .x = DRAG_PIXELS, .y = 0.0f });
+	const f32 dragged = canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value;
+	REQUIRE(dragged > FREE_FLOAT_START);
+
+	ImGui::GetIO().AddFocusEvent(false);
+	canvas.DrawFrame();
+
+	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
+	CHECK(std::fabs(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value - dragged) < VALUE_TOLERANCE);
+}
+
+TEST_CASE("UiAFocusLossDuringARightDragLeavesTheViewWhereItIs")
+{
+	HeadlessCanvas canvas;
+	const ui::Vec2 start = canvas.ScreenPoint({ .x = 200.0f, .y = 300.0f });
+	canvas.MoveMouse(start);
+	canvas.SetButton(RIGHT_BUTTON, true);
+	const ui::Vec2 pan = canvas.m_State.m_View.m_Pan;
+
+	ImGui::GetIO().AddFocusEvent(false);
+	canvas.DrawFrame();
+
+	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
+	CHECK(std::fabs(canvas.m_State.m_View.m_Pan.x - pan.x) < WORLD_TOLERANCE);
+	CHECK(std::fabs(canvas.m_State.m_View.m_Pan.y - pan.y) < WORLD_TOLERANCE);
+}
+
+TEST_CASE("UiAPressCutOffByAFocusLossIsNoClick")
+{
+	HeadlessCanvas canvas;
+	canvas.SetKey(ImGuiMod_Alt, true);
+	canvas.MoveMouse(LinkMiddle(canvas));
+	canvas.SetButton(LEFT_BUTTON, true);
+
+	ImGui::GetIO().AddFocusEvent(false);
+	canvas.DrawFrame();
+
+	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
+	CHECK(canvas.m_ChangedLinkCount == 0);
+}
+
+TEST_CASE("UiALinkIsPickedUpFromThePinOfACollapsedCard")
+{
+	HeadlessCanvas canvas;
+	canvas.m_Nodes[TARGET_NODE].m_Flags = ui::NODE_COLLAPSED;
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+
+	// the collapsed card has one input pin, and the link into its first input ends on it
+	const ui::Vec2 pin = StartLinkPickUp(canvas);
+	canvas.MoveMouse(pin + ui::Vec2{ .x = -DRAG_PIXELS, .y = DRAG_PIXELS * 3.0f });
+	canvas.SetButton(LEFT_BUTTON, false);
+
+	CHECK(canvas.m_RemovedLinks == std::vector<u32>{ 0u });
+	CHECK(canvas.m_EmptyDropCount == 0);
+}
+
+TEST_CASE("UiALinkDroppedOnThePinOfACollapsedCardTakesAnInputThatFits")
+{
+	HeadlessCanvas canvas;
+	canvas.m_Links.clear();
+	canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Type = ui::SocketType::SHADER; // the last input does not take a float
+	canvas.m_Nodes[TARGET_NODE].m_Flags = ui::NODE_COLLAPSED;
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+
+	canvas.MoveMouse(canvas.ScreenPoint(canvas.m_State.m_SocketPositions[0]));
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse(canvas.ScreenPoint(canvas.m_State.m_SocketPositions[LINKED_SOCKET]));
+	canvas.SetButton(LEFT_BUTTON, false);
+
+	CHECK(canvas.m_ChangedLinkCount == 1);
+	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
+}

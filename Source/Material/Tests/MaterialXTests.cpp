@@ -1435,6 +1435,38 @@ TEST_CASE("ImportReportsWhatItDropsAndTheRestRoundTrips")
 	CHECK((backReport.Count(material::Severity::WARNING) == 0 && backReport.Count(material::Severity::ERROR) == 0));
 }
 
+// separate3 has two node definitions: a vector3 comes out as outx, outy, outz and a color3 as outr, outg, outb.
+TEST_CASE("ImportReadsTheChannelsOfASeparatedColour")
+{
+	const char* text =
+		"<materialx version=\"1.39\">"
+		"<separate3 name=\"split\" type=\"multioutput\"><input name=\"in\" type=\"color3\" value=\"0.1, 0.2, 0.3\" /></separate3>"
+		"<open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+		"<input name=\"base_weight\" type=\"float\" nodename=\"split\" output=\"outr\" />"
+		"<input name=\"base_metalness\" type=\"float\" nodename=\"split\" output=\"outg\" />"
+		"<input name=\"specular_roughness\" type=\"float\" nodename=\"split\" output=\"outb\" /></open_pbr_surface>"
+		"<surfacematerial name=\"m\" type=\"material\"><input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" />"
+		"</surfacematerial></materialx>";
+	material::MaterialDescription d;
+	material::Report report;
+	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, d, report));
+	PrintReport(report);
+	CHECK(report.Count(material::Severity::WARNING) == 0);
+	const u32 split = FindNode(d, "SeparateXyz");
+	REQUIRE(split != 0xffffffffu);
+	u32 channelsRead = 0;
+
+	for (const material::DescriptionLink& link : d.m_Links)
+	{
+		if (link.m_FromNode == split)
+		{
+			channelsRead |= 1u << link.m_FromOutput;
+		}
+	}
+
+	CHECK(channelsRead == 0b111u);
+}
+
 // The named material is the one imported, also when there is no choice and in a file with surface shaders only.
 TEST_CASE("ImportSelectsTheRequestedMaterialOrFails")
 {

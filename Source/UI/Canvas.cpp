@@ -167,8 +167,14 @@ namespace
 
 			const core::Vec2 delta = world - state.m_SocketPositions[socket];
 			const f32 distanceSquared = delta.x * delta.x + delta.y * delta.y;
+			// A collapsed card shows one pin per side for all its sockets of that side: the first one that a link ends on
+			// stands for the pin, else the first one.
+			const bool isBestOnThisPin = (node.m_Flags & ui::NODE_COLLAPSED) != 0 && bestSocket >= node.m_FirstSocket &&
+				bestSocket < socket && distanceSquared == bestDistanceSquared;
+			const bool keepsBest =
+				isBestOnThisPin && (state.m_IsSocketLinked[bestSocket] != 0 || state.m_IsSocketLinked[socket] == 0);
 
-			if (distanceSquared <= bestDistanceSquared)
+			if (distanceSquared <= bestDistanceSquared && !keepsBest)
 			{
 				bestDistanceSquared = distanceSquared;
 				bestSocket = socket;
@@ -323,6 +329,38 @@ namespace
 		}
 
 		return ui::INVALID_INDEX;
+	}
+
+	// What a link released on the pin of a collapsed card ends on. The pin stands for all sockets of its side: an input pin
+	// takes the input the link was picked up from, else the one a release on the card's body takes.
+	u32 CollapsedPinTarget(const ui::CanvasState& state, const ui::GraphView& graph, u32 hitSocket, u32 sourceSocket)
+	{
+		const u32 node = state.m_SocketOwnerNodes[hitSocket];
+		const ui::NodeRow& target = graph.m_Nodes[node];
+		const ui::NodeRow& source = graph.m_Nodes[state.m_SocketOwnerNodes[sourceSocket]];
+		const bool isFromOutput = sourceSocket - source.m_FirstSocket < source.m_OutputCount;
+		const bool isOutputHit = hitSocket - target.m_FirstSocket < target.m_OutputCount;
+
+		if (isOutputHit == isFromOutput)
+		{
+			return hitSocket; // the pin of the same side: nothing connects there
+		}
+
+		if (state.m_DetachedLink < graph.m_Links.size())
+		{
+			const u32 pickedFrom = graph.m_Links[state.m_DetachedLink].m_ToSocket;
+
+			const std::size_t ownerCount = state.m_SocketOwnerNodes.size();
+
+			if (pickedFrom < ownerCount && state.m_SocketOwnerNodes[pickedFrom] == node)
+			{
+				return pickedFrom;
+			}
+		}
+
+		const u32 fitting = ui::BodyDropSocket(state, graph, node, sourceSocket);
+
+		return fitting != ui::INVALID_INDEX ? fitting : hitSocket;
 	}
 } // namespace
 
@@ -733,6 +771,11 @@ namespace ui
 		}
 
 		const NodeRow& reroute = graph.m_Nodes[hitNode];
+
+		if ((reroute.m_Flags & NODE_COLLAPSED) != 0)
+		{
+			return CollapsedPinTarget(state, graph, hitSocket, sourceSocket);
+		}
 
 		if ((reroute.m_Flags & NODE_REROUTE) == 0 || reroute.m_OutputCount == 0 || reroute.m_InputCount == 0)
 		{

@@ -438,7 +438,7 @@ A new form needs a case in the writer and the reader.
 | `Clamp` | `clamp` (float) with `low` 0, `high` 1 | other ranges warn and import as [0, 1] |
 | `DotProduct`, `Normalize`, `CombineXyz` | `dotproduct`, `normalize`, `combine3` | |
 | `Length` | `magnitude` (float) of a vector3 | |
-| `SeparateXyz` | `separate3` (multioutput `outx`, `outy`, `outz`) | |
+| `SeparateXyz` | `separate3` (multioutput `outx`, `outy`, `outz`) | The import also reads the colour form (`outr`, `outg`, `outb`). |
 | `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; other file names get the slots no `prismlab-slot-<n>` file names, in order of appearance (INFO line; one that finds none shares slot 3 with a warning; an image without a file name reads slot 0 with a warning); non-periodic address modes and `closest` filtering warn |
 | `CheckerTexture` | `checkerboard` (color3) | `color1` 0.8, `color2` 0.2 (`color2` is the tile at the origin), `uvtiling` = (scale, scale); other or absent colours (MaterialX: white and black) and offsets warn and are ignored; without a `texcoord` a `TextureCoordinate` node is added |
 | `Fresnel` | `prism_fresnel`: a `nodedef` plus a `nodegraph` of standard nodes written into the file | Schlick term: `f0 + (1 - f0) * (1 - clamp(dot(n, v), 0, 1))^5`, `f0 = ((ior - 1) / (ior + 1))^2` |

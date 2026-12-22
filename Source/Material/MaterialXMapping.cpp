@@ -698,6 +698,16 @@ namespace material
 				const material::Vec4 passed = source.m_Value;
 				const material::Vec4 repeated{ passed.x, passed.x, passed.x, passed.x };
 
+				// the passed value takes the place of what the linked input had stored: one value per input
+				std::erase_if
+				(
+					description.m_Values,
+					[&link](const material::DescriptionValue& value)
+					{
+						return value.m_Node == link.m_ToNode && value.m_Input == link.m_ToInput;
+					}
+				);
+
 				description.m_Values.push_back(
 				{
 					.m_Node = link.m_ToNode,

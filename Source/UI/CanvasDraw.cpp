@@ -3382,7 +3382,15 @@ namespace
 	void ComputeOverlayHits(CanvasFrame& frame)
 	{
 		const ui::CanvasOptions& options = frame.m_Options;
-		frame.m_MouseScreen = FromImVec2(frame.m_Io.MousePos);
+
+		// Without a mouse position (the window lost focus, and Dear ImGui released the buttons too) a drag ends where the
+		// cursor was last seen, not at the -FLT_MAX that stands for none.
+		if (ImGui::IsMousePosValid())
+		{
+			frame.m_State.m_LastMouseScreen = FromImVec2(frame.m_Io.MousePos);
+		}
+
+		frame.m_MouseScreen = frame.m_State.m_LastMouseScreen;
 		frame.m_Overlays = ComputeOverlayRects(frame.m_State, options);
 		const OverlayRects& overlays = frame.m_Overlays;
 		const core::Vec2 mouseScreen = frame.m_MouseScreen;
@@ -4085,6 +4093,15 @@ namespace
 		ui::CanvasState& canvasState = frame.m_State;
 		// --- drag update and release ------------------------------------------------------------------------------
 		frame.m_IsLeftButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+
+		// A press that a focus loss cuts off before any drag is no click: it must not remove a link or switch a value.
+		const bool isCutOff = !ImGui::IsMousePosValid() && !canvasState.m_WasDragged;
+
+		if (isCutOff && canvasState.m_DragType != ui::DragType::NONE)
+		{
+			ui::EndValueEdit(canvasState);
+			ui::EndDrag(canvasState);
+		}
 
 		switch (canvasState.m_DragType)
 		{

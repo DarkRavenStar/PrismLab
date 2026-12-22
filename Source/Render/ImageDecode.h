@@ -66,7 +66,7 @@ namespace render
 	inline constexpr u64 MAX_DECODED_IMAGE_PIXELS = u64{ 8192 } * 8192;
 
 	// Width and height from the header of a PNG, JPEG or Radiance .hdr file, without decoding the pixels; false when the bytes are
-	// not one of them or a side exceeds MAX_DECODED_IMAGE_SIDE.
+	// not one of them, a side is 0 or a side exceeds MAX_DECODED_IMAGE_SIDE.
 	bool ReadImageSize(const u8* data, u64 size, u32& width, u32& height);
 
 	// stb_image has no per-call allocator, only compile-time macros, so each decode below points a thread-local at `allocator` for the

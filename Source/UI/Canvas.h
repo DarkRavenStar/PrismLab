@@ -257,6 +257,7 @@ namespace ui
 		// The same point in the world: a move and a box select hold on to it while the wheel zooms the view under them.
 		Vec2 m_DragStartWorld;
 		Vec2 m_DragDelta; // world offset applied to the selection while moving
+		Vec2 m_LastMouseScreen; // the cursor of the last frame that had a mouse position
 		// Seconds the cursor of the running drag has stayed in a left or right (x), top or bottom (y) edge pan zone.
 		Vec2 m_EdgeZoneSeconds;
 		// the link a release of the running move puts the node into, drawn highlighted

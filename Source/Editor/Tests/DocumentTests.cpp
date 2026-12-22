@@ -3924,3 +3924,114 @@ TEST_CASE("MaterialXExportPassesThroughBypassedNodes")
 	CHECK(!isSecondLinked);
 	CHECK(material::EffectiveValue(imported, catalogue, addNode, 1).x == 0.75f);
 }
+
+TEST_CASE("MaterialXExportOfABypassedSourceReplacesTheStoredValueOfTheLinkedInput")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const material::NodeCatalog& catalogue = editor::MaterialCatalogue();
+	const char* const typeNames[] = { "Multiply", "Add", "OpenPbrSurface", "MaterialOutput" };
+	material::MaterialDescription description;
+
+	for (const char* typeName : typeNames)
+	{
+		const u32 type = material::FindNodeType(catalogue, typeName);
+		REQUIRE(type != material::INVALID_TYPE);
+		const f32 x = 300.0f * static_cast<f32>(description.m_Nodes.size());
+		description.m_Nodes.push_back(
+		{
+			.m_Type = type,
+			.m_Position = { x, 0.0f },
+		});
+	}
+
+	description.m_Links =
+	{
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 1,
+		},
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 2,
+			.m_ToInput = 1,
+		},
+		{
+			.m_FromNode = 2,
+			.m_FromOutput = 0,
+			.m_ToNode = 3,
+			.m_ToInput = 0,
+		},
+	};
+
+	// the linked input Add.b keeps its own stored value, which the bypassed Multiply's `a` must replace
+	description.m_Values =
+	{
+		{
+			.m_Node = 0,
+			.m_Input = 0,
+			.m_Value = { 0.75f, 0.0f, 0.0f, 0.0f },
+		},
+		{
+			.m_Node = 1,
+			.m_Input = 1,
+			.m_Value = { 0.2f, 0.0f, 0.0f, 0.0f },
+		},
+	};
+
+	std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "bypassedSource");
+	REQUIRE(document != nullptr);
+	ui::SelectionBitset selection;
+	selection.Resize(static_cast<u32>(document->View().m_Nodes.size()));
+	selection.Set(0);
+	const ui::FieldEdit bypass = FlagEdit("m_IsBypassed", offsetof(editor::NodeSettings, m_IsBypassed), false, true);
+	document->EditNodeFields(0, selection, std::span<const ui::FieldEdit>(&bypass, 1));
+	REQUIRE(document->StoredNodeSettings(0).m_IsBypassed);
+
+	const u32 add = material::FindNodeType(catalogue, "Add");
+	const auto findAdd = [add](const material::MaterialDescription& searched)
+	{
+		u32 node = 0;
+
+		while (node < searched.m_Nodes.size() && searched.m_Nodes[node].m_Type != add)
+		{
+			++node;
+		}
+
+		return node;
+	};
+
+	const auto countValues = [](const material::MaterialDescription& searched, u32 node)
+	{
+		return std::count_if
+		(
+			searched.m_Values.begin(),
+			searched.m_Values.end(),
+			[node](const material::DescriptionValue& value)
+			{
+				return value.m_Node == node && value.m_Input == 1;
+			}
+		);
+	};
+
+	material::Report report;
+	const material::MaterialDescription passed = document->DescribeWithBypass(report);
+	const u32 passedAdd = findAdd(passed);
+	REQUIRE(passedAdd < passed.m_Nodes.size());
+	CHECK(countValues(passed, passedAdd) == 1);
+	CHECK(material::EffectiveValue(passed, catalogue, passedAdd, 1).x == 0.75f);
+
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	workspace->m_Document = std::move(document);
+	std::string text;
+	REQUIRE(editor::ExportMaterialXText(*workspace, text));
+	material::MaterialDescription imported;
+	REQUIRE(material::ImportMaterialX(text, catalogue, {}, imported, report));
+	const u32 importedAdd = findAdd(imported);
+	REQUIRE(importedAdd < imported.m_Nodes.size());
+	CHECK(countValues(imported, importedAdd) == 1);
+	CHECK(material::EffectiveValue(imported, catalogue, importedAdd, 1).x == 0.75f);
+	CHECK(text.find("value=\"0.2\"") == std::string::npos);
+}

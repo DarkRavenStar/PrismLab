@@ -82,6 +82,12 @@ namespace render
 			return false;
 		}
 
+		// stb_image takes a side of 0 (and a negative one) from a damaged .hdr header.
+		if (w <= 0 || h <= 0)
+		{
+			return false;
+		}
+
 		width = static_cast<u32>(w);
 		height = static_cast<u32>(h);
 

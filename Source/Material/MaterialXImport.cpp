@@ -417,6 +417,9 @@ namespace
 		return NONE;
 	}
 
+	// The outputs of ND_separate3_color3, in order. The mapping holds the names of ND_separate3_vector3, which the export writes.
+	constexpr std::string_view COLOR_CHANNEL_OUTPUTS[] = { "outr", "outg", "outb" };
+
 	// Output position of a multioutput node by its MaterialX output name: 0 when the name is absent (the first output),
 	// NONE when the node has no output of that name.
 	u32 OutputIndexByName(const material::mtlx::NodeTypeMapping& mapping, std::string_view name)
@@ -428,7 +431,11 @@ namespace
 
 		for (u32 index = 0; index < mapping.m_Catalogue->m_OutputCount[mapping.m_NodeType]; ++index)
 		{
-			if (name == mapping.OutputName(index))
+			const bool isColorChannel = index < std::size(COLOR_CHANNEL_OUTPUTS) && name == COLOR_CHANNEL_OUTPUTS[index];
+
+			const bool isNamedOutput = name == mapping.OutputName(index);
+
+			if (isNamedOutput || isColorChannel)
 			{
 				return index;
 			}

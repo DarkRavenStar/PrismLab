@@ -490,6 +490,22 @@ TEST_CASE("EnvironmentTexelsAreMadeFiniteAndNonNegative")
 	CHECK(render::SanitizeEnvironmentTexel(12.5f) == 12.5f);
 }
 
+// A damaged header may state a side of 0. Taken for a picture, it made the conversion to a cube divide by zero.
+TEST_CASE("AnHDRFileWithoutPixelsIsRefused")
+{
+	for (const char* const size : { "-Y 3 +X 0", "-Y 0 +X 3", "-Y 0 +X 0" })
+	{
+		CAPTURE(size);
+		const std::string text = std::string("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n") + size + "\n" + std::string(64, '\1');
+		const u8* const bytes = reinterpret_cast<const u8*>(text.data());
+		u32 width = 0;
+		u32 height = 0;
+		std::vector<f32> rgb;
+		CHECK_FALSE(render::ReadImageSize(bytes, text.size(), width, height));
+		CHECK_FALSE(render::DecodeHDRImage(bytes, text.size(), width, height, rgb, core::HeapAllocator()));
+	}
+}
+
 TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")
 {
 	r::EnvironmentCube cube;
