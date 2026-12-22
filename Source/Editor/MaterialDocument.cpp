@@ -577,7 +577,8 @@ namespace editor
 		}
 	}
 
-	// The instruction that holds each node's result: its first output (slot 0), else its last instruction.
+	// The instruction that holds each node's result: the last one of its first output (slot 0), which a node such as
+	// ImageTexture reaches through helper instructions; else its last instruction.
 	static void FindResultInstructions(
 		const material::IR& ir,
 		u32 slotCount,
@@ -592,13 +593,20 @@ namespace editor
 		{
 			const material::SourceRef& source = ir.m_Source[i];
 
-			if (source.m_Node.m_Generation == 0 || source.m_Node.m_Index >= slotCount || preferred[source.m_Node.m_Index])
+			if (source.m_Node.m_Generation == 0 || source.m_Node.m_Index >= slotCount)
+			{
+				continue;
+			}
+
+			const bool isFirstOutput = source.m_IsOutput == 1 && source.m_Slot == 0;
+
+			if (preferred[source.m_Node.m_Index] && !isFirstOutput)
 			{
 				continue;
 			}
 
 			resultInstruction[source.m_Node.m_Index] = i;
-			preferred[source.m_Node.m_Index] = (source.m_IsOutput == 1 && source.m_Slot == 0) ? 1 : 0;
+			preferred[source.m_Node.m_Index] = isFirstOutput ? 1 : 0;
 		}
 	}
 
@@ -722,6 +730,17 @@ namespace editor
 		ComputeInstructionKeys(ir, m_InstructionHashes);
 		const u32 slotCount = m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
 		FindResultInstructions(ir, slotCount, m_ResultInstruction, m_IsResultPreferred);
+
+		// A bypassed node that passes a value through computes nothing of its own: what carries its name is the values of
+		// its inputs, so it has no thumbnail.
+		for (u32 slot = 0; slot < slotCount && slot < m_IsBypassed.size(); ++slot)
+		{
+			if (m_IsBypassed[slot] != 0 && m_IsResultPreferred[slot] == 0)
+			{
+				m_ResultInstruction[slot] = material::INVALID_VALUE;
+			}
+		}
+
 		FindMissingThumbnailNodes(ir, slotCount);
 		RenderMissingThumbnails(ir);
 		AssignNodeThumbnails(ir, slotCount);
@@ -896,6 +915,31 @@ namespace editor
 		result.m_Emission[2] = surface.m_EmissionColor.z;
 	}
 
+	// A graph with more values than the renderer's parameter block holds has them written into the shader text, so
+	// there every value edit recompiles it. Lowers m_IR again; the diagnostics repeat the recorded ones.
+	void MaterialDocument::BakeValuesThatDoNotFit(core::Allocator allocator)
+	{
+		if (material::ParameterRowCount(m_Result.m_ParameterPlaces) <= material::MAX_PARAMETER_ROWS)
+		{
+			return;
+		}
+
+		m_Diagnostics.clear();
+		material::Lower
+		(
+			m_Tables.m_Graph,
+			GetMaterialNodeLibrary().m_Catalogue,
+			m_Defaults,
+			{ .m_BakeDefaults = true, .m_IsBypassed = m_IsBypassed },
+			m_IR,
+			m_Diagnostics,
+			allocator
+		);
+
+		material::Optimize(m_IR, m_OptimizeSpare, allocator);
+		material::PlaceParameters(m_IR, m_Result.m_ParameterPlaces);
+	}
+
 	void MaterialDocument::Update()
 	{
 		if (m_CompiledRevision == Revision())
@@ -969,6 +1013,8 @@ namespace editor
 			material::Optimize(ir, m_OptimizeSpare, scratch.m_Allocator);
 			// the places are computed once: the text reads them, and the renderer packs the parameters with them
 			material::PlaceParameters(ir, m_Result.m_ParameterPlaces);
+			BakeValuesThatDoNotFit(scratch.m_Allocator);
+
 			const material::HLSLOptions options;
 			material::EmitHLSL(ir, options, m_Result.m_ParameterPlaces, m_HlslScratch);
 			// value edits change m_Parameters only: the renderer keeps its pipeline
@@ -1109,6 +1155,36 @@ namespace editor
 		}
 
 		return material::DescribeGraph(m_Tables.m_Graph, MaterialCatalogue(), BuildDefaults(), positions);
+	}
+
+	material::MaterialDescription MaterialDocument::DescribeWithBypass(material::Report& report) const
+	{
+		const material::NodeCatalog& catalogue = MaterialCatalogue();
+		material::MaterialDescription description = Describe();
+		// Describe() lists the nodes in graph::ListNodes order and skips the ones the catalogue does not know
+		std::vector<graph::NodeHandle> graphNodes;
+		graph::ListNodes(m_Tables.m_Graph, graphNodes);
+		std::vector<u8> isBypassed;
+		const u32 typeCount = catalogue.Count();
+
+		for (graph::NodeHandle handle : graphNodes)
+		{
+			graph::NodeRecord record;
+			const graph::Error findError = graph::FindNodeRecord(m_Tables.m_Graph, handle, &record);
+
+			if (findError != graph::Error::NONE || record.m_Type >= typeCount)
+			{
+				continue;
+			}
+
+			const bool isNodeBypassed = handle.m_Index < m_Tables.m_Sidecar.m_Nodes.size() &&
+				(m_Tables.m_Sidecar.m_Nodes[handle.m_Index].m_Flags & ui::NODE_BYPASSED) != 0;
+			isBypassed.push_back(isNodeBypassed ? 1u : 0u);
+		}
+
+		material::ApplyBypass(description, catalogue, isBypassed, report);
+
+		return description;
 	}
 
 	std::unique_ptr<MaterialDocument> MakeMaterialDocument(

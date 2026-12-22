@@ -945,6 +945,33 @@ TEST_CASE("ImportReportsUnsupportedNodes")
 	));
 }
 
+TEST_CASE("ImportKeepsNodePositionsFinite")
+{
+	const char* text = "<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\" "
+					   "xpos=\"2e36\" ypos=\"0\" /></materialx>";
+	material::MaterialDescription description;
+	material::Report report;
+	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+	REQUIRE(!description.m_Nodes.empty());
+
+	for (const material::DescriptionNode& node : description.m_Nodes)
+	{
+		CHECK(std::isfinite(node.m_Position.x));
+		CHECK(std::isfinite(node.m_Position.y));
+	}
+}
+
+TEST_CASE("ImportWarnsAboutAConstantOnAGeometryInput")
+{
+	const char* text = "<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+					   "<input name=\"geometry_normal\" type=\"vector3\" value=\"0, 1, 0\" />"
+					   "</open_pbr_surface></materialx>";
+	material::MaterialDescription description;
+	material::Report report;
+	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+	CHECK(HasMessage(report, material::Severity::WARNING, "reads the mesh attribute"));
+}
+
 TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 {
 	material::MaterialDescription d;
@@ -1627,6 +1654,25 @@ TEST_CASE("ImportTurnsTheViewDirectionAndNamesUnsupportedSpaces")
 		material::Report report;
 		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, d, report));
 		CHECK(HasMessage(report, material::Severity::WARNING, "normal 'toDot': no space input"));
+	}
+}
+
+TEST_CASE("ImportDecodesColorsWrittenInSRGB")
+{
+	// on the input, and inherited from the document
+	const std::string onInput = FileWithBaseColorConnection("value=\"0.5, 0.5, 0.5\" colorspace=\"srgb_texture\"", "");
+	std::string onDocument = FileWithBaseColorConnection("value=\"0.5, 0.5, 0.5\"", "");
+	onDocument.insert(onDocument.find('>'), " colorspace=\"srgb_texture\"");
+
+	for (const std::string& text : { onInput, onDocument })
+	{
+		material::MaterialDescription description;
+		material::Report report;
+		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+		const u32 surface = FindNode(description, "OpenPbrSurface");
+		REQUIRE(surface != 0xffffffffu);
+		const material::Vec4 color = material::EffectiveValue(description, Catalog(), surface, 0);
+		CHECK(color.x == doctest::Approx(0.2140f).epsilon(0.001));
 	}
 }
 

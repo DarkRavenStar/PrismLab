@@ -223,6 +223,52 @@ namespace
 		sidecar.m_Frames = std::move(keptFrames);
 		sidecar.m_FrameTitles = std::move(keptFrameTitles);
 	}
+
+	// A .undo file holds these changes as bytes, so a damaged one could write anywhere in a row. A change writes values
+	// only: it must leave the pointers, the type ids and the counts that index other tables as they are.
+	bool HasSameDeclaration(const ui::NodeRow& patched, const ui::NodeRow& row)
+	{
+		return patched.m_Title == row.m_Title && patched.m_Category == row.m_Category &&
+			patched.m_FirstSocket == row.m_FirstSocket && patched.m_OutputCount == row.m_OutputCount &&
+			patched.m_InputCount == row.m_InputCount && patched.m_Badge == row.m_Badge &&
+			patched.m_PreviewPixels == row.m_PreviewPixels && patched.m_PreviewResolution == row.m_PreviewResolution &&
+			patched.m_Key == row.m_Key;
+	}
+
+	bool HasSameDeclaration(const ui::SocketRow& patched, const ui::SocketRow& row)
+	{
+		return patched.m_Name == row.m_Name && patched.m_Type == row.m_Type && patched.m_Shape == row.m_Shape &&
+			patched.m_HasValue == row.m_HasValue && patched.m_TypeId == row.m_TypeId &&
+			patched.m_ComponentCount == row.m_ComponentCount;
+	}
+
+	template <typename Rows>
+	undo::UndoError ApplyValueBytes(
+		Rows& rows,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		undo::ApplyDirection direction
+	)
+	{
+		if (change.m_TargetIndex >= rows.size())
+		{
+			return undo::UndoError::APPLY_FAILED;
+		}
+
+		auto patched = rows[change.m_TargetIndex];
+		const undo::UndoError error = undo::ApplyRowChange(patched, history, change, direction);
+
+		const bool isSameDeclaration = HasSameDeclaration(patched, rows[change.m_TargetIndex]);
+
+		if (error != undo::UndoError::NONE || !isSameDeclaration)
+		{
+			return undo::UndoError::APPLY_FAILED;
+		}
+
+		rows[change.m_TargetIndex] = patched;
+
+		return undo::UndoError::NONE;
+	}
 } // namespace
 
 namespace editor
@@ -642,14 +688,8 @@ namespace editor
 
 		switch (static_cast<GraphDocumentOp>(change.m_Op))
 		{
-			case GraphDocumentOp::NODE_ROW:
-				return change.m_TargetIndex < sidecar.m_Nodes.size()
-					? undo::ApplyRowChange(sidecar.m_Nodes[change.m_TargetIndex], history, change, direction)
-					: undo::UndoError::APPLY_FAILED;
-			case GraphDocumentOp::SOCKET_ROW:
-				return change.m_TargetIndex < sidecar.m_Sockets.size()
-					? undo::ApplyRowChange(sidecar.m_Sockets[change.m_TargetIndex], history, change, direction)
-					: undo::UndoError::APPLY_FAILED;
+			case GraphDocumentOp::NODE_ROW: return ApplyValueBytes(sidecar.m_Nodes, history, change, direction);
+			case GraphDocumentOp::SOCKET_ROW: return ApplyValueBytes(sidecar.m_Sockets, history, change, direction);
 			case GraphDocumentOp::NODE_SETTINGS:
 			{
 				// The settings are a reflected view of the node row: read it, patch the field, write it back.

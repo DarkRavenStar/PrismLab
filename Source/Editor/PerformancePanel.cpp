@@ -309,6 +309,9 @@ namespace editor
 	{
 		if (!panel.m_IsHUDVisible)
 		{
+			// hidden once: showing it again is the user's own choice, and it is saved
+			panel.m_IsHUDShownByFlagOnly = false;
+
 			return;
 		}
 

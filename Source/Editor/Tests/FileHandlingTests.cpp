@@ -1029,6 +1029,15 @@ TEST_CASE("TheAutosaveIntervalGoesThroughTheSettingsFile")
 	CHECK(older.m_AutosaveIntervalSeconds == editor::DEFAULT_AUTOSAVE_INTERVAL_SECONDS);
 }
 
+TEST_CASE("ThePerfHUDFlagIsNotSavedToTheSettings")
+{
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	workspace->m_PerformancePanel.m_IsHUDVisible = true; // as --perf-hud leaves it
+	editor::ApplyUserSettings(editor::UserSettings{}, *workspace);
+	CHECK(workspace->m_PerformancePanel.m_IsHUDVisible);
+	CHECK(!editor::ReadUserSettings(*workspace).m_ShowPerformanceHUD);
+}
+
 TEST_CASE("TheTooltipSwitchGoesThroughTheSettingsFile")
 {
 	const std::unique_ptr<editor::Workspace> written = std::make_unique<editor::Workspace>();

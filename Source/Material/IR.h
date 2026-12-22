@@ -155,6 +155,8 @@ namespace material
 	// ---- the material constant block: what the generated HLSL reads as float4 g_MaterialParams[rows]. Parameter values stay
 	// one Vec4 per slot on the CPU; in the block each slot takes only the components its type has.
 	inline constexpr u32 PARAMETER_ROW_FLOATS = 4; // one 16-byte constant-buffer row
+	// the rows of the renderer's uniform block (4096 bytes, render::vulkan::UNIFORM_SECTION_BYTES and SDL GPU's)
+	inline constexpr u32 MAX_PARAMETER_ROWS = 256;
 
 	struct ParameterPlace
 	{

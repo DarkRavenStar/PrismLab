@@ -197,6 +197,23 @@ TEST_CASE("AFailedMaterialCompileKeepsWhatIsInUse")
 	CHECK(compile.m_Error.empty());
 }
 
+TEST_CASE("AValueEditWhileAnotherTextCompilesLeavesTheBlockInUseAlone")
+{
+	CachedShaders shaders;
+	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
+	REQUIRE((shaders.Add("second", 0) && shaders.Add("second", 1)));
+	render::MaterialCompile compile;
+	Submit(compile, shaders, "first", FIRST_VALUE);
+	REQUIRE(PollAndBuild(compile, true));
+
+	// Another text: its slot 0 is not the slot 0 of the shaders in use, which stay until the poll.
+	Submit(compile, shaders, "second", FIRST_VALUE);
+	render::SetMaterialCompileParameter(compile, 0, material::Vec4{ .x = SECOND_VALUE });
+	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
+	REQUIRE(PollAndBuild(compile, true));
+	CHECK(compile.m_Parameters[0] == SECOND_VALUE);
+}
+
 TEST_CASE("AFailureBeforeTheSubmitEndsTheOlderOne")
 {
 	CachedShaders shaders;

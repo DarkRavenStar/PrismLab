@@ -506,10 +506,16 @@ namespace render
 		}
 		else
 		{
-			// Values only: no recompile. The block of the pipelines in use and the pending one are both kept current,
-			// each at its own places.
+			// Values only: no recompile. The pending block is kept current, and so is the one in use once no newer submit
+			// waits.
 			MaterialCompile& compile = program.m_Compile;
-			WriteSlots(compile.m_Parameters, compile.m_ParameterPlaces, params);
+
+			// while a newer submit waits, the list follows its layout, not the one of the pipelines in use
+			if (!compile.m_HasPendingParameters)
+			{
+				WriteSlots(compile.m_Parameters, compile.m_ParameterPlaces, params);
+			}
+
 			WriteSlots(compile.m_PendingParameters, compile.m_PendingParameterPlaces, params);
 		}
 

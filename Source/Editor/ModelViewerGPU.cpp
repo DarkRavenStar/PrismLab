@@ -217,6 +217,13 @@ namespace
 
 		if (load.m_Path != panel.m_Request.m_ModelPath)
 		{
+			// The dropped model must be due again when it is chosen again: the other choice can be one the Outliner gate holds,
+			// which leaves this path recorded as loaded.
+			if (gpu.m_LoadedModelPath == load.m_Path)
+			{
+				gpu.m_LoadedModelPath = NO_MODEL_PATH;
+			}
+
 			editor::TakeModelLoadResult(load); // another model was chosen meanwhile
 
 			return;

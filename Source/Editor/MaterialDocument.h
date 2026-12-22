@@ -94,6 +94,10 @@ namespace editor
 		// MaterialX interchange (Source/Material/MaterialX.h): the document as nodes, links and values; positions are canvas units.
 		material::MaterialDescription Describe() const;
 
+		// Describe() as the preview shows it: bypassed nodes are passed through (material::ApplyBypass). For files that
+		// have no bypass flag of their own; warnings go to `report`.
+		material::MaterialDescription DescribeWithBypass(material::Report& report) const;
+
 		// Number of thumbnails evaluated by the last Update (tests: unchanged nodes are not evaluated again).
 		u32 LastThumbnailEvaluations() const
 		{
@@ -141,6 +145,8 @@ namespace editor
 		void FillDefaults(material::SocketDefaults& defaults, std::vector<graph::NodeHandle>& nodes) const;
 
 		u32 FindInput(u32 node, const char* input) const;
+
+		void BakeValuesThatDoNotFit(core::Allocator allocator);
 
 		void BuildThumbnails(const material::IR& ir);
 

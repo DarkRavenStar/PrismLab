@@ -118,7 +118,9 @@ namespace editor
 			.m_ShowOverlays = workspace.m_CanvasOptions.m_ShowOverlays,
 			.m_ShowTooltips = workspace.m_ShowTooltips,
 			.m_IsIdlePowerSaveEnabled = workspace.m_IsIdlePowerSaveEnabled,
-			.m_ShowPerformanceHUD = workspace.m_PerformancePanel.m_IsHUDVisible,
+			.m_ShowPerformanceHUD =
+				workspace.m_PerformancePanel.m_IsHUDVisible &&
+			!workspace.m_PerformancePanel.m_IsHUDShownByFlagOnly,
 			.m_UIScale = workspace.m_UIScaleSetting,
 			.m_RecentFiles = workspace.m_RecentFiles,
 			.m_AutosaveIntervalSeconds = workspace.m_AutosaveIntervalSeconds,
@@ -133,6 +135,8 @@ namespace editor
 		workspace.m_ShowTooltips = settings.m_ShowTooltips;
 		workspace.m_IsIdlePowerSaveEnabled = settings.m_IsIdlePowerSaveEnabled;
 		// --perf-hud shows it for the run whatever the file says
+		workspace.m_PerformancePanel.m_IsHUDShownByFlagOnly =
+			workspace.m_PerformancePanel.m_IsHUDVisible && !settings.m_ShowPerformanceHUD;
 		workspace.m_PerformancePanel.m_IsHUDVisible =
 			workspace.m_PerformancePanel.m_IsHUDVisible || settings.m_ShowPerformanceHUD;
 		workspace.m_UIScaleSetting = IsValidUIScale(settings.m_UIScale) ? settings.m_UIScale : 0.0f;

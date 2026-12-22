@@ -35,6 +35,141 @@ namespace
 
 	constexpr int MAX_FLOAT_DIGITS = 9;
 
+	// What one output of a bypassed node stands for: an output further up, a constant, or a geometry attribute.
+	struct BypassSource
+	{
+		enum class Type : u8
+		{
+			OUTPUT,
+			CONSTANT,
+			ATTRIBUTE,
+		};
+
+		Type m_Type = Type::OUTPUT;
+		u32 m_Node = 0; // OUTPUT: the node and output the consumer links to
+		u32 m_Output = 0;
+		material::Vec4 m_Value{}; // CONSTANT
+		bool m_IsScalar = false; // CONSTANT: only x counts and a wider consumer repeats it
+		material::Attribute m_Attribute{}; // ATTRIBUTE
+	};
+
+	// The link into input `input` of node `node`, null when it has none.
+	const material::DescriptionLink* FindInputLink(std::span<const material::DescriptionLink> links, u32 node, u32 input)
+	{
+		for (const material::DescriptionLink& link : links)
+		{
+			if (link.m_ToNode == node && link.m_ToInput == input)
+			{
+				return &link;
+			}
+		}
+
+		return nullptr;
+	}
+
+	// The link into the first linked input of `node` that has the type `valueType`. Without one: null, and
+	// `unlinkedInput` is the first input of that type that has a value (INVALID_TYPE when there is none).
+	const material::DescriptionLink* FindPassedLink(
+		std::span<const material::DescriptionLink> links,
+		const material::NodeCatalog& catalogue,
+		u32 nodeType,
+		u32 node,
+		material::ValueType valueType,
+		u32& unlinkedInput
+	)
+	{
+		unlinkedInput = material::INVALID_TYPE;
+
+		for (u32 input = 0; input < catalogue.m_InputCount[nodeType]; ++input)
+		{
+			const u32 inputRow = catalogue.m_InputBegin[nodeType] + input;
+
+			if (material::ValueTypeOf(catalogue.m_Sockets.m_Type[inputRow]) != valueType)
+			{
+				continue;
+			}
+
+			const material::DescriptionLink* linked = FindInputLink(links, node, input);
+
+			if (linked != nullptr)
+			{
+				return linked;
+			}
+
+			const bool hasValue = catalogue.m_Sockets.m_DefaultType[inputRow] != material::DefaultType::LINK_REQUIRED;
+
+			if (hasValue && unlinkedInput == material::INVALID_TYPE)
+			{
+				unlinkedInput = input;
+			}
+		}
+
+		return nullptr;
+	}
+
+	// The same choice as Compiler.cpp FindBypassValue, followed up through every bypassed node: the first linked input of the
+	// output's value type, else the first unlinked one that has a value, else the node evaluates normally.
+	BypassSource FindBypassSource(
+		const material::MaterialDescription& description,
+		std::span<const material::DescriptionLink> links,
+		const material::NodeCatalog& catalogue,
+		std::span<const u8> isBypassedByNode,
+		u32 node,
+		u32 output
+	)
+	{
+		BypassSource source{ .m_Node = node, .m_Output = output };
+
+		// a description from a graph has no cycles; the bound keeps a hand-built one from looping
+		for (size_t step = 0; step < description.m_Nodes.size(); ++step)
+		{
+			const bool isBypassed = source.m_Node < isBypassedByNode.size() && isBypassedByNode[source.m_Node] != 0;
+
+			if (!isBypassed)
+			{
+				return source;
+			}
+
+			const u32 nodeType = description.m_Nodes[source.m_Node].m_Type;
+			const u32 outputRow = catalogue.m_OutputBegin[nodeType] + source.m_Output;
+			const material::ValueType valueType = material::ValueTypeOf(catalogue.m_Sockets.m_Type[outputRow]);
+			u32 unlinkedInput = material::INVALID_TYPE;
+			const material::DescriptionLink* linked =
+				FindPassedLink(links, catalogue, nodeType, source.m_Node, valueType, unlinkedInput);
+
+			if (linked != nullptr)
+			{
+				source.m_Node = linked->m_FromNode;
+				source.m_Output = linked->m_FromOutput;
+
+				continue;
+			}
+
+			if (unlinkedInput == material::INVALID_TYPE)
+			{
+				return source;
+			}
+
+			const u32 inputRow = catalogue.m_InputBegin[nodeType] + unlinkedInput;
+
+			if (catalogue.m_Sockets.m_DefaultType[inputRow] == material::DefaultType::ATTRIBUTE)
+			{
+				source.m_Type = BypassSource::Type::ATTRIBUTE;
+				source.m_Attribute = catalogue.m_Sockets.m_Attribute[inputRow];
+
+				return source;
+			}
+
+			source.m_Type = BypassSource::Type::CONSTANT;
+			source.m_Value = material::EffectiveValue(description, catalogue, source.m_Node, unlinkedInput);
+			source.m_IsScalar = catalogue.m_Sockets.m_Type[inputRow] == material::SocketType::FLOAT;
+
+			return source;
+		}
+
+		return source;
+	}
+
 } // namespace
 
 namespace
@@ -520,6 +655,70 @@ namespace
 
 namespace material
 {
+
+	void ApplyBypass(
+		material::MaterialDescription& description,
+		const material::NodeCatalog& catalogue,
+		std::span<const u8> isBypassedByNode,
+		material::Report& report
+	)
+	{
+		const std::vector<material::DescriptionLink> links = std::move(description.m_Links);
+		description.m_Links.clear();
+
+		for (const material::DescriptionLink& link : links)
+		{
+			const BypassSource source =
+				FindBypassSource(description, links, catalogue, isBypassedByNode, link.m_FromNode, link.m_FromOutput);
+
+			if (source.m_Type == BypassSource::Type::OUTPUT)
+			{
+				description.m_Links.push_back(
+				{
+					.m_FromNode = source.m_Node,
+					.m_FromOutput = source.m_Output,
+					.m_ToNode = link.m_ToNode,
+					.m_ToInput = link.m_ToInput,
+				});
+
+				continue;
+			}
+
+			const u32 consumerType = description.m_Nodes[link.m_ToNode].m_Type;
+			const u32 consumerRow = catalogue.m_InputBegin[consumerType] + link.m_ToInput;
+			const material::DefaultType consumerDefault = catalogue.m_Sockets.m_DefaultType[consumerRow];
+
+			if (source.m_Type == BypassSource::Type::CONSTANT && consumerDefault == material::DefaultType::VALUE)
+			{
+				const material::Vec4 passed = source.m_Value;
+				const material::Vec4 repeated{ passed.x, passed.x, passed.x, passed.x };
+
+				description.m_Values.push_back(
+				{
+					.m_Node = link.m_ToNode,
+					.m_Input = link.m_ToInput,
+					.m_Value = source.m_IsScalar ? repeated : passed,
+				});
+
+				continue;
+			}
+
+			// an unlinked input reads its own geometry default, so the same attribute needs no link
+			const bool isSameAttribute = source.m_Type == BypassSource::Type::ATTRIBUTE &&
+				consumerDefault == material::DefaultType::ATTRIBUTE &&
+				catalogue.m_Sockets.m_Attribute[consumerRow] == source.m_Attribute;
+
+			if (!isSameAttribute)
+			{
+				report.Add
+				(
+					material::Severity::WARNING,
+					"bypass: " + catalogue.m_Name[consumerType] + "." + catalogue.m_Sockets.m_Name[consumerRow] +
+						" cannot take the value passed through a bypassed node; it is left unlinked"
+				);
+			}
+		}
+	}
 
 	bool AreEquivalent(
 		const material::MaterialDescription& first,

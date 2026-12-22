@@ -140,7 +140,8 @@ namespace editor
 		}
 
 		material::Report report;
-		const bool isExported = material::ExportMaterialX(document->Describe(), MaterialCatalogue(), text, report);
+		const material::MaterialDescription description = document->DescribeWithBypass(report);
+		const bool isExported = material::ExportMaterialX(description, MaterialCatalogue(), text, report);
 
 		LogReport(workspace, "export", report);
 

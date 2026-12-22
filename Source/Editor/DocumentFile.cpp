@@ -111,7 +111,15 @@ namespace
 		std::string* error
 	)
 	{
-		const std::string text = editor::WriteDocumentText(registry, editor::DescribeDocumentFile(document));
+		const editor::DocumentFile file = editor::DescribeDocumentFile(document);
+
+		// a file that Open would refuse is not written: it would replace one that opens
+		if (!editor::ValidateDocumentFile(file, error))
+		{
+			return false;
+		}
+
+		const std::string text = editor::WriteDocumentText(registry, file);
 
 		if (text.empty())
 		{

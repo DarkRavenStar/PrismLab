@@ -79,7 +79,7 @@ If Gradle needs a plugin that is not in the cache, the build fails.
   Commands and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md), frame times in [PERFORMANCE.md](../PERFORMANCE.md#frame-time).
 
 `Tools/Android.py` starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.
-The emulator results above are from API 36 x86_64 images, although the baseline is API 29: no API 29 image has been run.
+The emulator results above are from API 36 x86_64 images, although the baseline is API 29. The API 29 x86_64 image runs the editor on the host GPU (`--gpu host`: three frames on native Vulkan, 2026-12-22); with the software GPU (`swiftshader_indirect`) it freezes the emulator on the first Vulkan frame, so `Tools/Android.py run` and `render` use the host GPU on an API 29 image unless `--gpu` is given. The API 36 image works with both.
 
 ## 16 KB pages
 

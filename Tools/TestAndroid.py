@@ -44,6 +44,32 @@ class AndroidRenderTests(unittest.TestCase):
         self.assertEqual(android.render_timeout_seconds("swiftshader_indirect"), 300)
         self.assertEqual(android.render_timeout_seconds("SWIFTSHADER"), 300)
 
+    def test_gpu_mode_is_host_on_an_api_29_image_unless_given(self):
+        mode, reason = android.choose_gpu_mode(None, 29)
+        self.assertEqual(mode, "host")
+        self.assertIn("API 29", reason)
+        self.assertEqual(android.choose_gpu_mode(None, 36), ("swiftshader_indirect", ""))
+        self.assertEqual(android.choose_gpu_mode(None, 0), ("swiftshader_indirect", ""))  # an unknown level keeps the software GPU
+        self.assertEqual(android.choose_gpu_mode("swiftshader_indirect", 29), ("swiftshader_indirect", ""))
+        self.assertEqual(android.choose_gpu_mode("host", 36), ("host", ""))
+
+    def test_image_api_level_is_read_from_the_avd_config(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            avd_home = Path(temporary_directory)
+            for name, sysdir in (
+                ("old", "system-images\\android-29\\google_apis\\x86_64\\"),
+                ("new", "system-images/android-36/default/x86_64/"),
+            ):
+                (avd_home / f"{name}.avd").mkdir()
+                (avd_home / f"{name}.avd" / "config.ini").write_text(f"image.sysdir.1={sysdir}\n", encoding="utf-8")
+            (avd_home / "empty.avd").mkdir()
+            (avd_home / "empty.avd" / "config.ini").write_text("hw.gpu.mode=auto\n", encoding="utf-8")
+            found = {"avd_home": avd_home}
+            self.assertEqual(android.image_api_level(found, "old"), 29)
+            self.assertEqual(android.image_api_level(found, "new"), 36)
+            self.assertEqual(android.image_api_level(found, "empty"), 0)
+            self.assertEqual(android.image_api_level(found, "missing"), 0)
+
     def test_failed_stdout_cleanup_prevents_launch(self):
         with mock.patch.object(android, "adb", side_effect=[(0, ""), (1, "permission denied")]) as adb:
             exit_code, output = android.render_app_run({}, "emulator-5554", "caps", "--caps")

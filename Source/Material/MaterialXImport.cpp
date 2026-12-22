@@ -437,6 +437,64 @@ namespace
 		return NONE;
 	}
 
+	// the sRGB transfer function (IEC 61966-2-1)
+	f32 DecodeSRGB(f32 encoded)
+	{
+		return encoded <= 0.04045f ? encoded / 12.92f : std::pow((encoded + 0.055f) / 1.055f, 2.4f);
+	}
+
+	// The `colorspace` of an element or of the nearest parent that names one; empty = none does.
+	std::string_view ColorSpaceOf(const Importer& importer, const material::mtlx::Element& element)
+	{
+		const material::mtlx::Element* current = &element;
+		std::string_view space = material::mtlx::AttributeOr(*current, "colorspace");
+		bool isNamed = !space.empty();
+
+		while (!isNamed && current->m_Parent != material::mtlx::NO_ELEMENT)
+		{
+			current = &ElementOf(importer, current->m_Parent);
+			space = material::mtlx::AttributeOr(*current, "colorspace");
+			isNamed = !space.empty();
+		}
+
+		return space;
+	}
+
+	// Values here are linear Rec.709: sRGB-encoded colours are decoded, any other space is read as written and said.
+	void DecodeColor(
+		Importer& importer,
+		const Node& consumer,
+		std::string_view inputName,
+		const material::mtlx::Element& input,
+		material::Vec4& value
+	)
+	{
+		const std::string_view space = ColorSpaceOf(importer, input);
+		const bool isLinear = space.empty() || space == "none" || space == "lin_rec709" || space == "lin_rec709_scene";
+
+		if (isLinear)
+		{
+			return;
+		}
+
+		if (space == "srgb_texture" || space == "srgb_rec709_scene")
+		{
+			value.x = DecodeSRGB(value.x);
+			value.y = DecodeSRGB(value.y);
+			value.z = DecodeSRGB(value.z);
+
+			return;
+		}
+
+		Warn
+		(
+			importer,
+			Label(importer, consumer) + ": input '" + std::string(inputName) + "' is in color space '" +
+				std::string(space) +
+				"', which is read as linear Rec.709"
+		);
+	}
+
 	Source ReadValue(Importer& importer, const Node& consumer, std::string_view inputName, const material::mtlx::Element& input)
 	{
 		Source source;
@@ -458,6 +516,11 @@ namespace
 			);
 
 			return source;
+		}
+
+		if (type == "color3" || type == "color4")
+		{
+			DecodeColor(importer, consumer, inputName, input, value);
 		}
 
 		source.m_Type = Source::Type::VALUE;
@@ -734,6 +797,17 @@ namespace
 				.m_Input = input,
 				.m_Value = value,
 			});
+
+			// such an input has no value of its own here: unlinked, it reads the mesh
+			if (catalogue.m_Sockets.m_DefaultType[socket] == material::DefaultType::ATTRIBUTE)
+			{
+				Warn
+				(
+					importer,
+					consumerLabel + ": a constant on input '" + catalogue.m_Sockets.m_Name[socket] +
+						"' is not supported, it reads the mesh attribute"
+				);
+			}
 
 			return;
 		}
@@ -2236,13 +2310,17 @@ namespace
 				hasPosition = ParseFloat(material::mtlx::AttributeOr(element, "ypos"), y);
 			}
 
-			node.m_Description = AddDescriptionNode
-			(
-				importer,
-				node.m_Type,
-				{ x * material::mtlx::POSITION_UNIT, y * material::mtlx::POSITION_UNIT },
-				hasPosition
-			);
+			material::Vec2 position{ x * material::mtlx::POSITION_UNIT, y * material::mtlx::POSITION_UNIT };
+			const bool isPositionFinite = std::isfinite(position.x) && std::isfinite(position.y);
+
+			// a huge xpos or ypos overflows here: the node is placed like one without a position
+			if (!hasPosition || !isPositionFinite)
+			{
+				position = {};
+				hasPosition = false;
+			}
+
+			node.m_Description = AddDescriptionNode(importer, node.m_Type, position, hasPosition);
 
 			if (node.m_Category == material::mtlx::VIEW_DIRECTION_CATEGORY)
 			{

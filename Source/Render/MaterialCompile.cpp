@@ -262,7 +262,10 @@ namespace render
 
 	void SetMaterialCompileParameter(MaterialCompile& compile, u32 slot, const material::Vec4& value)
 	{
-		if (slot < compile.m_ParameterPlaces.size())
+		// While a newer submit waits, `slot` counts in its layout: in the block in use it can be another value.
+		const bool isSlotInUse = slot < compile.m_ParameterPlaces.size();
+
+		if (!compile.m_HasPendingParameters && isSlotInUse)
 		{
 			material::WriteParameter(compile.m_Parameters, compile.m_ParameterPlaces[slot], value);
 		}

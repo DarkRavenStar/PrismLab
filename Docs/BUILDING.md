@@ -485,7 +485,7 @@ An environment variable you set yourself always wins over the file.
 | `--avd NAME` | the emulator image (default: among those in `ANDROID_AVD_HOME` that run the ABI, the one with the fewest other ABIs) |
 | `--args "..."` | `run`, `show`: the editor's command line |
 | `--touch` | `run`: inject a pinch and a two-finger drag and check the app log |
-| `--gpu swiftshader_indirect\|host` | `run`, `render`: the emulator's GPU mode (default `swiftshader_indirect`; `show` defaults to `host`) |
+| `--gpu swiftshader_indirect\|host` | `run`, `render`: the emulator's GPU mode (default `swiftshader_indirect`, but `host` on an API 29 image, which freezes with the software GPU; `show` defaults to `host`) |
 | `--backend vulkan\|sdlgpu-vulkan` | `render`: native Vulkan or SDL GPU on Vulkan |
 | `--skip-build` | `render`: reuse the previous APK |
 | `--size WIDTHxHEIGHT` | `run`, `show`: display size (default `1280x720`) |

@@ -1386,6 +1386,43 @@ namespace render
 		return isUploaded;
 	}
 
+	// Equal samplers of a file share one device sampler, the one of the first of them: a device holds render::MAX_SAMPLERS
+	// and exporters often write one sampler per texture.
+	static u32 FindFirstEqualSampler(const ModelAsset& model, u32 index)
+	{
+		const render::ModelSampler& sampler = model.m_Samplers[index];
+
+		for (u32 first = 0; first < index; ++first)
+		{
+			const render::ModelSampler& other = model.m_Samplers[first];
+			const bool isEqual = other.m_WrapU == sampler.m_WrapU && other.m_WrapV == sampler.m_WrapV &&
+				other.m_MagFilter == sampler.m_MagFilter && other.m_MinFilter == sampler.m_MinFilter &&
+				other.m_MipFilter == sampler.m_MipFilter && other.m_UsesMips == sampler.m_UsesMips;
+
+			if (isEqual)
+			{
+				return first;
+			}
+		}
+
+		return index;
+	}
+
+	// The sampler slot a material binds for the file's sampler `index`: the one equal samplers share, or `fallback` when
+	// there is no such sampler or the device had no room for it.
+	static u32 ResolveSamplerSlot(const render::ModelViewer& viewer, const ModelAsset& model, u32 index, u32 fallback)
+	{
+		if (index >= model.m_Samplers.size())
+		{
+			return fallback;
+		}
+
+		const u32 shared = FindFirstEqualSampler(model, index);
+		const bool isMissing = core::IsNullHandle(viewer.m_Samplers[shared]);
+
+		return isMissing ? fallback : shared;
+	}
+
 	// Textures that a slot does not fill read a neutral texture: flat for normal maps, white for everything else.
 	static void FillMaterialTextures(
 		const render::ModelViewer& viewer,
@@ -1410,9 +1447,7 @@ namespace render
 
 			const auto fallbackTexture = isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite;
 			target.m_Textures[slot] = hasImage ? imageTextures[texture.m_Image] : fallbackTexture;
-			target.m_Samplers[slot] = texture.m_Sampler < model.m_Samplers.size()
-				? texture.m_Sampler
-				: defaultSampler;
+			target.m_Samplers[slot] = ResolveSamplerSlot(viewer, model, texture.m_Sampler, defaultSampler);
 		}
 	}
 
@@ -1425,14 +1460,24 @@ namespace render
 	{
 		render::Device& device = *viewer.m_Device;
 
-		// Samplers: one per glTF sampler of the file, then the default (repeat, linear, mips) for textures without one.
-		for (const render::ModelSampler& source : model.m_Samplers)
+		// Samplers: one slot per glTF sampler of the file (empty where an equal one before it has the device sampler), then
+		// the default (repeat, linear, mips) for textures without one. The default is made first, so a full device still has it.
+		const render::SamplerHandle fallbackSampler = CreateViewerSampler(device, render::ModelSampler{});
+
+		for (u32 i = 0; i < model.m_Samplers.size(); ++i)
 		{
-			core::PushReserved(viewer.m_Samplers, CreateViewerSampler(device, source));
+			render::SamplerHandle sampler{};
+
+			if (FindFirstEqualSampler(model, i) == i)
+			{
+				sampler = CreateViewerSampler(device, model.m_Samplers[i]);
+			}
+
+			core::PushReserved(viewer.m_Samplers, sampler);
 		}
 
 		const u32 defaultSampler = static_cast<u32>(viewer.m_Samplers.m_Count);
-		core::PushReserved(viewer.m_Samplers, CreateViewerSampler(device, render::ModelSampler{}));
+		core::PushReserved(viewer.m_Samplers, fallbackSampler);
 
 		for (const ModelMaterial& source : model.m_Materials)
 		{

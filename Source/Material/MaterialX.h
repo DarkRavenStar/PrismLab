@@ -91,6 +91,18 @@ namespace material
 		std::string m_MaterialName;
 	};
 
+	// Rewrites the links of `description` to what the compiler evaluates when nodes are bypassed (Compiler.cpp
+	// FindBypassValue): a consumer of a bypassed output takes what feeds the node's first compatible input instead.
+	// `isBypassedByNode` follows m_Nodes; a shorter span leaves the remaining nodes as they are.
+	// What a file cannot say (a geometry default passed through to another kind of input) is a WARNING in `report`.
+	void ApplyBypass
+	(
+		MaterialDescription& description,
+		const NodeCatalog& catalogue,
+		std::span<const u8> isBypassedByNode,
+		Report& report
+	);
+
 	// Writes `description` as a MaterialX 1.39 document. False only when nothing usable can be written (no catalogue).
 	bool ExportMaterialX
 	(

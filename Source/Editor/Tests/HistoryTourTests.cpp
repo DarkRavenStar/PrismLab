@@ -44,6 +44,7 @@
 #include "UI/Canvas.h"
 #include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
+#include "Undo/UndoRows.h"
 
 TEST_CASE("TourRejectsNonFiniteNodePositions")
 {
@@ -1670,6 +1671,31 @@ TEST_CASE("TheContextMenuGoesStaleWhenTheDocumentChanges")
 	CHECK(editor::IsContextMenuCurrent(*workspace));
 	REQUIRE(workspace->m_Document->Undo());
 	CHECK(!editor::IsContextMenuCurrent(*workspace));
+}
+
+TEST_CASE("AnUndoChangeFromADamagedFileCannotOverwriteARowPointer")
+{
+	editor::GraphDocument document("damaged undo");
+	REQUIRE(document.AddNode(0, { 0.0f, 0.0f }) != ui::INVALID_INDEX);
+	editor::DocumentTables* const tables = const_cast<editor::DocumentTables*>(&document.Tables());
+	const u32 slot = 0;
+	const ui::NodeRow row = tables->m_Sidecar.m_Nodes[slot];
+	ui::NodeRow forged = row;
+	forged.m_Title = nullptr;
+	// undo writes the first side back
+	undo::RecordRowDiff
+	(
+		tables->m_Graph.m_History,
+		&editor::GRAPH_DOCUMENT_CHANGES,
+		static_cast<u16>(editor::GraphDocumentOp::NODE_ROW),
+		slot,
+		"node 0",
+		forged,
+		row
+	);
+
+	CHECK(!document.Undo());
+	CHECK(tables->m_Sidecar.m_Nodes[slot].m_Title == row.m_Title);
 }
 
 TEST_CASE("StartupOptionsThatNameNothingFailTheRun")

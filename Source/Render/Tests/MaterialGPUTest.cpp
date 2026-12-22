@@ -1811,6 +1811,30 @@ namespace
 		);
 
 		Check(context, render::ViewerSetEnvironment(viewer, ibl), "the whole environment is accepted");
+
+		// Exporters often write one sampler per texture: a file can name more equal samplers than the device holds.
+		render::ModelAsset manySamplers = render::MakeMaterialGridModel(2, 2);
+		manySamplers.m_Samplers.resize(render::MAX_SAMPLERS);
+		Check(context, render::ViewerSetModel(viewer, manySamplers), "a model with many equal samplers is set");
+
+		// Replacing the previous model gives back a slot or two, so one spare sampler would fit even on a full device.
+		constexpr u32 SPARE_SAMPLERS = 8;
+		render::SamplerHandle spares[SPARE_SAMPLERS];
+		u32 createdSpares = 0;
+
+		for (render::SamplerHandle& spare : spares)
+		{
+			spare = render::CreateSampler(device, { .m_DebugName = "Spare" });
+			createdSpares += core::IsNullHandle(spare) ? 0 : 1;
+		}
+
+		Check(context, createdSpares == SPARE_SAMPLERS, "equal samplers of a model leave room on the device");
+
+		for (const render::SamplerHandle spare : spares)
+		{
+			render::DestroySampler(device, spare);
+		}
+
 		render::DestroyModelViewer(viewer);
 	}
 

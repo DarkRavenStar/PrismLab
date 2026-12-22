@@ -185,6 +185,35 @@ def choose_avd(found, avd, abi):
     return able[0][1]
 
 
+SOFTWARE_GPU_MODE = "swiftshader_indirect"
+HOST_GPU_MODE = "host"
+LAST_API_WITHOUT_SOFTWARE_GPU = 29  # the API 29 image freezes the emulator on the first Vulkan frame with the software GPU
+
+
+def image_api_level(found, avd):
+    """The Android API level of the system image of `avd` (its `image.sysdir.1` names `android-NN`); 0: unknown."""
+    config = Path(found["avd_home"]) / f"{avd}.avd" / "config.ini"
+    if not config.is_file():
+        return 0
+    sysdir = re.search(r"^image\.sysdir\.1\s*=\s*(.+?)\s*$", config.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+    level = re.search(r"android-(\d+)", sysdir.group(1)) if sysdir else None
+    return int(level.group(1)) if level else 0
+
+
+def choose_gpu_mode(requested, api_level):
+    """(emulator -gpu mode, the line saying why or an empty string). An explicit `--gpu` is kept; without one the software GPU is
+    used, except on an image of API 29 or older (a known level), where it freezes the emulator on the first Vulkan frame and the
+    host GPU is used."""
+    if requested:
+        return requested, ""
+    if 0 < api_level <= LAST_API_WITHOUT_SOFTWARE_GPU:
+        return HOST_GPU_MODE, (
+            f"-gpu {HOST_GPU_MODE}: the API {api_level} image freezes the emulator on the first Vulkan frame with "
+            f"{SOFTWARE_GPU_MODE} (pass --gpu {SOFTWARE_GPU_MODE} to force it)"
+        )
+    return SOFTWARE_GPU_MODE, ""
+
+
 def environment(found):
     """Process environment for Gradle, CMake presets and the emulator."""
     env = dict(os.environ)
@@ -593,12 +622,15 @@ def run_on_emulator(
     size=DISPLAY_SIZE,
     shaders=None,
     preview_cache_tool=None,
-    gpu="swiftshader_indirect",
+    gpu=None,
 ):
     need = missing(found, ("adb", "emulator", "avd_home"))
     if need or not found["avds"]:
         raise SystemExit("Android.py: missing " + ", ".join(need or ["avd"]))
     avd = choose_avd(found, avd, abi)
+    gpu, gpu_reason = choose_gpu_mode(gpu, image_api_level(found, avd))
+    if gpu_reason:
+        print(gpu_reason, flush=True)
     apk = build_apk(abi, found, shaders=shaders, preview_cache_tool=preview_cache_tool)
     if emulator_serial(found):
         raise SystemExit("Android.py: an emulator is already running; stop it first (this run starts and stops its own)")
@@ -795,6 +827,9 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     if need or not found["avds"]:
         raise SystemExit("Android.py: missing " + ", ".join(need or ["avd"]))
     avd = choose_avd(found, avd, abi)
+    gpu, gpu_reason = choose_gpu_mode(gpu, image_api_level(found, avd))
+    if gpu_reason:
+        print(gpu_reason, flush=True)
     if skip_build:
         apk = host_dir(abi, RENDER_VARIANT) / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
         if not apk.exists():
@@ -981,7 +1016,11 @@ def main():
     parser.add_argument("--abi", default="x86_64", choices=ABIS)
     parser.add_argument("--avd", default=None)
     parser.add_argument("--args", default="", help='command line for the editor, e.g. "--scene showcase" (run and show)')
-    parser.add_argument("--gpu", default="swiftshader_indirect", help="run, render: emulator -gpu mode (swiftshader_indirect, host)")
+    parser.add_argument(
+        "--gpu",
+        default=None,
+        help="run, render: emulator -gpu mode (swiftshader_indirect, host); default swiftshader_indirect, host on an API 29 image",
+    )
     parser.add_argument(
         "--backend", default="vulkan", choices=["vulkan", "sdlgpu-vulkan"], help="render: native Vulkan or SDL GPU on Vulkan"
     )
@@ -1007,7 +1046,7 @@ def main():
             options.avd,
             found,
             options.args,
-            options.gpu if options.gpu != "swiftshader_indirect" else "host",
+            options.gpu if options.gpu not in (None, SOFTWARE_GPU_MODE) else HOST_GPU_MODE,
             size=None if options.fullscreen else options.size,
             rebuild=options.rebuild,
             shaders=options.shaders,

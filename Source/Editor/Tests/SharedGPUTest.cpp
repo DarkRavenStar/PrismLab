@@ -570,7 +570,8 @@ namespace
 		Check
 		(
 			panels->m_StressGPU.m_Renderer.m_DidLastFrameUseGpuCulling ||
-				!editorGpu.m_Device.m_Capabilities.m_SupportsIndirectDraw,
+				!editorGpu.m_Device.m_Capabilities.m_SupportsIndirectDraw ||
+				editorGpu.m_Device.m_Capabilities.m_DeviceType == render::DeviceType::CPU,
 			"GPU culling is used when it is chosen"
 		);
 
@@ -783,6 +784,120 @@ namespace
 		}
 
 		std::filesystem::remove_all(folder, error);
+	}
+
+	// A model held over unsaved Outliner edits, another choice, then the first again: discarding the edits still shows it.
+	void RunHeldModelChosenAgain(const SharedInputs& inputs)
+	{
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		editor::ModelViewerRequest& request = panel->m_Request;
+		request.m_IsOrbiting = false;
+		char shownPath[editor::ASSET_PATH_CAPACITY] = {};
+		char heldPath[editor::ASSET_PATH_CAPACITY] = {};
+		i32 index = -1;
+		REQUIRE(editor::SelectAssetFile
+		(
+			folder.c_str(),
+			"FlightHelmet_1k.glb",
+			0,
+			index,
+			shownPath,
+			editor::ASSET_PATH_CAPACITY
+		));
+
+		REQUIRE(editor::SelectAssetFile
+		(
+			folder.c_str(),
+			"ToyCar.glb",
+			0,
+			index,
+			heldPath,
+			editor::ASSET_PATH_CAPACITY
+		));
+
+		const auto frame = [&]()
+		{
+			editor::UpdateModelViewerGPU
+			(
+				*gpu,
+				editorGpu,
+				inputs.m_Renderer,
+				*panel,
+				inputs.m_Material,
+				outliner.get(),
+				inputs.m_Jobs
+			);
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", shownPath);
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != shownPath; ++i)
+		{
+			frame();
+		}
+
+		REQUIRE(outliner->m_ModelKey == shownPath);
+
+		outliner->m_HasUnsavedEdits = true;
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", heldPath);
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && !outliner->m_IsModelChangeWaiting; ++i)
+		{
+			frame();
+		}
+
+		REQUIRE(outliner->m_IsModelChangeWaiting);
+
+		request.m_ModelPath[0] = '\0'; // the built-in sphere, held over the edits as well
+		frame();
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", heldPath);
+		frame();
+		outliner->m_IsModelChangeAllowed = true; // "Discard edits and show the model"
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != heldPath; ++i)
+		{
+			frame();
+		}
+
+		CHECK(outliner->m_ModelKey == heldPath);
+
+		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
+		editor::DestroyEditorGPU(editorGpu);
+	}
+
+	// The panel's GPU culling choice on a software rasteriser builds no culling pipelines: building them can hang there.
+	void RunStressCullOnSoftwareRasterizer(const SharedInputs& inputs)
+	{
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		REQUIRE(editor::EnsureEditorGPU(editorGpu));
+		// whatever this machine has, the device is told to be a software rasteriser before a renderer is made on it
+		editorGpu.m_Device.m_Capabilities.m_DeviceType = render::DeviceType::CPU;
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		PreparePanels(*panels);
+
+		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, STRESS_BIT); ++frame)
+		{
+			UpdatePanels(*panels, editorGpu, inputs, STRESS_BIT);
+		}
+
+		REQUIRE(AreDrawn(*panels, STRESS_BIT));
+		panels->m_Stress.m_CullChoice = editor::StressCullChoice::GPU;
+		UpdatePanelFrames(*panels, editorGpu, inputs, STRESS_BIT, STRESS_RESIZE_FRAME_COUNT);
+
+		CHECK(!panels->m_StressGPU.m_Renderer.m_IsGpuCullingReady);
+		CHECK(!panels->m_StressGPU.m_Renderer.m_DidLastFrameUseGpuCulling);
+
+		DestroyPanels(*panels, editorGpu);
 	}
 
 	// A device can be created and its shaders and DXC are there.
@@ -1022,5 +1137,25 @@ TEST_CASE("AFailedDeviceCreationLeavesEveryPanelOnItsFallback")
 	if (inputs != nullptr)
 	{
 		RunFailedDevice(*inputs);
+	}
+}
+
+TEST_CASE("AHeldModelChosenAgainIsStillShown")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunHeldModelChosenAgain(*inputs);
+	}
+}
+
+TEST_CASE("TheStressPanelsGPUChoiceKeepsTheCPUPathOnASoftwareRasteriser")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunStressCullOnSoftwareRasterizer(*inputs);
 	}
 }

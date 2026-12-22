@@ -175,7 +175,7 @@ namespace
 	}
 
 	// The panel's culling choice on the present renderer. GPU falls back to the CPU path where the device has no indirect
-	// draw or the culler cannot be made.
+	// draw or the culler cannot be made, and on a software rasteriser whose culler --cull gpu did not already make.
 	void ApplyStressCullChoice(editor::StressGPU& gpu, editor::EditorGPU& editorGpu, editor::StressCullChoice choice)
 	{
 		render::Renderer& renderer = gpu.m_Renderer;
@@ -196,6 +196,12 @@ namespace
 
 		if (!renderer.m_IsGpuCullingReady)
 		{
+			// as render::ProbeGPUCulling: building the culling pipelines can hang on a software rasteriser
+			if (editorGpu.m_Device.m_Capabilities.m_DeviceType == render::DeviceType::CPU)
+			{
+				return;
+			}
+
 			char shaderDirectory[512];
 			render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 			render::EnableGPUCulling(renderer, shaderDirectory);
