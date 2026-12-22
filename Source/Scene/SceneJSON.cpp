@@ -81,6 +81,7 @@ namespace scene
 		}
 
 		SceneTables incoming; // parsed aside, so a bad file leaves the scene as it was
+		incoming.m_FileVersion = 0; // every scene file names its version: other JSON must not load as an empty scene
 		const reflect::JSONResult parsed = reflect::ReadJSON(text, &incoming, *type);
 
 		if (!parsed.m_IsOk)
@@ -88,6 +89,11 @@ namespace scene
 			return { .m_IsValid = false,
 				.m_Message =
 				parsed.m_Message + " at offset " + std::to_string(parsed.m_Offset) };
+		}
+
+		if (incoming.m_FileVersion == 0)
+		{
+			return { .m_IsValid = false, .m_Message = "not a scene file (it has no m_FileVersion)" };
 		}
 
 		const SceneCheck saved = CheckSavedColumns(incoming);
@@ -179,7 +185,7 @@ namespace scene
 
 		const SceneCheck result = SceneFromJSON(scene, text, registry);
 
-		if (!result.m_IsValid)
+		if (!result.m_Message.empty())
 		{
 			SetError(error, result.m_Message);
 		}

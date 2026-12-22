@@ -116,7 +116,9 @@ namespace
 
 		if (isOk)
 		{
-			hlsl = material::EmitHLSL(ir);
+			// the file is read on its own: it declares the texture slots it samples
+			const material::HLSLOptions options = { .m_DeclareTextures = true };
+			hlsl = material::EmitHLSL(ir, options);
 		}
 
 		graph::DestroyGraph(g);

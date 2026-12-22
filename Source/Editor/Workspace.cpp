@@ -1144,12 +1144,14 @@ namespace
 		{
 			if (ImGui::MenuItem(example))
 			{
-				ImportMaterialXFile(workspace, editor::BundledExamplePath(workspace, example).c_str());
+				// it replaces the document: unsaved changes are asked about first, as for Import MaterialX
+				const std::string path = editor::BundledExamplePath(workspace, example);
+				editor::RequestDiscard(workspace, editor::DiscardAction::IMPORT_MATERIALX_FILE, path.c_str());
 			}
 
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/##example");
 			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/##example/%s", example);
-			ui::ItemTooltip("Import this MaterialX example into the open graph.");
+			ui::ItemTooltip("Open this MaterialX example in place of the open graph.");
 		}
 
 		ImGui::EndMenu();
@@ -3107,6 +3109,8 @@ namespace
 		}
 
 		const ui::GraphView view = workspace.m_Document->View();
+		// the Outliner draws later, so this is what it saw in the last frame
+		workspace.m_CanvasOptions.m_IsDeleteKeyTaken = workspace.m_OutlinerPanel.m_TakesDeleteKey;
 		ui::DrawCanvas(workspace.m_Canvas, view, workspace.m_CanvasOptions, workspace.m_Events);
 		workspace.m_GraphCenterWorld = ScreenToWorld
 		(
@@ -3418,6 +3422,22 @@ namespace
 	{
 		if (!workspace.m_IsSearchOpen)
 		{
+			return;
+		}
+
+		if (workspace.m_WasSearchJustOpened)
+		{
+			workspace.m_SearchRevision = workspace.m_Document->Revision();
+		}
+
+		// A socket is named by its place in the view: after another change it can be a different socket.
+		const bool isSocketStale =
+			workspace.m_SearchFromSocket != ui::INVALID_INDEX && workspace.m_SearchRevision != workspace.m_Document->Revision();
+
+		if (isSocketStale)
+		{
+			workspace.m_IsSearchOpen = false;
+
 			return;
 		}
 
@@ -4621,6 +4641,7 @@ namespace
 			case editor::DiscardAction::IMPORT_MATERIALX:
 				workspace.m_FileRequest = editor::FileRequest::IMPORT_MATERIALX;
 				break;
+			case editor::DiscardAction::IMPORT_MATERIALX_FILE: workspace.m_PendingImportPath = target; break;
 			case editor::DiscardAction::NONE: break;
 		}
 	}
@@ -5680,6 +5701,14 @@ namespace editor
 		{
 			const std::string path = std::exchange(workspace.m_PendingOpenPath, std::string());
 			OpenRecentDocument(workspace, path.c_str());
+		}
+
+		const bool hasPendingImportPath = !workspace.m_PendingImportPath.empty();
+
+		if (!isQuitAsked && hasPendingImportPath)
+		{
+			const std::string path = std::exchange(workspace.m_PendingImportPath, std::string());
+			ImportMaterialXFile(workspace, path.c_str());
 		}
 
 		if (!isQuitAsked && workspace.m_IsTourStartPending)

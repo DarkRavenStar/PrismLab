@@ -28,6 +28,8 @@ namespace reflect
 namespace material
 {
 	inline constexpr u32 INVALID_TYPE = 0xffffffffu;
+	// The blend amount of a mix node. Bypass never passes it through: a bypassed mix passes `a`, as Blender's mute does.
+	inline constexpr std::string_view BLEND_FACTOR_INPUT = "factor";
 
 	enum class DefaultType : u8
 	{

@@ -354,6 +354,29 @@ TEST_CASE("OutlinerRemembersUnsavedEdits")
 	std::remove("outliner_tests_scene.json");
 }
 
+TEST_CASE("OutlinerSaysThatALoadedSceneWasMigrated")
+{
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	const char* const path = "outliner_tests_layout.json"; // the status names the file: not a word the check looks for
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", path);
+
+	// A scene file written with another transform layout (any layout hash that is neither 0 nor this build's).
+	std::FILE* const file = std::fopen(path, "wb");
+	REQUIRE(file != nullptr);
+	std::fputs("{ \"m_FileVersion\": 1, \"m_LocalsLayoutHash\": 12345 }\n", file);
+	REQUIRE(std::fclose(file) == 0);
+
+	REQUIRE(editor::OutlinerLoad(panel));
+	CHECK(panel.m_Status.find("migrated") != std::string::npos);
+	std::remove(path);
+}
+
 // The host fills the Outliner with the built-in model (its path is "") when the editor starts.
 TEST_CASE("OutlinerNewPanelShowsTheBuiltInModel")
 {

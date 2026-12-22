@@ -820,6 +820,8 @@ TEST_CASE("BadSceneFilesAreRefusedAndLeaveTheSceneAlone")
 	{
 		"{ \"m_Names\": [ \"a\" ], \"m_Parents\": [ 0 ] ", // truncated
 		"{ \"m_FileVersion\": 99 }", // unknown version
+		"{}", // no version: not a scene file
+		"{ \"m_Version\": 1, \"m_Type\": \"material\" }", // another JSON file, as a material document is
 		"{ \"m_FileVersion\": 1, \"m_Names\": [ \"a\", \"b\" ], \"m_Parents\": [ 4294967295 ] }", // columns differ in length
 		"{ \"m_FileVersion\": 1, \"m_Names\": [ \"a\" ], \"m_Parents\": [ 0 ], \"m_Locals\": [ {} ], \"m_IsVisible\": [ 1 ], "
 		"\"m_ModelInstances\": [ 4294967295 ], \"m_SourceNodes\": [ 4294967295 ] }", // its own parent
@@ -1149,6 +1151,43 @@ TEST_CASE("RenameReparentAndTransformEditsUndoAndRedo")
 	CHECK(scene::CheckInvariants(scene).m_IsValid);
 }
 
+TEST_CASE("UndoOfAReparentPutsTheNodeBackAmongItsSiblings")
+{
+	scene::SceneTables scene;
+	scene::SceneHistory history;
+	const scene::NodeHandle a = scene::CreateNode(scene, { .m_Name = "a" });
+	const scene::NodeHandle b = scene::CreateNode(scene, { .m_Name = "b" });
+	const scene::NodeHandle c = scene::CreateNode(scene, { .m_Name = "c" });
+	const scene::NodeHandle d = scene::CreateNode(scene, { .m_Name = "d" });
+
+	// Siblings are listed in row order.
+	const auto isInFirstOrder = [&]
+	{
+		return scene::RowOf(scene, a) < scene::RowOf(scene, b) && scene::RowOf(scene, b) < scene::RowOf(scene, c) &&
+			scene::RowOf(scene, c) < scene::RowOf(scene, d);
+	};
+
+	REQUIRE(isInFirstOrder());
+	scene::BeginHistoryGroup(history);
+	REQUIRE(scene::EditReparent(scene, history, a, d) == scene::SceneResult::OK);
+	REQUIRE(scene::EditReparent(scene, history, c, d) == scene::SceneResult::OK);
+	scene::EndHistoryGroup(scene, history);
+	// Where a new child lands is SetParent's choice; a redo has to choose the same.
+	const bool isABeforeC = scene::RowOf(scene, a) < scene::RowOf(scene, c);
+
+	CHECK(scene::UndoEdit(scene, history));
+	CHECK(isInFirstOrder());
+	CHECK(scene::CheckInvariants(scene).m_IsValid);
+
+	CHECK(scene::RedoEdit(scene, history));
+	CHECK((scene::ParentOf(scene, a) == d && scene::ParentOf(scene, c) == d));
+	CHECK((scene::RowOf(scene, a) < scene::RowOf(scene, c)) == isABeforeC);
+	CHECK(scene::CheckInvariants(scene).m_IsValid);
+
+	CHECK(scene::UndoEdit(scene, history));
+	CHECK(isInFirstOrder());
+}
+
 TEST_CASE("GroupedEditsUndoAsOneStep")
 {
 	scene::SceneTables scene;
@@ -1309,8 +1348,8 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 		{ .m_Op = static_cast<u16>(scene::SceneChangeOp::REPARENT),
 		  .m_TargetIndex = a.m_Index,
 		  .m_TargetGeneration = a.m_Generation },
-		bytesOf(b),
-		bytesOf(b)
+		bytesOf(scene::ReparentPayload{ .m_Parent = b }),
+		bytesOf(scene::ReparentPayload{ .m_Parent = b })
 	);
 
 	record
@@ -1370,8 +1409,8 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 			  .m_Op = static_cast<u16>(scene::SceneChangeOp::REPARENT),
 			  .m_TargetIndex = a.m_Index,
 			  .m_TargetGeneration = a.m_Generation },
-			bytesOf(oldParent),
-			bytesOf(newParent)
+			bytesOf(scene::ReparentPayload{ .m_Parent = oldParent }),
+			bytesOf(scene::ReparentPayload{ .m_Parent = newParent })
 		);
 
 		undo::EndStep(target.m_Undo);
@@ -1577,7 +1616,7 @@ TEST_CASE("UndoFileWithATruncatedReparentPayloadIsRefusedOnLoad")
 	const scene::NodeHandle b = scene::CreateNode(scene, { .m_Name = "b" });
 	REQUIRE(scene::EditReparent(scene, history, b, a) == scene::SceneResult::OK);
 
-	// One step with a good reparent, then a reparent whose bytes are shorter than a NodeHandle.
+	// One step with a good reparent, then a reparent whose bytes are shorter than a ReparentPayload.
 	const u8 truncated[3] = { 1, 2, 3 };
 	undo::ChangeDesc desc;
 	desc.m_Domain = &scene::SCENE_CHANGES;

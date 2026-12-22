@@ -4117,6 +4117,12 @@ namespace
 			ui::FitView(canvasState, frame.m_Graph, true);
 		}
 
+		// The keys below select, delete or edit: during a drag they would move the whole selection with it, or end it.
+		if (canvasState.m_DragType != ui::DragType::NONE)
+		{
+			return;
+		}
+
 		const bool isAPressed = ImGui::IsKeyPressed(ImGuiKey_A, false);
 
 		if (!io.KeyAlt && !io.KeyShift && isAPressed) // A or Ctrl+A
@@ -4131,7 +4137,7 @@ namespace
 		}
 
 		// With Ctrl or Alt held the keys are other chords (Ctrl+X cuts, Ctrl+Delete reconnects) and delete nothing.
-		const bool isDeletePressed = ImGui::IsKeyPressed(ImGuiKey_Delete, false);
+		const bool isDeletePressed = !frame.m_Options.m_IsDeleteKeyTaken && ImGui::IsKeyPressed(ImGuiKey_Delete, false);
 		const bool isXPressed = ImGui::IsKeyPressed(ImGuiKey_X, false);
 		const bool isDeleteKey = !io.KeyCtrl && !io.KeyAlt && (isDeletePressed || isXPressed);
 

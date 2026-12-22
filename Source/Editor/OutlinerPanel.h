@@ -95,6 +95,8 @@ namespace editor
 		// True in the frame the focused Outliner handled an undo or redo key. The workspace reads and clears it, so one key press
 		// undoes one document: until a single history orders the scene and graph steps, the focused panel owns the key.
 		bool m_IsHistoryKeyConsumed = false;
+		// focused with a selection: Delete is the Outliner's, also with the mouse over the canvas
+		bool m_TakesDeleteKey = false;
 		scene::SceneTables m_Scene;
 		scene::SceneHistory m_History;
 		// propagation job system, owned by the host; null = the serial path

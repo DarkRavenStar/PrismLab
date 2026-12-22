@@ -63,6 +63,14 @@ foreach(exampleName 01_brushed_copper 02_clearcoat_carpaint 03_emissive_energy_c
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectHLSLFile.cmake)
 endforeach()
 
+# A textured material's --hlsl file declares the texture slots it samples: it compiles on its own.
+add_test(NAME prismlab_cli_textured_hlsl_declares_textures
+         COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND}
+                 "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;--import-mtlx;${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/open_pbr_basic.mtlx;--hlsl;${CMAKE_BINARY_DIR}/cli_textured.hlsl"
+                 -DHLSL_FILE=${CMAKE_BINARY_DIR}/cli_textured.hlsl
+                 "-DALSO_EXPECTED=float4 prism_texture(uint slot"
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectHLSLFile.cmake)
+
 # The parse of the reflected options without starting the program (defaults, aliases, unknown flags); the CTest cases above run it.
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(prismlab_cli_options_tests LIBS prismlab_cli_options SOURCES Tests/CLIOptionsTests.cpp)

@@ -210,7 +210,8 @@ namespace editor
 		NEW_SCENE,
 		OPEN_DOCUMENT,
 		OPEN_RECENT_DOCUMENT,
-		IMPORT_MATERIALX,
+		IMPORT_MATERIALX, // asks for the file next
+		IMPORT_MATERIALX_FILE, // the target is the file
 	};
 
 	enum class DiscardAnswer : u8
@@ -311,6 +312,7 @@ namespace editor
 		std::string m_PendingScene;
 		// an allowed recent file, opened at the start of the next frame
 		std::string m_PendingOpenPath;
+		std::string m_PendingImportPath; // a MaterialX file to open, as m_PendingOpenPath
 
 		// the request the "Unsaved changes" popup asks about
 		DiscardAction m_PendingDiscard = DiscardAction::NONE;
@@ -331,6 +333,7 @@ namespace editor
 		ui::Vec2 m_SearchWorldPosition;
 		// socket a dragged link started at, NONE for a plain add
 		u32 m_SearchFromSocket = ui::INVALID_INDEX;
+		u32 m_SearchRevision = 0; // of the document when the search popup was first drawn
 
 		// command palette
 		bool m_IsPaletteOpen = false;

@@ -633,6 +633,11 @@ namespace
 				continue;
 			}
 
+			if (state.m_Catalog.m_Sockets.m_Name[nk.m_InputBegin + inputSlot] == material::BLEND_FACTOR_INPUT)
+			{
+				continue;
+			}
+
 			const graph::SocketHandle from = LinkedFrom(state, state.m_InputSockets[inputSlot]);
 
 			if (graph::IsValid(state.m_Graph, from))

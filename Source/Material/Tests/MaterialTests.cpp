@@ -1731,6 +1731,39 @@ TEST_CASE("PowerAndFresnelStayFiniteOnSingularInputs")
 	}
 }
 
+TEST_CASE("ABypassedMixPassesAAndNeverItsBlendFactor")
+{
+	constexpr u32 BASE_METALNESS_INPUT = 1;
+	Fixture f;
+	const graph::NodeHandle mix = f.AddNode("Mix");
+	f.SetInputDefault(mix, 0, 0.3f); // factor
+	f.SetInputDefault(mix, 1, 0.7f); // a
+	const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+	f.Link(mix, 0, surface, BASE_METALNESS_INPUT);
+	const graph::NodeHandle output = f.AddNode("MaterialOutput");
+	f.Link(surface, 0, output, 0);
+	REQUIRE(f.m_AllSucceeded);
+
+	std::vector<u8> isBypassed(static_cast<size_t>(mix.m_Index) + 1, 0);
+	isBypassed[mix.m_Index] = 1;
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower
+	(
+		f.m_Graph,
+		TestCatalog(),
+		f.m_Defaults,
+		{ .m_BakeDefaults = true, .m_IsBypassed = isBypassed },
+		ir,
+		diagnostics
+	));
+
+	std::vector<material::Vec4> values;
+	material::MaterialSurface evaluated;
+	material::Interpret(ir, {}, {}, values, &evaluated);
+	CHECK(evaluated.m_BaseMetalness == doctest::Approx(0.7f));
+}
+
 TEST_CASE("BypassedNodePassesThroughMatchingInput")
 {
 	Fixture f;

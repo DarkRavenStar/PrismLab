@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #ifdef _WIN32
 #include <process.h>
@@ -1822,4 +1823,55 @@ TEST_CASE("CombinedAccessorBufferUriAndHierarchyMutationsStayConsistent")
 			CHECK(PointsOnlyAtWhatExists(model));
 		}
 	}
+}
+
+TEST_CASE("ExternalBufferInAFolderWithANonASCIINameIsRead")
+{
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / u8"prismlab_gltf_mod\u00e8le";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root);
+
+	// TRIANGLE_GLTF's buffer as a file: three positions, three indices, two bytes of padding.
+	const float positions[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+	const u16 indices[4] = { 0, 1, 2, 0 };
+	{
+		std::ofstream buffer(root / "tri.bin", std::ios::binary);
+		buffer.write(reinterpret_cast<const char*>(positions), sizeof positions);
+		buffer.write(reinterpret_cast<const char*>(indices), sizeof indices);
+	}
+
+	std::string text = TRIANGLE_GLTF;
+	const size_t start = text.find("data:application/octet-stream");
+	REQUIRE(start != std::string::npos);
+	text.replace(start, text.find('"', start) - start, "tri.bin");
+	std::ofstream(root / "tri.gltf", std::ios::binary) << text;
+
+	const std::u8string path = (root / "tri.gltf").u8string();
+	render::ModelAsset model;
+	render::GLTFReport report;
+	CHECK_MESSAGE(render::ImportGLTFFile(reinterpret_cast<const char*>(path.c_str()), model, report), report.m_Error);
+	CHECK(model.m_Primitives.size() == 1);
+	std::filesystem::remove_all(root);
+}
+
+TEST_CASE("JSONEscapesInNamesAndURIsAreDecoded")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce(text, "red metal", "M\\u00fcnze \\/ 1");
+	ReplaceOnce(text, "application/octet-stream", "application\\/octet-stream");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	REQUIRE(model.m_Materials.size() == 1);
+	CHECK(model.m_Materials[0].m_Name == "M\xc3\xbcnze / 1");
+}
+
+TEST_CASE("IgnoredVertexColoursAreReported")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce(text, "\"POSITION\": 0 }", "\"POSITION\": 0, \"COLOR_0\": 0 }");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(HasWarningContaining(report, "vertex colours"));
 }

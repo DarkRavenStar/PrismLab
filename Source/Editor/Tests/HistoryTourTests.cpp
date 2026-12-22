@@ -1673,6 +1673,28 @@ TEST_CASE("TheContextMenuGoesStaleWhenTheDocumentChanges")
 	CHECK(!editor::IsContextMenuCurrent(*workspace));
 }
 
+TEST_CASE("TheNodeSearchClosesWhenTheSocketItStartedAtMayHaveMoved")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+	workspace->m_IsSearchOpen = true;
+	workspace->m_WasSearchJustOpened = true;
+	workspace->m_SearchFromSocket = workspace->m_Document->View().m_Nodes[0].m_FirstSocket;
+
+	for (u32 frame = 0; frame < 3; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	REQUIRE(workspace->m_IsSearchOpen);
+
+	workspace->m_Document->AddNode(0, workspace->m_GraphCenterWorld);
+	DrawEditorFrame(*workspace);
+
+	CHECK(!workspace->m_IsSearchOpen);
+}
+
 TEST_CASE("AnUndoChangeFromADamagedFileCannotOverwriteARowPointer")
 {
 	editor::GraphDocument document("damaged undo");

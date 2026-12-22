@@ -794,6 +794,7 @@ namespace
 	{
 		const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 		const ImGuiIO& io = ImGui::GetIO();
+		panel.m_TakesDeleteKey = isFocused && scene::SelectionCount(panel.m_Scene) > 0;
 
 		if (!isFocused || io.WantTextInput)
 		{
@@ -874,6 +875,8 @@ namespace
 		if (isChanged)
 		{
 			const bool isContinuation = panel.m_IsInspectorDragging && isButtonDown;
+			// one component of the quaternion edited alone would scale the object, and a reload would give another shape
+			scene::RepairRotation(record.m_Local.m_Rotation);
 			scene::EditSetLocal(panel.m_Scene, panel.m_History, panel.m_Active, record.m_Local, isContinuation);
 
 			if (record.m_IsVisible != wasVisible)
@@ -1251,6 +1254,11 @@ namespace editor
 		panel.m_IsModelChangeAllowed = false;
 		panel.m_Status = "loaded " + OutlinerSceneFile(panel);
 
+		if (!error.empty())
+		{
+			panel.m_Status += " (" + error + ")";
+		}
+
 		// The loaded nodes link to model instances by index; the renderer keeps the model it has.
 		return true;
 	}
@@ -1272,6 +1280,7 @@ namespace editor
 	{
 		if (!ImGui::Begin("Outliner"))
 		{
+			panel.m_TakesDeleteKey = false;
 			ImGui::End();
 
 			return;

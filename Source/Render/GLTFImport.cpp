@@ -576,11 +576,47 @@ namespace
 		return !normalized.empty();
 	}
 
+	void DecodeJSONString(char* text)
+	{
+		if (text != nullptr)
+		{
+			cgltf_decode_string(text);
+		}
+	}
+
+	// cgltf hands back strings as the file spells them: the JSON escapes (\u00fc, \/) are the caller's to decode. Only the
+	// strings this importer reads; decoding shortens them in place.
+	void DecodeImportedStrings(cgltf_data& data)
+	{
+		DecodeJSONString(data.asset.copyright);
+
+		for (cgltf_size i = 0; i < data.buffers_count; ++i)
+		{
+			DecodeJSONString(data.buffers[i].uri);
+		}
+
+		for (cgltf_size i = 0; i < data.images_count; ++i)
+		{
+			DecodeJSONString(data.images[i].uri);
+		}
+
+		for (cgltf_size i = 0; i < data.materials_count; ++i)
+		{
+			DecodeJSONString(data.materials[i].name);
+		}
+
+		for (cgltf_size i = 0; i < data.nodes_count; ++i)
+		{
+			DecodeJSONString(data.nodes[i].name);
+		}
+	}
+
 	// The model's folder for cgltf_load_buffers' file reads (cgltf_file_options::user_data), and the first URI it refused.
 	struct BufferFileScope
 	{
 		const std::string* m_BaseDirectory = nullptr;
 		std::string m_RefusedURI;
+		core::Allocator m_Allocator = core::HeapAllocator(); // the file's bytes before cgltf's copy
 	};
 
 	// cgltf's file reader for external buffers, refusing a path that leaves the model's folder. cgltf hands over the joined
@@ -611,9 +647,36 @@ namespace
 			return cgltf_result_file_not_found;
 		}
 
+		// Not cgltf's own reader: its fopen reads the UTF-8 path in the ANSI code page on Windows.
 		const std::string normalizedPath = base + normalized;
+		core::Array<u8> bytes(scope.m_Allocator);
 
-		return cgltf_default_file_read(memoryOptions, fileOptions, normalizedPath.c_str(), size, data);
+		if (!platform::TryReadWholeFile(normalizedPath.c_str(), bytes))
+		{
+			return cgltf_result_file_not_found;
+		}
+
+		// As cgltf's reader: a nonzero *size is the byte count asked for.
+		const size_t fileSize = static_cast<size_t>(bytes.m_Count);
+		const size_t wanted = *size != 0 ? static_cast<size_t>(*size) : fileSize;
+
+		if (fileSize < wanted)
+		{
+			return cgltf_result_io_error;
+		}
+
+		void* const copy = memoryOptions->alloc_func(memoryOptions->user_data, wanted);
+
+		if (copy == nullptr)
+		{
+			return cgltf_result_out_of_memory;
+		}
+
+		std::memcpy(copy, bytes.m_Items, wanted);
+		*size = wanted;
+		*data = copy;
+
+		return cgltf_result_success;
 	}
 
 	// The byte count of a base64 text of `length` characters (RFC 4648, padding optional); false when no byte count fits
@@ -1060,6 +1123,51 @@ namespace
 		const cgltf_size unpackedCount = cgltf_accessor_unpack_floats(&accessor, values.m_Items, wanted);
 
 		return unpackedCount == wanted;
+	}
+
+	bool HasColorAttribute(const cgltf_primitive& primitive)
+	{
+		for (cgltf_size a = 0; a < primitive.attributes_count; ++a)
+		{
+			if (primitive.attributes[a].type == cgltf_attribute_type_color)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// One warning each for the geometry data the importer has no place for.
+	void WarnIgnoredGeometry(ImportContext& context, const cgltf_data& data)
+	{
+		bool hasColors = false;
+		bool hasMorphTargets = false;
+
+		for (cgltf_size m = 0; m < data.meshes_count; ++m)
+		{
+			for (cgltf_size p = 0; p < data.meshes[m].primitives_count; ++p)
+			{
+				const cgltf_primitive& primitive = data.meshes[m].primitives[p];
+				hasMorphTargets |= primitive.targets_count > 0;
+				hasColors |= HasColorAttribute(primitive);
+			}
+		}
+
+		if (hasColors)
+		{
+			Warn(context, "vertex colours were ignored");
+		}
+
+		if (hasMorphTargets)
+		{
+			Warn(context, "morph targets were ignored");
+		}
+
+		if (data.cameras_count > 0)
+		{
+			Warn(context, "cameras were ignored");
+		}
 	}
 
 	// The accessors of one primitive's vertex attributes (nullptr when absent).
@@ -1766,6 +1874,8 @@ namespace
 			Warn(context, "animations were ignored");
 		}
 
+		WarnIgnoredGeometry(context, data);
+
 		if (model.m_Instances.empty())
 		{
 			context.m_Report->m_Error = "the file contains no triangle mesh";
@@ -1939,6 +2049,8 @@ namespace render
 			return false;
 		}
 
+		DecodeImportedStrings(*parsed);
+
 		ImportContext context;
 		context.m_BaseDirectory = baseDirectory != nullptr ? baseDirectory : "";
 
@@ -1963,6 +2075,7 @@ namespace render
 		{
 			.m_BaseDirectory = &context.m_BaseDirectory,
 			.m_RefusedURI = {},
+			.m_Allocator = options.m_Allocator,
 		};
 
 		parseOptions.file.read = ReadBufferFileInsideModelFolder;

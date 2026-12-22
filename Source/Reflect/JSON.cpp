@@ -27,6 +27,7 @@ namespace
 
 	constexpr u32 JSON_MAX_NESTING_DEPTH = 256;
 	constexpr u32 PRETTY_INDENT_SPACES = 2;
+	constexpr std::string_view UTF8_BYTE_ORDER_MARK = "\xEF\xBB\xBF";
 	// Characters below this one (the ASCII control characters) appear in a JSON string only as escapes.
 	constexpr u8 FIRST_UNESCAPED_CHARACTER = 0x20;
 	// A number up to this length is parsed from the stack; longer ones are copied to the heap.
@@ -1191,6 +1192,12 @@ namespace reflect
 		reader.m_Text = text;
 		reader.m_Options = options;
 		JSONResult result;
+
+		// editors on Windows write a UTF-8 byte order mark; offsets still count from the start of the text
+		if (text.starts_with(UTF8_BYTE_ORDER_MARK))
+		{
+			reader.m_Position = UTF8_BYTE_ORDER_MARK.size();
+		}
 
 		const bool hasValue = ReadJSONValue(reader, object, type);
 

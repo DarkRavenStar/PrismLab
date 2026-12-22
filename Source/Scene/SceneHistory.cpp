@@ -284,17 +284,22 @@ namespace
 				return undo::UndoError::NONE;
 			case scene::SceneChangeOp::REPARENT:
 			{
-				if (bytes.size() != sizeof(scene::NodeHandle))
+				if (bytes.size() != sizeof(scene::ReparentPayload))
 				{
 					return undo::UndoError::APPLY_FAILED;
 				}
 
-				scene::NodeHandle parent;
-				std::memcpy(&parent, bytes.data(), sizeof(parent));
+				scene::ReparentPayload side;
+				std::memcpy(&side, bytes.data(), sizeof(side));
 
-				return scene::SetParent(scene, node, parent) == scene::SceneResult::OK
-					? undo::UndoError::NONE
-																					   : undo::UndoError::APPLY_FAILED;
+				if (scene::SetParent(scene, node, side.m_Parent) != scene::SceneResult::OK)
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+
+				scene::SetSiblingIndex(scene, node, side.m_SiblingIndex);
+
+				return undo::UndoError::NONE;
 			}
 			case scene::SceneChangeOp::SET_LOCAL:
 			{
@@ -332,7 +337,7 @@ namespace
 		switch (static_cast<scene::SceneChangeOp>(change.m_Op))
 		{
 			case scene::SceneChangeOp::RENAME: return true; // any bytes are a name
-			case scene::SceneChangeOp::REPARENT: expectedSize = sizeof(scene::NodeHandle); break;
+			case scene::SceneChangeOp::REPARENT: expectedSize = sizeof(scene::ReparentPayload); break;
 			case scene::SceneChangeOp::SET_LOCAL: expectedSize = sizeof(scene::LocalTransformComponent); break;
 			case scene::SceneChangeOp::SET_VISIBLE: expectedSize = 1; break;
 			case scene::SceneChangeOp::CREATE_NODES:
@@ -458,11 +463,12 @@ namespace scene
 		scene::NodeHandle parent
 	)
 	{
-		const scene::NodeHandle before = ParentOf(scene, node);
+		const ReparentPayload before = { .m_Parent = ParentOf(scene, node), .m_SiblingIndex = SiblingIndexOf(scene, node) };
 		const scene::SceneResult result = scene::SetParent(scene, node, parent);
 
-		if (result == scene::SceneResult::OK && !(before == parent))
+		if (result == scene::SceneResult::OK && !(before.m_Parent == parent))
 		{
+			const ReparentPayload after = { .m_Parent = parent, .m_SiblingIndex = SiblingIndexOf(scene, node) };
 			RecordEdit
 			(
 				scene,
@@ -471,7 +477,7 @@ namespace scene
 				undo::NO_COALESCE_KEY,
 				DescribeChange(scene::SceneChangeOp::REPARENT, node, "parent"),
 				BytesOf(&before, sizeof(before)),
-				BytesOf(&parent, sizeof(parent))
+				BytesOf(&after, sizeof(after))
 			);
 		}
 

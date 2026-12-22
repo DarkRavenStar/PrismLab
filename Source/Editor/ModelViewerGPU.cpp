@@ -234,6 +234,13 @@ namespace
 			panel.m_Status = "model: " + load.m_Report.m_Error;
 			editor::TakeModelLoadResult(load);
 
+			// a model held over unsaved edits is gone with it: the question and a permission already given expire
+			if (outliner != nullptr)
+			{
+				outliner->m_IsModelChangeWaiting = false;
+				outliner->m_IsModelChangeAllowed = false;
+			}
+
 			return;
 		}
 

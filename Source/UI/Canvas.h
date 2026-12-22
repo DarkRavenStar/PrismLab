@@ -86,6 +86,8 @@ namespace ui
 		// hover tests read the hit grid (BuildHitGrid); off, they test every card and link (tests turn it off to compare)
 		bool m_IsHitGridEnabled = true;
 		const char* m_EmptyHint = "Double-click or press Shift+A to add a node";
+		// another panel with the keyboard focus deletes its own selection with Delete: the canvas under the mouse leaves it
+		bool m_IsDeleteKeyTaken = false;
 		// GPU-driven drawing of the grid, cards, reroutes, sockets and links (CanvasGPU.h); callback null = tessellate on the CPU
 		CanvasGPUHost m_Gpu;
 	};

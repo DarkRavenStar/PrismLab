@@ -126,6 +126,24 @@ TEST_CASE("frame sequence: every numbered copy is written, on job workers")
 	WriteAndCheckSequence(&system, "prismlab_frame_sequence_jobs");
 }
 
+TEST_CASE("frame sequence: a folder with a non-ASCII name takes the files")
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / u8"prismlab_frames_\u00e9\u4e16";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder);
+	const std::u8string prefixText = (folder / "frame_").u8string();
+	const std::string prefix(prefixText.begin(), prefixText.end());
+
+	editor::FrameSequenceWriter writer;
+	editor::InitializeFrameSequenceWriter(writer, nullptr);
+
+	CHECK(editor::QueueSequenceSurface(writer, MakePicture(0), prefix, 1, 1));
+	CHECK(editor::FinishFrameSequence(writer));
+	CHECK(std::filesystem::exists(folder / "frame_000001.png"));
+
+	std::filesystem::remove_all(folder);
+}
+
 TEST_CASE("frame sequence: a file that cannot be written fails the sequence")
 {
 	jobs::JobSystem system(TEST_WORKER_COUNT);

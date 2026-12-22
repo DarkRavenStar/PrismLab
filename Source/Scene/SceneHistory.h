@@ -28,7 +28,7 @@ namespace scene
 	enum class SceneChangeOp : u16
 	{
 		RENAME, // payload: the characters of the name
-		REPARENT, // payload: the NodeHandle of the parent (a null handle = a root)
+		REPARENT, // payload: a ReparentPayload
 		SET_LOCAL, // payload: the bytes of a LocalTransformComponent
 		SET_VISIBLE, // payload: one byte, 0 or 1
 		CREATE_NODES, // new payload: the node's snapshot
@@ -38,6 +38,14 @@ namespace scene
 
 	// The scene's change domain; bind it to the SceneTables (SceneBindings below) for every undo call.
 	extern const undo::ChangeDomain SCENE_CHANGES;
+
+	// One side of a REPARENT: the parent (a null handle = a root) and the place among its children, so an undo puts the
+	// node back where the outliner showed it.
+	struct ReparentPayload
+	{
+		NodeHandle m_Parent = {};
+		u32 m_SiblingIndex = 0;
+	};
 
 	struct SceneHistory
 	{

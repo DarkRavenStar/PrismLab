@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <numeric>
 #include <utility>
 
 #include "Core/Assert.h"
@@ -771,6 +772,67 @@ namespace scene
 		CountTransformEdit(runtime);
 
 		return true;
+	}
+
+	u32 SiblingIndexOf(scene::SceneTables& scene, scene::NodeHandle node)
+	{
+		FlushStructure(scene);
+		const u32 nodeRow = RowOfNoFlush(scene.m_Runtime, node);
+
+		if (nodeRow == scene::NO_ROW)
+		{
+			return scene::NO_ROW;
+		}
+
+		const auto first = scene.m_Parents.begin();
+
+		return static_cast<u32>(std::count(first, first + nodeRow, scene.m_Parents[nodeRow]));
+	}
+
+	void SetSiblingIndex(scene::SceneTables& scene, scene::NodeHandle node, u32 siblingIndex)
+	{
+		FlushStructure(scene);
+		scene::SceneRuntime& runtime = scene.m_Runtime;
+		const u32 nodeRow = RowOfNoFlush(runtime, node);
+
+		if (nodeRow == scene::NO_ROW)
+		{
+			return;
+		}
+
+		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
+		std::vector<u32> siblingRows;
+
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			if (scene.m_Parents[row] == scene.m_Parents[nodeRow])
+			{
+				siblingRows.push_back(row);
+			}
+		}
+
+		std::vector<u32> order = siblingRows;
+		std::erase(order, nodeRow);
+		order.insert(order.begin() + std::min<size_t>(siblingIndex, order.size()), nodeRow);
+
+		if (order == siblingRows)
+		{
+			return;
+		}
+
+		// Siblings share a depth, so exchanging their rows keeps the level order.
+		std::vector<u32>& newRow = runtime.m_ScratchNewRows;
+		newRow.resize(rowCount);
+		std::iota(newRow.begin(), newRow.end(), 0u);
+
+		for (size_t index = 0; index < order.size(); ++index)
+		{
+			newRow[order[index]] = siblingRows[index];
+		}
+
+		MoveColumnsToNewRows(scene, newRow, rowCount, rowCount);
+		CountTransformEdit(runtime);
+		++runtime.m_StructureVersion;
 	}
 
 	void FlushStructure(scene::SceneTables& scene)

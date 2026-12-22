@@ -12,8 +12,8 @@
 //   const core::Affine& world = scene::WorldOf(scene, child);
 //
 // Rows move only inside FlushStructure (Update and every row reader call it): CreateNode appends, SetParent edits the parent
-// column, DestroyNode marks the subtree; the next flush counting-sorts the rows by depth. Handles stay valid across a flush,
-// row numbers do not.
+// column, DestroyNode marks the subtree; the next flush counting-sorts the rows by depth. ReviveNodes and SetSiblingIndex
+// (undo) place rows themselves. Handles stay valid across a flush, row numbers do not.
 // The supported renderer link is ModelScene.h ExportInstanceWorlds; the editor compares m_TransformVersion before exporting.
 
 #pragma once
@@ -206,6 +206,14 @@ namespace scene
 	[[nodiscard]] NodeHandle HandleAt(const SceneTables& scene, u32 row);
 
 	[[nodiscard]] NodeHandle ParentOf(SceneTables& scene, NodeHandle node); // null for a root or a stale handle
+
+	// The position of `node` among the children of its parent (among the roots for a root), in row order (flushes).
+	// NO_ROW for a stale handle.
+	[[nodiscard]] u32 SiblingIndexOf(SceneTables& scene, NodeHandle node);
+
+	// Moves `node` to `siblingIndex` among its siblings (an index past the end: last); no other node changes its order.
+	// A stale handle changes nothing.
+	void SetSiblingIndex(SceneTables& scene, NodeHandle node, u32 siblingIndex);
 
 	// ------------------------------------------------------------------------------------------------ edits
 

@@ -757,6 +757,127 @@ namespace
 	}
 } // namespace
 
+TEST_CASE("ABundledExampleAsksBeforeItReplacesUnsavedWork")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "material" };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	REQUIRE(workspace->m_Document->AddNode(0, workspace->m_GraphCenterWorld) != ui::INVALID_INDEX);
+	REQUIRE(workspace->m_Document->IsModified());
+	const u32 serial = workspace->m_DocumentSerial;
+
+	REQUIRE(ClickWidget(session, "Workspace/BeginMenu/File", ImGuiMouseButton_Left));
+	REQUIRE(ClickWidget(session, "Workspace/BeginMenu/Bundled Examples", ImGuiMouseButton_Left));
+	REQUIRE(ClickWidget(session, "Workspace/MenuItem/##example/01_brushed_copper.mtlx", ImGuiMouseButton_Left));
+
+	CHECK(workspace->m_PendingDiscard != editor::DiscardAction::NONE);
+	CHECK(workspace->m_DocumentSerial == serial);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
+	RunFrames(session, SETTLE_FRAMES);
+	CHECK(workspace->m_DocumentSerial == serial);
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("DraggingARotationInTheOutlinerInspectorKeepsItAUnitQuaternion")
+{
+	constexpr f32 DRAG_PIXELS = 60.0f;
+	constexpr f32 INTO_FIRST_BOX_PIXELS = 12.0f;
+	constexpr f32 LENGTH_TOLERANCE = 0.001f;
+
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "empty", .m_IsScripted = true };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	editor::OutlinerPanel& outliner = workspace->m_OutlinerPanel;
+	const scene::NodeHandle node = editor::OutlinerAddNode(outliner, scene::NodeHandle{}, "Turned");
+	editor::OutlinerSelect(outliner, node, false);
+	RunFrames(session, SETTLE_FRAMES);
+
+	const ui::WidgetRow* row = FindVisibleRow(session, "Inspector/Field/Rotation");
+	REQUIRE(row != nullptr);
+	// The first of the four boxes: the middle of the row is the gap between two of them.
+	const ui::Vec2 start = { .x = row->m_Rect.min.x + INTO_FIRST_BOX_PIXELS, .y = ui::RectCenter(row->m_Rect).y };
+	ImGuiIO& io = ImGui::GetIO();
+	MoveMouse(session, start);
+	RunFrame(session);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	RunFrame(session);
+	MoveMouse(session, { .x = start.x + DRAG_PIXELS * 0.5f, .y = start.y });
+	RunFrame(session);
+	MoveMouse(session, { .x = start.x + DRAG_PIXELS, .y = start.y });
+	RunFrame(session);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	RunFrames(session, SETTLE_FRAMES);
+
+	scene::NodeRecord record;
+	REQUIRE(scene::FindNodeRecord(outliner.m_Scene, node, record));
+	const f32(&rotation)[4] = record.m_Local.m_Rotation;
+	const bool isTurned = rotation[0] != 0.0f || rotation[1] != 0.0f || rotation[2] != 0.0f;
+	CHECK(isTurned);
+	const f32 squaredLength =
+		rotation[0] * rotation[0] + rotation[1] * rotation[1] + rotation[2] * rotation[2] +
+		rotation[3] * rotation[3];
+	CHECK(squaredLength == doctest::Approx(1.0f).epsilon(LENGTH_TOLERANCE));
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("DeleteOverTheCanvasLeavesTheGraphAloneWhileTheOutlinerDeletes")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "material", .m_IsScripted = true };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	const ui::WidgetRow* canvasRow = FindVisibleRow(session, "CanvasDraw/InvisibleButton/##node_canvas");
+	REQUIRE(canvasRow != nullptr);
+	const ui::Vec2 overCanvas = ui::RectCenter(canvasRow->m_Rect);
+	ImGuiIO& io = ImGui::GetIO();
+	const auto tap = [&](ImGuiKey key)
+	{
+		io.AddKeyEvent(key, true);
+		RunFrame(session);
+		io.AddKeyEvent(key, false);
+		RunFrames(session, SETTLE_FRAMES);
+	};
+
+	MoveMouse(session, overCanvas);
+	RunFrame(session);
+	tap(ImGuiKey_A); // every graph node is selected
+	const size_t graphNodeCount = workspace->m_Document->View().m_Nodes.size();
+	REQUIRE(graphNodeCount > 0);
+
+	editor::OutlinerPanel& outliner = workspace->m_OutlinerPanel;
+	const scene::NodeHandle node = editor::OutlinerAddNode(outliner, scene::NodeHandle{}, "Doomed");
+	editor::OutlinerSelect(outliner, node, false);
+	ImGui::SetWindowFocus("Outliner");
+	RunFrames(session, SETTLE_FRAMES);
+
+	MoveMouse(session, overCanvas);
+	RunFrame(session);
+	tap(ImGuiKey_Delete);
+
+	CHECK(!scene::IsAlive(outliner.m_Scene, node));
+	CHECK(workspace->m_Document->View().m_Nodes.size() == graphNodeCount);
+	workspace->m_Probe = nullptr;
+}
+
 TEST_CASE("EveryEditorFeaturesControlHasARegisteredTarget")
 {
 	const std::vector<ListedControl> controls = ReadInventory();

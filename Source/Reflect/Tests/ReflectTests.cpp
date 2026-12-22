@@ -149,6 +149,17 @@ TEST_CASE("RegistryFinalizes")
 	CHECK(reflect::TypeOf<reflect_test::Channel>(TestRegistry()) != nullptr);
 }
 
+// An editor on Windows may save a hand-edited settings or document file with a byte order mark.
+TEST_CASE("ReadJSONSkipsAByteOrderMark")
+{
+	REQUIRE(FinalizeTestRegistry());
+	const reflect::TypeInfo* const type = reflect::FindType(TestRegistry(), "reflect_test::scene::Transform");
+	REQUIRE(type != nullptr);
+	reflect_test::scene::Transform transform;
+	const reflect::JSONResult result = reflect::ReadJSON("\xEF\xBB\xBF{}", &transform, *type, {});
+	CHECK_MESSAGE(result.m_IsOk, result.m_Message);
+}
+
 // A field whose members run past the end of the struct is refused at finalize, not read or written out of bounds later.
 TEST_CASE("FinalizeRefusesAFieldOutsideItsStruct")
 {

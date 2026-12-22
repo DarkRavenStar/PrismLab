@@ -2329,6 +2329,39 @@ TEST_CASE("DocumentFileAboveTheSizeLimitIsRefusedAsUnreadable")
 	CHECK(error == std::string("cannot read ") + path);
 }
 
+namespace
+{
+	// A surface into the material output, so the graph lowers and its nodes get thumbnails.
+	void AddSurfaceAndOutput(material::MaterialDescription& description)
+	{
+		const material::NodeCatalog& catalogue = editor::MaterialCatalogue();
+		const u32 surface = material::FindNodeType(catalogue, "OpenPbrSurface");
+		const u32 output = material::FindNodeType(catalogue, "MaterialOutput");
+		REQUIRE(surface != material::INVALID_TYPE);
+		REQUIRE(output != material::INVALID_TYPE);
+		const u32 surfaceNode = static_cast<u32>(description.m_Nodes.size());
+		description.m_Nodes.push_back(
+		{
+			.m_Type = surface,
+			.m_Position = { 0.0f, 600.0f },
+		});
+
+		description.m_Nodes.push_back(
+		{
+			.m_Type = output,
+			.m_Position = { 600.0f, 600.0f },
+		});
+
+		description.m_Links.push_back(
+		{
+			.m_FromNode = surfaceNode,
+			.m_FromOutput = 0,
+			.m_ToNode = surfaceNode + 1,
+			.m_ToInput = 0,
+		});
+	}
+} // namespace
+
 TEST_CASE("AnImageTextureThumbnailShowsTheTextureNotItsScale")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());
@@ -2338,9 +2371,28 @@ TEST_CASE("AnImageTextureThumbnailShowsTheTextureNotItsScale")
 	REQUIRE(image != material::INVALID_TYPE);
 	REQUIRE(color != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back({ .m_Type = image, .m_Position = { 0.0f, 0.0f } });
-	description.m_Nodes.push_back({ .m_Type = color, .m_Position = { 300.0f, 0.0f } });
-	description.m_Values = { { .m_Node = 1, .m_Input = 0, .m_Value = { 1.0f, 1.0f, 1.0f, 1.0f } } };
+	description.m_Nodes.push_back(
+	{
+		.m_Type = image,
+		.m_Position = { 0.0f, 0.0f },
+	});
+
+	description.m_Nodes.push_back(
+	{
+		.m_Type = color,
+		.m_Position = { 300.0f, 0.0f },
+	});
+
+	description.m_Values =
+	{
+		{
+			.m_Node = 1,
+			.m_Input = 0,
+			.m_Value = { 1.0f, 1.0f, 1.0f, 1.0f },
+		},
+	};
+
+	AddSurfaceAndOutput(description);
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "thumbnails");
 	REQUIRE(document != nullptr);
 	document->Update();
@@ -2358,13 +2410,19 @@ TEST_CASE("ABypassedNodeThatPassesAValueThroughHasNoThumbnailOfAnUnusedInput")
 	const u32 mix = material::FindNodeType(editor::MaterialCatalogue(), "MixColor");
 	REQUIRE(mix != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back({ .m_Type = mix, .m_Position = { 0.0f, 0.0f } });
+	description.m_Nodes.push_back(
+	{
+		.m_Type = mix,
+		.m_Position = { 0.0f, 0.0f },
+	});
+
+	AddSurfaceAndOutput(description);
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "bypassed");
 	REQUIRE(document != nullptr);
 	document->Update();
 	REQUIRE(document->View().m_Nodes[0].m_PreviewPixels != nullptr);
 	ui::SelectionBitset selection;
-	selection.Resize(1);
+	selection.Resize(static_cast<u32>(description.m_Nodes.size()));
 	selection.Set(0);
 	const ui::FieldEdit bypass = FlagEdit("m_IsBypassed", offsetof(editor::NodeSettings, m_IsBypassed), false, true);
 	document->EditNodeFields(0, selection, std::span<const ui::FieldEdit>(&bypass, 1));
@@ -2390,18 +2448,51 @@ TEST_CASE("AGraphWithMoreValuesThanTheParameterBlockHoldsStillFitsIt")
 
 	for (u32 i = 0; i < MIX_COUNT; ++i)
 	{
-		description.m_Nodes.push_back({ .m_Type = mix, .m_Position = { 200.0f * static_cast<f32>(i), 0.0f } });
+		description.m_Nodes.push_back({
+			.m_Type = mix,
+			.m_Position = { 200.0f * static_cast<f32>(i), 0.0f },
+		});
 
 		if (i > 0)
 		{
-			description.m_Links.push_back({ .m_FromNode = i - 1, .m_FromOutput = 0, .m_ToNode = i, .m_ToInput = 1 });
+			description.m_Links.push_back(
+			{
+				.m_FromNode = i - 1,
+				.m_FromOutput = 0,
+				.m_ToNode = i,
+				.m_ToInput = 1,
+			});
 		}
 	}
 
-	description.m_Nodes.push_back({ .m_Type = surface, .m_Position = { 0.0f, 300.0f } });
-	description.m_Nodes.push_back({ .m_Type = output, .m_Position = { 300.0f, 300.0f } });
-	description.m_Links.push_back({ .m_FromNode = MIX_COUNT - 1, .m_FromOutput = 0, .m_ToNode = MIX_COUNT, .m_ToInput = 0 });
-	description.m_Links.push_back({ .m_FromNode = MIX_COUNT, .m_FromOutput = 0, .m_ToNode = MIX_COUNT + 1, .m_ToInput = 0 });
+	description.m_Nodes.push_back(
+	{
+		.m_Type = surface,
+		.m_Position = { 0.0f, 300.0f },
+	});
+
+	description.m_Nodes.push_back(
+	{
+		.m_Type = output,
+		.m_Position = { 300.0f, 300.0f },
+	});
+
+	description.m_Links.push_back(
+	{
+		.m_FromNode = MIX_COUNT - 1,
+		.m_FromOutput = 0,
+		.m_ToNode = MIX_COUNT,
+		.m_ToInput = 0,
+	});
+
+	description.m_Links.push_back(
+	{
+		.m_FromNode = MIX_COUNT,
+		.m_FromOutput = 0,
+		.m_ToNode = MIX_COUNT + 1,
+		.m_ToInput = 0,
+	});
+
 	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "large");
 	REQUIRE(document != nullptr);
 	document->Update();
@@ -3719,20 +3810,57 @@ TEST_CASE("MaterialXExportPassesThroughBypassedNodes")
 		const u32 type = material::FindNodeType(catalogue, typeName);
 		REQUIRE(type != material::INVALID_TYPE);
 		const f32 x = 300.0f * static_cast<f32>(description.m_Nodes.size());
-		description.m_Nodes.push_back({ .m_Type = type, .m_Position = { x, 0.0f } });
+		description.m_Nodes.push_back(
+		{
+			.m_Type = type,
+			.m_Position = { x, 0.0f },
+		});
 	}
 
 	description.m_Links =
 	{
-		{ .m_FromNode = 0, .m_FromOutput = 0, .m_ToNode = 1, .m_ToInput = 0 },
-		{ .m_FromNode = 1, .m_FromOutput = 0, .m_ToNode = 3, .m_ToInput = 0 },
-		{ .m_FromNode = 2, .m_FromOutput = 0, .m_ToNode = 3, .m_ToInput = 1 },
-		{ .m_FromNode = 3, .m_FromOutput = 0, .m_ToNode = 4, .m_ToInput = 1 },
-		{ .m_FromNode = 4, .m_FromOutput = 0, .m_ToNode = 5, .m_ToInput = 0 },
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 1,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 3,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 2,
+			.m_FromOutput = 0,
+			.m_ToNode = 3,
+			.m_ToInput = 1,
+		},
+		{
+			.m_FromNode = 3,
+			.m_FromOutput = 0,
+			.m_ToNode = 4,
+			.m_ToInput = 1,
+		},
+		{
+			.m_FromNode = 4,
+			.m_FromOutput = 0,
+			.m_ToNode = 5,
+			.m_ToInput = 0,
+		},
 	};
 
 	// the second Multiply has nothing linked, so bypassed it stands for its first input
-	description.m_Values = { { .m_Node = 2, .m_Input = 0, .m_Value = { 0.75f, 0.0f, 0.0f, 0.0f } } };
+	description.m_Values =
+	{
+		{
+			.m_Node = 2,
+			.m_Input = 0,
+			.m_Value = { 0.75f, 0.0f, 0.0f, 0.0f },
+		},
+	};
+
 	std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "bypassed");
 	REQUIRE(document != nullptr);
 	ui::SelectionBitset selection;

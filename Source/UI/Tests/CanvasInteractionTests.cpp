@@ -467,6 +467,17 @@ TEST_CASE("UiEscapeCancelsANodeDrag")
 	CHECK(canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min == canvas.m_Nodes[SOURCE_NODE].m_Position);
 }
 
+TEST_CASE("UiSelectAllDuringANodeDragMovesOnlyTheDraggedNode")
+{
+	HeadlessCanvas canvas;
+	StartNodeDrag(canvas);
+	REQUIRE(canvas.m_State.m_DragType == ui::DragType::MOVE);
+
+	canvas.TapKey(ImGuiKey_A);
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(canvas.m_MovedNodeCount == 1);
+}
+
 TEST_CASE("UiARequestedCancelDropsANodeDrag")
 {
 	HeadlessCanvas canvas;

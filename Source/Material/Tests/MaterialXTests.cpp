@@ -947,8 +947,8 @@ TEST_CASE("ImportReportsUnsupportedNodes")
 
 TEST_CASE("ImportKeepsNodePositionsFinite")
 {
-	const char* text = "<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\" "
-					   "xpos=\"2e36\" ypos=\"0\" /></materialx>";
+	const std::string text = std::string("<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\" ") +
+		"xpos=\"2e36\" ypos=\"0\" /></materialx>";
 	material::MaterialDescription description;
 	material::Report report;
 	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
@@ -963,9 +963,9 @@ TEST_CASE("ImportKeepsNodePositionsFinite")
 
 TEST_CASE("ImportWarnsAboutAConstantOnAGeometryInput")
 {
-	const char* text = "<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\">"
-					   "<input name=\"geometry_normal\" type=\"vector3\" value=\"0, 1, 0\" />"
-					   "</open_pbr_surface></materialx>";
+	const std::string text = std::string("<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\">") +
+		"<input name=\"geometry_normal\" type=\"vector3\" value=\"0, 1, 0\" />" +
+		"</open_pbr_surface></materialx>";
 	material::MaterialDescription description;
 	material::Report report;
 	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));

@@ -37,6 +37,7 @@ namespace scene
 	// Writes filesystem paths atomically (`content://` paths directly); false on failure, with the reason in `error` when non-null.
 	bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
 
-	// On failure returns false and writes a diagnostic to `error` when it is non-null.
+	// On failure returns false and writes a diagnostic to `error` when it is non-null. A load that succeeds writes there only
+	// what the user should know (a migrated layout).
 	bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
 } // namespace scene

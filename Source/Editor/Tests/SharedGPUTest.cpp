@@ -803,25 +803,10 @@ namespace
 		char shownPath[editor::ASSET_PATH_CAPACITY] = {};
 		char heldPath[editor::ASSET_PATH_CAPACITY] = {};
 		i32 index = -1;
-		REQUIRE(editor::SelectAssetFile
-		(
-			folder.c_str(),
-			"FlightHelmet_1k.glb",
-			0,
-			index,
-			shownPath,
-			editor::ASSET_PATH_CAPACITY
-		));
+		REQUIRE(editor::SelectAssetFile(folder.c_str(), "FlightHelmet_1k.glb", 0, index, shownPath, editor::ASSET_PATH_CAPACITY)
+		);
 
-		REQUIRE(editor::SelectAssetFile
-		(
-			folder.c_str(),
-			"ToyCar.glb",
-			0,
-			index,
-			heldPath,
-			editor::ASSET_PATH_CAPACITY
-		));
+		REQUIRE(editor::SelectAssetFile(folder.c_str(), "ToyCar.glb", 0, index, heldPath, editor::ASSET_PATH_CAPACITY));
 
 		const auto frame = [&]()
 		{
@@ -835,6 +820,7 @@ namespace
 				outliner.get(),
 				inputs.m_Jobs
 			);
+
 			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
 		};
 
@@ -898,6 +884,76 @@ namespace
 		CHECK(!panels->m_StressGPU.m_Renderer.m_DidLastFrameUseGpuCulling);
 
 		DestroyPanels(*panels, editorGpu);
+	}
+
+	// A model held over unsaved Outliner edits, then one that fails to load: nothing waits for an answer any more.
+	void RunFailedModelAfterAHeldOne(const SharedInputs& inputs)
+	{
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		editor::ModelViewerRequest& request = panel->m_Request;
+		request.m_IsOrbiting = false;
+		char shownPath[editor::ASSET_PATH_CAPACITY] = {};
+		char heldPath[editor::ASSET_PATH_CAPACITY] = {};
+		i32 index = -1;
+		REQUIRE(editor::SelectAssetFile(folder.c_str(), "FlightHelmet_1k.glb", 0, index, shownPath, editor::ASSET_PATH_CAPACITY)
+		);
+
+		REQUIRE(editor::SelectAssetFile(folder.c_str(), "ToyCar.glb", 0, index, heldPath, editor::ASSET_PATH_CAPACITY));
+
+		const auto frame = [&]()
+		{
+			editor::UpdateModelViewerGPU
+			(
+				*gpu,
+				editorGpu,
+				inputs.m_Renderer,
+				*panel,
+				inputs.m_Material,
+				outliner.get(),
+				inputs.m_Jobs
+			);
+
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", shownPath);
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != shownPath; ++i)
+		{
+			frame();
+		}
+
+		REQUIRE(outliner->m_ModelKey == shownPath);
+
+		outliner->m_HasUnsavedEdits = true;
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", heldPath);
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && !outliner->m_IsModelChangeWaiting; ++i)
+		{
+			frame();
+		}
+
+		REQUIRE(outliner->m_IsModelChangeWaiting);
+
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s/missing.glb", folder.c_str());
+
+		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_IsModelChangeWaiting; ++i)
+		{
+			frame();
+		}
+
+		CHECK(!outliner->m_IsModelChangeWaiting);
+
+		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
+		editor::DestroyEditorGPU(editorGpu);
 	}
 
 	// A device can be created and its shaders and DXC are there.
@@ -1157,5 +1213,15 @@ TEST_CASE("TheStressPanelsGPUChoiceKeepsTheCPUPathOnASoftwareRasteriser")
 	if (inputs != nullptr)
 	{
 		RunStressCullOnSoftwareRasterizer(*inputs);
+	}
+}
+
+TEST_CASE("AFailedModelLoadEndsTheQuestionAboutAHeldOne")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunFailedModelAfterAHeldOne(*inputs);
 	}
 }

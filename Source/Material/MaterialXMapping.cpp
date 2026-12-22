@@ -89,6 +89,11 @@ namespace
 				continue;
 			}
 
+			if (catalogue.m_Sockets.m_Name[inputRow] == material::BLEND_FACTOR_INPUT)
+			{
+				continue;
+			}
+
 			const material::DescriptionLink* linked = FindInputLink(links, node, input);
 
 			if (linked != nullptr)

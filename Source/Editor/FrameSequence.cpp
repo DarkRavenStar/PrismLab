@@ -24,20 +24,21 @@ namespace
 		return prefix + frameNumber;
 	}
 
+	// `path` is UTF-8, which SDL opens as such on Windows too (std::fopen takes the ANSI code page there).
 	bool WriteFileBytes(const std::string& path, const void* bytes, size_t size)
 	{
-		std::FILE* file = std::fopen(path.c_str(), "wb");
+		SDL_IOStream* file = SDL_IOFromFile(path.c_str(), "wb");
 
 		if (file == nullptr)
 		{
-			CORE_LOG_ERROR("frame sequence: cannot open %s", path.c_str());
+			CORE_LOG_ERROR("frame sequence: cannot open %s: %s", path.c_str(), SDL_GetError());
 
 			return false;
 		}
 
-		const bool isWritten = std::fwrite(bytes, 1, size, file) == size;
+		const bool isWritten = SDL_WriteIO(file, bytes, size) == size;
 
-		const bool isClosed = std::fclose(file) == 0;
+		const bool isClosed = SDL_CloseIO(file);
 
 		return isClosed && isWritten;
 	}
