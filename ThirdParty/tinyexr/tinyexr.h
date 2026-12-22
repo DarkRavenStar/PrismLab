@@ -10432,9 +10432,10 @@ static bool DecodeTiledPixelData(
     const EXRAttribute *attributes, size_t num_channels,
     const EXRChannelInfo *channels,
     const std::vector<size_t> &channel_offset_list) {
-  if (tile_size_x > data_width || tile_size_y > data_height ||
-      tile_size_x * tile_offset_x > data_width ||
-      tile_size_y * tile_offset_y > data_height) {
+  if (tile_size_x < 1 || tile_size_y < 1 || tile_size_x > data_width ||
+      tile_size_y > data_height || tile_offset_x < 0 || tile_offset_y < 0 ||
+      static_cast<tinyexr_int64>(tile_size_x) * tile_offset_x >= data_width ||
+      static_cast<tinyexr_int64>(tile_size_y) * tile_offset_y >= data_height) {
     return false;
   }
 
@@ -10631,7 +10632,12 @@ static int ParseEXRHeader(HeaderInfo *info, bool *empty_header,
     if (version->tiled && attr_name.compare("tiles") == 0) {
       unsigned int x_size, y_size;
       unsigned char tile_mode;
-      assert(data.size() == 9);
+      if (data.size() != 9) {
+        if (err) {
+          (*err) = "\"tiles\" attribute has a wrong size.";
+        }
+        return TINYEXR_ERROR_INVALID_DATA;
+      }
       memcpy(&x_size, &data.at(0), sizeof(int));
       memcpy(&y_size, &data.at(4), sizeof(int));
       tile_mode = data[8];
@@ -11108,7 +11114,7 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
               &(exr_image->tiles[tile_idx].height),
               exr_header->requested_pixel_types, data_ptr,
               static_cast<size_t>(data_len), exr_header->compression_type,
-              exr_header->line_order, data_width, data_height,
+              /* line_order */ 0, data_width, data_height,
               tile_coordinates[0], tile_coordinates[1], exr_header->tile_size_x,
               exr_header->tile_size_y, static_cast<size_t>(pixel_data_size),
               static_cast<size_t>(exr_header->num_custom_attributes),
@@ -11256,7 +11262,7 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
                   if (!tinyexr::DecodePixelData(
                           exr_image->images, exr_header->requested_pixel_types,
                           data_ptr, static_cast<size_t>(data_len),
-                          exr_header->compression_type, exr_header->line_order,
+                          exr_header->compression_type, /* line_order */ 0,
                           data_width, data_height, data_width, y, line_no,
                           num_lines, static_cast<size_t>(pixel_data_size),
                           static_cast<size_t>(
@@ -11429,6 +11435,11 @@ static int DecodeEXRImage(EXRImage *exr_image, const EXRHeader *exr_header,
         static_cast<size_t>(data_height)) {
       num_blocks++;
     }
+  }
+
+  if (num_blocks > size / sizeof(tinyexr::tinyexr_uint64)) {
+    tinyexr::SetErrorMessage("Insufficient data size in offset table.", err);
+    return TINYEXR_ERROR_INVALID_DATA;
   }
 
   std::vector<tinyexr::tinyexr_uint64> offsets(num_blocks);

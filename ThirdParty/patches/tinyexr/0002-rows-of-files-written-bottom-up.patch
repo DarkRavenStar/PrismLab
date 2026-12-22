@@ -1,0 +1,22 @@
+diff --git a/ThirdParty/tinyexr/tinyexr.h b/ThirdParty/tinyexr/tinyexr.h
+index f1d896a35..9b7155e98 100644
+--- a/ThirdParty/tinyexr/tinyexr.h
++++ b/ThirdParty/tinyexr/tinyexr.h
+@@ -11114,7 +11114,7 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+               &(exr_image->tiles[tile_idx].height),
+               exr_header->requested_pixel_types, data_ptr,
+               static_cast<size_t>(data_len), exr_header->compression_type,
+-              exr_header->line_order, data_width, data_height,
++              /* line_order */ 0, data_width, data_height,
+               tile_coordinates[0], tile_coordinates[1], exr_header->tile_size_x,
+               exr_header->tile_size_y, static_cast<size_t>(pixel_data_size),
+               static_cast<size_t>(exr_header->num_custom_attributes),
+@@ -11262,7 +11262,7 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+                   if (!tinyexr::DecodePixelData(
+                           exr_image->images, exr_header->requested_pixel_types,
+                           data_ptr, static_cast<size_t>(data_len),
+-                          exr_header->compression_type, exr_header->line_order,
++                          exr_header->compression_type, /* line_order */ 0,
+                           data_width, data_height, data_width, y, line_no,
+                           num_lines, static_cast<size_t>(pixel_data_size),
+                           static_cast<size_t>(
