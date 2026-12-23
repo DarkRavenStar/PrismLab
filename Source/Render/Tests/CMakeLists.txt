@@ -6,6 +6,8 @@
 if(PRISMLAB_BUILD_TESTS)
     # ShaderConstantsTests.cpp: the numbers Cull.hlsl copies from C++ match the C++ constants.
     engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp SampleCountTests.cpp FrameGraphTests.cpp FrameGraphMultisampleTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GLTFImportTests.cpp GLTFMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp DamagedImageTests.cpp EXRLineOrderTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp MeshOptimizeSeamTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GPULayoutTests.cpp TextureCompressionTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp ShaderConstantsTests.cpp FrameGraphInvariantTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
+    # IBLTests.cpp calls the vendored stb_image through read callbacks, an entry point the app does not use.
+    target_include_directories(prismlab_render_tests SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/ThirdParty)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # Cmake/Sanitizers.cmake

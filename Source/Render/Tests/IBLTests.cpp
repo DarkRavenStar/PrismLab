@@ -19,10 +19,65 @@
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 
+// the declarations alone: render_import compiles the decoder
+#define STBI_NO_STDIO
+#include "stb/stb_image.h"
+
 namespace r = render;
 
 namespace
 {
+	// A stream behind read callbacks: like a FILE, it tells of its end only once a read got nothing.
+	struct ByteStream
+	{
+		const u8* m_Bytes = nullptr;
+		size_t m_Size = 0;
+		size_t m_Offset = 0;
+		bool m_HasEnded = false;
+	};
+
+	int ReadStream(void* user, char* data, int size)
+	{
+		ByteStream& stream = *static_cast<ByteStream*>(user);
+		const size_t count = std::min(static_cast<size_t>(size), stream.m_Size - stream.m_Offset);
+		std::memcpy(data, stream.m_Bytes + stream.m_Offset, count);
+		stream.m_Offset += count;
+		stream.m_HasEnded = count == 0;
+
+		return static_cast<int>(count);
+	}
+
+	void SkipStream(void* user, int count)
+	{
+		static_cast<ByteStream*>(user)->m_Offset += static_cast<size_t>(count);
+	}
+
+	int HasStreamEnded(void* user)
+	{
+		return static_cast<ByteStream*>(user)->m_HasEnded;
+	}
+
+	// Whether the first `size` bytes load as an HDR picture when they are read through callbacks.
+	bool IsReadThroughCallbacks(const std::vector<u8>& bytes, size_t size)
+	{
+		const stbi_io_callbacks callbacks
+		{
+			.read = ReadStream,
+			.skip = SkipStream,
+			.eof = HasStreamEnded,
+		};
+
+		ByteStream stream{ .m_Bytes = bytes.data(), .m_Size = size };
+		int width = 0;
+		int height = 0;
+		int channels = 0;
+		f32* pixels = stbi_loadf_from_callbacks(&callbacks, &stream, &width, &height, &channels, 3);
+		const bool isRead = pixels != nullptr;
+		stbi_image_free(pixels);
+
+		return isRead;
+	}
+
 	r::EnvironmentCube MakeConstantCube(u32 size, f32 value)
 	{
 		r::EnvironmentCube cube;
@@ -524,12 +579,70 @@ TEST_CASE("AnHDRFileThatEndsInsideARowIsRefused")
 	CHECK((width == WIDTH && height == 1));
 	CHECK((rgb == std::vector<f32>(WIDTH * 3, 0.5f)));
 
-	// cut after each byte of the row, up to the last whole run
-	for (size_t size = header.size() + rowStart.size(); size + 1 < file.size(); ++size)
+	// cut after each byte of the row, also the value of its last run
+	for (size_t size = header.size() + rowStart.size(); size < file.size(); ++size)
 	{
 		CAPTURE(size);
 		CHECK_FALSE(render::DecodeHDRImage(file.data(), size, width, height, rgb, core::HeapAllocator()));
 	}
+}
+
+// A file can also end between two rows, or in a flat file in the middle of its pixels: refused, not read as a picture.
+TEST_CASE("AnHDRFileWithRowsMissingIsRefused")
+{
+	constexpr u32 WIDTH = 8;
+	constexpr u32 FLAT_WIDTH = 4; // narrower than 8 pixels is stored flat, four bytes a pixel
+	const std::vector<u8> row = { 2, 2, 0, WIDTH, 136, 128, 136, 128, 136, 128, 136, 128 };
+	const std::vector<u8> pixel = { 128, 128, 128, 128 };
+	const std::string header = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X ";
+	const std::string runHeader = header + "8\n";
+	const std::string flatHeader = header + "4\n";
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<f32> rgb;
+
+	std::vector<u8> runs(runHeader.begin(), runHeader.end());
+	runs.insert(runs.end(), row.begin(), row.end());
+	CHECK_FALSE(render::DecodeHDRImage(runs.data(), runs.size(), width, height, rgb, core::HeapAllocator()));
+	runs.insert(runs.end(), row.begin(), row.end());
+	CHECK(render::DecodeHDRImage(runs.data(), runs.size(), width, height, rgb, core::HeapAllocator()));
+
+	// the last channel of the last row written as bytes of its own, then one byte short
+	runs.resize(runs.size() - 2);
+	runs.push_back(WIDTH);
+	runs.insert(runs.end(), WIDTH, 128);
+	CHECK(render::DecodeHDRImage(runs.data(), runs.size(), width, height, rgb, core::HeapAllocator()));
+	CHECK_FALSE(render::DecodeHDRImage(runs.data(), runs.size() - 1, width, height, rgb, core::HeapAllocator()));
+
+	std::vector<u8> flat(flatHeader.begin(), flatHeader.end());
+
+	for (u32 index = 0; index + 1 < FLAT_WIDTH * 2; ++index)
+	{
+		flat.insert(flat.end(), pixel.begin(), pixel.end());
+	}
+
+	CHECK_FALSE(render::DecodeHDRImage(flat.data(), flat.size(), width, height, rgb, core::HeapAllocator()));
+	flat.insert(flat.end(), pixel.begin(), pixel.end());
+	CHECK(render::DecodeHDRImage(flat.data(), flat.size(), width, height, rgb, core::HeapAllocator()));
+}
+
+// The app decodes from memory, where the end is known. A caller that reads through callbacks learns of it only by a read
+// that fails, and that byte must not pass as a 0.
+TEST_CASE("AnHDRStreamCutBeforeItsLastValueIsRefused")
+{
+	const std::string header = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n";
+	const std::vector<u8> row = { 2, 2, 0, 8, 136, 128, 136, 128, 136, 128, 136, 128 };
+	std::vector<u8> file(header.begin(), header.end());
+	file.insert(file.end(), row.begin(), row.end());
+	CHECK(IsReadThroughCallbacks(file, file.size()));
+	CHECK_FALSE(IsReadThroughCallbacks(file, file.size() - 1)); // the value of the last run
+
+	// the last channel written as bytes of its own, then one byte short
+	file.resize(file.size() - 2);
+	file.push_back(8);
+	file.insert(file.end(), 8, 128);
+	CHECK(IsReadThroughCallbacks(file, file.size()));
+	CHECK_FALSE(IsReadThroughCallbacks(file, file.size() - 1));
 }
 
 TEST_CASE("EnvironmentTexelsAreMadeFiniteAndNonNegative")
