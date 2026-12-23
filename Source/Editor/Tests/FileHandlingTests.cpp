@@ -2266,6 +2266,41 @@ TEST_CASE("ARecoveredOutlinerSceneOpenedByHandKeepsItsFile")
 	CHECK(next->m_SceneToRecover.m_AutosavePath.empty());
 }
 
+// Windows compares two plain paths only below 260 characters, while the Outliner loads and saves longer ones.
+TEST_CASE("ARecoveredOutlinerSceneOpenedByHandKeepsItsFileUnderALongPath")
+{
+	constexpr size_t FOLDER_NAME_LENGTH = 120;
+	constexpr size_t PLAIN_PATH_LIMIT = 260;
+	const TestFolder folder;
+	const std::string name(FOLDER_NAME_LENGTH, 'f');
+	const std::string longFolder = folder.m_Path + "/" + name + "/" + name;
+	REQUIRE(std::filesystem::create_directories(LongPath(longFolder)));
+	const std::string modelPath = folder.File("chair.glb");
+	std::ofstream(modelPath, std::ios::binary) << "model";
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace(modelPath.c_str());
+	AutosaveSceneEdit(*crashed, longFolder, 1);
+	const std::string lostPath = crashed->m_SceneAutosave.m_WrittenPath;
+	REQUIRE(lostPath.size() > PLAIN_PATH_LIMIT);
+	REQUIRE(std::filesystem::remove(modelPath));
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(longFolder, 2, "");
+	next->m_ModelViewerPanel.m_IsScanned = true;
+	REQUIRE(editor::RecoverAutosave(*next));
+	editor::OutlinerPanel& panel = next->m_OutlinerPanel;
+	panel.m_SceneFolder = longFolder + "/";
+	const std::string lostName = std::filesystem::path(lostPath).filename().string();
+	std::snprintf(panel.m_ScenePath, sizeof panel.m_ScenePath, "%s", lostName.c_str());
+	REQUIRE(editor::OutlinerLoad(panel));
+	editor::UpdateSceneRecovery(*next);
+
+	// later the model file is back and the Outliner shows it
+	std::ofstream(modelPath, std::ios::binary) << "model";
+	editor::SetOutlinerModel(panel, render::MakeMaterialGridModel(2, 1), modelPath);
+	editor::UpdateSceneRecovery(*next);
+	CHECK(!editor::IsFileMissing(lostPath.c_str()));
+	CHECK(next->m_SceneToRecover.m_AutosavePath.empty());
+}
+
 TEST_CASE("ARecoveredOutlinerSceneDoesNotReplaceNewerEdits")
 {
 	const TestFolder folder;

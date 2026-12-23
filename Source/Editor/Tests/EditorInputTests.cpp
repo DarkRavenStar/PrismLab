@@ -26,6 +26,8 @@ namespace
 	constexpr f32 SLIDER_WIDTH = 400.0f;
 	constexpr f32 SLIDER_MINIMUM = 0.0f;
 	constexpr f32 SLIDER_MAXIMUM = 1.0f;
+	constexpr u32 PINCH_SAMPLES = 60; // a second of two moving fingers
+	constexpr f32 PINCH_SCALE = 1.02f; // of the finger distance, per sample
 
 	struct TouchedButton
 	{
@@ -36,6 +38,7 @@ namespace
 		u32 m_PressCount = 0;
 		u32 m_RightClickCount = 0;
 		f32 m_SliderValue = 0.0f; // of the slider below the button
+		f32 m_WheelNotches = 0.0f; // sum over the frames
 		u64 m_EventNanoseconds = 0; // when SDL got the next finger event; 0: now
 
 		TouchedButton()
@@ -66,6 +69,7 @@ namespace
 			for (u32 frame = 0; frame < count; ++frame)
 			{
 				ImGui::NewFrame();
+				m_WheelNotches += ImGui::GetIO().MouseWheel;
 				ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 				ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
 				ImGui::Begin("touched", nullptr, ImGuiWindowFlags_NoDecoration);
@@ -93,6 +97,15 @@ namespace
 			event.tfinger.fingerID = finger;
 			event.tfinger.x = position.x / DISPLAY_WIDTH;
 			event.tfinger.y = position.y / DISPLAY_HEIGHT;
+			editor_host::HandleTouch(m_Touch, event, ImGui::GetIO(), *m_Workspace);
+		}
+
+		void SendPinch(f32 scale)
+		{
+			SDL_Event event = {};
+			event.type = SDL_EVENT_PINCH_UPDATE;
+			event.pinch.timestamp = m_EventNanoseconds;
+			event.pinch.scale = scale;
 			editor_host::HandleTouch(m_Touch, event, ImGui::GetIO(), *m_Workspace);
 		}
 
@@ -247,6 +260,38 @@ TEST_CASE("ATwoFingerGestureThatStartsOnAButtonDoesNotPressIt")
 	}
 }
 
+// SDL on Android sends the movement of both fingers and then the pinch, once per frame. Dear ImGui takes no wheel in the
+// frame of a movement: a queue of both would grow, and the view would go on zooming long after the fingers left.
+TEST_CASE("APinchEndsWithTheFingers")
+{
+	TouchedButton touched;
+	touched.PutFirstFingerDown(BUTTON_CENTER);
+	touched.DrawFrames(1);
+	ImVec2 left = BUTTON_CENTER;
+	ImVec2 right = ImVec2(BUTTON_CENTER.x + 40.0f, BUTTON_CENTER.y);
+	touched.SendFinger(SDL_EVENT_FINGER_DOWN, 2, right);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+
+	for (u32 sample = 0; sample < PINCH_SAMPLES; ++sample)
+	{
+		left.x -= 2.0f;
+		right.x += 4.0f;
+		touched.SendFinger(SDL_EVENT_FINGER_MOTION, 1, left);
+		touched.SendFinger(SDL_EVENT_FINGER_MOTION, 2, right);
+		touched.SendPinch(PINCH_SCALE);
+		touched.DrawFrames(1);
+	}
+
+	touched.LiftFirstFinger(left);
+	touched.SendFinger(SDL_EVENT_FINGER_UP, 2, right);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	const f32 allNotches = static_cast<f32>(PINCH_SAMPLES) * editor::PinchNotches(PINCH_SCALE);
+	CHECK(touched.m_WheelNotches == doctest::Approx(allNotches).epsilon(0.001));
+	CHECK(ImGui::GetCurrentContext()->InputEventsQueue.Size == 0);
+	CHECK(!ImGui::GetIO().MouseDown[ImGuiMouseButton_Middle]);
+	CHECK(ImGui::GetIO().MousePos.x == (left.x + right.x) * 0.5f);
+}
+
 // The press is taken back away from the finger, and a slider must not follow it there.
 TEST_CASE("ALongPressOrASecondFingerOnASliderKeepsItsValue")
 {
@@ -287,6 +332,63 @@ TEST_CASE("AHeldMouseButtonIsNotALongPress")
 	touched.SendFinger(SDL_EVENT_FINGER_MOTION, 1, BUTTON_CENTER, SDL_MOUSE_TOUCHID);
 	touched.DrawFrames(FRAMES_TO_SETTLE);
 	CHECK(touched.m_RightClickCount == 0);
+}
+
+TEST_CASE("ACancelledTouchDoesNotPressTheButtonUnderIt")
+{
+	REQUIRE(SDL_InitSubSystem(SDL_INIT_EVENTS));
+	TouchedButton touched;
+	touched.PutFirstFingerDown(BUTTON_CENTER);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+
+	// SDL queues the release of its mouse button and then the cancel; the editor reads them one by one.
+	SDL_Event cancel = {};
+	cancel.type = SDL_EVENT_FINGER_CANCELED;
+	cancel.tfinger.touchID = TOUCH_SCREEN;
+	cancel.tfinger.fingerID = 1;
+	REQUIRE(SDL_PushEvent(&cancel));
+	touched.SendLeftButton(false, BUTTON_CENTER, SDL_TOUCH_MOUSEID);
+	SDL_FlushEvent(SDL_EVENT_FINGER_CANCELED);
+	touched.SendFinger(SDL_EVENT_FINGER_CANCELED, 1, BUTTON_CENTER);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	CHECK(touched.m_PressCount == 0);
+
+	// the next tap is a tap again
+	touched.PutFirstFingerDown(BUTTON_CENTER);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	touched.LiftFirstFinger(BUTTON_CENTER);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	CHECK(touched.m_PressCount == 1);
+	SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+
+// One finger is lifted and the system takes another one away, all before the editor reads the events: the tap still counts.
+TEST_CASE("ATapCountsWhenAnotherFingerIsCancelledRightAfterIt")
+{
+	REQUIRE(SDL_InitSubSystem(SDL_INIT_EVENTS));
+	TouchedButton touched;
+	touched.PutFirstFingerDown(BUTTON_CENTER);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+
+	// what waits behind the release of the mouse button
+	const SDL_EventType types[] = { SDL_EVENT_FINGER_UP, SDL_EVENT_FINGER_DOWN, SDL_EVENT_FINGER_CANCELED };
+	const SDL_FingerID fingers[] = { 1, 2, 2 };
+
+	for (u32 index = 0; index < std::size(types); ++index)
+	{
+		SDL_Event waiting = {};
+		waiting.type = types[index];
+		waiting.tfinger.touchID = TOUCH_SCREEN;
+		waiting.tfinger.fingerID = fingers[index];
+		REQUIRE(SDL_PushEvent(&waiting));
+	}
+
+	touched.SendLeftButton(false, BUTTON_CENTER, SDL_TOUCH_MOUSEID);
+	SDL_FlushEvents(SDL_EVENT_FINGER_FIRST, SDL_EVENT_FINGER_LAST);
+	touched.SendFinger(SDL_EVENT_FINGER_UP, 1, BUTTON_CENTER);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	CHECK(touched.m_PressCount == 1);
+	SDL_QuitSubSystem(SDL_INIT_EVENTS);
 }
 
 // The system takes a touch away (a swipe from the edge of the screen, a call): what it dragged goes back.

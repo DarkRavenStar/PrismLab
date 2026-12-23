@@ -56,14 +56,14 @@ namespace
 	// The user loaded or saved this file in the Outliner: it is their scene file now.
 	bool HasUserTakenFile(const editor::OutlinerPanel& panel, const std::string& path)
 	{
-		const std::filesystem::path wanted(reinterpret_cast<const char8_t*>(path.c_str()));
+		const std::filesystem::path wanted = platform::MakeFilePath(path);
 
 		return std::ranges::any_of
 		(
 			panel.m_OwnSceneFiles,
 			[&wanted](const editor::OwnSceneFile& file)
 			{
-				const std::filesystem::path own(reinterpret_cast<const char8_t*>(file.m_Path.c_str()));
+				const std::filesystem::path own = platform::MakeFilePath(file.m_Path);
 				std::error_code error;
 
 				return std::filesystem::equivalent(own, wanted, error);

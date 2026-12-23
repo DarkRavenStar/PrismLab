@@ -1992,6 +1992,137 @@ TEST_CASE("ANumberChangedWithTheArrowKeysIsOneUndoStep")
 
 namespace
 {
+	// The middle of the History row of step `step`, whose window lies at `rows`.
+	ImVec2 HistoryRowCenter(const ImGuiWindow& rows, const undo::UndoHistory& history, u32 step)
+	{
+		const f32 rowsAbove = static_cast<f32>(undo::StepCount(history) - 1 - step); // the newest step is the first row
+
+		return ImVec2
+		(
+			rows.Pos.x + rows.Size.x * ROW_CLICK_FRACTION,
+			rows.Pos.y + (rowsAbove + 0.5f) * ImGui::GetTextLineHeightWithSpacing()
+		);
+	}
+
+	enum class HistoryPressType
+	{
+		CLICK_ON_OLDER_ROW,
+		CLICK_ON_CURRENT_ROW,
+		// the release comes from a long press or a second finger, which puts the mouse off the screen first
+		TAKEN_BACK,
+	};
+
+	// Types a number without Enter and presses a History row. The press takes the keyboard out of the number field, which records
+	// the number as a new step: every row moves down by one before the button comes up.
+	void RunPressOnAHistoryRowAfterATypedNumber(HistoryPressType press)
+	{
+		constexpr u32 ADDED_NODES = 4;
+		constexpr u32 CLICKED_STEP = 2;
+		const HeadlessUI headless;
+		ImGuiIO& io = ImGui::GetIO();
+		const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+		StartWorkspace(*workspace, "empty");
+		ed::IDocument& document = *workspace->m_Document;
+
+		for (u32 added = 0; added < ADDED_NODES; ++added)
+		{
+			REQUIRE
+			(
+				document.AddNode(ed::FindNodeType("Mix Color"), { .x = 300.0f * static_cast<f32>(added) }) != ui::INVALID_INDEX
+			);
+		}
+
+		const undo::UndoHistory& history = *document.History();
+		REQUIRE(undo::StepCount(history) == ADDED_NODES + 1);
+		workspace->m_Canvas.m_IsNodeSelected.Resize(static_cast<u32>(document.View().m_Nodes.size()));
+		workspace->m_Canvas.m_IsNodeSelected.Set(0);
+		const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+		workspace->m_Probe = probe.get();
+		auto frame = [&]
+		{
+			DrawEditorFrame(*workspace);
+		};
+
+		ImGui::SetWindowFocus("History");
+		frame();
+		frame();
+
+		// Ctrl+click into the number, type, and leave the field without Enter
+		const ui::WidgetRow* number = ui::FindWidgetRow(workspace->m_Widgets, "Workspace/DragFloat/##f");
+		REQUIRE(number != nullptr);
+		const ui::Vec2 center = ui::RectCenter(number->m_Rect);
+		io.AddKeyEvent(ImGuiMod_Ctrl, true);
+		frame();
+		ClickAt(frame, ImVec2(center.x, center.y));
+		io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		frame();
+		io.AddInputCharactersUTF8("0.125");
+		frame();
+		REQUIRE(io.WantTextInput);
+		REQUIRE(undo::StepCount(history) == ADDED_NODES + 1);
+
+		const ImGuiWindow* rows = FindWindowByPrefix("History/##history_rows");
+		REQUIRE(rows != nullptr);
+
+		if (press == HistoryPressType::CLICK_ON_CURRENT_ROW)
+		{
+			ClickAt(frame, HistoryRowCenter(*rows, history, ADDED_NODES));
+			CHECK(undo::StepCount(history) == ADDED_NODES + 2);
+			CHECK(history.m_Current == ADDED_NODES + 1); // the step of the number
+			workspace->m_Probe = nullptr;
+
+			return;
+		}
+
+		if (press == HistoryPressType::TAKEN_BACK)
+		{
+			const ImVec2 pressed = HistoryRowCenter(*rows, history, CLICKED_STEP);
+			io.AddMousePosEvent(pressed.x, pressed.y);
+			frame();
+			io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+			frame();
+			frame();
+			io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+			frame();
+			frame();
+			CHECK(undo::StepCount(history) == ADDED_NODES + 2);
+			CHECK(history.m_Current == ADDED_NODES + 1); // the step of the number
+			workspace->m_Probe = nullptr;
+
+			return;
+		}
+
+		ClickAt(frame, HistoryRowCenter(*rows, history, CLICKED_STEP));
+		CHECK(undo::StepCount(history) == ADDED_NODES + 2); // the number is kept as a step of its own
+		CHECK(history.m_Current == CLICKED_STEP);
+		CHECK(document.View().m_Nodes.size() == CLICKED_STEP);
+
+		// a press that is dragged off its row is still no click
+		const ImVec2 from = HistoryRowCenter(*rows, history, CLICKED_STEP + 1);
+		DragFromTo(frame, from, HistoryRowCenter(*rows, history, CLICKED_STEP - 1));
+		CHECK(history.m_Current == CLICKED_STEP);
+		workspace->m_Probe = nullptr;
+	}
+} // namespace
+
+TEST_CASE("AClickOnAHistoryRowAfterATypedNumberGoesToThatRow")
+{
+	RunPressOnAHistoryRowAfterATypedNumber(HistoryPressType::CLICK_ON_OLDER_ROW);
+}
+
+TEST_CASE("AClickOnTheCurrentHistoryRowAfterATypedNumberKeepsTheNumber")
+{
+	RunPressOnAHistoryRowAfterATypedNumber(HistoryPressType::CLICK_ON_CURRENT_ROW);
+}
+
+TEST_CASE("APressOnAHistoryRowThatIsTakenBackAfterATypedNumberIsNoClick")
+{
+	RunPressOnAHistoryRowAfterATypedNumber(HistoryPressType::TAKEN_BACK);
+}
+
+namespace
+{
 	// Adds a node and selects it, so the Inspector shows it.
 	u32 AddSelectedNode(ed::Workspace& workspace, const char* typeName)
 	{

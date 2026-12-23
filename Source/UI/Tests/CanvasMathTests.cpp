@@ -258,3 +258,23 @@ TEST_CASE("UiZoomAtCursorIgnoresNonFiniteSteps")
 		CHECK(IsNear(zoomed.m_Pan.y, -10.0f));
 	}
 }
+
+// Two frames with the same right edge, stored as position and size as documents do: adding them up again rounds one edge past
+// the other.
+TEST_CASE("UiAFrameHoldsTheFrameThatSharesItsEdge")
+{
+	constexpr f32 PADDING = 28.0f;
+	const ui::Vec2 cardSize = { .x = 240.0f, .y = 100.0f };
+	const ui::Rect card = ui::MakeRect({ .x = 95.4f, .y = 0.0f }, cardSize);
+	const ui::Rect otherCard = ui::MakeRect({ .x = -243.3f, .y = 0.0f }, cardSize);
+	const ui::Rect innerBounds = ui::ExpandRect(card, PADDING);
+	const ui::Rect outerBounds = ui::ExpandRect(ui::RectUnion(card, otherCard), PADDING);
+	const ui::Rect inner = ui::MakeRect(innerBounds.min, ui::RectSize(innerBounds));
+	const ui::Rect outer = ui::MakeRect(outerBounds.min, ui::RectSize(outerBounds));
+	CHECK(inner.max.x > outer.max.x); // the rounding this test is about
+	CHECK(ui::DoesFrameHold(outer, inner));
+	CHECK(!ui::DoesFrameHold(inner, outer));
+
+	const ui::Rect sticksOut = ui::MakeRect({ .x = outer.max.x - 10.0f, .y = 0.0f }, { .x = 11.0f, .y = 10.0f });
+	CHECK(!ui::DoesFrameHold(outer, sticksOut));
+}

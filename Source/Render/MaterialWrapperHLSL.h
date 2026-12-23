@@ -103,7 +103,10 @@ float4 MaterialPS(LitVaryings v) : SV_Target0
     const float3 diffuse = (1.0 - fresnel) * (1.0 - metallic) * baseColor / PI;
     float3 color = (diffuse + specular) * g_FrameFragment.lightColor.rgb * nl;
     color += g_FrameFragment.ambientColor.rgb * baseColor * (0.5 + 0.5 * n.y) * (1.0 - 0.5 * metallic);
-    color += s.emission_color;
+	// Emission has no upper limit and the preview has no tone mapper: scaled down as one colour it keeps its hue, where a
+	// limit for each channel would make every strong glow white. Without emission nothing is scaled.
+	color = saturate(color) + s.emission_color;
+	color /= max(max(color.r, max(color.g, color.b)), 1.0);
     return float4(pow(saturate(color), 1.0 / 2.2), 1.0);
 }
 

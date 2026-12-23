@@ -2561,7 +2561,7 @@ namespace
 
 		for (u32 i = 0; i < graphView.m_Nodes.size(); ++i)
 		{
-			if (ui::ContainsRect(frameRect, canvasState.m_NodeLayouts[i].m_Rect))
+			if (ui::DoesFrameHold(frameRect, canvasState.m_NodeLayouts[i].m_Rect))
 			{
 				canvasState.m_IsNodeSelected.Set(i);
 			}
@@ -2575,7 +2575,7 @@ namespace
 			}
 
 			const ui::FrameRow& other = graphView.m_Frames[f];
-			const bool isInsideFrame = ui::ContainsRect(frameRect, ui::MakeRect(other.m_Position, other.m_Size));
+			const bool isInsideFrame = ui::DoesFrameHold(frameRect, ui::MakeRect(other.m_Position, other.m_Size));
 
 			if (isInsideFrame)
 			{

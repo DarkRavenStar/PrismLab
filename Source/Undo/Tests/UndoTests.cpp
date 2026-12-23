@@ -2084,6 +2084,27 @@ TEST_CASE("HistoryRowsAreBuiltAgainOnlyAfterAChange")
 	CHECK(layout.m_Rows.data() == storage); // the storage is kept
 }
 
+TEST_CASE("HistoryRowsKnowWhetherOnlyNewStepsAreMissing")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	BuildBranchedHistory(history, counter, bindings);
+	undo::HistoryLayout layout;
+	undo::RefreshHistoryRows(history, layout);
+	CHECK(!undo::HasOnlyNewSteps(history, layout));
+
+	SetValue(history, counter, 20, "One more");
+	CHECK(undo::HasOnlyNewSteps(history, layout));
+
+	// a longer history with another tree: the rows name other steps
+	history.m_Steps[4].m_Parent = 3;
+	CHECK(!undo::HasOnlyNewSteps(history, layout));
+
+	undo::ClearHistory(history, bindings);
+	CHECK(!undo::HasOnlyNewSteps(history, layout));
+}
+
 TEST_CASE("HistoryMemoryGrowsWithTheEditNotTheData")
 {
 	constexpr u32 ROW_COUNT = 256; // a table far larger than one edit of it

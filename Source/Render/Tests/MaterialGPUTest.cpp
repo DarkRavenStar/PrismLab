@@ -1144,6 +1144,79 @@ namespace
 		render::DestroyMaterial(program);
 	}
 
+	// The emission of Examples/03_emissive_energy_core.mtlx, every channel above 1: the preview shows cyan, not white.
+	void RunBrightEmission(TestContext& context)
+	{
+		std::printf("emission above 1 keeps its colour\n");
+		Fixture fixture;
+		const graph::NodeHandle base = fixture.AddNode("RGB");
+		fixture.SetInputDefault(base, 0, 0.02f, 0.02f, 0.02f);
+		const graph::NodeHandle metal = fixture.AddNode("Value");
+		fixture.SetInputDefault(metal, 0, 0.8f);
+		const graph::NodeHandle rough = fixture.AddNode("Value");
+		fixture.SetInputDefault(rough, 0, 0.5f);
+		const graph::NodeHandle emission = fixture.AddNode("RGB");
+		fixture.SetInputDefault(emission, 0, 1.2f, 4.5f, 6.0f);
+		fixture.AddSurfaceAndOutput(base, metal, rough, emission);
+		material::IR ir;
+		std::vector<material::Diagnostic> diagnostics;
+
+		if (!fixture.m_IsValid ||
+			!material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
+		{
+			Check(context, false, "lowered");
+
+			return;
+		}
+
+		material::Optimize(ir);
+		const std::string hlsl = material::EmitHLSL(ir);
+		std::vector<f32> params;
+
+		for (const material::Vec4& p : ir.m_Parameters)
+		{
+			params.insert(params.end(), { p.x, p.y, p.z, p.w });
+		}
+
+		const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
+		constexpr u64 KEY = 901;
+		constexpr u32 SIZE = 64;
+		constexpr int MIN_DIFFERENCE = 60; // of 255, between neighbouring channels; 121, 224 and 255 without other light
+		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+		render::MaterialPreview preview;
+		render::MaterialProgram program;
+		render::MaterialFeed feed;
+
+		if (!render::CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, SIZE, renderContext))
+		{
+			Check(context, false, "preview created");
+
+			return;
+		}
+
+		render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places);
+		material::WaitIdle(*context.m_ShaderService);
+		render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places);
+		render::SetPreviewProgram(preview, &program);
+		std::vector<u8> rgba;
+		const bool isRendered = render::RenderPreview(preview, rgba);
+		constexpr size_t CENTER = (SIZE / 2 * SIZE + SIZE / 2) * 4;
+		const bool hasCenter = rgba.size() > CENTER + 2;
+		Check(context, isRendered, "the preview renders");
+
+		if (hasCenter)
+		{
+			std::printf("  centre %d %d %d\n", rgba[CENTER], rgba[CENTER + 1], rgba[CENTER + 2]);
+			Check(context, rgba[CENTER + 2] == 255, "blue, the strongest channel, is at full brightness");
+			Check(context, rgba[CENTER] + MIN_DIFFERENCE < rgba[CENTER + 1], "red stays below green");
+			Check(context, rgba[CENTER + 1] < rgba[CENTER + 2], "green stays below blue");
+		}
+
+		render::DestroyMaterialPreview(preview);
+		render::DestroyMaterial(program);
+	}
+
 	// The whole editor-side object: EditorPreview creates its own device, compiles the published material, renders when
 	// something
 	// changed and fills an SDL_Texture of a software renderer (a surface, no window). Same inputs twice render once; new values
@@ -2443,6 +2516,7 @@ int main(int argc, char** argv)
 
 	RunTextureSlot(context);
 	RunEditorFeed(context);
+	RunBrightEmission(context);
 	RunEditorPreview(context);
 	RunViewerGraph(context);
 	RunViewerGraphImageRepeats(context);

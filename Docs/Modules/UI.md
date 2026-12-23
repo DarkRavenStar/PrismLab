@@ -27,7 +27,7 @@ So the canvas never writes into the graph, and the same canvas serves the materi
 
 ### Coordinates and layout
 
-- World to screen is `origin + (world - pan) * zoom * pixelScale` ([CanvasMath.h](../../Source/UI/CanvasMath.h#L57-L66)).
+- World to screen is `origin + (world - pan) * zoom * pixelScale` ([CanvasMath.h](../../Source/UI/CanvasMath.h#L64-L73)).
   Zoom is 0.1 to 2.5 (`MIN_ZOOM`, `MAX_ZOOM`), a wheel notch is a factor 1.1, and zooming keeps the world point under the cursor still.
   `pixelScale` is the UI scale, so a card keeps its size on a high-density screen.
 - There is no layout solver.
@@ -51,7 +51,7 @@ So the canvas never writes into the graph, and the same canvas serves the materi
 
 Culling is done on rectangles:
 a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4330-L4378), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2063-L2111)).
-A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L105-L106)).
+A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L112-L113)).
 
 **Level of detail.**
 Below 0.35 pixels per world unit (`CANVAS_LOD_LOW_ZOOM`) a card is drawn as a coloured block with a title bar, without shadow, sockets, labels, values or preview, and a link as 6 segments.

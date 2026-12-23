@@ -24,6 +24,72 @@ namespace
 		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
 	}
+
+	// The event of `type` that waits in Dear ImGui's queue behind the last press or release, or null.
+	ImGuiInputEvent* FindWaitingEvent(ImGuiInputEventType type)
+	{
+		ImVector<ImGuiInputEvent>& queue = ImGui::GetCurrentContext()->InputEventsQueue;
+
+		for (int index = queue.Size - 1; index >= 0; --index)
+		{
+			ImGuiInputEvent& event = queue[index];
+
+			if (event.Type == type)
+			{
+				return &event;
+			}
+
+			if (event.Type != ImGuiInputEventType_MousePos && event.Type != ImGuiInputEventType_MouseWheel)
+			{
+				return nullptr;
+			}
+		}
+
+		return nullptr;
+	}
+
+	// Two fingers move and pinch at once, and Dear ImGui takes no wheel in the frame of a movement. So a waiting event of
+	// the gesture takes in the next one: a queue of both kinds would grow, and the view would lag behind the fingers and
+	// go on after they left.
+	void MoveGestureCenter(ImGuiIO& io, f32 x, f32 y)
+	{
+		if (ImGuiInputEvent* const waiting = FindWaitingEvent(ImGuiInputEventType_MousePos))
+		{
+			waiting->MousePos.PosX = ImFloor(x); // as AddMousePosEvent
+			waiting->MousePos.PosY = ImFloor(y);
+
+			return;
+		}
+
+		io.AddMousePosEvent(x, y);
+	}
+
+	void ZoomGesture(ImGuiIO& io, f32 notches)
+	{
+		if (ImGuiInputEvent* const waiting = FindWaitingEvent(ImGuiInputEventType_MouseWheel))
+		{
+			waiting->MouseWheel.WheelY += notches;
+
+			return;
+		}
+
+		io.AddMouseWheelEvent(0.0f, notches);
+	}
+
+	// When a finger leaves, SDL queues the release of the mouse button it made of the finger, and then the finger's own event:
+	// the first finger event that waits tells whether the system took the touch away. Later ones are of other fingers.
+	bool IsReleaseOfACancelledTouch(const SDL_Event& event)
+	{
+		if (event.type != SDL_EVENT_MOUSE_BUTTON_UP || event.button.which != SDL_TOUCH_MOUSEID)
+		{
+			return false;
+		}
+
+		SDL_Event next = {};
+		const int count = SDL_PeepEvents(&next, 1, SDL_PEEKEVENT, SDL_EVENT_FINGER_FIRST, SDL_EVENT_FINGER_LAST);
+
+		return count == 1 && next.type == SDL_EVENT_FINGER_CANCELED;
+	}
 } // namespace
 
 namespace editor_host
@@ -53,6 +119,17 @@ namespace editor_host
 		ApplyLongPress(editor::UpdateTouchTime(touch, milliseconds), io, workspace);
 		editor::TouchPhase phase = editor::TouchPhase::MOVE;
 
+		// a gesture or a long press has taken the left press back already
+		const bool isLeftPressTaken = touch.m_IsGestureActive || touch.m_IsLongPressActive;
+		const bool isCancelRelease = IsReleaseOfACancelledTouch(event);
+
+		if (isCancelRelease && !isLeftPressTaken)
+		{
+			TakeBackLeftPress(io, workspace);
+
+			return true;
+		}
+
 		switch (event.type)
 		{
 			case SDL_EVENT_FINGER_DOWN: phase = editor::TouchPhase::DOWN; break;
@@ -62,7 +139,7 @@ namespace editor_host
 			case SDL_EVENT_PINCH_UPDATE:
 				if (touch.m_IsGestureActive)
 				{
-					io.AddMouseWheelEvent(0.0f, editor::PinchNotches(event.pinch.scale));
+					ZoomGesture(io, editor::PinchNotches(event.pinch.scale));
 				}
 
 				return false;
@@ -109,7 +186,7 @@ namespace editor_host
 		}
 		else if (result.m_IsGestureActive)
 		{
-			io.AddMousePosEvent(result.m_CenterX, result.m_CenterY);
+			MoveGestureCenter(io, result.m_CenterX, result.m_CenterY);
 		}
 		else if (result.m_HasGestureEnded)
 		{

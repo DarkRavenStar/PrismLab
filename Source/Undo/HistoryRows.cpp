@@ -6,6 +6,20 @@
 
 namespace
 {
+	// True when each step of the layout still has the parent it had. `history` has at least as many steps as the layout.
+	bool AreLayoutParentsCurrent(const undo::UndoHistory& history, const undo::HistoryLayout& layout)
+	{
+		for (std::size_t step = 0; step < layout.m_Parents.size(); ++step)
+		{
+			if (layout.m_Parents[step] != history.m_Steps[step].m_Parent)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	// True when layout.m_Rows show `history`.
 	bool IsLayoutCurrent(const undo::UndoHistory& history, const undo::HistoryLayout& layout)
 	{
@@ -18,15 +32,7 @@ namespace
 			return false;
 		}
 
-		for (std::size_t step = 0; step < stepCount; ++step)
-		{
-			if (layout.m_Parents[step] != history.m_Steps[step].m_Parent)
-			{
-				return false;
-			}
-		}
-
-		return true;
+		return AreLayoutParentsCurrent(history, layout);
 	}
 }  // namespace
 
@@ -86,5 +92,15 @@ namespace undo
 		layout.m_Saved = history.m_Saved;
 
 		return true;
+	}
+
+	bool HasOnlyNewSteps(const UndoHistory& history, const HistoryLayout& layout)
+	{
+		if (history.m_Steps.size() <= layout.m_Parents.size())
+		{
+			return false;
+		}
+
+		return AreLayoutParentsCurrent(history, layout);
 	}
 } // namespace undo

@@ -251,6 +251,25 @@ namespace editor
 		return rows;
 	}
 
+	// The value of a new node's input as SetSocketValue stores a typed one: -0 becomes 0, which reads the same but is another
+	// text in the file, and the saved undo history belongs to one text.
+	void WriteInsertedValue(ui::SocketRow& input, const InsertedValue& value)
+	{
+		input.m_Value = value.m_Value + 0.0f;
+		input.m_Color =
+		{
+			.r = value.m_Color.r + 0.0f,
+			.g = value.m_Color.g + 0.0f,
+			.b = value.m_Color.b + 0.0f,
+			.a = value.m_Color.a + 0.0f,
+		};
+
+		for (u32 component = 0; component < ui::MAX_VECTOR_COMPONENTS; ++component)
+		{
+			input.m_Vector[component] = value.m_Vector[component] + 0.0f;
+		}
+	}
+
 	std::vector<NodeRows> BuildInsertedRows(const std::vector<NodeType>& nodeTypes, const NodeInsertion& insertion)
 	{
 		std::vector<NodeRows> rows;
@@ -283,10 +302,7 @@ namespace editor
 				continue;
 			}
 
-			ui::SocketRow& input = rows[value.m_Node].m_Inputs[value.m_Input];
-			input.m_Value = value.m_Value;
-			input.m_Color = value.m_Color;
-			input.m_Vector = value.m_Vector;
+			WriteInsertedValue(rows[value.m_Node].m_Inputs[value.m_Input], value);
 		}
 
 		return rows;

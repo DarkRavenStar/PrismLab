@@ -6,6 +6,8 @@
 
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/WidgetTable.h"
@@ -66,6 +68,8 @@ namespace
 		u32 m_LineColor;
 		u32 m_CurrentColor;
 		ui::WidgetTable* m_Widgets; // not owned
+		bool m_HaveRowsMovedUnderPress; // HistoryLayout
+		u32 m_CurrentAtPress; // HistoryLayout
 	};
 
 	f32 HistoryColumnX(const HistoryGeometry& geometry, u32 column)
@@ -276,7 +280,15 @@ namespace
 
 		const bool isClicked = ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f));
 
-		if (isClicked && !row.m_IsCurrent)
+		// A step that the press recorded moves this row away from under the mouse (DrawHistoryPanel). ImGui sees no click then:
+		// the button comes up over another row. A press that is taken back (a long press, a second finger) is released off the
+		// screen and stays no click, and so does one on the row that was highlighted then: the new step is not undone by it.
+		const bool isReleased = ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+		const bool hasStayed = ImGui::IsMousePosValid() && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left);
+		const bool wasCurrent = row.m_Step == geometry.m_CurrentAtPress;
+		const bool isClickedWhileMoving = geometry.m_HaveRowsMovedUnderPress && isReleased && hasStayed && !wasCurrent;
+
+		if ((isClicked || isClickedWhileMoving) && !row.m_IsCurrent)
 		{
 			result.m_Action = editor::HistoryAction::JUMP;
 			result.m_Step = row.m_Step;
@@ -314,7 +326,22 @@ namespace editor
 
 		ImGui::Separator();
 
-		undo::RefreshHistoryRows(history, layout);
+		// A press can record a new step before this panel is drawn (a typed number that was not confirmed yet). In that frame the
+		// rows stay where they were when the user aimed at them.
+		const bool isPressed = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+		const bool areRowsHeld = isPressed && undo::HasOnlyNewSteps(history, layout);
+
+		if (isPressed)
+		{
+			layout.m_HaveRowsMovedUnderPress = areRowsHeld;
+			layout.m_CurrentAtPress = layout.m_Current;
+		}
+
+		if (!areRowsHeld)
+		{
+			undo::RefreshHistoryRows(history, layout);
+		}
+
 		const std::vector<undo::HistoryRow>& rows = layout.m_Rows;
 		const u32 rowCount = static_cast<u32>(rows.size());
 		ImGui::BeginChild("##history_rows");
@@ -328,6 +355,8 @@ namespace editor
 			.m_LineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			.m_CurrentColor = ui::ThemeColor(ui::ColorRole::ACCENT),
 			.m_Widgets = widgets,
+			.m_HaveRowsMovedUnderPress = layout.m_HaveRowsMovedUnderPress,
+			.m_CurrentAtPress = layout.m_CurrentAtPress,
 		};
 
 		const u64 now = undo::NowMs(history);

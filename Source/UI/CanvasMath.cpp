@@ -145,6 +145,11 @@ namespace ui
 		};
 	}
 
+	bool DoesFrameHold(const Rect& frame, const Rect& content)
+	{
+		return ContainsRect(ExpandRect(frame, FRAME_EDGE_TOLERANCE), content);
+	}
+
 	Rect RectUnion(const Rect& a, const Rect& b)
 	{
 		return

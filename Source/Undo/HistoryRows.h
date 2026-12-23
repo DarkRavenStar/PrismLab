@@ -43,6 +43,10 @@ namespace undo
 		u32 m_Current = NO_STEP;
 		u32 m_Saved = NO_STEP;
 		u32 m_ColumnCount = 0;
+		// The rows moved in the frame after the mouse button that is down now went down (HasOnlyNewSteps, HistoryPanel.cpp).
+		bool m_HaveRowsMovedUnderPress = false;
+		// The highlighted row at that press.
+		u32 m_CurrentAtPress = NO_STEP;
 	};
 
 	// Fills `rows` newest step first and returns the number of columns used. Reuses the storage of `rows`.
@@ -52,4 +56,7 @@ namespace undo
 	// not what they were built from: nothing else changes a row. True when it built them. Compares in place and reuses
 	// the storage, so a call without a change allocates nothing.
 	bool RefreshHistoryRows(const UndoHistory& history, HistoryLayout& layout);
+
+	// True when `history` only got new steps since layout.m_Rows were built: every row still names its own step.
+	bool HasOnlyNewSteps(const UndoHistory& history, const HistoryLayout& layout);
 } // namespace undo

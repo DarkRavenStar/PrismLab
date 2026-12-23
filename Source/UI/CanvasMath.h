@@ -45,6 +45,13 @@ namespace ui
 
 	Rect RectUnion(const Rect& a, const Rect& b);
 
+	// World units a card or a frame may stick out of a frame that holds it. A frame is stored as position and size, so its far
+	// edge is rounded: two frames made with the same right or bottom edge can differ there by the last bit.
+	inline constexpr f32 FRAME_EDGE_TOLERANCE = 0.5f;
+
+	// Whether a frame holds `content` (a card or another frame) and takes it along when it is moved.
+	bool DoesFrameHold(const Rect& frame, const Rect& content);
+
 	// Rectangle spanned by two corners given in any order (box select).
 	Rect MakeRectFromCorners(Vec2 a, Vec2 b);
 

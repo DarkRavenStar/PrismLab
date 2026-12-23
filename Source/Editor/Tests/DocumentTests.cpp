@@ -555,6 +555,38 @@ TEST_CASE("ATypedMinusZeroIsStoredAsZero")
 	CHECK_FALSE(std::signbit(document->View().m_Sockets[0].m_Color.g));
 }
 
+// The clipboard may hold the text of another program or of an older editor.
+TEST_CASE("APastedMinusZeroIsStoredAsZero")
+{
+	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
+	REQUIRE(document != nullptr);
+	editor::NodeInsertion insertion;
+	insertion.m_Nodes.resize(1);
+	insertion.m_Nodes[0].m_NodeTypeIndex = material::FindNodeType(editor::MaterialCatalogue(), "Add");
+	insertion.m_Values.push_back(
+	{
+		.m_Value = -0.0f,
+		.m_Color =
+		{
+			.r = 0.5f,
+			.g = -0.0f,
+			.b = 0.5f,
+			.a = 1.0f,
+		},
+		.m_Vector = { 1.0f, -0.0f },
+	});
+
+	const editor::InsertionResult added = document->InsertNodes(insertion, editor::PASTE_STEP_LABEL);
+	REQUIRE(added.m_Nodes.size() == 1);
+	const ui::NodeRow& node = document->View().m_Nodes[added.m_Nodes[0]];
+	const ui::SocketRow& input = document->View().m_Sockets[node.m_FirstSocket + node.m_OutputCount];
+	CHECK_FALSE(std::signbit(input.m_Value));
+	CHECK_FALSE(std::signbit(input.m_Color.g));
+	CHECK_FALSE(std::signbit(input.m_Vector[1]));
+	CHECK(input.m_Color.r == 0.5f);
+	CHECK(input.m_Vector[0] == 1.0f);
+}
+
 TEST_CASE("SocketColorDragIsOneUndoStep")
 {
 	std::unique_ptr<editor::MaterialDocument> document = MakePBR();

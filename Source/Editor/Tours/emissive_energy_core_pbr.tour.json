@@ -65,7 +65,7 @@
     },
     {
       "m_Title": "Six times the light",
-      "m_Text": "b 6, 6, 6: the example's emission_luminance of 6. The result is far above 1.0, a high dynamic range value that the tone mapper compresses and the bloom pass spreads into a halo.",
+      "m_Text": "b 6, 6, 6: the example's emission_luminance of 6. The result is far above 1.0, a high dynamic range value. The Viewport shows its colour at full brightness; in the Model Viewer the tone mapper compresses it and the bloom pass spreads it into a halo.",
       "m_Command": "SET_VALUE",
       "m_Node": 2,
       "m_Input": "b",
@@ -141,7 +141,7 @@
     },
     {
       "m_Title": "Inspect the multiplier",
-      "m_Text": "The multiplier is the active node now: click its colour b in the Inspector and drag the three numbers under the picker to dim or brighten the glow. The bloom follows.",
+      "m_Text": "The multiplier is the active node now: click its colour b in the Inspector and drag the three numbers under the picker to dim the glow or change its colour. The bloom of the Model Viewer follows.",
       "m_Command": "SET_ACTIVE",
       "m_Node": 2,
       "m_Highlight": "inspector"
