@@ -11,11 +11,10 @@
 
 `Source/Render/ImageDecode.cpp` defines `STB_IMAGE_IMPLEMENTATION` (PNG, JPEG and HDR only).
 
-Local changes, the first two as stb_image has them upstream since v2.28:
+Local changes; the JPEG one and the HDR check of a zero-length run are as stb_image has them upstream since v2.28:
 
 - A JPEG file whose Huffman table has more than 256 codes is refused, so the read does not write past the table
   ([patch file](../patches/stb/0001-jpeg-table-of-more-than-256-codes.patch)).
-- An HDR picture that ends inside a row is refused; before, the read of that row never ended
+- An HDR picture that ends early is refused: inside a row (before, the read of that row never ended), with rows or pixels
+  missing, or before its last values (before, it loaded as a black or wrong picture)
   ([patch file](../patches/stb/0001-hdr-file-that-ends-inside-a-row.patch)).
-- An HDR picture with rows, pixels or the last bytes of a row missing is refused; before, it loaded as a black or wrong picture
-  ([patch file](../patches/stb/0002-hdr-file-with-rows-missing.patch)).
