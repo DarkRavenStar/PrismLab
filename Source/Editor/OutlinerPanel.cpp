@@ -14,6 +14,7 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Jobs/JobSystem.h"
 #include "Platform/ContentURI.h"
+#include "Platform/FilePath.h"
 #include "Reflect/Registry.h"
 #include "Scene/ModelScene.h"
 #include "Scene/SceneJSON.h"
@@ -1291,7 +1292,7 @@ namespace editor
 
 		// a path that cannot be looked at counts as free: the save then reports why it fails
 		std::error_code ignored;
-		const bool fileExists = std::filesystem::exists(ScenePathOf(panel), ignored);
+		const bool fileExists = std::filesystem::exists(platform::MakeFilePath(sceneFile), ignored);
 
 		return fileExists;
 	}

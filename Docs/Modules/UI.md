@@ -82,7 +82,7 @@ The grid is emptied only when a byte comparison finds that a layout it was built
 
 On the native Vulkan editor the canvas does not tessellate cards and wires into Dear ImGui vertex buffers.
 `CanvasOptions::m_Gpu` carries a callback, and when it is set `DrawCanvas` fills `CanvasGPUScene` instead ([CanvasGPU.h](../../Source/UI/CanvasGPU.h), [CanvasGPUBuild.h](../../Source/UI/CanvasGPUBuild.h)) and adds Dear ImGui draw callbacks that the editor answers ([VulkanCanvas.cpp](../../Source/Editor/VulkanCanvas.cpp)).
-The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2205-L2209)).
+The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2203-L2207)).
 
 ```mermaid
 flowchart LR

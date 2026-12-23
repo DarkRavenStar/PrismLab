@@ -251,6 +251,7 @@ namespace
 			autosavePath,
 			{
 				.m_DocumentPath = editor::MakeAbsolutePathText(workspace.m_DocumentPath),
+				.m_ScenePath = "",
 				.m_DocumentHash = workspace.m_DocumentStamp.m_Hash,
 				.m_DocumentSize = workspace.m_DocumentStamp.m_Size,
 				.m_IsDocumentKnown = workspace.m_DocumentStamp.m_IsKnown,

@@ -334,6 +334,7 @@ TEST_CASE("WriteFileAtomically reports a pipe whose reader leaves (POSIX)")
 			close(descriptor);
 		}
 	);
+
 	const std::string moreThanThePipeHolds(1 << 20, 'a');
 	CHECK(Save(target, moreThanThePipeHolds) == platform::PlatformStatus::IO_ERROR);
 	reader.join();

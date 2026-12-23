@@ -77,6 +77,7 @@ namespace
 		// resolved as far as it exists: a linked folder gives one file two names
 		const std::filesystem::path firstFull =
 			std::filesystem::weakly_canonical(std::filesystem::absolute(firstPath, error), error).lexically_normal();
+
 		const std::filesystem::path secondFull =
 			std::filesystem::weakly_canonical(std::filesystem::absolute(secondPath, error), error).lexically_normal();
 

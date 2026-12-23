@@ -49,7 +49,8 @@ namespace
 	// that would be too long, `<folder>/~<process id>-<sequence><suffix>`.
 	std::string MakeTemporaryPath(const std::string& target, u32 sequence)
 	{
-		const std::string ending = std::to_string(GetProcessNumber()) + '-' + std::to_string(sequence) +
+		const std::string ending =
+			std::to_string(GetProcessNumber()) + '-' + std::to_string(sequence) +
 			platform::ATOMIC_WRITE_TEMPORARY_SUFFIX;
 		std::string temporary = target + '.' + ending;
 

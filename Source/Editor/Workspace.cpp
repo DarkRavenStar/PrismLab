@@ -2405,6 +2405,27 @@ namespace
 		return isSelectionValid ? selected : ui::INVALID_INDEX;
 	}
 
+	// FindInspectedNode, and lets go of a widget still held for the node shown before: an undo by key selects another node under
+	// a drag, and the widget would go on editing that one. Called inside the Inspector window.
+	static u32 FindShownNode(editor::Workspace& workspace, const ui::GraphView& view)
+	{
+		const editor::PanelScratch& scratch = workspace.m_Scratch;
+		const u32 previousKey = scratch.m_InspectedNodeKey;
+		const u32 previousSerial = scratch.m_InspectedDocumentSerial;
+		const u32 node = FindInspectedNode(workspace, view);
+		const bool isOtherNode =
+			scratch.m_InspectedNodeKey != previousKey || scratch.m_InspectedDocumentSerial != previousSerial;
+		const ImGuiWindow* const heldIn = ImGui::GetCurrentContext()->ActiveIdWindow;
+		const bool isHeldHere = heldIn != nullptr && heldIn->RootWindow == ImGui::GetCurrentWindow()->RootWindow;
+
+		if (isOtherNode && isHeldHere)
+		{
+			ImGui::ClearActiveID();
+		}
+
+		return node;
+	}
+
 	void DrawInspector(editor::Workspace& workspace)
 	{
 		if (workspace.m_Probe != nullptr)
@@ -2423,7 +2444,7 @@ namespace
 		std::vector<u32>& selectedNodes = workspace.m_Scratch.m_SelectedNodes;
 		CollectSelectedNodes(workspace.m_Canvas, selectedNodes);
 
-		const u32 node = FindInspectedNode(workspace, view);
+		const u32 node = FindShownNode(workspace, view);
 
 		if (node == ui::INVALID_INDEX)
 		{

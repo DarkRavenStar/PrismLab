@@ -912,6 +912,12 @@ TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
 	CHECK(panel.m_EnvironmentIndex == 0);
 	CHECK(std::strcmp(panel.m_Request.m_EnvironmentPath, "skies/dawn.hdr") == 0);
 
+	// picked again: the path is the same, and the host still learns of the pick
+	const u32 pickCount = panel.m_Request.m_EnvironmentPickCount;
+	ClickItem(frame, items, controls->GetID("Environment"), "Environment combo");
+	ChooseFromOpenCombo(frame, "dawn.hdr");
+	CHECK(panel.m_Request.m_EnvironmentPickCount == pickCount + 1);
+
 	// the first entry of a combo means none: the built-in model and the procedural sky
 	ClickItem(frame, items, controls->GetID("Model"), "Model combo");
 	ChooseFromOpenCombo(frame, "(built-in sphere)");
@@ -2614,4 +2620,49 @@ TEST_CASE("PerformanceHUDGrowsWithTheUIScale")
 	constexpr f32 HUD_WIDTH_ROUNDING_PIXELS = 2.0f;
 	CHECK(std::fabs(doubled - 2.0f * single) <= HUD_WIDTH_ROUNDING_PIXELS);
 	hudWidthAt(1.0f);
+}
+
+// The drag goes on while an undo by key selects the node whose edit it reverts: the field must not resize that one.
+TEST_CASE("AHeldWidthFieldLetsGoWhenAnUndoShowsAnotherNode")
+{
+	constexpr f32 WIDENED = 300.0f;
+	constexpr f32 DRAG_PIXELS = 40.0f;
+	const HeadlessUI headless;
+	ImGuiIO& io = ImGui::GetIO();
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::IDocument& document = *workspace->m_Document;
+	const u32 widened = AddSelectedNode(*workspace, "Mix Color");
+	const u32 held = AddSelectedNode(*workspace, "Mix Color");
+	const f32 before = document.View().m_Nodes[widened].m_Width;
+	document.SetNodeWidth(widened, WIDENED);
+	document.EndCoalescing();
+	workspace->m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(document.View().m_Nodes.size()), false);
+	workspace->m_Canvas.m_IsNodeSelected.Set(held);
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	workspace->m_Probe = probe.get();
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	const ui::WidgetRow* row = ui::FindWidgetRow(workspace->m_Widgets, "Inspector/Field/Width");
+	REQUIRE(row != nullptr);
+	REQUIRE(row->m_IsVisible);
+	const ui::Vec2 center = ui::RectCenter(row->m_Rect);
+	io.AddMousePosEvent(center.x, center.y);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	REQUIRE(ImGui::GetActiveID() != 0);
+
+	io.AddKeyEvent(ImGuiMod_Ctrl, true);
+	TapEditorKey(*workspace, ImGuiKey_Z);
+	io.AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawEditorFrame(*workspace);
+	REQUIRE(document.View().m_Nodes[widened].m_Width == before);
+	io.AddMousePosEvent(center.x + DRAG_PIXELS, center.y);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	DrawEditorFrame(*workspace);
+	CHECK(document.View().m_Nodes[widened].m_Width == before);
+	workspace->m_Probe = nullptr;
 }

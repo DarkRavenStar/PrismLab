@@ -397,60 +397,77 @@ namespace
 		return render::DecodeEXRImage(data, size, width, height, pixels, allocator);
 	}
 
+	// An environment image file as a cube map. false when it cannot be read.
+	bool ReadEnvironmentCube(const char* path, core::Allocator allocator, render::EnvironmentCube& cube)
+	{
+		constexpr u32 HDR_CUBE_SIZE = 128;
+		// The largest image as uncompressed half-float RGBA (OpenEXR) takes 8 bytes a pixel, a flat Radiance file 4.
+		constexpr u64 MAX_ENVIRONMENT_FILE_BYTES = render::MAX_DECODED_IMAGE_PIXELS * 8;
+		SDL_PathInfo pathInfo{};
+		const bool hasInfo = SDL_GetPathInfo(path, &pathInfo);
+		const bool isTooLarge = hasInfo && pathInfo.size > MAX_ENVIRONMENT_FILE_BYTES;
+		size_t byteCount = 0;
+		void* bytes = isTooLarge ? nullptr : SDL_LoadFile(path, &byteCount);
+		render::ImageDecodeBuffers pixels;
+		u32 width = 0;
+		u32 height = 0;
+		bool decoded = false;
+
+		if (bytes != nullptr)
+		{
+			const u8* const encoded = static_cast<const u8*>(bytes);
+			decoded = DecodeEnvironmentImage(encoded, byteCount, width, height, pixels, allocator);
+		}
+
+		SDL_free(bytes);
+
+		if (!decoded)
+		{
+			return false;
+		}
+
+		render::ConvertEquirectangularToCube(pixels.m_Rgb.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
+		render::DestroyImageDecodeBuffers(allocator, pixels);
+
+		return true;
+	}
+
 	// The environment the request names: a Radiance .hdr or OpenEXR file, or the procedural sky when the path is empty. false
-	// (with panel.m_EnvironmentError set) when the file cannot be read; the previous environment then stays. The lighting is
-	// baked on `jobs` when it is not nullptr, else on the calling thread.
+	// (with panel.m_EnvironmentError set) when the file cannot be read; the previous environment then stays, and a viewer
+	// that has none yet gets the sky. The lighting is baked on `jobs` when it is not nullptr, else on the calling thread.
 	bool LoadEnvironment(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, jobs::JobSystem* jobs)
 	{
 		constexpr u32 SKY_CUBE_SIZE = 256;
-		constexpr u32 HDR_CUBE_SIZE = 128;
 		render::EnvironmentCube cube;
 		const char* path = panel.m_Request.m_EnvironmentPath;
+		const bool isSky = path[0] == '\0';
+		const bool isRead = isSky || ReadEnvironmentCube(path, gpu.m_Allocator, cube);
 
-		if (path[0] == '\0')
+		if (isRead)
 		{
-			render::RenderSkyToCube(render::SkyDesc{}, SKY_CUBE_SIZE, cube);
+			panel.m_EnvironmentError.clear(); // this one was read
 		}
 		else
 		{
-			// The largest image as uncompressed half-float RGBA (OpenEXR) takes 8 bytes a pixel, a flat Radiance file 4.
-			constexpr u64 MAX_ENVIRONMENT_FILE_BYTES = render::MAX_DECODED_IMAGE_PIXELS * 8;
-			SDL_PathInfo pathInfo{};
-			const bool hasInfo = SDL_GetPathInfo(path, &pathInfo);
-			const bool isTooLarge = hasInfo && pathInfo.size > MAX_ENVIRONMENT_FILE_BYTES;
-			size_t byteCount = 0;
-			void* bytes = isTooLarge ? nullptr : SDL_LoadFile(path, &byteCount);
-			render::ImageDecodeBuffers pixels;
-			u32 width = 0;
-			u32 height = 0;
-			bool decoded = false;
+			panel.m_EnvironmentError = std::string("environment: cannot read ") + path + " (.hdr or .exr, at most " +
+				std::to_string(render::MAX_DECODED_IMAGE_PIXELS) + " pixels)";
 
-			if (bytes != nullptr)
+			if (gpu.m_IsLoaded)
 			{
-				const u8* const encoded = static_cast<const u8*>(bytes);
-				decoded = DecodeEnvironmentImage(encoded, byteCount, width, height, pixels, gpu.m_Allocator);
-			}
-
-			SDL_free(bytes);
-
-			if (!decoded)
-			{
-				panel.m_EnvironmentError = std::string("environment: cannot read ") + path + " (.hdr or .exr, at most " +
-					std::to_string(render::MAX_DECODED_IMAGE_PIXELS) + " pixels)";
-
 				return false;
 			}
-
-			render::ConvertEquirectangularToCube(pixels.m_Rgb.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
-			render::DestroyImageDecodeBuffers(gpu.m_Allocator, pixels);
 		}
 
-		panel.m_EnvironmentError.clear(); // this one was read
+		if (isSky || !isRead)
+		{
+			render::RenderSkyToCube(render::SkyDesc{}, SKY_CUBE_SIZE, cube);
+		}
 
 		render::BakedIBL ibl;
 		editor::BakeViewerLighting(cube, jobs, ibl);
+		const bool isSet = render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
 
-		return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
+		return isRead && isSet;
 	}
 
 	// Takes the panel's lights out before a model may change, so that the model's own lights get the first slots of the table
@@ -690,10 +707,15 @@ namespace editor
 			panel.m_Status.clear(); // the old model was chosen again
 		}
 
-		if (!gpu.m_IsLoaded || gpu.m_LoadedEnvironmentPath != request.m_EnvironmentPath)
+		const bool isNewEnvironmentPick = gpu.m_SeenEnvironmentPickCount != request.m_EnvironmentPickCount;
+		gpu.m_SeenEnvironmentPickCount = request.m_EnvironmentPickCount;
+		const bool isEnvironmentRetryDue = isNewEnvironmentPick && gpu.m_HasEnvironmentLoadFailed;
+		const bool isEnvironmentDue = !gpu.m_IsLoaded || gpu.m_LoadedEnvironmentPath != request.m_EnvironmentPath;
+
+		if (isEnvironmentDue || isEnvironmentRetryDue)
 		{
 			gpu.m_LoadedEnvironmentPath = request.m_EnvironmentPath;
-			LoadEnvironment(gpu, panel, workerJobs);
+			gpu.m_HasEnvironmentLoadFailed = !LoadEnvironment(gpu, panel, workerJobs);
 		}
 
 		gpu.m_IsLoaded = true;

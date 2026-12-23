@@ -5,6 +5,8 @@
 #include "SDL3/SDL.h"
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "Editor/EditorHostSupport.h"
 #include "UI/Canvas.h"
 #include "UI/Theme.h"
@@ -115,5 +117,19 @@ namespace editor_host
 		}
 
 		return touch.m_IsLongPressActive || result.m_HasLongPressEnded;
+	}
+
+	void ReserveWindowEdges(const ImVec2& insetMin, const ImVec2& insetMax)
+	{
+		ImGuiViewportP* viewport = static_cast<ImGuiViewportP*>(ImGui::GetMainViewport());
+
+		// The bars of this frame start at the edges and add their heights: the sum is the inset of the next frame.
+		viewport->BuildWorkInsetMin = insetMin;
+		viewport->BuildWorkInsetMax = insetMax;
+		// NewFrame has set this frame's inset to the sum of the last one, which the bars must stay part of. It lacks the
+		// edges in the first frame and right after a rotation.
+		viewport->WorkInsetMin = ImMax(viewport->WorkInsetMin, insetMin);
+		viewport->WorkInsetMax = ImMax(viewport->WorkInsetMax, insetMax);
+		viewport->UpdateWorkRect();
 	}
 } // namespace editor_host

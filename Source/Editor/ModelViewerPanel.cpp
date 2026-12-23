@@ -856,7 +856,7 @@ namespace editor
 			++request.m_ModelPickCount;
 		}
 
-		DrawFileCombo
+		const bool isEnvironmentPicked = DrawFileCombo
 		(
 			"Environment",
 			"(procedural sky)",
@@ -868,6 +868,11 @@ namespace editor
 			panel.m_Widgets,
 			"ModelViewerPanel/BeginCombo/Environment"
 		);
+
+		if (isEnvironmentPicked)
+		{
+			++request.m_EnvironmentPickCount;
+		}
 
 		const ModelViewerRequest before = request;
 		DrawMaterialAndLookControls(panel, request);

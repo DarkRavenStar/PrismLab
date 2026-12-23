@@ -8,6 +8,8 @@
 #include "doctest/doctest.h"
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "Editor/EditorHostSupport.h"
 #include "UI/Theme.h"
 
@@ -127,6 +129,51 @@ namespace
 			SendFinger(SDL_EVENT_FINGER_UP, 1, position);
 		}
 	};
+
+	const ImVec2 EDGE_INSET_MIN = ImVec2(30.0f, 40.0f); // a camera on the left, the system's status bar on top
+	const ImVec2 EDGE_INSET_MAX = ImVec2(50.0f, 20.0f); // the navigation bar on the right, a gesture bar at the bottom
+	constexpr f32 STATUS_BAR_ROWS = 24.0f;
+
+	// Where a frame puts the menu bar, the status bar and what is left for the dock space.
+	struct FrameBars
+	{
+		ImRect m_WorkArea;
+		ImRect m_MenuBar;
+		ImRect m_StatusBar;
+	};
+
+	FrameBars DrawFrameWithBars(const ImVec2& insetMin, const ImVec2& insetMax)
+	{
+		FrameBars bars;
+		ImGui::NewFrame();
+		editor_host::ReserveWindowEdges(insetMin, insetMax);
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		bars.m_WorkArea.Min = viewport->WorkPos;
+		bars.m_WorkArea.Max = ImVec2(viewport->WorkPos.x + viewport->WorkSize.x, viewport->WorkPos.y + viewport->WorkSize.y);
+		const bool isMenuOpen = ImGui::BeginMainMenuBar();
+		CHECK(isMenuOpen);
+
+		if (isMenuOpen)
+		{
+			bars.m_MenuBar = ImGui::GetCurrentWindow()->Rect();
+			ImGui::EndMainMenuBar();
+		}
+
+		ImGui::BeginViewportSideBar
+		(
+			"##statusbar",
+			ImGui::GetMainViewport(),
+			ImGuiDir_Down,
+			STATUS_BAR_ROWS,
+			ImGuiWindowFlags_None
+		);
+
+		bars.m_StatusBar = ImGui::GetCurrentWindow()->Rect();
+		ImGui::End();
+		ImGui::Render();
+
+		return bars;
+	}
 } // namespace
 
 TEST_CASE("ATapOnAButtonPressesIt")
@@ -252,4 +299,39 @@ TEST_CASE("ACancelledTouchCancelsTheCanvasDrag")
 	touched.SendFinger(SDL_EVENT_FINGER_CANCELED, 1, BUTTON_CENTER);
 	CHECK(touched.m_Workspace->m_Canvas.m_DragCancelFrame != ui::NO_DRAG_CANCEL);
 	CHECK(touched.m_Workspace->m_FrameGraphPanel.m_Canvas.m_DragCancelFrame != ui::NO_DRAG_CANCEL);
+}
+
+// Android: its status bar, navigation bar and camera take edges of the window. The panels get what the editor's own two
+// bars leave; else the tabs of the upper panels are under the menu bar.
+TEST_CASE("TheDockSpaceStaysClearOfTheBarsWhenTheSystemTakesEdges")
+{
+	TouchedButton touched; // for its Dear ImGui context
+	DrawFrameWithBars(EDGE_INSET_MIN, EDGE_INSET_MAX);
+	const FrameBars bars = DrawFrameWithBars(EDGE_INSET_MIN, EDGE_INSET_MAX);
+	CHECK(bars.m_MenuBar.Min.x == EDGE_INSET_MIN.x);
+	CHECK(bars.m_MenuBar.Min.y == EDGE_INSET_MIN.y);
+	CHECK(bars.m_MenuBar.GetHeight() > 0.0f);
+	CHECK(bars.m_StatusBar.Max.x == DISPLAY_WIDTH - EDGE_INSET_MAX.x);
+	CHECK(bars.m_StatusBar.Max.y == DISPLAY_HEIGHT - EDGE_INSET_MAX.y);
+	CHECK(bars.m_WorkArea.Min.x == EDGE_INSET_MIN.x);
+	CHECK(bars.m_WorkArea.Max.x == DISPLAY_WIDTH - EDGE_INSET_MAX.x);
+	CHECK(bars.m_WorkArea.Min.y == bars.m_MenuBar.Max.y);
+	CHECK(bars.m_WorkArea.Max.y == bars.m_StatusBar.Min.y);
+}
+
+TEST_CASE("TheDockSpaceFollowsTheSystemEdgesAfterARotation")
+{
+	TouchedButton touched;
+	DrawFrameWithBars(EDGE_INSET_MIN, EDGE_INSET_MAX);
+	DrawFrameWithBars(EDGE_INSET_MIN, EDGE_INSET_MAX);
+	// the other landscape side: left and right change places
+	const ImVec2 turnedMin(EDGE_INSET_MAX.x, EDGE_INSET_MIN.y);
+	const ImVec2 turnedMax(EDGE_INSET_MIN.x, EDGE_INSET_MAX.y);
+	const FrameBars first = DrawFrameWithBars(turnedMin, turnedMax);
+	CHECK(first.m_WorkArea.Min.x == turnedMin.x);
+	const FrameBars second = DrawFrameWithBars(turnedMin, turnedMax);
+	CHECK(second.m_WorkArea.Min.x == turnedMin.x);
+	CHECK(second.m_WorkArea.Max.x == DISPLAY_WIDTH - turnedMax.x);
+	CHECK(second.m_WorkArea.Min.y == second.m_MenuBar.Max.y);
+	CHECK(second.m_WorkArea.Max.y == second.m_StatusBar.Min.y);
 }

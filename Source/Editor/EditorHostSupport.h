@@ -11,6 +11,7 @@
 // Forward declarations keep SDL and ImGui out of this header; the .cpp files that call HandleTouch include them.
 union SDL_Event;
 struct ImGuiIO;
+struct ImVec2;
 
 namespace reflect
 {
@@ -68,4 +69,8 @@ namespace editor_host
 
 	// Turns a long press that has just started into a right click at the finger, in place of the left press it began as.
 	void ApplyLongPress(const editor::TouchResult&, ImGuiIO&, editor::Workspace&);
+
+	// Keeps the menu bar, the status bar and the dock space off the edges of the window: `insetMin` from the left and the
+	// top, `insetMax` from the right and the bottom. Call after ImGui::NewFrame and before the first window of the frame.
+	void ReserveWindowEdges(const ImVec2& insetMin, const ImVec2& insetMax);
 } // namespace editor_host

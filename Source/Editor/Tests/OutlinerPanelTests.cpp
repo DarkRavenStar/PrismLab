@@ -20,6 +20,7 @@
 #include "Editor/OutlinerPanel.h"
 #include "Material/NodeCatalog.h"
 #include "Platform/ContentURI.h"
+#include "Platform/FilePath.h"
 #include "Reflect/Registry.h"
 #include "Render/ModelAsset.h"
 #include "Scene/SceneJSON.h"
@@ -1306,4 +1307,44 @@ TEST_CASE("OutlinerSavesAndLoadsItsDefaultPathInTheSceneFolder")
 
 	std::filesystem::current_path(before);
 	std::filesystem::remove_all(root);
+}
+
+// Windows answers a question about a plain path only below 260 characters, while the save itself takes longer ones.
+TEST_CASE("ASceneFileWithALongPathIsNotReplacedWithoutAQuestion")
+{
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+
+	// both short enough for a temporary file beside the scene, together over the limit
+	constexpr size_t FOLDER_LENGTH = 70;
+	constexpr size_t NAME_LENGTH = 190;
+	constexpr size_t PLAIN_PATH_LIMIT = 260;
+	const std::filesystem::path folder = std::filesystem::absolute(std::string(FOLDER_LENGTH, 'f'));
+	std::filesystem::create_directories(folder);
+	const std::u8string folderText = (folder / "").u8string();
+	const std::string sceneFolder(reinterpret_cast<const char*>(folderText.data()), folderText.size());
+	const std::string name = std::string(NAME_LENGTH, 'n') + ".json";
+	const std::string path = sceneFolder + name;
+	REQUIRE(path.size() > PLAIN_PATH_LIMIT);
+
+	editor::OutlinerPanel first;
+	editor::BindOutliner(first, { .m_Registry = &registry });
+	first.m_SceneFolder = sceneFolder;
+	std::snprintf(first.m_ScenePath, sizeof(first.m_ScenePath), "%s", name.c_str());
+	editor::OutlinerAddNode(first, {}, "theirs");
+	REQUIRE(editor::OutlinerSave(first));
+
+	editor::OutlinerPanel second;
+	editor::BindOutliner(second, { .m_Registry = &registry });
+	second.m_SceneFolder = sceneFolder;
+	std::snprintf(second.m_ScenePath, sizeof(second.m_ScenePath), "%s", name.c_str());
+	editor::OutlinerAddNode(second, {}, "mine");
+	CHECK(!editor::OutlinerRequestSave(second));
+	CHECK(second.m_IsSaveConfirmPending);
+
+	std::filesystem::remove(platform::MakeFilePath(path));
+	std::filesystem::remove_all(folder);
 }

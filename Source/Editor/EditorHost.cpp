@@ -168,7 +168,7 @@ namespace
 			return;
 		}
 
-		ImGuiViewportP* viewport = static_cast<ImGuiViewportP*>(ImGui::GetMainViewport());
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		const ImVec2 insetMin(std::max(static_cast<float>(safeArea.x), 0.0f), std::max(static_cast<float>(safeArea.y), 0.0f));
 
 		const ImVec2 insetMax
@@ -177,9 +177,7 @@ namespace
 			std::max(viewport->Size.y - static_cast<float>(safeArea.y + safeArea.h), 0.0f)
 		);
 
-		viewport->WorkInsetMin = viewport->BuildWorkInsetMin = insetMin;
-		viewport->WorkInsetMax = viewport->BuildWorkInsetMax = insetMax;
-		viewport->UpdateWorkRect();
+		editor_host::ReserveWindowEdges(insetMin, insetMax);
 	}
 
 	// content:// I/O for engine::platform (Platform/ContentURI.h): SDL_IOFromFile opens such a URI through the

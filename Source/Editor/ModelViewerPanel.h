@@ -69,6 +69,9 @@ namespace editor
 		// failed to load is read again.
 		u32 m_ModelPickCount = 0;
 		char m_EnvironmentPath[ASSET_PATH_CAPACITY] = {}; // empty = the procedural sky
+		// Goes up with every pick in the Environment list, also of the one already chosen: an environment that failed to load is
+		// read again.
+		u32 m_EnvironmentPickCount = 0;
 		// false = the model's own materials, true = the open material graph
 		bool m_UsesGraphMaterial = false;
 		f32 m_Exposure = 1.0f;

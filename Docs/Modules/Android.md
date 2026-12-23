@@ -109,7 +109,8 @@ Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothin
   It crashed with a null JNI environment.
   The tool therefore needs an app process.
 - Android system-bar insets:
-  `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and applies the insets to the main ImGui viewport work rect (`WorkInsetMin`/`WorkInsetMax` and `BuildWorkInsetMin`/`BuildWorkInsetMax`).
+  `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and hands the insets to `ReserveWindowEdges` (`Source/Editor/EditorInput.cpp`).
+  That adds them to the work area of the main ImGui viewport, so the menu bar and the status bar start at the insets and the dock space gets what the two bars leave (test `TheDockSpaceStaysClearOfTheBarsWhenTheSystemTakesEdges`).
   Checked by hand on a Pixel 6 Pro (Android 16, native Vulkan, landscape, debug APK, `adb exec-out screencap`): the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them.
   The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`); the mirrored landscape side was not captured, because turning the phone needs a change of its rotation setting.
   Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).

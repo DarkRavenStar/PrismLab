@@ -1942,6 +1942,71 @@ namespace
 		CHECK(outliner->m_ModelKey == modelPath);
 	}
 
+	// An environment that cannot be read is not read again by itself; picking it again in the list reads it again.
+	void RunFailedEnvironmentPickedAgain(const SharedInputs& inputs)
+	{
+		constexpr int IDLE_FRAME_COUNT = 3;
+
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const ScopedTemporaryPath imageFile("picked_again_test_environment.exr"); // before the shutdown: removed after it
+		const std::string imagePath = imageFile.m_Path.string();
+		std::ofstream(imageFile.m_Path, std::ios::binary) << "not an image";
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		panel->m_Request.m_IsOrbiting = false;
+
+		const auto frame = [&]()
+		{
+			editor::UpdateModelViewerGPU
+			(
+				*gpu,
+				editorGpu,
+				inputs.m_Renderer,
+				*panel,
+				inputs.m_Material,
+				outliner.get(),
+				inputs.m_Jobs
+			);
+
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		std::snprintf(panel->m_Request.m_EnvironmentPath, editor::ASSET_PATH_CAPACITY, "%s", imagePath.c_str());
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return !panel->m_EnvironmentError.empty(); }
+		);
+
+		REQUIRE(!panel->m_EnvironmentError.empty());
+		// there was no environment before it: the sky lights the view, not nothing
+		CHECK(!core::IsNullHandle(gpu->m_Viewer.m_SpecularCube));
+
+		std::error_code copyError;
+		std::filesystem::copy_file(studioPath, imageFile.m_Path, std::filesystem::copy_options::overwrite_existing, copyError);
+
+		REQUIRE(!copyError);
+
+		// the file is readable now, and nothing reads it again without a new pick
+		for (int count = 0; count < IDLE_FRAME_COUNT; ++count)
+		{
+			frame();
+		}
+
+		CHECK(!panel->m_EnvironmentError.empty());
+
+		++panel->m_Request.m_EnvironmentPickCount;
+		frame();
+		CHECK_MESSAGE(panel->m_EnvironmentError.empty(), panel->m_EnvironmentError);
+	}
+
 	// A device can be created and its shaders and DXC are there.
 	bool CanDraw()
 	{
@@ -2332,6 +2397,16 @@ TEST_CASE("AModelThatFailedToLoadIsReadAgainWhenPickedAgain")
 	if (inputs != nullptr)
 	{
 		RunFailedModelPickedAgain(*inputs);
+	}
+}
+
+TEST_CASE("AnEnvironmentThatFailedToLoadIsReadAgainWhenPickedAgain")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunFailedEnvironmentPickedAgain(*inputs);
 	}
 }
 
