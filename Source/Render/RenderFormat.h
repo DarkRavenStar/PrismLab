@@ -202,6 +202,15 @@ namespace render
 		return GetTextureFormatInfo(format).m_IsSrgb;
 	}
 
+	// Formats of material images, which repeat when they have no sampler of their own (the glTF default): the plain and sRGB
+	// colour formats and the block-compressed ones. Every back end chooses a texture's sampler by this.
+	constexpr bool IsMaterialImageFormat(TextureFormat format)
+	{
+		const bool isCompressed = IsBlockCompressed(format);
+
+		return format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB || isCompressed;
+	}
+
 	constexpr const char* TextureFormatName(TextureFormat format)
 	{
 		return GetTextureFormatInfo(format).m_Name;

@@ -105,9 +105,12 @@ namespace editor
 		u32 m_PanelWidth = 0;
 		u32 m_PanelHeight = 0;
 		bool m_IsRendererAvailable = false; // written by the host once the renderer's viewer exists
-		std::string m_Status; // last load problem or warning, written by the host
+		std::string m_Status; // last problem or warning of the model or its material, written by the host
+		std::string m_EnvironmentError; // why the chosen environment is not shown, written by the host
 		// written by the workspace: the open document has a compiled material
 		bool m_HasGraphMaterial = false;
+		// written by the host: Workspace::m_DocumentSerial of the document whose material is given to the viewer
+		u32 m_MaterialDocumentSerial = 0;
 		ui::Rect* m_ModelFolderRect = nullptr; // optional location of the folder field
 		// not owned; set by the workspace: where the panel records its named controls for the tour pointer (UI/WidgetTable.h)
 		ui::WidgetTable* m_Widgets = nullptr;
@@ -129,6 +132,9 @@ namespace editor
 
 	// Changes the selection only when its complete path fits in the destination.
 	bool SelectAssetFile(const char* folder, const char* name, i32 selectedIndex, i32& index, char* path, u32 capacity);
+
+	// The warnings of a model's import as the lines of a status: the first ones, then how many more there are.
+	std::string DescribeModelWarnings(const std::vector<std::string>& warnings);
 
 	// `path` as the Model list spells it when the list holds that file, else unchanged: the folder of the list may be relative
 	// to the working folder. A model is known by its text, so another spelling of the shown one counts as another model.

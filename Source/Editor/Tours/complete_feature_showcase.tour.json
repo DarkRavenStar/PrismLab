@@ -226,7 +226,7 @@
     },
     {
       "m_Title": "The Outliner",
-      "m_Text": "The Outliner is the model's scene tree: hide, re-parent, rename and delete nodes, with its own undo and redo. Select a row and the Inspector shows its transform.",
+      "m_Text": "The Outliner is the model's scene tree: hide, re-parent, rename and delete nodes, with its own undo and redo. Select a row and the fields below the tree show its transform.",
       "m_Highlight": "outliner"
     },
     {

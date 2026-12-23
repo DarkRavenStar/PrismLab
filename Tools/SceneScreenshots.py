@@ -168,6 +168,10 @@ def main():
             continue
         exe_dir = ROOT / "build" / preset / "bin" / options.config
         exe = exe_dir / ("prismlab_editor.exe" if preset in WINDOWS_PRESETS and os.name == "nt" else "prismlab_editor")
+        if not exe.is_file():
+            print(f"{preset:<12}{'-':<10}{'MISSING':<8}{'':<12}{'':>6}  {exe} is not built")
+            failures += 1
+            continue
         for scene in SCENES:
             png = SCREENSHOT_DIR / f"{preset}-{scene}.png"
             png.unlink(missing_ok=True)

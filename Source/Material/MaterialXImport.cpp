@@ -587,6 +587,28 @@ namespace
 		u32 depth
 	);
 
+	// A node with one output calls it "out": another name in the file is a mistake there, and the one output is read.
+	void WarnOfUnknownOutput(
+		Importer& importer,
+		const Node& consumer,
+		std::string_view inputName,
+		const Node& target,
+		const std::string& outputName
+	)
+	{
+		const bool isNamed = !outputName.empty();
+
+		if (isNamed && outputName != "out")
+		{
+			Warn
+			(
+				importer,
+				Label(importer, consumer) + ": input '" + std::string(inputName) + "' reads output '" + outputName + "' of " +
+					Label(importer, target) + ", which has no such output (its only output is used)"
+			);
+		}
+	}
+
 	// Follows a resolved connection to what feeds the input: a link to a description node, a value (through a convert), or none.
 	Source SourceOfNode(
 		Importer& importer,
@@ -616,9 +638,16 @@ namespace
 			case ImportRole::SURFACE:
 				source.m_Type = Source::Type::LINK;
 				source.m_Node = target.m_Description;
-				source.m_Output = MappingOfNode(importer, target).m_Form == material::mtlx::Form::SEPARATE
-					? OutputIndexByName(MappingOfNode(importer, target), outputName)
-					: 0;
+
+				if (MappingOfNode(importer, target).m_Form == material::mtlx::Form::SEPARATE)
+				{
+					source.m_Output = OutputIndexByName(MappingOfNode(importer, target), outputName);
+				}
+				else
+				{
+					source.m_Output = 0;
+					WarnOfUnknownOutput(importer, consumer, inputName, target, outputName);
+				}
 
 				if (source.m_Output == NONE)
 				{
@@ -647,6 +676,8 @@ namespace
 			case ImportRole::CONVERT:
 			{
 				const u32 inner = FindInputElement(importer, target.m_Element, "in");
+
+				WarnOfUnknownOutput(importer, consumer, inputName, target, outputName);
 
 				if (inner == NONE || depth > 64)
 				{
@@ -1267,11 +1298,13 @@ namespace
 		else
 		{
 			importer.m_IsSlotTaken[slot] = 1;
-			importer.m_Report.Add
+			Warn
 			(
-				material::Severity::INFO,
-				Label(importer, node) + ": file '" + key + "' uses texture slot " + std::to_string(slot) +
-					"; bind the image to that slot in the renderer"
+				importer,
+				Label(importer, node) + ": file '" + key + "' is not loaded: the node reads texture slot " +
+					std::to_string(slot) + ", which is white in the material preview and holds image " +
+					std::to_string(slot) +
+					" of the loaded model in the Model Viewer"
 			);
 		}
 
@@ -1295,6 +1328,7 @@ namespace
 			if (sourceIndex != NONE && importer.m_Nodes[sourceIndex].m_ImportRole == ImportRole::UV_SCALE)
 			{
 				const Node& scale = importer.m_Nodes[sourceIndex];
+				WarnOfUnknownOutput(importer, node, MappingOfNode(importer, node).InputName(0), scale, outputName);
 				Apply(importer, node.m_Description, 0, ReadInput(importer, scale, "in1"), label);
 
 				Apply(importer, node.m_Description, 1, ReadInput(importer, scale, "in2"), label);
@@ -1735,7 +1769,11 @@ namespace
 				hasWeightSuffix = name.compare(nameLength - 7, 7, "_weight") == 0;
 			}
 
-			const bool isOff = !isConnected && hasWeightSuffix && (value == "0" || value == "0.0");
+			// The weight that adds nothing to PrismLab's surface. The surface has the full specular reflection, so there it is 1:
+			// a file that takes the reflection away with a 0 loses something here.
+			const bool isSpecular = name == "specular_weight";
+			const bool isNeutral = isSpecular ? value == "1" || value == "1.0" : value == "0" || value == "0.0";
+			const bool isOff = !isConnected && hasWeightSuffix && isNeutral;
 			const bool hasValue = !value.empty();
 
 			if (!isOff && (isConnected || hasValue))
@@ -1843,17 +1881,19 @@ namespace
 	{
 		Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
+		// an input the file leaves out has MaterialX's default: low 0, high 1
 		const Source low = ReadInput(importer, node, "low");
 		const Source high = ReadInput(importer, node, "high");
 		const f32 lowMagnitude = std::fabs(low.m_Value.x);
 		const f32 highDistanceFromOne = std::fabs(high.m_Value.x - 1.0f);
-		const bool isUnit = low.m_Type == Source::Type::VALUE &&
-			high.m_Type == Source::Type::VALUE &&
-			lowMagnitude < VALUE_TOLERANCE &&
-			highDistanceFromOne < VALUE_TOLERANCE;
+		const bool isLowZero =
+			low.m_Type == Source::Type::NONE || (low.m_Type == Source::Type::VALUE && lowMagnitude < VALUE_TOLERANCE);
 
-		if (!isUnit &&
-			(low.m_Type != Source::Type::NONE || high.m_Type != Source::Type::NONE))
+		const bool isHighOne =
+			high.m_Type == Source::Type::NONE ||
+			(high.m_Type == Source::Type::VALUE && highDistanceFromOne < VALUE_TOLERANCE);
+
+		if (!isLowZero || !isHighOne)
 		{
 			Warn(importer, label +
 				": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored");

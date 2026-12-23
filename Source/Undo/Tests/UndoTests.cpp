@@ -1661,8 +1661,11 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 		(
 			(std::strcmp(a.m_Label, b.m_Label) == 0 && a.m_Parent == b.m_Parent && a.m_FirstChild == b.m_FirstChild &&
 			 a.m_NextSibling == b.m_NextSibling && a.m_RedoChild == b.m_RedoChild && a.m_FirstChange == b.m_FirstChange &&
-			 a.m_ChangeCount == b.m_ChangeCount && a.m_TimeMs == b.m_TimeMs && a.m_Id == b.m_Id)
+			 a.m_ChangeCount == b.m_ChangeCount && a.m_Id == b.m_Id)
 		);
+
+		// the file holds times of the wall clock: the distances between the steps stay
+		CHECK(a.m_TimeMs - history.m_Steps[0].m_TimeMs == b.m_TimeMs - loaded.m_Steps[0].m_TimeMs);
 	}
 
 	CHECK(loaded.m_NextStepId == history.m_NextStepId);
@@ -1795,6 +1798,48 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	std::memcpy(damaged.data() + secondStepId, &rootId, sizeof(rootId));
 	SealUndoFile(damaged);
 	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
+}
+
+// The first release wrote step times that count from the start of the session: the age of the file is added to them.
+TEST_CASE("StepsOfAFileOfTheFirstReleaseAreAsOldAsTheirFile")
+{
+	constexpr u64 FILE_AGE_MS = 2u * 60u * 60u * 1000u;
+	constexpr u64 FIRST_STEP_TIME_MS = 1000;
+	constexpr u64 LAST_STEP_AGE_LIMIT_MS = FILE_AGE_MS + 60u * 1000u; // far more than the test takes
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	BuildBranchedHistory(history, counter, bindings);
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context =
+	{
+		.m_Domains = domains,
+		.m_DocumentHash = 11,
+		.m_FileAgeMs = FILE_AGE_MS,
+	};
+
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+
+	// a step: label, seven u32, the time, the coalesce key and the id
+	const std::size_t domainTableBytes = sizeof(u32) + std::strlen(undo::OBJECT_FIELDS.m_Name);
+	const std::size_t stepBytes = undo::LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
+	const std::size_t firstTime = FILE_HEADER_BYTES + domainTableBytes + undo::LABEL_CAPACITY + 7 * sizeof(u32);
+
+	for (std::size_t step = 0; step < history.m_Steps.size(); ++step)
+	{
+		const u64 timeMs = FIRST_STEP_TIME_MS + step;
+		std::memcpy(bytes.data() + firstTime + step * stepBytes, &timeMs, sizeof(timeMs));
+	}
+
+	SealUndoFile(bytes);
+	undo::UndoHistory loaded = undo::CreateHistory();
+	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+	REQUIRE(loaded.m_Steps.size() == history.m_Steps.size());
+	CHECK(loaded.m_Steps[0].m_TimeMs == FIRST_STEP_TIME_MS);
+	const u64 age = undo::NowMs(loaded) - loaded.m_Steps.back().m_TimeMs;
+	CHECK(age >= FILE_AGE_MS);
+	CHECK(age < LAST_STEP_AGE_LIMIT_MS);
 }
 
 // One changed byte anywhere, a change offset or a payload byte included, is refused: it would patch the wrong data.

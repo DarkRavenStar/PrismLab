@@ -28,7 +28,39 @@ namespace platform::detail
 		return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, capacity) > 0;
 	}
 
-	// Converts into a string of any length; false when the path is not valid UTF-8.
+	// From this length on a path gets the prefix below: CreateDirectory stops at 248 characters, the others at 260.
+	inline constexpr size_t LONG_PATH_LENGTH = 248;
+	inline constexpr const wchar_t* LONG_PATH_PREFIX = L"\\\\?\\"; // Windows then takes up to 32767 characters
+	inline constexpr const wchar_t* LONG_NETWORK_PATH_PREFIX = L"\\\\?\\UNC\\"; // in place of the two backslashes of \\server
+
+	// Puts the prefix in front of a long path. The prefix switches off the reading of `/`, `.` and `..`, so the path is made
+	// absolute first. That is also the length Windows counts: a short name in a deep folder is a long path. A short path, and
+	// one that has a prefix, stays as it is.
+	inline void AllowLongPath(std::wstring& wide)
+	{
+		const DWORD capacity = GetFullPathNameW(wide.c_str(), 0, nullptr, nullptr); // with the terminator, 0 when it fails
+		const bool isShort = capacity <= LONG_PATH_LENGTH;
+		const bool hasPrefix = wide.starts_with(LONG_PATH_PREFIX);
+
+		if (isShort || hasPrefix)
+		{
+			return;
+		}
+
+		std::wstring absolute(capacity, L'\0');
+		const DWORD length = GetFullPathNameW(wide.c_str(), capacity, absolute.data(), nullptr);
+
+		if (length == 0 || length >= capacity)
+		{
+			return;
+		}
+
+		absolute.resize(length);
+		const bool isNetworkPath = absolute.starts_with(L"\\\\");
+		wide = isNetworkPath ? LONG_NETWORK_PATH_PREFIX + absolute.substr(2) : LONG_PATH_PREFIX + absolute;
+	}
+
+	// Converts into a string of any length that every file call takes (AllowLongPath); false when the path is not valid UTF-8.
 	[[nodiscard]] inline bool ConvertUTF8ToWidePath(const char* path, std::wstring& wide)
 	{
 		if (path == nullptr)
@@ -46,6 +78,7 @@ namespace platform::detail
 		wide.assign(static_cast<size_t>(length), L'\0');
 		MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide.data(), length);
 		wide.resize(static_cast<size_t>(length) - 1); // drop the terminator the conversion wrote
+		AllowLongPath(wide);
 
 		return true;
 	}

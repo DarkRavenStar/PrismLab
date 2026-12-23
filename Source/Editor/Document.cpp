@@ -661,7 +661,7 @@ namespace editor
 			}
 
 			const ui::NodeRow& node = view.m_Nodes[i];
-			const f32 width = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
+			const f32 width = ui::NodeCardWidth(node);
 			const f32 height = ui::NodeCardHeight(view, node, isSocketLinked);
 			const ui::Rect nodeRect = ui::MakeRect(node.m_Position, { .x = width, .y = height });
 			bounds = hasBounds ? ui::RectUnion(bounds, nodeRect) : nodeRect;

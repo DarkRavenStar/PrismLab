@@ -1534,6 +1534,30 @@ TEST_CASE("DecomposeAffineInvertsTheLocalMatrix")
 	}
 }
 
+TEST_CASE("DecomposeAffineKeepsTheRotationOfAZeroScale")
+{
+	Random random;
+	constexpr u32 ALL_AXES = 7;
+
+	for (u32 i = 0; i < 200; ++i)
+	{
+		// every choice of one, two or three axes with a zero scale
+		const u32 zeroAxes = 1 + i % ALL_AXES;
+		scene::LocalTransformComponent local = RandomLocal(random);
+
+		for (u32 axis = 0; axis < 3; ++axis)
+		{
+			local.m_Scale[axis] = (zeroAxes & (1u << axis)) != 0 ? 0.0f : local.m_Scale[axis];
+		}
+
+		scene::LocalTransformComponent back;
+		render::DecomposeAffine(scene::LocalMatrix(local), back.m_Position, back.m_Rotation, back.m_Scale);
+		scene::RepairRotation(back.m_Rotation);
+		CAPTURE(zeroAxes);
+		CHECK(NearlyEqual(scene::LocalMatrix(back), scene::LocalMatrix(local)));
+	}
+}
+
 TEST_CASE("GLTFNodesFillTheSceneAndMatchTheImportedWorlds")
 {
 	render::ModelAsset model;

@@ -47,7 +47,7 @@
 // --backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan picks the GPU backend (default: native Vulkan when the probe passes, else
 // SDL GPU); --disable-tier bindless,indirect-count,... forces tier fallbacks (native Vulkan); --shaders DIR points at the
 // compiled shaders. --caps prints the backend, the device and every tier with its state.
-// --stdout-file PATH                    write the output to PATH and end it with EXIT=<code> (an Android app has no console)
+// --stdout-file PATH                    write output and messages to PATH, then EXIT=<code> (an Android app has no console)
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
 //                                         so a run on a device can be pulled and looked at (Tools/Android.py render)
 
@@ -62,6 +62,12 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "SDL3/SDL.h"
 
@@ -434,6 +440,49 @@ namespace
 		options.m_HasUnknownOption = true;
 	}
 
+	// True when every name of a comma separated list is one that `isKnown` accepts; empty entries are allowed.
+	template <typename Predicate>
+	bool AreListedNamesKnown(const char* list, const Predicate& isKnown)
+	{
+		const std::string names = list;
+		size_t begin = 0;
+
+		while (begin <= names.size())
+		{
+			const size_t comma = names.find(',', begin);
+			const size_t end = comma == std::string::npos ? names.size() : comma;
+			const std::string name = names.substr(begin, end - begin);
+			const bool hasName = !name.empty();
+			const bool isNameKnown = isKnown(name);
+
+			if (hasName && !isNameKnown)
+			{
+				return false;
+			}
+
+			begin = end + 1;
+		}
+
+		return true;
+	}
+
+	bool IsLightName(const std::string& name)
+	{
+		return name == "model" || name == "none" || name == "sun" || name == "point" || name == "spot";
+	}
+
+	bool IsTierName(const std::string& name)
+	{
+		const u32 tierBit = render::ParseTierName(name.c_str());
+
+		return name == "all" || tierBit != 0;
+	}
+
+	bool IsBackendName(const std::string& name)
+	{
+		return name == "vulkan" || name == "direct3d12" || name == "sdlgpu-vulkan" || name == "sdlgpu";
+	}
+
 	// The value of an on|off option: false (with `isOn` unchanged) for anything else.
 	bool ParseOnOff(const char* text, bool& isOn)
 	{
@@ -583,6 +632,12 @@ namespace
 		else if (arg == "--light")
 		{
 			options.m_Light = value;
+			const bool areLightsKnown = AreListedNamesKnown(value, IsLightName);
+
+			if (!areLightsKnown)
+			{
+				ReportBadValue(options, arg, value, "model, none, sun, point or spot, separated by commas");
+			}
 		}
 		else if (arg == "--env")
 		{
@@ -604,6 +659,12 @@ namespace
 		else if (arg == "--backend")
 		{
 			options.m_Backend = value;
+			const bool isBackendKnown = IsBackendName(value);
+
+			if (!isBackendKnown)
+			{
+				ReportBadValue(options, arg, value, "vulkan, direct3d12, sdlgpu-vulkan or sdlgpu");
+			}
 		}
 		else if (arg == "--stdout-file")
 		{
@@ -695,7 +756,16 @@ namespace
 		}
 		else if (arg == "--disable-tier")
 		{
-			options.m_DisabledTiers |= render::ParseTierList(value);
+			const bool areTiersKnown = AreListedNamesKnown(value, IsTierName);
+
+			if (areTiersKnown)
+			{
+				options.m_DisabledTiers |= render::ParseTierList(value);
+			}
+			else
+			{
+				ReportBadValue(options, arg, value, "names of device tiers (--caps lists them) or all, separated by commas");
+			}
 		}
 		else if (arg == "--size")
 		{
@@ -1054,10 +1124,17 @@ namespace
 		return isClean;
 	}
 
-	// The exit code when the shaders cannot be loaded. A build that requires them (PRISMLAB_HAS_SHADER_BLOBS) has them, so
-	// there it is a failure; elsewhere (no DXC) the run is skipped.
-	int ReportMissingShaders()
+	// The exit code when the shaders cannot be loaded. A folder named with --shaders has to hold them, and a build that requires
+	// them (PRISMLAB_HAS_SHADER_BLOBS) has them, so there it is a failure; elsewhere (no DXC) the run is skipped.
+	int ReportMissingShaders(const FormatOptions& options)
 	{
+		if (options.m_ShaderDirectory != nullptr)
+		{
+			std::printf("FAIL: shaders not loaded from %s (--shaders)\n", options.m_ShaderDirectory);
+
+			return 1;
+		}
+
 #if PRISMLAB_HAS_SHADER_BLOBS
 		std::printf("FAIL: shaders not loaded, although this build compiles them\n");
 		return 1;
@@ -1065,6 +1142,21 @@ namespace
 		std::printf("SKIP: shaders not compiled (DXC missing?)\n");
 		return EXIT_SKIPPED;
 #endif
+	}
+
+	// False, with the reason printed, when the device cannot draw into a picture of this side.
+	bool CheckPictureSide(const render::Device& device, u32 side)
+	{
+		const u32 maxSide = device.m_Capabilities.m_MaxTextureSide;
+
+		if (side <= maxSide)
+		{
+			return true;
+		}
+
+		std::printf("FAIL: a picture of %u pixels a side is larger than this GPU draws (%u)\n", side, maxSide);
+
+		return false;
 	}
 
 	// Opens the device and loads the shaders; returns EXIT_SKIPPED-compatible failure codes.
@@ -1099,7 +1191,7 @@ namespace
 		{
 			render::DestroyDevice(device);
 
-			return ReportMissingShaders();
+			return ReportMissingShaders(options);
 		}
 
 		if (render::IsUsingPlannedBarriers(device))
@@ -1285,7 +1377,7 @@ namespace
 		if (shouldWrite)
 		{
 			const bool ok = render::gputest::SavePNG(goldenPath, image, size, size);
-			std::printf("golden written to %s from %s\n", goldenPath, backend.c_str());
+			std::printf("golden %s %s from %s\n", ok ? "written to" : "NOT written to", goldenPath, backend.c_str());
 
 			return ok ? 0 : 1;
 		}
@@ -1315,8 +1407,13 @@ namespace
 			// the name without its folder and whatever extension it has (none, or not four characters, included)
 			const std::string goldenStem = std::filesystem::path(goldenPath).stem().string();
 			const std::string actualPath = g_ActualDirectory + "/" + goldenStem + "." + backend + ".png";
-			render::gputest::SavePNG(actualPath.c_str(), image, size, size);
-			std::printf("rendered image saved to %s\n", actualPath.c_str());
+			const bool isSaved = render::gputest::SavePNG(actualPath.c_str(), image, size, size);
+			std::printf("rendered image %s %s\n", isSaved ? "saved to" : "NOT saved to", actualPath.c_str());
+
+			if (!isSaved)
+			{
+				return 1;
+			}
 		}
 
 		const bool ok = mean <= GOLDEN_MAX_MEAN_ERROR && badFraction <= GOLDEN_MAX_BAD_FRACTION;
@@ -1339,8 +1436,8 @@ namespace
 			char actualImagePath[600];
 			std::snprintf(actualImagePath, sizeof actualImagePath, "%s.actual-%s.png", goldenPath, backend.c_str());
 
-			render::gputest::SavePNG(actualImagePath, image, size, size);
-			std::printf("actual image written to %s\n", actualImagePath);
+			const bool isActualSaved = render::gputest::SavePNG(actualImagePath, image, size, size);
+			std::printf("actual image %s %s\n", isActualSaved ? "written to" : "NOT written to", actualImagePath);
 		}
 
 		return ok ? 0 : 1;
@@ -1481,7 +1578,10 @@ namespace
 		render::EnvironmentCube cube;
 		std::string described;
 
-		if (!BuildEnvironmentCube(name, searchDirectory, isShowcase ? STUDIO_CUBE_SIZE : GOLDEN_CUBE_SIZE, cube, described))
+		// Mip 0 of the specular cube takes one source texel each, so the source has its size.
+		const u32 showcaseCubeSize = iblSize != 0 ? iblSize : STUDIO_CUBE_SIZE;
+
+		if (!BuildEnvironmentCube(name, searchDirectory, isShowcase ? showcaseCubeSize : GOLDEN_CUBE_SIZE, cube, described))
 		{
 			return false;
 		}
@@ -1727,7 +1827,11 @@ namespace
 			return true;
 		}
 
-		return render::ViewerRender(viewer, view, &rgba);
+		BeginCapturedFrame(options);
+		const bool isRendered = render::ViewerRender(viewer, view, &rgba);
+		EndCapturedFrame(options);
+
+		return isRendered;
 	}
 
 	// The golden runs of the earlier scenes keep their small bake and no bloom: they check the lighting and the tone curve, and
@@ -1963,6 +2067,13 @@ namespace
 			return EXIT_SKIPPED;
 		}
 
+		if (!CheckPictureSide(device, size))
+		{
+			render::DestroyDevice(device);
+
+			return 1;
+		}
+
 		char defaultDir[512];
 		render::DefaultShaderDirectory(defaultDir, sizeof defaultDir);
 		render::ModelViewer viewer;
@@ -1980,7 +2091,7 @@ namespace
 		{
 			render::DestroyDevice(device);
 
-			return ReportMissingShaders();
+			return ReportMissingShaders(options);
 		}
 
 		// which HDR target the run measured (an A/B of --hdr-format on a phone reads it from the log)
@@ -2642,7 +2753,7 @@ namespace
 
 	// --models a.glb,b.glb: loads each model into `models` (grid = the built-in material grid). False (after reporting it)
 	// when a file cannot be imported.
-	bool LoadShowcaseModels(const char* modelList, std::vector<render::ModelAsset>& models)
+	bool LoadShowcaseModels(const char* modelList, u32 lodCount, std::vector<render::ModelAsset>& models)
 	{
 		const std::string list = modelList;
 
@@ -2653,16 +2764,28 @@ namespace
 			start = comma + 1;
 			render::ModelAsset model;
 			render::GLTFReport report;
+			render::GLTFImportOptions importOptions;
+			importOptions.m_MeshOptions.m_LodCount = lodCount;
 
 			if (path == "grid")
 			{
 				model = render::MakeMaterialGridModel(3, 3);
 			}
-			else if (!render::ImportGLTFFile(path.c_str(), model, report))
+			else if (!render::ImportGLTFFile(path.c_str(), model, report, importOptions))
 			{
 				std::fprintf(stderr, "prismlab_render: %s: %s\n", path.c_str(), report.m_Error.c_str());
 
 				return false;
+			}
+
+			for (const std::string& warning : report.m_Warnings)
+			{
+				std::printf("warning: %s: %s\n", path.c_str(), warning.c_str());
+			}
+
+			for (const std::string& loss : render::FindShowcaseLosses(model))
+			{
+				std::printf("warning: %s: the showcase is simpler than the viewer: %s\n", path.c_str(), loss.c_str());
 			}
 
 			models.push_back(std::move(model));
@@ -2690,7 +2813,7 @@ namespace
 
 		std::vector<render::ModelAsset> showcaseModels; // kept alive until the pointers are used
 
-		if (!LoadShowcaseModels(options.m_Models, showcaseModels))
+		if (!LoadShowcaseModels(options.m_Models, options.m_LodCount, showcaseModels))
 		{
 			return 1;
 		}
@@ -3004,7 +3127,7 @@ namespace
 				EndCapturedFrame(options);
 			}
 
-			if (frame >= BENCH_WARMUP_FRAMES)
+			if (frame >= BENCH_WARMUP_FRAMES || isLastFrame) // a run shorter than the warm-up measures its last frame
 			{
 				run.m_CpuMs.push_back(stats.m_CpuMs);
 				run.m_UploadMs.push_back(stats.m_UploadMs);
@@ -3139,7 +3262,11 @@ namespace
 		}
 
 		const bool ok = render::gputest::SavePNG(options.m_ScreenshotPath, rgba, options.m_Width, options.m_Height);
-		std::printf("screenshot %s\n", options.m_ScreenshotPath);
+
+		if (ok)
+		{
+			std::printf("screenshot %s\n", options.m_ScreenshotPath);
+		}
 
 		return ok;
 	}
@@ -3334,6 +3461,22 @@ namespace
 			return 2;
 		}
 
+		const bool hasOtherOutput = options.m_ScreenshotPath != nullptr || options.m_IsBenchmark;
+
+		if (options.m_TurntableDirectory != nullptr && hasOtherOutput)
+		{
+			std::fprintf(stderr, "prismlab_render: --turntable cannot be used with --screenshot or --bench\n");
+
+			return 2;
+		}
+
+		if (options.m_TurntableDirectory != nullptr && options.m_ViewerModel == nullptr)
+		{
+			std::fprintf(stderr, "prismlab_render: --turntable needs --viewer with the model to turn\n");
+
+			return 2;
+		}
+
 		if (options.m_HasBadInstanceCount)
 		{
 			std::fprintf(stderr, "prismlab_render: --instances must be a number from 0 to %u\n", MAX_INSTANCE_COUNT);
@@ -3344,6 +3487,13 @@ namespace
 		if (options.m_MeshCount > render::MAX_MESHES)
 		{
 			std::fprintf(stderr, "prismlab_render: --meshes must be at most %u\n", render::MAX_MESHES);
+
+			return 2;
+		}
+
+		if (options.m_MaterialVariants > render::MAX_MATERIALS)
+		{
+			std::fprintf(stderr, "prismlab_render: --material-variants must be at most %u\n", render::MAX_MATERIALS);
 
 			return 2;
 		}
@@ -3481,8 +3631,18 @@ namespace
 		return RunStressBench(options);
 	}
 
-	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line. False,
-	// with a message, when the file cannot be opened.
+	// Lets stderr write where stdout writes; not 0 when that fails.
+	int DuplicateStdoutToStderr()
+	{
+#ifdef _WIN32
+		return _dup2(_fileno(stdout), _fileno(stderr));
+#else
+		return dup2(fileno(stdout), fileno(stderr)) < 0 ? 1 : 0;
+#endif
+	}
+
+	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line. The
+	// messages of stderr go there too, in the order they are printed. False, with a message, when the file cannot be opened.
 	bool RedirectStdoutFile(int argc, char** argv)
 	{
 		for (int i = 1; i + 1 < argc; ++i)
@@ -3498,6 +3658,14 @@ namespace
 				SDL_Log("prismlab_render: --stdout-file: cannot open %s: %s", argv[i + 1], std::strerror(errno));
 
 				return false;
+			}
+
+			// both write to one file, unbuffered so that neither overtakes the other
+			std::setvbuf(stdout, nullptr, _IONBF, 0);
+
+			if (DuplicateStdoutToStderr() != 0)
+			{
+				SDL_Log("prismlab_render: --stdout-file: messages stay on stderr: %s", std::strerror(errno));
 			}
 		}
 
@@ -3601,8 +3769,11 @@ int RunTool(int argc, char** argv)
 		std::fprintf
 		(
 			stderr,
-			"prismlab_render: --renderdoc-capture captured no frame: it works with --viewer and --scene stress\n"
+			"prismlab_render: --renderdoc-capture captured no frame: it takes the --screenshot picture of --viewer or the last "
+			"frame of --scene stress\n"
 		);
+
+		return 1;
 	}
 
 	return code;

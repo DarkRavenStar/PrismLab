@@ -1,6 +1,6 @@
 # The undo tree
 
-Every edit in the editor goes into one history.
+Every edit of the graph goes into one history; the Outliner's scene has a history of its own, of the same kind.
 Undoing and then editing keeps the old edits as a branch, so they stay reachable until the history's limits prune the oldest steps.
 
 ## The problem
@@ -112,7 +112,7 @@ Cancelling can be refused, for example when the group also holds changes of a do
 ### Guided tours
 
 A tour is a list of steps played on a fresh document, and it uses the tree directly: going back one tour step is `JumpToStep` to the state before it.
-[`StartTour`](../../Source/Editor/Tour.cpp#L765) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
+[`StartTour`](../../Source/Editor/Tour.cpp#L807) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
 The state is `IsModified` against `m_Saved`.
 
 ## Try it

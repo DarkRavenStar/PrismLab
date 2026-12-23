@@ -56,8 +56,12 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.exit("This script needs Python 3.11 or newer; it runs with " + sys.version.split()[0] + ".")
+
+import tomllib
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
@@ -422,6 +426,12 @@ def reconfigure_stale_cache(preset, info, arguments, out):
                 "",
             )
     return 0, out, f"MSVC {version}" if version else ""
+
+
+def is_folder_done(cells):
+    """Whether --clean-after may delete the folder of a preset: this run built it, and no step failed. A preset that did not run
+    (toolchain missing, steps left out) keeps the folder of an earlier run."""
+    return cells["build"] == "PASS" and "FAIL" not in cells.values()
 
 
 def check_compiler(preset, config, skip, verbose, samples=None, require=(), allow_missing=()):
@@ -1138,6 +1148,10 @@ def selftest():
         ("a required preset without blobs or spirv-val has two reasons", len(spirv_problems(None, {"msvc": 0}, ["msvc"])), 2),
         ("a required preset with blobs", spirv_problems("spirv-val", {"msvc": 3}, ["msvc"]), []),
         ("a built Windows preset needs blobs under --require dxc", requires_blobs("msvc", {"build": "PASS"}, {"dxc"}, set()), True),
+        ("--clean-after deletes a folder that passed", is_folder_done({"build": "PASS", "test": "PASS", "smoke": "SKIP"}), True),
+        ("--clean-after keeps a folder with a failed step", is_folder_done({"build": "PASS", "test": "FAIL"}), False),
+        ("--clean-after keeps the folder of a missing toolchain", is_folder_done({"build": "MISSING", "test": "MISSING"}), False),
+        ("--clean-after keeps a folder this run did not build", is_folder_done({"build": "SKIP", "test": "SKIP"}), False),
         ("a failed build needs none", requires_blobs("msvc", {"build": "FAIL"}, {"dxc"}, set()), False),
         (
             "only tests without the launcher are named",
@@ -1292,8 +1306,10 @@ def main():
             sys.exit(problem)
 
     total, failures = time.time(), 0
+    has_release_pass = options.config == "Debug" and "msvc" in presets and "release" not in skip and not options.fast
     rows, texts, step_rows = [], [], []
     cleaned_spirv = []  # spirv-val results of the build folders --clean-after deleted
+    is_msvc_done = False  # --clean-after deletes build/msvc once its Release pass has passed too
     spirv_required = []  # presets whose blobs the final spirv step must find (requires_blobs); a cleaned one is judged before it goes
     dumps_before_run = WSL_DUMPS.list_dumps(WSL_DUMPS.dump_folder())
     samples = gltf_samples_folder()
@@ -1309,10 +1325,13 @@ def main():
         failures += sum(1 for v in cells.values() if v == "FAIL") + (1 if set(cells.values()) == {"MISSING"} else 0)
         rows.append((preset, cells, seconds, note))
         required = [preset] if requires_blobs(preset, cells, require, skip) else []
-        if options.clean_after and "FAIL" not in cells.values():
+        if options.clean_after and is_folder_done(cells):
             if "spirv" not in skip:
-                cleaned_spirv.append(spirv_step([preset], options.config, required))  # its blobs are gone after the next line
-            shutil.rmtree(ROOT / "build" / preset, ignore_errors=True)
+                cleaned_spirv.append(spirv_step([preset], options.config, required))  # its blobs are gone after the next lines
+            if preset == "msvc" and has_release_pass:
+                is_msvc_done = True  # the Release pass below builds in the same folder
+            else:
+                shutil.rmtree(ROOT / "build" / preset, ignore_errors=True)
         else:
             spirv_required += required
         step_rows.append((preset, step_seconds))
@@ -1321,12 +1340,14 @@ def main():
 
     # Release gate: Release-only warnings (a variable used only in an assert, C4100) fail the build there. msvc only (the one
     # preset with a Release build preset), build step only: the Debug pass above ran the tests.
-    if options.config == "Debug" and "msvc" in presets and "release" not in skip and not options.fast:
+    if has_release_pass:
         cells, seconds, text, note, step_seconds = check_compiler(
             "msvc", "Release", skip | {"test", "smoke", "manifest"}, options.verbose, samples, require, allow_missing
         )
         failures += sum(1 for v in cells.values() if v == "FAIL") + (1 if set(cells.values()) == {"MISSING"} else 0)
         rows.append(("msvc-rel", cells, seconds, note))
+        if is_msvc_done and is_folder_done(cells):
+            shutil.rmtree(ROOT / "build" / "msvc", ignore_errors=True)
         step_rows.append(("msvc-rel", step_seconds))
         if text:
             texts.append(text)

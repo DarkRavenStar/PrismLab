@@ -3,6 +3,7 @@
 // the normals, vertices split at frame changes, the second UV set, which primitives are processed, serial equals parallel,
 // and the importer (generated or file tangents).
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -355,4 +356,48 @@ TEST_CASE("PositionsWithoutAFiniteExtentGetNoTangents")
 	overflowing.m_Mesh.m_Vertices[0].m_Position[0] = -std::numeric_limits<f32>::max();
 	overflowing.m_Mesh.m_Vertices[1].m_Position[0] = std::numeric_limits<f32>::max();
 	CHECK_FALSE(render::GenerateTangents(overflowing, 0));
+}
+
+TEST_CASE("ManyZeroAreaTrianglesDoNotHoldUpTheTangents")
+{
+	constexpr u32 QUAD_COUNT = 80000;
+	constexpr u32 ZERO_AREA_COUNT = 40000;
+	constexpr f64 MAXIMUM_SECONDS = 10.0; // well under a second when no triangle is searched for another
+	render::ModelPrimitive primitive;
+	render::MeshGeometry& mesh = primitive.m_Mesh;
+
+	for (u32 quad = 0; quad < QUAD_COUNT; ++quad)
+	{
+		const render::ModelPrimitive part = MakeQuad(1.0f);
+
+		for (render::Vertex vertex : part.m_Mesh.m_Vertices)
+		{
+			vertex.m_Position[0] += 2.0f * static_cast<f32>(quad % 200);
+			vertex.m_Position[1] += 2.0f * static_cast<f32>(quad / 200);
+			mesh.m_Vertices.push_back(vertex);
+		}
+
+		for (const u32 index : part.m_Mesh.m_Indices)
+		{
+			mesh.m_Indices.push_back(quad * 4 + index);
+		}
+	}
+
+	// stitched strips end in triangles that name one vertex twice; these are of the quads listed last
+	for (u32 i = 0; i < ZERO_AREA_COUNT; ++i)
+	{
+		const u32 vertex = static_cast<u32>(mesh.m_Vertices.size()) - 1 - i;
+		mesh.m_Indices.insert(mesh.m_Indices.end(), { vertex, vertex, vertex - 1 });
+	}
+
+	const size_t vertexCount = mesh.m_Vertices.size();
+	const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+	REQUIRE(render::GenerateTangents(primitive, 0));
+	const f64 seconds = std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();
+	MESSAGE("tangents after ", seconds, " s");
+	CHECK(seconds < MAXIMUM_SECONDS);
+
+	// The triangles without an area take the tangents of the others: they add no vertex.
+	CHECK(mesh.m_Vertices.size() == vertexCount);
+	CHECK(mesh.m_Indices.size() == (static_cast<size_t>(QUAD_COUNT) * 2 + ZERO_AREA_COUNT) * 3);
 }

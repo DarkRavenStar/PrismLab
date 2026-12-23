@@ -2,6 +2,7 @@
 // Canvas geometry without a window: zoom at the cursor keeps the world point fixed, round trips, fit, curves, hit tests.
 
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 #include <limits>
 
@@ -26,6 +27,13 @@ namespace
 	{
 		return line.m_Begin == begin && line.m_End == end;
 	}
+
+	// a number and the text a value field shows for it
+	struct FieldNumber
+	{
+		f32 m_Value = 0.0f;
+		const char* m_Text = "";
+	};
 } // namespace
 
 TEST_CASE("UiWorldScreenRoundTrip")
@@ -202,6 +210,34 @@ TEST_CASE("SocketValueToInteger cuts to the i32 range and maps NaN to zero")
 	CHECK(ui::SocketValueToInteger(std::numeric_limits<f32>::infinity()) == 2147483647);
 	CHECK(ui::SocketValueToInteger(-std::numeric_limits<f32>::infinity()) == -2147483647 - 1);
 	CHECK(ui::SocketValueToInteger(std::numeric_limits<f32>::quiet_NaN()) == 0);
+}
+
+TEST_CASE("A number in a value field keeps its size and stays short")
+{
+	const FieldNumber examples[] =
+	{
+		{ .m_Value = 0.5f, .m_Text = "0.500" },
+		{ .m_Value = 0.0f, .m_Text = "0.000" },
+		{ .m_Value = 1.23456f, .m_Text = "1.235" },
+		{ .m_Value = 0.0004f, .m_Text = "0.0004" }, // not 0.000
+		{ .m_Value = -0.0004f, .m_Text = "-0.0004" },
+		{ .m_Value = 0.01234f, .m_Text = "0.01234" },
+		{ .m_Value = -0.00001236f, .m_Text = "-1.236e-05" },
+		{ .m_Value = 0.02500001f, .m_Text = "0.025" }, // what a drag leaves of 0.025
+		{ .m_Value = -1234.5f, .m_Text = "-1234.500" },
+		{ .m_Value = -9999999.0f, .m_Text = "-9999999.000" },
+		{ .m_Value = 1.0e7f, .m_Text = "1e+07" },
+		{ .m_Value = 1.0e32f, .m_Text = "1e+32" },
+		{ .m_Value = -std::numeric_limits<f32>::max(), .m_Text = "-3.403e+38" },
+	};
+
+	for (const FieldNumber& example : examples)
+	{
+		char text[64];
+		ui::FormatFieldNumber(text, sizeof(text), example.m_Value);
+		CAPTURE(text);
+		CHECK(std::strcmp(text, example.m_Text) == 0);
+	}
 }
 
 TEST_CASE("UiZoomAtCursorIgnoresNonFiniteSteps")

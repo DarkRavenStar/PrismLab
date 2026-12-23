@@ -34,6 +34,7 @@ GIT_TIMEOUT_SECONDS = 60  # `git diff --cached` on a large index
 TOOLS_BIN = ROOT / "Tools" / "bin"  # Release copies of codeformat and prismlab_lint, outside build/ (Docs/TOOLS.md)
 CODEFORMAT_NAME = "codeformat" + (".exe" if os.name == "nt" else "")
 EXTENSION = ROOT / "Tools" / "CodeFormat" / "vscode"
+PACKAGE_NAME = "codeformat-cpp.vsix"
 TEMPLATES = ROOT / "Tools" / "CodeFormat" / "Templates"
 MARKER = ".codeformat"
 CLANG_FORMAT_FILE = ".clang-format"
@@ -273,6 +274,7 @@ def build_extension(check):
     subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=EXTENSION, check=True)
     (EXTENSION / "dist").mkdir(exist_ok=True)
     subprocess.run([npm, "run", "package"], cwd=EXTENSION, check=True)
+    print(f"built: {destination} and {EXTENSION / 'dist' / PACKAGE_NAME}")
     return EXIT_OK
 
 
@@ -291,7 +293,7 @@ def initialize_project(project):
 
 
 def install_extension():
-    package = EXTENSION / "dist" / "codeformat-cpp.vsix"
+    package = EXTENSION / "dist" / PACKAGE_NAME
     subprocess.run([shutil.which("code") or "code", "--install-extension", str(package)], check=True)
     return EXIT_OK
 
@@ -307,6 +309,11 @@ def build_parser():
     parser.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file needs formatting")
     parser.add_argument("--selftest", action="store_true", help="check this script's own judgements")
     return parser
+
+
+def is_check_only(options):
+    """The `check` command and --check change nothing, also `format PATH --check`."""
+    return options.command == "check" or options.check
 
 
 def formatter_result_selftest(expect):
@@ -372,6 +379,26 @@ def formatter_result_selftest(expect):
     expect("a failing clang-format write is a failure", code == EXIT_FAILED)
 
 
+def build_message_selftest(expect):
+    """The build names what it made (Docs/MANUAL_TESTING.md, formatter step 1); no compiler and no npm runs."""
+    import contextlib
+    import io
+    import tempfile
+    from unittest import mock
+
+    with tempfile.TemporaryDirectory() as folder:
+        tools_bin = Path(folder) / "bin"
+        tools_bin.mkdir()
+        program = tools_bin / CODEFORMAT_NAME
+        program.touch()
+        output = io.StringIO()
+        replaced = {"find_codeformat": lambda check: (program, ""), "TOOLS_BIN": tools_bin, "EXTENSION": Path(folder)}
+        with mock.patch.dict(globals(), replaced), mock.patch.object(subprocess, "run"), contextlib.redirect_stdout(output):
+            code = build_extension(None)
+        names_both = CODEFORMAT_NAME in output.getvalue() and PACKAGE_NAME in output.getvalue()
+        expect("a finished build names the program and the package", code == EXIT_OK and "built:" in output.getvalue() and names_both)
+
+
 def selftest():
     """Checks selection, arguments and tool results with mocked processes; starts no process."""
     suffixes = (".h", ".cpp", ".hlsl", ".hlsli")
@@ -401,11 +428,14 @@ def selftest():
     parser = build_parser()
     expect("--file is repeatable", parser.parse_args(["--file", "a.cpp", "--file", "b.h"]).file == ["a.cpp", "b.h"])
     expect("--check combines with --all", parser.parse_args(["--all", "--check"]).check)
+    expect("format PATH --check changes nothing", is_check_only(parser.parse_args(["format", "src", "--check"])))
+    expect("format PATH formats", not is_check_only(parser.parse_args(["format", "src"])))
     expect("modes default to off", not any([parser.parse_args([]).staged, parser.parse_args([]).all, parser.parse_args([]).file]))
     expect("extension flag parses", parser.parse_args(["--install-extension"]).install_extension)
     expect("external command parses", parser.parse_args(["check", "src"]).paths == ["src"])
 
     formatter_result_selftest(expect)
+    build_message_selftest(expect)
     for failure in failures:
         print("FAIL " + failure)
     print(f"format selftest: {'FAILED' if failures else 'ok'}")
@@ -430,7 +460,7 @@ def main(argv):
         if not options.paths:
             print("format: the command requires files or folders", file=sys.stderr)
             return EXIT_FAILED
-        return run_formatter(load_check(), [str(file) for file in sources(options.paths)], options.command == "check")
+        return run_formatter(load_check(), [str(file) for file in sources(options.paths)], is_check_only(options))
     if not (options.file or options.staged or options.all):
         parser.print_usage(sys.stderr)
         print("format: choose --file PATH, --staged or --all", file=sys.stderr)

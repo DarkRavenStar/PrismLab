@@ -719,6 +719,37 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	CHECK(result.m_Positional[0] == "remaining");
 }
 
+TEST_CASE("CommandLineNamesTheFirstFlagWithAnEmptyValue")
+{
+	REQUIRE(FinalizeTestRegistry());
+	reflect_test::scene::Node node;
+	const reflect::CommandLineTarget targets[] =
+	{
+		{
+			.m_Prefix = "n",
+			.m_TypeName = "reflect_test::scene::Node",
+			.m_Object = &node,
+		},
+	};
+
+	const auto flagWithoutValue = [&](std::vector<const char*> argv)
+	{
+		argv.insert(argv.begin(), "program");
+		const reflect::CommandLineResult result =
+			reflect::ParseCommandLine(TestRegistry(), static_cast<int>(argv.size()), argv.data(), targets, {});
+
+		CHECK_MESSAGE(result.m_IsOk, result.m_Error);
+
+		return result.m_FlagWithoutValue;
+	};
+
+	CHECK(flagWithoutValue({ "--n.name=" }) == "--n.name");
+	CHECK(flagWithoutValue({ "--n.name", "" }) == "--n.name");
+	CHECK(flagWithoutValue({ "--n.name=a.txt" }).empty());
+	CHECK(flagWithoutValue({ "--n.name=folder=" }).empty()); // the value itself ends with a '='
+	CHECK(flagWithoutValue({ "--n.name", "folder=" }).empty());
+}
+
 TEST_CASE("CommandLineReportsBadInput")
 {
 	REQUIRE(FinalizeTestRegistry());

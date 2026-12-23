@@ -25,6 +25,7 @@
 #include "Editor/Workspace.h"
 #include "Material/NodeCatalog.h"
 #include "UI/Canvas.h"
+#include "UI/CanvasMath.h"
 #include "Undo/UndoHistory.h"
 
 namespace ed = editor;
@@ -678,6 +679,43 @@ TEST_CASE("CutPasteAndDuplicateAreOneUndoStepEach")
 		CHECK(workspace->m_Canvas.m_IsNodeSelected[3] == 1);
 		CHECK(document.View().m_Nodes[2].m_Position.x == 2.0f * ed::PASTE_OFFSET);
 	}
+}
+
+TEST_CASE("APasteFromTheMenuComesIntoViewWhenTheOriginalsAreFarAway")
+{
+	TestClipboard clipboard;
+	const std::unique_ptr<ed::Workspace> workspace = MakePairWorkspace(true);
+	Select(*workspace, { 0, 1 });
+	REQUIRE(ed::CopySelectedNodes(*workspace));
+
+	ui::CanvasState& canvas = workspace->m_Canvas;
+	canvas.m_ScreenSize = { .x = 800.0f, .y = 600.0f };
+	canvas.m_View = ui::CenterViewOn(canvas.m_View, canvas.m_ScreenSize, { .x = 20000.0f, .y = 9000.0f });
+	ed::PasteClipboardNodes(*workspace, nullptr);
+	const ui::GraphView view = workspace->m_Document->View();
+	REQUIRE(view.m_Nodes.size() == 4);
+	CHECK(ui::ContainsPoint(ui::VisibleWorldRect(canvas.m_View, canvas.m_ScreenSize), view.m_Nodes[2].m_Position));
+}
+
+// The corner of the two nodes together is the place of neither, so the nodes themselves have to be compared.
+TEST_CASE("ASecondPasteOutOfViewOfTheOriginalsDoesNotCoverTheFirst")
+{
+	TestClipboard clipboard;
+	const std::unique_ptr<ed::Workspace> workspace = MakePairWorkspace(true);
+	const u32 low = workspace->m_Document->AddNode(ed::FindNodeType("Value"), { .x = 0.0f, .y = 1100.0f });
+	const u32 high = workspace->m_Document->AddNode(ed::FindNodeType("Value"), { .x = 200.0f, .y = 1000.0f });
+	Select(*workspace, { low, high });
+	REQUIRE(ed::CopySelectedNodes(*workspace));
+
+	ui::CanvasState& canvas = workspace->m_Canvas;
+	canvas.m_ScreenSize = { .x = 800.0f, .y = 600.0f };
+	canvas.m_View = ui::CenterViewOn(canvas.m_View, canvas.m_ScreenSize, { .x = 20000.0f, .y = 9000.0f });
+	ed::PasteClipboardNodes(*workspace, nullptr);
+	ed::PasteClipboardNodes(*workspace, nullptr);
+	const ui::GraphView view = workspace->m_Document->View();
+	REQUIRE(view.m_Nodes.size() == 8);
+	CHECK(view.m_Nodes[6].m_Position.x == doctest::Approx(view.m_Nodes[4].m_Position.x + ed::PASTE_OFFSET));
+	CHECK(view.m_Nodes[6].m_Position.y == doctest::Approx(view.m_Nodes[4].m_Position.y + ed::PASTE_OFFSET));
 }
 
 TEST_CASE("APasteWithTheCursorLandsThere")

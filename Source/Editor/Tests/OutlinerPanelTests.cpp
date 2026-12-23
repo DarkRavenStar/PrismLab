@@ -1,6 +1,6 @@
 // Source/Editor/Tests/OutlinerPanelTests.cpp
 // The Outliner tree, drawn headless (no renderer backend): only the rows in view are submitted, and the kept lines are
-// listed again only after a change of the rows, of an open state or of the renamed node.
+// listed again only after a change of the rows or of an open state.
 
 #include <cstdio>
 #include <cstring>
@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <string>
 
 #include "doctest/doctest.h"
@@ -18,6 +19,7 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
 #include "Material/NodeCatalog.h"
+#include "Platform/ContentURI.h"
 #include "Reflect/Registry.h"
 #include "Render/ModelAsset.h"
 #include "Scene/SceneJSON.h"
@@ -32,6 +34,7 @@ namespace
 	constexpr f32 WINDOW_SIZE = 600.0f;
 	// pixels from the left edge of a row to its open / close arrow
 	constexpr f32 ARROW_OFFSET = 6.0f;
+	constexpr f32 NAME_OFFSET = 60.0f; // pixels from the left edge of a row to a letter of a top level name
 	// longer than the double-click time: two clicks stay two clicks
 	constexpr f32 SECONDS_PER_FRAME = 1.0f;
 	constexpr f32 QUICK_SECONDS_PER_FRAME = 1.0f / 60.0f; // two clicks one after the other are a double click
@@ -40,6 +43,28 @@ namespace
 	constexpr f32 DRAG_DISTANCE = 20.0f; // pixels, past the drag threshold
 	constexpr f32 DRAG_SCAN_TOP = 100.0f; // below the toolbar and the first rows of the tree
 	constexpr f32 DRAG_SCAN_STEP = 6.0f; // smaller than a widget's height
+
+	platform::PlatformStatus ReadTestContent(
+		const char* uri,
+		void* userData,
+		platform::ContentURIAppendFn append,
+		void* destination
+	)
+	{
+		MARK_UNUSED(uri);
+		const std::string& content = *static_cast<const std::string*>(userData);
+		const bool isAppended = append(destination, reinterpret_cast<const u8*>(content.data()), content.size());
+
+		return isAppended ? platform::PlatformStatus::OK : platform::PlatformStatus::OUT_OF_MEMORY;
+	}
+
+	platform::PlatformStatus WriteTestContent(const char* uri, std::span<const u8> bytes, void* userData)
+	{
+		MARK_UNUSED(uri);
+		static_cast<std::string*>(userData)->assign(bytes.begin(), bytes.end());
+
+		return platform::PlatformStatus::OK;
+	}
 
 	void DrawFrame(editor::OutlinerPanel& panel)
 	{
@@ -70,13 +95,13 @@ namespace
 		ClickAt(panel, ImVec2(rect.m_MinX + ARROW_OFFSET, (rect.m_MinY + rect.m_MaxY) * 0.5f));
 	}
 
-	// Finds the position widget by its field path without editing any candidate widget.
-	f32 FindPositionField(editor::OutlinerPanel& panel)
+	// Finds the widget of a vector of the transform by its field path without editing any candidate widget.
+	f32 FindVectorField(editor::OutlinerPanel& panel, const char* fieldPath)
 	{
 		const ImGuiWindow* window = ImGui::FindWindowByName("Outliner");
 		REQUIRE(window != nullptr);
 		const ImGuiID group = ImHashStr("m_Local", 0, window->ID);
-		const ImGuiID field = ImHashStr("m_Local.m_Position", 0, group);
+		const ImGuiID field = ImHashStr(fieldPath, 0, group);
 		constexpr i32 FIRST_LINE = 0;
 		const ImGuiID line = ImHashData(&FIRST_LINE, sizeof(FIRST_LINE), field);
 		const ImGuiID values = ImHashStr("##v", 0, line);
@@ -186,6 +211,52 @@ TEST_CASE("OutlinerDrawsTheRowsInViewFromAKeptTree")
 	ImGui::DestroyContext(context);
 }
 
+TEST_CASE("OutlinerRenameKeepsClosedNodesClosed")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = SECONDS_PER_FRAME;
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	// headless: build the atlas ourselves, no renderer backend
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle root = scene::CreateNode(panel.m_Scene, { .m_Name = "root" });
+	const scene::NodeHandle arm = scene::CreateNode(panel.m_Scene, { .m_Parent = root, .m_Name = "arm" });
+	const scene::NodeHandle hand = scene::CreateNode(panel.m_Scene, { .m_Parent = arm, .m_Name = "hand" });
+
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+
+	REQUIRE(panel.m_RowRects.size() == 3);
+	REQUIRE(panel.m_RowRects[1].m_Node == arm);
+	const editor::OutlinerRowRect armRect = panel.m_RowRects[1];
+	ClickAt(panel, ImVec2(armRect.m_MinX + ARROW_OFFSET, (armRect.m_MinY + armRect.m_MaxY) * 0.5f));
+	REQUIRE(!IsDrawn(panel, hand));
+
+	// The closed node itself, then its parent.
+	for (const scene::NodeHandle renamed : { arm, root })
+	{
+		editor::OutlinerBeginRename(panel, renamed);
+		DrawFrame(panel);
+		DrawFrame(panel);
+		CHECK(panel.m_Renaming == renamed);
+		CHECK(IsDrawn(panel, arm));
+		CHECK(!IsDrawn(panel, hand));
+		editor::OutlinerCommitRename(panel);
+		DrawFrame(panel);
+		CHECK(!IsDrawn(panel, hand));
+	}
+
+	ImGui::DestroyContext(context);
+}
+
 // The checkbox lies on top of the row, which spans the window: the click has to reach the checkbox, not the row.
 TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 {
@@ -269,7 +340,7 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 	};
 
 	const u32 beforeScan = stepCount();
-	const f32 fieldY = FindPositionField(panel);
+	const f32 fieldY = FindVectorField(panel, "m_Local.m_Position");
 	REQUIRE(fieldY >= 0.0f);
 	CHECK(stepCount() == beforeScan);
 
@@ -282,6 +353,48 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 	moveTo(DRAG_START_X + 2.0f * DRAG_DISTANCE, fieldY);
 	setButton(false);
 	CHECK(stepCount() == before + 1);
+
+	// The arrow keys on a number that Space holds are one step as well.
+	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+	moveTo(DRAG_START_X, fieldY);
+	const u32 beforeKeys = stepCount();
+	const ImGuiID number = context->HoveredId;
+	ImGui::ActivateItemByID(number);
+	DrawFrame(panel);
+	DrawFrame(panel);
+	REQUIRE(context->ActiveId == number);
+	io.AddKeyEvent(ImGuiKey_RightArrow, true);
+	DrawFrame(panel);
+	DrawFrame(panel);
+	DrawFrame(panel);
+	io.AddKeyEvent(ImGuiKey_RightArrow, false);
+	DrawFrame(panel);
+	ImGui::ClearActiveID();
+	DrawFrame(panel);
+	CHECK(stepCount() == beforeKeys + 1);
+
+	// A number typed into one field is applied when the next field is taken; the drag of that one is a step of its own.
+	const f32 scaleY = FindVectorField(panel, "m_Local.m_Scale");
+	REQUIRE(scaleY >= 0.0f);
+	moveTo(DRAG_START_X, fieldY);
+	const u32 beforeTyped = stepCount();
+	io.AddKeyEvent(ImGuiMod_Ctrl, true);
+	DrawFrame(panel);
+	setButton(true);
+	setButton(false);
+	io.AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawFrame(panel);
+	REQUIRE(io.WantTextInput);
+	io.AddInputCharactersUTF8("5");
+	DrawFrame(panel);
+	moveTo(DRAG_START_X, scaleY);
+	setButton(true);
+	DrawFrame(panel);
+	moveTo(DRAG_START_X + DRAG_DISTANCE, scaleY);
+	moveTo(DRAG_START_X + 2.0f * DRAG_DISTANCE, scaleY);
+	setButton(false);
+	DrawFrame(panel);
+	CHECK(stepCount() == beforeTyped + 2);
 
 	// A drag that comes back to where it started records nothing.
 	const u32 unchanged = stepCount();
@@ -652,6 +765,49 @@ TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 	ImGui::DestroyContext(context);
 }
 
+TEST_CASE("AContextMenuDoesNotStayForANodeOfTheNextModel")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = SECONDS_PER_FRAME;
+	u8* pixels = nullptr;
+	i32 width = 0;
+	i32 height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle oldNode = scene::CreateNode(panel.m_Scene, { .m_Name = "old" });
+
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+
+	REQUIRE(panel.m_RowRects.size() == 1);
+	const editor::OutlinerRowRect rect = panel.m_RowRects.front();
+	io.AddMousePosEvent((rect.m_MinX + rect.m_MaxX) * 0.5f, (rect.m_MinY + rect.m_MaxY) * 0.5f);
+	DrawFrame(panel);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+	DrawFrame(panel);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+	DrawFrame(panel);
+	DrawFrame(panel);
+	REQUIRE(panel.m_ContextNode == oldNode);
+
+	// the model that was loading arrives, and its root takes the slot of the old node
+	editor::SetOutlinerModel(panel, render::ModelAsset{}, "next.gltf");
+	REQUIRE(scene::NodeCount(panel.m_Scene) == 1);
+	const scene::NodeHandle newNode = scene::HandleAt(panel.m_Scene, 0);
+	REQUIRE(newNode.m_Index == oldNode.m_Index);
+	REQUIRE(newNode != oldNode);
+	DrawFrame(panel);
+	DrawFrame(panel);
+	CHECK(IsDrawn(panel, newNode));
+	CHECK(panel.m_ContextNode != newNode);
+	ImGui::DestroyContext(context);
+}
+
 TEST_CASE("OutlinerRefusesModelOverUnsavedEdits")
 {
 	constexpr const char* SCENE_PATH = "outliner_model_tests_scene.json";
@@ -749,6 +905,39 @@ TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
 	std::filesystem::remove(FREE_PATH);
 }
 
+TEST_CASE("OutlinerAsksBeforeReplacingAForeignContentURI")
+{
+	constexpr const char* FOREIGN_TEXT = "somebody else's scene";
+	std::string content = FOREIGN_TEXT;
+	const platform::ContentURIHandler previous = platform::GetContentURIHandler();
+	platform::SetContentURIHandler(
+	{
+		.m_Read = ReadTestContent,
+		.m_Write = WriteTestContent,
+		.m_UserData = &content,
+	});
+
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", "content://test/scene.json");
+	editor::OutlinerAddNode(panel, {}, "mine");
+	CHECK(!editor::OutlinerRequestSave(panel));
+	CHECK(panel.m_IsSaveConfirmPending);
+	CHECK(content == FOREIGN_TEXT);
+
+	// "Replace file"; the content is then the panel's own.
+	REQUIRE(editor::OutlinerSave(panel));
+	CHECK(content != FOREIGN_TEXT);
+	editor::OutlinerAddNode(panel, {}, "more");
+	CHECK(editor::OutlinerRequestSave(panel));
+	platform::SetContentURIHandler(previous);
+}
+
 TEST_CASE("OutlinerAsksBeforeReplacingAChangeAnotherProgramMade")
 {
 	constexpr const char* SCENE_PATH = "outliner_changed_tests_scene.json";
@@ -814,6 +1003,26 @@ TEST_CASE("ASceneFileSavedWithAnotherModelSaysSoWhenItIsLoaded")
 	std::remove(SCENE_PATH);
 }
 
+TEST_CASE("ALostDeviceBringsBackTheModelWhoseEditsKeepAnotherOneWaiting")
+{
+	editor::OutlinerPanel panel;
+	editor::OutlinerAddNode(panel, {}, "edit");
+	// no model was on screen yet: there is none to bring back
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	CHECK(!editor::OutlinerNeedsItsModel(panel, "second.gltf"));
+
+	panel.m_ModelKey = "first.gltf";
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	CHECK(editor::OutlinerNeedsItsModel(panel, "second.gltf"));
+	// the other model is still loading: nothing waits yet, but it will
+	panel.m_IsModelChangeWaiting = false;
+	CHECK(editor::OutlinerNeedsItsModel(panel, "second.gltf"));
+	CHECK(!editor::OutlinerNeedsItsModel(panel, "first.gltf"));
+	// "Discard edits and show the model"
+	panel.m_IsModelChangeAllowed = true;
+	CHECK(!editor::OutlinerNeedsItsModel(panel, "second.gltf"));
+}
+
 TEST_CASE("OutlinerLoadWinsOverAWaitingModel")
 {
 	constexpr const char* SCENE_PATH = "outliner_load_over_model_tests_scene.json";
@@ -837,6 +1046,48 @@ TEST_CASE("OutlinerLoadWinsOverAWaitingModel")
 	CHECK(!panel.m_IsModelChangeWaiting);
 	CHECK(editor::OutlinerMayTakeModel(panel, "first.gltf", true));
 	std::remove(SCENE_PATH);
+}
+
+TEST_CASE("ADoubleClickOnTheArrowOfANodeRenamesNothing")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = QUICK_SECONDS_PER_FRAME;
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle parent = scene::CreateNode(panel.m_Scene, { .m_Name = "parent" });
+	scene::CreateNode(panel.m_Scene, { .m_Parent = parent, .m_Name = "child" });
+
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+
+	REQUIRE(!panel.m_RowRects.empty());
+	ClickFirstArrow(panel);
+	ClickFirstArrow(panel);
+	CHECK(panel.m_Renaming.m_Generation == 0);
+
+	// the name itself still takes a double click, once the clicks on the arrow are long enough ago
+	const u32 waitFrames = 2 * static_cast<u32>(io.MouseDoubleClickTime / QUICK_SECONDS_PER_FRAME);
+
+	for (u32 frame = 0; frame < waitFrames; ++frame)
+	{
+		DrawFrame(panel);
+	}
+
+	const editor::OutlinerRowRect rect = panel.m_RowRects.front();
+	const ImVec2 name(rect.m_MinX + NAME_OFFSET, (rect.m_MinY + rect.m_MaxY) * 0.5f);
+	ClickAt(panel, name);
+	ClickAt(panel, name);
+	CHECK(panel.m_Renaming == parent);
+
+	ImGui::DestroyContext(context);
 }
 
 TEST_CASE("ADoubleClickOnLoadStillAsksBeforeItDiscardsEdits")

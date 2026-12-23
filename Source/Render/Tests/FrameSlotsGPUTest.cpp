@@ -10,6 +10,7 @@
 
 #include "GPUTestSupport.h"
 
+#include "Profile/Profile.h"
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanDevice.h"
 #include "Render/Vulkan/VulkanPresentation.h"
@@ -273,7 +274,12 @@ namespace
 		Check(!core::IsNullHandle(buffer) && BeginFrameWithUpload(device, buffer, data), "frame 1 begins");
 
 		const VkCommandBuffer firstCommandBuffer = vk.m_CommandBuffer;
+		const double waitBefore = device.m_GpuWaitMilliseconds;
+		const u64 endStart = profile::CurrentTimeMicroseconds();
 		Check(render::EndFrame(device, {}, nullptr), "frame 1 ends");
+		const double endMilliseconds = static_cast<double>(profile::CurrentTimeMicroseconds() - endStart) * 0.001;
+		const double frameWait = device.m_GpuWaitMilliseconds - waitBefore;
+		Check(frameWait > 0.0 && frameWait <= endMilliseconds, "the wait for the GPU is counted, and only the wait");
 		const u32 firstUsedBuffers = vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers;
 
 		if (hasTimestamps)

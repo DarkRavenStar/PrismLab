@@ -154,7 +154,7 @@ Things to try on any scene:
 
 | Do | Expect |
 |---|---|
-| mouse wheel over the canvas | zoom at the cursor (10 percent per notch, 10 to 250 percent); node text, values and previews remain drawn at every zoom |
+| mouse wheel over the canvas | zoom at the cursor (10 percent per notch, 10 to 250 percent); node text, values and previews are drawn down to 35 percent, below that a card is a block with its title |
 | right-button drag, middle-button drag or Space+left drag (two fingers on a touch screen) | pan; no menu opens |
 | right click without moving | context menu |
 | drag a number on a card (an unlinked input) left or right | the value changes by 0.005 per pixel (whole numbers by 1), ten times finer with Shift; the node stays; one `Ctrl+Z` takes the whole drag back |
@@ -178,7 +178,7 @@ Things to try on any scene:
 | Ctrl+Shift+click a node | it becomes the previewed node; the selection stays |
 | `A` or `Ctrl+A`; `Alt+A` | select all; select none |
 | select linked nodes, `Ctrl+C`, move the pointer to another place on the graph, `Ctrl+V` | copies with the same settings, input values and links among them, the top left corner at the pointer, selected; links to other nodes are not copied; one `Ctrl+Z` removes the copies |
-| `Ctrl+X`, then Edit > Paste | the selected nodes and their links go, as one undo step (frames stay); the menu paste puts them back 48 units down and right of where they were |
+| `Ctrl+X`, then Edit > Paste | the selected nodes and their links go, as one undo step (frames stay); the menu paste puts them back 48 units down and right of where they were, or in the middle of the view when that place is out of view |
 | on the `empty` scene, link three Math nodes in a chain, click the middle one, `Ctrl+Delete`, then undo | the middle node goes and the first one feeds the input that the middle one fed (where the types do not fit, that link only goes); one undo brings the node and both links back |
 | `Shift+D` or `Ctrl+D` | a selected copy 48 units down and right, as one undo step; the clipboard stays as it is |
 | right click on empty canvas > Paste | the copied nodes at the point that was clicked |
@@ -198,11 +198,13 @@ Things to try on any scene:
 
 ```
 build\window\bin\Debug\prismlab_editor.exe --smoke
+mkdir build\screenshots
 build\window\bin\Debug\prismlab_editor.exe --scene showcase --screenshot build\screenshots\m_showcase.png --after 5
 python -I Tools/SceneScreenshots.py --compilers window,linux-gcc
 ```
 
 `--smoke` prints `smoke ok: 3 frames (0 not drawn), driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
+The editor does not create the folder of a screenshot; `mkdir` reports an error when the folder is already there, which is fine.
 The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
 Open the PNG and compare it with [showcase.png](Screenshots/showcase.png).
 `Tools/SceneScreenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
@@ -322,7 +324,7 @@ python -I Tools/Android.py doctor
 python -I Tools/Android.py run --abi x86_64 --args "--scene showcase" --touch
 ```
 
-The app splits `--args` at spaces; quote an argument that holds one, for example `--args "--open '/sdcard/My Files/a.prismdoc'"`.
+The app splits `--args` at spaces; quote an argument that holds one, for example `--args "--import '/sdcard/Android/data/org.prismlab.editor/files/My Files/a.mtlx'"` (the app asks for no storage permission, so by path it reads its own folders only).
 
 The command does the following:
 
@@ -377,7 +379,8 @@ Headless, no window: `python -I Tools/Check.py --compilers msvc` runs two things
   Its `outliner:` cases (12) click, ctrl-click, rename (F2), drag-reparent, toggle visibility and undo rows of the Outliner.
   They also round-trip the scene through reflected JSON.
 
-Expect `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
+Expect PASS in the `test` column.
+The names of the cases show when you run the self test itself: `build/msvc/bin/Debug/prismlab_editor.exe --selftest` prints `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
 
 By hand, with a window (check by eye): start `prismlab_editor`.
 The Outliner dock is on the left, under the Library.
@@ -398,7 +401,7 @@ It shows the built-in model as `material grid` with one child per sphere.
 5. Untick the checkbox at the right of a row: the node and its children disappear from the Model Viewer.
 6. Save, then change something, then Load.
    The toolbar asks first: Cancel keeps the change, Discard and load restores the saved state from the scene file `scene.json`, which is in the folder that holds the settings.
-   The path is in the box in the panel, and the line above the tree shows the full path after a save (Save replaces the file without asking).
+   The path is in the box in the panel, and the line above the tree shows the full path after a save (Save asks before it replaces a file that this scene was neither saved to nor loaded from).
    Undo reverses Add and Delete too; Load clears the Undo history.
 7. Pick a `.gltf`/`.glb` in the Model Viewer panel: the Outliner shows the file's node hierarchy.
 8. Change something in the Outliner without saving, then pick another model:

@@ -84,7 +84,8 @@ namespace editor
 	(
 		const reflect::Registry& registry,
 		const char* path,
-		UserSettings& settings
+		UserSettings& settings,
+		std::string* error = nullptr // why it is UNREADABLE
 	);
 
 	// Saves what this run changed: reads the file again and replaces only the fields that differ from `known`, so that a second
@@ -110,12 +111,7 @@ namespace editor
 	// Preserves an already visible performance HUD; invalid UI scale and autosave interval values are normalized.
 	void ApplyUserSettings(const UserSettings& settings, Workspace& workspace);
 
-	// Loads the file at `path` into the workspace. An UNREADABLE file changes nothing and the Log panel names it; the
-	// caller must then not save to `path`.
-	[[nodiscard]] SettingsLoadStatus LoadWorkspaceSettings
-	(
-		const reflect::Registry& registry,
-		const char* path,
-		Workspace& workspace
-	);
+	// Loads the file into the workspace. False, with the reason in the workspace's log, for a file that cannot be read: this
+	// run then keeps the defaults, and saving would replace what the user wrote.
+	[[nodiscard]] bool LoadWorkspaceSettings(const reflect::Registry& registry, const char* path, Workspace& workspace);
 } // namespace editor

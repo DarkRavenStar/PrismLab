@@ -8,6 +8,7 @@
 
 #include "Editor/DocumentFile.h"
 #include "Platform/ContentURI.h"
+#include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
 
 #if defined(_WIN32)
@@ -34,12 +35,6 @@ namespace
 	// of the document's name in the autosave name: with the run, the numbers and the suffixes, well under the 255 bytes a
 	// file name may have
 	constexpr std::size_t MAX_AUTOSAVE_STEM_BYTES = 100;
-
-	// The path that the UTF-8 text names.
-	std::filesystem::path MakeFilePath(const char* text)
-	{
-		return std::filesystem::path(reinterpret_cast<const char8_t*>(text));
-	}
 
 	// The file name of `path` without its folder and extension.
 	std::string_view FileStem(std::string_view path)
@@ -108,6 +103,38 @@ namespace
 		}
 #endif
 		return character;
+	}
+
+	// Whether a process runs under the number, and whether this one may touch it.
+	editor::ProcessAccess AccessOfProcess(u32 processNumber)
+	{
+#if defined(_WIN32)
+		const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, processNumber);
+
+		if (process == nullptr)
+		{
+			return GetLastError() == ERROR_ACCESS_DENIED ? editor::ProcessAccess::DENIED : editor::ProcessAccess::NOT_RUNNING;
+		}
+
+		const bool isRunning = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+		CloseHandle(process);
+
+		return isRunning ? editor::ProcessAccess::ALLOWED : editor::ProcessAccess::NOT_RUNNING;
+#else
+		// A larger number would turn negative, which names a group of processes.
+		if (processNumber > static_cast<u32>(std::numeric_limits<pid_t>::max()))
+		{
+			return editor::ProcessAccess::NOT_RUNNING;
+		}
+
+		// Signal 0 sends nothing: it only asks whether the process is there.
+		if (kill(static_cast<pid_t>(processNumber), 0) == 0)
+		{
+			return editor::ProcessAccess::ALLOWED;
+		}
+
+		return errno == EPERM ? editor::ProcessAccess::DENIED : editor::ProcessAccess::NOT_RUNNING;
+#endif
 	}
 
 #if !defined(_WIN32)
@@ -265,7 +292,7 @@ namespace editor
 
 		// A status call, not a read: the file is not loaded just to learn that it exists.
 		std::error_code error;
-		const std::filesystem::file_status status = std::filesystem::status(MakeFilePath(path), error);
+		const std::filesystem::file_status status = std::filesystem::status(platform::MakeFilePath(path), error);
 
 		return status.type() == std::filesystem::file_type::not_found;
 	}
@@ -500,6 +527,21 @@ namespace editor
 #endif
 	}
 
+	bool IsRecordedProcess(ProcessAccess access, u64 startTime, u64 recordedStartTime)
+	{
+		if (access == ProcessAccess::NOT_RUNNING)
+		{
+			return false;
+		}
+
+		if (startTime == 0)
+		{
+			return access == ProcessAccess::ALLOWED;
+		}
+
+		return recordedStartTime == 0 || startTime == recordedStartTime;
+	}
+
 	bool IsOtherProcessRunning(u32 processNumber, u64 recordedStartTime)
 	{
 		const u32 ownProcessNumber = CurrentProcessNumber();
@@ -509,36 +551,8 @@ namespace editor
 			return false;
 		}
 
-		const u64 startTime = ProcessStartTime(processNumber);
+		const u64 startTime = ProcessStartTime(processNumber); // first: a process that ends in between is not running
 
-		if (recordedStartTime != 0 && startTime != 0 && startTime != recordedStartTime)
-		{
-			return false; // a later process took the number
-		}
-
-#if defined(_WIN32)
-		const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, processNumber);
-
-		if (process == nullptr)
-		{
-			// it is there, but belongs to someone else
-			return GetLastError() == ERROR_ACCESS_DENIED;
-		}
-
-		const bool isRunning = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
-		CloseHandle(process);
-		return isRunning;
-#else
-		// A larger number would turn negative, which names a group of processes.
-		if (processNumber > static_cast<u32>(std::numeric_limits<pid_t>::max()))
-		{
-			return false;
-		}
-
-		// Signal 0 sends nothing: it only asks whether the process is there. EPERM: it is, and belongs to someone else.
-		const bool isSignalSent = kill(static_cast<pid_t>(processNumber), 0) == 0;
-
-		return isSignalSent || errno == EPERM;
-#endif
+		return IsRecordedProcess(AccessOfProcess(processNumber), startTime, recordedStartTime);
 	}
 } // namespace editor

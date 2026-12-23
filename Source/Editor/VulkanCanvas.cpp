@@ -491,7 +491,7 @@ namespace
 		if (isFull)
 		{
 			isFailed = !GrowBuffer(renderer, buffer, bytes);
-			isGrown = !isFailed;
+			isGrown = isGrown || !isFailed; // one of an earlier table counts too
 		}
 
 		if (isFailed)

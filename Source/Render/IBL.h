@@ -84,7 +84,7 @@ namespace render
 
 	void RenderSkyToCube(const SkyDesc& sky, u32 size, EnvironmentCube& cube);
 
-	inline constexpr u32 MAXIMUM_SOURCE_WIDTH_FACTOR = 8; // in faces of the cube
+	inline constexpr u32 MAXIMUM_SOURCE_WIDTH_FACTOR = 4; // in faces of the cube
 	// The width of the averaged image: about one pixel for a texel in the middle of a face, which spans 2 / size of the 2 pi.
 	inline constexpr u32 AVERAGED_WIDTH_FACTOR = 4;
 

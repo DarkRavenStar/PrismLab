@@ -301,6 +301,15 @@ namespace editor_host
 			return false;
 		}
 
+		// An empty path or name reads as a flag that was not given: a script would get an interactive window.
+		if (!result.m_FlagWithoutValue.empty())
+		{
+			std::fprintf(stderr, "prismlab_editor: %s needs a value\n", result.m_FlagWithoutValue.c_str());
+			*exitCode = 2;
+
+			return false;
+		}
+
 		options.m_IsSmokeRun = storage.m_IsSmokeRun;
 		options.m_IsSelfTest = storage.m_IsSelfTest;
 		options.m_ShouldReportTiming = storage.m_ShouldReportTiming;

@@ -15,7 +15,7 @@
 
 namespace render
 {
-	// Graph materials are single sided (ViewerDrawLists.cpp), so this set holds no double-sided pipeline.
+	// ModelViewer keeps the pipelines for mirrored and for double-sided parts beside this set; they are built from its shader.
 	struct GraphMaterialPipelines
 	{
 		ShaderHandle m_FragmentShader;

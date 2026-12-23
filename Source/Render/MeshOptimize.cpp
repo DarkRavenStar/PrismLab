@@ -20,6 +20,7 @@ namespace
 	constexpr size_t MAXIMUM_LOD_INDEX_COUNT = std::numeric_limits<u32>::max();
 	constexpr u32 SECOND_UV_COMPONENTS = 2;
 	constexpr u32 TANGENT_FLOATS = 4;
+	constexpr size_t MAXIMUM_SHADOW_STREAM_COUNT = 3; // the vertex, the second UV and the bitangent sign
 
 	// Reorders one per-vertex float array (`components` floats per vertex) with the remap table of the fetch optimisation.
 	void RemapFloatStream(
@@ -42,11 +43,13 @@ namespace
 	}
 
 	// The indices the levels are simplified from: corners equal in position, normal, UV and second UV share one
-	// index (the first vertex that has them; meshopt_generateShadowIndexBufferMulti), the tangent is left out. Why: a file
-	// may store one vertex per triangle corner with a tangent per face (SciFiHelmet_1k.glb: 70,074 vertices, 14,085
-	// distinct without the tangent, 70,056 with it). There every corner is its own vertex, meshopt_simplify finds no edge
-	// it may collapse, and the model would get no levels of detail. A level is approximate anyway; its corners take the
-	// tangent of the vertex they share. The full mesh keeps its own indices.
+	// index (the first vertex that has them; meshopt_generateShadowIndexBufferMulti), the direction of the tangent is left
+	// out. Why: a file may store one vertex per triangle corner with a tangent per face (SciFiHelmet_1k.glb: 70,074
+	// vertices, 14,085 distinct without the tangent, 70,056 with it). There every corner is its own vertex,
+	// meshopt_simplify finds no edge it may collapse, and the model would get no levels of detail. A level is approximate
+	// anyway; its corners take the tangent of the vertex they share. The full mesh keeps its own indices.
+	// The bitangent sign counts: where two halves use one part of the texture mirrored, the vertices of the seam differ only
+	// in the tangent, and a corner with the frame of the other half would turn the relief of its triangle inside out.
 	// meshopt_simplifyWithAttributes must see only the vertices these indices use (meshopt_SimplifySparse): it groups vertices
 	// by position, and the corner copies no index points at any more would count as extra attribute wedges and lock every
 	// vertex that has them. The sparse mode measures the error against the extent of the vertices in use
@@ -58,7 +61,19 @@ namespace
 	{
 		const render::MeshGeometry& mesh = primitive.m_Mesh;
 		const size_t vertexCount = mesh.m_Vertices.size();
-		meshopt_Stream streams[2] =
+		std::vector<f32> bitangentSigns;
+
+		if (primitive.m_Tangents.size() == vertexCount * TANGENT_FLOATS)
+		{
+			bitangentSigns.resize(vertexCount);
+
+			for (size_t i = 0; i < vertexCount; ++i)
+			{
+				bitangentSigns[i] = primitive.m_Tangents[i * TANGENT_FLOATS + TANGENT_FLOATS - 1] < 0.0f ? -1.0f : 1.0f;
+			}
+		}
+
+		meshopt_Stream streams[MAXIMUM_SHADOW_STREAM_COUNT] =
 		{
 			{
 				.data = mesh.m_Vertices.data(),
@@ -73,7 +88,20 @@ namespace
 		};
 
 		const bool hasSecondUv = primitive.m_SecondUv.size() == vertexCount * SECOND_UV_COMPONENTS;
-		const size_t streamCount = hasSecondUv ? 2 : 1;
+		size_t streamCount = hasSecondUv ? 2 : 1;
+
+		if (!bitangentSigns.empty())
+		{
+			streams[streamCount] =
+			{
+				.data = bitangentSigns.data(),
+				.size = sizeof(f32),
+				.stride = sizeof(f32),
+			};
+
+			++streamCount;
+		}
+
 		std::vector<u32> shadow(mesh.m_Indices.size());
 		meshopt_generateShadowIndexBufferMulti
 		(

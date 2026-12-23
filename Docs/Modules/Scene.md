@@ -7,7 +7,7 @@ The scene holds:
 - Nodes in a hierarchy with local and world transforms.
 - Visibility and selection.
 - An undo history.
-- Links to glTF nodes and to the renderer's instance table.
+- Links to glTF nodes and to the drawn parts of the model.
 - A JSON file, written and read through `Source/Reflect`.
 
 Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs` and `engine::reflect` publicly, and `engine::platform` privately.
@@ -20,7 +20,7 @@ The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor
 - **[Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp)**:
   `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks.
 - **[SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp)**: undo / redo of rename, reparent, local transform, visibility, and adding and deleting nodes on the undo tree (`SCENE_CHANGES`); groups.
-- **[ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp)**: fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer.
+- **[ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp)**: fill the scene from a `render::ModelAsset`, and export world matrices and visibility for the model viewer.
 - **[SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)**: save and load through reflection.
 - **[Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp)**: `prismlab_scene_tests` (CTest).
 - **[Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)**: `prismlab_scene_propagation_bench` (not a CTest entry; option `ENGINE_SCENE_BENCH`, OFF by default); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md).

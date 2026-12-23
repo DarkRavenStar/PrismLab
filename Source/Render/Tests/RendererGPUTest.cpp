@@ -1,6 +1,7 @@
 // Source/Render/Tests/RendererGPUTest.cpp
 // What a frame of the renderer owes its GPU copies and its barriers, per backend:
 //   - the frame graph knows the particle buffers, so the forward pass's draw reads them behind a planned barrier;
+//   - it knows the GPU culler's buffers too, the draw count included;
 //   - a renderer handed the tables of another scene uploads them, although their versions equal the old ones;
 //   - a normal map's scale stretches x and y of the direction the map stores, and leaves its z alone (model viewer);
 //   - a resized model viewer and material preview draw pictures of the new, non-square size;
@@ -34,6 +35,7 @@
 #include "Render/StressScene.h"
 #include "Render/Tangents.h"
 #include "Render/UI/SDLTextureUpload.h"
+#include "Render/Vulkan/VulkanDevice.h"
 
 namespace rg = render;
 
@@ -153,8 +155,8 @@ namespace
 		return nullptr;
 	}
 
-	// True when the forward pass waits for the simulation's write of `buffer` before the stage that reads it.
-	bool IsDrawBehindSimulation(const rg::FrameGraph& graph, rg::BufferHandle buffer, rg::PipelineStageFlags readingStage)
+	// True when the forward pass waits for a compute pass's write of `buffer` before the stage that reads it.
+	bool IsDrawBehindCompute(const rg::FrameGraph& graph, rg::BufferHandle buffer, rg::PipelineStageFlags readingStage)
 	{
 		const rg::FrameGraphTransition* const transition = FindBufferTransition(graph, "Forward", buffer);
 
@@ -210,25 +212,85 @@ namespace
 		const rg::FrameGraph& graph = renderer.m_FrameGraph;
 		Check
 		(
-			IsDrawBehindSimulation(graph, particles.m_DrawArguments, rg::PipelineStageFlags::DRAW_INDIRECT),
+			IsDrawBehindCompute(graph, particles.m_DrawArguments, rg::PipelineStageFlags::DRAW_INDIRECT),
 			"the draw arguments are read behind the simulation's write"
 		);
 
 		Check
 		(
-			IsDrawBehindSimulation(graph, particles.m_LiveIndices, rg::PipelineStageFlags::VERTEX_SHADER),
+			IsDrawBehindCompute(graph, particles.m_LiveIndices, rg::PipelineStageFlags::VERTEX_SHADER),
 			"the live list is read behind the simulation's write"
 		);
 
 		Check
 		(
-			IsDrawBehindSimulation(graph, particles.m_Particles, rg::PipelineStageFlags::VERTEX_SHADER),
+			IsDrawBehindCompute(graph, particles.m_Particles, rg::PipelineStageFlags::VERTEX_SHADER),
 			"the particles are read behind the simulation's write"
 		);
 
 		Check(rg::ParticleLiveCount(particles) > 0, "particles are alive");
 		renderer.m_Particles = nullptr;
 		rg::DestroyParticles(particles);
+		rg::DestroyStressScene(scene);
+		rg::DestroyRenderer(renderer);
+	}
+
+	// The forward pass of a frame culled on the GPU reads three buffers the culling wrote: rows, arguments and the draw count.
+	void CheckCulledDrawBarriers(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	{
+		std::printf("Draws of the GPU culler in the frame graph\n");
+		constexpr u32 STRESS_INSTANCE_COUNT = 64;
+		rg::Renderer renderer;
+
+		if (!CreateTestRenderer(renderer, device, shaderDirectory, jobSystem))
+		{
+			return;
+		}
+
+		if (!rg::EnableGPUCulling(renderer, shaderDirectory))
+		{
+			ReportCreationFailure(device, shaderDirectory);
+			rg::DestroyRenderer(renderer);
+
+			return;
+		}
+
+		renderer.m_CullMode = rg::CullMode::GPU;
+		rg::StressScene scene;
+		rg::CreateStressScene(scene, { .m_InstanceCount = STRESS_INSTANCE_COUNT }, 1.0f);
+		const rg::CullView cullView =
+			rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, rg::PassType::FORWARD);
+
+		rg::ViewParameters view;
+		view.m_ViewProjection = scene.m_ViewProjection;
+		view.m_CameraPosition = scene.m_CameraPosition;
+		rg::FrameStats stats;
+		Check
+		(
+			rg::RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, nullptr),
+			"a frame culled on the GPU renders"
+		);
+
+		const rg::FrameGraph& graph = renderer.m_FrameGraph;
+		const rg::GPUCullOutputs& outputs = renderer.m_GpuCuller.m_Outputs[0];
+		Check
+		(
+			IsDrawBehindCompute(graph, outputs.m_DrawArguments, rg::PipelineStageFlags::DRAW_INDIRECT),
+			"the draw arguments are read behind the culling's write"
+		);
+
+		Check
+		(
+			IsDrawBehindCompute(graph, outputs.m_VisibleRows, rg::PipelineStageFlags::VERTEX_INPUT),
+			"the visible rows are read behind the culling's write"
+		);
+
+		Check
+		(
+			IsDrawBehindCompute(graph, outputs.m_State, rg::PipelineStageFlags::DRAW_INDIRECT),
+			"the draw count is read behind the culling's write"
+		);
+
 		rg::DestroyStressScene(scene);
 		rg::DestroyRenderer(renderer);
 	}
@@ -411,6 +473,101 @@ namespace
 		rg::DestroyRenderer(reused);
 	}
 
+	// ------------------------------------------------------------------------------------------------ a refused submit
+	// Native Vulkan only: the driver refuses the first frame of a renderer, with the device still there. The uploads of that
+	// frame never ran, so the next one has to queue them again.
+	void CheckTablesAfterARefusedSubmit(
+		rg::Device& device,
+		const char* shaderDirectory,
+		jobs::JobSystem& jobSystem,
+		rg::CullMode cullMode
+	)
+	{
+		std::printf("Tables after a refused submit, %s culling\n", cullMode == rg::CullMode::GPU ? "GPU" : "CPU");
+
+		if (device.m_Vulkan == nullptr)
+		{
+			std::printf("  not native Vulkan: nothing to check\n");
+
+			return;
+		}
+
+		rg::Renderer renderer;
+
+		if (!CreateTestRenderer(renderer, device, shaderDirectory, jobSystem))
+		{
+			return;
+		}
+
+		if (cullMode == rg::CullMode::GPU && !rg::EnableGPUCulling(renderer, shaderDirectory))
+		{
+			ReportMissingShaderBlobs();
+			rg::DestroyRenderer(renderer);
+
+			return;
+		}
+
+		renderer.m_CullMode = cullMode;
+		SingleScene scene;
+		CreateSingleScene
+		(
+			scene,
+			rg::MeshShape::CUBE,
+			{
+				.m_BaseColor = { 0.9f, 0.1f, 0.1f },
+			}
+		);
+
+		std::vector<u8> refused;
+		std::vector<u8> next;
+		std::vector<u8> uploadedAgain;
+		device.m_Vulkan->m_Faults.m_ShouldFailGraphicsSubmit = true;
+		Check(!RenderSingleScene(renderer, scene, refused), "a frame that is not submitted is reported");
+		Check(RenderSingleScene(renderer, scene, next), "the next frame renders");
+
+		// new versions of every table: this frame has all the rows, whatever the one before it did
+		renderer.m_GeometryVersion = rg::NO_GEOMETRY_VERSION;
+		renderer.m_MaterialVersion = rg::NO_MATERIAL_VERSION;
+		renderer.m_AreInstancesStale = true;
+		renderer.m_IsGpuCullerStale = true;
+		renderer.m_GpuCuller.m_MeshTableId = 0;
+		Check(RenderSingleScene(renderer, scene, uploadedAgain), "a frame that uploads everything renders");
+		Check
+		(
+			rg::gputest::ComparePictures(next, uploadedAgain, PICTURE_THRESHOLD).m_BadFraction == 0.0,
+			"the frame after the refused one has every table row"
+		);
+
+		DestroySingleScene(scene);
+		rg::DestroyRenderer(renderer);
+	}
+
+	// Native Vulkan only: the same for the instance rows of the model viewer. `raised` are transforms the viewer has not drawn
+	// yet, `raisedPicture` is what they look like.
+	void CheckInstancesAfterARefusedSubmit(
+		rg::Device& device,
+		rg::ModelViewer& viewer,
+		const std::vector<core::Affine>& raised,
+		const std::vector<u8>& raisedPicture
+	)
+	{
+		if (device.m_Vulkan == nullptr)
+		{
+			return;
+		}
+
+		rg::ViewerSetInstanceTransforms(viewer, raised, {});
+		std::vector<u8> pixels;
+		device.m_Vulkan->m_Faults.m_ShouldFailGraphicsSubmit = true;
+		Check(!rg::ViewerRender(viewer, {}, &pixels), "a viewer frame that is not submitted is reported");
+		Check(rg::ViewerRender(viewer, {}, &pixels), "the viewer's next frame renders");
+		Check
+		(
+			rg::gputest::ComparePictures(raisedPicture, pixels, PICTURE_THRESHOLD).m_BadFraction == 0.0,
+			"the frame after the refused one shows the moved instances"
+		);
+	}
+
 	// ------------------------------------------------------------------------------------------------ normal map scale
 	// A sphere whose normal map is one texel everywhere: red `normalRed`, green the middle value, so the direction leans
 	// along the tangent alone.
@@ -529,6 +686,8 @@ namespace
 		// and z = 0.704: at scale 1, 45.2 degrees. A z rebuilt after the scale would tilt the first by 64 degrees.
 		constexpr u8 HALF_TILT_RED = 185;
 		constexpr u8 FULL_TILT_RED = 218;
+		// Red 255 lies in the surface: z is 0, and at scale 0 nothing is left of the direction.
+		constexpr u8 IN_PLANE_RED = 255;
 		constexpr f64 SAME_PICTURE_BAD_FRACTION = 0.005;
 		constexpr f64 OTHER_PICTURE_BAD_FRACTION = 0.05;
 
@@ -540,12 +699,20 @@ namespace
 			std::vector<u8> scaled;
 			std::vector<u8> unscaled;
 			std::vector<u8> flat;
+			std::vector<u8> flatInPlane;
 			Check
 			(
 				RenderModel(viewer, MakeTiltedSphereModel(HALF_TILT_RED, 2.0f, tangentJobs), jobSystem, scaled) &&
 					RenderModel(viewer, MakeTiltedSphereModel(FULL_TILT_RED, 1.0f, tangentJobs), jobSystem, unscaled) &&
-					RenderModel(viewer, MakeTiltedSphereModel(FULL_TILT_RED, 0.0f, tangentJobs), jobSystem, flat),
-				"the three spheres render"
+					RenderModel(viewer, MakeTiltedSphereModel(FULL_TILT_RED, 0.0f, tangentJobs), jobSystem, flat) &&
+					RenderModel(viewer, MakeTiltedSphereModel(IN_PLANE_RED, 0.0f, tangentJobs), jobSystem, flatInPlane),
+				"the four spheres render"
+			);
+
+			Check
+			(
+				rg::gputest::ComparePictures(flatInPlane, flat, PICTURE_THRESHOLD).m_BadFraction <= SAME_PICTURE_BAD_FRACTION,
+				"at scale 0 every map gives the surface itself"
 			);
 
 			Check
@@ -748,6 +915,8 @@ namespace
 			"the first picture comes back"
 		);
 
+		CheckInstancesAfterARefusedSubmit(device, viewer, raised, moved);
+
 		// A frame that only moves the camera uploads the instance indices and no transform.
 		rg::ViewerCamera orbit;
 		orbit.m_Yaw += ORBIT_YAW;
@@ -899,6 +1068,8 @@ namespace
 		constexpr f64 MIN_GLOW_LEVELS = 3.0; // mean 8-bit levels the glow must add in the ring
 		constexpr f32 DIM_EMISSION = 8.0f;
 		constexpr f32 BRIGHT_EMISSION = 80.0f;
+		constexpr f32 DAYLIGHT_SCALE = 100.0f; // the same scene in brighter units, as with a sun of 100000 lux
+		constexpr f64 MAX_UNIT_LEVELS = 1.0; // mean 8-bit levels that half floats may differ between the two units
 		rg::ModelViewer viewer;
 
 		if (!rg::CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
@@ -990,6 +1161,24 @@ namespace
 		softer.m_Intensity *= 0.5f;
 		rg::ViewerSetBloom(viewer, softer);
 		Check(rg::HashViewerPicture(viewer, view) != hashOn, "the picture hash follows the bloom settings");
+
+		// More light and as much less exposure is the same picture, and it glows as much.
+		softer.m_Intensity = rg::ViewerBloomSettings{}.m_Intensity;
+		rg::ViewerSetBloom(viewer, softer);
+		rg::ViewerCamera darkExposure = view;
+		darkExposure.m_Exposure = view.m_Exposure / DAYLIGHT_SCALE;
+		std::vector<u8> daylight;
+		Check
+		(
+			rg::ViewerSetModel(viewer, MakeEmitterModel(BRIGHT_EMISSION * DAYLIGHT_SCALE), &jobSystem) &&
+				rg::ViewerRender(viewer, darkExposure, &daylight) &&
+				daylight.size() == size_t{ SIZE } * SIZE * 4,
+			"renders bright light at a low exposure"
+		);
+
+		const f64 daylightRing = MeanRedInRing(daylight, SIZE, RING_INNER, RING_OUTER);
+		std::printf("  ring mean red at a low exposure: %.2f (8-bit levels)\n", daylightRing);
+		Check(std::fabs(daylightRing - brightRingOn) <= MAX_UNIT_LEVELS, "bloom does not fade at a low exposure");
 
 		Check(viewer.m_ColorTarget.m_Index != 0 && rg::ViewerRender(viewer, view, nullptr), "renders without a readback");
 
@@ -1560,8 +1749,11 @@ int main(int argc, char** argv)
 	{
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		CheckParticleBarriers(device, shaderDirectory, jobSystem);
+		CheckCulledDrawBarriers(device, shaderDirectory, jobSystem);
 		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, rg::CullMode::CPU);
 		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, rg::CullMode::GPU);
+		CheckTablesAfterARefusedSubmit(device, shaderDirectory, jobSystem, rg::CullMode::CPU);
+		CheckTablesAfterARefusedSubmit(device, shaderDirectory, jobSystem, rg::CullMode::GPU);
 		Check(rg::gputest::HasNoValidationMessages(device), "no validation messages from the renderer");
 		CheckNormalScale(device, shaderDirectory, jobSystem);
 		CheckInstancedViewer(device, shaderDirectory, jobSystem);

@@ -109,10 +109,15 @@ namespace render
 		return { .m_Eye = target + offset, .m_Target = target };
 	}
 
+	f32 TurnAngle(f32 angle, f32 radians)
+	{
+		return std::remainder(angle + radians, 2.0f * core::PI);
+	}
+
 	void DragViewerOrbit(ViewerOrbit& orbit, f32 dragX, f32 dragY)
 	{
 		// The camera circles against a sideways drag and rises with a downward one: the model follows the pointer.
-		orbit.m_Yaw -= dragX * CAMERA_RADIANS_PER_PIXEL;
+		orbit.m_Yaw = TurnAngle(orbit.m_Yaw, -dragX * CAMERA_RADIANS_PER_PIXEL);
 		orbit.m_Pitch =
 			std::clamp(orbit.m_Pitch + dragY * CAMERA_RADIANS_PER_PIXEL, -CAMERA_ELEVATION_LIMIT, CAMERA_ELEVATION_LIMIT);
 	}

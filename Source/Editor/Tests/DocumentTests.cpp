@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -46,7 +47,6 @@
 #include "Material/IR.h"
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
-#include "Reflect/JSON.h"
 #include "Test/TestSkip.h"
 #include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
@@ -57,6 +57,7 @@ namespace
 	constexpr f32 WIDEST_CARD = 480.0f; // the range of NodeSettings::m_Width
 	constexpr f32 WIDTH_B = 320.0f;
 	constexpr f32 DEFAULT_WIDTH = 240.0f;
+	constexpr u32 IMAGE_TEXTURE_SLOT_INPUT = 2; // the ImageTexture node's inputs: uv, scale, slot
 	// The Scale input of the mock catalogue's Mapping node: a vector that starts at (1, 1, 1).
 	constexpr u32 MAPPING_SCALE_INPUT = 3;
 
@@ -527,6 +528,31 @@ TEST_CASE("SocketValueDragUndoesToTheValueBeforeIt")
 	CHECK(!document->CanUndo());
 	REQUIRE(document->Redo());
 	CHECK(document->View().m_Sockets[0].m_Value == end);
+}
+
+// Zero and minus zero are one value to a user, but two texts in a file, whose hash the undo file keeps.
+TEST_CASE("ATypedMinusZeroIsStoredAsZero")
+{
+	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
+	REQUIRE(document != nullptr);
+	REQUIRE(!document->View().m_Sockets.empty());
+	document->SetSocketValue(0, 5.0f);
+	document->SetSocketValue(0, -0.0f);
+	CHECK(document->View().m_Sockets[0].m_Value == 0.0f);
+	CHECK_FALSE(std::signbit(document->View().m_Sockets[0].m_Value));
+
+	document->SetSocketColor
+	(
+		0,
+		{
+			.r = 0.5f,
+			.g = -0.0f,
+			.b = 0.5f,
+			.a = 1.0f,
+		}
+	);
+
+	CHECK_FALSE(std::signbit(document->View().m_Sockets[0].m_Color.g));
 }
 
 TEST_CASE("SocketColorDragIsOneUndoStep")
@@ -1361,6 +1387,33 @@ TEST_CASE("EverySaveKeepsThePreviousFileAsTheBackup")
 	REQUIRE(editor::SaveDocumentFile(registry, *document, path.c_str(), &error));
 	CHECK(ReadTextFile(backupPath.c_str()) == second);
 	CHECK(CountEntries(folder) == 2);
+	std::filesystem::remove_all(folder);
+}
+
+// A save gives the file's name longer endings. Windows opens a plain path only below 260 characters.
+TEST_CASE("AFileWithALongPathIsSavedAgainAndAgain")
+{
+	const std::unique_ptr<editor::MaterialDocument> document = MakePBR();
+	REQUIRE(document != nullptr);
+	const std::string folder = UniqueTestFolder("document_tests_long_path");
+	REQUIRE(std::filesystem::create_directory(folder));
+	const std::string folderPath = std::filesystem::absolute(folder).generic_string();
+	const std::string ending = ".prismdoc";
+	constexpr size_t PATH_LENGTH = 250; // the file and its backup are below the limit, the old backup set aside is not
+	REQUIRE(folderPath.size() + 1 + ending.size() < PATH_LENGTH);
+	const size_t stemLength = PATH_LENGTH - folderPath.size() - 1 - ending.size();
+	const std::string path = folderPath + '/' + std::string(stemLength, 'n') + ending;
+
+	for (u32 save = 0; save < 4; ++save)
+	{
+		CAPTURE(save);
+		std::string error;
+		CHECK(editor::SaveDocumentFile(TestRegistry(), *document, path.c_str(), &error));
+		CHECK(error == "");
+		CHECK(CountEntries(folder) == (save == 0 ? 1 : 2)); // the file, then the file and its backup
+	}
+
+	CHECK(!editor::IsFileMissing(path.c_str()));
 	std::filesystem::remove_all(folder);
 }
 
@@ -2583,6 +2636,96 @@ TEST_CASE("AnImageTextureThumbnailShowsTheTextureNotItsScale")
 	CHECK(view.m_Nodes[0].m_PreviewPixels[0] == view.m_Nodes[1].m_PreviewPixels[0]);
 }
 
+TEST_CASE("ANodeShowsItsPictureWhileAnotherNodeHasAnError")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const u32 color = material::FindNodeType(editor::MaterialCatalogue(), "RGB");
+	const u32 output = material::FindNodeType(editor::MaterialCatalogue(), "MaterialOutput");
+	REQUIRE(color != material::INVALID_TYPE);
+	REQUIRE(output != material::INVALID_TYPE);
+	material::MaterialDescription description;
+
+	for (const material::Vec4& value : { material::Vec4{ 1.0f, 0.0f, 0.0f, 1.0f }, material::Vec4{ 0.0f, 1.0f, 0.0f, 1.0f } })
+	{
+		description.m_Values.push_back({
+			.m_Node = static_cast<u32>(description.m_Nodes.size()),
+			.m_Input = 0,
+			.m_Value = value,
+		});
+
+		description.m_Nodes.push_back({
+			.m_Type = color,
+			.m_Position = { 0.0f, 300.0f * static_cast<f32>(description.m_Nodes.size()) },
+		});
+	}
+
+	// nothing is linked to the output: the material has an error
+	description.m_Nodes.push_back(
+	{
+		.m_Type = output,
+		.m_Position = { 600.0f, 0.0f },
+	});
+
+	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "unlinked output");
+	REQUIRE(document != nullptr);
+	document->Update();
+	const ui::GraphView view = document->View();
+	REQUIRE(view.m_Nodes.size() == 3);
+	CHECK(document->NodeDiagnostic(2) != nullptr);
+	CHECK(view.m_Nodes[2].m_PreviewPixels == nullptr);
+	REQUIRE(view.m_Nodes[0].m_PreviewPixels != nullptr);
+	REQUIRE(view.m_Nodes[1].m_PreviewPixels != nullptr);
+	CHECK(view.m_Nodes[0].m_PreviewPixels[0] != view.m_Nodes[1].m_PreviewPixels[0]);
+}
+
+TEST_CASE("ANodeWithAnErrorShowsNoPictureOfItsOtherInputs")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const material::NodeCatalog& catalogue = editor::MaterialCatalogue();
+	const u32 value = material::FindNodeType(catalogue, "Value");
+	const u32 image = material::FindNodeType(catalogue, "ImageTexture");
+	const u32 mix = material::FindNodeType(catalogue, "MixColor");
+	REQUIRE(value != material::INVALID_TYPE);
+	REQUIRE(image != material::INVALID_TYPE);
+	REQUIRE(mix != material::INVALID_TYPE);
+	material::MaterialDescription description;
+
+	for (const u32 type : { value, image, mix })
+	{
+		description.m_Nodes.push_back({
+			.m_Type = type,
+			.m_Position = { 300.0f * static_cast<f32>(description.m_Nodes.size()), 0.0f },
+		});
+	}
+
+	// the texture slot takes no link: the image has an error, and the mix gets no colour from it
+	description.m_Links.push_back(
+	{
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = IMAGE_TEXTURE_SLOT_INPUT,
+	});
+
+	description.m_Links.push_back(
+	{
+		.m_FromNode = 1,
+		.m_FromOutput = 0,
+		.m_ToNode = 2,
+		.m_ToInput = 1,
+	});
+
+	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "linked slot");
+	REQUIRE(document != nullptr);
+	document->Update();
+	const ui::GraphView view = document->View();
+	REQUIRE(view.m_Nodes.size() == 3);
+	CHECK(document->NodeDiagnostic(1) != nullptr);
+	CHECK(view.m_Nodes[0].m_PreviewPixels != nullptr);
+	CHECK(view.m_Nodes[1].m_PreviewPixels == nullptr);
+	CHECK(view.m_Nodes[2].m_PreviewPixels == nullptr);
+}
+
 TEST_CASE("ABypassedNodeThatPassesAValueThroughHasNoThumbnailOfAnUnusedInput")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());
@@ -2762,6 +2905,92 @@ TEST_CASE("ABakedOverflowOfALargeGraphIsAnErrorAndNotShaderText")
 	CHECK_FALSE(result->m_IsOk);
 }
 
+// The preview keeps drawing the last good text: the parameters it packs must be the ones of that text.
+TEST_CASE("AFailedBakeKeepsTheParameterPlacesOfTheLastGoodText")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const material::NodeCatalog& catalogue = editor::MaterialCatalogue();
+	const u32 mix = material::FindNodeType(catalogue, "MixColor");
+	material::MaterialDescription description;
+	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "OpenPbrSurface") });
+	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "MaterialOutput") });
+	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "Power") });
+	description.m_Links.push_back(
+	{
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = 0,
+	});
+
+	description.m_Links.push_back(
+	{
+		.m_FromNode = 2,
+		.m_FromOutput = 0,
+		.m_ToNode = 0,
+		.m_ToInput = 1,
+	});
+
+	// the GPU works this out; written into the text it would overflow
+	description.m_Values.push_back(
+	{
+		.m_Node = 2,
+		.m_Input = 0,
+		.m_Value = { 1.0e30f, 0.0f, 0.0f, 0.0f },
+	});
+
+	description.m_Values.push_back(
+	{
+		.m_Node = 2,
+		.m_Input = 1,
+		.m_Value = { 2.0f, 0.0f, 0.0f, 0.0f },
+	});
+
+	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "grown");
+	REQUIRE(document != nullptr);
+	document->Update();
+	const editor::MaterialResult* const result = document->Material();
+	REQUIRE(result->m_IsOk);
+	const u64 version = result->m_Version;
+	const std::size_t placeCount = result->m_ParameterPlaces.size();
+	const u32 rowCount = material::ParameterRowCount(result->m_ParameterPlaces);
+	REQUIRE(placeCount > 0);
+
+	// more values than the parameter block holds: they are baked into the text, and the overflow is an error
+	constexpr u32 MIX_COUNT = material::MAX_PARAMETER_ROWS + 64;
+	editor::NodeInsertion chain;
+	chain.m_Nodes.resize(MIX_COUNT);
+
+	for (u32 i = 0; i < MIX_COUNT; ++i)
+	{
+		chain.m_Nodes[i].m_NodeTypeIndex = mix;
+
+		if (i > 0)
+		{
+			chain.m_Links.push_back(
+			{
+				.m_FromNode = i - 1,
+				.m_FromOutput = 0,
+				.m_ToNode = i,
+				.m_ToInput = 1,
+			});
+		}
+	}
+
+	const editor::InsertionResult added = document->InsertNodes(chain, editor::PASTE_STEP_LABEL);
+	REQUIRE(added.m_Nodes.size() == MIX_COUNT);
+	// copies: connecting changes the view
+	const ui::NodeRow surface = document->View().m_Nodes[0];
+	const ui::NodeRow last = document->View().m_Nodes[added.m_Nodes.back()];
+	REQUIRE(document->Connect(last.m_FirstSocket, surface.m_FirstSocket + surface.m_OutputCount));
+	document->Update();
+	REQUIRE_FALSE(result->m_IsOk);
+	REQUIRE(result->m_Version == version);
+	CHECK(result->m_ParameterPlaces.size() == placeCount);
+	CHECK(material::ParameterRowCount(result->m_ParameterPlaces) == rowCount);
+	CHECK(result->m_ParameterPlaces.size() * material::PARAMETER_ROW_FLOATS == result->m_Parameters.size());
+}
+
 TEST_CASE("MaterialXImportReportsSkippedLinks")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());
@@ -2876,6 +3105,20 @@ TEST_CASE("DocumentUndoRefusesASettingsPatchPastTheSettings")
 		ApplyDocumentPayload(*document, editor::GraphDocumentOp::NODE_SETTINGS, sizeof(editor::NodeSettings), payload) ==
 		undo::UndoError::APPLY_FAILED
 	);
+}
+
+TEST_CASE("AFrameAroundARerouteIsAsWideAsTheDot")
+{
+	editor::MockDocument document("reroute");
+	REQUIRE(document.AddReroute({ .x = 0.0f, .y = 0.0f }, ui::SocketType::FLOAT) != ui::INVALID_INDEX);
+
+	const ui::SelectionBitset selection = { 1 };
+	document.WrapInFrame(selection, "Dot");
+	REQUIRE(document.View().m_Frames.size() == 1);
+
+	// The dot is as wide as it is high, and the padding is the same on every side; only the title adds height.
+	const ui::Vec2 size = document.View().m_Frames[0].m_Size;
+	CHECK(size.x == size.y - ui::FRAME_HEADER_HEIGHT);
 }
 
 TEST_CASE("DocumentUndoKeepsTheFramesWhenAPayloadEndsEarly")

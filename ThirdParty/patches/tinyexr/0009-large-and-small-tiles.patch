@@ -1,0 +1,47 @@
+diff --git a/ThirdParty/tinyexr/tinyexr.h b/ThirdParty/tinyexr/tinyexr.h
+index d2136bdcc..a83ff1311 100644
+--- a/ThirdParty/tinyexr/tinyexr.h
++++ b/ThirdParty/tinyexr/tinyexr.h
+@@ -10880,6 +10880,15 @@ static int ParseEXRHeader(HeaderInfo *info, bool *empty_header,
+   return TINYEXR_SUCCESS;
+ }
+ 
++static int ClampTileSize(int tile_size, int window_min, int window_max) {
++  const tinyexr_int64 data_size =
++      static_cast<tinyexr_int64>(window_max) - window_min + 1;
++  if (data_size < 1 || tile_size < data_size) {
++    return tile_size;
++  }
++  return static_cast<int>(data_size);
++}
++
+ // C++ HeaderInfo to C EXRHeader conversion.
+ static void ConvertHeader(EXRHeader *exr_header, const HeaderInfo &info) {
+   exr_header->pixel_aspect_ratio = info.pixel_aspect_ratio;
+@@ -10898,8 +10907,14 @@ static void ConvertHeader(EXRHeader *exr_header, const HeaderInfo &info) {
+   exr_header->line_order = info.line_order;
+   exr_header->compression_type = info.compression_type;
+ 
+-  exr_header->tile_size_x = info.tile_size_x;
+-  exr_header->tile_size_y = info.tile_size_y;
++  // A tile may be larger than the picture: then it is the only one of its row or
++  // column, and holds as many pixels as the picture has.
++  exr_header->tile_size_x =
++      ClampTileSize(info.tile_size_x, info.data_window.min_x,
++                    info.data_window.max_x);
++  exr_header->tile_size_y =
++      ClampTileSize(info.tile_size_y, info.data_window.min_y,
++                    info.data_window.max_y);
+   exr_header->tile_level_mode = info.tile_level_mode;
+   exr_header->tile_rounding_mode = info.tile_rounding_mode;
+ 
+@@ -11139,7 +11154,8 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+                  sizeof(int));  // 16 = sizeof(tile_coordinates)
+           tinyexr::swap4(&data_len);
+ 
+-          if (data_len < 4 || size_t(data_len) > data_size) {
++          // The smallest tile is one HALF texel: 2 bytes.
++          if (data_len < 2 || size_t(data_len) > data_size) {
+             // TODO(LTE): atomic
+             if (err) {
+               (*err) += "Insufficient data length.\n";

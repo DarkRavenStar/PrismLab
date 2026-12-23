@@ -405,6 +405,7 @@ namespace
 			"CPU path renders"
 		);
 
+		Check(stats.m_StreamWords > 0, "the CPU path counts the words of its draw stream");
 		renderer.m_CullMode = render::CullMode::GPU;
 		Check
 		(
@@ -412,6 +413,9 @@ namespace
 			"GPU path renders"
 		);
 
+		// the same FrameStats as the frame before: the panel shows them as this frame's
+		const u32 streamCounts = stats.m_PipelineChanges + stats.m_MeshChanges + stats.m_StreamWords;
+		Check(streamCounts == 0, "the GPU path builds no draw stream and keeps no counts of an older one");
 		Check(cpuImage.size() == gpuImage.size() && !cpuImage.empty(), "both pictures have the same size");
 
 		u64 sum = 0;

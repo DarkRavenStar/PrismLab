@@ -53,6 +53,10 @@ namespace
 	// the first preview compile, DXC cache cleared, on a loaded machine
 	constexpr u64 PREVIEW_COMPILE_DEADLINE_MILLISECONDS = 60000;
 	constexpr u32 PREVIEW_POLL_MILLISECONDS = 10;
+	constexpr u32 PREVIEW_RESIZE_WIDTH = 640;
+	constexpr u32 PREVIEW_RESIZE_HEIGHT = 360;
+	// frames a new size may take to settle (render::PANEL_RENDER_SETTLE_FRAMES), with some to spare
+	constexpr u32 PREVIEW_RESIZE_FRAME_COUNT = 64;
 	constexpr u32 GRID_SIZE = 32;
 	// The interpreter and the GPU use the same formulas; the differences left are rounding of pow / normalize / interpolation.
 	constexpr f32 TOLERANCE_ABSOLUTE = 2e-4f;
@@ -1242,6 +1246,21 @@ namespace
 			render::UpdateEditorPreview(preview, renderer, input);
 			render::UpdateEditorPreview(preview, renderer, input);
 			Check(context, preview.m_RenderCount == renders + 3, "a moved camera renders once");
+
+			// A new size: the frame that makes the new texture has already recorded a draw of the old one.
+			input.m_TargetWidth = PREVIEW_RESIZE_WIDTH;
+			input.m_TargetHeight = PREVIEW_RESIZE_HEIGHT;
+			SDL_Texture* const oldTexture = preview.m_Texture;
+
+			for (u32 i = 0; i < PREVIEW_RESIZE_FRAME_COUNT && preview.m_Texture == oldTexture; ++i)
+			{
+				render::UpdateEditorPreview(preview, renderer, input);
+			}
+
+			Check(context, preview.m_Width == PREVIEW_RESIZE_WIDTH, "the picture takes the new size");
+			Check(context, preview.m_RetiredTexture == oldTexture, "the old texture lives until the next frame");
+			render::UpdateEditorPreview(preview, renderer, input);
+			Check(context, preview.m_RetiredTexture == nullptr, "then it is released");
 		}
 
 		render::DestroyEditorPreview(preview);
@@ -1279,6 +1298,79 @@ namespace
 		world.m_Values[8] = -world.m_Values[8];
 
 		return world;
+	}
+
+	// The model turned inside out: every triangle wound the other way and every normal inward, so what is seen from outside are
+	// the backs. With two sides it looks like the original.
+	render::ModelAsset TurnInsideOut(const render::ModelAsset& original)
+	{
+		render::ModelAsset turned = original;
+
+		for (render::ModelPrimitive& primitive : turned.m_Primitives)
+		{
+			for (render::Vertex& vertex : primitive.m_Mesh.m_Vertices)
+			{
+				for (f32& component : vertex.m_Normal)
+				{
+					component = -component;
+				}
+			}
+
+			for (size_t corner = 0; corner + 2 < primitive.m_Mesh.m_Indices.size(); corner += 3)
+			{
+				std::swap(primitive.m_Mesh.m_Indices[corner + 1], primitive.m_Mesh.m_Indices[corner + 2]);
+			}
+		}
+
+		for (render::ModelMaterial& material : turned.m_Materials)
+		{
+			material.m_IsDoubleSided = true;
+		}
+
+		return turned;
+	}
+
+	// A graph material on a part with two sides: its back is drawn too, lit as the side that faces the camera, also when the
+	// instance is mirrored.
+	void CheckGraphMaterialOnBothSides(TestContext& context, render::ModelViewer& viewer)
+	{
+		constexpr f64 MAX_MEAN_DIFFERENCE = 1.0; // of 255, as for the mirrored spheres
+		const render::ViewerCamera view;
+		const render::ModelAsset original = render::MakeMaterialGridModel(1, 1);
+		const render::ModelAsset turned = TurnInsideOut(original);
+		std::vector<core::Affine> mirroredWorlds;
+
+		for (const render::ModelInstance& instance : original.m_Instances)
+		{
+			mirroredWorlds.push_back(MirrorInLocalX(instance.m_WorldFromLocal));
+		}
+
+		for (const bool isMirrored : { false, true })
+		{
+			std::vector<u8> images[2];
+			const render::ModelAsset* const models[2] = { &original, &turned };
+
+			for (u32 side = 0; side < 2; ++side)
+			{
+				Check(context, render::ViewerSetModel(viewer, *models[side]), "model uploaded");
+
+				if (isMirrored)
+				{
+					render::ViewerSetInstanceTransforms(viewer, mirroredWorlds, {});
+				}
+
+				Check(context, render::ViewerRender(viewer, view, &images[side]), "renders");
+			}
+
+			const render::gputest::PictureDifference difference = render::gputest::ComparePictures(images[0], images[1], 8);
+			std::printf("    fronts and backs differ by %.3f on average\n", difference.m_Mean);
+			Check
+			(
+				context,
+				images[0].size() == images[1].size() && difference.m_Mean < MAX_MEAN_DIFFERENCE,
+				isMirrored ? "the backs of a mirrored part look like its fronts" : "the backs look like the fronts"
+			);
+		}
 	}
 
 	// A compiled material graph in the PBR model viewer: the same grid is drawn with its own glTF-style materials and with the
@@ -1470,8 +1562,93 @@ namespace
 			"mirrored spheres look like the spheres"
 		);
 
+		CheckGraphMaterialOnBothSides(context, viewer);
+
 		render::DestroyModelViewer(viewer);
 		Check(context, core::GetAllocationStats(tracker).m_LiveCount == 0, "viewer light table freed");
+	}
+
+	// An image of a graph material repeats on every device, plain or sRGB: texture coordinates moved by whole numbers show
+	// the same picture.
+	void RunViewerGraphImageRepeats(TestContext& context)
+	{
+		std::printf("image of a graph material outside 0..1\n");
+		Fixture fixture;
+		BuildImageTexture(fixture);
+		material::IR ir;
+		std::vector<material::Diagnostic> diagnostics;
+		const bool isLowered = fixture.m_IsValid &&
+			material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics);
+
+		Check(context, isLowered, "lowered");
+		material::Optimize(ir);
+		char shaderDirectory[512];
+		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		constexpr u32 SIZE = 128;
+		render::ModelViewer viewer;
+
+		if (!render::CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDirectory))
+		{
+			Check(context, false, "viewer created (pbr shaders compiled?)");
+
+			return;
+		}
+
+		constexpr u64 MATERIAL_KEY = 4243;
+		constexpr f32 WHOLE_TILES = 2.0f;
+		const render::ModelAsset original = render::MakeMaterialGridModel(1, 1);
+		render::ModelAsset moved = original;
+
+		for (render::ModelPrimitive& primitive : moved.m_Primitives)
+		{
+			for (render::Vertex& vertex : primitive.m_Mesh.m_Vertices)
+			{
+				vertex.m_Uv[0] += WHOLE_TILES;
+				vertex.m_Uv[1] += WHOLE_TILES;
+			}
+		}
+
+		Check(context, render::ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment uploaded");
+		render::ViewerSetGraphMaterial
+		(
+			viewer,
+			*context.m_ShaderService,
+			MATERIAL_KEY,
+			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }),
+			ir.m_Parameters,
+			material::PlaceParameters(ir)
+		);
+
+		const render::MaterialProgramState state = render::ViewerWaitGraphMaterial(viewer);
+		Check(context, state == render::MaterialProgramState::READY, "graph material compiled");
+		render::ViewerUseGraphMaterial(viewer, true);
+
+		for (const bool isSrgb : { false, true })
+		{
+			const u8* const texels = context.m_TexturePixels.data();
+			const render::ViewerCamera view;
+			std::vector<u8> originalImage;
+			std::vector<u8> movedImage;
+			Check(context, render::ViewerSetGraphTexture(viewer, 0, texels, 4, 4, isSrgb), "image bound");
+			Check(context, render::ViewerSetModel(viewer, original), "model uploaded");
+			Check(context, render::ViewerRender(viewer, view, &originalImage), "renders inside 0..1");
+			Check(context, render::ViewerSetModel(viewer, moved), "moved model uploaded");
+			Check(context, render::ViewerRender(viewer, view, &movedImage), "renders outside 0..1");
+
+			const render::gputest::PictureDifference difference =
+				render::gputest::ComparePictures(originalImage, movedImage, 8);
+
+			std::printf("    mean difference %.3f, bad pixels %.5f\n", difference.m_Mean, difference.m_BadFraction);
+
+			Check
+			(
+				context,
+				movedImage.size() == originalImage.size() && difference.m_Mean < 0.5 && difference.m_BadFraction < 0.001,
+				isSrgb ? "an sRGB image repeats" : "a plain image repeats"
+			);
+		}
+
+		render::DestroyModelViewer(viewer);
 	}
 
 	// A mirrored instance (negative determinant) draws like the same shape mirrored in its vertices: the front faces stay,
@@ -2268,6 +2445,7 @@ int main(int argc, char** argv)
 	RunEditorFeed(context);
 	RunEditorPreview(context);
 	RunViewerGraph(context);
+	RunViewerGraphImageRepeats(context);
 	RunViewerMirrored(context);
 	RunViewerFailures(context);
 	RunViewerAllocator(context);

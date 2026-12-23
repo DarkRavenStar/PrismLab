@@ -13,6 +13,7 @@
 
 #include "imgui_internal.h"
 
+#include "UI/CanvasMath.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -169,6 +170,24 @@ namespace
 		return value;
 	}
 
+	// Three decimals, or six digits where one of the numbers would show as another one.
+	const char* NumberFormat(const f32* values, u32 count)
+	{
+		const bool isShown = std::all_of
+		(
+			values,
+			values + count,
+			[](f32 value) { return ui::IsShownByThreeDecimals(static_cast<f64>(value)); }
+		);
+
+		return isShown ? "%.3f" : "%.6g";
+	}
+
+	void FormatNumber(char* text, size_t capacity, f64 value)
+	{
+		std::snprintf(text, capacity, ui::IsShownByThreeDecimals(value) ? "%.3f" : "%.6g", value);
+	}
+
 	// The text of one value, formatted into `buffer` unless the value or a constant already is the text. A type without a
 	// text form shows its name.
 	const char* DescribeScalar(const reflect::TypeInfo& type, const u8* address, std::span<char> buffer)
@@ -193,12 +212,8 @@ namespace
 				std::snprintf(text, capacity, "%llu", static_cast<unsigned long long>(ReadValue<u64>(address)));
 
 				break;
-			case reflect::TypeCode::F32:
-				std::snprintf(text, capacity, "%.3f", static_cast<double>(ReadValue<f32>(address)));
-				break;
-			case reflect::TypeCode::F64:
-				std::snprintf(text, capacity, "%.3f", static_cast<double>(ReadValue<f64>(address)));
-				break;
+			case reflect::TypeCode::F32: FormatNumber(text, capacity, static_cast<f64>(ReadValue<f32>(address))); break;
+			case reflect::TypeCode::F64: FormatNumber(text, capacity, ReadValue<f64>(address)); break;
 			case reflect::TypeCode::STRING: return reinterpret_cast<const std::string*>(address)->c_str();
 			default: std::snprintf(text, capacity, "(%s)", type.m_Name); break;
 		}
@@ -381,6 +396,7 @@ namespace
 			case ui::InspectorWidget::DRAG_FLOAT:
 			{
 				f32 value = ReadValue<f32>(bytes);
+				const char* const format = NumberFormat(&value, 1);
 
 				const bool isDragged = ImGui::DragFloat
 				(
@@ -389,7 +405,7 @@ namespace
 					static_cast<f32>(row.m_Step),
 					static_cast<f32>(row.m_Minimum),
 					static_cast<f32>(row.m_Maximum),
-					"%.3f",
+					format,
 					rangeFlags
 				);
 
@@ -410,6 +426,7 @@ namespace
 				const bool hasRange = row.m_Maximum > row.m_Minimum;
 				const f32 minimum = static_cast<f32>(row.m_Minimum);
 				const f32 maximum = static_cast<f32>(row.m_Maximum);
+				const char* const format = NumberFormat(values, count);
 
 				const bool isDragged = ImGui::DragScalarN
 				(
@@ -420,7 +437,7 @@ namespace
 					static_cast<f32>(row.m_Step),
 					hasRange ? &minimum : nullptr,
 					hasRange ? &maximum : nullptr,
-					"%.3f",
+					format,
 					rangeFlags
 				);
 
@@ -630,12 +647,51 @@ namespace ui
 		return ImGui::GetCurrentContext()->InputTextDeactivatedState.ID != 0;
 	}
 
+	bool IsValueHeldByKeyboard()
+	{
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+		// in its first frame the item is not held yet: the keyboard may just have moved on from another field
+		const bool isHeld = context.ActiveId != 0 && context.ActiveId == context.ActiveIdPreviousFrame;
+		const bool isKeyboard =
+			context.ActiveIdSource == ImGuiInputSource_Keyboard || context.ActiveIdSource == ImGuiInputSource_Gamepad;
+
+		return isHeld && isKeyboard && !context.IO.WantTextInput;
+	}
+
+	bool IsControlJustTaken()
+	{
+		return ImGui::GetCurrentContext()->ActiveIdIsJustActivated;
+	}
+
 	bool IsDoubleClickEnding()
 	{
 		const bool isReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
 		const u32 clickCount = ImGui::GetIO().MouseClickedLastCount[ImGuiMouseButton_Left];
 
 		return isReleased && clickCount > 1;
+	}
+
+	void DrawFieldName(const char* name, f32 columnX)
+	{
+		const f32 width = std::max(columnX - ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x * 0.5f, 1.0f);
+		const bool isCut = ImGui::CalcTextSize(name).x > width;
+
+		if (isCut)
+		{
+			ImGui::Dummy(ImVec2(width, ImGui::GetFrameHeight()));
+			const ImVec2 textMin(ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y + ImGui::GetStyle().FramePadding.y);
+			const ImVec2 textMax = ImGui::GetItemRectMax();
+			ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), textMin, textMax, textMax.x, name, nullptr, nullptr);
+			RestOfTextTooltip(name);
+		}
+		else
+		{
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted(name);
+		}
+
+		ImGui::SameLine(columnX);
+		ImGui::AlignTextToFramePadding(); // a text here ("linked") stands level with the name, a cut one too
 	}
 
 	bool DrawInspector(std::span<const ui::InspectorRow> rows, const void* object, u64 rootTypeId, ui::FieldEdits& edits)
@@ -673,10 +729,11 @@ namespace ui
 
 			const u8* address = static_cast<const u8*>(object) + row.m_Offset;
 			ImGui::PushID(row.m_FieldPath.c_str());
-			ImGui::AlignTextToFramePadding();
-			ImGui::TextUnformatted(row.m_Label.c_str());
-			ImGui::SameLine(ImGui::GetContentRegionAvail().x * LABEL_COLUMN_FRACTION +
-				Scaled(LABEL_COLUMN_PADDING));
+			DrawFieldName
+			(
+				row.m_Label.c_str(),
+				ImGui::GetContentRegionAvail().x * LABEL_COLUMN_FRACTION + Scaled(LABEL_COLUMN_PADDING)
+			);
 
 			const bool isShownAsText = row.m_IsReadOnly || row.m_Widget == ui::InspectorWidget::READ_ONLY_TEXT;
 

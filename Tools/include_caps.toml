@@ -5,4 +5,4 @@
 max_includes = 40
 
 [allowed]
-"Source/Editor/EditorHost.cpp" = 64
+"Source/Editor/EditorHost.cpp" = 63

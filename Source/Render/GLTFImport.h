@@ -9,7 +9,7 @@
 // world transforms, the file's copyright text, KHR_lights_punctual lights (ModelAsset::m_Lights). What is not (reported in
 // GLTFReport::m_Warnings, never a failure): skins, animations, morph targets, cameras, sparse accessors beyond what cgltf
 // unpacks, EXT_mesh_gpu_instancing, KHR_materials_iridescence / anisotropy / unlit, specular-glossiness materials,
-// non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
+// any other extension the file names, non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
 //
 // Colour space: an image that colour slots read is sRGB (ModelImage::m_IsSrgb). When data slots read the same image too,
 // they get a linear copy of it, appended to ModelAsset::m_Images after the file's own images. Two textures the shader reads through

@@ -7841,7 +7841,7 @@ static int rleUncompress(int inLength, int maxLength, const signed char in[],
       int count = *in++;
       inLength -= 2;
 
-      if (0 > (maxLength -= count + 1)) return 0;
+      if ((0 > (maxLength -= count + 1)) || (inLength < 0)) return 0;
 
       memset(out, *reinterpret_cast<const char *>(in), count + 1);
       out += count + 1;
@@ -8712,7 +8712,7 @@ static bool hufUnpackEncTable(
     long long l = hcode[im] = getBits(6, c, lc, p);  // code length
 
     if (l == (long long)LONG_ZEROCODE_RUN) {
-      if (p - *pcode > ni) {
+      if (p - *pcode >= ni) {
         return false;
       }
 
@@ -9194,11 +9194,13 @@ static int hufCompress(const unsigned short raw[], int nRaw,
   return dataStart + data_length - compressed;
 }
 
-static bool hufUncompress(const char compressed[], int nCompressed,
-                          std::vector<unsigned short> *raw) {
-  if (nCompressed == 0) {
-    if (raw->size() != 0) return false;
+// Bytes in front of the encoding table: five integers.
+const int HUF_HEADER_SIZE = 20;
 
+// `nRaw`: the values the block has to hold; one that ends earlier is damaged.
+static bool hufUncompress(const char compressed[], int nCompressed, int nRaw,
+                          std::vector<unsigned short> *raw) {
+  if (nCompressed < HUF_HEADER_SIZE) {
     return false;
   }
 
@@ -9229,17 +9231,20 @@ static bool hufUncompress(const char compressed[], int nCompressed,
 
     hufClearDecTable(&hdec.at(0));
 
-    hufUnpackEncTable(&ptr, nCompressed - (ptr - compressed), im, iM,
-                      &freq.at(0));
+    if (!hufUnpackEncTable(&ptr, nCompressed - (ptr - compressed), im, iM,
+                           &freq.at(0))) {
+      return false;
+    }
 
+    bool isDecoded = false;
     {
       if (nBits > 8 * (nCompressed - (ptr - compressed))) {
         return false;
       }
 
-      hufBuildDecTable(&freq.at(0), im, iM, &hdec.at(0));
-      hufDecode(&freq.at(0), &hdec.at(0), ptr, nBits, iM, raw->size(),
-                raw->data());
+      isDecoded = hufBuildDecTable(&freq.at(0), im, iM, &hdec.at(0)) &&
+                  hufDecode(&freq.at(0), &hdec.at(0), ptr, nBits, iM, nRaw,
+                            raw->data());
     }
     // catch (...)
     //{
@@ -9248,9 +9253,8 @@ static bool hufUncompress(const char compressed[], int nCompressed,
     //}
 
     hufFreeDecTable(&hdec.at(0));
+    return isDecoded;
   }
-
-  return true;
 }
 
 //
@@ -9466,6 +9470,12 @@ static bool DecompressPiz(unsigned char *outPtr, const unsigned char *inPtr,
 
   memset(bitmap.data(), 0, BITMAP_SIZE);
 
+  // The range of the bitmap (4 bytes) and the length of the Huffman data.
+  const size_t fixed_size = 4 + sizeof(int);
+  if (inLen < fixed_size) {
+    return false;
+  }
+
   const unsigned char *ptr = inPtr;
   // minNonZero = *(reinterpret_cast<const unsigned short *>(ptr));
   tinyexr::cpy2(&minNonZero, reinterpret_cast<const unsigned short *>(ptr));
@@ -9478,6 +9488,10 @@ static bool DecompressPiz(unsigned char *outPtr, const unsigned char *inPtr,
   }
 
   if (minNonZero <= maxNonZero) {
+    if (static_cast<size_t>(maxNonZero - minNonZero + 1) > inLen - fixed_size) {
+      return false;
+    }
+
     memcpy(reinterpret_cast<char *>(&bitmap[0] + minNonZero), ptr,
            maxNonZero - minNonZero + 1);
     ptr += maxNonZero - minNonZero + 1;
@@ -9497,12 +9511,16 @@ static bool DecompressPiz(unsigned char *outPtr, const unsigned char *inPtr,
   tinyexr::cpy4(&length, reinterpret_cast<const int *>(ptr));
   ptr += sizeof(int);
 
-  if (size_t((ptr - inPtr) + length) > inLen) {
+  if (length < HUF_HEADER_SIZE || size_t((ptr - inPtr) + length) > inLen) {
     return false;
   }
 
   std::vector<unsigned short> tmpBuffer(tmpBufSize);
-  hufUncompress(reinterpret_cast<const char *>(ptr), length, &tmpBuffer);
+  if (!hufUncompress(reinterpret_cast<const char *>(ptr), length,
+                     static_cast<int>(tmpBufSize / sizeof(unsigned short)),
+                     &tmpBuffer)) {
+    return false;
+  }
 
   //
   // Wavelet decoding
@@ -10401,13 +10419,13 @@ static bool DecodePixelData(/* out */ unsigned char **out_images,
                 (size_t(height) - 1 - (size_t(y) + v)) * size_t(x_stride);
           }
 
-          for (int u = 0; u < width; u++) {
-            if (reinterpret_cast<const unsigned char *>(line_ptr + u) >=
-                (data_ptr + data_len)) {
-              // Corrupsed data?
-              return false;
-            }
+          if (reinterpret_cast<const unsigned char *>(line_ptr + width) >
+              (data_ptr + data_len)) {
+            // Insufficient data size
+            return false;
+          }
 
+          for (int u = 0; u < width; u++) {
             unsigned int val;
             tinyexr::cpy4(&val, line_ptr + u);
 
@@ -10488,13 +10506,23 @@ static bool ComputeChannelLayout(std::vector<size_t> *channel_offset_list,
   return true;
 }
 
+static void FreeChannelImages(unsigned char **images, int num_channels) {
+  for (int c = 0; c < num_channels; c++) {
+    free(images[c]);
+  }
+  free(images);
+}
+
+// NULL when there is not enough memory for every channel.
 static unsigned char **AllocateImage(int num_channels,
                                      const EXRChannelInfo *channels,
                                      const int *requested_pixel_types,
                                      int data_width, int data_height) {
-  unsigned char **images =
-      reinterpret_cast<unsigned char **>(static_cast<float **>(
-          malloc(sizeof(float *) * static_cast<size_t>(num_channels))));
+  unsigned char **images = static_cast<unsigned char **>(
+      calloc(static_cast<size_t>(num_channels), sizeof(unsigned char *)));
+  if (images == NULL) {
+    return NULL;
+  }
 
   for (size_t c = 0; c < static_cast<size_t>(num_channels); c++) {
     size_t data_len =
@@ -10525,6 +10553,11 @@ static unsigned char **AllocateImage(int num_channels,
           static_cast<unsigned int *>(malloc(sizeof(unsigned int) * data_len)));
     } else {
       assert(0);
+    }
+
+    if (images[c] == NULL) {
+      FreeChannelImages(images, num_channels);
+      return NULL;
     }
   }
 
@@ -10854,6 +10887,15 @@ static int ParseEXRHeader(HeaderInfo *info, bool *empty_header,
   return TINYEXR_SUCCESS;
 }
 
+static int ClampTileSize(int tile_size, int window_min, int window_max) {
+  const tinyexr_int64 data_size =
+      static_cast<tinyexr_int64>(window_max) - window_min + 1;
+  if (data_size < 1 || tile_size < data_size) {
+    return tile_size;
+  }
+  return static_cast<int>(data_size);
+}
+
 // C++ HeaderInfo to C EXRHeader conversion.
 static void ConvertHeader(EXRHeader *exr_header, const HeaderInfo &info) {
   exr_header->pixel_aspect_ratio = info.pixel_aspect_ratio;
@@ -10872,8 +10914,14 @@ static void ConvertHeader(EXRHeader *exr_header, const HeaderInfo &info) {
   exr_header->line_order = info.line_order;
   exr_header->compression_type = info.compression_type;
 
-  exr_header->tile_size_x = info.tile_size_x;
-  exr_header->tile_size_y = info.tile_size_y;
+  // A tile may be larger than the picture: then it is the only one of its row or
+  // column, and holds as many pixels as the picture has.
+  exr_header->tile_size_x =
+      ClampTileSize(info.tile_size_x, info.data_window.min_x,
+                    info.data_window.max_x);
+  exr_header->tile_size_y =
+      ClampTileSize(info.tile_size_y, info.data_window.min_y,
+                    info.data_window.max_y);
   exr_header->tile_level_mode = info.tile_level_mode;
   exr_header->tile_rounding_mode = info.tile_rounding_mode;
 
@@ -10936,6 +10984,15 @@ static void ConvertHeader(EXRHeader *exr_header, const HeaderInfo &info) {
   }
 
   exr_header->header_len = info.header_len;
+}
+
+static void ConvertUintToFloat(unsigned char *values, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    unsigned int value;
+    memcpy(&value, values + i * sizeof(value), sizeof(value));
+    const float converted = static_cast<float>(value);
+    memcpy(values + i * sizeof(value), &converted, sizeof(converted));
+  }
 }
 
 static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
@@ -11035,6 +11092,13 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
 
     int err_code = TINYEXR_SUCCESS;
 
+    if (exr_image->tiles == NULL) {
+      if (err) {
+        (*err) += "Not enough memory for the tiles.\n";
+      }
+      return TINYEXR_ERROR_INVALID_DATA;
+    }
+
 #if (__cplusplus > 199711L) && (TINYEXR_USE_THREAD > 0)
 
     std::vector<std::thread> workers;
@@ -11058,6 +11122,14 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
               num_channels, exr_header->channels,
               exr_header->requested_pixel_types, exr_header->tile_size_x,
               exr_header->tile_size_y);
+          if (exr_image->tiles[tile_idx].images == NULL) {
+            // TODO(LTE): atomic
+            if (err) {
+              (*err) += "Not enough memory for a tile.\n";
+            }
+            err_code = TINYEXR_ERROR_INVALID_DATA;
+            break;
+          }
 
           // 16 byte: tile coordinates
           // 4 byte : data size
@@ -11098,7 +11170,8 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
                  sizeof(int));  // 16 = sizeof(tile_coordinates)
           tinyexr::swap4(&data_len);
 
-          if (data_len < 4 || size_t(data_len) > data_size) {
+          // The smallest tile is one HALF texel: 2 bytes.
+          if (data_len < 2 || size_t(data_len) > data_size) {
             // TODO(LTE): atomic
             if (err) {
               (*err) += "Insufficient data length.\n";
@@ -11203,7 +11276,9 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
 #endif
           size_t y_idx = static_cast<size_t>(y);
 
-          if (offsets[y_idx] + sizeof(int) * 2 > size) {
+          // No images: not enough memory for them.
+          if (exr_image->images == NULL ||
+              offsets[y_idx] + sizeof(int) * 2 > size) {
             invalid_data = true;
           } else {
             // 4 byte: scan line
@@ -11922,6 +11997,12 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
     return ret;
   }
 
+  if (exr_version.multipart || exr_version.non_image) {
+    tinyexr::SetErrorMessage(
+        "EXR files of several parts and deep images are not supported", err);
+    return TINYEXR_ERROR_UNSUPPORTED_FEATURE;
+  }
+
   ret = ParseEXRHeaderFromMemory(&exr_header, &exr_version, memory, size, err);
   if (ret != TINYEXR_SUCCESS) {
     return ret;
@@ -11939,6 +12020,25 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
   if (ret != TINYEXR_SUCCESS) {
     FreeEXRHeader(&exr_header);
     return ret;
+  }
+
+  // Read UINT channel as FLOAT: both have 4 bytes, so the values are converted
+  // where they are.
+  for (int c = 0; c < exr_header.num_channels; c++) {
+    if (exr_header.channels[c].pixel_type != TINYEXR_PIXELTYPE_UINT) {
+      continue;
+    }
+    if (exr_header.tiled) {
+      const size_t tile_pixels = static_cast<size_t>(exr_header.tile_size_x) *
+                                 static_cast<size_t>(exr_header.tile_size_y);
+      for (int it = 0; it < exr_image.num_tiles; it++) {
+        tinyexr::ConvertUintToFloat(exr_image.tiles[it].images[c], tile_pixels);
+      }
+    } else {
+      tinyexr::ConvertUintToFloat(exr_image.images[c],
+                                  static_cast<size_t>(exr_image.width) *
+                                      static_cast<size_t>(exr_image.height));
+    }
   }
 
   // RGBA
@@ -11965,6 +12065,12 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
     (*out_rgba) = reinterpret_cast<float *>(
         malloc(4 * sizeof(float) * static_cast<size_t>(exr_image.width) *
                static_cast<size_t>(exr_image.height)));
+    if ((*out_rgba) == NULL) {
+      tinyexr::SetErrorMessage("Not enough memory for the picture", err);
+      FreeEXRHeader(&exr_header);
+      FreeEXRImage(&exr_image);
+      return TINYEXR_ERROR_INVALID_DATA;
+    }
 
     if (exr_header.tiled) {
       for (int it = 0; it < exr_image.num_tiles; it++) {
@@ -12033,6 +12139,12 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
     (*out_rgba) = reinterpret_cast<float *>(
         malloc(4 * sizeof(float) * static_cast<size_t>(exr_image.width) *
                static_cast<size_t>(exr_image.height)));
+    if ((*out_rgba) == NULL) {
+      tinyexr::SetErrorMessage("Not enough memory for the picture", err);
+      FreeEXRHeader(&exr_header);
+      FreeEXRImage(&exr_image);
+      return TINYEXR_ERROR_INVALID_DATA;
+    }
 
     if (exr_header.tiled) {
       for (int it = 0; it < exr_image.num_tiles; it++) {

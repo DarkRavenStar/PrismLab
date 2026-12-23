@@ -46,6 +46,7 @@
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 #include "Render/IBL.h"
+#include "Render/Lights.h"
 #include "Render/TextureUpload.h"
 #include "Render/Vulkan/VulkanPresentation.h"
 #include "Test/TestSkip.h"
@@ -61,6 +62,8 @@ namespace
 	// How long a test waits for background work (a model load, a material compile). A time, not a frame count: a debug build
 	// on a busy machine needs many times what an idle one does. Only a failing test waits this long.
 	constexpr u64 BACKGROUND_WORK_TIMEOUT_MILLISECONDS = 120 * 1000;
+	constexpr u32 REPLACED_VERSION_COUNT = 40; // more than the compile threads finish in as many frames
+	constexpr u32 RESIZE_FRAME_LIMIT = 60; // a new panel size settles in fewer frames
 	constexpr u32 FRAME_PAUSE_MILLISECONDS = 5;
 	constexpr int FAILED_DEVICE_FRAME_COUNT = 3;
 	constexpr f32 STRESS_ORBIT_ANGLE = 0.5f; // radians; fixed, so every run draws the same view
@@ -372,6 +375,14 @@ namespace
 				panels->m_StressGPU.m_Height == editor::STRESS_PICTURE_HEIGHT,
 			"the stress picture starts at its default size"
 		);
+
+		// as if the GPU had no memory for this size a long time ago: it is tried again
+		panels->m_StressGPU.m_RefusedSize =
+		{
+			.m_Width = STRESS_AREA_720P.m_Width,
+			.m_Height = STRESS_AREA_720P.m_Height,
+			.m_Age = render::REFUSED_RENDER_SIZE_RETRY_UPDATES,
+		};
 
 		CheckStressPictureSize(*panels, editorGpu, inputs, STRESS_AREA_720P, "a 1280 x 720 area is rendered 1:1");
 
@@ -1275,11 +1286,218 @@ namespace
 		REQUIRE(updateUntil(broken, render::MaterialProgramState::FAILED));
 		CHECK_MESSAGE(panel->m_Status.starts_with("material graph: "), panel->m_Status);
 
+		// A model that cannot be read meanwhile: why it does not appear matters more.
+		SDL_strlcpy(panel->m_Request.m_ModelPath, "no_such_model.glb", sizeof(panel->m_Request.m_ModelPath));
+		REQUIRE(updateUntil(broken, render::MaterialProgramState::FAILED));
+		REQUIRE(gpu->m_ModelLoad != nullptr);
+
+		RunFramesUntil
+		(
+			[&]() { updateUntil(broken, render::MaterialProgramState::FAILED); },
+			[&]() { return gpu->m_ModelLoad->m_Stage == editor::ModelLoadStage::IDLE; }
+		);
+
+		CHECK_MESSAGE(panel->m_Status.starts_with("model: "), panel->m_Status);
+		panel->m_Request.m_ModelPath[0] = '\0';
+		REQUIRE(updateUntil(broken, render::MaterialProgramState::FAILED));
+		CHECK_MESSAGE(panel->m_Status.starts_with("material graph: "), panel->m_Status);
+
 		editor::MaterialResult repaired = *inputs.m_Material;
 		repaired.m_Version = broken.m_Version + 1;
 		REQUIRE(updateUntil(repaired, render::MaterialProgramState::READY));
 		REQUIRE(updateUntil(repaired, render::MaterialProgramState::READY));
 		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
+	}
+
+	// Another document is opened: the viewer does not go on showing the material of the one before, neither while the new
+	// shader compiles nor after it failed.
+	void RunMaterialOfAnotherDocumentIsNotShown(const SharedInputs& inputs)
+	{
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		panel->m_Request.m_IsOrbiting = false;
+		panel->m_Request.m_UsesGraphMaterial = true;
+		editor::MaterialResult material = *inputs.m_Material;
+
+		const auto update = [&]()
+		{
+			editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, &material, nullptr, inputs.m_Jobs);
+		};
+
+		const auto isShowingGraph = [&]() { return render::IsComplete(gpu->m_Viewer.m_GraphPipelines); };
+
+		RunFramesUntil(update, isShowingGraph);
+		REQUIRE(isShowingGraph());
+
+		// an edit of the same document keeps the last good material
+		++material.m_Version;
+		material.m_Hlsl = "this is not a shader";
+		update();
+		CHECK(isShowingGraph());
+
+		++panel->m_MaterialDocumentSerial;
+		++material.m_Version;
+		update();
+		CHECK_FALSE(isShowingGraph());
+
+		RunFramesUntil
+		(
+			update,
+			[&]() { return gpu->m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::FAILED; }
+		);
+
+		CHECK(gpu->m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::FAILED);
+		CHECK_FALSE(isShowingGraph());
+
+		// the first document again: its shader is the one that was in use before, and it is built again
+		++panel->m_MaterialDocumentSerial;
+		++material.m_Version;
+		material.m_Hlsl = inputs.m_Material->m_Hlsl;
+		RunFramesUntil(update, isShowingGraph);
+		CHECK(isShowingGraph());
+	}
+
+	// A triangle under two suns: the first shines along -Z, the second straight down.
+	constexpr const char* TWO_SUNS_GLTF =
+		"{ \"asset\": { \"version\": \"2.0\" }, \"scene\": 0, \"scenes\": [ { \"nodes\": [ 0, 1, 2 ] } ],"
+		"\"extensionsUsed\": [ \"KHR_lights_punctual\" ],"
+		"\"extensions\": { \"KHR_lights_punctual\": { \"lights\": ["
+		"{ \"type\": \"directional\", \"intensity\": 3 }, { \"type\": \"directional\", \"intensity\": 2 } ] } },"
+		"\"nodes\": [ { \"mesh\": 0 }, { \"extensions\": { \"KHR_lights_punctual\": { \"light\": 0 } } },"
+		"{ \"rotation\": [ -0.70710678, 0, 0, 0.70710678 ], \"extensions\": { \"KHR_lights_punctual\": { \"light\": 1 } } } ],"
+		"\"meshes\": [ { \"primitives\": [ { \"attributes\": { \"POSITION\": 0 } } ] } ],"
+		"\"accessors\": [ { \"bufferView\": 0, \"componentType\": 5126, \"count\": 3, \"type\": \"VEC3\","
+		" \"min\": [ 0, 0, 0 ], \"max\": [ 1, 1, 0 ] } ],"
+		"\"bufferViews\": [ { \"buffer\": 0, \"byteLength\": 36 } ],"
+		"\"buffers\": [ { \"byteLength\": 36, \"uri\": \"data:application/octet-stream;base64,"
+		"AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA\" } ] }";
+
+	// The direction of the light that casts the shadow in the next picture; zero when none does.
+	core::Vec3 ShadowCasterDirection(editor::ModelViewerGPU& gpu)
+	{
+		render::ShaderLights packed;
+		render::PackLights(gpu.m_Viewer.m_Lights, packed);
+		const render::LightRecord* const caster = render::FindLight(gpu.m_Viewer.m_Lights, packed.m_ShadowCaster);
+
+		return caster != nullptr ? caster->m_Direction : core::Vec3{};
+	}
+
+	// The first sun of a file casts the shadow, whatever was shown or switched on before the file was chosen.
+	void RunShadowCasterOfAModelChosenAgain(const SharedInputs& inputs)
+	{
+		const std::filesystem::path path = std::filesystem::temp_directory_path() / "prismlab_two_suns_test.gltf";
+		std::ofstream(path, std::ios::binary | std::ios::trunc) << TWO_SUNS_GLTF;
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		editor::ModelViewerRequest& request = panel->m_Request;
+		request.m_IsOrbiting = false;
+
+		// One frame with the file, or with the built-in model when `modelPath` is empty; both load inside the frame.
+		const auto show = [&](const std::string& modelPath)
+		{
+			std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", modelPath.c_str());
+			editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, inputs.m_Material);
+			CHECK(panel->m_Status == "");
+		};
+
+		show(path.string());
+		REQUIRE(gpu->m_Viewer.m_ModelLights.m_Count == 2);
+		REQUIRE(ShadowCasterDirection(*gpu).z < -0.9f);
+
+		show("");
+		show(path.string());
+		CHECK(ShadowCasterDirection(*gpu).z < -0.9f);
+
+		// a light of the panel that was there first
+		show("");
+		request.m_Lights[0].m_IsEnabled = true;
+		show("");
+		show(path.string());
+		CHECK(ShadowCasterDirection(*gpu).z < -0.9f);
+
+		editor::DestroyModelViewerGPU(*gpu, editorGpu);
+		editor::DestroyEditorGPU(editorGpu);
+		std::error_code error;
+		std::filesystem::remove(path, error);
+	}
+
+	// Many versions of one material, each with its own shader text and sent before the one before it is compiled, as a drag does
+	// in a graph too large for the parameter block: a version that a later one replaced must not be compiled any more.
+	void RunReplacedVersionsAreNotCompiled(const SharedInputs& inputs)
+	{
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		panel->m_Request.m_IsOrbiting = false;
+		panel->m_Request.m_UsesGraphMaterial = true;
+		editor::MaterialResult material = *inputs.m_Material;
+
+		for (u32 i = 0; i < REPLACED_VERSION_COUNT; ++i)
+		{
+			++material.m_Version;
+			material.m_Hlsl = inputs.m_Material->m_Hlsl + "\n// version " + std::to_string(i) + "\n";
+			editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, &material, nullptr, inputs.m_Jobs);
+		}
+
+		const auto isReady = [&]()
+		{
+			editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, &material, nullptr, inputs.m_Jobs);
+
+			return gpu->m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::READY;
+		};
+
+		const u64 deadline = SDL_GetTicks() + BACKGROUND_WORK_TIMEOUT_MILLISECONDS;
+		bool isLastVersionReady = isReady();
+
+		while (!isLastVersionReady && SDL_GetTicks() < deadline)
+		{
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+			isLastVersionReady = isReady();
+		}
+
+		CHECK(isLastVersionReady);
+		material::ShaderService& service = editor::EnsureEditorShaderService(editorGpu);
+		material::WaitIdle(service);
+		const material::ShaderServiceStats stats = material::Stats(service);
+		CHECK_MESSAGE(stats.m_Cancelled > 0, stats.m_Compiled, " versions compiled");
+	}
+
+	// The interface has recorded the shown texture before the viewer updates and draws it after. On a renderer without zero
+	// readback a new panel size makes a new texture: the recorded one must live until the next update.
+	void RunReplacedPictureOutlivesTheFrame(const SharedInputs& inputs)
+	{
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		panel->m_Request.m_IsOrbiting = false;
+		editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, nullptr, nullptr, inputs.m_Jobs);
+		SDL_Texture* const recorded = gpu->m_Texture;
+		REQUIRE(recorded != nullptr);
+		REQUIRE(!gpu->m_UsesZeroReadback);
+		f32 recordedWidth = 0.0f;
+		REQUIRE(SDL_GetTextureSize(recorded, &recordedWidth, nullptr));
+		panel->m_PanelWidth = 2 * static_cast<u32>(recordedWidth);
+		panel->m_PanelHeight = panel->m_PanelWidth;
+
+		for (u32 i = 0; i < RESIZE_FRAME_LIMIT && gpu->m_Texture == recorded; ++i)
+		{
+			editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, nullptr, nullptr, inputs.m_Jobs);
+		}
+
+		REQUIRE(gpu->m_Texture != recorded);
+		f32 widthNow = 0.0f;
+		CHECK(SDL_GetTextureSize(recorded, &widthNow, nullptr)); // false: the texture is destroyed
+		CHECK(widthNow == recordedWidth);
 	}
 
 	// An environment picture that is not there, then the built-in sky: the viewer stops showing the error of the first.
@@ -1301,10 +1519,33 @@ namespace
 		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
 		SDL_strlcpy(panel->m_Request.m_EnvironmentPath, "no_such_sky.hdr", sizeof(panel->m_Request.m_EnvironmentPath));
 		update();
-		CHECK_MESSAGE(panel->m_Status.starts_with("environment: "), panel->m_Status);
+		CHECK(!panel->m_EnvironmentError.empty());
+
+		// a model chosen later has nothing to say about the environment
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string modelPath = studioPath.substr(0, studioPath.find_last_of('/')) + "/ToyCar.glb";
+		SDL_strlcpy(panel->m_Request.m_ModelPath, modelPath.c_str(), sizeof(panel->m_Request.m_ModelPath));
+		update();
+		REQUIRE(gpu->m_ModelLoad != nullptr);
+
+		RunFramesUntil
+		(
+			[&]()
+			{
+				update();
+				SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+			},
+			[&]() { return gpu->m_ModelLoad->m_Stage == editor::ModelLoadStage::IDLE; }
+		);
+
+		REQUIRE(gpu->m_ModelLoad->m_Stage == editor::ModelLoadStage::IDLE);
+		CHECK(!panel->m_EnvironmentError.empty());
+		const std::string modelStatus = panel->m_Status; // what the import left out, such as the cameras of the file
 		panel->m_Request.m_EnvironmentPath[0] = '\0';
 		update();
-		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
+		CHECK(panel->m_EnvironmentError.empty());
+		CHECK_MESSAGE(panel->m_Status == modelStatus, panel->m_Status);
 	}
 
 	// The editor's order: ImGui records the last frame's texture, the panel updates, then the draw data renders. Runs `frame`
@@ -2002,6 +2243,36 @@ TEST_CASE("ARepairedMaterialClearsTheViewersMaterialError")
 	}
 }
 
+TEST_CASE("TheViewerDoesNotShowTheMaterialOfAnotherDocument")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunMaterialOfAnotherDocumentIsNotShown(*inputs);
+	}
+}
+
+TEST_CASE("AMaterialVersionThatWasReplacedIsNotCompiledForTheViewer")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunReplacedVersionsAreNotCompiled(*inputs);
+	}
+}
+
+TEST_CASE("AViewerPictureReplacedForANewSizeOutlivesTheFrameThatShowsIt")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunReplacedPictureOutlivesTheFrame(*inputs);
+	}
+}
+
 TEST_CASE("AnEnvironmentThatLoadsClearsTheErrorOfTheOneBefore")
 {
 	const SharedInputs* const inputs = FindInputs();
@@ -2061,5 +2332,15 @@ TEST_CASE("AModelThatFailedToLoadIsReadAgainWhenPickedAgain")
 	if (inputs != nullptr)
 	{
 		RunFailedModelPickedAgain(*inputs);
+	}
+}
+
+TEST_CASE("TheFirstSunOfAModelCastsItsShadowWhateverWasShownBefore")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunShadowCasterOfAModelChosenAgain(*inputs);
 	}
 }

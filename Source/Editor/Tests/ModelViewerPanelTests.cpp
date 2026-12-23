@@ -322,7 +322,8 @@ TEST_CASE("ModelViewerPictureDragOrbitsAndKeepsTheWindow")
 	const f32 yawOnPicture = panel.m_Orbit.m_Yaw;
 	MoveTo(panel, PICTURE_X - 400.0f, PICTURE_Y);
 	CHECK(panel.m_IsPictureHeld);
-	CHECK(panel.m_Orbit.m_Yaw > yawOnPicture);
+	const f32 yawOverControls = render::TurnAngle(yawOnPicture, (DRAG_X + 400.0f) * render::CAMERA_RADIANS_PER_PIXEL);
+	CHECK(std::fabs(panel.m_Orbit.m_Yaw - yawOverControls) <= TOLERANCE);
 
 	SetLeftButton(panel, false);
 	CHECK(!panel.m_IsPictureHeld);
@@ -443,3 +444,11 @@ TEST_CASE("AFileNameThatIsNotUnicodeDoesNotStopTheScanOfItsFolder")
 	std::filesystem::remove_all(folder, error);
 }
 #endif
+
+TEST_CASE("TheStatusOfAModelNamesMoreThanItsFirstWarning")
+{
+	CHECK(editor::DescribeModelWarnings({}).empty());
+	CHECK(editor::DescribeModelWarnings({ "one" }) == "one");
+	CHECK(editor::DescribeModelWarnings({ "one", "two" }) == "one\ntwo");
+	CHECK(editor::DescribeModelWarnings({ "1", "2", "3", "4", "5", "6" }) == "1\n2\n3\n4\n(and 2 more)");
+}

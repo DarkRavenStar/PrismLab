@@ -15,14 +15,17 @@
 #include "TestFolders.h"
 
 #include "Platform/ContentURI.h"
+#include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
 #if PLATFORM_IS_WINDOWS
+#include <windows.h>
 #include <process.h>
 #else
+#include <csignal>
+
 #include <fcntl.h>
 #include <sys/stat.h>
-#include <csignal>
 #include <unistd.h>
 #endif
 
@@ -314,24 +317,7 @@ TEST_CASE("WriteFileAtomically keeps the target's permissions (POSIX)")
 	CHECK(std::filesystem::status(target).permissions() == ownerOnly);
 }
 
-// A rename onto a pipe or a device puts a plain file in its place: run as root, onto /dev/null, for everybody.
-TEST_CASE("WriteFileAtomically writes into a named pipe and leaves it one (POSIX)")
-{
-	WriteTestFolder folder("prismlab_filewrite_pipe");
-	const std::filesystem::path target = folder.m_Path / "pipe";
-	REQUIRE(mkfifo(target.c_str(), 0600) == 0);
-	const int reader = open(target.c_str(), O_RDONLY | O_NONBLOCK); // without a reader the writer's open would wait
-	REQUIRE(reader >= 0);
-	CHECK(Save(target, "through") == platform::PlatformStatus::OK);
-	char received[16] = {};
-	const ssize_t receivedBytes = read(reader, received, sizeof received - 1);
-	close(reader);
-	CHECK(receivedBytes == 7);
-	CHECK(std::string(received) == "through");
-	CHECK(std::filesystem::is_fifo(target));
-}
-
-// A write to a pipe nobody reads raises SIGPIPE, which by default ends the process with whatever it had not saved.
+// Without the signal held back, the write to a pipe nobody reads any more ends the process.
 TEST_CASE("WriteFileAtomically reports a pipe whose reader leaves (POSIX)")
 {
 	WriteTestFolder folder("prismlab_filewrite_pipe_left");
@@ -418,6 +404,45 @@ TEST_CASE("WriteFileAtomically onto a symbolic link loop reports an error that i
 	CHECK(CountEntries(folder.m_Path) == 3);
 }
 
+// A rename would put a file in the place of the pipe or of a device such as /dev/null.
+TEST_CASE("WriteFileAtomically onto a named pipe writes into it (POSIX)")
+{
+	const WriteTestFolder folder("prismlab_filewrite_pipe");
+	const std::filesystem::path pipe = folder.m_Path / "pipe";
+	constexpr mode_t OWNER_ONLY = 0600;
+	REQUIRE(mkfifo(pipe.c_str(), OWNER_ONLY) == 0);
+
+	// a reader that is there already: the open of the writer then does not wait
+	const int reader = open(pipe.c_str(), O_RDONLY | O_NONBLOCK);
+	REQUIRE(reader >= 0);
+	CHECK(Save(pipe, "through the pipe") == platform::PlatformStatus::OK);
+	CHECK(std::filesystem::is_fifo(pipe));
+	CHECK(CountEntries(folder.m_Path) == 1);
+
+	constexpr size_t TEXT_CAPACITY = 64;
+	char text[TEXT_CAPACITY] = {};
+	const ssize_t length = read(reader, text, sizeof text);
+	close(reader);
+	CHECK(std::string(text, length > 0 ? static_cast<size_t>(length) : 0) == "through the pipe");
+}
+
+// A shell hands over such a path for >(command), and /dev/stdout is one when the output goes to another program.
+TEST_CASE("WriteFileAtomically onto the path of an open pipe writes into it (POSIX)")
+{
+	int ends[2] = { -1, -1 };
+	REQUIRE(pipe(ends) == 0);
+
+	const std::string path = "/dev/fd/" + std::to_string(ends[1]);
+	CHECK(Save(path, "through the pipe") == platform::PlatformStatus::OK);
+	close(ends[1]);
+
+	constexpr size_t TEXT_CAPACITY = 64;
+	char text[TEXT_CAPACITY] = {};
+	const ssize_t length = read(ends[0], text, sizeof text);
+	close(ends[0]);
+	CHECK(std::string(text, length > 0 ? static_cast<size_t>(length) : 0) == "through the pipe");
+}
+
 TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (POSIX)")
 {
 	// root writes in spite of the permissions
@@ -443,6 +468,59 @@ TEST_CASE("WriteFileAtomically refuses a path that is not valid UTF-8 (Windows)"
 	CHECK(platform::WriteFileAtomically("\xff.txt", none) == platform::PlatformStatus::INVALID_ARGUMENT);
 }
 
+// Windows opens a plain path only below 260 characters. The temporary file of a save has a longer name than its target, so a
+// file that opened could not be saved.
+TEST_CASE("WriteFileAtomically saves a file whose path is as long as Windows allows, and longer (Windows)")
+{
+	const WriteTestFolder folder("prismlab_file_write_long_path");
+	const std::string folderPath = folder.m_Path.generic_string();
+	constexpr size_t LONGEST_PLAIN_PATH = 259; // MAX_PATH of windows.h without the terminator
+	constexpr size_t LONGEST_FILE_NAME = 200;
+	REQUIRE(folderPath.size() + 1 < LONGEST_PLAIN_PATH);
+
+	for (const size_t length : { LONGEST_PLAIN_PATH, folderPath.size() + 1 + LONGEST_FILE_NAME })
+	{
+		CAPTURE(length);
+		const std::string path = folderPath + '/' + std::string(length - folderPath.size() - 1, 'n');
+		const std::string text = "saved";
+		const std::vector<u8> bytes(text.begin(), text.end());
+		CHECK(platform::WriteFileAtomically(path.c_str(), bytes) == platform::PlatformStatus::OK);
+
+		std::vector<u8> read;
+		CHECK(platform::ReadWholeFile(path.c_str(), read) == platform::PlatformStatus::OK);
+		CHECK(read == bytes);
+
+		// the clean-up of the test folder does not reach a path this long
+		std::error_code ignored;
+		std::filesystem::remove(L"\\\\?\\" + std::filesystem::path(path).make_preferred().native(), ignored);
+		CHECK(CountEntries(folder.m_Path) == 0);
+	}
+}
+
+// Windows counts the whole path, not the text a program passes.
+TEST_CASE("WriteFileAtomically saves by a relative path in a deep folder (Windows)")
+{
+	const WriteTestFolder folder("prismlab_file_write_deep_folder");
+	constexpr size_t DEEP_FOLDER_LENGTH = 240; // with the file and temporary name behind it past 259 characters
+	const std::string folderPath = folder.m_Path.generic_string();
+	REQUIRE(folderPath.size() + 1 < DEEP_FOLDER_LENGTH);
+	const std::filesystem::path deep = folder.m_Path / std::string(DEEP_FOLDER_LENGTH - folderPath.size() - 1, 'd');
+	REQUIRE(std::filesystem::create_directory(deep));
+	const std::filesystem::path before = std::filesystem::current_path();
+	std::filesystem::current_path(deep);
+
+	const std::string text = "saved";
+	const std::vector<u8> bytes(text.begin(), text.end());
+	const platform::PlatformStatus written = platform::WriteFileAtomically("out.txt", bytes);
+	std::vector<u8> read;
+	const platform::PlatformStatus readBack = platform::ReadWholeFile("out.txt", read);
+	std::filesystem::current_path(before); // a folder in use cannot be removed
+
+	CHECK(written == platform::PlatformStatus::OK);
+	CHECK(readBack == platform::PlatformStatus::OK);
+	CHECK(read == bytes);
+}
+
 TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (Windows)")
 {
 	WriteTestFolder folder("prismlab_filewrite_readonly");
@@ -456,6 +534,57 @@ TEST_CASE("WriteFileAtomically onto a read-only file keeps the old content (Wind
 
 	CHECK(Save(target, "new") == platform::PlatformStatus::PERMISSION_DENIED);
 	CHECK(ReadText(target) == "old");
+}
+
+// `--screenshot NUL` measures a run without keeping its picture: no file can take the place of the device.
+TEST_CASE("WriteFileAtomically onto NUL throws the bytes away (Windows)")
+{
+	const WriteTestFolder folder("prismlab_filewrite_nul");
+	const std::filesystem::path before = std::filesystem::current_path();
+	std::filesystem::current_path(folder.m_Path); // where a leftover file would be
+	const platform::PlatformStatus upper = platform::WriteFileAtomically("NUL", "text");
+	const platform::PlatformStatus lower = platform::WriteFileAtomically("nul", "text");
+	const platform::PlatformStatus device = platform::WriteFileAtomically("//./NUL", "text");
+	const size_t leftoverCount = CountEntries(folder.m_Path);
+	std::filesystem::current_path(before);
+
+	CHECK(upper == platform::PlatformStatus::OK);
+	CHECK(lower == platform::PlatformStatus::OK);
+	CHECK(device == platform::PlatformStatus::OK);
+	CHECK(leftoverCount == 0);
+}
+
+// The prefix of a device also stands before the full path of a plain file, which is still replaced as a whole.
+TEST_CASE("WriteFileAtomically replaces a file that is named through the device prefix (Windows)")
+{
+	const WriteTestFolder folder("prismlab_filewrite_prefix");
+	const std::filesystem::path target = folder.m_Path / "file.txt";
+	WriteText(target, "old");
+	const std::filesystem::path hardLink = folder.m_Path / "link.txt";
+	std::filesystem::create_hard_link(target, hardLink); // keeps the old file when the name gets a new one
+	const std::string name = "\\\\.\\" + std::filesystem::absolute(target).make_preferred().string();
+
+	CHECK(platform::WriteFileAtomically(name.c_str(), "new") == platform::PlatformStatus::OK);
+	CHECK(ReadText(target) == "new");
+	CHECK(ReadText(hardLink) == "old");
+}
+
+TEST_CASE("WriteFileAtomically onto a named pipe writes into it (Windows)")
+{
+	constexpr DWORD BUFFER_BYTES = 256;
+	const std::string name = "\\\\.\\pipe\\prismlab_filewrite_" + std::to_string(_getpid());
+	const HANDLE pipe = CreateNamedPipeA(name.c_str(), PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE, 1, 0, BUFFER_BYTES, 0, nullptr);
+	REQUIRE(pipe != INVALID_HANDLE_VALUE);
+
+	// the few bytes fit the pipe's buffer, so the writer does not wait for a reader
+	CHECK(platform::WriteFileAtomically(name.c_str(), "through the pipe") == platform::PlatformStatus::OK);
+
+	char text[BUFFER_BYTES] = {};
+	DWORD length = 0;
+	const BOOL isRead = ReadFile(pipe, text, BUFFER_BYTES, &length, nullptr);
+	CloseHandle(pipe);
+	CHECK(isRead != 0);
+	CHECK(std::string(text, length) == "through the pipe");
 }
 #endif
 

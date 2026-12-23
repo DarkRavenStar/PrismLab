@@ -399,6 +399,13 @@ namespace editor
 	// The step on screen, or null at the introduction.
 	const TourStep* ShownTourStep(const TourRun& run);
 
+	// The tour node number N of the highlight target "node:N"; -1 for every other target.
+	i32 HighlightedTourNode(const std::string& highlight);
+
+	// Fills `nodes` with the document view indices of the nodes the step on screen is about: the one it adds or names, the
+	// input side of its link and the one it outlines. A node may be there twice; one the document does not hold is left out.
+	void FindShownStepNodes(const TourRun& run, const IDocument& document, std::vector<u32>& nodes);
+
 	// The panel target called `name`, or null.
 	const TourPanelTarget* FindTourPanelTarget(std::string_view name);
 

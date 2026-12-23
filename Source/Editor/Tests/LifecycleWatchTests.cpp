@@ -232,6 +232,40 @@ TEST_CASE("a closed terminal is reported as a quit of the system and saves")
 #endif
 
 #if defined(_WIN32)
+TEST_CASE("the closed window of the shell saves before the process ends")
+{
+	WatchedEvents events;
+	const PHANDLER_ROUTINE handler = reinterpret_cast<PHANDLER_ROUTINE>(events.m_Watch.m_ConsoleHandler);
+	REQUIRE(handler != nullptr);
+
+	// Windows calls the handler on a thread of its own.
+	std::atomic<u32> savesWhenReturned = 0;
+	std::atomic<bool> isReturned = false;
+	std::thread closing
+	(
+		[&]
+		{
+			handler(CTRL_C_EVENT); // SDL reports this one itself
+			handler(CTRL_CLOSE_EVENT);
+			savesWhenReturned = events.m_Record.m_SaveCount.load();
+			isReturned = true;
+		}
+	);
+
+	while (!isReturned)
+	{
+		SDL_PumpEvents();
+		SDL_Delay(1);
+	}
+
+	closing.join();
+	CHECK(savesWhenReturned == 1);
+	CHECK(events.m_Record.m_SavesOffTheMainThread == 0);
+
+	// Windows knows it: only a handler that is installed can be taken away.
+	CHECK(SetConsoleCtrlHandler(handler, FALSE) != FALSE);
+}
+
 TEST_CASE("the end of the Windows session saves before the system is answered")
 {
 	WatchedEvents events;
@@ -297,6 +331,30 @@ TEST_CASE("closing a console the editor opened saves before Windows ends the pro
 	CHECK_FALSE(isCloseTaken);
 	CHECK(savesWhenReturned == 1);
 	CHECK(events.m_Record.m_SavesOffTheMainThread == 0);
+}
+
+TEST_CASE("a console the editor opens is answered once, and by nobody after the watch stops")
+{
+	PHANDLER_ROUTINE openedHandler = nullptr;
+
+	{
+		WatchedEvents events;
+		const PHANDLER_ROUTINE shellHandler = reinterpret_cast<PHANDLER_ROUTINE>(events.m_Watch.m_ConsoleHandler);
+		REQUIRE(shellHandler != nullptr);
+
+		// opened, closed and opened again
+		editor_host::GuardSystemConsole(events.m_Watch);
+		editor_host::GuardSystemConsole(events.m_Watch);
+		openedHandler = reinterpret_cast<PHANDLER_ROUTINE>(events.m_Watch.m_ConsoleHandler);
+		REQUIRE(openedHandler != nullptr);
+		CHECK(openedHandler != shellHandler);
+
+		// Windows no longer knows it, so there is nothing to take away.
+		CHECK(SetConsoleCtrlHandler(shellHandler, FALSE) == FALSE);
+	}
+
+	// A handler that is left would answer Ctrl+C, and send an event to an SDL that has ended.
+	CHECK(SetConsoleCtrlHandler(openedHandler, FALSE) == FALSE);
 }
 
 TEST_CASE("closing the console waits for a main thread that is busy with a long load")

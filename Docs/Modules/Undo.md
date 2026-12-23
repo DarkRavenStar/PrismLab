@@ -273,6 +273,7 @@ The panel only draws the rows in view.
   The values themselves are not checked: bytes patched into a `bool`, an enum or a domain's own rows are written as the file holds them.
   File > Save and File > Open of the editor use them (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo` beside the document, [DocumentFile.cpp](../../Source/Editor/DocumentFile.cpp)). `UndoFileContext::m_DocumentHash` is `HashDocumentState` of the document as saved, so a file edited outside the editor refuses the history (`DOCUMENT_CHANGED`) and Open keeps the empty one. A document picked on Android (a `content://` URI) gets no undo file: the permission covers the picked file alone.
   The material graph's changes name graph slots and generations, which a graph rebuilt from the file reproduces only when no node, socket or link was ever freed; Save therefore writes the undo file only for such a graph and removes an older one otherwise.
+  Version 1.0 numbered the sockets of a graph that outgrew its first table (256 sockets) in another order, so such a graph writes format version 4 (`UNDO_FILE_VERSION_GROWN_TABLE`): neither release reads the history the other one wrote for it. Every other graph keeps version 3, which both read.
 
 ## Tests
 

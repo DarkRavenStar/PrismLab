@@ -487,6 +487,8 @@ namespace material
 		DXCLibrary* m_Library = nullptr; // in-process DXC, null = child processes
 		std::string m_LibraryError; // why m_Library is null when it was requested
 		std::string m_DXCIdentity; // size and content hash of the DXC binary: part of every cache key
+		// set by the first SPIR-V compile that says so (the dxc of the Windows SDK): SPIR-V then goes to glslang
+		std::atomic<bool> m_IsDXCWithoutSPIRV = false;
 		// size and content hash of the dxil.dll that signs, empty = none: part of every DXIL key
 		std::string m_SignerIdentity;
 		fs::path m_WorkDirectory;
@@ -750,6 +752,35 @@ namespace
 		}
 	}
 
+	// What a DXC built without SPIR-V answers to -spirv.
+	constexpr const char* NO_SPIRV_MESSAGE = "SPIR-V CodeGen not available";
+
+	static bool CanUseGlslang(material::ShaderTarget target)
+	{
+		const bool isGlslangBuilt = material::IsGlslangBuilt();
+
+		return target == material::ShaderTarget::SPIRV && isGlslangBuilt;
+	}
+
+	// A DXC that cannot write SPIR-V at all is no fault of the text: glslang compiles it, and every later one at once.
+	static void RetryWithoutDXC(
+		material::ShaderService& service,
+		CompileJob& job,
+		CompileOutcome& outcome,
+		CompileClock::time_point compileStart
+	)
+	{
+		const bool isSPIRVMissing = !outcome.m_IsOk && outcome.m_Message.find(NO_SPIRV_MESSAGE) != std::string::npos;
+		const bool hasOtherCompiler = CanUseGlslang(job.m_Request.m_Target);
+
+		if (isSPIRVMissing && hasOtherCompiler)
+		{
+			service.m_IsDXCWithoutSPIRV = true;
+			outcome = {};
+			CompileWithGlslangStep(job, outcome, compileStart);
+		}
+	}
+
 	void RunCompileJob(material::ShaderService& service, CompileJob& job)
 	{
 		const material::ShaderRequest& request = job.m_Request;
@@ -766,9 +797,10 @@ namespace
 		CompileOutcome outcome;
 		const auto compileStart = CompileClock::now();
 		const bool isDXCMissing = service.m_DXCPath.empty();
-		const bool isGlslangBuilt = material::IsGlslangBuilt();
+		const bool isSPIRVMissing = isDXCMissing || service.m_IsDXCWithoutSPIRV;
+		const bool canUseGlslang = CanUseGlslang(request.m_Target);
 
-		if (isDXCMissing && request.m_Target == material::ShaderTarget::SPIRV && isGlslangBuilt)
+		if (isSPIRVMissing && canUseGlslang)
 		{
 			CompileWithGlslangStep(job, outcome, compileStart);
 		}
@@ -794,6 +826,8 @@ namespace
 		{
 			CompileWithDXCProcess(service, job, files, outcome, compileStart);
 		}
+
+		RetryWithoutDXC(service, job, outcome, compileStart);
 
 		// only the child-process path writes files; the in-process and glslang paths and the early failures write none
 		const bool hasWorkDirectory = !service.m_WorkDirectory.empty();
@@ -1231,11 +1265,9 @@ namespace material
 		const u8 isInProcess = service.m_Library != nullptr ? 1 : 0;
 		hash = core::HashBytes64(&isInProcess, 1, hash);
 
-		// Version the fallback separately from DXC keys.
-		const bool isDXCMissing = service.m_DXCPath.empty();
-		const bool isGlslangBuilt = material::IsGlslangBuilt();
-
-		if (isDXCMissing && r.m_Target == material::ShaderTarget::SPIRV && isGlslangBuilt)
+		// Part of every SPIR-V key, also with a DXC: whether that one can write SPIR-V is known only after a compile, and the
+		// key of a request must not change then.
+		if (CanUseGlslang(r.m_Target))
 		{
 			static const std::string identity = material::GlslangVersionText() + "-vulkan1.1-combined-v1";
 			hash = core::HashBytes64(identity.data(), identity.size(), hash);

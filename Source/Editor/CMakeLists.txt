@@ -144,6 +144,21 @@ elseif(NOT ANDROID)
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--screenshot;${CMAKE_BINARY_DIR}/no_such_folder/shot.png;--after;2"
                      -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     set_tests_properties(prismlab_editor_screenshot_unwritable_exits_1 PROPERTIES RESOURCE_LOCK gpu)
+    # So must a zone table that cannot be written.
+    add_test(NAME prismlab_editor_zone_summary_unwritable_exits_1
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=zone summary not written"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--zone-summary;${CMAKE_BINARY_DIR}/no_such_folder/zones.txt"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    set_tests_properties(prismlab_editor_zone_summary_unwritable_exits_1 PROPERTIES RESOURCE_LOCK gpu)
+    # A run that is told to end before its picture was taken (Ctrl+C, a job that is cancelled) is no success.
+    find_program(PRISMLAB_TIMEOUT_PROGRAM timeout)
+    if(UNIX AND PRISMLAB_TIMEOUT_PROGRAM)
+        add_test(NAME prismlab_editor_interrupted_screenshot_exits_1
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=ended before"
+                         "-DCOMMAND_LINE=${PRISMLAB_TIMEOUT_PROGRAM};--preserve-status;-s;TERM;20;$<TARGET_FILE:prismlab_editor>;--screenshot;${CMAKE_BINARY_DIR}/interrupted.png;--after;100000000"
+                         -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+        set_tests_properties(prismlab_editor_interrupted_screenshot_exits_1 PROPERTIES TIMEOUT 120 RESOURCE_LOCK gpu)
+    endif()
     # Both are refused before a window or a GPU device exists.
     # A tour or a panel that was asked for and is not there must fail a scripted run.
     add_test(NAME prismlab_editor_missing_tour_exits_1
@@ -157,6 +172,21 @@ elseif(NOT ANDROID)
     add_test(NAME prismlab_editor_unknown_panel_exits_1
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Unknown panel"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--open;no-such-panel"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    # A short screenshot run still does what was asked for: the import and the panel come in the second and third frame.
+    add_test(NAME prismlab_editor_missing_import_after_1_exits_1
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=no_such"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--screenshot;${CMAKE_BINARY_DIR}/smoke_screenshot_early.png;--after;1;--import;no_such.mtlx"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_unknown_panel_after_1_exits_1
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Unknown panel"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--screenshot;${CMAKE_BINARY_DIR}/smoke_screenshot_early.png;--after;1;--open;no-such-panel"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    set_tests_properties(prismlab_editor_missing_import_after_1_exits_1 prismlab_editor_unknown_panel_after_1_exits_1 PROPERTIES RESOURCE_LOCK gpu)
+    # A file flag without a value (an empty variable of a script) must not open the editor.
+    add_test(NAME prismlab_editor_empty_screenshot_path_exits_2
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=needs a value"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--screenshot="
                      -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     set_tests_properties(prismlab_editor_missing_tour_exits_1 prismlab_editor_missing_tour_after_1_exits_1
         prismlab_editor_unknown_panel_exits_1 PROPERTIES RESOURCE_LOCK gpu)
@@ -280,6 +310,10 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
         target_compile_definitions(prismlab_editor_lifecycle_tests
             PRIVATE PRISMLAB_LIFECYCLE_CHILD_PATH="$<TARGET_FILE:prismlab_editor_lifecycle_child>")
     endif()
+    # What fingers do to the widgets under them (no window, no GPU).
+    engine_add_tests(prismlab_editor_input_tests SOURCES Tests/EditorInputTests.cpp EditorInput.cpp
+        LIBS prismlab::editor imgui ${PRISMLAB_SDL_TARGET})
+    target_include_directories(prismlab_editor_input_tests PRIVATE ..)
     # A short tour recorded with the native Vulkan renderer in a hidden window: numbered PNG files of the window size that are not
     # one colour. Exit code 77 = skipped (no Vulkan 1.3 device or no video device).
     if(Python3_Interpreter_FOUND AND NOT PRISMLAB_OHOS_APP)

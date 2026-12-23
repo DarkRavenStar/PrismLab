@@ -1569,6 +1569,12 @@ namespace prismlint
 			return rows;
 		}
 
+		// An allowance counts the whole tree, so only a run on the whole tree can say that it may go down.
+		bool CanLowerAllowance(const RunInputs& inputs, std::size_t count, i64 allowance)
+		{
+			return !inputs.m_HasFilter && static_cast<i64>(count) < allowance;
+		}
+
 		// A note about a baseline or allowance row is only given when its file was scanned (always, without --file).
 		bool IsNoted(const RunInputs& inputs, const std::string& path)
 		{
@@ -2325,7 +2331,7 @@ namespace prismlint
 			{
 				out.m_Failures = found;
 			}
-			else if (found.size() < static_cast<std::size_t>(std::max<i64>(maxUses, 0)))
+			else if (CanLowerAllowance(inputs, found.size(), maxUses))
 			{
 				out.m_Notes.push_back
 				(
@@ -2388,7 +2394,7 @@ namespace prismlint
 			{
 				out.m_Failures = found;
 			}
-			else if (found.size() < limit)
+			else if (CanLowerAllowance(inputs, found.size(), rule.m_MaxUses))
 			{
 				out.m_Notes.push_back
 				(

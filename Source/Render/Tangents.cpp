@@ -19,23 +19,29 @@ namespace
 	{
 		const render::ModelPrimitive* m_Primitive = nullptr;
 		u32 m_UvSet = 0;
+		// The triangles MikkTSpace gets. Those without an area stay out: it searches all others for each of their corners.
+		std::vector<u32> m_Triangles;
 		std::vector<f32> m_CornerTangents;  // four floats per index slot (face * 3 + corner)
 	};
+
+	// The index slot of a corner of a face, as MikkTSpace counts faces.
+	size_t CornerSlot(const TangentJob& job, int face, int corner)
+	{
+		return static_cast<size_t>(job.m_Triangles[static_cast<size_t>(face)]) * 3 + static_cast<size_t>(corner);
+	}
 
 	const render::Vertex& CornerVertex(const TangentJob& job, int face, int corner)
 	{
 		const render::MeshGeometry& mesh = job.m_Primitive->m_Mesh;
 
-		return mesh.m_Vertices[mesh.m_Indices[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)]];
+		return mesh.m_Vertices[mesh.m_Indices[CornerSlot(job, face, corner)]];
 	}
 
 	int GetFaceCount(const SMikkTSpaceContext* context)
 	{
 		const TangentJob* job = static_cast<const TangentJob*>(context->m_pUserData);
 
-		const std::vector<u32>& indices = job->m_Primitive->m_Mesh.m_Indices;
-
-		return static_cast<int>(indices.size() / 3);
+		return static_cast<int>(job->m_Triangles.size());
 	}
 
 	int GetVerticesOfFace(const SMikkTSpaceContext*, const int)
@@ -68,7 +74,7 @@ namespace
 		else
 		{
 			const render::MeshGeometry& mesh = job.m_Primitive->m_Mesh;
-			const u32 vertexIndex = mesh.m_Indices[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)];
+			const u32 vertexIndex = mesh.m_Indices[CornerSlot(job, face, corner)];
 			std::memcpy(out, &job.m_Primitive->m_SecondUv[static_cast<size_t>(vertexIndex) * 2], 2 * sizeof(f32));
 		}
 
@@ -87,8 +93,7 @@ namespace
 	)
 	{
 		TangentJob& job = *static_cast<TangentJob*>(context->m_pUserData);
-		f32* out =
-			&job.m_CornerTangents[(static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)) * render::TANGENT_COMPONENTS];
+		f32* out = &job.m_CornerTangents[CornerSlot(job, face, corner) * render::TANGENT_COMPONENTS];
 		out[0] = tangent[0];
 		out[1] = tangent[1];
 		out[2] = tangent[2];
@@ -165,6 +170,81 @@ namespace
 		const bool isExtentFinite = std::isfinite(extent);
 
 		return extent > 0.0f && isExtentFinite;
+	}
+
+	bool IsSamePosition(const render::Vertex& a, const render::Vertex& b)
+	{
+		return a.m_Position[0] == b.m_Position[0] && a.m_Position[1] == b.m_Position[1] && a.m_Position[2] == b.m_Position[2];
+	}
+
+	// Lists the triangles with three different positions, what MikkTSpace takes for a triangle with an area.
+	void ListTrianglesWithArea(const render::MeshGeometry& mesh, std::vector<u32>& triangles)
+	{
+		const size_t triangleCount = mesh.m_Indices.size() / 3;
+		triangles.reserve(triangleCount);
+
+		for (size_t triangle = 0; triangle < triangleCount; ++triangle)
+		{
+			const render::Vertex& a = mesh.m_Vertices[mesh.m_Indices[triangle * 3]];
+			const render::Vertex& b = mesh.m_Vertices[mesh.m_Indices[triangle * 3 + 1]];
+			const render::Vertex& c = mesh.m_Vertices[mesh.m_Indices[triangle * 3 + 2]];
+			const bool isSameAB = IsSamePosition(a, b);
+			const bool isSameBC = IsSamePosition(b, c);
+			const bool isSameCA = IsSamePosition(c, a);
+
+			if (!isSameAB && !isSameBC && !isSameCA)
+			{
+				triangles.push_back(static_cast<u32>(triangle));
+			}
+		}
+	}
+
+	// Gives each corner of a triangle without an area the tangent of the first other corner with an equal vertex, as
+	// MikkTSpace does, so that the triangle adds no vertex. A corner without one gets the x axis: nothing of it is drawn.
+	void FillTangentsOfZeroArea(TangentJob& job)
+	{
+		constexpr u32 NO_CORNER = ~0u;
+		const render::MeshGeometry& mesh = job.m_Primitive->m_Mesh;
+		const size_t vertexCount = mesh.m_Vertices.size();
+		const size_t cornerCount = mesh.m_Indices.size();
+		std::vector<u32> equalVertex(vertexCount);
+		meshopt_generateVertexRemap
+		(
+			equalVertex.data(),
+			nullptr,
+			vertexCount,
+			mesh.m_Vertices.data(),
+			vertexCount,
+			sizeof(render::Vertex)
+		);
+
+		std::vector<u32> firstCorner(vertexCount, NO_CORNER);
+		std::vector<u8> hasTangent(cornerCount, 0);
+
+		for (const u32 triangle : job.m_Triangles)
+		{
+			for (u32 corner = triangle * 3; corner < triangle * 3 + 3; ++corner)
+			{
+				u32& first = firstCorner[equalVertex[mesh.m_Indices[corner]]];
+				first = std::min(first, corner);
+				hasTangent[corner] = 1;
+			}
+		}
+
+		for (size_t corner = 0; corner < cornerCount; ++corner)
+		{
+			if (hasTangent[corner] != 0)
+			{
+				continue;
+			}
+
+			constexpr f32 NO_FRAME[render::TANGENT_COMPONENTS] = { 1.0f, 0.0f, 0.0f, 1.0f };
+			const u32 first = firstCorner[equalVertex[mesh.m_Indices[corner]]];
+			f32* tangents = job.m_CornerTangents.data();
+			const f32* source =
+				first == NO_CORNER ? NO_FRAME : tangents + static_cast<size_t>(first) * render::TANGENT_COMPONENTS;
+			std::memcpy(tangents + corner * render::TANGENT_COMPONENTS, source, sizeof(NO_FRAME));
+		}
 	}
 
 	// Merge the corners of `primitive` that are identical in every stream (see below) and replace its vertices, indices,
@@ -262,6 +342,13 @@ namespace render
 		job.m_Primitive = &primitive;
 		job.m_UvSet = uvSet;
 		job.m_CornerTangents.assign(cornerCount * render::TANGENT_COMPONENTS, 0.0f);
+		ListTrianglesWithArea(mesh, job.m_Triangles);
+
+		if (job.m_Triangles.empty())
+		{
+			return false;
+		}
+
 		SMikkTSpaceInterface callbacks = {};
 		callbacks.m_getNumFaces = GetFaceCount;
 		callbacks.m_getNumVerticesOfFace = GetVerticesOfFace;
@@ -276,6 +363,11 @@ namespace render
 		if (genTangSpaceDefault(&context) == 0)
 		{
 			return false;
+		}
+
+		if (job.m_Triangles.size() * 3 < cornerCount)
+		{
+			FillTangentsOfZeroArea(job);
 		}
 
 		WeldCorners(primitive, job.m_CornerTangents);

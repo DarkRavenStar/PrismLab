@@ -91,8 +91,10 @@ float3 BrightPass(float3 color, float threshold, float knee)
 float4 PSBloomBright(PostOutput input)
 	: SV_Target0
 {
-	const float3 exposed =
-		Downsample13(g_First, g_FirstSampler, input.uv, g_Post.texel.xy, BLOOM_INPUT_LIMIT) * g_Post.exposureBloom.x;
+	// the limit is one of exposed light, and the scene is not exposed yet
+	const float exposure = g_Post.exposureBloom.x;
+	const float limit = min(BLOOM_INPUT_LIMIT / max(exposure, 1e-6), SCENE_INPUT_LIMIT);
+	const float3 exposed = Downsample13(g_First, g_FirstSampler, input.uv, g_Post.texel.xy, limit) * exposure;
 	return float4(BrightPass(exposed, g_Post.threshold.x, g_Post.threshold.y), 1.0);
 }
 

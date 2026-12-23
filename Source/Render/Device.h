@@ -543,6 +543,9 @@ namespace render
 		// Timestamps tier: GPU time of the last finished frame (BeginFrame to EndFrame) and of its named scopes.
 		double m_LastFrameGpuMilliseconds = 0.0;
 		std::vector<GPUTiming> m_LastFrameGpuTimings;
+		// CPU time that EndFrame, or an upload larger than the ring, stood still until the GPU was done, since the device was
+		// created. A caller that reports CPU work takes the growth during its own span away from it.
+		double m_GpuWaitMilliseconds = 0.0;
 
 		// Planned barriers (DeviceDesc::m_ShouldUsePlannedBarriers). The mismatch count grows when a planned transition's before
 		// layout is not the layout the backend tracked for the texture (the backend then trusts its own; tests expect 0).

@@ -17,8 +17,8 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 **CMake cannot find `ThirdParty/sdl/CMakeLists.txt` (or imgui, doctest, mimalloc, glslang).**
 
-- Cause: the clone was made without `--recursive`.
-- Fix: `git submodule update --init`, or `python -I Tools/Deps.py init`.
+- Cause: the clone was made without `--recursive`, or the sources are a ZIP download.
+- Fix: `python -I Tools/Deps.py init` (in a clone, `git submodule update --init` does the same).
 
 **`Deps.py status` reports a dependency off its pin or dirty.**
 

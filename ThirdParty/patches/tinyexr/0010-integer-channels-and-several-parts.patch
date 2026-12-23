@@ -1,0 +1,59 @@
+diff --git a/ThirdParty/tinyexr/tinyexr.h b/ThirdParty/tinyexr/tinyexr.h
+index a83ff1311..161f90a12 100644
+--- a/ThirdParty/tinyexr/tinyexr.h
++++ b/ThirdParty/tinyexr/tinyexr.h
+@@ -10979,6 +10979,15 @@ static void ConvertHeader(EXRHeader *exr_header, const HeaderInfo &info) {
+   exr_header->header_len = info.header_len;
+ }
+ 
++static void ConvertUintToFloat(unsigned char *values, size_t count) {
++  for (size_t i = 0; i < count; i++) {
++    unsigned int value;
++    memcpy(&value, values + i * sizeof(value), sizeof(value));
++    const float converted = static_cast<float>(value);
++    memcpy(values + i * sizeof(value), &converted, sizeof(converted));
++  }
++}
++
+ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+                        const std::vector<tinyexr::tinyexr_uint64> &offsets,
+                        const unsigned char *head, const size_t size,
+@@ -11981,6 +11990,12 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
+     return ret;
+   }
+ 
++  if (exr_version.multipart || exr_version.non_image) {
++    tinyexr::SetErrorMessage(
++        "EXR files of several parts and deep images are not supported", err);
++    return TINYEXR_ERROR_UNSUPPORTED_FEATURE;
++  }
++
+   ret = ParseEXRHeaderFromMemory(&exr_header, &exr_version, memory, size, err);
+   if (ret != TINYEXR_SUCCESS) {
+     return ret;
+@@ -12000,6 +12015,25 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
+     return ret;
+   }
+ 
++  // Read UINT channel as FLOAT: both have 4 bytes, so the values are converted
++  // where they are.
++  for (int c = 0; c < exr_header.num_channels; c++) {
++    if (exr_header.channels[c].pixel_type != TINYEXR_PIXELTYPE_UINT) {
++      continue;
++    }
++    if (exr_header.tiled) {
++      const size_t tile_pixels = static_cast<size_t>(exr_header.tile_size_x) *
++                                 static_cast<size_t>(exr_header.tile_size_y);
++      for (int it = 0; it < exr_image.num_tiles; it++) {
++        tinyexr::ConvertUintToFloat(exr_image.tiles[it].images[c], tile_pixels);
++      }
++    } else {
++      tinyexr::ConvertUintToFloat(exr_image.images[c],
++                                  static_cast<size_t>(exr_image.width) *
++                                      static_cast<size_t>(exr_image.height));
++    }
++  }
++
+   // RGBA
+   int idxR = -1;
+   int idxG = -1;

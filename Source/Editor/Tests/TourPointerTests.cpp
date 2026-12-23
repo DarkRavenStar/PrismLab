@@ -3,11 +3,15 @@
 // frames run until the pointer is idle, and the effect of the input it fed Dear ImGui is checked: a menu path, a command run
 // through the palette, typed text, a key press, a drag on a card's value field, and a target that is not on screen.
 
+#include <algorithm>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #include "doctest/doctest.h"
 #include "imgui.h"
+
+#include "imgui_internal.h"
 
 #include "Editor/Document.h"
 #include "Editor/Tour.h"
@@ -396,4 +400,81 @@ TEST_CASE("TourPointerReportsATargetThatIsNotOnScreen")
 
 	REQUIRE(PlayNextStep(*headless));
 	CHECK(headless->m_Workspace->m_Tour.m_Error.find("No such button") != std::string::npos);
+}
+
+TEST_CASE("TourPointerReportsAnExpectedWindowThatWasClosed")
+{
+	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();
+	editor::Workspace& workspace = *headless->m_Workspace;
+	editor::TourStep openShortcuts;
+	openShortcuts.m_Title = "Shortcuts";
+	openShortcuts.m_Command = editor::TourCommand::PRESS_KEY;
+	openShortcuts.m_Key = "F1";
+	openShortcuts.m_Expect = "window:Keyboard shortcuts";
+	editor::TourStep other = openShortcuts;
+	other.m_Key = "Home";
+	const editor::TourFile file =
+	{
+		.m_Name = "expect",
+		.m_Description = "",
+		.m_Steps = { openShortcuts, other },
+	};
+
+	const auto hasWarning = [&workspace]()
+	{
+		return std::any_of
+		(
+			workspace.m_Log.begin(),
+			workspace.m_Log.end(),
+			[](const auto& line)
+			{
+				return std::string(line.m_Text).find("is not on screen") != std::string::npos;
+			}
+		);
+	};
+
+	StartTourFile(*headless, file);
+	REQUIRE(PlayNextStep(*headless));
+	REQUIRE(workspace.m_IsShortcutsWindowOpen);
+	CHECK(!hasWarning());
+
+	// the window is known to Dear ImGui after it was closed
+	workspace.m_IsShortcutsWindowOpen = false;
+	RunFrames(*headless, SETTLE_FRAMES);
+	REQUIRE(PlayNextStep(*headless));
+	REQUIRE(!workspace.m_IsShortcutsWindowOpen);
+	CHECK(hasWarning());
+}
+
+TEST_CASE("TheFirstStepOfATourOpensItsPanelAgainAfterBack")
+{
+	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();
+	editor::Workspace& workspace = *headless->m_Workspace;
+	editor::TourStep openHistory;
+	openHistory.m_Title = "History";
+	openHistory.m_OpenPanel = "history";
+	const editor::TourFile file =
+	{
+		.m_Name = "panel",
+		.m_Description = "",
+		.m_Steps = { openHistory, AddValueNodeStep() },
+	};
+
+	const auto isHistoryFocused = []()
+	{
+		const ImGuiWindow* const focused = ImGui::GetCurrentContext()->NavWindow;
+
+		return focused != nullptr && std::string_view(focused->Name) == "History";
+	};
+
+	StartTourFile(*headless, file);
+	REQUIRE(PlayNextStep(*headless));
+	CHECK(isHistoryFocused());
+	REQUIRE(editor::TourBack(workspace.m_Tour, *workspace.m_Document));
+	RunFrames(*headless, SETTLE_FRAMES);
+	ImGui::SetWindowFocus("Log");
+	RunFrames(*headless, SETTLE_FRAMES);
+	REQUIRE(!isHistoryFocused());
+	REQUIRE(PlayNextStep(*headless));
+	CHECK(isHistoryFocused());
 }

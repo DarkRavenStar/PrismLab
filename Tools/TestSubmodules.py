@@ -1,11 +1,13 @@
 # Tools/TestSubmodules.py
-"""Tests of the locked submodule fetch in Tools/ToolCommon.py, on a throwaway repository with one local submodule.
+"""Tests of the locked submodule fetch in Tools/ToolCommon.py and of Tools/Deps.py init, on a throwaway repository with one local
+submodule.
 
 Usage: python -I Tools/TestSubmodules.py
 No network: the submodule is a second local repository (allowed for these git calls only, through the environment)."""
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -83,6 +85,32 @@ class FetchMissingSubmodules(unittest.TestCase):
 
     def test_a_folder_without_git_is_left_alone(self):
         tool_common.fetch_missing_submodules(Path(self.folder.name))
+
+    def RunDeps(self, folder, command):
+        """Tools/Deps.py `command` of a copy of the sources in `folder`, whose one dependency is the local repository."""
+        source = Path(self.folder.name) / "dependency"
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=source, check=True, capture_output=True, text=True).stdout.strip()
+        row = "\t".join(("dependency", "ThirdParty/dependency", source.as_uri(), commit, "MIT"))
+        (folder / "deps.tsv").write_text(f"name\tpath\turl\tcommit\tlicence\n{row}\n", encoding="utf-8")
+        (folder / "Tools").mkdir(exist_ok=True)
+        shutil.copy(Path(__file__).resolve().with_name("Deps.py"), folder / "Tools" / "Deps.py")
+        script = [sys.executable, "-IB", str(folder / "Tools" / "Deps.py"), command]
+        return subprocess.run(script, capture_output=True, text=True, timeout=FINISH_SECONDS)
+
+    def test_deps_init_fills_a_clone(self):
+        completed = self.RunDeps(self.clone, "init")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertTrue(self.fetched.exists())
+
+    def test_deps_init_fills_a_copy_without_git_data(self):
+        archive = Path(self.folder.name) / "zip download"
+        (archive / "ThirdParty" / "dependency").mkdir(parents=True)  # GitHub's ZIP holds an empty folder for a submodule
+        shutil.copy(self.clone / ".gitmodules", archive / ".gitmodules")
+        completed = self.RunDeps(archive, "init")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertTrue((archive / "ThirdParty" / "dependency" / "file.txt").exists())
+        completed = self.RunDeps(archive, "status")
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
 
 if __name__ == "__main__":

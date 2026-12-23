@@ -115,7 +115,7 @@ A window that is asked for a scene it cannot build falls back to `material` and 
 
 - **`Ctrl+C`, `Ctrl+X`, `Ctrl+V`**:
   copy, cut and paste the selected nodes with the links among them.
-  A paste lands at the pointer when it is over the graph, beside the originals otherwise.
+  A paste lands at the pointer when it is over the graph, beside the originals otherwise, or in the middle of the view when that place is out of view.
   Also in the Edit menu and the context menu.
 - **`Shift+D` or `Ctrl+D`**: duplicate the selected nodes; the clipboard stays as it is.
 - **`Ctrl+Z`, `Ctrl+Shift+Z`**: undo and redo.
@@ -134,6 +134,7 @@ A window that is asked for a scene it cannot build falls back to `material` and 
 - **File > Open recent**:
   the last 10 documents opened or saved, newest first, kept in the user settings file.
 - **File > Import MaterialX..., Export MaterialX...**: MaterialX interchange.
+  A graph holds no pictures: an Image Texture node reads one of four texture slots, which are white in the Viewport and hold the first four images of the loaded model in the Model Viewer.
 - **File > Autosave**: Off or every 1, 2, 5 or 10 minutes (2 by default).
   Unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings.
   The user settings (`settings.json`), the autosaves and the crash files are in the folder `SDL_GetPrefPath` gives the application, on Windows `%APPDATA%\PrismLab\PrismLab\`.
@@ -145,10 +146,9 @@ A window that is asked for a scene it cannot build falls back to `material` and 
   The settings field `m_AutosaveIntervalSeconds` takes any value: 0 is off, anything else is at least 10 seconds.
 - **After an unclean exit**, the next start asks about an autosave whose document is unchanged since or older, or was never saved.
   Recover opens it as unsaved changes of that file and renames the autosave file for the new run.
-  When the document's file was written after the autosave, the autosave is left alone and Save asks for a name.
+  When the document's file was changed after the autosave, the autosave is left alone and Save asks for a name.
   When another program changed the file earlier, Save asks before it replaces that change.
-  For a scene of the Outliner, Recover shows its model and then opens the scene as unsaved edits.
-  Save then writes the scene file that the Outliner named before the exit.
+  For a scene of the Outliner, Recover shows its model and then opens the scene as unsaved edits of the file named in the Outliner before.
   Discard ends the question and keeps the autosave file.
   When that model's file is gone, the Outliner and the Log name the autosave file instead, which Load opens.
 
@@ -177,10 +177,10 @@ build/msvc/bin/Debug/prismlab_editor.exe --open history --screenshot history.png
 python -I Tools/SceneScreenshots.py --compilers msvc                                       # every scene, checked, into build/screenshots
 ```
 
-- `--after N` renders N frames before the picture is taken (default 8).
+- `--after N` renders N frames before the picture is taken (default 8). A run that is told to end earlier (Ctrl+C) exits with code 1.
 - `--open` takes `palette`, `search`, `framegraph`, `history`, `performance`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`.
 - The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
-- A build made with `ENGINE_EDITOR_SELFTEST=OFF`, which the release packages are, refuses `--selftest` with exit code 2.
+- A build made with `ENGINE_EDITOR_SELFTEST=OFF`, which the release packages are, refuses `--selftest` and `--demo` with exit code 2.
 
 ### 4K captures and HiDPI displays
 
@@ -221,7 +221,7 @@ The OpenHarmony app also reads extra arguments from an `arguments.txt` in its ra
 | `--selftest` | `--app.is-self-test` | run the scripted self test headless and exit |
 | `--selftest-frames PREFIX` | `--app.self-test-frame-prefix` | record the self test to numbered PNG files named with this prefix |
 | `--tour-frames PREFIX` | `--app.tour-frame-prefix` | record a headless tour to numbered PNG files named with this prefix |
-| `--tour-play` | `--app.should-play-tour` | with `--tour`, the tour takes its next step by itself (a presentation, a screen recording); until the tour ends, or a key, click or touch takes the window over, the on-screen keyboard stays closed, nothing asks and no autosave file is written; recovery of an earlier run is offered at the next start without this flag |
+| `--tour-play` | `--app.should-play-tour` | with `--tour`, the tour takes its next step by itself (a presentation, a screen recording); until the tour ends, or a key, click or touch takes the window over (from then on the Next button takes the steps), the on-screen keyboard stays closed, nothing asks and no autosave file is written; recovery of an earlier run is offered at the next start without this flag |
 | `--demo NAME` | `--app.demo-name` | scripted demo: `link`, `box`, `hover`, `menu` |
 | `--open PANEL` | `--app.open-panel` | panel or popup to open on the first frames |
 | `--select 1,2` | `--app.select-nodes` | nodes to select on the first frame |
@@ -236,7 +236,7 @@ The OpenHarmony app also reads extra arguments from an `arguments.txt` in its ra
 | `--perf-hud` | `--app.should-show-performance-hud` | show the Performance HUD from the first frame (View > Performance HUD) |
 | `--no-frame-limit` | `--app.should-disable-frame-limit` | never rest between frames (for benchmarks); by default frames are limited to save power |
 | `--profile` | `--app.should-start-profiler` | start the Tracy client |
-| `--zone-summary FILE` | `--app.zone-summary-path` | write a per-zone timing table (count, total, median, p99) |
+| `--zone-summary FILE` | `--app.zone-summary-path` | write a per-zone timing table (count, total, median, p99); exit code 1 when it cannot be written |
 
 `--renderer` takes:
 
@@ -280,7 +280,7 @@ The golden-picture GPU tests run it, and it is the way to benchmark the renderer
 ```powershell
 build/msvc/bin/Debug/prismlab_render.exe --caps                                              # backend, device and every Vulkan tier with its state
 build/msvc/bin/Debug/prismlab_render.exe --preview sphere.png --roughness 0.3 --metallic 1
-build/msvc/bin/Debug/prismlab_render.exe --viewer grid --screenshot grid.png                  # PBR model viewer, material grid in the procedural sky
+build/msvc/bin/Debug/prismlab_render.exe --viewer grid --screenshot grid.png                  # PBR model viewer, material grid in the bundled studio environment
 build/msvc/bin/Debug/prismlab_render.exe --viewer model.glb --env sky --screenshot model.png   # any glTF 2.0 file (.gltf or .glb)
 build/msvc/bin/Debug/prismlab_render.exe --viewer lit-grid --light sun --shadow on --screenshot lit.png
 build/msvc/bin/Debug/prismlab_render.exe --scene stress --instances 100000 --frames 200 --bench
@@ -296,13 +296,13 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--preview FILE`, `--shape S`, `--size N`, `--color r,g,b`, `--metallic M`, `--roughness R` | the material preview written as a PNG |
 | `--screenshot FILE` | the picture of the viewer or the stress scene |
 | `--viewer grid\|lit-grid\|alpha-blend\|clearcoat-transform\|normal-map\|transmission\|FILE` | the model viewer's scene |
-| `--env studio\|sky\|FILE.hdr`, `--env-yaw R`, `--yaw R`, `--pitch R`, `--size N` | environment and camera of the viewer (angles in radians); its picture is square, N pixels a side |
+| `--env studio\|sky\|FILE.hdr`, `--env-yaw R`, `--yaw R`, `--pitch R`, `--size N` | environment (default `studio`, the procedural sky when `Assets/studio.exr` is not found) and camera of the viewer (angles in radians); its picture is square, N pixels a side |
 | `--bloom on\|off`, `--bloom-intensity F`, `--exposure F`, `--distance-scale F`, `--ibl-size N`, `--background-size N`, `--background-peak L`, `--hdr-format auto\|rgba16f\|rg11b10f` | look of the viewer: bloom, exposure, environment cube sizes, brightest radiance of the visible backdrop, HDR target format |
-| `--turntable DIR --frames F` | one full orbit of the camera written as `DIR/frame_0000.png` and on, F square frames |
+| `--viewer M --turntable DIR --frames F` | one full orbit of the camera written as `DIR/frame_0000.png` and on, F square frames |
 | `--ibl-bench` | bake the environment on one thread and on the job system, print both times and compare the bytes |
 | `--light model\|none\|sun\|point\|spot[,...]`, `--shadow on\|off`, `--shadow-size N`, `--sun-scale S` | direct lights of the viewer |
 | `--tangents on\|off` | vertex tangents of the `normal-map` scene |
-| `--particles N`, `--models a.glb,b.glb`, `--meshes N`, `--material-variants N` | GPU particles; models instanced in the stress scene; number of meshes; tint variants of the stress scene's materials (default 32); with `--models` the scene is lit by `Assets/studio.exr` when found |
+| `--particles N`, `--models a.glb,b.glb`, `--meshes N`, `--material-variants N` | GPU particles; models instanced in the stress scene; number of meshes (at least the 5 shapes, at most 4096); tint variants of the stress scene's materials (default 32, at most 65536); with `--models` the scene is lit by `Assets/studio.exr` when found |
 | `--no-env`, `--no-tint` | the showcase without the default studio environment; every copy keeps the model's own colours |
 | `--lods N` | simplified levels of detail per primitive of an imported model |
 | `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench`, `--supersample N`, `--packed-instances on\|off`, `--frame-slots 1\|2` | the stress scene and its benchmark; see the notes below |
@@ -311,7 +311,7 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--golden-check FILE`, `--viewer-golden FILE`, `--viewer-studio-golden FILE`, `--viewer-lights-golden FILE`, `--viewer-alpha-golden FILE`, `--viewer-coat-golden FILE`, `--viewer-normal-golden FILE`, each with `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
 | `--actual-dir DIR` | golden checks also save the rendered image in DIR |
 | `--renderdoc-capture PREFIX` | one RenderDoc capture (`PREFIX_frameN.rdc`) of the picture's frame of `--viewer` or the last frame of `--scene stress`, taken through RenderDoc's in-application API: no window, no present, no `renderdoccmd` needed; see the notes below |
-| `--stdout-file FILE` | write the output to a file and end it with `EXIT=<code>` (for Android, which has no console) |
+| `--stdout-file FILE` | write the output and the messages to a file and end it with `EXIT=<code>` (for Android, which has no console) |
 
 Notes on the stress scene:
 
@@ -326,7 +326,7 @@ Notes on the stress scene:
   It refuses the options of the GPU path (`--backend`, `--cull`, `--occlusion`, `--packed-instances`, `--frame-graph`, `--particles`, `--models`, `--supersample`, `--frame-slots`, `--disable-tier`, `--msaa`, `--renderdoc-capture`) with exit code 2.
 
 An unknown option, an option without its value, or text where a number belongs is a usage error: `prismlab_render` prints it and exits with code 2.
-Exit code 77 means skipped: no suitable GPU, or no compiled shaders.
+Exit code 77 means skipped: no suitable GPU, or no compiled shaders; a `--shaders` folder without them is an error (exit code 1).
 Options are parsed in [Source/Render/Tools/RenderTool.cpp](../Source/Render/Tools/RenderTool.cpp); its header comment describes the modes.
 
 ## prismlab_cli
@@ -357,7 +357,7 @@ PrismLab records zones through the `PROFILE_*` macros of [Source/Profile](Module
 - **Live numbers.**
   The Performance tab (beside Log, Frame Graph and History) and the corner HUD (View > Performance HUD, `--perf-hud`) show what the editor measures each frame:
   - FPS, and the frame time with p50 and p95 over the last 120 frames, with a sparkline that marks the 8.33 ms (120 FPS) and 16.67 ms (60 FPS) budgets.
-  - CPU time (canvas and the rest), and GPU time from the renderer's timestamps (`n/a` without them).
+  - CPU time (canvas and the rest), and GPU time from the renderer's timestamps (`n/a` without them, and while no panel draws a picture).
   - Draws, triangles and uploaded KiB.
   - The counting heap (Debug builds) and the main thread's scratch arena.
   - Device, backend, resolution, UI scale and thermal state.

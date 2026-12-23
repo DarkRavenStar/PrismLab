@@ -116,6 +116,7 @@ namespace
 
 		if (isRendered)
 		{
+			// after a resize this frame's UI draw data still names the old texture
 			isShown = render::UploadRGBAToSDLTextureDeferringOld
 			(
 				renderer,

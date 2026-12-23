@@ -895,6 +895,15 @@ namespace reflect
 
 				return result;
 			}
+
+			// `i` is at the value when that was an argument of its own; a value can end with a '=' itself
+			const bool isValueEmpty = argument.find('=') + 1 == argument.size() || argv[i][0] == '\0';
+			const bool isFirst = result.m_FlagWithoutValue.empty();
+
+			if (isValueEmpty && isFirst)
+			{
+				result.m_FlagWithoutValue = "--" + std::string(argument.substr(0, argument.find('=')));
+			}
 		}
 
 		return result;

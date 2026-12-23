@@ -50,6 +50,8 @@ namespace reflect
 		bool m_IsOk = true;
 		bool m_WantsHelp = false; // --help was seen
 		std::string m_Error; // first problem, one line, when !m_IsOk
+		// The first flag whose value was given and is empty (a script's variable that is not set), as written; text fields take it.
+		std::string m_FlagWithoutValue;
 		std::vector<std::string> m_Positional; // arguments that do not start with "--"
 	};
 

@@ -287,6 +287,7 @@ namespace render
 		GraphMaterialPipelines m_GraphPipelines;
 		// For mirrored instances: built from that set's shader and replaced together with the set.
 		GraphicsPipelineHandle m_GraphPipelineMirrored;
+		GraphicsPipelineHandle m_GraphPipelineDoubleSided; // the same for double-sided parts: culls nothing
 		// the viewer owns them; empty slots read white
 		TextureHandle m_GraphTextures[MATERIAL_TEXTURE_SLOT_COUNT];
 		// Moved by every Viewer* call that replaces or edits data of the picture that HashViewerPicture does not read itself:
@@ -404,6 +405,10 @@ namespace render
 
 	// true = draw with the graph material (once its pipeline is ready), false = the model's own materials.
 	void ViewerUseGraphMaterial(ModelViewer& viewer, bool isUsed);
+
+	// Lets go of the graph material: the model's own materials draw until the pipeline of a later ViewerSetGraphMaterial is ready,
+	// also when that one is refused or does not compile. For a material that has nothing to do with the one before.
+	void ViewerForgetGraphMaterial(ModelViewer& viewer);
 
 	// Creates the pipelines when a compile finished (ViewerRender calls it every frame; no blocking).
 	MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer);

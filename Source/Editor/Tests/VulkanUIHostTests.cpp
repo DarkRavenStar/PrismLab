@@ -1,7 +1,7 @@
 // Source/Editor/Tests/VulkanUIHostTests.cpp
-// The native Vulkan UI host (VulkanUIHost.cpp) when its swapchain is made again on a turned display. No GPU: the Vulkan entry
-// points the swapchain code uses (volk's global pointers) are replaced by functions that count handles and answer from
-// g_Surface, and the window is SDL's "dummy" video driver.
+// The native Vulkan UI host (VulkanUIHost.cpp) when its swapchain is made again on a turned display, and the time it reports
+// as spent waiting. No GPU: the Vulkan entry points it uses (volk's global pointers) are replaced by functions that count
+// handles and answer from g_Surface, and the window is SDL's "dummy" video driver.
 // Exit code 0 passed, 1 failed, 77 skipped (no compiled editor shaders beside the executable).
 
 #include <cstdint>
@@ -31,6 +31,9 @@ namespace
 	{
 		VkSurfaceTransformFlagBitsKHR m_Transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 		VkResult m_SwapchainResult = VK_SUCCESS;
+		// How long the GPU takes to finish the earlier frame, and the display to give an image back.
+		u32 m_FenceMilliseconds = 0;
+		u32 m_AcquireMilliseconds = 0;
 	};
 
 	SurfaceState g_Surface;
@@ -65,6 +68,8 @@ namespace
 
 		vkWaitForFences = [](VkDevice, u32, const VkFence*, VkBool32, u64) -> VkResult
 		{
+			SDL_Delay(g_Surface.m_FenceMilliseconds);
+
 			return VK_SUCCESS;
 		};
 
@@ -118,6 +123,8 @@ namespace
 
 		vkAcquireNextImageKHR = [](VkDevice, VkSwapchainKHR, u64, VkSemaphore, VkFence, u32*) -> VkResult
 		{
+			SDL_Delay(g_Surface.m_AcquireMilliseconds);
+
 			return VK_ERROR_OUT_OF_DATE_KHR;
 		};
 
@@ -205,6 +212,36 @@ namespace
 		return render::ReadShaderBlob(directory, "PreRotation.VSImGuiTurned.spv", code);
 	}
 
+	// A host that is ready to draw into a hidden window through the pretended entry points.
+	struct PretendedHost
+	{
+		PretendedHost()
+		{
+			SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+			REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+			m_Window = SDL_CreateWindow("vulkan ui host", WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_HIDDEN);
+			REQUIRE(m_Window != nullptr);
+			InstallPretendedVulkan();
+			m_Host.m_Window = m_Window;
+			m_Host.m_Handles.m_Device = MakeHandle<VkDevice>();
+			m_Host.m_Handles.m_PhysicalDevice = MakeHandle<VkPhysicalDevice>();
+			m_Host.m_Handles.m_Surface = MakeHandle<VkSurfaceKHR>();
+			m_Host.m_IsReady = true;
+		}
+
+		~PretendedHost()
+		{
+			SDL_DestroyWindow(m_Window);
+			SDL_Quit();
+		}
+
+		PretendedHost(const PretendedHost&) = delete;
+		PretendedHost& operator=(const PretendedHost&) = delete;
+
+		SDL_Window* m_Window = nullptr;
+		editor::VulkanUIHost m_Host;
+	};
+
 	// One frame on a surface turned by `transform`; the swapchain is made again with `swapchainResult`.
 	void RemakeSwapchain(editor::VulkanUIHost& host, VkSurfaceTransformFlagBitsKHR transform, VkResult swapchainResult)
 	{
@@ -231,18 +268,8 @@ TEST_CASE("VulkanUIHostReportsATurnThatHappenedWhileThereWasNoSwapchain")
 		return;
 	}
 
-	SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
-	REQUIRE(SDL_Init(SDL_INIT_VIDEO));
-	SDL_Window* const window = SDL_CreateWindow("vulkan ui host", WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_HIDDEN);
-	REQUIRE(window != nullptr);
-	InstallPretendedVulkan();
-
-	editor::VulkanUIHost host;
-	host.m_Window = window;
-	host.m_Handles.m_Device = MakeHandle<VkDevice>();
-	host.m_Handles.m_PhysicalDevice = MakeHandle<VkPhysicalDevice>();
-	host.m_Handles.m_Surface = MakeHandle<VkSurfaceKHR>();
-	host.m_IsReady = true;
+	PretendedHost pretended;
+	editor::VulkanUIHost& host = pretended.m_Host;
 
 	// as InitializeVulkanUIHost: the first swapchain comes before ImGui's backend and the text pipeline
 	RemakeSwapchain(host, VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR, VK_SUCCESS);
@@ -267,7 +294,30 @@ TEST_CASE("VulkanUIHostReportsATurnThatHappenedWhileThereWasNoSwapchain")
 	RemakeSwapchain(host, VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR, VK_SUCCESS);
 	REQUIRE(g_ReportedRotations.size() == 2);
 	CHECK(g_ReportedRotations[1] == editor::SurfaceRotation::CLOCKWISE_180);
+}
 
-	SDL_DestroyWindow(window);
-	SDL_Quit();
+// The Performance panel shows the CPU work of a frame. A frame that waits for the GPU or for the display is no slower on the CPU.
+TEST_CASE("VulkanUIHostReportsHowLongAFrameWaited")
+{
+	constexpr u32 FENCE_WAIT = 20;
+	constexpr u32 ACQUIRE_WAIT = 30;
+	constexpr f32 LONGEST_WORK = 10.0f; // milliseconds; far more than the pretended calls take
+	PretendedHost pretended;
+	editor::VulkanUIHost& host = pretended.m_Host;
+	g_Surface = {};
+	MARK_UNUSED(editor::RenderVulkanUIFrame(host, CLEAR_COLOR)); // makes the swapchain
+	CHECK(host.m_WaitMilliseconds < LONGEST_WORK);
+
+	g_Surface.m_FenceMilliseconds = FENCE_WAIT;
+	g_Surface.m_AcquireMilliseconds = ACQUIRE_WAIT;
+	const u64 start = SDL_GetTicksNS();
+	MARK_UNUSED(editor::RenderVulkanUIFrame(host, CLEAR_COLOR));
+	const f32 frameMilliseconds = static_cast<f32>(SDL_GetTicksNS() - start) / static_cast<f32>(SDL_NS_PER_MS);
+	g_Surface = {};
+	CHECK(host.m_WaitMilliseconds >= static_cast<f32>(FENCE_WAIT + ACQUIRE_WAIT));
+	CHECK(host.m_WaitMilliseconds <= frameMilliseconds);
+	CHECK(editor::CPUWorkMilliseconds(frameMilliseconds, host.m_WaitMilliseconds) < LONGEST_WORK);
+
+	// two clocks: a wait that looks longer than its frame is no negative work
+	CHECK(editor::CPUWorkMilliseconds(1.0f, 1.5f) == 0.0f);
 }

@@ -492,7 +492,7 @@ Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_ben
 - **Barriers** ([page](Modules/Render.md#planned-transitions)).
   Every use of a resource maps to a stage, an access and a texture layout.
   The compile step walks the passes in order and records a transition only where a pass writes, changes the layout or reads at a stage no earlier transition covered.
-  Native Vulkan batches each pass's rows into `vkCmdPipelineBarrier2` calls (none when the pass needs no barrier, and a separate earlier call for aliasing barriers); this is the default ([Device.h](../Source/Render/Device.h#L561), `PRISMLAB_PLANNED_BARRIERS=0` turns it off).
+  Native Vulkan batches each pass's rows into `vkCmdPipelineBarrier2` calls (none when the pass needs no barrier, and a separate earlier call for aliasing barriers); this is the default ([Device.h](../Source/Render/Device.h#L564), `PRISMLAB_PLANNED_BARRIERS=0` turns it off).
   SDL GPU places its own barriers.
 - **Culling** ([CPU](Modules/Render.md#cpu-frustum-culling), [GPU](Modules/Render.md#gpu-driven-culling-compute-and-indirect-draws), [Hi-Z occlusion](Modules/Render.md#hi-z-occlusion-culling-off-by-default)).
   The default path tests each instance's bounding sphere against six frustum planes in a `ParallelFor`, then builds sorted draw streams.
@@ -501,14 +501,14 @@ Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_ben
   Occlusion culling is off by default: phase 1 draws what was visible last frame, a depth pyramid is built from that depth, and phase 2 tests the rest against it.
 - **Bindless** ([page](Modules/Render.md#capability-tiers-of-the-native-backend)).
   With the `bindless` tier on native Vulkan every sampled texture and storage buffer gets an index (while free slots remain) into one global descriptor heap when it is created (4096 of each, [Device.h](../Source/Render/Device.h#L61)), and a draw names its tables in push constants instead of binding descriptor sets.
-  Without the tier (and on SDL GPU, which has none) the renderer binds cached per-stage descriptor sets, and the model showcase draws its material factors without its textures.
+  Without the tier (and on SDL GPU, which has none) the renderer binds cached per-stage descriptor sets, and `--models` draws only models without textures; one with textures ends the run with an error.
 - **Material compile** ([page](Modules/Material.md)).
   A node graph is lowered to an SSA intermediate representation stored as tables, optimised (constant folding, common-subexpression elimination, dead-code removal) and written out as HLSL; a CPU interpreter evaluates the same IR as the reference.
   In editor mode every unlinked input is a slot in one constant buffer, so editing a number needs no recompile.
   `ShaderService` compiles with DXC on the blocking lane and keeps the last good shader while you edit.
   A 200-node graph lowers, optimises and emits in 0.076 ms in total; one DXC compile to DXIL takes 22.9 ms in process against 46.5 ms as a child process ([Material compile benchmark](Benchmarks/Material.md)).
 - **UI canvas** ([page](Modules/UI.md)).
-  The node canvas on Dear ImGui draws titles, sockets, values and previews at every zoom down to 10 percent and skips off-screen nodes and links.
+  The node canvas on Dear ImGui draws titles at every zoom, sockets, values and previews down to 35 percent, and skips off-screen nodes and links.
   The inspector is generated from the reflection tables.
 - **MSDF text** ([page](Modules/UI.md#crisp-text-at-any-zoom-msdf)).
   Each glyph is converted once, at 32 pixels per em, into a three-channel signed distance field.

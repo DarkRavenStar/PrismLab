@@ -3,6 +3,7 @@
 // cost little; everything else is a byte loop (headers are small: a 20 KB header tokenizes in tens of microseconds).
 #include "Lexer.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "CppScan.h"
@@ -79,6 +80,8 @@ namespace metagen
 		// Length of the comment-tag opener "//[[" and the smallest valid tag "//[[]]".
 		constexpr ptrdiff_t COMMENT_TAG_OPENER_LENGTH = 4;
 		constexpr ptrdiff_t COMMENT_TAG_MIN_LENGTH = 6;
+		// what stands behind the opener, after spaces, in a tag of ours
+		constexpr std::string_view COMMENT_TAG_NAMESPACE = "meta::";
 
 		// True for the horizontal whitespace bytes a line may end with before its newline.
 		bool IsLineTrailingSpace(char c)
@@ -118,6 +121,59 @@ namespace metagen
 		bool IsSkippedWhitespace(char c)
 		{
 			return c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v';
+		}
+
+		// True when a quote at `position` opens a literal: the apostrophe of a digit separator (1'000) does not.
+		bool OpensLiteral(const char* begin, const char* position)
+		{
+			const bool isSeparator = *position == '\'' && position > begin && IsIdentifierCharacter(position[-1]);
+
+			return !isSeparator && (*position == '"' || *position == '\'');
+		}
+
+		// The newline (or the end of the text) that ends the directive at `begin`: one that no backslash continues and no
+		// /* */ comment holds. nullptr when such a comment has no end.
+		const char* FindDirectiveEnd(const char* begin, const char* end)
+		{
+			const char* position = begin;
+			bool isInLineComment = false;
+
+			while (position < end)
+			{
+				const char next = position + 1 < end ? position[1] : '\0';
+				const bool isLiteral = !isInLineComment && OpensLiteral(begin, position);
+				const bool isComment = !isInLineComment && *position == '/' && next == '*';
+				isInLineComment = isInLineComment || (*position == '/' && next == '/');
+
+				if (*position == '\n')
+				{
+					const char* last = TrimTrailingSpace(begin, position);
+
+					if (last[-1] != '\\') // the '#' stands before it
+					{
+						return position;
+					}
+
+					++position;
+				}
+				else if (isComment)
+				{
+					const toolscommon::ScanResult comment = toolscommon::ScanBlockComment(position + 2, end);
+
+					if (!comment.m_IsTerminated)
+					{
+						return nullptr;
+					}
+
+					position = comment.m_End;
+				}
+				else
+				{
+					position = isLiteral ? toolscommon::ScanQuoted(position, end).m_End : position + 1;
+				}
+			}
+
+			return end;
 		}
 
 		// Walks the text once, appending tokens to the result; each token class has its own scanning method.
@@ -194,13 +250,30 @@ namespace metagen
 				}
 			}
 
-			// Emits the COMMENT_TAG token for a //[[ ... ]] line, or fails when the closing ]] is missing.
+			// True for a //[[ comment that starts with `meta::`, closed or not; other tools and commented-out attributes such as
+			// //[[nodiscard]] int Count(); may use the same opener.
+			static bool IsTagOfOurs(const char* position, const char* lineEnd)
+			{
+				const char* first = position + COMMENT_TAG_OPENER_LENGTH;
+				const std::string_view text(first, static_cast<size_t>(lineEnd - first));
+				const size_t nameStart = std::min(text.find_first_not_of(" \t"), text.size());
+
+				return text.substr(nameStart).starts_with(COMMENT_TAG_NAMESPACE);
+			}
+
+			// Emits the COMMENT_TAG token for a //[[ ... ]] line. Without the closing ]] a tag of ours is an error, and any other
+			// comment is a plain one.
 			void PushCommentTag(const char* position, const char* lineEnd)
 			{
 				const char* last = TrimTrailingSpace(position, lineEnd);
 
 				if (last - position < COMMENT_TAG_MIN_LENGTH || last[-1] != ']' || last[-2] != ']')
 				{
+					if (!IsTagOfOurs(position, lineEnd))
+					{
+						return;
+					}
+
 					Fail("comment tag without a closing ]] on its line");
 					m_Cursor.m_Position = position;
 
@@ -227,31 +300,22 @@ namespace metagen
 				m_Cursor.SkipTo(comment.m_End);
 			}
 
-			// Emits one PREPROCESSOR token for a directive: to the end of the line, following backslash continuations.
+			// Emits one PREPROCESSOR token for a directive: to the end of the line, following backslash continuations and
+			// /* */ comments that end on a later line.
 			void ScanDirective()
 			{
 				const char* begin = m_Cursor.m_Position;
-				const char* position = begin;
+				const char* end = FindDirectiveEnd(begin, m_Cursor.m_End);
 
-				while (true)
+				if (end == nullptr)
 				{
-					const void* newline = std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
-
-					const char* lineEnd = newline ? static_cast<const char*>(newline) : m_Cursor.m_End;
-					const char* last = TrimTrailingSpace(position, lineEnd);
-
-					if (newline && last > position && last[-1] == '\\')
-					{
-						position = lineEnd + 1;
-
-						continue;
-					}
-
-					PushToken(TokenType::PREPROCESSOR, begin, last);
-					m_Cursor.SkipTo(lineEnd);
+					Fail("unterminated /* comment");
 
 					return;
 				}
+
+				PushToken(TokenType::PREPROCESSOR, begin, TrimTrailingSpace(begin, end));
+				m_Cursor.SkipTo(end);
 			}
 
 			// Scans an identifier, or a string/char literal whose identifier-like prefix (R, u8, L, ...) it starts.

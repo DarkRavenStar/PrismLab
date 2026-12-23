@@ -127,6 +127,14 @@ namespace ui
 	// plain conversion undefined), 0 for NaN.
 	i32 SocketValueToInteger(f32 value);
 
+	// False for a number that three decimals would show as another one: 0.0004 is not 0.000. The last bits of an f32, which a
+	// drag leaves (0.02500001), do not count.
+	bool IsShownByThreeDecimals(f64 value);
+
+	// The text of a number in a value field of a card: three decimals, or four digits (with an exponent where needed) for a
+	// small number that three decimals do not show and for a large one that would run out of the field. At most 12 characters.
+	void FormatFieldNumber(char* text, size_t capacity, f32 value);
+
 	// One line of wrapped text: bytes [m_Begin, m_End) of the text.
 	struct TextLine
 	{

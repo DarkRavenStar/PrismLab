@@ -58,7 +58,7 @@ Environment variable first, then the usual install folders:
 - `JAVA_HOME`:
   JDK 17 or 21.
   Eclipse Adoptium is scanned.
-- `ANDROID_AVD_HOME`
+- `ANDROID_AVD_HOME`, else `~/.android/avd`, where Android Studio puts its images
 - `GRADLE_USER_HOME`: once this cache holds the Android plugin, Gradle runs `--offline`.
 
 The scripts download nothing themselves.
@@ -131,7 +131,7 @@ Two fingers do two things:
 - The finger centre drives a held middle button, which pans the canvas.
   SDL has no two-finger pan event.
 
-A one-finger long press (500 ms, less than 12 pixels of movement) cancels the drag and sends a right click.
+A one-finger long press (500 ms, less than 12 pixels of movement at UI scale 1, more at a larger scale) cancels the drag and sends a right click.
 SDL's synthesized mouse events are dropped while a two-finger gesture or a long press runs.
 
 Command line:

@@ -37,6 +37,7 @@
 #include "Profile/Profile.h"
 #include "Render/ModelAsset.h"
 #include "UI/FingerScroll.h"
+#include "UI/Inspector.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -55,6 +56,7 @@ namespace
 	constexpr f32 STATUS_BAR_HEIGHT = 28.0f;
 	constexpr f32 PALETTE_WIDTH = 580.0f;
 	constexpr f32 SEARCH_WIDTH = 340.0f; // the add-node search popup, pixels at UI scale 1
+	constexpr const char* PALETTE_WINDOW_NAME = "##command_palette";
 	constexpr u32 SEARCH_VISIBLE_ROWS = 10;
 	constexpr u32 PALETTE_VISIBLE_ROWS = 12; // command palette rows shown at once; the list scrolls past them
 	constexpr std::size_t LIBRARY_TOOLTIP_CAPACITY = 512;
@@ -103,6 +105,16 @@ namespace
 		"y %.3f",
 		"z %.3f",
 	};
+	// the same for a value that three decimals do not show, such as 0.0004
+	constexpr std::array<const char*, ui::MAX_VECTOR_COMPONENTS> COMPONENT_FULL_FORMATS =
+	{
+		"x %.6g",
+		"y %.6g",
+		"z %.6g",
+	};
+	// where the controls of the Inspector's inputs start: a part of the panel's width plus a fixed length
+	constexpr f32 INSPECTOR_NAME_FRACTION = 0.42f;
+	constexpr f32 INSPECTOR_NAME_PADDING = 20.0f;
 	constexpr std::array<const char*, ui::MAX_VECTOR_COMPONENTS> COMPONENT_RESET_LABELS =
 	{
 		"Reset x to default",
@@ -644,19 +656,29 @@ namespace
 		}
 	}
 
+	// Shows a window that may be collapsed, or behind others or another tab; one that is not drawn yet comes up in front.
+	void BringWindowToFront(const char* name)
+	{
+		ImGui::SetWindowCollapsed(name, false);
+		ImGui::SetWindowFocus(name);
+	}
+
 	// The commands of Edit > Preferences, the View settings and the bundled tours after the first.
 	void RunSettingsCommand(editor::Workspace& workspace, Command command)
 	{
 		switch (command)
 		{
-			case Command::PREFERENCES: workspace.m_IsPreferencesOpen = true; break;
+			case Command::PREFERENCES:
+				workspace.m_IsPreferencesOpen = true;
+				BringWindowToFront("Preferences");
+				break;
 			case Command::TOGGLE_IDLE_POWER_SAVE:
 				workspace.m_IsIdlePowerSaveEnabled = !workspace.m_IsIdlePowerSaveEnabled;
 				break;
 			case Command::TOGGLE_PERFORMANCE_HUD:
 				workspace.m_PerformancePanel.m_IsHUDVisible = !workspace.m_PerformancePanel.m_IsHUDVisible;
 				break;
-			case Command::SHOW_PERFORMANCE: ImGui::SetWindowFocus("Performance"); break;
+			case Command::SHOW_PERFORMANCE: BringWindowToFront("Performance"); break;
 			case Command::UI_SCALE_INCREASE: StepUIScale(workspace, UI_SCALE_COMMAND_STEP); break;
 			case Command::UI_SCALE_DECREASE: StepUIScale(workspace, -UI_SCALE_COMMAND_STEP); break;
 			case Command::UI_SCALE_RESET: workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE; break;
@@ -752,8 +774,26 @@ namespace
 		}
 	}
 
+	// The commands that change the graph; the search of ADD_NODE changes it once a node is chosen.
+	bool IsGraphEdit(Command command)
+	{
+		const bool isRemoving =
+			command == Command::DELETE_SELECTION || command == Command::DELETE_AND_RECONNECT || command == Command::CUT;
+
+		const bool isAdding = command == Command::ADD_NODE || command == Command::PASTE || command == Command::DUPLICATE;
+
+		return isRemoving || isAdding || command == Command::BYPASS || command == Command::FRAME_SELECTION;
+	}
+
 	void RunCommand(editor::Workspace& workspace, Command command)
 	{
+		// The keyboard goes along with an edit, so that the next Ctrl+Z takes that edit back and not one of the Outliner. A
+		// menu, or the palette when it closes, would give the keyboard back to the panel that had it before.
+		if (IsGraphEdit(command))
+		{
+			ImGui::SetWindowFocus("Graph");
+		}
+
 		editor::IDocument& document = *workspace.m_Document;
 		ui::CanvasState& canvas = workspace.m_Canvas;
 
@@ -763,9 +803,12 @@ namespace
 			case Command::REDO: RunRedo(workspace); break;
 			case Command::EARLIER:
 			case Command::LATER: StepHistory(workspace, command == Command::EARLIER); break;
-			case Command::SHOW_HISTORY: ImGui::SetWindowFocus("History"); break;
+			case Command::SHOW_HISTORY: BringWindowToFront("History"); break;
 			case Command::START_TOUR: StartDefaultTour(workspace); break;
-			case Command::SHOW_SHORTCUTS: workspace.m_IsShortcutsWindowOpen = true; break;
+			case Command::SHOW_SHORTCUTS:
+				workspace.m_IsShortcutsWindowOpen = true;
+				BringWindowToFront(editor::SHORTCUTS_WINDOW_NAME);
+				break;
 			case Command::FIT_ALL: ui::FitView(canvas, document.View(), false); break;
 			case Command::FIT_SELECTION: ui::FitView(canvas, document.View(), true); break;
 			case Command::SELECT_ALL: ui::SelectAll(canvas, document.View()); break;
@@ -856,13 +899,7 @@ namespace
 
 		menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
 
-		if (ImGui::MenuItem("Performance"))
-		{
-			ImGui::SetWindowFocus("Performance");
-		}
-
-		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Performance");
-		ui::ItemTooltip("Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory.");
+		menuItem("Performance", Command::SHOW_PERFORMANCE, "");
 
 		ImGui::MenuItem("Performance HUD", nullptr, &workspace.m_PerformancePanel.m_IsHUDVisible);
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Performance HUD");
@@ -970,11 +1007,7 @@ namespace
 
 		if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(center))
 		{
-			node->SetLocalFlags(static_cast<ImGuiDockNodeFlags>
-			(
-				static_cast<int>(ImGuiDockNodeFlags_HiddenTabBar) |
-					static_cast<int>(ImGuiDockNodeFlags_NoUndocking)
-			));
+			node->SetLocalFlags(static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_HiddenTabBar));
 		}
 
 		ImGui::DockBuilderFinish(dockspace);
@@ -1701,7 +1734,10 @@ namespace
 
 		if (ImGui::Selectable("##kind", false, ImGuiSelectableFlags_None, ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))))
 		{
-			const u32 node = workspace.m_Document->AddNode(i, workspace.m_GraphCenterWorld);
+			const ui::Vec2 position =
+				editor::ChooseFreePosition(workspace.m_GraphCenterWorld, workspace.m_Document->View().m_Nodes);
+
+			const u32 node = workspace.m_Document->AddNode(i, position);
 
 			SelectOnly(workspace, node);
 			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Added %s", nodeType.m_Name);
@@ -1967,8 +2003,10 @@ namespace
 			ImGui::SetNextItemWidth(fieldWidth);
 			ImGui::PushID(static_cast<int>(component));
 			f32 value = socket.m_Vector[component];
+			const char* format = ui::IsShownByThreeDecimals(static_cast<f64>(value)) ? COMPONENT_FIELD_FORMATS[component]
+																					 : COMPONENT_FULL_FORMATS[component];
 			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-			const bool isDragged = ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, COMPONENT_FIELD_FORMATS[component]);
+			const bool isDragged = ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, format);
 
 			RecordInspectorSocket(workspace, "Workspace/DragFloat/##v", socket.m_Name, socketIndex, component);
 			ui::EndValueDragWidget(dragInput);
@@ -1992,23 +2030,18 @@ namespace
 	{
 		f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-		const bool isPicked = ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
+		constexpr ImGuiColorEditFlags COLOR_FLAGS =
+			ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_Float;
+		const bool isAboveOne = ui::HasChannelAboveOne(socket.m_Color);
+		const ImGuiColorEditFlags rangeFlag = isAboveOne ? ImGuiColorEditFlags_HDR : ImGuiColorEditFlags_None;
+		const bool isPicked = ImGui::ColorEdit3("##c", channels, COLOR_FLAGS | rangeFlag);
 
 		RecordInspectorSocket(workspace, "Workspace/ColorEdit3/##c", socket.m_Name, socketIndex, 0);
 		ui::EndValueDragWidget(dragInput);
 
 		if (isPicked)
 		{
-			workspace.m_Document->SetSocketColor
-			(
-				socketIndex,
-				{
-					.r = channels[0],
-					.g = channels[1],
-					.b = channels[2],
-					.a = 1.0f,
-				}
-			);
+			workspace.m_Document->SetSocketColor(socketIndex, ui::PickedColor(channels, 1.0f));
 		}
 
 		ui::ItemTooltip("Colour of this unlinked input; click to open the colour picker.");
@@ -2048,7 +2081,9 @@ namespace
 	{
 		f32 value = socket.m_Value;
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-		const bool isDragged = ImGui::DragFloat("##f", &value, 0.005f, 0.0f, 0.0f, "%.3f");
+		const char* const format = ui::IsShownByThreeDecimals(static_cast<f64>(value)) ? "%.3f" : "%.6g";
+		const bool isDragged = ImGui::DragFloat("##f", &value, 0.005f, 0.0f, 0.0f, format);
+
 		RecordInspectorSocket(workspace, "Workspace/DragFloat/##f", socket.m_Name, socketIndex, 0);
 		ui::EndValueDragWidget(dragInput);
 
@@ -2084,11 +2119,10 @@ namespace
 			ui::SocketColor(socket.m_Type)
 		);
 
+		const f32 columnX = ImGui::GetContentRegionAvail().x * INSPECTOR_NAME_FRACTION + ui::Scaled(INSPECTOR_NAME_PADDING);
 		ImGui::Dummy(ImVec2(ui::Scaled(14.0f), 0.0f));
 		ImGui::SameLine();
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted(socket.m_Name);
-		ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.42f + 20.0f);
+		ui::DrawFieldName(socket.m_Name, columnX);
 		// Inputs keep room for the reset button, so a widget does not change width when the button appears.
 		const f32 resetWidth = ImGui::CalcTextSize(RESET_BUTTON_LABEL).x + ImGui::GetStyle().FramePadding.x * 2.0f;
 		ImGui::SetNextItemWidth(isInput ? -(resetWidth + ImGui::GetStyle().ItemSpacing.x) : -1.0f);
@@ -2570,18 +2604,19 @@ namespace
 		if (slot.m_OverlayText[0] != '\0')
 		{
 			const ImVec2 textSize = ImGui::CalcTextSize(slot.m_OverlayText);
-			const ImVec2 overlayOrigin(origin.x + 10.0f, origin.y + 30.0f);
+			// below the title, whose text follows the UI scale as well
+			const ImVec2 overlayOrigin(origin.x + ui::Scaled(10.0f), origin.y + ui::Scaled(30.0f));
 			drawList->AddRectFilled
 			(
 				overlayOrigin,
-				ImVec2(overlayOrigin.x + textSize.x + 14.0f, overlayOrigin.y + textSize.y + 10.0f),
+				ImVec2(overlayOrigin.x + textSize.x + ui::Scaled(14.0f), overlayOrigin.y + textSize.y + ui::Scaled(10.0f)),
 				ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
-				4.0f
+				ui::Scaled(4.0f)
 			);
 
 			drawList->AddText
 			(
-				ImVec2(overlayOrigin.x + 7.0f, overlayOrigin.y + 5.0f),
+				ImVec2(overlayOrigin.x + ui::Scaled(7.0f), overlayOrigin.y + ui::Scaled(5.0f)),
 				ui::ThemeColor(ui::ColorRole::TEXT),
 				slot.m_OverlayText
 			);
@@ -2669,11 +2704,11 @@ namespace
 		(
 			ImGui::GetFont(),
 			ImGui::GetFontSize(),
-			ImVec2(origin.x + 12.0f, origin.y + 10.0f),
+			ImVec2(origin.x + ui::Scaled(12.0f), origin.y + ui::Scaled(10.0f)),
 			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			title,
 			nullptr,
-			std::max(available.x - 24.0f, 1.0f)
+			std::max(available.x - ui::Scaled(24.0f), 1.0f)
 		);
 
 		DrawViewportOverlayText(slot, drawList, origin);
@@ -2695,12 +2730,20 @@ namespace
 	constexpr f32 LOG_FONT_SIZE = 14.0f; // pixels of the log window's monospace text
 	constexpr const char* LOG_MORE_LINES_HINT = "[more lines: hover]";
 
-	// The first line of `text`; a text with more lines carries the whole text as its tooltip.
+	// The first line of `text`. A text with more lines carries the whole text as a tooltip of its hint, and a line that the
+	// right edge of the Log cuts off as its own.
 	void DrawLogText(const char* text)
 	{
 		const char* firstLineEnd = std::strchr(text, '\n');
+		const f32 rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
 		ImGui::TextUnformatted(text, firstLineEnd);
 		const bool hasMoreLines = firstLineEnd != nullptr && firstLineEnd[1] != '\0';
+		const bool isCutOff = ImGui::GetItemRectMax().x > rightEdge;
+
+		if (isCutOff)
+		{
+			ui::RestOfTextTooltip(text);
+		}
 
 		if (!hasMoreLines)
 		{
@@ -2709,7 +2752,7 @@ namespace
 
 		ImGui::SameLine();
 		ImGui::TextDisabled("%s", LOG_MORE_LINES_HINT);
-		ui::ItemTooltip(text);
+		ui::RestOfTextTooltip(text);
 	}
 
 	void DrawLog(editor::Workspace& workspace)
@@ -3138,10 +3181,44 @@ namespace
 		ui::ItemTooltip(CommandTooltip(Command::DELETE_AND_RECONNECT));
 	}
 
+	// Whether another panel is a tab of the Graph: PrismLab 1.0 allowed that, and a layout file keeps it.
+	bool IsGraphShared()
+	{
+		const ImGuiWindow* graph = ImGui::FindWindowByName("Graph");
+
+		return graph != nullptr && graph->DockNode != nullptr && graph->DockNode->Windows.Size > 1;
+	}
+
+	// True when a key of the canvas asked for a change of the graph, or for the search that makes one.
+	bool HasKeyEdit(const ui::CanvasEvents& events)
+	{
+		const bool hasRemovedLink = !events.m_RemovedLinks.empty();
+		const bool isRemoving =
+			hasRemovedLink || events.m_IsDeleteRequested || events.m_IsDeleteAndReconnectRequested ||
+			events.m_IsCutRequested;
+
+		const bool isAdding = events.m_IsAddNodeRequested || events.m_IsPasteRequested || events.m_IsDuplicateRequested;
+
+		return isRemoving || isAdding || events.m_IsBypassRequested || events.m_IsFrameSelectionRequested;
+	}
+
 	void DrawGraph(editor::Workspace& workspace)
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToImVec4(ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND)));
+
+		// The canvas is the middle of the layout: dragging it does not take it out, and no panel becomes a second tab of it,
+		// which could not be taken out either. Asked for in every frame, because the layout file does not keep these flags.
+		// They hold for every tab of the place, so a Graph that already shares it goes without them until it is alone.
+		ImGuiWindowClass windowClass;
+
+		if (!IsGraphShared())
+		{
+			windowClass.DockNodeFlagsOverrideSet =
+				static_cast<int>(ImGuiDockNodeFlags_NoUndocking) | static_cast<int>(ImGuiDockNodeFlags_NoDockingOverMe);
+		}
+
+		ImGui::SetNextWindowClass(&windowClass);
 
 		const bool isOpen = ImGui::Begin
 		(
@@ -3170,6 +3247,13 @@ namespace
 			workspace.m_Canvas.m_ScreenOrigin,
 			workspace.m_Canvas.m_ScreenOrigin + workspace.m_Canvas.m_ScreenSize * 0.5f
 		);
+
+		// The keys of the graph follow the pointer. The keyboard goes along with an edit, so that the next Ctrl+Z takes that
+		// edit back and not one of the Outliner, which takes the undo keys while it has the keyboard.
+		if (HasKeyEdit(workspace.m_Events))
+		{
+			ImGui::SetWindowFocus();
+		}
 
 		AcceptNodeTypeDrop(workspace);
 
@@ -3267,6 +3351,28 @@ namespace
 			: std::clamp(workspace.m_SearchIndex, 0, static_cast<i32>(hits.size()) - 1);
 	}
 
+	// Moves the current window back inside the display's usable area. Call right after Begin.
+	static void KeepWindowInWorkArea()
+	{
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 size = ImGui::GetWindowSize();
+		const ImVec2 position = ImGui::GetWindowPos();
+		const f32 lastX = viewport->WorkPos.x + std::max(viewport->WorkSize.x - size.x, 0.0f);
+		const f32 lastY = viewport->WorkPos.y + std::max(viewport->WorkSize.y - size.y, 0.0f);
+		const ImVec2 inside
+		(
+			std::clamp(position.x, viewport->WorkPos.x, lastX),
+			std::clamp(position.y, viewport->WorkPos.y, lastY)
+		);
+
+		const bool isOutside = inside.x != position.x || inside.y != position.y;
+
+		if (isOutside)
+		{
+			ImGui::SetWindowPos(inside);
+		}
+	}
+
 	static void PlaceSearchWindow(const editor::Workspace& workspace, const ImVec2& mouse)
 	{
 		if (workspace.m_WasSearchJustOpened)
@@ -3283,15 +3389,6 @@ namespace
 							 )
 			);
 		}
-	}
-
-	// Either Enter key, once per press: a search field takes the number pad's Enter as Enter too.
-	static bool IsEnterPressed()
-	{
-		const bool isMainPressed = ImGui::IsKeyPressed(ImGuiKey_Enter, false);
-		const bool isNumberPadPressed = ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
-
-		return isMainPressed || isNumberPadPressed;
 	}
 
 	static void DrawSearchHeading(bool filterByLink, ui::SocketType linkDisplayType, bool fromOutput)
@@ -3316,6 +3413,44 @@ namespace
 		ImGui::PopFont();
 	}
 
+	static int KeepQueryText(ImGuiInputTextCallbackData*)
+	{
+		return 0;
+	}
+
+	// The text field above a list of results; true when the text changed. It keeps the keyboard after Enter, Tab and an arrow
+	// key: an Enter that chooses nothing, or a Down that chooses a result, would otherwise leave the next letters to the
+	// canvas under the pointer, where X deletes the selection.
+	static bool DrawQueryInput(const char* label, const char* hint, char* query, std::size_t capacity)
+	{
+		ImGuiIO& io = ImGui::GetIO();
+		const bool wasKeptActive = io.ConfigInputTextEnterKeepActive;
+		io.ConfigInputTextEnterKeepActive = true;
+		// a field with a history claims Up and Down, and one with a completion Tab, which would move the keyboard to the list;
+		// the caller reads the arrows
+		const ImGuiInputTextFlags claimedKeys = ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackCompletion;
+		const bool isChanged = ImGui::InputTextWithHint(label, hint, query, capacity, claimedKeys, KeepQueryText);
+
+		// the completion claims Tab without Shift only
+		if (ImGui::IsItemActive())
+		{
+			ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_Tab, ImGuiInputFlags_Repeat, ImGui::GetItemID());
+		}
+
+		io.ConfigInputTextEnterKeepActive = wasKeptActive;
+
+		return isChanged;
+	}
+
+	// The Enter of the main keys or of the number pad, without its repeats.
+	static bool IsEnterKeyPressed()
+	{
+		const bool isMainPressed = ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+		const bool isKeypadPressed = ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+
+		return isMainPressed || isKeypadPressed;
+	}
+
 	// True when the selected result may have moved out of the list: just opened, a new query or an arrow key.
 	static bool DrawSearchInput(editor::Workspace& workspace, size_t hitCount)
 	{
@@ -3328,7 +3463,7 @@ namespace
 
 		ImGui::SetNextItemWidth(-1.0f);
 
-		if (ImGui::InputTextWithHint("##q", "Type to search...", workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery)))
+		if (DrawQueryInput("##q", "Type to search...", workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery)))
 		{
 			workspace.m_SearchIndex = 0;
 			isSelectionMoved = true;
@@ -3473,6 +3608,8 @@ namespace
 			position.x -= ui::NODE_WIDTH;
 		}
 
+		position = editor::ChooseFreePosition(position, workspace.m_Document->View().m_Nodes);
+
 		const u32 node = workspace.m_Document->AddLinkedNode(nodeTypeIndex, position, workspace.m_SearchFromSocket);
 
 		SelectOnly(workspace, node);
@@ -3523,6 +3660,7 @@ namespace
 		PlaceSearchWindow(workspace, mouse);
 
 		ImGui::SetNextWindowSize(ImVec2(std::min(ui::Scaled(SEARCH_WIDTH), ImGui::GetMainViewport()->WorkSize.x), 0.0f));
+		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImGui::GetMainViewport()->WorkSize);
 		PushScaledWindowPadding(8.0f, 8.0f);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
@@ -3530,6 +3668,7 @@ namespace
 
 		if (ImGui::Begin("##add_node_search", &keepOpen, flags))
 		{
+			KeepWindowInWorkArea();
 			DrawSearchHeading(filterByLink, linkDisplayType, fromOutput);
 
 			const bool isSelectionMoved = DrawSearchInput(workspace, hits.size());
@@ -3538,7 +3677,7 @@ namespace
 			DrawSearchResults(workspace, nodeTypes, hits, isSelectionMoved, chosen);
 
 			// the Enter that chose the menu item which opened the popup is still down in this frame, and may repeat after it
-			const bool isEnterPressed = !workspace.m_WasSearchJustOpened && IsEnterPressed();
+			const bool isEnterPressed = !workspace.m_WasSearchJustOpened && IsEnterKeyPressed();
 			const bool hasHits = !hits.empty();
 
 			if (isEnterPressed && hasHits)
@@ -3582,28 +3721,6 @@ namespace
 	static f32 WidthInWorkArea(f32 width)
 	{
 		return std::min(width, ImGui::GetMainViewport()->WorkSize.x);
-	}
-
-	// Moves the current window back inside the display's usable area. Call right after Begin.
-	static void KeepWindowInWorkArea()
-	{
-		const ImGuiViewport* viewport = ImGui::GetMainViewport();
-		const ImVec2 size = ImGui::GetWindowSize();
-		const ImVec2 position = ImGui::GetWindowPos();
-		const f32 lastX = viewport->WorkPos.x + std::max(viewport->WorkSize.x - size.x, 0.0f);
-		const f32 lastY = viewport->WorkPos.y + std::max(viewport->WorkSize.y - size.y, 0.0f);
-		const ImVec2 inside
-		(
-			std::clamp(position.x, viewport->WorkPos.x, lastX),
-			std::clamp(position.y, viewport->WorkPos.y, lastY)
-		);
-
-		const bool isOutside = inside.x != position.x || inside.y != position.y;
-
-		if (isOutside)
-		{
-			ImGui::SetWindowPos(inside);
-		}
 	}
 
 	// Width of a Preferences control that leaves `trailingWidth` pixels of its row for what follows it.
@@ -3661,7 +3778,10 @@ namespace
 		ImGui::SliderFloat("##ui_scale", &draft, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE, "UI scale %.2f");
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/SliderFloat/##ui_scale");
 
-		if (ImGui::IsItemDeactivatedAfterEdit())
+		const bool isScaleEntered = ImGui::IsItemDeactivatedAfterEdit();
+		const bool isNumber = !std::isnan(draft);
+
+		if (isScaleEntered && isNumber) // a typed "nan" is no scale: the one in use stays
 		{
 			workspace.m_UIScaleSetting = std::clamp(draft, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE);
 		}
@@ -3718,18 +3838,23 @@ namespace
 	static void PushPaletteWindowStyle()
 	{
 		const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+		// On a low display it opens higher, so that the last frame's height fits below it; what is higher still scrolls.
+		const ImGuiWindow* window = ImGui::FindWindowByName(PALETTE_WINDOW_NAME);
+		const f32 height = window != nullptr ? window->Size.y : 0.0f;
+		const f32 room = std::max(mainViewport->WorkSize.y - height, 0.0f);
 		ImGui::SetNextWindowPos
 		(
 			ImVec2
 			(
 				mainViewport->WorkPos.x + mainViewport->WorkSize.x * 0.5f,
-				mainViewport->WorkPos.y + mainViewport->WorkSize.y * 0.14f
+				mainViewport->WorkPos.y + std::min(mainViewport->WorkSize.y * 0.14f, room)
 			),
 			ImGuiCond_Always,
 			ImVec2(0.5f, 0.0f)
 		);
 
 		ImGui::SetNextWindowSize(ImVec2(std::min(ui::Scaled(PALETTE_WIDTH), mainViewport->WorkSize.x), 0.0f));
+		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), mainViewport->WorkSize);
 		PushScaledWindowPadding(10.0f, 10.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
 		ImGui::PushStyleColor(ImGuiCol_Border, ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)));
@@ -3766,7 +3891,7 @@ namespace
 		ImGui::SetNextItemWidth(-1.0f);
 
 		const bool isQueryChanged =
-			ImGui::InputTextWithHint("##pq", "Type a command...", workspace.m_PaletteQuery, sizeof(workspace.m_PaletteQuery));
+			DrawQueryInput("##pq", "Type a command...", workspace.m_PaletteQuery, sizeof(workspace.m_PaletteQuery));
 
 		if (isQueryChanged)
 		{
@@ -3887,7 +4012,7 @@ namespace
 			ImGuiWindowFlags_NoMove;
 		bool keepOpen = true;
 
-		if (ImGui::Begin("##command_palette", &keepOpen, flags))
+		if (ImGui::Begin(PALETTE_WINDOW_NAME, &keepOpen, flags))
 		{
 			std::vector<u32>& hits = workspace.m_PaletteHits;
 			hits.clear();
@@ -3917,7 +4042,7 @@ namespace
 			DrawPaletteResults(workspace, hits, isSelectionMoved, chosen);
 
 			// see DrawSearchPopup: not the Enter that opened the palette
-			const bool isEnterPressed = !workspace.m_WasPaletteJustOpened && IsEnterPressed();
+			const bool isEnterPressed = !workspace.m_WasPaletteJustOpened && IsEnterKeyPressed();
 			const bool hasHits = !hits.empty();
 			bool shouldRunSelected = isEnterPressed && hasHits;
 
@@ -4078,26 +4203,26 @@ namespace
 	{
 		if (setup == "framegraph")
 		{
-			ImGui::SetWindowFocus("Frame Graph");
+			BringWindowToFront("Frame Graph");
 		}
 		else if (setup == "history")
 		{
-			ImGui::SetWindowFocus("History");
+			BringWindowToFront("History");
 		}
 		else if (setup == "performance")
 		{
-			ImGui::SetWindowFocus("Performance");
+			BringWindowToFront("Performance");
 		}
 		else if (setup.starts_with("model-viewer"))
 		{
 			workspace.m_ModelViewerPanel.m_Request.m_UsesGraphMaterial = setup == "model-viewer-graph";
-			ImGui::SetWindowFocus("Model Viewer");
+			BringWindowToFront("Model Viewer");
 		}
 		else if (setup.starts_with("stress"))
 		{
 			workspace.m_StressPanel.m_DisplayMode = setup == "stress-3d" ? 1 : 0;
 			workspace.m_StressPanel.m_ShowsInViewport = setup == "stress-viewport";
-			ImGui::SetWindowFocus("Renderer Stress");
+			BringWindowToFront("Renderer Stress");
 		}
 	}
 
@@ -4131,14 +4256,28 @@ namespace
 
 	// The last frame of the shortest headless run (--smoke, three frames); the dock layout has its final size by then.
 	constexpr u64 STARTUP_OPTIONS_FRAME = 2;
+	constexpr u32 STARTUP_FILE_FRAME_COUNT = 2; // an --import is applied in the second frame
+	// The options come after the panels of their frame: the next frame draws the view, and a tab brought to the front can
+	// take one more.
+	constexpr u32 STARTUP_VIEW_FRAME_COUNT = static_cast<u32>(STARTUP_OPTIONS_FRAME) + 3;
+
+	bool HasViewOption(const editor::WorkspaceOptions& options)
+	{
+		return options.m_SelectNodes[0] != '\0' || options.m_HasZoom || options.m_FocusNode >= 0;
+	}
 
 	// Selection and view requests from the command line, applied once the canvas knows its size (STARTUP_OPTIONS_FRAME).
 	void ApplyStartupOptions(editor::Workspace& workspace)
 	{
 		const ui::GraphView view = workspace.m_Document->View();
-		workspace.m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(view.m_Nodes.size()), false);
+		const bool isSelectionGiven = workspace.m_Options.m_SelectNodes[0] != '\0';
 
-		workspace.m_Canvas.m_IsFrameSelected.Assign(static_cast<u32>(view.m_Frames.size()), false);
+		// without --select the node a startup tour is about stays selected
+		if (isSelectionGiven)
+		{
+			workspace.m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(view.m_Nodes.size()), false);
+			workspace.m_Canvas.m_IsFrameSelected.Assign(static_cast<u32>(view.m_Frames.size()), false);
+		}
 
 		const std::size_t nodeCount = view.m_Nodes.size();
 		const char* cursor = workspace.m_Options.m_SelectNodes;
@@ -4161,7 +4300,9 @@ namespace
 			cursor = (*end == ',') ? end + 1 : end;
 		}
 
-		if (workspace.m_Options.m_HasZoom && workspace.m_Canvas.m_ScreenSize.x > 1.0f)
+		const bool hasViewOption = workspace.m_Options.m_HasZoom || workspace.m_Options.m_FocusNode >= 0;
+
+		if (hasViewOption && workspace.m_Canvas.m_ScreenSize.x > 1.0f)
 		{
 			ui::ComputeLayout(workspace.m_Canvas, view);
 			ui::Vec2 target = ui::RectCenter(workspace.m_Canvas.m_Bounds);
@@ -4306,28 +4447,79 @@ namespace
 			return true;
 		}
 
-		if (target.rfind("node:", 0) == 0)
+		const ui::CanvasState& canvas = workspace.m_Canvas;
+		const i32 tourNode = editor::HighlightedTourNode(target);
+		const u32 viewIndex = TourNodeViewIndex(workspace.m_Tour, *workspace.m_Document, tourNode);
+		const ImGuiWindow* const graphWindow = ImGui::FindWindowByName("Graph");
+		const bool isGraphShown = graphWindow != nullptr && graphWindow->WasActive;
+
+		const bool hasLayout = viewIndex < canvas.m_NodeLayouts.size();
+
+		if (!isGraphShown || !hasLayout)
 		{
-			const u32 number = static_cast<u32>(std::strtoul(target.c_str() + 5, nullptr, 10));
-			const u32 viewIndex = TourNodeViewIndex(workspace.m_Tour, *workspace.m_Document, static_cast<i32>(number));
-
-			if (viewIndex >= workspace.m_Canvas.m_NodeLayouts.size())
-			{
-				return false;
-			}
-
-			const ui::Rect& rect = workspace.m_Canvas.m_NodeLayouts[viewIndex].m_Rect;
-			const ui::Vec2 a = ui::WorldToScreen(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenOrigin, rect.min);
-
-			const ui::Vec2 b = ui::WorldToScreen(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenOrigin, rect.max);
-
-			min = ImVec2(a.x, a.y);
-			max = ImVec2(b.x, b.y);
-
-			return true;
+			return false;
 		}
 
-		return false;
+		// only the part of the node inside the canvas: the rest lies under other panels
+		const ui::Rect& rect = canvas.m_NodeLayouts[viewIndex].m_Rect;
+		const ui::Vec2 a = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, rect.min);
+		const ui::Vec2 b = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, rect.max);
+		const ui::Vec2 end = canvas.m_ScreenOrigin + canvas.m_ScreenSize;
+		min = ImVec2(std::max(a.x, canvas.m_ScreenOrigin.x), std::max(a.y, canvas.m_ScreenOrigin.y));
+		max = ImVec2(std::min(b.x, end.x), std::min(b.y, end.y));
+
+		return min.x < max.x && min.y < max.y;
+	}
+
+	// Once per shown step: the node a SET_ACTIVE step is about is selected, which shows it in the Inspector, and the graph
+	// moves when a node of the step is out of view or too small to read. A pointer step leaves both to its pointer.
+	void ShowStepNodes(editor::Workspace& workspace, const editor::TourStep& step)
+	{
+		std::vector<u32> nodes;
+		editor::FindShownStepNodes(workspace.m_Tour, *workspace.m_Document, nodes);
+		const bool hasNodes = !nodes.empty();
+		const bool isPointerStep = editor::IsTourPointerCommand(step.m_Command);
+
+		if (!hasNodes || isPointerStep)
+		{
+			return;
+		}
+
+		if (step.m_Command == editor::TourCommand::SET_ACTIVE)
+		{
+			SelectOnly(workspace, nodes.front());
+		}
+
+		ui::CanvasState& canvas = workspace.m_Canvas;
+
+		if (canvas.m_ScreenSize.x <= 1.0f)
+		{
+			return; // not drawn yet: its first frame fits the view
+		}
+
+		const ui::GraphView view = workspace.m_Document->View();
+		ui::ComputeLayout(canvas, view);
+		ui::Rect bounds = canvas.m_NodeLayouts[nodes.front()].m_Rect;
+
+		for (const u32 node : nodes)
+		{
+			bounds = ui::RectUnion(bounds, canvas.m_NodeLayouts[node].m_Rect);
+		}
+
+		const bool isInView = ui::ContainsRect(ui::VisibleWorldRect(canvas.m_View, canvas.m_ScreenSize), bounds);
+
+		if (isInView && canvas.m_View.m_Zoom >= INITIAL_MIN_ZOOM)
+		{
+			return;
+		}
+
+		ui::FitView(canvas, view, false);
+
+		if (canvas.m_View.m_Zoom < INITIAL_MIN_ZOOM)
+		{
+			canvas.m_View.m_Zoom = INITIAL_MIN_ZOOM;
+			canvas.m_View = ui::CenterViewOn(canvas.m_View, canvas.m_ScreenSize, ui::RectCenter(bounds));
+		}
 	}
 
 	// Once per shown step: its panel setup, then the panel its highlight names brought to the front (a docked tab may be
@@ -4341,9 +4533,13 @@ namespace
 
 		const editor::TourPanelTarget* panel = editor::FindTourPanelTarget(step.m_Highlight);
 
-		if (panel != nullptr && panel->m_IsFocused)
+		// The step of a startup tour is shown again in the frame that applies the options: the panel of --open stays in front.
+		const bool isStartupFrame = workspace.m_FrameIndex == STARTUP_OPTIONS_FRAME;
+		const bool isPanelGiven = isStartupFrame && workspace.m_Options.m_OpenPanel[0] != '\0';
+
+		if (panel != nullptr && panel->m_IsFocused && !isPanelGiven)
 		{
-			ImGui::SetWindowFocus(panel->m_WindowName);
+			BringWindowToFront(panel->m_WindowName);
 		}
 	}
 
@@ -4486,8 +4682,9 @@ namespace
 			if (ImGui::Button("Return to the tour"))
 			{
 				ReturnToTour(run, document);
-				// the indices name nodes of the state just left
+				// the indices name nodes of the state just left; the step then selects and shows its own node again
 				ui::ClearSelection(workspace.m_Canvas);
+				workspace.m_TourFocusedStep = editor::NO_TOUR_INDEX;
 			}
 
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Return to the tour");
@@ -4535,10 +4732,16 @@ namespace
 		// step again.
 		const editor::TourStep* step = editor::ShownTourStep(run);
 
+		if (step == nullptr)
+		{
+			workspace.m_TourFocusedStep = editor::NO_TOUR_INDEX; // Back to the start: the first step is shown anew
+		}
+
 		// The highlight: a pulsing outline over the panel or node the step talks about, drawn above every window.
 		if (step != nullptr && workspace.m_TourFocusedStep != run.m_ShownStep)
 		{
 			FocusHighlightedPanel(workspace, *step);
+			ShowStepNodes(workspace, *step);
 			workspace.m_TourFocusedStep = run.m_ShownStep;
 		}
 
@@ -4982,7 +5185,7 @@ namespace
 
 		if (isModelNeeded)
 		{
-			ImGui::SetWindowFocus("Model Viewer"); // models load only while it is in view
+			BringWindowToFront("Model Viewer"); // models load only while it is in view
 		}
 	}
 
@@ -5496,6 +5699,53 @@ namespace editor
 		return workspace.m_Options.m_IsScripted || isDriving;
 	}
 
+	// The tool windows are no popups of Dear ImGui. Closes the first open one; false when none is open.
+	static bool CloseToolWindow(editor::Workspace& workspace)
+	{
+		bool* const openFlags[] =
+		{
+			&workspace.m_IsSearchOpen,
+			&workspace.m_IsPaletteOpen,
+			&workspace.m_IsShortcutsWindowOpen,
+			&workspace.m_IsPreferencesOpen,
+		};
+
+		for (bool* const isOpen : openFlags)
+		{
+			if (*isOpen)
+			{
+				*isOpen = false;
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	void GoBack(editor::Workspace& workspace)
+	{
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+
+		if (context.OpenPopupStack.empty())
+		{
+			if (!CloseToolWindow(workspace))
+			{
+				RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
+			}
+		}
+		else if (ImGui::GetTopMostPopupModal() != nullptr)
+		{
+			// Modal dialogs handle Escape as their cancel action on the next frame.
+			ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+			ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+		}
+		else
+		{
+			ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
+		}
+	}
+
 	bool RequestDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
 	{
 		bool shouldDiscardAtOnce = editor::IsUnattendedRun(workspace);
@@ -5634,10 +5884,20 @@ namespace editor
 	{
 		if (isDialogBusy)
 		{
+			const bool isSameDocument = workspace.m_DialogDocumentSerial == workspace.m_DocumentSerial;
+
+			if (isSameDocument && workspace.m_FileRequest == workspace.m_DialogRequest)
+			{
+				workspace.m_FileRequest = editor::FileRequest::NONE; // the command was given twice
+			}
+
 			return editor::FileRequest::NONE;
 		}
 
-		return std::exchange(workspace.m_FileRequest, editor::FileRequest::NONE);
+		workspace.m_DialogRequest = std::exchange(workspace.m_FileRequest, editor::FileRequest::NONE);
+		workspace.m_DialogDocumentSerial = workspace.m_DocumentSerial;
+
+		return workspace.m_DialogRequest;
 	}
 
 	bool IsSaveStillAllowed(editor::Workspace& workspace, u32 documentSerial)
@@ -5663,6 +5923,21 @@ namespace editor
 		ui::RequestDragCancel(workspace.m_FrameGraphPanel.m_Canvas);
 	}
 
+	// Such a drag pans the view while it is held still at an edge of the canvas.
+	static bool HasPanningDrag(const ui::CanvasState& canvas)
+	{
+		const ui::DragType type = canvas.m_DragType;
+		const bool isGraphDrag = type == ui::DragType::MOVE || type == ui::DragType::BOX_SELECT || type == ui::DragType::LINK;
+
+		if (!isGraphDrag || !canvas.m_WasDragged)
+		{
+			return false;
+		}
+
+		// a canvas that is hidden during the drag keeps its state after the release
+		return ImGui::IsMouseDown(ImGuiMouseButton_Left);
+	}
+
 	bool IsWorkspaceAnimating(const editor::Workspace& workspace)
 	{
 		const editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
@@ -5670,7 +5945,9 @@ namespace editor
 		const bool isTurning = modelViewer.m_WantsPicture && modelViewer.m_Request.m_IsOrbiting;
 		const bool isStressRunning = stress.m_IsVisible && stress.m_IsRunning;
 
-		return isTurning || isStressRunning;
+		const bool isDragging = HasPanningDrag(workspace.m_Canvas) || HasPanningDrag(workspace.m_FrameGraphPanel.m_Canvas);
+
+		return isTurning || isStressRunning || isDragging;
 	}
 
 	bool HasVisibleChange(const editor::Workspace& workspace, bool hasInputEvent)
@@ -5731,6 +6008,8 @@ namespace editor
 		workspace.m_Canvas.m_IsNodeSelected.Resize(0);
 		workspace.m_Canvas.m_IsFrameSelected.Resize(0);
 		workspace.m_Canvas.m_LinkSelection = {};
+		// The new document can have the revision, the counts and even the address of the old one.
+		workspace.m_Canvas.m_LayoutCache = {};
 		workspace.m_Canvas.m_IsFitPending = true;
 		workspace.m_Canvas.m_InitialMinZoom = INITIAL_MIN_ZOOM;
 		workspace.m_Canvas.m_DragType = ui::DragType::NONE;
@@ -5784,6 +6063,20 @@ namespace editor
 		);
 
 		return true;
+	}
+
+	u32 StartupFrameCount(const WorkspaceOptions& options)
+	{
+		const bool hasTour = options.m_TourPath[0] != '\0'; // its step selects and shows a node after the startup options
+		const bool hasPanel = options.m_OpenPanel[0] != '\0';
+		const bool hasView = HasViewOption(options);
+
+		if (hasTour || hasPanel || hasView)
+		{
+			return STARTUP_VIEW_FRAME_COUNT;
+		}
+
+		return options.m_ImportPath[0] != '\0' ? STARTUP_FILE_FRAME_COUNT : 1;
 	}
 
 	void InitializeWorkspace(editor::Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine)
@@ -5943,7 +6236,9 @@ namespace editor
 		workspace.m_Scratch.m_FieldEdits.m_Widgets = &workspace.m_Widgets;
 		DrawFrameGraphPanel(workspace.m_FrameGraphPanel);
 		DrawStressPanel(workspace.m_StressPanel);
-		workspace.m_ModelViewerPanel.m_HasGraphMaterial = workspace.m_Document->Material() != nullptr;
+		const editor::MaterialResult* const material = workspace.m_Document->Material();
+		// version 0: nothing has compiled yet
+		workspace.m_ModelViewerPanel.m_HasGraphMaterial = material != nullptr && material->m_Version != 0;
 		workspace.m_ModelViewerPanel.m_ModelFolderRect =
 			workspace.m_Probe != nullptr ? &workspace.m_Probe->m_ModelFolderRect : nullptr;
 		DrawModelViewerPanel(workspace.m_ModelViewerPanel);
@@ -5992,11 +6287,12 @@ namespace editor
 
 		// A drag (slider, card width, socket value) is one undo step while the button is held; releasing it ends the step.
 		// Typing into a field that edits at every key (the hex field of a colour picker) is one step too, while the field
-		// has the keyboard.
+		// has the keyboard, and so are the arrow keys on a value that Space holds.
 		const bool isMouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
 		const bool isTextInputWanted = ImGui::GetIO().WantTextInput;
+		const bool isValueHeld = ui::IsValueHeldByKeyboard();
 
-		if (!isMouseDown && !isTextInputWanted)
+		if (!isMouseDown && !isTextInputWanted && !isValueHeld)
 		{
 			workspace.m_Document->EndCoalescing();
 		}
@@ -6005,6 +6301,12 @@ namespace editor
 		{
 			ApplyStartupOptions(workspace);
 			workspace.m_IsStartupApplied = true;
+
+			// The frames before fitted the whole graph again: the step of a startup tour moves it to its node once more.
+			if (!HasViewOption(workspace.m_Options))
+			{
+				workspace.m_TourFocusedStep = editor::NO_TOUR_INDEX;
+			}
 		}
 
 		DrawSearchPopup(workspace);

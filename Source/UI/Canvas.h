@@ -86,6 +86,8 @@ namespace ui
 		// hover tests read the hit grid (BuildHitGrid); off, they test every card and link (tests turn it off to compare)
 		bool m_IsHitGridEnabled = true;
 		const char* m_EmptyHint = "Double-click or press Shift+A to add a node";
+		// the owner ignores the edits (CanvasEvents): the tooltips do not offer them
+		bool m_IsReadOnly = false;
 		// another panel with the keyboard focus deletes its own selection with Delete: the canvas under the mouse leaves it
 		bool m_IsDeleteKeyTaken = false;
 		// GPU-driven drawing of the grid, cards, reroutes, sockets and links (CanvasGPU.h); callback null = tessellate on the CPU
@@ -167,7 +169,7 @@ namespace ui
 		u32 m_Revision = 0;
 		u32 m_SocketCount = 0;
 		u32 m_LinkCount = 0;
-		// the canvas reported a value: the next revision change is expected
+		// the edit just began, or the canvas reported a value: the next revision change is expected
 		bool m_IsOwnChangePending = false;
 		bool m_IsPopupOpenRequested = false; // typed input and colour picker are popups
 		f32 m_StartValue = 0.0f; // value when the edit began: a cancelled drag reports it back
@@ -257,6 +259,7 @@ namespace ui
 		// The same point in the world: a move and a box select hold on to it while the wheel zooms the view under them.
 		Vec2 m_DragStartWorld;
 		Vec2 m_DragDelta; // world offset applied to the selection while moving
+		Vec2 m_LayoutDelta; // the one the last layout gave the moved cards: what is drawn with them uses it, not a newer one
 		Vec2 m_LastMouseScreen; // the cursor of the last frame that had a mouse position
 		// Seconds the cursor of the running drag has stayed in a left or right (x), top or bottom (y) edge pan zone.
 		Vec2 m_EdgeZoneSeconds;
@@ -269,7 +272,8 @@ namespace ui
 		u32 m_BreakSocket = INVALID_INDEX;
 
 		u32 m_PressedNode = INVALID_INDEX; // node under the cursor when the left button went down
-		NodeClickOp m_NodeClickOp = NodeClickOp::SELECT_ONLY; // of that press
+		u32 m_PressedFrame = INVALID_INDEX; // frame under it, when the press took a frame by its header
+		NodeClickOp m_NodeClickOp = NodeClickOp::SELECT_ONLY; // of the press on a node
 		BoxSelectOp m_BoxSelectOp = BoxSelectOp::REPLACE; // of the running box select
 		ValueFieldEdit m_ValueEdit;
 		bool m_WasDragged = false; // the press turned into a drag (moved past the click threshold)
@@ -410,6 +414,9 @@ namespace ui
 	// One entry per socket of the view: 1 when any link touches it.
 	std::vector<u8> FindLinkedSockets(const GraphView& graph);
 
+	// World width of a node's card: a reroute is a dot, and a node without a width of its own has the default one.
+	f32 NodeCardWidth(const NodeRow& node);
+
 	// World height of a node's card. `isSocketLinked` has one entry per socket of the view.
 	f32 NodeCardHeight(const GraphView& graph, const NodeRow& node, std::span<const u8> isSocketLinked);
 
@@ -445,6 +452,7 @@ namespace ui
 	// hit grid when BuildHitGrid made one, else tests every link; the result is the same. Valid after ComputeLayout.
 	u32 HitTestLink(CanvasState& state, const GraphView& graph, const CanvasOptions& options, Vec2 mouseScreen);
 
+	// The nearest socket within `radius`; a card that covers `world` hides the pins of the cards below it.
 	// A reroute's sockets share its centre: left of it is the input, the centre and right of it the output.
 	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, Vec2 world, f32 radius);
 

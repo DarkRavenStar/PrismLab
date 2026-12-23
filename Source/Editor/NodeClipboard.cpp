@@ -439,11 +439,104 @@ namespace
 		}
 	}
 
+	// `firstDelta`, moved on by PASTE_OFFSET down and right in steps while a node of `insertion` would land exactly on one of
+	// `existingNodes`.
+	ui::Vec2 StepOffNodes(
+		const editor::NodeInsertion& insertion,
+		ui::Vec2 firstDelta,
+		std::span<const ui::NodeRow> existingNodes
+	)
+	{
+		std::vector<std::pair<f32, f32>> takenPositions;
+
+		for (const ui::NodeRow& row : existingNodes)
+		{
+			takenPositions.emplace_back(row.m_Position.x, row.m_Position.y);
+		}
+
+		std::ranges::sort(takenPositions);
+
+		ui::Vec2 delta = firstDelta;
+
+		for (u32 step = 0; step < editor::MAXIMUM_PASTE_STEP_COUNT; ++step)
+		{
+			const f32 distance = editor::PASTE_OFFSET * static_cast<f32>(step);
+			delta = firstDelta + ui::Vec2{ .x = distance, .y = distance };
+			const bool isOnNode = std::ranges::any_of
+			(
+				insertion.m_Nodes,
+				[&](const editor::InsertedNode& node)
+				{
+					const ui::Vec2 moved = node.m_Position + delta;
+
+					return std::ranges::binary_search(takenPositions, std::pair<f32, f32>(moved.x, moved.y));
+				}
+			);
+
+			if (!isOnNode)
+			{
+				break;
+			}
+		}
+
+		return delta;
+	}
+
+	// True when a node of `insertion`, moved by `delta`, starts in the visible part of the graph; also before the canvas has a
+	// size.
+	bool IsInsertionInView(const ui::CanvasState& canvas, const editor::NodeInsertion& insertion, ui::Vec2 delta)
+	{
+		if (canvas.m_ScreenSize.x <= 0.0f)
+		{
+			return true;
+		}
+
+		const ui::Rect visible = ui::VisibleWorldRect(canvas.m_View, canvas.m_ScreenSize);
+
+		return std::ranges::any_of
+		(
+			insertion.m_Nodes,
+			[&](const editor::InsertedNode& node)
+			{
+				return ui::ContainsPoint(visible, node.m_Position + delta);
+			}
+		);
+	}
+
+	// How far a copy moves: to the cursor, or beside its originals. A paste beside originals that are out of view goes to the
+	// middle of the view, where the user sees it.
+	ui::Vec2 ChooseCopyDelta(
+		const editor::Workspace& workspace,
+		const editor::NodeInsertion& insertion,
+		const ui::Vec2* cursorWorld,
+		bool isKeptInView
+	)
+	{
+		const std::span<const ui::NodeRow> existingNodes = workspace.m_Document->View().m_Nodes;
+		const ui::Vec2 delta = editor::ChoosePasteDelta(insertion, cursorWorld, existingNodes);
+		const bool isInView = IsInsertionInView(workspace.m_Canvas, insertion, delta);
+
+		if (cursorWorld != nullptr || !isKeptInView || isInView)
+		{
+			return delta;
+		}
+
+		const ui::Vec2 center =
+			ui::RectCenter(ui::VisibleWorldRect(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenSize));
+
+		const ui::Vec2 freeCenter = editor::ChooseFreePosition(center, existingNodes);
+		const ui::Vec2 toCenter = editor::ChoosePasteDelta(insertion, &freeCenter, existingNodes);
+
+		// the corner of several nodes may be the place of none of them: compare the nodes of the copy too
+		return StepOffNodes(insertion, toCenter, existingNodes);
+	}
+
 	// Adds the nodes of `copy` to the open document as one undo step `operation` (a string literal) and selects them.
 	void InsertCopy(
 		editor::Workspace& workspace,
 		const editor::DocumentFile& copy,
 		const ui::Vec2* cursorWorld,
+		bool isKeptInView,
 		const char* operation
 	)
 	{
@@ -471,7 +564,7 @@ namespace
 			return;
 		}
 
-		editor::MoveInsertion(insertion, editor::ChoosePasteDelta(insertion, cursorWorld, document.View().m_Nodes));
+		editor::MoveInsertion(insertion, ChooseCopyDelta(workspace, insertion, cursorWorld, isKeptInView));
 
 		const editor::InsertionResult result = document.InsertNodes(insertion, operation);
 
@@ -780,39 +873,36 @@ namespace editor
 			return *cursorWorld - corner;
 		}
 
-		std::vector<std::pair<f32, f32>> takenPositions;
+		return StepOffNodes(insertion, { .x = PASTE_OFFSET, .y = PASTE_OFFSET }, existingNodes);
+	}
 
-		for (const ui::NodeRow& row : existingNodes)
+	ui::Vec2 ChooseFreePosition(ui::Vec2 position, std::span<const ui::NodeRow> existingNodes)
+	{
+		constexpr f32 NEAR_DISTANCE = PASTE_OFFSET * 0.5f;
+
+		for (u32 step = 0; step < MAXIMUM_PASTE_STEP_COUNT; ++step)
 		{
-			takenPositions.emplace_back(row.m_Position.x, row.m_Position.y);
-		}
-
-		std::ranges::sort(takenPositions);
-
-		ui::Vec2 delta;
-
-		for (u32 step = 1; step <= MAXIMUM_PASTE_STEP_COUNT; ++step)
-		{
-			const f32 distance = PASTE_OFFSET * static_cast<f32>(step);
-			delta = { .x = distance, .y = distance };
-			const bool isOnNode = std::ranges::any_of
+			const bool isTaken = std::ranges::any_of
 			(
-				insertion.m_Nodes,
-				[&](const InsertedNode& node)
+				existingNodes,
+				[&](const ui::NodeRow& row)
 				{
-					const ui::Vec2 moved = node.m_Position + delta;
+					const f32 distanceX = std::fabs(row.m_Position.x - position.x);
+					const f32 distanceY = std::fabs(row.m_Position.y - position.y);
 
-					return std::ranges::binary_search(takenPositions, std::pair<f32, f32>(moved.x, moved.y));
+					return distanceX < NEAR_DISTANCE && distanceY < NEAR_DISTANCE;
 				}
 			);
 
-			if (!isOnNode)
+			if (!isTaken)
 			{
 				break;
 			}
+
+			position = position + ui::Vec2{ .x = PASTE_OFFSET, .y = PASTE_OFFSET };
 		}
 
-		return delta;
+		return position;
 	}
 
 	void MoveInsertion(NodeInsertion& insertion, ui::Vec2 delta)
@@ -882,7 +972,7 @@ namespace editor
 			return;
 		}
 
-		InsertCopy(workspace, copy, cursorWorld, PASTE_STEP_LABEL);
+		InsertCopy(workspace, copy, cursorWorld, true, PASTE_STEP_LABEL);
 	}
 
 	void DuplicateSelectedNodes(Workspace& workspace)
@@ -894,6 +984,6 @@ namespace editor
 
 		const DocumentFile copy = CopyNodes(*workspace.m_Document, workspace.m_Canvas.m_IsNodeSelected);
 
-		InsertCopy(workspace, copy, nullptr, DUPLICATE_STEP_LABEL);
+		InsertCopy(workspace, copy, nullptr, false, DUPLICATE_STEP_LABEL);
 	}
 } // namespace editor

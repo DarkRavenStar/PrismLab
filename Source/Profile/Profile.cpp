@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -340,7 +341,22 @@ namespace profile
 			table.append(numbers, static_cast<size_t>(length));
 		}
 
-		return platform::WriteFileAtomically(outputPath, table) == platform::PlatformStatus::OK;
+		const u32 lostCount = DroppedZoneCount();
+
+		if (lostCount > 0)
+		{
+			// a row like the others, so that a program that reads the table still can
+			table.append
+			(
+				"(later zones, not recorded: the memory for zones was full)\t" + std::to_string(lostCount) + "\t0\t0\t0\t0\t0\n"
+			);
+		}
+
+		// the next run makes a table again: no temporary file stays when this one cannot take its place
+		const std::span<const u8> bytes(reinterpret_cast<const u8*>(table.data()), table.size());
+
+		return platform::WriteFileAtomically(outputPath, bytes, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
+			platform::PlatformStatus::OK;
 	}
 
 	void RecordZone(const char* name, u64 startMicroseconds, u64 durationMicroseconds)

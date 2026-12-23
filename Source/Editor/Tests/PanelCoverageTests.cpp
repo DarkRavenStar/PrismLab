@@ -6,11 +6,13 @@
 // How a widget is reached: the mouse is moved over a grid of points and the widget under it is read from ImGui (the hovered
 // id), so a test needs no layout numbers; the text that a frame draws is read from ImGui's own text log.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -19,9 +21,11 @@
 
 #include "imgui_internal.h"
 
+#include "Core/Math.h"
 #include "Editor/Document.h"
 #include "Editor/FrameGraphPanel.h"
 #include "Editor/MaterialDocument.h"
+#include "Editor/MockNodeTypes.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
@@ -34,6 +38,8 @@
 #include "Reflect/Registry.h"
 #include "Scene/Scene.h"
 #include "UI/Theme.h"
+#include "UI/Tooltip.h"
+#include "UI/WidgetTable.h"
 #include "Undo/UndoHistory.h"
 
 namespace ed = editor;
@@ -54,6 +60,7 @@ namespace
 	// the first scanned point is inside the left edge of a widget that starts at the edge
 	constexpr f32 SCAN_INSET = 12.0f;
 	constexpr f32 MENU_ITEM_SCAN_STEP = 3.0f;
+	constexpr f32 LOG_SCAN_STEP_X = 40.0f; // narrower than the hint of a log entry with more lines
 	constexpr f32 DRAG_STEPS = 6.0f; // moves of a drag between its press and its release
 	constexpr f32 ROW_CLICK_FRACTION = 0.6f; // right of the graph column of a history row
 	constexpr u32 HISTORY_NODE_COUNT = 3;
@@ -507,6 +514,65 @@ TEST_CASE("LogDrawsOnlyTheFirstLineOfAMultiLineEntryAndHintsTheRest")
 	CHECK(!Contains(text, "second line of the compiler output"));
 }
 
+// The Log is narrow in the default layout: a path or a reason at the end of a long line was cut off without a way to read it.
+TEST_CASE("ALogLineWiderThanTheLogIsShownWholeAsATooltip")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const std::string wide = std::string(300, 'w') + " the end of the line";
+
+	for (const bool isWide : { false, true })
+	{
+		workspace->m_Log.clear();
+		ed::LogToWorkspace(*workspace, ed::LogLevel::INFO, "%s", isWide ? wide.c_str() : "short");
+		ReadEditorText(*workspace, "Log");
+		const ImGuiWindow* lines = FindWindowByPrefix("Log/##log_lines");
+		REQUIRE(lines != nullptr);
+		constexpr f32 TEXT_OFFSET = 60.0f; // right of the level
+		ImGui::GetIO().AddMousePosEvent(lines->WorkRect.Min.x + TEXT_OFFSET, lines->WorkRect.Min.y + SCAN_STEP_Y);
+		DrawEditorFrame(*workspace);
+		DrawEditorFrame(*workspace);
+		const ImGuiWindow* tooltip = FindWindowByPrefix("##Tooltip");
+		const bool isTooltipShown = tooltip != nullptr && tooltip->Active;
+		CAPTURE(isWide);
+		CHECK(isTooltipShown == isWide);
+	}
+}
+
+// The other lines are no explanation of a control: View > Tooltips does not hide them.
+TEST_CASE("TheOtherLinesOfALogEntryAreShownWithTooltipsOff")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_Log.clear();
+	ed::LogToWorkspace(*workspace, ed::LogLevel::ERR, "%s", "first line\nsecond line of the compiler output");
+	ReadEditorText(*workspace, "Log");
+	const ImGuiWindow* lines = FindWindowByPrefix("Log/##log_lines");
+	REQUIRE(lines != nullptr);
+	const ImVec2 firstRow = ImVec2(lines->WorkRect.Min.x, lines->WorkRect.Min.y + ImGui::GetTextLineHeight() * 0.5f);
+
+	for (const bool areTooltipsShown : { true, false })
+	{
+		workspace->m_ShowTooltips = areTooltipsShown;
+		bool isRestShown = false;
+
+		for (f32 x = firstRow.x; x < lines->WorkRect.Max.x && !isRestShown; x += LOG_SCAN_STEP_X)
+		{
+			ImGui::GetIO().AddMousePosEvent(x, firstRow.y);
+			DrawEditorFrame(*workspace);
+			DrawEditorFrame(*workspace);
+			isRestShown = Contains(ReadEditorText(*workspace, "Log"), "second line of the compiler output");
+		}
+
+		CAPTURE(areTooltipsShown);
+		CHECK(isRestShown);
+	}
+
+	ui::SetTooltipsShown(true); // the switch is one for the process
+}
+
 // ---- the Outliner row context menu and the drop on the empty area -------------------------------------------
 
 namespace
@@ -627,6 +693,68 @@ TEST_CASE("OutlinerRowMenuRenamesAddsAChildAndMakesARoot")
 	frame();
 	ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
 	frame();
+}
+
+// Del and F2 stand beside the menu's items, so with the menu open they mean the row it belongs to.
+TEST_CASE("OutlinerRowMenuSelectsItsRowForTheKeysItNames")
+{
+	const HeadlessUI headless;
+	OutlinerFixture fixture;
+	ed::OutlinerPanel& panel = fixture.m_Panel;
+	BuildOutlinerFixture(fixture);
+	auto frame = [&]
+	{
+		DrawOutlinerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ed::OutlinerSelect(panel, fixture.m_Rig, false);
+	ImGuiWindow* menu = nullptr;
+	OpenRowMenu(frame, panel, fixture.m_Arm, menu);
+	REQUIRE(menu != nullptr);
+	CHECK(panel.m_Active == fixture.m_Arm);
+	CHECK(scene::IsSelected(panel.m_Scene, fixture.m_Arm));
+	CHECK(!scene::IsSelected(panel.m_Scene, fixture.m_Rig));
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, true);
+	frame();
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, false);
+	frame();
+	CHECK(scene::IsAlive(panel.m_Scene, fixture.m_Rig));
+	CHECK(!scene::IsAlive(panel.m_Scene, fixture.m_Arm));
+}
+
+TEST_CASE("OutlinerRowMenuOnASelectedRowKeepsTheSelection")
+{
+	const HeadlessUI headless;
+	OutlinerFixture fixture;
+	ed::OutlinerPanel& panel = fixture.m_Panel;
+	BuildOutlinerFixture(fixture);
+	const scene::NodeHandle second = ed::OutlinerAddNode(panel, {}, "Second");
+	auto frame = [&]
+	{
+		DrawOutlinerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ed::OutlinerSelect(panel, fixture.m_Arm, false);
+	ed::OutlinerSelect(panel, second, true);
+	ImGuiWindow* menu = nullptr;
+	const ItemMap items = OpenRowMenu(frame, panel, fixture.m_Arm, menu);
+	REQUIRE(menu != nullptr);
+	CHECK(panel.m_Active == fixture.m_Arm);
+	CHECK(scene::SelectionCount(panel.m_Scene) == 2);
+	ClickItem(frame, items, menu->GetID("Delete"), "Delete item"); // as Del does
+	CHECK(!scene::IsAlive(panel.m_Scene, fixture.m_Arm));
+	CHECK(!scene::IsAlive(panel.m_Scene, second));
+	CHECK(scene::IsAlive(panel.m_Scene, fixture.m_Rig));
 }
 
 TEST_CASE("OutlinerRowMenuDeletesTheRowAndItsChildren")
@@ -819,6 +947,9 @@ TEST_CASE("ModelViewerHoldsATypedValueToTheFieldsRange")
 	CHECK(panel.m_Request.m_Exposure > 0.0f);
 	TypeIntoField(frame, position, "1000");
 	CHECK(panel.m_Request.m_Exposure <= 8.0f);
+	TypeIntoField(frame, position, "2.5");
+	TypeIntoField(frame, position, "nan");
+	CHECK(std::fabs(panel.m_Request.m_Exposure - EXPOSURE_TYPED) <= VALUE_TOLERANCE);
 }
 
 TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
@@ -920,6 +1051,8 @@ TEST_CASE("ModelViewerLightsAndShadowsWriteTheRequest")
 	ImVec2 position;
 	REQUIRE(FindItem(items, ImHashStr("Intensity", 0, firstSeed), position));
 	TypeIntoField(frame, position, "7");
+	CHECK(std::fabs(request.m_Lights[0].m_Intensity - INTENSITY_TYPED) <= VALUE_TOLERANCE);
+	TypeIntoField(frame, position, "nan"); // no number: the value stays
 	CHECK(std::fabs(request.m_Lights[0].m_Intensity - INTENSITY_TYPED) <= VALUE_TOLERANCE);
 	CHECK(request.m_Lights[0].m_CastsShadow);
 	ClickItem(frame, items, ImHashStr("Casts shadows", 0, firstSeed), "casts shadows checkbox");
@@ -1236,6 +1369,75 @@ TEST_CASE("ATurntableAndARunningStressSceneKeepTheFullFrameRateWithoutInput")
 	ed::DestroyStressPanel(stress);
 }
 
+TEST_CASE("TheNodeSearchAndTheCommandPaletteOpenInsideTheWindow")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	ImGuiIO& io = ImGui::GetIO();
+	io.DisplaySize.y = 420.0f; // a phone held sideways
+	const auto isInside = [&io](const char* name)
+	{
+		const ImGuiWindow* const window = ImGui::FindWindowByName(name);
+		REQUIRE(window != nullptr);
+		const ImRect rect = window->Rect();
+
+		return rect.Min.x >= 0.0f && rect.Min.y >= 0.0f && rect.Max.x <= io.DisplaySize.x && rect.Max.y <= io.DisplaySize.y;
+	};
+
+	io.AddMousePosEvent(io.DisplaySize.x - 20.0f, io.DisplaySize.y - 20.0f);
+	DrawEditorFrame(*workspace);
+	workspace->m_IsSearchOpen = true;
+	workspace->m_WasSearchJustOpened = true;
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	REQUIRE(workspace->m_IsSearchOpen);
+	CHECK(isInside("##add_node_search"));
+
+	workspace->m_IsSearchOpen = false;
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	REQUIRE(workspace->m_IsPaletteOpen);
+	CHECK(isInside("##command_palette"));
+}
+
+// Held at an edge, such a drag pans the view with no event of the mouse.
+TEST_CASE("AHeldDragOnACanvasKeepsTheFullFrameRateWithoutInput")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+
+	bool& isButtonDown = ImGui::GetIO().MouseDown[ImGuiMouseButton_Left];
+
+	for (ui::CanvasState* canvas : { &workspace->m_Canvas, &workspace->m_FrameGraphPanel.m_Canvas })
+	{
+		for (const ui::DragType type : { ui::DragType::MOVE, ui::DragType::BOX_SELECT, ui::DragType::LINK })
+		{
+			canvas->m_DragType = type;
+			isButtonDown = true;
+			canvas->m_WasDragged = false;
+			CHECK_FALSE(ed::HasVisibleChange(*workspace, false)); // only pressed
+			canvas->m_WasDragged = true;
+			CHECK(ed::HasVisibleChange(*workspace, false));
+			isButtonDown = false; // released over a hidden canvas: its state still names the drag
+			CHECK_FALSE(ed::HasVisibleChange(*workspace, false));
+		}
+
+		canvas->m_DragType = ui::DragType::NONE;
+		CHECK_FALSE(ed::HasVisibleChange(*workspace, false));
+	}
+}
+
 TEST_CASE("StressPanelSkipsItsOwnCullWhileTheRendererPictureIsShown")
 {
 	const HeadlessUI headless;
@@ -1266,6 +1468,33 @@ TEST_CASE("StressPanelSkipsItsOwnCullWhileTheRendererPictureIsShown")
 	CHECK(panel.m_Stats.m_InstancesVisible == 123);
 	CHECK(panel.m_DrawStream.m_InstanceRows.empty());
 	CHECK(std::strstr(panel.m_OverlayText, "visible 123") != nullptr);
+	ed::DestroyStressPanel(panel);
+}
+
+// An f32 angle that only grows loses its small steps: from 131,072 radians on, a turn of 0.004 is rounded away.
+TEST_CASE("TheStressCameraStillTurnsAfterDays")
+{
+	constexpr f32 ANGLE_AFTER_FIVE_DAYS = 131072.0f; // at 60 frames a second
+	constexpr u32 TURNED_FRAMES = 100;
+	constexpr f64 RADIANS_PER_FRAME = 0.004;
+	constexpr f64 TOLERANCE = 0.001;
+	constexpr f64 FULL_TURN = 2.0 * static_cast<f64>(core::PI);
+	const HeadlessUI headless;
+	jobs::JobSystem jobSystem(0);
+	ed::StressPanel panel;
+	panel.m_Context = { .m_Jobs = &jobSystem };
+	panel.m_OrbitAngle = ANGLE_AFTER_FIVE_DAYS;
+	DrawStressFrame(panel); // brings the angle into its range
+	const f64 start = static_cast<f64>(panel.m_OrbitAngle);
+
+	for (u32 frame = 0; frame < TURNED_FRAMES; ++frame)
+	{
+		DrawStressFrame(panel);
+	}
+
+	const f64 turned = static_cast<f64>(panel.m_OrbitAngle) - start;
+	const f64 error = std::remainder(turned - RADIANS_PER_FRAME * TURNED_FRAMES, FULL_TURN);
+	CHECK(std::fabs(error) < TOLERANCE);
 	ed::DestroyStressPanel(panel);
 }
 
@@ -1363,6 +1592,290 @@ TEST_CASE("TheCommandPaletteRunsTheWholeNameBeforeALongerMatch")
 	CHECK_FALSE(workspace->m_PerformancePanel.m_IsHUDVisible);
 }
 
+namespace
+{
+	void TapEditorKey(ed::Workspace& workspace, ImGuiKey key)
+	{
+		ImGui::GetIO().AddKeyEvent(key, true);
+		DrawEditorFrame(workspace);
+		ImGui::GetIO().AddKeyEvent(key, false);
+		DrawEditorFrame(workspace);
+	}
+
+	void OpenNodeSearch(ed::Workspace& workspace, const char* query)
+	{
+		workspace.m_IsSearchOpen = true;
+		workspace.m_WasSearchJustOpened = true;
+		std::snprintf(workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery), "%s", query);
+		DrawEditorFrame(workspace);
+		DrawEditorFrame(workspace);
+		DrawEditorFrame(workspace);
+	}
+} // namespace
+
+TEST_CASE("TheEnterOfTheNumberPadChoosesInTheSearchAndInTheCommandPalette")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	OpenNodeSearch(*workspace, "mix");
+	REQUIRE(!workspace->m_SearchHits.empty());
+	TapEditorKey(*workspace, ImGuiKey_KeypadEnter);
+	CHECK_FALSE(workspace->m_IsSearchOpen);
+	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount + 1);
+
+	workspace->m_IsPreferencesOpen = false;
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	std::snprintf(workspace->m_PaletteQuery, sizeof(workspace->m_PaletteQuery), "%s", "preferences");
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	TapEditorKey(*workspace, ImGuiKey_KeypadEnter);
+	CHECK_FALSE(workspace->m_IsPaletteOpen);
+	CHECK(workspace->m_IsPreferencesOpen);
+}
+
+// Shift+A works with the keyboard on the Graph, wherever the pointer rests: the new node must not land beside the view.
+TEST_CASE("ANodeAskedForWithThePointerOffTheGraphComesIntoView")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	const ui::CanvasState& canvas = workspace->m_Canvas;
+	ImGui::SetWindowFocus("Graph");
+	ImGui::GetIO().AddMousePosEvent(canvas.m_ScreenOrigin.x * 0.5f, canvas.m_ScreenOrigin.y + canvas.m_ScreenSize.y * 0.5f);
+	DrawEditorFrame(*workspace);
+	REQUIRE(canvas.m_ScreenOrigin.x > 1.0f); // the Library is left of the Graph
+
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+	TapEditorKey(*workspace, ImGuiKey_A);
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+	DrawEditorFrame(*workspace);
+	REQUIRE(workspace->m_IsSearchOpen);
+
+	const ui::Rect visible = ui::VisibleWorldRect(canvas.m_View, canvas.m_ScreenSize);
+	CHECK(ui::ContainsPoint(visible, workspace->m_SearchWorldPosition));
+}
+
+// The canvas under the pointer takes the letter keys as soon as no text field has the keyboard.
+TEST_CASE("AnEnterThatFindsNothingKeepsTheKeyboardInTheSearch")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "stress");
+	const ui::CanvasState& canvas = workspace->m_Canvas;
+	const ui::Vec2 pointer = canvas.m_ScreenOrigin + canvas.m_ScreenSize * 0.5f;
+	ImGui::GetIO().AddMousePosEvent(pointer.x, pointer.y);
+	DrawEditorFrame(*workspace);
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	REQUIRE(nodeCount > 0);
+	workspace->m_Canvas.m_IsNodeSelected.Set(0);
+	OpenNodeSearch(*workspace, "no node has this name");
+	REQUIRE(workspace->m_SearchHits.empty());
+	REQUIRE(ImGui::GetIO().WantTextInput);
+	TapEditorKey(*workspace, ImGuiKey_Enter);
+	CHECK(workspace->m_IsSearchOpen);
+	DrawEditorFrame(*workspace); // ImGui gives the field back in the frame after Enter and reports it one frame later
+	CHECK(ImGui::GetIO().WantTextInput);
+	TapEditorKey(*workspace, ImGuiKey_X);
+	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount);
+}
+
+// Up and Down choose a result while the field keeps the letters: without it, X would delete the selected node.
+TEST_CASE("AnArrowKeyInTheSearchOrThePaletteKeepsTheKeyboardInTheTextField")
+{
+	const HeadlessUI headless;
+	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // as the editor's host does
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "stress");
+	OpenNodeSearch(*workspace, "mi");
+	REQUIRE(workspace->m_SearchHits.size() > 1);
+	TapEditorKey(*workspace, ImGuiKey_DownArrow);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_SearchIndex == 1);
+	CHECK(ImGui::GetIO().WantTextInput);
+	TapEditorKey(*workspace, ImGuiKey_Tab);
+	DrawEditorFrame(*workspace);
+	CHECK(ImGui::GetIO().WantTextInput);
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+	TapEditorKey(*workspace, ImGuiKey_Tab);
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+	DrawEditorFrame(*workspace);
+	CHECK(ImGui::GetIO().WantTextInput);
+	TapEditorKey(*workspace, ImGuiKey_Escape);
+
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	REQUIRE(workspace->m_PaletteHits.size() > 1);
+	TapEditorKey(*workspace, ImGuiKey_DownArrow);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_PaletteIndex == 1);
+	CHECK(ImGui::GetIO().WantTextInput);
+}
+
+TEST_CASE("ANodeAddedTwiceAtOnePlaceDoesNotHideTheFirst")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+
+	for (u32 added = 0; added < 2; ++added)
+	{
+		OpenNodeSearch(*workspace, "mix");
+		TapEditorKey(*workspace, ImGuiKey_Enter);
+	}
+
+	const ui::GraphView view = workspace->m_Document->View();
+	REQUIRE(view.m_Nodes.size() == nodeCount + 2);
+	const core::Vec2 first = view.m_Nodes[nodeCount].m_Position;
+	const core::Vec2 second = view.m_Nodes[nodeCount + 1].m_Position;
+	CHECK(first.x != second.x);
+}
+
+TEST_CASE("PreferencesComeBackWhenTheirWindowWasCollapsed")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_IsPreferencesOpen = true;
+	DrawEditorFrame(*workspace);
+	const ImGuiWindow* preferences = ImGui::FindWindowByName("Preferences");
+	REQUIRE(preferences != nullptr);
+	ImGui::SetWindowCollapsed("Preferences", true);
+	DrawEditorFrame(*workspace);
+	REQUIRE(preferences->Collapsed);
+
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	std::snprintf(workspace->m_PaletteQuery, sizeof(workspace->m_PaletteQuery), "%s", "preferences");
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	TapEditorKey(*workspace, ImGuiKey_Enter);
+	DrawEditorFrame(*workspace);
+	CHECK_FALSE(preferences->Collapsed);
+	CHECK(ImGui::GetCurrentContext()->NavWindow == preferences);
+}
+
+TEST_CASE("ANodeAskedForWithThePointerOnTheMinimapComesOutFromUnderIt")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	const ui::CanvasState& canvas = workspace->m_Canvas;
+	REQUIRE(workspace->m_CanvasOptions.m_ShowMinimap);
+	constexpr f32 INSIDE_MINIMAP = 40.0f; // from the bottom right corner of the canvas
+	const ui::Vec2 pointer = canvas.m_ScreenOrigin + canvas.m_ScreenSize - ui::Vec2{ .x = INSIDE_MINIMAP, .y = INSIDE_MINIMAP };
+	ImGui::GetIO().AddMousePosEvent(pointer.x, pointer.y);
+	DrawEditorFrame(*workspace);
+
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+	TapEditorKey(*workspace, ImGuiKey_A);
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+	DrawEditorFrame(*workspace);
+	REQUIRE(workspace->m_IsSearchOpen);
+	const ui::Vec2 asked = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, workspace->m_SearchWorldPosition);
+	CHECK(asked.x < pointer.x - INSIDE_MINIMAP);
+}
+
+// The keys of the graph follow the pointer, and the undo key follows the keyboard focus: the key takes the focus along, or
+// Ctrl+Z would undo an edit of the Outliner and leave the graph as it is.
+TEST_CASE("AGraphKeyWithTheKeyboardInTheOutlinerIsTakenBackByTheNextUndo")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	const ui::CanvasState& canvas = workspace->m_Canvas;
+	const ui::Vec2 pointer = canvas.m_ScreenOrigin + canvas.m_ScreenSize * 0.5f;
+	ImGui::GetIO().AddMousePosEvent(pointer.x, pointer.y);
+	ImGui::SetWindowFocus("Outliner");
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	REQUIRE(nodeCount > 1);
+	ui::ClearSelection(workspace->m_Canvas);
+	workspace->m_Canvas.m_IsNodeSelected.Set(0);
+	TapEditorKey(*workspace, ImGuiKey_X);
+	REQUIRE(workspace->m_Document->View().m_Nodes.size() == nodeCount - 1);
+
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+	TapEditorKey(*workspace, ImGuiKey_Z);
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount);
+}
+
+// The same for a change by a command: a menu or the palette gives the keyboard back to the panel that had it before.
+TEST_CASE("AGraphCommandWithTheKeyboardInTheOutlinerIsTakenBackByTheNextUndo")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	ImGui::SetWindowFocus("Outliner");
+	DrawEditorFrame(*workspace);
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	ui::ClearSelection(workspace->m_Canvas);
+	workspace->m_Canvas.m_IsNodeSelected.Set(0);
+
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	std::snprintf(workspace->m_PaletteQuery, sizeof(workspace->m_PaletteQuery), "%s", "duplicate");
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	TapEditorKey(*workspace, ImGuiKey_Enter);
+	DrawEditorFrame(*workspace);
+	REQUIRE(workspace->m_Document->View().m_Nodes.size() == nodeCount + 1);
+
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+	TapEditorKey(*workspace, ImGuiKey_Z);
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount);
+}
+
+namespace
+{
+	// Clicks a control by its name in the widget table; the workspace must have a probe, which switches the table on.
+	void ClickNamedWidget(ed::Workspace& workspace, const char* name)
+	{
+		const ui::WidgetRow* row = ui::FindWidgetRow(workspace.m_Widgets, name);
+		INFO(name);
+		REQUIRE(row != nullptr);
+		const ui::Vec2 center = ui::RectCenter(row->m_Rect);
+		auto frame = [&]
+		{
+			DrawEditorFrame(workspace);
+		};
+
+		ClickAt(frame, ImVec2(center.x, center.y));
+	}
+} // namespace
+
+TEST_CASE("PerformanceComesBackFromTheViewMenuWhenItsWindowWasCollapsed")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	workspace->m_Probe = probe.get();
+	const ImGuiWindow* performance = ImGui::FindWindowByName("Performance");
+	REQUIRE(performance != nullptr);
+	ImGui::DockContextProcessUndockWindow(ImGui::GetCurrentContext(), ImGui::FindWindowByName("Performance"));
+	DrawEditorFrame(*workspace);
+	ImGui::SetWindowCollapsed("Performance", true);
+	DrawEditorFrame(*workspace);
+	REQUIRE(performance->Collapsed);
+
+	ClickNamedWidget(*workspace, "Workspace/BeginMenu/View");
+	ClickNamedWidget(*workspace, "Workspace/MenuItem/Performance");
+	CHECK_FALSE(performance->Collapsed);
+	workspace->m_Probe = nullptr;
+}
+
 // One question follows the other in the same place: the second click of a double click must not answer the next one.
 TEST_CASE("ADoubleClickOnDiscardAnswersOneRecoveryQuestion")
 {
@@ -1399,6 +1912,200 @@ TEST_CASE("ADoubleClickOnDiscardAnswersOneRecoveryQuestion")
 	ClickAt(frame, ImVec2(center.x, center.y));
 	CHECK(workspace->m_Autosave.m_RecoveryOffers.size() == 1);
 	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("TheShortcutsComeToTheFrontWhenAnotherWindowCoversThem")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	TapEditorKey(*workspace, ImGuiKey_F1);
+	REQUIRE(workspace->m_IsShortcutsWindowOpen);
+	const ImGuiWindow* shortcuts = ImGui::GetCurrentContext()->NavWindow;
+	workspace->m_IsPreferencesOpen = true;
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	REQUIRE(ImGui::GetCurrentContext()->NavWindow != shortcuts);
+	TapEditorKey(*workspace, ImGuiKey_F1);
+	REQUIRE(workspace->m_IsShortcutsWindowOpen);
+	CHECK(ImGui::GetCurrentContext()->NavWindow == shortcuts);
+}
+
+// Space holds a number for the arrow keys, as the button of the mouse holds it for a drag: one step until it is let go.
+TEST_CASE("ANumberChangedWithTheArrowKeysIsOneUndoStep")
+{
+	constexpr u32 HELD_FRAMES = 8;
+	const HeadlessUI headless;
+	ImGuiIO& io = ImGui::GetIO();
+	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // as the editor's host does
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::IDocument& document = *workspace->m_Document;
+	const u32 node = document.AddNode(ed::FindNodeType("Mix Color"), {});
+	REQUIRE(node != ui::INVALID_INDEX);
+	workspace->m_Canvas.m_IsNodeSelected.Resize(static_cast<u32>(document.View().m_Nodes.size()));
+	workspace->m_Canvas.m_IsNodeSelected.Set(node);
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	workspace->m_Probe = probe.get();
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	const ui::WidgetRow* row = ui::FindWidgetRow(workspace->m_Widgets, "Workspace/DragFloat/##f");
+	REQUIRE(row != nullptr);
+	const ui::Vec2 center = ui::RectCenter(row->m_Rect);
+	io.AddMousePosEvent(center.x, center.y);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	const ImGuiID number = ImGui::GetCurrentContext()->HoveredId;
+	REQUIRE(number != 0);
+
+	const u32 before = undo::StepCount(*document.History());
+
+	for (u32 change = 1; change <= 2; ++change)
+	{
+		ImGui::ActivateItemByID(number); // what Space does to the item the keyboard is on
+		DrawEditorFrame(*workspace);
+		DrawEditorFrame(*workspace);
+		REQUIRE(ImGui::GetActiveID() == number);
+		io.AddKeyEvent(ImGuiKey_LeftArrow, true);
+
+		for (u32 frame = 0; frame < HELD_FRAMES; ++frame)
+		{
+			DrawEditorFrame(*workspace);
+		}
+
+		io.AddKeyEvent(ImGuiKey_LeftArrow, false);
+		DrawEditorFrame(*workspace);
+		ImGui::ClearActiveID();
+		DrawEditorFrame(*workspace);
+		CAPTURE(change);
+		CHECK(undo::StepCount(*document.History()) == before + change);
+	}
+
+	workspace->m_Probe = nullptr;
+}
+
+namespace
+{
+	// Adds a node and selects it, so the Inspector shows it.
+	u32 AddSelectedNode(ed::Workspace& workspace, const char* typeName)
+	{
+		ed::IDocument& document = *workspace.m_Document;
+		const u32 node = document.AddNode(ed::FindNodeType(typeName), {});
+		REQUIRE(node != ui::INVALID_INDEX);
+		workspace.m_Canvas.m_IsNodeSelected.Resize(static_cast<u32>(document.View().m_Nodes.size()));
+		workspace.m_Canvas.m_IsNodeSelected.Set(node);
+
+		return node;
+	}
+
+	u32 CountOf(const std::string& text, const std::string& word)
+	{
+		u32 count = 0;
+
+		for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))
+		{
+			++count;
+		}
+
+		return count;
+	}
+} // namespace
+
+// The card shows 0.0004 for this input, so the Inspector may not say 0.000.
+TEST_CASE("TheInspectorShowsSmallNumbersAsTheCardDoes")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::IDocument& document = *workspace->m_Document;
+	const u32 node = AddSelectedNode(*workspace, "Mix Color");
+	const ui::NodeRow row = document.View().m_Nodes[node];
+	u32 number = ui::INVALID_INDEX;
+
+	for (u32 input = 0; input < row.m_InputCount; ++input)
+	{
+		const u32 socket = row.m_FirstSocket + row.m_OutputCount + input;
+
+		if (document.View().m_Sockets[socket].m_Type == ui::SocketType::FLOAT)
+		{
+			number = socket;
+		}
+	}
+
+	REQUIRE(number != ui::INVALID_INDEX);
+	document.SetSocketValue(number, 0.0004f);
+	DrawEditorFrame(*workspace);
+	CHECK(Contains(ReadEditorText(*workspace, "Inspector"), "0.0004"));
+	document.SetSocketValue(number, 0.25f);
+	DrawEditorFrame(*workspace);
+	CHECK(Contains(ReadEditorText(*workspace, "Inspector"), "0.250"));
+	document.SetSocketValue(number, 0.02500001f); // what a drag on the card leaves of 0.025
+	DrawEditorFrame(*workspace);
+	const std::string dragged = ReadEditorText(*workspace, "Inspector");
+	CHECK(Contains(dragged, "0.025"));
+	CHECK(!Contains(dragged, "0.02500001"));
+}
+
+// The fields of a reflected struct: a model in the wrong unit has a scale such as 0.0001.
+TEST_CASE("TheOutlinerShowsASmallScale")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::OutlinerPanel& outliner = workspace->m_OutlinerPanel;
+	const scene::NodeHandle node = scene::CreateNode
+	(
+		outliner.m_Scene,
+		{
+			.m_Name = "box",
+			.m_Local =
+			{
+				.m_Scale = { 0.0001f, 1.0f, 1.0f },
+			},
+		}
+	);
+
+	ed::OutlinerSelect(outliner, node, false);
+	DrawEditorFrame(*workspace);
+	CHECK(Contains(ReadEditorText(*workspace, "Outliner"), "0.0001"));
+}
+
+// With a large interface the names of the inputs do not fit beside their controls: they end in "..." and show whole on a hover.
+// That is no explanation of a control, so View > Tooltips does not hide it.
+TEST_CASE("AnInputNameThatDoesNotFitInTheInspectorIsShownWholeAsATooltip")
+{
+	constexpr f32 LARGE_SCALE = 3.0f;
+	constexpr f32 TEXT_OFFSET = 30.0f; // right of the socket's dot and the space after it, at scale 1
+	constexpr std::size_t LONG_NAME = 9;
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_ShowTooltips = false;
+	ui::ApplyScaledStyle(ui::GetCurrentContext(), ImGui::GetStyle(), LARGE_SCALE);
+	const u32 node = AddSelectedNode(*workspace, "Principled BSDF");
+	DrawEditorFrame(*workspace);
+	const std::string before = ReadEditorText(*workspace, "Inspector");
+	const ImGuiWindow* inspector = FindWindowByPrefix("Inspector");
+	REQUIRE(inspector != nullptr);
+	const ui::NodeRow row = workspace->m_Document->View().m_Nodes[node];
+	bool isNameShown = false;
+
+	for (f32 y = inspector->InnerRect.Min.y; y < inspector->InnerRect.Max.y && !isNameShown; y += SCAN_STEP_Y * LARGE_SCALE)
+	{
+		ImGui::GetIO().AddMousePosEvent(inspector->WorkRect.Min.x + TEXT_OFFSET * LARGE_SCALE, y);
+		DrawEditorFrame(*workspace);
+		const std::string hovered = ReadEditorText(*workspace, "Inspector");
+
+		for (u32 input = 0; input < row.m_InputCount; ++input)
+		{
+			const u32 socket = row.m_FirstSocket + row.m_OutputCount + input;
+			const std::string name = workspace->m_Document->View().m_Sockets[socket].m_Name;
+			isNameShown = isNameShown || (name.size() >= LONG_NAME && CountOf(hovered, name) > CountOf(before, name));
+		}
+	}
+
+	CHECK(isNameShown);
+	ui::SetTooltipsShown(true); // the switch is one for the process
 }
 
 // ---- the Performance panel and HUD ---------------------------------------------------------------------------------------
@@ -1473,6 +2180,24 @@ TEST_CASE("PerformancePercentilesAreSortedOncePerSampleNotOncePerCall")
 	CHECK(panel.m_PercentilesSerial == panel.m_SampleSerial);
 }
 
+TEST_CASE("TheChosenGraphMaterialComesBackWithTheNextMaterialDocument")
+{
+	const HeadlessUI headless;
+	ed::ModelViewerPanel panel;
+	panel.m_IsScanned = true;
+	panel.m_HasGraphMaterial = true;
+	panel.m_Request.m_UsesGraphMaterial = true;
+	DrawViewerFrame(panel);
+	CHECK(panel.m_Request.m_UsesGraphMaterial);
+
+	// a document without a compiled material is open for a while
+	panel.m_HasGraphMaterial = false;
+	DrawViewerFrame(panel);
+	panel.m_HasGraphMaterial = true;
+	DrawViewerFrame(panel);
+	CHECK(panel.m_Request.m_UsesGraphMaterial);
+}
+
 TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 {
 	const HeadlessUI headless;
@@ -1494,7 +2219,7 @@ TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 	const std::string unmeasured = DrawAndReadText(frame);
 	CHECK(Contains(unmeasured, "Frame ms: 10.00 (p50 10.00, p95 40.00 over 120 frames)"));
 	CHECK(Contains(unmeasured, "CPU ms: 3.00 (canvas 1.00, rest of the UI 2.00)"));
-	CHECK(Contains(unmeasured, "GPU ms: n/a (no GPU timestamps)"));
+	CHECK(Contains(unmeasured, "GPU ms: n/a (no picture drawn, or no GPU timestamps)"));
 	CHECK(Contains(unmeasured, "Draws: 42"));
 	CHECK(Contains(unmeasured, "Triangles: 1234"));
 	CHECK(Contains(unmeasured, "Upload KiB: 3.0"));
@@ -1609,6 +2334,253 @@ TEST_CASE("ThePreferencesWindowStaysInsideANarrowDisplay")
 	CHECK(window->Pos.y >= 0.0f);
 	CHECK(window->Pos.x + window->Size.x <= PHONE_WIDTH);
 	CHECK(window->Pos.y + window->Size.y <= PHONE_HEIGHT);
+}
+
+// ImGui does not write every flag of a dock node to the layout file: the Graph window has to ask for its own again.
+TEST_CASE("TheGraphStaysDockedAfterItsLayoutIsReadFromAFile")
+{
+	std::string layout;
+
+	for (u32 start = 0; start < 2; ++start)
+	{
+		CAPTURE(start);
+		const HeadlessUI headless;
+		ImGui::LoadIniSettingsFromMemory(layout.c_str(), layout.size());
+		const auto workspace = std::make_unique<ed::Workspace>();
+		StartWorkspace(*workspace, "material");
+
+		const ImGuiWindow* window = ImGui::FindWindowByName("Graph");
+		REQUIRE(window != nullptr);
+		REQUIRE(window->DockNode != nullptr);
+		CHECK((window->DockNode->MergedFlags & ImGuiDockNodeFlags_NoUndocking) != 0);
+		CHECK((window->DockNode->MergedFlags & ImGuiDockNodeFlags_NoDockingOverMe) != 0); // a second tab could not leave
+		layout = ImGui::SaveIniSettingsToMemory();
+	}
+}
+
+namespace
+{
+	constexpr const char* DOCK_ID_KEY = "DockId=0x";
+	constexpr size_t DOCK_ID_LENGTH = 17; // DockId=0x and eight digits
+
+	// Where the dock id of the window stands in an ImGui layout text, npos when the window is not docked there.
+	size_t FindDockID(const std::string& layout, const char* windowName)
+	{
+		const size_t window = layout.find(std::string("[Window][") + windowName + "]");
+
+		return window == std::string::npos ? window : layout.find(DOCK_ID_KEY, window);
+	}
+} // namespace
+
+// PrismLab 1.0 let a panel be dropped onto the Graph, and its layout file keeps the two in one place.
+TEST_CASE("APanelThatALayoutFilePutsOnTheGraphCanBeTakenOut")
+{
+	std::string layout;
+	{
+		const HeadlessUI headless;
+		const auto workspace = std::make_unique<ed::Workspace>();
+		StartWorkspace(*workspace, "material");
+		layout = ImGui::SaveIniSettingsToMemory();
+	}
+
+	const size_t graphID = FindDockID(layout, "Graph");
+	const size_t logID = FindDockID(layout, "Log");
+	REQUIRE(graphID != std::string::npos);
+	REQUIRE(logID != std::string::npos);
+	layout.replace(logID, DOCK_ID_LENGTH, layout.substr(graphID, DOCK_ID_LENGTH));
+
+	const HeadlessUI headless;
+	ImGui::LoadIniSettingsFromMemory(layout.c_str(), layout.size());
+	const auto workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+
+	const ImGuiWindow* graph = ImGui::FindWindowByName("Graph");
+	const ImGuiWindow* log = ImGui::FindWindowByName("Log");
+	REQUIRE((graph != nullptr && log != nullptr));
+	REQUIRE(log->DockNode != nullptr);
+	REQUIRE(log->DockNode == graph->DockNode);
+	CHECK((log->DockNode->MergedFlags & ImGuiDockNodeFlags_NoUndocking) == 0);
+}
+
+TEST_CASE("AUIScaleThatIsNoNumberIsNotTaken")
+{
+	constexpr f32 SCALE_TYPED = 1.25f;
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_IsPreferencesOpen = true;
+	auto frame = [&]
+	{
+		DrawEditorFrame(*workspace);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* window = ImGui::FindWindowByName("Preferences");
+	REQUIRE(window != nullptr);
+	const ItemMap items = ScanWindow(frame, *window, VIEWER_SCAN_STEP_X);
+	ImVec2 position;
+	REQUIRE(FindItem(items, window->GetID("##ui_scale"), position));
+	TypeIntoField(frame, position, "1.25");
+	CHECK(std::fabs(workspace->m_UIScaleSetting - SCALE_TYPED) <= VALUE_TOLERANCE);
+	TypeIntoField(frame, position, "nan");
+	CHECK(std::fabs(workspace->m_UIScaleSetting - SCALE_TYPED) <= VALUE_TOLERANCE);
+}
+
+// The colour of an input that starts as `start`, after one number of its picker in the Inspector was dragged sideways.
+// `row` and `field` are Dear ImGui's names of the number: "##rgb" or "##hsv", and "##X", "##Y" or "##Z".
+static ui::ColorRGBA DragNumberOfPicker(const ui::ColorRGBA& start, const char* row, const char* field, f32 dragPixels)
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::IDocument& document = *workspace->m_Document;
+	const std::vector<ed::NodeType>& types = document.NodeTypes();
+	const auto type = std::ranges::find_if
+	(
+		types,
+		[](const ed::NodeType& candidate)
+		{
+			return std::string_view(candidate.m_Name) == "Invert";
+		}
+	);
+
+	REQUIRE(type != types.end());
+	const u32 node = document.AddNode(static_cast<u32>(type - types.begin()), {});
+	REQUIRE(node != ui::INVALID_INDEX);
+	const ui::GraphView before = document.View();
+	const ui::NodeRow& nodeRow = before.m_Nodes[node];
+	const u32 socket = nodeRow.m_FirstSocket + nodeRow.m_OutputCount + 1; // the inputs are Fac and Color
+	REQUIRE(before.m_Sockets[socket].m_Type == ui::SocketType::COLOR);
+	document.SetSocketColor(socket, start);
+
+	workspace->m_Canvas.m_IsNodeSelected.Resize(static_cast<u32>(before.m_Nodes.size()));
+	workspace->m_Canvas.m_IsNodeSelected.Set(node);
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	probe->m_InspectorSocket = socket;
+	workspace->m_Probe = probe.get();
+	auto frame = [&]
+	{
+		DrawEditorFrame(*workspace);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	const ui::Vec2 swatch = ui::RectCenter(probe->m_InspectorSocketRect);
+	ClickAt(frame, ImVec2(swatch.x, swatch.y));
+	const ImVector<ImGuiPopupData>& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+	REQUIRE(popups.Size == 1);
+	const ImGuiWindow* const picker = popups[0].Window;
+	REQUIRE(picker != nullptr);
+	const ItemMap items = ScanWindow(frame, *picker, VIEWER_SCAN_STEP_X);
+	ImVec2 number;
+	const ImGuiID numbers = ImHashStr(row, 0, ImHashStr("##picker", 0, picker->ID));
+	REQUIRE(FindItem(items, ImHashStr(field, 0, numbers), number));
+	DragFromTo(frame, number, ImVec2(number.x + dragPixels, number.y));
+	workspace->m_Probe = nullptr;
+
+	return document.View().m_Sockets[socket].m_Color;
+}
+
+// An emission colour is often far above 1: a drag of one number in the picker keeps the others and its own size.
+TEST_CASE("TheColourPickerKeepsAColourAboveOne")
+{
+	constexpr f32 BRIGHT = 6.0f;
+	constexpr f32 DRAG_PIXELS = 12.0f;
+	constexpr ui::ColorRGBA START =
+	{
+		.r = BRIGHT,
+		.g = BRIGHT,
+		.b = BRIGHT,
+		.a = 1.0f,
+	};
+
+	const ui::ColorRGBA color = DragNumberOfPicker(START, "##rgb", "##X", DRAG_PIXELS);
+	CHECK(color.r > BRIGHT);
+	CHECK(color.g == BRIGHT);
+	CHECK(color.b == BRIGHT);
+}
+
+// No upper limit must not mean no lower one: light has no negative amount.
+TEST_CASE("TheColourPickerStopsAtZero")
+{
+	constexpr f32 FAR_PIXELS = 40.0f; // about 0.16 at the picker's 1/255 for each pixel
+	constexpr f32 DARK = 0.05f;
+	constexpr ui::ColorRGBA DARK_GREY =
+	{
+		.r = DARK,
+		.g = DARK,
+		.b = DARK,
+		.a = 1.0f,
+	};
+
+	const ui::ColorRGBA dragged = DragNumberOfPicker(DARK_GREY, "##rgb", "##X", -FAR_PIXELS);
+	CHECK(dragged.r == 0.0f);
+	CHECK(dragged.g == DARK);
+
+	// a saturation above 1 stands for channels below 0
+	constexpr ui::ColorRGBA NEARLY_PURE_RED =
+	{
+		.r = 1.0f,
+		.g = DARK,
+		.b = DARK,
+		.a = 1.0f,
+	};
+
+	const ui::ColorRGBA saturated = DragNumberOfPicker(NEARLY_PURE_RED, "##hsv", "##Y", FAR_PIXELS);
+	CHECK(saturated.r > DARK);
+	CHECK(saturated.g == 0.0f);
+	CHECK(saturated.b == 0.0f);
+
+	constexpr ui::ColorRGBA BRIGHT_RED =
+	{
+		.r = 6.0f,
+		.g = DARK,
+		.b = DARK,
+		.a = 1.0f,
+	};
+
+	const ui::ColorRGBA bright = DragNumberOfPicker(BRIGHT_RED, "##rgb", "##Y", -FAR_PIXELS);
+	CHECK(bright.r == 6.0f);
+	CHECK(bright.g == 0.0f);
+}
+
+// Past its ends the saturation changes nothing more: below 0 it would brighten the colour and turn its hue round, above 1 pull
+// the hue to the nearest pure colour.
+TEST_CASE("TheSaturationOfTheColourPickerStopsAtItsEnds")
+{
+	constexpr f32 FAR_PIXELS = 100.0f; // about 0.4 past the end
+	constexpr f32 HALF = 0.5f;
+	constexpr f32 ORANGE_TOLERANCE = 0.01f;
+	constexpr ui::ColorRGBA GREY =
+	{
+		.r = HALF,
+		.g = HALF,
+		.b = HALF,
+		.a = 1.0f,
+	};
+
+	const ui::ColorRGBA grey = DragNumberOfPicker(GREY, "##hsv", "##Y", -FAR_PIXELS);
+	CHECK(grey == GREY);
+
+	constexpr ui::ColorRGBA ORANGE =
+	{
+		.r = 1.0f,
+		.g = HALF,
+		.b = 0.0f,
+		.a = 1.0f,
+	};
+
+	const ui::ColorRGBA orange = DragNumberOfPicker(ORANGE, "##hsv", "##Y", FAR_PIXELS);
+	CHECK(orange.r == doctest::Approx(ORANGE.r).epsilon(ORANGE_TOLERANCE));
+	CHECK(orange.g == doctest::Approx(ORANGE.g).epsilon(ORANGE_TOLERANCE));
+	CHECK(orange.b == 0.0f);
 }
 
 TEST_CASE("PerformanceHUDGrowsWithTheUIScale")

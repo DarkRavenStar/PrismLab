@@ -88,6 +88,10 @@ namespace editor
 
 	void MoveInsertion(NodeInsertion& insertion, ui::Vec2 delta);
 
+	// `position` for a new node, moved PASTE_OFFSET down and right in the same steps while it would cover the top left
+	// corner of one of `existingNodes`.
+	ui::Vec2 ChooseFreePosition(ui::Vec2 position, std::span<const ui::NodeRow> existingNodes);
+
 	struct Workspace;
 
 	// The commands on the open document and the canvas selection, with the system clipboard of the current ImGui context

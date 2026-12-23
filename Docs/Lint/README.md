@@ -67,7 +67,7 @@ Tools\Lint\build\msvc\Release\prismlab_lint.exe --config other.toml --root C:\pa
 - Exit code `1`: a rule failed.
 - Exit code `2`:
   a configuration or usage error (an unknown or misspelt key, a missing folder, an unknown rule, an unreadable file).
-- `--file`, `--staged` and `--changed` runs judge only those files and skip baseline notes about other files; a regex rule's `max_uses` then counts only their matches.
+- `--file`, `--staged` and `--changed` runs judge only those files and skip baseline notes about other files; a regex rule's `max_uses` then counts only their matches, and no note says that it can go down.
 - `--staged` judges the texts in the git index (`git diff --cached --name-only --diff-filter=ACM --no-renames -z`, each read by its index blob as `git show :<path>` prints it).
   An unstaged edit therefore cannot hide a staged violation, and a rename counts as its new path.
 - `--changed` judges the files `git diff --name-only --diff-filter=ACMR HEAD` and `git ls-files --others --exclude-standard` list, and cannot be combined with `--update-baseline` or `--init-baseline`.

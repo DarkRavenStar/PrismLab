@@ -128,7 +128,8 @@ namespace material
 	struct ShaderService;
 
 	// DXC location: $PRISMLAB_DXC, $VULKAN_SDK/Bin/dxc(.exe), PATH. No install folder is searched: the Vulkan SDK installer sets VULKAN_SDK.
-	// Empty when none is found (SPIR-V falls back to glslang if built; DXIL compiles fail).
+	// Empty when none is found (SPIR-V falls back to glslang if built; DXIL compiles fail). A DXC built without SPIR-V, such as
+	// the Windows SDK's, is used for DXIL alone: its SPIR-V compiles fall back to glslang too.
 	std::string FindDXC();
 
 	// Folder with the Windows SDK's dxil.dll, which signs DXIL (the Vulkan SDK's dxc has none, and Direct3D 12 rejects unsigned DXIL).

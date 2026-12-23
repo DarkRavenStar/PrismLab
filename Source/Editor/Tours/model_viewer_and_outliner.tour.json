@@ -2,7 +2,7 @@
   "m_Version": 1,
   "m_Name": "Model Viewer, Outliner and lights",
   "m_Description": "A walk through the panels around the graph: the Model Viewer with its models, environments, lights and shadows, the Outliner's scene tree, and the Frame Graph of the preview renderer. These steps show the panels and explain them; try each control yourself as you go.",
-  "m_Scene": "material",
+  "m_Scene": "pbr",
   "m_Steps": [
     {
       "m_Title": "The Model Viewer",
@@ -33,13 +33,13 @@
     },
     {
       "m_Title": "The Outliner",
-      "m_Text": "The Outliner is the model's scene tree. The checkbox hides a node and everything below it; drag a row onto another to re-parent it, or below the tree to make it a root. Right-click a row for Add child, Rename, Make root and Delete. The toolbar has its own undo and redo.",
+      "m_Text": "The Outliner is the model's scene tree. The checkbox hides a node and everything below it, except lights stored in the file: they stay as they are. Drag a row onto another to re-parent it, or below the tree to make it a root. Right-click a row for Add child, Rename, Make root and Delete. The toolbar has its own undo and redo.",
       "m_Highlight": "outliner"
     },
     {
       "m_Title": "Transforms",
-      "m_Text": "Select a row and the Inspector shows its position, rotation and scale. A drag with a pause in it is still one undo step.",
-      "m_Highlight": "inspector"
+      "m_Text": "Select a row and the fields below the tree show its position, rotation and scale. A drag with a pause in it is still one undo step.",
+      "m_Highlight": "outliner"
     },
     {
       "m_Title": "The Frame Graph",
@@ -49,7 +49,7 @@
     },
     {
       "m_Title": "Resources, barriers and diagnostics",
-      "m_Text": "Below the cards: the resource table with each resource's lifetime, Buffers and barriers with the state transitions the graph plans, and the diagnostics list with the attachment traffic summary.",
+      "m_Text": "Below the cards: the resource table with each resource's lifetime, and Buffers and barriers with the state transitions the graph plans. The line above the cards counts the passes and barriers and gives the attachment traffic; problems of the graph are listed under it in red.",
       "m_Highlight": "frame_graph"
     },
     {

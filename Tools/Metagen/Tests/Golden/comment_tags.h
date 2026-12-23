@@ -10,6 +10,7 @@ namespace tagged
 enum class Channel : unsigned char
 {
     RED,
+    //[[ not_ours: a note of another tool inside the enum ]]
     GREEN,
 };
 
@@ -32,6 +33,8 @@ struct Light
     float m_Alias = 0.0f;
     Channel m_Channel = Channel::RED;
     std::string m_Name;
+
+    //[[nodiscard]] bool IsLit() const;
 };
 
 //[[meta::struct[.Hlsl = true]]]

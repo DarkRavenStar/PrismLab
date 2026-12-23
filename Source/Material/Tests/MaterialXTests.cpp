@@ -736,8 +736,9 @@ TEST_CASE("ImportsOpenPbrFixture")
 	CHECK(ValueIs(d, surface, 6, 0.9f));
 	CHECK((IsNear(d.m_Nodes[image].m_Position.x, 400.0f) && IsNear(d.m_Nodes[uv].m_Position.y, 200.0f)));
 
-	CHECK((report.Count(material::Severity::WARNING) == 0 && report.Count(material::Severity::ERROR) == 0));
-	CHECK(HasMessage(report, material::Severity::INFO, "texture slot 0"));
+	CHECK((report.Count(material::Severity::WARNING) == 1 && report.Count(material::Severity::ERROR) == 0));
+	CHECK(HasMessage(report, material::Severity::WARNING, "is not loaded"));
+	CHECK(HasMessage(report, material::Severity::WARNING, "texture slot 0"));
 	material::MaterialSurface surfaceValues;
 	CHECK
 	(
@@ -911,6 +912,26 @@ TEST_CASE("ImportsGLTFPbr")
 	CHECK((ValueIs(d, surface, 3, 1.5f) && ValueIs(d, surface, 4, 0.2f, 0.4f, 0.6f) && ValueIs(d, surface, 6, 0.8f)));
 
 	CHECK((HasMessage(report, material::Severity::WARNING, "'occlusion'") && report.Count(material::Severity::WARNING) == 1));
+}
+
+// The specular weight is 1 unless a file says otherwise, unlike the other weights: a 0 takes the reflection away, and PrismLab
+// shows the surface with it.
+TEST_CASE("ImportReportsASpecularWeightThatIsNotOne")
+{
+	for (const char* const weight : { "0", "0.5", "1", "1.0" })
+	{
+		const std::string text =
+			std::string("<materialx version=\"1.39\"><open_pbr_surface name=\"s\" type=\"surfaceshader\">") +
+			"<input name=\"specular_weight\" type=\"float\" value=\"" + weight + "\" />" +
+			"<input name=\"transmission_weight\" type=\"float\" value=\"0\" /></open_pbr_surface></materialx>";
+
+		material::MaterialDescription d;
+		material::Report report;
+		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, d, report));
+		const bool isNeutral = weight[0] == '1';
+		CHECK(HasMessage(report, material::Severity::WARNING, "'specular_weight'") == !isNeutral);
+		CHECK(!HasMessage(report, material::Severity::WARNING, "transmission_weight"));
+	}
 }
 
 TEST_CASE("ImportReportsUnsupportedNodes")
@@ -1478,6 +1499,65 @@ TEST_CASE("ImportReadsAnOmittedInputAsMaterialXsDefault")
 	CHECK(ValueIs(d, mix, 2, 1.0f));
 }
 
+TEST_CASE("AnOutputNameThatANodeDoesNotHaveIsAWarning")
+{
+	for (const char* output : { "", " output=\"out\"", " output=\"outx\"" })
+	{
+		const std::string text =
+			std::string("<materialx version=\"1.39\">"
+						"<multiply name=\"twice\" type=\"float\"><input name=\"in1\" type=\"float\" value=\"0.25\" />"
+						"<input name=\"in2\" type=\"float\" value=\"2\" /></multiply>"
+						"<open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+						"<input name=\"base_metalness\" type=\"float\" nodename=\"twice\"") +
+			output +
+			" /></open_pbr_surface>"
+			"<surfacematerial name=\"m\" type=\"material\">"
+			"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial>"
+			"</materialx>";
+
+		material::MaterialDescription d;
+		material::Report report;
+		REQUIRE(material::ImportMaterialX(text.c_str(), Catalog(), {}, d, report));
+		PrintReport(report);
+		const bool isUnknown = std::string(output).find("outx") != std::string::npos;
+		CHECK(HasMessage(report, material::Severity::WARNING, "reads output 'outx' of multiply 'twice'") == isUnknown);
+		CHECK(d.m_Links.size() == 2); // the node has one output, so the link stays
+	}
+}
+
+// A convert and the multiply that scales an image's coordinates have no node of their own in the graph.
+TEST_CASE("AnUnknownOutputOfAFoldedNodeIsAWarningToo")
+{
+	const char* const text = R"(<materialx version="1.39">
+		<convert name="grey" type="color3"><input name="in" type="float" value="0.25" /></convert>
+		<texcoord name="uv" type="vector2" />
+		<multiply name="tiled" type="vector2">
+			<input name="in1" type="vector2" nodename="uv" /><input name="in2" type="float" value="4" />
+		</multiply>
+		<image name="picture" type="color3">
+			<input name="file" type="filename" value="grey.png" />
+			<input name="texcoord" type="vector2" nodename="tiled" output="outu" />
+		</image>
+		<multiply name="tinted" type="color3">
+			<input name="in1" type="color3" nodename="grey" output="outc" />
+			<input name="in2" type="color3" nodename="picture" />
+		</multiply>
+		<open_pbr_surface name="s" type="surfaceshader">
+			<input name="base_color" type="color3" nodename="tinted" />
+		</open_pbr_surface>
+		<surfacematerial name="m" type="material">
+			<input name="surfaceshader" type="surfaceshader" nodename="s" />
+		</surfacematerial>
+	</materialx>)";
+
+	material::MaterialDescription d;
+	material::Report report;
+	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, d, report));
+	PrintReport(report);
+	CHECK(HasMessage(report, material::Severity::WARNING, "reads output 'outc' of convert 'grey'"));
+	CHECK(HasMessage(report, material::Severity::WARNING, "reads output 'outu' of multiply 'tiled'"));
+}
+
 // separate3 has two node definitions: a vector3 comes out as outx, outy, outz and a color3 as outr, outg, outb.
 TEST_CASE("ImportReadsTheChannelsOfASeparatedColour")
 {
@@ -1823,6 +1903,37 @@ TEST_CASE("ImportGivesInputsLeftOutOfTheFileTheirMaterialXDefaults")
 	CHECK(IsNear(surface.m_BaseMetalness, 0.5f));
 }
 
+TEST_CASE("ImportWarnsOnlyAboutAClampToAnotherRange")
+{
+	const char* const low = "<input name=\"low\" type=\"float\" value=\"0\" />";
+	const char* const high = "<input name=\"high\" type=\"float\" value=\"1\" />";
+	const char* const otherLow = "<input name=\"low\" type=\"float\" value=\"0.25\" />";
+	const char* const otherHigh = "<input name=\"high\" type=\"float\" value=\"2\" />";
+
+	const auto isWarned = [](const std::string& inputs)
+	{
+		const std::string text = "<materialx version=\"1.39\"><clamp name=\"n\" type=\"float\">"
+								 "<input name=\"in\" type=\"float\" value=\"0.5\" />" +
+			inputs +
+			"</clamp>"
+			"<open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+			"<input name=\"base_metalness\" type=\"float\" nodename=\"n\" /></open_pbr_surface></materialx>";
+		material::MaterialDescription description;
+		material::Report report;
+		CHECK(material::ImportMaterialX(text, Catalog(), {}, description, report));
+
+		return HasMessage(report, material::Severity::WARNING, "only clamps to [0, 1]");
+	};
+
+	CHECK(!isWarned(""));
+	CHECK(!isWarned(low));
+	CHECK(!isWarned(high));
+	CHECK(!isWarned(std::string(low) + high));
+	CHECK(isWarned(otherLow));
+	CHECK(isWarned(otherHigh));
+	CHECK(isWarned(std::string(low) + otherHigh));
+}
+
 // An input that names only an `output` is connected to the <output> of that name at the top level of the document
 // (PortElement::getConnectedOutput in MaterialXCore/Interface.cpp), which names a node or a nodegraph itself.
 TEST_CASE("ImportFollowsAConnectionToAnOutputOfTheDocument")
@@ -1927,6 +2038,38 @@ TEST_CASE("ImportTurnsTheViewDirectionAndNamesUnsupportedSpaces")
 		material::Report report;
 		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, d, report));
 		CHECK(HasMessage(report, material::Severity::WARNING, "normal 'toDot': no space input"));
+	}
+}
+
+TEST_CASE("ImportWarnsOnlyOfClampBoundsThatDiffer")
+{
+	struct ClampCase
+	{
+		const char* m_Inputs;
+		bool m_IsWarned;
+	};
+
+	const ClampCase cases[] =
+	{
+		{ "", false },
+		{ "<input name=\"low\" type=\"float\" value=\"0\" />", false }, // high is 1 when it is left out
+		{ "<input name=\"high\" type=\"float\" value=\"1\" />", false },
+		{ "<input name=\"low\" type=\"float\" value=\"0.5\" />", true },
+		{ "<input name=\"high\" type=\"float\" value=\"2\" />", true },
+	};
+
+	for (const ClampCase& clampCase : cases)
+	{
+		CAPTURE(clampCase.m_Inputs);
+		const std::string text = std::string("<materialx version=\"1.39\"><clamp name=\"c\" type=\"float\">"
+											 "<input name=\"in\" type=\"float\" value=\"0.5\" />") +
+			clampCase.m_Inputs +
+			"</clamp><open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+			"<input name=\"base_metalness\" type=\"float\" nodename=\"c\" /></open_pbr_surface></materialx>";
+		material::MaterialDescription description;
+		material::Report report;
+		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+		CHECK(HasMessage(report, material::Severity::WARNING, "Clamp only clamps to [0, 1]") == clampCase.m_IsWarned);
 	}
 }
 

@@ -182,6 +182,7 @@ namespace editor
 		material::IR m_OptimizeSpare; // Optimize compacts into it, then swaps it with m_IR
 		std::vector<material::Diagnostic> m_Diagnostics;
 		std::string m_HlslScratch; // the new text; swapped into m_Result.m_Hlsl when it changed
+		std::vector<material::ParameterPlace> m_PlacesScratch; // of the new text; swapped into m_Result with its parameters
 		std::vector<u32> m_DiagnosticSlots; // the m_NodeDiagnostics slots the last Update wrote
 		// by node slot: index into m_Thumbnails.m_Pixels, ui::INVALID_INDEX = none
 		std::vector<u32> m_NodeThumbnails;

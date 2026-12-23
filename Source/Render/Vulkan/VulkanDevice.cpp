@@ -941,21 +941,7 @@ namespace
 			return render::vulkan::SamplerType::NEAREST_CLAMP;
 		}
 
-		// Material images (glTF samplers repeat by default): the plain and sRGB colour formats and the block-compressed ones.
-		bool isMaterialImage = false;
-
-		switch (desc.m_Format)
-		{
-			case render::TextureFormat::RGBA8:
-			case render::TextureFormat::RGBA8_SRGB:
-			case render::TextureFormat::BC7:
-			case render::TextureFormat::BC7_SRGB:
-			case render::TextureFormat::BC5:
-			case render::TextureFormat::BC4:
-			case render::TextureFormat::ASTC_4X4:
-			case render::TextureFormat::ASTC_4X4_SRGB: isMaterialImage = true; break;
-			default: break;
-		}
+		const bool isMaterialImage = render::IsMaterialImageFormat(desc.m_Format);
 
 		if (isMaterialImage && !isCube)
 		{

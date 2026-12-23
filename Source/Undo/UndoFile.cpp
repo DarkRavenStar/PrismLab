@@ -3,6 +3,7 @@
 #include "Undo/UndoFile.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <string>
 #include <type_traits>
@@ -13,6 +14,17 @@
 
 namespace
 {
+	// Step times of a file are wall-clock times. Files of the first release hold the clock of their history, which starts at 0
+	// and would need 31 years to come this far.
+	constexpr u64 FIRST_WALL_CLOCK_TIME_MS = 1'000'000'000'000ull; // September 2001
+
+	// Milliseconds since 1970.
+	u64 WallClockMs()
+	{
+		const auto now = std::chrono::system_clock::now().time_since_epoch();
+
+		return static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
+	}
 
 	// Appends plain values to a byte vector (little-endian machines only: the same assumption as Reflect/Binary.h).
 	struct Writer
@@ -419,7 +431,7 @@ namespace
 	void WriteFileHeader(Writer& writer, const undo::UndoHistory& history, const undo::UndoFileContext& context)
 	{
 		writer.Put<u32>(undo::UNDO_FILE_MAGIC);
-		writer.Put<u32>(undo::UNDO_FILE_VERSION);
+		writer.Put<u32>(context.m_Version);
 		writer.Put<u64>(context.m_DocumentHash);
 		writer.Put<u32>(static_cast<u32>(history.m_Steps.size()));
 		writer.Put<u32>(static_cast<u32>(history.m_Changes.size()));
@@ -433,6 +445,8 @@ namespace
 
 	void WriteFileSteps(Writer& writer, const undo::UndoHistory& history)
 	{
+		const u64 wallClockStartMs = WallClockMs() - undo::NowMs(history);
+
 		for (const undo::UndoStep& step : history.m_Steps)
 		{
 			writer.PutBytes(step.m_Label, undo::LABEL_CAPACITY);
@@ -443,7 +457,7 @@ namespace
 			writer.Put<u32>(step.m_Depth);
 			writer.Put<u32>(step.m_FirstChange);
 			writer.Put<u32>(step.m_ChangeCount);
-			writer.Put<u64>(step.m_TimeMs);
+			writer.Put<u64>(wallClockStartMs + step.m_TimeMs);
 			writer.Put<u64>(step.m_CoalesceKey);
 			writer.Put<u32>(step.m_Id);
 		}
@@ -484,7 +498,7 @@ namespace
 	};
 
 	// Magic, version, length and checksum; on success `reader` covers everything but the checksum.
-	undo::UndoFileStatus CheckFileEnvelope(Reader& reader, std::span<const u8> bytes)
+	undo::UndoFileStatus CheckFileEnvelope(Reader& reader, std::span<const u8> bytes, u32 expectedVersion)
 	{
 		if (reader.Get<u32>() != undo::UNDO_FILE_MAGIC)
 		{
@@ -499,7 +513,7 @@ namespace
 			return undo::UndoFileStatus::TRUNCATED;
 		}
 
-		if (version != undo::UNDO_FILE_VERSION)
+		if (version != expectedVersion)
 		{
 			return undo::UndoFileStatus::UNSUPPORTED_VERSION;
 		}
@@ -864,7 +878,7 @@ namespace undo
 	undo::UndoFileStatus ReadHistory(std::span<const u8> bytes, const UndoFileContext& context, undo::UndoHistory& history)
 	{
 		Reader reader{ .m_Bytes = bytes };
-		undo::UndoFileStatus status = CheckFileEnvelope(reader, bytes);
+		undo::UndoFileStatus status = CheckFileEnvelope(reader, bytes, context.m_Version);
 
 		if (status != undo::UndoFileStatus::OK)
 		{
@@ -928,7 +942,10 @@ namespace undo
 			step.m_CoalesceKey = NO_COALESCE_KEY;
 		}
 
-		loaded.m_StartTicks = fresh.m_StartTicks - lastTimeMs;
+		// The clock stood still while the file was closed: move it on by that time, never back behind the last step.
+		const bool hasWallClockTimes = lastTimeMs >= FIRST_WALL_CLOCK_TIME_MS;
+		const u64 nowMs = hasWallClockTimes ? std::max(WallClockMs(), lastTimeMs) : lastTimeMs + context.m_FileAgeMs;
+		loaded.m_StartTicks = fresh.m_StartTicks - nowMs;
 		// a setting of the running program, not saved in the file
 		loaded.m_ByteLimit = history.m_ByteLimit;
 		history = std::move(loaded);

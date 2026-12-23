@@ -23,9 +23,9 @@ function(prismlab_add_cli_test name expectedExitCode expectedOutput)
 endfunction()
 prismlab_add_cli_test(prismlab_cli_version 0 "^prismlab [0-9]+\\.[0-9]+\\.[0-9]+" --version)
 
-# An argument no flag takes (a forgotten --import-mtlx, a flag typed with one dash) and an import without a file name (an unset
+# An argument no flag takes (a forgotten --import-mtlx, a flag typed with one dash), a material name without a file to find it in and an import without a file name (an unset
 # variable of a script) are usage errors: going on would export the built-in sample over the output file and report success.
-foreach(strayCase "forgotten;in.mtlx" "one_dash;-import-mtlx;in.mtlx" "empty_name;--import-mtlx=")
+foreach(strayCase "forgotten;in.mtlx" "one_dash;-import-mtlx;in.mtlx" "empty_name;--import-mtlx=" "material_alone;--material;brass")
     list(POP_FRONT strayCase caseName)
     set(keptFile ${CMAKE_BINARY_DIR}/cli_stray_${caseName}.mtlx)
     add_test(NAME prismlab_cli_stray_argument_${caseName}
@@ -88,6 +88,10 @@ prismlab_add_cli_test(prismlab_cli_unknown_flag 2 "no-such-flag" --no-such-flag)
 prismlab_add_cli_test(prismlab_cli_hlsl_without_import 2 "--hlsl needs --import-mtlx"
                       --export-mtlx ${CMAKE_BINARY_DIR}/cli_hlsl_without_import.mtlx --hlsl ${CMAKE_BINARY_DIR}/cli_unused.hlsl)
 # File names outside ASCII (and outside the Windows ANSI code page) are read and written under their own names.
+# An export that cannot replace its target says why and leaves no temporary file beside it.
+add_test(NAME prismlab_cli_failed_export_leaves_no_file
+         COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:prismlab_cli> -DDIRECTORY=${CMAKE_BINARY_DIR}/cli_failed_export
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectNoLeftover.cmake)
 add_test(NAME prismlab_cli_unicode_paths
          COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:prismlab_cli> -DDIRECTORY=${CMAKE_BINARY_DIR}
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectUnicodePaths.cmake)

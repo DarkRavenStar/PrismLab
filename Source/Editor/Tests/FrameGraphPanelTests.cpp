@@ -3,6 +3,7 @@
 // a reader is fed by the writers of its texture in the latest earlier pass), socket names point at interned text that equal
 // names share, and texture sockets get their texture's shape.
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -276,6 +277,168 @@ TEST_CASE("FrameGraphPanelFramesOnlyMergedCompiledPasses")
 			CHECK(node.m_Position.y <= frameBottom + EXTENT_TOLERANCE);
 		}
 	}
+}
+
+namespace
+{
+	// One pass that draws into the backbuffer, and `extraPassCount` more after it.
+	void BuildSmallGraph(render::FrameGraph& graph, render::FrameGraphPool& pool, u32 width, u32 extraPassCount)
+	{
+		render::ResetFrameGraph(graph);
+		render::FrameGraphTexture backbuffer = render::ImportTexture
+		(
+			graph,
+			{
+				.m_DebugName = "Backbuffer",
+				.m_Width = width,
+				.m_Height = 720,
+			},
+			false,
+			0
+		);
+
+		render::MarkOutput(graph, backbuffer);
+
+		for (u32 pass = 0; pass < extraPassCount + 1; ++pass)
+		{
+			render::AddPass
+			(
+				graph,
+				pass == 0 ? "Scene" : "Overlay",
+				[&](render::FrameGraphPassBuilder& builder)
+				{
+					render::WriteColorAttachment(builder, backbuffer, { .m_HasClear = pass == 0 });
+				},
+				[](const render::FrameGraphPassContext&)
+				{
+				}
+			);
+		}
+
+		render::CompileFrameGraph(graph, pool);
+	}
+} // namespace
+
+TEST_CASE("ANewPictureSizeKeepsTheZoomOfTheLiveFrameGraph")
+{
+	render::FrameGraph graph;
+	render::FrameGraphPool pool;
+	editor::FrameGraphPanel panel;
+	BuildSmallGraph(graph, pool, 1280, 0);
+	REQUIRE(editor::RefreshLiveFrameGraph(panel, graph));
+	CHECK(panel.m_Canvas.m_IsFitPending); // the first live graph
+	panel.m_Canvas.m_IsFitPending = false; // drawn, then zoomed by the user
+
+	BuildSmallGraph(graph, pool, 1312, 0);
+	REQUIRE(editor::RefreshLiveFrameGraph(panel, graph));
+	CHECK_FALSE(panel.m_Canvas.m_IsFitPending);
+
+	BuildSmallGraph(graph, pool, 1312, 1);
+	REQUIRE(editor::RefreshLiveFrameGraph(panel, graph));
+	CHECK(panel.m_Canvas.m_IsFitPending); // another pass
+}
+
+TEST_CASE("TheTooltipsOfTheFrameGraphOfferNoEdit")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(1600.0f, 900.0f);
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+	ui::Context fonts;
+	ui::SetCurrentContext(&fonts);
+	std::string shown;
+
+	{
+		constexpr u32 FRAME_COUNT = 6;
+		editor::FrameGraphPanel panel;
+		editor::SetFrameGraph(panel, editor::MakeDemoFrameGraph(), false);
+		REQUIRE(!panel.m_Links.empty());
+
+		for (u32 frame = 0; frame < FRAME_COUNT; ++frame)
+		{
+			ImGui::NewFrame();
+			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+			ImGui::SetNextWindowSize(ImVec2(1500.0f, 850.0f));
+			ImGui::LogToBuffer(); // what the panel shows, as text
+			editor::DrawFrameGraphPanel(panel);
+			shown += context->LogBuffer.c_str();
+			ImGui::LogFinish();
+			ImGui::Render();
+
+			// a linked output that is drawn: a graph wider than the panel starts partly out of view
+			const ui::Rect visible = ui::VisibleWorldRect(panel.m_Canvas.m_View, panel.m_Canvas.m_ScreenSize);
+			const auto inView = std::ranges::find_if
+			(
+				panel.m_Links,
+				[&](const ui::LinkRow& link)
+				{
+					const bool isTexture = panel.m_Sockets[link.m_FromSocket].m_Shape == ui::SocketShape::SQUARE;
+
+					return isTexture && ui::ContainsPoint(visible, panel.m_Canvas.m_SocketPositions[link.m_FromSocket]);
+				}
+			);
+
+			REQUIRE(inView != panel.m_Links.end());
+			const ui::Vec2 pointer = ui::WorldToScreen
+			(
+				panel.m_Canvas.m_View,
+				panel.m_Canvas.m_ScreenOrigin,
+				panel.m_Canvas.m_SocketPositions[inView->m_FromSocket]
+			);
+
+			io.AddMousePosEvent(pointer.x, pointer.y);
+		}
+	}
+
+	ui::SetCurrentContext(nullptr);
+	ImGui::DestroyContext(context);
+	CHECK(shown.find("resource handle") != std::string::npos); // the tooltip of the socket is there
+	CHECK(shown.find("removes") == std::string::npos);
+}
+
+// The panel is narrow in the default layout: the summary and a long diagnostic wrap instead of ending at its edge.
+TEST_CASE("FrameGraphPanelWrapsItsTextsInANarrowWindow")
+{
+	constexpr f32 NARROW_WIDTH = 444.0f;
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(1600.0f, 900.0f);
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+	ui::Context uiContext;
+	ui::SetCurrentContext(&uiContext);
+
+	{
+		constexpr u32 FRAME_COUNT = 4;
+		editor::FrameGraphPanel panel;
+		render::FrameGraphDebugView view = editor::MakeDemoFrameGraph();
+		render::FrameGraphDebugDiagnostic& diagnostic = view.m_Diagnostics.emplace_back();
+		diagnostic.m_Message = std::string(40, 'a') + " " + std::string(40, 'b') + " the end";
+		editor::SetFrameGraph(panel, view, false);
+
+		for (u32 frame = 0; frame < FRAME_COUNT; ++frame)
+		{
+			ImGui::NewFrame();
+			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+			ImGui::SetNextWindowSize(ImVec2(NARROW_WIDTH, 850.0f));
+			editor::DrawFrameGraphPanel(panel);
+			ImGui::Render();
+		}
+
+		const ImGuiWindow* window = ImGui::FindWindowByName("Frame Graph");
+		REQUIRE(window != nullptr);
+		CHECK(window->ContentSize.x <= NARROW_WIDTH);
+	}
+
+	ui::SetCurrentContext(nullptr);
+	ImGui::DestroyContext(context);
 }
 
 // A width that is not a number reaches the window's content size, and truncating it to an integer is undefined. The

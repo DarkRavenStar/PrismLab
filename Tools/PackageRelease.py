@@ -40,6 +40,7 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder out
 import CheckBuildPaths  # noqa: E402
@@ -172,10 +173,13 @@ def build_all(tools_only):
     for folder, windows_preset, _program in TOOLS:
         build_tool(folder, windows_preset)
     if not tools_only:
-        run(under_msvc(["cmake", "--preset", "msvc", *EDITOR_OPTIONS]), ROOT)
-        run(under_msvc(["cmake", "--build", "--preset", "msvc-release"]), ROOT)
-        # build/msvc is the developer tree too: give it its selftest back (a configure only, nothing is rebuilt here).
-        run(under_msvc(["cmake", "--preset", "msvc", "-DENGINE_EDITOR_SELFTEST=ON"]), ROOT)
+        try:
+            run(under_msvc(["cmake", "--preset", "msvc", *EDITOR_OPTIONS]), ROOT)
+            run(under_msvc(["cmake", "--build", "--preset", "msvc-release"]), ROOT)
+        finally:
+            # build/msvc is the developer tree too: give it its selftest back, also after a failed or interrupted build (a
+            # configure only, nothing is rebuilt here).
+            run(under_msvc(["cmake", "--preset", "msvc", "-DENGINE_EDITOR_SELFTEST=ON"]), ROOT)
 
 
 def is_debug_path(path):
@@ -581,6 +585,20 @@ def selftest():
             except PackagingError as error:
                 expect(f"the message names {missing}", Path(missing).name in str(error))
             (checkout / missing).write_text("licence")
+    commands = []
+
+    def failing_run(command, cwd, **_options):
+        commands.append([str(part) for part in command])
+        if "msvc-release" in commands[-1]:
+            raise PackagingError("the build failed")
+
+    with mock.patch.dict(globals(), run=failing_run, under_msvc=list):
+        try:
+            build_all(tools_only=False)
+            expect("a failed build stops the packaging", False)
+        except PackagingError as error:
+            expect("the message of a failed build is kept", str(error) == "the build failed")
+    expect("a failed build gives the developer tree its selftest back", "-DENGINE_EDITOR_SELFTEST=ON" in commands[-1])
     bundled = [path.name for path in (ROOT / "ThirdParty").iterdir() if path.is_dir()]
     expect(f"a licence text for each of {libraries_without_licence(bundled)}", not libraries_without_licence(bundled))
     expect("a new library without a licence text is found", libraries_without_licence(["zstd", "new_library"]) == ["new_library"])

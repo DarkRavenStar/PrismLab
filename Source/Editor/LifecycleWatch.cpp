@@ -124,24 +124,34 @@ namespace
 		return CallNextHookEx(nullptr, code, isFromThisThread, parameter);
 	}
 
-	// Windows calls this on a thread of its own.
+	// The window of the shell that started the editor is closed: Windows calls this on a thread of its own and ends the process
+	// when it returns, or about five seconds later.
+	BOOL WINAPI ReportConsoleClosed(DWORD controlType)
+	{
+		if (controlType == CTRL_CLOSE_EVENT)
+		{
+			MARK_UNUSED(editor_host::AnswerConsoleControl(controlType));
+		}
+
+		return FALSE; // the next handler of the process decides, as without this one
+	}
+
+	// The same for a console the editor opened itself.
 	BOOL WINAPI HandleConsoleControl(DWORD controlType)
 	{
 		return editor_host::AnswerConsoleControl(controlType) ? TRUE : FALSE;
 	}
 
-	// For the console the program was started from: a closed terminal, a sign-out and a shutdown end the program. Ctrl+C and
-	// Ctrl+Break are left to the next handler, the C runtime's, through which SDL turns Ctrl+C into a quit.
-	BOOL WINAPI HandleTerminalControl(DWORD controlType)
+	void RemoveConsoleHandler(editor_host::LifecycleWatch& watch)
 	{
-		const bool isInterrupt = controlType == CTRL_C_EVENT || controlType == CTRL_BREAK_EVENT;
-
-		if (isInterrupt)
+		if (watch.m_ConsoleHandler == nullptr)
 		{
-			return FALSE;
+			return;
 		}
 
-		return HandleConsoleControl(controlType);
+		// fails for a handler that Windows forgot with its console, which leaves nothing to remove
+		SetConsoleCtrlHandler(reinterpret_cast<PHANDLER_ROUTINE>(watch.m_ConsoleHandler), FALSE);
+		watch.m_ConsoleHandler = nullptr;
 	}
 #elif PLATFORM_IS_LINUX
 	// The terminal that started the program is closed. SDL turns SIGTERM into a quit and leaves SIGHUP alone, which would end
@@ -207,9 +217,13 @@ namespace editor_host
 			CORE_LOG_WARNING("no autosave when the Windows session ends: error %lu", GetLastError());
 		}
 
-		if (!SetConsoleCtrlHandler(HandleTerminalControl, TRUE))
+		if (SetConsoleCtrlHandler(ReportConsoleClosed, TRUE) != FALSE)
 		{
-			CORE_LOG_WARNING("no autosave when the terminal is closed: error %lu", GetLastError());
+			watch.m_ConsoleHandler = reinterpret_cast<void*>(ReportConsoleClosed);
+		}
+		else
+		{
+			CORE_LOG_WARNING("no autosave when the window of the shell closes: error %lu", GetLastError());
 		}
 #elif PLATFORM_IS_LINUX
 		ReplaceHangupHandler(SIG_DFL, ReportHangupAsTermination);
@@ -226,6 +240,8 @@ namespace editor_host
 			UnhookWindowsHookEx(static_cast<HHOOK>(watch.m_SessionEndHook));
 			watch.m_SessionEndHook = nullptr;
 		}
+
+		RemoveConsoleHandler(watch);
 #elif PLATFORM_IS_LINUX
 		ReplaceHangupHandler(ReportHangupAsTermination, SIG_DFL);
 #endif
@@ -238,11 +254,6 @@ namespace editor_host
 		{
 			SDL_PumpEvents();
 		}
-
-#if defined(_WIN32)
-		// only now: a report in progress has been waited for above, where this thread can still run its save
-		MARK_UNUSED(SetConsoleCtrlHandler(HandleTerminalControl, FALSE)); // fails after GuardSystemConsole took it away
-#endif
 
 		SDL_DestroySemaphore(watch.m_Saved);
 		watch.m_Saved = nullptr;
@@ -267,16 +278,21 @@ namespace editor_host
 	}
 #endif
 
-	void GuardSystemConsole()
+	void GuardSystemConsole(LifecycleWatch& watch)
 	{
 #if defined(_WIN32)
-		// an opened console has one answer, the one that also takes Ctrl+C: with both, a close would save twice
-		MARK_UNUSED(SetConsoleCtrlHandler(HandleTerminalControl, FALSE));
+		RemoveConsoleHandler(watch); // one answer for each console: the shell's handler would save a second time
 
-		if (!SetConsoleCtrlHandler(HandleConsoleControl, TRUE))
+		if (SetConsoleCtrlHandler(HandleConsoleControl, TRUE) != FALSE)
+		{
+			watch.m_ConsoleHandler = reinterpret_cast<void*>(HandleConsoleControl);
+		}
+		else
 		{
 			CORE_LOG_WARNING("no autosave when the console is closed: error %lu", GetLastError());
 		}
+#else
+		MARK_UNUSED(watch);
 #endif
 	}
 } // namespace editor_host

@@ -1476,6 +1476,11 @@ namespace
 		return editor::WaitForFenceNotingLoss(REAL_WAIT_CALLS, host.m_Handles.m_Device, &slot.m_InFlight, host.m_IsDeviceLost);
 	}
 
+	f32 MillisecondsSince(u64 startNanoseconds)
+	{
+		return static_cast<f32>(SDL_GetTicksNS() - startNanoseconds) / static_cast<f32>(SDL_NS_PER_MS);
+	}
+
 	// The copy in `readback` as an upright RGB PNG, through the same conversion as the frame sequence's pictures.
 	bool SaveCapturedPNG(const editor::VulkanFrameReadback& readback, const char* path)
 	{
@@ -1725,6 +1730,7 @@ namespace editor
 	{
 		host.m_HasAcquiredImage = false;
 		host.m_WasCaptureRecorded = false;
+		host.m_WaitMilliseconds = 0.0f;
 
 		if (!host.m_IsReady || host.m_IsDeviceLost)
 		{
@@ -1751,8 +1757,11 @@ namespace editor
 		}
 
 		editor::VulkanUIFrameSlot& slot = host.m_Frames[host.m_FrameSlot];
+		const u64 slotWaitStart = SDL_GetTicksNS();
+		const bool isSlotFree = WaitForFrameSlot(host, slot);
+		host.m_WaitMilliseconds += MillisecondsSince(slotWaitStart);
 
-		if (!WaitForFrameSlot(host, slot))
+		if (!isSlotFree)
 		{
 			return false;
 		}
@@ -1760,8 +1769,11 @@ namespace editor
 		FinishSlotEarlierFrame(host, slot);
 
 		u32 imageIndex = 0;
+		const u64 imageWaitStart = SDL_GetTicksNS();
+		const bool hasImage = AcquireSwapchainImage(host, slot, imageIndex);
+		host.m_WaitMilliseconds += MillisecondsSince(imageWaitStart);
 
-		if (!AcquireSwapchainImage(host, slot, imageIndex))
+		if (!hasImage)
 		{
 			return false;
 		}

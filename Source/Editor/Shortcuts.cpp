@@ -299,7 +299,7 @@ namespace editor
 		const ImGuiWindowFlags flags =
 			ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
 
-		if (ImGui::Begin("Keyboard shortcuts", &isOpen, flags))
+		if (ImGui::Begin(SHORTCUTS_WINDOW_NAME, &isOpen, flags))
 		{
 			DrawShortcutTable(rows);
 

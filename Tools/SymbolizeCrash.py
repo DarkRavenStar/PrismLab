@@ -6,8 +6,9 @@
 
 The report holds only raw addresses and each loaded module's build id, so a shipped program can stay stripped.
 Keep the unstripped files of each build. In the symbols folder a module is found as <folder>/<build id>,
-<folder>/<build id>.debug or <folder>/<file name>, searched recursively; a file whose build id differs from the
-report's is ignored, because its addresses would be wrong.
+<folder>/<build id>.debug or <folder>/<file name>, else as the file of any name with the report's build id (Android maps a
+library straight from the package, so the report names the .apk), all searched recursively; a file whose build id differs from
+the report's is ignored, because its addresses would be wrong.
 
 The resolver is llvm-symbolizer, else addr2line, from PATH (or --symbolizer). Windows minidumps need neither: open them
 in Visual Studio or WinDbg with the build's .pdb files.
@@ -105,7 +106,17 @@ def read_build_id(path):
     return None
 
 
-def find_symbol_file(folder, module):
+def index_build_ids(folder):
+    """The file of every build id below `folder`; of several with the same id the largest, which is the one with the symbols."""
+    files = {}
+    for candidate in sorted(Path(folder).rglob("*")):
+        build_id = read_build_id(candidate) if candidate.is_file() else None
+        if build_id and (build_id not in files or candidate.stat().st_size > files[build_id].stat().st_size):
+            files[build_id] = candidate
+    return files
+
+
+def find_symbol_file(folder, module, files_by_build_id):
     build_id = module["build_id"]
     names = [build_id, build_id + ".debug", Path(module["path"]).name]
     for name in names:
@@ -114,7 +125,7 @@ def find_symbol_file(folder, module):
         for candidate in Path(folder).rglob(glob.escape(name)):  # a name with [ or * is a file name, not a pattern
             if candidate.is_file() and read_build_id(candidate) == build_id:
                 return candidate
-    return None
+    return files_by_build_id.get(build_id)
 
 
 def resolve(program, symbol_file, offset):
@@ -133,8 +144,9 @@ def symbolize(report_path, folder, program):
         f"signal {fields.get('signal', '?')} {fields.get('signal_name', '?')}  fault_address {fields.get('fault_address', '?')}  thread {fields.get('tid', '?')}"
     )
     files = {}
+    files_by_build_id = index_build_ids(folder)
     for index, module in modules.items():
-        files[index] = find_symbol_file(folder, module) if module["build_id"] != "-" else None
+        files[index] = find_symbol_file(folder, module, files_by_build_id) if module["build_id"] != "-" else None
     for row in addresses:
         label = f"{row['kind']:<15} {row['index']:>3}  {row['address']:#018x}"
         if row["module"] is None:
@@ -230,12 +242,20 @@ def selftest():
             assert read_build_id(elf32) == "1234"
             elf32.write_bytes(elf32.read_bytes()[:-1])
             assert read_build_id(elf32) is None
-        assert find_symbol_file(folder, modules[0]) == good
-        assert find_symbol_file(folder, dict(build_id="1234", path="/x/my prog")) is None
+        assert find_symbol_file(folder, modules[0], {}) == good
+        assert find_symbol_file(folder, dict(build_id="1234", path="/x/my prog"), {}) is None
         bracketed = Path(folder) / "lib[1].so"
         bracketed.write_bytes(make_selftest_elf(bytes.fromhex("beef")))
-        assert find_symbol_file(folder, dict(build_id="beef", path="/x/lib[1].so")) == bracketed  # [ is part of the name
-        assert find_symbol_file(folder, dict(build_id="beef", path="")) is None  # an empty name is skipped, not an error
+        assert find_symbol_file(folder, dict(build_id="beef", path="/x/lib[1].so"), {}) == bracketed  # [ is part of the name
+        assert find_symbol_file(folder, dict(build_id="beef", path=""), {}) is None  # an empty name is skipped, not an error
+        unstripped = Path(folder) / "unstripped" / "libmain.so"
+        unstripped.parent.mkdir()
+        unstripped.write_bytes(make_selftest_elf(bytes.fromhex("cafe")) + bytes(64))
+        stripped = Path(folder) / "libmain.so"
+        stripped.write_bytes(make_selftest_elf(bytes.fromhex("cafe")))
+        files = index_build_ids(folder)
+        assert find_symbol_file(folder, dict(build_id="cafe", path="/data/app/x/base.apk"), files) == unstripped
+        assert find_symbol_file(folder, dict(build_id="0123", path="/data/app/x/base.apk"), files) is None
     print("symbolize_crash selftest: OK")
     return 0
 

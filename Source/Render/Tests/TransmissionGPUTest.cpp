@@ -6,7 +6,9 @@
 //     shows no such split;
 //   - refraction: a thick sphere bends the rays, so the right side of it shows the red half where a thin one shows the blue;
 //   - volume attenuation: a sphere that absorbs green and blue shows a darker, redder backdrop than one that does not;
+//   - a sphere of roughness 0 does not blur that border at all;
 //   - roughness: a frosted sphere blurs the border between the halves (a blurred level of the opaque scene);
+//   - layers: a clear coat and a sheen on the glass dim the light that comes through it;
 //   - the viewer's built-in transmission scene renders and differs from the same scene without transmission;
 //   - a resize in between (a second size, then back) draws the same pictures, with no validation message.
 // prismlab_render_transmission_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--save DIR]     exit 0 = pass, 1 = fail,
@@ -47,6 +49,19 @@ namespace
 	constexpr f64 MIN_SCENE_DIFFERENCE = 0.01;
 	// channel levels of difference that count as "this colour dominates"
 	constexpr int SEPARATION_MARGIN = 15;
+	constexpr f32 SHEEN_ROUGHNESS = 0.5f;
+	// texels right of the border: the first one of the blue half, and one that no blur of the first levels reaches
+	constexpr f32 BESIDE_BORDER = 0.5f;
+	constexpr f32 CLEAR_OF_BORDER = 6.5f;
+	// channel levels: the reflected sky changes by less over these few texels
+	constexpr int SHARP_BORDER_MARGIN = 3;
+	// of the radius: near the rim, where a layer on the glass reflects much
+	constexpr f32 RIM_FRACTION = 0.92f;
+	// The coat reflects about 12 % of the light there and the sheen more, which is at least 5 % of the stored level.
+	constexpr int DIMMED_PERCENT = 97;
+	// a level between them shows a change to both sides
+	constexpr int DARKEST_USEFUL_LEVEL = 50;
+	constexpr int BRIGHTEST_USEFUL_LEVEL = 250;
 	// --save DIR: every picture the test renders is written there as a PNG (for looking at a failure)
 	std::string g_SaveDirectory;
 	u32 g_SavedCount = 0;
@@ -67,6 +82,9 @@ namespace
 		f32 m_Roughness = 0.0f;
 		f32 m_AttenuationDistance = render::NO_ATTENUATION_DISTANCE;
 		f32 m_AttenuationColor[3] = { 1.0f, 1.0f, 1.0f };
+		f32 m_Clearcoat = 0.0f;
+		f32 m_Sheen = 0.0f; // of all three colour channels, at the roughness SHEEN_ROUGHNESS
+		f32 m_WallGlow = 0.0f; // above 0 both halves of the backdrop are black and give this light off
 	};
 
 	core::Affine MakeBox(core::Vec3 position, core::Vec3 size)
@@ -114,7 +132,8 @@ namespace
 
 			for (u32 c = 0; c < 3; ++c)
 			{
-				wall.m_BaseColor[c] = wallColors[half][c];
+				wall.m_BaseColor[c] = glass.m_WallGlow > 0.0f ? 0.0f : wallColors[half][c];
+				wall.m_Emissive[c] = glass.m_WallGlow;
 			}
 
 			wall.m_Metallic = 0.0f;
@@ -148,9 +167,12 @@ namespace
 		sphere.m_TransmissionFactor = glass.m_Transmission;
 		sphere.m_ThicknessFactor = glass.m_Thickness;
 		sphere.m_AttenuationDistance = glass.m_AttenuationDistance;
+		sphere.m_ClearcoatFactor = glass.m_Clearcoat;
+		sphere.m_SheenRoughness = SHEEN_ROUGHNESS;
 
 		for (u32 c = 0; c < 3; ++c)
 		{
+			sphere.m_SheenColor[c] = glass.m_Sheen;
 			sphere.m_AttenuationColor[c] = glass.m_AttenuationColor[c];
 		}
 
@@ -282,10 +304,16 @@ namespace
 		}
 	}
 
-	render::BakedIBL MakeSmallEnvironment()
+	render::BakedIBL MakeSmallEnvironment(bool isBlack)
 	{
 		render::EnvironmentCube cube;
 		render::RenderSkyToCube({}, 64, cube);
+
+		if (isBlack)
+		{
+			std::fill(cube.m_Rgba.begin(), cube.m_Rgba.end(), 0.0f);
+		}
+
 		render::BakedIBL ibl;
 		render::BuildIBL
 		(
@@ -353,7 +381,7 @@ namespace
 		viewer.m_IsTextureCompressionEnabled = false;
 		render::ShadowSettings shadow;
 		shadow.m_IsEnabled = false;
-		const render::BakedIBL ibl = MakeSmallEnvironment();
+		const render::BakedIBL ibl = MakeSmallEnvironment(false);
 		Check(render::ViewerSetEnvironment(viewer, ibl) && render::ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
 
 		render::ViewerClearLights(viewer);
@@ -476,6 +504,26 @@ namespace
 			Check(false, "the clear and the tinted sphere render");
 		}
 
+		// Perfectly smooth glass shows the picture behind it as it is: the texel at the border has no share of the other half.
+		if (areRendered)
+		{
+			const Probe& sphere = thinPictures.m_Sphere;
+			const RGB beside = PixelAt(thinPictures.m_Picture, PICTURE_SIZE, sphere, BESIDE_BORDER / sphere.m_Radius);
+			const RGB away = PixelAt(thinPictures.m_Picture, PICTURE_SIZE, sphere, CLEAR_OF_BORDER / sphere.m_Radius);
+			std::printf
+			(
+				"  smooth glass: at the border (%d %d %d) beside it (%d %d %d)\n",
+				beside.m_R,
+				beside.m_G,
+				beside.m_B,
+				away.m_R,
+				away.m_G,
+				away.m_B
+			);
+
+			Check(std::abs(beside.m_R - away.m_R) <= SHARP_BORDER_MARGIN, "a smooth sphere keeps the border sharp");
+		}
+
 		// Roughness: a blurred level of the opaque scene, so the border between the halves loses contrast.
 		Glass frosted = thin;
 		frosted.m_Roughness = 1.0f;
@@ -514,6 +562,66 @@ namespace
 		render::DestroyModelViewer(viewer);
 	}
 
+	// A glowing wall behind a glass sphere in the dark: all the light at the rim came through the glass, so a coat or a sheen,
+	// which reflects its share of it, can only make the rim darker.
+	void CheckLayersOverGlass(render::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	{
+		std::printf("Clearcoat and sheen over glass\n");
+		render::ModelViewer viewer;
+
+		if (!render::CreateModelViewer(viewer, device, PICTURE_SIZE, PICTURE_SIZE, shaderDirectory))
+		{
+			ReportMissingShaderBlobs();
+
+			return;
+		}
+
+		render::ShadowSettings shadow;
+		shadow.m_IsEnabled = false;
+		const render::BakedIBL darkness = MakeSmallEnvironment(true);
+		Check
+		(
+			render::ViewerSetEnvironment(viewer, darkness) && render::ViewerSetShadowSettings(viewer, shadow),
+			"viewer prepared"
+		);
+
+		render::ViewerClearLights(viewer);
+
+		const Glass bare = { .m_WallGlow = 0.5f };
+		Glass coated = bare;
+		coated.m_Clearcoat = 1.0f;
+		Glass velvet = bare;
+		velvet.m_Sheen = 1.0f;
+		Pictures barePictures;
+		Pictures coatedPictures;
+		Pictures velvetPictures;
+		const bool areRendered = RenderPictures(viewer, bare, jobSystem, barePictures) &&
+			RenderPictures(viewer, coated, jobSystem, coatedPictures) &&
+			RenderPictures(viewer, velvet, jobSystem, velvetPictures);
+
+		Check(areRendered, "the bare, the coated and the velvet glass sphere render");
+
+		if (areRendered)
+		{
+			const int bareLevel = PixelAt(barePictures.m_Picture, PICTURE_SIZE, barePictures.m_Sphere, RIM_FRACTION).m_G;
+			const int coatedLevel = PixelAt(coatedPictures.m_Picture, PICTURE_SIZE, coatedPictures.m_Sphere, RIM_FRACTION).m_G;
+			const int velvetLevel = PixelAt(velvetPictures.m_Picture, PICTURE_SIZE, velvetPictures.m_Sphere, RIM_FRACTION).m_G;
+			std::printf("  green at the rim: bare %d, coated %d, velvet %d\n", bareLevel, coatedLevel, velvetLevel);
+			Check
+			(
+				bareLevel > DARKEST_USEFUL_LEVEL && bareLevel < BRIGHTEST_USEFUL_LEVEL,
+				"the wall shows through the bare glass"
+			);
+
+			Check(coatedLevel * 100 < bareLevel * DIMMED_PERCENT, "a clear coat dims the light that comes through the glass");
+			Check(velvetLevel * 100 < bareLevel * DIMMED_PERCENT, "a sheen dims the light that comes through the glass");
+		}
+
+		Check(render::gputest::HasNoValidationMessages(device), "no validation messages from the layers over glass");
+
+		render::DestroyModelViewer(viewer);
+	}
+
 	// The built-in transmission scene against the same scene with transmission off, and after a resize and back.
 	void CheckSceneAndResize(render::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
@@ -528,7 +636,7 @@ namespace
 		}
 
 		viewer.m_IsTextureCompressionEnabled = false;
-		const render::BakedIBL ibl = MakeSmallEnvironment();
+		const render::BakedIBL ibl = MakeSmallEnvironment(false);
 		Check(render::ViewerSetEnvironment(viewer, ibl), "environment set");
 		std::vector<u8> glass;
 		std::vector<u8> glassAgain;
@@ -618,6 +726,7 @@ int main(int argc, char** argv)
 	{
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		CheckTransmission(device, shaderDirectory, jobSystem);
+		CheckLayersOverGlass(device, shaderDirectory, jobSystem);
 		CheckSceneAndResize(device, shaderDirectory, jobSystem);
 	}
 

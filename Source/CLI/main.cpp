@@ -12,6 +12,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -56,7 +57,6 @@ namespace
 		const char* m_Sample = "copper";
 	};
 
-	// Atomic, like the editor's saves: a failed export never leaves half a file where a good one was.
 	// Two names of one file, whether or not it exists yet. False when one of them is not given.
 	bool IsSameFile(const char* first, const char* second)
 	{
@@ -88,9 +88,22 @@ namespace
 #endif
 	}
 
+	// Atomic, like the editor's saves: a failed export never leaves half a file where a good one was, nor a temporary file
+	// beside it, since the same command makes the content again. Prints why it failed.
 	bool WriteFile(const char* path, const std::string& text)
 	{
-		return platform::WriteFileAtomically(path, std::string_view(text)) == platform::PlatformStatus::OK;
+		const std::span<const u8> bytes(reinterpret_cast<const u8*>(text.data()), text.size());
+		const platform::PlatformStatus status =
+			platform::WriteFileAtomically(path, bytes, platform::FailedReplaceOp::REMOVE_TEMPORARY);
+
+		if (status == platform::PlatformStatus::OK)
+		{
+			return true;
+		}
+
+		std::fprintf(stderr, "error: cannot write %s: %s\n", path, platform::GetPlatformStatusName(status));
+
+		return false;
 	}
 
 	void PrintReport(const material::Report& report)
@@ -230,8 +243,6 @@ namespace
 
 		if (!isHlslWritten)
 		{
-			std::fprintf(stderr, "error: cannot write %s\n", arguments.m_HlslPath);
-
 			return ImportResult::FAILED;
 		}
 
@@ -262,8 +273,6 @@ namespace
 
 		if (!isWritten)
 		{
-			std::fprintf(stderr, "error: cannot write %s\n", arguments.m_ExportPath);
-
 			return false;
 		}
 
@@ -475,6 +484,14 @@ int main(int argc, char** argv)
 	if (isHlslOverImport || isHlslOverExport)
 	{
 		std::fprintf(stderr, "error: --hlsl names the same file as %s\n", isHlslOverImport ? "the input" : "--export-mtlx");
+
+		return EXIT_USAGE;
+	}
+
+	// A name without its file is a forgotten --import-mtlx: the built-in sample would replace the output file.
+	if (arguments.m_Material[0] != '\0' && !arguments.m_ImportPath)
+	{
+		std::fprintf(stderr, "error: --material needs --import-mtlx\n%s", USAGE);
 
 		return EXIT_USAGE;
 	}

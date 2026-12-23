@@ -83,6 +83,126 @@ namespace
 		return bytes;
 	}
 
+	// An OpenEXR file of 1 x 1 texel with `block` as its data. More bytes follow, so a read past the block is no read past
+	// the file.
+	std::vector<u8> MakeEXRWithBlock(
+		exr_test::Compression compression,
+		exr_test::ChannelType channelType,
+		const std::vector<u8>& block
+	)
+	{
+		constexpr u32 BYTES_AFTER_THE_BLOCK = 64;
+		std::vector<u8> bytes;
+		exr_test::AddHeader(bytes, 1, 1, exr_test::LineOrder::INCREASING_Y, false, compression, channelType);
+		bytes.push_back(0); // end of the header
+
+		constexpr u32 OFFSET_BYTES = 8;
+		exr_test::AddU32(bytes, static_cast<u32>(bytes.size()) + OFFSET_BYTES);
+		exr_test::AddU32(bytes, 0); // high half
+		exr_test::AddU32(bytes, 0); // row
+		exr_test::AddU32(bytes, static_cast<u32>(block.size()));
+		bytes.insert(bytes.end(), block.begin(), block.end());
+		bytes.resize(bytes.size() + BYTES_AFTER_THE_BLOCK);
+
+		return bytes;
+	}
+
+	bool IsEXRDecoded(const std::vector<u8>& file)
+	{
+		u32 width = 0;
+		u32 height = 0;
+		std::vector<f32> rgb;
+
+		return render::DecodeEXRImage(file.data(), file.size(), width, height, rgb);
+	}
+
+	void AddTexel(std::vector<u8>& bytes, exr_test::ChannelType channelType, bool isLeft)
+	{
+		if (channelType == exr_test::ChannelType::FLOAT)
+		{
+			exr_test::AddU32(bytes, std::bit_cast<u32>(isLeft ? LEFT_TEXEL : RIGHT_TEXEL));
+
+			return;
+		}
+
+		// high bytes of the two texels as 16-bit floats, 0x3400 and 0x3a00
+		constexpr u8 LEFT_HALF_HIGH = 0x34;
+		constexpr u8 RIGHT_HALF_HIGH = 0x3a;
+		bytes.push_back(0);
+		bytes.push_back(isLeft ? LEFT_HALF_HIGH : RIGHT_HALF_HIGH);
+	}
+
+	// A sound, uncompressed OpenEXR file of 2 x 1 texels in tiles of `tileSize` x `tileSize`.
+	std::vector<u8> MakeSoundTiledEXR(u32 tileSize, exr_test::ChannelType channelType)
+	{
+		constexpr u32 PICTURE_WIDTH = 2;
+		constexpr u32 OFFSET_BYTES = 8;
+		std::vector<u8> bytes;
+		exr_test::AddHeader
+		(
+			bytes,
+			PICTURE_WIDTH,
+			1,
+			exr_test::LineOrder::INCREASING_Y,
+			true,
+			exr_test::Compression::NONE,
+			channelType
+		);
+
+		std::vector<u8> value;
+		exr_test::AddU32(value, tileSize);
+		exr_test::AddU32(value, tileSize);
+		value.push_back(0); // one level
+		exr_test::AddAttribute(bytes, "tiles", "tiledesc", value);
+		bytes.push_back(0); // end of the header
+
+		const u32 tileCount = (PICTURE_WIDTH + tileSize - 1) / tileSize;
+		const u32 firstTile = static_cast<u32>(bytes.size()) + tileCount * OFFSET_BYTES;
+		std::vector<u8> tiles;
+
+		for (u32 tile = 0; tile < tileCount; ++tile)
+		{
+			exr_test::AddU32(bytes, firstTile + static_cast<u32>(tiles.size()));
+			exr_test::AddU32(bytes, 0); // high half
+
+			std::vector<u8> texels;
+			const u32 left = tile * tileSize;
+
+			for (u32 x = left; x < std::min(left + tileSize, PICTURE_WIDTH); ++x)
+			{
+				AddTexel(texels, channelType, x == 0);
+			}
+
+			exr_test::AddU32(tiles, tile);
+			exr_test::AddU32(tiles, 0); // tile row
+			exr_test::AddU32(tiles, 0); // level x
+			exr_test::AddU32(tiles, 0); // level y
+			exr_test::AddU32(tiles, static_cast<u32>(texels.size()));
+			tiles.insert(tiles.end(), texels.begin(), texels.end());
+		}
+
+		bytes.insert(bytes.end(), tiles.begin(), tiles.end());
+
+		return bytes;
+	}
+
+	// The Huffman data of a PIZ block with an empty bitmap: `codes` holds the code lengths of the symbols 0 to `largestSymbol`
+	// (6 bits each), then the codes, of which `codeBits` bits count.
+	std::vector<u8> MakePIZBlock(const std::vector<u8>& codes, u32 largestSymbol, u32 codeBits)
+	{
+		constexpr u32 HUFFMAN_HEADER_BYTES = 20;
+		std::vector<u8> bytes = { 1, 0, 0, 0 }; // the first byte of the bitmap behind its last
+		exr_test::AddU32(bytes, HUFFMAN_HEADER_BYTES + static_cast<u32>(codes.size()));
+		exr_test::AddU32(bytes, 0); // smallest symbol
+		exr_test::AddU32(bytes, largestSymbol);
+		exr_test::AddU32(bytes, 0); // length of the table, which no reader needs
+		exr_test::AddU32(bytes, codeBits);
+		exr_test::AddU32(bytes, 0); // unused
+		bytes.insert(bytes.end(), codes.begin(), codes.end());
+
+		return bytes;
+	}
+
 	constexpr i32 PIZ_PICTURE_WIDTH = 3; // not a multiple of the tile size: the last tile is narrower
 	constexpr i32 PIZ_PICTURE_HEIGHT = 2;
 
@@ -242,6 +362,72 @@ TEST_CASE("EXRThatSaysItHasMoreRowsThanItsPictureIsReadInsideThePicture")
 	CHECK(width == 1);
 	CHECK(height == 1);
 	CHECK((rgb == std::vector<f32>{ LEFT_TEXEL, LEFT_TEXEL, LEFT_TEXEL }));
+}
+
+// Each of these was decoded with bytes from behind its block, and the picture was accepted.
+TEST_CASE("EXRBlocksShorterThanTheirContentAreRefused")
+{
+	// An empty bitmap (its first byte behind its last), then Huffman data of no bytes.
+	const std::vector<u8> pizBlock = { 1, 0, 0, 0, 0, 0, 0, 0 };
+	CHECK_FALSE(IsEXRDecoded(MakeEXRWithBlock(exr_test::Compression::PIZ, exr_test::ChannelType::FLOAT, pizBlock)));
+
+	// "twice 0", then "twice" without the byte to repeat
+	const std::vector<u8> rleBlock = { 1, 0, 1 };
+	CHECK_FALSE(IsEXRDecoded(MakeEXRWithBlock(exr_test::Compression::RLE, exr_test::ChannelType::FLOAT, rleBlock)));
+
+	const std::vector<u8> cutInteger = { 0, 0, 0 };
+	CHECK_FALSE(IsEXRDecoded(MakeEXRWithBlock(exr_test::Compression::NONE, exr_test::ChannelType::UINT, cutInteger)));
+}
+
+// The values that were missing were taken for zero: the picture opened, black.
+TEST_CASE("PIZBlockWhoseHuffmanDataEndsEarlyIsRefused")
+{
+	constexpr exr_test::Compression PIZ = exr_test::Compression::PIZ;
+	constexpr exr_test::ChannelType FLOAT = exr_test::ChannelType::FLOAT;
+
+	// The symbols 0 and 1 have codes of one bit (000001 000001). The texel is two 16-bit values: two codes.
+	const std::vector<u8> codes = { 0b0000'0100, 0b0001'0000, 0 };
+	CHECK(IsEXRDecoded(MakeEXRWithBlock(PIZ, FLOAT, MakePIZBlock(codes, 1, 2))));
+	CHECK_FALSE(IsEXRDecoded(MakeEXRWithBlock(PIZ, FLOAT, MakePIZBlock(codes, 1, 1))));
+
+	// no code lengths
+	CHECK_FALSE(IsEXRDecoded(MakeEXRWithBlock(PIZ, FLOAT, MakePIZBlock({}, 0, 0))));
+}
+
+// The bits of the integers were taken for those of 32-bit floats: a black picture.
+TEST_CASE("EXRWithIntegerChannelsIsDecodedToItsValues")
+{
+	const std::vector<u8> three = { 3, 0, 0, 0 };
+	const std::vector<u8> file = MakeEXRWithBlock(exr_test::Compression::NONE, exr_test::ChannelType::UINT, three);
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<f32> rgb;
+
+	REQUIRE(render::DecodeEXRImage(file.data(), file.size(), width, height, rgb));
+	CHECK((rgb == std::vector<f32>{ 3.0f, 3.0f, 3.0f }));
+}
+
+TEST_CASE("TiledEXRWithLargeOrVerySmallTilesIsDecoded")
+{
+	constexpr u32 LARGER_THAN_THE_PICTURE = 64;
+
+	for (const exr_test::ChannelType channelType : { exr_test::ChannelType::FLOAT, exr_test::ChannelType::HALF })
+	{
+		for (const u32 tileSize : { 1u, LARGER_THAN_THE_PICTURE })
+		{
+			CAPTURE(channelType);
+			CAPTURE(tileSize);
+			const std::vector<u8> file = MakeSoundTiledEXR(tileSize, channelType);
+			u32 width = 0;
+			u32 height = 0;
+			std::vector<f32> rgb;
+
+			CHECK(render::DecodeEXRImage(file.data(), file.size(), width, height, rgb));
+			CHECK(width == 2);
+			CHECK(height == 1);
+			CHECK((rgb == std::vector<f32>{ LEFT_TEXEL, LEFT_TEXEL, LEFT_TEXEL, RIGHT_TEXEL, RIGHT_TEXEL, RIGHT_TEXEL }));
+		}
+	}
 }
 
 TEST_CASE("TiledEXRIsDecoded")

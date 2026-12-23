@@ -498,13 +498,18 @@ struct GraphVaryings
     float3 worldPosition : TEXCOORD0;
     float3 worldNormal : TEXCOORD1;
     float2 uv : TEXCOORD2;
+    float2 uv1 : TEXCOORD3;
+    float4 worldTangent : TEXCOORD4;
+    float worldScale : TEXCOORD5; // negative when the instance mirrors
 };
 
-float4 PSGraph(GraphVaryings v) : SV_Target0
+float4 PSGraph(GraphVaryings v, bool isFrontFace : SV_IsFrontFace) : SV_Target0
 {
+    // As ShadeModel of PBR.hlsl: the pipeline for both sides takes counter-clockwise fronts for every instance.
+    const bool isBackFacing = g_Frame.lightInfo.w > 0.0 && isFrontFace == (v.worldScale < 0.0);
     MaterialInputs mi;
     mi.uv = v.uv;
-    mi.normal = normalize(v.worldNormal);
+    mi.normal = normalize(v.worldNormal) * (isBackFacing ? -1.0 : 1.0);
     mi.position = v.worldPosition;
     mi.view = normalize(g_Frame.cameraPosition.xyz - v.worldPosition);
     const MaterialSurface s = EvaluateMaterial(mi);
@@ -1178,6 +1183,7 @@ namespace render
 			DestroyGraphicsPipeline(device, viewer.m_MaskedPipelineMirrored);
 			// before the set's fragment shader
 			DestroyGraphicsPipeline(device, viewer.m_GraphPipelineMirrored);
+			DestroyGraphicsPipeline(device, viewer.m_GraphPipelineDoubleSided);
 
 			DestroyGraphMaterialPipelines(device, viewer.m_GraphPipelines);
 
@@ -1667,9 +1673,11 @@ namespace render
 	// Removes the replaced model's lights and adds the new model's.
 	static void ReplaceModelLights(render::ModelViewer& viewer, const LoadedModel& oldModel, const ModelAsset& model)
 	{
-		for (const render::LightHandle light : oldModel.m_ModelLights)
+		// Newest first: the table hands out the slot freed last, so the new model's first light gets the first slot and casts
+		// the shadow (PackLights), also when this model was shown before.
+		for (size_t i = oldModel.m_ModelLights.m_Count; i-- > 0;)
 		{
-			RemoveLight(viewer.m_Lights, light);
+			RemoveLight(viewer.m_Lights, oldModel.m_ModelLights[i]);
 		}
 
 		for (const render::LightRecord& light : model.m_Lights)
@@ -1901,6 +1909,24 @@ namespace render
 		viewer.m_UsesGraphMaterial = use;
 	}
 
+	void ViewerForgetGraphMaterial(render::ModelViewer& viewer)
+	{
+		viewer.m_GraphCompile = {}; // with the hashes of what was built: the same shader is built again when it comes back
+
+		if (viewer.m_Device == nullptr)
+		{
+			return;
+		}
+
+		// before the set's fragment shader
+		DestroyGraphicsPipeline(*viewer.m_Device, viewer.m_GraphPipelineMirrored);
+		DestroyGraphicsPipeline(*viewer.m_Device, viewer.m_GraphPipelineDoubleSided);
+		DestroyGraphMaterialPipelines(*viewer.m_Device, viewer.m_GraphPipelines);
+		viewer.m_GraphPipelineMirrored = {};
+		viewer.m_GraphPipelineDoubleSided = {};
+		viewer.m_GraphPipelines = {};
+	}
+
 	void ViewerClearGraphTexture(render::ModelViewer& viewer, u32 slot)
 	{
 		if (viewer.m_Device == nullptr || slot >= render::MATERIAL_TEXTURE_SLOT_COUNT)
@@ -2012,16 +2038,23 @@ namespace render
 		model.m_FragmentShader = candidate.m_FragmentShader;
 		FillModelVertexLayout(model);
 		render::GraphicsPipelineHandle mirrored;
+		render::GraphicsPipelineHandle doubleSided;
 
 		if (!core::IsNullHandle(candidate.m_FragmentShader))
 		{
 			candidate.m_Pipeline = CreateGraphicsPipeline(device, model);
 			model.m_IsFrontFaceClockwise = true;
 			mirrored = CreateGraphicsPipeline(device, model);
+			model.m_IsFrontFaceClockwise = false;
+			model.m_IsBackFaceCullingEnabled = false;
+			doubleSided = CreateGraphicsPipeline(device, model);
 		}
 
-		// The mirrored pipeline belongs to the set: without it the candidate counts as incomplete and the previous set stays.
-		if (core::IsNullHandle(mirrored))
+		const bool isMirroredNull = core::IsNullHandle(mirrored);
+		const bool isDoubleSidedNull = core::IsNullHandle(doubleSided);
+
+		// These two belong to the set: without them the candidate counts as incomplete and the previous set stays.
+		if (isMirroredNull || isDoubleSidedNull)
 		{
 			DestroyGraphicsPipeline(device, candidate.m_Pipeline);
 			candidate.m_Pipeline = {};
@@ -2033,9 +2066,12 @@ namespace render
 		if (isSwapped)
 		{
 			std::swap(viewer.m_GraphPipelineMirrored, mirrored);
+			std::swap(viewer.m_GraphPipelineDoubleSided, doubleSided);
 		}
 
-		DestroyGraphicsPipeline(device, mirrored); // the replaced one, or the candidate's
+		// the replaced ones, or the candidate's
+		DestroyGraphicsPipeline(device, mirrored);
+		DestroyGraphicsPipeline(device, doubleSided);
 		// the replaced set, or the candidate's partial objects
 		DestroyGraphMaterialPipelines(device, retired);
 
@@ -2232,6 +2268,7 @@ namespace render
 			viewer.m_GraphPipelines.m_BlobHash,
 			handleNumber(viewer.m_GraphPipelines.m_Pipeline),
 			handleNumber(viewer.m_GraphPipelineMirrored),
+			handleNumber(viewer.m_GraphPipelineDoubleSided),
 			viewer.m_Shadow.m_IsEnabled,
 			viewer.m_Shadow.m_Resolution,
 			viewer.m_Shadow.m_PcfRadius,
@@ -2834,6 +2871,11 @@ namespace
 			state.m_DoubleSided = viewer.m_BlendPipelineDoubleSided;
 		}
 
+		if (isGraphDraw)
+		{
+			state.m_DoubleSided = viewer.m_GraphPipelineDoubleSided;
+		}
+
 		if (state.m_IsBehindGlassPass || drawPass == DrawPass::GLASS_DEPTH)
 		{
 			// A graph material replaces the glass too, so these passes never draw one.
@@ -2922,9 +2964,11 @@ namespace
 	}
 
 	// The pushes and bindings that go with a pipeline bind: the frame data, the transmission data, the graph material.
-	void PushPipelineBindData(ViewerFrame& frame, const CameraPassState& state)
+	void PushPipelineBindData(ViewerFrame& frame, const CameraPassState& state, render::ViewerPipelineVariant variant)
 	{
 		render::Device& device = frame.m_Device;
+		const bool drawsBothSides = variant == render::ViewerPipelineVariant::DOUBLE_SIDED;
+		frame.m_FrameConstants.m_LightInfo[3] = state.m_IsGraphDraw && drawsBothSides ? 1.0f : 0.0f; // read by PSGraph
 		PushFragmentConstants(device, frame.m_Cost, state.m_FrameSlot, &frame.m_FrameConstants, sizeof frame.m_FrameConstants);
 
 		if (state.m_IsTransmissionPass)
@@ -3037,7 +3081,7 @@ namespace
 
 			if (pipelineChanged)
 			{
-				PushPipelineBindData(frame, state);
+				PushPipelineBindData(frame, state, batch.m_Variant);
 				pipelineChanged = false;
 			}
 
@@ -3774,6 +3818,12 @@ namespace
 		const f64 submitStart = render::GetTimeInSeconds();
 		cost.m_RecordMs = GetMilliseconds(recordStart, submitStart);
 		const bool isSubmitted = render::FinishFrameGraph(device, executed, pixels);
+
+		if (!isSubmitted)
+		{
+			viewer.m_IsInstanceBufferDirty = true; // the copy of the rows may not have run
+		}
+
 		const f64 frameEnd = render::GetTimeInSeconds();
 		cost.m_SubmitMs = GetMilliseconds(submitStart, frameEnd);
 		cost.m_TotalMs = GetMilliseconds(setupStart, frameEnd);

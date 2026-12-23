@@ -204,6 +204,26 @@ TEST_CASE("ViewerOrbitFollowsTheDrag")
 	CHECK(IsNear(orbit.m_Pitch, render::VIEWER_START_PITCH + DRAG_Y * render::CAMERA_RADIANS_PER_PIXEL));
 }
 
+// The turn that one frame adds after a night in which the picture was hidden, then the turns of normal frames.
+TEST_CASE("AnAngleTurnsByItsStepHoweverFarItHasTurned")
+{
+	constexpr f32 HIDDEN_NIGHT = 65536.0f; // radians
+	constexpr f32 STEP = 0.0035f; // one frame at 144 Hz
+	constexpr u32 STEP_COUNT = 100;
+	const f32 start = render::TurnAngle(render::VIEWER_START_YAW, HIDDEN_NIGHT);
+	CHECK(std::fabs(start) <= core::PI);
+	f32 angle = start;
+
+	for (u32 i = 0; i < STEP_COUNT; ++i)
+	{
+		angle = render::TurnAngle(angle, STEP);
+	}
+
+	const f32 error = std::remainder(angle - start - STEP * static_cast<f32>(STEP_COUNT), 2.0f * core::PI);
+	CHECK(std::fabs(error) < STEP * 0.1f);
+	CHECK(render::TurnAngle(render::VIEWER_START_YAW, 0.0f) == render::VIEWER_START_YAW);
+}
+
 TEST_CASE("ViewerOrbitStaysInItsRanges")
 {
 	render::ViewerOrbit orbit;

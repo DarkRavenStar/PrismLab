@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <string>
+#include <string_view>
 
 #include "Platform/ContentURI.h"
 #include "Platform/WidePath.h"
@@ -180,6 +181,59 @@ namespace
 		return isConverted ? target : path;
 	}
 
+	// A device such as NUL or a named pipe (//./pipe/name): it takes the bytes itself, and no file may take its place.
+	bool IsStream(const std::string& path)
+	{
+		// the full paths of these names, in every folder; the prefix alone also names whole disks and plain files
+		constexpr const wchar_t* NULL_DEVICE = L"\\\\.\\NUL";
+		constexpr const wchar_t* CONSOLE_DEVICE = L"\\\\.\\CON";
+		constexpr std::wstring_view PIPE_PREFIX = L"\\\\.\\pipe\\";
+		constexpr DWORD DEVICE_PATH_CAPACITY = MAX_PATH; // a longer full path is a file's
+		std::wstring widePath;
+
+		if (!platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath))
+		{
+			return false;
+		}
+
+		wchar_t fullPath[DEVICE_PATH_CAPACITY] = {};
+		const DWORD length = GetFullPathNameW(widePath.c_str(), DEVICE_PATH_CAPACITY, fullPath, nullptr);
+
+		if (length == 0 || length >= DEVICE_PATH_CAPACITY)
+		{
+			return false;
+		}
+
+		const bool isNullDevice = _wcsicmp(fullPath, NULL_DEVICE) == 0;
+		const bool isConsole = _wcsicmp(fullPath, CONSOLE_DEVICE) == 0;
+		const bool isPipe = _wcsnicmp(fullPath, PIPE_PREFIX.data(), PIPE_PREFIX.size()) == 0;
+
+		return isNullDevice || isConsole || isPipe;
+	}
+
+	platform::PlatformStatus WriteToStream(const std::string& path, std::span<const u8> bytes)
+	{
+		std::wstring widePath;
+
+		if (!platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath))
+		{
+			return platform::PlatformStatus::INVALID_ARGUMENT;
+		}
+
+		std::FILE* const file = _wfopen(widePath.c_str(), L"wb");
+
+		if (file == nullptr)
+		{
+			return StatusFromOpenError(errno);
+		}
+
+		const size_t writtenBytes = bytes.empty() ? 0 : std::fwrite(bytes.data(), 1, bytes.size(), file);
+		const bool isClosed = std::fclose(file) == 0; // writes what is still buffered
+		const bool isComplete = writtenBytes == bytes.size();
+
+		return isClosed && isComplete ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
+	}
+
 	void RemoveFile(const std::string& path)
 	{
 		std::wstring widePath;
@@ -246,48 +300,6 @@ namespace
 	constexpr u32 MAXIMUM_LINK_HOPS = 40; // as deep as Linux itself follows
 	constexpr size_t LINK_TARGET_CAPACITY = 4096;
 
-	bool IsDeviceOrPipe(const std::string& path)
-	{
-		struct stat status = {};
-		const bool isFound = stat(path.c_str(), &status) == 0;
-		const bool isStream = S_ISCHR(status.st_mode) || S_ISFIFO(status.st_mode);
-
-		return isFound && isStream;
-	}
-
-	platform::PlatformStatus WriteBytesInto(const std::string& path, std::span<const u8> bytes)
-	{
-		std::FILE* file = std::fopen(path.c_str(), "wb");
-
-		if (file == nullptr)
-		{
-			return StatusFromOpenError(errno);
-		}
-
-		const bool isWritten = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
-		const bool isClosed = std::fclose(file) == 0;
-		const bool isComplete = isWritten && isClosed;
-
-		return isComplete ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
-	}
-
-	// Such a target takes bytes and cannot be replaced. A reader that leaves raises SIGPIPE, which ends the process: the
-	// signal is held back on this thread for the write and then taken away, so the write reports the broken pipe.
-	platform::PlatformStatus WriteInto(const std::string& path, std::span<const u8> bytes)
-	{
-		sigset_t pipeSignal;
-		sigset_t previousMask;
-		sigemptyset(&pipeSignal);
-		sigaddset(&pipeSignal, SIGPIPE);
-		pthread_sigmask(SIG_BLOCK, &pipeSignal, &previousMask);
-		const platform::PlatformStatus status = WriteBytesInto(path, bytes);
-		const timespec noWait = {};
-		sigtimedwait(&pipeSignal, nullptr, &noWait);
-		pthread_sigmask(SIG_SETMASK, &previousMask, nullptr);
-
-		return status;
-	}
-
 	// The file a save writes: the end of a chain of symbolic links, else `path` itself. Renaming over the link would
 	// replace it with a file and leave the file it points at with the old content.
 	std::string FollowLinks(const std::string& path)
@@ -343,6 +355,76 @@ namespace
 		const bool isRefusal = errno == EACCES || errno == EROFS || errno == EPERM;
 
 		return isRefusal;
+	}
+
+	// A pipe, a device such as /dev/null or a socket: it takes the bytes itself, and nothing may take its place.
+	bool IsStream(const std::string& path)
+	{
+		struct stat information;
+
+		const bool hasInformation = stat(path.c_str(), &information) == 0;
+
+		if (!hasInformation)
+		{
+			return false;
+		}
+
+		const bool isRegularFile = S_ISREG(information.st_mode);
+		const bool isFolder = S_ISDIR(information.st_mode);
+
+		return !isRegularFile && !isFolder;
+	}
+
+	platform::PlatformStatus WriteOpenedStream(const std::string& path, std::span<const u8> bytes)
+	{
+		const int descriptor = open(path.c_str(), O_WRONLY | O_CLOEXEC);
+
+		if (descriptor < 0)
+		{
+			return StatusFromOpenError(errno);
+		}
+
+		size_t writtenBytes = 0;
+
+		while (writtenBytes < bytes.size())
+		{
+			const ssize_t count = write(descriptor, bytes.data() + writtenBytes, bytes.size() - writtenBytes);
+
+			if (count < 0 && errno == EINTR)
+			{
+				continue;
+			}
+
+			if (count <= 0)
+			{
+				break;
+			}
+
+			writtenBytes += static_cast<size_t>(count);
+		}
+
+		const bool isClosed = close(descriptor) == 0;
+
+		const bool isComplete = writtenBytes == bytes.size();
+
+		return isClosed && isComplete ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
+	}
+
+	// A reader that leaves raises SIGPIPE, which ends the process: the signal is held back on this thread for the write and
+	// then taken away, so the write reports the broken pipe.
+	platform::PlatformStatus WriteToStream(const std::string& path, std::span<const u8> bytes)
+	{
+		sigset_t pipeSignal;
+		sigset_t previousMask;
+		sigemptyset(&pipeSignal);
+		sigaddset(&pipeSignal, SIGPIPE);
+		pthread_sigmask(SIG_BLOCK, &pipeSignal, &previousMask);
+		const platform::PlatformStatus status = WriteOpenedStream(path, bytes);
+		const timespec noWait = {};
+		sigtimedwait(&pipeSignal, nullptr, &noWait);
+		pthread_sigmask(SIG_SETMASK, &previousMask, nullptr);
+
+		return status;
 	}
 
 	// The new file replaces the target, so it takes the target's permissions before any content is written to it. A
@@ -438,16 +520,16 @@ namespace platform
 			return handler.m_Write(path, bytes, handler.m_UserData);
 		}
 
+		// Asked of the path itself: on Linux the link /dev/fd/N of a pipe reads "pipe:[1234]", which names no file.
+		if (IsStream(path))
+		{
+			return WriteToStream(path, bytes);
+		}
+
 #if PLATFORM_IS_WINDOWS
 		// Renaming over a link would replace the link and leave the file it names with its old content.
 		const std::string target = FindSaveTarget(path);
 #else
-		// before the links: /dev/stdout names a pipe through a link that is no path
-		if (IsDeviceOrPipe(path))
-		{
-			return WriteInto(path, bytes);
-		}
-
 		const std::string target = FollowLinks(path);
 
 		// the rename would put a file where the link is

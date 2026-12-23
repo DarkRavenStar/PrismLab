@@ -128,7 +128,7 @@ namespace
 		}
 		else
 		{
-			ImGui::TextUnformatted("GPU ms: n/a (no GPU timestamps)");
+			ImGui::TextUnformatted("GPU ms: n/a (no picture drawn, or no GPU timestamps)");
 		}
 	}
 

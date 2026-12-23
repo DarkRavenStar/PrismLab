@@ -411,6 +411,8 @@ namespace editor
 		platform::SystemConsole m_SystemConsole;
 		bool m_IsSystemConsoleToggleRequested = false;
 		FileRequest m_FileRequest = FileRequest::NONE;
+		FileRequest m_DialogRequest = FileRequest::NONE; // the last request that TakeFileRequest gave to the host
+		u32 m_DialogDocumentSerial = 0; // m_DocumentSerial of that moment
 		f32 m_FramesPerSecond = 0.0f;
 		u64 m_FrameIndex = 0;
 		// retained popup hit lists so open search / command palette avoid per-frame vector allocations
@@ -421,13 +423,18 @@ namespace editor
 	// `engine` must outlive the workspace; its registry must be finalized with the editor module registered.
 	void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine);
 
+	// How many frames a run draws until its last one shows everything `options` asked for (without the time a model or a
+	// shader needs to load).
+	u32 StartupFrameCount(const WorkspaceOptions& options);
+
 	// Submits every panel for one ImGui frame. `framesPerSecond` is shown in the status bar.
 	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond);
 
 	// Cancel a touch drag before its synthesized release reaches either canvas.
 	void RequestWorkspaceDragCancel(Workspace& workspace);
 
-	// True while something in a visible panel moves by itself: the Model Viewer's turntable, the running stress scene.
+	// True while something in a visible panel moves by itself: the Model Viewer's turntable, the running stress scene, a drag
+	// that pans its canvas while the mouse rests at the edge.
 	bool IsWorkspaceAnimating(const Workspace& workspace);
 
 	// Whether the user could see this frame differ from the one before: the frame limiter rests longer when nothing does.
@@ -500,6 +507,10 @@ namespace editor
 	// of OPEN_RECENT_DOCUMENT; the other requests do not read it.
 	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* target);
 
+	// What the back key of a phone does: closes the top popup, else an open tool window (the node
+	// search, the command palette, the shortcuts, the Preferences), else asks to quit.
+	void GoBack(Workspace& workspace);
+
 	// A --tour-play tour that still has something to play and that nobody has taken over.
 	bool IsTourDriving(const Workspace& workspace);
 
@@ -520,7 +531,7 @@ namespace editor
 	bool IsReplacementStillAllowed(Workspace& workspace, DiscardAction action);
 
 	// The request the host opens a file dialog for now, taken from m_FileRequest. NONE while a dialog is open or its
-	// answer is unread (`isDialogBusy`): the request then waits.
+	// answer is unread (`isDialogBusy`): the request then waits, unless that dialog is the one it asks for.
 	FileRequest TakeFileRequest(Workspace& workspace, bool isDialogBusy);
 
 	// For the path chosen in a save or export dialog: false (with a warning in the log) when another document replaced

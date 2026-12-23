@@ -24,10 +24,10 @@ There are two renderers behind the same `Device` API, and it helps to know which
 
 - **Path A, the model viewer.**
   It draws one imported model with textures, lights and shadows.
-  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L327) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L3775) (draw one frame).
+  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L328) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L3825) (draw one frame).
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
-  It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2294).
+  It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2309).
   The editor's stress panel ([the editor's stress panel](../Source/Editor/StressGPU.cpp#L276)), the material preview and the render tool use it.
 
 Both paths record a frame graph, run it on a `Device`, and draw into an offscreen colour texture.
@@ -54,28 +54,28 @@ flowchart TD
 
 **In:** a `.gltf` or `.glb` file, or its bytes.
 **Out:** a [`ModelAsset`](../Source/Render/ModelAsset.h#L93) and a [`GLTFReport`](../Source/Render/GLTFImport.h#L57) (one error string, a list of warnings, and the tangent and mesh-optimisation figures).
-**Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L2443) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L2334).
+**Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L2633) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L2526).
 The longer story of this stage is in [Learn/07-asset-import.md](Learn/07-asset-import.md).
 
 The order is the safety order, cheapest check first:
 
-1. [`cgltf_parse`](../Source/Render/GLTFImport.cpp#L2360) reads the JSON and the binary container.
-2. [`FindUnimplementedExtension`](../Source/Render/GLTFImport.cpp#L2226) refuses a file whose `extensionsRequired` lists an extension outside [`IMPLEMENTED_EXTENSIONS`](../Source/Render/GLTFImport.cpp#L35), and the error names it.
-3. [`cgltf_load_buffers`](../Source/Render/GLTFImport.cpp#L831) loads the binary data through a reader that refuses a path leaving the model's folder ([`NormalizeURIInsideModelFolder`](../Source/Render/GLTFImport.cpp#L586)).
-4. [`ValidateParsedGLTF`](../Source/Render/GLTFImport.cpp#L2310) checks that every accessor range lies inside its buffer ([`IsEveryRangeInside`](../Source/Render/GLTFImport.cpp#L1176)) and aligned to its component size ([`IsEveryAccessorAligned`](../Source/Render/GLTFImport.cpp#L2295)), and then runs `cgltf_validate`.
-5. When the file uses `EXT_meshopt_compression`, [`DecodeMeshoptViews`](../Source/Render/GLTFImport.cpp#L2425) decodes the compressed views.
-6. [`ImportParsed`](../Source/Render/GLTFImport.cpp#L2152) copies everything into our own data, in this order: samplers, materials, images, the node tree, then the primitives.
+1. [`cgltf_parse`](../Source/Render/GLTFImport.cpp#L2304) reads the JSON and the binary container.
+2. [`FindUnimplementedExtension`](../Source/Render/GLTFImport.cpp#L2419) refuses a file whose `extensionsRequired` lists an extension outside [`IMPLEMENTED_EXTENSIONS`](../Source/Render/GLTFImport.cpp#L36), and the error names it.
+3. [`cgltf_load_buffers`](../Source/Render/GLTFImport.cpp#L862) loads the binary data through a reader that refuses a path leaving the model's folder ([`NormalizeURIInsideModelFolder`](../Source/Render/GLTFImport.cpp#L617)).
+4. [`ValidateParsedGLTF`](../Source/Render/GLTFImport.cpp#L2488) checks that every accessor range lies inside its buffer ([`IsEveryRangeInside`](../Source/Render/GLTFImport.cpp#L1245)) and aligned to its component size ([`IsEveryAccessorAligned`](../Source/Render/GLTFImport.cpp#L2473)), and then runs `cgltf_validate`.
+5. When the file uses `EXT_meshopt_compression`, [`DecodeMeshoptViews`](../Source/Render/GLTFImport.cpp#L2615) decodes the compressed views.
+6. [`ImportParsed`](../Source/Render/GLTFImport.cpp#L2314) copies everything into our own data, in this order: samplers, materials, images, the node tree, then the primitives.
 
 Inside `ImportParsed`:
 
-- [`DecodeImages`](../Source/Render/GLTFImport.cpp#L2076) decodes every image with `ParallelFor`, one image per chunk.
-- [`ImportScene`](../Source/Render/GLTFImport.cpp#L2130) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GLTFImport.cpp#L1682) per node).
+- [`DecodeImages`](../Source/Render/GLTFImport.cpp#L2149) decodes every image with `ParallelFor`, one image per chunk.
+- [`ImportScene`](../Source/Render/GLTFImport.cpp#L2213) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GLTFImport.cpp#L1751) per node).
   A **primitive** is one drawable piece of a glTF mesh with one material.
   Each primitive is queued once, and one instance is added for every placement of it, with the node's world transform.
-  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1576) sets `m_IsMirrored`, because it turns every triangle's winding around.
-- [`ConvertPendingPrimitives`](../Source/Render/GLTFImport.cpp#L1855) then runs [`ImportPrimitive`](../Source/Render/GLTFImport.cpp#L1506) once per queued primitive with `ParallelFor`, one primitive per chunk: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GLTFImport.cpp#L1580)).
-- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L1956) is an error.
-- When the import options ask for it (the default), [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L2206) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L2211) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
+  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1645) sets `m_IsMirrored`, because it turns every triangle's winding around.
+- [`ConvertPendingPrimitives`](../Source/Render/GLTFImport.cpp#L1928) then runs [`ImportPrimitive`](../Source/Render/GLTFImport.cpp#L1575) once per queued primitive with `ParallelFor`, one primitive per chunk: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GLTFImport.cpp#L1649)).
+- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L2029) is an error.
+- When the import options ask for it (the default), [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L2387) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L2392) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
 
 **Data layout.**
 A [`ModelAsset`](../Source/Render/ModelAsset.h#L93) is a set of plain vectors: primitives, materials, images, samplers, nodes, instances and lights.
@@ -86,8 +86,8 @@ A [`ModelInstance`](../Source/Render/ModelAsset.h#L80) is one draw of one primit
 
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L75), and the model is the same for any worker count.
-[The render tool](../Source/Render/Tools/RenderTool.cpp#L1746) passes one.
-The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L327) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L265)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
+[The render tool](../Source/Render/Tools/RenderTool.cpp#L1850) passes one.
+The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L328) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L249)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
 Its import call in [`ImportModel`](../Source/Editor/ModelLoad.cpp#L65) passes no job system, so inside that job the images decode one after the other.
 It passes a stop flag: closing the editor or choosing another model ends the import before its next image or primitive.
 
@@ -129,7 +129,7 @@ They live in [RenderTables.h](../Source/Render/RenderTables.h).
   An instance is named by its row number, and the row is the same row in the GPU instance buffer.
   Rows stay put until [`RemoveInstance`](../Source/Render/RenderTables.cpp#L492) frees one for reuse, so a row carries no generation: do not keep a row after removing it.
   [`AddInstance`](../Source/Render/RenderTables.cpp#L453) computes the world sphere from the mesh's sphere and the transform, and [`SetTransforms`](../Source/Render/RenderTables.cpp#L534) does the same for many rows at once, 64 at a time.
-  [`HideInstancesOfRemovedMeshes`](../Source/Render/RenderTables.cpp#L569) clears the pass mask of rows whose mesh was removed; [`RenderScene`](../Source/Render/Renderer.cpp#L2294) calls it before culling.
+  [`HideInstancesOfRemovedMeshes`](../Source/Render/RenderTables.cpp#L569) clears the pass mask of rows whose mesh was removed; [`RenderScene`](../Source/Render/Renderer.cpp#L2309) calls it before culling.
 
 **Dirty blocks.**
 [`MarkDirty`](../Source/Render/RenderTables.cpp#L293) marks the block of [`DIRTY_BLOCK_ROWS`](../Source/Render/RenderTables.h#L21) (256) rows that contains a changed row.
@@ -172,11 +172,11 @@ The tables do not fill themselves.
 These callers fill it:
 
 - The stress scene calls [`AddMesh`](../Source/Render/RenderTables.cpp#L156), [`AddMaterial`](../Source/Render/RenderTables.cpp#L282) and [`AddInstance`](../Source/Render/RenderTables.cpp#L453) for many copies of five procedural shapes ([StressScene.cpp](../Source/Render/StressScene.cpp#L130)); the editor's stress panel and the render tool draw it.
-- [`CreateModelShowcase`](../Source/Render/ModelShowcase.cpp#L321) copies a loaded `ModelAsset` into the tables, one mesh per primitive and one instance per model instance, with the material factors and, on native Vulkan with the bindless tier, the textures.
+- [`CreateModelShowcase`](../Source/Render/ModelShowcase.cpp#L509) copies a loaded `ModelAsset` into the tables, one mesh per primitive and one instance per model instance, with the material factors and, on native Vulkan with the bindless tier, the textures.
 - [the material preview](../Source/Render/MaterialPreview.cpp#L72) adds one instance of a preview shape.
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) feeds the renderer through the model viewer.
   [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L255) computes world matrices level by level with `ParallelFor`.
-  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L596) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1222), so path A moves with the scene.
+  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L648) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1228), so path A moves with the scene.
 
 ## 4. Culling, sort key and draw stream
 
@@ -210,7 +210,7 @@ The field order puts the most expensive state change first, so a sorted list cha
 
 **Jobs.**
 The renderer does not call the serial functions directly.
-The `Forward` pass's prepare callback ([`PrepareCPUDrawStream`](../Source/Render/Renderer.cpp#L1312)) calls [`PrepareDrawStreamSystem`](../Source/Render/RenderSystems.cpp#L396).
+The `Forward` pass's prepare callback ([`PrepareCPUDrawStream`](../Source/Render/Renderer.cpp#L1326)) calls [`PrepareDrawStreamSystem`](../Source/Render/RenderSystems.cpp#L396).
 [`CullSystem`](../Source/Render/RenderSystems.cpp#L69) splits the rows into chunks with `ParallelFor`, prefix-sums the per-chunk counts, and gathers in a second `ParallelFor`.
 A **prefix sum** turns per-chunk counts into the start position of each chunk's output.
 [`DrawItemSystem`](../Source/Render/RenderSystems.cpp#L139) builds the keys in parallel, and [`SortSystem`](../Source/Render/RenderSystems.cpp#L328) counts histograms per chunk, does a serial prefix over digit and chunk, and scatters in parallel.
@@ -218,8 +218,8 @@ A **prefix sum** turns per-chunk counts into the start position of each chunk's 
 The header states that the output is [byte-equal](../Source/Render/RenderSystems.h#L8) to the serial version for any worker count.
 
 **Replay.**
-[`GPUDrawSink`](../Source/Render/Renderer.cpp#L277) receives the decoded stream from [`RunDrawList`](../Source/Render/Cull.h#L154) and turns each `DRAW` into one `DrawIndexed` call.
-Its [SetPipeline](../Source/Render/Renderer.cpp#L284) does nothing, because path B has one pipeline today.
+[`GPUDrawSink`](../Source/Render/Renderer.cpp#L291) receives the decoded stream from [`RunDrawList`](../Source/Render/Cull.h#L154) and turns each `DRAW` into one `DrawIndexed` call.
+Its [SetPipeline](../Source/Render/Renderer.cpp#L298) does nothing, because path B has one pipeline today.
 
 **Measured.**
 At 100,000 instances (22,549 visible, 5 draws) the stress scene cost 0.317 ms for the cull, 0.294 ms for keys and sort, 0.017 ms for the stream, and 0.631 ms in total on one thread ([Benchmarks/Render.md, "CPU"](Benchmarks/Render.md#cpu)).
@@ -246,7 +246,7 @@ Four compute kernels in [Cull.hlsl](../Source/Render/Shaders/Cull.hlsl) do the s
 
 The forward pass then draws with one `DrawIndexedIndirectCount`.
 The default is the CPU path (`Renderer::m_CullMode` starts as `CPU`).
-With [`CullMode`](../Source/Render/GPUCuller.h#L74) `AUTO`, [`ChooseFramePath`](../Source/Render/Renderer.cpp#L431) picks the GPU path when it is ready, the table has at most [`MAX_CULL_ROWS`](../Source/Render/GPUCuller.h#L41) rows, and the table has at least [`GPU_CULL_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L82) rows; once a frame took the GPU path, `AUTO` keeps it down to [`GPU_CULL_STAY_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L85) (24,000) rows.
+With [`CullMode`](../Source/Render/GPUCuller.h#L74) `AUTO`, [`ChooseFramePath`](../Source/Render/Renderer.cpp#L445) picks the GPU path when it is ready, the table has at most [`MAX_CULL_ROWS`](../Source/Render/GPUCuller.h#L41) rows, and the table has at least [`GPU_CULL_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L82) rows; once a frame took the GPU path, `AUTO` keeps it down to [`GPU_CULL_STAY_MIN_INSTANCES`](../Source/Render/GPUCuller.h#L85) (24,000) rows.
 The GPU path gives up the sort by material and depth, and the order of rows inside one bucket is not deterministic; the set of rows is.
 At 100,000 instances the frame wall time fell from 1.470 ms to 0.972 ms, and at 1,000,000 from 13.168 ms to 6.503 ms ([Benchmarks/Render.md, "GPU-driven tier"](Benchmarks/Render.md#gpu-driven-tier-compute-culling-and-indirect-draws)).
 
@@ -267,8 +267,8 @@ At 1,000,000 instances on the stress scene (Debug build, MinGW GCC) the frame wa
 ### Path A: the viewer's draw lists
 
 The model viewer culls and sorts a few hundred draws, not millions of rows, so it does it simply on the CPU.
-[`BuildViewerDrawListsSystem`](../Source/Render/ViewerDrawLists.cpp#L496) skips hidden and empty draws and draws outside the camera ([a sphere-against-frustum test](../Source/Render/ViewerDrawLists.cpp#L502)), then splits the rest into opaque draws (front to back) and blended or transmissive draws (back to front).
-[`ChooseDrawRange`](../Source/Render/ModelViewer.cpp#L542) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
+[`BuildViewerDrawListsSystem`](../Source/Render/ViewerDrawLists.cpp#L493) skips hidden and empty draws and draws outside the camera ([a sphere-against-frustum test](../Source/Render/ViewerDrawLists.cpp#L532)), then splits the rest into opaque draws (front to back) and blended or transmissive draws (back to front).
+[`ChooseDrawRange`](../Source/Render/ModelViewer.cpp#L547) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
 
 ## 5. The frame graph
 
@@ -298,14 +298,14 @@ The declaration order is the timeline.
 
 [`ExecuteFrameGraph`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L854) refuses a graph that is not compiled or has errors, creates the pool textures, and then calls [`RunFrameGraphPrepares`](../Source/Render/FrameGraph/FrameGraph.cpp#L1177): one job per prepare callback of a surviving pass, run on the job system and waited for (with no job system they run inline, in order).
 After that it records on the calling thread with [`RecordCompiledPasses`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L823).
-For each compiled pass it records the planned transitions; a copy, compute or transfer pass gets no render pass ([`RecordNonRenderGroup`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L623), its callback records its own work); every other pass gets [`BeginRenderPass`](../Source/Render/Device.cpp#L3238), the execute callbacks of the passes merged into it, and an end.
+For each compiled pass it records the planned transitions; a copy, compute or transfer pass gets no render pass ([`RecordNonRenderGroup`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L623), its callback records its own work); every other pass gets [`BeginRenderPass`](../Source/Render/Device.cpp#L3240), the execute callbacks of the passes merged into it, and an end.
 Recording stays on one thread because `Device` keeps one command buffer and one set of binding state.
 A pool texture that stays unused for more than [`FRAME_GRAPH_POOL_IDLE_FRAMES`](../Source/Render/FrameGraph/FrameGraph.h#L70) frames is released.
 
 **The path B frame.**
-[`RenderScene`](../Source/Render/Renderer.cpp#L2294) begins the frame, hides rows of removed meshes, chooses the path ([`ChooseFramePath`](../Source/Render/Renderer.cpp#L429)), syncs the tables to GPU buffers, builds the graph, runs it and ends the frame.
-[`SyncTables`](../Source/Render/Renderer.cpp#L816) follows the versions: [`SyncGeometry`](../Source/Render/Renderer.cpp#L569) uploads the change log (or everything), [`SyncMaterials`](../Source/Render/Renderer.cpp#L625) uploads the whole material table when its version changed, and [`SyncInstances`](../Source/Render/Renderer.cpp#L733) packs only the dirty row ranges straight into the upload ring.
-[`AddUploadsPass`](../Source/Render/Renderer.cpp#L1029) adds a transfer pass that flushes the uploads.
+[`RenderScene`](../Source/Render/Renderer.cpp#L2309) begins the frame, hides rows of removed meshes, chooses the path ([`ChooseFramePath`](../Source/Render/Renderer.cpp#L443)), syncs the tables to GPU buffers, builds the graph, runs it and ends the frame.
+[`SyncTables`](../Source/Render/Renderer.cpp#L830) follows the versions: [`SyncGeometry`](../Source/Render/Renderer.cpp#L583) uploads the change log (or everything), [`SyncMaterials`](../Source/Render/Renderer.cpp#L639) uploads the whole material table when its version changed, and [`SyncInstances`](../Source/Render/Renderer.cpp#L747) packs only the dirty row ranges straight into the upload ring.
+[`AddUploadsPass`](../Source/Render/Renderer.cpp#L1043) adds a transfer pass that flushes the uploads.
 On the CPU path it first uploads the row list that the `Forward` prepare job built, which is why a pass that runs after the prepares can use their output.
 
 ```mermaid
@@ -321,13 +321,13 @@ flowchart TD
     end
 ```
 
-[`AddScenePasses`](../Source/Render/Renderer.cpp#L1745) chooses between the three shapes ([`AddForwardPass`](../Source/Render/Renderer.cpp#L1467), [`AddFrustumCullPasses`](../Source/Render/Renderer.cpp#L1519), [`AddOcclusionCullPasses`](../Source/Render/Renderer.cpp#L1700)).
+[`AddScenePasses`](../Source/Render/Renderer.cpp#L1760) chooses between the three shapes ([`AddForwardPass`](../Source/Render/Renderer.cpp#L1482), [`AddFrustumCullPasses`](../Source/Render/Renderer.cpp#L1534), [`AddOcclusionCullPasses`](../Source/Render/Renderer.cpp#L1715)).
 The forward pass has an imported colour target and a transient 32-bit float depth texture.
 
 **The path A frame.**
-[`ViewerRender`](../Source/Render/ModelViewer.cpp#L3775) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewer.cpp#L2567) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewer.cpp#L3151), [`AddTransmissionPasses`](../Source/Render/ModelViewer.cpp#L3424) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewer.cpp#L3500) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewer.cpp#L3623), [`AddCompositePasses`](../Source/Render/ModelViewer.cpp#L3676) and a readback pass when pixels are asked for.
-The passes draw in linear HDR light ([`VIEWER_HDR_FORMAT`](../Source/Render/ModelViewer.h#L52), or the packed `RG11B10F` that [`ChooseViewerHDRFormat`](../Source/Render/ModelViewer.h#L70) picks on a tile GPU), and the composite pass ([`PSComposite`](../Source/Render/Shaders/Post.hlsl#L133)) writes the 8-bit colour target.
-[`FinishFrame`](../Source/Render/ModelViewer.cpp#L3728) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
+[`ViewerRender`](../Source/Render/ModelViewer.cpp#L3825) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewer.cpp#L2604) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewer.cpp#L3195), [`AddTransmissionPasses`](../Source/Render/ModelViewer.cpp#L3468) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewer.cpp#L3544) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewer.cpp#L3667), [`AddCompositePasses`](../Source/Render/ModelViewer.cpp#L3720) and a readback pass when pixels are asked for.
+The passes draw in linear HDR light ([`VIEWER_HDR_FORMAT`](../Source/Render/ModelViewer.h#L52), or the packed `RG11B10F` that [`ChooseViewerHDRFormat`](../Source/Render/ModelViewer.h#L70) picks on a tile GPU), and the composite pass ([`PSComposite`](../Source/Render/Shaders/Post.hlsl#L135)) writes the 8-bit colour target.
+[`FinishFrame`](../Source/Render/ModelViewer.cpp#L3772) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
 
 Why store operations matter:
 on a tile-based GPU (common on phones), a depth buffer that nothing samples later never needs to leave the small on-chip tile memory, and the frame graph knows that only because every pass declared its reads.
@@ -342,7 +342,7 @@ A **backend** is the code that turns `Device` calls into one graphics API.
 
 [`CreateDevice`](../Source/Render/Device.cpp#L934) tries native Vulkan first unless another backend is named, and falls back to SDL GPU ([`SDL_CreateGPUDevice`](../Source/Render/Device.cpp#L712)).
 When `vulkan` is named and native Vulkan fails it [returns false](../Source/Render/Device.cpp#L689) instead of falling back.
-[`CreateVulkanDevice`](../Source/Render/Vulkan/VulkanDevice.cpp#L2175) needs Vulkan 1.3 with [the required features](../Source/Render/Vulkan/VulkanDevice.cpp#L1396): dynamic rendering, synchronization2, timeline semaphores, maintenance4 and indirect draws with a first instance.
+[`CreateVulkanDevice`](../Source/Render/Vulkan/VulkanDevice.cpp#L2161) needs Vulkan 1.3 with [the required features](../Source/Render/Vulkan/VulkanDevice.cpp#L1382): dynamic rendering, synchronization2, timeline semaphores, maintenance4 and indirect draws with a first instance.
 Everything else is an optional capability **tier** with a fallback ([tiers](../Source/Render/Device.h#L319) and the tiers after it), and `--disable-tier` forces the fallback so tests can compare both.
 
 **One frame on each backend.**
@@ -351,9 +351,9 @@ Everything else is an optional capability **tier** with a fallback ([tiers](../S
 | --- | --- | --- |
 | begin | [`BeginFrame`](../Source/Render/Device.cpp#L2304) acquires a command buffer and maps the upload ring | [`BeginVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L1807) waits for the frame slot's earlier frame and resets its pools and rings |
 | upload | [`FlushUploads`](../Source/Render/Device.cpp#L2412) records a copy pass ([`SDL_BeginGPUCopyPass`](../Source/Render/Device.cpp#L2437)) | [`FlushVulkanUploads`](../Source/Render/Vulkan/VulkanCommands.cpp#L1976) copies from the ring between passes, after a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) |
-| render pass | [`SDL_BeginGPURenderPass`](../Source/Render/Device.cpp#L3295) | [`vkCmdBeginRendering`](../Source/Render/Vulkan/VulkanCommands.cpp#L2553) |
-| draw | [`SDL_DrawGPUIndexedPrimitives`](../Source/Render/Device.cpp#L3543) | [`vkCmdDrawIndexed`](../Source/Render/Vulkan/VulkanCommands.cpp#L2914) |
-| end | [`EndFrame`](../Source/Render/Device.cpp#L3088) submits and waits | [`EndVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L2279) records the readbacks, submits and calls [`WaitForGraphics`](../Source/Render/Vulkan/VulkanCommands.cpp#L516) |
+| render pass | [`SDL_BeginGPURenderPass`](../Source/Render/Device.cpp#L3297) | [`vkCmdBeginRendering`](../Source/Render/Vulkan/VulkanCommands.cpp#L2557) |
+| draw | [`SDL_DrawGPUIndexedPrimitives`](../Source/Render/Device.cpp#L3545) | [`vkCmdDrawIndexed`](../Source/Render/Vulkan/VulkanCommands.cpp#L2918) |
+| end | [`EndFrame`](../Source/Render/Device.cpp#L3090) submits and waits | [`EndVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L2281) records the readbacks, submits and calls [`WaitForGraphics`](../Source/Render/Vulkan/VulkanCommands.cpp#L516) |
 
 Copy commands are not allowed inside a render pass, so uploads are recorded between passes: that is why the frame graph has an `Uploads` transfer pass first.
 One frame slot ([`DEFAULT_FRAME_SLOT_COUNT`](../Source/Render/FrameSlots.h#L15), 1) is the default; `EndFrame` waits for the GPU, so one frame is in flight.
@@ -365,21 +365,21 @@ Every upload goes through a ring: a fixed staging buffer of [`UPLOAD_RING_BYTES`
 **Binding resources.**
 Normal pipelines remember the bound handles and fetch a cached descriptor set at draw time ([`FlushGraphicsBindings`](../Source/Render/Vulkan/VulkanCommands.cpp#L1158)).
 A **descriptor set** tells Vulkan which buffers and textures a shader sees.
-**Bindless** pipelines (native Vulkan, the bindless tier) bind [one global heap set](../Source/Render/Vulkan/VulkanCommands.cpp#L2601) once.
+**Bindless** pipelines (native Vulkan, the bindless tier) bind [one global heap set](../Source/Render/Vulkan/VulkanCommands.cpp#L2605) once.
 That heap holds [`BINDLESS_TEXTURE_CAPACITY`](../Source/Render/Device.h#L61) sampled images, the same number of samplers and of storage buffers, [partially bound and update-after-bind](../Source/Render/Vulkan/VulkanDevice.cpp#L524).
-Every sampled texture and storage buffer gets (while free slots remain) [a heap index from an offset allocator](../Source/Render/Vulkan/VulkanDevice.cpp#L1053) when it is created.
-Per-draw data goes in **push constants**, a few bytes written straight into the command buffer ([`PUSH_CONSTANT_BYTES`](../Source/Render/Device.h#L83) at most, [`vkCmdPushConstants`](../Source/Render/Vulkan/VulkanCommands.cpp#L2885)): the heap indices or, with the buffer-address tier, the GPU addresses of the instance, material and frame tables.
-[`PushConstants`](../Source/Render/Device.cpp#L3496) works only on native Vulkan with that tier.
+Every sampled texture and storage buffer gets (while free slots remain) [a heap index from an offset allocator](../Source/Render/Vulkan/VulkanDevice.cpp#L1039) when it is created.
+Per-draw data goes in **push constants**, a few bytes written straight into the command buffer ([`PUSH_CONSTANT_BYTES`](../Source/Render/Device.h#L83) at most, [`vkCmdPushConstants`](../Source/Render/Vulkan/VulkanCommands.cpp#L2889)): the heap indices or, with the buffer-address tier, the GPU addresses of the instance, material and frame tables.
+[`PushConstants`](../Source/Render/Device.cpp#L3498) works only on native Vulkan with that tier.
 
 **Barriers.**
-Planned barriers are on by default ([`m_ShouldUsePlannedBarriers`](../Source/Render/Device.h#L568); set `PRISMLAB_PLANNED_BARRIERS=0` to turn them off): [`RecordVulkanTransitions`](../Source/Render/Vulkan/VulkanCommands.cpp#L3486) records exactly the transitions the frame graph planned, `vkCmdPipelineBarrier2` calls batched per pass (none when nothing is needed).
-Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L2486) (a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) that waits for everything).
+Planned barriers are on by default ([`m_ShouldUsePlannedBarriers`](../Source/Render/Device.h#L571); set `PRISMLAB_PLANNED_BARRIERS=0` to turn them off): [`RecordVulkanTransitions`](../Source/Render/Vulkan/VulkanCommands.cpp#L3490) records exactly the transitions the frame graph planned, `vkCmdPipelineBarrier2` calls batched per pass (none when nothing is needed).
+Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L2490) (a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) that waits for everything).
 SDL GPU places its own barriers.
 In [Benchmarks/Render.md, "Planned barriers"](Benchmarks/Render.md#planned-barriers-native-vulkan), frame wall time fell in every scene tried, by 0.3 % to 18.9 %.
 
 **Differences to remember.**
-The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L2520), so one shader serves both backends.
-SDL GPU has [no count buffer](../Source/Render/Device.cpp#L3472), so it submits the maximum draw count and the unused indirect draws carry zero instances.
+The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L2524), so one shader serves both backends.
+SDL GPU has [no count buffer](../Source/Render/Device.cpp#L3474), so it submits the maximum draw count and the unused indirect draws carry zero instances.
 [Benchmarks/Render.md, "Native Vulkan against SDL GPU"](Benchmarks/Render.md#native-vulkan-against-sdl-gpu) found native Vulkan not faster than SDL GPU on Vulkan for that scene (measured with other processes running).
 
 ```mermaid
@@ -400,26 +400,26 @@ the vertex shader places the corners of triangles and the pixel shader colours p
 **Out:** `.spv` (SPIR-V, for Vulkan) and `.dxil` (Direct3D 12) files next to the executable.
 [Tools/CompileShaders.py](../Tools/CompileShaders.py#L53) runs the DXC compiler on every entry named by a `// shader: <name> <stage>` comment; an entry marked `vulkan1.3` is SPIR-V only, for native Vulkan.
 The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/CompileShaders.py#L65)), not in the engine's job system.
-[`LoadShaderBlobs`](../Source/Render/Renderer.cpp#L1937) reads the forward shader files at run time, the format the device's backend takes.
+[`LoadShaderBlobs`](../Source/Render/Renderer.cpp#L1952) reads the forward shader files at run time, the format the device's backend takes.
 
 | Shader | Used for | Entry to read |
 | --- | --- | --- |
 | `Forward.hlsl` | path B, fixed shader, both backends | [`VSMain`](../Source/Render/Shaders/Forward.hlsl#L25) |
 | `ForwardBindless.hlsl` | path B, bindless native Vulkan | [`VSBindlessHeap`](../Source/Render/Shaders/ForwardBindless.hlsl#L84) |
 | `ForwardShading.hlsli` | lighting shared by the forward shaders | [`ShadeForward`](../Source/Render/Shaders/ForwardShading.hlsli#L55) |
-| `PBR.hlsl` | path A, the model viewer | [`VSModel`](../Source/Render/Shaders/PBR.hlsl#L193) |
+| `PBR.hlsl` | path A, the model viewer | [`VSModel`](../Source/Render/Shaders/PBR.hlsl#L194) |
 | `Cull.hlsl`, `Hiz.hlsl` | GPU culling and the depth pyramid | [`CSCount`](../Source/Render/Shaders/Cull.hlsl#L379), [`CSBuildLevels`](../Source/Render/Shaders/Hiz.hlsl#L48) |
-| `Post.hlsl` | path A bloom and composite | [`PSComposite`](../Source/Render/Shaders/Post.hlsl#L133) |
+| `Post.hlsl` | path A bloom and composite | [`PSComposite`](../Source/Render/Shaders/Post.hlsl#L135) |
 
 **One vertex in path B.**
-Stream 0 holds the [`Vertex`](../Source/Render/Mesh.h#L15); a second stream holds one instance row number per instance ([two vertex streams](../Source/Render/Renderer.cpp#L1246); [`VertexInput`](../Source/Render/Shaders/ForwardInterface.hlsli#L17) has the `instanceRow` input).
+Stream 0 holds the [`Vertex`](../Source/Render/Mesh.h#L15); a second stream holds one instance row number per instance ([two vertex streams](../Source/Render/Renderer.cpp#L1260); [`VertexInput`](../Source/Render/Shaders/ForwardInterface.hlsli#L17) has the `instanceRow` input).
 The vertex shader reads [`g_Instances`](../Source/Render/Shaders/Forward.hlsl#L27) at that row, transforms the position and the normal, and passes the material index on.
 The pixel shader reads the material record and shades with [`ShadeForward`](../Source/Render/Shaders/ForwardShading.hlsli#L55) and one directional light.
 Instance transforms are limited to [rotation and uniform scale](../Source/Render/Shaders/Forward.hlsl#L31), because the normal uses the same matrix.
 Path A passes separate normal rows (the inverse transpose) instead.
 
 **Generated structs.**
-Five C++ structs in `RenderTables.h` and [`DrawIndexedArguments`](../Source/Render/Device.h#L793) in `Device.h` are tagged `.Hlsl = true`.
+Five C++ structs in `RenderTables.h` and [`DrawIndexedArguments`](../Source/Render/Device.h#L796) in `Device.h` are tagged `.Hlsl = true`.
 **metagen**, our code generator, writes them as HLSL into `GpuStructs.generated.hlsli` ([the build](../Source/Render/CMakeLists.txt#L36)), and the shaders `#include` it instead of keeping their own copy.
 [`GpuRecordStructsComeFromTheGeneratedInclude`](../Source/Render/Tests/GPULayoutTests.cpp#L205) checks the sizes, that the generated text declares each struct, and that no shader declares its own copy.
 [`BindlessShaderReadsTheTablesAtTheSharedOffsets`](../Source/Render/Tests/GPULayoutTests.cpp#L113) checks that the bindless shaders state no byte offset of their own.
@@ -441,14 +441,14 @@ Both paths end with a finished image in an RGBA8 colour texture that the rendere
 What happens next depends on who asked for the frame.
 
 - **Readback to the CPU.**
-  When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L3088) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
-  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3087)) and the golden-image tests use this.
+  When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L3090) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
+  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3210)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
-  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2049) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2096).
-  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1258) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1814) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1834).
+  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2061) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2108).
+  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1258) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1826) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1846).
 - **Editor with an SDL renderer.**
-  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L693) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L389)).
+  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L714) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L389)).
   SDL then draws that texture and presents the window.
 
 ## Not covered here

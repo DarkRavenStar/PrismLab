@@ -145,8 +145,9 @@ namespace render
 	// Refills `lists` from the visible draws that have indices, sorted by the distance from `eye` to the centre of each
 	// instance's bounding sphere, equal distances in model order. Opaque and alpha-masked draws go front to back (the depth test
 	// then rejects hidden pixels early), all single-sided ones before the double-sided ones. Alpha-blended draws go back to front
-	// (nearest last, so it blends over the farther ones); so do transmissive draws, in a list of their own. A graph material replaces every model material and is opaque, so with
-	// one all draws are in the opaque list, front to back whatever the replaced materials say. When supplied, the frustum
+	// (nearest last, so it blends over the farther ones); so do transmissive draws, in a list of their own. A graph material
+	// replaces every model material and is opaque, so with one all draws are in the opaque list; what is double-sided in the
+	// model stays double-sided. When supplied, the frustum
 	// excludes spheres outside the camera view; shadow casters must be collected separately.
 	// A transmissive material is in m_TransmissionDraws instead of the blended or opaque list.
 	void BuildViewerDrawListsSystem

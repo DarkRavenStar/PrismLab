@@ -80,7 +80,15 @@ namespace
 
 namespace editor
 {
-	editor::TouchResult UpdateTouch(editor::TouchState& state, u64 fingerId, TouchPhase phase, f32 x, f32 y, u64 milliseconds)
+	editor::TouchResult UpdateTouch(
+		editor::TouchState& state,
+		u64 fingerId,
+		TouchPhase phase,
+		f32 x,
+		f32 y,
+		u64 milliseconds,
+		f32 movementLimit
+	)
 	{
 		editor::TouchResult result;
 
@@ -101,7 +109,7 @@ namespace editor
 		const f32 offsetX = x - finger->m_DownX;
 		const f32 offsetY = y - finger->m_DownY;
 
-		if (offsetX * offsetX + offsetY * offsetY > TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD * TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD)
+		if (offsetX * offsetX + offsetY * offsetY > movementLimit * movementLimit)
 		{
 			finger->m_CanLongPress = false;
 		}
@@ -155,6 +163,8 @@ namespace editor
 
 			state.m_IsLongPressActive = true;
 			result.m_HasLongPressStarted = true;
+			result.m_CenterX = finger.x;
+			result.m_CenterY = finger.y;
 
 			return result;
 		}

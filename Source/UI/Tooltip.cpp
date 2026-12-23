@@ -15,12 +15,12 @@ namespace
 	bool g_AreTooltipsShown = true; // ui::SetTooltipsShown
 
 	// Each of `text` and `lastLine` may be null or empty; with neither there is no tooltip.
-	void ShowItemTooltip(const char* text, const char* lastLine)
+	void ShowTooltipOfItem(const char* text, const char* lastLine)
 	{
 		const bool hasText = text != nullptr && text[0] != '\0';
 		const bool hasLastLine = lastLine != nullptr && lastLine[0] != '\0';
 
-		if (!g_AreTooltipsShown || (!hasText && !hasLastLine))
+		if (!hasText && !hasLastLine)
 		{
 			return;
 		}
@@ -78,11 +78,22 @@ namespace ui
 
 	void ItemTooltip(const char* text)
 	{
-		ShowItemTooltip(text, nullptr);
+		if (g_AreTooltipsShown)
+		{
+			ShowTooltipOfItem(text, nullptr);
+		}
 	}
 
 	void ValueDragTooltip(const char* text)
 	{
-		ShowItemTooltip(text, VALUE_DRAG_HINT);
+		if (g_AreTooltipsShown)
+		{
+			ShowTooltipOfItem(text, VALUE_DRAG_HINT);
+		}
+	}
+
+	void RestOfTextTooltip(const char* text)
+	{
+		ShowTooltipOfItem(text, nullptr);
 	}
 } // namespace ui

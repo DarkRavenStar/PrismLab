@@ -55,7 +55,9 @@ struct FrameConstantsFragment
 	row_major float4x4 shadowViewProjection;
 	// x depth bias (clip depth), y normal offset (world units), z 1 / resolution, w 1 = shadow map valid
 	float4 shadowParameters;
-	float4 lightInfo; // x light count, y PCF radius in texels, z distance floor of the inverse-square term
+	// x light count, y PCF radius in texels, z distance floor of the inverse-square term, w 1 = a graph material drawn on both
+	// sides (ModelViewer.cpp PSGraph; the model's own materials say it in their constants)
+	float4 lightInfo;
 	PunctualLight lights[PRISMLAB_MAX_LIGHTS];
 };
 
@@ -315,6 +317,14 @@ bool HasSheen(PbrSurface surface)
 	return max(surface.sheenColor.r, max(surface.sheenColor.g, surface.sheenColor.b)) > 0.0;
 }
 
+// The share of the light the sheen layer passes to and from the layers below it (albedo scaling).
+float SheenPassedShare(PbrSurface surface, float sheenAlbedo)
+{
+	const float sheenMax = max(surface.sheenColor.r, max(surface.sheenColor.g, surface.sheenColor.b));
+
+	return saturate(1.0 - sheenMax * sheenAlbedo);
+}
+
 // GGX distribution, height-correlated Smith visibility, Schlick Fresnel: the Cook-Torrance specular of one light.
 float3 DirectSpecular(
 	float3 f0,
@@ -495,6 +505,14 @@ DirectLighting ShadeDirectLights(
 }
 #endif
 
+// The share of the light the clear coat passes to and from the layers below it.
+float CoatPassedShare(PbrSurface surface, float coatNormalDotView)
+{
+	const float coatFresnel = (float)FresnelSchlick((min16float3)CLEARCOAT_F0, (min16float3)1.0, saturate(coatNormalDotView)).x;
+
+	return 1.0 - surface.clearcoat * coatFresnel;
+}
+
 // Lighting of one surface point: diffuse from the SH irradiance, specular from the prefiltered cube and the BRDF table
 // (split sum), times occlusion, plus the direct lights (the occlusion map does not dim them) and emission. The clear coat, when
 // present, adds its own specular and dims everything below it by (1 - coat weight x coat Fresnel). Returns linear radiance
@@ -540,8 +558,6 @@ float3 ShadePbrSurfaceWeighted(PbrSurface surface, float3 worldPosition, float3 
 		// roughness, times the sheen colour and E.
 		const float sheenRoughness = max(surface.sheenRoughness, SHEEN_MIN_ROUGHNESS);
 		const float sheenAlbedo = SheenAlbedo(normalDotView, sheenRoughness);
-		const float sheenMax = max(surface.sheenColor.r, max(surface.sheenColor.g, surface.sheenColor.b));
-
 		const float3 sheenPrefiltered = g_Specular
 											.SampleLevel
 											(
@@ -553,7 +569,7 @@ float3 ShadePbrSurfaceWeighted(PbrSurface surface, float3 worldPosition, float3 
 		const float3 sheenLight = sheenPrefiltered * surface.sheenColor * (sheenAlbedo * surface.occlusion) +
 			direct.sheen;
 
-		baseLayer = reflectedBase * saturate(1.0 - sheenMax * sheenAlbedo) + sheenLight + surface.emissive;
+		baseLayer = reflectedBase * SheenPassedShare(surface, sheenAlbedo) + sheenLight + surface.emissive;
 	}
 
 	if (surface.clearcoat <= 0.0)
@@ -578,9 +594,21 @@ float3 ShadePbrSurfaceWeighted(PbrSurface surface, float3 worldPosition, float3 
 	const float3 coatSpecular =
 		coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) * (surface.clearcoat * surface.occlusion);
 
-	const float coatFresnel = (float)FresnelSchlick((min16float3)CLEARCOAT_F0, (min16float3)1.0, saturate(coatNormalDotView)).x;
+	return baseLayer * CoatPassedShare(surface, coatNormalDotView) + coatSpecular + direct.coat;
+}
 
-	return baseLayer * (1.0 - surface.clearcoat * coatFresnel) + coatSpecular + direct.coat;
+// The share of the light from below the surface (KHR_materials_transmission) that its sheen and its clear coat pass on.
+float LayersPassedShare(PbrSurface surface, float3 normal, float3 view)
+{
+	float share = 1.0;
+
+	if (HasSheen(surface))
+	{
+		const float normalDotView = max(dot(normal, view), 1e-4);
+		share = SheenPassedShare(surface, SheenAlbedo(normalDotView, max(surface.sheenRoughness, SHEEN_MIN_ROUGHNESS)));
+	}
+
+	return share * CoatPassedShare(surface, max(dot(surface.clearcoatNormal, view), 1e-4));
 }
 
 // The surface with its diffuse light scaled: KHR_materials_transmission hands the share `transmission` of the dielectric's diffuse to

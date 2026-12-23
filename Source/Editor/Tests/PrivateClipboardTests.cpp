@@ -236,3 +236,20 @@ TEST_CASE("PrivateClipboardLeavesTheSDLClipboardUntouched")
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 	SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
 }
+
+TEST_CASE("APlayingTourStopsSteppingOnceTheUserTakesTheWindowOver")
+{
+	editor_host::HostArguments playing;
+	playing.m_ShouldPlayTour = true;
+	playing.m_Workspace.m_IsTourAutoPlayed = true;
+	editor::WorkspaceOptions running = playing.m_Workspace;
+	CHECK(editor_host::IsTourSteppingAlone(playing, running));
+	running.m_IsTourAutoPlayed = false; // what a key, a click or a touch does
+	CHECK(!editor_host::IsTourSteppingAlone(playing, running));
+
+	editor_host::HostArguments recording;
+	recording.m_TourFramePrefix = "frames/tour_";
+	CHECK(editor_host::IsTourSteppingAlone(recording, recording.m_Workspace));
+	const editor_host::HostArguments plain;
+	CHECK(!editor_host::IsTourSteppingAlone(plain, plain.m_Workspace));
+}

@@ -182,6 +182,36 @@ TEST_CASE("ProfileSummaryKeepsVeryLongZoneNames")
 	CHECK(table.find("\nShort\t1\t4\t4\t4\t4\t4\n") != std::string::npos);
 }
 
+// A long session records more zones than there is memory for: the table then says that it covers only the start.
+TEST_CASE("ProfileSummaryNamesTheZonesItDoesNotCover")
+{
+	constexpr u32 CAPACITY = 4;
+	constexpr u32 LOST_COUNT = 3;
+	REQUIRE(profile::BeginZoneStatistics(CAPACITY));
+
+	for (u32 zone = 0; zone < CAPACITY; ++zone)
+	{
+		profile::RecordZone("Kept", 1, 2);
+	}
+
+	const char* summaryPath = "engine_profile_test_lost_zones.txt";
+	REQUIRE(profile::WriteZoneSummary(summaryPath));
+	const std::string complete = ReadFileContents(summaryPath);
+
+	for (u32 zone = 0; zone < LOST_COUNT; ++zone)
+	{
+		profile::RecordZone("Lost", 1, 2);
+	}
+
+	REQUIRE(profile::WriteZoneSummary(summaryPath));
+	REQUIRE(profile::EndZoneStatistics());
+	const std::string cut = ReadFileContents(summaryPath);
+	std::remove(summaryPath);
+
+	CHECK(complete.find("not recorded") == std::string::npos);
+	CHECK(cut.find("(later zones, not recorded: the memory for zones was full)\t3\t0\t0\t0\t0\t0\n") != std::string::npos);
+}
+
 // A summary taken while other threads record holds only whole zones: never a name without its duration. Without that
 // order the test fails only when a read falls between two writes; a thread sanitizer run finds it every time.
 TEST_CASE("ProfileSummarizesOnlyWholeZonesWhileThreadsRecord")

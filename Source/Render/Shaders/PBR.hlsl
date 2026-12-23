@@ -58,6 +58,7 @@ static const uint PBR_FEATURE_THICKNESS_MAP = 512;
 static const uint PBR_FEATURE_DOUBLE_SIDED = 1024;
 // Avoid division by a near-zero UV determinant when constructing the derivative tangent frame.
 static const float TANGENT_DETERMINANT_EPSILON = 1e-12;
+static const float MAPPED_NORMAL_EPSILON = 1e-12; // squared length below which a mapped normal has no direction
 
 struct MaterialConstants
 {
@@ -243,6 +244,15 @@ float3 TangentSpaceNormal(float2 tangentSample, float scale)
 	return float3(tangentSample * scale, z);
 }
 
+// The direction the map turned the normal to. A scale of 0 leaves nothing of a texel that lies in the surface (z = 0): such a
+// texel keeps the normal of the surface.
+float3 NormalizeMapped(float3 mapped, float3 geometricNormal)
+{
+	const float mappedSquare = dot(mapped, mapped);
+
+	return mappedSquare > MAPPED_NORMAL_EPSILON ? mapped * rsqrt(mappedSquare) : geometricNormal;
+}
+
 // Surface normal with the normal map applied; the tangent frame comes from screen-space derivatives of position and uv, so
 // the vertex format needs no tangents (glTF says to do this when a file has none).
 float3 PerturbedNormal(
@@ -287,7 +297,7 @@ float3 PerturbedNormal(
 
 	const float3 local = TangentSpaceNormal(tangentSample, scale);
 
-	return normalize(tangent * local.x + bitangent * local.y + geometricNormal * local.z);
+	return NormalizeMapped(tangent * local.x + bitangent * local.y + geometricNormal * local.z, geometricNormal);
 }
 
 // The same with the tangent frame of the vertices (MikkTSpace or the file's TANGENT attribute): bitangent = cross(normal, tangent) * sign.
@@ -315,7 +325,7 @@ float3 PerturbedNormalFromTangent(
 	const float3 frameTangent = isBackFacing ? -tangent : tangent;
 	const float3 local = TangentSpaceNormal(tangentSample, scale);
 
-	return normalize(frameTangent * local.x + bitangent * local.y + geometricNormal * local.z);
+	return NormalizeMapped(frameTangent * local.x + bitangent * local.y + geometricNormal * local.z, geometricNormal);
 }
 
 // Vertex tangents describe UV set 0 as authored: they are used when the model has them and the normal texture reads set 0 without
@@ -388,7 +398,8 @@ float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, boo
 
 	const float metallic = saturate(metalRoughSample.b * g_Material.metallicRoughnessNormalOcclusion.x);
 
-	const float roughness = clamp(metalRoughSample.g * g_Material.metallicRoughnessNormalOcclusion.y, 0.04, 1.0);
+	const float mappedRoughness = saturate(metalRoughSample.g * g_Material.metallicRoughnessNormalOcclusion.y);
+	const float roughness = max(mappedRoughness, 0.04);
 
 	const float occlusion = lerp
 	(
@@ -563,7 +574,8 @@ float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, boo
 		const float2 entryUv = entryClip.xy / max(entryClip.w, 1e-4) * float2(0.5, -0.5) + 0.5;
 		const float2 exitUv = exitClip.w > 1e-4 ? exitClip.xy / exitClip.w * float2(0.5, -0.5) + 0.5 : entryUv;
 		// Rough surfaces scatter the refracted rays: a blur level of the scene, more with the IOR (glTF sample viewer's rule).
-		const float lod = roughness * saturate(ior * 2.0 - 2.0) * (g_Transmission_Constants.picture.z - 1.0);
+		// Without the floor of the highlight: perfectly smooth glass shows the scene as it is.
+		const float lod = mappedRoughness * saturate(ior * 2.0 - 2.0) * (g_Transmission_Constants.picture.z - 1.0);
 
 		float3 transmitted = SampleSceneColor(saturate(exitUv), lod) * baseColor.rgb;
 
@@ -579,7 +591,8 @@ float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, boo
 		const float normalDotView = max(dot(normal, view), 1e-4);
 		const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(roughness, normalDotView), 0).rg;
 		const float3 reflected = surface.dielectricF0 * brdf.x + surface.dielectricF90 * brdf.y;
-		color += transmitted * transmission * (1.0 - metallic) * UnreflectedShare(reflected);
+		const float passedShare = UnreflectedShare(reflected) * LayersPassedShare(surface, normal, view);
+		color += transmitted * transmission * (1.0 - metallic) * passedShare;
 
 		return float4(StorableRadiance(color), 1.0);
 	}

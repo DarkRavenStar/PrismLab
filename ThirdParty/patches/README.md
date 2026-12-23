@@ -19,6 +19,10 @@ tree takes it out again.
 | tinyexr | [0004-block-count-of-the-picture.patch](tinyexr/0004-block-count-of-the-picture.patch) | `DecodeEXRImage` (`tinyexr.h`) counts the blocks of a file from the size of its picture, not from its `chunkCount` attribute: rows past the picture were written outside its memory |
 | tinyexr | [0005-narrow-piz-tiles.patch](tinyexr/0005-narrow-piz-tiles.patch) | `DecodePixelData` (`tinyexr.h`) steps through a PIZ block of 32-bit floats by the width of its tile: at the right edge of a picture it read past the block, which ended the program |
 | tinyexr | [0006-last-run-of-a-piz-block.patch](tinyexr/0006-last-run-of-a-piz-block.patch) | `getCode` (`tinyexr.h`) reads the count of a run from the last byte of a PIZ block too: the last run was left out, and up to 255 values of a sound file stayed wrong |
+| tinyexr | [0007-lengths-of-damaged-blocks.patch](tinyexr/0007-lengths-of-damaged-blocks.patch) | `DecompressPiz`, `hufUncompress`, `rleUncompress` and the uncompressed branch of `DecodePixelData` (`tinyexr.h`) check that a block is long enough before they read it, and that Huffman data gives every value of its block: a damaged file was read past its end, or opened as a black picture |
+| tinyexr | [0008-not-enough-memory-for-the-picture.patch](tinyexr/0008-not-enough-memory-for-the-picture.patch) | `AllocateImage`, `DecodeChunk` and `LoadEXRFromMemory` (`tinyexr.h`) return an error when there is not enough memory for the picture, which ended the program |
+| tinyexr | [0009-large-and-small-tiles.patch](tinyexr/0009-large-and-small-tiles.patch) | `ConvertHeader` and `DecodeChunk` (`tinyexr.h`) accept a tile larger than the picture and a tile of one 16-bit texel: sound files that were refused |
+| tinyexr | [0010-integer-channels-and-several-parts.patch](tinyexr/0010-integer-channels-and-several-parts.patch) | `LoadEXRFromMemory` (`tinyexr.h`) converts integer channels to floats, which came out black, and names a multi-part or deep file as what it is |
 | FreeType | [0001-no-zlib.patch](freetype/0001-no-zlib.patch) | `include/freetype/config/ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off |
 
 ## Updating a library

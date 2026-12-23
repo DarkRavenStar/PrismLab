@@ -266,6 +266,7 @@ if(PRISMLAB_BUILD_APPS)
             # per backend; on native Vulkan again with the planned barriers under synchronisation validation.
             prismlab_add_gpu_test(
                 prismlab_render_renderer_gpu_tests SOURCES RendererGPUTest.cpp NAME_PREFIX prismlab_render_renderer
+                LIBS prismlab_vulkan_thirdparty
             )
             # KHR_materials_transmission / volume: a glass sphere shows, bends and absorbs the backdrop behind it, per backend; on native
             # Vulkan again with the validation layer and the planned barriers: the copy of the opaque scene is sampled and then drawn
@@ -349,7 +350,9 @@ if(PRISMLAB_BUILD_APPS)
                         prismlab_render_multisample_gpu_tests)
                     target_compile_definitions(${target} PRIVATE PRISMLAB_HAS_SHADER_BLOBS=1)
                 endforeach()
-                # prismlab_render in such a build: a picture run that cannot load its shaders fails and is not skipped.
+            endif()
+            # A folder named with --shaders that holds none is a mistake in the command, in every build: a failure, not a skip.
+            if(NOT ANDROID)
                 foreach(option golden-check viewer-golden)
                     string(REPLACE "-" "_" optionName "${option}")
                     set(test prismlab_render_missing_shaders_${optionName}_vulkan)
@@ -420,6 +423,32 @@ if(PRISMLAB_BUILD_APPS)
         endif()
         add_test(NAME prismlab_render_stress_bench COMMAND prismlab_render --scene stress --bench --instances 2000 --frames 5)
         set_tests_properties(prismlab_render_stress_bench PROPERTIES TIMEOUT 60 RESOURCE_LOCK gpu)
+        # A run shorter than the warm-up still measures its last frame.
+        add_test(NAME prismlab_render_stress_bench_of_one_frame
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} "-DEXPECTED_OUTPUT=draw commands recorded [1-9]"
+                         "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_render>;--scene;stress;--instances;2000;--frames;1"
+                         -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+        # It draws, unlike the run above: skipped without a GPU.
+        set_tests_properties(prismlab_render_stress_bench_of_one_frame
+                             PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: no GPU device|SKIP: shaders not compiled" TIMEOUT 60 RESOURCE_LOCK gpu)
+        # What the import of a model leaves out is said for the models of the stress scene too, as --viewer says it.
+        file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/unknown_extension.gltf" [=[{
+            "asset": { "version": "2.0" },
+            "extensionsUsed": ["EXT_of_another_program"],
+            "scene": 0,
+            "scenes": [{ "nodes": [0] }],
+            "nodes": [{ "mesh": 0 }],
+            "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 } }] }],
+            "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0] }],
+            "bufferViews": [{ "buffer": 0, "byteLength": 36 }],
+            "buffers": [{ "byteLength": 36, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA" }]
+        }]=])
+        add_test(NAME prismlab_render_stress_models_name_what_is_left_out
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} "-DEXPECTED_OUTPUT=warning: .*EXT_of_another_program"
+                         "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_render>;--scene;stress;--models;${CMAKE_CURRENT_BINARY_DIR}/unknown_extension.gltf;--no-env;--instances;1;--frames;1"
+                         -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+        set_tests_properties(prismlab_render_stress_models_name_what_is_left_out
+                             PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: no GPU device|SKIP: shaders not compiled" TIMEOUT 60 RESOURCE_LOCK gpu)
         # An --instances value outside the range is an argument error, not a scene of billions of rows.
         foreach(instanceCount -1 1000001)
             add_test(
@@ -447,6 +476,13 @@ if(PRISMLAB_BUILD_APPS)
         # An option is never taken as another option's value: --frames lacks its count, and --no-such-option is still unknown.
         prismlab_add_render_usage_test(prismlab_render_rejects_option_as_value "unknown or incomplete option --frames"
                                        --frames --no-such-option --caps)
+        # A misspelt name must not end as a skipped test or as a picture without what was asked for.
+        prismlab_add_render_usage_test(prismlab_render_rejects_unknown_backend "--backend vulkn: expected vulkan"
+                                       --caps --backend vulkn)
+        prismlab_add_render_usage_test(prismlab_render_rejects_unknown_tier "--disable-tier transient,bindles: expected"
+                                       --caps --disable-tier transient,bindles)
+        prismlab_add_render_usage_test(prismlab_render_rejects_unknown_light "--light sun,spott: expected"
+                                       --caps --light sun,spott)
         prismlab_add_render_usage_test(prismlab_render_rejects_bad_cull_mode "--cull fast: expected cpu, gpu or auto"
                                        --caps --cull fast)
         # A count or size option that is negative, too large or not a number is a usage error, not a wrapped 32-bit value.
@@ -456,10 +492,21 @@ if(PRISMLAB_BUILD_APPS)
                                        "--lods -1: expected a whole number from 0 to 16" --caps --lods -1)
         prismlab_add_render_usage_test(prismlab_render_rejects_particle_text
                                        "--particles many: expected a whole number from 0 to 1048576" --caps --particles many)
+        prismlab_add_render_usage_test(prismlab_render_rejects_many_material_variants
+                                       "--material-variants must be at most 65536" --scene stress --bench --material-variants 65537)
         prismlab_add_render_usage_test(prismlab_render_rejects_size_without_height
                                        "--size 512x: expected N or WxH, each from 1 to 16384" --caps --size 512x)
         prismlab_add_render_usage_test(prismlab_render_rejects_zero_size
                                        "--size 0x0: expected N or WxH, each from 1 to 16384" --caps --size 0x0)
+        # A turntable writes its own pictures: one more picture or a benchmark beside it would be left out without a message.
+        prismlab_add_render_usage_test(prismlab_render_rejects_turntable_with_screenshot
+                                       "--turntable cannot be used with --screenshot or --bench"
+                                       --viewer no_such_model.glb --turntable unused_folder --screenshot unused.png)
+        prismlab_add_render_usage_test(prismlab_render_rejects_turntable_with_bench
+                                       "--turntable cannot be used with --screenshot or --bench"
+                                       --viewer no_such_model.glb --turntable unused_folder --bench)
+        prismlab_add_render_usage_test(prismlab_render_rejects_turntable_without_viewer
+                                       "--turntable needs --viewer" --scene stress --instances 1 --frames 1 --turntable unused_folder)
         # Text where a number belongs is a usage error, not a 0 (a black picture for --exposure).
         prismlab_add_render_usage_test(prismlab_render_rejects_exposure_text "--exposure bright: expected a number"
                                        --caps --exposure bright)
@@ -481,6 +528,12 @@ if(PRISMLAB_BUILD_APPS)
         prismlab_add_render_usage_test(prismlab_render_rejects_stdout_file_without_folder "--stdout-file: cannot open"
                                        --scene stress --bench --instances 100 --frames 1
                                        --stdout-file "${CMAKE_CURRENT_BINARY_DIR}/no_such_folder/out.txt")
+        # An Android app has no console: the file holds the reason of a failure too, not the exit code alone.
+        add_test(NAME prismlab_render_rejects_model_into_stdout_file
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} "-DTOOL=$<TARGET_FILE:prismlab_render>"
+                         "-DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/stdout_file_test.txt"
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/ExpectStdoutFile.cmake)
+        set_tests_properties(prismlab_render_rejects_model_into_stdout_file PROPERTIES TIMEOUT 60)
         # --msaa takes 1, 2, 4 or 8 only. A multisample count with --occlusion on needs a device with a MAX depth resolve (the
         # Hi-Z pyramid reads the depth resolved with MAX): SDL GPU has none, so the GPU stress run is refused there instead of
         # silently measuring frustum culling. Needs a GPU (skipped without one).

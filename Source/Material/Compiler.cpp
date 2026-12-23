@@ -784,6 +784,16 @@ namespace
 		return true;
 	}
 
+	// The instructions from `firstInstruction` on belong to no node: those of an input whose node could not be lowered are not
+	// that node's result.
+	void ForgetSourceNodes(material::IR& ir, u32 firstInstruction)
+	{
+		for (u32 i = firstInstruction; i < ir.Count(); ++i)
+		{
+			ir.m_Source[i].m_Node = {};
+		}
+	}
+
 	// Lowers one node; false when scratch memory runs out (the diagnostic is added by the caller).
 	bool LowerNode(LowerState& state, graph::NodeHandle node)
 	{
@@ -818,6 +828,7 @@ namespace
 
 		const bool isOutputNode = catalog.m_NodeOp[nodeType] == material::Op::OUTPUT;
 		state.m_HasOutputNode = state.m_HasOutputNode || isOutputNode;
+		const u32 firstInstruction = state.m_Ir.Count();
 		StepResult step = ResolveSockets(state, nk);
 
 		if (step == StepResult::OK)
@@ -833,6 +844,11 @@ namespace
 			{
 				return LowerOutputs(state, nk, textureSlot);
 			}
+		}
+
+		if (step == StepResult::SKIP_NODE)
+		{
+			ForgetSourceNodes(state.m_Ir, firstInstruction);
 		}
 
 		return step != StepResult::OUT_OF_MEMORY;

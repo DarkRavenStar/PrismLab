@@ -460,6 +460,8 @@ def selftest():
             run('#include "Renderer.h"\n#include <cstdint>\n', "Source/Render/Renderer.h"),
             '#include <cstdint>\n\n#include "Renderer.h"\n',
         )
+        # a path that does not exist is a mistake in the call, not a clean tree
+        expect("missing path", main(["--check", "Source/no_such_folder/X.cpp"]), 2)
         # windows.h first among the other angled headers, whatever the alphabet says
         expect(
             "windows.h",
@@ -572,6 +574,10 @@ def main(argv):
         return 2
     if "--selftest" in flags:
         return selftest()
+    missing = [p for p in paths if not (ROOT / p).exists()]
+    if missing:
+        print("IncludeOrder: no such file or folder: " + ", ".join(missing), file=sys.stderr)
+        return 2
     apply = "--apply" in flags
     stats = run_tree(ROOT, paths, apply)
     print_summary(stats, apply)

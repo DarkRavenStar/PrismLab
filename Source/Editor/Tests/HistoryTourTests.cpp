@@ -1168,6 +1168,158 @@ TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 	CHECK(workspace->m_Document->IsModified());
 }
 
+namespace
+{
+	// Starts `file` on its fresh document and draws until the tour window stands.
+	void StartTourInEditor(editor::Workspace& workspace, const editor::TourFile& file)
+	{
+		editor::StartTour(workspace.m_Tour, file, false);
+		workspace.m_IsTourStartPending = true;
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			DrawEditorFrame(workspace);
+		}
+	}
+
+	// Presses the Start or Next button of the tour window and draws the frames that follow.
+	void PressTourButton(editor::Workspace& workspace, const char* label)
+	{
+		const u32 shownBefore = workspace.m_Tour.m_ShownStep;
+		ImGuiWindow* const tourWindow = ImGui::FindWindowByName("Tour");
+		REQUIRE(tourWindow != nullptr);
+		ImGui::ActivateItemByID(tourWindow->GetID(label));
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			DrawEditorFrame(workspace);
+		}
+
+		REQUIRE_MESSAGE(workspace.m_Tour.m_ShownStep != shownBefore, workspace.m_Tour.m_Error);
+	}
+
+	bool IsNodeInView(const editor::Workspace& workspace, u32 node)
+	{
+		const ui::CanvasState& canvas = workspace.m_Canvas;
+		const ui::Rect visible = ui::VisibleWorldRect(canvas.m_View, canvas.m_ScreenSize);
+
+		return ui::ContainsRect(visible, canvas.m_NodeLayouts[node].m_Rect);
+	}
+} // namespace
+
+// "The active node's settings show in the Inspector": the Inspector shows the selected node, so the step selects it.
+TEST_CASE("ATourStepThatMakesANodeActiveSelectsIt")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+
+	editor::TourFile file;
+	file.m_Steps.resize(3);
+	file.m_Steps[0].m_Command = editor::TourCommand::ADD_NODE;
+	file.m_Steps[0].m_NodeType = "Value";
+	file.m_Steps[1].m_Command = editor::TourCommand::SET_ACTIVE;
+	file.m_Steps[1].m_Node = 0;
+	StartTourInEditor(*workspace, file);
+	PressTourButton(*workspace, "Start");
+	CHECK(ui::SelectedNodeCount(workspace->m_Canvas) == 0);
+	PressTourButton(*workspace, "Next");
+	const u32 node = editor::TourNodeViewIndex(workspace->m_Tour, *workspace->m_Document, 0);
+	REQUIRE(node != editor::NO_TOUR_INDEX);
+	CHECK(ui::SelectedNodeCount(workspace->m_Canvas) == 1);
+	CHECK(workspace->m_Canvas.m_IsNodeSelected.Test(node));
+
+	// the user follows the text, then presses the only button that is left: the step's node is selected again
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 120.0f });
+	REQUIRE(editor::IsTourOffPath(workspace->m_Tour, *workspace->m_Document));
+	DrawEditorFrame(*workspace);
+	ImGui::ActivateItemByID(ImGui::FindWindowByName("Tour")->GetID("Return to the tour"));
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	REQUIRE(!editor::IsTourOffPath(workspace->m_Tour, *workspace->m_Document));
+	CHECK(ui::SelectedNodeCount(workspace->m_Canvas) == 1);
+	PressTourButton(*workspace, "Next"); // a text step starts with nothing selected
+	CHECK(ui::SelectedNodeCount(workspace->m_Canvas) == 0);
+}
+
+// The fresh graph of a tour is empty, so it keeps the pan and zoom of the graph before it.
+TEST_CASE("ATourStepMovesTheGraphToANodeThatIsOutOfView")
+{
+	constexpr f32 FAR_AWAY = 4000.0f;
+	constexpr f32 TINY_ZOOM = 0.2f;
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+
+	editor::TourFile file;
+	file.m_Steps.resize(3);
+
+	for (editor::TourStep& step : file.m_Steps)
+	{
+		step.m_Command = editor::TourCommand::ADD_NODE;
+		step.m_NodeType = "Value";
+	}
+
+	file.m_Steps[1].m_Position[0] = 40.0f;
+	StartTourInEditor(*workspace, file);
+	ui::CanvasState& canvas = workspace->m_Canvas;
+	canvas.m_View = ui::CenterViewOn(canvas.m_View, canvas.m_ScreenSize, { .x = FAR_AWAY, .y = FAR_AWAY });
+	PressTourButton(*workspace, "Start");
+	CHECK(IsNodeInView(*workspace, 0));
+
+	// a node that is in view moves nothing
+	const ui::Vec2 panBefore = canvas.m_View.m_Pan;
+	PressTourButton(*workspace, "Next");
+	REQUIRE(IsNodeInView(*workspace, 1));
+	CHECK((canvas.m_View.m_Pan.x == panBefore.x && canvas.m_View.m_Pan.y == panBefore.y));
+
+	// in view, but too small to read
+	canvas.m_View.m_Zoom = TINY_ZOOM;
+	canvas.m_View = ui::CenterViewOn(canvas.m_View, canvas.m_ScreenSize, {});
+	PressTourButton(*workspace, "Next");
+	CHECK(IsNodeInView(*workspace, 2));
+	CHECK(canvas.m_View.m_Zoom > 2.0f * TINY_ZOOM);
+}
+
+// --tour FILE --tour-steps N shows step N as the buttons do: its node selected and in view.
+TEST_CASE("ATourThatStartsAtAStepShowsTheNodeOfThatStep")
+{
+	constexpr i32 STEP_COUNT = 9; // the ninth step of the tour makes its node 2 the active one
+	constexpr u32 ACTIVE_TOUR_NODE = 2;
+	const HeadlessUI headless;
+	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "all_features" + editor::TOUR_FILE_EXTENSION;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace
+	(
+		*workspace,
+		{
+			.m_Scene = "empty",
+			.m_TourPath = tourPath.c_str(),
+			.m_TourStepCount = STEP_COUNT,
+			.m_IsScripted = true,
+		},
+		{ .m_Registry = &Registry() }
+	);
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const editor::TourStep* step = editor::ShownTourStep(workspace->m_Tour);
+	REQUIRE_MESSAGE(step != nullptr, workspace->m_Tour.m_Error);
+	REQUIRE(step->m_Command == editor::TourCommand::SET_ACTIVE);
+	const u32 node = editor::TourNodeViewIndex(workspace->m_Tour, *workspace->m_Document, ACTIVE_TOUR_NODE);
+	REQUIRE(node != editor::NO_TOUR_INDEX);
+	CHECK(ui::SelectedNodeCount(workspace->m_Canvas) == 1);
+	CHECK(workspace->m_Canvas.m_IsNodeSelected.Test(node));
+	CHECK(IsNodeInView(*workspace, node));
+}
+
 TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 {
 	const HeadlessUI headless;
@@ -1752,6 +1904,46 @@ TEST_CASE("TheNodeSearchClosesWhenTheSocketItStartedAtMayHaveMoved")
 	CHECK(!workspace->m_IsSearchOpen);
 }
 
+TEST_CASE("TheBackKeyClosesAnOpenToolWindowBeforeItQuits")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+	bool* const openFlags[] =
+	{
+		&workspace->m_IsSearchOpen,
+		&workspace->m_IsPaletteOpen,
+		&workspace->m_IsShortcutsWindowOpen,
+		&workspace->m_IsPreferencesOpen,
+	};
+
+	for (bool* const isOpen : openFlags)
+	{
+		workspace->m_IsQuitRequested = false;
+		*isOpen = true;
+		DrawEditorFrame(*workspace);
+		REQUIRE(*isOpen);
+		editor::GoBack(*workspace);
+		CHECK(!*isOpen);
+		CHECK(!workspace->m_IsQuitRequested);
+		*isOpen = false;
+		DrawEditorFrame(*workspace);
+	}
+
+	// one press closes one window
+	workspace->m_IsPreferencesOpen = true;
+	workspace->m_IsShortcutsWindowOpen = true;
+	editor::GoBack(*workspace);
+	CHECK(workspace->m_IsPreferencesOpen != workspace->m_IsShortcutsWindowOpen);
+	editor::GoBack(*workspace);
+	CHECK(!workspace->m_IsPreferencesOpen);
+	CHECK(!workspace->m_IsShortcutsWindowOpen);
+
+	workspace->m_IsQuitRequested = false;
+	editor::GoBack(*workspace);
+	CHECK(workspace->m_IsQuitRequested);
+}
+
 TEST_CASE("AnUndoChangeFromADamagedFileCannotOverwriteARowPointer")
 {
 	editor::GraphDocument document("damaged undo");
@@ -1803,6 +1995,98 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 
 	CHECK(workspace->m_IsStartupApplied);
 	CHECK(std::strcmp(workspace->m_SearchQuery, "tex") == 0);
+}
+
+TEST_CASE("AShortScreenshotRunDrawsWhatItsOptionsAskedFor")
+{
+	const HeadlessUI headless;
+	constexpr f32 ZOOM = 1.75f;
+	const editor::WorkspaceOptions options =
+	{
+		.m_OpenPanel = "history",
+		.m_HasZoom = true,
+		.m_Zoom = ZOOM,
+		.m_IsScripted = true,
+	};
+
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
+
+	for (u32 frame = 1; frame < editor::StartupFrameCount(options); ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	CHECK(workspace->m_Canvas.m_View.m_Zoom == ZOOM); // before the last frame, which the picture shows
+	DrawEditorFrame(*workspace);
+	const ImGuiWindow* history = ImGui::FindWindowByName("History");
+	REQUIRE(history != nullptr);
+	CHECK(!history->Hidden);
+	CHECK(!history->DrawList->VtxBuffer.empty());
+
+	CHECK(editor::StartupFrameCount({}) == 1);
+	CHECK(editor::StartupFrameCount({ .m_ImportPath = "a.mtlx" }) < editor::StartupFrameCount({ .m_SelectNodes = "1" }));
+}
+
+// --tour, --tour-steps and --open together: the option names the panel, although the step points at one in the same place.
+TEST_CASE("TheOpenOptionWinsOverThePanelOfAStartupTour")
+{
+	constexpr i32 HISTORY_STEP_COUNT = 11; // the step that points at the History panel
+	const HeadlessUI headless;
+	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const editor::WorkspaceOptions options =
+	{
+		.m_OpenPanel = "framegraph",
+		.m_TourPath = tourPath.c_str(),
+		.m_TourStepCount = HISTORY_STEP_COUNT,
+		.m_IsScripted = true,
+	};
+
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
+
+	for (u32 frame = 0; frame < editor::StartupFrameCount(options); ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* frameGraph = ImGui::FindWindowByName("Frame Graph");
+	REQUIRE(frameGraph != nullptr);
+	CHECK(!frameGraph->Hidden);
+}
+
+TEST_CASE("ATourStepOpensTheCollapsedPanelItPointsAt")
+{
+	constexpr i32 HISTORY_STEP_COUNT = 11; // the step that points at the History panel
+	const HeadlessUI headless;
+	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const editor::WorkspaceOptions options =
+	{
+		.m_TourPath = tourPath.c_str(),
+		.m_TourStepCount = HISTORY_STEP_COUNT - 1,
+		.m_IsScripted = true,
+	};
+
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
+
+	for (u32 frame = 0; frame < editor::StartupFrameCount(options); ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	ImGuiWindow* history = ImGui::FindWindowByName("History");
+	REQUIRE(history != nullptr);
+	ImGui::DockContextProcessUndockWindow(ImGui::GetCurrentContext(), history);
+	DrawEditorFrame(*workspace);
+	ImGui::SetWindowCollapsed("History", true);
+	DrawEditorFrame(*workspace);
+	REQUIRE(history->Collapsed);
+
+	REQUIRE(editor::TourNext(workspace->m_Tour, *workspace->m_Document));
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	CHECK_FALSE(history->Collapsed);
 }
 
 // --import FILE.mtlx imports the file on the first frame (a recording shows the example live); a file that does not import
@@ -1930,6 +2214,40 @@ TEST_CASE("EditsBetweenTourStepsStayAsABranch")
 
 	REQUIRE(editor::TourNext(run, *document));
 	CHECK(document->View().m_Nodes.size() == 2);
+}
+
+// A Redo step makes the tour's own edit again, also after an edit of the user became the branch undone last.
+TEST_CASE("ATourRedoFollowsTheTourAfterAnEditOfTheUser")
+{
+	editor::TourFile file;
+	file.m_Scene = "empty";
+	file.m_Steps.resize(4);
+	file.m_Steps[0].m_Command = editor::TourCommand::ADD_NODE;
+	file.m_Steps[0].m_NodeType = "Value";
+	file.m_Steps[1].m_Command = editor::TourCommand::ADD_NODE;
+	file.m_Steps[1].m_NodeType = "Value";
+	file.m_Steps[2].m_Command = editor::TourCommand::UNDO;
+	file.m_Steps[3].m_Command = editor::TourCommand::REDO;
+
+	editor::TourRun run;
+	editor::StartTour(run, file, false);
+	std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
+	REQUIRE(document != nullptr);
+	editor::BeginTour(run, *document);
+
+	for (u32 step = 0; step < 3; ++step)
+	{
+		REQUIRE_MESSAGE(editor::TourNext(run, *document), run.m_Error);
+	}
+
+	const u32 node = editor::TourNodeViewIndex(run, *document, 0);
+	REQUIRE(node != editor::NO_TOUR_INDEX);
+	document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 120.0f });
+	REQUIRE(editor::IsTourOffPath(run, *document));
+	REQUIRE(editor::ReturnToTour(run, *document));
+	REQUIRE_MESSAGE(editor::TourNext(run, *document), run.m_Error);
+	CHECK(document->View().m_Nodes.size() == 2); // the second node again, not the move of the first
+	CHECK(run.m_StateAfter[3] == run.m_StateAfter[1]);
 }
 
 TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")
@@ -2119,6 +2437,8 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 			if (step.m_OpenPanel == "model-viewer-graph")
 			{
 				CHECK(workspace->m_ModelViewerPanel.m_Request.m_UsesGraphMaterial);
+				// the step asks the user to put the graph on the model: a graph of another kind has no material for it
+				CHECK(workspace->m_Document->Material() != nullptr);
 			}
 
 			const editor::TourPanelTarget* panel = editor::FindTourPanelTarget(step.m_Highlight);
@@ -2348,6 +2668,12 @@ TEST_CASE("EveryExampleTourBuildsItsExample")
 
 		const std::string example = std::string(PRISMLAB_EXAMPLES_FOLDER) + tour.m_Example;
 		REQUIRE(editor::ImportMaterialXFile(*workspace, example.c_str()));
+
+		for (const std::string& overlap : OverlappingCards(*workspace->m_Document))
+		{
+			FAIL_CHECK("overlapping cards of the example: " << overlap);
+		}
+
 		const GraphSummary expected = Summarize(*workspace->m_Document);
 		const GraphSummary actual = Summarize(*built);
 		CHECK(actual.m_Nodes == expected.m_Nodes);

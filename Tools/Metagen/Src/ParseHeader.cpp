@@ -367,6 +367,21 @@ namespace metagen
 			return {};
 		}
 
+		// True for a //[[...]] comment of another tool, which metagen ignores wherever it stands.
+		bool IsForeignCommentTag(const Token& token)
+		{
+			if (token.m_Type != TokenType::COMMENT_TAG)
+			{
+				return false;
+			}
+
+			CommentTag parsed;
+			bool isOurs = false;
+			ParseCommentTag(token.m_Text, isOurs, parsed);
+
+			return !isOurs;
+		}
+
 		// A comment tag's designators as the attributes the rest of metagen understands. `Skip` / `Transient` are the flags
 		// `skip` / `transient` (only when true); `Type = "Vec4"` is `type = Vec4`; every other designator keeps its name.
 		std::vector<Attribute> DesignatorsToAttributes(const std::vector<Attribute>& designators)
@@ -2606,6 +2621,12 @@ namespace metagen
 				{
 					ReportError(token, "preprocessor directive inside " + m_TagName + " " + declaration.m_Name);
 
+					++i;
+					continue;
+				}
+
+				if (IsForeignCommentTag(token))
+				{
 					++i;
 					continue;
 				}

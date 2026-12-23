@@ -579,8 +579,8 @@ namespace jobs
 	// chunk, possibly on different threads; returns when all chunks are done. One chunk, inline mode or a null system runs
 	// them here, in order, with the same chunk bounds.
 	// A chunk that runs out of memory: the std::bad_alloc reaches the caller once no chunk runs any more, whichever thread ran
-	// it. Chunks that had not started by then may be left out. Any other exception that leaves a chunk ends the process, as
-	// with every job.
+	// it. Chunks that had not started by then may be left out. No other exception may leave a chunk: on a worker it ends the
+	// process, and on the calling thread it would unwind the stack that the other chunks still use.
 	// The chunk body stays on the caller's stack and is only referenced (a void* context and a function pointer, see
 	// ParallelForErased), never copied into a job, so a lambda of any size works.
 	// Choosing `minimumItemsPerJob`: from time, not from an item count. A chunk of about 1 us of work is enough with the

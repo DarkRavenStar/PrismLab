@@ -919,7 +919,7 @@ namespace editor
 	// there every value edit recompiles it. Lowers m_IR again; the diagnostics repeat the recorded ones.
 	bool MaterialDocument::BakeValuesThatDoNotFit(core::Allocator allocator)
 	{
-		if (material::ParameterRowCount(m_Result.m_ParameterPlaces) <= material::MAX_PARAMETER_ROWS)
+		if (material::ParameterRowCount(m_PlacesScratch) <= material::MAX_PARAMETER_ROWS)
 		{
 			return true;
 		}
@@ -937,7 +937,7 @@ namespace editor
 		);
 
 		material::Optimize(m_IR, m_OptimizeSpare, allocator);
-		material::PlaceParameters(m_IR, m_Result.m_ParameterPlaces);
+		material::PlaceParameters(m_IR, m_PlacesScratch);
 
 		// folded values are written into the shader text, where an overflow is not a number any compiler reads
 		std::vector<material::Diagnostic> overflows;
@@ -952,9 +952,10 @@ namespace editor
 	void MaterialDocument::EmitShaderText(const material::IR& ir)
 	{
 		const material::HLSLOptions options;
-		material::EmitHLSL(ir, options, m_Result.m_ParameterPlaces, m_HlslScratch);
+		material::EmitHLSL(ir, options, m_PlacesScratch, m_HlslScratch);
 		// value edits change m_Parameters only: the renderer keeps its pipeline
 		const bool hasTextChanged = m_HlslScratch != m_Result.m_Hlsl;
+		m_Result.m_ParameterPlaces.swap(m_PlacesScratch);
 		m_Result.m_Parameters.clear();
 
 		for (const material::Vec4& p : ir.m_Parameters)
@@ -971,6 +972,20 @@ namespace editor
 			m_Result.m_Hlsl.swap(m_HlslScratch);
 			m_Result.m_Version = ++lastMaterialVersion;
 		}
+	}
+
+	// False when lowering stopped inside a node, or made something the interpreter must not run.
+	static bool HasCompleteInstructions(const std::vector<material::Diagnostic>& diagnostics)
+	{
+		return std::ranges::none_of
+		(
+			diagnostics,
+			[](const material::Diagnostic& diagnostic)
+			{
+				return diagnostic.m_Code == material::DiagnosticCode::INVALID_IR ||
+					diagnostic.m_Code == material::DiagnosticCode::OUT_OF_MEMORY;
+			}
+		);
 	}
 
 	void MaterialDocument::Update()
@@ -1038,14 +1053,18 @@ namespace editor
 		m_Result.m_IsEmptyGraph = graph::NodeCount(m_Tables.m_Graph) == 0;
 		m_Result.m_IsOk = isLowered;
 
+		// On the unoptimised IR: every node, even an unlinked one, still has its own instructions. A node with an error has
+		// none, nor has what depends on it, so they show no picture; the other nodes keep showing their present values.
+		if (HasCompleteInstructions(diagnostics))
+		{
+			BuildThumbnails(ir);
+		}
+
 		if (isLowered)
 		{
-			// on the unoptimised IR: every node, even an unlinked one, still has its own instructions
-			BuildThumbnails(ir);
-
 			material::Optimize(ir, m_OptimizeSpare, scratch.m_Allocator);
 			// the places are computed once: the text reads them, and the renderer packs the parameters with them
-			material::PlaceParameters(ir, m_Result.m_ParameterPlaces);
+			material::PlaceParameters(ir, m_PlacesScratch);
 
 			if (BakeValuesThatDoNotFit(scratch.m_Allocator))
 			{

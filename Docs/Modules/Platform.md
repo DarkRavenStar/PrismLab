@@ -27,6 +27,8 @@ Each entry below names the module, its state and who calls it.
 - **`ProcessArguments`** (used): the CLI (`Source/CLI/main.cpp`); the command line as UTF-8 on Windows.
 - **`FileRead`** (used):
   editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
+- **`FilePath`** (used):
+  editor documents and file lists; the path that `std::filesystem` calls take, so that they reach a file with a long path on Windows as `FileRead` and `FileWrite` do.
 - **`FileStamp`** (used):
   editor documents and the Outliner's scene file; a hash of what was last read or written, so that Save does not replace another program's change.
 - **`ThreadQos`** (used):
@@ -242,8 +244,8 @@ flowchart TD
   a late wake-up of one frame then does not push every following frame later.
 
 With the frame limiter on, the editor calls it at the end of every frame in this order:
-`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3054-L3080)).
-Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1320-L1324)).
+`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3298-L3327)).
+Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1384-L1389)).
 
 
 - **Windows**:
@@ -312,6 +314,7 @@ When the final rename is refused the temporary file stays; a caller that can mak
 On Windows a rename can be refused while another writer replaces the same target.
 On Windows the rename is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`; elsewhere it is `rename`.
 A symbolic link to a file is followed: the file it names is replaced and the link stays; the temporary file is written next to that file.
+Outside Windows a pipe or a device such as `/dev/null` is written to directly and stays what it is.
 A crash or a full disk during the save leaves the old file whole.
 If the write or flush fails, the temporary file is removed.
 If only the replace fails (the target is read-only, or another program holds it open without share-delete), the temporary file stays so the new content is not lost, and the call returns `PERMISSION_DENIED`.

@@ -79,8 +79,8 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The generator
 
-- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2686) runs per file and has no preprocessor and no AST.
-  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2287) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
+- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2707) runs per file and has no preprocessor and no AST.
+  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2302) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed; templates, base classes and nested tagged types are rejected with a file each in `Tools/Metagen/Tests/Malformed`.
 - [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L209) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L239) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
@@ -102,7 +102,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - [`Registry`](../../Source/Reflect/Registry.h#L172) is owned by the application and passed down; there is no global registry.
 - [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L188) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
 - [`FindType`](../../Source/Reflect/Registry.h#L191) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L339) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L595), a function with no ImGui call, so it is tested without a window.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L612), a function with no ImGui call, so it is tested without a window.
 - JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L45)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it

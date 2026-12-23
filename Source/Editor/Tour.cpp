@@ -176,6 +176,19 @@ namespace
 		return editor::NO_TOUR_INDEX;
 	}
 
+	// The tour node number an ADD_NODE step gives its node: the count of ADD_NODE steps before it, whichever branch the run is on.
+	u32 AddedNodeNumber(const editor::TourFile& file, u32 stepIndex)
+	{
+		u32 number = 0;
+
+		for (u32 i = 0; i < stepIndex; ++i)
+		{
+			number += file.m_Steps[i].m_Command == editor::TourCommand::ADD_NODE ? 1 : 0;
+		}
+
+		return number;
+	}
+
 	bool ApplyAddNodeStep(editor::TourRun& run, editor::IDocument& document, u32 stepIndex)
 	{
 		const editor::TourStep& step = run.m_File.m_Steps[stepIndex];
@@ -194,13 +207,7 @@ namespace
 			return Fail(run, "the document refused to add '%s'", step.m_NodeType.c_str());
 		}
 
-		// The tour node number is the count of ADD_NODE steps before this one, whichever branch the run is on.
-		u32 number = 0;
-
-		for (u32 i = 0; i < stepIndex; ++i)
-		{
-			number += run.m_File.m_Steps[i].m_Command == editor::TourCommand::ADD_NODE ? 1 : 0;
-		}
+		const u32 number = AddedNodeNumber(run.m_File, stepIndex);
 
 		if (run.m_NodeKeys.size() <= number)
 		{
@@ -281,6 +288,51 @@ namespace
 		return JumpToState(run, document, run.m_StateAfter[static_cast<u32>(target)], "the jump failed");
 	}
 
+	// The state an earlier step of the tour made from the current one, the latest first; NO_TOUR_INDEX when there is none. The
+	// document's own Redo follows the branch undone last, which is the user's after "Return to the tour".
+	u32 FindStateToRedo(const editor::TourRun& run, const editor::IDocument& document, u32 stepIndex)
+	{
+		const undo::UndoHistory* history = document.History();
+
+		if (history == nullptr)
+		{
+			return editor::NO_TOUR_INDEX;
+		}
+
+		for (u32 earlier = stepIndex; earlier-- > 0;)
+		{
+			const u32 state = run.m_StateAfter[earlier];
+			const u32 step = state != editor::NO_TOUR_INDEX ? undo::FindStepByID(*history, state) : undo::NO_STEP;
+			const bool isMadeFromHere = step != undo::NO_STEP && history->m_Steps[step].m_Parent == history->m_Current;
+
+			if (isMadeFromHere)
+			{
+				return state;
+			}
+		}
+
+		return editor::NO_TOUR_INDEX;
+	}
+
+	bool ApplyRedoStep(editor::TourRun& run, editor::IDocument& document, u32 stepIndex)
+	{
+		const u32 state = FindStateToRedo(run, document, stepIndex);
+
+		if (state != editor::NO_TOUR_INDEX)
+		{
+			return JumpToState(run, document, state, "the redo failed");
+		}
+
+		const bool isRedone = document.Redo();
+
+		if (isRedone)
+		{
+			return true;
+		}
+
+		return Fail(run, "%s", "nothing to redo");
+	}
+
 	// Runs one step's command. False (with run.m_Error) when an argument does not resolve; nothing is changed then.
 	bool ApplyTourCommand(editor::TourRun& run, editor::IDocument& document, u32 stepIndex)
 	{
@@ -334,17 +386,7 @@ namespace
 
 				return Fail(run, "%s", "nothing to undo");
 			}
-			case editor::TourCommand::REDO:
-			{
-				const bool isRedone = document.Redo();
-
-				if (isRedone)
-				{
-					return true;
-				}
-
-				return Fail(run, "%s", "nothing to redo");
-			}
+			case editor::TourCommand::REDO: return ApplyRedoStep(run, document, stepIndex);
 			case editor::TourCommand::JUMP_TO_STEP: return ApplyJumpStep(run, document, stepIndex);
 			// played by the virtual pointer while the step is shown (TourPointer.cpp)
 			case editor::TourCommand::MOVE_POINTER:
@@ -966,6 +1008,43 @@ namespace editor
 		const std::vector<editor::TourStep>& steps = run.m_File.m_Steps;
 
 		return run.m_ShownStep < steps.size() ? &steps[run.m_ShownStep] : nullptr;
+	}
+
+	i32 HighlightedTourNode(const std::string& highlight)
+	{
+		constexpr std::string_view NODE_PREFIX = "node:";
+
+		if (!highlight.starts_with(NODE_PREFIX))
+		{
+			return -1;
+		}
+
+		return static_cast<i32>(std::strtol(highlight.c_str() + NODE_PREFIX.size(), nullptr, 10));
+	}
+
+	void FindShownStepNodes(const editor::TourRun& run, const editor::IDocument& document, std::vector<u32>& nodes)
+	{
+		nodes.clear();
+		const editor::TourStep* const step = ShownTourStep(run);
+
+		if (step == nullptr)
+		{
+			return;
+		}
+
+		const bool addsNode = step->m_Command == TourCommand::ADD_NODE;
+		const i32 ownNode = addsNode ? static_cast<i32>(AddedNodeNumber(run.m_File, run.m_ShownStep)) : step->m_Node;
+		const i32 tourNodes[] = { ownNode, step->m_ToNode, HighlightedTourNode(step->m_Highlight) };
+
+		for (const i32 tourNode : tourNodes)
+		{
+			const u32 node = TourNodeViewIndex(run, document, tourNode);
+
+			if (node != editor::NO_TOUR_INDEX)
+			{
+				nodes.push_back(node);
+			}
+		}
 	}
 
 	const TourPanelTarget* FindTourPanelTarget(std::string_view name)

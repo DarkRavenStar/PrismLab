@@ -36,6 +36,7 @@ namespace platform
 	//   PERMISSION_DENIED the temporary file or the replace was refused (read-only target, another program holds it open
 	//                     without share-delete, e.g. an editor or a virus scanner);
 	//   IO_ERROR          write, flush or close failed (disk full), or symbolic links that loop or are more than 40 deep.
+	// A pipe or a device (/dev/null, NUL) is written to directly and stays what it is.
 	// For content:// paths, the registered handler performs the write; atomicity depends on the handler.
 	// For filesystem paths, failure before replacement leaves the target untouched; temporary-file cleanup is best effort.
 	// If replacement fails, the target is untouched; `failedReplace` says whether to keep the temporary file or try to remove it.

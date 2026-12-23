@@ -44,6 +44,7 @@ namespace editor
 		render::ModelViewer m_Viewer;
 		core::Allocator m_Allocator{};
 		u64 m_GraphVersion = 0; // MaterialResult::m_Version last submitted to the viewer
+		u32 m_GraphDocumentSerial = 0; // ModelViewerPanel::m_MaterialDocumentSerial of that material
 		// MaterialResult::m_Parameters last sent, to find value edits
 		std::vector<f32> m_GraphParameters;
 		SDL_Texture* m_Texture = nullptr;

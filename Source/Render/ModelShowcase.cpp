@@ -63,6 +63,31 @@ namespace
 		return copy;
 	}
 
+	void ReverseTriangles(std::vector<u32>& indices)
+	{
+		for (size_t first = 0; first + 2 < indices.size(); first += 3)
+		{
+			std::swap(indices[first + 1], indices[first + 2]);
+		}
+	}
+
+	// `primitive` for the nodes that mirror it: the renderer culls the back faces of one winding, so its triangles turn around,
+	// and the bitangents, which the mirroring turns once more, change their side.
+	render::ModelPrimitive Mirrored(const render::ModelPrimitive& primitive)
+	{
+		render::ModelPrimitive mirrored = primitive;
+		ReverseTriangles(mirrored.m_Mesh.m_Indices);
+		ReverseTriangles(mirrored.m_LodIndices);
+
+		for (size_t sign = render::MODEL_TANGENT_FLOATS - 1; sign < mirrored.m_Tangents.size();
+			 sign += render::MODEL_TANGENT_FLOATS)
+		{
+			mirrored.m_Tangents[sign] = -mirrored.m_Tangents[sign];
+		}
+
+		return mirrored;
+	}
+
 	// Levels the showcase builds for a primitive that came without any: the GPU culler picks per instance by screen-space error.
 	constexpr u32 SHOWCASE_LOD_COUNT = render::MAX_GPU_LOD_COUNT - 1;
 	// each level keeps about this share of the indices of the one before; the error limit is MeshOptimizeOptions' default
@@ -87,6 +112,7 @@ namespace
 			options.m_LodCount = SHOWCASE_LOD_COUNT;
 			options.m_LodIndexRatio = SHOWCASE_LOD_INDEX_RATIO;
 			built.m_Mesh = primitive.m_Mesh;
+			built.m_Tangents = primitive.m_Tangents; // their signs keep the two sides of a mirror seam apart
 			render::OptimizePrimitive(built, options);
 			source = &built;
 		}
@@ -122,10 +148,107 @@ namespace
 		return levels;
 	}
 
+	bool HasAlphaMode(const render::ModelMaterial& material)
+	{
+		return material.m_AlphaMode != render::AlphaMode::OPAQUE_SURFACE;
+	}
+
+	bool IsDoubleSided(const render::ModelMaterial& material)
+	{
+		return material.m_IsDoubleSided;
+	}
+
+	bool IsTransmissive(const render::ModelMaterial& material)
+	{
+		return material.m_TransmissionFactor > 0.0f;
+	}
+
+	// True when a clear coat, a sheen or a reflectance other than the usual one is set.
+	bool HasExtraLayer(const render::ModelMaterial& material)
+	{
+		const f32 sheen = material.m_SheenColor[0] + material.m_SheenColor[1] + material.m_SheenColor[2];
+		const f32 specularColor = material.m_SpecularColor[0] * material.m_SpecularColor[1] * material.m_SpecularColor[2];
+		const bool hasOwnReflectance =
+			material.m_Ior != render::DEFAULT_IOR || material.m_SpecularFactor != 1.0f || specularColor != 1.0f;
+
+		return material.m_ClearcoatFactor > 0.0f || sheen > 0.0f || hasOwnReflectance;
+	}
+
+	// True when the texture is placed by the second UV set or by a transform; a slot without an image has no placement.
+	bool IsPlaced(const render::ModelTextureSlot& slot)
+	{
+		const bool isMoved = slot.m_Offset[0] != 0.0f || slot.m_Offset[1] != 0.0f || slot.m_Rotation != 0.0f;
+		const bool isScaled = slot.m_Scale[0] != 1.0f || slot.m_Scale[1] != 1.0f;
+
+		return slot.m_Image != render::NO_MODEL_INDEX && (slot.m_TexCoord != 0 || isMoved || isScaled);
+	}
+
+	// True when one of the five textures the showcase reads is placed.
+	bool HasPlacedTexture(const render::ModelMaterial& material)
+	{
+		const bool isColorPlaced = IsPlaced(material.m_BaseColorTexture) || IsPlaced(material.m_EmissiveTexture);
+		const bool isSurfacePlaced = IsPlaced(material.m_MetallicRoughnessTexture) || IsPlaced(material.m_NormalTexture);
+		const bool isOcclusionPlaced = IsPlaced(material.m_OcclusionTexture);
+
+		return isColorPlaced || isSurfacePlaced || isOcclusionPlaced;
+	}
+
+	// True when the transform stretches the model more one way than another: its rows are not equally long, or not at right
+	// angles to each other.
+	bool IsStretched(const render::ModelInstance& instance)
+	{
+		constexpr f32 TOLERANCE = 1e-3f; // of the longest row squared: rounding of a product of node transforms
+		constexpr u32 AXIS_COUNT = 3;
+		constexpr u32 ROW_STRIDE = 4;
+		const f32* values = instance.m_WorldFromLocal.m_Values;
+		f32 products[AXIS_COUNT][AXIS_COUNT] = {};
+		f32 largest = 0.0f;
+
+		for (u32 i = 0; i < AXIS_COUNT * AXIS_COUNT * AXIS_COUNT; ++i)
+		{
+			const u32 row = i / (AXIS_COUNT * AXIS_COUNT);
+			const u32 other = i / AXIS_COUNT % AXIS_COUNT;
+			const u32 axis = i % AXIS_COUNT;
+			products[row][other] += values[row * ROW_STRIDE + axis] * values[other * ROW_STRIDE + axis];
+		}
+
+		for (u32 axis = 0; axis < AXIS_COUNT; ++axis)
+		{
+			largest = std::fmax(largest, products[axis][axis]);
+		}
+
+		bool isStretched = false;
+
+		for (u32 i = 0; i < AXIS_COUNT * AXIS_COUNT; ++i)
+		{
+			const f32 expected = i / AXIS_COUNT == i % AXIS_COUNT ? largest : 0.0f;
+			isStretched |= std::fabs(products[i / AXIS_COUNT][i % AXIS_COUNT] - expected) > TOLERANCE * largest;
+		}
+
+		return isStretched;
+	}
+
+	// What a showcase material drops, and the test for a material that has it.
+	struct ShowcaseLoss
+	{
+		const char* m_Text = "";
+		bool (*m_IsIn)(const render::ModelMaterial&) = nullptr;
+	};
+
+	constexpr ShowcaseLoss SHOWCASE_LOSSES[] =
+	{
+		{ .m_Text = "alpha MASK and BLEND are drawn solid", .m_IsIn = HasAlphaMode },
+		{ .m_Text = "double-sided surfaces are drawn from the front only", .m_IsIn = IsDoubleSided },
+		{ .m_Text = "transmission is drawn opaque", .m_IsIn = IsTransmissive },
+		{ .m_Text = "clear coat, sheen, specular and index of refraction are left out", .m_IsIn = HasExtraLayer },
+		{ .m_Text = "texture transforms and the second UV set are ignored", .m_IsIn = HasPlacedTexture },
+	};
+
 	// Per model: a mesh per primitive, a material per (model material, tint variant) plus one default per variant.
 	struct ModelHandles
 	{
 		std::vector<render::MeshHandle> m_Meshes;
+		std::vector<render::MeshHandle> m_MirroredMeshes; // null for a primitive that no node mirrors
 		// [(material index) * variants + variant]; the last block is the default
 		std::vector<render::MaterialHandle> m_Materials;
 		core::Affine m_NormalizingTransform;
@@ -244,14 +367,21 @@ namespace
 		return imageBase;
 	}
 
-	// Adds a mesh per primitive of `model` to the table and keeps the handles; false when the table is full.
+	render::MeshHandle AddShowcaseMesh(render::MeshTable& meshes, const render::ModelPrimitive& primitive)
+	{
+		const render::ModelPrimitive tangented = WithVertexTangents(primitive);
+		render::ModelPrimitive builtLevels;
+
+		return AddMesh(meshes, tangented.m_Mesh, LevelsOf(tangented, builtLevels));
+	}
+
+	// Adds a mesh per primitive of `model` to the table, and one more for each that a node mirrors, and keeps the handles; false
+	// when the table is full.
 	bool AddModelMeshes(render::MeshTable& meshes, const render::ModelAsset& model, ModelHandles& modelHandles)
 	{
 		for (const render::ModelPrimitive& primitive : model.m_Primitives)
 		{
-			const render::ModelPrimitive tangented = WithVertexTangents(primitive);
-			render::ModelPrimitive builtLevels;
-			const render::MeshHandle mesh = AddMesh(meshes, tangented.m_Mesh, LevelsOf(tangented, builtLevels));
+			const render::MeshHandle mesh = AddShowcaseMesh(meshes, primitive);
 
 			if (core::IsNullHandle(mesh))
 			{
@@ -259,6 +389,26 @@ namespace
 			}
 
 			modelHandles.m_Meshes.push_back(mesh);
+		}
+
+		modelHandles.m_MirroredMeshes.resize(model.m_Primitives.size());
+
+		for (const render::ModelInstance& instance : model.m_Instances)
+		{
+			render::MeshHandle& mesh = modelHandles.m_MirroredMeshes[instance.m_Primitive];
+			const bool isMissing = core::IsNullHandle(mesh);
+
+			if (!instance.m_IsMirrored || !isMissing)
+			{
+				continue;
+			}
+
+			mesh = AddShowcaseMesh(meshes, Mirrored(model.m_Primitives[instance.m_Primitive]));
+
+			if (core::IsNullHandle(mesh))
+			{
+				return false;
+			}
 		}
 
 		return true;
@@ -302,12 +452,15 @@ namespace
 			// below the placement: what AnimateStressScene composes a moved placement with (node scale included)
 			scene.m_RowFromPlacement.push_back(core::Compose(modelHandles.m_NormalizingTransform, instance.m_WorldFromLocal));
 
+			const std::vector<render::MeshHandle>& meshes =
+				instance.m_IsMirrored ? modelHandles.m_MirroredMeshes : modelHandles.m_Meshes;
+
 			AddInstance
 			(
 				scene.m_Instances,
 				scene.m_Meshes,
 				{
-					.m_Mesh = modelHandles.m_Meshes[instance.m_Primitive],
+					.m_Mesh = meshes[instance.m_Primitive],
 					.m_Material = modelHandles.m_Materials[block * variants + variant],
 					.m_WorldFromLocal = composed[nodeIndex++],
 				}
@@ -318,6 +471,41 @@ namespace
 
 namespace render
 {
+	std::vector<std::string> FindShowcaseLosses(const ModelAsset& model)
+	{
+		std::vector<std::string> losses;
+
+		for (const ShowcaseLoss& loss : SHOWCASE_LOSSES)
+		{
+			const auto found = std::ranges::find_if(model.m_Materials, loss.m_IsIn);
+			const bool isFound = found != model.m_Materials.end();
+
+			if (!isFound)
+			{
+				continue;
+			}
+
+			const auto count = std::ranges::count_if(model.m_Materials, loss.m_IsIn);
+			losses.push_back
+			(
+				std::string(loss.m_Text) + " (materials: " + std::to_string(count) + ", first \"" + found->m_Name + "\")"
+			);
+		}
+
+		const auto stretchedCount = std::ranges::count_if(model.m_Instances, IsStretched);
+
+		if (stretchedCount > 0)
+		{
+			losses.push_back
+			(
+				"parts scaled more one way than another are lit as if they were not (parts: " + std::to_string(stretchedCount) +
+				")"
+			);
+		}
+
+		return losses;
+	}
+
 	bool CreateModelShowcase(
 		render::StressScene& scene,
 		const std::vector<const render::ModelAsset*>& models,

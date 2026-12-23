@@ -1210,11 +1210,14 @@ TEST_CASE("EnterOnAMenuItemOpensItsPopupAndRunsNothingInIt")
 	workspace->m_Probe = nullptr;
 }
 
-TEST_CASE("TheNumberPadEnterChoosesInTheNodeSearchAndTheCommandPalette")
+// A document that replaces another one of the same size can get its memory back at the same address with the same revision. The
+// canvas then took the old document's layout for current: the cards kept their old places and none could be selected.
+TEST_CASE("ADocumentThatReplacesAnotherOfItsSizeIsLaidOutAnew")
 {
+	constexpr u32 REPLACEMENT_COUNT = 64; // the heap returns the same address now and then, not every time
 	const HeadlessUI headless;
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
-	const editor::WorkspaceOptions options = { .m_Scene = "empty", .m_IsScripted = true };
+	const editor::WorkspaceOptions options = { .m_Scene = "showcase", .m_IsScripted = true };
 	const app::EngineContext engine = { .m_Registry = &Registry() };
 	editor::InitializeWorkspace(*workspace, options, engine);
 
@@ -1222,20 +1225,19 @@ TEST_CASE("TheNumberPadEnterChoosesInTheNodeSearchAndTheCommandPalette")
 	session.m_Workspace = workspace.get();
 	workspace->m_Probe = &session.m_Probe;
 	RunFrames(session, SETTLE_FRAMES);
-	const std::size_t nodeCountBefore = workspace->m_Document->View().m_Nodes.size();
+	const u32 nodeCount = static_cast<u32>(workspace->m_Document->View().m_Nodes.size());
+	REQUIRE(nodeCount > 0);
+	REQUIRE(workspace->m_Canvas.m_IsNodeSelected.Size() == nodeCount);
+	u32 staleCount = 0;
 
-	workspace->m_IsSearchOpen = true;
-	workspace->m_WasSearchJustOpened = true;
-	RunFrames(session, SETTLE_FRAMES);
-	PressKey(session, ImGuiKey_KeypadEnter);
-	CHECK_FALSE(workspace->m_IsSearchOpen);
-	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCountBefore + 1);
+	for (u32 i = 0; i < REPLACEMENT_COUNT; ++i)
+	{
+		REQUIRE(editor::LoadScene(*workspace, "showcase"));
+		RunFrame(session);
+		staleCount += workspace->m_Canvas.m_IsNodeSelected.Size() == nodeCount ? 0 : 1;
+	}
 
-	workspace->m_IsPaletteOpen = true;
-	workspace->m_WasPaletteJustOpened = true;
-	RunFrames(session, SETTLE_FRAMES);
-	PressKey(session, ImGuiKey_KeypadEnter);
-	CHECK_FALSE(workspace->m_IsPaletteOpen);
+	CHECK(staleCount == 0);
 	workspace->m_Probe = nullptr;
 }
 

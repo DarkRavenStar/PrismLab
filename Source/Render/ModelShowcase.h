@@ -30,6 +30,11 @@ namespace render
 		std::vector<ShowcaseImage> m_Images;
 	};
 
+	// One line for each thing the showcase does not draw of the materials of `model`: alpha modes, back faces, transmission,
+	// the extra layers, the placement of textures and uneven scales. It draws base colour, metallic, roughness, normal,
+	// occlusion and emission, solid and single-sided.
+	std::vector<std::string> FindShowcaseLosses(const ModelAsset& model);
+
 	// Fills `scene` (meshes, materials, instances, camera) with copies of `models`: copy k uses model k % models.size(), the
 	// position and yaw of the k-th stress instance, and tint variant (stress material index % desc.m_MaterialVariantCount) of its
 	// model's materials. Each model is scaled to about one unit and centred first. Returns false when `models` is empty or a pool

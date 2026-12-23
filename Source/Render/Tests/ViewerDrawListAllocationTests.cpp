@@ -331,7 +331,7 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1, 2, 5, 0, 4, 3 }));
 
-	// A graph material has one pipeline for every surface: the distance alone orders the draws.
+	// A graph material replaces the look of the surfaces, but a double-sided one keeps its own pipeline: the same order.
 	render::BuildViewerDrawListsSystem
 	(
 		lists,
@@ -345,7 +345,7 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 		}
 	);
 
-	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 4, 1, 2, 5, 0, 3 }));
+	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1, 2, 5, 0, 4, 3 }));
 }
 
 TEST_CASE("ViewerDrawListsCullCameraSpheresWithoutAffectingShadowVisibility")
@@ -729,6 +729,13 @@ TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
 	// The shadow pass culls nothing: one batch of the opaque mesh, mirrored or not. The double-sided material is opaque too.
 	REQUIRE(lists.m_ShadowBatches.size() == 1);
 	CHECK(lists.m_ShadowBatches[0].m_InstanceCount == draws.size());
+
+	// A graph material replaces the look of a surface, not its shape: a part with two sides keeps both.
+	BuildBatches(lists, draws, materials, true, {});
+	REQUIRE(lists.m_OpaqueBatches.size() == 3);
+	CHECK(lists.m_OpaqueBatches[0].m_Variant == render::ViewerPipelineVariant::SINGLE_SIDED);
+	CHECK(lists.m_OpaqueBatches[1].m_Variant == render::ViewerPipelineVariant::MIRRORED);
+	CHECK(lists.m_OpaqueBatches[2].m_Variant == render::ViewerPipelineVariant::DOUBLE_SIDED);
 }
 
 TEST_CASE("ViewerOpaqueBatchesSplitMaskedMaterialsFromOpaqueOnes")

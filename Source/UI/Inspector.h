@@ -109,9 +109,21 @@ namespace ui
 	// one it drew last once more.
 	bool HasUnappliedText();
 
+	// True while a slider or a number is held for the arrow keys (Space on it, until Space or Enter lets it go). As with the
+	// mouse button of a drag, its changes are one undo step until then.
+	bool IsValueHeldByKeyboard();
+
+	// True in the frame a control is taken. It changes nothing yet: a change of this frame is a text typed into another field,
+	// which is applied when that field loses the keyboard.
+	bool IsControlJustTaken();
+
 	// True when the mouse just ended the second click of a double click. A question that takes the place of the button that
 	// asks it, or of the question before it, does not count that click as its answer.
 	bool IsDoubleClickEnding();
+
+	// Draws the name of a field and moves on to `columnX`, where its control starts (as ImGui::SameLine counts it). A name that
+	// does not fit before the column ends in "..." and shows whole as a tooltip.
+	void DrawFieldName(const char* name, f32 columnX);
 
 	// Draws the rows for `object` (ImGui, inside a window). Appends one FieldEdit per widget the user changed this frame to
 	// `edits`; `object` itself is not modified. Returns true when something was appended. `rootTypeId` fills FieldEdit::m_TypeId.

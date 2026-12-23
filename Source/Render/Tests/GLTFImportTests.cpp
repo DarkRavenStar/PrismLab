@@ -1582,6 +1582,149 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	}
 }
 
+TEST_CASE("AFileWithMoreLightsThanTheShadersTakeSaysSo")
+{
+	for (const u32 lightCount : { render::MAX_SHADER_LIGHTS, render::MAX_SHADER_LIGHTS + 1 })
+	{
+		CAPTURE(lightCount);
+		std::string roots = "\"scenes\": [ { \"nodes\": [ 0";
+		std::string nodes = "\"scale\": [ 2, 2, 2 ] }";
+
+		for (u32 i = 0; i < lightCount; ++i)
+		{
+			roots += ", " + std::to_string(2 + i); // the triangle file has two nodes
+			nodes += ", { \"extensions\": { \"KHR_lights_punctual\": { \"light\": 0 } } }";
+		}
+
+		roots += " ] } ], \"extensionsUsed\": [ \"KHR_lights_punctual\" ],"
+				 "\"extensions\": { \"KHR_lights_punctual\": { \"lights\": [ { \"type\": \"point\" } ] } },";
+		std::string text = TRIANGLE_GLTF;
+		ReplaceOnce(text, "\"scenes\": [ { \"nodes\": [ 0 ] } ],", roots.c_str());
+		ReplaceOnce(text, "\"scale\": [ 2, 2, 2 ] }", nodes.c_str());
+		render::ModelAsset model;
+		render::GLTFReport report;
+		REQUIRE(ImportGLTFText(text.c_str(), model, report));
+		CHECK(model.m_Lights.size() == lightCount);
+		CHECK(HasWarningContaining(report, "lights") == (lightCount > render::MAX_SHADER_LIGHTS));
+	}
+}
+
+TEST_CASE("DispersionAndMaterialVariantsAreNamedAsNotImported")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce
+	(
+		text,
+		"\"scenes\": [",
+		"\"extensionsUsed\": [ \"KHR_materials_dispersion\", \"KHR_materials_variants\" ],"
+		"\"extensions\": { \"KHR_materials_variants\": { \"variants\": [ { \"name\": \"red\" } ] } },"
+		"\"scenes\": ["
+	);
+
+	ReplaceOnce
+	(
+		text,
+		"\"materials\": [ {",
+		"\"materials\": [ { \"extensions\": { \"KHR_materials_dispersion\": { \"dispersion\": 0.1 } },"
+	);
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(HasWarningContaining(report, "KHR_materials_dispersion"));
+	CHECK(HasWarningContaining(report, "KHR_materials_variants"));
+}
+
+// An extension a file only uses is no error, but the person must learn that something of it is missing.
+TEST_CASE("AnUnknownExtensionAndASecondMaterialModelAreNamedAsNotImported")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce
+	(
+		text,
+		"\"scenes\": [",
+		"\"extensionsUsed\": [ \"KHR_node_visibility\", \"KHR_texture_transform\", \"KHR_materials_pbrSpecularGlossiness\" ],"
+		"\"scenes\": ["
+	);
+
+	ReplaceOnce
+	(
+		text,
+		"\"materials\": [ {",
+		"\"materials\": [ { \"extensions\": { \"KHR_materials_pbrSpecularGlossiness\": { \"glossinessFactor\": 0.5 } },"
+	);
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(HasWarningContaining(report, "KHR_node_visibility"));
+	CHECK(HasWarningContaining(report, "KHR_materials_pbrSpecularGlossiness"));
+	CHECK(!HasWarningContaining(report, "KHR_texture_transform")); // imported
+	CHECK(report.m_Warnings.size() == 2);
+}
+
+// Without a metallic-roughness block the specification's defaults hold, so nothing is missing; with the older
+// specular-glossiness model in its place the look of the file is lost, and the warning names that model.
+TEST_CASE("AMaterialWithoutAMetallicRoughnessBlockIsNamedOnlyWhenItUsesAnotherModel")
+{
+	for (const bool hasOtherModel : { false, true })
+	{
+		std::string text = TRIANGLE_GLTF;
+		ReplaceOnce(text, "\"pbrMetallicRoughness\"", "\"extras\"");
+
+		if (hasOtherModel)
+		{
+			ReplaceOnce
+			(
+				text,
+				"\"materials\": [ {",
+				"\"materials\": [ { \"extensions\": { \"KHR_materials_pbrSpecularGlossiness\": { \"glossinessFactor\": 0.5 } },"
+			);
+		}
+
+		render::ModelAsset model;
+		render::GLTFReport report;
+		REQUIRE(ImportGLTFText(text.c_str(), model, report));
+		REQUIRE(!model.m_Materials.empty());
+		CHECK(model.m_Materials.front().m_Metallic == 1.0f);
+		CAPTURE(hasOtherModel);
+		CHECK(HasWarningContaining(report, "KHR_materials_pbrSpecularGlossiness") == hasOtherModel);
+		CHECK(report.m_Warnings.size() == (hasOtherModel ? 1 : 0));
+	}
+}
+
+// A texture with a WebP version beside its PNG is shown with the PNG: no picture is missing, so there is nothing to report.
+TEST_CASE("AWebPImageBesideAPNGIsNoWarningAndAloneIsOne")
+{
+	const std::string png = std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }";
+	const std::string images = png + ", { \"uri\": \"data:image/webp;base64,UklGRg==\" }";
+
+	for (const bool hasPNG : { true, false })
+	{
+		std::string text = TriangleWithImage(images.c_str());
+		const std::string texture = std::string("\"textures\": [ { ") + (hasPNG ? "\"source\": 0, " : "") +
+			"\"extensions\": { \"EXT_texture_webp\": { \"source\": 1 } } } ]";
+
+		ReplaceOnce(text, "\"textures\": [ { \"source\": 0 } ]", texture.c_str());
+		render::ModelAsset model;
+		render::GLTFReport report;
+		REQUIRE(ImportGLTFText(text.c_str(), model, report));
+		CHECK(HasWarningContaining(report, "could not be decoded") == !hasPNG);
+	}
+}
+
+TEST_CASE("AGLTF1FileIsRefusedAsAnOldVersion")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce(text, "\"version\": \"2.0\"", "\"version\": \"1.0\"");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	CHECK(!ImportGLTFText(text.c_str(), model, report));
+	CHECK(report.m_Error.find("glTF 1.0") != std::string::npos);
+	CHECK(!ImportGLTFText("{", model, report));
+	CHECK(report.m_Error == "not a valid glTF file");
+}
+
 // A buffer view without data must not be read through a null pointer.
 TEST_CASE("ImageInABufferWithoutDataIsAWarningNotACrash")
 {
@@ -1907,6 +2050,68 @@ TEST_CASE("ShowcaseVariantZeroKeepsTheModelColoursAndTheFileTangentsReachTheMesh
 	REQUIRE(render::CreateModelShowcase(scene, { &bare }, desc, 1.0f));
 	REQUIRE(!scene.m_Meshes.m_Vertices.empty());
 	CHECK(scene.m_Meshes.m_Vertices[0].m_Tangent[3] == 0.0f);
+	render::DestroyStressScene(scene);
+}
+
+TEST_CASE("ShowcaseNamesWhatItsMaterialsLose")
+{
+	render::ModelAsset model = render::MakeMaterialGridModel(2, 2);
+	REQUIRE(model.m_Materials.size() >= 4);
+	CHECK(render::FindShowcaseLosses(model).empty());
+
+	model.m_Materials[0].m_AlphaMode = render::AlphaMode::MASK;
+	model.m_Materials[1].m_IsDoubleSided = true;
+	model.m_Materials[2].m_Name = "Lenses";
+	model.m_Materials[2].m_TransmissionFactor = 1.0f;
+	model.m_Materials[3].m_ClearcoatFactor = 1.0f;
+	const std::vector<std::string> losses = render::FindShowcaseLosses(model);
+	REQUIRE(losses.size() == 4);
+	CHECK(losses[2].find("Lenses") != std::string::npos);
+
+	render::ModelAsset placed = render::MakeMaterialGridModel(2, 2);
+	placed.m_Materials[0].m_NormalTexture.m_Scale[0] = 3.0f; // without an image it places nothing
+	REQUIRE(!placed.m_Instances.empty());
+	placed.m_Instances[0].m_WorldFromLocal = core::MakeAffine
+	(
+		{
+			.x = 1.0f,
+			.y = 0.0f,
+			.z = 0.0f,
+		},
+		0.5f,
+		2.0f
+	);
+
+	CHECK(render::FindShowcaseLosses(placed).empty());
+	placed.m_Materials[0].m_NormalTexture.m_Image = 0;
+	CHECK(render::FindShowcaseLosses(placed).size() == 1);
+	placed.m_Instances[0].m_WorldFromLocal.m_Values[5] *= 0.2f;
+	CHECK(render::FindShowcaseLosses(placed).size() == 2);
+}
+
+// The renderer of the showcase culls the back faces of one winding: a mirrored node needs a mesh of the other winding.
+TEST_CASE("ShowcaseTurnsTheTrianglesOfMirroredNodesAround")
+{
+	render::ModelAsset model = render::MakeMaterialGridModel(2, 1);
+	REQUIRE(model.m_Instances.size() == 2);
+	model.m_Instances[1].m_IsMirrored = true;
+	model.m_Instances[1].m_WorldFromLocal.m_Values[0] *= -1.0f;
+	render::ModelPrimitive& primitive = model.m_Primitives[model.m_Instances[1].m_Primitive];
+	primitive.m_Tangents.assign(primitive.m_Mesh.m_Vertices.size() * render::MODEL_TANGENT_FLOATS, 1.0f);
+
+	render::StressScene scene;
+	REQUIRE(render::CreateModelShowcase(scene, { &model }, { .m_InstanceCount = 1, .m_MaterialVariantCount = 1 }, 1.0f));
+	REQUIRE(render::InstanceRowCount(scene.m_Instances) == 2);
+	const render::MeshRecord& plain = scene.m_Meshes.m_Pool.m_Items[scene.m_Instances.m_Mesh[0]];
+	const render::MeshRecord& mirrored = scene.m_Meshes.m_Pool.m_Items[scene.m_Instances.m_Mesh[1]];
+	REQUIRE(plain.m_IndexCount == mirrored.m_IndexCount);
+	const u32* plainIndices = &scene.m_Meshes.m_Indices[plain.m_FirstIndex];
+	const u32* mirroredIndices = &scene.m_Meshes.m_Indices[mirrored.m_FirstIndex];
+	CHECK(mirroredIndices[0] == plainIndices[0]);
+	CHECK(mirroredIndices[1] == plainIndices[2]);
+	CHECK(mirroredIndices[2] == plainIndices[1]);
+	CHECK(scene.m_Meshes.m_Vertices[plain.m_BaseVertex].m_Tangent[3] == 127);
+	CHECK(scene.m_Meshes.m_Vertices[mirrored.m_BaseVertex].m_Tangent[3] == -127);
 	render::DestroyStressScene(scene);
 }
 
@@ -2469,4 +2674,58 @@ TEST_CASE("IgnoredVertexColoursAreReported")
 	render::GLTFReport report;
 	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	CHECK(HasWarningContaining(report, "vertex colours"));
+}
+
+// Exporters write the names of all shape keys, also when they leave some or all of the keys out.
+TEST_CASE("NamesOfMorphTargetsThatAreMissingDoNotRefuseTheFile")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce(text, "\"meshes\": [ {", "\"meshes\": [ { \"extras\": { \"targetNames\": [ \"smile\", \"frown\" ] },");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	CHECK(ImportGLTFText(text.c_str(), model, report));
+	CHECK(report.m_Error.empty());
+	CHECK(model.m_Primitives.size() == 1);
+}
+
+TEST_CASE("ScenesThatAreNotShownAreReported")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce
+	(
+		text,
+		"\"scenes\": [ { \"nodes\": [ 0 ] } ]",
+		"\"scenes\": [ { \"nodes\": [ 0 ] }, { \"name\": \"other\", \"nodes\": [ 2 ] } ]"
+	);
+
+	ReplaceOnce(text, "\"scale\": [ 2, 2, 2 ] }", "\"scale\": [ 2, 2, 2 ] }, { \"name\": \"root of the other scene\" }");
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(HasWarningContaining(report, "scene"));
+}
+
+TEST_CASE("ASceneWithoutMeshesInAFileThatHasMeshesIsNamedAsTheReason")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce(text, "\"scene\": 0", "\"scene\": 1");
+	ReplaceOnce(text, "\"scenes\": [ { \"nodes\": [ 0 ] } ]", "\"scenes\": [ { \"nodes\": [ 0 ] }, { \"nodes\": [ 2 ] } ]");
+	ReplaceOnce(text, "\"scale\": [ 2, 2, 2 ] }", "\"scale\": [ 2, 2, 2 ] }, { \"name\": \"empty\" }");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	CHECK_FALSE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(report.m_Error.find("scene") != std::string::npos);
+}
+
+// One scene that leaves the nodes with the meshes out: the file has a mesh, it is only not shown.
+TEST_CASE("AMeshOutsideTheOnlySceneIsNamedAsTheReason")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce(text, "\"scenes\": [ { \"nodes\": [ 0 ] } ]", "\"scenes\": [ { \"nodes\": [ 2 ] } ]");
+	ReplaceOnce(text, "\"scale\": [ 2, 2, 2 ] }", "\"scale\": [ 2, 2, 2 ] }, { \"name\": \"empty\" }");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	CHECK_FALSE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(report.m_Error.find("scene") != std::string::npos);
 }

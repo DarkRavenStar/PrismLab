@@ -74,14 +74,11 @@ namespace
 		return a.m_Position < b.m_Position;
 	}
 
-	render::ViewerPipelineVariant ChooseVariant(
-		const render::ViewerDraw& draw,
-		const render::ViewerMaterial& material,
-		bool usesGraphMaterial
-	)
+	render::ViewerPipelineVariant ChooseVariant(const render::ViewerDraw& draw, const render::ViewerMaterial& material)
 	{
-		// A graph material is single sided. A double-sided draw culls nothing, so its winding does not matter.
-		if (!usesGraphMaterial && material.m_IsDoubleSided)
+		// A double-sided draw culls nothing, so its winding does not matter. A graph material replaces the look of the surface;
+		// whether it has two sides stays the model's answer.
+		if (material.m_IsDoubleSided)
 		{
 			return render::ViewerPipelineVariant::DOUBLE_SIDED;
 		}
@@ -120,7 +117,7 @@ namespace
 
 		return
 		{
-			.m_KeyFlags = static_cast<u32>(ChooseVariant(draw, material, usesGraphMaterial)) |
+			.m_KeyFlags = static_cast<u32>(ChooseVariant(draw, material)) |
 				(IsMaskedOpaqueDraw(material, usesGraphMaterial, isOpaquePass) ? CAMERA_KEY_MASKED : 0u),
 			.m_Material = usesGraphMaterial ? 0u : draw.m_Material,
 			.m_FirstIndex = range.m_FirstIndex,
@@ -544,10 +541,10 @@ namespace render
 			const bool isTransmissive = !usesGraphMaterial && material.m_IsTransmissive;
 			const bool isBlended = !usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
 			// Single-sided opaque draws before double-sided ones, each group front to back: the two kinds of material have their
-			// own pipeline, so the opaque pass changes it once at most. A graph material draws every surface with one pipeline.
+			// own pipeline, so the opaque pass changes it once at most.
 			// The groups are split here, while the material is at hand, and sorted apart: the same order as sorting all of them
 			// and then splitting (both steps are stable), without reading the draws again in sorted (scattered) order.
-			const bool isDoubleSidedOpaque = !usesGraphMaterial && material.m_IsDoubleSided;
+			const bool isDoubleSidedOpaque = material.m_IsDoubleSided;
 			std::vector<u32>& opaqueTarget = isDoubleSidedOpaque ? lists.m_SortScratch : lists.m_OpaqueDraws;
 			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : opaqueTarget;
 			(isTransmissive ? lists.m_TransmissionDraws : target).push_back(i);

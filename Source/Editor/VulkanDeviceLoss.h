@@ -93,4 +93,14 @@ namespace editor
 	{
 		return isRecoveryNeeded && isWindowMinimized;
 	}
+
+	// Whether the start of native Vulkan waits for the window, for the same reason: minimized while the editor starts, it would
+	// cost the run its renderer. A hidden window (a headless run) is never minimized by a person, and a request to quit is
+	// answered at once.
+	[[nodiscard]] inline bool IsStartWaitingForWindow(bool isHeadless, bool isWindowMinimized, bool isQuitPending)
+	{
+		const bool canWait = !isHeadless && !isQuitPending;
+
+		return canWait && isWindowMinimized;
+	}
 } // namespace editor

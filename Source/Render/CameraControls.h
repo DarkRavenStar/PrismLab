@@ -85,6 +85,9 @@ namespace render
 	// The pan moves eye and target together. A default camera gives `restingEye` and the origin, bit for bit.
 	CameraPlacement PlacePreviewCamera(core::Vec3 restingEye, const PreviewCamera& camera);
 
+	// The angle after a turn, in [-pi, pi]. An f32 angle that only grows gets too coarse for the small turn of one frame.
+	[[nodiscard]] f32 TurnAngle(f32 angle, f32 radians);
+
 	// A drag circles the model: horizontally around the up axis, vertically up to CAMERA_ELEVATION_LIMIT.
 	void DragViewerOrbit(ViewerOrbit& orbit, f32 dragX, f32 dragY);
 

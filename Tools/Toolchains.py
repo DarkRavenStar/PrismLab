@@ -277,7 +277,8 @@ def find_ohos():
 
 
 def resolve(preset, pin=True):
-    """Returns dict: found (bool), detail (str), path (list of folders to put first on PATH), env, vsdev, wsl."""
+    """Returns dict: found (bool), detail (str), path (list of folders to put first on PATH), env, vsdev, wsl, and with an Android
+    SDK last_path (folders to put last on PATH)."""
     info = dict(found=False, detail="", path=[], env={}, vsdev=False, wsl=None)
     if preset == "window":
         mingw, ninja, ccache = find_mingw(), find_ninja(), find_ccache()
@@ -334,7 +335,9 @@ def resolve(preset, pin=True):
                 found=True,
                 detail=f"NDK {found['ndk'].name}",
                 env={"ANDROID_NDK_HOME": env["ANDROID_NDK_HOME"]},
-                path=([ninja] if ninja else []) + [found["sdk_cmake"] / "bin"] * bool(found["sdk_cmake"]),
+                path=[ninja] if ninja else [],
+                # last: the SDK's ninja where there is no other, but not its cmake 3.22, which cannot read CMakePresets.json
+                last_path=[found["sdk_cmake"] / "bin"] if found["sdk_cmake"] else [],
             )
     elif preset in ("ohos-arm64", "ohos-x86_64"):
         sdk = find_ohos()
@@ -541,7 +544,7 @@ def selftest():
 def environment(info):
     env = dict(os.environ)
     env.update(info["env"])
-    env["PATH"] = os.pathsep.join([str(p) for p in info["path"]] + [env.get("PATH", "")])
+    env["PATH"] = os.pathsep.join([str(p) for p in info["path"]] + [env.get("PATH", "")] + [str(p) for p in info.get("last_path", [])])
     return env
 
 
@@ -751,6 +754,9 @@ def build_tools():
 
 
 def main():
+    # The output of a tool can hold characters the code page of a redirected stdout lacks: shown as "?", not a traceback.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")
     if len(sys.argv) == 2 and sys.argv[1] == "build-tools":
         return build_tools()
     if len(sys.argv) >= 2 and sys.argv[1] == "list":

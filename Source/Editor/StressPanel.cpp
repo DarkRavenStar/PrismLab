@@ -11,6 +11,7 @@
 #include "imgui.h"
 
 #include "Profile/Profile.h"
+#include "Render/CameraControls.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/WidgetTable.h"
@@ -90,7 +91,7 @@ namespace
 
 		if (panel.m_IsRunning && panel.m_IsOrbiting)
 		{
-			panel.m_OrbitAngle += ORBIT_RADIANS_PER_FRAME;
+			panel.m_OrbitAngle = render::TurnAngle(panel.m_OrbitAngle, ORBIT_RADIANS_PER_FRAME);
 		}
 
 		// The renderer culls, sorts and streams the same 10k to 100k instances for its picture: do not do it twice. Its stats

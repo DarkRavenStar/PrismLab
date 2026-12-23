@@ -203,7 +203,7 @@ For the basics tour, on both document backends, it checks:
 A new tour can be checked the same way:
 read it with `ReadTourFile`, then call `StartTour`, `BeginTour` on a fresh document and `TourNext` until it finishes.
 
-To see a step without clicking, render it headless:
+To see a step without clicking, render it headless (`--tour-steps` applies the commands to the graph at once; a pointer command of an earlier step is not played, so record a tour with pointer steps instead):
 
 ```powershell
 build/<preset>/bin/<config>/prismlab_editor --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900

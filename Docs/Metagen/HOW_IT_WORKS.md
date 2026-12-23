@@ -120,9 +120,10 @@ The tags are therefore macros that expand to nothing.
 ## Cache and threads
 
 - Cache manifest `<target>.metagen-cache` in the output folder:
-  header line with tool version + options hash, then `hash size mtime path` per input.
+  header line with tool version + options hash, then `hash size mtime output-stem path` per input.
 - Warm path per input: one `stat`.
-  Equal size and modification time and an existing output count as a hit, and nothing is read.
+  Equal size and modification time and an existing output of the same name count as a hit, and nothing is read.
+  `--check` takes no hits: it generates every output and compares it with the file.
 - A touched but unchanged file is read and hashed, 8 bytes per step instead of FNV's one byte, and still hits.
 - Only changed files are parsed.
 - Files are read with a plain `fread` of the whole file.

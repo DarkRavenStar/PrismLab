@@ -86,7 +86,6 @@ namespace editor
 		u32 m_FirstRoot = scene::NO_ROW;
 		// SceneRuntime::m_StructureVersion of the links
 		u64 m_StructureVersion = OUTLINER_VERSION_NONE;
-		scene::NodeHandle m_Renaming; // the lines were listed while this node was renamed
 		bool m_AreLinesOutOfDate = true; // a node was opened or closed
 		u32 m_LineBuildCount = 0; // how often the lines were listed (tests)
 	};
@@ -180,6 +179,10 @@ namespace editor
 	// load would drop unsaved edits: the toolbar then offers "Discard edits and show the model", and one press allows one
 	// load.
 	bool OutlinerMayTakeModel(OutlinerPanel& panel, std::string_view key, bool isLoadDue);
+
+	// After the GPU lost the model on screen: true when the scene's own model must be loaded again because its edits keep
+	// `chosenKey`, the model the viewer asks for, waiting.
+	[[nodiscard]] bool OutlinerNeedsItsModel(const OutlinerPanel& panel, std::string_view chosenKey);
 
 	// Once per frame: propagates the transforms (job when m_Jobs is set).
 	void UpdateOutliner(OutlinerPanel& panel);

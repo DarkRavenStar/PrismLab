@@ -430,6 +430,8 @@ namespace editor
 			STRESS_PICTURE_HEIGHT
 		);
 
+		render::AgeRefusedRenderSize(gpu.m_RefusedSize, gpu.m_SizeTracker.m_CurrentWidth, gpu.m_SizeTracker.m_CurrentHeight);
+
 		// The texture the last resize replaced was drawn by the last frame's ImGui render, which is done by now.
 		render::ReleaseRetiredSDLTexture(gpu.m_RetiredTexture);
 

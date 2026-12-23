@@ -27,7 +27,7 @@ namespace metagen
 
 	namespace
 	{
-		constexpr std::string_view CACHE_MAGIC = "metagen-cache 5";
+		constexpr std::string_view CACHE_MAGIC = "metagen-cache 6";
 		// below this, thread start-up costs more than it saves
 		constexpr size_t PARALLEL_MIN_FILES = 4;
 
@@ -86,6 +86,8 @@ namespace metagen
 			uint64_t m_Hash = 0;
 			uint64_t m_Size = 0;
 			int64_t m_LastWriteTime = 0;
+			// names the output that was written: a file of another name is not the result of this input as it is now
+			std::string m_Stem;
 			std::vector<CachedType> m_Types;
 		};
 
@@ -142,9 +144,10 @@ namespace metagen
 			}
 			job.m_NewEntry.m_Size = job.m_Size;
 			job.m_NewEntry.m_LastWriteTime = job.m_Time;
+			job.m_NewEntry.m_Stem = job.m_Stem;
 			auto found = cache.find(job.m_Input);
 
-			const bool isKnownInput = found != cache.end();
+			const bool isKnownInput = found != cache.end() && found->second.m_Stem == job.m_Stem;
 			const bool hasSameHash = isKnownInput && found->second.m_Hash == job.m_NewEntry.m_Hash;
 
 			if (hasSameHash && job.m_OutputExists)
@@ -269,7 +272,7 @@ namespace metagen
 			});
 		}
 
-		// <hash hex> <size> <time> <path>: starts an entry. Returns it, or nullptr when the line is not one.
+		// <hash hex> <size> <time> <output stem> <path>: starts an entry. Returns it, or nullptr when the line is not one.
 		CacheEntry* ParseEntryLine(std::string_view line, std::map<std::string, CacheEntry>& cache)
 		{
 			unsigned long long hash = 0;
@@ -286,12 +289,21 @@ namespace metagen
 				return nullptr;
 			}
 
+			const std::string names = copy.substr(static_cast<size_t>(consumed));
+			const size_t stemEnd = names.find(' '); // a stem is an identifier, a path may have spaces
+
+			if (stemEnd == std::string::npos)
+			{
+				return nullptr;
+			}
+
 			CacheEntry e;
 			e.m_Hash = hash;
 			e.m_Size = size;
 			e.m_LastWriteTime = time;
+			e.m_Stem = names.substr(0, stemEnd);
 
-			return &(cache[copy.substr(static_cast<size_t>(consumed))] = e);
+			return &(cache[names.substr(stemEnd + 1)] = e);
 		}
 
 		std::map<std::string, CacheEntry> LoadCache(const std::string& path, uint64_t seed)
@@ -579,7 +591,8 @@ namespace metagen
 		// Serial: loads the cache, names the jobs and checks the names the build system expects. False means the run must stop.
 		bool PrepareJobs(RunState& state)
 		{
-			if (state.m_Options.m_UseCache)
+			// a check compares every output with what its input gives: a cache hit would not see an output that was edited
+			if (state.m_Options.m_UseCache && !state.m_Options.m_IsCheckOnly)
 			{
 				METAGEN_ZONE("load cache");
 				state.m_Cache = LoadCache(state.m_CachePath, state.m_Seed);
@@ -634,7 +647,7 @@ namespace metagen
 			job.m_OutputExists = existingOutputs.count(job.m_Output) != 0;
 			auto found = cache.find(job.m_Input);
 
-			const bool isKnownInput = found != cache.end();
+			const bool isKnownInput = found != cache.end() && found->second.m_Stem == job.m_Stem;
 			const bool isSameStat =
 				isKnownInput && found->second.m_Size == job.m_Size && found->second.m_LastWriteTime == job.m_Time;
 
@@ -770,7 +783,7 @@ namespace metagen
 			const CacheEntry& knownEntry = found->second;
 
 			return knownEntry.m_Hash != job.m_NewEntry.m_Hash || knownEntry.m_Size != job.m_NewEntry.m_Size ||
-				knownEntry.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
+				knownEntry.m_Stem != job.m_NewEntry.m_Stem || knownEntry.m_LastWriteTime != job.m_NewEntry.m_LastWriteTime;
 		}
 
 		// Serial: counts and messages per job, in input order. Returns whether the cache manifest must be rewritten; stems gets the
@@ -903,7 +916,7 @@ namespace metagen
 			);
 
 			text += line;
-			text += job.m_Input;
+			text += job.m_NewEntry.m_Stem + ' ' + job.m_Input;
 			text += '\n';
 
 			for (const CachedType& type : job.m_NewEntry.m_Types)

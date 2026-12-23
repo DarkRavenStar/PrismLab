@@ -2036,7 +2036,9 @@ namespace render
 
 			if (isDone)
 			{
+				const u64 waitStart = profile::CurrentTimeMicroseconds();
 				isDone = WaitForQueue(vk, queue);
+				device.m_GpuWaitMilliseconds += static_cast<double>(profile::CurrentTimeMicroseconds() - waitStart) * 0.001;
 			}
 
 			if (!isDone)
@@ -2339,7 +2341,9 @@ namespace render
 
 			if (isSubmitted)
 			{
+				const u64 waitStart = profile::CurrentTimeMicroseconds();
 				isDone = WaitForGraphics(vk);
+				device.m_GpuWaitMilliseconds += static_cast<double>(profile::CurrentTimeMicroseconds() - waitStart) * 0.001;
 			}
 
 			if (isDone)

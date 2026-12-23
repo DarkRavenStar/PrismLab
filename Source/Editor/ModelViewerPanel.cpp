@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -568,6 +569,25 @@ namespace editor
 		return written > 0 && static_cast<u32>(written) < capacity;
 	}
 
+	std::string DescribeModelWarnings(const std::vector<std::string>& warnings)
+	{
+		constexpr size_t SHOWN_WARNING_COUNT = 4; // the picture keeps its room
+		const size_t shownCount = std::min(warnings.size(), SHOWN_WARNING_COUNT);
+		std::string text;
+
+		for (size_t i = 0; i < shownCount; ++i)
+		{
+			text += (i == 0 ? "" : "\n") + warnings[i];
+		}
+
+		if (warnings.size() > shownCount)
+		{
+			text += "\n(and " + std::to_string(warnings.size() - shownCount) + " more)";
+		}
+
+		return text;
+	}
+
 	bool SelectAssetFile(const char* folder, const char* name, i32 selectedIndex, i32& index, char* path, u32 capacity)
 	{
 		char candidate[ASSET_PATH_CAPACITY];
@@ -669,6 +689,39 @@ namespace editor
 		}
 	}
 
+	// A typed "nan" passes the range of a field, because no comparison with it is true: the value before it stays.
+	static void KeepNumber(f32& value, f32 before)
+	{
+		if (std::isnan(value))
+		{
+			value = before;
+		}
+	}
+
+	// KeepNumber for every value of the request that a field writes.
+	static void KeepNumbers(ModelViewerRequest& request, const ModelViewerRequest& before)
+	{
+		KeepNumber(request.m_Exposure, before.m_Exposure);
+		KeepNumber(request.m_Bloom.m_Intensity, before.m_Bloom.m_Intensity);
+		KeepNumber(request.m_EnvironmentRotation, before.m_EnvironmentRotation);
+		KeepNumber(request.m_ShadowDepthBiasTexels, before.m_ShadowDepthBiasTexels);
+		KeepNumber(request.m_ShadowNormalBiasTexels, before.m_ShadowNormalBiasTexels);
+
+		for (u32 index = 0; index < PANEL_LIGHT_COUNT; ++index)
+		{
+			PanelLight& light = request.m_Lights[index];
+			const PanelLight& lightBefore = before.m_Lights[index];
+			KeepNumber(light.m_Color[0], lightBefore.m_Color[0]);
+			KeepNumber(light.m_Color[1], lightBefore.m_Color[1]);
+			KeepNumber(light.m_Color[2], lightBefore.m_Color[2]);
+			KeepNumber(light.m_Intensity, lightBefore.m_Intensity);
+			KeepNumber(light.m_AzimuthDegrees, lightBefore.m_AzimuthDegrees);
+			KeepNumber(light.m_ElevationDegrees, lightBefore.m_ElevationDegrees);
+			KeepNumber(light.m_DistanceRadii, lightBefore.m_DistanceRadii);
+			KeepNumber(light.m_OuterConeDegrees, lightBefore.m_OuterConeDegrees);
+		}
+	}
+
 	static void DrawMaterialAndLookControls(ModelViewerPanel& panel, ModelViewerRequest& request)
 	{
 		ImGui::BeginDisabled(!panel.m_HasGraphMaterial);
@@ -681,7 +734,12 @@ namespace editor
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/RadioButton/Open material graph");
 		ui::ItemTooltip("Shade the model with the open material graph; needs a compiled material graph.");
 
-		request.m_UsesGraphMaterial = materialSource == 1;
+		// Without a compiled material the choice waits for the next one.
+		if (panel.m_HasGraphMaterial)
+		{
+			request.m_UsesGraphMaterial = materialSource == 1;
+		}
+
 		ImGui::EndDisabled();
 		ImGui::SliderFloat("Exposure", &request.m_Exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic | CLAMP_TYPED);
 		ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Exposure");
@@ -811,7 +869,9 @@ namespace editor
 			"ModelViewerPanel/BeginCombo/Environment"
 		);
 
+		const ModelViewerRequest before = request;
 		DrawMaterialAndLookControls(panel, request);
+		KeepNumbers(request, before);
 
 		const bool hasModelFiles = !panel.m_ModelFileNames.empty();
 		const bool hasEnvironmentFiles = !panel.m_EnvironmentFileNames.empty();
@@ -824,6 +884,11 @@ namespace editor
 		if (!panel.m_Status.empty())
 		{
 			ImGui::TextWrapped("%s", panel.m_Status.c_str());
+		}
+
+		if (!panel.m_EnvironmentError.empty())
+		{
+			ImGui::TextWrapped("%s", panel.m_EnvironmentError.c_str());
 		}
 
 		ImGui::PopItemWidth();

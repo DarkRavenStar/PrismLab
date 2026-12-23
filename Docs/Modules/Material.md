@@ -42,13 +42,13 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
 
 ### Lower: graph to IR
 
-`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L967-L1061)) works like this:
+`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L983-L1077)) works like this:
 
 1. Take the cached topological order of the graph.
    A cycle is the `CYCLE` diagnostic and nothing else happens.
    Nodes are lowered in that order, so every node's inputs already have values.
 2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L178-L203)).
-3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L788-L840)):
+3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L798-L856)):
    - find its sockets and check that they match the catalogue row (`SOCKET_MISMATCH`);
    - lower each input.
      A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L409-L463)).
@@ -60,25 +60,25 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
    If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
 
 `Lower` lowers every node of the graph, also a node nothing reads.
-That is on purpose: the editor builds a thumbnail for every node from the unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L978-L979)); the dead ones are removed by `Optimize`.
+That is on purpose: the editor builds a thumbnail for every node from the unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L993-L994)); the dead ones are removed by `Optimize`.
 All temporaries come from the `scratch` allocator, a per-thread arena in the editor.
 Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only after a structural edit, see [Graph.md](Graph.md#topological-order-kahn)).
 
 ### Optimize: fold, merge, remove
 
-`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1825-L1922)) first walks the instructions forward once, and for each instruction `i`:
+`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1841-L1938)) first walks the instructions forward once, and for each instruction `i`:
 
 1. Rewrites its operands through `remap`, so an operand that was merged earlier points at its representative.
-2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1590-L1622)):
+2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1606-L1638)):
    when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
    `PARAMETER`, `ATTRIBUTE`, `TEXTURE`, `SURFACE` and `OUTPUT` are never folded.
    In editor mode the unlinked inputs are parameters, so very little folds; in a baked build (`m_BakeDefaults = true`) all defaults are constants and whole subgraphs fold away.
-3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1631-L1660)):
+3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1647-L1676)):
    the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
    An instruction with a key seen before is recorded as a duplicate of the first.
    `PARAMETER` is never merged, because two slots with equal values are two separate edit points.
 
-Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1766-L1812)).
+Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1782-L1828)).
 `OptimizeStats` returns the folded, merged and removed counts.
 Cost: O(instructions), one hash insert per instruction.
 If the scratch allocator runs out, the IR is left unoptimised and still valid.
@@ -129,7 +129,7 @@ sequenceDiagram
     end
 ```
 
-- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L976-L1064) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
+- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L991-L1083) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
   Only a changed text bumps the material version that the renderer reacts to.
 - The renderer side is [Render/MaterialCompile.cpp](../../Source/Render/MaterialCompile.cpp#L116-L204).
   `PollMaterialCompile` runs every frame and reads only states, hashes and revisions.
@@ -280,9 +280,9 @@ material::ShaderServiceDestroy(service);
 - Cache key:
   DXC binary (size and content hash), in process or child process, target, for DXIL the signing `dxil.dll` (size and content hash), profile, entry, HLSL text.
   Without a cache folder, every platform except Windows makes a new private folder (`mkdtemp`, mode 0700) under `$XDG_CACHE_HOME/prismlab`, else `~/.cache/prismlab`, else the temp folder, for DXC's temporary files and removes it at destroy; Windows uses `%TEMP%\prismlab_shaders` and keeps it.
-  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1226-L1253)).
+  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1260-L1285)).
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`.
-  The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L669-L684)).
+  The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L671-L686)).
   The disk file is a compressed frame of [Source/Compression](Compress.md).
   A hit completes inside `SubmitShader`.
 - DXC compiles in this process by default.
@@ -297,8 +297,9 @@ material::ShaderServiceDestroy(service);
   The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
   The `PATH` of the editor process is never changed.
 - SPIR-V targets Vulkan 1.1, the Android baseline.
-- When no DXC is found, a SPIR-V request is compiled in process by glslang 15.4.0 ([GlslangCompiler.h](../../Source/Material/GlslangCompiler.h), built when `PRISMLAB_ENABLE_GLSLANG` is ON, the default); a DXIL request then fails, because glslang makes no DXIL.
-  The glslang version is part of the cache key.
+- When no DXC is found, or the DXC found was built without SPIR-V (the Windows SDK's), a SPIR-V request is compiled in process by glslang 15.4.0 ([GlslangCompiler.h](../../Source/Material/GlslangCompiler.h), built when `PRISMLAB_ENABLE_GLSLANG` is ON, the default); without a DXC a DXIL request fails, because glslang makes no DXIL.
+  Whether a DXC can write SPIR-V shows at its first SPIR-V compile, whose answer the service keeps.
+  The glslang version is part of every SPIR-V cache key.
 - DXIL is signed only when a `dxil.dll` is found (see above).
   The Vulkan SDK's DXC has no `dxil.dll`.
   Signing needs Microsoft's `dxil.dll`.
@@ -308,28 +309,28 @@ material::ShaderServiceDestroy(service);
 
 ### How a request moves through ShaderService
 
-`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1391-L1430)) and the compile job do this:
+`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1423-L1462)) and the compile job do this:
 
 1. Compute the hash of the request (above).
 2. Take a ticket under the lock:
    a counter, so the order of the tickets is the order of the calls.
-3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1265-L1317)).
+3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1297-L1349)).
    A packaged blob (`SetPackagedShaderReader`, the read-only cache shipped with a build) wins.
    Otherwise, if the memory cache lacks the hash, the disk file is read and decompressed; a file that is not a valid frame is a miss.
    This runs on the calling thread and outside the lock.
-4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1326-L1391)):
+4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1358-L1423)):
    - publish the blob that was found into the memory cache;
    - if the key's slot already holds a newer ticket, return (a slow older call never replaces a newer one);
    - set the cancel flag of the slot's previous request and give the slot a new ticket and a new flag;
    - bump the revision;
    - if the memory cache now holds the hash, the slot becomes `READY` (`m_IsFromCache`) and nothing else happens; otherwise it becomes `COMPILING` and a `CompileJob` is made.
 5. The job is queued with `jobs::SubmitBlocking` on the blocking lane of the job system; with no job system it runs on the calling thread.
-6. When the job runs it first looks at its cancel flag and is skipped when set ([RunQueuedCompile](../../Source/Material/ShaderService.cpp#L819-L833)).
-   Otherwise [RunCompileJob](../../Source/Material/ShaderService.cpp#L753-L814) compiles in process, or with glslang (SPIR-V, no DXC), or by writing the HLSL to a temporary file and starting the dxc child process, which is polled every 2 ms and killed when the flag is set.
+6. When the job runs it first looks at its cancel flag and is skipped when set ([RunQueuedCompile](../../Source/Material/ShaderService.cpp#L853-L867)).
+   Otherwise [RunCompileJob](../../Source/Material/ShaderService.cpp#L784-L848) compiles in process, or with glslang (SPIR-V, no DXC that can write it), or by writing the HLSL to a temporary file and starting the dxc child process, which is polled every 2 ms and killed when the flag is set.
    Only the child-process path writes files; the temporary files it wrote are removed afterwards.
    The lock is not held during the compile.
 7. A successful blob goes into the memory cache and, as a compressed frame, to the disk cache, even when the request was superseded, because the user may go back to that graph.
-8. [PublishCompileResult](../../Source/Material/ShaderService.cpp#L719-L751) takes the lock again.
+8. [PublishCompileResult](../../Source/Material/ShaderService.cpp#L721-L753) takes the lock again.
    If the job was cancelled or its ticket is no longer the slot's latest, the result is dropped and counted as cancelled.
    Otherwise the revision moves, and the slot becomes `READY` with the new blob, or `FAILED` with DXC's text while the old blob stays in place.
 
@@ -428,7 +429,7 @@ A new form needs a case in the writer and the reader.
 | `TextureCoordinate` | `texcoord` (vector2, index 0) | other indices read set 0 with a warning |
 | `GeometryNormal` | `normal` (vector3, space world) | model and object space read as world with a warning, and so does a `normal` without `space` (MaterialX's default is object) |
 | `ViewDirection` | `viewdirection` (vector3, space world) times -1 | MaterialX points from the eye to the surface, PrismLab to the camera: written as a `viewdirection` named `<node>__raw` and a `multiply` (vector3 by float -1) with the node's name; a `viewdirection` read without that multiply gets a `MultiplyColor` by -1 |
-| `Add`, `Subtract`, `Multiply`, `Divide`, `Power` | `add`, `subtract`, `multiply`, `divide`, `power` (float) | `in1`, `in2` |
+| `Add`, `Subtract`, `Multiply`, `Divide`, `Power` | `add`, `subtract`, `multiply`, `divide`, `power` (float) | `in1`, `in2`; PrismLab gives 0 for a division by 0 and raises a negative base as 0, another renderer may not |
 | `Mix`, `MixColor` | `mix` (float, color3) | `a` = `bg`, `b` = `fg`, `factor` = `mix` |
 | `Absolute`, `Minimum`, `Maximum` | `absval`, `min`, `max` (float) | |
 | `SquareRoot` | `sqrt` (float) | a negative input gives 0 here; MaterialX does not define it |
@@ -440,7 +441,7 @@ A new form needs a case in the writer and the reader.
 | `DotProduct`, `Normalize`, `CombineXyz` | `dotproduct`, `normalize`, `combine3` | |
 | `Length` | `magnitude` (float) of a vector3 | |
 | `SeparateXyz` | `separate3` (multioutput `outx`, `outy`, `outz`) | The import also reads the colour form (`outr`, `outg`, `outb`). |
-| `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; other file names, with their `fileprefix`, get the slots no `prismlab-slot-<n>` file names, in order of appearance (INFO line; one that finds none shares slot 3 with a warning; an image without a file name reads slot 0 with a warning); non-periodic address modes and `closest` filtering warn |
+| `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; other file names, with their `fileprefix`, get the slots no `prismlab-slot-<n>` file names, in order of appearance (each with a warning that the picture is not loaded; one that finds none shares slot 3 with a warning; an image without a file name reads slot 0 with a warning); non-periodic address modes and `closest` filtering warn |
 | `CheckerTexture` | `checkerboard` (color3) | `color1` 0.8, `color2` 0.2 (`color2` is the tile at the origin), `uvtiling` = (scale, scale); other or absent colours (MaterialX: white and black) and offsets warn and are ignored; without a `texcoord` a `TextureCoordinate` node is added |
 | `Fresnel` | `prism_fresnel`: a `nodedef` plus a `nodegraph` of standard nodes written into the file | Schlick term: `f0 + (1 - f0) * (1 - clamp(dot(n, v), 0, 1))^5`, `f0 = ((ior - 1) / (ior + 1))^2` |
 | `OpenPbrSurface` | `open_pbr_surface` | `base_color`, `base_metalness`, `specular_roughness`, `specular_ior`, `emission_color` (with `emission_luminance` 1: the nodedef default is 0), `geometry_opacity`, `geometry_normal` (omitted when unlinked) |
@@ -465,7 +466,7 @@ A new form needs a case in the writer and the reader.
   - A weight of 1 or 0, or a constant weight on a constant colour, is folded.
     Otherwise it becomes a `MultiplyColor` node.
   - Absent inputs take the default of that shader's nodedef, not PrismLab's.
-  Inputs of any of the three shaders that PrismLab has no socket for (coat, fuzz, transmission, ...) warn unless they are a `*_weight` of 0.
+  Inputs of any of the three shaders that PrismLab has no socket for (coat, fuzz, transmission, ...) warn unless they are a `*_weight` of 0, or a `specular_weight` of 1.
 - An input another node leaves out reads as its MaterialX node definition's default: `multiply`'s `in1` is 0 and
   `mix`'s factor is 0, where PrismLab's new nodes start at 1 and 0.5.
 - A file with several materials imports the first one, or the one named in `ImportOptions::m_MaterialName`.

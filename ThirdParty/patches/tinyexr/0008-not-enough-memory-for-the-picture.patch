@@ -1,0 +1,109 @@
+diff --git a/ThirdParty/tinyexr/tinyexr.h b/ThirdParty/tinyexr/tinyexr.h
+index c62a386a5..d2136bdcc 100644
+--- a/ThirdParty/tinyexr/tinyexr.h
++++ b/ThirdParty/tinyexr/tinyexr.h
+@@ -10499,13 +10499,23 @@ static bool ComputeChannelLayout(std::vector<size_t> *channel_offset_list,
+   return true;
+ }
+ 
++static void FreeChannelImages(unsigned char **images, int num_channels) {
++  for (int c = 0; c < num_channels; c++) {
++    free(images[c]);
++  }
++  free(images);
++}
++
++// NULL when there is not enough memory for every channel.
+ static unsigned char **AllocateImage(int num_channels,
+                                      const EXRChannelInfo *channels,
+                                      const int *requested_pixel_types,
+                                      int data_width, int data_height) {
+-  unsigned char **images =
+-      reinterpret_cast<unsigned char **>(static_cast<float **>(
+-          malloc(sizeof(float *) * static_cast<size_t>(num_channels))));
++  unsigned char **images = static_cast<unsigned char **>(
++      calloc(static_cast<size_t>(num_channels), sizeof(unsigned char *)));
++  if (images == NULL) {
++    return NULL;
++  }
+ 
+   for (size_t c = 0; c < static_cast<size_t>(num_channels); c++) {
+     size_t data_len =
+@@ -10537,6 +10547,11 @@ static unsigned char **AllocateImage(int num_channels,
+     } else {
+       assert(0);
+     }
++
++    if (images[c] == NULL) {
++      FreeChannelImages(images, num_channels);
++      return NULL;
++    }
+   }
+ 
+   return images;
+@@ -11046,6 +11061,13 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+ 
+     int err_code = TINYEXR_SUCCESS;
+ 
++    if (exr_image->tiles == NULL) {
++      if (err) {
++        (*err) += "Not enough memory for the tiles.\n";
++      }
++      return TINYEXR_ERROR_INVALID_DATA;
++    }
++
+ #if (__cplusplus > 199711L) && (TINYEXR_USE_THREAD > 0)
+ 
+     std::vector<std::thread> workers;
+@@ -11069,6 +11091,14 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+               num_channels, exr_header->channels,
+               exr_header->requested_pixel_types, exr_header->tile_size_x,
+               exr_header->tile_size_y);
++          if (exr_image->tiles[tile_idx].images == NULL) {
++            // TODO(LTE): atomic
++            if (err) {
++              (*err) += "Not enough memory for a tile.\n";
++            }
++            err_code = TINYEXR_ERROR_INVALID_DATA;
++            break;
++          }
+ 
+           // 16 byte: tile coordinates
+           // 4 byte : data size
+@@ -11214,7 +11244,9 @@ static int DecodeChunk(EXRImage *exr_image, const EXRHeader *exr_header,
+ #endif
+           size_t y_idx = static_cast<size_t>(y);
+ 
+-          if (offsets[y_idx] + sizeof(int) * 2 > size) {
++          // No images: not enough memory for them.
++          if (exr_image->images == NULL ||
++              offsets[y_idx] + sizeof(int) * 2 > size) {
+             invalid_data = true;
+           } else {
+             // 4 byte: scan line
+@@ -11976,6 +12008,12 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
+     (*out_rgba) = reinterpret_cast<float *>(
+         malloc(4 * sizeof(float) * static_cast<size_t>(exr_image.width) *
+                static_cast<size_t>(exr_image.height)));
++    if ((*out_rgba) == NULL) {
++      tinyexr::SetErrorMessage("Not enough memory for the picture", err);
++      FreeEXRHeader(&exr_header);
++      FreeEXRImage(&exr_image);
++      return TINYEXR_ERROR_INVALID_DATA;
++    }
+ 
+     if (exr_header.tiled) {
+       for (int it = 0; it < exr_image.num_tiles; it++) {
+@@ -12044,6 +12082,12 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
+     (*out_rgba) = reinterpret_cast<float *>(
+         malloc(4 * sizeof(float) * static_cast<size_t>(exr_image.width) *
+                static_cast<size_t>(exr_image.height)));
++    if ((*out_rgba) == NULL) {
++      tinyexr::SetErrorMessage("Not enough memory for the picture", err);
++      FreeEXRHeader(&exr_header);
++      FreeEXRImage(&exr_image);
++      return TINYEXR_ERROR_INVALID_DATA;
++    }
+ 
+     if (exr_header.tiled) {
+       for (int it = 0; it < exr_image.num_tiles; it++) {

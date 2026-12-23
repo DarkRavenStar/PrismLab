@@ -102,7 +102,7 @@ namespace editor
 		// empty for the built-in one.
 		std::string m_DocumentPath;
 		bool m_IsOutlinerScene = false; // else a material document
-		std::string m_ScenePath{}; // RecoveryRecord::m_ScenePath
+		std::string m_ScenePath; // of an Outliner scene: OutlinerPanel::m_ScenePath
 		platform::FileStamp m_DocumentStamp; // what that file held when the lost run last read or wrote it
 		i64 m_AutosaveTime = 0; // its last write, in the file system's clock
 	};
@@ -212,8 +212,19 @@ namespace editor
 	// Android: clock ticks since the boot), so only equal or not means anything. 0 when it cannot be read.
 	u64 ProcessStartTime(u32 processNumber);
 
-	// Whether a process other than this one runs under `processNumber`. The system gives the number of a process that is
-	// gone to later ones: when `recordedStartTime` (ProcessStartTime of the process meant; 0: unknown) and the start time of
-	// the one there now are both known and differ, the answer is false. Otherwise whatever runs under the number counts.
+	enum class ProcessAccess : u8
+	{
+		NOT_RUNNING,
+		ALLOWED,
+		DENIED, // it runs, and belongs to another user or to the system
+	};
+
+	// Whether the process found under a recorded number is the one that was recorded. The system gives the number of a process
+	// that is gone to later ones: two known start times that differ (0: unknown) tell them apart. A process that denies access
+	// and hides its start time too (a service on Windows, another app on Android) is a later one: ours hides nothing from us.
+	bool IsRecordedProcess(ProcessAccess access, u64 startTime, u64 recordedStartTime);
+
+	// Whether the process recorded with this number and start time (ProcessStartTime; 0: unknown) still runs and is not this
+	// one: IsRecordedProcess, asked about what runs under the number now.
 	bool IsOtherProcessRunning(u32 processNumber, u64 recordedStartTime);
 } // namespace editor

@@ -74,7 +74,6 @@
 #include "Platform/PlatformContext.h"
 #include "Platform/ThreadQos.h"
 #include "Profile/Profile.h"
-#include "Reflect/CommandLine.h"
 #include "Reflect/ProfileStats.h"
 #include "Reflect/Registry.h"
 #include "Render/EditorPreview.h"
@@ -103,7 +102,6 @@ namespace
 	// Thermal.h SmoothThermalScale: a thermal step changes the levels of detail over about this long, not in one frame
 	constexpr f32 THERMAL_LOD_TIME_CONSTANT_SECONDS = 1.5f;
 	constexpr f32 MICROSECONDS_TO_SECONDS = 1e-6f;
-	constexpr int STARTUP_TOUR_FRAME_COUNT = 2; // a --tour is applied in the second frame
 	constexpr int WINDOW_WIDTH = 1280;
 	constexpr int WINDOW_HEIGHT = 720;
 	constexpr int SCREENSHOT_WIDTH = 1920;
@@ -464,26 +462,6 @@ namespace
 		jobs::JobSystem& m_System;
 	};
 
-	// Writes the zone summary and ends zone statistics on every exit path of RunWithWindow once BeginZoneStatistics ran,
-	// including SDL_Init, CreateHostWindow and InitializeImGui failures, and after any native-Vulkan-to-SDL fallback.
-	struct ZoneSummaryGuard
-	{
-		const char* m_Path = nullptr;
-
-		~ZoneSummaryGuard()
-		{
-			if (m_Path != nullptr)
-			{
-				if (!profile::WriteZoneSummary(m_Path))
-				{
-					CORE_LOG_ERROR("zone summary not written: %s", m_Path);
-				}
-
-				profile::EndZoneStatistics();
-			}
-		}
-	};
-
 	// MaterialX file dialogs (File menu): SDL calls the callback when the user chooses or cancels, possibly on another
 	// thread.
 	struct FileDialogResult
@@ -523,6 +501,7 @@ namespace
 		const BundledFonts* m_Fonts = nullptr;
 		platform::PlatformContext* m_Platform = nullptr;
 		EditorApplication* m_Application = nullptr;
+		platform::CrashHandler m_CrashHandler = {}; // without a state when none is installed
 		const std::string* m_CrashFolder = nullptr;
 		WorkerStartContext* m_WorkerStart = nullptr;
 		u32 m_DefaultWorkerCount = 0;
@@ -534,6 +513,7 @@ namespace
 		const std::string* m_SettingsPath = nullptr;
 		// the settings as this run loaded or last saved them (SaveSettingsOfRun)
 		editor::UserSettings m_KnownSettings = {};
+		editor_host::LifecycleWatch* m_LifecycleWatch = nullptr; // while the frame loop runs
 	};
 
 	// The state of the frame loop. It owns the self test, so the position of its local in the run fixes when the self
@@ -561,6 +541,7 @@ namespace
 		// IsTourDriving of the last frame: CreateHostWindow closed the keyboard for a --tour-play run
 		bool m_WasTourDriving = true;
 		bool m_HasScreenshotFailed = false;
+		bool m_IsCutShort = false; // ended before the picture or the tour it was started for
 		// Native Vulkan device losses the run recovered from (RecoverNativeVulkan), and whether the --inject-device-loss one
 		// was made.
 		int m_DeviceRecoveryCount = 0;
@@ -617,6 +598,7 @@ namespace
 		// changes it)
 		bool m_HasSeenUIScaleSetting = false;
 		f32 m_AppliedUIScaleSetting = 0.0f;
+		bool m_IsUIScaleSettingChanged = false; // in this run
 		// On the heap: a dialog still showing at quit may answer after this function's locals are gone.
 		std::unique_ptr<FileDialogResult> m_FileDialogOwner = std::make_unique<FileDialogResult>();
 		editor::PreviewView m_PreviewView;
@@ -644,6 +626,7 @@ namespace
 	struct FrameInfo
 	{
 		u64 m_StartMicros = 0;
+		double m_StartGpuWaitMilliseconds = 0.0; // render::Device::m_GpuWaitMilliseconds at that time
 		editor::SelfTestFrameInfo m_SelfTest;
 		u32 m_FailedCountBefore = 0;
 		bool m_IsHoverFrame = false;
@@ -1084,8 +1067,9 @@ namespace
 	}
 
 	// Crash files (Platform/CrashHandler.h) go to the preferences folder, which SDL creates. Installed before the job
-	// system so that job threads register as they start. Never uninstalled: a crash during shutdown is reported too,
-	// and the process ends right after. `crashFolder` stays empty when no handler is installed.
+	// system so that job threads register as they start. Uninstalled only between the native run and the run on an SDL
+	// renderer (RunWithPlatform): else a crash during shutdown is reported too, and the process ends right after.
+	// `crashFolder` stays empty when no handler is installed.
 	void InstallHostCrashHandler(platform::CrashHandler& crashHandler, std::string& crashFolder, u32 maxThreads)
 	{
 		if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
@@ -1273,12 +1257,23 @@ namespace
 
 		char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab");
 
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+
 		if (preferencesFolder == nullptr)
 		{
+			const char* const reason = SDL_GetError();
+			CORE_LOG_WARNING("no folder for settings and autosaves: %s", reason);
+			editor::LogToWorkspace
+			(
+				workspace,
+				editor::LogLevel::WARN,
+				"This run keeps no settings and writes no autosaves: the system gave no folder for them (%s)",
+				reason
+			);
+
 			return;
 		}
 
-		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		settingsPath = std::string(preferencesFolder) + "settings.json";
 		// the Outliner's scene file too: the folder an installed app starts in may not be writable
 		workspace.m_OutlinerPanel.m_SceneFolder = preferencesFolder;
@@ -1300,14 +1295,10 @@ namespace
 		}
 
 		SDL_free(preferencesFolder);
-		const editor::SettingsLoadStatus settingsStatus =
-			editor::LoadWorkspaceSettings(host.m_Registry, settingsPath.c_str(), workspace);
 
-		if (settingsStatus == editor::SettingsLoadStatus::UNREADABLE)
+		if (!editor::LoadWorkspaceSettings(host.m_Registry, settingsPath.c_str(), workspace))
 		{
-			// Saving at exit would replace what the user wrote with the defaults.
-			CORE_LOG_WARNING("settings not read, left as they are: %s", settingsPath.c_str());
-			settingsPath.clear();
+			settingsPath.clear(); // nothing is saved at exit
 		}
 
 		host.m_KnownSettings = editor::ReadUserSettings(workspace);
@@ -1335,10 +1326,10 @@ namespace
 			targetFrameCount = options.m_ScreenshotAfterFrames;
 		}
 
-		// A shorter screenshot run would end before the tour is read and pass over one that is missing.
-		if (options.m_ScreenshotPath && options.m_Workspace.m_TourPath[0] != '\0')
+		// A shorter screenshot run would end before these are applied, and pass over a file or a panel that is missing.
+		if (options.m_ScreenshotPath)
 		{
-			targetFrameCount = std::max(targetFrameCount, STARTUP_TOUR_FRAME_COUNT);
+			targetFrameCount = std::max(targetFrameCount, static_cast<int>(editor::StartupFrameCount(options.m_Workspace)));
 		}
 
 		return targetFrameCount;
@@ -1389,7 +1380,8 @@ namespace
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		// a tour that plays by itself has no input events: at the idle rate its steps would crawl
-		const bool isPowerSave = workspace.m_IsIdlePowerSaveEnabled && !host.m_Options.m_ShouldPlayTour;
+		const bool isTourDriving = editor::IsTourDriving(workspace);
+		const bool isPowerSave = workspace.m_IsIdlePowerSaveEnabled && !isTourDriving;
 		// no idle frame count is ever reached with the power-save off
 		loop.m_FrameLimiterConfig.m_IdleAfterFrames =
 			isPowerSave ? loop.m_DefaultIdleAfterFrames : std::numeric_limits<u32>::max();
@@ -1397,8 +1389,6 @@ namespace
 		loop.m_IdleRedrawConfig.m_IsEnabled = isPowerSave && loop.m_IsIdleRedrawAllowed;
 		workspace.m_IsIdleThrottled = isPowerSave && loop.m_FrameLimiterConfig.m_IsEnabled && !hasInputEvent &&
 			loop.m_FrameLimiterState.m_UnchangedFrameCount >= loop.m_FrameLimiterConfig.m_IdleAfterFrames;
-
-		const bool isTourDriving = editor::IsTourDriving(workspace);
 
 		// Once the tour has ended or the user has taken over, the on-screen keyboard is theirs again.
 		if (host.m_Options.m_ShouldPlayTour && isTourDriving != loop.m_WasTourDriving)
@@ -1427,7 +1417,37 @@ namespace
 		else if (setting != loop.m_AppliedUIScaleSetting)
 		{
 			loop.m_AppliedUIScaleSetting = setting;
+			loop.m_IsUIScaleSettingChanged = true;
 			ApplyHostUIScale(*host.m_Application, host, setting);
+		}
+	}
+
+	// A short rest between two looks at the window's events while nothing can be drawn.
+	void RestWithoutDrawing()
+	{
+		SDL_Delay(BACKGROUND_WAIT_MILLISECONDS);
+	}
+
+	// A window that is minimized while the editor starts has no size, so no swapchain can be made for it: waits until it is
+	// shown again. The events stay queued for the frame loop. A request to quit ends the wait and brings the window back, as
+	// a quit of a minimized window does later (the question about unsaved changes must be seen).
+	void WaitForWindowToBeShown(const HostRun& host)
+	{
+		SDL_Window* const window = host.m_Window.m_Window;
+		SDL_PumpEvents();
+		bool isMinimized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
+
+		while (editor::IsStartWaitingForWindow(host.m_IsHeadless, isMinimized, SDL_HasEvent(SDL_EVENT_QUIT)))
+		{
+			RestWithoutDrawing();
+			SDL_PumpEvents();
+			isMinimized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
+		}
+
+		if (isMinimized && !host.m_IsHeadless)
+		{
+			SDL_RestoreWindow(window);
+			SDL_SyncWindow(window);
 		}
 	}
 
@@ -1441,10 +1461,14 @@ namespace
 		// surface waits for a frame callback that never comes.
 		const bool shouldDisableVSync = options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
 
+		// Before the device too: it makes the surface of the window, and an Android window has none while the screen is dark.
+		WaitForWindowToBeShown(host);
 		bool isStarted = editor::EnsureEditorGPU(editorGpu);
 
 		if (isStarted)
 		{
+			// Making the device takes long enough to minimize the window meanwhile.
+			WaitForWindowToBeShown(host);
 			isStarted = editor::InitializeVulkanUIHost
 			(
 				application.m_VulkanUi,
@@ -1716,6 +1740,17 @@ namespace
 			loop.m_HasScreenshotFailed = true;
 		}
 
+		editor::Workspace& workspace = application.m_Workspace;
+
+		// The model on screen goes with the device, and one that waits for the Outliner's edits may not take its place.
+		editor::ModelViewerPanel& viewer = workspace.m_ModelViewerPanel;
+		const editor::OutlinerPanel& outliner = workspace.m_OutlinerPanel;
+
+		if (editor::OutlinerNeedsItsModel(outliner, viewer.m_Request.m_ModelPath))
+		{
+			editor::ChooseModel(viewer, outliner.m_ModelKey);
+		}
+
 		const std::string textureCacheFolder = application.m_ModelViewerGpu.m_TextureCacheDirectory;
 		DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
 		ForgetPanelPictures(application, loop);
@@ -1730,6 +1765,7 @@ namespace
 			{
 				loop.m_FrameClock.m_SleepNanoseconds(loop.m_FrameClock.m_UserData, DEVICE_RECREATE_PAUSE_NANOSECONDS);
 				DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
+				application.m_ModelViewerGpu.m_TextureCacheDirectory = textureCacheFolder;
 			}
 
 			isStarted = !isRecreationRefused && StartNativeVulkan(host);
@@ -1837,7 +1873,7 @@ namespace
 #endif
 
 #if defined(__ANDROID__) || defined(__OHOS__)
-	// The system back key closes the top popup, else asks to quit; true when `event` was that key.
+	// The system back key (GoBack); true when `event` was that key.
 	bool HandleBackKey(const SDL_Event& event, editor::Workspace& workspace)
 	{
 		const bool isBackKey = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
@@ -1848,26 +1884,7 @@ namespace
 			return false;
 		}
 
-		ImGuiIO& io = ImGui::GetIO();
-		ImGuiContext& context = *ImGui::GetCurrentContext();
-
-		if (!context.OpenPopupStack.empty())
-		{
-			// Modal dialogs handle Escape as their cancel action on the next frame.
-			if (ImGui::GetTopMostPopupModal() != nullptr)
-			{
-				io.AddKeyEvent(ImGuiKey_Escape, true);
-				io.AddKeyEvent(ImGuiKey_Escape, false);
-			}
-			else
-			{
-				ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
-			}
-		}
-		else
-		{
-			editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
-		}
+		editor::GoBack(workspace);
 
 		return true;
 	}
@@ -2036,7 +2053,9 @@ namespace
 		const f32 userScale = host.m_Application->m_Workspace.m_UIScaleSetting;
 
 		const bool isHostScaleValid = editor::IsValidUIScale(host.m_Options.m_UIScale);
-		const bool isUserScaleValid = editor::IsValidUIScale(userScale);
+		// a setting of an earlier run does not take the place of --ui-scale
+		const bool isUserScaleValid =
+			editor::IsValidUIScale(userScale) && (!isHostScaleValid || loop.m_IsUIScaleSettingChanged);
 
 		if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED && !host.m_IsHeadless &&
 			(!isHostScaleValid || isUserScaleValid))
@@ -2079,19 +2098,11 @@ namespace
 	{
 		const editor_host::HostArguments& options = host.m_Options;
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
-		const editor::TouchResult touchTimer = editor::UpdateTouchTime(loop.m_Touch, SDL_GetTicks());
-
-		if (touchTimer.m_HasLongPressStarted)
-		{
-			ImGuiIO& io = ImGui::GetIO();
-			editor::RequestWorkspaceDragCancel(workspace);
-			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-			io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
-			io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
-		}
+		editor_host::ApplyLongPress(editor::UpdateTouchTime(loop.m_Touch, SDL_GetTicks()), ImGui::GetIO(), workspace);
 
 		FrameInfo frame;
 		frame.m_StartMicros = profile::CurrentTimeMicroseconds();
+		frame.m_StartGpuWaitMilliseconds = host.m_Application->m_EditorGpu.m_Device.m_GpuWaitMilliseconds;
 		const f32 deltaSeconds = static_cast<f32>(frame.m_StartMicros - loop.m_PreviousMicros) * 1.0e-6f;
 		loop.m_PreviousMicros = frame.m_StartMicros;
 
@@ -2130,7 +2141,7 @@ namespace
 	void AdvanceTourRecording(HostRun& host, FrameLoop& loop)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
-		const bool isAdvancing = host.m_Options.m_TourFramePrefix != nullptr || host.m_Options.m_ShouldPlayTour;
+		const bool isAdvancing = editor_host::IsTourSteppingAlone(host.m_Options, workspace.m_Options);
 
 		if (!isAdvancing || loop.m_FrameCount <= 1)
 		{
@@ -2413,12 +2424,16 @@ namespace
 		editor::ModelViewerGPU& modelViewerGpu = application.m_ModelViewerGpu;
 		editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
 
-		if (!modelViewer.m_WantsPicture)
+		// "Discard edits and show the model" in the Outliner takes the model, also while another tab hides the viewer.
+		const bool isModelAllowed = workspace.m_OutlinerPanel.m_IsModelChangeAllowed;
+
+		if (!modelViewer.m_WantsPicture && !isModelAllowed)
 		{
 			return;
 		}
 
 		const u64 renderCountBefore = modelViewerGpu.m_RenderCount;
+		modelViewer.m_MaterialDocumentSerial = workspace.m_DocumentSerial;
 		SDL_Texture* modelPicture = editor::UpdateModelViewerGPU
 		(
 			modelViewerGpu,
@@ -2941,16 +2956,20 @@ namespace
 	}
 
 	// Renders ImGui's draw data into the window's renderer; returns the CPU time of the frame so far, the UI's
-	// draw recording included (the present and its vsync wait are not).
-	f32 RenderImGuiFrame(HostRun& host, FrameLoop& loop, u64 startMicros)
+	// draw recording included. The waits for the GPU and the display are not in it, nor is the present.
+	f32 RenderImGuiFrame(HostRun& host, FrameLoop& loop, const FrameInfo& frame)
 	{
 		ImGui::Render();
 		const ImVec4 clearColor = ImGui::GetStyle().Colors[ImGuiCol_DockingEmptyBg];
+		// The pictures of the panels are drawn and waited for before this. A device made anew during the frame starts at 0.
+		const double gpuWaitMilliseconds = host.m_Application->m_EditorGpu.m_Device.m_GpuWaitMilliseconds;
+		f32 waitMilliseconds = static_cast<f32>(std::max(gpuWaitMilliseconds - frame.m_StartGpuWaitMilliseconds, 0.0));
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			const float rgba[4] = { clearColor.x, clearColor.y, clearColor.z, 1.0f };
 			loop.m_IsFrameSkipped = !editor::RenderVulkanUIFrame(host.m_Application->m_VulkanUi, rgba);
+			waitMilliseconds += host.m_Application->m_VulkanUi.m_WaitMilliseconds;
 			InjectDeviceLossIfOrdered(host, loop);
 		}
 		else
@@ -2961,7 +2980,9 @@ namespace
 			ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
 		}
 
-		return static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicros) * 0.001f;
+		const f32 frameMilliseconds = static_cast<f32>(profile::CurrentTimeMicroseconds() - frame.m_StartMicros) * 0.001f;
+
+		return editor::CPUWorkMilliseconds(frameMilliseconds, waitMilliseconds);
 	}
 
 	// Log view changes (touch pan and pinch included) so a headless device run can prove them from logcat.
@@ -3337,6 +3358,17 @@ namespace
 			);
 	}
 
+	// Whether a run that ends now was asked for a picture or a recorded tour and has not got that far: Ctrl+C, or a job that
+	// was cancelled.
+	bool IsPictureMissing(const HostRun& host, const FrameLoop& loop)
+	{
+		const editor_host::HostArguments& options = host.m_Options;
+		const bool isScreenshotMissing = options.m_ScreenshotPath != nullptr && loop.m_FrameCount < loop.m_TargetFrameCount;
+		const bool isTourRecorded = IsTourRecorded(host.m_Application->m_Workspace, loop);
+
+		return isScreenshotMissing || (options.m_TourFramePrefix != nullptr && !isTourRecorded);
+	}
+
 	// How many draw commands the ImGui frame just rendered holds, over all its lists.
 	u32 CountUIDrawCommands()
 	{
@@ -3358,8 +3390,10 @@ namespace
 	}
 
 	// View > Toggle system console.
-	void ApplySystemConsoleRequest(editor::Workspace& workspace)
+	void ApplySystemConsoleRequest(HostRun& host)
 	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+
 		if (!workspace.m_IsSystemConsoleToggleRequested)
 		{
 			return;
@@ -3374,7 +3408,7 @@ namespace
 		}
 		else if (platform::ShowSystemConsole(console))
 		{
-			editor_host::GuardSystemConsole();
+			editor_host::GuardSystemConsole(*host.m_LifecycleWatch);
 		}
 	}
 
@@ -3388,7 +3422,7 @@ namespace
 		StartImGuiFrame(host, loop);
 		PrepareFrameWindows(host, loop);
 		editor::DrawWorkspace(workspace, loop.m_SmoothedFramesPerSecond);
-		ApplySystemConsoleRequest(workspace);
+		ApplySystemConsoleRequest(host);
 		PlotFrameStats(loop, workspace);
 		StartFileDialog(host, fileDialog);
 		HandleFileDialogAnswer(workspace, fileDialog);
@@ -3401,7 +3435,7 @@ namespace
 		FinishSelfTestFrame(host, loop, frame);
 		SequenceFramePlan sequencePlan = PlanSequenceFrame(host, loop, frame);
 		RequestSequenceFrame(host, loop, sequencePlan);
-		const f32 cpuMillis = RenderImGuiFrame(host, loop, frame.m_StartMicros);
+		const f32 cpuMillis = RenderImGuiFrame(host, loop, frame);
 		PushPerformanceFrame(host, loop, cpuMillis);
 		++loop.m_FrameCount;
 		loop.m_SkippedFrameCount += loop.m_IsFrameSkipped ? 1 : 0;
@@ -3437,6 +3471,7 @@ namespace
 		if (IsRunFinished(host, loop))
 		{
 			loop.m_IsRunning = false;
+			loop.m_IsCutShort = IsPictureMissing(host, loop);
 		}
 	}
 
@@ -3448,6 +3483,8 @@ namespace
 		{
 			CORE_LOG_WARNING("no autosave when the app goes to the background: %s", SDL_GetError());
 		}
+
+		host.m_LifecycleWatch = &lifecycleWatch;
 
 		while (loop.m_IsRunning)
 		{
@@ -3470,7 +3507,7 @@ namespace
 
 			if (isResting && loop.m_IsRunning)
 			{
-				SDL_Delay(BACKGROUND_WAIT_MILLISECONDS);
+				RestWithoutDrawing();
 				continue;
 			}
 
@@ -3482,6 +3519,7 @@ namespace
 			RunFrame(host, loop, hasInputEvent);
 		}
 
+		host.m_LifecycleWatch = nullptr;
 		editor_host::StopLifecycleWatch(lifecycleWatch);
 	}
 
@@ -3714,6 +3752,13 @@ namespace
 			return 1;
 		}
 
+		if (loop.m_IsCutShort)
+		{
+			std::fprintf(stderr, "prismlab_editor: the run ended before its pictures were taken\n");
+
+			return 1;
+		}
+
 		if (options.m_IsSelfTest)
 		{
 			return loop.m_SelfTest.m_IsDone && loop.m_SelfTest.m_FailedCount == 0 ? 0 : 1;
@@ -3849,7 +3894,7 @@ namespace
 			"the platform stage fills in the platform context and the application"
 		);
 
-		platform::CrashHandler crashHandler;
+		platform::CrashHandler& crashHandler = host.m_CrashHandler;
 		std::string crashFolder;
 		// The application owns the one job system and passes it down with the registry (App/EngineContext.h).
 		const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
@@ -3922,8 +3967,15 @@ namespace
 		host.m_Fonts = &fonts;
 		host.m_Platform = &platformContext;
 		host.m_Application = application.get();
+		const int exitCode = RunWithApplication(host);
 
-		return RunWithApplication(host);
+		if (exitCode == EXIT_NATIVE_VULKAN_UNAVAILABLE)
+		{
+			// The threads of this run have ended; the next run installs a handler of its own, which its threads register with.
+			platform::UninstallCrashHandler(host.m_CrashHandler);
+		}
+
+		return exitCode;
 	}
 
 	// The window with its ImGui backends and everything after it, on a running SDL. `isNativeRefused`: native Vulkan
@@ -3970,9 +4022,9 @@ namespace
 		return RunWithPlatform(host);
 	}
 
-	// The stage that owns the profiler and the SDL window with its ImGui backends. Failures before the window exists need
+	// The stage that owns the SDL window with its ImGui backends. Failures before the window exists need
 	// no teardown beyond what the failing helper does; a backend failure leaves the renderer, the window and SDL to close.
-	int RunWithWindow(
+	int RunWithVideo(
 		editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,
 		reflect::Registry& registry,
@@ -3981,25 +4033,6 @@ namespace
 		bool isHeadless
 	)
 	{
-		// Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
-		const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
-
-		const bool isProfilerRunning = profile::IsProfilerRunning();
-
-		if (options.m_ShouldStartProfiler && !isProfilerRunning)
-		{
-			CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)");
-		}
-
-		profile::SetThreadName("Main thread");
-
-		if (options.m_ZoneSummaryPath)
-		{
-			profile::BeginZoneStatistics();
-		}
-
-		const ZoneSummaryGuard zoneSummaryGuard{ .m_Path = options.m_ZoneSummaryPath };
-
 		if (!SDL_Init(SDL_INIT_VIDEO))
 		{
 			CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
@@ -4028,6 +4061,55 @@ namespace
 
 		// everything of the native run is gone but SDL: the same arguments again, with an SDL renderer
 		return RunHostWindow(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless, true);
+	}
+
+	// The stage that owns the profiler and the zone statistics. The zone table is written however the run ended; a run that
+	// was asked for a table and could not write it has failed.
+	int RunWithProfiler(
+		editor_host::HostArguments& options,
+		const editor::AppOptions& appOptions,
+		reflect::Registry& registry,
+		const core::Allocator& editorAllocator,
+		const core::AllocationTracker* allocationTracker,
+		bool isHeadless
+	)
+	{
+		// Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
+		const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
+
+		const bool isProfilerRunning = profile::IsProfilerRunning();
+
+		if (options.m_ShouldStartProfiler && !isProfilerRunning)
+		{
+			CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)");
+		}
+
+		profile::SetThreadName("Main thread");
+
+		if (options.m_ZoneSummaryPath == nullptr)
+		{
+			return RunWithVideo(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless);
+		}
+
+		profile::BeginZoneStatistics();
+		const int exitCode = RunWithVideo(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless);
+		const bool isTableWritten = profile::WriteZoneSummary(options.m_ZoneSummaryPath);
+		profile::EndZoneStatistics();
+
+		if (!isTableWritten)
+		{
+			CORE_LOG_ERROR("zone summary not written: %s", options.m_ZoneSummaryPath);
+		}
+		else if (profile::DroppedZoneCount() > 0)
+		{
+			CORE_LOG_WARNING
+			(
+				"zone summary: it covers only the start of this long run, %u later zones are not in it",
+				profile::DroppedZoneCount()
+			);
+		}
+
+		return exitCode == 0 && !isTableWritten ? EXIT_FAILURE : exitCode;
 	}
 
 	// The stage that owns the reflection registry and the parsed options.
@@ -4069,7 +4151,7 @@ namespace
 			SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 		}
 
-		return RunWithWindow(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless);
+		return RunWithProfiler(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless);
 	}
 } // namespace
 

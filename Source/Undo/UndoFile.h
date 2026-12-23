@@ -18,7 +18,8 @@
 //   u32 current | u32 saved | u32 step limit | u32 domain count | u32 next step id
 //   per domain: u32 length, the name bytes
 //   steps:   label[LABEL_CAPACITY], parent, first child, next sibling, redo child, depth, first change, change count (u32 each),
-//            time (u64), coalesce key (u64), id (u32)
+//            time (u64: milliseconds since 1970, or since the start of the history in a file of the first release),
+//            coalesce key (u64), id (u32)
 //   changes: domain index (u32 into the domain table), op (u16), encoding (u8), target index, target generation (u32 each),
 //            value type id (u64, 0 = none), field owner id (u64, 0 = none), field index (u32), field name hash (u64),
 //            path[PATH_CAPACITY], offset, old begin, old size, new begin, new size (u32 each)
@@ -26,7 +27,7 @@
 //   u64 checksum: core::HashBytes64 (XXH3) of every byte before it
 // The checksum finds accidental damage (a changed offset or payload would patch the wrong bytes); it is no protection
 // against a file made to do harm. A new field goes at the end of its record with a new UNDO_FILE_VERSION; a reader
-// reads its own version only and refuses every other one.
+// reads the version of its context only and refuses every other one.
 //
 // USAGE:
 //   const undo::ChangeDomain* const domains[] = { &MY_CHANGES, &undo::OBJECT_FIELDS };
@@ -60,6 +61,9 @@ namespace undo
 	// "PUDO" as a little-endian u32: the first four bytes of a file.
 	inline constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
 	inline constexpr u32 UNDO_FILE_VERSION = 3;
+	// The same layout, for a history whose targets are slots of a grown table: the first release, which knows version 3 only,
+	// gives such slots out in another order (core::GrowSlotTable) and must not read the file.
+	inline constexpr u32 UNDO_FILE_VERSION_GROWN_TABLE = 4;
 	// the checksum at the end of a file
 	inline constexpr u32 UNDO_FILE_CHECKSUM_BYTES = sizeof(u64);
 	// longest domain name a file may hold (a larger length is a damaged file)
@@ -96,6 +100,11 @@ namespace undo
 		const reflect::Registry* m_Registry = nullptr;
 		// hash of the saved document state; the reader refuses a file with another one
 		u64 m_DocumentHash = 0;
+		// the version to write, and the only one that is read
+		u32 m_Version = UNDO_FILE_VERSION;
+		// Milliseconds since the file was written. The reader needs it only for a file without wall-clock times: its last step
+		// is taken to be that old.
+		u64 m_FileAgeMs = 0;
 	};
 
 	// Appends nothing on failure: `bytes` is replaced by the file only when OK is returned.
@@ -106,8 +115,9 @@ namespace undo
 		std::vector<u8>& bytes
 	);
 
-	// `history` is replaced only when OK is returned. The loaded history is at its saved current state and has no open step; its
-	// clock continues after the last saved step, so new edits sort after the old ones in JumpToTime. No loaded step
-	// coalesces with a later edit. The file holds no byte limit: `history` keeps the one it had.
+	// `history` is replaced only when OK is returned. The loaded history is at its saved current state and has no open step.
+	// Its clock has moved on by the time the file was closed and is never before the last saved step, so new edits sort after
+	// the old ones in JumpToTime. No loaded step coalesces with a later edit. The file holds no byte limit: `history` keeps
+	// the one it had.
 	[[nodiscard]] UndoFileStatus ReadHistory(std::span<const u8> bytes, const UndoFileContext& context, UndoHistory& history);
 } // namespace undo

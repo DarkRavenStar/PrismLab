@@ -18,6 +18,8 @@
 #include "Jobs/JobSystem.h"
 #include "Render/GLTFImport.h"
 #include "Render/MeshOptimize.h"
+#include "Render/ModelShowcase.h"
+#include "Render/StressScene.h"
 
 namespace
 {
@@ -205,13 +207,16 @@ namespace
 		for (const u32 index : indexed.m_Indices)
 		{
 			const u32 corner = static_cast<u32>(primitive.m_Mesh.m_Vertices.size());
+			// the texture is mirrored between the halves of the sphere, so all corners of a triangle have one bitangent sign
+			const u32 firstIndex = indexed.m_Indices[corner - corner % 3];
+			const bool isMirrored = indexed.m_Vertices[firstIndex].m_Position[0] < 0.0f;
 			render::Vertex vertex = indexed.m_Vertices[index];
 			const f32 tangent[render::MODEL_TANGENT_FLOATS] =
 			{
 				static_cast<f32>(corner % 3) - 1.0f,
 				static_cast<f32>(corner % 5) * 0.25f,
 				1.0f,
-				corner % 2 == 0 ? 1.0f : -1.0f,
+				isMirrored ? -1.0f : 1.0f,
 			};
 
 			render::PackTangent(tangent, vertex.m_Tangent);
@@ -222,7 +227,118 @@ namespace
 
 		return primitive;
 	}
+
+	constexpr u32 SEAM_GRID_CELLS = 8; // per side; the seam is the middle column of vertices
+
+	// A flat square whose left half uses the texture of the right half mirrored: the vertices of the middle column are there
+	// twice, equal in position, normal and UV, with opposite tangents.
+	render::ModelPrimitive MakeMirroredSquare()
+	{
+		render::ModelPrimitive primitive;
+
+		for (u32 half = 0; half < 2; ++half)
+		{
+			const f32 side = half == 0 ? 1.0f : -1.0f;
+			const u32 columns = SEAM_GRID_CELLS / 2 + 1;
+			const u32 rows = SEAM_GRID_CELLS + 1;
+			const u32 first = static_cast<u32>(primitive.m_Mesh.m_Vertices.size());
+
+			for (u32 i = 0; i < rows * columns; ++i)
+			{
+				const f32 u = static_cast<f32>(i % columns) / static_cast<f32>(columns - 1);
+				const f32 v = static_cast<f32>(i / columns) / static_cast<f32>(rows - 1);
+				const f32 tangent[render::MODEL_TANGENT_FLOATS] = { side, 0.0f, 0.0f, side };
+				render::Vertex vertex =
+				{
+					.m_Position =
+					{
+						side * u + 0.0f,
+						v,
+						0.0f,
+					}, // + 0: no -0 on the seam, the vertices are compared by their bytes
+					.m_Normal = { 0.0f, 0.0f, 1.0f },
+					.m_Uv = { u, v },
+				};
+
+				render::PackTangent(tangent, vertex.m_Tangent);
+				primitive.m_Mesh.m_Vertices.push_back(vertex);
+				primitive.m_Tangents.insert(primitive.m_Tangents.end(), tangent, tangent + render::MODEL_TANGENT_FLOATS);
+			}
+
+			for (u32 cell = 0; cell < SEAM_GRID_CELLS * (columns - 1); ++cell)
+			{
+				const u32 corner = first + cell / (columns - 1) * columns + cell % (columns - 1);
+				const u32 right = corner + 1;
+				const u32 above = corner + columns;
+				const u32 aboveRight = above + 1;
+				const std::array<u32, 6> turned = { corner, right, aboveRight, corner, aboveRight, above };
+				const std::array<u32, 6> mirrored = { corner, aboveRight, right, corner, above, aboveRight };
+				const std::array<u32, 6>& indices = half == 0 ? turned : mirrored;
+				primitive.m_Mesh.m_Indices.insert(primitive.m_Mesh.m_Indices.end(), indices.begin(), indices.end());
+			}
+		}
+
+		return primitive;
+	}
 } // namespace
+
+// A normal map is read through the tangent frame: a corner that takes the frame of the other side of the seam turns the
+// relief of its triangle inside out.
+TEST_CASE("ALevelOfDetailKeepsTheTangentSideAtAMirrorSeam")
+{
+	render::ModelPrimitive primitive = MakeMirroredSquare();
+	render::MeshOptimizeOptions options;
+	options.m_LodCount = 2;
+	options.m_LodTargetError = 0.5f;
+	render::OptimizePrimitive(primitive, options);
+	REQUIRE(!primitive.m_Lods.empty());
+
+	const auto signOf = [&](u32 index)
+	{
+		return primitive.m_Tangents[static_cast<size_t>(index) * render::MODEL_TANGENT_FLOATS + 3];
+	};
+
+	u32 mixedCount = 0;
+
+	for (size_t i = 0; i + 2 < primitive.m_LodIndices.size(); i += 3)
+	{
+		const f32 first = signOf(primitive.m_LodIndices[i]);
+		const f32 second = signOf(primitive.m_LodIndices[i + 1]);
+		const f32 third = signOf(primitive.m_LodIndices[i + 2]);
+		mixedCount += first != second || first != third ? 1 : 0;
+	}
+
+	CHECK(mixedCount == 0);
+}
+
+// The showcase builds the levels of a model that comes without them.
+TEST_CASE("AShowcaseLevelKeepsTheTangentSideAtAMirrorSeam")
+{
+	render::ModelAsset model = render::MakeMaterialGridModel(1, 1);
+	REQUIRE(model.m_Instances.size() == 1);
+	model.m_Primitives[model.m_Instances[0].m_Primitive] = MakeMirroredSquare();
+	render::StressScene scene;
+	REQUIRE(render::CreateModelShowcase(scene, { &model }, { .m_InstanceCount = 1, .m_MaterialVariantCount = 1 }, 1.0f));
+	const render::MeshRecord& mesh = scene.m_Meshes.m_Pool.m_Items[scene.m_Instances.m_Mesh[0]];
+	REQUIRE(mesh.m_LodCount > 0);
+
+	const auto signOf = [&](u32 index)
+	{
+		return scene.m_Meshes.m_Vertices[static_cast<size_t>(mesh.m_BaseVertex) + scene.m_Meshes.m_Indices[index]].m_Tangent[3];
+	};
+
+	const u32 firstIndex = mesh.m_FirstIndex + mesh.m_IndexCount;
+	const u32 lastIndex = mesh.m_FirstIndex + mesh.m_TotalIndexCount;
+	u32 mixedCount = 0;
+
+	for (u32 i = firstIndex; i + 2 < lastIndex; i += 3)
+	{
+		mixedCount += signOf(i) != signOf(i + 1) || signOf(i) != signOf(i + 2) ? 1 : 0;
+	}
+
+	CHECK(mixedCount == 0);
+	render::DestroyStressScene(scene);
+}
 
 TEST_CASE("CornerMeshWithTangentsPerCornerGetsLevelsOfDetail")
 {

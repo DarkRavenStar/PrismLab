@@ -193,20 +193,20 @@ id = "no_leading_spaces"
 description = "code is indented with tabs (TabWidth 4 in .codeformat), never with a run of leading spaces"
 dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
-exempt_parts = ["ThirdParty", "thirdparty"]
+exempt_parts = ["ThirdParty", "thirdparty", "build"]
 # Matched in the raw text: with comments and literals blanked, a line that starts with a string or char literal (one argument
 # per line) looks like a run of leading spaces.
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
 code_only = false
-max_uses = 1108
+max_uses = 1106
 
 [[regex_rules]]
 id = "no_void_cast_unused"
 description = "an unused parameter is marked MARK_UNUSED(x), not (void)x"
 dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
-exempt_parts = ["ThirdParty", "thirdparty"]
+exempt_parts = ["ThirdParty", "thirdparty", "build"]
 pattern = '(?:\(void\)\s*\(?\s*|static_cast<void>\s*\(\s*)[A-Za-z_]\w*\s*\)?\s*;|(?:^|\n)\s*\(void\)'
 message = "(void)x: use MARK_UNUSED(x)"
 max_uses = 0

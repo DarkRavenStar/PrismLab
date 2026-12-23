@@ -90,6 +90,32 @@ namespace
 #endif
 	}
 
+	// The dxc of an installed Windows SDK, or an empty text.
+	std::string FindWindowsSDKCompiler()
+	{
+		const fs::path signerFolder = material::FindDxilFolder(); // <SDK>/Redist/D3D/x64
+
+		if (signerFolder.empty())
+		{
+			return {};
+		}
+
+		const fs::path versions = signerFolder.parent_path().parent_path().parent_path() / "bin";
+		std::error_code ec;
+
+		for (const fs::directory_entry& version : fs::directory_iterator(versions, ec))
+		{
+			const fs::path compiler = version.path() / "x64" / "dxc.exe";
+
+			if (fs::is_regular_file(compiler, ec))
+			{
+				return compiler.generic_string();
+			}
+		}
+
+		return {};
+	}
+
 	const material::NodeCatalog& TestCatalog()
 	{
 		static material::NodeCatalog catalogue = []
@@ -3821,6 +3847,78 @@ TEST_CASE("EveryExampleAndTestMaterialIsTenTimesBelowTheInstructionLimit")
 	std::printf("  instructions: largest of %u files %u, limit %u\n", files, largest, material::MAX_SHADER_INSTRUCTIONS);
 	CHECK(files >= 8);
 	CHECK(largest * 10 <= material::MAX_SHADER_INSTRUCTIONS);
+}
+
+// The dxc of the Windows SDK is built without SPIR-V, and a PATH with the SDK's tools offers it.
+TEST_CASE("ACompilerWithoutSPIRVLeavesSPIRVToGlslang")
+{
+	const std::string compiler = FindWindowsSDKCompiler();
+	const bool isRunnable = !compiler.empty() && material::IsGlslangBuilt();
+
+	if (!isRunnable)
+	{
+		std::printf("  skipped: needs the dxc of a Windows SDK and a build with glslang\n");
+		engine::test::MarkTestSkipped();
+
+		return;
+	}
+
+	Fixture f;
+	BuildFullGraph(f);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	material::Optimize(ir);
+	const std::string hlsl = material::EmitHLSL(ir);
+
+	for (const bool isInProcess : { false, true })
+	{
+		CAPTURE(isInProcess);
+		material::ShaderService* service = material::ShaderServiceCreate
+		(
+			{
+				.m_DXCPath = compiler,
+				.m_UseInProcessCompiler = isInProcess,
+			},
+			nullptr
+		);
+
+		const u64 hash = material::ShaderHash(*service, { .m_Hlsl = hlsl });
+
+		// the first text finds out what the compiler lacks, the second starts from there
+		for (u64 text = 1; text <= 2; ++text)
+		{
+			const material::ShaderRequest request =
+			{
+				.m_Key = { .m_Material = text },
+				.m_Hlsl = hlsl + "\n// text " + std::to_string(text) + "\n",
+				.m_Target = material::ShaderTarget::SPIRV,
+			};
+
+			material::SubmitShader(*service, request);
+			material::ShaderResult result;
+			REQUIRE(material::QueryShader(*service, request.m_Key, request.m_Target, &result));
+			CHECK_MESSAGE(result.m_State == material::ShaderState::READY, result.m_Error.c_str());
+			CHECK(!result.m_Blob.empty());
+		}
+
+		CHECK(material::ShaderHash(*service, { .m_Hlsl = hlsl }) == hash); // a request keeps its cache entry
+
+		// a fault of the text itself is still reported
+		const material::ShaderRequest broken =
+		{
+			.m_Key = { .m_Material = 3 },
+			.m_Hlsl = hlsl + "\n#error broken on purpose\n",
+			.m_Target = material::ShaderTarget::SPIRV,
+		};
+
+		material::SubmitShader(*service, broken);
+		material::ShaderResult failed;
+		REQUIRE(material::QueryShader(*service, broken.m_Key, broken.m_Target, &failed));
+		CHECK(failed.m_State == material::ShaderState::FAILED);
+		CHECK(failed.m_Error.find("broken on purpose") != std::string::npos);
+		material::ShaderServiceDestroy(service);
+	}
 }
 
 TEST_CASE("InProcessDXCMatchesTheChildProcess")

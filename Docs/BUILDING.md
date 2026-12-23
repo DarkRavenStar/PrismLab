@@ -26,7 +26,7 @@ Every platform needs:
   The Android SDK's CMake 3.22 is enough for the Android native build.
 - Ninja, on `PATH`.
   Every preset in the root `CMakePresets.json` uses it; the separate tool projects under `Tools/` have their own presets.
-- Python 3, for the build, test and Android scripts in `Tools/`.
+- Python 3.11 or newer, for the build, test and Android scripts in `Tools/`.
 - Git, for the five submodules: SDL3, Dear ImGui, doctest, mimalloc and glslang.
 - A C++20 compiler.
   Which one depends on your platform; see [Presets](#presets).
@@ -86,6 +86,7 @@ python -I Tools/Deps.py status
 
 `Deps.py status` prints one line per dependency, ending in `ok`, `ok (dirty)`, `MISSING (run init)` or `DIFFERENT <commit> != pin <commit>`; the last two make it exit 1.
 If you cloned without `--recursive`, run `python -I Tools/Deps.py init` (or `git submodule update --init`).
+The same `Deps.py init` fills a ZIP download, which holds no submodules; it needs git on `PATH`.
 
 ## 3. The easiest way: VS Code
 
@@ -418,7 +419,7 @@ Shader compilers:
 
 - `Tools/CompileShaders.py` looks for DXC in this order: `--dxc`, `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`.
 - The editor compiles material shaders at run time and looks for DXC through `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`.
-  For SPIR-V without DXC, it uses the bundled glslang HLSL compiler after checking its caches.
+  For SPIR-V without DXC, or with one built without SPIR-V such as the Windows SDK's, it uses the bundled glslang HLSL compiler after checking its caches.
   DXIL always needs DXC.
 
 ### Environment variables
@@ -439,7 +440,7 @@ These names have no `PRISMLAB_` prefix; they belong to the platform SDKs and too
 | `CCACHE` | `ccache.exe` | preset `window` | `PATH`, `%ChocolateyInstall%\bin`, else no ccache |
 | `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | the Android SDK and NDK | `android-*` presets, `Android.py` | the SDK in `.tooling/android-sdk` in the folder that holds the repository, else `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
 | `JAVA_HOME` | a JDK 17 or 21 | `Android.py` | `%ProgramFiles%\Eclipse Adoptium`, `%ProgramFiles%\Java`, `/usr/lib/jvm` |
-| `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | emulator images, the Gradle cache | `Android.py` | `.tooling/android-avd` and `.tooling/gradle-home` in the folder that holds the repository |
+| `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | emulator images, the Gradle cache | `Android.py` | `.tooling/android-avd` and `.tooling/gradle-home` in the folder that holds the repository, else `~/.android/avd` and `~/.gradle` |
 | `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | `ohos-*` presets | the newest `ohos*` folder under `.tooling` in the folder that holds the repository; else the preset is reported missing |
 
 #### `PRISMLAB_*` project variables

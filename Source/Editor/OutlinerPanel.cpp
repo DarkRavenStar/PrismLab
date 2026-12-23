@@ -28,7 +28,7 @@ namespace
 	constexpr f32 INSPECTOR_ROWS = 7.0f;
 	constexpr f32 MIN_TREE_ROWS = 8.0f; // text lines the tree keeps even in a short window
 	constexpr const char* DRAG_PAYLOAD_TYPE = "SCENE_NODE";
-	// The tree item of a row; the renamed row has its own, and with it its own open state.
+	// The tree item of a row; the renamed row has its own. Both keep the open state under OutlinerTreeLine::m_OpenStateId.
 	constexpr const char* NODE_ROW_LABEL = "##node";
 	constexpr const char* RENAME_ROW_LABEL = "##rename";
 	constexpr f32 ROOT_DROP_MIN_HEIGHT = 24.0f;
@@ -57,8 +57,8 @@ namespace
 	}
 
 	// Lists the lines top to bottom: a depth-first walk that does not enter closed nodes. The ImGui id stack follows the
-	// path of each node (its index, then its item label), so an open state is stored under the id of that path: a node
-	// that moves to another parent starts open again.
+	// path of each node (its index, then NODE_ROW_LABEL, also while it is renamed), so an open state is stored under the
+	// id of that path: a node that moves to another parent starts open again.
 	void ListTreeLines(editor::OutlinerPanel& panel)
 	{
 		editor::OutlinerTree& tree = panel.m_Tree;
@@ -71,9 +71,8 @@ namespace
 		while (row != scene::NO_ROW)
 		{
 			const scene::NodeHandle node = scene::HandleAt(sceneTables, row);
-			const char* label = node == panel.m_Renaming ? RENAME_ROW_LABEL : NODE_ROW_LABEL;
 			ImGui::PushID(static_cast<int>(node.m_Index));
-			const ImGuiID openStateId = ImGui::GetID(label);
+			const ImGuiID openStateId = ImGui::GetID(NODE_ROW_LABEL);
 			// Open unless the user closed it.
 			const bool hasChildren = tree.m_FirstChild[row] != scene::NO_ROW;
 			const bool isOpenStateSet = openStates.GetInt(openStateId, 1) != 0;
@@ -88,7 +87,7 @@ namespace
 
 			if (isOpen)
 			{
-				ImGui::PushID(label);
+				ImGui::PushID(NODE_ROW_LABEL);
 				row = tree.m_FirstChild[row];
 				++depth;
 				continue;
@@ -108,13 +107,12 @@ namespace
 			row = tree.m_NextSibling[row];
 		}
 
-		tree.m_Renaming = panel.m_Renaming;
 		tree.m_AreLinesOutOfDate = false;
 		++tree.m_LineBuildCount;
 	}
 
 	// Brings the kept tree up to date: the links when the scene rows changed, the lines then and also when a node was
-	// opened or closed or another node is renamed. A frame without any of these costs three comparisons.
+	// opened or closed. A frame without any of these costs two comparisons.
 	void UpdateTree(editor::OutlinerPanel& panel)
 	{
 		editor::OutlinerTree& tree = panel.m_Tree;
@@ -128,7 +126,7 @@ namespace
 			tree.m_AreLinesOutOfDate = true;
 		}
 
-		if (tree.m_AreLinesOutOfDate || tree.m_Renaming != panel.m_Renaming)
+		if (tree.m_AreLinesOutOfDate)
 		{
 			ListTreeLines(panel);
 		}
@@ -366,7 +364,9 @@ namespace
 		}
 
 		const bool isHovered = ImGui::IsItemHovered();
-		const bool isRenameRequested = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+		const bool isDoubleClicked = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+		// two quick clicks on the arrow open and close the node
+		const bool isRenameRequested = isDoubleClicked && !ImGui::IsItemToggledOpen();
 
 		if (isRenameRequested)
 		{
@@ -379,6 +379,22 @@ namespace
 		return isOpen;
 	}
 
+	// The row whose menu opens becomes the active one, so that the keys beside the menu's items mean it too. A row of the
+	// selection keeps the others selected.
+	void ActivateMenuRow(editor::OutlinerPanel& panel, scene::NodeHandle node)
+	{
+		const bool isSelected = scene::IsSelected(panel.m_Scene, node);
+
+		if (isSelected)
+		{
+			panel.m_Active = node;
+		}
+		else
+		{
+			editor::OutlinerSelect(panel, node, false);
+		}
+	}
+
 	void DrawRowContextMenu(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line, scene::NodeHandle node)
 	{
 		scene::SceneTables& sceneTables = panel.m_Scene;
@@ -389,11 +405,19 @@ namespace
 			return;
 		}
 
-		const bool isPopupOpen = ImGui::BeginPopupContextItem("##context");
+		// The generation is part of the name: a node of another model can take this slot while the menu is open.
+		char popupName[32];
+		std::snprintf(popupName, sizeof popupName, "##context%u", node.m_Generation);
+		const bool isPopupOpen = ImGui::BeginPopupContextItem(popupName);
 
 		if (isPopupOpen)
 		{
 			panel.m_ContextNode = node;
+
+			if (ImGui::IsWindowAppearing())
+			{
+				ActivateMenuRow(panel, node);
+			}
 
 			if (ImGui::MenuItem("Add child"))
 			{
@@ -421,12 +445,11 @@ namespace
 
 			if (ImGui::MenuItem("Delete", "Del"))
 			{
-				editor::OutlinerSelect(panel, node, false);
 				editor::OutlinerDeleteSelection(panel);
 			}
 
 			ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/MenuItem/Delete");
-			ui::ItemTooltip("Delete this node and everything under it (Del); Undo brings it back.");
+			ui::ItemTooltip("Delete the selected nodes and everything under them (Del); Undo brings them back.");
 
 			ImGui::EndPopup();
 		}
@@ -910,10 +933,13 @@ namespace
 
 		const bool isChanged = edits.m_Count > 0;
 		const bool isButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+		const bool isHeld = isButtonDown || ui::IsValueHeldByKeyboard();
+		// typed into the field before, and applied only now that the next one is taken: a step of its own
+		const bool isTyped = isTextUnapplied || ui::IsControlJustTaken();
 
 		if (isChanged)
 		{
-			const bool isContinuation = panel.m_IsInspectorDragging && isButtonDown;
+			const bool isContinuation = panel.m_IsInspectorDragging && isHeld && !isTyped;
 			// one component of the quaternion edited alone would scale the object, and a reload would give another shape
 			scene::RepairRotation(record.m_Local.m_Rotation);
 			scene::EditSetLocal(panel.m_Scene, panel.m_History, node, record.m_Local, isContinuation);
@@ -926,7 +952,7 @@ namespace
 			RefreshUnsavedState(panel);
 		}
 
-		if (panel.m_IsInspectorDragging && !isButtonDown)
+		if (panel.m_IsInspectorDragging && !isHeld)
 		{
 			const undo::DomainBinding bindings[] =
 			{
@@ -939,7 +965,8 @@ namespace
 		}
 
 		// A frame without a change does not end a drag: the mouse may rest while the button stays down.
-		panel.m_IsInspectorDragging = isButtonDown && (isChanged || panel.m_IsInspectorDragging);
+		const bool isDragChange = isChanged && !isTyped;
+		panel.m_IsInspectorDragging = isHeld && (isDragChange || panel.m_IsInspectorDragging);
 	}
 
 	// The empty area below the tree: drop a row here to make it a root.
@@ -1062,6 +1089,14 @@ namespace editor
 		panel.m_IsModelChangeAllowed = false;
 
 		return isLoadDue && !isHeld && !isOutdated;
+	}
+
+	bool OutlinerNeedsItsModel(const OutlinerPanel& panel, std::string_view chosenKey)
+	{
+		const bool hasModel = panel.m_ModelKey != OUTLINER_MODEL_KEY_NONE;
+		const bool isOtherModel = panel.m_ModelKey != chosenKey;
+
+		return hasModel && isOtherModel && panel.m_HasUnsavedEdits && !panel.m_IsModelChangeAllowed;
 	}
 
 	void UpdateOutliner(OutlinerPanel& panel)
@@ -1245,10 +1280,13 @@ namespace editor
 	bool OutlinerWouldReplaceForeignFile(const OutlinerPanel& panel)
 	{
 		const platform::FileStamp own = OwnSceneStamp(panel);
+		const std::string sceneFile = OutlinerSceneFile(panel);
+		// std::filesystem cannot look at a content:// URI: only reading it tells whether something is there
+		const bool isContentURI = platform::IsContentURI(sceneFile.c_str());
 
-		if (own.m_IsKnown)
+		if (own.m_IsKnown || isContentURI)
 		{
-			return platform::HasFileChanged(OutlinerSceneFile(panel).c_str(), own);
+			return platform::HasFileChanged(sceneFile.c_str(), own);
 		}
 
 		// a path that cannot be looked at counts as free: the save then reports why it fails
@@ -1387,8 +1425,10 @@ namespace editor
 
 		if (!panel.m_Status.empty())
 		{
-			ImGui::SameLine();
-			ImGui::TextDisabled("| %s", panel.m_Status.c_str());
+			// it can name a file: wrapped, not cut at the edge of a narrow dock
+			ImGui::PushTextWrapPos(0.0f);
+			ImGui::TextDisabled("%s", panel.m_Status.c_str());
+			ImGui::PopTextWrapPos();
 		}
 
 		// The tree gets what the inspector below it leaves, but never less than MIN_TREE_ROWS rows: in a short dock the window scrolls

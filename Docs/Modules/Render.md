@@ -85,7 +85,8 @@ The sections below follow this order.
 Culling, level of detail and back-face culling each have their own section.
 On the GPU path with occlusion the passes are `Uploads` -> `Particles` -> `CullPhase1` -> `Forward` -> `HizPass0..2` -> `CullPhase2` -> `UpdateHistory` -> `ForwardPhase2` -> `Readback`.
 `HizPass0..2` are compute passes that build up to four pyramid levels each (see "Hi-Z occlusion culling").
-`prismlab_render --scene stress --cull gpu --occlusion on --frame-graph` prints it, and the Frame Graph panel draws it, with compute passes blue and buffers as circle sockets.
+`prismlab_render --scene stress --cull gpu --occlusion on --frame-graph` prints it.
+The Frame Graph panel of the editor draws the plan of the editor's own scenes (compute passes blue, buffers as circle sockets); they run without occlusion.
 
 ## Frame graph
 
@@ -253,7 +254,7 @@ SDL GPU places its own barriers and ignores the switch.
 
 Cost and why.
 Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
-At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L557)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
+At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L560)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
 Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, 2026-12-02, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
 
@@ -878,6 +879,7 @@ Source files: [GLTFImport.h](../../Source/Render/GLTFImport.h), [ModelAsset.h](.
 It holds primitives, metallic-roughness materials, decoded images and flattened instances.
 The importer uses cgltf and stb_image, vendored as [ThirdParty/cgltf](../../ThirdParty/cgltf/README.md) and [ThirdParty/stb](../../ThirdParty/stb/README.md).
 What is not imported is listed in the header and reported as warnings.
+A primitive without a material is drawn as a light grey, half rough dielectric (base colour 0.8, metallic 0, roughness 0.5), not as glTF's default, which is white, fully metallic and fully rough.
 Images decode in parallel when the caller passes its job system.
 `ImportGLTFFile(path, model, report, { .m_Jobs = &jobSystem })` runs one task per image.
 The importer starts no threads and reads no globals.
@@ -957,7 +959,7 @@ The instance transforms are 96-byte rows of an instance buffer (vertex storage s
 `ModelViewer::m_FrameCost` counts the draws, the pushes and the bytes of the last `ViewerRender`.
 Not done:
 
-- KHR_materials_iridescence, anisotropy, diffuse transmission and unlit.
+- KHR_materials_iridescence, anisotropy, diffuse transmission, dispersion, variants and unlit.
   The importer warns about them.
 - Two textures that share a shader slot (sheen colour + roughness, transmission + thickness) with different UV sets, transforms or samplers: the importer packs their images into one, read with the first texture's mapping (warned).
 - Transmissive surfaces seen through other transmissive surfaces:
@@ -1002,7 +1004,8 @@ It also prints the draw calls, uniform pushes and uniform bytes of the last fram
 The viewer can show a material graph.
 `ViewerSetGraphMaterial(viewer, service, key, materialHlsl, params, parameterPlaces)` compiles the generated surface from `material::EmitHLSL` together with [Shaders/PBRLighting.hlsli](../../Source/Render/Shaders/PBRLighting.hlsli).
 The result is one pixel shader, `PSGraph`, built on the shader service's threads.
-`ViewerUseGraphMaterial` switches the draw to it.
+`ViewerUseGraphMaterial` switches the draw to it, and `ViewerForgetGraphMaterial` lets go of it when another document is opened.
+It replaces the look of every surface, not its shape: a double-sided part of the model is still drawn on both sides.
 An edit builds its pipelines beside the ones in use and swaps only when all of them exist ([GraphMaterialPipelines.h](../../Source/Render/GraphMaterialPipelines.h)).
 A failed build leaves the last good material on screen, and the compile step ([MaterialCompile.h](../../Source/Render/MaterialCompile.h)) does not offer the failed shader again.
 `SetMaterialCompileParameter` on the viewer's `m_GraphCompile` edits values without a recompile.
@@ -1061,14 +1064,14 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
     the third pass kind, `Transmission`, between `Viewer` and `Transparent`: transmissive instances (`ViewerMaterial::m_IsTransmissive`, their own back-to-front list `m_TransmissionDraws`, no shadow) are drawn by `PSModelTransmission` with no blending.
     Before it the viewer copies the opaque HDR picture into the scene colour atlas (see below).
     When a blended surface may lie behind the glass, the atlas is made from a copy with those surfaces drawn in: the `GlassDepth` pass writes the depth of the nearest glass (`PSGlassDepth`, without the backs and holes that the glass does not show), and `PSModelBehindGlass` drops each pixel that lies in front of it, because the transparent pass draws that one over the glass. The pipelines of both are made when the first model with glass and blended surfaces is loaded.
-    The shader lights the surface with the diffuse weight `1 - transmission` (`ShadePbrSurfaceWeighted`) and adds the refracted scene times `transmission x (1 - metallic) x (1 - specular albedo)`, tinted by the base colour; the reflection of the specular layer is the usual specular term.
+    The shader lights the surface with the diffuse weight `1 - transmission` (`ShadePbrSurfaceWeighted`) and adds the refracted scene times `transmission x (1 - metallic) x (1 - specular albedo)`, tinted by the base colour and dimmed by what a sheen and a clear coat on top reflect (`LayersPassedShare`); the reflection of the specular layer is the usual specular term.
 - `KHR_materials_volume`.
   - Import:
     thickness factor and texture (green, in the transmission slot: two different images are packed into one at import), attenuation distance and colour.
   - Rendering:
     the ray leaves the surface along `refract(-view, normal, 1 / ior)` for `thickness x instance scale`; the point it reaches is projected into the opaque picture (screen-space refraction), and the light is dimmed by Beer-Lambert `exp(ln(attenuationColor) / attenuationDistance x ray length)`.
     Thickness 0 is a thin surface: no offset.
-    Roughness picks a blurrier level of the atlas, `roughness x clamp(2 ior - 2, 0, 1)` of the way down the chain, that is that factor times (level count - 1) levels in.
+    Roughness picks a blurrier level of the atlas, `roughness x clamp(2 ior - 2, 0, 1)` of the way down the chain, that is that factor times (level count - 1) levels in; roughness 0 shows the picture as it is.
 - `KHR_texture_transform`.
   - Import: offset, rotation, scale and `texCoord` per texture slot.
   - Rendering:
@@ -1222,6 +1225,8 @@ So glTF materials, which use `PBR.hlsl`, get the same result as compiled materia
   A record is directional, point or spot, and holds linear RGBA colour, intensity, range, cone angles, position, direction and a shadow flag.
   `AddLight` / `RemoveLight` / `FindLight` detect stale handles.
   Units follow glTF: lux for directional lights, candela for point and spot lights.
+  The lights of a glTF file (`KHR_lights_punctual`) keep the place and direction that the file gives them:
+  moving, hiding or deleting their node in the Outliner changes only the drawn parts of the model.
 - **Light math** is host-free and tested in `Tests/LightTests.cpp`.
   - `PunctualAttenuation` is the KHR_lights_punctual inverse square with the smooth range window `clamp(1 - (d / range)^4, 0, 1)`.
   - `SpotConeAttenuation` is the reference squared ramp between the inner and the outer cone.
@@ -1370,6 +1375,7 @@ The viewer draws textured models, one draw per instance.
 
 On native Vulkan with the bindless tier the showcase draws the models' real materials:
 base colour, metallic-roughness, normal, occlusion and emissive textures times their factors, as glTF 2.0 defines them.
+It draws them solid and single-sided: alpha modes, back faces, transmission, clear coat, sheen, specular, the index of refraction, texture transforms, the second UV set, the shading of unevenly scaled nodes and the glTF samplers are for the model viewer, and `--models` prints a warning for each that a model uses, samplers excepted.
 [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli) reads the material once (`EvaluateBindlessSurface`); [ForwardBindless.hlsl](../../Source/Render/Shaders/ForwardBindless.hlsl) lights it with one directional light and [ForwardEnvironmentBindless.hlsl](../../Source/Render/Shaders/ForwardEnvironmentBindless.hlsl) with the image based lighting of `--env`.
 `--models` uses the studio environment (`Assets/studio.exr`) when it is found; `--no-env` keeps the directional light, `--env sky|file` names another environment, and `--no-tint` keeps every copy's own colours.
 Without the bindless tier the showcase is not drawn (the textures need it).

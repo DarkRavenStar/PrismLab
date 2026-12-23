@@ -25,6 +25,78 @@ namespace
 		return Dot(offset, offset);
 	}
 
+	// Above this cosine an axis is too close to a direction to build a perpendicular one from.
+	constexpr f32 NEARLY_PARALLEL_COSINE = 0.8f;
+
+	// A zero scale leaves nothing of its column of a matrix. Fills those columns of `rotation` (row-major 3 x 3), so that it is
+	// a proper rotation which keeps the other columns; with only zero scales it is the identity.
+	void FillZeroScaleColumns(const f32 (&scale)[3], f32 (&rotation)[9])
+	{
+		core::Vec3 columns[3];
+		u32 zeroCount = 0;
+		u32 zeroColumn = 0;
+		u32 knownColumn = 0;
+
+		for (u32 c = 0; c < 3; ++c)
+		{
+			const bool isZero = scale[c] == 0.0f;
+			columns[c].x = rotation[c];
+			columns[c].y = rotation[3 + c];
+			columns[c].z = rotation[6 + c];
+			zeroCount += isZero ? 1u : 0u;
+			zeroColumn = isZero ? c : zeroColumn;
+			knownColumn = isZero ? knownColumn : c;
+		}
+
+		const core::Vec3 axes[3] =
+		{
+			{
+				.x = 1.0f,
+				.y = 0.0f,
+				.z = 0.0f,
+			},
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
+			},
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = 1.0f,
+			},
+		};
+
+		if (zeroCount == 1)
+		{
+			columns[zeroColumn] = core::Normalize(core::Cross(columns[(zeroColumn + 1) % 3], columns[(zeroColumn + 2) % 3]));
+		}
+		else if (zeroCount == 2)
+		{
+			// any turn about the known column is right; this one is the identity when the known column is its own axis
+			const core::Vec3 known = columns[knownColumn];
+			const u32 next = (knownColumn + 1) % 3;
+			const u32 last = (knownColumn + 2) % 3;
+			const bool isNextUsable = std::fabs(core::Dot(axes[next], known)) < NEARLY_PARALLEL_COSINE;
+			const core::Vec3 axis = isNextUsable ? axes[next] : axes[last];
+			columns[next] = core::Normalize(axis - known * core::Dot(axis, known));
+			columns[last] = core::Cross(known, columns[next]);
+		}
+		else if (zeroCount == 3)
+		{
+			columns[0] = axes[0];
+			columns[1] = axes[1];
+			columns[2] = axes[2];
+		}
+
+		for (u32 c = 0; c < 3; ++c)
+		{
+			rotation[c] = columns[c].x;
+			rotation[3 + c] = columns[c].y;
+			rotation[6 + c] = columns[c].z;
+		}
+	}
+
 	// Below this many draws an insertion sort is used: with no histograms to set up it took half the radix sort's time on
 	// 50-draw lists (ViewerPrepareBench, 100 draws), and the lists are short enough for its n^2.
 	constexpr size_t DRAW_ORDER_RADIX_MINIMUM = 64;
@@ -361,10 +433,11 @@ namespace render
 		{
 			for (u32 c = 0; c < 3; ++c)
 			{
-				const f32 identity = row == c ? 1.0f : 0.0f;
-				r[row * 3 + c] = scale[c] != 0.0f ? v[row * 4 + c] / scale[c] : identity;
+				r[row * 3 + c] = scale[c] != 0.0f ? v[row * 4 + c] / scale[c] : 0.0f;
 			}
 		}
+
+		FillZeroScaleColumns(scale, r);
 
 		const f32 trace = r[0] + r[4] + r[8];
 

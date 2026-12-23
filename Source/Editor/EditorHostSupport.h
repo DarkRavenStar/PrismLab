@@ -52,10 +52,20 @@ namespace editor_host
 		editor::WorkspaceOptions m_Workspace;
 	};
 
+	// Whether the tour takes its next step without a press on Next: a recording, or a --tour-play run until the
+	// user takes the window over. `workspace` holds the options as the running workspace has them.
+	inline bool IsTourSteppingAlone(const HostArguments& arguments, const editor::WorkspaceOptions& workspace)
+	{
+		return arguments.m_TourFramePrefix != nullptr || workspace.m_IsTourAutoPlayed;
+	}
+
 	// HostArguments borrows strings from AppOptions, which must remain alive and unchanged while they are used.
 	// False requests exit with the code written to the final argument (help or invalid options).
 	bool ParseOptionsReflected(const reflect::Registry&, int, char**, editor::AppOptions&, HostArguments&, int*);
 
 	// True means the event was consumed; gesture and long-press handling can also queue ImGui mouse events.
 	bool HandleTouch(editor::TouchState&, const SDL_Event&, ImGuiIO&, editor::Workspace&);
+
+	// Turns a long press that has just started into a right click at the finger, in place of the left press it began as.
+	void ApplyLongPress(const editor::TouchResult&, ImGuiIO&, editor::Workspace&);
 } // namespace editor_host

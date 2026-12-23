@@ -12,7 +12,8 @@ moving the reference later does not break the submodule) are not committed. They
   the untracked file deps.local.tsv          lines "name<TAB>folder"
 With no reference, init clones from the url.
 
-init    initialize registered submodules, use local references when available, check out the pin
+init    initialize registered submodules, use local references when available, check out the pin. A copy of the sources without
+        git data (a ZIP download) has no submodules: there each dependency is cloned into its folder
 status  one line per dependency: present, at the pin, dirty
 link    write an uncommitted CMakeUserPresets.json that sets PRISMLAB_DEP_<NAME>_DIR to the reference clones (junction mode)
 bump    move the pin to the reference clone's HEAD and check it out
@@ -74,6 +75,15 @@ def submodule_head(dep):
     return git("rev-parse", "HEAD", cwd=folder, check=False) or None
 
 
+def fetch_missing(dep, *options):
+    """Fill the folder of a dependency that is not there yet. `options` go to git (--reference and its folder)."""
+    if (ROOT / ".git").exists():
+        git("submodule", "update", "--init", *options, dep["path"])
+    else:  # a ZIP download: git knows no submodule here
+        git("clone", "-q", "--no-checkout", *options, dep["reference"] or dep["url"], str(ROOT / dep["path"]))
+        git("checkout", "-q", dep["commit"], cwd=ROOT / dep["path"])
+
+
 def dissociate(dep):
     """Copy borrowed objects into the submodule and drop the alternates link.
 
@@ -96,16 +106,17 @@ def init(deps):
         if not dep["reference"]:
             # no local clone: the canonical url (network)
             if not (folder / ".git").exists():
-                git("submodule", "update", "--init", dep["path"])
+                fetch_missing(dep)
             if submodule_head(dep) != dep["commit"]:
                 git("fetch", "-q", cwd=folder)
                 git("checkout", "-q", dep["commit"], cwd=folder)
             print(f"{dep['name']}: {dep['path']} at {submodule_head(dep)[:12]} (from {dep['url']})")
             continue
         # local override: never touch the network, clone/fetch from the reference
-        git("config", f"submodule.{dep['path']}.url", dep["reference"])
+        if (ROOT / ".git").exists():
+            git("config", f"submodule.{dep['path']}.url", dep["reference"])
         if not (folder / ".git").exists():
-            git("submodule", "update", "--init", "--reference", dep["reference"], dep["path"])
+            fetch_missing(dep, "--reference", dep["reference"])
         if submodule_head(dep) != dep["commit"]:
             git("fetch", "-q", dep["reference"], cwd=folder)  # newer commits of the reference (the submodule is dissociated)
             git("checkout", "-q", dep["commit"], cwd=folder)

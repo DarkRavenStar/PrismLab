@@ -63,7 +63,7 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also re
 | `Drag empty space` | Box select | `box select selects the nodes it touches` (SelfTest.cpp) |
 | `Shift, Ctrl or Alt+box` | Add to, invert or remove from the selection | `Shift+drag adds the box to the selection; Ctrl+drag inverts the selection of what the box covers; Alt+drag removes the box from the selection` (SelfTest.cpp) |
 | `Drag a node` | Move; onto a link to put it in | none |
-| `Ctrl while moving` | Snap to the grid | none |
+| `Ctrl while moving` | Snap to the grid | `UiCtrlDuringADragPutsTheDraggedCardOnTheGrid` |
 | `Alt while moving` | Do not put the node into a link | `UiAltHeldDuringANodeDragOnlyMovesTheNode`, `UiAltLetGoDuringANodeDragBringsTheInsertBack` |
 | `Drag a socket` | Make a link | `dragging output to input connects compatible sockets` (SelfTest.cpp) |
 | `Alt+click a link or socket` | Remove its links | `UiAnAltClickOnALinkRemovesIt`, `UiAnAltClickOnASocketRemovesAllItsLinksInOneFrame` |
@@ -158,7 +158,7 @@ No test covers these eight palette entries.
 
 The gesture tables above come from `Shortcuts.cpp`. These exist in the code and are not in that table.
 
-- [ ] Key: Android and OHOS back key - closes the top popup, else asks to quit (`HandleBackKey`, `EditorHost.cpp`): none
+- [ ] Key: Android and OHOS back key - closes the top popup, else an open tool window (node search, command palette, shortcuts, Preferences), else asks to quit (`GoBack`, `Workspace.cpp`): `TheBackKeyClosesAnOpenToolWindowBeforeItQuits`
 - [ ] Key: ImGui keyboard navigation - Tab, arrows, Enter and Space on widgets (`NavEnableKeyboard`, `EditorHost.cpp`; the Graph window sets `NoNavInputs`): none
 - [ ] Graph: Drag the end of an existing link (press an occupied input) - Move or remove that link: none
 - [ ] Graph: Drop a new link on empty canvas - Opens the add-node search with that socket: none

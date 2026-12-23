@@ -56,6 +56,26 @@ namespace ui
 				 static_cast<f32>((packed >> 24) & 0xffu) * INVERSE_CHANNEL_MAX };
 	}
 
+	// Whether a colour widget needs Dear ImGui's HDR flag: without it a drag cuts an emission colour to 1. The flag also takes
+	// the limits from hue and saturation, so a colour that does not need it goes without.
+	constexpr bool HasChannelAboveOne(const ColorRGBA& color)
+	{
+		return color.r > 1.0f || color.g > 1.0f || color.b > 1.0f;
+	}
+
+	// The colour that a Dear ImGui colour widget wrote into `channels`. With the HDR flag its numbers have no limit at all: a
+	// channel may be above 1, but not below 0.
+	constexpr ColorRGBA PickedColor(const f32 (&channels)[3], f32 alpha)
+	{
+		return
+		{
+			.r = channels[0] > 0.0f ? channels[0] : 0.0f,
+			.g = channels[1] > 0.0f ? channels[1] : 0.0f,
+			.b = channels[2] > 0.0f ? channels[2] : 0.0f,
+			.a = alpha,
+		};
+	}
+
 	constexpr ColorRGBA WithAlpha(const ColorRGBA& color, f32 alpha)
 	{
 		return { color.r, color.g, color.b, alpha };

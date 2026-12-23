@@ -18,18 +18,15 @@ namespace
 	// The card's rectangle at its stored position. `height` is NodeCardHeight of the node.
 	ui::NodeLayout ComputeNodeLayout(const ui::NodeRow& node, f32 height)
 	{
+		const bool isReroute = (node.m_Flags & ui::NODE_REROUTE) != 0;
+
 		ui::NodeLayout layout;
+		layout.m_Rect = ui::MakeRect(node.m_Position, { .x = ui::NodeCardWidth(node), .y = height });
 
-		if (node.m_Flags & ui::NODE_REROUTE)
+		if (!isReroute)
 		{
-			layout.m_Rect = ui::MakeRect(node.m_Position, { .x = ui::REROUTE_SIZE, .y = height });
-
-			return layout;
+			layout.m_HeaderHeight = ui::NODE_HEADER_HEIGHT;
 		}
-
-		const f32 width = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
-		layout.m_HeaderHeight = ui::NODE_HEADER_HEIGHT;
-		layout.m_Rect = ui::MakeRect(node.m_Position, { .x = width, .y = height });
 
 		return layout;
 	}
@@ -501,6 +498,16 @@ namespace ui
 		return isSocketLinked;
 	}
 
+	f32 NodeCardWidth(const NodeRow& node)
+	{
+		if (node.m_Flags & NODE_REROUTE)
+		{
+			return REROUTE_SIZE;
+		}
+
+		return node.m_Width > 0.0f ? node.m_Width : NODE_WIDTH;
+	}
+
 	f32 NodeCardHeight(const GraphView& graph, const NodeRow& node, std::span<const u8> isSocketLinked)
 	{
 		if (node.m_Flags & NODE_REROUTE)
@@ -576,6 +583,7 @@ namespace ui
 		MarkLinkedSockets(state, graph);
 
 		const bool isMoving = state.m_DragType == DragType::MOVE;
+		state.m_LayoutDelta = isMoving ? state.m_DragDelta : Vec2{};
 		bool hasBounds = false;
 		Rect bounds{};
 
@@ -721,6 +729,24 @@ namespace ui
 		return INVALID_INDEX;
 	}
 
+	static u32 HitTestSocketBruteForce(const CanvasState& state, const GraphView& graph, core::Vec2 world, f32 radius)
+	{
+		u32 bestSocket = INVALID_INDEX;
+		f32 bestDistanceSquared = radius * radius;
+
+		for (u32 i = static_cast<u32>(graph.m_Nodes.size()); i-- > 0;)
+		{
+			TestNodeSockets(state, graph, i, world, radius, bestSocket, bestDistanceSquared);
+
+			if (ContainsPoint(state.m_NodeLayouts[i].m_Rect, world))
+			{
+				break; // this card covers the pins of the cards below it
+			}
+		}
+
+		return bestSocket;
+	}
+
 	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, core::Vec2 world, f32 radius)
 	{
 		u32 bestSocket = INVALID_INDEX;
@@ -736,17 +762,18 @@ namespace ui
 
 		if (!hasCell)
 		{
-			for (u32 i = static_cast<u32>(graph.m_Nodes.size()); i-- > 0;)
-			{
-				TestNodeSockets(state, graph, i, world, radius, bestSocket, bestDistanceSquared);
-			}
-
-			return bestSocket;
+			return HitTestSocketBruteForce(state, graph, world, radius);
 		}
 
 		for (const u32* id = EndOfNodeRun(cell); id != cell.m_Begin;)
 		{
-			TestNodeSockets(state, graph, *--id, world, radius, bestSocket, bestDistanceSquared);
+			const u32 node = *--id;
+			TestNodeSockets(state, graph, node, world, radius, bestSocket, bestDistanceSquared);
+
+			if (ContainsPoint(state.m_NodeLayouts[node].m_Rect, world))
+			{
+				break; // this card covers the pins of the cards below it
+			}
 		}
 
 		return bestSocket;
@@ -1017,6 +1044,20 @@ namespace ui
 		return state.m_IsNodeSelected.Count();
 	}
 
+	// The edit goes on with the expected change. A drag that has not moved yet starts from the value the change left.
+	static void AcceptRevision(ValueFieldEdit& edit, const GraphView& graph)
+	{
+		const bool isChanged = edit.m_Revision != graph.m_Revision;
+
+		if (isChanged && edit.m_DragPixels == 0.0f)
+		{
+			edit.m_StartValue = SocketComponent(graph.m_Sockets[edit.m_Socket], edit.m_Component);
+		}
+
+		edit.m_Revision = graph.m_Revision;
+		edit.m_IsOwnChangePending = false;
+	}
+
 	void CancelStaleDrag(CanvasState& state, const GraphView& graph)
 	{
 		const std::size_t nodeCount = graph.m_Nodes.size();
@@ -1063,8 +1104,7 @@ namespace ui
 			}
 			else
 			{
-				edit.m_Revision = graph.m_Revision;
-				edit.m_IsOwnChangePending = false;
+				AcceptRevision(edit, graph);
 			}
 		}
 	}
@@ -1076,6 +1116,7 @@ namespace ui
 		state.m_DragDelta = {};
 		state.m_InsertTarget = {};
 		state.m_PressedNode = INVALID_INDEX; // a row index: it may name another node after a change
+		state.m_PressedFrame = INVALID_INDEX;
 		state.m_PressedLink = INVALID_INDEX;
 		state.m_LinkSourceSocket = INVALID_INDEX;
 		state.m_DetachedLink = INVALID_INDEX;
@@ -1092,6 +1133,7 @@ namespace ui
 		edit.m_Revision = graph.m_Revision;
 		edit.m_SocketCount = static_cast<u32>(graph.m_Sockets.size());
 		edit.m_LinkCount = static_cast<u32>(graph.m_Links.size());
+		edit.m_IsOwnChangePending = true; // the press may apply a number typed in a field that it leaves
 		edit.m_IsPopupOpenRequested = type == ValueEditType::TEXT_INPUT || type == ValueEditType::COLOR_PICKER;
 
 		if (socket < graph.m_Sockets.size())

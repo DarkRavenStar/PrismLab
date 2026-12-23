@@ -1,0 +1,140 @@
+diff --git a/ThirdParty/tinyexr/tinyexr.h b/ThirdParty/tinyexr/tinyexr.h
+index 1737cc4..d590d3c 100644
+--- a/ThirdParty/tinyexr/tinyexr.h
++++ b/ThirdParty/tinyexr/tinyexr.h
+@@ -7841,7 +7841,7 @@ static int rleUncompress(int inLength, int maxLength, const signed char in[],
+       int count = *in++;
+       inLength -= 2;
+ 
+-      if (0 > (maxLength -= count + 1)) return 0;
++      if ((0 > (maxLength -= count + 1)) || (inLength < 0)) return 0;
+ 
+       memset(out, *reinterpret_cast<const char *>(in), count + 1);
+       out += count + 1;
+@@ -8712,7 +8712,7 @@ static bool hufUnpackEncTable(
+     long long l = hcode[im] = getBits(6, c, lc, p);  // code length
+ 
+     if (l == (long long)LONG_ZEROCODE_RUN) {
+-      if (p - *pcode > ni) {
++      if (p - *pcode >= ni) {
+         return false;
+       }
+ 
+@@ -9194,11 +9194,13 @@ static int hufCompress(const unsigned short raw[], int nRaw,
+   return dataStart + data_length - compressed;
+ }
+ 
+-static bool hufUncompress(const char compressed[], int nCompressed,
+-                          std::vector<unsigned short> *raw) {
+-  if (nCompressed == 0) {
+-    if (raw->size() != 0) return false;
++// Bytes in front of the encoding table: five integers.
++const int HUF_HEADER_SIZE = 20;
+ 
++// `nRaw`: the values the block has to hold; one that ends earlier is damaged.
++static bool hufUncompress(const char compressed[], int nCompressed, int nRaw,
++                          std::vector<unsigned short> *raw) {
++  if (nCompressed < HUF_HEADER_SIZE) {
+     return false;
+   }
+ 
+@@ -9229,17 +9231,20 @@ static bool hufUncompress(const char compressed[], int nCompressed,
+ 
+     hufClearDecTable(&hdec.at(0));
+ 
+-    hufUnpackEncTable(&ptr, nCompressed - (ptr - compressed), im, iM,
+-                      &freq.at(0));
++    if (!hufUnpackEncTable(&ptr, nCompressed - (ptr - compressed), im, iM,
++                           &freq.at(0))) {
++      return false;
++    }
+ 
++    bool isDecoded = false;
+     {
+       if (nBits > 8 * (nCompressed - (ptr - compressed))) {
+         return false;
+       }
+ 
+-      hufBuildDecTable(&freq.at(0), im, iM, &hdec.at(0));
+-      hufDecode(&freq.at(0), &hdec.at(0), ptr, nBits, iM, raw->size(),
+-                raw->data());
++      isDecoded = hufBuildDecTable(&freq.at(0), im, iM, &hdec.at(0)) &&
++                  hufDecode(&freq.at(0), &hdec.at(0), ptr, nBits, iM, nRaw,
++                            raw->data());
+     }
+     // catch (...)
+     //{
+@@ -9248,9 +9253,8 @@ static bool hufUncompress(const char compressed[], int nCompressed,
+     //}
+ 
+     hufFreeDecTable(&hdec.at(0));
++    return isDecoded;
+   }
+-
+-  return true;
+ }
+ 
+ //
+@@ -9466,6 +9470,12 @@ static bool DecompressPiz(unsigned char *outPtr, const unsigned char *inPtr,
+ 
+   memset(bitmap.data(), 0, BITMAP_SIZE);
+ 
++  // The range of the bitmap (4 bytes) and the length of the Huffman data.
++  const size_t fixed_size = 4 + sizeof(int);
++  if (inLen < fixed_size) {
++    return false;
++  }
++
+   const unsigned char *ptr = inPtr;
+   // minNonZero = *(reinterpret_cast<const unsigned short *>(ptr));
+   tinyexr::cpy2(&minNonZero, reinterpret_cast<const unsigned short *>(ptr));
+@@ -9478,6 +9488,10 @@ static bool DecompressPiz(unsigned char *outPtr, const unsigned char *inPtr,
+   }
+ 
+   if (minNonZero <= maxNonZero) {
++    if (static_cast<size_t>(maxNonZero - minNonZero + 1) > inLen - fixed_size) {
++      return false;
++    }
++
+     memcpy(reinterpret_cast<char *>(&bitmap[0] + minNonZero), ptr,
+            maxNonZero - minNonZero + 1);
+     ptr += maxNonZero - minNonZero + 1;
+@@ -9497,12 +9511,16 @@ static bool DecompressPiz(unsigned char *outPtr, const unsigned char *inPtr,
+   tinyexr::cpy4(&length, reinterpret_cast<const int *>(ptr));
+   ptr += sizeof(int);
+ 
+-  if (size_t((ptr - inPtr) + length) > inLen) {
++  if (length < HUF_HEADER_SIZE || size_t((ptr - inPtr) + length) > inLen) {
+     return false;
+   }
+ 
+   std::vector<unsigned short> tmpBuffer(tmpBufSize);
+-  hufUncompress(reinterpret_cast<const char *>(ptr), length, &tmpBuffer);
++  if (!hufUncompress(reinterpret_cast<const char *>(ptr), length,
++                     static_cast<int>(tmpBufSize / sizeof(unsigned short)),
++                     &tmpBuffer)) {
++    return false;
++  }
+ 
+   //
+   // Wavelet decoding
+@@ -10401,13 +10419,13 @@ static bool DecodePixelData(/* out */ unsigned char **out_images,
+                 (size_t(height) - 1 - (size_t(y) + v)) * size_t(x_stride);
+           }
+ 
+-          for (int u = 0; u < width; u++) {
+-            if (reinterpret_cast<const unsigned char *>(line_ptr + u) >=
+-                (data_ptr + data_len)) {
+-              // Corrupsed data?
+-              return false;
+-            }
++          if (reinterpret_cast<const unsigned char *>(line_ptr + width) >
++              (data_ptr + data_len)) {
++            // Insufficient data size
++            return false;
++          }
+ 
++          for (int u = 0; u < width; u++) {
+             unsigned int val;
+             tinyexr::cpy4(&val, line_ptr + u);
+ 

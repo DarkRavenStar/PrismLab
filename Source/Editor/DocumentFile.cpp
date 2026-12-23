@@ -3,6 +3,7 @@
 #include "Editor/DocumentFile.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -17,6 +18,7 @@
 #include "Editor/SceneRecovery.h"
 #include "Editor/Workspace.h"
 #include "Platform/ContentURI.h"
+#include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
@@ -70,8 +72,44 @@ namespace
 		return areLinksCompact;
 	}
 
+	// False when the socket table of this compact graph grew while a few of its slots were still free. The first release then
+	// gave the new slots out before those, so the same sockets have other slots there.
+	bool HasSocketOrderOfTheFirstRelease(const graph::Graph& graph)
+	{
+		const u32 nodeCount = graph.m_Nodes.m_Pool.m_Slots.m_Count;
+		u32 capacity = graph::GraphDesc{}.m_SocketCapacity;
+		u32 socketCount = 0;
+
+		for (u32 node = 0; node < nodeCount; ++node)
+		{
+			const u32 usedBefore = socketCount;
+
+			for (u32 socket = graph.m_Nodes.m_FirstSocket[node]; socket != graph::INVALID_SLOT_INDEX;
+				 socket = graph.m_Sockets.m_NextSocket[socket])
+			{
+				++socketCount;
+			}
+
+			const bool isGrown = socketCount > capacity;
+
+			if (isGrown && usedBefore != capacity)
+			{
+				return false;
+			}
+
+			// as ReserveFreeSlots grows a full table
+			capacity = isGrown ? std::max(capacity * 2, socketCount) : capacity;
+		}
+
+		return true;
+	}
+
 	// What this build can load from an undo file of a material document.
-	undo::UndoFileContext MakeMaterialUndoContext(const reflect::Registry& registry, u64 documentHash)
+	undo::UndoFileContext MakeMaterialUndoContext(
+		const reflect::Registry& registry,
+		const graph::Graph& graph,
+		u64 documentHash
+	)
 	{
 		static const undo::ChangeDomain* const DOMAINS[] =
 		{
@@ -79,11 +117,14 @@ namespace
 			&editor::GRAPH_DOCUMENT_CHANGES,
 		};
 
+		const bool isOrderKept = HasSocketOrderOfTheFirstRelease(graph);
+
 		return
 		{
 			.m_Domains = DOMAINS,
 			.m_Registry = &registry,
 			.m_DocumentHash = documentHash,
+			.m_Version = isOrderKept ? undo::UNDO_FILE_VERSION : undo::UNDO_FILE_VERSION_GROWN_TABLE,
 		};
 	}
 
@@ -152,12 +193,6 @@ namespace
 		return true;
 	}
 
-	// The path that the UTF-8 text names.
-	std::filesystem::path MakeFilePath(const std::string& text)
-	{
-		return std::filesystem::path(reinterpret_cast<const char8_t*>(text.c_str()));
-	}
-
 	// A path as UTF-8 text.
 	std::string MakePathText(const std::filesystem::path& path)
 	{
@@ -170,7 +205,7 @@ namespace
 	bool RenameFile(const std::string& from, const std::string& to)
 	{
 		std::error_code error;
-		std::filesystem::rename(MakeFilePath(from), MakeFilePath(to), error);
+		std::filesystem::rename(platform::MakeFilePath(from), platform::MakeFilePath(to), error);
 
 		return !error;
 	}
@@ -187,7 +222,7 @@ namespace
 		if (restore == editor::BackupRestoreOp::REMOVE_NEW_BACKUP)
 		{
 			std::error_code ignored; // the save has failed already, and its error says why
-			std::filesystem::remove(MakeFilePath(backupPath), ignored);
+			std::filesystem::remove(platform::MakeFilePath(backupPath), ignored);
 
 			return;
 		}
@@ -253,7 +288,7 @@ namespace
 	bool ReadFileWriteTime(const std::string& path, i64& writeTime)
 	{
 		std::error_code error;
-		const std::filesystem::file_time_type written = std::filesystem::last_write_time(MakeFilePath(path), error);
+		const std::filesystem::file_time_type written = std::filesystem::last_write_time(platform::MakeFilePath(path), error);
 
 		if (error)
 		{
@@ -263,6 +298,43 @@ namespace
 		writeTime = static_cast<i64>(written.time_since_epoch().count());
 
 		return true;
+	}
+
+	// How long ago the file was written; 0 when that is not known or its time lies in the future.
+	u64 FileAgeMilliseconds(const std::string& path)
+	{
+		std::error_code error;
+		const std::filesystem::file_time_type written = std::filesystem::last_write_time(platform::MakeFilePath(path), error);
+
+		if (error)
+		{
+			return 0;
+		}
+
+		const auto age = std::filesystem::file_time_type::clock::now() - written;
+		const i64 milliseconds = static_cast<i64>(std::chrono::duration_cast<std::chrono::milliseconds>(age).count());
+
+		return static_cast<u64>(std::max<i64>(milliseconds, 0));
+	}
+
+	// Asked for a name with an extension. True when the text behind the last dot is a part of the name and no file type:
+	// "rust 1.2", "rust v1.2b", "rust 1.2 dark".
+	bool IsDotInsideName(const std::filesystem::path& path)
+	{
+		constexpr size_t FIRST_CHARACTER = 1; // behind the dot
+		const std::filesystem::path extension = path.extension();
+		const std::filesystem::path::string_type& text = extension.native();
+		const bool isDotLast = text.size() <= FIRST_CHARACTER;
+
+		if (isDotLast)
+		{
+			return true;
+		}
+
+		const bool startsWithDigit = text[FIRST_CHARACTER] >= '0' && text[FIRST_CHARACTER] <= '9';
+		const bool hasSpace = std::ranges::find(text, std::filesystem::path::value_type(' ')) != text.end();
+
+		return startsWithDigit || hasSpace;
 	}
 
 	// False when the recent file at `path` is gone: it leaves the list, and the log says so. `path` must not be an
@@ -908,7 +980,9 @@ namespace editor
 			return false;
 		}
 
-		const undo::UndoFileStatus status = undo::ReadHistory(bytes, context, history);
+		undo::UndoFileContext agedContext = context;
+		agedContext.m_FileAgeMs = FileAgeMilliseconds(path);
+		const undo::UndoFileStatus status = undo::ReadHistory(bytes, agedContext, history);
 
 		if (status != undo::UndoFileStatus::OK)
 		{
@@ -929,7 +1003,8 @@ namespace editor
 	)
 	{
 		std::error_code statusError; // the type below says all that is needed
-		const std::filesystem::file_type backupType = std::filesystem::status(MakeFilePath(backupPath), statusError).type();
+		const std::filesystem::file_type backupType =
+			std::filesystem::status(platform::MakeFilePath(backupPath), statusError).type();
 
 		hasOldBackup = backupType == std::filesystem::file_type::regular;
 
@@ -984,11 +1059,12 @@ namespace editor
 		// would keep a later save from replacing the backup.)
 		// some file systems have no permissions: the save matters more
 		std::error_code permissionError;
-		const std::filesystem::perms permissions = std::filesystem::status(MakeFilePath(path), permissionError).permissions();
+		const std::filesystem::perms permissions =
+			std::filesystem::status(platform::MakeFilePath(path), permissionError).permissions();
 
 		if (!permissionError)
 		{
-			std::filesystem::permissions(MakeFilePath(backupPath), permissions, permissionError);
+			std::filesystem::permissions(platform::MakeFilePath(backupPath), permissions, permissionError);
 		}
 #else
 		MARK_UNUSED(path);
@@ -1059,7 +1135,7 @@ namespace editor
 			{
 				// the save has succeeded: a file that cannot be removed only stays behind
 				std::error_code ignored;
-				std::filesystem::remove(MakeFilePath(setAsidePath), ignored);
+				std::filesystem::remove(platform::MakeFilePath(setAsidePath), ignored);
 			}
 
 			return true;
@@ -1152,13 +1228,13 @@ namespace editor
 		if (!IsGraphLayoutReproducible(document.Graph()))
 		{
 			std::error_code ignored;
-			std::filesystem::remove(MakeFilePath(UndoFilePath(path)), ignored);
+			std::filesystem::remove(platform::MakeFilePath(UndoFilePath(path)), ignored);
 
 			return;
 		}
 
 		const u64 hash = HashDocumentState(registry, editor::DescribeDocumentFile(document));
-		const undo::UndoFileContext context = MakeMaterialUndoContext(registry, hash);
+		const undo::UndoFileContext context = MakeMaterialUndoContext(registry, document.Graph(), hash);
 		std::string error;
 
 		if (!SaveUndoFile(document.Graph().m_History, context, path, &error))
@@ -1185,7 +1261,7 @@ namespace editor
 
 		const reflect::Registry& registry = *workspace.m_Engine.m_Registry;
 		const u64 hash = HashDocumentState(registry, editor::DescribeDocumentFile(document));
-		const undo::UndoFileContext context = MakeMaterialUndoContext(registry, hash);
+		const undo::UndoFileContext context = MakeMaterialUndoContext(registry, document.Graph(), hash);
 		std::string error;
 
 		if (!LoadUndoFile(document.RestorableHistory(), context, path, &error))
@@ -1198,10 +1274,8 @@ namespace editor
 	{
 		const bool isEmptyPath = path.empty();
 		const bool isContentURI = platform::IsContentURI(path.c_str());
-		const std::string ownExtension = MakePathText(MakeFilePath(path).extension());
-		// ".5" in "brick v1.5" is part of the name, not the type of the file
-		const bool isNumber = ownExtension.size() > 1 && ownExtension.find_first_not_of("0123456789", 1) == std::string::npos;
-		const bool hasExtension = !ownExtension.empty() && !isNumber;
+		const std::filesystem::path name = platform::MakeFilePath(path);
+		const bool hasExtension = name.has_extension() && !IsDotInsideName(name);
 
 		if (isEmptyPath || isContentURI || hasExtension)
 		{
@@ -1210,7 +1284,7 @@ namespace editor
 
 		const std::string longer = path + extension;
 		std::error_code error;
-		const bool isTaken = std::filesystem::exists(MakeFilePath(longer), error);
+		const bool isTaken = std::filesystem::exists(platform::MakeFilePath(longer), error);
 		const bool isUnknown = static_cast<bool>(error);
 
 		return isTaken || isUnknown ? path : longer;
@@ -1250,6 +1324,8 @@ namespace editor
 		workspace.m_DocumentPath = std::string(path);
 		workspace.m_DocumentStamp = stamp;
 		workspace.m_IsOverwriteQuestionOpen = false;
+		// A question about this document's changes has its answer, also when the save was started before it was asked.
+		workspace.m_IsDiscardWaitingForSave = workspace.m_PendingDiscard != DiscardAction::NONE;
 		AddRecentFile(workspace.m_RecentFiles, workspace.m_DocumentPath);
 		// The changes are in a file of the user's now: nothing is left to recover, whether the autosave file goes or not.
 		RemoveOwnRecoveryRecord(workspace, FindWrittenAutosave(workspace.m_Autosave, workspace.m_DocumentSerial));
@@ -1528,7 +1604,7 @@ namespace editor
 		}
 
 		std::error_code error; // a folder that cannot be listed offers nothing
-		std::filesystem::directory_iterator entry(MakeFilePath(state.m_Folder), error);
+		std::filesystem::directory_iterator entry(platform::MakeFilePath(state.m_Folder), error);
 
 		for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error))
 		{
@@ -1644,8 +1720,8 @@ namespace editor
 		return true;
 	}
 
-	// After a clean recovery: the document keeps its path unless the file changed since the offer, and the autosave record
-	// moves to the file of this run.
+	// After a clean recovery: the document keeps its path unless the file was changed after the autosave, and the autosave
+	// record moves to the file of this run.
 	static void AdoptRecoveredAutosave(editor::Workspace& workspace, const RecoveryOffer& offer, const std::string& takenPath)
 	{
 		AutosaveState& state = workspace.m_Autosave;
@@ -1865,7 +1941,7 @@ namespace editor
 	{
 		const std::string recordPath = editor::RecoveryRecordPath(autosavePath);
 		std::error_code error;
-		std::filesystem::remove(MakeFilePath(recordPath), error);
+		std::filesystem::remove(platform::MakeFilePath(recordPath), error);
 
 		if (error)
 		{
@@ -1876,7 +1952,7 @@ namespace editor
 	void RemoveAutosaveFile(editor::Workspace& workspace, const std::string& path)
 	{
 		std::error_code error;
-		std::filesystem::remove(MakeFilePath(path), error);
+		std::filesystem::remove(platform::MakeFilePath(path), error);
 
 		if (error)
 		{

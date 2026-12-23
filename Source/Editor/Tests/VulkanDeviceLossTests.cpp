@@ -115,6 +115,14 @@ TEST_CASE("the recreation after a loss waits while the window is minimized")
 	CHECK_FALSE(editor::IsRecoveryWaitingForWindow(false, true));
 }
 
+TEST_CASE("the start waits while the window is minimized, unless nobody can restore it")
+{
+	CHECK(editor::IsStartWaitingForWindow(false, true, false));
+	CHECK_FALSE(editor::IsStartWaitingForWindow(false, false, false));
+	CHECK_FALSE(editor::IsStartWaitingForWindow(true, true, false));
+	CHECK_FALSE(editor::IsStartWaitingForWindow(false, true, true));
+}
+
 TEST_CASE("an idle wait that fails for another reason does not free what the GPU may still read")
 {
 	i32 result = RESULT_OUT_OF_HOST_MEMORY;

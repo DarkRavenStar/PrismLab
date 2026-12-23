@@ -107,8 +107,7 @@ namespace editor
 		// absolute; empty: a document that was never saved. Of an Outliner scene: OutlinerPanel::m_ModelKey.
 		std::string m_DocumentPath;
 		bool m_IsOutlinerScene = false; // the autosave file is a scene of the Outliner (SceneRecovery.h), not a document
-		// Of an Outliner scene: OutlinerPanel::m_ScenePath as typed; empty in a record that does not name it
-		std::string m_ScenePath{};
+		std::string m_ScenePath; // of an Outliner scene: OutlinerPanel::m_ScenePath, the file its Save writes
 		u64 m_SessionId = 0; // AutosaveState::m_SessionId of the run that wrote it
 		// of that run: while it is open, its autosave files are not offered
 		u32 m_ProcessNumber = 0;

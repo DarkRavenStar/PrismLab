@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "Core/Log.h"
 #include "Editor/FileHandling.h"
 #include "Editor/UIScale.h"
 #include "Editor/Workspace.h"
@@ -174,7 +175,12 @@ namespace editor
 		return std::string(preferencesFolder) + "imgui.ini";
 	}
 
-	SettingsLoadStatus LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
+	SettingsLoadStatus LoadSettingsFile(
+		const reflect::Registry& registry,
+		const char* path,
+		UserSettings& settings,
+		std::string* error
+	)
 	{
 		std::string text;
 		const platform::PlatformStatus status = platform::ReadWholeFile(path, text, MAXIMUM_SETTINGS_FILE_BYTES);
@@ -188,10 +194,15 @@ namespace editor
 
 		if (status != platform::PlatformStatus::OK)
 		{
+			if (error != nullptr)
+			{
+				*error = platform::GetPlatformStatusName(status);
+			}
+
 			return SettingsLoadStatus::UNREADABLE;
 		}
 
-		const bool isRead = ReadSettingsText(registry, text, loaded, nullptr);
+		const bool isRead = ReadSettingsText(registry, text, loaded, error);
 
 		if (!isRead)
 		{
@@ -274,20 +285,32 @@ namespace editor
 		workspace.m_AutosaveIntervalSeconds = ValidAutosaveInterval(settings.m_AutosaveIntervalSeconds);
 	}
 
-	SettingsLoadStatus LoadWorkspaceSettings(const reflect::Registry& registry, const char* path, Workspace& workspace)
+	bool LoadWorkspaceSettings(const reflect::Registry& registry, const char* path, Workspace& workspace)
 	{
 		UserSettings settings = ReadUserSettings(workspace);
-		const SettingsLoadStatus status = LoadSettingsFile(registry, path, settings);
+		std::string error;
+		const SettingsLoadStatus status = LoadSettingsFile(registry, path, settings, &error);
 
 		if (status == SettingsLoadStatus::LOADED)
 		{
 			ApplyUserSettings(settings, workspace);
 		}
-		else if (status == SettingsLoadStatus::UNREADABLE)
+
+		if (status != SettingsLoadStatus::UNREADABLE)
 		{
-			LogToWorkspace(workspace, LogLevel::WARN, "Settings are not saved: cannot read %s", path);
+			return true;
 		}
 
-		return status;
+		CORE_LOG_WARNING("settings not read, left as they are: %s (%s)", path, error.c_str());
+		LogToWorkspace
+		(
+			workspace,
+			LogLevel::WARN,
+			"This run uses the default settings and saves none: %s cannot be read (%s). Correct or delete it.",
+			path,
+			error.c_str()
+		);
+
+		return false;
 	}
 } // namespace editor

@@ -40,7 +40,7 @@ flowchart LR
 ## Quick start
 
 1. Install the prerequisites:
-   a C++20 compiler (MSVC 2022, Clang or GCC), CMake, Ninja, Git, Python 3 and the Vulkan SDK.
+   a C++20 compiler (MSVC 2022, Clang or GCC), CMake, Ninja, Git, Python 3.11 or newer and the Vulkan SDK.
    [Docs/BUILDING.md](Docs/BUILDING.md) lists the versions and what each one is for.
 2. Clone the repository with its submodules.
    Use the clone address of this repository in place of `<repository URL>`:

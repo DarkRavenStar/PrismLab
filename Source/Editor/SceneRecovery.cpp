@@ -12,6 +12,7 @@
 #include "Editor/DocumentFile.h"
 #include "Editor/FileHandling.h"
 #include "Editor/Workspace.h"
+#include "Platform/FilePath.h"
 #include "Platform/FileWrite.h"
 #include "Scene/SceneJSON.h"
 
@@ -34,9 +35,8 @@ namespace
 	// path of their own on the disk and keep their names.
 	std::string RecordedModelKey(const std::string& modelKey)
 	{
-		const std::filesystem::path path(reinterpret_cast<const char8_t*>(modelKey.c_str()));
 		std::error_code error;
-		const bool isFile = std::filesystem::is_regular_file(path, error);
+		const bool isFile = std::filesystem::is_regular_file(platform::MakeFilePath(modelKey), error);
 
 		return isFile ? editor::MakeAbsolutePathText(modelKey) : modelKey;
 	}
@@ -289,10 +289,10 @@ namespace editor
 			return;
 		}
 
-		// Save writes the scene file the lost run named, and this run's record names it again
 		if (!taken.m_ScenePath.empty())
 		{
-			std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", taken.m_ScenePath.c_str());
+			// Save goes to the file the scene had. It asks first when that file exists: this run has not read it.
+			std::snprintf(panel.m_ScenePath, sizeof panel.m_ScenePath, "%s", taken.m_ScenePath.c_str());
 		}
 
 		LogToWorkspace(workspace, LogLevel::OK, "Recovered the Outliner scene %s", taken.m_AutosavePath.c_str());

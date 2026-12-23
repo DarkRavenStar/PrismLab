@@ -15,7 +15,8 @@ their windows are listed as "other".
 Windows reuses process ids and a process keeps the id of its parent after that parent has exited, so a process joins the
 descendants only when it did not start before the process that now holds its parent id.
 Windows that were already open at the start are ignored. Check.py uses WindowWatcher for its "windows" step.
-Exit code of the command line form = the command's exit code, or 99 when a culprit window appeared and the command passed.
+Exit code of the command line form = the command's exit code, or 99 when a culprit window appeared and the command passed,
+or 130 when Ctrl-C ended the command.
 Windows only; on other systems the watcher reports nothing.
 """
 
@@ -32,6 +33,7 @@ POLL_SECONDS = 0.05
 LOOKUP_JOIN_SECONDS = 30  # longest wait for one command-line lookup when the watch ends
 WSLG_PROCESS_NAMES = ("msrdc.exe", "wslg.exe")  # WSLg shows Linux windows through these on the Windows desktop
 EXIT_CULPRIT = 99
+EXIT_INTERRUPTED = 130  # what a shell reports for Ctrl-C
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 TH32CS_SNAPPROCESS = 0x2
 INVALID_HANDLE = (1 << (8 * struct.calcsize("P"))) - 1  # INVALID_HANDLE_VALUE as the unsigned pointer value ctypes returns
@@ -360,6 +362,8 @@ def main():
     options = parser.parse_args(arguments)
     if options.selftest:
         return selftest()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # a window title can hold any character, the console's code page cannot
     watcher = WindowWatcher(interval=options.interval).start()
     code = 0
     try:
@@ -369,7 +373,8 @@ def main():
             while True:
                 time.sleep(1)
     except KeyboardInterrupt:
-        pass
+        if command:
+            code = EXIT_INTERRUPTED  # without a command Ctrl+C is the normal end
     watcher.stop()
     lines = [format_event(e) for e in watcher.events]
     print("\n".join(lines) or "no new visible windows")

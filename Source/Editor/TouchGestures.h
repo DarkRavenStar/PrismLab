@@ -13,7 +13,7 @@ namespace editor
 	inline constexpr f32 PINCH_NOTCH_RATIO = 1.1f;
 	inline constexpr u32 TOUCH_MAX_FINGERS = 2; // a third finger is ignored
 	inline constexpr u64 TOUCH_LONG_PRESS_MILLISECONDS = 500;
-	inline constexpr f32 TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD = 12.0f;
+	inline constexpr f32 TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD = 12.0f; // pixels at UI scale 1
 
 	enum class TouchPhase : u8
 	{
@@ -48,13 +48,23 @@ namespace editor
 		bool m_HasGestureEnded = false;
 		bool m_HasLongPressStarted = false;
 		bool m_HasLongPressEnded = false;
-		// centre of the two fingers (valid while active, and on the frame it ends)
+		// centre of the two fingers (valid while active, and on the frame it ends), or the finger whose long press started
 		f32 m_CenterX = 0.0f;
 		f32 m_CenterY = 0.0f;
 	};
 
-	// Positions are in pixels and timestamps in milliseconds. A single finger can end an active long press on release.
-	TouchResult UpdateTouch(TouchState& state, u64 fingerId, TouchPhase phase, f32 x, f32 y, u64 milliseconds);
+	// Positions are in pixels and timestamps in milliseconds. A single finger can end an active long press on release. A
+	// finger that moves more than `movementLimit` pixels starts none.
+	TouchResult UpdateTouch
+	(
+		TouchState& state,
+		u64 fingerId,
+		TouchPhase phase,
+		f32 x,
+		f32 y,
+		u64 milliseconds,
+		f32 movementLimit = TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD
+	);
 
 	// Call with the current time in milliseconds to start an eligible stationary finger's long press.
 	TouchResult UpdateTouchTime(TouchState& state, u64 milliseconds);

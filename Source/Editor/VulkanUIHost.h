@@ -131,6 +131,9 @@ namespace editor
 		u32 m_FrameSlot = 0;
 		u32 m_AcquiredImageIndex = ~0u;
 		bool m_HasAcquiredImage = false;
+		// How long the last RenderVulkanUIFrame waited: for the GPU to finish an earlier frame and for the display to give an
+		// image back. No work of the CPU (CPUWorkMilliseconds).
+		f32 m_WaitMilliseconds = 0.0f;
 		bool m_NeedsRecreate = false;
 		// acquire, submit or present reported VK_ERROR_DEVICE_LOST: no frame can be drawn on this host again; the editor host tears
 		// it down and makes it again (RecoverNativeVulkan), and it quits with an error only when that fails
@@ -169,6 +172,13 @@ namespace editor
 	// Acquires a swapchain image, records dynamic rendering + ImGui_ImplVulkan_RenderDrawData and submits.
 	// Returns false when the frame was skipped (minimized window or OUT_OF_DATE); PresentVulkanUIFrame is then a no-op.
 	bool RenderVulkanUIFrame(VulkanUIHost& host, const float clearColor[4]);
+
+	// The CPU work of a frame that took `frameMilliseconds`, `waitMilliseconds` of them spent waiting. The two are read from
+	// different clocks, so a frame of nothing but waiting is 0, never less.
+	[[nodiscard]] constexpr f32 CPUWorkMilliseconds(f32 frameMilliseconds, f32 waitMilliseconds)
+	{
+		return frameMilliseconds > waitMilliseconds ? frameMilliseconds - waitMilliseconds : 0.0f;
+	}
 
 	// Presents the swapchain image rendered by the last RenderVulkanUIFrame.
 	void PresentVulkanUIFrame(VulkanUIHost& host);

@@ -20,7 +20,8 @@ folder next to this repository (`.tooling/android-sdk`, `.tooling/android-avd`, 
 usual install folders:
   ANDROID_HOME or ANDROID_SDK_ROOT   SDK          ANDROID_NDK_HOME   NDK (else the newest under <sdk>/ndk)
   JAVA_HOME                          JDK 17 or 21 (else %ProgramFiles%/Eclipse Adoptium, %ProgramFiles%/Java)
-  ANDROID_AVD_HOME                   AVD folder   GRADLE_USER_HOME   Gradle cache
+  ANDROID_AVD_HOME                   AVD folder (else ~/.android/avd, where Android Studio puts its images)
+  GRADLE_USER_HOME                   Gradle cache (else ~/.gradle, Gradle's own default)
 
 Gradle runs offline when its cache holds the Android plugin of the generated project; on a new machine it fetches what it needs.
 --offline and --online decide it instead.
@@ -55,6 +56,7 @@ compile_shaders = tool_common.load_tool("CompileShaders")
 WORKSPACE = ROOT.parent  # the folder that holds prismlab, engine, .tooling
 SDL_DIR = ROOT / "ThirdParty" / "sdl"
 PACKAGE = "org.prismlab.editor"
+APP_NAME = "PrismLab"  # shown under the icon and in the list of recent apps
 ACTIVITY = ".EditorActivity"  # SDL's create-android-project.py names it from the last package component
 MAIN_SOURCE = ROOT / "Source" / "Editor" / "main.cpp"
 HOST_PARENT = ROOT / "build" / "android-host"
@@ -100,6 +102,19 @@ def find_ndk(sdk):
     return None
 
 
+def gradle_ndk_lines(sdk, ndk):
+    """The NDK lines of build.gradle. Gradle looks for a version under <sdk>/ndk only, where the folder has its name; an NDK
+    anywhere else (ANDROID_NDK_HOME) is named by its folder too, with the version its source.properties holds."""
+    if Path(ndk).parent == Path(sdk) / "ndk":
+        return f'ndkVersion = "{Path(ndk).name}"'
+    properties = Path(ndk) / "source.properties"
+    text = properties.read_text(encoding="utf-8", errors="replace") if properties.is_file() else ""
+    revision = re.search(r"^Pkg\.Revision\s*=\s*(\S+)", text, re.MULTILINE)
+    version = f'ndkVersion = "{revision.group(1) if revision else Path(ndk).name}"'
+    folder = Path(ndk).as_posix().replace("'", "\\'")  # a Groovy string in single quotes
+    return f"{version}\n    ndkPath = '{folder}'"
+
+
 def find_sdk_cmake(sdk):
     """The newest SDK CMake folder (3.22.1 before 3.9.0 by number, not by text); None when there is none."""
     if not sdk or not (sdk / "cmake").is_dir():
@@ -140,8 +155,11 @@ def discover():
     sdk = find_sdk()
     ndk = find_ndk(sdk)
     jdk = find_jdk()
-    avd_home = first_existing([os.environ.get("ANDROID_AVD_HOME"), WORKSPACE / ".tooling" / "android-avd"])
-    gradle_home = first_existing([os.environ.get("GRADLE_USER_HOME"), WORKSPACE / ".tooling" / "gradle-home"])
+    avd_home = first_existing(
+        [os.environ.get("ANDROID_AVD_HOME"), WORKSPACE / ".tooling" / "android-avd", Path.home() / ".android" / "avd"]
+    )
+    # Gradle creates the folder the variable names, so it counts before it exists
+    gradle_home = os.environ.get("GRADLE_USER_HOME") or first_existing([WORKSPACE / ".tooling" / "gradle-home"])
     exe = ".exe" if WINDOWS else ""
     found = dict(
         sdk=sdk,
@@ -160,9 +178,20 @@ def discover():
     return found
 
 
+def avd_config_file(found, avd):
+    """The config.ini of `avd`. `<avd>.ini` names its folder, which is another one after `avdmanager create avd -p` or a rename."""
+    avd_home = Path(found["avd_home"])
+    pointer = avd_home / f"{avd}.ini"
+    text = pointer.read_text(encoding="utf-8", errors="replace") if pointer.is_file() else ""
+    folder = re.search(r"^path\s*=\s*(.+?)\s*$", text, re.MULTILINE)
+    if folder and (Path(folder.group(1)) / "config.ini").is_file():
+        return Path(folder.group(1)) / "config.ini"
+    return avd_home / f"{avd}.avd" / "config.ini"
+
+
 def image_abis(found, avd):
     """The ABIs the system image of `avd` runs (its build.prop abilist; a translated ABI is listed too). Empty: unknown."""
-    config = Path(found["avd_home"]) / f"{avd}.avd" / "config.ini"
+    config = avd_config_file(found, avd)
     if not config.is_file():
         return []
     sysdir = re.search(r"^image\.sysdir\.1\s*=\s*(.+?)\s*$", config.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
@@ -196,7 +225,7 @@ LAST_API_WITHOUT_SOFTWARE_GPU = 29  # the API 29 image freezes the emulator on t
 
 def image_api_level(found, avd):
     """The Android API level of the system image of `avd` (its `image.sysdir.1` names `android-NN`); 0: unknown."""
-    config = Path(found["avd_home"]) / f"{avd}.avd" / "config.ini"
+    config = avd_config_file(found, avd)
     if not config.is_file():
         return 0
     sysdir = re.search(r"^image\.sysdir\.1\s*=\s*(.+?)\s*$", config.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
@@ -246,8 +275,9 @@ def missing(found, need):
 
 def doctor():
     found = discover()
-    for key in ("sdk", "ndk", "jdk", "adb", "emulator", "sdk_cmake", "avd_home", "gradle_home"):
+    for key in ("sdk", "ndk", "jdk", "adb", "emulator", "sdk_cmake", "avd_home"):
         print(f"{key:<12}{found[key] if found[key] else 'MISSING'}")
+    print(f"{'gradle_home':<12}{found['gradle_home'] or f'{default_gradle_home()} (Gradle creates it)'}")
     print(f"{'avds':<12}{', '.join(found['avds']) or 'MISSING'}")
     print(f"{'baseline':<12}minSdk {MIN_SDK}, target {TARGET_SDK}, SDL pin {sdl_pin_commit()}")
     return 1 if missing(found, ("sdk", "ndk", "jdk")) else 0
@@ -393,7 +423,7 @@ def generate_host(abi, found, render_app=False):
     gradle = host / "app" / "build.gradle"
     text = gradle.read_text(encoding="utf-8")
     text = re.sub(r"compileSdkVersion \d+", f"compileSdkVersion {COMPILE_SDK}", text)
-    text = replace_once(text, 'ndkVersion = "28.2.13676358"', f'ndkVersion = "{found["ndk"].name}"')
+    text = replace_once(text, 'ndkVersion = "28.2.13676358"', gradle_ndk_lines(found["sdk"], found["ndk"]))
     text = replace_once(text, "minSdkVersion 21", f"minSdkVersion {MIN_SDK}")
     text = re.sub(r"targetSdkVersion \d+", f"targetSdkVersion {TARGET_SDK}", text)
     text = replace_once(
@@ -404,7 +434,8 @@ def generate_host(abi, found, render_app=False):
         + (', "-DPRISMLAB_ANDROID_RENDER_APP=ON"' if render_app else ""),
     )
     text = replace_once(text, "abiFilters 'arm64-v8a'", f"abiFilters '{abi}'")
-    text = replace_once(text, "path 'jni/CMakeLists.txt'", f"path file('{(ROOT / 'CMakeLists.txt').as_posix()}')")
+    cmake_lists = (ROOT / "CMakeLists.txt").as_posix().replace("'", "\\'")  # a Groovy string in single quotes
+    text = replace_once(text, "path 'jni/CMakeLists.txt'", f"path file('{cmake_lists}')")
     gradle.write_text(text, encoding="utf-8", newline="")
     # the project-local SDK path keeps the global configuration untouched
     (host / "local.properties").write_text("sdk.dir=" + found["sdk"].as_posix(), encoding="utf-8", newline="")
@@ -413,6 +444,10 @@ def generate_host(abi, found, render_app=False):
 
     for name in ("EditorActivity.java", "CommandLine.java"):
         shutil.copyfile(ROOT / "Platform" / "Android" / name, sources / name)
+    # The name under the icon and in the list of recent apps: the template calls every app "Game".
+    strings = host / "app" / "src" / "main" / "res" / "values" / "strings.xml"
+    named = replace_once(strings.read_text(encoding="utf-8"), '"app_name">Game<', f'"app_name">{APP_NAME}<')
+    strings.write_text(named, encoding="utf-8", newline="")
     sdl_activity = host / SDL_ACTIVITY_FILE
     sdl_activity.write_text(catch_refused_files(sdl_activity.read_text(encoding="utf-8")), encoding="utf-8", newline="")
     manifest = host / "app" / "src" / "main" / "AndroidManifest.xml"
@@ -488,6 +523,11 @@ def remove_shader_bookkeeping(shaders_dir):
 ANDROID_PLUGIN = "com.android.tools.build"  # the Gradle plugin the generated project asks for, `<group>:gradle:<version>`
 
 
+def default_gradle_home():
+    """Where Gradle keeps its cache when GRADLE_USER_HOME is not set."""
+    return Path.home() / ".gradle"
+
+
 def is_gradle_cache_filled(host, gradle_home):
     """Whether the Gradle home holds the Android plugin in the version that the generated project asks for, and the resource packer
     of that version: Gradle fetches the packer only when it packs the APK, so an earlier stop leaves the plugin alone."""
@@ -502,7 +542,7 @@ def is_gradle_cache_filled(host, gradle_home):
 def is_gradle_offline(host, found):
     if found.get("is_offline") is not None:
         return found["is_offline"]
-    return is_gradle_cache_filled(host, found.get("gradle_home") or Path.home() / ".gradle")
+    return is_gradle_cache_filled(host, found.get("gradle_home") or default_gradle_home())
 
 
 def run_gradle(host, found, task, log_name):

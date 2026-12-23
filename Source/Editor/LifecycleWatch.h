@@ -4,7 +4,8 @@
 // SDL_PollEvent never returns them and a save that is not made from the watch is not made. The save runs on the main thread,
 // which owns the document: a report from another thread queues it there and waits for it.
 // On a desktop the system ends the process at a shutdown or sign-out, too: Windows asks the windows first, others send SIGTERM,
-// which SDL reports as a quit. The watch saves for both, and on Windows when the terminal that started the program is closed.
+// which SDL reports as a quit. The watch saves for both, and on Windows when the window of the shell that started the editor is
+// closed.
 // Used by EditorHost.cpp; tests: Tests/LifecycleWatchTests.cpp.
 
 #pragma once
@@ -32,6 +33,7 @@ namespace editor_host
 		std::atomic<bool> m_IsWindowCloseRequested = false;
 #if defined(_WIN32)
 		void* m_SessionEndHook = nullptr; // HHOOK
+		void* m_ConsoleHandler = nullptr; // PHANDLER_ROUTINE: the one that is installed
 #endif
 	};
 
@@ -51,7 +53,7 @@ namespace editor_host
 	[[nodiscard]] bool AnswerConsoleControl(u32 controlType);
 #endif
 
-	// Answers the control events of an opened console that way. Call after each one that is opened: Windows forgets the answer
-	// with the console. Does nothing on other systems.
-	void GuardSystemConsole();
+	// Answers the control events of an opened console that way until StopLifecycleWatch. Call after each one that is opened:
+	// Windows forgets the answer with the console. Does nothing on other systems.
+	void GuardSystemConsole(LifecycleWatch& watch);
 } // namespace editor_host

@@ -131,7 +131,8 @@ namespace profile
 	// is the sort, paid here, never per zone.
 	u32 SummarizeZones(ZoneSummary* summaries, u32 capacity);
 
-	// The same summary as a tab-separated text table. Returns false when not collecting or the file could not be written.
+	// The same summary as a tab-separated text table. When zones were dropped, its last row counts them: the rows above it then
+	// cover only the start of the run. Returns false when not collecting or the file could not be written.
 	bool WriteZoneSummary(const char* outputPath);
 
 	// Scope guard behind PROFILE_ZONE: zone statistics and the system tracer, not Tracy (the macro opens Tracy's zone

@@ -31,14 +31,14 @@ namespace
 	constexpr const char* MODEL_WAITING_STATUS = "model: the Outliner has unsaved edits, save or discard them there";
 	constexpr const char* MODEL_LOADING_STATUS = "Loading model...";
 	constexpr const char* MODEL_DROPPED_STATUS = "model: the loaded scene is kept; choose the other model again to show it";
+	constexpr const char* MODEL_ERROR_PREFIX = "model: "; // starts a status about the model that was chosen
 	constexpr const char* MATERIAL_ERROR_PREFIX = "material graph: "; // starts a status about the graph material
-	constexpr const char* ENVIRONMENT_ERROR_PREFIX = "environment: "; // starts a status about the environment picture
+	// The viewer's one graph material in the shader service. One key for every version of it: a new request then replaces the one
+	// before it in the compile queue, and its result takes the same slot.
+	constexpr u64 GRAPH_MATERIAL_SHADER_KEY = 1;
 	// A model loaded inside the frame (tours, demos, captures, headless runs) holds that frame until its textures are encoded, so
 	// it takes the fastest encoder preset; a model loaded in the background keeps the viewer's default quality.
 	constexpr render::CompressionQuality IN_FRAME_LOAD_QUALITY = render::CompressionQuality::FAST;
-	// The viewer's one graph material, in the shader service: a compile under the same key supersedes the one before it, and
-	// its result takes the same slot.
-	constexpr u64 VIEWER_MATERIAL_KEY = 1;
 
 	bool CreateModelViewerGPU(editor::ModelViewerGPU& gpu, editor::EditorGPU& editorGpu)
 	{
@@ -157,7 +157,7 @@ namespace
 				return false;
 			}
 
-			panel.m_Status = report.m_Warnings.empty() ? std::string() : report.m_Warnings.front();
+			panel.m_Status = editor::DescribeModelWarnings(report.m_Warnings);
 		}
 
 		if (!render::ViewerSetModel(gpu.m_Viewer, model, jobs, nullptr, gpu.m_Allocator))
@@ -358,7 +358,7 @@ namespace
 			}
 		}
 
-		panel.m_Status = load.m_Report.m_Warnings.empty() ? std::string() : load.m_Report.m_Warnings.front();
+		panel.m_Status = editor::DescribeModelWarnings(load.m_Report.m_Warnings);
 
 		if (!render::ViewerSetModel(gpu.m_Viewer, load.m_Model, nullptr, &load.m_Prepared, gpu.m_Allocator))
 		{
@@ -398,8 +398,8 @@ namespace
 	}
 
 	// The environment the request names: a Radiance .hdr or OpenEXR file, or the procedural sky when the path is empty. false
-	// (with panel.m_Status set) when the file cannot be read; the previous environment then stays. The lighting is baked on
-	// `jobs` when it is not nullptr, else on the calling thread.
+	// (with panel.m_EnvironmentError set) when the file cannot be read; the previous environment then stays. The lighting is
+	// baked on `jobs` when it is not nullptr, else on the calling thread.
 	bool LoadEnvironment(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, jobs::JobSystem* jobs)
 	{
 		constexpr u32 SKY_CUBE_SIZE = 256;
@@ -435,7 +435,8 @@ namespace
 
 			if (!decoded)
 			{
-				panel.m_Status = std::string(ENVIRONMENT_ERROR_PREFIX) + "cannot read " + path + " (.hdr or .exr)";
+				panel.m_EnvironmentError = std::string("environment: cannot read ") + path + " (.hdr or .exr, at most " +
+					std::to_string(render::MAX_DECODED_IMAGE_PIXELS) + " pixels)";
 
 				return false;
 			}
@@ -444,10 +445,7 @@ namespace
 			render::DestroyImageDecodeBuffers(gpu.m_Allocator, pixels);
 		}
 
-		if (panel.m_Status.starts_with(ENVIRONMENT_ERROR_PREFIX))
-		{
-			panel.m_Status.clear(); // this one was read
-		}
+		panel.m_EnvironmentError.clear(); // this one was read
 
 		render::BakedIBL ibl;
 		editor::BakeViewerLighting(cube, jobs, ibl);
@@ -455,19 +453,26 @@ namespace
 		return render::ViewerSetEnvironment(gpu.m_Viewer, ibl);
 	}
 
-	// The panel's lights as renderer lights: rebuilt every frame (a handful of records), so an edit takes effect at once.
-	void UpdateLights(editor::ModelViewerGPU& gpu, const editor::ModelViewerRequest& request)
+	// Takes the panel's lights out before a model may change, so that the model's own lights get the first slots of the table
+	// and the picture does not depend on what was switched on first. UpdateLights puts them back.
+	// Newest first: the light table reuses the slot freed last, so each light gets its slot back and the packed order (and with
+	// it the shadow caster and the picture hash) stays the same from frame to frame.
+	void RemovePanelLights(editor::ModelViewerGPU& gpu)
 	{
-		constexpr f32 SPOT_INNER_FRACTION = 0.7f; // inner cone as a fraction of the outer cone
-
-		// Newest first: the light table reuses the slot freed last, so each light gets its slot back and the packed order
-		// (and with it the shadow caster and the picture hash) stays the same from frame to frame.
 		for (size_t i = gpu.m_PanelLights.size(); i-- > 0;)
 		{
 			render::ViewerRemoveLight(gpu.m_Viewer, gpu.m_PanelLights[i]);
 		}
 
 		gpu.m_PanelLights.clear();
+	}
+
+	// The panel's lights as renderer lights: rebuilt every frame (a handful of records), so an edit takes effect at once.
+	void UpdateLights(editor::ModelViewerGPU& gpu, const editor::ModelViewerRequest& request)
+	{
+		constexpr f32 SPOT_INNER_FRACTION = 0.7f; // inner cone as a fraction of the outer cone
+
+		CORE_ASSERT_MESSAGE(gpu.m_PanelLights.empty(), "RemovePanelLights comes first in the frame");
 		render::ViewerSetModelLightsEnabled(gpu.m_Viewer, request.m_UsesModelLights);
 		const core::Sphere bounds = gpu.m_Viewer.m_BoundingSphere;
 		const f32 radius = std::fmax(bounds.m_Radius, 1e-3f);
@@ -540,6 +545,14 @@ namespace
 	{
 		const bool usesGraphMaterial = panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
 
+		// The viewer keeps the last good material while an edit compiles or fails; another document's is not one of those.
+		if (usesGraphMaterial && panel.m_MaterialDocumentSerial != gpu.m_GraphDocumentSerial)
+		{
+			render::ViewerForgetGraphMaterial(gpu.m_Viewer);
+			gpu.m_GraphVersion = 0;
+			gpu.m_GraphDocumentSerial = panel.m_MaterialDocumentSerial;
+		}
+
 		if (usesGraphMaterial && material->m_Version != gpu.m_GraphVersion)
 		{
 			std::vector<material::Vec4> parameters(material->m_Parameters.size() / 4);
@@ -560,7 +573,7 @@ namespace
 			(
 				gpu.m_Viewer,
 				editor::EnsureEditorShaderService(editorGpu),
-				VIEWER_MATERIAL_KEY,
+				GRAPH_MATERIAL_SHADER_KEY,
 				material->m_Hlsl,
 				parameters,
 				material->m_ParameterPlaces
@@ -595,7 +608,13 @@ namespace
 		if (usesGraphMaterial &&
 			gpu.m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::FAILED)
 		{
-			panel.m_Status = MATERIAL_ERROR_PREFIX + gpu.m_Viewer.m_GraphCompile.m_Error;
+			// Set every frame, so it would hide why a chosen model does not appear.
+			const bool isModelError = panel.m_Status.starts_with(MODEL_ERROR_PREFIX) && panel.m_Status != MODEL_DROPPED_STATUS;
+
+			if (!isModelError)
+			{
+				panel.m_Status = MATERIAL_ERROR_PREFIX + gpu.m_Viewer.m_GraphCompile.m_Error;
+			}
 		}
 		else if (panel.m_Status.starts_with(MATERIAL_ERROR_PREFIX))
 		{
@@ -751,7 +770,7 @@ namespace editor
 
 		if (request.m_IsOrbiting && !panel.m_IsPictureHeld)
 		{
-			panel.m_Orbit.m_Yaw += seconds * ORBIT_RADIANS_PER_SECOND;
+			panel.m_Orbit.m_Yaw = render::TurnAngle(panel.m_Orbit.m_Yaw, seconds * ORBIT_RADIANS_PER_SECOND);
 		}
 
 		render::ViewerCamera view;
@@ -814,11 +833,11 @@ namespace editor
 		}
 
 		const bool isRendered = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels);
-		bool isUploaded = false;
+		gpu.m_HasPicture = false;
 
 		if (isRendered)
 		{
-			isUploaded = render::UploadRGBAToSDLTextureDeferringOld
+			gpu.m_HasPicture = render::UploadRGBAToSDLTextureDeferringOld
 			(
 				renderer,
 				gpu.m_Texture,
@@ -829,7 +848,6 @@ namespace editor
 			);
 		}
 
-		gpu.m_HasPicture = isUploaded;
 		gpu.m_UsesZeroReadback = false;
 	}
 
@@ -886,6 +904,7 @@ namespace editor
 		// `loadJobs` is null in headless runs, demos and tours, which load inside the frame. The lighting bake and the texture
 		// encode of a model return only when they are done and give the same bytes on any thread count, so both use the
 		// workers in those runs too.
+		RemovePanelLights(gpu);
 		UpdateModelAndEnvironment(gpu, panel, outliner, loadJobs, editorGpu.m_Context.m_Jobs);
 		SendSceneTransforms(gpu, outliner);
 

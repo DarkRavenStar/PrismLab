@@ -1046,6 +1046,8 @@ TEST_CASE("--changed prints every finding of the selected files even under the a
 	REQUIRE_MESSAGE(prismlint::RunLint(prismlint::BuildConfig(document), options, report, error), error);
 	CHECK(report.m_FailedRules == 0);
 	CHECK_FALSE(Has(report.m_Output, "Source/Log.cpp:3: printf"));
+	// the allowance is for the whole tree, so two uses in one file do not mean that it can go down
+	CHECK_FALSE(Has(report.m_Output, "lower its max_uses"));
 
 	options.m_PrintAllMatches = true;
 	REQUIRE_MESSAGE(prismlint::RunLint(prismlint::BuildConfig(document), options, report, error), error);

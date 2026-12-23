@@ -266,11 +266,25 @@ namespace
 		renderer.m_UsesBufferAddresses = usesAddresses;
 	}
 
+	// The copies of a frame that was not submitted never ran, while the versions below say that they did: the next frame uploads
+	// every table whole.
+	void ForgetUploadedTables(render::Renderer& renderer)
+	{
+		renderer.m_GeometryVersion = render::NO_GEOMETRY_VERSION;
+		renderer.m_MaterialVersion = render::NO_MATERIAL_VERSION;
+		renderer.m_AreInstancesStale = true;
+		renderer.m_IsGpuCullerStale = true;
+		renderer.m_GpuCuller.m_MeshTableId = 0; // no table has this id
+	}
+
 	// A table could not be uploaded (its buffer could not be grown, already logged): the frame is submitted without drawing, so
 	// the device is ready for the next one, and RenderScene reports failure.
-	bool AbandonFrame(render::Device& device)
+	bool AbandonFrame(render::Renderer& renderer)
 	{
-		EndFrame(device, {}, nullptr);
+		if (!EndFrame(*renderer.m_Device, {}, nullptr))
+		{
+			ForgetUploadedTables(renderer);
+		}
 
 		return false;
 	}
@@ -1453,6 +1467,7 @@ namespace
 		{
 			ReadBufferIf(builder, frame.m_OutputBuffers[phaseSet].m_VisibleRows);
 			ReadBufferIf(builder, frame.m_OutputBuffers[phaseSet].m_DrawArguments);
+			ReadBufferIf(builder, frame.m_OutputBuffers[phaseSet].m_State); // holds the draw count of the indirect draws
 		}
 		else
 		{
@@ -2334,20 +2349,22 @@ namespace render
 
 		if (!areTablesSynced)
 		{
-			return AbandonFrame(device);
+			return AbandonFrame(renderer);
 		}
 
 		const bool areDrawBuffersReady = PrepareDrawBuffers(frame);
 
 		if (!areDrawBuffersReady)
 		{
-			return AbandonFrame(device);
+			return AbandonFrame(renderer);
 		}
 
 		if (frame.m_UsesGpuCulling)
 		{
 			// the culling passes add their recording time
 			stats.m_CullMs = stats.m_CpuMs = stats.m_SortMs = stats.m_StreamMs = 0.0f;
+			// only the CPU path builds a draw stream
+			stats.m_PipelineChanges = stats.m_MeshChanges = stats.m_StreamWords = 0;
 		}
 
 		stats.m_DirtyRowsUploaded = dirtyRows;
@@ -2375,6 +2392,11 @@ namespace render
 		if (renderer.m_Particles != nullptr)
 		{
 			NoteParticleFrameEnd(*renderer.m_Particles, isSubmitted);
+		}
+
+		if (!isSubmitted)
+		{
+			ForgetUploadedTables(renderer);
 		}
 
 		const bool ok = isSubmitted && executed.m_Ok;

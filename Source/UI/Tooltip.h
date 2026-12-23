@@ -10,8 +10,8 @@
 
 namespace ui
 {
-	// The off switch for every tooltip of the process, on by default. The editor sets it each frame from its
-	// "Tooltips" setting; it stays as last set until the next call.
+	// The off switch for every explanation of a control in the process (all but RestOfTextTooltip), on by default. The
+	// editor sets it each frame from its "Tooltips" setting; it stays as last set until the next call.
 	void SetTooltipsShown(bool areShown);
 
 	[[nodiscard]] bool AreTooltipsShown();
@@ -23,4 +23,8 @@ namespace ui
 	// The tooltip of a draggable number: `text` (null or empty for none), then the line naming the drag's modifier key
 	// (ValueDrag.h).
 	void ValueDragTooltip(const char* text);
+
+	// The whole of a text of which the item shows only a part. It is content and no explanation, so it is shown with the
+	// tooltips switched off too.
+	void RestOfTextTooltip(const char* text);
 } // namespace ui

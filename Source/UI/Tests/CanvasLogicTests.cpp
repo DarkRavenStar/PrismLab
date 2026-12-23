@@ -135,6 +135,24 @@ TEST_CASE("UiHitTestNodeSocketFrame")
 	CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, 100.0f }) == ui::INVALID_INDEX);
 }
 
+TEST_CASE("UiAPinUnderAnotherCardIsNotHit")
+{
+	TinyGraph g = MakeTinyGraph();
+	ui::CanvasState state;
+	ui::ComputeLayout(state, g.View());
+	const ui::Vec2 pin = state.m_SocketPositions[0]; // the output on the right edge of card 0
+	g.m_Nodes[1].m_Position = { .x = pin.x - 100.0f, .y = pin.y - 60.0f }; // card 1 is above card 0 and covers it
+	ui::ComputeLayout(state, g.View());
+	REQUIRE(ui::HitTestNode(state, g.View(), pin) == 1);
+	CHECK(ui::HitTestSocket(state, g.View(), pin, 10.0f) == ui::INVALID_INDEX);
+
+	// The covering card's own pins answer, and so does a pin of the lower card beside it.
+	CHECK(ui::HitTestSocket(state, g.View(), state.m_SocketPositions[1], 10.0f) == 1u);
+	g.m_Nodes[1].m_Position = { .x = pin.x + 4.0f, .y = pin.y - 200.0f };
+	ui::ComputeLayout(state, g.View());
+	CHECK(ui::HitTestSocket(state, g.View(), pin, 3.0f) == 0u);
+}
+
 TEST_CASE("UiARerouteHalfPicksItsSocket")
 {
 	const TinyGraph g = MakeTinyGraph(); // the reroute's output is socket 3, its input socket 4

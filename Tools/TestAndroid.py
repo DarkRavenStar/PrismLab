@@ -70,6 +70,20 @@ class AndroidRenderTests(unittest.TestCase):
             self.assertEqual(android.image_api_level(found, "empty"), 0)
             self.assertEqual(android.image_api_level(found, "missing"), 0)
 
+    def test_an_image_in_a_folder_of_its_own_is_read_there(self):  # avdmanager create avd -p FOLDER
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            avd_home, elsewhere, image = root / "avd", root / "elsewhere", root / "system-images" / "android-36" / "x86_64"
+            for folder in (avd_home, elsewhere, image):
+                folder.mkdir(parents=True)
+            (avd_home / "prism.ini").write_text(f"avd.ini.encoding=UTF-8\npath={elsewhere}\ntarget=android-36\n", encoding="utf-8")
+            (elsewhere / "config.ini").write_text("image.sysdir.1=system-images/android-36/x86_64/\n", encoding="utf-8")
+            (image / "build.prop").write_text("ro.system.product.cpu.abilist=x86_64,arm64-v8a\n", encoding="utf-8")
+            found = {"sdk": root, "avd_home": avd_home, "avds": ["prism"]}
+            self.assertEqual(android.image_abis(found, "prism"), ["x86_64", "arm64-v8a"])
+            self.assertEqual(android.choose_avd(found, "prism", "x86_64"), "prism")
+            self.assertEqual(android.image_api_level(found, "prism"), 36)
+
     def test_failed_stdout_cleanup_prevents_launch(self):
         with mock.patch.object(android, "adb", side_effect=[(0, ""), (1, "permission denied")]) as adb:
             exit_code, output = android.render_app_run({}, "emulator-5554", "caps", "--caps")
@@ -564,6 +578,42 @@ class GradleNetworkTests(unittest.TestCase):
         self.assertIn("--online", output.getvalue())
 
 
+class NewMachineFolderTests(unittest.TestCase):
+    """A machine with Android Studio and nothing of ours: no ANDROID_AVD_HOME, no GRADLE_USER_HOME, no .tooling folder."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        kept = {key: value for key, value in os.environ.items() if key not in ("ANDROID_AVD_HOME", "GRADLE_USER_HOME")}
+        for patch in (
+            mock.patch.dict(os.environ, kept, clear=True),
+            mock.patch.object(android.Path, "home", return_value=self.home),
+            mock.patch.object(android, "WORKSPACE", self.home / "workspace"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_a_gradle_folder_that_is_not_there_yet_is_the_one_in_use(self):
+        named = self.home / "named"
+        with mock.patch.dict(os.environ, {"GRADLE_USER_HOME": str(named)}):
+            found = android.discover()
+        self.assertEqual(Path(found["gradle_home"]), named)
+        self.assertEqual(android.environment(found)["GRADLE_USER_HOME"], str(named))
+
+    def test_an_emulator_image_of_android_studio_is_found(self):
+        (self.home / ".android" / "avd").mkdir(parents=True)
+        self.assertEqual(android.discover()["avd_home"], self.home / ".android" / "avd")
+
+    def test_doctor_does_not_call_the_folder_missing_that_gradle_creates(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            android.doctor()
+        line = next(line for line in output.getvalue().splitlines() if line.startswith("gradle_home"))
+        self.assertNotIn("MISSING", line)
+        self.assertIn(str(self.home / ".gradle"), line)
+
+
 class FindNdkTests(unittest.TestCase):
     def test_the_newest_ndk_under_the_sdk_is_found_by_its_lowercase_cmake_folder(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -580,6 +630,34 @@ class FindNdkTests(unittest.TestCase):
                 found = android.find_ndk(sdk)
 
             self.assertEqual(found, sdk / "ndk" / "27.2.12479018")
+
+    def test_gradle_gets_the_version_and_the_folder_of_an_ndk_outside_the_sdk(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory) / "O'Brien"
+            inside, outside = root / "sdk" / "ndk" / "28.2.13676358", root / "android-ndk-r28c"
+            for folder in (inside, outside):
+                folder.mkdir(parents=True)
+                (folder / "source.properties").write_text("Pkg.Desc = Android NDK\nPkg.Revision = 28.2.13676358\n", encoding="utf-8")
+            self.assertEqual(android.gradle_ndk_lines(root / "sdk", inside), 'ndkVersion = "28.2.13676358"')
+            version, folder = android.gradle_ndk_lines(root / "sdk", outside).splitlines()
+            self.assertEqual(version, 'ndkVersion = "28.2.13676358"')
+            self.assertIn("ndkPath = '", folder)
+            self.assertIn("O\\'Brien/android-ndk-r28c'", folder)
+
+
+class CrossBuildPathTests(unittest.TestCase):
+    def test_the_cmake_of_the_sdk_comes_after_the_one_of_the_user(self):  # 3.22 of the SDK cannot read CMakePresets.json
+        toolchains = tool_common.load_tool("Toolchains")
+        sdk_cmake = Path("sdk") / "cmake" / "3.22.1"
+        found = {"ndk": Path("sdk") / "ndk" / "28.2.13676358", "sdk_cmake": sdk_cmake}
+        fake = mock.Mock(discover=mock.Mock(return_value=found), environment=mock.Mock(return_value={"ANDROID_NDK_HOME": "ndk"}))
+        with (
+            mock.patch.object(toolchains.tool_common, "load_tool", return_value=fake),
+            mock.patch.object(toolchains, "find_ninja", return_value=Path("ninja-folder")),
+            mock.patch.dict(os.environ, {"PATH": "user-folder"}),
+        ):
+            folders = toolchains.environment(toolchains.resolve("android-arm64"))["PATH"].split(os.pathsep)
+        self.assertEqual(folders, ["ninja-folder", "user-folder", str(sdk_cmake / "bin")])
 
 
 class SdkCmakeTests(unittest.TestCase):
@@ -751,7 +829,7 @@ class RefusedFileTests(unittest.TestCase):
 class GenerateHostTests(unittest.TestCase):
     def test_generated_host_contains_assets_and_phone_manifest(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
-            root = Path(temporary_directory)
+            root = Path(temporary_directory) / "O'Brien"  # an apostrophe ends a Groovy string
             host = root / "host"
             generator = root / "sdl" / "build-scripts" / "create-android-project.py"
             generator.parent.mkdir(parents=True)
@@ -774,6 +852,10 @@ class GenerateHostTests(unittest.TestCase):
                 main = host / "app" / "src" / "main"
                 (main / "java" / android.PACKAGE.replace(".", "/")).mkdir(parents=True)
                 (main / "AndroidManifest.xml").write_text(PhonePackagingTests.MANIFEST, encoding="utf-8")
+                (main / "res" / "values").mkdir(parents=True)
+                (main / "res" / "values" / "strings.xml").write_text(
+                    '<resources>\n    <string name="app_name">Game</string>\n</resources>\n', encoding="utf-8"
+                )
                 sdl_activity = host / android.SDL_ACTIVITY_FILE
                 sdl_activity.parent.mkdir(parents=True)
                 sdl_activity.write_text(android.SDL_CONTENT_FILE_CATCH, encoding="utf-8")
@@ -796,6 +878,8 @@ class GenerateHostTests(unittest.TestCase):
                 mock.patch.object(android.subprocess, "run", side_effect=create_project),
             ):
                 android.generate_host("x86_64", found)
+            gradle = (host / "app" / "build.gradle").read_text(encoding="utf-8")
+            self.assertIn("O\\'Brien/CMakeLists.txt')", gradle)
             main = host / "app" / "src" / "main"
             sources = main / "java" / android.PACKAGE.replace(".", "/")
 
@@ -810,6 +894,8 @@ class GenerateHostTests(unittest.TestCase):
             self.assertIn("android.hardware.vulkan.version", manifest)
             self.assertIn("sensorLandscape", manifest)
             self.assertIn("mcc|mnc|touchscreen", manifest)
+            strings = (main / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
+            self.assertIn('<string name="app_name">PrismLab</string>', strings)
 
 
 class EditorActivitySourceTests(unittest.TestCase):
@@ -844,7 +930,7 @@ class CommandLineSplitTests(unittest.TestCase):
     CASES = [
         ("--scene showcase", ["--scene", "showcase"]),
         ("  --smoke   ", ["--smoke"]),
-        ("--open '/sdcard/My Files/a.prismdoc'", ["--open", "/sdcard/My Files/a.prismdoc"]),
+        ("--import '/sdcard/My Files/a.mtlx'", ["--import", "/sdcard/My Files/a.mtlx"]),
         ('--open "/sdcard/My Files/it\'s.prismdoc"', ["--open", "/sdcard/My Files/it's.prismdoc"]),
         ('--name "a \\"b\\" c"', ["--name", 'a "b" c']),
         ("a\\ b c\\d", ["a b", "c\\d"]),

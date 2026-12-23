@@ -1334,9 +1334,9 @@ namespace render
 		else if (!isDepth)
 		{
 			// Every colour texture can be sampled by a later pass (an RGBA16F frame-graph target read by tone mapping), so each gets
-			// a sampler, as on native Vulkan. Model images wrap (glTF default); environment, lookup tables and colour targets other
-			// than RGBA8 clamp; all filter linearly, including between mips.
-			const bool repeat = desc.m_Format == render::TextureFormat::RGBA8 && !isCube;
+			// a sampler, as on native Vulkan. Model images wrap (glTF default); environment, lookup tables and colour targets of
+			// other formats clamp; all filter linearly, including between mips.
+			const bool repeat = render::IsMaterialImageFormat(desc.m_Format) && !isCube;
 			const SDL_GPUSamplerAddressMode address =
 				repeat
 				? SDL_GPU_SAMPLERADDRESSMODE_REPEAT
@@ -2982,7 +2982,9 @@ namespace render
 
 		if (isSubmitted)
 		{
+			const u64 waitStart = profile::CurrentTimeMicroseconds();
 			isSubmitted = SDL_WaitForGPUFences(device.m_Native, true, &fence, 1);
+			device.m_GpuWaitMilliseconds += static_cast<double>(profile::CurrentTimeMicroseconds() - waitStart) * 0.001;
 			SDL_ReleaseGPUFence(device.m_Native, fence);
 		}
 

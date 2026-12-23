@@ -11,6 +11,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -45,6 +46,23 @@ namespace
 		"KHR_materials_sheen",
 		"KHR_materials_transmission",
 		"KHR_materials_volume",
+	};
+
+	// Extensions a file may use without a line of their own: another warning names what is lost, per material or image, or they
+	// say nothing about the picture.
+	const char* const SEPARATELY_REPORTED_EXTENSIONS[] =
+	{
+		"KHR_materials_iridescence",
+		"KHR_materials_anisotropy",
+		"KHR_materials_diffuse_transmission",
+		"KHR_materials_dispersion",
+		"KHR_materials_unlit",
+		"KHR_materials_pbrSpecularGlossiness",
+		"KHR_materials_variants",
+		"EXT_mesh_gpu_instancing",
+		"EXT_texture_webp",
+		"KHR_texture_basisu",
+		"KHR_xmp_json_ld",
 	};
 
 	// A face normal shorter than this (squared) is treated as zero: the face has no area.
@@ -399,14 +417,26 @@ namespace
 			material.m_BaseColorTexture = ImportTextureSlot(context, pbr.base_color_texture, true);
 
 			material.m_MetallicRoughnessTexture = ImportTextureSlot(context, pbr.metallic_roughness_texture, false);
+
+			if (source.has_pbr_specular_glossiness)
+			{
+				Warn
+				(
+					context,
+					"material '" + material.m_Name +
+						"' uses KHR_materials_pbrSpecularGlossiness, which is not imported: "
+						"its metallic-roughness block is shown"
+				);
+			}
 		}
-		else
+		else if (source.has_pbr_specular_glossiness)
 		{
-			// The specification's default when the block is absent: white, fully metallic and rough (factors above).
+			// Without the block the specification's defaults hold: white, fully metallic and rough (ModelMaterial).
 			Warn
 			(
 				context,
-				"material '" + material.m_Name + "' has no metallic-roughness block (specular-glossiness is not imported)"
+				"material '" + material.m_Name +
+					"' uses KHR_materials_pbrSpecularGlossiness, which is not imported: it is shown white, metallic and rough"
 			);
 		}
 
@@ -504,6 +534,7 @@ namespace
 		warnNotImported(source.has_iridescence, "KHR_materials_iridescence");
 		warnNotImported(source.has_anisotropy, "KHR_materials_anisotropy");
 		warnNotImported(source.has_diffuse_transmission, "KHR_materials_diffuse_transmission");
+		warnNotImported(source.has_dispersion, "KHR_materials_dispersion");
 
 		warnNotImported(source.unlit != 0, "KHR_materials_unlit");
 	}
@@ -923,11 +954,48 @@ namespace
 		return neededBytes.fetch_add(bytes) + bytes <= maxBytes;
 	}
 
+	// True for an image that only an extension names (WebP, KTX2) beside a PNG or JPEG in the same texture: the other one is
+	// shown, so nothing is lost when this one is left out.
+	bool IsAlternativeImage(const cgltf_data& data, const cgltf_image& image)
+	{
+		bool isAlternative = false;
+
+		for (cgltf_size i = 0; i < data.textures_count; ++i)
+		{
+			const cgltf_texture& texture = data.textures[i];
+
+			if (texture.image == &image)
+			{
+				return false;
+			}
+
+			if (texture.webp_image != &image && texture.basisu_image != &image)
+			{
+				continue;
+			}
+
+			if (texture.image == nullptr)
+			{
+				return false;
+			}
+
+			isAlternative = true;
+		}
+
+		return isAlternative;
+	}
+
 	// Decodes the bytes of image `index` (embedded in a buffer view, a data URI or a file next to the model) into RGBA8. Safe to
 	// run for different images at the same time: it writes only its own ModelImage and returns its warning (empty = none).
 	std::string ImportImage(const ImportContext& context, cgltf_size index, std::atomic<u64>& neededBytes)
 	{
 		const cgltf_image& source = context.m_GLTF->images[index];
+
+		if (IsAlternativeImage(*context.m_GLTF, source))
+		{
+			return {};
+		}
+
 		render::ModelImage& image = context.m_Model->m_Images[index];
 		const std::string name = std::string("image ") + std::to_string(index);
 		core::Array<u8> bytes(context.m_Allocator);
@@ -995,7 +1063,8 @@ namespace
 		if (image.m_Rgba.empty())
 		{
 			return name + " (" + (source.uri != nullptr ? "uri" : "embedded") +
-				") could not be decoded (only PNG and JPEG are supported)";
+				") could not be decoded (only PNG and JPEG with sides of at most " +
+				std::to_string(render::MAX_DECODED_IMAGE_SIDE) + " pixels are supported)";
 		}
 
 		return {};
@@ -1730,7 +1799,11 @@ namespace
 
 		if (node.skin != nullptr)
 		{
-			Warn(context, "a skin was ignored (the mesh is drawn in its bind pose)");
+			Warn
+			(
+				context,
+				"a skin was ignored (the mesh is drawn as it is stored, without its joints: its size or place may be wrong)"
+			);
 		}
 
 		return nodeIndex;
@@ -2130,15 +2203,16 @@ namespace
 		}
 	}
 
+	// The scene that is shown: the file's choice, else its first; null when the file has none (then every root node counts).
+	const cgltf_scene* FindShownScene(const cgltf_data& data)
+	{
+		return data.scene == nullptr && data.scenes_count > 0 ? &data.scenes[0] : data.scene;
+	}
+
 	// Imports the node trees of the file's scene (the first one when none is marked), or of every root node without scenes.
 	void ImportScene(ImportContext& context, const cgltf_data& data)
 	{
-		const cgltf_scene* scene = data.scene;
-
-		if (scene == nullptr && data.scenes_count > 0)
-		{
-			scene = &data.scenes[0];
-		}
+		const cgltf_scene* const scene = FindShownScene(data);
 
 		if (scene == nullptr)
 		{
@@ -2151,6 +2225,90 @@ namespace
 		{
 			ImportNodeTree(context, *scene->nodes[n]);
 		}
+	}
+
+	// Why no instance came out of the file. A mesh that no node of the shown scene holds is the file's choice, not a lack.
+	const char* NoInstanceReason(const cgltf_data& data)
+	{
+		const cgltf_scene* const scene = FindShownScene(data);
+		bool isMeshOutside = false;
+
+		for (cgltf_size i = 0; i < data.nodes_count && scene != nullptr; ++i)
+		{
+			const cgltf_node* root = &data.nodes[i];
+
+			while (root->parent != nullptr)
+			{
+				root = root->parent;
+			}
+
+			cgltf_node** const end = scene->nodes + scene->nodes_count;
+			const bool isShown = std::find(scene->nodes, end, root) != end;
+			isMeshOutside |= data.nodes[i].mesh != nullptr && !isShown;
+		}
+
+		return isMeshOutside ? "the scene the file shows has no triangle mesh; the file has meshes outside it"
+							 : "the file contains no triangle mesh";
+	}
+
+	bool IsNamed(std::span<const char* const> names, const char* name)
+	{
+		return std::any_of
+		(
+			names.begin(),
+			names.end(),
+			[&](const char* candidate)
+			{
+				return std::strcmp(candidate, name) == 0;
+			}
+		);
+	}
+
+	// An extension the file only uses is no error, but what it adds to the picture is missing.
+	void WarnUnknownExtensions(ImportContext& context, const cgltf_data& data)
+	{
+		for (cgltf_size i = 0; i < data.extensions_used_count; ++i)
+		{
+			const char* const used = data.extensions_used[i];
+			const bool isMeshopt = std::strcmp(used, render::MESHOPT_EXTENSION_NAME) == 0;
+			const bool isImplemented = IsNamed(IMPLEMENTED_EXTENSIONS, used);
+			const bool isReported = IsNamed(SEPARATELY_REPORTED_EXTENSIONS, used);
+
+			if (!isMeshopt && !isImplemented && !isReported)
+			{
+				Warn(context, std::string("the file uses the extension ") + used + ", which is not imported");
+			}
+		}
+	}
+
+	// Why cgltf took no file: of the reasons a person can act on, an old version and too little memory have words of their own.
+	const char* ParseFailureText(cgltf_result result)
+	{
+		switch (result)
+		{
+			case cgltf_result_legacy_gltf: return "the file is glTF 1.0: only glTF 2.0 is imported, so convert it first";
+			case cgltf_result_out_of_memory: return "there is not enough memory to read the glTF file";
+			default: return "not a valid glTF file";
+		}
+	}
+
+	// Reads the JSON and the binary container; false with the reason in `report`.
+	bool ParseGLTF(
+		const cgltf_options& options,
+		const void* bytes,
+		size_t size,
+		cgltf_data*& parsed,
+		render::GLTFReport& report
+	)
+	{
+		const cgltf_result result = cgltf_parse(&options, bytes, static_cast<cgltf_size>(size), &parsed);
+
+		if (result != cgltf_result_success)
+		{
+			report.m_Error = ParseFailureText(result);
+		}
+
+		return result == cgltf_result_success;
 	}
 
 	bool ImportParsed(ImportContext& context, const cgltf_data& data)
@@ -2194,12 +2352,35 @@ namespace
 			Warn(context, "animations were ignored");
 		}
 
+		if (data.scenes_count > 1)
+		{
+			Warn(context, "only one of the file's " + std::to_string(data.scenes_count) + " scenes is shown");
+		}
+
+		if (data.variants_count > 0)
+		{
+			Warn(context, "KHR_materials_variants is not imported: the parts have their default materials");
+		}
+
+		WarnUnknownExtensions(context, data);
+
+		if (model.m_Lights.size() > render::MAX_SHADER_LIGHTS)
+		{
+			Warn
+			(
+				context,
+				"the file has " + std::to_string(model.m_Lights.size()) + " lights: only " +
+					std::to_string(render::MAX_SHADER_LIGHTS) +
+					" lights shine at a time, the panel's own included"
+			);
+		}
+
 		WarnIgnoredGeometry(context, data);
 		WarnIgnoredInstances(context, data);
 
 		if (model.m_Instances.empty())
 		{
-			context.m_Report->m_Error = "the file contains no triangle mesh";
+			context.m_Report->m_Error = NoInstanceReason(data);
 
 			return false;
 		}
@@ -2226,25 +2407,22 @@ namespace
 		return true;
 	}
 
+	bool IsExtensionImplemented(const char* name, const render::GLTFImportOptions& options)
+	{
+		const bool isMeshopt = std::strcmp(name, render::MESHOPT_EXTENSION_NAME) == 0;
+		const bool isImplemented = IsNamed(IMPLEMENTED_EXTENSIONS, name);
+
+		return isImplemented || (isMeshopt && options.m_AreMeshoptViewsDecoded);
+	}
+
 	// The first extension the file requires that this importer does not implement, or nullptr when it implements them all.
 	const char* FindUnimplementedExtension(const cgltf_data& parsed, const render::GLTFImportOptions& options)
 	{
 		for (cgltf_size i = 0; i < parsed.extensions_required_count; ++i)
 		{
 			const char* required = parsed.extensions_required[i];
-			const bool isImplemented = std::any_of
-									   (
-										   std::begin(IMPLEMENTED_EXTENSIONS),
-										   std::end(IMPLEMENTED_EXTENSIONS),
-										   [&](const char* implemented)
-										   {
-											   return std::strcmp(required, implemented) == 0;
-										   }
-									   ) ||
-				(options.m_AreMeshoptViewsDecoded &&
-					std::strcmp(required, render::MESHOPT_EXTENSION_NAME) == 0);
 
-			if (!isImplemented)
+			if (!IsExtensionImplemented(required, options))
 			{
 				return required;
 			}
@@ -2326,7 +2504,21 @@ namespace
 			return false;
 		}
 
+		// The names of morph targets are a convention in `extras`, which must not refuse a file: cgltf compares their number with
+		// that of the targets. The importer reads neither.
+		std::vector<char**> targetNames(parsed.meshes_count);
+
+		for (cgltf_size i = 0; i < parsed.meshes_count; ++i)
+		{
+			targetNames[i] = std::exchange(parsed.meshes[i].target_names, nullptr);
+		}
+
 		const bool isCgltfValid = cgltf_validate(&parsed) == cgltf_result_success;
+
+		for (cgltf_size i = 0; i < parsed.meshes_count; ++i)
+		{
+			parsed.meshes[i].target_names = targetNames[i]; // cgltf_free releases them
+		}
 
 		return isCgltfValid;
 	}
@@ -2360,10 +2552,8 @@ namespace render
 
 		cgltf_data* parsedData = nullptr;
 
-		if (cgltf_parse(&parseOptions, data, static_cast<cgltf_size>(size), &parsedData) != cgltf_result_success)
+		if (!ParseGLTF(parseOptions, data, size, parsedData, report))
 		{
-			report.m_Error = "not a valid glTF file";
-
 			return false;
 		}
 

@@ -1,5 +1,5 @@
 // Source/Render/Tests/EXRTestFile.h
-// The parts of small OpenEXR files made in memory by the picture tests: one 32-bit channel "R", not compressed.
+// The parts of small OpenEXR files made in memory by the picture tests: one channel "R".
 
 #pragma once
 
@@ -16,7 +16,15 @@ namespace exr_test
 	enum class Compression : u8
 	{
 		NONE = 0,
+		RLE = 1,
 		PIZ = 4,
+	};
+
+	enum class ChannelType : u8
+	{
+		UINT = 0,
+		HALF = 1,
+		FLOAT = 2,
 	};
 
 	enum class LineOrder : u8
@@ -56,18 +64,18 @@ namespace exr_test
 		i32 height,
 		LineOrder lineOrder,
 		bool isTiled,
-		Compression compression = Compression::NONE
+		Compression compression = Compression::NONE,
+		ChannelType channelType = ChannelType::FLOAT
 	)
 	{
 		constexpr u32 MAGIC_NUMBER = 0x01312f76;
 		constexpr u32 FILE_VERSION = 2;
-		constexpr u32 FLOAT_CHANNEL = 2;
 		AddU32(bytes, MAGIC_NUMBER);
 		AddU32(bytes, FILE_VERSION | (isTiled ? TILED_FLAG : 0u));
 
 		std::vector<u8> value;
 		AddText(value, "R");
-		AddU32(value, FLOAT_CHANNEL);
+		AddU32(value, static_cast<u32>(channelType));
 		AddU32(value, 0); // linear flag and reserved bytes
 		AddU32(value, 1); // x sampling
 		AddU32(value, 1); // y sampling

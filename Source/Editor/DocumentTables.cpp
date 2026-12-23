@@ -1447,6 +1447,7 @@ namespace editor
 			return;
 		}
 
+		value += 0.0f; // -0 becomes 0, which reads the same but is another text in the file
 		const f32 currentValue = ui::SocketComponent(before, component);
 
 		if (currentValue == value)
@@ -1498,10 +1499,19 @@ namespace editor
 			return;
 		}
 
+		// -0 becomes 0, which reads the same but is another text in the file
+		const ui::ColorRGBA stored =
+		{
+			.r = color.r + 0.0f,
+			.g = color.g + 0.0f,
+			.b = color.b + 0.0f,
+			.a = color.a + 0.0f,
+		};
+
 		// One undo step per drag in the colour picker.
 		undo::BeginStep(tables.m_Graph.m_History, "Edit colour", COALESCE_SOCKET_COLOR | slot);
 		const ui::SocketRow before = tables.m_Sidecar.m_Sockets[slot];
-		tables.m_Sidecar.m_Sockets[slot].m_Color = color;
+		tables.m_Sidecar.m_Sockets[slot].m_Color = stored;
 		RecordSocketRow(tables, slot, before);
 		EndEditStep(tables);
 		BumpValueRevision(tables, { &socket, 1 });

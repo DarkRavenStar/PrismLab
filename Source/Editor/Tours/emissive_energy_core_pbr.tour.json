@@ -141,7 +141,7 @@
     },
     {
       "m_Title": "Inspect the multiplier",
-      "m_Text": "The multiplier is the active node now: drag its b values on the card to dim or brighten the glow and watch the bloom follow.",
+      "m_Text": "The multiplier is the active node now: click its colour b in the Inspector and drag the three numbers under the picker to dim or brighten the glow. The bloom follows.",
       "m_Command": "SET_ACTIVE",
       "m_Node": 2,
       "m_Highlight": "inspector"

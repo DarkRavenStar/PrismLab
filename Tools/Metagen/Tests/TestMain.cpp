@@ -397,6 +397,27 @@ namespace
 			m.m_Diagnostics.size()
 		);
 
+		// A comment that starts on a directive and ends lines later belongs to it: its apostrophe and brace are text.
+		// Quotes, a // comment and a digit separator on a directive start no comment.
+		const metagen::FileModel directives = metagen::ParseHeader("#define A 1 /* the renderer's\n   own { limit */ + \\\n 2\n"
+																   "#define B \"/*\"\n"
+																   "#define C 1 // /*\n"
+																   "#define D 1'000 /* one\n line's */\n"
+																   "META_STRUCT()\nstruct S\n{\n    int m_A;\n};\n");
+
+		CHECK_FMT
+		(
+			directives.m_Diagnostics.empty() && directives.m_Types.size() == 1,
+			"comments of directives: %zu types %zu errors",
+			directives.m_Types.size(),
+			directives.m_Diagnostics.size()
+		);
+
+		const metagen::FileModel openDirective =
+			metagen::ParseHeader("#define A 1 /* open\nMETA_STRUCT()\nstruct S { int m_A; };\n");
+
+		CHECK_FMT(!openDirective.m_Diagnostics.empty(), "a directive's comment without an end is an error");
+
 		// Struct body with only functions: zero fields, no error.
 		const metagen::FileModel f = metagen::ParseHeader("META_STRUCT()\nstruct A\n{\n    void F() {}\n    int G();\n};\n");
 
@@ -551,6 +572,16 @@ namespace
 		const metagen::LexResult open = metagen::Tokenize("int a;\n//[[meta::Property{ .Serialize = true }\n", false, true);
 
 		CHECK_FMT(open.m_ErrorMessage != nullptr && open.m_ErrorLine == 2, "unclosed tag is an error on its line");
+
+		// a declaration with an attribute that somebody commented out
+		const metagen::LexResult plain = metagen::Tokenize("int a;\n", false);
+		const metagen::LexResult foreign = metagen::Tokenize("//[[nodiscard]] int Count();\nint a;\n", false, true);
+
+		CHECK_FMT
+		(
+			foreign.m_ErrorMessage == nullptr && foreign.m_Tokens.size() == plain.m_Tokens.size(),
+			"an unclosed comment that is not ours is a plain comment"
+		);
 	}
 
 	// Only R, u8R, uR, UR and LR open a raw string. An identifier that merely ends in R (VAR"x") is an identifier followed
@@ -1106,6 +1137,40 @@ namespace
 		WriteFileContents(src / "other" / "extra.h", "META_STRUCT()\nstruct Other { int m_Q; };\n");
 		metagen::RunStats sameNameFixed;
 		CHECK_FMT(metagen::Run(options, sameNameFixed) == 0, "renamed: the run succeeds");
+
+		// --check compares the outputs themselves: one that was edited by hand is stale although its input did not change.
+		metagen::RunOptions checkEdited = options;
+		checkEdited.m_IsCheckOnly = true;
+		metagen::RunStats beforeEdit; // Run adds to the counts it is given
+		CHECK_FMT(metagen::Run(checkEdited, beforeEdit) == 0, "check before the edit");
+		const std::string untouched = ReadFileContents(out / "components.meta.cpp");
+		WriteFileContents(out / "components.meta.cpp", untouched + "// edited by hand\n");
+		metagen::RunStats afterEdit;
+		CHECK_FMT(metagen::Run(checkEdited, afterEdit) == 1, "check on an edited output");
+		WriteFileContents(out / "components.meta.cpp", untouched);
+
+		// The second header of a stem goes away again: the first gets its short name back, whose file on disk is an old one.
+		fs::create_directories(src / "one");
+		fs::create_directories(src / "two");
+		WriteFileContents(src / "one" / "pair.h", "META_STRUCT()\nstruct First { int m_Old; };\n");
+		WriteFileContents(src / "two" / "pair.h", "#pragma once\n");
+		options.m_Inputs.push_back((src / "one" / "pair.h").string());
+		CHECK_FMT(metagen::Run(options, sameNameFixed) == 0 && fs::exists(out / "pair.meta.cpp"), "a stem alone is short");
+		options.m_Inputs.push_back((src / "two" / "pair.h").string());
+		WriteFileContents(src / "one" / "pair.h", "META_STRUCT()\nstruct First { int m_AddedLater; };\n");
+		CHECK_FMT
+		(
+			metagen::Run(options, sameNameFixed) == 0 && fs::exists(out / "one_pair.meta.cpp"),
+			"a change under the long name"
+		);
+
+		options.m_Inputs.pop_back();
+		CHECK_FMT(metagen::Run(options, sameNameFixed) == 0, "one header of the stem again");
+		CHECK_FMT
+		(
+			ReadFileContents(out / "pair.meta.cpp").find("m_AddedLater") != std::string::npos,
+			"the output of the short name is written again"
+		);
 
 		std::error_code ec;
 		fs::remove_all(root, ec);

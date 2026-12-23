@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 
@@ -406,5 +407,26 @@ namespace ui
 		}
 
 		return static_cast<i32>(value);
+	}
+
+	bool IsShownByThreeDecimals(f64 value)
+	{
+		constexpr f64 THOUSANDTHS = 1000.0;
+		constexpr f64 LAST_BITS = 1.0e-5; // of the value; an f32 has about seven digits
+		const f64 shown = std::round(value * THOUSANDTHS) / THOUSANDTHS;
+		const f64 difference = std::fabs(shown - value);
+
+		return !(difference > std::fabs(value) * LAST_BITS); // true for infinity and NaN, which have no digits
+	}
+
+	void FormatFieldNumber(char* text, size_t capacity, f32 value)
+	{
+		constexpr f32 FIRST_NUMBER_WITH_EXPONENT = 1.0e7f;
+		constexpr f32 FIRST_NUMBER_WITH_THREE_DECIMALS = 0.1f; // from here they are three digits or more
+		const f32 size = std::fabs(value);
+		const bool isShown = IsShownByThreeDecimals(static_cast<f64>(value));
+		const bool isSmall = size < FIRST_NUMBER_WITH_THREE_DECIMALS && !isShown;
+		const char* const format = isSmall || size >= FIRST_NUMBER_WITH_EXPONENT ? "%.4g" : "%.3f";
+		std::snprintf(text, capacity, format, static_cast<double>(value));
 	}
 } // namespace ui

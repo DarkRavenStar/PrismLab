@@ -658,6 +658,21 @@ namespace editor
 		panel.m_Canvas.m_InitialMinZoom = 0.6f;
 		panel.m_Options.m_ShowMinimap = false;
 		panel.m_Options.m_EmptyHint = "No frame graph yet";
+		panel.m_Options.m_IsReadOnly = true;
+	}
+
+	// True when the canvas shows the same nodes and links for both: only sizes and formats may differ.
+	static bool HaveSamePasses(const render::FrameGraphDebugView& a, const render::FrameGraphDebugView& b)
+	{
+		return std::ranges::equal
+		(
+			a.m_Passes,
+			b.m_Passes,
+			[](const render::FrameGraphDebugPass& x, const render::FrameGraphDebugPass& y)
+			{
+				return x.m_Name == y.m_Name && x.m_Writes == y.m_Writes && x.m_Reads == y.m_Reads;
+			}
+		);
 	}
 
 	bool RefreshLiveFrameGraph(FrameGraphPanel& panel, const render::FrameGraph& graph)
@@ -674,7 +689,11 @@ namespace editor
 			return false;
 		}
 
-		SetFrameGraph(panel, render::BuildDebugView(graph), true);
+		const render::FrameGraphDebugView view = render::BuildDebugView(graph);
+		const bool isSameGraph = panel.m_IsLive && HaveSamePasses(panel.m_View, view);
+		const bool isFitPending = panel.m_Canvas.m_IsFitPending || !isSameGraph;
+		SetFrameGraph(panel, view, true);
+		panel.m_Canvas.m_IsFitPending = isFitPending; // a new picture size leaves the user's zoom and pan alone
 		panel.m_LivePlanHash = planHash;
 
 		return true;
@@ -693,10 +712,11 @@ namespace editor
 		{
 			const bool hasPassName = !diagnostic.m_PassName.empty();
 			const bool hasTextureName = !diagnostic.m_TextureName.empty();
+			ImGui::Bullet(); // BulletText does not wrap
 
 			if (hasPassName && hasTextureName)
 			{
-				ImGui::BulletText
+				ImGui::TextWrapped
 				(
 					"%s (%s): %s",
 					diagnostic.m_PassName.c_str(),
@@ -706,11 +726,11 @@ namespace editor
 			}
 			else if (hasPassName)
 			{
-				ImGui::BulletText("%s: %s", diagnostic.m_PassName.c_str(), diagnostic.m_Message.c_str());
+				ImGui::TextWrapped("%s: %s", diagnostic.m_PassName.c_str(), diagnostic.m_Message.c_str());
 			}
 			else
 			{
-				ImGui::BulletText("%s", diagnostic.m_Message.c_str());
+				ImGui::TextWrapped("%s", diagnostic.m_Message.c_str());
 			}
 		}
 	}
@@ -880,7 +900,7 @@ namespace editor
 
 		ImGui::TextDisabled("%s", panel.m_IsLive ? "live renderer" : "demo frame");
 		ImGui::SameLine();
-		ImGui::TextUnformatted(panel.m_SummaryText.c_str());
+		ImGui::TextWrapped("%s", panel.m_SummaryText.c_str());
 
 		if (!panel.m_View.m_Diagnostics.empty())
 		{

@@ -31,6 +31,7 @@ namespace
 	constexpr u32 MAX_GLIDE_FRAMES = 90;
 	// Frames FIND waits for a widget (a menu opens in one or two frames, a scrolled list in a few) before the step fails.
 	constexpr u32 FIND_TIMEOUT_FRAMES = 60;
+	constexpr u32 EXPECT_TIMEOUT_FRAMES = 4; // a new window measures itself, hidden, before it is shown
 	constexpr u32 DRAG_HOLD_FRAMES = 4; // the button is held still before a drag moves, so the widget takes the drag
 	constexpr u32 MENU_SETTLE_FRAMES = 3; // after a click that opens a menu or a popup
 	constexpr u32 FRAMES_PER_CHARACTER = 3; // TYPE: a character every this many frames
@@ -138,10 +139,11 @@ namespace
 			? ImVec2(rect.Max.x - padding.x - buttonSize * 0.5f, rect.Min.y + padding.y + buttonSize * 0.5f)
 			: rect.GetCenter();
 
+		// A closed window and a tab behind another one are known to Dear ImGui too: no scrolling brings those into view.
 		return
 		{
 			.m_Point = { .x = center.x, .y = center.y },
-			.m_IsFound = true,
+			.m_IsFound = isShown,
 			.m_IsVisible = isShown,
 		};
 	}
@@ -705,6 +707,11 @@ namespace
 		const std::string_view expect = step.m_Expect;
 		const std::string_view widget = PathSegment(expect, PathSegmentCount(expect) - 1);
 		const TargetPoint point = ResolveTarget(workspace, widget);
+
+		if (!point.m_IsFound && workspace.m_TourPointer.m_ActionFrame + 1 < EXPECT_TIMEOUT_FRAMES)
+		{
+			return ActionResult::STAY;
+		}
 
 		if (!point.m_IsFound)
 		{

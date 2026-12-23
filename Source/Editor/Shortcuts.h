@@ -21,6 +21,8 @@ namespace editor
 	// The gestures that are not commands (mouse and panel keys). The text is static, so the rows are valid for the whole run.
 	std::span<const ShortcutRow> GestureShortcutRows();
 
+	inline constexpr const char* SHORTCUTS_WINDOW_NAME = "Keyboard shortcuts";
+
 	// Draws the window and sets isOpen to false when the user closes it (close button, or Escape while it has focus).
 	// Rows with the same m_Area must be next to each other: a new heading is drawn each time the area changes.
 	// The row text only has to stay valid during the call.

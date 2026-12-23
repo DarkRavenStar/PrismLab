@@ -496,6 +496,92 @@ TEST_CASE("UiEscapeCancelsANodeDrag")
 	CHECK(canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min == canvas.m_Nodes[SOURCE_NODE].m_Position);
 }
 
+TEST_CASE("UiCtrlPutsTheDraggedFrameOnTheGridWithAnotherFrameSelected")
+{
+	constexpr f32 SNAP_STEP = ui::GRID_SPACING * 0.5f;
+	HeadlessCanvas canvas;
+	// each frame is the outermost one on one axis, so the corner of both together belongs to neither
+	canvas.m_Frames.push_back(
+	{
+		.m_Title = "Low",
+		.m_Position = { .x = 5.0f, .y = 403.0f },
+		.m_Size = { .x = 150.0f, .y = 80.0f },
+	});
+
+	canvas.m_Frames.push_back(
+	{
+		.m_Title = "Right",
+		.m_Position = { .x = 304.0f, .y = 227.0f },
+		.m_Size = { .x = 150.0f, .y = 80.0f },
+	});
+
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+	const ui::Vec2 dragged = canvas.m_Frames[1].m_Position;
+	const ui::Vec2 start = canvas.ScreenPoint(dragged + HEADER_OFFSET);
+	ClickAt(canvas, canvas.ScreenPoint(canvas.m_Frames[0].m_Position + HEADER_OFFSET));
+	canvas.MoveMouse(start);
+	canvas.SetKey(ImGuiMod_Ctrl, true);
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = DRAG_PIXELS });
+	canvas.SetButton(LEFT_BUTTON, false);
+	REQUIRE(canvas.m_Events.m_MovedFrames.size() == 2);
+
+	const ui::Vec2 target = dragged + canvas.m_Events.m_MoveDelta;
+	CHECK(std::fabs(std::remainder(target.x, SNAP_STEP)) < VALUE_TOLERANCE);
+	CHECK(std::fabs(std::remainder(target.y, SNAP_STEP)) < VALUE_TOLERANCE);
+}
+
+TEST_CASE("UiCtrlDuringADragPutsTheDraggedCardOnTheGrid")
+{
+	constexpr f32 SNAP_STEP = ui::GRID_SPACING * 0.5f;
+	constexpr ui::Vec2 OFF_THE_GRID = { .x = 5.0f, .y = -3.0f };
+
+	const auto isOnTheGrid = [](ui::Vec2 position)
+	{
+		const f32 restX = std::remainder(position.x, SNAP_STEP);
+		const f32 restY = std::remainder(position.y, SNAP_STEP);
+
+		return std::fabs(restX) < VALUE_TOLERANCE && std::fabs(restY) < VALUE_TOLERANCE;
+	};
+
+	{
+		HeadlessCanvas canvas;
+		ui::Vec2& position = canvas.m_Nodes[SOURCE_NODE].m_Position;
+		position = position + OFF_THE_GRID;
+		++canvas.m_Revision;
+		canvas.DrawFrame();
+		REQUIRE(!isOnTheGrid(position));
+		StartNodeDrag(canvas);
+		canvas.SetKey(ImGuiMod_Ctrl, true);
+		canvas.SetButton(LEFT_BUTTON, false);
+		REQUIRE(canvas.m_MovedNodeCount == 1);
+		CHECK(isOnTheGrid(position + canvas.m_Events.m_MoveDelta));
+		canvas.SetKey(ImGuiMod_Ctrl, false);
+	}
+
+	// a frame around nothing, dragged by its title
+	HeadlessCanvas canvas;
+	canvas.m_Frames.push_back(
+	{
+		.m_Title = "frame",
+		.m_Position = ui::Vec2{ .x = 0.0f, .y = 400.0f } + OFF_THE_GRID,
+		.m_Size = { .x = 200.0f, .y = 100.0f },
+	});
+
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+	const ui::Vec2 framePosition = canvas.m_Frames[0].m_Position;
+	const ui::Vec2 start = canvas.ScreenPoint(framePosition + HEADER_OFFSET);
+	canvas.MoveMouse(start);
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse({ .x = start.x + DRAG_PIXELS, .y = start.y });
+	REQUIRE(canvas.m_State.m_DragType == ui::DragType::MOVE);
+	canvas.SetKey(ImGuiMod_Ctrl, true);
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(isOnTheGrid(framePosition + canvas.m_Events.m_MoveDelta));
+}
+
 TEST_CASE("UiSelectAllDuringANodeDragMovesOnlyTheDraggedNode")
 {
 	HeadlessCanvas canvas;
@@ -624,6 +710,17 @@ TEST_CASE("UiAGraphChangeEndsANodeDrag")
 	canvas.DrawFrame();
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_MovedNodeCount == 0);
+}
+
+TEST_CASE("UiTheFrameOfTheHomeKeyDrawsEveryCardOfTheNewView")
+{
+	HeadlessCanvas canvas;
+	canvas.m_State.m_View.m_Zoom = ui::MAX_ZOOM;
+	canvas.m_State.m_View.m_Pan.x -= VIEW_MARGIN; // the target card is outside on the right
+	canvas.MoveMouse({ .x = DISPLAY_WIDTH * 0.5f, .y = DISPLAY_HEIGHT * 0.5f });
+	REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == 1);
+	canvas.SetKey(ImGuiKey_Home, true);
+	CHECK(canvas.m_State.m_Stats.m_VisibleNodeCount == 2);
 }
 
 TEST_CASE("UiZoomingDuringANodeDragKeepsTheNodeUnderTheCursor")
@@ -872,6 +969,29 @@ TEST_CASE("UiACardValueDraggedBackEndsOnExactlyItsStart")
 	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value == FREE_FLOAT_START);
 }
 
+// A number typed in another panel without Enter is applied by the press that leaves its field.
+TEST_CASE("UiAPressOnACardValueSurvivesTheNumberItAppliesElsewhere")
+{
+	constexpr f32 NEW_VALUE = 5.0f;
+
+	for (const bool isSameInput : { false, true })
+	{
+		CAPTURE(isSameInput);
+		HeadlessCanvas canvas;
+		const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+		canvas.MoveMouse(start);
+		canvas.SetButton(LEFT_BUTTON, true);
+		const f32 before = isSameInput ? NEW_VALUE : FREE_FLOAT_START;
+		canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value = before;
+		++canvas.m_Revision;
+		canvas.MoveMouse(start);
+		canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = 0.0f });
+		const f32 change = canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value - before;
+		CHECK(std::fabs(change - DRAG_PIXELS * ui::FLOAT_VALUE_PER_PIXEL) < VALUE_TOLERANCE);
+		canvas.SetButton(LEFT_BUTTON, false);
+	}
+}
+
 TEST_CASE("UiTheValueDragSpeedFactorIsFinerWithShiftOnly")
 {
 	CHECK(ui::ValueDragSpeedFactor(false) == 1.0f);
@@ -1023,6 +1143,23 @@ TEST_CASE("UiDeleteRemovesTheSelectedLinkOnly")
 	canvas.TapKey(ImGuiKey_Delete);
 	REQUIRE(canvas.m_RemovedLinks.size() == 1);
 	CHECK(canvas.m_RemovedLinks[0] == 0u);
+	CHECK(canvas.m_DeleteRequestCount == 0);
+}
+
+// Both are link indices of the drawn graph: a removal applied first would make the move take the next link.
+TEST_CASE("UiDeleteInTheFrameThatMovesALinkRemovesNothing")
+{
+	HeadlessCanvas canvas;
+	ClickAt(canvas, LinkMiddle(canvas));
+	StartLinkPickUp(canvas);
+	canvas.MoveMouse(canvas.ScreenPoint(canvas.m_State.m_SocketPositions[FREE_FLOAT_SOCKET]));
+	REQUIRE(ui::SelectedLink(canvas.m_State, canvas.View()) == 0u);
+
+	// the key goes down and the button up between two frames
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_X, true);
+	canvas.SetButton(LEFT_BUTTON, false);
+	REQUIRE(canvas.m_Events.m_MovedLinks.size() == 1);
+	CHECK(canvas.m_RemovedLinks.empty());
 	CHECK(canvas.m_DeleteRequestCount == 0);
 }
 
@@ -3258,6 +3395,38 @@ TEST_CASE("GPU canvas draws the grid and the cards through callbacks, without CP
 	CHECK(scene.m_Commands[2].m_PinCount == scene.m_Pins.m_Records.size());
 }
 
+// The first card's text waits in the text batch while its neighbour, close enough to touch its shadow, starts a new card batch.
+// A card over the first one brings that text out, so its own body must come in a batch after the text.
+TEST_CASE("GPU canvas draws a card over the text of the card below it, also beside a near neighbour")
+{
+	constexpr f32 NEAR_GAP = 12.0f; // world units: inside the reach of a shadow and a pin, outside the card
+	constexpr f32 COVERING_LEFT = -130.0f; // covers the title of the first card and stays clear of the neighbour
+	HeadlessCanvas canvas;
+	EnableGPUCanvas(canvas);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMSDFText(canvas.m_Ui, &backend, &backend, &backend);
+	canvas.m_Nodes[TARGET_NODE].m_Position = { .x = ui::NODE_WIDTH + NEAR_GAP, .y = 0.0f };
+	AddCardAt(canvas, ui::Vec2{ .x = COVERING_LEFT, .y = 0.0f });
+	canvas.DrawFrame();
+
+	u32 textRuns = 0;
+	u32 cardBatchesAfterText = 0;
+
+	for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
+	{
+		for (const ImDrawCmd& command : list->CmdBuffer)
+		{
+			textRuns += command.UserCallback == BeginTestMSDF ? 1u : 0u;
+			const bool isAfterText = textRuns > 0;
+			cardBatchesAfterText += isAfterText && command.UserCallback == NoOpGPUCallback ? 1u : 0u;
+		}
+	}
+
+	CHECK(textRuns == 2); // the text of the two lower cards, then that of the covering card
+	CHECK(cardBatchesAfterText == 1);
+}
+
 TEST_CASE("GPU canvas pan and zoom change only the camera: no record is written")
 {
 	HeadlessCanvas canvas;
@@ -3763,7 +3932,60 @@ TEST_CASE("UiAFrameMovesInTheMinimapWhileItIsDragged")
 
 	canvas.MoveMouse(header + ui::Vec2{ .x = 0.0f, .y = DRAG_PIXELS });
 	REQUIRE(canvas.m_State.m_DragType == ui::DragType::MOVE);
+	canvas.DrawFrame(); // the cards and the frame follow in the next picture
 	CHECK(DrawnBounds(frameColor).min.y > before.min.y + 1.0f);
+}
+
+TEST_CASE("UiADraggedFrameStaysWithItsCards")
+{
+	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasDraw.cpp
+	HeadlessCanvas canvas;
+	canvas.m_Options.m_ShowMinimap = true;
+	canvas.m_Frames.push_back(
+	{
+		.m_Title = "Group",
+		.m_Position = { .x = -40.0f, .y = -60.0f },
+		.m_Size = { .x = 300.0f, .y = 260.0f },
+	});
+
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+
+	const u32 frameColor = ui::WithAlpha(ui::FrameColor(0), MINIMAP_FRAME_ALPHA);
+	const f32 cardStart = canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min.y;
+	const f32 frameStart = DrawnBounds(frameColor).min.y;
+	const ui::Vec2 header = canvas.ScreenPoint(canvas.m_Frames[0].m_Position + HEADER_OFFSET);
+	canvas.MoveMouse(header);
+	canvas.SetButton(LEFT_BUTTON, true);
+
+	// in the picture of the move itself neither has moved yet
+	canvas.MoveMouse(header + ui::Vec2{ .x = 0.0f, .y = DRAG_PIXELS });
+	CHECK(canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min.y == cardStart);
+	CHECK(DrawnBounds(frameColor).min.y == frameStart);
+
+	// in the picture of the release both stand where the drag has brought them
+	canvas.SetButton(LEFT_BUTTON, false);
+	REQUIRE(canvas.m_State.m_DragType == ui::DragType::NONE);
+	CHECK(canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min.y > cardStart + 1.0f);
+	CHECK(DrawnBounds(frameColor).min.y > frameStart + 1.0f);
+}
+
+TEST_CASE("UiADoubleClickOnALinkOrWithSpaceHeldIsNotOneOnTheEmptyCanvas")
+{
+	HeadlessCanvas canvas;
+	ClickAt(canvas, LinkMiddle(canvas));
+	canvas.SetButton(LEFT_BUTTON, true);
+	CHECK_FALSE(canvas.m_Events.m_WasEmptyDoubleClicked);
+	canvas.SetButton(LEFT_BUTTON, false);
+
+	// above the cards there is only canvas; Space makes the button pan
+	const ui::Vec2 emptyCanvas = canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f });
+	canvas.SetKey(ImGuiKey_Space, true);
+	ClickAt(canvas, emptyCanvas);
+	canvas.SetButton(LEFT_BUTTON, true);
+	CHECK_FALSE(canvas.m_Events.m_WasEmptyDoubleClicked);
+	canvas.SetButton(LEFT_BUTTON, false);
+	canvas.SetKey(ImGuiKey_Space, false);
 }
 
 TEST_CASE("UiADoubleClickOnAFrameTitleIsNotOneOnTheEmptyCanvas")
