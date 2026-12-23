@@ -334,7 +334,7 @@ class BuildApkTests(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                mock.call.copytree("desktop-shaders", self.assets / "shaders", dirs_exist_ok=True),
+                mock.call.copytree("desktop-shaders", self.assets / "shaders", dirs_exist_ok=True, ignore=mock.ANY),
                 mock.call.preview("desktop-shaders", self.assets / "preview_cache", "tool"),
                 mock.call.require(self.assets / "shaders"),
                 mock.call.gradle("assembleDebug", "gradle-x86_64.log"),
@@ -350,6 +350,59 @@ class BuildApkTests(unittest.TestCase):
     def test_render_app_skips_editor_shaders(self):
         for shaders in (None, "desktop-shaders"):
             self.assertEqual(self.build(render_app=True, shaders=shaders), [mock.call.gradle("assembleDebug", "gradle-x86_64.log")])
+
+
+class AppShaderAssetTests(unittest.TestCase):
+    """What build_apk leaves in assets/shaders. The shader build keeps notes for its own next run beside the blobs (the stamp
+    names this machine's DXC and checkout): none of them may be packed."""
+
+    PACKED = ["A.VSMain.spv", "PBRLighting.hlsli"]
+    LEFT_BY_THE_SHADER_BUILD = PACKED + ["compile_shaders.stamp", "compile_shaders.outputs", "A.PSMain.spv.part"]
+
+    def setUp(self):
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        self.root = Path(temporary_directory.name)
+        self.host = self.root / "host"
+        self.assets = self.host / "app" / "src" / "main" / "assets"
+        apk = self.host / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+        apk.parent.mkdir(parents=True)
+        apk.write_bytes(b"apk")
+
+    def fill(self, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in self.LEFT_BY_THE_SHADER_BUILD:
+            (folder / name).write_bytes(b"left by the shader build")
+
+    def build(self, shaders=None):
+        def fake_run(command, cwd, env, log_name):
+            if log_name.startswith("shaders-"):  # CompileShaders.py: its output folder is the argument before --include-dir
+                self.fill(Path(command[command.index("--include-dir") - 1]))
+            return 0, ""
+
+        with (
+            mock.patch.object(android, "generate_host", return_value=self.host),
+            mock.patch.object(android, "environment", return_value={}),
+            mock.patch.object(android, "run_logged", side_effect=fake_run),
+            mock.patch.object(android, "require_pre_rotation_blobs"),
+            mock.patch.object(android.preview_cache, "generate"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            android.build_apk("x86_64", {}, shaders=shaders)
+
+    def test_a_copied_shader_folder_leaves_its_build_notes_behind(self):
+        shaders = self.root / "desktop-shaders"
+        self.fill(shaders)
+        self.build(shaders=str(shaders))
+        self.assertEqual(sorted(os.listdir(self.assets / "shaders")), self.PACKED)
+        self.assertEqual(sorted(os.listdir(shaders)), sorted(self.LEFT_BY_THE_SHADER_BUILD))  # the desktop build keeps its own
+
+    def test_shaders_compiled_into_the_assets_leave_no_build_notes(self):
+        header = self.host / "app" / ".cxx" / "GpuStructs.generated.hlsli"
+        header.parent.mkdir(parents=True)
+        header.write_text("", encoding="utf-8")
+        self.build()
+        self.assertEqual(sorted(os.listdir(self.assets / "shaders")), self.PACKED)
 
 
 class PreRotationBlobTests(unittest.TestCase):

@@ -150,7 +150,9 @@ class OHOSPackTests(unittest.TestCase):
             write_elf(build / "sdl/libSDL3.so", abi)
             for folder in ("fonts", "tours"):
                 touch(build / "bin" / folder / "file")
-            touch(shaders / "shader.spv")
+            # What the shader build keeps beside the blobs for its own next run: the stamp names this machine's DXC and checkout.
+            for name in ("shader.spv", "compile_shaders.stamp", "compile_shaders.outputs", "shader.spv.part"):
+                touch(shaders / name)
             touch(sdk.parent / "toolchains/oh-uni-package.json", '{ "apiVersion": "20" }')
             for triple in TRIPLES.values():
                 write_elf(sdk / "llvm/lib" / triple / "libc++_shared.so", next(key for key, value in TRIPLES.items() if value == triple))
@@ -187,6 +189,7 @@ class OHOSPackTests(unittest.TestCase):
             self.assertTrue((rawfile / "models/FlightHelmet_1k.glb").is_file())
             self.assertTrue((rawfile / "models/courtyard.exr").is_file())
             self.assertTrue(hap.is_file())
+            self.assertEqual(sorted(os.listdir(rawfile / "shaders")), ["shader.spv"])
             generate.assert_called_once()
             self.assertTrue(libraries.is_dir())
             self.assertEqual([p.name for p in (project / "entry/libs").iterdir()], [abi])

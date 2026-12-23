@@ -1769,6 +1769,9 @@ TEST_CASE("ASaveDialogNameWithoutAnExtensionGetsIt")
 	CHECK(editor::AddMissingExtension(named, ".prismdoc") == named);
 	const std::string other = folder.File("wall.backup");
 	CHECK(editor::AddMissingExtension(other, ".prismdoc") == other);
+	// ".5" of a version number is part of the name: the Open dialog would not show the file without ours
+	const std::string numbered = folder.File("brick v1.5");
+	CHECK(editor::AddMissingExtension(numbered, ".prismdoc") == numbered + ".prismdoc");
 	const std::string uri = "content://provider/document/42";
 	CHECK(editor::AddMissingExtension(uri, ".prismdoc") == uri);
 	CHECK(editor::AddMissingExtension("", ".prismdoc").empty());
@@ -1952,6 +1955,35 @@ TEST_CASE("ARecoveredOutlinerSceneOfAMissingModelNamesItsAutosaveFile")
 	const std::string lostName = std::filesystem::path(lostPath).filename().string();
 	CHECK(next->m_OutlinerPanel.m_Status.find(lostName) != std::string::npos);
 	CHECK(!editor::IsFileMissing(lostPath.c_str()));
+}
+
+// The message sends the user to the autosave file: once opened there, it is their scene file and stays.
+TEST_CASE("ARecoveredOutlinerSceneOpenedByHandKeepsItsFile")
+{
+	const TestFolder folder;
+	const std::string modelPath = folder.File("chair.glb");
+	std::ofstream(modelPath, std::ios::binary) << "model";
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace(modelPath.c_str());
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	const std::string lostPath = crashed->m_SceneAutosave.m_WrittenPath;
+	REQUIRE(std::filesystem::remove(modelPath));
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	next->m_ModelViewerPanel.m_IsScanned = true;
+	REQUIRE(editor::RecoverAutosave(*next));
+	editor::OutlinerPanel& panel = next->m_OutlinerPanel;
+	REQUIRE(lostPath.size() < sizeof panel.m_ScenePath);
+	lostPath.copy(panel.m_ScenePath, sizeof panel.m_ScenePath - 1);
+	panel.m_ScenePath[lostPath.size()] = '\0';
+	REQUIRE(editor::OutlinerLoad(panel));
+	editor::UpdateSceneRecovery(*next);
+
+	// later the model file is back and the Outliner shows it
+	std::ofstream(modelPath, std::ios::binary) << "model";
+	editor::SetOutlinerModel(panel, render::MakeMaterialGridModel(2, 1), modelPath);
+	editor::UpdateSceneRecovery(*next);
+	CHECK(!editor::IsFileMissing(lostPath.c_str()));
+	CHECK(next->m_SceneToRecover.m_AutosavePath.empty());
 }
 
 TEST_CASE("ARecoveredOutlinerSceneDoesNotReplaceNewerEdits")

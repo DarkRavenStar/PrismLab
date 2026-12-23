@@ -51,6 +51,7 @@ if tool_common is None:
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
 preview_cache = tool_common.load_tool("PreviewCache")
+compile_shaders = tool_common.load_tool("CompileShaders")
 WORKSPACE = ROOT.parent  # the folder that holds prismlab, engine, .tooling
 SDL_DIR = ROOT / "ThirdParty" / "sdl"
 PACKAGE = "org.prismlab.editor"
@@ -477,6 +478,13 @@ def require_pre_rotation_blobs(shaders_dir):
         )
 
 
+def remove_shader_bookkeeping(shaders_dir):
+    """Deletes what CompileShaders.py keeps for its own next run from a shader folder that is about to be packed."""
+    for pattern in compile_shaders.BOOKKEEPING_PATTERNS:
+        for path in Path(shaders_dir).glob(pattern):
+            path.unlink()
+
+
 ANDROID_PLUGIN = "com.android.tools.build"  # the Gradle plugin the generated project asks for, `<group>:gradle:<version>`
 
 
@@ -519,7 +527,8 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     gradle_found = {**found, "is_offline": is_gradle_offline(host, found)}
     assets = host / "app" / "src" / "main" / "assets"
     if shaders and not render_app:
-        shutil.copytree(shaders, assets / "shaders", dirs_exist_ok=True)
+        bookkeeping = shutil.ignore_patterns(*compile_shaders.BOOKKEEPING_PATTERNS)
+        shutil.copytree(shaders, assets / "shaders", dirs_exist_ok=True, ignore=bookkeeping)
         preview_cache.generate(shaders, assets / "preview_cache", preview_cache_tool)
         require_pre_rotation_blobs(assets / "shaders")
     elif not render_app:
@@ -529,6 +538,7 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
         if code != 0:
             gradle_failed(out, native_log)
         compile_fixed_shaders(host, assets / "shaders", found, f"shaders-{abi}.log", spirv_only=True, require_shaders=False)
+        remove_shader_bookkeeping(assets / "shaders")
         require_pre_rotation_blobs(assets / "shaders")
     code, out = run_gradle(host, gradle_found, "assembleDebug", f"gradle-{abi}.log")
     apk = host / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"

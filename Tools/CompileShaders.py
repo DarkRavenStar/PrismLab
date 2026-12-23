@@ -62,6 +62,9 @@ STAGE_PROFILES = {"vs": "vs_6_0", "ps": "ps_6_0", "cs": "cs_6_0"}
 BLOB_SUFFIXES = ("dxil", "spv")
 STAMP_FILE_NAME = "compile_shaders.stamp"  # in the output folder: which DXC, flags and include folders built the blobs there
 OUTPUT_LIST_FILE_NAME = "compile_shaders.outputs"  # in the output folder: the blob names the last run was meant to write
+# What a run keeps beside the blobs for its own next run (the stamp names this machine's DXC and checkout). No program reads
+# these, so a tool that packs an app leaves them out.
+BOOKKEEPING_PATTERNS = (STAMP_FILE_NAME, OUTPUT_LIST_FILE_NAME, "*" + PARTIAL_SUFFIX)
 PARALLEL_COMPILES = os.cpu_count() or 1  # DXC processes at once; each is single-threaded
 
 

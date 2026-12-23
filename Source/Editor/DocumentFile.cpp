@@ -1198,7 +1198,10 @@ namespace editor
 	{
 		const bool isEmptyPath = path.empty();
 		const bool isContentURI = platform::IsContentURI(path.c_str());
-		const bool hasExtension = MakeFilePath(path).has_extension();
+		const std::string ownExtension = MakePathText(MakeFilePath(path).extension());
+		// ".5" in "brick v1.5" is part of the name, not the type of the file
+		const bool isNumber = ownExtension.size() > 1 && ownExtension.find_first_not_of("0123456789", 1) == std::string::npos;
+		const bool hasExtension = !ownExtension.empty() && !isNumber;
 
 		if (isEmptyPath || isContentURI || hasExtension)
 		{

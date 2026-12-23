@@ -39,11 +39,26 @@ namespace
 #endif
 	}
 
-	// `<target>.<process id>-<sequence><suffix>`: no other save, in this or another process, writes to the same name.
+	// Windows allows 260 characters for a path and file systems 255 for a name: a longer temporary path than this is not tried.
+	constexpr size_t LONGEST_TEMPORARY_PATH = 240;
+
+	// `<target>.<process id>-<sequence><suffix>`: no other save, in this or another process, writes to the same name. Where
+	// that would be too long, `<folder>/~<process id>-<sequence><suffix>`.
 	std::string MakeTemporaryPath(const std::string& target, u32 sequence)
 	{
-		return target + '.' + std::to_string(GetProcessNumber()) + '-' + std::to_string(sequence) +
+		const std::string ending = std::to_string(GetProcessNumber()) + '-' + std::to_string(sequence) +
 			platform::ATOMIC_WRITE_TEMPORARY_SUFFIX;
+		std::string temporary = target + '.' + ending;
+
+		if (temporary.size() > LONGEST_TEMPORARY_PATH)
+		{
+			// a backslash is part of a name elsewhere; "C:name" keeps its drive
+			const size_t separator = target.find_last_of(PLATFORM_IS_WINDOWS ? "/\\:" : "/");
+			const size_t folderLength = separator == std::string::npos ? 0 : separator + 1;
+			temporary = target.substr(0, folderLength) + '~' + ending;
+		}
+
+		return temporary;
 	}
 
 	constexpr u32 TEMPORARY_NAME_ATTEMPTS = 64;
@@ -229,6 +244,31 @@ namespace
 	constexpr u32 MAXIMUM_LINK_HOPS = 40; // as deep as Linux itself follows
 	constexpr size_t LINK_TARGET_CAPACITY = 4096;
 
+	bool IsDeviceOrPipe(const std::string& path)
+	{
+		struct stat status = {};
+		const bool isFound = stat(path.c_str(), &status) == 0;
+		const bool isStream = S_ISCHR(status.st_mode) || S_ISFIFO(status.st_mode);
+
+		return isFound && isStream;
+	}
+
+	// Such a target takes bytes and cannot be replaced.
+	platform::PlatformStatus WriteInto(const std::string& path, std::span<const u8> bytes)
+	{
+		std::FILE* file = std::fopen(path.c_str(), "wb");
+
+		if (file == nullptr)
+		{
+			return StatusFromOpenError(errno);
+		}
+
+		const bool isWritten = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+		const bool isClosed = std::fclose(file) == 0;
+
+		return isWritten && isClosed ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
+	}
+
 	// The file a save writes: the end of a chain of symbolic links, else `path` itself. Renaming over the link would
 	// replace it with a file and leave the file it points at with the old content.
 	std::string FollowLinks(const std::string& path)
@@ -383,6 +423,12 @@ namespace platform
 		// Renaming over a link would replace the link and leave the file it names with its old content.
 		const std::string target = FindSaveTarget(path);
 #else
+		// before the links: /dev/stdout names a pipe through a link that is no path
+		if (IsDeviceOrPipe(path))
+		{
+			return WriteInto(path, bytes);
+		}
+
 		const std::string target = FollowLinks(path);
 
 		// the rename would put a file where the link is

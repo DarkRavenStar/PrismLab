@@ -1210,6 +1210,35 @@ TEST_CASE("EnterOnAMenuItemOpensItsPopupAndRunsNothingInIt")
 	workspace->m_Probe = nullptr;
 }
 
+TEST_CASE("TheNumberPadEnterChoosesInTheNodeSearchAndTheCommandPalette")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "empty", .m_IsScripted = true };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	const std::size_t nodeCountBefore = workspace->m_Document->View().m_Nodes.size();
+
+	workspace->m_IsSearchOpen = true;
+	workspace->m_WasSearchJustOpened = true;
+	RunFrames(session, SETTLE_FRAMES);
+	PressKey(session, ImGuiKey_KeypadEnter);
+	CHECK_FALSE(workspace->m_IsSearchOpen);
+	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCountBefore + 1);
+
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	RunFrames(session, SETTLE_FRAMES);
+	PressKey(session, ImGuiKey_KeypadEnter);
+	CHECK_FALSE(workspace->m_IsPaletteOpen);
+	workspace->m_Probe = nullptr;
+}
+
 // --zoom takes any positive number; far outside the canvas's own range the text size reached infinity and the editor stopped.
 TEST_CASE("AZoomOptionOutsideTheCanvasRangeIsLimitedToIt")
 {

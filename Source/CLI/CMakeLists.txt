@@ -34,6 +34,16 @@ foreach(strayCase "forgotten;in.mtlx" "one_dash;-import-mtlx;in.mtlx" "empty_nam
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectKeptFile.cmake)
 endforeach()
 
+# An output that is also the other output or the input would replace it and report success.
+foreach(sameCase "both_outputs;--import-mtlx;${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/open_pbr_basic.mtlx;--export-mtlx" "input;--import-mtlx")
+    list(POP_FRONT sameCase caseName)
+    set(keptFile ${CMAKE_BINARY_DIR}/cli_same_${caseName}.mtlx)
+    add_test(NAME prismlab_cli_same_file_${caseName}
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DKEPT_FILE=${keptFile}
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;${sameCase};${keptFile};--hlsl;${keptFile}"
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectKeptFile.cmake)
+endforeach()
+
 # An output without a file name is a usage error too: the run would write nothing and report success.
 prismlab_add_cli_test(prismlab_cli_empty_export_name 2 "--export-mtlx needs a file name"
                       --import-mtlx ${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/open_pbr_basic.mtlx --export-mtlx=)

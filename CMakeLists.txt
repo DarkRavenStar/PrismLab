@@ -25,6 +25,7 @@ option(PRISMLAB_BUILD_TESTS "Build tests" ON)
 
 enable_testing()
 include(Cmake/Sanitizers.cmake)  # before any target: the flags apply to every target created after it
+include(Cmake/SourcePaths.cmake)  # likewise: Release programs hold repository-relative source paths
 include(Cmake/Deps.cmake)
 
 # Engine build options. The engine modules (Source/Core ... Source/UI) are added by Source/CMakeLists.txt; the helpers they use
@@ -69,7 +70,7 @@ endif()
 # CMake runs CMAKE_TEST_LAUNCHER (the memory cap of Tools/Check.py) only for tests of a target, so tests of another program name it.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND AND NOT ANDROID)
-    foreach(lint CheckLayers CheckIntegration CheckReflectedTypes CheckLintCaps CheckNotices CheckTestTrailer CheckIncludeCaps CheckNatvisCoverage CheckAllocationBudgets)  # check_lint_caps, check_notices, check_test_trailer, check_include_caps and check_natvis_coverage 
+    foreach(lint CheckLayers CheckIntegration CheckReflectedTypes CheckLintCaps CheckNotices CheckTestTrailer CheckIncludeCaps CheckNatvisCoverage CheckAllocationBudgets CheckBuildPaths)  # check_lint_caps, check_notices, check_test_trailer, check_include_caps and check_natvis_coverage 
         string(REGEX REPLACE "([a-z])([A-Z])" "\\1_\\2" lintTestName ${lint})  # CheckLayers -> check_layers: the CTest names stay
         string(TOLOWER "${lintTestName}" lintTestName)
         add_test(NAME prismlab_${lintTestName}
@@ -88,6 +89,13 @@ foreach(pchTarget engine_ui prismlab_editor_lib)
             <algorithm> <cstdint> <string> <string_view> <vector> <imgui.h>)
     endif()
 endforeach()
+
+# The shipped programs name no folder of the machine that built them. Release configurations only: a Debug build keeps full paths.
+if(PRISMLAB_BUILD_TESTS AND Python3_Interpreter_FOUND AND TARGET prismlab_editor AND NOT ANDROID)
+    add_test(NAME prismlab_release_build_paths CONFIGURATIONS Release MinSizeRel
+             COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckBuildPaths.py"
+                     --root "${CMAKE_SOURCE_DIR}" $<TARGET_FILE:prismlab_editor> $<TARGET_FILE:prismlab_cli>)
+endif()
 
 if(PRISMLAB_BUILD_TESTS)
     add_subdirectory(Tests)

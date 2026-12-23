@@ -53,6 +53,24 @@ namespace
 		return isFileName && isGone;
 	}
 
+	// The user loaded or saved this file in the Outliner: it is their scene file now.
+	bool HasUserTakenFile(const editor::OutlinerPanel& panel, const std::string& path)
+	{
+		const std::filesystem::path wanted(reinterpret_cast<const char8_t*>(path.c_str()));
+
+		return std::ranges::any_of
+		(
+			panel.m_OwnSceneFiles,
+			[&wanted](const editor::OwnSceneFile& file)
+			{
+				const std::filesystem::path own(reinterpret_cast<const char8_t*>(file.m_Path.c_str()));
+				std::error_code error;
+
+				return std::filesystem::equivalent(own, wanted, error);
+			}
+		);
+	}
+
 	// Says why a recovered scene has not opened. Without its model file it cannot open by itself: the message then names the
 	// autosave file, an ordinary scene file that Load opens.
 	void ReportWaitingScene(editor::Workspace& workspace)
@@ -224,6 +242,14 @@ namespace editor
 
 		if (waiting.m_AutosavePath.empty())
 		{
+			return;
+		}
+
+		if (HasUserTakenFile(panel, waiting.m_AutosavePath))
+		{
+			// neither reopened over their work nor removed, and not offered again
+			RemoveRecoveryRecord(workspace, std::exchange(waiting, {}).m_AutosavePath);
+
 			return;
 		}
 

@@ -47,6 +47,7 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 toolchains = tool_common.load_tool("Toolchains")
 preview_cache = tool_common.load_tool("PreviewCache")
+compile_shaders = tool_common.load_tool("CompileShaders")
 
 CONNECT_ADDRESS = "127.0.0.1:55555"
 GUEST_ROOT = "/data/local/tmp/prismlab"
@@ -408,7 +409,8 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
         destination.mkdir(parents=True, exist_ok=True)
         for file in sorted(source.glob(pattern)):
             shutil.copyfile(file, destination / file.name)
-    shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/shaders")
+    bookkeeping = shutil.ignore_patterns(*compile_shaders.BOOKKEEPING_PATTERNS)
+    shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/shaders", ignore=bookkeeping)
     preview_cache.generate(shaders, project / "entry/src/main/resources/rawfile/preview_cache", preview_cache_tool)
     if panel:
         write("entry/src/main/resources/rawfile/arguments.txt", f"--app.open-panel\n{panel}\n")

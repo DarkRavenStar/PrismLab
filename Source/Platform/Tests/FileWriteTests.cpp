@@ -20,6 +20,8 @@
 #if PLATFORM_IS_WINDOWS
 #include <process.h>
 #else
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -175,6 +177,25 @@ TEST_CASE("WriteFileAtomically creates a new file and leaves no temporary file")
 	CHECK(CountEntries(folder.m_Path) == 1);
 }
 
+// The temporary name must not be longer than the system allows where the target itself still is.
+TEST_CASE("WriteFileAtomically saves a file whose name leaves no room to lengthen it")
+{
+	WriteTestFolder folder("prismlab_filewrite_long");
+	constexpr size_t LONG_LENGTH = 250; // below the limit of 260 for a Windows path and of 255 for a file name
+#if PLATFORM_IS_WINDOWS
+	const size_t folderLength = folder.m_Path.string().size() + 1;
+	REQUIRE(folderLength < LONG_LENGTH);
+	const std::string name(LONG_LENGTH - folderLength, 'a');
+#else
+	const std::string name(LONG_LENGTH, 'a');
+#endif
+	const std::filesystem::path target = folder.m_Path / name;
+	CHECK(Save(target, "first") == platform::PlatformStatus::OK);
+	CHECK(Save(target, "second") == platform::PlatformStatus::OK);
+	CHECK(ReadText(target) == "second");
+	CHECK(CountEntries(folder.m_Path) == 1);
+}
+
 TEST_CASE("two threads saving one path")
 {
 	WriteTestFolder folder("prismlab_filewrite_two_threads");
@@ -290,6 +311,23 @@ TEST_CASE("WriteFileAtomically keeps the target's permissions (POSIX)")
 	CHECK(Save(target, "new") == platform::PlatformStatus::OK);
 	CHECK(ReadText(target) == "new");
 	CHECK(std::filesystem::status(target).permissions() == ownerOnly);
+}
+
+// A rename onto a pipe or a device puts a plain file in its place: run as root, onto /dev/null, for everybody.
+TEST_CASE("WriteFileAtomically writes into a named pipe and leaves it one (POSIX)")
+{
+	WriteTestFolder folder("prismlab_filewrite_pipe");
+	const std::filesystem::path target = folder.m_Path / "pipe";
+	REQUIRE(mkfifo(target.c_str(), 0600) == 0);
+	const int reader = open(target.c_str(), O_RDONLY | O_NONBLOCK); // without a reader the writer's open would wait
+	REQUIRE(reader >= 0);
+	CHECK(Save(target, "through") == platform::PlatformStatus::OK);
+	char received[16] = {};
+	const ssize_t receivedBytes = read(reader, received, sizeof received - 1);
+	close(reader);
+	CHECK(receivedBytes == 7);
+	CHECK(std::string(received) == "through");
+	CHECK(std::filesystem::is_fifo(target));
 }
 
 TEST_CASE("WriteFileAtomically through a symbolic link writes the file it points at")

@@ -41,6 +41,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder out
+import CheckBuildPaths  # noqa: E402
+
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -301,6 +304,13 @@ def split_runtime_dlls(bin_dir):
     return [dll for dll in found if dll.name.lower() in wanted], [dll for dll in found if dll.name.lower() not in wanted]
 
 
+def refuse_build_paths(program, root=None):
+    """Raises PackagingError when `program` names the folder it was built from (Tools/CheckBuildPaths.py)."""
+    found = CheckBuildPaths.paths_in(program.read_bytes(), root or ROOT)
+    if found:
+        raise PackagingError(f"{program.name} names the folder it was built from, {len(found)} path(s), first: {found[0]}")
+
+
 def editor_entries():
     top = f"prismlab-editor-{PLATFORM}"
     bin_dir = editor_bin_dir()
@@ -309,6 +319,7 @@ def editor_entries():
         path = bin_dir / (program + EXE)
         if not path.is_file():
             raise PackagingError(f"{path} not found")
+        refuse_build_paths(path)
         entries[f"{top}/{path.name}"] = path
     packed, left_out = split_runtime_dlls(bin_dir)
     for dll in packed:
@@ -590,6 +601,16 @@ def selftest():
             tool.write_bytes(b"x")
             os.utime(tool, (mtime, mtime))
         expect("a newer stray gcc build is not picked", find_tool("Tools/Lint", "prismlab_lint", "msvc", bin_dir) == release)
+    with tempfile.TemporaryDirectory() as folder:
+        program = Path(folder) / "program.bin"
+        program.write_bytes(b"\0Source/Core/A.cpp\0")
+        refuse_build_paths(program, root=Path(folder) / "checkout")
+        program.write_bytes(b"\0" + str(Path(folder) / "checkout" / "Source" / "A.cpp").encode() + b"\0")
+        try:
+            refuse_build_paths(program, root=Path(folder) / "checkout")
+            expect("a program that names its build folder is not packed", False)
+        except PackagingError as error:
+            expect("the message names the program", "program.bin" in str(error))
     expect("clean PATH has no repository", str(ROOT) not in clean_environment()["PATH"])
     for failure in failures:
         print("FAIL:", failure)

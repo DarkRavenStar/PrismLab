@@ -237,6 +237,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [StructLayout.py](../Tools/StructLayout.py) | ranks the records of the data headers by padding bytes from clang's record layouts (`--min-percent`, `--output`; tests: [TestStructLayout.py](../Tools/TestStructLayout.py)) |
 | [CheckLayers.py](../Tools/CheckLayers.py) | no target links a target of a higher layer ([layers.toml](../Tools/layers.toml)) |
 | [CheckIntegration.py](../Tools/CheckIntegration.py) | no code bypasses the job system, the reflection registry or the other shared systems ([rules](../Tools/IntegrationRules)) |
+| [CheckBuildPaths.py](../Tools/CheckBuildPaths.py) | a Release program names no folder of the machine that built it ([Cmake/SourcePaths.cmake](../Cmake/SourcePaths.cmake) cuts the repository folder off `__FILE__`); give it the built files (`--selftest`; CTest `prismlab_release_build_paths` runs it in Release configurations) |
 | [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py) | every `m_Name` in a header comment exists in the code |
 | [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
 | [CheckDocLinks.py](../Tools/CheckDocLinks.py) | every link of the Markdown files under `Docs/` and of `README.md` resolves (file, `#L` lines, heading) and a link on a code name still finds it; the `// Guide:` comments name existing guides |

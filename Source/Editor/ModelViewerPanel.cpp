@@ -162,6 +162,16 @@ namespace
 		panel.m_IsScanned = true;
 	}
 
+	// True when two absolute path texts name the same file, whatever separators they use. The C++ library of some platforms
+	// joins the working folder and a relative path without turning "/" into "\", so the same file can have two spellings.
+	bool IsSamePathText(const std::string& first, const std::string& second)
+	{
+		const std::filesystem::path firstPath(reinterpret_cast<const char8_t*>(first.c_str()));
+		const std::filesystem::path secondPath(reinterpret_cast<const char8_t*>(second.c_str()));
+
+		return firstPath.lexically_normal().generic_u8string() == secondPath.lexically_normal().generic_u8string();
+	}
+
 	// The entry of the panel's model list that names `path`, or -1.
 	i32 FindModelIndex(const editor::ModelViewerPanel& panel, const std::string& path)
 	{
@@ -173,7 +183,7 @@ namespace
 		{
 			const char* const name = panel.m_ModelFileNames[entry].c_str();
 			const bool isJoined = editor::JoinAssetPath(panel.m_ModelFolder, name, candidate, sizeof candidate);
-			const bool isSame = isJoined && wanted == editor::MakeAbsolutePathText(candidate);
+			const bool isSame = isJoined && IsSamePathText(wanted, editor::MakeAbsolutePathText(candidate));
 
 			if (isSame)
 			{

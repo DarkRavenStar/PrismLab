@@ -3285,6 +3285,15 @@ namespace
 		}
 	}
 
+	// Either Enter key, once per press: a search field takes the number pad's Enter as Enter too.
+	static bool IsEnterPressed()
+	{
+		const bool isMainPressed = ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+		const bool isNumberPadPressed = ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+
+		return isMainPressed || isNumberPadPressed;
+	}
+
 	static void DrawSearchHeading(bool filterByLink, ui::SocketType linkDisplayType, bool fromOutput)
 	{
 		ImGui::PushFont(ui::GetFonts().m_Bold, HEADING_FONT_SIZE);
@@ -3529,7 +3538,7 @@ namespace
 			DrawSearchResults(workspace, nodeTypes, hits, isSelectionMoved, chosen);
 
 			// the Enter that chose the menu item which opened the popup is still down in this frame, and may repeat after it
-			const bool isEnterPressed = !workspace.m_WasSearchJustOpened && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+			const bool isEnterPressed = !workspace.m_WasSearchJustOpened && IsEnterPressed();
 			const bool hasHits = !hits.empty();
 
 			if (isEnterPressed && hasHits)
@@ -3908,7 +3917,7 @@ namespace
 			DrawPaletteResults(workspace, hits, isSelectionMoved, chosen);
 
 			// see DrawSearchPopup: not the Enter that opened the palette
-			const bool isEnterPressed = !workspace.m_WasPaletteJustOpened && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+			const bool isEnterPressed = !workspace.m_WasPaletteJustOpened && IsEnterPressed();
 			const bool hasHits = !hits.empty();
 			bool shouldRunSelected = isEnterPressed && hasHits;
 

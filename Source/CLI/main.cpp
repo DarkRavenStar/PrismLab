@@ -11,7 +11,9 @@
 // Exit code: 0 success, 1 the operation failed (messages on stderr), 2 usage error.
 
 #include <cstdio>
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "App/Version.h"
@@ -51,6 +53,32 @@ namespace
 	};
 
 	// Atomic, like the editor's saves: a failed export never leaves half a file where a good one was.
+	// Two names of one file, whether or not it exists yet. False when one of them is not given.
+	bool IsSameFile(const char* first, const char* second)
+	{
+		if (first == nullptr || second == nullptr)
+		{
+			return false;
+		}
+
+		const std::filesystem::path firstPath(reinterpret_cast<const char8_t*>(first));
+		const std::filesystem::path secondPath(reinterpret_cast<const char8_t*>(second));
+		std::error_code error;
+
+		if (std::filesystem::equivalent(firstPath, secondPath, error))
+		{
+			return true;
+		}
+
+		// resolved as far as it exists: a linked folder gives one file two names
+		const std::filesystem::path firstFull =
+			std::filesystem::weakly_canonical(std::filesystem::absolute(firstPath, error), error);
+		const std::filesystem::path secondFull =
+			std::filesystem::weakly_canonical(std::filesystem::absolute(secondPath, error), error);
+
+		return firstFull == secondFull;
+	}
+
 	bool WriteFile(const char* path, const std::string& text)
 	{
 		return platform::WriteFileAtomically(path, std::string_view(text)) == platform::PlatformStatus::OK;
@@ -428,6 +456,16 @@ int main(int argc, char** argv)
 	if (arguments.m_HlslPath && !arguments.m_ImportPath)
 	{
 		std::fprintf(stderr, "error: --hlsl needs --import-mtlx\n%s", USAGE);
+
+		return EXIT_USAGE;
+	}
+
+	const bool isHlslOverImport = IsSameFile(arguments.m_HlslPath, arguments.m_ImportPath);
+	const bool isHlslOverExport = IsSameFile(arguments.m_HlslPath, arguments.m_ExportPath);
+
+	if (isHlslOverImport || isHlslOverExport)
+	{
+		std::fprintf(stderr, "error: --hlsl names the same file as %s\n", isHlslOverImport ? "the input" : "--export-mtlx");
 
 		return EXIT_USAGE;
 	}
