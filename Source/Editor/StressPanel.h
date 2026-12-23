@@ -59,6 +59,7 @@ namespace editor
 		// show the 3D picture (with the statistics overlay) in the Viewport panel
 		bool m_ShowsInViewport = false;
 
+		bool m_IsVisible = false; // the panel's window was open in the last frame: with Run on, something in it moves
 		// The 3D picture: the panel asks for it (m_WantsPicture), the host renders it (StressGPU.h) and stores the texture.
 		bool m_WantsPicture = false;
 		u64 m_TextureId = 0; // ImTextureID, 0 = none

@@ -145,6 +145,7 @@ namespace
 			view.m_Nodes = m_Nodes;
 			view.m_Sockets = m_Sockets;
 			view.m_Links = m_Links;
+			view.m_Frames = m_Frames;
 			view.m_Revision = m_Revision;
 
 			return view;
@@ -257,6 +258,7 @@ namespace
 		std::vector<ui::NodeRow> m_Nodes;
 		std::vector<ui::SocketRow> m_Sockets;
 		std::vector<ui::LinkRow> m_Links;
+		std::vector<ui::FrameRow> m_Frames;
 		u32 m_Revision = 0;
 		ui::CanvasState m_State;
 		ui::CanvasOptions m_Options;
@@ -363,6 +365,33 @@ namespace
 		canvas.SetButton(LEFT_BUTTON, true);
 
 		return corner;
+	}
+
+	// The box of what the last frame drew in `color`; empty (minimum above maximum) when it drew nothing in it.
+	ui::Rect DrawnBounds(u32 color)
+	{
+		constexpr f32 FAR_AWAY = std::numeric_limits<f32>::max();
+		ui::Rect bounds =
+		{
+			.min = { .x = FAR_AWAY, .y = FAR_AWAY },
+			.max = { .x = -FAR_AWAY, .y = -FAR_AWAY },
+		};
+
+		for (const ImDrawList* drawList : ImGui::GetDrawData()->CmdLists)
+		{
+			for (const ImDrawVert& vertex : drawList->VtxBuffer)
+			{
+				if (vertex.col != color)
+				{
+					continue;
+				}
+
+				bounds.min = { .x = std::min(bounds.min.x, vertex.pos.x), .y = std::min(bounds.min.y, vertex.pos.y) };
+				bounds.max = { .x = std::max(bounds.max.x, vertex.pos.x), .y = std::max(bounds.max.y, vertex.pos.y) };
+			}
+		}
+
+		return bounds;
 	}
 
 	// The screen point half way along the one link: its curve passes through the middle of its ends.
@@ -771,6 +800,41 @@ TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 	canvas.TapKey(ImGuiKey_Escape);
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value == FREE_FLOAT_START);
+}
+
+TEST_CASE("UiATapThatRollsOnACardValueChangesNothingAtAPhonesScale")
+{
+	constexpr f32 PHONE_SCALE = 3.0f;
+	constexpr f32 ROLL_PIXELS = 8.0f; // under 3 pixels at UI scale 1
+	constexpr u32 DOUBLE_CLICK_FRAMES = 60; // one second, longer than the time between the clicks of a double click
+	HeadlessCanvas canvas;
+	ui::ApplyScaledStyle(canvas.m_Ui, ImGui::GetStyle(), PHONE_SCALE);
+	canvas.m_State.m_View.m_Zoom = 0.5f; // the card stays in the window
+
+	for (u32 frame = 0; frame < WARM_UP_FRAMES; ++frame)
+	{
+		canvas.DrawFrame();
+	}
+
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	canvas.MoveMouse(start);
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse(start + ui::Vec2{ .x = ROLL_PIXELS, .y = 0.0f });
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value == FREE_FLOAT_START);
+
+	// a second press at once would be a double click
+	for (u32 frame = 0; frame < DOUBLE_CLICK_FRAMES; ++frame)
+	{
+		canvas.DrawFrame();
+	}
+
+	// a real drag still changes it
+	canvas.MoveMouse(start);
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = 0.0f });
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value > FREE_FLOAT_START);
 }
 
 TEST_CASE("UiShiftMakesACardValueDragTenTimesFiner")
@@ -3673,4 +3737,50 @@ TEST_CASE("UiALinkDroppedOnThePinOfACollapsedCardTakesAnInputThatFits")
 
 	CHECK(canvas.m_ChangedLinkCount == 1);
 	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
+}
+
+TEST_CASE("UiAFrameMovesInTheMinimapWhileItIsDragged")
+{
+	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasDraw.cpp
+	HeadlessCanvas canvas;
+	canvas.m_Options.m_ShowMinimap = true;
+	canvas.m_Frames.push_back(
+	{
+		.m_Title = "Group",
+		.m_Position = { .x = -40.0f, .y = -60.0f },
+		.m_Size = { .x = 300.0f, .y = 260.0f },
+	});
+
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+
+	const u32 frameColor = ui::WithAlpha(ui::FrameColor(0), MINIMAP_FRAME_ALPHA);
+	const ui::Vec2 header = canvas.ScreenPoint(canvas.m_Frames[0].m_Position + HEADER_OFFSET);
+	canvas.MoveMouse(header);
+	canvas.SetButton(LEFT_BUTTON, true);
+	const ui::Rect before = DrawnBounds(frameColor);
+	REQUIRE(before.min.y < before.max.y);
+
+	canvas.MoveMouse(header + ui::Vec2{ .x = 0.0f, .y = DRAG_PIXELS });
+	REQUIRE(canvas.m_State.m_DragType == ui::DragType::MOVE);
+	CHECK(DrawnBounds(frameColor).min.y > before.min.y + 1.0f);
+}
+
+TEST_CASE("UiTheHintOfAnEmptyCanvasFollowsTheUIScale")
+{
+	constexpr f32 DOUBLE_SCALE = 2.0f;
+	HeadlessCanvas canvas;
+	canvas.m_Nodes.clear();
+	canvas.m_Sockets.clear();
+	canvas.m_Links.clear();
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+	const u32 hintColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
+	const ui::Vec2 smallSize = ui::RectSize(DrawnBounds(hintColor));
+	REQUIRE(smallSize.y > 0.0f);
+
+	ui::ApplyScaledStyle(canvas.m_Ui, ImGui::GetStyle(), DOUBLE_SCALE);
+	canvas.DrawFrame();
+	canvas.DrawFrame();
+	CHECK(ui::RectSize(DrawnBounds(hintColor)).x == doctest::Approx(smallSize.x * DOUBLE_SCALE).epsilon(0.05));
 }

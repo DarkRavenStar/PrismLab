@@ -44,8 +44,16 @@ namespace
 			return;
 		}
 
-		material::ShaderService* service =
-			material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, preview.m_Context.m_Jobs);
+		const char* programFolder = SDL_GetBasePath(); // null when the platform has none
+
+		material::ShaderService* service = material::ShaderServiceCreate
+		(
+			{
+				.m_DxilFolder = material::FindDxilFolder(),
+				.m_PackagedCompilerFolder = programFolder != nullptr ? programFolder : "",
+			},
+			preview.m_Context.m_Jobs
+		);
 #if defined(__ANDROID__) || defined(__OHOS__)
 		material::SetPackagedShaderReader(*service, render::ReadPackagedPreviewShader);
 #endif

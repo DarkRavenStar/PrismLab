@@ -3,7 +3,7 @@
 // glTF 2.0 importer (.gltf, .glb, embedded or external buffers and images) on cgltf and stb_image. Host-free: it produces a
 // ModelAsset (ModelAsset.h) and never touches the GPU, so it is tested on every compiler.
 //
-// What is imported: triangle primitives (positions, normals, first UV set, indices; missing normals are computed), the
+// What is imported: triangle primitives (positions, normals, first UV set, indices; missing normals are computed flat), the
 // metallic-roughness material with its five textures, the glTF samplers (wrap and filter modes), UV sets 0 and 1, alpha modes,
 // KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume / sheen, the scene's node hierarchy flattened into
 // world transforms, the file's copyright text, KHR_lights_punctual lights (ModelAsset::m_Lights). What is not (reported in

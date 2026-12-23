@@ -7,7 +7,10 @@
 // activity in the generated AndroidManifest.xml).
 package org.prismlab.editor;
 
+import android.content.ClipData;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -52,6 +55,34 @@ public class EditorActivity extends SDLActivity {
                     runTouchTest();
                 }
             }, START_DELAY_MILLIS);
+        }
+    }
+
+    // The answer of the system's file picker. SDL passes the picked content:// URIs on, but keeps access to a picked folder
+    // only: without this, a document in Open Recent, or one recovered from an autosave, cannot be read or saved any more once
+    // the app was closed or the device restarted.
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (resultCode == RESULT_OK && data != null) {
+            keepAccess(data.getData(), data.getFlags());
+            ClipData picked = data.getClipData();
+            for (int i = 0; picked != null && i < picked.getItemCount(); i++) {
+                keepAccess(picked.getItemAt(i).getUri(), data.getFlags());
+            }
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private void keepAccess(Uri uri, int resultFlags) {
+        int access = resultFlags & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        boolean isPersistable = (resultFlags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0;
+        if (uri == null || access == 0 || !isPersistable) {
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(uri, access);
+        } catch (SecurityException e) {
+            Log.w(TAG, "the access to a picked file ends with this run: " + e.getMessage());
         }
     }
 

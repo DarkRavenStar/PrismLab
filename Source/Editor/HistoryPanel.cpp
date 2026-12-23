@@ -286,7 +286,9 @@ namespace
 		ui::RecordWidgetFormat(geometry.m_Widgets, "HistoryPanel/Selectable/state %u", row.m_Step);
 		ImGui::PopStyleColor();
 
-		if (ImGui::IsItemHovered())
+		const bool isTooltipWanted = ui::AreTooltipsShown() && ImGui::IsItemHovered();
+
+		if (isTooltipWanted)
 		{
 			ImGui::SetTooltip
 			(

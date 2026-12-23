@@ -87,6 +87,9 @@ namespace
 		core::FlatMap<std::string, u32, core::StringHash> m_NodeByKey;
 		// name of a top level <nodegraph> -> its element (the first one when a name repeats); filled once by IndexNodes
 		core::FlatMap<std::string, u32, core::StringHash> m_GraphByName;
+
+		// Top level <output> elements by name (ResolveDocumentOutput).
+		core::FlatMap<std::string, u32, core::StringHash> m_OutputByName;
 		std::vector<u8> m_HasPosition; // by description node
 		// foreign file names -> slot
 		core::FlatMap<std::string, u32, core::StringHash> m_TextureSlots;
@@ -319,15 +322,15 @@ namespace
 		}
 	}
 
-	// Remembers a top level nodegraph by name for ResolveGraphOutput. The first graph of a name wins.
-	void RecordNodeGraph(Importer& importer, u32 graphElement)
+	// Remembers a top level nodegraph or output by name (m_GraphByName, m_OutputByName). The first element of a name wins.
+	void RecordByName(const Importer& importer, u32 element, core::FlatMap<std::string, u32, core::StringHash>& elementByName)
 	{
 		bool isNew = false;
-		u32& stored = importer.m_GraphByName.FindOrInsert(ElementOf(importer, graphElement).m_Name, isNew);
+		u32& stored = elementByName.FindOrInsert(ElementOf(importer, element).m_Name, isNew);
 
 		if (isNew)
 		{
-			stored = graphElement;
+			stored = element;
 		}
 	}
 
@@ -341,7 +344,11 @@ namespace
 
 			if (element.m_Category == "nodegraph")
 			{
-				RecordNodeGraph(importer, child);
+				RecordByName(importer, child, importer.m_GraphByName);
+			}
+			else if (element.m_Category == "output")
+			{
+				RecordByName(importer, child, importer.m_OutputByName);
 			}
 
 			const bool hasNodeDefinition = material::mtlx::FindAttribute(element, "nodedef") != nullptr;
@@ -395,8 +402,42 @@ namespace
 		return NONE;
 	}
 
+	// Whether an input element is connected: to a node, to a nodegraph, or to an <output> of the document (only `output`).
+	bool HasConnection(const material::mtlx::Element& input)
+	{
+		const bool hasNodeName = material::mtlx::FindAttribute(input, "nodename") != nullptr;
+		const bool hasNodeGraph = material::mtlx::FindAttribute(input, "nodegraph") != nullptr;
+		const bool hasOutput = material::mtlx::FindAttribute(input, "output") != nullptr;
+
+		return hasNodeName || hasNodeGraph || hasOutput;
+	}
+
+	// The node behind the top level <output> named `outputName`, or NONE; `outputName` is replaced by that output's own
+	// "output" attribute. An output of the document names a node of the top level or a nodegraph.
+	u32 ResolveDocumentOutput(const Importer& importer, std::string& outputName)
+	{
+		const u32* outputElement = importer.m_OutputByName.Find(outputName);
+
+		if (outputElement == nullptr)
+		{
+			return NONE;
+		}
+
+		const material::mtlx::Element& output = ElementOf(importer, *outputElement);
+		outputName = std::string(material::mtlx::AttributeOr(output, "output"));
+
+		if (const std::string* graphName = material::mtlx::FindAttribute(output, "nodegraph"))
+		{
+			return ResolveGraphOutput(importer, *graphName, outputName);
+		}
+
+		const u32* found = importer.m_NodeByKey.Find(std::string(material::mtlx::AttributeOr(output, "nodename")));
+
+		return found == nullptr ? NONE : *found;
+	}
+
 	// The node a connection of input element `inputElement` (a child of `consumer`'s element) points to, or NONE.
-	// `outputName` receives the "output" attribute (separate3). Handles `nodename` and `nodegraph` + `output`.
+	// `outputName` receives the "output" attribute (separate3). Handles `nodename`, `nodegraph` + `output`, and `output` alone.
 	u32 ResolveConnection(const Importer& importer, const Node& consumer, u32 inputElement, std::string& outputName)
 	{
 		const material::mtlx::Element& input = ElementOf(importer, inputElement);
@@ -414,7 +455,7 @@ namespace
 			return ResolveGraphOutput(importer, *graphName, outputName);
 		}
 
-		return NONE;
+		return outputName.empty() ? NONE : ResolveDocumentOutput(importer, outputName);
 	}
 
 	// The outputs of ND_separate3_color3, in order. The mapping holds the names of ND_separate3_vector3, which the export writes.
@@ -661,14 +702,7 @@ namespace
 			return Source{};
 		}
 
-		bool hasConnection = material::mtlx::FindAttribute(input, "nodename") != nullptr;
-
-		if (!hasConnection)
-		{
-			hasConnection = material::mtlx::FindAttribute(input, "nodegraph") != nullptr;
-		}
-
-		if (hasConnection)
+		if (HasConnection(input))
 		{
 			std::string outputName;
 			const u32 sourceIndex = ResolveConnection(importer, consumer, inputElement, outputName);
@@ -863,56 +897,6 @@ namespace
 
 	// ---- per-form import ---------------------------------------------------------------------------------------------
 
-	// What a node reads for an input the file leaves out: the default of its MaterialX node definition (stdlib_defs.mtlx), which
-	// is not always PrismLab's (multiply's in1 is 0 there, mix's factor is 0).
-	f32 OmittedValueOf(std::string_view category, std::string_view input)
-	{
-		const bool isScale = category == "multiply" || category == "divide" || category == "power";
-		const bool isUpperBound = input == "high" || input == "inhigh" || input == "outhigh";
-
-		return (isScale && input == "in2") || isUpperBound ? 1.0f : 0.0f;
-	}
-
-	void ImportDirect(Importer& importer, const Node& node)
-	{
-		const material::mtlx::NodeTypeMapping mapping = MappingOfNode(importer, node);
-		const material::NodeCatalog& catalogue = importer.m_Catalogue;
-		const u32 inputCount = catalogue.m_InputCount[node.m_Type];
-		std::string missing;
-
-		for (u32 input = 0; input < inputCount; ++input)
-		{
-			const std::string_view name = mapping.InputName(input);
-			const u32 element = FindInputElement(importer, node.m_Element, name);
-
-			if (element == NONE)
-			{
-				missing += (missing.empty() ? "" : ", ") + std::string(name);
-				const Source omitted = ValueSource(OmittedValueOf(node.m_Category, name));
-				Apply(importer, node.m_Description, input, omitted, Label(importer, node));
-				continue;
-			}
-
-			Apply
-			(
-				importer,
-				node.m_Description,
-				input,
-				ReadInputFromElement(importer, node, element, name, 0),
-				Label(importer, node)
-			);
-		}
-
-		if (!missing.empty())
-		{
-			importer.m_Report.Add
-			(
-				material::Severity::INFO,
-				Label(importer, node) + ": no value for " + missing + " in the file, MaterialX's default is used"
-			);
-		}
-	}
-
 	// True when `value` is the grey `grey` in all three components.
 	bool IsGrey(const material::Vec4& value, f32 grey)
 	{
@@ -942,16 +926,7 @@ namespace
 			return true;
 		}
 
-		const bool hasNodeName = material::mtlx::FindAttribute(element, "nodename") != nullptr;
-
-		if (hasNodeName)
-		{
-			return true;
-		}
-
-		const bool hasNodeGraph = material::mtlx::FindAttribute(element, "nodegraph") != nullptr;
-
-		if (hasNodeGraph)
+		if (HasConnection(element))
 		{
 			return true;
 		}
@@ -959,6 +934,109 @@ namespace
 		const bool hasInterfaceName = material::mtlx::FindAttribute(element, "interfacename") != nullptr;
 
 		return hasInterfaceName;
+	}
+
+	// The defaults of MaterialX's node definitions (stdlib_defs.mtlx) that are not 0, for the nodes read input by input.
+	struct NodeDefinitionDefault
+	{
+		std::string_view m_Category;
+		std::string_view m_Input;
+		f32 m_Value;
+	};
+
+	constexpr NodeDefinitionDefault NODE_DEFINITION_DEFAULTS[] =
+	{
+		{
+			.m_Category = "multiply",
+			.m_Input = "in2",
+			.m_Value = 1.0f,
+		},
+		{
+			.m_Category = "divide",
+			.m_Input = "in2",
+			.m_Value = 1.0f,
+		},
+		{
+			.m_Category = "power",
+			.m_Input = "in2",
+			.m_Value = 1.0f,
+		},
+		{
+			.m_Category = "smoothstep",
+			.m_Input = "high",
+			.m_Value = 1.0f,
+		},
+		{
+			.m_Category = "remap",
+			.m_Input = "inhigh",
+			.m_Value = 1.0f,
+		},
+		{
+			.m_Category = "remap",
+			.m_Input = "outhigh",
+			.m_Value = 1.0f,
+		},
+	};
+
+	f32 NodeDefinitionDefaultOf(std::string_view category, std::string_view input)
+	{
+		for (const NodeDefinitionDefault& entry : NODE_DEFINITION_DEFAULTS)
+		{
+			if (entry.m_Category == category && entry.m_Input == input)
+			{
+				return entry.m_Value;
+			}
+		}
+
+		return 0.0f;
+	}
+
+	// Input `input` of a node whose file does not set it: MaterialX's default.
+	void ApplyNodeDefinitionDefault(Importer& importer, const Node& node, u32 input, std::string_view name)
+	{
+		const material::SocketTable& sockets = importer.m_Catalogue.m_Sockets;
+		const u32 socket = importer.m_Catalogue.m_InputBegin[node.m_Type] + input;
+
+		if (sockets.m_DefaultType[socket] != material::DefaultType::VALUE)
+		{
+			return;
+		}
+
+		const f32 value = NodeDefinitionDefaultOf(node.m_Category, name);
+		const u32 count = material::mtlx::ComponentCount(sockets.m_Type[socket]);
+		const f32 otherValue = count > 1 ? value : 0.0f; // a float keeps y and z at 0, as a value read from the file does
+		Apply(importer, node.m_Description, input, ValueSource(value, otherValue, otherValue, count), Label(importer, node));
+	}
+
+	void ImportDirect(Importer& importer, const Node& node)
+	{
+		const material::mtlx::NodeTypeMapping mapping = MappingOfNode(importer, node);
+		const u32 inputCount = importer.m_Catalogue.m_InputCount[node.m_Type];
+		std::string missing;
+
+		for (u32 input = 0; input < inputCount; ++input)
+		{
+			const std::string_view name = mapping.InputName(input);
+
+			if (!IsInputSet(importer, node, name))
+			{
+				missing += (missing.empty() ? "" : ", ") + std::string(name);
+				ApplyNodeDefinitionDefault(importer, node, input, name);
+
+				continue;
+			}
+
+			Apply(importer, node.m_Description, input, ReadInput(importer, node, name), Label(importer, node));
+		}
+
+		if (!missing.empty())
+		{
+			importer.m_Report.Add
+			(
+				material::Severity::INFO,
+				Label(importer, node) + ": no value for " + missing + " in the file, MaterialX's default is used"
+			);
+		}
 	}
 
 	// A checkerboard without a texcoord reads UV set 0 in MaterialX (defaultgeomprop UV0). PrismLab's CheckerTexture has
@@ -1087,6 +1165,25 @@ namespace
 			: material::mtlx::AttributeOr(ElementOf(importer, element), "value");
 	}
 
+	// What stands before the file name of an image node: the `fileprefix` of its `file` input, or of the nearest element around
+	// it that has one, also when that is empty (Element::getActiveFilePrefix of MaterialX).
+	std::string_view FilePrefixOf(Importer& importer, const Node& node)
+	{
+		const u32 fileInput = FindInputElement(importer, node.m_Element, "file");
+
+		for (u32 current = fileInput; current != material::mtlx::NO_ELEMENT; current = ElementOf(importer, current).m_Parent)
+		{
+			const std::string* prefix = material::mtlx::FindAttribute(ElementOf(importer, current), "fileprefix");
+
+			if (prefix != nullptr)
+			{
+				return *prefix;
+			}
+		}
+
+		return {};
+	}
+
 	// Marks the slots that "prismlab-slot-<n>" files of the imported images name, before any foreign file name gets a
 	// slot, so that a foreign name never takes one of them whatever the order of the images in the file.
 	void ReserveNamedTextureSlots(Importer& importer)
@@ -1143,7 +1240,7 @@ namespace
 			return 0;
 		}
 
-		const std::string key(file);
+		const std::string key = std::string(FilePrefixOf(importer, node)) + std::string(file);
 
 		if (const u32* found = importer.m_TextureSlots.Find(key))
 		{
@@ -1501,6 +1598,10 @@ namespace
 		return PLANS[static_cast<u32>(variant)];
 	}
 
+	// This version of standard_surface has its own defaults of base and base_color (libraries/bxdf/standard_surface.mtlx); a node
+	// without a version is the later one, which SurfacePlanTable holds.
+	constexpr std::string_view STANDARD_SURFACE_FIRST_VERSION = "1.0.0";
+
 	Plan SurfacePlanOf(Importer& importer, const Node& node)
 	{
 		Plan plan = SurfacePlanTable(node.m_Variant);
@@ -1516,6 +1617,22 @@ namespace
 			plan.m_Emission = mapping.InputName(4);
 			plan.m_Normal = mapping.InputName(5);
 			plan.m_Opacity = mapping.InputName(6);
+		}
+
+		const bool isStandard = node.m_Variant == SurfaceVariant::STANDARD;
+		const std::string_view version = material::mtlx::AttributeOr(ElementOf(importer, node.m_Element), "version");
+
+		if (isStandard && version == STANDARD_SURFACE_FIRST_VERSION)
+		{
+			plan.m_ColorDefault =
+			{
+				.x = 1.0f,
+				.y = 1.0f,
+				.z = 1.0f,
+				.w = 0,
+			};
+
+			plan.m_ColorWeightDefault = 0.8f;
 		}
 
 		return plan;
@@ -1609,9 +1726,7 @@ namespace
 			}
 
 			const std::string_view value = material::mtlx::AttributeOr(input, "value");
-			const bool hasNodeName = material::mtlx::FindAttribute(input, "nodename") != nullptr;
-			const bool hasNodeGraph = material::mtlx::FindAttribute(input, "nodegraph") != nullptr;
-			const bool isConnected = hasNodeName || hasNodeGraph;
+			const bool isConnected = HasConnection(input);
 			const size_t nameLength = name.size();
 			bool hasWeightSuffix = false;
 
@@ -1768,19 +1883,9 @@ namespace
 
 		switch (form)
 		{
-			case material::mtlx::Form::CONSTANT:
-				if (FindInputElement(importer, node.m_Element, mapping.InputName(0)) == NONE)
-				{
-					Apply(importer, node.m_Description, 0, ValueSource(0.0f), label); // MaterialX's default
-
-					break;
-				}
-
-				Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
-
-				break;
 			case material::mtlx::Form::TEXCOORD: WarnTexcoordIndex(importer, node, label); break;
 			case material::mtlx::Form::GEOMETRY: WarnUnsupportedSpace(importer, node); break;
+			case material::mtlx::Form::CONSTANT:
 			case material::mtlx::Form::DIRECT:
 			case material::mtlx::Form::SEPARATE: ImportDirect(importer, node); break;
 			case material::mtlx::Form::CLAMP: ImportClamp(importer, node, mapping, label); break;
@@ -1944,11 +2049,10 @@ namespace
 	bool HasValueOrConnection(const material::mtlx::Element& input)
 	{
 		const bool hasValue = material::mtlx::FindAttribute(input, "value") != nullptr;
-		const bool hasNodeName = material::mtlx::FindAttribute(input, "nodename") != nullptr;
-		const bool hasNodeGraph = material::mtlx::FindAttribute(input, "nodegraph") != nullptr;
+		const bool isConnected = HasConnection(input);
 		const bool hasInterfaceName = material::mtlx::FindAttribute(input, "interfacename") != nullptr;
 
-		return hasValue || hasNodeName || hasNodeGraph || hasInterfaceName;
+		return hasValue || isConnected || hasInterfaceName;
 	}
 
 	// Reports the inputs of `node` that no import step read and that hold a value or a connection.
@@ -2415,6 +2519,7 @@ namespace material
 			.m_Nodes = {},
 			.m_NodeByKey = {},
 			.m_GraphByName = {},
+			.m_OutputByName = {},
 			.m_HasPosition = {},
 			.m_TextureSlots = {},
 			.m_IsSlotTaken = {},

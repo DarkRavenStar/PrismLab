@@ -402,6 +402,12 @@ namespace editor
 	// Cancel a touch drag before its synthesized release reaches either canvas.
 	void RequestWorkspaceDragCancel(Workspace& workspace);
 
+	// True while something in a visible panel moves by itself: the Model Viewer's turntable, the running stress scene.
+	bool IsWorkspaceAnimating(const Workspace& workspace);
+
+	// Whether the user could see this frame differ from the one before: the frame limiter rests longer when nothing does.
+	bool HasVisibleChange(const Workspace& workspace, bool hasInputEvent);
+
 	// False (and the open document stays) when no scene has that name.
 	bool LoadScene(Workspace& workspace, const char* name);
 

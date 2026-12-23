@@ -4116,3 +4116,28 @@ TEST_CASE("MaterialXExportOfABypassedSourceReplacesTheStoredValueOfTheLinkedInpu
 	CHECK(material::EffectiveValue(imported, catalogue, importedAdd, 1).x == 0.75f);
 	CHECK(text.find("value=\"0.2\"") == std::string::npos);
 }
+
+// Drawing the link that is already there changes nothing: no undo step, no "modified", and Redo keeps its branch.
+TEST_CASE("ConnectingAnInputToTheOutputItAlreadyHasIsNoEditInBothDocuments")
+{
+	for (const bool useGraph : { false, true })
+	{
+		CAPTURE(useGraph);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(document != nullptr);
+		const u32 first = document->AddNode(editor::FindNodeType("Math"), { .x = 0.0f, .y = 0.0f });
+		const u32 second = document->AddNode(editor::FindNodeType("Math"), { .x = 300.0f, .y = 0.0f });
+		REQUIRE(document->Connect(FirstOutput(*document, first), InputAt(*document, second, 0)));
+		document->MarkSaved();
+		document->AddNode(editor::FindNodeType("Math"), { .x = 600.0f, .y = 0.0f });
+		document->Undo();
+		REQUIRE(document->CanRedo());
+		REQUIRE_FALSE(document->IsModified());
+
+		CHECK(document->Connect(FirstOutput(*document, first), InputAt(*document, second, 0)));
+		CHECK(document->View().m_Links.size() == 1);
+		CHECK(HasLink(*document, FirstOutput(*document, first), InputAt(*document, second, 0)));
+		CHECK(document->CanRedo());
+		CHECK_FALSE(document->IsModified());
+	}
+}

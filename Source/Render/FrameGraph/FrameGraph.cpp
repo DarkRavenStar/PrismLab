@@ -2062,6 +2062,13 @@ namespace
 			return;
 		}
 
+		// A layout change writes the texture: only the stages of its own transition have seen it.
+		if (isLayoutChange)
+		{
+			track.m_SyncedReadStages = render::PipelineStageFlags::NONE;
+			track.m_SyncedReadAccess = render::AccessFlags::NONE;
+		}
+
 		track.m_Current.m_Stages = track.m_Current.m_Stages | next.m_Stages;
 		track.m_Current.m_Access = track.m_Current.m_Access | next.m_Access;
 		track.m_Current.m_Layout = next.m_Layout;

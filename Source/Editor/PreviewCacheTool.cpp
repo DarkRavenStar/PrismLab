@@ -4,9 +4,12 @@
 #include <cstdio>
 #include <filesystem>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "Editor/MaterialDocument.h"
 #include "Material/ShaderCache.h"
+#include "Platform/ProcessArguments.h"
 #include "Render/MaterialProgram.h"
 
 namespace
@@ -101,15 +104,18 @@ namespace
 
 int main(int argc, char** argv)
 {
-	if (argc != 2)
+	const std::vector<std::string> arguments = platform::ReadUTF8Arguments(argc, argv);
+
+	if (arguments.size() != 2)
 	{
 		std::fprintf(stderr, "usage: prismlab_preview_cache <output-directory>\n");
 
 		return 2;
 	}
 
+	const char* const cacheDirectory = arguments[1].c_str();
 	std::error_code error;
-	std::filesystem::create_directories(argv[1], error);
+	std::filesystem::create_directories(reinterpret_cast<const char8_t*>(cacheDirectory), error);
 
 	if (error)
 	{
@@ -129,7 +135,7 @@ int main(int argc, char** argv)
 
 	for (int scene = 0; scene < PREVIEW_SCENE_COUNT && ok; ++scene)
 	{
-		ok = StorePreviewScene(*service, argv[1], scene);
+		ok = StorePreviewScene(*service, cacheDirectory, scene);
 	}
 
 	material::ShaderServiceDestroy(service);

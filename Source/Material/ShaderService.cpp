@@ -768,13 +768,13 @@ namespace
 		const bool isDXCMissing = service.m_DXCPath.empty();
 		const bool isGlslangBuilt = material::IsGlslangBuilt();
 
-		if (service.m_Library)
-		{
-			CompileInProcess(service, job, outcome, compileStart);
-		}
-		else if (isDXCMissing && request.m_Target == material::ShaderTarget::SPIRV && isGlslangBuilt)
+		if (isDXCMissing && request.m_Target == material::ShaderTarget::SPIRV && isGlslangBuilt)
 		{
 			CompileWithGlslangStep(job, outcome, compileStart);
+		}
+		else if (service.m_Library)
+		{
+			CompileInProcess(service, job, outcome, compileStart);
 		}
 		else if (isDXCMissing)
 		{
@@ -1028,6 +1028,30 @@ namespace material
 		return "";
 	}
 
+	// The dxcompiler.dll a release archive keeps beside the program, for a machine without DXC. m_DXCPath stays empty: there
+	// is no dxc to start, and SPIR-V stays with glslang because not every dxcompiler.dll can write it.
+	static void LoadPackagedCompiler(material::ShaderService& service, const ShaderServiceDesc& desc)
+	{
+		const fs::path folder = PathFromUTF8(desc.m_PackagedCompilerFolder);
+		const fs::path library = folder / "dxcompiler.dll";
+		const bool isPackaged = !folder.empty() && IsFile(library);
+
+		if (!isPackaged)
+		{
+			service.m_LibraryError = "DXC not found";
+
+			return;
+		}
+
+		// DXCLibraryLoad takes the path of dxc and loads the library beside it.
+		service.m_Library = DXCLibraryLoad(UTF8Generic(folder / "dxc.exe"), desc.m_DxilFolder, &service.m_LibraryError);
+
+		if (service.m_Library != nullptr)
+		{
+			service.m_DXCIdentity = FileIdentity(library);
+		}
+	}
+
 	material::ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem)
 	{
 		material::ShaderService* service = new material::ShaderService();
@@ -1047,7 +1071,7 @@ namespace material
 		}
 		else if (desc.m_UseInProcessCompiler)
 		{
-			service->m_LibraryError = "DXC not found";
+			LoadPackagedCompiler(*service, desc);
 		}
 
 		std::error_code ec;
@@ -1057,9 +1081,16 @@ namespace material
 			service->m_DXCIdentity = FileIdentity(PathFromUTF8(service->m_DXCPath));
 		}
 
-		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc.
-		const fs::path signerFolder =
-			desc.m_DxilFolder.empty() ? PathFromUTF8(service->m_DXCPath).parent_path() : PathFromUTF8(desc.m_DxilFolder);
+		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc or beside the packaged library.
+		fs::path signerFolder = PathFromUTF8(desc.m_DxilFolder);
+
+		if (signerFolder.empty())
+		{
+			signerFolder =
+				hasDXCPath
+				? PathFromUTF8(service->m_DXCPath).parent_path()
+				: PathFromUTF8(desc.m_PackagedCompilerFolder);
+		}
 
 		if (!signerFolder.empty())
 		{

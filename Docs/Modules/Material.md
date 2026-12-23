@@ -42,19 +42,19 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
 
 ### Lower: graph to IR
 
-`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L962-L1027)) works like this:
+`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L965-L1030)) works like this:
 
 1. Take the cached topological order of the graph.
    A cycle is the `CYCLE` diagnostic and nothing else happens.
    Nodes are lowered in that order, so every node's inputs already have values.
 2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L177-L202)).
-3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L786-L836)):
+3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L787-L839)):
    - find its sockets and check that they match the catalogue row (`SOCKET_MISMATCH`);
    - lower each input.
-     A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L407-L461)).
-     An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L464-L546));
+     A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L408-L462)).
+     An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L465-L547));
    - emit the instruction of each output socket from the catalogue's `op`. `ImageTexture` becomes `SPLAT`, `MULTIPLY` (uv times scale) and `TEXTURE`.
-     A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L619-L663)).
+     A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L620-L664)).
    - the one `MaterialOutput` node becomes the `OUTPUT` instruction.
 4. No output node, or a second one, is `NO_OUTPUT` or `MULTIPLE_OUTPUTS`.
    If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
@@ -66,19 +66,19 @@ Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only af
 
 ### Optimize: fold, merge, remove
 
-`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1786-L1883)) first walks the instructions forward once, and for each instruction `i`:
+`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1789-L1886)) first walks the instructions forward once, and for each instruction `i`:
 
 1. Rewrites its operands through `remap`, so an operand that was merged earlier points at its representative.
-2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1551-L1583)):
+2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1554-L1586)):
    when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
    `PARAMETER`, `ATTRIBUTE`, `TEXTURE`, `SURFACE` and `OUTPUT` are never folded.
    In editor mode the unlinked inputs are parameters, so very little folds; in a baked build (`m_BakeDefaults = true`) all defaults are constants and whole subgraphs fold away.
-3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1592-L1621)):
+3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1595-L1624)):
    the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
    An instruction with a key seen before is recorded as a duplicate of the first.
    `PARAMETER` is never merged, because two slots with equal values are two separate edit points.
 
-Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1727-L1773)).
+Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1730-L1776)).
 `OptimizeStats` returns the folded, merged and removed counts.
 Cost: O(instructions), one hash insert per instruction.
 If the scratch allocator runs out, the IR is left unoptimised and still valid.
@@ -280,7 +280,7 @@ material::ShaderServiceDestroy(service);
 - Cache key:
   DXC binary (size and content hash), in process or child process, target, for DXIL the signing `dxil.dll` (size and content hash), profile, entry, HLSL text.
   Without a cache folder, every platform except Windows makes a new private folder (`mkdtemp`, mode 0700) under `$XDG_CACHE_HOME/prismlab`, else `~/.cache/prismlab`, else the temp folder, for DXC's temporary files and removes it at destroy; Windows uses `%TEMP%\prismlab_shaders` and keeps it.
-  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1195-L1222)).
+  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1226-L1253)).
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`.
   The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L669-L684)).
   The disk file is a compressed frame of [Source/Compression](Compress.md).
@@ -292,6 +292,7 @@ material::ShaderServiceDestroy(service);
   Measurements are in [Benchmarks/Material.md](../Benchmarks/Material.md).
 - `material::FindDXC()` looks in `$PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, `PATH`.
   No install folder is searched (the Vulkan SDK installer sets `VULKAN_SDK`; [BUILDING.md](../BUILDING.md) lists every variable).
+- Without a dxc, `ShaderServiceDesc::m_PackagedCompilerFolder` names the folder whose `dxcompiler.dll` compiles DXIL in process; the editor passes its own folder, where a release archive keeps the library.
 - `material::FindDxilFolder()` finds the Windows SDK folder with `dxil.dll` (`$PRISMLAB_DXIL_DIR`, `$WindowsSdkDir`, the registry, Program Files).
   The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
   The `PATH` of the editor process is never changed.
@@ -307,16 +308,16 @@ material::ShaderServiceDestroy(service);
 
 ### How a request moves through ShaderService
 
-`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1360-L1399)) and the compile job do this:
+`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1391-L1430)) and the compile job do this:
 
 1. Compute the hash of the request (above).
 2. Take a ticket under the lock:
    a counter, so the order of the tickets is the order of the calls.
-3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1234-L1286)).
+3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1265-L1317)).
    A packaged blob (`SetPackagedShaderReader`, the read-only cache shipped with a build) wins.
    Otherwise, if the memory cache lacks the hash, the disk file is read and decompressed; a file that is not a valid frame is a miss.
    This runs on the calling thread and outside the lock.
-4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1295-L1360)):
+4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1326-L1391)):
    - publish the blob that was found into the memory cache;
    - if the key's slot already holds a newer ticket, return (a slow older call never replaces a newer one);
    - set the cancel flag of the slot's previous request and give the slot a new ticket and a new flag;
@@ -439,7 +440,7 @@ A new form needs a case in the writer and the reader.
 | `DotProduct`, `Normalize`, `CombineXyz` | `dotproduct`, `normalize`, `combine3` | |
 | `Length` | `magnitude` (float) of a vector3 | |
 | `SeparateXyz` | `separate3` (multioutput `outx`, `outy`, `outz`) | The import also reads the colour form (`outr`, `outg`, `outb`). |
-| `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; other file names get the slots no `prismlab-slot-<n>` file names, in order of appearance (INFO line; one that finds none shares slot 3 with a warning; an image without a file name reads slot 0 with a warning); non-periodic address modes and `closest` filtering warn |
+| `ImageTexture` | `image` (color3) | file `prismlab-slot-<n>.png` = texture slot n; `texcoord` = `multiply` (vector2 by float) of uv and scale, a helper named `<node>__uvscale`, folded back on import; other file names, with their `fileprefix`, get the slots no `prismlab-slot-<n>` file names, in order of appearance (INFO line; one that finds none shares slot 3 with a warning; an image without a file name reads slot 0 with a warning); non-periodic address modes and `closest` filtering warn |
 | `CheckerTexture` | `checkerboard` (color3) | `color1` 0.8, `color2` 0.2 (`color2` is the tile at the origin), `uvtiling` = (scale, scale); other or absent colours (MaterialX: white and black) and offsets warn and are ignored; without a `texcoord` a `TextureCoordinate` node is added |
 | `Fresnel` | `prism_fresnel`: a `nodedef` plus a `nodegraph` of standard nodes written into the file | Schlick term: `f0 + (1 - f0) * (1 - clamp(dot(n, v), 0, 1))^5`, `f0 = ((ior - 1) / (ior + 1))^2` |
 | `OpenPbrSurface` | `open_pbr_surface` | `base_color`, `base_metalness`, `specular_roughness`, `specular_ior`, `emission_color` (with `emission_luminance` 1: the nodedef default is 0), `geometry_opacity`, `geometry_normal` (omitted when unlinked) |

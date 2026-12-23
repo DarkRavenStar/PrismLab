@@ -293,7 +293,8 @@ namespace editor
 		TourFile m_PendingFile;
 		TourStatus m_InterruptedStatus = TourStatus::IDLE;
 		// Counts the times a step was shown (Next or Back): the virtual pointer starts a step's pointer command when it
-		// changes, so going back and forward again plays the command again.
+		// changes, so going back and forward again plays a command that edited nothing (it opened a menu, say) again. The edits
+		// of one that did are in m_StateAfter (AcceptTourPointerEdits), and it does not make them twice.
 		u32 m_ShowSerial = 0;
 	};
 
@@ -408,8 +409,11 @@ namespace editor
 	bool IsTourPointerCommand(TourCommand command);
 
 	// The pointer command of the shown step played to its end: the edits it made to the document are the tour's own, so
-	// the overlay does not offer to return to the tour.
+	// the overlay does not offer to return to the tour, and the state after the step holds them.
 	void AcceptTourPointerEdits(TourRun& run, const IDocument& document);
+
+	// True when the shown step's pointer command has edited the document: its edits come back with the step's state.
+	bool HasTourPointerEdited(const TourRun& run);
 
 	// TourPointer.cpp. Advances the pointer of `workspace` by one frame and queues its input on `io`. Call after the
 	// platform backend's NewFrame (which may queue the real mouse) and before ImGui::NewFrame. Touches nothing while no

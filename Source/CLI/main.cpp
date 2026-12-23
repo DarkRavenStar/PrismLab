@@ -16,7 +16,7 @@
 
 #include "App/Version.h"
 #include "CLI/CLIOptions.h"
-#include "CLI/ImportFlagGuard.h"
+#include "CLI/FileFlagGuard.h"
 #include "Material/Compiler.h"
 #include "Material/HLSLBackend.h"
 #include "Material/MaterialX.h"
@@ -380,12 +380,12 @@ namespace
 			return EXIT_USAGE;
 		}
 
-		// The same for an import without a file name (--import-mtlx "$UNSET" of a script).
-		const bool isImportNameLost = storage.m_ImportMtlx.empty() && cli::HasImportFlag(argc, argv);
+		// The same for a lost file name: an import would become the sample, an output would not be written.
+		const char* const flagWithoutName = cli::FindFlagWithoutFileName(argc, argv, storage);
 
-		if (isImportNameLost)
+		if (flagWithoutName != nullptr)
 		{
-			std::fprintf(stderr, "error: --import-mtlx needs a file name\n%s", USAGE);
+			std::fprintf(stderr, "error: %s needs a file name\n%s", flagWithoutName, USAGE);
 
 			return EXIT_USAGE;
 		}

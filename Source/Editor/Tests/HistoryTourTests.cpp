@@ -33,6 +33,7 @@
 #include "Editor/Document.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/GraphDocument.h"
+#include "Editor/HistoryPanel.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/MaterialXFile.h"
 #include "Editor/NodeSettingsInspector.h"
@@ -43,6 +44,9 @@
 #include "Scene/Scene.h"
 #include "UI/Canvas.h"
 #include "UI/Theme.h"
+#include "UI/Tooltip.h"
+#include "UI/WidgetTable.h"
+#include "Undo/HistoryRows.h"
 #include "Undo/UndoHistory.h"
 #include "Undo/UndoRows.h"
 
@@ -96,6 +100,8 @@ namespace
 	constexpr f32 FRAMES_PER_SECOND = 60.0f;
 	// the dock layout and the tour window take some frames to appear
 	constexpr u32 SETTLE_FRAMES = 6;
+	// two seconds at Dear ImGui's default frame time, past its hover delay
+	constexpr u32 TOOLTIP_HOVER_FRAMES = 120;
 	// the shortest headless run: the frames after which the startup options are applied
 	constexpr u32 STARTUP_RUN_FRAMES = 3;
 	// a link index far past the links of the documents of these tests
@@ -180,12 +186,11 @@ namespace
 		return nullptr;
 	}
 
-	// A finger pressed in the middle of the list, moved up by `distance` pixels over a few frames, then lifted.
-	void SwipeUp(editor::Workspace& workspace, const ImGuiWindow& list, f32 distance)
+	// A finger pressed at `start`, moved up by `distance` pixels over a few frames, then lifted.
+	void SwipeUpFrom(editor::Workspace& workspace, ImVec2 start, f32 distance)
 	{
 		constexpr u32 MOVE_FRAMES = 4;
 		ImGuiIO& io = ImGui::GetIO();
-		const ImVec2 start = list.InnerRect.GetCenter();
 		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
 		io.AddMousePosEvent(start.x, start.y);
 		DrawEditorFrame(workspace);
@@ -201,6 +206,11 @@ namespace
 		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 		DrawEditorFrame(workspace);
 		DrawEditorFrame(workspace);
+	}
+
+	void SwipeUp(editor::Workspace& workspace, const ImGuiWindow& list, f32 distance)
+	{
+		SwipeUpFrom(workspace, list.InnerRect.GetCenter(), distance);
 	}
 
 	// The bundled tour `fileStem`, read and checked; an empty file (with the reason printed) when it cannot be read.
@@ -1179,6 +1189,53 @@ TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 	}
 
 	CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.Size > 0);
+}
+
+namespace
+{
+	// Rests the pointer on the first state of the History panel and tells whether its tooltip is drawn.
+	bool IsHistoryRowTooltipDrawn(const undo::UndoHistory& history, bool areTooltipsShown)
+	{
+		const std::unique_ptr<ui::WidgetTable> widgets = std::make_unique<ui::WidgetTable>();
+		undo::HistoryLayout layout;
+		bool isDrawn = false;
+		ui::SetTooltipsShown(areTooltipsShown);
+
+		for (u32 frame = 0; frame < TOOLTIP_HOVER_FRAMES; ++frame)
+		{
+			const ui::WidgetRow* row = ui::FindWidgetRow(*widgets, "HistoryPanel/Selectable/state 0");
+
+			if (row != nullptr)
+			{
+				const ui::Vec2 centre = (row->m_Rect.min + row->m_Rect.max) * 0.5f;
+				ImGui::GetIO().AddMousePosEvent(centre.x, centre.y);
+			}
+
+			ui::BeginWidgetFrame(*widgets, true);
+			ImGui::NewFrame();
+			// large enough for the list of states, which fills what the buttons leave
+			ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH * 0.5f, DISPLAY_HEIGHT * 0.5f));
+			ImGui::Begin("History test");
+			editor::DrawHistoryPanel(history, layout, widgets.get());
+			ImGui::End();
+			// Dear ImGui names its first tooltip window so.
+			const ImGuiWindow* tooltip = ImGui::FindWindowByName("##Tooltip_00");
+			isDrawn = tooltip != nullptr && tooltip->Active;
+			ImGui::Render();
+		}
+
+		ui::SetTooltipsShown(true);
+
+		return isDrawn;
+	}
+} // namespace
+
+TEST_CASE("TheTooltipSwitchHidesTheTooltipOfAHistoryState")
+{
+	const HeadlessUI headless;
+	const undo::UndoHistory history = undo::CreateHistory();
+	CHECK_FALSE(IsHistoryRowTooltipDrawn(history, false));
+	CHECK(IsHistoryRowTooltipDrawn(history, true));
 }
 
 TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
@@ -2466,6 +2523,60 @@ TEST_CASE("TourFileRefusesBadValuesHighlightsAndPanelSetups")
 		accepted.m_Steps[1].m_OpenPanel = setup;
 		CHECK_MESSAGE(editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), accepted), accepted, &error), error);
 	}
+}
+
+TEST_CASE("ATapThatRollsStillChoosesANodeOfTheSearchAtAPhonesScale")
+{
+	constexpr f32 PHONE_SCALE = 3.0f;
+	constexpr f32 ROLL_PIXELS = 8.0f; // under 3 pixels at UI scale 1
+	constexpr f32 HALF_ROW = 14.0f; // of the result list, at UI scale 1
+	HeadlessUI headless;
+	ui::ApplyScaledStyle(headless.m_Ui, ImGui::GetStyle(), PHONE_SCALE);
+	ImGui::GetIO().DisplaySize = ImVec2(DISPLAY_WIDTH * PHONE_SCALE, DISPLAY_HEIGHT * PHONE_SCALE);
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+	workspace->m_IsSearchOpen = true;
+	workspace->m_WasSearchJustOpened = true;
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* search = FindWindowNamed("##search_results");
+	REQUIRE(search != nullptr);
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	// the middle of an even number of rows is between two of them: half a row down is inside one
+	const ImVec2 center = search->InnerRect.GetCenter();
+	SwipeUpFrom(*workspace, ImVec2(center.x, center.y + ui::Scaled(HALF_ROW)), ROLL_PIXELS);
+	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount + 1);
+}
+
+TEST_CASE("TwoTapsAFingersWidthApartAreADoubleClickAtAPhonesScale")
+{
+	constexpr f32 PHONE_SCALE = 3.0f;
+	constexpr f32 TAP_DISTANCE_PIXELS = 12.0f; // 4 pixels at UI scale 1
+	HeadlessUI headless;
+	ui::ApplyScaledStyle(headless.m_Ui, ImGui::GetStyle(), PHONE_SCALE);
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddMousePosEvent(DISPLAY_WIDTH * 0.5f, DISPLAY_HEIGHT * 0.5f);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	DrawEditorFrame(*workspace);
+	io.AddMousePosEvent(DISPLAY_WIDTH * 0.5f + TAP_DISTANCE_PIXELS, DISPLAY_HEIGHT * 0.5f);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	CHECK(io.MouseClickedLastCount[ImGuiMouseButton_Left] == 2);
 }
 
 TEST_CASE("AFingerDragScrollsTheCommandPaletteAndTheNodeSearch")

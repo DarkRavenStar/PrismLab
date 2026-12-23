@@ -649,6 +649,76 @@ TEST_CASE("HugeAccessorCountInABufferWithoutDataSkipsThePrimitive")
 	CHECK(HasWarningContaining(report, "could not be read"));
 }
 
+TEST_CASE("PrimitivesThatTogetherPassTheVertexBudgetAreRefused")
+{
+	// Each zero-filled POSITION accessor is individually count-backed, but five uses together exceed the import budget.
+	const char text[] = R"({
+		"asset": { "version": "2.0" },
+		"accessors": [ { "componentType": 5126, "count": 16777216, "type": "VEC3" } ],
+		"meshes": [ { "primitives": [
+			{ "attributes": { "POSITION": 0 } },
+			{ "attributes": { "POSITION": 0 } },
+			{ "attributes": { "POSITION": 0 } },
+			{ "attributes": { "POSITION": 0 } },
+			{ "attributes": { "POSITION": 0 } }
+		] } ],
+		"nodes": [ { "mesh": 0 } ],
+		"scenes": [ { "nodes": [ 0 ] } ],
+		"scene": 0
+	})";
+	render::ModelAsset model;
+	render::GLTFReport report;
+
+	CHECK_FALSE(ImportGLTFText(text, model, report));
+	CHECK(report.m_Error.find("too many vertices") != std::string::npos);
+	CHECK(model.m_Primitives.empty());
+}
+
+TEST_CASE("TheVerticesFlatNormalsMayAddCountInTheVertexBudget")
+{
+	// Three vertices and a million indices, used by 65 primitives without normals: flat normals may need a vertex for each of
+	// the 68 million corners.
+	constexpr u32 INDEX_COUNT = 1u << 20;
+	constexpr u32 POSITION_BYTES = 3 * 3 * sizeof(f32);
+	constexpr u32 PRIMITIVE_COUNT = 65;
+	const std::string byteLength = std::to_string(POSITION_BYTES + INDEX_COUNT);
+	std::string primitives;
+
+	for (u32 i = 0; i < PRIMITIVE_COUNT; ++i)
+	{
+		primitives += i == 0 ? "" : ",";
+		primitives += R"({ "attributes": { "POSITION": 0 }, "indices": 1 })";
+	}
+
+	// zero bytes in base64: three to every group "AAAA"
+	const std::string zeros((POSITION_BYTES + INDEX_COUNT + 2) / 3 * 4, 'A');
+	const std::string text = R"({
+		"asset": { "version": "2.0" },
+		"buffers": [ { "byteLength": )" +
+		byteLength + R"(, "uri": "data:application/octet-stream;base64,)" + zeros + R"(" } ],
+		"bufferViews": [ { "buffer": 0, "byteLength": )" +
+		byteLength + R"( } ],
+		"accessors": [
+			{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" },
+			{ "bufferView": 0, "byteOffset": )" +
+		std::to_string(POSITION_BYTES) + R"(, "componentType": 5121, "count": )" +
+		std::to_string(INDEX_COUNT) +
+		R"(, "type": "SCALAR" }
+		],
+		"meshes": [ { "primitives": [ )" +
+		primitives + R"( ] } ],
+		"nodes": [ { "mesh": 0 } ],
+		"scenes": [ { "nodes": [ 0 ] } ],
+		"scene": 0
+	})";
+	render::ModelAsset model;
+	render::GLTFReport report;
+
+	CHECK_FALSE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(report.m_Error.find("too many vertices") != std::string::npos);
+	CHECK(model.m_Primitives.empty());
+}
+
 // A buffer's length is only a number in the file: memory of that size must not be asked for when the data is shorter.
 TEST_CASE("ABufferShorterThanItsStatedLengthIsRefusedWithoutAskingForThatMemory")
 {
@@ -909,6 +979,17 @@ TEST_CASE("DataURIImageMustBeBase64")
 	CHECK((model.m_Images[0].m_Width == 1 && model.m_Images[0].m_Rgba.size() == 4));
 }
 
+TEST_CASE("AMissingImageFileIsNamedAsMissingNotAsUndecodable")
+{
+	const std::string text = TriangleWithImage("{ \"uri\": \"textures/not%20there.png\" }");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	CHECK(model.m_Images[0].m_Rgba.empty());
+	CHECK(HasWarningContaining(report, "'textures/not there.png'"));
+	CHECK_FALSE(HasWarningContaining(report, "could not be decoded"));
+}
+
 TEST_CASE("ImageLargerThanTheDecodeLimitIsRefusedBeforeDecoding")
 {
 	// A 57-byte PNG header that declares 9000 x 9000 pixels (324 MB of RGBA): refused from its header, before any memory is
@@ -1063,6 +1144,94 @@ TEST_CASE("ImageURIOutsideTheModelFolderIsRefused")
 
 	REQUIRE(insideModel.m_Images.size() == 1);
 	CHECK_FALSE(insideModel.m_Images[0].m_Rgba.empty());
+}
+
+TEST_CASE("MissingNormalsAreFlatAndTheTangentsOfTheFileAreDropped")
+{
+	// Two faces in the plane z = 0 and one in the plane y = 0 share the edge along x. The file has no normals, so glTF asks for
+	// flat ones: each corner has the normal of its own face, and the shared edge is hard. The second UV set is
+	// (x + 2y + 4z, 0.5), so a copied vertex shows whether it kept the data of the one it came from.
+	const char* const FOLDED_SHEET =
+		R"({
+	"asset": { "version": "2.0" },
+	"scene": 0,
+	"scenes": [ { "nodes": [ 0 ] } ],
+	"nodes": [ { "mesh": 0 } ],
+	"meshes": [ { "primitives": [ {
+		"attributes": { "POSITION": 0, "TANGENT": 1, "TEXCOORD_1": 2 }, "indices": 3 } ] } ],
+	"buffers": [ { "byteLength": 200, "uri": "data:application/octet-stream;base64,)"
+		"AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AACAPwAAgD8AAAAAAACAPwAAAAAAAAAAAACA"
+		"PwAAgD8AAAAAAAAAAAAAgD8AAIA/AAAAAAAAAAAAAIA/AACAPwAAAAAAAAAAAACAPwAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAPwAA"
+		"gD8AAAA/AAAAQAAAAD8AAIBAAAAAPwAAQEAAAAA/AAABAAIAAQAEAAIAAAADAAEAAAA="
+		R"(" } ],
+	"bufferViews": [
+		{ "buffer": 0, "byteOffset": 0, "byteLength": 60 },
+		{ "buffer": 0, "byteOffset": 60, "byteLength": 80 },
+		{ "buffer": 0, "byteOffset": 140, "byteLength": 40 },
+		{ "buffer": 0, "byteOffset": 180, "byteLength": 18 }
+	],
+	"accessors": [
+		{ "bufferView": 0, "componentType": 5126, "count": 5, "type": "VEC3", "min": [ 0, 0, 0 ], "max": [ 1, 1, 1 ] },
+		{ "bufferView": 1, "componentType": 5126, "count": 5, "type": "VEC4" },
+		{ "bufferView": 2, "componentType": 5126, "count": 5, "type": "VEC2" },
+		{ "bufferView": 3, "componentType": 5123, "count": 9, "type": "SCALAR" }
+	]
+})";
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(FOLDED_SHEET, model, report));
+	REQUIRE(model.m_Primitives.size() == 1);
+	const render::ModelPrimitive& primitive = model.m_Primitives[0];
+	const render::MeshGeometry& mesh = primitive.m_Mesh;
+	const f32 positionsOfCorners[9][3] =
+	{
+		{ 0, 0, 0 },
+		{ 1, 0, 0 },
+		{ 0, 1, 0 },
+		{ 1, 0, 0 },
+		{ 1, 1, 0 },
+		{ 0, 1, 0 },
+		{ 0, 0, 0 },
+		{ 0, 0, 1 },
+		{ 1, 0, 0 },
+	};
+
+	const f32 normalsOfFaces[3][3] =
+	{
+		{ 0, 0, 1 },
+		{ 0, 0, 1 },
+		{ 0, 1, 0 },
+	};
+
+	REQUIRE(mesh.m_Indices.size() == 9);
+
+	for (size_t corner = 0; corner < mesh.m_Indices.size(); ++corner)
+	{
+		CAPTURE(corner);
+		REQUIRE(mesh.m_Indices[corner] < mesh.m_Vertices.size());
+		const render::Vertex& vertex = mesh.m_Vertices[mesh.m_Indices[corner]];
+
+		for (u32 axis = 0; axis < 3; ++axis)
+		{
+			CHECK(vertex.m_Position[axis] == positionsOfCorners[corner][axis]);
+			CHECK(std::fabs(vertex.m_Normal[axis] - normalsOfFaces[corner / 3][axis]) < 1e-5f);
+		}
+	}
+
+	// Five in the file, and one copy of each end of the hard edge. The two faces in one plane still share theirs.
+	CHECK(mesh.m_Vertices.size() == 7);
+	REQUIRE(primitive.m_SecondUv.size() == mesh.m_Vertices.size() * 2);
+
+	for (size_t v = 0; v < mesh.m_Vertices.size(); ++v)
+	{
+		const f32* position = mesh.m_Vertices[v].m_Position;
+		CHECK(primitive.m_SecondUv[v * 2] == position[0] + 2.0f * position[1] + 4.0f * position[2]);
+		CHECK(primitive.m_SecondUv[v * 2 + 1] == 0.5f);
+	}
+
+	// They belong to normals the file does not have.
+	CHECK(primitive.m_Tangents.empty());
 }
 
 TEST_CASE("DegenerateTriangleGetsAUnitNormal")

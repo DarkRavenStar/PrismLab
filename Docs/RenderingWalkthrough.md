@@ -54,28 +54,28 @@ flowchart TD
 
 **In:** a `.gltf` or `.glb` file, or its bytes.
 **Out:** a [`ModelAsset`](../Source/Render/ModelAsset.h#L81) and a [`GLTFReport`](../Source/Render/GLTFImport.h#L56) (one error string, a list of warnings, and the tangent and mesh-optimisation figures).
-**Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L2215) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L2106).
+**Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L2325) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L2217).
 The longer story of this stage is in [Learn/07-asset-import.md](Learn/07-asset-import.md).
 
 The order is the safety order, cheapest check first:
 
-1. [`cgltf_parse`](../Source/Render/GLTFImport.cpp#L2132) reads the JSON and the binary container.
-2. [`FindUnimplementedExtension`](../Source/Render/GLTFImport.cpp#L1998) refuses a file whose `extensionsRequired` lists an extension outside [`IMPLEMENTED_EXTENSIONS`](../Source/Render/GLTFImport.cpp#L33), and the error names it.
-3. [`cgltf_load_buffers`](../Source/Render/GLTFImport.cpp#L762) loads the binary data through a reader that refuses a path leaving the model's folder ([`NormalizeURIInsideModelFolder`](../Source/Render/GLTFImport.cpp#L507)).
-4. [`ValidateParsedGLTF`](../Source/Render/GLTFImport.cpp#L2082) checks that every accessor range lies inside its buffer ([`IsEveryRangeInside`](../Source/Render/GLTFImport.cpp#L1054)) and aligned to its component size ([`IsEveryAccessorAligned`](../Source/Render/GLTFImport.cpp#L2067)), and then runs `cgltf_validate`.
-5. When the file uses `EXT_meshopt_compression`, [`DecodeMeshoptViews`](../Source/Render/GLTFImport.cpp#L2195) decodes the compressed views.
-6. [`ImportParsed`](../Source/Render/GLTFImport.cpp#L1935) copies everything into our own data, in this order: samplers, materials, images, the node tree, then the primitives.
+1. [`cgltf_parse`](../Source/Render/GLTFImport.cpp#L2243) reads the JSON and the binary container.
+2. [`FindUnimplementedExtension`](../Source/Render/GLTFImport.cpp#L2109) refuses a file whose `extensionsRequired` lists an extension outside [`IMPLEMENTED_EXTENSIONS`](../Source/Render/GLTFImport.cpp#L34), and the error names it.
+3. [`cgltf_load_buffers`](../Source/Render/GLTFImport.cpp#L770) loads the binary data through a reader that refuses a path leaving the model's folder ([`NormalizeURIInsideModelFolder`](../Source/Render/GLTFImport.cpp#L515)).
+4. [`ValidateParsedGLTF`](../Source/Render/GLTFImport.cpp#L2193) checks that every accessor range lies inside its buffer ([`IsEveryRangeInside`](../Source/Render/GLTFImport.cpp#L1100)) and aligned to its component size ([`IsEveryAccessorAligned`](../Source/Render/GLTFImport.cpp#L2178)), and then runs `cgltf_validate`.
+5. When the file uses `EXT_meshopt_compression`, [`DecodeMeshoptViews`](../Source/Render/GLTFImport.cpp#L2307) decodes the compressed views.
+6. [`ImportParsed`](../Source/Render/GLTFImport.cpp#L2046) copies everything into our own data, in this order: samplers, materials, images, the node tree, then the primitives.
 
 Inside `ImportParsed`:
 
-- [`DecodeImages`](../Source/Render/GLTFImport.cpp#L1874) decodes every image with `ParallelFor`, one image per chunk.
-- [`ImportScene`](../Source/Render/GLTFImport.cpp#L1913) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GLTFImport.cpp#L1560) per node).
+- [`DecodeImages`](../Source/Render/GLTFImport.cpp#L1985) decodes every image with `ParallelFor`, one image per chunk.
+- [`ImportScene`](../Source/Render/GLTFImport.cpp#L2024) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GLTFImport.cpp#L1606) per node).
   A **primitive** is one drawable piece of a glTF mesh with one material.
   Each primitive is queued once, and one instance is added for every placement of it, with the node's world transform.
-  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1454) sets `m_IsMirrored`, because it turns every triangle's winding around.
-- [`ConvertPendingPrimitives`](../Source/Render/GLTFImport.cpp#L1674) then runs [`ImportPrimitive`](../Source/Render/GLTFImport.cpp#L1384) once per queued primitive with `ParallelFor`, one primitive per chunk: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GLTFImport.cpp#L1458)).
-- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L1764) is an error.
-- When the import options ask for it (the default), [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L1984) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L1989) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
+  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1500) sets `m_IsMirrored`, because it turns every triangle's winding around.
+- [`ConvertPendingPrimitives`](../Source/Render/GLTFImport.cpp#L1779) then runs [`ImportPrimitive`](../Source/Render/GLTFImport.cpp#L1430) once per queued primitive with `ParallelFor`, one primitive per chunk: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GLTFImport.cpp#L1504)).
+- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L1875) is an error.
+- When the import options ask for it (the default), [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L2095) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L2100) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
 
 **Data layout.**
 A [`ModelAsset`](../Source/Render/ModelAsset.h#L81) is a set of plain vectors: primitives, materials, images, samplers, nodes, instances and lights.
@@ -86,7 +86,7 @@ A [`ModelInstance`](../Source/Render/ModelAsset.h#L68) is one draw of one primit
 
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L66), and the model is the same for any worker count.
-[The render tool](../Source/Render/Tools/RenderTool.cpp#L1683) passes one.
+[The render tool](../Source/Render/Tools/RenderTool.cpp#L1684) passes one.
 The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L319) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L265)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
 Its import call uses [`ImportWithDefaultOptions`](../Source/Editor/ModelLoad.cpp#L14), which passes no job system, so inside that job the images decode one after the other.
 
@@ -276,24 +276,24 @@ Every pass is added with [`AddPass`](../Source/Render/FrameGraph/FrameGraph.h#L5
 The declaration order is the timeline.
 [Learn/05-frame-graph-and-backends.md](Learn/05-frame-graph-and-backends.md) explains the idea; here is what the code does.
 
-[`CompileFrameGraph`](../Source/Render/FrameGraph/FrameGraph.cpp#L3677) runs these steps in order:
+[`CompileFrameGraph`](../Source/Render/FrameGraph/FrameGraph.cpp#L3684) runs these steps in order:
 
-1. [`CheckHandles`](../Source/Render/FrameGraph/FrameGraph.cpp#L2597):
+1. [`CheckHandles`](../Source/Render/FrameGraph/FrameGraph.cpp#L2604):
    every texture and buffer handle a pass uses must be in the graph.
-2. [`CullPasses`](../Source/Render/FrameGraph/FrameGraph.cpp#L2625):
+2. [`CullPasses`](../Source/Render/FrameGraph/FrameGraph.cpp#L2632):
    a pass is needed when it writes an output, has a side effect or writes an imported buffer, and so is every earlier pass that wrote something a needed pass reads.
-3. [`ValidatePassOrder`](../Source/Render/FrameGraph/FrameGraph.cpp#L2768):
+3. [`ValidatePassOrder`](../Source/Render/FrameGraph/FrameGraph.cpp#L2775):
    read before write, and feedback loops (sampling what the same pass writes).
    A graph with errors is not executed.
-4. [`BuildCompiledPasses`](../Source/Render/FrameGraph/FrameGraph.cpp#L3074):
+4. [`BuildCompiledPasses`](../Source/Render/FrameGraph/FrameGraph.cpp#L3081):
    adjacent render passes with the same attachments merge into one when the later one keeps what the earlier one drew (loads, no clear) and samples none of the attachments.
-5. [`ComputeTextureLifetimes`](../Source/Render/FrameGraph/FrameGraph.cpp#L3134), then [`ExtendLifetimesToFrameEnd`](../Source/Render/FrameGraph/FrameGraph.cpp#L3163): each transient texture is alive from its first to its last use; a readback source lives to the end of the frame, because `EndFrame` copies it after the last pass.
-6. [`DeriveAttachmentOps`](../Source/Render/FrameGraph/FrameGraph.cpp#L3252):
+5. [`ComputeTextureLifetimes`](../Source/Render/FrameGraph/FrameGraph.cpp#L3141), then [`ExtendLifetimesToFrameEnd`](../Source/Render/FrameGraph/FrameGraph.cpp#L3170): each transient texture is alive from its first to its last use; a readback source lives to the end of the frame, because `EndFrame` copies it after the last pass.
+6. [`DeriveAttachmentOps`](../Source/Render/FrameGraph/FrameGraph.cpp#L3259):
    a result is stored only when something reads it later or it leaves the graph, otherwise it can stay in tile memory.
-7. [`AssignPoolSlots`](../Source/Render/FrameGraph/FrameGraph.cpp#L3354):
+7. [`AssignPoolSlots`](../Source/Render/FrameGraph/FrameGraph.cpp#L3361):
    transient textures of equal format and size with disjoint lifetimes share one pool slot.
    On native Vulkan with the aliasing tier the executor also places slots of different size in one memory block ([`PlanAliasing`](../Source/Render/FrameGraph/FrameGraph.cpp#L323)).
-8. [`PlanBarriers`](../Source/Render/FrameGraph/FrameGraph.cpp#L3634), then [`PlanTransitions`](../Source/Render/FrameGraph/FrameGraph.cpp#L2100): the plan records the waits between a write and a later use, and the state and layout each resource needs before each pass.
+8. [`PlanBarriers`](../Source/Render/FrameGraph/FrameGraph.cpp#L3641), then [`PlanTransitions`](../Source/Render/FrameGraph/FrameGraph.cpp#L2107): the plan records the waits between a write and a later use, and the state and layout each resource needs before each pass.
 
 [`ExecuteFrameGraph`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L854) refuses a graph that is not compiled or has errors, creates the pool textures, and then calls [`RunFrameGraphPrepares`](../Source/Render/FrameGraph/FrameGraph.cpp#L1177): one job per prepare callback of a surviving pass, run on the job system and waited for (with no job system they run inline, in order).
 After that it records on the calling thread with [`RecordCompiledPasses`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L823).
@@ -397,8 +397,8 @@ the vertex shader places the corners of triangles and the pixel shader colours p
 
 **In:** `.hlsl` source files under `Source/Render/Shaders`.
 **Out:** `.spv` (SPIR-V, for Vulkan) and `.dxil` (Direct3D 12) files next to the executable.
-[Tools/CompileShaders.py](../Tools/CompileShaders.py#L51) runs the DXC compiler on every entry named by a `// shader: <name> <stage>` comment; an entry marked `vulkan1.3` is SPIR-V only, for native Vulkan.
-The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/CompileShaders.py#L63)), not in the engine's job system.
+[Tools/CompileShaders.py](../Tools/CompileShaders.py#L53) runs the DXC compiler on every entry named by a `// shader: <name> <stage>` comment; an entry marked `vulkan1.3` is SPIR-V only, for native Vulkan.
+The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/CompileShaders.py#L65)), not in the engine's job system.
 [`LoadShaderBlobs`](../Source/Render/Renderer.cpp#L1937) reads the forward shader files at run time, the format the device's backend takes.
 
 | Shader | Used for | Entry to read |
@@ -441,11 +441,11 @@ What happens next depends on who asked for the frame.
 
 - **Readback to the CPU.**
   When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L3088) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
-  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3024)) and the golden-image tests use this.
+  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3025)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
-  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2043) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2090).
-  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1252) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1808) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1828).
+  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2049) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2096).
+  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1258) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1814) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1834).
 - **Editor with an SDL renderer.**
   [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L705) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L389)).
   SDL then draws that texture and presents the window.

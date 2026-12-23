@@ -8,6 +8,7 @@
 #include "UI/GraphView.h"
 
 struct ImFont;
+struct ImGuiIO;
 struct ImGuiStyle;
 
 namespace ui
@@ -145,6 +146,10 @@ namespace ui
 	// sharp. Starting from the unscaled style every time means a second call never compounds the first. Also stores `scale`
 	// in `context` (UIScale). Call between frames.
 	void ApplyScaledStyle(Context& context, ImGuiStyle& style, f32 scale);
+
+	// Scales the distances with which Dear ImGui tells a click from a drag and a second click from a new one: it has them in
+	// raw pixels, and 6 of those are a fraction of a millimetre on a phone. At the current context's scale.
+	void ApplyScaledPointerDistances(ImGuiIO& io);
 
 	// The UI scale of the current context, and of `context`.
 	f32 UIScale();

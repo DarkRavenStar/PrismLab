@@ -64,5 +64,5 @@ reason = "tests that a lifecycle event reported from another thread than the mai
 
 [[allow]]
 rule = "no-hand-parsed-flags"
-path = "Source/CLI/ImportFlagGuard.cpp"
-reason = "HasImportFlag matches only the raw arguments --import-mtlx and --cli.import-mtlx: the reflected parser drops an empty value without a word, and a command line that lost its input file must be refused with exit 2 instead of exporting the built-in sample over the output file"
+path = "Source/CLI/FileFlagGuard.cpp"
+reason = "FindFlagWithoutFileName only asks whether a file flag (--import-mtlx, --export-mtlx, --hlsl) is there at all: the reflected parser drops an empty value without a word, and a command line that lost its input file must be refused with exit 2 instead of exporting the built-in sample over the output file, and one that lost its output file must not report success"

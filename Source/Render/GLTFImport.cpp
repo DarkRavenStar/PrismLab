@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -45,14 +46,21 @@ namespace
 		"KHR_materials_volume",
 	};
 
-	// A generated vertex normal shorter than this (squared) is treated as zero: the faces around the vertex have no area, or
-	// cancel out.
+	// A face normal shorter than this (squared) is treated as zero: the face has no area.
 	constexpr f32 MIN_NORMAL_LENGTH_SQUARED = 1e-24f;
+	constexpr f32 MIN_SAME_NORMAL_COSINE = 1.0f - 1e-6f; // faces within about 0.08 degrees share their vertices
+	constexpr u32 NO_VERTEX_COPY = ~0u; // ends the list of a vertex's copies
+	// Copies of one vertex a new face is compared with. The tip of a cone may have one per face; comparing all of them would
+	// take the square of their number.
+	constexpr u32 MAX_COMPARED_VERTEX_COPIES = 16;
 
 	constexpr u32 NO_PENDING_SLOT = ~0u;
 	constexpr u32 RGBA_CHANNELS = 4;
 	constexpr u32 GREEN_CHANNEL = 1; // KHR_materials_volume thickness
 	constexpr u32 ALPHA_CHANNEL = 3; // KHR_materials_sheen roughness
+	constexpr cgltf_size MAX_IMPORTED_VERTICES = cgltf_size{ 1 }
+		<< 26; // Bound total vertex allocations across used primitives.
+	constexpr cgltf_size MAX_IMPORTED_INDICES = cgltf_size{ 1 } << 28; // Bound total index allocations across used primitives.
 
 	// An image the importer makes from the file's decoded images: a copy of m_Source, with channel m_Channel taken from
 	// m_ChannelSource instead when that is not NO_MODEL_INDEX (two textures that the shader reads through one slot).
@@ -837,6 +845,10 @@ namespace
 			encoded = bytes.m_Items;
 			encodedSize = static_cast<size_t>(bytes.m_Count);
 		}
+		else
+		{
+			refusal = " ('" + relative + "') was not found or could not be read";
+		}
 	}
 
 	// Decodes the bytes of image `index` (embedded in a buffer view, a data URI or a file next to the model) into RGBA8. Safe to
@@ -911,103 +923,137 @@ namespace
 		return {};
 	}
 
-	// Adds one face normal (its length is the weight) to the three corners; the first face with an area is also kept apart.
-	void AddFaceNormalToCorners(
-		const u32 (&corners)[3],
-		core::Vec3 faceNormal,
-		bool hasArea,
-		std::span<core::Vec3> sums,
-		std::span<core::Vec3> firstFaceNormals
+	// The vertex a corner of a flat face uses: `vertex` itself while it has no normal yet, or it or a copy of it with the same
+	// normal, or else a new copy with the face's normal. The copies of one vertex form a list through `nextCopy`.
+	u32 VertexWithFlatNormal(
+		render::ModelPrimitive& primitive,
+		std::span<u32> nextCopy,
+		u32 vertex,
+		const core::Vec3& faceNormal
 	)
 	{
-		for (const u32 corner : corners)
-		{
-			sums[corner] = sums[corner] + faceNormal;
-			const bool isFirstFaceUnset = Dot(firstFaceNormals[corner], firstFaceNormals[corner]) == 0.0f;
+		std::vector<render::Vertex>& vertices = primitive.m_Mesh.m_Vertices;
+		u32 candidate = vertex;
 
-			if (hasArea && isFirstFaceUnset)
+		for (u32 i = 0; i < MAX_COMPARED_VERTEX_COPIES && candidate != NO_VERTEX_COPY; ++i)
+		{
+			f32(&stored)[3] = vertices[candidate].m_Normal;
+			const core::Vec3 normal =
 			{
-				firstFaceNormals[corner] = faceNormal;
+				.x = stored[0],
+				.y = stored[1],
+				.z = stored[2],
+			};
+
+			if (Dot(normal, normal) == 0.0f)
+			{
+				stored[0] = faceNormal.x;
+				stored[1] = faceNormal.y;
+				stored[2] = faceNormal.z;
+
+				return candidate;
 			}
+
+			if (Dot(normal, faceNormal) >= MIN_SAME_NORMAL_COSINE)
+			{
+				return candidate;
+			}
+
+			candidate = nextCopy[candidate];
 		}
+
+		const u32 copy = static_cast<u32>(vertices.size());
+		render::Vertex copiedVertex = vertices[vertex];
+		copiedVertex.m_Normal[0] = faceNormal.x;
+		copiedVertex.m_Normal[1] = faceNormal.y;
+		copiedVertex.m_Normal[2] = faceNormal.z;
+		vertices.push_back(copiedVertex);
+
+		if (!primitive.m_SecondUv.empty())
+		{
+			const size_t first = static_cast<size_t>(vertex) * render::MODEL_SECOND_UV_FLOATS;
+			const f32 u = primitive.m_SecondUv[first];
+			const f32 v = primitive.m_SecondUv[first + 1];
+			primitive.m_SecondUv.push_back(u);
+			primitive.m_SecondUv.push_back(v);
+		}
+
+		// Right behind the vertex itself, so the next face finds the newest copies first.
+		nextCopy[copy] = nextCopy[vertex];
+		nextCopy[vertex] = copy;
+
+		return copy;
 	}
 
-	// Adds the vertex normals of a mesh that came without them: the area-weighted average of the faces around each vertex.
-	// A vertex whose faces have no area, or cancel out (two faces back to back), would get (0, 0, 0), which the shader normalises
-	// into NaN; it takes the normal of the first face around it that has an area, and +Y when there is none.
-	bool ComputeNormals(render::MeshGeometry& mesh, core::Allocator allocator)
+	// The normal of a face as long as twice its area; (0, 0, 0) for one without an area.
+	core::Vec3 FaceNormalOf(const render::MeshGeometry& mesh, size_t firstIndex)
 	{
-		const size_t vertexCount = mesh.m_Vertices.size();
-		core::Array<core::Vec3> sums(allocator);
-		core::Array<core::Vec3> firstFaceNormals(allocator);
-		const bool hasSums = core::SetCount(sums, vertexCount);
-		const bool hasFirstFaces = core::SetCount(firstFaceNormals, vertexCount);
-		const bool hasStorage = hasSums && hasFirstFaces;
+		core::Vec3 corners[3];
 
-		if (!hasStorage)
+		for (size_t corner = 0; corner < 3; ++corner)
+		{
+			const f32* position = mesh.m_Vertices[mesh.m_Indices[firstIndex + corner]].m_Position;
+			corners[corner] =
+			{
+				.x = position[0],
+				.y = position[1],
+				.z = position[2],
+			};
+		}
+
+		return Cross(corners[1] - corners[0], corners[2] - corners[0]);
+	}
+
+	// Gives a primitive that came without normals the flat ones the glTF specification asks for (3.7.2.1): every corner has the
+	// normal of its own face, so a vertex between faces of different directions is copied. The file's tangents belong to normals
+	// it does not have and are dropped, as the specification says. A vertex that only faces without an area use would keep
+	// (0, 0, 0), which the shader normalises into NaN; it gets +Y.
+	bool ComputeFlatNormals(render::ModelPrimitive& primitive, core::Allocator allocator)
+	{
+		render::MeshGeometry& mesh = primitive.m_Mesh;
+		primitive.m_Tangents.clear();
+		core::Array<u32> nextCopy(allocator);
+		// At most one copy per corner.
+		const u64 maxVertexCount = static_cast<u64>(mesh.m_Vertices.size()) + mesh.m_Indices.size();
+		const bool isCountRepresentable = maxVertexCount < NO_VERTEX_COPY;
+
+		if (!isCountRepresentable)
+		{
+			return false;
+		}
+
+		if (!core::SetCount(nextCopy, maxVertexCount, NO_VERTEX_COPY))
 		{
 			return false;
 		}
 
 		for (size_t i = 0; i + 2 < mesh.m_Indices.size(); i += 3)
 		{
-			const u32 corners[3] = { mesh.m_Indices[i], mesh.m_Indices[i + 1], mesh.m_Indices[i + 2] };
+			const core::Vec3 areaNormal = FaceNormalOf(mesh, i);
+			const bool hasArea = Dot(areaNormal, areaNormal) > MIN_NORMAL_LENGTH_SQUARED;
 
-			const f32* a = mesh.m_Vertices[corners[0]].m_Position;
-			const f32* b = mesh.m_Vertices[corners[1]].m_Position;
-			const f32* c = mesh.m_Vertices[corners[2]].m_Position;
-			const core::Vec3 pa =
+			if (!hasArea)
 			{
-				.x = a[0],
-				.y = a[1],
-				.z = a[2],
-			};
+				continue;
+			}
 
-			const core::Vec3 pb =
+			const core::Vec3 faceNormal = core::Normalize(areaNormal);
+
+			for (size_t corner = i; corner < i + 3; ++corner)
 			{
-				.x = b[0],
-				.y = b[1],
-				.z = b[2],
-			};
-
-			const core::Vec3 pc =
-			{
-				.x = c[0],
-				.y = c[1],
-				.z = c[2],
-			};
-
-			// its length is twice the triangle area: the weight
-			const core::Vec3 faceNormal = Cross(pb - pa, pc - pa);
-			const bool hasArea = Dot(faceNormal, faceNormal) > MIN_NORMAL_LENGTH_SQUARED;
-
-			AddFaceNormalToCorners(corners, faceNormal, hasArea, core::AsSpan(sums), core::AsSpan(firstFaceNormals));
+				mesh.m_Indices[corner] =
+					VertexWithFlatNormal(primitive, core::AsSpan(nextCopy), mesh.m_Indices[corner], faceNormal);
+			}
 		}
 
-		const core::Vec3 UP =
+		for (render::Vertex& vertex : mesh.m_Vertices)
 		{
-			.x = 0.0f,
-			.y = 1.0f,
-			.z = 0.0f,
-		};
+			const bool hasNormal = vertex.m_Normal[0] != 0.0f || vertex.m_Normal[1] != 0.0f || vertex.m_Normal[2] != 0.0f;
 
-		for (size_t v = 0; v < vertexCount; ++v)
-		{
-			core::Vec3 normal = UP;
-
-			if (Dot(sums[v], sums[v]) > MIN_NORMAL_LENGTH_SQUARED)
+			if (!hasNormal)
 			{
-				normal = core::Normalize(sums[v]);
+				vertex.m_Normal[1] = 1.0f;
 			}
-			else if (Dot(firstFaceNormals[v], firstFaceNormals[v]) > 0.0f)
-			{
-				normal = core::Normalize(firstFaceNormals[v]);
-			}
-
-			render::Vertex& vertex = mesh.m_Vertices[v];
-			vertex.m_Normal[0] = normal.x;
-			vertex.m_Normal[1] = normal.y;
-			vertex.m_Normal[2] = normal.z;
 		}
 
 		return true;
@@ -1450,7 +1496,7 @@ namespace
 
 		if (!hasNormals)
 		{
-			if (!ComputeNormals(mesh, allocator))
+			if (!ComputeFlatNormals(primitive, allocator))
 			{
 				return unreadable("normals (out of memory)");
 			}
@@ -1669,6 +1715,65 @@ namespace
 		}
 	}
 
+	// Adds up what ImportPrimitive would allocate for every used primitive, before any of it is allocated: many primitives
+	// may read one accessor, so the file's size does not bound the total. False, with the error set, over a budget.
+	bool IsWithinImportBudget(ImportContext& context)
+	{
+		cgltf_size totalVertices = 0;
+		cgltf_size totalIndices = 0;
+
+		for (const cgltf_primitive* const source : context.m_PendingPrimitives)
+		{
+			if (source->type != cgltf_primitive_type_triangles)
+			{
+				continue;
+			}
+
+			const PrimitiveAttributes attributes = FindPrimitiveAttributes(*source);
+
+			const bool hasPositions = attributes.m_Positions != nullptr;
+
+			if (!hasPositions)
+			{
+				continue;
+			}
+
+			const bool isPositionCountBacked = IsAccessorCountBacked(*attributes.m_Positions);
+
+			if (!isPositionCountBacked)
+			{
+				continue;
+			}
+
+			const cgltf_size positionCount = attributes.m_Positions->count;
+			const bool hasIndicesWithBufferView = source->indices != nullptr && source->indices->buffer_view != nullptr;
+			const cgltf_size indexCount = hasIndicesWithBufferView ? source->indices->count : positionCount;
+			// without normals ComputeFlatNormals may copy a vertex for every corner that uses it
+			const bool hasNormals = attributes.m_Normals != nullptr && attributes.m_Normals->count == positionCount;
+			const cgltf_size vertexCount = hasNormals ? positionCount : std::max(positionCount, indexCount);
+
+			if (vertexCount > MAX_IMPORTED_VERTICES - totalVertices)
+			{
+				context.m_Report->m_Error = "the glTF file has too many vertices";
+
+				return false;
+			}
+
+			totalVertices += vertexCount;
+
+			if (indexCount > MAX_IMPORTED_INDICES - totalIndices)
+			{
+				context.m_Report->m_Error = "the glTF file has too many indices";
+
+				return false;
+			}
+
+			totalIndices += indexCount;
+		}
+
+		return true;
+	}
+
 	// Converts every pending primitive (bounds, normals, index widening: the second expensive part of an import after image
 	// decoding), one job each on the caller's job system, inline without one. Each job writes only its own slot; the survivors
 	// are numbered in slot order and the instances that point at a skipped primitive are dropped, so the model is identical for
@@ -1676,6 +1781,12 @@ namespace
 	bool ConvertPendingPrimitives(ImportContext& context)
 	{
 		const u32 count = static_cast<u32>(context.m_PendingPrimitives.size());
+
+		if (!IsWithinImportBudget(context))
+		{
+			return false;
+		}
+
 		std::vector<render::ModelPrimitive> converted(count);
 		std::vector<std::string> warnings(count);
 		core::Array<u8> isConverted(context.m_Allocator);
@@ -2128,20 +2239,21 @@ namespace render
 			.user_data = &adaptor,
 		};
 
-		cgltf_data* parsed = nullptr;
+		cgltf_data* parsedData = nullptr;
 
-		if (cgltf_parse(&parseOptions, data, static_cast<cgltf_size>(size), &parsed) != cgltf_result_success)
+		if (cgltf_parse(&parseOptions, data, static_cast<cgltf_size>(size), &parsedData) != cgltf_result_success)
 		{
 			report.m_Error = "not a valid glTF file";
 
 			return false;
 		}
 
+		std::unique_ptr<cgltf_data, decltype(&cgltf_free)> parsed(parsedData, &cgltf_free);
+
 		if (const char* required = FindUnimplementedExtension(*parsed, options); required != nullptr)
 		{
 			report.m_Error =
 				std::string("the file requires the extension ") + required + ", which this importer does not implement";
-			cgltf_free(parsed);
 
 			return false;
 		}
@@ -2207,8 +2319,6 @@ namespace render
 				ok = ImportParsed(context, *parsed);
 			}
 		}
-
-		cgltf_free(parsed);
 
 		return ok;
 	}

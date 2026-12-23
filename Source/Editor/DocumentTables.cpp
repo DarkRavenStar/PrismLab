@@ -1110,6 +1110,20 @@ namespace editor
 			}
 		}
 
+		const bool isNewLink = movedLink == ui::INVALID_INDEX;
+		const bool isInputTaken = replacedLink != ui::INVALID_INDEX;
+
+		if (isNewLink && isInputTaken && tables.m_View.m_Links[replacedLink].m_FromSocket == outputSocket)
+		{
+			return true; // the link is there already: nothing changes, so nothing is recorded
+		}
+
+		if (movedLink < linkCount && tables.m_View.m_Links[movedLink].m_FromSocket == outputSocket &&
+			tables.m_View.m_Links[movedLink].m_ToSocket == inputSocket)
+		{
+			return true; // moved to where it is
+		}
+
 		undo::BeginStep(tables.m_Graph.m_History, label);
 
 		if (movedLink != ui::INVALID_INDEX)

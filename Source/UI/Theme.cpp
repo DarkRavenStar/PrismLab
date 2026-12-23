@@ -12,6 +12,10 @@
 
 namespace
 {
+	// Dear ImGui's own distances (ImGuiIO), in pixels at UI scale 1
+	constexpr f32 DRAG_DISTANCE = 6.0f;
+	constexpr f32 DOUBLE_CLICK_DISTANCE = 6.0f;
+
 	// One entry per ColorRole, in enum order; the unsized array lets the static_assert below count them.
 	constexpr ui::ColorRGBA PALETTE[] =
 	{
@@ -511,6 +515,12 @@ namespace ui
 		style.ScaleAllSizes(scale);
 		style.FontScaleDpi = scale;
 		context.m_Scale = scale;
+	}
+
+	void ApplyScaledPointerDistances(ImGuiIO& io)
+	{
+		io.MouseDragThreshold = Scaled(DRAG_DISTANCE);
+		io.MouseDoubleClickMaxDist = Scaled(DOUBLE_CLICK_DISTANCE);
 	}
 
 	f32 UIScale()

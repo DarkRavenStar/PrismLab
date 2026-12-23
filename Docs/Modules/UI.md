@@ -18,7 +18,7 @@ Off-screen nodes and links are culled.
 
 ## The node canvas
 
-`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L504), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4548-L4585)) draws and edits a node graph inside the current Dear ImGui window.
+`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L504), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4559-L4596)) draws and edits a node graph inside the current Dear ImGui window.
 It owns no document.
 The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L130-L146)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
 The canvas keeps only view and interaction state in `CanvasState` (pan and zoom, selection bitsets, the running drag, hover, caches) and reports what the user did as `CanvasEvents` (moved nodes, added and removed links, an edited value, a request to delete or paste).
@@ -50,7 +50,7 @@ So the canvas never writes into the graph, and the same canvas serves the materi
 5. Flush the queued text, show tooltips and the value popup, and store `CanvasStats` (visible nodes and links, draw commands, CPU milliseconds of the call).
 
 Culling is done on rectangles:
-a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4276-L4324), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2052-L2100)).
+a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4286-L4334), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2060-L2108)).
 A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L105-L106)).
 
 **Level of detail.**
@@ -62,7 +62,7 @@ Hit tests and selection read the layout, not the drawing, so they do not change 
 
 Glyph quads are queued per layer in `MSDFTextBatch` and drawn in one run.
 Queued text must not show through a card drawn above it.
-So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [the flush in DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4166-L4170)).
+So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [the flush in DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4176-L4180)).
 The grid is 32 x 32 cells over the canvas rectangle.
 A rectangle is filed in every cell it touches, and a query tests only the rectangles of the cells it touches, so N cards cost about O(N) and not O(N^2).
 It lives on the stack (at most 512 rectangles and 4096 cell entries, and when it is full the canvas flushes and empties it) and is reset in O(1) by a generation counter.
@@ -82,7 +82,7 @@ The grid is emptied only when a byte comparison finds that a layout it was built
 
 On the native Vulkan editor the canvas does not tessellate cards and wires into Dear ImGui vertex buffers.
 `CanvasOptions::m_Gpu` carries a callback, and when it is set `DrawCanvas` fills `CanvasGPUScene` instead ([CanvasGPU.h](../../Source/UI/CanvasGPU.h), [CanvasGPUBuild.h](../../Source/UI/CanvasGPUBuild.h)) and adds Dear ImGui draw callbacks that the editor answers ([VulkanCanvas.cpp](../../Source/Editor/VulkanCanvas.cpp)).
-The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1937-L1943)).
+The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1939-L1945)).
 
 ```mermaid
 flowchart LR
@@ -108,7 +108,7 @@ flowchart LR
 [Theme.h](../../Source/UI/Theme.h) holds the palette.
 Panels ask for a meaning (`ColorRole::NODE_BODY`, `STATUS_ERROR`, ...), never for raw RGB, and the socket and node-category colours are tables indexed by `SocketType` and `NodeCategory`.
 A `ui::Context` owns the three fonts (regular, bold, monospace), the optional MSDF backends for them and the UI scale, so two windows or two tests can hold different ones.
-`ApplyScaledStyle` rebuilds the Dear ImGui style from the unscaled palette every time and scales every size by the UI scale (so a second call never compounds), and Dear ImGui 1.93 rasterises each glyph at its final pixel size, which keeps text sharp ([Theme.h](../../Source/UI/Theme.h#L143-L147)).
+`ApplyScaledStyle` rebuilds the Dear ImGui style from the unscaled palette every time and scales every size by the UI scale (so a second call never compounds), and Dear ImGui 1.93 rasterises each glyph at its final pixel size, which keeps text sharp ([Theme.h](../../Source/UI/Theme.h#L144-L148)).
 The canvas multiplies its geometry by the same scale through `View::m_PixelScale`.
 
 ## The inspector

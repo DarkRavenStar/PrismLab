@@ -208,6 +208,11 @@ namespace editor
 
 	bool SaveDocumentToPath(Workspace& workspace, const char* path);
 
+	// The path a save dialog answered, with `extension` (".prismdoc") when the typed name has none: the Windows dialog adds
+	// none, and the Open dialog's filter then hides the file. Unchanged for a content:// URI, and when a file of the longer
+	// name is there, which the dialog did not ask about.
+	std::string AddMissingExtension(const std::string& path, const char* extension);
+
 	bool OpenDocumentFromPath(Workspace& workspace, const char* path);
 
 	// File > Save: writes the document to its file. Without one, or when that write fails, asks the host for the save

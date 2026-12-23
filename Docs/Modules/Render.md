@@ -162,14 +162,14 @@ The frame order on the GPU path with occlusion is in the overview above.
 
 ### Lifetimes, pool slots and aliasing
 
-A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3134)).
+A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3141)).
 Compiled passes are the merged groups, not the declared passes, so two merged passes count as one position on the timeline.
-A readback source is stretched to the end of the frame, so no later user of its memory takes over the slot while the frame still refers to it ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3163)).
+A readback source is stretched to the end of the frame, so no later user of its memory takes over the slot while the frame still refers to it ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3170)).
 
 There are two reuse levels, and only the second needs a Vulkan feature.
 
 1. **Pool slots (every backend).**
-   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L3354)) sorts the transients by first use and walks them in that order.
+   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L3361)) sorts the transients by first use and walks them in that order.
    For each one it first releases the slots whose last user has finished, then takes a free slot of equal description (format and size), or opens a new slot.
    The free slots sit in lists grouped by description, so a lookup does not scan the pool; `m_CompileOperationCount` counts the rows touched and a test holds it under a ceiling for 500 passes over 1,000 resources.
    The pool lives across frames, so a steady frame creates no GPU texture.

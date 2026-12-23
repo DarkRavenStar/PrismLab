@@ -3,6 +3,8 @@
 // event watches, on the thread that reports them (Android and iOS: the main thread; OpenHarmony: the ArkTS thread), so
 // SDL_PollEvent never returns them and a save that is not made from the watch is not made. The save runs on the main thread,
 // which owns the document: a report from another thread queues it there and waits for it.
+// On a desktop the system ends the process at a shutdown or sign-out, too: Windows asks the windows first, others send SIGTERM,
+// which SDL reports as a quit. The watch saves for both.
 // Used by EditorHost.cpp; tests: Tests/LifecycleWatchTests.cpp.
 
 #pragma once
@@ -26,6 +28,11 @@ namespace editor_host
 		// the handover of a report from another thread
 		SDL_Semaphore* m_Saved = nullptr;
 		std::atomic<editor::LifecycleEvent> m_PendingEvent = editor::LifecycleEvent::OTHER; // OTHER: nothing is queued
+		// The last event SDL reported asked to close a window: the quit that follows is the user's.
+		std::atomic<bool> m_IsWindowCloseRequested = false;
+#if defined(_WIN32)
+		void* m_SessionEndHook = nullptr; // HHOOK
+#endif
 	};
 
 	// The host's event for an SDL event type; OTHER for every type that is no lifecycle event.

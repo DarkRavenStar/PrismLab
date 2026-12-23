@@ -828,8 +828,9 @@ namespace
 		}
 
 		const bool isPointerCommand = editor::IsTourPointerCommand(step->m_Command);
+		const bool hasEdited = editor::HasTourPointerEdited(run);
 
-		if (!isPointerCommand)
+		if (!isPointerCommand || hasEdited)
 		{
 			return;
 		}
@@ -855,6 +856,14 @@ namespace editor
 		TourPointer& pointer = workspace.m_TourPointer;
 		const TourRun& run = workspace.m_Tour;
 		const bool isPlaying = run.m_Status == TourStatus::RUNNING || run.m_Status == TourStatus::FINISHED;
+		// Another tour was asked for. When that is turned down this one goes on, and a step that has played is not played again.
+		const bool isInterrupted =
+			run.m_Status == TourStatus::NEEDS_SAVE_DECISION && run.m_InterruptedStatus != TourStatus::IDLE;
+
+		if (isInterrupted && pointer.m_ActionIndex >= pointer.m_ActionCount)
+		{
+			return;
+		}
 
 		if (!isPlaying)
 		{

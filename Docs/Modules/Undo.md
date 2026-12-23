@@ -88,12 +88,12 @@ What each call does, from [UndoHistory.cpp](../../Source/Undo/UndoHistory.cpp):
   The history does not apply anything when it records: the caller has already changed its data and says what the old and new bytes were.
 - **`EndStep`** closes the outermost pair; a step with no change is dropped again ([L1300](../../Source/Undo/UndoHistory.cpp#L1300)).
 - **`Undo`** first checks the step (see "Domains": every domain bound, every generic patch fits), then reverts its changes newest first by writing each change's old bytes through its domain.
-  It sets the parent's redo child to the step it left and makes the parent current ([L1575](../../Source/Undo/UndoHistory.cpp#L1575)).
-- **`Redo`** applies the changes of the redo child oldest first ([L1605](../../Source/Undo/UndoHistory.cpp#L1605)).
-- **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([L1632](../../Source/Undo/UndoHistory.cpp#L1632), [L1803](../../Source/Undo/UndoHistory.cpp#L1803)).
+  It sets the parent's redo child to the step it left and makes the parent current ([L1575](../../Source/Undo/UndoHistory.cpp#L1576)).
+- **`Redo`** applies the changes of the redo child oldest first ([L1605](../../Source/Undo/UndoHistory.cpp#L1606)).
+- **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([L1632](../../Source/Undo/UndoHistory.cpp#L1633), [L1803](../../Source/Undo/UndoHistory.cpp#L1804)).
 - **`Earlier` and `Later`** count in creation order, as Vim's `g-` and `g+` do, not along the tree:
   from state 4, `Earlier(1)` is state 3 even though 3 is on another branch.
-- **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([L1710](../../Source/Undo/UndoHistory.cpp#L1710)).
+- **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([L1710](../../Source/Undo/UndoHistory.cpp#L1711)).
 
 Costs:
 
@@ -246,7 +246,7 @@ The panel only draws the rows in view.
 - **a settings struct**:
   `undo::OBJECT_FIELDS`.
   What it records: reflected fields.
-  Only tests call it; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1307)).
+  Only tests call it; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1321)).
 
 ## Limits
 

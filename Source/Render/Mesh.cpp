@@ -405,6 +405,15 @@ namespace
 
 		mesh.m_Indices = { 0, 2, 1, 1, 2, 3 };
 	}
+
+	bool IsPositionFinite(const render::Vertex& vertex)
+	{
+		const bool isXFinite = std::isfinite(vertex.m_Position[0]);
+		const bool isYFinite = std::isfinite(vertex.m_Position[1]);
+		const bool isZFinite = std::isfinite(vertex.m_Position[2]);
+
+		return isXFinite && isYFinite && isZFinite;
+	}
 } // namespace
 
 namespace render
@@ -434,6 +443,13 @@ namespace render
 
 		for (const render::Vertex& v : mesh.m_Vertices)
 		{
+			const bool isFinite = IsPositionFinite(v);
+
+			if (!isFinite)
+			{
+				continue; // an infinite corner would move the sphere, and the camera that frames it, out of the world
+			}
+
 			low =
 			{
 				.x = std::fmin(low.x, v.m_Position[0]),
@@ -454,6 +470,13 @@ namespace render
 
 		for (const render::Vertex& v : mesh.m_Vertices)
 		{
+			const bool isFinite = IsPositionFinite(v);
+
+			if (!isFinite)
+			{
+				continue;
+			}
+
 			radius = std::fmax
 			(
 				radius,

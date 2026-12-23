@@ -109,6 +109,9 @@ namespace editor
 		// The turn and the turned ImGui pipeline; the pipeline exists only when the surface reports a quarter turn
 		// (VulkanPreRotation.h).
 		VulkanPreRotation m_PreRotation;
+		// What ImGui's pipeline and the ones of m_SwapchainChanged were last made for; kept while there is no swapchain.
+		VkFormat m_PipelineFormat = VK_FORMAT_UNDEFINED;
+		SurfaceRotation m_PipelineRotation = SurfaceRotation::NONE;
 		VkImageUsageFlags m_SwapchainUsage = 0;
 		u32 m_MinImageCount = 2;
 		std::vector<VkImage> m_Images;

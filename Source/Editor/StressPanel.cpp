@@ -152,6 +152,12 @@ namespace
 		{
 			StepStressFrame(panel);
 		}
+		else if (isPictureShown)
+		{
+			// Run is off, but the renderer draws the picture again for a new size or another choice: its numbers belong to it
+			panel.m_Stats = panel.m_PictureStats;
+			FormatOverlay(panel);
+		}
 	}
 
 	void DrawMap(const editor::StressPanel& panel, ImVec2 origin, ImVec2 size)
@@ -466,8 +472,7 @@ namespace
 		);
 
 		char overlay[48];
-		const u32 last = (panel.m_HistoryWriteIndex + editor::STRESS_HISTORY_LENGTH - 1) % editor::STRESS_HISTORY_LENGTH;
-		std::snprintf(overlay, sizeof(overlay), "CPU %.3f ms", static_cast<double>(panel.m_History[last]));
+		std::snprintf(overlay, sizeof(overlay), "CPU %.3f ms", static_cast<double>(s.m_CpuMs));
 
 		ImGui::PushStyleColor(ImGuiCol_PlotLines, ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED));
 		ImGui::PlotLines
@@ -493,11 +498,13 @@ namespace editor
 		if (!ImGui::Begin("Renderer Stress"))
 		{
 			panel.m_WantsPicture = false;
+			panel.m_IsVisible = false;
 			ImGui::End();
 
 			return;
 		}
 
+		panel.m_IsVisible = true;
 		DrawStressControls(panel);
 
 		StepStressPanel(panel);

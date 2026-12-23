@@ -324,3 +324,65 @@ TEST_CASE("ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop")
 
 	CHECK(hasFeedbackLoop);
 }
+
+// A layout change is a write of its own: a read stage that an earlier transition covered has to wait for the new one too.
+TEST_CASE("AReadAfterALayoutChangeIsTransitionedAlsoWhenItsStageWasCoveredBefore")
+{
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	rg::FrameGraphTexture level;
+	rg::AddPass
+	(
+		graph,
+		"Writes",
+		[&](rg::FrameGraphPassBuilder& builder)
+		{
+			level = rg::CreateTransientTexture(builder, MakeTextureDesc("Level"));
+			rg::WriteColorAttachment(builder, level, { .m_HasClear = true });
+		},
+		Nothing
+	);
+
+	const auto addReader = [&](const char* name, rg::FrameGraphPassType type, bool isStorage)
+	{
+		rg::AddPass
+		(
+			graph,
+			name,
+			[&](rg::FrameGraphPassBuilder& builder)
+			{
+				rg::SetPassType(builder, type);
+				rg::MarkSideEffect(builder);
+
+				if (isStorage)
+				{
+					rg::ReadStorageTexture(builder, level);
+				}
+				else
+				{
+					rg::SampleTexture(builder, level);
+				}
+			},
+			Nothing
+		);
+	};
+
+	addReader("ComputeSamples", rg::FrameGraphPassType::COMPUTE, false);
+	addReader("ComputeReadsStorage", rg::FrameGraphPassType::COMPUTE, true);
+	addReader("RenderSamples", rg::FrameGraphPassType::RENDER, false); // back to the sampled layout, for the draw stages only
+	addReader("ComputeSamplesAgain", rg::FrameGraphPassType::COMPUTE, false);
+
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	REQUIRE(graph.m_CompiledPasses.size() == 5);
+
+	for (const rg::FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
+	{
+		CHECK(compiledPass.m_TransitionCount == 1);
+	}
+
+	REQUIRE(graph.m_CompiledPasses[4].m_TransitionCount == 1);
+	const rg::FrameGraphTransition& last = graph.m_Transitions[graph.m_CompiledPasses[4].m_FirstTransition];
+	CHECK(last.m_Before.m_Layout == rg::TextureLayout::SHADER_READ);
+	CHECK(last.m_After.m_Stages == rg::PipelineStageFlags::COMPUTE_SHADER);
+}

@@ -771,7 +771,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 - **Undo diffs.** `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record an edit to a reflected field as one change in the undo tree ([Source/Undo](Modules/Undo.md)).
   The change points at the field's type and field info, holds the field path, and the old and new bytes of that field.
   Applying or reverting it is a generic function over the type table, so a reflected struct is undoable without per-type command code, and an edit takes the memory of the field, not of the document.
-  The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([`EditNodeFields`](../Source/Editor/DocumentTables.cpp#L1338)).
+  The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([`EditNodeFields`](../Source/Editor/DocumentTables.cpp#L1352)).
 - **Command-line flags.**
   The editor and the CLI derive their flags from reflected option structs: `--app.worker-thread-count=4`, `--app.screenshot-path=out.png` (the editor's group is `app`, `Source/Editor/AppOptions.h`).
   The help text comes from the `Tooltip` attributes, and the parser checks types and ranges from the same table.
@@ -804,7 +804,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 
 The scene renderer and the model viewer schedule their passes through the frame graph.
 Each frame, the renderer declares passes and the resources they read and write.
-Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L3668)):
+Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L3675)):
 
 - It culls passes that contribute to no output or side effect.
 - It validates read-before-write and feedback loops; a graph with errors is not executed.

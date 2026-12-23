@@ -833,6 +833,8 @@ namespace
 #ifdef __ANDROID__
 		// Landscape only, turning between the two landscape sides (sensorLandscape, as EditorActivity.java asks).
 		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+		// Back comes as a key event (HandleBackKey), also as the gesture of Android 13 and later; else the system closes the app.
+		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 #endif
 		// A tour that plays by itself types its own text: the on-screen keyboard would only cover the editor.
 		SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, appOptions.m_ShouldPlayTour ? "0" : "auto");
@@ -2314,7 +2316,7 @@ namespace
 		{
 			if (editor::IsSaveStillAllowed(workspace, chosenDocumentSerial))
 			{
-				editor::ExportMaterialXFile(workspace, chosenPath.c_str());
+				editor::ExportMaterialXFile(workspace, editor::AddMissingExtension(chosenPath, ".mtlx").c_str());
 			}
 		}
 		else if (chosenRequest == editor::FileRequest::OPEN_DOCUMENT)
@@ -2328,7 +2330,7 @@ namespace
 		{
 			if (editor::IsSaveStillAllowed(workspace, chosenDocumentSerial))
 			{
-				editor::SaveDocumentToPath(workspace, chosenPath.c_str());
+				editor::SaveDocumentToPath(workspace, editor::AddMissingExtension(chosenPath, ".prismdoc").c_str());
 			}
 		}
 	}
@@ -3154,14 +3156,9 @@ namespace
 	// scene keep every frame.
 	void NoteIdleFrame(const HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
-		const editor::Workspace& workspace = host.m_Application->m_Workspace;
-		const editor::ModelViewerPanel& modelViewerPanel = workspace.m_ModelViewerPanel;
-		const editor::StressPanel& stressPanel = workspace.m_StressPanel;
 		platform::IdleRedrawFrame idleFrame;
 		idleFrame.m_HasInputEvent = hasInputEvent;
-		idleFrame.m_IsAnimating = (modelViewerPanel.m_WantsPicture && modelViewerPanel.m_Request.m_IsOrbiting) ||
-			(stressPanel.m_WantsPicture && stressPanel.m_IsRunning);
-
+		idleFrame.m_IsAnimating = editor::IsWorkspaceAnimating(host.m_Application->m_Workspace);
 		platform::NoteIdleRedrawFrame(loop.m_IdleRedrawState, idleFrame);
 	}
 
@@ -3217,13 +3214,14 @@ namespace
 		ApplyThermalLOD(host, loop, nowMicros);
 		NoteIdleFrame(host, loop, hasInputEvent);
 		// An event ends the idle rest; the 30 frames before it returns also cover animations that follow an event.
+		const bool hasChanged = editor::HasVisibleChange(host.m_Application->m_Workspace, hasInputEvent);
 		MARK_UNUSED(platform::EndFrame
 		(
 			loop.m_FrameLimiterConfig,
 			loop.m_FrameLimiterState,
 			loop.m_FrameClock,
 			loop.m_ThermalState,
-			hasInputEvent
+			hasChanged
 		));
 	}
 

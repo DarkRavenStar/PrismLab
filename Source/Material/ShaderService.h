@@ -117,6 +117,12 @@ namespace material
 		)
 		std::string
 			m_DxilFolder{}; // Direct3D 12 rejects unsigned DXIL; the process PATH is never edited, this folder is handed to the compiler
+
+		META_PROPERTY
+		(
+			tooltip = "Folder of the program, where a release keeps its own dxcompiler.dll; used when dxc is not found"
+		)
+		std::string m_PackagedCompilerFolder{};
 	};
 
 	struct ShaderService;

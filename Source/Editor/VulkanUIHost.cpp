@@ -381,8 +381,17 @@ namespace
 		return true;
 	}
 
-	void UpdateImGuiSwapchainState(editor::VulkanUIHost& host, bool formatChanged, bool rotationChanged)
+	// Rebuilds the pipelines that draw into the swapchain when they were made for another format or turn. They are compared with
+	// what they were last made for, not with the previous swapchain: there may have been none in between (background, a lost
+	// surface, a failed creation).
+	void UpdateImGuiSwapchainState(editor::VulkanUIHost& host)
 	{
+		const bool formatChanged = host.m_PipelineFormat != host.m_SwapchainFormat;
+		const bool rotationChanged = host.m_PipelineRotation != host.m_PreRotation.m_Rotation;
+		host.m_PipelineFormat = host.m_SwapchainFormat;
+		host.m_PipelineRotation = host.m_PreRotation.m_Rotation;
+
+		// the first swapchain: the pipelines are made for it afterwards
 		if (!host.m_IsImGuiVulkanInitialized)
 		{
 			return;
@@ -625,7 +634,6 @@ namespace
 			return false;
 		}
 
-		const editor::SurfaceRotation previousRotation = host.m_PreRotation.m_Rotation;
 		editor::DestroyVulkanPreRotation(host.m_PreRotation, host.m_Handles);
 		const VkSurfaceFormatKHR surfaceFormat = PickSurfaceFormat(physicalDevice, surface);
 		const VkPresentModeKHR presentMode = PickPresentMode(physicalDevice, surface, host.m_DisableVSync);
@@ -653,7 +661,6 @@ namespace
 			return false;
 		}
 
-		const bool formatChanged = host.m_IsImGuiVulkanInitialized && host.m_SwapchainFormat != surfaceFormat.format;
 		host.m_SwapchainFormat = surfaceFormat.format;
 		host.m_SwapchainColorSpace = surfaceFormat.colorSpace;
 		host.m_PresentMode = presentMode;
@@ -672,8 +679,7 @@ namespace
 			return false;
 		}
 
-		const bool rotationChanged = host.m_IsImGuiVulkanInitialized && previousRotation != rotation;
-		UpdateImGuiSwapchainState(host, formatChanged, rotationChanged);
+		UpdateImGuiSwapchainState(host);
 
 		return true;
 	}

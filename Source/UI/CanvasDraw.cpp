@@ -68,6 +68,7 @@ namespace
 	constexpr f32 STATUS_ROUNDING = 10.0f;
 	constexpr u32 MINIMAP_NODE_BUDGET = 1500;
 	constexpr f32 TITLE_FONT_SIZE = 15.0f;
+	constexpr f32 EMPTY_HINT_FONT_SIZE = 15.0f; // screen pixels at UI scale 1
 	constexpr f32 LABEL_FONT_SIZE = 14.0f;
 	constexpr f32 FRAME_TITLE_FONT_SIZE = 16.0f;
 	constexpr f32 VALUE_FONT_SIZE = 12.5f;
@@ -651,6 +652,20 @@ namespace
 		}
 	}
 
+	// Where a frame is drawn: a selected one follows the drag, which reaches the document only when it ends.
+	ui::Rect ShownFrameRect(const ui::CanvasState& canvasState, const ui::FrameRow& frame, u32 frameIndex)
+	{
+		ui::Rect worldRect = ui::MakeRect(frame.m_Position, frame.m_Size);
+
+		if (canvasState.m_DragType == ui::DragType::MOVE && canvasState.m_IsFrameSelected[frameIndex])
+		{
+			worldRect.min = worldRect.min + canvasState.m_DragDelta;
+			worldRect.max = worldRect.max + canvasState.m_DragDelta;
+		}
+
+		return worldRect;
+	}
+
 	void DrawFrames(const Painter& painter)
 	{
 		PROFILE_ZONE("ui.frames");
@@ -660,14 +675,7 @@ namespace
 		for (u32 frameIndex = 0; frameIndex < graphView.m_Frames.size(); ++frameIndex)
 		{
 			const ui::FrameRow& frame = graphView.m_Frames[frameIndex];
-			ui::Rect worldRect = ui::MakeRect(frame.m_Position, frame.m_Size);
-
-			if (canvasState.m_DragType == ui::DragType::MOVE &&
-				canvasState.m_IsFrameSelected[frameIndex])
-			{
-				worldRect.min = worldRect.min + canvasState.m_DragDelta;
-				worldRect.max = worldRect.max + canvasState.m_DragDelta;
-			}
+			const ui::Rect worldRect = ShownFrameRect(canvasState, frame, frameIndex);
 
 			if (!ui::DoRectsOverlap(worldRect, painter.m_VisibleWorldRect))
 			{
@@ -2414,10 +2422,12 @@ namespace
 
 		painter.m_DrawList->PushClipRect(a, b, true);
 
-		for (const ui::FrameRow& frame : graphView.m_Frames)
+		for (u32 frameIndex = 0; frameIndex < graphView.m_Frames.size(); ++frameIndex)
 		{
-			const core::Vec2 frameMin = WorldToMinimap(map, frame.m_Position);
-			const core::Vec2 frameMax = WorldToMinimap(map, frame.m_Position + frame.m_Size);
+			const ui::FrameRow& frame = graphView.m_Frames[frameIndex];
+			const ui::Rect worldRect = ShownFrameRect(canvasState, frame, frameIndex);
+			const core::Vec2 frameMin = WorldToMinimap(map, worldRect.min);
+			const core::Vec2 frameMax = WorldToMinimap(map, worldRect.max);
 			painter.m_DrawList->AddRectFilled
 			(
 				ToImVec2(frameMin),
@@ -3034,8 +3044,8 @@ namespace
 		const bool isNumber = IsNumberType(socket.m_Type);
 		const core::Vec2 fromStart = mouseScreen - canvasState.m_DragStart;
 
-		if (isNumber ? std::fabs(fromStart.x) > CLICK_THRESHOLD_PIXELS
-			: IsPastClickThreshold(canvasState, fromStart))
+		if (isNumber ? std::fabs(fromStart.x) > ScaledPixels(canvasState.m_View, CLICK_THRESHOLD_PIXELS)
+					 : IsPastClickThreshold(canvasState, fromStart))
 		{
 			canvasState.m_WasDragged = true;
 		}
@@ -4414,12 +4424,13 @@ namespace
 
 		if (areNodesEmpty && areFramesEmpty && options.m_EmptyHint)
 		{
-			const ImVec2 ts = painter.m_Fonts->m_Regular->CalcTextSizeA(15.0f, FLT_MAX, 0.0f, options.m_EmptyHint);
+			const f32 fontSize = painter.Px(EMPTY_HINT_FONT_SIZE);
+			const ImVec2 ts = painter.m_Fonts->m_Regular->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, options.m_EmptyHint);
 
 			painter.m_DrawList->AddText
 			(
 				painter.m_Fonts->m_Regular,
-				15.0f,
+				fontSize,
 				ImVec2(frame.m_Origin.x + (frame.m_Size.x - ts.x) * 0.5f, frame.m_Origin.y + (frame.m_Size.y - ts.y) * 0.5f),
 				ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 				options.m_EmptyHint

@@ -655,6 +655,18 @@ class EditorActivitySourceTests(unittest.TestCase):
         self.assertIn("SCREEN_ORIENTATION_SENSOR_LANDSCAPE", self.SOURCE)
         self.assertIn("sensorLandscape", android.lock_editor_orientation(ManifestOrientationTests.MANIFEST))
 
+    def test_activity_keeps_access_to_picked_documents(self):  # SDL keeps it for a picked folder only
+        self.assertIn("onActivityResult", self.SOURCE)
+        self.assertIn("takePersistableUriPermission", self.SOURCE)
+        self.assertIn("super.onActivityResult(requestCode, resultCode, data)", self.SOURCE)
+
+
+class EditorHostSourceTests(unittest.TestCase):
+    def test_the_back_key_reaches_the_editor(self):
+        """SDL leaves Back to the system unless this hint is set, and Android 16 then closes the app without a key event."""
+        host = (android.ROOT / "Source" / "Editor" / "EditorHost.cpp").read_text(encoding="utf-8")
+        self.assertIn('SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");', host)
+
 
 class CommandLineSplitTests(unittest.TestCase):
     # one intent extra "args" per case, and the arguments main() gets from it

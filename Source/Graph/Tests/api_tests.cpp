@@ -1010,6 +1010,33 @@ TEST_CASE("UndoFileWithAMalformedGraphChangeIsRefusedOnLoad")
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
 }
 
+// A damaged history can undo the add of a node or socket that still carries a link. The rows must not go: the link would
+// be left with a dead end.
+TEST_CASE("UndoOfANodeOrSocketThatStillHasALinkIsRefused")
+{
+	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
+	const graph::NodeHandle a = AddMath(g);
+	const undo::UndoChange addNode = g.m_History.m_Changes.back();
+	const graph::NodeHandle b = AddMath(g);
+	graph::SocketHandle extra;
+	REQUIRE(graph::AddSocket(g, b, graph::Direction::INPUT, FLOAT, &extra) == graph::Error::NONE);
+	const undo::UndoChange addSocket = g.m_History.m_Changes.back();
+	REQUIRE(graph::AddLink(g, Out(g, a), extra, nullptr) == graph::Error::NONE);
+	const Snapshot before = Take(g);
+
+	for (const undo::UndoChange& change : { addNode, addSocket })
+	{
+		CHECK
+		(
+			graph::GRAPH_CHANGES.m_Apply(&g, g.m_History, change, undo::ApplyDirection::REVERT) == undo::UndoError::APPLY_FAILED
+		);
+
+		CHECK(graph::Validate(g, nullptr, 0) == 0);
+		REQUIRE(Same(Take(g), before));
+	}
+}
+
 TEST_CASE("RefusedNodeReviveLeavesTheGraphUnchanged")
 {
 	graph::Graph g = MakeGraph();

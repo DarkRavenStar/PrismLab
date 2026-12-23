@@ -112,6 +112,7 @@ Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothin
   Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
 - Android `content://` URIs:
   `Source/Platform/ContentURI.h` plugs an Android `SDL_IOFromFile` handler (registered in `Source/Editor/EditorHost.cpp`) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and `Source/Editor/DocumentFile.cpp` skips sibling `.bak` files and `std::filesystem::absolute` for `content://` URIs.
+  `Platform/Android/EditorActivity.java` keeps the access to a picked document (`takePersistableUriPermission`), so that Open Recent and a recovered autosave still reach it after the app was closed.
   Covered by desktop unit tests (`FileReadTests.cpp`, `FileWriteTests.cpp`); not yet exercised interactively on a device.
 
 ## Android touch mapping

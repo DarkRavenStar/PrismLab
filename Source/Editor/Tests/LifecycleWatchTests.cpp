@@ -6,6 +6,10 @@
 #include <atomic>
 #include <thread>
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 #include "SDL3/SDL.h"
 #include "doctest/doctest.h"
 
@@ -136,3 +140,55 @@ TEST_CASE("a lifecycle event of another thread is kept while the main thread is 
 	CHECK(events.m_Record.m_SaveCount == 1);
 	CHECK(events.m_Record.m_SavesOffTheMainThread == 0);
 }
+
+TEST_CASE("a quit that no closed window asked for saves at once")
+{
+	WatchedEvents events;
+
+	// SIGTERM: the system ends the process a moment later, whatever the editor asks its user
+	PushEvent(SDL_EVENT_QUIT);
+	CHECK(events.m_Record.m_SaveCount == 1);
+
+	// a closed window: the editor asks about unsaved changes, and nothing warns of a kill
+	PushEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+	PushEvent(SDL_EVENT_QUIT);
+	CHECK(events.m_Record.m_SaveCount == 1);
+
+	PushEvent(SDL_EVENT_QUIT);
+	CHECK(events.m_Record.m_SaveCount == 2);
+	CHECK(events.m_Record.m_SavesOffTheMainThread == 0);
+}
+
+#if defined(_WIN32)
+TEST_CASE("the end of the Windows session saves before the system is answered")
+{
+	WatchedEvents events;
+	// never shown: Windows asks every top-level window of the process, shown or not
+	const HWND window = CreateWindowExW
+	(
+		0,
+		L"STATIC",
+		L"PrismLab session end test",
+		WS_OVERLAPPED,
+		0,
+		0,
+		1,
+		1,
+		nullptr,
+		nullptr,
+		nullptr,
+		nullptr
+	);
+
+	REQUIRE(window != nullptr);
+
+	const LRESULT canEnd = SendMessageW(window, WM_QUERYENDSESSION, 0, ENDSESSION_LOGOFF);
+	CHECK(canEnd == TRUE);
+	CHECK(events.m_Record.m_SaveCount == 1);
+	CHECK(events.m_Record.m_SavesOffTheMainThread == 0);
+
+	MARK_UNUSED(SendMessageW(window, WM_NULL, 0, 0));
+	CHECK(events.m_Record.m_SaveCount == 1);
+	DestroyWindow(window);
+}
+#endif

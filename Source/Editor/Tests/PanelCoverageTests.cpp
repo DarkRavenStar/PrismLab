@@ -1208,6 +1208,34 @@ TEST_CASE("StressPictureIsRenderedAgainOnlyWhenSomethingItDependsOnChanges")
 	CHECK_FALSE(IsStressPictureCurrent(gpu, key));
 }
 
+TEST_CASE("ATurntableAndARunningStressSceneKeepTheFullFrameRateWithoutInput")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	ed::ModelViewerRequest& request = workspace->m_ModelViewerPanel.m_Request;
+	ed::StressPanel& stress = workspace->m_StressPanel;
+	CHECK_FALSE(ed::HasVisibleChange(*workspace, false)); // no panel is shown yet
+	CHECK(ed::HasVisibleChange(*workspace, true));
+
+	workspace->m_ModelViewerPanel.m_WantsPicture = true;
+	request.m_IsOrbiting = true;
+	CHECK(ed::HasVisibleChange(*workspace, false));
+	request.m_IsOrbiting = false;
+	CHECK_FALSE(ed::HasVisibleChange(*workspace, false));
+
+	// the stress panel's map moves too, although it asks for no picture of the renderer
+	jobs::JobSystem jobSystem(0);
+	stress.m_Context = { .m_Jobs = &jobSystem };
+	stress.m_IsRunning = true;
+	DrawStressFrame(stress);
+	CHECK_FALSE(stress.m_WantsPicture);
+	CHECK(ed::HasVisibleChange(*workspace, false));
+	stress.m_IsRunning = false;
+	DrawStressFrame(stress);
+	CHECK_FALSE(ed::HasVisibleChange(*workspace, false));
+	ed::DestroyStressPanel(stress);
+}
+
 TEST_CASE("StressPanelSkipsItsOwnCullWhileTheRendererPictureIsShown")
 {
 	const HeadlessUI headless;
@@ -1238,6 +1266,36 @@ TEST_CASE("StressPanelSkipsItsOwnCullWhileTheRendererPictureIsShown")
 	CHECK(panel.m_Stats.m_InstancesVisible == 123);
 	CHECK(panel.m_DrawStream.m_InstanceRows.empty());
 	CHECK(std::strstr(panel.m_OverlayText, "visible 123") != nullptr);
+	ed::DestroyStressPanel(panel);
+}
+
+TEST_CASE("StressPanelWithRunOffShowsTheNumbersOfTheNewPicture")
+{
+	constexpr u32 FIRST_VISIBLE_COUNT = 123;
+	constexpr u32 NEXT_VISIBLE_COUNT = 456;
+	const HeadlessUI headless;
+	jobs::JobSystem jobSystem(0);
+	ed::StressPanel panel;
+	panel.m_Context = { .m_Jobs = &jobSystem };
+	panel.m_DisplayMode = 1;
+	panel.m_TextureId = 1;
+	panel.m_PictureStats.m_InstancesVisible = FIRST_VISIBLE_COUNT;
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawStressFrame(panel);
+	}
+
+	REQUIRE(panel.m_Stats.m_InstancesVisible == FIRST_VISIBLE_COUNT);
+
+	// Run is off and the host draws the picture again (another size, another culling choice)
+	panel.m_IsRunning = false;
+	panel.m_PictureStats.m_InstancesVisible = NEXT_VISIBLE_COUNT;
+	const u32 frameCount = panel.m_FrameCount;
+	DrawStressFrame(panel);
+	CHECK(panel.m_Stats.m_InstancesVisible == NEXT_VISIBLE_COUNT);
+	CHECK(std::strstr(panel.m_OverlayText, "visible 456") != nullptr);
+	CHECK(panel.m_FrameCount == frameCount); // no frame of the timeline
 	ed::DestroyStressPanel(panel);
 }
 

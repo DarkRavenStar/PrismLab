@@ -226,7 +226,8 @@ namespace
 		core::Array<graph::SocketHandle> m_InputSockets;
 		core::Array<graph::SocketHandle> m_OutputSockets;
 		core::Array<u32> m_Arguments;
-		u32 m_OutputNodeCount = 0;
+		u32 m_OutputNodeCount = 0; // the ones that lowered
+		bool m_HasOutputNode = false; // also when an error skipped it
 	};
 
 	// The catalogue rows of the node being lowered.
@@ -814,6 +815,8 @@ namespace
 			.m_OutputCount = catalog.m_OutputCount[nodeType],
 		};
 
+		const bool isOutputNode = catalog.m_NodeOp[nodeType] == material::Op::OUTPUT;
+		state.m_HasOutputNode = state.m_HasOutputNode || isOutputNode;
 		StepResult step = ResolveSockets(state, nk);
 
 		if (step == StepResult::OK)
@@ -821,7 +824,7 @@ namespace
 			u32 textureSlot = 0;
 			step = LowerInputs(state, nk, textureSlot);
 
-			if (step == StepResult::OK && catalog.m_NodeOp[nodeType] == material::Op::OUTPUT)
+			if (step == StepResult::OK && isOutputNode)
 			{
 				LowerOutputNode(state, node);
 			}
@@ -1032,7 +1035,7 @@ namespace material
 			}
 		}
 
-		if (state.m_OutputNodeCount == 0)
+		if (!state.m_HasOutputNode)
 		{
 			AddDiagnostic(diagnostics, material::DiagnosticCode::NO_OUTPUT, {}, 0, "the material has no MaterialOutput node");
 		}

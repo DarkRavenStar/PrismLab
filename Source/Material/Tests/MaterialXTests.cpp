@@ -1657,6 +1657,70 @@ TEST_CASE("ImportKeepsNamedTextureSlotsFree")
 	CHECK(ValueIs(d, LinkedFrom(d, FindNode(d, "OpenPbrSurface"), 4), 2, 0.0f));
 }
 
+// `fileprefix` stands before every file name inside its element, the innermost one alone: two materials of a library that both
+// call their picture color.png mean two pictures, and one picture named in two ways is one.
+TEST_CASE("ImportTellsPicturesApartByTheirFilePrefix")
+{
+	const auto pictureGraph = [](const char* graph, const char* graphPrefix, const char* imageAttributes, const char* file)
+	{
+		return std::string("<nodegraph name=\"") + graph + "\"" + graphPrefix + "><image name=\"i\" type=\"color3\"" +
+			imageAttributes +
+			"><input name=\"file\" type=\"filename\" value=\"" + file +
+			"\" /></image><output name=\"out\" type=\"color3\" nodename=\"i\" /></nodegraph>";
+	};
+
+	const std::string surfaceText =
+		"<open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+		"<input name=\"base_color\" type=\"color3\" nodegraph=\"a\" output=\"out\" />"
+		"<input name=\"emission_color\" type=\"color3\" nodegraph=\"b\" output=\"out\" />"
+		"<input name=\"emission_luminance\" type=\"float\" value=\"1\" /></open_pbr_surface></materialx>";
+
+	const auto importGraphs = [&](const std::string& graphs, material::MaterialDescription& description)
+	{
+		material::Report report;
+		const std::string text = "<materialx version=\"1.39\" fileprefix=\"library/\">" + graphs + surfaceText;
+		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+		REQUIRE(FindNode(description, "OpenPbrSurface") != 0xffffffffu);
+	};
+
+	material::MaterialDescription different;
+	importGraphs
+	(
+		pictureGraph("a", " fileprefix=\"wood/\"", "", "color.png") +
+			pictureGraph("b", " fileprefix=\"metal/\"", "", "color.png"),
+		different
+	);
+
+	const u32 differentSurface = FindNode(different, "OpenPbrSurface");
+	CHECK(ValueIs(different, LinkedFrom(different, differentSurface, 0), 2, 0.0f));
+	CHECK(ValueIs(different, LinkedFrom(different, differentSurface, 4), 2, 1.0f));
+
+	material::MaterialDescription same;
+	importGraphs
+	(
+		pictureGraph("a", " fileprefix=\"wood/\"", "", "color.png") +
+			pictureGraph("b", " fileprefix=\"metal/\"", " fileprefix=\"\"", "wood/color.png"),
+		same
+	);
+
+	const u32 sameSurface = FindNode(same, "OpenPbrSurface");
+	CHECK(ValueIs(same, LinkedFrom(same, sameSurface, 0), 2, 0.0f));
+	CHECK(ValueIs(same, LinkedFrom(same, sameSurface, 4), 2, 0.0f));
+
+	// The file input can have a prefix of its own; the text closes its value and adds the attribute.
+	material::MaterialDescription onInput;
+	importGraphs
+	(
+		pictureGraph("a", "", "", "color.png\" fileprefix=\"wood/") +
+			pictureGraph("b", "", "", "color.png\" fileprefix=\"metal/"),
+		onInput
+	);
+
+	const u32 onInputSurface = FindNode(onInput, "OpenPbrSurface");
+	CHECK(ValueIs(onInput, LinkedFrom(onInput, onInputSurface, 0), 2, 0.0f));
+	CHECK(ValueIs(onInput, LinkedFrom(onInput, onInputSurface, 4), 2, 1.0f));
+}
+
 // MaterialX's checkerboard defaults: UV set 0 for the texcoord, color2 in the tile at the origin.
 TEST_CASE("ImportReadsTheCheckerboardAsMaterialXDefinesIt")
 {
@@ -1701,6 +1765,124 @@ TEST_CASE("ImportReadsTheCheckerboardAsMaterialXDefinesIt")
 	));
 
 	CHECK(HasMessage(swappedReport, material::Severity::WARNING, "checker colours are ignored"));
+}
+
+// An input the file leaves out has the default of MaterialX's node definition (stdlib_defs.mtlx), which is not always the
+// one of PrismLab's node: a mix without `mix` shows its background, a multiply without `in1` gives 0.
+TEST_CASE("ImportGivesInputsLeftOutOfTheFileTheirMaterialXDefaults")
+{
+	const auto importInto = [](const char* surfaceInput, const char* node, material::MaterialDescription& description)
+	{
+		const std::string text = std::string("<materialx version=\"1.39\">") + node +
+			"<open_pbr_surface name=\"s\" type=\"surfaceshader\">" + surfaceInput + "</open_pbr_surface></materialx>";
+		material::Report report;
+		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+		CHECK(report.Count(material::Severity::WARNING) == 0);
+	};
+
+	const char* const colorInput = "<input name=\"base_color\" type=\"color3\" nodename=\"n\" />";
+	const char* const floatInput = "<input name=\"base_metalness\" type=\"float\" nodename=\"n\" />";
+	material::MaterialDescription description;
+	material::MaterialSurface surface;
+
+	importInto
+	(
+		colorInput,
+		"<mix name=\"n\" type=\"color3\"><input name=\"bg\" type=\"color3\" value=\"0.25, 0.5, 0.75\" />"
+		"<input name=\"fg\" type=\"color3\" value=\"1, 1, 1\" /></mix>",
+		description
+	);
+
+	REQUIRE(Evaluate(description, surface));
+	CHECK((IsNear(surface.m_BaseColor.x, 0.25f) && IsNear(surface.m_BaseColor.y, 0.5f) && IsNear(surface.m_BaseColor.z, 0.75f))
+	);
+
+	importInto(colorInput, "<constant name=\"n\" type=\"color3\" />", description);
+	REQUIRE(Evaluate(description, surface));
+	CHECK((IsNear(surface.m_BaseColor.x, 0.0f) && IsNear(surface.m_BaseColor.y, 0.0f) && IsNear(surface.m_BaseColor.z, 0.0f)));
+
+	for (const char* const category : { "multiply", "divide", "power" })
+	{
+		CAPTURE(category);
+		const std::string node = std::string("<") + category +
+			" name=\"n\" type=\"float\"><input name=\"in2\" type=\"float\" value=\"0.5\" /></" + category + ">";
+		importInto(floatInput, node.c_str(), description);
+		REQUIRE(Evaluate(description, surface));
+		CHECK(IsNear(surface.m_BaseMetalness, 0.0f));
+	}
+
+	// `in2` of a multiply is 1 in both
+	importInto
+	(
+		floatInput,
+		"<multiply name=\"n\" type=\"float\"><input name=\"in1\" type=\"float\" value=\"0.5\" /></multiply>",
+		description
+	);
+
+	REQUIRE(Evaluate(description, surface));
+	CHECK(IsNear(surface.m_BaseMetalness, 0.5f));
+}
+
+// An input that names only an `output` is connected to the <output> of that name at the top level of the document
+// (PortElement::getConnectedOutput in MaterialXCore/Interface.cpp), which names a node or a nodegraph itself.
+TEST_CASE("ImportFollowsAConnectionToAnOutputOfTheDocument")
+{
+	const char* const start = R"(<materialx version="1.39">
+	<constant name="red" type="color3"><input name="value" type="color3" value="1, 0.5, 0" /></constant>
+	<nodegraph name="g">
+		<constant name="inner" type="color3"><input name="value" type="color3" value="0, 0.25, 1" /></constant>
+		<output name="graph_out" type="color3" nodename="inner" />
+	</nodegraph>
+	<output name="of_node" type="color3" nodename="red" />
+	<output name="of_graph" type="color3" nodegraph="g" output="graph_out" />
+	<open_pbr_surface name="s" type="surfaceshader"><input name="base_color" type="color3" output=")";
+	const char* const end = "\" /></open_pbr_surface></materialx>";
+	material::MaterialDescription description;
+	material::MaterialSurface surface;
+	material::Report nodeReport;
+	REQUIRE(material::ImportMaterialX(std::string(start) + "of_node" + end, Catalog(), {}, description, nodeReport));
+	CHECK(nodeReport.Count(material::Severity::WARNING) == 0);
+	REQUIRE(Evaluate(description, surface));
+	CHECK((IsNear(surface.m_BaseColor.x, 1.0f) && IsNear(surface.m_BaseColor.y, 0.5f) && IsNear(surface.m_BaseColor.z, 0.0f)));
+
+	material::Report graphReport;
+	REQUIRE(material::ImportMaterialX(std::string(start) + "of_graph" + end, Catalog(), {}, description, graphReport));
+	CHECK(graphReport.Count(material::Severity::WARNING) == 0);
+	REQUIRE(Evaluate(description, surface));
+	CHECK((IsNear(surface.m_BaseColor.x, 0.0f) && IsNear(surface.m_BaseColor.y, 0.25f) && IsNear(surface.m_BaseColor.z, 1.0f)));
+
+	material::Report missingReport;
+	REQUIRE(material::ImportMaterialX(std::string(start) + "nowhere" + end, Catalog(), {}, description, missingReport));
+	CHECK(HasMessage(missingReport, material::Severity::WARNING, "'base_color' refers to a node that does not exist"));
+}
+
+// Version 1.0.0 of standard_surface has other defaults than 1.0.1, the default version (standard_surface.mtlx): base 0.8 and
+// a white base_color instead of base 1 and 0.8.
+TEST_CASE("ImportReadsTheVersionOfAStandardSurface")
+{
+	const auto importSurface = [](const char* version, const char* input)
+	{
+		const std::string text =
+			std::string("<materialx version=\"1.39\"><standard_surface name=\"s\" type=\"surfaceshader\"") +
+			version + ">" +
+			input + "</standard_surface></materialx>";
+		material::MaterialDescription description;
+		material::MaterialSurface surface;
+		material::Report report;
+		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+		REQUIRE(Evaluate(description, surface));
+
+		return surface.m_BaseColor.x;
+	};
+
+	const char* const color = "<input name=\"base_color\" type=\"color3\" value=\"0.5, 0, 0\" />";
+	const char* const weight = "<input name=\"base\" type=\"float\" value=\"0.5\" />";
+	CHECK(IsNear(importSurface(" version=\"1.0.0\"", color), 0.4f));
+	CHECK(IsNear(importSurface(" version=\"1.0.0\"", weight), 0.5f));
+	CHECK(IsNear(importSurface(" version=\"1.0.0\"", ""), 0.8f));
+	CHECK(IsNear(importSurface(" version=\"1.0.1\"", color), 0.5f));
+	CHECK(IsNear(importSurface("", color), 0.5f));
+	CHECK(IsNear(importSurface("", weight), 0.4f));
 }
 
 // MaterialX's viewdirection points from the eye to the surface, PrismLab's ViewDirection the other way; a `normal`

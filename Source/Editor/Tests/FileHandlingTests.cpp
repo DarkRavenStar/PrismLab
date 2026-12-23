@@ -1332,6 +1332,28 @@ TEST_CASE("AnotherDocumentForgetsTheFileOfSaveAndAnOpenedOneBringsItsOwn")
 	CHECK(workspace->m_DocumentPath == path);
 }
 
+TEST_CASE("ASaveDialogNameWithoutAnExtensionGetsIt")
+{
+	const TestFolder folder;
+	const std::string typed = folder.File("wall");
+	CHECK(editor::AddMissingExtension(typed, ".prismdoc") == typed + ".prismdoc");
+	// a dot in a folder's name is not an extension
+	const std::string inDottedFolder = folder.File("v1.2/wall");
+	CHECK(editor::AddMissingExtension(inDottedFolder, ".mtlx") == inDottedFolder + ".mtlx");
+	const std::string named = folder.File("wall.prismdoc");
+	CHECK(editor::AddMissingExtension(named, ".prismdoc") == named);
+	const std::string other = folder.File("wall.backup");
+	CHECK(editor::AddMissingExtension(other, ".prismdoc") == other);
+	const std::string uri = "content://provider/document/42";
+	CHECK(editor::AddMissingExtension(uri, ".prismdoc") == uri);
+	CHECK(editor::AddMissingExtension("", ".prismdoc").empty());
+
+	// the dialog did not ask about the longer name, so a file that has it is left alone
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, named.c_str()));
+	CHECK(editor::AddMissingExtension(typed, ".prismdoc") == typed);
+}
+
 TEST_CASE("SaveInTheUnsavedQuestionWritesTheFileOfTheDocumentWithoutADialog")
 {
 	const TestFolder folder;

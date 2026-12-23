@@ -25,6 +25,8 @@ namespace
 	constexpr u32 SETTLE_FRAMES = 6;
 	// no pointer command of these tests needs more (a glide is at most 90 frames, a find gives up after 60)
 	constexpr u32 MAX_STEP_FRAMES = 1000;
+	// long enough for a drag of these tests to play to its end
+	constexpr u32 REPLAY_FRAMES = 300;
 	// how far the value drag moves to the right, in pixels at UI scale 1
 	constexpr f32 VALUE_DRAG_PIXELS = 80.0f;
 	// the node type of the Library whose input the value tests drag
@@ -229,6 +231,46 @@ TEST_CASE("TourPointerRunsAPaletteCommandAndPressesAKey")
 	CHECK(headless->m_Workspace->m_IsShortcutsWindowOpen);
 }
 
+TEST_CASE("TourPointerDoesNotRepeatAStepAfterAnotherTourWasTurnedDown")
+{
+	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();
+	const editor::TourFile file =
+	{
+		.m_Name = "one click",
+		.m_Description = "",
+		.m_Steps =
+		{
+			{
+				.m_Title = "Grid",
+				.m_Text = "",
+				.m_Command = editor::TourCommand::CLICK,
+				.m_Target = "Workspace/BeginMenu/View > Workspace/MenuItem/Grid",
+			},
+			{
+				.m_Title = "The end",
+				.m_Text = "",
+			},
+		},
+	};
+
+	StartTourFile(*headless, file);
+	editor::Workspace& workspace = *headless->m_Workspace;
+	const bool wasShowingGrid = workspace.m_CanvasOptions.m_ShowGrid;
+	REQUIRE(PlayNextStep(*headless));
+	REQUIRE(workspace.m_CanvasOptions.m_ShowGrid != wasShowingGrid);
+
+	// another tour is chosen, and its question about the unsaved changes is answered with Cancel
+	REQUIRE(editor::StartTour(workspace.m_Tour, file, true) == editor::TourStatus::NEEDS_SAVE_DECISION);
+	RunFrame(*headless);
+	editor::AnswerSaveDecision(workspace.m_Tour, false);
+	REQUIRE(workspace.m_Tour.m_Status == editor::TourStatus::RUNNING);
+	RunFrame(*headless);
+	CHECK(editor::IsTourPointerIdle(workspace.m_TourPointer, workspace.m_Tour));
+
+	RunFrames(*headless, MAX_STEP_FRAMES);
+	CHECK(workspace.m_CanvasOptions.m_ShowGrid != wasShowingGrid);
+}
+
 TEST_CASE("TourPointerTypesIntoTheLibraryFilter")
 {
 	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();
@@ -283,6 +325,53 @@ TEST_CASE("TourPointerDragsACardValueField")
 	CHECK(headless->m_Workspace->m_Tour.m_Error.empty());
 	// every button the pointer pressed is up again
 	CHECK(headless->m_Workspace->m_TourPointer.m_HeldButton == -1);
+}
+
+TEST_CASE("BackAndNextShowThePointerEditOfAStepWithoutMakingItAgain")
+{
+	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();
+	editor::Workspace& workspace = *headless->m_Workspace;
+	const editor::TourFile file =
+	{
+		.m_Name = "drag and back",
+		.m_Description = "",
+		.m_Steps =
+		{
+			AddValueNodeStep(),
+			{
+				.m_Title = "Drag the value",
+				.m_Text = "",
+				.m_Command = editor::TourCommand::DRAG,
+				.m_Target = std::string("value:0:") + VALUE_INPUT_NAME,
+				.m_DragOffset = { VALUE_DRAG_PIXELS, 0.0f },
+			},
+			{ .m_Title = "Only text", .m_Text = "" },
+		},
+	};
+
+	StartTourFile(*headless, file);
+	REQUIRE(PlayNextStep(*headless));
+	const f32 before = FirstNodeInput(workspace, VALUE_INPUT_NAME);
+	REQUIRE(PlayNextStep(*headless));
+	const f32 dragged = FirstNodeInput(workspace, VALUE_INPUT_NAME);
+	REQUIRE(dragged > before);
+	REQUIRE(PlayNextStep(*headless));
+	const std::size_t stateCount = workspace.m_Document->History()->m_Steps.size();
+
+	// back on the step of the drag: its edit is there and is not made a second time
+	REQUIRE(editor::TourBack(workspace.m_Tour, *workspace.m_Document));
+	RunFrames(*headless, REPLAY_FRAMES);
+	CHECK(FirstNodeInput(workspace, VALUE_INPUT_NAME) == dragged);
+
+	REQUIRE(editor::TourBack(workspace.m_Tour, *workspace.m_Document));
+	RunFrames(*headless, REPLAY_FRAMES);
+	CHECK(FirstNodeInput(workspace, VALUE_INPUT_NAME) == before);
+
+	// forward again: the same states, no new ones
+	REQUIRE(PlayNextStep(*headless));
+	CHECK(FirstNodeInput(workspace, VALUE_INPUT_NAME) == dragged);
+	CHECK(workspace.m_Document->History()->m_Steps.size() == stateCount);
+	CHECK_FALSE(editor::IsTourOffPath(workspace.m_Tour, *workspace.m_Document));
 }
 
 TEST_CASE("TourPointerReportsATargetThatIsNotOnScreen")

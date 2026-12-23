@@ -584,6 +584,15 @@ namespace
 		workspace.m_SearchFromSocket = fromSocket;
 	}
 
+	// The palette with an empty query and its first row chosen.
+	void OpenCommandPalette(editor::Workspace& workspace)
+	{
+		workspace.m_IsPaletteOpen = true;
+		workspace.m_WasPaletteJustOpened = true;
+		workspace.m_PaletteQuery[0] = '\0';
+		workspace.m_PaletteIndex = 0;
+	}
+
 	void SelectOnly(editor::Workspace& workspace, u32 node)
 	{
 		ui::ClearSelection(workspace.m_Canvas);
@@ -1383,9 +1392,7 @@ namespace
 		{
 			if (ImGui::MenuItem("Command palette...", "Ctrl+P"))
 			{
-				workspace.m_IsPaletteOpen = true;
-				workspace.m_WasPaletteJustOpened = true;
-				workspace.m_PaletteQuery[0] = '\0';
+				OpenCommandPalette(workspace);
 			}
 
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Command palette...");
@@ -3486,7 +3493,8 @@ namespace
 			i32 chosen = -1;
 			DrawSearchResults(workspace, nodeTypes, hits, isSelectionMoved, chosen);
 
-			const bool isEnterPressed = ImGui::IsKeyPressed(ImGuiKey_Enter);
+			// the Enter that chose the menu item which opened the popup is still down in this frame, and may repeat after it
+			const bool isEnterPressed = !workspace.m_WasSearchJustOpened && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
 			const bool hasHits = !hits.empty();
 
 			if (isEnterPressed && hasHits)
@@ -3864,7 +3872,8 @@ namespace
 			i32 chosen = -1;
 			DrawPaletteResults(workspace, hits, isSelectionMoved, chosen);
 
-			const bool isEnterPressed = ImGui::IsKeyPressed(ImGuiKey_Enter);
+			// see DrawSearchPopup: not the Enter that opened the palette
+			const bool isEnterPressed = !workspace.m_WasPaletteJustOpened && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
 			const bool hasHits = !hits.empty();
 			bool shouldRunSelected = isEnterPressed && hasHits;
 
@@ -4013,10 +4022,7 @@ namespace
 
 		if (io.KeyCtrl && isPPressed)
 		{
-			workspace.m_IsPaletteOpen = true;
-			workspace.m_WasPaletteJustOpened = true;
-			workspace.m_PaletteQuery[0] = '\0';
-			workspace.m_PaletteIndex = 0;
+			OpenCommandPalette(workspace);
 		}
 	}
 
@@ -5514,6 +5520,23 @@ namespace editor
 		ui::RequestDragCancel(workspace.m_FrameGraphPanel.m_Canvas);
 	}
 
+	bool IsWorkspaceAnimating(const editor::Workspace& workspace)
+	{
+		const editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
+		const editor::StressPanel& stress = workspace.m_StressPanel;
+		const bool isTurning = modelViewer.m_WantsPicture && modelViewer.m_Request.m_IsOrbiting;
+		const bool isStressRunning = stress.m_IsVisible && stress.m_IsRunning;
+
+		return isTurning || isStressRunning;
+	}
+
+	bool HasVisibleChange(const editor::Workspace& workspace, bool hasInputEvent)
+	{
+		const bool isAnimating = IsWorkspaceAnimating(workspace);
+
+		return hasInputEvent || isAnimating;
+	}
+
 	bool CanDeleteSelection(const editor::Workspace& workspace)
 	{
 		const ui::CanvasState& canvas = workspace.m_Canvas;
@@ -5791,6 +5814,7 @@ namespace editor
 		PROFILE_ZONE("DrawWorkspace");
 		workspace.m_FramesPerSecond = framesPerSecond;
 		ui::SetTooltipsShown(workspace.m_ShowTooltips);
+		ui::ApplyScaledPointerDistances(ImGui::GetIO());
 		ApplyPendingDocumentRequests(workspace);
 
 		ApplyStartupFiles(workspace);

@@ -2464,6 +2464,31 @@ TEST_CASE("AChangePastTheFourGigabyteLimitIsKeptButNotUndoable")
 	CHECK(history.m_RefusedChangeCount == 0);
 }
 
+// Dropping old steps does not make a refused edit undoable: the count the history panel warns with survives PruneHistory.
+TEST_CASE("PruningKeepsTheCountOfRefusedChanges")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	const HugeMemory hugeMemory;
+	REQUIRE_MESSAGE(hugeMemory.m_Bytes != nullptr, "1 GiB of address space is not available to this test");
+	const std::span<const u8> huge(static_cast<const u8*>(hugeMemory.m_Bytes), HALF_OF_THE_LIMIT);
+	undo::BeginStep(history, "Too large");
+	undo::ChangeDesc desc;
+	desc.m_Domain = &undo::OBJECT_FIELDS;
+	desc.m_Offset = offsetof(Counter, m_Value);
+	undo::RecordChange(history, desc, huge, huge);
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	REQUIRE(history.m_RefusedChangeCount == 1);
+
+	SetValue(history, counter, 10, "First");
+	SetValue(history, counter, 20, "Second");
+	SetValue(history, counter, 30, "Third");
+	undo::SetStepLimit(history, 2);
+	REQUIRE(undo::PruneHistory(history, bindings) == 1);
+	CHECK(history.m_RefusedChangeCount == 1);
+}
+
 namespace
 {
 	// Three values written by one step, and a script of the writes the domain refuses.

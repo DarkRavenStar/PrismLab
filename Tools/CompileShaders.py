@@ -16,6 +16,7 @@ run listed in <output>/compile_shaders.outputs, and every <name>.<entry>.dxil/.s
 folder belongs to one shader folder.
 DXC is found through --dxc, the PRISMLAB_DXC environment variable (the one the C++ side reads too), $VULKAN_SDK/Bin, then PATH
 (Tools/ToolCommon.py find_vulkan_tool; both variables can also come from CMakeUserPresets.json).
+A dxc on PATH that cannot write SPIR-V, like the one of the Windows SDK, counts as missing.
 DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
 folder is added to PATH for the DXC process only. A missing DXC is an error (exit 2) unless --allow-missing is given: then the
 script prints SKIP and exits 0, so a machine without the Vulkan SDK still builds (the GPU tests then SKIP, and Check.py counts
@@ -42,6 +43,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
@@ -81,9 +83,22 @@ def find_dxc(explicit):
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
             return Path(candidate)
-    # The Vulkan SDK's dxc first: only that build emits SPIR-V (the one in the Windows SDK or on PATH may not).
+    # The Vulkan SDK's dxc first, then the one on PATH: there the Windows SDK's may be found, which cannot emit SPIR-V and
+    # so counts as missing.
     found = tool_common.find_vulkan_tool("dxc")
-    return Path(found) if found else None
+    return Path(found) if found and emits_spirv(found) else None
+
+
+def emits_spirv(dxc):
+    """True when this DXC was built with its SPIR-V back end: only compiling something tells (--help lists -spirv either way)."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        source = Path(folder) / "probe.hlsl"
+        source.write_text("float4 PSMain() : SV_Target0 { return 1.0; }\n", encoding="utf-8")
+        command = [dxc, "-spirv", "-T", "ps_6_0", "-E", "PSMain", "-Fo", str(source.with_suffix(".spv")), str(source)]
+        try:
+            return subprocess.run(command, capture_output=True, timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
 
 
 def find_dxil_dir(dxc):
@@ -158,11 +173,11 @@ def main():
     if dxc is None:
         if args.allow_missing or args.check_dxc:  # --check-dxc reports the same SKIP text, with exit 2
             print(
-                "SKIP compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc; see Docs/BUILDING.md)"
+                "SKIP compile_shaders: dxc not found, or it cannot write SPIR-V (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc; see Docs/BUILDING.md)"
             )
             return EXIT_TOOL_MISSING if args.check_dxc else 0
         print(
-            "FAIL compile_shaders: dxc not found (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc, see Docs/BUILDING.md; --allow-missing skips instead)"
+            "FAIL compile_shaders: dxc not found, or it cannot write SPIR-V (install the Vulkan SDK and set VULKAN_SDK, or set PRISMLAB_DXC to dxc, see Docs/BUILDING.md; --allow-missing skips instead)"
         )
         return EXIT_TOOL_MISSING
     env = dict(os.environ)

@@ -1237,6 +1237,25 @@ namespace editor
 		}
 	}
 
+	std::string AddMissingExtension(const std::string& path, const char* extension)
+	{
+		const bool isEmptyPath = path.empty();
+		const bool isContentURI = platform::IsContentURI(path.c_str());
+		const bool hasExtension = MakeFilePath(path).has_extension();
+
+		if (isEmptyPath || isContentURI || hasExtension)
+		{
+			return path;
+		}
+
+		const std::string longer = path + extension;
+		std::error_code error;
+		const bool isTaken = std::filesystem::exists(MakeFilePath(longer), error);
+		const bool isUnknown = static_cast<bool>(error);
+
+		return isTaken || isUnknown ? path : longer;
+	}
+
 	bool SaveDocumentToPath(editor::Workspace& workspace, const char* path)
 	{
 		const editor::MaterialDocument* document = AsMaterialDocument(workspace);

@@ -667,6 +667,30 @@ TEST_CASE("ViewerShadowBatchesKeepMaskedMaterialsApartAndSkipBlendedOnes")
 	CHECK((InstancesOf(lists, lists.m_ShadowBatches[2]) == std::vector<u32>{ 2 }));
 }
 
+TEST_CASE("ViewerShadowBatchesOfAGraphMaterialAreOpaqueWhateverTheModelMaterialsSay")
+{
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	materials.push_back({});
+	materials.back().m_IsTransmissive = true;
+	const u32 transmissiveMaterial = static_cast<u32>(materials.size() - 1);
+	const std::vector<render::ViewerDraw> draws =
+	{
+		MakeDraw(OPAQUE_MATERIAL, 0.0f),
+		MakeDraw(MASKED_MATERIAL, 1.0f),
+		MakeDraw(BLEND_MATERIAL, 2.0f),
+		MakeDraw(transmissiveMaterial, 3.0f),
+	};
+
+	render::ViewerDrawLists lists;
+	BuildBatches(lists, draws, materials, true, {});
+
+	// All four are drawn solid with the graph material, so all four cast a solid shadow.
+	CHECK(lists.m_OpaqueDraws.size() == draws.size());
+	REQUIRE(lists.m_ShadowBatches.size() == 1);
+	CHECK(!lists.m_ShadowBatches[0].m_IsMasked);
+	CHECK((InstancesOf(lists, lists.m_ShadowBatches[0]) == std::vector<u32>{ 0, 1, 2, 3 }));
+}
+
 TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
 {
 	std::vector<render::ViewerMaterial> materials = MakeMaterials();

@@ -7,7 +7,7 @@ target_link_libraries(prismlab_cli_options PUBLIC engine::reflect)
 engine_target_warnings(prismlab_cli_options)
 metagen_target(prismlab_cli_options HEADERS CLIOptions.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
-add_executable(prismlab_cli main.cpp ImportFlagGuard.cpp)
+add_executable(prismlab_cli main.cpp FileFlagGuard.cpp)
 target_link_libraries(prismlab_cli PRIVATE prismlab::app prismlab::material prismlab::render_core prismlab::scene prismlab_cli_options
                       engine::platform)
 engine_target_warnings(prismlab_cli)
@@ -33,6 +33,12 @@ foreach(strayCase "forgotten;in.mtlx" "one_dash;-import-mtlx;in.mtlx" "empty_nam
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;${strayCase};--export-mtlx;${keptFile}"
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectKeptFile.cmake)
 endforeach()
+
+# An output without a file name is a usage error too: the run would write nothing and report success.
+prismlab_add_cli_test(prismlab_cli_empty_export_name 2 "--export-mtlx needs a file name"
+                      --import-mtlx ${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/open_pbr_basic.mtlx --export-mtlx=)
+prismlab_add_cli_test(prismlab_cli_empty_hlsl_name 2 "--hlsl needs a file name"
+                      --import-mtlx ${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/open_pbr_basic.mtlx --hlsl=)
 
 # The cache-line report reads the generated tables of the linked modules; a name that matches nothing is a failure.
 prismlab_add_cli_test(prismlab_cli_cache_lines 0 "cli::CLIOptions +[0-9]+" --cache-lines cli::)

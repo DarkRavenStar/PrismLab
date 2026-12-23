@@ -583,6 +583,26 @@ namespace
 		return false;
 	}
 
+	[[nodiscard]] bool HasSocketLinks(const graph::Graph& graph, u32 socketIndex)
+	{
+		return graph.m_Sockets.m_FirstFromLink[socketIndex] != graph::INVALID_SLOT_INDEX ||
+			graph.m_Sockets.m_FirstToLink[socketIndex] != graph::INVALID_SLOT_INDEX;
+	}
+
+	[[nodiscard]] bool HasNodeLinks(const graph::Graph& graph, graph::NodeHandle node)
+	{
+		for (u32 socketSlot = graph.m_Nodes.m_FirstSocket[node.m_Index]; socketSlot != graph::INVALID_SLOT_INDEX;
+			 socketSlot = graph.m_Sockets.m_NextSocket[socketSlot])
+		{
+			if (HasSocketLinks(graph, socketSlot))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	// ADD_NODE and REMOVE_NODE: revives or retires the node with its sockets.
 	undo::UndoError ApplyNodeChange(
 		graph::Graph& graph,
@@ -618,7 +638,12 @@ namespace
 				return undo::UndoError::APPLY_FAILED;
 			}
 
-			// its links are separate REMOVE_LINK changes, already retired
+			// Its links are separate changes, already retired; a damaged history can leave one on it, which would lose its end.
+			if (HasNodeLinks(graph, node.m_Node))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
+
 			RetireNodeRows(graph, node.m_Node);
 		}
 
@@ -646,7 +671,11 @@ namespace
 		}
 		else
 		{
-			if (!IsValid(graph, socket.m_Socket))
+			// a link still on the socket (a damaged history) would lose its end
+			const bool isValid = IsValid(graph, socket.m_Socket);
+			const bool isRetirable = isValid && !HasSocketLinks(graph, socket.m_Socket.m_Index);
+
+			if (!isRetirable)
 			{
 				return undo::UndoError::APPLY_FAILED;
 			}

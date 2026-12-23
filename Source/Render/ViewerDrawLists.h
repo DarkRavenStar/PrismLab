@@ -162,7 +162,8 @@ namespace render
 	//   * shadow (when `includesShadow`): every visible, non-blended draw with indices, whether in the camera view or not, keyed
 	//     by (masked, material when masked, full index range, base vertex). An opaque caster's material does not matter to a
 	//     depth-only draw, so one mesh casts in one batch whatever its materials. Unmasked batches come first, then the masked
-	//     ones grouped by material; the pass has no colour, so the order does not change the map.
+	//     ones grouped by material; the pass has no colour, so the order does not change the map. With a graph material every
+	//     caster is opaque, as in the camera pass.
 	//   * opaque: m_OpaqueDraws keyed by (pipeline variant, material unless a graph material replaces them all, the index
 	//     range of lists.m_DrawRanges, base vertex). Batches go in the order of their nearest instance, so the pass stays
 	//     front to back and single-sided before double-sided, as the list is.

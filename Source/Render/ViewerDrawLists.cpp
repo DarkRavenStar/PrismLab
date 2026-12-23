@@ -563,7 +563,8 @@ namespace render
 	static void BuildShadowBatches(
 		render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
-		std::span<const render::ViewerMaterial> materials
+		std::span<const render::ViewerMaterial> materials,
+		bool usesGraphMaterial
 	)
 	{
 		lists.m_BatchScratch.clear();
@@ -580,9 +581,12 @@ namespace render
 					continue;
 				}
 
-				const AlphaMode alphaMode = materials[draw.m_Material].m_AlphaMode;
+				// A graph material replaces them all and is opaque.
+				const AlphaMode alphaMode =
+					usesGraphMaterial ? AlphaMode::OPAQUE_SURFACE : materials[draw.m_Material].m_AlphaMode;
+				const bool isTransmissive = !usesGraphMaterial && materials[draw.m_Material].m_IsTransmissive;
 
-				if (alphaMode == AlphaMode::BLEND || materials[draw.m_Material].m_IsTransmissive)
+				if (alphaMode == AlphaMode::BLEND || isTransmissive)
 				{
 					continue;
 				}
@@ -645,7 +649,7 @@ namespace render
 		// items and batches in one loop.
 		if (includesShadow)
 		{
-			BuildShadowBatches(lists, draws, materials);
+			BuildShadowBatches(lists, draws, materials, usesGraphMaterial);
 		}
 
 		// Opaque: grouped, then the batches put back in the order of their nearest instance (the list is front to back, single

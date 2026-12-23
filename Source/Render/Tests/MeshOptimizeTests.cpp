@@ -780,3 +780,18 @@ TEST_CASE("ImporterOptimizesMeshesUnlessAskedNot")
 	CHECK(optimizedReport.m_MeshOptimization.m_PrimitiveCount == 1);
 	CHECK(plainReport.m_MeshOptimization.m_PrimitiveCount == 0); // not run
 }
+
+TEST_CASE("AnInfiniteVertexDoesNotMoveTheBoundingSphere")
+{
+	// one broken vertex of an exporter: the rest of the mesh still has to be in view
+	render::MeshGeometry mesh = render::MakeMesh(render::MeshShape::CUBE);
+	const core::Sphere expected = mesh.m_BoundingSphere;
+	render::Vertex broken = mesh.m_Vertices[0];
+	broken.m_Position[0] = std::numeric_limits<f32>::infinity();
+	mesh.m_Vertices.push_back(broken);
+	render::ComputeBoundingSphere(mesh);
+	CHECK(mesh.m_BoundingSphere.m_Center.x == expected.m_Center.x);
+	CHECK(mesh.m_BoundingSphere.m_Center.y == expected.m_Center.y);
+	CHECK(mesh.m_BoundingSphere.m_Center.z == expected.m_Center.z);
+	CHECK(mesh.m_BoundingSphere.m_Radius == expected.m_Radius);
+}

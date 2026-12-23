@@ -1371,6 +1371,7 @@ namespace undo
 		pruned.m_StepLimit = history.m_StepLimit;
 		pruned.m_ByteLimit = history.m_ByteLimit;
 		pruned.m_NextStepId = history.m_NextStepId;
+		pruned.m_RefusedChangeCount = history.m_RefusedChangeCount; // those edits still cannot be undone
 		const u32 redoChildBeforeOpen = history.m_RedoChildBeforeOpenStep;
 		pruned.m_RedoChildBeforeOpenStep = redoChildBeforeOpen == undo::NO_STEP || redoChildBeforeOpen >= stepCount
 			? undo::NO_STEP

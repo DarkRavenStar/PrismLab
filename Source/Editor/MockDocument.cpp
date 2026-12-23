@@ -653,6 +653,20 @@ namespace editor
 			return false;
 		}
 
+		const bool isLinkedAlready = std::ranges::any_of
+		(
+			m_Rows.m_Links,
+			[&](const ui::LinkRow& link)
+			{
+				return link.m_FromSocket == outputSocket && link.m_ToSocket == inputSocket;
+			}
+		);
+
+		if (isLinkedAlready)
+		{
+			return true; // nothing changes, so nothing is recorded
+		}
+
 		const EditScope edit(*this, "Connect");
 		ReplaceInputLink(outputSocket, inputSocket);
 
@@ -681,6 +695,11 @@ namespace editor
 		if (link >= linkCount || outputSocket >= socketCount || inputSocket >= socketCount)
 		{
 			return false; // nothing changed: the old link stays and no undo step is pushed
+		}
+
+		if (m_Rows.m_Links[link].m_FromSocket == outputSocket && m_Rows.m_Links[link].m_ToSocket == inputSocket)
+		{
+			return true; // moved to where it is: no undo step either
 		}
 
 		// The moved link no longer counts for the cycle rule.

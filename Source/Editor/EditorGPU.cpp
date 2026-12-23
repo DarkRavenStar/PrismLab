@@ -5,6 +5,8 @@
 
 #include <cstdio>
 
+#include "SDL3/SDL_filesystem.h"
+
 #include "Core/Log.h"
 #include "Render/GPUCuller.h"
 #include "Render/ShaderBlobs.h"
@@ -109,8 +111,16 @@ namespace editor
 	{
 		if (gpu.m_ShaderService == nullptr)
 		{
-			gpu.m_ShaderService =
-				material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, gpu.m_Context.m_Jobs);
+			const char* programFolder = SDL_GetBasePath(); // null when the platform has none
+
+			gpu.m_ShaderService = material::ShaderServiceCreate
+			(
+				{
+					.m_DxilFolder = material::FindDxilFolder(),
+					.m_PackagedCompilerFolder = programFolder != nullptr ? programFolder : "",
+				},
+				gpu.m_Context.m_Jobs
+			);
 #if defined(__ANDROID__) || defined(__OHOS__)
 			material::SetPackagedShaderReader(*gpu.m_ShaderService, render::ReadPackagedPreviewShader);
 #endif

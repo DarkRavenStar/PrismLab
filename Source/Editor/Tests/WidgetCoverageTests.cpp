@@ -952,6 +952,71 @@ TEST_CASE("EveryEditorFeaturesControlHasARegisteredTarget")
 	workspace->m_Probe = nullptr;
 }
 
+// Enter that chooses a menu item must not also answer the popup the item opens: Dear ImGui reports the key press for the
+// whole frame, and the popups are drawn after the menu bar of the same frame.
+TEST_CASE("EnterOnAMenuItemOpensItsPopupAndRunsNothingInIt")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "empty", .m_IsScripted = true };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	workspace->m_Document->AddNode(0, workspace->m_GraphCenterWorld); // "Edit: Undo", the first command, can run
+	RunFrames(session, SETTLE_FRAMES);
+	const u32 stateBefore = workspace->m_Document->History()->m_Current;
+	const std::size_t nodeCountBefore = workspace->m_Document->View().m_Nodes.size();
+	REQUIRE(workspace->m_Document->CanUndo());
+
+	const auto hoverMenuItem = [&session](const char* menu, const char* item)
+	{
+		REQUIRE(ClickWidget(session, menu, ImGuiMouseButton_Left));
+		const ui::WidgetRow* row = FindVisibleRow(session, item);
+		REQUIRE(row != nullptr);
+		// Pointing at the item starts the keyboard there; Enter answers only once an arrow key has shown the keyboard cursor.
+		MoveMouse(session, ui::RectCenter(row->m_Rect));
+		PressKey(session, ImGuiKey_DownArrow);
+		PressKey(session, ImGuiKey_UpArrow);
+	};
+
+	SUBCASE("the command palette")
+	{
+		constexpr i32 ROW_OF_THE_LAST_USE = 3;
+		workspace->m_PaletteIndex = ROW_OF_THE_LAST_USE;
+		hoverMenuItem("Workspace/BeginMenu/Help", "Workspace/MenuItem/Command palette...");
+		PressKey(session, ImGuiKey_Enter);
+		CHECK(workspace->m_IsPaletteOpen);
+		CHECK(workspace->m_PaletteIndex == 0); // an empty query starts on the first command
+		CHECK(workspace->m_Document->History()->m_Current == stateBefore);
+
+		// a second Enter runs the first command
+		RunFrames(session, SETTLE_FRAMES);
+		PressKey(session, ImGuiKey_Enter);
+		CHECK_FALSE(workspace->m_IsPaletteOpen);
+		CHECK(workspace->m_Document->History()->m_Current != stateBefore);
+	}
+
+	SUBCASE("the node search")
+	{
+		hoverMenuItem("Workspace/BeginMenu/Node", "Workspace/MenuItem/Add node...");
+		PressKey(session, ImGuiKey_Enter);
+		CHECK(workspace->m_IsSearchOpen);
+		CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCountBefore);
+
+		// a second Enter adds the first node type
+		RunFrames(session, SETTLE_FRAMES);
+		PressKey(session, ImGuiKey_Enter);
+		CHECK_FALSE(workspace->m_IsSearchOpen);
+		CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCountBefore + 1);
+	}
+
+	workspace->m_Probe = nullptr;
+}
+
 // --zoom takes any positive number; far outside the canvas's own range the text size reached infinity and the editor stopped.
 TEST_CASE("AZoomOptionOutsideTheCanvasRangeIsLimitedToIt")
 {

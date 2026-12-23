@@ -78,6 +78,7 @@
 #include "Core/Log.h"
 #include "Jobs/JobSystem.h"
 #include "Platform/FileRead.h"
+#include "Platform/ProcessArguments.h"
 #include "Profile/Profile.h"
 #include "Render/Cull.h"
 #include "Render/Device.h"
@@ -1583,7 +1584,7 @@ namespace
 	)
 	{
 		std::error_code error;
-		std::filesystem::create_directories(options.m_TurntableDirectory, error);
+		std::filesystem::create_directories(reinterpret_cast<const char8_t*>(options.m_TurntableDirectory), error); // UTF-8
 
 		if (error) // say why (a file in the way, no permission) instead of "frame 0 failed"
 		{
@@ -3531,9 +3532,20 @@ int main(int argc, char** argv)
 #endif
 
 	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line.
+	// It takes argv as it came, because freopen reads a path in the system's code page.
 	RedirectStdoutFile(argc, argv);
 
-	const int code = RunTool(argc, argv);
+	std::vector<std::string> arguments = platform::ReadUTF8Arguments(argc, argv);
+	std::vector<char*> argumentTexts;
+
+	for (std::string& argument : arguments)
+	{
+		argumentTexts.push_back(argument.data());
+	}
+
+	const int argumentCount = static_cast<int>(argumentTexts.size());
+	argumentTexts.push_back(nullptr); // argv ends with a null pointer
+	const int code = RunTool(argumentCount, argumentTexts.data());
 	std::printf("EXIT=%d\n", code);
 	std::fflush(stdout);
 

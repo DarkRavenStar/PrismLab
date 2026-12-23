@@ -989,6 +989,18 @@ namespace editor
 	void AcceptTourPointerEdits(TourRun& run, const IDocument& document)
 	{
 		run.m_ExpectedState = CurrentState(document);
+
+		if (run.m_ShownStep < run.m_StateAfter.size())
+		{
+			run.m_StateAfter[run.m_ShownStep] = run.m_ExpectedState;
+		}
+	}
+
+	bool HasTourPointerEdited(const TourRun& run)
+	{
+		const bool isStepShown = run.m_ShownStep < run.m_StateAfter.size();
+
+		return isStepShown && run.m_StateAfter[run.m_ShownStep] != run.m_StateBefore[run.m_ShownStep];
 	}
 
 	bool IsTourPanelSetup(std::string_view name)

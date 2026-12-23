@@ -241,6 +241,18 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_frame_sequence_tests SOURCES Tests/FrameSequenceTests.cpp FrameSequence.cpp Screenshot.cpp
         LIBS engine::core engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})
     target_include_directories(prismlab_editor_frame_sequence_tests PRIVATE ..)
+    # The native Vulkan UI host on a turned display, with pretended Vulkan entry points (no GPU, no window on screen); exit code 77 =
+    # skipped (no compiled shaders).
+    add_executable(prismlab_editor_vulkan_host_tests Tests/VulkanUIHostTests.cpp Screenshot.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
+    target_link_libraries(prismlab_editor_vulkan_host_tests
+        PRIVATE engine::doctest prismlab::editor prismlab::render_gpu prismlab_vulkan_thirdparty engine::platform imgui ${PRISMLAB_SDL_TARGET})
+    engine_target_warnings(prismlab_editor_vulkan_host_tests)
+    engine_embed_manifest(prismlab_editor_vulkan_host_tests)
+    if(TARGET prismlab_render_shaders)
+        add_dependencies(prismlab_editor_vulkan_host_tests prismlab_render_shaders)
+    endif()
+    add_test(NAME prismlab_editor_vulkan_host_tests COMMAND prismlab_editor_vulkan_host_tests)
+    set_tests_properties(prismlab_editor_vulkan_host_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
     # The saves made for SDL's lifecycle events (no window, no GPU).
     engine_add_tests(prismlab_editor_lifecycle_tests SOURCES Tests/LifecycleWatchTests.cpp LifecycleWatch.cpp
         LIBS engine::core ${PRISMLAB_SDL_TARGET})

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -38,6 +39,13 @@
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 #include "Test/TestSkip.h"
+
+#ifdef _WIN32
+#ifndef NOGDI
+#define NOGDI // wingdi.h defines ERROR, a name of DiagnosticSeverity
+#endif
+#include <windows.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -2086,6 +2094,30 @@ TEST_CASE("TextureOpSamplesItsSlot")
 	CHECK(declared.find("#ifndef PRISMLAB_TEXTURE_SLOTS_DECLARED") != std::string::npos);
 }
 
+// The message is for a material without the node. A node that is there but has an error, or gets nothing because another
+// node has one, must not be reported as missing on top of the real error.
+TEST_CASE("AnOutputNodeWithAnErrorBeforeItIsNotReportedAsMissing")
+{
+	Fixture unlinked;
+	unlinked.AddNode("MaterialOutput");
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	CHECK(!material::Lower(unlinked.m_Graph, TestCatalog(), unlinked.m_Defaults, {}, ir, diagnostics));
+	CHECK(HasCode(diagnostics, material::DiagnosticCode::REQUIRED_INPUT_UNLINKED));
+	CHECK(!HasCode(diagnostics, material::DiagnosticCode::NO_OUTPUT));
+	CHECK(material::CountErrorDiagnostics(diagnostics) == 1);
+
+	Fixture linkedSlot;
+	const graph::NodeHandle texture = BuildTextured(linkedSlot);
+	const graph::NodeHandle value = linkedSlot.AddNode("Value");
+	linkedSlot.Link(value, 0, texture, 2);
+	REQUIRE(linkedSlot.m_AllSucceeded);
+	diagnostics.clear();
+	CHECK(!material::Lower(linkedSlot.m_Graph, TestCatalog(), linkedSlot.m_Defaults, {}, ir, diagnostics));
+	CHECK(HasCode(diagnostics, material::DiagnosticCode::NOT_CONSTANT));
+	CHECK(!HasCode(diagnostics, material::DiagnosticCode::NO_OUTPUT));
+}
+
 TEST_CASE("TextureSlotMustBeTyped")
 {
 	Fixture f; // a link into the slot input: NOT_CONSTANT on that node and slot
@@ -2636,6 +2668,88 @@ TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
 }
 
 #ifdef _WIN32
+namespace
+{
+	// Hides the installed DXC from FindDXC for its lifetime: a machine without the Vulkan SDK.
+	struct WithoutInstalledDXC
+	{
+		static constexpr const wchar_t* NAMES[] = { L"PRISMLAB_DXC", L"VULKAN_SDK", L"PATH" };
+		std::wstring m_Values[std::size(NAMES)];
+
+		WithoutInstalledDXC()
+		{
+			for (std::size_t i = 0; i < std::size(NAMES); ++i)
+			{
+				const DWORD length = GetEnvironmentVariableW(NAMES[i], nullptr, 0);
+				m_Values[i].resize(length);
+				m_Values[i].resize(GetEnvironmentVariableW(NAMES[i], m_Values[i].data(), length));
+				SetEnvironmentVariableW(NAMES[i], nullptr);
+			}
+		}
+
+		~WithoutInstalledDXC()
+		{
+			for (std::size_t i = 0; i < std::size(NAMES); ++i)
+			{
+				SetEnvironmentVariableW(NAMES[i], m_Values[i].empty() ? nullptr : m_Values[i].c_str());
+			}
+		}
+	};
+} // namespace
+
+// The release archive holds dxcompiler.dll beside the editor. Without the Vulkan SDK it is the only compiler for Direct3D 12.
+TEST_CASE("TheCompilerPackedBesideTheProgramCompilesDXILWithoutAnInstalledDXC")
+{
+	const std::string dxc = material::FindDXC();
+
+	if (dxc.empty())
+	{
+		SkipWithoutDXC();
+
+		return;
+	}
+
+	std::random_device entropy;
+	const fs::path folder = fs::temp_directory_path() / ("prismlab_packed_compiler_" + std::to_string(entropy()));
+	const std::u8string dxcText(dxc.begin(), dxc.end());
+	std::error_code ec;
+	fs::create_directories(folder, ec);
+	REQUIRE(fs::copy_file(fs::path(dxcText).parent_path() / "dxcompiler.dll", folder / "dxcompiler.dll", ec));
+	const std::u8string folderText = folder.u8string();
+
+	{
+		const WithoutInstalledDXC withoutInstalledDXC;
+		REQUIRE(material::FindDXC().empty());
+		jobs::JobSystem jobSystem(1);
+		material::ShaderService* service = material::ShaderServiceCreate
+		(
+			{
+				.m_DxilFolder = material::FindDxilFolder(),
+				.m_PackagedCompilerFolder = std::string(folderText.begin(), folderText.end()),
+			},
+			&jobSystem
+		);
+
+		for (const material::ShaderTarget target : { material::ShaderTarget::DXIL, material::ShaderTarget::SPIRV })
+		{
+			material::ShaderRequest request;
+			request.m_Key = { .m_Material = 1 };
+			request.m_Target = target;
+			request.m_EntryPoint = "PSMain";
+			request.m_Hlsl = "float4 PSMain() : SV_Target0 { return float4(1.0, 0.5, 0.25, 1.0); }";
+			material::SubmitShader(*service, request);
+			material::WaitIdle(*service);
+			material::ShaderResult result;
+			REQUIRE(material::QueryShader(*service, request.m_Key, target, &result));
+			CHECK_MESSAGE(result.m_State == material::ShaderState::READY, result.m_Error);
+		}
+
+		material::ShaderServiceDestroy(service);
+	}
+
+	fs::remove_all(folder, ec);
+}
+
 // The DXC fallback starts a child process: its path, its arguments and its output files must survive a folder name that the
 // system code page cannot spell. The stand-in is a copy of cmd.exe named dxc.exe in such a folder; it fails on the DXC
 // arguments, but it must START (a narrow CreateProcess would report "cannot start" because it sees a different name).
@@ -3387,7 +3501,7 @@ TEST_CASE("ShaderServiceTypesAreReflected")
 	const reflect::TypeInfo* desc = reflect::FindType(registry, "material::ShaderServiceDesc");
 	const reflect::TypeInfo* stats = reflect::FindType(registry, "material::ShaderServiceStats");
 	REQUIRE((desc != nullptr && stats != nullptr));
-	CHECK(desc->m_FieldCount == 4); // cache folder, dxc path, in-process switch, dxil folder
+	CHECK(desc->m_FieldCount == 5); // cache folder, dxc path, in-process switch, dxil folder, folder of the program
 	CHECK(stats->m_FieldCount == 4);
 	const reflect::TypeInfo* optimize = reflect::FindType(registry, "material::OptimizeStats");
 	REQUIRE(optimize != nullptr);
