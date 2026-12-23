@@ -100,6 +100,7 @@ namespace
 					.a = ASTCENC_SWZ_1,
 				};
 			case render::TextureRole::COLOR:
+			case render::TextureRole::OPAQUE_COLOR:
 			case render::TextureRole::DATA: break;
 		}
 

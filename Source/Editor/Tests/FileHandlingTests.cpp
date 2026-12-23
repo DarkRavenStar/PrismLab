@@ -4,7 +4,9 @@
 // a folder of their own in the working directory and remove it.
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -649,6 +651,62 @@ TEST_CASE("TheAutosaveFileIsNamedAfterTheDocumentTheRunAndItsNumber")
 
 	CHECK(editor::AutosaveFilePath("folder", "", 7, 3) == "folder/untitled_7-3_autosave.prismdoc");
 	CHECK(editor::AutosaveFilePath("folder", "", 7, 3, 2) == "folder/untitled_7-3-2_autosave.prismdoc");
+}
+
+TEST_CASE("TheAutosaveFileNameOfALongDocumentNameFitsAFileSystem")
+{
+	// an Android document: the last segment of its URI holds the folder and the name, percent-encoded
+	std::string uri = "content://com.android.externalstorage.documents/document/primary%3ADocuments%2F";
+	std::string plain = "work/";
+
+	for (u32 i = 0; i < 40; ++i)
+	{
+		uri += "%E6%97%A5"; // one Japanese letter, nine characters here
+		plain += "abcdefgh";
+	}
+
+	for (const std::string& document : { uri + ".prismdoc", plain + ".prismdoc" })
+	{
+		const std::string path = editor::AutosaveFilePath("folder", document, UINT64_MAX, UINT32_MAX, 999);
+		const std::string name = path.substr(path.find('/') + 1);
+
+		// 255 bytes is the longest file name, and the recovery record adds its suffix
+		CHECK(name.size() + std::strlen(editor::RECOVERY_RECORD_SUFFIX) <= 200);
+		CHECK(name.ends_with("_autosave.prismdoc"));
+		CHECK_FALSE(name.starts_with("_"));
+	}
+
+	// a name that fits keeps the autosave name it had
+	const std::string fits(100, 'a');
+	CHECK
+	(
+		editor::AutosaveFilePath("folder", "work/" + fits + ".prismdoc", 7, 3) == "folder/" + fits + "_7-3_autosave.prismdoc"
+	);
+
+	CHECK
+	(
+		editor::AutosaveFilePath("folder", "work/My wall v2.final%2F.prismdoc", 7, 3) ==
+		"folder/My wall v2.final%2F_7-3_autosave.prismdoc"
+	);
+
+	CHECK
+	(
+		editor::AutosaveFilePath("folder", "content://x/document/primary%3ADocuments%2Fwall.prismdoc", 7, 3) ==
+		"folder/primary%3ADocuments%2Fwall_7-3_autosave.prismdoc"
+	);
+}
+
+TEST_CASE("TwoLongDocumentNamesThatAreCutAlikeGetDifferentAutosaveFiles")
+{
+	const TestFolder folder;
+	const std::string shared = "work/" + std::string(200, 'a');
+	const std::string first = editor::FreeAutosaveFilePath(folder.m_Path, shared + "1.prismdoc", 7, 3);
+	REQUIRE_FALSE(first.empty());
+	REQUIRE(platform::WriteFileAtomically(first.c_str(), "first") == platform::PlatformStatus::OK);
+
+	const std::string second = editor::FreeAutosaveFilePath(folder.m_Path, shared + "2.prismdoc", 7, 3);
+	CHECK_FALSE(second.empty());
+	CHECK(second != first);
 }
 
 TEST_CASE("OnlyASaveOfItsDocumentGivesUpAnAutosaveFile")

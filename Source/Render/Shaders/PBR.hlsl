@@ -10,6 +10,8 @@
 // shader: PSModel ps
 // shader: PSModelMasked ps
 // shader: PSModelTransmission ps
+// shader: PSModelBehindGlass ps
+// shader: PSGlassDepth ps
 // shader: VSShadow vs
 // shader: PSShadow ps
 // shader: VSShadowMask vs
@@ -53,6 +55,7 @@ static const uint PBR_FEATURE_SHEEN_COLOR_MAP = 64;
 static const uint PBR_FEATURE_SHEEN_ROUGHNESS_MAP = 128;
 static const uint PBR_FEATURE_TRANSMISSION_MAP = 256;
 static const uint PBR_FEATURE_THICKNESS_MAP = 512;
+static const uint PBR_FEATURE_DOUBLE_SIDED = 1024;
 // Avoid division by a near-zero UV determinant when constructing the derivative tangent frame.
 static const float TANGENT_DETERMINANT_EPSILON = 1e-12;
 
@@ -117,6 +120,7 @@ struct TransmissionConstants
 };
 
 [[vk::binding(2, 3)]] ConstantBuffer<TransmissionConstants> g_Transmission_Constants : register(b2, space3);
+// PSModelBehindGlass reads the depth of the nearest glass here instead.
 [[vk::combinedImageSampler]] Texture2D g_SceneColor : register(t15, space2);
 [[vk::combinedImageSampler]] SamplerState g_SceneColorSampler : register(s15, space2);
 
@@ -147,7 +151,7 @@ struct VertexOutput
 	// xyz world-space tangent (unit, or zero without vertex tangents), w bitangent sign
 	float4 worldTangent : TEXCOORD4;
 	// cube root of the instance's volume scale (the geometric mean of its three axis lengths): turns a thickness in model
-	// units into world units; exact for a uniform scale, an average for a non-uniform one
+	// units into world units; exact for a uniform scale, an average for a non-uniform one. Negative when the instance mirrors.
 	float worldScale : TEXCOORD5;
 };
 
@@ -221,7 +225,7 @@ VertexOutput VSModel(VertexInput input)
 	output.worldTangent = float4(worldTangent, worldDeterminant < 0.0 ? -localTangent.w : localTangent.w);
 
 	// the mean of all three axes, not the x axis alone (a non-uniform instance scale)
-	output.worldScale = pow(abs(worldDeterminant), 1.0 / 3.0);
+	output.worldScale = pow(abs(worldDeterminant), 1.0 / 3.0) * (worldDeterminant < 0.0 ? -1.0 : 1.0);
 
 	return output;
 }
@@ -346,7 +350,8 @@ float3 SampleSceneColor(float2 uv, float lod)
 // branches are removed when it is compiled): the transmission entry adds the refracted opaque scene as the transmitted light,
 // and only the entries with `isMasked` contain the alpha test. A shader with a discard cannot use early depth testing on tile
 // GPUs (Mali), so the opaque and blended draws get PSModel, which has none; the device has no specialisation constants.
-float4 ShadeModel(VertexOutput input, bool isTransmissive, bool isMasked)
+// `isFrontFace` is the rasteriser's answer for counter-clockwise front faces.
+float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, bool isMasked)
 {
 	// base colour, emissive and specular colour textures are sRGB formats: the sampler already returns linear values
 	const float4 baseSample = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1));
@@ -378,17 +383,20 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive, bool isMasked)
 	// a camera exactly on the surface point leaves no direction: the length is floored so the result stays finite
 	const float3 toCamera = g_Frame.cameraPosition.xyz - input.worldPosition;
 	const float3 view = toCamera * rsqrt(max(dot(toCamera, toCamera), 1e-8));
-	const bool isBackFacing = dot(geometricNormal, view) < 0.0;
+	const uint features = asuint(g_Material.dielectric.w);
+	// Only a double-sided material shows a back. Its pipeline takes counter-clockwise triangles as fronts for every instance,
+	// while a mirrored instance shows its fronts clockwise. The normal's own direction says nothing: it may lean away on a front.
+	const bool isMirrored = input.worldScale < 0.0;
+	const bool isBackFacing = (features & PBR_FEATURE_DOUBLE_SIDED) != 0 && isFrontFace == isMirrored;
 
 	if (isBackFacing)
 	{
-		// double-sided surfaces: shade the side that faces the camera
+		// shade the side that faces the camera
 		geometricNormal = -geometricNormal;
 	}
 
 	// The feature bits come from the material's constants, so every pixel of a draw takes the same side of the branches below
 	// and the samples inside them keep their screen-space derivatives.
-	const uint features = asuint(g_Material.dielectric.w);
 	float3 normal = geometricNormal;
 
 	if ((features & PBR_FEATURE_NORMAL_MAP) != 0)
@@ -521,7 +529,7 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive, bool isMasked)
 		float3 color = ShadePbrSurfaceWeighted(surface, input.worldPosition, normal, view, 1.0 - transmission);
 
 		// KHR_materials_volume: the thickness (model units, scaled to the world) sets how far the ray goes through the object.
-		const float thickness = g_Material.transmission.y * thicknessMap * input.worldScale;
+		const float thickness = g_Material.transmission.y * thicknessMap * abs(input.worldScale);
 		const float ior = max(g_Material.transmission.w, 1.0);
 		const float3 refracted = refract(-view, normal, 1.0 / ior);
 		// Total internal reflection leaves no refracted direction: the ray goes straight on.
@@ -546,12 +554,11 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive, bool isMasked)
 			transmitted *= exp(-coefficient * length(ray));
 		}
 
-		// What the specular layer reflects is not transmitted.
+		// What the specular layer of the dielectric part reflects is not transmitted: the same share as for diffuse light.
 		const float normalDotView = max(dot(normal, view), 1e-4);
 		const float2 brdf = g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(roughness, normalDotView), 0).rg;
-		const float3 reflected = lerp(surface.dielectricF0, baseColor.rgb, metallic) * brdf.x +
-			lerp(float3(1.0, 1.0, 1.0) * surface.dielectricF90, float3(1.0, 1.0, 1.0), metallic) * brdf.y;
-		color += transmitted * transmission * (1.0 - metallic) * saturate(1.0 - reflected);
+		const float3 reflected = surface.dielectricF0 * brdf.x + surface.dielectricF90 * brdf.y;
+		color += transmitted * transmission * (1.0 - metallic) * UnreflectedShare(reflected);
 
 		return float4(color, 1.0);
 	}
@@ -563,25 +570,65 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive, bool isMasked)
 }
 
 // Opaque and blended materials: no alpha test, so the pipeline keeps early depth testing.
-float4 PSModel(VertexOutput input)
+float4 PSModel(VertexOutput input, bool isFrontFace : SV_IsFrontFace)
 	: SV_Target0
 {
-	return ShadeModel(input, false, false);
+	return ShadeModel(input, isFrontFace, false, false);
 }
 
 // Alpha-masked materials (the opaque pass): the same shading with the alpha test.
-float4 PSModelMasked(VertexOutput input)
+float4 PSModelMasked(VertexOutput input, bool isFrontFace : SV_IsFrontFace)
 	: SV_Target0
 {
-	return ShadeModel(input, false, true);
+	return ShadeModel(input, isFrontFace, false, true);
 }
 
 // Transmissive materials keep the alpha test: a material can be both masked and transmissive, and this pass draws only
 // those few surfaces after the opaque pass.
-float4 PSModelTransmission(VertexOutput input)
+float4 PSModelTransmission(VertexOutput input, bool isFrontFace : SV_IsFrontFace)
 	: SV_Target0
 {
-	return ShadeModel(input, true, true);
+	return ShadeModel(input, isFrontFace, true, true);
+}
+
+// One pipeline without culling draws every batch behind and of the glass, so the back of a single-sided material is dropped by
+// the shader.
+bool IsHiddenBack(VertexOutput input, bool isFrontFace)
+{
+	const bool isMirrored = input.worldScale < 0.0;
+	const bool isDoubleSided = (asuint(g_Material.dielectric.w) & PBR_FEATURE_DOUBLE_SIDED) != 0;
+
+	return !isDoubleSided && isFrontFace == isMirrored;
+}
+
+// Depth only: the glass that PSModelTransmission will show, so without hidden backs and with the same alpha test.
+void PSGlassDepth(VertexOutput input, bool isFrontFace : SV_IsFrontFace)
+{
+	const float alpha = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1)).a * g_Material.baseColor.a;
+
+	if (alpha < g_Material.emissiveCutoff.w || IsHiddenBack(input, isFrontFace))
+	{
+		discard;
+	}
+}
+
+// Blended materials in the picture the glass refracts: only what lies behind the nearest glass of the pixel. The transparent
+// pass draws the rest over the glass, with the opposite depth test (nearer than the glass). Where no glass covers the pixel
+// (the cleared depth) the surface stays: a refracted ray may end there.
+float4 PSModelBehindGlass(VertexOutput input, bool isFrontFace : SV_IsFrontFace)
+	: SV_Target0
+{
+	// shaded before the discard, so the texture samples keep their screen-space derivatives
+	const float4 color = ShadeModel(input, isFrontFace, false, false);
+	const float glassDepth = g_SceneColor.Load(int3(input.clip.xy, 0)).r;
+	const bool isBeforeGlass = glassDepth < 1.0 && input.clip.z < glassDepth;
+
+	if (isBeforeGlass || IsHiddenBack(input, isFrontFace))
+	{
+		discard;
+	}
+
+	return color;
 }
 
 // Shadow pass: the model's vertex transform with the light's view-projection (the viewer pushes that matrix as g_View.viewProjection).

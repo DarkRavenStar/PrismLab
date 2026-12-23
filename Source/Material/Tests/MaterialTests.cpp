@@ -4,6 +4,7 @@
 // review the diff), and DXC compiles through the shader service
 // (without DXC: a failure when PRISMLAB_REQUIRE_DXC is defined, else a skip).
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -156,6 +157,61 @@ namespace
 			);
 		}
 	};
+
+	// A Value, `adds` Add nodes in one chain, `values` unlinked Value nodes, the surface and the output.
+	graph::NodeHandle BuildAddChain(Fixture& f, u32 adds, u32 values)
+	{
+		graph::NodeHandle value = f.AddNode("Value");
+
+		for (u32 i = 0; i < adds; ++i)
+		{
+			const graph::NodeHandle add = f.AddNode("Add");
+			f.Link(value, 0, add, 0);
+			f.Link(value, 0, add, 1);
+			value = add;
+		}
+
+		for (u32 i = 0; i < values; ++i)
+		{
+			f.AddNode("Value");
+		}
+
+		const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+		f.Link(value, 0, surface, 2);
+		const graph::NodeHandle output = f.AddNode("MaterialOutput");
+		f.Link(surface, 0, output, 0);
+
+		return output;
+	}
+
+	// The instructions such a graph has without any Add node; each Add node is one more.
+	u32 InstructionsWithoutAdds()
+	{
+		Fixture f;
+		BuildAddChain(f, 0, 0);
+		material::IR ir;
+		std::vector<material::Diagnostic> diagnostics;
+		REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+
+		return ir.Count();
+	}
+
+	// A Value, `sines` Sine nodes in one chain, the surface and the output: the shape that takes the most stack to compile.
+	void BuildSineChain(Fixture& f, u32 sines)
+	{
+		graph::NodeHandle value = f.AddNode("Value");
+
+		for (u32 i = 0; i < sines; ++i)
+		{
+			const graph::NodeHandle sine = f.AddNode("Sine");
+			f.Link(value, 0, sine, 0);
+			value = sine;
+		}
+
+		const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+		f.Link(value, 0, surface, 2);
+		f.Link(surface, 0, f.AddNode("MaterialOutput"), 0);
+	}
 
 	bool IsNearlyEqual(f32 a, f32 b)
 	{
@@ -3638,6 +3694,133 @@ TEST_CASE("InProcessDXCRefusesABareExecutableName")
 	std::string error;
 	CHECK(material::DXCLibraryLoad("dxc", "", &error) == nullptr);
 	CHECK(error.find("folder") != std::string::npos);
+}
+
+TEST_CASE("MaterialOverTheInstructionLimitIsRejected")
+{
+	Fixture f;
+	const graph::NodeHandle output = BuildAddChain(f, material::MAX_SHADER_INSTRUCTIONS + 1 - InstructionsWithoutAdds(), 0);
+	REQUIRE(f.m_AllSucceeded);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	CHECK_FALSE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	CHECK(ir.Count() == material::MAX_SHADER_INSTRUCTIONS + 1);
+	REQUIRE(diagnostics.size() == 1);
+	CHECK(diagnostics[0].m_Code == material::DiagnosticCode::TOO_MANY_INSTRUCTIONS);
+	CHECK(diagnostics[0].m_Severity == material::DiagnosticSeverity::ERROR);
+	CHECK(diagnostics[0].m_Node == output);
+}
+
+TEST_CASE("WideMaterialOverTheInstructionLimitIsRejected")
+{
+	Fixture f;
+	BuildAddChain(f, 1, material::MAX_SHADER_INSTRUCTIONS);
+	REQUIRE(f.m_AllSucceeded);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	CHECK_FALSE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	REQUIRE(diagnostics.size() == 1);
+	CHECK(diagnostics[0].m_Code == material::DiagnosticCode::TOO_MANY_INSTRUCTIONS);
+}
+
+TEST_CASE("MaterialAtTheInstructionLimitCompilesOnABlockingThread")
+{
+	Fixture f;
+	BuildSineChain(f, material::MAX_SHADER_INSTRUCTIONS - InstructionsWithoutAdds());
+	REQUIRE(f.m_AllSucceeded);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	REQUIRE(ir.Count() == material::MAX_SHADER_INSTRUCTIONS);
+	const std::string path = material::FindDXC();
+
+	if (path.empty())
+	{
+		SkipWithoutDXC();
+
+		return;
+	}
+
+	std::string error;
+	material::DXCLibrary* library = material::DXCLibraryLoad(path, material::FindDxilFolder(), &error);
+
+	if (library == nullptr)
+	{
+		std::printf("  skipped: in-process DXC unavailable: %s\n", error.c_str());
+		engine::test::MarkTestSkipped();
+
+		return;
+	}
+
+	const material::ShaderRequest request{ .m_Hlsl = material::EmitHLSL(ir), .m_Target = material::ShaderTarget::DXIL };
+	material::DXCCompileOutput result;
+
+	{
+		jobs::JobSystem system({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
+		jobs::Counter counter;
+		jobs::SubmitBlocking
+		(
+			system,
+			"compile at the instruction limit",
+			&counter,
+			[&]() { result = material::DXCCompileInProcess(*library, request); }
+		);
+
+		jobs::Wait(system, counter);
+	}
+
+	material::DXCLibraryUnload(library);
+	CHECK_MESSAGE(result.m_IsOk, result.m_Message);
+	CHECK_FALSE(result.m_Blob.empty());
+}
+
+TEST_CASE("EveryExampleAndTestMaterialIsTenTimesBelowTheInstructionLimit")
+{
+	const std::filesystem::path tests = PRISMLAB_MATERIAL_TEST_DIRECTORY;
+	u32 largest = 0;
+	u32 files = 0;
+
+	for (const std::filesystem::path& folder : { tests / "Mtlx", tests / ".." / ".." / ".." / "Examples" })
+	{
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		{
+			if (entry.path().extension() != ".mtlx")
+			{
+				continue;
+			}
+
+			std::ifstream file(entry.path(), std::ios::binary);
+			const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+			material::MaterialDescription description;
+			material::Report report;
+
+			if (!material::ImportMaterialX(text, TestCatalog(), {}, description, report))
+			{
+				continue;
+			}
+
+			Fixture f;
+			REQUIRE(material::BuildGraph(description, TestCatalog(), f.m_Graph, f.m_Defaults) == graph::Error::NONE);
+			material::IR ir;
+			std::vector<material::Diagnostic> diagnostics;
+			// some test files are refused on purpose: their instructions count all the same
+			const bool isLowered = material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics);
+			std::printf
+			(
+				"  instructions %5u  %s%s\n",
+				ir.Count(),
+				entry.path().filename().string().c_str(),
+				isLowered ? "" : " (refused)"
+			);
+
+			largest = std::max(largest, ir.Count());
+			++files;
+		}
+	}
+
+	std::printf("  instructions: largest of %u files %u, limit %u\n", files, largest, material::MAX_SHADER_INSTRUCTIONS);
+	CHECK(files >= 8);
+	CHECK(largest * 10 <= material::MAX_SHADER_INSTRUCTIONS);
 }
 
 TEST_CASE("InProcessDXCMatchesTheChildProcess")

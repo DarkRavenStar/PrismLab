@@ -22,6 +22,7 @@ namespace
 		NORMAL, // the plain mean, renormalised to unit length
 		COLOR_LINEAR, // colour stored as it is, weighted by alpha where alpha differs
 		COLOR_SRGB, // COLOR_LINEAR with the colour averaged in linear light
+		OPAQUE_SRGB, // the plain mean, with the colour averaged in linear light
 	};
 
 	constexpr MipFilterMode GetMipFilterMode(render::TextureRole role, bool isSrgb)
@@ -29,6 +30,7 @@ namespace
 		switch (role)
 		{
 			case render::TextureRole::COLOR: return isSrgb ? MipFilterMode::COLOR_SRGB : MipFilterMode::COLOR_LINEAR;
+			case render::TextureRole::OPAQUE_COLOR: return isSrgb ? MipFilterMode::OPAQUE_SRGB : MipFilterMode::PLAIN;
 			case render::TextureRole::NORMAL: return MipFilterMode::NORMAL;
 			default: return MipFilterMode::PLAIN;
 		}
@@ -37,6 +39,11 @@ namespace
 	constexpr bool IsColorMode(MipFilterMode mode)
 	{
 		return mode == MipFilterMode::COLOR_LINEAR || mode == MipFilterMode::COLOR_SRGB;
+	}
+
+	constexpr bool IsLinearLightMode(MipFilterMode mode)
+	{
+		return mode == MipFilterMode::COLOR_SRGB || mode == MipFilterMode::OPAQUE_SRGB;
 	}
 
 	// The weighted sums over one footprint, per channel in [0, 1] (sRGB colour decoded to linear light when asked).
@@ -64,7 +71,7 @@ namespace
 	)
 	{
 		constexpr bool isColor = IsColorMode(MODE);
-		constexpr bool isLinearLight = MODE == MipFilterMode::COLOR_SRGB;
+		constexpr bool isLinearLight = IsLinearLightMode(MODE);
 		[[maybe_unused]] const f32 alpha = static_cast<f32>(texel[ALPHA_CHANNEL]) / CHANNEL_MAX; // read by the COLOR modes
 
 		const f32 colorWeight = isColor ? weight * alpha : 0.0f; // the colour sums stay 0 in the other modes
@@ -131,7 +138,7 @@ namespace
 	)
 	{
 		constexpr bool isColor = IsColorMode(MODE);
-		constexpr bool isLinearLight = MODE == MipFilterMode::COLOR_SRGB;
+		constexpr bool isLinearLight = IsLinearLightMode(MODE);
 		FootprintSums sums;
 
 		for (u32 dy = 0; dy < rows.m_Count; ++dy)
@@ -207,6 +214,9 @@ namespace render
 			case MipFilterMode::COLOR_LINEAR:
 				FilterTexel<MipFilterMode::COLOR_LINEAR>(source, sourceWidth, rows, columns, decode, destination);
 				break;
+			case MipFilterMode::OPAQUE_SRGB:
+				FilterTexel<MipFilterMode::OPAQUE_SRGB>(source, sourceWidth, rows, columns, decode, destination);
+				break;
 			case MipFilterMode::NORMAL:
 				FilterTexel<MipFilterMode::NORMAL>(source, sourceWidth, rows, columns, decode, destination);
 				break;
@@ -246,6 +256,11 @@ namespace render
 					decode,
 					destinationRow
 				);
+
+				break;
+			case MipFilterMode::OPAQUE_SRGB:
+				FilterRow<
+					MipFilterMode::OPAQUE_SRGB>(source, sourceWidth, sourceHeight, y, destinationWidth, decode, destinationRow);
 
 				break;
 			case MipFilterMode::NORMAL:

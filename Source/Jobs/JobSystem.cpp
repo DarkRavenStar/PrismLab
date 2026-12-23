@@ -73,17 +73,6 @@
 
 namespace
 {
-	// Every job thread reserves this much: shader compiles are the deepest work on them. Peak stack of one compile,
-	// measured as Bench/JobsFrameBench.cpp measures a frame (a thread's own stack), on Windows, Debug and Release alike:
-	// DXC to DXIL 1.09 MiB for a chain of 10,000 nodes (0.13 MiB for 1,000), DXC to SPIR-V 0.12 MiB, glslang 0.06 MiB
-	// (0.16 MiB under AddressSanitizer on Linux, where there is no DXC), lowering and emitting 0.01 MiB.
-	// 3 MiB is over twice the worst case; only address space is reserved. Sanitizers add redzones to every frame.
-#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD) || defined(PRISMLAB_THREAD_SANITIZER_BUILD)
-	constexpr u32 JOB_THREAD_STACK_BYTES = 8u * 1024u * 1024u;
-#else
-	constexpr u32 JOB_THREAD_STACK_BYTES = 3u * 1024u * 1024u;
-#endif
-
 	// `count` rows from the system's allocator, each default-initialised as new T[count] would (rows hold atomics,
 	// mutexes or threads). Null for a count of 0; logs and aborts when there is no memory.
 	template <typename T>

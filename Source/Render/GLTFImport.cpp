@@ -4,6 +4,7 @@
 #include "GLTFImport.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -81,6 +82,7 @@ namespace
 		jobs::JobSystem* m_Jobs = nullptr;
 		const render::GLTFImportOptions* m_Options = nullptr;
 		core::Allocator m_Allocator = core::HeapAllocator(); // GLTFImportOptions::m_Allocator
+		u64 m_MaxImageBytes = render::MAX_IMPORTED_IMAGE_BYTES; // GLTFImportOptions::m_MaxImageBytes
 		// Slot in m_PendingPrimitives of each primitive, NO_PENDING_SLOT until first used; mesh i owns the run starting at
 		// m_FirstPrimitiveOfMesh[i].
 		std::vector<u32> m_PrimitiveSlots;
@@ -232,6 +234,30 @@ namespace
 		bool m_HasSecondary = false; // the slot's image holds the secondary texture's `channel`
 	};
 
+	// The image holding `derived`: the one an earlier material asked for, else a new one (the derived images follow the
+	// file's own in the same order, so the two lists end together).
+	u32 PackedImageIndex(ImportContext& context, const DerivedImage& derived)
+	{
+		render::ModelAsset& model = *context.m_Model;
+		const size_t first = model.m_Images.size() - context.m_DerivedImages.size();
+
+		for (size_t i = 0; i < context.m_DerivedImages.size(); ++i)
+		{
+			const DerivedImage& other = context.m_DerivedImages[i];
+			const bool isSamePair = other.m_Source == derived.m_Source && other.m_ChannelSource == derived.m_ChannelSource;
+
+			if (isSamePair && other.m_Channel == derived.m_Channel)
+			{
+				return static_cast<u32>(first + i);
+			}
+		}
+
+		model.m_Images.emplace_back();
+		context.m_DerivedImages.push_back(derived);
+
+		return static_cast<u32>(model.m_Images.size() - 1);
+	}
+
 	// Imports two texture views that the shader reads through one slot. One image for both (the usual file) is used as it
 	// is; two different images get a packed image appended to ModelAsset::m_Images (filled once the images are decoded:
 	// FillDerivedImages), read through the primary texture's UV set, transform and sampler. `isPrimaryColor` marks the
@@ -267,15 +293,14 @@ namespace
 
 			if (primarySlot.m_Image != secondarySlot.m_Image)
 			{
-				render::ModelAsset& model = *context.m_Model;
-				packed.m_Slot.m_Image = static_cast<u32>(model.m_Images.size());
-				model.m_Images.emplace_back();
-				context.m_DerivedImages.push_back(
+				const DerivedImage derived =
 				{
 					.m_Source = primarySlot.m_Image,
 					.m_ChannelSource = secondarySlot.m_Image,
 					.m_Channel = channel,
-				});
+				};
+
+				packed.m_Slot.m_Image = PackedImageIndex(context, derived);
 			}
 		}
 
@@ -392,7 +417,9 @@ namespace
 
 		if (source.has_ior)
 		{
-			material.m_Ior = std::fmax(source.ior.ior, 1.0f);
+			// 0 is a mode of its own: everything is reflected (SPECULAR_GLOSSINESS_IOR).
+			const bool isSpecularGlossiness = source.ior.ior == render::SPECULAR_GLOSSINESS_IOR;
+			material.m_Ior = isSpecularGlossiness ? render::SPECULAR_GLOSSINESS_IOR : std::fmax(source.ior.ior, 1.0f);
 		}
 
 		if (source.has_specular)
@@ -864,9 +891,18 @@ namespace
 		}
 	}
 
+	// Adds the RGBA8 pixels of an image of `width` x `height` to `neededBytes`; false when the import's budget does not hold
+	// them. Every image is counted, so whether the total passes the budget does not depend on the order of the decodes.
+	bool TakeImageBytes(std::atomic<u64>& neededBytes, u64 maxBytes, u32 width, u32 height)
+	{
+		const u64 bytes = u64{ width } * height * RGBA_CHANNELS;
+
+		return neededBytes.fetch_add(bytes) + bytes <= maxBytes;
+	}
+
 	// Decodes the bytes of image `index` (embedded in a buffer view, a data URI or a file next to the model) into RGBA8. Safe to
 	// run for different images at the same time: it writes only its own ModelImage and returns its warning (empty = none).
-	std::string ImportImage(const ImportContext& context, cgltf_size index)
+	std::string ImportImage(const ImportContext& context, cgltf_size index, std::atomic<u64>& neededBytes)
 	{
 		const cgltf_image& source = context.m_GLTF->images[index];
 		render::ModelImage& image = context.m_Model->m_Images[index];
@@ -901,12 +937,18 @@ namespace
 		u32 height = 0;
 		const bool hasEncodedBytes = encoded != nullptr && encodedSize != 0;
 		bool isTooLarge = false;
+		bool isOverBudget = false;
 
 		if (hasEncodedBytes)
 		{
 			const bool isSizeRead = render::ReadImageSize(encoded, encodedSize, width, height);
 
 			isTooLarge = isSizeRead && u64{ width } * height > render::MAX_DECODED_IMAGE_PIXELS;
+
+			if (isSizeRead && !isTooLarge)
+			{
+				isOverBudget = !TakeImageBytes(neededBytes, context.m_MaxImageBytes, width, height);
+			}
 		}
 
 		if (isTooLarge)
@@ -914,7 +956,7 @@ namespace
 			refusal = " is " + std::to_string(width) + " x " + std::to_string(height) + " pixels, larger than the " +
 				std::to_string(render::MAX_DECODED_IMAGE_PIXELS) + " pixels an image may have, and was not decoded";
 		}
-		else if (hasEncodedBytes)
+		else if (hasEncodedBytes && !isOverBudget) // over it, the whole import is refused
 		{
 			render::DecodeLdrImage(encoded, encodedSize, image.m_Width, image.m_Height, image.m_Rgba, context.m_Allocator);
 		}
@@ -1922,49 +1964,59 @@ namespace
 		return isScaledDown;
 	}
 
-	// Fills the images appended after the file's `fileImageCount` (DerivedImage), in order, once the file's are decoded. A
-	// packed image takes the larger width and height of its two sources (scaled down when that is more than an image may
-	// have), each read at the nearest texel; when either could not be decoded it is a copy of m_Source.
-	void FillDerivedImages(ImportContext& context, u32 fileImageCount)
+	// Fills one derived image once the file's images are decoded. A packed image takes the larger width and height of its
+	// two sources (scaled down when that is more than an image may have), each read at the nearest texel; when either could
+	// not be decoded it is a copy of m_Source.
+	void FillDerivedImage(ImportContext& context, const DerivedImage& derived, render::ModelImage& target)
 	{
-		std::vector<render::ModelImage>& images = context.m_Model->m_Images;
+		const std::vector<render::ModelImage>& images = context.m_Model->m_Images;
+		const render::ModelImage& source = images[derived.m_Source];
+		bool isPacked = false;
 
-		for (size_t i = 0; i < context.m_DerivedImages.size(); ++i)
+		if (derived.m_ChannelSource != render::NO_MODEL_INDEX)
 		{
-			const DerivedImage& derived = context.m_DerivedImages[i];
-			const render::ModelImage& source = images[derived.m_Source];
-			render::ModelImage& target = images[fileImageCount + i];
-			bool isPacked = false;
+			const bool hasSourcePixels = !source.m_Rgba.empty();
+			const bool hasChannelPixels = !images[derived.m_ChannelSource].m_Rgba.empty();
 
-			if (derived.m_ChannelSource != render::NO_MODEL_INDEX)
-			{
-				const bool hasSourcePixels = !source.m_Rgba.empty();
-				const bool hasChannelPixels = !images[derived.m_ChannelSource].m_Rgba.empty();
-
-				isPacked = hasSourcePixels && hasChannelPixels;
-			}
-
-			if (!isPacked)
-			{
-				target.m_Width = source.m_Width;
-				target.m_Height = source.m_Height;
-				target.m_Rgba = source.m_Rgba;
-				continue;
-			}
-
-			const bool isScaledDown = FillPackedImage(source, images[derived.m_ChannelSource], derived.m_Channel, target);
-
-			if (isScaledDown)
-			{
-				Warn
-				(
-					context,
-					"two textures packed into one image were scaled down to " + std::to_string(target.m_Width) + " x " +
-						std::to_string(target.m_Height) + " pixels, at most " +
-						std::to_string(render::MAX_DECODED_IMAGE_PIXELS) + " pixels an image may have"
-				);
-			}
+			isPacked = hasSourcePixels && hasChannelPixels;
 		}
+
+		if (!isPacked)
+		{
+			target.m_Width = source.m_Width;
+			target.m_Height = source.m_Height;
+			target.m_Rgba = source.m_Rgba;
+
+			return;
+		}
+
+		const bool isScaledDown = FillPackedImage(source, images[derived.m_ChannelSource], derived.m_Channel, target);
+
+		if (isScaledDown)
+		{
+			Warn
+			(
+				context,
+				"two textures packed into one image were scaled down to " + std::to_string(target.m_Width) + " x " +
+					std::to_string(target.m_Height) + " pixels, at most " +
+					std::to_string(render::MAX_DECODED_IMAGE_PIXELS) +
+					" pixels an image may have"
+			);
+		}
+	}
+
+	// Fills the images appended after the file's `fileImageCount` (DerivedImage), in order. `takenBytes` is what the file's
+	// images need; false when those and the derived ones pass the import's budget.
+	bool FillDerivedImages(ImportContext& context, u32 fileImageCount, u64 takenBytes)
+	{
+		for (size_t i = 0; i < context.m_DerivedImages.size() && takenBytes <= context.m_MaxImageBytes; ++i)
+		{
+			render::ModelImage& target = context.m_Model->m_Images[fileImageCount + i];
+			FillDerivedImage(context, context.m_DerivedImages[i], target);
+			takenBytes += target.m_Rgba.size();
+		}
+
+		return takenBytes <= context.m_MaxImageBytes;
 	}
 
 	// Fills m_FirstPrimitiveOfMesh and sets `primitiveTotal`; false (with the error set) when the file has more primitives than a
@@ -1996,23 +2048,31 @@ namespace
 		return true;
 	}
 
-	// Decodes every image of the file, then appends the warnings in image order.
-	void DecodeImages(ImportContext& context, const cgltf_data& data)
+	// Decodes every image of the file, then appends the warnings in image order; false (with the error set) when the images
+	// need more memory than the import's budget.
+	bool DecodeImages(ImportContext& context, const cgltf_data& data)
 	{
 		// Image decoding is the expensive part of an import: one task per image on the caller's job system (inline without one).
 		// Each task writes only its own ModelImage and its own warning slot; the warnings are appended afterwards in image order.
 		std::vector<std::string> imageWarnings(data.images_count);
+		std::atomic<u64> neededBytes = 0;
 		const auto decodeRange = [&](u32 begin, u32 end, u32)
 		{
 			for (u32 i = begin; i < end; ++i)
 			{
-				imageWarnings[i] = ImportImage(context, i);
+				imageWarnings[i] = ImportImage(context, i, neededBytes);
 			}
 		};
 
 		jobs::ParallelFor(context.m_Jobs, "gltf image decode", static_cast<u32>(data.images_count), 1, decodeRange);
 
-		FillDerivedImages(context, static_cast<u32>(data.images_count));
+		if (!FillDerivedImages(context, static_cast<u32>(data.images_count), neededBytes.load()))
+		{
+			context.m_Report->m_Error = "the images of this file need more than " +
+				std::to_string(context.m_MaxImageBytes >> 20) + " MiB of memory, so it was not imported";
+
+			return false;
+		}
 
 		for (const std::string& warning : imageWarnings)
 		{
@@ -2021,6 +2081,8 @@ namespace
 				Warn(context, warning);
 			}
 		}
+
+		return true;
 	}
 
 	// Imports the tree of every node that has no parent.
@@ -2081,7 +2143,12 @@ namespace
 		ImportSamplers(context);
 		ImportMaterials(context);
 		GiveDataSlotsLinearImages(context);
-		DecodeImages(context, data);
+
+		if (!DecodeImages(context, data))
+		{
+			return false;
+		}
+
 		ImportScene(context, data);
 
 		if (!ConvertPendingPrimitives(context))
@@ -2290,6 +2357,7 @@ namespace render
 		context.m_Jobs = options.m_Jobs;
 		context.m_Options = &options;
 		context.m_Allocator = options.m_Allocator;
+		context.m_MaxImageBytes = options.m_MaxImageBytes;
 		// cgltf wants a file path to resolve relative buffer URIs; a placeholder name in the directory does the job.
 		const std::string fakePath = context.m_BaseDirectory + "model.gltf";
 		// External buffer files are read through a reader that refuses URIs leaving the model's folder, as images are.

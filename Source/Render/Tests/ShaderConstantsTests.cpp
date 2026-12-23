@@ -146,7 +146,7 @@ TEST_CASE("PBRThicknessScaleUsesAllThreeInstanceAxes")
 	const std::string pbrText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/PBR.hlsl");
 	REQUIRE(!pbrText.empty());
 
-	CHECK(pbrText.find("output.worldScale = pow(abs(worldDeterminant), 1.0 / 3.0);") != std::string::npos);
+	CHECK(pbrText.find("output.worldScale = pow(abs(worldDeterminant), 1.0 / 3.0) *") != std::string::npos);
 	CHECK(pbrText.find("length(float3(draw.worldRow0.x, draw.worldRow1.x, draw.worldRow2.x))") == std::string::npos);
 }
 
@@ -190,21 +190,28 @@ TEST_CASE("PBRPixelShaderEntriesPassTheirMaskedFlagAndOnlyTheMaskedBranchDiscard
 	const std::string pbrText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/PBR.hlsl");
 	REQUIRE(!pbrText.empty());
 
-	const std::string opaqueEntry = ShaderFunctionBody(pbrText, "float4 PSModel(VertexOutput input)");
-	const std::string maskedEntry = ShaderFunctionBody(pbrText, "float4 PSModelMasked(VertexOutput input)");
-	const std::string transmissionEntry = ShaderFunctionBody(pbrText, "float4 PSModelTransmission(VertexOutput input)");
+	const std::string opaqueEntry =
+		ShaderFunctionBody(pbrText, "float4 PSModel(VertexOutput input, bool isFrontFace : SV_IsFrontFace)");
+
+	const std::string maskedEntry =
+		ShaderFunctionBody(pbrText, "float4 PSModelMasked(VertexOutput input, bool isFrontFace : SV_IsFrontFace)");
+
+	const std::string transmissionEntry =
+		ShaderFunctionBody(pbrText, "float4 PSModelTransmission(VertexOutput input, bool isFrontFace : SV_IsFrontFace)");
+
 	REQUIRE(!opaqueEntry.empty());
 	REQUIRE(!maskedEntry.empty());
 	REQUIRE(!transmissionEntry.empty());
 
-	CHECK(opaqueEntry.find("return ShadeModel(input, false, false);") != std::string::npos);
-	CHECK(maskedEntry.find("return ShadeModel(input, false, true);") != std::string::npos);
-	CHECK(transmissionEntry.find("return ShadeModel(input, true, true);") != std::string::npos);
+	CHECK(opaqueEntry.find("return ShadeModel(input, isFrontFace, false, false);") != std::string::npos);
+	CHECK(maskedEntry.find("return ShadeModel(input, isFrontFace, false, true);") != std::string::npos);
+	CHECK(transmissionEntry.find("return ShadeModel(input, isFrontFace, true, true);") != std::string::npos);
 
 	// the masked entry is compiled as a pixel shader of its own
 	CHECK(pbrText.find("// shader: PSModelMasked ps") != std::string::npos);
 
-	const std::string shadeSignature = "float4 ShadeModel(VertexOutput input, bool isTransmissive, bool isMasked)";
+	const std::string shadeSignature =
+		"float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, bool isMasked)";
 	const std::string shadeBody = ShaderFunctionBody(pbrText, shadeSignature);
 	REQUIRE(!shadeBody.empty());
 

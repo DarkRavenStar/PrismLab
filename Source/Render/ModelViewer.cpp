@@ -508,10 +508,6 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
     mi.normal = normalize(v.worldNormal);
     mi.position = v.worldPosition;
     mi.view = normalize(g_Frame.cameraPosition.xyz - v.worldPosition);
-    if (dot(mi.normal, mi.view) < 0.0)
-    {
-        mi.normal = -mi.normal;
-    }
     const MaterialSurface s = EvaluateMaterial(mi);
     const float ior = max(s.specular_ior, 1.0);
     const float f0Dielectric = ((ior - 1.0) / (ior + 1.0)) * ((ior - 1.0) / (ior + 1.0));
@@ -776,7 +772,8 @@ namespace render
 		viewer.m_CompositePipeline = CreateGraphicsPipeline(device, postPipeline);
 	}
 
-	static void CreateViewerModelPipelines(render::ModelViewer& viewer, render::Device& device)
+	// The state of the opaque model draws; the other pipelines that draw the model start from it.
+	static render::GraphicsPipelineDesc DescribeModelPipeline(const render::ModelViewer& viewer, const render::Device& device)
 	{
 		render::GraphicsPipelineDesc modelPipeline;
 		modelPipeline.m_DebugName = "pbr model";
@@ -786,6 +783,13 @@ namespace render
 		modelPipeline.m_VertexShader = viewer.m_ModelVertexShader;
 		modelPipeline.m_FragmentShader = viewer.m_ModelFragment;
 		FillModelVertexLayout(modelPipeline);
+
+		return modelPipeline;
+	}
+
+	static void CreateViewerModelPipelines(render::ModelViewer& viewer, render::Device& device)
+	{
+		render::GraphicsPipelineDesc modelPipeline = DescribeModelPipeline(viewer, device);
 		// The shadow pass draws the same vertices into a depth-only target; both faces cast, so thin geometry does not leak light.
 		render::GraphicsPipelineDesc shadowPipeline = modelPipeline;
 		shadowPipeline.m_DebugName = "pbr shadow";
@@ -859,9 +863,10 @@ namespace render
 		modelPipeline.m_DebugName = "pbr model blend mirrored";
 		modelPipeline.m_IsFrontFaceClockwise = true;
 		viewer.m_BlendPipelineMirrored = CreateGraphicsPipeline(device, modelPipeline);
-		// Transmissive materials: no blending (the shader adds the scene behind itself), tested against the opaque depth, no depth
-		// writes: nearer surfaces come later in the back-to-front order and replace the farther ones.
+		// Transmissive materials: no blending (the shader adds the scene behind itself). They write depth: nearer objects come
+		// later in the back-to-front order, but inside one object the triangles come in the order of the file.
 		modelPipeline.m_IsBlendEnabled = false;
+		modelPipeline.m_IsDepthWriteEnabled = true;
 		modelPipeline.m_FragmentShader = viewer.m_TransmissionFragment;
 		modelPipeline.m_IsFrontFaceClockwise = false;
 		modelPipeline.m_IsBackFaceCullingEnabled = false;
@@ -889,6 +894,118 @@ namespace render
 		viewer.m_BackgroundPipeline = CreateGraphicsPipeline(device, background);
 		viewer.m_DefaultWhite = CreateSolidTexture(viewer, "ViewerWhite");
 		viewer.m_DefaultNormal = CreateSolidTexture(viewer, "ViewerFlatNormal");
+	}
+
+	// True when the model has glass and blended surfaces: only then the glass can show such a surface behind itself.
+	static bool HasGlassAndBlendedMaterials(const render::ModelViewer& viewer)
+	{
+		bool hasGlass = false;
+		bool hasBlended = false;
+
+		for (const render::ViewerMaterial& material : viewer.m_Materials)
+		{
+			hasGlass = hasGlass || material.m_IsTransmissive;
+			hasBlended = hasBlended || (!material.m_IsTransmissive && material.m_AlphaMode == AlphaMode::BLEND);
+		}
+
+		return hasGlass && hasBlended;
+	}
+
+	static bool HasBehindGlassResources(const render::ModelViewer& viewer)
+	{
+		const bool hasBehindGlassPipeline = !core::IsNullHandle(viewer.m_BehindGlassPipeline);
+		const bool hasGlassDepthPipeline = !core::IsNullHandle(viewer.m_GlassDepthPipeline);
+		const bool hasGlassDepthSampler = !core::IsNullHandle(viewer.m_GlassDepthSampler);
+
+		return hasBehindGlassPipeline && hasGlassDepthPipeline && hasGlassDepthSampler;
+	}
+
+	static void DestroyBehindGlassResources(render::ModelViewer& viewer, render::Device& device)
+	{
+		DestroyGraphicsPipeline(device, viewer.m_BehindGlassPipeline);
+		DestroyGraphicsPipeline(device, viewer.m_GlassDepthPipeline);
+		DestroySampler(device, viewer.m_GlassDepthSampler);
+		DestroyShader(device, viewer.m_BehindGlassFragment);
+		DestroyShader(device, viewer.m_GlassDepthFragment);
+		viewer.m_BehindGlassPipeline = {};
+		viewer.m_GlassDepthPipeline = {};
+		viewer.m_GlassDepthSampler = {};
+		viewer.m_BehindGlassFragment = {};
+		viewer.m_GlassDepthFragment = {};
+	}
+
+	// What the pass behind glass needs, made for the first model that has both kinds of material and kept from then on: the
+	// depth of the glass alone, then the blended surfaces. Without it (a failed creation) glass shows no blended surface.
+	static void EnsureBehindGlassResources(render::ModelViewer& viewer, core::Allocator allocator)
+	{
+		const bool hasResources = HasBehindGlassResources(viewer);
+		const bool isNeeded = HasGlassAndBlendedMaterials(viewer);
+
+		if (hasResources || !isNeeded)
+		{
+			return;
+		}
+
+		render::Device& device = *viewer.m_Device;
+		const char* const shaderDirectory = viewer.m_ShaderDirectory.c_str();
+		viewer.m_BehindGlassFragment = LoadShader
+		(
+			device,
+			allocator,
+			shaderDirectory,
+			"PSModelBehindGlass",
+			render::ShaderStage::FRAGMENT,
+			FRAGMENT_UNIFORM_COUNT_MODEL,
+			render::PBR_TRANSMISSION_SAMPLER_COUNT
+		);
+
+		viewer.m_GlassDepthFragment = LoadShader
+		(
+			device,
+			allocator,
+			shaderDirectory,
+			"PSGlassDepth",
+			render::ShaderStage::FRAGMENT,
+			FRAGMENT_UNIFORM_COUNT_MODEL,
+			1
+		);
+
+		const render::GraphicsPipelineDesc modelPipeline = DescribeModelPipeline(viewer, device);
+		render::GraphicsPipelineDesc glassDepth = modelPipeline;
+		glassDepth.m_DebugName = "pbr glass depth";
+		glassDepth.m_FragmentShader = viewer.m_GlassDepthFragment;
+		glassDepth.m_ColorFormat = render::TextureFormat::NONE;
+		glassDepth.m_IsBackFaceCullingEnabled = false;
+		viewer.m_GlassDepthPipeline = CreateGraphicsPipeline(device, glassDepth);
+
+		render::GraphicsPipelineDesc behindGlass = modelPipeline;
+		behindGlass.m_DebugName = "pbr model behind glass";
+		behindGlass.m_FragmentShader = viewer.m_BehindGlassFragment;
+		behindGlass.m_IsBackFaceCullingEnabled = false;
+		behindGlass.m_IsBlendEnabled = true;
+		behindGlass.m_IsDepthWriteEnabled = false;
+		viewer.m_BehindGlassPipeline = CreateGraphicsPipeline(device, behindGlass);
+
+		viewer.m_GlassDepthSampler = CreateSampler
+		(
+			device,
+			{
+				.m_DebugName = "ViewerGlassDepth",
+				.m_MinFilter = render::SamplerFilterMode::NEAREST,
+				.m_MagFilter = render::SamplerFilterMode::NEAREST,
+				.m_MipFilter = render::SamplerFilterMode::NEAREST,
+				.m_AddressU = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_AddressV = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_AddressW = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_UsesMips = false,
+			}
+		);
+
+		if (!HasBehindGlassResources(viewer))
+		{
+			CORE_LOG_ERROR("render: the pass behind glass could not be made, glass shows no blended surface");
+			DestroyBehindGlassResources(viewer, device);
+		}
 	}
 
 	static bool HasAllViewerResources(const render::ModelViewer& viewer)
@@ -1085,6 +1202,7 @@ namespace render
 			DestroyGraphicsPipeline(device, viewer.m_TransmissionPipelineMirrored);
 			DestroyGraphicsPipeline(device, viewer.m_SceneDownPipeline);
 			DestroyGraphicsPipeline(device, viewer.m_SceneAtlasPipeline);
+			DestroyBehindGlassResources(viewer, device);
 			DestroyShader(device, viewer.m_TransmissionFragment);
 			DestroyShader(device, viewer.m_SceneDownFragment);
 			DestroyShader(device, viewer.m_SceneAtlasFragment);
@@ -1621,12 +1739,10 @@ namespace render
 		core::Array<render::ViewerDraw> primitiveSlices(allocator);
 		core::Array<render::TextureHandle> imageTextures(allocator);
 
-		if (!core::SetCount(primitiveSlices, model.m_Primitives.size()))
-		{
-			return fail();
-		}
+		const bool hasSlices = core::SetCount(primitiveSlices, model.m_Primitives.size());
+		const bool hasTextures = core::SetCount(imageTextures, model.m_Images.size());
 
-		if (!core::SetCount(imageTextures, model.m_Images.size()))
+		if (!hasSlices || !hasTextures)
 		{
 			return fail();
 		}
@@ -1678,6 +1794,7 @@ namespace render
 		viewer.m_GrownBoundingSphere = viewer.m_BoundingSphere;
 		++viewer.m_ContentRevision;
 		DestroyModel(viewer, oldModel);
+		EnsureBehindGlassResources(viewer, allocator);
 
 		return true;
 	}
@@ -2164,12 +2281,15 @@ namespace render
 
 namespace
 {
-	// The camera passes of ViewerRender: the opaque scene, the transmission pass, and the blended surfaces.
+	// The camera passes of ViewerRender: the opaque scene, the transmission pass, the blended surfaces, the depth of the glass
+	// alone, and the blended surfaces that lie behind it, in the picture the glass refracts.
 	enum class DrawPass : u8
 	{
 		OPAQUE_PASS,
 		TRANSMISSION,
 		BLEND,
+		GLASS_DEPTH,
+		BLEND_BEHIND_GLASS,
 	};
 
 	// What the passes of one ViewerRender share: the viewer, the constants of the frame and the frame graph textures the
@@ -2210,7 +2330,10 @@ namespace
 		render::FrameGraphTexture m_HdrColor;
 		// created by the Viewer pass, loaded and tested (not written) by the Transparent pass
 		render::FrameGraphTexture m_ViewerDepth;
-		// The blurred chain of the opaque scene: level 1 is a 13-tap downsample of the scene, each next level one of the level
+		// What glass refracts: m_HdrColor, or a copy of it with the blended surfaces behind the glass drawn in.
+		render::FrameGraphTexture m_SceneBehindGlass;
+		render::FrameGraphTexture m_GlassDepth; // the nearest glass of every pixel, only for m_SceneBehindGlass
+		// The blurred chain of that scene: level 1 is a 13-tap downsample of the scene, each next level one of the level
 		// before (Post.hlsl PSSceneDown). Every level is a texture of its own: a render pass draws into one level of one texture.
 		render::FrameGraphTexture m_SceneLevels[render::SCENE_COLOR_MAX_LEVELS];
 		char m_SceneNames[render::SCENE_COLOR_MAX_LEVELS][24] = {};
@@ -2375,13 +2498,10 @@ namespace
 		}
 	}
 
-	// The alpha test of a masked shadow batch reads its material's base colour texture, alpha factor and cutoff.
-	void BindShadowMaskMaterial(ViewerFrame& frame, const render::ViewerDrawBatch& batch, ShadowPassState& state)
+	// What the alpha test of a depth-only pass reads: the material's base colour texture, alpha factor and cutoff.
+	void BindAlphaTestMaterial(ViewerFrame& frame, const render::ViewerMaterial& material)
 	{
 		const render::ModelViewer& viewer = frame.m_Viewer;
-		CORE_ASSERT(batch.m_Material < viewer.m_Materials.m_Count);
-		state.m_BoundMaterial = batch.m_Material;
-		const render::ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
 		PushFragmentConstants
 		(
 			frame.m_Device,
@@ -2415,7 +2535,9 @@ namespace
 
 			if (batch.m_IsMasked && batch.m_Material != state.m_BoundMaterial)
 			{
-				BindShadowMaskMaterial(frame, batch, state);
+				CORE_ASSERT(batch.m_Material < viewer.m_Materials.m_Count);
+				state.m_BoundMaterial = batch.m_Material;
+				BindAlphaTestMaterial(frame, viewer.m_Materials[batch.m_Material]);
 			}
 
 			render::DrawIndexed
@@ -2536,6 +2658,7 @@ namespace
 			frame.m_HasShadow
 		);
 
+		ListBlendBatchesBehindGlass(drawLists, core::AsSpan(viewer.m_Draws), frame.m_Eye);
 		frame.m_Cost.m_DrawListMs = GetMilliseconds(drawListStart, render::GetTimeInSeconds());
 	}
 
@@ -2610,11 +2733,13 @@ namespace
 		DrawPass m_DrawPass = DrawPass::OPAQUE_PASS;
 		bool m_IsBlendPass = false;
 		bool m_IsTransmissionPass = false;
+		bool m_IsBehindGlassPass = false;
 		// With a ready graph material every draw uses its pipelines (frame constants in fragment slot 1, its parameter block
 		// in slot 0, material textures in samplers 0..3); otherwise the model's own materials and pipelines.
 		bool m_IsGraphDraw = false;
 		u32 m_FrameSlot = FRAGMENT_UNIFORM_SLOT_FRAME;
-		render::TextureHandle m_SceneAtlas;
+		// at PBR_SCENE_COLOR_REGISTER: the scene atlas of the transmission pass, the glass depth of the pass behind glass
+		render::TextureHandle m_SceneTexture;
 		render::GraphicsPipelineHandle m_SingleSided;
 		render::GraphicsPipelineHandle m_Mirrored;
 		render::GraphicsPipelineHandle m_DoubleSided;
@@ -2656,6 +2781,7 @@ namespace
 		state.m_DrawPass = drawPass;
 		state.m_IsBlendPass = drawPass != DrawPass::OPAQUE_PASS;
 		state.m_IsTransmissionPass = drawPass == DrawPass::TRANSMISSION;
+		state.m_IsBehindGlassPass = drawPass == DrawPass::BLEND_BEHIND_GLASS;
 		state.m_IsGraphDraw = isGraphDraw;
 		state.m_SingleSided = PickPassPipeline
 		(
@@ -2686,6 +2812,15 @@ namespace
 			state.m_DoubleSided = viewer.m_BlendPipelineDoubleSided;
 		}
 
+		if (state.m_IsBehindGlassPass || drawPass == DrawPass::GLASS_DEPTH)
+		{
+			// A graph material replaces the glass too, so these passes never draw one.
+			CORE_ASSERT(!isGraphDraw);
+			state.m_SingleSided = state.m_IsBehindGlassPass ? viewer.m_BehindGlassPipeline : viewer.m_GlassDepthPipeline;
+			state.m_Mirrored = state.m_SingleSided;
+			state.m_DoubleSided = state.m_SingleSided;
+		}
+
 		const bool hasMaskedPipelines = drawPass == DrawPass::OPAQUE_PASS && !isGraphDraw;
 		state.m_MaskedSingleSided = hasMaskedPipelines ? viewer.m_MaskedPipeline : state.m_SingleSided;
 		state.m_MaskedMirrored = hasMaskedPipelines ? viewer.m_MaskedPipelineMirrored : state.m_Mirrored;
@@ -2713,14 +2848,14 @@ namespace
 	}
 
 	// The start of a camera pass: its buffers, its first pipeline and, for the blend pass, the camera.
-	void BeginCameraPass(ViewerFrame& frame, DrawPass drawPass, render::TextureHandle sceneAtlas, CameraPassState& state)
+	void BeginCameraPass(ViewerFrame& frame, DrawPass drawPass, render::TextureHandle sceneTexture, CameraPassState& state)
 	{
 		render::Device& device = frame.m_Device;
 		const render::ModelViewer& viewer = frame.m_Viewer;
 		BindIndexBuffer(device, viewer.m_Indices, viewer.m_IndexType);
 		BindModelVertexStreams(device, viewer);
 		ChoosePassPipelines(viewer, frame.m_UsesGraphMaterial, drawPass, state);
-		state.m_SceneAtlas = sceneAtlas;
+		state.m_SceneTexture = sceneTexture;
 
 		if (state.m_IsGraphDraw)
 		{
@@ -2798,8 +2933,8 @@ namespace
 		}
 	}
 
-	// A model material's constants, its textures with their own samplers, the environment, and in the transmission pass the
-	// opaque scene.
+	// A model material's constants, its textures with their own samplers, the environment, in the transmission pass the opaque
+	// scene and in the pass behind glass the depth of the glass.
 	void BindModelMaterial(ViewerFrame& frame, const CameraPassState& state, const render::ViewerMaterial& material)
 	{
 		render::Device& device = frame.m_Device;
@@ -2825,10 +2960,13 @@ namespace
 
 		FillEnvironmentBindings(viewer, bindings, samplers);
 
-		if (state.m_IsTransmissionPass)
+		const bool hasSceneTexture = state.m_IsTransmissionPass || state.m_IsBehindGlassPass;
+
+		if (hasSceneTexture)
 		{
-			bindings[render::PBR_SCENE_COLOR_REGISTER] = state.m_SceneAtlas;
-			samplers[render::PBR_SCENE_COLOR_REGISTER] = viewer.m_PostSampler;
+			bindings[render::PBR_SCENE_COLOR_REGISTER] = state.m_SceneTexture;
+			samplers[render::PBR_SCENE_COLOR_REGISTER] =
+				state.m_IsBehindGlassPass ? viewer.m_GlassDepthSampler : viewer.m_PostSampler;
 		}
 
 		BindFragmentTextures
@@ -2837,8 +2975,7 @@ namespace
 			0,
 			bindings,
 			samplers,
-			state.m_IsTransmissionPass ? render::PBR_TRANSMISSION_SAMPLER_COUNT
-				: render::PBR_MODEL_SAMPLER_COUNT
+			hasSceneTexture ? render::PBR_TRANSMISSION_SAMPLER_COUNT : render::PBR_MODEL_SAMPLER_COUNT
 		);
 	}
 
@@ -2851,14 +2988,14 @@ namespace
 		ViewerFrame& frame,
 		const std::vector<render::ViewerDrawBatch>& batches,
 		DrawPass drawPass,
-		render::TextureHandle sceneAtlas = {}
+		render::TextureHandle sceneTexture = {}
 	)
 	{
 		render::Device& device = frame.m_Device;
 		const render::ModelViewer& viewer = frame.m_Viewer;
 		// the camera is pushed again: the pass stands alone
 		CameraPassState state;
-		BeginCameraPass(frame, drawPass, sceneAtlas, state);
+		BeginCameraPass(frame, drawPass, sceneTexture, state);
 		render::GraphicsPipelineHandle boundPipeline = state.m_SingleSided;
 		bool pipelineChanged = true;
 		u32 boundMaterial = NO_BOUND_MATERIAL;
@@ -2885,7 +3022,15 @@ namespace
 			if (!state.m_IsGraphDraw && batch.m_Material != boundMaterial)
 			{
 				boundMaterial = batch.m_Material;
-				BindModelMaterial(frame, state, material);
+
+				if (drawPass == DrawPass::GLASS_DEPTH)
+				{
+					BindAlphaTestMaterial(frame, material);
+				}
+				else
+				{
+					BindModelMaterial(frame, state, material);
+				}
 			}
 
 			render::DrawIndexed
@@ -3047,7 +3192,7 @@ namespace
 	{
 		CORE_ASSERT(level >= 1 && level < render::SCENE_COLOR_MAX_LEVELS);
 		const render::ModelViewer& viewer = frame.m_Viewer;
-		SampleTexture(builder, level == 1 ? frame.m_HdrColor : frame.m_SceneLevels[level - 1]);
+		SampleTexture(builder, level == 1 ? frame.m_SceneBehindGlass : frame.m_SceneLevels[level - 1]);
 		std::snprintf(frame.m_SceneNames[level], sizeof frame.m_SceneNames[level], "ViewerSceneLevel%u", level);
 
 		frame.m_SceneLevels[level] = CreateTransientTexture
@@ -3069,7 +3214,8 @@ namespace
 	{
 		const render::ModelViewer& viewer = frame.m_Viewer;
 		render::TextureHandle textures[SCENE_ATLAS_SAMPLER_COUNT] = {};
-		textures[0] = render::ResolveGraphTexture(context, level == 1 ? frame.m_HdrColor : frame.m_SceneLevels[level - 1]);
+		textures[0] =
+			render::ResolveGraphTexture(context, level == 1 ? frame.m_SceneBehindGlass : frame.m_SceneLevels[level - 1]);
 
 		RecordSceneCopy
 		(
@@ -3087,7 +3233,7 @@ namespace
 	void DeclareSceneAtlas(ViewerFrame& frame, render::FrameGraphPassBuilder& builder)
 	{
 		const render::ModelViewer& viewer = frame.m_Viewer;
-		SampleTexture(builder, frame.m_HdrColor);
+		SampleTexture(builder, frame.m_SceneBehindGlass);
 
 		for (u32 level = 1; level < frame.m_SceneLevelCount; ++level)
 		{
@@ -3113,7 +3259,7 @@ namespace
 	{
 		const render::ModelViewer& viewer = frame.m_Viewer;
 		// A slot of a level this picture has no use for reads the scene again: every slot must hold a texture.
-		const render::TextureHandle scene = render::ResolveGraphTexture(context, frame.m_HdrColor);
+		const render::TextureHandle scene = render::ResolveGraphTexture(context, frame.m_SceneBehindGlass);
 		render::TextureHandle textures[SCENE_ATLAS_SAMPLER_COUNT];
 
 		for (u32 slot = 0; slot < SCENE_ATLAS_SAMPLER_COUNT; ++slot)
@@ -3143,11 +3289,141 @@ namespace
 		);
 	}
 
-	// The passes that blur the opaque scene and pack it into the atlas, then the transmission pass: same colour and depth
-	// attachments, loaded; the surfaces refract the atlas of the opaque scene.
+	// Records the copy of the opaque scene: the atlas pass with no level but the scene itself.
+	void RecordSceneBehindGlass(ViewerFrame& frame, const render::FrameGraphPassContext& context)
+	{
+		const render::ModelViewer& viewer = frame.m_Viewer;
+		render::TextureHandle textures[SCENE_ATLAS_SAMPLER_COUNT];
+
+		for (render::TextureHandle& texture : textures)
+		{
+			texture = render::ResolveGraphTexture(context, frame.m_HdrColor);
+		}
+
+		ViewerPostConstants constants = {};
+		constants.m_Threshold[0] = static_cast<f32>(viewer.m_Width);
+		constants.m_Threshold[1] = static_cast<f32>(viewer.m_Height);
+		constants.m_Threshold[2] = 1.0f;
+		RecordSceneCopy
+		(
+			frame,
+			viewer.m_SceneAtlasPipeline,
+			constants,
+			viewer.m_Width,
+			viewer.m_Height,
+			textures,
+			SCENE_ATLAS_SAMPLER_COUNT
+		);
+	}
+
+	// The pass that fills frame.m_GlassDepth.
+	void AddGlassDepthPass(ViewerFrame& frame)
+	{
+		AddPass
+		(
+			frame.m_Graph,
+			"GlassDepth",
+			[&frame](render::FrameGraphPassBuilder& builder)
+			{
+				frame.m_GlassDepth = CreateTransientTexture
+				(
+					builder,
+					{
+						.m_DebugName = "ViewerGlassDepth",
+						.m_Width = frame.m_Viewer.m_Width,
+						.m_Height = frame.m_Viewer.m_Height,
+						.m_Format = render::ChooseSceneDepthFormat(frame.m_Device.m_Capabilities),
+					}
+				);
+
+				render::FrameGraphAttachmentDesc cleared = { .m_HasClear = true };
+				cleared.m_ClearValue.m_Value[0] = 1.0f;
+				render::WriteDepthAttachment(builder, frame.m_GlassDepth, cleared);
+			},
+			[&frame](const render::FrameGraphPassContext&)
+			{
+				// what remains is the nearest glass of every pixel
+				RecordCameraPass(frame, frame.m_DrawLists.m_TransmissionBatches, DrawPass::GLASS_DEPTH);
+			}
+		);
+	}
+
+	// Glass hides a blended surface behind it from the transparent pass, so what it refracts must hold that surface: a copy of the
+	// opaque scene, then the blended surfaces, tested against the opaque depth and, per pixel, kept only behind the nearest
+	// glass (the depth of a pass of its own). A surface in front of the glass is drawn over it later, so it must not be here.
+	void AddSceneBehindGlassPasses(ViewerFrame& frame)
+	{
+		AddGlassDepthPass(frame);
+		AddPass
+		(
+			frame.m_Graph,
+			"SceneBehindGlass",
+			[&frame](render::FrameGraphPassBuilder& builder)
+			{
+				const render::ModelViewer& viewer = frame.m_Viewer;
+				SampleTexture(builder, frame.m_HdrColor);
+				frame.m_SceneBehindGlass = CreateTransientTexture
+				(
+					builder,
+					{
+						.m_DebugName = "ViewerSceneBehindGlass",
+						.m_Width = viewer.m_Width,
+						.m_Height = viewer.m_Height,
+						.m_Format = viewer.m_HdrFormat,
+					}
+				);
+
+				WriteColorAttachment(builder, frame.m_SceneBehindGlass, {});
+			},
+			[&frame](const render::FrameGraphPassContext& context)
+			{
+				RecordSceneBehindGlass(frame, context);
+			}
+		);
+
+		AddPass
+		(
+			frame.m_Graph,
+			"BlendedBehindGlass",
+			[&frame](render::FrameGraphPassBuilder& builder)
+			{
+				if (frame.m_HasShadow)
+				{
+					SampleTexture(builder, frame.m_ShadowTexture);
+				}
+
+				SampleTexture(builder, frame.m_GlassDepth);
+				const render::FrameGraphAttachmentDesc kept = { .m_KeepsContents = true };
+				WriteColorAttachment(builder, frame.m_SceneBehindGlass, kept);
+				render::WriteDepthAttachment(builder, frame.m_ViewerDepth, kept);
+			},
+			[&frame](const render::FrameGraphPassContext& context)
+			{
+				RecordCameraPass
+				(
+					frame,
+					frame.m_DrawLists.m_BlendBatchesBehindGlass,
+					DrawPass::BLEND_BEHIND_GLASS,
+					render::ResolveGraphTexture(context, frame.m_GlassDepth)
+				);
+			}
+		);
+	}
+
+	// The passes that blur the scene behind the glass and pack it into the atlas, then the transmission pass: same colour and
+	// depth attachments, loaded; the surfaces refract the atlas.
 	void AddTransmissionPasses(ViewerFrame& frame)
 	{
 		CORE_ASSERT(frame.m_SceneLevelCount <= render::SCENE_COLOR_MAX_LEVELS);
+		frame.m_SceneBehindGlass = frame.m_HdrColor;
+
+		const bool hasBlendedBehindGlass = !frame.m_DrawLists.m_BlendBatchesBehindGlass.empty();
+		const bool canDrawBehindGlass = render::HasBehindGlassResources(frame.m_Viewer);
+
+		if (hasBlendedBehindGlass && canDrawBehindGlass)
+		{
+			AddSceneBehindGlassPasses(frame);
+		}
 
 		for (u32 level = 1; level < frame.m_SceneLevelCount; ++level)
 		{
@@ -3180,7 +3456,7 @@ namespace
 			}
 		);
 
-		// The transmission pass: same colour and depth attachments, loaded; the surfaces refract the atlas of the opaque scene.
+		// The transmission pass: same colour and depth attachments, loaded; the surfaces refract the atlas.
 		AddPass
 		(
 			frame.m_Graph,
@@ -3209,8 +3485,9 @@ namespace
 		);
 	}
 
-	// The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque pass wrote
-	// (the blend pipelines have depth writes off). The compiler merges it into the Viewer render pass.
+	// The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque and transmission
+	// passes wrote (the blend pipelines have depth writes off), so a blended surface behind glass is not drawn again: the glass
+	// shows it already (AddSceneBehindGlassPasses). The compiler merges it into the Viewer render pass.
 	void AddTransparentPass(ViewerFrame& frame)
 	{
 		AddPass

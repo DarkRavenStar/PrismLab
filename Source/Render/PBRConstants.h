@@ -75,6 +75,8 @@ namespace render
 	inline constexpr u32 PBR_FEATURE_TRANSMISSION_MAP = 256;
 	// the transmission slot's green is the thickness (otherwise the factor alone)
 	inline constexpr u32 PBR_FEATURE_THICKNESS_MAP = 512;
+	// drawn without culling: the back of a triangle can be seen, and is lit by the opposite normal
+	inline constexpr u32 PBR_FEATURE_DOUBLE_SIDED = 1024;
 
 	struct PBRMaterialConstants
 	{

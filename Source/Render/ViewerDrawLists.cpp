@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <limits>
 
 #include "Core/RadixSort.h"
 #include "Profile/Profile.h"
@@ -638,6 +639,7 @@ namespace render
 		lists.m_ShadowBatches.reserve(draws.size());
 		lists.m_OpaqueBatches.reserve(draws.size());
 		lists.m_BlendBatches.reserve(draws.size());
+		lists.m_BlendBatchesBehindGlass.reserve(draws.size());
 		lists.m_TransmissionBatches.reserve(draws.size());
 		lists.m_InstanceIndices.reserve(draws.size() * 2);
 		lists.m_BatchScratch.reserve(draws.size());
@@ -710,6 +712,42 @@ namespace render
 			);
 
 			BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_BlendDraws, lists.m_BlendBatches);
+		}
+	}
+
+	void ListBlendBatchesBehindGlass(render::ViewerDrawLists& lists, std::span<const render::ViewerDraw> draws, core::Vec3 eye)
+	{
+		lists.m_BlendBatchesBehindGlass.clear();
+
+		if (lists.m_TransmissionDraws.empty())
+		{
+			return;
+		}
+
+		f32 nearestGlass = std::numeric_limits<f32>::max(); // distance to the near side of the nearest glass draw
+
+		for (const u32 drawIndex : lists.m_TransmissionDraws)
+		{
+			const render::ViewerDraw& draw = draws[drawIndex];
+			const f32 distance = core::Length(draw.m_WorldCenter - eye);
+			nearestGlass = std::min(nearestGlass, distance - draw.m_LocalRadius * draw.m_WorldScale);
+		}
+
+		for (const render::ViewerDrawBatch& batch : lists.m_BlendBatches)
+		{
+			f32 farthest = 0.0f; // distance to the far side of the farthest instance
+
+			for (u32 i = 0; i < batch.m_InstanceCount; ++i)
+			{
+				const render::ViewerDraw& draw = draws[lists.m_InstanceIndices[batch.m_FirstInstance + i]];
+				const f32 distance = core::Length(draw.m_WorldCenter - eye);
+				farthest = std::max(farthest, distance + draw.m_LocalRadius * draw.m_WorldScale);
+			}
+
+			if (farthest > nearestGlass)
+			{
+				lists.m_BlendBatchesBehindGlass.push_back(batch);
+			}
 		}
 	}
 } // namespace render

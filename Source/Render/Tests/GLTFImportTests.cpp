@@ -343,6 +343,113 @@ TEST_CASE("DecodedImageBuffersReleaseScratchAtEveryFailedAllocation")
 	}
 }
 
+TEST_CASE("APNGChunkLongerThanTheFileIsRefusedWithoutAskingForThatMemory")
+{
+	constexpr size_t DATA_CHUNK_LENGTH_OFFSET = 33; // the signature, then IHDR's 25 bytes
+	constexpr u64 MODEST_BYTES = u64{ 1 } << 20;
+	std::vector<u8> file(PNG_2X2, PNG_2X2 + sizeof PNG_2X2);
+	file[DATA_CHUNK_LENGTH_OFFSET] = 0x04; // the data chunk says 64 MiB and the file has a few bytes
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	render::ImageDecodeBuffers pixels;
+	u32 width = 0;
+	u32 height = 0;
+
+	CHECK_FALSE(render::DecodeLdrImage(file.data(), file.size(), width, height, pixels, allocator));
+	CHECK(core::GetAllocationStats(tracker).m_PeakBytes < MODEST_BYTES);
+
+	// bytes after the last chunk are not a chunk: such a file still decodes
+	std::vector<u8> padded(PNG_2X2, PNG_2X2 + sizeof PNG_2X2);
+	padded.insert(padded.end(), 16, u8{ 0xff });
+	CHECK(render::DecodeLdrImage(padded.data(), padded.size(), width, height, pixels, allocator));
+	render::DestroyImageDecodeBuffers(allocator, pixels);
+}
+
+// A 4 x 4 RGBA PNG whose data inflates to `matches` * 258 + 1 zero bytes: one literal, then back references of the longest
+// length (one deflate block with the fixed codes, written least significant bit first). The stream ends with its
+// Adler-32, which stb_image needs to be there; the chunk checksums are not read.
+static std::vector<u8> MakeInflatingPNG(u32 matches)
+{
+	std::vector<u8> stream = { 0x78, 0x01 };
+	u32 bits = 0;
+	u32 bitCount = 0;
+	const auto put = [&](u32 value, u32 length)
+	{
+		bits |= value << bitCount;
+		bitCount += length;
+
+		while (bitCount >= 8)
+		{
+			stream.push_back(static_cast<u8>(bits));
+			bits >>= 8;
+			bitCount -= 8;
+		}
+	};
+
+	put(1, 1); // the last block
+	put(1, 2); // fixed codes
+	put(0x0c, 8); // literal 0
+
+	for (u32 i = 0; i < matches; ++i)
+	{
+		put(0xa3, 8); // length 258
+		put(0, 5); // distance 1
+	}
+
+	put(0, 7); // end of block
+	put(0, 7); // flush the last byte
+
+	// the Adler-32 of that many zeros, most significant byte first
+	const u32 adler = (((matches * 258 + 1) % 65521) << 16) | 1;
+
+	for (u32 shift = 32; shift > 0; shift -= 8)
+	{
+		stream.push_back(static_cast<u8>(adler >> (shift - 8)));
+	}
+
+	std::vector<u8> file = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
+	const auto addChunk = [&](const char* type, const std::vector<u8>& body)
+	{
+		const u32 length = static_cast<u32>(body.size());
+
+		for (u32 shift = 32; shift > 0; shift -= 8)
+		{
+			file.push_back(static_cast<u8>(length >> (shift - 8)));
+		}
+
+		file.insert(file.end(), type, type + 4);
+		file.insert(file.end(), body.begin(), body.end());
+		file.insert(file.end(), 4, u8{ 0 });
+	};
+
+	addChunk("IHDR", { 0, 0, 0, 4, 0, 0, 0, 4, 8, 6, 0, 0, 0 });
+	addChunk("IDAT", stream);
+	addChunk("IEND", {});
+
+	return file;
+}
+
+TEST_CASE("APNGThatInflatesFarBeyondItsPictureIsRefused")
+{
+	constexpr u32 MATCH_COUNT = 1u << 17; // 32 MiB of zeros from some 200 KiB
+	constexpr u64 MODEST_BYTES = u64{ 12 } << 20;
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+	render::ImageDecodeBuffers pixels;
+	u32 width = 0;
+	u32 height = 0;
+	const std::vector<u8> inflating = MakeInflatingPNG(MATCH_COUNT);
+
+	CHECK_FALSE(render::DecodeLdrImage(inflating.data(), inflating.size(), width, height, pixels, allocator));
+	CHECK(core::GetAllocationStats(tracker).m_PeakBytes < MODEST_BYTES);
+
+	// some bytes beyond the picture are still read, as before (some writers leave them)
+	const std::vector<u8> padded = MakeInflatingPNG(1);
+	CHECK(render::DecodeLdrImage(padded.data(), padded.size(), width, height, pixels, allocator));
+	CHECK((width == 4 && height == 4));
+	render::DestroyImageDecodeBuffers(allocator, pixels);
+}
+
 TEST_CASE("PrimitiveImportScratchUsesThePassedAllocatorOnFailureAndReload")
 {
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
@@ -1043,6 +1150,63 @@ TEST_CASE("ImageLargerThanTheDecodeLimitIsRefusedBeforeDecoding")
 	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	CHECK(model.m_Images[0].m_Rgba.empty());
 	CHECK(HasWarningContaining(report, "larger than"));
+}
+
+// a 1 x 1 RGBA picture: 4 bytes of pixels
+constexpr const char* ONE_PIXEL_IMAGE =
+	R"({ "uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mM4)"
+	R"(kWLkAAAE9QGfW5DkLAAAAABJRU5ErkJggg==" })";
+
+// a sheen colour and roughness that name the textures 0 and 1, so the importer packs them
+constexpr const char* SHEEN_OF_BOTH_TEXTURES =
+	R"("extensions": { "KHR_materials_sheen": )"
+	R"({ "sheenColorTexture": { "index": 0 }, "sheenRoughnessTexture": { "index": 1 } } })";
+
+TEST_CASE("MaterialsSharingAPairOfTexturesShareOnePackedImage")
+{
+	const std::string image = ONE_PIXEL_IMAGE;
+	const std::string images = image + ", " + image;
+	std::string text = TriangleWithImage(images.c_str());
+
+	ReplaceOnce(text, "\"textures\": [ { \"source\": 0 } ]", "\"textures\": [ { \"source\": 0 }, { \"source\": 1 } ]");
+	ReplaceOnce(text, "\"emissiveTexture\": { \"index\": 0 }", SHEEN_OF_BOTH_TEXTURES);
+	ReplaceOnce(text, "\"materials\": [ {", (std::string("\"materials\": [ { ") + SHEEN_OF_BOTH_TEXTURES + " }, {").c_str());
+	ReplaceOnce(text, "\"scene\": 0,", "\"scene\": 0, \"extensionsUsed\": [ \"KHR_materials_sheen\" ],");
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	REQUIRE((model.m_Materials.size() == 2 && model.m_Images.size() == 3));
+	CHECK(model.m_Materials[0].m_SheenTexture.m_Image == 2);
+	CHECK(model.m_Materials[1].m_SheenTexture.m_Image == 2);
+	CHECK(model.m_Images[2].m_Rgba.size() == 4);
+}
+
+TEST_CASE("AFileWhoseImagesNeedMoreMemoryThanTheBudgetIsRefused")
+{
+	const std::string image = ONE_PIXEL_IMAGE;
+	const std::string three = image + ", " + image + ", " + image; // three 1 x 1 pictures: 12 bytes
+	std::string packed = TriangleWithImage((image + ", " + image).c_str()); // two, and the image packed from them: 12 bytes
+
+	ReplaceOnce(packed, "\"textures\": [ { \"source\": 0 } ]", "\"textures\": [ { \"source\": 0 }, { \"source\": 1 } ]");
+	ReplaceOnce(packed, "\"emissiveTexture\": { \"index\": 0 }", SHEEN_OF_BOTH_TEXTURES);
+	ReplaceOnce(packed, "\"scene\": 0,", "\"scene\": 0, \"extensionsUsed\": [ \"KHR_materials_sheen\" ],");
+
+	for (const std::string& text : { TriangleWithImage(three.c_str()), packed })
+	{
+		render::GLTFImportOptions options{ .m_MaxImageBytes = 11 };
+		const u8* bytes = reinterpret_cast<const u8*>(text.c_str());
+		render::ModelAsset refused;
+		render::GLTFReport report;
+
+		CHECK_FALSE(r::ImportGLTFMemory(bytes, text.size(), "", refused, report, options));
+		CHECK(report.m_Error.find("memory") != std::string::npos);
+
+		options.m_MaxImageBytes = 12;
+		render::ModelAsset model;
+		CHECK(r::ImportGLTFMemory(bytes, text.size(), "", model, report, options));
+		CHECK(model.m_Images.size() == 3);
+	}
 }
 
 TEST_CASE("PackedImageOfAWideAndATallTextureStaysWithinTheDecodeLimit")

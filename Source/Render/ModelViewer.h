@@ -185,6 +185,14 @@ namespace render
 		GraphicsPipelineHandle m_TransmissionPipeline;
 		GraphicsPipelineHandle m_TransmissionPipelineDoubleSided;
 		GraphicsPipelineHandle m_TransmissionPipelineMirrored;
+		// The blended surfaces behind the glass, in the picture the glass refracts (Shaders/PBR.hlsl PSModelBehindGlass): the depth
+		// of the nearest glass, then the surfaces farther than it. The shader culls, so one pipeline serves every variant.
+		// Null until a model with glass and blended surfaces is loaded.
+		ShaderHandle m_BehindGlassFragment;
+		ShaderHandle m_GlassDepthFragment;
+		GraphicsPipelineHandle m_BehindGlassPipeline;
+		GraphicsPipelineHandle m_GlassDepthPipeline;
+		SamplerHandle m_GlassDepthSampler; // the slot needs one; the shader loads texels
 		ShaderHandle m_SceneDownFragment; // one level of the blurred chain of the opaque scene
 		ShaderHandle m_SceneAtlasFragment; // packs the chain into the atlas
 		GraphicsPipelineHandle m_SceneDownPipeline;

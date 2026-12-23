@@ -130,7 +130,7 @@ namespace render
 	);
 
 	// ------------------------------------------------------------------------------------------------ light math
-	// KHR_lights_punctual range window: 1 / d^2 times clamp(1 - (d / range)^4, 0, 1)^2. range <= 0 means unlimited.
+	// KHR_lights_punctual range window: 1 / d^2 times clamp(1 - (d / range)^4, 0, 1). range <= 0 means unlimited.
 	f32 PunctualAttenuation(f32 distance, f32 range);
 
 	// KHR_lights_punctual spot cone: 0 outside the outer cone, 1 inside the inner cone, between them the squared linear ramp of the

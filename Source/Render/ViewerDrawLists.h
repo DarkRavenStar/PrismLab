@@ -130,6 +130,8 @@ namespace render
 		std::vector<ViewerDrawBatch> m_ShadowBatches;
 		std::vector<ViewerDrawBatch> m_OpaqueBatches;
 		std::vector<ViewerDrawBatch> m_BlendBatches;
+		// those of m_BlendBatches that glass may show behind itself (ListBlendBatchesBehindGlass)
+		std::vector<ViewerDrawBatch> m_BlendBatchesBehindGlass;
 		std::vector<ViewerDrawBatch> m_TransmissionBatches;
 		std::vector<u32> m_InstanceIndices;
 		// working storage of the grouping; its contents mean nothing between frames
@@ -179,6 +181,11 @@ namespace render
 		bool usesGraphMaterial,
 		bool includesShadow
 	);
+
+	// Fills m_BlendBatchesBehindGlass: every blended batch with an instance that is not wholly in front of all glass, in the
+	// order of m_BlendBatches. By bounding spheres, so it may list a surface in front of the glass; the pass that draws them
+	// decides per pixel. Empty without a transmissive draw. Call after BuildViewerDrawBatchesSystem.
+	void ListBlendBatchesBehindGlass(ViewerDrawLists& lists, std::span<const ViewerDraw> draws, core::Vec3 eye);
 
 	// Encloses visible draw spheres while preserving the original sphere exactly when it already contains them.
 	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const ViewerDraw> draws);

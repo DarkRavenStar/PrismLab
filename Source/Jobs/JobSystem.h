@@ -53,6 +53,14 @@ namespace jobs
 	// that every thread takes from; nothing runs on the submitter before the whole batch is queued.
 	inline constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
 
+	// Every job thread reserves this much: shader compiles are the deepest work on them. Peak stack of one compile,
+	// measured as Bench/JobsFrameBench.cpp measures a frame (a thread's own stack), on Windows, Debug and Release alike:
+	// DXC to DXIL 1.09 MiB for a chain of 10,000 nodes (0.13 MiB for 1,000), DXC to SPIR-V 0.12 MiB, glslang 0.06 MiB
+	// (0.16 MiB under AddressSanitizer on Linux, where there is no DXC), lowering and emitting 0.01 MiB.
+	// Only address space is reserved, and it holds the redzones of the sanitizer builds too.
+	// material::MAX_SHADER_INSTRUCTIONS keeps a compile under half of it.
+	inline constexpr u32 JOB_THREAD_STACK_BYTES = 8u * 1024u * 1024u;
+
 	// Number of unfinished jobs in a group. The caller owns it (stack, member, pool): no shared_ptr, no allocation.
 	// It must outlive every job submitted with it, which Wait() guarantees. When several threads or jobs wait on one
 	// counter, it must outlive every one of those Wait calls. It reads zero exactly when all are done.

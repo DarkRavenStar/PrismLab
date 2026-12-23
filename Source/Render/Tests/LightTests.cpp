@@ -38,8 +38,9 @@ TEST_CASE("PunctualAttenuationRangeWindowReachesZeroAtTheRange")
 	CHECK(render::PunctualAttenuation(range * 2.0f, range) == 0.0f);
 	// Near the light the window is almost 1, so the result is almost the pure inverse square.
 	CHECK(Near(render::PunctualAttenuation(0.5f, range), 4.0f, 0.01f));
-	// At half the range the window is (1 - 1/16)^2 = 0.87890625.
-	CHECK(Near(render::PunctualAttenuation(2.5f, range), 0.87890625f / 6.25f));
+	// KHR_lights_punctual: max(min(1 - (distance / range)^4, 1), 0) / distance^2. At half the range the window is 1 - 1/16.
+	CHECK(Near(render::PunctualAttenuation(2.5f, range), 0.9375f / 6.25f));
+	CHECK(Near(render::PunctualAttenuation(4.0f, range), 0.5904f / 16.0f));
 	// Monotonic: farther is never brighter.
 	f32 previous = render::PunctualAttenuation(0.5f, range);
 

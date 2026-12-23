@@ -320,11 +320,46 @@ TEST_CASE("TextureRoles_FollowMaterialUse")
 	model.m_Materials = { first, second };
 	const std::vector<rg::TextureRole> roles = rg::ClassifyModelImages(model);
 	REQUIRE(roles.size() == 5);
-	CHECK(roles[0] == rg::TextureRole::COLOR);
+	CHECK(roles[0] == rg::TextureRole::OPAQUE_COLOR); // both materials ignore its alpha
 	CHECK(roles[1] == rg::TextureRole::DATA); // shared between two kinds of slot
 	CHECK(roles[2] == rg::TextureRole::NORMAL);
 	CHECK(roles[3] == rg::TextureRole::SINGLE_CHANNEL);
 	CHECK(roles[4] == rg::TextureRole::NORMAL);
+}
+
+// Alpha weights the colour of a mip level only where it says how much of a texel is there: in the base colour of a masked or
+// blended material. An opaque material ignores it, and in a sheen texture it is the roughness.
+TEST_CASE("TextureMips_AlphaWeightsColourOnlyWhereItIsCoverage")
+{
+	rg::ModelImage image;
+	image.m_Width = 2;
+	image.m_Height = 2;
+	image.m_IsSrgb = true;
+	image.m_Rgba = { 255, 0, 0, 255, 0, 255, 0, 51, 0, 255, 0, 51, 0, 255, 0, 51 };
+	const auto redOfNextLevel = [&](const rg::ModelMaterial& material)
+	{
+		rg::ModelAsset model;
+		model.m_Images = { image };
+		model.m_Materials = { material };
+		const rg::ImageMipChain chain = rg::BuildImageMipChain(image, rg::ClassifyModelImages(model)[0]);
+
+		return static_cast<int>(chain.m_Levels[1][0]);
+	};
+
+	const int quarterOfTheLight = 137; // sRGB value of 0.25
+	const int coverageShare = 206; // sRGB value of 255 / (255 + 3 * 51)
+	rg::ModelMaterial material;
+	material.m_BaseColorTexture.m_Image = 0;
+	material.m_AlphaMode = rg::AlphaMode::OPAQUE_SURFACE;
+	CHECK(std::abs(redOfNextLevel(material) - quarterOfTheLight) <= 1);
+	material.m_AlphaMode = rg::AlphaMode::MASK;
+	CHECK(std::abs(redOfNextLevel(material) - coverageShare) <= 1);
+	material.m_AlphaMode = rg::AlphaMode::BLEND;
+	CHECK(std::abs(redOfNextLevel(material) - coverageShare) <= 1);
+	rg::ModelMaterial sheen;
+	sheen.m_AlphaMode = rg::AlphaMode::MASK;
+	sheen.m_SheenTexture.m_Image = 0;
+	CHECK(std::abs(redOfNextLevel(sheen) - quarterOfTheLight) <= 1);
 }
 
 TEST_CASE("TextureMips_OnlyAnImageThatStaysRgba8GetsAnRgba8Chain")

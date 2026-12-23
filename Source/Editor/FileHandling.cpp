@@ -31,6 +31,9 @@ namespace
 #endif
 	// in the autosave name of a document without a file
 	constexpr std::string_view UNNAMED_DOCUMENT = "untitled";
+	// of the document's name in the autosave name: with the run, the numbers and the suffixes, well under the 255 bytes a
+	// file name may have
+	constexpr std::size_t MAX_AUTOSAVE_STEM_BYTES = 100;
 
 	// The path that the UTF-8 text names.
 	std::filesystem::path MakeFilePath(const char* text)
@@ -54,6 +57,40 @@ namespace
 		}
 
 		return name.substr(0, dot);
+	}
+
+	// What an autosave file is named after: the document's name, shortened only when it is too long for that. The last
+	// segment of an Android document's URI holds its folders too, percent-encoded, so those are dropped first; a name still
+	// too long is cut at the start of a character. Two names cut alike get different files: FreeAutosaveFilePath counts up.
+	std::string_view AutosaveStem(std::string_view documentPath)
+	{
+		std::string_view stem = FileStem(documentPath);
+
+		if (stem.size() <= MAX_AUTOSAVE_STEM_BYTES)
+		{
+			return stem;
+		}
+
+		const std::size_t folderEnd = stem.rfind("%2F");
+
+		if (folderEnd != std::string_view::npos)
+		{
+			stem.remove_prefix(folderEnd + 3);
+		}
+
+		if (stem.size() <= MAX_AUTOSAVE_STEM_BYTES)
+		{
+			return stem;
+		}
+
+		std::size_t cut = MAX_AUTOSAVE_STEM_BYTES;
+
+		while (cut > 0 && (stem[cut] & 0xC0) == 0x80)
+		{
+			--cut;
+		}
+
+		return stem.substr(0, cut);
 	}
 
 	// A character as paths compare it.
@@ -287,7 +324,7 @@ namespace editor
 		u32 repeat
 	)
 	{
-		const std::string_view stem = FileStem(documentPath);
+		const std::string_view stem = AutosaveStem(documentPath);
 		std::string path(folder);
 
 		const bool hasFolder = !path.empty();

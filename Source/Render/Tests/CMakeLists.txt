@@ -273,6 +273,10 @@ if(PRISMLAB_BUILD_APPS)
             prismlab_add_gpu_test(
                 prismlab_render_transmission_gpu_tests SOURCES TransmissionGPUTest.cpp NAME_PREFIX prismlab_render_transmission
             )
+            # Rules of the glTF specification that show only in a picture (facing, layers of glass, energy), per backend.
+            prismlab_add_gpu_test(
+                prismlab_render_surface_rules_gpu_tests SOURCES SurfaceRulesGPUTest.cpp NAME_PREFIX prismlab_render_surface_rules
+            )
             prismlab_add_gpu_case(
                 prismlab_render_transmission_vulkan_sync_validation COMMAND prismlab_render_transmission_gpu_tests --backend vulkan
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
@@ -339,6 +343,7 @@ if(PRISMLAB_BUILD_APPS)
             if(PRISMLAB_REQUIRE_DXC AND TARGET prismlab_render_shaders AND NOT ANDROID)
                 foreach(target prismlab_render_frame_prepare_gpu_tests prismlab_render_device_limits_gpu_tests
                         prismlab_render_renderer_gpu_tests prismlab_render_transmission_gpu_tests prismlab_render
+                        prismlab_render_surface_rules_gpu_tests
                         prismlab_render_showcase_environment_gpu_tests prismlab_render_material_gpu_tests
                         prismlab_render_pipeline_cache_gpu_tests
                         prismlab_render_multisample_gpu_tests)

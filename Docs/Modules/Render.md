@@ -961,7 +961,7 @@ Not done:
   The importer warns about them.
 - Two textures that share a shader slot (sheen colour + roughness, transmission + thickness) with different UV sets, transforms or samplers: the importer packs their images into one, read with the first texture's mapping (warned).
 - Transmissive surfaces seen through other transmissive surfaces:
-  the refracted picture is the opaque scene only (a glass behind a glass is not in it).
+  the refracted picture holds the opaque and the blended surfaces (a glass behind a glass is not in it).
 - Order-independent transparency.
   Blended surfaces are sorted per instance, not per triangle.
 - Skins and animation.
@@ -1060,6 +1060,7 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
   - Rendering:
     the third pass kind, `Transmission`, between `Viewer` and `Transparent`: transmissive instances (`ViewerMaterial::m_IsTransmissive`, their own back-to-front list `m_TransmissionDraws`, no shadow) are drawn by `PSModelTransmission` with no blending.
     Before it the viewer copies the opaque HDR picture into the scene colour atlas (see below).
+    When a blended surface may lie behind the glass, the atlas is made from a copy with those surfaces drawn in: the `GlassDepth` pass writes the depth of the nearest glass (`PSGlassDepth`, without the backs and holes that the glass does not show), and `PSModelBehindGlass` drops each pixel that lies in front of it, because the transparent pass draws that one over the glass. The pipelines of both are made when the first model with glass and blended surfaces is loaded.
     The shader lights the surface with the diffuse weight `1 - transmission` (`ShadePbrSurfaceWeighted`) and adds the refracted scene times `transmission x (1 - metallic) x (1 - specular albedo)`, tinted by the base colour; the reflection of the specular layer is the usual specular term.
 - `KHR_materials_volume`.
   - Import:
@@ -1115,10 +1116,10 @@ Texture registers of the model pixel shader:
 - `t14`: sheen, in both pixel shaders.
 - `t15`: the transmission pass's scene colour.
 
-That makes 15 samplers for `PSModel` and `PSModelMasked` and 16 for `PSModelTransmission` (`PBRRegisterOfSlot`), the most SDL GPU allows in one shader stage.
+That makes 15 samplers for `PSModel` and `PSModelMasked` and 16 for `PSModelTransmission` and `PSModelBehindGlass` (`PBRRegisterOfSlot`), the most SDL GPU allows in one shader stage.
 
 Not every material needs every part of the shader.
-`PackPBRMaterial` writes feature bits (`PBR_FEATURE_*`) into the fourth component of `m_Dielectric`: a normal map, the specular textures, a clearcoat, a clearcoat normal map, a transmission (with its texture's transmission and thickness), and a sheen (with its texture's colour and roughness).
+`PackPBRMaterial` writes feature bits (`PBR_FEATURE_*`) into the fourth component of `m_Dielectric`: a normal map, the specular textures, a clearcoat, a clearcoat normal map, a transmission (with its texture's transmission and thickness), a sheen (with its texture's colour and roughness), and a double-sided surface.
 Without a bit `PSModel` skips the samples of that part, and for the two normal maps also the tangent frame; the surface then takes its geometric normal.
 The bits are the same for every pixel of a draw, so the branches do not diverge and the samples inside them keep their derivatives.
 All textures stay bound, and the model pipelines are the same for every combination.
@@ -1222,11 +1223,11 @@ So glTF materials, which use `PBR.hlsl`, get the same result as compiled materia
   `AddLight` / `RemoveLight` / `FindLight` detect stale handles.
   Units follow glTF: lux for directional lights, candela for point and spot lights.
 - **Light math** is host-free and tested in `Tests/LightTests.cpp`.
-  - `PunctualAttenuation` is the KHR_lights_punctual inverse square with the smooth range window `clamp(1 - (d / range)^4, 0, 1)^2`.
+  - `PunctualAttenuation` is the KHR_lights_punctual inverse square with the smooth range window `clamp(1 - (d / range)^4, 0, 1)`.
   - `SpotConeAttenuation` is the reference squared ramp between the inner and the outer cone.
   - `MakeSunLight` makes a directional light that matches a disc of sky radiance, with illuminance = radiance x solid angle.
 - **Shading.**
-  Per light: GGX distribution, height-correlated Smith visibility and Schlick Fresnel for the specular, and Lambert `albedo / pi` for the diffuse.
+  Per light: GGX distribution, height-correlated Smith visibility and Schlick Fresnel for the specular, and Lambert `albedo / pi` for the diffuse, times the share of the light that the specular layer does not reflect.
   The diffuse is the same one the image based term uses, since its SH coefficients are irradiance / pi.
   Both are multiplied by `N.L`, attenuation and shadow.
   Up to 8 enabled lights (`MAX_SHADER_LIGHTS`, table order) are packed by `PackLights` into the fragment constants.
@@ -1280,7 +1281,8 @@ Images whose width or height is not a multiple of 4 stay RGBA8, because block co
 So does everything when the device probe reports no compressed format.
 Every texture has a full mip chain built on the CPU with a box filter.
 A level made from an odd width or height reads three texels along that side, weighted by area, so the last row and column count too.
-sRGB colour is averaged in linear light and weighted by alpha where alpha differs (transparent texels add no colour), and normals are renormalised.
+sRGB colour is averaged in linear light, and normals are renormalised.
+The base colour of a masked or blended material is weighted by alpha where alpha differs (transparent texels add no colour); other colour images (`TextureRole::OPAQUE_COLOR`) are not, since their alpha is ignored or means something else.
 Each level is compressed on its own.
 
 ```cpp
@@ -1312,7 +1314,7 @@ flowchart LR
     write --> up
 ```
 
-The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L201)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
+The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L202)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
 The block size is fixed at 4x4 texels for every codec here (`TEXTURE_BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
 That is a quarter of the memory of RGBA8 for BC7 and ASTC 4x4, and an eighth for BC4.
 Compression time is paid once per image and settings, because the cache is keyed on both; no encode time per format is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md).

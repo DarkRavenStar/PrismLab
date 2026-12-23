@@ -153,7 +153,6 @@ namespace render
 		{
 			const f32 ratio = clamped / range;
 			window = Saturate(1.0f - ratio * ratio * ratio * ratio);
-			window *= window;
 		}
 
 		return window / (clamped * clamped);

@@ -42,19 +42,19 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
 
 ### Lower: graph to IR
 
-`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L965-L1030)) works like this:
+`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L967-L1061)) works like this:
 
 1. Take the cached topological order of the graph.
    A cycle is the `CYCLE` diagnostic and nothing else happens.
    Nodes are lowered in that order, so every node's inputs already have values.
-2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L177-L202)).
-3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L787-L839)):
+2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L178-L203)).
+3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L788-L840)):
    - find its sockets and check that they match the catalogue row (`SOCKET_MISMATCH`);
    - lower each input.
-     A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L408-L462)).
-     An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L465-L547));
+     A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L409-L463)).
+     An unlinked input follows its catalogue default: `LINK_REQUIRED` is the `REQUIRED_INPUT_UNLINKED` error, `ATTRIBUTE` becomes an `ATTRIBUTE` instruction (uv, normal, position, view), and a value becomes a `PARAMETER` slot in editor mode or a `CONSTANT` when `m_BakeDefaults` is true ([LowerUnlinkedInput](../../Source/Material/Compiler.cpp#L466-L548));
    - emit the instruction of each output socket from the catalogue's `op`. `ImageTexture` becomes `SPLAT`, `MULTIPLY` (uv times scale) and `TEXTURE`.
-     A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L620-L664)).
+     A node that is bypassed (`LowerOptions::m_IsBypassed`) passes its first linked type-compatible input through instead (else the first unlinked input of that type) ([FindBypassValue](../../Source/Material/Compiler.cpp#L621-L665)).
    - the one `MaterialOutput` node becomes the `OUTPUT` instruction.
 4. No output node, or a second one, is `NO_OUTPUT` or `MULTIPLE_OUTPUTS`.
    If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
@@ -66,19 +66,19 @@ Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only af
 
 ### Optimize: fold, merge, remove
 
-`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1789-L1886)) first walks the instructions forward once, and for each instruction `i`:
+`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1825-L1922)) first walks the instructions forward once, and for each instruction `i`:
 
 1. Rewrites its operands through `remap`, so an operand that was merged earlier points at its representative.
-2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1554-L1586)):
+2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1590-L1622)):
    when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
    `PARAMETER`, `ATTRIBUTE`, `TEXTURE`, `SURFACE` and `OUTPUT` are never folded.
    In editor mode the unlinked inputs are parameters, so very little folds; in a baked build (`m_BakeDefaults = true`) all defaults are constants and whole subgraphs fold away.
-3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1595-L1624)):
+3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1631-L1660)):
    the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
    An instruction with a key seen before is recorded as a duplicate of the first.
    `PARAMETER` is never merged, because two slots with equal values are two separate edit points.
 
-Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1730-L1776)).
+Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1766-L1812)).
 `OptimizeStats` returns the folded, merged and removed counts.
 Cost: O(instructions), one hash insert per instruction.
 If the scratch allocator runs out, the IR is left unoptimised and still valid.
@@ -195,7 +195,7 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
   `PlaceParameters` and `PackParameterBlock` can fill a `core::Array` you pass in, so the memory comes from your allocator; the forms that return a `std::vector` use the heap.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
 - Diagnostics:
-  `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `OUT_OF_MEMORY`, `NON_FINITE_CONSTANT`, and the one warning `TEXTURE_SLOT_CLAMPED` (an ImageTexture `slot` outside 0..3 is clamped; `Diagnostic::m_Severity` tells a warning from an error, and `CountErrorDiagnostics` counts the errors: `Lower` and `CheckFiniteConstants` fail only on those).
+  `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `OUT_OF_MEMORY`, `NON_FINITE_CONSTANT`, `TOO_MANY_INSTRUCTIONS` (more than `MAX_SHADER_INSTRUCTIONS` IR instructions: the stack a compile takes grows with them), and the one warning `TEXTURE_SLOT_CLAMPED` (an ImageTexture `slot` outside 0..3 is clamped; `Diagnostic::m_Severity` tells a warning from an error, and `CountErrorDiagnostics` counts the errors: `Lower` and `CheckFiniteConstants` fail only on those).
 - `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHLSL`.
   A folded value such as `1e30 ^ 10` is infinite, and HLSL text has no spelling for it.
   The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.

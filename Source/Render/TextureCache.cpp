@@ -27,7 +27,7 @@ namespace
 	constexpr char ROLE_ENTRY[] = "PrismLabRole";
 	constexpr char KEY_ENTRY[] = "PrismLabKey";
 	constexpr char CHECK_ENTRY[] = "PrismLabCheck";
-	constexpr u8 ROLE_LAST = static_cast<u8>(render::TextureRole::SINGLE_CHANNEL);
+	constexpr u8 ROLE_LAST = static_cast<u8>(render::TextureRole::OPAQUE_COLOR);
 
 	// The Vulkan VkFormat numbers that KTX2 stores (libktx's vkformat_enum.h has the same values).
 	constexpr u32 VK_FORMAT_RGBA8_UNORM = 37;

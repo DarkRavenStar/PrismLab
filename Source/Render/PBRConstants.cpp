@@ -9,7 +9,7 @@ namespace
 {
 	u32 PBRFeaturesOf(const render::ModelMaterial& material)
 	{
-		u32 features = 0;
+		u32 features = material.m_IsDoubleSided ? render::PBR_FEATURE_DOUBLE_SIDED : 0;
 
 		if (material.m_NormalTexture.m_Image != render::NO_MODEL_INDEX)
 		{
@@ -120,7 +120,7 @@ namespace render
 		constants.m_Transmission[0] = material.m_TransmissionFactor;
 		constants.m_Transmission[1] = material.m_ThicknessFactor;
 		constants.m_Transmission[2] = material.m_AttenuationDistance;
-		constants.m_Transmission[3] = material.m_Ior;
+		constants.m_Transmission[3] = material.m_Ior == SPECULAR_GLOSSINESS_IOR ? REFRACTION_IOR_WHEN_ZERO : material.m_Ior;
 		std::memcpy(constants.m_Attenuation, material.m_AttenuationColor, sizeof material.m_AttenuationColor);
 
 		std::memcpy(constants.m_Sheen, material.m_SheenColor, sizeof material.m_SheenColor);

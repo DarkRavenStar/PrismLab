@@ -14,6 +14,7 @@
 #include "Core/Array.h"
 #include "Core/Assert.h"
 #include "Core/Hash.h"
+#include "Jobs/JobSystem.h"
 
 namespace
 {
@@ -951,10 +952,11 @@ namespace material
 			"OUT_OF_MEMORY",
 			"NON_FINITE_CONSTANT",
 			"TEXTURE_SLOT_CLAMPED",
+			"TOO_MANY_INSTRUCTIONS",
 		};
 
 		static_assert(
-			sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(material::DiagnosticCode::TEXTURE_SLOT_CLAMPED) + 1
+			sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(material::DiagnosticCode::TOO_MANY_INSTRUCTIONS) + 1
 		);
 
 		const u32 index = static_cast<u32>(code);
@@ -985,6 +987,35 @@ namespace material
 
 		defaults.m_Value[socket.m_Index] = value;
 		defaults.m_IsSet[socket.m_Index] = 1;
+	}
+
+	static_assert(
+		static_cast<u64>(material::MAX_SHADER_INSTRUCTIONS) * material::SHADER_COMPILE_STACK_BYTES_PER_INSTRUCTION <=
+		jobs::JOB_THREAD_STACK_BYTES / 2
+	);
+
+	// False, with a diagnostic on the output node (where the editor shows it), for an IR too large to compile.
+	static bool CheckInstructionCount(const material::IR& ir, std::vector<material::Diagnostic>& diagnostics)
+	{
+		if (ir.Count() <= material::MAX_SHADER_INSTRUCTIONS)
+		{
+			return true;
+		}
+
+		const auto output = std::find(ir.m_Op.begin(), ir.m_Op.end(), material::Op::OUTPUT);
+		const graph::NodeHandle outputNode =
+			output == ir.m_Op.end() ? graph::NodeHandle{} : ir.m_Source[output - ir.m_Op.begin()].m_Node;
+		AddDiagnostic
+		(
+			diagnostics,
+			material::DiagnosticCode::TOO_MANY_INSTRUCTIONS,
+			outputNode,
+			0,
+			"the material needs " + std::to_string(ir.Count()) + " shader instructions, more than the limit of " +
+				std::to_string(material::MAX_SHADER_INSTRUCTIONS)
+		);
+
+		return false;
 	}
 
 	bool Lower(
@@ -1038,6 +1069,11 @@ namespace material
 		if (!state.m_HasOutputNode)
 		{
 			AddDiagnostic(diagnostics, material::DiagnosticCode::NO_OUTPUT, {}, 0, "the material has no MaterialOutput node");
+		}
+
+		if (!CheckInstructionCount(ir, diagnostics))
+		{
+			return false;
 		}
 
 		// The message is only built for a broken IR: a valid one (every recompile of a drag) needs no string.

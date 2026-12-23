@@ -53,7 +53,10 @@ namespace
 	constexpr const char* PICTURE_FOLDER_ENVIRONMENT = "PRISMLAB_GPU_TEST_PICTURE_FOLDER";
 	// render::DeviceDesc::m_Backend names this is not one of: render::CreateDevice refuses it before it touches any GPU
 	constexpr const char* UNKNOWN_BACKEND_NAME = "no-such-backend";
-	constexpr int MAXIMUM_FRAME_COUNT = 4000; // the material compiles run in the background
+	constexpr int MAXIMUM_FRAME_COUNT = 4000; // for the stress picture, which never comes on a machine without a device
+	// How long a test waits for background work (a model load, a material compile). A time, not a frame count: a debug build
+	// on a busy machine needs many times what an idle one does. Only a failing test waits this long.
+	constexpr u64 BACKGROUND_WORK_TIMEOUT_MILLISECONDS = 120 * 1000;
 	constexpr u32 FRAME_PAUSE_MILLISECONDS = 5;
 	constexpr int FAILED_DEVICE_FRAME_COUNT = 3;
 	constexpr f32 STRESS_ORBIT_ANGLE = 0.5f; // radians; fixed, so every run draws the same view
@@ -113,6 +116,43 @@ namespace
 		ScopedEnvironmentVariable(const ScopedEnvironmentVariable&) = delete;
 		ScopedEnvironmentVariable& operator=(const ScopedEnvironmentVariable&) = delete;
 	};
+
+	// Shuts the viewer and then the device down at the end of the scope, also when a REQUIRE throws: the jobs of a load in
+	// flight point at the viewer. Declare it after everything the frames use, so that it runs first.
+	struct ScopedViewerShutdown
+	{
+		editor::ModelViewerGPU& m_ModelViewerGpu;
+		editor::EditorGPU& m_EditorGpu;
+		jobs::JobSystem* m_Jobs;
+
+		ScopedViewerShutdown(editor::ModelViewerGPU& modelViewerGpu, editor::EditorGPU& editorGpu, jobs::JobSystem* jobs)
+			: m_ModelViewerGpu(modelViewerGpu)
+			, m_EditorGpu(editorGpu)
+			, m_Jobs(jobs)
+		{
+		}
+
+		~ScopedViewerShutdown()
+		{
+			editor::DestroyModelViewerGPU(m_ModelViewerGpu, m_EditorGpu, m_Jobs);
+			editor::DestroyEditorGPU(m_EditorGpu);
+		}
+
+		ScopedViewerShutdown(const ScopedViewerShutdown&) = delete;
+		ScopedViewerShutdown& operator=(const ScopedViewerShutdown&) = delete;
+	};
+
+	// Runs `frame` until `isReached` or BACKGROUND_WORK_TIMEOUT_MILLISECONDS have passed; the caller checks which it was.
+	template <typename Frame, typename Condition>
+	void RunFramesUntil(const Frame& frame, const Condition& isReached)
+	{
+		const u64 deadline = SDL_GetTicks() + BACKGROUND_WORK_TIMEOUT_MILLISECONDS;
+
+		while (!isReached() && SDL_GetTicks() < deadline)
+		{
+			frame();
+		}
+	}
 
 	void CountDevicesLogSink(void*, core::LogLevel, const char* message)
 	{
@@ -410,11 +450,17 @@ namespace
 		PreparePanels(*panels);
 		g_LoggedDeviceCount = 0;
 
-		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, panelBits); ++frame)
+		const auto frame = [&]()
 		{
 			UpdatePanels(*panels, editorGpu, inputs, panelBits);
 			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
-		}
+		};
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return AreDrawn(*panels, panelBits); }
+		);
 
 		Check(AreDrawn(*panels, panelBits), "every panel drew its picture");
 		Check(g_LoggedDeviceCount == 1u, "the renderer created one device");
@@ -583,10 +629,13 @@ namespace
 		editor::ModelViewerRequest& request = panels->m_ModelViewer.m_Request;
 		request.m_Bloom.m_IsEnabled = false;
 
-		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, MODEL_VIEWER_BIT); ++frame)
-		{
-			UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT);
-		}
+		const auto frame = [&]() { UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT); };
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return AreDrawn(*panels, MODEL_VIEWER_BIT); }
+		);
 
 		const std::vector<u8> withoutBloom = panels->m_ModelViewerGpu.m_Pixels;
 		request.m_Bloom.m_IsEnabled = true;
@@ -672,11 +721,17 @@ namespace
 		panels->m_ModelViewerGpu.m_TextureCacheDirectory = cacheFolder;
 		PreparePanels(*panels);
 
-		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, MODEL_VIEWER_BIT); ++frame)
+		const auto frame = [&]()
 		{
 			UpdatePanels(*panels, editorGpu, inputs, MODEL_VIEWER_BIT);
 			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
-		}
+		};
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return AreDrawn(*panels, MODEL_VIEWER_BIT); }
+		);
 
 		REQUIRE_MESSAGE(AreDrawn(*panels, MODEL_VIEWER_BIT), "the grid was drawn before the model is picked");
 		const render::TextureCodecSupport support = render::QueryTextureCodecSupport(editorGpu.m_Device.m_Capabilities);
@@ -763,6 +818,7 @@ namespace
 		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
 		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
 		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
 		editor::BindOutliner(*outliner, { .m_Registry = &registry });
 		std::snprintf(outliner->m_ScenePath, sizeof outliner->m_ScenePath, "%s", scenePath.c_str());
 		editor::ModelViewerRequest& request = panel->m_Request;
@@ -802,10 +858,11 @@ namespace
 		choose(0);
 		const std::string shownPath = request.m_ModelPath;
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != shownPath; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_ModelKey == shownPath; }
+		);
 
 		REQUIRE(outliner->m_ModelKey == shownPath);
 
@@ -817,24 +874,22 @@ namespace
 		const std::string chosenPath = request.m_ModelPath;
 		frame();
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && !isStillLoading && !outliner->m_IsModelChangeWaiting; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return isStillLoading || outliner->m_IsModelChangeWaiting; }
+		);
 
 		REQUIRE(outliner->m_IsModelChangeWaiting != isStillLoading);
 		REQUIRE(editor::OutlinerLoad(*outliner));
 
 		// until the chosen model's load is over
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT; ++i)
-		{
-			frame();
-
-			if (gpu->m_ModelLoad->m_Stage == editor::ModelLoadStage::IDLE)
-			{
-				break;
-			}
-		}
+		frame();
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return gpu->m_ModelLoad->m_Stage == editor::ModelLoadStage::IDLE; }
+		);
 
 		CHECK(outliner->m_ModelKey == shownPath);
 		CHECK(scene::NodeCount(outliner->m_Scene) == savedNodeCount);
@@ -844,15 +899,13 @@ namespace
 		// choosing it again is a new choice, and nothing is unsaved: it loads
 		choose(1);
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != chosenPath; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_ModelKey == chosenPath; }
+		);
 
 		CHECK(outliner->m_ModelKey == chosenPath);
-
-		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
-		editor::DestroyEditorGPU(editorGpu);
 		std::remove(scenePath.c_str());
 	}
 
@@ -915,6 +968,7 @@ namespace
 		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
 		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
 		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
 		editor::ModelViewerRequest& request = panel->m_Request;
 		request.m_IsOrbiting = false;
 		char shownPath[editor::ASSET_PATH_CAPACITY] = {};
@@ -943,20 +997,22 @@ namespace
 
 		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", shownPath);
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != shownPath; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_ModelKey == shownPath; }
+		);
 
 		REQUIRE(outliner->m_ModelKey == shownPath);
 
 		outliner->m_HasUnsavedEdits = true;
 		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", heldPath);
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && !outliner->m_IsModelChangeWaiting; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_IsModelChangeWaiting; }
+		);
 
 		REQUIRE(outliner->m_IsModelChangeWaiting);
 
@@ -966,15 +1022,13 @@ namespace
 		frame();
 		outliner->m_IsModelChangeAllowed = true; // "Discard edits and show the model"
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != heldPath; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_ModelKey == heldPath; }
+		);
 
 		CHECK(outliner->m_ModelKey == heldPath);
-
-		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
-		editor::DestroyEditorGPU(editorGpu);
 	}
 
 	// The panel's GPU culling choice on a software rasteriser builds no culling pipelines: building them can hang there.
@@ -1015,6 +1069,7 @@ namespace
 		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
 		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
 		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
 		editor::ModelViewerRequest& request = panel->m_Request;
 		request.m_IsOrbiting = false;
 		char shownPath[editor::ASSET_PATH_CAPACITY] = {};
@@ -1043,20 +1098,22 @@ namespace
 
 		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", shownPath);
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_ModelKey != shownPath; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_ModelKey == shownPath; }
+		);
 
 		REQUIRE(outliner->m_ModelKey == shownPath);
 
 		outliner->m_HasUnsavedEdits = true;
 		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", heldPath);
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && !outliner->m_IsModelChangeWaiting; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_IsModelChangeWaiting; }
+		);
 
 		REQUIRE(outliner->m_IsModelChangeWaiting);
 
@@ -1064,17 +1121,15 @@ namespace
 		outliner->m_IsModelChangeAllowed = true;
 		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s/missing.glb", folder.c_str());
 
-		for (int i = 0; i < MAXIMUM_FRAME_COUNT && outliner->m_IsModelChangeWaiting; ++i)
-		{
-			frame();
-		}
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return !outliner->m_IsModelChangeWaiting; }
+		);
 
 		CHECK(!outliner->m_IsModelChangeWaiting);
 		CHECK(!outliner->m_IsModelChangeAllowed);
 		CHECK(outliner->m_HasUnsavedEdits);
-
-		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
-		editor::DestroyEditorGPU(editorGpu);
 	}
 
 	// A material that does not compile, then one that does: the viewer stops showing the error of the first.
@@ -1084,12 +1139,15 @@ namespace
 		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
 		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
 		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
 		panel->m_Request.m_IsOrbiting = false;
 		panel->m_Request.m_UsesGraphMaterial = true;
 
 		const auto updateUntil = [&](const editor::MaterialResult& material, render::MaterialProgramState state)
 		{
-			for (int frame = 0; frame < MAXIMUM_FRAME_COUNT; ++frame)
+			const u64 deadline = SDL_GetTicks() + BACKGROUND_WORK_TIMEOUT_MILLISECONDS;
+
+			while (SDL_GetTicks() < deadline)
 			{
 				editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, &material, nullptr, inputs.m_Jobs);
 
@@ -1117,9 +1175,6 @@ namespace
 		REQUIRE(updateUntil(repaired, render::MaterialProgramState::READY));
 		REQUIRE(updateUntil(repaired, render::MaterialProgramState::READY));
 		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
-
-		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
-		editor::DestroyEditorGPU(editorGpu);
 	}
 
 	// An environment picture that is not there, then the built-in sky: the viewer stops showing the error of the first.
@@ -1129,6 +1184,7 @@ namespace
 		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
 		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
 		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
 		panel->m_Request.m_IsOrbiting = false;
 
 		const auto update = [&]()
@@ -1144,9 +1200,6 @@ namespace
 		panel->m_Request.m_EnvironmentPath[0] = '\0';
 		update();
 		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
-
-		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
-		editor::DestroyEditorGPU(editorGpu);
 	}
 
 	// A device can be created and its shaders and DXC are there.

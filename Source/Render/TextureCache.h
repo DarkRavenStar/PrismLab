@@ -6,7 +6,7 @@
 // the VkFormat is the GPU format (BC7 / BC5 / BC4 / ASTC 4x4 unorm or sRGB blocks, or R8G8B8A8 for the fallback), the levels are
 // the mip chain. libktx stores them smallest first in the file; ParseCompressedTexture returns them level 0 first.
 // Three key/value entries carry what KTX2 has no field for:
-//   "PrismLabRole"  1 byte, a TextureRole (0 COLOR, 1 DATA, 2 NORMAL, 3 SINGLE_CHANNEL)
+//   "PrismLabRole"  1 byte, a TextureRole (0 COLOR, 1 DATA, 2 NORMAL, 3 SINGLE_CHANNEL, 4 OPAQUE_COLOR)
 //   "PrismLabKey"   8 bytes little endian, MakeTextureCacheKey of the source pixels and settings (a stale file has another key)
 //   "PrismLabCheck" 8 bytes little endian, a hash of the blocks, size, format and role (a damaged file does not match it)
 // Any KTX2 viewer opens these files; BC7/BC5/BC4/ASTC data is the plain block data of the format.

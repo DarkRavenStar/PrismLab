@@ -311,6 +311,36 @@ TEST_CASE("ImportReadsMaterialExtensions")
 		plain.m_AttenuationColor[2] == 1.0f));
 }
 
+// KHR_materials_ior: an index of refraction of 0 is the mode for assets converted from specular-glossiness, "the Fresnel term
+// MUST evaluate to 1.0", so the specular colour is the reflected colour.
+TEST_CASE("AnIndexOfRefractionOfZeroReflectsTheWholeSpecularColour")
+{
+	const char* const text = R"({
+	"asset": { "version": "2.0" },
+	"extensionsUsed": [ "KHR_materials_ior", "KHR_materials_specular" ],
+	"scene": 0,
+	"scenes": [ { "nodes": [ 0 ] } ],
+	"nodes": [ { "mesh": 0 } ],
+	"meshes": [ { "primitives": [ { "attributes": { "POSITION": 0 }, "material": 0 } ] } ],
+	"accessors": [ { "componentType": 5126, "count": 3, "type": "VEC3", "min": [ 0, 0, 0 ], "max": [ 0, 0, 0 ] } ],
+	"materials": [ {
+		"pbrMetallicRoughness": { "metallicFactor": 0 },
+		"extensions": {
+			"KHR_materials_ior": { "ior": 0 },
+			"KHR_materials_specular": { "specularColorFactor": [ 0.9, 0.7, 0.3 ] }
+		}
+	} ]
+})";
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportText(text, model, report));
+	REQUIRE(model.m_Materials.size() == 1);
+	const render::PBRMaterialConstants constants = render::PackPBRMaterial(model.m_Materials[0]);
+	CHECK(Near(constants.m_Dielectric[0], 1.0f));
+	CHECK(Near(constants.m_SpecularColor[0], 0.9f));
+}
+
 TEST_CASE("PackedConstantsCarryTheMaterial")
 {
 	render::ModelAsset model;
@@ -350,7 +380,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	};
 
 	CHECK(featuresOf(plain) == 0);
-	CHECK(featuresOf(cutout) == 0);
+	CHECK(featuresOf(cutout) == render::PBR_FEATURE_DOUBLE_SIDED);
 	CHECK
 	(
 		featuresOf(glass) ==

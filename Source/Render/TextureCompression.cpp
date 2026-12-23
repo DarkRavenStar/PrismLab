@@ -23,6 +23,7 @@ namespace
 	constexpr u32 USE_DATA = 1u << 1; // metallic-roughness
 	constexpr u32 USE_NORMAL = 1u << 2;
 	constexpr u32 USE_OCCLUSION = 1u << 3;
+	constexpr u32 USE_COVERAGE = 1u << 4; // base colour of a masked or blended material: its alpha is coverage
 
 	constexpr f32 CHANNEL_MAX = 255.0f;
 	constexpr u32 CHANNEL_COUNT = 4;
@@ -200,7 +201,8 @@ namespace render
 
 	TextureFormat ChooseTextureFormat(const TextureCodecSupport& support, TextureRole role, bool isSrgb, u32 width, u32 height)
 	{
-		const bool isColor = isSrgb && role == TextureRole::COLOR;
+		const bool isColorRole = IsColorRole(role);
+		const bool isColor = isSrgb && isColorRole;
 		// The sRGB variant of a colour image; BC5 and BC4 have none (never chosen for COLOR).
 		const TextureFormat rgba8 = isColor ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8;
 		const TextureFormat bc7 = isColor ? TextureFormat::BC7_SRGB : TextureFormat::BC7;
@@ -238,6 +240,7 @@ namespace render
 
 				return support.m_HasBC7 ? bc7 : rgba8;
 			case TextureRole::COLOR:
+			case TextureRole::OPAQUE_COLOR:
 			case TextureRole::DATA:
 				if (support.m_HasBC7)
 				{
@@ -265,7 +268,8 @@ namespace render
 		{
 			for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 			{
-				const u32 use = UseOfSlot(slot);
+				const bool isCoverage = slot == PBR_SLOT_BASE_COLOR && material.m_AlphaMode != AlphaMode::OPAQUE_SURFACE;
+				const u32 use = UseOfSlot(slot) | (isCoverage ? USE_COVERAGE : 0);
 
 				mark(PBRSlotOf(material, slot).m_Image, use);
 			}
@@ -285,7 +289,8 @@ namespace render
 			}
 			else
 			{
-				roles[i] = model.m_Images[i].m_IsSrgb ? TextureRole::COLOR : TextureRole::DATA;
+				const TextureRole colorRole = (usage[i] & USE_COVERAGE) != 0 ? TextureRole::COLOR : TextureRole::OPAQUE_COLOR;
+				roles[i] = model.m_Images[i].m_IsSrgb ? colorRole : TextureRole::DATA;
 			}
 		}
 

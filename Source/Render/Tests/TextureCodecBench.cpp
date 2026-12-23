@@ -176,6 +176,7 @@ namespace
 			case render::TextureRole::DATA: return "DATA";
 			case render::TextureRole::NORMAL: return "NORMAL";
 			case render::TextureRole::SINGLE_CHANNEL: return "SINGLE_CHANNEL";
+			case render::TextureRole::OPAQUE_COLOR: return "OPAQUE_COLOR";
 		}
 
 		return "?";
@@ -188,6 +189,7 @@ namespace
 			case render::TextureRole::NORMAL: return CHANNELS_RG;
 			case render::TextureRole::SINGLE_CHANNEL: return CHANNELS_R;
 			case render::TextureRole::COLOR:
+			case render::TextureRole::OPAQUE_COLOR:
 			case render::TextureRole::DATA: break;
 		}
 

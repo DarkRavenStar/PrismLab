@@ -101,8 +101,10 @@ float4 ShadeBindlessEnvironment(VertexOutput input, BindlessMaterial material, B
 		.rg;
 	// split sum: grazing reflectance (f90) is 1
 	const float3 specular = prefiltered * (f0 * brdf.x + brdf.y);
-	const float3 radiance =
-		(diffuseColor * IrradianceFromSh(environment, surface.normal) + specular) * surface.occlusion + surface.emissive;
+	// What the dielectric part reflects does not reach its diffuse layer (PBRLighting.hlsli UnreflectedShare, one grey F0 here).
+	const float unreflectedShare = saturate(1.0 - (DIELECTRIC_F0 * brdf.x + brdf.y));
+	const float3 diffuse = diffuseColor * IrradianceFromSh(environment, surface.normal) * unreflectedShare;
+	const float3 radiance = (diffuse + specular) * surface.occlusion + surface.emissive;
 
 	return float4(EncodeSrgb(ToneMap(radiance * environment.parameters.x)), 1.0);
 }

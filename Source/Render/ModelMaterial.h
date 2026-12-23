@@ -15,6 +15,10 @@ namespace render
 {
 	inline constexpr u32 NO_MODEL_INDEX = 0xffffffffu;
 	inline constexpr f32 DEFAULT_IOR = 1.5f; // KHR_materials_ior default (reflectance 0.04)
+	// KHR_materials_ior: an index of 0 marks an asset converted from specular-glossiness. The Fresnel term is 1, so the specular
+	// colour is the reflected colour, and refraction takes the index as infinite (REFRACTION_IOR_WHEN_ZERO).
+	inline constexpr f32 SPECULAR_GLOSSINESS_IOR = 0.0f;
+	inline constexpr f32 REFRACTION_IOR_WHEN_ZERO = 1.0e6f;
 	inline constexpr f32 DEFAULT_ALPHA_CUTOFF = 0.5f; // glTF default
 	// KHR_materials_volume: attenuationDistance when the file gives none (light is never absorbed). The largest finite float, as the
 	// glTF importer library stores "infinity", so the value survives the float constants of the shader.

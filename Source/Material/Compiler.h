@@ -39,7 +39,18 @@ namespace material
 		OUT_OF_MEMORY, // the scratch allocator ran out
 		NON_FINITE_CONSTANT, // a constant, parameter or texture slot is infinite or NaN (overflow folds to infinity)
 		TEXTURE_SLOT_CLAMPED, // a typed texture slot outside 0 .. TEXTURE_SLOT_COUNT - 1 was moved to the nearest slot
+		TOO_MANY_INSTRUCTIONS, // more than MAX_SHADER_INSTRUCTIONS: compiling it could overflow the thread's stack
 	};
+
+	// DXC compiling the generated HLSL to DXIL uses stack in proportion to the instructions, most when they are one chain of
+	// operations. Measured peaks: a chain of sin calls, 12,011 instructions 1,332 KiB and 30,011 3,300 KiB (113 bytes each);
+	// a chain of adds with a parameter each, 20,011 1,114 KiB; a wide tree of 15,010 with a chain of only 18, 566 KiB.
+	// SPIR-V stays near 118 KiB. Rounded up per instruction:
+	inline constexpr u32 SHADER_COMPILE_STACK_BYTES_PER_INSTRUCTION = 116;
+
+	// The most instructions a material may have. Compiler.cpp asserts that this many take at most half of a job thread's
+	// stack (jobs::JOB_THREAD_STACK_BYTES): change either number and the other is checked.
+	inline constexpr u32 MAX_SHADER_INSTRUCTIONS = 30000;
 
 	// An ERROR makes Lower fail; a WARNING reports something the compiler repaired and leaves the result usable.
 	enum class DiagnosticSeverity : u8

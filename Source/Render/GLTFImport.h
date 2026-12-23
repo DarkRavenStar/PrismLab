@@ -63,6 +63,14 @@ namespace render
 		std::vector<std::string> m_Warnings;
 	};
 
+	// The most pixel memory one import may hold: RGBA8, the file's images and the copies made from them. A small file can name
+	// one large picture many times, so a file over it is refused. The largest sample model takes 528 MiB.
+#if defined(__ANDROID__) || defined(__OHOS__)
+	constexpr u64 MAX_IMPORTED_IMAGE_BYTES = u64{ 1 } << 30; // a phone kills the app not far above this
+#else
+	constexpr u64 MAX_IMPORTED_IMAGE_BYTES = u64{ 4 } << 30;
+#endif
+
 	struct GLTFImportOptions
 	{
 		// Memory for cgltf, source file bytes, image decoding and temporary attribute/normal/conversion buffers.
@@ -75,6 +83,8 @@ namespace render
 		bool m_AreTangentsGenerated = true;
 		// reorder triangles and vertices with meshoptimizer after the import (MeshOptimize.h)
 		bool m_IsMeshOptimized = true;
+		// a file whose images need more pixel memory than this is refused
+		u64 m_MaxImageBytes = MAX_IMPORTED_IMAGE_BYTES;
 		// what the optimisation does; set m_LodCount to also build simplified levels
 		MeshOptimizeOptions m_MeshOptions = {};
 		// EXT_meshopt_compression (GLTFMeshopt.h); false refuses a file that requires it

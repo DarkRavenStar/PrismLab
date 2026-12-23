@@ -2053,6 +2053,63 @@ TEST_CASE("EachSurfaceNodeShowsItsOwnBaseColor")
 	CHECK(view.m_Nodes[green].m_PreviewColor.g > view.m_Nodes[green].m_PreviewColor.r);
 }
 
+TEST_CASE("MaterialOverTheInstructionLimitShowsItsErrorOnTheOutputNode")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const material::NodeCatalog& catalogue = editor::MaterialCatalogue();
+	material::MaterialDescription description;
+	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "OpenPbrSurface") });
+	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, "MaterialOutput") });
+	description.m_Links.push_back(
+	{
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = 0,
+	});
+
+	std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "too large");
+	REQUIRE(document != nullptr);
+
+	// Only what the output reaches is lowered: a chain of Add nodes into the surface's metalness, two instructions a node.
+	// The chain goes in as one paste: connecting it link by link takes minutes in a debug build.
+	constexpr u32 ADDS = material::MAX_SHADER_INSTRUCTIONS / 2;
+	editor::NodeInsertion chain;
+	chain.m_Nodes.resize(ADDS);
+
+	for (u32 i = 0; i < ADDS; ++i)
+	{
+		chain.m_Nodes[i].m_NodeTypeIndex = material::FindNodeType(catalogue, "Add");
+
+		if (i > 0)
+		{
+			chain.m_Links.push_back(
+			{
+				.m_FromNode = i - 1,
+				.m_FromOutput = 0,
+				.m_ToNode = i,
+				.m_ToInput = 0,
+			});
+		}
+	}
+
+	const editor::InsertionResult added = document->InsertNodes(chain, editor::PASTE_STEP_LABEL);
+	REQUIRE(added.m_Nodes.size() == ADDS);
+	CHECK(added.m_RefusedLinkCount == 0);
+
+	// copies: connecting changes the view
+	const ui::NodeRow surface = document->View().m_Nodes[0];
+	const ui::NodeRow last = document->View().m_Nodes[added.m_Nodes.back()];
+	CHECK(document->Connect(last.m_FirstSocket, surface.m_FirstSocket + surface.m_OutputCount + 2));
+
+	document->Update();
+	CHECK_FALSE(document->Material()->m_IsOk);
+	CHECK(document->Material()->m_ErrorCount == 1);
+	const char* text = document->NodeDiagnostic(1);
+	REQUIRE(text != nullptr);
+	CHECK(std::string(text).starts_with("TOO_MANY_INSTRUCTIONS"));
+}
+
 TEST_CASE("UnknownNodeTypeIsRefusedNotIndexed")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());

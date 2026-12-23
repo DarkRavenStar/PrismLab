@@ -935,6 +935,45 @@ TEST_CASE("ViewerTransmissiveDrawsHaveTheirOwnBackToFrontPass")
 	CHECK(lists.m_OpaqueDraws.size() == draws.size());
 }
 
+TEST_CASE("ViewerGlassShowsTheBlendedSurfacesThatAreNotInFrontOfIt")
+{
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	const u32 glassMaterial = static_cast<u32>(materials.size());
+	materials.push_back(materials[OPAQUE_MATERIAL]);
+	materials[glassMaterial].m_IsTransmissive = true;
+	const core::Vec3 eye = {}; // the draws lie along +z in front of it
+	const auto behindGlass = [&](std::vector<render::ViewerDraw> draws)
+	{
+		for (render::ViewerDraw& draw : draws)
+		{
+			draw.m_LocalRadius = 1.0f;
+		}
+
+		render::ViewerDrawLists lists;
+		render::BuildViewerDrawListsSystem(lists, draws, materials, false, eye);
+		render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, false);
+		render::ListBlendBatchesBehindGlass(lists, draws, eye);
+		std::vector<u32> listed;
+
+		for (const render::ViewerDrawBatch& batch : lists.m_BlendBatchesBehindGlass)
+		{
+			listed.push_back(lists.m_InstanceIndices[batch.m_FirstInstance]);
+		}
+
+		return listed;
+	};
+
+	const render::ViewerDraw behind = MakeDraw(BLEND_MATERIAL, 20.0f);
+	render::ViewerDraw inside = MakeDraw(BLEND_MATERIAL, 10.0f); // a liquid in its bottle
+	inside.m_FirstIndex = 3;
+	render::ViewerDraw inFront = MakeDraw(BLEND_MATERIAL, 5.0f);
+	inFront.m_FirstIndex = 6;
+	const render::ViewerDraw glass = MakeDraw(glassMaterial, 10.0f);
+	CHECK(behindGlass({ inFront, inside, behind, glass }) == std::vector<u32>{ 2, 1 });
+	CHECK(behindGlass({ inFront, glass }).empty());
+	CHECK(behindGlass({ inFront, inside, behind }).empty()); // no glass
+}
+
 TEST_CASE("ViewerDrawListsPeakCapacityStaysFlatAfterWarmup")
 {
 	// Double-sized buffers hold ping-pong sort scratch or combined shadow and camera instances.

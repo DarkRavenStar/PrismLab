@@ -332,6 +332,13 @@ float3 DirectSpecular(
 	return (distribution * visibility) * (float3)fresnel;
 }
 
+// What the specular layer of a dielectric lets through to the diffuse one: 1 minus the largest channel it reflects
+// (KHR_materials_specular: "The base is weighted with 1 - weight * max_value(fresnel(ior, f0_color))").
+float UnreflectedShare(float3 reflected)
+{
+	return saturate(1.0 - max(reflected.r, max(reflected.g, reflected.b)));
+}
+
 struct DirectLighting
 {
 	float3 base; // light reaching the base layer (diffuse + specular)
@@ -403,8 +410,7 @@ DirectLighting ShadeDirectLights(
 			if (light.positionRange.w > 0.0)
 			{
 				const float ratio = distance / light.positionRange.w;
-				const float window = saturate(1.0 - ratio * ratio * ratio * ratio);
-				attenuation *= window * window;
+				attenuation *= saturate(1.0 - ratio * ratio * ratio * ratio);
 			}
 
 			if (type == 2)
@@ -444,7 +450,10 @@ DirectLighting ShadeDirectLights(
 			const float3 specular =
 				DirectSpecular(f0, f90, surface.roughness, normalDotView, normalDotLight, normalDotHalf, viewDotHalf);
 
-			result.base += (diffuseColor / PI + specular) * lightColor * normalDotLight;
+			const float3 reflected =
+				(float3)FresnelSchlick((min16float3)surface.dielectricF0, (min16float3)surface.dielectricF90, viewDotHalf);
+
+			result.base += (diffuseColor * (UnreflectedShare(reflected) / PI) + specular) * lightColor * normalDotLight;
 
 			if (hasSheen)
 			{
@@ -510,7 +519,9 @@ float3 ShadePbrSurfaceWeighted(PbrSurface surface, float3 worldPosition, float3 
 	const float3 specular = prefiltered * (float3)(f0Half * brdf.x + f90Half * brdf.y);
 	const DirectLighting direct = ShadeDirectLights(surface, diffuseColor, f0, f90, worldPosition, normal, view);
 
-	const float3 reflectedBase = (diffuseColor * irradiance + specular) * surface.occlusion + direct.base;
+	const float3 dielectricReflected = surface.dielectricF0 * brdf.x + surface.dielectricF90 * brdf.y;
+	const float3 diffuse = diffuseColor * irradiance * UnreflectedShare(dielectricReflected);
+	const float3 reflectedBase = (diffuse + specular) * surface.occlusion + direct.base;
 	float3 baseLayer = reflectedBase + surface.emissive;
 
 	if (HasSheen(surface))
