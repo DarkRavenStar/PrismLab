@@ -22,6 +22,7 @@
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <csignal>
 #include <unistd.h>
 #endif
 
@@ -328,6 +329,29 @@ TEST_CASE("WriteFileAtomically writes into a named pipe and leaves it one (POSIX
 	CHECK(receivedBytes == 7);
 	CHECK(std::string(received) == "through");
 	CHECK(std::filesystem::is_fifo(target));
+}
+
+// A write to a pipe nobody reads raises SIGPIPE, which by default ends the process with whatever it had not saved.
+TEST_CASE("WriteFileAtomically reports a pipe whose reader leaves (POSIX)")
+{
+	WriteTestFolder folder("prismlab_filewrite_pipe_left");
+	const std::filesystem::path target = folder.m_Path / "pipe";
+	REQUIRE(mkfifo(target.c_str(), 0600) == 0);
+	const auto previous = std::signal(SIGPIPE, SIG_DFL); // a parent process may have left it ignored
+	std::thread reader
+	(
+		[&target]
+		{
+			const int descriptor = open(target.c_str(), O_RDONLY);
+			char first = 0;
+			MARK_UNUSED(read(descriptor, &first, 1));
+			close(descriptor);
+		}
+	);
+	const std::string moreThanThePipeHolds(1 << 20, 'a');
+	CHECK(Save(target, moreThanThePipeHolds) == platform::PlatformStatus::IO_ERROR);
+	reader.join();
+	std::signal(SIGPIPE, previous);
 }
 
 TEST_CASE("WriteFileAtomically through a symbolic link writes the file it points at")

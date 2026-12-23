@@ -44,6 +44,15 @@ foreach(sameCase "both_outputs;--import-mtlx;${CMAKE_SOURCE_DIR}/Source/Material
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectKeptFile.cmake)
 endforeach()
 
+# Where names ignore case, two outputs that do not exist yet and differ only in it are one file.
+if(WIN32)
+    set(caseOutput ${CMAKE_BINARY_DIR}/cli_case_result.mtlx)
+    file(REMOVE ${caseOutput}) # a run that wrote it would pass the next one by the file that exists
+    prismlab_add_cli_test(prismlab_cli_same_file_other_case 2 "names the same file"
+                          --import-mtlx ${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/open_pbr_basic.mtlx
+                          --export-mtlx ${caseOutput} --hlsl ${CMAKE_BINARY_DIR}/CLI_CASE_RESULT.mtlx)
+endif()
+
 # An output without a file name is a usage error too: the run would write nothing and report success.
 prismlab_add_cli_test(prismlab_cli_empty_export_name 2 "--export-mtlx needs a file name"
                       --import-mtlx ${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/open_pbr_basic.mtlx --export-mtlx=)

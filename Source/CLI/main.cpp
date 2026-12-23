@@ -32,6 +32,10 @@
 #include "Render/RenderReflection.h"
 #include "Scene/SceneJSON.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 namespace
 {
 	constexpr int EXIT_OK = 0;
@@ -72,11 +76,16 @@ namespace
 
 		// resolved as far as it exists: a linked folder gives one file two names
 		const std::filesystem::path firstFull =
-			std::filesystem::weakly_canonical(std::filesystem::absolute(firstPath, error), error);
+			std::filesystem::weakly_canonical(std::filesystem::absolute(firstPath, error), error).lexically_normal();
 		const std::filesystem::path secondFull =
-			std::filesystem::weakly_canonical(std::filesystem::absolute(secondPath, error), error);
+			std::filesystem::weakly_canonical(std::filesystem::absolute(secondPath, error), error).lexically_normal();
 
+#if defined(_WIN32)
+		// names that differ only in case are one file, also before it exists
+		return CompareStringOrdinal(firstFull.c_str(), -1, secondFull.c_str(), -1, TRUE) == CSTR_EQUAL;
+#else
 		return firstFull == secondFull;
+#endif
 	}
 
 	bool WriteFile(const char* path, const std::string& text)

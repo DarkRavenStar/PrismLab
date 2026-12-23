@@ -17,7 +17,9 @@
 #include <io.h>
 #include <sys/stat.h>
 #else
+#include <csignal>
 #include <cstdlib>
+#include <ctime>
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -253,8 +255,7 @@ namespace
 		return isFound && isStream;
 	}
 
-	// Such a target takes bytes and cannot be replaced.
-	platform::PlatformStatus WriteInto(const std::string& path, std::span<const u8> bytes)
+	platform::PlatformStatus WriteBytesInto(const std::string& path, std::span<const u8> bytes)
 	{
 		std::FILE* file = std::fopen(path.c_str(), "wb");
 
@@ -265,8 +266,26 @@ namespace
 
 		const bool isWritten = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
 		const bool isClosed = std::fclose(file) == 0;
+		const bool isComplete = isWritten && isClosed;
 
-		return isWritten && isClosed ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
+		return isComplete ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
+	}
+
+	// Such a target takes bytes and cannot be replaced. A reader that leaves raises SIGPIPE, which ends the process: the
+	// signal is held back on this thread for the write and then taken away, so the write reports the broken pipe.
+	platform::PlatformStatus WriteInto(const std::string& path, std::span<const u8> bytes)
+	{
+		sigset_t pipeSignal;
+		sigset_t previousMask;
+		sigemptyset(&pipeSignal);
+		sigaddset(&pipeSignal, SIGPIPE);
+		pthread_sigmask(SIG_BLOCK, &pipeSignal, &previousMask);
+		const platform::PlatformStatus status = WriteBytesInto(path, bytes);
+		const timespec noWait = {};
+		sigtimedwait(&pipeSignal, nullptr, &noWait);
+		pthread_sigmask(SIG_SETMASK, &previousMask, nullptr);
+
+		return status;
 	}
 
 	// The file a save writes: the end of a chain of symbolic links, else `path` itself. Renaming over the link would
