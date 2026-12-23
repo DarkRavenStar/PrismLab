@@ -18,6 +18,7 @@ tree takes it out again.
 | tinyexr | [0003-failed-decode-frees-what-it-holds.patch](tinyexr/0003-failed-decode-frees-what-it-holds.patch) | `DecodeChunk`, `DecodeEXRImage` and `LoadEXRFromMemory` (`tinyexr.h`) free the header, the tiles and the channel images of a file that is refused after its header was read |
 | tinyexr | [0004-block-count-of-the-picture.patch](tinyexr/0004-block-count-of-the-picture.patch) | `DecodeEXRImage` (`tinyexr.h`) counts the blocks of a file from the size of its picture, not from its `chunkCount` attribute: rows past the picture were written outside its memory |
 | tinyexr | [0005-narrow-piz-tiles.patch](tinyexr/0005-narrow-piz-tiles.patch) | `DecodePixelData` (`tinyexr.h`) steps through a PIZ block of 32-bit floats by the width of its tile: at the right edge of a picture it read past the block, which ended the program |
+| tinyexr | [0006-last-run-of-a-piz-block.patch](tinyexr/0006-last-run-of-a-piz-block.patch) | `getCode` (`tinyexr.h`) reads the count of a run from the last byte of a PIZ block too: the last run was left out, and up to 255 values of a sound file stayed wrong |
 | FreeType | [0001-no-zlib.patch](freetype/0001-no-zlib.patch) | `include/freetype/config/ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off |
 
 ## Updating a library

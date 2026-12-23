@@ -146,7 +146,69 @@ namespace
 
 		return bytes;
 	}
+
+	constexpr i32 RUN_PICTURE_WIDTH = 16;
+	constexpr u32 RUN_TEXEL_BITS = 0x3f003f00; // about 0.501: both halves alike, so the whole row is one run
+
+	// A sound, PIZ compressed OpenEXR file of one row of equal texels, as a writer makes it when the code of a run is long:
+	// the count of its only run ends in the last byte.
+	std::vector<u8> MakePIZEXRThatEndsWithARun()
+	{
+		constexpr u32 BITMAP_BYTE = (RUN_TEXEL_BITS & 0xffff) / 8; // the bitmap has one bit for each 16-bit value
+		constexpr u32 LAST_SYMBOL = 12; // it stands for a run
+		constexpr u32 DATA_BITS = 22;
+		std::vector<u8> huffman;
+		exr_test::AddU32(huffman, 0); // first symbol
+		exr_test::AddU32(huffman, LAST_SYMBOL);
+		const std::vector<u8> codeLengths = { 0x04, 0x20, 0xc4, 0x14, 0x61, 0xc8, 0x24, 0xa2, 0xcc, 0x30 };
+		exr_test::AddU32(huffman, static_cast<u32>(codeLengths.size()));
+		exr_test::AddU32(huffman, DATA_BITS);
+		exr_test::AddU32(huffman, 0); // reserved
+		// 1, 2, ... 11, 12 and 12 bits for the 13 symbols, 6 bits for each length
+		huffman.insert(huffman.end(), codeLengths.begin(), codeLengths.end());
+		// 01: the value; 000000000001: a run; 00011111: 31 times; 00: not used
+		const std::vector<u8> data = { 0x40, 0x04, 0x7c };
+		huffman.insert(huffman.end(), data.begin(), data.end());
+
+		std::vector<u8> block;
+		exr_test::AddU32(block, BITMAP_BYTE | (BITMAP_BYTE << 16)); // first and last byte of the bitmap that is not 0
+		block.push_back(1);
+		exr_test::AddU32(block, static_cast<u32>(huffman.size()));
+		block.insert(block.end(), huffman.begin(), huffman.end());
+
+		std::vector<u8> bytes;
+		exr_test::AddHeader(bytes, RUN_PICTURE_WIDTH, 1, exr_test::LineOrder::INCREASING_Y, false, exr_test::Compression::PIZ);
+
+		bytes.push_back(0); // end of the header
+		constexpr u32 OFFSET_BYTES = 8;
+		exr_test::AddU32(bytes, static_cast<u32>(bytes.size()) + OFFSET_BYTES);
+		exr_test::AddU32(bytes, 0); // high half
+		exr_test::AddU32(bytes, 0); // row
+		exr_test::AddU32(bytes, static_cast<u32>(block.size()));
+		bytes.insert(bytes.end(), block.begin(), block.end());
+
+		return bytes;
+	}
 } // namespace
+
+// The last run was left out: these texels, up to 255 values of a block, were black.
+TEST_CASE("PIZEXRThatEndsWithARunIsDecodedToItsLastTexel")
+{
+	const std::vector<u8> file = MakePIZEXRThatEndsWithARun();
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<f32> rgb;
+
+	REQUIRE(render::DecodeEXRImage(file.data(), file.size(), width, height, rgb));
+	REQUIRE(width == RUN_PICTURE_WIDTH);
+	REQUIRE(height == 1);
+
+	for (size_t value = 0; value < rgb.size(); ++value)
+	{
+		CAPTURE(value);
+		CHECK(rgb[value] == std::bit_cast<f32>(RUN_TEXEL_BITS));
+	}
+}
 
 // The rows of a narrower last tile were looked for as if it had the full width: past the end of its data.
 TEST_CASE("TiledPIZEXRWithANarrowLastTileIsDecoded")
