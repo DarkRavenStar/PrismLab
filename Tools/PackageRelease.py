@@ -6,12 +6,14 @@
        python -IB Tools/PackageRelease.py --selftest                     checks the helpers below; builds and packs nothing
 
 Windows x64 writes
-    <out>/prismlab-tools-win-x64.zip    prismlab_lint.exe, codeformat.exe, metagen.exe, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md
+    <out>/prismlab-tools-win-x64.zip    prismlab_lint.exe, codeformat.exe, metagen.exe, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md,
+                                        licences/
     <out>/prismlab-editor-win-x64.zip   prismlab_editor.exe, prismlab_cli.exe, the DLLs built next to them (SDL3.dll, dxcompiler.dll,
                                         dxil.dll when the build or the SDKs have them), fonts/, tours/, shaders, Assets/, Examples/,
-                                        README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md
+                                        README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/
 Linux x64 writes <out>/prismlab-tools-linux-x64.tar.gz (the same three tools and files); the editor is Windows only here.
-Every archive carries the repository's LICENSE and Docs/THIRD_PARTY_NOTICES.md; packing fails when either is missing.
+Every archive carries the repository's LICENSE, Docs/THIRD_PARTY_NOTICES.md and, below licences/, the licence text of every bundled
+library (LICENCE_TEXTS): most licences ask for their text beside a binary. Packing fails when one of them is missing.
 dxil.dll (the DXIL signer) is packed beside the editor when found, so a machine without a Windows SDK still signs live DXIL.
 Both write <out>/SHA256SUMS.txt (name it with --sums-name when two machines upload to one release).
 
@@ -53,6 +55,48 @@ GPU_SKIP_EXIT_CODE = 77  # CTest's convention in this repository: no GPU or shad
 OPTIONAL_DLLS = ("dxcompiler.dll", "dxil.dll")
 # Licence files every archive carries: (name in the archive, path below the root).
 NOTICE_FILES = (("LICENSE.txt", "LICENSE"), ("THIRD_PARTY_NOTICES.md", "Docs/THIRD_PARTY_NOTICES.md"))
+# Licence texts of the bundled libraries and of the code that some of them carry, paths below ThirdParty/; packed as
+# licences/<the same path>.
+LICENCE_FOLDER = "licences"
+LICENCE_TEXTS = (
+    "astcenc/LICENSE.txt",
+    "bc7enc_rdo/LICENSE",
+    "cgltf/LICENSE",
+    "dxc/LICENSE.TXT",
+    "fonts/OFL.txt",
+    "freetype/FTL.TXT",
+    "freetype/LICENSE.TXT",
+    "glslang/LICENSE.txt",
+    "imgui/LICENSE.txt",
+    "libktx/Apache-2.0.txt",
+    "libktx/LICENSE.dfdutils.adoc",
+    "libktx/LICENSE.md",
+    "materialx/LICENSE",
+    "materialx/THIRD-PARTY.md",
+    "meshoptimizer/LICENSE.md",
+    "mikktspace/LICENSE.txt",
+    "mimalloc/LICENSE",
+    "miniz/LICENSE.txt",
+    "msdfgen/LICENSE.txt",
+    "offset_allocator/LICENSE",
+    "renderdoc/LICENSE.txt",
+    "sdl/LICENSE.txt",
+    "sdl/src/hidapi/LICENSE-orig.txt",
+    "sdl/src/video/yuv2rgb/LICENSE",
+    "stb/LICENSE",
+    "stb_truetype/LICENSE.txt",
+    "tinyexr/LICENSE.txt",
+    "tracy/LICENSE",
+    "tracy/LICENSE-bundled-code.txt",
+    "tracy/public/libbacktrace/LICENSE",
+    "vma/LICENSE.txt",
+    "volk/LICENSE.md",
+    "vulkan/LICENSE.md",
+    "xxhash/LICENSE",
+    "zstd/LICENSE",
+)
+# Folders of ThirdParty/ that reach no archive: our own patch files, and the test framework (shipped programs are built without tests).
+FOLDERS_NOT_SHIPPED = ("doctest", "patches")
 # Run order of the smoke test: (archive key, program, arguments).
 SMOKE_RUNS = (
     ("tools", "prismlab_lint" + EXE, ["--version", "--root", "."]),  # without --root it looks for a repository and exits 2
@@ -178,7 +222,7 @@ metagen{exe}         reflection and table code generator                 metagen
 
 Run them from a PrismLab checkout (they read its .codeformat, lint_rules.toml and sources), or point them at any folder.
 Nothing is installed: the programs are standalone, put this folder on PATH if you like.
-LICENSE.txt is the licence of these programs; THIRD_PARTY_NOTICES.md lists the licences of the code they include.
+LICENSE.txt is the licence of these programs; THIRD_PARTY_NOTICES.md lists the third-party code of PrismLab, licences/ holds its licence texts.
 Windows: if a program reports a missing VCRUNTIME140.dll or MSVCP140.dll, install the Microsoft Visual C++ Redistributable 2015-2022 (x64):
 https://aka.ms/vs/17/release/vc_redist.x64.exe
 Check the download with SHA256SUMS.txt:  certutil -hashfile <archive> SHA256   (PowerShell: Get-FileHash <archive>)
@@ -196,17 +240,29 @@ Requires the Microsoft Visual C++ Redistributable 2015-2022 (x64), https://aka.m
 or MSVCP140.dll is reported missing. Keep the DLLs next to the executables. Check the editor without a window:  prismlab_editor.exe --smoke --scene material
 The editor draws with Vulkan 1.3 when the GPU has it, else through an SDL renderer (Docs/RUNNING.md, --renderer).
 dxcompiler.dll and dxil.dll compile and sign live materials for Direct3D 12; an installed Windows SDK's dxil.dll is used first.
-LICENSE.txt is the licence of PrismLab; THIRD_PARTY_NOTICES.md lists the licences of the libraries, fonts and assets it includes.
+LICENSE.txt is the licence of PrismLab; THIRD_PARTY_NOTICES.md lists the libraries, fonts and assets it includes,
+licences/ holds the licence texts of the libraries and fonts.
 Check the download with SHA256SUMS.txt:  Get-FileHash <archive> -Algorithm SHA256
 """
 
 
+def notice_files():
+    """(name in the archive, path below the root) of every licence file: NOTICE_FILES, then LICENCE_TEXTS."""
+    return [*NOTICE_FILES, *((f"{LICENCE_FOLDER}/{text}", f"ThirdParty/{text}") for text in LICENCE_TEXTS)]
+
+
+def libraries_without_licence(folders):
+    """The names among `folders` (folders of ThirdParty/) that are shipped and have no text in LICENCE_TEXTS."""
+    covered = {text.split("/")[0] for text in LICENCE_TEXTS} | set(FOLDERS_NOT_SHIPPED)
+    return sorted(set(folders) - covered)
+
+
 def add_notices(entries, top, root=ROOT):
-    """Add NOTICE_FILES below `top`; raises PackagingError when one is missing (an archive never ships without its licences)."""
-    for archive_name, relative in NOTICE_FILES:
+    """Add notice_files() below `top`; raises PackagingError when one is missing (an archive never ships without its licences)."""
+    for archive_name, relative in notice_files():
         path = root / relative
         if not path.is_file():
-            raise PackagingError(f"{path} not found: every archive carries the licence and the third-party notices")
+            raise PackagingError(f"{path} not found: every archive carries it (a submodule needs `git submodule update --init`)")
         entries[f"{top}/{archive_name}"] = path
 
 
@@ -357,7 +413,7 @@ def smoke_test(archives):
         say(f"smoke test folder: {scratch}")
         folders = {key: unpack(path, scratch / key) for key, path in archives.items()}
         for key, folder in folders.items():
-            for archive_name, _relative in NOTICE_FILES:
+            for archive_name, _relative in notice_files():
                 if not (folder / archive_name).is_file():
                     raise PackagingError(f"smoke: {archive_name} is not in the {key} archive")
         for key, program, arguments in SMOKE_RUNS:
@@ -425,16 +481,26 @@ def selftest():
         (Path(folder) / "sub" / "x.txt").write_text("x")
         add_tree(tree, Path(folder) / "sub", "top/sub")
         expect("add_tree names", list(tree) == ["top/sub/x.txt"])
+        checkout = Path(folder) / "checkout"  # stands for a checkout with its submodules, which this one may lack
+        for _archive_name, relative in notice_files():
+            (checkout / relative).parent.mkdir(parents=True, exist_ok=True)
+            (checkout / relative).write_text("licence")
         notices = {}
-        add_notices(notices, "top")
-        expect(
-            "the licence and the notices of the repository are packed", sorted(notices) == ["top/LICENSE.txt", "top/THIRD_PARTY_NOTICES.md"]
-        )
-        try:
-            add_notices({}, "top", root=Path(folder))
-            expect("a missing licence stops packing", False)
-        except PackagingError:
-            pass
+        add_notices(notices, "top", root=checkout)
+        expect("the licence and the notices are packed", {"top/LICENSE.txt", "top/THIRD_PARTY_NOTICES.md"} <= set(notices))
+        expect("the text of a submodule is packed", "top/licences/sdl/LICENSE.txt" in notices)
+        expect("every licence text is packed", len(notices) == len(NOTICE_FILES) + len(LICENCE_TEXTS))
+        for missing in ("LICENSE", "ThirdParty/sdl/LICENSE.txt"):
+            (checkout / missing).unlink()
+            try:
+                add_notices({}, "top", root=checkout)
+                expect(f"packing stops without {missing}", False)
+            except PackagingError as error:
+                expect(f"the message names {missing}", Path(missing).name in str(error))
+            (checkout / missing).write_text("licence")
+    bundled = [path.name for path in (ROOT / "ThirdParty").iterdir() if path.is_dir()]
+    expect(f"a licence text for each of {libraries_without_licence(bundled)}", not libraries_without_licence(bundled))
+    expect("a new library without a licence text is found", libraries_without_licence(["zstd", "new_library"]) == ["new_library"])
     expect("dxcompiler.dll and dxil.dll are packed when found", set(OPTIONAL_DLLS) == {"dxcompiler.dll", "dxil.dll"})
     with tempfile.TemporaryDirectory() as folder:
         bin_dir = Path(folder)

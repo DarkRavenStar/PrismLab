@@ -13,16 +13,16 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 | mimalloc | `ThirdParty/mimalloc` (submodule) | v2.1.2 | MIT | [LICENSE at 43ce4bd](https://github.com/microsoft/mimalloc/blob/43ce4bd7fd34bcc730c1c7471c99995597415488/LICENSE) |
 | cgltf | `ThirdParty/cgltf` | v1.15, with [one local patch](../ThirdParty/patches/cgltf/0001-sparse-values-are-tightly-packed.patch) | MIT | [ThirdParty/cgltf/LICENSE](../ThirdParty/cgltf/LICENSE) |
 | stb_image | `ThirdParty/stb` | v2.27, with [two](../ThirdParty/patches/stb/0001-jpeg-table-of-more-than-256-codes.patch) [local patches](../ThirdParty/patches/stb/0001-hdr-file-that-ends-inside-a-row.patch) | MIT or public domain | [ThirdParty/stb/LICENSE](../ThirdParty/stb/LICENSE) |
-| tinyexr | `ThirdParty/tinyexr` | 2024 copy, with six local patches: [1](../ThirdParty/patches/tinyexr/0001-damaged-tiled-files.patch), [2](../ThirdParty/patches/tinyexr/0002-rows-of-files-written-bottom-up.patch), [3](../ThirdParty/patches/tinyexr/0003-failed-decode-frees-what-it-holds.patch), [4](../ThirdParty/patches/tinyexr/0004-block-count-of-the-picture.patch), [5](../ThirdParty/patches/tinyexr/0005-narrow-piz-tiles.patch), [6](../ThirdParty/patches/tinyexr/0006-last-run-of-a-piz-block.patch) | BSD-3-Clause | top of [ThirdParty/tinyexr/tinyexr.h](../ThirdParty/tinyexr/tinyexr.h) |
-| miniz | `ThirdParty/miniz` | 2.1.0 (`MZ_VERSION` "10.1.0" in `miniz.h`) | public domain (Unlicense) | end of [ThirdParty/miniz/miniz.c](../ThirdParty/miniz/miniz.c) |
-| Tracy profiler client | `ThirdParty/tracy` (the client sources `public/` and the licence) | [v0.14.1](https://github.com/wolfpld/tracy/releases/tag/v0.14.1), unchanged copy of the release's source archive | BSD-3-Clause (bundled code: see the notes) | [ThirdParty/tracy/LICENSE](../ThirdParty/tracy/LICENSE) |
+| tinyexr | `ThirdParty/tinyexr` | 2024 copy, with six local patches: [1](../ThirdParty/patches/tinyexr/0001-damaged-tiled-files.patch), [2](../ThirdParty/patches/tinyexr/0002-rows-of-files-written-bottom-up.patch), [3](../ThirdParty/patches/tinyexr/0003-failed-decode-frees-what-it-holds.patch), [4](../ThirdParty/patches/tinyexr/0004-block-count-of-the-picture.patch), [5](../ThirdParty/patches/tinyexr/0005-narrow-piz-tiles.patch), [6](../ThirdParty/patches/tinyexr/0006-last-run-of-a-piz-block.patch) | BSD-3-Clause | [ThirdParty/tinyexr/LICENSE.txt](../ThirdParty/tinyexr/LICENSE.txt) (from the top of `tinyexr.h`) |
+| miniz | `ThirdParty/miniz` | 2.1.0 (`MZ_VERSION` "10.1.0" in `miniz.h`) | MIT (one part also public domain, Unlicense) | [ThirdParty/miniz/LICENSE.txt](../ThirdParty/miniz/LICENSE.txt) (from `miniz.c`) |
+| Tracy profiler client | `ThirdParty/tracy` (the client sources `public/` and the licence texts) | [v0.14.1](https://github.com/wolfpld/tracy/releases/tag/v0.14.1), unchanged copy of the release's source archive | BSD-3-Clause (bundled code: see the notes) | [ThirdParty/tracy/LICENSE](../ThirdParty/tracy/LICENSE) |
 | FreeType | `ThirdParty/freetype` | 2.14.3 | FreeType Licence (FTL) | [ThirdParty/freetype/FTL.TXT](../ThirdParty/freetype/FTL.TXT) |
 | xxHash (XXH3) | `ThirdParty/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [ThirdParty/xxhash/LICENSE](../ThirdParty/xxhash/LICENSE) |
 | zstd (engine::compress, and the KTX2 reader of libktx) | `ThirdParty/zstd` | 1.5.7 | BSD-3-Clause (dual with GPLv2; PrismLab uses it under BSD) | [ThirdParty/zstd/LICENSE](../ThirdParty/zstd/LICENSE) |
 | meshoptimizer | `ThirdParty/meshoptimizer` | 1.2 (commit 9d9890c) | MIT | [ThirdParty/meshoptimizer/LICENSE.md](../ThirdParty/meshoptimizer/LICENSE.md) |
-| MikkTSpace | `ThirdParty/mikktspace` | 2011 reference implementation, with one local patch (see the notes) | zlib | top of [ThirdParty/mikktspace/mikktspace.h](../ThirdParty/mikktspace/mikktspace.h) |
+| MikkTSpace | `ThirdParty/mikktspace` | 2011 reference implementation, with one local patch (see the notes) | zlib | [ThirdParty/mikktspace/LICENSE.txt](../ThirdParty/mikktspace/LICENSE.txt) (from the top of `mikktspace.h`) |
 | msdfgen | `ThirdParty/msdfgen` | 1.13 | MIT | [ThirdParty/msdfgen/LICENSE.txt](../ThirdParty/msdfgen/LICENSE.txt) |
-| stb_truetype | `ThirdParty/stb_truetype` | 1.25 | MIT or public domain | end of [ThirdParty/stb_truetype/stb_truetype.h](../ThirdParty/stb_truetype/stb_truetype.h) |
+| stb_truetype | `ThirdParty/stb_truetype` | 1.25 | MIT or public domain | [ThirdParty/stb_truetype/LICENSE.txt](../ThirdParty/stb_truetype/LICENSE.txt) (from the end of `stb_truetype.h`) |
 | Vulkan headers (Khronos `Vulkan-Headers`) | `ThirdParty/vulkan/include` | vulkan-sdk-1.4.335.0 (2fa20342) | Apache-2.0 | [ThirdParty/vulkan/LICENSE.md](../ThirdParty/vulkan/LICENSE.md) |
 | volk (zeux/volk) | `ThirdParty/volk` | vulkan-sdk-1.4.335.0 (4f3bcee7) | MIT | [ThirdParty/volk/LICENSE.md](../ThirdParty/volk/LICENSE.md) |
 | VulkanMemoryAllocator (AMD GPUOpen) | `ThirdParty/vma` | 3.3.0 (1d8f600f), with a `vmaCalculateLazilyAllocatedBytes` addition to upstream | MIT | [ThirdParty/vma/LICENSE.txt](../ThirdParty/vma/LICENSE.txt) |
@@ -31,7 +31,7 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 | astcenc (ASTC encoder and decoder, library sources only) | `ThirdParty/astcenc` | 5.3.0, [ARM-software/astc-encoder commit bf32abd0](https://github.com/ARM-software/astc-encoder/tree/bf32abd05eccaf3042170b2a85cebdf0bfee5873) | Apache-2.0 | [ThirdParty/astcenc/LICENSE.txt](../ThirdParty/astcenc/LICENSE.txt) |
 | libktx (KTX2 reader; no Basis Universal transcoder) | `ThirdParty/libktx` | 4.4.2, [KhronosGroup/KTX-Software commit 4d6fc70e](https://github.com/KhronosGroup/KTX-Software/tree/4d6fc70eaf62ad0558e63e8d97eb9766118327a6), with one local patch (see the notes) | Apache-2.0 (dfdutils: see its LICENSE) | [ThirdParty/libktx/LICENSE.md](../ThirdParty/libktx/LICENSE.md), [Apache-2.0.txt](../ThirdParty/libktx/Apache-2.0.txt) |
 | MaterialX (MaterialXCore and MaterialXFormat, with the pugixml 1.9 it carries) | `ThirdParty/materialx` | [Version pin](../Cmake/MaterialXVersion.cmake), [AcademySoftwareFoundation/MaterialX tag v1.39.5, commit 7b64921e](https://github.com/AcademySoftwareFoundation/MaterialX/tree/7b64921ef1d42f2d57871e9d2c43dc11f041f26b) | Apache-2.0 (pugixml: MIT) | [ThirdParty/materialx/LICENSE](../ThirdParty/materialx/LICENSE), [THIRD-PARTY.md](../ThirdParty/materialx/THIRD-PARTY.md) |
-| RenderDoc in-application API header | `ThirdParty/renderdoc/renderdoc_app.h` | RenderDoc 1.46, unchanged copy of the header the installer ships | MIT | top of [ThirdParty/renderdoc/renderdoc_app.h](../ThirdParty/renderdoc/renderdoc_app.h) |
+| RenderDoc in-application API header | `ThirdParty/renderdoc/renderdoc_app.h` | RenderDoc 1.46, unchanged copy of the header the installer ships | MIT | [ThirdParty/renderdoc/LICENSE.txt](../ThirdParty/renderdoc/LICENSE.txt) (from the top of `renderdoc_app.h`) |
 | Noto Sans | `ThirdParty/fonts` | 2022 | SIL Open Font License 1.1 | [ThirdParty/fonts/OFL.txt](../ThirdParty/fonts/OFL.txt) |
 | Cascadia Code | `ThirdParty/fonts` | see below | SIL Open Font License 1.1 (upstream) | [ThirdParty/fonts/OFL.txt](../ThirdParty/fonts/OFL.txt) |
 
@@ -40,12 +40,15 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 ## Notes
 
 - **DirectX Shader Compiler**:
-  The LLVM-based [DXC project](https://github.com/microsoft/DirectXShaderCompiler) is distributed under the University of Illinois Open Source License; see its [licence](https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT).
+  The LLVM-based [DXC project](https://github.com/microsoft/DirectXShaderCompiler) is distributed under the University of Illinois Open Source License; see its licence, [ThirdParty/dxc/LICENSE.TXT](../ThirdParty/dxc/LICENSE.TXT) ([upstream at 8f55958](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872e158796195d1b5526761b5a4216bf40/LICENSE.TXT)).
   The Windows editor zip includes `dxcompiler.dll` and `dxil.dll` when the build or the Vulkan SDK has them; the editor uses the `dxil.dll` of an installed Windows SDK first and the packed one when no SDK copy is found.
   `dxil.dll` comes from the Windows SDK redistributables; see the Windows SDK redistribution terms.
 - **Tracy (`v0.14.1`)**:
   - Upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), Copyright (c) 2017–2026 Bartosz Taudul
   - Bundles `libbacktrace` (BSD-3-Clause, [LICENSE](../ThirdParty/tracy/public/libbacktrace/LICENSE)) and `rpmalloc` (public domain)
+  - Also carries LZ4 (BSD-2-Clause), `moodycamel::ConcurrentQueue` (BSD-2-Clause) and `SPSCQueue` (MIT): [LICENSE-bundled-code.txt](../ThirdParty/tracy/LICENSE-bundled-code.txt), copied from the top of those files
+- **SDL3**:
+  - Carries HIDAPI (used under its original licence, [LICENSE-orig.txt](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/src/hidapi/LICENSE-orig.txt)) and `yuv2rgb` (BSD-3-Clause, [LICENSE](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/src/video/yuv2rgb/LICENSE))
 - **MaterialX**:
   - Copyright Contributors to the MaterialX Project
   - Includes `MaterialXCore`, `MaterialXFormat`, `PugiXML`, and `libraries/stdlib/stdlib_defs.mtlx` (no shader-gen or renderer files)

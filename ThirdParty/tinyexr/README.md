@@ -4,7 +4,7 @@
 |---|---|
 | What | tinyexr: OpenEXR reader/writer in one header, with its own embedded copy of miniz for ZIP-compressed EXR files; miniz: a newer deflate/inflate library, used by the vendored libktx reader |
 | Source | vendored copy (RenderDoc `3rdparty/tinyexr` and `3rdparty/miniz`, commit `dff0196bfbd3a30c1f04435692b83aa96c1728f0`). Upstream: https://github.com/syoyo/tinyexr, https://github.com/richgel999/miniz |
-| Licence | tinyexr: BSD-3-Clause (text at the top of `tinyexr.h`, which also carries the OpenEXR notices it contains); miniz 2.1.0: public domain / Unlicense (text at the end of `miniz.c`) |
+| Licence | tinyexr: BSD-3-Clause (text at the top of `tinyexr.h`, which also carries the OpenEXR notices it contains); miniz 2.1.0: MIT, one part also public domain (texts in `miniz.c`, [copy](../miniz/LICENSE.txt)) |
 | Size | `tinyexr.h` 501,160 bytes (our copy, with the local changes below); `miniz.h` 70,486; `miniz.c` 324,296 |
 | SHA-256 `tinyexr.h` | `0a9a1154662f97ab934a745ce1d4ce897c610bf38dc4b918ac7f4aeebcef871e` |
 | SHA-256 `miniz.h` | `9495549a47d4d40d59cf7fe80b0ca0d6603d6999c25b773ff3001c200b4a5ae2` |
