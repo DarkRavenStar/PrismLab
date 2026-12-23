@@ -131,6 +131,8 @@ namespace scene
 		// reflect::LayoutHashOf(scene::LocalTransformComponent) of the build that wrote the file (SceneToJSON); 0 in files
 		// that carry no hash. SceneFromJSON compares it with its own and reports a change (SceneCheck::m_Message).
 		u64 m_LocalsLayoutHash = 0;
+		// The model whose parts m_ModelInstances and m_SourceNodes count: a name for people, "" when it is not known.
+		std::string m_ModelName;
 		std::vector<std::string> m_Names;
 		std::vector<u32> m_Parents; // row of the parent, NO_ROW for a root
 		std::vector<LocalTransformComponent> m_Locals;
@@ -154,12 +156,13 @@ namespace scene
 		u32 m_SourceNode = NO_LINK;
 	};
 
-	// A node with the handle and the row it has, so a destroyed node can come back as the same one (the undo history).
+	// A node with its handle, row and sibling index, so undo can restore its identity and sibling order.
 	struct NodeSnapshot
 	{
 		NodeHandle m_Handle = {};
 		NodeHandle m_Parent = {};
 		u32 m_Row = NO_ROW;
+		u32 m_SiblingIndex = NO_ROW;
 		NodeRecord m_Record = {};
 	};
 
@@ -180,8 +183,8 @@ namespace scene
 	// Replaces `out` with `roots` and everything under them, in row order (parents first). Stale handles are ignored.
 	void SnapshotSubtrees(SceneTables& scene, std::span<const NodeHandle> roots, std::vector<NodeSnapshot>& out);
 
-	// Brings destroyed nodes back with their old handles at their old rows; `nodes` is in row order. False, changing
-	// nothing, when a handle's slot is in use or a parent is missing.
+	// Brings destroyed nodes back with their old handles and sibling order, using their old rows where possible.
+	// `nodes` is in row order. False, changing nothing, when a handle's slot is in use or a parent is missing.
 	bool ReviveNodes(SceneTables& scene, std::span<const NodeSnapshot> nodes);
 
 	// Removes dead rows, orders rows by depth, rebuilds the level table and the handle map. Cheap when nothing changed.

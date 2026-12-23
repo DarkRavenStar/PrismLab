@@ -4,8 +4,7 @@
 // thread while it creates and destroys a job system. It is a program of its own: the replacement would otherwise
 // reach every other test.
 //
-// std::thread itself takes memory with global new, on the thread that starts it. The program measures that cost for one
-// thread first and expects exactly that much per thread the job system starts.
+// Job threads use native start functions, so no global operator new calls are expected.
 
 #include <atomic>
 #include <cstdio>
@@ -149,7 +148,7 @@ namespace
 		return count == allocationsPerThread + 1;
 	}
 
-	bool IsEveryRowFromTheAllocator(jobs::JobWaitType waitType, const char* waitName, u64 allocationsPerThread)
+	bool IsEveryRowFromTheAllocator(jobs::JobWaitType waitType, const char* waitName)
 	{
 		jobs::JobSystem system;
 		jobs::JobSystemDesc desc;
@@ -159,26 +158,20 @@ namespace
 		desc.m_Allocator = { .m_Context = nullptr, .m_Functions = &TEST_ALLOCATOR_FUNCTIONS };
 		StartCounting();
 		jobs::CreateJobSystem(system, desc);
-#if defined(_WIN32)
-		const u32 threadCount = system.m_WorkerThreadCount + system.m_BlockingThreadCount;
-#else
-		// Non-Windows workers use pthread_create directly (no global operator new); only blocking threads use std::thread.
-		const u32 threadCount = system.m_BlockingThreadCount;
-#endif
+
 		jobs::DestroyJobSystem(system);
 		const u64 count = StopCounting();
-		const u64 expected = allocationsPerThread * threadCount;
+		const u64 expected = 0;
 
 		if (count != expected)
 		{
 			std::printf
 			(
 				"%s: %llu global operator new calls while creating and destroying the job system, %llu expected for its "
-				"%u threads\n",
+				"native threads\n",
 				waitName,
 				static_cast<unsigned long long>(count),
-				static_cast<unsigned long long>(expected),
-				threadCount
+				static_cast<unsigned long long>(expected)
 			);
 
 			return false;
@@ -299,10 +292,9 @@ int main()
 		return 1;
 	}
 
-	const bool isHelpClean = IsEveryRowFromTheAllocator(jobs::JobWaitType::HELP, "help", allocationsPerThread);
+	const bool isHelpClean = IsEveryRowFromTheAllocator(jobs::JobWaitType::HELP, "help");
 
-	const bool isFiberClean =
-		IsEveryRowFromTheAllocator(jobs::JobWaitType::SUSPEND_FIBER, "suspend fiber", allocationsPerThread);
+	const bool isFiberClean = IsEveryRowFromTheAllocator(jobs::JobWaitType::SUSPEND_FIBER, "suspend fiber");
 
 	return isHelpClean && isFiberClean ? 0 : 1;
 }

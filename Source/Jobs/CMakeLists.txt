@@ -30,6 +30,14 @@ engine_target_natvis(engine_jobs "${CMAKE_CURRENT_SOURCE_DIR}/jobs.natvis")
 if(ENGINE_BUILD_TESTS)
     engine_add_tests(engine_jobs_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsTests.cpp)
 
+    add_executable(engine_jobs_stack_test Tests/JobSystemStackTest.cpp)
+    target_link_libraries(engine_jobs_stack_test PRIVATE engine::jobs engine::profile)
+    target_compile_features(engine_jobs_stack_test PRIVATE cxx_std_20)
+    engine_target_warnings(engine_jobs_stack_test)
+    engine_embed_manifest(engine_jobs_stack_test)
+    add_test(NAME engine_jobs_stack_test COMMAND engine_jobs_stack_test)
+    set_tests_properties(engine_jobs_stack_test PROPERTIES LABELS stress)
+
     # Separate executable: this test replaces global allocation operators and must not share them with other tests.
     if(NOT PRISMLAB_SANITIZE)
         add_executable(engine_jobs_global_new_test Tests/JobSystemGlobalNewTest.cpp)

@@ -683,6 +683,7 @@ namespace scene
 		const scene::SceneRuntime& runtime = scene.m_Runtime;
 		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
 		std::vector<u8> isTaken(rowCount, 0);
+		std::vector<u32> siblingCounts(rowCount + 1, 0);
 
 		for (const scene::NodeHandle root : roots)
 		{
@@ -701,6 +702,7 @@ namespace scene
 		{
 			const u32 parent = scene.m_Parents[row];
 			const bool isUnderTaken = parent != scene::NO_ROW && isTaken[parent] != 0;
+			const u32 siblingIndex = siblingCounts[parent == scene::NO_ROW ? rowCount : parent]++;
 
 			if (isTaken[row] == 0 && !isUnderTaken)
 			{
@@ -712,8 +714,65 @@ namespace scene
 			node.m_Handle = HandleAt(scene, row);
 			node.m_Parent = parent == scene::NO_ROW ? scene::NodeHandle{} : HandleAt(scene, parent);
 			node.m_Row = row;
+			node.m_SiblingIndex = siblingIndex;
 			FindNodeRecord(scene, node.m_Handle, node.m_Record);
 		}
+	}
+
+	// Reorder only the rows occupied by each sibling group, preserving their interleaving with other parents.
+	void RestoreSiblingOrder(scene::SceneTables& scene, std::span<const scene::NodeSnapshot> nodes)
+	{
+		scene::SceneRuntime& runtime = scene.m_Runtime;
+		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
+		std::vector<u32> siblingIndex(runtime.m_SlotRows.size(), scene::NO_ROW);
+		std::vector<u32> existingHead(rowCount + 1, scene::NO_ROW);
+		std::vector<u32> revivedHead(rowCount + 1, scene::NO_ROW);
+		std::vector<u32> existingTail(rowCount + 1, scene::NO_ROW);
+		std::vector<u32> revivedTail(rowCount + 1, scene::NO_ROW);
+		std::vector<u32> next(rowCount, scene::NO_ROW);
+		std::vector<u32> position(rowCount + 1, 0);
+
+		for (const scene::NodeSnapshot& node : nodes)
+		{
+			siblingIndex[node.m_Handle.m_Index] = node.m_SiblingIndex;
+		}
+
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			const u32 parent = scene.m_Parents[row] == scene::NO_ROW ? rowCount : scene.m_Parents[row];
+			const bool isRevived = siblingIndex[runtime.m_Slots[row]] != scene::NO_ROW;
+			u32& head = isRevived ? revivedHead[parent] : existingHead[parent];
+			u32& tail = isRevived ? revivedTail[parent] : existingTail[parent];
+
+			if (tail == scene::NO_ROW)
+			{
+				head = row;
+			}
+			else
+			{
+				next[tail] = row;
+			}
+
+			tail = row;
+		}
+
+		std::vector<u32>& newRow = runtime.m_ScratchNewRows;
+		newRow.resize(rowCount);
+
+		for (u32 target = 0; target < rowCount; ++target)
+		{
+			const u32 parent = scene.m_Parents[target] == scene::NO_ROW ? rowCount : scene.m_Parents[target];
+			const u32 revived = revivedHead[parent];
+			const bool takeRevived = revived != scene::NO_ROW &&
+				(existingHead[parent] == scene::NO_ROW || siblingIndex[runtime.m_Slots[revived]] <= position[parent]);
+
+			u32& head = takeRevived ? revivedHead[parent] : existingHead[parent];
+			newRow[head] = target;
+			head = next[head];
+			++position[parent];
+		}
+
+		MoveColumnsToNewRows(scene, newRow, rowCount, rowCount);
 	}
 
 	bool ReviveNodes(scene::SceneTables& scene, std::span<const scene::NodeSnapshot> nodes)
@@ -729,12 +788,24 @@ namespace scene
 		const u32 oldCount = static_cast<u32>(scene.m_Parents.size());
 		const u32 reviveCount = static_cast<u32>(nodes.size());
 
+		std::vector<u8> isRevivedSlot(runtime.m_SlotRows.size(), 0);
+
+		for (const scene::NodeSnapshot& node : nodes)
+		{
+			isRevivedSlot[node.m_Handle.m_Index] = 1;
+		}
+
+		std::erase_if
+		(
+			runtime.m_FreeSlots,
+			[&](u32 slot) { return isRevivedSlot[slot] != 0; }
+		);
+
 		for (const scene::NodeSnapshot& node : nodes)
 		{
 			const bool isRoot = node.m_Parent.m_Generation == 0;
 			const u32 parentRow = isRoot ? scene::NO_ROW : RowOfNoFlush(runtime, node.m_Parent);
 			const u32 slot = node.m_Handle.m_Index;
-			std::erase(runtime.m_FreeSlots, slot);
 			runtime.m_SlotGenerations[slot] = node.m_Handle.m_Generation;
 			runtime.m_SlotRows[slot] = static_cast<u32>(scene.m_Parents.size());
 			AppendRow
@@ -752,7 +823,7 @@ namespace scene
 			);
 		}
 
-		// Put each revived row back where it was, so sibling order returns too.
+		// Start at the old absolute rows, then correct any sibling order changed by intervening edits.
 		const u32 rowCount = oldCount + reviveCount;
 		std::vector<u32>& newRow = runtime.m_ScratchNewRows;
 		newRow.assign(rowCount, scene::NO_ROW);
@@ -767,6 +838,7 @@ namespace scene
 		}
 
 		MoveColumnsToNewRows(scene, newRow, rowCount, rowCount);
+		RestoreSiblingOrder(scene, nodes);
 		runtime.m_IsStructureDirty = true;
 		runtime.m_HasDirtyRows = true;
 		CountTransformEdit(runtime);
@@ -870,6 +942,7 @@ namespace scene
 
 	void ClearScene(scene::SceneTables& scene)
 	{
+		scene.m_ModelName.clear();
 		scene.m_Names.clear();
 		scene.m_Parents.clear();
 		scene.m_Locals.clear();

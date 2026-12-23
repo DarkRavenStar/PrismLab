@@ -1188,6 +1188,94 @@ TEST_CASE("UndoOfAReparentPutsTheNodeBackAmongItsSiblings")
 	CHECK(isInFirstOrder());
 }
 
+TEST_CASE("UndoDeleteRestoresSiblingOrderAfterInterleavingChanges")
+{
+	scene::SceneTables scene;
+	scene::SceneHistory history;
+	const scene::NodeHandle a = scene::CreateNode(scene, { .m_Name = "a" });
+	const scene::NodeHandle b = scene::CreateNode(scene, { .m_Name = "b" });
+	const scene::NodeHandle a1 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a1" });
+	const scene::NodeHandle a2 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a2" });
+	const scene::NodeHandle b1 = scene::CreateNode(scene, { .m_Parent = b, .m_Name = "b1" });
+	const scene::NodeHandle deleted[] = { a2 };
+	REQUIRE(scene::EditDestroyNodes(scene, history, deleted));
+	REQUIRE(scene::EditReparent(scene, history, a1, b1) == scene::SceneResult::OK);
+	REQUIRE(scene::UndoEdit(scene, history));
+	REQUIRE(scene::UndoEdit(scene, history));
+	CHECK(scene::SiblingIndexOf(scene, a1) == 0);
+	CHECK(scene::SiblingIndexOf(scene, a2) == 1);
+	CHECK(scene::CheckInvariants(scene).m_IsValid);
+}
+
+TEST_CASE("UndoDeleteRestoresSeveralSiblingsAndSubtrees")
+{
+	scene::SceneTables scene;
+	scene::SceneHistory history;
+	const scene::NodeHandle a = scene::CreateNode(scene, { .m_Name = "a" });
+	const scene::NodeHandle b = scene::CreateNode(scene, { .m_Name = "b" });
+	const scene::NodeHandle a1 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a1" });
+	const scene::NodeHandle a2 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a2" });
+	const scene::NodeHandle a3 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a3" });
+	const scene::NodeHandle b1 = scene::CreateNode(scene, { .m_Parent = b, .m_Name = "b1" });
+	const scene::NodeHandle a4 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a4" });
+	const scene::NodeHandle child1 = scene::CreateNode(scene, { .m_Parent = a2, .m_Name = "child1" });
+	const scene::NodeHandle child2 = scene::CreateNode(scene, { .m_Parent = a2, .m_Name = "child2" });
+	const scene::NodeHandle deleted[] = { a2, a3 };
+	REQUIRE(scene::EditDestroyNodes(scene, history, deleted));
+	REQUIRE(scene::EditReparent(scene, history, a1, b1) == scene::SceneResult::OK);
+	REQUIRE(scene::UndoEdit(scene, history));
+	REQUIRE(scene::UndoEdit(scene, history));
+	CHECK(scene::SiblingIndexOf(scene, a1) == 0);
+	CHECK(scene::SiblingIndexOf(scene, a2) == 1);
+	CHECK(scene::SiblingIndexOf(scene, a3) == 2);
+	CHECK(scene::SiblingIndexOf(scene, a4) == 3);
+	CHECK(scene::ParentOf(scene, child1) == a2);
+	CHECK(scene::SiblingIndexOf(scene, child1) == 0);
+	CHECK(scene::SiblingIndexOf(scene, child2) == 1);
+	CHECK(scene::CheckInvariants(scene).m_IsValid);
+}
+
+TEST_CASE("UndoDeleteRestoresRootAndSiblingOrder")
+{
+	scene::SceneTables scene;
+	scene::SceneHistory history;
+	const scene::NodeHandle a = scene::CreateNode(scene, { .m_Name = "a" });
+	const scene::NodeHandle b = scene::CreateNode(scene, { .m_Name = "b" });
+	const scene::NodeHandle c = scene::CreateNode(scene, { .m_Name = "c" });
+	const scene::NodeHandle a1 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a1" });
+	const scene::NodeHandle a2 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a2" });
+	const scene::NodeHandle b1 = scene::CreateNode(scene, { .m_Parent = b, .m_Name = "b1" });
+	const scene::NodeHandle deleted[] = { c, a2 };
+	REQUIRE(scene::EditDestroyNodes(scene, history, deleted));
+	REQUIRE(scene::EditReparent(scene, history, a1, b1) == scene::SceneResult::OK);
+	REQUIRE(scene::UndoEdit(scene, history));
+	REQUIRE(scene::UndoEdit(scene, history));
+	CHECK(scene::SiblingIndexOf(scene, c) == 2);
+	CHECK(scene::SiblingIndexOf(scene, a1) == 0);
+	CHECK(scene::SiblingIndexOf(scene, a2) == 1);
+	CHECK(scene::CheckInvariants(scene).m_IsValid);
+}
+
+TEST_CASE("RedoCreateRestoresSiblingOrderAfterInterleavingChanges")
+{
+	scene::SceneTables scene;
+	scene::SceneHistory history;
+	const scene::NodeHandle a = scene::CreateNode(scene, { .m_Name = "a" });
+	const scene::NodeHandle b = scene::CreateNode(scene, { .m_Name = "b" });
+	const scene::NodeHandle a1 = scene::CreateNode(scene, { .m_Parent = a, .m_Name = "a1" });
+	const scene::NodeHandle a2 = scene::EditCreateNode(scene, history, { .m_Parent = a, .m_Name = "a2" });
+	const scene::NodeHandle b1 = scene::CreateNode(scene, { .m_Parent = b, .m_Name = "b1" });
+	REQUIRE(scene::UndoEdit(scene, history));
+	REQUIRE(scene::SetParent(scene, a1, b1) == scene::SceneResult::OK);
+	scene::FlushStructure(scene);
+	REQUIRE(scene::SetParent(scene, a1, a) == scene::SceneResult::OK);
+	scene::FlushStructure(scene);
+	REQUIRE(scene::RedoEdit(scene, history));
+	CHECK(scene::SiblingIndexOf(scene, a1) == 0);
+	CHECK(scene::SiblingIndexOf(scene, a2) == 1);
+	CHECK(scene::CheckInvariants(scene).m_IsValid);
+}
+
 TEST_CASE("GroupedEditsUndoAsOneStep")
 {
 	scene::SceneTables scene;

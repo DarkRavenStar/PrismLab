@@ -288,6 +288,17 @@ namespace
 		std::atomic<u32> m_StartedCount{ 0 };
 	};
 
+	void StartEditorBlockingThread(void* userData, u32 scratchSlot)
+	{
+		MARK_UNUSED(scratchSlot);
+		WorkerStartContext& context = *static_cast<WorkerStartContext*>(userData);
+
+		if (context.m_CrashHandler != nullptr)
+		{
+			MARK_UNUSED(platform::RegisterThreadForCrashHandling(*context.m_CrashHandler));
+		}
+	}
+
 	void StartEditorWorker(void* userData, u32 workerIndex)
 	{
 		WorkerStartContext& context = *static_cast<WorkerStartContext*>(userData);
@@ -295,8 +306,7 @@ namespace
 
 		if (context.m_CrashHandler != nullptr)
 		{
-			// Ignored on purpose: past CRASH_HANDLER_DEFAULT_MAX_THREADS (OUT_OF_MEMORY) the worker still reports every
-			// crash but a stack overflow.
+			// Registration can fail; the worker still reports crashes other than stack overflows.
 			MARK_UNUSED(platform::RegisterThreadForCrashHandling(*context.m_CrashHandler));
 		}
 
@@ -1067,9 +1077,9 @@ namespace
 	}
 
 	// Crash files (Platform/CrashHandler.h) go to the preferences folder, which SDL creates. Installed before the job
-	// system so that every worker registers as it starts. Never uninstalled: a crash during shutdown is reported too,
+	// system so that job threads register as they start. Never uninstalled: a crash during shutdown is reported too,
 	// and the process ends right after. `crashFolder` stays empty when no handler is installed.
-	void InstallHostCrashHandler(platform::CrashHandler& crashHandler, std::string& crashFolder)
+	void InstallHostCrashHandler(platform::CrashHandler& crashHandler, std::string& crashFolder, u32 maxThreads)
 	{
 		if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
 		{
@@ -1077,7 +1087,11 @@ namespace
 			SDL_free(preferencesFolder);
 			const platform::PlatformStatus crashStatus = platform::InstallCrashHandler
 			(
-				{ .m_OutputDirectory = crashFolder.c_str(), .m_FilePrefix = CRASH_FILE_PREFIX },
+				{
+					.m_OutputDirectory = crashFolder.c_str(),
+					.m_FilePrefix = CRASH_FILE_PREFIX,
+					.m_MaxThreads = maxThreads,
+				},
 				crashHandler
 			);
 
@@ -1582,6 +1596,15 @@ namespace
 		const bool isRecoveryNeeded = editor::IsRecoveryNeeded(isUiHostLost, isRenderDeviceLost);
 
 		return host.m_Window.m_IsNativeVulkan && isRecoveryNeeded;
+	}
+
+	// True when a loss is pending and cannot be repaired yet (editor::IsRecoveryWaitingForWindow).
+	bool IsWaitingToRecover(const HostRun& host)
+	{
+		const bool isLost = IsNativeVulkanLost(host);
+		const bool isMinimized = (SDL_GetWindowFlags(host.m_Window.m_Window) & SDL_WINDOW_MINIMIZED) != 0;
+
+		return editor::IsRecoveryWaitingForWindow(isLost, isMinimized);
 	}
 
 	// Creates the device, the swapchain and the UI backends again, the way InitializeFrameLoop did the first time; true when the
@@ -3177,15 +3200,23 @@ namespace
 			}
 
 			// A loss seen by the acquire, the submit, the present or a panel's frame: rebuild the GPU side now, between frames.
+			// A minimized window has no surface to rebuild on: the work is saved and RunFrameLoop rests until it is back.
+			const bool isWaiting = IsWaitingToRecover(host);
 			const bool isLost = IsNativeVulkanLost(host);
+			const bool isRecoveryDue = isLost && !isWaiting;
 			bool isRecovered = false;
 
-			if (isLost)
+			if (isWaiting)
+			{
+				AutosaveNow(host);
+			}
+
+			if (isRecoveryDue)
 			{
 				isRecovered = RecoverNativeVulkan(host, loop);
 			}
 
-			if (isLost && !isRecovered)
+			if (isRecoveryDue && !isRecovered)
 			{
 				loop.m_IsRunning = false; // the error is logged; FinishRun reports the lost device
 			}
@@ -3362,7 +3393,11 @@ namespace
 			bool hasInputEvent = false;
 			PumpEvents(host, loop, hasInputEvent);
 
-			if (loop.m_IsBackgrounded && loop.m_IsRunning)
+			// A quit that needs no answer still ends the run while the window is away, and only a frame takes it.
+			const bool isWaiting = IsWaitingToRecover(host);
+			const bool isResting = loop.m_IsBackgrounded || (isWaiting && !host.m_Application->m_Workspace.m_IsQuitRequested);
+
+			if (isResting && loop.m_IsRunning)
 			{
 				SDL_Delay(BACKGROUND_WAIT_MILLISECONDS);
 				continue;
@@ -3743,23 +3778,28 @@ namespace
 
 		platform::CrashHandler crashHandler;
 		std::string crashFolder;
-		InstallHostCrashHandler(crashHandler, crashFolder);
 		// The application owns the one job system and passes it down with the registry (App/EngineContext.h).
 		const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
 		const u32 defaultWorkerCount = hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
+		const u32 workerCount =
+			host.m_Options.m_WorkerThreadCount >= 0 ? static_cast<u32>(host.m_Options.m_WorkerThreadCount) : defaultWorkerCount;
+		const u32 blockingCount = std::min(jobs::DefaultJobPolicy().m_BlockingThreadCount, jobs::MAXIMUM_BLOCKING_THREAD_COUNT);
+		const u64 requiredCrashThreads = static_cast<u64>(workerCount) + blockingCount + 1;
+		const u64 crashThreadLimit = std::max<u64>(platform::CRASH_HANDLER_DEFAULT_MAX_THREADS, requiredCrashThreads);
+		InstallHostCrashHandler(crashHandler, crashFolder, static_cast<u32>(std::min<u64>(crashThreadLimit, UINT32_MAX)));
 		WorkerStartContext workerStart
 		{
 			.m_Platform = host.m_Platform,
 			.m_CrashHandler = crashHandler.m_State != nullptr ? &crashHandler : nullptr,
 		};
 
-		jobs::JobSystem jobSystem({
-			.m_WorkerThreadCount =
-			host.m_Options.m_WorkerThreadCount >= 0
-				? static_cast<u32>(host.m_Options.m_WorkerThreadCount)
-				: defaultWorkerCount,
+		jobs::JobSystem jobSystem(
+		{
+			.m_WorkerThreadCount = workerCount,
 			.m_WorkerStartCallback = StartEditorWorker,
 			.m_WorkerStartUserData = &workerStart,
+			.m_BlockingThreadStartCallback = StartEditorBlockingThread,
+			.m_BlockingThreadStartUserData = &workerStart,
 		});
 
 		// creator, workers and blocking threads each own a slot

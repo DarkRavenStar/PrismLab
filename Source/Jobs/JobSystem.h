@@ -269,10 +269,13 @@ namespace jobs
 		bool m_ShouldRecordJobZones = true;
 		WorkerStartCallback m_WorkerStartCallback = nullptr; // null = workers start without a hook
 		void* m_WorkerStartUserData = nullptr;
+		// Called after naming each blocking thread; the index is its scratch slot.
+		WorkerStartCallback m_BlockingThreadStartCallback = nullptr;
+		void* m_BlockingThreadStartUserData = nullptr;
 		// Every row of the system (queues, statistics, lanes, thread rows, fiber records) comes from it. It must be
 		// thread-safe (workers create fibers and the overflow list grows on any thread) and stay valid until
 		// DestroyJobSystem returns. A failed allocation logs and aborts, except a fiber record or stack, where the
-		// thread helps instead. Thread stacks and what std::thread allocates do not go through it.
+		// thread helps instead. Thread stacks do not go through it.
 		core::Allocator m_Allocator = core::HeapAllocator();
 	};
 
@@ -365,11 +368,7 @@ namespace jobs
 
 		JobSystem& operator=(const JobSystem&) = delete;
 
-#if defined(_WIN32)
-		std::thread* m_WorkerThreads = nullptr;
-#else
-		struct WorkerThread* m_WorkerThreads = nullptr;
-#endif
+		struct JobThread* m_WorkerThreads = nullptr;
 		// The worker table contains m_WorkerThreadCount rows.
 		u32 m_WorkerThreadCount = 0;
 		// m_Queues and m_ThreadStats hold m_QueueCount + 1 rows each: the main thread, every worker, and one extra queue that
@@ -415,7 +414,7 @@ namespace jobs
 		alignas(CACHE_LINE_BYTES) SleepState* m_SleepState = nullptr;
 		// null in inline mode and with 0 blocking threads
 		BlockingJobQueue* m_BlockingLane = nullptr;
-		std::thread* m_BlockingThreads = nullptr; // [m_BlockingThreadCount] blocking thread rows
+		JobThread* m_BlockingThreads = nullptr; // [m_BlockingThreadCount] blocking thread rows
 		u32 m_BlockingThreadCount = 0;
 		core::Allocator m_Allocator{}; // set by CreateJobSystem from the desc
 		// null in inline mode and with a capacity of 0
@@ -428,8 +427,8 @@ namespace jobs
 #pragma warning(pop)
 #endif
 
-	// Starts the system on the calling thread, which becomes thread 0 (it gets queue 0 but no std::thread: it is the caller
-	// itself). `system` must be empty (default-constructed, or destroyed).
+	// Starts the system on the calling thread, which becomes thread 0 and keeps queue 0.
+	// `system` must be empty (default-constructed, or destroyed).
 	void CreateJobSystem(JobSystem& system, const JobSystemDesc& desc);
 
 	// Joins the workers, then the blocking threads, and frees every row. Queued jobs are dropped: Wait() on your counters

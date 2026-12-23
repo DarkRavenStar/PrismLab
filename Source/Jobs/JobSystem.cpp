@@ -38,7 +38,16 @@
 #include <thread>
 #include <utility>
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <process.h>
+#else
 #include <pthread.h>
 #endif
 
@@ -64,6 +73,16 @@
 
 namespace
 {
+	// Every job thread reserves this much: shader compiles are the deepest work on them. Peak stack of one compile,
+	// measured as Bench/JobsFrameBench.cpp measures a frame (a thread's own stack), on Windows, Debug and Release alike:
+	// DXC to DXIL 1.09 MiB for a chain of 10,000 nodes (0.13 MiB for 1,000), DXC to SPIR-V 0.12 MiB, glslang 0.06 MiB
+	// (0.16 MiB under AddressSanitizer on Linux, where there is no DXC), lowering and emitting 0.01 MiB.
+	// 3 MiB is over twice the worst case; only address space is reserved. Sanitizers add redzones to every frame.
+#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD) || defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+	constexpr u32 JOB_THREAD_STACK_BYTES = 8u * 1024u * 1024u;
+#else
+	constexpr u32 JOB_THREAD_STACK_BYTES = 3u * 1024u * 1024u;
+#endif
 
 	// `count` rows from the system's allocator, each default-initialised as new T[count] would (rows hold atomics,
 	// mutexes or threads). Null for a count of 0; logs and aborts when there is no memory.
@@ -679,25 +698,6 @@ namespace
 		return enqueuePosition == dequeuePosition;
 	}
 
-	// Starts a thread and aborts when the OS refuses one, like the POSIX worker path does with pthread_create.
-	// Without exceptions std::thread terminates by itself; with them it would unwind out of CreateJobSystem
-	// while earlier workers already run.
-	template <typename Function>
-	std::thread StartThreadOrAbort(Function function)
-	{
-#if defined(__cpp_exceptions)
-		try
-		{
-			return std::thread(std::move(function));
-		}
-		catch (...)
-		{
-			std::abort();
-		}
-#else
-		return std::thread(std::move(function));
-#endif
-	}
 } // namespace
 
 namespace jobs
@@ -808,31 +808,103 @@ namespace jobs
 	// threads could take them.
 	void RunRange(const RangeJob* task, u32 first, u32 last);
 
-#if !defined(_WIN32)
-	struct WorkerThread
+	struct JobThread
 	{
+#if defined(_WIN32)
+		HANDLE m_Thread = nullptr;
+#else
 		pthread_t m_Thread{};
-		jobs::JobSystem* m_System = nullptr;
+#endif
+		JobSystem* m_System = nullptr;
 		u32 m_Index = 0;
-		void (*m_Callback)(void*, u32) = nullptr;
+		u32 m_NameIndex = 0;
+		WorkerStartCallback m_Callback = nullptr;
 		void* m_UserData = nullptr;
+		bool m_IsBlocking = false;
 	};
 
-	void* WorkerThreadEntry(void* argument)
+#if defined(_WIN32)
+	u32 __stdcall JobThreadEntry(void* argument)
+#else
+	void* JobThreadEntry(void* argument)
+#endif
 	{
-		WorkerThread& worker = *static_cast<WorkerThread*>(argument);
-		NameJobThread("worker", worker.m_Index);
+		JobThread& thread = *static_cast<JobThread*>(argument);
+		NameJobThread(thread.m_IsBlocking ? "blocking" : "worker", thread.m_NameIndex);
 
-		if (worker.m_Callback != nullptr)
+		if (thread.m_Callback != nullptr)
 		{
-			worker.m_Callback(worker.m_UserData, worker.m_Index);
+			thread.m_Callback(thread.m_UserData, thread.m_Index);
 		}
 
-		WorkerMain(*worker.m_System, worker.m_Index);
-
+		if (thread.m_IsBlocking)
+		{
+			BlockingThreadMain(*thread.m_System, thread.m_Index);
+		}
+		else
+		{
+			WorkerMain(*thread.m_System, thread.m_Index);
+		}
+#if defined(_WIN32)
+		return 0;
+#else
 		return nullptr;
-	}
 #endif
+	}
+
+	// Abort rather than unwind while previously started threads still use the system.
+	void StartThreadOrAbort(JobThread& thread)
+	{
+#if defined(_WIN32)
+		thread.m_Thread = reinterpret_cast<HANDLE>
+		(
+			_beginthreadex(nullptr, JOB_THREAD_STACK_BYTES, JobThreadEntry, &thread, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr)
+		);
+
+		const bool isStarted = thread.m_Thread != nullptr;
+#else
+		pthread_attr_t attributes;
+		const bool isInitialized = pthread_attr_init(&attributes) == 0;
+
+		if (!isInitialized)
+		{
+			std::abort();
+		}
+
+		const bool isStackSizeSet = pthread_attr_setstacksize(&attributes, JOB_THREAD_STACK_BYTES) == 0;
+
+		if (!isStackSizeSet)
+		{
+			std::abort();
+		}
+
+		const bool isStarted = pthread_create(&thread.m_Thread, &attributes, JobThreadEntry, &thread) == 0;
+		pthread_attr_destroy(&attributes);
+#endif
+		if (!isStarted)
+		{
+			std::abort();
+		}
+	}
+
+	void JoinThreadOrAbort(JobThread& thread)
+	{
+#if defined(_WIN32)
+		const bool isJoined = WaitForSingleObject(thread.m_Thread, INFINITE) == WAIT_OBJECT_0;
+		const bool isClosed = CloseHandle(thread.m_Thread) != 0;
+
+		if (!isClosed)
+		{
+			std::abort();
+		}
+#else
+		const bool isJoined = pthread_join(thread.m_Thread, nullptr) == 0;
+#endif
+		if (!isJoined)
+		{
+			std::abort();
+		}
+	}
 
 	jobs::JobSystem::JobSystem(const JobSystemDesc& desc)
 	{
@@ -986,8 +1058,7 @@ namespace jobs
 		}
 	}
 
-	// Workers start last: every queue exists before anyone can steal.
-	// Both thread tables and their counts are complete before the first thread reads them.
+	// Both tables and counts exist before any thread reads them.
 	static void StartWorkerThreads(
 		jobs::JobSystem& system,
 		const JobSystemDesc& desc,
@@ -995,86 +1066,41 @@ namespace jobs
 		u32 blockingThreadCount
 	)
 	{
-#if defined(_WIN32)
-		system.m_WorkerThreads = AllocateRows<std::thread>(allocator, desc.m_WorkerThreadCount);
-#else
-		system.m_WorkerThreads = AllocateRows<WorkerThread>(allocator, desc.m_WorkerThreadCount);
-		pthread_attr_t workerAttributes;
-		// Shader compilation needs more than mobile defaults.
-		constexpr std::size_t WORKER_STACK_BYTES = 2u * 1024u * 1024u;
-
-		const bool isAttrInitialized = pthread_attr_init(&workerAttributes) == 0;
-
-		if (!isAttrInitialized)
-		{
-			std::abort();
-		}
-
-		const bool isStackSizeSet = pthread_attr_setstacksize(&workerAttributes, WORKER_STACK_BYTES) == 0;
-
-		if (!isStackSizeSet)
-		{
-			std::abort();
-		}
-#endif
+		system.m_WorkerThreads = AllocateRows<JobThread>(allocator, desc.m_WorkerThreadCount);
 		system.m_WorkerThreadCount = desc.m_WorkerThreadCount;
 		const u32 startedBlockingThreadCount = system.m_BlockingLane != nullptr ? blockingThreadCount : 0;
-		system.m_BlockingThreads = AllocateRows<std::thread>(allocator, startedBlockingThreadCount);
+		system.m_BlockingThreads = AllocateRows<JobThread>(allocator, startedBlockingThreadCount);
 		system.m_BlockingThreadCount = startedBlockingThreadCount;
 
-		for (u32 i = 0; i < desc.m_WorkerThreadCount; ++i)
+		for (u32 i = 0; i < system.m_WorkerThreadCount; ++i)
 		{
-#if defined(_WIN32)
-			system.m_WorkerThreads[i] = StartThreadOrAbort
-			(
-				[&system, i, startCallback = desc.m_WorkerStartCallback, startUserData = desc.m_WorkerStartUserData]
-				{
-					NameJobThread("worker", i + 1);
-
-					if (startCallback != nullptr)
-					{
-						startCallback(startUserData, i + 1);
-					}
-
-					WorkerMain(system, i + 1);
-				}
-			);
-#else
-			WorkerThread& worker = system.m_WorkerThreads[i];
-			worker.m_System = &system;
-			worker.m_Index = i + 1;
-			worker.m_Callback = desc.m_WorkerStartCallback;
-			worker.m_UserData = desc.m_WorkerStartUserData;
-
-			if (pthread_create(&worker.m_Thread, &workerAttributes, WorkerThreadEntry, &worker) != 0)
-			{
-				std::abort();
-			}
-#endif
+			JobThread& thread = system.m_WorkerThreads[i];
+			thread.m_System = &system;
+			thread.m_Index = i + 1;
+			thread.m_NameIndex = thread.m_Index;
+			thread.m_Callback = desc.m_WorkerStartCallback;
+			thread.m_UserData = desc.m_WorkerStartUserData;
+			StartThreadOrAbort(thread);
 		}
-#if !defined(_WIN32)
-		pthread_attr_destroy(&workerAttributes);
-#endif
 	}
 
-	static void StartBlockingThreads(jobs::JobSystem& system)
+	static void StartBlockingThreads(jobs::JobSystem& system, const JobSystemDesc& desc)
 	{
 		for (u32 i = 0; i < system.m_BlockingThreadCount; ++i)
 		{
-			// Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
-			const u32 scratchSlot = system.m_QueueCount + i;
-			system.m_BlockingThreads[i] = StartThreadOrAbort
-			(
-				[&system, scratchSlot, i]
-				{
-					NameJobThread("blocking", i);
-					BlockingThreadMain(system, scratchSlot);
-				}
-			);
+			JobThread& thread = system.m_BlockingThreads[i];
+			thread.m_System = &system;
+			// Scratch slots follow the creator and the workers.
+			thread.m_Index = system.m_QueueCount + i;
+			thread.m_NameIndex = i;
+			thread.m_Callback = desc.m_BlockingThreadStartCallback;
+			thread.m_UserData = desc.m_BlockingThreadStartUserData;
+			thread.m_IsBlocking = true;
+			StartThreadOrAbort(thread);
 		}
 	}
 
-	// Runs on the creating thread, which becomes thread 0 (it gets queue 0 but no std::thread: it is the caller itself).
+	// The creating thread becomes thread 0 and keeps queue 0.
 	void CreateJobSystem(jobs::JobSystem& system, const JobSystemDesc& desc)
 	{
 		CORE_ASSERT_MESSAGE(system.m_QueueCount == 0, "CreateJobSystem on a system that is running: DestroyJobSystem it first");
@@ -1096,7 +1122,7 @@ namespace jobs
 
 		CreateLanes(system, desc, allocator, blockingThreadCount);
 		StartWorkerThreads(system, desc, allocator, blockingThreadCount);
-		StartBlockingThreads(system);
+		StartBlockingThreads(system, desc);
 	}
 
 #if JOBS_ENABLE_VARIANTS
@@ -1138,14 +1164,7 @@ namespace
 
 		for (u32 i = 0; i < system.m_WorkerThreadCount; ++i)
 		{
-#if defined(_WIN32)
-			system.m_WorkerThreads[i].join();
-#else
-			if (pthread_join(system.m_WorkerThreads[i].m_Thread, nullptr) != 0)
-			{
-				std::abort();
-			}
-#endif
+			jobs::JoinThreadOrAbort(system.m_WorkerThreads[i]);
 		}
 	}
 } // namespace
@@ -1263,7 +1282,7 @@ namespace jobs
 
 		for (u32 i = 0; i < system.m_BlockingThreadCount; ++i)
 		{
-			system.m_BlockingThreads[i].join();
+			JoinThreadOrAbort(system.m_BlockingThreads[i]);
 		}
 
 		{

@@ -108,6 +108,13 @@ TEST_CASE("an idle wait that reports a lost device sets the loss, and what the G
 	CHECK(editor::IsRecoveryNeeded(isDeviceLost, false));
 }
 
+TEST_CASE("the recreation after a loss waits while the window is minimized")
+{
+	CHECK(editor::IsRecoveryWaitingForWindow(true, true));
+	CHECK_FALSE(editor::IsRecoveryWaitingForWindow(true, false));
+	CHECK_FALSE(editor::IsRecoveryWaitingForWindow(false, true));
+}
+
 TEST_CASE("an idle wait that fails for another reason does not free what the GPU may still read")
 {
 	i32 result = RESULT_OUT_OF_HOST_MEMORY;

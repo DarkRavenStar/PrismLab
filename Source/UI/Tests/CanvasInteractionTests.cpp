@@ -3766,6 +3766,34 @@ TEST_CASE("UiAFrameMovesInTheMinimapWhileItIsDragged")
 	CHECK(DrawnBounds(frameColor).min.y > before.min.y + 1.0f);
 }
 
+TEST_CASE("UiADoubleClickOnAFrameTitleIsNotOneOnTheEmptyCanvas")
+{
+	HeadlessCanvas canvas;
+	canvas.m_Frames.push_back(
+	{
+		.m_Title = "Group",
+		.m_Position = { .x = -40.0f, .y = -60.0f },
+		.m_Size = { .x = 300.0f, .y = 260.0f },
+	});
+
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+
+	// above the frame there is only canvas
+	const ui::Vec2 title = canvas.m_Frames[0].m_Position + HEADER_OFFSET;
+	const ui::Vec2 emptyCanvas = canvas.m_Frames[0].m_Position - HEADER_OFFSET;
+
+	for (const bool isOnTitle : { true, false })
+	{
+		canvas.MoveMouse(canvas.ScreenPoint(isOnTitle ? title : emptyCanvas));
+		canvas.SetButton(LEFT_BUTTON, true);
+		canvas.SetButton(LEFT_BUTTON, false);
+		canvas.SetButton(LEFT_BUTTON, true);
+		CHECK(canvas.m_Events.m_WasEmptyDoubleClicked == !isOnTitle);
+		canvas.SetButton(LEFT_BUTTON, false);
+	}
+}
+
 TEST_CASE("UiTheHintOfAnEmptyCanvasFollowsTheUIScale")
 {
 	constexpr f32 DOUBLE_SCALE = 2.0f;

@@ -714,7 +714,10 @@ TEST_CASE("TheVerticesFlatNormalsMayAddCountInTheVertexBudget")
 	render::ModelAsset model;
 	render::GLTFReport report;
 
-	CHECK_FALSE(ImportGLTFText(text.c_str(), model, report));
+	const u8* const bytes = reinterpret_cast<const u8*>(text.data());
+	const render::GLTFImportOptions options{ .m_IsMeshOptimized = false }; // keeps a wrong answer quick
+
+	CHECK_FALSE(render::ImportGLTFMemory(bytes, text.size(), "", model, report, options));
 	CHECK(report.m_Error.find("too many vertices") != std::string::npos);
 	CHECK(model.m_Primitives.empty());
 }

@@ -86,4 +86,11 @@ namespace editor
 	{
 		return isUiHostLost || isRenderDeviceLost;
 	}
+
+	// Whether that recreation waits for the window: the surface of a minimized window has no size (Windows), so no swapchain
+	// can be made for it. Tried then, every attempt fails and the editor quits.
+	[[nodiscard]] inline bool IsRecoveryWaitingForWindow(bool isRecoveryNeeded, bool isWindowMinimized)
+	{
+		return isRecoveryNeeded && isWindowMinimized;
+	}
 } // namespace editor

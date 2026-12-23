@@ -746,6 +746,44 @@ TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
 	std::filesystem::remove(FREE_PATH);
 }
 
+TEST_CASE("ASceneFileSavedWithAnotherModelSaysSoWhenItIsLoaded")
+{
+	constexpr const char* SCENE_PATH = "outliner_other_model_tests_scene.json";
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	const render::ModelAsset model;
+
+	// "" is the key of the built-in model
+	for (const char* savedKey : { "models/car.glb", "" })
+	{
+		editor::OutlinerPanel panel;
+		editor::BindOutliner(panel, { .m_Registry = &registry });
+		std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", SCENE_PATH);
+		REQUIRE(editor::SetOutlinerModel(panel, model, savedKey));
+		editor::OutlinerAddNode(panel, {}, "saved");
+		REQUIRE(editor::OutlinerSave(panel));
+
+		// the same model, also from another folder: nothing to say
+		REQUIRE(editor::OutlinerLoad(panel));
+		CHECK(panel.m_Status.find("another model") == std::string::npos);
+
+		// The rows of the file name the parts of its own model by number: on another model they move the wrong parts.
+		REQUIRE(editor::SetOutlinerModel(panel, model, "models/helmet.glb"));
+		REQUIRE(editor::OutlinerLoad(panel));
+		CHECK(panel.m_Status.find("another model") != std::string::npos);
+
+		// Saved from here it belongs to the model that is shown.
+		REQUIRE(editor::OutlinerSave(panel));
+		REQUIRE(editor::OutlinerLoad(panel));
+		CHECK(panel.m_Status.find("another model") == std::string::npos);
+	}
+
+	std::remove(SCENE_PATH);
+}
+
 TEST_CASE("OutlinerLoadWinsOverAWaitingModel")
 {
 	constexpr const char* SCENE_PATH = "outliner_load_over_model_tests_scene.json";

@@ -129,6 +129,7 @@ namespace scene
 		ClearScene(scene); // frees the old handles and keeps their generations
 		scene.m_FileVersion = incoming.m_FileVersion;
 		scene.m_LocalsLayoutHash = currentLayout;
+		scene.m_ModelName = std::move(incoming.m_ModelName);
 		scene.m_Names = std::move(incoming.m_Names);
 		scene.m_Parents = std::move(incoming.m_Parents);
 		scene.m_Locals = std::move(incoming.m_Locals);

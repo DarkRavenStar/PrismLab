@@ -70,7 +70,7 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 ### The records
 
-- [`Job`](../../Source/Jobs/JobSystem.h#L281): the 64-byte row, with a `static_assert` on its size.
+- [`Job`](../../Source/Jobs/JobSystem.h#L284): the 64-byte row, with a `static_assert` on its size.
   The comment above [`JOB_SIZE_BYTES`](../../Source/Jobs/JobSystem.h#L48) says why it is a fixed record.
 - [`Counter`](../../Source/Jobs/JobSystem.h#L63):
   a pending count, a background count and a waiter pointer, 16 bytes.
@@ -79,25 +79,25 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 ### The calls
 
-- [`JobSystem`](../../Source/Jobs/JobSystem.h#L351) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L491) erases a lambda into a `Job`.
-- [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L504) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
+- [`JobSystem`](../../Source/Jobs/JobSystem.h#L354) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L490) erases a lambda into a `Job`.
+- [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L503) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1416).
-- [`Wait`](../../Source/Jobs/JobSystem.h#L548) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2180).
-- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L583) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3217).
-- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L676) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+- [`Wait`](../../Source/Jobs/JobSystem.h#L547) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2199).
+- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L582) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3236).
+- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L675) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 
-The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L463), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L494), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L546)).
+The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L482), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L513), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L565)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
-[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2037) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2056) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2423) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1592) runs one and counts the counter down.
+[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2442) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1611) runs one and counts the counter down.
 
 ### A real use
 
-[`UpdateTransforms`](../../Source/Scene/Scene.cpp#L1115) flushes the scene structure when needed; [`FlushStructure`](../../Source/Scene/Scene.cpp#L838) sorts rows by depth so each level of the hierarchy is one contiguous range.
+[`UpdateTransforms`](../../Source/Scene/Scene.cpp#L1188) flushes the scene structure when needed; [`FlushStructure`](../../Source/Scene/Scene.cpp#L910) sorts rows by depth so each level of the hierarchy is one contiguous range.
 Each level is one `ParallelFor`; a level with too few rows runs inline, because starting jobs costs more than the work.
 The levels run one after another because a child needs its parent's matrix first.
 

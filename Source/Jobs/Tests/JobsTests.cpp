@@ -3611,6 +3611,35 @@ TEST_CASE("JobsWorkerStartCallbackRunsOncePerWorkerOnTheWorkerThread")
 	CHECK(inlineRecord.m_CallCount.load() == 0);
 }
 
+TEST_CASE("JobsBlockingThreadStartCallbackRunsOncePerBlockingThread")
+{
+	constexpr u32 WORKER_COUNT = 2;
+	constexpr u32 BLOCKING_COUNT = 2;
+	WorkerStartRecord record;
+	record.m_CreatorThreadId = std::this_thread::get_id();
+	{
+		const jobs::JobSystemDesc desc =
+		{
+			.m_WorkerThreadCount = WORKER_COUNT,
+			.m_BlockingThreadCount = BLOCKING_COUNT,
+			.m_BlockingThreadStartCallback = RecordWorkerStart,
+			.m_BlockingThreadStartUserData = &record,
+		};
+
+		jobs::JobSystem system(desc);
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+
+		while (record.m_CallCount.load() < BLOCKING_COUNT && std::chrono::steady_clock::now() < deadline)
+		{
+			std::this_thread::yield();
+		}
+	}
+
+	CHECK(record.m_CallCount.load() == BLOCKING_COUNT);
+	CHECK(record.m_IndexBits.load() == 0x18u); // scratch slots 3 and 4, after the creator and the two workers
+	CHECK_FALSE(record.m_OnCreatorThread.load());
+}
+
 // ---- Edge cases: chunk math near the u32 limit, a full ring, shutdown ----------------------------------------------
 namespace
 {

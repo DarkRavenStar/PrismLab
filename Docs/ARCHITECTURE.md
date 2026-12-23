@@ -648,7 +648,7 @@ Each item names the work, the layer it lives in, how it is split into jobs, and 
   State: implemented: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp).
 - **Scene world transforms** (scene layer):
   the hierarchy is kept sorted by depth; `ParallelFor` runs inside each level that has enough rows, and levels run in order.
-  State: implemented: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L1114); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
+  State: implemented: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L1187); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
 - **Shader compilation (DXC, in process; dxc child process as the fallback)** (material layer):
   blocking lane, see below.
   State: implemented: `ShaderService` submits with `SubmitBlocking`.

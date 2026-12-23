@@ -217,6 +217,8 @@ namespace
 		u32 m_FrameCount = 60;
 		u32 m_Width = 1280;
 		u32 m_Height = 720;
+		// --size gave a width and a height that differ (the default above does not count)
+		bool m_HasRectangularSize = false;
 		f32 m_AnimatePercent = 0.0f;
 		bool m_IsBenchmark = false;
 		// --supersample: the stress scene renders at this multiple of the size
@@ -639,6 +641,7 @@ namespace
 			if (ParseSizeOption(value, options.m_Width, options.m_Height))
 			{
 				options.m_Size = options.m_Width;
+				options.m_HasRectangularSize = options.m_Width != options.m_Height;
 			}
 			else
 			{
@@ -3250,6 +3253,21 @@ namespace
 	// The argument errors found before any work: exit code 2 with a message, or 0.
 	int CheckUsage(const FormatOptions& options)
 	{
+		const bool isSquarePicture = options.m_ViewerModel != nullptr || options.m_PreviewPath != nullptr;
+
+		if (isSquarePicture && options.m_HasRectangularSize)
+		{
+			std::fprintf
+			(
+				stderr,
+				"prismlab_render: --size %ux%u: the pictures of --viewer and --preview are square; give one number\n",
+				options.m_Width,
+				options.m_Height
+			);
+
+			return 2;
+		}
+
 		if (options.m_HasUnknownOption)
 		{
 			std::fprintf(stderr, "prismlab_render: usage error; the options are listed in Docs/RUNNING.md\n");
@@ -3404,8 +3422,9 @@ namespace
 		return RunStressBench(options);
 	}
 
-	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line.
-	void RedirectStdoutFile(int argc, char** argv)
+	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line. False,
+	// with a message, when the file cannot be opened.
+	bool RedirectStdoutFile(int argc, char** argv)
 	{
 		for (int i = 1; i + 1 < argc; ++i)
 		{
@@ -3416,9 +3435,14 @@ namespace
 
 			if (std::freopen(argv[i + 1], "w", stdout) == nullptr)
 			{
-				SDL_Log("prismlab_render: cannot open %s: %s", argv[i + 1], std::strerror(errno));
+				// SDL_Log reaches logcat on Android and stderr elsewhere
+				SDL_Log("prismlab_render: --stdout-file: cannot open %s: %s", argv[i + 1], std::strerror(errno));
+
+				return false;
 			}
 		}
+
+		return true;
 	}
 
 	// The mode the options select: capabilities, a golden check, the IBL benchmark, the viewer, a preview or the stress scene.
@@ -3533,7 +3557,10 @@ int main(int argc, char** argv)
 
 	// --stdout-file PATH: the tool's output goes to a file (an Android app has no console), ending with an EXIT= line.
 	// It takes argv as it came, because freopen reads a path in the system's code page.
-	RedirectStdoutFile(argc, argv);
+	if (!RedirectStdoutFile(argc, argv))
+	{
+		return 2;
+	}
 
 	std::vector<std::string> arguments = platform::ReadUTF8Arguments(argc, argv);
 	std::vector<char*> argumentTexts;

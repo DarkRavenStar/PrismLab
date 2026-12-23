@@ -237,7 +237,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
 # Empty braces `{}` and typed temporaries `Vec3{ ... }` are not matched; the list is closed on the same line, so a multi-line list passes.
 pattern = '\b[A-Za-z_]\w*\s*\((?:[^;{}\n]*,)?\s*\{[^{}\n]*[^{}\s][^{}\n]*\}'
 message = "braced list as a call argument on one line: assign it to a named local first, or put { and } on their own lines"
-max_uses = 179
+max_uses = 176
 
 # Every file in Source, Tests and Tools starts with its own path from the repository root, as `// <path>`
 # (`# <path>` in Python, TOML, CMake and CMakeLists.txt; after a `#!` line when there is one). A reader of a diff, a log or a pasted snippet

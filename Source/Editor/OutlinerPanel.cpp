@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <utility>
 
 #include "imgui.h"
 
@@ -213,6 +214,17 @@ namespace
 				row.m_IsReadOnly = true;
 			}
 		}
+	}
+
+	// The name a scene file keeps of the model it was made with: the file name, so a moved model is still the same one.
+	std::string ModelNameOfKey(const std::string& key)
+	{
+		if (key == editor::OUTLINER_MODEL_KEY_NONE)
+		{
+			return "";
+		}
+
+		return key.empty() ? std::string("the built-in model") : TextOfPath(PathOfText(key.c_str()).filename());
 	}
 
 	const char* ResultText(scene::SceneResult result)
@@ -980,6 +992,7 @@ namespace editor
 
 		scene::ClearScene(panel.m_Scene);
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
+		panel.m_Scene.m_ModelName = ModelNameOfKey(key);
 		std::vector<scene::NodeHandle> importedNodes;
 		scene::FillSceneFromModel(panel.m_Scene, model, &importedNodes);
 		const bool isImportComplete = std::all_of
@@ -1267,6 +1280,15 @@ namespace editor
 		}
 
 		// The loaded nodes link to model instances by index; the renderer keeps the model it has.
+		const std::string shownModel = ModelNameOfKey(panel.m_ModelKey);
+		const std::string savedModel = std::exchange(panel.m_Scene.m_ModelName, shownModel);
+		const bool areModelsKnown = !savedModel.empty() && !shownModel.empty();
+
+		if (areModelsKnown && savedModel != shownModel)
+		{
+			panel.m_Status += " (saved with another model: " + savedModel + ")";
+		}
+
 		return true;
 	}
 

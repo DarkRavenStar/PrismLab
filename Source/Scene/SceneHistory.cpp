@@ -37,6 +37,7 @@ namespace
 		scene::NodeHandle m_Handle;
 		scene::NodeHandle m_Parent;
 		u32 m_Row = scene::NO_ROW;
+		u32 m_SiblingIndex = scene::NO_ROW;
 		scene::LocalTransformComponent m_Local;
 		u32 m_IsVisible = 0;
 		u32 m_ModelInstance = scene::NO_LINK;
@@ -77,6 +78,7 @@ namespace
 				.m_Handle = node.m_Handle,
 				.m_Parent = node.m_Parent,
 				.m_Row = node.m_Row,
+				.m_SiblingIndex = node.m_SiblingIndex,
 				.m_Local = node.m_Record.m_Local,
 				.m_IsVisible = node.m_Record.m_IsVisible ? 1u : 0u,
 				.m_ModelInstance = node.m_Record.m_ModelInstance,
@@ -114,6 +116,7 @@ namespace
 				.m_Handle = header.m_Handle,
 				.m_Parent = header.m_Parent,
 				.m_Row = header.m_Row,
+				.m_SiblingIndex = header.m_SiblingIndex,
 				.m_Record =
 				{
 					.m_Name = std::string(reinterpret_cast<const char*>(bytes.data()), header.m_NameSize),

@@ -3716,8 +3716,10 @@ namespace
 		ui::CanvasState& canvasState = frame.m_State;
 		const ui::GraphView& graphView = frame.m_Graph;
 
-		if (frame.m_IsLeftDoubleClicked && canvasState.m_HoveredNode == ui::INVALID_INDEX &&
-			canvasState.m_HoveredSocket == ui::INVALID_INDEX && !frame.m_IsOverOverlay)
+		const bool isOnNothing = canvasState.m_HoveredNode == ui::INVALID_INDEX &&
+			canvasState.m_HoveredSocket == ui::INVALID_INDEX && canvasState.m_HoveredFrame == ui::INVALID_INDEX;
+
+		if (frame.m_IsLeftDoubleClicked && isOnNothing && !frame.m_IsOverOverlay)
 		{
 			frame.m_Events.m_WasEmptyDoubleClicked = true;
 			frame.m_Events.m_ClickWorldPosition = frame.m_MouseWorld;

@@ -455,6 +455,14 @@ if(PRISMLAB_BUILD_APPS)
                                        "--size 512x: expected N or WxH, each from 1 to 16384" --caps --size 512x)
         prismlab_add_render_usage_test(prismlab_render_rejects_zero_size
                                        "--size 0x0: expected N or WxH, each from 1 to 16384" --caps --size 0x0)
+        # The viewer's and the preview's pictures are square: a height is never dropped without a word.
+        prismlab_add_render_usage_test(prismlab_render_rejects_wide_viewer_picture
+                                       "--size 64x32: the pictures of --viewer and --preview are square"
+                                       --viewer grid --size 64x32 --screenshot "${CMAKE_CURRENT_BINARY_DIR}/wide_unused.png")
+        # Output that cannot be written to the file asked for is an error, not a run that ends with exit code 0.
+        prismlab_add_render_usage_test(prismlab_render_rejects_stdout_file_without_folder "--stdout-file: cannot open"
+                                       --scene stress --bench --instances 100 --frames 1
+                                       --stdout-file "${CMAKE_CURRENT_BINARY_DIR}/no_such_folder/out.txt")
         # --msaa takes 1, 2, 4 or 8 only. A multisample count with --occlusion on needs a device with a MAX depth resolve (the
         # Hi-Z pyramid reads the depth resolved with MAX): SDL GPU has none, so the GPU stress run is refused there instead of
         # silently measuring frustum culling. Needs a GPU (skipped without one).
