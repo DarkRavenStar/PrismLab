@@ -1060,6 +1060,33 @@ TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 	}
 }
 
+// The library follows a graph's input that names an interface and is linked too back to itself until no stack is left.
+TEST_CASE("ImportRefusesAGraphInputThatIsAlsoLinkedToANode")
+{
+	const std::string inputs[] =
+	{
+		// of a node graph
+		"<nodegraph name=\"g\"><input name=\"a\" type=\"float\" interfacename=\"a\" nodename=\"n\" /></nodegraph>",
+		// of the document itself
+		"<input name=\"a\" type=\"float\" interfacename=\"a\" nodename=\"n\" />",
+		// two that name each other
+		"<nodegraph name=\"g\"><input name=\"a\" type=\"float\" interfacename=\"b\" nodename=\"n\" />"
+		"<input name=\"b\" type=\"float\" interfacename=\"a\" nodename=\"n\" /></nodegraph>",
+	};
+
+	for (const std::string& input : inputs)
+	{
+		CAPTURE(input);
+		const std::string text =
+			"<materialx version=\"1.39\">" + input +
+			"<open_pbr_surface name=\"s\" type=\"surfaceshader\" /></materialx>";
+		material::MaterialDescription d;
+		material::Report report;
+		CHECK_FALSE(material::ImportMaterialX(text, Catalog(), {}, d, report));
+		CHECK(HasMessage(report, material::Severity::ERROR, "interfacename"));
+	}
+}
+
 // A boolean reads as 0 or 1 (without a warning); nan, inf, hex floats and trailing text are not numbers.
 TEST_CASE("ImportReadsBooleansAndRejectsNonFiniteNumbers")
 {

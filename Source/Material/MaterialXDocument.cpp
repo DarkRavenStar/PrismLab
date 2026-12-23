@@ -180,6 +180,22 @@ namespace
 		}
 	}
 
+	// An input of a graph (the document or a node graph) that names an interface and is linked too. The library follows it
+	// back to itself until no stack is left (MaterialXCore/Interface.cpp, Input::getConnectedNode).
+	bool IsLinkedInterfaceInputOfAGraph(pugi::xml_node node)
+	{
+		const std::string_view parent = node.parent().name();
+		const bool isInputOfAGraph =
+			std::string_view(node.name()) == "input" &&
+			(parent == "materialx" || parent == "nodegraph");
+
+		const bool isLinked = node.attribute("nodename") || node.attribute("nodegraph");
+
+		const bool hasInterfaceName = !node.attribute("interfacename").empty();
+
+		return isInputOfAGraph && isLinked && hasInterfaceName;
+	}
+
 	// Reports one line of a validation message while fewer than VALIDATION_LINE_LIMIT lines were reported.
 	void ReportValidationLine(
 		std::string_view line,
@@ -404,6 +420,18 @@ namespace material::mtlx
 				(
 					Severity::ERROR,
 					"MaterialX import: the root element is <" + std::string(root.name()) + ">, not <materialx>"
+				);
+
+				return false;
+			}
+
+			// refused before the library reads the file
+			if (root.find_node(IsLinkedInterfaceInputOfAGraph))
+			{
+				report.Add
+				(
+					Severity::ERROR,
+					"MaterialX import: an input of a graph has both an interfacename and a node link, which never ends"
 				);
 
 				return false;
