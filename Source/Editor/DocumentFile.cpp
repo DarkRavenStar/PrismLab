@@ -102,13 +102,14 @@ namespace
 		}
 	}
 
-	// The document as a file at `path`, written atomically.
+	// The document as a file at `path`, written atomically. `stamp` (may be null) receives the stamp of what was written.
 	bool WriteDocumentFile(
 		const reflect::Registry& registry,
 		const editor::MaterialDocument& document,
 		const char* path,
 		platform::FailedReplaceOp failedReplace,
-		std::string* error
+		std::string* error,
+		platform::FileStamp* stamp
 	)
 	{
 		const editor::DocumentFile file = editor::DescribeDocumentFile(document);
@@ -140,6 +141,11 @@ namespace
 			);
 
 			return false;
+		}
+
+		if (stamp != nullptr)
+		{
+			*stamp = platform::MakeFileStamp(text);
 		}
 
 		return true;
@@ -263,6 +269,9 @@ namespace
 			.m_SessionId = workspace.m_Autosave.m_SessionId,
 			.m_ProcessNumber = editor::CurrentProcessNumber(),
 			.m_ProcessStartTime = editor::ProcessStartTime(editor::CurrentProcessNumber()),
+			.m_DocumentHash = workspace.m_DocumentStamp.m_Hash,
+			.m_DocumentSize = workspace.m_DocumentStamp.m_Size,
+			.m_IsDocumentKnown = workspace.m_DocumentStamp.m_IsKnown,
 		};
 
 		std::string text;
@@ -1052,13 +1061,14 @@ namespace editor
 		const reflect::Registry& registry,
 		const editor::MaterialDocument& document,
 		const char* path,
-		std::string* error
+		std::string* error,
+		platform::FileStamp* stamp
 	)
 	{
 		// An Android SAF URI cannot take a sibling .bak file: the document is written without a backup.
 		if (platform::IsContentURI(path))
 		{
-			return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::REMOVE_TEMPORARY, error);
+			return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::REMOVE_TEMPORARY, error, stamp);
 		}
 
 		std::vector<u8> previous;
@@ -1066,7 +1076,7 @@ namespace editor
 
 		if (readStatus == platform::PlatformStatus::NOT_FOUND) // a new file: there is nothing to keep
 		{
-			return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error);
+			return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error, stamp);
 		}
 
 		if (readStatus != platform::PlatformStatus::OK)
@@ -1099,7 +1109,8 @@ namespace editor
 
 		if (isNewBackupWritten)
 		{
-			isDocumentWritten = WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error);
+			isDocumentWritten =
+				WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error, stamp);
 		}
 
 		if (isDocumentWritten)
@@ -1123,7 +1134,8 @@ namespace editor
 		const reflect::Registry& registry,
 		const char* path,
 		std::string* error,
-		u32* skippedLinkCount
+		u32* skippedLinkCount,
+		platform::FileStamp* stamp
 	)
 	{
 		if (skippedLinkCount != nullptr)
@@ -1138,6 +1150,11 @@ namespace editor
 			SetDocumentFileError(error, std::string("cannot read ") + path);
 
 			return nullptr;
+		}
+
+		if (stamp != nullptr)
+		{
+			*stamp = platform::MakeFileStamp(text);
 		}
 
 		editor::DocumentFile file;
@@ -1273,8 +1290,9 @@ namespace editor
 		}
 
 		std::string error;
+		platform::FileStamp stamp;
 
-		if (!SaveDocumentFile(*workspace.m_Engine.m_Registry, *document, path, &error))
+		if (!SaveDocumentFile(*workspace.m_Engine.m_Registry, *document, path, &error, &stamp))
 		{
 			LogToWorkspace(workspace, editor::LogLevel::ERR, "Save: %s", error.c_str());
 
@@ -1287,6 +1305,8 @@ namespace editor
 		SaveUndoBesideDocument(workspace, *document, path);
 		// Last: `path` may be the text of m_DocumentPath itself.
 		workspace.m_DocumentPath = std::string(path);
+		workspace.m_DocumentStamp = stamp;
+		workspace.m_IsOverwriteQuestionOpen = false;
 		AddRecentFile(workspace.m_RecentFiles, workspace.m_DocumentPath);
 		// The changes are in a file of the user's now: nothing is left to recover, whether the autosave file goes or not.
 		RemoveOwnRecoveryRecord(workspace, FindWrittenAutosave(workspace.m_Autosave, workspace.m_DocumentSerial));
@@ -1313,8 +1333,9 @@ namespace editor
 
 		std::string error;
 		u32 skippedLinkCount = 0;
+		platform::FileStamp stamp;
 		std::unique_ptr<editor::MaterialDocument> document =
-			LoadDocumentFile(*workspace.m_Engine.m_Registry, path, &error, &skippedLinkCount);
+			LoadDocumentFile(*workspace.m_Engine.m_Registry, path, &error, &skippedLinkCount, &stamp);
 
 		if (!document)
 		{
@@ -1345,6 +1366,7 @@ namespace editor
 		if (skippedLinkCount == 0)
 		{
 			workspace.m_DocumentPath = openedPath;
+			workspace.m_DocumentStamp = stamp;
 		}
 		else
 		{
@@ -1354,12 +1376,46 @@ namespace editor
 		return true;
 	}
 
+	// Another program changed the document's file: the popup asks what to do. Nobody answers it in an unattended run, which
+	// leaves the file alone and fails.
+	static void AskBeforeOverwrite(editor::Workspace& workspace)
+	{
+		if (!editor::IsUnattendedRun(workspace))
+		{
+			workspace.m_IsOverwriteQuestionOpen = true;
+
+			return;
+		}
+
+		LogToWorkspace
+		(
+			workspace,
+			editor::LogLevel::ERR,
+			"Save: another program changed %s since this editor read or wrote it; nothing was written",
+			workspace.m_DocumentPath.c_str()
+		);
+
+		if (workspace.m_StartupFailure.empty())
+		{
+			workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
+		}
+	}
+
 	void SaveOpenDocument(editor::Workspace& workspace)
 	{
 		const bool hasPath = !workspace.m_DocumentPath.empty();
 
 		if (hasPath)
 		{
+			const bool isFileChanged = platform::HasFileChanged(workspace.m_DocumentPath.c_str(), workspace.m_DocumentStamp);
+
+			if (isFileChanged)
+			{
+				AskBeforeOverwrite(workspace);
+
+				return;
+			}
+
 			const bool isSaved = SaveDocumentToPath(workspace, workspace.m_DocumentPath.c_str());
 
 			if (isSaved)
@@ -1369,6 +1425,33 @@ namespace editor
 		}
 
 		workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
+	}
+
+	void AnswerOverwriteQuestion(editor::Workspace& workspace, editor::OverwriteAnswer answer)
+	{
+		if (!workspace.m_IsOverwriteQuestionOpen)
+		{
+			return;
+		}
+
+		workspace.m_IsOverwriteQuestionOpen = false;
+
+		switch (answer)
+		{
+			case editor::OverwriteAnswer::OVERWRITE:
+			{
+				const bool isSaved = SaveDocumentToPath(workspace, workspace.m_DocumentPath.c_str());
+
+				if (!isSaved)
+				{
+					workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT; // as SaveOpenDocument does after a failed write
+				}
+
+				break;
+			}
+			case editor::OverwriteAnswer::SAVE_AS: workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT; break;
+			case editor::OverwriteAnswer::CANCEL: workspace.m_IsDiscardWaitingForSave = false; break;
+		}
 	}
 
 	void RequestOpenRecentDocument(editor::Workspace& workspace, const char* path)
@@ -1464,7 +1547,8 @@ namespace editor
 				document,
 				path.c_str(),
 				platform::FailedReplaceOp::REMOVE_TEMPORARY,
-				&error
+				&error,
+				nullptr
 			))
 		{
 			LogToWorkspace(workspace, editor::LogLevel::WARN, "Autosave: %s", error.c_str());
@@ -1539,6 +1623,12 @@ namespace editor
 				{
 					.m_AutosavePath = autosavePath,
 					.m_DocumentPath = record.m_DocumentPath,
+					.m_DocumentStamp =
+					{
+						.m_Hash = record.m_DocumentHash,
+						.m_Size = record.m_DocumentSize,
+						.m_IsKnown = record.m_IsDocumentKnown,
+					},
 					.m_AutosaveTime = facts.m_AutosaveTime,
 				});
 			}
@@ -1632,6 +1722,8 @@ namespace editor
 		else
 		{
 			workspace.m_DocumentPath = offer.m_DocumentPath;
+			// What the lost run knew of the file, not what it holds now: Save asks before it replaces a change made since.
+			workspace.m_DocumentStamp = offer.m_DocumentStamp;
 		}
 
 		// The autosave file is this run's now: the next autosave writes it again, and a save removes it.

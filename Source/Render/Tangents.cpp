@@ -2,6 +2,8 @@
 
 #include "Tangents.h"
 
+#include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstring>
 
@@ -126,6 +128,45 @@ namespace
 		}
 	}
 
+	// Widens the box to hold `position`; false for a position that is not finite.
+	bool IncludePosition(const f32 (&position)[3], f32 (&minimum)[3], f32 (&maximum)[3])
+	{
+		bool isFinite = true;
+
+		for (int axis = 0; axis < 3; ++axis)
+		{
+			isFinite = std::isfinite(position[axis]) ? isFinite : false;
+			minimum[axis] = std::min(minimum[axis], position[axis]);
+			maximum[axis] = std::max(maximum[axis], position[axis]);
+		}
+
+		return isFinite;
+	}
+
+	// MikkTSpace sorts positions into grid cells by (value - minimum) / extent and casts the result to an integer, which is
+	// undefined for a NaN: a position that is not finite, or an extent that is zero or overflows, must not reach it.
+	bool HasFiniteExtent(const render::MeshGeometry& mesh)
+	{
+		f32 minimum[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
+		f32 maximum[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+
+		for (const u32 index : mesh.m_Indices)
+		{
+			if (!IncludePosition(mesh.m_Vertices[index].m_Position, minimum, maximum))
+			{
+				return false;
+			}
+		}
+
+		const f32 width = maximum[0] - minimum[0];
+		const f32 height = maximum[1] - minimum[1];
+		const f32 depth = maximum[2] - minimum[2];
+		const f32 extent = std::max(width, std::max(height, depth));
+		const bool isExtentFinite = std::isfinite(extent);
+
+		return extent > 0.0f && isExtentFinite;
+	}
+
 	// Merge the corners of `primitive` that are identical in every stream (see below) and replace its vertices, indices,
 	// tangents and second UV set by the welded ones. `cornerTangents` holds four floats per index slot.
 	void WeldCorners(render::ModelPrimitive& primitive, const std::vector<f32>& cornerTangents)
@@ -208,6 +249,11 @@ namespace render
 		const bool isSecondUvMismatched = uvSet == 1 && secondUvCount != vertexCount * 2;
 
 		if (cornerCount < 3 || vertexCount == 0 || uvSet > 1 || isSecondUvMismatched)
+		{
+			return false;
+		}
+
+		if (!HasFiniteExtent(mesh))
 		{
 			return false;
 		}

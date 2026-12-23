@@ -14,6 +14,7 @@
 
 #include "Platform/ContentURI.h"
 #include "Platform/FileRead.h"
+#include "Platform/FileStamp.h"
 #include "Platform/FileWrite.h"
 
 #if PLATFORM_HAS_LINUX_KERNEL
@@ -165,6 +166,22 @@ TEST_CASE("ReadWholeFile reads back what WriteFileAtomically wrote under a non-A
 	core::Array<u8> readArray(core::HeapAllocator());
 	CHECK(platform::ReadWholeFile(path.c_str(), readArray) == platform::PlatformStatus::OK);
 	CHECK(std::string(readArray.begin(), readArray.end()) == text);
+}
+
+TEST_CASE("HasFileChanged compares the content of a file with what was read or written last")
+{
+	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
+	const std::string path = folder.FileUTF8("stamp.txt");
+	const platform::FileStamp first = platform::MakeFileStamp("first");
+	CHECK(!platform::HasFileChanged(path.c_str(), first)); // no file: nothing to lose
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), std::string_view("first")) == platform::PlatformStatus::OK);
+	CHECK(!platform::HasFileChanged(path.c_str(), first));
+	CHECK(platform::HasFileChanged(path.c_str(), {})); // never read or written by this program
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), std::string_view("First")) == platform::PlatformStatus::OK);
+	CHECK(platform::HasFileChanged(path.c_str(), first));
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), std::string_view()) == platform::PlatformStatus::OK);
+	CHECK(platform::HasFileChanged(path.c_str(), first));
+	CHECK(!platform::HasFileChanged(path.c_str(), platform::MakeFileStamp("")));
 }
 
 TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chunk")

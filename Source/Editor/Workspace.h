@@ -24,6 +24,7 @@
 #include "Editor/StressPanel.h"
 #include "Editor/Tour.h"
 #include "Editor/ViewportSlot.h"
+#include "Platform/FileStamp.h"
 #include "UI/Canvas.h"
 #include "UI/Inspector.h"
 #include "UI/WidgetTable.h"
@@ -221,6 +222,14 @@ namespace editor
 		CANCEL,
 	};
 
+	// What to do with a Save over a file that another program changed (popup).
+	enum class OverwriteAnswer : u8
+	{
+		OVERWRITE,
+		SAVE_AS,
+		CANCEL,
+	};
+
 	// A reset button the Inspector drew. The "Reset all inputs" button has no socket.
 	struct ResetButtonRect
 	{
@@ -276,6 +285,10 @@ namespace editor
 		u32 m_DocumentSerial = 0;
 		// the file Save writes without asking; empty until a save or an open names one
 		std::string m_DocumentPath;
+		// what that file held when this editor last read or wrote it: Save asks before it replaces anything else
+		platform::FileStamp m_DocumentStamp;
+		// Save found such a change by another program: the "File changed" popup asks
+		bool m_IsOverwriteQuestionOpen = false;
 		// opened or saved, newest first (FileHandling.h); a user setting
 		std::vector<std::string> m_RecentFiles;
 		// AUTOSAVE_OFF: none; a user setting
@@ -307,7 +320,7 @@ namespace editor
 
 		bool m_ShouldResetLayout = true;
 		bool m_IsStartupApplied = false;
-		// what the command line asked for and did not get; a scripted run fails on it
+		// what the command line or a driving tour asked for and did not get; a scripted run fails on it
 		std::string m_StartupFailure;
 		std::string m_PendingScene;
 		// an allowed recent file, opened at the start of the next frame

@@ -173,19 +173,36 @@ namespace
 		return TextOfPath(error ? full.lexically_normal() : resolved);
 	}
 
-	bool IsOwnScenePath(const editor::OutlinerPanel& panel)
+	// What this panel last loaded from or saved to the scene file; not known when it did neither.
+	platform::FileStamp OwnSceneStamp(const editor::OutlinerPanel& panel)
 	{
 		const std::string path = ComparableScenePath(panel);
 
-		return std::find(panel.m_OwnScenePaths.begin(), panel.m_OwnScenePaths.end(), path) != panel.m_OwnScenePaths.end();
+		for (const editor::OwnSceneFile& file : panel.m_OwnSceneFiles)
+		{
+			if (file.m_Path == path)
+			{
+				return file.m_Stamp;
+			}
+		}
+
+		return {};
 	}
 
-	void RememberOwnScenePath(editor::OutlinerPanel& panel)
+	void RememberOwnSceneFile(editor::OutlinerPanel& panel, const platform::FileStamp& stamp)
 	{
-		if (!IsOwnScenePath(panel))
+		const std::string path = ComparableScenePath(panel);
+		std::erase_if
+		(
+			panel.m_OwnSceneFiles,
+			[&path](const editor::OwnSceneFile& file) { return file.m_Path == path; }
+		);
+
+		panel.m_OwnSceneFiles.push_back(
 		{
-			panel.m_OwnScenePaths.emplace_back(ComparableScenePath(panel));
-		}
+			.m_Path = path,
+			.m_Stamp = stamp,
+		});
 	}
 
 	// m_HasUnsavedEdits after an edit, an undo or a redo.
@@ -706,7 +723,7 @@ namespace
 		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/Button/Save");
 		ui::ItemTooltip
 		(
-			"Write the scene to the file named below; asks before replacing a file this panel did not load or write."
+			"Write the scene to the file named below; asks before replacing content this panel did not load or write."
 		);
 
 		SameLineIfButtonFits(panel.m_IsLoadConfirmPending ? "Discard and load" : "Load");
@@ -1009,7 +1026,7 @@ namespace editor
 		panel.m_Renaming = {};
 		panel.m_ModelKey = key;
 		// those files hold another model's scene: Save asks before replacing one
-		panel.m_OwnScenePaths.clear();
+		panel.m_OwnSceneFiles.clear();
 
 		panel.m_ModelInstanceCount = static_cast<u32>(model.m_Instances.size());
 		panel.m_TransformVersionSent = 0;
@@ -1179,12 +1196,14 @@ namespace editor
 	bool OutlinerSave(OutlinerPanel& panel)
 	{
 		std::string error;
+		platform::FileStamp stamp;
 
 		bool isSaved = false;
 
 		if (panel.m_Registry != nullptr)
 		{
-			isSaved = scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, OutlinerSceneFile(panel).c_str(), &error);
+			const std::string sceneFile = OutlinerSceneFile(panel);
+			isSaved = scene::SaveSceneFile(panel.m_Scene, *panel.m_Registry, sceneFile.c_str(), &error, &stamp);
 		}
 
 		if (!isSaved)
@@ -1194,7 +1213,7 @@ namespace editor
 			return false;
 		}
 
-		RememberOwnScenePath(panel);
+		RememberOwnSceneFile(panel, stamp);
 		MarkSceneSaved(panel);
 		panel.m_IsLoadConfirmPending = false;
 		panel.m_IsSaveConfirmPending = false;
@@ -1217,14 +1236,14 @@ namespace editor
 
 	bool OutlinerWouldReplaceForeignFile(const OutlinerPanel& panel)
 	{
-		// a path that cannot be looked at counts as free: the save then reports why it fails
-		const bool isOwnPath = IsOwnScenePath(panel);
+		const platform::FileStamp own = OwnSceneStamp(panel);
 
-		if (isOwnPath)
+		if (own.m_IsKnown)
 		{
-			return false;
+			return platform::HasFileChanged(OutlinerSceneFile(panel).c_str(), own);
 		}
 
+		// a path that cannot be looked at counts as free: the save then reports why it fails
 		std::error_code ignored;
 		const bool fileExists = std::filesystem::exists(ScenePathOf(panel), ignored);
 
@@ -1247,12 +1266,14 @@ namespace editor
 	bool OutlinerLoad(OutlinerPanel& panel)
 	{
 		std::string error;
+		platform::FileStamp stamp;
 
 		bool isLoaded = false;
 
 		if (panel.m_Registry != nullptr)
 		{
-			isLoaded = scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, OutlinerSceneFile(panel).c_str(), &error);
+			const std::string sceneFile = OutlinerSceneFile(panel);
+			isLoaded = scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, sceneFile.c_str(), &error, &stamp);
 		}
 
 		if (!isLoaded)
@@ -1265,7 +1286,7 @@ namespace editor
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
 		panel.m_Active = {};
 		panel.m_Renaming = {};
-		RememberOwnScenePath(panel);
+		RememberOwnSceneFile(panel, stamp);
 		MarkSceneSaved(panel);
 		panel.m_IsLoadConfirmPending = false;
 		panel.m_IsSaveConfirmPending = false;

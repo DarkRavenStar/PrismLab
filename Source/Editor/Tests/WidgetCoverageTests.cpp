@@ -9,6 +9,7 @@
 // code fails here.
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <set>
@@ -706,6 +707,11 @@ namespace
 		RunFrames(session, SETTLE_FRAMES);
 		ClickWidget(session, "Workspace/Button/Cancel", ImGuiMouseButton_Left);
 
+		workspace.m_IsOverwriteQuestionOpen = true; // as a Save over a changed file sets it
+		RunFrames(session, SETTLE_FRAMES);
+		ClickWidget(session, "Workspace/Button/Cancel", ImGuiMouseButton_Left);
+		REQUIRE(!workspace.m_IsOverwriteQuestionOpen);
+
 		editor::RecoveryOffer offer;
 		offer.m_AutosavePath = "coverage/recover.autosave";
 		workspace.m_Autosave.m_RecoveryOffers.push_back(offer);
@@ -784,6 +790,85 @@ TEST_CASE("ABundledExampleAsksBeforeItReplacesUnsavedWork")
 	RunFrames(session, SETTLE_FRAMES);
 	CHECK(workspace->m_DocumentSerial == serial);
 	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("AQuitThatSavesOverAChangedFileAsksInItsOwnPopup")
+{
+	constexpr const char* DOCUMENT_PATH = "widget_coverage_changed_file.prismdoc";
+	constexpr const char* CHANGED_TEXT = "another program's change";
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "material_empty" };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	REQUIRE(editor::SaveDocumentToPath(*workspace, DOCUMENT_PATH));
+	std::ofstream(DOCUMENT_PATH, std::ios::binary | std::ios::trunc) << CHANGED_TEXT;
+	REQUIRE(workspace->m_Document->AddNode(0, workspace->m_GraphCenterWorld) != ui::INVALID_INDEX);
+	REQUIRE(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	RunFrames(session, SETTLE_FRAMES);
+	REQUIRE(ClickWidget(session, "Workspace/Button/Save", ImGuiMouseButton_Left));
+	RunFrames(session, SETTLE_FRAMES);
+	CHECK(workspace->m_IsOverwriteQuestionOpen);
+
+	// Escape answers the front question alone: the one about the unsaved changes comes back
+	PressKey(session, ImGuiKey_Escape);
+	RunFrames(session, SETTLE_FRAMES);
+	CHECK(!workspace->m_IsOverwriteQuestionOpen);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
+	CHECK(!workspace->m_IsQuitRequested);
+
+	REQUIRE(ClickWidget(session, "Workspace/Button/Save", ImGuiMouseButton_Left));
+	RunFrames(session, SETTLE_FRAMES);
+	REQUIRE(ClickWidget(session, "Workspace/Button/Overwrite", ImGuiMouseButton_Left));
+	RunFrames(session, SETTLE_FRAMES);
+	CHECK(workspace->m_IsQuitRequested);
+	CHECK(!workspace->m_Document->IsModified());
+	workspace->m_Probe = nullptr;
+
+	for (const char* suffix : { "", ".bak", ".undo" })
+	{
+		std::filesystem::remove(std::string(DOCUMENT_PATH) + suffix);
+	}
+}
+
+TEST_CASE("ADocumentThatComesWhileTheChangedFileIsAskedAboutLeavesTheEditorUsable")
+{
+	constexpr const char* DOCUMENT_PATH = "widget_coverage_replaced_document.prismdoc";
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "material_empty" };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	REQUIRE(editor::SaveDocumentToPath(*workspace, DOCUMENT_PATH));
+	std::ofstream(DOCUMENT_PATH, std::ios::binary | std::ios::trunc) << "another program's change";
+	editor::SaveOpenDocument(*workspace);
+	REQUIRE(workspace->m_IsOverwriteQuestionOpen);
+	RunFrames(session, SETTLE_FRAMES);
+	REQUIRE(editor::LoadScene(*workspace, "material_empty"));
+	RunFrames(session, SETTLE_FRAMES);
+	CHECK(!workspace->m_IsOverwriteQuestionOpen);
+	const u32 serial = workspace->m_DocumentSerial;
+
+	// the menus answer the mouse again
+	CHECK(ClickWidget(session, "Workspace/BeginMenu/File", ImGuiMouseButton_Left));
+	CHECK(ClickWidget(session, "Workspace/MenuItem/New: Empty", ImGuiMouseButton_Left));
+	CHECK(workspace->m_DocumentSerial > serial);
+	workspace->m_Probe = nullptr;
+
+	for (const char* suffix : { "", ".bak", ".undo" })
+	{
+		std::filesystem::remove(std::string(DOCUMENT_PATH) + suffix);
+	}
 }
 
 TEST_CASE("TheNewMenuItemsOfTheFileMenuGiveADocumentThatCanBeSaved")

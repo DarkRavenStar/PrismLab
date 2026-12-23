@@ -455,6 +455,19 @@ if(PRISMLAB_BUILD_APPS)
                                        "--size 512x: expected N or WxH, each from 1 to 16384" --caps --size 512x)
         prismlab_add_render_usage_test(prismlab_render_rejects_zero_size
                                        "--size 0x0: expected N or WxH, each from 1 to 16384" --caps --size 0x0)
+        # Text where a number belongs is a usage error, not a 0 (a black picture for --exposure).
+        prismlab_add_render_usage_test(prismlab_render_rejects_exposure_text "--exposure bright: expected a number"
+                                       --caps --exposure bright)
+        prismlab_add_render_usage_test(prismlab_render_rejects_number_with_unit "--yaw 90deg: expected a number"
+                                       --caps --yaw 90deg)
+        prismlab_add_render_usage_test(prismlab_render_rejects_incomplete_color
+                                       "--color 0.8,0.3: expected three numbers r,g,b" --caps --color 0.8,0.3)
+        prismlab_add_render_usage_test(prismlab_render_rejects_frames_text
+                                       "--frames ten: expected a whole number from 0 to 1048576" --caps --frames ten)
+        prismlab_add_render_usage_test(prismlab_render_rejects_large_supersample
+                                       "--supersample 9: expected a whole number from 0 to 4" --caps --supersample 9)
+        prismlab_add_render_usage_test(prismlab_render_rejects_three_frame_slots
+                                       "--frame-slots 3: expected a whole number from 0 to 2" --caps --frame-slots 3)
         # The viewer's and the preview's pictures are square: a height is never dropped without a word.
         prismlab_add_render_usage_test(prismlab_render_rejects_wide_viewer_picture
                                        "--size 64x32: the pictures of --viewer and --preview are square"

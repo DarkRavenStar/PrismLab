@@ -286,6 +286,14 @@ namespace
 #endif
 	};
 
+	std::string ReadTestText(const std::string& path)
+	{
+		std::string text;
+		REQUIRE(platform::ReadWholeFile(path.c_str(), text) == platform::PlatformStatus::OK);
+
+		return text;
+	}
+
 	// The recovery record beside the autosave file at `autosavePath`.
 	editor::RecoveryRecord ReadTestRecord(const std::string& autosavePath)
 	{
@@ -1315,6 +1323,229 @@ TEST_CASE("SaveAsksForANameWhenTheFileCannotBeWritten")
 	editor::SaveOpenDocument(*workspace);
 	CHECK(workspace->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
 	CHECK(workspace->m_Document->IsModified());
+}
+
+TEST_CASE("SaveKeepsAChangeAnotherProgramMadeToTheOpenedFile")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	REQUIRE(editor::SaveDocumentToPath(*MakeFileWorkspace(), path.c_str()));
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*workspace, path.c_str()));
+
+	// another editor saves its own change to the same file
+	const std::unique_ptr<editor::Workspace> other = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*other, path.c_str()));
+	MoveFirstNode(*other);
+	editor::SaveOpenDocument(*other);
+	REQUIRE(!other->m_Document->IsModified());
+	const std::string changed = ReadTestText(path);
+
+	MoveFirstNode(*workspace);
+	MoveFirstNode(*workspace);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(ReadTestText(path) == changed);
+	CHECK(workspace->m_Document->IsModified());
+
+	// Cancel writes nothing, and the next Save asks again
+	REQUIRE(workspace->m_IsOverwriteQuestionOpen);
+	editor::AnswerOverwriteQuestion(*workspace, editor::OverwriteAnswer::CANCEL);
+	CHECK(!workspace->m_IsOverwriteQuestionOpen);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
+	CHECK(ReadTestText(path) == changed);
+
+	editor::SaveOpenDocument(*workspace);
+	REQUIRE(workspace->m_IsOverwriteQuestionOpen);
+	editor::AnswerOverwriteQuestion(*workspace, editor::OverwriteAnswer::SAVE_AS);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
+	CHECK(ReadTestText(path) == changed);
+	workspace->m_FileRequest = editor::FileRequest::NONE;
+
+	// Overwrite writes the document and keeps the other change as the backup; the file is then this editor's again
+	editor::SaveOpenDocument(*workspace);
+	editor::AnswerOverwriteQuestion(*workspace, editor::OverwriteAnswer::OVERWRITE);
+	CHECK(ReadTestText(path) != changed);
+	CHECK(ReadTestText(path + editor::BACKUP_FILE_SUFFIX) == changed);
+	CHECK(!workspace->m_Document->IsModified());
+	MoveFirstNode(*workspace);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(!workspace->m_IsOverwriteQuestionOpen);
+	CHECK(!workspace->m_Document->IsModified());
+}
+
+TEST_CASE("AScriptedSaveOverAChangedFileWritesNothingAndFailsTheRun")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	workspace->m_Options.m_IsScripted = true;
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	MoveFirstNode(*workspace);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(workspace->m_StartupFailure.empty());
+	CHECK(!workspace->m_Document->IsModified());
+
+	const std::string changed = "another program's change";
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), changed) == platform::PlatformStatus::OK);
+	MoveFirstNode(*workspace);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(ReadTestText(path) == changed);
+	CHECK(!workspace->m_IsOverwriteQuestionOpen);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
+	CHECK(workspace->m_StartupFailure.find(path) != std::string::npos);
+}
+
+TEST_CASE("OnlyTheContentOfTheFileMakesSaveAsk")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+
+	// touched only: nothing is lost
+	SetWriteTimeFrom(path, path, std::chrono::hours(1));
+	MoveFirstNode(*workspace);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(!workspace->m_IsOverwriteQuestionOpen);
+	CHECK(!workspace->m_Document->IsModified());
+
+	// one letter changed, with the size and the time of the last write kept
+	const std::filesystem::file_time_type written = std::filesystem::last_write_time(path);
+	std::string changed = ReadTestText(path);
+	const std::size_t letter = changed.find("material");
+	REQUIRE(letter != std::string::npos);
+	changed[letter] = 'M';
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), changed) == platform::PlatformStatus::OK);
+	std::filesystem::last_write_time(path, written);
+	MoveFirstNode(*workspace);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(workspace->m_IsOverwriteQuestionOpen);
+	editor::AnswerOverwriteQuestion(*workspace, editor::OverwriteAnswer::CANCEL);
+
+	// a file that is gone has nothing to lose: Save writes it again
+	std::filesystem::remove(path);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(!workspace->m_IsOverwriteQuestionOpen);
+	CHECK(!workspace->m_Document->IsModified());
+	CHECK(std::filesystem::exists(path));
+}
+
+TEST_CASE("AQuitThatSavesOverAChangedFileWaitsForTheAnswer")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	const std::string changed = "another program's change";
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), changed) == platform::PlatformStatus::OK);
+	MoveFirstNode(*workspace);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::SAVE);
+	REQUIRE(workspace->m_IsOverwriteQuestionOpen);
+	editor::FinishDiscardAfterSave(*workspace);
+	CHECK(!workspace->m_IsQuitRequested);
+
+	// Cancel: the question about the unsaved changes is there again and waits for no save
+	editor::AnswerOverwriteQuestion(*workspace, editor::OverwriteAnswer::CANCEL);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
+	CHECK(!workspace->m_IsDiscardWaitingForSave);
+
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
+	editor::SaveOpenDocument(*workspace);
+	REQUIRE(workspace->m_IsOverwriteQuestionOpen);
+
+	// the window is closed while Save asks: the quit waits for the same answer
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	editor::AnswerOverwriteQuestion(*workspace, editor::OverwriteAnswer::OVERWRITE);
+	editor::FinishDiscardAfterSave(*workspace);
+	CHECK(workspace->m_IsQuitRequested);
+	CHECK(ReadTestText(path + editor::BACKUP_FILE_SUFFIX) == changed);
+}
+
+TEST_CASE("AnotherDocumentTakesTheQuestionAboutTheChangedFileAway")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	const std::string changed = "another program's change";
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), changed) == platform::PlatformStatus::OK);
+	editor::SaveOpenDocument(*workspace);
+	REQUIRE(workspace->m_IsOverwriteQuestionOpen);
+	REQUIRE(editor::LoadScene(*workspace, editor::NEW_DOCUMENT_SCENE));
+	CHECK(!workspace->m_IsOverwriteQuestionOpen);
+	editor::AnswerOverwriteQuestion(*workspace, editor::OverwriteAnswer::OVERWRITE); // answers nothing
+	CHECK(ReadTestText(path) == changed);
+}
+
+TEST_CASE("ARecoveredDocumentAsksBeforeItReplacesALaterChangeOfItsFile")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path + "/", 1);
+	REQUIRE(!autosavePath.empty());
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1)); // the autosave is the newer one
+
+	for (const bool isChanged : { false, true })
+	{
+		CAPTURE(isChanged);
+		editor::RecoveryRecord record = ReadTestRecord(autosavePath);
+		record.m_ProcessNumber = 0; // the run that wrote it is gone
+		WriteTestRecord(autosavePath, record);
+		const std::string autosaved = ReadTestText(autosavePath);
+		const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path + "/", 2);
+		REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+		REQUIRE(editor::RecoverAutosave(*next));
+		REQUIRE(std::filesystem::equivalent(next->m_DocumentPath, path));
+
+		if (isChanged)
+		{
+			const std::string changed = "another program's change";
+			REQUIRE(platform::WriteFileAtomically(path.c_str(), changed) == platform::PlatformStatus::OK);
+			editor::SaveOpenDocument(*next);
+			CHECK(next->m_IsOverwriteQuestionOpen);
+			CHECK(ReadTestText(path) == changed);
+
+			break;
+		}
+
+		// the autosave again, for the second round
+		REQUIRE(platform::WriteFileAtomically(autosavePath.c_str(), autosaved) == platform::PlatformStatus::OK);
+		WriteTestRecord(autosavePath, record);
+		editor::RemoveRecoveryRecords(*next);
+		editor::SaveOpenDocument(*next);
+		CHECK(!next->m_IsOverwriteQuestionOpen);
+		CHECK(!next->m_Document->IsModified());
+		SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
+	}
+}
+
+// The change is older than the last autosave, so the times of the two files do not show it.
+TEST_CASE("ARecoveredDocumentAsksBeforeItReplacesAChangeMadeBeforeTheCrash")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
+	const std::string changed = "another program's change";
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), changed) == platform::PlatformStatus::OK);
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
+
+	// the first run after the crash ends the same way, so that the second one reads the record the first one wrote
+	for (const u64 sessionId : { 2, 3 })
+	{
+		CAPTURE(sessionId);
+		const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, sessionId);
+		REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+		REQUIRE(editor::RecoverAutosave(*next));
+		REQUIRE(std::filesystem::equivalent(next->m_DocumentPath, path));
+		editor::SaveOpenDocument(*next);
+		CHECK(next->m_IsOverwriteQuestionOpen);
+		REQUIRE(ReadTestText(path) == changed);
+	}
 }
 
 TEST_CASE("AnotherDocumentForgetsTheFileOfSaveAndAnOpenedOneBringsItsOwn")

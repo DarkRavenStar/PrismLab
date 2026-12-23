@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Platform/FileStamp.h"
 
 namespace editor
 {
@@ -98,6 +99,7 @@ namespace editor
 		std::string m_AutosavePath;
 		// the file the autosave holds changes of; empty: a document that was never saved
 		std::string m_DocumentPath;
+		platform::FileStamp m_DocumentStamp; // what that file held when the lost run last read or wrote it
 		i64 m_AutosaveTime = 0; // its last write, in the file system's clock
 	};
 

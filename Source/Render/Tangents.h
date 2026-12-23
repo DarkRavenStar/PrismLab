@@ -37,7 +37,7 @@ namespace render
 
 	// Generates MikkTSpace tangents for one primitive from its normals and the UV set `uvSet` (0 = Vertex::m_Uv, 1 =
 	// ModelPrimitive::m_SecondUv). Splits vertices where the frame differs and fills m_Tangents. False (primitive unchanged) when the
-	// mesh is empty, the UV set is missing or MikkTSpace fails.
+	// mesh is empty, the UV set is missing, the positions have no finite non-zero extent or MikkTSpace fails.
 	bool GenerateTangents(ModelPrimitive& primitive, u32 uvSet);
 
 	// For every primitive whose material has a normal texture and which has no tangents yet: GenerateTangents with the UV set

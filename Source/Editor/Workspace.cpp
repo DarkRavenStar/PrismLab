@@ -3978,8 +3978,9 @@ namespace
 			workspace.m_Tour.m_Status == editor::TourStatus::NEEDS_SAVE_DECISION &&
 			!workspace.m_IsTourWaitingForSave;
 		const bool hasRecoveryOffers = !workspace.m_Autosave.m_RecoveryOffers.empty();
-		const bool isQuestionOpen =
-			workspace.m_PendingDiscard != editor::DiscardAction::NONE || isTourQuestionOpen || hasRecoveryOffers;
+		const bool isQuestionOpen = workspace.m_PendingDiscard != editor::DiscardAction::NONE ||
+			workspace.m_IsOverwriteQuestionOpen ||
+			isTourQuestionOpen || hasRecoveryOffers;
 
 		HandleFileShortcuts(workspace, isQuestionOpen);
 
@@ -4616,6 +4617,7 @@ namespace
 
 	constexpr const char* DISCARD_POPUP_TITLE = "Unsaved changes";
 	constexpr const char* RECOVERY_POPUP_TITLE = "Recover last session";
+	constexpr const char* OVERWRITE_POPUP_TITLE = "File changed";
 
 	void ClearDiscardQuestion(editor::Workspace& workspace)
 	{
@@ -4677,7 +4679,7 @@ namespace
 		ImGui::Text
 		(
 			editor::OutlinerWouldReplaceForeignFile(outliner)
-				? "Save replaces the file %s, which the Outliner did not load or write."
+				? "Save replaces the file %s, whose content the Outliner did not load or write."
 				: "Save writes the scene to %s",
 			editor::OutlinerSceneFile(outliner).c_str()
 		);
@@ -4688,10 +4690,72 @@ namespace
 		}
 	}
 
-	// The modal that stands between unsaved changes and a quit, new scene, open or import.
+	// The modal that stands between a Save and a change another program made to the document's file.
+	void DrawOverwriteQuestion(editor::Workspace& workspace)
+	{
+		if (!workspace.m_IsOverwriteQuestionOpen)
+		{
+			return;
+		}
+
+		if (!ImGui::IsPopupOpen(OVERWRITE_POPUP_TITLE))
+		{
+			ImGui::OpenPopup(OVERWRITE_POPUP_TITLE);
+		}
+
+		if (!ImGui::BeginPopupModal(OVERWRITE_POPUP_TITLE, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		{
+			return;
+		}
+
+		ImGui::TextUnformatted("Another program changed this file since you opened or saved it here:");
+		ImGui::TextUnformatted(workspace.m_DocumentPath.c_str());
+		ImGui::TextUnformatted("Replace it with the open document?");
+		ImGui::Spacing();
+
+		if (ImGui::Button("Overwrite"))
+		{
+			editor::AnswerOverwriteQuestion(workspace, editor::OverwriteAnswer::OVERWRITE);
+		}
+
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Overwrite");
+		ui::ItemTooltip("Save the open document over the file. What the file holds now is kept beside it, with .bak added to "
+						"the name (not for a document picked on Android).");
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("Save as..."))
+		{
+			editor::AnswerOverwriteQuestion(workspace, editor::OverwriteAnswer::SAVE_AS);
+		}
+
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Save as...");
+		ui::ItemTooltip("Save the open document to another file and leave this one as it is.");
+		ImGui::SameLine();
+		const bool isCancelPressed = ImGui::Button("Cancel");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Cancel");
+		ui::ItemTooltip("Write nothing; the open document keeps its unsaved changes (Escape).");
+
+		const bool isEscapePressed = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+
+		if (isCancelPressed || isEscapePressed)
+		{
+			editor::AnswerOverwriteQuestion(workspace, editor::OverwriteAnswer::CANCEL);
+		}
+
+		if (!workspace.m_IsOverwriteQuestionOpen)
+		{
+			ImGui::CloseCurrentPopup();
+		}
+
+		ImGui::EndPopup();
+	}
+
+	// The modal that stands between unsaved changes and a quit, new scene, open or import. It gives way to the question
+	// about the file its Save would replace.
 	void DrawDiscardQuestion(editor::Workspace& workspace)
 	{
-		if (workspace.m_PendingDiscard == editor::DiscardAction::NONE)
+		if (workspace.m_PendingDiscard == editor::DiscardAction::NONE || workspace.m_IsOverwriteQuestionOpen)
 		{
 			return;
 		}
@@ -4788,7 +4852,10 @@ namespace
 
 		const bool hasRecoveryOffers = !workspace.m_Autosave.m_RecoveryOffers.empty();
 
-		if (!hasRecoveryOffers || workspace.m_PendingDiscard != editor::DiscardAction::NONE || isTourQuestionOpen)
+		const bool isDocumentQuestionOpen = workspace.m_PendingDiscard != editor::DiscardAction::NONE ||
+			workspace.m_IsOverwriteQuestionOpen || isTourQuestionOpen;
+
+		if (!hasRecoveryOffers || isDocumentQuestionOpen)
 		{
 			return;
 		}
@@ -5388,6 +5455,11 @@ namespace editor
 		workspace.m_PendingDiscard = action;
 		workspace.m_PendingDiscardTarget = target;
 
+		if (workspace.m_IsOverwriteQuestionOpen)
+		{
+			workspace.m_IsDiscardWaitingForSave = true; // a save is under way: its question comes first
+		}
+
 		return false;
 	}
 
@@ -5573,6 +5645,8 @@ namespace editor
 		++workspace.m_DocumentSerial;
 		// Save must not write the new document over the old one's file
 		workspace.m_DocumentPath.clear();
+		workspace.m_DocumentStamp = {};
+		workspace.m_IsOverwriteQuestionOpen = false;
 
 		ClearDiscardQuestion(workspace); // the question was about the document that is gone
 
@@ -5872,6 +5946,7 @@ namespace editor
 		DrawPreferencesAndHUD(workspace);
 		DrawTourOverlay(workspace);
 		DrawDiscardQuestion(workspace);
+		DrawOverwriteQuestion(workspace); // after the one above, whose Save may have opened it
 		DrawRecoveryQuestion(workspace);
 		++workspace.m_FrameIndex;
 	}

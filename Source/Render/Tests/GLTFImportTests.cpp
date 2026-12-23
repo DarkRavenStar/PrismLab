@@ -649,19 +649,56 @@ TEST_CASE("HugeAccessorCountInABufferWithoutDataSkipsThePrimitive")
 	CHECK(HasWarningContaining(report, "could not be read"));
 }
 
+TEST_CASE("AZeroFilledAccessorIsBoundedWellBelowTheVertexBudget")
+{
+	// An accessor without a buffer view takes no bytes of the file, so a few hundred of them may name any count: the largest
+	// one that is read is 2^20 elements.
+	const auto document = [](u32 count)
+	{
+		return R"({
+			"asset": { "version": "2.0" },
+			"accessors": [ { "componentType": 5126, "count": )" +
+			std::to_string(count) + R"(, "type": "VEC3" } ],
+			"meshes": [ { "primitives": [ { "attributes": { "POSITION": 0 } } ] } ],
+			"nodes": [ { "mesh": 0 } ],
+			"scenes": [ { "nodes": [ 0 ] } ],
+			"scene": 0
+		})";
+	};
+
+	const render::GLTFImportOptions options{ .m_IsMeshOptimized = false }; // keeps the run quick
+
+	for (const u32 count : { 1u << 20, 1u << 21 })
+	{
+		INFO("elements ", count);
+		const std::string text = document(count);
+		const u8* const bytes = reinterpret_cast<const u8*>(text.data());
+		render::ModelAsset model;
+		render::GLTFReport report;
+		const bool isImported = render::ImportGLTFMemory(bytes, text.size(), "", model, report, options);
+		const bool isWithinTheLimit = count == 1u << 20;
+		CHECK(isImported == isWithinTheLimit);
+		CHECK(HasWarningContaining(report, "could not be read") == !isWithinTheLimit);
+	}
+}
+
 TEST_CASE("PrimitivesThatTogetherPassTheVertexBudgetAreRefused")
 {
-	// Each zero-filled POSITION accessor is individually count-backed, but five uses together exceed the import budget.
-	const char text[] = R"({
+	// Each zero-filled POSITION accessor is individually count-backed, but 65 uses together exceed the import budget.
+	constexpr u32 PRIMITIVE_COUNT = 65;
+	std::string primitives;
+
+	for (u32 i = 0; i < PRIMITIVE_COUNT; ++i)
+	{
+		primitives += i == 0 ? "" : ",";
+		primitives += R"({ "attributes": { "POSITION": 0 } })";
+	}
+
+	const std::string text = R"({
 		"asset": { "version": "2.0" },
-		"accessors": [ { "componentType": 5126, "count": 16777216, "type": "VEC3" } ],
-		"meshes": [ { "primitives": [
-			{ "attributes": { "POSITION": 0 } },
-			{ "attributes": { "POSITION": 0 } },
-			{ "attributes": { "POSITION": 0 } },
-			{ "attributes": { "POSITION": 0 } },
-			{ "attributes": { "POSITION": 0 } }
-		] } ],
+		"accessors": [ { "componentType": 5126, "count": 1048576, "type": "VEC3" } ],
+		"meshes": [ { "primitives": [ )" +
+		primitives + R"( ] } ],
 		"nodes": [ { "mesh": 0 } ],
 		"scenes": [ { "nodes": [ 0 ] } ],
 		"scene": 0
@@ -669,7 +706,7 @@ TEST_CASE("PrimitivesThatTogetherPassTheVertexBudgetAreRefused")
 	render::ModelAsset model;
 	render::GLTFReport report;
 
-	CHECK_FALSE(ImportGLTFText(text, model, report));
+	CHECK_FALSE(ImportGLTFText(text.c_str(), model, report));
 	CHECK(report.m_Error.find("too many vertices") != std::string::npos);
 	CHECK(model.m_Primitives.empty());
 }

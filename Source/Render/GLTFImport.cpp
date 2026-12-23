@@ -158,7 +158,19 @@ namespace
 		return slot;
 	}
 
-	render::SamplerFilter FilterOf(cgltf_filter_type type)
+	// cgltf stores a sampler's numbers without checking them, so a field may hold no enumerator, and loading such a value as
+	// the enum is undefined. The number is copied out instead.
+	template <typename Mode>
+	i32 StoredNumber(const Mode& mode)
+	{
+		static_assert(sizeof(Mode) == sizeof(i32));
+		i32 number = 0;
+		std::memcpy(&number, &mode, sizeof(number));
+
+		return number;
+	}
+
+	render::SamplerFilter FilterOf(i32 type)
 	{
 		return (type == cgltf_filter_type_nearest ||
 			type == cgltf_filter_type_nearest_mipmap_nearest ||
@@ -167,7 +179,7 @@ namespace
 			: render::SamplerFilter::LINEAR;
 	}
 
-	render::SamplerWrap WrapOf(cgltf_wrap_mode mode)
+	render::SamplerWrap WrapOf(i32 mode)
 	{
 		switch (mode)
 		{
@@ -185,12 +197,13 @@ namespace
 		{
 			const cgltf_sampler& source = data.samplers[i];
 			render::ModelSampler sampler;
-			sampler.m_WrapU = WrapOf(source.wrap_s);
-			sampler.m_WrapV = WrapOf(source.wrap_t);
-			sampler.m_MagFilter = FilterOf(source.mag_filter);
-			sampler.m_MinFilter = FilterOf(source.min_filter);
+			const i32 minFilter = StoredNumber(source.min_filter);
+			sampler.m_WrapU = WrapOf(StoredNumber(source.wrap_s));
+			sampler.m_WrapV = WrapOf(StoredNumber(source.wrap_t));
+			sampler.m_MagFilter = FilterOf(StoredNumber(source.mag_filter));
+			sampler.m_MinFilter = FilterOf(minFilter);
 
-			switch (source.min_filter)
+			switch (minFilter)
 			{
 				case cgltf_filter_type_nearest:
 				case cgltf_filter_type_linear: sampler.m_UsesMips = false; break;
@@ -1061,7 +1074,7 @@ namespace
 
 	// Elements an accessor without a buffer view may have: its values are zeros (plus the sparse substitutes), so the
 	// file's size does not bound its count.
-	constexpr cgltf_size MAX_ELEMENTS_WITHOUT_BUFFER_VIEW = cgltf_size{ 1 } << 24;
+	constexpr cgltf_size MAX_ELEMENTS_WITHOUT_BUFFER_VIEW = cgltf_size{ 1 } << 20;
 
 	// True when memory for the accessor's elements may be reserved: its bytes are there (then IsEveryRangeInside and
 	// cgltf_validate have bounded the count by the file), or it has no buffer view and a modest count.

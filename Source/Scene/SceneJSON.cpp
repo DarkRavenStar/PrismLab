@@ -148,7 +148,13 @@ namespace scene
 		return result;
 	}
 
-	bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error)
+	bool SaveSceneFile(
+		SceneTables& scene,
+		const reflect::Registry& registry,
+		const char* path,
+		std::string* error,
+		platform::FileStamp* stamp
+	)
 	{
 		std::string text = SceneToJSON(scene, registry, true);
 
@@ -170,10 +176,21 @@ namespace scene
 			return false;
 		}
 
+		if (stamp != nullptr)
+		{
+			*stamp = platform::MakeFileStamp(text);
+		}
+
 		return true;
 	}
 
-	bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error)
+	bool LoadSceneFile(
+		SceneTables& scene,
+		const reflect::Registry& registry,
+		const char* path,
+		std::string* error,
+		platform::FileStamp* stamp
+	)
 	{
 		std::string text;
 
@@ -189,6 +206,11 @@ namespace scene
 		if (!result.m_Message.empty())
 		{
 			SetError(error, result.m_Message);
+		}
+
+		if (stamp != nullptr && result.m_IsValid)
+		{
+			*stamp = platform::MakeFileStamp(text);
 		}
 
 		return result.m_IsValid;

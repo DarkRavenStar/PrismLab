@@ -176,7 +176,7 @@ The gesture tables above come from `Shortcuts.cpp`. These exist in the code and 
 
 ## Controls found in editor source
 
-This section lists 142 ImGui calls in `Source/Editor` and `Source/UI`: Library, Inspector, Graph, viewport, tour and modal controls, the canvas hit area and colour picker, and the reflected Inspector fields.
+This section lists 146 ImGui calls in `Source/Editor` and `Source/UI`: Library, Inspector, Graph, viewport, tour and modal controls, the canvas hit area and colour picker, and the reflected Inspector fields.
 Line numbers are left out because they drift when the files change: search the file for the label.
 A label of `(dynamic)` is built at run time.
 Not counted: the status bar, the self-test caption bar and `render::DrawStatsWindow` (no caller), which draw text only.
@@ -334,6 +334,10 @@ Not counted: the status bar, the self-test caption bar and `render::DrawStatsWin
 - [ ] `Begin` `Tour`: none
 - [ ] `Button` `Cancel the tour`: none
 - [ ] `Button` `Close`: tour player, one call: the label switches between Stop and Close; none
+- [ ] `BeginPopupModal` `File changed`: modal frame (title is a constant), its Overwrite, Save as... and Cancel buttons have rows below; none
+- [ ] `Button` `Overwrite`: none
+- [ ] `Button` `Save as...`: none
+- [ ] `Button` `Cancel`: none
 - [ ] `BeginPopupModal` `Unsaved changes`: modal frame (title is a constant), its Save, Discard and Cancel buttons have rows above; none
 - [ ] `Button` `Save`: none
 - [ ] `Button` `Discard`: none
@@ -468,9 +472,9 @@ The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOp
 
 ## Tour model
 
-A tour is a `.tour.json` file ([Docs/WRITING_TOURS.md](WRITING_TOURS.md) has the format; the types are in `Source/Editor/Tour.h`). A tour step edits the document through `IDocument` or a panel setup; no step drives a widget, so a tour does not prove that a control works. One test, `EveryBundledTourPlaysToItsEndAndBackInTheEditor` (`HistoryTourTests.cpp`), plays every bundled tour in a headless workspace.
+A tour is a `.tour.json` file ([Docs/WRITING_TOURS.md](WRITING_TOURS.md) has the format; the types are in `Source/Editor/Tour.h`). A step of a bundled tour edits the document through `IDocument` or a panel setup; none drives a widget, so the bundled tours do not prove that a control works. One test, `EveryBundledTourPlaysToItsEndAndBackInTheEditor` (`HistoryTourTests.cpp`), plays every bundled tour in a headless workspace.
 
-- [ ] `TourCommand`: `NONE`, `ADD_NODE`, `CONNECT`, `SET_VALUE`, `MOVE_NODE`, `SET_ACTIVE`, `UNDO`, `REDO`, `JUMP_TO_STEP`
+- [ ] `TourCommand`: `NONE`, `ADD_NODE`, `CONNECT`, `SET_VALUE`, `MOVE_NODE`, `SET_ACTIVE`, `UNDO`, `REDO`, `JUMP_TO_STEP`; [pointer commands](WRITING_TOURS.md#pointer-commands), used by no bundled tour: `MOVE_POINTER`, `CLICK`, `DOUBLE_CLICK`, `DRAG`, `TYPE_TEXT`, `PRESS_KEY`, `WHEEL`, `RUN_COMMAND`
 - [ ] `TourValueType`: `FLOAT`, `INT`, `BOOL`, `VECTOR2`, `VECTOR3`, `COLOR3` (no bundled tour sets an `INT`, `BOOL`, `VECTOR2` or `VECTOR3` value)
 - [ ] Panel targets (`m_Highlight`, `TOUR_PANEL_TARGETS`): `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, `model_viewer`, `frame_graph`, `stress`, `menu`, or `node:N`
 - [ ] Panel setups (`m_OpenPanel`, `TOUR_PANEL_SETUPS`): `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d`, `stress-viewport`

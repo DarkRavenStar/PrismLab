@@ -1182,6 +1182,7 @@ Source files: [Tangents.h](../../Source/Render/Tangents.h).
 glTF says a normal map is authored against the MikkTSpace tangent basis ([ThirdParty/mikktspace](../../ThirdParty/mikktspace/README.md), the reference code, zlib licence).
 The importer reads a `TANGENT` attribute (VEC4) when the file has one.
 A primitive whose material has a normal texture and no tangents gets MikkTSpace tangents.
+A primitive whose positions are not all finite, or all lie on one point, gets none.
 They are made from its normals and the UV set the normal texture reads.
 The switch is `GLTFImportOptions::m_AreTangentsGenerated`, and `GenerateModelTangents` runs one task per primitive on the caller's job system.
 Mikkelsen's algorithm gives one tangent per triangle corner.

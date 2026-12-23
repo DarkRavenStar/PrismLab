@@ -16,6 +16,7 @@
 
 #include "Scene.h"
 
+#include "Platform/FileStamp.h"
 #include "Reflect/Registry.h"
 
 namespace scene
@@ -35,9 +36,24 @@ namespace scene
 	SceneCheck SceneFromJSON(SceneTables& scene, std::string_view text, const reflect::Registry& registry);
 
 	// Writes filesystem paths atomically (`content://` paths directly); false on failure, with the reason in `error` when non-null.
-	bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
+	// `stamp` (optional) receives the stamp of what was written.
+	bool SaveSceneFile
+	(
+		SceneTables& scene,
+		const reflect::Registry& registry,
+		const char* path,
+		std::string* error,
+		platform::FileStamp* stamp = nullptr
+	);
 
 	// On failure returns false and writes a diagnostic to `error` when it is non-null. A load that succeeds writes there only
-	// what the user should know (a migrated layout).
-	bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
+	// what the user should know (a migrated layout). `stamp` (optional) receives the stamp of what a successful load read.
+	bool LoadSceneFile
+	(
+		SceneTables& scene,
+		const reflect::Registry& registry,
+		const char* path,
+		std::string* error,
+		platform::FileStamp* stamp = nullptr
+	);
 } // namespace scene

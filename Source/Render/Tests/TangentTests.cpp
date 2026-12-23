@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -337,4 +338,21 @@ TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 	CHECK(Near(fromFile.m_Primitives[0].m_Tangents[0], -1.0f));
 
 	CHECK(disabled.m_Primitives[0].m_Tangents.empty());
+}
+
+TEST_CASE("PositionsWithoutAFiniteExtentGetNoTangents")
+{
+	render::ModelPrimitive onePoint = MakeQuad(1.0f);
+	onePoint.m_Mesh.m_Indices = { 0, 0, 0, 0, 0, 0 };
+	CHECK_FALSE(render::GenerateTangents(onePoint, 0));
+	CHECK(onePoint.m_Tangents.empty());
+
+	render::ModelPrimitive notANumber = MakeQuad(1.0f);
+	notANumber.m_Mesh.m_Vertices[2].m_Position[1] = std::numeric_limits<f32>::quiet_NaN();
+	CHECK_FALSE(render::GenerateTangents(notANumber, 0));
+
+	render::ModelPrimitive overflowing = MakeQuad(1.0f);
+	overflowing.m_Mesh.m_Vertices[0].m_Position[0] = -std::numeric_limits<f32>::max();
+	overflowing.m_Mesh.m_Vertices[1].m_Position[0] = std::numeric_limits<f32>::max();
+	CHECK_FALSE(render::GenerateTangents(overflowing, 0));
 }

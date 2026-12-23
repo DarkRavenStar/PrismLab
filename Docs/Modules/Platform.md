@@ -26,6 +26,8 @@ Each entry below names the module, its state and who calls it.
 - **`ProcessArguments`** (used): the CLI (`Source/CLI/main.cpp`); the command line as UTF-8 on Windows.
 - **`FileRead`** (used):
   editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
+- **`FileStamp`** (used):
+  editor documents and the Outliner's scene file; a hash of what was last read or written, so that Save does not replace another program's change.
 - **`ThreadQos`** (used):
   the editor's job-worker start hook (`StartEditorWorker` in `Source/Editor/EditorHost.cpp`) applies the `JOB_WORKER` role to each worker; the job system itself only names its threads with `SetCurrentThreadName` (`Source/Jobs/JobSystem.cpp`).
 - **`Trace`** (used): `Source/Profile/Profile.h`; built as its own small target, `engine::trace`.

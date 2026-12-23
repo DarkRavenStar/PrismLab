@@ -126,6 +126,10 @@ A window that is asked for a scene it cannot build falls back to `material` and 
   The first save asks for a name; later ones write the same file.
   `Ctrl+Shift+S` or File > Save document as... picks another file.
   A save over a file keeps what it held beside it, with `.bak` added to the name, replaced at every save.
+  When another program changed the file since the editor opened or saved it, Save asks first: Overwrite (that change becomes the `.bak`), Save as... or Cancel.
+  The content decides, not the file's time; a file that was deleted is written again without a question.
+  A scripted run does not ask: it writes nothing, prints the reason and ends with exit code 1.
+  The Outliner's Save asks in the same case with Replace file; it keeps no `.bak`.
   These keys do nothing while a text field has the keyboard.
 - **File > Open recent**:
   the last 10 documents opened or saved, newest first, kept in the user settings file.
@@ -139,6 +143,7 @@ A window that is asked for a scene it cannot build falls back to `material` and 
 - **After an unclean exit**, the next start asks about an autosave that is newer than its document, or that belongs to a document that was never saved.
   Recover opens it as unsaved changes of that file and renames the autosave file for the new run.
   When the document's file was written after the autosave, the autosave is left alone and Save asks for a name.
+  When another program changed the file earlier, Save asks before it replaces that change.
   Discard ends the question and keeps the autosave file.
 
 ### The pictures
@@ -311,7 +316,7 @@ Notes on the stress scene:
 - `--bench` without `--screenshot` is the CPU benchmark and opens no GPU device.
   It refuses the options of the GPU path (`--backend`, `--cull`, `--occlusion`, `--packed-instances`, `--frame-graph`, `--particles`, `--models`, `--supersample`, `--frame-slots`, `--disable-tier`, `--msaa`, `--renderdoc-capture`) with exit code 2.
 
-An unknown option, or an option without its value, is a usage error: `prismlab_render` prints it and exits with code 2.
+An unknown option, an option without its value, or text where a number belongs is a usage error: `prismlab_render` prints it and exits with code 2.
 Exit code 77 means skipped: no suitable GPU, or no compiled shaders.
 Options are parsed in [Source/Render/Tools/RenderTool.cpp](../Source/Render/Tools/RenderTool.cpp); its header comment describes the modes.
 

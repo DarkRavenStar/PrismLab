@@ -458,6 +458,17 @@ By hand, with a window (check by eye).
 6. Save a document as `##third.prismdoc`:
    the list shows the whole name, and choosing it opens the file.
 
+## A file that another program changed
+
+By hand, with a window (check by eye).
+
+1. Open the same document in two editors, move a node in each and save in the first.
+2. Press `Ctrl+S` in the second: the popup "File changed" names the file.
+   Cancel (or Escape) writes nothing, and the status bar keeps its `*`.
+3. Press `Ctrl+S` again and choose Overwrite: the file holds the second editor's change, and the `.bak` beside it the first one's.
+4. Save in the first editor: it asks too.
+   Save as... opens the save dialog and leaves the file alone.
+
 ## Autosave
 
 By hand, with a window (check by eye).

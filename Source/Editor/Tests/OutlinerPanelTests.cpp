@@ -746,6 +746,33 @@ TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
 	std::filesystem::remove(FREE_PATH);
 }
 
+TEST_CASE("OutlinerAsksBeforeReplacingAChangeAnotherProgramMade")
+{
+	constexpr const char* SCENE_PATH = "outliner_changed_tests_scene.json";
+	constexpr const char* CHANGED_TEXT = "another program's change";
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", SCENE_PATH);
+	editor::OutlinerAddNode(panel, {}, "mine");
+	REQUIRE(editor::OutlinerSave(panel));
+	std::ofstream(SCENE_PATH, std::ios::binary | std::ios::trunc) << CHANGED_TEXT;
+	editor::OutlinerAddNode(panel, {}, "more");
+	CHECK(!editor::OutlinerRequestSave(panel));
+	CHECK(panel.m_IsSaveConfirmPending);
+	CHECK(ReadTextFile(SCENE_PATH) == CHANGED_TEXT);
+
+	// "Replace file"; the content is then the panel's own again.
+	REQUIRE(editor::OutlinerSave(panel));
+	editor::OutlinerAddNode(panel, {}, "again");
+	CHECK(editor::OutlinerRequestSave(panel));
+	std::filesystem::remove(SCENE_PATH);
+}
+
 TEST_CASE("ASceneFileSavedWithAnotherModelSaysSoWhenItIsLoaded")
 {
 	constexpr const char* SCENE_PATH = "outliner_other_model_tests_scene.json";

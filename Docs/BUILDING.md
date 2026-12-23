@@ -252,6 +252,11 @@ ctest --preset linux-gcc
 
 Use `linux-clang` for clang.
 
+- The presets need CMake 3.25.
+  Ubuntu 22.04 packages 3.22, which cannot read this version of the presets file; there, install a newer one, for example from [Kitware's package repository](https://apt.kitware.com/).
+- These pages write `python`.
+  Where only `python3` exists, type `python3`, or install the package `python-is-python3`.
+
 From Windows, the same presets build inside WSL:
 
 ```powershell

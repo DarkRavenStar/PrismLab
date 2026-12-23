@@ -196,6 +196,29 @@ TEST_CASE("ImportReadsAlphaModes")
 	CHECK((model.m_Materials[1].m_IsDoubleSided && !model.m_Materials[0].m_IsDoubleSided));
 }
 
+TEST_CASE("SamplerNumbersThatNameNoModeAreReadAsTheDefault")
+{
+	std::string text = MaterialsGLTF();
+	const std::string stated = R"({ "magFilter": 9728, "minFilter": 9985, "wrapS": 33648, "wrapT": 33071 })";
+	const std::string unnamed = R"({ "magFilter": 98238, "minFilter": 98238, "wrapS": 98238, "wrapT": -5 })";
+	const size_t position = text.find(stated);
+	REQUIRE(position != std::string::npos);
+	text.replace(position, stated.size(), unnamed);
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportText(text, model, report));
+	REQUIRE(model.m_Samplers.size() == 2);
+	const render::ModelSampler& sampler = model.m_Samplers[0];
+	CHECK((sampler.m_WrapU == render::SamplerWrap::REPEAT && sampler.m_WrapV == render::SamplerWrap::REPEAT));
+	CHECK
+	(
+		(sampler.m_MagFilter == render::SamplerFilter::LINEAR &&
+			sampler.m_MinFilter == render::SamplerFilter::LINEAR &&
+		 sampler.m_UsesMips)
+	);
+}
+
 TEST_CASE("ImportReadsTextureTransformSamplersAndSecondUvSet")
 {
 	render::ModelAsset model;

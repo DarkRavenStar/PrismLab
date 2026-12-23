@@ -15,6 +15,7 @@ add_library(engine_platform STATIC
     ContentURI.cpp
     CrashHandler.cpp
     FileRead.cpp
+    FileStamp.cpp
     FileWrite.cpp
     FrameLimiter.cpp
     IdleRedraw.cpp

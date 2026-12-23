@@ -123,7 +123,7 @@ namespace
 	// radians; the visible set changes a little every frame
 	constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f;
 	constexpr u32 MAX_INSTANCE_COUNT = 1000000; // the largest scene --instances may ask for
-	// the largest value of the other count options (--particles, --meshes, --material-variants)
+	// the largest value of the other count options (--particles, --meshes, --material-variants, --frames)
 	constexpr u32 MAX_COUNT_OPTION = 1u << 20;
 	// the largest --lods (levels per primitive of an imported model)
 	constexpr u32 MAX_LOD_COUNT_OPTION = 16;
@@ -278,6 +278,57 @@ namespace
 		}
 
 		count = static_cast<u32>(value);
+
+		return true;
+	}
+
+	// A finite number and nothing after it. False for anything else, which leaves `number`.
+	bool ParseFiniteNumber(const char* text, f32& number)
+	{
+		char* end = nullptr;
+		const f32 value = std::strtof(text, &end);
+		const bool isWholeText = end != text && *end == 0;
+		const bool isValueFinite = std::isfinite(value);
+
+		if (!isWholeText || !isValueFinite)
+		{
+			return false;
+		}
+
+		number = value;
+
+		return true;
+	}
+
+	// The value of --color: three numbers "r,g,b". False for anything else, which leaves `color`.
+	bool ParseColor(const char* text, f32 (&color)[3])
+	{
+		constexpr u32 CHANNEL_COUNT = 3;
+		const std::string channels = text;
+		f32 parsed[CHANNEL_COUNT] = {};
+		size_t begin = 0;
+
+		for (u32 channel = 0; channel < CHANNEL_COUNT; ++channel)
+		{
+			const bool isLast = channel + 1 == CHANNEL_COUNT;
+			const size_t end = isLast ? channels.size() : channels.find(',', begin);
+
+			if (end == std::string::npos)
+			{
+				return false;
+			}
+
+			const std::string channelText = channels.substr(begin, end - begin);
+
+			if (!ParseFiniteNumber(channelText.c_str(), parsed[channel]))
+			{
+				return false;
+			}
+
+			begin = end + 1;
+		}
+
+		std::copy_n(parsed, CHANNEL_COUNT, color);
 
 		return true;
 	}
@@ -596,6 +647,16 @@ namespace
 		}
 	}
 
+	// Stores the value of a number option, or reports it (exit code 2) when it is not a number: "--exposure bright" is a usage
+	// error, not an exposure of 0.
+	void SetNumberOption(FormatOptions& options, const std::string& arg, const char* value, f32& number)
+	{
+		if (!ParseFiniteNumber(value, number))
+		{
+			ReportBadValue(options, arg, value, "a number");
+		}
+	}
+
 	// The options whose value is a count or a size.
 	bool ParseCountOption(FormatOptions& options, const std::string& arg, const char* value)
 	{
@@ -630,7 +691,7 @@ namespace
 		}
 		else if (arg == "--frame-slots")
 		{
-			options.m_FrameSlotCount = static_cast<u32>(std::strtoul(value, nullptr, 10));
+			SetCountOption(options, arg, value, render::FRAME_SLOT_COUNT, options.m_FrameSlotCount);
 		}
 		else if (arg == "--disable-tier")
 		{
@@ -658,11 +719,13 @@ namespace
 		}
 		else if (arg == "--frames")
 		{
-			options.m_FrameCount = static_cast<u32>(std::max(std::atoi(value), 1));
+			SetCountOption(options, arg, value, MAX_COUNT_OPTION, options.m_FrameCount);
+			options.m_FrameCount = std::max(options.m_FrameCount, 1u);
 		}
 		else if (arg == "--supersample")
 		{
-			options.m_Supersample = static_cast<u32>(std::clamp(std::atoi(value), 1, static_cast<int>(MAX_SUPERSAMPLE)));
+			SetCountOption(options, arg, value, MAX_SUPERSAMPLE, options.m_Supersample);
+			options.m_Supersample = std::max(options.m_Supersample, 1u);
 		}
 		else
 		{
@@ -712,23 +775,23 @@ namespace
 		}
 		else if (arg == "--bloom-intensity")
 		{
-			options.m_BloomIntensity = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_BloomIntensity);
 		}
 		else if (arg == "--distance-scale")
 		{
-			options.m_DistanceScale = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_DistanceScale);
 		}
 		else if (arg == "--exposure")
 		{
-			options.m_Exposure = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_Exposure);
 		}
 		else if (arg == "--env-yaw")
 		{
-			options.m_EnvironmentYaw = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_EnvironmentYaw);
 		}
 		else if (arg == "--background-peak")
 		{
-			options.m_BackgroundPeak = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_BackgroundPeak);
 		}
 		else if (arg == "--shadow")
 		{
@@ -739,7 +802,7 @@ namespace
 		}
 		else if (arg == "--sun-scale")
 		{
-			options.m_SunScale = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_SunScale);
 		}
 		else if (arg == "--tangents")
 		{
@@ -750,34 +813,30 @@ namespace
 		}
 		else if (arg == "--yaw")
 		{
-			options.m_Yaw = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_Yaw);
 		}
 		else if (arg == "--pitch")
 		{
-			options.m_Pitch = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_Pitch);
 		}
 		else if (arg == "--animate")
 		{
-			options.m_AnimatePercent = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_AnimatePercent);
 		}
 		else if (arg == "--color")
 		{
-			std::sscanf
-			(
-				value,
-				"%f,%f,%f",
-				&options.m_Material.m_BaseColor[0],
-				&options.m_Material.m_BaseColor[1],
-				&options.m_Material.m_BaseColor[2]
-			);
+			if (!ParseColor(value, options.m_Material.m_BaseColor))
+			{
+				ReportBadValue(options, arg, value, "three numbers r,g,b");
+			}
 		}
 		else if (arg == "--metallic")
 		{
-			options.m_Material.m_Metallic = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_Material.m_Metallic);
 		}
 		else if (arg == "--roughness")
 		{
-			options.m_Material.m_Roughness = static_cast<f32>(std::atof(value));
+			SetNumberOption(options, arg, value, options.m_Material.m_Roughness);
 		}
 		else if (arg == "--cull" || arg == "--occlusion" || arg == "--packed-instances")
 		{

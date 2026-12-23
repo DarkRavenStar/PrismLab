@@ -11,6 +11,7 @@ This page is for anyone who wants to play a tour, write a new one or record one 
 - [How a tour plays](#how-a-tour-plays)
 - [A small example](#a-small-example)
 - [The file](#the-file)
+- [Pointer commands](#pointer-commands)
 - [Checks](#checks)
 - [Where tours live](#where-tours-live)
 - [Testing a tour](#testing-a-tour)
@@ -66,7 +67,7 @@ It is read by the same JSON reader as documents and settings: unknown keys are s
 
 | Key | Meaning |
 |---|---|
-| `m_Version` | 1. A file with a newer version is refused. |
+| `m_Version` | 1, or 2 for a tour with [pointer commands](#pointer-commands). A file with a newer version is refused. |
 | `m_Name` | Shown in the tour window and the log. |
 | `m_Description` | Shown before the first step. |
 | `m_Scene` | The demo scene the fresh document starts from; default `empty`. The bundled tours use `material_empty` (an empty material graph), `material` and `stress`; the names of `--scene` work too ([RUNNING.md](RUNNING.md#the-editor)). |
@@ -77,7 +78,7 @@ A step:
 | Key | Used by | Meaning |
 |---|---|---|
 | `m_Title`, `m_Text` | every step | The heading and the text of the step. |
-| `m_Command` | every step | What Next does; see the next table. Default `NONE`. |
+| `m_Command` | every step | What Next does; see the next table and [Pointer commands](#pointer-commands). Default `NONE`. |
 | `m_NodeType` | `ADD_NODE` | Library name of the node. |
 | `m_Position` | `ADD_NODE`, `MOVE_NODE` | Canvas position of the new node, or the offset of a move. |
 | `m_Node` | `CONNECT`, `SET_VALUE`, `MOVE_NODE`, `SET_ACTIVE` | Tour node number. |
@@ -114,6 +115,50 @@ Panel setups (`m_OpenPanel`), a subset of the names of `--open`:
 `framegraph`, `history`, `model-viewer` (the model's own materials), `model-viewer-graph` (the open material graph on the model), `stress` (the top-down map), `stress-3d` (the renderer's picture in the panel) and `stress-viewport` (also in the Viewport).
 A setup is view state, not an edit of the document: it is applied each time its step is shown, by Next or by Back, and it is not undone when you go back past it.
 
+## Pointer commands
+
+A pointer command shows how a hand would do it.
+While its step is shown, a drawn pointer moves to a control and clicks, drags or types there.
+It feeds the editor's own input only; the mouse and keyboard of the computer stay yours.
+
+| `m_Command` | What the pointer does |
+|---|---|
+| `MOVE_POINTER` | Moves to `m_Target`. |
+| `CLICK`, `DOUBLE_CLICK` | Moves to `m_Target` and clicks `m_Button` once or twice. |
+| `DRAG` | Holds `m_Button` at `m_Target`, moves to `m_DragTarget`, or by `m_DragOffset` when that is empty, and releases. |
+| `WHEEL` | Turns the wheel over `m_Target` by `m_Wheel` notches. |
+| `TYPE_TEXT` | Clicks `m_Target` when one is named, then types `m_TypedText` into the field that has the keyboard. |
+| `PRESS_KEY` | Clicks `m_Target` when one is named, then presses `m_Key`. |
+| `RUN_COMMAND` | Opens the command palette, types `m_TypedText` (the name of a command) and presses Enter. |
+
+| Key | Meaning |
+|---|---|
+| `m_Target` | The control to go to; see below. |
+| `m_DragTarget`, `m_DragOffset` | Where a `DRAG` ends: another target, or `[x, y]` pixels from its start at UI scale 1. |
+| `m_Button` | `LEFT` (default), `RIGHT` or `MIDDLE`. |
+| `m_Modifiers` | Keys held meanwhile: `Ctrl`, `Shift`, `Alt`, joined by `+` (`"Ctrl+Shift"`). |
+| `m_Key` | The key of `PRESS_KEY`, or a key held during a click, drag or wheel turn (`"Space"` for Space+drag); named as Dear ImGui names it, for example `"Enter"`, `"F2"` or `"Z"`. |
+| `m_TypedText` | The text of `TYPE_TEXT`, or the command of `RUN_COMMAND`. |
+| `m_HoldFrames` | Frames the button or key stays down. |
+| `m_Wheel` | `[across, up]` notches. |
+| `m_Pause` | Frames the pointer stands still after the command. |
+| `m_Expect` | A target that should be on screen afterwards; when it is not, the Log says so and the tour goes on. |
+
+A target is one of these:
+
+- a control by its name in [EDITOR_FEATURES.md](EDITOR_FEATURES.md), written `<source file>/<call>/<label>`, for example `ModelViewerPanel/SliderFloat/Exposure`.
+  When several controls share a name, `/item:N` at its end picks one, counted from 0;
+- `node:N`, `socket:N:name` or `value:N:name`: tour node N, one of its sockets, or the value field of an input;
+- `frame:N` (a frame of the graph), `canvas:centre`, or `panel:NAME` with a name of the highlight list;
+- `window:TITLE` or `close:TITLE`: a window, or its close button.
+
+`A > B > C` clicks A and B before it goes to C, for a menu and its submenus (up to 6 controls):
+
+```json
+{ "m_Title": "The grid", "m_Text": "The View menu turns the grid off.", "m_Command": "CLICK",
+  "m_Target": "Workspace/BeginMenu/View > Workspace/MenuItem/Grid" }
+```
+
 ## Checks
 
 The file is checked when it is read, and the editor's log names the first problem with its step number:
@@ -123,10 +168,12 @@ The file is checked when it is read, and the editor's log names the first proble
 - an `INT` value is a whole number, a `BOOL` value is 0 or 1, and every value is a finite number;
 - every `m_Highlight` is a panel target or a `node:N` that this or an earlier step added;
 - every `m_OpenPanel` is a panel setup;
+- a pointer command has the target, text or key it needs, its keys and modifiers are known names, and a target that names a tour node or a panel names one that exists;
 - the version is not newer than the editor's.
 
 Names of node types and sockets are checked when Next runs the step.
 A wrong name shows "This step could not run: ..." in the tour window and leaves the document as it was.
+The name of a control is looked up while the step plays; when it is not found, the Log says so and the tour goes on.
 
 ## Where tours live
 

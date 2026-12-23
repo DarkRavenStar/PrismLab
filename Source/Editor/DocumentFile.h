@@ -27,6 +27,7 @@
 #include "Core/BasicTypes.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/NodeSettings.h"
+#include "Platform/FileStamp.h"
 #include "Reflect/MetaTags.h"
 #include "Reflect/Registry.h"
 #include "Undo/UndoFile.h"
@@ -110,6 +111,10 @@ namespace editor
 		u32 m_ProcessNumber = 0;
 		// ProcessStartTime of it: a later process with its number is another; 0: unknown
 		u64 m_ProcessStartTime = 0;
+		// Workspace::m_DocumentStamp: what the document's file held when that run last read or wrote it
+		u64 m_DocumentHash = 0;
+		u64 m_DocumentSize = 0;
+		bool m_IsDocumentKnown = false;
 	};
 
 	// A node width read from text, as the editor can show it: 0 (the default width) stays, any other number goes into the
@@ -142,22 +147,26 @@ namespace editor
 
 	// Writes a temporary file and renames it over `path`. A file that is there already is first kept as the backup
 	// `path` + BACKUP_FILE_SUFFIX (FileHandling.h), in place of the backup before. A failed save leaves the old file and the
-	// old backup as they were; should the old backup not take its name again, `error` says where it is.
+	// old backup as they were; should the old backup not take its name again, `error` says where it is. `stamp` (optional)
+	// receives the stamp of what was written.
 	bool SaveDocumentFile
 	(
 		const reflect::Registry& registry,
 		const MaterialDocument& document,
 		const char* path,
-		std::string* error
+		std::string* error,
+		platform::FileStamp* stamp = nullptr
 	);
 
-	// Null with `error` set when the file cannot be read (a read error counts), parsed or built. `skippedLinkCount` as above.
+	// Null with `error` set when the file cannot be read (a read error counts), parsed or built. `skippedLinkCount` as above;
+	// `stamp` (optional) receives the stamp of what was read.
 	std::unique_ptr<MaterialDocument> LoadDocumentFile
 	(
 		const reflect::Registry& registry,
 		const char* path,
 		std::string* error,
-		u32* skippedLinkCount = nullptr
+		u32* skippedLinkCount = nullptr,
+		platform::FileStamp* stamp = nullptr
 	);
 
 	// ---- Undo file ----------------------------------------------------------------------------------------------------------
@@ -194,6 +203,7 @@ namespace editor
 	);
 
 	struct Workspace;
+	enum class OverwriteAnswer : u8;
 
 	// The workspace's document when it is a material document (found by IDocument::TypeName, no RTTI), else null. The
 	// cast is valid because only MaterialDocument reports DOCUMENT_TYPE_MATERIAL.
@@ -206,6 +216,7 @@ namespace editor
 	// in the recent files and make it the file of Save (Workspace::m_DocumentPath), except an open that left links out.
 	bool CanSaveDocument(const Workspace& workspace);
 
+	// Writes over whatever is at `path`: the caller has asked (the save dialog does, and SaveOpenDocument).
 	bool SaveDocumentToPath(Workspace& workspace, const char* path);
 
 	// The path a save dialog answered, with `extension` (".prismdoc") when the typed name has none: the Windows dialog adds
@@ -216,8 +227,14 @@ namespace editor
 	bool OpenDocumentFromPath(Workspace& workspace, const char* path);
 
 	// File > Save: writes the document to its file. Without one, or when that write fails, asks the host for the save
-	// dialog (Workspace::m_FileRequest).
+	// dialog (Workspace::m_FileRequest). When the file holds something this editor neither read nor wrote, because another
+	// program changed it, nothing is written: the "File changed" popup asks (Workspace::m_IsOverwriteQuestionOpen), and an
+	// unattended run fails (Workspace::m_StartupFailure). A file that is gone is written again without a question.
 	void SaveOpenDocument(Workspace& workspace);
+
+	// The buttons of that popup. OVERWRITE writes the document (the file's content becomes the backup), SAVE_AS asks the
+	// host for the save dialog, CANCEL writes nothing; a request that waited for the save then asks again.
+	void AnswerOverwriteQuestion(Workspace& workspace, OverwriteAnswer answer);
 
 	// File > Open recent: asks about unsaved changes, then OpenRecentDocument runs at the start of the next frame. A file
 	// that is not there is not asked about: it leaves the recent list, with a message in the log.

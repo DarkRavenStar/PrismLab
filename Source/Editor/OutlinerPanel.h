@@ -17,6 +17,7 @@
 
 #include "App/EngineContext.h"
 #include "Core/BasicTypes.h"
+#include "Platform/FileStamp.h"
 #include "Render/ModelAsset.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneHistory.h"
@@ -90,6 +91,13 @@ namespace editor
 		u32 m_LineBuildCount = 0; // how often the lines were listed (tests)
 	};
 
+	// A scene file that is the panel's own, and what it held when the panel last loaded or saved it.
+	struct OwnSceneFile
+	{
+		std::string m_Path; // absolute and normalised
+		platform::FileStamp m_Stamp;
+	};
+
 	struct OutlinerPanel
 	{
 		// True in the frame the focused Outliner handled an undo or redo key. The workspace reads and clears it, so one key press
@@ -120,7 +128,7 @@ namespace editor
 		std::string m_SceneFolder;
 		std::string m_Status;
 		// the scene files this panel loaded or saved for the model it shows
-		std::vector<std::string> m_OwnScenePaths;
+		std::vector<OwnSceneFile> m_OwnSceneFiles;
 		bool m_IsSaveConfirmPending = false; // Save would replace another file: the toolbar asks
 		// The scene differs from the one last filled, saved or loaded: kept up to date by the editing functions, from
 		// the saved step of m_History. Undo back to the saved step clears it.
@@ -202,7 +210,8 @@ namespace editor
 
 	bool OutlinerSave(OutlinerPanel& panel); // OutlinerSceneFile, through reflection, without asking
 
-	// True when a file is at OutlinerSceneFile that this panel neither loaded nor saved: a save would lose its content.
+	// True when the file at OutlinerSceneFile holds something this panel neither loaded nor saved, such as a change another
+	// program made to it since: a save would lose that. Reads the file.
 	bool OutlinerWouldReplaceForeignFile(const OutlinerPanel& panel);
 
 	// The Save button: saves at once unless that would replace such a file, else only sets m_IsSaveConfirmPending and
