@@ -1,6 +1,7 @@
 // Source/Render/Tests/DamagedImageTests.cpp
 // Picture files with damaged headers: a decode refuses them, it does not end the program or write outside its memory.
 
+#include <algorithm>
 #include <bit>
 #include <vector>
 
@@ -53,7 +54,133 @@ namespace
 
 		return bytes;
 	}
+
+	// An uncompressed OpenEXR file of 1 x 1 texel whose header says it has `blockCount` rows: its offset table has as many
+	// entries, and all of them lead to the one row there is.
+	std::vector<u8> MakeEXRWithBlockCount(u32 blockCount)
+	{
+		std::vector<u8> bytes;
+		exr_test::AddHeader(bytes, 1, 1, exr_test::LineOrder::INCREASING_Y, false);
+
+		std::vector<u8> value;
+		exr_test::AddU32(value, blockCount);
+		exr_test::AddAttribute(bytes, "chunkCount", "int", value);
+		bytes.push_back(0); // end of the header
+
+		constexpr u32 OFFSET_BYTES = 8;
+		const u32 block = static_cast<u32>(bytes.size()) + blockCount * OFFSET_BYTES;
+
+		for (u32 entry = 0; entry < blockCount; ++entry)
+		{
+			exr_test::AddU32(bytes, block);
+			exr_test::AddU32(bytes, 0); // high half
+		}
+
+		exr_test::AddU32(bytes, 0); // row
+		exr_test::AddU32(bytes, sizeof(f32));
+		exr_test::AddU32(bytes, std::bit_cast<u32>(LEFT_TEXEL));
+
+		return bytes;
+	}
+
+	constexpr i32 PIZ_PICTURE_WIDTH = 3; // not a multiple of the tile size: the last tile is narrower
+	constexpr i32 PIZ_PICTURE_HEIGHT = 2;
+
+	f32 PIZTexel(i32 x, i32 y)
+	{
+		constexpr f32 STEP = 0.125f;
+
+		return STEP * static_cast<f32>(y * PIZ_PICTURE_WIDTH + x + 1);
+	}
+
+	// A sound OpenEXR file of 3 x 2 texels in tiles of 2 x 2, PIZ compressed, with one 32-bit channel. A block that would
+	// not get smaller is stored as it is, which is how every writer stores tiles as small as these.
+	std::vector<u8> MakeTiledPIZEXR()
+	{
+		constexpr i32 TILE_SIZE = 2;
+		constexpr i32 TILE_COUNT = 2;
+		constexpr u32 OFFSET_BYTES = 8;
+		std::vector<u8> bytes;
+		exr_test::AddHeader
+		(
+			bytes,
+			PIZ_PICTURE_WIDTH,
+			PIZ_PICTURE_HEIGHT,
+			exr_test::LineOrder::INCREASING_Y,
+			true,
+			exr_test::Compression::PIZ
+		);
+
+		std::vector<u8> value;
+		exr_test::AddU32(value, TILE_SIZE);
+		exr_test::AddU32(value, TILE_SIZE);
+		value.push_back(0); // one level
+		exr_test::AddAttribute(bytes, "tiles", "tiledesc", value);
+		bytes.push_back(0); // end of the header
+
+		std::vector<u8> offsets;
+		std::vector<u8> tiles;
+		const u32 firstTile = static_cast<u32>(bytes.size()) + TILE_COUNT * OFFSET_BYTES;
+
+		for (i32 tile = 0; tile < TILE_COUNT; ++tile)
+		{
+			exr_test::AddU32(offsets, firstTile + static_cast<u32>(tiles.size()));
+			exr_test::AddU32(offsets, 0); // high half
+
+			const i32 left = tile * TILE_SIZE;
+			const i32 width = std::min(TILE_SIZE, PIZ_PICTURE_WIDTH - left);
+			exr_test::AddU32(tiles, static_cast<u32>(tile));
+			exr_test::AddU32(tiles, 0); // tile row
+			exr_test::AddU32(tiles, 0); // level x
+			exr_test::AddU32(tiles, 0); // level y
+			exr_test::AddU32(tiles, static_cast<u32>(width * PIZ_PICTURE_HEIGHT * i32{ sizeof(f32) }));
+
+			for (i32 texel = 0; texel < width * PIZ_PICTURE_HEIGHT; ++texel)
+			{
+				exr_test::AddU32(tiles, std::bit_cast<u32>(PIZTexel(left + texel % width, texel / width)));
+			}
+		}
+
+		bytes.insert(bytes.end(), offsets.begin(), offsets.end());
+		bytes.insert(bytes.end(), tiles.begin(), tiles.end());
+
+		return bytes;
+	}
 } // namespace
+
+// The rows of a narrower last tile were looked for as if it had the full width: past the end of its data.
+TEST_CASE("TiledPIZEXRWithANarrowLastTileIsDecoded")
+{
+	const std::vector<u8> file = MakeTiledPIZEXR();
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<f32> rgb;
+
+	REQUIRE(render::DecodeEXRImage(file.data(), file.size(), width, height, rgb));
+	REQUIRE(width == PIZ_PICTURE_WIDTH);
+	REQUIRE(height == PIZ_PICTURE_HEIGHT);
+
+	for (i32 texel = 0; texel < PIZ_PICTURE_WIDTH * PIZ_PICTURE_HEIGHT; ++texel)
+	{
+		CAPTURE(texel);
+		CHECK(rgb[static_cast<size_t>(texel) * 3] == PIZTexel(texel % PIZ_PICTURE_WIDTH, texel / PIZ_PICTURE_WIDTH));
+	}
+}
+
+// The rows of an uncompressed file were written at the place of their entry in the table, far behind a picture of one row.
+TEST_CASE("EXRThatSaysItHasMoreRowsThanItsPictureIsReadInsideThePicture")
+{
+	constexpr u32 FALSE_BLOCK_COUNT = 1'000'000; // 4 MB of rows behind a picture of 4 bytes
+	const std::vector<u8> file = MakeEXRWithBlockCount(FALSE_BLOCK_COUNT);
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<f32> rgb;
+
+	REQUIRE(render::DecodeEXRImage(file.data(), file.size(), width, height, rgb));
+	CHECK(width == 1);
+	CHECK(height == 1);
+	CHECK((rgb == std::vector<f32>{ LEFT_TEXEL, LEFT_TEXEL, LEFT_TEXEL }));
+}
 
 TEST_CASE("TiledEXRIsDecoded")
 {

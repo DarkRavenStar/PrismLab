@@ -13,6 +13,12 @@ namespace exr_test
 	inline constexpr u32 TILED_FLAG = 0x200;
 	inline constexpr u32 TILE_DESCRIPTION_BYTES = 9;
 
+	enum class Compression : u8
+	{
+		NONE = 0,
+		PIZ = 4,
+	};
+
 	enum class LineOrder : u8
 	{
 		INCREASING_Y = 0,
@@ -44,7 +50,14 @@ namespace exr_test
 	}
 
 	// Everything in front of the "tiles" attribute, or of the end of the header.
-	inline void AddHeader(std::vector<u8>& bytes, i32 width, i32 height, LineOrder lineOrder, bool isTiled)
+	inline void AddHeader(
+		std::vector<u8>& bytes,
+		i32 width,
+		i32 height,
+		LineOrder lineOrder,
+		bool isTiled,
+		Compression compression = Compression::NONE
+	)
 	{
 		constexpr u32 MAGIC_NUMBER = 0x01312f76;
 		constexpr u32 FILE_VERSION = 2;
@@ -60,7 +73,7 @@ namespace exr_test
 		AddU32(value, 1); // y sampling
 		value.push_back(0); // end of the channel list
 		AddAttribute(bytes, "channels", "chlist", value);
-		AddAttribute(bytes, "compression", "compression", { 0 });
+		AddAttribute(bytes, "compression", "compression", { static_cast<u8>(compression) });
 
 		value.clear();
 		AddU32(value, 0);

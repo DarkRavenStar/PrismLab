@@ -9925,8 +9925,8 @@ static bool DecodePixelData(/* out */ unsigned char **out_images,
         assert(requested_pixel_types[c] == TINYEXR_PIXELTYPE_FLOAT);
         for (size_t v = 0; v < static_cast<size_t>(num_lines); v++) {
           const float *line_ptr = reinterpret_cast<float *>(&outBuf.at(
-              v * pixel_data_size * static_cast<size_t>(x_stride) +
-              channel_offset_list[c] * static_cast<size_t>(x_stride)));
+              v * pixel_data_size * static_cast<size_t>(width) +
+              channel_offset_list[c] * static_cast<size_t>(width)));
           for (size_t u = 0; u < static_cast<size_t>(width); u++) {
             float val;
             // val = line_ptr[u];
@@ -11406,10 +11406,9 @@ static int DecodeEXRImage(EXRImage *exr_image, const EXRHeader *exr_header,
   // Read offset tables.
   size_t num_blocks = 0;
 
-  if (exr_header->chunk_count > 0) {
-    // Use `chunkCount` attribute.
-    num_blocks = static_cast<size_t>(exr_header->chunk_count);
-  } else if (exr_header->tiled) {
+  // The `chunkCount` attribute is not used: the picture has no room for more
+  // blocks than its size gives.
+  if (exr_header->tiled) {
     // @todo { LoD }
     if (exr_header->tile_size_x > data_width || exr_header->tile_size_x < 1 ||
         exr_header->tile_size_y > data_height || exr_header->tile_size_y < 1) {

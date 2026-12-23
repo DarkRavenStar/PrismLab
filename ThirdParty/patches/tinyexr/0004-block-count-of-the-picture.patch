@@ -1,0 +1,18 @@
+diff --git a/ThirdParty/tinyexr/tinyexr.h b/ThirdParty/tinyexr/tinyexr.h
+index aef83df4a..4dfecf432 100644
+--- a/ThirdParty/tinyexr/tinyexr.h
++++ b/ThirdParty/tinyexr/tinyexr.h
+@@ -11406,10 +11406,9 @@ static int DecodeEXRImage(EXRImage *exr_image, const EXRHeader *exr_header,
+   // Read offset tables.
+   size_t num_blocks = 0;
+ 
+-  if (exr_header->chunk_count > 0) {
+-    // Use `chunkCount` attribute.
+-    num_blocks = static_cast<size_t>(exr_header->chunk_count);
+-  } else if (exr_header->tiled) {
++  // The `chunkCount` attribute is not used: the picture has no room for more
++  // blocks than its size gives.
++  if (exr_header->tiled) {
+     // @todo { LoD }
+     if (exr_header->tile_size_x > data_width || exr_header->tile_size_x < 1 ||
+         exr_header->tile_size_y > data_height || exr_header->tile_size_y < 1) {
