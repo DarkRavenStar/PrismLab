@@ -33,6 +33,7 @@
 #include "Core/Log.h"
 #include "Editor/Document.h"
 #include "Editor/EditorGPU.h"
+#include "Editor/FileHandling.h"
 #include "Editor/ModelViewerGPU.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/NodeSettingsInspector.h"
@@ -115,6 +116,32 @@ namespace
 
 		ScopedEnvironmentVariable(const ScopedEnvironmentVariable&) = delete;
 		ScopedEnvironmentVariable& operator=(const ScopedEnvironmentVariable&) = delete;
+	};
+
+	// A name in the system temp folder that only this process uses, so that two runs of the tests at once do not share it.
+	std::filesystem::path OwnTemporaryPath(const char* name)
+	{
+		const std::string process = std::to_string(editor::CurrentProcessNumber());
+
+		return std::filesystem::temp_directory_path() / ("prismlab_" + process + "_" + name);
+	}
+
+	// Such a file or folder, removed at the end of the scope, also when a REQUIRE throws.
+	struct ScopedTemporaryPath
+	{
+		std::filesystem::path m_Path;
+
+		explicit ScopedTemporaryPath(const char* name)
+			: m_Path(OwnTemporaryPath(name)) {}
+
+		~ScopedTemporaryPath()
+		{
+			std::error_code ignored;
+			std::filesystem::remove_all(m_Path, ignored);
+		}
+
+		ScopedTemporaryPath(const ScopedTemporaryPath&) = delete;
+		ScopedTemporaryPath& operator=(const ScopedTemporaryPath&) = delete;
 	};
 
 	// Shuts the viewer and then the device down at the end of the scope, also when a REQUIRE throws: the jobs of a load in
@@ -804,8 +831,8 @@ namespace
 		std::string studioPath;
 		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
 		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
-		const std::string scenePath =
-			(std::filesystem::temp_directory_path() / "prismlab_load_over_model_test_scene.json").string();
+		const ScopedTemporaryPath sceneFile("load_over_model_test_scene.json"); // before the shutdown: removed after it
+		const std::string scenePath = sceneFile.m_Path.string();
 
 		reflect::Registry registry = reflect::MakeRegistry();
 		editor::RegisterEditorReflection(registry);
@@ -906,7 +933,6 @@ namespace
 		);
 
 		CHECK(outliner->m_ModelKey == chosenPath);
-		std::remove(scenePath.c_str());
 	}
 
 	// The .ktx2 files of the texture cache folder.
@@ -927,7 +953,8 @@ namespace
 	// the files, a second load on a fresh device reads them (its frame runs fewer encode loops) and writes no more.
 	void RunInFrameModelLoadUsesTheTextureCache(const SharedInputs& inputs)
 	{
-		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "prismlab_in_frame_texture_cache_test";
+		const ScopedTemporaryPath cacheFolder("in_frame_texture_cache_test");
+		const std::filesystem::path& folder = cacheFolder.m_Path;
 		std::error_code error;
 		std::filesystem::remove_all(folder, error);
 		std::filesystem::create_directories(folder, error);
@@ -952,8 +979,68 @@ namespace
 				"encode loops in the first load " << first.m_LoadLoopCount << ", in the cached load " << second.m_LoadLoopCount
 			);
 		}
+	}
 
-		std::filesystem::remove_all(folder, error);
+	// The built-in model chosen over unsaved Outliner edits, then the shown file again: the question goes, and no permission
+	// given to it stays behind for a later choice.
+	void RunShownModelChosenAgain(const SharedInputs& inputs)
+	{
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string shownPath = studioPath.substr(0, studioPath.find_last_of('/')) + "/ToyCar.glb";
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		editor::ModelViewerRequest& request = panel->m_Request;
+		request.m_IsOrbiting = false;
+
+		const auto frame = [&]()
+		{
+			editor::UpdateModelViewerGPU
+			(
+				*gpu,
+				editorGpu,
+				inputs.m_Renderer,
+				*panel,
+				inputs.m_Material,
+				outliner.get(),
+				inputs.m_Jobs
+			);
+
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", shownPath.c_str());
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_ModelKey == shownPath; }
+		);
+
+		REQUIRE(outliner->m_ModelKey == shownPath);
+
+		outliner->m_HasUnsavedEdits = true;
+		request.m_ModelPath[0] = '\0';
+		frame();
+		REQUIRE(outliner->m_IsModelChangeWaiting);
+		REQUIRE(!panel->m_Status.empty());
+
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", shownPath.c_str());
+		outliner->m_IsModelChangeAllowed = true; // the button was clicked in the same frame
+		frame();
+		CHECK(!outliner->m_IsModelChangeWaiting);
+		CHECK(!outliner->m_IsModelChangeAllowed);
+		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
+
+		request.m_ModelPath[0] = '\0';
+		frame();
+		CHECK(outliner->m_IsModelChangeWaiting);
+		CHECK(outliner->m_ModelKey == shownPath);
 	}
 
 	// A model held over unsaved Outliner edits, another choice, then the first again: discarding the edits still shows it.
@@ -1450,6 +1537,16 @@ TEST_CASE("AFailedDeviceCreationLeavesEveryPanelOnItsFallback")
 	if (inputs != nullptr)
 	{
 		RunFailedDevice(*inputs);
+	}
+}
+
+TEST_CASE("TheShownModelChosenAgainEndsTheQuestionAboutTheHeldOne")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunShownModelChosenAgain(*inputs);
 	}
 }
 

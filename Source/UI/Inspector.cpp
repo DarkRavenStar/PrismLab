@@ -11,6 +11,8 @@
 
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -621,6 +623,11 @@ namespace ui
 	{
 		const std::vector<u8>& bytes = isForward ? edit.m_NewBytes : edit.m_OldBytes;
 		std::memcpy(static_cast<u8*>(object) + edit.m_Offset, bytes.data(), bytes.size());
+	}
+
+	bool HasUnappliedText()
+	{
+		return ImGui::GetCurrentContext()->InputTextDeactivatedState.ID != 0;
 	}
 
 	bool DrawInspector(std::span<const ui::InspectorRow> rows, const void* object, u64 rootTypeId, ui::FieldEdits& edits)

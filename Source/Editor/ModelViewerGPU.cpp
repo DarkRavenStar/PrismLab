@@ -582,6 +582,11 @@ namespace editor
 				gpu.m_LoadedModelPath = request.m_ModelPath;
 				StartModelLoad(gpu, panel);
 			}
+			else if (outliner != nullptr && outliner->m_ModelKey == request.m_ModelPath)
+			{
+				// The shown model was chosen again: another one held over unsaved edits, and a permission for it, are gone.
+				OutlinerMayTakeModel(*outliner, request.m_ModelPath, false);
+			}
 		}
 
 		// A new model replaces the Outliner scene: over unsaved edits it waits until the user saves or discards them.

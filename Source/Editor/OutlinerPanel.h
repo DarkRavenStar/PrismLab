@@ -119,6 +119,7 @@ namespace editor
 		ui::FieldEdits m_InspectorEdits;
 
 		scene::NodeHandle m_Active; // the node the inspector section shows (the last one clicked)
+		scene::NodeHandle m_Inspected; // the node it showed last frame: a value still being typed belongs to it
 		scene::NodeHandle m_Renaming;
 		char m_RenameBuffer[OUTLINER_NAME_CAPACITY] = {};
 		bool m_ShouldFocusRename = false;

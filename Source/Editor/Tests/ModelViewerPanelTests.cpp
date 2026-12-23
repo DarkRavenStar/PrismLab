@@ -4,7 +4,9 @@
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "SDL3/SDL.h"
@@ -372,3 +374,24 @@ TEST_CASE("ModelViewerPictureIgnoresADragThatStartedElsewhere")
 
 	ImGui::DestroyContext(context);
 }
+
+#if defined(_WIN32)
+// Windows allows half of a surrogate pair in a file name, which no UTF-8 text can hold: the conversion of the C++ library
+// throws on it, and nothing in the editor catches.
+TEST_CASE("AFileNameThatIsNotUnicodeDoesNotStopTheScanOfItsFolder")
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "prismlab_broken_file_name_test";
+	std::error_code error;
+	std::filesystem::remove_all(folder, error);
+	std::filesystem::create_directories(folder, error);
+	const wchar_t brokenName[] = { L'a', static_cast<wchar_t>(0xD800), L'.', L'g', L'l', L'b', L'\0' };
+	REQUIRE(std::ofstream(folder / brokenName, std::ios::binary).put('x').good());
+	REQUIRE(std::ofstream(folder / "b.glb", std::ios::binary).put('x').good());
+
+	std::vector<std::string> names;
+	CHECK_NOTHROW(editor::ScanAssetFolder(folder.string().c_str(), { ".glb" }, names));
+	REQUIRE(names.size() == 2); // the broken name is shown with a replacement character
+	CHECK(names.back() == "b.glb");
+	std::filesystem::remove_all(folder, error);
+}
+#endif

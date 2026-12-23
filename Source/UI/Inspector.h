@@ -104,6 +104,11 @@ namespace ui
 	// Writes the new (isForward) or old bytes of `edit` into `object`.
 	void ApplyFieldEdit(void* object, const FieldEdit& edit, bool isForward);
 
+	// True while a text field has lost the keyboard and not been drawn since: the text typed into it goes to the next widget of
+	// the same ID. The rows of every object have the same IDs, so an inspector that would show another object now draws the
+	// one it drew last once more.
+	bool HasUnappliedText();
+
 	// Draws the rows for `object` (ImGui, inside a window). Appends one FieldEdit per widget the user changed this frame to
 	// `edits`; `object` itself is not modified. Returns true when something was appended. `rootTypeId` fills FieldEdit::m_TypeId.
 	bool DrawInspector(std::span<const InspectorRow> rows, const void* object, u64 rootTypeId, FieldEdits& edits);

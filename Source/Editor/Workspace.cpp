@@ -2328,6 +2328,33 @@ namespace
 		}
 	}
 
+	// The node the Inspector shows: the first selected one, INVALID_INDEX for none. While a typed value waits for its widget
+	// it stays the node of the last frame.
+	u32 FindInspectedNode(editor::Workspace& workspace, const ui::GraphView& view)
+	{
+		editor::PanelScratch& scratch = workspace.m_Scratch;
+		const bool isSameDocument = scratch.m_InspectedDocumentSerial == workspace.m_DocumentSerial;
+		const bool isTextUnapplied = ui::HasUnappliedText();
+
+		if (isSameDocument && isTextUnapplied && scratch.m_InspectedNodeKey != 0)
+		{
+			const auto inspected = std::ranges::find(view.m_Nodes, scratch.m_InspectedNodeKey, &ui::NodeRow::m_Key);
+
+			if (inspected != view.m_Nodes.end())
+			{
+				return static_cast<u32>(inspected - view.m_Nodes.begin());
+			}
+		}
+
+		// The selection is sized by the canvas: with the Graph panel hidden it can still name nodes that are gone.
+		const u32 selected = scratch.m_SelectedNodes.empty() ? ui::INVALID_INDEX : scratch.m_SelectedNodes.front();
+		const bool isSelectionValid = selected < view.m_Nodes.size();
+		scratch.m_InspectedNodeKey = isSelectionValid ? view.m_Nodes[selected].m_Key : 0;
+		scratch.m_InspectedDocumentSerial = workspace.m_DocumentSerial;
+
+		return isSelectionValid ? selected : ui::INVALID_INDEX;
+	}
+
 	void DrawInspector(editor::Workspace& workspace)
 	{
 		if (workspace.m_Probe != nullptr)
@@ -2346,16 +2373,9 @@ namespace
 		std::vector<u32>& selectedNodes = workspace.m_Scratch.m_SelectedNodes;
 		CollectSelectedNodes(workspace.m_Canvas, selectedNodes);
 
-		// The selection is sized by the canvas: with the Graph panel hidden it can still name nodes that are gone.
-		const bool hasSelection = !selectedNodes.empty();
-		bool isSelectionValid = false;
+		const u32 node = FindInspectedNode(workspace, view);
 
-		if (hasSelection)
-		{
-			isSelectionValid = selectedNodes.front() < view.m_Nodes.size();
-		}
-
-		if (!isSelectionValid)
+		if (node == ui::INVALID_INDEX)
 		{
 			DrawInspectorEmptyState();
 
@@ -2364,7 +2384,6 @@ namespace
 			return;
 		}
 
-		const u32 node = selectedNodes.front();
 		const ui::NodeRow& row = view.m_Nodes[node];
 		// Asked before any widget below can edit the document.
 		editor::PanelScratch& scratch = workspace.m_Scratch;

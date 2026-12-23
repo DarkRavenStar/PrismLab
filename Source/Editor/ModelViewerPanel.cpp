@@ -45,9 +45,18 @@ namespace
 	// code page and throws on a name that does not fit it.
 	std::string ToUTF8(const std::filesystem::path& path)
 	{
+#if defined(_WIN32)
+		// u8string() throws on half of a surrogate pair, which Windows allows in a file name; SDL writes a replacement character
+		char* const converted = SDL_iconv_wchar_utf8(path.c_str());
+		const std::string text = converted != nullptr ? converted : "";
+		SDL_free(converted);
+
+		return text;
+#else
 		const std::u8string text = path.u8string();
 
 		return { reinterpret_cast<const char*>(text.data()), text.size() };
+#endif
 	}
 
 	// in a folder that cannot be listed: the names of its files, one a line, `#` starts a comment line

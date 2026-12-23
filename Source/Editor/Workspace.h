@@ -265,6 +265,9 @@ namespace editor
 	struct PanelScratch
 	{
 		std::vector<u32> m_SelectedNodes;
+		// The node the Inspector showed last frame, ui::NodeRow::m_Key in the document of that serial; 0: none.
+		u32 m_InspectedNodeKey = 0;
+		u32 m_InspectedDocumentSerial = 0;
 		std::vector<u8> m_LinkedInputs;
 		std::vector<u32> m_ResettableInputs;
 		// What m_LinkedInputs and m_ResettableInputs were computed for: they are reused while the document (serial), its

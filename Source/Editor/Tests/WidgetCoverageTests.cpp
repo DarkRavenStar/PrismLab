@@ -360,6 +360,22 @@ namespace
 		RunFrames(session, SETTLE_FRAMES);
 	}
 
+	// Ctrl+click on the first box of the inspector field `name` and `text`, without Enter.
+	void TypeIntoField(Session& session, const char* name, const char* text)
+	{
+		constexpr f32 INTO_FIRST_BOX_PIXELS = 12.0f;
+		const ui::WidgetRow* row = FindVisibleRow(session, name);
+		REQUIRE(row != nullptr);
+		MoveMouse(session, { .x = row->m_Rect.min.x + INTO_FIRST_BOX_PIXELS, .y = ui::RectCenter(row->m_Rect).y });
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddKeyEvent(ImGuiMod_Ctrl, true);
+		ClickMouse(session, ImGuiMouseButton_Left);
+		io.AddKeyEvent(ImGuiMod_Ctrl, false);
+		RunFrame(session);
+		io.AddInputCharactersUTF8(text);
+		RunFrame(session);
+	}
+
 	// ---------------------------------------------------------------------------------------------------------------------
 	// The graph
 
@@ -946,6 +962,72 @@ TEST_CASE("DraggingARotationInTheOutlinerInspectorKeepsItAUnitQuaternion")
 		rotation[0] * rotation[0] + rotation[1] * rotation[1] + rotation[2] * rotation[2] +
 		rotation[3] * rotation[3];
 	CHECK(squaredLength == doctest::Approx(1.0f).epsilon(LENGTH_TOLERANCE));
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("AValueTypedInTheOutlinerInspectorStaysWithItsNode")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "empty", .m_IsScripted = true };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	editor::OutlinerPanel& outliner = workspace->m_OutlinerPanel;
+	const scene::NodeHandle edited = editor::OutlinerAddNode(outliner, scene::NodeHandle{}, "Edited");
+	const scene::NodeHandle other = editor::OutlinerAddNode(outliner, scene::NodeHandle{}, "Other");
+	editor::OutlinerSelect(outliner, edited, false);
+	ShowWindow(session, "Outliner");
+	const auto otherRect = std::ranges::find(outliner.m_RowRects, other, &editor::OutlinerRowRect::m_Node);
+	REQUIRE(otherRect != outliner.m_RowRects.end());
+	const ui::Vec2 otherRow =
+	{
+		.x = (otherRect->m_MinX + otherRect->m_VisibilityX) * 0.5f,
+		.y = (otherRect->m_MinY + otherRect->m_MaxY) * 0.5f,
+	};
+
+	TypeIntoField(session, "Inspector/Field/Position", "5");
+	MoveMouse(session, otherRow);
+	ClickMouse(session, ImGuiMouseButton_Left);
+	REQUIRE(outliner.m_Active == other);
+
+	scene::NodeRecord record;
+	REQUIRE(scene::FindNodeRecord(outliner.m_Scene, edited, record));
+	CHECK(record.m_Local.m_Position[0] == doctest::Approx(5.0f));
+	REQUIRE(scene::FindNodeRecord(outliner.m_Scene, other, record));
+	CHECK(record.m_Local.m_Position[0] == doctest::Approx(0.0f));
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("AWidthTypedInTheInspectorStaysWithItsNode")
+{
+	constexpr f32 TYPED_WIDTH = 400.0f;
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "material", .m_IsScripted = true };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	REQUIRE(workspace->m_Document->View().m_Nodes.size() > 1);
+	SelectOnly(*workspace, 0);
+	ShowWindow(session, "Inspector");
+	const f32 otherWidth = workspace->m_Document->View().m_Nodes[1].m_Width;
+
+	TypeIntoField(session, "Inspector/Field/Width", "400");
+	// what a press on the other card does: the canvas takes the keyboard and selects the card before the Inspector is drawn
+	ImGui::ClearActiveID();
+	SelectOnly(*workspace, 1);
+	RunFrames(session, SETTLE_FRAMES);
+
+	CHECK(workspace->m_Document->View().m_Nodes[0].m_Width == doctest::Approx(TYPED_WIDTH));
+	CHECK(workspace->m_Document->View().m_Nodes[1].m_Width == doctest::Approx(otherWidth));
 	workspace->m_Probe = nullptr;
 }
 

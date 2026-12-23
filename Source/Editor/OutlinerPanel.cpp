@@ -876,9 +876,14 @@ namespace
 
 		bool isRecordFound = false;
 
+		const bool isTextUnapplied = ui::HasUnappliedText();
+		const bool isInspectedAlive = scene::IsAlive(panel.m_Scene, panel.m_Inspected);
+		const scene::NodeHandle node = isTextUnapplied && isInspectedAlive ? panel.m_Inspected : panel.m_Active;
+		panel.m_Inspected = node;
+
 		if (type != nullptr)
 		{
-			isRecordFound = scene::FindNodeRecord(panel.m_Scene, panel.m_Active, record);
+			isRecordFound = scene::FindNodeRecord(panel.m_Scene, node, record);
 		}
 
 		if (!isRecordFound)
@@ -908,11 +913,11 @@ namespace
 			const bool isContinuation = panel.m_IsInspectorDragging && isButtonDown;
 			// one component of the quaternion edited alone would scale the object, and a reload would give another shape
 			scene::RepairRotation(record.m_Local.m_Rotation);
-			scene::EditSetLocal(panel.m_Scene, panel.m_History, panel.m_Active, record.m_Local, isContinuation);
+			scene::EditSetLocal(panel.m_Scene, panel.m_History, node, record.m_Local, isContinuation);
 
 			if (record.m_IsVisible != wasVisible)
 			{
-				scene::EditSetVisible(panel.m_Scene, panel.m_History, panel.m_Active, record.m_IsVisible);
+				scene::EditSetVisible(panel.m_Scene, panel.m_History, node, record.m_IsVisible);
 			}
 
 			RefreshUnsavedState(panel);
