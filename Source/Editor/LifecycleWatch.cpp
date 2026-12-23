@@ -129,6 +129,20 @@ namespace
 	{
 		return editor_host::AnswerConsoleControl(controlType) ? TRUE : FALSE;
 	}
+
+	// For the console the program was started from: a closed terminal, a sign-out and a shutdown end the program. Ctrl+C and
+	// Ctrl+Break are left to the next handler, the C runtime's, through which SDL turns Ctrl+C into a quit.
+	BOOL WINAPI HandleTerminalControl(DWORD controlType)
+	{
+		const bool isInterrupt = controlType == CTRL_C_EVENT || controlType == CTRL_BREAK_EVENT;
+
+		if (isInterrupt)
+		{
+			return FALSE;
+		}
+
+		return HandleConsoleControl(controlType);
+	}
 #elif PLATFORM_IS_LINUX
 	// The terminal that started the program is closed. SDL turns SIGTERM into a quit and leaves SIGHUP alone, which would end
 	// the process at once.
@@ -192,6 +206,11 @@ namespace editor_host
 		{
 			CORE_LOG_WARNING("no autosave when the Windows session ends: error %lu", GetLastError());
 		}
+
+		if (!SetConsoleCtrlHandler(HandleTerminalControl, TRUE))
+		{
+			CORE_LOG_WARNING("no autosave when the terminal is closed: error %lu", GetLastError());
+		}
 #elif PLATFORM_IS_LINUX
 		ReplaceHangupHandler(SIG_DFL, ReportHangupAsTermination);
 #endif
@@ -220,6 +239,11 @@ namespace editor_host
 			SDL_PumpEvents();
 		}
 
+#if defined(_WIN32)
+		// only now: a report in progress has been waited for above, where this thread can still run its save
+		MARK_UNUSED(SetConsoleCtrlHandler(HandleTerminalControl, FALSE)); // fails after GuardSystemConsole took it away
+#endif
+
 		SDL_DestroySemaphore(watch.m_Saved);
 		watch.m_Saved = nullptr;
 	}
@@ -246,6 +270,9 @@ namespace editor_host
 	void GuardSystemConsole()
 	{
 #if defined(_WIN32)
+		// an opened console has one answer, the one that also takes Ctrl+C: with both, a close would save twice
+		MARK_UNUSED(SetConsoleCtrlHandler(HandleTerminalControl, FALSE));
+
 		if (!SetConsoleCtrlHandler(HandleConsoleControl, TRUE))
 		{
 			CORE_LOG_WARNING("no autosave when the console is closed: error %lu", GetLastError());

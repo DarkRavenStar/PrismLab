@@ -65,6 +65,10 @@ namespace editor
 		std::string m_LoadedModelPath;
 		// the request's model path as the last update saw it: a change is a new choice
 		std::string m_ChosenModelPath;
+		// the request's m_ModelPickCount as the last update saw it
+		u32 m_SeenModelPickCount = 0;
+		// the load of m_LoadedModelPath failed: it is not tried again until that model is picked again
+		bool m_HasModelLoadFailed = false;
 		std::string m_LoadedEnvironmentPath;
 		// scratch: the scene's world matrix per model instance
 		std::vector<core::Affine> m_SceneWorlds;

@@ -273,4 +273,21 @@ namespace editor
 		CleanRecentFiles(workspace.m_RecentFiles);
 		workspace.m_AutosaveIntervalSeconds = ValidAutosaveInterval(settings.m_AutosaveIntervalSeconds);
 	}
+
+	SettingsLoadStatus LoadWorkspaceSettings(const reflect::Registry& registry, const char* path, Workspace& workspace)
+	{
+		UserSettings settings = ReadUserSettings(workspace);
+		const SettingsLoadStatus status = LoadSettingsFile(registry, path, settings);
+
+		if (status == SettingsLoadStatus::LOADED)
+		{
+			ApplyUserSettings(settings, workspace);
+		}
+		else if (status == SettingsLoadStatus::UNREADABLE)
+		{
+			LogToWorkspace(workspace, LogLevel::WARN, "Settings are not saved: cannot read %s", path);
+		}
+
+		return status;
+	}
 } // namespace editor

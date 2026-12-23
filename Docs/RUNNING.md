@@ -137,6 +137,7 @@ A window that is asked for a scene it cannot build falls back to `material` and 
 - **File > Autosave**: Off or every 1, 2, 5 or 10 minutes (2 by default).
   Unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings.
   The user settings (`settings.json`), the autosaves and the crash files are in the folder `SDL_GetPrefPath` gives the application, on Windows `%APPDATA%\PrismLab\PrismLab\`.
+  A settings file that cannot be read is left as it is: the Log names it, and settings are not saved in that run.
   With two copies of the editor open, each saves only the settings that it changed and adds the files that it opened, so neither undoes the other's.
   The Log names the file, and the next save removes it.
   A file of that name that is already there is never overwritten: the name gets one more number.
@@ -147,7 +148,9 @@ A window that is asked for a scene it cannot build falls back to `material` and 
   When the document's file was written after the autosave, the autosave is left alone and Save asks for a name.
   When another program changed the file earlier, Save asks before it replaces that change.
   For a scene of the Outliner, Recover shows its model and then opens the scene as unsaved edits.
+  Save then writes the scene file that the Outliner named before the exit.
   Discard ends the question and keeps the autosave file.
+  When that model's file is gone, the Outliner and the Log name the autosave file instead, which Load opens.
 
 ### The pictures
 

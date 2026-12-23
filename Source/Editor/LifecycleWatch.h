@@ -4,7 +4,7 @@
 // SDL_PollEvent never returns them and a save that is not made from the watch is not made. The save runs on the main thread,
 // which owns the document: a report from another thread queues it there and waits for it.
 // On a desktop the system ends the process at a shutdown or sign-out, too: Windows asks the windows first, others send SIGTERM,
-// which SDL reports as a quit. The watch saves for both.
+// which SDL reports as a quit. The watch saves for both, and on Windows when the terminal that started the program is closed.
 // Used by EditorHost.cpp; tests: Tests/LifecycleWatchTests.cpp.
 
 #pragma once

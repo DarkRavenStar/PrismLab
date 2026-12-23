@@ -102,6 +102,7 @@ namespace editor
 		// empty for the built-in one.
 		std::string m_DocumentPath;
 		bool m_IsOutlinerScene = false; // else a material document
+		std::string m_ScenePath{}; // RecoveryRecord::m_ScenePath
 		platform::FileStamp m_DocumentStamp; // what that file held when the lost run last read or wrote it
 		i64 m_AutosaveTime = 0; // its last write, in the file system's clock
 	};

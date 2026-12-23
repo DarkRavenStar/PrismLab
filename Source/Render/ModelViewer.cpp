@@ -25,7 +25,6 @@
 #include "Core/Assert.h"
 #include "Core/Hash.h"
 #include "Core/Log.h"
-#include "Platform/FileRead.h"
 #include "Profile/Profile.h"
 
 namespace
@@ -1827,6 +1826,25 @@ namespace render
 		return true;
 	}
 
+	bool LoadViewerLightingText(ModelViewer& viewer, ShaderFileReader read)
+	{
+		if (!viewer.m_PBRLightingText.empty())
+		{
+			return true;
+		}
+
+		std::vector<u8> bytes;
+
+		if (!read(viewer.m_ShaderDirectory.c_str(), "PBRLighting.hlsli", bytes))
+		{
+			return false;
+		}
+
+		viewer.m_PBRLightingText.assign(bytes.begin(), bytes.end());
+
+		return true;
+	}
+
 	void ViewerSetGraphMaterial(
 		render::ModelViewer& viewer,
 		material::ShaderService& service,
@@ -1851,16 +1869,11 @@ namespace render
 		}
 
 		// every edit of the material graph comes through here: the file is read once per viewer
-		if (viewer.m_PBRLightingText.empty())
+		if (!LoadViewerLightingText(viewer, ReadShaderBlob))
 		{
-			const std::string path = viewer.m_ShaderDirectory + "/PBRLighting.hlsli";
+			SetMaterialCompileFailure(viewer.m_GraphCompile, "PBRLighting.hlsli not found in the shader directory");
 
-			if (!platform::TryReadWholeFile(path.c_str(), viewer.m_PBRLightingText))
-			{
-				SetMaterialCompileFailure(viewer.m_GraphCompile, "PBRLighting.hlsli not found in the shader directory");
-
-				return;
-			}
+			return;
 		}
 
 		const std::string& lighting = viewer.m_PBRLightingText;

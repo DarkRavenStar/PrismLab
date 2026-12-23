@@ -388,6 +388,13 @@ namespace render
 		const std::vector<material::ParameterPlace>& parameterPlaces
 	);
 
+	// How a text file of the shader directory is read: ReadShaderBlob (ShaderBlobs.h), or a test's own.
+	using ShaderFileReader = bool (*)(const char* directory, const char* fileName, std::vector<u8>& out);
+
+	// Fills viewer.m_PBRLightingText with PBRLighting.hlsli of viewer.m_ShaderDirectory, once per viewer (ViewerSetGraphMaterial
+	// runs it; exposed for tests). False when the file cannot be read.
+	bool LoadViewerLightingText(ModelViewer& viewer, ShaderFileReader read);
+
 	// Binds an RGBA8 image (RGBA8_SRGB when isSrgb) to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture); runs
 	// its own short frame. Transactional: on false (bad arguments, creation or upload failure) the slot keeps what it had.
 	bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height, bool isSrgb = false);

@@ -1300,15 +1300,10 @@ namespace
 		}
 
 		SDL_free(preferencesFolder);
-		editor::UserSettings userSettings = editor::ReadUserSettings(workspace);
 		const editor::SettingsLoadStatus settingsStatus =
-			editor::LoadSettingsFile(host.m_Registry, settingsPath.c_str(), userSettings);
+			editor::LoadWorkspaceSettings(host.m_Registry, settingsPath.c_str(), workspace);
 
-		if (settingsStatus == editor::SettingsLoadStatus::LOADED)
-		{
-			editor::ApplyUserSettings(userSettings, workspace);
-		}
-		else if (settingsStatus == editor::SettingsLoadStatus::UNREADABLE)
+		if (settingsStatus == editor::SettingsLoadStatus::UNREADABLE)
 		{
 			// Saving at exit would replace what the user wrote with the defaults.
 			CORE_LOG_WARNING("settings not read, left as they are: %s", settingsPath.c_str());
@@ -1724,7 +1719,6 @@ namespace
 		const std::string textureCacheFolder = application.m_ModelViewerGpu.m_TextureCacheDirectory;
 		DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
 		ForgetPanelPictures(application, loop);
-		application.m_ModelViewerGpu.m_TextureCacheDirectory = textureCacheFolder;
 		const char* const recoveryFailure = SDL_getenv(FAIL_DEVICE_RECOVERY_ENVIRONMENT);
 		CrashIfTheTestOrdersIt(recoveryFailure);
 		const bool isRecreationRefused = recoveryFailure != nullptr;
@@ -1749,6 +1743,8 @@ namespace
 			return false;
 		}
 
+		// after the attempts: each failed one destroys the GPU objects and this folder name with them
+		application.m_ModelViewerGpu.m_TextureCacheDirectory = textureCacheFolder;
 		InitializeCanvasMSDFTextVulkan(host);
 		// the UI host started the ImGui platform backend again, with its SDL clipboard hooks
 		ApplyClipboardMode(host, loop);

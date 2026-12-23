@@ -214,8 +214,8 @@ namespace
 	}
 
 	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none". The combo is
-	// recorded in `widgets` as `widgetName`.
-	void DrawFileCombo(
+	// recorded in `widgets` as `widgetName`. True when an entry was picked this frame, also the one already chosen.
+	bool DrawFileCombo(
 		const char* label,
 		const char* noneLabel,
 		const char* folder,
@@ -235,13 +235,16 @@ namespace
 		{
 			ui::ItemTooltip(tooltip);
 
-			return;
+			return false;
 		}
+
+		bool isPicked = false;
 
 		if (ImGui::Selectable(noneLabel, path[0] == '\0'))
 		{
 			index = -1;
 			path[0] = '\0';
+			isPicked = true;
 		}
 
 		ui::RecordWidgetFormat(widgets, "ModelViewerPanel/Selectable/%s", noneLabel);
@@ -254,6 +257,7 @@ namespace
 			if (ImGui::Selectable(names[entry].c_str(), selected))
 			{
 				SelectFileEntry(folder, names[entry], entry, index, path);
+				isPicked = true;
 			}
 
 			ui::RecordWidget(widgets, "ModelViewerPanel/Selectable/(dynamic)");
@@ -262,6 +266,8 @@ namespace
 		}
 
 		ImGui::EndCombo();
+
+		return isPicked;
 	}
 
 	// Mouse control of the camera over the picture just drawn at `origin`. An invisible button on top of it keeps a drag from
@@ -725,6 +731,7 @@ namespace editor
 
 		CopyText(panel.m_Request.m_ModelPath, sizeof panel.m_Request.m_ModelPath, path.c_str());
 		panel.m_ModelIndex = FindModelIndex(panel, path);
+		++panel.m_Request.m_ModelPickCount;
 	}
 
 	void DrawModelViewerPanel(ModelViewerPanel& panel)
@@ -762,7 +769,7 @@ namespace editor
 		ImGui::PushItemWidth(ui::Scaled(CONTROLS_ITEM_WIDTH));
 		DrawFolderInputs(panel);
 
-		DrawFileCombo
+		const bool isModelPicked = DrawFileCombo
 		(
 			"Model",
 			"(built-in sphere)",
@@ -775,6 +782,11 @@ namespace editor
 			panel.m_Widgets,
 			"ModelViewerPanel/BeginCombo/Model"
 		);
+
+		if (isModelPicked)
+		{
+			++request.m_ModelPickCount;
+		}
 
 		DrawFileCombo
 		(

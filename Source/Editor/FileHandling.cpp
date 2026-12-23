@@ -252,6 +252,17 @@ namespace editor
 			return platform::ReadWholeFile(path, bytes) == platform::PlatformStatus::NOT_FOUND;
 		}
 
+#if defined(_WIN32)
+		// No file can be named by text that is not UTF-8 (a settings file saved in another code page holds such text), and
+		// the path conversion below throws on it.
+		const bool isUTF8 = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0) > 0;
+
+		if (!isUTF8)
+		{
+			return true;
+		}
+#endif
+
 		// A status call, not a read: the file is not loaded just to learn that it exists.
 		std::error_code error;
 		const std::filesystem::file_status status = std::filesystem::status(MakeFilePath(path), error);

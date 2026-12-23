@@ -3,6 +3,7 @@
 #include "Editor/SceneRecovery.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <string_view>
 #include <system_error>
@@ -38,6 +39,37 @@ namespace
 		const bool isFile = std::filesystem::is_regular_file(path, error);
 
 		return isFile ? editor::MakeAbsolutePathText(modelKey) : modelKey;
+	}
+
+	// A recorded model with an absolute path was a file on the disk. The files of an app package have relative names that no
+	// file holds, so they never count as missing.
+	bool IsModelFileMissing(const std::string& modelKey)
+	{
+		const std::filesystem::path path(reinterpret_cast<const char8_t*>(modelKey.c_str()));
+
+		const bool isFileName = path.is_absolute();
+		const bool isGone = editor::IsFileMissing(modelKey.c_str());
+
+		return isFileName && isGone;
+	}
+
+	// Says why a recovered scene has not opened. Without its model file it cannot open by itself: the message then names the
+	// autosave file, an ordinary scene file that Load opens.
+	void ReportWaitingScene(editor::Workspace& workspace)
+	{
+		const editor::SceneToRecover& waiting = workspace.m_SceneToRecover;
+		std::string& status = workspace.m_OutlinerPanel.m_Status;
+
+		if (!IsModelFileMissing(waiting.m_ModelKey))
+		{
+			status = "the recovered scene opens when the Model Viewer shows " + waiting.m_ModelKey;
+
+			return;
+		}
+
+		status = "the model is missing: enter this file in the Outliner and press Load: " + waiting.m_AutosavePath +
+			" (model: " + waiting.m_ModelKey + ")";
+		LogToWorkspace(workspace, editor::LogLevel::WARN, "Outliner scene: %s", status.c_str());
 	}
 
 	// Writes the scene and its record now; false, with the reason in the log, when one of them cannot be written.
@@ -89,7 +121,12 @@ namespace
 
 		RecordAutosave(state, DescribeScene(panel), path); // SceneToJSON may have moved the version on
 
-		const editor::RecoveryRecord record{ .m_DocumentPath = RecordedModelKey(panel.m_ModelKey), .m_IsOutlinerScene = true };
+		const editor::RecoveryRecord record
+		{
+			.m_DocumentPath = RecordedModelKey(panel.m_ModelKey),
+			.m_IsOutlinerScene = true,
+			.m_ScenePath = panel.m_ScenePath,
+		};
 
 		if (!WriteRecoveryRecord(workspace, path, record))
 		{
@@ -160,6 +197,7 @@ namespace editor
 		{
 			.m_AutosavePath = offers.front().m_AutosavePath,
 			.m_ModelKey = offers.front().m_DocumentPath,
+			.m_ScenePath = offers.front().m_ScenePath,
 		};
 
 		// one scene can be open: the records of the others stay for the next start
@@ -173,8 +211,7 @@ namespace editor
 
 		if (!workspace.m_SceneToRecover.m_AutosavePath.empty())
 		{
-			workspace.m_OutlinerPanel.m_Status =
-				"the recovered scene opens when the Model Viewer shows " + workspace.m_SceneToRecover.m_ModelKey;
+			ReportWaitingScene(workspace);
 		}
 
 		return true;
@@ -224,6 +261,12 @@ namespace editor
 			);
 
 			return;
+		}
+
+		// Save writes the scene file the lost run named, and this run's record names it again
+		if (!taken.m_ScenePath.empty())
+		{
+			std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", taken.m_ScenePath.c_str());
 		}
 
 		LogToWorkspace(workspace, LogLevel::OK, "Recovered the Outliner scene %s", taken.m_AutosavePath.c_str());

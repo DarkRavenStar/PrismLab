@@ -36,6 +36,9 @@ namespace
 	// A model loaded inside the frame (tours, demos, captures, headless runs) holds that frame until its textures are encoded, so
 	// it takes the fastest encoder preset; a model loaded in the background keeps the viewer's default quality.
 	constexpr render::CompressionQuality IN_FRAME_LOAD_QUALITY = render::CompressionQuality::FAST;
+	// The viewer's one graph material, in the shader service: a compile under the same key supersedes the one before it, and
+	// its result takes the same slot.
+	constexpr u64 VIEWER_MATERIAL_KEY = 1;
 
 	bool CreateModelViewerGPU(editor::ModelViewerGPU& gpu, editor::EditorGPU& editorGpu)
 	{
@@ -125,19 +128,19 @@ namespace
 		}
 	}
 
-	// Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
+	// Loads the glTF at `path`, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
 	// The load returns when it is done. `jobs` (may be null) is where the model's texture blocks encode in parallel; without it
 	// they encode one after the other on this thread (minutes for a model of 4K textures on a phone).
 	bool LoadModel(
 		editor::ModelViewerGPU& gpu,
 		editor::ModelViewerPanel& panel,
 		editor::OutlinerPanel* outliner,
+		const char* path,
 		jobs::JobSystem* jobs
 	)
 	{
 		panel.m_Status.clear();
 		render::ModelAsset model;
-		const char* path = panel.m_Request.m_ModelPath;
 
 		if (path[0] == '\0')
 		{
@@ -176,6 +179,27 @@ namespace
 		return true;
 	}
 
+	// A viewer made again (after a lost device) holds no model. When the choice is not the model the Outliner scene was filled
+	// from (it waits over unsaved edits, or did not load), the choice does not bring that model back: it is loaded here, inside
+	// this frame, and the scene stays as it is.
+	void RestoreShownModel(
+		editor::ModelViewerGPU& gpu,
+		editor::ModelViewerPanel& panel,
+		editor::OutlinerPanel& outliner,
+		jobs::JobSystem* jobs
+	)
+	{
+		const bool hasSceneModel = outliner.m_ModelKey != editor::OUTLINER_MODEL_KEY_NONE;
+		const bool isChosen = outliner.m_ModelKey == panel.m_Request.m_ModelPath;
+		const bool isRestoreDue = !gpu.m_IsLoaded && hasSceneModel && !isChosen;
+
+		if (isRestoreDue)
+		{
+			// SetOutlinerModel keeps a scene filled from this key: LoadModel only uploads the model and has the matrices sent again
+			LoadModel(gpu, panel, &outliner, outliner.m_ModelKey.c_str(), jobs);
+		}
+	}
+
 	// A scene loaded from a file after a model was chosen stays: the choice goes back to the model on screen, so choosing
 	// the other one again is a new choice.
 	void DropOutdatedModelChoice(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, editor::OutlinerPanel& outliner)
@@ -202,7 +226,23 @@ namespace
 		editor::ChooseModel(panel, outliner.m_ModelKey);
 		gpu.m_ChosenModelPath = outliner.m_ModelKey;
 		gpu.m_LoadedModelPath = outliner.m_ModelKey; // it is on screen: nothing to load
+		gpu.m_HasModelLoadFailed = false;
 		panel.m_Status = MODEL_DROPPED_STATUS;
+	}
+
+	// A model that failed to load is due again when it is picked again; without a new pick it stays as it is.
+	void RetryFailedModelOnNewPick(editor::ModelViewerGPU& gpu, const editor::ModelViewerRequest& request)
+	{
+		const bool isNewPick = gpu.m_SeenModelPickCount != request.m_ModelPickCount;
+		gpu.m_SeenModelPickCount = request.m_ModelPickCount;
+		const bool isFailedOne = gpu.m_HasModelLoadFailed && gpu.m_LoadedModelPath == request.m_ModelPath;
+		const bool isRetryDue = isNewPick && isFailedOne;
+
+		if (isRetryDue)
+		{
+			gpu.m_LoadedModelPath = NO_MODEL_PATH;
+			gpu.m_HasModelLoadFailed = false;
+		}
 	}
 
 	// Starts (or replaces) the background load of the request's model file.
@@ -224,6 +264,36 @@ namespace
 
 		editor::RequestModelLoad(*gpu.m_ModelLoad, panel.m_Request.m_ModelPath, settings);
 		panel.m_Status = MODEL_LOADING_STATUS;
+	}
+
+	// The background load of a file that is no longer chosen (the built-in model is, or the choice went back to the Outliner
+	// scene's model) is told to stop: its result would only be dropped.
+	void CancelUnchosenModelLoad(editor::ModelViewerGPU& gpu, const editor::ModelViewerRequest& request)
+	{
+		if (gpu.m_ModelLoad == nullptr)
+		{
+			return;
+		}
+
+		editor::ModelLoad& load = *gpu.m_ModelLoad;
+		const std::string& loadingPath = load.m_HasPending ? load.m_PendingPath : load.m_Path;
+		const bool isChosen = loadingPath == request.m_ModelPath;
+		const bool isInFlight = editor::IsModelLoadInFlight(load);
+		const bool isUnwanted = isInFlight && !isChosen;
+
+		if (!isUnwanted)
+		{
+			return;
+		}
+
+		// Chosen again it must be due again: the choice made now can be one the Outliner gate holds, which leaves this path
+		// recorded as loaded.
+		if (gpu.m_LoadedModelPath == loadingPath)
+		{
+			gpu.m_LoadedModelPath = NO_MODEL_PATH;
+		}
+
+		editor::CancelModelLoad(load);
 	}
 
 	// Once per frame: advances the load and, when it is ready and still wanted, uploads it on this thread. Never waits.
@@ -264,6 +334,7 @@ namespace
 		if (load.m_Stage == editor::ModelLoadStage::FAILED)
 		{
 			panel.m_Status = "model: " + load.m_Report.m_Error;
+			gpu.m_HasModelLoadFailed = true;
 			editor::TakeModelLoadResult(load);
 
 			// a model held over unsaved edits is gone with it: the question and a permission already given expire
@@ -292,6 +363,7 @@ namespace
 		if (!render::ViewerSetModel(gpu.m_Viewer, load.m_Model, nullptr, &load.m_Prepared, gpu.m_Allocator))
 		{
 			panel.m_Status = "model: viewer rejected the model";
+			gpu.m_HasModelLoadFailed = true;
 		}
 		else
 		{
@@ -488,7 +560,7 @@ namespace
 			(
 				gpu.m_Viewer,
 				editor::EnsureEditorShaderService(editorGpu),
-				material->m_Version,
+				VIEWER_MATERIAL_KEY,
 				material->m_Hlsl,
 				parameters,
 				material->m_ParameterPlaces
@@ -546,9 +618,11 @@ namespace editor
 		if (outliner != nullptr)
 		{
 			DropOutdatedModelChoice(gpu, panel, *outliner);
+			RestoreShownModel(gpu, panel, *outliner, workerJobs);
 		}
 
 		const ModelViewerRequest& request = panel.m_Request;
+		RetryFailedModelOnNewPick(gpu, request);
 		const bool isLoadDue = !gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath;
 		// A model file loads in the background; the built-in grid is cheap and is made here.
 		const bool isBackgroundLoad = loadJobs != nullptr && request.m_ModelPath[0] != '\0';
@@ -558,6 +632,7 @@ namespace editor
 			if (isLoadDue)
 			{
 				gpu.m_LoadedModelPath = request.m_ModelPath;
+				gpu.m_HasModelLoadFailed = false;
 				StartModelLoad(gpu, panel);
 			}
 			else if (outliner != nullptr && outliner->m_ModelKey == request.m_ModelPath)
@@ -574,7 +649,7 @@ namespace editor
 		{
 			// set before loading: a bad file is not retried every frame
 			gpu.m_LoadedModelPath = request.m_ModelPath;
-			LoadModel(gpu, panel, outliner, workerJobs);
+			gpu.m_HasModelLoadFailed = !LoadModel(gpu, panel, outliner, request.m_ModelPath, workerJobs);
 		}
 		else if (!gpu.m_IsLoaded)
 		{
@@ -583,6 +658,7 @@ namespace editor
 
 		if (loadJobs != nullptr)
 		{
+			CancelUnchosenModelLoad(gpu, request);
 			UpdateBackgroundLoad(gpu, panel, outliner, *loadJobs);
 		}
 
@@ -737,16 +813,23 @@ namespace editor
 			render::RetireSDLTexture(gpu.m_Texture, gpu.m_RetiredTexture);
 		}
 
-		gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
-			render::UploadRGBAToSDLTexture
-			(
-							   renderer,
-							   gpu.m_Texture,
-							   gpu.m_Pixels.data(),
-							   gpu.m_Viewer.m_Width,
-							   gpu.m_Viewer.m_Height
-			);
+		const bool isRendered = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels);
+		bool isUploaded = false;
 
+		if (isRendered)
+		{
+			isUploaded = render::UploadRGBAToSDLTextureDeferringOld
+			(
+				renderer,
+				gpu.m_Texture,
+				gpu.m_RetiredTexture,
+				gpu.m_Pixels.data(),
+				gpu.m_Viewer.m_Width,
+				gpu.m_Viewer.m_Height
+			);
+		}
+
+		gpu.m_HasPicture = isUploaded;
 		gpu.m_UsesZeroReadback = false;
 	}
 

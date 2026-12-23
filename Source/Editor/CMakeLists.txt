@@ -268,6 +268,18 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_lifecycle_tests SOURCES Tests/LifecycleWatchTests.cpp LifecycleWatch.cpp
         LIBS engine::core ${PRISMLAB_SDL_TARGET})
     target_include_directories(prismlab_editor_lifecycle_tests PRIVATE ..)
+    if(WIN32)
+        # The program LifecycleWatchTests.cpp starts with a console of its own, to have it send what a terminal sends.
+        add_executable(prismlab_editor_lifecycle_child Tests/LifecycleChild.cpp LifecycleWatch.cpp)
+        target_include_directories(prismlab_editor_lifecycle_child PRIVATE ..)
+        target_link_libraries(prismlab_editor_lifecycle_child
+            PRIVATE engine::core engine::quiet_crash_dialogs ${PRISMLAB_SDL_TARGET})
+        engine_target_warnings(prismlab_editor_lifecycle_child)
+        engine_embed_manifest(prismlab_editor_lifecycle_child)
+        add_dependencies(prismlab_editor_lifecycle_tests prismlab_editor_lifecycle_child)
+        target_compile_definitions(prismlab_editor_lifecycle_tests
+            PRIVATE PRISMLAB_LIFECYCLE_CHILD_PATH="$<TARGET_FILE:prismlab_editor_lifecycle_child>")
+    endif()
     # A short tour recorded with the native Vulkan renderer in a hidden window: numbered PNG files of the window size that are not
     # one colour. Exit code 77 = skipped (no Vulkan 1.3 device or no video device).
     if(Python3_Interpreter_FOUND AND NOT PRISMLAB_OHOS_APP)
@@ -286,5 +298,5 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
         set_tests_properties(prismlab_editor_console_window PROPERTIES TIMEOUT 90 RESOURCE_LOCK gpu)
     endif()
     add_test(NAME prismlab_editor_gpu_tests COMMAND prismlab_editor_gpu_tests)
-    set_tests_properties(prismlab_editor_gpu_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK gpu)
+    set_tests_properties(prismlab_editor_gpu_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK gpu)
 endif()

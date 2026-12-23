@@ -21,6 +21,7 @@ namespace editor
 	{
 		std::string m_AutosavePath; // empty: none waits
 		std::string m_ModelKey; // OutlinerPanel::m_ModelKey of it
+		std::string m_ScenePath{}; // RecoveryRecord::m_ScenePath of it
 		bool m_IsModelChosen = false; // the Model Viewer was asked for that model
 	};
 

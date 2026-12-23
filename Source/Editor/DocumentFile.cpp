@@ -1576,6 +1576,7 @@ namespace editor
 					.m_AutosavePath = autosavePath,
 					.m_DocumentPath = record.m_DocumentPath,
 					.m_IsOutlinerScene = record.m_IsOutlinerScene,
+					.m_ScenePath = record.m_ScenePath,
 					.m_DocumentStamp = documentStamp,
 					.m_AutosaveTime = facts.m_AutosaveTime,
 				});

@@ -65,6 +65,9 @@ namespace editor
 	struct ModelViewerRequest
 	{
 		char m_ModelPath[ASSET_PATH_CAPACITY] = {}; // empty = the built-in sphere
+		// Goes up with every pick of a model (a Model list entry, ChooseModel), also of the one already chosen: a model that
+		// failed to load is read again.
+		u32 m_ModelPickCount = 0;
 		char m_EnvironmentPath[ASSET_PATH_CAPACITY] = {}; // empty = the procedural sky
 		// false = the model's own materials, true = the open material graph
 		bool m_UsesGraphMaterial = false;

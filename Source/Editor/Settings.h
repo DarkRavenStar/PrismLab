@@ -109,4 +109,13 @@ namespace editor
 
 	// Preserves an already visible performance HUD; invalid UI scale and autosave interval values are normalized.
 	void ApplyUserSettings(const UserSettings& settings, Workspace& workspace);
+
+	// Loads the file at `path` into the workspace. An UNREADABLE file changes nothing and the Log panel names it; the
+	// caller must then not save to `path`.
+	[[nodiscard]] SettingsLoadStatus LoadWorkspaceSettings
+	(
+		const reflect::Registry& registry,
+		const char* path,
+		Workspace& workspace
+	);
 } // namespace editor

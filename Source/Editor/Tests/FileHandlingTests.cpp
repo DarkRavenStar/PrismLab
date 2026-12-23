@@ -624,6 +624,18 @@ TEST_CASE("AMissingRecentFileLeavesTheListAndTheDocumentStays")
 	CHECK(workspace->m_Document.get() == before);
 }
 
+#if defined(_WIN32)
+// A settings file saved in another code page names files by bytes that are not UTF-8: no file has such a name.
+TEST_CASE("ARecentFileNameThatIsNotUTF8LeavesTheList")
+{
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	editor::AddRecentFile(workspace->m_RecentFiles, "folder/caf\xE9.prismdoc");
+	CHECK_NOTHROW(editor::RequestOpenRecentDocument(*workspace, workspace->m_RecentFiles[0].c_str()));
+	CHECK(workspace->m_RecentFiles.empty());
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NONE);
+}
+#endif
+
 TEST_CASE("TheRecentListGoesThroughTheSettingsFile")
 {
 	std::unique_ptr<editor::Workspace> written = std::make_unique<editor::Workspace>();
@@ -642,6 +654,30 @@ TEST_CASE("TheRecentListGoesThroughTheSettingsFile")
 	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_RecentFiles.empty());
+}
+
+TEST_CASE("AnUnreadableSettingsFileIsNamedInTheLogAndLeftAsItIs")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("settings.json");
+	std::FILE* file = std::fopen(path.c_str(), "wb");
+	REQUIRE(file != nullptr);
+	std::fputs("not settings", file);
+	std::fclose(file);
+
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::SettingsLoadStatus status = editor::LoadWorkspaceSettings(FileTestRegistry(), path.c_str(), *workspace);
+	CHECK(status == editor::SettingsLoadStatus::UNREADABLE);
+	REQUIRE(workspace->m_Log.size() == 1);
+	CHECK(workspace->m_Log.back().m_Level == editor::LogLevel::WARN);
+	CHECK(workspace->m_Log.back().m_Text.find(path) != std::string::npos);
+
+	const editor::UserSettings current = editor::ReadUserSettings(*workspace);
+	editor::UserSettings known = current;
+	CHECK(!editor::SaveSettingsOfRun(FileTestRegistry(), path.c_str(), current, known));
+	std::string textAfter;
+	REQUIRE(platform::ReadWholeFile(path.c_str(), textAfter) == platform::PlatformStatus::OK);
+	CHECK(textAfter == "not settings");
 }
 
 TEST_CASE("AnAutosaveIsDueOnceTheIntervalPassedWithChangesNoFileHolds")
@@ -1801,6 +1837,41 @@ TEST_CASE("ARecoveredOutlinerSceneIsAnUnsavedEditOfThisRun")
 	CHECK(!editor::IsFileMissing(scenePath.c_str()));
 }
 
+TEST_CASE("ARecoveredOutlinerSceneKeepsItsFileName")
+{
+	constexpr const char* SCENE_NAME = "castle.json";
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace("");
+	std::snprintf(crashed->m_OutlinerPanel.m_ScenePath, sizeof crashed->m_OutlinerPanel.m_ScenePath, "%s", SCENE_NAME);
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(editor::RecoverAutosave(*next));
+	REQUIRE(HasRecoveredNode(*next));
+	CHECK(std::string(next->m_OutlinerPanel.m_ScenePath) == SCENE_NAME);
+
+	// the file this run wrote in place of the lost one names the scene file too
+	const std::unique_ptr<editor::Workspace> third = MakeLaterSceneRun(folder.m_Path, 3, "");
+	REQUIRE(editor::RecoverAutosave(*third));
+	REQUIRE(HasRecoveredNode(*third));
+	CHECK(std::string(third->m_OutlinerPanel.m_ScenePath) == SCENE_NAME);
+}
+
+TEST_CASE("AnOutlinerSceneRecordWithoutASceneFileNameStillRecovers")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace("");
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	const std::string recordPath = editor::RecoveryRecordPath(crashed->m_SceneAutosave.m_WrittenPath);
+	const std::string_view olderRecord = R"({ "m_Version": 1, "m_DocumentPath": "", "m_IsOutlinerScene": true })";
+	REQUIRE(platform::WriteFileAtomically(recordPath.c_str(), olderRecord) == platform::PlatformStatus::OK);
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(editor::RecoverAutosave(*next));
+	CHECK(HasRecoveredNode(*next));
+	CHECK(std::string(next->m_OutlinerPanel.m_ScenePath) == "scene.json");
+}
+
 TEST_CASE("ARecoveredOutlinerSceneWaitsForItsModel")
 {
 	constexpr const char* MODEL_KEY = "models/chair.glb";
@@ -1815,6 +1886,8 @@ TEST_CASE("ARecoveredOutlinerSceneWaitsForItsModel")
 	REQUIRE(editor::RecoverAutosave(*next));
 	CHECK(!HasRecoveredNode(*next));
 	CHECK(std::string(next->m_ModelViewerPanel.m_Request.m_ModelPath).empty());
+	// a relative name that no file holds, like a model of an app package, is not reported as missing
+	CHECK(next->m_OutlinerPanel.m_Status.find("is missing") == std::string::npos);
 
 	// The Model Viewer is drawn for the first time, and then its model is there.
 	next->m_ModelViewerPanel.m_IsScanned = true;
@@ -1857,6 +1930,28 @@ TEST_CASE("TheRecordOfAnOutlinerSceneNamesItsModelFromAnyFolder")
 	REQUIRE(editor::SetOutlinerModel(next->m_OutlinerPanel, render::MakeMaterialGridModel(2, 1), modelPath));
 	editor::UpdateSceneRecovery(*next);
 	CHECK(HasRecoveredNode(*next));
+}
+
+// Such a scene cannot open by itself: the user has to hear where it is.
+TEST_CASE("ARecoveredOutlinerSceneOfAMissingModelNamesItsAutosaveFile")
+{
+	const TestFolder folder;
+	const std::string modelPath = folder.File("chair.glb");
+	std::ofstream(modelPath, std::ios::binary) << "model";
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace(modelPath.c_str());
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	const std::string lostPath = crashed->m_SceneAutosave.m_WrittenPath;
+	REQUIRE(std::filesystem::remove(modelPath));
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	next->m_ModelViewerPanel.m_IsScanned = true;
+	REQUIRE(editor::RecoverAutosave(*next));
+	editor::UpdateSceneRecovery(*next);
+
+	// by its name: the two runs may join the folder and the name with different separators
+	const std::string lostName = std::filesystem::path(lostPath).filename().string();
+	CHECK(next->m_OutlinerPanel.m_Status.find(lostName) != std::string::npos);
+	CHECK(!editor::IsFileMissing(lostPath.c_str()));
 }
 
 TEST_CASE("ARecoveredOutlinerSceneDoesNotReplaceNewerEdits")

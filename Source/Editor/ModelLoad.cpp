@@ -20,6 +20,7 @@ namespace
 		load.m_NextImage = 0;
 		load.m_IsImported = false;
 		load.m_IsImportQueued = false;
+		load.m_IsAbandoned = false;
 		load.m_IsOutOfMemory.store(false, std::memory_order_release);
 		load.m_Path = path;
 		load.m_Settings = settings;
@@ -114,6 +115,7 @@ namespace editor
 		load.m_PendingPath = requestedPath;
 		load.m_PendingSettings = settings;
 		load.m_HasPending = true;
+		load.m_IsAbandoned = false;
 	}
 
 	static void UpdateImportStage(ModelLoad& load, jobs::JobSystem& system)
@@ -226,6 +228,17 @@ namespace editor
 		}
 	}
 
+	// Leaves a load nobody takes the result of idle. No job of it may be pending.
+	static void DiscardModelLoad(ModelLoad& load)
+	{
+		load.m_HasPending = false;
+		load.m_PendingPath.clear();
+		load.m_IsAbandoned = false;
+		load.m_Stage = ModelLoadStage::FAILED; // a stage TakeModelLoadResult releases
+		TakeModelLoadResult(load);
+		load.m_QueuedOn = nullptr;
+	}
+
 	static void AdvanceModelLoad(ModelLoad& load, jobs::JobSystem& system)
 	{
 		const bool isDone = jobs::IsCounterDone(load.m_Counter);
@@ -233,6 +246,17 @@ namespace editor
 
 		if (!isDone && (load.m_Stage != ModelLoadStage::PREPARING || pendingCount >= 2))
 		{
+			return;
+		}
+
+		if (load.m_IsAbandoned)
+		{
+			// submit nothing more; discard when the jobs still running are over
+			if (isDone)
+			{
+				DiscardModelLoad(load);
+			}
+
 			return;
 		}
 
@@ -304,21 +328,24 @@ namespace editor
 		return isImporting || isPreparing;
 	}
 
-	// What a shutdown leaves behind once no job is pending.
-	static void ResetAfterShutdown(ModelLoad& load)
+	void CancelModelLoad(ModelLoad& load)
 	{
+		if (!IsModelLoadInFlight(load))
+		{
+			return;
+		}
+
+		load.m_IsCanceled.store(true, std::memory_order_release);
 		load.m_HasPending = false;
 		load.m_PendingPath.clear();
-		load.m_Stage = ModelLoadStage::FAILED; // a stage TakeModelLoadResult releases
-		TakeModelLoadResult(load);
-		load.m_QueuedOn = nullptr;
+		load.m_IsAbandoned = true;
 	}
 
 	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system)
 	{
 		load.m_IsCanceled.store(true, std::memory_order_release);
 		jobs::Wait(system, load.m_Counter);
-		ResetAfterShutdown(load);
+		DiscardModelLoad(load);
 	}
 
 	// The system is only touched while a job is pending, and then it must be alive: the job is its.
@@ -338,6 +365,6 @@ namespace editor
 			jobs::Wait(*load.m_QueuedOn, load.m_Counter);
 		}
 
-		ResetAfterShutdown(load);
+		DiscardModelLoad(load);
 	}
 } // namespace editor

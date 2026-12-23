@@ -4,6 +4,8 @@
 
 #include <array>
 #include <atomic>
+#include <filesystem>
+#include <string>
 #include <thread>
 
 #include "Platform/PlatformConfig.h"
@@ -77,6 +79,51 @@ namespace
 		event.type = type;
 		MARK_UNUSED(SDL_PushEvent(&event));
 	}
+
+#if defined(_WIN32)
+	constexpr DWORD CHILD_TIMEOUT_MILLISECONDS = 60 * 1000;
+
+	// Starts prismlab_editor_lifecycle_child with a hidden console of its own, on a desktop of its own, so that nothing of it is
+	// on the user's screen. Returns its exit code: 0 is from its save (LifecycleChild.cpp).
+	DWORD RunLifecycleChild(const std::wstring& mode)
+	{
+		std::wstring commandLine = L"\"" + std::filesystem::path(PRISMLAB_LIFECYCLE_CHILD_PATH).wstring() + L"\" " + mode;
+		std::wstring desktopName = L"prismlab_lifecycle_test_" + std::to_wstring(GetCurrentProcessId());
+		const HDESK desktop = CreateDesktopW(desktopName.c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+		REQUIRE(desktop != nullptr);
+		STARTUPINFOW startup = {};
+		startup.cb = sizeof(startup);
+		startup.lpDesktop = desktopName.data();
+		startup.dwFlags = STARTF_USESHOWWINDOW;
+		startup.wShowWindow = SW_HIDE; // also keeps Windows from handing the console to a terminal app
+		PROCESS_INFORMATION process = {};
+		const BOOL isStarted = CreateProcessW
+		(
+			nullptr,
+			commandLine.data(),
+			nullptr,
+			nullptr,
+			FALSE,
+			CREATE_NEW_CONSOLE,
+			nullptr,
+			nullptr,
+			&startup,
+			&process
+		);
+
+		REQUIRE(isStarted);
+		const DWORD waitResult = WaitForSingleObject(process.hProcess, CHILD_TIMEOUT_MILLISECONDS);
+		DWORD exitCode = 0;
+		GetExitCodeProcess(process.hProcess, &exitCode);
+		TerminateProcess(process.hProcess, 1); // does nothing to a process that ended
+		CloseHandle(process.hThread);
+		CloseHandle(process.hProcess);
+		CloseDesktop(desktop);
+		CHECK(waitResult == WAIT_OBJECT_0);
+
+		return exitCode;
+	}
+#endif
 } // namespace
 
 TEST_CASE("a lifecycle event on the main thread saves before the push returns")
@@ -279,5 +326,15 @@ TEST_CASE("closing the console waits for a main thread that is busy with a long 
 
 	reporter.join();
 	CHECK(savesWhenReturned == 1);
+}
+
+TEST_CASE("closing the terminal the program was started from saves before Windows ends it")
+{
+	CHECK(RunLifecycleChild(L"close") == 0);
+}
+
+TEST_CASE("Ctrl+C in the terminal the program was started from is still a quit")
+{
+	CHECK(RunLifecycleChild(L"interrupt") == 0);
 }
 #endif

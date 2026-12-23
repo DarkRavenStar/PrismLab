@@ -53,6 +53,7 @@ namespace editor
 		ModelImportFunction m_Import = nullptr;
 		void* m_ImportUserData = nullptr;
 		bool m_IsImportQueued = false;
+		bool m_IsAbandoned = false; // CancelModelLoad: nothing replaces this load, and it is discarded once its jobs are over
 		// The job system the last update left work pending on (null when none was): the shutdown given none waits on it.
 		jobs::JobSystem* m_QueuedOn = nullptr;
 	};
@@ -68,6 +69,10 @@ namespace editor
 
 	// True while a queued or running job may still write into the load (the import or the image preparation).
 	[[nodiscard]] bool IsModelLoadInFlight(const ModelLoad& load);
+
+	// For a load nobody wants any more, with no other to take its place: its running work is told to stop, and the updates
+	// after it has stopped leave the load idle with no result. Never waits; does nothing when no load is in flight.
+	void CancelModelLoad(ModelLoad& load);
 
 	// Cancel and wait for queued work before releasing the load or its job system.
 	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system);

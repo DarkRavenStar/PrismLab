@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,6 +32,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Core/Log.h"
+#include "Editor/BundledModel.h"
 #include "Editor/Document.h"
 #include "Editor/EditorGPU.h"
 #include "Editor/FileHandling.h"
@@ -41,6 +43,7 @@
 #include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
 #include "Material/NodeCatalog.h"
+#include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 #include "Render/IBL.h"
 #include "Render/TextureUpload.h"
@@ -69,6 +72,8 @@ namespace
 	// frames of the fixed 1/60 s particle step: enough for the fountain to have risen
 	constexpr int PARTICLE_FRAME_COUNT = 90;
 	constexpr f32 STRONG_BLOOM_INTENSITY = 1.0f;
+	// pixels per side: neither the Model Viewer's nor the preview's default size
+	constexpr u32 RESIZED_PICTURE_SIDE = 384;
 
 	constexpr u32 MODEL_VIEWER_BIT = 1u << 0;
 	constexpr u32 STRESS_BIT = 1u << 1;
@@ -215,6 +220,7 @@ namespace
 		editor::StressPanel m_Stress;
 		editor::StressPictureSize m_StressRequest; // 0 x 0: the default size
 		render::EditorPreview m_Preview;
+		u32 m_PreviewSide = 0; // pixels per side of the preview's panel; 0: unknown, so the default size
 		// What the preview's last update said about its shader.
 		render::MaterialProgramState m_PreviewState = render::MaterialProgramState::EMPTY;
 		const std::string* m_PreviewError = nullptr;
@@ -264,6 +270,8 @@ namespace
 			previewInput.m_Hlsl = &inputs.m_Material->m_Hlsl;
 			previewInput.m_Parameters = &inputs.m_Material->m_Parameters;
 			previewInput.m_ParameterPlaces = &inputs.m_Material->m_ParameterPlaces;
+			previewInput.m_TargetWidth = panels.m_PreviewSide;
+			previewInput.m_TargetHeight = panels.m_PreviewSide;
 			editor::UpdateEditorPreviewGPU
 			(
 				editorGpu,
@@ -1299,6 +1307,400 @@ namespace
 		CHECK_MESSAGE(panel->m_Status.empty(), panel->m_Status);
 	}
 
+	// The editor's order: ImGui records the last frame's texture, the panel updates, then the draw data renders. Runs `frame`
+	// until the picture in `texture` has another size, then checks that the texture recorded before that update is still there.
+	template <typename Frame>
+	void CheckRecordedTextureOutlivesResize(SDL_Texture* const& texture, const Frame& frame)
+	{
+		f32 recordedWidth = 0.0f;
+		f32 recordedHeight = 0.0f;
+		REQUIRE(texture != nullptr);
+		REQUIRE(SDL_GetTextureSize(texture, &recordedWidth, &recordedHeight));
+		SDL_Texture* recorded = texture;
+		f32 width = recordedWidth;
+		f32 height = recordedHeight;
+
+		for (int count = 0; count < STRESS_RESIZE_FRAME_COUNT && width == recordedWidth; ++count)
+		{
+			recorded = texture;
+			frame();
+			REQUIRE(texture != nullptr);
+			REQUIRE(SDL_GetTextureSize(texture, &width, &height));
+		}
+
+		REQUIRE(width != recordedWidth);
+
+		// a destroyed texture fails the query, or answers with the new size when the new one took its address
+		f32 keptWidth = 0.0f;
+		f32 keptHeight = 0.0f;
+		const bool isRecordedAlive = SDL_GetTextureSize(recorded, &keptWidth, &keptHeight);
+		CHECK_MESSAGE(isRecordedAlive, "the texture ImGui recorded before the resize is still there");
+		CHECK(recorded != texture);
+		CHECK(keptWidth == recordedWidth);
+		CHECK(keptHeight == recordedHeight);
+	}
+
+	// The readback path of the Model Viewer and of the material preview replaces its texture when the panel's size changes.
+	void RunResizeKeepsTheRecordedTexture(const SharedInputs& inputs)
+	{
+		constexpr u32 RESIZED_PANEL_BITS = MODEL_VIEWER_BIT | PREVIEW_BIT;
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		PreparePanels(*panels);
+
+		const auto frame = [&]()
+		{
+			UpdatePanels(*panels, editorGpu, inputs, RESIZED_PANEL_BITS);
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return AreDrawn(*panels, RESIZED_PANEL_BITS); }
+		);
+
+		REQUIRE(AreDrawn(*panels, RESIZED_PANEL_BITS));
+
+		panels->m_ModelViewer.m_PanelWidth = RESIZED_PICTURE_SIDE;
+		panels->m_ModelViewer.m_PanelHeight = RESIZED_PICTURE_SIDE;
+		CheckRecordedTextureOutlivesResize(panels->m_ModelViewerGpu.m_Texture, frame);
+
+		panels->m_PreviewSide = RESIZED_PICTURE_SIDE;
+		CheckRecordedTextureOutlivesResize(panels->m_Preview.m_Texture, frame);
+
+		DestroyPanels(*panels, editorGpu);
+	}
+
+	// Every edit of the material graph recompiles under the viewer's one key: a newer compile supersedes the older one, and
+	// no result is kept per edit.
+	void RunViewerCompileIsSuperseded(const SharedInputs& inputs)
+	{
+		// versions no fixed key is likely to equal
+		constexpr u64 FIRST_EDIT_VERSION = 1000;
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		panel->m_Request.m_IsOrbiting = false;
+		panel->m_Request.m_UsesGraphMaterial = true;
+
+		editor::MaterialResult first = *inputs.m_Material;
+		first.m_Version = FIRST_EDIT_VERSION;
+		editor::MaterialResult second = first;
+		second.m_Version = FIRST_EDIT_VERSION + 1;
+		second.m_Hlsl += "\n// the next edit\n";
+
+		const auto update = [&](const editor::MaterialResult& material)
+		{
+			editor::UpdateModelViewerGPU(*gpu, editorGpu, inputs.m_Renderer, *panel, &material, nullptr, inputs.m_Jobs);
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		update(first);
+		update(second);
+		const render::MaterialCompile& compile = gpu->m_Viewer.m_GraphCompile;
+
+		RunFramesUntil
+		(
+			[&]() { update(second); },
+			[&]() { return compile.m_State != render::MaterialProgramState::COMPILING; }
+		);
+
+		CHECK(compile.m_State == render::MaterialProgramState::READY);
+		REQUIRE(compile.m_Service != nullptr);
+		const material::ShaderKey firstVersionKey =
+		{
+			.m_Requester = material::ShaderRequester::MODEL_VIEWER,
+			.m_Material = FIRST_EDIT_VERSION,
+		};
+
+		material::ShaderResult result;
+		const bool isKeptPerVersion = material::QueryShader(*compile.m_Service, firstVersionKey, compile.m_Target, &result);
+
+		CHECK_MESSAGE(!isKeptPerVersion, "the first edit's compile has no result of its own");
+	}
+
+	// An import the test holds back: it returns when the load tells it to stop (failed), or when the test releases it (the
+	// file is then read as usual).
+	struct HeldImport
+	{
+		const editor::ModelLoad* m_Load = nullptr;
+		std::atomic<bool> m_IsStarted{ false };
+		std::atomic<bool> m_IsReleased{ false };
+	};
+
+	bool ImportWhenReleased(const char* path, render::ModelAsset& model, render::GLTFReport& report, void* userData)
+	{
+		HeldImport& held = *static_cast<HeldImport*>(userData);
+		held.m_IsStarted.store(true);
+		const u64 deadline = SDL_GetTicks() + BACKGROUND_WORK_TIMEOUT_MILLISECONDS;
+		bool isHeld = true;
+
+		while (isHeld && SDL_GetTicks() < deadline)
+		{
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+			const bool isCanceled = held.m_Load->m_IsCanceled.load();
+			isHeld = !isCanceled && !held.m_IsReleased.load();
+		}
+
+		const bool isReleased = held.m_IsReleased.load();
+
+		return isReleased && editor::ImportBundledGLTF(path, model, report);
+	}
+
+	// How the choice leaves a model file that is still importing.
+	enum class ImportLeftBy : u8
+	{
+		BUILT_IN_MODEL,
+		BUILT_IN_MODEL_OVER_EDITS, // it waits for an answer about the unsaved edits, so the shown model stays
+		SCENE_LOAD, // the choice goes back to the model of the Outliner scene
+	};
+
+	// The import of a model that is no longer chosen is told to stop; the model chosen again is read from the start.
+	void RunUnchosenImportStops(const SharedInputs& inputs, ImportLeftBy leftBy)
+	{
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
+		const std::string shownPath = folder + "/ToyCar.glb";
+		const std::string heldPath = folder + "/FlightHelmet_1k.glb";
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		HeldImport held;
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		gpu->m_ModelLoad = std::make_unique<editor::ModelLoad>();
+		gpu->m_ModelLoad->m_Import = ImportWhenReleased;
+		gpu->m_ModelLoad->m_ImportUserData = &held;
+		held.m_Load = gpu->m_ModelLoad.get();
+		editor::ModelViewerRequest& request = panel->m_Request;
+		request.m_IsOrbiting = false;
+
+		const auto frame = [&]()
+		{
+			editor::UpdateModelViewerGPU
+			(
+				*gpu,
+				editorGpu,
+				inputs.m_Renderer,
+				*panel,
+				inputs.m_Material,
+				outliner.get(),
+				inputs.m_Jobs
+			);
+
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		const auto chooseAndShow = [&](const std::string& path)
+		{
+			held.m_IsReleased.store(true);
+			std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", path.c_str());
+
+			RunFramesUntil
+			(
+				frame,
+				[&]() { return outliner->m_ModelKey == path; }
+			);
+
+			REQUIRE(outliner->m_ModelKey == path);
+		};
+
+		chooseAndShow(shownPath);
+		held.m_IsReleased.store(false);
+		held.m_IsStarted.store(false);
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", heldPath.c_str());
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return held.m_IsStarted.load(); }
+		);
+
+		REQUIRE(held.m_IsStarted.load());
+
+		if (leftBy == ImportLeftBy::SCENE_LOAD)
+		{
+			outliner->m_IsModelChoiceOutdated = true; // what OutlinerLoad leaves behind
+		}
+		else
+		{
+			outliner->m_HasUnsavedEdits = leftBy == ImportLeftBy::BUILT_IN_MODEL_OVER_EDITS;
+			request.m_ModelPath[0] = '\0';
+		}
+
+		frame();
+		REQUIRE_MESSAGE(gpu->m_ModelLoad->m_IsCanceled.load(), "the import is told to stop");
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return gpu->m_ModelLoad->m_Stage == editor::ModelLoadStage::IDLE; }
+		);
+
+		REQUIRE(gpu->m_ModelLoad->m_Stage == editor::ModelLoadStage::IDLE);
+		const std::string keptKey = leftBy == ImportLeftBy::BUILT_IN_MODEL ? std::string() : shownPath;
+		CHECK(outliner->m_ModelKey == keptKey);
+
+		outliner->m_HasUnsavedEdits = false;
+		chooseAndShow(heldPath);
+	}
+
+	// A lost device: the viewer and the device are made again, the Outliner scene and the panel's choice stay. With the
+	// choice held over unsaved edits, the model that was on screen is shown again.
+	void RunRecoveryWithAHeldChoice(const SharedInputs& inputs)
+	{
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
+		const std::string shownPath = folder + "/ToyCar.glb";
+		const std::string heldPath = folder + "/FlightHelmet_1k.glb";
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		editor::ModelViewerRequest& request = panel->m_Request;
+		request.m_IsOrbiting = false;
+
+		const auto frame = [&]()
+		{
+			editor::UpdateModelViewerGPU
+			(
+				*gpu,
+				editorGpu,
+				inputs.m_Renderer,
+				*panel,
+				inputs.m_Material,
+				outliner.get(),
+				inputs.m_Jobs
+			);
+
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", shownPath.c_str());
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_ModelKey == shownPath; }
+		);
+
+		REQUIRE(outliner->m_ModelKey == shownPath);
+
+		outliner->m_HasUnsavedEdits = true;
+		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", heldPath.c_str());
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_IsModelChangeWaiting; }
+		);
+
+		REQUIRE(outliner->m_IsModelChangeWaiting);
+		REQUIRE(gpu->m_Viewer.m_Draws.m_Count > 0u);
+
+		// the editor's recovery: the viewer and then the device go, and the next frames make both again
+		editor::DestroyModelViewerGPU(*gpu, editorGpu, inputs.m_Jobs);
+		editor::DestroyEditorGPU(editorGpu);
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		frame();
+
+		CHECK_MESSAGE(gpu->m_Viewer.m_Draws.m_Count > 0u, "the model that was on screen is uploaded again");
+		CHECK(outliner->m_ModelKey == shownPath);
+		CHECK(outliner->m_HasUnsavedEdits);
+		CHECK(std::string(request.m_ModelPath) == heldPath);
+	}
+
+	// A model file that cannot be read is not read again by itself; picking it again in the Model list reads it again.
+	void RunFailedModelPickedAgain(const SharedInputs& inputs)
+	{
+		constexpr int IDLE_FRAME_COUNT = 3;
+
+		std::string studioPath;
+		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
+		const std::string folder = studioPath.substr(0, studioPath.find_last_of('/'));
+		const ScopedTemporaryPath modelFile("picked_again_test_model.glb"); // before the shutdown: removed after it
+		const std::string modelPath = modelFile.m_Path.string();
+		std::ofstream(modelFile.m_Path, std::ios::binary) << "not a model";
+
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
+		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
+		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
+		panel->m_Request.m_IsOrbiting = false;
+
+		const auto frame = [&]()
+		{
+			editor::UpdateModelViewerGPU
+			(
+				*gpu,
+				editorGpu,
+				inputs.m_Renderer,
+				*panel,
+				inputs.m_Material,
+				outliner.get(),
+				inputs.m_Jobs
+			);
+
+			SDL_Delay(FRAME_PAUSE_MILLISECONDS);
+		};
+
+		editor::ChooseModel(*panel, modelPath);
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return panel->m_Status.starts_with("model: "); }
+		);
+
+		REQUIRE_MESSAGE(panel->m_Status.starts_with("model: "), panel->m_Status);
+
+		std::error_code copyError;
+		std::filesystem::copy_file
+		(
+			folder + "/ToyCar.glb",
+			modelFile.m_Path,
+			std::filesystem::copy_options::overwrite_existing,
+			copyError
+		);
+
+		REQUIRE(!copyError);
+
+		// the file is readable now, and nothing reads it again without a new pick
+		for (int count = 0; count < IDLE_FRAME_COUNT; ++count)
+		{
+			frame();
+		}
+
+		CHECK_MESSAGE(panel->m_Status.starts_with("model: "), panel->m_Status);
+
+		editor::ChooseModel(*panel, modelPath);
+		frame();
+		REQUIRE_MESSAGE(!panel->m_Status.starts_with("model: "), "picking the model again reads it again");
+
+		RunFramesUntil
+		(
+			frame,
+			[&]() { return outliner->m_ModelKey == modelPath; }
+		);
+
+		CHECK(outliner->m_ModelKey == modelPath);
+	}
+
 	// A device can be created and its shaders and DXC are there.
 	bool CanDraw()
 	{
@@ -1607,5 +2009,57 @@ TEST_CASE("AnEnvironmentThatLoadsClearsTheErrorOfTheOneBefore")
 	if (inputs != nullptr)
 	{
 		RunEnvironmentErrorIsCleared(*inputs);
+	}
+}
+
+TEST_CASE("ThePictureRecordedBeforeAResizeOutlivesTheUpdate")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunResizeKeepsTheRecordedTexture(*inputs);
+	}
+}
+
+TEST_CASE("ANewerMaterialEditSupersedesTheViewersCompile")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunViewerCompileIsSuperseded(*inputs);
+	}
+}
+
+TEST_CASE("AModelImportThatIsNoLongerChosenIsStopped")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunUnchosenImportStops(*inputs, ImportLeftBy::BUILT_IN_MODEL);
+		RunUnchosenImportStops(*inputs, ImportLeftBy::BUILT_IN_MODEL_OVER_EDITS);
+		RunUnchosenImportStops(*inputs, ImportLeftBy::SCENE_LOAD);
+	}
+}
+
+TEST_CASE("TheShownModelComesBackAfterADeviceIsMadeAgainWithAHeldChoice")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunRecoveryWithAHeldChoice(*inputs);
+	}
+}
+
+TEST_CASE("AModelThatFailedToLoadIsReadAgainWhenPickedAgain")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunFailedModelPickedAgain(*inputs);
 	}
 }

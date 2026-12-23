@@ -116,7 +116,15 @@ namespace
 
 		if (isRendered)
 		{
-			isShown = render::UploadRGBAToSDLTexture(renderer, preview.m_Texture, preview.m_Pixels.data(), width, height);
+			isShown = render::UploadRGBAToSDLTextureDeferringOld
+			(
+				renderer,
+				preview.m_Texture,
+				preview.m_RetiredTexture,
+				preview.m_Pixels.data(),
+				width,
+				height
+			);
 		}
 
 		preview.m_UsesZeroReadback = false;
