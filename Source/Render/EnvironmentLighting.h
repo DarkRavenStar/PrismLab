@@ -24,7 +24,7 @@ namespace render
 		core::Mat4 m_ShadowViewProjection;
 		// depth bias (clip depth), normal offset (world units), 1 / resolution, 1 = shadow map valid
 		f32 m_ShadowParameters[4];
-		f32 m_LightInfo[4]; // light count, PCF radius
+		f32 m_LightInfo[4]; // light count, PCF radius, distance floor
 		ShaderLight m_Lights[MAX_SHADER_LIGHTS];
 	};
 

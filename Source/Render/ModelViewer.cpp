@@ -513,7 +513,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
     const float f0Dielectric = ((ior - 1.0) / (ior + 1.0)) * ((ior - 1.0) / (ior + 1.0));
     const float3 n = dot(s.geometry_normal, s.geometry_normal) > 0.0 ? normalize(s.geometry_normal) : mi.normal;
     const float3 color = ShadePbr(s.base_color, saturate(s.base_metalness), clamp(s.specular_roughness, 0.04, 1.0), f0Dielectric, v.worldPosition, n, mi.view, 1.0, s.emission_color);
-    return float4(color, 1.0);
+    return float4(StorableRadiance(color), 1.0);
 }
 )";
 
@@ -2344,6 +2344,9 @@ namespace
 		render::FrameGraphTexture m_BloomUp[render::VIEWER_MAX_BLOOM_LEVELS];
 	};
 
+	// Smallest radius the camera is fitted to: a model without a size still gets a finite view.
+	constexpr f32 MIN_FIT_RADIUS = 1e-6f;
+
 	// Orbit camera: looks at the centre of the model's bounding sphere from a distance that fits it. Sets the eye, the
 	// view-projection matrix and the vertex constants of the camera.
 	void SetUpCamera(ViewerFrame& frame, const render::ViewerCamera& view)
@@ -2351,10 +2354,14 @@ namespace
 		const render::ModelViewer& viewer = frame.m_Viewer;
 		CORE_ASSERT_MESSAGE(viewer.m_Width != 0 && viewer.m_Height != 0, "the viewer picture has no size");
 
-		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
+		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, MIN_FIT_RADIUS);
 		const f32 grownExtent = core::Length(viewer.m_GrownBoundingSphere.m_Center - viewer.m_BoundingSphere.m_Center) +
 			viewer.m_GrownBoundingSphere.m_Radius;
-		const f32 distance = radius / std::sin(view.m_FieldOfView * 0.5f) * render::VIEWER_FIT_MARGIN * view.m_DistanceScale;
+		const f32 aspect = static_cast<f32>(viewer.m_Width) / static_cast<f32>(viewer.m_Height);
+		const f32 halfHeightAngle = view.m_FieldOfView * 0.5f;
+		// a picture higher than wide sees less from side to side than from top to bottom
+		const f32 fitAngle = aspect < 1.0f ? std::atan(std::tan(halfHeightAngle) * aspect) : halfHeightAngle;
+		const f32 distance = radius / std::sin(fitAngle) * render::VIEWER_FIT_MARGIN * view.m_DistanceScale;
 		const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
 		const core::Vec3 eye = orbitCenter +
 			core::Vec3
@@ -2363,7 +2370,6 @@ namespace
 				.y = std::sin(view.m_Pitch),
 				.z = std::cos(view.m_Pitch) * std::cos(view.m_Yaw),
 			} * distance;
-		const f32 aspect = static_cast<f32>(viewer.m_Width) / static_cast<f32>(viewer.m_Height);
 		const core::Mat4 viewProjection = Multiply
 		(
 			core::Perspective
@@ -2414,6 +2420,9 @@ namespace
 		std::memcpy(frameConstants.m_Lights, lights.m_Lights, sizeof frameConstants.m_Lights);
 		frameConstants.m_LightInfo[0] = static_cast<f32>(lights.m_Count);
 		frameConstants.m_LightInfo[1] = static_cast<f32>(viewer.m_Shadow.m_PcfRadius);
+		frameConstants.m_LightInfo[2] =
+			std::fmin(render::MIN_LIGHT_DISTANCE, viewer.m_BoundingSphere.m_Radius * render::MIN_LIGHT_DISTANCE_RADII);
+
 		render::ShadowFit shadowFit;
 
 		if (viewer.m_Shadow.m_IsEnabled)

@@ -86,7 +86,7 @@ Run `prismlab: deps init` once first.
 1. `android: doctor`: lists what was found; fix anything `MISSING`.
 2. `android: build (x86_64)`:
    builds the APK.
-   It builds offline, so the Gradle cache must already hold what it needs.
+   The first build on a machine needs the network; later ones run offline from the Gradle cache.
 3. `android: run headless`:
    builds, starts an emulator without a window, installs and launches the editor, saves the log and a screenshot in `build\android-logs`, then stops the emulator.
 4. `android: render checks`:

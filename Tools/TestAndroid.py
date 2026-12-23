@@ -416,6 +416,101 @@ class ManifestOrientationTests(unittest.TestCase):
             android.lock_editor_orientation('<manifest><activity android:name="Other"/></manifest>')
 
 
+class GradleNetworkTests(unittest.TestCase):
+    PLUGIN_VERSION = "8.7.3"
+
+    def setUp(self):
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        self.root = Path(temporary_directory.name)
+        self.host = self.root / "host"
+        self.host.mkdir()
+        (self.host / "build.gradle").write_text(
+            f"dependencies {{ classpath 'com.android.tools.build:gradle:{self.PLUGIN_VERSION}' }}", encoding="utf-8"
+        )
+
+    def fill_cache(self, gradle_home, version, has_resource_packer=True):
+        modules = gradle_home / "caches" / "modules-2" / "files-2.1" / "com.android.tools.build"
+        (modules / "gradle" / version).mkdir(parents=True)
+        if has_resource_packer:
+            (modules / "aapt2" / f"{version}-12006047").mkdir(parents=True)
+
+    def is_offline(self, **found):
+        with (
+            mock.patch.object(android, "environment", return_value={}),
+            mock.patch.object(android.Path, "home", return_value=self.root / "home"),
+            mock.patch.object(android, "run_logged", return_value=(0, "")) as run_logged,
+        ):
+            android.run_gradle(self.host, found, "assembleDebug", "gradle.log")
+        return "--offline" in run_logged.call_args.args[0]
+
+    def test_an_empty_cache_is_filled_from_the_network(self):
+        gradle_home = self.root / "gradle"
+        self.assertFalse(self.is_offline(gradle_home=None))  # Gradle's own default folder, which is not there yet
+        self.assertFalse(self.is_offline(gradle_home=gradle_home))
+        self.fill_cache(gradle_home, "9.2.0")  # the plugin of another project
+        self.assertFalse(self.is_offline(gradle_home=gradle_home))
+
+    def test_a_filled_cache_needs_no_network(self):
+        gradle_home = self.root / "gradle"
+        self.fill_cache(gradle_home, self.PLUGIN_VERSION)
+        self.assertTrue(self.is_offline(gradle_home=gradle_home))
+        self.fill_cache(self.root / "home" / ".gradle", self.PLUGIN_VERSION)
+        self.assertTrue(self.is_offline(gradle_home=None))
+
+    def test_a_cache_without_the_resource_packer_is_not_filled(self):
+        gradle_home = self.root / "gradle"
+        self.fill_cache(gradle_home, self.PLUGIN_VERSION, has_resource_packer=False)
+        self.assertFalse(self.is_offline(gradle_home=gradle_home))
+
+    def test_every_gradle_run_of_the_first_build_may_use_the_network(self):
+        gradle_home = self.root / "gradle"
+        apk = self.host / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+        commands = []
+
+        def run_logged(command, *_):
+            if not commands:
+                self.fill_cache(gradle_home, self.PLUGIN_VERSION)  # what the first run leaves behind
+                apk.parent.mkdir(parents=True)
+                apk.write_bytes(b"")
+            commands.append(command)
+            return 0, ""
+
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            mock.patch.object(android, "environment", return_value={}),
+            mock.patch.object(android, "generate_host", return_value=self.host),
+            mock.patch.object(android, "compile_fixed_shaders"),
+            mock.patch.object(android, "require_pre_rotation_blobs"),
+            mock.patch.object(android, "run_logged", side_effect=run_logged),
+        ):
+            android.build_apk("x86_64", {"gradle_home": gradle_home, "is_offline": None})
+        self.assertEqual(len(commands), 2)
+        self.assertFalse(any("--offline" in command for command in commands))
+
+    def test_the_options_decide_first(self):
+        gradle_home = self.root / "gradle"
+        self.assertTrue(self.is_offline(gradle_home=gradle_home, is_offline=True))
+        self.fill_cache(gradle_home, self.PLUGIN_VERSION)
+        self.assertFalse(self.is_offline(gradle_home=gradle_home, is_offline=False))
+
+    def test_the_command_line_reaches_gradle(self):
+        for options, expected in (([], None), (["--offline"], True), (["--online"], False)):
+            with (
+                mock.patch.object(sys, "argv", ["Android.py", "build", *options]),
+                mock.patch.object(android, "discover", return_value={}),
+                mock.patch.object(android, "build_apk") as build_apk,
+            ):
+                self.assertEqual(android.main(), 0)
+            self.assertIs(build_apk.call_args.args[1]["is_offline"], expected)
+
+    def test_a_failed_offline_build_names_the_option(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit):
+            android.gradle_failed("No cached version of x available for offline mode.", "gradle.log")
+        self.assertIn("--online", output.getvalue())
+
+
 class FindNdkTests(unittest.TestCase):
     def test_the_newest_ndk_under_the_sdk_is_found_by_its_lowercase_cmake_folder(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -580,6 +675,26 @@ class PhonePackagingTests(unittest.TestCase):
         self.assertEqual(android.declare_phone_packaging(declared), declared)
 
 
+class RefusedFileTests(unittest.TestCase):
+    TEMPLATE = android.SDL_DIR / "android-project" / android.SDL_ACTIVITY_FILE
+
+    def test_a_refused_file_is_caught_like_a_missing_one(self):
+        source = "try { open(); } catch (FileNotFoundException e) { return -1; }"
+        self.assertIn("catch (FileNotFoundException | RuntimeException e) { return -1; }", android.catch_refused_files(source))
+
+    def test_a_template_without_the_catch_or_with_two_is_an_error(self):
+        for source in ("try { open(); }", android.SDL_CONTENT_FILE_CATCH * 2):
+            with self.assertRaises(SystemExit):
+                android.catch_refused_files(source)
+
+    def test_the_real_sdl_activity_takes_it(self):
+        if not self.TEMPLATE.is_file():
+            self.skipTest("the SDL source is not here (python -I Tools/Deps.py init)")
+        source = android.catch_refused_files(self.TEMPLATE.read_text(encoding="utf-8"))
+        opening = source[source.index("int openFileDescriptor(") :]
+        self.assertIn("RuntimeException e) {", opening[: opening.index("return -1;\n        }\n    }")])
+
+
 class GenerateHostTests(unittest.TestCase):
     def test_generated_host_contains_assets_and_phone_manifest(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -606,6 +721,9 @@ class GenerateHostTests(unittest.TestCase):
                 main = host / "app" / "src" / "main"
                 (main / "java" / android.PACKAGE.replace(".", "/")).mkdir(parents=True)
                 (main / "AndroidManifest.xml").write_text(PhonePackagingTests.MANIFEST, encoding="utf-8")
+                sdl_activity = host / android.SDL_ACTIVITY_FILE
+                sdl_activity.parent.mkdir(parents=True)
+                sdl_activity.write_text(android.SDL_CONTENT_FILE_CATCH, encoding="utf-8")
                 (host / "app" / "build.gradle").write_text(
                     'compileSdkVersion 36\nndkVersion = "28.2.13676358"\nminSdkVersion 21\ntargetSdkVersion 36\n'
                     'arguments "-DANDROID_PLATFORM=android-21", "-DANDROID_STL=c++_static"\n'

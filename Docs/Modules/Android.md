@@ -21,7 +21,7 @@ When native Vulkan cannot start, the editor draws with SDL's GPU renderer (`gpu`
 ```
 python -I Tools/Android.py doctor                 # what was found: SDK, NDK, JDK, AVD, Gradle home
 python -I Tools/Android.py host --abi x86_64      # generate the Gradle host only
-python -I Tools/Android.py build --abi x86_64     # host + debug APK (Gradle --offline); needs DXC, or --shaders DIR
+python -I Tools/Android.py build --abi x86_64     # host + debug APK; needs DXC, or --shaders DIR
 python -I Tools/Android.py run                    # build, start the AVD headless, install, launch, read logcat, stop the emulator
 python -I Tools/Android.py run --touch            # the same run, plus a two-finger pinch and drag injected into the canvas
 python -I Tools/Android.py show                   # like run, but with a window and left running; reuses a built APK (--rebuild)
@@ -42,7 +42,9 @@ For the emulator ABI, use `android-x86_64` in both places.
    It sets the SDK levels, the discovered NDK version, the ABI and `-DANDROID_STL=c++_shared`.
    It also points the CMake root at this repository's `CMakeLists.txt`.
    The NDK, minimum SDK and CMake argument replacements are checked, so a changed SDL template fails the build; the compile and target SDK substitutions are not checked.
-3. Writes `local.properties` with the discovered SDK (the global configuration stays untouched).
+3. Lets SDL's `openFileDescriptor` return -1 for a `content://` file Android refuses to open, as it does for a missing one.
+   Without this the refusal stays pending as a Java exception and ends the app later.
+4. Writes `local.properties` with the discovered SDK (the global configuration stays untouched).
 
 On Android the root CMake builds SDL as a shared library, because the Java classes load `libSDL3.so`.
 It builds the editor as `libmain.so` and skips the CLI and the tests.
@@ -57,10 +59,11 @@ Environment variable first, then the usual install folders:
   JDK 17 or 21.
   Eclipse Adoptium is scanned.
 - `ANDROID_AVD_HOME`
-- `GRADLE_USER_HOME`: the Gradle build runs `--offline` from this cache.
+- `GRADLE_USER_HOME`: once this cache holds the Android plugin, Gradle runs `--offline`.
 
-The scripts download nothing.
-If Gradle needs a plugin that is not in the cache, the build fails.
+The scripts download nothing themselves.
+On a new machine Gradle fetches its plugins once.
+If something is still missing later, the build fails and names the option `--online`.
 
 ## Test status
 

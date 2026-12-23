@@ -273,6 +273,41 @@ TEST_CASE("EquirectangularImageBecomesACubeThatSeesTheSameDirections")
 	CHECK(side.y > 0.5f);
 }
 
+TEST_CASE("ASmallLightInALargeEnvironmentImageKeepsItsPower")
+{
+	constexpr u32 SIZE = 32;
+	constexpr u32 WIDTH = 32 * SIZE; // about ten pixels for a texel in the middle of a face
+	constexpr u32 HEIGHT = WIDTH / 2;
+	constexpr u32 LIGHT_SIDE = 4;
+	constexpr f32 LIGHT = 1000.0f;
+	constexpr f32 POWER_TOLERANCE = 0.1f;
+	std::vector<f32> rgb(static_cast<size_t>(WIDTH) * HEIGHT * 3, 0.0f);
+
+	// in the middle of the image, so between the four middle texels of the -Z face
+	for (u32 y = (HEIGHT - LIGHT_SIDE) / 2; y < (HEIGHT + LIGHT_SIDE) / 2; ++y)
+	{
+		for (u32 x = (WIDTH - LIGHT_SIDE) / 2; x < (WIDTH + LIGHT_SIDE) / 2; ++x)
+		{
+			rgb[(static_cast<size_t>(y) * WIDTH + x) * 3] = LIGHT;
+		}
+	}
+
+	r::EnvironmentCube cube;
+	r::ConvertEquirectangularToCube(rgb.data(), WIDTH, HEIGHT, 0.0f, SIZE, cube);
+	f32 sum = 0.0f;
+
+	for (size_t i = 0; i < cube.m_Rgba.size(); i += 4)
+	{
+		sum += cube.m_Rgba[i];
+	}
+
+	// Radiance times solid angle: near the horizon a pixel spans 2 pi / WIDTH each way, a middle texel 2 / SIZE.
+	constexpr f32 PIXEL_ANGLE = 2.0f * core::PI / static_cast<f32>(WIDTH);
+	constexpr f32 TEXEL_ANGLE = 2.0f / static_cast<f32>(SIZE);
+	const f32 sourcePower = LIGHT * static_cast<f32>(LIGHT_SIDE * LIGHT_SIDE) * PIXEL_ANGLE * PIXEL_ANGLE;
+	CHECK(sum * TEXEL_ANGLE * TEXEL_ANGLE == doctest::Approx(sourcePower).epsilon(POWER_TOLERANCE));
+}
+
 TEST_CASE("SmoothEquirectangularConversionStaysInsideItsSourceAndKeepsAConstant")
 {
 	constexpr u32 WIDTH = 16;

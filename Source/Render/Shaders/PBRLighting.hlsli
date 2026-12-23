@@ -55,7 +55,7 @@ struct FrameConstantsFragment
 	row_major float4x4 shadowViewProjection;
 	// x depth bias (clip depth), y normal offset (world units), z 1 / resolution, w 1 = shadow map valid
 	float4 shadowParameters;
-	float4 lightInfo; // x light count, y PCF radius in texels
+	float4 lightInfo; // x light count, y PCF radius in texels, z distance floor of the inverse-square term
 	PunctualLight lights[PRISMLAB_MAX_LIGHTS];
 };
 
@@ -108,6 +108,14 @@ float3 EnvironmentDirection(float3 direction)
 	const float cosine = cos(g_Frame.exposureAndSpecularMip.z);
 
 	return float3(cosine * direction.x - sine * direction.z, direction.y, sine * direction.x + cosine * direction.z);
+}
+
+// What a half float target can hold: above its range it stores infinity, which the tone curve turns into black.
+float3 StorableRadiance(float3 color)
+{
+	const float highest = 60000.0;
+
+	return min(max(color, 0.0), highest);
 }
 
 // The environment seen along a view ray. A peak above zero keeps a very bright part of the backdrop (a sunlit wall, the sun)
@@ -403,8 +411,9 @@ DirectLighting ShadeDirectLights(
 		else
 		{
 			const float3 offset = light.positionRange.xyz - worldPosition;
-			const float distance = max(length(offset), 0.01);
-			toLight = offset / distance;
+			const float offsetLength = length(offset);
+			const float distance = max(offsetLength, g_Frame.lightInfo.z);
+			toLight = offsetLength > 0.0 ? offset / offsetLength : float3(0.0, 0.0, 0.0);
 			attenuation = 1.0 / (distance * distance);
 
 			if (light.positionRange.w > 0.0)

@@ -693,6 +693,50 @@ namespace
 		}
 	}
 
+	// The image at `averagedWidth` x `averagedHeight`, both no larger than before: each pixel is the mean of the pixels it
+	// covers, and every source pixel counts once.
+	std::vector<f32> AverageImage(const f32* rgb, u32 width, u32 height, u32 averagedWidth, u32 averagedHeight)
+	{
+		std::vector<f32> averaged(static_cast<size_t>(averagedWidth) * averagedHeight * 3, 0.0f);
+
+		for (u32 y = 0; y < height; ++y)
+		{
+			const u64 averagedY = static_cast<u64>(y) * averagedHeight / height;
+			const f32* row = rgb + static_cast<size_t>(y) * width * 3;
+
+			for (u32 x = 0; x < width; ++x)
+			{
+				const u64 averagedX = static_cast<u64>(x) * averagedWidth / width;
+				f32* sum = averaged.data() + (averagedY * averagedWidth + averagedX) * 3;
+				sum[0] += row[x * 3];
+				sum[1] += row[x * 3 + 1];
+				sum[2] += row[x * 3 + 2];
+			}
+		}
+
+		const auto firstOf = [](u32 pixel, u32 size, u32 averagedSize)
+		{
+			return (static_cast<u64>(pixel) * size + averagedSize - 1) / averagedSize;
+		};
+
+		for (u32 y = 0; y < averagedHeight; ++y)
+		{
+			const u64 rowCount = firstOf(y + 1, height, averagedHeight) - firstOf(y, height, averagedHeight);
+
+			for (u32 x = 0; x < averagedWidth; ++x)
+			{
+				const u64 columnCount = firstOf(x + 1, width, averagedWidth) - firstOf(x, width, averagedWidth);
+				const f32 weight = 1.0f / static_cast<f32>(rowCount * columnCount);
+				f32* pixel = averaged.data() + (static_cast<size_t>(y) * averagedWidth + x) * 3;
+				pixel[0] *= weight;
+				pixel[1] *= weight;
+				pixel[2] *= weight;
+			}
+		}
+
+		return averaged;
+	}
+
 	// One cube face of an equirectangular image, turned by the yaw (as its cosine and sine).
 	void ConvertEquirectangularFace(
 		const f32* rgb,
@@ -903,6 +947,19 @@ namespace render
 		cube.m_Rgba.assign(static_cast<size_t>(render::CUBE_FACE_COUNT) * size * size * 4, 1.0f);
 		const f32 cosYaw = std::cos(-yawRadians);
 		const f32 sinYaw = std::sin(-yawRadians);
+		std::vector<f32> averaged;
+
+		if (width > static_cast<u64>(MAXIMUM_SOURCE_WIDTH_FACTOR) * size)
+		{
+			const u32 averagedWidth = AVERAGED_WIDTH_FACTOR * size;
+			const u32 averagedHeight =
+				std::clamp(static_cast<u32>(static_cast<u64>(height) * averagedWidth / width), 1u, height);
+
+			averaged = AverageImage(rgb, width, height, averagedWidth, averagedHeight);
+			rgb = averaged.data();
+			width = averagedWidth;
+			height = averagedHeight;
+		}
 
 		for (u32 face = 0; face < render::CUBE_FACE_COUNT; ++face)
 		{

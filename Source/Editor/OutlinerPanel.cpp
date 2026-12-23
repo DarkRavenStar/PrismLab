@@ -711,6 +711,16 @@ namespace
 		ui::ItemTooltip("Delete the selected nodes and everything under them (Del); Undo brings them back.");
 	}
 
+	// True when the mouse just ended the second click of a double click. A question that takes the place of the button that
+	// asks it does not count that click as its answer.
+	bool IsDoubleClickEnding()
+	{
+		const bool isReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+		const u32 clickCount = ImGui::GetIO().MouseClickedLastCount[ImGuiMouseButton_Left];
+
+		return isReleased && clickCount > 1;
+	}
+
 	void DrawSaveLoadButtons(editor::OutlinerPanel& panel)
 	{
 		SameLineIfButtonFits("Save");
@@ -741,7 +751,10 @@ namespace
 		}
 		else
 		{
-			if (ImGui::Button("Discard and load"))
+			const bool isPressed = ImGui::Button("Discard and load");
+			const bool isDoubleClickEnding = IsDoubleClickEnding();
+
+			if (isPressed && !isDoubleClickEnding)
 			{
 				panel.m_IsLoadConfirmPending = false;
 				editor::OutlinerLoad(panel);

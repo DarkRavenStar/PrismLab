@@ -634,6 +634,8 @@ namespace editor
 			return;
 		}
 
+		// The panel moved the scene on before it drew: a model taken or an edit made since then has no matrices yet.
+		editor::UpdateOutliner(*outliner);
 		const scene::SceneRuntime& runtime = outliner->m_Scene.m_Runtime;
 
 		if (outliner->m_TransformVersionSent == runtime.m_TransformVersion)
@@ -641,7 +643,7 @@ namespace editor
 			return;
 		}
 
-		// The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
+		// The scene is the source of the draw matrices and visibility.
 		scene::ExportInstanceWorlds(outliner->m_Scene, outliner->m_ModelInstanceCount, gpu.m_SceneWorlds, gpu.m_SceneShown);
 
 		render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);

@@ -212,12 +212,16 @@ VertexOutput VSModel(VertexInput input)
 	output.worldNormal = normal;
 	output.uv = input.uv;
 	output.uv1 = input.uv1;
-	const float3 worldTangent = float3
+	float3 worldTangent = float3
 	(
 		dot(draw.worldRow0.xyz, localTangent.xyz),
 		dot(draw.worldRow1.xyz, localTangent.xyz),
 		dot(draw.worldRow2.xyz, localTangent.xyz)
 	);
+
+	// The node's scale is taken out; a vertex without a tangent keeps the zero that says so (CanUseVertexTangent).
+	const float tangentSquare = dot(worldTangent, worldTangent);
+	worldTangent *= tangentSquare > 0.0 ? rsqrt(tangentSquare) : 0.0;
 
 	// A mirroring transform (negative determinant) turns the handedness of the tangent frame, and the bitangent sign with it.
 	const float worldDeterminant = dot(draw.worldRow0.xyz, cross(draw.worldRow1.xyz, draw.worldRow2.xyz));
@@ -259,7 +263,16 @@ float3 PerturbedNormal(
 	float3 tangent = (uvDy.y * positionDx - uvDx.y * positionDy) / safeDeterminant;
 	// The direction of growing v on the surface. glTF's v grows down the image, the normal map's green points up the image.
 	const float3 towardsDecreasingV = -(uvDx.x * positionDy - uvDy.x * positionDx) / safeDeterminant;
-	tangent = normalize(tangent - geometricNormal * dot(geometricNormal, tangent));
+	tangent -= geometricNormal * dot(geometricNormal, tangent);
+	const float tangentSquare = dot(tangent, tangent);
+
+	// The texture coordinates do not change along the surface: there is no tangent, and the map has no direction to lean to.
+	if (!(tangentSquare > 0.0))
+	{
+		return geometricNormal;
+	}
+
+	tangent *= rsqrt(tangentSquare);
 	float3 bitangent = cross(geometricNormal, tangent);
 	// Mirrored UVs (an island flipped in the texture) turn the frame the other way: the sign is what MikkTSpace stores in tangent.w.
 	bitangent *= dot(bitangent, towardsDecreasingV) < 0.0 ? -1.0 : 1.0;
@@ -288,8 +301,16 @@ float3 PerturbedNormalFromTangent(
 	float scale
 )
 {
-	const float3 tangent = normalize(worldTangent.xyz - geometricNormal * dot(geometricNormal, worldTangent.xyz));
+	const float3 inPlane = worldTangent.xyz - geometricNormal * dot(geometricNormal, worldTangent.xyz);
+	const float inPlaneSquare = dot(inPlane, inPlane);
 
+	// a tangent along the normal says nothing about the surface
+	if (!(inPlaneSquare > 0.0))
+	{
+		return geometricNormal;
+	}
+
+	const float3 tangent = inPlane * rsqrt(inPlaneSquare);
 	const float3 bitangent = cross(geometricNormal, tangent) * worldTangent.w;
 	const float3 frameTangent = isBackFacing ? -tangent : tangent;
 	const float3 local = TangentSpaceNormal(tangentSample, scale);
@@ -382,7 +403,7 @@ float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, boo
 	float3 geometricNormal = normalize(input.worldNormal);
 	// a camera exactly on the surface point leaves no direction: the length is floored so the result stays finite
 	const float3 toCamera = g_Frame.cameraPosition.xyz - input.worldPosition;
-	const float3 view = toCamera * rsqrt(max(dot(toCamera, toCamera), 1e-8));
+	const float3 view = toCamera * rsqrt(max(dot(toCamera, toCamera), 1e-16));
 	const uint features = asuint(g_Material.dielectric.w);
 	// Only a double-sided material shows a back. Its pipeline takes counter-clockwise triangles as fronts for every instance,
 	// while a mirrored instance shows its fronts clockwise. The normal's own direction says nothing: it may lean away on a front.
@@ -560,13 +581,13 @@ float4 ShadeModel(VertexOutput input, bool isFrontFace, bool isTransmissive, boo
 		const float3 reflected = surface.dielectricF0 * brdf.x + surface.dielectricF90 * brdf.y;
 		color += transmitted * transmission * (1.0 - metallic) * UnreflectedShare(reflected);
 
-		return float4(color, 1.0);
+		return float4(StorableRadiance(color), 1.0);
 	}
 
 	const float3 color = ShadePbrSurface(surface, input.worldPosition, normal, view);
 
 	// Alpha only matters to the blended pipeline; the opaque ones have blending off and the target keeps alpha 1.
-	return float4(color, g_Material.dielectric.z > 0.5 ? baseColor.a : 1.0);
+	return float4(StorableRadiance(color), g_Material.dielectric.z > 0.5 ? baseColor.a : 1.0);
 }
 
 // Opaque and blended materials: no alpha test, so the pipeline keeps early depth testing.

@@ -933,6 +933,16 @@ namespace
 		);
 
 		CHECK(outliner->m_ModelKey == chosenPath);
+
+		// The frame that takes the model draws its parts where they belong, not at the origin.
+		const std::vector<core::Affine> drawnWorlds = gpu->m_SceneWorlds;
+		editor::UpdateOutliner(*outliner);
+		std::vector<core::Affine> sceneWorlds;
+		std::vector<u8> shown;
+		scene::ExportInstanceWorlds(outliner->m_Scene, outliner->m_ModelInstanceCount, sceneWorlds, shown);
+		REQUIRE(!sceneWorlds.empty());
+		REQUIRE(drawnWorlds.size() == sceneWorlds.size());
+		CHECK(std::memcmp(drawnWorlds.data(), sceneWorlds.data(), sceneWorlds.size() * sizeof(core::Affine)) == 0);
 	}
 
 	// The .ktx2 files of the texture cache folder.

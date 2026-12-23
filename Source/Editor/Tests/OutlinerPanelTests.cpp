@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 
 #include "doctest/doctest.h"
@@ -21,6 +22,7 @@
 #include "Render/ModelAsset.h"
 #include "Scene/SceneJSON.h"
 #include "UI/Inspector.h"
+#include "UI/WidgetTable.h"
 
 namespace
 {
@@ -32,6 +34,7 @@ namespace
 	constexpr f32 ARROW_OFFSET = 6.0f;
 	// longer than the double-click time: two clicks stay two clicks
 	constexpr f32 SECONDS_PER_FRAME = 1.0f;
+	constexpr f32 QUICK_SECONDS_PER_FRAME = 1.0f / 60.0f; // two clicks one after the other are a double click
 	// in the value column of the inspector, right of the labels
 	constexpr f32 DRAG_START_X = 400.0f;
 	constexpr f32 DRAG_DISTANCE = 20.0f; // pixels, past the drag threshold
@@ -834,6 +837,66 @@ TEST_CASE("OutlinerLoadWinsOverAWaitingModel")
 	CHECK(!panel.m_IsModelChangeWaiting);
 	CHECK(editor::OutlinerMayTakeModel(panel, "first.gltf", true));
 	std::remove(SCENE_PATH);
+}
+
+TEST_CASE("ADoubleClickOnLoadStillAsksBeforeItDiscardsEdits")
+{
+	constexpr const char* SCENE_FILE = "outliner_tests_double_click.json";
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = QUICK_SECONDS_PER_FRAME;
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+	const auto widgets = std::make_unique<ui::WidgetTable>();
+	ui::BeginWidgetFrame(*widgets, true);
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	panel.m_Widgets = widgets.get();
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", SCENE_FILE);
+	editor::OutlinerAddNode(panel, {}, "saved");
+	REQUIRE(editor::OutlinerSave(panel));
+	editor::OutlinerAddNode(panel, {}, "unsaved");
+
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+
+	const ui::WidgetRow* load = ui::FindWidgetRow(*widgets, "OutlinerPanel/Button/Load");
+	REQUIRE(load != nullptr);
+	const ui::Vec2 center = (load->m_Rect.min + load->m_Rect.max) * 0.5f;
+	const ImVec2 onLoad(center.x, center.y);
+	ui::BeginWidgetFrame(*widgets, false);
+	ClickAt(panel, onLoad);
+	REQUIRE(panel.m_IsLoadConfirmPending);
+	ClickAt(panel, onLoad); // soon after the first: the second half of a double click
+	CHECK(panel.m_HasUnsavedEdits);
+	CHECK(panel.m_IsLoadConfirmPending);
+	CHECK(scene::NodeCount(panel.m_Scene) == 2);
+
+	// a click of its own answers the question
+	const u32 waitFrames = 2 * static_cast<u32>(io.MouseDoubleClickTime / QUICK_SECONDS_PER_FRAME);
+
+	for (u32 frame = 0; frame < waitFrames; ++frame)
+	{
+		DrawFrame(panel);
+	}
+
+	ClickAt(panel, onLoad);
+	CHECK(!panel.m_IsLoadConfirmPending);
+	CHECK(scene::NodeCount(panel.m_Scene) == 1);
+
+	ImGui::DestroyContext(context);
+	std::remove(SCENE_FILE);
 }
 
 TEST_CASE("ADragPayloadThatIsNotExactlyOneNodeHandleIsNotRead")

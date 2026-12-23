@@ -4,7 +4,7 @@
 
   doctor    show what was found (SDK, NDK, JDK, AVD, Gradle home) and what is missing
   host      generate the disposable Gradle project from the pinned SDL source into build/android-host/<abi>
-  build     host (if missing) + gradlew assembleDebug --offline -> build/android-host/<abi>/<package>/app/build/outputs/apk
+  build     host (if missing) + gradlew assembleDebug -> build/android-host/<abi>/<package>/app/build/outputs/apk
             Without --shaders: the native build runs first, then the fixed shaders are compiled to SPIR-V into Assets/shaders
             (a warning, not an error, without DXC, except the PreRotation blobs: without them the build fails,
             as the editor would show a black screen in landscape), then assembleDebug packages them
@@ -20,7 +20,10 @@ folder next to this repository (`.tooling/android-sdk`, `.tooling/android-avd`, 
 usual install folders:
   ANDROID_HOME or ANDROID_SDK_ROOT   SDK          ANDROID_NDK_HOME   NDK (else the newest under <sdk>/ndk)
   JAVA_HOME                          JDK 17 or 21 (else %ProgramFiles%/Eclipse Adoptium, %ProgramFiles%/Java)
-  ANDROID_AVD_HOME                   AVD folder   GRADLE_USER_HOME   Gradle cache (the build runs --offline)
+  ANDROID_AVD_HOME                   AVD folder   GRADLE_USER_HOME   Gradle cache
+
+Gradle runs offline when its cache holds the Android plugin of the generated project; on a new machine it fetches what it needs.
+--offline and --online decide it instead.
 
 Baseline: minSdk 29 (Android 10); compileSdk and targetSdk 36. The native Vulkan renderer needs a Vulkan 1.3 device (the manifest
 declares that feature, not required); the shaders and the SDL fallback renderers target Vulkan 1.1, which phones below 1.3 run.
@@ -286,6 +289,22 @@ def lock_editor_orientation(manifest):
     return manifest[: match.start()] + element + manifest[match.end() :]
 
 
+# SDL opens content:// files in Java and catches only FileNotFoundException. A file the app may not open any more (deleted, or its
+# access was withdrawn) throws a SecurityException, which then stays pending in the native code and ends the app at a later Java
+# call; SDL also takes the 0 the failed call left behind for the file's descriptor. Caught here, the call returns -1 as for a
+# missing file, and the editor reports it.
+SDL_ACTIVITY_FILE = Path("app/src/main/java/org/libsdl/app/SDLActivity.java")  # in the generated project
+SDL_CONTENT_FILE_CATCH = "catch (FileNotFoundException e)"
+
+
+def catch_refused_files(source):
+    """The text of SDLActivity.java whose openFileDescriptor also returns -1 for a file Android refuses to open. Exits when the
+    template has not exactly one such catch."""
+    if source.count(SDL_CONTENT_FILE_CATCH) != 1:
+        raise SystemExit("Android.py: the SDL Android template changed; expected one 'FileNotFoundException' catch in SDLActivity.java")
+    return source.replace(SDL_CONTENT_FILE_CATCH, "catch (FileNotFoundException | RuntimeException e)")
+
+
 # Phone packaging: declare Vulkan as optional and handle configuration changes.
 # The native renderer wants Vulkan 1.3 (0x403000); phones below it run the SDL GPU path, so the feature is declared but not required
 # (a required feature would hide the app from those phones in a store).
@@ -393,6 +412,8 @@ def generate_host(abi, found, render_app=False):
 
     for name in ("EditorActivity.java", "CommandLine.java"):
         shutil.copyfile(ROOT / "Platform" / "Android" / name, sources / name)
+    sdl_activity = host / SDL_ACTIVITY_FILE
+    sdl_activity.write_text(catch_refused_files(sdl_activity.read_text(encoding="utf-8")), encoding="utf-8", newline="")
     manifest = host / "app" / "src" / "main" / "AndroidManifest.xml"
     manifest.write_text(
         declare_phone_packaging(lock_editor_orientation(manifest.read_text(encoding="utf-8"))), encoding="utf-8", newline=""
@@ -456,21 +477,46 @@ def require_pre_rotation_blobs(shaders_dir):
         )
 
 
+ANDROID_PLUGIN = "com.android.tools.build"  # the Gradle plugin the generated project asks for, `<group>:gradle:<version>`
+
+
+def is_gradle_cache_filled(host, gradle_home):
+    """Whether the Gradle home holds the Android plugin in the version that the generated project asks for, and the resource packer
+    of that version: Gradle fetches the packer only when it packs the APK, so an earlier stop leaves the plugin alone."""
+    build_file = host / "build.gradle"
+    version = re.search(re.escape(ANDROID_PLUGIN) + r":gradle:([\w.-]+)", build_file.read_text("utf-8")) if build_file.is_file() else None
+    if not version:
+        return False
+    modules = Path(gradle_home) / "caches" / "modules-2" / "files-2.1" / ANDROID_PLUGIN
+    return (modules / "gradle" / version[1]).is_dir() and any(modules.glob(f"aapt2/{version[1]}-*"))
+
+
+def is_gradle_offline(host, found):
+    if found.get("is_offline") is not None:
+        return found["is_offline"]
+    return is_gradle_cache_filled(host, found.get("gradle_home") or Path.home() / ".gradle")
+
+
 def run_gradle(host, found, task, log_name):
-    """Runs one Gradle task of the generated host offline. Returns (exit code, output)."""
+    """Runs one Gradle task of the generated host. Returns (exit code, output)."""
     gradlew = host / ("gradlew.bat" if WINDOWS else "gradlew")
+    network = ["--offline"] if is_gradle_offline(host, found) else []
     return run_logged(
-        [str(gradlew), "-PBUILD_WITH_CMAKE", task, "--offline", "--no-daemon", "--console=plain"], host, environment(found), log_name
+        [str(gradlew), "-PBUILD_WITH_CMAKE", task, *network, "--no-daemon", "--console=plain"], host, environment(found), log_name
     )
 
 
 def gradle_failed(out, log_name):
     print("\n".join(out.strip().splitlines()[-40:]))
+    if "offline mode" in out:
+        print("Android.py: the Gradle cache lacks something this build needs: run the command once with --online")
     raise SystemExit(f"Android.py: APK build failed (full log build/android-logs/{log_name})")
 
 
 def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=None):
     host = generate_host(abi, found, render_app)  # always: it takes seconds and keeps the host equal to the template and fonts
+    # decided once: the first Gradle run fills a part of the cache, and the second one still needs the network for the rest
+    gradle_found = {**found, "is_offline": is_gradle_offline(host, found)}
     assets = host / "app" / "src" / "main" / "assets"
     if shaders and not render_app:
         shutil.copytree(shaders, assets / "shaders", dirs_exist_ok=True)
@@ -479,12 +525,12 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     elif not render_app:
         # The shaders need a header the native build generates, and must be in assets before assembleDebug packages them.
         native_log = f"gradle-native-{abi}.log"
-        code, out = run_gradle(host, found, "externalNativeBuildDebug", native_log)
+        code, out = run_gradle(host, gradle_found, "externalNativeBuildDebug", native_log)
         if code != 0:
             gradle_failed(out, native_log)
         compile_fixed_shaders(host, assets / "shaders", found, f"shaders-{abi}.log", spirv_only=True, require_shaders=False)
         require_pre_rotation_blobs(assets / "shaders")
-    code, out = run_gradle(host, found, "assembleDebug", f"gradle-{abi}.log")
+    code, out = run_gradle(host, gradle_found, "assembleDebug", f"gradle-{abi}.log")
     apk = host / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
     if code != 0 or not apk.exists():
         gradle_failed(out, f"gradle-{abi}.log")
@@ -1030,10 +1076,14 @@ def main():
     size_group.add_argument("--fullscreen", action="store_true", help="run/show: restore the native display size")
     parser.add_argument("--rebuild", action="store_true", help="show: rebuild the APK instead of reusing the built one")
     parser.add_argument("--touch", action="store_true", help="run: pinch and two-finger drag on the canvas, checked from the app log")
+    network_group = parser.add_mutually_exclusive_group()
+    network_group.add_argument("--offline", action="store_true", default=None, help="Gradle uses its cache only, whatever it holds")
+    network_group.add_argument("--online", action="store_false", dest="offline", help="Gradle fetches what its cache lacks")
     options = parser.parse_args()
     if options.command == "doctor":
         return doctor()
     found = discover()
+    found["is_offline"] = options.offline
     if options.command == "host":
         generate_host(options.abi, found)
         return 0

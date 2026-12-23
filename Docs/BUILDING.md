@@ -298,7 +298,7 @@ Good to know:
 - The baseline is minSdk 29 (Android 10).
   Native Vulkan needs a Vulkan 1.3 device; a phone below that draws with SDL's GPU renderer.
 - `--abi arm64-v8a` runs on the emulator when the image translates arm64, such as the API 36 x86_64 image with Google APIs.
-- The Gradle build runs offline from the cache in `GRADLE_USER_HOME`.
+- The first Gradle build on a machine needs the network; once the cache in `GRADLE_USER_HOME` holds the Android plugin, Gradle runs offline.
 - The presets `android-arm64` and `android-x86_64` build the native targets, including the editor's shared library, but no APK; `python -I Tools/Check.py --compilers android-arm64` runs the arm64 one.
 - [The Android module page](Modules/Android.md) describes the project template, and [PLATFORM_STATUS.md](PLATFORM_STATUS.md) what has run where.
 
@@ -496,6 +496,7 @@ An environment variable you set yourself always wins over the file.
 | `--size WIDTHxHEIGHT` | `run`, `show`: display size (default `1280x720`) |
 | `--fullscreen` | `run`, `show`: use the native display size |
 | `--rebuild` | `show`: build the APK again instead of reusing it |
+| `--offline`, `--online` | Gradle uses its cache only, or fetches what it lacks (default: offline when the cache holds the Android plugin) |
 
 ### What a build produces
 

@@ -4,11 +4,14 @@
 //     a blended surface behind glass is seen through it, and one in front of glass is drawn once;
 //   - facing: a triangle is lit by the normal it was given, and by the opposite one only where its back is seen, also when that
 //     normal leans away from the camera and when the node mirrors;
-//   - energy: a surface that reflects everything has no diffuse light left, so it is as bright as a white mirror.
+//   - energy: a surface that reflects everything has no diffuse light left, so it is as bright as a white mirror;
+//   - limits: a normal map without usable texture coordinates, a very small model, a highlight above the range of the
+//     colour target and a tall picture look like the ordinary case.
 // prismlab_render_surface_rules_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <span>
 #include <vector>
 
@@ -451,6 +454,207 @@ namespace
 		std::printf("  white mirror %d, dielectric that reflects everything %d\n", mirror.m_G, dielectric.m_G);
 		Check(std::abs(dielectric.m_G - mirror.m_G) <= SAME_COLOR_LEVELS, "both are equally bright");
 	}
+
+	constexpr core::Vec3 TOWARDS_CAMERA =
+	{
+		.x = 0.0f,
+		.y = 0.0f,
+		.z = 1.0f,
+	};
+
+	constexpr core::Vec3 AWAY_FROM_CAMERA =
+	{
+		.x = 0.0f,
+		.y = 0.0f,
+		.z = -1.0f,
+	};
+
+	// One quad towards the camera, its node scaled by `scale`.
+	render::ModelAsset MakeScaledQuad(const render::ModelMaterial& material, f32 scale)
+	{
+		render::MeshGeometry mesh;
+		AddQuad(mesh, 0.0f, TOWARDS_CAMERA, 0.5f, true);
+		render::ModelAsset model = MakeModel(mesh, material, false);
+
+		for (const u32 diagonal : { 0u, 5u, 10u })
+		{
+			model.m_Instances[0].m_WorldFromLocal.m_Values[diagonal] = scale;
+		}
+
+		render::ComputeModelBounds(model);
+
+		return model;
+	}
+
+	// The normal map is one texel: `x`, `y`, `z` as stored.
+	void AddNormalMap(render::ModelAsset& model, u8 x, u8 y, u8 z)
+	{
+		model.m_Materials[0].m_NormalTexture.m_Image = 0;
+		model.m_Images.push_back(
+		{
+			.m_Width = 1,
+			.m_Height = 1,
+			.m_IsSrgb = false,
+			.m_Rgba = { x, y, z, 255 },
+		});
+	}
+
+	// All corners of the quad have one texture coordinate, so there is no direction in which it grows and no tangent. The
+	// surface keeps its own normal then.
+	void CheckNormalMapWithoutTangents(render::ModelViewer& viewer, jobs::JobSystem& jobSystem)
+	{
+		std::printf("A normal map on a surface with one texture coordinate\n");
+		Check(render::ViewerSetEnvironment(viewer, MakeUniformEnvironment(0.0f)), "environment set");
+		render::ViewerAddLight(viewer, render::MakeDirectionalLight(AWAY_FROM_CAMERA, LIGHT_LUX, false));
+		render::ModelAsset model = MakeScaledQuad(WhiteMaterial(0.0f, 1.0f), 1.0f);
+		const RGB plain = RenderCenter(viewer, model, jobSystem);
+		AddNormalMap(model, 128, 128, 255);
+		const RGB mapped = RenderCenter(viewer, model, jobSystem);
+		std::printf("  without the map %d, with a flat map %d\n", plain.m_G, mapped.m_G);
+		Check(plain.m_G > LIT_LEVEL, "lit without the map");
+		Check(std::abs(mapped.m_G - plain.m_G) <= SAME_COLOR_LEVELS, "a flat map changes nothing");
+		render::ViewerClearLights(viewer);
+	}
+
+	// The map leans the normal towards the tangent, +x, where the light comes from. The size of the node must not matter.
+	void CheckTangentsOfAScaledNode(render::ModelViewer& viewer, jobs::JobSystem& jobSystem)
+	{
+		std::printf("The tangents of a scaled node\n");
+		Check(render::ViewerSetEnvironment(viewer, MakeUniformEnvironment(0.0f)), "environment set");
+		const core::Vec3 fromTheRight =
+		{
+			.x = -1.0f,
+			.y = 0.0f,
+			.z = 0.0f,
+		};
+
+		render::ViewerAddLight(viewer, render::MakeDirectionalLight(fromTheRight, LIGHT_LUX, false));
+
+		for (const f32 scale : { 1.0f, 0.1f, 20.0f })
+		{
+			render::ModelAsset model = MakeScaledQuad(WhiteMaterial(0.0f, 1.0f), scale);
+			AddNormalMap(model, 218, 128, 218);
+
+			for (u32 corner = 0; corner < 4; ++corner)
+			{
+				const f32 tangent[render::MODEL_TANGENT_FLOATS] = { 1.0f, 0.0f, 0.0f, 1.0f };
+				std::vector<f32>& tangents = model.m_Primitives[0].m_Tangents;
+				tangents.insert(tangents.end(), std::begin(tangent), std::end(tangent));
+			}
+
+			const RGB color = RenderCenter(viewer, model, jobSystem);
+			char what[64];
+			std::snprintf(what, sizeof what, "node scale %g: lit (%d)", static_cast<f64>(scale), color.m_G);
+			Check(color.m_G > LIT_LEVEL, what);
+		}
+
+		render::ViewerClearLights(viewer);
+	}
+
+	// The panel gives lights in units of the model's radius: a spot light two radii away lights every size the same.
+	void CheckLightOnASmallModel(render::ModelViewer& viewer, jobs::JobSystem& jobSystem)
+	{
+		std::printf("A spot light on a small model\n");
+		Check(render::ViewerSetEnvironment(viewer, MakeUniformEnvironment(0.0f)), "environment set");
+		int litLevel = 0;
+
+		for (const f32 scale : { 1.0f, 0.004f })
+		{
+			const render::ModelAsset model = MakeScaledQuad(WhiteMaterial(0.0f, 1.0f), scale);
+			const f32 radius = model.m_BoundingSphere.m_Radius;
+			const core::Vec3 position =
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = radius * 2.0f,
+			};
+
+			const f32 candela = LIGHT_LUX * 4.0f * radius * radius; // LIGHT_LUX at two radii
+			render::ViewerAddLight(viewer, render::MakeSpotLight(position, AWAY_FROM_CAMERA, candela, 0.2f, 0.4f));
+			const RGB color = RenderCenter(viewer, model, jobSystem);
+			std::printf("  radius %g m: %d\n", static_cast<f64>(radius), color.m_G);
+			litLevel = scale == 1.0f ? color.m_G : litLevel;
+			Check(color.m_G > LIT_LEVEL, "lit");
+			Check(std::abs(color.m_G - litLevel) <= SAME_COLOR_LEVELS, "as bright as the large one");
+			render::ViewerClearLights(viewer);
+		}
+	}
+
+	// A smooth mirror shows a strong light brighter than a half float holds: white, not black.
+	void CheckVeryBrightHighlight(render::ModelViewer& viewer, jobs::JobSystem& jobSystem)
+	{
+		std::printf("A highlight above the range of the colour target\n");
+		Check(render::ViewerSetEnvironment(viewer, MakeUniformEnvironment(0.0f)), "environment set");
+		render::ViewerAddLight(viewer, render::MakeDirectionalLight(AWAY_FROM_CAMERA, 100000.0f, false));
+		const RGB color = RenderCenter(viewer, MakeScaledQuad(WhiteMaterial(1.0f, 0.1f), 1.0f), jobSystem);
+		std::printf("  the middle of the highlight: (%d %d %d)\n", color.m_R, color.m_G, color.m_B);
+		Check(color.m_G > 255 - SAME_COLOR_LEVELS, "it is white");
+		render::ViewerClearLights(viewer);
+	}
+
+	// The green level at a point of the middle row, `x` from 0 (left edge) to 1, in a picture that fits the model.
+	int RenderMiddleRow(render::ModelViewer& viewer, const render::ModelAsset& model, jobs::JobSystem& jobSystem, f32 x)
+	{
+		render::ViewerCamera camera;
+		camera.m_Yaw = 0.0f;
+		camera.m_Pitch = 0.0f;
+		std::vector<u8> pixels;
+		const bool isModelSet = render::ViewerSetModel(viewer, model, &jobSystem);
+		const bool isRendered = isModelSet && render::ViewerRender(viewer, camera, &pixels);
+		const size_t width = viewer.m_Width;
+		const size_t height = viewer.m_Height;
+
+		if (!isRendered || pixels.size() != width * height * 4)
+		{
+			Check(false, "the picture renders");
+
+			return 0;
+		}
+
+		const size_t column = static_cast<size_t>(x * static_cast<f32>(width - 1));
+
+		return pixels[(height / 2 * width + column) * 4 + 1];
+	}
+
+	// The whole model is in the picture and fills it, whatever its size and the shape of the picture.
+	void CheckModelFitsThePicture(
+		render::ModelViewer& viewer,
+		render::Device& device,
+		const char* shaderDirectory,
+		jobs::JobSystem& jobSystem
+	)
+	{
+		std::printf("The model fits the picture\n");
+		Check(render::ViewerSetEnvironment(viewer, MakeUniformEnvironment(0.0f)), "environment set");
+		render::ViewerAddLight(viewer, render::MakeDirectionalLight(AWAY_FROM_CAMERA, LIGHT_LUX, false));
+
+		for (const f32 scale : { 1.0f, 0.0001f })
+		{
+			const render::ModelAsset model = MakeScaledQuad(WhiteMaterial(0.0f, 1.0f), scale);
+			std::printf("  square picture, a quad %g m wide\n", static_cast<f64>(scale));
+			Check(RenderMiddleRow(viewer, model, jobSystem, 0.0f) < LIT_LEVEL, "the left edge shows the background");
+			Check(RenderMiddleRow(viewer, model, jobSystem, 0.3f) > LIT_LEVEL, "the quad reaches near it");
+		}
+
+		render::ViewerClearLights(viewer);
+		render::ModelViewer tall;
+
+		if (!render::CreateModelViewer(tall, device, PICTURE_SIZE, PICTURE_SIZE * 3, shaderDirectory))
+		{
+			Check(false, "a tall picture");
+
+			return;
+		}
+
+		Check(render::ViewerSetEnvironment(tall, MakeUniformEnvironment(0.0f)), "environment set");
+		render::ViewerClearLights(tall);
+		render::ViewerAddLight(tall, render::MakeDirectionalLight(AWAY_FROM_CAMERA, LIGHT_LUX, false));
+		const render::ModelAsset model = MakeScaledQuad(WhiteMaterial(0.0f, 1.0f), 1.0f);
+		std::printf("  a picture three times as high as wide\n");
+		Check(RenderMiddleRow(tall, model, jobSystem, 0.0f) < LIT_LEVEL, "the left edge shows the background");
+		Check(RenderMiddleRow(tall, model, jobSystem, 0.3f) > LIT_LEVEL, "the quad reaches near it");
+		render::DestroyModelViewer(tall);
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -491,6 +695,11 @@ int main(int argc, char** argv)
 			CheckUnseenGlassHidesNothing(viewer, jobSystem);
 			CheckFacing(viewer, jobSystem);
 			CheckReflectedLightIsNotDiffused(viewer, jobSystem);
+			CheckNormalMapWithoutTangents(viewer, jobSystem);
+			CheckTangentsOfAScaledNode(viewer, jobSystem);
+			CheckLightOnASmallModel(viewer, jobSystem);
+			CheckVeryBrightHighlight(viewer, jobSystem);
+			CheckModelFitsThePicture(viewer, device, shaderDirectory, jobSystem);
 			Check(render::gputest::HasNoValidationMessages(device), "no validation messages");
 			render::DestroyModelViewer(viewer);
 		}

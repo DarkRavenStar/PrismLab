@@ -37,6 +37,8 @@ namespace render
 	inline constexpr f32 MIN_CONE_COSINE_RANGE = 0.001f;
 	// distance floor of the inverse-square term, in metres (point lights are not singular)
 	inline constexpr f32 MIN_LIGHT_DISTANCE = 0.01f;
+	// the same floor in radii of the model, for models small enough that a centimetre is far
+	inline constexpr f32 MIN_LIGHT_DISTANCE_RADII = 0.01f;
 	// the shadow volume reaches this many radii in front of the bounding sphere
 	inline constexpr f32 SHADOW_DEPTH_MARGIN = 1.0f;
 
