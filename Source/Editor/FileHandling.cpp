@@ -321,7 +321,8 @@ namespace editor
 		std::string_view documentPath,
 		u64 sessionId,
 		u32 documentSerial,
-		u32 repeat
+		u32 repeat,
+		std::string_view extension
 	)
 	{
 		const std::string_view stem = AutosaveStem(documentPath);
@@ -349,16 +350,22 @@ namespace editor
 
 		path += AUTOSAVE_NAME_SUFFIX;
 		path += '.';
-		path += DOCUMENT_FILE_EXTENSION;
+		path += extension;
 
 		return path;
 	}
 
-	std::string FreeAutosaveFilePath(std::string_view folder, std::string_view documentPath, u64 sessionId, u32 documentSerial)
+	std::string FreeAutosaveFilePath(
+		std::string_view folder,
+		std::string_view documentPath,
+		u64 sessionId,
+		u32 documentSerial,
+		std::string_view extension
+	)
 	{
 		for (u32 repeat = 0; repeat < AUTOSAVE_NAME_ATTEMPTS; ++repeat)
 		{
-			std::string path = AutosaveFilePath(folder, documentPath, sessionId, documentSerial, repeat);
+			std::string path = AutosaveFilePath(folder, documentPath, sessionId, documentSerial, repeat, extension);
 
 			if (IsFileMissing(path.c_str()))
 			{
@@ -396,7 +403,7 @@ namespace editor
 			return false;
 		}
 
-		return !facts.m_HasDocumentFile || facts.m_AutosaveTime > facts.m_DocumentTime;
+		return !facts.m_HasDocumentFile || facts.m_IsDocumentUnchanged || facts.m_AutosaveTime > facts.m_DocumentTime;
 	}
 
 	std::string RecoveryRecordPath(std::string_view autosavePath)

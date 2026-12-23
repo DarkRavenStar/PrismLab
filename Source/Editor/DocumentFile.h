@@ -44,7 +44,6 @@ namespace editor
 	inline constexpr u64 MAXIMUM_RECOVERY_FILE_BYTES = 64ull << 20;
 	// DocumentFile::m_Type of a material graph
 	inline constexpr const char* DOCUMENT_TYPE_MATERIAL = "material";
-	inline constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
 
 	META_STRUCT(document)
 
@@ -105,7 +104,9 @@ namespace editor
 	struct RecoveryRecord
 	{
 		u32 m_Version = RECOVERY_RECORD_VERSION;
-		std::string m_DocumentPath; // absolute; empty: a document that was never saved
+		// absolute; empty: a document that was never saved. Of an Outliner scene: OutlinerPanel::m_ModelKey.
+		std::string m_DocumentPath;
+		bool m_IsOutlinerScene = false; // the autosave file is a scene of the Outliner (SceneRecovery.h), not a document
 		u64 m_SessionId = 0; // AutosaveState::m_SessionId of the run that wrote it
 		// of that run: while it is open, its autosave files are not offered
 		u32 m_ProcessNumber = 0;
@@ -246,14 +247,16 @@ namespace editor
 	// Timed autosave (FileHandling.h). EnableAutosave names the folder of the autosave files, which must exist, and logs
 	// it; without that call nothing is written. UpdateAutosave runs every frame: when an autosave is due it writes the open
 	// material graph there, atomically and on the calling thread. The document's file stays as it is and the document
-	// stays modified. A successful save removes the autosave file. Scripted runs write nothing.
+	// stays modified. A successful save removes the autosave file. Scripted runs write nothing. The Outliner scene is
+	// written the same way, in a file of its own (SceneRecovery.h).
 	void EnableAutosave(Workspace& workspace, const char* folder, u64 sessionId);
 
 	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds);
 
 	// Recovery of the work of a run that did not close cleanly (FileHandling.h). FindRecoveryOffers, called once after
 	// EnableAutosave, fills AutosaveState::m_RecoveryOffers from the records in the autosave folder; scripted runs find
-	// none. RecoverAutosave and DiscardRecoveryOffer answer the first offer. RecoverAutosave opens the autosave file as an
+	// none. RecoverAutosave and DiscardRecoveryOffer answer the first offer; one for an Outliner scene goes to
+	// RecoverSceneAutosave (SceneRecovery.h). RecoverAutosave opens the autosave file as an
 	// unsaved change of its document's file, renames the file to a name of this run and leaves the other offers for the
 	// next start; when the graph refuses links, the file and its record stay as they are. A document file written after
 	// the autosave is not made the file of Save. False when the autosave file does not open or cannot be renamed (another
@@ -266,6 +269,20 @@ namespace editor
 	void DiscardRecoveryOffer(Workspace& workspace);
 
 	void RemoveRecoveryRecords(Workspace& workspace);
+
+	// `path` from the root of the file system, so that a later run finds it from any working folder. Empty and
+	// content:// URIs stay as-is.
+	std::string MakeAbsolutePathText(const std::string& path);
+
+	// Writes the record beside the autosave file at `autosavePath` and fills in the fields of `record` that name this run.
+	// False, with the reason in the log, when it cannot: without the record a later start offers nothing.
+	bool WriteRecoveryRecord(Workspace& workspace, const std::string& autosavePath, RecoveryRecord record);
+
+	// Removes the record of the autosave file at `autosavePath`, whichever run wrote it.
+	void RemoveRecoveryRecord(Workspace& workspace, const std::string& autosavePath);
+
+	// Removes an autosave file whose content is saved or in a newer one.
+	void RemoveAutosaveFile(Workspace& workspace, const std::string& path);
 
 	// The last thing a run does with its document. A clean exit removes the recovery records. A run that ends without asking
 	// about unsaved changes (the graphics device is gone for good) writes the autosave first, for the next start to offer.

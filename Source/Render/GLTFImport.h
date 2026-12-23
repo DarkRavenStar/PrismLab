@@ -40,6 +40,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -89,6 +90,8 @@ namespace render
 		MeshOptimizeOptions m_MeshOptions = {};
 		// EXT_meshopt_compression (GLTFMeshopt.h); false refuses a file that requires it
 		bool m_AreMeshoptViewsDecoded = true;
+		// Set from any thread to give the import up: checked before each image and each primitive; the import then fails.
+		const std::atomic<bool>* m_Cancel = nullptr;
 	};
 
 	// Reads `path` (a .gltf or .glb); external files are looked up next to it.

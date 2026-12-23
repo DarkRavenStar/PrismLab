@@ -339,14 +339,20 @@ namespace render
 		return 0;
 	}
 
-	OptimizeReport OptimizeModel(ModelAsset& model, const render::MeshOptimizeOptions& options, jobs::JobSystem* jobSystem)
+	OptimizeReport OptimizeModel(
+		ModelAsset& model,
+		const render::MeshOptimizeOptions& options,
+		jobs::JobSystem* jobSystem,
+		const std::atomic<bool>* cancel
+	)
 	{
 		const u32 count = static_cast<u32>(model.m_Primitives.size());
 		std::vector<MeshQuality> before(count);
 		std::vector<MeshQuality> after(count);
 		const auto optimizeRange = [&](u32 begin, u32 end, u32)
 		{
-			for (u32 i = begin; i < end; ++i) // each task touches only its own primitive and its own report slots
+			// each task touches only its own primitive and its own report slots
+			for (u32 i = begin; i < end && !IsImportCancelRequested(cancel); ++i)
 			{
 				before[i] = AnalyzeMeshQuality(model.m_Primitives[i].m_Mesh);
 				OptimizePrimitive(model.m_Primitives[i], options);

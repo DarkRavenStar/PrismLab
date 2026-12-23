@@ -495,6 +495,9 @@ By hand, with a window (check by eye).
 10. Repeat step 8 and press Discard:
     the next start asks nothing about it, and the autosave file is still there.
     Quit through the editor: the next start asks nothing; delete the autosave files when done.
+11. Choose a model in the Model Viewer, hide one of its nodes in the Outliner, wait for `Autosaved the Outliner scene to`
+    and end the editor process from the system's task manager.
+    The next start asks about the Outliner scene of that model; Recover shows the model with the node still hidden.
 
 ## Unsaved changes
 

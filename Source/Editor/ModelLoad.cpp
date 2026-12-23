@@ -11,11 +11,6 @@ namespace
 	// short enough for the string's own buffer: saying it takes no memory
 	constexpr const char* OUT_OF_MEMORY_ERROR = "out of memory";
 
-	bool ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GLTFReport& report, void*)
-	{
-		return editor::ImportBundledGLTF(path, model, report);
-	}
-
 	void ResetForRequest(editor::ModelLoad& load, const std::string& path, const editor::ModelLoadSettings& settings)
 	{
 		load.m_Model = {};
@@ -69,8 +64,17 @@ namespace
 	// The import job's work.
 	void ImportModel(editor::ModelLoad& load)
 	{
-		const editor::ModelImportFunction importFunction = load.m_Import != nullptr ? load.m_Import : ImportWithDefaultOptions;
-		load.m_IsImported = importFunction(load.m_Path.c_str(), load.m_Model, load.m_Report, load.m_ImportUserData);
+		const char* const path = load.m_Path.c_str();
+		const render::GLTFImportOptions options{ .m_Cancel = &load.m_IsCanceled };
+
+		if (load.m_Import != nullptr)
+		{
+			load.m_IsImported = load.m_Import(path, load.m_Model, load.m_Report, load.m_ImportUserData);
+		}
+		else
+		{
+			load.m_IsImported = editor::ImportBundledGLTF(path, load.m_Model, load.m_Report, options);
+		}
 
 		if (load.m_IsImported)
 		{

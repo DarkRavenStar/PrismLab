@@ -2,6 +2,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <new>
 #include <thread>
 #include <vector>
@@ -82,6 +84,14 @@ namespace
 	}
 #endif
 
+	// One triangle, its positions inside the file.
+	constexpr char TRIANGLE_GLTF[] =
+		R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+		R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],)"
+		R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],)"
+		R"("bufferViews":[{"buffer":0,"byteLength":36}],"buffers":[{"byteLength":36,"uri":)"
+		R"("data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}]})";
+
 	void UpdateUntilTerminal(editor::ModelLoad& load, jobs::JobSystem& system)
 	{
 		const auto deadline = std::chrono::steady_clock::now() + UPDATE_WAIT_LIMIT;
@@ -129,6 +139,28 @@ TEST_CASE("model load update does not wait for a held import")
 	gate.m_IsOpen.store(true, std::memory_order_release);
 	editor::ShutdownModelLoad(load, system);
 	CHECK(!gate.m_HasTimedOut.load(std::memory_order_acquire));
+}
+
+// Quitting, or choosing another model, waits for the running import: the import must stop then and not build the whole model.
+TEST_CASE("a canceled model load stops its import")
+{
+	const char* const path = "canceled_model_load.gltf";
+	std::ofstream(path, std::ios::binary) << TRIANGLE_GLTF;
+	jobs::JobSystem system(2);
+
+	for (const bool isCanceled : { false, true })
+	{
+		editor::ModelLoad load;
+		editor::RequestModelLoad(load, path, {});
+		load.m_IsCanceled.store(isCanceled, std::memory_order_release);
+		UpdateUntilTerminal(load, system);
+		CAPTURE(isCanceled);
+		CHECK(load.m_IsImported != isCanceled);
+		editor::ShutdownModelLoad(load, system);
+	}
+
+	std::error_code error;
+	std::filesystem::remove(path, error);
 }
 
 // The exit path of the model viewer passes no job system; the load must still wait for its jobs before it is freed.

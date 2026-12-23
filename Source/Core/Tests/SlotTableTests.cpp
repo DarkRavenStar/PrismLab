@@ -245,6 +245,24 @@ TEST_CASE("SlotTableGrowKeepsEveryHandleAndAddsFreeSlots")
 	core::DestroySlotTable(table);
 }
 
+// Slots that were never freed are handed out as 0, 1, 2 ... also over a growth that leaves free slots behind: a graph rebuilt
+// from its file then has the slots of the graph that was saved.
+TEST_CASE("SlotTableGrowHandsOutTheLeftoverSlotsBeforeTheNewOnes")
+{
+	core::SlotTable table = core::CreateSlotTable(4, core::HeapAllocator());
+	CHECK(core::AllocateSlot(table) == 0);
+	CHECK(core::AllocateSlot(table) == 1);
+	REQUIRE(core::GrowSlotTable(table, 6));
+
+	for (u32 slot = 2; slot < 6; ++slot)
+	{
+		CHECK(core::AllocateSlot(table) == slot);
+	}
+
+	CHECK(core::AllocateSlot(table) == core::SLOT_INDEX_NONE);
+	core::DestroySlotTable(table);
+}
+
 TEST_CASE("SlotTableRefusesWhatItCannotAddress")
 {
 	core::SlotTable table = core::CreateSlotTable(core::SLOT_MAXIMUM_CAPACITY + 1, core::HeapAllocator());
@@ -516,15 +534,14 @@ TEST_CASE("SlotTableGrowKeepsTheLiveBitset")
 	CheckBitsetMatchesRows(table);
 	CHECK(core::NextLiveSlot(table, 69) == 69);
 	CHECK(core::NextLiveSlot(table, 70) == core::SLOT_INDEX_NONE);
-	// the new slots come first, lowest first, then the old free list
-	CHECK(core::AllocateSlot(table) == 70);
+	// the old free list comes first, then the new slots, lowest first
+	CHECK(core::AllocateSlot(table) == 5);
 
-	for (u32 i = 71; i < 5000; ++i)
+	for (u32 i = 70; i < 5000; ++i)
 	{
 		REQUIRE(core::AllocateSlot(table) == i);
 	}
 
-	CHECK(core::AllocateSlot(table) == 5);
 	CHECK(core::AllocateSlot(table) == core::SLOT_INDEX_NONE);
 	CHECK(LiveByForEach(table).size() == 5000);
 	CheckBitsetMatchesRows(table);

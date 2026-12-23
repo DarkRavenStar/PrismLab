@@ -34,6 +34,7 @@
 #include <cstring>
 #include <deque>
 #include <mutex>
+#include <new>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -3178,6 +3179,39 @@ namespace jobs
 	void ResumeParkedWaiter(jobs::Counter&) {}
 #endif
 
+	// Runs one chunk of a ParallelFor. An exception must not leave a job (it would end the process, or unwind the caller while
+	// other chunks still use its stack), so running out of memory is noted for ReportOutOfMemory.
+	static void RunChunk(ChunkFunction function, void* context, u32 begin, u32 end, u32 chunk, std::atomic<bool>& isOutOfMemory)
+	{
+		PROFILE_ZONE("jobs::ParallelFor chunk");
+#if defined(__cpp_exceptions)
+		try
+		{
+			function(context, begin, end, chunk);
+		}
+		catch (const std::bad_alloc&)
+		{
+			isOutOfMemory.store(true, std::memory_order_relaxed);
+		}
+#else
+		MARK_UNUSED(isOutOfMemory);
+		function(context, begin, end, chunk);
+#endif
+	}
+
+	// After the wait for all chunks (which makes their writes visible): hands a chunk's std::bad_alloc to the caller.
+	static void ReportOutOfMemory(const std::atomic<bool>& isOutOfMemory)
+	{
+#if defined(__cpp_exceptions)
+		if (isOutOfMemory.load(std::memory_order_relaxed)) [[unlikely]]
+		{
+			throw std::bad_alloc();
+		}
+#else
+		MARK_UNUSED(isOutOfMemory);
+#endif
+	}
+
 	// Eager submission, SubmitBatch at a time: builds the jobs in a stack array instead of one Submit each.
 	static void SubmitBatchedChunks(
 		jobs::JobSystem& system,
@@ -3187,7 +3221,8 @@ namespace jobs
 		u32 count,
 		u32 minimumItemsPerJob,
 		u32 chunkCount,
-		jobs::Counter& counter
+		jobs::Counter& counter,
+		std::atomic<bool>& isOutOfMemory
 	)
 	{
 		jobs::Job batch[PARALLEL_FOR_BATCH_JOB_COUNT];
@@ -3202,10 +3237,9 @@ namespace jobs
 			(
 				name,
 				&counter,
-				[function, context, begin, end, chunk]()
+				[function, context, begin, end, chunk, &isOutOfMemory]()
 				{
-					PROFILE_ZONE("jobs::ParallelFor chunk");
-					function(context, begin, end, chunk);
+					RunChunk(function, context, begin, end, chunk, isOutOfMemory);
 				}
 			);
 
@@ -3261,6 +3295,7 @@ namespace jobs
 		}
 
 		jobs::JobSystem& system = *systemPointer;
+		std::atomic<bool> isOutOfMemory{ false };
 
 		if (system.m_ParallelForType == jobs::ParallelForType::LAZY_BINARY_SPLITTING)
 		{
@@ -3274,10 +3309,12 @@ namespace jobs
 				.m_Count = count,
 				.m_MinimumItemsPerJob = minimumItemsPerJob,
 				.m_Counter = &counter,
+				.m_IsOutOfMemory = &isOutOfMemory,
 			};
 
 			RunRange(&task, 0, chunkCount);
 			Wait(system, counter);
+			ReportOutOfMemory(isOutOfMemory);
 
 			return;
 		}
@@ -3286,7 +3323,8 @@ namespace jobs
 
 		if (SubmitsChunksInBatches(system))
 		{
-			SubmitBatchedChunks(system, name, function, context, count, minimumItemsPerJob, chunkCount, counter);
+			SubmitBatchedChunks(system, name, function, context, count, minimumItemsPerJob, chunkCount, counter, isOutOfMemory);
+			ReportOutOfMemory(isOutOfMemory);
 
 			return;
 		}
@@ -3302,22 +3340,22 @@ namespace jobs
 				system,
 				name,
 				&counter,
-				[function, context, begin, end, chunk]()
+				[function, context, begin, end, chunk, &isOutOfMemory]()
 				{
-					PROFILE_ZONE("jobs::ParallelFor chunk");
-					function(context, begin, end, chunk);
+					RunChunk(function, context, begin, end, chunk, isOutOfMemory);
 				}
 			);
 		}
 
 		// The submitting thread works through its own chunks (at the back of its own queue) while it waits.
 		Wait(system, counter);
+		ReportOutOfMemory(isOutOfMemory);
 	}
 
 	// ParallelForType::LAZY_BINARY_SPLITTING (lazy binary splitting). Splitting only when our own queue is empty means a half is
 	// offered exactly when the previous one was taken, i.e. when some thread is idle; with every thread busy, a range
 	// runs its chunks back to back without creating jobs. Chunk indices and bounds are the same as in EagerChunks.
-	void RunRange(const RangeJob* task, u32 first, u32 last)
+	static void RunRangeChunks(const RangeJob* task, u32 first, u32 last)
 	{
 		jobs::JobSystem& system = *task->m_System;
 		const u32 self = OwnQueueIndex(system);
@@ -3355,6 +3393,24 @@ namespace jobs
 			task->m_ChunkFunction(task->m_Context, range.m_Begin, range.m_End, first);
 			++first;
 		}
+	}
+
+	// Running out of memory is caught once per range and not once per chunk, which would cost some nanoseconds for each. The
+	// chunks left in the range do not run then; the caller of ParallelFor gets the exception anyway.
+	void RunRange(const RangeJob* task, u32 first, u32 last)
+	{
+#if defined(__cpp_exceptions)
+		try
+		{
+			RunRangeChunks(task, first, last);
+		}
+		catch (const std::bad_alloc&)
+		{
+			task->m_IsOutOfMemory->store(true, std::memory_order_relaxed);
+		}
+#else
+		RunRangeChunks(task, first, last);
+#endif
 	}
 
 	// Sums the per-thread blocks. Relaxed reads, so a call made while jobs run is a snapshot, not a consistent cut.

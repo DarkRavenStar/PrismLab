@@ -16,7 +16,12 @@
 
 namespace editor
 {
-	[[nodiscard]] inline bool ImportBundledGLTF(const char* path, render::ModelAsset& model, render::GLTFReport& report)
+	[[nodiscard]] inline bool ImportBundledGLTF(
+		const char* path,
+		render::ModelAsset& model,
+		render::GLTFReport& report,
+		const render::GLTFImportOptions& options = {}
+	)
 	{
 		std::error_code error;
 		const std::filesystem::path filePath(reinterpret_cast<const char8_t*>(path));
@@ -29,7 +34,9 @@ namespace editor
 
 			if (bytes != nullptr)
 			{
-				const bool isImported = render::ImportGLTFMemory(static_cast<const u8*>(bytes), size, "", model, report);
+				const bool isImported =
+					render::ImportGLTFMemory(static_cast<const u8*>(bytes), size, "", model, report, options);
+
 				SDL_free(bytes);
 
 				return isImported;
@@ -37,6 +44,6 @@ namespace editor
 		}
 
 		// a file, or nothing at all: the file import says what is wrong
-		return render::ImportGLTFFile(path, model, report);
+		return render::ImportGLTFFile(path, model, report, options);
 	}
 } // namespace editor

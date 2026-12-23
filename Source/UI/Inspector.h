@@ -109,6 +109,10 @@ namespace ui
 	// one it drew last once more.
 	bool HasUnappliedText();
 
+	// True when the mouse just ended the second click of a double click. A question that takes the place of the button that
+	// asks it, or of the question before it, does not count that click as its answer.
+	bool IsDoubleClickEnding();
+
 	// Draws the rows for `object` (ImGui, inside a window). Appends one FieldEdit per widget the user changed this frame to
 	// `edits`; `object` itself is not modified. Returns true when something was appended. `rootTypeId` fills FieldEdit::m_TypeId.
 	bool DrawInspector(std::span<const InspectorRow> rows, const void* object, u64 rootTypeId, FieldEdits& edits);

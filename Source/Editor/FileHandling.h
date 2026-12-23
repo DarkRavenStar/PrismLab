@@ -86,6 +86,7 @@ namespace editor
 	inline constexpr u32 AUTOSAVE_OFF = 0; // an interval: write none
 	inline constexpr u32 DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 2 * 60; // a common default
 	inline constexpr u32 MINIMUM_AUTOSAVE_INTERVAL_SECONDS = 10;
+	inline constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc"; // of a material document
 	// ends the file name, before the extension
 	inline constexpr const char* AUTOSAVE_NAME_SUFFIX = "_autosave";
 	// names FreeAutosaveFilePath tries before it gives up
@@ -97,8 +98,10 @@ namespace editor
 	struct RecoveryOffer
 	{
 		std::string m_AutosavePath;
-		// the file the autosave holds changes of; empty: a document that was never saved
+		// the file the autosave holds changes of; empty: a document that was never saved. Of an Outliner scene: its model,
+		// empty for the built-in one.
 		std::string m_DocumentPath;
+		bool m_IsOutlinerScene = false; // else a material document
 		platform::FileStamp m_DocumentStamp; // what that file held when the lost run last read or wrote it
 		i64 m_AutosaveTime = 0; // its last write, in the file system's clock
 	};
@@ -110,6 +113,7 @@ namespace editor
 		u32 m_DocumentSerial = 0; // the document the fields below are about
 		u32 m_WrittenRevision = 0; // its revision in the autosave file
 		bool m_HasWritten = false; // m_WrittenRevision is on disk
+		bool m_IsWrittenUnattended = false; // a test's switch: scripted runs write none otherwise
 		f32 m_WaitedSeconds = 0.0f; // time with changes that no file holds
 		// the autosave file of this document; empty: there is none to remove
 		std::string m_WrittenPath;
@@ -136,20 +140,28 @@ namespace editor
 	// What a successful autosave leaves behind.
 	void RecordAutosave(AutosaveState& state, const AutosaveDocument& document, std::string_view path);
 
-	// "<folder>/<document name or untitled>_<session>-<serial>_autosave.prismdoc", and with a `repeat` above 0
-	// "..._<session>-<serial>-<repeat>_autosave.prismdoc".
+	// "<folder>/<document name or untitled>_<session>-<serial>_autosave.<extension>", and with a `repeat` above 0
+	// "..._<session>-<serial>-<repeat>_autosave.<extension>".
 	std::string AutosaveFilePath
 	(
 		std::string_view folder,
 		std::string_view documentPath,
 		u64 sessionId,
 		u32 documentSerial,
-		u32 repeat = 0
+		u32 repeat = 0,
+		std::string_view extension = DOCUMENT_FILE_EXTENSION
 	);
 
 	// The first of those paths, `repeat` counting up, where there is no file: an autosave never takes the place of a file
 	// that is there already, such as one of an earlier run. Empty when all AUTOSAVE_NAME_ATTEMPTS are taken.
-	std::string FreeAutosaveFilePath(std::string_view folder, std::string_view documentPath, u64 sessionId, u32 documentSerial);
+	std::string FreeAutosaveFilePath
+	(
+		std::string_view folder,
+		std::string_view documentPath,
+		u64 sessionId,
+		u32 documentSerial,
+		std::string_view extension = DOCUMENT_FILE_EXTENSION
+	);
 
 	// After a save of the document `documentSerial` to `savedPath`: the autosave file to remove, which the state then
 	// forgets. Empty when that document has none, or when the save went to the autosave file itself.
@@ -167,11 +179,14 @@ namespace editor
 		bool m_IsWriterRunning = false; // another process that wrote it is still open
 		bool m_HasAutosaveFile = false;
 		bool m_HasDocumentFile = false; // false too for a document that was never saved
+		// The document's file holds what the lost run last read or wrote, so the autosave is what came after it, whatever the two
+		// times say: a file from another time zone or a clock set back gives the document a later one.
+		bool m_IsDocumentUnchanged = false;
 		i64 m_AutosaveTime = 0; // last write, in the file system's clock
 		i64 m_DocumentTime = 0; // the same of the document's file
 	};
 
-	// True for an autosave of a run that is gone, when it is newer than its document or has no document file.
+	// True for an autosave of a run that is gone, when its document is unchanged since, older, or has no file.
 	bool ShouldOfferRecovery(const RecoveryFacts& facts);
 
 	// Appends RECOVERY_RECORD_SUFFIX to the autosave path.

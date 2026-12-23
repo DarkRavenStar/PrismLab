@@ -4,6 +4,7 @@
 // its "Models" folder; without it that test only prints a note (the assets are never committed; Tools/Check.py reports it).
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -245,6 +246,38 @@ TEST_CASE("EmbeddedTriangleImportsGeometryMaterialAndHierarchy")
 
 	CHECK((material.m_Emissive[2] == 0.3f && material.m_AlphaMode == render::AlphaMode::OPAQUE_SURFACE));
 	CHECK(model.m_BoundingSphere.m_Radius > 1.0f);
+}
+
+// The flag may be set at any moment, here by the first allocation of the import: nothing half built is handed out as a model.
+TEST_CASE("AnImportCanceledWhileItRunsFails")
+{
+	static const core::AllocatorFunctions FUNCTIONS =
+	{
+		.m_Allocate = [](void* context, u64 size, u64 alignment) -> void*
+		{
+			static_cast<std::atomic<bool>*>(context)->store(true);
+
+			return core::Allocate(core::HeapAllocator(), size, alignment);
+		},
+		.m_Resize =
+			[](void*, void*, u64, u64, u64) { return false; },
+		.m_Free =
+			[](void*, void* memory, u64 size, u64 alignment)
+		{
+			core::Free(core::HeapAllocator(), memory, size, alignment);
+		},
+	};
+
+	std::atomic<bool> isCanceled{ false };
+	render::GLTFImportOptions options;
+	options.m_Allocator = { .m_Context = &isCanceled, .m_Functions = &FUNCTIONS };
+	options.m_Cancel = &isCanceled;
+	render::ModelAsset model;
+	render::GLTFReport report;
+	const std::string text = TRIANGLE_GLTF;
+	CHECK(!r::ImportGLTFMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options));
+	CHECK(report.m_Error == "the import was canceled");
+	CHECK(model.m_Primitives.empty());
 }
 
 TEST_CASE("GLTFImportAndImageDecodeUseThePassedAllocator")

@@ -6,8 +6,12 @@
 #include <atomic>
 #include <thread>
 
+#include "Platform/PlatformConfig.h"
+
 #if defined(_WIN32)
 #include <windows.h>
+#elif PLATFORM_IS_LINUX
+#include <signal.h>
 #endif
 
 #include "SDL3/SDL.h"
@@ -159,6 +163,27 @@ TEST_CASE("a quit that no closed window asked for saves at once")
 	CHECK(events.m_Record.m_SavesOffTheMainThread == 0);
 }
 
+#if PLATFORM_IS_LINUX
+TEST_CASE("a closed terminal is reported as a quit of the system and saves")
+{
+	// a run under nohup ignores the signal, and the watch leaves that as it is
+	struct sigaction before = {};
+	struct sigaction ordinary = {};
+	ordinary.sa_handler = SIG_DFL;
+	REQUIRE(sigaction(SIGHUP, &ordinary, &before) == 0);
+	// doctest handles SIGTERM while a test runs, and SDL takes only a signal nobody handles, as in the editor
+	REQUIRE(sigaction(SIGTERM, &ordinary, nullptr) == 0);
+
+	WatchedEvents events;
+	struct sigaction hangup = {};
+	REQUIRE(sigaction(SIGHUP, nullptr, &hangup) == 0);
+	REQUIRE(hangup.sa_handler != SIG_DFL); // else the next line ends this program, as it ends the editor
+	REQUIRE(raise(SIGHUP) == 0);
+	SDL_PumpEvents();
+	CHECK(events.m_Record.m_SaveCount == 1);
+}
+#endif
+
 #if defined(_WIN32)
 TEST_CASE("the end of the Windows session saves before the system is answered")
 {
@@ -190,5 +215,69 @@ TEST_CASE("the end of the Windows session saves before the system is answered")
 	MARK_UNUSED(SendMessageW(window, WM_NULL, 0, 0));
 	CHECK(events.m_Record.m_SaveCount == 1);
 	DestroyWindow(window);
+}
+
+TEST_CASE("closing a console the editor opened saves before Windows ends the process")
+{
+	WatchedEvents events;
+	bool isCloseTaken = true;
+	std::atomic<bool> isReturned = false;
+	u32 savesWhenReturned = 0;
+
+	// Ctrl+C in that console must not end the editor without a question
+	CHECK(editor_host::AnswerConsoleControl(CTRL_C_EVENT));
+	CHECK(editor_host::AnswerConsoleControl(CTRL_BREAK_EVENT));
+	CHECK(events.m_Record.m_SaveCount == 0);
+
+	// Windows reports a closed console on a thread of its own
+	std::thread reporter
+	(
+		[&]
+		{
+			isCloseTaken = editor_host::AnswerConsoleControl(CTRL_CLOSE_EVENT);
+			savesWhenReturned = events.m_Record.m_SaveCount.load();
+			isReturned = true;
+		}
+	);
+
+	while (!isReturned)
+	{
+		SDL_PumpEvents();
+		SDL_Delay(1);
+	}
+
+	reporter.join();
+	CHECK_FALSE(isCloseTaken);
+	CHECK(savesWhenReturned == 1);
+	CHECK(events.m_Record.m_SavesOffTheMainThread == 0);
+}
+
+TEST_CASE("closing the console waits for a main thread that is busy with a long load")
+{
+	// longer than other reports wait, shorter than the 5 seconds Windows gives a closed console
+	constexpr u32 BUSY_MILLISECONDS = 2600;
+	WatchedEvents events;
+	std::atomic<bool> isReturned = false;
+	u32 savesWhenReturned = 0;
+	std::thread reporter
+	(
+		[&]
+		{
+			MARK_UNUSED(editor_host::AnswerConsoleControl(CTRL_CLOSE_EVENT));
+			savesWhenReturned = events.m_Record.m_SaveCount.load();
+			isReturned = true;
+		}
+	);
+
+	SDL_Delay(BUSY_MILLISECONDS);
+
+	while (!isReturned)
+	{
+		SDL_PumpEvents();
+		SDL_Delay(1);
+	}
+
+	reporter.join();
+	CHECK(savesWhenReturned == 1);
 }
 #endif

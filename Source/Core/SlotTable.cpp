@@ -153,11 +153,23 @@ namespace core
 			std::memcpy(bits + newWordCount, table.m_LiveSummary, sizeof(u64) * GetSlotLiveWordCount(oldWordCount));
 		}
 
-		// New slots go first on the free list (lowest index first), then the old free list.
+		// The new slots go behind the old free list, lowest index first: slots that were never freed are handed out in order,
+		// also when the table grew while some were left.
 		for (u32 i = table.m_Capacity; i < newCapacity; ++i)
 		{
-			rows[i] = SlotRow{ .m_Generation = 1,
-				.m_NextFreeOrState = i + 1 < newCapacity ? i + 1 : table.m_FreeHead };
+			rows[i] = SlotRow{ .m_Generation = 1, .m_NextFreeOrState = i + 1 < newCapacity ? i + 1 : SLOT_INDEX_NONE };
+		}
+
+		u32 lastFree = SLOT_INDEX_NONE;
+
+		for (u32 slot = table.m_FreeHead; slot != SLOT_INDEX_NONE; slot = rows[slot].m_NextFreeOrState)
+		{
+			lastFree = slot;
+		}
+
+		if (lastFree != SLOT_INDEX_NONE)
+		{
+			rows[lastFree].m_NextFreeOrState = table.m_Capacity;
 		}
 
 		FreeArray(table.m_Allocator, table.m_Rows, table.m_Capacity ? table.m_Capacity : 1);
@@ -166,7 +178,7 @@ namespace core
 		table.m_Rows = rows;
 		table.m_LiveWords = bits;
 		table.m_LiveSummary = bits + newWordCount;
-		table.m_FreeHead = table.m_Capacity;
+		table.m_FreeHead = lastFree != SLOT_INDEX_NONE ? table.m_FreeHead : table.m_Capacity;
 		table.m_Capacity = newCapacity;
 
 		return true;

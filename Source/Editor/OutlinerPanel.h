@@ -222,6 +222,11 @@ namespace editor
 	// replaces the scene and clears the history, without asking
 	bool OutlinerLoad(OutlinerPanel& panel);
 
+	// Replaces the scene with the one in the autosave file at `path`, as unsaved edits, and clears the history. The scene
+	// file that Save writes stays the one it was. False, with the reason in m_Status, when the file does not open: the
+	// scene stays.
+	bool OutlinerRecover(OutlinerPanel& panel, const char* path);
+
 	// The Load button: loads at once when nothing is unsaved, else only sets m_IsLoadConfirmPending and returns false.
 	bool OutlinerRequestLoad(OutlinerPanel& panel);
 

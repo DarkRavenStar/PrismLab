@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "ModelAsset.h"
 
 #include "Jobs/JobSystem.h"
@@ -113,8 +115,15 @@ namespace render
 	// minimum, a ratio above 1 asks for no reduction (0), and an `indexCount` above the 32-bit range gets no level (0).
 	size_t LODTargetIndexCount(size_t indexCount, f32 indexRatio);
 
-	// OptimizePrimitive for every primitive of the model, in parallel when `jobSystem` is set.
-	OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& options, jobs::JobSystem* jobSystem);
+	// OptimizePrimitive for every primitive of the model, in parallel when `jobSystem` is set. Once `cancel` is set the
+	// primitives not begun yet stay as they are.
+	OptimizeReport OptimizeModel
+	(
+		ModelAsset& model,
+		const MeshOptimizeOptions& options,
+		jobs::JobSystem* jobSystem,
+		const std::atomic<bool>* cancel = nullptr
+	);
 
 	// Level to draw: 0 is the full mesh, k > 0 is m_Lods[k - 1]. `worldScale` converts the mesh's local error to world units (the
 	// largest axis scale of the instance), `distance` is the eye to the instance centre, `pixelsPerWorldUnit` the pixels one world

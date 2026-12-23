@@ -20,10 +20,12 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
 #include "Editor/PerformancePanel.h"
+#include "Editor/SceneRecovery.h"
 #include "Editor/Shortcuts.h"
 #include "Editor/StressPanel.h"
 #include "Editor/Tour.h"
 #include "Editor/ViewportSlot.h"
+#include "Platform/ConsoleWindow.h"
 #include "Platform/FileStamp.h"
 #include "UI/Canvas.h"
 #include "UI/Inspector.h"
@@ -306,6 +308,10 @@ namespace editor
 		bool m_IsPreferencesOpen = false;
 		bool m_ShowTooltips = true; // every tooltip of the editor (View > Tooltips); a user setting
 		AutosaveState m_Autosave; // writes nothing until EnableAutosave names a folder
+		// The same of the Outliner scene (SceneRecovery.h). The folder, the session, the records and the offers of both are
+		// in m_Autosave.
+		AutosaveState m_SceneAutosave;
+		SceneToRecover m_SceneToRecover;
 		ui::CanvasState m_Canvas;
 		ui::CanvasEvents m_Events;
 		ui::CanvasOptions m_CanvasOptions;
@@ -401,6 +407,9 @@ namespace editor
 		u64 m_LastCompileVersion = 0;
 		u32 m_LastErrorCount = 0;
 		bool m_IsQuitRequested = false;
+		// View > Toggle system console: the host reads the console at start and applies a request
+		platform::SystemConsole m_SystemConsole;
+		bool m_IsSystemConsoleToggleRequested = false;
 		FileRequest m_FileRequest = FileRequest::NONE;
 		f32 m_FramesPerSecond = 0.0f;
 		u64 m_FrameIndex = 0;

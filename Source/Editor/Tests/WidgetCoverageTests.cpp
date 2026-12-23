@@ -1076,6 +1076,32 @@ TEST_CASE("DeleteOverTheCanvasLeavesTheGraphAloneWhileTheOutlinerDeletes")
 	workspace->m_Probe = nullptr;
 }
 
+TEST_CASE("TheSystemConsoleMenuItemAsksForAToggleOnlyWhereThereIsAConsole")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "material" };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+
+	// greyed out: no console to open
+	REQUIRE(ClickWidget(session, "Workspace/BeginMenu/View", ImGuiMouseButton_Left));
+	REQUIRE(ClickWidget(session, "Workspace/MenuItem/Toggle system console", ImGuiMouseButton_Left));
+	CHECK(!workspace->m_IsSystemConsoleToggleRequested);
+	CloseMenus(session);
+
+	workspace->m_SystemConsole.m_IsAvailable = true;
+	REQUIRE(ClickWidget(session, "Workspace/BeginMenu/View", ImGuiMouseButton_Left));
+	REQUIRE(ClickWidget(session, "Workspace/MenuItem/Toggle system console", ImGuiMouseButton_Left));
+	CHECK(workspace->m_IsSystemConsoleToggleRequested);
+	workspace->m_Probe = nullptr;
+}
+
 TEST_CASE("EveryEditorFeaturesControlHasARegisteredTarget")
 {
 	const std::vector<ListedControl> controls = ReadInventory();

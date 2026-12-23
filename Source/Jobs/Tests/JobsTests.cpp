@@ -16,6 +16,7 @@
 #include <cstring>
 #include <iterator>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <string>
 #include <thread>
@@ -211,6 +212,61 @@ TEST_CASE("JobsParallelForCoversEveryIndexOnce")
 		CHECK(wrongCount == 0);
 		// 157 chunks: the first 32 chunk indices were all seen
 		CHECK(chunkMask.load() == 0xffffffffu);
+	}
+}
+
+// A chunk that runs out of memory must not end the process: whichever thread ran it, the caller of ParallelFor gets the
+// std::bad_alloc once no chunk runs any more, and the system goes on working.
+TEST_CASE("JobsParallelForHandsAnOutOfMemoryChunkToItsCaller")
+{
+	constexpr u32 ITEM_COUNT = 256;
+	constexpr u32 FAILING_CHUNK_STEP = 7;
+	constexpr jobs::ParallelForType PARALLEL_FOR_TYPES[] =
+	{
+		jobs::ParallelForType::ONE_JOB_PER_CHUNK,
+		jobs::ParallelForType::LAZY_BINARY_SPLITTING,
+		jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED,
+	};
+
+	for (const jobs::ParallelForType type : PARALLEL_FOR_TYPES)
+	{
+		for (const u32 workers : WORKER_COUNTS)
+		{
+			CAPTURE(jobs::ParallelForTypeName(type));
+			CAPTURE(workers);
+
+			jobs::JobSystemDesc desc;
+			desc.m_WorkerThreadCount = workers;
+			desc.m_ParallelForType = type;
+			jobs::JobSystem system;
+			jobs::CreateJobSystem(system, desc);
+
+			std::atomic<u32> runningCount{ 0 };
+			const auto runOutOfMemory = [&runningCount](u32, u32, u32 chunk)
+			{
+				runningCount.fetch_add(1);
+				std::this_thread::yield();
+				runningCount.fetch_sub(1);
+
+				if (chunk % FAILING_CHUNK_STEP == 0)
+				{
+					throw std::bad_alloc();
+				}
+			};
+
+			CHECK_THROWS_AS(jobs::ParallelFor(system, "OutOfMemory", ITEM_COUNT, 1, runOutOfMemory), std::bad_alloc);
+			CHECK(runningCount.load() == 0);
+
+			std::atomic<u32> visitedCount{ 0 };
+			const auto countItems = [&visitedCount](u32 begin, u32 end, u32)
+			{
+				visitedCount.fetch_add(end - begin);
+			};
+
+			jobs::ParallelFor(system, "AfterOutOfMemory", ITEM_COUNT, 1, countItems);
+			CHECK(visitedCount.load() == ITEM_COUNT);
+			jobs::DestroyJobSystem(system);
+		}
 	}
 }
 

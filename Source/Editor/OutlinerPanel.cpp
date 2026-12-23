@@ -711,16 +711,6 @@ namespace
 		ui::ItemTooltip("Delete the selected nodes and everything under them (Del); Undo brings them back.");
 	}
 
-	// True when the mouse just ended the second click of a double click. A question that takes the place of the button that
-	// asks it does not count that click as its answer.
-	bool IsDoubleClickEnding()
-	{
-		const bool isReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
-		const u32 clickCount = ImGui::GetIO().MouseClickedLastCount[ImGuiMouseButton_Left];
-
-		return isReleased && clickCount > 1;
-	}
-
 	void DrawSaveLoadButtons(editor::OutlinerPanel& panel)
 	{
 		SameLineIfButtonFits("Save");
@@ -752,7 +742,7 @@ namespace
 		else
 		{
 			const bool isPressed = ImGui::Button("Discard and load");
-			const bool isDoubleClickEnding = IsDoubleClickEnding();
+			const bool isDoubleClickEnding = ui::IsDoubleClickEnding();
 
 			if (isPressed && !isDoubleClickEnding)
 			{
@@ -1327,6 +1317,32 @@ namespace editor
 		{
 			panel.m_Status += " (saved with another model: " + savedModel + ")";
 		}
+
+		return true;
+	}
+
+	bool OutlinerRecover(OutlinerPanel& panel, const char* path)
+	{
+		std::string error;
+		const bool isLoaded =
+			panel.m_Registry != nullptr && scene::LoadSceneFile(panel.m_Scene, *panel.m_Registry, path, &error);
+
+		if (!isLoaded)
+		{
+			panel.m_Status = "recover: " + error;
+
+			return false;
+		}
+
+		scene::ClearHistory(panel.m_Scene, panel.m_History);
+		panel.m_Active = {};
+		panel.m_Renaming = {};
+		panel.m_Scene.m_ModelName = ModelNameOfKey(panel.m_ModelKey);
+		panel.m_History.m_Undo.m_Saved = undo::NO_STEP; // no file holds this state
+		RefreshUnsavedState(panel);
+		panel.m_IsLoadConfirmPending = false;
+		panel.m_IsSaveConfirmPending = false;
+		panel.m_Status = "recovered the unsaved edits of the last session";
 
 		return true;
 	}

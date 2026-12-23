@@ -870,6 +870,21 @@ namespace
 		ui::ItemTooltip("Show or hide the live frame numbers in the top-right corner (--perf-hud at start).");
 	}
 
+	// View menu: opens or closes the system console; greyed out where there is none to open. The host does it.
+	void DrawSystemConsoleMenuItem(editor::Workspace& workspace)
+	{
+		const platform::SystemConsole& console = workspace.m_SystemConsole;
+
+		if (ImGui::MenuItem("Toggle system console", nullptr, console.m_IsShown, console.m_IsAvailable))
+		{
+			workspace.m_IsSystemConsoleToggleRequested = true;
+		}
+
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Toggle system console");
+		ui::ItemTooltip("Open or close a console window that shows what the editor prints from then on.\n"
+						"Close it here: closing the window itself can end the editor.");
+	}
+
 	// Writes a new compile result (or a new error count) of the document's material to the Log once.
 	void LogMaterialCompile(editor::Workspace& workspace)
 	{
@@ -1343,6 +1358,7 @@ namespace
 
 			ui::ItemTooltip("Show or hide the zoom buttons and the status text on the canvas.");
 			DrawViewMenuPanelItems(workspace, menuItem);
+			DrawSystemConsoleMenuItem(workspace);
 
 			ImGui::Separator();
 			menuItem("Reset panel layout", Command::RESET_LAYOUT, "");
@@ -4863,6 +4879,21 @@ namespace
 		ImGui::EndPopup();
 	}
 
+	// What the changes of a recovery offer are of.
+	void DrawRecoveryOfferName(const editor::RecoveryOffer& offer)
+	{
+		const char* path = offer.m_DocumentPath.c_str();
+
+		if (offer.m_IsOutlinerScene)
+		{
+			ImGui::Text("the Outliner scene of %s", offer.m_DocumentPath.empty() ? "the built-in model" : path);
+
+			return;
+		}
+
+		ImGui::TextUnformatted(offer.m_DocumentPath.empty() ? "a document that was never saved" : path);
+	}
+
 	// The modal that offers the unsaved changes an earlier run left, one autosave file at a time. The questions about
 	// the open document come first.
 	void DrawRecoveryQuestion(editor::Workspace& workspace)
@@ -4896,21 +4927,28 @@ namespace
 		const editor::RecoveryOffer& offer = workspace.m_Autosave.m_RecoveryOffers.front();
 		ImGui::TextUnformatted("The editor did not close cleanly. There are unsaved changes of:");
 
-		ImGui::TextUnformatted(offer.m_DocumentPath.empty() ? "a document that was never saved"
-			: offer.m_DocumentPath.c_str());
+		DrawRecoveryOfferName(offer);
 
 		ImGui::Spacing();
-		const bool isRecoverPressed = ImGui::Button("Recover");
+		// The next offer opens in the place of this one: the second half of a double click does not answer it unread.
+		const bool isDoubleClickEnding = ui::IsDoubleClickEnding();
+		const bool isRecoverPressed = ImGui::Button("Recover") && !isDoubleClickEnding;
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Recover");
-		ui::ItemTooltip("Open the autosaved content as unsaved changes. The file changes only when you save.");
+		ui::ItemTooltip
+		(
+			offer.m_IsOutlinerScene
+				? "Show that model and open the scene in the Outliner as unsaved edits."
+									: "Open the autosaved content as unsaved changes. The file changes only when you save."
+		);
 
 		ImGui::SameLine();
-		const bool isDiscardPressed = ImGui::Button("Discard");
+		const bool isDiscardPressed = ImGui::Button("Discard") && !isDoubleClickEnding;
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Discard");
 		ui::ItemTooltip("Do not ask about these changes again. The autosave file stays.");
 
 		const bool isEscapeKeyPressed = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 		const bool isEscapePressed = wasOfferShown && isEscapeKeyPressed;
+		const bool isModelNeeded = isRecoverPressed && offer.m_IsOutlinerScene;
 
 		// Both answers change the list `offer` is in: nothing reads it from here on.
 		if (isRecoverPressed)
@@ -4932,6 +4970,11 @@ namespace
 		}
 
 		ImGui::EndPopup();
+
+		if (isModelNeeded)
+		{
+			ImGui::SetWindowFocus("Model Viewer"); // models load only while it is in view
+		}
 	}
 
 	// Presses Next up to m_TourStepCount times; logs the step that fails and keeps a failure unless the tour just ended early.
@@ -5895,6 +5938,7 @@ namespace editor
 		workspace.m_ModelViewerPanel.m_ModelFolderRect =
 			workspace.m_Probe != nullptr ? &workspace.m_Probe->m_ModelFolderRect : nullptr;
 		DrawModelViewerPanel(workspace.m_ModelViewerPanel);
+		UpdateSceneRecovery(workspace);
 		UpdateOutliner(workspace.m_OutlinerPanel);
 		DrawOutlinerPanel(workspace.m_OutlinerPanel);
 		DrawHistoryWindow(workspace);

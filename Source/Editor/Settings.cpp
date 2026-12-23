@@ -2,7 +2,10 @@
 
 #include "Settings.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <cstring>
+#include <string>
 #include <vector>
 
 #include "Editor/FileHandling.h"
@@ -11,6 +14,87 @@
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
+
+namespace
+{
+	bool HasRecentFile(const std::vector<std::string>& recentFiles, const std::string& path)
+	{
+		return std::ranges::any_of
+		(
+			recentFiles,
+			[&path](const std::string& entry) { return editor::IsSameFilePath(entry, path); }
+		);
+	}
+
+	// How many files at the front of `current` were opened since `known`. An open moves a file to the front and a removal
+	// takes one out, so what this run did not open is at the end, in the order of `known`.
+	std::size_t CountOpenedFiles(const std::vector<std::string>& current, const std::vector<std::string>& known)
+	{
+		std::size_t openedCount = current.size();
+
+		for (std::size_t knownCount = known.size(); knownCount > 0 && openedCount > 0; --knownCount)
+		{
+			const bool isUntouched = editor::IsSameFilePath(current[openedCount - 1], known[knownCount - 1]);
+			openedCount -= isUntouched ? 1 : 0;
+		}
+
+		return openedCount;
+	}
+
+	// The files this run opened, then those of the file without the ones this run removed.
+	std::vector<std::string> MergeRecentFiles(
+		const std::vector<std::string>& current,
+		const std::vector<std::string>& known,
+		const std::vector<std::string>& saved
+	)
+	{
+		const std::size_t openedCount = CountOpenedFiles(current, known);
+		std::vector<std::string> merged(current.begin(), current.begin() + static_cast<std::ptrdiff_t>(openedCount));
+
+		for (const std::string& entry : saved)
+		{
+			const bool isKnown = HasRecentFile(known, entry);
+			const bool isListed = HasRecentFile(current, entry);
+
+			if (isListed || !isKnown)
+			{
+				merged.push_back(entry);
+			}
+		}
+
+		editor::CleanRecentFiles(merged); // an opened file is in the saved list too
+
+		return merged;
+	}
+
+	// Puts what this run changed since `known` into `saved`, the settings another open copy may have written meanwhile.
+	void MergeSettings(
+		const reflect::TypeInfo& type,
+		const editor::UserSettings& current,
+		const editor::UserSettings& known,
+		editor::UserSettings& saved
+	)
+	{
+		for (const reflect::FieldInfo& field : reflect::Fields(type))
+		{
+			if (field.m_Container != reflect::ContainerType::NONE)
+			{
+				continue; // the recent files, below
+			}
+
+			const char* const currentField = reinterpret_cast<const char*>(&current) + field.m_Offset;
+			const char* const knownField = reinterpret_cast<const char*>(&known) + field.m_Offset;
+			char* const savedField = reinterpret_cast<char*>(&saved) + field.m_Offset;
+
+			if (std::memcmp(currentField, knownField, field.m_ElementSize) != 0)
+			{
+				std::memcpy(savedField, currentField, field.m_ElementSize);
+			}
+		}
+
+		saved.m_RecentFiles = MergeRecentFiles(current.m_RecentFiles, known.m_RecentFiles, saved.m_RecentFiles);
+	}
+} // namespace
 
 namespace editor
 {
@@ -117,6 +201,41 @@ namespace editor
 		settings = loaded;
 
 		return SettingsLoadStatus::LOADED;
+	}
+
+	bool SaveSettingsOfRun(
+		const reflect::Registry& registry,
+		const char* path,
+		const UserSettings& current,
+		UserSettings& known
+	)
+	{
+		const reflect::TypeInfo* const type = reflect::FindType(registry, "editor::UserSettings");
+		UserSettings saved;
+		const SettingsLoadStatus status = LoadSettingsFile(registry, path, saved);
+
+		if (type == nullptr || status == SettingsLoadStatus::UNREADABLE)
+		{
+			return false;
+		}
+
+		if (status == SettingsLoadStatus::ABSENT)
+		{
+			saved = current;
+		}
+		else
+		{
+			MergeSettings(*type, current, known, saved);
+		}
+
+		if (!SaveSettingsFile(registry, path, saved))
+		{
+			return false;
+		}
+
+		known = current;
+
+		return true;
 	}
 
 	UserSettings ReadUserSettings(const Workspace& workspace)

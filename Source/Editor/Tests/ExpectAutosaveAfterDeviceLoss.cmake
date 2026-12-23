@@ -1,0 +1,26 @@
+# Source/Editor/Tests/ExpectAutosaveAfterDeviceLoss.cmake
+# The scene is a real material document: the demo scenes have no file type, so nothing of theirs is ever saved.
+# A lost Vulkan device that cannot be made again ends the editor without a question, and the recovery itself may take the
+# process down; unsaved work must be in an autosave file by then. The run is headless, its autosave folder is FOLDER (PRISMLAB_TEST_AUTOSAVE_FOLDER), and the editor adds a
+# node before the loss so that there is unsaved work.
+# USAGE: cmake -DEDITOR=<prismlab_editor> -DFOLDER=<empty or new folder> -DRECOVERY=<1 or crash>
+#        -DEXPECTED_EXIT=<exit code> -P ExpectAutosaveAfterDeviceLoss.cmake
+file(REMOVE_RECURSE "${FOLDER}")
+file(MAKE_DIRECTORY "${FOLDER}")
+set(ENV{PRISMLAB_FAIL_DEVICE_RECOVERY} "${RECOVERY}")
+set(ENV{PRISMLAB_TEST_AUTOSAVE_FOLDER} "${FOLDER}/")
+execute_process(COMMAND "${EDITOR}" --smoke --renderer vulkan-native --scene material_empty --inject-device-loss 2
+                RESULT_VARIABLE exitCode OUTPUT_VARIABLE standardOutput ERROR_VARIABLE standardError)
+message("${standardOutput}${standardError}")
+if("${exitCode}" STREQUAL "77")
+    message("skipped: no native Vulkan here")
+    return()
+endif()
+if(NOT "${exitCode}" STREQUAL "${EXPECTED_EXIT}")
+    message(FATAL_ERROR "expected exit code ${EXPECTED_EXIT}, got ${exitCode}")
+endif()
+file(GLOB autosaves "${FOLDER}/*.prismdoc")
+if(NOT autosaves)
+    message(FATAL_ERROR "the run ended without an autosave of its unsaved work")
+endif()
+message("autosave written: ${autosaves}")

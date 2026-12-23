@@ -8,12 +8,14 @@
 #include <cstring>
 #include <filesystem>
 #include <iterator>
+#include <string_view>
 
 #include "SDL3/SDL.h"
 #include "imgui.h"
 
 #include "Core/Log.h"
 #include "Editor/BundledFile.h"
+#include "Editor/DocumentFile.h"
 #include "Render/IBL.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
@@ -160,6 +162,28 @@ namespace
 		panel.m_IsScanned = true;
 	}
 
+	// The entry of the panel's model list that names `path`, or -1.
+	i32 FindModelIndex(const editor::ModelViewerPanel& panel, const std::string& path)
+	{
+		// the folder may be relative to the working folder, and `path` may not
+		const std::string wanted = editor::MakeAbsolutePathText(path);
+		char candidate[editor::ASSET_PATH_CAPACITY];
+
+		for (std::size_t entry = 0; entry < panel.m_ModelFileNames.size(); ++entry)
+		{
+			const char* const name = panel.m_ModelFileNames[entry].c_str();
+			const bool isJoined = editor::JoinAssetPath(panel.m_ModelFolder, name, candidate, sizeof candidate);
+			const bool isSame = isJoined && wanted == editor::MakeAbsolutePathText(candidate);
+
+			if (isSame)
+			{
+				return static_cast<i32>(entry);
+			}
+		}
+
+		return -1;
+	}
+
 	// A click on entry `entry` of a file combo: it becomes the selection when its full path fits in `path`; else the
 	// selection stays and a warning says why.
 	void SelectFileEntry(const char* folder, const std::string& name, size_t entry, i32& index, char* path)
@@ -172,6 +196,21 @@ namespace
 			// the selection stays as it was; say why the click did nothing
 			CORE_LOG_WARNING("editor: %s/%s is too long for an asset path", folder, name.c_str());
 		}
+	}
+
+	// What the closed combo shows: the file of the list, one of another folder by its name, or `noneLabel`.
+	const char* ChosenFileLabel(const std::vector<std::string>& names, i32 index, const char* path, const char* noneLabel)
+	{
+		if (index >= 0)
+		{
+			return names[static_cast<size_t>(index)].c_str();
+		}
+
+		const std::string_view text = path;
+		const size_t separator = text.find_last_of("/\\");
+		const char* const name = separator == std::string_view::npos ? path : path + separator + 1;
+
+		return name[0] == '\0' ? noneLabel : name;
 	}
 
 	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none". The combo is
@@ -188,7 +227,7 @@ namespace
 		const char* widgetName
 	)
 	{
-		const char* preview = index < 0 ? noneLabel : names[static_cast<size_t>(index)].c_str();
+		const char* preview = ChosenFileLabel(names, index, path, noneLabel);
 		const bool isOpen = ImGui::BeginCombo(label, preview);
 		ui::RecordWidget(widgets, widgetName);
 
@@ -199,7 +238,7 @@ namespace
 			return;
 		}
 
-		if (ImGui::Selectable(noneLabel, index < 0))
+		if (ImGui::Selectable(noneLabel, path[0] == '\0'))
 		{
 			index = -1;
 			path[0] = '\0';
@@ -657,6 +696,35 @@ namespace editor
 		);
 
 		DrawLightControls(request, panel.m_Widgets);
+	}
+
+	std::string ListedModelPath(const ModelViewerPanel& panel, const std::string& path)
+	{
+		const i32 index = FindModelIndex(panel, path);
+
+		if (index < 0)
+		{
+			return path;
+		}
+
+		char listed[ASSET_PATH_CAPACITY] = {};
+		const char* const name = panel.m_ModelFileNames[static_cast<size_t>(index)].c_str();
+		const bool isJoined = JoinAssetPath(panel.m_ModelFolder, name, listed, sizeof listed);
+
+		return isJoined ? std::string(listed) : path;
+	}
+
+	void ChooseModel(ModelViewerPanel& panel, const std::string& path)
+	{
+		if (path.size() >= sizeof panel.m_Request.m_ModelPath)
+		{
+			CORE_LOG_WARNING("editor: %s is too long for an asset path", path.c_str());
+
+			return;
+		}
+
+		CopyText(panel.m_Request.m_ModelPath, sizeof panel.m_Request.m_ModelPath, path.c_str());
+		panel.m_ModelIndex = FindModelIndex(panel, path);
 	}
 
 	void DrawModelViewerPanel(ModelViewerPanel& panel)

@@ -85,8 +85,8 @@ namespace core
 
 	void DestroySlotTable(SlotTable& table);
 
-	// Grows to `newCapacity` slots, keeping every row (and so every handle). The new slots go first on the free list, lowest
-	// index first. False when out of memory (table unchanged).
+	// Grows to `newCapacity` slots, keeping every row (and so every handle). The new slots go behind the free ones, lowest
+	// index first, so slots that were never freed are always handed out in order. False when out of memory (table unchanged).
 	[[nodiscard]] bool GrowSlotTable(SlotTable& table, u32 newCapacity);
 
 	// FREE -> IN USE. SLOT_INDEX_NONE when no slot is free.

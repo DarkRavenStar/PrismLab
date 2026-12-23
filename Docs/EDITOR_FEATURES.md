@@ -274,6 +274,7 @@ Not counted: the status bar, the self-test caption bar and `render::DrawStatsWin
 - [ ] `MenuItem` `Minimap`: none
 - [ ] `MenuItem` `Grid`: none
 - [ ] `MenuItem` `Zoom controls and status`: none
+- [ ] `MenuItem` `Toggle system console`: none
 - [ ] `BeginMenu` `Node`: none
 - [ ] `BeginMenu` `Help`: none
 - [ ] `MenuItem` `Command palette...`: none

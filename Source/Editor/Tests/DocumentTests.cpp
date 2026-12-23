@@ -2378,6 +2378,117 @@ TEST_CASE("SettingsFileThatCannotBeReadIsToldApartFromAMissingOne")
 	CHECK(refused.m_ShowGrid); // left as it was
 }
 
+// One open copy of the editor in the tests below: what its workspace holds, and what it knows of the file.
+struct SettingsRun
+{
+	editor::UserSettings m_Current;
+	editor::UserSettings m_Known;
+};
+
+static SettingsRun StartSettingsRun(const char* path)
+{
+	SettingsRun run;
+	REQUIRE(editor::LoadSettingsFile(TestRegistry(), path, run.m_Current) == editor::SettingsLoadStatus::LOADED);
+	run.m_Known = run.m_Current;
+
+	return run;
+}
+
+static editor::UserSettings LoadedSettings(const char* path)
+{
+	return StartSettingsRun(path).m_Current;
+}
+
+static void WriteStartSettings(const char* path)
+{
+	editor::UserSettings settings;
+	settings.m_RecentFiles = { "old.mtlx", "older.mtlx" };
+	REQUIRE(editor::SaveSettingsFile(TestRegistry(), path, settings));
+}
+
+TEST_CASE("TwoCopiesOfTheEditorKeepEachOthersSettings")
+{
+	const ScopedFileRemoval fileRemoval(UniqueTestFolder("document_tests_two_copies") + ".json");
+	const char* const path = fileRemoval.m_Path.c_str();
+	WriteStartSettings(path);
+	SettingsRun first = StartSettingsRun(path);
+	SettingsRun second = StartSettingsRun(path);
+	first.m_Current.m_ShowGrid = false;
+	first.m_Current.m_UIScale = 1.5f;
+	editor::AddRecentFile(first.m_Current.m_RecentFiles, "first.mtlx");
+	second.m_Current.m_AutosaveIntervalSeconds = 30;
+	editor::AddRecentFile(second.m_Current.m_RecentFiles, "second.mtlx");
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, first.m_Current, first.m_Known));
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, second.m_Current, second.m_Known));
+
+	const editor::UserSettings saved = LoadedSettings(path);
+	CHECK(!saved.m_ShowGrid);
+	CHECK(saved.m_UIScale == 1.5f);
+	CHECK(saved.m_AutosaveIntervalSeconds == 30);
+	CHECK(saved.m_ShowMinimap);
+	CHECK(saved.m_RecentFiles == std::vector<std::string>{ "second.mtlx", "first.mtlx", "old.mtlx", "older.mtlx" });
+}
+
+TEST_CASE("ACopyThatChangesNothingLeavesTheSettingsOfTheOther")
+{
+	const ScopedFileRemoval fileRemoval(UniqueTestFolder("document_tests_idle_copy") + ".json");
+	const char* const path = fileRemoval.m_Path.c_str();
+	WriteStartSettings(path);
+	SettingsRun busy = StartSettingsRun(path);
+	SettingsRun idle = StartSettingsRun(path);
+	busy.m_Current.m_ShowTooltips = false;
+	editor::RemoveRecentFile(busy.m_Current.m_RecentFiles, "old.mtlx"); // it does not exist any more
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, busy.m_Current, busy.m_Known));
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, idle.m_Current, idle.m_Known));
+
+	const editor::UserSettings saved = LoadedSettings(path);
+	CHECK(!saved.m_ShowTooltips);
+	CHECK(saved.m_RecentFiles == std::vector<std::string>{ "older.mtlx" });
+}
+
+TEST_CASE("ACopyThatSavesTwiceKeepsWhatTheOtherSavedInBetween")
+{
+	const ScopedFileRemoval fileRemoval(UniqueTestFolder("document_tests_saved_twice") + ".json");
+	const char* const path = fileRemoval.m_Path.c_str();
+	WriteStartSettings(path);
+	SettingsRun first = StartSettingsRun(path);
+	SettingsRun second = StartSettingsRun(path);
+	first.m_Current.m_ShowGrid = false;
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, first.m_Current, first.m_Known));
+	second.m_Current.m_ShowGrid = false;
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, second.m_Current, second.m_Known));
+	second.m_Current.m_ShowGrid = true;
+	editor::AddRecentFile(second.m_Current.m_RecentFiles, "older.mtlx"); // an entry of the start, opened again
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, second.m_Current, second.m_Known));
+	first.m_Current.m_ShowMinimap = false;
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, first.m_Current, first.m_Known));
+
+	const editor::UserSettings saved = LoadedSettings(path);
+	CHECK(saved.m_ShowGrid);
+	CHECK(!saved.m_ShowMinimap);
+	CHECK(saved.m_RecentFiles == std::vector<std::string>{ "older.mtlx", "old.mtlx" });
+}
+
+TEST_CASE("SavedSettingsMeetAFileThatIsGoneOrBroken")
+{
+	const ScopedFileRemoval fileRemoval(UniqueTestFolder("document_tests_lost_settings") + ".json");
+	const char* const path = fileRemoval.m_Path.c_str();
+	WriteStartSettings(path);
+	SettingsRun run = StartSettingsRun(path);
+	run.m_Current.m_ShowGrid = false;
+	std::filesystem::remove(path);
+	REQUIRE(editor::SaveSettingsOfRun(TestRegistry(), path, run.m_Current, run.m_Known));
+	CHECK(LoadedSettings(path).m_RecentFiles == run.m_Current.m_RecentFiles); // the whole of it
+
+	std::FILE* broken = std::fopen(path, "wb");
+	REQUIRE(broken != nullptr);
+	std::fputs("{", broken);
+	std::fclose(broken);
+	run.m_Current.m_ShowMinimap = false;
+	CHECK(!editor::SaveSettingsOfRun(TestRegistry(), path, run.m_Current, run.m_Known));
+	CHECK(std::filesystem::file_size(path) == 1); // left as the user wrote it, like at the start
+}
+
 TEST_CASE("DocumentFileAboveTheSizeLimitIsRefusedAsUnreadable")
 {
 	const reflect::Registry& registry = TestRegistry();

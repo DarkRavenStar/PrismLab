@@ -99,6 +99,29 @@ namespace
 		context.m_Report->m_Warnings.push_back(text);
 	}
 
+	bool IsImportCanceled(const ImportContext& context)
+	{
+		if (context.m_Options == nullptr)
+		{
+			return false;
+		}
+
+		return render::IsImportCancelRequested(context.m_Options->m_Cancel);
+	}
+
+	// Asked after each stage: a canceled stage has left out a part of its work, so nothing may be built on it.
+	bool StopsAsCanceled(ImportContext& context)
+	{
+		const bool isCanceled = IsImportCanceled(context);
+
+		if (isCanceled)
+		{
+			context.m_Report->m_Error = "the import was canceled";
+		}
+
+		return isCanceled;
+	}
+
 	u32 IndexOfImage(const ImportContext& context, const cgltf_image* image)
 	{
 		return image == nullptr ? render::NO_MODEL_INDEX : static_cast<u32>(image - context.m_GLTF->images);
@@ -1860,7 +1883,7 @@ namespace
 		const cgltf_data& gltf = *context.m_GLTF;
 		const auto convertRange = [&](u32 begin, u32 end, u32)
 		{
-			for (u32 i = begin; i < end; ++i)
+			for (u32 i = begin; i < end && !IsImportCanceled(context); ++i)
 			{
 				const bool isPrimitiveConverted =
 					ImportPrimitive(gltf, *context.m_PendingPrimitives[i], converted[i], warnings[i], context.m_Allocator);
@@ -1870,6 +1893,11 @@ namespace
 		};
 
 		jobs::ParallelFor(context.m_Jobs, "gltf primitive convert", count, 1, convertRange);
+
+		if (StopsAsCanceled(context))
+		{
+			return false;
+		}
 
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -2058,13 +2086,18 @@ namespace
 		std::atomic<u64> neededBytes = 0;
 		const auto decodeRange = [&](u32 begin, u32 end, u32)
 		{
-			for (u32 i = begin; i < end; ++i)
+			for (u32 i = begin; i < end && !IsImportCanceled(context); ++i)
 			{
 				imageWarnings[i] = ImportImage(context, i, neededBytes);
 			}
 		};
 
 		jobs::ParallelFor(context.m_Jobs, "gltf image decode", static_cast<u32>(data.images_count), 1, decodeRange);
+
+		if (StopsAsCanceled(context))
+		{
+			return false;
+		}
 
 		if (!FillDerivedImages(context, static_cast<u32>(data.images_count), neededBytes.load()))
 		{
@@ -2174,12 +2207,18 @@ namespace
 		if (context.m_Options != nullptr && context.m_Options->m_AreTangentsGenerated)
 		{
 			// Normal-mapped primitives without tangents in the file get MikkTSpace tangents, as the glTF specification asks.
-			context.m_Report->m_Tangents = GenerateModelTangents(model, context.m_Jobs);
+			context.m_Report->m_Tangents = GenerateModelTangents(model, context.m_Jobs, context.m_Options->m_Cancel);
 		}
 
 		if (context.m_Options != nullptr && context.m_Options->m_IsMeshOptimized)
 		{
-			context.m_Report->m_MeshOptimization = OptimizeModel(model, context.m_Options->m_MeshOptions, context.m_Jobs);
+			context.m_Report->m_MeshOptimization =
+				OptimizeModel(model, context.m_Options->m_MeshOptions, context.m_Jobs, context.m_Options->m_Cancel);
+		}
+
+		if (StopsAsCanceled(context))
+		{
+			return false;
 		}
 
 		ComputeModelBounds(model);

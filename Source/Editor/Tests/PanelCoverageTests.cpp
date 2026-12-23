@@ -1363,6 +1363,44 @@ TEST_CASE("TheCommandPaletteRunsTheWholeNameBeforeALongerMatch")
 	CHECK_FALSE(workspace->m_PerformancePanel.m_IsHUDVisible);
 }
 
+// One question follows the other in the same place: the second click of a double click must not answer the next one.
+TEST_CASE("ADoubleClickOnDiscardAnswersOneRecoveryQuestion")
+{
+	constexpr f32 QUICK_SECONDS_PER_FRAME = 1.0f / 60.0f;
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::RecoveryOffer offer;
+	offer.m_AutosavePath = "first.autosave";
+	offer.m_DocumentPath = "first.prismlab";
+	workspace->m_Autosave.m_RecoveryOffers.push_back(offer);
+	offer.m_AutosavePath = "second.autosave";
+	offer.m_DocumentPath = "other.prismlab";
+	workspace->m_Autosave.m_RecoveryOffers.push_back(offer);
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	workspace->m_Probe = probe.get();
+
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	ImGui::GetIO().DeltaTime = QUICK_SECONDS_PER_FRAME;
+	const ui::WidgetRow* discard = ui::FindWidgetRow(workspace->m_Widgets, "Workspace/Button/Discard");
+	REQUIRE(discard != nullptr);
+	const ui::Vec2 center = ui::RectCenter(discard->m_Rect);
+	auto frame = [&]
+	{
+		DrawEditorFrame(*workspace);
+	};
+
+	ClickAt(frame, ImVec2(center.x, center.y));
+	REQUIRE(workspace->m_Autosave.m_RecoveryOffers.size() == 1);
+	ClickAt(frame, ImVec2(center.x, center.y));
+	CHECK(workspace->m_Autosave.m_RecoveryOffers.size() == 1);
+	workspace->m_Probe = nullptr;
+}
+
 // ---- the Performance panel and HUD ---------------------------------------------------------------------------------------
 
 namespace

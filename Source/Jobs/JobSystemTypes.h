@@ -122,6 +122,7 @@ namespace jobs
 		u32 m_Count = 0;
 		u32 m_MinimumItemsPerJob = 1;
 		Counter* m_Counter = nullptr;
+		std::atomic<bool>* m_IsOutOfMemory = nullptr; // set by a chunk that ended with std::bad_alloc
 	};
 
 	// One block per thread, each thread writing only its own, so the relaxed increments never bounce a cache line.

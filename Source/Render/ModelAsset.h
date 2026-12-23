@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <span>
 #include <string>
 #include <vector>
@@ -22,6 +23,17 @@
 
 namespace render
 {
+	// True once the flag a long import was given is set; without a flag never.
+	inline bool IsImportCancelRequested(const std::atomic<bool>* cancel)
+	{
+		if (cancel == nullptr)
+		{
+			return false;
+		}
+
+		return cancel->load(std::memory_order_relaxed);
+	}
+
 	// A decoded 8-bit RGBA image. Colour data (base colour, emissive) is sRGB-encoded, the rest is linear.
 	struct ModelImage
 	{

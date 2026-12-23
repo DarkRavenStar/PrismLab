@@ -176,26 +176,6 @@ namespace
 		return true;
 	}
 
-	// The entry of the panel's model list that names `path`, or -1.
-	i32 FindModelIndex(const editor::ModelViewerPanel& panel, const std::string& path)
-	{
-		char candidate[editor::ASSET_PATH_CAPACITY];
-
-		for (std::size_t entry = 0; entry < panel.m_ModelFileNames.size(); ++entry)
-		{
-			const char* const name = panel.m_ModelFileNames[entry].c_str();
-			const bool isJoined = editor::JoinAssetPath(panel.m_ModelFolder, name, candidate, sizeof candidate);
-			const bool isSame = isJoined && path == candidate;
-
-			if (isSame)
-			{
-				return static_cast<i32>(entry);
-			}
-		}
-
-		return -1;
-	}
-
 	// A scene loaded from a file after a model was chosen stays: the choice goes back to the model on screen, so choosing
 	// the other one again is a new choice.
 	void DropOutdatedModelChoice(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, editor::OutlinerPanel& outliner)
@@ -219,11 +199,9 @@ namespace
 			return;
 		}
 
-		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s", outliner.m_ModelKey.c_str());
-
+		editor::ChooseModel(panel, outliner.m_ModelKey);
 		gpu.m_ChosenModelPath = outliner.m_ModelKey;
 		gpu.m_LoadedModelPath = outliner.m_ModelKey; // it is on screen: nothing to load
-		panel.m_ModelIndex = FindModelIndex(panel, outliner.m_ModelKey);
 		panel.m_Status = MODEL_DROPPED_STATUS;
 	}
 

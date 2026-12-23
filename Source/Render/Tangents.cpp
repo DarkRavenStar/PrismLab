@@ -283,7 +283,7 @@ namespace render
 		return true;
 	}
 
-	TangentReport GenerateModelTangents(ModelAsset& model, jobs::JobSystem* jobSystem)
+	TangentReport GenerateModelTangents(ModelAsset& model, jobs::JobSystem* jobSystem, const std::atomic<bool>* cancel)
 	{
 		const u32 count = static_cast<u32>(model.m_Primitives.size());
 		std::vector<u8> wasGenerated(count, 0);
@@ -317,7 +317,7 @@ namespace render
 
 		const auto generateRange = [&](u32 begin, u32 end, u32)
 		{
-			for (u32 k = begin; k < end; ++k)
+			for (u32 k = begin; k < end && !IsImportCancelRequested(cancel); ++k)
 			{
 				const u32 i = candidates[k];
 				// each task touches only its own primitive and report slots

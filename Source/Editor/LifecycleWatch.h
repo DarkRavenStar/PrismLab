@@ -43,4 +43,15 @@ namespace editor_host
 
 	// On the main thread. A save that is still queued runs before this returns.
 	void StopLifecycleWatch(LifecycleWatch& watch);
+
+#if defined(_WIN32)
+	// The answer to a control event of a console this program opened (platform::ShowSystemConsole): Ctrl+C and Ctrl+Break are
+	// taken and do nothing; for every other event, a closed window among them, the lifecycle watch saves and Windows ends the
+	// process. Returns whether the event was taken.
+	[[nodiscard]] bool AnswerConsoleControl(u32 controlType);
+#endif
+
+	// Answers the control events of an opened console that way. Call after each one that is opened: Windows forgets the answer
+	// with the console. Does nothing on other systems.
+	void GuardSystemConsole();
 } // namespace editor_host

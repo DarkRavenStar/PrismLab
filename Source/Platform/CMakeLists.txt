@@ -12,6 +12,7 @@ engine_target_warnings(engine_trace)
 
 add_library(engine_platform STATIC
     Assets.cpp
+    ConsoleWindow.cpp
     ContentURI.cpp
     CrashHandler.cpp
     FileRead.cpp
@@ -68,8 +69,17 @@ if(ENGINE_BUILD_TESTS)
     engine_embed_manifest(engine_platform_crash_child)
 
     engine_add_tests(engine_platform_tests LIBS engine::platform engine::platform_study engine::jobs
-                     SOURCES Tests/PlatformTests.cpp Tests/FileWatcherTests.cpp Tests/FileWriteTests.cpp Tests/FileReadTests.cpp Tests/CrashHandlerTests.cpp Tests/FrameLimiterTests.cpp Tests/IdleRedrawTests.cpp)
+                     SOURCES Tests/PlatformTests.cpp Tests/FileWatcherTests.cpp Tests/FileWriteTests.cpp Tests/FileReadTests.cpp Tests/ConsoleWindowTests.cpp Tests/CrashHandlerTests.cpp Tests/FrameLimiterTests.cpp Tests/IdleRedrawTests.cpp)
     set_tests_properties(engine_platform_tests PROPERTIES SKIP_RETURN_CODE 77)
     add_dependencies(engine_platform_tests engine_platform_crash_child)
     target_compile_definitions(engine_platform_tests PRIVATE ENGINE_CRASH_CHILD_PATH="$<TARGET_FILE:engine_platform_crash_child>")
+    if(WIN32)
+        # The program ConsoleWindowTests.cpp starts with a console of its own.
+        add_executable(engine_platform_console_child Tests/ConsoleChild.cpp)
+        target_link_libraries(engine_platform_console_child PRIVATE engine::platform)
+        engine_target_warnings(engine_platform_console_child)
+        engine_embed_manifest(engine_platform_console_child)
+        add_dependencies(engine_platform_tests engine_platform_console_child)
+        target_compile_definitions(engine_platform_tests PRIVATE ENGINE_CONSOLE_CHILD_PATH="$<TARGET_FILE:engine_platform_console_child>")
+    endif()
 endif()

@@ -6,8 +6,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -87,8 +87,13 @@ namespace
 {
 	constexpr int SMOKE_FRAME_COUNT = 3;
 	constexpr const char* CPU_CANVAS_ENVIRONMENT = "PRISMLAB_CPU_CANVAS";
-	// A test sets it: every attempt to make a lost device again fails, as when the driver does not come back.
+	// A test sets it: every attempt to make a lost device again fails, as when the driver does not come back. With the value
+	// `crash` the process ends inside the recovery instead, as when the driver takes it down.
 	constexpr const char* FAIL_DEVICE_RECOVERY_ENVIRONMENT = "PRISMLAB_FAIL_DEVICE_RECOVERY";
+	constexpr const char* CRASH_IN_RECOVERY_VALUE = "crash";
+	constexpr int CRASH_IN_RECOVERY_EXIT_CODE = 3;
+	// A test's switch too: the folder a scripted run with --inject-device-loss writes its autosave into.
+	constexpr const char* TEST_AUTOSAVE_FOLDER_ENVIRONMENT = "PRISMLAB_TEST_AUTOSAVE_FOLDER";
 	// Recorded frames a tour step stands before the next (frames while its pointer command plays are not counted).
 	constexpr int TOUR_STEP_FRAME_INTERVAL = 120;
 	constexpr float FPS_SMOOTHING_WEIGHT = 0.1f; // Weight of the latest frame in the FPS estimate.
@@ -527,6 +532,8 @@ namespace
 		const core::AllocationTracker* m_AllocationTracker = nullptr;
 		// settings.json; null or empty when nothing is to be saved (LoadHostSettings)
 		const std::string* m_SettingsPath = nullptr;
+		// the settings as this run loaded or last saved them (SaveSettingsOfRun)
+		editor::UserSettings m_KnownSettings = {};
 	};
 
 	// The state of the frame loop. It owns the self test, so the position of its local in the run fixes when the self
@@ -1249,7 +1256,7 @@ namespace
 		const editor::UserSettings userSettings = editor::ReadUserSettings(host.m_Application->m_Workspace);
 		const char* const path = host.m_SettingsPath->c_str();
 
-		if (!editor::SaveSettingsFile(host.m_Registry, path, userSettings))
+		if (!editor::SaveSettingsOfRun(host.m_Registry, path, userSettings, host.m_KnownSettings))
 		{
 			CORE_LOG_ERROR("settings not saved: %s", path);
 		}
@@ -1307,6 +1314,8 @@ namespace
 			CORE_LOG_WARNING("settings not read, left as they are: %s", settingsPath.c_str());
 			settingsPath.clear();
 		}
+
+		host.m_KnownSettings = editor::ReadUserSettings(workspace);
 	}
 
 	// Where the model viewer keeps its compressed textures.
@@ -1658,6 +1667,21 @@ namespace
 		loop.m_SeenPreviewRenderCount = 0;
 	}
 
+	// A test's stand-in for a driver that takes the process down while the device is made again: no destructor and no handler
+	// runs.
+	void CrashIfTheTestOrdersIt(const char* recoveryFailure)
+	{
+		if (recoveryFailure == nullptr)
+		{
+			return;
+		}
+
+		if (std::strcmp(recoveryFailure, CRASH_IN_RECOVERY_VALUE) == 0)
+		{
+			std::_Exit(CRASH_IN_RECOVERY_EXIT_CODE);
+		}
+	}
+
 	// The Vulkan device was lost (a driver reset, a GPU hang, a removed GPU): destroys everything that lived on it and makes
 	// the device, the swapchain and the UI backends again. The document and every panel's request stay; the panels' pictures
 	// and the canvas text are made again from them. False when it could not be done (or the GPU keeps going away): the run ends
@@ -1701,7 +1725,9 @@ namespace
 		DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
 		ForgetPanelPictures(application, loop);
 		application.m_ModelViewerGpu.m_TextureCacheDirectory = textureCacheFolder;
-		const bool isRecreationRefused = SDL_getenv(FAIL_DEVICE_RECOVERY_ENVIRONMENT) != nullptr;
+		const char* const recoveryFailure = SDL_getenv(FAIL_DEVICE_RECOVERY_ENVIRONMENT);
+		CrashIfTheTestOrdersIt(recoveryFailure);
+		const bool isRecreationRefused = recoveryFailure != nullptr;
 		bool isStarted = false;
 
 		for (int attempt = 0; attempt < DEVICE_RECREATE_ATTEMPTS && !isStarted; ++attempt)
@@ -1732,6 +1758,23 @@ namespace
 		return true;
 	}
 
+	// Only a headless run with an injected device loss: a scripted run writes no autosave otherwise, so no test could tell
+	// whether one is written.
+	void EnableTestAutosave(HostRun& host)
+	{
+		const char* const folder = SDL_getenv(TEST_AUTOSAVE_FOLDER_ENVIRONMENT);
+		const bool isDeviceLossTest = host.m_IsHeadless && host.m_Options.m_InjectDeviceLossFrame > 0;
+
+		if (folder == nullptr || !isDeviceLossTest)
+		{
+			return;
+		}
+
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		editor::EnableAutosave(workspace, folder, 0);
+		workspace.m_Autosave.m_IsWrittenUnattended = true;
+	}
+
 	// --inject-device-loss N: after frame N the device is declared lost, on both the UI host and the render device, as a driver
 	// reset would leave them. Once per run.
 	void InjectDeviceLossIfOrdered(HostRun& host, FrameLoop& loop)
@@ -1744,6 +1787,14 @@ namespace
 		}
 
 		loop.m_HasInjectedDeviceLoss = true;
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+
+		if (workspace.m_Autosave.m_IsWrittenUnattended)
+		{
+			// the test's unsaved work
+			MARK_UNUSED(workspace.m_Document->AddNode(0, workspace.m_GraphCenterWorld));
+		}
+
 		CORE_LOG_WARNING("vulkan ui: --inject-device-loss: the device is declared lost after frame %d", loop.m_FrameCount + 1);
 		host.m_Application->m_VulkanUi.m_IsDeviceLost = true;
 		render::InjectVulkanDeviceLoss(host.m_Application->m_EditorGpu.m_Device);
@@ -3213,6 +3264,8 @@ namespace
 
 			if (isRecoveryDue)
 			{
+				// recovery calls into a driver that just failed and may crash or hang: the unsaved changes are written first
+				AutosaveNow(host);
 				isRecovered = RecoverNativeVulkan(host, loop);
 			}
 
@@ -3308,6 +3361,27 @@ namespace
 		return commandCount;
 	}
 
+	// View > Toggle system console.
+	void ApplySystemConsoleRequest(editor::Workspace& workspace)
+	{
+		if (!workspace.m_IsSystemConsoleToggleRequested)
+		{
+			return;
+		}
+
+		workspace.m_IsSystemConsoleToggleRequested = false;
+		platform::SystemConsole& console = workspace.m_SystemConsole;
+
+		if (console.m_IsShown)
+		{
+			MARK_UNUSED(platform::HideSystemConsole(console));
+		}
+		else if (platform::ShowSystemConsole(console))
+		{
+			editor_host::GuardSystemConsole();
+		}
+	}
+
 	// One frame: input-driven setup, the workspace, the panels' pictures, the self test, rendering, captures, present.
 	void RunFrame(HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
@@ -3318,6 +3392,7 @@ namespace
 		StartImGuiFrame(host, loop);
 		PrepareFrameWindows(host, loop);
 		editor::DrawWorkspace(workspace, loop.m_SmoothedFramesPerSecond);
+		ApplySystemConsoleRequest(workspace);
 		PlotFrameStats(loop, workspace);
 		StartFileDialog(host, fileDialog);
 		HandleFileDialogAnswer(workspace, fileDialog);
@@ -3704,8 +3779,10 @@ namespace
 #endif
 		options.m_Workspace.m_ExampleFolder = exampleFolder.c_str();
 		editor::InitializeWorkspace(workspace, options.m_Workspace, *host.m_Engine);
+		workspace.m_SystemConsole = platform::ReadSystemConsole();
 		std::string settingsPath;
 		LoadHostSettings(host, settingsPath);
+		EnableTestAutosave(host);
 		host.m_SettingsPath = &settingsPath;
 		FrameLoop loop;
 
@@ -4002,6 +4079,7 @@ namespace
 
 int RunEditor(int argc, char** argv)
 {
+	platform::ReleaseOwnConsole();
 #if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
 	SDL_SetMainReady();
 #endif

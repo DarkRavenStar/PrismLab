@@ -13,6 +13,8 @@
 #include "doctest/doctest.h"
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "Editor/BundledFile.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/ViewportSlot.h"
@@ -249,6 +251,52 @@ TEST_CASE("AFreshModelViewerWithoutTheVariablesListsTheBundledAssets")
 	i32 index = -1;
 	REQUIRE(editor::SelectAssetFile(panel.m_EnvironmentFolder, "courtyard.exr", 0, index, path, sizeof(path)));
 	CHECK(std::filesystem::is_regular_file(path));
+
+	ImGui::DestroyContext(context);
+}
+
+// A recovered scene brings its model back from a folder the list does not show.
+TEST_CASE("AModelOutsideTheModelFolderIsNamedByTheList")
+{
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+	editor::ChooseModel(panel, "elsewhere/chair_of_the_lost_run.glb");
+
+	ImGui::NewFrame();
+	ImGui::LogToBuffer(); // what the panel shows, as text
+	editor::DrawModelViewerPanel(panel);
+	const std::string shown = context->LogBuffer.c_str();
+	ImGui::LogFinish();
+	ImGui::Render();
+	CHECK(shown.find("chair_of_the_lost_run.glb") != std::string::npos);
+	CHECK(shown.find("(built-in sphere)") == std::string::npos);
+
+	ImGui::DestroyContext(context);
+}
+
+// The folder of the panel may be relative to the working folder, and a recovered scene names its model in full.
+TEST_CASE("TheListFindsAModelThatIsNamedInFull")
+{
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+	REQUIRE(!panel.m_ModelFileNames.empty());
+	char path[editor::ASSET_PATH_CAPACITY] = {};
+	REQUIRE(editor::JoinAssetPath(panel.m_ModelFolder, panel.m_ModelFileNames[0].c_str(), path, sizeof path));
+	const std::filesystem::path given(reinterpret_cast<const char8_t*>(path));
+	const std::u8string full = std::filesystem::absolute(given).generic_u8string();
+	editor::ChooseModel(panel, std::string(reinterpret_cast<const char*>(full.data()), full.size()));
+	CHECK(panel.m_ModelIndex == 0);
+
+	ImGui::DestroyContext(context);
+}
+
+TEST_CASE("AModelPathTooLongForItsFieldIsNoModel")
+{
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+	editor::ChooseModel(panel, "elsewhere/chair.glb");
+	editor::ChooseModel(panel, std::string(editor::ASSET_PATH_CAPACITY, 'a') + "/table.glb");
+	CHECK(std::string(panel.m_Request.m_ModelPath) == "elsewhere/chair.glb"); // the choice stays, as for a list entry
 
 	ImGui::DestroyContext(context);
 }

@@ -87,6 +87,18 @@ namespace editor
 		UserSettings& settings
 	);
 
+	// Saves what this run changed: reads the file again and replaces only the fields that differ from `known`, so that a second
+	// open copy keeps its settings and its recent files. `known` holds the settings of this run when it loaded or last saved
+	// the file, and becomes `current`. False when the file is not written, also when it is UNREADABLE by now. The fields are
+	// numbers and flags, compared as bytes; a further list needs a rule of its own, like the recent files.
+	bool SaveSettingsOfRun
+	(
+		const reflect::Registry& registry,
+		const char* path,
+		const UserSettings& current,
+		UserSettings& known
+	);
+
 	// Where ImGui keeps the dock layout: "imgui.ini" in `preferencesFolder` (ending in a separator, as SDL_GetPrefPath gives
 	// it), beside the settings. Empty when the run keeps the path ImGui has: `isAutomated` (the command line drives it, or a
 	// test) or there is no preferences folder.

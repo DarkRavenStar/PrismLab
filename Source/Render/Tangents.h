@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "ModelAsset.h"
 
 #include "Jobs/JobSystem.h"
@@ -41,6 +43,11 @@ namespace render
 	bool GenerateTangents(ModelPrimitive& primitive, u32 uvSet);
 
 	// For every primitive whose material has a normal texture and which has no tangents yet: GenerateTangents with the UV set
-	// the normal texture reads.
-	TangentReport GenerateModelTangents(ModelAsset& model, jobs::JobSystem* jobSystem);
+	// the normal texture reads. Once `cancel` is set the primitives not begun yet are left out.
+	TangentReport GenerateModelTangents
+	(
+		ModelAsset& model,
+		jobs::JobSystem* jobSystem,
+		const std::atomic<bool>* cancel = nullptr
+	);
 } // namespace render

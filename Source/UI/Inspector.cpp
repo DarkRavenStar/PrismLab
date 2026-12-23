@@ -630,6 +630,14 @@ namespace ui
 		return ImGui::GetCurrentContext()->InputTextDeactivatedState.ID != 0;
 	}
 
+	bool IsDoubleClickEnding()
+	{
+		const bool isReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+		const u32 clickCount = ImGui::GetIO().MouseClickedLastCount[ImGuiMouseButton_Left];
+
+		return isReleased && clickCount > 1;
+	}
+
 	bool DrawInspector(std::span<const ui::InspectorRow> rows, const void* object, u64 rootTypeId, ui::FieldEdits& edits)
 	{
 		const u32 editCountBefore = edits.m_Count;

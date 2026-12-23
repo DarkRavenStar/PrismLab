@@ -82,18 +82,18 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 - [`JobSystem`](../../Source/Jobs/JobSystem.h#L362) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L498) erases a lambda into a `Job`.
 - [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L511) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1416).
-- [`Wait`](../../Source/Jobs/JobSystem.h#L555) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2188).
-- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L590) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3225).
-- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L683) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+- [`Wait`](../../Source/Jobs/JobSystem.h#L555) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2189).
+- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L593) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3259).
+- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L686) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 
-The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L471), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L502), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L554)).
+The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L472), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L503), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L555)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
-[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2045) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2046) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2431) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1600) runs one and counts the counter down.
+[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2432) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1601) runs one and counts the counter down.
 
 ### A real use
 
@@ -111,7 +111,7 @@ The levels run one after another because a child needs its parent's matrix first
 
 ## Try it
 
-- Read the tests in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp#L112): each one pins one rule (`JobsInlineModeRunsInSubmissionOrder`, `JobsNestedParallelForDoesNotDeadlock`, `JobsFullRingLosesNoJob`).
+- Read the tests in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp#L113): each one pins one rule (`JobsInlineModeRunsInSubmissionOrder`, `JobsNestedParallelForDoesNotDeadlock`, `JobsFullRingLosesNoJob`).
 - Run a test with 0 workers and step through a `ParallelFor`; run it with 8 and see the same result.
 - Read the recursive `Fibonacci` at the top of the tests:
   each job submits two children and waits for them inside a job, the case where help-while-wait matters.

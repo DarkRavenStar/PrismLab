@@ -3,8 +3,12 @@
 
 #include "Editor/LifecycleWatch.h"
 
+#include "Platform/PlatformConfig.h"
+
 #if defined(_WIN32)
 #include <windows.h>
+#elif PLATFORM_IS_LINUX
+#include <signal.h>
 #endif
 
 #include "SDL3/SDL.h"
@@ -16,6 +20,8 @@ namespace
 	// The longest a reporting thread waits for the main thread's save. It holds SDL's event lock meanwhile, so the wait has
 	// to end: a main thread that sends an event of its own stops at that lock until the wait is over.
 	constexpr Sint32 SAVE_WAIT_MILLISECONDS = 2000;
+	// The process ends as soon as a report of its end returns, and Windows gives a closed console 5 seconds.
+	constexpr Sint32 TERMINATING_SAVE_WAIT_MILLISECONDS = 4500;
 
 	// Runs on the main thread, from SDL's event pump.
 	void SDLCALL SaveQueuedEvent(void* userData)
@@ -50,7 +56,10 @@ namespace
 			return;
 		}
 
-		if (!SDL_WaitSemaphoreTimeout(watch.m_Saved, SAVE_WAIT_MILLISECONDS))
+		const bool isEnding = lifecycleEvent == editor::LifecycleEvent::TERMINATING;
+		const Sint32 waitMilliseconds = isEnding ? TERMINATING_SAVE_WAIT_MILLISECONDS : SAVE_WAIT_MILLISECONDS;
+
+		if (!SDL_WaitSemaphoreTimeout(watch.m_Saved, waitMilliseconds))
 		{
 			CORE_LOG_WARNING("lifecycle save still waiting for the main thread");
 		}
@@ -114,6 +123,33 @@ namespace
 
 		return CallNextHookEx(nullptr, code, isFromThisThread, parameter);
 	}
+
+	// Windows calls this on a thread of its own.
+	BOOL WINAPI HandleConsoleControl(DWORD controlType)
+	{
+		return editor_host::AnswerConsoleControl(controlType) ? TRUE : FALSE;
+	}
+#elif PLATFORM_IS_LINUX
+	// The terminal that started the program is closed. SDL turns SIGTERM into a quit and leaves SIGHUP alone, which would end
+	// the process at once.
+	void ReportHangupAsTermination(int signalNumber)
+	{
+		MARK_UNUSED(signalNumber);
+		MARK_UNUSED(raise(SIGTERM));
+	}
+
+	// `from` is replaced by `to`; any other handler stays: `nohup` starts a program with SIGHUP ignored.
+	void ReplaceHangupHandler(void (*from)(int), void (*to)(int))
+	{
+		struct sigaction action = {};
+		const bool isRead = sigaction(SIGHUP, nullptr, &action) == 0;
+
+		if (isRead && action.sa_handler == from)
+		{
+			action.sa_handler = to;
+			MARK_UNUSED(sigaction(SIGHUP, &action, nullptr));
+		}
+	}
 #endif
 } // namespace
 
@@ -156,6 +192,8 @@ namespace editor_host
 		{
 			CORE_LOG_WARNING("no autosave when the Windows session ends: error %lu", GetLastError());
 		}
+#elif PLATFORM_IS_LINUX
+		ReplaceHangupHandler(SIG_DFL, ReportHangupAsTermination);
 #endif
 
 		return SDL_AddEventWatch(SaveWhenLifecycleEventIsReported, &watch);
@@ -169,6 +207,8 @@ namespace editor_host
 			UnhookWindowsHookEx(static_cast<HHOOK>(watch.m_SessionEndHook));
 			watch.m_SessionEndHook = nullptr;
 		}
+#elif PLATFORM_IS_LINUX
+		ReplaceHangupHandler(ReportHangupAsTermination, SIG_DFL);
 #endif
 
 		// returns once a report that is being handled is done with the watch
@@ -182,5 +222,34 @@ namespace editor_host
 
 		SDL_DestroySemaphore(watch.m_Saved);
 		watch.m_Saved = nullptr;
+	}
+
+#if defined(_WIN32)
+	bool AnswerConsoleControl(u32 controlType)
+	{
+		const bool isInterrupt = controlType == CTRL_C_EVENT || controlType == CTRL_BREAK_EVENT;
+
+		if (isInterrupt)
+		{
+			return true;
+		}
+
+		// the console goes and takes the process with it: the save of a session end
+		SDL_Event event = {};
+		event.type = SDL_EVENT_TERMINATING;
+		MARK_UNUSED(SDL_PushEvent(&event));
+
+		return false;
+	}
+#endif
+
+	void GuardSystemConsole()
+	{
+#if defined(_WIN32)
+		if (!SetConsoleCtrlHandler(HandleConsoleControl, TRUE))
+		{
+			CORE_LOG_WARNING("no autosave when the console is closed: error %lu", GetLastError());
+		}
+#endif
 	}
 } // namespace editor_host

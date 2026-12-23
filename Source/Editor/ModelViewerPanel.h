@@ -127,5 +127,13 @@ namespace editor
 	// Changes the selection only when its complete path fits in the destination.
 	bool SelectAssetFile(const char* folder, const char* name, i32 selectedIndex, i32& index, char* path, u32 capacity);
 
+	// `path` as the Model list spells it when the list holds that file, else unchanged: the folder of the list may be relative
+	// to the working folder. A model is known by its text, so another spelling of the shown one counts as another model.
+	std::string ListedModelPath(const ModelViewerPanel& panel, const std::string& path);
+
+	// Makes the model at `path` the chosen one, "" for the built-in model, as a click in the Model list does.
+	// A path that does not fit leaves the choice as it is.
+	void ChooseModel(ModelViewerPanel& panel, const std::string& path);
+
 	void DrawModelViewerPanel(ModelViewerPanel& panel);
 } // namespace editor

@@ -32,6 +32,7 @@ import gzip
 import hashlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -114,6 +115,17 @@ LINUX_BUILD_FOLDER = "build/linux-release"
 SHADER_BLOB_SUFFIXES = (".spv", ".dxil")  # compiled shaders the editor package must hold (raw HLSL alone is not enough)
 # The shipped editor leaves out --selftest and the --demo scripts (Source/Editor/SelfTestDisabled.cpp).
 EDITOR_OPTIONS = ("-DENGINE_EDITOR_SELFTEST=OFF",)
+# What Tools/CompileShaders.py leaves beside the blobs for its own next run (the stamp names this machine's DXC and checkout).
+# No program reads it, so it is not packed.
+BOOKKEEPING_FILE_NAMES = ("compile_shaders.stamp", "compile_shaders.outputs")
+BOOKKEEPING_SUFFIXES = (".part",)  # a blob that was being written
+# A path of the build machine: a drive letter path (C:\x, C:/x, also C:\\x as JSON writes it), or one below /home/ or /Users/.
+# A drive letter has no letter or digit before it (https://) and a name after the separators ("label:\n" in a string still
+# counts). /home/ and /Users/ inside a URL or a relative path do not count; after file:// they do.
+ABSOLUTE_PATH = re.compile(
+    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+(?=[\w$.~])[^\s\"'<>|]*"
+    r"|(?:(?<![\w./~-])|(?<=file://))/(?:home|Users)/\w[^\s\"'<>|]*"
+)
 TOOL_TEST_OPTIONS = ("-DPRISMLINT_BUILD_TESTS=OFF", "-DCODEFORMAT_BUILD_TESTS=OFF", "-DMETAGEN_BUILD_TESTS=OFF")
 
 
@@ -206,10 +218,11 @@ def find_sdk_dll(name):
     return next((path for path in candidates if path.is_file()), None)
 
 
-def add_tree(entries, source_folder, archive_folder, skip_suffixes=()):
-    """Add every file below source_folder as archive_folder/<relative path>."""
+def add_tree(entries, source_folder, archive_folder):
+    """Add every file below source_folder as archive_folder/<relative path>, except the build's bookkeeping."""
     for path in sorted(source_folder.rglob("*")):
-        if path.is_file() and path.suffix not in skip_suffixes:
+        is_bookkeeping = path.name in BOOKKEEPING_FILE_NAMES or path.suffix in BOOKKEEPING_SUFFIXES
+        if path.is_file() and not is_bookkeeping:
             entries[(Path(archive_folder) / path.relative_to(source_folder)).as_posix()] = path
 
 
@@ -328,7 +341,25 @@ def archive_mode(name):
     return 0o755 if Path(name).name in executable_names else 0o644
 
 
+def absolute_paths_in(name, data):
+    """Every build-machine path in `data` as "<name>:<line>: <path>". A file with a NUL byte is binary and is not searched."""
+    if b"\0" in data:
+        return []
+    lines = data.decode("utf-8", errors="replace").split("\n")
+    return [f"{name}:{number}: {found}" for number, line in enumerate(lines, 1) for found in ABSOLUTE_PATH.findall(line)]
+
+
+def require_no_absolute_paths(top, entries, readme):
+    """Raises PackagingError, listing every hit, when a text file of the archive names a path of the build machine."""
+    hits = absolute_paths_in(f"{top}/README.txt", readme.encode("utf-8"))
+    for name, path in sorted(entries.items()):
+        hits += absolute_paths_in(name, path.read_bytes())
+    if hits:
+        raise PackagingError("absolute paths in packed text files:\n  " + "\n  ".join(hits))
+
+
 def write_zip(archive, top, entries, readme):
+    require_no_absolute_paths(top, entries, readme)
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zipped:
         for name in sorted([*entries, f"{top}/README.txt"]):
             path = entries.get(name)
@@ -345,6 +376,7 @@ def write_zip(archive, top, entries, readme):
 
 
 def write_tar(archive, top, entries, readme):
+    require_no_absolute_paths(top, entries, readme)
     with open(archive, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
         with tarfile.open(fileobj=compressed, mode="w") as packed:
             for name in sorted([*entries, f"{top}/README.txt"]):
@@ -481,6 +513,46 @@ def selftest():
         (Path(folder) / "sub" / "x.txt").write_text("x")
         add_tree(tree, Path(folder) / "sub", "top/sub")
         expect("add_tree names", list(tree) == ["top/sub/x.txt"])
+        shaders = Path(folder) / "shaders"
+        shaders.mkdir()
+        for name in ("A.VSMain.spv", "B.hlsli", "compile_shaders.stamp", "compile_shaders.outputs", "A.VSMain.dxil.part"):
+            (shaders / name).write_bytes(b"x")
+        tree = {}
+        add_tree(tree, shaders, "top/shaders")
+        expect("add_tree leaves out the shader build's bookkeeping", sorted(tree) == ["top/shaders/A.VSMain.spv", "top/shaders/B.hlsli"])
+        leak = Path(folder) / "leak.txt"
+        for text in (
+            "dxc C:\\VulkanSDK\\Bin\\dxc.exe",
+            "include d:/work/repo/Source",
+            '{"environment": "C:\\\\work\\\\sky.hdr"}',
+            "file:///C:/work/a.mtlx",
+            "built in /home/builder/repo",
+            "file:///home/builder/a.mtlx",
+            "include /Users/builder/repo",
+        ):
+            leak.write_text("first line\n" + text + "\n", encoding="utf-8")
+            for write, packed_path in ((write_zip, archive), (write_tar, tar)):
+                try:
+                    write(packed_path, "top", {"top/leak.txt": leak}, "readme")
+                    expect(f"{write.__name__} stops on {text!r}", False)
+                except PackagingError as error:
+                    expect(f"the message names the file and line of {text!r}", "top/leak.txt:2" in str(error))
+        for text in (
+            "see https://example.com/home/page and http://example.com/Users/list",
+            "Assets/Users/readme.txt and ./home/a",
+            "a folder such as /home/<name>/",
+            "// ratio a:b, 1:/2, label:\\n",
+        ):
+            leak.write_text(text, encoding="utf-8")
+            try:
+                write_zip(archive, "top", {"top/leak.txt": leak}, "readme")
+            except PackagingError:
+                expect(f"{text!r} is not an absolute path", False)
+        leak.write_bytes(b"\0 C:\\work\\a")
+        try:
+            write_zip(archive, "top", {"top/leak.bin": leak}, "readme")
+        except PackagingError:
+            expect("a binary file is not read as text", False)
         checkout = Path(folder) / "checkout"  # stands for a checkout with its submodules, which this one may lack
         for _archive_name, relative in notice_files():
             (checkout / relative).parent.mkdir(parents=True, exist_ok=True)

@@ -137,13 +137,16 @@ A window that is asked for a scene it cannot build falls back to `material` and 
 - **File > Autosave**: Off or every 1, 2, 5 or 10 minutes (2 by default).
   Unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings.
   The user settings (`settings.json`), the autosaves and the crash files are in the folder `SDL_GetPrefPath` gives the application, on Windows `%APPDATA%\PrismLab\PrismLab\`.
+  With two copies of the editor open, each saves only the settings that it changed and adds the files that it opened, so neither undoes the other's.
   The Log names the file, and the next save removes it.
   A file of that name that is already there is never overwritten: the name gets one more number.
+  Unsaved edits in the Outliner are copied the same way, to `<model>_<run>-0_autosave.scene.json`.
   The settings field `m_AutosaveIntervalSeconds` takes any value: 0 is off, anything else is at least 10 seconds.
-- **After an unclean exit**, the next start asks about an autosave that is newer than its document, or that belongs to a document that was never saved.
+- **After an unclean exit**, the next start asks about an autosave whose document is unchanged since or older, or was never saved.
   Recover opens it as unsaved changes of that file and renames the autosave file for the new run.
   When the document's file was written after the autosave, the autosave is left alone and Save asks for a name.
   When another program changed the file earlier, Save asks before it replaces that change.
+  For a scene of the Outliner, Recover shows its model and then opens the scene as unsaved edits.
   Discard ends the question and keeps the autosave file.
 
 ### The pictures
@@ -258,7 +261,10 @@ Environment variables the editor reads:
 - `PRISMLAB_MODELS`, `PRISMLAB_ENVIRONMENTS`:
   start folders of the Model Viewer's model (`.gltf`, `.glb`) and environment (`.hdr`, `.exr`) lists; an unset one starts as the bundled `Assets/` folder, found above the program or the current directory.
 - `PRISMLAB_CPU_CANVAS`: draw the node canvas on the CPU.
-- `PRISMLAB_FAIL_DEVICE_RECOVERY`: a test's switch: after a lost Vulkan device every attempt to make it again fails.
+- `PRISMLAB_FAIL_DEVICE_RECOVERY`:
+  a test's switch: after a lost Vulkan device every attempt to make it again fails; `crash` ends the process inside the recovery.
+- `PRISMLAB_TEST_AUTOSAVE_FOLDER`:
+  a test's switch: a headless run with `--inject-device-loss` edits its document and writes autosaves into this folder.
 - `PRISMLAB_PLANNED_BARRIERS`:
   `0` turns the planned Vulkan barriers off; they are on by default.
 - `PRISMLAB_VULKAN_VALIDATION`: `1` loads the Vulkan validation layer.

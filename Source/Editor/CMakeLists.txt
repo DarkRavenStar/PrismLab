@@ -1,7 +1,7 @@
 # Source/Editor/CMakeLists.txt
 # prismlab_editor_lib: editor code testable without a window (theme, catalogue, mock document, scenes, workspace). prismlab_editor: the SDL3 + ImGui host executable
 # (the name avoids words such as setup or install, which make Windows treat an executable as an installer).
-add_library(prismlab_editor_lib STATIC Document.cpp MockNodeTypes.cpp MockDocument.cpp DocumentTables.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp PrivateClipboard.cpp DocumentFile.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp PerformancePanel.cpp StressPanel.cpp ModelViewerPanel.cpp ModelLoad.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp TourPointer.cpp Shortcuts.cpp UIScale.cpp FrameCapturePixels.cpp ViewerLighting.cpp)
+add_library(prismlab_editor_lib STATIC Document.cpp MockNodeTypes.cpp MockDocument.cpp DocumentTables.cpp GraphDocument.cpp NavigationSelection.cpp DemoScenes.cpp NodeSettingsInspector.cpp NodeFieldEdit.cpp NodeClipboard.cpp PrivateClipboard.cpp DocumentFile.cpp SceneRecovery.cpp FileHandling.cpp Settings.cpp MaterialDocument.cpp MaterialXFile.cpp FrameGraphPanel.cpp PerformancePanel.cpp StressPanel.cpp ModelViewerPanel.cpp ModelLoad.cpp Workspace.cpp TouchGestures.cpp TouchpadWheel.cpp OutlinerPanel.cpp HistoryPanel.cpp Tour.cpp TourPointer.cpp Shortcuts.cpp UIScale.cpp FrameCapturePixels.cpp ViewerLighting.cpp)
 add_library(prismlab::editor ALIAS prismlab_editor_lib)
 target_include_directories(prismlab_editor_lib PUBLIC ..)
 target_link_libraries(prismlab_editor_lib PUBLIC prismlab::app engine::ui engine::graph engine::undo engine::reflect engine::platform prismlab::material prismlab::render_core prismlab::render_import prismlab::scene imgui)
@@ -101,6 +101,17 @@ elseif(NOT ANDROID)
     set_tests_properties(prismlab_editor_smoke_device_unrecovered_exits_1 PROPERTIES
         ENVIRONMENT "PRISMLAB_FAIL_DEVICE_RECOVERY=1" SKIP_REGULAR_EXPRESSION "expected exit code 1, got 77"
         TIMEOUT 120 RESOURCE_LOCK gpu)
+    # Such a run ends without a question, and the driver may take the process down while the device is made again, so the
+    # unsaved work has to be in an autosave file by then.
+    add_test(NAME prismlab_editor_smoke_device_unrecovered_keeps_the_work
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEDITOR=$<TARGET_FILE:prismlab_editor> -DFOLDER=${CMAKE_BINARY_DIR}/device_lost_autosave
+                     -DRECOVERY=1 -DEXPECTED_EXIT=1 -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectAutosaveAfterDeviceLoss.cmake)
+    add_test(NAME prismlab_editor_smoke_device_lost_crash_keeps_the_work
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEDITOR=$<TARGET_FILE:prismlab_editor> -DFOLDER=${CMAKE_BINARY_DIR}/device_crash_autosave
+                     -DRECOVERY=crash -DEXPECTED_EXIT=3 -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectAutosaveAfterDeviceLoss.cmake)
+    set_tests_properties(prismlab_editor_smoke_device_unrecovered_keeps_the_work
+                         prismlab_editor_smoke_device_lost_crash_keeps_the_work PROPERTIES
+        SKIP_REGULAR_EXPRESSION "skipped: no native Vulkan" TIMEOUT 120 RESOURCE_LOCK gpu)
     # The editor tests may create a GPU device (preview, stress scene): one at a time, like the render tests (RESOURCE_LOCK gpu).
     set_tests_properties(prismlab_editor_smoke prismlab_editor_screenshot PROPERTIES RESOURCE_LOCK gpu)
     if(ENGINE_EDITOR_SELFTEST)
@@ -265,6 +276,14 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
                          $<TARGET_FILE:prismlab_editor> ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/frame_capture.tour.json
                          ${CMAKE_BINARY_DIR}/frame_capture_vulkan 640 360)
         set_tests_properties(prismlab_editor_frame_capture_vulkan PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK gpu)
+    endif()
+    # Started by a double-click the editor has a console to itself, and closing that window ends the process without a question.
+    if(WIN32 AND Python3_Interpreter_FOUND)
+        add_test(NAME prismlab_editor_console_window
+                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/CheckConsoleWindow.py
+                         $<TARGET_FILE:prismlab_editor> ${CMAKE_CURRENT_SOURCE_DIR}/Tours/complete_feature_showcase.tour.json
+                         ${CMAKE_BINARY_DIR}/console_window)
+        set_tests_properties(prismlab_editor_console_window PROPERTIES TIMEOUT 90 RESOURCE_LOCK gpu)
     endif()
     add_test(NAME prismlab_editor_gpu_tests COMMAND prismlab_editor_gpu_tests)
     set_tests_properties(prismlab_editor_gpu_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK gpu)

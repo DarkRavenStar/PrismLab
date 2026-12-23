@@ -3,11 +3,13 @@
 // without a file, the recent files, the autosave and the recovery of an earlier run's changes. The file tests write into
 // a folder of their own in the working directory and remove it.
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <span>
@@ -21,15 +23,18 @@
 #include "Editor/DocumentFile.h"
 #include "Editor/FileHandling.h"
 #include "Editor/MaterialDocument.h"
+#include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Settings.h"
 #include "Editor/Workspace.h"
+#include "Graph/GraphTypes.h"
 #include "Material/NodeCatalog.h"
 #include "Platform/ContentURI.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
+#include "Render/ModelAsset.h"
 #include "Undo/UndoHistory.h"
 
 #if defined(_WIN32)
@@ -156,6 +161,8 @@ namespace
 		std::string m_Path;
 	};
 
+	constexpr const char* RECOVERED_NODE_NAME = "added before the crash";
+
 	// A workspace without a window, with a new (savable, unmodified) document.
 	std::unique_ptr<editor::Workspace> MakeFileWorkspace()
 	{
@@ -192,6 +199,43 @@ namespace
 		editor::FindRecoveryOffers(*workspace);
 
 		return workspace;
+	}
+
+	// A workspace whose Outliner shows a model of the name `modelKey` ("": the built-in one).
+	std::unique_ptr<editor::Workspace> MakeSceneWorkspace(const char* modelKey)
+	{
+		std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+		editor::BindOutliner(workspace->m_OutlinerPanel, workspace->m_Engine);
+		editor::SetOutlinerModel(workspace->m_OutlinerPanel, render::MakeMaterialGridModel(2, 1), modelKey);
+
+		return workspace;
+	}
+
+	// Adds a node to the Outliner scene and lets the run `sessionId` autosave into `folder`.
+	void AutosaveSceneEdit(editor::Workspace& workspace, const std::string& folder, u64 sessionId)
+	{
+		editor::EnableAutosave(workspace, folder.c_str(), sessionId);
+		workspace.m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
+		REQUIRE(editor::OutlinerAddNode(workspace.m_OutlinerPanel, {}, RECOVERED_NODE_NAME).m_Generation != 0);
+		editor::UpdateAutosave(workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
+	}
+
+	// A run that starts after those, with the Outliner scene of `modelKey`.
+	std::unique_ptr<editor::Workspace> MakeLaterSceneRun(const std::string& folder, u64 sessionId, const char* modelKey)
+	{
+		std::unique_ptr<editor::Workspace> workspace = MakeSceneWorkspace(modelKey);
+		editor::EnableAutosave(*workspace, folder.c_str(), sessionId);
+		workspace->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
+		editor::FindRecoveryOffers(*workspace);
+
+		return workspace;
+	}
+
+	bool HasRecoveredNode(const editor::Workspace& workspace)
+	{
+		const std::vector<std::string>& names = workspace.m_OutlinerPanel.m_Scene.m_Names;
+
+		return std::ranges::find(names, RECOVERED_NODE_NAME) != names.end();
 	}
 
 	// The workspace as the host starts it with --perf-hud, before any settings file is read.
@@ -446,6 +490,31 @@ TEST_CASE("SaveKeepsTheUndoHistoryBesideTheFileAndOpenRestoresIt")
 	REQUIRE(editor::OpenDocumentFromPath(*stale, path.c_str()));
 	CHECK(undo::StepCount(*stale->m_Document->History()) == 1);
 	CHECK(!stale->m_Document->CanUndo());
+}
+
+TEST_CASE("SaveKeepsTheUndoHistoryOfADocumentThatOutgrewTheFirstSocketTable")
+{
+	constexpr u32 ADDED_NODE_COUNT = 100; // enough sockets for the table of a new graph to grow
+	const TestFolder folder;
+	const std::string path = folder.File("large.prismdoc");
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+
+	for (u32 i = 0; i < ADDED_NODE_COUNT; ++i)
+	{
+		workspace->m_Document->AddNode(editor::FindNodeType("Mix Color"), { .x = 40.0f * static_cast<f32>(i), .y = 800.0f });
+	}
+
+	REQUIRE(workspace->m_Document->View().m_Sockets.size() > graph::GraphDesc{}.m_SocketCapacity);
+	const u32 savedStepCount = undo::StepCount(*workspace->m_Document->History());
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+
+	const std::unique_ptr<editor::Workspace> reopened = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*reopened, path.c_str()));
+	const std::size_t nodeCount = reopened->m_Document->View().m_Nodes.size();
+	CHECK(undo::StepCount(*reopened->m_Document->History()) == savedStepCount);
+	REQUIRE(reopened->m_Document->CanUndo());
+	CHECK(reopened->m_Document->Undo());
+	CHECK(reopened->m_Document->View().m_Nodes.size() == nodeCount - 1);
 }
 
 TEST_CASE("ADocumentFromAnAndroidFilePickerIsTheOnlyFileThatSaveAndOpenTouch")
@@ -843,6 +912,9 @@ TEST_CASE("RecoveryIsOfferedForANewerAutosaveOfARunThatIsGone")
 	CHECK(editor::ShouldOfferRecovery(facts));
 	facts.m_DocumentTime = 2; // not newer than the document
 	CHECK(!editor::ShouldOfferRecovery(facts));
+	facts.m_IsDocumentUnchanged = true; // the content decides, not the time
+	CHECK(editor::ShouldOfferRecovery(facts));
+	facts.m_IsDocumentUnchanged = false;
 	facts.m_HasDocumentFile = false;
 	CHECK(editor::ShouldOfferRecovery(facts));
 	facts.m_IsWriterRunning = true;
@@ -989,7 +1061,12 @@ TEST_CASE("AFileSavedAfterTheOfferIsNotWrittenOverByTheRecoveredDocument")
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
 	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
-	// Saved elsewhere while the question was open.
+	// Saved elsewhere while the question was open: other content and a later time.
+	{
+		std::ofstream elsewhere(path, std::ios::app | std::ios::binary);
+		elsewhere << '\n';
+	}
+
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
 	std::string savedText;
 	REQUIRE(platform::ReadWholeFile(path.c_str(), savedText) == platform::PlatformStatus::OK);
@@ -1135,6 +1212,12 @@ TEST_CASE("AnOlderAutosaveAndAScriptedRunGetNoRecoveryOffer")
 	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	{
+		// another program saved it after the crash
+		std::ofstream later(path, std::ios::app | std::ios::binary);
+		later << '\n';
+	}
+
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
 	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
@@ -1146,6 +1229,23 @@ TEST_CASE("AnOlderAutosaveAndAScriptedRunGetNoRecoveryOffer")
 	editor::FindRecoveryOffers(*scripted);
 	CHECK(scripted->m_Autosave.m_RecoveryOffers.empty());
 	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+}
+
+// A document out of an archive packed further east, or on a share whose clock is ahead, has a time in the future.
+TEST_CASE("AnAutosaveIsOfferedWhenItsUnchangedDocumentHasALaterTime")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	REQUIRE(!autosavePath.empty());
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	REQUIRE(editor::RecoverAutosave(*next));
+	REQUIRE(!next->m_DocumentPath.empty()); // Save writes to the file: nothing in it would be lost
+	CHECK(std::filesystem::equivalent(next->m_DocumentPath, path));
 }
 
 TEST_CASE("AfterTheAutoTourClosingWithChangesAsks")
@@ -1656,4 +1756,174 @@ TEST_CASE("SaveInTheUnsavedQuestionWritesTheFileOfTheDocumentWithoutADialog")
 	CHECK(!workspace->m_Document->IsModified());
 	editor::FinishDiscardAfterSave(*workspace);
 	CHECK(workspace->m_PendingScene == editor::NEW_DOCUMENT_SCENE);
+}
+
+TEST_CASE("UnsavedOutlinerEditsOfALostRunAreOffered")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace("");
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	REQUIRE(crashed->m_OutlinerPanel.m_HasUnsavedEdits);
+	CHECK(MakeLaterRun(folder.m_Path, 2)->m_Autosave.m_RecoveryOffers.size() == 1);
+}
+
+TEST_CASE("ARecoveredOutlinerSceneIsAnUnsavedEditOfThisRun")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace("");
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	const std::string lostPath = crashed->m_SceneAutosave.m_WrittenPath;
+	REQUIRE(!editor::IsFileMissing(lostPath.c_str()));
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	CHECK(next->m_Autosave.m_RecoveryOffers[0].m_IsOutlinerScene);
+	REQUIRE(editor::RecoverAutosave(*next));
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+	CHECK(HasRecoveredNode(*next));
+	CHECK(next->m_OutlinerPanel.m_HasUnsavedEdits);
+	CHECK(!next->m_Document->IsModified());
+
+	// The file of the lost run is replaced by one of this run, which a third run is offered.
+	CHECK(editor::IsFileMissing(lostPath.c_str()));
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(lostPath).c_str()));
+	const std::string ownPath = next->m_SceneAutosave.m_WrittenPath;
+	CHECK(!editor::IsFileMissing(ownPath.c_str()));
+	CHECK(MakeLaterRun(folder.m_Path, 3)->m_Autosave.m_RecoveryOffers.size() == 1);
+
+	// The Outliner's Save takes it away.
+	const std::string scenePath = folder.File("scene.json");
+	std::snprintf(next->m_OutlinerPanel.m_ScenePath, sizeof next->m_OutlinerPanel.m_ScenePath, "%s", scenePath.c_str());
+	REQUIRE(editor::OutlinerSave(next->m_OutlinerPanel));
+	editor::UpdateAutosave(*next, 0.0f);
+	CHECK(editor::IsFileMissing(ownPath.c_str()));
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(ownPath).c_str()));
+	CHECK(!editor::IsFileMissing(scenePath.c_str()));
+}
+
+TEST_CASE("ARecoveredOutlinerSceneWaitsForItsModel")
+{
+	constexpr const char* MODEL_KEY = "models/chair.glb";
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace(MODEL_KEY);
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	const std::string lostPath = crashed->m_SceneAutosave.m_WrittenPath;
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	CHECK(next->m_Autosave.m_RecoveryOffers[0].m_DocumentPath == MODEL_KEY);
+	REQUIRE(editor::RecoverAutosave(*next));
+	CHECK(!HasRecoveredNode(*next));
+	CHECK(std::string(next->m_ModelViewerPanel.m_Request.m_ModelPath).empty());
+
+	// The Model Viewer is drawn for the first time, and then its model is there.
+	next->m_ModelViewerPanel.m_IsScanned = true;
+	editor::UpdateSceneRecovery(*next);
+	CHECK(std::string(next->m_ModelViewerPanel.m_Request.m_ModelPath) == MODEL_KEY);
+	CHECK(!HasRecoveredNode(*next));
+	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(lostPath).c_str())); // still offered if this run ends now
+	REQUIRE(editor::SetOutlinerModel(next->m_OutlinerPanel, render::MakeMaterialGridModel(2, 1), MODEL_KEY));
+	editor::UpdateSceneRecovery(*next);
+	CHECK(HasRecoveredNode(*next));
+	CHECK(next->m_OutlinerPanel.m_HasUnsavedEdits);
+	CHECK(editor::IsFileMissing(lostPath.c_str()));
+}
+
+// The model folder of a clone is relative to the working folder, and the next run may start in another one.
+TEST_CASE("TheRecordOfAnOutlinerSceneNamesItsModelFromAnyFolder")
+{
+	const TestFolder folder;
+	const std::string modelPath = folder.File("chair.glb");
+	std::ofstream(modelPath, std::ios::binary) << "model";
+	REQUIRE(std::filesystem::path(modelPath).is_relative());
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace(modelPath.c_str());
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	const std::filesystem::path recorded(next->m_Autosave.m_RecoveryOffers[0].m_DocumentPath);
+	CHECK(recorded.is_absolute());
+	CHECK(std::filesystem::equivalent(recorded, modelPath));
+
+	// The list of the Model Viewer names the same file from the working folder. The choice is that entry, so that a click on
+	// it is no change of the model.
+	editor::ModelViewerPanel& viewer = next->m_ModelViewerPanel;
+	std::snprintf(viewer.m_ModelFolder, sizeof viewer.m_ModelFolder, "%s", folder.m_Path.c_str());
+	viewer.m_ModelFileNames = { "chair.glb" };
+	viewer.m_IsScanned = true;
+	REQUIRE(editor::RecoverAutosave(*next));
+	REQUIRE(!HasRecoveredNode(*next));
+	CHECK(viewer.m_ModelIndex == 0);
+	CHECK(std::string(viewer.m_Request.m_ModelPath) == modelPath);
+	REQUIRE(editor::SetOutlinerModel(next->m_OutlinerPanel, render::MakeMaterialGridModel(2, 1), modelPath));
+	editor::UpdateSceneRecovery(*next);
+	CHECK(HasRecoveredNode(*next));
+}
+
+TEST_CASE("ARecoveredOutlinerSceneDoesNotReplaceNewerEdits")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace("");
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(editor::OutlinerAddNode(next->m_OutlinerPanel, {}, "newer").m_Generation != 0);
+	REQUIRE(editor::RecoverAutosave(*next));
+	CHECK(!HasRecoveredNode(*next));
+	REQUIRE(editor::OutlinerUndo(next->m_OutlinerPanel));
+	editor::UpdateSceneRecovery(*next);
+	CHECK(HasRecoveredNode(*next));
+}
+
+TEST_CASE("AnOutlinerSceneThatDoesNotOpenIsOfferedAgain")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace("");
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	REQUIRE
+	(
+		platform::WriteFileAtomically(crashed->m_SceneAutosave.m_WrittenPath.c_str(), std::string_view("{")) ==
+		platform::PlatformStatus::OK
+	);
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	const std::size_t nodeCount = next->m_OutlinerPanel.m_Scene.m_Names.size();
+	REQUIRE(editor::RecoverAutosave(*next));
+	CHECK(next->m_OutlinerPanel.m_Scene.m_Names.size() == nodeCount);
+	CHECK(!next->m_OutlinerPanel.m_HasUnsavedEdits);
+	CHECK(MakeLaterRun(folder.m_Path, 3)->m_Autosave.m_RecoveryOffers.size() == 1);
+}
+
+TEST_CASE("AnUndoneOrDiscardedOutlinerEditIsNotOffered")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> undone = MakeSceneWorkspace("");
+	AutosaveSceneEdit(*undone, folder.m_Path, 1);
+	REQUIRE(editor::OutlinerUndo(undone->m_OutlinerPanel));
+	editor::UpdateAutosave(*undone, 0.0f);
+	CHECK(MakeLaterRun(folder.m_Path, 2)->m_Autosave.m_RecoveryOffers.empty());
+
+	const std::unique_ptr<editor::Workspace> quit = MakeSceneWorkspace("");
+	AutosaveSceneEdit(*quit, folder.m_Path, 3);
+	quit->m_IsQuitRequested = true; // the user was asked
+	editor::EndDocumentSession(*quit);
+	CHECK(MakeLaterRun(folder.m_Path, 4)->m_Autosave.m_RecoveryOffers.empty());
+}
+
+TEST_CASE("ALostRunOffersItsDocumentAndItsOutlinerScene")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace("");
+	crashed->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
+	editor::EnableAutosave(*crashed, folder.m_Path.c_str(), 1);
+	MoveFirstNode(*crashed);
+	REQUIRE(editor::OutlinerAddNode(crashed->m_OutlinerPanel, {}, RECOVERED_NODE_NAME).m_Generation != 0);
+	editor::EndDocumentSession(*crashed); // the system ends the run: nobody was asked
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 2);
+	REQUIRE(editor::RecoverAutosave(*next));
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	REQUIRE(editor::RecoverAutosave(*next));
+	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+	CHECK(next->m_Document->IsModified());
+	CHECK(HasRecoveredNode(*next));
 }
