@@ -39,7 +39,10 @@ namespace editor
 		META_PROPERTY(tooltip = "Show a short explanation when the pointer rests on a control")
 		bool m_ShowTooltips = true;
 
-		META_PROPERTY(tooltip = "Rest to 15 frames per second while nothing changes, to save power and heat")
+		META_PROPERTY
+		(
+			tooltip = "Draw fewer frames while nothing changes: 15 per second at first, then about 4, to save power and heat"
+		)
 		bool m_IsIdlePowerSaveEnabled = true;
 
 		META_PROPERTY(tooltip = "Show the live frame numbers HUD over the node canvas")

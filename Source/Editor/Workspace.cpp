@@ -481,7 +481,7 @@ namespace
 			.m_Name = "View: Toggle Idle Power-Save",
 			.m_Shortcut = "",
 			.m_Tooltip =
-			"Rest at 15 frames per second while nothing changes, or draw at the full rate always.",
+			"Draw fewer frames while nothing changes (15, then about 4 per second), or the full rate always.",
 		},
 		{
 			.m_Command = Command::TOGGLE_PERFORMANCE_HUD,
@@ -1263,15 +1263,14 @@ namespace
 			menuItem("Export MaterialX...", Command::EXPORT_MATERIALX, "");
 			ImGui::Separator();
 
-			if (ImGui::MenuItem("Quit", "Alt+F4"))
+			if (ImGui::MenuItem("Quit", editor::QUIT_SHORTCUT))
 			{
 				editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
 			}
 
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Quit");
 
-			ui::ItemTooltip("Close the editor; asks first when the document or the Outliner scene has unsaved changes (Alt+F4)."
-			);
+			ui::ItemTooltip("Close the editor; asks first when the document or the Outliner scene has unsaved changes.");
 
 			ImGui::EndMenu();
 		}
@@ -3804,12 +3803,13 @@ namespace
 		}
 
 		KeepWindowInWorkArea();
-		ImGui::Checkbox("Idle power-save (15 FPS when idle)", &workspace.m_IsIdlePowerSaveEnabled);
+		ImGui::Checkbox("Idle power-save", &workspace.m_IsIdlePowerSaveEnabled);
 
-		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Checkbox/Idle power-save (15 FPS when idle)");
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Checkbox/Idle power-save");
 		ui::ItemTooltip
 		(
-			"Rest at 15 frames per second while nothing changes, to save power and heat. Any input ends the rest at once."
+			"Draw fewer frames while nothing changes: 15 per second at first, then about 4, to save power and heat. "
+			"Any input ends the rest at once."
 		);
 
 		ImGui::Checkbox("Performance HUD", &workspace.m_PerformancePanel.m_IsHUDVisible);
@@ -4995,6 +4995,13 @@ namespace
 	// save message (the Outliner is behind the popup).
 	void DrawDiscardSceneTarget(const editor::OutlinerPanel& outliner)
 	{
+		if (outliner.m_ScenePath[0] == '\0')
+		{
+			ImGui::TextUnformatted("The scene has no file name: press Cancel and type one in the Outliner to save it.");
+
+			return;
+		}
+
 		ImGui::PushTextWrapPos(PathWrapPosition());
 		ImGui::Text
 		(
@@ -5075,6 +5082,34 @@ namespace
 		ImGui::EndPopup();
 	}
 
+	// The status of the Model Viewer has room for the first warnings of an import only: the Log gets every one.
+	void LogModelWarnings(editor::Workspace& workspace)
+	{
+		for (const std::string& warning : workspace.m_ModelViewerPanel.m_NewWarnings)
+		{
+			editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Model: %s", warning.c_str());
+		}
+
+		workspace.m_ModelViewerPanel.m_NewWarnings.clear();
+	}
+
+	// What the user can do about the unsaved work.
+	const char* DiscardQuestionText(const editor::Workspace& workspace, bool isDocumentUnsaved, bool isSaveOffered)
+	{
+		if (!isSaveOffered)
+		{
+			return "Only a material graph can be saved: Discard loses the changes of this one.";
+		}
+
+		if (workspace.m_IsDiscardWaitingForSave && isDocumentUnsaved)
+		{
+			return "Waiting for the save. Press Save to choose the file again.";
+		}
+
+		return workspace.m_PendingDiscard == editor::DiscardAction::QUIT ? "Save before the editor closes?"
+																		 : "Save them before the document is closed?";
+	}
+
 	// The modal that stands between unsaved changes and a quit, new scene, open or import. It gives way to the question
 	// about the file its Save would replace.
 	void DrawDiscardQuestion(editor::Workspace& workspace)
@@ -5117,18 +5152,11 @@ namespace
 				DrawDiscardSceneTarget(workspace.m_OutlinerPanel);
 			}
 
-			const char* question = workspace.m_PendingDiscard == editor::DiscardAction::QUIT
-				? "Save before the editor closes?"
-				: "Save them before the document is closed?";
-
-			if (workspace.m_IsDiscardWaitingForSave && isDocumentUnsaved)
-			{
-				question = "Waiting for the save. Press Save to choose the file again.";
-			}
-
-			ImGui::TextUnformatted(question);
+			const bool canSaveDocument = editor::CanSaveDocument(workspace);
+			const bool isSaveOffered = isSceneUnsaved || canSaveDocument;
+			ImGui::TextUnformatted(DiscardQuestionText(workspace, isDocumentUnsaved, isSaveOffered));
 			ImGui::Spacing();
-			ImGui::BeginDisabled(!isSceneUnsaved && !editor::CanSaveDocument(workspace));
+			ImGui::BeginDisabled(!isSaveOffered);
 
 			if (ImGui::Button("Save"))
 			{
@@ -6339,6 +6367,7 @@ namespace editor
 		workspace.m_ModelViewerPanel.m_ModelFolderRect =
 			workspace.m_Probe != nullptr ? &workspace.m_Probe->m_ModelFolderRect : nullptr;
 		DrawModelViewerPanel(workspace.m_ModelViewerPanel);
+		LogModelWarnings(workspace);
 		UpdateSceneRecovery(workspace);
 		UpdateOutliner(workspace.m_OutlinerPanel);
 		DrawOutlinerPanel(workspace.m_OutlinerPanel);

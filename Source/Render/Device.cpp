@@ -977,6 +977,13 @@ namespace render
 			: desc.m_FrameSlotCount;
 		device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
 
+		// A program that has not started SDL itself has no event loop. SDL's signal handlers only queue a quit event, so
+		// there Ctrl+C and a request to end would do nothing: the program keeps its own.
+		if (SDL_WasInit(SDL_INIT_EVENTS) == 0)
+		{
+			SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+		}
+
 		// Vulkan needs the video subsystem for its loader even when no window is ever created.
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 		{

@@ -298,7 +298,7 @@ namespace editor
 		std::vector<std::string> m_RecentFiles;
 		// AUTOSAVE_OFF: none; a user setting
 		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
-		// Edit > Preferences. Power-save: the frame limiter and the idle redraw gate rest an idle editor (15 FPS); the host reads it every
+		// Edit > Preferences. Power-save: the frame limiter and the idle redraw gate rest an idle editor; the host reads it every
 		// frame. A user setting.
 		bool m_IsIdlePowerSaveEnabled = true;
 		// set by the host each frame: the idle rest is throttling this frame (the Performance HUD and panel say so)

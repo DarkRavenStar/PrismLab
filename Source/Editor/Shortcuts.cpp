@@ -26,11 +26,13 @@ namespace
 			.m_Keys = "Ctrl+Y",
 			.m_Action = "Redo",
 		},
+#if !PLATFORM_IS_MOBILE
 		{
 			.m_Area = "General",
-			.m_Keys = "Alt+F4",
+			.m_Keys = editor::QUIT_SHORTCUT,
 			.m_Action = "Quit",
 		},
+#endif
 		{
 			.m_Area = "General",
 			.m_Keys = "Up, Down, Enter",

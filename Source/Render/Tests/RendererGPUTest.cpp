@@ -16,6 +16,7 @@
 //   prismlab_render_renderer_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -1737,6 +1738,23 @@ namespace
 	}
 } // namespace
 
+// A program that only makes a device, as the render tool does, reads no events: SDL's own handlers would take Ctrl+C and
+// a request to end, and nothing would act on them.
+static void CheckStopSignalsStayWithTheProgram()
+{
+	for (const int number : { SIGINT, SIGTERM })
+	{
+		const auto handler = std::signal(number, SIG_DFL);
+		const bool isDefault = handler == SIG_DFL;
+		Check(isDefault, number == SIGINT ? "Ctrl+C still ends the program" : "a request to end still ends the program");
+
+		if (!isDefault)
+		{
+			std::signal(number, handler);
+		}
+	}
+}
+
 int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -1754,6 +1772,7 @@ int main(int argc, char** argv)
 		return EXIT_SKIPPED;
 	}
 
+	CheckStopSignalsStayWithTheProgram();
 	std::printf("Renderer tables and barriers on %s\n", rg::GetBackendName(device));
 	char shaderDirectory[512];
 	rg::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);

@@ -244,9 +244,14 @@ metagen{exe}         reflection and table code generator                 metagen
 Run them from a PrismLab checkout (they read its .codeformat, lint_rules.toml and sources), or point them at any folder.
 Nothing is installed: the programs are standalone, put this folder on PATH if you like.
 LICENSE.txt is the licence of these programs; THIRD_PARTY_NOTICES.md lists the third-party code of PrismLab, licences/ holds its licence texts.
-Windows: if a program reports a missing VCRUNTIME140.dll or MSVCP140.dll, install the Microsoft Visual C++ Redistributable 2015-2022 (x64):
+"""
+
+TOOLS_README_LINUX = """Check the download, beside the archive:  sha256sum -c {sums}
+"""
+
+TOOLS_README_WINDOWS = """If a program reports a missing VCRUNTIME140.dll or MSVCP140.dll, install the Microsoft Visual C++ Redistributable 2015-2022 (x64):
 https://aka.ms/vs/17/release/vc_redist.x64.exe
-Check the download with SHA256SUMS.txt:  certutil -hashfile <archive> SHA256   (PowerShell: Get-FileHash <archive>)
+Check the download with {sums}:  certutil -hashfile <archive> SHA256   (PowerShell: Get-FileHash <archive>)
 """
 
 EDITOR_README = """PrismLab editor {version} (win-x64)
@@ -265,6 +270,13 @@ LICENSE.txt is the licence of PrismLab; THIRD_PARTY_NOTICES.md lists the librari
 licences/ holds the licence texts of the libraries and fonts.
 Check the download with SHA256SUMS.txt:  Get-FileHash <archive> -Algorithm SHA256
 """
+
+
+def tools_readme(version, platform, sums_name):
+    """README.txt of the tools archive of `platform` (win-x64 or linux-x64), whose checksums are in `sums_name`."""
+    is_windows = platform.startswith("win")
+    template = TOOLS_README + (TOOLS_README_WINDOWS if is_windows else TOOLS_README_LINUX)
+    return template.format(version=version, platform=platform, exe=".exe" if is_windows else "", sums=sums_name)
 
 
 def notice_files():
@@ -502,6 +514,13 @@ def selftest():
         if not condition:
             failures.append(label)
 
+    linux_readme = tools_readme("1.2.3", "linux-x64", "SUMS-linux.txt")
+    expect("the Linux readme names its own checksum file", "sha256sum -c SUMS-linux.txt" in linux_readme)
+    expect("the Linux readme names no Windows program", not any(name in linux_readme for name in ("certutil", ".exe ", "Get-FileHash")))
+    windows_readme = tools_readme("1.2.3", "win-x64", "SUMS.txt")
+    expect("the Windows readme says how to check the download", "SUMS.txt:  certutil -hashfile" in windows_readme)
+    expect("the Windows readme names the programs", "prismlab_lint.exe " in windows_readme)
+
     with tempfile.TemporaryDirectory() as folder:
         data = Path(folder) / "a.bin"
         data.write_bytes(b"abc")
@@ -657,7 +676,7 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         archives = {}
         top, entries = tools_entries()
-        readme = TOOLS_README.format(version=tool_common.project_version(), platform=PLATFORM, exe=EXE)
+        readme = tools_readme(tool_common.project_version(), PLATFORM, arguments.sums_name)
         if IS_WINDOWS:
             archives["tools"] = out / f"{top}.zip"
             write_zip(archives["tools"], top, entries, readme)

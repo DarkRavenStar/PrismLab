@@ -8,6 +8,8 @@
 #include <span>
 #include <string_view>
 
+#include "Platform/PlatformConfig.h"
+
 namespace editor
 {
 	// One line of the table. The text views must stay valid for every call that receives the row.
@@ -17,6 +19,9 @@ namespace editor
 		std::string_view m_Keys;   // key or gesture as shown, e.g. "Ctrl+P"
 		std::string_view m_Action; // what it does, e.g. "Command palette"
 	};
+
+	// The window system of a desktop closes a window with it; no phone does.
+	inline constexpr const char* QUIT_SHORTCUT = PLATFORM_IS_MOBILE ? "" : "Alt+F4";
 
 	// The gestures that are not commands (mouse and panel keys). The text is static, so the rows are valid for the whole run.
 	std::span<const ShortcutRow> GestureShortcutRows();

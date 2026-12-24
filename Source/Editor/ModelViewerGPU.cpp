@@ -157,7 +157,7 @@ namespace
 				return false;
 			}
 
-			panel.m_Status = editor::DescribeModelWarnings(report.m_Warnings);
+			editor::ReportModelWarnings(panel, report.m_Warnings);
 		}
 
 		if (!render::ViewerSetModel(gpu.m_Viewer, model, jobs, nullptr, gpu.m_Allocator))
@@ -358,7 +358,7 @@ namespace
 			}
 		}
 
-		panel.m_Status = editor::DescribeModelWarnings(load.m_Report.m_Warnings);
+		editor::ReportModelWarnings(panel, load.m_Report.m_Warnings);
 
 		if (!render::ViewerSetModel(gpu.m_Viewer, load.m_Model, nullptr, &load.m_Prepared, gpu.m_Allocator))
 		{
@@ -665,15 +665,19 @@ namespace editor
 
 		if (isBackgroundLoad)
 		{
+			const bool isShownModel = outliner != nullptr && outliner->m_ModelKey == request.m_ModelPath;
+			const bool isNewChoice = isLoadDue || isShownModel;
+
 			if (isLoadDue)
 			{
 				gpu.m_LoadedModelPath = request.m_ModelPath;
 				gpu.m_HasModelLoadFailed = false;
 				StartModelLoad(gpu, panel);
 			}
-			else if (outliner != nullptr && outliner->m_ModelKey == request.m_ModelPath)
+
+			if (outliner != nullptr && isNewChoice)
 			{
-				// The shown model was chosen again: another one held over unsaved edits, and a permission for it, are gone.
+				// Another model held over unsaved edits, and a permission for it, are gone. The new one asks when it is ready.
 				OutlinerMayTakeModel(*outliner, request.m_ModelPath, false);
 			}
 		}

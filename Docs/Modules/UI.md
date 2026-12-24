@@ -13,7 +13,7 @@ The two targets are:
   `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, `FingerScroll` (a finger drag scrolls a list), the Dear ImGui text adapter.
   Needs: `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`).
 
-The canvas draws node titles at every zoom, and socket names, values and previews down to 35 percent.
+The canvas draws node titles at every zoom, and socket names, values and previews down to 35 percent at UI scale 1 (17.5 percent at scale 2).
 Off-screen nodes and links are culled.
 
 ## The node canvas

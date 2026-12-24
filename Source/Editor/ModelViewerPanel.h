@@ -109,6 +109,8 @@ namespace editor
 		u32 m_PanelHeight = 0;
 		bool m_IsRendererAvailable = false; // written by the host once the renderer's viewer exists
 		std::string m_Status; // last problem or warning of the model or its material, written by the host
+		// all warnings of the last import, until the workspace has put them into the Log
+		std::vector<std::string> m_NewWarnings;
 		std::string m_EnvironmentError; // why the chosen environment is not shown, written by the host
 		// written by the workspace: the open document has a compiled material
 		bool m_HasGraphMaterial = false;
@@ -138,6 +140,9 @@ namespace editor
 
 	// The warnings of a model's import as the lines of a status: the first ones, then how many more there are.
 	std::string DescribeModelWarnings(const std::vector<std::string>& warnings);
+
+	// Shows the warnings of the import that just ended (none: clears the status) and keeps all of them for the Log.
+	void ReportModelWarnings(ModelViewerPanel& panel, const std::vector<std::string>& warnings);
 
 	// `path` as the Model list spells it when the list holds that file, else unchanged: the folder of the list may be relative
 	// to the working folder. A model is known by its text, so another spelling of the shown one counts as another model.

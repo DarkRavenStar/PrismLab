@@ -154,7 +154,7 @@ Things to try on any scene:
 
 | Do | Expect |
 |---|---|
-| mouse wheel over the canvas | zoom at the cursor (10 percent per notch, 10 to 250 percent); node text, values and previews are drawn down to 35 percent, below that a card is a block with its title |
+| mouse wheel over the canvas | zoom at the cursor (10 percent per notch, 10 to 250 percent); node text, values and previews are drawn down to 35 percent (at UI scale 1), below that a card is a block with its title |
 | right-button drag, middle-button drag or Space+left drag (two fingers on a touch screen) | pan; no menu opens |
 | right click without moving | context menu |
 | drag a number on a card (an unlinked input) left or right | the value changes by 0.005 per pixel (whole numbers by 1), ten times finer with Shift; the node stays; one `Ctrl+Z` takes the whole drag back |

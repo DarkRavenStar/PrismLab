@@ -1243,6 +1243,13 @@ namespace editor
 
 	bool OutlinerSave(OutlinerPanel& panel)
 	{
+		if (panel.m_ScenePath[0] == '\0')
+		{
+			panel.m_Status = "save: type a file name for the scene in the Outliner first";
+
+			return false;
+		}
+
 		std::string error;
 		platform::FileStamp stamp;
 
@@ -1316,6 +1323,13 @@ namespace editor
 
 	bool OutlinerLoad(OutlinerPanel& panel)
 	{
+		if (panel.m_ScenePath[0] == '\0')
+		{
+			panel.m_Status = "load: type a file name for the scene in the Outliner first";
+
+			return false;
+		}
+
 		std::string error;
 		platform::FileStamp stamp;
 

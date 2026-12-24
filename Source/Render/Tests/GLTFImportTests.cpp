@@ -25,6 +25,7 @@
 #include "doctest/doctest.h"
 
 #include "Core/TrackingAllocator.h"
+#include "Platform/Tests/TestFolders.h"
 #include "Render/Cull.h"
 #include "Render/GLTFImport.h"
 #include "Render/ImageDecode.h"
@@ -905,7 +906,7 @@ TEST_CASE("ABufferShorterThanItsStatedLengthIsRefusedWithoutAskingForThatMemory"
 	constexpr u64 STATED_BYTES = 64 * 1024 * 1024;
 	constexpr u64 LARGEST_EXPECTED_BYTES = 1024 * 1024;
 	const std::string statedLength = "\"byteLength\": " + std::to_string(STATED_BYTES) + ",";
-	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_short_gltf_buffer_test";
+	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_short_gltf_buffer_test");
 	std::filesystem::create_directories(root);
 	std::ofstream(root / "short.bin", std::ios::binary) << "only a few bytes";
 
@@ -2625,8 +2626,9 @@ TEST_CASE("CombinedAccessorBufferUriAndHierarchyMutationsStayConsistent")
 
 TEST_CASE("ExternalBufferInAFolderWithANonASCIINameIsRead")
 {
-	const std::filesystem::path root = std::filesystem::temp_directory_path() / u8"prismlab_gltf_mod\u00e8le";
-	std::filesystem::remove_all(root);
+	const std::filesystem::path root =
+		platform_test::MakeUniqueTemporaryFolder(reinterpret_cast<const char*>(u8"prismlab_gltf_mod\u00e8le"));
+
 	std::filesystem::create_directories(root);
 
 	// TRIANGLE_GLTF's buffer as a file: three positions, three indices, two bytes of padding.
@@ -2654,8 +2656,7 @@ TEST_CASE("ExternalBufferInAFolderWithANonASCIINameIsRead")
 
 TEST_CASE("AnEmptyExternalBufferFileIsRefusedByName")
 {
-	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_gltf_empty_buffer";
-	std::filesystem::remove_all(root);
+	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_gltf_empty_buffer");
 	std::filesystem::create_directories(root);
 	std::ofstream(root / "tri.bin", std::ios::binary).flush();
 
@@ -2708,8 +2709,7 @@ TEST_CASE("ACharacterOfTwoJSONEscapesIsReadAsOne")
 
 TEST_CASE("ABufferFileNamedWithTwoJSONEscapesIsRead")
 {
-	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_gltf_escaped_pair";
-	std::filesystem::remove_all(root);
+	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_gltf_escaped_pair");
 	std::filesystem::create_directories(root);
 
 	// TRIANGLE_GLTF's buffer as a file: three positions, three indices, two bytes of padding.

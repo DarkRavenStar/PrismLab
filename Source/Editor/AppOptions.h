@@ -68,7 +68,7 @@ namespace editor
 		META_PROPERTY(min = 0, tooltip = "Debug: declare the graphics device lost after this many frames (0 = never)")
 		i32 m_InjectDeviceLossFrame = 0;
 
-		META_PROPERTY(tooltip = "Demo scene to open (pbr, material, stress, showcase, empty)")
+		META_PROPERTY(tooltip = "Demo scene to open (pbr, pbr_error, material, stress, showcase, empty)")
 		std::string m_Scene;
 
 		META_PROPERTY(tooltip = "vulkan-native, auto (Vulkan, else SDL), gpu, software; unset = auto (headless: software)")

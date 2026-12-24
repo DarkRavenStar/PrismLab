@@ -270,6 +270,8 @@ The script takes the first WSL distribution that has the compiler, `cmake` and `
 ## 7. Android
 
 1. Install the Android SDK, the NDK and a JDK 17 or 21.
+   For step 3 the emulator needs a virtual device: create one in the Device Manager of Android Studio with an x86_64 system image of Android 10 or newer.
+   `doctor` lists it under `avds`.
 2. Check what was found:
 
    ```powershell

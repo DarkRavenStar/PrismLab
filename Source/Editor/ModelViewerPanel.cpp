@@ -615,6 +615,12 @@ namespace editor
 		return text;
 	}
 
+	void ReportModelWarnings(ModelViewerPanel& panel, const std::vector<std::string>& warnings)
+	{
+		panel.m_Status = DescribeModelWarnings(warnings);
+		panel.m_NewWarnings = warnings;
+	}
+
 	bool SelectAssetFile(const char* folder, const char* name, i32 selectedIndex, i32& index, char* path, u32 capacity)
 	{
 		char candidate[ASSET_PATH_CAPACITY];

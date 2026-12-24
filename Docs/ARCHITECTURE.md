@@ -508,7 +508,7 @@ Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_ben
   `ShaderService` compiles with DXC on the blocking lane and keeps the last good shader while you edit.
   A 200-node graph lowers, optimises and emits in 0.076 ms in total; one DXC compile to DXIL takes 22.9 ms in process against 46.5 ms as a child process ([Material compile benchmark](Benchmarks/Material.md)).
 - **UI canvas** ([page](Modules/UI.md)).
-  The node canvas on Dear ImGui draws titles at every zoom, sockets, values and previews down to 35 percent, and skips off-screen nodes and links.
+  The node canvas on Dear ImGui draws titles at every zoom, sockets, values and previews down to 35 percent at UI scale 1, and skips off-screen nodes and links.
   The inspector is generated from the reflection tables.
 - **MSDF text** ([page](Modules/UI.md#crisp-text-at-any-zoom-msdf)).
   Each glyph is converted once, at 32 pixels per em, into a three-channel signed distance field.

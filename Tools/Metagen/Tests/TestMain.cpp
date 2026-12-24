@@ -964,7 +964,6 @@ enum class Second { RED };
 			"    struct Vec3 m_Position{};",
 			"    struct math::Vec3 m_Scale = {};",
 			"    enum Mode m_Mode{ Mode::FAST };",
-			"    struct List<int> m_Items{ 1, 2 };",
 			"    struct Inner { f32 m_X; };",
 			"    struct API Exported { f32 m_Y; };",
 			"    struct Derived final : public Inner { f32 m_Z; };",
@@ -991,7 +990,18 @@ enum class Second { RED };
 			names += field.m_Name + " ";
 		}
 
-		CHECK_FMT(names == "m_Position m_Scale m_Mode m_Items m_After ", "the members: %s", names.c_str());
+		CHECK_FMT(names == "m_Position m_Scale m_Mode m_After ", "the members: %s", names.c_str());
+
+		// A template metagen does not know is refused with the keyword as it is without it, never left out in silence.
+		for (const char* member : { "    struct List<int> m_Items{ 1, 2 };", "    List<int> m_Items{ 1, 2 };" })
+		{
+			const metagen::FileModel refused =
+				metagen::ParseHeader(JoinLines({ "META_STRUCT()", "struct A", "{", member, "};" }));
+
+			REQUIRE(refused.m_Diagnostics.size() == 1);
+			const std::string& message = refused.m_Diagnostics[0].m_Message;
+			CHECK_FMT(message.starts_with("template type 'List<int>' in A::m_Items"), "%s: %s", member, message.c_str());
+		}
 	}
 
 	// A UTF-8 byte order mark, as some editors and PowerShell write it, is no part of the text.

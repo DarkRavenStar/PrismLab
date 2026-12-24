@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -483,6 +484,24 @@ TEST_CASE("TheLogReportsTheErrorsOfASecondBrokenMaterial")
 	DrawEditorFrame(*workspace);
 	DrawEditorFrame(*workspace);
 	CHECK(CountLogLinesStartingWith(*workspace, COMPILE_ERROR) == 2);
+}
+
+// The status under the picture has room for the first few; a user must be able to read the rest somewhere.
+TEST_CASE("TheLogShowsEveryWarningOfAModelImport")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const std::vector<std::string> warnings = { "loss one", "loss two", "loss three", "loss four", "loss five", "loss six" };
+	ed::ReportModelWarnings(workspace->m_ModelViewerPanel, warnings);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+
+	for (const std::string& warning : warnings)
+	{
+		CAPTURE(warning);
+		CHECK(CountLogLinesStartingWith(*workspace, ("Model: " + warning).c_str()) == 1);
+	}
 }
 
 TEST_CASE("CompileChipSaysWhenTheDocumentIsNotAMaterial")
@@ -2072,6 +2091,43 @@ TEST_CASE("AQuestionAboutAFileShowsTheWholePath")
 	offer.m_DocumentPath = path;
 	workspace->m_Autosave.m_RecoveryOffers.push_back(offer);
 	CHECK_FALSE(isTextCut("Recover last session"));
+}
+
+TEST_CASE("AnEmptySceneFileFieldAsksForAName")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::OutlinerPanel& outliner = workspace->m_OutlinerPanel;
+	outliner.m_ScenePath[0] = '\0';
+	CHECK_FALSE(ed::OutlinerSave(outliner));
+	CHECK(Contains(outliner.m_Status, "type a file name"));
+	CHECK_FALSE(ed::OutlinerLoad(outliner));
+	CHECK(Contains(outliner.m_Status, "type a file name"));
+
+	outliner.m_HasUnsavedEdits = true;
+	workspace->m_PendingDiscard = ed::DiscardAction::QUIT;
+	const std::string text = ReadEditorText(*workspace, "Unsaved changes");
+	REQUIRE(Contains(text, "The Outliner scene has unsaved changes."));
+	CHECK(Contains(text, "The scene has no file name"));
+	CHECK_FALSE(Contains(text, "Save writes the scene to"));
+}
+
+TEST_CASE("TheUnsavedChangesQuestionSaysWhyADemoGraphCannotBeSaved")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "stress");
+	const u32 node = 0;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+	REQUIRE(!ed::CanSaveDocument(*workspace));
+	REQUIRE(workspace->m_Document->IsModified());
+	workspace->m_PendingDiscard = ed::DiscardAction::QUIT; // a scripted run never asks by itself
+
+	const std::string text = ReadEditorText(*workspace, "Unsaved changes");
+	REQUIRE(Contains(text, "The open document has unsaved changes."));
+	CHECK(Contains(text, "Only a material graph can be saved"));
+	CHECK_FALSE(Contains(text, "Save before the editor closes?"));
 }
 
 // The text at the right edge of a bar ends inside the window while there is room. In a window too narrow for both sides it

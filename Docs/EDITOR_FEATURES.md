@@ -36,7 +36,7 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also re
 | --- | --- | --- |
 | `Ctrl+P` | Command palette | `ControlPOpensAndEscapeClosesTheCommandPalette` |
 | `Ctrl+Y` | Redo | `ControlYRedoesAGraphEdit` |
-| `Alt+F4` | Quit | none |
+| `Alt+F4` | Quit (not on phones) | none |
 | `Up, Down, Enter` | Choose and run in a search popup | none |
 | `Escape` | Close a popup | none |
 | `Shift+drag a number` | Change it in ten times finer steps | `Shift drags a field ten times finer and a field drag starts no box select` (SelfTest.cpp) |
@@ -144,7 +144,7 @@ The shortcut column is what the command table advertises, not evidence that pres
 | File: Save document | `Ctrl+S` | Save the open material graph to its file; the first save asks for a name. Other graphs cannot be saved (Ctrl+S). | none |
 | File: Save document as... | `Ctrl+Shift+S` | Save the open material graph to another .prismdoc file, which Save then writes to (Ctrl+Shift+S). | none |
 | Edit: Preferences |  | Open the preferences: idle power-save, Performance HUD, UI scale and autosave. | none |
-| View: Toggle Idle Power-Save |  | Rest at 15 frames per second while nothing changes, or draw at the full rate always. | none |
+| View: Toggle Idle Power-Save |  | Draw fewer frames while nothing changes (15, then about 4 per second), or the full rate always. | none |
 | View: Toggle Performance HUD |  | Show or hide the live frame numbers over the node canvas. | none |
 | View: Performance |  | Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory. | none |
 | View: UI Scale Increase |  | Make the interface 25 % larger (at most 400 %). | none |
@@ -319,7 +319,7 @@ Not counted: the status bar, the self-test caption bar and `render::DrawStatsWin
 - [ ] `Begin` `Graph`: the node canvas window; none
 - [ ] `Begin` `##add_node_search`: none
 - [ ] `Begin` `Preferences`: none
-- [ ] `Checkbox` `Idle power-save (15 FPS when idle)`: none
+- [ ] `Checkbox` `Idle power-save`: none
 - [ ] `Checkbox` `Performance HUD`: none
 - [ ] `SliderFloat` `##ui_scale`: none
 - [ ] `Button` `Reset`: none
@@ -412,7 +412,7 @@ A command's menu item and palette entry are separate interaction paths (palette 
 - [ ] Menu `Model Viewer, Outliner and lights` (Help > Tours): none
 - [ ] Menu `Renderer stress and Frame Graph` (Help > Tours): none
 - [ ] Menu `Complete Feature Showcase` (Help > Tours): none
-- [ ] Menu `Editor graph features` (Help > Tours, the tenth bundled tour, `all_features.tour.json`): none; it has no palette command
+- [ ] Menu `Editor graph features` (Help > Tours, the tenth bundled tour, `all_features.tour.json`): none
 - [ ] Menu `Bundled Examples`, each of the five `.mtlx` files (File menu): none
 
 ## Runtime-generated menus and inspector controls

@@ -49,7 +49,7 @@
     },
     {
       "m_Title": "Resources, barriers and diagnostics",
-      "m_Text": "Below the cards: the resource table with each resource's lifetime, and Buffers and barriers with the state transitions the graph plans. The line above the cards counts the passes and barriers and gives the attachment traffic; problems of the graph are listed under it in red.",
+      "m_Text": "Below the cards: the resource table with each resource's lifetime, and Buffers and barriers with each buffer and the places where a pass waits for an earlier one. The line above the cards counts the passes and barriers and gives the attachment traffic; problems of the graph are listed under it in red.",
       "m_Highlight": "frame_graph"
     },
     {

@@ -1227,6 +1227,22 @@ namespace
 		DestroyPanels(*panels, editorGpu);
 	}
 
+	// An import that ends, without a model, when the test says so. `userData` is the test's std::atomic<bool>.
+	bool ImportThatFailsWhenTold(const char*, render::ModelAsset&, render::GLTFReport& report, void* userData)
+	{
+		const std::atomic<bool>& mayEnd = *static_cast<const std::atomic<bool>*>(userData);
+		const u64 deadline = SDL_GetTicks() + BACKGROUND_WORK_TIMEOUT_MILLISECONDS;
+
+		while (!mayEnd.load(std::memory_order_acquire) && SDL_GetTicks() < deadline)
+		{
+			SDL_Delay(1);
+		}
+
+		report.m_Error = "no such model";
+
+		return false;
+	}
+
 	// A model held over unsaved Outliner edits, then one that fails to load: nothing waits for an answer any more.
 	void RunFailedModelAfterAHeldOne(const SharedInputs& inputs)
 	{
@@ -1239,6 +1255,7 @@ namespace
 		const std::unique_ptr<editor::ModelViewerGPU> gpu = std::make_unique<editor::ModelViewerGPU>();
 		const std::unique_ptr<editor::ModelViewerPanel> panel = std::make_unique<editor::ModelViewerPanel>();
 		const std::unique_ptr<editor::OutlinerPanel> outliner = std::make_unique<editor::OutlinerPanel>();
+		std::atomic<bool> mayImportEnd{ false }; // outlives the load that reads it
 		const ScopedViewerShutdown shutdown(*gpu, editorGpu, inputs.m_Jobs);
 		editor::ModelViewerRequest& request = panel->m_Request;
 		request.m_IsOrbiting = false;
@@ -1287,16 +1304,26 @@ namespace
 
 		REQUIRE(outliner->m_IsModelChangeWaiting);
 
+		gpu->m_ModelLoad->m_Import = ImportThatFailsWhenTold;
+		gpu->m_ModelLoad->m_ImportUserData = &mayImportEnd;
+
 		// "Discard edits and show the model" pressed while the model that will fail is chosen
 		outliner->m_IsModelChangeAllowed = true;
 		std::snprintf(request.m_ModelPath, sizeof request.m_ModelPath, "%s/missing.glb", folder.c_str());
 
+		// The question was about the other model: it ends with the choice, not with the end of this one's load.
+		frame();
+		CHECK(!outliner->m_IsModelChangeWaiting);
+		CHECK(panel->m_Status == "Loading model...");
+		mayImportEnd.store(true, std::memory_order_release);
+
 		RunFramesUntil
 		(
 			frame,
-			[&]() { return !outliner->m_IsModelChangeWaiting; }
+			[&]() { return gpu->m_HasModelLoadFailed; }
 		);
 
+		CHECK(gpu->m_HasModelLoadFailed);
 		CHECK(!outliner->m_IsModelChangeWaiting);
 		CHECK(!outliner->m_IsModelChangeAllowed);
 		CHECK(outliner->m_HasUnsavedEdits);

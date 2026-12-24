@@ -95,7 +95,7 @@ namespace editor
 		PerformanceContext m_Context;
 		bool m_IsHUDVisible = false; // View > Performance HUD, --perf-hud
 		bool m_IsHUDShownByFlagOnly = false; // --perf-hud shows it for this run; the settings file keeps its own choice
-		// The host says each frame that the idle power-save rest is throttling the frame rate (15 FPS): the HUD and the panel then
+		// The host says each frame that the idle power-save rest is throttling the frame rate: the HUD and the panel then
 		// show "IDLE (power-save)" so a low idle rate is not mistaken for low performance.
 		bool m_IsIdleThrottled = false;
 		// Top-right corner of the Node Graph canvas in screen pixels, set by the workspace while the canvas is shown: where the HUD
