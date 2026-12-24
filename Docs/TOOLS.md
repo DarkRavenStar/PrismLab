@@ -295,6 +295,8 @@ More on the scripts whose one line in the table above is not enough.
 - `CompileShaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
   DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDXC`, `Source/Material/ShaderService.cpp`): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable, `$VULKAN_SDK/Bin`, then `PATH`.
   A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`Check.py --require dxc` sets it).
+- `PackageRelease.py`: builds and packages the Windows editor and tools archives, or the Linux tools archive; writes `SHA256SUMS.txt` and can unpack and smoke-test the release.
+  The Windows release includes the saved documents from `Samples/`, `Docs/GettingStarted.md`, and a versioned VS Code extension `.vsix`.
 - `SceneScreenshots.py`:
   runs the editor headless on every demo scene and checks the screenshots.
 - `IncludeOrder.py` (`include_order.bat`): the include rule `[header.incl.order]` of `Docs/Style/CodingStandard.h`.

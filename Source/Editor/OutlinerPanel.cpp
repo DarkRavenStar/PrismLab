@@ -11,6 +11,7 @@
 
 #include "imgui.h"
 
+#include "Core/Hash.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Jobs/JobSystem.h"
 #include "Platform/ContentURI.h"
@@ -249,6 +250,39 @@ namespace
 		}
 
 		return key.empty() ? std::string("the built-in model") : TextOfPath(PathOfText(key.c_str()).filename());
+	}
+
+	// What the rows of a scene file count by number: the nodes with names and parents, and each instance's node and mesh.
+	u64 ModelShapeHash(const render::ModelAsset& model)
+	{
+		u64 hash = core::Fnv1a64Number(model.m_Nodes.size(), core::FNV1A_64_OFFSET_BASIS);
+
+		for (const render::ModelNode& node : model.m_Nodes)
+		{
+			hash = core::Fnv1a64(node.m_Name, hash);
+			hash = core::Fnv1a64Number(node.m_Parent, hash);
+		}
+
+		hash = core::Fnv1a64Number(model.m_Instances.size(), hash);
+
+		for (const render::ModelInstance& instance : model.m_Instances)
+		{
+			hash = core::Fnv1a64Number(instance.m_Node, hash);
+			hash = core::Fnv1a64Number(instance.m_Primitive, hash);
+		}
+
+		return hash;
+	}
+
+	constexpr const char* CHANGED_MODEL_NOTE = " (the model has changed since this scene was saved)";
+
+	// After a load: the scene's hash becomes that of the model on screen. True when the file was saved with another shape.
+	bool TakeShownModelShape(editor::OutlinerPanel& panel)
+	{
+		const u64 savedShape = std::exchange(panel.m_Scene.m_ModelShapeHash, panel.m_ModelShapeHash);
+		const bool areShapesKnown = savedShape != 0 && panel.m_ModelShapeHash != 0;
+
+		return areShapesKnown && savedShape != panel.m_ModelShapeHash;
 	}
 
 	const char* ResultText(scene::SceneResult result)
@@ -1077,6 +1111,8 @@ namespace editor
 		panel.m_OwnSceneFiles.clear();
 
 		panel.m_ModelInstanceCount = static_cast<u32>(model.m_Instances.size());
+		panel.m_ModelShapeHash = ModelShapeHash(model);
+		panel.m_Scene.m_ModelShapeHash = panel.m_ModelShapeHash;
 		panel.m_TransformVersionSent = 0;
 		MarkSceneSaved(panel);
 		panel.m_IsLoadConfirmPending = false;
@@ -1379,16 +1415,21 @@ namespace editor
 		const std::string shownModel = ModelNameOfKey(panel.m_ModelKey);
 		const std::string savedModel = std::exchange(panel.m_Scene.m_ModelName, shownModel);
 		const bool areModelsKnown = !savedModel.empty() && !shownModel.empty();
+		const bool isShapeChanged = TakeShownModelShape(panel);
 
 		if (areModelsKnown && savedModel != shownModel)
 		{
 			panel.m_Status += " (saved with another model: " + savedModel + ")";
 		}
+		else if (isShapeChanged)
+		{
+			panel.m_Status += CHANGED_MODEL_NOTE;
+		}
 
 		return true;
 	}
 
-	bool OutlinerRecover(OutlinerPanel& panel, const char* path)
+	bool OutlinerRecover(OutlinerPanel& panel, const char* path, bool* isMigrated)
 	{
 		std::string error;
 		const bool isLoaded =
@@ -1401,6 +1442,12 @@ namespace editor
 			return false;
 		}
 
+		// after a good load the loader has a message only for a file of another layout
+		if (isMigrated != nullptr)
+		{
+			*isMigrated = !error.empty();
+		}
+
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
 		panel.m_Active = {};
 		panel.m_Renaming = {};
@@ -1410,6 +1457,11 @@ namespace editor
 		panel.m_IsLoadConfirmPending = false;
 		panel.m_IsSaveConfirmPending = false;
 		panel.m_Status = "recovered the unsaved edits of the last session";
+
+		if (TakeShownModelShape(panel))
+		{
+			panel.m_Status += CHANGED_MODEL_NOTE;
+		}
 
 		return true;
 	}

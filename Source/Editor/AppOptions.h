@@ -104,7 +104,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Rebuild the default dock layout even if imgui.ini has one")
 		bool m_ShouldResetLayout = false;
 
-		META_PROPERTY(tooltip = "Job system worker threads, -1 = hardware threads minus one, 0 = inline")
+		META_PROPERTY(min = -1, max = 1024, tooltip = "Job system worker threads, -1 = hardware threads minus one, 0 = inline")
 		i32 m_WorkerThreadCount = -1;
 
 		META_PROPERTY(tooltip = "Start this guided tour (a .tour.json file) on the first frame")
@@ -112,6 +112,12 @@ namespace editor
 
 		META_PROPERTY(tooltip = "Import this MaterialX file (.mtlx) on the first frame")
 		std::string m_ImportPath;
+
+		META_PROPERTY(tooltip = "Open this editor document (.prismdoc) on the first frame")
+		std::string m_DocumentPath;
+
+		META_PROPERTY(tooltip = "Save the open editor document to this path after a headless run")
+		std::string m_SaveDocumentPath;
 
 		META_PROPERTY(min = 0, tooltip = "With --app.tour-path: press Next this many times at start")
 		i32 m_TourStepCount = 0;

@@ -290,7 +290,7 @@ Both workflows are in `.github/workflows/`.
 - [release.yml](../.github/workflows/release.yml) runs on a tag `v*` and by hand.
   - It runs `Tools/PackageRelease.py --smoke-test` on Windows (`windows-x64` job) and, for the tools only, on Linux (`linux-tools` job).
     The Windows job installs a pinned Vulkan SDK first, because the editor package holds the compiled shaders; without DXC the script stops before it builds.
-  - A tag attaches the archives and the checksum files to the GitHub Release (`softprops/action-gh-release@v2`); a manual run keeps them as workflow artifacts.
+  - A tag attaches the archives, the VS Code extension file (`.vsix`) and the checksum files to the GitHub Release (`softprops/action-gh-release@v2`); a manual run keeps them as workflow artifacts.
 
 To cut a release, set its number in the `project()` line of the root `CMakeLists.txt` (and in the test `prismlab_cli_version`, [CMakeLists.txt](../Source/CLI/CMakeLists.txt)): the CLI, the packages and the Android and OpenHarmony apps take it from there.
 Then tag the commit with the same number and push the tag:
@@ -318,6 +318,8 @@ The archives:
 - `prismlab-tools-linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
 - `SHA256SUMS.txt`: in `sha256sum -c` format.
   The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.
+  On Windows, the sums also cover `PrismLab-CodeFormat-<version>.vsix`; the editor zip contains `Samples/` (only `.prismdoc` files: another file there, such as the `.undo` that `--save-document` writes, stops the packing) and `GettingStarted.md`, and both zips contain the guide.
+  The smoke test checks the extension package and each guide, and opens every packed `.prismdoc` sample headlessly: each must exit 0 and print no `[WARN]` or `[ERROR]` line, at least three samples must exist, and an exit with 77 (no graphics adapter) is reported as skipped, with the counts of samples opened and skipped.
 
 Packaging rules:
 

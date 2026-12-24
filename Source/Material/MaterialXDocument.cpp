@@ -30,6 +30,29 @@ namespace
 	// library document, element table) are many times the text, so an unbounded text is an unbounded allocation.
 	constexpr size_t MAX_DOCUMENT_BYTES = 16u * 1024u * 1024u;
 
+	// The library names an element without a name by trying one name after another: the time grows with the square of
+	// their number. A real file names its elements.
+	constexpr u32 MAX_UNNAMED_ELEMENTS = 1000;
+
+	bool HasTooManyUnnamedElements(const pugi::xml_node& root)
+	{
+		u32 count = 0;
+		const pugi::xml_node found = root.find_node
+		(
+			[&count](const pugi::xml_node& node)
+			{
+				const bool isElement = node.type() == pugi::node_element;
+				const std::string_view name = node.attribute("name").value();
+				const bool hasNoName = name.empty();
+				count += isElement && hasNoName ? 1u : 0u;
+
+				return count > MAX_UNNAMED_ELEMENTS;
+			}
+		);
+
+		return !found.empty();
+	}
+
 	// 1-based line of a byte offset, for parse errors.
 	u32 LineOfOffset(std::string_view text, ptrdiff_t offset)
 	{
@@ -432,6 +455,17 @@ namespace material::mtlx
 				(
 					Severity::ERROR,
 					"MaterialX import: an input of a graph has both an interfacename and a node link, which never ends"
+				);
+
+				return false;
+			}
+
+			if (HasTooManyUnnamedElements(root))
+			{
+				report.Add
+				(
+					Severity::ERROR,
+					"MaterialX import: more than " + std::to_string(MAX_UNNAMED_ELEMENTS) + " elements are without a name"
 				);
 
 				return false;

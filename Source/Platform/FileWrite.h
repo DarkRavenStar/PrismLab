@@ -37,7 +37,8 @@ namespace platform
 	//                     without share-delete, e.g. an editor or a virus scanner);
 	//   IO_ERROR          write, flush or close failed (disk full), or symbolic links that loop or are more than 40 deep.
 	// A pipe or a device (/dev/null, NUL) is written to directly and stays what it is.
-	// For content:// paths, the registered handler performs the write; atomicity depends on the handler.
+	// For content:// paths, the registered handler performs the write; atomicity depends on the handler. After a write
+	// that fails, the content read before it is written back.
 	// For filesystem paths, failure before replacement leaves the target untouched; temporary-file cleanup is best effort.
 	// If replacement fails, the target is untouched; `failedReplace` says whether to keep the temporary file or try to remove it.
 	// By default it stays, preserving the new content; each failed attempt leaves one file of its own.

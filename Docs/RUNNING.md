@@ -177,7 +177,8 @@ build/msvc/bin/Debug/prismlab_editor.exe --open history --screenshot history.png
 python -I Tools/SceneScreenshots.py --compilers msvc                                       # every scene, checked, into build/screenshots
 ```
 
-- `--after N` renders N frames before the picture is taken (default 8). A run that is told to end earlier (Ctrl+C) exits with code 1.
+- `--after N` renders N frames before the picture is taken (default 8).
+  A run that is told to end earlier (Ctrl+C) exits with code 1.
 - `--open` takes `palette`, `search`, `framegraph`, `history`, `performance`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`, or several of them separated by commas (`--open palette,history`): the panels come to the front, then the popup opens.
 - The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 - A build made with `ENGINE_EDITOR_SELFTEST=OFF`, which the release packages are, refuses `--selftest` and `--demo` with exit code 2.
@@ -232,6 +233,8 @@ The OpenHarmony app also reads extra arguments from an `arguments.txt` in its ra
 | `--jobs N` | `--app.worker-thread-count` | job system workers: `-1` = hardware threads minus one, `0` = everything on the main thread (easy to step through) |
 | `--tour FILE`, `--tour-steps N` | `--app.tour-path`, `--app.tour-step-count` | start a guided tour and press Next N times |
 | `--import FILE.mtlx` | `--app.import-path` | import a MaterialX file on the first frame; a file that does not import fails a headless run |
+| `--document FILE.prismdoc` | `--app.document-path` | open an editor document on the first frame; a document that does not open, opens with a warning, or whose material does not compile fails a headless run (a window stays open and shows the problem in the Log) |
+| `--save-document FILE.prismdoc` | `--app.save-document-path` | save the open document after `--smoke` or `--screenshot`; a scene that cannot be saved fails the run |
 | `--report-timing` | `--app.should-report-timing` | print frame timings at exit |
 | `--perf-hud` | `--app.should-show-performance-hud` | show the Performance HUD from the first frame (View > Performance HUD) |
 | `--no-frame-limit` | `--app.should-disable-frame-limit` | never rest between frames (for benchmarks); by default frames are limited to save power |

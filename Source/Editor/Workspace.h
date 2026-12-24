@@ -187,6 +187,8 @@ namespace editor
 		i32 m_TourStepCount = 0; // with m_TourPath: press Next this many times at start
 		// import this MaterialX file on the first frame (screenshots, recordings)
 		const char* m_ImportPath = "";
+		// open this editor document on the first frame
+		const char* m_DocumentPath = "";
 		// The command line drives the run: nothing asks, so nothing waits for an answer.
 		bool m_IsScripted = false;
 		// --tour-play: the tour takes its next step by itself; cleared once the user takes the window over

@@ -4204,6 +4204,75 @@ TEST_CASE("DXCCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
 	fs::remove_all(folder, ec);
 }
 
+// dxc is a front end: the compiler is the library it loads.
+TEST_CASE("DXCCacheKeyChangesWithTheLibraryBesideTheCompiler")
+{
+	std::random_device entropy;
+	const fs::path folder = fs::temp_directory_path() / ("prismlab_material_tests_library_" + std::to_string(entropy()));
+	std::error_code ec;
+#ifdef _WIN32
+	const fs::path libraries[] = { "dxcompiler.dll" };
+	const fs::path compiler = "dxc.exe";
+#else
+	// the SDK and release archives, then the folders of distributions
+	const fs::path libraries[] =
+	{
+		"../lib/libdxcompiler.so",
+		"../lib64/libdxcompiler.so",
+		"../lib/x86_64-linux-gnu/libdxcompiler.so",
+	};
+
+	const fs::path compiler = "bin/dxc";
+#endif
+	const char* const contents[2] = { "library build one", "library build two" };
+#ifndef _WIN32
+	// the loader's own path would win over the folders made here
+	const bool hasLoaderPath = std::getenv("LD_LIBRARY_PATH") != nullptr;
+	const std::string loaderPath = hasLoaderPath ? std::getenv("LD_LIBRARY_PATH") : "";
+	unsetenv("LD_LIBRARY_PATH");
+#endif
+
+	for (const fs::path& library : libraries)
+	{
+		u64 hashes[2] = {};
+
+		for (u32 i = 0; i < 2; ++i)
+		{
+			fs::remove_all(folder, ec);
+			const fs::path dxc = folder / compiler;
+			const fs::path libraryPath = (dxc.parent_path() / library).lexically_normal();
+			fs::create_directories(dxc.parent_path(), ec);
+			fs::create_directories(libraryPath.parent_path(), ec);
+			REQUIRE((std::ofstream(dxc, std::ios::binary) << "the same front end").good());
+			REQUIRE((std::ofstream(libraryPath, std::ios::binary) << contents[i]).good());
+			const std::u8string dxcText = dxc.u8string();
+			const std::u8string cacheText = (folder / "cache").u8string();
+			material::ShaderService* service = material::ShaderServiceCreate
+			(
+				{
+					.m_CacheDirectory = std::string(cacheText.begin(), cacheText.end()),
+					.m_DXCPath = std::string(dxcText.begin(), dxcText.end()),
+					.m_UseInProcessCompiler = false,
+				},
+				nullptr
+			);
+
+			hashes[i] = material::ShaderHash(*service, { .m_Hlsl = "text", .m_Target = material::ShaderTarget::SPIRV });
+			material::ShaderServiceDestroy(service);
+		}
+
+		CHECK(hashes[0] != hashes[1]);
+	}
+
+	fs::remove_all(folder, ec);
+#ifndef _WIN32
+	if (hasLoaderPath)
+	{
+		setenv("LD_LIBRARY_PATH", loaderPath.c_str(), 1);
+	}
+#endif
+}
+
 TEST_CASE("PackagedShaderIsReadOnlyOnMemoryCacheMiss")
 {
 	material::ShaderRequest request;

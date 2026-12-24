@@ -274,7 +274,8 @@ namespace editor
 		}
 
 		const SceneToRecover taken = std::exchange(waiting, {});
-		const bool isOpened = OutlinerRecover(panel, taken.m_AutosavePath.c_str());
+		bool isMigrated = false;
+		const bool isOpened = OutlinerRecover(panel, taken.m_AutosavePath.c_str(), &isMigrated);
 
 		if (!isOpened)
 		{
@@ -302,7 +303,22 @@ namespace editor
 		if (WriteSceneAutosave(workspace))
 		{
 			RemoveRecoveryRecord(workspace, taken.m_AutosavePath);
-			RemoveAutosaveFile(workspace, taken.m_AutosavePath);
+
+			if (isMigrated)
+			{
+				// the fields the new layout lacks are only in that file
+				LogToWorkspace
+				(
+					workspace,
+					LogLevel::WARN,
+					"Written with another layout; the file as it was is kept: %s",
+					taken.m_AutosavePath.c_str()
+				);
+			}
+			else
+			{
+				RemoveAutosaveFile(workspace, taken.m_AutosavePath);
+			}
 		}
 	}
 } // namespace editor

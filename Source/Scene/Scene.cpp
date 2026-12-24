@@ -943,6 +943,7 @@ namespace scene
 	void ClearScene(scene::SceneTables& scene)
 	{
 		scene.m_ModelName.clear();
+		scene.m_ModelShapeHash = 0;
 		scene.m_Names.clear();
 		scene.m_Parents.clear();
 		scene.m_Locals.clear();

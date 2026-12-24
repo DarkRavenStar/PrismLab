@@ -205,6 +205,58 @@ namespace
 
 		return ui::INVALID_INDEX;
 	}
+
+	// True when `frame` holds nodes and `nodes` names every one of them: a new frame round `nodes` takes the whole frame.
+	bool AreAllItsNodesNamed(
+		const ui::GraphView& view,
+		const std::vector<u8>& isSocketLinked,
+		const ui::SelectionBitset& nodes,
+		const ui::Rect& frame
+	)
+	{
+		bool hasHeld = false;
+
+		for (u32 i = 0; i < view.m_Nodes.size(); ++i)
+		{
+			const ui::NodeRow& node = view.m_Nodes[i];
+			const f32 height = ui::NodeCardHeight(view, node, isSocketLinked);
+			const ui::Rect card = ui::MakeRect(node.m_Position, { .x = ui::NodeCardWidth(node), .y = height });
+
+			if (!ui::DoesFrameHold(frame, card))
+			{
+				continue;
+			}
+
+			if (i >= nodes.Size() || !nodes[i])
+			{
+				return false;
+			}
+
+			hasHeld = true;
+		}
+
+		return hasHeld;
+	}
+
+	// Grows `bounds` round `frame` when the new frame takes it (held, or all its nodes named) and leaves no room for both
+	// headers; true when it grew.
+	bool GrowAroundTakenFrame(const ui::FrameRow& frame, bool isNamed, ui::Rect& bounds)
+	{
+		const ui::Rect inner = ui::MakeRect(frame.m_Position, frame.m_Size);
+		ui::Rect around = ui::ExpandRect(inner, editor::FRAME_PADDING);
+		around.min.y -= ui::FRAME_HEADER_HEIGHT;
+		const bool isTaken = isNamed || ui::DoesFrameHold(bounds, inner);
+		const bool isClear = ui::ContainsRect(bounds, around);
+
+		if (!isTaken || isClear)
+		{
+			return false;
+		}
+
+		bounds = ui::RectUnion(bounds, around);
+
+		return true;
+	}
 } // namespace
 
 namespace editor
@@ -691,6 +743,19 @@ namespace editor
 
 		bounds = ui::ExpandRect(bounds, FRAME_PADDING);
 		bounds.min.y -= ui::FRAME_HEADER_HEIGHT;
+
+		// The new frame goes round the frames it takes along, so their headers stay free. Each one grows it at most once.
+		for (bool hasGrown = true; hasGrown;)
+		{
+			hasGrown = false;
+
+			for (const ui::FrameRow& frame : view.m_Frames)
+			{
+				const ui::Rect inner = ui::MakeRect(frame.m_Position, frame.m_Size);
+				const bool isNamed = AreAllItsNodesNamed(view, isSocketLinked, nodes, inner);
+				hasGrown |= GrowAroundTakenFrame(frame, isNamed, bounds);
+			}
+		}
 
 		return true;
 	}

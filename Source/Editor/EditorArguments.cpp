@@ -96,7 +96,42 @@ namespace
 		{ .m_Flag = "tour", .m_Target = "app.tour-path" },
 		{ .m_Flag = "tour-steps", .m_Target = "app.tour-step-count" },
 		{ .m_Flag = "import", .m_Target = "app.import-path" },
+		{ .m_Flag = "document", .m_Target = "app.document-path" },
+		{ .m_Flag = "save-document", .m_Target = "app.save-document-path" },
 	};
+
+	// --document does not mix with another way to fill the first frame, and --save-document needs a run that ends by itself.
+	// False (with *exitCode 2) after the reason on stderr.
+	bool IsDocumentUseAllowed(const editor::AppOptions& storage, bool hasScreenshotPath, bool hasTourPath, int* exitCode)
+	{
+		const bool hasDocumentPath = !storage.m_DocumentPath.empty();
+		const bool hasImportPath = !storage.m_ImportPath.empty();
+		const bool hasSaveDocumentPath = !storage.m_SaveDocumentPath.empty();
+		const char* reason = nullptr;
+
+		if (hasDocumentPath && hasImportPath)
+		{
+			reason = "--document and --import cannot be combined";
+		}
+		else if (hasDocumentPath && hasTourPath)
+		{
+			reason = "--document and --tour cannot be combined";
+		}
+		else if (hasSaveDocumentPath && !storage.m_IsSmokeRun && !hasScreenshotPath)
+		{
+			reason = "--save-document requires --smoke or --screenshot";
+		}
+
+		if (reason == nullptr)
+		{
+			return true;
+		}
+
+		std::fprintf(stderr, "prismlab_editor: %s\n", reason);
+		*exitCode = 2;
+
+		return false;
+	}
 } // namespace
 
 namespace editor_host
@@ -118,6 +153,7 @@ namespace editor_host
 		workspace.m_TourPath = storage.m_TourPath.c_str();
 		workspace.m_TourStepCount = storage.m_TourStepCount;
 		workspace.m_ImportPath = storage.m_ImportPath.c_str();
+		workspace.m_DocumentPath = storage.m_DocumentPath.c_str();
 		workspace.m_ShouldShowPerformanceHUD = storage.m_ShouldShowPerformanceHUD;
 	}
 
@@ -355,6 +391,11 @@ namespace editor_host
 		const bool hasTourFramePrefix = !storage.m_TourFramePrefix.empty();
 		const bool hasDemoName = !storage.m_DemoName.empty();
 
+		if (!IsDocumentUseAllowed(storage, hasScreenshotPath, hasTourPath, exitCode))
+		{
+			return false;
+		}
+
 		if (options.m_SelfTestFramePrefix &&
 			(!storage.m_IsSelfTest || storage.m_IsSmokeRun || hasScreenshotPath || hasTourPath || hasTourFramePrefix ||
 			 hasDemoName))
@@ -390,6 +431,7 @@ namespace editor_host
 		}
 
 		options.m_DemoName = storage.m_DemoName.c_str();
+		options.m_SaveDocumentPath = storage.m_SaveDocumentPath.empty() ? nullptr : storage.m_SaveDocumentPath.c_str();
 		CopyWorkspaceOptions(storage, options.m_Workspace);
 		options.m_WorkerThreadCount = storage.m_WorkerThreadCount;
 

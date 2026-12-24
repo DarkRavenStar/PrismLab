@@ -3208,6 +3208,43 @@ TEST_CASE("AFrameAroundARerouteIsAsWideAsTheDot")
 	CHECK(size.x == size.y - ui::FRAME_HEADER_HEIGHT);
 }
 
+TEST_CASE("AFrameAroundAFrameLeavesTheInnerHeaderFree")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
+	REQUIRE(document != nullptr);
+	const ui::SelectionBitset selection = { 1, 1 };
+	document->WrapInFrame(selection, "Inner");
+	document->WrapInFrame(selection, "Outer");
+	const size_t frameCount = document->View().m_Frames.size();
+	REQUIRE(frameCount >= 2);
+
+	const ui::FrameRow& inner = document->View().m_Frames[frameCount - 2];
+	const ui::FrameRow& outer = document->View().m_Frames[frameCount - 1];
+	CHECK(outer.m_Position.y <= inner.m_Position.y - ui::FRAME_HEADER_HEIGHT);
+	CHECK(outer.m_Position.x < inner.m_Position.x);
+}
+
+// A card moved inwards leaves the inner frame sticking out past the new bounds.
+TEST_CASE("AFrameAroundALooseFrameLeavesItsHeaderFree")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
+	REQUIRE(document != nullptr);
+	const ui::SelectionBitset selection = { 1, 1 };
+	document->WrapInFrame(selection, "Inner");
+	const u32 right = document->View().m_Nodes[0].m_Position.x > document->View().m_Nodes[1].m_Position.x ? 0u : 1u;
+	const u32 moved[] = { right };
+	document->MoveSelection(moved, {}, { .x = -ui::FRAME_HEADER_HEIGHT, .y = 0.0f });
+	document->WrapInFrame(selection, "Outer");
+	const size_t frameCount = document->View().m_Frames.size();
+	REQUIRE(frameCount >= 2);
+
+	const ui::FrameRow& inner = document->View().m_Frames[frameCount - 2];
+	const ui::FrameRow& outer = document->View().m_Frames[frameCount - 1];
+	CHECK(outer.m_Position.y <= inner.m_Position.y - ui::FRAME_HEADER_HEIGHT);
+}
+
 TEST_CASE("DocumentUndoKeepsTheFramesWhenAPayloadEndsEarly")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());

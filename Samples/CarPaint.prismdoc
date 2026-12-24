@@ -1,0 +1,135 @@
+{
+  "m_Version": 2,
+  "m_Type": "material",
+  "m_Nodes": [
+    {
+      "m_Type": "RGB",
+      "m_Position": [
+        240.00002,
+        100
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "OpenPbrSurface",
+      "m_Position": [
+        640,
+        100
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "MaterialOutput",
+      "m_Position": [
+        1000,
+        100
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": false,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    }
+  ],
+  "m_Links": [
+    {
+      "m_FromNode": 0,
+      "m_FromOutput": 0,
+      "m_ToNode": 1,
+      "m_ToInput": 0
+    },
+    {
+      "m_FromNode": 1,
+      "m_FromOutput": 0,
+      "m_ToNode": 2,
+      "m_ToInput": 0
+    }
+  ],
+  "m_Values": [
+    {
+      "m_Node": 0,
+      "m_Input": 0,
+      "m_Value": [
+        0.04,
+        0.14,
+        0.48,
+        1
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 0,
+      "m_Value": [
+        0.8,
+        0.8,
+        0.8,
+        1
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 1,
+      "m_Value": [
+        0.85,
+        0.85,
+        0.85,
+        0.85
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 2,
+      "m_Value": [
+        0.16,
+        0.16,
+        0.16,
+        0.16
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 3,
+      "m_Value": [
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 4,
+      "m_Value": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 6,
+      "m_Value": [
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "m_Frames": []
+}

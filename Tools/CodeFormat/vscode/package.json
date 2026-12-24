@@ -4,7 +4,7 @@
     "description": "PrismLab Code Formatter: clang-format + codeformat formatting for the shared C++ style, designated-initializer helpers, own-line layout colours, guide links and style lint. Each part can be switched off.",
     "version": "0.2.1",
     "publisher": "codeformat",
-    "license": "UNLICENSED",
+    "license": "MIT",
     "private": true,
     "engines": {
         "vscode": "^1.90.0"
@@ -24,7 +24,7 @@
         "test:unit": "npm run compile && node --test out/test/unit/*.test.js",
         "test:host": "npm run compile && node out/test/host/run.js",
         "test": "npm run test:unit && npm run test:host",
-        "package": "npm run compile && vsce package --no-dependencies --allow-missing-repository --skip-license -o dist/codeformat-cpp.vsix"
+        "package": "npm run compile && node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links -o dist/codeformat-cpp.vsix"
     },
     "contributes": {
         "grammars": [

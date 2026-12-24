@@ -133,6 +133,8 @@ namespace scene
 		u64 m_LocalsLayoutHash = 0;
 		// The model whose parts m_ModelInstances and m_SourceNodes count: a name for people, "" when it is not known.
 		std::string m_ModelName;
+		// A hash of what the rows count by number (the nodes and instances of that model), 0 when it is not known.
+		u64 m_ModelShapeHash = 0;
 		std::vector<std::string> m_Names;
 		std::vector<u32> m_Parents; // row of the parent, NO_ROW for a root
 		std::vector<LocalTransformComponent> m_Locals;

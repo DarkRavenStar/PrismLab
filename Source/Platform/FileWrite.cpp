@@ -3,13 +3,17 @@
 
 #include "Platform/FileWrite.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "Core/Log.h"
 #include "Platform/ContentURI.h"
+#include "Platform/FileRead.h"
 #include "Platform/WidePath.h"
 
 #if PLATFORM_IS_WINDOWS
@@ -29,6 +33,62 @@
 
 namespace
 {
+	// True when the document holds all of the new content or all of the previous one after a failed write.
+	bool LeavesNewOrPreviousContent(const char* uri, std::span<const u8> bytes, const std::vector<u8>& previous)
+	{
+		std::vector<u8> left;
+
+		if (platform::ReadWholeFile(uri, left) != platform::PlatformStatus::OK)
+		{
+			return false;
+		}
+
+		const bool isWritten = std::equal(left.begin(), left.end(), bytes.begin(), bytes.end());
+
+		return isWritten || left == previous;
+	}
+
+	// An Android SAF content:// URI can neither take a sibling .tmp file nor be renamed over: the handler writes it
+	// directly (truncating, ContentResolver mode "wt"). Such a write can fail and leave the document empty or half
+	// written, so its content is read first and written back after a failure that left neither that nor the new content.
+	platform::PlatformStatus WriteContentKeepingPrevious(const char* uri, std::span<const u8> bytes)
+	{
+		const platform::ContentURIHandler handler = platform::GetContentURIHandler();
+
+		if (handler.m_Write == nullptr)
+		{
+			return platform::PlatformStatus::NOT_SUPPORTED;
+		}
+
+		std::vector<u8> previous;
+		bool hasPrevious = false;
+
+		if (handler.m_Read != nullptr)
+		{
+			hasPrevious = platform::ReadWholeFile(uri, previous) == platform::PlatformStatus::OK;
+		}
+
+		const platform::PlatformStatus status = handler.m_Write(uri, bytes, handler.m_UserData);
+
+		if (status != platform::PlatformStatus::OK && hasPrevious)
+		{
+			// A write can report a failure although all of it arrived (a flush a pipe does not take), or fail before it
+			// opened the document: then there is nothing to put back.
+			if (LeavesNewOrPreviousContent(uri, bytes, previous))
+			{
+				return status;
+			}
+
+			const platform::PlatformStatus restored = handler.m_Write(uri, previous, handler.m_UserData);
+
+			if (restored != platform::PlatformStatus::OK)
+			{
+				CORE_LOG_ERROR("cannot put the previous content of %s back; it may be incomplete", uri);
+			}
+		}
+
+		return status;
+	}
 
 	// Numbers the saves of this process, so that two threads saving one path never share a temporary file.
 	std::atomic<u32> s_TemporarySequence = 0;
@@ -509,16 +569,7 @@ namespace platform
 
 		if (IsContentURI(path))
 		{
-			const ContentURIHandler handler = GetContentURIHandler();
-
-			if (handler.m_Write == nullptr)
-			{
-				return platform::PlatformStatus::NOT_SUPPORTED;
-			}
-
-			// An Android SAF content:// URI can neither take a sibling .tmp file nor be renamed over: the handler writes
-			// it directly (truncating, ContentResolver mode "wt"). Not atomic, so `failedReplace` has no meaning here.
-			return handler.m_Write(path, bytes, handler.m_UserData);
+			return WriteContentKeepingPrevious(path, bytes);
 		}
 
 		// Asked of the path itself: on Linux the link /dev/fd/N of a pipe reads "pipe:[1234]", which names no file.

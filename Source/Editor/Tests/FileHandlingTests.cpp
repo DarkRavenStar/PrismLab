@@ -2443,3 +2443,69 @@ TEST_CASE("ALostRunOffersItsDocumentAndItsOutlinerScene")
 	CHECK(next->m_Document->IsModified());
 	CHECK(HasRecoveredNode(*next));
 }
+
+TEST_CASE("ASaveLeavesAFileThatOnlyHasTheNameOfAnUndoHistory")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::string undoPath = editor::UndoFilePath(path.c_str());
+	std::ofstream(LongPath(undoPath), std::ios::binary) << "my notes";
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	MoveFirstNode(*workspace);
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	CHECK(ReadTestText(undoPath) == "my notes");
+}
+
+TEST_CASE("ARunThatEndsWhileItTakesAnAutosaveLeavesItOffered")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	REQUIRE(!autosavePath.empty());
+	const std::string takenPath = editor::AutosaveFilePath(folder.m_Path, "", 2, 0);
+	REQUIRE(editor::MoveAutosaveWithRecord(autosavePath, takenPath)); // the run ends here
+	CHECK(MakeLaterRun(folder.m_Path, 3)->m_Autosave.m_RecoveryOffers.size() == 1);
+}
+
+// A folder stands for a file that cannot be read (locked, or no permission).
+TEST_CASE("ASaveSaysThatItCannotReadWhatStandsAtTheUndoPath")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::string undoPath = editor::UndoFilePath(path.c_str());
+	REQUIRE(std::filesystem::create_directory(LongPath(undoPath)));
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	MoveFirstNode(*workspace);
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	bool isSaid = false;
+
+	for (const editor::LogLine& line : workspace->m_Log)
+	{
+		isSaid = isSaid || line.m_Text.find("cannot be read") != std::string::npos;
+	}
+
+	CHECK(isSaid);
+}
+
+// The scene is written again in the new layout: the fields that layout lacks are only in the file of the lost run.
+TEST_CASE("ARecoveredSceneOfAnotherLayoutKeepsItsFile")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace("");
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+	const std::string lostPath = crashed->m_SceneAutosave.m_WrittenPath;
+	std::string text;
+	REQUIRE(platform::ReadWholeFile(lostPath.c_str(), text) == platform::PlatformStatus::OK);
+	const std::string key = "\"m_LocalsLayoutHash\":";
+	const size_t found = text.find(key);
+	REQUIRE(found != std::string::npos);
+	const size_t start = text.find_first_of("0123456789", found + key.size());
+	REQUIRE(start != std::string::npos);
+	text.replace(start, text.find_first_not_of("0123456789", start) - start, "12345");
+	std::ofstream(LongPath(lostPath), std::ios::binary) << text;
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(editor::RecoverAutosave(*next));
+	REQUIRE(HasRecoveredNode(*next));
+	CHECK(!editor::IsFileMissing(lostPath.c_str()));
+}

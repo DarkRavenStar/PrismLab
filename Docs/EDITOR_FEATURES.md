@@ -467,6 +467,8 @@ The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOp
 - [ ] `--app.worker-thread-count` (alias `--jobs`)
 - [ ] `--app.tour-path` (alias `--tour`)
 - [ ] `--app.import-path` (alias `--import`)
+- [ ] `--app.document-path` (alias `--document`)
+- [ ] `--app.save-document-path` (alias `--save-document`)
 - [ ] `--app.tour-step-count` (alias `--tour-steps`)
 - [ ] `--help` and the errors for unknown flags (`reflect::CommandLine`)
 - [ ] Environment variables: `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` (start folders of the Model Viewer, else the bundled `Assets/` folder when one is found, or the package's `models` folder on Android and HarmonyOS, `ModelViewerPanel.cpp`), `PRISMLAB_CPU_CANVAS` (draw the canvas on the CPU, `EditorHost.cpp`), `PRISMLAB_PLANNED_BARRIERS` (`0` disables planned barriers, `Source/Render/Device.cpp`)

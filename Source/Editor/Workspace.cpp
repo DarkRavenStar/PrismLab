@@ -4386,6 +4386,7 @@ namespace
 	// The last frame of the shortest headless run (--smoke, three frames); the dock layout has its final size by then.
 	constexpr u64 STARTUP_OPTIONS_FRAME = 2;
 	constexpr u32 STARTUP_FILE_FRAME_COUNT = 2; // an --import is applied in the second frame
+	constexpr u64 STARTUP_FILE_FRAME = 1; // the index of that frame; a --document is opened in it too
 	// The options come after the panels of their frame: the next frame draws the view, a tab brought to the front takes it
 	// and the popups open, and a popup takes one more to get its size.
 	constexpr u32 STARTUP_VIEW_FRAME_COUNT = static_cast<u32>(STARTUP_OPTIONS_FRAME) + 3;
@@ -5517,9 +5518,81 @@ namespace
 			workspace.m_Log.empty() ? std::string("MaterialX import failed") : workspace.m_Log.back().m_Text;
 	}
 
-	// The files the command line names for the first frame: the MaterialX import, then the tour (which makes its own document).
+	// The text of the first warning or error that the log got after `firstLine`, empty when there is none.
+	std::string FirstProblemSince(const editor::Workspace& workspace, std::size_t firstLine)
+	{
+		for (std::size_t index = firstLine; index < workspace.m_Log.size(); ++index)
+		{
+			const editor::LogLine& line = workspace.m_Log[index];
+
+			if (line.m_Level == editor::LogLevel::WARN || line.m_Level == editor::LogLevel::ERR)
+			{
+				return line.m_Text;
+			}
+		}
+
+		return std::string();
+	}
+
+	// --app.document-path: open the saved document on the first frame; a document that does not open, or opens with a warning,
+	// fails a scripted run. A failure that is already there (an unknown --open panel) stays.
+	void ApplyStartupDocument(editor::Workspace& workspace)
+	{
+		if (workspace.m_Options.m_DocumentPath[0] == '\0' || workspace.m_FrameIndex != STARTUP_FILE_FRAME)
+		{
+			return;
+		}
+
+		const std::size_t previousLogSize = workspace.m_Log.size();
+		// the recent files keep the path from any working folder
+		const std::string documentPath = editor::MakeAbsolutePathText(workspace.m_Options.m_DocumentPath);
+
+		if (!editor::OpenDocumentFromPath(workspace, documentPath.c_str()))
+		{
+			workspace.m_StartupFailure =
+				workspace.m_Log.empty() ? std::string("Document open failed") : workspace.m_Log.back().m_Text;
+
+			return;
+		}
+
+		const std::string problem = FirstProblemSince(workspace, previousLogSize);
+		const bool hasProblem = !problem.empty();
+		const bool hasFailure = !workspace.m_StartupFailure.empty();
+
+		if (hasProblem && !hasFailure)
+		{
+			workspace.m_StartupFailure = problem;
+		}
+	}
+
+	// A scripted --app.document-path run fails when the material of the document it opened does not compile. The compile is
+	// the Update of the frame that opened the document, so this runs after that Update; a window run opens such a document as
+	// usual (the Log and the status bar show the errors).
+	void CheckStartupDocumentCompiles(editor::Workspace& workspace)
+	{
+		const bool isDocumentGiven = workspace.m_Options.m_DocumentPath[0] != '\0';
+		const bool isOpenFrame = workspace.m_FrameIndex == STARTUP_FILE_FRAME;
+		const bool hasFailure = !workspace.m_StartupFailure.empty();
+
+		if (!isDocumentGiven || !isOpenFrame || !workspace.m_Options.m_IsScripted || hasFailure)
+		{
+			return;
+		}
+
+		const editor::MaterialResult* material = workspace.m_Document->Material();
+
+		if (material == nullptr || material->m_ErrorCount == 0)
+		{
+			return;
+		}
+
+		workspace.m_StartupFailure = "Material does not compile: " + std::to_string(material->m_ErrorCount) + " diagnostic(s)";
+	}
+
+	// The files the command line names for the first frame: a document, a MaterialX import, then a tour.
 	void ApplyStartupFiles(editor::Workspace& workspace)
 	{
+		ApplyStartupDocument(workspace);
 		ApplyStartupImport(workspace);
 		ApplyStartupTour(workspace);
 	}
@@ -6409,7 +6482,7 @@ namespace editor
 			return STARTUP_VIEW_FRAME_COUNT;
 		}
 
-		return options.m_ImportPath[0] != '\0' ? STARTUP_FILE_FRAME_COUNT : 1;
+		return options.m_ImportPath[0] != '\0' || options.m_DocumentPath[0] != '\0' ? STARTUP_FILE_FRAME_COUNT : 1;
 	}
 
 	void InitializeWorkspace(editor::Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine)
@@ -6613,6 +6686,7 @@ namespace editor
 		UpdateAutosave(workspace, ImGui::GetIO().DeltaTime);
 
 		LogMaterialCompile(workspace);
+		CheckStartupDocumentCompiles(workspace);
 
 		// The named controls are recorded only while a tour plays or a test probe looks (UI/WidgetTable.h).
 		const bool isTourRunning = workspace.m_Tour.m_Status == TourStatus::RUNNING;

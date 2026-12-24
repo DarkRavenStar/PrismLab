@@ -15,8 +15,11 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <set>
@@ -2356,6 +2359,237 @@ TEST_CASE("TheStartupImportOpensAMaterialXExample")
 	CHECK(!missing->m_StartupFailure.empty());
 }
 
+TEST_CASE("TheStartupDocumentOpensASavedDocumentAndRefusesInvalidFiles")
+{
+	const HeadlessUI headless;
+	const u64 ticks = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+	const std::filesystem::path folder =
+		std::filesystem::temp_directory_path() / ("prismlab_document_test_" + std::to_string(ticks));
+
+	std::error_code error;
+	REQUIRE(std::filesystem::create_directory(folder, error));
+	const std::string savedPath = (folder / "saved.prismdoc").string();
+	const std::string invalidPath = (folder / "invalid.prismdoc").string();
+	const std::string missingPath = (folder / "missing.prismdoc").string();
+
+	const std::unique_ptr<editor::Workspace> source = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*source, { .m_Scene = "pbr" }, { .m_Registry = &Registry() });
+	const std::size_t savedNodeCount = source->m_Document->View().m_Nodes.size();
+	REQUIRE(editor::SaveDocumentToPath(*source, savedPath.c_str()));
+
+	const std::unique_ptr<editor::Workspace> opened = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions openOptions =
+	{
+		.m_Scene = "empty",
+		.m_DocumentPath = savedPath.c_str(),
+		.m_IsScripted = true,
+	};
+
+	editor::InitializeWorkspace(*opened, openOptions, { .m_Registry = &Registry() });
+
+	for (u32 frame = 0; frame < editor::StartupFrameCount(openOptions); ++frame)
+	{
+		DrawEditorFrame(*opened);
+	}
+
+	CHECK(opened->m_StartupFailure.empty());
+	CHECK(opened->m_Document->View().m_Nodes.size() == savedNodeCount);
+
+	{
+		std::ofstream invalid(invalidPath);
+		invalid << "not a prism document";
+	}
+	const auto checkFailure = [&](const std::string& path)
+	{
+		const std::unique_ptr<editor::Workspace> failed = std::make_unique<editor::Workspace>();
+		const editor::WorkspaceOptions options =
+		{
+			.m_Scene = "empty",
+			.m_DocumentPath = path.c_str(),
+			.m_IsScripted = true,
+		};
+
+		editor::InitializeWorkspace(*failed, options, { .m_Registry = &Registry() });
+
+		for (u32 frame = 0; frame < editor::StartupFrameCount(options); ++frame)
+		{
+			DrawEditorFrame(*failed);
+		}
+
+		CHECK_FALSE(failed->m_StartupFailure.empty());
+	};
+
+	checkFailure(missingPath);
+	checkFailure(invalidPath);
+
+	std::filesystem::remove_all(folder, error);
+}
+
+namespace
+{
+	// An empty folder under the temporary folder, removed with the object.
+	struct StartupDocumentFolder
+	{
+		explicit StartupDocumentFolder(const char* name)
+		{
+			const u64 ticks = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+			const std::string folderName = std::string("prismlab_startup_") + name + std::to_string(ticks);
+			m_Path = std::filesystem::temp_directory_path() / folderName;
+			std::error_code error;
+			m_IsCreated = std::filesystem::create_directory(m_Path, error);
+		}
+
+		~StartupDocumentFolder()
+		{
+			std::error_code error;
+			std::filesystem::remove_all(m_Path, error);
+		}
+
+		StartupDocumentFolder(const StartupDocumentFolder&) = delete;
+		StartupDocumentFolder& operator=(const StartupDocumentFolder&) = delete;
+
+		std::string File(const char* name) const
+		{
+			return (m_Path / name).string();
+		}
+
+		std::filesystem::path m_Path;
+		bool m_IsCreated = false;
+	};
+
+	// Starts a workspace like the editor does for these options and draws the frames of its startup.
+	std::unique_ptr<editor::Workspace> RunStartup(const editor::WorkspaceOptions& options)
+	{
+		std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		editor::InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
+
+		for (u32 frame = 0; frame < editor::StartupFrameCount(options); ++frame)
+		{
+			DrawEditorFrame(*workspace);
+		}
+
+		return workspace;
+	}
+
+	// Saves the scene `scene` as a document at `path`.
+	bool SaveSceneAsDocument(const char* scene, const char* path)
+	{
+		const std::unique_ptr<editor::Workspace> source = std::make_unique<editor::Workspace>();
+		editor::InitializeWorkspace(*source, { .m_Scene = scene }, { .m_Registry = &Registry() });
+
+		return editor::SaveDocumentToPath(*source, path);
+	}
+} // namespace
+
+// A document that opens, but with a warning (here: a link the type rule refuses is left out), fails a scripted run.
+TEST_CASE("TheStartupDocumentThatOpensWithAWarningFailsTheScriptedRun")
+{
+	const HeadlessUI headless;
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const StartupDocumentFolder folder("warning");
+	REQUIRE(folder.m_IsCreated);
+
+	// TextureCoordinate gives a vec2 and the "a" input (the second one) of MixColor takes a colour: the file is valid, the
+	// graph refuses the link
+	editor::DocumentFile file;
+	file.m_Nodes.resize(2);
+	file.m_Nodes[0].m_Type = "TextureCoordinate";
+	file.m_Nodes[1].m_Type = "MixColor";
+	file.m_Links.push_back(
+	{
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = 1,
+	});
+
+	const std::string path = folder.File("refused_link.prismdoc");
+
+	{
+		std::ofstream out(path, std::ios::binary);
+		out << editor::WriteDocumentText(Registry(), file);
+	}
+
+	const std::unique_ptr<editor::Workspace> scripted = RunStartup(
+	{
+		.m_Scene = "empty",
+		.m_DocumentPath = path.c_str(),
+		.m_IsScripted = true,
+	});
+
+	CHECK(scripted->m_Document->View().m_Nodes.size() == 2); // it did open
+	CHECK(scripted->m_Document->View().m_Links.empty());
+	CHECK(scripted->m_StartupFailure.find("link(s) were left out") != std::string::npos);
+}
+
+// A failure the workspace already has (an unknown --open panel) is not erased by a document that opens cleanly.
+TEST_CASE("TheStartupDocumentKeepsTheFailureOfAnUnknownPanel")
+{
+	const HeadlessUI headless;
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const StartupDocumentFolder folder("panel");
+	REQUIRE(folder.m_IsCreated);
+	const std::string path = folder.File("good.prismdoc");
+	REQUIRE(SaveSceneAsDocument("pbr", path.c_str()));
+
+	const std::unique_ptr<editor::Workspace> workspace = RunStartup(
+	{
+		.m_Scene = "empty",
+		.m_OpenPanel = "no-such-panel",
+		.m_DocumentPath = path.c_str(),
+		.m_IsScripted = true,
+	});
+
+	CHECK(!workspace->m_Document->View().m_Nodes.empty()); // the document opened
+	CHECK(workspace->m_StartupFailure.starts_with("Unknown panel"));
+}
+
+// A document whose material does not compile fails a scripted run; a window opens it as usual.
+TEST_CASE("TheStartupDocumentWhoseMaterialDoesNotCompileFailsOnlyTheScriptedRun")
+{
+	const HeadlessUI headless;
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const StartupDocumentFolder folder("compile");
+	REQUIRE(folder.m_IsCreated);
+	const std::string path = folder.File("broken.prismdoc");
+	REQUIRE(SaveSceneAsDocument("pbr_error", path.c_str()));
+
+	const std::unique_ptr<editor::Workspace> scripted = RunStartup(
+	{
+		.m_Scene = "empty",
+		.m_DocumentPath = path.c_str(),
+		.m_IsScripted = true,
+	});
+
+	REQUIRE(scripted->m_Document->Material() != nullptr);
+	CHECK(scripted->m_Document->Material()->m_ErrorCount > 0);
+	CHECK(scripted->m_StartupFailure.starts_with("Material does not compile"));
+
+	const std::unique_ptr<editor::Workspace> window = RunStartup(
+	{
+		.m_Scene = "empty",
+		.m_DocumentPath = path.c_str(),
+		.m_IsScripted = false,
+	});
+
+	REQUIRE(window->m_Document->Material() != nullptr);
+	CHECK(window->m_Document->Material()->m_ErrorCount > 0); // it opened, with its errors in the Log
+	CHECK(window->m_StartupFailure.empty());
+
+	// a document that compiles stays a success
+	const std::string goodPath = folder.File("good.prismdoc");
+	REQUIRE(SaveSceneAsDocument("pbr", goodPath.c_str()));
+
+	const std::unique_ptr<editor::Workspace> good = RunStartup(
+	{
+		.m_Scene = "empty",
+		.m_DocumentPath = goodPath.c_str(),
+		.m_IsScripted = true,
+	});
+
+	CHECK(good->m_StartupFailure.empty());
+}
+
 TEST_CASE("UnknownStartupSceneFallsBackToMaterial")
 {
 	const HeadlessUI headless;
@@ -3276,6 +3510,34 @@ TEST_CASE("TwoTapsAFingersWidthApartAreADoubleClickAtAPhonesScale")
 	DrawEditorFrame(*workspace);
 	DrawEditorFrame(*workspace);
 	CHECK(io.MouseClickedLastCount[ImGuiMouseButton_Left] == 2);
+}
+
+TEST_CASE("AFingerDragScrollsTheShortcutsWindowAndLeavesItInPlace")
+{
+	constexpr f32 SWIPE_PIXELS = 90.0f;
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+	workspace->m_IsShortcutsWindowOpen = true;
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* shortcuts = FindWindowNamed(editor::SHORTCUTS_WINDOW_NAME);
+	REQUIRE(shortcuts != nullptr);
+	REQUIRE(shortcuts->ScrollMax.y > 0.0f);
+	const ImVec2 position = shortcuts->Pos;
+	SwipeUp(*workspace, *shortcuts, SWIPE_PIXELS);
+	CHECK(shortcuts->Scroll.y > 0.0f);
+	CHECK(shortcuts->Pos.x == position.x);
+	CHECK(shortcuts->Pos.y == position.y);
+
+	// a finger on the title bar still moves the window
+	const ImVec2 title(position.x + shortcuts->Size.x * 0.5f, position.y + shortcuts->TitleBarHeight * 0.5f);
+	SwipeUpFrom(*workspace, title, SWIPE_PIXELS * 0.5f);
+	CHECK(shortcuts->Pos.y < position.y);
 }
 
 TEST_CASE("AFingerDragScrollsTheCommandPaletteAndTheNodeSearch")

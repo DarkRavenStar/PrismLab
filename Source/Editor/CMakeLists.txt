@@ -193,11 +193,56 @@ elseif(NOT ANDROID)
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown flag -size"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;-size;800x600"
                      -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    # A mistyped thread count must not start a thread for every unit of it.
+    add_test(NAME prismlab_editor_too_many_jobs_exits_2
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=is outside"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--jobs;1025"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     # A file flag without a value (an empty variable of a script) must not open the editor.
     add_test(NAME prismlab_editor_empty_screenshot_path_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=needs a value"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--screenshot="
                      -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    # --document opens a saved document on the first frame and fails a scripted run that cannot; --save-document writes the
+    # open one from a headless run, so a saved scene opens again.
+    add_test(NAME prismlab_editor_missing_document_exits_1
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=no_such"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--document;no_such.prismdoc"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_document_with_import_exits_2
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=cannot be combined"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--document;a.prismdoc;--import;a.mtlx"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_document_with_tour_exits_2
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=cannot be combined"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--document;a.prismdoc;--tour;a.tour.json"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_save_document_needs_a_headless_run_exits_2
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=requires --smoke or --screenshot"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--save-document;a.prismdoc"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    # A file of an earlier run must not let the open test pass: the fixtures delete the old file (and its undo and backup files),
+    # then the save test writes it, then the open test reads it. Naming the open test alone runs all three.
+    add_test(NAME prismlab_editor_clean_saved_document
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -E rm -f ${CMAKE_BINARY_DIR}/smoke_saved.prismdoc ${CMAKE_BINARY_DIR}/smoke_saved.prismdoc.undo
+                     ${CMAKE_BINARY_DIR}/smoke_saved.prismdoc.bak)
+    add_test(NAME prismlab_editor_save_document
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=0 "-DEXPECTED_OUTPUT="
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--scene;pbr;--save-document;${CMAKE_BINARY_DIR}/smoke_saved.prismdoc"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_open_saved_document
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=0 "-DEXPECTED_OUTPUT="
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--document;${CMAKE_BINARY_DIR}/smoke_saved.prismdoc"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
+    set_tests_properties(prismlab_editor_missing_document_exits_1 prismlab_editor_save_document prismlab_editor_open_saved_document
+        PROPERTIES RESOURCE_LOCK gpu)
+    set_tests_properties(prismlab_editor_clean_saved_document PROPERTIES FIXTURES_SETUP SavedDocumentCleaned)
+    set_tests_properties(prismlab_editor_save_document PROPERTIES FIXTURES_REQUIRED SavedDocumentCleaned
+        FIXTURES_SETUP SavedDocumentWritten)
+    set_tests_properties(prismlab_editor_open_saved_document PROPERTIES FIXTURES_REQUIRED SavedDocumentWritten)
+    # These three would open a window on the desktop if their refusal ever broke: the dummy video driver has none.
+    set_tests_properties(prismlab_editor_document_with_import_exits_2 prismlab_editor_document_with_tour_exits_2
+        prismlab_editor_save_document_needs_a_headless_run_exits_2 PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy" TIMEOUT 60)
     set_tests_properties(prismlab_editor_missing_tour_exits_1 prismlab_editor_missing_tour_after_1_exits_1
         prismlab_editor_unknown_panel_exits_1 PROPERTIES RESOURCE_LOCK gpu)
     add_test(NAME prismlab_editor_unknown_scene_exits_2

@@ -43,7 +43,7 @@ The flush then removes dead rows and counting-sorts by depth in O(rows).
 A flush with nothing to do costs one flag test.
 
 The saved columns are the reflected part of `SceneTables`.
-They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion`, `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L140-L143)) and `m_ModelName` (the model the file was made with: the Outliner says so when it loads the file onto another one).
+They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion`, `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L140-L143)) `m_ModelName` (the model the file was made with) and `m_ModelShapeHash` (a hash of that model's nodes): the Outliner says so when it loads the file onto another model or a changed one.
 Nothing in `SceneRuntime` is saved: world matrices, depths, handle map, dirty flags, selection and render rows.
 
 ## Usages

@@ -7,10 +7,12 @@
 
 Windows x64 writes
     <out>/prismlab-tools-win-x64.zip    prismlab_lint.exe, codeformat.exe, metagen.exe, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md,
-                                        licences/
+                                        licences/, GettingStarted.md
     <out>/prismlab-editor-win-x64.zip   prismlab_editor.exe, prismlab_cli.exe, the DLLs built next to them (SDL3.dll, dxcompiler.dll,
                                         dxil.dll when the build or the SDKs have them), fonts/, tours/, shaders, Assets/, Examples/,
+                                        Samples/*.prismdoc, GettingStarted.md,
                                         README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/
+    <out>/PrismLab-CodeFormat-<version>.vsix   the VS Code extension
 Linux x64 writes <out>/prismlab-tools-linux-x64.tar.gz (the same three tools and files); the editor is Windows only here.
 Every archive carries the repository's LICENSE, Docs/THIRD_PARTY_NOTICES.md and, below licences/, the licence text of every bundled
 library (LICENCE_TEXTS): most licences ask for their text beside a binary. Packing fails when one of them is missing.
@@ -24,6 +26,11 @@ through Tools/Toolchains.py, which finds Visual Studio. --skip-build packs the e
 --smoke-test unpacks every archive into a new folder below the system temp folder (outside the repository), and runs the programs
 from there with a PATH of the Windows folders only, so a DLL found through the developer PATH, a build folder or the repository
 cannot hide a missing file: prismlab_lint --version --root . (it looks for a repository first and exits 2 without --root), codeformat --help, metagen --help, prismlab_editor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
+It also opens every packed sample (prismlab_editor --smoke --document Samples/<name>): each must exit 0 or 77 (no graphics adapter:
+counted as skipped, "samples: N opened, M skipped") and print no line that starts with [WARN] or [ERROR]; at least MINIMUM_SAMPLE_COUNT
+samples must exist, and with none skipped all must open; when all are skipped the last line says that no sample was opened;
+each archive must carry a non-empty GettingStarted.md, and the editor archive is checked together with its .vsix.
+Samples/ holds only .prismdoc files: another file (--save-document leaves X.prismdoc.undo and .bak) stops the packing.
 (codeformat has no --version; --help is its cheapest run that proves the program starts.)
 Exit codes: 0 packed (and the smoke test passed), 1 a step failed, 2 bad usage."""
 
@@ -31,6 +38,7 @@ import argparse
 import gzip
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -57,7 +65,7 @@ COMPILER_CHECK_TIMEOUT_SECONDS = 180  # Tools/CompileShaders.py compiles one sma
 MISSING_DLL_EXIT_CODE = 0xC0000135  # STATUS_DLL_NOT_FOUND as Windows reports it
 SMOKE_TIMEOUT_SECONDS = 120  # the headless smoke run
 RUNTIME_DLL_SUFFIX = ".dll"
-GPU_SKIP_EXIT_CODE = 77  # CTest's convention in this repository: no GPU or shaders here, not a failure
+GPU_SKIP_EXIT_CODE = 77  # CTest's convention in this repository: no GPU or shaders here, not a failure (but not for a sample)
 # Optional runtime files of the editor: copied when found (build folder, then the SDKs), reported when not.
 OPTIONAL_DLLS = ("dxcompiler.dll", "dxil.dll")
 # Licence files every archive carries: (name in the archive, path below the root).
@@ -133,6 +141,19 @@ ABSOLUTE_PATH = re.compile(
     r"|(?:(?<![\w./~-])|(?<=file://))/(?:home|Users)/\w[^\s\"'<>|]*"
 )
 TOOL_TEST_OPTIONS = ("-DPRISMLINT_BUILD_TESTS=OFF", "-DCODEFORMAT_BUILD_TESTS=OFF", "-DMETAGEN_BUILD_TESTS=OFF")
+MINIMUM_SAMPLE_COUNT = 3
+SAMPLE_SUFFIX = ".prismdoc"
+SAMPLES_FOLDER = ROOT / "Samples"
+GUIDE_NAME = "GettingStarted.md"
+GUIDE_FILE = ROOT / "Docs" / GUIDE_NAME
+GUIDE_ARCHIVE_KEYS = ("tools", "editor")  # the archives that carry the guide
+# What the guide must not say (working notes) and must say (the extension install command with the file name).
+GUIDE_FORBIDDEN_TEXTS = ("(Source:", "maintainer")
+GUIDE_REQUIRED_TEXT = "PrismLab-CodeFormat-"
+# A log line of the editor that reports a problem: core::LogLevelName (Source/Core/Log.cpp) prints "[WARN] " and "[ERROR] "
+# at the start of a line. A line such as "[INFO] no error here" is no problem.
+LOG_PROBLEM_LINE = re.compile(r"^\[(?:WARN|ERROR)\]", re.MULTILINE)
+EXTENSION_FOLDER = ROOT / "Tools" / "CodeFormat" / "vscode"
 
 
 class PackagingError(Exception):
@@ -188,6 +209,12 @@ def build_all(tools_only):
     for folder, windows_preset, _program in TOOLS:
         build_tool(folder, windows_preset)
     if not tools_only:
+        if IS_WINDOWS:
+            npm = shutil.which("npm")
+            if not npm:
+                raise PackagingError("npm not found on PATH; install Node.js and npm to package the VS Code extension")
+            run([npm, "ci", "--ignore-scripts"], EXTENSION_FOLDER)
+            run([npm, "run", "package"], EXTENSION_FOLDER)
         try:
             run(under_msvc(["cmake", "--preset", "msvc", *EDITOR_OPTIONS]), ROOT)
             run(under_msvc(["cmake", "--build", "--preset", "msvc-release"]), ROOT)
@@ -257,6 +284,9 @@ metagen{exe}         reflection and table code generator                 metagen
 
 Run them from a PrismLab checkout (they read its .codeformat, lint_rules.toml and sources), or point them at any folder.
 Nothing is installed: the programs are standalone, put this folder on PATH if you like.
+GettingStarted.md is the editor guide. Install the VS Code extension with
+`code --install-extension PrismLab-CodeFormat-{extension_version}.vsix`; it needs `codeformat` on PATH or set
+`codeformat.codeformatPath` to its full path.
 LICENSE.txt is the licence of these programs; THIRD_PARTY_NOTICES.md lists the third-party code of PrismLab, licences/ holds its licence texts.
 """
 
@@ -274,6 +304,8 @@ EDITOR_README = """PrismLab editor {version} (win-x64)
 prismlab_editor.exe   the node-graph material editor (SDL3 + ImGui)   double-click, or: prismlab_editor.exe --help
 prismlab_cli.exe      the command line tool (headless)                prismlab_cli.exe --version
 Assets/ Examples/     sample models, environments and .mtlx materials
+Samples/              saved material documents
+GettingStarted.md     a short guide to using the editor
 fonts/ tours/         read by the editor from beside the executable; keep them next to it
 
 Requires the Microsoft Visual C++ Redistributable 2015-2022 (x64), https://aka.ms/vs/17/release/vc_redist.x64.exe, when VCRUNTIME140.dll
@@ -283,6 +315,8 @@ dxcompiler.dll and dxil.dll compile and sign live materials for Direct3D 12; an 
 LICENSE.txt is the licence of PrismLab; THIRD_PARTY_NOTICES.md lists the libraries, fonts and assets it includes,
 licences/ holds the licence texts of the libraries and fonts.
 Check the download with SHA256SUMS.txt:  Get-FileHash <archive> -Algorithm SHA256
+Install the VS Code extension with `code --install-extension PrismLab-CodeFormat-{extension_version}.vsix`.
+It needs `codeformat.exe` on PATH or set `codeformat.codeformatPath` to its full path.
 """
 
 
@@ -290,7 +324,8 @@ def tools_readme(version, platform, sums_name):
     """README.txt of the tools archive of `platform` (win-x64 or linux-x64), whose checksums are in `sums_name`."""
     is_windows = platform.startswith("win")
     template = TOOLS_README + (TOOLS_README_WINDOWS if is_windows else TOOLS_README_LINUX)
-    return template.format(version=version, platform=platform, exe=".exe" if is_windows else "", sums=sums_name)
+    return template.format(version=version, platform=platform, exe=".exe" if is_windows else "", sums=sums_name,
+                           extension_version=extension_version())
 
 
 def notice_files():
@@ -313,12 +348,132 @@ def add_notices(entries, top, root=ROOT):
         entries[f"{top}/{archive_name}"] = path
 
 
+def walk_strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from walk_strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from walk_strings(item)
+
+
+# A string of a sample that names a place on one machine: a drive path (C:\x, C:/x), a UNC path (\\server\share, //server/share),
+# a path below /home/ or /Users/, a file: URL, ~/, a %NAME% variable path. Free text such as a frame title "// Metal" is none of them.
+SAMPLE_PATH = re.compile(
+    r"^[A-Za-z]:[\\/]"
+    r"|^(?:\\\\|//)[\w$.]"
+    r"|^/(?:home|Users)/\w"
+    r"|^file:/"
+    r"|^~[\\/]"
+    r"|%[A-Za-z_][\w()]*%(?:[\\/]|$)",
+    re.IGNORECASE,
+)
+
+
+def looks_like_sample_path(value):
+    """True when `value` names a place on one machine; a `..` counts only as a folder of a path (../x, a/..), not as text."""
+    parts = re.split(r"[\\/]", value)
+    return bool(SAMPLE_PATH.search(value)) or (len(parts) > 1 and ".." in parts)
+
+
+def validate_samples(folder=SAMPLES_FOLDER):
+    """Validate each saved document and return the sorted sample paths. Samples/ holds only `*.prismdoc` files: a file that
+    --save-document leaves beside one (X.prismdoc.undo, X.prismdoc.bak) must not be packed, so it stops the packing."""
+    strays = []
+    if folder.is_dir():
+        strays = sorted(path.name for path in folder.iterdir() if path.suffix != SAMPLE_SUFFIX or not path.is_file())
+    if strays:
+        raise PackagingError(f"Samples/ must hold only {SAMPLE_SUFFIX} files; remove {', '.join(strays)}")
+    samples = sorted(folder.glob("*" + SAMPLE_SUFFIX)) if folder.is_dir() else []
+    if len(samples) < MINIMUM_SAMPLE_COUNT:
+        raise PackagingError(f"Samples/ must contain at least {MINIMUM_SAMPLE_COUNT} .prismdoc files; found {len(samples)}")
+    for path in samples:
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            raise PackagingError(f"invalid sample JSON {path.name}: {error}") from error
+        if not isinstance(document, dict) or "m_Type" not in document or "m_Version" not in document:
+            raise PackagingError(f"sample {path.name} must contain m_Type and m_Version")
+        for value in walk_strings(document):
+            if looks_like_sample_path(value):
+                raise PackagingError(f"absolute or parent path in sample {path.name}: {value}")
+    return samples
+
+
+def add_samples(entries, top, folder=SAMPLES_FOLDER):
+    """Add the validated samples of `folder` below `top`/Samples; nothing else of the folder is packed."""
+    for path in validate_samples(folder):
+        entries[f"{top}/Samples/{path.name}"] = path
+
+
+def guide_text(path=GUIDE_FILE):
+    """Read the required GettingStarted guide: not empty, no working notes, and it names the extension file."""
+    try:
+        content = path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise PackagingError(f"Docs/{GUIDE_NAME} is missing: {error}") from error
+    if not content.strip():
+        raise PackagingError(f"Docs/{GUIDE_NAME} is empty")
+    for text in GUIDE_FORBIDDEN_TEXTS:
+        if text.lower() in content.lower():
+            raise PackagingError(f"Docs/{GUIDE_NAME} contains {text!r}: a guide for users carries no working notes")
+    if GUIDE_REQUIRED_TEXT not in content:
+        raise PackagingError(f"Docs/{GUIDE_NAME} does not mention {GUIDE_REQUIRED_TEXT}<version>.vsix (the extension install command)")
+    return content
+
+
+def extension_version():
+    """Version from the VS Code extension package manifest."""
+    try:
+        return json.loads((EXTENSION_FOLDER / "package.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as error:
+        raise PackagingError(f"cannot read VS Code extension version: {error}") from error
+
+
+def pack_extension(out):
+    """Copy the packaged VS Code extension beside the archives."""
+    version = extension_version()
+    source = EXTENSION_FOLDER / "dist" / "codeformat-cpp.vsix"
+    if not source.is_file():
+        raise PackagingError(f"VS Code extension package not found: {source} (run npm run package)")
+    target = out / f"PrismLab-CodeFormat-{version}.vsix"
+    shutil.copyfile(source, target)
+    return target
+
+
+def validate_extension(path):
+    """Check the extension archive name, manifest version and text paths."""
+    match = re.fullmatch(r"PrismLab-CodeFormat-(.+)\.vsix", path.name)
+    if not match or not path.is_file():
+        raise PackagingError(f"VS Code extension package has an invalid name or is missing: {path.name}")
+    try:
+        with zipfile.ZipFile(path) as packed:
+            manifest = json.loads(packed.read("extension/package.json").decode("utf-8"))
+            if manifest.get("version") != match.group(1):
+                raise PackagingError(
+                    f"VS Code extension version {manifest.get('version')} differs from its file name {match.group(1)}"
+                )
+            hits = []
+            for name in packed.namelist():
+                data = packed.read(name)
+                if b"\0" not in data:
+                    hits += absolute_paths_in(name, data)
+            if hits:
+                raise PackagingError("absolute paths in VS Code extension text files:\n  " + "\n  ".join(hits))
+    except (OSError, zipfile.BadZipFile, KeyError, UnicodeError, json.JSONDecodeError) as error:
+        raise PackagingError(f"invalid VS Code extension package {path.name}: {error}") from error
+
+
 def tools_entries():
     top = f"prismlab-tools-{PLATFORM}"
     entries = {}
     for folder, windows_preset, program in TOOLS:
         entries[f"{top}/{program}{EXE}"] = find_tool(folder, program, windows_preset)
     add_notices(entries, top)
+    guide_text()
+    entries[f"{top}/{GUIDE_NAME}"] = GUIDE_FILE
     return top, entries
 
 
@@ -368,6 +523,9 @@ def editor_entries():
         add_tree(entries, sub, f"{top}/{sub.name}")
     for folder in ("Assets", "Examples"):
         add_tree(entries, ROOT / folder, f"{top}/{folder}")
+    add_samples(entries, top)
+    guide_text()
+    entries[f"{top}/{GUIDE_NAME}"] = GUIDE_FILE
     add_notices(entries, top)
     prefix = f"{top}/shaders/".lower()  # Windows folders are case-insensitive
     if not any(name.lower().startswith(prefix) and name.lower().endswith(SHADER_BLOB_SUFFIXES) for name in entries):
@@ -478,18 +636,67 @@ def unpack(archive, destination):
     return folders[0]
 
 
-def smoke_test(archives):
-    """Unpack into a new temp folder outside the repository and run SMOKE_RUNS from there. Raises PackagingError on a failure."""
+def run_captured(command, cwd):
+    """Run `command` in `cwd` with the clean environment; (exit code, stdout + stderr). A program that cannot start or hangs raises."""
+    try:
+        completed = subprocess.run([str(part) for part in command], cwd=str(cwd), env=clean_environment(), capture_output=True,
+                                   text=True, errors="replace", timeout=SMOKE_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise PackagingError(f"smoke: {Path(command[0]).name}: {error}") from error
+    return completed.returncode, completed.stdout + completed.stderr
+
+
+def smoke_samples(editor, run_program):
+    """Open every packed sample headlessly. Returns (opened, skipped). A sample fails the run when it exits with a code other than
+    0 and GPU_SKIP_EXIT_CODE, or prints a [WARN] or [ERROR] line; exit 77 (no graphics adapter) is counted as skipped. With nothing
+    skipped, all samples must have opened, and at least MINIMUM_SAMPLE_COUNT must exist."""
+    samples = sorted((editor / "Samples").glob("*" + SAMPLE_SUFFIX))
+    opened = 0
+    skipped = 0
+    for sample in samples:
+        code, output = run_program([editor / ("prismlab_editor" + EXE), "--smoke", "--document", f"Samples/{sample.name}"], editor)
+        if code not in (0, GPU_SKIP_EXIT_CODE):
+            raise PackagingError(f"smoke: sample {sample.name} exited {code}\n{output[-1500:]}")
+        if LOG_PROBLEM_LINE.search(output):
+            raise PackagingError(f"smoke: sample {sample.name} output contains a [WARN] or [ERROR] line\n{output[-1500:]}")
+        if code == GPU_SKIP_EXIT_CODE:
+            skipped += 1
+            say(f"    {sample.name}: skipped (exit {GPU_SKIP_EXIT_CODE}: no graphics adapter)")
+        else:
+            opened += 1
+            say(f"    {sample.name}: opened")
+    say(f"smoke: samples: {opened} opened, {skipped} skipped")
+    if len(samples) < MINIMUM_SAMPLE_COUNT:
+        raise PackagingError(f"smoke: {len(samples)} samples in the editor archive; at least {MINIMUM_SAMPLE_COUNT} are needed")
+    if skipped == 0 and opened != len(samples):
+        raise PackagingError(f"smoke: {opened} of {len(samples)} samples opened; all must")
+    return opened, skipped
+
+
+def smoke_test(archives, extension=None, run_program=run_captured):
+    """Unpack into a new temp folder outside the repository and run SMOKE_RUNS from there. Raises PackagingError on a failure.
+    `run_program(command, cwd)` returns (exit code, output); the selftest passes a fake. The editor archive needs its extension."""
     scratch = Path(tempfile.mkdtemp(prefix="prismlab-smoke-"))
     try:
         if ROOT in scratch.resolve().parents or scratch.resolve() == ROOT:
             raise PackagingError(f"smoke folder {scratch} is inside the repository")
         say(f"smoke test folder: {scratch}")
+        if "editor" in archives and extension is None:
+            raise PackagingError("smoke: the editor archive is checked with its VS Code extension, none was given")
+        if extension is not None:
+            validate_extension(extension)
         folders = {key: unpack(path, scratch / key) for key, path in archives.items()}
         for key, folder in folders.items():
             for archive_name, _relative in notice_files():
                 if not (folder / archive_name).is_file():
                     raise PackagingError(f"smoke: {archive_name} is not in the {key} archive")
+            guide = folder / GUIDE_NAME
+            if key in GUIDE_ARCHIVE_KEYS and (not guide.is_file() or not guide.read_text(encoding="utf-8").strip()):
+                raise PackagingError(f"smoke: {GUIDE_NAME} is missing or empty in the {key} archive")
+        no_sample_opened = False
+        if "editor" in folders:
+            opened, skipped = smoke_samples(folders["editor"], run_program)
+            no_sample_opened = opened == 0 and skipped > 0
         for key, program, arguments in SMOKE_RUNS:
             if key not in folders:
                 continue
@@ -497,28 +704,158 @@ def smoke_test(archives):
             if not exe.is_file():
                 raise PackagingError(f"smoke: {program} is not in the {key} archive")
             say(f"smoke: {program} {' '.join(arguments)}")
-            try:
-                completed = subprocess.run(
-                    [str(exe), *arguments],
-                    cwd=str(folders[key]),
-                    env=clean_environment(),
-                    capture_output=True,
-                    text=True,
-                    errors="replace",
-                    timeout=SMOKE_TIMEOUT_SECONDS,
-                )
-            except (OSError, subprocess.TimeoutExpired) as error:
-                raise PackagingError(f"smoke: {program}: {error}") from error
-            text = (completed.stdout + completed.stderr).strip()
-            say("    " + (text.splitlines()[-1] if text else "(no output)") + f"   [exit {completed.returncode}]")
-            if completed.returncode not in (0, GPU_SKIP_EXIT_CODE):
-                missing = " (a DLL is missing)" if completed.returncode & 0xFFFFFFFF == MISSING_DLL_EXIT_CODE else ""
-                raise PackagingError(
-                    f"smoke: {program} exited {completed.returncode}{missing}\n{text[-1500:]}"
-                )  # 0xC0000135 names the DLL case
-        say("smoke test PASS")
+            code, output = run_program([exe, *arguments], folders[key])
+            text = output.strip()
+            say("    " + (text.splitlines()[-1] if text else "(no output)") + f"   [exit {code}]")
+            if code not in (0, GPU_SKIP_EXIT_CODE):
+                missing = " (a DLL is missing)" if code & 0xFFFFFFFF == MISSING_DLL_EXIT_CODE else ""
+                raise PackagingError(f"smoke: {program} exited {code}{missing}\n{text[-1500:]}")  # 0xC0000135 names the DLL case
+        say("smoke test PASS" + (": NO sample was opened, all were skipped (exit 77: no graphics adapter)" if no_sample_opened else ""))
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def raises_packaging_error(call, *arguments):
+    """True when call(*arguments) raises PackagingError."""
+    try:
+        call(*arguments)
+    except PackagingError:
+        return True
+    return False
+
+
+def selftest_guide(expect):
+    """The guide check: present, not empty, no working notes, names the extension file."""
+    with tempfile.TemporaryDirectory() as folder:
+        guide = Path(folder) / GUIDE_NAME
+        expect("a missing guide fails", raises_packaging_error(guide_text, guide))
+        good = f"# Getting started\n\nRun `code --install-extension {GUIDE_REQUIRED_TEXT}<version>.vsix`.\n"
+        for label, text, fails in (
+            ("an empty guide", "  ", True),
+            ("a guide with a source note", good + "(Source: `Docs/RUNNING.md`, lines 1-2.)\n", True),
+            ("a guide that names the maintainer", good + "The Maintainer will list the samples.\n", True),
+            ("a guide without the extension file name", "# Getting started\n\nOpen a sample.\n", True),
+            ("a complete guide", good, False),
+        ):
+            guide.write_text(text, encoding="utf-8")
+            expect(f"{label} {'fails' if fails else 'passes'}", raises_packaging_error(guide_text, guide) == fails)
+
+
+def selftest_sample_paths(expect):
+    """Strings of a sample that name a machine are found; free text is not."""
+    for value in ("C:\\x", "C:/x", "\\\\server\\share", "//server/share", "/home/user/a.hdr", "/Users/user/a.hdr", "file:///a.hdr",
+                  "FILE:/a", "~/a", "%APPDATA%\\a", "%TEMP%/a", "../x", "..\\x", "a/../b", "a/.."):
+        expect(f"the path {value!r} is found in a sample", looks_like_sample_path(value))
+    for value in ("// Metal", "/ roughness", "..", "Brushed copper", "a/b", "100% of 50%", "http://example.com/a", "file: a note"):
+        expect(f"the text {value!r} is not a path", not looks_like_sample_path(value))
+
+
+def write_fake_vsix(path, version, files=None):
+    """A .vsix (a zip) whose extension/package.json holds `version`; `files` adds (name, text) members."""
+    with zipfile.ZipFile(path, "w") as packed:
+        if version is not None:
+            packed.writestr("extension/package.json", json.dumps({"version": version}))
+        for name, text in files or ():
+            packed.writestr(name, text)
+
+
+def selftest_extension(expect):
+    """pack_extension copies the built package under its versioned name; validate_extension accepts only a consistent one."""
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder)
+        vsix = base / "PrismLab-CodeFormat-0.2.1.vsix"
+        expect("a missing VSIX fails", raises_packaging_error(validate_extension, vsix))
+        write_fake_vsix(vsix, "9.9.9")
+        expect("a VSIX version differing from its name fails", raises_packaging_error(validate_extension, vsix))
+        write_fake_vsix(vsix, None)
+        expect("a VSIX without package.json fails", raises_packaging_error(validate_extension, vsix))
+        write_fake_vsix(vsix, "0.2.1", [("extension/out/a.js", "// built in C:\\work\\prismlab\\a.ts\n")])
+        expect("a VSIX with an absolute path in a text file fails", raises_packaging_error(validate_extension, vsix))
+        write_fake_vsix(vsix, "0.2.1", [("extension/out/a.js", "// nothing here\n")])
+        expect("a consistent VSIX passes", not raises_packaging_error(validate_extension, vsix))
+        expect("a VSIX with another name fails", raises_packaging_error(validate_extension, base / "other.vsix"))
+        extension_folder = base / "vscode"
+        (extension_folder / "dist").mkdir(parents=True)
+        (extension_folder / "package.json").write_text('{"version":"1.2.3"}', encoding="utf-8")
+        out = base / "out"
+        out.mkdir()
+        with mock.patch.dict(globals(), EXTENSION_FOLDER=extension_folder):
+            expect("a missing built extension fails", raises_packaging_error(pack_extension, out))
+            (extension_folder / "dist" / "codeformat-cpp.vsix").write_bytes(b"vsix bytes")
+            target = pack_extension(out)
+        expect("the extension is copied under its versioned name", target == out / "PrismLab-CodeFormat-1.2.3.vsix")
+        expect("the copy holds the built file", target.is_file() and target.read_bytes() == b"vsix bytes")
+
+
+def fake_archives(base, sample_names, has_guide=True):
+    """The archives of a release as zips of empty programs, with the licence files, the guide and the named samples."""
+    archives = {}
+    for key in GUIDE_ARCHIVE_KEYS:
+        top = f"prismlab-{key}-fake"
+        archives[key] = base / f"{key}.zip"
+        with zipfile.ZipFile(archives[key], "w") as packed:
+            for archive_name, _relative in notice_files():
+                packed.writestr(f"{top}/{archive_name}", "licence")
+            for run_key, program, _arguments in SMOKE_RUNS:
+                if run_key == key:
+                    packed.writestr(f"{top}/{program}", "program")
+            if has_guide:
+                packed.writestr(f"{top}/{GUIDE_NAME}", "guide")
+            for name in sample_names if key == "editor" else ():
+                packed.writestr(f"{top}/Samples/{name}", "{}")
+    return archives
+
+
+def unpack_editor(archives, base):
+    """The unpacked editor archive of `archives`, in a folder below `base`."""
+    return unpack(archives["editor"], base / "unpacked")
+
+
+def selftest_smoke(expect):
+    """smoke_test with a fake runner: every sample must open, at least MINIMUM_SAMPLE_COUNT, the guide and the extension must be there."""
+    names = [f"{index}{SAMPLE_SUFFIX}" for index in range(MINIMUM_SAMPLE_COUNT)]
+
+    def runner(exit_codes=None, text="[INFO] opened"):
+        codes = exit_codes or {}
+        return lambda command, _cwd: (codes.get(Path(str(command[-1])).name, 0), text)
+
+    with tempfile.TemporaryDirectory() as folder, mock.patch.dict(globals(), say=lambda _text: None):
+        base = Path(folder)
+        extension = base / "PrismLab-CodeFormat-1.0.0.vsix"
+        write_fake_vsix(extension, "1.0.0")
+        archives = fake_archives(base, names)
+        expect("a release whose samples open passes", not raises_packaging_error(smoke_test, archives, extension, runner()))
+        expect("the editor archive without its extension fails", raises_packaging_error(smoke_test, archives, None, runner()))
+        expect("one sample failing fails", raises_packaging_error(smoke_test, archives, extension, runner({names[1]: 1})))
+        expect("exit 77 of a sample is skipped and passes",
+               not raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE})))
+        expect("exit 77 is counted as skipped, not opened",
+               smoke_samples(unpack_editor(archives, base), runner({names[0]: GPU_SKIP_EXIT_CODE})) == (MINIMUM_SAMPLE_COUNT - 1, 1))
+        all_skipped = runner({name: GPU_SKIP_EXIT_CODE for name in names})
+        expect("all samples skipped passes", not raises_packaging_error(smoke_test, archives, extension, all_skipped))
+        said = []
+        with mock.patch.dict(globals(), say=said.append):
+            smoke_test(archives, extension, all_skipped)
+        expect("all skipped says in the last line that no sample opened", "NO sample was opened" in "".join(said[-1:]))
+        expect("the counts are printed", any(f"samples: 0 opened, {MINIMUM_SAMPLE_COUNT} skipped" in line for line in said))
+        expect("a skipped sample with another failing fails",
+               raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE, names[1]: 3})))
+        expect("a [WARN] line of a skipped sample fails",
+               raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE}, "[WARN] x")))
+        expect("a [WARN] line of a sample fails", raises_packaging_error(smoke_test, archives, extension, runner(text="[INFO] a\n[WARN] b")))
+        expect("an [ERROR] line of a sample fails", raises_packaging_error(smoke_test, archives, extension, runner(text="[ERROR] b")))
+        expect("an [INFO] line that says error passes",
+               not raises_packaging_error(smoke_test, archives, extension, runner(text="[INFO] no error here, no warning")))
+        expect("the problem pattern needs the level at the start of a line",
+               LOG_PROBLEM_LINE.search("[INFO] no error here") is None and LOG_PROBLEM_LINE.search("x\n[WARN] y") is not None)
+        (base / "few").mkdir()
+        few = fake_archives(base / "few", names[:-1])
+        expect("fewer samples than the minimum fails", raises_packaging_error(smoke_test, few, extension, runner()))
+        (base / "noguide").mkdir()
+        expect("a missing guide fails", raises_packaging_error(smoke_test, fake_archives(base / "noguide", names, False), extension, runner()))
+        (base / "tools").mkdir()
+        tools_only = {"tools": fake_archives(base / "tools", names)["tools"]}
+        expect("a tools-only release needs no extension", not raises_packaging_error(smoke_test, tools_only, None, runner()))
 
 
 def selftest():
@@ -620,6 +957,49 @@ def selftest():
             except PackagingError as error:
                 expect(f"the message names {missing}", Path(missing).name in str(error))
             (checkout / missing).write_text("licence")
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder)
+        samples = base / "Samples"
+        samples.mkdir()
+        try:
+            validate_samples(samples)
+            expect("fewer than three samples fails", False)
+        except PackagingError:
+            expect("fewer than three samples fails", True)
+        for index in range(3):
+            (samples / f"{index}.prismdoc").write_text('{"m_Type":"doc","m_Version":1}', encoding="utf-8")
+        expect("three valid samples pass", len(validate_samples(samples)) == 3)
+        broken = samples / "0.prismdoc"
+        broken.write_text("not json", encoding="utf-8")
+        try:
+            validate_samples(samples)
+            expect("invalid sample JSON fails", False)
+        except PackagingError:
+            expect("invalid sample JSON fails", True)
+        broken.write_text('{"m_Type":"doc","m_Version":1,"path":"C:/model.glb"}', encoding="utf-8")
+        try:
+            validate_samples(samples)
+            expect("absolute path in sample fails", False)
+        except PackagingError:
+            expect("absolute path in sample fails", True)
+        samples_fail = base / "SamplesWithUndo"
+        samples_fail.mkdir()
+        for index in range(3):
+            (samples_fail / f"{index}{SAMPLE_SUFFIX}").write_text('{"m_Type":"doc","m_Version":1}', encoding="utf-8")
+        packed_samples = {}
+        add_samples(packed_samples, "top", samples_fail)
+        expect("three samples are packed", sorted(packed_samples) == [f"top/Samples/{i}{SAMPLE_SUFFIX}" for i in range(3)])
+        (samples_fail / f"0{SAMPLE_SUFFIX}.undo").write_text("x", encoding="utf-8")
+        try:
+            add_samples({}, "top", samples_fail)
+            expect("a .undo file in Samples/ stops the packing", False)
+        except PackagingError as error:
+            expect("the message names the .undo file", ".undo" in str(error))
+    selftest_guide(expect)
+    selftest_sample_paths(expect)
+    selftest_extension(expect)
+    selftest_smoke(expect)
+
     commands = []
 
     def failing_run(command, cwd, **_options):
@@ -627,7 +1007,10 @@ def selftest():
         if "msvc-release" in commands[-1]:
             raise PackagingError("the build failed")
 
-    with mock.patch.dict(globals(), run=failing_run, under_msvc=list):
+    with (
+        mock.patch.dict(globals(), run=failing_run, under_msvc=list),
+        mock.patch.object(shutil, "which", return_value="npm"),
+    ):
         try:
             build_all(tools_only=False)
             expect("a failed build stops the packaging", False)
@@ -638,8 +1021,11 @@ def selftest():
     with mock.patch.dict(globals(), run=failing_run, IS_WINDOWS=False):
         build_tool("Tools/Lint", "msvc")
     expect("the Linux tools are linked statically", "-DCMAKE_EXE_LINKER_FLAGS=-static" in commands[0])
-    bundled = [path.name for path in (ROOT / "ThirdParty").iterdir() if path.is_dir()]
-    expect(f"a licence text for each of {libraries_without_licence(bundled)}", not libraries_without_licence(bundled))
+    third_party = ROOT / "ThirdParty"
+    expect("ThirdParty/ is there (git submodule update --init)", third_party.is_dir())
+    bundled = [path.name for path in third_party.iterdir() if path.is_dir()] if third_party.is_dir() else []
+    for library in libraries_without_licence(bundled):
+        expect(f"ThirdParty/{library} has a licence text in LICENCE_TEXTS", False)
     expect("a new library without a licence text is found", libraries_without_licence(["zstd", "new_library"]) == ["new_library"])
     expect("dxcompiler.dll and dxil.dll are packed when found", set(OPTIONAL_DLLS) == {"dxcompiler.dll", "dxil.dll"})
     with tempfile.TemporaryDirectory() as folder:
@@ -716,13 +1102,19 @@ def main():
         if not tools_only:
             top, entries = editor_entries()
             archives["editor"] = out / f"{top}.zip"
-            write_zip(archives["editor"], top, entries, EDITOR_README.format(version=tool_common.project_version()))
+            write_zip(archives["editor"], top, entries,
+                      EDITOR_README.format(version=tool_common.project_version(), extension_version=extension_version()))
+            extension = pack_extension(out)
+            validate_extension(extension)
         for path in archives.values():
             say(f"wrote {path}  ({path.stat().st_size / 1e6:.1f} MB)")
-        for line in write_sums(out, archives.values(), arguments.sums_name):
+        checksum_files = [*archives.values()]
+        if not tools_only:
+            checksum_files.append(extension)
+        for line in write_sums(out, checksum_files, arguments.sums_name):
             say(line)
         if arguments.smoke_test:
-            smoke_test(archives)
+            smoke_test(archives, extension if not tools_only else None)
     except PackagingError as error:
         print(f"package_release: FAILED: {error}", file=sys.stderr)
         return 1

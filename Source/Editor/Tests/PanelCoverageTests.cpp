@@ -11,10 +11,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <unordered_map>
 #include <vector>
 
@@ -1086,6 +1089,47 @@ TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
 	CHECK(panel.m_Request.m_EnvironmentPath[0] == '\0');
 }
 
+TEST_CASE("AListThatIsOpenedShowsTheFilesOfNow")
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "prismlab_list_of_now_test";
+	std::error_code error;
+	std::filesystem::remove_all(folder, error);
+	std::filesystem::create_directories(folder, error);
+	REQUIRE(std::ofstream(folder / "a.glb", std::ios::binary).put('x').good());
+	REQUIRE(std::ofstream(folder / "b.glb", std::ios::binary).put('x').good());
+
+	const HeadlessUI headless;
+	ed::ModelViewerPanel panel;
+	panel.m_IsScanned = true; // the folders are the test's, not the environment's
+	std::snprintf(panel.m_ModelFolder, ed::ASSET_PATH_CAPACITY, "%s", folder.string().c_str());
+	panel.m_ModelFileNames = { "a.glb", "b.glb" };
+	auto frame = [&]
+	{
+		DrawViewerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
+	REQUIRE(controls != nullptr);
+	const ItemMap items = ScanWindow(frame, *controls, VIEWER_SCAN_STEP_X);
+
+	ClickItem(frame, items, controls->GetID("Model"), "Model combo");
+	ChooseFromOpenCombo(frame, "b.glb");
+	REQUIRE(panel.m_ModelIndex == 1);
+
+	REQUIRE(std::ofstream(folder / "0.glb", std::ios::binary).put('x').good());
+	std::filesystem::remove(folder / "a.glb", error);
+	ClickItem(frame, items, controls->GetID("Model"), "Model combo");
+	ChooseFromOpenCombo(frame, "b.glb");
+	CHECK(panel.m_ModelFileNames == std::vector<std::string>{ "0.glb", "b.glb" });
+	CHECK(panel.m_ModelIndex == 1);
+	std::filesystem::remove_all(folder, error);
+}
+
 TEST_CASE("ModelViewerHoldsATypedValueToTheFieldsRange")
 {
 	const HeadlessUI headless;
@@ -1694,6 +1738,28 @@ TEST_CASE("StressPanelSkipsItsOwnCullWhileTheRendererPictureIsShown")
 	CHECK(panel.m_Stats.m_InstancesVisible == 123);
 	CHECK(panel.m_DrawStream.m_InstanceRows.empty());
 	CHECK(std::strstr(panel.m_OverlayText, "visible 123") != nullptr);
+	ed::DestroyStressPanel(panel);
+}
+
+// The picture in the Viewport stays the renderer's while the panel shows the Map.
+TEST_CASE("TheViewportTextInMapModeHoldsTheRenderersNumbers")
+{
+	const HeadlessUI headless;
+	jobs::JobSystem jobSystem(0);
+	ed::StressPanel panel;
+	panel.m_Context = { .m_Jobs = &jobSystem };
+	panel.m_DisplayMode = 0;
+	panel.m_ShowsInViewport = true;
+	panel.m_TextureId = 1;
+	panel.m_PictureStats.m_InstancesVisible = 7;
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawStressFrame(panel);
+	}
+
+	CHECK(panel.m_Stats.m_InstancesVisible != 7); // the Map keeps the panel's own cull
+	CHECK(std::strstr(panel.m_OverlayText, "visible 7 (") != nullptr);
 	ed::DestroyStressPanel(panel);
 }
 

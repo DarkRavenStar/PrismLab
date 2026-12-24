@@ -155,10 +155,27 @@ namespace
 		CopyText(folder, editor::ASSET_PATH_CAPACITY, isSet ? value : bundledFolder.c_str());
 	}
 
+	// A folder pasted from a file manager may keep its quotes (Windows "Copy as path").
+	std::string_view UnquotedPath(std::string_view path)
+	{
+		const bool startsWithQuote = path.starts_with('"');
+		const bool endsWithQuote = path.ends_with('"');
+		const size_t length = path.size();
+
+		if (length >= 2 && startsWithQuote && endsWithQuote)
+		{
+			path.remove_prefix(1);
+			path.remove_suffix(1);
+		}
+
+		return path;
+	}
+
 	void RescanAssetFolders(editor::ModelViewerPanel& panel)
 	{
-		editor::ScanAssetFolder(panel.m_ModelFolder, MODEL_EXTENSIONS, panel.m_ModelFileNames);
-		editor::ScanAssetFolder(panel.m_EnvironmentFolder, ENVIRONMENT_EXTENSIONS, panel.m_EnvironmentFileNames);
+		panel.m_IsModelFolderUnlisted = !editor::ScanAssetFolder(panel.m_ModelFolder, MODEL_EXTENSIONS, panel.m_ModelFileNames);
+		panel.m_IsEnvironmentFolderUnlisted =
+			!editor::ScanAssetFolder(panel.m_EnvironmentFolder, ENVIRONMENT_EXTENSIONS, panel.m_EnvironmentFileNames);
 
 		panel.m_ModelIndex = -1;
 		panel.m_EnvironmentIndex = -1;
@@ -167,17 +184,17 @@ namespace
 		panel.m_IsScanned = true;
 	}
 
-	// The entry of the panel's model list that names `path`, or -1.
-	i32 FindModelIndex(const editor::ModelViewerPanel& panel, const std::string& path)
+	// The entry of `names`, the files of `folder`, that names `path`, or -1.
+	i32 FindFileIndex(const char* folder, const std::vector<std::string>& names, const std::string& path)
 	{
 		// the folder may be relative to the working folder, and `path` may not
 		const std::string wanted = editor::MakeAbsolutePathText(path);
 		char candidate[editor::ASSET_PATH_CAPACITY];
 
-		for (std::size_t entry = 0; entry < panel.m_ModelFileNames.size(); ++entry)
+		for (std::size_t entry = 0; entry < names.size(); ++entry)
 		{
-			const char* const name = panel.m_ModelFileNames[entry].c_str();
-			const bool isJoined = editor::JoinAssetPath(panel.m_ModelFolder, name, candidate, sizeof candidate);
+			const char* const name = names[entry].c_str();
+			const bool isJoined = editor::JoinAssetPath(folder, name, candidate, sizeof candidate);
 			const bool isSame = isJoined && editor::IsSamePathText(wanted, editor::MakeAbsolutePathText(candidate));
 
 			if (isSame)
@@ -187,6 +204,11 @@ namespace
 		}
 
 		return -1;
+	}
+
+	i32 FindModelIndex(const editor::ModelViewerPanel& panel, const std::string& path)
+	{
+		return FindFileIndex(panel.m_ModelFolder, panel.m_ModelFileNames, path);
 	}
 
 	// A click on entry `entry` of a file combo: it becomes the selection when its full path fits in `path`; else the
@@ -246,13 +268,37 @@ namespace
 		return isChosen;
 	}
 
+	// Lists `folder` again. A folder that cannot be listed now keeps the files it showed, under the warning.
+	void RefreshFileList(
+		const char* folder,
+		const std::vector<std::string>& extensions,
+		std::vector<std::string>& names,
+		bool& isUnlisted,
+		i32& index,
+		const char* path
+	)
+	{
+		std::vector<std::string> listed;
+		isUnlisted = !editor::ScanAssetFolder(folder, extensions, listed);
+
+		if (isUnlisted)
+		{
+			return;
+		}
+
+		names = std::move(listed);
+		index = path[0] == '\0' ? -1 : FindFileIndex(folder, names, path);
+	}
+
 	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none". The combo is
 	// recorded in `widgets` as `widgetName`. True when an entry was picked this frame, also the one already chosen.
 	bool DrawFileCombo(
 		const char* label,
 		const char* noneLabel,
 		const char* folder,
-		const std::vector<std::string>& names,
+		const std::vector<std::string>& extensions,
+		std::vector<std::string>& names,
+		bool& isUnlisted,
 		i32& index,
 		char* path,
 		const char* tooltip,
@@ -274,6 +320,12 @@ namespace
 			ui::ItemTooltip(tooltip);
 
 			return false;
+		}
+
+		// Files and folders come and go while the editor runs.
+		if (ImGui::IsWindowAppearing())
+		{
+			RefreshFileList(folder, extensions, names, isUnlisted, index, path);
 		}
 
 		bool isPicked = false;
@@ -515,17 +567,18 @@ namespace
 
 namespace editor
 {
-	void ScanAssetFolder(const char* folder, const std::vector<std::string>& extensions, std::vector<std::string>& names)
+	bool ScanAssetFolder(const char* folder, const std::vector<std::string>& extensions, std::vector<std::string>& names)
 	{
 		names.clear();
 
 		if (folder == nullptr || folder[0] == '\0')
 		{
-			return;
+			return true;
 		}
 
 		std::error_code error;
-		const std::filesystem::path folderPath(reinterpret_cast<const char8_t*>(folder));
+		const std::string plain(UnquotedPath(folder));
+		const std::filesystem::path folderPath(reinterpret_cast<const char8_t*>(plain.c_str()));
 
 		std::filesystem::directory_iterator entry(folderPath, error);
 
@@ -534,12 +587,14 @@ namespace editor
 			// not a folder the file system knows: a package folder, listed by its manifest
 			std::string manifest;
 
-			if (editor::ReadBundledText((std::string(folder) + "/" + ASSET_MANIFEST_NAME).c_str(), manifest))
+			if (!editor::ReadBundledText((plain + "/" + ASSET_MANIFEST_NAME).c_str(), manifest))
 			{
-				AppendManifestNames(manifest, extensions, names);
+				return false;
 			}
 
-			return;
+			AppendManifestNames(manifest, extensions, names);
+
+			return true;
 		}
 
 		for (; entry != std::filesystem::directory_iterator(); entry.increment(error))
@@ -566,6 +621,9 @@ namespace editor
 		}
 
 		std::sort(names.begin(), names.end());
+
+		// a listing that broke off, a share that went away, is not the folder's content
+		return !error;
 	}
 
 	void AppendManifestNames(
@@ -608,7 +666,8 @@ namespace editor
 
 	bool JoinAssetPath(const char* folder, const char* name, char* out, u32 capacity)
 	{
-		const int written = std::snprintf(out, capacity, "%s/%s", folder, name);
+		const std::string_view plain = UnquotedPath(folder);
+		const int written = std::snprintf(out, capacity, "%.*s/%s", static_cast<int>(plain.size()), plain.data(), name);
 
 		return written > 0 && static_cast<u32>(written) < capacity;
 	}
@@ -736,6 +795,61 @@ namespace editor
 		if (folderEdited)
 		{
 			RescanAssetFolders(panel);
+		}
+	}
+
+	static void DrawAssetCombos(ModelViewerPanel& panel, ModelViewerRequest& request)
+	{
+		const bool isModelPicked = DrawFileCombo
+		(
+			"Model",
+			"(built-in sphere)",
+			panel.m_ModelFolder,
+			MODEL_EXTENSIONS,
+			panel.m_ModelFileNames,
+			panel.m_IsModelFolderUnlisted,
+			panel.m_ModelIndex,
+			request.m_ModelPath,
+			"Model to show: the built-in spheres or a file from the model folder. "
+			"A change waits while the Outliner scene has unsaved edits.",
+			panel.m_Widgets,
+			"ModelViewerPanel/BeginCombo/Model"
+		);
+
+		if (isModelPicked)
+		{
+			++request.m_ModelPickCount;
+		}
+
+		const bool isEnvironmentPicked = DrawFileCombo
+		(
+			"Environment",
+			"(procedural sky)",
+			panel.m_EnvironmentFolder,
+			ENVIRONMENT_EXTENSIONS,
+			panel.m_EnvironmentFileNames,
+			panel.m_IsEnvironmentFolderUnlisted,
+			panel.m_EnvironmentIndex,
+			request.m_EnvironmentPath,
+			"Surroundings that light the model: the procedural sky or a .hdr or .exr file from the environment folder.",
+			panel.m_Widgets,
+			"ModelViewerPanel/BeginCombo/Environment"
+		);
+
+		if (isEnvironmentPicked)
+		{
+			++request.m_EnvironmentPickCount;
+		}
+
+		// below both lists: opening one reads its folder again, and a line above them would move them then
+		if (panel.m_IsModelFolderUnlisted)
+		{
+			ImGui::TextDisabled("Cannot list the model folder.");
+		}
+
+		if (panel.m_IsEnvironmentFolderUnlisted)
+		{
+			ImGui::TextDisabled("Cannot list the environment folder.");
 		}
 	}
 
@@ -887,42 +1001,7 @@ namespace editor
 		ImGui::PushItemWidth(ui::Scaled(CONTROLS_ITEM_WIDTH));
 		DrawFolderInputs(panel);
 
-		const bool isModelPicked = DrawFileCombo
-		(
-			"Model",
-			"(built-in sphere)",
-			panel.m_ModelFolder,
-			panel.m_ModelFileNames,
-			panel.m_ModelIndex,
-			request.m_ModelPath,
-			"Model to show: the built-in spheres or a file from the model folder. "
-			"A change waits while the Outliner scene has unsaved edits.",
-			panel.m_Widgets,
-			"ModelViewerPanel/BeginCombo/Model"
-		);
-
-		if (isModelPicked)
-		{
-			++request.m_ModelPickCount;
-		}
-
-		const bool isEnvironmentPicked = DrawFileCombo
-		(
-			"Environment",
-			"(procedural sky)",
-			panel.m_EnvironmentFolder,
-			panel.m_EnvironmentFileNames,
-			panel.m_EnvironmentIndex,
-			request.m_EnvironmentPath,
-			"Surroundings that light the model: the procedural sky or a .hdr or .exr file from the environment folder.",
-			panel.m_Widgets,
-			"ModelViewerPanel/BeginCombo/Environment"
-		);
-
-		if (isEnvironmentPicked)
-		{
-			++request.m_EnvironmentPickCount;
-		}
+		DrawAssetCombos(panel, request);
 
 		const ModelViewerRequest before = request;
 		DrawMaterialAndLookControls(panel, request);

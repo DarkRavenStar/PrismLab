@@ -100,6 +100,9 @@ namespace editor
 		i32 m_ModelIndex = -1;
 		i32 m_EnvironmentIndex = -1;
 		bool m_IsScanned = false;
+		// a folder that could not be listed, said below its field
+		bool m_IsModelFolderUnlisted = false;
+		bool m_IsEnvironmentFolderUnlisted = false;
 		bool m_WantsPicture = false; // the panel is visible: the host should render
 		u64 m_Texture = 0; // ImTextureID written by the host, 0 = none
 		u32 m_TextureWidth = 0;
@@ -122,7 +125,8 @@ namespace editor
 	};
 
 	// Lists `folder` into `names`: files whose extension is one of `extensions` (lower case, with the dot), sorted by name.
-	void ScanAssetFolder(const char* folder, const std::vector<std::string>& extensions, std::vector<std::string>& names);
+	// False when the folder could not be listed. Quotes around the folder are taken off.
+	bool ScanAssetFolder(const char* folder, const std::vector<std::string>& extensions, std::vector<std::string>& names);
 
 	// Adds the manifest's names with one of `extensions` to `names` and sorts them: the listing of a package folder.
 	void AppendManifestNames

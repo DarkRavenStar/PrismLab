@@ -1221,6 +1221,36 @@ namespace editor
 		return hasRegistry && hasMaterialDocument;
 	}
 
+	// Why a save leaves what stands at `path` as it is: a file of the user's, or one that cannot be read. Null when a save
+	// may write there: nothing there, an empty file or an undo history.
+	static const char* ReasonToKeepUndoFile(const std::string& path)
+	{
+		std::vector<u8> bytes;
+		const platform::PlatformStatus status = platform::ReadWholeFile(path.c_str(), bytes);
+		const bool isReadable = status == platform::PlatformStatus::OK;
+		const size_t size = bytes.size();
+		const bool isMissing = status == platform::PlatformStatus::NOT_FOUND;
+
+		if (isMissing || (isReadable && size == 0))
+		{
+			return nullptr;
+		}
+
+		if (!isReadable)
+		{
+			return "cannot be read";
+		}
+
+		u32 magic = 0;
+
+		if (size >= sizeof(magic))
+		{
+			std::memcpy(&magic, bytes.data(), sizeof(magic));
+		}
+
+		return magic == undo::UNDO_FILE_MAGIC ? nullptr : "is not an undo history";
+	}
+
 	// Writes the undo tree beside the saved file, so the history survives a restart. The hash is of the document as saved: an edit
 	// made outside the editor makes the file stale and the next Open refuses it. A graph that was ever edited by deleting leaves
 	// slots a rebuilt graph does not have, so its history is not saved (and an older undo file is removed).
@@ -1233,11 +1263,26 @@ namespace editor
 		}
 
 		const reflect::Registry& registry = *workspace.m_Engine.m_Registry;
+		const std::string undoPath = UndoFilePath(path);
+
+		if (const char* const reason = ReasonToKeepUndoFile(undoPath))
+		{
+			LogToWorkspace
+			(
+				workspace,
+				editor::LogLevel::WARN,
+				"Save: %s %s and is left as it is; no history is kept",
+				undoPath.c_str(),
+				reason
+			);
+
+			return;
+		}
 
 		if (!IsGraphLayoutReproducible(document.Graph()))
 		{
 			std::error_code ignored;
-			std::filesystem::remove(platform::MakeFilePath(UndoFilePath(path)), ignored);
+			std::filesystem::remove(platform::MakeFilePath(undoPath), ignored);
 
 			return;
 		}
@@ -1709,7 +1754,7 @@ namespace editor
 
 		if (hasTakenPath)
 		{
-			isMoved = RenameFile(offer.m_AutosavePath, takenPath);
+			isMoved = editor::MoveAutosaveWithRecord(offer.m_AutosavePath, takenPath);
 		}
 
 		if (!isMoved)
@@ -1784,11 +1829,30 @@ namespace editor
 			// Without a record nothing offers the taken file: it goes back to the name its old record has.
 			if (RenameFile(takenPath, offer.m_AutosavePath))
 			{
+				RemoveRecoveryRecord(workspace, takenPath); // the copy made before the file was taken
+
 				return;
 			}
 		}
 
 		RemoveRecoveryRecord(workspace, offer.m_AutosavePath); // it names a file that has moved
+	}
+
+	bool MoveAutosaveWithRecord(const std::string& autosavePath, const std::string& takenPath)
+	{
+		const std::filesystem::path record = platform::MakeFilePath(editor::RecoveryRecordPath(autosavePath));
+		const std::filesystem::path takenRecord = platform::MakeFilePath(editor::RecoveryRecordPath(takenPath));
+		std::error_code copyError; // without the copy the file still moves, and the recovery writes a record
+		const bool isCopied = std::filesystem::copy_file(record, takenRecord, copyError);
+		const bool isMoved = RenameFile(autosavePath, takenPath);
+
+		if (!isMoved && isCopied)
+		{
+			std::error_code ignored;
+			std::filesystem::remove(takenRecord, ignored);
+		}
+
+		return isMoved;
 	}
 
 	bool RecoverAutosave(editor::Workspace& workspace)

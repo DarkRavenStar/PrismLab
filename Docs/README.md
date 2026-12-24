@@ -16,6 +16,7 @@ Read these in order the first time:
 
 ## Use it
 
+- [GettingStarted.md](GettingStarted.md): the short guide that ships with the editor: start, open a sample, your own model, export, where settings go.
 - [RUNNING.md](RUNNING.md): scenes, headless modes, every flag of `prismlab_editor`, `prismlab_render` and `prismlab_cli`, profiling.
 - [EDITOR_FEATURES.md](EDITOR_FEATURES.md):
   look up a keyboard shortcut, gesture or command-palette action, and see which controls a test covers.

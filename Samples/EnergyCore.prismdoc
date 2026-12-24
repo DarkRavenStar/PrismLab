@@ -1,0 +1,205 @@
+{
+  "m_Version": 2,
+  "m_Type": "material",
+  "m_Nodes": [
+    {
+      "m_Type": "RGB",
+      "m_Position": [
+        60.000004,
+        60.000004
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "RGB",
+      "m_Position": [
+        60.000004,
+        320
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "OpenPbrSurface",
+      "m_Position": [
+        640,
+        120.00001
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "MaterialOutput",
+      "m_Position": [
+        1000,
+        120.00001
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": false,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "MultiplyColor",
+      "m_Position": [
+        320,
+        0
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    }
+  ],
+  "m_Links": [
+    {
+      "m_FromNode": 0,
+      "m_FromOutput": 0,
+      "m_ToNode": 2,
+      "m_ToInput": 0
+    },
+    {
+      "m_FromNode": 1,
+      "m_FromOutput": 0,
+      "m_ToNode": 4,
+      "m_ToInput": 0
+    },
+    {
+      "m_FromNode": 4,
+      "m_FromOutput": 0,
+      "m_ToNode": 2,
+      "m_ToInput": 4
+    },
+    {
+      "m_FromNode": 2,
+      "m_FromOutput": 0,
+      "m_ToNode": 3,
+      "m_ToInput": 0
+    }
+  ],
+  "m_Values": [
+    {
+      "m_Node": 0,
+      "m_Input": 0,
+      "m_Value": [
+        0.08,
+        0.1,
+        0.14,
+        1
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 0,
+      "m_Value": [
+        0.2,
+        0.75,
+        1,
+        1
+      ]
+    },
+    {
+      "m_Node": 2,
+      "m_Input": 0,
+      "m_Value": [
+        0.8,
+        0.8,
+        0.8,
+        1
+      ]
+    },
+    {
+      "m_Node": 2,
+      "m_Input": 1,
+      "m_Value": [
+        0.8,
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    {
+      "m_Node": 2,
+      "m_Input": 2,
+      "m_Value": [
+        0.18,
+        0.18,
+        0.18,
+        0.18
+      ]
+    },
+    {
+      "m_Node": 2,
+      "m_Input": 3,
+      "m_Value": [
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ]
+    },
+    {
+      "m_Node": 2,
+      "m_Input": 4,
+      "m_Value": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "m_Node": 2,
+      "m_Input": 6,
+      "m_Value": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 0,
+      "m_Value": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 1,
+      "m_Value": [
+        6,
+        6,
+        6,
+        1
+      ]
+    }
+  ],
+  "m_Frames": []
+}

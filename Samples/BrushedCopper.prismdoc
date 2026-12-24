@@ -1,0 +1,245 @@
+{
+  "m_Version": 2,
+  "m_Type": "material",
+  "m_Nodes": [
+    {
+      "m_Type": "TextureCoordinate",
+      "m_Position": [
+        0,
+        200
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "CheckerTexture",
+      "m_Position": [
+        300,
+        100
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "RGB",
+      "m_Position": [
+        300,
+        360
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "MixColor",
+      "m_Position": [
+        600,
+        160
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "OpenPbrSurface",
+      "m_Position": [
+        920,
+        100
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "MaterialOutput",
+      "m_Position": [
+        1240,
+        100
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": false,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    }
+  ],
+  "m_Links": [
+    {
+      "m_FromNode": 0,
+      "m_FromOutput": 0,
+      "m_ToNode": 1,
+      "m_ToInput": 0
+    },
+    {
+      "m_FromNode": 1,
+      "m_FromOutput": 0,
+      "m_ToNode": 3,
+      "m_ToInput": 1
+    },
+    {
+      "m_FromNode": 2,
+      "m_FromOutput": 0,
+      "m_ToNode": 3,
+      "m_ToInput": 2
+    },
+    {
+      "m_FromNode": 3,
+      "m_FromOutput": 0,
+      "m_ToNode": 4,
+      "m_ToInput": 0
+    },
+    {
+      "m_FromNode": 4,
+      "m_FromOutput": 0,
+      "m_ToNode": 5,
+      "m_ToInput": 0
+    }
+  ],
+  "m_Values": [
+    {
+      "m_Node": 1,
+      "m_Input": 0,
+      "m_Value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 1,
+      "m_Value": [
+        12,
+        12,
+        12,
+        12
+      ]
+    },
+    {
+      "m_Node": 2,
+      "m_Input": 0,
+      "m_Value": [
+        0.92,
+        0.5,
+        0.3,
+        1
+      ]
+    },
+    {
+      "m_Node": 3,
+      "m_Input": 0,
+      "m_Value": [
+        0.75,
+        0.75,
+        0.75,
+        0.75
+      ]
+    },
+    {
+      "m_Node": 3,
+      "m_Input": 1,
+      "m_Value": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "m_Node": 3,
+      "m_Input": 2,
+      "m_Value": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 0,
+      "m_Value": [
+        0.8,
+        0.8,
+        0.8,
+        1
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 1,
+      "m_Value": [
+        0.95,
+        0.95,
+        0.95,
+        0.95
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 2,
+      "m_Value": [
+        0.28,
+        0.28,
+        0.28,
+        0.28
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 3,
+      "m_Value": [
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 4,
+      "m_Value": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 6,
+      "m_Value": [
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "m_Frames": []
+}

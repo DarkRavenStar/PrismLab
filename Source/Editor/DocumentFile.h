@@ -273,6 +273,10 @@ namespace editor
 
 	void DiscardRecoveryOffer(Workspace& workspace);
 
+	// The step of a recovery that gives the autosave file the name it has in this run. Its record is copied first: a run
+	// that ends right after leaves a record that names the file. False when the file cannot be moved.
+	bool MoveAutosaveWithRecord(const std::string& autosavePath, const std::string& takenPath);
+
 	void RemoveRecoveryRecords(Workspace& workspace);
 
 	// `path` from the root of the file system, so that a later run finds it from any working folder. Empty and

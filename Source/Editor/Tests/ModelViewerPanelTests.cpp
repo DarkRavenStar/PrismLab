@@ -5,6 +5,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <random>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -19,6 +21,7 @@
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/ViewportSlot.h"
 #include "UI/MSDFText.h"
+#include "UI/WidgetTable.h"
 
 namespace
 {
@@ -444,6 +447,84 @@ TEST_CASE("AFileNameThatIsNotUnicodeDoesNotStopTheScanOfItsFolder")
 	std::filesystem::remove_all(folder, error);
 }
 #endif
+
+// Windows "Copy as path" puts quotes around the path.
+TEST_CASE("AFolderPastedWithItsQuotesIsListed")
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "prismlab_quoted_folder_test";
+	std::error_code error;
+	std::filesystem::remove_all(folder, error);
+	std::filesystem::create_directories(folder, error);
+	REQUIRE(std::ofstream(folder / "b.glb", std::ios::binary).put('x').good());
+
+	const std::string quoted = "\"" + folder.string() + "\"";
+	std::vector<std::string> names;
+	editor::ScanAssetFolder(quoted.c_str(), { ".glb" }, names);
+	REQUIRE(names.size() == 1);
+
+	char path[editor::ASSET_PATH_CAPACITY] = {};
+	REQUIRE(editor::JoinAssetPath(quoted.c_str(), "b.glb", path, sizeof path));
+	CHECK(std::string(path) == folder.string() + "/b.glb");
+	std::filesystem::remove_all(folder, error);
+}
+
+TEST_CASE("AModelFolderThatCannotBeListedSaysSo")
+{
+	const ScopedUnsetVariable modelsVariable("PRISMLAB_MODELS");
+	const ScopedUnsetVariable environmentsVariable("PRISMLAB_ENVIRONMENTS");
+	SDL_setenv_unsafe("PRISMLAB_MODELS", "no-such-folder-for-this-test", 1);
+	editor::ModelViewerPanel panel;
+	ImGuiContext* context = CreatePanelContext(panel);
+	SDL_unsetenv_unsafe("PRISMLAB_MODELS");
+
+	ImGui::NewFrame();
+	ImGui::LogToBuffer(); // what the panel shows, as text
+	editor::DrawModelViewerPanel(panel);
+	const std::string shown = context->LogBuffer.c_str();
+	ImGui::LogFinish();
+	ImGui::Render();
+	CHECK(shown.find("Cannot list the model folder") != std::string::npos);
+	CHECK(shown.find("Cannot list the environment folder") == std::string::npos);
+
+	ImGui::DestroyContext(context);
+}
+
+// The folder is made after the panel started: opening its list reads it again.
+TEST_CASE("AModelFolderThatAppearsLaterIsListedAndItsWarningGoes")
+{
+	const ScopedUnsetVariable modelsVariable("PRISMLAB_MODELS");
+	std::random_device entropy; // a folder of this run alone: it is removed with what it holds
+	const std::filesystem::path folder =
+		std::filesystem::temp_directory_path() / ("prismlab_late_folder_test_" + std::to_string(entropy()));
+
+	std::error_code error;
+	const std::string folderText = folder.string();
+	SDL_setenv_unsafe("PRISMLAB_MODELS", folderText.c_str(), 1);
+	const auto widgets = std::make_unique<ui::WidgetTable>();
+	ui::BeginWidgetFrame(*widgets, true);
+	editor::ModelViewerPanel panel;
+	panel.m_Widgets = widgets.get();
+	ImGuiContext* context = CreatePanelContext(panel);
+	SDL_unsetenv_unsafe("PRISMLAB_MODELS");
+	REQUIRE(panel.m_IsModelFolderUnlisted);
+
+	std::filesystem::create_directories(folder, error);
+	REQUIRE(std::ofstream(folder / "late.glb", std::ios::binary).put('x').good());
+	const ui::WidgetRow* combo = ui::FindWidgetRow(*widgets, "ModelViewerPanel/BeginCombo/Model");
+	REQUIRE(combo != nullptr);
+	REQUIRE(combo->m_IsVisible);
+	const ui::Vec2 center = (combo->m_Rect.min + combo->m_Rect.max) * 0.5f;
+	ui::BeginWidgetFrame(*widgets, false);
+	MoveTo(panel, center.x, center.y);
+	SetLeftButton(panel, true);
+	SetLeftButton(panel, false);
+	DrawFrame(panel);
+	CHECK(panel.m_ModelFileNames.size() == 1);
+	CHECK(!panel.m_IsModelFolderUnlisted);
+
+	ImGui::DestroyContext(context);
+	std::filesystem::remove_all(folder, error);
+}
 
 TEST_CASE("TheStatusOfAModelNamesMoreThanItsFirstWarning")
 {

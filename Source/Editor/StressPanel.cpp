@@ -303,7 +303,10 @@ namespace
 	// The statistics over the picture, in the panel and in the Viewport slot.
 	void FormatOverlay(editor::StressPanel& panel)
 	{
-		const render::FrameStats& stats = panel.m_ShownStats;
+		// The text is only drawn over the renderer's picture, which stays in the Viewport while the panel shows the Map: there the
+		// panel's own numbers are those of its CPU cull.
+		const bool isMapOverPicture = panel.m_TextureId != 0 && !panel.m_IsShownFromPicture;
+		const render::FrameStats& stats = isMapOverPicture ? panel.m_PictureStats : panel.m_ShownStats;
 		std::snprintf
 		(
 			panel.m_OverlayText,

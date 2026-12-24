@@ -15,7 +15,10 @@
 #include <memory>
 #include <mutex>
 #include <random>
+#include <sstream>
+#include <string>
 #include <tuple>
+#include <vector>
 
 #include "Compression/Compress.h"
 #include "Core/FlatMap.h"
@@ -916,6 +919,42 @@ namespace
 		return std::to_string(bytes.size()) + ":" + Hex(core::HashBytes64(bytes.data(), bytes.size()));
 	}
 
+#ifndef _WIN32
+	// The library dxc loads: the first one the loader's path names (LD_LIBRARY_PATH), else the one in the folder beside
+	// the one of dxc: lib in the SDK and release archives, lib64 or a multiarch folder in a distribution. A link to dxc
+	// is followed first.
+	std::string CompilerLibraryIdentity(const fs::path& dxcPath)
+	{
+		std::error_code error;
+		const fs::path real = fs::canonical(dxcPath, error);
+		const fs::path prefix = (error ? dxcPath : real).parent_path().parent_path();
+		std::vector<fs::path> folders;
+		std::stringstream loaderPath(EnvironmentVariable("LD_LIBRARY_PATH"));
+
+		for (std::string entry; std::getline(loaderPath, entry, ':');)
+		{
+			folders.emplace_back(PathFromUTF8(entry));
+		}
+
+		for (const char* folder : { "lib", "lib64", "lib/x86_64-linux-gnu", "lib/aarch64-linux-gnu" })
+		{
+			folders.push_back(prefix / folder);
+		}
+
+		for (const fs::path& folder : folders)
+		{
+			std::string identity = FileIdentity(folder / "libdxcompiler.so");
+
+			if (!identity.empty())
+			{
+				return identity;
+			}
+		}
+
+		return {};
+	}
+#endif
+
 	// The dxc inside the SDK's Bin or bin folder, or "" when it is in neither.
 	std::string FindDXCInSDK(const std::string& sdk, const char* exe)
 	{
@@ -1112,7 +1151,19 @@ namespace material
 
 		if (!service->m_DXCPath.empty())
 		{
-			service->m_DXCIdentity = FileIdentity(PathFromUTF8(service->m_DXCPath));
+			const fs::path dxcPath = PathFromUTF8(service->m_DXCPath);
+			service->m_DXCIdentity = FileIdentity(dxcPath);
+
+			// dxc is a front end: the compiler is the library it loads. Only a cache on disk outlives a run, so only
+			// then is the library, some 20 MB, read for the key.
+			if (!desc.m_CacheDirectory.empty())
+			{
+#ifdef _WIN32
+				service->m_DXCIdentity += "/" + FileIdentity(dxcPath.parent_path() / "dxcompiler.dll");
+#else
+				service->m_DXCIdentity += "/" + CompilerLibraryIdentity(dxcPath);
+#endif
+			}
 		}
 
 		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc or beside the packaged library.

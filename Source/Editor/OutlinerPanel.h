@@ -150,6 +150,7 @@ namespace editor
 		u64 m_TransformVersionSent = 0;
 		// ModelAsset::m_Instances.size() of the model the scene links to
 		u32 m_ModelInstanceCount = 0;
+		u64 m_ModelShapeHash = 0;
 		OutlinerTree m_Tree;
 		scene::NodeHandle m_ContextNode; // the node whose context menu was open last frame
 		u32 m_SelectionCount = 0; // selected rows, as of m_SelectionCountVersion
@@ -228,7 +229,7 @@ namespace editor
 	// Replaces the scene with the one in the autosave file at `path`, as unsaved edits, and clears the history. The scene
 	// file that Save writes stays the one it was. False, with the reason in m_Status, when the file does not open: the
 	// scene stays.
-	bool OutlinerRecover(OutlinerPanel& panel, const char* path);
+	bool OutlinerRecover(OutlinerPanel& panel, const char* path, bool* isMigrated = nullptr);
 
 	// The Load button: loads at once when nothing is unsaved, else only sets m_IsLoadConfirmPending and returns false.
 	bool OutlinerRequestLoad(OutlinerPanel& panel);

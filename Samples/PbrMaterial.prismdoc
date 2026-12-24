@@ -1,0 +1,318 @@
+{
+  "m_Version": 2,
+  "m_Type": "material",
+  "m_Nodes": [
+    {
+      "m_Type": "TextureCoordinate",
+      "m_Position": [
+        0,
+        60
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "CheckerTexture",
+      "m_Position": [
+        300,
+        -10
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "RGB",
+      "m_Position": [
+        300,
+        290
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "Fresnel",
+      "m_Position": [
+        300,
+        540
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "MixColor",
+      "m_Position": [
+        620,
+        40
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "Value",
+      "m_Position": [
+        620,
+        330
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "OpenPbrSurface",
+      "m_Position": [
+        940,
+        -30
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": true,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": false,
+        "m_Width": 0
+      }
+    },
+    {
+      "m_Type": "MaterialOutput",
+      "m_Position": [
+        1260,
+        120
+      ],
+      "m_Settings": {
+        "m_ShowThumbnail": false,
+        "m_IsBypassed": false,
+        "m_IsCollapsed": false,
+        "m_IsActive": true,
+        "m_Width": 0
+      }
+    }
+  ],
+  "m_Links": [
+    {
+      "m_FromNode": 0,
+      "m_FromOutput": 0,
+      "m_ToNode": 1,
+      "m_ToInput": 0
+    },
+    {
+      "m_FromNode": 1,
+      "m_FromOutput": 0,
+      "m_ToNode": 4,
+      "m_ToInput": 1
+    },
+    {
+      "m_FromNode": 2,
+      "m_FromOutput": 0,
+      "m_ToNode": 4,
+      "m_ToInput": 2
+    },
+    {
+      "m_FromNode": 3,
+      "m_FromOutput": 0,
+      "m_ToNode": 6,
+      "m_ToInput": 1
+    },
+    {
+      "m_FromNode": 4,
+      "m_FromOutput": 0,
+      "m_ToNode": 6,
+      "m_ToInput": 0
+    },
+    {
+      "m_FromNode": 5,
+      "m_FromOutput": 0,
+      "m_ToNode": 6,
+      "m_ToInput": 2
+    },
+    {
+      "m_FromNode": 6,
+      "m_FromOutput": 0,
+      "m_ToNode": 7,
+      "m_ToInput": 0
+    }
+  ],
+  "m_Values": [
+    {
+      "m_Node": 1,
+      "m_Input": 0,
+      "m_Value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "m_Node": 1,
+      "m_Input": 1,
+      "m_Value": [
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    {
+      "m_Node": 2,
+      "m_Input": 0,
+      "m_Value": [
+        0.851,
+        0.451,
+        0.227,
+        1
+      ]
+    },
+    {
+      "m_Node": 3,
+      "m_Input": 0,
+      "m_Value": [
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 0,
+      "m_Value": [
+        0.35,
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 1,
+      "m_Value": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "m_Node": 4,
+      "m_Input": 2,
+      "m_Value": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "m_Node": 5,
+      "m_Input": 0,
+      "m_Value": [
+        0.35,
+        0.35,
+        0.35,
+        0.35
+      ]
+    },
+    {
+      "m_Node": 6,
+      "m_Input": 0,
+      "m_Value": [
+        0.8,
+        0.8,
+        0.8,
+        1
+      ]
+    },
+    {
+      "m_Node": 6,
+      "m_Input": 1,
+      "m_Value": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "m_Node": 6,
+      "m_Input": 2,
+      "m_Value": [
+        0.3,
+        0.3,
+        0.3,
+        0.3
+      ]
+    },
+    {
+      "m_Node": 6,
+      "m_Input": 3,
+      "m_Value": [
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ]
+    },
+    {
+      "m_Node": 6,
+      "m_Input": 4,
+      "m_Value": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "m_Node": 6,
+      "m_Input": 6,
+      "m_Value": [
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "m_Frames": [
+    {
+      "m_Title": "Base colour",
+      "m_Position": [
+        -28,
+        -66
+      ],
+      "m_Size": [
+        916,
+        868
+      ],
+      "m_NestingDepth": 0
+    }
+  ]
+}

@@ -6,6 +6,9 @@
 
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
+#include "UI/FingerScroll.h"
 #include "UI/Theme.h"
 
 namespace
@@ -303,12 +306,22 @@ namespace editor
 			ImGuiCond_Appearing
 		);
 
-		const ImGuiWindowFlags flags =
-			ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
+		ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
+
+		// A finger drag over the list scrolls it, so under a touch screen the same drag must not move the window. The title
+		// bar still moves it.
+		const ImGuiWindow* const window = ImGui::FindWindowByName(SHORTCUTS_WINDOW_NAME);
+		const bool isBelowTitle = window != nullptr && ImGui::GetIO().MousePos.y >= window->Pos.y + window->TitleBarHeight;
+
+		if (ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen && isBelowTitle)
+		{
+			flags |= ImGuiWindowFlags_NoMove;
+		}
 
 		if (ImGui::Begin(SHORTCUTS_WINDOW_NAME, &isOpen, flags))
 		{
 			DrawShortcutTable(rows);
+			MARK_UNUSED(ui::ScrollWindowByFingerDrag()); // the table has nothing to click
 
 			const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 			const bool isClosedByEscape = isFocused && ImGui::IsKeyPressed(ImGuiKey_Escape, false);

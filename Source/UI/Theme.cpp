@@ -15,6 +15,8 @@ namespace
 	// Dear ImGui's own distances (ImGuiIO), in pixels at UI scale 1
 	constexpr f32 DRAG_DISTANCE = 6.0f;
 	constexpr f32 DOUBLE_CLICK_DISTANCE = 6.0f;
+	// A finger lands less exactly than a mouse stays still; less than a list row, so a tap on the next row is no second tap.
+	constexpr f32 TOUCH_DOUBLE_CLICK_DISTANCE = 16.0f;
 
 	// One entry per ColorRole, in enum order; the unsized array lets the static_assert below count them.
 	constexpr ui::ColorRGBA PALETTE[] =
@@ -520,7 +522,11 @@ namespace ui
 	void ApplyScaledPointerDistances(ImGuiIO& io)
 	{
 		io.MouseDragThreshold = Scaled(DRAG_DISTANCE);
-		io.MouseDoubleClickMaxDist = Scaled(DOUBLE_CLICK_DISTANCE);
+		const bool isFinger = io.MouseSource == ImGuiMouseSource_TouchScreen;
+		// still the last press here: after a swipe a press nearby stays a single click
+		const f32 dragged = io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left];
+		const bool wasTap = dragged < io.MouseDragThreshold * io.MouseDragThreshold;
+		io.MouseDoubleClickMaxDist = Scaled(isFinger && wasTap ? TOUCH_DOUBLE_CLICK_DISTANCE : DOUBLE_CLICK_DISTANCE);
 	}
 
 	f32 UIScale()

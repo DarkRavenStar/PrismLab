@@ -68,6 +68,66 @@ namespace
 		return mock.m_Status;
 	}
 
+	// A document that a write truncates before it can fail, like a content provider that runs out of room half way.
+	struct TruncatingTarget
+	{
+		std::string m_Content;
+		bool m_IsNextWriteFailing = false; // half of the bytes arrive
+		bool m_IsNextFlushFailing = false; // all of them arrive and the write still reports a failure
+		bool m_IsNextOpenRefused = false; // nothing changes
+		u32 m_WriteCount = 0;
+	};
+
+	platform::PlatformStatus ReadTruncatingTarget(
+		const char* uri,
+		void* userData,
+		platform::ContentURIAppendFn append,
+		void* destination
+	)
+	{
+		MARK_UNUSED(uri);
+		const TruncatingTarget& target = *static_cast<TruncatingTarget*>(userData);
+		const u8* bytes = reinterpret_cast<const u8*>(target.m_Content.data());
+
+		const bool isAppended = append(destination, bytes, target.m_Content.size());
+
+		return isAppended ? platform::PlatformStatus::OK : platform::PlatformStatus::OUT_OF_MEMORY;
+	}
+
+	platform::PlatformStatus WriteTruncatingTarget(const char* uri, std::span<const u8> bytes, void* userData)
+	{
+		MARK_UNUSED(uri);
+		TruncatingTarget& target = *static_cast<TruncatingTarget*>(userData);
+		++target.m_WriteCount;
+
+		if (target.m_IsNextOpenRefused)
+		{
+			target.m_IsNextOpenRefused = false;
+
+			return platform::PlatformStatus::IO_ERROR;
+		}
+
+		if (target.m_IsNextFlushFailing)
+		{
+			target.m_IsNextFlushFailing = false;
+			target.m_Content.assign(bytes.begin(), bytes.end());
+
+			return platform::PlatformStatus::IO_ERROR;
+		}
+
+		if (target.m_IsNextWriteFailing)
+		{
+			target.m_IsNextWriteFailing = false;
+			target.m_Content.assign(bytes.begin(), bytes.begin() + bytes.size() / 2);
+
+			return platform::PlatformStatus::IO_ERROR;
+		}
+
+		target.m_Content.assign(bytes.begin(), bytes.end());
+
+		return platform::PlatformStatus::OK;
+	}
+
 	// A fresh folder under the system temp directory, removed at the end of the test.
 	struct WriteTestFolder
 	{
@@ -659,6 +719,54 @@ TEST_CASE("WriteFileAtomically hands a content:// URI to the handler and passes 
 		CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == status);
 		CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("text")) == status);
 	}
+}
+
+TEST_CASE("AFailedWriteToAContentURIKeepsThePreviousContent")
+{
+	const WriteHandlerRestore restore;
+	TruncatingTarget target;
+	target.m_Content = "the saved document";
+	platform::SetContentURIHandler(
+	{
+		.m_Read = ReadTruncatingTarget,
+		.m_Write = WriteTruncatingTarget,
+		.m_UserData = &target,
+	});
+
+	target.m_IsNextWriteFailing = true;
+	CHECK
+	(
+		platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("a newer and longer document")) ==
+		platform::PlatformStatus::IO_ERROR
+	);
+
+	CHECK(target.m_Content == "the saved document");
+
+	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("newer")) == platform::PlatformStatus::OK);
+	CHECK(target.m_Content == "newer");
+}
+
+TEST_CASE("AFailureThatLeftAWholeDocumentWritesNothingMore")
+{
+	const WriteHandlerRestore restore;
+	TruncatingTarget target;
+	target.m_Content = "the saved document";
+	platform::SetContentURIHandler(
+	{
+		.m_Read = ReadTruncatingTarget,
+		.m_Write = WriteTruncatingTarget,
+		.m_UserData = &target,
+	});
+
+	target.m_IsNextFlushFailing = true;
+	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("newer")) == platform::PlatformStatus::IO_ERROR);
+	CHECK(target.m_Content == "newer");
+	CHECK(target.m_WriteCount == 1);
+
+	target.m_IsNextOpenRefused = true;
+	CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("newest")) == platform::PlatformStatus::IO_ERROR);
+	CHECK(target.m_Content == "newer");
+	CHECK(target.m_WriteCount == 2);
 }
 
 TEST_CASE("OnlyOneHolderHasTheLockOfAFile")

@@ -302,6 +302,24 @@ namespace
 	}
 } // namespace
 
+// The library's own naming of such elements takes a time that grows with the square of their number.
+TEST_CASE("AFileOfThousandsOfElementsWithoutANameIsRefused")
+{
+	constexpr u32 UNNAMED_COUNT = 1001;
+	std::string text = "<materialx version=\"1.39\">";
+
+	for (u32 i = 0; i < UNNAMED_COUNT; ++i)
+	{
+		text += "<constant type=\"float\"/>";
+	}
+
+	text += "</materialx>";
+	mtlx::Document document;
+	material::Report report;
+	CHECK(!mtlx::ReadDocument(text, document, report));
+	CHECK(report.Count(material::Severity::ERROR) == 1);
+}
+
 // The library boundary: .mtlx text <-> element table. Escaped attribute values come back decoded and are escaped again on
 // write; malformed text, a foreign root and a too-deep tree are an ERROR (the library's exception is caught); an xi:include
 // and a second element with an existing name are reported, not skipped quietly; an older version is upgraded.

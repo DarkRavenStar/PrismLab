@@ -1062,6 +1062,36 @@ TEST_CASE("ASceneFileSavedWithAnotherModelSaysSoWhenItIsLoaded")
 	std::remove(SCENE_PATH);
 }
 
+TEST_CASE("ASceneFileSavedWithAChangedModelSaysSoWhenItIsLoaded")
+{
+	constexpr const char* SCENE_PATH = "outliner_changed_model_tests_scene.json";
+	reflect::Registry registry = reflect::MakeRegistry();
+	editor::RegisterEditorReflection(registry);
+	material::RegisterNodeRecords(registry);
+	std::string errors;
+	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
+	render::ModelAsset before;
+	before.m_Instances.resize(1);
+	render::ModelAsset after;
+	after.m_Instances.resize(2);
+
+	editor::OutlinerPanel panel;
+	editor::BindOutliner(panel, { .m_Registry = &registry });
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", SCENE_PATH);
+	REQUIRE(editor::SetOutlinerModel(panel, before, "a/car.glb"));
+	editor::OutlinerAddNode(panel, {}, "saved");
+	REQUIRE(editor::OutlinerSave(panel));
+	REQUIRE(editor::OutlinerLoad(panel));
+	CHECK(panel.m_Status.find("has changed") == std::string::npos);
+
+	// the file of the same name holds other parts now
+	REQUIRE(editor::SetOutlinerModel(panel, after, "b/car.glb"));
+	REQUIRE(editor::OutlinerLoad(panel));
+	CHECK(panel.m_Status.find("has changed") != std::string::npos);
+
+	std::remove(SCENE_PATH);
+}
+
 TEST_CASE("ALostDeviceBringsBackTheModelWhoseEditsKeepAnotherOneWaiting")
 {
 	editor::OutlinerPanel panel;

@@ -38,6 +38,7 @@ namespace
 		editor::TouchState m_Touch;
 		u32 m_PressCount = 0;
 		u32 m_RightClickCount = 0;
+		u32 m_DoubleClickCount = 0;
 		f32 m_SliderValue = 0.0f; // of the slider below the button
 		f32 m_WheelNotches = 0.0f; // sum over the frames
 		u64 m_EventNanoseconds = 0; // when SDL got the next finger event; 0: now
@@ -70,6 +71,7 @@ namespace
 			for (u32 frame = 0; frame < count; ++frame)
 			{
 				ImGui::NewFrame();
+				m_DoubleClickCount += ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) ? 1u : 0u;
 				m_WheelNotches += ImGui::GetIO().MouseWheel;
 				ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 				ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
@@ -135,6 +137,13 @@ namespace
 		{
 			SendLeftButton(true, position, SDL_TOUCH_MOUSEID);
 			SendFinger(SDL_EVENT_FINGER_DOWN, 1, position);
+		}
+
+		void MoveFirstFinger(ImVec2 position)
+		{
+			ImGui::GetIO().AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+			ImGui::GetIO().AddMousePosEvent(position.x, position.y);
+			SendFinger(SDL_EVENT_FINGER_MOTION, 1, position);
 		}
 
 		void LiftFirstFinger(ImVec2 position)
@@ -508,6 +517,46 @@ TEST_CASE("ASecondBackGestureRightAfterTheFirstCounts")
 	other.type = SDL_EVENT_KEY_DOWN;
 	other.key.key = SDLK_A;
 	CHECK(!editor_host::IsBackKeyPress(state, other));
+}
+
+// A finger lands less exactly than a mouse stays still.
+TEST_CASE("ATapAFewPixelsFromTheFirstStillMakesADoubleClick")
+{
+	constexpr f32 FINGER_MISS = 15.0f;
+	TouchedButton touched;
+	const ImVec2 second(BUTTON_CENTER.x + FINGER_MISS, BUTTON_CENTER.y);
+
+	for (const ImVec2 position : { BUTTON_CENTER, second })
+	{
+		ui::ApplyScaledPointerDistances(ImGui::GetIO()); // as the workspace does in each frame
+		touched.PutFirstFingerDown(position);
+		touched.DrawFrames(3);
+		touched.LiftFirstFinger(position);
+		touched.DrawFrames(3);
+	}
+
+	CHECK(touched.m_DoubleClickCount == 1);
+}
+
+// Flicking the same spot again and again turns a model; it must not reset the camera.
+TEST_CASE("TwoSwipesFromTheSameSpotMakeNoDoubleClick")
+{
+	constexpr f32 SWIPE_LENGTH = 80.0f;
+	constexpr f32 FINGER_MISS = 10.0f;
+	TouchedButton touched;
+
+	for (const f32 x : { BUTTON_CENTER.x, BUTTON_CENTER.x + FINGER_MISS })
+	{
+		ui::ApplyScaledPointerDistances(ImGui::GetIO()); // as the workspace does in each frame
+		touched.PutFirstFingerDown(ImVec2(x, BUTTON_CENTER.y));
+		touched.DrawFrames(2);
+		touched.MoveFirstFinger(ImVec2(x + SWIPE_LENGTH, BUTTON_CENTER.y));
+		touched.DrawFrames(2);
+		touched.LiftFirstFinger(ImVec2(x + SWIPE_LENGTH, BUTTON_CENTER.y));
+		touched.DrawFrames(3);
+	}
+
+	CHECK(touched.m_DoubleClickCount == 0);
 }
 
 TEST_CASE("ATapOnATextFieldBringsAHiddenKeyboardBack")

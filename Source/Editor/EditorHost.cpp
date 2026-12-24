@@ -3818,11 +3818,26 @@ namespace
 		return 0;
 	}
 
+	// What the smoke summary names as the thing that ran: "scene pbr", or "document X.prismdoc" (file name only) when
+	// --document replaced the scene.
+	std::string SmokeSubjectText(const editor::WorkspaceOptions& workspace)
+	{
+		if (workspace.m_DocumentPath[0] == '\0')
+		{
+			return std::string("scene ") + workspace.m_Scene;
+		}
+
+		const std::string documentPath = workspace.m_DocumentPath;
+		const std::size_t nameStart = documentPath.find_last_of("/\\") + 1; // npos + 1 = 0: no folder part
+
+		return "document " + documentPath.substr(nameStart);
+	}
+
 	// The process exit code of a finished run; a smoke run prints its summary first.
 	int FinishRun(const HostRun& host, const FrameLoop& loop, const std::string& videoDriver)
 	{
 		const editor_host::HostArguments& options = host.m_Options;
-		const editor::Workspace& workspace = host.m_Application->m_Workspace;
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
 
 		if (loop.m_HasScreenshotFailed)
 		{
@@ -3859,6 +3874,25 @@ namespace
 			return 1;
 		}
 
+		// after the check above: a run that was cut short must not write the scene it had reached
+		if (options.m_SaveDocumentPath != nullptr)
+		{
+			if (!editor::CanSaveDocument(workspace))
+			{
+				std::fprintf(stderr, "prismlab_editor: the open scene cannot be saved as a document\n");
+
+				return 1;
+			}
+
+			if (!editor::SaveDocumentToPath(workspace, options.m_SaveDocumentPath))
+			{
+				const std::string reason = workspace.m_Log.empty() ? "Document save failed" : workspace.m_Log.back().m_Text;
+				std::fprintf(stderr, "prismlab_editor: %s\n", reason.c_str());
+
+				return 1;
+			}
+		}
+
 		if (options.m_IsSelfTest)
 		{
 			return loop.m_SelfTest.m_IsDone && loop.m_SelfTest.m_FailedCount == 0 ? 0 : 1;
@@ -3869,12 +3903,12 @@ namespace
 			// The crash folder and the worker start count prove that the editor runs its crash handler and thread roles.
 			std::printf
 			(
-				"smoke ok: %d frames (%d not drawn), driver %s, scene %s, crash folder %s, workers started %u of %u, "
+				"smoke ok: %d frames (%d not drawn), driver %s, %s, crash folder %s, workers started %u of %u, "
 				"culling %s (%u of %u renderers with the GPU culler)\n",
 				loop.m_FrameCount,
 				loop.m_SkippedFrameCount,
 				videoDriver.c_str(),
-				options.m_Workspace.m_Scene,
+				SmokeSubjectText(options.m_Workspace).c_str(),
 				host.m_CrashFolder->empty() ? "(none)" : host.m_CrashFolder->c_str(),
 				host.m_WorkerStart->m_StartedCount.load(std::memory_order_relaxed),
 				jobs::WorkerCount(*host.m_Jobs),
