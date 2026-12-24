@@ -5,7 +5,7 @@ option(ENGINE_JOBS_MUTEX_QUEUES "jobs: std::mutex deques instead of spin locks (
 # SUSPEND_FIBER; see JOBS_ENABLE_VARIANTS in JobSystem.h). Production keeps one configuration, so the default is OFF unless the
 # tests are built: then the variant tests run too, and the three benchmarks that compare the methods exist. Turn it OFF in a
 # test build to run the production-only configuration. Only the enumerators depend on it, never a struct layout.
-option(ENGINE_JOBS_ENABLE_VARIANTS "jobs: offer the benchmark-only methods, build jobs_bench and the variant tests" ${ENGINE_BUILD_TESTS})
+option(ENGINE_JOBS_ENABLE_VARIANTS "jobs: offer the benchmark-only methods, build JobsBench and the variant tests" ${ENGINE_BUILD_TESTS})
 
 add_library(engine_jobs STATIC JobSystem.cpp Fiber.cpp)
 add_library(engine::jobs ALIAS engine_jobs)
@@ -23,68 +23,68 @@ if(ENGINE_JOBS_MUTEX_QUEUES)
 endif()
 engine_target_warnings(engine_jobs)
 
-# The debugger view of the queues and lanes (jobs.natvis; GDB: GDB/JobsPrinters.py): an INTERFACE link option (/NATVIS)
+# The debugger view of the queues and lanes (Jobs.natvis; GDB: GDB/JobsPrinters.py): an INTERFACE link option (/NATVIS)
 # reaches every executable that links engine::jobs, so the view is inside each PDB with no setting to change.
-engine_target_natvis(engine_jobs "${CMAKE_CURRENT_SOURCE_DIR}/jobs.natvis")
+engine_target_natvis(engine_jobs "${CMAKE_CURRENT_SOURCE_DIR}/Jobs.natvis")
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_jobs_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsTests.cpp)
+    engine_add_tests(EngineJobsTests TEST engine_jobs_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsTests.cpp)
 
-    add_executable(engine_jobs_stack_test Tests/JobSystemStackTest.cpp)
-    target_link_libraries(engine_jobs_stack_test PRIVATE engine::jobs engine::profile)
-    target_compile_features(engine_jobs_stack_test PRIVATE cxx_std_20)
-    engine_target_warnings(engine_jobs_stack_test)
-    engine_embed_manifest(engine_jobs_stack_test)
-    add_test(NAME engine_jobs_stack_test COMMAND engine_jobs_stack_test)
+    add_executable(EngineJobsStackTest Tests/JobSystemStackTest.cpp)
+    target_link_libraries(EngineJobsStackTest PRIVATE engine::jobs engine::profile)
+    target_compile_features(EngineJobsStackTest PRIVATE cxx_std_20)
+    engine_target_warnings(EngineJobsStackTest)
+    engine_embed_manifest(EngineJobsStackTest)
+    add_test(NAME engine_jobs_stack_test COMMAND EngineJobsStackTest)
     set_tests_properties(engine_jobs_stack_test PROPERTIES LABELS stress)
 
     # Separate executable: this test replaces global allocation operators and must not share them with other tests.
     if(NOT PRISMLAB_SANITIZE)
-        add_executable(engine_jobs_global_new_test Tests/JobSystemGlobalNewTest.cpp)
-        target_link_libraries(engine_jobs_global_new_test PRIVATE engine::jobs engine::profile)
-        target_compile_features(engine_jobs_global_new_test PRIVATE cxx_std_20)
-        engine_target_warnings(engine_jobs_global_new_test)
-        engine_embed_manifest(engine_jobs_global_new_test)
-        add_test(NAME engine_jobs_global_new_test COMMAND engine_jobs_global_new_test)
+        add_executable(EngineJobsGlobalNewTest Tests/JobSystemGlobalNewTest.cpp)
+        target_link_libraries(EngineJobsGlobalNewTest PRIVATE engine::jobs engine::profile)
+        target_compile_features(EngineJobsGlobalNewTest PRIVATE cxx_std_20)
+        engine_target_warnings(EngineJobsGlobalNewTest)
+        engine_embed_manifest(EngineJobsGlobalNewTest)
+        add_test(NAME engine_jobs_global_new_test COMMAND EngineJobsGlobalNewTest)
     endif()
 
-    # The stress scenarios under the process default policy: `PRISMLAB_JOB_POLICY=blocking=0 engine_jobs_stress_tests` runs them
+    # The stress scenarios under the process default policy: `PRISMLAB_JOB_POLICY=blocking=0 EngineJobsStressTests` runs them
     # under another combination with no rebuild (see JobPolicy in JobSystem.h and the "Job policy" section of
     # Docs/Modules/Jobs.md).
-    engine_add_tests(engine_jobs_stress_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsStressTests.cpp)
+    engine_add_tests(EngineJobsStressTests TEST engine_jobs_stress_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsStressTests.cpp)
 
     # The wake handshake as a model searched over every interleaving (no job system code is linked): see the header of the test.
     # Tests/Model/WakeHandshake.c is the C11 copy for a model checker; CMake does not build it.
-    engine_add_tests(engine_jobs_wake_model_tests SOURCES Tests/WakeModelTests.cpp)
+    engine_add_tests(EngineJobsWakeModelTests TEST engine_jobs_wake_model_tests SOURCES Tests/WakeModelTests.cpp)
 
-    # The debugger view (jobs.natvis): well-formed, in the schema subset the project's views use. JobsQueueRows in
+    # The debugger view (Jobs.natvis): well-formed, in the schema subset the project's views use. JobsQueueRows in
     # JobsTests.cpp reads a queue the way the view does.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(
         NAME engine_jobs_natvis
         COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Cmake/CheckNatvis.py"
-                "${CMAKE_CURRENT_SOURCE_DIR}/jobs.natvis"
+                "${CMAKE_CURRENT_SOURCE_DIR}/Jobs.natvis"
     )
 
     # The three benchmarks below compare the methods against each other, so they exist only with the variants.
     if(ENGINE_JOBS_ENABLE_VARIANTS)
-        # Not a CTest test: prints numbers. Run build/<preset>/bin/<config>/jobs_bench [workers].
-        add_executable(jobs_bench Bench/JobsBench.cpp)
-        target_link_libraries(jobs_bench PRIVATE engine::jobs)
+        # Not a CTest test: prints numbers. Run Build/<PresetFolder>/Bin/<config>/JobsBench [workers].
+        add_executable(JobsBench Bench/JobsBench.cpp)
+        target_link_libraries(JobsBench PRIVATE engine::jobs)
         if(ENGINE_JOBS_MUTEX_QUEUES)
-            target_compile_definitions(jobs_bench PRIVATE JOBS_MUTEX_QUEUES=1)
+            target_compile_definitions(JobsBench PRIVATE JOBS_MUTEX_QUEUES=1)
         endif()
-        engine_target_warnings(jobs_bench)
-        engine_embed_manifest(jobs_bench)
+        engine_target_warnings(JobsBench)
+        engine_embed_manifest(JobsBench)
 
-        # Frame-shaped latency and stack, HELP against SUSPEND_FIBER: engine_jobs_frame_bench [--threads 2,4,...] [--frames N].
-        engine_add_benchmark(engine_jobs_frame_bench SOURCES Bench/JobsFrameBench.cpp LIBS engine::jobs)
+        # Frame-shaped latency and stack, HELP against SUSPEND_FIBER: EngineJobsFrameBench [--threads 2,4,...] [--frames N].
+        engine_add_benchmark(EngineJobsFrameBench SOURCES Bench/JobsFrameBench.cpp LIBS engine::jobs)
 
-        # Burst latency with idle gaps (sleep / wake-up cost): engine_jobs_burst_bench [workers] [rounds].
-        engine_add_benchmark(engine_jobs_burst_bench SOURCES Bench/JobsBurstBench.cpp LIBS engine::jobs)
+        # Burst latency with idle gaps (sleep / wake-up cost): EngineJobsBurstBench [workers] [rounds].
+        engine_add_benchmark(EngineJobsBurstBench SOURCES Bench/JobsBurstBench.cpp LIBS engine::jobs)
     endif()
 
     # Counters of neighbouring threads 8, 64 and 128 bytes apart: the measurement behind "one cache line per thread record"
-    # (Docs/Benchmarks/Jobs.md, "Per-thread records"): engine_jobs_false_sharing_bench [--threads 2,4,8] [--no-pin].
-    engine_add_benchmark(engine_jobs_false_sharing_bench SOURCES Bench/FalseSharingBench.cpp LIBS engine::jobs)
+    # (Docs/Benchmarks/Jobs.md, "Per-thread records"): EngineJobsFalseSharingBench [--threads 2,4,8] [--no-pin].
+    engine_add_benchmark(EngineJobsFalseSharingBench SOURCES Bench/FalseSharingBench.cpp LIBS engine::jobs)
 endif()

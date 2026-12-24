@@ -63,7 +63,7 @@ flowchart LR
 ### What metagen writes
 
 For every tagged struct the generated file holds one static array of `FieldInfo` rows and one `TypeInfo`.
-This is the output for `geo::Vec3` from the golden test ([components.h.table.expected](../../Tools/Metagen/Tests/Golden/components.h.table.expected)), shortened to one field:
+This is the output for `geo::Vec3` from the golden test ([Components.h.table.expected](../../Tools/Metagen/Tests/Golden/Components.h.table.expected)), shortened to one field:
 
 ```cpp
 reflect::FieldInfo FIELDS_geo__Vec3[] = {
@@ -73,7 +73,7 @@ reflect::FieldInfo FIELDS_geo__Vec3[] = {
 };
 reflect::TypeInfo TYPE_geo__Vec3 = {
     "geo::Vec3", "geo", 0x3fc7103d6df6a165ull, reflect::TypeCode::STRUCT,
-    sizeof(::geo::Vec3), alignof(::geo::Vec3), FIELDS_geo__Vec3, 3, nullptr, 0, false, nullptr, 0, "components.h",
+    sizeof(::geo::Vec3), alignof(::geo::Vec3), FIELDS_geo__Vec3, 3, nullptr, 0, false, nullptr, 0, "Components.h",
 };
 ```
 
@@ -185,7 +185,7 @@ A struct is "packed" when its memory is exactly its stored form: no transient fi
 An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L474)).
 Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L40)).
 The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
-`engine_reflect_bench_table` prints a binary-against-JSON comparison (see "Tests and benchmark").
+`EngineReflectBenchTable` prints a binary-against-JSON comparison (see "Tests and benchmark").
 
 | Change between writing and reading | Result |
 |---|---|
@@ -220,7 +220,7 @@ A run of structs whose memory equals their stored form is written and read as on
 - Inspector: `ui::BuildInspectorRows` and `ui::DrawInspector` ([Source/UI/Inspector.h](../../Source/UI/Inspector.h)) draw any tagged struct.
   Edits come back as byte records, which the undo tree ([Source/Undo](Undo.md)) records per field.
 - Command line: `reflect::ParseCommandLine` and `reflect::CommandLineHelp` ([CommandLine.h](../../Source/Reflect/CommandLine.h)) turn an options struct into flags and `--help`.
-  The editor and `prismlab_cli` use it.
+  The editor and `PrismLabCLI` use it.
 - Settings and documents: `reflect::WriteJSON` and `reflect::ReadJSON` save and load versioned JSON.
   Unknown fields are skipped.
 - Profile plots:
@@ -231,8 +231,8 @@ A run of structs whose memory equals their stored form is written and read as on
 ## Cache-line report
 
 `reflect::CacheLineReport` ([CacheLines.h](../../Source/Reflect/CacheLines.h)) says from the type tables how the rows of each reflected struct use cache lines, with the rows back to back in an array that starts on a line boundary.
-`prismlab_cli --cache-lines all` prints one line per struct: the row size, the lines per row, the rows per line, the share of rows that touch one line more than they need, and the bytes outside reflected members (padding and members that are not reflected).
-`prismlab_cli --cache-lines render::` limits it to the names that hold the text and lists each field, with the elements per line of arrays and vectors.
+`PrismLabCLI --cache-lines all` prints one line per struct: the row size, the lines per row, the rows per line, the share of rows that touch one line more than they need, and the bytes outside reflected members (padding and members that are not reflected).
+`PrismLabCLI --cache-lines render::` limits it to the names that hold the text and lists each field, with the elements per line of arrays and vectors.
 `--cache-line-bytes 128` changes the line size from 64 B.
 The program covers the modules it links (command line, material, renderer core, scene), and only structs tagged for reflection.
 
@@ -264,20 +264,20 @@ The cross build therefore needs a second, small build first: metagen compiled fo
 ```
   Tools/Toolchains.py host-metagen                          cmake --preset android-arm64
   ---------------------------------                         ------------------------------------------------
-  Tools/Metagen  --(host compiler: cl, clang++ or g++)-->   METAGEN_EXECUTABLE = Tools/bin/metagen.exe
+  Tools/Metagen  --(host compiler: cl, clang++ or g++)-->   METAGEN_EXECUTABLE = Tools/Bin/Metagen.exe
                                                             metagen_target(...) runs it on the tagged headers;
                                                             the NDK compiles the generated .meta.cpp files
 ```
 
-- `python -I Tools/Toolchains.py host-metagen` builds `Tools/Metagen` (Release, Ninja, no tests) into `build/host-tools/Metagen/<compiler preset>`, copies the program to `Tools/bin/metagen` (`metagen.exe` on Windows) and prints that path.
+- `python -I Tools/Toolchains.py host-metagen` builds `Tools/Metagen` (Release, Ninja, no tests) into `Build/HostTools/Metagen/<compiler preset>`, copies the program to `Tools/Bin/Metagen` (`Metagen.exe` on Windows) and prints that path.
   It tries MSVC, then clang++, then MinGW g++ on Windows (`c++` elsewhere), and uses the first that builds.
-  A second call returns the `Tools/bin` copy without building when it was built from the sources of this checkout (`metagen --source-hash`, [the built tools](../TOOLS.md#toolsbin-the-built-tools)); a downloaded one counts too.
+  A second call returns the `Tools/Bin` copy without building when it was built from the sources of this checkout (`Metagen --source-hash`, [the built tools](../TOOLS.md#toolsbin-the-built-tools)); a downloaded one counts too.
 - `Tools/Check.py`, `Tools/Toolchains.py run <cross preset> -- ...` and `Tools/Android.py` call it before they configure.
   The cross presets read the result from the environment variable `PRISMLAB_HOST_METAGEN` into the cache variable `METAGEN_EXECUTABLE`; `Android.py` passes `-DMETAGEN_EXECUTABLE=...` to Gradle's CMake run.
 - By hand: `cmake --preset android-arm64 -DMETAGEN_EXECUTABLE=<the printed path>`.
-- Without it, and without a `Tools/Bin/metagen` that fits the checkout (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`; a `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
+- Without it, and without a `Tools/Bin/Metagen` that fits the checkout (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`; a `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
 - `Tools/Check.py` proves the generated code reached the cross build:
-  its smoke step for `android-*` and `ohos-*` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_material_nodes`).
+  its smoke step for `android-*` and `ohos-*` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_MaterialNodes`).
 
 This is the way LLVM cross-compiles: its code generator `llvm-tblgen` also has to run during the build.
 The CMake reference ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)) describes `LLVM_TABLEGEN` as the full path to a native TableGen executable, "intended for cross-compiling", and `LLVM_NATIVE_TOOL_DIR` as a folder of executables for the build host; when either is set, LLVM builds no native version of those tools itself.
@@ -286,31 +286,31 @@ Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABL
 
 ## Tests and benchmark
 
-- `engine_reflect_tests_table` runs [Tests/ReflectTests.cpp](../../Source/Reflect/Tests/ReflectTests.cpp) against [Tests/ReflectTestTypes.h](../../Source/Reflect/Tests/ReflectTestTypes.h) and [Tests/ReflectTestNodes.meta](../../Source/Reflect/Tests/ReflectTestNodes.meta).
+- `EngineReflectTestsTable` runs [Tests/ReflectTests.cpp](../../Source/Reflect/Tests/ReflectTests.cpp) against [Tests/ReflectTestTypes.h](../../Source/Reflect/Tests/ReflectTestTypes.h) and [Tests/ReflectTestNodes.meta](../../Source/Reflect/Tests/ReflectTestNodes.meta).
   It covers the registry, fields, attributes, records, JSON round trips, malformed JSON and hot reload.
   [Tests/ReflectBinaryTests.cpp](../../Source/Reflect/Tests/ReflectBinaryTests.cpp) covers the binary format: round trips, the version field, every truncation and single-bit change of a file.
   Schema changes go through the `Before` / `After` types of [Tests/ReflectBinaryTestTypes.h](../../Source/Reflect/Tests/ReflectBinaryTestTypes.h).
   Run with `ctest`.
 - `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](../../Source/Reflect/Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without `Tools/Metagen`.
   Each configure must fail with the message that says how to get a metagen.
-- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder at build time by `engine_reflect_make_fixture` ([Bench/MakeFixture.cpp](../../Source/Reflect/Bench/MakeFixture.cpp)): the file is not committed, and an unchanged fixture is not rewritten, so it does not rebuild the benchmark.
-  `engine_reflect_bench_table` prints the runtime numbers.
+- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder at build time by `EngineReflectMakeFixture` ([Bench/MakeFixture.cpp](../../Source/Reflect/Bench/MakeFixture.cpp)): the file is not committed, and an unchanged fixture is not rewritten, so it does not rebuild the benchmark.
+  `EngineReflectBenchTable` prints the runtime numbers.
   Their `binary_*` and `bulk_*` lines compare the binary format with JSON.
 
 ## Manual test
 
 1. Build the engine (`cmake --preset msvc`, `cmake --build --preset msvc` in a VS developer shell) and run `ctest --preset msvc`: `engine_reflect_tests_table` and `metagen_tests` pass.
 2. Add `f32 m_Extra = 0.0f;` to `Transform` in `Tests/ReflectTestTypes.h` and build.
-   The build log shows metagen rewriting `ReflectTestTypes.meta.cpp` and recompiling the batch file that includes it (`engine_reflect_tests_table.batch0.meta.cpp`).
+   The build log shows metagen rewriting `ReflectTestTypes.meta.cpp` and recompiling the batch file that includes it (`EngineReflectTestsTable.batch0.meta.cpp`).
    `FieldsInDeclarationOrder` now fails on the field count.
    Revert the change.
 3. Touch `Tests/ReflectTestNodes.meta` without changing it and build.
    metagen runs and nothing is recompiled.
    Build again and you get `ninja: no work to do`.
-4. Run `engine_reflect_tests_table --test-case="binary:*"`:
+4. Run `EngineReflectTestsTable --test-case="binary:*"`:
    all pass, including the case that changes every bit of a file in turn.
 5. Configure a cross build without the host tool:
-   `cmake --preset android-arm64` in a shell where `PRISMLAB_HOST_METAGEN` is not set and `Tools/Bin/metagen` is missing or was built from other sources.
+   `cmake --preset android-arm64` in a shell where `PRISMLAB_HOST_METAGEN` is not set and `Tools/Bin/Metagen` is missing or was built from other sources.
    It stops with `cross-compiling to Android needs metagen built for this host`.
    `python -I Tools/Toolchains.py run android-arm64 -- cmake --preset android-arm64` builds the host metagen first and configures.
 6. Write `int* m_P;` into a tagged struct: the build stops with `ReflectTestTypes.h:<line>:<col>: error: pointer and reference members cannot be reflected ...`.

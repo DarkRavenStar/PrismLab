@@ -1,7 +1,7 @@
 # Source/Undo/LLDB/UndoFormatters.py
 """Source/Undo/LLDB/UndoFormatters.py: LLDB formatters for the undo tree (undo::UndoHistory, UndoStep, UndoChange).
 
-The same rows as Source/Undo/undo.natvis (Visual Studio, VS Code cppvsdbg) and Source/Undo/GDB/UndoPrinters.py (GDB),
+The same rows as Source/Undo/Undo.natvis (Visual Studio, VS Code cppvsdbg) and Source/Undo/GDB/UndoPrinters.py (GDB),
 for LLDB: macOS, Android Studio, CodeLLDB in VS Code, lldb-dap.
 
 Load it once per session:

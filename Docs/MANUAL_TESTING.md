@@ -5,7 +5,7 @@ It is for a tester or contributor who wants to see each feature work with their 
 Every section gives numbered steps and what to expect.
 
 Commands are for a PowerShell terminal opened in the repository root unless it says otherwise.
-They use the `window` preset; after a build with another preset, replace `build\window` with `build\<preset>` (for example `build\msvc`).
+They use the `window` preset; after a build with another preset, replace `Build\Window` with `Build\<PresetFolder>` (for example `Build\MSVC`).
 Steps that open a window or need your eyes are marked: check those by eye.
 Pictures that show what to expect are committed in [Docs/Screenshots](Screenshots).
 
@@ -58,7 +58,7 @@ Run it from Terminal > Run Task and check that it does the same as the command.
 | `prismlab: ensure compile_commands.json` (runs when the folder opens, if automatic tasks are allowed), `prismlab: generate compile_commands.json` | `python -IB Tools/GenCompileCommands.py --if-missing`, `python -IB Tools/GenCompileCommands.py` |
 | `window: build` | `python -IB Tools/RunEditor.py --preset window` (fetches missing submodules, configures if needed, builds) |
 | `window: test` (builds first) | `python -IB Tools/Toolchains.py run window -- ctest --preset window` |
-| `window: run editor` (builds first) | starts `build\window\bin\Debug\prismlab_editor.exe` |
+| `window: run editor` (builds first) | starts `Build\Window\Bin\Debug\PrismLabEditor.exe` |
 | `msvc: configure` | `python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc` |
 | `msvc: build` (Ctrl+Shift+B) | `python -IB Tools/RunEditor.py` (fetches missing submodules, configures if needed, builds) |
 | `msvc: test` (builds first) | `python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc` |
@@ -88,9 +88,9 @@ Run `prismlab: deps init` once first.
    builds the APK.
    The first build on a machine needs the network; later ones run offline from the Gradle cache.
 3. `android: run headless`:
-   builds, starts an emulator without a window, installs and launches the editor, saves the log and a screenshot in `build\android-logs`, then stops the emulator.
+   builds, starts an emulator without a window, installs and launches the editor, saves the log and a screenshot in `Build\AndroidLogs`, then stops the emulator.
 4. `android: render checks`:
-   runs the renderer's capability and golden image checks on a headless emulator using this machine's GPU; the default software GPU gives native Vulkan no device (needs DXC, [BUILDING.md](BUILDING.md#1-prerequisites)); results are in `build\android-render`.
+   runs the renderer's capability and golden image checks on a headless emulator using this machine's GPU; the default software GPU gives native Vulkan no device (needs DXC, [BUILDING.md](BUILDING.md#1-prerequisites)); results are in `Build\AndroidRender`.
 5. `android: show emulator` (opens a window, check by eye):
    starts an emulator with a window, installs and launches the editor and leaves both running.
    It reuses an APK that is already built; after a code change run `python -I Tools/Android.py show --rebuild`.
@@ -108,13 +108,13 @@ The `cppvsdbg` entries use the Visual Studio debugger.
 
 | Entry | Program started | Builds with |
 |---|---|---|
-| `msvc: editor (Debug)`, `msvc: editor (Release)` | `prismlab_editor.exe` of the `msvc` build | `msvc: build`, `msvc: build (release)` |
-| `clang-cl: editor (Debug)` | `prismlab_editor.exe` of the `clang-cl` build | `clang-cl: build` |
-| `window: editor (gdb)` | `prismlab_editor.exe` | `window: build` |
-| `window: editor --smoke (gdb)` | `prismlab_editor.exe --smoke` | `window: build` |
-| `window: tests (gdb)` | `prismlab_tests.exe` | `window: build` |
-| `msvc: cli --version (cppvsdbg)` | `prismlab_cli.exe --version` | `msvc: build` |
-| `msvc: tests (cppvsdbg)` | `prismlab_tests.exe` | `msvc: build` |
+| `msvc: editor (Debug)`, `msvc: editor (Release)` | `PrismLabEditor.exe` of the `msvc` build | `msvc: build`, `msvc: build (release)` |
+| `clang-cl: editor (Debug)` | `PrismLabEditor.exe` of the `clang-cl` build | `clang-cl: build` |
+| `window: editor (gdb)` | `PrismLabEditor.exe` | `window: build` |
+| `window: editor --smoke (gdb)` | `PrismLabEditor.exe --smoke` | `window: build` |
+| `window: tests (gdb)` | `PrismLabTests.exe` | `window: build` |
+| `msvc: cli --version (cppvsdbg)` | `PrismLabCLI.exe --version` | `msvc: build` |
+| `msvc: tests (cppvsdbg)` | `PrismLabTests.exe` | `msvc: build` |
 
 ## 3. One command for everything
 
@@ -125,7 +125,7 @@ python -I Tools/Check.py
 Prints a table:
 configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
 Expected: all PASS.
-If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
+If the `test` step fails, `Build/CheckLogs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
 `--compilers all` runs the same for every compiler and takes much longer; the time depends on the machine.
 A build can fail to link while a test program from an earlier run is still running (Windows locks the file).
 Check with `tasklist`, end that process and run again.
@@ -137,17 +137,17 @@ This opens a window on your desktop, so check it by eye.
 Step 5 runs the same code headless:
 
 ```
-build\window\bin\Debug\prismlab_editor.exe --scene material
-build\window\bin\Debug\prismlab_editor.exe --scene showcase
-build\window\bin\Debug\prismlab_editor.exe --scene stress
-build\window\bin\Debug\prismlab_editor.exe --scene empty
+Build\Window\Bin\Debug\PrismLabEditor.exe --scene material
+Build\Window\Bin\Debug\PrismLabEditor.exe --scene showcase
+Build\Window\Bin\Debug\PrismLabEditor.exe --scene stress
+Build\Window\Bin\Debug\PrismLabEditor.exe --scene empty
 ```
 
 | Scene | What you should see | Picture |
 |---|---|---|
-| `material` | the "copper" material: 12 nodes, 13 links, two frames (Procedural colour, Surface detail), node thumbnails, preview sphere bottom left, the log and history tabs bottom right | [material.png](Screenshots/material.png) |
-| `showcase` | every card state in a frame: selected, errored, bypassed, collapsed, with preview; 15 nodes, 4 links | [showcase.png](Screenshots/showcase.png) |
-| `stress` | 200 nodes of all socket types, frames and reroutes; status bar shows the frame time | [stress.png](Screenshots/stress.png) |
+| `material` | the "copper" material: 12 nodes, 13 links, two frames (Procedural colour, Surface detail), node thumbnails, preview sphere bottom left, the log and history tabs bottom right | [Material.png](Screenshots/Material.png) |
+| `showcase` | every card state in a frame: selected, errored, bypassed, collapsed, with preview; 15 nodes, 4 links | [Showcase.png](Screenshots/Showcase.png) |
+| `stress` | 200 nodes of all socket types, frames and reroutes; status bar shows the frame time | [Stress.png](Screenshots/Stress.png) |
 | `empty` | an empty canvas, the library on the left | (none committed) |
 
 Things to try on any scene:
@@ -184,11 +184,11 @@ Things to try on any scene:
 | right click on empty canvas > Paste | the copied nodes at the point that was clicked |
 | copy any other text, `Ctrl+V` on the graph | nothing changes and the Log says why; copied nodes paste into another document of the same type, and the Log names each node type it does not have |
 | type in a text field, then `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | the field handles the keys; the graph does not change |
-| drag from an output or an unlinked input and drop on empty canvas | the add-node search opens and the chosen node is connected; the half-way drag is [demo_link.png](Screenshots/demo_link.png) |
+| drag from an output or an unlinked input and drop on empty canvas | the add-node search opens and the chosen node is connected; the half-way drag is [DemoLink.png](Screenshots/DemoLink.png) |
 | drag a linked input and drop on empty canvas | its link is removed, as one undo step, and nothing else opens |
 | drag a link and drop on a node's body | the live link snaps to the first free input that fits (dragging from an input: the first output that fits) and connects there, as one undo step; with nothing that fits, and on the node a link was picked up from, nothing changes |
 | drag a node, a box or a link to an edge of the canvas, or beyond it, and hold still | within 32 pixels of the edge the view pans toward it once the cursor has stayed there for 0.4 seconds, and beyond the edge at once; it is slow at the inner side and at full speed from the edge on; the dragged nodes and the box stay with the cursor; the pan stays after the release or `Escape` |
-| `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node (typing in its popup filters the node types: [search.png](Screenshots/search.png)), command palette ([palette.png](Screenshots/palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
+| `Shift+A`, `Ctrl+P`, `X`, `M`, `Ctrl+J`, `Home`, `.`, `Ctrl+Z` / `Ctrl+Shift+Z` | add node (typing in its popup filters the node types: [Search.png](Screenshots/Search.png)), command palette ([Palette.png](Screenshots/Palette.png)), delete, bypass, frame selection, fit all, fit selection, undo / redo |
 | type in the Library search box | the list filters |
 | click a node | the Inspector (right) shows its inputs, edit a value there and watch the node card |
 | Ctrl+click the node width in the Inspector, type 100000, press Enter | the value stays inside its range and becomes 480 |
@@ -197,30 +197,30 @@ Things to try on any scene:
 ## 5. Headless runs and screenshots
 
 ```
-build\window\bin\Debug\prismlab_editor.exe --smoke
-mkdir build\screenshots
-build\window\bin\Debug\prismlab_editor.exe --scene showcase --screenshot build\screenshots\m_showcase.png --after 5
+Build\Window\Bin\Debug\PrismLabEditor.exe --smoke
+mkdir Build\Screenshots
+Build\Window\Bin\Debug\PrismLabEditor.exe --scene showcase --screenshot Build\Screenshots\m_showcase.png --after 5
 python -I Tools/SceneScreenshots.py --compilers window
 ```
 
 `--smoke` prints `smoke ok: 3 frames (0 not drawn), driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
 The editor does not create the folder of a screenshot; `mkdir` reports an error when the folder is already there, which is fine.
 The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
-Open the PNG and compare it with [showcase.png](Screenshots/showcase.png).
-`Tools/SceneScreenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
+Open the PNG and compare it with [Showcase.png](Screenshots/Showcase.png).
+`Tools/SceneScreenshots.py` renders all six scenes for the listed compilers into `Build/Screenshots/<compiler>-<scene>.png` and prints a PASS row each.
 The interaction demos need no input: the app fakes the pointer for one frame.
 Compare each result with its committed picture.
 
 ```
-build\window\bin\Debug\prismlab_editor.exe --demo link  --screenshot build\screenshots\m_link.png  --after 20  # demo_link.png
-build\window\bin\Debug\prismlab_editor.exe --demo box   --screenshot build\screenshots\m_box.png   --after 20  # demo_box.png
-build\window\bin\Debug\prismlab_editor.exe --demo hover --screenshot build\screenshots\m_hover.png --after 20  # demo_hover.png
-build\window\bin\Debug\prismlab_editor.exe --demo menu  --screenshot build\screenshots\m_menu.png  --after 20  # demo_menu.png
+Build\Window\Bin\Debug\PrismLabEditor.exe --demo link  --screenshot Build\Screenshots\m_link.png  --after 20  # DemoLink.png
+Build\Window\Bin\Debug\PrismLabEditor.exe --demo box   --screenshot Build\Screenshots\m_box.png   --after 20  # DemoBox.png
+Build\Window\Bin\Debug\PrismLabEditor.exe --demo hover --screenshot Build\Screenshots\m_hover.png --after 20  # DemoHover.png
+Build\Window\Bin\Debug\PrismLabEditor.exe --demo menu  --screenshot Build\Screenshots\m_menu.png  --after 20  # DemoMenu.png
 ```
 
-The committed pictures are [demo_link.png](Screenshots/demo_link.png), [demo_box.png](Screenshots/demo_box.png), [demo_hover.png](Screenshots/demo_hover.png) and [demo_menu.png](Screenshots/demo_menu.png).
+The committed pictures are [DemoLink.png](Screenshots/DemoLink.png), [DemoBox.png](Screenshots/DemoBox.png), [DemoHover.png](Screenshots/DemoHover.png) and [DemoMenu.png](Screenshots/DemoMenu.png).
 
-Built-in self test of the canvas interaction: `build\window\bin\Debug\prismlab_editor.exe --selftest` (prints one line per check, then a summary).
+Built-in self test of the canvas interaction: `Build\Window\Bin\Debug\PrismLabEditor.exe --selftest` (prints one line per check, then a summary).
 
 To record the self test, create an empty output directory and pass a filename prefix.
 Each case shows its result in a strip above the editor, along with the mouse position and button.
@@ -228,9 +228,9 @@ The recording holds the pointer on controls so their tooltips can appear.
 The command writes sequential six-digit PNGs starting at `000001.png`; use a fresh directory to avoid mixing recordings. `ffmpeg` must be on PATH for encoding.
 
 ```powershell
-New-Item -ItemType Directory -Force build\selftest-frames
-build\window\bin\Debug\prismlab_editor.exe --selftest --selftest-frames build\selftest-frames\frame
-python -I Tools/EncodeTour.py build\selftest-frames\frame build\selftest.mp4 --fps 30
+New-Item -ItemType Directory -Force Build\SelftestFrames
+Build\Window\Bin\Debug\PrismLabEditor.exe --selftest --selftest-frames Build\SelftestFrames\frame
+python -I Tools/EncodeTour.py Build\SelftestFrames\frame Build\Selftest.mp4 --fps 30
 ```
 
 ## 6. Material editor and renderer
@@ -241,8 +241,8 @@ The editor compiles the material graph.
 The scene `pbr` is the default of `--smoke`.
 It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.
 The compile chip reads `Compile: OK`, the time and the instruction count, and the log line is `Compiled material: N instructions`.
-Pictures: [pbr_live.png](Screenshots/pbr_live.png) and [pbr_error.png](Screenshots/pbr_error.png).
-Command: `build\window\bin\Debug\prismlab_editor.exe --scene pbr --screenshot build\screenshots\m_pbr.png --after 8`.
+Pictures: [PBRLive.png](Screenshots/PBRLive.png) and [PBRError.png](Screenshots/PBRError.png).
+Command: `Build\Window\Bin\Debug\PrismLabEditor.exe --scene pbr --screenshot Build\Screenshots\m_pbr.png --after 8`.
 In the headless screenshots of the older scenes the preview is a CPU placeholder.
 In a live material preview, the Viewport title reports shader compilation and failure; a failed update keeps the last good shader visible when one exists, and the shader error appears once in the Log panel.
 While no GPU picture is available, the CPU placeholder footer reports whether shader compilation is in progress or has failed.
@@ -250,10 +250,10 @@ The renderer tool and its tests exercise the compiled-material GPU path.
 Run them to see the results:
 
 ```
-build\window\bin\Debug\prismlab_render.exe --caps
-build\window\bin\Debug\prismlab_render.exe --preview build\screenshots\m_preview.png --shape sphere --size 256 --color 0.8,0.3,0.2 --metallic 0 --roughness 0.4
-build\window\bin\Debug\prismlab_render.exe --scene stress --instances 10000 --frames 60 --animate 1 --screenshot build\screenshots\m_render_stress.png
-build\window\bin\Debug\prismlab_render.exe --scene stress --bench --instances 100000 --frames 20
+Build\Window\Bin\Debug\PrismLabRender.exe --caps
+Build\Window\Bin\Debug\PrismLabRender.exe --preview Build\Screenshots\m_preview.png --shape sphere --size 256 --color 0.8,0.3,0.2 --metallic 0 --roughness 0.4
+Build\Window\Bin\Debug\PrismLabRender.exe --scene stress --instances 10000 --frames 60 --animate 1 --screenshot Build\Screenshots\m_render_stress.png
+Build\Window\Bin\Debug\PrismLabRender.exe --scene stress --bench --instances 100000 --frames 20
 ```
 
 Expect:
@@ -261,10 +261,10 @@ Expect:
 - `--caps` prints the backend and driver (native Vulkan when its probe passes, else SDL GPU).
   A real window-less device is created, so the GPU is used.
 - A lit sphere PNG.
-- A 10000-instance PNG with about 2500 visible. [render_stress_10000.png](Screenshots/render_stress_10000.png) is the committed one.
+- A 10000-instance PNG with about 2500 visible. [RenderStress10000.png](Screenshots/RenderStress10000.png) is the committed one.
 - A table with one row of CPU times for 100000 instances.
 
-Material pictures: [render_material_checker_fresnel.png](Screenshots/render_material_checker_fresnel.png), [render_material_orange_metal.png](Screenshots/render_material_orange_metal.png).
+Material pictures: [RenderMaterialCheckerFresnel.png](Screenshots/RenderMaterialCheckerFresnel.png), [RenderMaterialOrangeMetal.png](Screenshots/RenderMaterialOrangeMetal.png).
 
 ### MaterialX import and export
 
@@ -277,25 +277,25 @@ In the editor (`--scene pbr`):
 The copper checker material comes back with the same nodes, values and layout.
 The log shows `MaterialX ... imported: 8 nodes, 7 links, 0 warnings`.
 
-File > Import MaterialX... with `Source/Material/Tests/Mtlx/unsupported_nodes.mtlx` shows one warning line for each node or input PrismLab cannot map, such as noise, ramp and colour add.
+File > Import MaterialX... with `Source/Material/Tests/Mtlx/UnsupportedNodes.mtlx` shows one warning line for each node or input PrismLab cannot map, such as noise, ramp and colour add.
 It still opens the rest.
 Export is greyed out when the open document is not a material graph.
 Command line (no window):
 
 ```
-build\window\bin\Debug\prismlab_cli.exe --export-mtlx build\sample.mtlx
-build\window\bin\Debug\prismlab_cli.exe --import-mtlx build\sample.mtlx --export-mtlx build\again.mtlx --hlsl build\sample.hlsl
-build\window\bin\Debug\prismlab_cli.exe --import-mtlx Source\Material\Tests\Mtlx\standard_surface.mtlx
+Build\Window\Bin\Debug\PrismLabCLI.exe --export-mtlx Build\Sample.mtlx
+Build\Window\Bin\Debug\PrismLabCLI.exe --import-mtlx Build\Sample.mtlx --export-mtlx Build\Again.mtlx --hlsl Build\Sample.hlsl
+Build\Window\Bin\Debug\PrismLabCLI.exe --import-mtlx Source\Material\Tests\Mtlx\StandardSurface.mtlx
 ```
 
 Expect `exported`, then `imported ...: 8 nodes, 7 links, 0 warnings` and `compile: ok`.
 `again.mtlx` is identical to `sample.mtlx`.
 The third command prints two warnings: coloured opacity and the ignored `coat` input.
-The golden export is [Source/Material/Tests/Golden/copper.mtlx](../Source/Material/Tests/Golden/copper.mtlx).
+The golden export is [Source/Material/Tests/Golden/Copper.mtlx](../Source/Material/Tests/Golden/Copper.mtlx).
 
 ### Camera control of the pictures
 
-By hand, with a window and a GPU (check by eye): start `prismlab_editor --scene pbr`.
+By hand, with a window and a GPU (check by eye): start `PrismLabEditor --scene pbr`.
 
 | Do | Expect |
 |---|---|
@@ -312,7 +312,7 @@ By hand, with a window and a GPU (check by eye): start `prismlab_editor --scene 
 ## 7. Stress scene numbers
 
 ```
-build\window\bin\Debug\prismlab_editor.exe --scene stress --report-timing --screenshot build\screenshots\m_stress.png --after 30
+Build\Window\Bin\Debug\PrismLabEditor.exe --scene stress --report-timing --screenshot Build\Screenshots\m_stress.png --after 30
 ```
 
 Expect a line `timing scene=stress ... visible_nodes=200`, followed by the frame timings.
@@ -338,13 +338,13 @@ The command does the following:
 Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom <start> -> <end> (OK)` (the end value depends on the run), `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer <name>` (`vulkan-native`, or the SDL renderer's name when native Vulkan cannot start), `emulator stopped`, exit code 0.
 Pictures:
 
-- [android_showcase.png](Screenshots/android_showcase.png) is the view before.
-- [android_showcase_touch.png](Screenshots/android_showcase_touch.png) is the view after the pinch and drag.
+- [AndroidShowcase.png](Screenshots/AndroidShowcase.png) is the view before.
+- [AndroidShowcaseTouch.png](Screenshots/AndroidShowcaseTouch.png) is the view after the pinch and drag.
   It shows 165 percent, and the zoom comes from SDL's own pinch event.
 
 The pictures may differ in small details from the current build.
 
-The log is `build/android-logs/logcat-x86_64.txt`.
+The log is `Build/AndroidLogs/logcat-x86_64.txt`.
 arm64: `python -I Tools/Android.py run --abi arm64-v8a --touch` runs the arm64 APK on an emulator image that translates arm64, such as the API 36 x86_64 image with Google APIs.
 Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
 
@@ -352,13 +352,13 @@ Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
 
 ```
 python -I Tools/Check.py --compilers linux-gcc,linux-clang
-wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build/linux-gcc/bin/Debug/prismlab_editor --scene showcase --screenshot build/screenshots/m_wsl.png --after 5"
+wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./Build/LinuxGCC/Bin/Debug/PrismLabEditor --scene showcase --screenshot Build/Screenshots/m_wsl.png --after 5"
 ```
 
 Expect two PASS rows, because tests and smoke run in Linux.
-Then expect `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`.
-[linux_showcase.png](Screenshots/linux_showcase.png) is this scene rendered on Linux; it may differ in small details from the current build.
-The `pbr` scene rendered in WSL is [linux_pbr.png](Screenshots/linux_pbr.png).
+Then expect `screenshot written: Build/Screenshots/m_wsl.png (frame 5, 1920x1080)`.
+[LinuxShowcase.png](Screenshots/LinuxShowcase.png) is this scene rendered on Linux; it may differ in small details from the current build.
+The `pbr` scene rendered in WSL is [LinuxPBR.png](Screenshots/LinuxPBR.png).
 `python -I Tools/SceneScreenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 
 ## 10. Other compilers
@@ -373,16 +373,16 @@ The `pbr` scene rendered in WSL is [linux_pbr.png](Screenshots/linux_pbr.png).
 
 Headless, no window: `python -I Tools/Check.py --compilers msvc` runs two things.
 
-- `prismlab_scene_tests`:
+- `PrismLabSceneTests`:
   hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill and the world matrices for the model viewer.
-- `prismlab_editor --selftest`.
+- `PrismLabEditor --selftest`.
   Its `outliner:` cases (12) click, ctrl-click, rename (F2), drag-reparent, toggle visibility and undo rows of the Outliner.
   They also round-trip the scene through reflected JSON.
 
 Expect PASS in the `test` column.
-The names of the cases show when you run the self test itself: `build/msvc/bin/Debug/prismlab_editor.exe --selftest` prints `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
+The names of the cases show when you run the self test itself: `Build/MSVC/Bin/Debug/PrismLabEditor.exe --selftest` prints `[PASS] outliner: ...` lines and `selftest: N passed, 0 failed`.
 
-By hand, with a window (check by eye): start `prismlab_editor`.
+By hand, with a window (check by eye): start `PrismLabEditor`.
 The Outliner dock is on the left, under the Library.
 It shows the built-in model as `material grid` with one child per sphere.
 
@@ -425,14 +425,14 @@ It shows the built-in model as `material grid` with one child per sphere.
    The status bar loses its `*`, and the saved row reads `(saved)`.
    Any edit or undo brings the `*` back.
 7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Tables.m_Graph.m_History`.
-   `[steps]` and `[changes]` list the rows with labels and typed values ([Source/Undo/undo.natvis](../Source/Undo/undo.natvis)).
+   `[steps]` and `[changes]` list the rows with labels and typed values ([Source/Undo/Undo.natvis](../Source/Undo/Undo.natvis)).
    For GDB, see [the Undo module page](Modules/Undo.md).
 
 ## File shortcuts
 
 By hand, with a window (check by eye).
 
-1. Start `prismlab_editor --scene pbr`, move a node and press Ctrl+S.
+1. Start `PrismLabEditor --scene pbr`, move a node and press Ctrl+S.
    A save dialog asks for a file; after it the status bar loses its `*`.
 2. Move a node and press Ctrl+S again.
    The same file is written without a dialog, and the Log says `Saved` with its path.
@@ -450,7 +450,7 @@ By hand, with a window (check by eye).
 
 By hand, with a window (check by eye).
 
-1. Start `prismlab_editor --scene pbr`, save the document as `first.prismdoc`, then use File > Save document as...
+1. Start `PrismLabEditor --scene pbr`, save the document as `first.prismdoc`, then use File > Save document as...
    with `second.prismdoc`.
 2. File > Open recent lists `second.prismdoc` above `first.prismdoc`, each once.
 3. Move a node and choose `first.prismdoc` there.
@@ -476,7 +476,7 @@ By hand, with a window (check by eye).
 
 By hand, with a window (check by eye).
 
-1. Start `prismlab_editor --scene pbr`.
+1. Start `PrismLabEditor --scene pbr`.
    The Log says where autosave files go.
 2. Choose File > Autosave > Every minute, move a node and wait a minute.
    The Log says `Autosaved to` with a file ending in `_autosave.prismdoc`, and the status bar keeps its `*`.
@@ -506,7 +506,7 @@ By hand, with a window (check by eye).
 
 By hand, with a window (check by eye).
 
-1. Start `prismlab_editor --scene pbr`, move a node, then close the window.
+1. Start `PrismLabEditor --scene pbr`, move a node, then close the window.
    The popup "Unsaved changes" offers Save, Discard and Cancel.
 2. Press Cancel (or Escape).
    The editor stays open with the move, and the status bar still shows `*`.
@@ -549,7 +549,7 @@ By hand, with a window (check by eye).
    Your move stays in the History as a branch.
 5. Headless check of one step:
    ```
-   build/window/bin/Debug/prismlab_editor.exe --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
+   Build/Window/Bin/Debug/PrismLabEditor.exe --tour Source/Editor/Tours/NodeEditorBasics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
    ```
    Writing tours: [WRITING_TOURS.md](WRITING_TOURS.md).
 
@@ -561,11 +561,11 @@ Steps 1 to 4 are the automated suites; steps 5 to 12 are the opt-in behaviour, f
 Each step names the result to expect.
 
 1. Run `.\CodeFormat.bat build`.
-   Expect: exit code 0; `codeformat.exe` and `codeformat-cpp.vsix` are built.
-2. Run `Formatter\build\msvc\Release\codeformat_tests.exe`.
+   Expect: exit code 0; `CodeFormat.exe` and `codeformat-cpp.vsix` are built.
+2. Run `Formatter\Build\MSVC\Release\CodeFormatTests.exe`.
    The golden folder is compiled into the program.
    Expect: `0 failures`.
-3. Run `python -I Formatter\Tests\TestCLI.py Formatter\build\msvc\Release\codeformat.exe`.
+3. Run `python -I Formatter\Tests\TestCLI.py Formatter\Build\MSVC\Release\CodeFormat.exe`.
    Expect: no line starts with `FAIL`.
 4. Run `npm --prefix vscode run test:unit`.
    Expect: `fail 0`.
@@ -577,13 +577,13 @@ Each step names the result to expect.
    Expect: it is listed as a plain clang-format difference, and no codeformat passes are applied.
 8. Run `.\CodeFormat.bat install`, reload VS Code, open the scratch folder, break the indentation and press Ctrl+S.
    Expect: the file is formatted; with the marker deleted nothing is formatted, unless `codeformat.formatOutsideProjects` is on.
-9. In VS Code with better-cpp-syntax, open `vscode/test/fixtures/layout_colours.cpp`.
-   Expect: lines 12 to 20 and 22 to 28 have the colours of lines 8 and 9 (function yellow, types teal); see the [picture](CodeFormat/Examples/layout_colours_before_after.png).
+9. In VS Code with better-cpp-syntax, open `VSCode/Tests/Fixtures/LayoutColours.cpp`.
+   Expect: lines 12 to 20 and 22 to 28 have the colours of lines 8 and 9 (function yellow, types teal); see the [picture](CodeFormat/Examples/LayoutColoursBeforeAfter.png).
 10. Open the settings and search `codeformat.parts`.
     Expect: four switches (Format, Initializers, Syntax, Lint).
     In the scratch folder, turn Lint off and reload: the `codeformat` marks in Problems go away.
     Turn Lint on again and reload; step 12 needs it (the workspace settings of this repository keep it off).
-11. Open `vscode/test/fixtures/guide_links.cpp` and Ctrl+click the path in its comment.
+11. Open `VSCode/Tests/Fixtures/GuideLinks.cpp` and Ctrl+click the path in its comment.
     Expect: the guide opens.
 12. In an opted-in file of the scratch folder, break the indentation of a line.
     Expect: after about a second an information mark (source `codeformat`) appears on it; Format Document removes it.

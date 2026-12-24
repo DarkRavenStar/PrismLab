@@ -96,7 +96,7 @@ Times are whole microseconds from a steady clock, so a zone shorter than 1 us re
 
 1. Get the Tracy 0.14.1 viewer (`tracy-profiler`) from the [release page](https://github.com/wolfpld/tracy/releases/tag/v0.14.1).
    The viewer and the client must be the same release: the network protocol changes between releases.
-2. Start the program with the profiler on, for the editor `prismlab_editor --profile`.
+2. Start the program with the profiler on, for the editor `PrismLabEditor --profile`.
 3. In the viewer, connect to `127.0.0.1`.
    Recording starts when the viewer connects and stops when it disconnects.
 4. To save a run without the viewer, use the headless tool of the same release, started before the program:
@@ -134,7 +134,7 @@ profile::EndZoneStatistics();
 - Call `SummarizeZones` or `WriteZoneSummary` while the worker threads are idle; a zone being written at that moment is left out.
 - `EndZoneStatistics` is safe while other threads still record:
   it waits for the writes in progress before it frees the array.
-- The editor writes the table with `prismlab_editor --zone-summary zones.tsv`.
+- The editor writes the table with `PrismLabEditor --zone-summary zones.tsv`.
 
 ## Names known only at run time
 

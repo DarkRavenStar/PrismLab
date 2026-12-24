@@ -4,12 +4,12 @@ This page is for anyone who wants to format C and C++ with PrismLab's formatter,
 It explains how to switch a project on, which settings exist, how to run the formatter from a script or CI, and what each style option of this repository does.
 
 The pipeline is:
-clang-format first, then `codeformat` (`(` on its own line, trailing commas, optional layout passes).
+clang-format first, then `CodeFormat` (`(` on its own line, trailing commas, optional layout passes).
 Any project can opt in with one `.codeformat` file.
 The formatter and the extension are tracked in PrismLab under `Tools/CodeFormat`.
 
 Names:
-the folder, runner and docs are `CodeFormat`; the program `codeformat.exe`, the marker `.codeformat`, the extension `codeformat-cpp` and the `codeformat.*` settings stay lowercase.
+the folder, runner, program (`CodeFormat.exe`) and docs are `CodeFormat`; the marker `.codeformat`, the extension `codeformat-cpp` and the `codeformat.*` settings stay lowercase.
 
 Contents:
 
@@ -26,9 +26,9 @@ Contents:
 ## Enable it for a project
 
 1. Once per machine, from `Tools/CodeFormat`: run `.\CodeFormat.bat build`, then `.\CodeFormat.bat --install-extension`.
-   The second command installs `Tools/CodeFormat/vscode/dist/codeformat-cpp.vsix`; reload VS Code afterwards.
-2. Make `codeformat.exe` findable.
-   Put `Tools/bin` on `PATH`, or set `codeformat.codeformatPath` in the user settings to `Tools/bin/codeformat.exe`.
+   The second command installs `Tools/CodeFormat/VSCode/Dist/codeformat-cpp.vsix`; reload VS Code afterwards.
+2. Make `CodeFormat.exe` findable.
+   Put `Tools/Bin` on `PATH`, or set `codeformat.codeformatPath` in the user settings to `Tools/Bin/CodeFormat.exe`.
 3. For C++, select the extension as the formatter and turn on format on save: `"[cpp]": { "editor.defaultFormatter": "codeformat.codeformat-cpp", "editor.formatOnSave": true }`.
 4. Per project, run `.\CodeFormat.bat init <project folder>`.
    It creates `.codeformat` (the marker and the rules) and a `.clang-format` if there is none; an existing file is kept.
@@ -77,7 +77,7 @@ Steps and expected results for the extension: [the manual test](../MANUAL_TESTIN
 ## Include order
 
 clang-format's `IncludeBlocks: Regroup` and `IncludeCategories` keep six include groups ordered on save.
-The snippet is `Templates/include-groups.clang-format.snippet`.
+The snippet is `Templates/IncludeGroups.clang-format.snippet`.
 It cannot change `<core/X.h>` into `"core/X.h"`.
 
 So ordering needs no extra tool once the snippet is in `.clang-format`.
@@ -91,7 +91,7 @@ Convert the quote style once, separately.
 ## Settings
 
 All settings are `codeformat.*`.
-The parts, the path settings and the meta-tag settings are described in the [extension README](../../Tools/CodeFormat/vscode/README.md).
+The parts, the path settings and the meta-tag settings are described in the [extension README](../../Tools/CodeFormat/VSCode/README.md).
 
 | Setting | Meaning |
 |---|---|
@@ -109,12 +109,12 @@ Commands: `codeformat.formatDocument`, `codeformat.sortDesignatedInitializer` an
 ## Style options of this repository
 
 This part is for anyone who changes PrismLab's formatter configuration or wants to know what each option does.
-Summary: the `.clang-format` and `.codeformat` at the repository root are the source of truth (one copy each); run order is `clang-format`, then `codeformat`.
+Summary: the `.clang-format` and `.codeformat` at the repository root are the source of truth (one copy each); run order is `clang-format`, then `CodeFormat`.
 The root `.clang-format` is the machine-readable half of the code style in [Docs/Style/README.md](../Style/README.md).
 It targets clang-format 19.1.5.
-`codeformat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`) adds what clang-format cannot do.
+`CodeFormat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`) adds what clang-format cannot do.
 Its keys are listed in the [formatter README](Formatter.md).
-Run order: `clang-format`, then `codeformat`.
+Run order: `clang-format`, then `CodeFormat`.
 The 4-space layout variant of the coding standard (namespace indentation, blank lines between definitions) is described under [the 4-space layout variant](#the-4-space-layout-variant-toolsstylestandard).
 These two files, at the repository root, are the source of truth; edit them there.
 
@@ -183,7 +183,7 @@ python -I Tools/Style/TestGolden.py --update   # regenerate Expected/ after a de
 
 ### The 4-space layout variant: Tools/Style/Standard
 
-Which formatter options produce the layout of the coding standard, and which layout needs `codeformat` because clang-format cannot do it.
+Which formatter options produce the layout of the coding standard, and which layout needs `CodeFormat` because clang-format cannot do it.
 The rules themselves are in [README.md](../Style/README.md).
 [CodingStandard.h](../Style/CodingStandard.h) and [CodingStandard.cpp](../Style/CodingStandard.cpp) show the layout this configuration produces.
 The folder `Tools/Style/Standard` holds the formatter configuration that produces it: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
@@ -230,24 +230,24 @@ The [codeformat](Formatter.md) keys in [.codeformat](../../Tools/Style/Standard/
 | `BlankBetweenBlocks: true` | one blank line after the closing `}` of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope (not before `else`, `case`, a closing brace or a preprocessor line) | keeps whatever blank lines exist |
 | `ExpandInitializer` (`MinFields: 3`, `MatrixSize: 4`) | a designated initializer with 3 or more fields, or a nested one, is always multi-line; an N x N list of plain values (`MatrixSize`) is written one row per line | keeps it on one line if it fits |
 
-Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [Tools/CodeFormat/Formatter/Tests](../../Tools/CodeFormat/Formatter/Tests).
+Golden tests: `LayoutBrace`, `LayoutBlank` and `LayoutExpand` in [Tools/CodeFormat/Formatter/Tests](../../Tools/CodeFormat/Formatter/Tests).
 This configuration does not enable the `OneOperandPerLine` and `KeepAuthorBreaks` options.
 
 #### Running the 4-space layout variant
 
 ```powershell
 clang-format -i --style=file:Tools/Style/Standard/.clang-format <file>
-codeformat --config=Tools/Style/Standard/.codeformat -i <file>   # without --config: the .codeformat at or above each source file
+CodeFormat --config=Tools/Style/Standard/.codeformat -i <file>   # without --config: the .codeformat at or above each source file
 ```
 
-`codeformat --clang-format` runs both in a loop until the text stops changing.
+`CodeFormat --clang-format` runs both in a loop until the text stops changing.
 
 ## Layout of the folder
 
 | Folder or file | What |
 |---|---|
-| `Formatter/` | The C++ formatter ([documentation](Formatter.md): passes, CLI, how to add a pass), CMake presets and golden tests. It builds against the header-only helpers of [`Tools/Common`](../../Tools/Common) (`FileIO.h`, `ParallelFor.h`, `CppScan.h`, `SIMDScan.h`, shared with metagen and prismlab_lint), added as `../../Common` unless a `tools_common` target exists. |
-| `vscode/` | The extension `codeformat-cpp` (format provider, designated-initializer helpers, meta-tag colouring). |
-| `Templates/` | `.codeformat` (the rules, YAML), `.clang-format` (PrismLab style), `include-groups.clang-format.snippet`. |
+| `Formatter/` | The C++ formatter ([documentation](Formatter.md): passes, CLI, how to add a pass), CMake presets and golden tests. It builds against the header-only helpers of [`Tools/Common`](../../Tools/Common) (`FileIO.h`, `ParallelFor.h`, `CppScan.h`, `SIMDScan.h`, shared with metagen and PrismLabLint), added as `../../Common` unless a `tools_common` target exists. |
+| `VSCode/` | The extension `codeformat-cpp` (format provider, designated-initializer helpers, meta-tag colouring). |
+| `Templates/` | `.codeformat` (the rules, YAML), `.clang-format` (PrismLab style), `IncludeGroups.clang-format.snippet`. |
 | `../Format.py`, `CodeFormat.bat` | Shared build / init / format / check / install driver; `--selftest` checks tool results without starting tools. |
 | [Docs/CodeFormat](.) | Formatter documentation. |

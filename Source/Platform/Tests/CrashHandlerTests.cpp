@@ -1,5 +1,5 @@
 // Source/Platform/Tests/CrashHandlerTests.cpp
-// Starts engine_platform_crash_child, which crashes on purpose, and inspects the exit reason and the crash file it
+// Starts EnginePlatformCrashChild, which crashes on purpose, and inspects the exit reason and the crash file it
 // leaves. The child runs with no console window and must never show an error dialog; a dialog would hang this test.
 // Windows checks the minidump's own structure; Linux checks the text report.
 
@@ -292,7 +292,7 @@ namespace
 		CHECK_FALSE(HasLineStarting(report, "pc 0x0000000000000000\n"));
 		CHECK(HasLineStarting(report, "frame 0 0x"));
 		// the module list names the program
-		CHECK(report.find("engine_platform_crash_child") != std::string::npos);
+		CHECK(report.find("EnginePlatformCrashChild") != std::string::npos);
 
 		CHECK(report.find(" build_id ") != std::string::npos);
 		CHECK(report.size() >= 4);

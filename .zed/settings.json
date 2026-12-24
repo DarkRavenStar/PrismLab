@@ -1,6 +1,6 @@
 // Zed project settings (overrides user settings in this folder). The language server is clangd, which reads .clangd and the
-// compile_commands.json at the repository root (run the task "prismlab: generate compile_commands.json"; no build/ folder needed).
-// Formatting: on save Zed's external formatter runs Tools/bin/codeformat (built by Tools/Format.py or the first check) in its stdin
+// compile_commands.json at the repository root (run the task "prismlab: generate compile_commands.json"; no Build/ folder needed).
+// Formatting: on save Zed's external formatter runs Tools/Bin/CodeFormat (built by Tools/Format.py or the first check) in its stdin
 // mode: clang-format first, then codeformat with the .codeformat file above the file, the same pipeline as Tools/Format.py and the
 // format step of Tools/Check.py. clang-format must be on PATH. clangd still gives diagnostics and completion.
 {
@@ -28,7 +28,7 @@
             ],
             "formatter": {
                 "external": {
-                    "command": "Tools/bin/codeformat",
+                    "command": "Tools/Bin/CodeFormat",
                     "arguments": [
                         "--clang-format",
                         "--stdin",
@@ -46,7 +46,7 @@
             ],
             "formatter": {
                 "external": {
-                    "command": "Tools/bin/codeformat",
+                    "command": "Tools/Bin/CodeFormat",
                     "arguments": [
                         "--clang-format",
                         "--stdin",
@@ -83,9 +83,9 @@
     },
     "file_scan_exclusions": [
         "**/.git",
-        "**/build",
+        "**/Build",
         "**/ThirdParty",
-        "**/dist",
+        "**/Dist",
         "**/node_modules"
     ]
 }

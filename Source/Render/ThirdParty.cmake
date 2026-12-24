@@ -1,0 +1,56 @@
+# Source/Render/ThirdParty.cmake
+# The vendored libraries of the renderer (miniz, bc7enc_rdo, astcenc, libktx and our KTX2 writer, MikkTSpace, meshoptimizer), included by
+# Source/Render/CMakeLists.txt. Third-party code is compiled without our warning flags; the writer is ours and has them.
+
+# miniz (deflate for EXR files): third-party C, compiled without our warning flags.
+add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/ThirdParty/miniz/miniz.c)
+target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/ThirdParty/miniz)
+# Texture encoders (vendored, see Docs/THIRD_PARTY_NOTICES.md): bc7enc_rdo (BC7, BC4/BC5, BC7 decoder) and astcenc (ASTC 4x4).
+# Third-party code, compiled without our warning flags. astcenc selects SIMD for the target architecture.
+add_library(prismlab_bc7enc STATIC
+    ${CMAKE_SOURCE_DIR}/ThirdParty/bc7enc_rdo/bc7enc.cpp ${CMAKE_SOURCE_DIR}/ThirdParty/bc7enc_rdo/rgbcx.cpp ${CMAKE_SOURCE_DIR}/ThirdParty/bc7enc_rdo/bc7decomp.cpp)
+target_include_directories(prismlab_bc7enc SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/ThirdParty/bc7enc_rdo)
+target_compile_definitions(prismlab_bc7enc PUBLIC RGBCX_USE_SMALLER_TABLES=1)
+# astcenc picks NEON on 64-bit Arm and SSE4.1 on x86-64 and is optimised in Debug builds: its own directory, because the Debug flags
+# are set per directory.
+add_subdirectory(Astcenc)
+
+# libktx 4.4.2 (KTX2 container: the texture cache files) and zstd 1.5.7 (its reader decodes zstd-compressed levels; the one copy of zstd is
+# engine_zstd in ThirdParty/zstd, shared with engine::compress).
+# A trimmed set of the sources. No Basis Universal: basis_transcode.cpp is left out.
+# libktx is built without KTX_FEATURE_WRITE (the writer sources are not part of this set): the write entry points are stubs and
+# TextureKTX2Writer.cpp (its own target below, with our warnings) serialises the files; KHRONOS_STATIC: no dllimport.
+set(PRISMLAB_LIBKTX_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/libktx)
+add_library(prismlab_libktx STATIC
+    ${PRISMLAB_LIBKTX_DIR}/lib/checkheader.c ${PRISMLAB_LIBKTX_DIR}/lib/filestream.c ${PRISMLAB_LIBKTX_DIR}/lib/hashlist.c
+    ${PRISMLAB_LIBKTX_DIR}/lib/memstream.c ${PRISMLAB_LIBKTX_DIR}/lib/miniz_wrapper.cpp ${PRISMLAB_LIBKTX_DIR}/lib/swap.c
+    ${PRISMLAB_LIBKTX_DIR}/lib/texture.c ${PRISMLAB_LIBKTX_DIR}/lib/texture1.c ${PRISMLAB_LIBKTX_DIR}/lib/texture2.c
+    ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_check.c ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_check_variant.c
+    ${PRISMLAB_LIBKTX_DIR}/lib/vkformat_typesize.c
+    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/createdfd.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/colourspaces.c
+    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/interpretdfd.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/printdfd.c
+    ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/queries.c ${PRISMLAB_LIBKTX_DIR}/external/dfdutils/vk2dfd.c)
+target_include_directories(prismlab_libktx SYSTEM PUBLIC ${PRISMLAB_LIBKTX_DIR}/include)
+# The private libktx headers the library and the writer both include.
+set(PRISMLAB_LIBKTX_PRIVATE_INCLUDES
+    ${PRISMLAB_LIBKTX_DIR}/lib ${PRISMLAB_LIBKTX_DIR}/utils ${PRISMLAB_LIBKTX_DIR}/other_include ${PRISMLAB_LIBKTX_DIR}/external
+    ${CMAKE_CURRENT_SOURCE_DIR}/KTXShim ${CMAKE_SOURCE_DIR}/ThirdParty/miniz)
+target_include_directories(prismlab_libktx SYSTEM PRIVATE ${PRISMLAB_LIBKTX_PRIVATE_INCLUDES})
+target_compile_definitions(prismlab_libktx PUBLIC LIBKTX KHRONOS_STATIC)
+target_link_libraries(prismlab_libktx PRIVATE engine_zstd prismlab_miniz engine::core)
+# Our KTX2 writer: our code, so it gets our warning flags.
+add_library(prismlab_ktx2_writer STATIC ${CMAKE_CURRENT_SOURCE_DIR}/TextureKTX2Writer.cpp)
+target_include_directories(prismlab_ktx2_writer SYSTEM PRIVATE ${PRISMLAB_LIBKTX_PRIVATE_INCLUDES})
+target_link_libraries(prismlab_ktx2_writer PUBLIC prismlab_libktx PRIVATE engine::core)
+engine_target_warnings(prismlab_ktx2_writer)
+# MikkTSpace (zlib licence, ThirdParty/mikktspace): tangent generation; C code, no warning flags.
+enable_language(C)
+add_library(prismlab_mikktspace STATIC ${CMAKE_SOURCE_DIR}/ThirdParty/mikktspace/mikktspace.c)
+target_include_directories(prismlab_mikktspace SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/ThirdParty/mikktspace)
+set_target_properties(prismlab_mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# meshoptimizer (MIT, ThirdParty/meshoptimizer): vertex cache / fetch order and simplification; third-party, no warning flags.
+file(GLOB PRISMLAB_MESHOPT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/ThirdParty/meshoptimizer/*.cpp)
+add_library(prismlab_meshoptimizer STATIC ${PRISMLAB_MESHOPT_SOURCES})
+target_include_directories(prismlab_meshoptimizer SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/ThirdParty/meshoptimizer)
+target_compile_features(prismlab_meshoptimizer PUBLIC cxx_std_17)
+set_target_properties(prismlab_meshoptimizer PROPERTIES POSITION_INDEPENDENT_CODE ON)

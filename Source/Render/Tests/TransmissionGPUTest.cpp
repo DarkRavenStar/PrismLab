@@ -11,7 +11,7 @@
 //   - layers: a clear coat and a sheen on the glass dim the light that comes through it;
 //   - the viewer's built-in transmission scene renders and differs from the same scene without transmission;
 //   - a resize in between (a second size, then back) draws the same pictures, with no validation message.
-// prismlab_render_transmission_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--save DIR]     exit 0 = pass, 1 = fail,
+// PrismLabRenderTransmissionGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--save DIR]     exit 0 = pass, 1 = fail,
 // 77 = skipped
 
 #include <algorithm>

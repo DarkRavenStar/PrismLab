@@ -1,6 +1,6 @@
 // Source/Render/Bench/ViewerPrepareBench.cpp
 // Measures the viewer's warmed per-frame draw-list preparation without a GPU.
-// Usage: prismlab_viewer_prepare_bench [--zones]
+// Usage: PrismLabViewerPrepareBench [--zones]
 // --zones adds one more pass per draw count, after the timing, with zone statistics on: it prints the two profile zones of
 // BuildViewerDrawBatchesSystem as microseconds per frame, render::ViewerBatchItems (building the items) and
 // render::ViewerBatches (sort, grouping, instance writing). The zone clock counts whole microseconds, so a zone of a
@@ -29,7 +29,7 @@ namespace
 	constexpr u32 ZONE_SUMMARY_CAPACITY = 16;
 	constexpr const char* ITEMS_ZONE_NAME = "render::ViewerBatchItems";
 	constexpr const char* BATCHES_ZONE_NAME = "render::ViewerBatches";
-	constexpr const char* USAGE = "usage: prismlab_viewer_prepare_bench [--zones]\n";
+	constexpr const char* USAGE = "usage: PrismLabViewerPrepareBench [--zones]\n";
 
 	// The median of the samples, each the average microseconds of enough calls of `prepare` to cover TARGET_DRAWS_PER_SAMPLE.
 	template <typename Prepare>

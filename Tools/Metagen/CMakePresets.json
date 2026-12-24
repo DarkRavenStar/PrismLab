@@ -6,14 +6,13 @@
             "name": "base",
             "hidden": true,
             "generator": "Ninja Multi-Config",
-            "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
         },
         {
             "name": "window",
             "displayName": "Windows default and IDE database: MinGW g++ from PATH + Ninja",
             "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/window",
+            "binaryDir": "${sourceDir}/Build/Window",
             "cacheVariables": {
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CMAKE_BUILD_TYPE": "Debug",
@@ -21,10 +20,10 @@
                 "CMAKE_CXX_COMPILER": "g++"
             }
         },
-        { "name": "msvc", "inherits": "base", "displayName": "Windows MSVC (cl); run through Tools/Toolchains.py", "cacheVariables": { "CMAKE_CXX_COMPILER": "cl" } },
-        { "name": "clang-cl", "inherits": "base", "displayName": "Windows clang-cl", "cacheVariables": { "CMAKE_CXX_COMPILER": "clang-cl" } },
-        { "name": "clang", "inherits": "base", "displayName": "Windows clang++ (MSVC libraries)", "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" } },
-        { "name": "linux-gcc", "inherits": "base", "displayName": "Linux GCC (WSL)", "cacheVariables": { "CMAKE_CXX_COMPILER": "g++" } }
+        { "name": "msvc", "inherits": "base", "binaryDir": "${sourceDir}/Build/MSVC", "displayName": "Windows MSVC (cl); run through Tools/Toolchains.py", "cacheVariables": { "CMAKE_CXX_COMPILER": "cl" } },
+        { "name": "clang-cl", "inherits": "base", "binaryDir": "${sourceDir}/Build/ClangCL", "displayName": "Windows clang-cl", "cacheVariables": { "CMAKE_CXX_COMPILER": "clang-cl" } },
+        { "name": "clang", "inherits": "base", "binaryDir": "${sourceDir}/Build/Clang", "displayName": "Windows clang++ (MSVC libraries)", "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" } },
+        { "name": "linux-gcc", "inherits": "base", "binaryDir": "${sourceDir}/Build/LinuxGCC", "displayName": "Linux GCC (WSL)", "cacheVariables": { "CMAKE_CXX_COMPILER": "g++" } }
     ],
     "buildPresets": [
         { "name": "window", "configurePreset": "window" },

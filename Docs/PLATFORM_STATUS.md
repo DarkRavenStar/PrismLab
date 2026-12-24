@@ -84,14 +84,14 @@ OpenHarmony is built and run locally; continuous integration has no job for it.
 
 - The editor draws its panels and node canvas in an app window, in landscape at 1280x720, on the Oniro 7.0 QEMU emulator in software emulation.
 - The model viewer and material preview render on the packaged SwiftShader Vulkan driver, and an edited graph compiles in the app with glslang.
-- `prismlab_render` passes its three golden image checks there.
+- `PrismLabRender` passes its three golden image checks there.
 - `Tools/OHOS.py app` packages, signs, installs and starts it; it needs the compiled shaders of a desktop build (`--shaders`).
 - Touch and the Back key have not been exercised, and the frame rate was not measured.
 
 ### arm64
 
 - The core libraries compile in every full check (`python -I Tools/Check.py --compilers ohos`).
-- SDL's OpenHarmony port, the renderer and `prismlab_render` also compiled with the applications switched on.
+- SDL's OpenHarmony port, the renderer and `PrismLabRender` also compiled with the applications switched on.
 - The editor was not built for arm64, and nothing has run on an arm64 device or emulator.
 
 ## Known issues

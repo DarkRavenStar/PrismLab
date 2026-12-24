@@ -1,0 +1,174 @@
+{
+  "m_Version": 1,
+  "m_Name": "Brushed copper PBR material",
+  "m_Description": "Build the material of Examples/01_BrushedCopper.mtlx from an empty graph: UVs, a fine checker pattern, a copper tint mixed over it, and an OpenPBR metal with low roughness. Next does each step for you; Back returns to the state before it.",
+  "m_Scene": "material_empty",
+  "m_Steps": [
+    {
+      "m_Title": "An empty material graph",
+      "m_Text": "We will rebuild the bundled example Examples/01_BrushedCopper.mtlx node by node. The canvas is in the middle; the Library on the left lists every node type.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "Surface coordinates",
+      "m_Text": "TextureCoordinate gives every point of the surface its UV position (MaterialX texcoord). Patterns read it to know where they are on the model.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "TextureCoordinate",
+      "m_Position": [0.0, 80.0],
+      "m_Highlight": "library"
+    },
+    {
+      "m_Title": "A fine pattern",
+      "m_Text": "CheckerTexture (MaterialX checkerboard) makes the micro pattern that breaks up the reflections, like fine brushing marks.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "CheckerTexture",
+      "m_Position": [300.0, 0.0],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Pattern follows the surface",
+      "m_Text": "uv into uv: the checker is laid out along the model's UVs. This link carries two numbers per point.",
+      "m_Command": "CONNECT",
+      "m_Node": 0,
+      "m_Output": "uv",
+      "m_ToNode": 1,
+      "m_Input": "uv",
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "UV tiling",
+      "m_Text": "scale 12 repeats the checker twelve times across the UV square: the example's uvtiling of 12, 12. Drag the field on the card to try other tilings.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 1,
+      "m_Input": "scale",
+      "m_ValueType": "FLOAT",
+      "m_Value": 12.0,
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "The copper colour",
+      "m_Text": "RGB is a constant colour (MaterialX constant). It will hold the copper tint.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "RGB",
+      "m_Position": [300.0, 480.0],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "A typed colour value",
+      "m_Text": "Linear red 0.92, green 0.50, blue 0.30: warm copper. A colour input is set as one value, so this is one undo step. Click the swatch on the card to open the colour picker.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 2,
+      "m_Input": "color",
+      "m_ValueType": "COLOR3",
+      "m_Vector": [0.92, 0.50, 0.30],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Mix two colours",
+      "m_Text": "MixColor blends a (the background) towards b (the foreground) by factor, channel by channel (MaterialX mix).",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "MixColor",
+      "m_Position": [640.0, 120.0],
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Pattern as the background",
+      "m_Text": "The checker's color goes into a.",
+      "m_Command": "CONNECT",
+      "m_Node": 1,
+      "m_Output": "color",
+      "m_ToNode": 3,
+      "m_Input": "a",
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Copper as the foreground",
+      "m_Text": "The copper tint goes into b.",
+      "m_Command": "CONNECT",
+      "m_Node": 2,
+      "m_Output": "color",
+      "m_ToNode": 3,
+      "m_Input": "b",
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Mostly copper",
+      "m_Text": "factor 0.75: three quarters copper, one quarter pattern, so the checker only shows as a subtle variation.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 3,
+      "m_Input": "factor",
+      "m_ValueType": "FLOAT",
+      "m_Value": 0.75,
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "The surface",
+      "m_Text": "OpenPbrSurface is the physically based surface (MaterialX open_pbr_surface): base colour, metalness, roughness, index of refraction, opacity.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "OpenPbrSurface",
+      "m_Position": [980.0, 40.0],
+      "m_Highlight": "node:4"
+    },
+    {
+      "m_Title": "Tinted base colour",
+      "m_Text": "The mix result drives base_color.",
+      "m_Command": "CONNECT",
+      "m_Node": 3,
+      "m_Output": "result",
+      "m_ToNode": 4,
+      "m_Input": "base_color",
+      "m_Highlight": "node:4"
+    },
+    {
+      "m_Title": "A metal",
+      "m_Text": "base_metalness 0.95: almost a pure metal, so the base colour tints the reflections instead of a diffuse layer.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 4,
+      "m_Input": "base_metalness",
+      "m_ValueType": "FLOAT",
+      "m_Value": 0.95,
+      "m_Highlight": "node:4"
+    },
+    {
+      "m_Title": "Brushed, not mirrored",
+      "m_Text": "specular_roughness 0.28 spreads the highlights: polished but brushed copper.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 4,
+      "m_Input": "specular_roughness",
+      "m_ValueType": "FLOAT",
+      "m_Value": 0.28,
+      "m_Highlight": "node:4"
+    },
+    {
+      "m_Title": "The output",
+      "m_Text": "MaterialOutput (MaterialX surfacematerial) ends the graph.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "MaterialOutput",
+      "m_Position": [1320.0, 80.0],
+      "m_Highlight": "node:5"
+    },
+    {
+      "m_Title": "Compiled live",
+      "m_Text": "surface into surface: the material is complete. The compile chip on the right of the menu bar reports the shader, and the Viewport shows the preview.",
+      "m_Command": "CONNECT",
+      "m_Node": 4,
+      "m_Output": "surface",
+      "m_ToNode": 5,
+      "m_Input": "surface",
+      "m_Highlight": "viewport"
+    },
+    {
+      "m_Title": "Inspect the surface",
+      "m_Text": "The surface is the active node now: the Inspector lists its settings, and every input stays editable on the card.",
+      "m_Command": "SET_ACTIVE",
+      "m_Node": 4,
+      "m_Highlight": "inspector"
+    },
+    {
+      "m_Title": "On a real model",
+      "m_Text": "The Model Viewer now puts the open material graph on its models. File > Import MaterialX... opens Examples/01_BrushedCopper.mtlx itself: it is the same graph.",
+      "m_OpenPanel": "model-viewer-graph",
+      "m_Highlight": "model_viewer"
+    }
+  ]
+}

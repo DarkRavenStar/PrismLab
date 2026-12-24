@@ -1,7 +1,7 @@
-# prismlab_lint
+# PrismLabLint
 
 This page is for anyone who runs the repository's lint rules or changes the lint engine.
-`prismlab_lint` is the C++ engine of the rules in [`Tools/lint_rules.toml`](../../Tools/lint_rules.toml).
+`PrismLabLint` is the C++ engine of the rules in [`Tools/LintRules.toml`](../../Tools/LintRules.toml).
 [`Tools/Lint.py`](../../Tools/Lint.py) is a pass-through launcher; the engine is the only implementation.
 
 Rules it runs:
@@ -24,7 +24,7 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
 - `nested_anonymous_namespaces` runs codeformat's own `move-anonymous-namespace` pass in check mode, linked in from `codeformat_core` (`../CodeFormat/Formatter`).
   It runs only on files a structural pre-filter cannot rule out (no `namespace` keyword, or no anonymous namespace inside a named one).
 - `acronyms` checks the names of files and folders as well as C++ declarations: a name that spells an acronym of `preferred` in title case
-  (`Source/Cli`, `DxcInProcess.cpp`) fails, with kind `file` or `folder`; a folder is reported once, with the first file below it.
+  (`Source/CLI`, `DXCInProcess.cpp`) fails, with kind `file` or `folder`; a folder is reported once, with the first file below it.
   `check_filenames = false` turns off both name checks; the files and folders are those of `scan_dirs`, whatever their suffix.
 - `[header_comment_spacing]` checks the initial block of `//` lines, accepts LF and CRLF, and requires a blank line or end of file.
   Its `dirs`, `suffixes`, `exempt_parts`, `enabled` and shrinking `max_uses` configure the scan and its allowance.
@@ -45,21 +45,21 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
 
 `python -IB Tools/Lint.py [options]` forwards every option to the engine.
 
-- It runs `PRISMLAB_LINT_EXE` when set, else `Tools/bin/prismlab_lint(.exe)` (from the tools archive of a release, which is the [recommended way](../TOOLS.md#toolsbin-the-built-tools), or written by a Release build; git-ignored).
+- It runs `PRISMLAB_LINT_EXE` when set, else `Tools/Bin/PrismLabLint(.exe)` (from the tools archive of a release, which is the [recommended way](../TOOLS.md#toolsbin-the-built-tools), or written by a Release build; git-ignored).
 - It first builds that copy with CMake when it is missing or was built from other sources than those of the checkout.
-  `prismlab_lint --source-hash` prints the hash of its sources, and [ToolSources.txt](../../Tools/Common/ToolSources.txt) lists them; the dates of the files do not matter.
+  `PrismLabLint --source-hash` prints the hash of its sources, and [ToolSources.txt](../../Tools/Common/ToolSources.txt) lists them; the dates of the files do not matter.
 - `--selftest` takes no other option (the launcher refuses one instead of dropping it).
 
 Directly (from anywhere in the repository):
 
 ```powershell
-Tools\Lint\build\msvc\Release\prismlab_lint.exe                          # every rule it runs
-Tools\Lint\build\msvc\Release\prismlab_lint.exe --only acronyms,nesting  # some rules (aliases of Tools/Lint.py work)
-Tools\Lint\build\msvc\Release\prismlab_lint.exe --staged                 # only the files staged in git, as staged
-Tools\Lint\build\msvc\Release\prismlab_lint.exe --file Source\UI\A.cpp   # only these files
-Tools\Lint\build\msvc\Release\prismlab_lint.exe --changed              # only files git reports as changed against HEAD, plus untracked ones
-Tools\Lint\build\msvc\Release\prismlab_lint.exe --benchmark              # also print wall ms and files/s
-Tools\Lint\build\msvc\Release\prismlab_lint.exe --config other.toml --root C:\path\to\repo
+Tools\Lint\Build\MSVC\Release\PrismLabLint.exe                          # every rule it runs
+Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --only acronyms,nesting  # some rules (aliases of Tools/Lint.py work)
+Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --staged                 # only the files staged in git, as staged
+Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --file Source\UI\A.cpp   # only these files
+Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --changed              # only files git reports as changed against HEAD, plus untracked ones
+Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --benchmark              # also print wall ms and files/s
+Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --config other.toml --root C:\path\to\repo
 ```
 
 ### Exit codes and file selection
@@ -76,7 +76,7 @@ Tools\Lint\build\msvc\Release\prismlab_lint.exe --config other.toml --root C:\pa
 
 ## Incremental cache
 
-`Tools/bin/.lint_cache.bin` (git-ignored; written only when `Tools/bin` exists) makes a warm run read nothing.
+`Tools/Bin/.lint_cache.bin` (git-ignored; written only when `Tools/Bin` exists) makes a warm run read nothing.
 
 - What it holds:
   for every analysed file, the findings the rules extracted from it.
@@ -88,7 +88,7 @@ Tools\Lint\build\msvc\Release\prismlab_lint.exe --config other.toml --root C:\pa
 - The file is rewritten, through a temporary file renamed over it, only when a run changed it (a file analysed anew or gone), so repeated warm runs write nothing.
 - The header carries:
   - a magic, the cache format version and `PROTOCOL_VERSION`;
-  - FNV-1a hashes of `Tools/lint_rules.toml` and of every `.codeformat` the run can find (those in the walked folders and above them, by path and bytes);
+  - FNV-1a hashes of `Tools/LintRules.toml` and of every `.codeformat` the run can find (those in the walked folders and above them, by path and bytes);
   - a stamp of the engine binary and the hash of its sources.
   Any difference drops the whole cache.
 - A record that does not decode, or a truncated file, is a miss, never an error.
@@ -118,7 +118,7 @@ Python-only syntax (look-behind `(?<=x)`, named groups `(?P<x>)`, inline flags `
 ```powershell
 cd Tools\Lint
 cmake --preset msvc; cmake --build --preset msvc     # Release, /W4 /WX; clang-cl and gcc presets too
-build\msvc\Release\lint_tests.exe                     # doctest: SIMD vs scalar, TOML schema, every rule
+Build\MSVC\Release\LintTests.exe                     # doctest: SIMD vs scalar, TOML schema, every rule
 python -IB Tools\Lint\Tests\CLITests.py --timing   # from the repository root: the real programs; median wall ms
 ```
 
@@ -133,7 +133,7 @@ python -IB Tools\Lint\Tests\CLITests.py --timing   # from the repository root: t
   - `../Common/FastRead.h`: one-call file read.
     Both have one `Lanes` struct per instruction set, a scalar reference and a scalar tail.
 - `Src/TOMLLite.*`: the strict TOML subset reader.
-  - `Src/LintConfig.*`: the schema of `Tools/lint_rules.toml` as data.
+  - `Src/LintConfig.*`: the schema of `Tools/LintRules.toml` as data.
 - `Src/CppText.*`:
   a file as structure of arrays (text, blanked code, directive-blanked code, newline and `{}();` offsets).
 - `Src/CppHeads.*`, `Src/TextMatch.h`: what the text before `{` / `;` opens.

@@ -1,7 +1,7 @@
 // Source/Graph/Bench/GraphParallelBench.cpp
-// engine_graph_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD graph's read-only passes (validate, topological sort).
+// EngineGraphDODParallelBench: what a jobs::JobSystem ParallelFor gives the DOD graph's read-only passes (validate, topological sort).
 //
-// Usage: engine_graph_dod_parallel_bench [--repeat N] [--nodes N] [--width W,W,...]
+// Usage: EngineGraphDODParallelBench [--repeat N] [--nodes N] [--width W,W,...]
 // Each cell is the best of N runs (default 5) on one graph built with the public API (graph::AddNode / AddLink), 100k nodes by default.
 // Free functions over the public table columns of graph::Graph; the only class used is jobs::JobSystem.
 //
@@ -16,8 +16,8 @@
 //             - a level-synchronous Kahn (all nodes whose in-degree reached zero are one "level"; a level is processed with a
 //               ParallelFor, and the next level is collected per chunk). It gives a valid order but not the library's
 //               "smallest slot first" order, so it could not replace RebuildTopologicalOrder without changing the documented determinism.
-//   insert / delete are single-writer by construction (handle pool free list, adjacency lists, command history), measured by engine_graph_bench only.
-// Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the engine_graph_bench default) and 10000 nodes
+//   insert / delete are single-writer by construction (handle pool free list, adjacency lists, command history), measured by EngineGraphBench only.
+// Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the EngineGraphBench default) and 10000 nodes
 // per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a
 // parallel topological sort.
 // The results are checked (same issue count as the library, same node count, every link goes forward in the order), so a fast wrong
@@ -68,7 +68,7 @@ namespace
 		return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
 	}
 
-	// Layered DAG exactly like engine_graph_bench: layers of `width` nodes, each node's two inputs fed from the previous layer.
+	// Layered DAG exactly like EngineGraphBench: layers of `width` nodes, each node's two inputs fed from the previous layer.
 	struct BuiltGraph
 	{
 		graph::Graph m_Graph;
@@ -499,7 +499,7 @@ namespace
 
 	void Fail(const char* what)
 	{
-		std::fprintf(stderr, "engine_graph_dod_parallel_bench: WRONG RESULT in %s\n", what);
+		std::fprintf(stderr, "EngineGraphDODParallelBench: WRONG RESULT in %s\n", what);
 		std::exit(1);
 	}
 
@@ -716,12 +716,7 @@ int main(int argc, char** argv)
 			// A width of 0 would be divided by: the list holds counts above 0 only.
 			if (!graph::bench::ParseCountList(argv[++i], widths))
 			{
-				std::fprintf
-				(
-					stderr,
-					"engine_graph_dod_parallel_bench: --width takes counts above 0 like 100,10000: %s\n",
-					argv[i]
-				);
+				std::fprintf(stderr, "EngineGraphDODParallelBench: --width takes counts above 0 like 100,10000: %s\n", argv[i]);
 
 				return 1;
 			}

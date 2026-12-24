@@ -3,7 +3,7 @@
 // that console send what a terminal sends the programs started from it, and ends with EXIT_SAVED from the watch's save. A
 // program that Windows ends without a save has the exit code Windows gives it.
 // close: the window of the console is closed. interrupt: Ctrl+C.
-//   prismlab_editor_lifecycle_child <close | interrupt>
+//   PrismLabEditorLifecycleChild <close | interrupt>
 
 #include <string_view>
 

@@ -123,7 +123,7 @@ The inspector shows any reflected struct without code for the struct ([Inspector
 3. The caller records the edit in the undo tree ([Undo.md](Undo.md)) or applies it with `ApplyFieldEdit`.
 
 Because an edit is a byte patch of one field, undo and redo need no knowledge of the type, and a new field on a tagged struct appears in the inspector with no inspector change.
-A frame without an edit allocates nothing (test `engine_ui_inspector_allocation_tests`, below).
+A frame without an edit allocates nothing (test `EngineUIInspectorAllocationTests`, below).
 
 ## Crisp text at any zoom (MSDF)
 
@@ -234,7 +234,7 @@ A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
 The editor does this on two renderers (`Source/Editor/MSDFTextHost.h`):
-SDL's GPU renderer, which is asked for with `prismlab_editor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`) and is the SDL fallback on Android when native Vulkan cannot start (the code path exists), and native Vulkan, the default of every window that is not headless (`--renderer vulkan-native`, `Source/Editor/MSDFTextVulkan.h`).
+SDL's GPU renderer, which is asked for with `PrismLabEditor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`) and is the SDL fallback on Android when native Vulkan cannot start (the code path exists), and native Vulkan, the default of every window that is not headless (`--renderer vulkan-native`, `Source/Editor/MSDFTextVulkan.h`).
 On SDL's GPU renderer the callbacks switch SDL to `PSMSDFTextSDL` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
 On native Vulkan they switch to the pipeline of `Shaders/MSDFTextImGui.hlsl` between two Dear ImGui draw commands.
 `ui::BuildTextUniforms` fills the constant buffer.
@@ -277,7 +277,7 @@ Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are uncha
 
 ### Tests
 
-- `engine_ui_text_tests` covers:
+- `EngineUITextTests` covers:
   - rectangle packing
   - atlas content and cells
   - determinism with and without jobs
@@ -285,11 +285,11 @@ Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are uncha
   - style limits
   - edge sharpness from 0.25x to 8x
   - outline and shadow
-- `engine_ui_inspector_allocation_tests` draws the inspector headless:
+- `EngineUIInspectorAllocationTests` draws the inspector headless:
   a frame without an edit allocates nothing, and an edit carries the whole field.
-- `prismlab_render_text_gpu_tests` (`Source/Render/Tests`):
-  the text at 0.25x, 1x and 8x on Direct3D 12 and Vulkan against stored images in `Source/Render/Tests/Golden/msdf_text_zoom_*.png`.
-  `prismlab_render_text_gpu_tests --write` writes the images from the CPU reference.
+- `PrismLabRenderTextGPUTests` (`Source/Render/Tests`):
+  the text at 0.25x, 1x and 8x on Direct3D 12 and Vulkan against stored images in `Source/Render/Tests/Golden/MSDFTextZoom*.png`.
+  `PrismLabRenderTextGPUTests --write` writes the images from the CPU reference.
   Exit code 77 means skipped (no GPU or no compiled shaders).
 
 ### Third-party code

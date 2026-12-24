@@ -1,18 +1,18 @@
 # Tools/TestMatrix.py
-# Build and test the CMake option matrix (Tools/matrix.tsv): every row is configured, built and tested again.
-"""Build and test one row (or every row) of the option matrix, Tools/matrix.tsv.
+# Build and test the CMake option matrix (Tools/Matrix.tsv): every row is configured, built and tested again.
+"""Build and test one row (or every row) of the option matrix, Tools/Matrix.tsv.
 
 WHAT IT IS FOR
     The CMake options and compile-time switches (allocator mode, heap, profiler, SIMD fallback, job queue locks and
     method variants, metagen variants, build type) each change real code paths.
-    One ctest of the default build covers only the defaults, so each row of Tools/matrix.tsv sets several of them and
-    configures, builds and tests the whole tree again in build/matrix/<name>.
+    One ctest of the default build covers only the defaults, so each row of Tools/Matrix.tsv sets several of them and
+    configures, builds and tests the whole tree again in Build/Matrix/<name>.
 
 WHERE IT RUNS
     From the root of the checkout:
         python -I Tools/TestMatrix.py all
     A full matrix run takes long and uses the whole machine: run nothing else heavy meanwhile.
-    The script writes only under build/matrix/ (one folder per row, <name>.log per row, memory-cap.cmake).
+    The script writes only under Build/Matrix/ (one folder per row, <name>.log per row, memory-cap.cmake).
     Each row uses the preset's compiler and environment (Tools/Toolchains.py, default window on Windows and linux-gcc on Linux),
     the per-test memory cap of Check.py (Tools/TestMemoryCap.py) and a ctest --timeout.
 
@@ -24,14 +24,14 @@ HOW TO USE
     python -I Tools/TestMatrix.py run NAME                configure, build and ctest one row (exit code: the failing step's)
     python -I Tools/TestMatrix.py all                     every row in turn; exit 1 if any failed, with a summary
     --dry-run      print the configure/build/test command of each row, run nothing
-    --selftest     check the script itself (row parsing, command shape, containment under build/); builds nothing
+    --selftest     check the script itself (row parsing, command shape, containment under Build/); builds nothing
     --preset NAME  toolchain preset of Tools/Toolchains.py (default window on Windows, linux-gcc on Linux)
     --jobs N       limits build parallelism (0 = all cores)
     Exit codes: 0 all passed (also dry run and selftest ok); 1 a row failed or a selftest check failed;
     2 bad usage, unknown row, or the toolchain is not installed; a single `run` returns the failing step's exit code.
 
 EXTENDING
-    A new toggle combination is one more line in Tools/matrix.tsv: name <TAB> what it covers <TAB> cmake arguments.
+    A new toggle combination is one more line in Tools/Matrix.tsv: name <TAB> what it covers <TAB> cmake arguments.
     Use option names that exist in the CMake files: cmake ignores a -D name nothing reads, and such a row tests nothing.
 """
 
@@ -46,8 +46,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MATRIX_FILE = ROOT / "Tools" / "matrix.tsv"
-MATRIX_BUILD_ROOT = ROOT / "build" / "matrix"  # every file this script writes is under here
+MATRIX_FILE = ROOT / "Tools" / "Matrix.tsv"
+MATRIX_BUILD_ROOT = ROOT / "Build" / "Matrix"  # every file this script writes is under here
 DEFAULT_PRESET = "window" if os.name == "nt" else "linux-gcc"
 TEST_TIMEOUT_SECONDS = 600  # ctest --timeout, as Tools/Check.py
 STEP_TIMEOUT_SECONDS = {"configure": 1800, "build": 5400, "test": 3600}  # a hung step must not block the whole run
@@ -94,7 +94,7 @@ def write_memory_cap_cache(limit_mb):
 
 
 def row_steps(name, extra_args, preset, jobs, cache_file, path_converter=None):
-    """[(step, command list)] of one row. All build output goes to build/matrix/<name>."""
+    """[(step, command list)] of one row. All build output goes to Build/Matrix/<name>."""
     build_dir = (MATRIX_BUILD_ROOT / name).as_posix()
     if path_converter:
         build_dir = path_converter(build_dir)
@@ -153,7 +153,7 @@ def run_row(name, rows, preset, jobs, dry_run, toolchains, info):
 
 
 def selftest():
-    """Checks without building: parsing, command shape, containment under build/. Returns 0 or 1."""
+    """Checks without building: parsing, command shape, containment under Build/. Returns 0 or 1."""
     failures = []
 
     def check(label, condition):
@@ -175,16 +175,16 @@ def selftest():
         except ValueError:
             check("rejects a row with 2 columns", True)
     real = read_rows()
-    check("matrix.tsv has rows", len(real) > 0)
+    check("Matrix.tsv has rows", len(real) > 0)
     for name, (_, extra) in real.items():
         steps = row_steps(name, extra, DEFAULT_PRESET, 0, None)
         target = (MATRIX_BUILD_ROOT / name).as_posix()
         check(
-            name + ": configure, build, test, all under build/matrix",
+            name + ": configure, build, test, all under Build/Matrix",
             [s for s, _ in steps] == ["configure", "build", "test"] and all(target in " ".join(c) for _, c in steps),
         )
         check(name + ": every argument is a -D definition", all(a.startswith("-D") for a in extra))
-    check("matrix root is under build/", MATRIX_BUILD_ROOT.parent == ROOT / "build")
+    check("matrix root is under Build/", MATRIX_BUILD_ROOT.parent == ROOT / "Build")
     converted = row_steps("row", [], DEFAULT_PRESET, 0, None, lambda path: "/wsl/row")
     check("WSL build paths are converted", all("/wsl/row" in command for _, command in converted))
     with tempfile.TemporaryDirectory() as folder:

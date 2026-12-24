@@ -13,7 +13,7 @@ namespace
 	constexpr int EXIT_USAGE = 2;
 
 	const char* const USAGE =
-		"usage: metagen --out-dir <dir> [options] <inputs...> [@response-file]\n"
+		"usage: Metagen --out-dir <dir> [options] <inputs...> [@response-file]\n"
 		"  inputs                 C++ headers with META_* tags and .meta table files\n"
 		"  --out-dir <dir>        where <stem>.meta.cpp, <target>.registry.meta.cpp and the cache go\n"
 		"  --target <name>        CMake target name; generated function MetaRegister_<name> (default: metagen)\n"
@@ -108,7 +108,7 @@ namespace
 
 			if (!ReadResponseFile(argv[i] + 1, args))
 			{
-				std::fprintf(stderr, "metagen: error: cannot read response file %s\n", argv[i] + 1);
+				std::fprintf(stderr, "Metagen: error: cannot read response file %s\n", argv[i] + 1);
 
 				return false;
 			}
@@ -197,7 +197,7 @@ namespace
 		{
 			if (index + 1 >= args.size())
 			{
-				std::fprintf(stderr, "metagen: error: %s needs a value\n", argument.c_str());
+				std::fprintf(stderr, "Metagen: error: %s needs a value\n", argument.c_str());
 				exitCode = EXIT_USAGE;
 
 				return false;
@@ -212,7 +212,7 @@ namespace
 		{
 			if (index + 2 >= args.size())
 			{
-				std::fprintf(stderr, "metagen: error: --expect-output needs an input and a file\n");
+				std::fprintf(stderr, "Metagen: error: --expect-output needs an input and a file\n");
 				exitCode = EXIT_USAGE;
 
 				return false;
@@ -259,7 +259,7 @@ namespace
 
 		if (firstCharacter == '-')
 		{
-			std::fprintf(stderr, "metagen: error: unknown option %s\n%s", argument.c_str(), USAGE);
+			std::fprintf(stderr, "Metagen: error: unknown option %s\n%s", argument.c_str(), USAGE);
 			exitCode = EXIT_USAGE;
 
 			return false;
@@ -313,7 +313,7 @@ int main(int argc, char** argv)
 	{
 		std::printf
 		(
-			"metagen: %u files, %u cache hits, %u parsed, %u written, %u errors, %.3f ms\n",
+			"Metagen: %u files, %u cache hits, %u parsed, %u written, %u errors, %.3f ms\n",
 			stats.m_FileCount,
 			stats.m_CacheHits,
 			stats.m_ParsedCount,

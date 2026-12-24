@@ -1,7 +1,7 @@
 // Source/Scene/Bench/SceneBench.cpp
-// prismlab_scene_propagation_bench: transform propagation of the scene tables at 10k / 100k / 1M nodes.
+// PrismLabScenePropagationBench: transform propagation of the scene tables at 10k / 100k / 1M nodes.
 //
-// Usage: prismlab_scene_propagation_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
+// Usage: PrismLabScenePropagationBench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
 // A worker count of 0 runs the job system inline; left out, --workers is 0,4,8.
 // Best of N runs (default 7). Not a CTest test; build in Release and run with nothing else running.
 // Free functions over the public tables of Scene.h; the only class used is jobs::JobSystem.
@@ -35,7 +35,7 @@ namespace
 	constexpr unsigned long MAXIMUM_REPEAT = 1000000;
 	constexpr u32 MINIMUM_SIZE = 1;
 	constexpr u32 MINIMUM_WORKER_COUNT = 0; // 0 = inline mode
-	constexpr const char* USAGE = "usage: prismlab_scene_propagation_bench [--repeat N] [--sizes a,b] [--workers a,b]\n";
+	constexpr const char* USAGE = "usage: PrismLabScenePropagationBench [--repeat N] [--sizes a,b] [--workers a,b]\n";
 
 	// Set when a variant computes other world matrices than the shipped path: the run then exits with 1.
 	bool g_HasWrongResult = false;

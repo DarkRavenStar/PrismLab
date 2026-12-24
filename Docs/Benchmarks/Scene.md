@@ -3,7 +3,7 @@
 This page is for anyone who changes the scene tables or the transform propagation and wants the cost per node count, worker count and tree shape.
 It says how to run the benchmark first, then gives the measured numbers.
 
-`prismlab_scene_propagation_bench` ([Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)) is not a CTest entry.
+`PrismLabScenePropagationBench` ([Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)) is not a CTest entry.
 It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
 It prints three parts: 1 is `UpdateTransforms` (first table below), 2 is how the parent matrix is found (second table) and 3 is a structural edit (one node created and destroyed, each followed by `UpdateTransforms`); this page records parts 1 and 2.
 Machine and build:
@@ -19,8 +19,8 @@ Run (Release):
 
 ```
 cmake --preset msvc -DENGINE_SCENE_BENCH=ON
-cmake --build --preset msvc-release --target prismlab_scene_propagation_bench
-build/msvc/bin/Release/prismlab_scene_propagation_bench.exe [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
+cmake --build --preset msvc-release --target PrismLabScenePropagationBench
+Build/MSVC/Bin/Release/PrismLabScenePropagationBench.exe [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
 ```
 
 `--workers` takes worker counts, and 0 is one of them: the job system then runs inline.
@@ -129,15 +129,15 @@ Not included: `m_LevelStarts` (4 bytes per level), the list of free slots, the s
 
 ## Timing run 2026-12-21
 
-Build preset `msvc-release`; the `prismlab_scene_propagation_bench` runs used a separate build of the same scene code.
+Build preset `msvc-release`; the `PrismLabScenePropagationBench` runs used a separate build of the same scene code.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
 Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only.
 
-### `prismlab_scene_propagation_bench` `--sizes 10000,100000 --repeat 5 --workers 4`
+### `PrismLabScenePropagationBench` `--sizes 10000,100000 --repeat 5 --workers 4`
 
-Command: `build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --sizes 10000,100000 --repeat 5 --workers 4`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000,100000 --repeat 5 --workers 4`; 1 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -156,9 +156,9 @@ Command: `build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --sizes 10
 
 12 of 52 numbers shown.
 
-### `prismlab_scene_propagation_bench` `--sizes 10000,100000,1000000 --repeat 7`
+### `PrismLabScenePropagationBench` `--sizes 10000,100000,1000000 --repeat 7`
 
-Command: `build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --sizes 10000,100000,1000000 --repeat 7`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000,100000,1000000 --repeat 7`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|

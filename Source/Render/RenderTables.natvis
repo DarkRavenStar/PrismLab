@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Source/Render/RenderTables.natvis: the instance table (RenderTables.h) as one line per instance in the Visual Studio and
+  VS Code (cppvsdbg) debuggers. Linked into every PDB that uses prismlab::render_core (Source/Render/CMakeLists.txt).
+  The table is a struct of arrays; [instances] reads the same index of every column: mesh slot and generation, material
+  slot, pass mask and world-space bounding sphere. Expanding a line shows that row's world transform.
+  Reads the MSVC std::vector layout (_Mypair._Myval2._Myfirst / _Mylast). A column added to InstanceTable is added here too.
+-->
+<AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+
+  <Type Name="render::InstanceTable">
+    <DisplayString>{{ {m_PassMask._Mypair._Myval2._Mylast - m_PassMask._Mypair._Myval2._Myfirst} rows, {m_FreeRows._Mypair._Myval2._Mylast - m_FreeRows._Mypair._Myval2._Myfirst} free }}</DisplayString>
+    <Expand>
+      <Synthetic Name="[instances]">
+        <DisplayString>{m_PassMask._Mypair._Myval2._Mylast - m_PassMask._Mypair._Myval2._Myfirst} rows, the row index is the GPU instance index</DisplayString>
+        <Expand>
+          <CustomListItems MaxItemsPerView="1000">
+            <Variable Name="row" InitialValue="0" />
+            <Variable Name="passMask" InitialValue="m_PassMask._Mypair._Myval2._Myfirst" />
+            <Variable Name="mesh" InitialValue="m_Mesh._Mypair._Myval2._Myfirst" />
+            <Variable Name="meshGeneration" InitialValue="m_MeshGeneration._Mypair._Myval2._Myfirst" />
+            <Variable Name="material" InitialValue="m_Material._Mypair._Myval2._Myfirst" />
+            <Variable Name="boundsX" InitialValue="m_BoundsX._Mypair._Myval2._Myfirst" />
+            <Variable Name="boundsY" InitialValue="m_BoundsY._Mypair._Myval2._Myfirst" />
+            <Variable Name="boundsZ" InitialValue="m_BoundsZ._Mypair._Myval2._Myfirst" />
+            <Variable Name="boundsRadius" InitialValue="m_BoundsRadius._Mypair._Myval2._Myfirst" />
+            <Variable Name="world" InitialValue="m_WorldFromLocal._Mypair._Myval2._Myfirst" />
+            <Size>m_PassMask._Mypair._Myval2._Mylast - passMask</Size>
+            <Loop>
+              <If Condition="passMask[row] == 0">
+                <Item Name="[{row}] free or hidden">world[row]</Item>
+              </If>
+              <Else>
+                <Item Name="[{row}] mesh {mesh[row]}:{meshGeneration[row]}  material {material[row]}  pass mask {passMask[row]}  sphere ({boundsX[row]}, {boundsY[row]}, {boundsZ[row]}) radius {boundsRadius[row]}">world[row]</Item>
+              </Else>
+              <Exec>++row</Exec>
+            </Loop>
+          </CustomListItems>
+        </Expand>
+      </Synthetic>
+      <Item Name="[free rows]">m_FreeRows</Item>
+      <Item Name="[dirty table id]">m_DirtyRows.m_TableId</Item>
+      <Item Name="[dirty version]">m_DirtyRows.m_Version</Item>
+      <Item Name="[dirty block versions]">m_DirtyRows.m_BlockVersions</Item>
+    </Expand>
+  </Type>
+
+</AutoVisualizer>

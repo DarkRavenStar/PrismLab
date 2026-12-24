@@ -1035,16 +1035,16 @@ TEST_CASE("OptimizerFoldsMergesAndRemoves")
 	CHECK(stats.m_Merged > 0); // repeated attributes and equal constants
 	CHECK(stats.m_Removed > 0); // the unused Multiply
 	CHECK(ir.Count() < before);
-	CHECK(MatchesGolden("full_baked.opt.ir", material::DumpIR(ir)));
+	CHECK(MatchesGolden("FullBaked.opt.ir", material::DumpIR(ir)));
 
 	// Editor mode: defaults stay parameters, so their arithmetic is not folded; unused parameter slots go.
 	material::IR live;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, live, diagnostics));
-	CHECK(MatchesGolden("full_parameters.ir", material::DumpIR(live)));
+	CHECK(MatchesGolden("FullParameters.ir", material::DumpIR(live)));
 	const material::OptimizeStats liveStats = material::Optimize(live);
 	CHECK(liveStats.m_ParametersRemoved > 0); // the unused Multiply's second input
-	CHECK(MatchesGolden("full_parameters.opt.ir", material::DumpIR(live)));
-	CHECK(MatchesGolden("full_parameters.hlsl", material::EmitHLSL(live)));
+	CHECK(MatchesGolden("FullParameters.opt.ir", material::DumpIR(live)));
+	CHECK(MatchesGolden("FullParameters.hlsl", material::EmitHLSL(live)));
 }
 
 TEST_CASE("SwatchUsesTheInterpolatedNormalForAZeroGeometryNormal")
@@ -2115,10 +2115,10 @@ TEST_CASE("TextureOpSamplesItsSlot")
 
 		if (bake)
 		{
-			CHECK(MatchesGolden("texture_baked.opt.ir", material::DumpIR(ir)));
+			CHECK(MatchesGolden("TextureBaked.opt.ir", material::DumpIR(ir)));
 			CHECK(MatchesGolden
 			(
-				"texture_baked.hlsl",
+				"TextureBaked.hlsl",
 				material::EmitHLSL(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })
 			));
 		}

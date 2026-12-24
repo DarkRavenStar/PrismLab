@@ -1,19 +1,19 @@
 # Tools/Lint.py
-"""Pass-through launcher of prismlab_lint, the C++ engine of the rules in Tools/lint_rules.toml (see Docs/Lint/README.md).
+"""Pass-through launcher of PrismLabLint, the C++ engine of the rules in Tools/LintRules.toml (see Docs/Lint/README.md).
 
-Usage: python -IB Tools/Lint.py [prismlab_lint options]            # every option goes to the engine unchanged:
+Usage: python -IB Tools/Lint.py [PrismLabLint options]            # every option goes to the engine unchanged:
        python -IB Tools/Lint.py                                     # every enabled rule; exit 0 pass, 1 rule failed, 2 usage error
-       python -IB Tools/Lint.py --only acronyms,nesting             # some rules (names and aliases of lint_rules.toml)
+       python -IB Tools/Lint.py --only acronyms,nesting             # some rules (names and aliases of LintRules.toml)
        python -IB Tools/Lint.py --file Source/A.cpp | --staged      # some files only
        python -IB Tools/Lint.py --update-baseline | --init-baseline # baselines only shrink; --init-baseline creates a missing one
        python -IB Tools/Lint.py --benchmark                         # per-phase timings and cache hits / misses of the run
-       python -IB Tools/Lint.py --no-cache                          # a cold run: Tools/bin/.lint_cache.bin is neither read nor written
+       python -IB Tools/Lint.py --no-cache                          # a cold run: Tools/Bin/.lint_cache.bin is neither read nor written
        python -IB Tools/Lint.py --selftest                          # the engine starts and speaks this launcher's protocol
 
-The engine is Tools/bin/prismlab_lint(.exe) (a Release build of Tools/Lint copies it there; git-ignored). It is built here with
+The engine is Tools/Bin/PrismLabLint(.exe) (a Release build of Tools/Lint copies it there; git-ignored). It is built here with
 CMake when it is missing or was built from other sources than those of this checkout (Tools/ToolSources.py; the dates of the files
 do not matter, so the program of a release's tools archive is used as it is). PRISMLAB_LINT_EXE names another binary (never rebuilt). Tools/Check.py imports this file for its lint step (run_rules). The rules' judgements are pinned
-by Tools/Lint/Tests/LintTests.cpp (lint_tests); Tools/Lint/Tests/CLITests.py runs the real programs."""
+by Tools/Lint/Tests/LintTests.cpp (LintTests); Tools/Lint/Tests/CLITests.py runs the real programs."""
 
 import os
 import sys
@@ -22,10 +22,10 @@ sys.dont_write_bytecode = True  # only os and sys are imported up front: a run p
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 ENGINE_PROTOCOL = 4  # PROTOCOL_VERSION of Tools/Lint/Src/Main.cpp: an older binary refuses to run
 ENGINE_ENV = "PRISMLAB_LINT_EXE"
-ENGINE = os.path.join(ROOT, "Tools", "bin", "prismlab_lint.exe" if os.name == "nt" else "prismlab_lint")
+ENGINE = os.path.join(ROOT, "Tools", "Bin", "PrismLabLint.exe" if os.name == "nt" else "PrismLabLint")
 BUILD_PRESET = "msvc" if os.name == "nt" else "gcc"  # presets of Tools/Lint/CMakePresets.json
 BUILT_ENGINE = os.path.join(
-    ROOT, "Tools", "Lint", "build", *(("msvc", "Release", "prismlab_lint.exe") if os.name == "nt" else ("gcc", "prismlab_lint"))
+    ROOT, "Tools", "Lint", "Build", *(("MSVC", "Release", "PrismLabLint.exe") if os.name == "nt" else ("GCC", "PrismLabLint"))
 )
 BUILD_TIMEOUT_SECONDS = 1800
 
@@ -77,20 +77,20 @@ def run_build_step(step, folder):
 
 
 def build_engine():
-    """Builds prismlab_lint (Release) with CMake; returns "" or why that failed. A missing doctest only drops lint_tests."""
+    """Builds PrismLabLint (Release) with CMake; returns "" or why that failed. A missing doctest only drops LintTests."""
     import shutil
     import subprocess
 
     cmake, folder = shutil.which("cmake"), os.path.join(ROOT, "Tools", "Lint")
     if cmake is None:
         return "cmake is not on PATH"
-    print(f"lint: building prismlab_lint ({BUILD_PRESET}) ...", file=sys.stderr, flush=True)
+    print(f"lint: building PrismLabLint ({BUILD_PRESET}) ...", file=sys.stderr, flush=True)
     for extra in ([], ["-DPRISMLINT_BUILD_TESTS=OFF"]):
-        for step in ([cmake, "--preset", BUILD_PRESET, *extra], [cmake, "--build", "--preset", BUILD_PRESET, "--target", "prismlab_lint"]):
+        for step in ([cmake, "--preset", BUILD_PRESET, *extra], [cmake, "--build", "--preset", BUILD_PRESET, "--target", "PrismLabLint"]):
             try:
                 result = run_build_step(step, folder)
             except subprocess.TimeoutExpired:
-                return f"building prismlab_lint took longer than {BUILD_TIMEOUT_SECONDS} s"
+                return f"building PrismLabLint took longer than {BUILD_TIMEOUT_SECONDS} s"
             if result.returncode != 0:
                 break
         else:
@@ -99,22 +99,22 @@ def build_engine():
 
 
 def find_engine():
-    """(program, problem): PRISMLAB_LINT_EXE, else the Tools/bin copy when it was built from these sources (built now when not)."""
+    """(program, problem): PRISMLAB_LINT_EXE, else the Tools/Bin copy when it was built from these sources (built now when not)."""
     configured = os.environ.get(ENGINE_ENV)
     if configured:
         return (configured, "") if os.path.isfile(configured) else (None, f"{ENGINE_ENV}={configured} names no file")
     tool_sources = load_tool_sources()
-    if tool_sources.is_tool_current(ENGINE, "prismlab_lint", ROOT):
+    if tool_sources.is_tool_current(ENGINE, "PrismLabLint", ROOT):
         return ENGINE, ""
     problem = build_engine()
     if problem:
         return None, problem
-    if tool_sources.is_tool_current(ENGINE, "prismlab_lint", ROOT):
+    if tool_sources.is_tool_current(ENGINE, "PrismLabLint", ROOT):
         return ENGINE, ""
-    # A build that finds its program up to date does not copy it again over another version unpacked into Tools/bin.
-    if tool_sources.is_tool_current(BUILT_ENGINE, "prismlab_lint", ROOT):
+    # A build that finds its program up to date does not copy it again over another version unpacked into Tools/Bin.
+    if tool_sources.is_tool_current(BUILT_ENGINE, "PrismLabLint", ROOT):
         return (ENGINE if tool_sources.publish_tool(BUILT_ENGINE, ENGINE) else BUILT_ENGINE), ""
-    return None, "the build left no prismlab_lint of these sources (did a source change meanwhile?)"
+    return None, "the build left no PrismLabLint of these sources (did a source change meanwhile?)"
 
 
 def command(program, arguments):
@@ -164,7 +164,7 @@ def run_rules(only=None):
     lines = out.splitlines()
     failed = failed_rules(lines[-1]) if lines else None
     if failed is None:
-        return 1, out + err + f"lint: FAIL: prismlab_lint exited {code} without its closing line\n"
+        return 1, out + err + f"lint: FAIL: PrismLabLint exited {code} without its closing line\n"
     return failed, "".join(line + "\n" for line in lines[:-1])
 
 

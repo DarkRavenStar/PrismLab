@@ -206,7 +206,7 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
 
 ## The debugger view
 
-- [undo.natvis](../../Source/Undo/undo.natvis) is linked into every PDB that uses `engine::undo` (Visual Studio, VS Code with `cppvsdbg`).
+- [Undo.natvis](../../Source/Undo/Undo.natvis) is linked into every PDB that uses `engine::undo` (Visual Studio, VS Code with `cppvsdbg`).
   `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75`.
 - [GDB/UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) is the GDB version of the same rows.
   Load it with `source Source/Undo/GDB/UndoPrinters.py`, or in a VS Code `cppdbg` launch configuration:
@@ -221,7 +221,7 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
 
 ## The history panel ([HistoryRows.h](../../Source/Undo/HistoryRows.h))
 
-![The History panel: state 9 on a second column beside the undone state 8](../Screenshots/history_tour.png)
+![The History panel: state 9 on a second column beside the undone state 8](../Screenshots/HistoryTour.png)
 
 
 `BuildHistoryRows` turns the tree into rows for a panel, the layout of the `undotree` Vim plugin.

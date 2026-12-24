@@ -80,7 +80,7 @@
         {
             "label": "window: run editor",
             "type": "process",
-            "command": "${workspaceFolder}/build/window/bin/Debug/prismlab_editor.exe",
+            "command": "${workspaceFolder}/Build/Window/Bin/Debug/PrismLabEditor.exe",
             "dependsOn": "window: build",
             "problemMatcher": []
         },
@@ -150,7 +150,7 @@
             "command": "python -IB Tools/Check.py --compilers all",
             "problemMatcher": []
         },
-        // Lint: prismlab_lint prints path:line: message, which the problem matcher turns into entries in the Problems panel (click to jump).
+        // Lint: PrismLabLint prints path:line: message, which the problem matcher turns into entries in the Problems panel (click to jump).
         {
             "label": "prismlab: lint",
             "type": "shell",
@@ -184,7 +184,7 @@
             "problemMatcher": []
         },
         // Extensions: VS Code only prompts for the recommendations in extensions.json; these install them in one step.
-        // The formatter extension is not on the Marketplace: the second task builds it from Tools/CodeFormat/vscode (needs Node.js).
+        // The formatter extension is not on the Marketplace: the second task builds it from Tools/CodeFormat/VSCode (needs Node.js).
         {
             "label": "prismlab: install recommended extensions",
             "type": "shell",
@@ -194,12 +194,12 @@
         {
             "label": "prismlab: build and install the formatter extension",
             "type": "shell",
-            "command": "npm ci && npm run package && code --install-extension dist/codeformat-cpp.vsix",
-            "options": { "cwd": "${workspaceFolder}/Tools/CodeFormat/vscode" },
+            "command": "npm ci && npm run package && code --install-extension Dist/codeformat-cpp.vsix",
+            "options": { "cwd": "${workspaceFolder}/Tools/CodeFormat/VSCode" },
             // Windows PowerShell 5.1 has no `&&`: run the chain in cmd.exe there.
             "windows": {
                 "options": {
-                    "cwd": "${workspaceFolder}/Tools/CodeFormat/vscode",
+                    "cwd": "${workspaceFolder}/Tools/CodeFormat/VSCode",
                     "shell": { "executable": "cmd.exe", "args": [ "/d", "/c" ] }
                 }
             },

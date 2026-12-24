@@ -1,5 +1,5 @@
 # Tools/CheckIncludeCaps.py
-"""No file of Source/ has more #include lines than Tools/include_caps.toml allows (compile time).
+"""No file of Source/ has more #include lines than Tools/IncludeCaps.toml allows (compile time).
 
 Usage: python -I Tools/CheckIncludeCaps.py [--selftest]
 Counts the #include lines of every .h, .hpp, .cpp and .inl file below Source/ (not ThirdParty). A file over `max_includes` needs
@@ -33,7 +33,7 @@ def problems(counts, limit, allowed):
     for path, count in sorted(counts.items()):
         row = allowed.get(path)
         if row is None and count > limit:
-            found.append(f"{path}: {count} includes, the limit is {limit} (split the file or add a row to Tools/include_caps.toml)")
+            found.append(f"{path}: {count} includes, the limit is {limit} (split the file or add a row to Tools/IncludeCaps.toml)")
         elif row is not None and count > row:
             found.append(f"{path}: {count} includes, its row allows {row}")
         elif row is not None and count <= limit:
@@ -79,7 +79,7 @@ def selftest():
 
 def main(arguments):
     failures = selftest() if "--selftest" in arguments else 0
-    rules = tomllib.loads((ROOT / "Tools" / "include_caps.toml").read_text(encoding="utf-8"))
+    rules = tomllib.loads((ROOT / "Tools" / "IncludeCaps.toml").read_text(encoding="utf-8"))
     counts = tree_counts(ROOT)
     found = problems(counts, rules["max_includes"], rules.get("allowed", {}))
     for message in found:

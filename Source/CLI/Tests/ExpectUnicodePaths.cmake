@@ -1,7 +1,7 @@
 # Source/CLI/Tests/ExpectUnicodePaths.cmake
 # File names outside ASCII: exports the sample material to such a name, imports it again and writes its HLSL. Both files must
 # appear under exactly the names given, so the program read its arguments as the Unicode text they are.
-# USAGE: cmake -DPROGRAM=prismlab_cli -DDIRECTORY=<build folder> -P ExpectUnicodePaths.cmake
+# USAGE: cmake -DPROGRAM=PrismLabCLI -DDIRECTORY=<build folder> -P ExpectUnicodePaths.cmake
 set(materialFile "${DIRECTORY}/cli_é_π_日.mtlx")
 set(shaderFile "${DIRECTORY}/cli_é_π_日.hlsl")
 file(REMOVE "${materialFile}" "${shaderFile}") # files of an older run must not pass

@@ -13,7 +13,7 @@ Run the commands from the repository root; the linked pages have the detail.
    python -I Tools/Toolchains.py list
    ```
 
-Every build goes through a preset of [CMakePresets.json](../CMakePresets.json) into `build/<preset>`.
+Every build goes through a preset of [CMakePresets.json](../CMakePresets.json) into `Build/<PresetFolder>`.
 
 ## Check your change
 
@@ -39,23 +39,23 @@ With `--compilers all` (every preset of `Tools/Toolchains.py` except `zig`, whic
 
 ## Format
 
-The `format` step of `Check.py` runs `clang-format`, then `codeformat`, in check mode.
+The `format` step of `Check.py` runs `clang-format`, then `CodeFormat`, in check mode.
 It fails on a difference; pass `--no-enforce-format` to report differences as warnings.
 
 To check or format single files, use `Tools/Format.py`:
 
 ```powershell
-python -IB Tools/Format.py --file Source/Editor/main.cpp            # format a file in place
+python -IB Tools/Format.py --file Source/Editor/Main.cpp            # format a file in place
 python -IB Tools/Format.py --all --check                            # list the files that need formatting; exit code 1 when there are any
 ```
 
-You can also run `codeformat` yourself.
-`Check.py` builds it with MSVC into `Tools/CodeFormat/Formatter/build/msvc/Release` (without MSVC it builds with GCC into another folder):
+You can also run `CodeFormat` yourself.
+`Check.py` builds it with MSVC into `Tools/CodeFormat/Formatter/Build/MSVC/Release` (without MSVC it builds with GCC into another folder):
 
 ```powershell
-$codeformat = "Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe"
-& $codeformat --check --clang-format Source/Editor/main.cpp   # exit code 1 when the file would change
-& $codeformat -i --clang-format Source/Editor/main.cpp        # format in place
+$CodeFormat = "Tools/CodeFormat/Formatter/Build/MSVC/Release/CodeFormat.exe"
+& $CodeFormat --check --clang-format Source/Editor/Main.cpp   # exit code 1 when the file would change
+& $CodeFormat -i --clang-format Source/Editor/Main.cpp        # format in place
 ```
 
 Format only the files you change.
@@ -73,7 +73,7 @@ Outside the test and benchmark folders, the lint step of `Check.py` rejects:
 - `std::mutex` and the other mutex types:
   give each worker its own data and merge at a join point, or use the job system.
 
-The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/lint_rules.toml](../Tools/lint_rules.toml); the caps may shrink, never grow.
+The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/LintRules.toml](../Tools/LintRules.toml); the caps may shrink, never grow.
 `Tools/CheckLintCaps.py` checks that: a cap higher than at the merge base with `main` fails the lint step.
 `Tools/CheckAllocationBudgets.py` does the same for the counted `operator new` budgets of the allocation tests (`Source/*/Tests/*AllocationTests.cpp`): a budget may shrink, never grow, and is not deleted.
 The per-file rules (containers, function length, nesting, local types, acronyms, regex rules) live in that file and run through [Tools/Lint.py](../Tools/Lint.py); the layer, integration, include-cap and natvis checks have their own files (see [TOOLS.md](TOOLS.md)); run Lint.py with `python -IB Tools/Lint.py` (`--only acronyms`, `--selftest`).

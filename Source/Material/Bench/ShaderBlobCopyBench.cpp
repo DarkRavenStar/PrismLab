@@ -11,7 +11,7 @@
 //   publish by copy     building the shared blob from a copy of the vector, when the compiled bytes must stay in place
 // All numbers are with a warm cache: the source blob was just touched, so large copies are not slowed by memory. A cold copy
 // is slower, so the warm copy numbers understate what sharing saves.
-// USAGE: prismlab_material_blob_copy_bench [--repeat N]     (build Release: cmake --build --preset msvc-release)
+// USAGE: PrismLabMaterialBlobCopyBench [--repeat N]     (build Release: cmake --build --preset msvc-release)
 
 #include <algorithm>
 #include <charconv>
@@ -241,7 +241,7 @@ int main(int argc, char** argv)
 		// an unknown flag, a flag with no value and a value that is not a positive number are all a usage error
 		if (!isValueValid)
 		{
-			std::printf("Usage: prismlab_material_blob_copy_bench [--repeat N]\n");
+			std::printf("Usage: PrismLabMaterialBlobCopyBench [--repeat N]\n");
 
 			return 1;
 		}

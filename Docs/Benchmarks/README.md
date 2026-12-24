@@ -26,9 +26,9 @@ A recording can be compared with a later one only if it states:
 - the warm-up, the repeat count and which statistic each number is (median, best of N, 95th percentile).
 
 No tool writes the whole record.
-`git rev-parse --short HEAD` gives the commit, the CMake configure output the compiler, and `prismlab_render --caps` the backend, the GPU name and the Vulkan version.
-Each benchmark executable prints its sample count and statistic with its numbers (for example "median of 7 samples", "best of 7"), and the stress runs of `prismlab_render` take 3 warm-up frames before the frames they count.
-The CPU model, the GPU driver version (`prismlab_render --caps` does not print it) and the memory of the machine are not printed by any tool of the repository: write them by hand next to the table.
+`git rev-parse --short HEAD` gives the commit, the CMake configure output the compiler, and `PrismLabRender --caps` the backend, the GPU name and the Vulkan version.
+Each benchmark executable prints its sample count and statistic with its numbers (for example "median of 7 samples", "best of 7"), and the stress runs of `PrismLabRender` take 3 warm-up frames before the frames they count.
+The CPU model, the GPU driver version (`PrismLabRender --caps` does not print it) and the memory of the machine are not printed by any tool of the repository: write them by hand next to the table.
 
 ### Changing performance code
 

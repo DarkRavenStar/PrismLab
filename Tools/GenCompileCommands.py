@@ -1,11 +1,11 @@
 # Tools/GenCompileCommands.py
-# Generates compile_commands.json at the repository root without creating a build/ folder inside the repo.
+# Generates compile_commands.json at the repository root without creating a Build/ folder inside the repo.
 # Fetches the submodules when they are missing, then runs CMake configure in an out-of-tree directory (one per checkout
 # path), or copies from an existing build directory via --from-build.
 # Usage:
 #   python -IB Tools/GenCompileCommands.py                  # out-of-tree configure (msvc on Windows, else linux-gcc)
 #   python -IB Tools/GenCompileCommands.py --preset window  # explicit CMake preset
-#   python -IB Tools/GenCompileCommands.py --from-build build/msvc
+#   python -IB Tools/GenCompileCommands.py --from-build Build/MSVC
 #   python -IB Tools/GenCompileCommands.py --selftest
 import sys
 
@@ -100,7 +100,7 @@ def RunSelfTest() -> int:
 
 
 def Main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="Generate compile_commands.json at the repo root without creating a build/ folder.")
+    parser = argparse.ArgumentParser(description="Generate compile_commands.json at the repo root without creating a Build/ folder.")
     parser.add_argument("--preset", default=DefaultPreset(), help="CMake configure preset (default: msvc on Windows, linux-gcc elsewhere)")
     parser.add_argument("--build-dir", default="", help="Out-of-tree CMake configure directory")
     parser.add_argument("--from-build", default="", help="Copy compile_commands.json from an existing build folder")

@@ -10,9 +10,9 @@ Anything not measured has no number.
 
 - A **table** is a set of arrays in which one index, the **row**, names one thing.
   A **struct of arrays** keeps one array per field, so a loop that needs two fields reads only those two arrays.
-- A **handle** is a slot index plus a **generation** counter, so a handle to a freed and reused slot is detected ([Learn/01-dod-tables-and-handles.md](Learn/01-dod-tables-and-handles.md)).
+- A **handle** is a slot index plus a **generation** counter, so a handle to a freed and reused slot is detected ([Learn/01-DODTablesAndHandles.md](Learn/01-DODTablesAndHandles.md)).
 - A **job** is a piece of work that a worker thread runs.
-  `jobs::ParallelFor` splits a range into chunks, shares them between the threads and returns when all are done; with no job system it runs the same chunks in order on the calling thread ([Learn/03-job-system.md](Learn/03-job-system.md)).
+  `jobs::ParallelFor` splits a range into chunks, shares them between the threads and returns when all are done; with no job system it runs the same chunks in order on the calling thread ([Learn/03-JobSystem.md](Learn/03-JobSystem.md)).
 - A **pass** is one step of a frame that draws, computes or copies.
   A **frame graph** is the list of passes of one frame, each declaring what it reads and writes, planned before any GPU command is recorded (stage 5).
 - A **pipeline** is the GPU's compiled shader plus its fixed state.
@@ -55,7 +55,7 @@ flowchart TD
 **In:** a `.gltf` or `.glb` file, or its bytes.
 **Out:** a [`ModelAsset`](../Source/Render/ModelAsset.h#L93) and a [`GLTFReport`](../Source/Render/GLTFImport.h#L57) (one error string, a list of warnings, and the tangent and mesh-optimisation figures).
 **Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L2637) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L2529).
-The longer story of this stage is in [Learn/06-asset-import.md](Learn/06-asset-import.md).
+The longer story of this stage is in [Learn/06-AssetImport.md](Learn/06-AssetImport.md).
 
 The order is the safety order, cheapest check first:
 
@@ -275,7 +275,7 @@ The model viewer culls and sorts a few hundred draws, not millions of rows, so i
 A frame graph is built each frame in three steps: **declare**, **compile**, **execute**.
 Every pass is added with [`AddPass`](../Source/Render/FrameGraph/FrameGraph.h#L591): a setup callback that declares what the pass reads and writes, an optional prepare callback for CPU work, and an execute callback that records GPU commands.
 The declaration order is the timeline.
-[Learn/04-frame-graph-and-backends.md](Learn/04-frame-graph-and-backends.md) explains the idea; here is what the code does.
+[Learn/04-FrameGraphAndBackends.md](Learn/04-FrameGraphAndBackends.md) explains the idea; here is what the code does.
 
 [`CompileFrameGraph`](../Source/Render/FrameGraph/FrameGraph.cpp#L3684) runs these steps in order:
 

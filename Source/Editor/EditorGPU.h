@@ -13,7 +13,7 @@
 // targets straight to ImGui (render::WrapSDLGPUTexture). Any other renderer keeps a device of its own and the readback path.
 //
 // Culling: every render::Renderer the editor makes (the stress picture, the material preview) takes the same path, chosen once
-// at the first of them like prismlab_render's --cull (ConfigureEditorRendererCulling): `auto` probes the device and lets
+// at the first of them like PrismLabRender's --cull (ConfigureEditorRendererCulling): `auto` probes the device and lets
 // render::ChooseCullMode decide (GPU-driven culling from GPU_CULL_MIN_INSTANCES on desktop, at any size on mobile, where the
 // one-instance material preview still keeps AUTO's crossover), `cpu` and `gpu` force one path. A device without indirect draw,
 // or a GPU culler that cannot be created, leaves that renderer on the CPU path (logged once; a later renderer tries again).

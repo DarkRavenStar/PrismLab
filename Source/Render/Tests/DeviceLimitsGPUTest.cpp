@@ -38,7 +38,7 @@
 //   - barrier count: a frame with a readback counts the barriers it recorded in Device::m_BarriersThisFrame, and the next
 //     frame starts the count over (native Vulkan);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
-//   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--frame-slots 1|2]
+//   PrismLabRenderDeviceLimitsGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--frame-slots 1|2]
 //   exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>

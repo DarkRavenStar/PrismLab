@@ -1,5 +1,5 @@
 // Tools/Lint/Src/LintConfig.h
-// Tools/lint_rules.toml as typed tables, checked against the same schema Tools/Lint.py enforces (validate_rules): an unknown
+// Tools/LintRules.toml as typed tables, checked against the same schema Tools/Lint.py enforces (validate_rules): an unknown
 // table or key, a missing required key, a value of the wrong kind, a duplicate or reserved [[regex_rules]] id, or a dirs /
 // scan_dirs folder that does not exist is an error naming every problem, never a silent default.
 
@@ -122,7 +122,7 @@ namespace prismlint
 		AnonymousNamespacesRule m_AnonymousNamespaces;
 		HeaderCommentRule m_HeaderComment;
 		std::vector<RegexRule> m_RegexRules;
-		// FNV-1a of the lint_rules.toml bytes LoadConfig read (0 for a config built from a document): part of the cache identity
+		// FNV-1a of the LintRules.toml bytes LoadConfig read (0 for a config built from a document): part of the cache identity
 		u64 m_SourceHash = 0;
 	};
 
@@ -142,7 +142,7 @@ namespace prismlint
 	// The typed tables of a document that ValidateRules accepted.
 	LintConfig BuildConfig(const TOMLValue& document);
 
-	// Reads, parses and validates a lint_rules.toml (every table required). False with `error` set on any problem.
+	// Reads, parses and validates a LintRules.toml (every table required). False with `error` set on any problem.
 	bool LoadConfig
 	(
 		const std::filesystem::path& file,

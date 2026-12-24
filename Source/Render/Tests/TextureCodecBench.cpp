@@ -3,7 +3,7 @@
 // (peak signal to noise against the source after decoding with the library's own decoder) and the mip residency of a
 // 1920 x 1080 screen.
 //
-//   prismlab_texture_codec_bench <model.glb> [--quality fast|balanced|high] [--repeats N]
+//   PrismLabTextureCodecBench <model.glb> [--quality fast|balanced|high] [--repeats N]
 //
 // Every image is compressed, with its full mip chain, once for each distinct format the format choice (ChooseTextureFormat
 // in TextureCompression.h) gives under four device descriptions: a desktop with BC7, BC5 and BC4 (the choice in use), a
@@ -230,7 +230,7 @@ namespace
 		std::fprintf
 		(
 			stderr,
-			"usage: prismlab_texture_codec_bench <model.glb> [--quality fast|balanced|high] [--repeats N]\n"
+			"usage: PrismLabTextureCodecBench <model.glb> [--quality fast|balanced|high] [--repeats N]\n"
 			"  N is a whole number from %u to %u\n",
 			MINIMUM_REPEAT_COUNT,
 			MAXIMUM_REPEAT_COUNT
@@ -828,7 +828,7 @@ int main(int argumentCount, char** arguments)
 
 	if (!render::ImportGLTFFile(options.m_ModelPath, model, report, importOptions))
 	{
-		std::fprintf(stderr, "prismlab_texture_codec_bench: %s\n", report.m_Error.c_str());
+		std::fprintf(stderr, "PrismLabTextureCodecBench: %s\n", report.m_Error.c_str());
 
 		return 1;
 	}
@@ -836,7 +836,7 @@ int main(int argumentCount, char** arguments)
 	const std::vector<render::TextureRole> roles = render::ClassifyModelImages(model);
 	std::printf
 	(
-		"prismlab_texture_codec_bench: %s, %zu image(s), quality %s, %u run(s) per format, one thread\n",
+		"PrismLabTextureCodecBench: %s, %zu image(s), quality %s, %u run(s) per format, one thread\n",
 		options.m_ModelPath,
 		model.m_Images.size(),
 		GetQualityName(options.m_Quality),

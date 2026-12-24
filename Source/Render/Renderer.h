@@ -49,7 +49,7 @@ namespace render
 	// shader cannot be read.
 	bool LoadShaderBlobs(const char* directory, bool usesSpirv, ShaderBlobs& blobs);
 
-	// <folder of the executable>/shaders
+	// <folder of the executable>/Shaders
 	void DefaultShaderDirectory(char* out, u32 size);
 
 	// a renderer that has uploaded no mesh geometry yet

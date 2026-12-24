@@ -1,0 +1,12 @@
+diff --git a/ThirdParty/libktx/lib/miniz_wrapper.cpp b/ThirdParty/libktx/lib/miniz_wrapper.cpp
+--- a/ThirdParty/libktx/lib/miniz_wrapper.cpp
++++ b/ThirdParty/libktx/lib/miniz_wrapper.cpp
+@@ -30,7 +30,7 @@
+ #pragma GCC diagnostic ignored "-Wextra"
+ #pragma GCC diagnostic ignored "-Wmisleading-indentation"
+ #endif
+-#include "encoder/basisu_miniz.h"
++#include "Encoder/basisu_miniz.h"
+ #ifdef __GNUC__
+ #pragma GCC diagnostic pop
+ #endif

@@ -1,0 +1,6 @@
+node_modules/
+Out/
+Dist/
+*.vsix
+.vscode-test/
+.scratch/

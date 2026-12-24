@@ -1,0 +1,458 @@
+# Tools/LintRules.toml
+# Every lint policy of the repository, read by PrismLabLint (Tools/Lint; launched by Tools/Lint.py and the lint step of Tools/Check.py).
+# Add, edit or turn off a rule here; no code changes needed. Paths are repository-relative with forward slashes.
+# Run:  python -IB Tools/Lint.py                    # every rule
+#       python -IB Tools/Lint.py --only acronyms    # some rules (names below in [brackets], regex rules by id)
+#       python -IB Tools/Lint.py --update-baseline  # rewrite the baseline files from today's tree (to shrink them, never to grow)
+#       python -IB Tools/Lint.py --init-baseline    # the same, and create a missing baseline file (--update-baseline refuses to)
+#       python -IB Tools/Lint.py --selftest         # check the engine starts and speaks the launcher's protocol
+# A rule table may set `enabled = false` to turn the rule off (--only never runs a disabled rule).
+# Keys are checked against a schema: an unknown or misspelt key, a wrong type, or a dirs / scan_dirs folder that does not exist
+# is an error, never a silent default.
+# Baselines only shrink: a violation they do not list fails; a row that is fixed is a note asking to drop it.
+
+# Acronyms keep their capitals in PascalCase names: UIPanel, not UiPanel; GPUBuffer, not GpuBuffer.
+# Checked: PascalCase file names and folder names, and PascalCase type / namespace / alias / function declarations. Not checked:
+# camelCase locals and members (uiScale), ALL_CAPS macros, text in comments and strings.
+# A folder name is checked like a file name (Source/CLI, not Source/CLI) and reported once, with the first file below it;
+# check_filenames = false turns off both. The folders and files of scan_dirs are read whatever their suffix.
+[acronyms]
+# SPIRV to LLDB: the acronyms added for the file, folder and name check (DXC, GDB, KTX, LLDB, TOML, ...)
+preferred = ["UI", "IBL", "IR", "ID", "IO", "GPU", "CPU", "PBR", "HLSL", "MSDF", "SDL", "LOD", "SRGB", "HDR", "RGB", "RGBA", "BRDF", "SIMD",
+             "API", "DPI", "UTF", "EXR", "PNG", "JSON", "XML", "CLI", "SPIRV", "KTX", "ASTC", "SSE", "NEON", "DOD", "VK", "OHOS",
+             "MSAA", "UV", "OS", "URL", "CI", "TSV", "TOML", "CSV", "DXC", "GDB", "LLDB",
+             "GLTF", "URI", "WSL"]  # GLTFImport, ContentURI, WSLCrashDumps
+check_filenames = true
+check_declarations = true
+# Docs and Cmake are scanned too
+scan_dirs = ["Source", "Tests", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Metagen/Src", "Tools/Lint/Src", "Docs", "Cmake"]
+exempt_parts = ["ThirdParty", "Golden", "Malformed"]
+baseline = "Tools/AcronymBaseline.tsv"
+
+# Power of Ten rule 4 / TigerStyle: a function fits on one screen. A body over max_lines physical lines (opening brace line to
+# closing brace line) fails unless the baseline lists it, and a listed one may not grow past its row. Production code only.
+[function_length]
+max_lines = 100
+scan_dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+baseline = "Tools/FunctionLengthBaseline.tsv"
+
+# Linux kernel style: braces opened by if / else / for / while / do / switch nest at most max_depth deep inside a function
+# (same files as [function_length]). Flatten with early return / continue or a helper. Documented exceptions only:
+# allowed = { "Source/A.cpp:Type::Function" = { max = 4, reason = "why" } }; the depths may shrink, never grow.
+[control_nesting]
+# The limit is 2. The functions that are 3 deep are listed below, so
+# new and rewritten functions keep to 2; a listed one may not get deeper, and its row goes when it is flattened.
+max_depth = 2
+
+allowed = { "Source/Reflect/JSON.cpp:ReadJSONString" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Render/Vulkan/VulkanDevice.cpp:ChooseQueues" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Scene/ModelScene.cpp:FillSceneFromModel" = { max = 3, reason = "depth 3: flatten it when the function is next edited" } }
+
+# No struct / class / union defined inside a function body (same files as [function_length]): move it to the file's
+# anonymous namespace. Documented exceptions only: allowed = { "Source/A.cpp:Function" = { max = 1, reason = "why" } }.
+[local_types]
+allowed = {}
+
+# Hot modules stay data-oriented and lock-free (Docs/CONTRIBUTING.md, "Hot modules"): no node-based or type-erased std containers,
+# no mutex. Test and benchmark folders are exempt (a benchmark compares against the std containers on purpose).
+# max_uses caps the cold sites that still use one (per file and name); caps never grow.
+# The rule covers all of Source/; the sites in Jobs, Editor and Material
+# are the caps below and only go down.
+[hot_containers]
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+banned = ["map", "multimap", "unordered_map", "set", "multiset", "unordered_set", "function", "shared_ptr", "mutex",
+          "recursive_mutex", "shared_mutex", "shared_timed_mutex", "timed_mutex", "recursive_timed_mutex"]
+max_uses = [
+    { path = "Source/Core/ThreadSafety.h", name = "mutex", count = 3, reason = "the one place std::mutex is wrapped as an annotated capability (core::Mutex and its scoped lock); every other lock takes core::Mutex" },
+    { path = "Source/Jobs/JobSystemTypes.h", name = "mutex", count = 1, reason = "the queue lock of the JOBS_MUTEX_QUEUES measuring build" },
+    { path = "Source/Editor/EditorHost.cpp", name = "mutex", count = 5, reason = "the file dialog and background-result hand-off from SDL callback threads, once per user action" },
+    { path = "Source/Material/DXCInProcess.cpp", name = "mutex", count = 3, reason = "one lock around the loaded DXC library, taken per shader compile" },
+    { path = "Source/Material/ShaderService.cpp", name = "mutex", count = 11, reason = "the shader service queue and cache lock, taken per shader request, not per frame" },
+    { path = "Source/Material/ShaderService.cpp", name = "shared_ptr", count = 3, reason = "shared cancel flag and shared blob between the caller and the compile job" },
+]
+
+# [namespace.anonymous] in Docs/Style: a .cpp keeps its anonymous namespace outside the named one. Counted by the codeformat
+# pass pass_name in check mode; max_allowed only goes down (lower it as files are fixed).
+[nested_anonymous_namespaces]
+dirs = ["Source", "Tests"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pass_name = "move-anonymous-namespace"
+max_allowed = 0
+
+# Files of the format step of Tools/Check.py and of Tools/Format.py (clang-format, then codeformat).
+[format]
+dirs = ["Source", "Tests", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src",
+        "Tools/CodeFormat/Formatter/Tests", "Tools/CodeFormat/Formatter/Bench", "Tools/Lint/Src", "Tools/Lint/Tests", "Docs/Style"]
+suffixes = [".h", ".cpp", ".inl", ".hlsl", ".hlsli"]
+skip_folders = ["ThirdParty", "thirdparty", "build", "Build", "node_modules", "Golden", "Malformed"]  # vendored code, build output, test data
+
+# Custom regex rules: add a [[regex_rules]] table per rule. Fields:
+#   id           short name, used by --only and in the report; unique, and not the name of a built-in rule or alias
+#   enabled      optional: false turns the rule off
+#   description  what the rule protects
+#   dirs         folders to scan;  suffixes: file suffixes to scan
+#   pattern      ECMAScript (std::regex) regular expression, searched in the code with comments and string/char literals blanked
+#   scanner      exact C++ scanner, instead of pattern: compound_condition or compound_return (directives also blanked)
+#   message      printed after "path:line:" for each match
+#   max_uses     optional: matches allowed in total (a shrinking cap for existing debt); default 0
+#   exempt_parts optional: path segments to skip (for example "Tests")
+#   code_only    optional: false also matches inside comments and literals (default true)
+# Example (uncomment to forbid printf-family output in the renderer):
+# [[regex_rules]]
+# id = "no-printf-in-render"
+# description = "the renderer logs through the profile/log layer, not stdout"
+# dirs = ["Source/Render"]
+# suffixes = [".h", ".cpp"]
+# exempt_parts = ["Tests"]
+# pattern = '\b(?:std::)?printf\s*\('
+# message = "printf in the renderer: use the log layer"
+# max_uses = 0
+
+[[regex_rules]]
+id = "no_std_node_containers"
+description = "production code uses contiguous containers (core::FlatMap, core::Array, std::vector) instead of node-based std containers"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+pattern = '\b(?:std::(?:unordered_map|unordered_multimap|unordered_set|unordered_multiset|map|multimap|set|multiset|list|forward_list)|(?:core::)?StdUnorderedMap)\s*<'
+message = "node-based std container in production Source/: use core::FlatMap, core::Array, or std::vector"
+max_uses = 0
+
+[[regex_rules]]
+id = "no_using_declarations"
+description = "Source code qualifies symbols explicitly instead of using-declarations and using-directives"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+# A using-directive, or a using-declaration of a qualified name; type aliases 'using X = Y;' and the ADL idiom 'using std::swap;' stay.
+pattern = '(?:^|\n)[ \t]*using\s+(?:namespace\s+[\w:]+|(?!std::swap\b)[A-Za-z_]\w*(?:::\w+)+)\s*;'
+message = "using-declaration or using-directive in Source/: qualify the symbol (editor::, render::, ui::, ...)"
+max_uses = 0
+
+[header_comment_spacing]
+# A leading line-comment block must be followed by a blank line (or end of file).
+dirs = ["Source"]
+suffixes = [".h", ".cpp", ".hlsl", ".hlsli"]
+exempt_parts = ["ThirdParty", "thirdparty", "build", "Build", "Golden", "Malformed"]
+max_uses = 0
+
+# Rules every new line must meet; existing debt is a shrinking cap in max_uses.
+# Scanner-backed tables share the regex rules' selection, exemptions, report and shrinking max_uses caps.
+
+[[regex_rules]]
+id = "compound_condition"
+description = "an if or while condition that joins operands with && or || and contains a function call: the call results are named locals first, so a debugger shows each one"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
+# Plain operands (variables, members, comparisons, !x) may be joined freely. A call (IsReady(x), list.size() > 0) or a transformation inside a joined condition is the case.
+# The condition may span lines; sizeof, alignof, decltype, casts and CORE_/MARK_ macros are not calls here.
+scanner = "compound_condition"
+message = "joined condition (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
+max_uses = 0
+
+[[regex_rules]]
+id = "compound_return"
+description = "a return that joins operands with && or || and contains a function call: the call results are named locals first, as for an if condition"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
+# The same call test as compound_condition, for `return a() && b;`. A return of plain operands
+# is not flagged. Any call in the returned expression counts when the expression holds && or || anywhere, also when the operator
+# sits inside the call's arguments (`return Foo(a && b);`) or in a conditional (`return a && b ? Foo() : x;`). The expression may span lines.
+scanner = "compound_return"
+message = "return that joins operands (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
+max_uses = 0
+
+[[regex_rules]]
+id = "line_width"
+description = "no line longer than the 128-column limit of .codeformat (ColumnLimit)"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "build", "Build"] # a tool built in its own folder leaves sources of CMake there
+pattern = '(?:^|\n)[^\r\n]{129,}'
+message = "line over 128 columns: wrap it"
+code_only = false
+max_uses = 483
+
+[[regex_rules]]
+id = "no_title_case_sdl_msdf"
+description = "SDL and MSDF keep their capitals in every identifier, file name, test name and comment (SDLTextureUpload, not SdlTextureUpload; MSDFText, not MsdfText)"
+dirs = ["Source", "Tests", "Docs", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl", ".hlsl", ".hlsli", ".md", ".txt"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:Sdl|Msdf)'
+message = "write SDL / MSDF in capitals, not Sdl / Msdf (acronym rule)"
+code_only = false
+max_uses = 0
+
+[[regex_rules]]
+id = "no_leading_spaces"
+description = "code is indented with tabs (TabWidth 4 in .codeformat), never with a run of leading spaces"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "build", "Build"]
+# Matched in the raw text: with comments and literals blanked, a line that starts with a string or char literal (one argument
+# per line) looks like a run of leading spaces.
+pattern = '(?:^|\n)\t* {2,}\S'
+message = "leading spaces: indent with tabs"
+code_only = false
+max_uses = 1105
+
+[[regex_rules]]
+id = "no_void_cast_unused"
+description = "an unused parameter is marked MARK_UNUSED(x), not (void)x"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "build", "Build"]
+pattern = '(?:\(void\)\s*\(?\s*|static_cast<void>\s*\(\s*)[A-Za-z_]\w*\s*\)?\s*;|(?:^|\n)\s*\(void\)'
+message = "(void)x: use MARK_UNUSED(x)"
+max_uses = 0
+
+# The project aliases u8 u16 u32 u64 i32 i64 (Core/BasicTypes.h, and
+# Tools/Lint/Src/ToolTypes.h for PrismLabLint), never the std:: names or unsigned int / unsigned char. `unsigned long long`
+# stays where a printf %llu needs it. Tools/CodeFormat, Tools/Metagen and Tools/Common are standalone tools and are
+# not scanned by this rule.
+[[regex_rules]]
+id = "no_raw_integer_types"
+description = "integers are u8 u16 u32 u64 i32 i64, not std::uint32_t, unsigned int, unsigned char or a bare unsigned"
+dirs = ["Source", "Tests", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "BasicTypes.h", "ToolTypes.h"]
+pattern = '\b(?:std::)?u?int(?:8|16|32|64)_t\b|\bunsigned\s+(?:int|char)\b|\bunsigned\b(?!\s+(?:long|short|int|char))'
+message = "use the u8 u16 u32 u64 i32 i64 aliases, not std::uintN_t / unsigned int / unsigned char"
+code_only = true
+max_uses = 0
+
+# A braced list passed as a call argument is named first, or laid out multi-line with { and } on lines of
+# their own. One line `F(x, { a, b })` hides the fields from the debugger and from a reader; a named local shows each one.
+[[regex_rules]]
+id = "braced_list_argument"
+description = "a braced list passed as a call argument on one line: name it first, or lay it out multi-line with { and } on their own lines"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
+# A call whose argument list holds, on one line, a `{` that starts an argument (after the opening parenthesis or a comma) with content up to its `}`.
+# Empty braces `{}` and typed temporaries `Vec3{ ... }` are not matched; the list is closed on the same line, so a multi-line list passes.
+pattern = '\b[A-Za-z_]\w*\s*\((?:[^;{}\n]*,)?\s*\{[^{}\n]*[^{}\s][^{}\n]*\}'
+message = "braced list as a call argument on one line: assign it to a named local first, or put { and } on their own lines"
+max_uses = 174
+
+# Every file in Source, Tests and Tools starts with its own path from the repository root, as `// <path>`
+# (`# <path>` in Python, TOML, CMake and CMakeLists.txt; after a `#!` line when there is one). A reader of a diff, a log or a pasted snippet
+# always knows which file it is. Not checked: vendored code, test data (Golden, Malformed, Expected, Examples, Data, fixtures), and the
+# standalone tools (Tools/CodeFormat, Tools/Metagen, Tools/Common).
+[[regex_rules]]
+id = "path_header_slashes"
+description = "a C++, shader or script source file starts with `// <its path from the repository root>`"
+dirs = ["Source", "Tests", "Tools"]
+suffixes = [".h", ".hpp", ".cpp", ".inl", ".hlsl", ".hlsli", ".ts", ".js"]
+exempt_parts = ["ThirdParty", "thirdparty", "Golden", "Malformed", "Expected", "Examples", "Data", "fixtures", "Fixtures", "node_modules", "build", "Build", "bin", "Bin",
+                "CodeFormat", "Metagen", "Common"]
+first_line = "// {path}"
+message = "the first line is not `// <path of this file from the repository root>`"
+max_uses = 0
+
+[[regex_rules]]
+id = "path_header_hash"
+description = "a Python, TOML or CMake file starts with `# <its path from the repository root>` (after a #! line when there is one)"
+dirs = ["Source", "Tests", "Tools"]
+suffixes = [".py", ".toml", ".cmake", ".txt"]
+exempt_parts = ["ThirdParty", "thirdparty", "Golden", "Malformed", "Expected", "Examples", "Data", "fixtures", "Fixtures", "node_modules", "build", "Build", "bin", "Bin",
+                "CodeFormat", "Metagen", "Common"]
+first_line = "# {path}"
+message = "the first line is not `# <path of this file from the repository root>`"
+max_uses = 0
+
+[[regex_rules]]
+id = "else_after_exit"
+description = "an if block that ends in return, continue, break or throw is not followed by else: exit early and keep the main path unnested ([flow.early])"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '\b(?:return|continue|break|throw)\b[^;{}]*;\s*\}\s*else\b'
+message = "else after return/continue/break/throw: drop the else and let the main path continue unnested ([flow.early])"
+max_uses = 8
+
+[[regex_rules]]
+id = "call_before_null_check"
+description = "a call through a pointer is made before the same pointer is compared with nullptr a few lines later: the check comes first, the call inside it"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '\b([A-Za-z_]\w*)->\w+\([^;{}]*\);(?:[^\n]*\n){1,4}[^\n]*\b\1\s*(?:!=|==)\s*nullptr'
+message = "call through a pointer before its nullptr check: test the pointer first and make the call inside the check"
+max_uses = 1  # one known false positive: Source/Editor/Tests/PanelCoverageTests.cpp, the pointer is assigned again before its check
+
+# Naming by contract: Get cannot fail, Find may fail, Initialize (never Init), [[nodiscard]] on every
+# function that returns a status or a handle.
+[[regex_rules]]
+id = "no_init_names"
+description = "a function that sets something up is called Initialize..., never Init... (the C API of a vendored library keeps its own name)"
+dirs = ["Source", "Tests", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "ImageDecodeEXR.cpp"]
+pattern = '\bInit(?:[A-Z]\w*)?\s*\('
+message = "Init...: write Initialize... (naming by contract)"
+code_only = true
+max_uses = 0
+
+[[regex_rules]]
+id = "get_that_can_fail"
+description = "Get... cannot fail: a declaration named Get... that returns a status, an error, a bool or a handle is called Find... (it may fail), or returns the value itself"
+dirs = ["Source"]
+suffixes = [".h"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[ \t]*(?:\[\[nodiscard\]\]\s*)?(?:static\s+|inline\s+|constexpr\s+)*(?:[A-Za-z_:]*Status|Error|bool|[A-Za-z_:]*Handle)\s+Get[A-Z]\w*\s*\('
+message = "Get... that can fail: rename it Find... (Get cannot fail, Find may fail)"
+code_only = true
+max_uses = 0
+
+[[regex_rules]]
+id = "status_needs_nodiscard"
+description = "a function that returns a status, an error or a handle is [[nodiscard]]: dropping the result drops the failure"
+dirs = ["Source"]
+suffixes = [".h"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[ \t]*(?:static\s+|inline\s+)*(?:[A-Za-z_:]*Status|Error|[A-Za-z_:]*Handle)\s+[A-Z]\w*\s*\('
+message = "returns a status or handle without [[nodiscard]]"
+code_only = true
+max_uses = 19
+
+[[regex_rules]]
+id = "no_logic_in_macros"
+description = "a macro body has no control flow: macros are for checks, empty tags and logging, never for logic"
+dirs = ["Source", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[ \t]*#[ \t]*define[^\n]*(?:\\\n[^\n]*)*?(?:\b(?:for|switch)\s*\(|\bwhile\s*\((?!\s*(?:false|0)\s*\)))'
+message = "control flow in a macro body: write a function instead (macros never run logic)"
+code_only = false
+max_uses = 0
+
+# Two ratchets. Each cap only falls.
+# Explicit lifetimes: no raw heap call outside the allocator layer.
+[[regex_rules]]
+id = "no_raw_heap_calls"
+description = "malloc, calloc, realloc, free, operator new and delete live in the allocator layer only; everything else takes memory from an allocator or a scratch arena"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench", "Allocator", "MemoryContext", "BinnedHeap", "Arena", "StdAllocator", "ImageDecodeEXR.cpp"]
+pattern = '(?:^|[^\w:.>])(?:malloc|calloc|realloc|free)\s*\(|(?:^|[^\w])new\s+[A-Za-z_:]|(?:^|[^\w])delete\s*(?:\[\]\s*)?[A-Za-z_(]'
+message = "raw heap call: take the memory from an allocator or a scratch arena (named lifetime)"
+code_only = true
+max_uses = 7
+
+# No hidden global state: a mutable namespace-scope or static variable.
+[[regex_rules]]
+id = "no_mutable_globals"
+description = "a variable at namespace scope that is not const or constexpr is hidden global state; hold it in the application or device registry"
+dirs = ["Source"]
+suffixes = [".cpp", ".h"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests"]
+pattern = '(?:^|\n)[ ]{0,4}(?:static\s+|inline\s+|thread_local\s+)+(?!constexpr\b|const\b|inline\s+constexpr|static\s+constexpr|static\s+const)[A-Za-z_][\w:<>,\*& ]*?[ \*&]\w+(?:\[[^\]]*\])*\s*(?:=[^;(]*|\{[^;(]*\})?;'
+message = "mutable global variable: hold the state in a registry created at start-up"
+code_only = true
+max_uses = 0
+
+# A loop inside a loop over the same count or the same range is O(n^2).
+# A hit is a prompt to write the defence next to the code (why not O(n), memory and cache cost) or to restructure; the count only falls.
+[[regex_rules]]
+id = "nested_loop_same_bound"
+description = "two nested loops run to the same bound or over the same range: O(n^2) must defend itself in a comment or be restructured"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
+pattern = 'for\s*\([^;{}]*;\s*\w+\s*<\s*([\w.]+(?:\(\))?)\s*;[^{};]*\)\s*\{\s*\n(?:[^\n{};]*;[ \t]*\n){0,3}[ \t]*for\s*\([^;{}]*;\s*\w+\s*<\s*\1\s*;|for\s*\([^;{}:]*:\s*([\w.]+)\s*\)\s*\{\s*\n(?:[^\n{};]*;[ \t]*\n){0,3}[ \t]*for\s*\([^;{}:]*:\s*\2\s*\)'
+message = "nested loops over the same bound: O(n^2) needs a written defence"
+code_only = true
+max_uses = 16
+
+# Lint rules over all of
+# Source/, each with a cap that only goes down. The lock rule is [hot_containers] above.
+# Every rule has a bad sample and a good sample in Tools/Lint/Tests/CLITests.py, so a rule that stops matching fails a test.
+
+[[regex_rules]]
+id = "no_virtual"
+description = "design around data: no virtual functions in Source/; the 45 left are the editor's document classes (IDocument and one GraphDocument hook)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+pattern = '\bvirtual\b'
+message = "virtual in Source/: use a table of data and free functions"
+max_uses = 45
+
+[[regex_rules]]
+id = "no_inheritance"
+description = "no class or struct derives from a base in Source/; the 3 left implement IDocument"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+# A class or struct head at the start of a line with a base list: `struct A : B`, `class A final : public B`. enum class X : u8 starts with enum, so it is not matched.
+pattern = '(?:^|\n)[ \t]*(?:template\s*<[^>\n]*>\s*)?(?:class|struct)\s+(?:alignas\s*\([^)]*\)\s+|\[\[[^\]]*\]\]\s+)*\w+(?:\s+final)?\s*:\s*(?:public|private|protected|virtual|:{0,2}[A-Za-z_][\w:]*(?:<[^{};]*>)?\s*(?:,|\{|\n))'
+message = "base class in Source/: compose data instead of deriving"
+max_uses = 3
+
+[[regex_rules]]
+id = "no_shared_ownership"
+description = "no shared ownership in Source/ (ownership is a handle or an arena); 7 left in ShaderService.cpp"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+pattern = '\bstd::(?:shared_ptr|make_shared|weak_ptr|enable_shared_from_this)\b'
+message = "shared ownership in Source/: use a handle, an arena or one owner"
+max_uses = 7
+
+[[regex_rules]]
+id = "no_raw_threads"
+description = "threads are made by Source/Jobs and Source/Platform only (std::thread::hardware_concurrency is a query, not a thread)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty", "Jobs", "Platform"]
+pattern = '\bstd::(?:thread|jthread)\b(?!\s*::\s*(?:id|hardware_concurrency)\b)|\bstd::async\b|\b(?:CreateThread|_beginthreadex|pthread_create|SDL_CreateThread(?:WithProperties)?)\s*\('
+message = "thread made outside Source/Jobs and Source/Platform: submit a job"
+max_uses = 0
+
+[[regex_rules]]
+id = "no_sfinae"
+description = "no SFINAE helpers in Source/ (a concept, an overload or a plain function does it)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+pattern = '\b(?:std::)?(?:enable_if(?:_t)?|void_t|declval|is_detected|conjunction(?:_v)?|disjunction(?:_v)?|negation(?:_v)?)\b'
+message = "SFINAE helper in Source/: use a concept or an overload"
+max_uses = 0
+
+[[regex_rules]]
+id = "todo_needs_task_id"
+description = "TODO, HACK, FIXME, XXX and 'workaround' name a task id (for example ABC-12) on the same line"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl", ".hlsl", ".hlsli"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '\b(?:TODO|HACK|FIXME|XXX|todo|fixme)\b(?![^\n]*\b[A-Z]{2,}[A-Z0-9]*-\d+)|\b[Ww]orkaround\b(?![^\n]*\b[A-Z]{2,}[A-Z0-9]*-\d+)'
+message = "TODO, HACK, FIXME or workaround without a task id (for example ABC-12): name the task"
+code_only = false
+max_uses = 0
+
+[[regex_rules]]
+id = "no_disabled_code"
+description = "no #if 0 blocks of dead code in Source/ (git keeps history)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[ \t]*#[ \t]*if[ \t]+(?:0\b|\(0\)|false\b)'
+message = "#if 0 in Source/: delete the dead code"
+code_only = false
+max_uses = 0
+
+[[regex_rules]]
+id = "no_sleep"
+description = "no sleeping to wait for something in Source/ outside tests and Source/Platform (frame limiter); two left (EditorHost.cpp background loop, ShaderService.cpp)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty", "Platform"]
+pattern = '\b(?:sleep_for|sleep_until|usleep|nanosleep|SDL_Delay|SDL_DelayNS|SDL_DelayPrecise)\b|\bSleep\s*\('
+message = "sleep outside tests and Source/Platform: wait on an event or a counter"
+max_uses = 2

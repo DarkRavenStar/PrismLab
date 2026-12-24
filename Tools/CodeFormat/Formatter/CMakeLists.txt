@@ -33,7 +33,7 @@ target_link_libraries(codeformat_core PUBLIC tools_common)
 
 # doctest for the tests: the host repository's ThirdParty/doctest (PrismLab), else TOOLS_DOCTEST_DIR.
 # A build without doctest fails at configure time instead of silently skipping the tests; CODEFORMAT_BUILD_TESTS=OFF opts out.
-option(CODEFORMAT_BUILD_TESTS "Build codeformat_tests (needs doctest)" ON)
+option(CODEFORMAT_BUILD_TESTS "Build CodeFormatTests (needs doctest)" ON)
 set(codeformat_default_doctest "")
 foreach(root IN LISTS CODEFORMAT_HOST_ROOTS)
     if(codeformat_default_doctest STREQUAL "" AND EXISTS "${root}/ThirdParty/doctest/doctest/doctest.h")
@@ -48,40 +48,40 @@ if(NOT EXISTS "${TOOLS_DOCTEST_DIR}/doctest/doctest.h" AND NOT codeformat_defaul
 endif()
 
 add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
-add_executable(codeformat Src/Main.cpp)
-target_link_libraries(codeformat PRIVATE codeformat_core)
+add_executable(CodeFormat Src/Main.cpp)
+target_link_libraries(CodeFormat PRIVATE codeformat_core)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../Common/SourceHash.cmake")
-tool_embed_source_hash(codeformat codeformat codeformat_core)
+tool_embed_source_hash(CodeFormat CodeFormat codeformat_core)
 
-add_executable(codeformat_bench Bench/Bench.cpp)
-target_link_libraries(codeformat_bench PRIVATE codeformat_core)
+add_executable(CodeFormatBench Bench/Bench.cpp)
+target_link_libraries(CodeFormatBench PRIVATE codeformat_core)
 
 if(COMMAND engine_embed_manifest)
-    engine_embed_manifest(codeformat)
-    engine_embed_manifest(codeformat_bench)
+    engine_embed_manifest(CodeFormat)
+    engine_embed_manifest(CodeFormatBench)
 endif()
 
-# Inside a host repository (<repo>/Tools/CodeFormat/Formatter) a Release build copies codeformat into <repo>/Tools/bin
-# (git-ignored, outside every build folder): deleting build/ keeps the tool. An empty CODEFORMAT_TOOLS_BIN_DIR turns it off.
+# Inside a host repository (<repo>/Tools/CodeFormat/Formatter) a Release build copies codeformat into <repo>/Tools/Bin
+# (git-ignored, outside every build folder): deleting Build/ keeps the tool. An empty CODEFORMAT_TOOLS_BIN_DIR turns it off.
 set(codeformat_default_tools_bin "")
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../lint_rules.toml")
-    get_filename_component(codeformat_default_tools_bin "${CMAKE_CURRENT_SOURCE_DIR}/../../bin" ABSOLUTE)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../LintRules.toml")
+    get_filename_component(codeformat_default_tools_bin "${CMAKE_CURRENT_SOURCE_DIR}/../../Bin" ABSOLUTE)
 endif()
 set(CODEFORMAT_TOOLS_BIN_DIR "${codeformat_default_tools_bin}" CACHE PATH "Folder a Release build copies codeformat to")
 if(CODEFORMAT_TOOLS_BIN_DIR)
-    add_custom_command(TARGET codeformat POST_BUILD
-        COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:codeformat>" "-DFOLDER=${CODEFORMAT_TOOLS_BIN_DIR}" "-DCONFIG=$<CONFIG>"
+    add_custom_command(TARGET CodeFormat POST_BUILD
+        COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:CodeFormat>" "-DFOLDER=${CODEFORMAT_TOOLS_BIN_DIR}" "-DCONFIG=$<CONFIG>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/../../Common/PublishTool.cmake"
         VERBATIM)
 endif()
 
 if(MSVC)
     # clang-cl accepts these too; /utf-8 keeps source and literals UTF-8.
-    foreach(target codeformat_core codeformat codeformat_bench)
+    foreach(target codeformat_core CodeFormat CodeFormatBench)
         target_compile_options(${target} PRIVATE /W4 /utf-8)
     endforeach()
 else()
-    foreach(target codeformat_core codeformat codeformat_bench)
+    foreach(target codeformat_core CodeFormat CodeFormatBench)
         target_compile_options(${target} PRIVATE -Wall -Wextra)
     endforeach()
 endif()
@@ -89,27 +89,27 @@ endif()
 enable_testing()
 # The golden tests (doctest; the folder is compiled in, CODEFORMAT_CORPUS in the environment adds files for the incremental-lex check).
 if(CODEFORMAT_BUILD_TESTS AND NOT EXISTS "${TOOLS_DOCTEST_DIR}/doctest/doctest.h")
-    message(FATAL_ERROR "codeformat_tests: doctest not found (TOOLS_DOCTEST_DIR='${TOOLS_DOCTEST_DIR}', searched ThirdParty/doctest two and three "
+    message(FATAL_ERROR "CodeFormatTests: doctest not found (TOOLS_DOCTEST_DIR='${TOOLS_DOCTEST_DIR}', searched ThirdParty/doctest two and three "
         "levels above ${CMAKE_CURRENT_SOURCE_DIR}). Pass -DTOOLS_DOCTEST_DIR=<folder holding doctest/doctest.h>, or -DCODEFORMAT_BUILD_TESTS=OFF.")
 endif()
 if(CODEFORMAT_BUILD_TESTS)
-    add_executable(codeformat_tests Tests/TestMain.cpp)
-    target_link_libraries(codeformat_tests PRIVATE codeformat_core)
-    target_include_directories(codeformat_tests SYSTEM PRIVATE "${TOOLS_DOCTEST_DIR}")
-    target_compile_definitions(codeformat_tests PRIVATE CODEFORMAT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Golden")
+    add_executable(CodeFormatTests Tests/TestMain.cpp)
+    target_link_libraries(CodeFormatTests PRIVATE codeformat_core)
+    target_include_directories(CodeFormatTests SYSTEM PRIVATE "${TOOLS_DOCTEST_DIR}")
+    target_compile_definitions(CodeFormatTests PRIVATE CODEFORMAT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Golden")
     if(MSVC)
-        target_compile_options(codeformat_tests PRIVATE /W4 /utf-8)
+        target_compile_options(CodeFormatTests PRIVATE /W4 /utf-8)
     else()
-        target_compile_options(codeformat_tests PRIVATE -Wall -Wextra)
+        target_compile_options(CodeFormatTests PRIVATE -Wall -Wextra)
     endif()
     if(COMMAND engine_embed_manifest)
-        engine_embed_manifest(codeformat_tests)
+        engine_embed_manifest(CodeFormatTests)
     endif()
-    add_test(NAME golden COMMAND codeformat_tests)
+    add_test(NAME golden COMMAND CodeFormatTests)
     # A corpus of empty files must end: the timeout is the failure.
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/empty_corpus.cpp" "")
-    add_test(NAME bench_empty_corpus COMMAND codeformat_bench "${CMAKE_CURRENT_BINARY_DIR}/empty_corpus.cpp" --reps=1)
+    add_test(NAME bench_empty_corpus COMMAND CodeFormatBench "${CMAKE_CURRENT_BINARY_DIR}/empty_corpus.cpp" --reps=1)
     set_tests_properties(bench_empty_corpus PROPERTIES TIMEOUT 60)
 else()
-    message(STATUS "codeformat_tests: off (CODEFORMAT_BUILD_TESTS=OFF)")
+    message(STATUS "CodeFormatTests: off (CODEFORMAT_BUILD_TESTS=OFF)")
 endif()

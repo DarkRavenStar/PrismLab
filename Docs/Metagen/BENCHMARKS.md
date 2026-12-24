@@ -17,14 +17,14 @@ Usage: [README.md](README.md).
 
 ## Measured 2026-12-18
 
-Release build of `metagen_bench` (MSVC 19.40.33821) on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
-The `metagen_bench --scaling` run used 2000 synthetic headers (7031.0 KB); timings depend on the machine and file system.
+Release build of `MetagenBench` (MSVC 19.40.33821) on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
+The `MetagenBench --scaling` run used 2000 synthetic headers (7031.0 KB); timings depend on the machine and file system.
 The benchmark implementation is in [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 
 Reproduce from `Tools\Metagen` after a Release build (PowerShell):
 
 ```powershell
-build\msvc\Release\metagen_bench.exe --scaling build\bench-scale-2000 2000
+Build\MSVC\Release\MetagenBench.exe --scaling Build\BenchScale2000 2000
 ```
 
 ### Profiles and scaling
@@ -66,12 +66,12 @@ The [build benchmark](../../Tools/Metagen/Bench/BuildBench/MeasureBuild.py) meas
 
 Budgets:
 warm run of the repository < 10 ms, cold run < 100 ms, typical header < 1 ms.
-Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `metagen_bench`, NTFS, nothing else running), with [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
+Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `MetagenBench`, NTFS, nothing else running), with [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 Re-measure (PowerShell, from `Tools\Metagen` after a Release build):
 
 ```powershell
-build\msvc\Release\metagen_bench.exe --synthetic build\bench-syn 100
-build\msvc\Release\metagen_bench.exe build\bench-repo @inputs.txt   # inputs.txt: one header path per line
+Build\MSVC\Release\MetagenBench.exe --synthetic Build\BenchSyn 100
+Build\MSVC\Release\MetagenBench.exe Build\BenchRepo @inputs.txt   # inputs.txt: one header path per line
 ```
 
 ### Results
@@ -86,8 +86,8 @@ In-process times of `metagen::Run` (the whole pipeline: cache, stat, read, parse
 
 Process wall time (Python `subprocess`, 20 runs):
 
-- warm repository run of `metagen.exe`: **11.8 ms** median
-- `metagen.exe --version` alone: 8.0 ms
+- warm repository run of `Metagen.exe`: **11.8 ms** median
+- `Metagen.exe --version` alone: 8.0 ms
 
 About 8 ms of every invocation is therefore Windows process creation (and the antivirus scan of a fresh process), not metagen.
 
@@ -120,7 +120,7 @@ Machine:
 Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, NVMe SSD, Windows 11, NTFS, Microsoft Defender on.
 Build: MSVC 19.40, Release.
 Nothing else ran on the machine during the runs.
-Corpus: synthetic headers from `metagen_bench`, each with 10 tagged structs (3.4 KB per header with 9 fields per struct; the generator writes 8 fields, 3.5 KB, today).
+Corpus: synthetic headers from `MetagenBench`, each with 10 tagged structs (3.4 KB per header with 9 fields per struct; the generator writes 8 fields, 3.5 KB, today).
 
 Commands (PowerShell, from `Tools\Metagen`, after a Release build of the `msvc` preset):
 
@@ -128,14 +128,14 @@ Commands (PowerShell, from `Tools\Metagen`, after a Release build of the `msvc` 
 - `$env:TRACY` is the folder of the Tracy 0.14.1 release, the one holding `bin` and `src`.
 
 ```powershell
-build\msvc\Release\metagen_bench.exe --scaling build\bench-scale-1000 1000
-build\msvc\Release\metagen_bench.exe --scaling build\bench-scale-5000 5000
+Build\MSVC\Release\MetagenBench.exe --scaling Build\BenchScale1000 1000
+Build\MSVC\Release\MetagenBench.exe --scaling Build\BenchScale5000 5000
 # Profiled build (zones on, Tracy client from ThirdParty/tracy): configure once, then capture with Tracy's headless tools
-cmake --preset msvc -B build\msvc-profile -DMETAGEN_PROFILE=ON
-cmake --build build\msvc-profile --config Release
-& "$env:TRACY\bin\tracy-capture.exe" -o build\trace\metagen.tracy -f -a 127.0.0.1   # in a second terminal, before the run
-build\msvc-profile\Release\metagen_bench.exe --scaling build\trace\corpus 1000 build\trace\zones.tsv
-& "$env:TRACY\bin\tracy-csvexport.exe" build\trace\metagen.tracy > build\trace\zones.csv
+cmake --preset msvc -B Build\MSVCProfile -DMETAGEN_PROFILE=ON
+cmake --build Build\MSVCProfile --config Release
+& "$env:TRACY\bin\tracy-capture.exe" -o Build\Trace\metagen.tracy -f -a 127.0.0.1   # in a second terminal, before the run
+Build\MSVCProfile\Release\MetagenBench.exe --scaling Build\Trace\corpus 1000 Build\Trace\zones.tsv
+& "$env:TRACY\bin\tracy-csvexport.exe" Build\Trace\metagen.tracy > Build\Trace\zones.csv
 ```
 
 `zones.tsv` is the per-zone table of the profiled run, written by the bench itself (count, total, median, p99 per zone name).
@@ -231,7 +231,7 @@ Same machine as above.
 MSVC 19.40 Release (`/O2`), Ninja, nothing else running.
 Compiling the generated files costs more than creating them.
 
-### File creation alone (`metagen_bench --create <dir> 1000`, fopen + fwrite + fclose, best of 3)
+### File creation alone (`MetagenBench --create <dir> 1000`, fopen + fwrite + fclose, best of 3)
 
 | Files of 3.5 KB | Threads | Folders | µs per file |
 |---|---|---|---|
@@ -290,7 +290,7 @@ Edit = one header gains a field, rebuild.
   Each test target compiles one batch object.
   The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.
 
-#### Pre-scan for comment tags (`metagen_bench --prescan @list`, 823 headers of this repository including ThirdParty, 17.3 MB, best of 20)
+#### Pre-scan for comment tags (`MetagenBench --prescan @list`, 823 headers of this repository including ThirdParty, 17.3 MB, best of 20)
 
 | Scan | Time | Throughput | Files with a hit |
 |---|---|---|---|

@@ -1,9 +1,9 @@
 # Tools/Lint/CMakeLists.txt
-# prismlab_lint: the C++ engine of Tools/lint_rules.toml (Tools/Lint.py dispatches to it when built), and lint_tests.
+# PrismLabLint: the C++ engine of Tools/LintRules.toml (Tools/Lint.py dispatches to it when built), and LintTests.
 # Standalone like Tools/CodeFormat/Formatter: no engine dependency. Build (from this folder):
-#   cmake --preset msvc && cmake --build --preset msvc        (Release; build/msvc/Release/prismlab_lint.exe, copied to
-#                                                             <repo>/Tools/bin, which a deleted build folder leaves alone)
-#   ctest --preset msvc                                       (lint_tests)
+#   cmake --preset msvc && cmake --build --preset msvc        (Release; Build/MSVC/Release/PrismLabLint.exe, copied to
+#                                                             <repo>/Tools/Bin, which a deleted build folder leaves alone)
+#   ctest --preset msvc                                       (LintTests)
 cmake_minimum_required(VERSION 3.25)
 project(prismlab_lint LANGUAGES CXX)
 
@@ -18,7 +18,7 @@ endif()
 
 # PRISMLINT_AVX2 builds 32-byte lanes (the binary then needs an AVX2 CPU); the default SSE2 / NEON lanes run everywhere.
 option(PRISMLINT_AVX2 "Build the byte scans with AVX2 lanes" OFF)
-option(PRISMLINT_BUILD_TESTS "Build lint_tests (needs doctest)" ON)
+option(PRISMLINT_BUILD_TESTS "Build LintTests (needs doctest)" ON)
 
 # Windows executables run as the invoking user (asInvoker manifest), with the engine's helper when the repository has it.
 set(PRISMLINT_REPOSITORY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -42,28 +42,28 @@ target_include_directories(prismlab_lint_core PUBLIC Src "${PRISMLINT_CODEFORMAT
 target_link_libraries(prismlab_lint_core PUBLIC tools_common codeformat_core)
 target_compile_definitions(prismlab_lint_core PUBLIC _CRT_SECURE_NO_WARNINGS)
 
-add_executable(prismlab_lint Src/Main.cpp)
-target_link_libraries(prismlab_lint PRIVATE prismlab_lint_core)
+add_executable(PrismLabLint Src/Main.cpp)
+target_link_libraries(PrismLabLint PRIVATE prismlab_lint_core)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../Common/SourceHash.cmake")
-tool_embed_source_hash(prismlab_lint prismlab_lint prismlab_lint_core) # codeformat_core has the hash of its own sources
-set(prismlint_targets prismlab_lint_core prismlab_lint)
+tool_embed_source_hash(PrismLabLint PrismLabLint prismlab_lint_core) # codeformat_core has the hash of its own sources
+set(prismlint_targets prismlab_lint_core PrismLabLint)
 
 # doctest: the repository's ThirdParty/doctest submodule, else -DPRISMLINT_DOCTEST_DIR.
 set(prismlint_default_doctest "${PRISMLINT_REPOSITORY_ROOT}/ThirdParty/doctest")
 set(PRISMLINT_DOCTEST_DIR "${prismlint_default_doctest}" CACHE PATH "doctest repository folder (holds doctest/doctest.h)")
 if(PRISMLINT_BUILD_TESTS)
     if(NOT EXISTS "${PRISMLINT_DOCTEST_DIR}/doctest/doctest.h")
-        message(FATAL_ERROR "lint_tests: doctest not found in PRISMLINT_DOCTEST_DIR='${PRISMLINT_DOCTEST_DIR}'. "
+        message(FATAL_ERROR "LintTests: doctest not found in PRISMLINT_DOCTEST_DIR='${PRISMLINT_DOCTEST_DIR}'. "
             "Pass -DPRISMLINT_DOCTEST_DIR=<folder holding doctest/doctest.h>, or -DPRISMLINT_BUILD_TESTS=OFF.")
     endif()
-    add_executable(lint_tests Tests/LintTests.cpp)
-    target_link_libraries(lint_tests PRIVATE prismlab_lint_core)
-    target_include_directories(lint_tests SYSTEM PRIVATE "${PRISMLINT_DOCTEST_DIR}")
+    add_executable(LintTests Tests/LintTests.cpp)
+    target_link_libraries(LintTests PRIVATE prismlab_lint_core)
+    target_include_directories(LintTests SYSTEM PRIVATE "${PRISMLINT_DOCTEST_DIR}")
     get_filename_component(prismlint_root_absolute "${PRISMLINT_REPOSITORY_ROOT}" ABSOLUTE)
-    target_compile_definitions(lint_tests PRIVATE PRISMLINT_REPOSITORY_ROOT="${prismlint_root_absolute}")
-    list(APPEND prismlint_targets lint_tests)
+    target_compile_definitions(LintTests PRIVATE PRISMLINT_REPOSITORY_ROOT="${prismlint_root_absolute}")
+    list(APPEND prismlint_targets LintTests)
     enable_testing()
-    add_test(NAME lint_tests COMMAND lint_tests)
+    add_test(NAME lint_tests COMMAND LintTests)
 endif()
 
 foreach(target IN LISTS prismlint_targets)
@@ -81,18 +81,18 @@ foreach(target IN LISTS prismlint_targets)
     endif()
 endforeach()
 
-foreach(target prismlab_lint lint_tests)
+foreach(target PrismLabLint LintTests)
     if(TARGET ${target} AND COMMAND engine_embed_manifest)
         engine_embed_manifest(${target})
     endif()
 endforeach()
 
-# A Release build copies prismlab_lint into <repo>/Tools/bin (git-ignored, outside every build folder): Tools/Lint.py looks
-# there first, and deleting build/ keeps the tool. An empty PRISMLINT_TOOLS_BIN_DIR turns the copy off.
-set(PRISMLINT_TOOLS_BIN_DIR "${PRISMLINT_REPOSITORY_ROOT}/Tools/bin" CACHE PATH "Folder a Release build copies prismlab_lint to")
+# A Release build copies PrismLabLint into <repo>/Tools/Bin (git-ignored, outside every build folder): Tools/Lint.py looks
+# there first, and deleting Build/ keeps the tool. An empty PRISMLINT_TOOLS_BIN_DIR turns the copy off.
+set(PRISMLINT_TOOLS_BIN_DIR "${PRISMLINT_REPOSITORY_ROOT}/Tools/Bin" CACHE PATH "Folder a Release build copies PrismLabLint to")
 if(PRISMLINT_TOOLS_BIN_DIR)
-    add_custom_command(TARGET prismlab_lint POST_BUILD
-        COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:prismlab_lint>" "-DFOLDER=${PRISMLINT_TOOLS_BIN_DIR}" "-DCONFIG=$<CONFIG>"
+    add_custom_command(TARGET PrismLabLint POST_BUILD
+        COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:PrismLabLint>" "-DFOLDER=${PRISMLINT_TOOLS_BIN_DIR}" "-DCONFIG=$<CONFIG>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/../Common/PublishTool.cmake"
         VERBATIM)
 endif()

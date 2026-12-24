@@ -180,7 +180,7 @@ namespace render
 	ModelAsset MakeMaterialGridModel(u32 columns, u32 rows);
 
 	// The material grid standing above a ground plane, with a cube on the ground in front of it: something to cast shadows on
-	// something. No lights of its own (the viewer adds them, prismlab_render --light).
+	// something. No lights of its own (the viewer adds them, PrismLabRender --light).
 	ModelAsset MakeLitGridModel(u32 columns, u32 rows);
 
 	// Alpha test scene: a row of coloured spheres seen through three alpha-blended panes (different alpha and tint) plus one

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Tools/OHOS.py
-# Runs prismlab_render's capability report and golden checks on an OpenHarmony emulator and pulls the images it rendered.
+# Runs PrismLabRender's capability report and golden checks on an OpenHarmony emulator and pulls the images it rendered.
 #
 #   python -I Tools/OHOS.py run --build <build folder> --shaders <folder> [--out <folder>] [--abi ABI] [--keep-running]
 #
@@ -66,11 +66,11 @@ SHUTDOWN_LIMIT_SECONDS = 120
 CHECK_LIMIT_SECONDS = 300
 COMMAND_LIMIT_SECONDS = 180
 POLL_SECONDS = 10
-# (golden image without extension, the prismlab_render option that checks it)
+# (golden image without extension, the PrismLabRender option that checks it)
 GOLDEN_CHECKS = [
-    ("preview_sphere", "--golden-check"),
-    ("viewer_material_grid", "--viewer-golden"),
-    ("viewer_lit_grid", "--viewer-lights-golden"),
+    ("PreviewSphere", "--golden-check"),
+    ("ViewerMaterialGrid", "--viewer-golden"),
+    ("ViewerLitGrid", "--viewer-lights-golden"),
 ]
 EXIT_MARKER = "EXITCODE="
 # OHOS_ARCH value -> the SDK's target triple
@@ -214,14 +214,14 @@ def stop_emulator(device, process):
 
 
 def run_render(device, arguments):
-    """Runs prismlab_render in the guest and returns (exit code or None, output)."""
+    """Runs PrismLabRender in the guest and returns (exit code or None, output)."""
     environment = (
         f"LD_LIBRARY_PATH={GUEST_ROOT}:/system/lib64/ndk:/system/lib64/platformsdk "
         f"SDL_VULKAN_LIBRARY={GUEST_ROOT}/libvk_swiftshader.so "
         "SDL_VIDEO_DRIVER=offscreen SDL_VIDEODRIVER=offscreen SDL_ASSERT=abort"
     )
     output = device.shell(
-        f"{environment} timeout {CHECK_LIMIT_SECONDS} {GUEST_ROOT}/prismlab_render {arguments} "
+        f"{environment} timeout {CHECK_LIMIT_SECONDS} {GUEST_ROOT}/PrismLabRender {arguments} "
         f"--backend vulkan < /dev/null 2>&1; echo {EXIT_MARKER}$?",
         limit=CHECK_LIMIT_SECONDS + 30,
     )
@@ -242,11 +242,11 @@ def run(options):
     swiftshader = required_path("PRISMLAB_OHOS_SWIFTSHADER")
     build = Path(options.build).resolve()
     cxx_library = cxx_shared_path(sdk, detect_abi(build, options.abi))
-    program = next((p for p in build.rglob("prismlab_render") if p.is_file()), None)
+    program = next((p for p in build.rglob("PrismLabRender") if p.is_file()), None)
     shaders = Path(options.shaders).resolve()
     golden = tool_common.ROOT / "Source" / "Render" / "Tests" / "Golden"
     if not program:
-        fail(f"no prismlab_render under {build}")
+        fail(f"no PrismLabRender under {build}")
     if not any(shaders.glob("*.spv")):
         fail(f"no compiled shaders in {shaders}")
     for path in (hdc, cxx_library):
@@ -261,14 +261,14 @@ def run(options):
         process = start_emulator(device, out / "emulator.log")
     failures = 0
     try:
-        device.shell(f"rm -rf {GUEST_ROOT}; mkdir -p {GUEST_ROOT}/golden {GUEST_ROOT}/out")
-        device.send(program, f"{GUEST_ROOT}/prismlab_render")
+        device.shell(f"rm -rf {GUEST_ROOT}; mkdir -p {GUEST_ROOT}/Golden {GUEST_ROOT}/out")
+        device.send(program, f"{GUEST_ROOT}/PrismLabRender")
         device.send(cxx_library, f"{GUEST_ROOT}/libc++_shared.so")
         device.send(swiftshader, f"{GUEST_ROOT}/libvk_swiftshader.so")
-        device.send(shaders, f"{GUEST_ROOT}/shaders")  # a whole folder: single files can arrive as folders
+        device.send(shaders, f"{GUEST_ROOT}/Shaders")  # a whole folder: single files can arrive as folders
         for name, _ in GOLDEN_CHECKS:
-            device.send(golden / f"{name}.png", f"{GUEST_ROOT}/golden/{name}.png")
-        device.shell(f"chmod +x {GUEST_ROOT}/prismlab_render")
+            device.send(golden / f"{name}.png", f"{GUEST_ROOT}/Golden/{name}.png")
+        device.shell(f"chmod +x {GUEST_ROOT}/PrismLabRender")
 
         code, output = run_render(device, "--caps")
         print(output.strip())
@@ -277,7 +277,7 @@ def run(options):
         for name, option in GOLDEN_CHECKS:
             # Absolute paths: SDL on OpenHarmony opens a relative path as an application resource and asserts.
             code, output = run_render(
-                device, f"{option} {GUEST_ROOT}/golden/{name}.png --shaders {GUEST_ROOT}/shaders --actual-dir {GUEST_ROOT}/out"
+                device, f"{option} {GUEST_ROOT}/Golden/{name}.png --shaders {GUEST_ROOT}/Shaders --actual-dir {GUEST_ROOT}/out"
             )
             print(output.strip())
             image = out / f"{name}.vulkan.png"
@@ -395,23 +395,23 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
     if swiftshader and Path(swiftshader).is_file():
         check_elf_abi(Path(swiftshader), resolved_abi)
         subprocess.run([str(strip), "-o", str(libraries / "libvk_swiftshader.so"), swiftshader], check=True, timeout=COMMAND_LIMIT_SECONDS)
-    for folder in ("fonts", "tours"):
+    for folder in ("Fonts", "Tours"):
         if not (main_library.parent / folder).is_dir():
             fail(f"missing {main_library.parent / folder}")
         shutil.copytree(main_library.parent / folder, project / "entry/src/main/resources/rawfile" / folder)
     # the same content and folder names as the APK (Tools/Android.py copy_bundled_content): Editor/BundledFile.h reads them
     for source, folder, pattern in (
-        (tool_common.ROOT / "Examples", "examples", "*.mtlx"),
-        (tool_common.ROOT / "Assets", "models", "*.glb"),
-        (tool_common.ROOT / "Assets", "models", "*.exr"),
-        (tool_common.ROOT / "Assets", "models", "bundled.txt"),
+        (tool_common.ROOT / "Examples", "Examples", "*.mtlx"),
+        (tool_common.ROOT / "Assets", "Models", "*.glb"),
+        (tool_common.ROOT / "Assets", "Models", "*.exr"),
+        (tool_common.ROOT / "Assets", "Models", "Bundled.txt"),
     ):
         destination = project / "entry/src/main/resources/rawfile" / folder
         destination.mkdir(parents=True, exist_ok=True)
         for file in sorted(source.glob(pattern)):
             shutil.copyfile(file, destination / file.name)
     bookkeeping = shutil.ignore_patterns(*compile_shaders.BOOKKEEPING_PATTERNS)
-    shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/shaders", ignore=bookkeeping)
+    shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/Shaders", ignore=bookkeeping)
     preview_cache.generate(shaders, project / "entry/src/main/resources/rawfile/preview_cache", preview_cache_tool)
     if panel:
         write("entry/src/main/resources/rawfile/arguments.txt", f"--app.open-panel\n{panel}\n")
@@ -462,7 +462,7 @@ def app(options):
         fail("OpenHarmony SDK not found (set OHOS_SDK_NATIVE)")
     signer = required_path("PRISMLAB_OHOS_SIGNER")
     build = Path(options.build).resolve()
-    out = Path(options.out).resolve() if options.out else build / "ohos-app"
+    out = Path(options.out).resolve() if options.out else build / "OHOSApp"
     out.mkdir(parents=True, exist_ok=True)
     shaders = Path(options.shaders).resolve()
     if not any(shaders.glob("*.spv")):
@@ -514,7 +514,7 @@ def app(options):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="prismlab_render and the editor app on OpenHarmony (arm64-v8a, x86_64)")
+    parser = argparse.ArgumentParser(description="PrismLabRender and the editor app on OpenHarmony (arm64-v8a, x86_64)")
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", help="push, check capabilities and golden images, pull the rendered images")
     run_parser.add_argument("--build", required=True, help="ohos-arm64 or ohos-x86_64 build folder with apps")
@@ -527,7 +527,7 @@ def main():
     app_parser = commands.add_parser("app", help="pack, sign, install and start the editor app")
     app_parser.add_argument("--build", required=True, help="ohos-arm64 or ohos-x86_64 build folder made with PRISMLAB_OHOS_APP")
     app_parser.add_argument("--shaders", required=True, help="shaders folder of a desktop build of the same commit")
-    app_parser.add_argument("--preview-cache-tool", help="desktop prismlab_preview_cache executable")
+    app_parser.add_argument("--preview-cache-tool", help="desktop PrismLabPreviewCache executable")
     app_parser.add_argument("--out", help="package and screen folder (default: <build>/ohos-app)")
     size_group = app_parser.add_mutually_exclusive_group()
     size_group.add_argument("--size", type=tool_common.parse_size, default=APP_RESOLUTION, help="emulator display size WIDTHxHEIGHT")

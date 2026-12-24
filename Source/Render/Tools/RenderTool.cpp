@@ -1,12 +1,12 @@
 // Source/Render/Tools/RenderTool.cpp
-// prismlab_render: command-line front end of the renderer. No window, no input: everything is offscreen.
+// PrismLabRender: command-line front end of the renderer. No window, no input: everything is offscreen.
 //   --caps                                  print the capabilities of the GPU backend
 //   --preview out.png [--shape S] [--size N] [--color r,g,b] [--metallic M] [--roughness R]
 //   --golden-check golden.png [--write]     render the golden preview and compare it (exit 77 = skipped: no GPU / shaders)
 //   --viewer grid|model.gltf|model.glb [--env sky|file.hdr] [--yaw R] [--pitch R] [--size N] --screenshot out.png
 //                                           PBR model viewer: a model lit by an environment (image based lighting)
 //   --viewer-golden golden.png [--write]    the viewer's golden image: the built-in material grid in the procedural sky
-//   --viewer-studio-golden golden.png [--write]   the material grid in Assets/studio.exr with HDR bloom
+//   --viewer-studio-golden golden.png [--write]   the material grid in Assets/Studio.exr with HDR bloom
 //   --ibl-bench [--env studio|sky|file]   bakes the environment on one thread and on the job system: both times, bytes compared
 //   --viewer ... [--env studio|sky|file] [--bloom on|off] [--bloom-intensity f] [--exposure f] [--distance-scale f] [--ibl-size n]
 //   --viewer ... --hdr-format auto|rgba16f|rg11b10f   the HDR target of the viewer (auto: rg11b10f on tile GPUs that can
@@ -17,7 +17,7 @@
 //                                           light the instances with this environment and draw it behind them
 //   --scene stress ... --supersample N      render at N times --size and average down to it (1 to 4; the screenshot's anti-aliasing)
 //   --scene stress --models a.glb,b.glb    copies of these models (the textured showcase), lit by the studio environment
-//                                           (Assets/studio.exr) when found, unless --no-env or --env is given
+//                                           (Assets/Studio.exr) when found, unless --no-env or --env is given
 //   --no-env                                the showcase is lit by the directional light alone, without the environment
 //   --no-tint                               every copy keeps the model's own colours (= --material-variants 1)
 //   --material-variants N                   tint variants of the stress scene's materials (1 = the models' own colours; default 32)
@@ -154,7 +154,7 @@ namespace
 		// --models a.glb,b.glb: the stress scene made of these models (showcase)
 		const char* m_Models = nullptr;
 		bool m_WasMeshesSpecified = false;
-		// --env: "studio" (the bundled Assets/studio.exr), "sky" or a .hdr / .exr file
+		// --env: "studio" (the bundled Assets/Studio.exr), "sky" or a .hdr / .exr file
 		const char* m_Environment = "studio";
 		bool m_HasEnvironment = false; // --env was given: the stress scene is lit by it
 		// --no-env: the textured showcase (--models) is not lit by the studio environment it gets by default
@@ -431,14 +431,14 @@ namespace
 	// An unknown option, or one without its value: reported here, and the run ends with exit code 2 (RunTool).
 	void ReportUnknownOption(FormatOptions& options, const std::string& arg)
 	{
-		std::fprintf(stderr, "prismlab_render: unknown or incomplete option %s\n", arg.c_str());
+		std::fprintf(stderr, "PrismLabRender: unknown or incomplete option %s\n", arg.c_str());
 		options.m_HasUnknownOption = true;
 	}
 
 	// A value an option does not take: reported here, and the run ends with exit code 2 like an unknown option.
 	void ReportBadValue(FormatOptions& options, const std::string& arg, const char* value, const char* expected)
 	{
-		std::fprintf(stderr, "prismlab_render: %s %s: expected %s\n", arg.c_str(), value, expected);
+		std::fprintf(stderr, "PrismLabRender: %s %s: expected %s\n", arg.c_str(), value, expected);
 		options.m_HasUnknownOption = true;
 	}
 
@@ -1092,7 +1092,7 @@ namespace
 		}
 		else
 		{
-			std::fprintf(stderr, "prismlab_render: RenderDoc wrote no capture of the frame\n");
+			std::fprintf(stderr, "PrismLabRender: RenderDoc wrote no capture of the frame\n");
 		}
 	}
 
@@ -1522,7 +1522,7 @@ namespace
 	// Most specular mip levels a showcase bake of --ibl-size gets (a 2048 texel face has 12).
 	constexpr u32 MAX_SHOWCASE_SPECULAR_MIPS = 12;
 
-	// The environment named on the command line as an equirectangular source cube: "sky", "studio" (Assets/studio.exr, the sky when
+	// The environment named on the command line as an equirectangular source cube: "sky", "studio" (Assets/Studio.exr, the sky when
 	// the file is not found) or a Radiance .hdr / OpenEXR file.
 	bool BuildEnvironmentCube(
 		const char* name,
@@ -1542,7 +1542,7 @@ namespace
 				std::fprintf
 				(
 					stderr,
-					"prismlab_render: %.*s not found from the current directory up; using the procedural sky\n",
+					"PrismLabRender: %.*s not found from the current directory up; using the procedural sky\n",
 					static_cast<int>(render::STUDIO_ENVIRONMENT_PATHS[0].size()),
 					render::STUDIO_ENVIRONMENT_PATHS[0].data()
 				);
@@ -1721,7 +1721,7 @@ namespace
 			}
 			else if (hasName && !isModelName)
 			{
-				std::fprintf(stderr, "prismlab_render: unknown --light %s (model|none|sun|point|spot)\n", name.c_str());
+				std::fprintf(stderr, "PrismLabRender: unknown --light %s (model|none|sun|point|spot)\n", name.c_str());
 			}
 
 			begin = end + 1;
@@ -1755,7 +1755,7 @@ namespace
 			std::fprintf
 			(
 				stderr,
-				"prismlab_render: cannot create %s: %s\n",
+				"PrismLabRender: cannot create %s: %s\n",
 				options.m_TurntableDirectory,
 				error.message().c_str()
 			);
@@ -1782,7 +1782,7 @@ namespace
 
 			if (!isFrameSaved)
 			{
-				std::fprintf(stderr, "prismlab_render: turntable frame %u failed (%s)\n", frame, path);
+				std::fprintf(stderr, "PrismLabRender: turntable frame %u failed (%s)\n", frame, path);
 
 				return false;
 			}
@@ -1895,7 +1895,7 @@ namespace
 
 			if (!render::ImportGLTFFile(modelName, model, report, importOptions))
 			{
-				std::fprintf(stderr, "prismlab_render: %s\n", report.m_Error.c_str());
+				std::fprintf(stderr, "PrismLabRender: %s\n", report.m_Error.c_str());
 
 				return false;
 			}
@@ -2648,7 +2648,7 @@ namespace
 		{
 			if (!render::gputest::SavePNG(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size))
 			{
-				std::fprintf(stderr, "prismlab_render: cannot write %s\n", options.m_ScreenshotPath);
+				std::fprintf(stderr, "PrismLabRender: cannot write %s\n", options.m_ScreenshotPath);
 
 				return 1;
 			}
@@ -2816,7 +2816,7 @@ namespace
 			}
 			else if (!render::ImportGLTFFile(path.c_str(), model, report, importOptions))
 			{
-				std::fprintf(stderr, "prismlab_render: %s: %s\n", path.c_str(), report.m_Error.c_str());
+				std::fprintf(stderr, "PrismLabRender: %s: %s\n", path.c_str(), report.m_Error.c_str());
 
 				return false;
 			}
@@ -2872,7 +2872,7 @@ namespace
 
 		if (!render::CreateModelShowcase(scene, pointers, desc, aspect, core::HeapAllocator(), &showcaseTextures))
 		{
-			std::fprintf(stderr, "prismlab_render: the showcase could not be built\n");
+			std::fprintf(stderr, "PrismLabRender: the showcase could not be built\n");
 
 			return 1;
 		}
@@ -2882,7 +2882,7 @@ namespace
 
 		if (!render::UploadShowcaseTextures(device, scene, pointers, showcaseTextures, &jobSystem, showcaseTextureHandles))
 		{
-			std::fprintf(stderr, "prismlab_render: the showcase textures need native Vulkan with the bindless tier\n");
+			std::fprintf(stderr, "PrismLabRender: the showcase textures need native Vulkan with the bindless tier\n");
 
 			return 1;
 		}
@@ -3047,7 +3047,7 @@ namespace
 
 		if (!isEnvironmentReady)
 		{
-			std::fprintf(stderr, "prismlab_render: the environment %s could not be used\n", options.m_Environment);
+			std::fprintf(stderr, "PrismLabRender: the environment %s could not be used\n", options.m_Environment);
 
 			return false;
 		}
@@ -3085,7 +3085,7 @@ namespace
 				renderer.m_SampleCount // drawn inside the renderer's forward pass
 			))
 		{
-			std::fprintf(stderr, "prismlab_render: particle shaders not found\n");
+			std::fprintf(stderr, "PrismLabRender: particle shaders not found\n");
 		}
 		else
 		{
@@ -3315,7 +3315,7 @@ namespace
 	}
 
 	// The options of a stress run: a showcase (--models) with no --env of its own is lit by the studio environment when
-	// Assets/studio.exr is found, unless --no-env says otherwise; a plain stress scene keeps the directional light.
+	// Assets/Studio.exr is found, unless --no-env says otherwise; a plain stress scene keeps the directional light.
 	FormatOptions WithDefaultShowcaseEnvironment(const FormatOptions& requested)
 	{
 		FormatOptions options = requested;
@@ -3374,7 +3374,7 @@ namespace
 			return 0;
 		}
 
-		constexpr const char* MESSAGE = "prismlab_render: --occlusion on --msaa %u: no MAX depth resolve on %s\n";
+		constexpr const char* MESSAGE = "PrismLabRender: --occlusion on --msaa %u: no MAX depth resolve on %s\n";
 		std::fprintf(stderr, MESSAGE, sampleCount, render::GetBackendName(device));
 
 		return 2;
@@ -3489,7 +3489,7 @@ namespace
 			std::fprintf
 			(
 				stderr,
-				"prismlab_render: --size %ux%u: the pictures of --viewer and --preview are square; give one number\n",
+				"PrismLabRender: --size %ux%u: the pictures of --viewer and --preview are square; give one number\n",
 				options.m_Width,
 				options.m_Height
 			);
@@ -3499,7 +3499,7 @@ namespace
 
 		if (options.m_HasUnknownOption)
 		{
-			std::fprintf(stderr, "prismlab_render: usage error; the options are listed in Docs/RUNNING.md\n");
+			std::fprintf(stderr, "PrismLabRender: usage error; the options are listed in Docs/RUNNING.md\n");
 
 			return 2;
 		}
@@ -3508,42 +3508,42 @@ namespace
 
 		if (options.m_TurntableDirectory != nullptr && hasOtherOutput)
 		{
-			std::fprintf(stderr, "prismlab_render: --turntable cannot be used with --screenshot or --bench\n");
+			std::fprintf(stderr, "PrismLabRender: --turntable cannot be used with --screenshot or --bench\n");
 
 			return 2;
 		}
 
 		if (options.m_TurntableDirectory != nullptr && options.m_ViewerModel == nullptr)
 		{
-			std::fprintf(stderr, "prismlab_render: --turntable needs --viewer with the model to turn\n");
+			std::fprintf(stderr, "PrismLabRender: --turntable needs --viewer with the model to turn\n");
 
 			return 2;
 		}
 
 		if (options.m_HasBadInstanceCount)
 		{
-			std::fprintf(stderr, "prismlab_render: --instances must be a number from 0 to %u\n", MAX_INSTANCE_COUNT);
+			std::fprintf(stderr, "PrismLabRender: --instances must be a number from 0 to %u\n", MAX_INSTANCE_COUNT);
 
 			return 2;
 		}
 
 		if (options.m_MeshCount > render::MAX_MESHES)
 		{
-			std::fprintf(stderr, "prismlab_render: --meshes must be at most %u\n", render::MAX_MESHES);
+			std::fprintf(stderr, "PrismLabRender: --meshes must be at most %u\n", render::MAX_MESHES);
 
 			return 2;
 		}
 
 		if (options.m_MaterialVariants > render::MAX_MATERIALS)
 		{
-			std::fprintf(stderr, "prismlab_render: --material-variants must be at most %u\n", render::MAX_MATERIALS);
+			std::fprintf(stderr, "PrismLabRender: --material-variants must be at most %u\n", render::MAX_MATERIALS);
 
 			return 2;
 		}
 
 		if (options.m_WasMeshesSpecified && options.m_Models != nullptr)
 		{
-			std::fprintf(stderr, "prismlab_render: --meshes cannot be used with --models\n");
+			std::fprintf(stderr, "PrismLabRender: --meshes cannot be used with --models\n");
 
 			return 2;
 		}
@@ -3663,7 +3663,7 @@ namespace
 			std::fprintf
 			(
 				stderr,
-				"prismlab_render: --scene stress --bench is the CPU benchmark (no GPU device) and cannot use %s; "
+				"PrismLabRender: --scene stress --bench is the CPU benchmark (no GPU device) and cannot use %s; "
 				"add --screenshot out.png for the GPU path, or drop the option\n",
 				gpuOnlyOption
 			);
@@ -3698,7 +3698,7 @@ namespace
 			if (std::freopen(argv[i + 1], "w", stdout) == nullptr)
 			{
 				// SDL_Log reaches logcat on Android and stderr elsewhere
-				SDL_Log("prismlab_render: --stdout-file: cannot open %s: %s", argv[i + 1], std::strerror(errno));
+				SDL_Log("PrismLabRender: --stdout-file: cannot open %s: %s", argv[i + 1], std::strerror(errno));
 
 				return false;
 			}
@@ -3708,7 +3708,7 @@ namespace
 
 			if (DuplicateStdoutToStderr() != 0)
 			{
-				SDL_Log("prismlab_render: --stdout-file: messages stay on stderr: %s", std::strerror(errno));
+				SDL_Log("PrismLabRender: --stdout-file: messages stay on stderr: %s", std::strerror(errno));
 			}
 		}
 
@@ -3762,7 +3762,7 @@ namespace
 		std::fprintf
 		(
 			stderr,
-			"usage: prismlab_render --caps | --preview out.png | --golden-check g.png [--write] | --scene stress "
+			"usage: PrismLabRender --caps | --preview out.png | --golden-check g.png [--write] | --scene stress "
 			"[--instances N] [--meshes N] [--frames F] [--bench|--screenshot out.png]\n"
 		);
 
@@ -3794,7 +3794,7 @@ int RunTool(int argc, char** argv)
 			std::fprintf
 			(
 				stderr,
-				"prismlab_render: --renderdoc-capture: %s (%s; PRISMLAB_RENDERDOC_LIBRARY names another)\n",
+				"PrismLabRender: --renderdoc-capture: %s (%s; PRISMLAB_RENDERDOC_LIBRARY names another)\n",
 				render::GetRenderDocStatusName(status),
 				libraryName
 			);
@@ -3812,7 +3812,7 @@ int RunTool(int argc, char** argv)
 		std::fprintf
 		(
 			stderr,
-			"prismlab_render: --renderdoc-capture captured no frame: it takes the --screenshot picture of --viewer or the last "
+			"PrismLabRender: --renderdoc-capture captured no frame: it takes the --screenshot picture of --viewer or the last "
 			"frame of --scene stress\n"
 		);
 

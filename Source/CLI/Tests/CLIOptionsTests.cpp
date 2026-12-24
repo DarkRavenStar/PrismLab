@@ -1,7 +1,7 @@
 // Source/CLI/Tests/CLIOptionsTests.cpp
-// The command line of prismlab_cli: the reflected CLIOptions parsed by reflect::ParseCommandLine with the aliases of the usage text.
+// The command line of PrismLabCLI: the reflected CLIOptions parsed by reflect::ParseCommandLine with the aliases of the usage text.
 // main() turns a failed parse into exit code 2 (the CTest case prismlab_cli_unknown_flag runs the real program for that); here the
-// parse itself is checked. The editor's --ui-scale and --scene belong to prismlab_editor (Editor/Tests/UIScaleTests.cpp), so for
+// parse itself is checked. The editor's --ui-scale and --scene belong to PrismLabEditor (Editor/Tests/UIScaleTests.cpp), so for
 // the CLI they are unknown flags.
 
 #include <string>
@@ -38,11 +38,11 @@ namespace
 		return registry;
 	}
 
-	// Parses `arguments` (without the program name) the way prismlab_cli's main does.
+	// Parses `arguments` (without the program name) the way PrismLabCLI's main does.
 	Parsed Parse(const std::vector<const char*>& arguments)
 	{
 		Parsed parsed;
-		std::vector<const char*> argv = { "prismlab_cli" };
+		std::vector<const char*> argv = { "PrismLabCLI" };
 		argv.insert(argv.end(), arguments.begin(), arguments.end());
 		const reflect::CommandLineTarget targets[] =
 		{

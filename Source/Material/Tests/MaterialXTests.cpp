@@ -494,7 +494,7 @@ TEST_CASE("ExportOfSampleMatchesGoldenAndIsWellFormed")
 	CHECK(text.find("<checkerboard") != std::string::npos);
 	CHECK(text.find("<prism_fresnel") != std::string::npos);
 	CHECK(text.find("emission_luminance") != std::string::npos);
-	CHECK(MatchesGolden("copper.mtlx", text));
+	CHECK(MatchesGolden("Copper.mtlx", text));
 }
 
 // A typed value that is NaN or infinite is written as a finite one with a WARNING, so the file reads back.
@@ -758,7 +758,7 @@ TEST_CASE("ImportsOpenPbrFixture")
 {
 	material::MaterialDescription d;
 	material::Report report;
-	REQUIRE(material::ImportMaterialX(Fixture("open_pbr_basic.mtlx"), Catalog(), {}, d, report));
+	REQUIRE(material::ImportMaterialX(Fixture("OpenPBRBasic.mtlx"), Catalog(), {}, d, report));
 	PrintReport(report);
 	// uv, image, constant, multiply (colour), surface, output; the vector2 multiply is folded
 	CHECK(d.m_Nodes.size() == 6);
@@ -797,7 +797,7 @@ TEST_CASE("ImportsStandardSurfaceThroughNodegraph")
 {
 	material::MaterialDescription d;
 	material::Report report;
-	REQUIRE(material::ImportMaterialX(Fixture("standard_surface.mtlx"), Catalog(), {}, d, report));
+	REQUIRE(material::ImportMaterialX(Fixture("StandardSurface.mtlx"), Catalog(), {}, d, report));
 	PrintReport(report);
 	const u32 surface = FindNode(d, "OpenPbrSurface");
 	const u32 weight = FindNode(d, "MultiplyColor"); // base (0.5) x base_color
@@ -950,7 +950,7 @@ TEST_CASE("ImportsGLTFPbr")
 {
 	material::MaterialDescription d;
 	material::Report report;
-	REQUIRE(material::ImportMaterialX(Fixture("gltf_pbr.mtlx"), Catalog(), {}, d, report));
+	REQUIRE(material::ImportMaterialX(Fixture("GLTF_PBR.mtlx"), Catalog(), {}, d, report));
 	const u32 surface = FindNode(d, "OpenPbrSurface");
 	REQUIRE((surface != 0xffffffffu && d.m_Nodes.size() == 2));
 	CHECK((ValueIs(d, surface, 0, 0.9f, 0.1f, 0.1f) && ValueIs(d, surface, 1, 0.2f) && ValueIs(d, surface, 2, 0.7f)));
@@ -984,7 +984,7 @@ TEST_CASE("ImportReportsUnsupportedNodes")
 {
 	material::MaterialDescription d;
 	material::Report report;
-	REQUIRE(material::ImportMaterialX(Fixture("unsupported_nodes.mtlx"), Catalog(), {}, d, report));
+	REQUIRE(material::ImportMaterialX(Fixture("UnsupportedNodes.mtlx"), Catalog(), {}, d, report));
 	PrintReport(report);
 	CHECK(d.m_Nodes.size() == 3); // image, surface, material: the second material is not read
 	const u32 surface = FindNode(d, "OpenPbrSurface");
@@ -1007,7 +1007,7 @@ TEST_CASE("ImportReportsUnsupportedNodes")
 	material::Report secondReport;
 	REQUIRE(material::ImportMaterialX
 	(
-		Fixture("unsupported_nodes.mtlx"),
+		Fixture("UnsupportedNodes.mtlx"),
 		Catalog(),
 		{ .m_MaterialName = "M_b" },
 		second,
@@ -1020,7 +1020,7 @@ TEST_CASE("ImportReportsUnsupportedNodes")
 	material::Report missingReport;
 	CHECK(!material::ImportMaterialX
 	(
-		Fixture("unsupported_nodes.mtlx"),
+		Fixture("UnsupportedNodes.mtlx"),
 		Catalog(),
 		{ .m_MaterialName = "nope" },
 		second,
@@ -1209,7 +1209,7 @@ TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 	);
 
 	// Every prefix of a real file either imports or fails with an ERROR; never a crash.
-	const std::string text = Fixture("open_pbr_basic.mtlx");
+	const std::string text = Fixture("OpenPBRBasic.mtlx");
 	REQUIRE(!text.empty());
 
 	for (size_t length = 0; length < text.size(); ++length)
@@ -1537,10 +1537,10 @@ TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")
 	// The same files imported serially and on a job system with workers give the same descriptions and reports.
 	const std::string files[4] =
 	{
-		Fixture("open_pbr_basic.mtlx"),
-		Fixture("standard_surface.mtlx"),
-		Fixture("gltf_pbr.mtlx"),
-		Fixture("unsupported_nodes.mtlx"),
+		Fixture("OpenPBRBasic.mtlx"),
+		Fixture("StandardSurface.mtlx"),
+		Fixture("GLTF_PBR.mtlx"),
+		Fixture("UnsupportedNodes.mtlx"),
 	};
 
 	std::vector<material::ImportBatchItem> serial(8);
@@ -1803,7 +1803,7 @@ TEST_CASE("ImportSelectsTheRequestedMaterialOrFails")
 	material::Report unknownReport;
 	CHECK
 	(
-		(!material::ImportMaterialX(Fixture("gltf_pbr.mtlx"), Catalog(), { .m_MaterialName = "nope" }, d, unknownReport) &&
+		(!material::ImportMaterialX(Fixture("GLTF_PBR.mtlx"), Catalog(), { .m_MaterialName = "nope" }, d, unknownReport) &&
 		 HasMessage(unknownReport, material::Severity::ERROR, "no material named 'nope'"))
 	);
 }
@@ -2157,7 +2157,7 @@ TEST_CASE("ImportFollowsAConnectionToAnOutputOfTheDocument")
 	CHECK(HasMessage(missingReport, material::Severity::WARNING, "'base_color' refers to a node that does not exist"));
 }
 
-// Version 1.0.0 of standard_surface has other defaults than 1.0.1, the default version (standard_surface.mtlx): base 0.8 and
+// Version 1.0.0 of standard_surface has other defaults than 1.0.1, the default version (StandardSurface.mtlx): base 0.8 and
 // a white base_color instead of base 1 and 0.8.
 TEST_CASE("ImportReadsTheVersionOfAStandardSurface")
 {
@@ -2284,7 +2284,7 @@ TEST_CASE("ImportDecodesColorsWrittenInSRGB")
 
 TEST_CASE("CatalogueCarriesTheMaterialXMapping")
 {
-	// The mapping is data of the node records (Nodes/material_nodes.meta), read through the reflected catalogue.
+	// The mapping is data of the node records (Nodes/MaterialNodes.meta), read through the reflected catalogue.
 	const material::NodeCatalog& c = Catalog();
 	const u32 mix = material::FindNodeType(c, "MixColor");
 	REQUIRE(mix != material::INVALID_TYPE);

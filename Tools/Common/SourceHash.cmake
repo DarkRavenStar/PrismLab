@@ -1,5 +1,5 @@
 # Tools/Common/SourceHash.cmake
-# The source hash of a tool (metagen, codeformat, prismlab_lint): it says from which sources a program was built, so that a
+# The source hash of a tool (metagen, codeformat, PrismLabLint): it says from which sources a program was built, so that a
 # program from another machine or a release archive is used when it fits this checkout, whatever the dates of the files are.
 #   tool_source_files(<tool> <out>)            the files of ToolSources.txt for the tool; empty outside the repository
 #   tool_source_hash(<tool> <out>)             their hash; "unknown" without files

@@ -15,7 +15,7 @@ namespace
 	constexpr u32 MINIMAL_GRID_ROWS = 1;
 
 	// The shader directory inside an app package, which only SDL's file functions can read.
-	constexpr const char* PACKAGED_SHADER_DIRECTORY = "assets://shaders";
+	constexpr const char* PACKAGED_SHADER_DIRECTORY = "assets://Shaders";
 
 	// Stands for the reader of the compiled shaders: it has PBRLighting.hlsli of the packaged directory and nothing else.
 	bool ReadFromPackage(const char* directory, const char* fileName, std::vector<u8>& out)

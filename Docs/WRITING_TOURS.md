@@ -19,7 +19,7 @@ This page is for anyone who wants to play a tour, write a new one or record one 
 
 ## How a tour plays
 
-![The basics tour at step 11: the tour window top right, the History panel outlined, with the new branch in a second column](Screenshots/history_tour.png)
+![The basics tour at step 11: the tour window top right, the History panel outlined, with the new branch in a second column](Screenshots/HistoryTour.png)
 
 ```
  Start ──► step 0 ──► step 1 ──► step 2 ──► ...      Next = do the step's command, show its text
@@ -178,16 +178,16 @@ The name of a control is looked up while the step plays; when it is not found, t
 ## Where tours live
 
 - Bundled tours are in [Source/Editor/Tours](../Source/Editor/Tours).
-  The build copies them next to the editor executable (`<exe folder>/tours/`), the way it copies the fonts.
+  The build copies them next to the editor executable (`<exe folder>/Tours/`), the way it copies the fonts.
 - Help > Tours lists the tours of `BUNDLED_TOURS` in [Tour.h](../Source/Editor/Tour.h):
-  - [node_editor_basics.tour.json](../Source/Editor/Tours/node_editor_basics.tour.json) builds a small material.
+  - [NodeEditorBasics.tour.json](../Source/Editor/Tours/NodeEditorBasics.tour.json) builds a small material.
     It then undoes a value, makes a second branch and jumps back between the two.
-  - [brushed_copper_pbr.tour.json](../Source/Editor/Tours/brushed_copper_pbr.tour.json) builds the material of [Examples/01_brushed_copper.mtlx](../Examples/01_brushed_copper.mtlx) from an empty graph, with typed colour and float values.
-  - [clearcoat_carpaint_pbr.tour.json](../Source/Editor/Tours/clearcoat_carpaint_pbr.tour.json), [emissive_energy_core_pbr.tour.json](../Source/Editor/Tours/emissive_energy_core_pbr.tour.json), [matte_ceramic_pbr.tour.json](../Source/Editor/Tours/matte_ceramic_pbr.tour.json) and [procedural_anodized_metal_pbr.tour.json](../Source/Editor/Tours/procedural_anodized_metal_pbr.tour.json) build [Examples/02](../Examples/02_clearcoat_carpaint.mtlx) to [Examples/05](../Examples/05_procedural_anodized_metal.mtlx) the same way.
-  - [model_viewer_and_outliner.tour.json](../Source/Editor/Tours/model_viewer_and_outliner.tour.json) walks through the Model Viewer (models, environments, lights, shadows), the Outliner and the Frame Graph.
-  - [stress_and_frame_graph.tour.json](../Source/Editor/Tours/stress_and_frame_graph.tour.json) shows the 200-node graph, the Renderer Stress panel with its map and 3D picture, and the Frame Graph.
-  - [complete_feature_showcase.tour.json](../Source/Editor/Tours/complete_feature_showcase.tour.json) visits every editor panel (Library, Outliner, Inspector, Viewport, Log, Frame Graph, Renderer Stress, Model Viewer, History) and the graph features: nodes, sockets, typed float and colour values, frames, bypass, copy and paste, and a branching undo tree.
-  - [all_features.tour.json](../Source/Editor/Tours/all_features.tour.json) (Help > Tours > Editor graph features) uses every graph command in 16 steps: adding, connecting, setting a value, making a node active, moving, undo, redo, a history branch and a jump between states.
+  - [BrushedCopperPBR.tour.json](../Source/Editor/Tours/BrushedCopperPBR.tour.json) builds the material of [Examples/01_BrushedCopper.mtlx](../Examples/01_BrushedCopper.mtlx) from an empty graph, with typed colour and float values.
+  - [ClearcoatCarPaintPBR.tour.json](../Source/Editor/Tours/ClearcoatCarPaintPBR.tour.json), [EmissiveEnergyCorePBR.tour.json](../Source/Editor/Tours/EmissiveEnergyCorePBR.tour.json), [MatteCeramicPBR.tour.json](../Source/Editor/Tours/MatteCeramicPBR.tour.json) and [ProceduralAnodizedMetalPBR.tour.json](../Source/Editor/Tours/ProceduralAnodizedMetalPBR.tour.json) build [Examples/02](../Examples/02_ClearcoatCarPaint.mtlx) to [Examples/05](../Examples/05_ProceduralAnodizedMetal.mtlx) the same way.
+  - [ModelViewerAndOutliner.tour.json](../Source/Editor/Tours/ModelViewerAndOutliner.tour.json) walks through the Model Viewer (models, environments, lights, shadows), the Outliner and the Frame Graph.
+  - [StressAndFrameGraph.tour.json](../Source/Editor/Tours/StressAndFrameGraph.tour.json) shows the 200-node graph, the Renderer Stress panel with its map and 3D picture, and the Frame Graph.
+  - [CompleteFeatureShowcase.tour.json](../Source/Editor/Tours/CompleteFeatureShowcase.tour.json) visits every editor panel (Library, Outliner, Inspector, Viewport, Log, Frame Graph, Renderer Stress, Model Viewer, History) and the graph features: nodes, sockets, typed float and colour values, frames, bypass, copy and paste, and a branching undo tree.
+  - [AllFeatures.tour.json](../Source/Editor/Tours/AllFeatures.tour.json) (Help > Tours > Editor graph features) uses every graph command in 16 steps: adding, connecting, setting a value, making a node active, moving, undo, redo, a history branch and a jump between states.
 - To add a tour to the Help menu, add a row to `BUNDLED_TOURS`; the menu and the tests pick it up.
 
 ## Testing a tour
@@ -206,7 +206,7 @@ read it with `ReadTourFile`, then call `StartTour`, `BeginTour` on a fresh docum
 To see a step without clicking, render it headless (`--tour-steps` applies the commands to the graph at once; a pointer command of an earlier step is not played, so record a tour with pointer steps instead):
 
 ```powershell
-build/<preset>/bin/<config>/prismlab_editor --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
+Build/<PresetFolder>/Bin/<config>/PrismLabEditor --tour Source/Editor/Tours/NodeEditorBasics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
 ```
 
 ## Recording a tour
@@ -215,7 +215,7 @@ With an existing editor executable, create an empty output directory and run:
 
 ```powershell
 New-Item -ItemType Directory -Force tour-frames
-<editor-executable> --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-frames tour-frames/frame-
+<editor-executable> --tour Source/Editor/Tours/NodeEditorBasics.tour.json --tour-frames tour-frames/frame-
 python -I Tools/EncodeTour.py tour-frames/frame- tour.mp4
 ```
 

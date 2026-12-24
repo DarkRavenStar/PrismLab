@@ -4,7 +4,7 @@
 // payload. RadixSortLsb takes its digit through the callback and fixes the digit width at 8 bits, so the 11-bit sort is a local
 // copy of the pass the renderer's culling code runs (Render/Cull.cpp, SortDrawItems), kept here as the measuring stick; it
 // is not shared code. Both radix sorts are stable and skip a digit every key shares, so their results must be identical, which
-// the benchmark checks. Prints the median time per size. Run the Release build: engine_core_radix_sort_bench [repeats].
+// the benchmark checks. Prints the median time per size. Run the Release build: EngineCoreRadixSortBench [repeats].
 
 #include <algorithm>
 #include <chrono>
@@ -242,7 +242,7 @@ int main(int argc, char** argv)
 
 	if (repeats == 0)
 	{
-		std::printf("Usage: engine_core_radix_sort_bench [repeats]\n");
+		std::printf("Usage: EngineCoreRadixSortBench [repeats]\n");
 
 		return 1;
 	}

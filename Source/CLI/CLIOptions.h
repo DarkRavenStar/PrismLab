@@ -1,7 +1,7 @@
 // Source/CLI/CLIOptions.h
-// The command line of prismlab_cli as one reflected struct: Source/Reflect turns the fields into flags
+// The command line of PrismLabCLI as one reflected struct: Source/Reflect turns the fields into flags
 // (--cli.import-mtlx=in.mtlx, --help). The spellings in the usage text (--import-mtlx in.mtlx, --version) are aliases listed
-// in main.cpp. Attributes read by reflect::ParseCommandLine: tooltip.
+// in Main.cpp. Attributes read by reflect::ParseCommandLine: tooltip.
 
 #pragma once
 
@@ -52,7 +52,7 @@ namespace reflect
 
 namespace cli
 {
-	// The spellings of prismlab_cli's usage text (--import-mtlx in.mtlx, --version) as aliases of the reflected --cli.* flags.
+	// The spellings of PrismLabCLI's usage text (--import-mtlx in.mtlx, --version) as aliases of the reflected --cli.* flags.
 	std::span<const reflect::CommandLineAlias> CLIFlagAliases();
 
 	// Adds CLIOptions to `registry` (before FinalizeRegistry); the generated registration code is part of every build.

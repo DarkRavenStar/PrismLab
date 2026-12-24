@@ -1,0 +1,47 @@
+# Tools/ReflectedTypesAllow.toml
+# Structs named *Settings, *Desc, *Stats or *Options in public headers that are deliberately not reflected
+# (Tools/CheckReflectedTypes.py). Each entry: "path:StructName". Everything else with such a name must be tagged
+# META_STRUCT so the inspector, JSON, command line and profile plots can see it. Remove an entry when the type is tagged.
+allow = [
+    "Source/Render/Device.h:SamplerDesc",
+    "Source/Render/Device.h:RenderPassDesc",
+    "Source/Render/GLTFImport.h:GLTFImportOptions",
+    "Source/Compression/Compress.h:CompressOptions",
+    "Source/Render/FrameGraph/FrameGraph.h:FrameGraphBufferDesc",
+    "Source/Graph/GraphTypes.h:NodeDesc",
+    "Source/Graph/GraphTypes.h:GraphDesc",
+    "Source/Jobs/JobSystem.h:JobSystemDesc",
+    # The undo tree's recording argument: pointers to static domain and type tables, built in code per change.
+    "Source/Undo/UndoHistory.h:ChangeDesc",
+    "Source/Jobs/JobSystem.h:JobStats",
+    "Source/Reflect/JSON.h:JSONOptions",
+    "Source/UI/Canvas.h:CanvasOptions",
+    "Source/Editor/Workspace.h:WorkspaceOptions",
+    # Inputs copied from the viewer and device for one background load; nothing to inspect or save.
+    "Source/Editor/ModelLoad.h:ModelLoadSettings",
+    "Source/Material/Compiler.h:LowerOptions",
+    "Source/Material/HLSLBackend.h:HLSLOptions",
+    "Source/Material/MaterialX.h:ImportOptions",
+    "Source/Render/Device.h:BufferDesc",
+    "Source/Render/Device.h:TextureDesc",
+    "Source/Render/Device.h:ShaderDesc",
+    "Source/Render/Device.h:ComputePipelineDesc",
+    "Source/Render/Device.h:GraphicsPipelineDesc",
+    "Source/Render/Device.h:DeviceDesc",
+    "Source/Render/RenderTables.h:InstanceDesc",
+    "Source/Render/FrameGraph/FrameGraph.h:FrameGraphTextureDesc",
+    "Source/Render/FrameGraph/FrameGraph.h:FrameGraphAttachmentDesc",
+    "Source/Scene/Scene.h:NodeDesc",
+    # Nested in a namespace. Counters a study allocator and each job worker keep for their callers, read in code and tests.
+    "Source/Core/TrackingAllocator.h:AllocationStats",
+    "Source/Jobs/JobSystemTypes.h:JobThreadStats",
+    # Platform set-up records with function pointers or borrowed text, filled in code at start-up.
+    "Source/Platform/CrashHandler.h:CrashHandlerDesc",
+    "Source/Platform/FileWatcher.h:FileWatcherDesc",
+    "Source/Platform/PlatformContext.h:PlatformDesc",
+    # Arguments of one writer or compressor call, built in code.
+    "Source/Reflect/Binary.h:BinaryWriteOptions",
+    "Source/Render/TextureCompression.h:CompressOptions",
+    # Per-frame environment backdrop and exposure settings on Renderer (not in prismlab_render_core metagen target).
+    "Source/Render/Renderer.h:RendererEnvironmentSettings",
+]

@@ -179,7 +179,7 @@ namespace editor
 		i32 m_FocusNode = -1;
 		// rebuild the default dock layout even if imgui.ini has one
 		bool m_ShouldResetLayout = false;
-		// folder of the bundled tours (<exe folder>/tours/), for Help > Tours
+		// folder of the bundled tours (<exe folder>/Tours/), for Help > Tours
 		const char* m_TourFolder = "";
 		// folder of the bundled MaterialX examples (<exe folder>/Examples/), for File > Bundled Examples
 		const char* m_ExampleFolder = "Examples/";
@@ -567,7 +567,7 @@ namespace editor
 	// The path of the bundled example file `fileName`: <m_ExampleFolder><fileName> (the folder ends in a slash).
 	std::string BundledExamplePath(const Workspace& workspace, const char* fileName);
 
-	// The bundled tour "Node editor basics" (<m_TourFolder>/node_editor_basics.tour.json).
+	// The bundled tour "Node editor basics" (<m_TourFolder>/NodeEditorBasics.tour.json).
 	bool StartDefaultTour(Workspace& workspace);
 
 	// Starts the bundled tour `fileStem` (Tour.h BUNDLED_TOURS) from the tour folder, like StartTourFromPath.

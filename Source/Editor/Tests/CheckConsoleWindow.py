@@ -1,7 +1,7 @@
 # Source/Editor/Tests/CheckConsoleWindow.py
 """Checks that the editor, started the way a double-click starts it, keeps no console window that ends it when it is closed.
 
-Usage: python -I CheckConsoleWindow.py <prismlab_editor> <tour file> <output folder>
+Usage: python -I CheckConsoleWindow.py <PrismLabEditor> <tour file> <output folder>
 Exit code: 0 passed, 1 failed.
 The editor gets a console of its own, as from Explorer, but hidden, and plays a tour in a hidden window. A console window that
 still belongs to it after the start is a fault: closing that window ends the process without the question about unsaved changes.

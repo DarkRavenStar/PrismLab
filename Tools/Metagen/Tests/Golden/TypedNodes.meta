@@ -1,0 +1,17 @@
+// TypedNodes.meta - golden input: a @schema turns the @node records into typed rows (no string tree at run time).
+@schema node {
+    header: "typed/NodeRow.h",
+    row: typed::NodeRow,
+    category: [string, m_Category],
+    inputs: [sockets, m_Inputs, typed::SocketRow, typed::SocketType, typed::Attribute],
+    outputs: [sockets, m_Outputs, typed::SocketRow, typed::SocketType, typed::Attribute],
+    op: [op, m_Op, typed::OpRow, typed::Op],
+    ops: [ops, m_Ops, typed::OpRow, typed::Op],
+    attr: [enum, m_Attribute, typed::Attribute],
+    mtlx_inputs: [names, m_MtlxInputs, typed::NameRow],
+}
+
+@node Mix { category: Color, inputs: [factor: float = 0.5, a: color, b: vec3 = attr.view_direction], outputs: [result: color], op: mix, mtlx_inputs: [factor: mix] }
+@node Split { category: Vector, outputs: [x: float, y: float], ops: [extract.0, extract.1] }
+// a record of a kind without a schema stays a generic string tree
+@curve Ease { points: [0, 0.5, 1] }

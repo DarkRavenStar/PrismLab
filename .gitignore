@@ -1,8 +1,8 @@
-build/
-# Release copies of codeformat and prismlab_lint (Docs/TOOLS.md): kept when build/ is deleted
-/Tools/bin/
+Build/
+# Release copies of codeformat and PrismLabLint (Docs/TOOLS.md): kept when Build/ is deleted
+/Tools/Bin/
 compile_commands.json
-/out/
+/Out/
 /.cache/
 CMakeUserPresets.json
 *.user
@@ -14,6 +14,7 @@ node_modules/
 
 # VS Code Local History snapshots
 .history/
+/Deps.local.tsv
 /deps.local.tsv
 # some compilers write preprocessor output to a file named "-"
 /-
@@ -21,4 +22,4 @@ node_modules/
 *.stackdump
 
 # user archives of Tools/PackageRelease.py
-/dist/
+/Dist/

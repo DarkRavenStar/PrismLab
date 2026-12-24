@@ -56,8 +56,8 @@ def load_rules(root):
 
 
 def load_allowlist(root):
-    """Tools/integration_allowlist.toml: [[allow]] rule = "<rule name>", path = "<file>", reason = "<why>" (all three required)."""
-    path = root / "Tools" / "integration_allowlist.toml"
+    """Tools/IntegrationAllowlist.toml: [[allow]] rule = "<rule name>", path = "<file>", reason = "<why>" (all three required)."""
+    path = root / "Tools" / "IntegrationAllowlist.toml"
     if not path.is_file():
         return set()
     entries = tomllib.loads(path.read_text(encoding="utf-8")).get("allow", [])
@@ -128,7 +128,7 @@ def selftest():
             encoding="utf-8",
         )
         (fixture / "Source" / "listed.cpp").write_text(f"void H() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
-        (fixture / "Tools" / "integration_allowlist.toml").write_text(
+        (fixture / "Tools" / "IntegrationAllowlist.toml").write_text(
             '[[allow]]\nrule = "x"\npath = "Source/listed.cpp"\nreason = "documented exception"\n', encoding="utf-8"
         )
         (fixture / "Source" / "block.cpp").write_text(f"/* {FORBIDDEN} was here\n   and {FORBIDDEN} there */\nint x;\n", encoding="utf-8")

@@ -1,11 +1,11 @@
 # Tools/Lint/Tests/CLITests.py
-"""Command-line tests of prismlab_lint and of its launcher Tools/Lint.py: exit codes, the report, the baseline options, the
+"""Command-line tests of PrismLabLint and of its launcher Tools/Lint.py: exit codes, the report, the baseline options, the
 per-phase --benchmark output, and (with --timing) the wall time of the engine and of the launcher. The judgements of every rule
-are pinned by lint_tests (Tools/Lint/Tests/LintTests.cpp); this file runs the real programs the way a developer and Tools/Check.py do.
+are pinned by LintTests (Tools/Lint/Tests/LintTests.cpp); this file runs the real programs the way a developer and Tools/Check.py do.
 
 Usage: python -IB Tools/Lint/Tests/CLITests.py [--timing [--repeat N]]
   default   run the checks over this repository's tree and over small synthetic trees; exit 0 when all pass, 1 otherwise
-  --timing  also print the median wall time in ms of `Tools/bin/prismlab_lint` and of `python -IB Tools/Lint.py` (N runs, default 5)
+  --timing  also print the median wall time in ms of `Tools/Bin/PrismLabLint` and of `python -IB Tools/Lint.py` (N runs, default 5)
 """
 
 import argparse
@@ -27,12 +27,12 @@ SYNTHETIC_RULES = """
 [acronyms]
 preferred = ["UI"]
 scan_dirs = ["Source"]
-baseline = "Tools/acronym_baseline.tsv"
+baseline = "Tools/AcronymBaseline.tsv"
 [function_length]
 max_lines = 5
 scan_dirs = ["Source"]
 suffixes = [".cpp"]
-baseline = "Tools/function_length_baseline.tsv"
+baseline = "Tools/FunctionLengthBaseline.tsv"
 [control_nesting]
 max_depth = 3
 [local_types]
@@ -78,7 +78,7 @@ def function_text(name, lines):
 def synthetic_tree(folder):
     root = Path(folder)
     (root / "Tools").mkdir()
-    (root / "Tools" / "lint_rules.toml").write_text(SYNTHETIC_RULES, encoding="utf-8")
+    (root / "Tools" / "LintRules.toml").write_text(SYNTHETIC_RULES, encoding="utf-8")
     (root / "Source").mkdir()
     return root
 
@@ -93,12 +93,12 @@ def repository_expectations(engine):
     unknown = run([sys.executable, "-IB", str(ROOT / "Tools" / "Lint.py"), "--only", "no-such-rule"])
     bad_option = run([sys.executable, "-IB", str(ROOT / "Tools" / "Lint.py"), "--no-such-option"])
     baseline = run([engine, "--root", str(ROOT), "--function-baseline"])
-    committed = (ROOT / "Tools" / "function_length_baseline.tsv").read_bytes().replace(b"\r\n", b"\n")
+    committed = (ROOT / "Tools" / "FunctionLengthBaseline.tsv").read_bytes().replace(b"\r\n", b"\n")
     lines = direct.stdout.splitlines()
     return (
         ("the repository passes", (direct.returncode, lines[-1] if lines else ""), (0, "lint: PASS (0 failed rules)")),
         ("the launcher prints the engine's report unchanged", (launched.returncode, launched.stdout), (0, direct.stdout)),
-        # the regex rules are read from lint_rules.toml, so the list never goes stale
+        # the regex rules are read from LintRules.toml, so the list never goes stale
         (
             "every enabled rule reports",
             [line.split(":")[0] for line in lines[:-1]],
@@ -111,7 +111,7 @@ def repository_expectations(engine):
                 "header_comment_spacing",
                 *[
                     rule["id"]
-                    for rule in tomllib.loads((ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8"))["regex_rules"]
+                    for rule in tomllib.loads((ROOT / "Tools" / "LintRules.toml").read_text(encoding="utf-8"))["regex_rules"]
                     if rule.get("enabled", True)
                 ],
                 "anonymous namespaces",
@@ -150,15 +150,15 @@ def baseline_expectations(engine):
         refused = run([*lint, "--update-baseline"])
         refused_files = sorted(path.name for path in (root / "Tools").iterdir())
         created = run([*lint, "--init-baseline"])
-        functions = root / "Tools" / "function_length_baseline.tsv"
+        functions = root / "Tools" / "FunctionLengthBaseline.tsv"
 
         def rows(path):
             return [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
 
-        created_rows = rows(functions), rows(root / "Tools" / "acronym_baseline.tsv")
+        created_rows = rows(functions), rows(root / "Tools" / "AcronymBaseline.tsv")
         (root / "Source" / "A.cpp").write_text(function_text("A", 7), encoding="utf-8")
         shrunk = run([*lint, "--update-baseline"])
-        shrunk_rows = rows(functions), rows(root / "Tools" / "acronym_baseline.tsv")
+        shrunk_rows = rows(functions), rows(root / "Tools" / "AcronymBaseline.tsv")
         (root / "Source" / "A.cpp").write_text(function_text("A", 9), encoding="utf-8")
         (root / "Source" / "B.cpp").write_text(function_text("B", 9), encoding="utf-8")
         grown = run([*lint, "--update-baseline"])
@@ -167,7 +167,7 @@ def baseline_expectations(engine):
         return (
             ("a function over the limit fails the run", failing.returncode, 1),
             ("--update-baseline refuses a missing baseline", (refused.returncode, "pass --init-baseline" in refused.stderr), (2, True)),
-            ("the refusal writes nothing", refused_files, ["lint_rules.toml"]),
+            ("the refusal writes nothing", refused_files, ["LintRules.toml"]),
             (
                 "--init-baseline creates both and passes",
                 (created.returncode, created_rows),
@@ -193,12 +193,12 @@ def launcher_expectations():
         (
             "the engine in use was built from these sources",
             tool_sources.program_hash(engine),
-            tool_sources.source_hash("prismlab_lint"),
+            tool_sources.source_hash("PrismLabLint"),
         ),
         (
             "--source-hash answers in a folder outside every checkout",
             run([str(engine), "--source-hash"], cwd=tempfile.gettempdir()).stdout.strip(),
-            tool_sources.source_hash("prismlab_lint"),
+            tool_sources.source_hash("PrismLabLint"),
         ),
         (
             "the report's closing line is parsed",
@@ -222,9 +222,9 @@ def timing(engine, repeat):
     """Median wall ms over `repeat` runs: the engine cold (--no-cache), warm (cached), on one file, and the launcher (warm)."""
     single_file = "Source/UI/CanvasDraw.cpp"
     for label, arguments in (
-        ("prismlab_lint --no-cache (cold)", [engine, "--root", str(ROOT), "--no-cache"]),
-        ("prismlab_lint (warm, cached)", [engine, "--root", str(ROOT)]),
-        (f"prismlab_lint --file {single_file}", [engine, "--root", str(ROOT), "--file", single_file]),
+        ("PrismLabLint --no-cache (cold)", [engine, "--root", str(ROOT), "--no-cache"]),
+        ("PrismLabLint (warm, cached)", [engine, "--root", str(ROOT)]),
+        (f"PrismLabLint --file {single_file}", [engine, "--root", str(ROOT), "--file", single_file]),
         ("python -IB Tools/Lint.py (warm, cached)", [sys.executable, "-IB", str(ROOT / "Tools" / "Lint.py")]),
     ):
         run([engine, "--root", str(ROOT)])  # fills the cache (and the OS file cache) before the samples
@@ -238,7 +238,7 @@ def timing(engine, repeat):
         )
 
 
-# One bad and one good sample per architecture rule of Tools/lint_rules.toml. A rule whose pattern stops
+# One bad and one good sample per architecture rule of Tools/LintRules.toml. A rule whose pattern stops
 # matching, or starts matching good code, fails here. The real file is used with the rule caps set to 0, so one match fails.
 RULE_SAMPLES = {
     "no_virtual": ("struct A\n{\n\tvirtual void F();\n};\n", "struct A\n{\n\tvoid F();\n};\n"),
@@ -271,7 +271,7 @@ RULE_SAMPLES = {
 
 
 def rule_folders(node):
-    """Every folder a lint_rules.toml names in a `dirs` or `scan_dirs` list, however deep in its tables."""
+    """Every folder a LintRules.toml names in a `dirs` or `scan_dirs` list, however deep in its tables."""
     folders = []
     if isinstance(node, dict):
         for key, value in node.items():
@@ -284,7 +284,7 @@ def rule_folders(node):
 
 def rule_sample_expectations(engine):
     """Each rule of RULE_SAMPLES fails on its bad sample and passes on its good one, over a synthetic tree with the repository's rules."""
-    rules_text = (ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8")
+    rules_text = (ROOT / "Tools" / "LintRules.toml").read_text(encoding="utf-8")
     zeroed = re.sub(
         r'(id = "(?:no_virtual|no_inheritance|no_shared_ownership|no_raw_threads|no_sfinae|todo_needs_task_id|no_disabled_code|no_sleep|braced|compound_return)[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+',
         r"\1max_uses = 0",
@@ -294,10 +294,10 @@ def rule_sample_expectations(engine):
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         (root / "Tools").mkdir()
-        (root / "Tools" / "lint_rules.toml").write_text(zeroed, encoding="utf-8")
+        (root / "Tools" / "LintRules.toml").write_text(zeroed, encoding="utf-8")
         for directory in rule_folders(tomllib.loads(zeroed)):
             (root / directory).mkdir(parents=True, exist_ok=True)
-        for baseline in ("acronym_baseline.tsv", "function_length_baseline.tsv"):
+        for baseline in ("AcronymBaseline.tsv", "FunctionLengthBaseline.tsv"):
             (root / "Tools" / baseline).write_text("", encoding="utf-8")
         sample = root / "Source" / "Sample.cpp"
         for sample_name, (bad, good) in RULE_SAMPLES.items():
@@ -317,13 +317,13 @@ def rule_sample_expectations(engine):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="prismlab_lint and Tools/Lint.py command-line tests")
+    parser = argparse.ArgumentParser(description="PrismLabLint and Tools/Lint.py command-line tests")
     parser.add_argument("--timing", action="store_true", help="also print the median wall time of the engine and of the launcher")
     parser.add_argument("--repeat", type=int, default=5, help="runs per timing (default 5)")
     options = parser.parse_args()
     engine, problem = LINT.find_engine()
     if engine is None:
-        print(f"cli_tests: no prismlab_lint: {problem}")
+        print(f"cli_tests: no PrismLabLint: {problem}")
         return 1
     failures = 0
     for name, found, expected in (

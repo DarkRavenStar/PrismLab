@@ -1,13 +1,13 @@
 # Source/Jobs/Bench/JobsSweep.py
-# Runs jobs_bench for every job-system variant at several thread counts and prints Markdown tables (Docs/Benchmarks/Jobs.md).
-"""Usage (from the repository root, after building jobs_bench in Release):
-  python -I Source/Jobs/Bench/JobsSweep.py <path to jobs_bench(.exe)> [--threads 1,2,4,8,...] [--variants all|name,...]
+# Runs JobsBench for every job-system variant at several thread counts and prints Markdown tables (Docs/Benchmarks/Jobs.md).
+"""Usage (from the repository root, after building JobsBench in Release):
+  python -I Source/Jobs/Bench/JobsSweep.py <path to JobsBench(.exe)> [--threads 1,2,4,8,...] [--variants all|name,...]
                                      [--csv out.csv] [--markdown out.md]
 
 Timing run: run it with nothing else competing for the cores, e.g.
   python -I Source/Jobs/Bench/JobsSweep.py ...
 
-Each (variant, thread count) is one jobs_bench process; jobs_bench already keeps the best of 5 repeats per test.
+Each (variant, thread count) is one JobsBench process; JobsBench already keeps the best of 5 repeats per test.
 Threads = workers + 1 (the producer / creating thread counts as one). 1 thread is inline mode, the same for every
 variant, so it is run once. A row whose process fails or prints WRONG RESULT stops the sweep with its output.
 """
@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# name: jobs_bench arguments (queue, wake, ParallelFor kind[, wait kind]). The first is the baseline.
+# name: JobsBench arguments (queue, wake, ParallelFor kind[, wait kind]). The first is the baseline.
 VARIANTS = {
     "baseline": ("spin", "condvar", "eager"),
     "chaselev": ("chaselev", "condvar", "eager"),

@@ -25,7 +25,7 @@ namespace
 	}
 
 	// The editor's culling path, once: --cull cpu and gpu as asked; auto (the default) follows the device's probe, as
-	// prismlab_render's --cull auto does (render::ChooseCullMode).
+	// PrismLabRender's --cull auto does (render::ChooseCullMode).
 	void ChooseEditorCullMode(editor::EditorGPU& gpu, const char* shaderDirectory)
 	{
 		gpu.m_HasChosenCullMode = true;

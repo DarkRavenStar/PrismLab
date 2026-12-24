@@ -48,8 +48,8 @@ macro(prismlab_add_imgui)
         "${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp" "${IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp"
         "${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp")
     target_include_directories(imgui SYSTEM PUBLIC "${IMGUI_DIR}" "${IMGUI_DIR}/backends" "${CMAKE_SOURCE_DIR}/ThirdParty/vulkan/include")
-    # our config (32-bit ImDrawIdx), see ThirdParty/imgui_user_config.h; PUBLIC: every includer of imgui.h must see the same index type
-    target_compile_definitions(imgui PUBLIC IMGUI_USER_CONFIG="${CMAKE_SOURCE_DIR}/ThirdParty/imgui_user_config.h" IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
+    # our config (32-bit ImDrawIdx), see ThirdParty/ImGuiUserConfig.h; PUBLIC: every includer of imgui.h must see the same index type
+    target_compile_definitions(imgui PUBLIC IMGUI_USER_CONFIG="${CMAKE_SOURCE_DIR}/ThirdParty/ImGuiUserConfig.h" IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
     target_link_libraries(imgui PUBLIC ${PRISMLAB_SDL_TARGET})
     target_compile_features(imgui PUBLIC cxx_std_17)
     if(PRISMLAB_ZIG)

@@ -1,5 +1,5 @@
 # Tools/CheckLayers.py
-"""Layer check: a library target may link only targets of the same or a lower layer (Tools/layers.toml).
+"""Layer check: a library target may link only targets of the same or a lower layer (Tools/Layers.toml).
 
 Usage: python -I Tools/CheckLayers.py [--selftest]
 Reads every CMakeLists.txt and *.cmake file in the tree (not ThirdParty/ or build*/), takes each
@@ -11,7 +11,7 @@ number. A linked name is found wherever it stands in the call:
     words it passes on (${ARG_<KEYWORD>}, ${ARGN} or a named parameter).
 It reads the text only: a link made in another way (set_target_properties, a name assembled from pieces, a helper that calls
 a second helper) is not seen. Every add_library target (not an ALIAS, not a name built from a variable) must have a layer row
-or sit in the `unlayered` list of layers.toml, otherwise it is reported: a new library cannot escape the rule by not being
+or sit in the `unlayered` list of Layers.toml, otherwise it is reported: a new library cannot escape the rule by not being
 listed. Exit code: 0 clean, 1 a violation or a failed self-test.
 --selftest first runs the checker on fixtures that link upward and requires each link to be reported (a checker that finds
 nothing is not a checker), then checks the real tree.
@@ -38,18 +38,18 @@ VARIABLE_DEPTH = 4  # how many variables-inside-variables are followed
 
 
 def load_layers(root):
-    return tomllib.loads((root / "Tools" / "layers.toml").read_text(encoding="utf-8"))["layers"]
+    return tomllib.loads((root / "Tools" / "Layers.toml").read_text(encoding="utf-8"))["layers"]
 
 
 def load_unlayered(root):
-    return set(tomllib.loads((root / "Tools" / "layers.toml").read_text(encoding="utf-8")).get("unlayered", []))
+    return set(tomllib.loads((root / "Tools" / "Layers.toml").read_text(encoding="utf-8")).get("unlayered", []))
 
 
 def cmake_files(root):
     paths = []
     for folder, dirs, files in os.walk(root):
         if Path(folder) == root:
-            dirs[:] = [name for name in dirs if name not in SKIPPED_DIRS and not name.startswith("build")]
+            dirs[:] = [name for name in dirs if name not in SKIPPED_DIRS and not name.lower().startswith("build")]
         paths.extend(Path(folder) / name for name in files if name == "CMakeLists.txt" or name.endswith(".cmake"))
     yield from sorted(paths)
 
@@ -135,7 +135,7 @@ def check_tree(root, layers, unlayered=frozenset()):
             name = match.group(1)
             if "ALIAS" in match.group(2) or "$" in name or name in layers or name in unlayered:
                 continue
-            problems.append(f"{name_of_file}: library {name} has no layer in Tools/layers.toml and is not in `unlayered`")
+            problems.append(f"{name_of_file}: library {name} has no layer in Tools/Layers.toml and is not in `unlayered`")
         for match in LINK_CALL.finditer(text):
             target = expand(match.group(1), local, shared).split()
             if len(target) != 1:
@@ -169,7 +169,7 @@ def selftest(layers):
         if len(found) != 1 or "engine_jobs" not in found[0]:
             print("selftest failed: the fixture's upward link was not reported:", found)
             return 1
-        # A library missing from layers.toml is a violation too.
+        # A library missing from Layers.toml is a violation too.
         (fixture / "CMakeLists.txt").write_text("add_library(brand_new_library STATIC a.cpp)\n", encoding="utf-8")
         found = check_tree(fixture, layers)
         if len(found) != 1 or "brand_new_library" not in found[0]:

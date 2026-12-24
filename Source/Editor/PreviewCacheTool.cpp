@@ -108,7 +108,7 @@ int main(int argc, char** argv)
 
 	if (arguments.size() != 2)
 	{
-		std::fprintf(stderr, "usage: prismlab_preview_cache <output-directory>\n");
+		std::fprintf(stderr, "usage: PrismLabPreviewCache <output-directory>\n");
 
 		return 2;
 	}

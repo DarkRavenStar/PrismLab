@@ -15,7 +15,7 @@ Unless a line says otherwise, the figures were measured on 2026-12-21 on:
 Phone figures are from a Google Pixel 6 Pro (Mali-G78) with Android 16.
 "Not measured" means that no measurement exists; no figure on this page is estimated.
 
-The programs named below are in `build/msvc/bin/Release/` after:
+The programs named below are in `Build/MSVC/Bin/Release/` after:
 
 ```powershell
 cmake --preset msvc
@@ -34,19 +34,19 @@ The tools that have measured PrismLab, by question.
 
 | Question | Tool | Where |
 |---|---|---|
-| time of one piece of code | the benchmark programs (`*_bench`) | built in, [Benchmarks](Benchmarks/README.md) |
+| time of one piece of code | the benchmark programs (`*Bench`) | built in, [Benchmarks](Benchmarks/README.md) |
 | build and test time | `Tools/Check.py` | built in |
-| frame, CPU and GPU time of the renderer | `prismlab_render --scene stress` (GPU timestamps) | built in |
+| frame, CPU and GPU time of the renderer | `PrismLabRender --scene stress` (GPU timestamps) | built in |
 | frame time of the editor | `--report-timing`, the Performance tab | built in |
 | time per zone and per job, as a timeline | Tracy | client built in, viewer separate |
 | time per zone, as a table | `--zone-summary FILE` | built in |
 | heap calls in one frame | the allocation tests (`*AllocationTests.cpp`) | built in |
-| cache-line layout and padding | `prismlab_cli --cache-lines`, `Tools/StructLayout.py` | built in |
-| false sharing between cores | `engine_jobs_false_sharing_bench` | built in |
+| cache-line layout and padding | `PrismLabCLI --cache-lines`, `Tools/StructLayout.py` | built in |
+| false sharing between cores | `EngineJobsFalseSharingBench` | built in |
 | functions that take the most CPU time | Intel VTune Profiler (hotspots, software sampling) | separate |
 | cache misses, simulated | DynamoRIO `drcachesim` | separate |
 | time and hardware metrics of each GPU pass | NVIDIA Nsight Graphics (GPU Trace) | separate |
-| draws, dispatches and barriers of one frame | RenderDoc, with `prismlab_render --renderdoc-capture` | option built in, RenderDoc separate |
+| draws, dispatches and barriers of one frame | RenderDoc, with `PrismLabRender --renderdoc-capture` | option built in, RenderDoc separate |
 | peak memory of a process | Windows process memory counters | part of Windows |
 | graphics memory of a process | Windows `GPU Process Memory` counters | part of Windows |
 | graphics memory of the whole card | `nvidia-smi` | part of the NVIDIA driver |
@@ -55,7 +55,7 @@ On the Android phone:
 
 | Question | Tool |
 |---|---|
-| CPU and GPU time per frame | `prismlab_render` in the app (GPU timestamps) |
+| CPU and GPU time per frame | `PrismLabRender` in the app (GPU timestamps) |
 | memory | `adb shell dumpsys meminfo` |
 | battery level and temperature | `adb shell dumpsys battery` |
 
@@ -96,11 +96,11 @@ Material graphs compile while the editor runs:
 
 | Step | Time | Measure with |
 |---|---:|---|
-| lower, optimise and write HLSL, 20 nodes | 0.012 ms | `prismlab_material_bench` |
-| the same, 200 nodes | 0.076 ms | `prismlab_material_bench` |
-| the same, 2,000 nodes | 0.748 ms | `prismlab_material_bench` |
-| DXC in process, one 200-node shader to DXIL (2026-11-08) | 22.9 ms | `prismlab_material_dxc_bench` |
-| DXC in process, one 200-node shader to SPIR-V (2026-11-08) | 31.5 ms | `prismlab_material_dxc_bench` |
+| lower, optimise and write HLSL, 20 nodes | 0.012 ms | `PrismLabMaterialBench` |
+| the same, 200 nodes | 0.076 ms | `PrismLabMaterialBench` |
+| the same, 2,000 nodes | 0.748 ms | `PrismLabMaterialBench` |
+| DXC in process, one 200-node shader to DXIL (2026-11-08) | 22.9 ms | `PrismLabMaterialDXCBench` |
+| DXC in process, one 200-node shader to SPIR-V (2026-11-08) | 31.5 ms | `PrismLabMaterialDXCBench` |
 
 ## Memory
 
@@ -108,8 +108,8 @@ Editor and renderer on the stress scene at 1920x1080, median of 5 runs.
 
 | Process | Peak working set (MiB) | Rise in graphics memory, whole card (MiB) |
 |---|---:|---:|
-| `prismlab_editor`, stress scene | 302 | 85 |
-| `prismlab_render`, 100,000 instances | 163 | 85 |
+| `PrismLabEditor`, stress scene | 302 | 85 |
+| `PrismLabRender`, 100,000 instances | 163 | 85 |
 
 Video memory of the editor alone, one run each, from the Windows `GPU Process Memory` counters:
 
@@ -121,9 +121,9 @@ Video memory of the editor alone, one run each, from the Windows `GPU Process Me
 | SDL GPU (Direct3D 12), stress scene | 80 | 108 / 108 |
 
 Textures:
-the four 1K textures of the SciFiHelmet model take 5.3 MiB as BC7 and 21.3 MiB as RGBA8 (`prismlab_texture_codec_bench`).
+the four 1K textures of the SciFiHelmet model take 5.3 MiB as BC7 and 21.3 MiB as RGBA8 (`PrismLabTextureCodecBench`).
 
-Heap calls while editing a material (`prismlab_editor_allocation_tests`):
+Heap calls while editing a material (`PrismLabEditorAllocationTests`):
 a warmed-up recompile makes 0 `operator new` calls in a frame, and a frame that drags a value to a new number makes 11.
 
 On the phone the editor, in a Debug build, holds 275 MiB (PSS), with no growth over 5 minutes.
@@ -144,7 +144,7 @@ The graphics card stayed the RTX 4070, so this is not a figure for a low-end PC.
 
 ### Renderer: scene size, draw calls, CPU and GPU time
 
-`prismlab_render --backend vulkan --scene stress --instances N --frames 300 --size 1920x1080 --cull cpu` (or `gpu`).
+`PrismLabRender --backend vulkan --scene stress --instances N --frames 300 --size 1920x1080 --cull cpu` (or `gpu`).
 Times are medians per frame.
 
 | Instances | Visible | Triangles drawn | Culling on | Draw calls | CPU (ms) | GPU (ms) |
@@ -163,31 +163,31 @@ Culling on the GPU takes 0.14 ms of CPU and 41.0 ms of GPU time per frame there,
 
 ### Model viewer
 
-- 100 spheres in 25 materials with shadows draw with 27 draw calls (asserted by `prismlab_render_renderer_gpu_tests`).
+- 100 spheres in 25 materials with shadows draw with 27 draw calls (asserted by `PrismLabRenderRendererGPUTests`).
 
 ## CPU work
 
 | Work | Time | Measure with |
 |---|---:|---|
-| frame preparation of 100,000 instances (cull, draw items, sort), 8 workers | 0.245 ms | `prismlab_render_dod_parallel_bench` |
-| draw lists for 100,000 draws | 0.93 ms | `prismlab_viewer_prepare_bench` |
-| instanced batches for 100,000 draws | 2.66 ms | `prismlab_viewer_prepare_bench` |
-| frame graph compile, 64 passes, no `operator new` call | 0.009 ms | `prismlab_material_allocator_bench` |
-| transforms of 1,000,000 scene nodes, wide tree, one thread | 9.2 ms | `prismlab_scene_propagation_bench` (configure with `-DENGINE_SCENE_BENCH=ON`) |
-| the same, 8 workers | 1.9 ms | `prismlab_scene_propagation_bench` |
-| transforms of 1,000,000 nodes in 1,000 chains, 8 workers | 9.0 ms | `prismlab_scene_propagation_bench` |
+| frame preparation of 100,000 instances (cull, draw items, sort), 8 workers | 0.245 ms | `PrismLabRenderDODParallelBench` |
+| draw lists for 100,000 draws | 0.93 ms | `PrismLabViewerPrepareBench` |
+| instanced batches for 100,000 draws | 2.66 ms | `PrismLabViewerPrepareBench` |
+| frame graph compile, 64 passes, no `operator new` call | 0.009 ms | `PrismLabMaterialAllocatorBench` |
+| transforms of 1,000,000 scene nodes, wide tree, one thread | 9.2 ms | `PrismLabScenePropagationBench` (configure with `-DENGINE_SCENE_BENCH=ON`) |
+| the same, 8 workers | 1.9 ms | `PrismLabScenePropagationBench` |
+| transforms of 1,000,000 nodes in 1,000 chains, 8 workers | 9.0 ms | `PrismLabScenePropagationBench` |
 
 ## Job system
 
 | Measure | Value | Measure with |
 |---|---:|---|
-| synthetic frame of jobs, 28 threads, median | 3.31 ms | `engine_jobs_frame_bench` |
-| jobs per second in that run | 42,259 | `engine_jobs_frame_bench` |
-| the same frame, 4 threads, median / 99th percentile | 6.14 / 8.28 ms | `engine_jobs_frame_bench --threads 4` |
-| 8 jobs submitted and waited for, back to back, median | 1.4 us | `engine_jobs_burst_bench` |
-| 64 jobs, back to back, median | 10.5 us | `engine_jobs_burst_bench` |
-| cost of one tiny job, 7 workers (2026-12-05) | 162.6 ns | `jobs_bench` |
-| cost of one `ParallelFor` chunk, 7 workers (2026-12-05) | 17.3 ns | `jobs_bench` |
+| synthetic frame of jobs, 28 threads, median | 3.31 ms | `EngineJobsFrameBench` |
+| jobs per second in that run | 42,259 | `EngineJobsFrameBench` |
+| the same frame, 4 threads, median / 99th percentile | 6.14 / 8.28 ms | `EngineJobsFrameBench --threads 4` |
+| 8 jobs submitted and waited for, back to back, median | 1.4 us | `EngineJobsBurstBench` |
+| 64 jobs, back to back, median | 10.5 us | `EngineJobsBurstBench` |
+| cost of one tiny job, 7 workers (2026-12-05) | 162.6 ns | `JobsBench` |
+| cost of one `ParallelFor` chunk, 7 workers (2026-12-05) | 17.3 ns | `JobsBench` |
 
 On four efficiency cores the same frame has a 99th percentile of 20.7 to 26.5 ms, above the 16.7 ms of 60 frames per second.
 
@@ -195,7 +195,7 @@ On four efficiency cores the same frame has a 99th percentile of 20.7 to 26.5 ms
 
 ### Layout of the GPU rows
 
-`prismlab_cli --cache-lines all`, 64-byte lines.
+`PrismLabCLI --cache-lines all`, 64-byte lines.
 "Straddling" counts rows that touch more lines than their size needs.
 
 | Struct | Row (B) | Rows per line | Straddling (%) |

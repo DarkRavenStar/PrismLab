@@ -1,6 +1,6 @@
 // Source/Jobs/Bench/JobsBench.cpp
 // Throughput of tiny jobs, ParallelFor with small chunks, fan-out / fan-in and recursive fork-join, per variant.
-// Usage: jobs_bench <workers> [spin|chaselev|ring] [condvar|futex] [eager|split|batches] [help|fiber]
+// Usage: JobsBench <workers> [spin|chaselev|ring] [condvar|futex] [eager|split|batches] [help|fiber]
 //   (defaults: 7 workers and the JobSystemDesc defaults). Best of REPEAT_COUNT for each test:
 //   tiny        one producer submits 2^20 jobs whose body is one atomic add on a SHARED counter, then waits (ns/job);
 //               the body itself bounces a cache line between all threads, so this is the pessimistic test
@@ -219,7 +219,7 @@ int main(int argc, char** argv)
 #endif
 	std::printf
 	(
-		"jobs_bench workers=%u queue=%s wake=%s pfor=%s wait=%s (best of %d)\n",
+		"JobsBench workers=%u queue=%s wake=%s pfor=%s wait=%s (best of %d)\n",
 		workerCount,
 		queueName,
 		wakeName,

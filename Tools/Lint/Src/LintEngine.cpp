@@ -48,7 +48,7 @@ namespace prismlint
 		constexpr std::string_view ANONYMOUS_SUFFIX = ".cpp";
 		constexpr std::string_view ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: ";
 		// the file list of nested_anonymous_namespaces, below the root (the same file Tools/Check.py anonymous_namespace_report writes)
-		constexpr std::string_view ANONYMOUS_LOG = "build/check-logs/lint-anonymous-namespace.log";
+		constexpr std::string_view ANONYMOUS_LOG = "Build/CheckLogs/LintAnonymousNamespace.log";
 		// the second definition of a name in one file is Name#2
 		constexpr std::string_view DUPLICATE_MARK = "#";
 		// acronym declarations
@@ -654,7 +654,7 @@ namespace prismlint
 
 			if (!off.empty())
 			{
-				error = "lint rule(s) " + Join(off, ", ") + " are disabled (enabled = false in Tools/lint_rules.toml): not run";
+				error = "lint rule(s) " + Join(off, ", ") + " are disabled (enabled = false in Tools/LintRules.toml): not run";
 
 				return false;
 			}
@@ -1946,7 +1946,7 @@ namespace prismlint
 			"# PascalCase names that spell an acronym in title case and are allowed for now (path, kind, name).\n"
 			"# Rename them and drop their rows; never add rows (python -IB Tools/Lint.py --update-baseline only removes).\n";
 
-		// The folders above a file whose name spells a preferred acronym in title case (Source/Cli, not Source/CLI).
+		// The folders above a file whose name spells a preferred acronym in title case (Source/CLI, not Source/CLI).
 		// A folder is reported with the first file found below it: `reportedFolders` holds the folders already looked at in this
 		// run, so a folder of fifty files yields one finding. The finding names the folder path, type "folder".
 		void AddFolderFindings(
@@ -2370,7 +2370,7 @@ namespace prismlint
 			{
 				out.m_Failures.push_back
 				(
-					rule.m_Name + ": invalid pattern '" + rule.m_Pattern + "' in Tools/lint_rules.toml: " + compiled.m_Error
+					rule.m_Name + ": invalid pattern '" + rule.m_Pattern + "' in Tools/LintRules.toml: " + compiled.m_Error
 				);
 
 				Emit(report, out, rule.m_Name + ": not run");
@@ -2602,7 +2602,7 @@ namespace prismlint
 			}
 			else if (count < maxAllowed)
 			{
-				line += ": lower [nested_anonymous_namespaces] max_allowed in Tools/lint_rules.toml from " +
+				line += ": lower [nested_anonymous_namespaces] max_allowed in Tools/LintRules.toml from " +
 					std::to_string(maxAllowed) + " to " + std::to_string(count);
 			}
 			else

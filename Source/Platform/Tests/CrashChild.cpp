@@ -1,6 +1,6 @@
 // Source/Platform/Tests/CrashChild.cpp
 // A small program that crashes on purpose; Tests/CrashHandlerTests.cpp starts it and inspects what it leaves behind.
-//   engine_platform_crash_child <output folder> <access|abort|divide|stack|thread|trap|exit> (trap: not on Windows)
+//   EnginePlatformCrashChild <output folder> <access|abort|divide|stack|thread|trap|exit> (trap: not on Windows)
 
 #include <cstdlib>
 #include <cstring>

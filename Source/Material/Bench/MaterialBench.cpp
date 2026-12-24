@@ -2,7 +2,7 @@
 // Compile-time benchmark of the material compiler: lower + optimise + HLSL for chains of 20, 200 and 2000 nodes,
 // then one DXC compile (DXIL and SPIR-V) of the 200-node material when DXC is found. Results: Docs/Modules/Material.md.
 // It also times InterpretImage (SIMD packets) against the per-pixel scalar Interpret loop (ms and MPix/s).
-// USAGE: prismlab_material_bench [--repeat N]
+// USAGE: PrismLabMaterialBench [--repeat N]
 
 #include <algorithm>
 #include <charconv>
@@ -196,7 +196,7 @@ int main(int argc, char** argv)
 	{
 		if (std::strcmp(argv[i], "--repeat") != 0 || i + 1 >= argc)
 		{
-			std::printf("Usage: prismlab_material_bench [--repeat N]\n");
+			std::printf("Usage: PrismLabMaterialBench [--repeat N]\n");
 
 			return 1;
 		}
@@ -208,7 +208,7 @@ int main(int argc, char** argv)
 
 		if (error != std::errc{} || end != valueEnd || parsedRepeat <= 0)
 		{
-			std::printf("Usage: prismlab_material_bench [--repeat N]\n");
+			std::printf("Usage: PrismLabMaterialBench [--repeat N]\n");
 
 			return 1;
 		}

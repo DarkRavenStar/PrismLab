@@ -50,7 +50,7 @@ def main():
     tool_common.fetch_missing_submodules()
 
     # build.ninja is written only by a configure that finished; CMakeCache.txt is left behind by a failed one too.
-    build = ROOT / "build" / PRESET
+    build = tool_common.load_tool("Toolchains").build_folder(PRESET)
 
     if not (build / "build.ninja").is_file():
         in_toolchain("cmake", "--preset", PRESET)
@@ -65,7 +65,7 @@ def main():
 
     if options.run:
         configuration = "Release" if PRESET == "msvc" and options.release else "Debug"
-        call([build / "bin" / configuration / ("prismlab_editor.exe" if os.name == "nt" else "prismlab_editor")])
+        call([build / "Bin" / configuration / ("PrismLabEditor.exe" if os.name == "nt" else "PrismLabEditor")])
 
     return 0
 

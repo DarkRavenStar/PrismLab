@@ -4,7 +4,7 @@
 // optimised, compiled by DXC through the shader service, evaluated on a 32 x 32 grid by the dump pass, and every surface field
 // of every pixel is compared with the interpreter at the same shading inputs. A value edit (parameter block rewrite, no
 // recompile) and a final lit preview are checked as well.
-//   prismlab_render_material_gpu_tests [--backend direct3d12|vulkan] [--out DIR]     exit 0 = pass, 1 = fail, 77 = skipped
+//   PrismLabRenderMaterialGPUTests [--backend direct3d12|vulkan] [--out DIR]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>
 #include <array>
@@ -1144,7 +1144,7 @@ namespace
 		render::DestroyMaterial(program);
 	}
 
-	// The emission of Examples/03_emissive_energy_core.mtlx, every channel above 1: the preview shows cyan, not white.
+	// The emission of Examples/03_EmissiveEnergyCore.mtlx, every channel above 1: the preview shows cyan, not white.
 	void RunBrightEmission(TestContext& context)
 	{
 		std::printf("emission above 1 keeps its colour\n");

@@ -1,7 +1,7 @@
 // Source/Core/Bench/LogBench.cpp
 // Not a CTest test: how core::LogTo scales with the number of threads logging at once. With the default arguments every line
 // goes to a sink that drops it, so the time is the formatting and whatever the threads contend on; `--stderr` uses the default
-// sink (redirect stderr to a file or NUL). Run the Release build: engine_core_log_bench [--stderr] [lines per thread].
+// sink (redirect stderr to a file or NUL). Run the Release build: EngineCoreLogBench [--stderr] [lines per thread].
 
 #include <algorithm>
 #include <chrono>

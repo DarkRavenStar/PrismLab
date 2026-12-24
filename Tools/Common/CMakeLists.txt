@@ -1,4 +1,4 @@
-# Tools/Common: the pieces metagen, codeformat and prismlab_lint share (file helpers, the worker pool, C++ and SIMD byte
+# Tools/Common: the pieces metagen, codeformat and PrismLabLint share (file helpers, the worker pool, C++ and SIMD byte
 # scans). Header-only INTERFACE library with no engine dependency, so every tool keeps building on its own. A tool adds it with
 #   if(NOT TARGET tools_common) add_subdirectory(<path to Tools/Common> tools_common) endif()
 add_library(tools_common INTERFACE)

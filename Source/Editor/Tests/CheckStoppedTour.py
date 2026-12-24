@@ -1,7 +1,7 @@
 # Source/Editor/Tests/CheckStoppedTour.py
 """Checks that a tour recording ends, and fails, when a step of the tour ends the tour.
 
-Usage: python -I CheckStoppedTour.py <prismlab_editor> <tour file> <output folder>
+Usage: python -I CheckStoppedTour.py <PrismLabEditor> <tour file> <output folder>
 Exit code: 0 passed, 1 failed.
 The tour's first step opens a new document, which stops the tour. The recording must then stop.
 """

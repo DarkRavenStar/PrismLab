@@ -4,7 +4,7 @@ This page explains how the editor is built, run and tested on Android, and how t
 Read it before you build an APK or change touch handling.
 
 PrismLab on Android is the same editor source (`Source/Editor`) built as `libmain.so` and started by SDL3's Java host.
-The Java/Gradle project is generated, disposable and ignored: `build/android-host/<abi>/org.prismlab.editor/`.
+The Java/Gradle project is generated, disposable and ignored: `Build/AndroidHost/<abi>/org.prismlab.editor/`.
 Everything is driven by [Tools/Android.py](../../Tools/Android.py).
 Nothing machine specific is stored in the repository.
 
@@ -14,7 +14,7 @@ The baseline is Android 10 (minSdk 29).
 compileSdk and targetSdk are 36.
 A window starts on native Vulkan, which needs a Vulkan 1.3 device ([RendererChoice.h](../../Source/Editor/RendererChoice.h)).
 When native Vulkan cannot start, the editor draws with SDL's GPU renderer (`gpu`), and with SDL's default renderer when that cannot start either (on the emulator's SwiftShader device, Vulkan 1.2, the `gpu` renderer does start).
-`Tools/Android.py render` also packages the renderer tool `prismlab_render` as a render-only APK.
+`Tools/Android.py render` also packages the renderer tool `PrismLabRender` as a render-only APK.
 
 ## Commands
 
@@ -26,12 +26,12 @@ python -I Tools/Android.py run                    # build, start the AVD headles
 python -I Tools/Android.py run --touch            # the same run, plus a two-finger pinch and drag injected into the canvas
 python -I Tools/Android.py show                   # like run, but with a window and left running; reuses a built APK (--rebuild)
 python -I Tools/Android.py stop                   # end the first emulator adb lists (the one show left open)
-python -I Tools/Android.py render                 # prismlab_render as a render-only APK: device caps and golden checks on the emulator
+python -I Tools/Android.py render                 # PrismLabRender as a render-only APK: device caps and golden checks on the emulator
 ```
 
 Emulator runs are timing-sensitive: run them alone on the machine.
 For a native build without Gradle, configure with `python -I Tools/Toolchains.py run android-arm64 -- cmake --preset android-arm64`.
-The script finds the NDK, builds `metagen` for this machine and passes both to the preset.
+The script finds the NDK, builds `Metagen` for this machine and passes both to the preset.
 Build with `python -I Tools/Toolchains.py run android-arm64 -- cmake --build --preset android-arm64`.
 For the emulator ABI, use `android-x86_64` in both places.
 
@@ -70,8 +70,8 @@ If something is still missing later, the build fails and names the option `--onl
 - **The x86_64 APK builds.**
   Check: `python -I Tools/Android.py build` exits with 0.
 - **The editor starts on the Android 16 (API 36) x86_64 emulator and renders 3 frames.**
-  Check `build/android-logs/logcat-x86_64.txt` for the SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer gpu`, and a live process.
-- **The `prismlab_render` render-only APK runs on the x86_64 emulator with Vulkan, and its images are compared with the goldens.**
+  Check `Build/AndroidLogs/logcat-x86_64.txt` for the SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer gpu`, and a live process.
+- **The `PrismLabRender` render-only APK runs on the x86_64 emulator with Vulkan, and its images are compared with the goldens.**
   Check: `python -I Tools/Android.py render`.
   Results and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
 - **arm64-v8a, translated on the API 36 x86_64 emulator:
@@ -92,7 +92,7 @@ An app that targets Android 15 or later fails to load a library whose segments o
 
 ```
 python -I Tools/CheckElfAlignment.py path/to/app-debug.apk      # arm64-v8a and x86_64 libraries of an APK
-python -I Tools/CheckElfAlignment.py build/android-arm64        # every .so below a folder
+python -I Tools/CheckElfAlignment.py Build/AndroidARM64        # every .so below a folder
 python -I Tools/CheckElfAlignment.py --selftest
 ```
 
@@ -143,7 +143,7 @@ Emulator test:
 The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas.
 The app logs each canvas view change.
 The log shows `pinch out zoom 0.620 -> 1.137 (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.
-The committed picture [android_showcase_touch.png](../Screenshots/android_showcase_touch.png) was taken after both gestures.
+The committed picture [AndroidShowcaseTouch.png](../Screenshots/AndroidShowcaseTouch.png) was taken after both gestures.
 Not covered:
 
 - The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator.

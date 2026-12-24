@@ -5,7 +5,6 @@
         {
             "name": "base",
             "hidden": true,
-            "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "ENGINE_WARNINGS_AS_ERRORS": "ON"
@@ -26,61 +25,71 @@
         },
         {
             "name": "window",
+            "binaryDir": "${sourceDir}/Build/Window",
             "displayName": "Windows default: MinGW GCC + Ninja + ccache; compiler found by Tools/Toolchains.py",
             "inherits": "single-config",
-            "toolchainFile": "${sourceDir}/Cmake/Toolchain/gcc_x86_64-pc-windows.cmake"
+            "toolchainFile": "${sourceDir}/Cmake/Toolchain/Gcc_x86_64-pc-windows.cmake"
         },
         {
             "name": "msvc",
-            "displayName": "Windows MSVC (cl); run through Tools/vsdev.cmd",
+            "binaryDir": "${sourceDir}/Build/MSVC",
+            "displayName": "Windows MSVC (cl); run through Tools/VSDev.cmd",
             "inherits": "multi-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "cl", "CMAKE_CXX_COMPILER": "cl" }
         },
         {
             "name": "msvc-unity",
+            "binaryDir": "${sourceDir}/Build/MSVCUnity",
             "displayName": "Windows MSVC unity build (CMAKE_UNITY_BUILD) for fast cold builds; the default msvc preset stays non-unity so include hygiene and ODR keep being tested",
             "inherits": "msvc",
             "cacheVariables": { "CMAKE_UNITY_BUILD": "ON" }
         },
         {
             "name": "clang-cl",
-            "displayName": "Windows clang-cl; run through Tools/vsdev.cmd",
+            "binaryDir": "${sourceDir}/Build/ClangCL",
+            "displayName": "Windows clang-cl; run through Tools/VSDev.cmd",
             "inherits": "multi-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "clang-cl", "CMAKE_CXX_COMPILER": "clang-cl" }
         },
         {
             "name": "clang",
-            "displayName": "Windows clang++ (GNU driver, MSVC libraries); run through Tools/vsdev.cmd",
+            "binaryDir": "${sourceDir}/Build/Clang",
+            "displayName": "Windows clang++ (GNU driver, MSVC libraries); run through Tools/VSDev.cmd",
             "inherits": "multi-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++" }
         },
         {
             "name": "zig",
+            "binaryDir": "${sourceDir}/Build/Zig",
             "displayName": "zig c++ (clang based; libraries, tests and the SDL/ImGui editor)",
             "inherits": "single-config",
-            "toolchainFile": "${sourceDir}/Cmake/Toolchain/zig.cmake",
+            "toolchainFile": "${sourceDir}/Cmake/Toolchain/Zig.cmake",
             "cacheVariables": { "CMAKE_CXX_SCAN_FOR_MODULES": "OFF" }
         },
         {
             "name": "msvc-asan",
-            "displayName": "Windows MSVC with AddressSanitizer (Debug); run through Tools/vsdev.cmd, driven by Tools/Sanitize.py",
+            "binaryDir": "${sourceDir}/Build/MSVCASan",
+            "displayName": "Windows MSVC with AddressSanitizer (Debug); run through Tools/VSDev.cmd, driven by Tools/Sanitize.py",
             "inherits": "multi-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "cl", "CMAKE_CXX_COMPILER": "cl", "PRISMLAB_SANITIZE": "address" }
         },
         {
             "name": "linux-clang-asan-ubsan",
+            "binaryDir": "${sourceDir}/Build/LinuxClangASanUBSan",
             "displayName": "Linux clang with AddressSanitizer and UBSan (WSL), driven by Tools/Sanitize.py",
             "inherits": "single-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON", "PRISMLAB_SANITIZE": "address;undefined" }
         },
         {
             "name": "linux-clang-tsan",
+            "binaryDir": "${sourceDir}/Build/LinuxClangTSan",
             "displayName": "Linux clang with ThreadSanitizer (WSL), driven by Tools/Sanitize.py",
             "inherits": "single-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON", "PRISMLAB_SANITIZE": "thread" }
         },
         {
             "name": "android-arm64",
+            "binaryDir": "${sourceDir}/Build/AndroidARM64",
             "displayName": "Android arm64-v8a native build (NDK from ANDROID_NDK_HOME, host metagen from PRISMLAB_HOST_METAGEN; both set by Tools/Toolchains.py); the APK is built by Tools/Android.py",
             "inherits": "single-config",
             "toolchainFile": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
@@ -94,12 +103,14 @@
         },
         {
             "name": "android-x86_64",
+            "binaryDir": "${sourceDir}/Build/AndroidX86_64",
             "displayName": "Android x86_64 native build (emulator); the APK is built by Tools/Android.py",
             "inherits": "android-arm64",
             "cacheVariables": { "ANDROID_ABI": "x86_64" }
         },
         {
             "name": "ohos-arm64",
+            "binaryDir": "${sourceDir}/Build/OHOSARM64",
             "displayName": "OpenHarmony arm64-v8a native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/Toolchains.py; SDL has the OpenHarmony port)",
             "inherits": "single-config",
             "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
@@ -116,6 +127,7 @@
         },
         {
             "name": "ohos-x86_64",
+            "binaryDir": "${sourceDir}/Build/OHOSX86_64",
             "displayName": "OpenHarmony x86_64 native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/Toolchains.py; SDL has the OpenHarmony port)",
             "inherits": "single-config",
             "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
@@ -132,12 +144,14 @@
         },
         {
             "name": "linux-gcc",
+            "binaryDir": "${sourceDir}/Build/LinuxGCC",
             "displayName": "Linux GCC (WSL)",
             "inherits": "single-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON" }
         },
         {
             "name": "linux-clang",
+            "binaryDir": "${sourceDir}/Build/LinuxClang",
             "displayName": "Linux clang (WSL)",
             "inherits": "single-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON" }

@@ -518,7 +518,8 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 				const std::string ext = entry.path().extension().string();
 
 				if (entry.is_regular_file() && (ext == ".cpp" || ext == ".h" || ext == ".hpp") &&
-					entry.path().string().find("build") == std::string::npos)
+					entry.path().string().find("build") == std::string::npos &&
+					entry.path().string().find("Build") == std::string::npos)
 				{
 					corpus.push_back(entry.path());
 				}
@@ -829,7 +830,7 @@ TEST_CASE("CodeFormatExcludeKey")
 
 TEST_CASE("CodeFormatExcludeMatching")
 {
-	const std::vector<std::string> excludes = { "ThirdParty", "build", "Tests/Golden" };
+	const std::vector<std::string> excludes = { "ThirdParty", "build", "Build", "Tests/Golden" };
 	CHECK(codeformat::IsExcludedPath("ThirdParty/foo/bar.cpp", excludes));
 	CHECK(codeformat::IsExcludedPath("Source/ThirdParty/bar.cpp", excludes));
 	CHECK(codeformat::IsExcludedPath("Source\\build\\x.cpp", excludes));

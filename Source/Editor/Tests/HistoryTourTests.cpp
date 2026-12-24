@@ -6,7 +6,7 @@
 // branches), its undo / branch / jump steps leave the tree it describes, the unsaved-work guard asks before a tour, and an
 // edit between steps is detected and can be left as a branch.
 // Every bundled tour (Help > Tours) reads, plays to its end and back without an error in a whole editor frame, applying its
-// panel setups; the brushed copper tour builds the same graph as Examples/01_brushed_copper.mtlx; SET_VALUE writes typed
+// panel setups; the brushed copper tour builds the same graph as Examples/01_BrushedCopper.mtlx; SET_VALUE writes typed
 // values (float, int, bool, vector, colour) and refuses a type the input does not have; the file check refuses bad
 // values, highlights and panel setups.
 // Also here, for the headless editor frames: a node move a canvas reports with a refused insert, the viewport's double
@@ -353,7 +353,7 @@ namespace
 
 	editor::TourFile LoadBasicsTour()
 	{
-		return LoadBundledTour("node_editor_basics");
+		return LoadBundledTour("NodeEditorBasics");
 	}
 
 	// Value of the input called `name` of view node `node`.
@@ -1064,7 +1064,7 @@ TEST_CASE("ATourWaitingForASaveStartsOnlyOnThatSave")
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	workspace->m_Engine.m_Registry = &Registry();
 	REQUIRE(editor::LoadScene(*workspace, "showcase"));
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "NodeEditorBasics" + editor::TOUR_FILE_EXTENSION;
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
@@ -1163,7 +1163,7 @@ TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "NodeEditorBasics" + editor::TOUR_FILE_EXTENSION;
 	REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
 	DrawEditorFrame(*workspace); // begins the tour on its fresh document
 	REQUIRE(workspace->m_Tour.m_Status == editor::TourStatus::RUNNING);
@@ -1230,7 +1230,7 @@ TEST_CASE("TheTourWindowStaysWhereTheUserMovedIt")
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "NodeEditorBasics" + editor::TOUR_FILE_EXTENSION;
 	REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
@@ -1249,7 +1249,7 @@ TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "NodeEditorBasics" + editor::TOUR_FILE_EXTENSION;
 	REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
 	editor::SaveBeforeTour(*workspace);
 
@@ -1390,7 +1390,7 @@ TEST_CASE("ATourThatStartsAtAStepShowsTheNodeOfThatStep")
 	constexpr i32 STEP_COUNT = 9; // the ninth step of the tour makes its node 2 the active one
 	constexpr u32 ACTIVE_TOUR_NODE = 2;
 	const HeadlessUI headless;
-	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "all_features" + editor::TOUR_FILE_EXTENSION;
+	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "AllFeatures" + editor::TOUR_FILE_EXTENSION;
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace
 	(
@@ -2262,7 +2262,7 @@ TEST_CASE("TheOpenOptionWinsOverThePanelOfAStartupTour")
 {
 	constexpr i32 HISTORY_STEP_COUNT = 11; // the step that points at the History panel
 	const HeadlessUI headless;
-	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "NodeEditorBasics" + editor::TOUR_FILE_EXTENSION;
 	const editor::WorkspaceOptions options =
 	{
 		.m_OpenPanel = "framegraph",
@@ -2288,7 +2288,7 @@ TEST_CASE("ATourStepOpensTheCollapsedPanelItPointsAt")
 {
 	constexpr i32 HISTORY_STEP_COUNT = 11; // the step that points at the History panel
 	const HeadlessUI headless;
-	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "NodeEditorBasics" + editor::TOUR_FILE_EXTENSION;
 	const editor::WorkspaceOptions options =
 	{
 		.m_TourPath = tourPath.c_str(),
@@ -2324,7 +2324,7 @@ TEST_CASE("TheStartupImportOpensAMaterialXExample")
 {
 	const HeadlessUI headless;
 	REQUIRE(editor::IsMaterialSceneAvailable());
-	const std::string example = std::string(PRISMLAB_EXAMPLES_FOLDER) + "01_brushed_copper.mtlx";
+	const std::string example = std::string(PRISMLAB_EXAMPLES_FOLDER) + "01_BrushedCopper.mtlx";
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace
 	(
@@ -2824,7 +2824,7 @@ TEST_CASE("EscapeThatClosesTheDiscardQuestionDoesNotDismissTheRecoveryOffer")
 TEST_CASE("AStartupTourWithMoreStepsThanItHasEndsWithoutAnError")
 {
 	const HeadlessUI headless;
-	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "NodeEditorBasics" + editor::TOUR_FILE_EXTENSION;
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace
 	(
@@ -2928,7 +2928,7 @@ TEST_CASE("EditorGraphFeaturesTourIsBundled")
 	(
 		std::begin(editor::BUNDLED_TOURS),
 		std::end(editor::BUNDLED_TOURS),
-		[](const editor::BundledTour& bundled) { return std::string_view(bundled.m_FileStem) == "all_features"; }
+		[](const editor::BundledTour& bundled) { return std::string_view(bundled.m_FileStem) == "AllFeatures"; }
 	);
 
 	CHECK(isBundled);
@@ -3019,7 +3019,7 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 // The showcase tour visits every editor panel and uses every graph command, typed values of two types and a branch.
 TEST_CASE("TheShowcaseTourVisitsEveryPanelAndEveryGraphCommand")
 {
-	const editor::TourFile file = LoadBundledTour("complete_feature_showcase");
+	const editor::TourFile file = LoadBundledTour("CompleteFeatureShowcase");
 	REQUIRE(!file.m_Steps.empty());
 
 	for (const editor::TourPanelTarget& panel : editor::TOUR_PANEL_TARGETS)
@@ -3100,7 +3100,7 @@ TEST_CASE("TheShowcaseTourVisitsEveryPanelAndEveryGraphCommand")
 		std::end(editor::BUNDLED_TOURS),
 		[](const editor::BundledTour& bundled)
 		{
-			return std::string_view(bundled.m_FileStem) == "complete_feature_showcase" &&
+			return std::string_view(bundled.m_FileStem) == "CompleteFeatureShowcase" &&
 				std::string_view(bundled.m_MenuName) == "Complete Feature Showcase";
 		}
 	);
@@ -3119,12 +3119,12 @@ namespace
 
 	constexpr ExampleTour EXAMPLE_TOURS[] =
 	{
-		{ .m_FileStem = "brushed_copper_pbr", .m_Example = "01_brushed_copper.mtlx" },
-		{ .m_FileStem = "clearcoat_carpaint_pbr", .m_Example = "02_clearcoat_carpaint.mtlx" },
-		{ .m_FileStem = "emissive_energy_core_pbr", .m_Example = "03_emissive_energy_core.mtlx" },
-		{ .m_FileStem = "matte_ceramic_pbr", .m_Example = "04_matte_ceramic.mtlx" },
-		{ .m_FileStem = "procedural_anodized_metal_pbr",
-			.m_Example = "05_procedural_anodized_metal.mtlx" },
+		{ .m_FileStem = "BrushedCopperPBR", .m_Example = "01_BrushedCopper.mtlx" },
+		{ .m_FileStem = "ClearcoatCarPaintPBR", .m_Example = "02_ClearcoatCarPaint.mtlx" },
+		{ .m_FileStem = "EmissiveEnergyCorePBR", .m_Example = "03_EmissiveEnergyCore.mtlx" },
+		{ .m_FileStem = "MatteCeramicPBR", .m_Example = "04_MatteCeramic.mtlx" },
+		{ .m_FileStem = "ProceduralAnodizedMetalPBR",
+			.m_Example = "05_ProceduralAnodizedMetal.mtlx" },
 	};
 
 	// Names of the pairs of node cards of `document` that overlap, as "title / title".
@@ -3298,7 +3298,7 @@ TEST_CASE("EveryExampleTourBuildsItsExample")
 			}
 		}
 
-		if (tourName == "brushed_copper_pbr")
+		if (tourName == "BrushedCopperPBR")
 		{
 			// The typed colour step is one undo step and lands exactly.
 			CHECK(actual.m_Inputs.at("RGB.color") == "color 0.9200 0.5000 0.3000");

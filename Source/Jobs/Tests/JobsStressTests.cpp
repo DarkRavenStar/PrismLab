@@ -1,6 +1,6 @@
 // Source/Jobs/Tests/JobsStressTests.cpp
 // Job-system stress scenarios that take the method (queue, wait, parallel-for, lanes) from the process default policy, so the
-// same code runs under any combination without a rebuild: PRISMLAB_JOB_POLICY="pfor=lazy,blocking=0" engine_jobs_stress_tests
+// same code runs under any combination without a rebuild: PRISMLAB_JOB_POLICY="pfor=lazy,blocking=0" EngineJobsStressTests
 // (more names with ENGINE_JOBS_ENABLE_VARIANTS, see JobPolicy in JobSystem.h). Every scenario compares its result with the
 // serial computation (determinism: the result of a parallel run equals the serial order) and returns, or the test timeout
 // fails the run (no deadlock).

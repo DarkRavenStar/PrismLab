@@ -1,7 +1,7 @@
 // Tools/Metagen/Tests/TestMain.cpp
 // metagen tests: golden outputs, malformed inputs, fuzz-ish random inputs, driver (cache, write-if-changed, check).
 //
-// USAGE: metagen_tests [doctest options]   (doctest: -ltc lists the cases, -tc=<name> runs one)
+// USAGE: MetagenTests [doctest options]   (doctest: -ltc lists the cases, -tc=<name> runs one)
 // The tests folder is compiled in (METAGEN_TESTS_DIR). METAGEN_UPDATE_GOLDEN=1 in the environment rewrites the golden .expected
 // files instead of comparing; review the git diff afterwards.
 // Golden files: Golden/<input>.table.expected next to every Golden/<input>. Malformed files: Malformed/*, each
@@ -143,7 +143,7 @@ namespace
 	void TestGoldenModel(const fs::path& dir)
 	{
 		// Spot checks on the parsed model, independent of the emitter's text.
-		const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(dir / "components.h"));
+		const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(dir / "Components.h"));
 
 		CHECK_FMT(model.m_Types.size() == 4, "types: %zu", model.m_Types.size());
 
@@ -220,7 +220,7 @@ namespace
 			"Legacy"
 		);
 
-		const metagen::FileModel n = metagen::ParseTable(ReadFileContents(dir / "nodes.meta"));
+		const metagen::FileModel n = metagen::ParseTable(ReadFileContents(dir / "Nodes.meta"));
 		CHECK_FMT(n.m_Records.size() == 2, "records: %zu", n.m_Records.size());
 
 		if (n.m_Records.size() == 2)
@@ -628,12 +628,12 @@ namespace
 	// The //[[meta::...]] tags end up as the same model as the macro tags, plus the type check for the generator.
 	void TestCommentTagModel(const fs::path& dir)
 	{
-		const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(dir / "comment_tags.h"));
+		const metagen::FileModel model = metagen::ParseHeader(ReadFileContents(dir / "CommentTags.h"));
 
 		CHECK_FMT
 		(
 			model.m_Diagnostics.empty(),
-			"comment_tags.h: %s",
+			"CommentTags.h: %s",
 			model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str()
 		);
 
@@ -718,7 +718,7 @@ namespace
 
 		// The generated file includes the structs and checks every tag.
 		metagen::EmitOptions options;
-		options.m_IncludePath = "comment_tags.h";
+		options.m_IncludePath = "CommentTags.h";
 		options.m_Stem = "comment_tags";
 		const std::string generated = metagen::EmitFile(model, options);
 		CHECK_FMT(generated.find("#include <Reflect/MetaTags.h>") != std::string::npos, "MetaTags.h included");
@@ -765,8 +765,8 @@ enum class Second { RED };
 		std::mt19937 rng(12345);
 		std::vector<std::string> seeds =
 		{
-			ReadFileContents(goldenDirectory / "components.h"),
-			ReadFileContents(goldenDirectory / "nodes.meta"),
+			ReadFileContents(goldenDirectory / "Components.h"),
+			ReadFileContents(goldenDirectory / "Nodes.meta"),
 		};
 
 		const char* const pieces[] =
@@ -884,7 +884,7 @@ enum class Second { RED };
 		}
 	}
 
-	// Members metagen cannot read are reported (Malformed/macro_prefix_member.h, anonymous_union_member.h); skip is the user's
+	// Members Metagen cannot read are reported (Malformed/MacroPrefixMember.h, AnonymousUnionMember.h); skip is the user's
 	// way to leave one out, and the members around them are still read.
 	void TestUnreadableMembers()
 	{
@@ -1134,12 +1134,12 @@ enum class Second { RED };
 
 		const fs::path src = root / "src";
 		fs::create_directories(src);
-		fs::copy_file(goldenDirectory / "empty.h", src / "empty.h");
+		fs::copy_file(goldenDirectory / "Empty.h", src / "Empty.h");
 
 		auto optionsFor = [&](const char* name)
 		{
 			metagen::RunOptions options;
-			options.m_Inputs = { (src / "empty.h").string() };
+			options.m_Inputs = { (src / "Empty.h").string() };
 			options.m_OutputDirectory = (root / name).string();
 			options.m_Target = name;
 			options.m_IncludeRoot = src.string();
@@ -1183,14 +1183,14 @@ enum class Second { RED };
 		const fs::path src = root / "src";
 		const fs::path out = root / "out";
 		fs::create_directories(src);
-		fs::copy_file(goldenDirectory / "components.h", src / "components.h");
-		fs::copy_file(goldenDirectory / "nodes.meta", src / "nodes.meta");
-		fs::copy_file(goldenDirectory / "empty.h", src / "empty.h");
+		fs::copy_file(goldenDirectory / "Components.h", src / "Components.h");
+		fs::copy_file(goldenDirectory / "Nodes.meta", src / "Nodes.meta");
+		fs::copy_file(goldenDirectory / "Empty.h", src / "Empty.h");
 
 		metagen::RunOptions options;
-		options.m_Inputs = { (src / "components.h").string(),
-			(src / "nodes.meta").string(),
-			(src / "empty.h").string() };
+		options.m_Inputs = { (src / "Components.h").string(),
+			(src / "Nodes.meta").string(),
+			(src / "Empty.h").string() };
 
 		options.m_OutputDirectory = out.string();
 		options.m_Target = "drv";
@@ -1210,15 +1210,15 @@ enum class Second { RED };
 
 		CHECK_FMT
 		(
-			fs::exists(out / "components.meta.cpp") && fs::exists(out / "drv.registry.meta.cpp") &&
+			fs::exists(out / "Components.meta.cpp") && fs::exists(out / "drv.registry.meta.cpp") &&
 				fs::exists(out / "drv.stamp"),
 			"outputs"
 		);
 
-		const std::string generated = ReadFileContents(out / "components.meta.cpp");
-		CHECK_FMT(generated.find("#include \"components.h\"") != std::string::npos, "include relative to the include root");
+		const std::string generated = ReadFileContents(out / "Components.meta.cpp");
+		CHECK_FMT(generated.find("#include \"Components.h\"") != std::string::npos, "include relative to the include root");
 
-		CHECK_FMT(ReadFileContents(out / "drv.d").find("components.h") != std::string::npos, "depfile lists inputs");
+		CHECK_FMT(ReadFileContents(out / "drv.d").find("Components.h") != std::string::npos, "depfile lists inputs");
 
 		metagen::RunStats warm;
 		CHECK_FMT(metagen::Run(options, warm) == 0, "warm run failed");
@@ -1232,7 +1232,7 @@ enum class Second { RED };
 		);
 
 		// Touch without change: the content hash still hits; nothing written.
-		fs::last_write_time(src / "components.h", fs::last_write_time(src / "components.h") + std::chrono::seconds(5));
+		fs::last_write_time(src / "Components.h", fs::last_write_time(src / "Components.h") + std::chrono::seconds(5));
 
 		metagen::RunStats touched;
 		CHECK_FMT
@@ -1245,8 +1245,8 @@ enum class Second { RED };
 		);
 
 		// A comment change: parsed, but the output bytes are equal (no line numbers of fields... the type line moves).
-		std::string text = ReadFileContents(src / "empty.h");
-		WriteFileContents(src / "empty.h", text + "// trailing comment\n");
+		std::string text = ReadFileContents(src / "Empty.h");
+		WriteFileContents(src / "Empty.h", text + "// trailing comment\n");
 		metagen::RunStats edited;
 		CHECK_FMT
 		(
@@ -1257,10 +1257,10 @@ enum class Second { RED };
 		);
 
 		// A real change: exactly that output is rewritten; the registry stays (same file list).
-		text = ReadFileContents(src / "components.h");
+		text = ReadFileContents(src / "Components.h");
 		const size_t at = text.find("f32 z = 0.0f;");
 		text.insert(at, "f32 w = 0.0f;\n    ");
-		WriteFileContents(src / "components.h", text);
+		WriteFileContents(src / "Components.h", text);
 		CHECK_FMT
 		(
 			metagen::Run(options, edited) == 0 && edited.m_WrittenCount == 1,
@@ -1268,27 +1268,27 @@ enum class Second { RED };
 			edited.m_WrittenCount
 		);
 
-		CHECK_FMT(ReadFileContents(out / "components.meta.cpp").find("w") != std::string::npos, "new field generated");
+		CHECK_FMT(ReadFileContents(out / "Components.meta.cpp").find("w") != std::string::npos, "new field generated");
 
 		// --check: nothing stale now; then stale after another change, and nothing written by the check.
 		metagen::RunOptions check = options;
 		check.m_IsCheckOnly = true;
 		metagen::RunStats checked;
 		CHECK_FMT(metagen::Run(check, checked) == 0, "check on fresh outputs");
-		WriteFileContents(src / "components.h", text + "META_ENUM()\nenum class Late : u8 { A, };\n");
+		WriteFileContents(src / "Components.h", text + "META_ENUM()\nenum class Late : u8 { A, };\n");
 
 		CHECK_FMT(metagen::Run(check, checked) == 1, "check on stale outputs");
-		CHECK_FMT(ReadFileContents(out / "components.meta.cpp").find("Late") == std::string::npos, "check wrote nothing");
+		CHECK_FMT(ReadFileContents(out / "Components.meta.cpp").find("Late") == std::string::npos, "check wrote nothing");
 
 		// Errors: exit code 2, message with file and line, stamp not touched.
-		WriteFileContents(src / "components.h", "META_STRUCT()\nstruct Bad { int* m_P; };\n");
+		WriteFileContents(src / "Components.h", "META_STRUCT()\nstruct Bad { int* m_P; };\n");
 		fs::remove(out / "drv.stamp");
 		metagen::RunStats failed;
 		CHECK_FMT(metagen::Run(options, failed) == 2 && failed.m_Errors == 1, "error run");
 		CHECK_FMT(!fs::exists(out / "drv.stamp"), "stamp untouched on error");
 
 		// Adding a file rewrites the registry.
-		WriteFileContents(src / "components.h", "META_STRUCT()\nstruct Fine { int m_P; };\n");
+		WriteFileContents(src / "Components.h", "META_STRUCT()\nstruct Fine { int m_P; };\n");
 		WriteFileContents(src / "extra.h", "#pragma once\n");
 		options.m_Inputs.push_back((src / "extra.h").string());
 		metagen::RunStats added;
@@ -1319,11 +1319,11 @@ enum class Second { RED };
 
 		// A deleted output is regenerated although the cache says the input did not change.
 		options.m_Inputs.pop_back();
-		fs::remove(out / "components.meta.cpp");
+		fs::remove(out / "Components.meta.cpp");
 		metagen::RunStats regenerated;
 		CHECK_FMT
 		(
-			metagen::Run(options, regenerated) == 0 && fs::exists(out / "components.meta.cpp"),
+			metagen::Run(options, regenerated) == 0 && fs::exists(out / "Components.meta.cpp"),
 			"deleted output regenerated"
 		);
 
@@ -1345,11 +1345,11 @@ enum class Second { RED };
 		checkEdited.m_IsCheckOnly = true;
 		metagen::RunStats beforeEdit; // Run adds to the counts it is given
 		CHECK_FMT(metagen::Run(checkEdited, beforeEdit) == 0, "check before the edit");
-		const std::string untouched = ReadFileContents(out / "components.meta.cpp");
-		WriteFileContents(out / "components.meta.cpp", untouched + "// edited by hand\n");
+		const std::string untouched = ReadFileContents(out / "Components.meta.cpp");
+		WriteFileContents(out / "Components.meta.cpp", untouched + "// edited by hand\n");
 		metagen::RunStats afterEdit;
 		CHECK_FMT(metagen::Run(checkEdited, afterEdit) == 1, "check on an edited output");
-		WriteFileContents(out / "components.meta.cpp", untouched);
+		WriteFileContents(out / "Components.meta.cpp", untouched);
 
 		// The second header of a stem goes away again: the first gets its short name back, whose file on disk is an old one.
 		fs::create_directories(src / "one");

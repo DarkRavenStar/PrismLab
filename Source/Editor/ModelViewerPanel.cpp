@@ -67,7 +67,7 @@ namespace
 	}
 
 	// in a folder that cannot be listed: the names of its files, one a line, `#` starts a comment line
-	constexpr const char* ASSET_MANIFEST_NAME = "bundled.txt";
+	constexpr const char* ASSET_MANIFEST_NAME = "Bundled.txt";
 
 	std::string LowercaseExtension(const std::filesystem::path& path)
 	{
@@ -124,7 +124,7 @@ namespace
 	std::string FindBundledAssetFolder()
 	{
 #if defined(__ANDROID__) || defined(__OHOS__)
-		return "models"; // the folder of the package, listed by its bundled.txt
+		return "Models"; // the folder of the package, listed by its Bundled.txt
 #else
 		std::string environmentPath;
 		const char* programFolder = SDL_GetBasePath();

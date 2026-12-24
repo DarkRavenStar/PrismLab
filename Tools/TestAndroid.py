@@ -339,8 +339,8 @@ class BuildApkTests(unittest.TestCase):
             calls,
             [
                 mock.call.gradle("externalNativeBuildDebug", "gradle-native-x86_64.log"),
-                mock.call.compile(self.host, self.assets / "shaders", {}, "shaders-x86_64.log", spirv_only=True, require_shaders=False),
-                mock.call.require(self.assets / "shaders"),
+                mock.call.compile(self.host, self.assets / "Shaders", {}, "shaders-x86_64.log", spirv_only=True, require_shaders=False),
+                mock.call.require(self.assets / "Shaders"),
                 mock.call.gradle("assembleDebug", "gradle-x86_64.log"),
             ],
         )
@@ -354,9 +354,9 @@ class BuildApkTests(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                mock.call.copytree("desktop-shaders", self.assets / "shaders", dirs_exist_ok=True, ignore=mock.ANY),
+                mock.call.copytree("desktop-shaders", self.assets / "Shaders", dirs_exist_ok=True, ignore=mock.ANY),
                 mock.call.preview("desktop-shaders", self.assets / "preview_cache", "tool"),
-                mock.call.require(self.assets / "shaders"),
+                mock.call.require(self.assets / "Shaders"),
                 mock.call.gradle("assembleDebug", "gradle-x86_64.log"),
             ],
         )
@@ -373,7 +373,7 @@ class BuildApkTests(unittest.TestCase):
 
 
 class AppShaderAssetTests(unittest.TestCase):
-    """What build_apk leaves in assets/shaders. The shader build keeps notes for its own next run beside the blobs (the stamp
+    """What build_apk leaves in assets/Shaders. The shader build keeps notes for its own next run beside the blobs (the stamp
     names this machine's DXC and checkout): none of them may be packed."""
 
     PACKED = ["A.VSMain.spv", "PBRLighting.hlsli"]
@@ -414,7 +414,7 @@ class AppShaderAssetTests(unittest.TestCase):
         shaders = self.root / "desktop-shaders"
         self.fill(shaders)
         self.build(shaders=str(shaders))
-        self.assertEqual(sorted(os.listdir(self.assets / "shaders")), self.PACKED)
+        self.assertEqual(sorted(os.listdir(self.assets / "Shaders")), self.PACKED)
         self.assertEqual(sorted(os.listdir(shaders)), sorted(self.LEFT_BY_THE_SHADER_BUILD))  # the desktop build keeps its own
 
     def test_shaders_compiled_into_the_assets_leave_no_build_notes(self):
@@ -422,7 +422,7 @@ class AppShaderAssetTests(unittest.TestCase):
         header.parent.mkdir(parents=True)
         header.write_text("", encoding="utf-8")
         self.build()
-        self.assertEqual(sorted(os.listdir(self.assets / "shaders")), self.PACKED)
+        self.assertEqual(sorted(os.listdir(self.assets / "Shaders")), self.PACKED)
 
 
 class PreRotationBlobTests(unittest.TestCase):
@@ -455,15 +455,15 @@ class BundledContentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             assets = Path(temporary_directory) / "assets"
             android.copy_bundled_content(assets)
-            tours = sorted(path.name for path in (assets / "tours").iterdir())
-            examples = sorted(path.name for path in (assets / "examples").iterdir())
-            self.assertIn("node_editor_basics.tour.json", tours)
+            tours = sorted(path.name for path in (assets / "Tours").iterdir())
+            examples = sorted(path.name for path in (assets / "Examples").iterdir())
+            self.assertIn("NodeEditorBasics.tour.json", tours)
             self.assertTrue(all(name.endswith(".tour.json") for name in tours))
-            models = sorted(path.name for path in (assets / "models").iterdir())
+            models = sorted(path.name for path in (assets / "Models").iterdir())
             self.assertIn("FlightHelmet_1k.glb", models)
-            self.assertIn("courtyard.exr", models)
-            self.assertIn("bundled.txt", models)
-            self.assertIn("01_brushed_copper.mtlx", examples)
+            self.assertIn("Courtyard.exr", models)
+            self.assertIn("Bundled.txt", models)
+            self.assertIn("01_BrushedCopper.mtlx", examples)
             self.assertTrue(all(name.endswith(".mtlx") for name in examples))
 
 
@@ -942,7 +942,7 @@ class GenerateHostTests(unittest.TestCase):
 
             # Listed names keep their case: Gradle reads "assets", and a Windows path check would accept "Assets".
             self.assertIn("assets", os.listdir(main))
-            for name in ("fonts/font.ttf", "tours/sample.tour.json", "examples/sample.mtlx"):
+            for name in ("Fonts/font.ttf", "Tours/sample.tour.json", "Examples/sample.mtlx"):
                 self.assertTrue((main / "assets" / name).is_file(), name)
             manifest = (main / "AndroidManifest.xml").read_text(encoding="utf-8")
             self.assertIn("android.hardware.vulkan.version", manifest)

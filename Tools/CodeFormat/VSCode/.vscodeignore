@@ -1,0 +1,8 @@
+Source/**
+Tests/**
+node_modules/**
+**/*.map
+tsconfig.json
+.vscode-test/**
+Dist/**
+Out/Tests/**

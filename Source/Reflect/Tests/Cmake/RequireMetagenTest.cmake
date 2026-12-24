@@ -40,7 +40,7 @@ endfunction()
 
 expect_configure_error(cross "cross-compiling to Android needs metagen built for this host" -DFIXTURE_CROSS=ON)
 expect_configure_error(missing "does not exist. Build it with python -I Tools/Toolchains.py host-metagen"
-                       "-DMETAGEN_EXECUTABLE=${WORK}/no-such-folder/metagen")
+                       "-DMETAGEN_EXECUTABLE=${WORK}/no-such-folder/Metagen")
 expect_configure_error(nosource "Tools/Metagen not found" "-DENGINE_METAGEN_DIR=${WORK}/no-such-folder")
 
 if(failures GREATER 0)

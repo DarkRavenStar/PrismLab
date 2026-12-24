@@ -1,5 +1,5 @@
 # Source/CLI/Tests/ExpectNoLeftover.cmake
-# cmake -DPROGRAM=<prismlab_cli> -DDIRECTORY=<scratch folder> -P ExpectNoLeftover.cmake
+# cmake -DPROGRAM=<PrismLabCLI> -DDIRECTORY=<scratch folder> -P ExpectNoLeftover.cmake
 # Exports onto a name that a folder has. The run must end with exit code 1, give a reason and leave nothing beside the folder.
 
 file(REMOVE_RECURSE "${DIRECTORY}")

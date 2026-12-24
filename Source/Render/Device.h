@@ -1,5 +1,5 @@
 // Source/Render/Device.h
-// Guide: Docs/Learn/04-frame-graph-and-backends.md
+// Guide: Docs/Learn/04-FrameGraphAndBackends.md
 // Device: one GPU API over two backends, chosen at creation: native Vulkan 1.3 (Source/Render/Vulkan) and SDL GPU (Direct3D 12
 // on Windows, Vulkan elsewhere, and the fallback). Resources are plain records in core::HandlePool pools named by generational
 // handles (a stale handle is detected, never dereferenced); each backend keeps its native objects in arrays indexed by the

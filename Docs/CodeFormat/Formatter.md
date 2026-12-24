@@ -30,15 +30,15 @@ They leave comments, strings, raw strings, character literals and preprocessor l
 
 ```powershell
 cd Tools\CodeFormat\Formatter
-cmake --preset msvc ; cmake --build --preset msvc --config Release          # build\msvc\Release\codeformat.exe
-cmake --preset clang-cl ; cmake --build --preset clang-cl --config Release  # build\clang-cl\Release\codeformat.exe
+cmake --preset msvc ; cmake --build --preset msvc --config Release          # Build\MSVC\Release\CodeFormat.exe
+cmake --preset clang-cl ; cmake --build --preset clang-cl --config Release  # Build\ClangCL\Release\CodeFormat.exe
 ```
 
 ## Usage
 
 ```text
-codeformat [options] <files...>          one file: result on stdout; several: need -i or --check
-codeformat [options] --stdin [--assume-filename=NAME]    text from stdin, result on stdout (editors)
+CodeFormat [options] <files...>          one file: result on stdout; several: need -i or --check
+CodeFormat [options] --stdin [--assume-filename=NAME]    text from stdin, result on stdout (editors)
   -i                    rewrite files in place (changed files only)
   --check               print names of files that would change, exit 1 if any (stdin: exit code only)
   --lines=A:B           edit only lines A..B (1-based, inclusive, 1 <= A <= B); repeat for several ranges
@@ -61,10 +61,10 @@ A read-only file stays as it is, and further hard links to a rewritten file keep
 With `--clang-format`, `--lines` is passed to clang-format as well, one run per range, and the codeformat passes follow the lines it moved.
 
 ```powershell
-codeformat.exe -i --clang-format src\a.cpp src\b.cpp                  # format files the project way
-codeformat.exe --check --clang-format (git ls-files "*.cpp" "*.h")    # CI check: names the files that differ
-Get-Content a.cpp | codeformat.exe --stdin --lines=40:60 --assume-filename=a.cpp   # on-type / range formatting
-codeformat.exe --passes=trailing-comma -i a.cpp
+CodeFormat.exe -i --clang-format src\a.cpp src\b.cpp                  # format files the project way
+CodeFormat.exe --check --clang-format (git ls-files "*.cpp" "*.h")    # CI check: names the files that differ
+Get-Content a.cpp | CodeFormat.exe --stdin --lines=40:60 --assume-filename=a.cpp   # on-type / range formatting
+CodeFormat.exe --passes=trailing-comma -i a.cpp
 ```
 
 ### Order with clang-format
@@ -73,22 +73,22 @@ clang-format puts `(` back on the name's line, so it undoes `paren-own-line`.
 The pipeline is therefore always **clang-format, then codeformat**, which `--clang-format` does in one call.
 `--check --clang-format` compares the original with the result of that pipeline.
 A file in its final form (`(` on its own line) therefore reports clean, although `clang-format --dry-run` alone would flag it.
-`codeformat --check` without `--clang-format` only checks codeformat's own passes and is also clean on final-form files.
+`CodeFormat --check` without `--clang-format` only checks codeformat's own passes and is also clean on final-form files.
 Do not run clang-format alone on files in final form.
 Format-on-save with clang-format only would undo long call layout.
 The VS Code extension runs both.
 
 ## VS Code
 
-The extension in `Tools/CodeFormat/vscode` runs both programs on save ([TOOLS.md](../TOOLS.md#the-vs-code-extension)).
+The extension in `Tools/CodeFormat/VSCode` runs both programs on save ([TOOLS.md](../TOOLS.md#the-vs-code-extension)).
 The repository's tasks *prismlab: format active file*, *prismlab: format all (check)* and *prismlab: format all* run `Tools/Format.py`.
-To format on demand in another project, add a task there that runs `codeformat -i --clang-format "${file}"` (`codeformat` on PATH, or its full path).
+To format on demand in another project, add a task there that runs `CodeFormat -i --clang-format "${file}"` (`CodeFormat` on PATH, or its full path).
 
 ## Tests
 
 ```powershell
-build\msvc\Release\codeformat_tests.exe                      # golden in/out pairs, idempotence, truncated-input robustness
-python -I Tests\TestCLI.py build\msvc\Release\codeformat.exe   # exit codes, stdin, --lines, -i, clang-format order
+Build\MSVC\Release\CodeFormatTests.exe                      # golden in/out pairs, idempotence, truncated-input robustness
+python -I Tests\TestCLI.py Build\MSVC\Release\CodeFormat.exe   # exit codes, stdin, --lines, -i, clang-format order
 python -IB ..\..\Format.py --selftest                       # shared driver format/check results (no binary needed)
 ctest --preset msvc                                          # golden tests and the benchmark on an empty file
 ```
@@ -96,19 +96,19 @@ ctest --preset msvc                                          # golden tests and 
 Golden cases are `Tests/Golden/NAME.in.cpp` and `NAME.out.cpp`, with an optional `NAME.args` containing `passes a,b`, `lines A:B` and/or `column_limit N`.
 Cases:
 
-- `paren_basic` and `comma_basic`: each pass
-- `tricky`:
+- `ParenBasic` and `CommaBasic`: each pass
+- `Tricky`:
   macros, raw strings, comments, lambdas, nested calls, templates, digit separators
-- `range_*`
-- `only_comma`
-- `crlf`
-- `move_anon_*`: the anonymous-namespace move, and the blocks that must stay
-- `bom`, `block_keywords`: braces that must not be taken for lists
-- `indent_comment`, `comment_backslash`: indent detection and a comment that must stay where it is
+- `Range*`
+- `OnlyComma`
+- `Crlf`
+- `MoveAnon*`: the anonymous-namespace move, and the blocks that must stay
+- `Bom`, `BlockKeywords`: braces that must not be taken for lists
+- `IndentComment`, `CommentBackslash`: indent detection and a comment that must stay where it is
 
 ## Persistent server (`--server`)
 
-`codeformat --server` keeps documents between requests.
+`CodeFormat --server` keeps documents between requests.
 The protocol (bytes, header line then payload) is documented above `RunServer` in `Src/Main.cpp`.
 It reads the `.codeformat` above the folder it is started in.
 A header it cannot read is answered with `E` and ends the process.

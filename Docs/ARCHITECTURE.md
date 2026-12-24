@@ -116,7 +116,7 @@ Every module may also use the layers below the ones it points at.
 
 ### The dependency rule
 
-1. A module may link only to modules in the same or a lower layer (`Tools/layers.toml`).
+1. A module may link only to modules in the same or a lower layer (`Tools/Layers.toml`).
    Links inside one layer exist (`Source/Undo` uses `Source/Reflect`) and must not form a cycle.
 2. Engine modules (`Source/Core`, `Source/Jobs`, `Source/Reflect`, `Source/UI`, ...) never include a header from the application modules (`Source/App`, `Source/Editor`, `Source/CLI`, `Source/Material`, `Source/Render`, `Source/Scene`) in their library code (one UI test includes an editor header).
 3. Only layer 6 and above include SDL GPU or Vulkan headers; calls occur in `Device.cpp`, `MaterialProgram.cpp`, `Source/Render/Vulkan` and editor rendering files including `MSDFTextHost.cpp`, `VulkanUIHost.cpp`, `VulkanCanvas.cpp`, `VulkanImGuiPipeline.cpp`, `MSDFTextVulkan.cpp` and `VulkanPreRotation.cpp`.
@@ -194,7 +194,7 @@ Macros carry the module: `CORE_ASSERT`, `CORE_LOG_INFO`, `PROFILE_ZONE`, `PROFIL
 ### Build and test the engine modules (Windows)
 
 ```
-cmake --preset msvc          # also: window, clang-cl, linux-gcc; msvc and clang-cl need the MSVC environment (Tools/vsdev.cmd)
+cmake --preset msvc          # also: window, clang-cl, linux-gcc; msvc and clang-cl need the MSVC environment (Tools/VSDev.cmd)
 cmake --build --preset msvc
 ctest --preset msvc
 ```
@@ -335,7 +335,7 @@ reflect::WriteJSON(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
 The example uses the macro tags; the comment tags of [Tags](#tags) work too, and both forms can sit in one file ([Metagen README](Metagen/README.md)).
-Cross builds run a `metagen` built for the build machine (see the Android section of [BUILDING.md](BUILDING.md)).
+Cross builds run a `Metagen` built for the build machine (see the Android section of [BUILDING.md](BUILDING.md)).
 Read: [Reflect module page](Modules/Reflect.md) (every usage, how the tables are made and looked up, JSON and binary formats, the cache-line report), [Docs/Metagen/README.md](Metagen/README.md) (tags, command line), [Docs/Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
 
 ### undo (layer 3b)
@@ -401,7 +401,7 @@ The GPU half is one device API over two backends: native Vulkan 1.3 and SDL GPU 
 render::Device device;
 render::CreateDevice(device, {});                        // native Vulkan when its probe passes, else SDL GPU
 render::ShaderBlobs blobs;
-render::LoadShaderBlobs("<program folder>/shaders", render::UsesSPIRVShaders(device), blobs);
+render::LoadShaderBlobs("<program folder>/Shaders", render::UsesSPIRVShaders(device), blobs);
 render::MaterialPreview preview;
 render::RenderContext renderContext{ .m_Jobs = &jobSystem };   // the application's job system
 render::CreateMaterialPreview(preview, device, blobs, 256, renderContext);
@@ -412,7 +412,7 @@ render::RenderPreview(preview, rgba);                    // 256 x 256 x 4
 
 **Vulkan.**
 The native backend is in `Source/Render/Vulkan`.
-Optional features are tiers (`bindless`, `indirect-count`, transient aliasing and others), each with a fallback; `prismlab_render --caps` prints them and `--disable-tier` forces a fallback.
+Optional features are tiers (`bindless`, `indirect-count`, transient aliasing and others), each with a fallback; `PrismLabRender --caps` prints them and `--disable-tier` forces a fallback.
 `PRISMLAB_VULKAN_VALIDATION=1` loads the validation layer.
 
 **Frame graph.**
@@ -435,7 +435,7 @@ AddPass
     [](const FrameGraphPassContext& context) { /* record draws */ }
 );
 CompileFrameGraph(graph, pool);
-std::string plan = DescribeFrameGraph(graph);           // prismlab_render --frame-graph prints the same
+std::string plan = DescribeFrameGraph(graph);           // PrismLabRender --frame-graph prints the same
 ```
 
 A pass may add a CPU prepare callback; the executor runs every surviving pass's prepare as a job, then records in plan order.
@@ -465,7 +465,7 @@ Nothing below them knows about them.
 
 One short paragraph per system: what it does, how, and the page that has the detail.
 Numbers come from [PERFORMANCE.md](PERFORMANCE.md) unless a page is named.
-Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_bench`, `prismlab_material_dxc_bench` and `prismlab_material_allocator_bench` (`Source/Material/Bench`).
+Source: `JobsBench` (`Source/Jobs/Bench/JobsBench.cpp`), `PrismLabMaterialBench`, `PrismLabMaterialDXCBench` and `PrismLabMaterialAllocatorBench` (`Source/Material/Bench`).
 
 - **Jobs** ([page](Modules/Jobs.md)).
   One work-stealing job system for all CPU parallelism.
@@ -497,7 +497,7 @@ Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_ben
 - **Culling** ([CPU](Modules/Render.md#cpu-frustum-culling), [GPU](Modules/Render.md#gpu-driven-culling-compute-and-indirect-draws), [Hi-Z occlusion](Modules/Render.md#hi-z-occlusion-culling-off-by-default)).
   The default path tests each instance's bounding sphere against six frustum planes in a `ParallelFor`, then builds sorted draw streams.
   The GPU path does the same test in compute kernels that count the visible instances per mesh, prefix-sum the counts into one indirect draw per mesh slot and scatter the visible rows into that layout; one indirect call then draws everything, so the CPU never sees the visible set.
-  `CullMode::AUTO` takes the GPU path from `GPU_CULL_MIN_INSTANCES` (30,000) instances ([GPUCuller.h](../Source/Render/GPUCuller.h#L82)); the editor and `prismlab_render` choose their path with `ChooseCullMode` (`--cull auto` by default).
+  `CullMode::AUTO` takes the GPU path from `GPU_CULL_MIN_INSTANCES` (30,000) instances ([GPUCuller.h](../Source/Render/GPUCuller.h#L82)); the editor and `PrismLabRender` choose their path with `ChooseCullMode` (`--cull auto` by default).
   Occlusion culling is off by default: phase 1 draws what was visible last frame, a depth pyramid is built from that depth, and phase 2 tests the rest against it.
 - **Bindless** ([page](Modules/Render.md#capability-tiers-of-the-native-backend)).
   With the `bindless` tier on native Vulkan every sampled texture and storage buffer gets an index (while free slots remain) into one global descriptor heap when it is created (4096 of each, [Device.h](../Source/Render/Device.h#L61)), and a draw names its tables in push constants instead of binding descriptor sets.
@@ -602,8 +602,8 @@ Consequences:
 ## Jobs
 
 All CPU parallelism goes through the one `jobs::JobSystem`.
-No module creates its own threads, and a test checks that `std::thread`, `std::async` and `std::jthread` appear only inside `Source/Jobs`, apart from the exceptions in `Tools/integration_allowlist.toml` (such as the crash handler and tests).
-The build-time tools (`metagen`, `codeformat`) are the exception.
+No module creates its own threads, and a test checks that `std::thread`, `std::async` and `std::jthread` appear only inside `Source/Jobs`, apart from the exceptions in `Tools/IntegrationAllowlist.toml` (such as the crash handler and tests).
+The build-time tools (`Metagen`, `CodeFormat`) are the exception.
 They are standalone programs with no engine dependency and keep their own worker threads.
 
 ### What runs as jobs
@@ -742,7 +742,7 @@ struct RenderSettings
 The designators are fields of plain structs in `Reflect/MetaTags.h`, and the generated code compiles each tag against them.
 A misspelt designator or a value of the wrong type is therefore a compile error.
 Types of the layers below reflection (`core`, `profile`, `jobs`) are not tagged yet.
-Tagging a lower type is planned to put its generated table in a separate library so that the lower module never links `Source/Reflect`; no such `<module>_reflect` target exists yet (`Tools/reflected_types_allow.toml` lists the types that are deliberately not reflected, among them `JobSystemDesc` and `JobStats`).
+Tagging a lower type is planned to put its generated table in a separate library so that the lower module never links `Source/Reflect`; no such `<module>_reflect` target exists yet (`Tools/ReflectedTypesAllow.toml` lists the types that are deliberately not reflected, among them `JobSystemDesc` and `JobStats`).
 
 ### What is reflected
 
@@ -767,7 +767,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 - **Binary files.** `reflect::WriteBinary` and `ReadBinary` store a reflected value for large scenes and caches: a schema (field name hashes, kinds, enum value names) comes first, then the values with no tags.
   Added, removed and reordered fields still read ([Reflect module page](Modules/Reflect.md#binary-format)).
   No application file uses it yet; the tests and the benchmark do.
-- **Cache-line report.** `prismlab_cli --cache-lines` computes from the type tables how the rows of a struct fall on cache lines ([Reflect module page](Modules/Reflect.md#cache-line-report)).
+- **Cache-line report.** `PrismLabCLI --cache-lines` computes from the type tables how the rows of a struct fall on cache lines ([Reflect module page](Modules/Reflect.md#cache-line-report)).
 - **Undo diffs.** `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record an edit to a reflected field as one change in the undo tree ([Source/Undo](Modules/Undo.md)).
   The change points at the field's type and field info, holds the field path, and the old and new bytes of that field.
   Applying or reverting it is a generic function over the type table, so a reflected struct is undoable without per-type command code, and an edit takes the memory of the field, not of the document.
@@ -798,7 +798,7 @@ Tagging a lower type is planned to put its generated table in a separate library
   `--zone-summary <file>` writes a per-zone timing table at exit, with no viewer needed.
 - GPU timestamps exist only on the native Vulkan backend (the `DEVICE_TIER_TIMESTAMPS` tier in `Device.h`); SDL GPU has no timestamp queries.
   The frame graph reports the CPU time to record each pass, and on SDL GPU whole-frame GPU time is the time between submissions under a fixed workload.
-- Benchmarks (`*_bench` targets) measure the parallel systems at several worker counts; the current figures are in [PERFORMANCE.md](PERFORMANCE.md) and the compared variants in [Benchmarks](Benchmarks/README.md).
+- Benchmarks (`*Bench` targets) measure the parallel systems at several worker counts; the current figures are in [PERFORMANCE.md](PERFORMANCE.md) and the compared variants in [Benchmarks](Benchmarks/README.md).
 
 ## Frame graph
 
@@ -862,8 +862,8 @@ The two scene paths ask different things of the device.
     used when the device has `DEVICE_TIER_BINDLESS` and the bindless shaders are present; otherwise the slot-bound pipeline draws.
   - GPU frustum culling and two-phase Hi-Z occlusion culling: opt-in (`EnableGPUCulling`, then `CullMode::GPU` or `AUTO`).
     The default is `CullMode::CPU`, and `AUTO` stays on the CPU below `GPU_CULL_MIN_INSTANCES` (30,000 rows; once on the GPU path it stays there down to 24,000).
-    `prismlab_render` picks with `ChooseCullMode` from the probe: `--cull auto` (its default) takes `GPU` on mobile, `AUTO` on desktop, `CPU` where the probe does not recommend the GPU path.
-    The tests, `prismlab_render` and the editor (`--cull`, `auto` by default) enable it.
+    `PrismLabRender` picks with `ChooseCullMode` from the probe: `--cull auto` (its default) takes `GPU` on mobile, `AUTO` on desktop, `CPU` where the probe does not recommend the GPU path.
+    The tests, `PrismLabRender` and the editor (`--cull`, `auto` by default) enable it.
   - Indirect draws: `vkCmdDrawIndexedIndirectCount` with `DEVICE_TIER_INDIRECT_COUNT`, otherwise `vkCmdDrawIndexedIndirect`.
     On SDL GPU, which has no count buffer, the maximum draw count is issued and unused commands carry zero instances.
   - CPU path:
@@ -888,7 +888,7 @@ SDL GPU waits on the frame's fence (`SDL_WaitForGPUFences`); native Vulkan waits
 - Given up:
   CPU and GPU do not overlap across frames, which costs throughput.
 
-A device can keep one or two frame slots (`DeviceDesc::m_FrameSlotCount`; `prismlab_render --frame-slots`; the environment variable `PRISMLAB_FRAME_SLOTS` overrides both; default one) so that per-frame rings and pools do not overlap, but `EndFrame` waits with any slot count ([FrameSlots.h](../Source/Render/FrameSlots.h), [Render module page](Modules/Render.md#frames)).
+A device can keep one or two frame slots (`DeviceDesc::m_FrameSlotCount`; `PrismLabRender --frame-slots`; the environment variable `PRISMLAB_FRAME_SLOTS` overrides both; default one) so that per-frame rings and pools do not overlap, but `EndFrame` waits with any slot count ([FrameSlots.h](../Source/Render/FrameSlots.h), [Render module page](Modules/Render.md#frames)).
 Letting the CPU start the next frame before the GPU finishes the last one is deferred until profiling shows that this serialisation limits the interactive frame budget.
 
 ### Viewport display without readback
@@ -956,7 +956,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 
 - **Layers 0 to 6 as libraries with tests, plus `Source/Compression` and `Source/Scene`**: implemented.
 - **Dependency check**:
-  `Tools/CheckLayers.py` (table in `Tools/layers.toml`) runs in `Tools/Check.py` and CTest; fails on a link to a higher layer.
+  `Tools/CheckLayers.py` (table in `Tools/Layers.toml`) runs in `Tools/Check.py` and CTest; fails on a link to a higher layer.
 - **Context structs instead of the global registry**:
   in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out.
   The material node library of the editor still builds its own registry.
@@ -986,9 +986,9 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 - **Field-level undo through reflection**:
   implemented in `Source/Undo`, not called by the editor yet (node settings use `Source/Editor/NodeFieldEdit.cpp`, scene edits `Source/Scene/SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Source/Undo](Modules/Undo.md)).
 - **Command-line flags from reflected options**:
-  in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, flag aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (CTests run `--import-mtlx` and check that `--help` lists `--cli.import-mtlx`).
+  in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, flag aliases); `PrismLabCLI` uses `reflect::ParseCommandLine` too (CTests run `--import-mtlx` and check that `--help` lists `--cli.import-mtlx`).
 - **MaterialX import and export**:
-  partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code.
+  partial: node attributes live in the catalogue (`mtlx*` keys in `MaterialNodes.meta`); some helper nodes of the exported surface network are still written in code.
 - **HLSL struct generation with layout checks**: implemented: `GpuStructs.generated.hlsli` with `static_assert` layout checks.
 - **Frame graph render passes, transient pool, pass merging**:
   implemented, with planned barriers on native Vulkan (on by default) and memory aliasing under the `aliasing` tier.

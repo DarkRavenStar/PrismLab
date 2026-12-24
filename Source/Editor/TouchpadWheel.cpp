@@ -9,7 +9,7 @@
 
 #include "imgui_internal.h"
 
-// ImGui offers no public way to read the event ids of queued wheel events; pinned to the vendored version (deps.tsv).
+// ImGui offers no public way to read the event ids of queued wheel events; pinned to the vendored version (Deps.tsv).
 static_assert(
 	IMGUI_VERSION_NUM == 19300,
 	"re-check InputEventsTrail / InputEventsQueue / ImGuiInputEvent after an ImGui upgrade"

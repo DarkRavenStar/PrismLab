@@ -156,7 +156,7 @@ These systems take allocators:
 Overloads without an allocator use the heap.
 Measurements: [Benchmarks/Core.md](../Benchmarks/Core.md).
 
-The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, MIT, commit pinned in `deps.tsv`).
+The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, MIT, commit pinned in `Deps.tsv`).
 PrismLab sets `ENGINE_MIMALLOC_DIR` to it.
 Source/Core then compiles `src/static.c` as the static library `engine::mimalloc`, without a malloc override.
 `HeapAllocator()` calls `mi_malloc_aligned`, `mi_expand` and `mi_free_size_aligned`.
@@ -219,7 +219,7 @@ The sections above are the calls.
 This one is what they do inside, what each costs, and why the set looks like this.
 Allocator times come from [Benchmarks/Core.md](../Benchmarks/Core.md) (Intel Core i7-14700KF, MSVC Release, 2026-11-07).
 The SIMD times come from a Release build with MSVC.
-Source: the allocator and `Array` timings in this section are from `Source/Material/Bench/AllocatorModesBench.cpp` (target `prismlab_material_allocator_bench`), recorded on 2026-11-07.
+Source: the allocator and `Array` timings in this section are from `Source/Material/Bench/AllocatorModesBench.cpp` (target `PrismLabMaterialAllocatorBench`), recorded on 2026-11-07.
 
 ### The Allocator interface
 
@@ -281,7 +281,7 @@ sequenceDiagram
   A build with assertions records which thread has scopes open on a slot (a compare-and-swap on a thread token) and asserts when a second thread opens one.
 - `OpenScratchScopeCount()` is a thread-local counter kept in every build, so the fiber wait can refuse to park a job while a scope is open (parked jobs resume in any order, scopes rewind like a stack).
 - `AllocatorMode::GLOBAL` makes every getter return the C runtime heap, so the same code runs with `malloc` and `free` for comparison.
-  Measured with `prismlab_material_allocator_bench`: `material::Lower` plus `Optimize` on 200 nodes took 0.058 ms in `passed` mode against 0.141 ms in `global` mode, and on 2000 nodes 1.677 ms against 2.464 ms (medians).
+  Measured with `PrismLabMaterialAllocatorBench`: `material::Lower` plus `Optimize` on 200 nodes took 0.058 ms in `passed` mode against 0.141 ms in `global` mode, and on 2000 nodes 1.677 ms against 2.464 ms (medians).
 
 ### The binned heap
 
@@ -402,7 +402,7 @@ Allocation and free stay O(1) through the free list and each flips one bit (and 
 `ForEachLiveSlot` and `NextLiveSlot` walk the bits with count-trailing-zeros, so they skip 64 empty slots per zero word and 4,096 per zero summary bit instead of reading every row.
 Measured on 1,048,576 slots, visiting the slots in use costs 1.17 ns per slot at 10 percent occupancy with `ForEachLiveSlot`, against 11.0 ns for a loop over every row, and about 3 times less at 90 percent ([Benchmarks/Core.md](../Benchmarks/Core.md#slottable-lifo-free-list-plus-a-live-slot-bitset)).
 The bitset costs 2.5 to 3.6 ns more per free-and-allocate pair and 128 KiB beside 8 MiB of rows at that size.
-Source: `Source/Core/Bench/ContainerBench.cpp` (target `engine_core_container_bench`), recorded on 2026-12-13.
+Source: `Source/Core/Bench/ContainerBench.cpp` (target `EngineCoreContainerBench`), recorded on 2026-12-13.
 The free list serves churn and the bitset serves visiting.
 
 ```cpp
@@ -461,7 +461,7 @@ Bytes read at run time use XXH3.
 That is xxHash 0.8.2, in [ThirdParty/xxhash](../../ThirdParty/xxhash).
 `Hash.cpp` uses it as one header with the streaming API compiled out, so it allocates nothing and starts no threads.
 A key may use both by chaining one through the seed of the other, but the same bytes are never hashed with both.
-`engine_core_tests` prints both speeds over 16 MiB (`HashThroughputFnvVersusXxh3`).
+`EngineCoreTests` prints both speeds over 16 MiB (`HashThroughputFnvVersusXxh3`).
 
 ## Math.h and SIMD.h
 
@@ -547,7 +547,7 @@ flowchart TD
 - Cost:
   measured with the SSE2 backend over 1,048,576 elements, in a Release build with MSVC, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
   The AVX2 and SSE4.1 paths are not benchmarked.
-  Source: `Source/Core/Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`).
+  Source: `Source/Core/Bench/SIMDMathBench.cpp` (target `EngineCoreSIMDMathBench`).
 
 ### Accuracy
 
@@ -587,7 +587,7 @@ Math tests come in three layers, none of them depending on another math library:
 3. `Tests/MathKnownValueTests.cpp`:
    a small table of hand-derived values, with the derivation written next to each.
    The values cover perspective, orthographic and look-at matrices, a projected point, products, rotations, frustum planes and sphere cases.
-`Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`, built with `-DENGINE_CORE_BENCH=ON`, run it in a Release build) prints the scalar and the SIMD time of each function.
+`Bench/SIMDMathBench.cpp` (target `EngineCoreSIMDMathBench`, built with `-DENGINE_CORE_BENCH=ON`, run it in a Release build) prints the scalar and the SIMD time of each function.
 
 ## Study/StackAllocator.h
 
@@ -626,7 +626,7 @@ core::CheckGuards(tracker);          // guard bytes are also checked on every fr
 
 ## Debugger views
 
-[core.natvis](../../Source/Core/core.natvis) (Visual Studio, and VS Code with `cppvsdbg`) is linked into every PDB that uses `engine::core`, so there is nothing to install: build a configuration with debug information using an MSVC-style linker, stop in the debugger and expand the value in Locals or Watch.
+[Core.natvis](../../Source/Core/Core.natvis) (Visual Studio, and VS Code with `cppvsdbg`) is linked into every PDB that uses `engine::core`, so there is nothing to install: build a configuration with debug information using an MSVC-style linker, stop in the debugger and expand the value in Locals or Watch.
 
 | Type | What the debugger shows |
 | --- | --- |
@@ -640,8 +640,8 @@ There is no GDB or LLDB version of these views.
 
 ## Tests
 
-`engine_core_tests` (CTest name the same):
+`EngineCoreTests` (CTest name `engine_core_tests`):
 hashes, arena, pools, handle pool, slot table, flat map, radix sort, list span, string pool, string ids, log and assert, logging from many threads, pending slots, the math tests, the three math layers above and the allocators.
-`engine_core_simd_scalar_tests` runs the three math layers again with `PRISMLAB_SIMD_FORCE_SCALAR=1`.
+`EngineCoreSIMDScalarTests` runs the three math layers again with `PRISMLAB_SIMD_FORCE_SCALAR=1`.
 The allocator tests cover alignment, in-place resize, rewind, double-ended collisions and pool exhaustion.
 They also cover tracking counts, leaks and guards, frame and scratch arenas, and `Array` and `StdAllocator` in both modes.

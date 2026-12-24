@@ -1,5 +1,5 @@
 // Source/Render/FrameGraph/FrameGraph.h
-// Guide: Docs/Learn/04-frame-graph-and-backends.md
+// Guide: Docs/Learn/04-FrameGraphAndBackends.md
 // A typed frame graph in the textbook declare / compile / execute design (declaration order is the timeline), made generic and given what tile GPUs need:
 //   * typed texture handles, formats and sizes (no CPU buffers);
 //   * passes declare what they touch: colour / depth attachments (with a clear value or "load what is there"), sampled reads,
@@ -162,7 +162,7 @@ namespace render
 	using FrameGraphPrepareFunction = void (*)(void* userData);
 
 	// A run of rows in one of the graph's flat arrays: rows [m_First, m_First + m_Count). Every list a pass or a compiled pass owns
-	// is one range, so a pass row is plain data and the debugger shows the rows it names (framegraph.natvis).
+	// is one range, so a pass row is plain data and the debugger shows the rows it names (FrameGraph.natvis).
 	struct FrameGraphRange
 	{
 		u32 m_First = 0;

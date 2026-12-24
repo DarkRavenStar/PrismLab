@@ -1,6 +1,6 @@
 // Tools/Lint/Tests/LintTests.cpp
-// lint_tests: the judgements of prismlab_lint (doctest). SIMD byte scans against the scalar reference, the strict TOML reader
-// and the lint_rules.toml schema, every rule on the cases Tools/Lint.py --selftest pins (and the edge cases the C++ port must
+// LintTests: the judgements of PrismLabLint (doctest). SIMD byte scans against the scalar reference, the strict TOML reader
+// and the LintRules.toml schema, every rule on the cases Tools/Lint.py --selftest pins (and the edge cases the C++ port must
 // read the same way), and whole runs over synthetic trees.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <chrono>
@@ -245,16 +245,16 @@ namespace
 	};
 
 	// the rules of the tree tests (as SELFTEST_RULES of Tools/Lint.py, without nested_anonymous_namespaces) live in
-	// Tools/Lint/Tests/Data/tree_rules.toml; a missing file stops the run with its path instead of failing every test oddly.
+	// Tools/Lint/Tests/Data/TreeRules.toml; a missing file stops the run with its path instead of failing every test oddly.
 	std::string LoadTreeRules()
 	{
-		const fs::path path = fs::path(PRISMLINT_REPOSITORY_ROOT) / "Tools/Lint/Tests/Data/tree_rules.toml";
+		const fs::path path = fs::path(PRISMLINT_REPOSITORY_ROOT) / "Tools/Lint/Tests/Data/TreeRules.toml";
 		std::ifstream in(path, std::ios::binary);
 		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 
 		if (text.empty())
 		{
-			std::fprintf(stderr, "lint_tests: cannot read %s\n", path.string().c_str());
+			std::fprintf(stderr, "LintTests: cannot read %s\n", path.string().c_str());
 			std::abort();
 		}
 
@@ -361,7 +361,7 @@ TEST_CASE("simd byte scans match the scalar reference")
 	MESSAGE("byte scan backend: " << std::string(simdscan::BACKEND));
 }
 
-TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest")
+TEST_CASE("the TOML reader takes the LintRules.toml subset and refuses the rest")
 {
 	prismlint::TOMLValue document;
 	std::string error;
@@ -408,7 +408,7 @@ TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest
 	}
 }
 
-TEST_CASE("the lint_rules.toml schema refuses typos and missing folders")
+TEST_CASE("the LintRules.toml schema refuses typos and missing folders")
 {
 	CHECK(Has(Problem("[control_nesting]\nmax_depth = 3\nmax_line = 9\n"), "unknown key(s) max_line"));
 
@@ -445,12 +445,12 @@ TEST_CASE("the lint_rules.toml schema refuses typos and missing folders")
 	CHECK(Has(error, "'Nope'"));
 }
 
-TEST_CASE("the repository's lint_rules.toml is valid")
+TEST_CASE("the repository's LintRules.toml is valid")
 {
 	const fs::path root = fs::path(PRISMLINT_REPOSITORY_ROOT);
 	prismlint::LintConfig config;
 	std::string error;
-	REQUIRE_MESSAGE(prismlint::LoadConfig(root / "Tools/lint_rules.toml", root, config, error), error);
+	REQUIRE_MESSAGE(prismlint::LoadConfig(root / "Tools/LintRules.toml", root, config, error), error);
 	CHECK(config.m_ControlNesting.m_MaxDepth > 0);
 	CHECK(config.m_FunctionLength.m_MaxLines > 0);
 	CHECK_FALSE(config.m_Acronyms.m_Preferred.empty());
@@ -771,32 +771,33 @@ TEST_CASE("acronyms")
 TEST_CASE("acronyms in folder names are reported once per folder")
 {
 	TempTree tree;
-	tree.Write("Source/Cli/Main.cpp", "void Main()\n{\n}\n");
-	tree.Write("Source/Cli/Options.cpp", "void Options()\n{\n}\n");
-	tree.Write("Source/Cli/Tests/Check.cpp", "void Check()\n{\n}\n");
+	const std::string wrong = "Source/Cli"; // path-names: ignore (the spelling that the rule reports)
+	tree.Write(wrong + "/Main.cpp", "void Main()\n{\n}\n");
+	tree.Write(wrong + "/Options.cpp", "void Options()\n{\n}\n");
+	tree.Write(wrong + "/Tests/Check.cpp", "void Check()\n{\n}\n");
 	tree.Write("Source/Debug/Gdb/printers.py", "x = 1\n");
 	tree.Write("Source/UI/Panel.cpp", "void Panel()\n{\n}\n");
 	tree.Write("Source/Plain/Clean.cpp", "void Clean()\n{\n}\n");
 	tree.Write("Source/ThirdParty/Lldb/vendor.py", "x = 1\n");
-	tree.Write("Tools/acronym_baseline.tsv", "# header\n");
+	tree.Write("Tools/AcronymBaseline.tsv", "# header\n");
 
 	const std::string rules =
 		"[acronyms]\npreferred = [\"CLI\", \"GDB\", \"LLDB\", \"UI\"]\nscan_dirs = [\"Source\"]\nexempt_parts = [\"ThirdParty\"]\n"
-		"baseline = \"Tools/acronym_baseline.tsv\"\n";
+		"baseline = \"Tools/AcronymBaseline.tsv\"\n";
 
 	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
 	CHECK(report.m_FailedRules == 1);
-	CHECK(Has(report.m_Output, "folder Source/Cli: write CLI, not Cli\n"));
+	CHECK(Has(report.m_Output, "folder " + wrong + ": write CLI, not Cli\n"));
 	CHECK(Has(report.m_Output, "folder Source/Debug/Gdb: write GDB, not Gdb\n"));
 	CHECK_FALSE(Has(report.m_Output, "Lldb"));
-	CHECK_FALSE(Has(report.m_Output, "Source/Cli/Tests:"));
+	CHECK_FALSE(Has(report.m_Output, wrong + "/Tests:"));
 	CHECK(Has(report.m_Output, "acronyms: 2 title-case acronyms in PascalCase names (0 baseline rows)\n"));
 
-	const std::size_t first = report.m_Output.find("folder Source/Cli:");
+	const std::size_t first = report.m_Output.find("folder " + wrong + ":");
 	REQUIRE(first != std::string::npos);
-	CHECK(report.m_Output.find("folder Source/Cli:", first + 1) == std::string::npos);
+	CHECK(report.m_Output.find("folder " + wrong + ":", first + 1) == std::string::npos);
 
 	const std::string namesOff = std::string(rules) + "check_filenames = false\n";
 	REQUIRE_MESSAGE(RunTree(tree, namesOff, {}, report, error), error);
@@ -813,7 +814,7 @@ TEST_CASE("a run over a synthetic tree reports like Tools/Lint.py")
 	tree.Write("Source/ThirdParty/IdThing.cpp", "struct UiVendor\n{\n};\n");
 	tree.Write
 	(
-		"Tools/acronym_baseline.tsv",
+		"Tools/AcronymBaseline.tsv",
 		"# header\nSource/UiPanel.cpp\tfile\tUiPanel\nSource/UiPanel.cpp\ttype\tNodeId\nSource/UiPanel.cpp\ttype\tUi\n"
 	);
 
@@ -839,7 +840,7 @@ TEST_CASE("a run over a synthetic tree reports like Tools/Lint.py")
 	CHECK(report.m_FailedRules == 1);
 	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf: use the log layer\nSource/Log.cpp:4: printf: use the log layer\n"));
 
-	CHECK(Has(report.m_Output, "Source/UiPanel.cpp: file UiPanel is fixed: drop its row from acronym_baseline.tsv\n"));
+	CHECK(Has(report.m_Output, "Source/UiPanel.cpp: file UiPanel is fixed: drop its row from AcronymBaseline.tsv\n"));
 
 	CHECK_FALSE(Has(report.m_Output, "Deep nests"));
 
@@ -892,7 +893,7 @@ TEST_CASE("overlapping scan folders list and judge each file once")
 
 	const std::string rules =
 		"[function_length]\nmax_lines = 5\nscan_dirs = [\"Source\", \"Source/UI\"]\nsuffixes = [\".cpp\"]\n"
-		"baseline = \"Tools/function_length_baseline.tsv\"\n"
+		"baseline = \"Tools/FunctionLengthBaseline.tsv\"\n"
 		"[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\", \"Source/UI\", \"Source\"]\nsuffixes = [\".cpp\"]\n"
 		R"(pattern = '\bprintf\s*\(')"
 		"\nmessage = \"printf\"\nmax_uses = 2\n";
@@ -963,9 +964,9 @@ TEST_CASE("baseline counts are whole decimal numbers")
 
 	TempTree tree;
 	tree.Write("Source/A.cpp", "void A()\n{\n}\n");
-	tree.Write("Tools/function_length_baseline.tsv", "Source/A.cpp\tA\t999junk\n");
+	tree.Write("Tools/FunctionLengthBaseline.tsv", "Source/A.cpp\tA\t999junk\n");
 	const std::string rules = "[function_length]\nmax_lines = 5\nscan_dirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
-							  "baseline = \"Tools/function_length_baseline.tsv\"\n";
+							  "baseline = \"Tools/FunctionLengthBaseline.tsv\"\n";
 	prismlint::RunReport report;
 	std::string error;
 	CHECK_FALSE(RunTree(tree, rules, {}, report, error));
@@ -1108,7 +1109,7 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 	CHECK(report.m_Output == "anonymous namespaces: 2 .cpp files have one inside a named namespace, as many as allowed\n");
 
 	std::string log;
-	std::ifstream((tree.m_Root / "build/check-logs/lint-anonymous-namespace.log").string(), std::ios::binary) >> log;
+	std::ifstream((tree.m_Root / "Build/CheckLogs/LintAnonymousNamespace.log").string(), std::ios::binary) >> log;
 	CHECK(Has(log, "Crlf.cpp"));
 
 	REQUIRE_MESSAGE(RunTree(tree, rules(3), { "anonymous" }, report, error), error);
@@ -1117,7 +1118,7 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 	(
 		report.m_Output ==
 		"anonymous namespaces: 2 .cpp files have one inside a named namespace: lower [nested_anonymous_namespaces] max_allowed in "
-		"Tools/lint_rules.toml from 3 to 2\n"
+		"Tools/LintRules.toml from 3 to 2\n"
 	);
 
 	REQUIRE_MESSAGE(RunTree(tree, rules(1), { "nested_anonymous_namespaces" }, report, error), error);
@@ -1127,11 +1128,11 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 	(
 		report.m_Output ==
 		"anonymous namespaces: 2 .cpp files have one inside a named namespace, 1 allowed: move the new one out (list in "
-		"build/check-logs/lint-anonymous-namespace.log)\n"
+		"Build/CheckLogs/LintAnonymousNamespace.log)\n"
 	);
 
 	CHECK_FALSE(RunTree(tree, rules(2, "no-such-pass"), {}, report, error));
-	CHECK(Has(error, "codeformat has no pass 'no-such-pass'"));
+	CHECK(Has(error, "CodeFormat has no pass 'no-such-pass'"));
 
 	prismlint::TOMLValue document;
 	REQUIRE(prismlint::ParseTOML(rules(2), document, error));
@@ -1298,7 +1299,7 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates")
 	CHECK(report.m_FailedRules == 0);
 	CHECK
 	(
-		BaselineRows(tree, "Tools/acronym_baseline.tsv") ==
+		BaselineRows(tree, "Tools/AcronymBaseline.tsv") ==
 		std::vector<std::string>{
 			"Source/UiPanel.cpp\tfile\tUiPanel",
 			"Source/UiPanel.cpp\ttype\tNodeId",
@@ -1310,30 +1311,30 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates")
 	tree.Write("Source/GpuIdle.cpp", "void GpuIdle()\n{\n}\nstruct UiNew\n{\n};\n");
 	fs::remove(tree.m_Root / "Source/UiPanel.cpp");
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "acronyms" }, report, error), error);
-	CHECK(BaselineRows(tree, "Tools/acronym_baseline.tsv").empty());
+	CHECK(BaselineRows(tree, "Tools/AcronymBaseline.tsv").empty());
 	CHECK(report.m_FailedRules == 1); // UiNew is a new violation: the update did not accept it
 	CHECK(Has(report.m_Output, "Source/GpuIdle.cpp:4: type UiNew: write UI, not Ui"));
 
 	// a baseline deleted by accident is not repopulated by --update-baseline
-	fs::remove(tree.m_Root / "Tools/acronym_baseline.tsv");
+	fs::remove(tree.m_Root / "Tools/AcronymBaseline.tsv");
 	CHECK_FALSE(RunBaseline(tree, false, { "acronyms" }, report, error));
-	CHECK_FALSE(fs::exists(tree.m_Root / "Tools/acronym_baseline.tsv"));
+	CHECK_FALSE(fs::exists(tree.m_Root / "Tools/AcronymBaseline.tsv"));
 
 	// function_length: rows shrink with the function and never grow
 	tree.Write("Source/Long.cpp", LongFunction("Long", 8));
 	REQUIRE_MESSAGE(RunBaseline(tree, true, { "functions" }, report, error), error);
-	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t8" });
+	CHECK(BaselineRows(tree, "Tools/FunctionLengthBaseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t8" });
 
 	CHECK(report.m_FailedRules == 0);
 
 	tree.Write("Source/Long.cpp", LongFunction("Long", 7));
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
-	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t7" });
+	CHECK(BaselineRows(tree, "Tools/FunctionLengthBaseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t7" });
 
 	tree.Write("Source/Long.cpp", LongFunction("Long", 9));
 	tree.Write("Source/Other.cpp", LongFunction("Other", 9));
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
-	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t7" });
+	CHECK(BaselineRows(tree, "Tools/FunctionLengthBaseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t7" });
 
 	CHECK(report.m_FailedRules == 1);
 	CHECK(Has(report.m_Output, "Source/Long.cpp:2: Long grew to 9 lines, its baseline allows 7: shrink it"));
@@ -1342,7 +1343,7 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates")
 
 	tree.Write("Source/Long.cpp", LongFunction("Long", 4));
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
-	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv").empty());
+	CHECK(BaselineRows(tree, "Tools/FunctionLengthBaseline.tsv").empty());
 
 	// the baselines are rewritten from the whole tree only
 	prismlint::TOMLValue document;
@@ -1395,7 +1396,7 @@ namespace
 
 		if (isCached)
 		{
-			options.m_CachePath = tree.m_Root / "Tools/bin/.lint_cache.bin";
+			options.m_CachePath = tree.m_Root / "Tools/Bin/.lint_cache.bin";
 		}
 
 		return prismlint::RunLint(config, options, report, error);
@@ -1403,7 +1404,7 @@ namespace
 
 	void WriteCachedTree(const TempTree& tree)
 	{
-		fs::create_directories(tree.m_Root / "Tools/bin"); // the folder of the cache file
+		fs::create_directories(tree.m_Root / "Tools/Bin"); // the folder of the cache file
 		tree.Write("Source/UiPanel.cpp", "namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n");
 
 		tree.Write("Source/Deep.cpp", "void Deep()\n{\nif (a) { if (b) { } }\n}\n");
@@ -1418,14 +1419,14 @@ namespace
 		tree.Write("Source/ThirdParty/IdThing.cpp", "struct UiVendor\n{\n};\n");
 		tree.Write
 		(
-			"Tools/acronym_baseline.tsv",
+			"Tools/AcronymBaseline.tsv",
 			"# header\nSource/UiPanel.cpp\tfile\tUiPanel\nSource/UiPanel.cpp\ttype\tNodeId\nSource/UiPanel.cpp\ttype\tUi\n"
 		);
 	}
 
 	fs::path CacheFile(const TempTree& tree)
 	{
-		return tree.m_Root / "Tools/bin/.lint_cache.bin";
+		return tree.m_Root / "Tools/Bin/.lint_cache.bin";
 	}
 } // namespace
 
@@ -1461,11 +1462,11 @@ TEST_CASE("a warm cached run reports exactly like a run without the cache and op
 	// a tree without the cache's folder lints as before and gets no folder from the run
 	TempTree bare;
 	WriteCachedTree(bare);
-	fs::remove(bare.m_Root / "Tools/bin");
+	fs::remove(bare.m_Root / "Tools/Bin");
 	REQUIRE_MESSAGE(RunCached(bare, CACHE_RULES, true, first, error), error);
 	CHECK(first.m_IsCacheRead);
 	CHECK_FALSE(first.m_IsCacheSaved);
-	CHECK_FALSE(fs::exists(bare.m_Root / "Tools/bin"));
+	CHECK_FALSE(fs::exists(bare.m_Root / "Tools/Bin"));
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, false, cold, error), error);
 	CHECK_FALSE(cold.m_IsCacheRead);
 	CHECK(cold.m_CacheHits == 0);
@@ -1552,7 +1553,7 @@ TEST_CASE("a changed file is read again and its new violation is caught at once"
 	CHECK(report.m_CacheHits == analysed); // Long.cpp left, Fresh.cpp came
 }
 
-TEST_CASE("a changed lint_rules.toml or .codeformat drops the whole cache")
+TEST_CASE("a changed LintRules.toml or .codeformat drops the whole cache")
 {
 	TempTree tree;
 	WriteCachedTree(tree);
@@ -1670,9 +1671,9 @@ TEST_CASE("--update-baseline keeps the baseline's header and line endings and re
 	tree.Write("Source/Long.cpp", LongFunction("Long", 9));
 	tree.Write("Source/Longer.cpp", LongFunction("Longer", 8));
 	const std::string header = "# my own header\r\n# second line\r\n";
-	tree.Write("Tools/function_length_baseline.tsv", header + "Source/Long.cpp\tLong\t9\r\nSource/Longer.cpp\tLonger\t8\r\n");
+	tree.Write("Tools/FunctionLengthBaseline.tsv", header + "Source/Long.cpp\tLong\t9\r\nSource/Longer.cpp\tLonger\t8\r\n");
 
-	const fs::path baseline = tree.m_Root / "Tools/function_length_baseline.tsv";
+	const fs::path baseline = tree.m_Root / "Tools/FunctionLengthBaseline.tsv";
 	const auto readAll = [&]
 	{
 		std::ifstream in(baseline, std::ios::binary);
@@ -1695,7 +1696,7 @@ TEST_CASE("--update-baseline keeps the baseline's header and line endings and re
 	CHECK(readAll() == header + "Source/Long.cpp\tLong\t9\r\nSource/Longer.cpp\tLonger\t7\r\n");
 
 	// a function that now fits: its row goes, the header stays (LF file: LF rows)
-	tree.Write("Tools/function_length_baseline.tsv", "# kept\nSource/Long.cpp\tLong\t9\nSource/Longer.cpp\tLonger\t7\n");
+	tree.Write("Tools/FunctionLengthBaseline.tsv", "# kept\nSource/Long.cpp\tLong\t9\nSource/Longer.cpp\tLonger\t7\n");
 
 	tree.Write("Source/Longer.cpp", LongFunction("Longer", 4));
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
@@ -2045,7 +2046,7 @@ TEST_CASE("scanner policy names and exclusive matcher configuration are checked"
 TEST_CASE("compound scanner findings survive the shared policy cache")
 {
 	TempTree tree;
-	fs::create_directories(tree.m_Root / "Tools/bin");
+	fs::create_directories(tree.m_Root / "Tools/Bin");
 	tree.Write("Source/A.cpp", "if (ready && check<int>()) {}\nreturn a && (*fn)();\n");
 	const std::string rules =
 		"[[regex_rules]]\nid = 'compound_condition'\nscanner = 'compound_condition'\ndirs = ['Source']\nmessage = 'c'\n"

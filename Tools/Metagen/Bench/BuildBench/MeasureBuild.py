@@ -3,8 +3,8 @@
 # Release, every hardware thread). Run it from a Developer PowerShell (cl on PATH) while the machine is otherwise idle.
 # Results go to Docs/Metagen/BENCHMARKS.md.
 #
-# USAGE: python -I MeasureBuild.py <metagen_bench.exe> <work-dir> <count> <batch sizes, comma-separated>
-#   e.g. python -I MeasureBuild.py ..\..\build\msvc\Release\metagen_bench.exe ..\..\build\build-bench 1000 1,16
+# USAGE: python -I MeasureBuild.py <MetagenBench.exe> <work-dir> <count> <batch sizes, comma-separated>
+#   e.g. python -I MeasureBuild.py ..\..\Build\MSVC\Release\MetagenBench.exe ..\..\Build\BuildBench 1000 1,16
 import pathlib
 import shutil
 import subprocess

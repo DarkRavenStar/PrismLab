@@ -2,10 +2,10 @@
 """Every local change to a vendored library is kept as a patch file, and each patch is applied in the tree.
 
 Usage: python -I Tools/CheckThirdPartyPatches.py [--selftest]
-The patches live in ThirdParty/patches/<library>/NNNN-<what>.patch; <library> is a folder of ThirdParty/. A patch describes the change
+The patches live in ThirdParty/Patches/<library>/NNNN-<what>.patch; <library> is a folder of ThirdParty/. A patch describes the change
 from the library's upstream text to ours, so a patch is applied when `git apply --reverse --check` accepts it against the tree: it
 would remove exactly the lines we added. After an update of a library from upstream the patches are applied again (see
-ThirdParty/patches/README.md) and this check says which ones did not take.
+ThirdParty/Patches/README.md) and this check says which ones did not take.
 --selftest first runs the check on small fixtures (an applied patch, a patch that is not applied, a patch for a folder that does
 not exist) and requires each verdict, then checks the real tree.
 Why: a local change that lives only in the vendored file is lost by the next update without a trace.
@@ -19,12 +19,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 THIRD_PARTY = Path("ThirdParty")
-PATCHES = THIRD_PARTY / "patches"
+PATCHES = THIRD_PARTY / "Patches"
 GIT_TIMEOUT_SECONDS = 60
 
 
 def patch_files(root):
-    """(library folder name, patch path) for every patch below ThirdParty/patches/, sorted."""
+    """(library folder name, patch path) for every patch below ThirdParty/Patches/, sorted."""
     folder = root / PATCHES
     if not folder.is_dir():
         return []

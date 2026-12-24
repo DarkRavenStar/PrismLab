@@ -6,7 +6,7 @@ Each section says how to run its benchmark, then gives the measured numbers with
 
 ## Allocator benchmark
 
-`prismlab_material_allocator_bench` (Source/Material/Bench/AllocatorModesBench.cpp) runs each case in both allocator modes:
+`PrismLabMaterialAllocatorBench` (Source/Material/Bench/AllocatorModesBench.cpp) runs each case in both allocator modes:
 
 - `passed`:
   scratch and frame memory come from arenas handed down, through `core::ScratchScope` and `core::GetFrameAllocator`.
@@ -38,8 +38,8 @@ Run (Release):
 
 ```
 cmake --preset msvc
-cmake --build --preset msvc-release --target prismlab_material_allocator_bench
-build/msvc/bin/Release/prismlab_material_allocator_bench --repeat 50
+cmake --build --preset msvc-release --target PrismLabMaterialAllocatorBench
+Build/MSVC/Bin/Release/PrismLabMaterialAllocatorBench --repeat 50
 ```
 
 ## Results
@@ -47,7 +47,7 @@ build/msvc/bin/Release/prismlab_material_allocator_bench --repeat 50
 Measured on 2026-11-07 on an Intel Core i7-14700KF with 20 cores and 28 logical processors.
 The system was Windows 11 with nothing else running.
 The build was MSVC 19.40.33821 Release (`/O2`) with the engine preset `msvc`.
-Source: `prismlab_material_allocator_bench`.
+Source: `PrismLabMaterialAllocatorBench`.
 Re-run the command above for current values.
 
 | Case | memory | median ms | best ms | new/run | alloc/run | peak KiB |
@@ -78,8 +78,8 @@ The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 
 ## SIMD math (Core/Math.h)
 
-`engine_core_simd_math_bench` (Source/Core/Bench/SIMDMathBench.cpp, usage `engine_core_simd_math_bench [elements] [repeats]`) was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
-Build `engine_core_simd_math_bench` to reproduce the table below.
+`EngineCoreSIMDMathBench` (Source/Core/Bench/SIMDMathBench.cpp, usage `EngineCoreSIMDMathBench [elements] [repeats]`) was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
+Build `EngineCoreSIMDMathBench` to reproduce the table below.
 The backend is SSE2, the baseline of an x86-64 build without extra flags.
 Each run used 1 048 576 elements, best of 15.
 Times are ns per element:
@@ -119,7 +119,7 @@ A dependent chain of single calls (latency instead of throughput) is not benchma
 
 ## Interned names: StringID (Core/StringID.h)
 
-`engine_core_string_id_bench [names] [repeats]` (Source/Core/Bench/StringIDBench.cpp) interns 20,000 distinct names of about 40 characters, each eight
+`EngineCoreStringIDBench [names] [repeats]` (Source/Core/Bench/StringIDBench.cpp) interns 20,000 distinct names of about 40 characters, each eight
 times (160,000 calls), into `core::StringTable` and into the `core::FlatMap<std::string, u32>` the importers use, then finds
 every name again by `std::string_view`, compares neighbouring names and copies the list.
 Measured 2026-12-21, i7-14700KF,
@@ -139,7 +139,7 @@ the renderer's plan changes.
 Its socket names are interned instead of copied into a `std::deque<std::string>`, a socket finds
 its texture through a table indexed by StringID instead of a scan, and a reader finds its writers through per-name lists
 instead of comparing names across every socket pair (Source/Editor/Tests/FrameGraphPanelTests.cpp checks the links against that scan).
-`prismlab_frame_graph_panel_bench` (Source/Editor/Bench/FrameGraphPanelBench.cpp), microseconds per `SetFrameGraph`, the run of 2026-12-21 (i7-14700KF, MSVC 19.40.33821 Release, median of seven samples, first of three runs):
+`PrismLabFrameGraphPanelBench` (Source/Editor/Bench/FrameGraphPanelBench.cpp), microseconds per `SetFrameGraph`, the run of 2026-12-21 (i7-14700KF, MSVC 19.40.33821 Release, median of seven samples, first of three runs):
 
 | Plan | Time (us) |
 |---|---:|
@@ -152,7 +152,7 @@ instead of comparing names across every socket pair (Source/Editor/Tests/FrameGr
 
 `core::Log` and `core::LogTo` hold no lock:
 each call checks the level, formats into a stack buffer and calls the sink.
-`engine_core_log_bench [--stderr] [lines per thread]` (Source/Core/Bench/LogBench.cpp) logs a three-argument line (`%u %u %f`) from 1 to 16 threads at once, best of
+`EngineCoreLogBench [--stderr] [lines per thread]` (Source/Core/Bench/LogBench.cpp) logs a three-argument line (`%u %u %f`) from 1 to 16 threads at once, best of
 three runs, 2026-12-12, i7-14700KF (8 performance cores), MSVC Release:
 
 | Threads | Dropping sink, ns per line per thread | lines per ms in all | Default sink to a file, ns per line per thread | lines per ms in all |
@@ -178,7 +178,7 @@ whole and in its thread's order, and that filtered lines never reach the sink.
 
 ## Container layouts: FlatMap probing and the SlotTable live-slot bitset
 
-`engine_core_container_bench` (Source/Core/Bench/ContainerBench.cpp, no arguments), 2026-12-13, i7-14700KF, MSVC 19.40.33821 Release (`/O2`),
+`EngineCoreContainerBench` (Source/Core/Bench/ContainerBench.cpp, no arguments), 2026-12-13, i7-14700KF, MSVC 19.40.33821 Release (`/O2`),
 nanoseconds, median of seven samples; two runs on a quiet machine, separated by `/`.
 
 ### FlatMap: linear probing, Robin Hood, inline-slot SwissTable
@@ -290,9 +290,9 @@ Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only.
 
-### `engine_core_radix_sort_bench`
+### `EngineCoreRadixSortBench`
 
-Command: `build\msvc\bin\Release\engine_core_radix_sort_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreRadixSortBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -309,9 +309,9 @@ Command: `build\msvc\bin\Release\engine_core_radix_sort_bench.exe`; 3 run(s).
 | items 1000000: std::stable_sort | 53.138 | ms |
 | items 1000000: 8 bit / 11 bit | 1.63 | x |
 
-### `engine_core_tests` `--test-case=LinearToSRGB8*`
+### `EngineCoreTests` `--test-case=LinearToSRGB8*`
 
-Command: `build\msvc\bin\Release\engine_core_tests.exe --test-case=LinearToSRGB8*`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreTests.exe --test-case=LinearToSRGB8*`; 1 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -320,9 +320,9 @@ Command: `build\msvc\bin\Release\engine_core_tests.exe --test-case=LinearToSRGB8
 | max difference of whole codes | 1 | codes |
 | max error below the linear segment end | 0.837 | codes |
 
-### `engine_core_container_bench`
+### `EngineCoreContainerBench`
 
-Command: `build\msvc\bin\Release\engine_core_container_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreContainerBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -336,9 +336,9 @@ Command: `build\msvc\bin\Release\engine_core_container_bench.exe`; 3 run(s).
 
 7 of 60 numbers shown.
 
-### `engine_core_container_pattern_bench`
+### `EngineCoreContainerPatternBench`
 
-Command: `build\msvc\bin\Release\engine_core_container_pattern_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreContainerPatternBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -354,9 +354,9 @@ Command: `build\msvc\bin\Release\engine_core_container_pattern_bench.exe`; 3 run
 
 9 of 167 numbers shown.
 
-### `engine_core_string_id_bench`
+### `EngineCoreStringIDBench`
 
-Command: `build\msvc\bin\Release\engine_core_string_id_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreStringIDBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|

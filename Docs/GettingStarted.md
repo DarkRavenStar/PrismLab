@@ -5,7 +5,7 @@ The editor archive holds the editor, the samples and the command line tool; the 
 
 ## Start
 
-Unzip the editor archive and double-click `prismlab_editor.exe`.
+Unzip the editor archive and double-click `PrismLabEditor.exe`.
 If Windows reports a missing `VCRUNTIME140.dll` or `MSVCP140.dll`, install the Microsoft Visual C++ Redistributable 2015-2022 (x64) from https://aka.ms/vs/17/release/vc_redist.x64.exe.
 The first window opens a copper checker material as a node graph, with a live preview of it in the Viewport panel.
 Click a node to see its inputs in the Inspector on the right.
@@ -36,25 +36,25 @@ The **Model Viewer** panel is one of the tabs in the row at the bottom of the wi
 Pick a model in its **Model** list (`.gltf` and `.glb` files) and a lighting image in its **Environment** list (`.hdr` and `.exr` files).
 Type another folder into **Model folder** or **Environment folder** to list the files there; this also resets the picks to the built-in sphere and sky.
 Both folders start in the `Assets` folder next to the editor (four models, two environments).
-To start elsewhere, set `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` before the editor starts, for example in PowerShell from the editor folder: `$env:PRISMLAB_MODELS = '<your models folder>'; .\prismlab_editor.exe`.
+To start elsewhere, set `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` before the editor starts, for example in PowerShell from the editor folder: `$env:PRISMLAB_MODELS = '<your models folder>'; .\PrismLabEditor.exe`.
 A variable set in a terminal reaches only programs started from that terminal.
 
 ## Export
 
 Choose **File > Export MaterialX...** to write the open material graph as a `.mtlx` file.
-The command line tool `prismlab_cli.exe` (in the same folder as the editor) converts a MaterialX file to MaterialX or writes its shader as HLSL text; it cannot open `.prismdoc` files.
-To run it, open File Explorer in the editor folder, right-click an empty area, choose **Open in Terminal**, and run `.\prismlab_cli.exe --help` for its options.
+The command line tool `PrismLabCLI.exe` (in the same folder as the editor) converts a MaterialX file to MaterialX or writes its shader as HLSL text; it cannot open `.prismdoc` files.
+To run it, open File Explorer in the editor folder, right-click an empty area, choose **Open in Terminal**, and run `.\PrismLabCLI.exe --help` for its options.
 
 ## Where settings and autosaves go
 
 The editor keeps its files in your per-user preferences folder; on Windows this is `%APPDATA%\PrismLab\PrismLab\`.
-The folder holds `settings.json` (written when you close the editor), the autosaves (**File > Autosave**, every 2 minutes by default, only while there are unsaved changes), the window layout `imgui.ini`, crash reports (`prismlab-editor-crash-*.dmp`), the Outliner's `scene.json` and some caches.
+The folder holds `settings.json` (written when you close the editor), the autosaves (**File > Autosave**, every 2 minutes by default, only while there are unsaved changes), the window layout `imgui.ini`, crash reports (`PrismLabEditor-Crash-*.dmp`), the Outliner's `scene.json` and some caches.
 The editor writes no log file: the Log panel shows the last 400 messages of the run, including the name of each autosave file.
 
 ## Report a fault
 
-Give the version printed by `.\prismlab_cli.exe --version` (run it in a terminal opened in the editor folder), a screenshot of the Log panel, and the steps that led to the problem.
-If the editor crashed, add the newest `prismlab-editor-crash-*.dmp` file from the folder above.
+Give the version printed by `.\PrismLabCLI.exe --version` (run it in a terminal opened in the editor folder), a screenshot of the Log panel, and the steps that led to the problem.
+If the editor crashed, add the newest `PrismLabEditor-Crash-*.dmp` file from the folder above.
 Send it to the place you downloaded PrismLab from.
 
 ## Install the VS Code extension
@@ -63,5 +63,5 @@ This part is for developers who use VS Code; you do not need it to use the edito
 The release page lists a file named `PrismLab-CodeFormat-<version>.vsix` beside the zip archives; the version is in the file name.
 Download it, and from the folder that holds it run `code --install-extension PrismLab-CodeFormat-<version>.vsix` (with that file's real name), then reload VS Code.
 The extension formats C++ code in projects that have a `.codeformat` file at their top.
-It needs `codeformat.exe` (in `prismlab-tools-win-x64.zip`) and clang-format 19, each on `PATH`, or set `codeformat.codeformatPath` and `codeformat.clangFormatPath` in the VS Code settings to their full paths.
+It needs `CodeFormat.exe` (in `PrismLabTools-Win-x64.zip`) and clang-format 19, each on `PATH`, or set `codeformat.codeformatPath` and `codeformat.clangFormatPath` in the VS Code settings to their full paths.
 To format with it, set `"[cpp]": { "editor.defaultFormatter": "codeformat.codeformat-cpp" }` in the VS Code settings.

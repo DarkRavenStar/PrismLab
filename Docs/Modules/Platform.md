@@ -25,7 +25,7 @@ Each entry below names the module, its state and who calls it.
 - **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/EditorHost.cpp`).
 - **`FileWrite`** (used): editor documents and settings, scene JSON.
 - **`ConsoleWindow`** (used): the editor (`Source/Editor/EditorHost.cpp`); lets go of the console window a double-click opens on Windows, and opens and closes one again for View > Toggle system console.
-- **`ProcessArguments`** (used): the CLI (`Source/CLI/main.cpp`); the command line as UTF-8 on Windows.
+- **`ProcessArguments`** (used): the CLI (`Source/CLI/Main.cpp`); the command line as UTF-8 on Windows.
 - **`FileRead`** (used):
   editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
 - **`FilePath`** (used):
@@ -288,7 +288,7 @@ flowchart TD
 
 ### Bundled assets (`Assets.h`)
 
-`OpenAsset(context, "fonts/NotoSans-Regular.ttf", asset)`, `ReadAsset(asset, offset, bytes, bytesRead)`, `CloseAsset(asset)`, and `ReadWholeAsset(context, path, vector)`.
+`OpenAsset(context, "Fonts/NotoSans-Regular.ttf", asset)`, `ReadAsset(asset, offset, bytes, bytesRead)`, `CloseAsset(asset)`, and `ReadWholeAsset(context, path, vector)`.
 Paths are relative, use `/`, and may not contain `.`/`..` components, backslashes or drive letters (`IsValidAssetPath`).
 
 - **Windows, Linux**: plain files under `PlatformDesc::m_AssetRootDirectory` (UTF-8 paths; Windows converts to wide).
@@ -440,15 +440,15 @@ A filter that kills the process with `SIGSYS` instead of answering with an error
 `dbghelp.dll` is loaded at run time rather than linked.
 On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`.
 On HarmonyOS it links `qos` and `hitrace_ndk.z`.
-Tests: `engine_platform_tests` (built when `ENGINE_BUILD_TESTS` is on, which `PRISMLAB_BUILD_TESTS` sets; it links `engine::platform_study` too).
+Tests: `EnginePlatformTests` (built when `ENGINE_BUILD_TESTS` is on, which `PRISMLAB_BUILD_TESTS` sets; it links `engine::platform_study` too).
 `Source/Platform/Tests/FileWriteTests.cpp` writes into a folder under the system temp directory: a new file, a replaced file, a missing folder and a target that cannot be replaced.
-`Source/Platform/Tests/CrashHandlerTests.cpp` starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.
+`Source/Platform/Tests/CrashHandlerTests.cpp` starts `EnginePlatformCrashChild`, which crashes itself, and checks the file it leaves.
 `Source/Platform/Tests/FileWatcherTests.cpp` watches a real folder under the system temp directory.
 
 ## Manual test
 
-1. Build `engine_platform_tests` and run it: the `file watcher` and `crash handler` cases pass and no window or dialog appears.
-2. Run `engine_platform_crash_child <folder> access` by hand.
+1. Build `EnginePlatformTests` and run it: the `file watcher` and `crash handler` cases pass and no window or dialog appears.
+2. Run `EnginePlatformCrashChild <folder> access` by hand.
    On Windows, open the `.dmp` in Visual Studio with the program's `.pdb`: the stack shows `CrashWithBadPointer`.
    On Linux, run `Tools/SymbolizeCrash.py` on the `.txt`: frame 0 names `CrashWithBadPointer`.
 3. Run a program that polls a watcher on a folder and save a file there from an editor: one `MODIFIED` after `CollapseFileChanges` per poll.

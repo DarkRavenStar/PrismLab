@@ -1,7 +1,7 @@
 # Tools/TestToolSources.py
-# Tests of the source hash that says whether a program of Tools/bin fits this checkout: Tools/ToolSources.py and
+# Tests of the source hash that says whether a program of Tools/Bin fits this checkout: Tools/ToolSources.py and
 # Tools/Common/SourceHash.cmake give one value and take or refuse the same programs, whatever the dates of the files are. The
-# programs are small scripts here; the lookup of Source/Reflect starts a real one from Tools/bin in the place of metagen.
+# programs are small scripts here; the lookup of Source/Reflect starts a real one from Tools/Bin in the place of metagen.
 import importlib.util
 import os
 import shutil
@@ -20,7 +20,7 @@ if tool_common is None:
 tool_sources = tool_common.load_tool("ToolSources")
 
 ROOT = Path(__file__).resolve().parent.parent
-TOOLS = ("metagen", "codeformat", "prismlab_lint")
+TOOLS = ("Metagen", "CodeFormat", "PrismLabLint")
 CMAKE = shutil.which("cmake")
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 OLD_DATE = 315_532_800 + 86_400  # 2 January 1980 in seconds since 1970: what a program from a zip archive can have
@@ -35,11 +35,11 @@ if(PROGRAM)
 endif()
 message("probe ${hash} ${is_current}")
 """
-# A project of its own around the lookup of Source/Reflect: metagen from Tools/bin is an imported target, else the stand-in builds.
+# A project of its own around the lookup of Source/Reflect: metagen from Tools/Bin is an imported target, else the stand-in builds.
 LOOKUP_PROJECT = """cmake_minimum_required(VERSION 3.25)
 project(lookup LANGUAGES NONE)
 include(Source/Reflect/Cmake/MetagenTool.cmake)
-get_target_property(is_imported metagen IMPORTED)
+get_target_property(is_imported Metagen IMPORTED)
 message(STATUS "probe ${is_imported}")
 """
 
@@ -54,9 +54,9 @@ def copy_checkout(folder):
 
 
 def current_tool():
-    """A tool other than metagen whose program in Tools/bin fits this checkout, or None. Tools/Check.py has run the lint before,
+    """A tool other than metagen whose program in Tools/Bin fits this checkout, or None. Tools/Check.py has run the lint before,
     so there is one."""
-    programs = ((tool, ROOT / "Tools" / "bin" / f"{tool}{EXE_SUFFIX}") for tool in TOOLS if tool != "metagen")
+    programs = ((tool, ROOT / "Tools" / "Bin" / f"{tool}{EXE_SUFFIX}") for tool in TOOLS if tool != "Metagen")
     return next((tool for tool, program in programs if tool_sources.is_tool_current(program, tool)), None)
 
 
@@ -95,7 +95,7 @@ class CheckoutTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         return tuple(next(line for line in out.splitlines() if line.startswith("probe ")).split()[1:])
 
-    def expect_current(self, program, expected, tool="metagen"):
+    def expect_current(self, program, expected, tool="Metagen"):
         self.assertEqual(tool_sources.is_tool_current(program, tool, self.root), expected)
         if CMAKE:
             self.assertEqual(self.ask_cmake(tool, program.as_posix())[1], "ON" if expected else "OFF")
@@ -126,26 +126,26 @@ class SourceHashTest(CheckoutTest):
 
     def test_a_changed_added_or_renamed_source_counts(self):
         source = self.root / "Tools" / "Metagen" / "Src" / "Main.cpp"
-        seen = [tool_sources.source_hash("metagen", self.root)]
+        seen = [tool_sources.source_hash("Metagen", self.root)]
         source.write_bytes(source.read_bytes() + b" ")
-        seen.append(tool_sources.source_hash("metagen", self.root))
+        seen.append(tool_sources.source_hash("Metagen", self.root))
         source.with_name("New.cpp").write_bytes(b"")
-        seen.append(tool_sources.source_hash("metagen", self.root))
+        seen.append(tool_sources.source_hash("Metagen", self.root))
         source.with_name("New.cpp").rename(source.with_name("Other.cpp"))
-        seen.append(tool_sources.source_hash("metagen", self.root))
+        seen.append(tool_sources.source_hash("Metagen", self.root))
         self.assertEqual(len(set(seen)), len(seen))
 
 
 class ProgramTest(CheckoutTest):
     def test_dates_do_not_count(self):
-        program = write_program(self.root, tool_sources.source_hash("metagen", self.root))
+        program = write_program(self.root, tool_sources.source_hash("Metagen", self.root))
         for source_date, program_date in ((NEW_DATE, OLD_DATE), (OLD_DATE, NEW_DATE), (OLD_DATE, OLD_DATE)):
             set_dates(self.root, source_date)
             os.utime(program, (program_date, program_date))
             self.expect_current(program, True)
 
     def test_a_program_of_other_sources_is_refused(self):
-        program = write_program(self.root, tool_sources.source_hash("metagen", self.root))
+        program = write_program(self.root, tool_sources.source_hash("Metagen", self.root))
         source = self.root / "Tools" / "Metagen" / "Src" / "Main.cpp"
         source.write_bytes(source.read_bytes() + b" ")
         os.utime(source, (OLD_DATE, OLD_DATE))
@@ -153,8 +153,8 @@ class ProgramTest(CheckoutTest):
 
     def test_a_program_without_the_option_is_refused(self):
         self.expect_current(write_program(self.root, "unknown argument --source-hash", code=2), False)
-        self.expect_current(write_program(self.root, tool_sources.source_hash("metagen", self.root), code=1), False)
-        self.expect_current(write_program(self.root, "metagen 1.8.0"), False)
+        self.expect_current(write_program(self.root, tool_sources.source_hash("Metagen", self.root), code=1), False)
+        self.expect_current(write_program(self.root, "Metagen 1.8.0"), False)
 
     def test_a_missing_or_broken_program_is_refused(self):
         self.expect_current(self.root / "missing", False)
@@ -165,7 +165,7 @@ class ProgramTest(CheckoutTest):
     @unittest.skipUnless(CMAKE, "cmake is not on PATH")
     def test_a_release_build_publishes_and_a_blocked_copy_is_no_error(self):
         program = write_program(self.root, "new")
-        folder = self.root / "Tools" / "bin"
+        folder = self.root / "Tools" / "Bin"
         target = folder / program.name
 
         def publish(configuration):
@@ -185,37 +185,37 @@ class ProgramTest(CheckoutTest):
 
     def test_outside_the_repository_nothing_fits(self):
         shutil.rmtree(self.root / "Tools" / "Metagen" / "Src")
-        self.assertEqual(tool_sources.source_hash("metagen", self.root), tool_sources.UNKNOWN_HASH)
+        self.assertEqual(tool_sources.source_hash("Metagen", self.root), tool_sources.UNKNOWN_HASH)
         self.expect_current(write_program(self.root, tool_sources.UNKNOWN_HASH), False)
 
 
 @unittest.skipUnless(CMAKE, "cmake is not on PATH")
 class MetagenLookupTest(CheckoutTest):
-    """The configure of Source/Reflect in a checkout whose files are all newer than the program in Tools/bin. The program is any
+    """The configure of Source/Reflect in a checkout whose files are all newer than the program in Tools/Bin. The program is any
     current tool: the copied lookup asks for its sources in the place of those of metagen."""
 
     def setUp(self):
         super().setUp()
         tool = current_tool()
         if tool is None:
-            self.skipTest("Tools/bin holds no program of this checkout")
+            self.skipTest("Tools/Bin holds no program of this checkout")
         self.source = Path(tool_sources.source_files(tool, self.root)[0])
         lookup = self.root / "Source" / "Reflect" / "Cmake" / "MetagenTool.cmake"
         text = lookup.read_text(encoding="utf-8")
-        self.assertEqual(text.count('" metagen metagenIsCurrent)'), 2)
-        lookup.write_text(text.replace('" metagen metagenIsCurrent)', f'" {tool} metagenIsCurrent)'), encoding="utf-8")
-        self.program = self.root / "Tools" / "bin" / f"metagen{EXE_SUFFIX}"
+        self.assertEqual(text.count('" Metagen metagenIsCurrent)'), 2)
+        lookup.write_text(text.replace('" Metagen metagenIsCurrent)', f'" {tool} metagenIsCurrent)'), encoding="utf-8")
+        self.program = self.root / "Tools" / "Bin" / f"Metagen{EXE_SUFFIX}"
         self.program.parent.mkdir(exist_ok=True)
-        shutil.copy(ROOT / "Tools" / "bin" / f"{tool}{EXE_SUFFIX}", self.program)
+        shutil.copy(ROOT / "Tools" / "Bin" / f"{tool}{EXE_SUFFIX}", self.program)
         os.utime(self.program, (OLD_DATE, OLD_DATE))
-        self.copy = self.root / "build" / "tools" / "metagen" / "Imported" / self.program.name
+        self.copy = self.root / "Build" / "Tools" / "Metagen" / "Imported" / self.program.name
         (self.root / "CMakeLists.txt").write_text(LOOKUP_PROJECT, encoding="utf-8")
         # what the build of metagen is without a compiler; the stand-in has other sources, so this change does not count
         own_project = self.root / "Tools" / "Metagen" / "CMakeLists.txt"
-        own_project.write_text("add_custom_target(metagen)\n", encoding="utf-8")
+        own_project.write_text("add_custom_target(Metagen)\n", encoding="utf-8")
 
     def configure(self, *options):
-        code, out = run_cmake("-S", self.root, "-B", self.root / "build", "-DENGINE_BUILD_TESTS=OFF", *options)
+        code, out = run_cmake("-S", self.root, "-B", self.root / "Build", "-DENGINE_BUILD_TESTS=OFF", *options)
         self.assertEqual(code, 0, out)
         return out
 
@@ -259,7 +259,7 @@ class MetagenLookupTest(CheckoutTest):
     def test_a_metagen_folder_of_another_place_is_built(self):
         elsewhere = self.root / "Elsewhere"
         elsewhere.mkdir()
-        (elsewhere / "CMakeLists.txt").write_text("add_custom_target(metagen)\n", encoding="utf-8")
+        (elsewhere / "CMakeLists.txt").write_text("add_custom_target(Metagen)\n", encoding="utf-8")
         self.assertFalse(self.is_program_used(f"-DENGINE_METAGEN_DIR={elsewhere.as_posix()}"))
 
 

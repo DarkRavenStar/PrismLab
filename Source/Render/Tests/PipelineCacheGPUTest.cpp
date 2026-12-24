@@ -8,7 +8,7 @@
 //   - damaged files: a truncated file, one with a flipped body byte, an empty file and a garbage file each start an empty
 //     cache (0 loaded bytes), the pipelines still build and the next shutdown writes a valid file again;
 //   - atomic save: no `.tmp` file is left next to the cache.
-//   prismlab_render_pipeline_cache_gpu_tests --backend vulkan
+//   PrismLabRenderPipelineCacheGPUTests --backend vulkan
 //   exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <atomic>

@@ -25,26 +25,26 @@
     "git.detectSubmodules": false,
     "C_Cpp.files.exclude": {
         "**/.git": true,
-        "**/build/**": true,
+        "**/Build/**": true,
         "**/ThirdParty/**": true,
         "**/node_modules/**": true
     },
     "search.exclude": {
-        "**/build": true,
+        "**/Build": true,
         "**/ThirdParty": true,
         "**/node_modules": true,
-        "**/out": true,
-        "**/dist": true
+        "**/Out": true,
+        "**/Dist": true
     },
     "files.watcherExclude": {
         "**/.git/objects/**": true,
         "**/.git/subtree-cache/**": true,
-        "**/build/**": true,
+        "**/Build/**": true,
         "**/ThirdParty/**": true,
         "**/node_modules/**": true
     },
     "python.analysis.exclude": [
-        "**/build",
+        "**/Build",
         "**/ThirdParty",
         "**/node_modules"
     ],
@@ -71,8 +71,8 @@
     // (or run the task "prismlab: format active file" / `python -IB Tools/Format.py --staged`).
     // codeformat's lint squiggles (blue format diffs) stay off; formatting itself runs on save.
     "codeformat.parts.lint": false,
-    // After every save (so after the format on save) the extension runs prismlab_lint --file <saved file>; findings show as warnings.
-    "codeformat.lint.executable": "${workspaceFolder}/Tools/bin/prismlab_lint.exe",
+    // After every save (so after the format on save) the extension runs PrismLabLint --file <saved file>; findings show as warnings.
+    "codeformat.lint.executable": "${workspaceFolder}/Tools/Bin/PrismLabLint.exe",
     "[cpp]": {
         "editor.defaultFormatter": "codeformat.codeformat-cpp",
         "editor.insertSpaces": false,

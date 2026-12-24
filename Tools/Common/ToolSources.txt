@@ -1,15 +1,15 @@
-# The sources each program of Tools/bin is built from, relative to the repository root: a folder (every .h, .cpp, .inl, .cmake
+# The sources each program of Tools/Bin is built from, relative to the repository root: a folder (every .h, .cpp, .inl, .cmake
 # and .txt file below it) or one file. Read by Tools/Common/SourceHash.cmake (the build) and Tools/ToolSources.py (the scripts).
 # <program> <folder or file>
-metagen Tools/Metagen/Src
-metagen Tools/Metagen/CMakeLists.txt
-metagen Tools/Common
-codeformat Tools/CodeFormat/Formatter/Src
-codeformat Tools/CodeFormat/Formatter/CMakeLists.txt
-codeformat Tools/Common
-prismlab_lint Tools/Lint/Src
-prismlab_lint Tools/Lint/CMakeLists.txt
-prismlab_lint Tools/Lint/CMakePresets.json
-prismlab_lint Tools/CodeFormat/Formatter/Src
-prismlab_lint Tools/CodeFormat/Formatter/CMakeLists.txt
-prismlab_lint Tools/Common
+Metagen Tools/Metagen/Src
+Metagen Tools/Metagen/CMakeLists.txt
+Metagen Tools/Common
+CodeFormat Tools/CodeFormat/Formatter/Src
+CodeFormat Tools/CodeFormat/Formatter/CMakeLists.txt
+CodeFormat Tools/Common
+PrismLabLint Tools/Lint/Src
+PrismLabLint Tools/Lint/CMakeLists.txt
+PrismLabLint Tools/Lint/CMakePresets.json
+PrismLabLint Tools/CodeFormat/Formatter/Src
+PrismLabLint Tools/CodeFormat/Formatter/CMakeLists.txt
+PrismLabLint Tools/Common

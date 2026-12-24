@@ -15,7 +15,7 @@ WHAT IT CHECKS
 
 USAGE (exit code 0 = all aligned, 1 = at least one library is not, 2 = bad arguments or nothing to check)
     python -I Tools/CheckElfAlignment.py app-debug.apk          # the lib/arm64-v8a and lib/x86_64 entries of an APK
-    python -I Tools/CheckElfAlignment.py build/android-host     # every .so below a folder, ABI taken from the path when it names one
+    python -I Tools/CheckElfAlignment.py Build/AndroidHost     # every .so below a folder, ABI taken from the path when it names one
     python -I Tools/CheckElfAlignment.py libmain.so libSDL3.so  # single files
     python -I Tools/CheckElfAlignment.py --selftest             # builds small ELF files in memory; starts nothing
 

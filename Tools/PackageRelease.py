@@ -1,19 +1,19 @@
 # Tools/PackageRelease.py
 # Builds the Release programs and packs them into the archives a user downloads (Docs/TESTING.md), then proves they run from a clean folder.
-"""Usage: python -IB Tools/PackageRelease.py --out dist --smoke-test
-       python -IB Tools/PackageRelease.py --out dist --skip-build        pack what is already built (Release)
-       python -IB Tools/PackageRelease.py --out dist --tools-only        only the tools archive (the Linux release job)
+"""Usage: python -IB Tools/PackageRelease.py --out Dist --smoke-test
+       python -IB Tools/PackageRelease.py --out Dist --skip-build        pack what is already built (Release)
+       python -IB Tools/PackageRelease.py --out Dist --tools-only        only the tools archive (the Linux release job)
        python -IB Tools/PackageRelease.py --selftest                     checks the helpers below; builds and packs nothing
 
 Windows x64 writes
-    <out>/prismlab-tools-win-x64.zip    prismlab_lint.exe, codeformat.exe, metagen.exe, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md,
+    <out>/PrismLabTools-Win-x64.zip    PrismLabLint.exe, CodeFormat.exe, Metagen.exe, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md,
                                         licences/, GettingStarted.md
-    <out>/prismlab-editor-win-x64.zip   prismlab_editor.exe, prismlab_cli.exe, the DLLs built next to them (SDL3.dll, dxcompiler.dll,
-                                        dxil.dll when the build or the SDKs have them), fonts/, tours/, shaders, Assets/, Examples/,
+    <out>/PrismLabEditor-Win-x64.zip   PrismLabEditor.exe, PrismLabCLI.exe, the DLLs built next to them (SDL3.dll, dxcompiler.dll,
+                                        dxil.dll when the build or the SDKs have them), Fonts/, Tours/, Shaders/, Assets/, Examples/,
                                         Samples/*.prismdoc, GettingStarted.md,
                                         README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/
     <out>/PrismLab-CodeFormat-<version>.vsix   the VS Code extension
-Linux x64 writes <out>/prismlab-tools-linux-x64.tar.gz (the same three tools and files); the editor is Windows only here.
+Linux x64 writes <out>/PrismLabTools-Linux-x64.tar.gz (the same three tools and files); the editor is Windows only here.
 Every archive carries the repository's LICENSE, Docs/THIRD_PARTY_NOTICES.md and, below licences/, the licence text of every bundled
 library (LICENCE_TEXTS): most licences ask for their text beside a binary. Packing fails when one of them is missing.
 dxil.dll (the DXIL signer) is packed beside the editor when found, so a machine without a Windows SDK still signs live DXIL.
@@ -26,13 +26,13 @@ A tool is packed only when it was built from the sources of this checkout: its -
 
 --smoke-test unpacks every archive into a new folder below the system temp folder (outside the repository), and runs the programs
 from there with a PATH of the Windows folders only, so a DLL found through the developer PATH, a build folder or the repository
-cannot hide a missing file: prismlab_lint --version, codeformat --help, metagen --help, each of the three with --source-hash (as above), prismlab_editor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
-It also opens every packed sample (prismlab_editor --smoke --document Samples/<name>): each must exit 0 or 77 (no graphics adapter:
+cannot hide a missing file: PrismLabLint --version, CodeFormat --help, Metagen --help, each of the three with --source-hash (as above), PrismLabEditor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
+It also opens every packed sample (PrismLabEditor --smoke --document Samples/<name>): each must exit 0 or 77 (no graphics adapter:
 counted as skipped, "samples: N opened, M skipped") and print no line that starts with [WARN] or [ERROR]; at least MINIMUM_SAMPLE_COUNT
 samples must exist, and with none skipped all must open; when all are skipped the last line says that no sample was opened;
 each archive must carry a non-empty GettingStarted.md, and the editor archive is checked together with its .vsix.
 Samples/ holds only .prismdoc files: another file (--save-document leaves X.prismdoc.undo and .bak) stops the packing.
-(codeformat has no --version; --help is its cheapest run that proves the program starts.)
+(CodeFormat has no --version; --help is its cheapest run that proves the program starts.)
 Exit codes: 0 packed (and the smoke test passed), 1 a step failed, 2 bad usage."""
 
 import argparse
@@ -62,6 +62,7 @@ ROOT = Path(__file__).resolve().parent.parent
 IS_WINDOWS = os.name == "nt"
 EXE = ".exe" if IS_WINDOWS else ""
 PLATFORM = "win-x64" if IS_WINDOWS else "linux-x64"
+ARCHIVE_PLATFORM = "Win-x64" if IS_WINDOWS else "Linux-x64"  # as it stands in the archive names
 BUILD_TIMEOUT_SECONDS = 3 * 60 * 60  # a cold editor build
 COMPILER_CHECK_TIMEOUT_SECONDS = 180  # Tools/CompileShaders.py compiles one small shader
 MISSING_DLL_EXIT_CODE = 0xC0000135  # STATUS_DLL_NOT_FOUND as Windows reports it
@@ -113,21 +114,22 @@ LICENCE_TEXTS = (
     "zstd/LICENSE",
 )
 # Folders of ThirdParty/ that reach no archive: our own patch files, and the test framework (shipped programs are built without tests).
-FOLDERS_NOT_SHIPPED = ("doctest", "patches")
+FOLDERS_NOT_SHIPPED = ("doctest", "Patches")
+FOLDERS_BESIDE_PROGRAM = ("Fonts", "Shaders", "Tours")  # what the build puts beside the editor, spelled as the program opens them
 # Run order of the smoke test: (archive key, program, arguments).
 SMOKE_RUNS = (
-    ("tools", "prismlab_lint" + EXE, ["--version"]),
-    ("tools", "codeformat" + EXE, ["--help"]),
-    ("tools", "metagen" + EXE, ["--help"]),
-    ("editor", "prismlab_editor" + EXE, ["--smoke", "--scene", "material"]),
+    ("tools", "PrismLabLint" + EXE, ["--version"]),
+    ("tools", "CodeFormat" + EXE, ["--help"]),
+    ("tools", "Metagen" + EXE, ["--help"]),
+    ("editor", "PrismLabEditor" + EXE, ["--smoke", "--scene", "material"]),
 )
 
 TOOLS = (  # (folder below the root, Windows preset, program); Linux configures directly (the folders' presets differ: Formatter has no gcc one)
-    ("Tools/Lint", "msvc", "prismlab_lint"),
-    ("Tools/CodeFormat/Formatter", "msvc", "codeformat"),
-    ("Tools/Metagen", "msvc", "metagen"),
+    ("Tools/Lint", "msvc", "PrismLabLint"),
+    ("Tools/CodeFormat/Formatter", "msvc", "CodeFormat"),
+    ("Tools/Metagen", "msvc", "Metagen"),
 )
-LINUX_BUILD_FOLDER = "build/linux-release"
+LINUX_BUILD_FOLDER = "Build/LinuxRelease"
 SHADER_BLOB_SUFFIXES = (".spv", ".dxil")  # compiled shaders the editor package must hold (raw HLSL alone is not enough)
 # The shipped editor leaves out --selftest and the --demo scripts (Source/Editor/SelfTestDisabled.cpp).
 EDITOR_OPTIONS = ("-DENGINE_EDITOR_SELFTEST=OFF",)
@@ -162,7 +164,7 @@ GUIDE_REQUIRED_TEXT = "PrismLab-CodeFormat-"
 # A log line of the editor that reports a problem: core::LogLevelName (Source/Core/Log.cpp) prints "[WARN] " and "[ERROR] "
 # at the start of a line. A line such as "[INFO] no error here" is no problem.
 LOG_PROBLEM_LINE = re.compile(r"^\[(?:WARN|ERROR)\]", re.MULTILINE)
-EXTENSION_FOLDER = ROOT / "Tools" / "CodeFormat" / "vscode"
+EXTENSION_FOLDER = ROOT / "Tools" / "CodeFormat" / "VSCode"
 
 
 class PackagingError(Exception):
@@ -228,7 +230,7 @@ def build_all(tools_only):
             run(under_msvc(["cmake", "--preset", "msvc", *EDITOR_OPTIONS]), ROOT)
             run(under_msvc(["cmake", "--build", "--preset", "msvc-release"]), ROOT)
         finally:
-            # build/msvc is the developer tree too: give it its selftest back, also after a failed or interrupted build (a
+            # Build/MSVC is the developer tree too: give it its selftest back, also after a failed or interrupted build (a
             # configure only, nothing is rebuilt here).
             run(under_msvc(["cmake", "--preset", "msvc", "-DENGINE_EDITOR_SELFTEST=ON"]), ROOT)
 
@@ -239,14 +241,15 @@ def is_debug_path(path):
 
 
 def tool_build_folder(folder, windows_preset, root=ROOT):
-    """The one build tree of a tool that build_tool fills: build/<preset> on Windows, LINUX_BUILD_FOLDER elsewhere. A stray tree of
-    another compiler (build/gcc, build/clang-cl) beside it is never packed."""
-    return root / folder / ("build/" + windows_preset if IS_WINDOWS else LINUX_BUILD_FOLDER)
+    """The one build tree of a tool that build_tool fills: Build/<PresetFolder> on Windows, LINUX_BUILD_FOLDER elsewhere. A stray tree of
+    another compiler (Build/GCC, Build/ClangCL) beside it is never packed."""
+    preset_folder = tool_common.load_tool("Toolchains").PRESET_FOLDERS[windows_preset]
+    return root / folder / ("Build/" + preset_folder if IS_WINDOWS else LINUX_BUILD_FOLDER)
 
 
 def program_in(folder, name):
     """The program `name` of `folder`; None without it. The name must have the case the folder lists: on a disk that ignores case,
-    is_file() also takes CodeFormat.exe for codeformat.exe, and the archive would carry a name the build does not give."""
+    is_file() also takes codeformat.exe for CodeFormat.exe, and the archive would carry a name the build does not give."""
     names = [path.name for path in folder.iterdir()] if folder.is_dir() else []
     if name in names:
         return folder / name
@@ -284,12 +287,12 @@ def find_tool(folder, program, windows_preset, root=ROOT):
 
 
 def editor_bin_dir():
-    """Folder of the Release editor build: build/msvc/bin/Release (CMAKE_RUNTIME_OUTPUT_DIRECTORY of the root CMakeLists.txt)."""
-    folder = ROOT / "build" / "msvc" / "bin" / "Release"
+    """Folder of the Release editor build: Build/MSVC/Bin/Release (CMAKE_RUNTIME_OUTPUT_DIRECTORY of the root CMakeLists.txt)."""
+    folder = ROOT / "Build" / "MSVC" / "Bin" / "Release"
     if is_debug_path(folder):
         raise PackagingError(f"{folder} is a Debug path")
-    if not program_in(folder, "prismlab_editor" + EXE):
-        raise PackagingError(f"{folder / ('prismlab_editor' + EXE)} not found: build the msvc-release preset or run without --skip-build")
+    if not program_in(folder, "PrismLabEditor" + EXE):
+        raise PackagingError(f"{folder / ('PrismLabEditor' + EXE)} not found: build the msvc-release preset or run without --skip-build")
     return folder
 
 
@@ -313,17 +316,28 @@ def add_tree(entries, source_folder, archive_folder):
             entries[(Path(archive_folder) / path.relative_to(source_folder)).as_posix()] = path
 
 
+def refuse_old_folder_names(bin_dir):
+    """Windows keeps the old letter case of a folder that already exists, so a build over an old tree fills shaders/ and not
+    Shaders/; the archive would carry that name, and the program on a disk that knows the case would not find its files."""
+    wanted = {name.lower(): name for name in FOLDERS_BESIDE_PROGRAM}
+    for sub in sorted(p for p in bin_dir.iterdir() if p.is_dir()):
+        expected = wanted.get(sub.name.lower(), sub.name)
+
+        if sub.name != expected:
+            raise PackagingError(f"{bin_dir} holds {sub.name}/, not {expected}/: it is left from an older build; delete it and build again")
+
+
 TOOLS_README = """PrismLab tools {version} ({platform})
 =================================
 
-prismlab_lint{exe}   the repository lint rules (Tools/lint_rules.toml)   prismlab_lint --help
-codeformat{exe}      the C++/HLSL formatter (.codeformat)                codeformat --help
-metagen{exe}         reflection and table code generator                 metagen --help
+PrismLabLint{exe}   the repository lint rules (Tools/LintRules.toml)   PrismLabLint --help
+CodeFormat{exe}      the C++/HLSL formatter (.codeformat)                CodeFormat --help
+Metagen{exe}         reflection and table code generator                 Metagen --help
 
-Run them from a PrismLab checkout (they read its .codeformat, lint_rules.toml and sources), or point them at any folder.
+Run them from a PrismLab checkout (they read its .codeformat, LintRules.toml and sources), or point them at any folder.
 Nothing is installed: the programs are standalone, put this folder on PATH if you like.
 GettingStarted.md is the editor guide. Install the VS Code extension with
-`code --install-extension PrismLab-CodeFormat-{extension_version}.vsix`; it needs `codeformat` on PATH or set
+`code --install-extension PrismLab-CodeFormat-{extension_version}.vsix`; it needs `CodeFormat` on PATH or set
 `codeformat.codeformatPath` to its full path.
 LICENSE.txt is the licence of these programs; THIRD_PARTY_NOTICES.md lists the third-party code of PrismLab, licences/ holds its licence texts.
 """
@@ -339,22 +353,22 @@ Check the download with {sums}:  certutil -hashfile <archive> SHA256   (PowerShe
 
 EDITOR_README = """PrismLab editor {version} (win-x64)
 
-prismlab_editor.exe   the node-graph material editor (SDL3 + ImGui)   double-click, or: prismlab_editor.exe --help
-prismlab_cli.exe      the command line tool (headless)                prismlab_cli.exe --version
+PrismLabEditor.exe   the node-graph material editor (SDL3 + ImGui)   double-click, or: PrismLabEditor.exe --help
+PrismLabCLI.exe      the command line tool (headless)                PrismLabCLI.exe --version
 Assets/ Examples/     sample models, environments and .mtlx materials
 Samples/              saved material documents
 GettingStarted.md     a short guide to using the editor
-fonts/ tours/         read by the editor from beside the executable; keep them next to it
+Fonts/ Tours/         read by the editor from beside the executable; keep them next to it
 
 Requires the Microsoft Visual C++ Redistributable 2015-2022 (x64), https://aka.ms/vs/17/release/vc_redist.x64.exe, when VCRUNTIME140.dll
-or MSVCP140.dll is reported missing. Keep the DLLs next to the executables. Check the editor without a window:  prismlab_editor.exe --smoke --scene material
+or MSVCP140.dll is reported missing. Keep the DLLs next to the executables. Check the editor without a window:  PrismLabEditor.exe --smoke --scene material
 The editor draws with Vulkan 1.3 when the GPU has it, else through an SDL renderer (Docs/RUNNING.md, --renderer).
 dxcompiler.dll and dxil.dll compile and sign live materials for Direct3D 12; an installed Windows SDK's dxil.dll is used first.
 LICENSE.txt is the licence of PrismLab; THIRD_PARTY_NOTICES.md lists the libraries, fonts and assets it includes,
 licences/ holds the licence texts of the libraries and fonts.
 Check the download with SHA256SUMS.txt:  Get-FileHash <archive> -Algorithm SHA256
 Install the VS Code extension with `code --install-extension PrismLab-CodeFormat-{extension_version}.vsix`.
-It needs `codeformat.exe` on PATH or set `codeformat.codeformatPath` to its full path.
+It needs `CodeFormat.exe` on PATH or set `codeformat.codeformatPath` to its full path.
 """
 
 
@@ -474,7 +488,7 @@ def extension_version():
 def pack_extension(out):
     """Copy the packaged VS Code extension beside the archives."""
     version = extension_version()
-    source = EXTENSION_FOLDER / "dist" / "codeformat-cpp.vsix"
+    source = EXTENSION_FOLDER / "Dist" / "codeformat-cpp.vsix"
     if not source.is_file():
         raise PackagingError(f"VS Code extension package not found: {source} (run npm run package)")
     target = out / f"PrismLab-CodeFormat-{version}.vsix"
@@ -504,7 +518,7 @@ def validate_extension(path):
 
 
 def tools_entries():
-    top = f"prismlab-tools-{PLATFORM}"
+    top = f"PrismLabTools-{ARCHIVE_PLATFORM}"
     entries = {}
     for folder, windows_preset, program in TOOLS:
         path = find_tool(folder, program, windows_preset)
@@ -537,10 +551,10 @@ def refuse_build_paths(program, root=None):
 
 
 def editor_entries():
-    top = f"prismlab-editor-{PLATFORM}"
+    top = f"PrismLabEditor-{ARCHIVE_PLATFORM}"
     bin_dir = editor_bin_dir()
     entries = {}
-    for program in ("prismlab_editor", "prismlab_cli"):
+    for program in ("PrismLabEditor", "PrismLabCLI"):
         path = program_in(bin_dir, program + EXE)
         if not path:
             raise PackagingError(f"{bin_dir / (program + EXE)} not found")
@@ -558,7 +572,8 @@ def editor_entries():
                 entries[f"{top}/{name}"] = found
             else:
                 say(f"note: {name} is not in the build or the SDKs; the editor package goes without it")
-    for sub in sorted(p for p in bin_dir.iterdir() if p.is_dir()):  # fonts, tours, shaders: whatever the build put beside the exe
+    refuse_old_folder_names(bin_dir)
+    for sub in sorted(p for p in bin_dir.iterdir() if p.is_dir()):  # Fonts, Tours, Shaders: whatever the build put beside the exe
         add_tree(entries, sub, f"{top}/{sub.name}")
     for folder in ("Assets", "Examples"):
         add_tree(entries, ROOT / folder, f"{top}/{folder}")
@@ -566,17 +581,18 @@ def editor_entries():
     guide_text()
     entries[f"{top}/{GUIDE_NAME}"] = GUIDE_FILE
     add_notices(entries, top)
-    prefix = f"{top}/shaders/".lower()  # Windows folders are case-insensitive
-    if not any(name.lower().startswith(prefix) and name.lower().endswith(SHADER_BLOB_SUFFIXES) for name in entries):
+    # compared exactly: Windows would open a folder in the wrong case, the program on Linux and in a phone package would not
+    prefix = f"{top}/Shaders/"
+    if not any(name.startswith(prefix) and name.endswith(SHADER_BLOB_SUFFIXES) for name in entries):
         raise PackagingError(
-            f"no compiled shaders ({' / '.join(SHADER_BLOB_SUFFIXES)}) in {bin_dir / 'shaders'}: build the msvc-release preset "
+            f"no compiled shaders ({' / '.join(SHADER_BLOB_SUFFIXES)}) in {bin_dir / 'Shaders'}: build the msvc-release preset "
             "(shader compilation needs the Vulkan SDK or dxc); raw HLSL sources are never substituted"
         )
     return top, entries
 
 
 def archive_mode(name):
-    executable_names = {program + EXE for _, _, program in TOOLS} | {"prismlab_editor.exe", "prismlab_cli.exe"}
+    executable_names = {program + EXE for _, _, program in TOOLS} | {"PrismLabEditor.exe", "PrismLabCLI.exe"}
     return 0o755 if Path(name).name in executable_names else 0o644
 
 
@@ -700,7 +716,7 @@ def smoke_samples(editor, run_program):
     opened = 0
     skipped = 0
     for sample in samples:
-        code, output = run_program([editor / ("prismlab_editor" + EXE), "--smoke", "--document", f"Samples/{sample.name}"], editor)
+        code, output = run_program([editor / ("PrismLabEditor" + EXE), "--smoke", "--document", f"Samples/{sample.name}"], editor)
         if code not in (0, GPU_SKIP_EXIT_CODE):
             raise PackagingError(f"smoke: sample {sample.name} exited {code}\n{output[-1500:]}")
         if LOG_PROBLEM_LINE.search(output):
@@ -843,13 +859,13 @@ def selftest_extension(expect):
         expect("a consistent VSIX passes", not raises_packaging_error(validate_extension, vsix))
         expect("a VSIX with another name fails", raises_packaging_error(validate_extension, base / "other.vsix"))
         extension_folder = base / "vscode"
-        (extension_folder / "dist").mkdir(parents=True)
+        (extension_folder / "Dist").mkdir(parents=True)
         (extension_folder / "package.json").write_text('{"version":"1.2.3"}', encoding="utf-8")
         out = base / "out"
         out.mkdir()
         with mock.patch.dict(globals(), EXTENSION_FOLDER=extension_folder):
             expect("a missing built extension fails", raises_packaging_error(pack_extension, out))
-            (extension_folder / "dist" / "codeformat-cpp.vsix").write_bytes(b"vsix bytes")
+            (extension_folder / "Dist" / "codeformat-cpp.vsix").write_bytes(b"vsix bytes")
             target = pack_extension(out)
         expect("the extension is copied under its versioned name", target == out / "PrismLab-CodeFormat-1.2.3.vsix")
         expect("the copy holds the built file", target.is_file() and target.read_bytes() == b"vsix bytes")
@@ -866,7 +882,7 @@ def selftest_programs(expect):
         base = Path(folder)
         (base / "CodeFormat.exe").write_bytes(b"x")
         expect("a program is found by its exact name", program_in(base, "CodeFormat.exe") == base / "CodeFormat.exe")
-        expect("a missing program is None", program_in(base, "metagen.exe") is None and program_in(base / "none", "metagen.exe") is None)
+        expect("a missing program is None", program_in(base, "Metagen.exe") is None and program_in(base / "none", "Metagen.exe") is None)
         try:
             program_in(base, "codeformat.exe")
             expect("a program whose name differs in case fails", False)
@@ -874,11 +890,11 @@ def selftest_programs(expect):
             expect("the message names both spellings", "CodeFormat.exe" in str(error) and "codeformat.exe" in str(error))
         release = tool_build_folder("Tools/Lint", "msvc", base) / ("Release" if IS_WINDOWS else "")
         release.mkdir(parents=True)
-        (release / ("Prismlab_Lint" + EXE)).write_bytes(b"x")
-        expect("find_tool refuses another case", raises_packaging_error(find_tool, "Tools/Lint", "prismlab_lint", "msvc", base))
+        (release / ("Prismlablint" + EXE)).write_bytes(b"x")
+        expect("find_tool refuses another case", raises_packaging_error(find_tool, "Tools/Lint", "PrismLabLint", "msvc", base))
 
         with mock.patch.dict(globals(), ROOT=base):
-            editor_folder = base / "build" / "msvc" / "bin" / "Release"
+            editor_folder = base / "Build" / "MSVC" / "Bin" / "Release"
             editor_folder.mkdir(parents=True)
             (editor_folder / ("Prismlab_Editor" + EXE)).write_bytes(b"x")
             expect("editor_bin_dir refuses another case", raises_packaging_error(editor_bin_dir))
@@ -886,20 +902,20 @@ def selftest_programs(expect):
         def answer(code, output):
             return lambda _command, _cwd: (code, output)
 
-        program = base / "metagen.exe"
+        program = base / "Metagen.exe"
         with mock.patch.object(ToolSources, "source_hash", fake_source_hash):
-            same = answer(0, fake_source_hash("metagen") + "\n")
-            expect("a tool of these sources passes", not raises_packaging_error(refuse_other_sources, program, "metagen", same))
+            same = answer(0, fake_source_hash("Metagen") + "\n")
+            expect("a tool of these sources passes", not raises_packaging_error(refuse_other_sources, program, "Metagen", same))
             for label, run_program in (
                 ("a tool of other sources fails", answer(0, "hash of other sources\n")),
                 ("a tool without the option fails", answer(2, "unknown option --source-hash")),
                 ("a tool that prints nothing fails", answer(0, "")),
-                ("a tool that ends with an error fails", answer(1, fake_source_hash("metagen"))),
+                ("a tool that ends with an error fails", answer(1, fake_source_hash("Metagen"))),
             ):
-                expect(label, raises_packaging_error(refuse_other_sources, program, "metagen", run_program))
+                expect(label, raises_packaging_error(refuse_other_sources, program, "Metagen", run_program))
         with mock.patch.object(ToolSources, "source_hash", return_value=ToolSources.UNKNOWN_HASH):
             unknown = answer(0, ToolSources.UNKNOWN_HASH)
-            expect("unknown sources fail", raises_packaging_error(refuse_other_sources, program, "metagen", unknown))
+            expect("unknown sources fail", raises_packaging_error(refuse_other_sources, program, "Metagen", unknown))
         stale = answer(0, "hash of other sources")
         with mock.patch.dict(globals(), find_tool=lambda *_arguments: program, run_captured=stale):
             try:
@@ -1023,7 +1039,19 @@ def selftest():
     expect("the Linux readme says the programs are linked statically", "statically linked" in linux_readme)
     windows_readme = tools_readme("1.2.3", "win-x64", "SUMS.txt")
     expect("the Windows readme says how to check the download", "SUMS.txt:  certutil -hashfile" in windows_readme)
-    expect("the Windows readme names the programs", "prismlab_lint.exe " in windows_readme)
+    expect("the Windows readme names the programs", "PrismLabLint.exe " in windows_readme)
+    packed = {program for _, _, program in TOOLS}
+    named = re.findall(r"^(\S+?)(?:\.exe)?  .* (\S+) --help$", linux_readme + windows_readme, re.MULTILINE)
+    expect(
+        "every program a readme names is in the archive",
+        len(named) == 2 * len(packed) and {name for pair in named for name in pair} == packed,
+    )
+
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "Shaders").mkdir()
+        expect("a build folder of this spelling passes", not raises_packaging_error(refuse_old_folder_names, Path(folder)))
+        (Path(folder) / "fonts").mkdir()
+        expect("a folder left in the old spelling is refused", raises_packaging_error(refuse_old_folder_names, Path(folder)))
 
     with tempfile.TemporaryDirectory() as folder:
         data = Path(folder) / "a.bin"
@@ -1052,13 +1080,13 @@ def selftest():
         (Path(folder) / "sub" / "x.txt").write_text("x")
         add_tree(tree, Path(folder) / "sub", "top/sub")
         expect("add_tree names", list(tree) == ["top/sub/x.txt"])
-        shaders = Path(folder) / "shaders"
+        shaders = Path(folder) / "Shaders"
         shaders.mkdir()
         for name in ("A.VSMain.spv", "B.hlsli", "compile_shaders.stamp", "compile_shaders.outputs", "A.VSMain.dxil.part"):
             (shaders / name).write_bytes(b"x")
         tree = {}
-        add_tree(tree, shaders, "top/shaders")
-        expect("add_tree leaves out the shader build's bookkeeping", sorted(tree) == ["top/shaders/A.VSMain.spv", "top/shaders/B.hlsli"])
+        add_tree(tree, shaders, "top/Shaders")
+        expect("add_tree leaves out the shader build's bookkeeping", sorted(tree) == ["top/Shaders/A.VSMain.spv", "top/Shaders/B.hlsli"])
         leak = Path(folder) / "leak.txt"
         for text in (
             "dxc C:\\VulkanSDK\\Bin\\dxc.exe",
@@ -1190,13 +1218,13 @@ def selftest():
         expect("an archive name is found whatever its case", has_entry({"top/DXCOMPILER.DLL": 1}, "top/dxcompiler.dll"))
         expect("another name is not", not has_entry({"top/DXCOMPILER.DLL": 1}, "top/dxil.dll"))
         expect("a stale SDL3d.dll is left out", [dll.name for dll in left_out] == ["SDL3d.dll"])
-        tool_name = "prismlab_lint" + EXE
+        tool_name = "PrismLabLint" + EXE
         release = tool_build_folder("Tools/Lint", "msvc", bin_dir) / ("Release" if IS_WINDOWS else "") / tool_name
-        for tool, mtime in ((bin_dir / "Tools" / "Lint" / "build" / "gcc" / tool_name, 2000), (release, 1000)):
+        for tool, mtime in ((bin_dir / "Tools" / "Lint" / "Build" / "GCC" / tool_name, 2000), (release, 1000)):
             tool.parent.mkdir(parents=True, exist_ok=True)
             tool.write_bytes(b"x")
             os.utime(tool, (mtime, mtime))
-        expect("a newer stray gcc build is not picked", find_tool("Tools/Lint", "prismlab_lint", "msvc", bin_dir) == release)
+        expect("a newer stray gcc build is not picked", find_tool("Tools/Lint", "PrismLabLint", "msvc", bin_dir) == release)
     with tempfile.TemporaryDirectory() as folder:
         program = Path(folder) / "program.bin"
         program.write_bytes(b"\0Source/Core/A.cpp\0")
@@ -1227,7 +1255,7 @@ def selftest():
 
 def main():
     parser = argparse.ArgumentParser(description="Build the Release programs and pack the user archives (see the top of this file).")
-    parser.add_argument("--out", default="dist", help="output folder (default dist, git-ignored)")
+    parser.add_argument("--out", default="Dist", help="output folder (default Dist, git-ignored)")
     parser.add_argument("--skip-build", action="store_true", help="pack the existing Release builds without building")
     parser.add_argument("--tools-only", action="store_true", help="only the tools archive (always so on Linux)")
     parser.add_argument("--smoke-test", action="store_true", help="unpack into a clean temp folder and run the programs from there")

@@ -4,7 +4,7 @@ PrismLab is a node-based material and scene editor.
 Use it to build physically based (OpenPBR) materials as node graphs, see them live on 3D models, and learn how a data-oriented C++20 engine and a GPU-driven renderer fit together.
 This page is for anyone who wants to know what the project is and how to start it.
 
-![Material graph with a live PBR preview](Docs/Screenshots/pbr_live.png)
+![Material graph with a live PBR preview](Docs/Screenshots/PBRLive.png)
 
 ## What it is
 
@@ -66,7 +66,7 @@ flowchart LR
    python -IB Tools/Check.py --compilers msvc
    ```
 
-   The programs are in `build/<preset>/bin/<configuration>/`, for example `build/msvc/bin/Debug/prismlab_editor.exe`.
+   The programs are in `Build/<PresetFolder>/Bin/<configuration>/`, for example `Build/MSVC/Bin/Debug/PrismLabEditor.exe`.
    The editor opens the small `pbr` demo material; [Docs/RUNNING.md](Docs/RUNNING.md) explains the scenes, the headless and screenshot modes and every flag.
 
 The window draws with native Vulkan 1.3 by default.
@@ -98,7 +98,7 @@ The pages most people need:
 
 - [Building](Docs/BUILDING.md):
   prerequisites, the VS Code route, the command line, each platform, build options.
-- [Running](Docs/RUNNING.md): editor scenes, headless and screenshot modes, `prismlab_render`, `prismlab_cli`, profiling.
+- [Running](Docs/RUNNING.md): editor scenes, headless and screenshot modes, `PrismLabRender`, `PrismLabCLI`, profiling.
 - [Shortcuts](Docs/EDITOR_FEATURES.md#keyboard-shortcuts-and-mouse-gestures):
   the keyboard shortcuts, gestures and command-palette actions of the editor.
 - [Testing](Docs/TESTING.md): `Tools/Check.py`, CTest, GPU tests, golden images, sanitizers, benchmarks.
@@ -118,38 +118,38 @@ The pages most people need:
 ## Showcase
 
 FlightHelmet: outdoor image-based lighting, refractive glass and bloom.
-Made with the render tool; a command for a similar picture: `prismlab_render --viewer Assets/FlightHelmet_1k.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool; a command for a similar picture: `PrismLabRender --viewer Assets/FlightHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
-![FlightHelmet outdoor PBR and glass transmission](Docs/Screenshots/render_hero_flighthelmet_courtyard.png)
+![FlightHelmet outdoor PBR and glass transmission](Docs/Screenshots/RenderHeroFlightHelmetCourtyard.png)
 
 SciFiHelmet: metallic PBR in a sunlit courtyard.
-Made with the render tool; a command for a similar picture: `prismlab_render --viewer Assets/SciFiHelmet_1k.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool; a command for a similar picture: `PrismLabRender --viewer Assets/SciFiHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
-![SciFiHelmet metallic PBR](Docs/Screenshots/render_hero_scifihelmet_courtyard.png)
+![SciFiHelmet metallic PBR](Docs/Screenshots/RenderHeroSciFiHelmetCourtyard.png)
 
 ToyCar: clearcoat paint, chrome and refractive glass.
-Made with the render tool; a command for a similar picture: `prismlab_render --viewer Assets/ToyCar.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool; a command for a similar picture: `PrismLabRender --viewer Assets/ToyCar.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
-![ToyCar clearcoat and refractive glass](Docs/Screenshots/render_hero_toycar_courtyard.png)
+![ToyCar clearcoat and refractive glass](Docs/Screenshots/RenderHeroToyCarCourtyard.png)
 
 20,000 instances with GPU culling.
-Made with the render tool; a command for a similar scene: `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/courtyard.exr --size 1600x900 --screenshot out.png`.
+Made with the render tool; a command for a similar scene: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/Courtyard.exr --size 1600x900 --screenshot out.png`.
 In the editor: Renderer Stress, Instances 20 000, Culling GPU, 3D (with its own primitive meshes).
 
-![Model showcase](Docs/Screenshots/render_showcase_models_20000.png)
+![Model showcase](Docs/Screenshots/RenderShowcaseModels20000.png)
 
 The frame graph plan.
 Made with the editor: the Frame Graph tab beside the Log, here with its built-in demo frame.
 
-![Frame graph](Docs/Screenshots/frame_graph.png)
+![Frame graph](Docs/Screenshots/FrameGraph.png)
 
 GPU particles.
-Made with the render tool: `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 3000 --cull gpu --particles 20000 --env Assets/courtyard.exr --env-yaw 3 --frames 120 --size 1280x720 --screenshot out.png`.
+Made with the render tool: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 3000 --cull gpu --particles 20000 --env Assets/Courtyard.exr --env-yaw 3 --frames 120 --size 1280x720 --screenshot out.png`.
 In the editor: Renderer Stress, 3D, Particles.
 
-![GPU particles](Docs/Screenshots/render_showcase_particles.png)
+![GPU particles](Docs/Screenshots/RenderShowcaseParticles.png)
 
-Bundled CC0 1.0 showcase assets are in `Assets/` (`courtyard.exr`, `studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`), so a fresh clone can load real PBR models and outdoor and studio lighting at once.
+Bundled CC0 1.0 showcase assets are in `Assets/` (`Courtyard.exr`, `Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`), so a fresh clone can load real PBR models and outdoor and studio lighting at once.
 The Model Viewer's folders start there when `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` are not set: in an empty project (File > New: Empty), pick a model and a `.exr` environment from its two lists.
 Five example material graphs are in `Examples/` ([Docs/Examples/README.md](Docs/Examples/README.md)).
 Six saved documents to open in the editor are in `Samples/` ([Docs/GettingStarted.md](Docs/GettingStarted.md)).
@@ -160,7 +160,7 @@ Six saved documents to open in the editor are in `Samples/` ([Docs/GettingStarte
   - A pan-and-zoom canvas, a searchable node library, a reflection-driven inspector, a branching undo tree with a History panel, a minimap and a headless `--screenshot` capture.
 - **Material compiler and MaterialX** (`Source/Material`):
   - Compiles OpenPBR node graphs to HLSL with constant folding, common-subexpression elimination, dead-code elimination and a CPU reference interpreter.
-  - Imports and exports MaterialX 1.39 `.mtlx` files (`open_pbr_surface`, `standard_surface`, `gltf_pbr`) through the official MaterialX library, in the editor and with `prismlab_cli --import-mtlx` and `--export-mtlx`.
+  - Imports and exports MaterialX 1.39 `.mtlx` files (`open_pbr_surface`, `standard_surface`, `gltf_pbr`) through the official MaterialX library, in the editor and with `PrismLabCLI --import-mtlx` and `--export-mtlx`.
 - **Renderer** (`Source/Render`):
   - Native Vulkan 1.3 and SDL GPU backends behind one device API.
   - glTF 2.0 import with alpha mask, sorted alpha blending, `KHR_texture_transform`, samplers, emissive strength, IOR, specular, clearcoat, `KHR_materials_transmission` and `KHR_materials_volume`.
@@ -173,7 +173,7 @@ Six saved documents to open in the editor are in `Samples/` ([Docs/GettingStarte
   - `Metagen` (the reflection code generator), `CodeFormat` (the C++ formatter), the linter, and cross-platform build, test and packaging scripts.
 
 PrismLab follows data-oriented design:
-flat tables keep hot loops dense in cache lines (`prismlab_cli --cache-lines` audits struct layout and padding), generational handles replace raw pointers, `Metagen` generates flat reflection tables at build time, and explicit error values replace exceptions in the core modules.
+flat tables keep hot loops dense in cache lines (`PrismLabCLI --cache-lines` audits struct layout and padding), generational handles replace raw pointers, `Metagen` generates flat reflection tables at build time, and explicit error values replace exceptions in the core modules.
 Modules sit in strict layers, and `Tools/CheckLayers.py` rejects a link to a higher layer.
 [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) has the layer diagram, and [Docs/Style/README.md](Docs/Style/README.md) has the coding standard.
 
@@ -198,7 +198,7 @@ Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md]
 - Android: the editor runs on emulators.
   It runs on a Pixel 6 Pro (started from `adb`); touch input on a device is untested.
 - OpenHarmony:
-  `prismlab_render` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
+  `PrismLabRender` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
 - macOS and iOS: never built or run.
 
 Measured facts live on their own pages:

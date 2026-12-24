@@ -1,5 +1,5 @@
 # Tools/CheckNatvisCoverage.py
-"""Every table struct of Source/ has a natvis entry or a row in Tools/natvis_missing.toml.
+"""Every table struct of Source/ has a natvis entry or a row in Tools/NatvisMissing.toml.
 
 Usage: python -I Tools/CheckNatvisCoverage.py [--selftest]
 A table struct is `struct <Name>Table` or `struct <Name>Tables` defined (not only declared) in a header below Source/. It is covered
@@ -50,9 +50,9 @@ def problems(structs, type_names, missing):
     for struct in sorted(structs):
         covered = sum(1 for name in type_names if name == struct) >= structs[struct]
         if not covered and struct not in missing:
-            found.append(f"{struct}: no natvis entry (add one to a Source/**/*.natvis, or a row to Tools/natvis_missing.toml)")
+            found.append(f"{struct}: no natvis entry (add one to a Source/**/*.natvis, or a row to Tools/NatvisMissing.toml)")
         elif covered and struct in missing:
-            found.append(f"{struct}: has a natvis entry now: remove it from Tools/natvis_missing.toml")
+            found.append(f"{struct}: has a natvis entry now: remove it from Tools/NatvisMissing.toml")
     for struct in sorted(set(missing) - set(structs)):
         found.append(f"{struct}: a row for a table struct that no longer exists: remove it")
     return found
@@ -127,7 +127,7 @@ def main(arguments):
         if "ThirdParty" not in path.parts
     ]
     natvis = [path.read_text(encoding="utf-8", errors="replace") for path in sorted((ROOT / "Source").rglob("*.natvis"))]
-    missing = set(tomllib.loads((ROOT / "Tools" / "natvis_missing.toml").read_text(encoding="utf-8"))["missing"])
+    missing = set(tomllib.loads((ROOT / "Tools" / "NatvisMissing.toml").read_text(encoding="utf-8"))["missing"])
     found = problems(table_structs(headers), natvis_names(natvis), missing)
     for message in found:
         print(f"check_natvis_coverage: FAIL: {message}")

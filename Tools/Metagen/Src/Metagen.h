@@ -1,5 +1,5 @@
 // Tools/Metagen/Src/Metagen.h
-// Guide: Docs/Learn/02-metagen-and-reflection.md
+// Guide: Docs/Learn/02-MetagenAndReflection.md
 // metagen: reads META_* macro tags and //[[meta::...]] comment tags in C++ headers and @records in .meta table files, writes reflection registration code.
 //
 // USAGE: see ../README.md. Pipeline per file (independent of every other file): read, hash (content + tool version +
@@ -20,7 +20,7 @@
 namespace metagen
 {
 	// Bump when the generated output changes for the same input: it is part of every cache key.
-	constexpr std::string_view TOOL_VERSION = "metagen 1.8.0";
+	constexpr std::string_view TOOL_VERSION = "Metagen 1.8.0";
 
 	struct Attribute
 	{

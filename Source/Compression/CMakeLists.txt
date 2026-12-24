@@ -23,5 +23,5 @@ target_link_libraries(engine_compress PUBLIC engine::core engine::jobs PRIVATE e
 engine_target_warnings(engine_compress)
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_compress_tests LABELS fuzz SOURCES Tests/CompressTests.cpp LIBS engine::compress engine::jobs engine::core_study)
+    engine_add_tests(EngineCompressTests TEST engine_compress_tests LABELS fuzz SOURCES Tests/CompressTests.cpp LIBS engine::compress engine::jobs engine::core_study)
 endif()

@@ -1,15 +1,15 @@
 # Tools/Deps.py
-# Third-party submodules driven by deps.tsv: init (no network), status, link (CMakeUserPresets.json), pin.
+# Third-party submodules driven by Deps.tsv: init (no network), status, link (CMakeUserPresets.json), pin.
 """Usage: python -I Tools/Deps.py init|status|link|pin|bump [name ...]
 
-deps.tsv columns: name, path, url, commit, licence.
+Deps.tsv columns: name, path, url, commit, licence.
   url        canonical URL written to .gitmodules (what other people clone from)
   commit     exact pinned commit
 
 Optional local reference clones (used instead of the network; objects are copied in: init dissociates, so
 moving the reference later does not break the submodule) are not committed. They come from, in order:
   environment variable PRISMLAB_REF_<NAME>   for example PRISMLAB_REF_SDL
-  the untracked file deps.local.tsv          lines "name<TAB>folder"
+  the untracked file Deps.local.tsv          lines "name<TAB>folder"
 With no reference, init clones from the url.
 
 init    initialize registered submodules, use local references when available, check out the pin. A copy of the sources without
@@ -17,7 +17,7 @@ init    initialize registered submodules, use local references when available, c
 status  one line per dependency: present, at the pin, dirty
 link    write an uncommitted CMakeUserPresets.json that sets PRISMLAB_DEP_<NAME>_DIR to the reference clones (junction mode)
 bump    move the pin to the reference clone's HEAD and check it out
-pin     record the current submodule HEAD of the named dependencies in deps.tsv
+pin     record the current submodule HEAD of the named dependencies in Deps.tsv
 """
 
 import json
@@ -27,8 +27,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEPS_TSV = ROOT / "deps.tsv"
-LOCAL_TSV = ROOT / "deps.local.tsv"  # untracked: local reference clones
+DEPS_TSV = ROOT / "Deps.tsv"
+LOCAL_TSV = next(
+    (p for p in (ROOT / "Deps.local.tsv", ROOT / "deps.local.tsv") if p.exists()), ROOT / "Deps.local.tsv"
+)  # untracked: local reference clones; the old lower-case name still counts on a case-sensitive disk
 TAB = chr(9)
 NEWLINE = chr(10)
 # The local reference clones are file:// sources; newer git blocks them for submodules unless allowed per command.
@@ -169,7 +171,7 @@ def link(deps):
         sys.exit("Deps.py link: CMakeUserPresets.json holds your own settings; move it aside first")
     variables = {f"PRISMLAB_DEP_{d['name'].upper()}_DIR": d["reference"] for d in deps if d["reference"]}
     if not variables:
-        sys.exit("Deps.py link: no reference clones known; set PRISMLAB_REF_<NAME> or list them in deps.local.tsv")
+        sys.exit("Deps.py link: no reference clones known; set PRISMLAB_REF_<NAME> or list them in Deps.local.tsv")
     presets = {"version": 6, "configurePresets": [], "buildPresets": [], "testPresets": []}
     for base in ("window", "msvc", "clang-cl", "linux-gcc"):
         name = f"{base}-local"
@@ -199,7 +201,7 @@ def bump(deps):
     for dep in deps:
         if not dep["reference"]:
             sys.exit(
-                f"Deps.py bump: no reference clone for {dep['name']}; set PRISMLAB_REF_{dep['name'].upper()} or list it in deps.local.tsv"
+                f"Deps.py bump: no reference clone for {dep['name']}; set PRISMLAB_REF_{dep['name'].upper()} or list it in Deps.local.tsv"
             )
         newest = git("rev-parse", "HEAD", cwd=Path(dep["reference"]))
         lines = [line.replace(dep["commit"], newest) if line.startswith(dep["name"] + TAB) else line for line in lines]

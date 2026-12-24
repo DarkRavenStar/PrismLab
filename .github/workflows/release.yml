@@ -46,22 +46,22 @@ jobs:
                   if ($setup.ExitCode -ne 0) { throw "The Vulkan SDK installer exited with $($setup.ExitCode)" }
                   "VULKAN_SDK=$folder" >> $env:GITHUB_ENV
             - name: Package and smoke test
-              run: python -IB Tools/PackageRelease.py --out dist --smoke-test
+              run: python -IB Tools/PackageRelease.py --out Dist --smoke-test
             - uses: actions/upload-artifact@v4
               with:
                   name: prismlab-win-x64
                   path: |
-                      dist/*.zip
-                      dist/*.vsix
-                      dist/SHA256SUMS.txt
+                      Dist/*.zip
+                      Dist/*.vsix
+                      Dist/SHA256SUMS.txt
             - name: Attach to the release
               if: startsWith(github.ref, 'refs/tags/v')
               uses: softprops/action-gh-release@v2
               with:
                   files: |
-                      dist/*.zip
-                      dist/*.vsix
-                      dist/SHA256SUMS.txt
+                      Dist/*.zip
+                      Dist/*.vsix
+                      Dist/SHA256SUMS.txt
 
     linux-tools:
         runs-on: ubuntu-latest
@@ -78,17 +78,17 @@ jobs:
                   sudo apt-get update
                   sudo apt-get install -y cmake ninja-build g++
             - name: Package and smoke test (tools only)
-              run: python -IB Tools/PackageRelease.py --out dist --tools-only --smoke-test --sums-name SHA256SUMS-linux.txt
+              run: python -IB Tools/PackageRelease.py --out Dist --tools-only --smoke-test --sums-name SHA256SUMS-linux.txt
             - uses: actions/upload-artifact@v4
               with:
                   name: prismlab-linux-x64
                   path: |
-                      dist/*.tar.gz
-                      dist/SHA256SUMS-linux.txt
+                      Dist/*.tar.gz
+                      Dist/SHA256SUMS-linux.txt
             - name: Attach to the release
               if: startsWith(github.ref, 'refs/tags/v')
               uses: softprops/action-gh-release@v2
               with:
                   files: |
-                      dist/*.tar.gz
-                      dist/SHA256SUMS-linux.txt
+                      Dist/*.tar.gz
+                      Dist/SHA256SUMS-linux.txt

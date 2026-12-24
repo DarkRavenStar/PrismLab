@@ -3,17 +3,17 @@
 This page shows how to start the three programs a build makes, which flags each one takes, and how to profile.
 It is for someone who has built the project ([BUILDING.md](BUILDING.md)) and wants to use it.
 
-A build puts three programs in `build/<preset>/bin/<config>/`:
+A build puts three programs in `Build/<PresetFolder>/Bin/<config>/`:
 
-- `prismlab_editor`: the node editor, with a live PBR material preview.
-- `prismlab_render`: the renderer on the command line, offscreen.
-- `prismlab_cli`:
+- `PrismLabEditor`: the node editor, with a live PBR material preview.
+- `PrismLabRender`: the renderer on the command line, offscreen.
+- `PrismLabCLI`:
   MaterialX import and export, HLSL output and a struct layout report.
 
 The examples use the `msvc` Debug build.
 Replace the folder with the one of your preset (see [BUILDING.md](BUILDING.md#what-a-build-produces)).
-`prismlab_editor` and `prismlab_cli` print their flags with `--help`.
-The flags of `prismlab_render` are in the [table below](#prismlab_render).
+`PrismLabEditor` and `PrismLabCLI` print their flags with `--help`.
+The flags of `PrismLabRender` are in the [table below](#prismlabrender).
 The keys and gestures of the editor are listed in [EDITOR_FEATURES.md](EDITOR_FEATURES.md#keyboard-shortcuts-and-mouse-gestures).
 
 ## Contents
@@ -21,26 +21,26 @@ The keys and gestures of the editor are listed in [EDITOR_FEATURES.md](EDITOR_FE
 - [The editor](#the-editor)
 - [Headless runs and screenshots](#headless-runs-and-screenshots)
 - [Editor flags](#editor-flags)
-- [prismlab_render](#prismlab_render)
-- [prismlab_cli](#prismlab_cli)
+- [PrismLabRender](#prismlabrender)
+- [PrismLabCLI](#prismlabcli)
 - [Profiling](#profiling)
 - [Android](#android)
 
 ## The editor
 
 ```powershell
-build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
+Build/MSVC/Bin/Debug/PrismLabEditor.exe --scene pbr
 ```
 
 `--scene` picks the demo document the editor opens:
 
 | Scene | What opens |
 |---|---|
-| `pbr` | a material graph with the live PBR preview, compiled to HLSL as you edit ([picture](Screenshots/pbr_live.png)) |
-| `pbr_error` | the same graph with an error, to see how errors are shown ([picture](Screenshots/pbr_error.png)) |
-| `material` | the "copper" material: 12 nodes, 13 links, two frames ([picture](Screenshots/material.png)) |
-| `showcase` | every node card state: selected, errored, bypassed, collapsed, with preview ([picture](Screenshots/showcase.png)) |
-| `stress` | 200 nodes of every socket type, frames and reroutes; the status bar shows the frame time ([picture](Screenshots/stress.png)) |
+| `pbr` | a material graph with the live PBR preview, compiled to HLSL as you edit ([picture](Screenshots/PBRLive.png)) |
+| `pbr_error` | the same graph with an error, to see how errors are shown ([picture](Screenshots/PBRError.png)) |
+| `material` | the "copper" material: 12 nodes, 13 links, two frames ([picture](Screenshots/Material.png)) |
+| `showcase` | every node card state: selected, errored, bypassed, collapsed, with preview ([picture](Screenshots/Showcase.png)) |
+| `stress` | 200 nodes of every socket type, frames and reroutes; the status bar shows the frame time ([picture](Screenshots/Stress.png)) |
 | `empty` | an empty canvas |
 
 Without `--scene` the editor opens `pbr`.
@@ -169,13 +169,13 @@ The editor runs without a display when it only has to render.
 `--smoke`, `--selftest`, `--screenshot` and `--tour-frames` run headless in a hidden window; they use SDL's dummy video driver unless `--renderer` is given.
 
 ```powershell
-build/msvc/bin/Debug/prismlab_editor.exe --smoke                                            # prints "smoke ok: 3 frames (0 not drawn), driver dummy, scene pbr, crash folder ..., workers started N of N"
-build/msvc/bin/Debug/prismlab_editor.exe --selftest                                         # scripted canvas checks, one line each, then a summary
-build/msvc/bin/Debug/prismlab_editor.exe --scene pbr --screenshot out.png                   # one PNG, 1920x1080 by default
-build/msvc/bin/Debug/prismlab_editor.exe --scene showcase --screenshot out.png --after 5 --size 1600x900
-build/msvc/bin/Debug/prismlab_editor.exe --demo link --screenshot link.png --after 20       # a scripted interaction: link, box, hover, menu
-build/msvc/bin/Debug/prismlab_editor.exe --open history --screenshot history.png            # focus a panel first
-python -I Tools/SceneScreenshots.py --compilers msvc                                       # every scene, checked, into build/screenshots
+Build/MSVC/Bin/Debug/PrismLabEditor.exe --smoke                                            # prints "smoke ok: 3 frames (0 not drawn), driver dummy, scene pbr, crash folder ..., workers started N of N"
+Build/MSVC/Bin/Debug/PrismLabEditor.exe --selftest                                         # scripted canvas checks, one line each, then a summary
+Build/MSVC/Bin/Debug/PrismLabEditor.exe --scene pbr --screenshot out.png                   # one PNG, 1920x1080 by default
+Build/MSVC/Bin/Debug/PrismLabEditor.exe --scene showcase --screenshot out.png --after 5 --size 1600x900
+Build/MSVC/Bin/Debug/PrismLabEditor.exe --demo link --screenshot link.png --after 20       # a scripted interaction: link, box, hover, menu
+Build/MSVC/Bin/Debug/PrismLabEditor.exe --open history --screenshot history.png            # focus a panel first
+python -I Tools/SceneScreenshots.py --compilers msvc                                       # every scene, checked, into Build/Screenshots
 ```
 
 - `--after N` renders N frames before the picture is taken (default 8).
@@ -192,7 +192,7 @@ Every interface glyph is rasterized at its final size by Dear ImGui's dynamic fo
 With `--renderer gpu` the node graph text uses MSDF glyphs, which stay sharp at any size.
 
 ```powershell
-build/msvc/bin/Release/prismlab_editor.exe --scene pbr --reset-layout --renderer gpu --size 3840x2160 --ui-scale 2 --screenshot editor_4k.png
+Build/MSVC/Bin/Release/PrismLabEditor.exe --scene pbr --reset-layout --renderer gpu --size 3840x2160 --ui-scale 2 --screenshot editor_4k.png
 ```
 
 - Without `--ui-scale`, a headless run uses 1, so that screenshots and tests do not depend on the monitor.
@@ -253,7 +253,7 @@ When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `g
 
 `--cull` sets the culling of the editor's renderers (the stress picture and the material preview):
 
-- `auto` (the default): the device's GPU culling probe decides, as in `prismlab_render --cull auto`.
+- `auto` (the default): the device's GPU culling probe decides, as in `PrismLabRender --cull auto`.
   On desktop the GPU culls from 30,000 instance rows; a renderer that already culls on the GPU keeps it down to 24,000 rows.
   On Android and OpenHarmony the GPU culls at any size; that choice rests on measurements on a single phone, a Pixel 6 Pro (Mali), at 10,000 instances; other GPUs and smaller scenes are untested, so the one-instance material preview keeps the 30,000 crossover there.
 - `cpu` or `gpu`: force a path.
@@ -276,37 +276,37 @@ Environment variables the editor reads:
   `0` turns the planned Vulkan barriers off; they are on by default.
 - `PRISMLAB_VULKAN_VALIDATION`: `1` loads the Vulkan validation layer.
 
-## prismlab_render
+## PrismLabRender
 
 The renderer without the editor: no window and no input, everything offscreen.
 The golden-picture GPU tests run it, and it is the way to benchmark the renderer.
 
 ```powershell
-build/msvc/bin/Debug/prismlab_render.exe --caps                                              # backend, device and every Vulkan tier with its state
-build/msvc/bin/Debug/prismlab_render.exe --preview sphere.png --roughness 0.3 --metallic 1
-build/msvc/bin/Debug/prismlab_render.exe --viewer grid --screenshot grid.png                  # PBR model viewer, material grid in the bundled studio environment
-build/msvc/bin/Debug/prismlab_render.exe --viewer model.glb --env sky --screenshot model.png   # any glTF 2.0 file (.gltf or .glb)
-build/msvc/bin/Debug/prismlab_render.exe --viewer lit-grid --light sun --shadow on --screenshot lit.png
-build/msvc/bin/Debug/prismlab_render.exe --scene stress --instances 100000 --frames 200 --bench
-build/msvc/bin/Release/prismlab_render.exe --viewer grid --bench --frames 600 --instances 5000  # the viewer's CPU time per frame, by stage
-build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Golden/preview_sphere.png
+Build/MSVC/Bin/Debug/PrismLabRender.exe --caps                                              # backend, device and every Vulkan tier with its state
+Build/MSVC/Bin/Debug/PrismLabRender.exe --preview sphere.png --roughness 0.3 --metallic 1
+Build/MSVC/Bin/Debug/PrismLabRender.exe --viewer grid --screenshot grid.png                  # PBR model viewer, material grid in the bundled studio environment
+Build/MSVC/Bin/Debug/PrismLabRender.exe --viewer model.glb --env sky --screenshot model.png   # any glTF 2.0 file (.gltf or .glb)
+Build/MSVC/Bin/Debug/PrismLabRender.exe --viewer lit-grid --light sun --shadow on --screenshot lit.png
+Build/MSVC/Bin/Debug/PrismLabRender.exe --scene stress --instances 100000 --frames 200 --bench
+Build/MSVC/Bin/Release/PrismLabRender.exe --viewer grid --bench --frames 600 --instances 5000  # the viewer's CPU time per frame, by stage
+Build/MSVC/Bin/Debug/PrismLabRender.exe --golden-check Source/Render/Tests/Golden/PreviewSphere.png
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--backend vulkan\|sdlgpu\|direct3d12\|sdlgpu-vulkan` | the GPU backend; default: native Vulkan when its probe passes, else SDL GPU |
 | `--disable-tier bindless,indirect-count,...` | force the fallback of Vulkan feature tiers (`all` turns every tier off) |
-| `--shaders DIR` | the compiled shaders, default `shaders/` next to the program |
+| `--shaders DIR` | the compiled shaders, default `Shaders/` next to the program |
 | `--preview FILE`, `--shape S`, `--size N`, `--color r,g,b`, `--metallic M`, `--roughness R` | the material preview written as a PNG |
 | `--screenshot FILE` | the picture of the viewer or the stress scene |
 | `--viewer grid\|lit-grid\|alpha-blend\|clearcoat-transform\|normal-map\|transmission\|FILE` | the model viewer's scene |
-| `--env studio\|sky\|FILE.hdr`, `--env-yaw R`, `--yaw R`, `--pitch R`, `--size N` | environment (default `studio`, the procedural sky when `Assets/studio.exr` is not found) and camera of the viewer (angles in radians); its picture is square, N pixels a side |
+| `--env studio\|sky\|FILE.hdr`, `--env-yaw R`, `--yaw R`, `--pitch R`, `--size N` | environment (default `studio`, the procedural sky when `Assets/Studio.exr` is not found) and camera of the viewer (angles in radians); its picture is square, N pixels a side |
 | `--bloom on\|off`, `--bloom-intensity F`, `--exposure F`, `--distance-scale F`, `--ibl-size N`, `--background-size N`, `--background-peak L`, `--hdr-format auto\|rgba16f\|rg11b10f` | look of the viewer: bloom, exposure, environment cube sizes, brightest radiance of the visible backdrop, HDR target format |
 | `--viewer M --turntable DIR --frames F` | one full orbit of the camera written as `DIR/frame_0000.png` and on, F square frames |
 | `--ibl-bench` | bake the environment on one thread and on the job system, print both times and compare the bytes |
 | `--light model\|none\|sun\|point\|spot[,...]`, `--shadow on\|off`, `--shadow-size N`, `--sun-scale S` | direct lights of the viewer |
 | `--tangents on\|off` | vertex tangents of the `normal-map` scene |
-| `--particles N`, `--models a.glb,b.glb`, `--meshes N`, `--material-variants N` | GPU particles; models instanced in the stress scene; number of meshes (at least the 5 shapes, at most 4096); tint variants of the stress scene's materials (default 32, at most 65536); with `--models` the scene is lit by `Assets/studio.exr` when found |
+| `--particles N`, `--models a.glb,b.glb`, `--meshes N`, `--material-variants N` | GPU particles; models instanced in the stress scene; number of meshes (at least the 5 shapes, at most 4096); tint variants of the stress scene's materials (default 32, at most 65536); with `--models` the scene is lit by `Assets/Studio.exr` when found |
 | `--no-env`, `--no-tint` | the showcase without the default studio environment; every copy keeps the model's own colours |
 | `--lods N` | simplified levels of detail per primitive of an imported model |
 | `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench`, `--supersample N`, `--packed-instances on\|off`, `--frame-slots 1\|2` | the stress scene and its benchmark; see the notes below |
@@ -329,23 +329,23 @@ Notes on the stress scene:
 - `--bench` without `--screenshot` is the CPU benchmark and opens no GPU device.
   It refuses the options of the GPU path (`--backend`, `--cull`, `--occlusion`, `--packed-instances`, `--frame-graph`, `--particles`, `--models`, `--supersample`, `--frame-slots`, `--disable-tier`, `--msaa`, `--renderdoc-capture`) with exit code 2.
 
-An unknown option, an option without its value, or text where a number belongs is a usage error: `prismlab_render` prints it and exits with code 2.
+An unknown option, an option without its value, or text where a number belongs is a usage error: `PrismLabRender` prints it and exits with code 2.
 Exit code 77 means skipped: no suitable GPU, or no compiled shaders; a `--shaders` folder without them is an error (exit code 1).
 Options are parsed in [Source/Render/Tools/RenderTool.cpp](../Source/Render/Tools/RenderTool.cpp); its header comment describes the modes.
 
-## prismlab_cli
+## PrismLabCLI
 
 ```powershell
-build/msvc/bin/Debug/prismlab_cli.exe --version
-build/msvc/bin/Debug/prismlab_cli.exe --export-mtlx sample.mtlx                                  # the built-in "copper" sample (--sample NAME)
-build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx sample.mtlx --export-mtlx again.mtlx --hlsl sample.hlsl
-build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx Source/Material/Tests/Mtlx/standard_surface.mtlx
+Build/MSVC/Bin/Debug/PrismLabCLI.exe --version
+Build/MSVC/Bin/Debug/PrismLabCLI.exe --export-mtlx sample.mtlx                                  # the built-in "copper" sample (--sample NAME)
+Build/MSVC/Bin/Debug/PrismLabCLI.exe --import-mtlx sample.mtlx --export-mtlx again.mtlx --hlsl sample.hlsl
+Build/MSVC/Bin/Debug/PrismLabCLI.exe --import-mtlx Source/Material/Tests/Mtlx/StandardSurface.mtlx
 ```
 
 - `--import-mtlx` reads a MaterialX file, compiles it and lists every node or input it could not map as a warning.
 - `--material NAME` picks one material of a file that holds several.
 - `--hlsl FILE` writes the compiled HLSL and needs `--import-mtlx`.
-- `--cache-lines NAME|all [--cache-line-bytes N]` prints the cache-line layout and padding of the reflected structs whose name contains NAME (or of all of them) and needs no other option ([TOOLS.md](TOOLS.md#prismlab_cli---cache-lines)).
+- `--cache-lines NAME|all [--cache-line-bytes N]` prints the cache-line layout and padding of the reflected structs whose name contains NAME (or of all of them) and needs no other option ([TOOLS.md](TOOLS.md#prismlabcli---cache-lines)).
 - Exit code 0 is success, 1 a failed operation (the reason is on stderr), 2 a usage error.
 
 ## Profiling
@@ -374,10 +374,10 @@ PrismLab records zones through the `PROFILE_*` macros of [Source/Profile](Module
 python -I Tools/Android.py run --abi x86_64 --args "--scene showcase"
 ```
 
-This builds the APK, starts the emulator without a window, launches the editor with those flags and saves the log and a screenshot under `build/android-logs`.
+This builds the APK, starts the emulator without a window, launches the editor with those flags and saves the log and a screenshot under `Build/AndroidLogs`.
 
 - The editor runs landscape only (`sensorLandscape`): it turns between the two landscape sides with the device.
 - It draws with native Vulkan, or with SDL's `gpu` renderer when the device has no Vulkan 1.3, unless `--renderer` names another.
-- `python -I Tools/Android.py render` runs `prismlab_render` on the device.
+- `python -I Tools/Android.py render` runs `PrismLabRender` on the device.
 
 See [BUILDING.md](BUILDING.md#7-android) and [PLATFORM_STATUS.md](PLATFORM_STATUS.md).

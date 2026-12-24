@@ -9,7 +9,7 @@
 //   - a range past the end of a buffer, for an upload and for a readback: refused, no out-of-range copy is recorded;
 //   - an upload to a size, mip or layer the texture does not have: refused, no copy is queued;
 //   - a readback whose source was destroyed: EndFrame returns false and its destination is empty.
-//   prismlab_render_upload_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+//   PrismLabRenderUploadGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>
 #include <cstdio>

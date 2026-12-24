@@ -47,8 +47,8 @@ metagen_target(engine_ui_text HEADERS MSDFText.h INCLUDE_ROOT "${CMAKE_CURRENT_S
 set(ENGINE_UI_TEST_FONT "" CACHE FILEPATH "TrueType font the MSDF atlas tests load")
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(engine_ui_text_tests LIBS engine::ui_text engine::jobs engine::core_study SOURCES Tests/GlyphPackingTests.cpp Tests/MSDFAtlasTests.cpp)
-    target_compile_definitions(engine_ui_text_tests PRIVATE ENGINE_UI_TEST_FONT="${ENGINE_UI_TEST_FONT}")
+    engine_add_tests(EngineUITextTests TEST engine_ui_text_tests LIBS engine::ui_text engine::jobs engine::core_study SOURCES Tests/GlyphPackingTests.cpp Tests/MSDFAtlasTests.cpp)
+    target_compile_definitions(EngineUITextTests PRIVATE ENGINE_UI_TEST_FONT="${ENGINE_UI_TEST_FONT}")
     set_tests_properties(engine_ui_text_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED
 endif()
 
@@ -64,12 +64,12 @@ if(ENGINE_BUILD_UI)
     target_sources(engine_ui PRIVATE UIReflection.cpp)
 
     if(ENGINE_BUILD_TESTS)
-        engine_add_tests(engine_ui_tests LIBS engine::ui SOURCES Tests/CanvasMathTests.cpp Tests/CanvasLogicTests.cpp
+        engine_add_tests(EngineUITests TEST engine_ui_tests LIBS engine::ui SOURCES Tests/CanvasMathTests.cpp Tests/CanvasLogicTests.cpp
             Tests/CanvasInteractionTests.cpp Tests/RectOverlapGridTests.cpp)
-        target_sources(engine_ui_tests PRIVATE Tests/UIReflectionTests.cpp)
+        target_sources(EngineUITests PRIVATE Tests/UIReflectionTests.cpp)
         # Its own executable because it replaces the global operator new: an inspector frame without an edit allocates nothing.
         if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
-            engine_add_tests(engine_ui_inspector_allocation_tests LIBS engine::ui SOURCES Tests/InspectorAllocationTests.cpp)
+            engine_add_tests(EngineUIInspectorAllocationTests TEST engine_ui_inspector_allocation_tests LIBS engine::ui SOURCES Tests/InspectorAllocationTests.cpp)
         endif()
     endif()
 endif()

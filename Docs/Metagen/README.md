@@ -21,8 +21,8 @@ This is the normal way.
 1. Add the tool call after the target:
 
    ```cmake
-   add_executable(my_app main.cpp)
-   metagen_target(my_app HEADERS Src/components.h Src/SceneTables.h TABLES data/nodes.meta)
+   add_executable(my_app Main.cpp)
+   metagen_target(my_app HEADERS Src/Components.h Src/SceneTables.h TABLES data/Nodes.meta)
    ```
 
 2. Register the generated tables in your program:
@@ -80,7 +80,7 @@ The rules:
 - **Errors:**
   an unknown tag (`meta::strukt`), an item that is not `.Name = value`, a `meta::property` outside a struct, at the end of one or before a function, a `meta::struct` or `meta::enum` inside a struct or function, and a tag without `]]` on its line.
   Each one is reported as `path:line:col`.
-  The cases are in [Tests/Malformed](../../Tools/Metagen/Tests/Malformed) (`comment_*.h`).
+  The cases are in [Tests/Malformed](../../Tools/Metagen/Tests/Malformed) (`Comment*.h`).
 - **Macro form:** `META_STRUCT(...)`, `META_ENUM(...)` and `META_PROPERTY(...)` keep working, also in the same file.
   Their arguments are free-form `key = value` items (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`) with no type check.
 - **Per layer:**
@@ -88,7 +88,7 @@ The rules:
   The command line reads `min`, `max`, `tooltip` and `flags`; the editor's inspector reads `min`, `max`, `step` and `tooltip`; the serialisers and the inspector skip `Transient` members, and metagen drops `Skip` members.
   The other designators are stored for consumers; nothing reads them yet.
 - **Editor help:**
-  `codeformat --server` provides formatting and designated-initializer helpers for editors alongside `clangd`.
+  `CodeFormat --server` provides formatting and designated-initializer helpers for editors alongside `clangd`.
 
 ### Designators
 
@@ -127,7 +127,7 @@ Members pack to 4 bytes with no 16-byte row rule, and the size is not rounded up
 ## Command line
 
 ```text
-metagen --out-dir <dir> [options] <inputs...> [@response-file]
+Metagen --out-dir <dir> [options] <inputs...> [@response-file]
 ```
 
 | Option | Meaning |
@@ -153,15 +153,15 @@ Parse errors are `path:line:col: error: message` (clickable in VS Code).
 
 ## Build, test and benchmark by hand
 
-The VS Code task `prismlab: build tools (metagen, lint, codeformat)` builds the tool into `Tools/bin`; the tests and the benchmark have no task.
+The VS Code task `prismlab: build tools (metagen, lint, codeformat)` builds the tool into `Tools/Bin`; the tests and the benchmark have no task.
 Run these from a PowerShell terminal, in the `Tools/Metagen` folder of the repository:
 
 ```powershell
 python -I ..\Toolchains.py run msvc -- cmake --preset msvc
 python -I ..\Toolchains.py run msvc -- cmake --build --preset msvc
-build\msvc\Release\metagen_tests.exe                             # golden, malformed, fuzz, driver (doctest: -ltc lists, -tc=<name> runs one)
-$env:METAGEN_UPDATE_GOLDEN = "1"; build\msvc\Release\metagen_tests.exe   # rewrite golden files, then review the git diff
-build\msvc\Release\metagen_bench.exe --synthetic build\bench 100 # 100 synthetic headers: cold/warm/touched/per file
+Build\MSVC\Release\MetagenTests.exe                             # golden, malformed, fuzz, driver (doctest: -ltc lists, -tc=<name> runs one)
+$env:METAGEN_UPDATE_GOLDEN = "1"; Build\MSVC\Release\MetagenTests.exe   # rewrite golden files, then review the git diff
+Build\MSVC\Release\MetagenBench.exe --synthetic Build\Bench 100 # 100 synthetic headers: cold/warm/touched/per file
 ```
 
 In this repository's builds, `metagen_tests` and `engine_reflect_tests_table` run with `ctest` on every preset that runs tests (not the Android and OpenHarmony cross builds).
@@ -180,11 +180,11 @@ In this repository's builds, `metagen_tests` and `engine_reflect_tests_table` ru
 - **A new `.meta` record kind** needs no tool change.
   A consumer reads generic records with `reflect::FindRecords(registry, "kind")`.
 - **Bump `TOOL_VERSION`** in `Metagen.h` whenever the generated text changes for the same input.
-  It is part of every cache key, and so is the hash of the sources that metagen was built from (`metagen --source-hash`), so a changed metagen generates its files again also when the version was forgotten (a file whose text stays the same is not written).
+  It is part of every cache key, and so is the hash of the sources that metagen was built from (`Metagen --source-hash`), so a changed metagen generates its files again also when the version was forgotten (a file whose text stays the same is not written).
 
 ### Typed rows
 
-Typed rows are available (metagen 1.8.0).
+Typed rows are available (Metagen 1.8.0).
 
 A `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` record in the same `.meta` file turns every `@<kind>` record into a designated initializer of `ns::Row`.
 
@@ -194,7 +194,7 @@ A `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` rec
 - Field types (`string`, `enum`, `op`, `ops`, `sockets`, `names`) are listed in [Src/TypedRecords.cpp](../../Tools/Metagen/Src/TypedRecords.cpp).
 - A key outside the schema, a repeated key or a value of the wrong shape is a metagen error at the record's line.
 - Records of a kind without a schema stay generic string trees.
-- Worked example: `Source/Material/Nodes/material_nodes.meta` and `Source/Material/NodeRecord.h`; golden `Tests/Golden/typed_nodes.meta`.
+- Worked example: `Source/Material/Nodes/MaterialNodes.meta` and `Source/Material/NodeRecord.h`; golden `Tests/Golden/TypedNodes.meta`.
 
 ## Source files
 

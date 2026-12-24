@@ -33,4 +33,4 @@ BlankAfterFileHeader: true          # a blank line between the header comment at
 BlankBetweenMetaProperties: true    # a blank line between two META_PROPERTY(...) + member pairs of a struct
 BlankBetweenDeclarations: true      # a blank line between adjacent function declarations in a header
 BlankBeforeFinalReturn: true        # a blank line above the `return` that ends a block of two or more statements
-Exclude: [ "ThirdParty", "build", "Golden", "Malformed" ]  # path segments (below this folder) whose files are never formatted
+Exclude: [ "ThirdParty", "build", "Build", "Golden", "Malformed" ]  # path segments (below this folder) whose files are never formatted

@@ -83,7 +83,7 @@ namespace
 #if defined(_WIN32)
 	constexpr DWORD CHILD_TIMEOUT_MILLISECONDS = 60 * 1000;
 
-	// Starts prismlab_editor_lifecycle_child with a hidden console of its own, on a desktop of its own, so that nothing of it is
+	// Starts PrismLabEditorLifecycleChild with a hidden console of its own, on a desktop of its own, so that nothing of it is
 	// on the user's screen. Returns its exit code: 0 is from its save (LifecycleChild.cpp).
 	DWORD RunLifecycleChild(const std::wstring& mode)
 	{

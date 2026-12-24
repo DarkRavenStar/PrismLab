@@ -2,14 +2,14 @@
 // metagen speed against its budgets: warm run of the repository < 10 ms, cold run
 // < 100 ms, typical header < 1 ms. Results go to Docs/Metagen/BENCHMARKS.md.
 //
-// USAGE: metagen_bench <out-dir> <inputs...> [@response-file]   in-process timings of the whole pipeline:
+// USAGE: MetagenBench <out-dir> <inputs...> [@response-file]   in-process timings of the whole pipeline:
 //          cold (no cache, empty output folder), warm (cache hit), touched (hash hit), and parse+emit per file.
-//        metagen_bench --synthetic <out-dir> <count>             writes <count> tagged headers into <out-dir>/src
+//        MetagenBench --synthetic <out-dir> <count>             writes <count> tagged headers into <out-dir>/src
 //          (10 structs x 8 fields each, about 6 KB) and benchmarks them.
-//        metagen_bench --scaling <out-dir> <count> [trace.json]   the same headers: lex / parse / emit split, thread
+//        MetagenBench --scaling <out-dir> <count> [trace.json]   the same headers: lex / parse / emit split, thread
 //          scaling (with and without writes), cache cases; a per-zone table (and Tracy zones) when built with -DMETAGEN_PROFILE=ON.
-//        metagen_bench --create <dir> <count>   file creation alone: extension, size, threads, folders.
-//        metagen_bench --prescan <files...>      cost of the META_ and //[[ pre-scans over real headers.
+//        MetagenBench --create <dir> <count>   file creation alone: extension, size, threads, folders.
+//        MetagenBench --prescan <files...>      cost of the META_ and //[[ pre-scans over real headers.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -744,8 +744,8 @@ int main(int argc, char** argv)
 
 	if (argc < 3)
 	{
-		std::printf("usage: metagen_bench <out-dir> <inputs...> [@response-file] | --synthetic <out-dir> <count>\n"
-					"       metagen_bench --scaling <out-dir> <count> [trace.json]\n");
+		std::printf("usage: MetagenBench <out-dir> <inputs...> [@response-file] | --synthetic <out-dir> <count>\n"
+					"       MetagenBench --scaling <out-dir> <count> [trace.json]\n");
 
 		return 2;
 	}

@@ -1,6 +1,6 @@
 // Source/Core/Bench/SIMDMathBench.cpp
 // Micro-benchmark: the scalar reference (core::scalar) against the SIMD paths of Math.h, same inputs, same results.
-// Run the Release build: engine_core_simd_math_bench [elements] [repeats]. Prints one line per function: nanoseconds per element
+// Run the Release build: EngineCoreSIMDMathBench [elements] [repeats]. Prints one line per function: nanoseconds per element
 // (best of `repeats`) for both, and the speed-up. The backend actually used is named on the first line.
 // Build it with the flags of the target you want to measure (-mavx2, -msse4.1, default SSE2, ARM64 NEON, or
 // -DPRISMLAB_SIMD_FORCE_SCALAR=1 to see the fallback).
@@ -73,7 +73,7 @@ int main(int argc, char** argv)
 
 	if (requestedElements <= 0 || requestedRepeats <= 0)
 	{
-		std::printf("usage: engine_core_simd_math_bench [elements above 0] [repeats above 0]\n");
+		std::printf("usage: EngineCoreSIMDMathBench [elements above 0] [repeats above 0]\n");
 
 		return 1;
 	}

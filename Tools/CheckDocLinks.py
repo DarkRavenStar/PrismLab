@@ -18,7 +18,7 @@ WHAT IT CHECKS
 
 USAGE (exit code 0 = all good, 1 = at least one problem, 2 = bad arguments)
     python -I Tools/CheckDocLinks.py                  # every .md under Docs/, README.md, and the code comments
-    python -I Tools/CheckDocLinks.py Docs/Learn/02-metagen-and-reflection.md  # only these Markdown files (the code-comment checks still run)
+    python -I Tools/CheckDocLinks.py Docs/Learn/02-MetagenAndReflection.md  # only these Markdown files (the code-comment checks still run)
     python -I Tools/CheckDocLinks.py --no-comments    # skip checks 5 and 6
 
 HOW TO MAKE YOUR OWN
@@ -42,7 +42,7 @@ ROOT_MARKDOWN_FILES = ("README.md",)
 CODE_FOLDERS = ("Source", "Tools")
 CODE_SUFFIXES = {".h", ".hpp", ".cpp", ".hlsl"}
 SYMBOL_WINDOW_LINES = 6  # the linked identifier must appear this many lines after the first linked line, at most
-SKIPPED_FOLDER_NAMES = {"build", "thirdparty", "ThirdParty", "node_modules", ".git"}
+SKIPPED_FOLDER_NAMES = {"build", "Build", "thirdparty", "ThirdParty", "node_modules", ".git"}
 REQUIRED_SECTION = "without the vs code extension"
 
 LINK_PATTERN = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
@@ -191,7 +191,7 @@ def check_link(source, line_number, symbol, target, problems, heading_cache=None
 def code_files():
     for folder in CODE_FOLDERS:
         for directory, dirs, files in os.walk(REPOSITORY_ROOT / folder):
-            dirs[:] = [name for name in dirs if name not in SKIPPED_FOLDER_NAMES and not name.startswith("build")]
+            dirs[:] = [name for name in dirs if name not in SKIPPED_FOLDER_NAMES and not name.lower().startswith("build")]
             for name in files:
                 if Path(name).suffix in CODE_SUFFIXES:
                     yield Path(directory) / name

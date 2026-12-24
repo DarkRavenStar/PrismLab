@@ -1,7 +1,7 @@
 // Tools/Lint/Src/AnonymousNamespaces.h
 // The nested_anonymous_namespaces rule: which .cpp files hold an anonymous namespace inside a named one ([namespace.anonymous] of
 // Docs/Style). The judgement is codeformat's own move-anonymous-namespace pass, linked in (codeformat_core) and run in check
-// mode on each file's bytes, so prismlab_lint lists exactly the files `codeformat --check --passes=<pass_name>` lists for
+// mode on each file's bytes, so PrismLabLint lists exactly the files `codeformat --check --passes=<pass_name>` lists for
 // Tools/Lint.py: a block that the pass leaves in place (a preprocessor line between it and the outer namespace, or a name
 // it looks up that the named namespace declared before it) is not counted by either.
 

@@ -28,7 +28,7 @@ python -I Tools/Check.py --compilers msvc,clang # a list of presets
 python -I Tools/Check.py --compilers all        # every preset: run this before a commit
 ```
 
-`check.bat` in the repository root runs the same script with the same flags.
+`Check.bat` in the repository root runs the same script with the same flags.
 With only Visual Studio installed, use `--fast` or `--compilers msvc`: the default `window` preset needs MinGW GCC and otherwise reports `MISSING`.
 
 ### What one run does
@@ -37,11 +37,11 @@ For each selected preset the script runs five steps, in this order:
 
 1. `configure`:
    `cmake --preset <preset>`.
-   Cross presets build a host `metagen` first.
+   Cross presets build a host `Metagen` first.
 2. `build`: `cmake --build --preset <preset>`.
 3. `test`: `ctest --preset <preset> -j <up to 8> --timeout 600`.
    A preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`; the dump is reported and deleted ([WSLCrashDumps.py](../Tools/WSLCrashDumps.py)).
-4. `smoke`: `prismlab_editor --smoke`, which must print `smoke ok: 3 frames`.
+4. `smoke`: `PrismLabEditor --smoke`, which must print `smoke ok: 3 frames`.
    Cross presets instead check that the material library holds the generated node catalogue.
 5. `manifest`:
    every Windows program has an embedded `asInvoker` manifest and no name Windows takes for an installer (`setup`, `install`, `update`, `patch`, `upgrade`).
@@ -50,7 +50,7 @@ With `msvc` selected (not with `--fast`) a second row, `msvc-rel`, configures an
 
 Then, once per run:
 
-1. `format`: `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over the folders listed under `[format]` in [lint_rules.toml](../Tools/lint_rules.toml).
+1. `format`: `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over the folders listed under `[format]` in [LintRules.toml](../Tools/LintRules.toml).
    These are `Source`, `Tests`, `Tools/Metagen`, `Tools/Common`, the formatter's own sources, tests and benchmark, the sources and tests of `Tools/Lint`, and `Docs/Style`.
    Differences are a FAIL by default and a WARN with `--no-enforce-format`.
    A format check that cannot run is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL.
@@ -62,11 +62,11 @@ Then, once per run:
    - The selftests of every `Check*.py` script and of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py`, `Lint.py`, `SceneScreenshots.py`, `SymbolizeCrash.py`, `PackageRelease.py` and the reflection benchmark script, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
    - [CheckDocLinks.py](../Tools/CheckDocLinks.py):
      every link of the Markdown files under `Docs/` and of `README.md`, and the `// Guide:` comments of the learning guides.
-   - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [Lint.py](../Tools/Lint.py):
+   - The rules of [LintRules.toml](../Tools/LintRules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
-   the codeformat tests and `TestCLI.py`, `lint_tests` (the lint rules' unit tests, built from `Tools/Lint` with its own preset), `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and struct-layout scripts (`TestAndroid.py`, `TestOHOS.py`, `TestStructLayout.py`) and of the lookup of the built tools (`TestToolSources.py`), and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
-   A host that cannot build codeformat skips its tests, skips `TestGolden.py` when `clang-format` is not on `PATH`, and skips `lint_tests` without `cmake` or `ThirdParty/doctest`; the step names what it skipped and runs the rest.
+   the codeformat tests and `TestCLI.py`, `LintTests` (the lint rules' unit tests, built from `Tools/Lint` with its own preset), `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and struct-layout scripts (`TestAndroid.py`, `TestOHOS.py`, `TestStructLayout.py`) and of the lookup of the built tools (`TestToolSources.py`), and the unit tests of the VS Code extension in `Tools/CodeFormat/VSCode` when Node, npm and its installed packages are present.
+   A host that cannot build codeformat skips its tests, skips `TestGolden.py` when `clang-format` is not on `PATH`, and skips `LintTests` without `cmake` or `ThirdParty/doctest`; the step names what it skipped and runs the rest.
 4. `spirv`:
    `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.
 5. `windows`:
@@ -93,7 +93,7 @@ Then, once per run:
 | `--function-baseline` | print the current function-length baseline of the lint step |
 
 The exit code is the number of failed steps, so 0 means everything passed.
-The log of every step is in `build/check-logs/<preset>-<step>.log`; a failed step also prints its last 25 lines.
+The log of every step is in `Build/CheckLogs/<preset>-<step>.log`; a failed step also prints its last 25 lines.
 
 Limits that protect the machine:
 
@@ -131,7 +131,7 @@ The cells mean:
   the step does not apply, for example tests of a cross build or a manifest on Linux or zig.
 
 The note column says whether the glTF sample-model test ran: `gltf samples: exercised` or `not exercised`.
-To run it, clone [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) and add the row `gltf_samples<TAB><its Models folder>` to the untracked file `deps.local.tsv`.
+To run it, clone [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) and add the row `gltf_samples<TAB><its Models folder>` to the untracked file `Deps.local.tsv`.
 A second table prints the seconds of every step.
 
 ## CTest
@@ -146,27 +146,27 @@ ctest --preset msvc -N                        # list the tests without running t
 ctest --preset msvc -R prismlab_render_ --output-on-failure -V
 ```
 
-Most engine modules have a test program, named `engine_<module>_tests` (for example `engine_core_tests`); PrismLab's own are under `Source/*/Tests` and `Tests/`.
+Most engine modules have a test program, named `Engine<Module>Tests` (for example `EngineCoreTests`, CTest name `engine_core_tests`); PrismLab's own are under `Source/*/Tests` and `Tests/`.
 Ten lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration`, `prismlab_check_reflected_types`, `prismlab_check_lint_caps`, `prismlab_check_notices`, `prismlab_check_test_trailer`, `prismlab_check_include_caps`, `prismlab_check_natvis_coverage`, `prismlab_check_allocation_budgets` and `prismlab_check_build_paths`.
 
 A test program can run on its own, which is the fastest way to step through one test.
 Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Writing tests](#writing-tests)): `-tc=<name>` runs one test case and `-ltc` lists them.
 The GPU test programs have their own `main` and take `--backend <name>`.
-`metagen_tests` and `codeformat_tests` (tools) are doctest programs too.
+`MetagenTests` and `CodeFormatTests` (tools) are doctest programs too.
 `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, and `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
 
 ## Writing tests
 
-All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, pinned commit in the `deps.tsv` of this repository); the GPU test programs have their own `main`.
+All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, pinned commit in the `Deps.tsv` of this repository); the GPU test programs have their own `main`.
 There is no own test registry: the `engine::test` namespace holds only `MarkTestSkipped` and `EXIT_SKIPPED` ([TestSkip.h](../Source/Test/TestSkip.h)).
 
-1. Add the sources to the module's `CMakeLists.txt`: `engine_add_tests(engine_x_tests LIBS engine::x SOURCES Tests/XTests.cpp)`.
+1. Add the sources to the module's `CMakeLists.txt`: `engine_add_tests(EngineXTests TEST engine_x_tests LIBS engine::x SOURCES Tests/XTests.cpp)`.
    That links `engine::doctest` (doctest plus one shared `main`); do not define your own `main` or `DOCTEST_CONFIG_IMPLEMENT`.
 2. `#include <doctest/doctest.h>`, then `TEST_CASE("Name") { CHECK(a == b); REQUIRE(ptr != nullptr); }`.
    A condition with `&&` or `||` needs a second pair of parentheses: `CHECK((a && b))`.
    Split it into two checks when you want the operand values in the failure text; keep it together when the second part depends on the first.
 3. Build with `PRISMLAB_BUILD_TESTS` on:
-   the root `CMakeLists.txt` then sets `ENGINE_DOCTEST_DIR` to the `ThirdParty/doctest` folder of `deps.tsv`, the copy the application build uses too.
+   the root `CMakeLists.txt` then sets `ENGINE_DOCTEST_DIR` to the `ThirdParty/doctest` folder of `Deps.tsv`, the copy the application build uses too.
 4. Run the executable: it prints the number of test cases and assertions.
    `--help` lists the filters (`-tc=<name>`, `-ltc` to list), and `--reporters=junit` writes XML.
 5. Useful: `CHECK(x == doctest::Approx(1.0))`, `SUBCASE("name")` for shared setup, `TEST_CASE_TEMPLATE` for several types.
@@ -181,7 +181,7 @@ There is no own test registry: the `engine::test` namespace holds only `MarkTest
 
 ### Where doctest comes from
 
-`ThirdParty/doctest` is a submodule of https://github.com/doctest/doctest.git, pinned to commit `2d0a9359a60c51affe2a9bebb1be1dca47868151` in `deps.tsv`.
+`ThirdParty/doctest` is a submodule of https://github.com/doctest/doctest.git, pinned to commit `2d0a9359a60c51affe2a9bebb1be1dca47868151` in `Deps.tsv`.
 
 ## GPU tests
 
@@ -213,9 +213,9 @@ A golden is a stored, reviewed output that a test compares with.
 
 | Golden files | Test | Compared | Update |
 |---|---|---|---|
-| `Source/Render/Tests/Golden/*.png` | `prismlab_render_*golden*` | statistically: mean channel difference at most 1.0 of 255, at most 0.5 % of the pixels off by more than 12 | `prismlab_render --viewer-golden <file> --write`, or the matching option of each golden ([RUNNING.md](RUNNING.md#prismlab_render)) |
-| `Source/Render/Tests/Golden/msdf_text_zoom_*.png` | `prismlab_render_text_golden_*` | against a CPU reference and the stored image | `prismlab_render_text_gpu_tests --write` |
-| `Source/Material/Tests/Golden/*.ir`, `*.hlsl`, `copper.mtlx` | `prismlab_material_tests` | text, exactly | run `prismlab_material_tests` by hand with `MATERIAL_UPDATE_GOLDEN=1` (refused under CTest) |
+| `Source/Render/Tests/Golden/*.png` | `prismlab_render_*golden*` | statistically: mean channel difference at most 1.0 of 255, at most 0.5 % of the pixels off by more than 12 | `PrismLabRender --viewer-golden <file> --write`, or the matching option of each golden ([RUNNING.md](RUNNING.md#prismlabrender)) |
+| `Source/Render/Tests/Golden/MSDFTextZoom*.png` | `prismlab_render_text_golden_*` | against a CPU reference and the stored image | `PrismLabRenderTextGPUTests --write` |
+| `Source/Material/Tests/Golden/*.ir`, `*.hlsl`, `Copper.mtlx` | `PrismLabMaterialTests` | text, exactly | run `PrismLabMaterialTests` by hand with `MATERIAL_UPDATE_GOLDEN=1` (refused under CTest) |
 | `Tools/CodeFormat/Formatter/Tests/Golden/*.in.cpp`, `*.out.cpp` | the `tools` step | text, exactly | edit the `.out.cpp` by hand |
 
 The image comparison is statistical because Direct3D 12 and Vulkan round differently at triangle edges; one stored image serves every backend.
@@ -234,26 +234,26 @@ The flags are in [Cmake/Sanitizers.cmake](../Cmake/Sanitizers.cmake).
 
 ## Benchmarks
 
-Benchmarks are programs, not CTest entries (except short smoke or self-test runs such as `prismlab_render_stress_bench`, `prismlab_render_viewer_bench`, `prismlab_scene_permute_bench_selftest` and the `codeformat_bench` run on an empty file).
-Measure in Release with nothing else running, in the Visual Studio environment (a developer prompt, or `Tools\vsdev.cmd` before each command):
+Benchmarks are programs, not CTest entries (except short smoke or self-test runs such as `prismlab_render_stress_bench`, `prismlab_render_viewer_bench`, `prismlab_scene_permute_bench_selftest` and the `CodeFormatBench` run on an empty file).
+Measure in Release with nothing else running, in the Visual Studio environment (a developer prompt, or `Tools\VSDev.cmd` before each command):
 
 ```powershell
 cmake --preset msvc
-cmake --build --preset msvc-release --target jobs_bench
-build/msvc/bin/Release/jobs_bench.exe
+cmake --build --preset msvc-release --target JobsBench
+Build/MSVC/Bin/Release/JobsBench.exe
 ```
 
 | Area | Programs | Results and how to run them |
 |---|---|---|
-| Memory | `prismlab_material_allocator_bench` | [Benchmarks/Core.md](Benchmarks/Core.md) |
-| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Benchmarks/Jobs.md](Benchmarks/Jobs.md) |
-| Scene | `prismlab_scene_propagation_bench` (with `ENGINE_SCENE_BENCH=ON`; `--repeat`, `--sizes` and `--workers` options) | [Benchmarks/Scene.md](Benchmarks/Scene.md) |
-| Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Benchmarks/Material.md](Benchmarks/Material.md) |
-| Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Benchmarks/Render.md](Benchmarks/Render.md) |
-| Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [the Render module page](Modules/Render.md) |
-| Other engine and editor benchmarks | `engine_core_container_bench`, `engine_core_log_bench`, `engine_core_simd_math_bench`, `engine_core_string_id_bench`, `engine_graph_bench`, `engine_graph_dod_parallel_bench`, `engine_reflect_bench_table` (with `ENGINE_REFLECT_BENCH=ON`), `prismlab_frame_graph_panel_bench`, `prismlab_render_dod_parallel_bench`, `prismlab_viewer_prepare_bench` | run the program; the module pages under [Modules](Modules/Core.md) and the pages above quote the numbers they have |
-| metagen | `metagen_bench` | [Metagen/BENCHMARKS.md](Metagen/BENCHMARKS.md) |
-| codeformat | `codeformat_bench` | [CodeFormat/BENCHMARKS.md](CodeFormat/BENCHMARKS.md) |
+| Memory | `PrismLabMaterialAllocatorBench` | [Benchmarks/Core.md](Benchmarks/Core.md) |
+| Job system | `JobsBench`, `EngineJobsBurstBench`, `EngineJobsFrameBench` | [Benchmarks/Jobs.md](Benchmarks/Jobs.md) |
+| Scene | `PrismLabScenePropagationBench` (with `ENGINE_SCENE_BENCH=ON`; `--repeat`, `--sizes` and `--workers` options) | [Benchmarks/Scene.md](Benchmarks/Scene.md) |
+| Material compiler | `PrismLabMaterialBench`, `PrismLabMaterialDXCBench` | [Benchmarks/Material.md](Benchmarks/Material.md) |
+| Renderer | `PrismLabRender --scene stress --bench --instances N --frames 200` | [Benchmarks/Render.md](Benchmarks/Render.md) |
+| Model viewer | `PrismLabRender --viewer grid --bench --instances 5000 --frames 600` | [the Render module page](Modules/Render.md) |
+| Other engine and editor benchmarks | `EngineCoreContainerBench`, `EngineCoreLogBench`, `EngineCoreSIMDMathBench`, `EngineCoreStringIDBench`, `EngineGraphBench`, `EngineGraphDODParallelBench`, `EngineReflectBenchTable` (with `ENGINE_REFLECT_BENCH=ON`), `PrismLabFrameGraphPanelBench`, `PrismLabRenderDODParallelBench`, `PrismLabViewerPrepareBench` | run the program; the module pages under [Modules](Modules/Core.md) and the pages above quote the numbers they have |
+| metagen | `MetagenBench` | [Metagen/BENCHMARKS.md](Metagen/BENCHMARKS.md) |
+| codeformat | `CodeFormatBench` | [CodeFormat/BENCHMARKS.md](CodeFormat/BENCHMARKS.md) |
 
 How to read the result pages:
 
@@ -305,17 +305,17 @@ git push origin v1.0.0
 `Tools/PackageRelease.py` builds and packs the archives:
 
 ```powershell
-python -IB Tools/PackageRelease.py --out dist --smoke-test     # build, pack, then run from a clean temp folder
-python -IB Tools/PackageRelease.py --out dist --skip-build     # pack what is already built
+python -IB Tools/PackageRelease.py --out Dist --smoke-test     # build, pack, then run from a clean temp folder
+python -IB Tools/PackageRelease.py --out Dist --skip-build     # pack what is already built
 ```
 
-The `dist/` folder at the repository root holds the release downloads and is git-ignored.
+The `Dist/` folder at the repository root holds the release downloads and is git-ignored.
 The archives:
 
-- `prismlab-tools-win-x64.zip`: `prismlab_lint.exe`, `codeformat.exe`, `metagen.exe`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/` (the licence text of every bundled library, and of the code SDL and Tracy carry).
-- `prismlab-editor-win-x64.zip`:
-  `prismlab_editor.exe`, `prismlab_cli.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs, when found), `fonts/`, `tours/`, compiled `shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/`.
-- `prismlab-tools-linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
+- `PrismLabTools-Win-x64.zip`: `PrismLabLint.exe`, `CodeFormat.exe`, `Metagen.exe`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/` (the licence text of every bundled library, and of the code SDL and Tracy carry).
+- `PrismLabEditor-Win-x64.zip`:
+  `PrismLabEditor.exe`, `PrismLabCLI.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs, when found), `Fonts/`, `Tours/`, compiled `Shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/`.
+- `PrismLabTools-Linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
 - `SHA256SUMS.txt`: in `sha256sum -c` format.
   The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.
   On Windows, the sums also cover `PrismLab-CodeFormat-<version>.vsix`; the editor zip contains `Samples/` (only `.prismdoc` files: another file there, such as the `.undo` that `--save-document` writes, stops the packing) and `GettingStarted.md`, and both zips contain the guide.
@@ -325,15 +325,15 @@ Packaging rules:
 
 - The Windows jobs run on `windows-2022`.
 - The packager never packs a path with a `Debug` folder.
-- `prismlab_lint`, `codeformat` and `metagen` are packed only when their `--source-hash` is the hash of the sources in the checkout ([ToolSources.py](../Tools/ToolSources.py)); the smoke test asks the unpacked programs again.
+- `PrismLabLint`, `CodeFormat` and `Metagen` are packed only when their `--source-hash` is the hash of the sources in the checkout ([ToolSources.py](../Tools/ToolSources.py)); the smoke test asks the unpacked programs again.
 - A program whose file name differs from the expected one only in upper and lower case stops the packing.
-- It fails, and never falls back to raw HLSL, when the editor build has no compiled `.spv` or `.dxil` shaders in `shaders/`.
+- It fails, and never falls back to raw HLSL, when the editor build has no compiled `.spv` or `.dxil` shaders in `Shaders/`.
 - On Linux each tool is configured directly with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release`; no preset is needed.
 - The programs link the dynamic C runtime.
   Users need the Microsoft Visual C++ Redistributable 2015-2022 (x64), <https://aka.ms/vs/17/release/vc_redist.x64.exe>, if `VCRUNTIME140.dll` or `MSVCP140.dll` is reported missing; both `README.txt` files say so.
 
 The smoke test unpacks every archive below the system temp folder, outside the repository.
-It runs the lint, formatter, `metagen` and editor programs (the editor with `--smoke`) with a `PATH` of the Windows folders only, so a missing DLL or a path into the repository fails it.
+It runs the lint, formatter, `Metagen` and editor programs (the editor with `--smoke`) with a `PATH` of the Windows folders only, so a missing DLL or a path into the repository fails it.
 
 ### Run the CI offline with act
 

@@ -10,11 +10,11 @@ if [ -n "$staged" ] && ! git diff --quiet -- $staged; then
 	echo "pre-commit: a staged file has unstaged edits; stage or revert them so the checks see what is committed"
 	exit 1
 fi
-lint="python -IB Tools/Lint.py" # it starts the C++ engine of Tools/bin, and builds it first when that one is of another version
-report=$($lint) || { echo "$report"; echo "pre-commit: lint failed (Tools/lint_rules.toml)"; exit 1; }
+lint="python -IB Tools/Lint.py" # it starts the C++ engine of Tools/Bin, and builds it first when that one is of another version
+report=$($lint) || { echo "$report"; echo "pre-commit: lint failed (Tools/LintRules.toml)"; exit 1; }
 if echo "$report" | grep -q "lower its max_uses"; then
 	echo "$report" | grep "lower its max_uses"
-	echo "pre-commit: a cap is above its count; run $lint --update-baseline and stage Tools/lint_rules.toml"
+	echo "pre-commit: a cap is above its count; run $lint --update-baseline and stage Tools/LintRules.toml"
 	exit 1
 fi
 python -IB Tools/Format.py --staged --check || { echo "pre-commit: run python -IB Tools/Format.py --staged, re-stage, commit again"; exit 1; }

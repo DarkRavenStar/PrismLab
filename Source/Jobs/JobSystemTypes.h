@@ -3,7 +3,7 @@
 // blocking, background), the sleep state and the fiber records. JobSystem (JobSystem.h) points at arrays of these.
 // Plain records; the code that reads and writes them is the free functions in JobSystem.cpp.
 // Who includes it: JobSystem.cpp, tests that look at a queue, and anyone who wants to read the rows in code. The
-// debugger needs no include: Source/Jobs/jobs.natvis (Visual Studio, VS Code cppvsdbg) and GDB/JobsPrinters.py (gdb)
+// debugger needs no include: Source/Jobs/Jobs.natvis (Visual Studio, VS Code cppvsdbg) and GDB/JobsPrinters.py (gdb)
 // show a JobQueue's live range as Job rows, because the Chase-Lev slots are atomic words and unreadable raw.
 // Kept apart from JobSystem.h because the lanes hold a std::mutex, a std::condition_variable and a std::deque, and every
 // module that submits a job includes JobSystem.h.

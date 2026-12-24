@@ -1,5 +1,5 @@
 """CLI tests for codeformat: exit codes, stdin mode, --lines, -i, and the clang-format ordering.
-Usage: python -I Tests/TestCLI.py <path-to-codeformat.exe>"""
+Usage: python -I Tests/TestCLI.py <path-to-CodeFormat.exe>"""
 
 import atexit
 import importlib.util
@@ -107,8 +107,8 @@ def FakeRuns(log):
 TWO_BLOCKS = b"".join(b"void %s()\n{\n    Call(\n        1\n    );\n}\n" % name for name in (b"F", b"G"))
 FIRST_BLOCK_FORMATTED = TWO_BLOCKS.replace(b"Call(", b"Call\n    (", 1)
 
-src = (HERE / "Golden" / "paren_basic.in.cpp").read_bytes()
-want = (HERE / "Golden" / "paren_basic.out.cpp").read_bytes()
+src = (HERE / "Golden" / "ParenBasic.in.cpp").read_bytes()
+want = (HERE / "Golden" / "ParenBasic.out.cpp").read_bytes()
 Expect("stdin mode formats", Run(["--stdin"], src).stdout == want)
 Expect("stdin mode is idempotent", Run(["--stdin"], want).stdout == want)
 Expect("--check on unformatted exits 1", Run(["--check", "--stdin"], src).returncode == 1)
@@ -221,7 +221,7 @@ with tempfile.TemporaryDirectory() as tmp:
     Expect(
         "old .codeformat warns once",
         configured_result.stderr.replace(b"\r\n", b"\n")
-        == b"codeformat: .codeformat uses the old key = value form; see Templates/.codeformat for the YAML form\n",
+        == b"CodeFormat: .codeformat uses the old key = value form; see Templates/.codeformat for the YAML form\n",
     )
     ignored = subprocess.run([CODEFORMAT, "--no-config", "--stdin"], input=layout_src, capture_output=True, cwd=config_dir).stdout
     Expect("--no-config ignores it", ignored == layout_src)

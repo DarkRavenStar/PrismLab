@@ -2270,7 +2270,7 @@ TEST_CASE("MSDF text of fonts that share one texture and callbacks is one begin,
 
 TEST_CASE("Dear ImGui draws with 32-bit indices, so 80,000 glyph vertices are one draw with no vertex-offset split")
 {
-	static_assert(sizeof(ImDrawIdx) == 4, "ThirdParty/imgui_user_config.h must make ImDrawIdx 32-bit");
+	static_assert(sizeof(ImDrawIdx) == 4, "ThirdParty/ImGuiUserConfig.h must make ImDrawIdx 32-bit");
 	HeadlessCanvas canvas;
 	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
 	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);

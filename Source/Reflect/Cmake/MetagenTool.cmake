@@ -5,7 +5,7 @@
 # - A cross build to another OS (Android, OpenHarmony) without METAGEN_EXECUTABLE: FATAL_ERROR, because a metagen built for
 #   the target could not run on this machine.
 # - Otherwise Tools/Metagen is added with add_subdirectory and built with the same compiler as everything else, except when a
-#   build without tests finds a copy in Tools/bin that was built from the same sources (see below).
+#   build without tests finds a copy in Tools/Bin that was built from the same sources (see below).
 # Included by Source/Reflect/CMakeLists.txt; Source/Reflect/Tests/Cmake checks the three error messages.
 
 # metagen source: Tools/Metagen in the repository root.
@@ -23,11 +23,11 @@ endif()
 # (https://llvm.org/docs/CMake.html). Tools/Toolchains.py builds it and passes it in; Docs/Modules/Reflect.md explains.
 set(METAGEN_EXECUTABLE "" CACHE FILEPATH "metagen built for the build host; required when cross-compiling to another OS (Tools/Toolchains.py host-metagen)")
 set(METAGEN_HOST_STEP "python -I Tools/Toolchains.py host-metagen (Tools/Check.py and Tools/Android.py run it for you)")
-# A copy in Tools/bin (git-ignored, outside build/: a clean keeps it) serves the builds that do not build metagen's own tests,
-# when `metagen --source-hash` says it was built from the sources of this checkout (Tools/Common/SourceHash.cmake); the dates of
+# A copy in Tools/Bin (git-ignored, outside Build/: a clean keeps it) serves the builds that do not build metagen's own tests,
+# when `Metagen --source-hash` says it was built from the sources of this checkout (Tools/Common/SourceHash.cmake); the dates of
 # the files do not matter. It comes from the tools archive of a release, `python -I Tools/Toolchains.py host-metagen` or the
 # "build tools" tasks. Another version or none: the case below builds metagen with the rest. So does every build with tests:
-# metagen_tests compile the same library, and those tests are there to judge the metagen that this compiler makes.
+# MetagenTests compile the same library, and those tests are there to judge the metagen that this compiler makes.
 include("${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Common/SourceHash.cmake")
 get_filename_component(metagenOwnDir "${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Metagen" ABSOLUTE)
 set(metagenStableProgram "")
@@ -36,9 +36,9 @@ if(NOT METAGEN_EXECUTABLE AND NOT ENGINE_BUILD_TESTS AND "${metagenDir}" STREQUA
     if(CMAKE_HOST_WIN32)
         set(metagenSuffix ".exe")
     endif()
-    set(metagenStableCandidate "${CMAKE_CURRENT_LIST_DIR}/../../../Tools/bin/metagen${metagenSuffix}")
+    set(metagenStableCandidate "${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Bin/Metagen${metagenSuffix}")
     if(EXISTS "${metagenStableCandidate}")
-        tool_is_current("${metagenStableCandidate}" metagen metagenIsCurrent)
+        tool_is_current("${metagenStableCandidate}" Metagen metagenIsCurrent)
         if(metagenIsCurrent)
             set(metagenStableProgram "${metagenStableCandidate}")
             message(STATUS "Source/Reflect: metagen from ${metagenStableCandidate} (built from the sources of this checkout)")
@@ -47,7 +47,7 @@ if(NOT METAGEN_EXECUTABLE AND NOT ENGINE_BUILD_TESTS AND "${metagenDir}" STREQUA
         endif()
     endif()
 endif()
-if(NOT TARGET metagen AND (METAGEN_EXECUTABLE OR metagenStableProgram))
+if(NOT TARGET Metagen AND (METAGEN_EXECUTABLE OR metagenStableProgram))
     set(metagenImported "${METAGEN_EXECUTABLE}")
     if(NOT metagenImported)
         set(metagenImported "${metagenStableProgram}")
@@ -56,7 +56,7 @@ if(NOT TARGET metagen AND (METAGEN_EXECUTABLE OR metagenStableProgram))
         message(FATAL_ERROR "Source/Reflect: METAGEN_EXECUTABLE=${METAGEN_EXECUTABLE} does not exist. Build it with ${METAGEN_HOST_STEP}.")
     endif()
     if(METAGEN_EXECUTABLE AND "${metagenDir}" STREQUAL "${metagenOwnDir}")
-        tool_is_current("${METAGEN_EXECUTABLE}" metagen metagenIsCurrent)
+        tool_is_current("${METAGEN_EXECUTABLE}" Metagen metagenIsCurrent)
         if(NOT metagenIsCurrent)
             message(WARNING "Source/Reflect: METAGEN_EXECUTABLE=${METAGEN_EXECUTABLE} was not built from the sources of this checkout, so "
                             "the generated code can be out of date. Build it again with ${METAGEN_HOST_STEP}.")
@@ -66,32 +66,32 @@ if(NOT TARGET metagen AND (METAGEN_EXECUTABLE OR metagenStableProgram))
     # replaced: the copy gets a new date when its bytes change, and the code is then generated again. A program that is replaced
     # between two configures is not used before it was looked at here.
     get_filename_component(metagenName "${metagenImported}" NAME)
-    set(metagenCopy "${CMAKE_BINARY_DIR}/tools/metagen/Imported/${metagenName}")
+    set(metagenCopy "${CMAKE_BINARY_DIR}/Tools/Metagen/Imported/${metagenName}")
     file(SHA256 "${metagenImported}" metagenBytes)
     set(metagenCopiedBytes "")
     if(EXISTS "${metagenCopy}")
         file(SHA256 "${metagenCopy}" metagenCopiedBytes)
     endif()
     if(NOT metagenBytes STREQUAL metagenCopiedBytes)
-        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/tools/metagen/Imported")
+        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/Tools/Metagen/Imported")
         file(COPY_FILE "${metagenImported}" "${metagenCopy}")
         file(TOUCH "${metagenCopy}")
     endif()
-    # a changed source or program configures again; a program of Tools/bin that no longer fits is then left, and the case below compiles metagen
-    tool_source_files(metagen metagenSources)
+    # a changed source or program configures again; a program of Tools/Bin that no longer fits is then left, and the case below compiles metagen
+    tool_source_files(Metagen metagenSources)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${metagenImported}" ${metagenSources})
-    add_executable(metagen IMPORTED GLOBAL)
-    set_property(TARGET metagen PROPERTY IMPORTED_LOCATION "${metagenCopy}")
-elseif(NOT TARGET metagen AND CMAKE_CROSSCOMPILING AND NOT CMAKE_SYSTEM_NAME STREQUAL CMAKE_HOST_SYSTEM_NAME)
+    add_executable(Metagen IMPORTED GLOBAL)
+    set_property(TARGET Metagen PROPERTY IMPORTED_LOCATION "${metagenCopy}")
+elseif(NOT TARGET Metagen AND CMAKE_CROSSCOMPILING AND NOT CMAKE_SYSTEM_NAME STREQUAL CMAKE_HOST_SYSTEM_NAME)
     message(FATAL_ERROR "Source/Reflect: cross-compiling to ${CMAKE_SYSTEM_NAME} needs metagen built for this host, and "
                         "METAGEN_EXECUTABLE is empty. Build it with ${METAGEN_HOST_STEP}, then configure again with "
                         "-DMETAGEN_EXECUTABLE=<path of the metagen executable it prints>.")
-elseif(NOT TARGET metagen)
+elseif(NOT TARGET Metagen)
     if(NOT metagenDir OR NOT EXISTS "${metagenDir}/CMakeLists.txt")
         message(FATAL_ERROR "Source/Reflect: Tools/Metagen not found in the repository (set ENGINE_METAGEN_DIR to its folder, "
                             "or METAGEN_EXECUTABLE to a built metagen); every build generates its reflection code.")
     endif()
-    set(METAGEN_BUILD_TESTS ${ENGINE_BUILD_TESTS} CACHE BOOL "Build metagen_tests and metagen_bench")
+    set(METAGEN_BUILD_TESTS ${ENGINE_BUILD_TESTS} CACHE BOOL "Build MetagenTests and MetagenBench")
     set(METAGEN_WARNINGS_AS_ERRORS ${ENGINE_WARNINGS_AS_ERRORS} CACHE BOOL "" FORCE)
-    add_subdirectory("${metagenDir}" "${CMAKE_BINARY_DIR}/tools/metagen")
+    add_subdirectory("${metagenDir}" "${CMAKE_BINARY_DIR}/Tools/Metagen")
 endif()

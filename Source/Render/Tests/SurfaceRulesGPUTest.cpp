@@ -7,7 +7,7 @@
 //   - energy: a surface that reflects everything has no diffuse light left, so it is as bright as a white mirror;
 //   - limits: a normal map without usable texture coordinates, a very small model, a highlight above the range of the
 //     colour target and a tall picture look like the ordinary case.
-// prismlab_render_surface_rules_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+// PrismLabRenderSurfaceRulesGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <cstdio>
 #include <cstdlib>

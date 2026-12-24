@@ -7,7 +7,7 @@
             "displayName": "Windows x64 (MSVC)",
             "generator": "Visual Studio 17 2022",
             "architecture": { "value": "x64", "strategy": "set" },
-            "binaryDir": "${sourceDir}/build/msvc"
+            "binaryDir": "${sourceDir}/Build/MSVC"
         },
         {
             "name": "clang-cl",
@@ -15,13 +15,13 @@
             "generator": "Visual Studio 17 2022",
             "architecture": { "value": "x64", "strategy": "set" },
             "toolset": "ClangCL",
-            "binaryDir": "${sourceDir}/build/clang-cl"
+            "binaryDir": "${sourceDir}/Build/ClangCL"
         },
         {
             "name": "gcc",
             "displayName": "GCC + Ninja (Linux, or MinGW from PATH)",
             "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/gcc",
+            "binaryDir": "${sourceDir}/Build/GCC",
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_CXX_COMPILER": "g++" }
         }
     ],

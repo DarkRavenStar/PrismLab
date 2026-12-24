@@ -1514,7 +1514,7 @@ namespace metagen
 				ReportError
 				(
 					Peek(),
-					"base classes are not supported by metagen v1: '" + declaration.m_Name +
+					"base classes are not supported by Metagen v1: '" + declaration.m_Name +
 						"' (reflect the base as a member instead)"
 				);
 
@@ -2122,7 +2122,7 @@ namespace metagen
 				(
 					first,
 					"anonymous " + std::string(first.m_Text) + " in " + declaration.m_Name +
-						": its members would join the struct and metagen cannot reflect them; "
+						": its members would join the struct and Metagen cannot reflect them; "
 						"name the type and declare a member of it, or tag it skip"
 				);
 
@@ -2180,7 +2180,7 @@ namespace metagen
 				(
 					head,
 					"'" + std::string(head.m_Text) + "(...)' before a member of " + declaration.m_Name +
-						": metagen cannot read macros there; write alignas(N) or [[...]], or tag the member skip"
+						": Metagen cannot read macros there; write alignas(N) or [[...]], or tag the member skip"
 				);
 
 				return MemberStatus::FINISHED;

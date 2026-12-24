@@ -1,7 +1,7 @@
 // Source/Reflect/Bench/MakeFixture.cpp
 // Writes the fixture header (Fixture200.h): 200 tagged structs (10 fields each: floats, ints, bool, string, nested struct,
 // enum, fixed array, vector) for the reflection benchmark. Deterministic output, LF line endings.
-// Usage: engine_reflect_make_fixture <output file> [count]   (count defaults to 200)
+// Usage: EngineReflectMakeFixture <output file> [count]   (count defaults to 200)
 // CMake runs it at build time into the build folder (Source/Reflect/Bench/CMakeLists.txt): the fixture is not committed.
 // The file is rewritten only when its text changes, so an unchanged fixture does not rebuild the benchmark.
 // Prints "wrote <path>" or "unchanged <path>".
@@ -23,7 +23,7 @@ namespace
 	constexpr unsigned long MAX_STRUCT_COUNT = 100000; // keeps the text well under 100 MB
 	constexpr int DECIMAL_BASE = 10;
 	constexpr std::size_t READ_CHUNK_BYTES = 16384;
-	constexpr const char* USAGE = "usage: engine_reflect_make_fixture <output file> [count]\n";
+	constexpr const char* USAGE = "usage: EngineReflectMakeFixture <output file> [count]\n";
 
 	// The lines after the first line of the file (that line names the count, so BuildFixtureText builds it).
 	constexpr const char* PREAMBLE_LINES[] =

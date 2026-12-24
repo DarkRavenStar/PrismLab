@@ -8,8 +8,8 @@
        python -IB Tools/Format.py --selftest                         checks this script's own judgements; starts nothing
 
 It runs the same pipeline as `Tools/Check.py` (the format step): clang-format first, then codeformat (`.codeformat` at the
-repository root). codeformat is Tools/bin/codeformat(.exe) when that copy (from a release's tools archive or a Release build of
-Tools/CodeFormat/Formatter; git-ignored, kept when build/ is deleted) was built from the sources of this checkout
+repository root). codeformat is Tools/Bin/CodeFormat(.exe) when that copy (from a release's tools archive or a Release build of
+Tools/CodeFormat/Formatter; git-ignored, kept when Build/ is deleted) was built from the sources of this checkout
 (Tools/ToolSources.py), else the shared `ensure_codeformat` driver finds or builds one below Tools/CodeFormat/Formatter/build; clang-format is `TOOLCHAINS.find_clang_format`.
 Files under a folder named in `Exclude:` of `.codeformat` (ThirdParty, build, ...) are never changed, and the file lists here
 skip FORMAT_SKIPPED_FOLDERS as well. A --file outside FORMAT_DIRS is formatted too (an editor may pass any open file) unless
@@ -31,15 +31,15 @@ EXIT_OK = 0
 EXIT_NEEDS_FORMATTING = 1
 EXIT_FAILED = 2
 GIT_TIMEOUT_SECONDS = 60  # `git diff --cached` on a large index
-TOOLS_BIN = ROOT / "Tools" / "bin"  # Release copies of codeformat and prismlab_lint, outside build/ (Docs/TOOLS.md)
-CODEFORMAT_NAME = "codeformat" + (".exe" if os.name == "nt" else "")
-EXTENSION = ROOT / "Tools" / "CodeFormat" / "vscode"
+TOOLS_BIN = ROOT / "Tools" / "Bin"  # Release copies of codeformat and PrismLabLint, outside Build/ (Docs/TOOLS.md)
+CODEFORMAT_NAME = "CodeFormat" + (".exe" if os.name == "nt" else "")
+EXTENSION = ROOT / "Tools" / "CodeFormat" / "VSCode"
 PACKAGE_NAME = "codeformat-cpp.vsix"
 TEMPLATES = ROOT / "Tools" / "CodeFormat" / "Templates"
 MARKER = ".codeformat"
 CLANG_FORMAT_FILE = ".clang-format"
 EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl"}
-SKIP_DIRS = {".git", "build", "third_party", "ThirdParty", "node_modules", "out", "dist"}
+SKIP_DIRS = {".git", "build", "Build", "third_party", "ThirdParty", "node_modules", "out", "Out", "dist", "Dist"}
 VIOLATION = b"-Wclang-format-violations"
 
 
@@ -53,7 +53,7 @@ def load_check():
 
 def is_build_folder(name):
     """build, build-msvc, build_x: a build folder. A folder that only starts with the letters (builder) is source."""
-    return name == "build" or name.startswith(("build-", "build_"))
+    return name.lower() == "build" or name.lower().startswith(("build-", "build_"))
 
 
 def is_in_skipped_folder(relative_parts, skipped_folders):
@@ -136,16 +136,16 @@ def ensure_codeformat(context, is_for_tests=False):
     """Builds the formatter of Tools/CodeFormat (Release; MSVC, or GCC where there is no MSVC) once below
     Tools/CodeFormat/Formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
     Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
-    to build it with) or fail (the build failed). is_for_tests: a build folder, which holds codeformat_tests too, goes before the
-    copy in Tools/bin."""
+    to build it with) or fail (the build failed). is_for_tests: a build folder, which holds CodeFormatTests too, goes before the
+    copy in Tools/Bin."""
     tool_sources = context["tool_common"].load_tool("ToolSources")
-    is_copy_current = tool_sources.is_tool_current(context["CODEFORMAT_BIN"], "codeformat", ROOT)
+    is_copy_current = tool_sources.is_tool_current(context["CODEFORMAT_BIN"], "CodeFormat", ROOT)
     if is_copy_current and not is_for_tests:
         return "ok", "", context["CODEFORMAT_BIN_PRESET"]
     state, detail, preset = ensure_built_codeformat(context, tool_sources, is_for_tests)
     if state == "skip" and is_copy_current:
         return "ok", "", context["CODEFORMAT_BIN_PRESET"]
-    if state == "ok" and not is_copy_current:  # editors start the copy in Tools/bin: another version there would not go by itself
+    if state == "ok" and not is_copy_current:  # editors start the copy in Tools/Bin: another version there would not go by itself
         if not tool_sources.publish_tool(context["codeformat_program"](preset), context["CODEFORMAT_BIN"]):
             print(f"format: {context['CODEFORMAT_BIN']} was not replaced: close the editor that runs it and try again", file=sys.stderr)
     return state, detail, preset
@@ -153,12 +153,12 @@ def ensure_codeformat(context, is_for_tests=False):
 
 def has_current_tests(context, preset, build):
     """True when the build folder of `preset` registers the golden tests (a release build leaves them out) and holds a
-    codeformat_tests that is as new as its sources: the tests have no source hash of their own."""
-    registered = context["CODEFORMAT_FOLDER"] / "build" / build["folder"] / "CTestTestfile.cmake"
+    CodeFormatTests that is as new as its sources: the tests have no source hash of their own."""
+    registered = context["CODEFORMAT_FOLDER"] / "Build" / build["folder"] / "CTestTestfile.cmake"
     if not registered.is_file() or "golden" not in registered.read_text(encoding="utf-8", errors="replace"):
         return False
     program = context["codeformat_program"](preset)
-    tests = program.with_name("codeformat_tests" + program.suffix)
+    tests = program.with_name("CodeFormatTests" + program.suffix)
     source_times = [path.stat().st_mtime for path in context["codeformat_sources"]() if path.exists()]
     return is_newer_than_sources(tests.stat().st_mtime if tests.is_file() else None, source_times)
 
@@ -169,7 +169,7 @@ def ensure_built_codeformat(context, tool_sources, is_for_tests):
     for preset, build in context["CODEFORMAT_BUILDS"].items():
         program = context["codeformat_program"](preset)
         # A program of other sources is rebuilt, so a new pass is never missing.
-        is_current = tool_sources.is_tool_current(program, "codeformat", ROOT)
+        is_current = tool_sources.is_tool_current(program, "CodeFormat", ROOT)
         if is_current and (not is_for_tests or has_current_tests(context, preset, build)):
             return "ok", "", preset
         info = context["TOOLCHAINS"].resolve(preset)
@@ -186,15 +186,15 @@ def ensure_built_codeformat(context, tool_sources, is_for_tests):
             )
             output += out
             if code != 0:
-                context["write_log"]("codeformat", "build", output)
+                context["write_log"]("CodeFormat", "build", output)
                 return (
                     "fail",
-                    f"building Tools/CodeFormat/Formatter with {preset} failed (build/check-logs/codeformat-build.log):\n"
+                    f"building Tools/CodeFormat/Formatter with {preset} failed (Build/CheckLogs/CodeFormat-build.log):\n"
                     + "\n".join(output.strip().splitlines()[-15:]),
                     preset,
                 )
-        context["write_log"]("codeformat", "build", output)
-        if tool_sources.is_tool_current(program, "codeformat", ROOT):
+        context["write_log"]("CodeFormat", "build", output)
+        if tool_sources.is_tool_current(program, "CodeFormat", ROOT):
             return "ok", "", preset
         return "fail", f"codeformat build finished but {program} is missing or of other sources (did a source change meanwhile?)", preset
     return "skip", "codeformat is not built and no compiler is available to build it (" + ", ".join(missing) + ")", None
@@ -298,9 +298,9 @@ def build_extension(check):
         shutil.copy2(program, destination)
     npm = shutil.which("npm") or "npm"
     subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=EXTENSION, check=True)
-    (EXTENSION / "dist").mkdir(exist_ok=True)
+    (EXTENSION / "Dist").mkdir(exist_ok=True)
     subprocess.run([npm, "run", "package"], cwd=EXTENSION, check=True)
-    print(f"built: {destination} and {EXTENSION / 'dist' / PACKAGE_NAME}")
+    print(f"built: {destination} and {EXTENSION / 'Dist' / PACKAGE_NAME}")
     return EXIT_OK
 
 
@@ -319,7 +319,7 @@ def initialize_project(project):
 
 
 def install_extension():
-    package = EXTENSION / "dist" / PACKAGE_NAME
+    package = EXTENSION / "Dist" / PACKAGE_NAME
     subprocess.run([shutil.which("code") or "code", "--install-extension", str(package)], check=True)
     return EXIT_OK
 
@@ -413,7 +413,7 @@ def build_message_selftest(expect):
     from unittest import mock
 
     with tempfile.TemporaryDirectory() as folder:
-        tools_bin = Path(folder) / "bin"
+        tools_bin = Path(folder) / "Bin"
         tools_bin.mkdir()
         program = tools_bin / CODEFORMAT_NAME
         program.touch()
@@ -428,7 +428,7 @@ def build_message_selftest(expect):
 def selftest():
     """Checks selection, arguments and tool results with mocked processes; starts no process."""
     suffixes = (".h", ".cpp", ".hlsl", ".hlsli")
-    skipped = ("ThirdParty", "build", "Golden")
+    skipped = ("ThirdParty", "Build", "Golden")
     failures = []
 
     def expect(name, condition):

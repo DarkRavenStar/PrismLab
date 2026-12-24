@@ -4,11 +4,11 @@ This page is for anyone who changes the formatter and wants to know what a run c
 How the formatter works and how to use it: [Formatter.md](Formatter.md).
 
 Summary (measured below):
-a typical 5-20 KB file takes 5-30 µs warm, the largest corpus file (96 KB) about 0.4 ms, and one edit in a 238 KB document takes about 27 µs with `codeformat --server`.
+a typical 5-20 KB file takes 5-30 µs warm, the largest corpus file (96 KB) about 0.4 ms, and one edit in a 238 KB document takes about 27 µs with `CodeFormat --server`.
 
 Setup of the measurements:
 
-- Run: `codeformat_bench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
+- Run: `CodeFormatBench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
 - Corpus: 50 files, 993 KB.
   It holds a large C++ code base that is not part of this repository, and `Tools/Style/Expected/*.cpp`.
 - Machine:
@@ -52,7 +52,7 @@ The file names of that code base are replaced by sample names.
   Annotation (bracket matching and brace classification) takes most of the rest.
   The passes and emit are negligible on typical input.
 - **On-type speed:**
-  `codeformat --server` keeps the token arrays per document and re-lexes only the damaged region.
+  `CodeFormat --server` keeps the token arrays per document and re-lexes only the damaged region.
   The cost follows the edit, not the file (see [the formatter page](Formatter.md)).
 - **Parallel scaling:**
   the corpus runs 3 to 4 times faster with the pool, not 28 times.
@@ -63,7 +63,7 @@ The file names of that code base are replaced by sample names.
 
 ## Range-mode profile
 
-Recorded on 2026-11-01 with `codeformat_bench`.
+Recorded on 2026-11-01 with `CodeFormatBench`.
 
 Why is range mode not proportional to the range?
 Profile of `sample/file_16.cpp` (96 KB, 25k tokens, msvc, min of 500+):
@@ -88,7 +88,7 @@ Range mode lexes and annotates the whole file; only the passes are limited to th
 
 Range mode therefore costs about lex + annotate.
 Lexing and annotation must see the whole file, because a comment, raw string or `#if` far above decides what a later token is.
-`codeformat --server` addresses this:
+`CodeFormat --server` addresses this:
 
 - It keeps the token columns per document.
 - It finds the changed bytes by comparing with the previous text, about 5 µs for 100 KB.
@@ -99,7 +99,7 @@ For files up to about 20 KB (most files) range mode is already 5-20 µs.
 
 ## Incremental range mode
 
-Scenario (`codeformat_bench`, last block of its output): a 238 KB document made of corpus files concatenated.
+Scenario (`CodeFormatBench`, last block of its output): a 238 KB document made of corpus files concatenated.
 One character is typed in the middle, then the edited line is formatted.
 The numbers are min / median of 300 repetitions, msvc, in-process, with no pipe and no process start.
 
@@ -125,11 +125,11 @@ How it works:
   - That means matching brackets and walking back to the statement start for brace classification, memoised.
   - The whole-file path still uses the annotation arrays.
 - Tests:
-  `codeformat_tests` applies 150 random structure-changing edits per document (40 for documents over 200,000 bytes; braces, quotes, `/*`, `#`, newlines, raw-string prefixes).
+  `CodeFormatTests` applies 150 random structure-changing edits per document (40 for documents over 200,000 bytes; braces, quotes, `/*`, `#`, newlines, raw-string prefixes).
   - It requires the repaired tokens to equal a fresh lex in every column.
   - It compares local-query range runs with full-annotate range runs on edited valid code.
   - The golden inputs always pass; with `CODEFORMAT_CORPUS` set to a C++ code base, every file of it passes too (all 50 files of the corpus measured here did).
-- The server speaks it, in `codeformat --server`:
+- The server speaks it, in `CodeFormat --server`:
   - `O` opens a document.
   - `C` applies an edit by byte offset.
   - `G` returns edits for a line range.

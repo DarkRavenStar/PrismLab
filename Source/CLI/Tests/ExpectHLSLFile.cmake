@@ -1,7 +1,7 @@
 # Source/CLI/Tests/ExpectHLSLFile.cmake
-# Runs prismlab_cli with --hlsl and fails unless the exit code is 0, the output says "compile: ok" and the written file holds
+# Runs PrismLabCLI with --hlsl and fails unless the exit code is 0, the output says "compile: ok" and the written file holds
 # the generated HLSL: the surface struct and the swatch pixel shader entry point of the material compiler.
-# USAGE: cmake "-DCOMMAND_LINE=prismlab_cli;--import-mtlx;a.mtlx;--hlsl;a.hlsl" -DHLSL_FILE=a.hlsl -P ExpectHLSLFile.cmake
+# USAGE: cmake "-DCOMMAND_LINE=PrismLabCLI;--import-mtlx;a.mtlx;--hlsl;a.hlsl" -DHLSL_FILE=a.hlsl -P ExpectHLSLFile.cmake
 # ALSO_EXPECTED is one more text the file must hold. With DXC (the path of dxc) the file's swatch shader must compile.
 file(REMOVE "${HLSL_FILE}") # a file of an older run must not pass
 execute_process(COMMAND ${COMMAND_LINE} RESULT_VARIABLE actualExitCode OUTPUT_VARIABLE standardOutput ERROR_VARIABLE standardError)

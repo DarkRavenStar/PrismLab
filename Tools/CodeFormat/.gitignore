@@ -1,5 +1,5 @@
-bin/
-Formatter/build/
-vscode/node_modules/
-vscode/out/
-vscode/dist/
+Bin/
+Formatter/Build/
+VSCode/node_modules/
+VSCode/Out/
+VSCode/Dist/

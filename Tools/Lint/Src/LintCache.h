@@ -1,10 +1,10 @@
 // Tools/Lint/Src/LintCache.h
-// The incremental cache of prismlab_lint: <root>/Tools/bin/.lint_cache.bin holds, per file, the findings the rules extracted from
+// The incremental cache of PrismLabLint: <root>/Tools/Bin/.lint_cache.bin holds, per file, the findings the rules extracted from
 // it (FileFindings), keyed by (path, mtime_ns, size). A warm run takes the (mtime, size) of every file from the directory listing,
 // so a file whose stamp is unchanged is never opened, read or parsed: its record is decoded instead.
 //
 // File layout (little endian), one flat blob so a load is one read and a lookup is one hash probe:
-//   header  : magic[8] "PRLCACHE", u32 format version, u32 protocol, u64 FNV-1a of lint_rules.toml, u64 FNV-1a of every
+//   header  : magic[8] "PRLCACHE", u32 format version, u32 protocol, u64 FNV-1a of LintRules.toml, u64 FNV-1a of every
 //             .codeformat the run can find, u64 engine stamp, u64 record count
 //   record  : u32 payload bytes, then the payload: u32 path length, path, u64 mtime_ns, u64 size, u8 computed mask, u8 has-movable-
 //             anonymous, u8 header-comment violation, u16 regex count { u16 position, u32 line count, u32 lines... }, then per `computed` bit the sections
@@ -12,7 +12,7 @@
 //             HOT { u32 count { name, u32 line } }, ACRONYMS { u32 count { kind, name, u32 line, problem } }
 //             (a string is u32 length + bytes).
 // Any header mismatch drops the whole cache; a record that does not decode counts as a miss. The file is written only when a run
-// changed it, to a temporary file renamed over the old one; its folder is never created (a tree without Tools/bin has no cache).
+// changed it, to a temporary file renamed over the old one; its folder is never created (a tree without Tools/Bin has no cache).
 
 #pragma once
 
@@ -94,7 +94,7 @@ namespace prismlint
 	struct CacheIdentity
 	{
 		u32 m_Protocol = 0; // PROTOCOL_VERSION of the engine
-		u64 m_ConfigHash = 0; // lint_rules.toml bytes
+		u64 m_ConfigHash = 0; // LintRules.toml bytes
 		u64 m_CodeFormatHash = 0; // every .codeformat the run can find (paths and bytes)
 		// the running binary: a rebuilt rule invalidates what the old one extracted
 		u64 m_EngineStamp = 0;

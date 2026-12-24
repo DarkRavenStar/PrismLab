@@ -3459,7 +3459,7 @@ namespace jobs
 namespace
 {
 	// The environment variable the first DefaultJobPolicy() read applies, so any test or tool can run under another method with
-	// no rebuild (`PRISMLAB_JOB_POLICY=pfor=lazy,blocking=0 engine_jobs_tests`).
+	// no rebuild (`PRISMLAB_JOB_POLICY=pfor=lazy,blocking=0 EngineJobsTests`).
 	constexpr const char* JOB_POLICY_ENVIRONMENT_VARIABLE = "PRISMLAB_JOB_POLICY";
 
 	// One row of a name table: the text ParseJobPolicy reads and DescribeJobPolicy writes, and the enumerator's number.

@@ -8,5 +8,5 @@ target_compile_definitions(prismlab_app PUBLIC PRISMLAB_VERSION_STRING="${PROJEC
 engine_target_warnings(prismlab_app)
 
 if(ENGINE_BUILD_TESTS)
-    engine_add_tests(prismlab_app_tests LIBS prismlab::app engine::jobs engine::reflect engine::core SOURCES Tests/EngineContextTests.cpp)
+    engine_add_tests(PrismLabAppTests TEST prismlab_app_tests LIBS prismlab::app engine::jobs engine::reflect engine::core SOURCES Tests/EngineContextTests.cpp)
 endif()

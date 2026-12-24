@@ -4,7 +4,7 @@
 //
 // Organisation as in CodingStandard.h (and the Splash Damage standard it follows).
 // Every rule has a bracketed id and a short statement.
-// Then comes real C++ for the rule, compiled by the target prismlab_style_examples.
+// Then comes real C++ for the rule, compiled by the target PrismLabStyleExamples.
 // The wrong form is commented-out code marked BAD ->.
 // The last line of each rule is "Checked by: clang-format | codeformat | review".
 // ====================================================================================================================
@@ -477,8 +477,8 @@ namespace layout
     // That evaluates every part, so a part that must run only when an earlier one held (a null check, a bounds check)
     // stays in a nested if instead.
     // The same holds for a return that joins operands with && or || around a call: name the call results first, then return.
-    // Checked by: prismlab_lint, regex rules compound_condition (if, while) and compound_return (return)
-    // (Tools/lint_rules.toml).
+    // Checked by: PrismLabLint, regex rules compound_condition (if, while) and compound_return (return)
+    // (Tools/LintRules.toml).
     bool NamedCondition(const Device& device, u32 id, u32 flags)
     {
         const bool isReady = IsReady(device, flags);
@@ -644,7 +644,7 @@ namespace layout
     }
 }  // namespace layout
 
-// Runs the examples that have a result; the target prismlab_style_examples fails when one of them is wrong.
+// Runs the examples that have a result; the target PrismLabStyleExamples fails when one of them is wrong.
 int RunStyleExamples()
 {
     int failures = 0;

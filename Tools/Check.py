@@ -3,7 +3,7 @@
 """Usage: python -I Tools/Check.py [--fast] [--clean-after] [--no-enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
                                 [--require gpu,dxc,extension] [--allow-missing a,b] [--sanitizers] [--tidy] [-v]
        python -I Tools/Check.py --selftest    # checks this script's own judgements; starts nothing
-       python -I Tools/Check.py --function-baseline    # prints the rows of Tools/function_length_baseline.tsv for today's tree
+       python -I Tools/Check.py --function-baseline    # prints the rows of Tools/FunctionLengthBaseline.tsv for today's tree
                                                        # (Tools/Lint.py --update-baseline rewrites it, only ever shrinking it)
 
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step).
@@ -13,19 +13,19 @@ Compilers (CMake presets, see Tools/Toolchains.py): window msvc clang-cl clang z
 linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries; their configure
 builds Tools/Metagen for this machine first (Tools/Toolchains.py host-metagen), and their smoke step checks that the built
 material library holds the generated node catalogue).
-  default   window on Windows (MinGW GCC + Ninja + ccache, the main tree build/window), linux-gcc elsewhere
+  default   window on Windows (MinGW GCC + Ninja + ccache, the main tree Build/Window), linux-gcc elsewhere
   all       every preset
 A requested compiler or toolchain that is not installed FAILS (cell MISSING) unless it is named in --allow-missing.
 A test that skipped (ctest: exit code 77) is not a pass: the cell reads PASS+nSKIP and the skipped names are listed; with
 --require gpu (default with --compilers all; "--require none" turns it off) a skipped GPU test on a Windows preset fails the
 step; --require dxc (same default) makes a missing DXC fail the shader step, and makes the spirv step fail when spirv-val is not
 found or a built Windows preset holds no SPIR-V blobs; --require extension (same default) fails the tools step when the VS Code
-extension tests cannot run (no node or npm, or no node_modules in Tools/CodeFormat/vscode and `npm ci --offline` cannot fill it from the npm cache). WSL and Android presets may skip GPU
+extension tests cannot run (no node or npm, or no node_modules in Tools/CodeFormat/VSCode and `npm ci --offline` cannot fill it from the npm cache). WSL and Android presets may skip GPU
 tests.
 Every test runs under a 1 GB per-process commit cap (Tools/TestMemoryCap.py as CMAKE_TEST_LAUNCHER, Windows presets): a test
 that commits more, or that Windows would not put under the cap, fails and is named; so does the test step when the command of a
 registered test lacks the launcher (CMake before 3.29 ignores it; UNCAPPED_TESTS names the known exceptions). After a passing
-test step the sample-model import is checked again when deps.local.tsv has a gltf_samples row: a row naming a missing folder, or
+test step the sample-model import is checked again when Deps.local.tsv has a gltf_samples row: a row naming a missing folder, or
 a run that does not import the samples, fails the step; without the row it is only noted. A Linux test step run through WSL (and the sanitizer step) fails when one of its
 programs leaves a crash dump in %TEMP%/wsl-crashes; the dump is named and deleted (Tools/WSLCrashDumps.py).
 Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
@@ -36,13 +36,13 @@ desktop: the checks run in the background only, see Tools/WindowWatch.py; skip i
 format: files the formatter would change are a FAIL (default; --no-enforce-format makes them a WARN), and then a format step that could not
 check anything (no clang-format, no compiler for codeformat) fails too. The clang-format is the one of Tools/Toolchains.py
 find_clang_format. A formatter or clang-tidy batch that crashed fails the step whatever the other batches returned.
-lint: the rules of Tools/lint_rules.toml run by Tools/Lint.py (python -IB Tools/Lint.py runs them alone): banned containers and
-mutexes in the hot modules, functions over [function_length] max_lines that Tools/function_length_baseline.tsv does not list or
+lint: the rules of Tools/LintRules.toml run by Tools/Lint.py (python -IB Tools/Lint.py runs them alone): banned containers and
+mutexes in the hot modules, functions over [function_length] max_lines that Tools/FunctionLengthBaseline.tsv does not list or
 that grew past their row, function-local struct/class/union types, control flow nested deeper than [control_nesting] max_depth,
-title-case acronyms in new PascalCase names (UiPanel; Tools/acronym_baseline.tsv lists the old ones), the [[regex_rules]], and
+title-case acronyms in new PascalCase names (UiPanel; Tools/AcronymBaseline.tsv lists the old ones), the [[regex_rules]], and
 more .cpp files with an anonymous namespace inside a named one than [nested_anonymous_namespaces] max_allowed (a number that only goes
 down; without a compiler for codeformat that part is only noted). Baselines only shrink; a row that is too generous is a note.
-Logs of every step: build/check-logs/<compiler>-<step>.log. A second table prints the seconds of every step.
+Logs of every step: Build/CheckLogs/<compiler>-<step>.log. A second table prints the seconds of every step.
 Exit code = number of failed steps. A failed step prints the last lines of its output.
 """
 
@@ -93,16 +93,16 @@ MEMORY_CAP_LAUNCHER = ROOT / "Tools" / "TestMemoryCap.py"
 CELL_WIDTH = 13  # fits PASS+12SKIP
 REQUIRABLE = ("gpu", "dxc", "extension")
 GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
-LOGS = ROOT / "build" / "check-logs"
+LOGS = ROOT / "Build" / "CheckLogs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-# The lint rules and the file set of the format step live in Tools/lint_rules.toml (Tools/Format.py reads these three names). The
-# lint rules run in prismlab_lint (Tools/Lint.py launches it and validates nothing here); only [format] and the function limit are read.
+# The lint rules and the file set of the format step live in Tools/LintRules.toml (Tools/Format.py reads these three names). The
+# lint rules run in PrismLabLint (Tools/Lint.py launches it and validates nothing here); only [format] and the function limit are read.
 LINT = tool_common.load_tool("Lint")
-RULES = tomllib.loads((ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8"))
+RULES = tomllib.loads((ROOT / "Tools" / "LintRules.toml").read_text(encoding="utf-8"))
 FORMAT_DIRS = tuple(RULES["format"]["dirs"])
 FORMAT_SUFFIXES = tuple(RULES["format"]["suffixes"])
 FORMAT_SKIPPED_FOLDERS = tuple(RULES["format"]["skip_folders"])
-ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: "  # starts the line of prismlab_lint's report that report_lint shows
+ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: "  # starts the line of PrismLabLint's report that report_lint shows
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
@@ -122,10 +122,10 @@ NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no man
 ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (Tools/Android.py run and render)
 PRESET_ALIASES = {"ohos": "ohos-arm64"}
 # Cross builds cannot run what they build; their smoke step reads the symbols of this library instead (CMAKE_NM of the build)
-# and requires the generated registration of the node catalogue (metagen output of Source/Material/Nodes/material_nodes.meta).
+# and requires the generated registration of the node catalogue (metagen output of Source/Material/Nodes/MaterialNodes.meta).
 GENERATED_CATALOGUE_LIBRARY = "libprismlab_material.a"
-GENERATED_CATALOGUE_SYMBOL = "MetaRegisterFile_prismlab_material_material_nodes"
-GLTF_SAMPLES_ROW = "gltf_samples"  # row in the untracked deps.local.tsv: the Models folder of a glTF-Sample-Assets clone
+GENERATED_CATALOGUE_SYMBOL = "MetaRegisterFile_prismlab_material_MaterialNodes"
+GLTF_SAMPLES_ROW = "gltf_samples"  # row in the untracked Deps.local.tsv: the Models folder of a glTF-Sample-Assets clone
 GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by Source/Render/Tests/GLTFImportTests.cpp
 GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the sample-model test
 GLTF_SAMPLES_NOT_EXERCISED = "sample-model import not exercised"  # the line that test prints without the variable
@@ -149,11 +149,11 @@ def exe_name(preset, name):
 
 
 def exe_dir(preset, config):
-    return ROOT / "build" / preset / "bin" / config
+    return TOOLCHAINS.build_folder(preset) / "Bin" / config
 
 
 def gltf_samples_row():
-    """The gltf_samples folder as written in the machine config (deps.local.tsv); "" without the row."""
+    """The gltf_samples folder as written in the machine config (Deps.local.tsv); "" without the row."""
     return tool_common.load_tool("Deps").local_references().get(GLTF_SAMPLES_ROW, "")
 
 
@@ -167,9 +167,9 @@ def judge_gltf_samples(row, has_folder, is_exercised):
     """(failure or "", note) of the sample-model check: without the row it is only noted; a row naming no folder, or a test run
     that did not import the samples, fails."""
     if not row:
-        return "", f"gltf samples: not exercised (no {GLTF_SAMPLES_ROW} row in deps.local.tsv)"
+        return "", f"gltf samples: not exercised (no {GLTF_SAMPLES_ROW} row in Deps.local.tsv)"
     if not has_folder:
-        return f"the {GLTF_SAMPLES_ROW} row of deps.local.tsv names a folder that does not exist: {row}", "gltf samples: NOT exercised"
+        return f"the {GLTF_SAMPLES_ROW} row of Deps.local.tsv names a folder that does not exist: {row}", "gltf samples: NOT exercised"
     if not is_exercised:
         return f"the {GLTF_SAMPLES_ROW} row is set but {GLTF_SAMPLES_TEST} did not import the sample models", "gltf samples: NOT exercised"
     return "", "gltf samples: exercised"
@@ -205,7 +205,7 @@ def memory_cap_report(preset):
 
 def memory_cap_init_cache(preset):
     """Writes a CMake initial-cache file that makes every test target run through the memory-cap launcher; returns its path.
-    A file, not -D on the command line: the list holds paths with spaces and passes through cmd.exe and vsdev.cmd."""
+    A file, not -D on the command line: the list holds paths with spaces and passes through cmd.exe and VSDev.cmd."""
     LOGS.mkdir(parents=True, exist_ok=True)
     launcher = ";".join(
         [
@@ -344,7 +344,7 @@ def late_dumps_step(before_run, presets):
     """(code, output) at the end of a run: the dumps of the run's own programs that are still there, written after the step
     that crashed had been judged, and a note on other programs' files that no step has listed. A dump a step already
     reported (one that could not be deleted) and a file a step already listed are not named again."""
-    folders = [ROOT / "build" / preset for preset in presets]
+    folders = [TOOLCHAINS.build_folder(preset) for preset in presets]
     code, texts = judge_wsl_dumps(set(before_run) | REPORTED_DUMPS, folders, 0, "late dumps")
     return code, "\n".join(texts)
 
@@ -391,7 +391,7 @@ def manifest_problems(preset, config):
 def generated_catalogue_check(preset):
     """Smoke step of a cross build: the material library must define the generated node catalogue registration. Returns
     (code, text). The symbol reader is the one the build itself uses (CMAKE_NM from its CMakeCache.txt: the NDK's llvm-nm)."""
-    build = ROOT / "build" / preset
+    build = TOOLCHAINS.build_folder(preset)
     cache = build / "CMakeCache.txt"
     nm = None
     if cache.exists():
@@ -417,7 +417,7 @@ def reconfigure_stale_cache(preset, info, arguments, out):
     foreign, version = TOOLCHAINS.stale_cache_report(preset)
     if foreign:
         listing = "; ".join(f"{name}={path}" for name, path in foreign.items())
-        out += f"\n--- {preset}: the cache names tools outside the pinned Visual Studio ({listing}); deleting build/{preset} and configuring again\n"
+        out += f"\n--- {preset}: the cache names tools outside the pinned Visual Studio ({listing}); deleting Build/{TOOLCHAINS.PRESET_FOLDERS[preset]} and configuring again\n"
         TOOLCHAINS.remove_build_folder(preset)
         code, again = TOOLCHAINS.invoke(preset, arguments, ROOT, info, STEP_TIMEOUT_SECONDS["configure"])
         out += again
@@ -429,7 +429,7 @@ def reconfigure_stale_cache(preset, info, arguments, out):
             return (
                 1,
                 out
-                + f"\n--- {preset}: tools outside the pinned Visual Studio remain after a clean configure ({listing}); see build/vs-install.txt\n",
+                + f"\n--- {preset}: tools outside the pinned Visual Studio remain after a clean configure ({listing}); see Build/VSInstall.txt\n",
                 "",
             )
     return 0, out, f"MSVC {version}" if version else ""
@@ -539,11 +539,11 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
                     code, test_cell = 1, "FAIL"
                     extra_text.append(f"--- {preset} test: {failure}")
             if wsl:
-                code, dump_texts = judge_wsl_dumps(seen_dumps, [ROOT / "build" / preset], code, f"{preset} test")
+                code, dump_texts = judge_wsl_dumps(seen_dumps, [TOOLCHAINS.build_folder(preset)], code, f"{preset} test")
                 extra_text.extend(dump_texts)  # a failure block prints whole, however many dumps it lists
                 log_only = dump_texts
         elif step == "smoke":
-            exe = exe_dir(preset, config) / exe_name(preset, "prismlab_editor")
+            exe = exe_dir(preset, config) / exe_name(preset, "PrismLabEditor")
             target = "./" + exe.relative_to(ROOT).as_posix() if wsl or os.name != "nt" else str(exe)
             if not exe.exists():
                 code, out = 1, f"{exe} was not built (stale build folder with the apps off? delete it and run again)"
@@ -552,7 +552,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
             if code == 0 and "smoke ok: 3 frames" not in out:
                 code = 1
             if wsl:
-                code, dump_texts = judge_wsl_dumps(seen_dumps, [ROOT / "build" / preset], code, f"{preset} smoke")
+                code, dump_texts = judge_wsl_dumps(seen_dumps, [TOOLCHAINS.build_folder(preset)], code, f"{preset} smoke")
                 extra_text.extend(text for text in dump_texts if not text.startswith("---"))
                 out = "\n".join([out, *dump_texts])
         elif step == "manifest":
@@ -568,7 +568,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
             failures.extend(t for t in extra_text if t.startswith("---"))
         if code != 0:
             failures.append(
-                f"--- {preset} {step} (last 25 lines; full log build/check-logs/{preset}-{step}.log)\n"
+                f"--- {preset} {step} (last 25 lines; full log Build/CheckLogs/{preset}-{step}.log)\n"
                 + "\n".join(out.strip().splitlines()[-25:])
             )
             broken = step in ("configure", "build")
@@ -581,46 +581,46 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
 CODEFORMAT_FOLDER = (
     ROOT / "Tools" / "CodeFormat" / "Formatter"
 )  # the formatter inside Tools/CodeFormat (that folder also holds the VS Code extension)
-CODEFORMAT_EXTENSION = ROOT / "Tools" / "CodeFormat" / "vscode"  # the formatter's VS Code extension, in the same folder
+CODEFORMAT_EXTENSION = ROOT / "Tools" / "CodeFormat" / "VSCode"  # the formatter's VS Code extension, in the same folder
 CODEFORMAT_CLI_TEST = (
     CODEFORMAT_FOLDER / "Tests" / "TestCLI.py"
 )  # the folder is "Tests": a lowercase spelling fails on a case-sensitive file system
 CODEFORMAT_GCC_TOOLCHAIN = "window" if os.name == "nt" else "linux-gcc"  # the preset of Tools/Toolchains.py that has GCC here
 # The compilers that can build the formatter, by preset of Tools/Toolchains.py; the first one found on this machine is used.
-# "folder" and "program" are below CODEFORMAT_FOLDER/build; "configure" and "build" are cmake arguments. The GCC build uses
-# the formatter's own "window" preset (GCC and Ninja) in a folder of its own, so the IDE database in build/window stays.
+# "folder" and "program" are below CODEFORMAT_FOLDER/Build; "configure" and "build" are cmake arguments. The GCC build uses
+# the formatter's own "window" preset (GCC and Ninja) in a folder of its own, so the IDE database in Build/Window stays.
 CODEFORMAT_BUILDS = {
     "msvc": {
-        "folder": "msvc",
-        "program": "msvc/Release/codeformat.exe",
+        "folder": "MSVC",
+        "program": "MSVC/Release/CodeFormat.exe",
         "configure": ["--preset", "msvc"],
         "build": ["--build", "--preset", "msvc", "--config", "Release"],
     },
     CODEFORMAT_GCC_TOOLCHAIN: {
-        "folder": "gate-gcc",
-        "program": "gate-gcc/codeformat" + (".exe" if os.name == "nt" else ""),
+        "folder": "GateGCC",
+        "program": "GateGCC/CodeFormat" + (".exe" if os.name == "nt" else ""),
         # -static on Windows: the program must start without MinGW's DLLs on PATH.
         "configure": [
             "--preset",
             "window",
             "-B",
-            "build/gate-gcc",
+            "Build/GateGCC",
             "-DCMAKE_BUILD_TYPE=Release",
             *(["-DCMAKE_EXE_LINKER_FLAGS=-static"] if os.name == "nt" else []),
         ],
-        "build": ["--build", "build/gate-gcc"],
+        "build": ["--build", "Build/GateGCC"],
     },
 }
 
 
-CODEFORMAT_BIN_PRESET = "bin"  # pseudo preset: the copy in Tools/bin, taken when it fits the checkout
-CODEFORMAT_BIN = ROOT / "Tools" / "bin" / ("codeformat.exe" if os.name == "nt" else "codeformat")
+CODEFORMAT_BIN_PRESET = "bin"  # pseudo preset: the copy in Tools/Bin, taken when it fits the checkout
+CODEFORMAT_BIN = ROOT / "Tools" / "Bin" / ("CodeFormat.exe" if os.name == "nt" else "CodeFormat")
 
 
 def codeformat_program(preset):
     if preset == CODEFORMAT_BIN_PRESET:
         return CODEFORMAT_BIN
-    return CODEFORMAT_FOLDER / "build" / CODEFORMAT_BUILDS[preset]["program"]
+    return CODEFORMAT_FOLDER / "Build" / CODEFORMAT_BUILDS[preset]["program"]
 
 
 def codeformat_sources():
@@ -741,37 +741,37 @@ DOCTEST_MISSING = "doctest not found"  # the line Tools/Lint/CMakeLists.txt prin
 
 
 def lint_tests_commands(preset):
-    """The commands that build and run lint_tests (Tools/Lint/Tests/LintTests.cpp) with a preset of Tools/Lint/CMakePresets.json,
-    in order, to run inside Tools/Lint: configure, build the lint_tests target, run it."""
+    """The commands that build and run LintTests (Tools/Lint/Tests/LintTests.cpp) with a preset of Tools/Lint/CMakePresets.json,
+    in order, to run inside Tools/Lint: configure, build the LintTests target, run it."""
     return [
         ["cmake", "--preset", preset, "-DPRISMLINT_BUILD_TESTS=ON"],  # a release build leaves OFF in the cache of the same folder
-        ["cmake", "--build", "--preset", preset, "--target", "lint_tests"],
+        ["cmake", "--build", "--preset", preset, "--target", "LintTests"],
         ["ctest", "--preset", preset, "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"],
     ]
 
 
 def lint_tests_step(preset, run=run_limited, is_cmake_present=lambda: shutil.which("cmake") is not None):
-    """Builds and runs lint_tests, which pin the judgements of every lint rule and which no other step builds (Tools/Lint.py builds
-    only prismlab_lint). Returns (code, output, skipped): skipped is the reason when it could not run (no cmake, or no doctest to
+    """Builds and runs LintTests, which pin the judgements of every lint rule and which no other step builds (Tools/Lint.py builds
+    only PrismLabLint). Returns (code, output, skipped): skipped is the reason when it could not run (no cmake, or no doctest to
     build it with), else "". A failed configure of another kind, a failed build and a failed test are failures."""
     if not is_cmake_present():
-        return 0, "", "lint_tests (cmake is not on PATH)"
+        return 0, "", "LintTests (cmake is not on PATH)"
     output = ""
     for number, command in enumerate(lint_tests_commands(preset)):
         result = run(command, cwd=LINT_FOLDER)
         output += result.stdout + result.stderr
         if result.returncode != 0:
             if number == 0 and DOCTEST_MISSING in output:  # the configure step: the same case Tools/Lint.py drops the tests for
-                return 0, "", "lint_tests (doctest is not checked out)"
+                return 0, "", "LintTests (doctest is not checked out)"
             return 1, output, ""
     return 0, output, ""
 
 
 def tools_step(require=()):
     """Unit tests of the in-tree tools that this tree's ctest run does not reach (they would otherwise never run): the codeformat
-    golden tests and TestCLI.py with the codeformat built by ensure_codeformat, lint_tests (Tools/Lint), Tools/Style/TestGolden.py,
+    golden tests and TestCLI.py with the codeformat built by ensure_codeformat, LintTests (Tools/Lint), Tools/Style/TestGolden.py,
     the toolchains selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
-    present (with "extension" in `require` their absence fails the step). (metagen_tests run in the test step.) A host that cannot
+    present (with "extension" in `require` their absence fails the step). (MetagenTests run in the test step.) A host that cannot
     build codeformat still runs the parts that do not need it. Returns (code, output): the first line says which parts ran and
     which were skipped, with the reason (partial_status reads that line)."""
     state, detail, preset = ensure_codeformat(is_for_tests=True)
@@ -780,7 +780,7 @@ def tools_step(require=()):
     output, code, ran, skipped = "", 0, [], []
     if state == "ok":
         formatter = CODEFORMAT_FOLDER
-        build_folder = formatter / "build" / CODEFORMAT_BUILDS[preset]["folder"] if preset in CODEFORMAT_BUILDS else None
+        build_folder = formatter / "Build" / CODEFORMAT_BUILDS[preset]["folder"] if preset in CODEFORMAT_BUILDS else None
         if build_folder is not None and build_folder.is_dir():
             result = run_limited(
                 [
@@ -799,7 +799,7 @@ def tools_step(require=()):
             code += result.returncode != 0
             ran.append("codeformat tests")
         else:
-            skipped.append("codeformat ctest (no build folder, only the Tools/bin copy)")
+            skipped.append("codeformat ctest (no build folder, only the Tools/Bin copy)")
         # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
         # it, and these tests expect the default passes, not this repository's settings.
         with tempfile.TemporaryDirectory() as empty_folder:
@@ -831,7 +831,7 @@ def tools_step(require=()):
         result = run_limited([npm, "ci", "--offline"], cwd=CODEFORMAT_EXTENSION)
         output += result.stdout + result.stderr
         if result.returncode != 0:
-            no_extension_tests = "npm ci --offline failed in Tools/CodeFormat/vscode (the packages are not in the npm cache)"
+            no_extension_tests = "npm ci --offline failed in Tools/CodeFormat/VSCode (the packages are not in the npm cache)"
     if not CODEFORMAT_EXTENSION.is_dir():
         pass
     elif no_extension_tests:
@@ -847,7 +847,7 @@ def tools_step(require=()):
     if lint_skipped:
         skipped.append(lint_skipped)
     else:
-        ran.append("lint_tests")
+        ran.append("LintTests")
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Toolchains.py"), "selftest"], cwd=ROOT)
     output += result.stdout + result.stderr
     code += result.returncode != 0
@@ -872,7 +872,8 @@ def lint_step():
     """Layer check, integration lint, reflected-type lint and comment-name lint (Tools/CheckLayers.py, CheckIntegration.py,
     CheckReflectedTypes.py, CheckCommentIdentifiers.py), each with its selftest, the
     include rule (Tools/IncludeOrder.py --selftest and --check), the learning-guide links (Tools/CheckDocLinks.py), the
-    rules of Tools/lint_rules.toml run by Tools/Lint.py (hot-module containers, function length, local types, control nesting,
+    PascalCase rule for paths (Tools/CheckPathNames.py), the
+    rules of Tools/LintRules.toml run by Tools/Lint.py (hot-module containers, function length, local types, control nesting,
     acronyms, regex rules) and the anonymous-namespace count. Returns (number of failed parts, output)."""
     output, code = "", 0
     # Every option the documentation promises must be on the parser.
@@ -888,6 +889,7 @@ def lint_step():
         "CheckCommentIdentifiers.py",
         "IncludeOrder.py",
         "CheckDocLinks.py",
+        "CheckPathNames.py",
         "GenCompileCommands.py",
         "WindowWatch.py",
         "WSLCrashDumps.py",
@@ -900,7 +902,7 @@ def lint_step():
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode != 0
-    # the caps of lint_rules.toml only shrink (compared with the merge base with main; Tools/CheckLintCaps.py).
+    # the caps of LintRules.toml only shrink (compared with the merge base with main; Tools/CheckLintCaps.py).
     # every ThirdParty folder has a row in Docs/THIRD_PARTY_NOTICES.md (Tools/CheckNotices.py).
     for script in (
         "CheckLintCaps.py",
@@ -927,6 +929,11 @@ def lint_step():
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckDocLinks.py")], cwd=ROOT)
     output += result.stdout + result.stderr
     code += result.returncode != 0
+    # Folder and file names of ours are PascalCase, and written paths spell them so (Tools/CheckPathNames.py).
+    # --full: a build folder holds every tracked file, so a file missing on disk would hide its text from the check.
+    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckPathNames.py"), "--full"], cwd=ROOT)
+    output += result.stdout + result.stderr
+    code += result.returncode != 0
     # ruff (settings in pyproject.toml) over the Python of the repository; skipped, with a line, when ruff is not installed.
     # no -I below: it would hide the per-user site-packages ruff is installed in
     ruff_version = run_limited([sys.executable, "-m", "ruff", "--version"], cwd=ROOT)
@@ -942,7 +949,7 @@ def lint_step():
             code += result.returncode != 0
     if output and not output.endswith("\n"):
         output += "\n"
-    # The rules of Tools/lint_rules.toml, run by prismlab_lint (nested_anonymous_namespaces included); its anonymous-namespace line comes
+    # The rules of Tools/LintRules.toml, run by PrismLabLint (nested_anonymous_namespaces included); its anonymous-namespace line comes
     # last: report_lint finds it by its start, and a failure shows in the tail.
     failed, lines = LINT.run_rules()
     return code + failed, output + lines
@@ -958,7 +965,7 @@ def requires_blobs(preset, cells, require, skip):
     build step skipped, has a build folder)."""
     if "dxc" not in require or preset not in WINDOWS_PRESETS:
         return False
-    return cells["build"] == "PASS" or ("build" in skip and (ROOT / "build" / preset).is_dir())
+    return cells["build"] == "PASS" or ("build" in skip and (TOOLCHAINS.build_folder(preset)).is_dir())
 
 
 def spirv_problems(tool, blob_counts, required):
@@ -975,7 +982,9 @@ def spirv_step(presets, config, required=()):
     except that a preset in `required` makes both a failure."""
     tool = find_spirv_val()
     blobs_of = {
-        preset: sorted((ROOT / "build" / preset).glob(f"**/{config}/shaders/*.spv")) for preset in presets if preset not in ANDROID_PRESETS
+        preset: sorted(TOOLCHAINS.build_folder(preset).glob(f"**/{config}/Shaders/*.spv"))
+        for preset in presets
+        if preset not in ANDROID_PRESETS
     }
     problems = spirv_problems(tool, {preset: len(found) for preset, found in blobs_of.items()}, required)
     if problems:
@@ -1073,14 +1082,16 @@ TIDY_DIRS = ("Source",)  # folders whose .cpp files the optional clang-tidy step
 
 def tidy_step(presets, config):
     """Optional (--tidy): clang-tidy with the checks in .clang-tidy over TIDY_DIRS, using the compile database of the first
-    built preset (build/<preset>/compile_commands.json). SKIP without clang-tidy or a database; findings exit 1 (a WARN)."""
+    built preset (Build/<PresetFolder>/compile_commands.json). SKIP without clang-tidy or a database; findings exit 1 (a WARN)."""
     llvm = TOOLCHAINS.find_llvm()
     exe = (shutil.which("clang-tidy", path=str(llvm)) if llvm else None) or shutil.which("clang-tidy")
     if not exe:
         return None, "clang-tidy not found"
-    databases = [ROOT / "build" / preset for preset in presets if (ROOT / "build" / preset / "compile_commands.json").exists()]
+    databases = [
+        TOOLCHAINS.build_folder(preset) for preset in presets if (TOOLCHAINS.build_folder(preset) / "compile_commands.json").exists()
+    ]
     if not databases:
-        return None, "no build/<preset>/compile_commands.json (run a build first)"
+        return None, "no Build/<PresetFolder>/compile_commands.json (run a build first)"
     files = [str(p) for d in TIDY_DIRS if (ROOT / d).is_dir() for p in (ROOT / d).rglob("*.cpp")]
     code, out, err = run_in_batches([exe, "--quiet", "--warnings-as-errors=*", "-p", str(databases[0])], files)
     return code, out + err
@@ -1091,7 +1102,7 @@ def sanitizers_step():
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Sanitize.py")], cwd=ROOT, timeout=SANITIZER_STEP_TIMEOUT_SECONDS)
     code, out = result.returncode, result.stdout + result.stderr
     if os.name == "nt":  # Sanitize.py runs its Linux presets through WSL; elsewhere there is no dump folder to judge
-        folders = [ROOT / "build" / preset for preset in TOOLCHAINS.SANITIZER_PRESETS]
+        folders = [TOOLCHAINS.build_folder(preset) for preset in TOOLCHAINS.SANITIZER_PRESETS]
         code, dump_texts = judge_wsl_dumps(dumps_before, folders, code, "sanitizers")
         out = "\n".join([out, *dump_texts])
     return code, out
@@ -1185,23 +1196,23 @@ def selftest():
         ("the codeformat CLI test is a file at its exact-case path", CODEFORMAT_CLI_TEST.is_file(), True),
         ("every Tools/Test*.py is listed", unlisted_test_scripts(path.name for path in (ROOT / "Tools").glob("Test*.py")), []),
         ("a test file missing from the lists is named", unlisted_test_scripts(["TestAndroid.py", "TestNew.py"]), ["TestNew.py"]),
-        ("lint_tests are configured with the preset", lint_tests_commands("msvc")[0][:3], ["cmake", "--preset", "msvc"]),
-        ("lint_tests are built with the preset", lint_tests_commands("msvc")[1][:4], ["cmake", "--build", "--preset", "msvc"]),
-        ("lint_tests are run with the preset", lint_tests_commands("msvc")[2][:3], ["ctest", "--preset", "msvc"]),
-        ("lint_tests build their own target", "lint_tests" in lint_tests_commands("msvc")[1], True),
-        ("lint_tests pass when all three commands pass", lint_tests_outcome([0, 0, 0]), (0, "")),
-        ("a failed lint_tests build fails the step", lint_tests_outcome([0, 1])[0], 1),
-        ("a failed lint_tests run fails the step", lint_tests_outcome([0, 0, 1])[0], 1),
+        ("LintTests are configured with the preset", lint_tests_commands("msvc")[0][:3], ["cmake", "--preset", "msvc"]),
+        ("LintTests are built with the preset", lint_tests_commands("msvc")[1][:4], ["cmake", "--build", "--preset", "msvc"]),
+        ("LintTests are run with the preset", lint_tests_commands("msvc")[2][:3], ["ctest", "--preset", "msvc"]),
+        ("LintTests build their own target", "LintTests" in lint_tests_commands("msvc")[1], True),
+        ("LintTests pass when all three commands pass", lint_tests_outcome([0, 0, 0]), (0, "")),
+        ("a failed LintTests build fails the step", lint_tests_outcome([0, 1])[0], 1),
+        ("a failed LintTests run fails the step", lint_tests_outcome([0, 0, 1])[0], 1),
         (
-            "a configure without doctest skips lint_tests",
+            "a configure without doctest skips LintTests",
             lint_tests_outcome([1], configure_text="doctest not found in X")[1],
-            "lint_tests (doctest is not checked out)",
+            "LintTests (doctest is not checked out)",
         ),
         ("a configure failure of another kind fails", lint_tests_outcome([1], configure_text="no generator")[0], 1),
         (
-            "no cmake skips lint_tests",
+            "no cmake skips LintTests",
             lint_tests_step("msvc", is_cmake_present=lambda: False),
-            (0, "", "lint_tests (cmake is not on PATH)"),
+            (0, "", "LintTests (cmake is not on PATH)"),
         ),
     )
     failures = 0
@@ -1317,7 +1328,7 @@ def main():
     has_release_pass = options.config == "Debug" and "msvc" in presets and "release" not in skip and not options.fast
     rows, texts, step_rows = [], [], []
     cleaned_spirv = []  # spirv-val results of the build folders --clean-after deleted
-    is_msvc_done = False  # --clean-after deletes build/msvc once its Release pass has passed too
+    is_msvc_done = False  # --clean-after deletes Build/MSVC once its Release pass has passed too
     spirv_required = []  # presets whose blobs the final spirv step must find (requires_blobs); a cleaned one is judged before it goes
     dumps_before_run = WSL_DUMPS.list_dumps(WSL_DUMPS.dump_folder())
     samples = gltf_samples_folder()
@@ -1339,7 +1350,7 @@ def main():
             if preset == "msvc" and has_release_pass:
                 is_msvc_done = True  # the Release pass below builds in the same folder
             else:
-                shutil.rmtree(ROOT / "build" / preset, ignore_errors=True)
+                shutil.rmtree(TOOLCHAINS.build_folder(preset), ignore_errors=True)
         else:
             spirv_required += required
         step_rows.append((preset, step_seconds))
@@ -1355,7 +1366,7 @@ def main():
         failures += sum(1 for v in cells.values() if v == "FAIL") + (1 if set(cells.values()) == {"MISSING"} else 0)
         rows.append(("msvc-rel", cells, seconds, note))
         if is_msvc_done and is_folder_done(cells):
-            shutil.rmtree(ROOT / "build" / "msvc", ignore_errors=True)
+            shutil.rmtree(TOOLCHAINS.build_folder("msvc"), ignore_errors=True)
         step_rows.append(("msvc-rel", step_seconds))
         if text:
             texts.append(text)

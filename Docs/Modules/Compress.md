@@ -130,7 +130,7 @@ So every compiler builds the same C: MSVC, GCC, clang, zig and Android.
 
 ## Test
 
-`engine_compress_tests` covers:
+`EngineCompressTests` covers:
 
 - round trips from 0 bytes to 1 MB
 - identical frames with and without a job system

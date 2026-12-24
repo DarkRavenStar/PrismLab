@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Source/Jobs/Jobs.natvis: the job system's rows in the Visual Studio and VS Code (cppvsdbg) debuggers.
+  Linked into every PDB that uses engine::jobs (Source/Jobs/CMakeLists.txt), so nothing has to be installed.
+  Why it is needed: a Chase-Lev slot (jobs::JobSlot) is eight atomic words, so a raw queue shows numbers, not jobs.
+  JobSystem expands to [queues] (one row per thread: [0] the creating thread, [i] worker i, the last one the foreign-thread
+  queue in CHASE_LEV_DEQUE mode), [thread stats], and the lanes. A JobQueue expands to [jobs], its live range as Job rows:
+  [m_Top, m_Bottom) of m_Slots (Chase-Lev) or [m_Head, m_Tail) of m_Ring (spin-locked), oldest first.
+  Reads the MSVC std::atomic layout (_Storage._Value). The same rows for GDB: Source/Jobs/GDB/JobsPrinters.py.
+-->
+<AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+
+  <Type Name="jobs::Job">
+    <DisplayString Condition="m_RunFunction == 0">(empty)</DisplayString>
+    <DisplayString Condition="m_Name == 0">job  counter {(void*)m_Counter}</DisplayString>
+    <DisplayString>{m_Name,s8}  counter {(void*)m_Counter}</DisplayString>
+  </Type>
+
+  <Type Name="jobs::Counter">
+    <DisplayString>{m_PendingCount._Storage._Value} pending ({m_BackgroundPendingCount._Storage._Value} background)</DisplayString>
+  </Type>
+
+  <Type Name="jobs::JobSlot">
+    <DisplayString>{*(jobs::Job*)m_Words}</DisplayString>
+    <Expand>
+      <ExpandedItem>*(jobs::Job*)m_Words</ExpandedItem>
+    </Expand>
+  </Type>
+
+  <Type Name="jobs::JobQueue">
+    <DisplayString Condition="m_Slots != 0">Chase-Lev  {m_Bottom._Storage._Value - m_Top._Storage._Value} jobs  [{m_Top._Storage._Value}, {m_Bottom._Storage._Value})</DisplayString>
+    <DisplayString Condition="m_Ring != 0">spin-locked  {m_Tail - m_Head} jobs  [{m_Head}, {m_Tail})</DisplayString>
+    <DisplayString>(no ring)</DisplayString>
+    <Expand>
+      <Synthetic Name="[jobs]" Condition="m_Slots != 0">
+        <DisplayString>{m_Bottom._Storage._Value - m_Top._Storage._Value} queued, oldest first (thieves take from the front)</DisplayString>
+        <Expand>
+          <CustomListItems MaxItemsPerView="1000">
+            <Variable Name="index" InitialValue="m_Top._Storage._Value" />
+            <Size>m_Bottom._Storage._Value - m_Top._Storage._Value</Size>
+            <Loop Condition="index &lt; m_Bottom._Storage._Value">
+              <Item Name="[{index}]">*(jobs::Job*)m_Slots[index &amp; m_IndexMask].m_Words</Item>
+              <Exec>index++</Exec>
+            </Loop>
+          </CustomListItems>
+        </Expand>
+      </Synthetic>
+      <Synthetic Name="[jobs]" Condition="m_Ring != 0">
+        <DisplayString>{m_Tail - m_Head} queued, oldest first (thieves take from the front)</DisplayString>
+        <Expand>
+          <CustomListItems MaxItemsPerView="1000">
+            <Variable Name="index" InitialValue="m_Head" />
+            <Size>m_Tail - m_Head</Size>
+            <Loop Condition="index != m_Tail">
+              <Item Name="[{index}]">m_Ring[index &amp; m_IndexMask]</Item>
+              <Exec>index++</Exec>
+            </Loop>
+          </CustomListItems>
+        </Expand>
+      </Synthetic>
+      <Item Name="capacity">m_IndexMask + 1</Item>
+      <Item Name="owner's top">m_OwnerTop</Item>
+    </Expand>
+  </Type>
+
+  <Type Name="jobs::JobThreadStats">
+    <DisplayString>executed {m_ExecutedCount._Storage._Value}  stolen {m_StealCount._Storage._Value}  failed steals {m_FailedStealCount._Storage._Value}  overflowed {m_OverflowQueuedCount._Storage._Value}</DisplayString>
+  </Type>
+
+  <Type Name="jobs::BlockingJobQueue">
+    <DisplayString>{m_QueuedCount} of {m_Capacity} queued, {m_ExecutedCount._Storage._Value} executed</DisplayString>
+    <Expand>
+      <CustomListItems MaxItemsPerView="1000">
+        <Variable Name="index" InitialValue="0" />
+        <Size>m_QueuedCount</Size>
+        <Loop Condition="index &lt; m_QueuedCount">
+          <Item Name="[{index}]">m_Ring[(m_Head + index) % m_Capacity]</Item>
+          <Exec>index++</Exec>
+        </Loop>
+      </CustomListItems>
+    </Expand>
+  </Type>
+
+  <Type Name="jobs::BackgroundJobQueue">
+    <DisplayString>{m_QueuedCount._Storage._Value} of {m_Capacity} queued, {m_RunningCount._Storage._Value} running (limit {m_WorkerLimit}), {m_ExecutedCount._Storage._Value} executed</DisplayString>
+    <Expand>
+      <CustomListItems MaxItemsPerView="1000">
+        <Variable Name="index" InitialValue="0" />
+        <Size>m_QueuedCount._Storage._Value</Size>
+        <Loop Condition="index &lt; m_QueuedCount._Storage._Value">
+          <Item Name="[{index}]">m_Ring[(m_Head + index) % m_Capacity]</Item>
+          <Exec>index++</Exec>
+        </Loop>
+      </CustomListItems>
+    </Expand>
+  </Type>
+
+  <Type Name="jobs::OverflowLane">
+    <DisplayString>{m_QueuedCount._Storage._Value} queued</DisplayString>
+    <Expand>
+      <ExpandedItem>m_Jobs</ExpandedItem>
+    </Expand>
+  </Type>
+
+  <Type Name="jobs::JobSystem">
+    <DisplayString Condition="m_QueueCount == 0">(not created)</DisplayString>
+    <DisplayString>{m_QueueCount - 1} workers  {m_QueueType}  {m_WaitType}  {m_SleeperCount._Storage._Value} asleep</DisplayString>
+    <Expand>
+      <Synthetic Name="[queues]" Condition="m_Queues != 0">
+        <DisplayString>{m_ScannedQueueCount} rows: [0] creating thread, [1..{m_QueueCount - 1}] workers</DisplayString>
+        <Expand>
+          <ArrayItems>
+            <Size>m_ScannedQueueCount</Size>
+            <ValuePointer>m_Queues</ValuePointer>
+          </ArrayItems>
+        </Expand>
+      </Synthetic>
+      <Synthetic Name="[thread stats]" Condition="m_ThreadStats != 0">
+        <DisplayString>{m_QueueCount + 1} rows, one per queue</DisplayString>
+        <Expand>
+          <ArrayItems>
+            <Size>m_QueueCount + 1</Size>
+            <ValuePointer>m_ThreadStats</ValuePointer>
+          </ArrayItems>
+        </Expand>
+      </Synthetic>
+      <Item Name="[overflow lane]" Condition="m_OverflowLane != 0">*m_OverflowLane</Item>
+      <Item Name="[blocking lane]" Condition="m_BlockingLane != 0">*m_BlockingLane</Item>
+      <Item Name="[background lane]" Condition="m_BackgroundLane != 0">*m_BackgroundLane</Item>
+      <Item Name="[shared ring]" Condition="m_SharedRing != 0">*m_SharedRing</Item>
+      <Item Name="parallel for">m_ParallelForType</Item>
+      <Item Name="wake">m_WakeType</Item>
+      <Item Name="system id">m_SystemId</Item>
+      <Item Name="quitting">m_ShouldQuit</Item>
+      <Item Name="worker threads" Condition="m_WorkerThreadCount != 0">m_WorkerThreads,[m_WorkerThreadCount]</Item>
+      <Item Name="blocking threads" Condition="m_BlockingThreadCount != 0">m_BlockingThreads,[m_BlockingThreadCount]</Item>
+    </Expand>
+  </Type>
+
+</AutoVisualizer>

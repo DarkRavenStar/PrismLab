@@ -3,7 +3,7 @@
 # CTest's WILL_FAIL: that passes for any non-zero code, a crash included.
 # It also replaces PASS_REGULAR_EXPRESSION, which makes CTest ignore the exit code (a tool that prints the line and then
 # crashes would pass): both the exit code and, when EXPECTED_OUTPUT is given, a regular expression on the text must match.
-# USAGE: cmake -DEXPECTED_EXIT_CODE=1 [-DEXPECTED_OUTPUT="compile: ok"] -DCOMMAND_LINE="prismlab_cli;--import-mtlx;a.mtlx" -P ExpectExitCode.cmake
+# USAGE: cmake -DEXPECTED_EXIT_CODE=1 [-DEXPECTED_OUTPUT="compile: ok"] -DCOMMAND_LINE="PrismLabCLI;--import-mtlx;a.mtlx" -P ExpectExitCode.cmake
 if(NOT DEFINED EXPECTED_EXIT_CODE)
     set(EXPECTED_EXIT_CODE 0)
 endif()

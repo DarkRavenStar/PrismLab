@@ -17,7 +17,7 @@
 // level the
 // compute kernel builds (Shaders/Hiz.hlsl, HIZ_LEVELS_PER_PASS levels per dispatch) equals the CPU's (BuildHizPyramid) byte for
 // byte, the edge texels of odd sizes and of group tiles included.
-//   prismlab_render_occlusion_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier
+//   PrismLabRenderOcclusionGPUTests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier
 //   bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>

@@ -127,7 +127,7 @@ namespace
 			return true;
 		}
 
-		std::fprintf(stderr, "prismlab_editor: %s\n", reason);
+		std::fprintf(stderr, "PrismLabEditor: %s\n", reason);
 		*exitCode = 2;
 
 		return false;
@@ -165,7 +165,7 @@ namespace editor_host
 			std::fprintf
 			(
 				stderr,
-				"prismlab_editor: --selftest is not built into this binary (configured with ENGINE_EDITOR_SELFTEST=OFF)\n"
+				"PrismLabEditor: --selftest is not built into this binary (configured with ENGINE_EDITOR_SELFTEST=OFF)\n"
 			);
 
 			*exitCode = 2;
@@ -189,7 +189,7 @@ namespace editor_host
 
 		if (storage.m_IsFullscreen && hasSize)
 		{
-			std::fprintf(stderr, "prismlab_editor: --size and --fullscreen cannot be combined\n");
+			std::fprintf(stderr, "PrismLabEditor: --size and --fullscreen cannot be combined\n");
 			*exitCode = 2;
 
 			return false;
@@ -207,7 +207,7 @@ namespace editor_host
 				std::fprintf
 				(
 					stderr,
-					"prismlab_editor: --size expects WIDTHxHEIGHT of 1 to %d, got '%s'\n",
+					"PrismLabEditor: --size expects WIDTHxHEIGHT of 1 to %d, got '%s'\n",
 					MAX_WINDOW_DIMENSION,
 					sizeText
 				);
@@ -232,7 +232,7 @@ namespace editor_host
 			std::fprintf
 			(
 				stderr,
-				"prismlab_editor: --ui-scale expects a number from %.1f to %.1f, got '%s'\n",
+				"PrismLabEditor: --ui-scale expects a number from %.1f to %.1f, got '%s'\n",
 				static_cast<double>(editor::MIN_UI_SCALE),
 				static_cast<double>(editor::MAX_UI_SCALE),
 				scaleText
@@ -255,7 +255,7 @@ namespace editor_host
 		if (!editor::IsCullRequest(storage.m_CullMode.c_str()))
 		{
 			const char* const cullText = storage.m_CullMode.c_str();
-			std::fprintf(stderr, "prismlab_editor: --cull expects cpu, gpu or auto, got '%s'\n", cullText);
+			std::fprintf(stderr, "PrismLabEditor: --cull expects cpu, gpu or auto, got '%s'\n", cullText);
 			*exitCode = 2;
 
 			return false;
@@ -277,7 +277,7 @@ namespace editor_host
 
 		if (options.m_TourFramePrefix && (!hasTourPath || hasOtherScript))
 		{
-			std::fprintf(stderr, "prismlab_editor: --tour-frames requires --tour and no other scripted mode or --tour-steps\n");
+			std::fprintf(stderr, "PrismLabEditor: --tour-frames requires --tour and no other scripted mode or --tour-steps\n");
 
 			*exitCode = 2;
 
@@ -288,7 +288,7 @@ namespace editor_host
 
 		if (options.m_ShouldPlayTour && !hasTourPath)
 		{
-			std::fprintf(stderr, "prismlab_editor: --tour-play requires --tour\n");
+			std::fprintf(stderr, "PrismLabEditor: --tour-play requires --tour\n");
 
 			*exitCode = 2;
 
@@ -303,7 +303,7 @@ namespace editor_host
 	{
 		if (!result.m_IsOk)
 		{
-			std::fprintf(stderr, "prismlab_editor: %s (try --help)\n", result.m_Error.c_str());
+			std::fprintf(stderr, "PrismLabEditor: %s (try --help)\n", result.m_Error.c_str());
 
 			return false;
 		}
@@ -320,7 +320,7 @@ namespace editor_host
 
 		if (stray != result.m_Positional.end())
 		{
-			std::fprintf(stderr, "prismlab_editor: unknown flag %s (try --help)\n", stray->c_str());
+			std::fprintf(stderr, "PrismLabEditor: unknown flag %s (try --help)\n", stray->c_str());
 
 			return false;
 		}
@@ -328,7 +328,7 @@ namespace editor_host
 		// An empty path or name reads as a flag that was not given: a script would get an interactive window.
 		if (!result.m_FlagWithoutValue.empty())
 		{
-			std::fprintf(stderr, "prismlab_editor: %s needs a value\n", result.m_FlagWithoutValue.c_str());
+			std::fprintf(stderr, "PrismLabEditor: %s needs a value\n", result.m_FlagWithoutValue.c_str());
 
 			return false;
 		}
@@ -400,7 +400,7 @@ namespace editor_host
 			(!storage.m_IsSelfTest || storage.m_IsSmokeRun || hasScreenshotPath || hasTourPath || hasTourFramePrefix ||
 			 hasDemoName))
 		{
-			std::fprintf(stderr, "prismlab_editor: --selftest-frames requires --selftest and no other scripted mode\n");
+			std::fprintf(stderr, "PrismLabEditor: --selftest-frames requires --selftest and no other scripted mode\n");
 
 			*exitCode = 2;
 

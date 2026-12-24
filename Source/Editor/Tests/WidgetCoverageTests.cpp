@@ -59,7 +59,7 @@ namespace
 	constexpr u64 BUFFER_BYTES = 4096;
 	constexpr const char* INVENTORY_FILE = "EDITOR_FEATURES.md";
 	constexpr const char* INVENTORY_SECTION = "## Controls found in editor source";
-	constexpr const char* TOUR_FILE_STEM = "node_editor_basics";
+	constexpr const char* TOUR_FILE_STEM = "NodeEditorBasics";
 
 	// The Inspector's widget of each input type of a node card; one node of each type shows them all.
 	constexpr const char* INSPECTOR_FIELD_NAMES[] =
@@ -818,7 +818,7 @@ TEST_CASE("ABundledExampleAsksBeforeItReplacesUnsavedWork")
 
 	REQUIRE(ClickWidget(session, "Workspace/BeginMenu/File", ImGuiMouseButton_Left));
 	REQUIRE(ClickWidget(session, "Workspace/BeginMenu/Bundled Examples", ImGuiMouseButton_Left));
-	REQUIRE(ClickWidget(session, "Workspace/MenuItem/##example/01_brushed_copper.mtlx", ImGuiMouseButton_Left));
+	REQUIRE(ClickWidget(session, "Workspace/MenuItem/##example/01_BrushedCopper.mtlx", ImGuiMouseButton_Left));
 
 	CHECK(workspace->m_PendingDiscard != editor::DiscardAction::NONE);
 	CHECK(workspace->m_DocumentSerial == serial);

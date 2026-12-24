@@ -4,7 +4,7 @@
 // same golden, and the GPU image against the CPU reference. The goldens are written from the CPU reference, so they do not
 // depend on a
 // backend; the GPU is compared with a tolerance (rasterisation, filtering and derivatives round differently).
-// prismlab_render_text_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR]
+// PrismLabRenderTextGPUTests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR]
 // [--font FILE]
 //   exit 0 = pass, 1 = fail, 77 = skipped (no GPU, or no shaders where the build is allowed to lack them)
 
@@ -62,7 +62,7 @@ namespace
 	constexpr Scene SCENES[] =
 	{
 		{
-			.m_Name = "msdf_text_zoom_0_25x",
+			.m_Name = "MSDFTextZoom0_25x",
 			.m_Zoom = 0.25f,
 			.m_Width = 192,
 			.m_Height = 40,
@@ -70,7 +70,7 @@ namespace
 			.m_HasEffects = false,
 		},
 		{
-			.m_Name = "msdf_text_zoom_1x",
+			.m_Name = "MSDFTextZoom1x",
 			.m_Zoom = 1.0f,
 			.m_Width = 320,
 			.m_Height = 56,
@@ -78,7 +78,7 @@ namespace
 			.m_HasEffects = false,
 		},
 		{
-			.m_Name = "msdf_text_zoom_8x",
+			.m_Name = "MSDFTextZoom8x",
 			.m_Zoom = 8.0f,
 			.m_Width = 256,
 			.m_Height = 192,

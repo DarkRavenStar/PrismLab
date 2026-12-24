@@ -1,5 +1,5 @@
 // Source/Undo/UndoHistory.h
-// Guide: Docs/Learn/05-undo-tree.md
+// Guide: Docs/Learn/05-UndoTree.md
 // Undo history as a tree of states, stored as plain tables: steps (the states), changes (what each step changed) and one
 // byte arena (the old and new values). Undoing and then editing keeps the old branch, so every state ever reached can
 // be visited again, as in Vim's undo tree (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
@@ -24,7 +24,7 @@
 //   undo::Undo(history, bindings);   undo::Redo(history, bindings);   undo::JumpToStep(history, bindings, 3);
 //
 // In the debugger every row reads without help: labels and field paths are char arrays, the domain and the value type
-// are one pointer away (m_Domain->m_Name, m_ValueType->m_Name). Source/Undo/undo.natvis (linked into the PDB) and
+// are one pointer away (m_Domain->m_Name, m_ValueType->m_Name). Source/Undo/Undo.natvis (linked into the PDB) and
 // Source/Undo/GDB/UndoPrinters.py show the tree as rows with typed old and new values.
 // Who calls it: Source/Graph (graph::Graph::m_History), the editor documents, scene editing, the inspector.
 

@@ -1,6 +1,6 @@
 # Source/Render/Tests/ExpectStdoutFile.cmake
 # Runs `TOOL --frames ten --stdout-file OUTPUT_FILE` (a usage error) and checks that the file says why and ends with the code.
-# usage: cmake -DTOOL=<prismlab_render> -DOUTPUT_FILE=<file> -P ExpectStdoutFile.cmake
+# usage: cmake -DTOOL=<PrismLabRender> -DOUTPUT_FILE=<file> -P ExpectStdoutFile.cmake
 file(REMOVE "${OUTPUT_FILE}")
 execute_process(COMMAND "${TOOL}" --caps --frames ten --stdout-file "${OUTPUT_FILE}" RESULT_VARIABLE exitCode)
 if(NOT exitCode EQUAL 2)

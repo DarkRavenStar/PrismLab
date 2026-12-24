@@ -1,9 +1,9 @@
 // Source/Scene/Bench/PermuteBench.cpp
-// prismlab_scene_permute_bench: the row compaction of the scene tables (PermuteColumn in Scene.cpp), sequential against chunks
+// PrismLabScenePermuteBench: the row compaction of the scene tables (PermuteColumn in Scene.cpp), sequential against chunks
 // on the job system.
 //
-// Usage: prismlab_scene_permute_bench [--repeat N] [--sizes 1000,10000,100000,1000000] [--workers 1,3,7] [--chunks 4096,32768]
-//        prismlab_scene_permute_bench --selftest
+// Usage: PrismLabScenePermuteBench [--repeat N] [--sizes 1000,10000,100000,1000000] [--workers 1,3,7] [--chunks 4096,32768]
+//        PrismLabScenePermuteBench --selftest
 // Median of N runs (default 7) after 2 warm-up runs. Not a CTest test, but it exits with 1 when a chunked run writes other
 // columns than the sequential one, so it also tests the chunked algorithm. Build in Release and run with nothing else running.
 // --selftest checks the command-line parsing, the column comparison and the speed-up guard, and exits with 1 on a failure.
@@ -62,7 +62,7 @@ namespace
 	constexpr u32 SELFTEST_ROW_COUNT = 300;
 	constexpr u32 ANY_WORKER_COUNT = 0; // summary filter: every worker count
 	constexpr const char* USAGE =
-		"usage: prismlab_scene_permute_bench [--repeat N] [--sizes a,b] [--workers a,b] [--chunks a,b] | --selftest\n";
+		"usage: PrismLabScenePermuteBench [--repeat N] [--sizes a,b] [--workers a,b] [--chunks a,b] | --selftest\n";
 	constexpr const char* SELFTEST_OPTION = "--selftest";
 
 	// Elements of the other sizes (u32 is the 4-byte one).

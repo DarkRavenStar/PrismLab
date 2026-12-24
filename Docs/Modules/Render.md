@@ -29,7 +29,7 @@ render::Device device;
 render::CreateDevice(device, {});                       // native Vulkan when the probe passes, else SDL GPU
 render::ShaderBlobs blobs;
 // Tools/CompileShaders.py writes the blobs into this folder, next to the executable.
-render::LoadShaderBlobs("<exe folder>/shaders", render::UsesSPIRVShaders(device), blobs);
+render::LoadShaderBlobs("<exe folder>/Shaders", render::UsesSPIRVShaders(device), blobs);
 render::MaterialPreview preview;
 render::CreateMaterialPreview(preview, device, blobs, 256, { .m_Jobs = &jobSystem });
 render::SetPreviewShape(preview, render::MeshShape::SPHERE);
@@ -42,21 +42,21 @@ For your own scene, fill a `MeshTable`, a `MaterialTable` and an `InstanceTable`
 Make a `CullView` with `MakeCullView(viewProj, cameraPosition, farDistance, pass)` and call `RenderScene` with a `Renderer`.
 Only dirty rows of the instance table go to the GPU, and `SetTransform` marks them.
 Several renderers can mirror one instance table: `SetTransform` stamps the changed 256-row block with the table's version, and each renderer keeps its own `DirtyRowsReader`, so one renderer's upload does not hide the change from the others.
-An experiment, off by default: `renderer.m_UsesPackedInstances = true` (`prismlab_render --packed-instances on`) uploads the 32-byte `InstancePackedGPU` (translation in floats, the 3x3 linear part in halves, a 16-bit material id) instead of the 64-byte `InstanceGPU`; only the fixed-shader pipeline reads it, so the bindless pipeline and compiled materials keep the 64-byte record.
+An experiment, off by default: `renderer.m_UsesPackedInstances = true` (`PrismLabRender --packed-instances on`) uploads the 32-byte `InstancePackedGPU` (translation in floats, the 3x3 linear part in halves, a 16-bit material id) instead of the 64-byte `InstanceGPU`; only the fixed-shader pipeline reads it, so the bindless pipeline and compiled materials keep the 64-byte record.
 After `RemoveMesh`, `RenderScene` hides the rows that still use that mesh; code that culls without it calls `HideInstancesOfRemovedMeshes` first.
-In Visual Studio and VS Code (`cppvsdbg`), [rendertables.natvis](../../Source/Render/rendertables.natvis) shows an `InstanceTable` as one line per instance.
+In Visual Studio and VS Code (`cppvsdbg`), [RenderTables.natvis](../../Source/Render/RenderTables.natvis) shows an `InstanceTable` as one line per instance.
 Tests and tools can run without a host: `PrepareDrawStream` gives the `DrawList`, and `RunDrawList(stream, sink)` decodes it into `SetPipeline / SetMesh / Draw` calls.
 
 Command line, with no window and no input.
 Windows needs the Vulkan SDK for DXC when the shaders are built:
 
 ```
-prismlab_render --caps [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...]
-prismlab_render --preview out.png --shape sphere|plane|cube|torus|cylinder --size 256 --color 0.8,0.3,0.2 --metallic 0 --roughness 0.4
-prismlab_render --golden-check Source/Render/Tests/Golden/preview_sphere.png --backend vulkan      # exit 77 = skipped
-prismlab_render --scene stress --bench --instances 100000 --frames 200                             # CPU
-prismlab_render --scene stress --instances 10000 --frames 60 --animate 1 --screenshot out.png      # GPU
-prismlab_render --scene stress --instances 100000 --frames 100 --cull gpu --occlusion on        # GPU culling with Hi-Z occlusion
+PrismLabRender --caps [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...]
+PrismLabRender --preview out.png --shape sphere|plane|cube|torus|cylinder --size 256 --color 0.8,0.3,0.2 --metallic 0 --roughness 0.4
+PrismLabRender --golden-check Source/Render/Tests/Golden/PreviewSphere.png --backend vulkan      # exit 77 = skipped
+PrismLabRender --scene stress --bench --instances 100000 --frames 200                             # CPU
+PrismLabRender --scene stress --instances 10000 --frames 60 --animate 1 --screenshot out.png      # GPU
+PrismLabRender --scene stress --instances 100000 --frames 100 --cull gpu --occlusion on        # GPU culling with Hi-Z occlusion
 ```
 
 Use `--meshes N` with the stress scene to register N mesh slots (up to 4096) while keeping each instance's shape geometry.
@@ -85,7 +85,7 @@ The sections below follow this order.
 Culling, level of detail and back-face culling each have their own section.
 On the GPU path with occlusion the passes are `Uploads` -> `Particles` -> `CullPhase1` -> `Forward` -> `HizPass0..2` -> `CullPhase2` -> `UpdateHistory` -> `ForwardPhase2` -> `Readback`.
 `HizPass0..2` are compute passes that build up to four pyramid levels each (see "Hi-Z occlusion culling").
-`prismlab_render --scene stress --cull gpu --occlusion on --frame-graph` prints it.
+`PrismLabRender --scene stress --cull gpu --occlusion on --frame-graph` prints it.
 The Frame Graph panel of the editor draws the plan of the material preview (compute passes blue, buffers as circle sockets), not that of the stress picture or the Model Viewer; the preview runs without occlusion.
 
 ## Frame graph
@@ -129,7 +129,7 @@ Compile finds writers and readers through one table per resource and keeps free 
 It holds the passes with culled and merged flags.
 It holds the resources with their lifetimes and shared slots.
 It holds the render passes with each attachment's ops and bytes.
-`DescribeFrameGraph(graph)` prints the same as text (`prismlab_render --preview out.png --frame-graph`).
+`DescribeFrameGraph(graph)` prints the same as text (`PrismLabRender --preview out.png --frame-graph`).
 [FrameGraph/FrameGraphExecutor.h](../../Source/Render/FrameGraph/FrameGraphExecutor.h) executes a compiled graph on the Device.
 Pool slots become GPU textures.
 Each compiled render pass is one device render pass with the planned ops, and the merged passes record their draws in it.
@@ -143,7 +143,7 @@ On the renderer's CPU path the `Forward` prepare does cull, sort and stream, and
 The renderer builds its CPU-path frame this way: `Uploads`, `Forward`, plus `Readback` when the pixels are wanted.
 `Forward` has an imported colour target and a transient depth.
 The preview is exactly one render pass whose only attachment traffic is storing the colour.
-`prismlab_render --golden-check` asserts it: 1 pass, width x height x 4 bytes.
+`PrismLabRender --golden-check` asserts it: 1 pass, width x height x 4 bytes.
 Pass kinds are `RENDER`, `COPY` (readback), `COMPUTE` and `TRANSFER`, set with `SetPassType`.
 A readback pass records its own copy to a staging buffer at its place in the plan, so it captures the texture as it is at that pass.
 The executor then runs the pass's callback and lists the copy in `FrameGraphExecuteResult::m_ReadbackRequests`.
@@ -243,7 +243,7 @@ the depth prepass writes the depth, then the first Hi-Z level samples it in a co
 transition group 1 texture Depth: depth attachment (stages 0x30, access 0x600) -> shader read (stages 0x80, access 0x10)
 ```
 
-The rows are plain structs, so the debugger shows them as a table; [FrameGraph/framegraph.natvis](../../Source/Render/FrameGraph/framegraph.natvis) adds a one-line summary per row in Visual Studio and VS Code.
+The rows are plain structs, so the debugger shows them as a table; [FrameGraph/FrameGraph.natvis](../../Source/Render/FrameGraph/FrameGraph.natvis) adds a one-line summary per row in Visual Studio and VS Code.
 `DescribeFrameGraph` prints them as above.
 
 On native Vulkan the executor records them when `DeviceDesc::m_ShouldUsePlannedBarriers` is set (the default; `PRISMLAB_PLANNED_BARRIERS=0` turns it off): one `vkCmdPipelineBarrier2` per pass for the image and buffer barriers (plus one for the alias memory barriers when slots share bytes), with exact stages, accesses and layouts.
@@ -376,9 +376,9 @@ renderer.m_CullMode = render::CullMode::AUTO;                // CPU (default), G
 const render::GPUCullingProbe probe = render::ProbeGPUCulling(device, shaderDir);   // supported / recommended / reason
 ```
 
-`prismlab_render --scene stress --cull cpu|gpu|auto` runs either path.
+`PrismLabRender --scene stress --cull cpu|gpu|auto` runs either path.
 `auto`, the default, follows the probe (`ChooseCullMode`): the GPU path on mobile, `CullMode::AUTO` on desktop, the CPU path where it is not recommended.
-`prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
+`PrismLabRenderGPUCullGPUTests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
 [Benchmarks/Render.md](../Benchmarks/Render.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
 The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included; on the one mobile device measured, a Pixel 6 Pro (ARM Mali GPU) at 10,000 instances, it takes less CPU time than the CPU path and about the same GPU time ([PERFORMANCE.md](../PERFORMANCE.md#frame-time)); other mobile GPUs are untested.
@@ -387,7 +387,7 @@ The probe recommends the GPU path wherever the compute pipelines are created and
 
 Source files: [Occlusion.h](../../Source/Render/Occlusion.h), [Shaders/Hiz.hlsl](../../Source/Render/Shaders/Hiz.hlsl), [Shaders/Cull.hlsl](../../Source/Render/Shaders/Cull.hlsl).
 
-Two-phase occlusion on top of the GPU-driven tier (`renderer.m_Occlusion.m_IsEnabled = true`, `prismlab_render --scene stress --cull gpu --occlusion on`):
+Two-phase occlusion on top of the GPU-driven tier (`renderer.m_Occlusion.m_IsEnabled = true`, `PrismLabRender --scene stress --cull gpu --occlusion on`):
 
 1. **Phase 1** culls with the frustum and keeps only the instances that were drawn last frame, using a per-row visibility history buffer.
    The forward pass draws them and writes the depth.
@@ -447,7 +447,7 @@ Limits:
 - Two forward passes cost a depth store and two attachment loads.
   The frame graph plans them: see the attachment bytes in `--frame-graph`.
 
-`prismlab_render_occlusion_gpu_tests` runs on every backend.
+`PrismLabRenderOcclusionGPUTests` runs on every backend.
 It draws a wall of cubes over a field of spheres while the camera turns, with and without occlusion.
 The test requires:
 
@@ -717,11 +717,11 @@ Each of them reads only the format the device's backend takes (`UsesSPIRVShaders
 The fixed renderer, viewer and preview shaders (`Source/Render/Shaders/*.hlsl`) are compiled to SPIR-V by DXC on the build machine and packaged with the app.
 The device does not compile them at startup.
 
-- Android: in `Assets/shaders/` of the APK.
+- Android: in `Assets/Shaders/` of the APK.
   When `--shaders` is omitted, `Tools/Android.py build` runs the native build, then `Tools/CompileShaders.py --spirv-only`.
   Without DXC it warns, then stops with an error because the PreRotation blobs are missing (an APK without them shows a black screen in landscape).
   With `--shaders`, it copies that folder.
-- OpenHarmony: in `resources/rawfile/shaders/` of the HAP.
+- OpenHarmony: in `resources/rawfile/Shaders/` of the HAP.
   `Tools/OHOS.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
 
 #### Tier 2: material graphs, compiled on the device
@@ -775,7 +775,7 @@ Source files: [SampleCount.h](../../Source/Render/SampleCount.h).
 The renderer keeps its count for its life (`Renderer::m_SampleCount`): every pipeline it draws with is made for that count, the pipeline of a compiled material (`MaterialProgram::m_SampleCount`) and the particles (`CreateParticles(..., sampleCount)`) included.
 Libraries default to one sample, so tests and golden images stay exact.
 The views a person looks at ask for `DEFAULT_VIEW_SAMPLE_COUNT` (4, which every Vulkan device supports for colour and depth): the editor's stress view and material preview.
-`prismlab_render --preview` and `--scene stress` draw one sample unless `--msaa 1|2|4|8` asks for more, so their benchmarks and pictures stay comparable with runs measured before MSAA.
+`PrismLabRender --preview` and `--scene stress` draw one sample unless `--msaa 1|2|4|8` asks for more, so their benchmarks and pictures stay comparable with runs measured before MSAA.
 
 With more than one sample the forward pass draws into a multisampled colour and depth of the frame graph (`FrameGraphTextureDesc::m_SampleCount`), and the colour is resolved into the renderer's single-sample target when the render pass ends (`FrameGraphAttachmentDesc::m_ResolveTarget`):
 
@@ -908,7 +908,7 @@ Four small CC0 showcase models are committed in `Assets/` (the glass test uses T
 Other real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets.
 Without it the sample test prints a note and passes.
-`Tools/Check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `deps.local.tsv` and says in its note column whether the sample models were exercised.
+`Tools/Check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `Deps.local.tsv` and says in its note column whether the sample models were exercised.
 The models the tests use and their licences, taken from each model's own README (2026-11-02):
 
 | Model | Licence |
@@ -929,7 +929,7 @@ The importance sampling is filtered (GPU Gems 3, chapter 20): each sample reads 
 `BuildIBL` takes an optional `jobs::JobSystem`: the SH projection runs a job per face, the specular mips by cube lines and the BRDF table by rows.
 The bytes are the same for any thread count (each value is written by one job, the SH partial sums are added in face order), which `--ibl-bench` and `BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread` check.
 `IBLDesc` defaults to a 128 texel specular cube with 8 mips; `MakeShowcaseIBLDesc()` is 256 texels, 9 mips and 128 samples for pictures that are looked at closely.
-Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`), measured:
+Release build, studio environment, 8 threads (`PrismLabRender --ibl-bench`), measured:
 
 | Bake | One thread (ms) | Job system (ms) | Speed-up (x) |
 |---|---|---|---|
@@ -940,9 +940,9 @@ The viewer uploads the cube as RG11B10F (red, green and blue, no sign, negative 
 The environment is the procedural sky, an equirectangular Radiance `.hdr` image or an OpenEXR file (`LoadEnvironmentCube` picks the decoder from the bytes).
 OpenEXR files load through tinyexr ([ThirdParty/tinyexr](../../ThirdParty/tinyexr/README.md), `DecodeEXRImage`), but only with the compressions tinyexr knows: none, RLE, ZIPS, ZIP and PIZ.
 An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header, and a DWAA, DWAB, B44 or PXR24 file is refused with a message that names its compression.
-The default showcase lighting is the CC0 studio environment (`FindStudioEnvironment`): `Assets/studio.exr`, the CC0 "studio" HDRI from Blender's studio lights (1024 x 512, equirectangular, linear Rec.709, brightest texel about 118), stored with ZIP compression and half floats (1.5 MB), which tinyexr reads.
+The default showcase lighting is the CC0 studio environment (`FindStudioEnvironment`): `Assets/Studio.exr`, the CC0 "studio" HDRI from Blender's studio lights (1024 x 512, equirectangular, linear Rec.709, brightest texel about 118), stored with ZIP compression and half floats (1.5 MB), which tinyexr reads.
 The original is DWAB compressed (98 KB), which tinyexr cannot read; DWAB decodes to half floats, so the ZIP conversion is lossless, and [Environments/ConvertEXR.py](../../Source/Render/Environments/ConvertEXR.py) re-encodes a file and checks that no texel changed.
-`prismlab_render --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
+`PrismLabRender --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
 The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IBLTests.cpp](../../Source/Render/Tests/IBLTests.cpp)) loads it, so the ZIP path is covered.
 `PBR.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
 The colour ones use sRGB formats, and the mip chains are made on the CPU.
@@ -972,27 +972,27 @@ Not done:
 - Area lights.
 
 ```
-prismlab_render --viewer grid|lit-grid|model.glb [--env studio|sky|file.hdr|file.exr] [--bloom on|off] [--bloom-intensity F] [--exposure F] [--distance-scale F] [--ibl-size N] [--yaw R] [--pitch R] [--size 512x512] [--light model|none|sun|point|spot[,...]] [--shadow on|off] [--shadow-size N] --screenshot out.png
-prismlab_render --viewer-golden Source/Render/Tests/Golden/viewer_material_grid.png [--write] [--backend direct3d12|vulkan]
-prismlab_render --viewer-lights-golden Source/Render/Tests/Golden/viewer_lit_grid.png [--write] [--backend direct3d12|vulkan]
-prismlab_render --viewer-alpha-golden Source/Render/Tests/Golden/viewer_alpha_blend.png [--write] [--backend direct3d12|vulkan]
-prismlab_render --viewer-coat-golden Source/Render/Tests/Golden/viewer_clearcoat_transform.png [--write] [--backend direct3d12|vulkan]
-prismlab_render --viewer-studio-golden Source/Render/Tests/Golden/viewer_studio_bloom.png [--write] [--backend direct3d12|vulkan]
-prismlab_render --ibl-bench [--env studio|sky|file]
+PrismLabRender --viewer grid|lit-grid|model.glb [--env studio|sky|file.hdr|file.exr] [--bloom on|off] [--bloom-intensity F] [--exposure F] [--distance-scale F] [--ibl-size N] [--yaw R] [--pitch R] [--size 512x512] [--light model|none|sun|point|spot[,...]] [--shadow on|off] [--shadow-size N] --screenshot out.png
+PrismLabRender --viewer-golden Source/Render/Tests/Golden/ViewerMaterialGrid.png [--write] [--backend direct3d12|vulkan]
+PrismLabRender --viewer-lights-golden Source/Render/Tests/Golden/ViewerLitGrid.png [--write] [--backend direct3d12|vulkan]
+PrismLabRender --viewer-alpha-golden Source/Render/Tests/Golden/ViewerAlphaBlend.png [--write] [--backend direct3d12|vulkan]
+PrismLabRender --viewer-coat-golden Source/Render/Tests/Golden/ViewerClearcoatTransform.png [--write] [--backend direct3d12|vulkan]
+PrismLabRender --viewer-studio-golden Source/Render/Tests/Golden/ViewerStudioBloom.png [--write] [--backend direct3d12|vulkan]
+PrismLabRender --ibl-bench [--env studio|sky|file]
 ```
 
 The golden is a 7 x 5 grid of spheres in the procedural sky, with roughness along the columns and metallic down the rows.
 CTest `prismlab_render_viewer_golden_<backend>` checks every backend against one stored image within a tolerance.
 The earlier goldens run with the bloom off and their small bake (they check the lighting and the tone curve); `--viewer-studio-golden` is the same grid in the studio environment with the bloom on and the showcase bake.
-Hero captures with the courtyard environment and bloom (`--exposure 2`): [FlightHelmet](../Screenshots/render_hero_flighthelmet_courtyard.png), [ToyCar](../Screenshots/render_hero_toycar_courtyard.png), [ClearCoatCarPaint](../Screenshots/render_hero_clearcoat_courtyard.png).
-A command for these models and lighting: `prismlab_render --viewer Assets/<model>.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
-Screenshots of real models: [WaterBottle](../Screenshots/render_viewer_waterbottle.png), [FlightHelmet](../Screenshots/render_viewer_flighthelmet.png), the grid [render_viewer_material_grid.png](../Screenshots/render_viewer_material_grid.png).
-They are 512x512 pictures of `prismlab_render --viewer model.glb|grid --screenshot out.png`; WaterBottle is not among the bundled `Assets/`.
+Hero captures with the courtyard environment and bloom (`--exposure 2`): [FlightHelmet](../Screenshots/RenderHeroFlightHelmetCourtyard.png), [ToyCar](../Screenshots/RenderHeroToyCarCourtyard.png), [ClearCoatCarPaint](../Screenshots/RenderHeroClearcoatCourtyard.png).
+A command for these models and lighting: `PrismLabRender --viewer Assets/<model>.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Screenshots of real models: [WaterBottle](../Screenshots/RenderViewerWaterBottle.png), [FlightHelmet](../Screenshots/RenderViewerFlightHelmet.png), the grid [RenderViewerMaterialGrid.png](../Screenshots/RenderViewerMaterialGrid.png).
+They are 512x512 pictures of `PrismLabRender --viewer model.glb|grid --screenshot out.png`; WaterBottle is not among the bundled `Assets/`.
 
 Benchmark of the viewer (offscreen, no window; use a Release build for numbers):
 
 ```
-prismlab_render --viewer grid|lit-grid|model.glb --bench [--frames 200] [--instances 5000] [--size 512x512] [--backend vulkan|direct3d12] [--screenshot out.png]
+PrismLabRender --viewer grid|lit-grid|model.glb --bench [--frames 200] [--instances 5000] [--size 512x512] [--backend vulkan|direct3d12] [--screenshot out.png]
 ```
 
 It prints the median and the 95th percentile, in milliseconds, of the CPU time of each stage of `ViewerRender` over `--frames` frames (default 60) of an orbiting camera, after 3 warm-up frames.
@@ -1015,7 +1015,7 @@ The graph's base colour, metalness, roughness, index of refraction, emission and
 The index of refraction becomes the dielectric reflectance.
 So graph and glTF look the same under one environment.
 `CompileShaders.py` copies the `.hlsli` next to the blobs, because the pixel shader text is assembled at run time.
-Test: `RunViewerGraph` in `prismlab_render_material_gpu_tests` (every backend).
+Test: `RunViewerGraph` in `PrismLabRenderMaterialGPUTests` (every backend).
 GPU details: `TextureType::TEXTURE_CUBE`, mip levels and sampled-only textures are in `Device.h`.
 `UploadToTextureLevel` uploads one face of one mip.
 
@@ -1035,7 +1035,7 @@ Sizes are 64-bit: a 16384x16384 RGBA32F level is 4 GiB.
 Tables that grow (vertices, materials, instance rows, cull records) grow their buffers with `GrowBuffer`.
 The new capacity is the request plus half, in integers.
 When the device cannot create the bigger buffer, `GrowBuffer` returns `FAILED`, the old buffer stays, and the renderer ends that frame without drawing.
-Tests: `prismlab_render_tests` (bands, sizes, growth) and `prismlab_render_upload_gpu_tests` per backend (4096x4096 mip chain, 20 recycles in one frame (4 on the SDL GPU backends), RGBA16F and BC7 readback, destroyed destinations).
+Tests: `PrismLabRenderTests` (bands, sizes, growth) and `PrismLabRenderUploadGPUTests` per backend (4096x4096 mip chain, 20 recycles in one frame (4 on the SDL GPU backends), RGBA16F and BC7 readback, destroyed destinations).
 
 ## glTF materials
 
@@ -1170,7 +1170,7 @@ The importer reorders every primitive with meshoptimizer 1.2 ([ThirdParty/meshop
 
 The two reorderings keep every triangle, so they do not change the picture; the simplified levels of detail can.
 `GLTFReport::m_MeshOptimization` has the figures before and after: index-weighted ACMR with a 16-entry cache, and fetch overfetch.
-`prismlab_render --viewer model.glb` prints them.
+`PrismLabRender --viewer model.glb` prints them.
 
 How it keeps to the engine rules: `OptimizeModel(model, options, &jobSystem)` runs one task per primitive on the caller's job system.
 Without one it runs in order, with the same result.
@@ -1206,13 +1206,13 @@ That frame is also used for the clearcoat normal map and for primitives without 
 MikkTSpace uses the C heap for scratch arrays during one call and has no allocator hook.
 Nothing it allocates outlives the call.
 
-`prismlab_render --viewer normal-map` draws a sphere with a built-in bump normal map, a grid of domes made by [MakeNormalMapModel](../../Source/Render/ModelAsset.h).
+`PrismLabRender --viewer normal-map` draws a sphere with a built-in bump normal map, a grid of domes made by [MakeNormalMapModel](../../Source/Render/ModelAsset.h).
 `--tangents on|off` switches between the vertex tangents and the derivative frame.
-`prismlab_render --viewer-normal-golden Source/Render/Tests/Golden/viewer_normal_map.png` renders it both ways.
+`PrismLabRender --viewer-normal-golden Source/Render/Tests/Golden/ViewerNormalMap.png` renders it both ways.
 It fails when the two frames differ by more than 3 of 255 on average.
-Like every stored golden of `prismlab_render`, it samples its textures as RGBA8 on every GPU: compressed, the normal map would decode from BC5 on desktop GPUs and from ASTC 4x4 on ARM Mali GPUs, and the bumps would differ by codec.
+Like every stored golden of `PrismLabRender`, it samples its textures as RGBA8 on every GPU: compressed, the normal map would decode from BC5 on desktop GPUs and from ASTC 4x4 on ARM Mali GPUs, and the bumps would differ by codec.
 A flipped tangent or bitangent turns the domes into dents.
-Then it compares the vertex-tangent picture with [Tests/Golden/viewer_normal_map.png](../../Source/Render/Tests/Golden/viewer_normal_map.png) (CTest `prismlab_render_viewer_normal_golden_<backend>`).
+Then it compares the vertex-tangent picture with [Tests/Golden/ViewerNormalMap.png](../../Source/Render/Tests/Golden/ViewerNormalMap.png) (CTest `prismlab_render_viewer_normal_golden_<backend>`).
 
 ## Direct lights and shadows
 
@@ -1250,7 +1250,7 @@ So glTF materials, which use `PBR.hlsl`, get the same result as compiled materia
   `ShadowSettings` exposes the resolution, both biases, the filter radius and an on/off switch.
   The biases are in texels, so they survive a resolution change.
   A nonzero depth bias also includes one D16 depth step to account for quantization.
-  The editor panel has the switch, both biases and the filter radius; the resolution is set in code, and `prismlab_render` has `--shadow-size` for it.
+  The editor panel has the switch, both biases and the filter radius; the resolution is set in code, and `PrismLabRender` has `--shadow-size` for it.
 - **Reflection and layout.** `LightRecord`, `LightType` and `ShadowSettings` carry metagen tags (`META_STRUCT(inspect)`, tooltips and ranges).
   So `prismlab_render_core` registers them with `REFLECT_DECLARE_MODULE(prismlab_render_core)`, and they serialise to JSON (tested).
   The position and direction of a light stay out of the tables because `core::Vec3` is not a reflected type yet.
@@ -1265,9 +1265,9 @@ So glTF materials, which use `PBR.hlsl`, get the same result as compiled materia
   A light has type, colour, intensity, azimuth, elevation, distance, cone and shadow flag.
 - **Test.**
   CTest `prismlab_render_viewer_lights_golden_<backend>` renders `lit-grid`: the material grid above a ground plane with a cube in front.
-  It uses the sun and compares every backend with [Tests/Golden/viewer_lit_grid.png](../../Source/Render/Tests/Golden/viewer_lit_grid.png).
-  [Docs/Screenshots/render_viewer_lit_grid.png](../Screenshots/render_viewer_lit_grid.png) is the same scene larger, with five times the matching sun (`--sun-scale 5`).
-  [render_viewer_point_spot.png](../Screenshots/render_viewer_point_spot.png) shows a point and a spot light without the sun (`--light none,point,spot`).
+  It uses the sun and compares every backend with [Tests/Golden/ViewerLitGrid.png](../../Source/Render/Tests/Golden/ViewerLitGrid.png).
+  [Docs/Screenshots/RenderViewerLitGrid.png](../Screenshots/RenderViewerLitGrid.png) is the same scene larger, with five times the matching sun (`--sun-scale 5`).
+  [RenderViewerPointSpot.png](../Screenshots/RenderViewerPointSpot.png) shows a point and a spot light without the sun (`--light none,point,spot`).
 
 ## Texture compression
 
@@ -1358,16 +1358,16 @@ Both cameras stop short of a vertical view and keep the distance inside named li
 
 Source files: [ModelShowcase.h](../../Source/Render/ModelShowcase.h).
 
-`prismlab_render --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models.
+`PrismLabRender --scene stress --models a.glb,b.glb,grid --instances 20000 --cull gpu --screenshot out.png` fills the stress lattice with copies of real models.
 Each is normalised to about one unit and tinted by a pattern of 8 tints over `StressDesc::m_MaterialVariantCount` variants (32 by default, `--material-variants N`; `--no-tint` gives 1).
 They are drawn through the same CPU or GPU-driven path as the primitives.
 A copy has one instance row per glTF node; `StressScene::m_PlacementFirstRow` and `m_RowFromPlacement` record which rows a placement owns and their transform below it.
 So `--animate P` moves a copy's rows together and keeps the node transforms (ToyCar's 0.0001 node scale included).
-[Docs/Screenshots/render_showcase_models_20000.png](../Screenshots/render_showcase_models_20000.png): 20,000 copies of FlightHelmet and SciFiHelmet from `Assets/` under `courtyard.exr`, with GPU culling.
-A command for this scene: `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/courtyard.exr --size 1600x900 --screenshot out.png`.
+[Docs/Screenshots/RenderShowcaseModels20000.png](../Screenshots/RenderShowcaseModels20000.png): 20,000 copies of FlightHelmet and SciFiHelmet from `Assets/` under `Courtyard.exr`, with GPU culling.
+A command for this scene: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/Courtyard.exr --size 1600x900 --screenshot out.png`.
 The tool picks its default backend: native Vulkan when the machine has it, else SDL GPU.
 Material parameters are per instance in both paths, with the material id in the instance record and the factors in a storage buffer.
-`prismlab_render_gpu_cull_gpu_tests` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path.
+`PrismLabRenderGPUCullGPUTests` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path.
 The two pictures are equal within the test's tolerance (mean difference under 1.5, under 1 % of pixels off by more than 24).
 Textures per instance are the limit.
 SDL GPU has no bindless tables, so the tables carry colour, metallic and roughness only.
@@ -1378,11 +1378,11 @@ On native Vulkan with the bindless tier the showcase draws the models' real mate
 base colour, metallic-roughness, normal, occlusion and emissive textures times their factors, as glTF 2.0 defines them.
 It draws them solid and single-sided: alpha modes, back faces, transmission, clear coat, sheen, specular, the index of refraction, texture transforms, the second UV set, the shading of unevenly scaled nodes and the glTF samplers are for the model viewer, and `--models` prints a warning for each that a model uses, samplers excepted.
 [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli) reads the material once (`EvaluateBindlessSurface`); [ForwardBindless.hlsl](../../Source/Render/Shaders/ForwardBindless.hlsl) lights it with one directional light and [ForwardEnvironmentBindless.hlsl](../../Source/Render/Shaders/ForwardEnvironmentBindless.hlsl) with the image based lighting of `--env`.
-`--models` uses the studio environment (`Assets/studio.exr`) when it is found; `--no-env` keeps the directional light, `--env sky|file` names another environment, and `--no-tint` keeps every copy's own colours.
+`--models` uses the studio environment (`Assets/Studio.exr`) when it is found; `--no-env` keeps the directional light, `--env sky|file` names another environment, and `--no-tint` keeps every copy's own colours.
 Without the bindless tier the showcase is not drawn (the textures need it).
 Normal maps use the mesh's tangent (`Vertex::m_Tangent`, glTF `TANGENT`: xyz and the bitangent sign) when the model has one, and a frame derived per pixel from the UV derivatives when it has none; the map's blue channel is read, so the showcase stores normal maps with all channels (BC7) and not as BC5.
 The vertex is 36 bytes (position, normal, UV, and a four-byte SNORM tangent).
-`prismlab_render_showcase_environment_gpu_tests` draws a checkerboard sphere through both shaders and fails when the model's pixels are black or vary no more than the same model with factors only.
+`PrismLabRenderShowcaseEnvironmentGPUTests` draws a checkerboard sphere through both shaders and fails when the model's pixels are black or vary no more than the same model with factors only.
 
 ## GPU particles
 
@@ -1395,7 +1395,7 @@ One indirect indexed draw of camera-facing quads draws them.
 The CPU only supplies the time step.
 `renderer.m_Particles = &system` makes `RenderScene` record the simulation before the forward pass and draw inside it.
 The camera axes come from `ViewParameters`.
-`prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 3000 --cull gpu --particles 20000 --env Assets/courtyard.exr --env-yaw 3 --frames 120 --size 1280x720 --screenshot out.png`: [Docs/Screenshots/render_showcase_particles.png](../Screenshots/render_showcase_particles.png) (a fountain among thousands of glTF models).
+`PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 3000 --cull gpu --particles 20000 --env Assets/Courtyard.exr --env-yaw 3 --frames 120 --size 1280x720 --screenshot out.png`: [Docs/Screenshots/RenderShowcaseParticles.png](../Screenshots/RenderShowcaseParticles.png) (a fountain among thousands of glTF models).
 Numbers and limits are in [Benchmarks/Render.md](../Benchmarks/Render.md), "GPU particles".
 
 ## MSDF text
@@ -1423,8 +1423,8 @@ No timing of the text pass is recorded in [Benchmarks/Render.md](../Benchmarks/R
 `DrawMSDFText` records one pass (clear, then the quads) with weight, outline and shadow from a `ui::TextStyle`.
 The shader has a second fragment entry, `PSMSDFTextSDL`, for SDL's GPU renderer (`SDL_GPURenderState`).
 The editor uses it with `--renderer gpu`.
-`prismlab_render_text_gpu_tests` renders the text at 0.25x, 1x and 8x on each backend.
-It compares the result with the CPU reference and with `Tests/Golden/msdf_text_zoom_*.png`.
+`PrismLabRenderTextGPUTests` renders the text at 0.25x, 1x and 8x on each backend.
+It compares the result with the CPU reference and with `Tests/Golden/MSDFTextZoom*.png`.
 `--write` rewrites them from the CPU reference.
 
 ## Reference
@@ -1449,58 +1449,58 @@ the source layout, the tests and what each proves, and the limits.
 - `prismlab::render_ui`.
   - Files: [UI/StatsPanel.h](../../Source/Render/UI/StatsPanel.h).
   - Needs: ImGui.
-- `prismlab_render`.
+- `PrismLabRender`.
   Files: [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp).
   It is the command-line tool.
 
 ### Tests
 
-- `prismlab_render_tests`.
+- `PrismLabRenderTests`.
   What it proves: meshes well formed and wound outwards, frustum, cull equals brute force, radix sort stable, stream grouping and delta encoding, dirty ranges, handle checks.
   Where: host-free, every compiler.
-- `prismlab_render_tests` (lights).
+- `PrismLabRenderTests` (lights).
   What it proves: attenuation and range window, spot cone ramp, light table handles, shader packing (disabled lights skipped, one shadow caster), shadow fit contains the bounding sphere and snaps to whole texels, orthographic projection, glTF `KHR_lights_punctual` import.
   Where: host-free, every compiler.
-- `prismlab_render_tests` (camera controls).
+- `PrismLabRenderTests` (camera controls).
   What it proves: [Tests/CameraControlsTests.cpp](../../Source/Render/Tests/CameraControlsTests.cpp): the mouse cameras of the material preview and the model viewer ([CameraControls.h](../../Source/Render/CameraControls.h)): no input keeps the resting view bit for bit, a pan moves eye and target together, the pan, the elevation and the distance stay in their ranges, and the placement matches values worked out by hand.
   Where: host-free, every compiler.
-- `prismlab_render_tests` (tangents).
+- `PrismLabRenderTests` (tangents).
   What it proves: [Tests/TangentTests.cpp](../../Source/Render/Tests/TangentTests.cpp): the tangent follows the UV direction and the bitangent points up the image, a mirrored island flips the sign not the bitangent, unit tangents orthogonal to the normals with split seams on a sphere, UV set 1, only normal-mapped primitives without tangents are processed (serial equals parallel), the importer generates tangents or keeps the file's.
   Where: host-free, every compiler.
-- `prismlab_render_draw_list_allocation_tests`.
+- `PrismLabRenderDrawListAllocationTests`.
   What it proves: [Tests/ViewerDrawListAllocationTests.cpp](../../Source/Render/Tests/ViewerDrawListAllocationTests.cpp): the model viewer's draw lists ([ViewerDrawLists.h](../../Source/Render/ViewerDrawLists.h)) sort opaque draws front to back (single-sided before double-sided) and blended draws back to front, with ties in model order; a repeated frame takes nothing from the global heap.
   Where: host-free, every compiler.
-- `engine_core_tests` (pending slots; the code lives in Core).
+- `EngineCoreTests` (pending slots; the code lives in Core).
   What it proves: [Tests/PendingSlotsTests.cpp](../../Source/Core/Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](../../Source/Core/PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage.
   Where: host-free, every compiler.
-- `prismlab_render_tests` (descriptor-set cache).
+- `PrismLabRenderTests` (descriptor-set cache).
   What it proves: [Tests/DescriptorSetCacheTests.cpp](../../Source/Render/Tests/DescriptorSetCacheTests.cpp): the table ([DescriptorSetCache.h](../../Source/Render/DescriptorSetCache.h)) stays at its capacity over 10,000 distinct sets without new storage, gives up the set unused longest but none of the open frame, tells layouts and resource counts apart, agrees with a plain list through adds and removals, drops every set of the destroyed resources in one sweep so none is found again, and asks for a sweep when its list of them is full.
   Where: host-free, every compiler.
-- `prismlab_render_tests` (frame-data ring).
+- `PrismLabRenderTests` (frame-data ring).
   What it proves: [Tests/FrameDataRingTests.cpp](../../Source/Render/Tests/FrameDataRingTests.cpp): where a uniform push starts, how far the ring ([FrameDataRing.h](../../Source/Render/FrameDataRing.h)) grows for a push that does not fit, and when no ring can hold it.
   Where: host-free, every compiler.
 - `prismlab_render_viewer_normal_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
   What it proves: the bump sphere with vertex tangents equals the same scene with the derivative frame (mean difference under 3 of 255) and the stored image.
   Where: needs a GPU and compiled shaders, else SKIP (77).
-- `prismlab_render_tests` (mesh optimisation).
+- `PrismLabRenderTests` (mesh optimisation).
   What it proves: [Tests/MeshOptimizeTests.cpp](../../Source/Render/Tests/MeshOptimizeTests.cpp): a shuffled sphere keeps its triangle set and loses more than half its ACMR (figures printed), the second UV stream follows the vertex remap, LOD levels shrink with growing error and valid indices, `SelectLOD` picks the coarsest level under the pixel limit, serial and job-system runs give the same primitives, the importer optimises unless told not to.
   Where: host-free, every compiler.
-- `prismlab_render_tests` (materials).
+- `PrismLabRenderTests` (materials).
   What it proves: hand-written `.gltf` files in [Tests/MaterialTests.cpp](../../Source/Render/Tests/MaterialTests.cpp): alpha modes and cutoff, texture transform and its UV set override, sampler wrap and filter mapping, `TEXCOORD_1`, emissive strength / IOR / specular / clearcoat values and defaults, transmission and volume imported without a warning, the packed GPU constants and texture registers, the packed vertex (direction error, bitangent sign, missing attributes), `TextureTransformMatrix` against the specification, back-to-front sorting, mip chains with and without a job system, parallel decoding equal to serial, reflected material structs round-trip through JSON.
   Where: host-free, every compiler.
 - `prismlab_render_viewer_alpha_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
-  What it proves: three blended panes (the nearest is added first, so the order is the sort's), opaque spheres behind them and a masked card with a cut-out shadow match [Tests/Golden/viewer_alpha_blend.png](../../Source/Render/Tests/Golden/viewer_alpha_blend.png).
+  What it proves: three blended panes (the nearest is added first, so the order is the sort's), opaque spheres behind them and a masked card with a cut-out shadow match [Tests/Golden/ViewerAlphaBlend.png](../../Source/Render/Tests/Golden/ViewerAlphaBlend.png).
   Where: needs a GPU and compiled shaders, else SKIP (77).
 - `prismlab_render_viewer_coat_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
-  What it proves: five texture transforms (identity, scale, rotation, offset with a mirrored / clamped sampler, UV set 1) over five clearcoat weights match [Tests/Golden/viewer_clearcoat_transform.png](../../Source/Render/Tests/Golden/viewer_clearcoat_transform.png).
+  What it proves: five texture transforms (identity, scale, rotation, offset with a mirrored / clamped sampler, UV set 1) over five clearcoat weights match [Tests/Golden/ViewerClearcoatTransform.png](../../Source/Render/Tests/Golden/ViewerClearcoatTransform.png).
   Where: needs a GPU and compiled shaders, else SKIP (77).
 - `prismlab_render_viewer_lights_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
   What it proves: the lit grid with a shadow-casting sun matches one stored image on every backend.
   Where: needs a GPU and compiled shaders, else SKIP (77).
-- `prismlab_render_tests` (textures).
+- `PrismLabRenderTests` (textures).
   What it proves: format choice for desktop, mobile, both and neither capability sets, unaligned sizes fall back; block and mip sizes; image roles from material use; mip filter (linear-light sRGB, renormalised normals); round trip PSNR above a floor for BC7 (sRGB and linear), BC5, BC4 and ASTC (colour, two-channel, one-channel); parallel compression equals serial; cache file (KTX2) round trip, damaged files rejected, cache hit on the second load.
   Where: host-free, every compiler.
-- `prismlab_render_ui_tests`.
+- `PrismLabRenderUITests`.
   What it proves: the stats panel draws a headless ImGui frame.
   Where: apps build.
 - `prismlab_render_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
@@ -1512,7 +1512,7 @@ the source layout, the tests and what each proves, and the limits.
 - `prismlab_render_gpu_cull_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
   What it proves: GPU culling equals the CPU: visible count, per-mesh counts and row sets, offsets, indirect arguments, the GPU-written draw count; the row sets of both occlusion phases with a depth test that hides nothing; empty cases.
   Where: needs a GPU and the compute culling shaders, else SKIP (77).
-- `prismlab_render_tests` (frame graph prepare).
+- `PrismLabRenderTests` (frame graph prepare).
   What it proves: a culled pass's prepare never runs; two prepares must overlap on two threads (fails if the work runs on the caller's own loop); one job per surviving prepare, also for passes merged into one render pass; no job system runs them in plan order.
   Where: host-free, every compiler.
 - `prismlab_render_frame_prepare_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
@@ -1524,7 +1524,7 @@ the source layout, the tests and what each proves, and the limits.
 - `prismlab_render_caps_vulkan`.
   What it proves: the capability report of the native backend prints.
   Where: needs a Vulkan 1.3 GPU, else SKIP (77).
-- `prismlab_render_executor_tests`.
+- `PrismLabRenderExecutorTests`.
   What it proves: [Tests/FrameGraphExecutorTests.cpp](../../Source/Render/Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both copies are reported; [Tests/ViewerPictureHashTests.cpp](../../Source/Render/Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](../../Source/Render/Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format.
   Where: host-free, apps build.
 - `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation`, `_vulkan_two_slots`.
@@ -1533,7 +1533,7 @@ the source layout, the tests and what each proves, and the limits.
 - `prismlab_render_frame_slots_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`.
   What it proves: [Tests/FrameSlotsGPUTest.cpp](../../Source/Render/Tests/FrameSlotsGPUTest.cpp): slot selection and the completed frame number (SDL GPU keeps one slot); on native Vulkan a destroy inside a frame waits for that frame, and with two slots each has its own command pools, descriptor pools and timestamp queries, which the other slot's frame leaves as they are; drops `PRISMLAB_FRAME_SLOTS` from its own environment, so the variable does not change the result (a separate CTest case runs it with the variable set).
   Where: needs a GPU, else SKIP (77).
-- `prismlab_render_tests` (MSAA).
+- `PrismLabRenderTests` (MSAA).
   What it proves: [Tests/SampleCountTests.cpp](../../Source/Render/Tests/SampleCountTests.cpp): the count a view gets from the device's counts and the values of `--msaa`; [Tests/FrameGraphMultisampleTests.cpp](../../Source/Render/Tests/FrameGraphMultisampleTests.cpp): the resolve plan (samples never stored, only the resolved bytes counted, the resolve target's transition), a resolve target read after its pass, the `SAMPLE_COUNT_MISMATCH` cases and pool slots per count.
   Where: host-free, every compiler.
 - `prismlab_render_multisample_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_sync_validation`.
@@ -1546,9 +1546,9 @@ the source layout, the tests and what each proves, and the limits.
   What it proves: the viewer benchmark runs end to end (the material grid, 100 instances).
   Where: needs a GPU and compiled shaders, else SKIP (77).
 
-Manual test: run `prismlab_render --preview out.png` on each backend and look at the image.
+Manual test: run `PrismLabRender --preview out.png` on each backend and look at the image.
 A lit orange sphere on a dark background is right.
-To refresh the golden after an intended shading change: `prismlab_render --golden-check <golden.png> --backend direct3d12 --write`, look at it, commit it.
+To refresh the golden after an intended shading change: `PrismLabRender --golden-check <golden.png> --backend direct3d12 --write`, look at it, commit it.
 
 ### Limits
 
@@ -1573,4 +1573,4 @@ The renderer has these limits:
 - The model viewer draws opaque surfaces front to back, single-sided before double-sided; what the extra material binds of that order cost is not measured.
 
 Android: `render_core` and `render_gpu` compile.
-`Tools/Android.py render` runs `prismlab_render` and its shaders as a render-only APK on the Android x86_64 emulator; the renderer has also run on a Pixel 6 Pro (see [PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
+`Tools/Android.py render` runs `PrismLabRender` and its shaders as a render-only APK on the Android x86_64 emulator; the renderer has also run on a Pixel 6 Pro (see [PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).

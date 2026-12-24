@@ -20,10 +20,10 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
   [graph](../../Source/Graph).
   - Namespace: `graph::`.
   - What: graph tables, shared types, undo/redo.
-- **`engine_graph_tests`**:
+- **`EngineGraphTests`**:
   [Tests](../../Source/Graph/Tests).
   What: CTest.
-- **`engine_graph_bench`**:
+- **`EngineGraphBench`**:
   [bench](../../Source/Graph/Bench/GraphBench.cpp).
   What: not a test; option `ENGINE_GRAPH_BENCH` (OFF by default).
 
@@ -253,7 +253,7 @@ How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1966-
 Cost:
 O(nodes + links) after the order exists, and no allocation beyond the output and two scratch vectors (one level per node slot, one cursor per level).
 The time of a parallel pass is bounded by the number of levels, not the number of nodes, because the levels run one after the other: a long chain has one node per level and gets no speed-up, a wide shallow graph gets as many workers as it has nodes in a level.
-Only the graph tests and `engine_graph_level_bench` call `TopologicalLevels` or `ForEachNodeByLevel` today.
+Only the graph tests and `EngineGraphLevelBench` call `TopologicalLevels` or `ForEachNodeByLevel` today.
 The material compiler walks the plain topological order on one thread ([Material.md](Material.md)).
 
 ## How it works
@@ -315,7 +315,7 @@ Kahn's algorithm was chosen over a depth-first sort because it produces the cycl
 
 ## Tests
 
-`engine_graph_tests` (CTest) runs [api_tests.cpp](../../Source/Graph/Tests/api_tests.cpp), [SupportTests.cpp](../../Source/Graph/Tests/SupportTests.cpp), [LevelTests.cpp](../../Source/Graph/Tests/LevelTests.cpp), [PruneTests.cpp](../../Source/Graph/Tests/PruneTests.cpp) (the step and byte limits of the history) and [GraphPropertyTests.cpp](../../Source/Graph/Tests/GraphPropertyTests.cpp) (random edits keep the graph an acyclic, consistent DAG).
+`EngineGraphTests` (CTest name `engine_graph_tests`) runs [APITests.cpp](../../Source/Graph/Tests/APITests.cpp), [SupportTests.cpp](../../Source/Graph/Tests/SupportTests.cpp), [LevelTests.cpp](../../Source/Graph/Tests/LevelTests.cpp), [PruneTests.cpp](../../Source/Graph/Tests/PruneTests.cpp) (the step and byte limits of the history) and [GraphPropertyTests.cpp](../../Source/Graph/Tests/GraphPropertyTests.cpp) (random edits keep the graph an acyclic, consistent DAG).
 The API tests cover:
 
 - stale handles after removal and after slot reuse
@@ -335,12 +335,12 @@ The API tests cover:
 - table growth from capacity 1 to 2000 nodes
 
 ```
-cmake --preset msvc && cmake --build --preset msvc --target engine_graph_tests && ctest --preset msvc -R graph
+cmake --preset msvc && cmake --build --preset msvc --target EngineGraphTests && ctest --preset msvc -R graph
 ```
 
 ## Benchmarks
 
-`engine_graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
-`engine_graph_dod_parallel_bench` measures what `jobs::ParallelFor` gives the read-only passes (options `--repeat N`, `--nodes N`, `--width W,W,...`).
-Configure with `-DENGINE_GRAPH_BENCH=ON`, then run the Release build: `build/<preset>/bin/Release/engine_graph_bench` (options `--repeat N`, `--sizes 1000,10000`).
+`EngineGraphBench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
+`EngineGraphDODParallelBench` measures what `jobs::ParallelFor` gives the read-only passes (options `--repeat N`, `--nodes N`, `--width W,W,...`).
+Configure with `-DENGINE_GRAPH_BENCH=ON`, then run the Release build: `Build/<PresetFolder>/Bin/Release/EngineGraphBench` (options `--repeat N`, `--sizes 1000,10000`).
 A list option (`--sizes`, `--width`) that is not whole numbers above 0 separated by commas is refused.

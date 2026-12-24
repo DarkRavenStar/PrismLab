@@ -1,7 +1,7 @@
 # Cmake/EngineUtil.cmake
 # Helpers shared by the engine and by projects that consume it: warnings, Windows manifest, test registration.
-set(ENGINE_MANIFEST_RC "${CMAKE_CURRENT_LIST_DIR}/asInvoker.rc" CACHE INTERNAL "asInvoker resource")
-set(ENGINE_MANIFEST_FILE "${CMAKE_CURRENT_LIST_DIR}/asInvoker.manifest" CACHE INTERNAL "asInvoker manifest")
+set(ENGINE_MANIFEST_RC "${CMAKE_CURRENT_LIST_DIR}/AsInvoker.rc" CACHE INTERNAL "asInvoker resource")
+set(ENGINE_MANIFEST_FILE "${CMAKE_CURRENT_LIST_DIR}/AsInvoker.manifest" CACHE INTERNAL "asInvoker manifest")
 
 # Enables the resource compiler when the toolchain has one (rc.exe, llvm-rc, windres); zig has none, so no manifest there.
 macro(engine_enable_resources)
@@ -47,7 +47,7 @@ endfunction()
 
 # Embeds the asInvoker manifest into an executable (Windows only; no-op elsewhere).
 #   cl:                      the .manifest file as a source (the linker embeds it).
-#   clang-cl, mingw:         a resource (asInvoker.rc); with an MSVC-style linker the automatic manifest is switched off,
+#   clang-cl, mingw:         a resource (AsInvoker.rc); with an MSVC-style linker the automatic manifest is switched off,
 #                            because merging it through llvm-mt produced exes that fail to start.
 #   clang++ (MSVC linker):   nothing to add. CMake always passes /MANIFEST:EMBED, after a switch in a response file too, so
 #                            a resource collides with it; lld-link's own manifest already asks for asInvoker.
@@ -69,9 +69,12 @@ function(engine_embed_manifest target)
 endfunction()
 
 # Test executable: doctest (engine::doctest: doctest plus the one shared main) registered with CTest. The exit code is 0, 1 or 77 (Test/TestSkip.h).
-#   engine_add_tests(<exe-name> SOURCES a.cpp b.cpp LIBS engine::core [LABELS stress|fuzz])
+#   engine_add_tests(<ProgramName> TEST <ctest_name> SOURCES a.cpp b.cpp LIBS engine::core [LABELS stress|fuzz])
 function(engine_add_tests name)
-    cmake_parse_arguments(ARG "" "" "SOURCES;LIBS;LABELS" ${ARGN})
+    cmake_parse_arguments(ARG "" "TEST" "SOURCES;LIBS;LABELS" ${ARGN})
+    if(NOT ARG_TEST)
+        message(FATAL_ERROR "${name}: engine_add_tests needs TEST <ctest_name>")
+    endif()
     add_executable(${name} ${ARG_SOURCES})
     if(NOT ENGINE_DOCTEST_DIR)
         message(FATAL_ERROR "${name} uses doctest: set ENGINE_DOCTEST_DIR to the doctest repository folder")
@@ -79,11 +82,11 @@ function(engine_add_tests name)
     target_link_libraries(${name} PRIVATE engine::doctest ${ARG_LIBS})
     engine_target_warnings(${name})
     engine_embed_manifest(${name})
-    add_test(NAME ${name} COMMAND ${name})
+    add_test(NAME ${ARG_TEST} COMMAND ${name})
     # LABELS: "stress" marks tests of lock-free or threaded code and "fuzz" tests that feed damaged input; Tools/Sanitize.py runs
     # `ctest -L stress` and `ctest -L fuzz` under AddressSanitizer, UBSan and ThreadSanitizer (Cmake/Sanitizers.cmake).
     if(ARG_LABELS)
-        set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
+        set_tests_properties(${ARG_TEST} PROPERTIES LABELS "${ARG_LABELS}")
     endif()
 endfunction()
 

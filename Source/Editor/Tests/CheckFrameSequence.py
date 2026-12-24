@@ -1,7 +1,7 @@
 # Source/Editor/Tests/CheckFrameSequence.py
 """Records a short tour with the native Vulkan renderer in a hidden window and checks the numbered PNG files.
 
-Usage: python -I CheckFrameSequence.py <prismlab_editor> <tour file> <output folder> <width> <height>
+Usage: python -I CheckFrameSequence.py <PrismLabEditor> <tour file> <output folder> <width> <height>
 Exit code: 0 passed, 1 failed, 77 skipped (no Vulkan 1.3 device, or no video device: the editor itself exits 77).
 Checks: the editor exits 0 and says it drew with vulkan-native; the files are numbered 000001 up without a gap; every file is a PNG
 of the window size (IHDR); the first and a later picture are not one colour (decoded here with zlib, no third-party package);

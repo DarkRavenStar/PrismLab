@@ -14,7 +14,7 @@
 //   Every rule here is ours (summary: README.md).
 //   This file holds what belongs in headers: names, types, enums, structs, templates, macros.
 //   CodingStandard.cpp holds what belongs in .cpp files: layout of statements, calls, initializers, control flow.
-//   Both files are compiled by the target prismlab_style_examples (Docs/Style/CMakeLists.txt).
+//   Both files are compiled by the target PrismLabStyleExamples (Docs/Style/CMakeLists.txt).
 //   So the examples stay valid.
 //   Cases that only differ in taste are marked [allowed variation].
 //   Both forms of such a case are legal and the author chooses.
@@ -665,5 +665,5 @@ inline u32 WrapIndex(u32 index, u32 count)
 // Checked by: review.
 // TODO(ABC-12): replace the linear search once the table is sorted
 
-// Entry point of the target prismlab_style_examples: runs the examples of both files and returns the number of failures.
+// Entry point of the target PrismLabStyleExamples: runs the examples of both files and returns the number of failures.
 int RunStyleExamples();

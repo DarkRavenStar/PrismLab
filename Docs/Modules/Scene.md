@@ -22,8 +22,8 @@ The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor
 - **[SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp)**: undo / redo of rename, reparent, local transform, visibility, and adding and deleting nodes on the undo tree (`SCENE_CHANGES`); groups.
 - **[ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp)**: fill the scene from a `render::ModelAsset`, and export world matrices and visibility for the model viewer.
 - **[SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)**: save and load through reflection.
-- **[Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp)**: `prismlab_scene_tests` (CTest).
-- **[Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)**: `prismlab_scene_propagation_bench` (not a CTest entry; option `ENGINE_SCENE_BENCH`, OFF by default); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md).
+- **[Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp)**: `PrismLabSceneTests` (CTest name `prismlab_scene_tests`).
+- **[Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)**: `PrismLabScenePropagationBench` (not a CTest entry; option `ENGINE_SCENE_BENCH`, OFF by default); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md).
 
 ## How the data is laid out
 
@@ -177,7 +177,7 @@ flowchart TD
     L1 -.->|"level has 4096 rows or more"| P["ParallelFor, 2048 rows per chunk"]
 ```
 
-Measured cost, from [Benchmarks/Scene.md](../Benchmarks/Scene.md), produced by `prismlab_scene_propagation_bench` (Intel Core i7-14700KF, MSVC Release, best of 7): a full update of 1 000 000 flat nodes takes 4.9 ms serial and 1.9 ms on 4 or 8 workers; a 1 000 000 node tree of 6 or 20 levels takes 9.0 ms serial and 2.0 to 2.4 ms on 4 or 8 workers.
+Measured cost, from [Benchmarks/Scene.md](../Benchmarks/Scene.md), produced by `PrismLabScenePropagationBench` (Intel Core i7-14700KF, MSVC Release, best of 7): a full update of 1 000 000 flat nodes takes 4.9 ms serial and 1.9 ms on 4 or 8 workers; a 1 000 000 node tree of 6 or 20 levels takes 9.0 ms serial and 2.0 to 2.4 ms on 4 or 8 workers.
 The shape with 1000 chains has 1000 levels of 1000 rows each, so every level is under 4096 rows and runs on the calling thread: it takes 8.9 ms in every worker column.
 The kernel visits every row of a dirty scene (a flag test per row), and an edited row dirties its whole subtree.
 So the "sparse" case (1 percent of the rows edited) is 5 times cheaper than a full update on the flat shape (0.96 ms against 4.9 ms serial at 1 000 000 nodes) but costs the same as a full update on the tree shapes (9.5 ms against 9.0 ms).
@@ -214,10 +214,10 @@ The two largest columns are the name (`std::string`, 32 bytes) and the world mat
 ## Run it by hand
 
 ```powershell
-python -I Tools\Check.py --compilers msvc          # builds and runs prismlab_scene_tests among the rest
+python -I Tools\Check.py --compilers msvc          # builds and runs PrismLabSceneTests among the rest
 cmake --preset msvc -DENGINE_SCENE_BENCH=ON        # the benchmark is off by default
-cmake --build --preset msvc-release --target prismlab_scene_propagation_bench
-python -I Tools\Toolchains.py run msvc -- build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --repeat 7
+cmake --build --preset msvc-release --target PrismLabScenePropagationBench
+python -I Tools\Toolchains.py run msvc -- Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --repeat 7
 ```
 
 The editor side is in [Docs/MANUAL_TESTING.md](../MANUAL_TESTING.md) ("Outliner").

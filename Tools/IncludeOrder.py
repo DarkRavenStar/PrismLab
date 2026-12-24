@@ -334,7 +334,7 @@ def is_skipped(rel):
     parts = rel.split("/")
     if any(p in SKIP_COMPONENTS for p in parts[:-1]):
         return True
-    if any(p == "build" or p.startswith(("build-", "build_")) for p in parts[:-1]):
+    if any(p.lower() == "build" or p.lower().startswith(("build-", "build_")) for p in parts[:-1]):
         return True
     return rel.startswith(SKIP_PREFIXES)
 
@@ -528,8 +528,8 @@ def selftest():
         for rel, skipped in (
             ("Source/UI/ThirdParty/freetype/a.h", True),
             ("ThirdParty/sdl/a.h", True),
-            ("build/x.cpp", True),
-            ("Tools/CodeFormat/Formatter/build/msvc/x.cpp", True),
+            ("build/x.cpp", True),  # path-names: ignore (any lower-case build folder is skipped too)
+            ("Tools/CodeFormat/Formatter/Build/MSVC/x.cpp", True),
             ("Tools/Metagen/Tests/Golden/x.h", True),
             ("Source/Core/Hash.h", False),
             ("Source/Render/builder/a.h", False),

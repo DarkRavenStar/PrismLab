@@ -1,11 +1,11 @@
 # Tools/CheckLintCaps.py
-"""Lint caps only shrink: no cap in Tools/lint_rules.toml may be higher than it is at the merge base with main.
+"""Lint caps only shrink: no cap in Tools/LintRules.toml may be higher than it is at the merge base with main.
 
 Usage: python -I Tools/CheckLintCaps.py [--base REVISION] [--selftest]
 A cap is a number that lets existing debt pass: `max_uses` of a regex rule, of the header comment rule and of every
 hot_containers entry, `max_allowed` of the nested anonymous namespaces rule, the `max` of a control_nesting or local_types
 exception, and the limits `max_lines` (function_length) and `max_depth` (control_nesting). A regex rule that existed at the base
-and is gone or has `enabled = false` is reported too. Every one of them is read from this tree's Tools/lint_rules.toml and from the same file at the base revision, and a
+and is gone or has `enabled = false` is reported too. Every one of them is read from this tree's Tools/LintRules.toml and from the same file at the base revision, and a
 cap that is higher than before is reported. A new rule or a new hot_containers entry may start at any value: it is reviewed once,
 and the pre-commit hook fails a cap above the real count (`lower its max_uses`), so a rename cannot hide room for new debt; a renamed rule (same pattern and
 folders; only `id`, `max_uses`, `description` or `message` changed) keeps its cap.
@@ -13,7 +13,7 @@ Not covered: the baseline TSV files, `exempt_parts`, `dirs` and `pattern` edits 
 Without a base (no git, no main) the check passes and says so: a clone of a release has nothing to compare with.
 --selftest first runs the comparison on fixtures that raise a cap and requires each raise to be reported (a checker that
 finds nothing is not a checker), then checks the real tree against its base.
-Why: counted debt must only go down; a comment in lint_rules.toml cannot enforce that, a check can.
+Why: counted debt must only go down; a comment in LintRules.toml cannot enforce that, a check can.
 Exit code: 0 clean, 1 a raised cap or a failed self-test.
 """
 
@@ -23,13 +23,13 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RULES_PATH = "Tools/lint_rules.toml"
+RULES_PATH = "Tools/LintRules.toml"
 BASE_CANDIDATES = ("main", "origin/main")
 GIT_TIMEOUT_SECONDS = 60
 
 
 def read_caps(text):
-    """Every cap of a lint_rules.toml text as {name: number}; names say where the number comes from."""
+    """Every cap of a LintRules.toml text as {name: number}; names say where the number comes from."""
     rules = tomllib.loads(text)
     caps = {}
     for rule in rules.get("regex_rules", []):
@@ -109,7 +109,7 @@ def base_revision(requested):
 
 
 def check_tree(requested):
-    """(exit code, message) of this tree's lint_rules.toml against the base revision's."""
+    """(exit code, message) of this tree's LintRules.toml against the base revision's."""
     revision = base_revision(requested)
     base_text = git_output(["show", f"{revision}:{RULES_PATH}"]) if revision else None
     if base_text is None and requested:

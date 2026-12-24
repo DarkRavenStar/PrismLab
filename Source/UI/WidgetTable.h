@@ -3,7 +3,7 @@
 // ImGui's last item right after it draws a control, and the tour's virtual pointer (Editor/Tour.h TourPointer) and the tests
 // look the name up. The table is filled only while a tour plays or a test probe asks (m_IsRecording); otherwise a record call
 // returns at once. It is a fixed array of plain rows: a warm frame allocates nothing, and the debugger shows the rows
-// (Source/Editor/editor.natvis).
+// (Source/Editor/Editor.natvis).
 //
 // A name is "<source file stem>/<ImGui call>/<label>", the file, call and label exactly as Docs/EDITOR_FEATURES.md lists
 // the control, so a tour step can be made from an entry of that page: "ModelViewerPanel/SliderFloat/Exposure",

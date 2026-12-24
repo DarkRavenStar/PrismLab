@@ -15,6 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]  # the repository root (this file is Source/Reflect/Bench/Measure.py): the folder with the project() CMakeLists.txt
 TOOLCHAINS = ROOT / "Tools" / "Toolchains.py"
+FOLDER_NAMES = {"msvc": "MSVC", "clang-cl": "ClangCL", "clang": "Clang"}  # Build/Bench<name>
 COMPILERS = {"msvc": "cl", "clang-cl": "clang-cl", "clang": "clang++"}
 COMPILE_REPEATS = 3
 
@@ -25,7 +26,7 @@ def run(preset, args, cwd):
 
 
 def measure(preset):
-    build = ROOT / "build" / f"bench-{preset}"
+    build = ROOT / "Build" / f"Bench{FOLDER_NAMES[preset]}"
     configure = [
         "cmake",
         "-S",
@@ -49,7 +50,7 @@ def measure(preset):
             raise SystemExit(f"{preset}: {' '.join(step[:2])} failed")
     rows = {}
     for variant in ("table",):
-        target = f"engine_reflect_bench_{variant}"
+        target = f"EngineReflectBench{variant.capitalize()}"
         objects = list(build.rglob(f"{target}.dir/**/Fixture200.meta.cpp.obj")) + list(
             build.rglob(f"{target}.dir/**/Fixture200.meta.cpp.o")
         )

@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HEADER_FOLDERS = ("Source",)
 CODE_SUFFIXES = {".h", ".hpp", ".inl", ".cpp", ".hlsl", ".hlsli", ".meta", ".py"}
-SKIPPED_PARTS = {"ThirdParty", "thirdparty", ".git", ".tooling", "build"}
+SKIPPED_PARTS = {"ThirdParty", "thirdparty", ".git", ".tooling", "build", "Build"}
 MEMBER_WORD = re.compile(r"\bm_[A-Z]\w*")
 LINE_COMMENT = re.compile(r"//.*$")
 # Words a comment may use as a placeholder, or that name a member of a type outside the repository.
@@ -27,7 +27,7 @@ ALLOWED = {"m_Name", "m_Foo", "m_Bar", "m_Value"}
 def source_files(root):
     paths = []
     for folder, dirs, files in os.walk(root):
-        dirs[:] = [name for name in dirs if name not in SKIPPED_PARTS and (Path(folder) != root or not name.startswith("build"))]
+        dirs[:] = [name for name in dirs if name not in SKIPPED_PARTS and (Path(folder) != root or not name.lower().startswith("build"))]
         paths.extend(Path(folder) / name for name in files if Path(name).suffix in CODE_SUFFIXES)
     yield from sorted(paths)
 

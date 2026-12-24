@@ -3,7 +3,7 @@
 """Usage: python -I Tools/SceneScreenshots.py [--compilers window,linux-gcc] [--after 5] [--config Debug]
 
 For each compiler and each scene it runs
-  prismlab_editor --scene <scene> --screenshot build/screenshots/<compiler>-<scene>.png --after N
+  PrismLabEditor --scene <scene> --screenshot Build/Screenshots/<compiler>-<scene>.png --after N
 (dummy video driver, software renderer: no window, no input), then checks that the file is a PNG and not one flat colour
 (the size is printed, not checked). Prints one row per compiler and scene; the exit code is the number of failures,
 and a compiler whose toolchain is missing counts as one.
@@ -30,8 +30,8 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 toolchains = tool_common.load_tool("Toolchains")
 SCENES = ("pbr", "pbr_error", "material", "stress", "showcase", "empty")  # Editor/DemoScenes.cpp
-SCREENSHOT_FOLDER_NAME = "screenshots"  # the folder the editor is told to write (shot below) and this script reads: one spelling, or a case-sensitive host fails every scene
-SCREENSHOT_DIR = ROOT / "build" / SCREENSHOT_FOLDER_NAME
+SCREENSHOT_FOLDER_NAME = "Screenshots"  # the folder the editor is told to write (shot below) and this script reads: one spelling, or a case-sensitive host fails every scene
+SCREENSHOT_DIR = ROOT / "Build" / SCREENSHOT_FOLDER_NAME
 WINDOWS_PRESETS = toolchains.WINDOWS_PRESETS
 # A rendered scene has at least this many distinct colours in the sampled rows: the pictures in Docs/Screenshots have
 # 561 (128x128) to 39385, a cleared window with a speck or a lone panel has a handful.
@@ -40,7 +40,7 @@ MIN_DISTINCT_COLOURS = 64
 
 def editor_screenshot_argument(name):
     """The --screenshot argument for a file called `name`, relative to the repository (the editor writes there on WSL and Linux)."""
-    return f"build/{SCREENSHOT_FOLDER_NAME}/" + name
+    return f"Build/{SCREENSHOT_FOLDER_NAME}/" + name
 
 
 def png_info(path):
@@ -166,8 +166,8 @@ def main():
             print(f"{preset:<12}{'-':<10}{'MISSING':<8}{'':<12}{'':>6}  {info['detail']}")
             failures += 1
             continue
-        exe_dir = ROOT / "build" / preset / "bin" / options.config
-        exe = exe_dir / ("prismlab_editor.exe" if preset in WINDOWS_PRESETS and os.name == "nt" else "prismlab_editor")
+        exe_dir = toolchains.build_folder(preset) / "Bin" / options.config
+        exe = exe_dir / ("PrismLabEditor.exe" if preset in WINDOWS_PRESETS and os.name == "nt" else "PrismLabEditor")
         if not exe.is_file():
             print(f"{preset:<12}{'-':<10}{'MISSING':<8}{'':<12}{'':>6}  {exe} is not built")
             failures += 1

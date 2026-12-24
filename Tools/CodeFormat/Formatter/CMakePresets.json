@@ -6,7 +6,7 @@
             "name": "window",
             "displayName": "IDE database: MinGW g++ from PATH + Ninja (compile_commands.json for clangd)",
             "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/window",
+            "binaryDir": "${sourceDir}/Build/Window",
             "cacheVariables": {
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CMAKE_BUILD_TYPE": "Debug",
@@ -19,7 +19,7 @@
             "displayName": "Windows x64 (MSVC)",
             "generator": "Visual Studio 17 2022",
             "architecture": { "value": "x64", "strategy": "set" },
-            "binaryDir": "${sourceDir}/build/msvc"
+            "binaryDir": "${sourceDir}/Build/MSVC"
         },
         {
             "name": "clang-cl",
@@ -27,7 +27,7 @@
             "generator": "Visual Studio 17 2022",
             "architecture": { "value": "x64", "strategy": "set" },
             "toolset": "ClangCL",
-            "binaryDir": "${sourceDir}/build/clang-cl"
+            "binaryDir": "${sourceDir}/Build/ClangCL"
         }
     ],
     "buildPresets": [

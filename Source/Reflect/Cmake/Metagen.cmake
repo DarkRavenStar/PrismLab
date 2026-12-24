@@ -2,7 +2,7 @@
 # metagen_target(): runs Tools/Metagen over a target's tagged headers and .meta tables and compiles the generated
 # registration code into the target.
 #
-#   metagen_target(<target> HEADERS a.h b.h [TABLES nodes.meta]
+#   metagen_target(<target> HEADERS a.h b.h [TABLES Nodes.meta]
 #                  [INCLUDE_ROOT <dir>] [BATCH_SIZE <n>] [HLSL_HEADER <file name>])
 #
 # - One custom command per target: OUTPUT is a stamp touched on every run, the generated .meta.cpp files are
@@ -28,7 +28,7 @@ set(REFLECT_METAGEN_BATCH_SIZE "16" CACHE STRING "Generated files per compiled b
 
 function(metagen_target target)
     cmake_parse_arguments(ARG "" "INCLUDE_ROOT;BATCH_SIZE;HLSL_HEADER" "HEADERS;TABLES" ${ARGN})
-    if(NOT TARGET metagen)
+    if(NOT TARGET Metagen)
         message(FATAL_ERROR "metagen_target(${target}): the metagen tool is not part of this build (set ENGINE_METAGEN_DIR)")
     endif()
     if(NOT ARG_BATCH_SIZE)
@@ -38,12 +38,12 @@ function(metagen_target target)
         set(ARG_INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
     string(MAKE_C_IDENTIFIER "${target}" targetId)
-    set(outDir "${CMAKE_CURRENT_BINARY_DIR}/metagen/${targetId}")
-    # Output names follow metagen's rule (NameJobs in src/Driver.cpp): <stem>.meta.cpp, or, for inputs whose stems collide
+    set(outDir "${CMAKE_CURRENT_BINARY_DIR}/Metagen/${targetId}")
+    # Output names follow metagen's rule (NameJobs in Tools/Metagen/Src/Driver.cpp): <stem>.meta.cpp, or, for inputs whose stems collide
     # (Core/BasicTypes.h, Graph/GraphTypes.h), the include path without its extension made a C identifier (core_types.meta.cpp).
     # The tool does not exist yet while CMake configures, so this file repeats the rule to declare the BYPRODUCTS. Every name goes to
     # metagen as --expect-output <input> <file> (expectBody below): metagen checks the pair against its own rule, so a drift between
-    # the two is an error naming the input, and `metagen --list-outputs` prints the names metagen itself chooses.
+    # the two is an error naming the input, and `Metagen --list-outputs` prints the names metagen itself chooses.
     set(expectBody "")
     set(inputs "")
     set(stemIds "")
@@ -107,16 +107,16 @@ function(metagen_target target)
         set(depfileArgs DEPFILE "${outDir}/${targetId}.d")
         set(depfileOption --depfile "${outDir}/${targetId}.d")
     endif()
-    get_target_property(importedMetagen metagen IMPORTED_LOCATION)  # a program that this build does not make (MetagenTool.cmake)
+    get_target_property(importedMetagen Metagen IMPORTED_LOCATION)  # a program that this build does not make (MetagenTool.cmake)
     if(NOT importedMetagen)
         set(importedMetagen "")
     endif()
     add_custom_command(
         OUTPUT "${stamp}"
         BYPRODUCTS ${outputs} ${hlslHeader}
-        COMMAND metagen --out-dir "${outDir}" --target "${targetId}"
+        COMMAND Metagen --out-dir "${outDir}" --target "${targetId}"
                 --include-root "${ARG_INCLUDE_ROOT}" --stamp "${stamp}" ${hlslOption} ${depfileOption} "@${rsp}"
-        DEPENDS ${inputs} metagen "${rsp}" ${importedMetagen}
+        DEPENDS ${inputs} Metagen "${rsp}" ${importedMetagen}
         ${depfileArgs}
         COMMENT "metagen ${target}"
         VERBATIM)

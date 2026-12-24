@@ -32,19 +32,19 @@ It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against th
   8 performance cores with two hardware threads each and 12 efficiency cores, 28 logical processors.
 - Windows 11.
 - MSVC 19.40.33821, Release (`/O2`), engine preset `msvc`, 2026-11-06.
-- `jobs_bench <workers> <queue> <wake> <parallel-for>`, best of 5 repeats per test, one process per table cell.
+- `JobsBench <workers> <queue> <wake> <parallel-for>`, best of 5 repeats per test, one process per table cell.
 - Threads = workers + 1:
   the producer (the thread that created the system) counts as one.
 - [JobsSweep.py](../../Source/Jobs/Bench/JobsSweep.py) runs every variant at 1, 2, 4, 8, 12, 16, 20, 24 and 28 threads.
 - Nothing else ran on the machine during the sweep.
 - 1 thread is inline mode (no workers), the same code for every variant, so it is run once and repeated in each column.
 - Source:
-  `jobs_bench` (Source/Jobs/Bench/JobsBench.cpp) for the variant tables and the sections that name it, `engine_jobs_frame_bench` (Source/Jobs/Bench/JobsFrameBench.cpp) for the frame-shaped tables.
+  `JobsBench` (Source/Jobs/Bench/JobsBench.cpp) for the variant tables and the sections that name it, `EngineJobsFrameBench` (Source/Jobs/Bench/JobsFrameBench.cpp) for the frame-shaped tables.
   Sections whose test has no benchmark source in the tree say so.
 
 ### The tables
 
-- One table per variant, named `queue+wake+parallel-for[+wait]` with the arguments `jobs_bench` takes.
+- One table per variant, named `queue+wake+parallel-for[+wait]` with the arguments `JobsBench` takes.
 - `baseline` is the configuration `SPIN_LOCKED_DEQUE`, `CONDITION_VARIABLE`, `ONE_JOB_PER_CHUNK`.
 - Variants without a wake or ParallelFor part use `CONDITION_VARIABLE` and `ONE_JOB_PER_CHUNK`.
 - Variants without a wait part use `HELP`.
@@ -224,7 +224,7 @@ Not measured on Linux, Android and HarmonyOS (the hand-written switch).
 
 ## HELP against SUSPEND_FIBER (2026-11-07)
 
-- `jobs_bench 7`: 7 workers, so 8 threads.
+- `JobsBench 7`: 7 workers, so 8 threads.
 - Variant `chaselev` + `futex` + `split`, best of 5.
 - Machine:
   Intel Core i7-14700KF (20 cores, 28 logical processors), Windows 11.
@@ -346,7 +346,7 @@ No benchmark in `Source/Jobs/Bench` runs this test; the table was measured once.
 Each thread does 20 million relaxed `fetch_add` on its own counter.
 Threads are pinned one per P-core of the machine above.
 Times are ns per increment, best of 3 to 7 repeats, 2026-11-08.
-[FalseSharingBench.cpp](../../Source/Jobs/Bench/FalseSharingBench.cpp) (`engine_jobs_false_sharing_bench`) runs this test.
+[FalseSharingBench.cpp](../../Source/Jobs/Bench/FalseSharingBench.cpp) (`EngineJobsFalseSharingBench`) runs this test.
 The test has changed since these numbers were taken; run it again for current figures.
 
 | Threads | 8 bytes apart (one line) | 64 bytes apart | 128 bytes apart |
@@ -360,7 +360,7 @@ Sharing one line costs 2.8, 7.5 and 10 times the padded cost at 2, 4 and 8 threa
 
 ## Frame-shaped work
 
-[JobsFrameBench.cpp](../../Source/Jobs/Bench/JobsFrameBench.cpp) (`engine_jobs_frame_bench`) ran on the same machine and compiler as above, 2026-11-08.
+[JobsFrameBench.cpp](../../Source/Jobs/Bench/JobsFrameBench.cpp) (`EngineJobsFrameBench`) ran on the same machine and compiler as above, 2026-11-08.
 One process ran every cell, with `HELP` and `SUSPEND_FIBER` alternating per thread count.
 
 - **Frame:** each frame is one main job.
@@ -473,7 +473,7 @@ A direct form of the same effect ran on 2026-11-10 with 7 workers plus the waite
 The waiter queues one 5 us job and then 64 jobs of 500 us on its own deque, and waits for the short one.
 Each cell runs 200 rounds.
 Times are us from submit to return, as a range over 3 process runs.
-`engine_jobs_frame_bench` does not run this test; the table was measured once.
+`EngineJobsFrameBench` does not run this test; the table was measured once.
 
 | Long jobs submitted through | p50 | p90 | p99 |
 |---|---|---|---|
@@ -484,7 +484,7 @@ Times are us from submit to return, as a range over 3 process runs.
 
 `SubmitBackground`, the lane and `IsolationScope` add no work per job on the default path.
 They add only one comparison in `SubmitJob` and `Wait` and one bit test in `RunJob`.
-`jobs_bench` on the default variant with the lane built in (2026-11-10), 5 process runs, given as median and then range in brackets:
+`JobsBench` on the default variant with the lane built in (2026-11-10), 5 process runs, given as median and then range in brackets:
 
 | Test | 8 threads | 28 threads |
 |---|---|---|
@@ -511,17 +511,17 @@ They add only one comparison in `SubmitJob` and `Wait` and one bit test in `RunJ
 
 ## Reproduce
 
-From the repository root, after building `jobs_bench` in Release with the `msvc` preset
-(`cmake --build --preset msvc-release --target jobs_bench`; the benchmark exists when `ENGINE_JOBS_ENABLE_VARIANTS` is on, which is the default in a build with tests):
+From the repository root, after building `JobsBench` in Release with the `msvc` preset
+(`cmake --build --preset msvc-release --target JobsBench`; the benchmark exists when `ENGINE_JOBS_ENABLE_VARIANTS` is on, which is the default in a build with tests):
 
 ```
-python -I Source/Jobs/Bench/JobsSweep.py build/msvc/bin/Release/jobs_bench.exe --csv sweep.csv --markdown sweep.md
+python -I Source/Jobs/Bench/JobsSweep.py Build/MSVC/Bin/Release/JobsBench.exe --csv sweep.csv --markdown sweep.md
 ```
 
-One cell by hand: `jobs_bench 27 chaselev futex split` (27 workers + the producer = 28 threads).
+One cell by hand: `JobsBench 27 chaselev futex split` (27 workers + the producer = 28 threads).
 
 Frame-shaped work:
-`engine_jobs_frame_bench [--threads 2,4,8,...] [--frames 1000] [--rounds 200]` (same build folder, built the same way) prints the frame table and the inversion table (one `HELP, background lane` row per thread count).
+`EngineJobsFrameBench [--threads 2,4,8,...] [--frames 1000] [--rounds 200]` (same build folder, built the same way) prints the frame table and the inversion table (one `HELP, background lane` row per thread count).
 
 ## Timing run 2026-12-21
 
@@ -531,9 +531,9 @@ Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only.
 
-### `engine_jobs_burst_bench`
+### `EngineJobsBurstBench`
 
-Command: `build\msvc\bin\Release\engine_jobs_burst_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineJobsBurstBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -544,9 +544,9 @@ Command: `build\msvc\bin\Release\engine_jobs_burst_bench.exe`; 3 run(s).
 
 4 of 36 numbers shown.
 
-### `engine_jobs_frame_bench`
+### `EngineJobsFrameBench`
 
-Command: `build\msvc\bin\Release\engine_jobs_frame_bench.exe`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\EngineJobsFrameBench.exe`; 1 run(s).
 
 | label | median | unit |
 |---|---:|---|

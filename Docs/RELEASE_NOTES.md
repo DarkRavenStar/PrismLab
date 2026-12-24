@@ -65,7 +65,7 @@ These are the ones a user would notice most.
 
 - PrismLab builds from a ZIP download, and without the Vulkan SDK, with the documented steps.
 - The Android script can download the parts of Gradle that a new computer lacks.
-- `metagen --check` notices an edited generated file, and `Format.py --check` changes nothing.
+- `Metagen --check` notices an edited generated file, and `Format.py --check` changes nothing.
 - Command-line options that cannot work say why and return an error code.
 - The release archives name their version and carry the licences of the libraries and fonts built into them.
 

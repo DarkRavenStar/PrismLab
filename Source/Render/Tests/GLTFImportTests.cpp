@@ -2217,7 +2217,7 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 
 TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 {
-	// ToyCar.glb's root node scales its meshes by 0.0001; `prismlab_render --scene stress --models ToyCar.glb --animate 1` moves
+	// ToyCar.glb's root node scales its meshes by 0.0001; `PrismLabRender --scene stress --models ToyCar.glb --animate 1` moves
 	// placements: a moved placement keeps the model's normalizing and node transforms in instance row `placement` (not its bare
 	// transform), and moving it must only shift every row it owns by the same offset.
 	std::string text = TRIANGLE_GLTF;

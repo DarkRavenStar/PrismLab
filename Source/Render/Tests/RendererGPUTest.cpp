@@ -13,7 +13,7 @@
 //     Skipped (not failed) where SDL has no "gpu" renderer.
 // With PRISMLAB_PLANNED_BARRIERS=1 and synchronisation validation (a CTest entry on native Vulkan) the renderer's two parts
 // also have to run without a validation message.
-//   prismlab_render_renderer_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+//   PrismLabRenderRendererGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <cmath>
 #include <csignal>

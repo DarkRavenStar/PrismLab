@@ -1,8 +1,0 @@
-# Tools/include_caps.toml
-# Compile time: the most #include lines a file of Source/ may have (checked by Tools/CheckIncludeCaps.py).
-# A file over the limit needs a row below with its count; the row only goes down (the checker fails a file over its
-# row and says when a row is above the count, so it is lowered in the same commit).
-max_includes = 40
-
-[allowed]
-"Source/Editor/EditorHost.cpp" = 63

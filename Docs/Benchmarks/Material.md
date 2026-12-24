@@ -6,7 +6,7 @@ It records the measurements behind the default, which is in-process.
 ## Reproduce
 
 ```
-prismlab_material_dxc_bench [--repeat N] [--batch K]
+PrismLabMaterialDXCBench [--repeat N] [--batch K]
 ```
 
 Source: [Bench/DXCBench.cpp](../../Source/Material/Bench/DXCBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)).
@@ -123,9 +123,9 @@ Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only.
 
-### `prismlab_material_blob_copy_bench` `--repeat 15`
+### `PrismLabMaterialBlobCopyBench` `--repeat 15`
 
-Command: `build\msvc\bin\Release\prismlab_material_blob_copy_bench.exe --repeat 15`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabMaterialBlobCopyBench.exe --repeat 15`; 1 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -137,9 +137,9 @@ Command: `build\msvc\bin\Release\prismlab_material_blob_copy_bench.exe --repeat 
 
 5 of 15 numbers shown.
 
-### `prismlab_material_bench`
+### `PrismLabMaterialBench`
 
-Command: `build\msvc\bin\Release\prismlab_material_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabMaterialBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|

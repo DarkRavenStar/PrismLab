@@ -1,7 +1,7 @@
 # Source/Undo/GDB/UndoPrinters.py
 """Source/Undo/GDB/UndoPrinters.py: GDB pretty-printers for the undo tree (undo::UndoHistory, UndoStep, UndoChange).
 
-The same rows as Source/Undo/undo.natvis, for GDB (Linux, MinGW, the VS Code cppdbg adapter with gdb).
+The same rows as Source/Undo/Undo.natvis, for GDB (Linux, MinGW, the VS Code cppdbg adapter with gdb).
 
 Load it once per session:
     (gdb) source Source/Undo/GDB/UndoPrinters.py
@@ -16,7 +16,7 @@ Reads libstdc++'s std::vector layout (_M_impl._M_start / _M_finish).
 import gdb
 
 NO_STEP = 0xFFFFFFFF
-# Rows of one table offered as children, as undo.natvis does (MaxItemsPerView = 1000): a history of hundreds of megabytes
+# Rows of one table offered as children, as Undo.natvis does (MaxItemsPerView = 1000): a history of hundreds of megabytes
 # holds millions of changes, and gdb would build a Python value for each one.
 MAX_ROWS = 1000
 

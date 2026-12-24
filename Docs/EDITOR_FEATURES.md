@@ -408,7 +408,7 @@ A command's menu item and palette entry are separate interaction paths (palette 
 - [ ] Menu `Model Viewer, Outliner and lights` (Help > Tours): none
 - [ ] Menu `Renderer stress and Frame Graph` (Help > Tours): none
 - [ ] Menu `Complete Feature Showcase` (Help > Tours): none
-- [ ] Menu `Editor graph features` (Help > Tours, the tenth bundled tour, `all_features.tour.json`): none
+- [ ] Menu `Editor graph features` (Help > Tours, the tenth bundled tour, `AllFeatures.tour.json`): none
 - [ ] Menu `Bundled Examples`, each of the five `.mtlx` files (File menu): none
 
 ## Runtime-generated menus and inspector controls
@@ -466,7 +466,7 @@ The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOp
 - [ ] `--app.tour-step-count` (alias `--tour-steps`)
 - [ ] `--help` and the errors for unknown flags (`reflect::CommandLine`)
 - [ ] Environment variables: `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` (start folders of the Model Viewer, else the bundled `Assets/` folder when one is found, or the package's `models` folder on Android and HarmonyOS, `ModelViewerPanel.cpp`), `PRISMLAB_CPU_CANVAS` (draw the canvas on the CPU, `EditorHost.cpp`), `PRISMLAB_PLANNED_BARRIERS` (`0` disables planned barriers, `Source/Render/Device.cpp`)
-- [ ] The separate `prismlab_cli` tool (`Source/CLI/CLIOptions.h`): `--cli.import-mtlx`, `--cli.export-mtlx`, `--cli.hlsl`, `--cli.material`, `--cli.sample`, `--cli.cache-lines`, `--cli.cache-line-bytes`, `--version`, `--help`
+- [ ] The separate `PrismLabCLI` tool (`Source/CLI/CLIOptions.h`): `--cli.import-mtlx`, `--cli.export-mtlx`, `--cli.hlsl`, `--cli.material`, `--cli.sample`, `--cli.cache-lines`, `--cli.cache-line-bytes`, `--version`, `--help`
 
 ## Tour model
 

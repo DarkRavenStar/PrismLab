@@ -1,5 +1,5 @@
 // Source/Editor/SelfTest.h
-// Scripted interaction test for the editor (`prismlab_editor --selftest`): drives the canvas through ImGui's own input
+// Scripted interaction test for the editor (`PrismLabEditor --selftest`): drives the canvas through ImGui's own input
 // queue (no operating-system input, no window focus needed), so pan, zoom at the cursor, node moves, link drags, box select,
 // delete and undo are exercised headless. Each step checks the document or canvas state afterwards.
 

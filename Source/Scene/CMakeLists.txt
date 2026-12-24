@@ -9,18 +9,18 @@ metagen_target(prismlab_scene HEADERS Transform.h Scene.h INCLUDE_ROOT "${CMAKE_
 engine_target_warnings(prismlab_scene)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_scene_tests SOURCES Tests/SceneTests.cpp LIBS prismlab::scene prismlab::render_import)
+    engine_add_tests(PrismLabSceneTests TEST prismlab_scene_tests SOURCES Tests/SceneTests.cpp LIBS prismlab::scene prismlab::render_import)
     set_tests_properties(prismlab_scene_tests PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # Benchmark executable, not registered with CTest: propagation at 10k / 100k / 1M nodes (see Docs/Benchmarks/Scene.md).
-option(ENGINE_SCENE_BENCH "Build prismlab_scene_propagation_bench" OFF)
+option(ENGINE_SCENE_BENCH "Build PrismLabScenePropagationBench" OFF)
 if(ENGINE_SCENE_BENCH)
-    engine_add_benchmark(prismlab_scene_propagation_bench SOURCES Bench/SceneBench.cpp LIBS prismlab::scene)
+    engine_add_benchmark(PrismLabScenePropagationBench SOURCES Bench/SceneBench.cpp LIBS prismlab::scene)
     # PermuteColumn (the row compaction of a flush) sequential against chunks on the job system; exits 1 when the chunked columns
     # differ. The timing run is not a CTest test; its --selftest (option parsing, column comparison, speed-up guard) is.
-    engine_add_benchmark(prismlab_scene_permute_bench SOURCES Bench/PermuteBench.cpp LIBS prismlab::scene)
+    engine_add_benchmark(PrismLabScenePermuteBench SOURCES Bench/PermuteBench.cpp LIBS prismlab::scene)
     if(PRISMLAB_BUILD_TESTS)
-        add_test(NAME prismlab_scene_permute_bench_selftest COMMAND prismlab_scene_permute_bench --selftest)
+        add_test(NAME prismlab_scene_permute_bench_selftest COMMAND PrismLabScenePermuteBench --selftest)
     endif()
 endif()

@@ -10,7 +10,7 @@
 //     factors only does not. That check needs the bindless tier; without it the section is reported as skipped.
 // The native Vulkan validation messages are counted here. The SDL GPU backends report through the layer's own output and
 // SDL's log, which the CTest entries fail on (Tests/CMakeLists.txt).
-// prismlab_render_showcase_environment_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan] 0 = pass, 1 = fail, 77 =
+// PrismLabRenderShowcaseEnvironmentGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] 0 = pass, 1 = fail, 77 =
 // skipped
 
 #include <algorithm>

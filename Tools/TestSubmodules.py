@@ -91,7 +91,7 @@ class FetchMissingSubmodules(unittest.TestCase):
         source = Path(self.folder.name) / "dependency"
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=source, check=True, capture_output=True, text=True).stdout.strip()
         row = "\t".join(("dependency", "ThirdParty/dependency", source.as_uri(), commit, "MIT"))
-        (folder / "deps.tsv").write_text(f"name\tpath\turl\tcommit\tlicence\n{row}\n", encoding="utf-8")
+        (folder / "Deps.tsv").write_text(f"name\tpath\turl\tcommit\tlicence\n{row}\n", encoding="utf-8")
         (folder / "Tools").mkdir(exist_ok=True)
         shutil.copy(Path(__file__).resolve().with_name("Deps.py"), folder / "Tools" / "Deps.py")
         script = [sys.executable, "-IB", str(folder / "Tools" / "Deps.py"), command]

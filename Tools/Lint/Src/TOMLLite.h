@@ -1,5 +1,5 @@
 // Tools/Lint/Src/TOMLLite.h
-// A small, strict TOML reader for Tools/lint_rules.toml: tables, arrays of tables, bare and quoted keys, basic and literal
+// A small, strict TOML reader for Tools/LintRules.toml: tables, arrays of tables, bare and quoted keys, basic and literal
 // strings, integers, booleans, arrays (over several lines, comments and a trailing comma allowed) and inline tables. Anything
 // else (floats, dates, multi-line strings, dotted keys, a key or table defined twice) is an error naming its line, never a
 // silent guess. No dependency beyond the standard library.

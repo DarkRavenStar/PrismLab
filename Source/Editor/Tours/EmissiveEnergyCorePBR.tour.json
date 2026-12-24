@@ -1,0 +1,156 @@
+{
+  "m_Version": 1,
+  "m_Name": "Emissive energy core PBR material",
+  "m_Description": "Build the material of Examples/03_EmissiveEnergyCore.mtlx from an empty graph: a dark metallic shell and a bright cyan glow scaled six times above white, for tone mapping and bloom. Next does each step for you; Back returns to the state before it.",
+  "m_Scene": "material_empty",
+  "m_Steps": [
+    {
+      "m_Title": "An empty material graph",
+      "m_Text": "We will rebuild the bundled example Examples/03_EmissiveEnergyCore.mtlx node by node: a surface that gives off light. The canvas is in the middle; the Library on the left lists every node type.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "The shell colour",
+      "m_Text": "RGB is a constant colour (MaterialX constant). This first one is the colour of the core's casing.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "RGB",
+      "m_Position": [0.0, 0.0],
+      "m_Highlight": "library"
+    },
+    {
+      "m_Title": "Dark blue-grey",
+      "m_Text": "Linear red 0.08, green 0.10, blue 0.14: a dark, slightly cool grey, so the glow stands out against it.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 0,
+      "m_Input": "color",
+      "m_ValueType": "COLOR3",
+      "m_Vector": [0.08, 0.10, 0.14],
+      "m_Highlight": "node:0"
+    },
+    {
+      "m_Title": "The glow colour",
+      "m_Text": "A second RGB holds the colour of the light the core gives off.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "RGB",
+      "m_Position": [0.0, 360.0],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Cyan",
+      "m_Text": "Linear red 0.20, green 0.75, blue 1.0: an electric cyan.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 1,
+      "m_Input": "color",
+      "m_ValueType": "COLOR3",
+      "m_Vector": [0.20, 0.75, 1.0],
+      "m_Highlight": "node:1"
+    },
+    {
+      "m_Title": "Brighter than white",
+      "m_Text": "MultiplyColor multiplies a by b channel by channel (MaterialX multiply). It will scale the glow by the example's emission_luminance.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "MultiplyColor",
+      "m_Position": [360.0, 360.0],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Glow into a",
+      "m_Text": "The cyan goes into a.",
+      "m_Command": "CONNECT",
+      "m_Node": 1,
+      "m_Output": "color",
+      "m_ToNode": 2,
+      "m_Input": "a",
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "Six times the light",
+      "m_Text": "b 6, 6, 6: the example's emission_luminance of 6. The result is far above 1.0, a high dynamic range value. The Viewport shows its colour at full brightness; in the Model Viewer the tone mapper compresses it and the bloom pass spreads it into a halo.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 2,
+      "m_Input": "b",
+      "m_ValueType": "COLOR3",
+      "m_Vector": [6.0, 6.0, 6.0],
+      "m_Highlight": "node:2"
+    },
+    {
+      "m_Title": "The surface",
+      "m_Text": "OpenPbrSurface is the physically based surface (MaterialX open_pbr_surface): base colour, metalness, roughness, index of refraction, emission, opacity.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "OpenPbrSurface",
+      "m_Position": [720.0, 0.0],
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Shell as the base colour",
+      "m_Text": "The dark grey drives base_color.",
+      "m_Command": "CONNECT",
+      "m_Node": 0,
+      "m_Output": "color",
+      "m_ToNode": 3,
+      "m_Input": "base_color",
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "The light it gives off",
+      "m_Text": "The scaled cyan drives emission_color. Emission is added on top of the lit surface, so the core glows even with every light off.",
+      "m_Command": "CONNECT",
+      "m_Node": 2,
+      "m_Output": "result",
+      "m_ToNode": 3,
+      "m_Input": "emission_color",
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "A metal casing",
+      "m_Text": "base_metalness 0.8: the casing reflects like metal.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 3,
+      "m_Input": "base_metalness",
+      "m_ValueType": "FLOAT",
+      "m_Value": 0.8,
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "Smooth casing",
+      "m_Text": "specular_roughness 0.18: crisp reflections on the shell.",
+      "m_Command": "SET_VALUE",
+      "m_Node": 3,
+      "m_Input": "specular_roughness",
+      "m_ValueType": "FLOAT",
+      "m_Value": 0.18,
+      "m_Highlight": "node:3"
+    },
+    {
+      "m_Title": "The output",
+      "m_Text": "MaterialOutput (MaterialX surfacematerial) ends the graph.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "MaterialOutput",
+      "m_Position": [1080.0, 40.0],
+      "m_Highlight": "node:4"
+    },
+    {
+      "m_Title": "Compiled live",
+      "m_Text": "surface into surface: the material is complete. The compile chip on the right of the menu bar reports the shader, and the Viewport shows the glow.",
+      "m_Command": "CONNECT",
+      "m_Node": 3,
+      "m_Output": "surface",
+      "m_ToNode": 4,
+      "m_Input": "surface",
+      "m_Highlight": "viewport"
+    },
+    {
+      "m_Title": "Inspect the multiplier",
+      "m_Text": "The multiplier is the active node now: click its colour b in the Inspector and drag the three numbers under the picker to dim the glow or change its colour. The bloom of the Model Viewer follows.",
+      "m_Command": "SET_ACTIVE",
+      "m_Node": 2,
+      "m_Highlight": "inspector"
+    },
+    {
+      "m_Title": "On a real model",
+      "m_Text": "The Model Viewer now puts the open material graph on its models. File > Import MaterialX... opens Examples/03_EmissiveEnergyCore.mtlx itself: it is the same graph.",
+      "m_OpenPanel": "model-viewer-graph",
+      "m_Highlight": "model_viewer"
+    }
+  ]
+}

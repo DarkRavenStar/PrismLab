@@ -6,7 +6,7 @@
 // simulate kernel keeps the same live list as the per-particle one. Devices limited to one draw per indirect call (the
 // Mali-G78 path, DeviceDesc::m_MaxDrawIndirectCount 1) and to three draw the CPU path's picture with only the buckets that
 // exist, also after meshes with simplified levels are added and removed.
-//   prismlab_render_gpu_cull_gpu_tests [--backend direct3d12|vulkan] [--instances N] [--max-draw-indirect N]
+//   PrismLabRenderGPUCullGPUTests [--backend direct3d12|vulkan] [--instances N] [--max-draw-indirect N]
 //   exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>

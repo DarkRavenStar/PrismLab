@@ -4,7 +4,7 @@
 // toggle: lets go of the console, opens and closes a system console twice and reads back what was printed into it.
 // terminal: starts `shared` in its console. shared: a console shared with another process is neither shown nor hidden.
 // redirected: stdout sent to a file keeps going there while a system console is shown and after it is closed.
-//   engine_platform_console_child <release | toggle | redirected | terminal | shared> <output folder>
+//   EnginePlatformConsoleChild <release | toggle | redirected | terminal | shared> <output folder>
 
 #include <cstdio>
 #include <filesystem>

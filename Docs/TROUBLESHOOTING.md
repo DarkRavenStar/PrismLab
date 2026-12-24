@@ -8,10 +8,10 @@ First, two commands that answer most questions:
 
 ```powershell
 python -I Tools/Toolchains.py list     # every preset: found, or why not
-python -I Tools/Deps.py status         # every dependency in deps.tsv: present, at its pin, clean
+python -I Tools/Deps.py status         # every dependency in Deps.tsv: present, at its pin, clean
 ```
 
-The log of every step of a check run is in `build/check-logs/<preset>-<step>.log`.
+The log of every step of a check run is in `Build/CheckLogs/<preset>-<step>.log`.
 
 ## Getting the source
 
@@ -32,7 +32,7 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 - Cause: the shell has no Visual Studio environment.
 - Fix:
-  use a Visual Studio developer prompt, or put `Tools\vsdev.cmd` before the command (`Tools\vsdev.cmd cmake --preset msvc`), or run `python -I Tools/Toolchains.py run msvc -- <command>`.
+  use a Visual Studio developer prompt, or put `Tools\VSDev.cmd` before the command (`Tools\VSDev.cmd cmake --preset msvc`), or run `python -I Tools/Toolchains.py run msvc -- <command>`.
 
 **`ninja not found` from `Toolchains.py`.**
 
@@ -50,9 +50,9 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 - Cause: one build folder holds objects of two MSVC versions.
 - Fix:
-  delete `build/msvc`, and `build/vs-install.txt` to let the scripts pick the Visual Studio again, then build again.
+  delete `Build/MSVC`, and `Build/VSInstall.txt` to let the scripts pick the Visual Studio again, then build again.
 
-**`msvc` fails to link `prismlab_render_material_gpu_tests.exe` or another test.**
+**`msvc` fails to link `PrismLabRenderMaterialGPUTests.exe` or another test.**
 
 - Cause:
   an earlier run of that program is still alive and holds the file.
@@ -60,7 +60,7 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 **An Android or OpenHarmony configure stops and asks for `METAGEN_EXECUTABLE`.**
 
-- Cause: a cross build needs a `metagen` built for this machine.
+- Cause: a cross build needs a `Metagen` built for this machine.
 - Fix: build through `python -I Tools/Toolchains.py run <preset> -- ...` or through `Check.py`, which set `PRISMLAB_HOST_METAGEN`.
 
 **`linux-gcc` or `linux-clang` is `MISSING` on Windows.**
@@ -79,12 +79,12 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 - Cause: each preset has its own build folder, and they are large.
 - Fix:
-  `Check.py --clean-after` deletes each preset's folder once it passed; delete the `build/<preset>` folders you no longer need.
+  `Check.py --clean-after` deletes each preset's folder once it passed; delete the `Build/<PresetFolder>` folders you no longer need.
 
-**The smoke step says `prismlab_editor` was not built.**
+**The smoke step says `PrismLabEditor` was not built.**
 
 - Cause: a stale build folder configured with the apps off.
-- Fix: delete that `build/<preset>` folder and run again.
+- Fix: delete that `Build/<PresetFolder>` folder and run again.
 
 ## Shaders and the GPU
 
@@ -162,7 +162,7 @@ The step names below (`windows`, `format`, `lint`, `spirv`) are steps of `Tools/
 **`material` golden tests refuse `MATERIAL_UPDATE_GOLDEN=1`.**
 
 - Cause: updates are refused under CTest on purpose.
-- Fix: run `prismlab_material_tests` by hand with the variable set, then review the diff.
+- Fix: run `PrismLabMaterialTests` by hand with the variable set, then review the diff.
 
 ## Running
 
@@ -190,4 +190,4 @@ The step names below (`windows`, `format`, `lint`, `spirv`) are steps of `Tools/
 
 - Cause: `clang-format` ran alone.
 - Fix:
-  use the Code Formatter extension, which runs `clang-format` and then `codeformat`; [TOOLS.md](TOOLS.md) describes it.
+  use the Code Formatter extension, which runs `clang-format` and then `CodeFormat`; [TOOLS.md](TOOLS.md) describes it.

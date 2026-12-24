@@ -1,5 +1,5 @@
 // Tools/Lint/Src/ToolTypes.h
-// The fixed-width integer aliases of Source/Core/BasicTypes.h for prismlab_lint, which does not link the engine.
+// The fixed-width integer aliases of Source/Core/BasicTypes.h for PrismLabLint, which does not link the engine.
 // Same names and same types, so a tool that also includes Core/BasicTypes.h sees one declaration twice, which C++ allows.
 
 #pragma once

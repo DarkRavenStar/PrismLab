@@ -13,7 +13,7 @@
 //
 // USAGE:
 //   editor::TourFile file;
-//   editor::ReadTourFile(registry, "Tours/node_editor_basics.tour.json", file, &error);
+//   editor::ReadTourFile(registry, "Tours/NodeEditorBasics.tour.json", file, &error);
 //   editor::TourRun run;
 //   if (editor::StartTour(run, file, document->IsModified()) == editor::TourStatus::NEEDS_SAVE_DECISION) { ask; }
 //   editor::BeginTour(run, *freshDocument);        // after the caller made a fresh document of file.m_Scene
@@ -191,20 +191,20 @@ namespace editor
 
 	inline constexpr BundledTour BUNDLED_TOURS[] =
 	{
-		{ .m_FileStem = "node_editor_basics", .m_MenuName = "Node editor basics" },
-		{ .m_FileStem = "brushed_copper_pbr", .m_MenuName = "Brushed copper PBR material" },
-		{ .m_FileStem = "clearcoat_carpaint_pbr",
+		{ .m_FileStem = "NodeEditorBasics", .m_MenuName = "Node editor basics" },
+		{ .m_FileStem = "BrushedCopperPBR", .m_MenuName = "Brushed copper PBR material" },
+		{ .m_FileStem = "ClearcoatCarPaintPBR",
 			.m_MenuName = "Glossy car paint PBR material" },
-		{ .m_FileStem = "emissive_energy_core_pbr",
+		{ .m_FileStem = "EmissiveEnergyCorePBR",
 			.m_MenuName = "Emissive energy core PBR material" },
-		{ .m_FileStem = "matte_ceramic_pbr", .m_MenuName = "Matte ceramic PBR material" },
-		{ .m_FileStem = "procedural_anodized_metal_pbr",
+		{ .m_FileStem = "MatteCeramicPBR", .m_MenuName = "Matte ceramic PBR material" },
+		{ .m_FileStem = "ProceduralAnodizedMetalPBR",
 			.m_MenuName = "Procedural anodized metal PBR material" },
-		{ .m_FileStem = "model_viewer_and_outliner",
+		{ .m_FileStem = "ModelViewerAndOutliner",
 			.m_MenuName = "Model Viewer, Outliner and lights" },
-		{ .m_FileStem = "stress_and_frame_graph", .m_MenuName = "Renderer stress and Frame Graph" },
-		{ .m_FileStem = "complete_feature_showcase", .m_MenuName = "Complete Feature Showcase" },
-		{ .m_FileStem = "all_features", .m_MenuName = "Editor graph features" },
+		{ .m_FileStem = "StressAndFrameGraph", .m_MenuName = "Renderer stress and Frame Graph" },
+		{ .m_FileStem = "CompleteFeatureShowcase", .m_MenuName = "Complete Feature Showcase" },
+		{ .m_FileStem = "AllFeatures", .m_MenuName = "Editor graph features" },
 	};
 
 	META_STRUCT(tour)

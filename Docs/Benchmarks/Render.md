@@ -8,14 +8,14 @@ Measured on 2026-11-01 with MSVC 19.40 in Release (`/O2`).
 The machine has an Intel Core i7-14700KF with 28 logical processors, an NVIDIA GeForce RTX 4070 and Windows 11.
 Nothing else was running.
 Reproduce: `python -I Tools/Check.py --compilers msvc` builds the tool.
-For Release use `cmake --build build/msvc --config Release --target prismlab_render`, then `prismlab_render --scene stress --bench --instances N --frames 200`.
+For Release use `cmake --build Build/MSVC --config Release --target PrismLabRender`, then `PrismLabRender --scene stress --bench --instances N --frames 200`.
 Source: `RunStressBench` in [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp) for the CPU table; the GPU tables run the same tool without `--bench`.
 
 Capture tools:
-`prismlab_render --renderdoc-capture PREFIX` takes one RenderDoc capture of a frame ([RUNNING.md](../RUNNING.md)); the repository has no flag or script for Nsight Graphics, and it stores no capture of either.
+`PrismLabRender --renderdoc-capture PREFIX` takes one RenderDoc capture of a frame ([RUNNING.md](../RUNNING.md)); the repository has no flag or script for Nsight Graphics, and it stores no capture of either.
 The tools that have measured PrismLab are listed in [PERFORMANCE.md](../PERFORMANCE.md#tools-used-to-measure).
 The native Vulkan backend names its objects and labels its passes (the `debug-labels` tier, `VK_EXT_debug_utils`, used when the driver offers it; `--disable-tier debug-labels` turns it off), so a capture that someone takes by hand with such a tool, outside the repository, shows named passes.
-The numbers on this page come from the timings `prismlab_render` prints itself: CPU time, frame wall time and, where the device has timestamp queries, GPU time.
+The numbers on this page come from the timings `PrismLabRender` prints itself: CPU time, frame wall time and, where the device has timestamp queries, GPU time.
 
 ## What is measured
 
@@ -111,11 +111,11 @@ Notes:
 - Not measured:
   the frame time with the editor UI, a mobile GPU, a Release build with GCC or clang (the `window` preset builds Debug).
 
-Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../Screenshots/render_stress_1000.png), [10k](../Screenshots/render_stress_10000.png), [100k](../Screenshots/render_stress_100000.png).
+Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../Screenshots/RenderStress1000.png), [10k](../Screenshots/RenderStress10000.png), [100k](../Screenshots/RenderStress100000.png).
 
 ## Golden image
 
-`prismlab_render --golden-check Source/Render/Tests/Golden/preview_sphere.png --backend direct3d12|vulkan` renders a 256 x 256 sphere preview and compares it with [Tests/Golden/preview_sphere.png](../../Source/Render/Tests/Golden/preview_sphere.png).
+`PrismLabRender --golden-check Source/Render/Tests/Golden/PreviewSphere.png --backend direct3d12|vulkan` renders a 256 x 256 sphere preview and compares it with [Tests/Golden/PreviewSphere.png](../../Source/Render/Tests/Golden/PreviewSphere.png).
 The check allows a mean error of at most 1.0 of 255.
 It also allows at most 0.5 % of the pixels off by more than 12 in any channel.
 On the test machine both backends match the stored image exactly, with mean error 0.000 and worst channel difference 0.
@@ -126,7 +126,7 @@ A mismatch writes `<golden>.actual-<backend>.png` next to the golden for inspect
 
 ## GPU-driven tier: compute culling and indirect draws
 
-Same machine and build as above (MSVC Release, RTX 4070), `prismlab_render --scene stress --frames N --cull cpu|gpu` with N from 60 to 100, median of the frames, Vulkan unless noted.
+Same machine and build as above (MSVC Release, RTX 4070), `PrismLabRender --scene stress --frames N --cull cpu|gpu` with N from 60 to 100, median of the frames, Vulkan unless noted.
 "CPU ms" is what the CPU spends per frame on culling.
 On the CPU path that is cull + sort + stream.
 On the GPU path it is recording the four compute passes.
@@ -212,7 +212,7 @@ It is not a different rule.
 
 ## Hi-Z occlusion culling
 
-`prismlab_render --scene stress --instances N --frames 100 --cull cpu|gpu [--occlusion on] --backend vulkan|direct3d12`, 1280 x 720, on the same machine as above, 2026-11-07.
+`PrismLabRender --scene stress --instances N --frames 100 --cull cpu|gpu [--occlusion on] --backend vulkan|direct3d12`, 1280 x 720, on the same machine as above, 2026-11-07.
 The scene is the stress lattice and camera of the tables above.
 The camera sits just outside one face of a dense volume, so much of the frustum is hidden behind the near instances.
 This is a Debug build of the tool, MinGW GCC with the `window` preset.
@@ -254,13 +254,13 @@ These numbers were recorded on 2026-11-07.
   They are counted in `FrameStats::m_InstancesOccluded` too, so `drawn + occluded` can exceed the frustum count while a view settles.
 - A scene where nothing hides anything gains nothing and pays the cost above: `--occlusion` is off by default.
 - Conservative, as tested:
-  `prismlab_render_occlusion_gpu_tests` (every backend) renders a wall over a field of spheres with the camera turning.
+  `PrismLabRenderOcclusionGPUTests` (every backend) renders a wall over a field of spheres with the camera turning.
   It compares every picture with the frustum-only picture.
   The mean difference is 0.000, and 765 of 1657 frustum-visible instances were hidden over the run.
 
 ## GPU particles
 
-`prismlab_render --scene stress --instances 3000 --particles N --frames 120 --cull gpu --size 1280x720`, RTX 4070, Debug build of the tool (the shaders are the same in any build), median over the frames after warm-up.
+`PrismLabRender --scene stress --instances 3000 --particles N --frames 120 --cull gpu --size 1280x720`, RTX 4070, Debug build of the tool (the shaders are the same in any build), median over the frames after warm-up.
 The numbers are frame wall time: recording, submission and the wait for the GPU, with the 3000-instance GPU-culled scene (cull and draw) included.
 Each frame runs three compute passes: reset, simulate with live-list compaction, and draw arguments.
 One indirect indexed draw then draws the live particles as quads.
@@ -277,7 +277,7 @@ The CPU does none of the per-particle work.
   It covers simulation and drawing together.
   GPU-only milliseconds are not measurable because SDL GPU has no timestamp queries, so this is wall time and includes the wait.
 - The live count is only read back for the statistics and the test.
-  In `prismlab_render_gpu_cull_gpu_tests`, after 40 steps 19,997 of 20,000 are alive on both backends.
+  In `PrismLabRenderGPUCullGPUTests`, after 40 steps 19,997 of 20,000 are alive on both backends.
   The draw command's instance count equals the counter, two runs agree, and probability 0 keeps all dead.
 - SDL GPU cannot express here: a draw count from a GPU buffer, and timestamps.
   The live count is the instance count of one command, which works because there is one particle mesh.
@@ -290,7 +290,7 @@ The same stress scene through the two backends behind `render::Device`, measured
 Machine: Intel Core i7-14700KF (28 logical processors), NVIDIA GeForce RTX 4070 with driver 610.88, Windows 11, MSVC Release.
 Other processes were running on the machine during the runs.
 GPU timing tests did not overlap, other CPU work did.
-Reproduce: `cmake --build --preset msvc-release --target prismlab_render prismlab_render_shaders`, then `prismlab_render --scene stress --instances N --frames 200 --size 960x540 --cull cpu|gpu --backend vulkan|sdlgpu-vulkan|direct3d12`.
+Reproduce: `cmake --build --preset msvc-release --target PrismLabRender prismlab_render_shaders`, then `PrismLabRender --scene stress --instances N --frames 200 --size 960x540 --cull cpu|gpu --backend vulkan|sdlgpu-vulkan|direct3d12`.
 Each number is the median of three runs.
 Each run is the median of its frames after 3 warm-up frames, in milliseconds.
 The orbit camera moves every frame and no instance moves.
@@ -346,7 +346,7 @@ All three backends drew the same number of visible instances and 5 draws in ever
 
 Measured on 2026-12-02 with MSVC Release on an NVIDIA GeForce RTX 4070, 960 x 540, 200 frames.
 Each cell is `off / on` in milliseconds: the median over 9 runs per side, alternated.
-Reproduce: `prismlab_render --scene stress --instances N --frames 200 --size 960x540 --backend vulkan --cull cpu|gpu [--occlusion on]`, with `PRISMLAB_PLANNED_BARRIERS=0` and `1`.
+Reproduce: `PrismLabRender --scene stress --instances N --frames 200 --size 960x540 --backend vulkan --cull cpu|gpu [--occlusion on]`, with `PRISMLAB_PLANNED_BARRIERS=0` and `1`.
 
 | scene | CPU median | frame wall median | frame wall p95 | GPU median |
 |---|---:|---:|---:|---:|
@@ -367,7 +367,7 @@ Reproduce: `prismlab_render --scene stress --instances N --frames 200 --size 960
 Measured on 2026-12-21 on Windows with an Intel Core i7-14700KF and MSVC 19.40.33821 (Release, `/O2`).
 [ViewerPrepareBench.cpp](../../Source/Render/Bench/ViewerPrepareBench.cpp) calls the production `BuildViewerDrawListsSystem` with warmed,
 reused buffers and no GPU.
-Build the `prismlab_viewer_prepare_bench` target in Release with tests enabled and run it.
+Build the `PrismLabViewerPrepareBench` target in Release with tests enabled and run it.
 The table gives the median of seven samples, each averaging enough frames to process at least one million draws.
 All draws are visible and have indices; half are blended, one quarter are double-sided opaque, and positions are
 unsorted with repeated distances.
@@ -400,16 +400,16 @@ The bench also times
 `BuildViewerDrawBatchesSystem` (shadow included), with draws spread over 64 index ranges (the "Batches" column above).
 
 At 100,000 draws the batches take about 2.65 ms.
-How much of that is the two sorts was not measured again; `prismlab_viewer_prepare_bench --zones` times the two profile zones.
+How much of that is the two sorts was not measured again; `PrismLabViewerPrepareBench --zones` times the two profile zones.
 
 ## Texture codecs and mip residency
 
 [TextureCodecBench.cpp](../../Source/Render/Tests/TextureCodecBench.cpp) compresses every image of one glTF model with the codecs the renderer already has
 (BC7, BC5, BC4, ASTC 4x4, and RGBA8 as the lossless reference) and prints a plain text table.
-Build the `prismlab_texture_codec_bench` target in Release with tests enabled, then run it with a model:
+Build the `PrismLabTextureCodecBench` target in Release with tests enabled, then run it with a model:
 
 ```
-prismlab_texture_codec_bench Assets/SciFiHelmet_1k.glb [--quality fast|balanced|high] [--repeats N]
+PrismLabTextureCodecBench Assets/SciFiHelmet_1k.glb [--quality fast|balanced|high] [--repeats N]
 ```
 
 For each image and each distinct format that `ChooseTextureFormat` gives under four device descriptions (desktop BC, BC7 only, ASTC only, uncompressed) a row gives:
@@ -432,9 +432,9 @@ Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only.
 
-### `prismlab_texture_codec_bench` `SciFiHelmet_1k.glb --quality balanced --repeats 3`
+### `PrismLabTextureCodecBench` `SciFiHelmet_1k.glb --quality balanced --repeats 3`
 
-Command: `build\msvc\bin\Release\prismlab_texture_codec_bench.exe Assets\SciFiHelmet_1k.glb --quality balanced --repeats 3`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabTextureCodecBench.exe Assets\SciFiHelmet_1k.glb --quality balanced --repeats 3`; 1 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -450,9 +450,9 @@ Command: `build\msvc\bin\Release\prismlab_texture_codec_bench.exe Assets\SciFiHe
 
 9 of 21 numbers shown.
 
-### `prismlab_render_dod_parallel_bench`
+### `PrismLabRenderDODParallelBench`
 
-Command: `build\msvc\bin\Release\prismlab_render_dod_parallel_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRenderDODParallelBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -470,9 +470,9 @@ Command: `build\msvc\bin\Release\prismlab_render_dod_parallel_bench.exe`; 3 run(
 
 11 of 55 numbers shown.
 
-### `prismlab_viewer_prepare_bench`
+### `PrismLabViewerPrepareBench`
 
-Command: `build\msvc\bin\Release\prismlab_viewer_prepare_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabViewerPrepareBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -485,9 +485,9 @@ Command: `build\msvc\bin\Release\prismlab_viewer_prepare_bench.exe`; 3 run(s).
 | batches at 10000 draws | 203.26 | us |
 | batches at 100000 draws | 2663.8 | us |
 
-### `prismlab_frame_graph_panel_bench`
+### `PrismLabFrameGraphPanelBench`
 
-Command: `build\msvc\bin\Release\prismlab_frame_graph_panel_bench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabFrameGraphPanelBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -496,9 +496,9 @@ Command: `build\msvc\bin\Release\prismlab_frame_graph_panel_bench.exe`; 3 run(s)
 | synthetic, 200 passes, per SetFrameGraph | 87.38 | us |
 | synthetic, 800 passes, per SetFrameGraph | 392.14 | us |
 
-### `prismlab_render` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`
+### `PrismLabRender` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`
 
-Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -512,9 +512,9 @@ Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene st
 | barriers recorded in the last frame | 7 | barriers |
 | dispatches in the last frame | 0 | dispatches |
 
-### `prismlab_render` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`
+### `PrismLabRender` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`
 
-Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -528,9 +528,9 @@ Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene st
 | barriers recorded in the last frame | 12 | barriers |
 | dispatches in the last frame | 4 | dispatches |
 
-### `prismlab_render` `--backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`
+### `PrismLabRender` `--backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`
 
-Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -544,9 +544,9 @@ Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene st
 | barriers recorded in the last frame | 7 | barriers |
 | dispatches in the last frame | 0 | dispatches |
 
-### `prismlab_render` `--backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`
+### `PrismLabRender` `--backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`
 
-Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -560,9 +560,9 @@ Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene st
 | barriers recorded in the last frame | 12 | barriers |
 | dispatches in the last frame | 4 | dispatches |
 
-### `prismlab_render` `--backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`
+### `PrismLabRender` `--backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`
 
-Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
@@ -576,9 +576,9 @@ Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene st
 | barriers recorded in the last frame | 7 | barriers |
 | dispatches in the last frame | 0 | dispatches |
 
-### `prismlab_render` `--backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`
+### `PrismLabRender` `--backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`
 
-Command: `build\msvc\bin\Release\prismlab_render.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|

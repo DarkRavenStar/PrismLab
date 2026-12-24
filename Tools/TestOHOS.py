@@ -132,7 +132,7 @@ class OHOSPackTests(unittest.TestCase):
     def check_pack(self, abi):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
-            build, shaders, sdk, work = root / "build", root / "shaders", root / "sdk" / "native", root / "work"
+            build, shaders, sdk, work = root / "Build", root / "shaders", root / "sdk" / "native", root / "work"
             sdl, deveco = root / "SDL", root / "deveco"
             work.mkdir()
             deveco.mkdir()
@@ -147,10 +147,10 @@ class OHOSPackTests(unittest.TestCase):
                 (template / folder).mkdir()
 
             touch(build / "CMakeCache.txt", f"OHOS_ARCH:STRING={abi}\nSDL3_SOURCE_DIR:STATIC={sdl.as_posix()}\n")
-            write_elf(build / "bin/libmain.so", abi)
+            write_elf(build / "Bin/libmain.so", abi)
             write_elf(build / "sdl/libSDL3.so", abi)
-            for folder in ("fonts", "tours"):
-                touch(build / "bin" / folder / "file")
+            for folder in ("Fonts", "Tours"):
+                touch(build / "Bin" / folder / "file")
             # What the shader build keeps beside the blobs for its own next run: the stamp names this machine's DXC and checkout.
             for name in ("shader.spv", "compile_shaders.stamp", "compile_shaders.outputs", "shader.spv.part"):
                 touch(shaders / name)
@@ -185,22 +185,22 @@ class OHOSPackTests(unittest.TestCase):
             project = work / "project"
             libraries = project / "entry/libs" / abi
             rawfile = project / "entry/src/main/resources/rawfile"
-            self.assertTrue((rawfile / "examples/02_clearcoat_carpaint.mtlx").is_file())
-            self.assertTrue((rawfile / "models/bundled.txt").is_file())
-            self.assertTrue((rawfile / "models/FlightHelmet_1k.glb").is_file())
-            self.assertTrue((rawfile / "models/courtyard.exr").is_file())
+            self.assertTrue((rawfile / "Examples/02_ClearcoatCarPaint.mtlx").is_file())
+            self.assertTrue((rawfile / "Models/Bundled.txt").is_file())
+            self.assertTrue((rawfile / "Models/FlightHelmet_1k.glb").is_file())
+            self.assertTrue((rawfile / "Models/Courtyard.exr").is_file())
             self.assertTrue(hap.is_file())
             cmake = (ohos.tool_common.ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
             version = re.search(r"project\(prismlab VERSION ([0-9.]+)", cmake)[1]
             self.assertIn(f'"versionName": "{version}"', (project / "AppScope/app.json5").read_text(encoding="utf-8"))
-            self.assertEqual(sorted(os.listdir(rawfile / "shaders")), ["shader.spv"])
+            self.assertEqual(sorted(os.listdir(rawfile / "Shaders")), ["shader.spv"])
             generate.assert_called_once()
             self.assertTrue(libraries.is_dir())
             self.assertEqual([p.name for p in (project / "entry/libs").iterdir()], [abi])
             self.assertEqual(
                 stripped,
                 {
-                    libraries / "libmain.so": build / "bin/libmain.so",
+                    libraries / "libmain.so": build / "Bin/libmain.so",
                     libraries / "libSDL3.so": build / "sdl/libSDL3.so",
                     libraries / "libc++_shared.so": sdk / "llvm/lib" / TRIPLES[abi] / "libc++_shared.so",
                 },
@@ -259,7 +259,7 @@ class PreviewCacheDestinationTests(unittest.TestCase):
     def make_inputs(self, root):
         shaders = root / "shaders"
         touch(shaders / "a.spv")
-        tool = root / "tool" / "prismlab_preview_cache"
+        tool = root / "tool" / "PrismLabPreviewCache"
         touch(tool, "x")
         return shaders, tool
 

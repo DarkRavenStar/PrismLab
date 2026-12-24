@@ -1,5 +1,5 @@
 // Source/Platform/Tests/ConsoleWindowTests.cpp
-// Starts engine_platform_console_child with a hidden console of its own, as a double-click in Explorer would (Windows only).
+// Starts EnginePlatformConsoleChild with a hidden console of its own, as a double-click in Explorer would (Windows only).
 // The child runs on a desktop of its own, so a console it opens is never on the user's screen.
 
 #include "Platform/PlatformConfig.h"

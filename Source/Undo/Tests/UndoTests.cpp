@@ -26,7 +26,7 @@
 #include "Undo/UndoReflect.h"
 #include "Undo/UndoRows.h"
 
-REFLECT_DECLARE_MODULE(engine_undo_tests);
+REFLECT_DECLARE_MODULE(EngineUndoTests);
 
 namespace
 {
@@ -79,7 +79,7 @@ namespace
 		static reflect::Registry registry = []
 		{
 			reflect::Registry newRegistry = reflect::MakeRegistry();
-			REFLECT_MODULE_FUNCTION(engine_undo_tests)(newRegistry);
+			REFLECT_MODULE_FUNCTION(EngineUndoTests)(newRegistry);
 			std::string errors;
 			reflect::FinalizeRegistry(newRegistry, &errors);
 

@@ -6,7 +6,7 @@
         "label": "window: editor (gdb)",
         "adapter": "GDB",
         "request": "launch",
-        "program": "$ZED_WORKTREE_ROOT/build/window/bin/Debug/prismlab_editor.exe",
+        "program": "$ZED_WORKTREE_ROOT/Build/Window/Bin/Debug/PrismLabEditor.exe",
         "cwd": "$ZED_WORKTREE_ROOT",
         "build": "window: build"
     },
@@ -14,7 +14,7 @@
         "label": "window: tests (gdb)",
         "adapter": "GDB",
         "request": "launch",
-        "program": "$ZED_WORKTREE_ROOT/build/window/bin/Debug/prismlab_tests.exe",
+        "program": "$ZED_WORKTREE_ROOT/Build/Window/Bin/Debug/PrismLabTests.exe",
         "cwd": "$ZED_WORKTREE_ROOT",
         "build": "window: build"
     }

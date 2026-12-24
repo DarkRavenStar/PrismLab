@@ -48,7 +48,7 @@ def generate(shaders, destination, executable=None):
     shaders = Path(shaders).resolve()
     if not any(shaders.glob("*.spv")):
         raise SystemExit(f"no compiled shaders in {shaders}")
-    name = "prismlab_preview_cache.exe" if os.name == "nt" else "prismlab_preview_cache"
+    name = "PrismLabPreviewCache.exe" if os.name == "nt" else "PrismLabPreviewCache"
     if executable:
         tool = Path(executable).resolve()
     else:
@@ -56,7 +56,7 @@ def generate(shaders, destination, executable=None):
         candidates += list(shaders.parent.rglob(name))
         tool = next((path for path in candidates if path.is_file()), None)
     if not tool or not tool.is_file():
-        raise SystemExit("desktop prismlab_preview_cache not found; pass --preview-cache-tool")
+        raise SystemExit("desktop PrismLabPreviewCache not found; pass --preview-cache-tool")
     destination = Path(destination)
     resolved = destination.resolve()
     if resolved == shaders or resolved in shaders.parents or resolved in tool.parents or resolved == ROOT or resolved in ROOT.parents:

@@ -1,7 +1,7 @@
 // Source/Jobs/Bench/FalseSharingBench.cpp
 // What two threads cost each other when their counters share a cache line: every thread does N relaxed fetch_add on its own
 // 8-byte counter, the counters of neighbouring threads lie `spacing` bytes apart.
-// Usage: engine_jobs_false_sharing_bench [--threads 2,4,8] [--spacing 8,64,128] [--increments N] [--repeat N] [--stride K]
+// Usage: EngineJobsFalseSharingBench [--threads 2,4,8] [--spacing 8,64,128] [--increments N] [--repeat N] [--stride K]
 //        [--no-pin]
 //   prints one row per thread count: nanoseconds per increment (the wall time of the slowest thread over N) for every spacing,
 //   best of --repeat runs, and the ratio of the first spacing to the second (8 bytes apart over 64 bytes apart by default).
@@ -253,7 +253,7 @@ namespace
 		std::fprintf
 		(
 			stderr,
-			"usage: engine_jobs_false_sharing_bench [--threads 2,4,8] [--spacing 8,64,128] [--increments N] [--repeat N] "
+			"usage: EngineJobsFalseSharingBench [--threads 2,4,8] [--spacing 8,64,128] [--increments N] [--repeat N] "
 			"[--stride K] [--no-pin]\n"
 		);
 	}
@@ -269,7 +269,7 @@ namespace
 				std::fprintf
 				(
 					stderr,
-					"engine_jobs_false_sharing_bench: --spacing %u: a counter is %u bytes, so a spacing is a multiple of "
+					"EngineJobsFalseSharingBench: --spacing %u: a counter is %u bytes, so a spacing is a multiple of "
 					"%u, %u or more\n",
 					spacing,
 					SPACING_UNIT_BYTES,
@@ -296,7 +296,7 @@ namespace
 			std::fprintf
 			(
 				stderr,
-				"engine_jobs_false_sharing_bench: %u threads with --stride %u need %llu logical processors, this machine "
+				"EngineJobsFalseSharingBench: %u threads with --stride %u need %llu logical processors, this machine "
 				"has %u: lower --stride or --threads, or pass --no-pin\n",
 				largestThreadCount,
 				options.m_Stride,
@@ -326,7 +326,7 @@ namespace
 
 			if (i + 1 >= argc)
 			{
-				std::fprintf(stderr, "engine_jobs_false_sharing_bench: option %s needs a value\n", name);
+				std::fprintf(stderr, "EngineJobsFalseSharingBench: option %s needs a value\n", name);
 
 				return false;
 			}
@@ -360,7 +360,7 @@ namespace
 
 			if (!isValid)
 			{
-				std::fprintf(stderr, "engine_jobs_false_sharing_bench: bad option or value: %s %s\n", name, value);
+				std::fprintf(stderr, "EngineJobsFalseSharingBench: bad option or value: %s %s\n", name, value);
 				PrintUsage();
 
 				return false;
@@ -426,7 +426,7 @@ int main(int argc, char** argv)
 					std::fprintf
 					(
 						stderr,
-						"engine_jobs_false_sharing_bench: WRONG RESULT (a counter total) at %u threads, %u B apart\n",
+						"EngineJobsFalseSharingBench: WRONG RESULT (a counter total) at %u threads, %u B apart\n",
 						threadCount,
 						options.m_Spacings[column]
 					);

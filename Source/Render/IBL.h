@@ -110,7 +110,7 @@ namespace render
 	// file can be found or read. The path is relative to the repository root.
 	inline constexpr std::string_view STUDIO_ENVIRONMENT_PATHS[] =
 	{
-		"Assets/studio.exr",
+		"Assets/Studio.exr",
 	};
 
 	// Looks for a studio environment file in `startDirectory` (the current directory when null) and its parents, so a program

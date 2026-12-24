@@ -2,7 +2,7 @@
 // Where the time of a shader compile goes: the dxc child process against dxcompiler loaded into this process, for the
 // 200-node material, DXIL and SPIR-V, cold and warm, with 1, 2 and 4 compiles at the same time (blocking threads of the
 // job system). Results: Docs/Benchmarks/Material.md.
-// USAGE: prismlab_material_dxc_bench [--repeat N] [--batch K]
+// USAGE: PrismLabMaterialDXCBench [--repeat N] [--batch K]
 // N repeats of the warm batch, best taken; K compiles per batch.
 // Every compile gets a distinct text (a trailing comment) so no cache can answer it.
 // Cold = the first compile after the service is created (in process: includes loading dxcompiler.dll and creating the
@@ -144,7 +144,7 @@ int main(int argc, char** argv)
 		// an unknown flag, a flag with no value and a value that is not a positive number are all a usage error
 		if (option == nullptr || i + 1 >= argc || !ParsePositiveCount(argv[i + 1], *option))
 		{
-			std::printf("Usage: prismlab_material_dxc_bench [--repeat N] [--batch K]\n");
+			std::printf("Usage: PrismLabMaterialDXCBench [--repeat N] [--batch K]\n");
 
 			return 1;
 		}

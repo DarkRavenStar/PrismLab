@@ -150,7 +150,7 @@ namespace
 	// The self-test's frame time. ImGui tells a double click from two clicks by time, and the test's clicks count frames.
 	constexpr float SELF_TEST_SECONDS_PER_FRAME = 1.0f / 60.0f;
 	// crash files land in the preferences folder
-	constexpr const char* CRASH_FILE_PREFIX = "prismlab-editor-crash";
+	constexpr const char* CRASH_FILE_PREFIX = "PrismLabEditor-Crash";
 
 #ifdef __ANDROID__
 	// Keeps the menu bar and the dock space out from under the status and navigation bars. Call after ImGui::NewFrame
@@ -353,7 +353,7 @@ namespace
 	void* LoadFontFile(const platform::PlatformContext& platformContext, const char* name, std::vector<u8>& bytes, size_t& size)
 	{
 		char assetPath[256];
-		std::snprintf(assetPath, sizeof(assetPath), "fonts/%s", name);
+		std::snprintf(assetPath, sizeof(assetPath), "Fonts/%s", name);
 		const platform::PlatformStatus status = platform::ReadWholeAsset(platformContext, assetPath, bytes);
 
 		if (status != platform::PlatformStatus::OK)
@@ -740,7 +740,7 @@ namespace
 
 			if (!isKnownDemo)
 			{
-				std::fprintf(stderr, "prismlab_editor: unknown demo '%s'\n", options.m_DemoName);
+				std::fprintf(stderr, "PrismLabEditor: unknown demo '%s'\n", options.m_DemoName);
 
 				return false;
 			}
@@ -769,7 +769,7 @@ namespace
 
 			if (!isKnownScene)
 			{
-				std::fprintf(stderr, "prismlab_editor: unknown scene '%s'\n", options.m_Workspace.m_Scene);
+				std::fprintf(stderr, "PrismLabEditor: unknown scene '%s'\n", options.m_Workspace.m_Scene);
 
 				return false;
 			}
@@ -781,7 +781,7 @@ namespace
 
 			if (!isMaterialScene)
 			{
-				std::fprintf(stderr, "prismlab_editor: the self test and the demos run on the material scene only\n");
+				std::fprintf(stderr, "PrismLabEditor: the self test and the demos run on the material scene only\n");
 
 				return false;
 			}
@@ -3834,7 +3834,7 @@ namespace
 
 		if (isGpuRequest && loop.m_GpuCullerFailureCount != 0)
 		{
-			std::fprintf(stderr, "prismlab_editor: --cull gpu: a GPU culler failed on a device with indirect draw\n");
+			std::fprintf(stderr, "PrismLabEditor: --cull gpu: a GPU culler failed on a device with indirect draw\n");
 
 			return 1;
 		}
@@ -3843,7 +3843,7 @@ namespace
 
 		if (otherPathFrames != 0)
 		{
-			std::fprintf(stderr, "prismlab_editor: --cull %s: %u frames took the other path\n", cullRequest, otherPathFrames);
+			std::fprintf(stderr, "PrismLabEditor: --cull %s: %u frames took the other path\n", cullRequest, otherPathFrames);
 
 			return 1;
 		}
@@ -3871,7 +3871,7 @@ namespace
 	{
 		if (!editor::CanSaveDocument(workspace))
 		{
-			std::fprintf(stderr, "prismlab_editor: the open scene cannot be saved as a document\n");
+			std::fprintf(stderr, "PrismLabEditor: the open scene cannot be saved as a document\n");
 
 			return false;
 		}
@@ -3879,7 +3879,7 @@ namespace
 		if (!editor::SaveDocumentToPath(workspace, path))
 		{
 			const std::string reason = workspace.m_Log.empty() ? "Document save failed" : workspace.m_Log.back().m_Text;
-			std::fprintf(stderr, "prismlab_editor: %s\n", reason.c_str());
+			std::fprintf(stderr, "PrismLabEditor: %s\n", reason.c_str());
 
 			return false;
 		}
@@ -3901,13 +3901,13 @@ namespace
 		// recovered losses are not failures; the line is what the device-loss test looks for
 		if (loop.m_DeviceRecoveryCount > 0)
 		{
-			std::printf("prismlab_editor: device loss: recovered %d time(s)\n", loop.m_DeviceRecoveryCount);
+			std::printf("PrismLabEditor: device loss: recovered %d time(s)\n", loop.m_DeviceRecoveryCount);
 		}
 
 		// a run that lost its device and could not recover ended early: never a success
 		if (loop.m_IsEndedByDeviceLoss)
 		{
-			std::fprintf(stderr, "prismlab_editor: the Vulkan device was lost after %d frames\n", loop.m_FrameCount);
+			std::fprintf(stderr, "PrismLabEditor: the Vulkan device was lost after %d frames\n", loop.m_FrameCount);
 
 			// no box for a run that the user was already closing
 			if (!editor::IsQuitUnderWay(workspace))
@@ -3928,14 +3928,14 @@ namespace
 
 		if (host.m_IsHeadless && hasStartupFailure)
 		{
-			std::fprintf(stderr, "prismlab_editor: %s\n", workspace.m_StartupFailure.c_str());
+			std::fprintf(stderr, "PrismLabEditor: %s\n", workspace.m_StartupFailure.c_str());
 
 			return 1;
 		}
 
 		if (loop.m_IsCutShort)
 		{
-			std::fprintf(stderr, "prismlab_editor: the run ended before its pictures were taken\n");
+			std::fprintf(stderr, "PrismLabEditor: the run ended before its pictures were taken\n");
 
 			return 1;
 		}
@@ -3999,7 +3999,7 @@ namespace
 		// series names of the plotted statistics, alive until the trace is written
 		reflect::PlotNames plotNames;
 		// Bundled tours sit next to the executable (copied by the build), like the fonts.
-		const std::string tourFolder = std::string(host.m_BasePath ? host.m_BasePath : "") + "tours/";
+		const std::string tourFolder = std::string(host.m_BasePath ? host.m_BasePath : "") + "Tours/";
 		options.m_Workspace.m_TourFolder = tourFolder.c_str();
 		// The bundled examples are copied beside the executable too. Android (BundledFile maps the path to the APK assets) and
 		// OpenHarmony read the relative path "Examples/" directly.

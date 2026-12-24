@@ -490,7 +490,7 @@ namespace metagen
 					std::fprintf
 					(
 						stderr,
-						"%s: error: the build system expects the output '%s', but metagen names %s (Cmake/Metagen.cmake and the naming rule of "
+						"%s: error: the build system expects the output '%s', but Metagen names %s (Cmake/Metagen.cmake and the naming rule of "
 						"Tools/Metagen/Src/Driver.cpp differ)\n",
 						input.c_str(),
 						output.c_str(),
@@ -532,7 +532,7 @@ namespace metagen
 	{
 		if (options.m_OutputDirectory.empty())
 		{
-			std::fprintf(stderr, "metagen: error: --out-dir is required\n");
+			std::fprintf(stderr, "Metagen: error: --out-dir is required\n");
 
 			return 2;
 		}
@@ -1015,7 +1015,7 @@ namespace metagen
 
 		if (options.m_OutputDirectory.empty())
 		{
-			std::fprintf(stderr, "metagen: error: --out-dir is required\n");
+			std::fprintf(stderr, "Metagen: error: --out-dir is required\n");
 
 			return 2;
 		}

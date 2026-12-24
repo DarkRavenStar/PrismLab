@@ -4,7 +4,7 @@
 # runtime that only draws (the scene library) links nothing it does not use.
 # prismlab_render_import (prismlab::render_import): editor-time asset work on the same layer: glTF import, image decode (PNG, JPEG,
 # EXR), tangents, mesh optimisation, texture compression and its cache, IBL bake. It links the vendored codecs and encoders.
-# The GPU side (device, shaders, material preview, the prismlab_render tool) is added below when the apps are built.
+# The GPU side (device, shaders, material preview, the PrismLabRender tool) is added below when the apps are built.
 # The sources of each library are listed in its add_library call.
 add_library(
     prismlab_render_core STATIC
@@ -20,7 +20,7 @@ add_library(prismlab::render_import ALIAS prismlab_render_import)
 target_link_libraries(prismlab_render_import PUBLIC prismlab::render_core)
 # cgltf and stb_image: vendored single headers (ThirdParty/cgltf, ThirdParty/stb), their warnings are not ours.
 target_include_directories(prismlab_render_import SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/ThirdParty ${CMAKE_SOURCE_DIR}/ThirdParty/miniz)
-include(thirdparty.cmake)  # miniz, bc7enc, astcenc, libktx, our KTX2 writer, MikkTSpace, meshoptimizer
+include(ThirdParty.cmake)  # miniz, bc7enc, astcenc, libktx, our KTX2 writer, MikkTSpace, meshoptimizer
 # prismlab_miniz (EXR deflate) reaches render_import through prismlab_libktx, which links it once.
 target_link_libraries(prismlab_render_import PRIVATE prismlab_bc7enc prismlab_astcenc prismlab_ktx2_writer prismlab_libktx)
 target_link_libraries(prismlab_render_import PRIVATE prismlab_meshoptimizer prismlab_mikktspace)
@@ -29,7 +29,7 @@ target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engi
 # reaches every executable that links render_core.
 engine_target_natvis(
     prismlab_render_core
-    "${CMAKE_CURRENT_SOURCE_DIR}/FrameGraph/framegraph.natvis" "${CMAKE_CURRENT_SOURCE_DIR}/rendertables.natvis"
+    "${CMAKE_CURRENT_SOURCE_DIR}/FrameGraph/FrameGraph.natvis" "${CMAKE_CURRENT_SOURCE_DIR}/RenderTables.natvis"
 )
 # Light, shadow and occlusion settings are reflected (inspector, JSON read their field tables).
 # HLSL_HEADER: every struct tagged .Hlsl = true (RenderTables.h, Device.h) is also written as GpuStructs.generated.hlsli, which the shaders include.
@@ -74,7 +74,7 @@ if(PRISMLAB_BUILD_APPS)
     target_link_libraries(prismlab_render_ui PUBLIC prismlab::render_gpu engine::ui engine::reflect imgui)
     engine_target_warnings(prismlab_render_ui)
 
-    # What the GPU test programs and the prismlab_render tool share: the skip exit code, --backend / --disable-tier,
+    # What the GPU test programs and the PrismLabRender tool share: the skip exit code, --backend / --disable-tier,
     # device creation with the skip message, SavePNG, picture comparison, the closing PASS / FAIL line.
     add_library(prismlab_render_gpu_test_support STATIC Tests/GPUTestSupport.cpp)
     target_include_directories(prismlab_render_gpu_test_support PUBLIC Tests)
@@ -84,19 +84,19 @@ if(PRISMLAB_BUILD_APPS)
     # On Android SDL needs a Java VM, so the command-line tool cannot be a plain executable. With PRISMLAB_ANDROID_RENDER_APP it is
     # built as the SDL main library (libmain.so) of a render-only APK (Tools/Android.py render); the editor APK carries the editor.
     if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_APP)
-        # prismlab_render: --caps, --preview, --golden-check, --scene stress (no window, no input).
+        # PrismLabRender: --caps, --preview, --golden-check, --scene stress (no window, no input).
         if(ANDROID)
-            add_library(prismlab_render SHARED Tools/RenderTool.cpp)
-            set_target_properties(prismlab_render PROPERTIES OUTPUT_NAME main)
-            set(PRISMLAB_SHADER_OUTPUT "${CMAKE_BINARY_DIR}/android-shaders")
+            add_library(PrismLabRender SHARED Tools/RenderTool.cpp)
+            set_target_properties(PrismLabRender PROPERTIES OUTPUT_NAME main)
+            set(PRISMLAB_SHADER_OUTPUT "${CMAKE_BINARY_DIR}/AndroidShaders")
         else()
-            add_executable(prismlab_render Tools/RenderTool.cpp)
-            set(PRISMLAB_SHADER_OUTPUT "$<TARGET_FILE_DIR:prismlab_render>/shaders")
+            add_executable(PrismLabRender Tools/RenderTool.cpp)
+            set(PRISMLAB_SHADER_OUTPUT "$<TARGET_FILE_DIR:PrismLabRender>/Shaders")
         endif()
-        target_link_libraries(prismlab_render PRIVATE prismlab::render_gpu prismlab_render_gpu_test_support)
-        engine_target_warnings(prismlab_render)
+        target_link_libraries(PrismLabRender PRIVATE prismlab::render_gpu prismlab_render_gpu_test_support)
+        engine_target_warnings(PrismLabRender)
         if(NOT ANDROID)
-            engine_embed_manifest(prismlab_render)
+            engine_embed_manifest(PrismLabRender)
         endif()
 
         # Shaders: HLSL -> DXIL + SPIR-V with DXC (Vulkan SDK) through Tools/CompileShaders.py, next to the executable.
@@ -136,7 +136,7 @@ if(PRISMLAB_BUILD_APPS)
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
-            add_dependencies(prismlab_render_shaders prismlab_render prismlab_render_core)
+            add_dependencies(prismlab_render_shaders PrismLabRender prismlab_render_core)
         endif()
     endif()
 endif()

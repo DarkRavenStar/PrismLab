@@ -5,7 +5,7 @@ This page is for anyone writing C++ in PrismLab who wants the style rules on one
 
 Summary:
 
-- Layout (tabs, Allman braces, 128 columns, pointer and brace spacing) is enforced by `.clang-format` and `codeformat`.
+- Layout (tabs, Allman braces, 128 columns, pointer and brace spacing) is enforced by `.clang-format` and `CodeFormat`.
 - Naming and member layout are enforced in review; file headers by lint rules.
 - Reflection tags are read by metagen.
 
@@ -62,7 +62,7 @@ Each rule names what enforces it.
   Enforced by: Code Formatter extension (and its `reorder-initializers` command line).
 - **file header:**
   the first line is the file's path from the repository root (`// Source/Core/Hash.h`; `#` in Python, TOML and CMake); a one-line summary may follow
-  Enforced by: lint rules `path_header_slashes` and `path_header_hash` (`Tools/lint_rules.toml`).
+  Enforced by: lint rules `path_header_slashes` and `path_header_hash` (`Tools/LintRules.toml`).
 
 Layout produced by the project `Tools/CodeFormat` (`.codeformat`) and `.clang-format`:
 

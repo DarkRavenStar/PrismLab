@@ -1,5 +1,5 @@
 // Source/Jobs/JobSystem.h
-// Guide: Docs/Learn/03-job-system.md
+// Guide: Docs/Learn/03-JobSystem.md
 // JobSystem: per-thread work-stealing deques, caller-owned counters, help-while-wait, inline mode (0 workers).
 // Job, Counter, JobStats, JobSystemDesc and JobSystem are plain records; the rows JobSystem points at
 //   (queues, per-thread counters, lanes) are in Jobs/JobSystemTypes.h, and the behaviour is free functions
@@ -30,7 +30,7 @@
 #include "Core/BasicTypes.h"
 
 // JOBS_ENABLE_VARIANTS: 1 adds the benchmark-only enumerators below (SPIN_LOCKED_DEQUE, SHARED_RING_BUFFER, CONDITION_VARIABLE,
-// ONE_JOB_PER_CHUNK, ONE_JOB_PER_CHUNK_BATCHED, SUSPEND_FIBER) so jobs_bench and the variant tests can name them; 0 (the default,
+// ONE_JOB_PER_CHUNK, ONE_JOB_PER_CHUNK_BATCHED, SUSPEND_FIBER) so JobsBench and the variant tests can name them; 0 (the default,
 // the production configuration) leaves only the measured best of each choice. Only the VALUES depend on it: JobSystemDesc,
 // JobPolicy and JobSystem have the same fields and layout either way (one definition on every target, ODR). CMake sets it for
 // every user of engine::jobs at once (ENGINE_JOBS_ENABLE_VARIANTS), because the library and its callers must agree.
@@ -97,7 +97,7 @@ namespace jobs
 	}
 
 	// The choices below differ only in cost, never in results. The measured best of each is always there; the others exist
-	// only when JOBS_ENABLE_VARIANTS is 1 (jobs_bench, the variant tests, Docs/Benchmarks/Jobs.md), so a production build
+	// only when JOBS_ENABLE_VARIANTS is 1 (JobsBench, the variant tests, Docs/Benchmarks/Jobs.md), so a production build
 	// has one configuration to test and to reason about.
 
 	// Where queued jobs live.
@@ -346,7 +346,7 @@ namespace jobs
 	struct SleepState;
 
 	// The job system as one public record: every row it works on is a field here, so the debugger and VS Code show the
-	// queues, the per-thread counters and the lanes as plain rows (Source/Jobs/jobs.natvis and GDB/JobsPrinters.py expand
+	// queues, the per-thread counters and the lanes as plain rows (Source/Jobs/Jobs.natvis and GDB/JobsPrinters.py expand
 	// a JobQueue's live range [m_Top, m_Bottom) as Job rows). The behaviour is in the free functions below.
 	// Lifetime: CreateJobSystem starts the threads and allocates the rows, DestroyJobSystem joins and frees them. The two
 	// constructors and the destructor are those two calls, so a JobSystem on the stack (the usual case in tools and tests)

@@ -1,13 +1,13 @@
 # Tools/Metagen/Bench/BuildBench/CMakeLists.txt
 # Whole-build measurement: one static library over BUILD_BENCH_COUNT synthetic tagged headers (written by
-# metagen_bench --synthetic into BUILD_BENCH_SOURCE), reflected with metagen_target(... BATCH_SIZE ...).
+# MetagenBench --synthetic into BUILD_BENCH_SOURCE), reflected with metagen_target(... BATCH_SIZE ...).
 # Used by MeasureBuild.py (same folder) to compare one compiled file per header against batch files; results in
 # Docs/Metagen/BENCHMARKS.md, "Compile cost". The engine modules it links are the ones of this repository (Source/, Cmake/).
 cmake_minimum_required(VERSION 3.22)
 project(metagen_build_bench LANGUAGES CXX)
 
 set(BUILD_BENCH_REPOSITORY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." CACHE PATH "repository root (holds Source/ and Cmake/)")
-set(BUILD_BENCH_SOURCE "" CACHE PATH "folder holding synthetic_*.h (metagen_bench --synthetic <out> <count>: <out>/src)")
+set(BUILD_BENCH_SOURCE "" CACHE PATH "folder holding synthetic_*.h (MetagenBench --synthetic <out> <count>: <out>/src)")
 set(BUILD_BENCH_BATCH_SIZE "1" CACHE STRING "metagen_target BATCH_SIZE")
 set(ENGINE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ENGINE_METAGEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "" FORCE)

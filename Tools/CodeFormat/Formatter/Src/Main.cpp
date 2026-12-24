@@ -535,13 +535,13 @@ namespace
 
 	void PrintUsage()
 	{
-		std::puts("usage: codeformat [options] <files...>\n"
-				  "       codeformat [options] --stdin [--assume-filename=NAME]   (formatted text on stdout)\n"
+		std::puts("usage: CodeFormat [options] <files...>\n"
+				  "       CodeFormat [options] --stdin [--assume-filename=NAME]   (formatted text on stdout)\n"
 				  "  -i                    rewrite files in place\n"
 				  "  --check               write names of files that would change, exit 1 if any\n"
 				  "  --lines=A:B           only edit lines A..B (1-based, inclusive); repeatable\n"
 				  "  --passes=a,b          run only these passes (see --list-passes)\n"
-				  "  --clang-format[=EXE]  run clang-format first (default exe: clang-format), then codeformat\n"
+				  "  --clang-format[=EXE]  run clang-format first (default exe: clang-format), then CodeFormat\n"
 				  "  --clang-format-style=F  use that .clang-format file for the clang-format run\n"
 				  "  --config=F, --no-config  .codeformat file (default: the nearest above each file; above\n"
 				  "                        --assume-filename for --stdin; above the current folder for --server)\n"
@@ -630,7 +630,7 @@ namespace
 
 			if (!found)
 			{
-				std::fprintf(stderr, "codeformat: unknown pass '%s'\n", name.c_str());
+				std::fprintf(stderr, "CodeFormat: unknown pass '%s'\n", name.c_str());
 
 				return false;
 			}
@@ -1039,7 +1039,11 @@ namespace
 	{
 		std::ifstream in(path, std::ios::binary);
 
-		if (!in)
+		// Linux opens a folder as a stream and only the first read throws, so ask before reading. A pipe stays readable.
+		std::error_code ignored;
+		const bool isUnreadable = !in || std::filesystem::is_directory(path, ignored);
+
+		if (isUnreadable)
 		{
 			error = "cannot read";
 
@@ -1060,7 +1064,7 @@ namespace
 			std::fprintf
 			(
 				stderr,
-				"codeformat: .codeformat uses the old key = value form; see Templates/.codeformat for the YAML form\n"
+				"CodeFormat: .codeformat uses the old key = value form; see Templates/.codeformat for the YAML form\n"
 			);
 
 			for (const codeformat::ConfigEntry& entry : parsed.entries)
@@ -1082,7 +1086,7 @@ namespace
 				}
 				else
 				{
-					std::fprintf(stderr, "codeformat: %s: unknown key '%s'\n", path.string().c_str(), entry.key.c_str());
+					std::fprintf(stderr, "CodeFormat: %s: unknown key '%s'\n", path.string().c_str(), entry.key.c_str());
 				}
 			}
 
@@ -1160,7 +1164,7 @@ namespace
 
 			if (loaded == ConfigLoadResult::INVALID || (loaded == ConfigLoadResult::UNREADABLE && hasConfigFile))
 			{
-				std::fprintf(stderr, "codeformat: %s: %s\n", path.string().c_str(), error.c_str());
+				std::fprintf(stderr, "CodeFormat: %s: %s\n", path.string().c_str(), error.c_str());
 
 				return false;
 			}
@@ -1334,7 +1338,7 @@ namespace
 
 		if (!ParseLineRange(value, range))
 		{
-			std::fprintf(stderr, "codeformat: --lines expects A:B\n");
+			std::fprintf(stderr, "CodeFormat: --lines expects A:B\n");
 
 			return STOP_CODE_BASE + EXIT_ERROR;
 		}
@@ -1453,7 +1457,7 @@ namespace
 
 			if (argLength > 1 && arg[0] == '-')
 			{
-				std::fprintf(stderr, "codeformat: unknown option '%s'\n", arg.c_str());
+				std::fprintf(stderr, "CodeFormat: unknown option '%s'\n", arg.c_str());
 
 				return STOP_CODE_BASE + EXIT_ERROR;
 			}
@@ -1997,7 +2001,7 @@ namespace
 
 		if (!ReadFileContents(path, text))
 		{
-			std::fprintf(stderr, "codeformat: cannot read %s\n", path.c_str());
+			std::fprintf(stderr, "CodeFormat: cannot read %s\n", path.c_str());
 
 			return ReportFileResult::FAILED;
 		}
@@ -2013,7 +2017,7 @@ namespace
 
 			if (!isFormatted)
 			{
-				std::fprintf(stderr, "codeformat: clang-format failed on %s\n", path.c_str());
+				std::fprintf(stderr, "CodeFormat: clang-format failed on %s\n", path.c_str());
 
 				return ReportFileResult::FAILED;
 			}
@@ -2118,7 +2122,7 @@ namespace
 
 		if (!isRead)
 		{
-			std::fprintf(stderr, "codeformat: failed to read stdin or run clang-format\n");
+			std::fprintf(stderr, "CodeFormat: failed to read stdin or run clang-format\n");
 
 			return EXIT_ERROR;
 		}
@@ -2127,7 +2131,7 @@ namespace
 
 		if (!isFormatted)
 		{
-			std::fprintf(stderr, "codeformat: failed to read stdin or run clang-format\n");
+			std::fprintf(stderr, "CodeFormat: failed to read stdin or run clang-format\n");
 
 			return EXIT_ERROR;
 		}
@@ -2223,7 +2227,7 @@ namespace
 		{
 			if (failed[i])
 			{
-				std::fprintf(stderr, "codeformat: cannot process '%s'\n", config.m_Files[i].c_str());
+				std::fprintf(stderr, "CodeFormat: cannot process '%s'\n", config.m_Files[i].c_str());
 
 				exitCode = EXIT_ERROR;
 			}
@@ -2256,7 +2260,7 @@ namespace
 
 		if (!config.m_WritesInPlace && !config.m_IsCheckOnly && fileCount > 1)
 		{
-			std::fprintf(stderr, "codeformat: several files need -i or --check\n");
+			std::fprintf(stderr, "CodeFormat: several files need -i or --check\n");
 
 			return EXIT_ERROR;
 		}

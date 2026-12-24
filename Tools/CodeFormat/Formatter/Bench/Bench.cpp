@@ -1,4 +1,4 @@
-// Bench.cpp - times codeformat on a corpus. Usage: codeformat_bench <file-or-dir>... [--reps=N]
+// Bench.cpp - times codeformat on a corpus. Usage: CodeFormatBench <file-or-dir>... [--reps=N]
 // Reports, per file and in total: full-file Format and range-mode Format (min / median of N repetitions, warm
 // workspace, as an editor server would run it), plus the cost of Lex alone, and the parallel throughput over all files.
 #include <algorithm>
@@ -74,7 +74,8 @@ int main(int argc, char** argv)
 		{
 			for (const auto& e : fs::recursive_directory_iterator(arg, fs::directory_options::skip_permission_denied))
 			{
-				if (e.is_regular_file() && IsSource(e.path()) && e.path().string().find("build") == std::string::npos)
+				if (e.is_regular_file() && IsSource(e.path()) && e.path().string().find("build") == std::string::npos &&
+					e.path().string().find("Build") == std::string::npos)
 				{
 					files.push_back(e.path());
 				}

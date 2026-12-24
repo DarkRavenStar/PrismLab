@@ -3,7 +3,7 @@
     // The task "prismlab: install recommended extensions" installs all of them in one step.
     // clangd: completion, hover and diagnostics. C/C++: the debuggers (cppvsdbg, cppdbg); its IntelliSense is off in settings.json.
     // CMake Tools: presets in the status bar. HLSL Tools: the shaders.
-    // The formatter (codeformat.codeformat-cpp) is built from Tools/CodeFormat/vscode by the task
+    // The formatter (codeformat.codeformat-cpp) is built from Tools/CodeFormat/VSCode by the task
     // "prismlab: build and install the formatter extension"; it is not on the Marketplace.
     "recommendations": [
         "llvm-vs-code-extensions.vscode-clangd",

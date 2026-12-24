@@ -10,27 +10,27 @@ Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only.
 
-### `prismlab_editor_allocation_tests` `--success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`
+### `PrismLabEditorAllocationTests` `--success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`
 
-Command: `build\msvc\bin\Release\prismlab_editor_allocation_tests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabEditorAllocationTests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run(s).
 
 | label | median | unit |
 |---|---:|---|
 | warmed recompile, operator new per frame | 0 | calls |
 | drag frame with a new value, operator new per frame | 11 | calls |
 
-### `prismlab_editor_allocation_tests` `--success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew` (Debug build)
+### `PrismLabEditorAllocationTests` `--success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew` (Debug build)
 
-Command: `build\msvc\bin\Debug\prismlab_editor_allocation_tests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run(s).
+Command: `Build\MSVC\Bin\Debug\PrismLabEditorAllocationTests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run(s).
 
 | label | median | unit |
 |---|---:|---|
 | warmed recompile, operator new per frame | 2 | calls |
 | drag frame with a new value, operator new per frame | 19 | calls |
 
-### `engine_ui_tests` `--test-case=HitGridMicrobenchmarkAt200And2000Nodes,CanvasFrameCostByViewAt200And2000Cards,CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards`
+### `EngineUITests` `--test-case=HitGridMicrobenchmarkAt200And2000Nodes,CanvasFrameCostByViewAt200And2000Cards,CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards`
 
-Command: `build\msvc\bin\Release\engine_ui_tests.exe --test-case=HitGridMicrobenchmarkAt200And2000Nodes,CanvasFrameCostByViewAt200And2000Cards,CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\EngineUITests.exe --test-case=HitGridMicrobenchmarkAt200And2000Nodes,CanvasFrameCostByViewAt200And2000Cards,CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards`; 1 run(s).
 
 | label | median | unit |
 |---|---:|---|

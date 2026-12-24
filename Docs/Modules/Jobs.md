@@ -8,7 +8,7 @@ Target `engine::jobs` (links `engine::core` publicly, `engine::platform` and `en
 - Header: [JobSystem.h](../../Source/Jobs/JobSystem.h): the `JobSystem` record and the free functions (`CreateJobSystem`, `Submit`, `Wait`, `ParallelFor`, ...)
 - The rows it points at (queues, per-thread counters, lanes, fiber records): [JobSystemTypes.h](../../Source/Jobs/JobSystemTypes.h)
 - Implementation: [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp)
-- Debugger views of the queues as job rows: [jobs.natvis](../../Source/Jobs/jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [GDB/JobsPrinters.py](../../Source/Jobs/GDB/JobsPrinters.py) (GDB)
+- Debugger views of the queues as job rows: [Jobs.natvis](../../Source/Jobs/Jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [GDB/JobsPrinters.py](../../Source/Jobs/GDB/JobsPrinters.py) (GDB)
 - Tests: [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp), and the stress scenarios that run under any policy: [JobsStressTests.cpp](../../Source/Jobs/Tests/JobsStressTests.cpp)
 - Benchmark for throughput: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp) (only with `ENGINE_JOBS_ENABLE_VARIANTS`)
 - Benchmark for frame-shaped latency, `HELP` against `SUSPEND_FIBER`: [JobsFrameBench.cpp](../../Source/Jobs/Bench/JobsFrameBench.cpp) (same)
@@ -62,17 +62,17 @@ Its field defaults are the measured best mixture (Chase-Lev, futex wake, lazy bi
   The `CONDITION_VARIABLE` benchmark variant keeps its own fixed 2 ms timeout whatever the backstop says.
   `DescribeJobPolicy` names it (`,backstop=5`) only when it is above 0.
 - The environment variable `PRISMLAB_JOB_POLICY` holds such a text.
-  The first `DefaultJobPolicy()` read applies it, so any test, tool or editor run can change a method with no rebuild: `PRISMLAB_JOB_POLICY=blocking=0 engine_jobs_stress_tests` (PowerShell: set `$env:PRISMLAB_JOB_POLICY` first).
+  The first `DefaultJobPolicy()` read applies it, so any test, tool or editor run can change a method with no rebuild: `PRISMLAB_JOB_POLICY=blocking=0 EngineJobsStressTests` (PowerShell: set `$env:PRISMLAB_JOB_POLICY` first).
   A text that does not parse is reported on stderr and ignored.
 
 ### The benchmark-only methods
 
 A production build offers one configuration.
-The other methods exist to be measured (`jobs_bench`, [Benchmarks/Jobs.md](../Benchmarks/Jobs.md)) and to test that every method gives the same results.
+The other methods exist to be measured (`JobsBench`, [Benchmarks/Jobs.md](../Benchmarks/Jobs.md)) and to test that every method gives the same results.
 They are enumerators that exist only when `JOBS_ENABLE_VARIANTS` is 1: `SPIN_LOCKED_DEQUE`, `SHARED_RING_BUFFER`, `CONDITION_VARIABLE`, `ONE_JOB_PER_CHUNK`, `ONE_JOB_PER_CHUNK_BATCHED` and `SUSPEND_FIBER`.
 
 - CMake option `ENGINE_JOBS_ENABLE_VARIANTS` sets the macro for `engine::jobs` and everything that links it.
-  It defaults to the value of `ENGINE_BUILD_TESTS`, so a test build runs the variant tests and builds `jobs_bench`, `engine_jobs_frame_bench` and `engine_jobs_burst_bench`, and a build without tests has one configuration.
+  It defaults to the value of `ENGINE_BUILD_TESTS`, so a test build runs the variant tests and builds `JobsBench`, `EngineJobsFrameBench` and `EngineJobsBurstBench`, and a build without tests has one configuration.
   Pass `-DENGINE_JOBS_ENABLE_VARIANTS=OFF` to a test build to run the production-only tests.
 - Only the values are gated, never the fields:
   `JobSystemDesc`, `JobPolicy` and `JobSystem` have one layout on every target, so there is no ODR difference between a library and a caller built either way.
@@ -288,7 +288,7 @@ The table below measures the spin-locked queue design, which is not the default.
 Source: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp).
 Every variant, measured side by side with it, is in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
-Windows 11, 28 logical cores, MSVC 19.44 Release (`/O2`), best of 5, `jobs_bench <workers> spin condvar eager`.
+Windows 11, 28 logical cores, MSVC 19.44 Release (`/O2`), best of 5, `JobsBench <workers> spin condvar eager`.
 `ENGINE_JOBS_MUTEX_QUEUES=ON` builds the mutex variant of the same code.
 
 | Test | Spin lock, 7 workers | Mutex, 7 workers | Spin lock, 27 workers | Mutex, 27 workers |
@@ -309,7 +309,7 @@ Measured on the same machine, an Intel Core i7-14700KF.
 linux-gcc 13.3 ran in WSL2 Ubuntu with 12 vCPUs.
 All runs are Release with 8 workers.
 Other programs ran on the PC during these runs, which adds noise of about 10 to 20 percent on the Windows numbers.
-[JobsBurstBench.cpp](../../Source/Jobs/Bench/JobsBurstBench.cpp) (`engine_jobs_burst_bench [workers] [rounds]`) runs rounds.
+[JobsBurstBench.cpp](../../Source/Jobs/Bench/JobsBurstBench.cpp) (`EngineJobsBurstBench [workers] [rounds]`) runs rounds.
 One round is "submit N tiny jobs (about 20 ns each), `Wait`".
 Between rounds the submitter idles for a gap.
 With a 1 ms gap every worker is asleep.
@@ -327,7 +327,7 @@ Round time in microseconds, 2000 rounds, p50 / p99.
 Source:
 [JobsBurstBench.cpp](../../Source/Jobs/Bench/JobsBurstBench.cpp) and [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp).
 
-`jobs_bench` (the throughput table above) with 7 workers:
+`JobsBench` (the throughput table above) with 7 workers:
 
 - MSVC: 419 ns/job, 369 ns/chunk, fib(27) 3.05 ms.
 - linux-gcc: 411 ns/job, 370 ns/chunk, 2.4 ms.
@@ -621,7 +621,7 @@ Code outside `Source/Jobs` reads the fields (tests, tools, the debugger) and nev
 
 Seeing the queues in the debugger:
 
-- Visual Studio and VS Code (`cppvsdbg`): `jobs.natvis` is linked into every PDB that uses `engine::jobs`.
+- Visual Studio and VS Code (`cppvsdbg`): `Jobs.natvis` is linked into every PDB that uses `engine::jobs`.
   A `JobSystem` expands to `[queues]` (one row per thread), `[thread stats]` and the lanes; a `JobQueue` expands to `[jobs]`, its live range as `Job` rows, oldest first.
 - GDB (and VS Code `cppdbg`): `source Source/Jobs/GDB/JobsPrinters.py`, or in a launch configuration `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Jobs/GDB/JobsPrinters.py" }]`.
   There is no LLDB version.

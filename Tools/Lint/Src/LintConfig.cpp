@@ -1,5 +1,5 @@
 // Tools/Lint/Src/LintConfig.cpp
-// The lint_rules.toml schema as data (one KeySpec row per key, the tables and kinds of the lint_rules.toml schema) and the
+// The LintRules.toml schema as data (one KeySpec row per key, the tables and kinds of the LintRules.toml schema) and the
 // checks and conversion that read it.
 
 #include "LintConfig.h"
@@ -730,7 +730,7 @@ namespace prismlint
 			CheckFolders(document, root, errors);
 		}
 
-		return errors.empty() ? std::string() : "lint_rules.toml: " + JoinNames(errors, "; ");
+		return errors.empty() ? std::string() : "LintRules.toml: " + JoinNames(errors, "; ");
 	}
 
 	LintConfig BuildConfig(const TOMLValue& document)
@@ -795,7 +795,7 @@ namespace prismlint
 
 		if (!ParseTOML(text, document, error))
 		{
-			error = "lint_rules.toml: " + error;
+			error = "LintRules.toml: " + error;
 
 			return false;
 		}

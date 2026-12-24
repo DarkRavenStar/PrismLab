@@ -1,0 +1,8 @@
+# Tools/IntegrationRules/Ownership.toml
+# The application owns the one registry; there is no process-wide reflection registry.
+[[rule]]
+name = "no-global-registry"
+pattern = "GlobalRegistry"
+paths = ["Source/*", "Tests/*", "Tools/*"]
+exclude = ["Source/Reflect/Tests/*", "Tools/CheckIntegration.py"]
+message = "no process-wide registry: take a reflect::Registry (or app::EngineContext) from the application"

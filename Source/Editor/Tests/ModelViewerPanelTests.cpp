@@ -232,8 +232,8 @@ TEST_CASE("AFreshModelViewerWithoutTheVariablesListsTheBundledAssets")
 
 	const std::vector<std::string> environments =
 	{
-		"courtyard.exr",
-		"studio.exr",
+		"Courtyard.exr",
+		"Studio.exr",
 	};
 
 	CHECK(panel.m_ModelFileNames == models);
@@ -241,7 +241,7 @@ TEST_CASE("AFreshModelViewerWithoutTheVariablesListsTheBundledAssets")
 
 	// a phone cannot list the package folder: its manifest must name the same files
 	std::string manifest;
-	REQUIRE(editor::ReadBundledText((std::string(panel.m_ModelFolder) + "/bundled.txt").c_str(), manifest));
+	REQUIRE(editor::ReadBundledText((std::string(panel.m_ModelFolder) + "/Bundled.txt").c_str(), manifest));
 	std::vector<std::string> listedModels;
 	editor::AppendManifestNames(manifest, { ".glb" }, listedModels);
 	CHECK(listedModels == models);
@@ -252,7 +252,7 @@ TEST_CASE("AFreshModelViewerWithoutTheVariablesListsTheBundledAssets")
 	// Picking a listed file gives a path that opens.
 	char path[editor::ASSET_PATH_CAPACITY] = {};
 	i32 index = -1;
-	REQUIRE(editor::SelectAssetFile(panel.m_EnvironmentFolder, "courtyard.exr", 0, index, path, sizeof(path)));
+	REQUIRE(editor::SelectAssetFile(panel.m_EnvironmentFolder, "Courtyard.exr", 0, index, path, sizeof(path)));
 	CHECK(std::filesystem::is_regular_file(path));
 
 	ImGui::DestroyContext(context);

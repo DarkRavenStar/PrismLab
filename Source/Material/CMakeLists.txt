@@ -23,7 +23,7 @@ if(PRISMLAB_ENABLE_GLSLANG)
     set(ENABLE_HLSL ON CACHE BOOL "" FORCE)
     set(ENABLE_SPIRV ON CACHE BOOL "" FORCE)
     set(BUILD_EXTERNAL OFF CACHE BOOL "" FORCE)
-    add_subdirectory("${GLSLANG_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/glslang" EXCLUDE_FROM_ALL)
+    add_subdirectory("${GLSLANG_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/Glslang" EXCLUDE_FROM_ALL)
     target_include_directories(prismlab_material SYSTEM PRIVATE "${GLSLANG_DIR}")
     target_link_libraries(prismlab_material PRIVATE glslang::glslang glslang::glslang-default-resource-limits)
     target_compile_definitions(prismlab_material PRIVATE PRISMLAB_HAS_GLSLANG)
@@ -41,14 +41,14 @@ list(GET PRISMLAB_MATERIALX_VERSION_PARTS 0 MATERIALX_MAJOR_VERSION)
 list(GET PRISMLAB_MATERIALX_VERSION_PARTS 1 MATERIALX_MINOR_VERSION)
 list(GET PRISMLAB_MATERIALX_VERSION_PARTS 2 MATERIALX_BUILD_VERSION)
 set(MATERIALX_NAMESPACE "MaterialX_v${MATERIALX_MAJOR_VERSION}_${MATERIALX_MINOR_VERSION}_${MATERIALX_BUILD_VERSION}")
-configure_file(${PRISMLAB_MATERIALX_DIR}/MaterialXCore/Generated.h.in ${CMAKE_CURRENT_BINARY_DIR}/materialx/MaterialXCore/Generated.h)
+configure_file(${PRISMLAB_MATERIALX_DIR}/MaterialXCore/Generated.h.in ${CMAKE_CURRENT_BINARY_DIR}/MaterialX/MaterialXCore/Generated.h)
 file(GLOB PRISMLAB_MATERIALX_SOURCES CONFIGURE_DEPENDS
     ${PRISMLAB_MATERIALX_DIR}/MaterialXCore/*.cpp ${PRISMLAB_MATERIALX_DIR}/MaterialXFormat/*.cpp
     ${PRISMLAB_MATERIALX_DIR}/MaterialXFormat/External/PugiXML/pugixml.cpp)
 # The standard library definitions (libraries/stdlib/stdlib_defs.mtlx: nodedefs and geompropdefs such as Nworld) are
 # compiled in as a byte array, so validation knows the standard nodes on every platform without shipping data files.
 set(PRISMLAB_MATERIALX_STDLIB ${CMAKE_SOURCE_DIR}/ThirdParty/materialx/libraries/stdlib/stdlib_defs.mtlx)
-set(PRISMLAB_MATERIALX_STDLIB_CPP ${CMAKE_CURRENT_BINARY_DIR}/materialx/MaterialXStandardDefinitions.cpp)
+set(PRISMLAB_MATERIALX_STDLIB_CPP ${CMAKE_CURRENT_BINARY_DIR}/MaterialX/MaterialXStandardDefinitions.cpp)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PRISMLAB_MATERIALX_STDLIB})
 file(READ ${PRISMLAB_MATERIALX_STDLIB} PRISMLAB_MATERIALX_STDLIB_HEX HEX)
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," PRISMLAB_MATERIALX_STDLIB_BYTES "${PRISMLAB_MATERIALX_STDLIB_HEX}")
@@ -59,7 +59,7 @@ file(WRITE ${PRISMLAB_MATERIALX_STDLIB_CPP}.new
     "extern const std::size_t MATERIALX_STANDARD_DEFINITIONS_SIZE = sizeof(MATERIALX_STANDARD_DEFINITIONS) - 1;\n")
 file(COPY_FILE ${PRISMLAB_MATERIALX_STDLIB_CPP}.new ${PRISMLAB_MATERIALX_STDLIB_CPP} ONLY_IF_DIFFERENT)
 add_library(prismlab_materialx STATIC ${PRISMLAB_MATERIALX_SOURCES} ${PRISMLAB_MATERIALX_STDLIB_CPP})
-target_include_directories(prismlab_materialx SYSTEM PUBLIC ${PRISMLAB_MATERIALX_DIR} ${CMAKE_CURRENT_BINARY_DIR}/materialx)
+target_include_directories(prismlab_materialx SYSTEM PUBLIC ${PRISMLAB_MATERIALX_DIR} ${CMAKE_CURRENT_BINARY_DIR}/MaterialX)
 target_compile_features(prismlab_materialx PUBLIC cxx_std_17)
 if(NOT MSVC)
     # Exceptions and RTTI are the library's error and cast mechanism; say so in case a toolchain turns them off.
@@ -83,32 +83,32 @@ if(NOT WIN32)
     target_link_libraries(prismlab_material PUBLIC Threads::Threads)
 endif()
 
-metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES Nodes/material_nodes.meta)
+metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES Nodes/MaterialNodes.meta)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp Tests/InterpretPacketTests.cpp LIBS prismlab::material engine::core_study)
-    target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
+    engine_add_tests(PrismLabMaterialTests TEST prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp Tests/InterpretPacketTests.cpp LIBS prismlab::material engine::core_study)
+    target_compile_definitions(PrismLabMaterialTests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
     if(PRISMLAB_ENABLE_GLSLANG)
         # The glslang checkout in use (ThirdParty, or PRISMLAB_DEP_GLSLANG_DIR).
-        target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_GLSLANG_DIRECTORY="${GLSLANG_DIR}")
+        target_compile_definitions(PrismLabMaterialTests PRIVATE PRISMLAB_GLSLANG_DIRECTORY="${GLSLANG_DIR}")
     endif()
     set_tests_properties(prismlab_material_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED
     if(PRISMLAB_REQUIRE_DXC)  # the option of Source/Render: the DXC tests then fail instead of skipping
-        target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_REQUIRE_DXC)
+        target_compile_definitions(PrismLabMaterialTests PRIVATE PRISMLAB_REQUIRE_DXC)
     endif()
     # Its own executable because it replaces the global operator new: what one material recompile takes from the heap.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
-        engine_add_tests(prismlab_material_allocation_tests SOURCES Tests/MaterialAllocationTests.cpp LIBS prismlab::material)
+        engine_add_tests(PrismLabMaterialAllocationTests TEST prismlab_material_allocation_tests SOURCES Tests/MaterialAllocationTests.cpp LIBS prismlab::material)
     endif()
-    engine_add_benchmark(prismlab_material_bench SOURCES Bench/MaterialBench.cpp LIBS prismlab::material)
-    engine_add_benchmark(prismlab_material_recompile_bench SOURCES Bench/RecompileBench.cpp LIBS prismlab::material)
-    target_compile_definitions(prismlab_material_recompile_bench PRIVATE PRISMLAB_BENCH_REUSED_FORM)  # the benchmark measures the reused-buffer forms
+    engine_add_benchmark(PrismLabMaterialBench SOURCES Bench/MaterialBench.cpp LIBS prismlab::material)
+    engine_add_benchmark(PrismLabMaterialRecompileBench SOURCES Bench/RecompileBench.cpp LIBS prismlab::material)
+    target_compile_definitions(PrismLabMaterialRecompileBench PRIVATE PRISMLAB_BENCH_REUSED_FORM)  # the benchmark measures the reused-buffer forms
     # Where a shader compile spends its time: dxc child process against in-process dxcompiler (Docs/Benchmarks/Material.md).
-    engine_add_benchmark(prismlab_material_dxc_bench SOURCES Bench/DXCBench.cpp LIBS prismlab::material)
+    engine_add_benchmark(PrismLabMaterialDXCBench SOURCES Bench/DXCBench.cpp LIBS prismlab::material)
     # What handing a shader result to a caller costs: copy of ShaderResult against a shared blob.
-    engine_add_benchmark(prismlab_material_blob_copy_bench SOURCES Bench/ShaderBlobCopyBench.cpp LIBS prismlab::material)
+    engine_add_benchmark(PrismLabMaterialBlobCopyBench SOURCES Bench/ShaderBlobCopyBench.cpp LIBS prismlab::material)
     # Allocator modes (passed / global) on the material and frame graph compilers: Docs/Benchmarks/Core.md.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # it replaces operator new, which ThreadSanitizer's runtime defines
-        engine_add_benchmark(prismlab_material_allocator_bench SOURCES Bench/AllocatorModesBench.cpp LIBS prismlab::material prismlab::render_core engine::core_study)
+        engine_add_benchmark(PrismLabMaterialAllocatorBench SOURCES Bench/AllocatorModesBench.cpp LIBS prismlab::material prismlab::render_core engine::core_study)
     endif()
 endif()

@@ -11,7 +11,7 @@ namespace
 
 	// Glyphs per PrimReserve. With 16-bit indices a reserve stays under the 65,536 vertices that one draw can address (at 4
 	// vertices each), so ImDrawList moves to a new vertex offset (a new draw command) only between reserves. With 32-bit
-	// indices (ThirdParty/imgui_user_config.h) nothing splits, and a whole layer's text is one reserve.
+	// indices (ThirdParty/ImGuiUserConfig.h) nothing splits, and a whole layer's text is one reserve.
 	constexpr size_t MAX_GLYPHS_PER_RESERVE = sizeof(ImDrawIdx) >= 4 ? static_cast<size_t>(1) << 24 : 8192;
 
 	// True when two styles ask for the same outline and shadow.

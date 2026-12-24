@@ -1,6 +1,6 @@
 // Tools/Lint/Src/Main.cpp
-// prismlab_lint: the C++ engine of the rules of Tools/lint_rules.toml (see Docs/Lint/README.md).
-// Usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only a,b] [--file <paths...> | --staged]
+// PrismLabLint: the C++ engine of the rules of Tools/LintRules.toml (see Docs/Lint/README.md).
+// Usage: PrismLabLint [--root <repo>] [--config <LintRules.toml>] [--only a,b] [--file <paths...> | --staged]
 //                      [--update-baseline | --init-baseline | --function-baseline] [--threads N] [--benchmark] [--no-cache]
 //                      [--protocol N] [--version] [--dump]
 // Exit codes: 0 every rule passed, 1 a rule failed, 2 a configuration or usage error.
@@ -40,9 +40,9 @@ namespace
 	constexpr int EXIT_PASS = 0;
 	constexpr int EXIT_VIOLATIONS = 1;
 	constexpr int EXIT_USAGE = 2;
-	constexpr std::string_view RULES_FILE = "Tools/lint_rules.toml";
-	// the incremental cache below the root (Tools/bin is git-ignored)
-	constexpr std::string_view CACHE_FILE = "Tools/bin/.lint_cache.bin";
+	constexpr std::string_view RULES_FILE = "Tools/LintRules.toml";
+	// the incremental cache below the root (Tools/Bin is git-ignored)
+	constexpr std::string_view CACHE_FILE = "Tools/Bin/.lint_cache.bin";
 	constexpr std::size_t PIPE_CHUNK_BYTES = 65536; // read size of git's output
 	// `git ls-files --stage` mode of a submodule entry
 	constexpr std::string_view GITLINK_MODE = "160000 ";
@@ -65,17 +65,17 @@ namespace
 	};
 
 	constexpr const char* USAGE =
-		"usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only rule,rule]\n"
+		"usage: PrismLabLint [--root <repo>] [--config <LintRules.toml>] [--only rule,rule]\n"
 		"                     [--file <paths...> | --staged | --changed]\n"
 		"                     [--update-baseline | --init-baseline] [--threads N] [--benchmark] [--no-cache] [--protocol N] [--version]\n"
 		"                     [--source-hash]\n"
-		"--no-cache neither reads nor writes Tools/bin/.lint_cache.bin (the findings of unchanged files): a full cold run.\n"
+		"--no-cache neither reads nor writes Tools/Bin/.lint_cache.bin (the findings of unchanged files): a full cold run.\n"
 		"--source-hash prints the hash of the sources this program was built from (Tools/Common/SourceHash.cmake).\n"
 		"--all-matches also prints the matches of a rule within its max_uses (--changed does); an editor uses it with --file.\n"
 		"--update-baseline rewrites the baselines of the selected rules (rows only shrink or go; a missing file is an error);\n"
 		"--init-baseline also creates a missing one. Both read the whole tree (no --file / --staged).\n"
 		"Runs hot_containers, function_length, local_types, control_nesting, acronyms, header_comment_spacing, [[regex_rules]] and\n"
-		"nested_anonymous_namespaces (codeformat's pass, linked in) of Tools/lint_rules.toml.\n"
+		"nested_anonymous_namespaces (CodeFormat's pass, linked in) of Tools/LintRules.toml.\n"
 		"Exit codes: 0 pass, 1 lint failures, 2 configuration or usage error.\n";
 
 	void SplitList(std::string_view text, std::vector<std::string>& out)
@@ -208,7 +208,7 @@ namespace
 		return true;
 	}
 
-	// The nearest folder at or above `start` that holds Tools/lint_rules.toml, or empty.
+	// The nearest folder at or above `start` that holds Tools/LintRules.toml, or empty.
 	std::filesystem::path FindRoot(std::filesystem::path start)
 	{
 		std::error_code code;
@@ -401,7 +401,7 @@ namespace
 
 		if (arguments.m_Root.empty())
 		{
-			error = "no Tools/lint_rules.toml at or above the current folder: pass --root";
+			error = "no Tools/LintRules.toml at or above the current folder: pass --root";
 
 			return false;
 		}
@@ -465,7 +465,7 @@ namespace
 
 	int Fail(const std::string& message)
 	{
-		std::fprintf(stderr, "prismlab_lint: %s\n", message.c_str());
+		std::fprintf(stderr, "PrismLabLint: %s\n", message.c_str());
 
 		return EXIT_USAGE;
 	}
@@ -497,7 +497,7 @@ int main(int argc, char** argv)
 	if (arguments.m_IsHelp || arguments.m_IsVersion)
 	{
 		std::printf("%s", arguments.m_IsHelp ? USAGE : "");
-		std::printf("prismlab_lint protocol %d (byte scan: %s)\n", prismlint::PROTOCOL_VERSION, simdscan::BACKEND);
+		std::printf("PrismLabLint protocol %d (byte scan: %s)\n", prismlint::PROTOCOL_VERSION, simdscan::BACKEND);
 
 		return EXIT_PASS;
 	}

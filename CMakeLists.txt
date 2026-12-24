@@ -1,7 +1,7 @@
 # CMakeLists.txt
 # PrismLab: node-graph material workbench. Builds the engine modules (Source/), SDL3 and Dear ImGui (docking, from the ThirdParty/ submodules).
 cmake_minimum_required(VERSION 3.22)  # 3.22 so the Android SDK CMake (3.22.1) can build it
-# The one place of the version: prismlab_cli --version, the text of the packages, and the Android and OpenHarmony apps take it.
+# The one place of the version: PrismLabCLI --version, the text of the packages, and the Android and OpenHarmony apps take it.
 project(prismlab VERSION 1.0.0 LANGUAGES C CXX)
 
 # The OpenHarmony SDK's libc++ (15) hides std::ranges algorithms unless experimental parts are enabled.
@@ -19,7 +19,7 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Bin/$<CONFIG>")
 
 option(PRISMLAB_BUILD_APPS "Build Source/Editor and Source/CLI" ON)
 option(PRISMLAB_BUILD_TESTS "Build tests" ON)
@@ -57,7 +57,7 @@ engine_enable_resources()
 if(PRISMLAB_BUILD_TESTS)
     prismlab_dep_dir(doctest DOCTEST_DIR)  # tests written with doctest (engine::doctest)
     set(ENGINE_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)
-    set(TOOLS_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)  # metagen_tests (Tools/Metagen)
+    set(TOOLS_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)  # MetagenTests (Tools/Metagen)
 endif()
 prismlab_dep_dir(mimalloc MIMALLOC_DIR)  # general-purpose heap behind core::HeapAllocator (Source/Core)
 set(ENGINE_MIMALLOC_DIR "${MIMALLOC_DIR}" CACHE PATH "" FORCE)
@@ -92,10 +92,10 @@ foreach(pchTarget engine_ui prismlab_editor_lib)
 endforeach()
 
 # The shipped programs name no folder of the machine that built them. Release configurations only: a Debug build keeps full paths.
-if(PRISMLAB_BUILD_TESTS AND Python3_Interpreter_FOUND AND TARGET prismlab_editor AND NOT ANDROID)
+if(PRISMLAB_BUILD_TESTS AND Python3_Interpreter_FOUND AND TARGET PrismLabEditor AND NOT ANDROID)
     add_test(NAME prismlab_release_build_paths CONFIGURATIONS Release MinSizeRel
              COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckBuildPaths.py"
-                     --root "${CMAKE_SOURCE_DIR}" $<TARGET_FILE:prismlab_editor> $<TARGET_FILE:prismlab_cli>)
+                     --root "${CMAKE_SOURCE_DIR}" $<TARGET_FILE:PrismLabEditor> $<TARGET_FILE:PrismLabCLI>)
 endif()
 
 if(PRISMLAB_BUILD_TESTS)

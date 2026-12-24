@@ -3,7 +3,7 @@
 // culled pass neither prepares nor records, passes record in plan order on the device thread, and RenderScene's CPU path builds
 // its draw stream in the Forward pass's prepare job (the check fails if that work runs before the graph). Every readback
 // pass of a frame reaches the CPU, not only the last.
-//   prismlab_render_frame_prepare_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 =
+//   PrismLabRenderFramePrepareGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 =
 // skipped
 
 #include <atomic>

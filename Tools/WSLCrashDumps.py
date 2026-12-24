@@ -117,10 +117,10 @@ def selftest():
         if not condition:
             failures.append(what)
 
-    prefix = program_prefix("/mnt/c/work/repo/build/linux-clang")
-    old_dump = "wsl-crash-100-1-_mnt_c_work_repo_build_linux-clang_bin_Debug_crash_child-6.dmp"
-    own_dump = "wsl-crash-200-42-_mnt_c_work_repo_build_linux-clang_bin_Debug_crash_child-11.dmp"
-    other_preset = "wsl-crash-200-43-_mnt_c_work_repo_build_linux-clang-asan-ubsan_bin_Debug_crash_child-11.dmp"
+    prefix = program_prefix("/mnt/c/work/repo/Build/LinuxClang")
+    old_dump = "wsl-crash-100-1-_mnt_c_work_repo_Build_LinuxClang_Bin_Debug_crash_child-6.dmp"
+    own_dump = "wsl-crash-200-42-_mnt_c_work_repo_Build_LinuxClang_Bin_Debug_crash_child-11.dmp"
+    other_preset = "wsl-crash-200-43-_mnt_c_work_repo_Build_LinuxClangASanUBSan_Bin_Debug_crash_child-11.dmp"
     other_project = "wsl-crash-200-44-_home_someone_other_project_engine-11.dmp"
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary) / DUMP_FOLDER_NAME
@@ -134,7 +134,7 @@ def selftest():
         code, failure, note = judge_step(folder, before, prefix, 0, "linux-clang test")
         expect(code != 0, "a new dump of the step fails it")
         expect(failure.startswith("--- linux-clang test:"), "the failure block names the step")
-        for part in ("bin_Debug_crash_child", "pid 42", "signal 11", "2.0 MB", "deleted"):
+        for part in ("Bin_Debug_crash_child", "pid 42", "signal 11", "2.0 MB", "deleted"):
             expect(part in failure, f"the failure block says {part!r}")
         expect(note == "", "no note without kept files")
         expect(not (folder / own_dump).exists(), "the step's dump is deleted")
@@ -157,11 +157,11 @@ def selftest():
         expect(judge_step(folder, list_dumps(folder), prefix, 0, "step") == (0, "", ""), "nothing new, nothing to say")
         expect(judge_step(folder, list_dumps(folder), prefix, 8, "step")[0] == 8, "a failed step keeps its exit code")
 
-        sanitizer = program_prefix("/mnt/c/work/repo/build/linux-clang-asan-ubsan")
+        sanitizer = program_prefix("/mnt/c/work/repo/Build/LinuxClangASanUBSan")
         before = list_dumps(folder) - {other_preset}
         reported = set()
         code, failure, note = judge_step(folder, before, (prefix, sanitizer), 0, "sanitizers", reported)
-        expect(code != 0 and "bin_Debug_crash_child" in failure, "any of several build folders counts as the step's own")
+        expect(code != 0 and "Bin_Debug_crash_child" in failure, "any of several build folders counts as the step's own")
         expect(reported == {other_preset}, "only the names reported as the step's own are collected")
 
         expect(judge_step(folder, before, (prefix, sanitizer), 0, "again") == (0, "", ""), "a file is judged only once")

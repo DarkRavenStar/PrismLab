@@ -15,7 +15,7 @@ namespace render
 	inline constexpr u32 SINGLE_SAMPLE = 1;
 	// The most samples a view may ask for (the highest count SDL GPU names, SDL_GPU_SAMPLECOUNT_8).
 	inline constexpr u32 MAX_SAMPLE_COUNT = 8;
-	// What a view the user looks at asks for when nothing else is said (the editor's viewports; prismlab_render keeps one
+	// What a view the user looks at asks for when nothing else is said (the editor's viewports; PrismLabRender keeps one
 	// sample unless --msaa asks, so its benchmarks stay comparable). Vulkan
 	// requires every device to support 4 samples for colour and depth targets (the required limits of
 	// framebufferColorSampleCounts and framebufferDepthSampleCounts), so 4 is the most a view can ask for everywhere.

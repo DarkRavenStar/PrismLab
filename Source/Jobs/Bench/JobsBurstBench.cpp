@@ -1,9 +1,9 @@
 // Source/Jobs/Bench/JobsBurstBench.cpp
 // Burst latency of the job system: submit N tiny jobs, Wait, repeat, with an idle gap between rounds.
 // Exposes sleep and wake-up cost: after a long gap the workers sleep, so the first jobs of the next burst pay the wake-up.
-// Usage: engine_jobs_burst_bench [workers] [rounds]   prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
+// Usage: EngineJobsBurstBench [workers] [rounds]   prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
 // Exit code: 0 on success, 1 for a bad argument or when the jobs left a zero checksum (none ran).
-// Why it exists: jobs_bench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
+// Why it exists: JobsBench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
 // varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
 // fully asleep workers. Its numbers for the wake-up handshake (m_IsWakePending) are in
 // Docs/Modules/Jobs.md ("Wake-up cost: burst latency").
@@ -85,7 +85,7 @@ int main(int argc, char** argv)
 
 	if (argc > 1 && !ParseWorkerCount(argv[1], workerCount))
 	{
-		std::printf("usage: engine_jobs_burst_bench [workers 0 to %u] [rounds above 0]\n", MAXIMUM_WORKER_COUNT);
+		std::printf("usage: EngineJobsBurstBench [workers 0 to %u] [rounds above 0]\n", MAXIMUM_WORKER_COUNT);
 
 		return 1;
 	}
@@ -94,18 +94,13 @@ int main(int argc, char** argv)
 
 	if (requestedRoundCount <= 0)
 	{
-		std::printf("usage: engine_jobs_burst_bench [workers] [rounds above 0]\n");
+		std::printf("usage: EngineJobsBurstBench [workers] [rounds above 0]\n");
 
 		return 1;
 	}
 
 	const u32 roundCount = static_cast<u32>(requestedRoundCount);
-	std::printf
-	(
-		"engine_jobs_burst_bench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n",
-		workerCount,
-		roundCount
-	);
+	std::printf("EngineJobsBurstBench workers=%u rounds=%u (round = submit N tiny jobs + Wait, us)\n", workerCount, roundCount);
 
 	std::printf("%6s %8s %9s %9s %9s %9s\n", "jobs", "gap_us", "p50", "p90", "p99", "max");
 	jobs::JobSystem system(workerCount);

@@ -140,7 +140,7 @@ sequenceDiagram
 
 ## Node catalogue (data)
 
-[Nodes/material_nodes.meta](../../Source/Material/Nodes/material_nodes.meta):
+[Nodes/MaterialNodes.meta](../../Source/Material/Nodes/MaterialNodes.meta):
 34 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
 Three functions use it:
 
@@ -241,7 +241,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
 
 - `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers.
   It is DXIL space3, and DXC maps it to SPIR-V set 3, binding 0.
-  The GPU material test ([MaterialGPUTest.cpp](../../Source/Render/Tests/MaterialGPUTest.cpp)) exercises these bindings; they were checked against the SDL version pinned in `deps.tsv`.
+  The GPU material test ([MaterialGPUTest.cpp](../../Source/Render/Tests/MaterialGPUTest.cpp)) exercises these bindings; they were checked against the SDL version pinned in `Deps.tsv`.
   The expected call is `SDL_PushGPUFragmentUniformData(cmd, 0, params, size)`.
 - The renderer can include the text without the swatch entry (`EmitHLSL(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
 - Textures:
@@ -409,7 +409,7 @@ The round-trip tests use it.
 
 The mapping is data in the node records, read through the reflected catalogue.
 It is not a table in C++.
-Each `@node` in [Nodes/material_nodes.meta](../../Source/Material/Nodes/material_nodes.meta) carries these entries:
+Each `@node` in [Nodes/MaterialNodes.meta](../../Source/Material/Nodes/MaterialNodes.meta) carries these entries:
 
 - `mtlx`: the MaterialX category.
 - `mtlx_type`.
@@ -482,10 +482,10 @@ A new form needs a case in the writer and the reader.
   The colour order of `checkerboard` and the direction of `viewdirection` follow MaterialX's own node definitions (`stdlib_ng.mtlx`, `nprlib`).
   One point is assumed and not checked against them: `convert` from float to vector2.
 
-Command line ([../CLI/main.cpp](../../Source/CLI/main.cpp)):
+Command line ([../CLI/Main.cpp](../../Source/CLI/Main.cpp)):
 
-- `prismlab_cli --import-mtlx in.mtlx [--material name] [--export-mtlx out.mtlx] [--hlsl out.hlsl]`
-- `prismlab_cli --export-mtlx out.mtlx [--sample copper]`
+- `PrismLabCLI --import-mtlx in.mtlx [--material name] [--export-mtlx out.mtlx] [--hlsl out.hlsl]`
+- `PrismLabCLI --export-mtlx out.mtlx [--sample copper]`
 
 Editor:
 File > Import MaterialX... / Export MaterialX...
@@ -505,9 +505,9 @@ The service starts no thread of its own.
 
 ## Tests and benchmark
 
-- `prismlab_material_tests` ([Tests/MaterialTests.cpp](../../Source/Material/Tests/MaterialTests.cpp), [Tests/MaterialXTests.cpp](../../Source/Material/Tests/MaterialXTests.cpp)) covers:
+- `PrismLabMaterialTests` ([Tests/MaterialTests.cpp](../../Source/Material/Tests/MaterialTests.cpp), [Tests/MaterialXTests.cpp](../../Source/Material/Tests/MaterialXTests.cpp)) covers:
   - MaterialX round trips of the graph fixtures.
-  - The exporter against [Tests/Golden/copper.mtlx](../../Source/Material/Tests/Golden/copper.mtlx).
+  - The exporter against [Tests/Golden/Copper.mtlx](../../Source/Material/Tests/Golden/Copper.mtlx).
   - The importer against the hand-written files in [Tests/Mtlx](../../Source/Material/Tests/Mtlx), and against malformed and truncated input.
   - The library boundary:
     escaping, malformed text, a foreign root, a tree deeper than the library allows, `xi:include` and duplicate names, a 1.38 file upgraded.
@@ -527,7 +527,7 @@ The service starts no thread of its own.
   - DXC compiles of DXIL and SPIR-V, memory and disk cache, last known good after a broken compile, and a cache key that names the compile path and the DXIL signer.
   - A burst of six superseding edits, and a textured material with its own declarations.
   - The DXC tests are skipped with a message when DXC is not found, for example in WSL.
-- `prismlab_material_bench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40:
+- `PrismLabMaterialBench` ([Bench/MaterialBench.cpp](../../Source/Material/Bench/MaterialBench.cpp)), Release, MSVC 19.40:
 
 | Nodes | Lower | Optimize | HLSL | Total | Instructions | HLSL size |
 |---|---|---|---|---|---|---|
@@ -535,10 +535,10 @@ The service starts no thread of its own.
 | 200 | 0.033 ms | 0.015 ms | 0.027 ms | 0.076 ms | 451 | 22.1 KB |
 | 2000 | 0.301 ms | 0.172 ms | 0.276 ms | 0.748 ms | 4501 | 185.7 KB |
 
-DXC (Vulkan SDK 1.4.321.1) as a child process for the 200-node material of `prismlab_material_bench`:
+DXC (Vulkan SDK 1.4.321.1) as a child process for the 200-node material of `PrismLabMaterialBench`:
 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3; [Benchmarks/Material.md](../Benchmarks/Material.md) measures a different 200-node chain.
 These times include the child process start.
-Source: `prismlab_material_bench`.
+Source: `PrismLabMaterialBench`.
 The benchmark's output line names the path it timed.
 The in-process path and its split of start-up from compile time are in [Benchmarks/Material.md](../Benchmarks/Material.md).
 The compiler front end is negligible next to DXC.

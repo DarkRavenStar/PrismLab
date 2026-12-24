@@ -1948,7 +1948,7 @@ namespace render
 	void DefaultShaderDirectory(char* out, u32 size)
 	{
 		const char* base = SDL_GetBasePath();
-		std::snprintf(out, size, "%sshaders", base ? base : "./");
+		std::snprintf(out, size, "%sShaders", base ? base : "./");
 	}
 
 	bool LoadShaderBlobs(const char* directory, bool usesSpirv, render::ShaderBlobs& blobs)

@@ -105,7 +105,7 @@ def main():
     options = parser.parse_args()
     if options.selftest:
         return selftest()
-    log_dir = ROOT / "build" / "check-logs"
+    log_dir = ROOT / "Build" / "CheckLogs"
     log_dir.mkdir(parents=True, exist_ok=True)
     failed = 0
     for preset in filter(None, options.presets.split(",")):

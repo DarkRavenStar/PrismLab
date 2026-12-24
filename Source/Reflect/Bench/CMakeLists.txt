@@ -1,9 +1,9 @@
 # Source/Reflect/Bench/CMakeLists.txt
 # Built when ENGINE_REFLECT_BENCH=ON.
-# The 200-struct fixture (Fixture200.h, about 3,200 lines) is generated into the build folder at build time by engine_reflect_make_fixture (MakeFixture.cpp); Measure.py records compile time, size and runtime measurements.
-# Build order: engine_reflect_make_fixture -> Fixture200.h -> metagen over it -> engine_reflect_bench_table.
-set(name engine_reflect_bench_table)
-set(fixtureGenerator engine_reflect_make_fixture)
+# The 200-struct fixture (Fixture200.h, about 3,200 lines) is generated into the build folder at build time by EngineReflectMakeFixture (MakeFixture.cpp); Measure.py records compile time, size and runtime measurements.
+# Build order: EngineReflectMakeFixture -> Fixture200.h -> metagen over it -> EngineReflectBenchTable.
+set(name EngineReflectBenchTable)
+set(fixtureGenerator EngineReflectMakeFixture)
 add_executable(${fixtureGenerator} MakeFixture.cpp)
 engine_target_warnings(${fixtureGenerator})
 engine_embed_manifest(${fixtureGenerator})

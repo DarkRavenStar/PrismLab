@@ -7,22 +7,22 @@ Each guide links to the code it explains, and the code points back at its guide.
 
 ## The guides, in reading order
 
-- [Data-oriented tables and handles](01-dod-tables-and-handles.md):
+- [Data-oriented tables and handles](01-DODTablesAndHandles.md):
   How are rows stored, and how does a name for a row survive reuse?
   Main header: [HandlePool.h](../../Source/Core/HandlePool.h).
-- [Metagen and reflection](02-metagen-and-reflection.md):
+- [Metagen and reflection](02-MetagenAndReflection.md):
   How does the engine know the fields of a struct without a runtime parser?
   Main header: [Registry.h](../../Source/Reflect/Registry.h).
-- [The job system](03-job-system.md):
+- [The job system](03-JobSystem.md):
   How does work move between threads, and why can a job wait without deadlock?
   Main header: [JobSystem.h](../../Source/Jobs/JobSystem.h).
-- [The frame graph and the render backends](04-frame-graph-and-backends.md):
+- [The frame graph and the render backends](04-FrameGraphAndBackends.md):
   How is a frame planned, and how does one plan run on two GPU APIs?
   Main header: [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h).
-- [The undo tree](05-undo-tree.md):
+- [The undo tree](05-UndoTree.md):
   How can undo keep every branch, for every kind of data?
   Main header: [UndoHistory.h](../../Source/Undo/UndoHistory.h).
-- [Importing assets](06-asset-import.md):
+- [Importing assets](06-AssetImport.md):
   How do glTF and MaterialX files become plain tables safely?
   Main header: [GLTFImport.h](../../Source/Render/GLTFImport.h).
 
@@ -46,14 +46,14 @@ Read them in order the first time, then jump to the one you need.
 
   ```cpp
   // Source/Core/HandlePool.h
-  // Guide: Docs/Learn/01-dod-tables-and-handles.md
+  // Guide: Docs/Learn/01-DODTablesAndHandles.md
   ```
 
   Paths are relative to the repository root (or to the file).
 
 ## Opening the links
 
-With the Code Formatter extension (`Tools/CodeFormat/vscode`), the paths in comments are underlined:
+With the Code Formatter extension (`Tools/CodeFormat/VSCode`), the paths in comments are underlined:
 Ctrl+click opens the file, at the line when the path ends in `#L40`.
 Links in a guide open the same way.
 

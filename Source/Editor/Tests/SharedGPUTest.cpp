@@ -14,7 +14,7 @@
 //   AModelLoadedInsideTheFrameEncodesItsTexturesOnTheWorkers: a model loaded with no background load (tours, demos,
 //     captures) gives its texture encode to the editor's job system.
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
-// USAGE: prismlab_editor_gpu_tests [doctest options]   with the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a
+// USAGE: PrismLabEditorGPUTests [doctest options]   with the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a
 // folder, the three pictures of the shared run are saved there as .bmp.
 // Exit code 0 passed, 1 failed, 77 skipped (no video or GPU device, no compiled shaders or no DXC; a test marked skipped).
 
@@ -780,7 +780,7 @@ namespace
 		REQUIRE(editor::SelectAssetFile
 		(
 			folder.c_str(),
-			"courtyard.exr",
+			"Courtyard.exr",
 			0,
 			index,
 			request.m_EnvironmentPath,

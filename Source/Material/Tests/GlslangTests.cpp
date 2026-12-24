@@ -170,7 +170,7 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 	const std::string directory = PRISMLAB_MATERIAL_TEST_DIRECTORY;
 	const std::string wrapper = render::MATERIAL_WRAPPER_HLSL;
 
-	for (const char* name : { "full_parameters.hlsl", "texture_baked.hlsl" })
+	for (const char* name : { "FullParameters.hlsl", "TextureBaked.hlsl" })
 	{
 		const std::string golden = ReadText(directory + "/Golden/" + name);
 		REQUIRE(!golden.empty());
@@ -199,7 +199,7 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 			{
 				CHECK(HasDescriptor(descriptors, 3, 1));
 
-				if (std::string(name) == "full_parameters.hlsl")
+				if (std::string(name) == "FullParameters.hlsl")
 				{
 					CHECK(HasDescriptor(descriptors, 3, 0));
 				}

@@ -14,14 +14,14 @@ include(Cmake/Metagen.cmake)
 option(ENGINE_REFLECT_BENCH "Build the reflection benchmark (200-struct fixture)" OFF)
 
 if(ENGINE_BUILD_TESTS)
-    set(name engine_reflect_tests_table)
-    engine_add_tests(${name} LABELS fuzz LIBS engine::reflect SOURCES Tests/ReflectTests.cpp Tests/ReflectBinaryTests.cpp Tests/CacheLinesTests.cpp)
+    set(name EngineReflectTestsTable)
+    engine_add_tests(${name} TEST engine_reflect_tests_table LABELS fuzz LIBS engine::reflect SOURCES Tests/ReflectTests.cpp Tests/ReflectBinaryTests.cpp Tests/CacheLinesTests.cpp)
     metagen_target(${name} HEADERS Tests/ReflectTestTypes.h Tests/ReflectBinaryTestTypes.h Tests/ReflectCommentTagTypes.h Tests/Extra/ReflectTestTypes.h TABLES Tests/ReflectTestNodes.meta
                    INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Tests")
     target_compile_definitions(${name} PRIVATE REFLECT_TEST_MODULE=${name})
     # A configure without a usable metagen stops with a message that says how to get one (Tests/Cmake/RequireMetagenTest.cmake).
     add_test(NAME engine_reflect_requires_metagen
-             COMMAND "${CMAKE_COMMAND}" "-DREFLECT_CMAKE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Cmake" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/requires_metagen"
+             COMMAND "${CMAKE_COMMAND}" "-DREFLECT_CMAKE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Cmake" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/RequiresMetagen"
                      "-DGENERATOR=${CMAKE_GENERATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Cmake/RequireMetagenTest.cmake")
     set_tests_properties(engine_reflect_requires_metagen PROPERTIES TIMEOUT 120)
 endif()

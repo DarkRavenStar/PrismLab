@@ -1,5 +1,5 @@
 # Tools/Common/PublishTool.cmake
-# Copies a built tool to Tools/bin after a Release build; another configuration copies nothing.
+# Copies a built tool to Tools/Bin after a Release build; another configuration copies nothing.
 #   cmake -DPROGRAM=<built program> -DFOLDER=<target folder> -DCONFIG=<configuration> -P PublishTool.cmake
 # A copy that fails does not fail the build: an editor may be running the program there. The scripts then see that it was built
 # from other sources and use the one of the build folder.

@@ -6,7 +6,7 @@ Scans the headers under Source/ (not tests, benchmarks or tools) for `struct <Na
 Settings, Desc, Stats or Options, at any indentation (inside a namespace or another type), with or without alignas(...) or
 [[attributes]] before the name, final, or a base list after it. A forward declaration is not a definition and is not
 reported. Such a struct must have META_STRUCT(...) or a //[[meta::struct]] comment on the line above, so the inspector, the
-JSON files, the command line and the profile plots can read it, or be listed in Tools/reflected_types_allow.toml as
+JSON files, the command line and the profile plots can read it, or be listed in Tools/ReflectedTypesAllow.toml as
 "path:Name". A header with a tag (META_STRUCT, META_ENUM or a //[[meta::struct]] / //[[meta::enum]] comment) must also be in
 the HEADERS of a metagen_target() call of some CMakeLists.txt, or its tags generate nothing.
 The headers are git's tracked files plus the untracked ones it does not ignore, so a new header is checked before its first
@@ -65,7 +65,7 @@ def find_unreflected(root, allowed):
             tagged = above >= 0 and lines[above].lstrip().startswith(STRUCT_TAGS)
             if not tagged and f"{name}:{match.group(1)}" not in allowed:
                 problems.append(
-                    f"{name}:{index + 1}: struct {match.group(1)} is not reflected (add META_STRUCT or list it in Tools/reflected_types_allow.toml)"
+                    f"{name}:{index + 1}: struct {match.group(1)} is not reflected (add META_STRUCT or list it in Tools/ReflectedTypesAllow.toml)"
                 )
     return problems
 
@@ -176,7 +176,7 @@ def selftest():
 
 def main():
     failures = selftest() if "--selftest" in sys.argv else 0
-    allowed = set(tomllib.loads((ROOT / "Tools" / "reflected_types_allow.toml").read_text(encoding="utf-8"))["allow"])
+    allowed = set(tomllib.loads((ROOT / "Tools" / "ReflectedTypesAllow.toml").read_text(encoding="utf-8"))["allow"])
     problems = find_unreflected(ROOT, allowed) + find_ungenerated(ROOT)
     for problem in problems:
         print("reflection coverage:", problem)

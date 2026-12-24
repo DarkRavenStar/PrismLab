@@ -1,9 +1,9 @@
 // Source/Material/NodeRecord.h
-// The typed rows of the node catalogue: Nodes/material_nodes.meta declares its schema (`@schema node`), metagen turns every
+// The typed rows of the node catalogue: Nodes/MaterialNodes.meta declares its schema (`@schema node`), metagen turns every
 // `@node` record into one NodeRecord initializer in the generated file, and BuildNodeCatalog (NodeCatalog.h) reads the rows.
 // Nothing parses record text at start-up; an unknown op, socket type, attribute, builtin or MaterialX form is a C++ compile error.
 // EXTENDING: a new record key is a member here (in the schema's order, designated initializers need it) and a `key: [type, member, ...]`
-//   line in the schema of Nodes/material_nodes.meta; Tools/Metagen/Src/TypedRecords.cpp lists the field types.
+//   line in the schema of Nodes/MaterialNodes.meta; Tools/Metagen/Src/TypedRecords.cpp lists the field types.
 
 #pragma once
 

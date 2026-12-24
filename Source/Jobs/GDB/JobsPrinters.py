@@ -1,7 +1,7 @@
 # Source/Jobs/GDB/JobsPrinters.py
 """Source/Jobs/GDB/JobsPrinters.py: GDB pretty-printers for the job system's rows (jobs::JobSystem, JobQueue, Job, lanes).
 
-The same rows as Source/Jobs/jobs.natvis, for GDB (Linux, MinGW, the VS Code cppdbg adapter with gdb).
+The same rows as Source/Jobs/Jobs.natvis, for GDB (Linux, MinGW, the VS Code cppdbg adapter with gdb).
 Why it is needed: a Chase-Lev slot (jobs::JobSlot) is eight atomic words, so a raw queue shows numbers, not jobs.
 
 Load it once per session:

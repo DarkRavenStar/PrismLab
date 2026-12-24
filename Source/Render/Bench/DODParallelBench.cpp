@@ -1,7 +1,7 @@
 // Source/Render/Bench/DODParallelBench.cpp
-// prismlab_render_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer.
+// PrismLabRenderDODParallelBench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer.
 //
-// Usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N]
+// Usage: PrismLabRenderDODParallelBench [--repeat N] [--instances N]
 // Best of N runs (default 5), 100k instances by default, the stress scene of Docs/Benchmarks/Render.md (StressScene.h, camera
 // at frame 0, forward pass).
 // Free functions over the public tables of RenderTables.h and Cull.h; the only class used is jobs::JobSystem.
@@ -77,7 +77,7 @@ namespace
 
 	void Fail(const char* what)
 	{
-		std::fprintf(stderr, "prismlab_render_dod_parallel_bench: WRONG RESULT in %s\n", what);
+		std::fprintf(stderr, "PrismLabRenderDODParallelBench: WRONG RESULT in %s\n", what);
 		std::exit(1);
 	}
 
@@ -248,7 +248,7 @@ int main(int argc, char** argv)
 
 		if (!hasValue || !ParseCount(argv[i + 1], isRepeat ? repeat : instanceCount))
 		{
-			std::fprintf(stderr, "usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N] (N is 1 or more)\n");
+			std::fprintf(stderr, "usage: PrismLabRenderDODParallelBench [--repeat N] [--instances N] (N is 1 or more)\n");
 
 			return 2;
 		}

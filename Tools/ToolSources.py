@@ -1,8 +1,8 @@
 # Tools/ToolSources.py
-"""Whether a program of Tools/bin was built from the sources of this checkout. The dates of the files do not say it: a clone gives
+"""Whether a program of Tools/Bin was built from the sources of this checkout. The dates of the files do not say it: a clone gives
 every source the time of the clone, and a program from a release archive has the archive's date.
 
-Usage: python -IB Tools/ToolSources.py <metagen|codeformat|prismlab_lint>   print the source hash of this checkout
+Usage: python -IB Tools/ToolSources.py <Metagen|CodeFormat|PrismLabLint>   print the source hash of this checkout
 
 A program prints the hash of the sources it was built from with --source-hash; Tools/Common/SourceHash.cmake builds it in and says
 how the hash is made. Tools/Common/ToolSources.txt lists the sources. Tools/TestToolSources.py checks that both give one value."""
@@ -74,7 +74,7 @@ def is_tool_current(program, tool, root=ROOT):
 
 
 def publish_tool(built, target):
-    """Copies a built program to its place in Tools/bin. False when that fails (the program there is running): the caller goes on
+    """Copies a built program to its place in Tools/Bin. False when that fails (the program there is running): the caller goes on
     with the built one."""
     import shutil
 

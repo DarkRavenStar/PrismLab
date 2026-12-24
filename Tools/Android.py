@@ -3,16 +3,16 @@
 """Usage: python -I Tools/Android.py <command> [--abi x86_64|arm64-v8a] [--avd NAME]
 
   doctor    show what was found (SDK, NDK, JDK, AVD, Gradle home) and what is missing
-  host      generate the disposable Gradle project from the pinned SDL source into build/android-host/<abi>
-  build     host (if missing) + gradlew assembleDebug -> build/android-host/<abi>/<package>/app/build/outputs/apk
-            Without --shaders: the native build runs first, then the fixed shaders are compiled to SPIR-V into Assets/shaders
+  host      generate the disposable Gradle project from the pinned SDL source into Build/AndroidHost/<abi>
+  build     host (if missing) + gradlew assembleDebug -> Build/AndroidHost/<abi>/<package>/app/build/outputs/apk
+            Without --shaders: the native build runs first, then the fixed shaders are compiled to SPIR-V into Assets/Shaders
             (a warning, not an error, without DXC, except the PreRotation blobs: without them the build fails,
             as the editor would show a black screen in landscape), then assembleDebug packages them
   run       build, start the AVD headless, install the APK, launch it, read logcat, stop the emulator
   show      build, start the AVD WITH a window (-gpu host), install and launch the editor, leave it running for hand testing (--args "...")
   stop      end the emulator that show left open
-  render    build prismlab_render as the main library of a render-only APK and run it on the emulator with SDL GPU on Vulkan, offscreen: --caps,
-            the three golden image checks, PNGs pulled to build/android-render, the device's Vulkan JSON (--gpu MODE)
+  render    build PrismLabRender as the main library of a render-only APK and run it on the emulator with SDL GPU on Vulkan, offscreen: --caps,
+            the three golden image checks, PNGs pulled to Build/AndroidRender, the device's Vulkan JSON (--gpu MODE)
 
 
 Nothing is hard-coded: every folder is found, in this order, through an environment variable, then a `.tooling`
@@ -58,9 +58,9 @@ SDL_DIR = ROOT / "ThirdParty" / "sdl"
 PACKAGE = "org.prismlab.editor"
 APP_NAME = "PrismLab"  # shown under the icon and in the list of recent apps
 ACTIVITY = ".EditorActivity"  # SDL's create-android-project.py names it from the last package component
-MAIN_SOURCE = ROOT / "Source" / "Editor" / "main.cpp"
-HOST_PARENT = ROOT / "build" / "android-host"
-LOG_DIR = ROOT / "build" / "android-logs"
+MAIN_SOURCE = ROOT / "Source" / "Editor" / "Main.cpp"
+HOST_PARENT = ROOT / "Build" / "AndroidHost"
+LOG_DIR = ROOT / "Build" / "AndroidLogs"
 MIN_SDK = 29
 SHOW_SIZE = "1280x720"  # window and screen size of `show` (wide enough for the whole editor; --size changes it)
 DISPLAY_SIZE = "1280x720"  # emulator display during `run` (logical size, set with wm size)
@@ -384,15 +384,15 @@ def host_metagen():
 
 
 def copy_bundled_content(assets):
-    """Packs the guided tours (Help > Tours, --tour) into assets/tours, the MaterialX examples into assets/examples and the
-    showcase models and environments into assets/models (about 24 MB, listed by its bundled.txt for the Model Viewer); the editor
+    """Packs the guided tours (Help > Tours, --tour) into assets/Tours, the MaterialX examples into assets/Examples and the
+    showcase models and environments into assets/Models (about 24 MB, listed by its Bundled.txt for the Model Viewer); the editor
     reads them with SDL_LoadFile (Editor/BundledFile.h)."""
     for source, folder, pattern in (
-        (ROOT / "Source" / "Editor" / "Tours", "tours", "*.tour.json"),
-        (ROOT / "Examples", "examples", "*.mtlx"),
-        (ROOT / "Assets", "models", "*.glb"),
-        (ROOT / "Assets", "models", "*.exr"),
-        (ROOT / "Assets", "models", "bundled.txt"),
+        (ROOT / "Source" / "Editor" / "Tours", "Tours", "*.tour.json"),
+        (ROOT / "Examples", "Examples", "*.mtlx"),
+        (ROOT / "Assets", "Models", "*.glb"),
+        (ROOT / "Assets", "Models", "*.exr"),
+        (ROOT / "Assets", "Models", "Bundled.txt"),
     ):
         (assets / folder).mkdir(parents=True, exist_ok=True)
         for file in sorted(source.glob(pattern)):
@@ -464,8 +464,8 @@ def generate_host(abi, found, render_app=False):
     manifest.write_text(
         declare_phone_packaging(lock_editor_orientation(manifest.read_text(encoding="utf-8"))), encoding="utf-8", newline=""
     )
-    # Bundled fonts: SDL_LoadFile("fonts/...") reads them from the APK assets on Android.
-    shutil.copytree(ROOT / "ThirdParty" / "fonts", host / "app" / "src" / "main" / "assets" / "fonts", dirs_exist_ok=True)
+    # Bundled fonts: SDL_LoadFile("Fonts/...") reads them from the APK assets on Android.
+    shutil.copytree(ROOT / "ThirdParty" / "fonts", host / "app" / "src" / "main" / "assets" / "Fonts", dirs_exist_ok=True)
     copy_bundled_content(host / "app" / "src" / "main" / "assets")
     print(f"generated {abi} host: {host}")
     return host
@@ -569,7 +569,7 @@ def gradle_failed(out, log_name):
     print("\n".join(out.strip().splitlines()[-40:]))
     if "offline mode" in out:
         print("Android.py: the Gradle cache lacks something this build needs: run the command once with --online")
-    raise SystemExit(f"Android.py: APK build failed (full log build/android-logs/{log_name})")
+    raise SystemExit(f"Android.py: APK build failed (full log Build/AndroidLogs/{log_name})")
 
 
 def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=None):
@@ -579,18 +579,18 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     assets = host / "app" / "src" / "main" / "assets"
     if shaders and not render_app:
         bookkeeping = shutil.ignore_patterns(*compile_shaders.BOOKKEEPING_PATTERNS)
-        shutil.copytree(shaders, assets / "shaders", dirs_exist_ok=True, ignore=bookkeeping)
+        shutil.copytree(shaders, assets / "Shaders", dirs_exist_ok=True, ignore=bookkeeping)
         preview_cache.generate(shaders, assets / "preview_cache", preview_cache_tool)
-        require_pre_rotation_blobs(assets / "shaders")
+        require_pre_rotation_blobs(assets / "Shaders")
     elif not render_app:
         # The shaders need a header the native build generates, and must be in assets before assembleDebug packages them.
         native_log = f"gradle-native-{abi}.log"
         code, out = run_gradle(host, gradle_found, "externalNativeBuildDebug", native_log)
         if code != 0:
             gradle_failed(out, native_log)
-        compile_fixed_shaders(host, assets / "shaders", found, f"shaders-{abi}.log", spirv_only=True, require_shaders=False)
-        remove_shader_bookkeeping(assets / "shaders")
-        require_pre_rotation_blobs(assets / "shaders")
+        compile_fixed_shaders(host, assets / "Shaders", found, f"shaders-{abi}.log", spirv_only=True, require_shaders=False)
+        remove_shader_bookkeeping(assets / "Shaders")
+        require_pre_rotation_blobs(assets / "Shaders")
     code, out = run_gradle(host, gradle_found, "assembleDebug", f"gradle-{abi}.log")
     apk = host / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
     if code != 0 or not apk.exists():
@@ -841,11 +841,11 @@ def run_on_emulator(
 
 INTERNAL_DIR = f"/data/data/{PACKAGE}/files"  # the app writes its output here (the shared storage path is not writable for it); adb reads it with run-as
 RENDER_GOLDENS = (  # (golden file, tool option that renders and compares it)
-    ("preview_sphere.png", "--golden-check"),
-    ("viewer_material_grid.png", "--viewer-golden"),
-    ("viewer_lit_grid.png", "--viewer-lights-golden"),
+    ("PreviewSphere.png", "--golden-check"),
+    ("ViewerMaterialGrid.png", "--viewer-golden"),
+    ("ViewerLitGrid.png", "--viewer-lights-golden"),
 )
-RENDER_LOG_DIR = ROOT / "build" / "android-render"
+RENDER_LOG_DIR = ROOT / "Build" / "AndroidRender"
 DEVICE_TRANSFER_DIR = "/data/local/tmp/prismlab-transfer"  # adb can write here and run-as can read it
 APP_START_GRACE_SECONDS = 15  # the app has its process well before this; afterwards a missing process means it crashed
 RENDER_TIMEOUT_SECONDS = 120
@@ -927,9 +927,9 @@ def render_app_run(found, serial, name, arguments, timeout=RENDER_TIMEOUT_SECOND
 
 
 def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
-    """Runs the SDL GPU renderer (prismlab_render, built as the main library of a render-only APK) on the Android emulator with
+    """Runs the SDL GPU renderer (PrismLabRender, built as the main library of a render-only APK) on the Android emulator with
     the Vulkan backend, offscreen: installs the APK, pushes the shaders and the golden images, runs --caps and the golden
-    checks, pulls the rendered PNGs to build/android-render, records the device's Vulkan properties (`cmd gpu vkjson`)."""
+    checks, pulls the rendered PNGs to Build/AndroidRender, records the device's Vulkan properties (`cmd gpu vkjson`)."""
     need = missing(found, ("adb", "emulator", "avd_home"))
     if need or not found["avds"]:
         raise SystemExit("Android.py: missing " + ", ".join(need or ["avd"]))
@@ -947,7 +947,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         raise SystemExit("Android.py: an emulator is already running; stop it first (this run starts and stops its own)")
     clear_render_outputs()
     # Gradle builds only the native libraries, so the shaders (HLSL -> SPIR-V with DXC) are compiled here, as for the desktop build.
-    shaders = RENDER_LOG_DIR / "shaders"
+    shaders = RENDER_LOG_DIR / "Shaders"
     shaders.mkdir(parents=True, exist_ok=True)
     compile_fixed_shaders(host_dir(abi, RENDER_VARIANT), shaders, found, "render-shaders.log", spirv_only=True, require_shaders=True)
     RENDER_LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -988,7 +988,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
             report.append(f"getprop {prop} = {out.strip() or '(empty)'}")
         _, vkjson = adb(found, serial, "shell", "cmd", "gpu", "vkjson", timeout=120)
         (RENDER_LOG_DIR / "vkjson.txt").write_text(vkjson, encoding="utf-8")
-        report.append(f"cmd gpu vkjson: {len(vkjson)} bytes saved to build/android-render/vkjson.txt")
+        report.append(f"cmd gpu vkjson: {len(vkjson)} bytes saved to Build/AndroidRender/vkjson.txt")
 
         adb(found, serial, "logcat", "-c")
         code, out = adb(found, serial, "install", "-r", str(apk), timeout=180)
@@ -999,12 +999,12 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         )
         if code != 0:
             raise SystemExit("Android.py: render output cleanup failed: " + out.strip())
-        push_to_app(found, serial, shaders, "shaders")
-        push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "golden")
-        base = f"--backend {backend} --shaders {INTERNAL_DIR}/shaders"
+        push_to_app(found, serial, shaders, "Shaders")
+        push_to_app(found, serial, ROOT / "Source" / "Render" / "Tests" / "Golden", "Golden")
+        base = f"--backend {backend} --shaders {INTERNAL_DIR}/Shaders"
         runs = [("caps", f"--caps {base}")]
         for golden, option in RENDER_GOLDENS:
-            runs.append((golden, f"{option} {INTERNAL_DIR}/golden/{golden} {base} --actual-dir {INTERNAL_DIR}/out"))
+            runs.append((golden, f"{option} {INTERNAL_DIR}/Golden/{golden} {base} --actual-dir {INTERNAL_DIR}/out"))
         ok = True
         render_timeout = render_timeout_seconds(gpu)
         for name, arguments in runs:
@@ -1032,7 +1032,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         keep = [line for line in log.splitlines() if re.search(r"SDL|vulkan|Vulkan|DEBUG|AndroidRuntime|prismlab|engine", line)]
         (RENDER_LOG_DIR / "logcat.txt").write_text("\n".join(keep), encoding="utf-8")
         if not ok:
-            report.append("FAILED: see build/android-render/run-*.txt and logcat.txt")
+            report.append("FAILED: see Build/AndroidRender/run-*.txt and logcat.txt")
     finally:
         if process.poll() is None:  # an emulator that ended by itself leaves its port to whoever has it now
             if not kill_emulator(found, serial):
@@ -1060,7 +1060,7 @@ def show_on_emulator(
     if need or not found["avds"]:
         raise SystemExit("Android.py: missing " + ", ".join(need or ["avd"]))
     avd = choose_avd(found, avd, abi)
-    built = sorted(ROOT.glob(f"build/android-host/{abi}/*/app/build/outputs/apk/debug/app-debug.apk"))
+    built = sorted(ROOT.glob(f"Build/AndroidHost/{abi}/*/app/build/outputs/apk/debug/app-debug.apk"))
     # A built APK is reused: regenerating the host folder fails while a Gradle daemon still holds its lock files (WinError 32).
     apk = built[0] if built and not rebuild else build_apk(abi, found, shaders=shaders, preview_cache_tool=preview_cache_tool)
     if emulator_serial(found):
@@ -1119,7 +1119,7 @@ def main():
     parser = argparse.ArgumentParser(description="PrismLab Android tool")
     parser.add_argument("command", choices=["doctor", "host", "build", "run", "render", "show", "stop"])
     parser.add_argument("--shaders", help="desktop compiled shader folder to package with the editor")
-    parser.add_argument("--preview-cache-tool", help="desktop prismlab_preview_cache executable")
+    parser.add_argument("--preview-cache-tool", help="desktop PrismLabPreviewCache executable")
     parser.add_argument("--abi", default="x86_64", choices=ABIS)
     parser.add_argument("--avd", default=None)
     parser.add_argument("--args", default="", help='command line for the editor, e.g. "--scene showcase" (run and show)')

@@ -4,18 +4,18 @@
   python -I Tools/Toolchains.py list                      table of presets: found or missing, and where
   python -I Tools/Toolchains.py run <preset> -- <command>  run a command in the preset's environment (PATH, MSVC, WSL)
   python -I Tools/Toolchains.py host-metagen               build Tools/Metagen for this machine; prints its path
-  python -I Tools/Toolchains.py build-tools                build metagen, prismlab_lint and codeformat (Release) into Tools/bin, each only when
-                                                           the copy there was built from other sources; a clean of build/ keeps them
+  python -I Tools/Toolchains.py build-tools                build Metagen, PrismLabLint and CodeFormat (Release) into Tools/Bin, each only when
+                                                           the copy there was built from other sources; a clean of Build/ keeps them
   python -I Tools/Toolchains.py selftest                   checks the stale-cache test (foreign_cache_tools) on synthetic cache text,
                                                            the quoting for cmd and the host tool copy
 
 Cross builds (android-*, ohos-*) generate their reflection code with a metagen built for the build host, the way LLVM
 cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
-Tools/Check.py build it first (build/host-tools/metagen) and pass it to CMake as METAGEN_EXECUTABLE through the environment
+Tools/Check.py build it first (Build/HostTools/Metagen) and pass it to CMake as METAGEN_EXECUTABLE through the environment
 variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (Source/Reflect/Cmake/MetagenTool.cmake).
 The copy at that stable path keeps the permission bits of the built program, so a Linux host can run it.
 
-A command that runs through Tools/vsdev.cmd is read by cmd, so an argument holding ^ & | < > ( or ) is put in double quotes (a
+A command that runs through Tools/VSDev.cmd is read by cmd, so an argument holding ^ & | < > ( or ) is put in double quotes (a
 test regex keeps its ^). A command over its time limit, or interrupted, is killed with everything it started: `taskkill /T` on
 Windows; elsewhere it runs in a session of its own, and its process group and every descendant `ps` lists are killed.
 
@@ -58,8 +58,8 @@ if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
-VSDEV = ROOT / "Tools" / "vsdev.cmd"
-VS_PIN = ROOT / "build" / "vs-install.txt"  # the Visual Studio this build folder uses (find_visual_studio)
+VSDEV = ROOT / "Tools" / "VSDev.cmd"
+VS_PIN = ROOT / "Build" / "VSInstall.txt"  # the Visual Studio this build folder uses (find_visual_studio)
 # Sanitizer presets (CMakePresets.json, Tools/Sanitize.py): resolved like their plain compilers, never part of "all" (they are slow).
 SANITIZER_PRESETS = ("msvc-asan", "linux-clang-asan-ubsan", "linux-clang-tsan")
 WINDOWS_PRESETS = ("window", "msvc", "clang-cl", "clang", "zig")  # presets that build Windows executables (.exe, native here)
@@ -79,6 +79,33 @@ PRESETS = (
     "ohos-x86_64",
     "linux-gcc",
     "linux-clang",
+)
+# The folder below Build/ of each configure preset. Preset names stay as they are typed on a command line; the folders are
+# PascalCase. Every CMakePresets.json names the same folder in its binaryDir (selftest).
+PRESET_FOLDERS = {
+    "window": "Window",
+    "msvc": "MSVC",
+    "msvc-asan": "MSVCASan",
+    "msvc-unity": "MSVCUnity",
+    "clang-cl": "ClangCL",
+    "clang": "Clang",
+    "zig": "Zig",
+    "gcc": "GCC",
+    "linux-gcc": "LinuxGCC",
+    "linux-clang": "LinuxClang",
+    "linux-clang-asan-ubsan": "LinuxClangASanUBSan",
+    "linux-clang-tsan": "LinuxClangTSan",
+    "android-arm64": "AndroidARM64",
+    "android-x86_64": "AndroidX86_64",
+    "ohos-arm64": "OHOSARM64",
+    "ohos-x86_64": "OHOSX86_64",
+    "native": "Native",  # HOST_TOOL_PRESETS on a host that is not Windows
+}
+PRESET_FILES = (
+    "CMakePresets.json",
+    "Tools/CodeFormat/Formatter/CMakePresets.json",
+    "Tools/Lint/CMakePresets.json",
+    "Tools/Metagen/CMakePresets.json",
 )
 
 
@@ -134,10 +161,10 @@ def find_ninja():
 
 def find_visual_studio(pin=True):
     """The Visual Studio installation every MSVC-family build of this build folder uses. The first one found is written to
-    build/vs-install.txt and reused while it still exists: without the pin, a lookup that finds no 17.x install (while an
+    Build/VSInstall.txt and reused while it still exists: without the pin, a lookup that finds no 17.x install (while an
     installer holds it, or after one more Visual Studio appears) falls back to the newest, and one build folder ends up with
     objects of one MSVC linked by another (LNK1236 "corrupt or invalid COFF sections"). If the pinned install
-    is gone the search runs again and the new choice is pinned; the stale objects then need `rmdir build\\msvc`."""
+    is gone the search runs again and the new choice is pinned; the stale objects then need `rmdir Build\\MSVC`."""
     pinned = pinned_visual_studio()
     if pinned is not None:
         return pinned
@@ -365,7 +392,7 @@ def resolve(preset, pin=True):
     return info
 
 
-# Presets that link with the Visual Studio install pinned in build/vs-install.txt (CMAKE_LINKER and CMAKE_AR come from it), and the
+# Presets that link with the Visual Studio install pinned in Build/VSInstall.txt (CMAKE_LINKER and CMAKE_AR come from it), and the
 # ones whose compiler must come from it too (clang-cl and clang use LLVM's compiler, so only their MSVC-side tools are compared).
 VS_LINKED_PRESETS = ("msvc", "clang-cl", "clang", "msvc-asan")
 VS_COMPILED_PRESETS = ("msvc", "msvc-asan")
@@ -375,7 +402,32 @@ MSVC_VERSION_IN_PATH = re.compile(r"/VC/Tools/MSVC/(\d+\.\d+\.\d+)/", re.IGNOREC
 
 
 def build_folder(preset):
-    return ROOT / "build" / preset
+    return ROOT / "Build" / PRESET_FOLDERS[preset]
+
+
+def preset_folder_problems(name, presets):
+    """The configure presets of one CMakePresets.json whose binaryDir is not the folder PRESET_FOLDERS names."""
+    by_name = {preset["name"]: preset for preset in presets}
+
+    def binary_dir(preset):
+        if "binaryDir" in preset:
+            return preset["binaryDir"]
+        parents = preset.get("inherits", [])
+        for parent in [parents] if isinstance(parents, str) else parents:
+            found = binary_dir(by_name[parent])
+            if found:
+                return found
+        return None
+
+    problems = []
+    for preset in presets:
+        if preset.get("hidden"):
+            continue
+        folder = PRESET_FOLDERS.get(preset["name"])
+        expected = "${sourceDir}/Build/" + str(folder)
+        if folder is None or binary_dir(preset) != expected:
+            problems.append(f"{name}: preset {preset['name']}: binaryDir {binary_dir(preset)}, PRESET_FOLDERS says {folder}")
+    return problems
 
 
 def read_cache_tools(cache_text):
@@ -407,7 +459,7 @@ def foreign_cache_tools(preset, install, cache_text):
         if name == "CMAKE_CXX_COMPILER" and not strict:
             continue
         if "/" not in str(path).replace("\\", "/"):
-            continue  # a bare name (the preset's `cl`) is looked up on PATH, which vsdev.cmd sets from the pinned install
+            continue  # a bare name (the preset's `cl`) is looked up on PATH, which VSDev.cmd sets from the pinned install
         if is_under(path, install):
             continue
         if strict or VS_FOLDER_MARKER in str(path).replace("\\", "/").lower():
@@ -444,9 +496,9 @@ def stale_cache_report(preset):
 
 
 def remove_build_folder(preset):
-    """Deletes build/<preset> (only that exact child of build/) so the next configure starts without a cache."""
+    """Deletes Build/<PresetFolder> (only that exact child of Build/) so the next configure starts without a cache."""
     folder = build_folder(preset)
-    if folder.parent != ROOT / "build" or not folder.is_dir():
+    if folder.parent != ROOT / "Build" or not folder.is_dir():
         return
 
     def make_writable(function, path, _error):
@@ -553,7 +605,7 @@ EXIT_TIMEOUT = 124  # the exit code `timeout` uses: the command was killed after
 # Host tools of the cross builds. The presets that cannot run what they build; each gets HOST_METAGEN_ENV set to the
 # host metagen (CMakePresets.json reads it into METAGEN_EXECUTABLE).
 HOST_METAGEN_ENV = "PRISMLAB_HOST_METAGEN"
-HOST_TOOLS_DIR = ROOT / "build" / "host-tools"
+HOST_TOOLS_DIR = ROOT / "Build" / "HostTools"
 METAGEN_SOURCE = ROOT / "Tools" / "Metagen"
 # Host compilers tried in order for the host tools: the first that configures and builds metagen wins (one that fails, such as
 # an MSVC whose linker is broken, falls through to the next).
@@ -563,9 +615,9 @@ HOST_TOOL_TIMEOUT_SECONDS = 900  # configure plus build of metagen; a clean buil
 
 
 def host_metagen_path():
-    """Where host_metagen() puts the executable (it may not exist yet): Tools/bin, git-ignored and outside build/, so a clean
-    that deletes build/ keeps it."""
-    return ROOT / "Tools" / "bin" / ("metagen.exe" if os.name == "nt" else "metagen")
+    """Where host_metagen() puts the executable (it may not exist yet): Tools/Bin, git-ignored and outside Build/, so a clean
+    that deletes Build/ keeps it."""
+    return ROOT / "Tools" / "Bin" / ("Metagen.exe" if os.name == "nt" else "Metagen")
 
 
 def publish_host_tool(built, target):
@@ -576,12 +628,12 @@ def publish_host_tool(built, target):
 
 
 def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
-    """Configures and builds Tools/Metagen with a compiler of the build host into build/host-tools/metagen (Release, Ninja,
+    """Configures and builds Tools/Metagen with a compiler of the build host into Build/HostTools/Metagen (Release, Ninja,
     no tests). Incremental: a second call only checks that nothing changed. Returns (path or None, log text).
-    A current copy in Tools/bin is returned without building anything."""
+    A current copy in Tools/Bin is returned without building anything."""
     tool_sources = tool_common.load_tool("ToolSources")
-    if tool_sources.is_tool_current(host_metagen_path(), "metagen", ROOT):
-        return host_metagen_path(), "host-metagen: the Tools/bin copy was built from these sources, nothing built"
+    if tool_sources.is_tool_current(host_metagen_path(), "Metagen", ROOT):
+        return host_metagen_path(), "host-metagen: the Tools/Bin copy was built from these sources, nothing built"
     build = HOST_TOOLS_DIR / "Metagen"
     log = []
     for preset in HOST_TOOL_PRESETS:
@@ -590,7 +642,7 @@ def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
             log.append(f"host-metagen: {preset}: {info['detail']}")
             continue
         # One build folder per compiler: CMake refuses to switch the compiler of a configured folder.
-        folder = build / preset
+        folder = build / PRESET_FOLDERS[preset]
         configure = [
             "cmake",
             "-S",
@@ -607,10 +659,10 @@ def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
         log.append(f"host-metagen: {preset} configure (exit {code})\n{out}")
         if code != 0:
             continue
-        code, out = invoke(preset, ["cmake", "--build", folder.as_posix(), "--target", "metagen"], ROOT, info, timeout)
+        code, out = invoke(preset, ["cmake", "--build", folder.as_posix(), "--target", "Metagen"], ROOT, info, timeout)
         log.append(f"host-metagen: {preset} build (exit {code})\n{out}")
         built = folder / host_metagen_path().name
-        if code == 0 and tool_sources.is_tool_current(built, "metagen", ROOT):
+        if code == 0 and tool_sources.is_tool_current(built, "Metagen", ROOT):
             # A stable path for the presets, whichever compiler built it.
             target = host_metagen_path()
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -680,7 +732,7 @@ def cmd_quoted(argument):
 
 
 def vsdev_command_line(args):
-    """The command line that runs `args` through Tools/vsdev.cmd. cmd reads it twice (cmd /c, then %* in the script). /s makes
+    """The command line that runs `args` through Tools/VSDev.cmd. cmd reads it twice (cmd /c, then %* in the script). /s makes
     cmd remove exactly the outer pair of quotes; /d skips the AutoRun commands of this machine."""
     line = " ".join(cmd_quoted(argument) for argument in [str(VSDEV), *args])
     return f'cmd /d /s /c "{line}"'
@@ -726,20 +778,20 @@ def invoke(preset, args, cwd, info=None, timeout=None):
 
 
 def build_tools():
-    """metagen, prismlab_lint and codeformat as Release programs in Tools/bin (git-ignored, outside build/), each rebuilt only
+    """Metagen, PrismLabLint and CodeFormat as Release programs in Tools/Bin (git-ignored, outside Build/), each rebuilt only
     when the copy was built from other sources (Tools/ToolSources.py). Prints one line per tool; returns 0 when all three are there."""
     failures = 0
     path, log = host_metagen()
-    print(f"metagen: {path}" if path else f"metagen: FAILED\n{log}")
+    print(f"Metagen: {path}" if path else f"Metagen: FAILED\n{log}")
     failures += path is None
     program, problem = tool_common.load_tool("Lint").find_engine()
-    print(f"prismlab_lint: {program}" if program else f"prismlab_lint: FAILED: {problem}")
+    print(f"PrismLabLint: {program}" if program else f"PrismLabLint: FAILED: {problem}")
     failures += program is None
     state, detail, preset = tool_common.load_tool("Check").ensure_codeformat()
-    print(f"codeformat: {state} ({preset or detail})")
-    failures += state != "ok"  # "skip" (no compiler for it) is not a tool in Tools/bin either
+    print(f"CodeFormat: {state} ({preset or detail})")
+    failures += state != "ok"  # "skip" (no compiler for it) is not a tool in Tools/Bin either
     # Each of the three can have been built and not copied, because an editor runs the program that is there.
-    for tool in ("metagen", "prismlab_lint", "codeformat"):
+    for tool in ("Metagen", "PrismLabLint", "CodeFormat"):
         target = host_metagen_path().with_name(tool + host_metagen_path().suffix)
         if target.is_file() and not tool_common.load_tool("ToolSources").is_tool_current(target, tool, ROOT):
             print(f"{tool}: FAILED: {target} was not replaced: close the program that runs it and try again")

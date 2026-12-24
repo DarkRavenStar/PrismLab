@@ -11,9 +11,9 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 | glslang | `ThirdParty/glslang` (submodule) | 15.4.0 | BSD-3-Clause and others, per its LICENSE.txt | [LICENSE.txt at 8a85691](https://github.com/KhronosGroup/glslang/blob/8a85691a0740d390761a1008b4696f57facd02c4/LICENSE.txt) |
 | doctest | `ThirdParty/doctest` (submodule) | v2.5.3 | MIT | [LICENSE.txt at 2d0a935](https://github.com/doctest/doctest/blob/2d0a9359a60c51affe2a9bebb1be1dca47868151/LICENSE.txt) |
 | mimalloc | `ThirdParty/mimalloc` (submodule) | v2.1.2 | MIT | [LICENSE at 43ce4bd](https://github.com/microsoft/mimalloc/blob/43ce4bd7fd34bcc730c1c7471c99995597415488/LICENSE) |
-| cgltf | `ThirdParty/cgltf` | v1.15, with [two local patches](../ThirdParty/patches/README.md) | MIT | [ThirdParty/cgltf/LICENSE](../ThirdParty/cgltf/LICENSE) |
-| stb_image | `ThirdParty/stb` | v2.27, with [two](../ThirdParty/patches/stb/0001-jpeg-table-of-more-than-256-codes.patch) [local patches](../ThirdParty/patches/stb/0001-hdr-file-that-ends-inside-a-row.patch) | MIT or public domain | [ThirdParty/stb/LICENSE](../ThirdParty/stb/LICENSE) |
-| tinyexr | `ThirdParty/tinyexr` | 2024 copy, with ten local patches: [1](../ThirdParty/patches/tinyexr/0001-damaged-tiled-files.patch), [2](../ThirdParty/patches/tinyexr/0002-rows-of-files-written-bottom-up.patch), [3](../ThirdParty/patches/tinyexr/0003-failed-decode-frees-what-it-holds.patch), [4](../ThirdParty/patches/tinyexr/0004-block-count-of-the-picture.patch), [5](../ThirdParty/patches/tinyexr/0005-narrow-piz-tiles.patch), [6](../ThirdParty/patches/tinyexr/0006-last-run-of-a-piz-block.patch), [7](../ThirdParty/patches/tinyexr/0007-lengths-of-damaged-blocks.patch), [8](../ThirdParty/patches/tinyexr/0008-not-enough-memory-for-the-picture.patch), [9](../ThirdParty/patches/tinyexr/0009-large-and-small-tiles.patch), [10](../ThirdParty/patches/tinyexr/0010-integer-channels-and-several-parts.patch) | BSD-3-Clause | [ThirdParty/tinyexr/LICENSE.txt](../ThirdParty/tinyexr/LICENSE.txt) (from the top of `tinyexr.h`) |
+| cgltf | `ThirdParty/cgltf` | v1.15, with [two local patches](../ThirdParty/Patches/README.md) | MIT | [ThirdParty/cgltf/LICENSE](../ThirdParty/cgltf/LICENSE) |
+| stb_image | `ThirdParty/stb` | v2.27, with [two](../ThirdParty/Patches/stb/0001-jpeg-table-of-more-than-256-codes.patch) [local patches](../ThirdParty/Patches/stb/0001-hdr-file-that-ends-inside-a-row.patch) | MIT or public domain | [ThirdParty/stb/LICENSE](../ThirdParty/stb/LICENSE) |
+| tinyexr | `ThirdParty/tinyexr` | 2024 copy, with ten local patches: [1](../ThirdParty/Patches/tinyexr/0001-damaged-tiled-files.patch), [2](../ThirdParty/Patches/tinyexr/0002-rows-of-files-written-bottom-up.patch), [3](../ThirdParty/Patches/tinyexr/0003-failed-decode-frees-what-it-holds.patch), [4](../ThirdParty/Patches/tinyexr/0004-block-count-of-the-picture.patch), [5](../ThirdParty/Patches/tinyexr/0005-narrow-piz-tiles.patch), [6](../ThirdParty/Patches/tinyexr/0006-last-run-of-a-piz-block.patch), [7](../ThirdParty/Patches/tinyexr/0007-lengths-of-damaged-blocks.patch), [8](../ThirdParty/Patches/tinyexr/0008-not-enough-memory-for-the-picture.patch), [9](../ThirdParty/Patches/tinyexr/0009-large-and-small-tiles.patch), [10](../ThirdParty/Patches/tinyexr/0010-integer-channels-and-several-parts.patch) | BSD-3-Clause | [ThirdParty/tinyexr/LICENSE.txt](../ThirdParty/tinyexr/LICENSE.txt) (from the top of `tinyexr.h`) |
 | miniz | `ThirdParty/miniz` | 2.1.0 (`MZ_VERSION` "10.1.0" in `miniz.h`) | MIT (one part also public domain, Unlicense) | [ThirdParty/miniz/LICENSE.txt](../ThirdParty/miniz/LICENSE.txt) (from `miniz.c`) |
 | Tracy profiler client | `ThirdParty/tracy` (the client sources `public/` and the licence texts) | [v0.14.1](https://github.com/wolfpld/tracy/releases/tag/v0.14.1), unchanged copy of the release's source archive | BSD-3-Clause (bundled code: see the notes) | [ThirdParty/tracy/LICENSE](../ThirdParty/tracy/LICENSE) |
 | FreeType | `ThirdParty/freetype` | 2.14.3 | FreeType Licence (FTL) | [ThirdParty/freetype/FTL.TXT](../ThirdParty/freetype/FTL.TXT) |
@@ -55,15 +55,15 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 - **Vulkan Headers & volk**:
   - Header-only Vulkan definitions (`volk` loads entry points at runtime from SDL's Vulkan loader)
 - **OffsetAllocator**:
-  - Includes the four fixes and a local `MemoryCallbacks` patch ([ThirdParty/patches/offset_allocator](../ThirdParty/patches/offset_allocator/0001-fixes-and-memory-callbacks.patch)) so the Vulkan backend allocates node arrays through `DeviceDesc::m_Allocator`
+  - Includes the four fixes and a local `MemoryCallbacks` patch ([ThirdParty/Patches/offset_allocator](../ThirdParty/Patches/offset_allocator/0001-fixes-and-memory-callbacks.patch)) so the Vulkan backend allocates node arrays through `DeviceDesc::m_Allocator`
 - **libktx**:
-  - Includes a local patch ([ThirdParty/patches/libktx](../ThirdParty/patches/libktx/0001-unreadable-header-frees-the-stream.patch)): `ktxTexture2_constructFromStream` (`ThirdParty/libktx/lib/texture2.c`) destructs the stream when the header cannot be read, so a truncated file no longer leaks the memory stream that `ktxTexture2_CreateFromMemory` built (every later failure already frees it through the texture's destructor)
+  - Includes two local patches ([1](../ThirdParty/Patches/libktx/0001-unreadable-header-frees-the-stream.patch), [2](../ThirdParty/Patches/libktx/0002-include-path-in-capitals.patch): the path of one include in `lib/miniz_wrapper.cpp`): `ktxTexture2_constructFromStream` (`ThirdParty/libktx/lib/texture2.c`) destructs the stream when the header cannot be read, so a truncated file no longer leaks the memory stream that `ktxTexture2_CreateFromMemory` built (every later failure already frees it through the texture's destructor)
 - **MikkTSpace**:
-  - Includes a local patch ([ThirdParty/patches/mikktspace](../ThirdParty/patches/mikktspace/0001-shift-by-32-in-the-sorts.patch)): the random-seed rotate in the two sorts of `mikktspace.c` (`QuickSort`, `QuickSortEdges`) shifts by `(32-t)&31`, not `32-t`, so a shift by 32 (undefined behaviour) cannot happen; the result is unchanged, see [ThirdParty/mikktspace/README.md](../ThirdParty/mikktspace/README.md)
+  - Includes a local patch ([ThirdParty/Patches/mikktspace](../ThirdParty/Patches/mikktspace/0001-shift-by-32-in-the-sorts.patch)): the random-seed rotate in the two sorts of `mikktspace.c` (`QuickSort`, `QuickSortEdges`) shifts by `(32-t)&31`, not `32-t`, so a shift by 32 (undefined behaviour) cannot happen; the result is unchanged, see [ThirdParty/mikktspace/README.md](../ThirdParty/mikktspace/README.md)
 - **VulkanMemoryAllocator**:
-  - Includes the `vmaCalculateLazilyAllocatedBytes` addition ([ThirdParty/patches/vma](../ThirdParty/patches/vma/0001-calculate-lazily-allocated-bytes.patch))
+  - Includes the `vmaCalculateLazilyAllocatedBytes` addition ([ThirdParty/Patches/vma](../ThirdParty/Patches/vma/0001-calculate-lazily-allocated-bytes.patch))
 - **Local patch files**:
-  - Local changes to bundled libraries are listed here, most with a patch file in [ThirdParty/patches](../ThirdParty/patches/README.md) and the steps to apply it again after an update; `Tools/CheckThirdPartyPatches.py` checks that each patch is applied.
+  - Local changes to bundled libraries are listed here, most with a patch file in [ThirdParty/Patches](../ThirdParty/Patches/README.md) and the steps to apply it again after an update; `Tools/CheckThirdPartyPatches.py` checks that each patch is applied.
 - **Texture & Mesh Codecs**:
   - `bc7enc_rdo`:
     Copyright (c) 2020–2021 Richard Geldreich, Jr. (BC7, BC4/BC5 encoders and decoder only)
@@ -88,7 +88,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
     - Built:
       `src/base` (ftbase, ftbbox, ftdebug, ftglyph, ftinit, ftsystem), `truetype`, `sfnt`, `psnames`, `cff`, `psaux`, `pshinter`, plus `src/base/ftbitmap.c` and `src/base/ftmm.c`.
     - Two local changes:
-      `include/freetype/config/ftmodule.h` lists only those drivers (no renderers), and `ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off (no gzip or WOFF fonts; [patch file](../ThirdParty/patches/freetype/0001-no-zlib.patch), `ftmodule.h` has none).
+      `include/freetype/config/ftmodule.h` lists only those drivers (no renderers), and `ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off (no gzip or WOFF fonts; [patch file](../ThirdParty/Patches/freetype/0001-no-zlib.patch), `ftmodule.h` has none).
   - `msdfgen`:
     Upstream https://github.com/Chlumsky/msdfgen, commit `1874bcf7d9624ccc85b4bc9a85d78116f690f35b` (upstream tag `v1.13`).
     An unmodified trimmed copy of upstream `core/` without `export-svg.*` and `save-*.*`, and `msdfgen.h` without their includes; the distance field generator is used, without font loading, image saving or SVG export.
@@ -112,14 +112,14 @@ Six compact **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/` s
 
 | Asset | Source | Licence | Credit |
 |---|---|---|---|
-| `Assets/courtyard.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/courtyard.exr) | CC0 1.0 | Public domain outdoor courtyard environment map from Blender |
-| `Assets/studio.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/studio.exr) | CC0 1.0 | Public domain studio environment map from Blender |
+| `Assets/Courtyard.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/courtyard.exr) | CC0 1.0 | Public domain outdoor courtyard environment map from Blender |
+| `Assets/Studio.exr` | [Blender studio lights](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/world/studio.exr) | CC0 1.0 | Public domain studio environment map from Blender |
 | `Assets/ClearCoatCarPaint.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ClearCoatCarPaint) | CC0 1.0 | Public domain |
 | `Assets/ToyCar.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar) | CC0 1.0 | Public domain |
 | `Assets/FlightHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/FlightHelmet) | CC0 1.0 | Public domain; model by Gary Hsu, repacked with 1024x1024 textures |
 | `Assets/SciFiHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SciFiHelmet) | CC0 1.0 | Public domain; repacked with 1024x1024 textures |
 
-Additional optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
+Additional optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `Deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
 The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (checked at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models)).
 Renders of FlightHelmet and WaterBottle appear in `Docs/Screenshots`; Avocado and BoomBox are read by the import test; all four are credited here.
 

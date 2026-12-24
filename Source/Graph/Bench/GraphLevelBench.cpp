@@ -1,7 +1,7 @@
 // Source/Graph/Bench/GraphLevelBench.cpp
-// engine_graph_level_bench: when does running a graph level by level on the job system (GraphJobs.h) win against a serial loop?
+// EngineGraphLevelBench: when does running a graph level by level on the job system (GraphJobs.h) win against a serial loop?
 //
-// Usage: engine_graph_level_bench [--repeat N] [--nodes N] [--work 1,64,1024] [--min-items 1,1024]
+// Usage: EngineGraphLevelBench [--repeat N] [--nodes N] [--work 1,64,1024] [--min-items 1,1024]
 // Each cell is the best of N runs (default 5) over one graph of 100000 nodes (default) built with the public API.
 // Not a CTest test; build it in Release, run it with nothing else running.
 // Three level shapes with the same node count; only the dependency structure differs
@@ -63,7 +63,7 @@ namespace
 
 	void Fail(const char* what)
 	{
-		std::fprintf(stderr, "engine_graph_level_bench: WRONG RESULT in %s\n", what);
+		std::fprintf(stderr, "EngineGraphLevelBench: WRONG RESULT in %s\n", what);
 		std::exit(1);
 	}
 
@@ -438,7 +438,7 @@ int main(int argc, char** argv)
 		{
 			if (!graph::bench::ParseCountList(argv[i + 1], workRounds))
 			{
-				std::fprintf(stderr, "engine_graph_level_bench: --work takes counts above 0 like 1,64,1024: %s\n", argv[i + 1]);
+				std::fprintf(stderr, "EngineGraphLevelBench: --work takes counts above 0 like 1,64,1024: %s\n", argv[i + 1]);
 
 				return 1;
 			}
@@ -450,12 +450,7 @@ int main(int argc, char** argv)
 		{
 			if (!graph::bench::ParseCountList(argv[i + 1], minimumItems))
 			{
-				std::fprintf
-				(
-					stderr,
-					"engine_graph_level_bench: --min-items takes counts above 0 like 1,1024: %s\n",
-					argv[i + 1]
-				);
+				std::fprintf(stderr, "EngineGraphLevelBench: --min-items takes counts above 0 like 1,1024: %s\n", argv[i + 1]);
 
 				return 1;
 			}
@@ -466,7 +461,7 @@ int main(int argc, char** argv)
 	nodeCount = nodeCount ? nodeCount : 1;
 	std::printf
 	(
-		"engine_graph_level_bench: %s, best of %u, %u nodes, work = xorshift steps per node (~2 ns each)\n",
+		"EngineGraphLevelBench: %s, best of %u, %u nodes, work = xorshift steps per node (~2 ns each)\n",
 		BuildConfig(),
 		repeat,
 		nodeCount
