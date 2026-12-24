@@ -151,9 +151,9 @@ The shortcut column is what the command table advertises, not evidence that pres
 | View: UI Scale Decrease |  | Make the interface 25 % smaller (at least 50 %). | none |
 | View: UI Scale Reset |  | Set the interface scale back to 100 %. | none |
 
-Eight more commands, `Help: Tour - <name>`, start a bundled guided tour in a fresh document and ask first when yours has unsaved changes.
-The names are brushed copper PBR material, glossy car paint PBR material, emissive energy core PBR material, matte ceramic PBR material, procedural anodized metal PBR material, model viewer, outliner and lights, renderer stress and Frame Graph, and complete feature showcase ([WRITING_TOURS.md](WRITING_TOURS.md#where-tours-live)).
-No test covers these eight palette entries.
+Nine more commands, `Help: Tour - <name>`, start a bundled guided tour in a fresh document and ask first when yours has unsaved changes.
+The names are brushed copper PBR material, glossy car paint PBR material, emissive energy core PBR material, matte ceramic PBR material, procedural anodized metal PBR material, model viewer, outliner and lights, renderer stress and Frame Graph, complete feature showcase, and editor graph features ([WRITING_TOURS.md](WRITING_TOURS.md#where-tours-live)).
+A test compares these names with the entries of Help > Tours; no test starts a tour from the palette.
 
 ## Keys and gestures outside the shortcuts table
 

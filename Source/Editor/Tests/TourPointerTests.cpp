@@ -402,6 +402,37 @@ TEST_CASE("TourPointerReportsATargetThatIsNotOnScreen")
 	CHECK(headless->m_Workspace->m_Tour.m_Error.find("No such button") != std::string::npos);
 }
 
+// Without a word the drag would look like a click, and the tour like a success.
+TEST_CASE("TourPointerReportsADragTargetThatIsNotOnScreen")
+{
+	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();
+	const editor::TourFile file =
+	{
+		.m_Name = "missing drag target",
+		.m_Description = "",
+		.m_Steps =
+		{
+			AddValueNodeStep(),
+			{
+				.m_Title = "Drag onto nothing",
+				.m_Text = "",
+				.m_Command = editor::TourCommand::DRAG,
+				.m_Target = std::string("value:0:") + VALUE_INPUT_NAME,
+				.m_DragTarget = "Workspace/Button/No such button",
+			},
+		},
+	};
+
+	StartTourFile(*headless, file);
+	REQUIRE(PlayNextStep(*headless));
+	const f32 before = FirstNodeInput(*headless->m_Workspace, VALUE_INPUT_NAME);
+
+	REQUIRE(PlayNextStep(*headless));
+	CHECK(headless->m_Workspace->m_Tour.m_Error.find("No such button") != std::string::npos);
+	CHECK(headless->m_Workspace->m_TourPointer.m_HeldButton == -1);
+	CHECK(FirstNodeInput(*headless->m_Workspace, VALUE_INPUT_NAME) == before);
+}
+
 TEST_CASE("TourPointerReportsAnExpectedWindowThatWasClosed")
 {
 	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();

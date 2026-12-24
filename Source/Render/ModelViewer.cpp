@@ -541,6 +541,14 @@ float4 PSGraph(GraphVaryings v, bool isFrontFace : SV_IsFrontFace) : SV_Target0
 		cost.m_FragmentUniformBytes += size;
 	}
 
+	// Counts one instanced draw of a batch and the triangles of all its instances.
+	void CountBatchDraw(render::ViewerFrameCost& cost, const render::ViewerDrawBatch& batch)
+	{
+		constexpr u32 TRIANGLE_CORNERS = 3;
+		++cost.m_DrawCalls;
+		cost.m_TrianglesSubmitted += static_cast<u64>(batch.m_IndexCount / TRIANGLE_CORNERS) * batch.m_InstanceCount;
+	}
+
 	// Level of detail: the coarsest simplified level whose error stays under viewer.m_LodMaxErrorPixels at the draw's distance,
 	// or the full mesh.
 	render::ViewerIndexRange ChooseDrawRange(
@@ -2609,7 +2617,7 @@ namespace
 				batch.m_FirstInstance
 			);
 
-			++frame.m_Cost.m_DrawCalls;
+			CountBatchDraw(frame.m_Cost, batch);
 		}
 	}
 
@@ -3109,7 +3117,7 @@ namespace
 				batch.m_FirstInstance
 			);
 
-			++frame.m_Cost.m_DrawCalls;
+			CountBatchDraw(frame.m_Cost, batch);
 		}
 	}
 
@@ -3157,6 +3165,7 @@ namespace
 		BindFragmentTextures(device, 0, bindings, samplers, render::VIEWER_TEXTURE_SLOT_COUNT);
 		Draw(device, 3, 1, 0, 0);
 		++frame.m_Cost.m_DrawCalls;
+		++frame.m_Cost.m_TrianglesSubmitted;
 	}
 
 	// Declares what the Viewer pass reads and creates: the HDR colour and the depth, both cleared.
@@ -3251,6 +3260,7 @@ namespace
 		BindFragmentTextures(frame.m_Device, 0, textures, samplers, textureCount);
 		Draw(frame.m_Device, 3, 1, 0, 0);
 		++frame.m_Cost.m_PostPasses;
+		++frame.m_Cost.m_TrianglesSubmitted;
 	}
 
 	// Declares a scene chain level: it samples the level before and creates its own texture.
@@ -3619,6 +3629,7 @@ namespace
 
 		Draw(frame.m_Device, 3, 1, 0, 0);
 		++frame.m_Cost.m_PostPasses;
+		++frame.m_Cost.m_TrianglesSubmitted;
 	}
 
 	// Creates the texture of a bloom level (down or up chain) and makes it the pass's colour attachment.
@@ -3797,6 +3808,7 @@ namespace
 		{
 			// the instance rows and indices must be on the GPU before the passes read them
 			FlushUploads(device);
+			cost.m_BytesUploaded = device.m_BytesUploadedThisFrame;
 
 			// The viewer's passes have no prepare step and it holds no job system.
 			executed = render::ExecuteFrameGraph

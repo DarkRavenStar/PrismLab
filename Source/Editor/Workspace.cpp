@@ -217,7 +217,7 @@ namespace
 		UI_SCALE_INCREASE,
 		UI_SCALE_DECREASE,
 		UI_SCALE_RESET,
-		// BUNDLED_TOURS[1] .. BUNDLED_TOURS[8] (the first is START_TOUR): keep these in the tours' order
+		// BUNDLED_TOURS[1] .. BUNDLED_TOURS[9] (the first is START_TOUR): keep these in the tours' order
 		START_TOUR_2,
 		START_TOUR_3,
 		START_TOUR_4,
@@ -226,6 +226,7 @@ namespace
 		START_TOUR_7,
 		START_TOUR_8,
 		START_TOUR_9,
+		START_TOUR_10,
 		COUNT,
 	};
 
@@ -569,8 +570,20 @@ namespace
 			.m_Tooltip =
 			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
+		{
+			.m_Command = Command::START_TOUR_10,
+			.m_Name = "Help: Tour - editor graph features",
+			.m_Shortcut = "",
+			.m_Tooltip =
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+		},
 	};
 	static_assert(std::size(COMMANDS) == static_cast<std::size_t>(Command::COUNT));
+	// every bundled tour after the first has its command
+	static_assert(
+		static_cast<std::size_t>(Command::COUNT) - static_cast<std::size_t>(Command::START_TOUR_2) + 1 ==
+		std::size(editor::BUNDLED_TOURS)
+	);
 
 	// The tooltip of a command: menus, the context menu and the command palette show the same text.
 	const char* CommandTooltip(Command command)
@@ -690,6 +703,7 @@ namespace
 			case Command::START_TOUR_7:
 			case Command::START_TOUR_8:
 			case Command::START_TOUR_9:
+			case Command::START_TOUR_10:
 			{
 				const u32 tour = static_cast<u32>(command) - static_cast<u32>(Command::START_TOUR_2) + 1;
 				editor::StartBundledTour(workspace, editor::BUNDLED_TOURS[tour].m_FileStem);
@@ -4828,7 +4842,12 @@ namespace
 			return;
 		}
 
-		ImGui::SetNextWindowPos(TourWindowCorner(workspace), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+		// Only when it opens and when its corner moves: in a small window it can cover the card that the step is about, and the
+		// user drags it away.
+		const ImVec2 corner = TourWindowCorner(workspace);
+		const bool isSameCorner = corner.x == workspace.m_TourWindowCorner.x && corner.y == workspace.m_TourWindowCorner.y;
+		workspace.m_TourWindowCorner = { .x = corner.x, .y = corner.y };
+		ImGui::SetNextWindowPos(corner, isSameCorner ? ImGuiCond_Appearing : ImGuiCond_Always, ImVec2(1.0f, 0.0f));
 
 		const f32 tourRoom = ImGui::GetMainViewport()->WorkSize.x - ui::Scaled(TOUR_WINDOW_MARGIN);
 		ImGui::SetNextWindowSize(ImVec2(std::min(ui::Scaled(TOUR_WINDOW_WIDTH), tourRoom), 0.0f), ImGuiCond_Always);
@@ -5243,7 +5262,15 @@ namespace
 				break;
 			}
 
-			editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "Tour step %d: %s", i, workspace.m_Tour.m_Error.c_str());
+			// counted from 1, as in the tour window
+			editor::LogToWorkspace
+			(
+				workspace,
+				editor::LogLevel::ERR,
+				"Tour step %d: %s",
+				i + 1,
+				workspace.m_Tour.m_Error.c_str()
+			);
 
 			workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
 			break;
@@ -6035,6 +6062,9 @@ namespace editor
 		workspace.m_DocumentPath.clear();
 		workspace.m_DocumentStamp = {};
 		workspace.m_IsOverwriteQuestionOpen = false;
+		// A material that never compiled has version 0, like the one before it: its errors go to the Log all the same.
+		workspace.m_LastCompileVersion = 0;
+		workspace.m_LastErrorCount = 0;
 
 		ClearDiscardQuestion(workspace); // the question was about the document that is gone
 

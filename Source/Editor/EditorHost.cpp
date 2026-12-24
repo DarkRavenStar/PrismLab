@@ -540,8 +540,8 @@ namespace
 		bool m_WasTourDriving = true;
 		bool m_HasScreenshotFailed = false;
 		bool m_IsCutShort = false; // ended before the picture or the tour it was started for
-		// Native Vulkan device losses the run recovered from (RecoverNativeVulkan), and whether the --inject-device-loss one
-		// was made.
+		// Device losses the run recovered from (RecoverNativeVulkan, RemakeRendererTextures), and whether the
+		// --inject-device-loss one was made.
 		int m_DeviceRecoveryCount = 0;
 		// read before ShutdownEditor resets the UI host; FinishRun reports the run as lost
 		bool m_IsEndedByDeviceLoss = false;
@@ -1685,6 +1685,26 @@ namespace
 		loop.m_SeenPreviewRenderCount = 0;
 	}
 
+	// SDL lost what the textures of its renderer held, or the textures themselves: Direct3D after a driver reset, OpenGL ES after
+	// Android took the context of an app in the background. The interface's own textures and the panels' pictures are all made
+	// again in the next frame. Between two frames only: no recorded draw data may still name them.
+	void RemakeRendererTextures(HostRun& host, FrameLoop& loop)
+	{
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			return; // draws without an SDL renderer
+		}
+
+		EditorApplication& application = *host.m_Application;
+		ForgetPanelPictures(application, loop);
+		editor::InvalidateModelViewerPicture(application.m_ModelViewerGpu);
+		editor::InvalidateStressPicture(application.m_StressGPU);
+		render::InvalidateEditorPreviewPicture(application.m_EditorPreview);
+		ImGui_ImplSDLRenderer3_DestroyDeviceObjects(); // Dear ImGui asks for them again with the next draw data
+		++loop.m_DeviceRecoveryCount;
+		CORE_LOG_INFO("the window renderer was reset: its textures are made again (recovery %d)", loop.m_DeviceRecoveryCount);
+	}
+
 	// A test's stand-in for a driver that takes the process down while the device is made again: no destructor and no handler
 	// runs.
 	void CrashIfTheTestOrdersIt(const char* recoveryFailure)
@@ -1807,17 +1827,27 @@ namespace
 	}
 
 	// --inject-device-loss N: after frame N the device is declared lost, on both the UI host and the render device, as a driver
-	// reset would leave them. Once per run.
+	// reset would leave them; an SDL renderer sends the event it sends after a reset. Once per run.
 	void InjectDeviceLossIfOrdered(HostRun& host, FrameLoop& loop)
 	{
 		const int frame = host.m_Options.m_InjectDeviceLossFrame;
 
-		if (!host.m_Window.m_IsNativeVulkan || frame <= 0 || loop.m_HasInjectedDeviceLoss || loop.m_FrameCount + 1 < frame)
+		if (frame <= 0 || loop.m_HasInjectedDeviceLoss || loop.m_FrameCount + 1 < frame)
 		{
 			return;
 		}
 
 		loop.m_HasInjectedDeviceLoss = true;
+
+		if (!host.m_Window.m_IsNativeVulkan)
+		{
+			SDL_Event event = {};
+			event.type = SDL_EVENT_RENDER_DEVICE_RESET;
+			MARK_UNUSED(SDL_PushEvent(&event));
+
+			return;
+		}
+
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 
 		if (workspace.m_Autosave.m_IsWrittenUnattended)
@@ -2080,8 +2110,7 @@ namespace
 		if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||
 			event.type == SDL_EVENT_RENDER_DEVICE_RESET)
 		{
-			// The model viewer uploads only a changed picture: tell it the one it uploaded may be gone.
-			editor::InvalidateModelViewerPicture(host.m_Application->m_ModelViewerGpu);
+			RemakeRendererTextures(host, loop);
 		}
 	}
 
@@ -2967,10 +2996,11 @@ namespace
 		if (modelViewer.m_RenderCount != loop.m_SeenModelViewerRenderCount)
 		{
 			loop.m_SeenModelViewerRenderCount = modelViewer.m_RenderCount;
-			// The post passes (bloom levels, composite) are fullscreen draws that m_DrawCalls leaves out. The viewer reports no
-			// triangle or upload counts (render::ViewerFrameCost), so the sample gets none for it.
+			// The post passes (bloom levels, composite) are fullscreen draws that m_DrawCalls leaves out.
 			const render::ViewerFrameCost& cost = modelViewer.m_Viewer.m_FrameCost;
 			sample.m_DrawCount += cost.m_DrawCalls + cost.m_PostPasses;
+			sample.m_TriangleCount += cost.m_TrianglesSubmitted;
+			sample.m_UploadBytes += cost.m_BytesUploaded;
 			AddGPUTime(sample, modelViewer.m_GpuMilliseconds);
 		}
 
@@ -3001,6 +3031,7 @@ namespace
 			SDL_SetRenderDrawColorFloat(renderer, clearColor.x, clearColor.y, clearColor.z, 1.0f);
 			SDL_RenderClear(renderer);
 			ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+			InjectDeviceLossIfOrdered(host, loop);
 		}
 
 		const f32 frameMilliseconds = static_cast<f32>(profile::CurrentTimeMicroseconds() - frame.m_StartMicros) * 0.001f;

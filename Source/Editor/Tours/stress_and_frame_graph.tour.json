@@ -34,12 +34,12 @@
     },
     {
       "m_Title": "Which path made these numbers",
-      "m_Text": "The Map counts the CPU culling path. The 3D and Viewport pictures use the Culling choice; on Auto they cull on the GPU from 30 000 instances.",
+      "m_Text": "The Map counts the CPU culling path. The 3D and Viewport pictures use the Culling choice; on Auto they cull on the GPU from 30 000 instances, on a phone always.",
       "m_Highlight": "stress"
     },
     {
       "m_Title": "The Frame Graph",
-      "m_Text": "The Frame Graph panel shows the passes of the renderer as cards and the resources passed between them. Buffers and barriers lists the state transitions the graph plans; the line above the cards gives the attachment traffic.",
+      "m_Text": "The Frame Graph panel shows the passes of the material preview as cards and the resources passed between them; the stress picture is not in it. Buffers and barriers lists the state transitions the graph plans; the line above the cards gives the attachment traffic.",
       "m_OpenPanel": "framegraph",
       "m_Highlight": "frame_graph"
     },

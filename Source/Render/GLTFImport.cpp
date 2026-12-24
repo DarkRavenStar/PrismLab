@@ -713,11 +713,12 @@ namespace
 		}
 	}
 
-	// The model's folder for cgltf_load_buffers' file reads (cgltf_file_options::user_data), and the first URI it refused.
+	// The model's folder for cgltf_load_buffers' file reads (cgltf_file_options::user_data), and why a read failed (cgltf stops
+	// at the first one).
 	struct BufferFileScope
 	{
 		const std::string* m_BaseDirectory = nullptr;
-		std::string m_RefusedURI;
+		std::string m_Error;
 		core::Allocator m_Allocator = core::HeapAllocator(); // the file's bytes before cgltf's copy
 	};
 
@@ -741,10 +742,7 @@ namespace
 
 		if (!NormalizeURIInsideModelFolder(uri, normalized))
 		{
-			if (scope.m_RefusedURI.empty())
-			{
-				scope.m_RefusedURI = uri;
-			}
+			scope.m_Error = "a buffer URI ('" + uri + "') is outside the model's folder and was not read";
 
 			return cgltf_result_file_not_found;
 		}
@@ -755,6 +753,8 @@ namespace
 
 		if (!platform::TryReadWholeFile(normalizedPath.c_str(), bytes))
 		{
+			scope.m_Error = "a buffer file ('" + normalized + "') was not found or could not be read";
+
 			return cgltf_result_file_not_found;
 		}
 
@@ -764,6 +764,8 @@ namespace
 
 		if (fileSize < wanted)
 		{
+			scope.m_Error = "a buffer file ('" + normalized + "') is shorter than the glTF file says";
+
 			return cgltf_result_io_error;
 		}
 
@@ -2593,7 +2595,7 @@ namespace render
 		BufferFileScope bufferScope
 		{
 			.m_BaseDirectory = &context.m_BaseDirectory,
-			.m_RefusedURI = {},
+			.m_Error = {},
 			.m_Allocator = options.m_Allocator,
 		};
 
@@ -2603,9 +2605,10 @@ namespace render
 
 		if (!LoadBuffers(parseOptions, *parsed, fakePath.c_str()))
 		{
-			report.m_Error = bufferScope.m_RefusedURI.empty()
+			report.m_Error =
+				bufferScope.m_Error.empty()
 				? "a buffer of the glTF file could not be loaded"
-				: "a buffer URI ('" + bufferScope.m_RefusedURI + "') is outside the model's folder and was not read";
+				: bufferScope.m_Error;
 		}
 		else if (!ValidateParsedGLTF(*parsed))
 		{

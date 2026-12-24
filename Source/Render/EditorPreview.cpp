@@ -357,6 +357,11 @@ namespace render
 		return preview.m_Texture;
 	}
 
+	void InvalidateEditorPreviewPicture(render::EditorPreview& preview)
+	{
+		RetireSDLTexture(preview.m_Texture, preview.m_RetiredTexture); // without a texture IsPreviewStale is true
+	}
+
 	void DestroyEditorPreview(render::EditorPreview& preview)
 	{
 		if (preview.m_Texture != nullptr)

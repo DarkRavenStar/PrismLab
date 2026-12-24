@@ -557,7 +557,12 @@ namespace
 		};
 	}
 
-	ActionResult PlayGlide(editor::Workspace& workspace, const editor::TourPointerAction& action, const editor::TourStep& step)
+	ActionResult PlayGlide(
+		editor::Workspace& workspace,
+		ImGuiIO& io,
+		const editor::TourPointerAction& action,
+		const editor::TourStep& step
+	)
 	{
 		editor::TourPointer& pointer = workspace.m_TourPointer;
 		const TargetPoint end = GlideEnd(workspace, action, step);
@@ -578,7 +583,20 @@ namespace
 		const f32 eased = linear * linear * (3.0f - 2.0f * linear); // smoothstep: starts and ends gently
 		pointer.m_Position = pointer.m_From + (to - pointer.m_From) * eased;
 
-		return pointer.m_ActionFrame + 1 >= pointer.m_GlideFrameCount ? ActionResult::NEXT_FRAME : ActionResult::STAY;
+		if (pointer.m_ActionFrame + 1 < pointer.m_GlideFrameCount)
+		{
+			return ActionResult::STAY;
+		}
+
+		// Looked up until the end: some targets are drawn only while the button is down.
+		if (!end.m_IsFound && action.m_Op == editor::TourPointerOp::GLIDE_DRAG)
+		{
+			FailStep(workspace, io, "no widget on screen is called", step.m_DragTarget);
+
+			return ActionResult::STAY;
+		}
+
+		return ActionResult::NEXT_FRAME;
 	}
 
 	ActionResult PlayFind(
@@ -746,7 +764,7 @@ namespace
 		{
 			case editor::TourPointerOp::FIND: return PlayFind(workspace, io, action, step);
 			case editor::TourPointerOp::GLIDE:
-			case editor::TourPointerOp::GLIDE_DRAG: return PlayGlide(workspace, action, step);
+			case editor::TourPointerOp::GLIDE_DRAG: return PlayGlide(workspace, io, action, step);
 			case editor::TourPointerOp::KEYS_DOWN:
 			case editor::TourPointerOp::KEYS_UP: return PlayKeys(pointer, io, action);
 			case editor::TourPointerOp::BUTTON_DOWN:

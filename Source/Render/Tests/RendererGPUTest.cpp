@@ -840,6 +840,15 @@ namespace
 
 		Check(cost.m_DrawCalls * COPIES < uninstancedDrawCalls, "fewer than a quarter of the uninstanced draw calls");
 
+		// Every sphere is drawn once into the shadow map and once into the picture; the background and each post pass are one
+		// triangle.
+		const u64 sphereTriangles = lists.m_ShadowBatches.empty() ? 0 : lists.m_ShadowBatches[0].m_IndexCount / 3;
+		Check
+		(
+			sphereTriangles != 0 && cost.m_TrianglesSubmitted == 2 * INSTANCES * sphereTriangles + 1 + cost.m_PostPasses,
+			"the frame's cost counts the triangles of every instance"
+		);
+
 		Check
 		(
 			cost.m_VertexUniformBytes == 2 * VIEW_CONSTANT_BYTES,
@@ -929,6 +938,8 @@ namespace
 				indexBytes < INSTANCES * INSTANCE_ROW_BYTES,
 			"the orbit frame uploads the instance indices only"
 		);
+
+		Check(viewer.m_FrameCost.m_BytesUploaded == indexBytes, "the orbit frame's cost holds the uploaded bytes");
 
 		rg::DestroyModelViewer(viewer);
 	}

@@ -40,7 +40,7 @@ namespace editor_host
 		f32 m_UIScale = 0.0f; // --ui-scale; 0 = not given (editor::NO_UI_SCALE, Editor/UIScale.h)
 		bool m_ShouldReportTiming = false;
 		bool m_ShouldDisableFrameLimit = false;
-		// --inject-device-loss N: the native Vulkan device is declared lost after N frames (0 = never); a test of the recovery
+		// --inject-device-loss N: the device is declared lost after N frames (0 = never); a test of the recovery
 		i32 m_InjectDeviceLossFrame = 0;
 		bool m_IsSelfTest = false;
 		i32 m_WorkerThreadCount = -1; // --jobs N; -1 = hardware threads minus the main thread

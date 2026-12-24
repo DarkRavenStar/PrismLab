@@ -117,5 +117,9 @@ namespace render
 	// A preview whose creation nobody has begun is created here, on a device and shader service of its own.
 	SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer, const EditorPreviewInput& input);
 
+	// The window renderer lost what its textures held: the next update renders and uploads again, into a new texture. Call it
+	// between two frames.
+	void InvalidateEditorPreviewPicture(EditorPreview& preview);
+
 	void DestroyEditorPreview(EditorPreview& preview);
 } // namespace render

@@ -21,9 +21,11 @@ import shutil
 import struct
 import subprocess
 import sys
+import unittest.mock
 from pathlib import Path
 
 REPORT_MAGIC = "PRISMLAB_CRASH_REPORT 1"
+REPORT_END = "end"
 MODULE_LINE = re.compile(r"^module (\d+) base (0x[0-9a-f]+) end (0x[0-9a-f]+) bias (0x[0-9a-f]+) build_id (\S+) path (.*)$")
 ADDRESS_LINE = re.compile(r"^(frame|stack_candidate) (\d+) (0x[0-9a-f]+)(?: module (\d+) offset (0x[0-9a-f]+))?$")
 ELF_MAGIC = b"\x7fELF"
@@ -129,17 +131,37 @@ def find_symbol_file(folder, module, files_by_build_id):
 
 
 def resolve(program, symbol_file, offset):
+    """The function at `offset` and its file and line, or ("?",)."""
     if Path(program).stem.startswith("llvm-symbolizer"):
         command = [program, f"--obj={symbol_file}", "--demangle", hex(offset)]
     else:
         command = [program, "-f", "-C", "-e", str(symbol_file), hex(offset)]
     result = subprocess.run(command, capture_output=True, text=True, errors="replace")
     lines = [line for line in result.stdout.splitlines() if line.strip()]
-    return " ".join(lines[:2]) if lines else "?"
+    return tuple(lines[:2]) or ("?",)
+
+
+def find_call_offset(row):
+    """Where to look a row up: frame 0 is the instruction that failed. Every other address is the one a call returns to, which can
+    belong to the next line or the next function, so the byte before it is taken."""
+    return row["offset"] if row["kind"] == "frame" and row["index"] == 0 else max(row["offset"] - 1, 0)
+
+
+def describe_row(program, symbol_file, row):
+    """The name of a row's address. A word of the stack is either where a call returns to or a pointer to a function; when the byte
+    before it is in another function, both are named."""
+    call = resolve(program, symbol_file, find_call_offset(row))
+    if row["kind"] != "stack_candidate":
+        return " ".join(call)
+    pointed = resolve(program, symbol_file, row["offset"])
+    return " ".join(call) if pointed[0] == call[0] else f"{' '.join(call)}  or a pointer to  {' '.join(pointed)}"
 
 
 def symbolize(report_path, folder, program):
-    fields, modules, addresses = parse_report(Path(report_path).read_text(encoding="utf-8", errors="replace"))
+    text = Path(report_path).read_text(encoding="utf-8", errors="replace")
+    fields, modules, addresses = parse_report(text)
+    if REPORT_END not in text.splitlines():
+        print("the report is cut: its last lines are missing")
     print(
         f"signal {fields.get('signal', '?')} {fields.get('signal_name', '?')}  fault_address {fields.get('fault_address', '?')}  thread {fields.get('tid', '?')}"
     )
@@ -158,7 +180,7 @@ def symbolize(report_path, folder, program):
             name = Path(module["path"]).name if module else "?"
             print(f"{label}  {name}+{row['offset']:#x}  (no symbols, build id {module['build_id'] if module else '?'})")
         else:
-            print(f"{label}  {resolve(program, file, row['offset'])}")
+            print(f"{label}  {describe_row(program, file, row)}")
     return 0
 
 
@@ -212,6 +234,49 @@ def make_selftest_elf32(build_id, endian):
     return bytes(header) + bytes(program) + note
 
 
+def selftest_call_sites(folder):
+    """The offsets a report's rows are looked up at, and what is said about a report without its last line."""
+    import contextlib
+    import io
+
+    report = SELFTEST_REPORT.replace("frame 1 0x0000000000000042", "frame 1 0x0000555500002000 module 0 offset 0x0000000000002000")
+    offsets = []
+    outputs = []
+    (Path(folder) / "libc.so.6").write_bytes(make_selftest_elf(bytes.fromhex("0c0c")))
+    report = report.replace("build_id - path /lib", "build_id 0c0c path /lib")
+    with unittest.mock.patch.object(sys.modules[__name__], "resolve", lambda program, file, offset: offsets.append(offset) or ("name",)):
+        for name, text in (("whole.txt", report), ("cut.txt", report.removesuffix("end\n"))):
+            path = Path(folder) / name
+            path.write_text(text, encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                symbolize(path, folder, "none")
+            outputs.append(output.getvalue())
+    # the program stopped at frame 0; the other frames are where a call returns to, so the call ends one byte before it
+    assert offsets[:3] == [0x1234, 0x1FFF, 0xFF], [hex(offset) for offset in offsets]
+    assert "is cut" not in outputs[0] and "is cut" in outputs[1]
+
+
+def selftest_stack_pointers(folder):
+    """A word of the stack can be a pointer to the first byte of a function: the byte before it is in another one."""
+    import contextlib
+    import io
+
+    (Path(folder) / "libc.so.6").write_bytes(make_selftest_elf(bytes.fromhex("0c0c")))
+    path = Path(folder) / "pointer.txt"
+    path.write_text(SELFTEST_REPORT.replace("build_id - path /lib", "build_id 0c0c path /lib"), encoding="utf-8")
+    functions = {
+        0xFF: ("Before", "before.c:9"),
+        0x100: ("Callback", "callback.c:1"),
+    }
+    with unittest.mock.patch.object(
+        sys.modules[__name__], "resolve", lambda program, file, offset: functions.get(offset, ("Main", "main.c:1"))
+    ):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            symbolize(path, folder, "none")
+    row = next(line for line in output.getvalue().splitlines() if line.startswith("stack_candidate"))
+    assert "Before before.c:9" in row and "Callback callback.c:1" in row, row
+
+
 def selftest():
     import tempfile
 
@@ -256,6 +321,10 @@ def selftest():
         files = index_build_ids(folder)
         assert find_symbol_file(folder, dict(build_id="cafe", path="/data/app/x/base.apk"), files) == unstripped
         assert find_symbol_file(folder, dict(build_id="0123", path="/data/app/x/base.apk"), files) is None
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "my prog").write_bytes(make_selftest_elf(bytes.fromhex("abcd")))
+        selftest_call_sites(folder)
+        selftest_stack_pointers(folder)
     print("symbolize_crash selftest: OK")
     return 0
 

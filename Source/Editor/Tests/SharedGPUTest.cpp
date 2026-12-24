@@ -308,6 +308,60 @@ namespace
 		editor::DestroyEditorGPU(editorGpu);
 	}
 
+	// After a reset of the window renderer no old texture can be drawn or written again: every panel needs a new one. The mark
+	// on the old textures tells them from new ones (a new texture can get the address of an old one).
+	void RunRendererReset(const SharedInputs& inputs)
+	{
+		constexpr u8 OLD_TEXTURE_ALPHA = 7;
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context.m_Jobs = inputs.m_Jobs;
+		PreparePanels(*panels);
+		panels->m_Stress.m_IsRunning = false; // a stopped panel keeps an unchanged picture
+
+		const auto drawFrame = [&]()
+		{
+			UpdatePanels(*panels, editorGpu, inputs, ALL_PANEL_BITS);
+		};
+
+		RunFramesUntil
+		(
+			drawFrame,
+			[&]() { return AreDrawn(*panels, ALL_PANEL_BITS); }
+		);
+
+		REQUIRE(AreDrawn(*panels, ALL_PANEL_BITS));
+
+		SDL_Texture* const* const textures[] =
+		{
+			&panels->m_ModelViewerGpu.m_Texture,
+			&panels->m_StressGPU.m_Texture,
+			&panels->m_Preview.m_Texture,
+		};
+
+		for (SDL_Texture* const* texture : textures)
+		{
+			REQUIRE(*texture != nullptr);
+			REQUIRE(SDL_SetTextureAlphaMod(*texture, OLD_TEXTURE_ALPHA));
+		}
+
+		editor::InvalidateModelViewerPicture(panels->m_ModelViewerGpu);
+		editor::InvalidateStressPicture(panels->m_StressGPU);
+		render::InvalidateEditorPreviewPicture(panels->m_Preview);
+		drawFrame();
+		drawFrame();
+
+		for (SDL_Texture* const* texture : textures)
+		{
+			CHECK(*texture != nullptr);
+			u8 alpha = OLD_TEXTURE_ALPHA;
+			SDL_GetTextureAlphaMod(*texture, &alpha);
+			CHECK(alpha != OLD_TEXTURE_ALPHA);
+		}
+
+		DestroyPanels(*panels, editorGpu);
+	}
+
 	// Shows the stress picture in an area of `area` for some frames and checks the picture, its pixels and its texture have
 	// that size.
 	void CheckStressPictureSize(
@@ -2184,6 +2238,16 @@ TEST_CASE("StressPictureFollowsTheAreaItIsShownAt")
 	if (inputs != nullptr)
 	{
 		RunStressResize(*inputs);
+	}
+}
+
+TEST_CASE("EveryPanelGetsANewTextureAfterAResetOfTheWindowRenderer")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunRendererReset(*inputs);
 	}
 }
 

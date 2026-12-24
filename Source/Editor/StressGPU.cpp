@@ -511,6 +511,11 @@ namespace editor
 		return gpu.m_Texture;
 	}
 
+	void InvalidateStressPicture(StressGPU& gpu)
+	{
+		DeferRetireTexture(gpu);
+	}
+
 	void DestroyStressGPU(StressGPU& gpu, EditorGPU& editorGpu)
 	{
 		MARK_UNUSED(editorGpu); // only asserted: unused without asserts

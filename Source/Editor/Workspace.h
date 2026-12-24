@@ -400,6 +400,7 @@ namespace editor
 		// "Save first" was chosen: the tour starts once the document is saved
 		bool m_IsTourWaitingForSave = false;
 		bool m_ShouldOpenTourQuestion = false; // open the save / discard / cancel popup this frame
+		ui::Vec2 m_TourWindowCorner{}; // where the Tour window was put last; it is the user's to move until this changes
 		// while waiting for the save: the id of the undo-tree state to be saved
 		u32 m_TourSaveState = NO_TOUR_INDEX;
 		// the step whose highlighted panel was brought to the front

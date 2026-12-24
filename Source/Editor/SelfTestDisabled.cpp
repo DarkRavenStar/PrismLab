@@ -16,6 +16,8 @@ namespace editor
 
 	void SelfTestAfterFrame(SelfTest&, Workspace&) {}
 
+	void RestoreSelfTestClipboard(SelfTest&) {}
+
 	bool IsDemoName(const char*)
 	{
 		return false;

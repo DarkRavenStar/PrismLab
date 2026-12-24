@@ -967,6 +967,7 @@ namespace editor
 
 	void InvalidateModelViewerPicture(ModelViewerGPU& gpu)
 	{
+		render::RetireSDLTexture(gpu.m_Texture, gpu.m_RetiredTexture);
 		gpu.m_HasPicture = false;
 	}
 

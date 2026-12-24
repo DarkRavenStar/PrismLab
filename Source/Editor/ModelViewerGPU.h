@@ -109,7 +109,7 @@ namespace editor
 	);
 
 	// The window renderer lost what its textures held (SDL_EVENT_RENDER_TARGETS_RESET or _DEVICE_RESET): the next update
-	// renders and uploads again.
+	// renders and uploads again, into a new texture. Call it between two frames.
 	void InvalidateModelViewerPicture(ModelViewerGPU& gpu);
 
 	// `editorGpu` must still hold the device the viewer was made on.

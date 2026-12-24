@@ -1173,6 +1173,57 @@ TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 	CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.Size == 0);
 }
 
+namespace
+{
+	// In a small window the Tour window can lie on the card that the step is about.
+	void CheckTourWindowCanBeMoved(editor::Workspace& workspace)
+	{
+		ImGuiWindow* const tourWindow = ImGui::FindWindowByName("Tour");
+		REQUIRE(tourWindow != nullptr);
+		const ImVec2 placed = tourWindow->Pos;
+		const ImVec2 moved(placed.x - 60.0f, placed.y + 40.0f);
+		ImGui::SetWindowPos(tourWindow, moved); // what a drag of the title bar does
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			DrawEditorFrame(workspace);
+		}
+
+		CHECK(tourWindow->Pos.x == moved.x);
+		CHECK(tourWindow->Pos.y == moved.y);
+
+		// a new size of the editor puts it back into its corner: the old place may be outside
+		ImGuiIO& io = ImGui::GetIO();
+		io.DisplaySize.x -= 100.0f;
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			DrawEditorFrame(workspace);
+		}
+
+		CHECK(tourWindow->Pos.x != moved.x);
+		CHECK(tourWindow->Pos.y == placed.y);
+		io.DisplaySize.x += 100.0f;
+	}
+} // namespace
+
+TEST_CASE("TheTourWindowStaysWhereTheUserMovedIt")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+
+	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	CheckTourWindowCanBeMoved(*workspace);
+}
+
 TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 {
 	const HeadlessUI headless;
@@ -1717,8 +1768,7 @@ TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
 
 TEST_CASE("TourCommandNamesFollowTheBundledTourMenuNames")
 {
-	// The command table repeats the menu names of Tour.h (the all_features tour has no command, so the last entry is
-	// not listed): a renamed tour with an old command name fails here.
+	// The command table repeats the menu names of Tour.h: a renamed tour with an old command name fails here.
 	constexpr std::string_view AREA = "Help";
 	constexpr std::string_view ACTION_PREFIX = "Tour - ";
 	const std::vector<editor::ShortcutRow> commands = editor::CommandShortcutRows();
@@ -1743,9 +1793,7 @@ TEST_CASE("TourCommandNamesFollowTheBundledTourMenuNames")
 		};
 
 		INFO(tour.m_MenuName);
-		const bool hasCommand = std::ranges::any_of(commands, isTourCommand);
-		const bool isUncommanded = std::string_view(tour.m_FileStem) == "all_features";
-		CHECK((hasCommand || isUncommanded));
+		CHECK(std::ranges::any_of(commands, isTourCommand));
 	}
 }
 
@@ -2412,6 +2460,42 @@ TEST_CASE("AStartupTourWithMoreStepsThanItHasEndsWithoutAnError")
 	CHECK(errorCount == 0);
 }
 
+// The number is the one the tour window shows, which counts from 1.
+TEST_CASE("AStartupTourNamesTheStepThatFailed")
+{
+	constexpr const char* TOUR_PATH = "startup_tour_with_a_bad_step.tour.json";
+	constexpr std::string_view TOUR_TEXT = R"({ "m_Version": 1, "m_Name": "Bad step", "m_Scene": "empty", "m_Steps": [
+		{ "m_Title": "Text only" },
+		{ "m_Title": "Bad", "m_Command": "ADD_NODE", "m_NodeType": "No such node" } ] })";
+	std::FILE* file = std::fopen(TOUR_PATH, "wb");
+	REQUIRE(file != nullptr);
+	const std::size_t written = std::fwrite(TOUR_TEXT.data(), 1, TOUR_TEXT.size(), file);
+	std::fclose(file);
+	REQUIRE(written == TOUR_TEXT.size());
+
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace
+	(
+		*workspace,
+		{
+			.m_Scene = "empty",
+			.m_TourPath = TOUR_PATH,
+			.m_TourStepCount = 2,
+			.m_IsScripted = true,
+		},
+		{ .m_Registry = &Registry() }
+	);
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	std::remove(TOUR_PATH);
+	CHECK_MESSAGE(workspace->m_StartupFailure.starts_with("Tour step 2: unknown node type"), workspace->m_StartupFailure);
+}
+
 TEST_CASE("ControlYRedoesAGraphEdit")
 {
 	const HeadlessUI headless;
@@ -2687,6 +2771,75 @@ namespace
 		return overlaps;
 	}
 } // namespace
+
+// The cards have a preview picture and, for an unlinked vector input, a row per number: the import counts both.
+TEST_CASE("ImportedNodegraphCardsLieOnNoOtherCard")
+{
+	constexpr i32 FIRST_TENTH = -20; // of a MaterialX position unit, which is one card row
+	constexpr i32 LAST_TENTH = 20;
+	const HeadlessUI headless;
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+
+	for (i32 tenth = FIRST_TENTH; tenth <= LAST_TENTH; ++tenth)
+	{
+		const std::string ypos = std::to_string(static_cast<f32>(tenth) / 10.0f);
+		const std::string text = std::string("<materialx version=\"1.39\"><nodegraph name=\"g\">") +
+			"<multiply name=\"p\" type=\"vector3\" xpos=\"0\" ypos=\"" + ypos + "\">" +
+			"<input name=\"in1\" type=\"vector3\" value=\"0.2, 0.75, 1.0\" />" +
+			"<input name=\"in2\" type=\"vector3\" value=\"1.0, 0.5, 1.0\" /></multiply>" +
+			"<convert name=\"c\" type=\"color3\" xpos=\"2\" ypos=\"" + ypos + "\">" +
+			"<input name=\"in\" type=\"vector3\" nodename=\"p\" /></convert>" +
+			"<output name=\"out\" type=\"color3\" nodename=\"c\" /></nodegraph>" +
+			"<open_pbr_surface name=\"s\" type=\"surfaceshader\" xpos=\"0\" ypos=\"0\">" +
+			"<input name=\"base_color\" type=\"color3\" nodegraph=\"g\" output=\"out\" /></open_pbr_surface>" +
+			"<surfacematerial name=\"m\" type=\"material\" xpos=\"4\" ypos=\"0\">" +
+			"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial></materialx>";
+
+		CAPTURE(ypos);
+		REQUIRE(editor::ImportMaterialXText(*workspace, text, "cards"));
+		REQUIRE(workspace->m_Document->View().m_Nodes.size() >= 3);
+
+		for (const std::string& overlap : OverlappingCards(*workspace->m_Document))
+		{
+			FAIL_CHECK("overlapping cards: ", overlap);
+		}
+	}
+}
+
+// Two sources of one mix stand in one column. The second text gives one of them a place that the other would cover.
+TEST_CASE("ImportedCardsWithoutPositionsLieOnNoOtherCard")
+{
+	const HeadlessUI headless;
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+
+	for (const char* const position : { "", " xpos=\"0\" ypos=\"0.9\"" })
+	{
+		const std::string text = std::string("<materialx version=\"1.39\">") +
+			"<constant name=\"a\" type=\"color3\"><input name=\"value\" type=\"color3\" value=\"0.2, 0.7, 1.0\" /></constant>" +
+			"<constant name=\"b\" type=\"color3\"" + position + ">" +
+			"<input name=\"value\" type=\"color3\" value=\"1.0, 0.7, 0.2\" /></constant>" +
+			"<mix name=\"x\" type=\"color3\"><input name=\"fg\" type=\"color3\" nodename=\"a\" />" +
+			"<input name=\"bg\" type=\"color3\" nodename=\"b\" />" +
+			"<input name=\"mix\" type=\"float\" value=\"0.5\" /></mix>" +
+			"<open_pbr_surface name=\"s\" type=\"surfaceshader\">" +
+			"<input name=\"base_color\" type=\"color3\" nodename=\"x\" /></open_pbr_surface>" +
+			"<surfacematerial name=\"m\" type=\"material\">" +
+			"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial></materialx>";
+
+		CAPTURE(position);
+		REQUIRE(editor::ImportMaterialXText(*workspace, text, "cards"));
+		REQUIRE(workspace->m_Document->View().m_Nodes.size() == 5);
+
+		for (const std::string& overlap : OverlappingCards(*workspace->m_Document))
+		{
+			FAIL_CHECK("overlapping cards: ", overlap);
+		}
+	}
+}
 
 // Each example tour builds the graph File > Import MaterialX makes of its example, compiles it with no errors and
 // places no card over another.

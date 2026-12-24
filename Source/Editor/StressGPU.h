@@ -136,6 +136,9 @@ namespace editor
 		StressPictureSize request
 	);
 
+	// InvalidateModelViewerPicture (ModelViewerGPU.h) for the stress picture.
+	void InvalidateStressPicture(StressGPU& gpu);
+
 	// `editorGpu` must still hold the device the renderer was made on.
 	void DestroyStressGPU(StressGPU& gpu, EditorGPU& editorGpu);
 } // namespace editor

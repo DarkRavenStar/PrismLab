@@ -135,7 +135,7 @@
     },
     {
       "m_Title": "The Inspector",
-      "m_Text": "The active node's settings show in the Inspector, built from reflection data: every input with its type, range and reset.",
+      "m_Text": "The active node's settings show in the Inspector, built from reflection data: every input with its type, and a reset for each one you changed.",
       "m_Command": "SET_ACTIVE",
       "m_Node": 3,
       "m_Highlight": "inspector"

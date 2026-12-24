@@ -23,7 +23,7 @@
     },
     {
       "m_Title": "Lights",
-      "m_Text": "The Lights section: Use the model's lights keeps the lights stored in the glTF file. Add your own: Directional (lux), Point or Spot (candela), each with colour, intensity, azimuth, elevation, distance and a cone for spots. Casts shadows gives a light a shadow map.",
+      "m_Text": "The Lights section: Use the model's lights keeps the lights stored in the glTF file. Add your own: Directional (lux), Point or Spot (candela), each with colour, intensity, azimuth, elevation, distance and a cone for spots. Casts shadows gives a directional light a shadow map.",
       "m_Highlight": "model_viewer"
     },
     {

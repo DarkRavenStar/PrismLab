@@ -467,6 +467,22 @@ TEST_CASE("CompileChipCountsTheErrorsOfABrokenMaterial")
 	CHECK(!Contains(text, "Compile: OK"));
 }
 
+TEST_CASE("TheLogReportsTheErrorsOfASecondBrokenMaterial")
+{
+	constexpr const char* COMPILE_ERROR = "Material does not compile";
+	const HeadlessUI headless;
+	REQUIRE(ed::IsMaterialSceneAvailable());
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "pbr_error");
+	REQUIRE(CountLogLinesStartingWith(*workspace, COMPILE_ERROR) == 1);
+
+	// another document with as many errors, and like the first one never compiled
+	REQUIRE(ed::LoadScene(*workspace, "pbr_error"));
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	CHECK(CountLogLinesStartingWith(*workspace, COMPILE_ERROR) == 2);
+}
+
 TEST_CASE("CompileChipSaysWhenTheDocumentIsNotAMaterial")
 {
 	const HeadlessUI headless;

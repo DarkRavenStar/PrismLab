@@ -115,6 +115,9 @@ namespace render
 		u32 m_DrawCalls = 0;
 		// per pass and per material, none per draw: instance transforms come from m_InstanceBuffer
 		u32 m_UniformPushes = 0;
+		// of every draw above, every instance counted, and the one triangle of each post pass
+		u64 m_TrianglesSubmitted = 0;
+		u64 m_BytesUploaded = 0; // through the device's upload ring: the instance rows and indices that changed
 		u64 m_VertexUniformBytes = 0; // payload of the pushes, without the device's alignment
 		u64 m_FragmentUniformBytes = 0;
 		// fullscreen draws after the forward passes: the bloom levels and the composite

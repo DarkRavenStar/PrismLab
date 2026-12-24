@@ -91,6 +91,11 @@ elseif(NOT ANDROID)
              COMMAND prismlab_editor --smoke --renderer vulkan-native --inject-device-loss 3)
     set_tests_properties(prismlab_editor_smoke_device_lost PROPERTIES
         PASS_REGULAR_EXPRESSION "device loss: recovered 1 time" SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+    # The same on an SDL renderer: it reports its textures as lost, and the run makes all of them again.
+    add_test(NAME prismlab_editor_smoke_sdl_renderer_reset
+             COMMAND prismlab_editor --smoke --renderer software --inject-device-loss 2)
+    set_tests_properties(prismlab_editor_smoke_sdl_renderer_reset PROPERTIES
+        PASS_REGULAR_EXPRESSION "device loss: recovered 1 time" TIMEOUT 120 RESOURCE_LOCK gpu)
     # A device that cannot be made again ends the run with exit 1, never with "smoke ok".
     add_test(NAME prismlab_editor_smoke_device_unrecovered_exits_1
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1

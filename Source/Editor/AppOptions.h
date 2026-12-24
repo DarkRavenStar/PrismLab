@@ -65,7 +65,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Never rest between frames (benchmarks); by default frames are limited to save power")
 		bool m_ShouldDisableFrameLimit = false;
 
-		META_PROPERTY(min = 0, tooltip = "Debug: declare the native Vulkan device lost after this many frames (0 = never)")
+		META_PROPERTY(min = 0, tooltip = "Debug: declare the graphics device lost after this many frames (0 = never)")
 		i32 m_InjectDeviceLossFrame = 0;
 
 		META_PROPERTY(tooltip = "Demo scene to open (pbr, material, stress, showcase, empty)")

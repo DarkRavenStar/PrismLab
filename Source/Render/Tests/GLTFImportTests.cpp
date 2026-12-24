@@ -921,6 +921,13 @@ TEST_CASE("ABufferShorterThanItsStatedLengthIsRefusedWithoutAskingForThatMemory"
 
 	for (const std::string& text : { embedded, external })
 	{
+		const char* expectedError = "a buffer of the glTF file could not be loaded";
+
+		if (text == external)
+		{
+			expectedError = "a buffer file ('short.bin') is shorter than the glTF file says";
+		}
+
 		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_IsThreadSafe = true };
 		render::GLTFImportOptions options;
 		options.m_Allocator = core::TrackingAllocator(tracker);
@@ -938,7 +945,7 @@ TEST_CASE("ABufferShorterThanItsStatedLengthIsRefusedWithoutAskingForThatMemory"
 			options
 		));
 
-		CHECK(report.m_Error == "a buffer of the glTF file could not be loaded");
+		CHECK(report.m_Error == expectedError);
 		CHECK(core::GetAllocationStats(tracker).m_PeakBytes < LARGEST_EXPECTED_BYTES);
 	}
 
@@ -1282,6 +1289,26 @@ TEST_CASE("PackedImageOfAWideAndATallTextureStaysWithinTheDecodeLimit")
 	REQUIRE(packed.m_Rgba.size() >= 4);
 	CHECK((packed.m_Rgba[0] == 200 && packed.m_Rgba[3] == 64));
 	CHECK(HasWarningContaining(report, "scaled down"));
+}
+
+// A .gltf that was copied without its .bin file, or to a system that tells Mesh.bin from mesh.bin.
+TEST_CASE("AMissingBufferFileIsNamed")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce
+	(
+		text,
+		"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=",
+		"No%20such%20mesh.bin"
+	);
+
+	const std::string directory = std::filesystem::temp_directory_path().string();
+	render::ModelAsset model;
+	render::GLTFReport report;
+
+	CHECK(!render::ImportGLTFMemory(reinterpret_cast<const u8*>(text.data()), text.size(), directory.c_str(), model, report));
+
+	CHECK(report.m_Error == "a buffer file ('No such mesh.bin') was not found or could not be read");
 }
 
 TEST_CASE("ImageURIOutsideTheModelFolderIsRefused")
