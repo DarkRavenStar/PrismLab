@@ -90,8 +90,8 @@ namespace editor
 
 		META_PROPERTY
 		(
-			tooltip = "Open on the first frames: framegraph, history, model-viewer, model-viewer-graph, palette, performance, "
-					  "search, stress, stress-3d, stress-viewport"
+			tooltip = "Open on the first frames, comma separated: framegraph, history, model-viewer, model-viewer-graph, "
+					  "palette, performance, search, stress, stress-3d, stress-viewport"
 		)
 		std::string m_OpenPanel;
 

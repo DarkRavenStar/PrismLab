@@ -36,6 +36,7 @@
 #include "Editor/UIScale.h"
 #include "Profile/Profile.h"
 #include "Render/ModelAsset.h"
+#include "UI/ColorSwatch.h"
 #include "UI/FingerScroll.h"
 #include "UI/Inspector.h"
 #include "UI/Theme.h"
@@ -229,6 +230,9 @@ namespace
 		START_TOUR_10,
 		COUNT,
 	};
+
+	// The time a frame of a scripted run stands for in the stress scene.
+	constexpr f32 SCRIPTED_FRAME_SECONDS = 1.0f / 60.0f;
 
 	// One step of View: UI Scale Increase / Decrease, in scale units (1 = 100 %).
 	constexpr f32 UI_SCALE_COMMAND_STEP = 0.25f;
@@ -606,6 +610,7 @@ namespace
 		workspace.m_SearchIndex = 0;
 		workspace.m_SearchWorldPosition = worldPosition;
 		workspace.m_SearchFromSocket = fromSocket;
+		workspace.m_SearchRevision = workspace.m_Document->Revision();
 	}
 
 	// The palette with an empty query and its first row chosen.
@@ -625,15 +630,17 @@ namespace
 		workspace.m_Canvas.m_IsNodeSelected.Set(node);
 	}
 
-	// The UI scale the user sees now: their setting, else the automatic one in use.
-	f32 CurrentUIScale(const editor::Workspace& workspace)
+	// Stores the scale the user chose; the host applies it in the next frame. `scale` NO_UI_SCALE follows the display.
+	void ChooseUIScale(editor::Workspace& workspace, f32 scale)
 	{
-		return workspace.m_UIScaleSetting > 0.0f ? workspace.m_UIScaleSetting : ui::UIScale();
+		workspace.m_UIScaleSetting = scale;
+		++workspace.m_UIScaleChoiceCount;
 	}
 
+	// One step from the scale in use, which is not the saved one when --ui-scale is given.
 	void StepUIScale(editor::Workspace& workspace, f32 delta)
 	{
-		workspace.m_UIScaleSetting = std::clamp(CurrentUIScale(workspace) + delta, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE);
+		ChooseUIScale(workspace, std::clamp(ui::UIScale() + delta, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE));
 	}
 
 	// Earlier / Later state: one step along the undo history, logged, with the selection following what changed.
@@ -693,7 +700,7 @@ namespace
 			case Command::SHOW_PERFORMANCE: BringWindowToFront("Performance"); break;
 			case Command::UI_SCALE_INCREASE: StepUIScale(workspace, UI_SCALE_COMMAND_STEP); break;
 			case Command::UI_SCALE_DECREASE: StepUIScale(workspace, -UI_SCALE_COMMAND_STEP); break;
-			case Command::UI_SCALE_RESET: workspace.m_UIScaleSetting = editor::NO_UI_SCALE; break;
+			case Command::UI_SCALE_RESET: ChooseUIScale(workspace, editor::NO_UI_SCALE); break;
 			case Command::START_TOUR_2:
 			case Command::START_TOUR_3:
 			case Command::START_TOUR_4:
@@ -2085,6 +2092,7 @@ namespace
 			workspace.m_Document->SetSocketColor(socketIndex, ui::PickedColor(channels, 1.0f));
 		}
 
+		ui::DrawDisplaySwatch(ui::PickedColor(channels, 1.0f), ui::ColorEditLayout::BUTTON_ONLY);
 		ui::ItemTooltip("Colour of this unlinked input; click to open the colour picker.");
 	}
 
@@ -3005,9 +3013,12 @@ namespace
 			editor::ApplyNewActiveNode(workspace, events.m_NewActiveNode);
 		}
 
+		const u32 revisionBeforeCommands = document.Revision();
 		ApplyRequestedCommands(workspace, events);
+		// a command of the same frame, a Delete for example, may have given the clicked card's place to another one
+		const bool isClickedCardCurrent = document.Revision() == revisionBeforeCommands;
 
-		if (events.m_IsContextMenuRequested)
+		if (events.m_IsContextMenuRequested && isClickedCardCurrent)
 		{
 			workspace.m_IsContextMenuOpen = true;
 			workspace.m_ContextMenuNode = events.m_ContextMenuNode;
@@ -3310,6 +3321,13 @@ namespace
 
 		if (!isOpen)
 		{
+			// the canvas would not see the button go up and go on with the drag when it is shown again
+			if (workspace.m_Canvas.m_DragType != ui::DragType::NONE)
+			{
+				ui::EndValueEdit(workspace.m_Canvas);
+				ui::EndDrag(workspace.m_Canvas);
+			}
+
 			ImGui::End();
 
 			return;
@@ -3540,8 +3558,27 @@ namespace
 		return isMainPressed || isKeypadPressed;
 	}
 
-	// True when the selected result may have moved out of the list: just opened, a new query or an arrow key.
-	static bool DrawSearchInput(editor::Workspace& workspace, size_t hitCount)
+	// Moves the chosen row of a result list with Up and Down; true when a key was pressed.
+	static bool MoveChoiceWithArrowKeys(i32& choice, size_t hitCount)
+	{
+		const bool isDownPressed = ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+		const bool isUpPressed = ImGui::IsKeyPressed(ImGuiKey_UpArrow);
+
+		if (isDownPressed)
+		{
+			choice = std::min(choice + 1, static_cast<i32>(hitCount) - 1);
+		}
+
+		if (isUpPressed)
+		{
+			choice = std::max(choice - 1, 0);
+		}
+
+		return isDownPressed || isUpPressed;
+	}
+
+	// True when the selected result may have moved out of the list: just opened or a new query.
+	static bool DrawSearchInput(editor::Workspace& workspace)
 	{
 		bool isSelectionMoved = workspace.m_WasSearchJustOpened;
 
@@ -3563,18 +3600,6 @@ namespace
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/InputTextWithHint/##q");
 		ui::ItemTooltip("Type part of a node's name, category or description. Up and Down choose, Enter adds, Escape "
 						"closes.");
-
-		if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
-		{
-			workspace.m_SearchIndex = std::min(workspace.m_SearchIndex + 1, static_cast<i32>(hitCount) - 1);
-			isSelectionMoved = true;
-		}
-
-		if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
-		{
-			workspace.m_SearchIndex = std::max(workspace.m_SearchIndex - 1, 0);
-			isSelectionMoved = true;
-		}
 
 		return isSelectionMoved;
 	}
@@ -3714,11 +3739,6 @@ namespace
 			return;
 		}
 
-		if (workspace.m_WasSearchJustOpened)
-		{
-			workspace.m_SearchRevision = workspace.m_Document->Revision();
-		}
-
 		// A socket is named by its place in the view: after another change it can be a different socket.
 		const bool isSocketStale =
 			workspace.m_SearchFromSocket != ui::INVALID_INDEX && workspace.m_SearchRevision != workspace.m_Document->Revision();
@@ -3744,8 +3764,6 @@ namespace
 		std::vector<u32>& hits = workspace.m_SearchHits;
 		hits.clear();
 
-		CollectSearchHits(workspace, view, filterByLink, linkType, fromOutput, nodeTypes, hits);
-
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
 
 		PlaceSearchWindow(workspace, mouse);
@@ -3762,7 +3780,11 @@ namespace
 			KeepWindowInWorkArea();
 			DrawSearchHeading(filterByLink, linkDisplayType, fromOutput);
 
-			const bool isSelectionMoved = DrawSearchInput(workspace, hits.size());
+			const bool isQueryNew = DrawSearchInput(workspace);
+			// after the field: Enter may come in the frame of the last typed letters
+			CollectSearchHits(workspace, view, filterByLink, linkType, fromOutput, nodeTypes, hits);
+			const bool isChoiceMoved = MoveChoiceWithArrowKeys(workspace.m_SearchIndex, hits.size());
+			const bool isSelectionMoved = isQueryNew || isChoiceMoved;
 
 			i32 chosen = -1;
 			DrawSearchResults(workspace, nodeTypes, hits, isSelectionMoved, chosen);
@@ -3857,11 +3879,11 @@ namespace
 
 		// the slider keeps its value while it is dragged; the scale changes when it is let go (the layout is rebuilt)
 		const ImGuiID scaleId = ImGui::GetID("##ui_scale");
-		f32& draft = *ImGui::GetStateStorage()->GetFloatRef(scaleId, CurrentUIScale(workspace));
+		f32& draft = *ImGui::GetStateStorage()->GetFloatRef(scaleId, ui::UIScale());
 
 		if (ImGui::GetActiveID() != scaleId)
 		{
-			draft = CurrentUIScale(workspace);
+			draft = ui::UIScale(); // the one in use: --ui-scale goes before a saved one
 		}
 
 		const ImGuiStyle& style = ImGui::GetStyle();
@@ -3875,7 +3897,7 @@ namespace
 
 		if (isScaleEntered && isNumber) // a typed "nan" is no scale: the one in use stays
 		{
-			workspace.m_UIScaleSetting = std::clamp(draft, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE);
+			ChooseUIScale(workspace, std::clamp(draft, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE));
 		}
 
 		ui::ItemTooltip("Size of the text and the controls (0.5 to 4). Applied when you let go of the slider.");
@@ -3884,7 +3906,7 @@ namespace
 
 		if (ImGui::Button("Reset"))
 		{
-			workspace.m_UIScaleSetting = editor::NO_UI_SCALE; // the slider shows the display's scale from the next frame on
+			ChooseUIScale(workspace, editor::NO_UI_SCALE); // the slider shows the display's scale from the next frame on
 		}
 
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset");
@@ -4105,11 +4127,6 @@ namespace
 
 		if (ImGui::Begin(PALETTE_WINDOW_NAME, &keepOpen, flags))
 		{
-			std::vector<u32>& hits = workspace.m_PaletteHits;
-			hits.clear();
-
-			CollectPaletteHits(workspace, hits);
-
 			const bool isFieldLeft = IsQueryFieldLeft();
 
 			if (workspace.m_WasPaletteJustOpened || isFieldLeft)
@@ -4117,19 +4134,13 @@ namespace
 				ImGui::SetKeyboardFocusHere();
 			}
 
-			bool isSelectionMoved = DrawPaletteQueryInput(workspace) || workspace.m_WasPaletteJustOpened;
-
-			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
-			{
-				workspace.m_PaletteIndex = std::min(workspace.m_PaletteIndex + 1, static_cast<i32>(hits.size()) - 1);
-				isSelectionMoved = true;
-			}
-
-			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
-			{
-				workspace.m_PaletteIndex = std::max(workspace.m_PaletteIndex - 1, 0);
-				isSelectionMoved = true;
-			}
+			const bool isQueryChanged = DrawPaletteQueryInput(workspace);
+			// after the field: Enter may come in the frame of the last typed letters
+			std::vector<u32>& hits = workspace.m_PaletteHits;
+			hits.clear();
+			CollectPaletteHits(workspace, hits);
+			const bool isChoiceMoved = MoveChoiceWithArrowKeys(workspace.m_PaletteIndex, hits.size());
+			const bool isSelectionMoved = isQueryChanged || isChoiceMoved || workspace.m_WasPaletteJustOpened;
 
 			i32 chosen = -1;
 			DrawPaletteResults(workspace, hits, isSelectionMoved, chosen);
@@ -4318,9 +4329,33 @@ namespace
 		}
 	}
 
+	// The first name of a comma separated list; `rest` moves past it.
+	std::string_view TakeListName(std::string_view& rest)
+	{
+		const std::size_t comma = rest.find(',');
+		const std::string_view name = rest.substr(0, comma);
+		rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+
+		return name;
+	}
+
+	// Whether a name of the --open list starts with `prefix`.
+	bool DoesPanelListName(std::string_view list, std::string_view prefix)
+	{
+		while (!list.empty())
+		{
+			if (TakeListName(list).starts_with(prefix))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	// The names ApplyStartupOptions acts on ("" asks for nothing). Checked before the first frame, so that a short
 	// run cannot pass over a name nobody handles.
-	bool IsStartupPanelName(const char* name)
+	bool IsStartupPanelName(std::string_view name)
 	{
 		static const char* const NAMES[] =
 		{
@@ -4339,7 +4374,7 @@ namespace
 
 		for (const char* known : NAMES)
 		{
-			if (std::strcmp(name, known) == 0)
+			if (name == known)
 			{
 				return true;
 			}
@@ -4351,13 +4386,93 @@ namespace
 	// The last frame of the shortest headless run (--smoke, three frames); the dock layout has its final size by then.
 	constexpr u64 STARTUP_OPTIONS_FRAME = 2;
 	constexpr u32 STARTUP_FILE_FRAME_COUNT = 2; // an --import is applied in the second frame
-	// The options come after the panels of their frame: the next frame draws the view, and a tab brought to the front can
-	// take one more.
+	// The options come after the panels of their frame: the next frame draws the view, a tab brought to the front takes it
+	// and the popups open, and a popup takes one more to get its size.
 	constexpr u32 STARTUP_VIEW_FRAME_COUNT = static_cast<u32>(STARTUP_OPTIONS_FRAME) + 3;
 
 	bool HasViewOption(const editor::WorkspaceOptions& options)
 	{
 		return options.m_SelectNodes[0] != '\0' || options.m_HasZoom || options.m_FocusNode >= 0;
+	}
+
+	// The names of the --open list that open a popup; every other one brings a panel to the front.
+	bool IsStartupPopupName(std::string_view name)
+	{
+		return name == "palette" || name == "search";
+	}
+
+	// The panels of the --open list, in its order. Its popups come after them (ApplyStartupPopups).
+	void ApplyStartupPanels(editor::Workspace& workspace, std::string_view list)
+	{
+		while (!list.empty())
+		{
+			const std::string_view name = TakeListName(list);
+
+			const bool isPopup = IsStartupPopupName(name);
+			const bool isPanel = IsStartupPanelName(name);
+
+			if (!isPopup && isPanel)
+			{
+				ApplyPanelSetup(workspace, name); // "" opens none
+			}
+		}
+	}
+
+	// The frame the popups of the --open list open in: the one the options are applied in, or the next one when the list
+	// names a panel too.
+	u64 StartupPopupFrame(std::string_view list)
+	{
+		while (!list.empty())
+		{
+			const std::string_view name = TakeListName(list);
+
+			const bool hasName = !name.empty();
+			const bool isPopup = IsStartupPopupName(name);
+
+			if (hasName && !isPopup)
+			{
+				return STARTUP_OPTIONS_FRAME + 1;
+			}
+		}
+
+		return STARTUP_OPTIONS_FRAME;
+	}
+
+	// The popups of the --open list. A docked panel takes its tab in the frame after it got the focus, and only while it
+	// still has it: a popup opened in the panels' own frame would take the focus first.
+	void ApplyStartupPopups(editor::Workspace& workspace, std::string_view list)
+	{
+		while (!list.empty())
+		{
+			const std::string_view name = TakeListName(list);
+
+			if (name == "palette")
+			{
+				workspace.m_IsPaletteOpen = true;
+				workspace.m_WasPaletteJustOpened = true;
+			}
+			else if (name == "search")
+			{
+				OpenSearch(workspace, workspace.m_GraphCenterWorld, ui::INVALID_INDEX);
+				std::snprintf(workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery), "%s", "tex");
+			}
+		}
+	}
+
+	// A name of the --open list that nothing handles fails a scripted run.
+	void ReportUnknownPanels(editor::Workspace& workspace, std::string_view list)
+	{
+		while (!list.empty())
+		{
+			const std::string_view name = TakeListName(list);
+
+			if (!IsStartupPanelName(name))
+			{
+				const int length = static_cast<int>(name.size());
+				editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "Unknown panel '%.*s'", length, name.data());
+				workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
+			}
+		}
 	}
 
 	// Selection and view requests from the command line, applied once the canvas knows its size (STARTUP_OPTIONS_FRAME).
@@ -4414,20 +4529,7 @@ namespace
 			workspace.m_Canvas.m_IsFitPending = false;
 		}
 
-		if (std::strcmp(workspace.m_Options.m_OpenPanel, "palette") == 0)
-		{
-			workspace.m_IsPaletteOpen = true;
-			workspace.m_WasPaletteJustOpened = true;
-		}
-		else if (std::strcmp(workspace.m_Options.m_OpenPanel, "search") == 0)
-		{
-			OpenSearch(workspace, workspace.m_GraphCenterWorld, ui::INVALID_INDEX);
-			std::snprintf(workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery), "%s", "tex");
-		}
-		else if (IsStartupPanelName(workspace.m_Options.m_OpenPanel))
-		{
-			ApplyPanelSetup(workspace, workspace.m_Options.m_OpenPanel); // "" opens none
-		}
+		ApplyStartupPanels(workspace, workspace.m_Options.m_OpenPanel);
 	}
 
 	// ---------------------------------------------------------------------------------------------------------------------
@@ -5908,9 +6010,69 @@ namespace editor
 		}
 	}
 
+	bool IsQuitUnderWay(const editor::Workspace& workspace)
+	{
+		return workspace.m_IsQuitRequested || workspace.m_QuitRetryFrame != NO_QUIT_RETRY;
+	}
+
+	// Takes the keyboard from the text field or the typed card value that has it; the next frame hands its text over. False
+	// when nothing is being typed.
+	static bool EndTextEdit(const editor::Workspace& workspace)
+	{
+		const ImGuiContext* const context = ImGui::GetCurrentContext();
+
+		if (context == nullptr)
+		{
+			return false;
+		}
+
+		const bool isCardValueTyped = workspace.m_Canvas.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT;
+		const bool isFieldActive = context->ActiveId != 0 && context->InputTextState.ID == context->ActiveId;
+
+		if (!isCardValueTyped && !isFieldActive)
+		{
+			return false;
+		}
+
+		if (isCardValueTyped && context->OpenPopupStack.Size > 0)
+		{
+			ImGui::ClosePopupToLevel(context->OpenPopupStack.Size - 1, true);
+		}
+
+		ImGui::ClearActiveID();
+
+		return true;
+	}
+
+	// Asks about a quit again once the frame that took the typed text is drawn.
+	static void RetryQuitAfterTextEdit(editor::Workspace& workspace)
+	{
+		const bool isWaiting = workspace.m_QuitRetryFrame != NO_QUIT_RETRY;
+		const bool isTextTaken = ImGui::GetFrameCount() >= workspace.m_QuitRetryFrame;
+
+		if (isWaiting && isTextTaken)
+		{
+			workspace.m_QuitRetryFrame = NO_QUIT_RETRY;
+			RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
+		}
+	}
+
 	bool RequestDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
 	{
 		bool shouldDiscardAtOnce = editor::IsUnattendedRun(workspace);
+		bool isTextEnded = false;
+
+		if (action == editor::DiscardAction::QUIT && !shouldDiscardAtOnce)
+		{
+			isTextEnded = EndTextEdit(workspace);
+		}
+
+		if (isTextEnded)
+		{
+			workspace.m_QuitRetryFrame = ImGui::GetFrameCount() + 1;
+
+			return false;
+		}
 
 		if (!shouldDiscardAtOnce)
 		{
@@ -6004,6 +6166,23 @@ namespace editor
 		}
 	}
 
+	// Whether replacing the document loses nothing the user was not asked about: it has not changed since the request was
+	// allowed, or has nothing unsaved.
+	static bool IsPermissionCurrent(const editor::Workspace& workspace)
+	{
+		bool isAllowedState = workspace.m_DocumentSerial == workspace.m_DiscardAllowedSerial;
+
+		if (isAllowedState)
+		{
+			isAllowedState = workspace.m_Document->Revision() == workspace.m_DiscardAllowedRevision;
+		}
+
+		const bool isModified = workspace.m_Document->IsModified();
+		const bool isUnattended = editor::IsUnattendedRun(workspace);
+
+		return isUnattended || !isModified || isAllowedState;
+	}
+
 	bool IsReplacementStillAllowed(editor::Workspace& workspace, editor::DiscardAction action)
 	{
 		// A new document would drop the question, and with it the quit.
@@ -6014,18 +6193,7 @@ namespace editor
 			return false;
 		}
 
-		bool isAllowedState = workspace.m_DocumentSerial == workspace.m_DiscardAllowedSerial;
-
-		if (isAllowedState)
-		{
-			isAllowedState = workspace.m_Document->Revision() == workspace.m_DiscardAllowedRevision;
-		}
-
-		const bool isModified = workspace.m_Document->IsModified();
-
-		const bool isUnattended = editor::IsUnattendedRun(workspace);
-
-		if (isUnattended || !isModified || isAllowedState)
+		if (IsPermissionCurrent(workspace))
 		{
 			return true;
 		}
@@ -6249,6 +6417,7 @@ namespace editor
 		workspace.m_Options = options;
 		workspace.m_Engine = engine;
 		workspace.m_StressPanel.m_Context = { .m_Jobs = engine.m_Jobs };
+		workspace.m_StressPanel.m_FixedFrameSeconds = options.m_IsScripted ? SCRIPTED_FRAME_SECONDS : 0.0f;
 
 		if (engine.m_Memory != nullptr)
 		{
@@ -6305,11 +6474,7 @@ namespace editor
 			);
 		}
 
-		if (!IsStartupPanelName(options.m_OpenPanel))
-		{
-			editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "Unknown panel '%s'", options.m_OpenPanel);
-			workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
-		}
+		ReportUnknownPanels(workspace, options.m_OpenPanel);
 
 		editor::LoadScene(workspace, options.m_Scene);
 
@@ -6319,37 +6484,60 @@ namespace editor
 		}
 	}
 
+	// Takes the scene or file of an allowed request; empty when there is none. A later key of the frame that allowed it may
+	// have changed the document (Ctrl+N and Ctrl+Z together): then the user is asked again.
+	static std::string TakePendingTarget(editor::Workspace& workspace, std::string& pending, editor::DiscardAction action)
+	{
+		std::string target = std::exchange(pending, std::string());
+
+		const bool hasTarget = !target.empty();
+		const bool isAllowed = IsPermissionCurrent(workspace);
+
+		if (!hasTarget || isAllowed)
+		{
+			return target;
+		}
+
+		editor::RequestDiscard(workspace, action, target.c_str());
+
+		return std::string();
+	}
+
 	static void ApplyPendingDocumentRequests(editor::Workspace& workspace)
 	{
 		// A quit may be asked about between the answer that allowed a new document and this frame: the document waits, as
 		// replacing it would drop the question.
 		const bool isQuitAsked = workspace.m_PendingDiscard == editor::DiscardAction::QUIT;
 
-		const bool hasPendingScene = !workspace.m_PendingScene.empty();
-
-		if (!isQuitAsked && hasPendingScene)
+		if (isQuitAsked)
 		{
-			editor::LoadScene(workspace, workspace.m_PendingScene.c_str());
-			workspace.m_PendingScene.clear();
+			return;
 		}
 
-		const bool hasPendingOpenPath = !workspace.m_PendingOpenPath.empty();
+		const std::string scene = TakePendingTarget(workspace, workspace.m_PendingScene, DiscardAction::NEW_SCENE);
 
-		if (!isQuitAsked && hasPendingOpenPath)
+		if (!scene.empty())
 		{
-			const std::string path = std::exchange(workspace.m_PendingOpenPath, std::string());
-			OpenRecentDocument(workspace, path.c_str());
+			editor::LoadScene(workspace, scene.c_str());
 		}
 
-		const bool hasPendingImportPath = !workspace.m_PendingImportPath.empty();
+		const std::string openPath =
+			TakePendingTarget(workspace, workspace.m_PendingOpenPath, DiscardAction::OPEN_RECENT_DOCUMENT);
 
-		if (!isQuitAsked && hasPendingImportPath)
+		if (!openPath.empty())
 		{
-			const std::string path = std::exchange(workspace.m_PendingImportPath, std::string());
-			ImportMaterialXFile(workspace, path.c_str());
+			OpenRecentDocument(workspace, openPath.c_str());
 		}
 
-		if (!isQuitAsked && workspace.m_IsTourStartPending)
+		const std::string importPath =
+			TakePendingTarget(workspace, workspace.m_PendingImportPath, DiscardAction::IMPORT_MATERIALX_FILE);
+
+		if (!importPath.empty())
+		{
+			ImportMaterialXFile(workspace, importPath.c_str());
+		}
+
+		if (workspace.m_IsTourStartPending)
 		{
 			BeginPendingTour(workspace);
 		}
@@ -6364,15 +6552,9 @@ namespace editor
 		if (firstRun || workspace.m_ShouldResetLayout)
 		{
 			// `--open framegraph` gives the bottom dock most of the height so the plan is readable
-			BuildDefaultLayout
-			(
-				dockspace,
-				viewport,
-				std::strcmp(workspace.m_Options.m_OpenPanel, "framegraph") == 0 ||
-						std::strncmp(workspace.m_Options.m_OpenPanel, "stress", 6) == 0
-					? DOCK_BOTTOM_FRACTION_WIDE
-					: DOCK_BOTTOM_FRACTION
-			);
+			const std::string_view opened = workspace.m_Options.m_OpenPanel;
+			const bool isWide = DoesPanelListName(opened, "framegraph") || DoesPanelListName(opened, "stress");
+			BuildDefaultLayout(dockspace, viewport, isWide ? DOCK_BOTTOM_FRACTION_WIDE : DOCK_BOTTOM_FRACTION);
 
 			workspace.m_ShouldResetLayout = false;
 		}
@@ -6475,6 +6657,11 @@ namespace editor
 			}
 		}
 
+		if (workspace.m_FrameIndex == StartupPopupFrame(workspace.m_Options.m_OpenPanel))
+		{
+			ApplyStartupPopups(workspace, workspace.m_Options.m_OpenPanel);
+		}
+
 		DrawSearchPopup(workspace);
 		DrawCommandPalette(workspace);
 
@@ -6485,6 +6672,7 @@ namespace editor
 
 		DrawPreferencesAndHUD(workspace);
 		DrawTourOverlay(workspace);
+		RetryQuitAfterTextEdit(workspace);
 		DrawDiscardQuestion(workspace);
 		DrawOverwriteQuestion(workspace); // after the one above, whose Save may have opened it
 		DrawRecoveryQuestion(workspace);

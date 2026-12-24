@@ -74,6 +74,8 @@ The tags are therefore macros that expand to nothing.
 - Member declarations are split at top-level `;`.
 - Functions and nested types are walked over.
   A function is recognised by a top-level `(` before any `=`, by operator names or by constructor initialiser lists.
+- The thread-safety annotations `CORE_GUARDED_BY(...)`, `GUARDED_BY(...)` and `PT_GUARDED_BY(...)` behind a member's name are left out before that.
+  Any other macro call there reads as a function, and the member is not reflected: `f32 m_A MACRO(b);` has the same shape as `API f32 Length(int count);`.
 - Rejected with a line-numbered error, never guessed:
   - a tag at the end of the file
   - a tag followed by a macro or a preprocessor line

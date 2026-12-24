@@ -410,6 +410,18 @@ TEST_CASE("TheDockLayoutIsKeptInThePreferencesFolder")
 	CHECK(editor::LayoutFilePath(nullptr, false).empty());
 }
 
+TEST_CASE("AnAppPackageKeepsTheDockLayoutInThePreferencesFolderToo")
+{
+	constexpr const char* WORKING_FOLDER_FILE = "imgui.ini";
+	const std::string layoutFile = editor::LayoutFilePath("preferences/", false);
+
+	CHECK(editor::ChooseLayoutFile(layoutFile, WORKING_FOLDER_FILE, true) == layoutFile);
+	CHECK(editor::ChooseLayoutFile(layoutFile, WORKING_FOLDER_FILE, false) == layoutFile);
+	// without a file of its own, only a desktop program can keep one in the working directory
+	CHECK(editor::ChooseLayoutFile("", WORKING_FOLDER_FILE, true) == nullptr);
+	CHECK(editor::ChooseLayoutFile("", WORKING_FOLDER_FILE, false) == WORKING_FOLDER_FILE);
+}
+
 TEST_CASE("TheRecentListKeepsTheNewestFirstWithoutRepeats")
 {
 	std::vector<std::string> recentFiles;

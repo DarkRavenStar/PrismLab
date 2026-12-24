@@ -27,7 +27,8 @@ namespace
 	constexpr const char* CULL_CHOICE_LABELS[] = { "Auto", "CPU", "GPU" };
 	constexpr f32 CULL_COMBO_WIDTH = 80.0f;
 	static_assert(std::size(PARTICLE_COUNT_LABELS) == std::size(editor::STRESS_PARTICLE_COUNTS));
-	constexpr f32 ORBIT_RADIANS_PER_FRAME = 0.004f;
+	constexpr f32 ORBIT_RADIANS_PER_SECOND = 0.24f;
+	constexpr f32 MAX_ORBIT_STEP_SECONDS = 0.25f; // no jump after a pause
 	constexpr f32 DEFAULT_ASPECT = 16.0f / 9.0f;
 	// dots drawn per layer, so 100k instances stay cheap to draw
 	constexpr u32 MAP_POINT_BUDGET = 8000;
@@ -102,7 +103,9 @@ namespace
 
 		if (panel.m_IsRunning && panel.m_IsOrbiting)
 		{
-			panel.m_OrbitAngle = render::TurnAngle(panel.m_OrbitAngle, ORBIT_RADIANS_PER_FRAME);
+			const f32 seconds = panel.m_FixedFrameSeconds > 0.0f ? panel.m_FixedFrameSeconds : ImGui::GetIO().DeltaTime;
+			const f32 step = std::min(seconds, MAX_ORBIT_STEP_SECONDS) * ORBIT_RADIANS_PER_SECOND;
+			panel.m_OrbitAngle = render::TurnAngle(panel.m_OrbitAngle, step);
 		}
 
 		// The renderer culls, sorts and streams the same 10k to 100k instances for its picture: do not do it twice. Its stats

@@ -82,7 +82,7 @@ The grid is emptied only when a byte comparison finds that a layout it was built
 
 On the native Vulkan editor the canvas does not tessellate cards and wires into Dear ImGui vertex buffers.
 `CanvasOptions::m_Gpu` carries a callback, and when it is set `DrawCanvas` fills `CanvasGPUScene` instead ([CanvasGPU.h](../../Source/UI/CanvasGPU.h), [CanvasGPUBuild.h](../../Source/UI/CanvasGPUBuild.h)) and adds Dear ImGui draw callbacks that the editor answers ([VulkanCanvas.cpp](../../Source/Editor/VulkanCanvas.cpp)).
-The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2232-L2236)).
+The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2253-L2257)).
 
 ```mermaid
 flowchart LR
@@ -272,6 +272,7 @@ Two still show, because they are the text itself and no explanation: the other l
 
 Holding Shift makes every number drag ten times finer: on the node cards, in the inspector and in colour pickers.
 Wrap a Dear ImGui drag or colour widget in `ui::BeginValueDragWidget` / `ui::EndValueDragWidget` ([ValueDrag.h](../../Source/UI/ValueDrag.h)) and give it `ui::ValueDragTooltip` ([Tooltip.h](../../Source/UI/Tooltip.h)), which names the key.
+The colours of materials and lights are linear: call `ui::DrawDisplaySwatch` ([ColorSwatch.h](../../Source/UI/ColorSwatch.h)) after such a colour widget, so that its button shows the colour as the previews do.
 Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are unchanged.
 
 ### Tests

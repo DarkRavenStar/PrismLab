@@ -1529,6 +1529,28 @@ TEST_CASE("DegenerateTriangleGetsAUnitNormal")
 	}
 }
 
+TEST_CASE("ATinyTriangleKeepsItsOwnNormal")
+{
+	// Legs of 2^-24 units, as in a model in kilometres: the face is small, not flat, and faces +Z like the large one.
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce
+	(
+		text,
+		"AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=",
+		"AAAAAAAAAAAAAAAAAACAMwAAAAAAAAAAAAAAAAAAgDMAAAAAAAABAAIAAAA="
+	);
+
+	ReplaceOnce(text, "\"max\": [ 1, 1, 0 ]", "\"max\": [ 5.960464477539063e-08, 5.960464477539063e-08, 0 ]");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+
+	for (const render::Vertex& vertex : model.m_Primitives[0].m_Mesh.m_Vertices)
+	{
+		CHECK(std::fabs(vertex.m_Normal[2] - 1.0f) < 1e-5f);
+	}
+}
+
 TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 {
 	// A node given as a matrix with x mirrored: the decomposed scale keeps the sign (an all-positive scale would describe a

@@ -386,6 +386,26 @@ namespace
 		workspace.m_Canvas.m_IsNodeSelected.Set(node);
 	}
 
+	// Whether the last frame drew something of `color` within `area`.
+	bool IsDrawnWithin(const ui::Rect& area, u32 color)
+	{
+		for (const ImDrawList* drawList : ImGui::GetDrawData()->CmdLists)
+		{
+			for (const ImDrawVert& vertex : drawList->VtxBuffer)
+			{
+				const bool isInside = vertex.pos.x >= area.min.x && vertex.pos.x <= area.max.x && vertex.pos.y >= area.min.y &&
+					vertex.pos.y <= area.max.y;
+
+				if (isInside && vertex.col == color)
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
 	bool HasValueInput(const editor::NodeType& nodeType, ui::SocketType type)
 	{
 		for (const editor::SocketDeclaration& input : nodeType.m_Inputs)
@@ -1028,6 +1048,116 @@ TEST_CASE("AWidthTypedInTheInspectorStaysWithItsNode")
 
 	CHECK(workspace->m_Document->View().m_Nodes[0].m_Width == doctest::Approx(TYPED_WIDTH));
 	CHECK(workspace->m_Document->View().m_Nodes[1].m_Width == doctest::Approx(otherWidth));
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("TheColourButtonsShowTheDisplayColour")
+{
+	// linear 0.5, 0.25 and 0.125 on the screen, as the previews show them
+	constexpr u32 DISPLAY_COLOR = IM_COL32(186, 136, 99, 255);
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const editor::WorkspaceOptions options = { .m_Scene = "material", .m_IsScripted = true };
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, options, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+
+	const u32 node = AddNodeWithInput(*workspace, ui::SocketType::COLOR);
+	REQUIRE(node != ui::INVALID_INDEX);
+	const ui::GraphView view = workspace->m_Document->View();
+	u32 socket = view.m_Nodes[node].m_FirstSocket + view.m_Nodes[node].m_OutputCount; // the inputs follow the outputs
+
+	while (view.m_Sockets[socket].m_Type != ui::SocketType::COLOR)
+	{
+		++socket;
+	}
+
+	const std::string widgetName = std::string("Workspace/Inspector/") + view.m_Sockets[socket].m_Name;
+	workspace->m_Document->SetSocketColor
+	(
+		socket,
+		{
+			.r = 0.5f,
+			.g = 0.25f,
+			.b = 0.125f,
+			.a = 1.0f,
+		}
+	);
+
+	ShowWindow(session, "Inspector");
+	const ui::WidgetRow* row = FindVisibleRow(session, widgetName.c_str());
+	REQUIRE(row != nullptr);
+	CHECK(IsDrawnWithin(row->m_Rect, DISPLAY_COLOR));
+
+	editor::PanelLight& light = workspace->m_ModelViewerPanel.m_Request.m_Lights[0];
+	light.m_Color[0] = 0.5f;
+	light.m_Color[1] = 0.25f;
+	light.m_Color[2] = 0.125f;
+	ShowWindow(session, "Model Viewer");
+	ClickWidget(session, "ModelViewerPanel/CollapsingHeader/Lights", ImGuiMouseButton_Left);
+	ClickWidget(session, "ModelViewerPanel/TreeNode/(dynamic)", ImGuiMouseButton_Left);
+	row = FindVisibleRow(session, "ModelViewerPanel/ColorEdit4/Colour");
+	REQUIRE(row != nullptr);
+	CHECK(IsDrawnWithin(row->m_Rect, DISPLAY_COLOR));
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("ClosingTheWindowKeepsANumberTypedWithoutEnter")
+{
+	constexpr f32 TYPED_WIDTH = 400.0f;
+	constexpr f32 TYPED_VALUE = 7.0f;
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material" }, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	SelectOnly(*workspace, 0);
+	ShowWindow(session, "Inspector");
+	REQUIRE(!workspace->m_Document->IsModified());
+
+	// a field of the Inspector: the number arrives and is unsaved work, so the editor asks
+	TypeIntoField(session, "Inspector/Field/Width", "400");
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	RunFrame(session);
+	CHECK(workspace->m_Document->View().m_Nodes[0].m_Width == doctest::Approx(TYPED_WIDTH));
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
+	CHECK(!workspace->m_IsQuitRequested);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
+	RunFrames(session, POPUP_FRAMES);
+
+	// the typed value of a card
+	const u32 socket = FindValueSocket(*workspace, ui::SocketType::FLOAT);
+	REQUIRE(socket != ui::INVALID_INDEX);
+	workspace->m_Document->MarkSaved();
+	const ui::ValueEditType typedInput = ui::ValueEditType::TEXT_INPUT;
+	ui::BeginValueEdit(workspace->m_Canvas, workspace->m_Document->View(), socket, typedInput);
+	RunFrames(session, POPUP_FRAMES);
+	ImGui::GetIO().AddInputCharactersUTF8("7");
+	RunFrame(session);
+	workspace->m_IsQuitRequested = false;
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	RunFrame(session);
+	CHECK(workspace->m_Document->View().m_Sockets[socket].m_Value == doctest::Approx(TYPED_VALUE));
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
+	CHECK(!workspace->m_IsQuitRequested);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
+	RunFrames(session, POPUP_FRAMES);
+
+	// a field in which nothing was typed holds the quit up for one frame only
+	workspace->m_Document->MarkSaved();
+	workspace->m_IsQuitRequested = false;
+	TypeIntoField(session, "Inspector/Field/Width", "");
+	editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, "");
+	RunFrame(session);
+	CHECK(workspace->m_IsQuitRequested);
 	workspace->m_Probe = nullptr;
 }
 

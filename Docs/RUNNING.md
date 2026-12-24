@@ -178,7 +178,7 @@ python -I Tools/SceneScreenshots.py --compilers msvc                            
 ```
 
 - `--after N` renders N frames before the picture is taken (default 8). A run that is told to end earlier (Ctrl+C) exits with code 1.
-- `--open` takes `palette`, `search`, `framegraph`, `history`, `performance`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`.
+- `--open` takes `palette`, `search`, `framegraph`, `history`, `performance`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`, or several of them separated by commas (`--open palette,history`): the panels come to the front, then the popup opens.
 - The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 - A build made with `ENGINE_EDITOR_SELFTEST=OFF`, which the release packages are, refuses `--selftest` and `--demo` with exit code 2.
 
@@ -223,7 +223,7 @@ The OpenHarmony app also reads extra arguments from an `arguments.txt` in its ra
 | `--tour-frames PREFIX` | `--app.tour-frame-prefix` | record a headless tour to numbered PNG files named with this prefix |
 | `--tour-play` | `--app.should-play-tour` | with `--tour`, the tour takes its next step by itself (a presentation, a screen recording); until the tour ends, or a key, click or touch takes the window over (from then on the Next button takes the steps), the on-screen keyboard stays closed, nothing asks and no autosave file is written; recovery of an earlier run is offered at the next start without this flag |
 | `--demo NAME` | `--app.demo-name` | scripted demo: `link`, `box`, `hover`, `menu` |
-| `--open PANEL` | `--app.open-panel` | panel or popup to open on the first frames |
+| `--open PANEL[,PANEL...]` | `--app.open-panel` | panels and popups to open on the first frames |
 | `--select 1,2` | `--app.select-nodes` | nodes to select on the first frame |
 | `--zoom Z`, `--focus N` | `--app.zoom`, `--app.focus-node` | first-frame view |
 | `--reset-layout` | `--app.should-reset-layout` | rebuild the default dock layout even when `imgui.ini` has one |

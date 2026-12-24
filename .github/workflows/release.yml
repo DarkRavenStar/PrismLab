@@ -27,6 +27,24 @@ jobs:
               shell: pwsh
               run: |
                   if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja --no-progress -y }
+            # DXC of the Vulkan SDK compiles the shaders of the editor package; the one of the Windows SDK writes no SPIR-V.
+            # The checksum is the one LunarG publishes for this file (https://vulkan.lunarg.com/sdk/home).
+            - name: Vulkan SDK
+              shell: pwsh
+              env:
+                  SDK_VERSION: "1.4.321.1"
+                  SDK_SHA256: baaa4f7ca11ed3d82aa1c102b21208915485bbaa473068c763daa425cca468bd
+              run: |
+                  $file = "vulkansdk-windows-X64-$env:SDK_VERSION.exe"
+                  $installer = Join-Path $env:RUNNER_TEMP $file
+                  $folder = "C:\VulkanSDK\$env:SDK_VERSION"
+                  curl.exe --fail --location --retry 3 --output $installer "https://sdk.lunarg.com/sdk/download/$env:SDK_VERSION/windows/$file"
+                  if ($LASTEXITCODE -ne 0) { throw "The download of $file failed" }
+                  if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $env:SDK_SHA256) { throw "$file has another checksum" }
+                  $arguments = "--root", $folder, "--accept-licenses", "--default-answer", "--confirm-command", "install"
+                  $setup = Start-Process $installer -ArgumentList $arguments -Wait -PassThru
+                  if ($setup.ExitCode -ne 0) { throw "The Vulkan SDK installer exited with $($setup.ExitCode)" }
+                  "VULKAN_SDK=$folder" >> $env:GITHUB_ENV
             - name: Package and smoke test
               run: python -IB Tools/PackageRelease.py --out dist --smoke-test
             - uses: actions/upload-artifact@v4

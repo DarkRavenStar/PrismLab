@@ -214,6 +214,16 @@ namespace editor
 		return std::string(preferencesFolder) + "imgui.ini";
 	}
 
+	const char* ChooseLayoutFile(const std::string& layoutFile, const char* workingFolderFile, bool isAppPackage)
+	{
+		if (!layoutFile.empty())
+		{
+			return layoutFile.c_str();
+		}
+
+		return isAppPackage ? nullptr : workingFolderFile;
+	}
+
 	SettingsLoadStatus LoadSettingsFile(
 		const reflect::Registry& registry,
 		const char* path,

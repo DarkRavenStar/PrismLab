@@ -170,7 +170,8 @@ namespace editor
 	{
 		// falls back to "material" when the build has no material catalogue
 		const char* m_Scene = "pbr";
-		const char* m_OpenPanel = ""; // a panel or popup to open on the first frames (the values are listed in AppOptions.h)
+		// panels and popups to open on the first frames, comma separated (the names are listed in AppOptions.h)
+		const char* m_OpenPanel = "";
 		const char* m_SelectNodes = ""; // comma separated node indices to select on the first frame
 		// frame the view at this zoom (around m_FocusNode, or the middle of the graph)
 		bool m_HasZoom = false;
@@ -283,6 +284,9 @@ namespace editor
 		ui::FieldEdits m_FieldEdits;
 	};
 
+	// Workspace::m_QuitRetryFrame while no quit waits.
+	inline constexpr i32 NO_QUIT_RETRY = -1;
+
 	struct Workspace
 	{
 		std::unique_ptr<IDocument> m_Document;
@@ -305,6 +309,7 @@ namespace editor
 		bool m_IsIdleThrottled = false;
 		// the UI scale the user chose (Edit > Preferences); 0 = automatic (the display's). The host applies it between frames. A user setting.
 		f32 m_UIScaleSetting = 0.0f;
+		u32 m_UIScaleChoiceCount = 0; // rises with every choice: the setting stays when the saved scale is chosen again
 		bool m_IsPreferencesOpen = false;
 		bool m_ShowTooltips = true; // every tooltip of the editor (View > Tooltips); a user setting
 		AutosaveState m_Autosave; // writes nothing until EnableAutosave names a folder
@@ -355,7 +360,7 @@ namespace editor
 		ui::Vec2 m_SearchWorldPosition;
 		// socket a dragged link started at, NONE for a plain add
 		u32 m_SearchFromSocket = ui::INVALID_INDEX;
-		u32 m_SearchRevision = 0; // of the document when the search popup was first drawn
+		u32 m_SearchRevision = 0; // of the document when the search popup was opened
 
 		// command palette
 		bool m_IsPaletteOpen = false;
@@ -408,6 +413,8 @@ namespace editor
 		u64 m_LastCompileVersion = 0;
 		u32 m_LastErrorCount = 0;
 		bool m_IsQuitRequested = false;
+		// a quit that waits for a text field to hand over its text: the ImGui frame at whose end it is asked about again
+		i32 m_QuitRetryFrame = NO_QUIT_RETRY;
 		// View > Toggle system console: the host reads the console at start and applies a request
 		platform::SystemConsole m_SystemConsole;
 		bool m_IsSystemConsoleToggleRequested = false;
@@ -505,8 +512,12 @@ namespace editor
 	// Every quit, new scene, open and import goes through here. When nothing is lost or the run is scripted, it runs
 	// the request (sets m_IsQuitRequested, m_PendingScene, m_PendingOpenPath or m_FileRequest) and returns true; else it
 	// keeps the request pending, changes nothing and returns false. `target` is the scene name of NEW_SCENE and the file
-	// of OPEN_RECENT_DOCUMENT; the other requests do not read it.
+	// of OPEN_RECENT_DOCUMENT; the other requests do not read it. A quit first ends the text field that has the keyboard,
+	// returns false and is decided after the next frame, when the typed text has arrived.
 	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* target);
+
+	// The run ends with the next frame, or a text field still hands over its text before that is decided.
+	bool IsQuitUnderWay(const Workspace& workspace);
 
 	// What the back key of a phone does: closes the top popup, else an open tool window (the node
 	// search, the command palette, the shortcuts, the Preferences), else asks to quit.

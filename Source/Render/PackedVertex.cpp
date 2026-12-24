@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "IBL.h"
+#include "PBRConstants.h"
 
 namespace
 {
@@ -239,6 +240,36 @@ namespace render
 		return true;
 	}
 
+	// How much the texture transforms (KHR_texture_transform) of a primitive's material enlarge a distance between two texture
+	// coordinates; at least 1.
+	static f32 LargestUVScale(const ModelAsset& model, const ModelPrimitive& primitive)
+	{
+		f32 largestScale = 1.0f;
+
+		if (primitive.m_Material >= model.m_Materials.size())
+		{
+			return largestScale;
+		}
+
+		for (u32 i = 0; i < PBR_TEXTURE_SLOT_COUNT; ++i)
+		{
+			const ModelTextureSlot& slot = PBRSlotOf(model.m_Materials[primitive.m_Material], i);
+
+			if (slot.m_Image == NO_MODEL_INDEX)
+			{
+				continue;
+			}
+
+			f32 matrix[6];
+			TextureTransformMatrix(slot, matrix);
+			const f32 scaleU = std::fabs(matrix[0]) + std::fabs(matrix[1]);
+			const f32 scaleV = std::fabs(matrix[3]) + std::fabs(matrix[4]);
+			largestScale = std::max(largestScale, std::max(scaleU, scaleV));
+		}
+
+		return largestScale;
+	}
+
 	f32 WorstHalfUVErrorInTexels(const ModelAsset& model)
 	{
 		f32 largestEdge = 0.0f;
@@ -253,24 +284,24 @@ namespace render
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
 			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
+			f32 worstOfPrimitive = 0.0f;
 
 			for (const Vertex& vertex : vertices)
 			{
-				worstError = std::max({ worstError, HalfError(vertex.m_Uv[0]), HalfError(vertex.m_Uv[1]) });
+				worstOfPrimitive = std::max({ worstOfPrimitive, HalfError(vertex.m_Uv[0]), HalfError(vertex.m_Uv[1]) });
 			}
 
 			// PackModelVertices packs the second set only when it has two floats per vertex.
 			const bool hasSecondUv = primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
 
-			if (!hasSecondUv)
+			const size_t secondUvCount = hasSecondUv ? primitive.m_SecondUv.size() : 0;
+
+			for (size_t i = 0; i < secondUvCount; ++i)
 			{
-				continue;
+				worstOfPrimitive = std::max(worstOfPrimitive, HalfError(primitive.m_SecondUv[i]));
 			}
 
-			for (const f32 value : primitive.m_SecondUv)
-			{
-				worstError = std::max(worstError, HalfError(value));
-			}
+			worstError = std::max(worstError, worstOfPrimitive * LargestUVScale(model, primitive));
 		}
 
 		return worstError * largestEdge;

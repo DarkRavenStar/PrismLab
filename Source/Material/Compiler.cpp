@@ -739,6 +739,7 @@ namespace
 		CORE_ASSERT(state.m_OutputSockets.m_Count == nk.m_OutputCount);
 		const size_t bypassCount = state.m_Options.m_IsBypassed.size();
 		const bool isNodeBypassed = nk.m_Node.m_Index < bypassCount && state.m_Options.m_IsBypassed[nk.m_Node.m_Index] != 0;
+		const size_t firstOutputCount = state.m_Options.m_FirstOutputValues.size();
 
 		for (u32 slot = 0; slot < nk.m_OutputCount; ++slot)
 		{
@@ -778,6 +779,12 @@ namespace
 			}
 
 			state.m_ValueOfOutput[outputIndex] = linkedValue;
+
+			if (slot == 0 && nk.m_Node.m_Index < firstOutputCount)
+			{
+				state.m_Options.m_FirstOutputValues[nk.m_Node.m_Index] = linkedValue;
+			}
+
 			state.m_TypeOfOutput[outputIndex] = outputType;
 		}
 

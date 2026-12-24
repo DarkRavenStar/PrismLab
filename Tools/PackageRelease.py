@@ -53,6 +53,7 @@ IS_WINDOWS = os.name == "nt"
 EXE = ".exe" if IS_WINDOWS else ""
 PLATFORM = "win-x64" if IS_WINDOWS else "linux-x64"
 BUILD_TIMEOUT_SECONDS = 3 * 60 * 60  # a cold editor build
+COMPILER_CHECK_TIMEOUT_SECONDS = 180  # Tools/CompileShaders.py compiles one small shader
 MISSING_DLL_EXIT_CODE = 0xC0000135  # STATUS_DLL_NOT_FOUND as Windows reports it
 SMOKE_TIMEOUT_SECONDS = 120  # the headless smoke run
 RUNTIME_DLL_SUFFIX = ".dll"
@@ -172,7 +173,18 @@ def build_tool(folder, windows_preset):
     run(["cmake", "--build", build], ROOT / folder)
 
 
+def require_shader_compiler():
+    """Raises PackagingError when Tools/CompileShaders.py finds no DXC that writes SPIR-V: the editor package needs the compiled
+    shaders, and a build without them ends only after an hour, with nothing to pack."""
+    command = [sys.executable, "-IB", str(ROOT / "Tools" / "CompileShaders.py"), "--check-dxc"]
+    checked = subprocess.run(command, capture_output=True, text=True, timeout=COMPILER_CHECK_TIMEOUT_SECONDS)
+    if checked.returncode != 0:
+        raise PackagingError((checked.stdout + checked.stderr).strip())
+
+
 def build_all(tools_only):
+    if not tools_only:
+        require_shader_compiler()
     for folder, windows_preset, _program in TOOLS:
         build_tool(folder, windows_preset)
     if not tools_only:
@@ -657,6 +669,17 @@ def selftest():
         except PackagingError as error:
             expect("the message names the program", "program.bin" in str(error))
     expect("clean PATH has no repository", str(ROOT) not in clean_environment()["PATH"])
+    build_commands = []
+    with (
+        mock.patch.dict(os.environ, clean_environment(), clear=True),
+        mock.patch.dict(globals(), run=lambda *args: build_commands.append(args)),
+    ):
+        try:
+            build_all(tools_only=False)
+            expect("the editor is not packed without a shader compiler", False)
+        except PackagingError as error:
+            expect("the message says what to install", "VULKAN_SDK" in str(error))
+    expect("a missing shader compiler is found before anything is built", not build_commands)
     for failure in failures:
         print("FAIL:", failure)
     print("package_release selftest:", "FAIL" if failures else "ok")

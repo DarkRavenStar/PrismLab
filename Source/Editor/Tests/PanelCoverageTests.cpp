@@ -1706,6 +1706,7 @@ TEST_CASE("TheStressCameraStillTurnsAfterDays")
 	constexpr f64 TOLERANCE = 0.001;
 	constexpr f64 FULL_TURN = 2.0 * static_cast<f64>(core::PI);
 	const HeadlessUI headless;
+	ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
 	jobs::JobSystem jobSystem(0);
 	ed::StressPanel panel;
 	panel.m_Context = { .m_Jobs = &jobSystem };
@@ -1722,6 +1723,32 @@ TEST_CASE("TheStressCameraStillTurnsAfterDays")
 	const f64 error = std::remainder(turned - RADIANS_PER_FRAME * TURNED_FRAMES, FULL_TURN);
 	CHECK(std::fabs(error) < TOLERANCE);
 	ed::DestroyStressPanel(panel);
+}
+
+TEST_CASE("TheStressCameraTurnsAsFastAtEveryFrameRate")
+{
+	constexpr f32 RADIANS_PER_SECOND = 0.24f;
+	constexpr f32 TOLERANCE = 0.001f;
+	const HeadlessUI headless;
+	jobs::JobSystem jobSystem(0);
+
+	for (const u32 framesPerSecond : { 30u, 60u, 240u })
+	{
+		CAPTURE(framesPerSecond);
+		ImGui::GetIO().DeltaTime = 1.0f / static_cast<f32>(framesPerSecond);
+		ed::StressPanel panel;
+		panel.m_Context = { .m_Jobs = &jobSystem };
+		DrawStressFrame(panel);
+		const f32 start = panel.m_OrbitAngle;
+
+		for (u32 frame = 0; frame < framesPerSecond; ++frame)
+		{
+			DrawStressFrame(panel);
+		}
+
+		CHECK(std::fabs(panel.m_OrbitAngle - start - RADIANS_PER_SECOND) < TOLERANCE);
+		ed::DestroyStressPanel(panel);
+	}
 }
 
 TEST_CASE("StressPanelWithRunOffShowsTheNumbersOfTheNewPicture")
@@ -3166,6 +3193,87 @@ TEST_CASE("APanelThatALayoutFilePutsOnTheGraphCanBeTakenOut")
 	REQUIRE(log->DockNode != nullptr);
 	REQUIRE(log->DockNode == graph->DockNode);
 	CHECK((log->DockNode->MergedFlags & ImGuiDockNodeFlags_NoUndocking) == 0);
+}
+
+TEST_CASE("ADragOnTheCanvasEndsWhenAnotherTabHidesTheGraph")
+{
+	const HeadlessUI headless;
+	const auto workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	DrawEditorFrame(*workspace);
+	const ImGuiWindow* const graph = ImGui::FindWindowByName("Graph");
+	REQUIRE(graph != nullptr);
+	ImGui::DockBuilderDockWindow("Log", graph->DockId); // as a layout file of PrismLab 1.0 may have it
+	ImGui::SetWindowFocus("Graph");
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	workspace->m_CanvasOptions.m_ShowMinimap = false;
+	ui::FitView(workspace->m_Canvas, workspace->m_Document->View(), false); // the first card may lie outside the Graph
+	DrawEditorFrame(*workspace);
+	const ui::CanvasState& canvas = workspace->m_Canvas;
+	const ui::Rect& card = canvas.m_NodeLayouts[0].m_Rect;
+	const ui::Vec2 header = card.min + ui::Vec2{ .x = 0.5f * (card.max.x - card.min.x), .y = 12.0f };
+	const ui::Vec2 pointer = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, header);
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddMousePosEvent(pointer.x, pointer.y);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	io.AddMousePosEvent(pointer.x + 30.0f, pointer.y);
+	DrawEditorFrame(*workspace);
+	REQUIRE(canvas.m_DragType == ui::DragType::MOVE);
+
+	ImGui::SetWindowFocus("Log");
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	REQUIRE(graph->Hidden);
+	CHECK(canvas.m_DragType == ui::DragType::NONE);
+}
+
+// Opens the command palette, types the name of a command and presses Enter.
+static void RunFromPalette(ed::Workspace& workspace, const char* commandName)
+{
+	workspace.m_IsPaletteOpen = true;
+	workspace.m_WasPaletteJustOpened = true;
+	workspace.m_PaletteQuery[0] = '\0';
+	DrawEditorFrame(workspace);
+	DrawEditorFrame(workspace);
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddInputCharactersUTF8(commandName);
+	DrawEditorFrame(workspace);
+	DrawEditorFrame(workspace);
+	io.AddKeyEvent(ImGuiKey_Enter, true);
+	DrawEditorFrame(workspace);
+	io.AddKeyEvent(ImGuiKey_Enter, false);
+	DrawEditorFrame(workspace);
+	REQUIRE(!workspace.m_IsPaletteOpen);
+}
+
+TEST_CASE("TheUIScaleStepsFromTheScaleInUse")
+{
+	constexpr f32 SAVED_SCALE = 1.0f;
+	constexpr f32 LOWER_SCALE = 1.25f;
+	constexpr f32 SHOWN_SCALE = 1.5f; // as --ui-scale sets it beside a saved one
+	HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_UIScaleSetting = SAVED_SCALE;
+	ui::ApplyScaledStyle(headless.m_Ui, ImGui::GetStyle(), SHOWN_SCALE);
+	DrawEditorFrame(*workspace);
+	RunFromPalette(*workspace, "UI Scale Increase");
+	CHECK(workspace->m_UIScaleSetting > SHOWN_SCALE);
+
+	// the saved scale chosen again is a choice too: the host applies it, although the setting has not changed
+	workspace->m_UIScaleSetting = LOWER_SCALE;
+	const u32 choiceCount = workspace->m_UIScaleChoiceCount;
+	RunFromPalette(*workspace, "UI Scale Decrease");
+	CHECK(workspace->m_UIScaleSetting == doctest::Approx(LOWER_SCALE));
+	CHECK(workspace->m_UIScaleChoiceCount > choiceCount);
 }
 
 TEST_CASE("AUIScaleThatIsNoNumberIsNotTaken")

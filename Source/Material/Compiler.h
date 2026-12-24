@@ -92,6 +92,9 @@ namespace material
 		// A bypassed node passes its first linked type-compatible input straight through to each output; with none linked, its
 		// first type-compatible input (Compiler.cpp FindBypassValue).
 		std::span<const u8> m_IsBypassed{};
+		// Optional, written by Lower: the instruction that holds the first output of each node, by node slot. A node that hands
+		// a linked input on has no instruction of its own. The caller fills the rows with INVALID_VALUE before.
+		std::span<u32> m_FirstOutputValues{};
 	};
 
 	// Returns false when there are errors (each one a Diagnostic with node and slot); `ir` is then incomplete.

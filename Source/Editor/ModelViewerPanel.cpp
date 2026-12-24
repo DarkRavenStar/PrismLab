@@ -20,6 +20,7 @@
 #include "Editor/BundledFile.h"
 #include "Editor/DocumentFile.h"
 #include "Render/IBL.h"
+#include "UI/ColorSwatch.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -396,6 +397,15 @@ namespace
 		{
 			light.m_Color[component] = std::clamp(light.m_Color[component], 0.0f, 1.0f);
 		}
+
+		const ui::ColorRGBA shownColor =
+		{
+			.r = light.m_Color[0],
+			.g = light.m_Color[1],
+			.b = light.m_Color[2],
+		};
+
+		ui::DrawDisplaySwatch(shownColor, ui::ColorEditLayout::NUMBERS_THEN_BUTTON);
 
 		const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
 		ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f", CLAMP_TYPED);

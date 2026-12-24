@@ -742,6 +742,14 @@ TEST_CASE("HalfUvErrorInTexelsFollowsTheLargestCoordinate")
 	CHECK(render::WorstHalfUVErrorInTexels(model) == doctest::Approx(0.2f).epsilon(0.02));
 	CHECK(render::WorstHalfUVErrorInTexels(model) < render::HALF_UV_WARNING_TEXELS);
 
+	// a texture transform that tiles the image 16 times enlarges the error as well
+	model.m_Materials.resize(1);
+	model.m_Materials[0].m_BaseColorTexture.m_Image = 0;
+	model.m_Materials[0].m_BaseColorTexture.m_Scale[0] = 16.0f;
+	model.m_Primitives[0].m_Material = 0;
+	CHECK(render::WorstHalfUVErrorInTexels(model) == doctest::Approx(3.2f).epsilon(0.02));
+	model.m_Primitives[0].m_Material = render::NO_MODEL_INDEX;
+
 	model.m_Primitives[0].m_SecondUv = { 16.3f, 0.0f, 0.0f, 0.0f };
 	CHECK(render::WorstHalfUVErrorInTexels(model) == doctest::Approx(3.2f).epsilon(0.02));
 	CHECK(render::WorstHalfUVErrorInTexels(model) > render::HALF_UV_WARNING_TEXELS);

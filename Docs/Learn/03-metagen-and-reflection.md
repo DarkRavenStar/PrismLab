@@ -79,8 +79,8 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The generator
 
-- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2788) runs per file and has no preprocessor and no AST.
-  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2768) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
+- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2868) runs per file and has no preprocessor and no AST.
+  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2848) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed; templates, base classes and nested tagged types are rejected with a file each in `Tools/Metagen/Tests/Malformed`.
 - [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L242) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L272) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.

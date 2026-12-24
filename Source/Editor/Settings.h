@@ -109,6 +109,10 @@ namespace editor
 	// test) or there is no preferences folder.
 	std::string LayoutFilePath(const char* preferencesFolder, bool isAutomated);
 
+	// What ImGui gets as its layout file: `layoutFile`, or `workingFolderFile` (ImGui's own default) when that is empty. An app
+	// package has no working directory to keep a file in, so it gets nullptr there: nothing is read or written.
+	const char* ChooseLayoutFile(const std::string& layoutFile, const char* workingFolderFile, bool isAppPackage);
+
 	// The settings as the workspace holds them now, and the loaded ones put into it.
 	UserSettings ReadUserSettings(const Workspace& workspace);
 

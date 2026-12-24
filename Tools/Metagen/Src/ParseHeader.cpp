@@ -23,6 +23,16 @@ namespace metagen
 		constexpr std::string_view TAG_PROPERTY = "META_PROPERTY";
 		constexpr std::string_view TAG_PREFIX = "META_";
 
+		// Thread-safety annotations that may stand behind the name of a data member (Source/Core/ThreadSafety.h and the names
+		// Clang's documentation uses). A fixed list: with any other macro, `f32 m_A MACRO(b);` reads like the function
+		// `API f32 Length(int count);`.
+		constexpr const char* MEMBER_ANNOTATION_MACROS[] =
+		{
+			"CORE_GUARDED_BY",
+			"GUARDED_BY",
+			"PT_GUARDED_BY",
+		};
+
 		bool IsWordToken(const Token& token)
 		{
 			return token.m_Type == TokenType::IDENTIFIER || token.m_Type == TokenType::NUMBER;
@@ -107,6 +117,76 @@ namespace metagen
 			}
 
 			return tokens[next].Is('(');
+		}
+
+		bool IsMemberAnnotation(const Token& token)
+		{
+			for (const char* macro : MEMBER_ANNOTATION_MACROS)
+			{
+				if (token.Is(macro))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		// The index behind the annotation call that starts at `index`; `index` itself when none does, or when it has no end.
+		size_t SkipMemberAnnotation(const std::vector<Token>& tokens, size_t index)
+		{
+			const bool isAnnotation = IsMemberAnnotation(tokens[index]);
+			const bool isCall = IsCallStart(tokens, index, tokens.size());
+
+			if (!isAnnotation || !isCall)
+			{
+				return index;
+			}
+
+			size_t depth = 0;
+
+			for (size_t k = index + 1; k < tokens.size(); ++k)
+			{
+				if (tokens[k].Is('('))
+				{
+					++depth;
+				}
+				else if (tokens[k].Is(')'))
+				{
+					--depth;
+				}
+
+				if (depth == 0)
+				{
+					return k + 1;
+				}
+			}
+
+			return index;
+		}
+
+		// Takes the calls of the annotation macros out of the tokens: they say nothing about the member they stand behind.
+		void RemoveMemberAnnotations(std::vector<Token>& tokens)
+		{
+			size_t kept = 0;
+			size_t index = 0;
+
+			while (index < tokens.size())
+			{
+				const size_t behindAnnotation = SkipMemberAnnotation(tokens, index);
+
+				if (behindAnnotation != index)
+				{
+					index = behindAnnotation;
+					continue;
+				}
+
+				tokens[kept] = tokens[index];
+				++kept;
+				++index;
+			}
+
+			tokens.resize(kept);
 		}
 
 		// True for an identifier that starts with `META_`: a declaration tag macro.
@@ -2813,6 +2893,7 @@ namespace metagen
 			return model;
 		}
 
+		RemoveMemberAnnotations(lex.m_Tokens);
 		HeaderParser parser{ lex.m_Tokens, model };
 		parser.Run();
 

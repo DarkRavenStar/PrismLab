@@ -42,13 +42,13 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
 
 ### Lower: graph to IR
 
-`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L983-L1077)) works like this:
+`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L990-L1084)) works like this:
 
 1. Take the cached topological order of the graph.
    A cycle is the `CYCLE` diagnostic and nothing else happens.
    Nodes are lowered in that order, so every node's inputs already have values.
 2. Build a link index once: for every input socket, the output socket that feeds it ([BuildLinkIndex](../../Source/Material/Compiler.cpp#L178-L203)).
-3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L798-L856)):
+3. For each node ([LowerNode](../../Source/Material/Compiler.cpp#L805-L863)):
    - find its sockets and check that they match the catalogue row (`SOCKET_MISMATCH`);
    - lower each input.
      A linked input takes the value of the output it is linked from, with a `SPLAT` instruction when a float feeds a vector input ([LowerLinkedInput](../../Source/Material/Compiler.cpp#L409-L463)).
@@ -66,19 +66,19 @@ Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only af
 
 ### Optimize: fold, merge, remove
 
-`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1841-L1938)) first walks the instructions forward once, and for each instruction `i`:
+`Optimize` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1848-L1945)) first walks the instructions forward once, and for each instruction `i`:
 
 1. Rewrites its operands through `remap`, so an operand that was merged earlier points at its representative.
-2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1606-L1638)):
+2. Constant folding ([FoldIfConstant](../../Source/Material/Compiler.cpp#L1613-L1645)):
    when every operand is a `CONSTANT`, the instruction is evaluated now with `EvaluateOp` (the same function the interpreter uses) and becomes a `CONSTANT`.
    `PARAMETER`, `ATTRIBUTE`, `TEXTURE`, `SURFACE` and `OUTPUT` are never folded.
    In editor mode the unlinked inputs are parameters, so very little folds; in a baked build (`m_BakeDefaults = true`) all defaults are constants and whole subgraphs fold away.
-3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1647-L1676)):
+3. Common-subexpression elimination ([BuildCSEKey](../../Source/Material/Compiler.cpp#L1654-L1683)):
    the key is the op, the type, the immediate (for a constant its four floats) and the operand ids, as raw bytes, looked up in an open-addressing hash table on the scratch allocator.
    An instruction with a key seen before is recorded as a duplicate of the first.
    `PARAMETER` is never merged, because two slots with equal values are two separate edit points.
 
-Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1782-L1828)).
+Then a backward walk marks the instructions reachable from the `OUTPUT` (dead code elimination), and a forward walk copies the live ones into a new IR with new ids, a compacted constant pool and compacted parameter slots (`m_ParametersRemoved` counts the dropped ones, [CompactLiveInstructions](../../Source/Material/Compiler.cpp#L1789-L1835)).
 `OptimizeStats` returns the folded, merged and removed counts.
 Cost: O(instructions), one hash insert per instruction.
 If the scratch allocator runs out, the IR is left unoptimised and still valid.
@@ -129,7 +129,7 @@ sequenceDiagram
     end
 ```
 
-- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L991-L1083) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
+- [MaterialDocument::Update](../../Source/Editor/MaterialDocument.cpp#L991-L1088) lowers in editor mode with the bypass flags, files the diagnostics on the nodes, builds the thumbnails, optimises, emits, and compares the new text with the last one.
   Only a changed text bumps the material version that the renderer reacts to.
 - The renderer side is [Render/MaterialCompile.cpp](../../Source/Render/MaterialCompile.cpp#L116-L204).
   `PollMaterialCompile` runs every frame and reads only states, hashes and revisions.

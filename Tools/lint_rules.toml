@@ -175,7 +175,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 496
+max_uses = 495
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"

@@ -1641,6 +1641,45 @@ namespace
 		Check(context, core::GetAllocationStats(tracker).m_LiveCount == 0, "viewer light table freed");
 	}
 
+	// A fine checker far smaller than a pixel looks like its mean grey: the image of a graph material has mip levels.
+	void CheckGraphImageIsFiltered(TestContext& context, render::ModelViewer& viewer, const render::ModelAsset& model)
+	{
+		constexpr u32 IMAGE_SIZE = 1024;
+		constexpr u8 MEAN_GREY = 128;
+		std::vector<u8> checker(static_cast<size_t>(IMAGE_SIZE) * IMAGE_SIZE * 4, 255);
+		std::vector<u8> grey = checker;
+
+		for (u32 texel = 0; texel < IMAGE_SIZE * IMAGE_SIZE; ++texel)
+		{
+			std::fill_n(grey.begin() + static_cast<std::ptrdiff_t>(texel) * 4, 3, MEAN_GREY);
+			const bool isDark = ((texel % IMAGE_SIZE + texel / IMAGE_SIZE) & 1u) != 0;
+
+			if (isDark)
+			{
+				std::fill_n(checker.begin() + static_cast<std::ptrdiff_t>(texel) * 4, 3, u8{ 0 });
+			}
+		}
+
+		const render::ViewerCamera view;
+		std::vector<u8> checkerImage;
+		std::vector<u8> greyImage;
+		Check(context, render::ViewerSetModel(viewer, model), "model uploaded");
+		Check(context, render::ViewerSetGraphTexture(viewer, 0, grey.data(), IMAGE_SIZE, IMAGE_SIZE), "grey image bound");
+		Check(context, render::ViewerRender(viewer, view, &greyImage), "renders the grey image");
+		Check(context, render::ViewerSetGraphTexture(viewer, 0, checker.data(), IMAGE_SIZE, IMAGE_SIZE), "checker bound");
+		Check(context, render::ViewerRender(viewer, view, &checkerImage), "renders the checker");
+
+		const render::gputest::PictureDifference difference = render::gputest::ComparePictures(greyImage, checkerImage, 8);
+		std::printf("    checker against grey: mean %.3f, bad pixels %.5f\n", difference.m_Mean, difference.m_BadFraction);
+
+		Check
+		(
+			context,
+			checkerImage.size() == greyImage.size() && difference.m_BadFraction < 0.01,
+			"a fine checker looks like its mean grey"
+		);
+	}
+
 	// An image of a graph material repeats on every device, plain or sRGB: texture coordinates moved by whole numbers show
 	// the same picture.
 	void RunViewerGraphImageRepeats(TestContext& context)
@@ -1721,6 +1760,7 @@ namespace
 			);
 		}
 
+		CheckGraphImageIsFiltered(context, viewer, original);
 		render::DestroyModelViewer(viewer);
 	}
 

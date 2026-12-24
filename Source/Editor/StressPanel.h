@@ -55,6 +55,8 @@ namespace editor
 		bool m_AreParticlesShown = false;
 		i32 m_ParticleCountIndex = 1; // into STRESS_PARTICLE_COUNTS
 		bool m_IsOrbiting = true; // orbit the camera
+		// > 0: the time one frame stands for, so that the pictures of a scripted run are the same every time
+		f32 m_FixedFrameSeconds = 0.0f;
 		bool m_IsRunning = true;
 		i32 m_DisplayMode = 0; // 0 = top-down map, 1 = the renderer's 3D picture
 		// show the 3D picture (with the statistics overlay) in the Viewport panel

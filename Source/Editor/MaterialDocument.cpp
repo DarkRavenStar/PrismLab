@@ -270,16 +270,11 @@ namespace
 	// Encodes linear 0..1 to display values (gamma 2.2), packed in ImGui's colour layout.
 	u32 EncodeDisplayColor(f32 r, f32 g, f32 b)
 	{
-		auto encode = [](f32 c)
+		return ui::PackDisplayColor(
 		{
-			return std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / ui::DISPLAY_GAMMA);
-		};
-
-		return ui::PackColor(
-		{
-			.r = encode(r),
-			.g = encode(g),
-			.b = encode(b),
+			.r = r,
+			.g = g,
+			.b = b,
 			.a = 1.0f,
 		});
 	}
@@ -739,6 +734,11 @@ namespace editor
 			{
 				m_ResultInstruction[slot] = material::INVALID_VALUE;
 			}
+			else if (m_ResultInstruction[slot] == material::INVALID_VALUE)
+			{
+				// a Value or RGB node fed by a link has no instruction of its own: it shows what the link brings
+				m_ResultInstruction[slot] = m_FirstOutputValues[slot];
+			}
 		}
 
 		FindMissingThumbnailNodes(ir, slotCount);
@@ -1015,6 +1015,7 @@ namespace editor
 		std::vector<u8>& isBypassed = m_IsBypassed;
 		const size_t nodeRowCount = m_Tables.m_Sidecar.m_Nodes.size();
 		isBypassed.assign(nodeRowCount, 0);
+		m_FirstOutputValues.assign(nodeRowCount, material::INVALID_VALUE);
 
 		for (size_t i = 0; i < nodeRowCount; ++i)
 		{
@@ -1030,7 +1031,11 @@ namespace editor
 			m_Tables.m_Graph,
 			catalog,
 			defaults,
-			{ .m_BakeDefaults = false, .m_IsBypassed = isBypassed },
+			{
+				.m_BakeDefaults = false,
+				.m_IsBypassed = isBypassed,
+				.m_FirstOutputValues = m_FirstOutputValues,
+			},
 			ir,
 			diagnostics,
 			scratch.m_Allocator

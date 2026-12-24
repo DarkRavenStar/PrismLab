@@ -4029,6 +4029,26 @@ TEST_CASE("UiAFrameMovesInTheMinimapWhileItIsDragged")
 	CHECK(DrawnBounds(frameColor).min.y > before.min.y + 1.0f);
 }
 
+TEST_CASE("UiAColourSwatchOfACardShowsTheDisplayColour")
+{
+	HeadlessCanvas canvas;
+	canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Type = ui::SocketType::COLOR;
+	canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Color =
+	{
+		.r = 0.5f,
+		.g = 0.5f,
+		.b = 0.5f,
+		.a = 1.0f,
+	};
+
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+
+	// linear 0.5 is 186 of 255 on the screen, as in the picture of the card
+	const ui::Rect swatch = DrawnBounds(IM_COL32(186, 186, 186, 255));
+	CHECK(swatch.min.x < swatch.max.x);
+}
+
 TEST_CASE("UiADraggedFrameStaysWithItsCards")
 {
 	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasDraw.cpp

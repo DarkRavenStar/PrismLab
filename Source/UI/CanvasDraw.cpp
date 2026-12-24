@@ -830,7 +830,7 @@ namespace
 		);
 
 		painter.m_DrawList
-			->AddRectFilled(innerTopLeft, innerBottomRight, ui::PackColor(socket.m_Color), painter.ToScreenLength(4.0f));
+			->AddRectFilled(innerTopLeft, innerBottomRight, ui::PackDisplayColor(socket.m_Color), painter.ToScreenLength(4.0f));
 
 		painter.m_DrawList->AddRectFilled
 		(

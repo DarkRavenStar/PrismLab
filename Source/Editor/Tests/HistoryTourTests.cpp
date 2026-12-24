@@ -1710,6 +1710,36 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 	CHECK(workspace->m_PendingDiscardTarget == editor::NEW_DOCUMENT_SCENE);
 }
 
+TEST_CASE("ControlNAsksWhenAnUndoOfTheSameFrameModifiesTheDocument")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const u32 node = 0;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+	workspace->m_Document->MarkSaved();
+	const editor::IDocument* const document = workspace->m_Document.get();
+
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddKeyEvent(ImGuiMod_Ctrl, true);
+	DrawEditorFrame(*workspace);
+	io.AddKeyEvent(ImGuiKey_N, true);
+	io.AddKeyEvent(ImGuiKey_Z, true);
+	DrawEditorFrame(*workspace);
+	REQUIRE(workspace->m_Document->IsModified()); // both keys worked in one frame
+	DrawEditorFrame(*workspace);
+
+	CHECK(workspace->m_Document.get() == document);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NEW_SCENE);
+	CHECK(workspace->m_PendingDiscardTarget == editor::NEW_DOCUMENT_SCENE);
+}
+
 TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 {
 	const HeadlessUI headless;
@@ -1947,6 +1977,45 @@ TEST_CASE("DeleteIsAvailableForSelectedFramesAlone")
 	CHECK(editor::CanDeleteSelection(*workspace));
 }
 
+TEST_CASE("ARightClickOnACardThatIsDeletedInTheSameFrameOpensNoMenu")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	workspace->m_CanvasOptions.m_ShowMinimap = false;
+	ui::FitView(workspace->m_Canvas, workspace->m_Document->View(), false); // the first card may lie outside the Graph
+	DrawEditorFrame(*workspace);
+	const ui::CanvasState& canvas = workspace->m_Canvas;
+	const ui::Rect& card = canvas.m_NodeLayouts[0].m_Rect;
+	const ui::Vec2 header = card.min + ui::Vec2{ .x = 0.5f * (card.max.x - card.min.x), .y = 12.0f };
+	const ui::Vec2 pointer = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, header);
+	const size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddMousePosEvent(pointer.x, pointer.y);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+	DrawEditorFrame(*workspace);
+	io.AddKeyEvent(ImGuiKey_X, true);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+	DrawEditorFrame(*workspace);
+
+	REQUIRE(workspace->m_Document->View().m_Nodes.size() < nodeCount);
+	REQUIRE(!ImGui::IsMouseDown(ImGuiMouseButton_Right)); // the key and the button came in one frame
+	CHECK(ImGui::GetCurrentContext()->OpenPopupStack.Size == 0);
+}
+
 TEST_CASE("DeleteIsAvailableForASelectedLinkAlone")
 {
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
@@ -1982,6 +2051,7 @@ TEST_CASE("TheNodeSearchClosesWhenTheSocketItStartedAtMayHaveMoved")
 	REQUIRE(editor::LoadScene(*workspace, "showcase"));
 	workspace->m_IsSearchOpen = true;
 	workspace->m_WasSearchJustOpened = true;
+	workspace->m_SearchRevision = workspace->m_Document->Revision();
 	workspace->m_SearchFromSocket = workspace->m_Document->View().m_Nodes[0].m_FirstSocket;
 
 	for (u32 frame = 0; frame < 3; ++frame)
@@ -1991,6 +2061,15 @@ TEST_CASE("TheNodeSearchClosesWhenTheSocketItStartedAtMayHaveMoved")
 
 	REQUIRE(workspace->m_IsSearchOpen);
 
+	workspace->m_Document->AddNode(0, workspace->m_GraphCenterWorld);
+	DrawEditorFrame(*workspace);
+
+	CHECK(!workspace->m_IsSearchOpen);
+
+	// also when the graph changes between the drop that opens the search and its first picture
+	workspace->m_IsSearchOpen = true;
+	workspace->m_WasSearchJustOpened = true;
+	workspace->m_SearchRevision = workspace->m_Document->Revision();
 	workspace->m_Document->AddNode(0, workspace->m_GraphCenterWorld);
 	DrawEditorFrame(*workspace);
 
@@ -2077,6 +2156,11 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 	CHECK(!startupFailure({ .m_OpenPanel = "model-viewer-" }).empty());
 	CHECK(!startupFailure({ .m_OpenPanel = "schedule-nothing" }).empty());
 
+	// in a list every name counts, and the message quotes the one that is unknown
+	CHECK(startupFailure({ .m_OpenPanel = "history" }).empty());
+	CHECK(startupFailure({ .m_OpenPanel = "history,performance" }).empty());
+	CHECK(startupFailure({ .m_OpenPanel = "history,nothing" }) == "Unknown panel 'nothing'");
+
 	// A run of three frames, the shortest headless one, applies what was asked for.
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace(*workspace, { .m_OpenPanel = "search", .m_IsScripted = true }, { .m_Registry = &Registry() });
@@ -2148,6 +2232,26 @@ TEST_CASE("TheOpenOptionBringsAPanelInFrontOfTheTabThatWasShown")
 	REQUIRE_FALSE(isShown("Performance"));
 	run({ .m_OpenPanel = "performance", .m_IsScripted = true });
 	CHECK(isShown("Performance"));
+}
+
+TEST_CASE("TheOpenOptionTakesAPanelAndAPopupTogether")
+{
+	const HeadlessUI headless;
+	// the popup is named first: it must still be open after the panel has come to the front
+	const editor::WorkspaceOptions options = { .m_OpenPanel = "palette,history", .m_IsScripted = true };
+
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
+
+	for (u32 frame = 0; frame < editor::StartupFrameCount(options); ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* history = ImGui::FindWindowByName("History");
+	REQUIRE(history != nullptr);
+	CHECK(!history->Hidden);
+	CHECK(workspace->m_IsPaletteOpen);
 }
 
 // --tour, --tour-steps and --open together: the option names the panel, although the step points at one in the same place.
@@ -2370,6 +2474,49 @@ TEST_CASE("ATourRedoFollowsTheTourAfterAnEditOfTheUser")
 	REQUIRE_MESSAGE(editor::TourNext(run, *document), run.m_Error);
 	CHECK(document->View().m_Nodes.size() == 2); // the second node again, not the move of the first
 	CHECK(run.m_StateAfter[3] == run.m_StateAfter[1]);
+}
+
+TEST_CASE("EnterChoosesFromWhatWasTypedInTheSameFrame")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	ImGuiIO& io = ImGui::GetIO();
+	io.ConfigInputTrickleEventQueue = false; // the text and Enter come in one frame, as after a slow frame
+	const bool isMinimapShown = workspace->m_CanvasOptions.m_ShowMinimap;
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	io.AddInputCharactersUTF8("minimap");
+	io.AddKeyEvent(ImGuiKey_Enter, true);
+	DrawEditorFrame(*workspace);
+	CHECK(!workspace->m_IsPaletteOpen);
+	CHECK(workspace->m_CanvasOptions.m_ShowMinimap != isMinimapShown);
+	io.AddKeyEvent(ImGuiKey_Enter, false);
+	DrawEditorFrame(*workspace);
+
+	const size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	workspace->m_IsSearchOpen = true;
+	workspace->m_WasSearchJustOpened = true;
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	io.AddInputCharactersUTF8("noise");
+	io.AddKeyEvent(ImGuiKey_Enter, true);
+	DrawEditorFrame(*workspace);
+	const ui::GraphView view = workspace->m_Document->View();
+	REQUIRE(view.m_Nodes.size() == nodeCount + 1);
+	const std::string addedTitle = view.m_Nodes.back().m_Title;
+	CAPTURE(addedTitle);
+	CHECK(addedTitle.find("Noise") != std::string::npos);
 }
 
 TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")

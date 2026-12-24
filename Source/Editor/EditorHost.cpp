@@ -597,6 +597,7 @@ namespace
 		// changes it)
 		bool m_HasSeenUIScaleSetting = false;
 		f32 m_AppliedUIScaleSetting = 0.0f;
+		u32 m_UIScaleChoiceCount = 0; // Workspace::m_UIScaleChoiceCount as last applied
 		bool m_IsUIScaleSettingChanged = false; // in this run
 		// On the heap: a dialog still showing at quit may answer after this function's locals are gone.
 		std::unique_ptr<FileDialogResult> m_FileDialogOwner = std::make_unique<FileDialogResult>();
@@ -941,10 +942,12 @@ namespace
 		layoutFile = editor::LayoutFilePath(preferencesFolder, mode == editor::ClipboardMode::PRIVATE);
 		SDL_free(preferencesFolder);
 
-		if (!layoutFile.empty())
-		{
-			io.IniFilename = layoutFile.c_str();
-		}
+#if defined(__ANDROID__) || defined(PRISMLAB_OHOS_APP)
+		constexpr bool IS_APP_PACKAGE = true;
+#else
+		constexpr bool IS_APP_PACKAGE = false;
+#endif
+		io.IniFilename = editor::ChooseLayoutFile(layoutFile, io.IniFilename, IS_APP_PACKAGE);
 	}
 
 	// Creates the ImGui context and starts its two SDL backends. A backend that fails is logged and what did start is shut
@@ -976,10 +979,7 @@ namespace
 		{
 			SetLayoutFile(options, io, layoutFile);
 		}
-#if defined(__ANDROID__) || defined(PRISMLAB_OHOS_APP)
-		// the working directory of an app package is not kept for ImGui's layout file
-		io.IniFilename = nullptr;
-#endif
+
 		ui::ApplyStyle(ImGui::GetStyle());
 
 		if (window.m_IsNativeVulkan)
@@ -1437,9 +1437,11 @@ namespace
 				ApplyHostUIScale(*host.m_Application, host, setting);
 			}
 		}
-		else if (setting != loop.m_AppliedUIScaleSetting)
+		else if (setting != loop.m_AppliedUIScaleSetting || workspace.m_UIScaleChoiceCount != loop.m_UIScaleChoiceCount)
 		{
+			// the saved scale chosen beside --ui-scale does not change the setting, and yet is to be applied
 			loop.m_AppliedUIScaleSetting = setting;
+			loop.m_UIScaleChoiceCount = workspace.m_UIScaleChoiceCount;
 			loop.m_IsUIScaleSettingChanged = true;
 			ApplyHostUIScale(*host.m_Application, host, setting);
 		}
@@ -2000,6 +2002,24 @@ namespace
 #endif
 	}
 
+	// Writes the dock layout now. ImGui writes it some seconds after a change, and a stopped app may not run that long.
+	void SaveDockLayout()
+	{
+		if (ImGui::GetCurrentContext() == nullptr)
+		{
+			return;
+		}
+
+		const char* const layoutFile = ImGui::GetIO().IniFilename;
+		// before the first frame ImGui has not read the file yet, and saving would empty it
+		const bool isLayoutRead = ImGui::GetFrameCount() > 0;
+
+		if (layoutFile != nullptr && isLayoutRead)
+		{
+			ImGui::SaveIniSettingsToDisk(layoutFile);
+		}
+	}
+
 	void RunLifecycleStep(HostRun& host, editor::LifecycleStep step)
 	{
 		if (step == editor::LifecycleStep::SAVE_AUTOSAVE)
@@ -2009,6 +2029,7 @@ namespace
 		else if (step == editor::LifecycleStep::SAVE_SETTINGS)
 		{
 			SaveHostSettings(host);
+			SaveDockLayout();
 		}
 		else if (step == editor::LifecycleStep::RELEASE_SURFACE)
 		{
@@ -3581,7 +3602,8 @@ namespace
 
 			// A quit that needs no answer still ends the run while the window is away, and only a frame takes it.
 			const bool isWaiting = IsWaitingToRecover(host);
-			const bool isResting = loop.m_IsBackgrounded || (isWaiting && !host.m_Application->m_Workspace.m_IsQuitRequested);
+			const bool isQuitUnderWay = editor::IsQuitUnderWay(host.m_Application->m_Workspace);
+			const bool isResting = loop.m_IsBackgrounded || (isWaiting && !isQuitUnderWay);
 
 			if (isResting && loop.m_IsRunning)
 			{

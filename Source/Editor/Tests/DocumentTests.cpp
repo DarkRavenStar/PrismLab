@@ -2721,6 +2721,50 @@ TEST_CASE("ANodeShowsItsPictureWhileAnotherNodeHasAnError")
 	CHECK(view.m_Nodes[0].m_PreviewPixels[0] != view.m_Nodes[1].m_PreviewPixels[0]);
 }
 
+TEST_CASE("AColourNodeFedByALinkShowsThePictureOfTheLink")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const u32 color = material::FindNodeType(editor::MaterialCatalogue(), "RGB");
+	REQUIRE(color != material::INVALID_TYPE);
+	material::MaterialDescription description;
+	description.m_Nodes.push_back(
+	{
+		.m_Type = color,
+		.m_Position = { 0.0f, 0.0f },
+	});
+
+	description.m_Nodes.push_back(
+	{
+		.m_Type = color,
+		.m_Position = { 300.0f, 0.0f },
+	});
+
+	description.m_Values.push_back(
+	{
+		.m_Node = 0,
+		.m_Input = 0,
+		.m_Value = { 1.0f, 0.0f, 0.0f, 1.0f },
+	});
+
+	description.m_Links.push_back(
+	{
+		.m_FromNode = 0,
+		.m_FromOutput = 0,
+		.m_ToNode = 1,
+		.m_ToInput = 0,
+	});
+
+	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeMaterialDocument(description, "linked colour");
+	REQUIRE(document != nullptr);
+	document->Update();
+	const ui::GraphView view = document->View();
+	REQUIRE(view.m_Nodes.size() == 2);
+	REQUIRE(view.m_Links.size() == 1);
+	REQUIRE(view.m_Nodes[0].m_PreviewPixels != nullptr);
+	REQUIRE(view.m_Nodes[1].m_PreviewPixels != nullptr);
+	CHECK(view.m_Nodes[1].m_PreviewPixels[0] == view.m_Nodes[0].m_PreviewPixels[0]);
+}
+
 TEST_CASE("ANodeWithAnErrorShowsNoPictureOfItsOtherInputs")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());

@@ -77,7 +77,12 @@ namespace
 
 	// Uploads the image of graph slot `slot` to the viewer. False when the model has no image there or the upload failed
 	// (logged).
-	bool BindModelImageToGraphSlot(editor::ModelViewerGPU& gpu, const render::ModelAsset& model, u32 slot)
+	bool BindModelImageToGraphSlot(
+		editor::ModelViewerGPU& gpu,
+		const render::ModelAsset& model,
+		u32 slot,
+		jobs::JobSystem* jobs
+	)
 	{
 		const std::size_t imageCount = model.m_Images.size();
 
@@ -94,15 +99,7 @@ namespace
 			return false;
 		}
 
-		const bool isUploaded = render::ViewerSetGraphTexture
-		(
-			gpu.m_Viewer,
-			slot,
-			image.m_Rgba.data(),
-			image.m_Width,
-			image.m_Height,
-			image.m_IsSrgb
-		);
+		const bool isUploaded = render::ViewerSetGraphTexture(gpu.m_Viewer, slot, image, jobs);
 
 		if (!isUploaded)
 		{
@@ -115,11 +112,11 @@ namespace
 	// The graph's ImageTexture nodes name a slot, and the document holds no image of its own: slot k samples the k-th image of the
 	// loaded model (a slot without one reads white). Called once per model, after ViewerSetModel; every slot the model does not
 	// fill is cleared, so no texture of the previous model stays bound.
-	void BindModelImagesToGraph(editor::ModelViewerGPU& gpu, const render::ModelAsset& model)
+	void BindModelImagesToGraph(editor::ModelViewerGPU& gpu, const render::ModelAsset& model, jobs::JobSystem* jobs)
 	{
 		for (u32 slot = 0; slot < render::MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
 		{
-			const bool isBound = BindModelImageToGraphSlot(gpu, model, slot);
+			const bool isBound = BindModelImageToGraphSlot(gpu, model, slot, jobs);
 
 			if (!isBound)
 			{
@@ -167,7 +164,7 @@ namespace
 			return false;
 		}
 
-		BindModelImagesToGraph(gpu, model);
+		BindModelImagesToGraph(gpu, model, jobs);
 
 		if (outliner != nullptr)
 		{
@@ -367,7 +364,7 @@ namespace
 		}
 		else
 		{
-			BindModelImagesToGraph(gpu, load.m_Model);
+			BindModelImagesToGraph(gpu, load.m_Model, &jobSystem);
 
 			if (outliner != nullptr)
 			{

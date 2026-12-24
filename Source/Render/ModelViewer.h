@@ -399,8 +399,12 @@ namespace render
 	// runs it; exposed for tests). False when the file cannot be read.
 	bool LoadViewerLightingText(ModelViewer& viewer, ShaderFileReader read);
 
-	// Binds an RGBA8 image (RGBA8_SRGB when isSrgb) to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture); runs
-	// its own short frame. Transactional: on false (bad arguments, creation or upload failure) the slot keeps what it had.
+	// Binds an image to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture) with its mip levels, made on
+	// `jobs` when it is not null; runs its own short frame. Transactional: on false (bad arguments, creation or upload failure)
+	// the slot keeps what it had.
+	bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const ModelImage& image, jobs::JobSystem* jobs = nullptr);
+
+	// The same from RGBA8 pixels (sRGB colours when isSrgb).
 	bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height, bool isSrgb = false);
 
 	// Unbinds the graph texture slot: it reads white again.

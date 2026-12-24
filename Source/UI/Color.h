@@ -44,6 +44,9 @@ namespace ui
 		return packedR | (packedG << 8) | (packedB << 16) | (packedA << 24);
 	}
 
+	// A linear colour of a material or a light as the screen shows it: display gamma on R, G and B, alpha unchanged.
+	u32 PackDisplayColor(const ColorRGBA& linear);
+
 	// Packed draw-list form back to float RGBA.
 	constexpr ColorRGBA UnpackColor(u32 packed)
 	{

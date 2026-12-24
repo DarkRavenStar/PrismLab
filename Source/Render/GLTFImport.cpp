@@ -65,8 +65,9 @@ namespace
 		"KHR_xmp_json_ld",
 	};
 
-	// A face normal shorter than this (squared) is treated as zero: the face has no area.
-	constexpr f32 MIN_NORMAL_LENGTH_SQUARED = 1e-24f;
+	// A face normal shorter than this (squared) is treated as zero: the face has no area. The smallest normal f32, so that a
+	// small model (a file in kilometres) keeps its normals.
+	constexpr f32 MIN_NORMAL_LENGTH_SQUARED = std::numeric_limits<f32>::min();
 	constexpr f32 MIN_SAME_NORMAL_COSINE = 1.0f - 1e-6f; // faces within about 0.08 degrees share their vertices
 	constexpr u32 NO_VERTEX_COPY = ~0u; // ends the list of a vertex's copies
 	// Copies of one vertex a new face is compared with. The tip of a cone may have one per face; comparing all of them would

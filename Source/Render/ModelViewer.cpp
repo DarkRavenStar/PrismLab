@@ -1949,41 +1949,53 @@ namespace render
 
 	bool ViewerSetGraphTexture(render::ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height, bool isSrgb)
 	{
-		if (viewer.m_Device == nullptr || rgba == nullptr || width == 0 || height == 0 ||
-			slot >= render::MATERIAL_TEXTURE_SLOT_COUNT)
+		if (rgba == nullptr)
+		{
+			return false;
+		}
+
+		render::ModelImage image =
+		{
+			.m_Width = width,
+			.m_Height = height,
+			.m_IsSrgb = isSrgb,
+		};
+
+		const size_t byteCount = static_cast<size_t>(width) * height * 4;
+		image.m_Rgba.assign(rgba, rgba + byteCount);
+
+		return ViewerSetGraphTexture(viewer, slot, image);
+	}
+
+	bool ViewerSetGraphTexture(render::ModelViewer& viewer, u32 slot, const render::ModelImage& image, jobs::JobSystem* jobs)
+	{
+		const bool hasPixels = !image.m_Rgba.empty();
+
+		if (viewer.m_Device == nullptr || !hasPixels || slot >= render::MATERIAL_TEXTURE_SLOT_COUNT)
 		{
 			return false;
 		}
 
 		render::Device& device = *viewer.m_Device;
-		const render::TextureHandle texture = CreateTexture
-		(
-			device,
-			{
-				.m_DebugName = "GraphTexture",
-				.m_Width = width,
-				.m_Height = height,
-				.m_Format = isSrgb ? render::TextureFormat::RGBA8_SRGB : render::TextureFormat::RGBA8,
-			}
-		);
-
-		if (core::IsNullHandle(texture))
-		{
-			return false;
-		}
+		// any slot of the graph may read any channel of the image
+		const render::TextureCodecSupport uncompressed{};
+		const render::CompressOptions options = { .m_Jobs = jobs };
+		const render::TextureRole role = image.m_IsSrgb ? render::TextureRole::COLOR : render::TextureRole::DATA;
+		const render::PreparedModelImage prepared = PrepareModelImage(std::string(), image, role, uncompressed, options);
 
 		// The slot keeps its previous texture until the new one is uploaded.
 		if (!BeginFrame(device))
 		{
-			DestroyTexture(device, texture);
-
 			return false;
 		}
 
-		const bool isUploaded = UploadToTexture(device, texture, rgba, width, height);
-		const bool isEnded = render::EndFrame(device, {}, nullptr);
+		const render::TextureHandle texture =
+			CreateModelImageTexture(device, image, role, std::string(), uncompressed, options, &prepared);
 
-		if (!isUploaded || !isEnded)
+		const bool isEnded = render::EndFrame(device, {}, nullptr);
+		const bool isCreated = !core::IsNullHandle(texture);
+
+		if (!isCreated || !isEnded)
 		{
 			DestroyTexture(device, texture);
 

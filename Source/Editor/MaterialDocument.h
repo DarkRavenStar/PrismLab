@@ -167,6 +167,7 @@ namespace editor
 		// scratch of BuildThumbnails, kept so a recompile allocates nothing once the capacities have settled
 		std::vector<ThumbnailKey> m_InstructionHashes;
 		std::vector<u32> m_ResultInstruction;
+		std::vector<u32> m_FirstOutputValues; // LowerOptions::m_FirstOutputValues of the last lowering
 		std::vector<u8> m_IsResultPreferred;
 		std::vector<u32> m_MissingNodes;
 		std::vector<u32> m_MissingValues;

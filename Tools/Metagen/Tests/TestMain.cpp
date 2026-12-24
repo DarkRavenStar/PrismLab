@@ -953,6 +953,66 @@ enum class Second { RED };
 		CHECK_FMT(shapes.m_Diagnostics.size() == 4, "four errors: %zu", shapes.m_Diagnostics.size());
 	}
 
+	// A thread-safety annotation behind the name of a member leaves the member a member; the line of a function with an export
+	// macro looks the same but for the words, and stays out.
+	void TestAnnotatedMembers()
+	{
+		const std::vector<std::string> lines =
+		{
+			"META_STRUCT()",
+			"struct A",
+			"{",
+			"    f32 m_Plain CORE_GUARDED_BY(m_Mutex);",
+			"    f32 m_WithValue CORE_GUARDED_BY(m_Pool.m_Mutexes[0]) = 1.0f;",
+			"    f32 m_Weights[4] GUARDED_BY(Lock(this)) = {};",
+			"    API f32 Length(int count);",
+			"    f32 Locked(int count) CORE_REQUIRES(m_Mutex);",
+			"    f32 Unlocked(int count) const;",
+			"    f32 m_After = 1.0f;",
+			"};",
+		};
+
+		const metagen::FileModel model = metagen::ParseHeader(JoinLines(lines));
+
+		CHECK_FMT
+		(
+			model.m_Diagnostics.empty(),
+			"every line is read: %zu diagnostics, first: %s",
+			model.m_Diagnostics.size(),
+			model.m_Diagnostics.empty() ? "none" : model.m_Diagnostics[0].m_Message.c_str()
+		);
+
+		REQUIRE(model.m_Types.size() == 1);
+		const std::vector<metagen::FieldDeclaration>& fields = model.m_Types[0].m_Fields;
+
+		REQUIRE(fields.size() == 4);
+		CHECK(fields[0].m_Name == "m_Plain");
+		CHECK(fields[1].m_Name == "m_WithValue");
+		CHECK(fields[2].m_Name == "m_Weights");
+		CHECK(fields[2].m_ContainerType == metagen::ContainerType::ARRAY);
+		CHECK(fields[2].m_CountExpression == "4");
+		CHECK(fields[3].m_Name == "m_After");
+
+		for (const metagen::FieldDeclaration& field : fields)
+		{
+			CHECK(field.m_Type == "f32");
+		}
+
+		// what cannot be reflected is an error with the annotation as without it
+		const std::vector<std::string> pointerLines =
+		{
+			"META_STRUCT()",
+			"struct B",
+			"{",
+			"    f32* m_Ring PT_GUARDED_BY(m_Mutex) = nullptr;",
+			"};",
+		};
+
+		const metagen::FileModel pointer = metagen::ParseHeader(JoinLines(pointerLines));
+
+		CHECK_FMT(pointer.m_Diagnostics.size() == 1, "one error for the pointer: %zu", pointer.m_Diagnostics.size());
+	}
+
 	// `struct Vec3 m_A{}` declares a member as `Vec3 m_A{}` does; types defined inside the struct are none.
 	void TestMembersWithTypeKeyword()
 	{
@@ -1480,6 +1540,11 @@ TEST_CASE("OutputNames")
 TEST_CASE("UnreadableMembers")
 {
 	TestUnreadableMembers();
+}
+
+TEST_CASE("AnnotatedMembers")
+{
+	TestAnnotatedMembers();
 }
 
 TEST_CASE("MembersWithTypeKeyword")

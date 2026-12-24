@@ -4,9 +4,26 @@
 #include "UI/Color.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace ui
 {
+	u32 PackDisplayColor(const ColorRGBA& linear)
+	{
+		const auto encode = [](f32 channel)
+		{
+			return std::pow(std::clamp(channel, 0.0f, 1.0f), 1.0f / DISPLAY_GAMMA);
+		};
+
+		return PackColor(
+		{
+			.r = encode(linear.r),
+			.g = encode(linear.g),
+			.b = encode(linear.b),
+			.a = linear.a,
+		});
+	}
+
 	u32 MixColors(u32 a, u32 b, f32 t)
 	{
 		u32 result = a & 0xff000000u;

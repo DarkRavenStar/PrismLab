@@ -28,7 +28,7 @@ namespace editor
 	{
 		NONE,
 		SAVE_AUTOSAVE,
-		SAVE_SETTINGS, // the settings and the recent files; a quit writes them too, a killed app never gets there
+		SAVE_SETTINGS, // the settings, the recent files and the dock layout; a quit writes them too, a killed app never gets there
 		RELEASE_SURFACE,
 	};
 
