@@ -642,7 +642,7 @@ Run `prismlab: format all (check)` before you commit.
 ### Visual Studio
 
 Visual Studio can open the folder as a CMake project (*File > Open > Folder*) and reads [`CMakePresets.json`](../CMakePresets.json).
-The repository keeps no Visual Studio-specific settings, and that path is not checked here; VS Code and Zed are the supported editors.
+The repository keeps no Visual Studio-specific settings; VS Code and Zed are the supported editors.
 
 ### Check your setup
 

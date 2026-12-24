@@ -126,7 +126,7 @@ Prints a table:
 configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
 Expected: all PASS.
 If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
-`--compilers all` runs the same for every compiler and takes much longer; the time depends on the machine (not measured here).
+`--compilers all` runs the same for every compiler and takes much longer; the time depends on the machine.
 A build can fail to link while a test program from an earlier run is still running (Windows locks the file).
 Check with `tasklist`, end that process and run again.
 
@@ -335,7 +335,7 @@ The command does the following:
 - Injects a two-finger pinch and drag.
 - Reads the log and stops the emulator.
 
-Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom <start> -> <end> (OK)` (the end value depends on the run; the recorded run gave 1.137), `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer <name>` (`vulkan-native`, or the SDL renderer's name when native Vulkan cannot start), `emulator stopped`, exit code 0.
+Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom <start> -> <end> (OK)` (the end value depends on the run), `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer <name>` (`vulkan-native`, or the SDL renderer's name when native Vulkan cannot start), `emulator stopped`, exit code 0.
 Pictures:
 
 - [android_showcase.png](Screenshots/android_showcase.png) is the view before.

@@ -3,7 +3,7 @@
 
 Usage: python -I CheckStoppedTour.py <prismlab_editor> <tour file> <output folder>
 Exit code: 0 passed, 1 failed.
-The tour's first step opens a new document, which stops the tour. The recording once went on writing pictures without an end.
+The tour's first step opens a new document, which stops the tour. The recording must then stop.
 """
 
 import pathlib

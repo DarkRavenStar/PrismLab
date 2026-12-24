@@ -1,8 +1,9 @@
 // Source/Editor/ModelViewerGPU.h
 // The picture of the Model Viewer panel: a render::ModelViewer on the editor's shared GPU device (EditorGPU.h) draws the model
-// the panel asks for (a glTF file, or the material-grid test model) lit by an image based environment (the procedural sky for
-// now) and copies the RGBA image to an SDL_Texture that ImGui draws. When the SDL_Renderer is SDL's "gpu" renderer and the
-// editor's device adopted its SDL_GPUDevice (EditorGPU.h), nothing is copied: m_Texture wraps the viewer's colour target.
+// the panel asks for (a glTF file, or the material-grid test model) lit by an image based environment (an .hdr or .exr file,
+// or the procedural sky when none is chosen) and copies the RGBA image to an SDL_Texture that ImGui draws. When the
+// SDL_Renderer is SDL's "gpu" renderer and the editor's device adopted its SDL_GPUDevice (EditorGPU.h), nothing is copied:
+// m_Texture wraps the viewer's colour target.
 //
 // Without a GPU or compiled shaders UpdateModelViewerGPU returns nullptr and the panel keeps its "no viewer" text.
 //

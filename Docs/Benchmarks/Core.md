@@ -79,8 +79,7 @@ The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 ## SIMD math (Core/Math.h)
 
 `engine_core_simd_math_bench` (Source/Core/Bench/SIMDMathBench.cpp, usage `engine_core_simd_math_bench [elements] [repeats]`) was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
-This table was recorded once.
-Build `engine_core_simd_math_bench` to reproduce it.
+Build `engine_core_simd_math_bench` to reproduce the table below.
 The backend is SSE2, the baseline of an x86-64 build without extra flags.
 Each run used 1 048 576 elements, best of 15.
 Times are ns per element:
@@ -171,7 +170,7 @@ With a sink that drops the line, throughput grows with the threads (the cost is
 With the default sink the file write serializes the threads.
 The same measurement with three sinks, 50,000 lines per thread written to a file: `fprintf` 271 and 190 lines per ms (1 and
 8 threads), one `fwrite` of the formatted line 279 and 198, `WriteFile` on the stderr handle (no C runtime lock) 293 and 145.
-`LogBench.cpp` has no such sink comparison; these figures were measured once.
+`LogBench.cpp` has no such sink comparison.
 The limit is the write itself, not a lock, and the default sink stays synchronous so that the lines logged just before an
 assert or a crash are written.
 Source/Core/Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
@@ -289,7 +288,7 @@ Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
 Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
-Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
+Each table shows the largest sizes only.
 
 ### `engine_core_radix_sort_bench`
 

@@ -79,6 +79,7 @@ These are the ones a user would notice most.
 - The material output has seven of the OpenPBR inputs: base colour, metalness, roughness, index of refraction, emission colour, normal and opacity.
   The lit preview draws every material opaque.
 - The renderer shows no skins and no animation, does not show glass behind glass, and sorts blended surfaces per object.
+- The lights of a glTF file stay as the file sets them: hiding or moving their node in the Outliner does not change them.
 - In a small window the Graph is narrow. Enlarge the window, or drag the border of the panel beside it.
 - A number that is typed but not confirmed with Enter is lost when Windows or Android ends the program by force.
 - MaterialX files keep no frames, card widths or collapsed cards; a scene file does. Pictures that a MaterialX file names are not loaded.

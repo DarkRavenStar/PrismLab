@@ -660,10 +660,10 @@ inline u32 WrapIndex(u32 index, u32 count)
 //   BAD  ->  // without its declaration.   (a column table, and a sentence wrapped onto the next line)
 // Checked by: review.
 
-// [comment.todo] TODO(name): ... with an owner.
+// [comment.todo] TODO(ABC-12): ... with a task id.
 //   No bare TODO.
 // Checked by: review.
-// TODO(owner): replace the linear search once the table is sorted
+// TODO(ABC-12): replace the linear search once the table is sorted
 
 // Entry point of the target prismlab_style_examples: runs the examples of both files and returns the number of failures.
 int RunStyleExamples();

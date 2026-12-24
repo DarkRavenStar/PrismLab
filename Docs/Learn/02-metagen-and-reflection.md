@@ -1,7 +1,7 @@
 # Metagen and reflection
 
 C++ cannot tell a program what fields a struct has.
-This guide shows how the engine gets that information anyway, at build time, with a small generator we own.
+This guide shows how the engine gets that information anyway, at build time, with a small generator in `Tools/Metagen`.
 
 ## The problem
 
@@ -87,7 +87,7 @@ The comment form uses designators in any order, and the generated check assigns 
 - [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L173) writes the compile-time check of comment tags.
 - [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L197) is the GPU layout check:
   for a struct tagged `.Hlsl = true`, metagen writes the matching HLSL struct with constant-buffer packing, and this function emits `static_assert`s for every C++ offset and the total size.
-  [`InstanceGPU`](../../Source/Render/RenderTables.h#L299) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
+  [`InstanceGPU`](../../Source/Render/RenderTables.h#L298) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
 ### The build
 

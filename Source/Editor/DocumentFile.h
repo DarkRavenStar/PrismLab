@@ -15,7 +15,7 @@
 //   std::string error;
 //   editor::SaveDocumentFile(*registry, *materialDocument, "wall.prismdoc", &error);
 //   std::unique_ptr<editor::MaterialDocument> document = editor::LoadDocumentFile(*registry, "wall.prismdoc", &error);
-// Who calls it: the editor's File menu (Workspace.cpp, main.cpp file dialog), tests.
+// Who calls it: the editor's File menu (Workspace.cpp, EditorHost.cpp file dialog), tests.
 
 #pragma once
 

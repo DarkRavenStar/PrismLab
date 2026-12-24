@@ -1,10 +1,10 @@
 // Source/Render/GPUCuller.h
-// GPU-driven culling: four compute kernels (Shaders/Cull.hlsl) cull the instance table on the GPU, compact the
+// GPU-driven culling: five compute kernels (Shaders/Cull.hlsl) cull the instance table on the GPU, compact the
 // visible rows per mesh and write one indexed indirect draw per mesh slot, so the CPU never sees the visible set. It is the
 // capability tier: the CPU path (Cull.h) stays the default, and the same visible set comes out of both (tested).
 //
 // What SDL GPU can express here, and what it cannot (details in Docs/Benchmarks/Render.md, "GPU-driven tier"):
-//   * compute pipelines, read-write storage buffers, 32-bit atomics: yes (all four kernels);
+//   * compute pipelines, read-write storage buffers, 32-bit atomics: yes (all the kernels);
 //   * indirect indexed draws, several per call (`draw_count` consecutive commands): yes, but the draw count comes from the CPU
 //     (no count buffer): a mesh nobody sees is a draw with 0 instances, so the draw count is the number of mesh slots;
 //   * a non-zero `first_instance` in the indirect command: used to point each draw at its bucket of the visible list; needs

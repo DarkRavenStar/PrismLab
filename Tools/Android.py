@@ -67,7 +67,7 @@ DISPLAY_SIZE = "1280x720"  # emulator display during `run` (logical size, set wi
 TARGET_SDK = 36
 COMPILE_SDK = 36
 ABIS = ("x86_64", "arm64-v8a")
-FRAMES_LOG = "rendered 3 frames"  # printed by Source/Editor/main.cpp through core::Log (logcat tag "engine")
+FRAMES_LOG = "rendered 3 frames"  # printed by Source/Editor/EditorHost.cpp through core::Log (logcat tag "engine")
 WINDOWS = os.name == "nt"
 
 

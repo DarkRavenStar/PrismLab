@@ -24,7 +24,7 @@ In the lists, a checked entry names the test that covers it; an unchecked entry 
 
 ## Keyboard shortcuts and mouse gestures
 
-These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also require an audit.
+These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts are not listed here.
 
 ### General
 

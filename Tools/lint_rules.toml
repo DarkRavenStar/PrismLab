@@ -175,7 +175,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "build", "Build"] # a tool built in 
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 488
+max_uses = 487
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"

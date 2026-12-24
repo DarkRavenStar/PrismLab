@@ -40,7 +40,7 @@ namespace render
 		u32 m_Width = 0;
 		u32 m_Height = 0;
 		bool m_IsSrgb = false;
-		std::vector<u8> m_Rgba; // m_Width * m_Height * 4; empty when the file could not be decoded
+		std::vector<u8> m_Rgba = {}; // m_Width * m_Height * 4; empty when the file could not be decoded
 	};
 
 	// One simplified level of a primitive (MeshOptimize.h): its triangles index the same vertex array as the full mesh.

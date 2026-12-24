@@ -753,6 +753,44 @@ TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
 	ImGui::DestroyContext(context);
 }
 
+TEST_CASE("an X typed in the frame after F2 does not delete the node that is being renamed")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = SECONDS_PER_FRAME;
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	// headless: build the atlas ourselves, no renderer backend
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
+	editor::OutlinerSelect(panel, node, false);
+
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawFrame(panel);
+	}
+
+	// The field of the new name takes the keyboard a frame or two later; a fast typist is there first.
+	io.AddKeyEvent(ImGuiKey_F2, true);
+	DrawFrame(panel);
+	io.AddKeyEvent(ImGuiKey_F2, false);
+	io.AddKeyEvent(ImGuiKey_X, true);
+	DrawFrame(panel);
+	io.AddKeyEvent(ImGuiKey_X, false);
+	DrawFrame(panel);
+	DrawFrame(panel);
+
+	scene::NodeRecord record;
+	CHECK(scene::FindNodeRecord(panel.m_Scene, node, record));
+
+	ImGui::DestroyContext(context);
+}
+
 TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 {
 	ImGuiContext* context = ImGui::CreateContext();

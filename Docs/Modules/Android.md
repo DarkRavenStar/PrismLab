@@ -3,7 +3,7 @@
 This page explains how the editor is built, run and tested on Android, and how touch input maps to the canvas.
 Read it before you build an APK or change touch handling.
 
-PrismLab on Android is the same editor source (`Source/Editor/main.cpp`) built as `libmain.so` and started by SDL3's Java host.
+PrismLab on Android is the same editor source (`Source/Editor`) built as `libmain.so` and started by SDL3's Java host.
 The Java/Gradle project is generated, disposable and ignored: `build/android-host/<abi>/org.prismlab.editor/`.
 Everything is driven by [Tools/Android.py](../../Tools/Android.py).
 Nothing machine specific is stored in the repository.

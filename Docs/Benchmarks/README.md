@@ -10,7 +10,6 @@ The pages here hold the method of each benchmark, the design variants that were 
 - [Material.md](Material.md): DXC child process against in-process compiles.
 - [Render.md](Render.md): CPU frame preparation, GPU frames, culling, backends.
 - [Scene.md](Scene.md): transform propagation.
-- [Timing_2026-12-21.md](Timing_2026-12-21.md): every number of the timing run of 2026-12-21.
 
 Each table there names its date and its program.
 A figure in them belongs to the day it was measured; later changes can move it.

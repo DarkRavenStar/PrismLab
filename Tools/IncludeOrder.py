@@ -29,7 +29,7 @@ WHAT IT CHANGES
     Line endings and indentation are kept; files are read and written as UTF-8 without newline translation. A file that has
     includes and mixes CRLF and LF cannot be checked: it is not touched, it is reported, and --check and --apply fail.
     Not touched: ThirdParty/ folders, build folders, .git, .tooling, node_modules, Tools/Metagen/Tests,
-Tools/CodeFormat, Tools/Style/Examples and Tools/Style/Expected (formatter goldens).
+    Tools/CodeFormat, Tools/Style/Examples and Tools/Style/Expected (formatter goldens).
 
 USAGES
     Called by: Tools/Check.py (lint step: `--selftest` and `--check`), by hand after the rule or a module list changed, and by

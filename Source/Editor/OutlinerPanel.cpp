@@ -61,11 +61,30 @@ namespace
 	// Lists the lines top to bottom: a depth-first walk that does not enter closed nodes. The ImGui id stack follows the
 	// path of each node (its index, then NODE_ROW_LABEL, also while it is renamed), so an open state is stored under the
 	// id of that path: a node that moves to another parent starts open again.
+	// Whether the node in `row` is above the node that is being renamed: it has to be open for the name field to be drawn.
+	[[nodiscard]] bool HoldsRenamedNode(editor::OutlinerPanel& panel, u32 row)
+	{
+		scene::SceneTables& sceneTables = panel.m_Scene;
+		u32 above = scene::RowOf(sceneTables, panel.m_Renaming);
+
+		while (above != scene::NO_ROW)
+		{
+			above = sceneTables.m_Parents[above];
+
+			if (above == row)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	void ListTreeLines(editor::OutlinerPanel& panel)
 	{
 		editor::OutlinerTree& tree = panel.m_Tree;
 		const scene::SceneTables& sceneTables = panel.m_Scene;
-		const ImGuiStorage& openStates = *ImGui::GetStateStorage();
+		ImGuiStorage& openStates = *ImGui::GetStateStorage();
 		tree.m_Lines.clear();
 		u32 depth = 0;
 		u32 row = tree.m_FirstRoot;
@@ -77,7 +96,16 @@ namespace
 			const ImGuiID openStateId = ImGui::GetID(NODE_ROW_LABEL);
 			// Open unless the user closed it.
 			const bool hasChildren = tree.m_FirstChild[row] != scene::NO_ROW;
-			const bool isOpenStateSet = openStates.GetInt(openStateId, 1) != 0;
+			bool isOpenStateSet = openStates.GetInt(openStateId, 1) != 0;
+
+			const bool holdsRenamedNode = HoldsRenamedNode(panel, row);
+
+			if (!isOpenStateSet && holdsRenamedNode)
+			{
+				openStates.SetInt(openStateId, 1);
+				isOpenStateSet = true;
+			}
+
 			const bool isOpen = hasChildren && isOpenStateSet;
 			tree.m_Lines.push_back(
 			{
@@ -935,9 +963,16 @@ namespace
 		{
 			editor::OutlinerBeginRename(panel, panel.m_Active);
 		}
+
+		// While a name is being typed no key deletes: the field takes the keyboard only a frame or two after it was asked for.
 		else if (isPlainKey && (isDeletePressed || isXPressed))
 		{
-			editor::OutlinerDeleteSelection(panel);
+			const bool isNaming = scene::RowOf(panel.m_Scene, panel.m_Renaming) != scene::NO_ROW;
+
+			if (!isNaming)
+			{
+				editor::OutlinerDeleteSelection(panel);
+			}
 		}
 	}
 
@@ -1206,6 +1241,7 @@ namespace editor
 
 		panel.m_Renaming = node;
 		panel.m_ShouldFocusRename = true;
+		panel.m_Tree.m_AreLinesOutOfDate = true; // lists the lines again, which opens what hides the node
 	}
 
 	bool OutlinerCommitRename(OutlinerPanel& panel)

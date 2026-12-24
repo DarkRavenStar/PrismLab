@@ -83,17 +83,17 @@ What each call does, from [UndoHistory.cpp](../../Source/Undo/UndoHistory.cpp):
 
 - **`BeginStep`** appends a row:
   parent is the current state, depth is the parent's plus one, the time is taken, and the row is put in front of the parent's child list (so the list is newest first).
-  The parent's redo child is set to the new step; the previous value is remembered so that a step that ends up empty can put it back ([L1292](../../Source/Undo/UndoHistory.cpp#L1292)).
+  The parent's redo child is set to the new step; the previous value is remembered so that a step that ends up empty can put it back ([`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1401)).
 - **`RecordChange`** appends one change row and copies the old and the new bytes into the byte arena.
   The history does not apply anything when it records: the caller has already changed its data and says what the old and new bytes were.
-- **`EndStep`** closes the outermost pair; a step with no change is dropped again ([L1300](../../Source/Undo/UndoHistory.cpp#L1300)).
+- **`EndStep`** closes the outermost pair; a step with no change is dropped again ([`EndStep`](../../Source/Undo/UndoHistory.cpp#L1446)).
 - **`Undo`** first checks the step (see "Domains": every domain bound, every generic patch fits), then reverts its changes newest first by writing each change's old bytes through its domain.
-  It sets the parent's redo child to the step it left and makes the parent current ([L1575](../../Source/Undo/UndoHistory.cpp#L1576)).
-- **`Redo`** applies the changes of the redo child oldest first ([L1605](../../Source/Undo/UndoHistory.cpp#L1606)).
-- **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([L1632](../../Source/Undo/UndoHistory.cpp#L1633), [L1803](../../Source/Undo/UndoHistory.cpp#L1804)).
+  It sets the parent's redo child to the step it left and makes the parent current ([`Undo`](../../Source/Undo/UndoHistory.cpp#L1705)).
+- **`Redo`** applies the changes of the redo child oldest first ([`Redo`](../../Source/Undo/UndoHistory.cpp#L1735)).
+- **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1762)).
 - **`Earlier` and `Later`** count in creation order, as Vim's `g-` and `g+` do, not along the tree:
   from state 4, `Earlier(1)` is state 3 even though 3 is on another branch.
-- **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([L1710](../../Source/Undo/UndoHistory.cpp#L1711)).
+- **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([`JumpToTime`](../../Source/Undo/UndoHistory.cpp#L1840)).
 
 Costs:
 
@@ -236,7 +236,7 @@ The panel only draws the rows in view.
   What it records: node, socket and link rows (structural edits, handles kept).
 - **[Source/Scene](Scene.md)**:
   `scene::SCENE_CHANGES`.
-  What it records: added and deleted nodes, node name, parent, local transform and visibility.
+  What it records: added and removed nodes, name, parent, local transform and visibility.
 - **the editor's graph document**:
   `editor::GRAPH_DOCUMENT_CHANGES`.
   What it records: node layout, socket values, frames, node settings.
@@ -246,7 +246,7 @@ The panel only draws the rows in view.
 - **a settings struct**:
   `undo::OBJECT_FIELDS`.
   What it records: reflected fields.
-  Only tests call it; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1321)).
+  Only tests call it; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1406)).
 
 ## Limits
 

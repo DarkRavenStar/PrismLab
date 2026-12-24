@@ -3219,8 +3219,8 @@ TEST_CASE("AFrameAroundAFrameLeavesTheInnerHeaderFree")
 	const size_t frameCount = document->View().m_Frames.size();
 	REQUIRE(frameCount >= 2);
 
-	const ui::FrameRow& inner = document->View().m_Frames[frameCount - 2];
-	const ui::FrameRow& outer = document->View().m_Frames[frameCount - 1];
+	const ui::FrameRow inner = document->View().m_Frames[frameCount - 2];
+	const ui::FrameRow outer = document->View().m_Frames[frameCount - 1];
 	CHECK(outer.m_Position.y <= inner.m_Position.y - ui::FRAME_HEADER_HEIGHT);
 	CHECK(outer.m_Position.x < inner.m_Position.x);
 }
@@ -3240,8 +3240,8 @@ TEST_CASE("AFrameAroundALooseFrameLeavesItsHeaderFree")
 	const size_t frameCount = document->View().m_Frames.size();
 	REQUIRE(frameCount >= 2);
 
-	const ui::FrameRow& inner = document->View().m_Frames[frameCount - 2];
-	const ui::FrameRow& outer = document->View().m_Frames[frameCount - 1];
+	const ui::FrameRow inner = document->View().m_Frames[frameCount - 2];
+	const ui::FrameRow outer = document->View().m_Frames[frameCount - 1];
 	CHECK(outer.m_Position.y <= inner.m_Position.y - ui::FRAME_HEADER_HEIGHT);
 }
 

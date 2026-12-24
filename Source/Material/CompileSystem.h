@@ -3,7 +3,7 @@
 // Requests and results are plain records in two caller-owned spans; the system keeps no state.
 // Each material is independent (its own graph, its own IR), so the jobs share only the read-only catalogue. The result of
 // a material is the same for any worker count and steal seed (Tests/MaterialTests.cpp compares with the serial pipeline).
-// Who calls it: the tests (Tests/MaterialTests.cpp).
+// Who calls it: the tests (Tests/MaterialTests.cpp); `InterpretImage` below also draws the editor's thumbnails.
 
 #pragma once
 

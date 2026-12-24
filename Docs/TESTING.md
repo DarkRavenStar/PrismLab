@@ -59,7 +59,7 @@ Then, once per run:
    - [CheckIntegration.py](../Tools/CheckIntegration.py): no bypass of the shared job system or registry.
    - [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py): member names in comments exist.
    - [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py): `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
-   - The selftests of every `Check*.py` script and of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py`, `Lint.py`, `SceneScreenshots.py`, `SymbolizeCrash.py` and the reflection benchmark script, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
+   - The selftests of every `Check*.py` script and of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py`, `Lint.py`, `SceneScreenshots.py`, `SymbolizeCrash.py`, `PackageRelease.py` and the reflection benchmark script, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
    - [CheckDocLinks.py](../Tools/CheckDocLinks.py):
      every link of the Markdown files under `Docs/` and of `README.md`, and the `// Guide:` comments of the learning guides.
    - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [Lint.py](../Tools/Lint.py):
@@ -270,7 +270,7 @@ How to read the result pages:
 
 This part says what the continuous integration (CI) builds and checks, how a release is cut and packaged, how to run the workflows offline, and how to attach a GPU runner.
 Editor setup (VS Code and Zed) is in [BUILDING.md](BUILDING.md#10-editor-setup-vs-code-and-zed).
-The workflows in `.github/workflows/` describe what GitHub Actions should build, test and package.
+The workflows in `.github/workflows/` define what GitHub Actions will build, test and package.
 
 ### Workflows
 
@@ -325,6 +325,8 @@ Packaging rules:
 
 - The Windows jobs run on `windows-2022`.
 - The packager never packs a path with a `Debug` folder.
+- `prismlab_lint`, `codeformat` and `metagen` are packed only when their `--source-hash` is the hash of the sources in the checkout ([ToolSources.py](../Tools/ToolSources.py)); the smoke test asks the unpacked programs again.
+- A program whose file name differs from the expected one only in upper and lower case stops the packing.
 - It fails, and never falls back to raw HLSL, when the editor build has no compiled `.spv` or `.dxil` shaders in `shaders/`.
 - On Linux each tool is configured directly with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release`; no preset is needed.
 - The programs link the dynamic C runtime.

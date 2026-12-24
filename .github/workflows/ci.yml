@@ -1,6 +1,6 @@
 # .github/workflows/ci.yml
-# CPU / headless CI on GitHub-hosted runners (free for public repositories). GPU tests skip themselves (exit code 77) without a GPU;
-# Docs/TESTING.md explains running this file offline with `act` and attaching a self-hosted Windows runner for the RTX GPU tests.
+# CPU / headless CI on GitHub-hosted runners. GPU tests skip themselves (exit code 77) without a GPU;
+# Docs/TESTING.md explains running this file offline with `act` and attaching a self-hosted Windows runner for the GPU tests.
 name: ci
 
 on:
@@ -71,7 +71,10 @@ jobs:
             - name: Install build dependencies
               run: |
                   sudo apt-get update
-                  sudo apt-get install -y cmake ninja-build clang libx11-dev libxext-dev libxrandr-dev libxcursor-dev                       libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev                       libasound2-dev libpulse-dev libdrm-dev libgbm-dev libudev-dev
+                  sudo apt-get install -y cmake ninja-build clang libx11-dev libxext-dev libxrandr-dev \
+                      libxcursor-dev libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev \
+                      libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev libdrm-dev libgbm-dev \
+                      libudev-dev
             - name: Configure (linux-clang-asan-ubsan)
               run: cmake --preset linux-clang-asan-ubsan
             - name: Build

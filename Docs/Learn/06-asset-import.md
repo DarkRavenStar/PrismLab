@@ -100,7 +100,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 - [`ExportMaterialX`](../../Source/Material/MaterialX.h#L107) writes it back, converting types and warning for nodes that MaterialX has no name for.
 - The editor calls it from [`ImportMaterialXText`](../../Source/Editor/MaterialXFile.cpp#L68), whose messages go to the log panel.
 - The tests:
-  [`ImportsOpenPbrFixture`](../../Source/Material/Tests/MaterialXTests.cpp#L727) reads a fixture from `Source/Material/Tests/Mtlx`, and `SampleRoundTripsAndEvaluatesTheSame` exports, re-imports, and checks that the two descriptions are equivalent and evaluate to the same surface.
+  [`ImportsOpenPbrFixture`](../../Source/Material/Tests/MaterialXTests.cpp#L757) reads a fixture from `Source/Material/Tests/Mtlx`, and `SampleRoundTripsAndEvaluatesTheSame` exports, re-imports, and checks that the two descriptions are equivalent and evaluate to the same surface.
 
 ## Try it
 

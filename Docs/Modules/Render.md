@@ -73,7 +73,7 @@ The renderer builds each frame as a frame graph (see the next section) and runs 
 2. **Particles**, when a particle system is attached: a compute pass simulates them.
 3. **Culling.**
    The CPU path culls in the `Forward` prepare job: frustum test, sort, draw stream.
-   The GPU path runs four compute kernels instead and draws with one indirect call.
+   The GPU path runs compute kernels instead and draws with one indirect call.
    Both pick a level of detail for each instance.
 4. **Forward.**
    The instances are drawn with back-face culling set in the pipeline.
@@ -563,7 +563,7 @@ The set is set 0 of the bindless pipeline layout and holds three runtime arrays 
 The bindings are `PARTIALLY_BOUND` (unused entries stay empty) and `UPDATE_AFTER_BIND` (an entry can be written while earlier frames still use the set), and are visible to every shader stage.
 
 How a resource gets in:
-when a texture or storage buffer is created, a heap index comes from `OffsetAllocator`, a vendored allocator with O(1) allocate and free ([VulkanDevice.h](../../Source/Render/Vulkan/VulkanDevice.h#L381-L384)), and the descriptor is written at that index.
+when a texture or storage buffer is created, a heap index comes from `OffsetAllocator`, a vendored allocator with O(1) allocate and free ([VulkanDevice.h](../../Source/Render/Vulkan/VulkanDevice.h#L382-L385)), and the descriptor is written at that index.
 The shader samples texture `i` with sampler `i`.
 The index goes back only after the frame's wait (see "Resource caps and lifetimes").
 

@@ -260,7 +260,7 @@ The material compiler walks the plain topological order on one thread ([Material
 
 ### Data layout
 
-Each table is a `core::HandlePool` (it keeps the generation, the in-use flag and the free list of a slot) plus one `std::vector` per column, all indexed by the slot number ([Graph.h](../../Source/Graph/Graph.h#L29-L74)).
+Each table is a `core::HandlePool` (it keeps the generation, the in-use flag and the free list of a slot) plus one `std::vector` per column, all indexed by the slot number ([Graph.h](../../Source/Graph/Graph.h#L30-L75)).
 A pass that needs only `m_Sockets.m_Node` touches only that column.
 Removed rows leave holes that loops skip with `core::IsSlotInUse`.
 Adjacency is stored inside the tables as intrusive singly linked lists of slot numbers, so a link change allocates nothing and a hop is one array load:
@@ -303,7 +303,7 @@ The walk was chosen over "add the link, run the full topological sort and undo o
 2. Put every node with in-degree 0 into a min-heap of slot numbers.
 3. Pop the smallest slot, append it to the order, and decrement the in-degree of the node behind each of its links ([ReleaseSuccessors](../../Source/Graph/Graph.cpp#L957-L983)); a node that reaches 0 is pushed.
 4. If fewer nodes came out than exist, the rest sit on or behind a cycle: the result is `CYCLE` with an empty span.
-   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L2096-L2110)).
+   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L2097-L2111)).
 
 Cost:
 O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with both scratch vectors kept between rebuilds so a rebuild allocates nothing once warm.

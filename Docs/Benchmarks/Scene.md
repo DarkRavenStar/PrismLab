@@ -36,7 +36,7 @@ Left out, it is `0,4,8`.
 - `0w`, `4w` and `8w` use the job system with that many workers. `0w` runs inline.
 
 Measured on 2026-11-08.
-The run of 2026-12-21 is in [Timing run 2026-12-21](#timing-run-2026-12-21) at the end of this page; where it measures the same rows, its numbers are the current ones.
+The [Timing run 2026-12-21](#timing-run-2026-12-21) at the end of this page has newer numbers for some of these rows; where it shows the same row, its number is the current one.
 
 | Shape | Nodes | Levels | serial full | 0w full | 0w sparse | 4w full | 4w sparse | 8w full | 8w sparse |
 |---|---|---|---|---|---|---|---|---|---|
@@ -63,7 +63,6 @@ Reading the table:
 - An idle scene costs nothing.
 
 The table was recorded on 2026-11-08.
-The rows measured again on 2026-12-21 are in [Timing_2026-12-21.md](Timing_2026-12-21.md).
 The second table below is Part 2 of the bench, a different measurement, and is not comparable with the first.
 
 ## How the parent matrix is found (full recompute)
@@ -81,7 +80,6 @@ All four give the same matrices.
 `n/a` in the table: the benchmark does not run `walk` for 1000 chains above 100 000 nodes.
 
 Measured on 2026-11-08.
-The run of 2026-12-21 is in [Timing run 2026-12-21](#timing-run-2026-12-21) at the end of this page; where it measures the same rows, its numbers are the current ones.
 
 | Shape | Nodes | 1 thread row | slot | handle | walk | 8w row | 8w slot | 8w handle |
 |---|---|---|---|---|---|---|---|---|
@@ -131,11 +129,11 @@ Not included: `m_LevelStarts` (4 bytes per level), the list of free slots, the s
 
 ## Timing run 2026-12-21
 
-Build preset `msvc-release`.
+Build preset `msvc-release`; the `prismlab_scene_propagation_bench` runs used a separate build of the same scene code.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
 Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
-Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
+Each table shows the largest sizes only.
 
 ### `prismlab_scene_propagation_bench` `--sizes 10000,100000 --repeat 5 --workers 4`
 

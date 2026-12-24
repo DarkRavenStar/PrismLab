@@ -104,7 +104,7 @@ Material graphs compile while the editor runs:
 
 ## Memory
 
-Editor and renderer on the stress scene at 1920x1080, median of 5 runs, on the released sources.
+Editor and renderer on the stress scene at 1920x1080, median of 5 runs.
 
 | Process | Peak working set (MiB) | Rise in graphics memory, whole card (MiB) |
 |---|---:|---:|
@@ -132,7 +132,7 @@ On the phone the editor, in a Debug build, holds 275 MiB (PSS), with no growth o
 
 ### Editor
 
-Stress scene at 1920x1080 on the SDL GPU renderer with the frame limit off, on the released sources.
+Stress scene at 1920x1080 on the SDL GPU renderer with the frame limit off.
 
 | Measure | Time (ms) |
 |---|---:|

@@ -43,7 +43,7 @@ The flush then removes dead rows and counting-sorts by depth in O(rows).
 A flush with nothing to do costs one flag test.
 
 The saved columns are the reflected part of `SceneTables`.
-They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion`, `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L140-L143)) `m_ModelName` (the model the file was made with) and `m_ModelShapeHash` (a hash of that model's nodes): the Outliner says so when it loads the file onto another model or a changed one.
+They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion`, `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L142-L145)) `m_ModelName` (the model the file was made with) and `m_ModelShapeHash` (a hash of that model's nodes): the Outliner says so when it loads the file onto another model or a changed one.
 Nothing in `SceneRuntime` is saved: world matrices, depths, handle map, dirty flags, selection and render rows.
 
 ## Usages
@@ -151,7 +151,7 @@ The levels exist because a parent row is always before its child rows; the alter
 
 ### Transform propagation
 
-`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L1188-L1223)):
+`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L1189-L1224)):
 
 1. Flush the structure.
    If no row is dirty, clear last frame's `m_WorldChanged` flags if any are set, and return: an idle scene costs nothing.
@@ -185,7 +185,7 @@ So the "sparse" case (1 percent of the rows edited) is 5 times cheaper than a fu
 ### Save and load
 
 `SceneToJSON` writes the reflected columns (names, parents as row numbers, locals, visibility, links) with the layout hash.
-`SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp#L74-L149)) reads into a separate scene, runs `CheckSavedColumns` (version, equal column lengths, parents in range, finite transforms, no cycle, depth limit) and repairs rotations that are off unit length.
+`SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp#L74-L150)) reads into a separate scene, runs `CheckSavedColumns` (version, equal column lengths, parents in range, finite transforms, no cycle, depth limit) and repairs rotations that are off unit length.
 It then runs `RebuildRuntime` on the incoming scene (flush, which sorts if the rows are not in level order; allocate handles; mark every row dirty) and only then replaces the content of `scene`, so a bad file leaves the old scene untouched.
 JSON fields are read by name, so a file written with another layout of `LocalTransformComponent` still loads (new fields take their defaults, removed ones are ignored), and the result says "migrated" in `SceneCheck::m_Message`.
 The file is written through `platform::WriteFileAtomically`.

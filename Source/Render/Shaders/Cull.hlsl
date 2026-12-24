@@ -1,5 +1,5 @@
 // Source/Render/Shaders/Cull.hlsl
-// GPU frustum and Hi-Z occlusion culling and compaction (the GPU-driven capability tier), six small kernels over one resource set:
+// GPU frustum and Hi-Z occlusion culling and compaction (the GPU-driven tier), five kernels (two also have wave variants):
 //   CSReset    zero the counters
 //   CSCount    one thread per instance: visible? then pick the level of detail and count the row in its (level, mesh) bucket (one
 //              atomic per row), and keep, per row, bucket and position

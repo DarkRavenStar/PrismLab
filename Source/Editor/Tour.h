@@ -18,7 +18,7 @@
 //   if (editor::StartTour(run, file, document->IsModified()) == editor::TourStatus::NEEDS_SAVE_DECISION) { ask; }
 //   editor::BeginTour(run, *freshDocument);        // after the caller made a fresh document of file.m_Scene
 //   editor::TourNext(run, *freshDocument);  editor::TourBack(run, *freshDocument);
-// Who calls it: Workspace.cpp (Help > Tours menu, the overlay), main.cpp (--app.tour-path), the tests.
+// Who calls it: Workspace.cpp (Help > Tours menu, the overlay), EditorHost.cpp (--app.tour-path), the tests.
 // Panel setups are view state, not document edits: they are applied when a step is shown (by Next or Back) and are not undone.
 // Writing a tour: Docs/WRITING_TOURS.md.
 

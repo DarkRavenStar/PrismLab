@@ -28,7 +28,7 @@ There are two renderers behind the same `Device` API, and it helps to know which
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
   It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2309).
-  The editor's stress panel ([the editor's stress panel](../Source/Editor/StressGPU.cpp#L275)), the material preview and the render tool use it.
+  [The editor's stress panel](../Source/Editor/StressGPU.cpp#L275), the material preview and the render tool use it.
 
 Both paths record a frame graph, run it on a `Device`, and draw into an offscreen colour texture.
 Neither draws into a swapchain image.
@@ -86,7 +86,7 @@ A [`ModelInstance`](../Source/Render/ModelAsset.h#L80) is one draw of one primit
 
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L75), and the model is the same for any worker count.
-[The render tool](../Source/Render/Tools/RenderTool.cpp#L1852) passes one.
+[The render tool](../Source/Render/Tools/RenderTool.cpp#L1853) passes one.
 The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L331) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L369)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
 Its import call in [`ImportModel`](../Source/Editor/ModelLoad.cpp#L69) passes no job system, so inside that job the images decode one after the other.
 It passes a stop flag: closing the editor or choosing another model ends the import before its next image or primitive.
@@ -110,22 +110,22 @@ a file that requires an extension the importer cannot read (for example compress
 ## 2. Tables: meshes, materials and instances
 
 **In:** meshes, materials and instance descriptions.
-**Out:** three CPU tables that are the source of truth for path B: [`MeshTable`](../Source/Render/RenderTables.h#L104), [`MaterialTable`](../Source/Render/RenderTables.h#L171) and [`InstanceTable`](../Source/Render/RenderTables.h#L232).
+**Out:** three CPU tables that are the source of truth for path B: [`MeshTable`](../Source/Render/RenderTables.h#L103), [`MaterialTable`](../Source/Render/RenderTables.h#L170) and [`InstanceTable`](../Source/Render/RenderTables.h#L231).
 They live in [RenderTables.h](../Source/Render/RenderTables.h).
 
 - **Meshes.**
   [`AddMesh`](../Source/Render/RenderTables.cpp#L156) copies geometry into shared vertex and index arrays, into the first hole that fits ([`TakeFreeRange`](../Source/Render/RenderTables.cpp#L23), first fit), else at the end.
-  A [`MeshRecord`](../Source/Render/RenderTables.h#L76) says which slice of those arrays one mesh owns, its bounding sphere, and up to three simplified levels of detail stored right behind the full mesh.
-  A mesh is named by a handle; there are at most [`MAX_MESHES`](../Source/Render/RenderTables.h#L23) (12 bits of the sort key).
-  The table logs recent geometry changes (the last [`MAX_GEOMETRY_CHANGES`](../Source/Render/RenderTables.h#L102)), so a renderer that is only a little behind uploads just those ranges; one further behind uploads everything.
+  A [`MeshRecord`](../Source/Render/RenderTables.h#L75) says which slice of those arrays one mesh owns, its bounding sphere, and up to three simplified levels of detail stored right behind the full mesh.
+  A mesh is named by a handle; there are at most [`MAX_MESHES`](../Source/Render/RenderTables.h#L22) (12 bits of the sort key).
+  The table logs recent geometry changes (the last [`MAX_GEOMETRY_CHANGES`](../Source/Render/RenderTables.h#L101)), so a renderer that is only a little behind uploads just those ranges; one further behind uploads everything.
 - **Materials.**
-  A [`MaterialRecord`](../Source/Render/RenderTables.h#L153) holds the base colour, metallic, roughness, emissive factors and five texture numbers.
-  There are at most [`MAX_MATERIALS`](../Source/Render/RenderTables.h#L24) (16 bits of the sort key).
+  A [`MaterialRecord`](../Source/Render/RenderTables.h#L152) holds the base colour, metallic, roughness, emissive factors and five texture numbers.
+  There are at most [`MAX_MATERIALS`](../Source/Render/RenderTables.h#L23) (16 bits of the sort key).
   The table has one version number, and the GPU copy is re-uploaded whole when it changes, because materials are few.
 - **Instances.**
-  The [`InstanceTable`](../Source/Render/RenderTables.h#L232) is a struct of arrays.
+  The [`InstanceTable`](../Source/Render/RenderTables.h#L231) is a struct of arrays.
   The first four arrays hold the world bounding sphere (x, y, z, radius) and are kept apart because the cull loop reads only those and the pass mask.
-  The other arrays hold the pass mask (a bit per [`PassType`](../Source/Render/RenderTables.h#L33); 0 means free or hidden), the 3x4 world transform, the mesh index and generation, and the material index.
+  The other arrays hold the pass mask (a bit per [`PassType`](../Source/Render/RenderTables.h#L32); 0 means free or hidden), the 3x4 world transform, the mesh index and generation, and the material index.
   An instance is named by its row number, and the row is the same row in the GPU instance buffer.
   Rows stay put until [`RemoveInstance`](../Source/Render/RenderTables.cpp#L492) frees one for reuse, so a row carries no generation: do not keep a row after removing it.
   [`AddInstance`](../Source/Render/RenderTables.cpp#L453) computes the world sphere from the mesh's sphere and the transform, and [`SetTransforms`](../Source/Render/RenderTables.cpp#L534) does the same for many rows at once, 64 at a time.
@@ -134,13 +134,13 @@ They live in [RenderTables.h](../Source/Render/RenderTables.h).
 **Dirty blocks.**
 [`MarkDirty`](../Source/Render/RenderTables.cpp#L293) marks the block of [`DIRTY_BLOCK_ROWS`](../Source/Render/RenderTables.h#L21) (256) rows that contains a changed row.
 A block does not hold a "dirty" bit.
-It holds the table version at which it last changed, and each renderer keeps its own [`DirtyRowsReader`](../Source/Render/RenderTables.h#L205) with the version it has already copied.
+It holds the table version at which it last changed, and each renderer keeps its own [`DirtyRowsReader`](../Source/Render/RenderTables.h#L204) with the version it has already copied.
 [`CollectDirtyRanges`](../Source/Render/RenderTables.cpp#L313) turns the blocks newer than that version into runs of rows, and [`MarkDirtyRowsSeen`](../Source/Render/RenderTables.cpp#L361) moves the reader on after the copy.
 Several renderers can therefore mirror one table without hiding each other's changes.
 The cost is measured in [Benchmarks/Render.md, "GPU frames"](Benchmarks/Render.md#gpu-frames-offscreen-960-x-540-1--of-the-instances-move-every-frame): in the measured run, moving 1 % of 100,000 rows dirtied 5 blocks, so 1,280 rows (80 KiB) are uploaded instead of the 6.4 MB table.
 
 **GPU records.**
-The renderer packs rows into plain records that the shaders read: [`InstanceGPU`](../Source/Render/RenderTables.h#L299) (64 bytes: the 3x4 transform and the material id), an opt-in [`InstancePackedGPU`](../Source/Render/RenderTables.h#L316) (32 bytes), [`MaterialGPU`](../Source/Render/RenderTables.h#L330) (80 bytes), [`CullRecordGPU`](../Source/Render/RenderTables.h#L343) (32 bytes, for GPU culling) and [`MeshRecordGPU`](../Source/Render/RenderTables.h#L356) (64 bytes).
+The renderer packs rows into plain records that the shaders read: [`InstanceGPU`](../Source/Render/RenderTables.h#L298) (64 bytes: the 3x4 transform and the material id), an opt-in [`InstancePackedGPU`](../Source/Render/RenderTables.h#L315) (32 bytes), [`MaterialGPU`](../Source/Render/RenderTables.h#L329) (80 bytes), [`CullRecordGPU`](../Source/Render/RenderTables.h#L342) (32 bytes, for GPU culling) and [`MeshRecordGPU`](../Source/Render/RenderTables.h#L355) (64 bytes).
 [Benchmarks/Render.md, "Memory per instance row"](Benchmarks/Render.md#memory-per-instance-row) gives the bytes per row: 80 bytes per instance on the CPU and 64 on the GPU for the instance record.
 
 ```mermaid
@@ -175,7 +175,7 @@ These callers fill it:
 - [`CreateModelShowcase`](../Source/Render/ModelShowcase.cpp#L509) copies a loaded `ModelAsset` into the tables, one mesh per primitive and one instance per model instance, with the material factors and, on native Vulkan with the bindless tier, the textures.
 - [the material preview](../Source/Render/MaterialPreview.cpp#L72) adds one instance of a preview shape.
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) feeds the renderer through the model viewer.
-  [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L255) computes world matrices level by level with `ParallelFor`.
+  [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L257) computes world matrices level by level with `ParallelFor`.
   Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L753) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1235), so path A moves with the scene.
 
 ## 4. Culling, sort key and draw stream
@@ -340,8 +340,8 @@ A **backend** is the code that turns `Device` calls into one graphics API.
 - **Native Vulkan** is our own Vulkan 1.3 backend ([VulkanCommands.cpp](../Source/Render/Vulkan/VulkanCommands.cpp), [VulkanDevice.cpp](../Source/Render/Vulkan/VulkanDevice.cpp)).
 - **SDL GPU** is the graphics layer of the SDL library, which runs on Direct3D 12 or Vulkan.
 
-[`CreateDevice`](../Source/Render/Device.cpp#L934) tries native Vulkan first unless another backend is named, and falls back to SDL GPU ([`SDL_CreateGPUDevice`](../Source/Render/Device.cpp#L712)).
-When `vulkan` is named and native Vulkan fails it [returns false](../Source/Render/Device.cpp#L689) instead of falling back.
+[`CreateDevice`](../Source/Render/Device.cpp#L969) tries native Vulkan first unless another backend is named, and falls back to SDL GPU ([`SDL_CreateGPUDevice`](../Source/Render/Device.cpp#L714)).
+When `vulkan` is named and native Vulkan fails it [returns false](../Source/Render/Device.cpp#L1017) instead of falling back.
 [`CreateVulkanDevice`](../Source/Render/Vulkan/VulkanDevice.cpp#L2161) needs Vulkan 1.3 with [the required features](../Source/Render/Vulkan/VulkanDevice.cpp#L1382): dynamic rendering, synchronization2, timeline semaphores, maintenance4 and indirect draws with a first instance.
 Everything else is an optional capability **tier** with a fallback ([tiers](../Source/Render/Device.h#L319) and the tiers after it), and `--disable-tier` forces the fallback so tests can compare both.
 
@@ -442,7 +442,7 @@ What happens next depends on who asked for the frame.
 
 - **Readback to the CPU.**
   When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L3097) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
-  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3291)) and the golden-image tests use this.
+  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3292)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
   [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2061) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2108).

@@ -56,7 +56,7 @@
       "m_Highlight": "node:1"
     },
     {
-      "m_Title": "A glossy coat",
+      "m_Title": "A glossy finish",
       "m_Text": "specular_roughness 0.16 keeps the highlights small and sharp, like freshly polished paint.",
       "m_Command": "SET_VALUE",
       "m_Node": 1,

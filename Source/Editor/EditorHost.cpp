@@ -3711,7 +3711,9 @@ namespace
 			text += "\n\nStarted without --renderer, PrismLab picks a renderer itself.";
 		}
 
+#if !defined(__ANDROID__) && !defined(__OHOS__)
 		text += "\n\nRun PrismLab from a terminal to see its log.";
+#endif
 
 		if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PrismLab", text.c_str(), nullptr))
 		{
@@ -4245,7 +4247,10 @@ namespace
 				return EXIT_SKIPPED;
 			}
 
-			ShowFailure(options, isHeadless, std::string("PrismLab could not start the video system.\n\n") + SDL_GetError());
+			// Read before the call: its default argument asks SDL for the video driver, which replaces the error text, and
+			// the order in which arguments are evaluated is open.
+			const std::string reason = std::string("PrismLab could not start the video system.\n\n") + SDL_GetError();
+			ShowFailure(options, isHeadless, reason);
 
 			return 1;
 		}

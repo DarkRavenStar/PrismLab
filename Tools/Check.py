@@ -894,6 +894,7 @@ def lint_step():
         "Lint.py",
         "SceneScreenshots.py",
         "SymbolizeCrash.py",
+        "PackageRelease.py",
         "../Source/Reflect/Bench/Measure.py",
     ):
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])

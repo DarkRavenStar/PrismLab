@@ -214,7 +214,7 @@ namespace
 		const editor::MaterialResult* m_Material = nullptr;
 	};
 
-	// The state main.cpp keeps for the three panels.
+	// The state EditorHost.cpp keeps for the three panels.
 	struct Panels
 	{
 		editor::ModelViewerGPU m_ModelViewerGpu;
@@ -246,7 +246,7 @@ namespace
 		editor::RebuildStressScene(panels.m_Stress);
 	}
 
-	// One application frame of the panels named in `panelBits`, in the order main.cpp updates them.
+	// One application frame of the panels named in `panelBits`, in the order EditorHost.cpp updates them.
 	void UpdatePanels(Panels& panels, editor::EditorGPU& editorGpu, const SharedInputs& inputs, u32 panelBits)
 	{
 		if ((panelBits & MODEL_VIEWER_BIT) != 0)

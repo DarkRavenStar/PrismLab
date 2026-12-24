@@ -73,8 +73,8 @@ Out of memory is a value, not an exception:
 ### Tables built on it
 
 A table is a pool plus the columns that go with it.
-Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/RenderTables.h#L104)).
-The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L232) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
+Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/RenderTables.h#L103)).
+The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L231) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
 - [`AddInstance`](../../Source/Render/RenderTables.cpp#L453) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
 - [`CullInstances`](../../Source/Render/Cull.cpp#L161) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
@@ -87,9 +87,9 @@ The rule of thumb is: handle when others keep the name across frames, row index 
 ### A graph in tables
 
 The node graph of the material editor uses the same shapes at larger scale.
-[`NodeTable`](../../Source/Graph/Graph.h#L43), [`SocketTable`](../../Source/Graph/Graph.h#L54) and [`LinkTable`](../../Source/Graph/Graph.h#L67) are each a pool plus columns.
+[`NodeTable`](../../Source/Graph/Graph.h#L44), [`SocketTable`](../../Source/Graph/Graph.h#L55) and [`LinkTable`](../../Source/Graph/Graph.h#L68) are each a pool plus columns.
 Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `m_NextSocket`, `m_FirstFromLink`), so walking from a link to its node is a few array loads.
-[`Graph`](../../Source/Graph/Graph.h#L117) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
+[`Graph`](../../Source/Graph/Graph.h#L118) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
 [`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L77) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L101) can bring the same handle back.

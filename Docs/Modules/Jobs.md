@@ -316,34 +316,27 @@ With a 1 ms gap every worker is asleep.
 With 0 or 50 us they are still polling or have just gone to sleep.
 Round time in microseconds, 2000 rounds, p50 / p99.
 
-| Burst, gap | linux-gcc before | linux-gcc after | MSVC before | MSVC after | clang-cl before | clang-cl after |
-|---|---|---|---|---|---|---|
-| 1 job, 50 us | 7.0 / 10.3 | 7.2 / 17.3 | 1.6 / 2.4 | 1.6 / 1.9 | 1.7 / 2.5 | 1.6 / 2.1 |
-| 8 jobs, 50 us | 55.7 / 135 | 7.5 / 11.0 | 12.2 / 27.0 | 1.8 / 2.7 | 12.4 / 25.6 | 1.8 / 2.4 |
-| 8 jobs, 1 ms | 62.2 / 182 | 8.1 / 21.4 | 14.3 / 37.0 | 2.2 / 9.0 | 16.7 / 44.6 | 2.1 / 4.9 |
-| 64 jobs, 50 us | 1004 / 3483 | 9.0 / 14.2 | 39.3 / 84.7 | 3.8 / 6.0 | 45.8 / 69.5 | 3.6 / 4.3 |
-| 64 jobs, 1 ms | 726 / 1344 | 9.5 / 34.3 | 40.3 / 103 | 4.0 / 18.8 | 43.5 / 124 | 4.2 / 9.9 |
+| Burst, gap | linux-gcc | MSVC | clang-cl |
+|---|---|---|---|
+| 1 job, 50 us | 7.2 / 17.3 | 1.6 / 1.9 | 1.6 / 2.1 |
+| 8 jobs, 50 us | 7.5 / 11.0 | 1.8 / 2.7 | 1.8 / 2.4 |
+| 8 jobs, 1 ms | 8.1 / 21.4 | 2.2 / 9.0 | 2.1 / 4.9 |
+| 64 jobs, 50 us | 9.0 / 14.2 | 3.8 / 6.0 | 3.6 / 4.3 |
+| 64 jobs, 1 ms | 9.5 / 34.3 | 4.0 / 18.8 | 4.2 / 9.9 |
 
 Source:
 [JobsBurstBench.cpp](../../Source/Jobs/Bench/JobsBurstBench.cpp) and [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp).
 
-`jobs_bench` (the throughput table above) did not change beyond run-to-run noise on any compiler: workers rarely sleep while a producer keeps them fed.
-After values with 7 workers:
+`jobs_bench` (the throughput table above) with 7 workers:
 
 - MSVC: 419 ns/job, 369 ns/chunk, fib(27) 3.05 ms.
 - linux-gcc: 411 ns/job, 370 ns/chunk, 2.4 ms.
 - clang-cl: 541 ns/job, 411 ns/chunk, 2.3 ms.
-The 27-worker lines move by more than 20 percent between runs even without changes.
-The cause is steal-miss storms on an oversubscribed machine, so these lines say nothing either way.
 
-Cause:
-`SubmitJob` called `notify_one` for every submitted job while any worker was marked asleep.
-A sleeper stays counted in `m_SleeperCount` until it has been scheduled and re-taken the mutex.
-So a burst of 64 submits made about 64 futex wake calls on the submitting thread.
-Under WSL2 one such call costs several microseconds, and more when it has to wake a vCPU.
-The 1 job case shows the price of a single call: 7 us versus 1.6 us on Windows.
-So 40 chunks per parallel pass times a handful of passes per frame cost about 1.4 ms (an estimate).
-The sub-millisecond rounds in the table are that cost: 64 jobs with a 50 us gap took 1 ms.
+The 27-worker lines of that table move by more than 20 percent between runs.
+The cause is steal-miss storms on an oversubscribed machine, so a difference of that size between two runs means nothing.
+
+How waking works:
 At most one wake-up notification is in flight (`m_IsWakePending`).
 A woken worker passes it on to the next sleeper while work is still queued, so wake-ups fan out over the workers instead of running through the submitter.
 Going to sleep and leaving the wait both clear the flag, so a notification nobody consumed cannot silence later submits.
@@ -650,7 +643,7 @@ A record shared by threads cost 2.8 to 10 times a padded one in a small test ([B
 Every row of a job system comes from `JobSystemDesc::m_Allocator` (`core::HeapAllocator()` by default): the queues and their rings, the per-thread statistics, the lanes, the thread tables, the sleep state, and the fiber rows and records.
 The allocator must be thread-safe, because workers create fibers and the overflow list grows on any thread.
 It must stay valid until `DestroyJobSystem` returns, and everything taken from it is given back by then.
-That is also true when another thread than the creator destroys the system; on Windows the creator then stays a fiber (`SUSPEND_FIBER` only).
+`DestroyJobSystem` may be called from a thread other than the creator; on Windows the creator then stays a fiber (`SUSPEND_FIBER` only).
 The creator may still be running at that time and may make further systems.
 Its thread-local slot then keeps the destroyed system's id, so it finds its index in a later system by thread id.
 A failed allocation logs and aborts, except a fiber record or stack: then the thread helps while it waits, as with `JobWaitType::HELP`.

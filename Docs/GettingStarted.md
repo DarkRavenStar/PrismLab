@@ -36,7 +36,7 @@ The **Model Viewer** panel is one of the tabs in the row at the bottom of the wi
 Pick a model in its **Model** list (`.gltf` and `.glb` files) and a lighting image in its **Environment** list (`.hdr` and `.exr` files).
 Type another folder into **Model folder** or **Environment folder** to list the files there; this also resets the picks to the built-in sphere and sky.
 Both folders start in the `Assets` folder next to the editor (four models, two environments).
-To start elsewhere, set `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` before the editor starts, for example in PowerShell from the editor folder: `$env:PRISMLAB_MODELS = 'D:\Models'; .\prismlab_editor.exe`.
+To start elsewhere, set `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` before the editor starts, for example in PowerShell from the editor folder: `$env:PRISMLAB_MODELS = '<your models folder>'; .\prismlab_editor.exe`.
 A variable set in a terminal reaches only programs started from that terminal.
 
 ## Export

@@ -430,7 +430,7 @@ Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
 Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
-Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
+Each table shows the largest sizes only.
 
 ### `prismlab_texture_codec_bench` `SciFiHelmet_1k.glb --quality balanced --repeats 3`
 

@@ -22,10 +22,11 @@ Both write <out>/SHA256SUMS.txt (name it with --sums-name when two machines uplo
 The builds are the repository's own: Tools/Lint, Tools/CodeFormat/Formatter and Tools/Metagen from their folders (tests off), and
 the msvc-release preset of the root for the editor, all Release, incremental (a second run builds nothing). On Windows they run
 through Tools/Toolchains.py, which finds Visual Studio. --skip-build packs the existing Release outputs and fails when one is missing.
+A tool is packed only when it was built from the sources of this checkout: its --source-hash must be the hash of Tools/ToolSources.py.
 
 --smoke-test unpacks every archive into a new folder below the system temp folder (outside the repository), and runs the programs
 from there with a PATH of the Windows folders only, so a DLL found through the developer PATH, a build folder or the repository
-cannot hide a missing file: prismlab_lint --version --root . (it looks for a repository first and exits 2 without --root), codeformat --help, metagen --help, prismlab_editor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
+cannot hide a missing file: prismlab_lint --version, codeformat --help, metagen --help, each of the three with --source-hash (as above), prismlab_editor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
 It also opens every packed sample (prismlab_editor --smoke --document Samples/<name>): each must exit 0 or 77 (no graphics adapter:
 counted as skipped, "samples: N opened, M skipped") and print no line that starts with [WARN] or [ERROR]; at least MINIMUM_SAMPLE_COUNT
 samples must exist, and with none skipped all must open; when all are skipped the last line says that no sample was opened;
@@ -53,6 +54,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder out
 import CheckBuildPaths  # noqa: E402
 import ToolCommon as tool_common  # noqa: E402
+import ToolSources  # noqa: E402
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
@@ -114,7 +116,7 @@ LICENCE_TEXTS = (
 FOLDERS_NOT_SHIPPED = ("doctest", "patches")
 # Run order of the smoke test: (archive key, program, arguments).
 SMOKE_RUNS = (
-    ("tools", "prismlab_lint" + EXE, ["--version", "--root", "."]),  # without --root it looks for a repository and exits 2
+    ("tools", "prismlab_lint" + EXE, ["--version"]),
     ("tools", "codeformat" + EXE, ["--help"]),
     ("tools", "metagen" + EXE, ["--help"]),
     ("editor", "prismlab_editor" + EXE, ["--smoke", "--scene", "material"]),
@@ -140,7 +142,14 @@ ABSOLUTE_PATH = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+(?=[\w$.~])[^\s\"'<>|]*"
     r"|(?:(?<![\w./~-])|(?<=file://))/(?:home|Users)/\w[^\s\"'<>|]*"
 )
-TOOL_TEST_OPTIONS = ("-DPRISMLINT_BUILD_TESTS=OFF", "-DCODEFORMAT_BUILD_TESTS=OFF", "-DMETAGEN_BUILD_TESTS=OFF")
+TOOL_OPTIONS = (
+    "-DPRISMLINT_BUILD_TESTS=OFF",
+    "-DCODEFORMAT_BUILD_TESTS=OFF",
+    "-DMETAGEN_BUILD_TESTS=OFF",
+    # A developer may have switched these on in the same build folder, and the source hash does not see it.
+    "-DPRISMLINT_AVX2=OFF",
+    "-DMETAGEN_PROFILE=OFF",
+)
 MINIMUM_SAMPLE_COUNT = 3
 SAMPLE_SUFFIX = ".prismdoc"
 SAMPLES_FOLDER = ROOT / "Samples"
@@ -184,12 +193,12 @@ def run(command, cwd, timeout=BUILD_TIMEOUT_SECONDS, env=None):
 
 def build_tool(folder, windows_preset):
     if IS_WINDOWS:
-        run(under_msvc(["cmake", "--preset", windows_preset, *TOOL_TEST_OPTIONS]), ROOT / folder)
+        run(under_msvc(["cmake", "--preset", windows_preset, *TOOL_OPTIONS]), ROOT / folder)
         run(under_msvc(["cmake", "--build", "--preset", windows_preset]), ROOT / folder)
         return
     build = ROOT / folder / LINUX_BUILD_FOLDER
     # Linked statically: a program built on this machine's glibc and libstdc++ would not start on an older system.
-    options = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXE_LINKER_FLAGS=-static", *TOOL_TEST_OPTIONS]
+    options = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXE_LINKER_FLAGS=-static", *TOOL_OPTIONS]
     run(["cmake", "-S", ROOT / folder, "-B", build, "-G", "Ninja", *options], ROOT / folder)
     run(["cmake", "--build", build], ROOT / folder)
 
@@ -235,12 +244,41 @@ def tool_build_folder(folder, windows_preset, root=ROOT):
     return root / folder / ("build/" + windows_preset if IS_WINDOWS else LINUX_BUILD_FOLDER)
 
 
+def program_in(folder, name):
+    """The program `name` of `folder`; None without it. The name must have the case the folder lists: on a disk that ignores case,
+    is_file() also takes CodeFormat.exe for codeformat.exe, and the archive would carry a name the build does not give."""
+    names = [path.name for path in folder.iterdir()] if folder.is_dir() else []
+    if name in names:
+        return folder / name
+    for other in names:
+        if other.lower() == name.lower():
+            raise PackagingError(
+                f"{folder} holds {other}, not {name}: the names differ in case. Use one spelling in the build and in this script; "
+                "when the file is left from an older build, delete it and build again"
+            )
+    return None
+
+
+def refuse_other_sources(program, tool, run_program):
+    """Raises PackagingError unless `program` says with --source-hash that it was built from the sources of this checkout."""
+    expected = ToolSources.source_hash(tool)
+    if expected == ToolSources.UNKNOWN_HASH:
+        raise PackagingError(f"the sources of {tool} are not listed in {ToolSources.SOURCE_LIST} or not in this checkout")
+    code, output = run_program([program, "--source-hash"], program.parent)
+    found = output.strip()
+    if code != 0 or found != expected:
+        raise PackagingError(
+            f"{program.name} was not built from the sources of this checkout, build it again (run without --skip-build)\n"
+            f"  sources: {expected}\n  program: {found[-200:] or '(no output)'}   [exit {code}]"
+        )
+
+
 def find_tool(folder, program, windows_preset, root=ROOT):
     """The exact Release output of the build configured by build_tool."""
     name = program + EXE
     build = tool_build_folder(folder, windows_preset, root)
-    found = build / "Release" / name if IS_WINDOWS else build / name
-    if not found.is_file():
+    found = program_in(build / "Release" if IS_WINDOWS else build, name)
+    if not found:
         raise PackagingError(f"{name} not found: build {folder} (Release) or run without --skip-build")
     return found
 
@@ -250,7 +288,7 @@ def editor_bin_dir():
     folder = ROOT / "build" / "msvc" / "bin" / "Release"
     if is_debug_path(folder):
         raise PackagingError(f"{folder} is a Debug path")
-    if not (folder / ("prismlab_editor" + EXE)).is_file():
+    if not program_in(folder, "prismlab_editor" + EXE):
         raise PackagingError(f"{folder / ('prismlab_editor' + EXE)} not found: build the msvc-release preset or run without --skip-build")
     return folder
 
@@ -469,7 +507,9 @@ def tools_entries():
     top = f"prismlab-tools-{PLATFORM}"
     entries = {}
     for folder, windows_preset, program in TOOLS:
-        entries[f"{top}/{program}{EXE}"] = find_tool(folder, program, windows_preset)
+        path = find_tool(folder, program, windows_preset)
+        refuse_other_sources(path, program, run_captured)
+        entries[f"{top}/{path.name}"] = path
     add_notices(entries, top)
     guide_text()
     entries[f"{top}/{GUIDE_NAME}"] = GUIDE_FILE
@@ -501,9 +541,9 @@ def editor_entries():
     bin_dir = editor_bin_dir()
     entries = {}
     for program in ("prismlab_editor", "prismlab_cli"):
-        path = bin_dir / (program + EXE)
-        if not path.is_file():
-            raise PackagingError(f"{path} not found")
+        path = program_in(bin_dir, program + EXE)
+        if not path:
+            raise PackagingError(f"{bin_dir / (program + EXE)} not found")
         refuse_build_paths(path)
         entries[f"{top}/{path.name}"] = path
     packed, left_out = split_runtime_dlls(bin_dir)
@@ -706,8 +746,8 @@ def smoke_test(archives, extension=None, run_program=run_captured):
         for key, program, arguments in SMOKE_RUNS:
             if key not in folders:
                 continue
-            exe = folders[key] / program
-            if not exe.is_file():
+            exe = program_in(folders[key], program)
+            if not exe:
                 raise PackagingError(f"smoke: {program} is not in the {key} archive")
             say(f"smoke: {program} {' '.join(arguments)}")
             code, output = run_program([exe, *arguments], folders[key])
@@ -716,6 +756,10 @@ def smoke_test(archives, extension=None, run_program=run_captured):
             if code not in (0, GPU_SKIP_EXIT_CODE):
                 missing = " (a DLL is missing)" if code & 0xFFFFFFFF == MISSING_DLL_EXIT_CODE else ""
                 raise PackagingError(f"smoke: {program} exited {code}{missing}\n{text[-1500:]}")  # 0xC0000135 names the DLL case
+        if "tools" in folders:
+            for _folder, _windows_preset, tool in TOOLS:
+                refuse_other_sources(folders["tools"] / (tool + EXE), tool, run_program)
+            say("smoke: the tools were built from the sources of this checkout")
         say("smoke test PASS" + (": NO sample was opened, all were skipped (exit 77: no graphics adapter)" if no_sample_opened else ""))
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -745,6 +789,9 @@ def selftest_guide(expect):
         ):
             guide.write_text(text, encoding="utf-8")
             expect(f"{label} {'fails' if fails else 'passes'}", raises_packaging_error(guide_text, guide) == fails)
+    # write_zip refuses a page with an absolute path, after the long build: the real pages are checked here too.
+    for page in (GUIDE_FILE, *(ROOT / relative for _archive_name, relative in NOTICE_FILES)):
+        expect(f"{page.name} has no absolute path", not absolute_paths_in(page.name, page.read_bytes()))
 
 
 def selftest_sample_paths(expect):
@@ -808,6 +855,60 @@ def selftest_extension(expect):
         expect("the copy holds the built file", target.is_file() and target.read_bytes() == b"vsix bytes")
 
 
+def fake_source_hash(tool):
+    """Stands for ToolSources.source_hash in the selftests."""
+    return f"hash of {tool}"
+
+
+def selftest_programs(expect):
+    """program_in and refuse_other_sources: the exact name, and a program of the sources of this checkout."""
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder)
+        (base / "CodeFormat.exe").write_bytes(b"x")
+        expect("a program is found by its exact name", program_in(base, "CodeFormat.exe") == base / "CodeFormat.exe")
+        expect("a missing program is None", program_in(base, "metagen.exe") is None and program_in(base / "none", "metagen.exe") is None)
+        try:
+            program_in(base, "codeformat.exe")
+            expect("a program whose name differs in case fails", False)
+        except PackagingError as error:
+            expect("the message names both spellings", "CodeFormat.exe" in str(error) and "codeformat.exe" in str(error))
+        release = tool_build_folder("Tools/Lint", "msvc", base) / ("Release" if IS_WINDOWS else "")
+        release.mkdir(parents=True)
+        (release / ("Prismlab_Lint" + EXE)).write_bytes(b"x")
+        expect("find_tool refuses another case", raises_packaging_error(find_tool, "Tools/Lint", "prismlab_lint", "msvc", base))
+
+        with mock.patch.dict(globals(), ROOT=base):
+            editor_folder = base / "build" / "msvc" / "bin" / "Release"
+            editor_folder.mkdir(parents=True)
+            (editor_folder / ("Prismlab_Editor" + EXE)).write_bytes(b"x")
+            expect("editor_bin_dir refuses another case", raises_packaging_error(editor_bin_dir))
+
+        def answer(code, output):
+            return lambda _command, _cwd: (code, output)
+
+        program = base / "metagen.exe"
+        with mock.patch.object(ToolSources, "source_hash", fake_source_hash):
+            same = answer(0, fake_source_hash("metagen") + "\n")
+            expect("a tool of these sources passes", not raises_packaging_error(refuse_other_sources, program, "metagen", same))
+            for label, run_program in (
+                ("a tool of other sources fails", answer(0, "hash of other sources\n")),
+                ("a tool without the option fails", answer(2, "unknown option --source-hash")),
+                ("a tool that prints nothing fails", answer(0, "")),
+                ("a tool that ends with an error fails", answer(1, fake_source_hash("metagen"))),
+            ):
+                expect(label, raises_packaging_error(refuse_other_sources, program, "metagen", run_program))
+        with mock.patch.object(ToolSources, "source_hash", return_value=ToolSources.UNKNOWN_HASH):
+            unknown = answer(0, ToolSources.UNKNOWN_HASH)
+            expect("unknown sources fail", raises_packaging_error(refuse_other_sources, program, "metagen", unknown))
+        stale = answer(0, "hash of other sources")
+        with mock.patch.dict(globals(), find_tool=lambda *_arguments: program, run_captured=stale):
+            try:
+                tools_entries()
+                expect("a tool of other sources is not packed", False)
+            except PackagingError as error:
+                expect("the message says that the tool must be built again", "build it again" in str(error))
+
+
 def fake_archives(base, sample_names, has_guide=True):
     """The archives of a release as zips of empty programs, with the licence files, the guide and the named samples."""
     archives = {}
@@ -833,14 +934,26 @@ def unpack_editor(archives, base):
 
 
 def selftest_smoke(expect):
-    """smoke_test with a fake runner: every sample must open, at least MINIMUM_SAMPLE_COUNT, the guide and the extension must be there."""
+    """smoke_test with a fake runner: every sample must open, at least MINIMUM_SAMPLE_COUNT, the guide and the extension must be there,
+    and the tools must be built from the sources of this checkout."""
     names = [f"{index}{SAMPLE_SUFFIX}" for index in range(MINIMUM_SAMPLE_COUNT)]
 
-    def runner(exit_codes=None, text="[INFO] opened"):
+    def runner(exit_codes=None, text="[INFO] opened", stale_tool=""):
         codes = exit_codes or {}
-        return lambda command, _cwd: (codes.get(Path(str(command[-1])).name, 0), text)
 
-    with tempfile.TemporaryDirectory() as folder, mock.patch.dict(globals(), say=lambda _text: None):
+        def run_program(command, _cwd):
+            if command[-1] == "--source-hash":
+                tool = Path(command[0]).name.removesuffix(EXE)
+                return 0, "hash of other sources" if tool == stale_tool else fake_source_hash(tool)
+            return codes.get(Path(str(command[-1])).name, 0), text
+
+        return run_program
+
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        mock.patch.dict(globals(), say=lambda _text: None),
+        mock.patch.object(ToolSources, "source_hash", fake_source_hash),
+    ):
         base = Path(folder)
         extension = base / "PrismLab-CodeFormat-1.0.0.vsix"
         write_fake_vsix(extension, "1.0.0")
@@ -893,6 +1006,8 @@ def selftest_smoke(expect):
         (base / "tools").mkdir()
         tools_only = {"tools": fake_archives(base / "tools", names)["tools"]}
         expect("a tools-only release needs no extension", not raises_packaging_error(smoke_test, tools_only, None, runner()))
+        for _folder, _windows_preset, tool in TOOLS:
+            expect(f"a packed {tool} of other sources fails", raises_packaging_error(smoke_test, tools_only, None, runner(stale_tool=tool)))
 
 
 def selftest():
@@ -1035,6 +1150,7 @@ def selftest():
     selftest_guide(expect)
     selftest_sample_paths(expect)
     selftest_extension(expect)
+    selftest_programs(expect)
     selftest_smoke(expect)
 
     commands = []

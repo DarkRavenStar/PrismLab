@@ -292,7 +292,7 @@ elseif(NOT ANDROID)
                  COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown demo"
                          "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;no-such-demo"
                          -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
-        # Every scripted demo (the mouse input of the manual's pictures) runs headless on the material scene to its end.
+        # Every scripted demo (the mouse input of the demos) runs headless on the material scene to its end.
         foreach(demo link box hover menu)
             add_test(NAME prismlab_editor_demo_${demo} COMMAND prismlab_editor --smoke --demo ${demo} --scene material)
             set_tests_properties(prismlab_editor_demo_${demo} PROPERTIES TIMEOUT 120 RESOURCE_LOCK gpu)
