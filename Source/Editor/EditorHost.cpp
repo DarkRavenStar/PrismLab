@@ -572,6 +572,7 @@ namespace
 		u32 m_CpuCulledFrameCount = 0;
 		f32 m_SmoothedFramesPerSecond = 60.0f;
 		editor::TouchState m_Touch;
+		editor_host::BackKeyState m_BackKey; // Android and OpenHarmony
 		jobs::JobSystem* m_LoadJobs = nullptr;
 		platform::FrameLimiterConfig m_FrameLimiterConfig;
 		platform::FrameLimiterState m_FrameLimiterState;
@@ -1872,12 +1873,9 @@ namespace
 
 #if defined(__ANDROID__) || defined(__OHOS__)
 	// The system back key (GoBack); true when `event` was that key.
-	bool HandleBackKey(const SDL_Event& event, editor::Workspace& workspace)
+	bool HandleBackKey(editor_host::BackKeyState& state, const SDL_Event& event, editor::Workspace& workspace)
 	{
-		const bool isBackKey = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
-			(event.key.key == SDLK_AC_BACK || event.key.scancode == SDL_SCANCODE_AC_BACK);
-
-		if (!isBackKey)
+		if (!editor_host::IsBackKeyPress(state, event))
 		{
 			return false;
 		}
@@ -1895,6 +1893,13 @@ namespace
 		const int previousInputCount = editor::QueuedInputEventCount();
 #endif
 		ImGui_ImplSDL3_ProcessEvent(&event);
+
+		if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+		{
+			const SDL_Keycode typed = SDL_GetKeyFromScancode(event.key.scancode, event.key.mod, false);
+			editor_host::AddTypedPeriod(event.key.key, typed, ImGui::GetIO());
+		}
+
 #ifdef _WIN32
 		if (event.type == SDL_EVENT_MOUSE_WHEEL)
 		{
@@ -2027,7 +2032,7 @@ namespace
 			loop.m_PreviousMicros = profile::CurrentTimeMicroseconds();
 		}
 #if defined(__ANDROID__) || defined(__OHOS__)
-		if (HandleBackKey(event, workspace))
+		if (HandleBackKey(loop.m_BackKey, event, workspace))
 		{
 			return;
 		}
@@ -2162,6 +2167,20 @@ namespace
 
 		loop.m_TourFramesSinceStep = 0;
 
+		// A step can end the tour, by a new document for example, or start another one, which waits for an answer about unsaved
+		// changes. No step comes after that, so nothing would end the recording.
+		const bool isTourStopped = workspace.m_Tour.m_Status == editor::TourStatus::IDLE ||
+			workspace.m_Tour.m_Status == editor::TourStatus::NEEDS_SAVE_DECISION;
+
+		if (isTourStopped && host.m_Options.m_TourFramePrefix != nullptr)
+		{
+			CORE_LOG_WARNING("tour recording failed: the tour was stopped before its last step was recorded");
+
+			loop.m_HasScreenshotFailed = true;
+
+			return;
+		}
+
 		if (workspace.m_Tour.m_Status != editor::TourStatus::RUNNING)
 		{
 			return;
@@ -2241,6 +2260,11 @@ namespace
 		}
 #ifdef __ANDROID__
 		ReserveSystemBars(host.m_Window.m_Window);
+
+		if (editor_host::ShouldShowKeyboardAgain(ImGui::GetIO(), SDL_ScreenKeyboardShown(host.m_Window.m_Window)))
+		{
+			SDL_StartTextInput(host.m_Window.m_Window);
+		}
 #endif
 		if (host.m_Options.m_SelfTestFramePrefix)
 		{
@@ -2663,6 +2687,7 @@ namespace
 		// Only a material preview below says anything about a shader.
 		slot.m_MaterialProgramState = render::MaterialProgramState::EMPTY;
 		slot.m_HasMaterialPipeline = false;
+		slot.m_IsStressPicture = stressInViewport;
 
 		if (stressInViewport)
 		{

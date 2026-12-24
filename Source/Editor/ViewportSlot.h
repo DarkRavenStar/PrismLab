@@ -49,6 +49,7 @@ namespace editor
 		u32 m_Height = 0;
 		render::MaterialProgramState m_MaterialProgramState = render::MaterialProgramState::EMPTY;
 		bool m_HasMaterialPipeline = false;
+		bool m_IsStressPicture = false; // the picture is the stress scene, not the document's material
 
 		// Optional lines drawn over the picture (a renderer statistics overlay); empty = none. Written by the renderer's host.
 		char m_OverlayText[320] = {};

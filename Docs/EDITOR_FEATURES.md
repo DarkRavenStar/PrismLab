@@ -41,6 +41,7 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also re
 | `Escape` | Close a popup | none |
 | `Shift+drag a number` | Change it in ten times finer steps | `Shift drags a field ten times finer and a field drag starts no box select` (SelfTest.cpp) |
 | `Double-click a number` | Type its value | `double-click on a number types a value, Enter commits it` (SelfTest.cpp) |
+| `Ctrl+click a slider` | Type its value | none |
 
 ### Graph
 
@@ -176,7 +177,7 @@ The gesture tables above come from `Shortcuts.cpp`. These exist in the code and 
 
 ## Controls found in editor source
 
-This section lists 146 ImGui calls in `Source/Editor` and `Source/UI`: Library, Inspector, Graph, viewport, tour and modal controls, the canvas hit area and colour picker, and the reflected Inspector fields.
+This section lists 152 ImGui calls in `Source/Editor` and `Source/UI`: Library, Inspector, Graph, viewport, tour and modal controls, the canvas hit area and colour picker, and the reflected Inspector fields.
 Line numbers are left out because they drift when the files change: search the file for the label.
 A label of `(dynamic)` is built at run time.
 Not counted: the status bar, the self-test caption bar and `render::DrawStatsWindow` (no caller), which draw text only.
@@ -436,7 +437,7 @@ The `none` entries remain unproven: they need interaction tests for the individu
 
 ## Command-line options
 
-The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOptions.h`); each field is the flag `--app.<name>`, and the older spelling in brackets, `(alias ...)`, is an alias. `--help` lists them with their tooltips, and an unknown flag is an error. A packaged app also reads extra arguments from `arguments.txt` (`EditorHost.cpp`). None of these is exercised by a tour; `tour-path`, `tour-step-count` and `tour-frame-prefix` play tours, and `open-panel` and `scene` share names with the tour fields.
+The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOptions.h`); each field is the flag `--app.<name>`, and the older spelling in brackets, `(alias ...)`, is an alias. `--help` lists them with their tooltips, and an unknown flag is an error. The OpenHarmony app also reads extra arguments from an `arguments.txt` in its package (`EditorHost.cpp`); no other build reads one. None of these is exercised by a tour; `tour-path`, `tour-step-count` and `tour-frame-prefix` play tours, and `open-panel` and `scene` share names with the tour fields.
 
 - [ ] `--app.is-smoke-run` (alias `--smoke`)
 - [ ] `--app.is-self-test` (alias `--selftest`)

@@ -1599,14 +1599,15 @@ namespace
 
 			char rightText[160];
 			const ui::CanvasStats& stats = workspace.m_Canvas.m_Stats;
+			char counts[64];
+			ui::FormatGraphCounts(counts, sizeof(counts), stats);
 			std::snprintf
 			(
 				rightText,
 				sizeof(rightText),
-				"%d%%   %u nodes   %u links   canvas %.2f ms   %.0f fps",
+				"%d%%   %s   canvas %.2f ms   %.0f fps",
 				static_cast<int>(std::lround(workspace.m_Canvas.m_View.m_Zoom * 100.0f)),
-				stats.m_NodeCount,
-				stats.m_LinkCount,
+				counts,
 				static_cast<double>(stats.m_CpuMilliseconds),
 				static_cast<double>(workspace.m_FramesPerSecond)
 			);
@@ -1685,14 +1686,16 @@ namespace
 
 	static bool DrawLibraryCategoryHeader(editor::Workspace& workspace, ui::NodeCategory category, u32 count, bool isFiltering)
 	{
+		// A search has its own headers, so that the ones the user closed are closed again after it.
 		char header[64];
 		std::snprintf
 		(
 			header,
 			sizeof(header),
-			"      %s  (%u)###cat%d",
+			"      %s  (%u)###%s%d",
 			ui::NodeCategoryName(category),
 			count,
+			isFiltering ? "found" : "cat",
 			static_cast<int>(category)
 		);
 
@@ -2109,7 +2112,6 @@ namespace
 	)
 	{
 		const ui::SocketRow& socket = view.m_Sockets[socketIndex];
-		ImGui::PushID(static_cast<int>(socketIndex));
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		DrawDot
 		(
@@ -2159,8 +2161,6 @@ namespace
 		{
 			DrawInspectorFloatValue(workspace, socket, socketIndex);
 		}
-
-		ImGui::PopID();
 	}
 
 	static void DrawInspectorEmptyState()
@@ -2274,6 +2274,20 @@ namespace
 		}
 	}
 
+	// The ids of one socket's widgets: the node's key and the socket's place in the node. An undo or redo that adds or removes
+	// another node moves the sockets of the view, and a widget that is held must stay on its input.
+	static void PushSocketID(const ui::NodeRow& row, u32 placeInNode)
+	{
+		ImGui::PushID(static_cast<int>(row.m_Key));
+		ImGui::PushID(static_cast<int>(placeInNode));
+	}
+
+	static void PopSocketID()
+	{
+		ImGui::PopID();
+		ImGui::PopID();
+	}
+
 	static void DrawInspectorInputs(
 		editor::Workspace& workspace,
 		const ui::GraphView& view,
@@ -2296,8 +2310,11 @@ namespace
 
 		for (u32 s = 0; isOpen && s < row.m_InputCount; ++s)
 		{
-			const u32 socket = row.m_FirstSocket + row.m_OutputCount + s;
+			const u32 placeInNode = row.m_OutputCount + s;
+			const u32 socket = row.m_FirstSocket + placeInNode;
+			PushSocketID(row, placeInNode);
 			DrawInspectorSocket(workspace, view, socket, true, scratch.m_LinkedInputs[s] != 0, fieldReset);
+			PopSocketID();
 
 			if (std::find(changedInputs.begin(), changedInputs.end(), socket) == changedInputs.end())
 			{
@@ -2307,7 +2324,7 @@ namespace
 			// As tall as the widget it resets: one row, or every row of a vector.
 			const f32 widgetHeight = ImGui::GetItemRectSize().y;
 			ImGui::SameLine();
-			ImGui::PushID(static_cast<int>(socket));
+			PushSocketID(row, placeInNode);
 
 			if (ImGui::Button(RESET_BUTTON_LABEL, ImVec2(0.0f, widgetHeight)))
 			{
@@ -2318,7 +2335,7 @@ namespace
 			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/Button/Reset/%s", view.m_Sockets[socket].m_Name);
 			RecordResetButton(workspace, socket);
 			ui::ItemTooltip("Reset to default");
-			ImGui::PopID();
+			PopSocketID();
 		}
 
 		if (isOpen)
@@ -2353,7 +2370,9 @@ namespace
 
 			for (u32 s = 0; isOpen && s < row.m_OutputCount; ++s)
 			{
+				PushSocketID(row, s);
 				DrawInspectorSocket(workspace, view, row.m_FirstSocket + s, false, false, fieldReset);
+				PopSocketID();
 			}
 		}
 	}
@@ -2406,7 +2425,8 @@ namespace
 	}
 
 	// FindInspectedNode, and lets go of a widget still held for the node shown before: an undo by key selects another node under
-	// a drag, and the widget would go on editing that one. Called inside the Inspector window.
+	// a drag, and the widget would go on editing that one. Called inside the Inspector window, whose popups (the colour picker)
+	// count as part of it.
 	static u32 FindShownNode(editor::Workspace& workspace, const ui::GraphView& view)
 	{
 		const editor::PanelScratch& scratch = workspace.m_Scratch;
@@ -2416,7 +2436,8 @@ namespace
 		const bool isOtherNode =
 			scratch.m_InspectedNodeKey != previousKey || scratch.m_InspectedDocumentSerial != previousSerial;
 		const ImGuiWindow* const heldIn = ImGui::GetCurrentContext()->ActiveIdWindow;
-		const bool isHeldHere = heldIn != nullptr && heldIn->RootWindow == ImGui::GetCurrentWindow()->RootWindow;
+		const ImGuiWindow* const heldRoot = heldIn == nullptr ? nullptr : heldIn->RootWindow->RootWindowPopupTree->RootWindow;
+		const bool isHeldHere = heldRoot == ImGui::GetCurrentWindow()->RootWindow;
 
 		if (isOtherNode && isHeldHere)
 		{
@@ -2506,8 +2527,6 @@ namespace
 		const ImVec2& available
 	)
 	{
-		const char* title = "renderer";
-
 		// letterbox: keep the aspect ratio, centre the image
 		const f32 scale = std::min(available.x / static_cast<f32>(slot.m_Width), available.y / static_cast<f32>(slot.m_Height));
 
@@ -2522,18 +2541,13 @@ namespace
 			ImVec2(imageOrigin.x + size.x, imageOrigin.y + size.y)
 		);
 
-		const bool isShaderNotReady = slot.m_MaterialProgramState == render::MaterialProgramState::COMPILING ||
-			slot.m_MaterialProgramState == render::MaterialProgramState::FAILED;
-		const editor::MaterialResult* material = workspace.m_Document->Material();
-
-		const bool isEmptyGraph = material != nullptr && material->m_IsEmptyGraph;
-
-		if ((isShaderNotReady && material != nullptr) || isEmptyGraph)
-		{
-			title = editor::MaterialGPUPreviewTitle(*material, slot.m_MaterialProgramState, slot.m_HasMaterialPipeline);
-		}
-
-		return title;
+		return editor::ViewportPictureTitle
+		(
+			workspace.m_Document->Material(),
+			slot.m_MaterialProgramState,
+			slot.m_HasMaterialPipeline,
+			slot.m_IsStressPicture
+		);
 	}
 
 	static const char* ChoosePlaceholderBaseColor(
@@ -4217,9 +4231,8 @@ namespace
 		}
 	}
 
-	// The names ApplyStartupOptions acts on ("" asks for nothing). Checked before the first frame, so that a short
-	// run cannot pass over a name nobody handles.
-	// Opens a panel in a mode (TOUR_PANEL_SETUPS: --app.open-panel and a tour step's m_OpenPanel) and brings it to the front.
+	// Opens a panel in a mode and brings it to the front: a tour step's m_OpenPanel (TOUR_PANEL_SETUPS), and --app.open-panel,
+	// which also takes "performance".
 	void ApplyPanelSetup(editor::Workspace& workspace, std::string_view setup)
 	{
 		if (setup == "framegraph")
@@ -4247,6 +4260,8 @@ namespace
 		}
 	}
 
+	// The names ApplyStartupOptions acts on ("" asks for nothing). Checked before the first frame, so that a short
+	// run cannot pass over a name nobody handles.
 	bool IsStartupPanelName(const char* name)
 	{
 		static const char* const NAMES[] =
@@ -4341,11 +4356,7 @@ namespace
 			workspace.m_Canvas.m_IsFitPending = false;
 		}
 
-		if (editor::IsTourPanelSetup(workspace.m_Options.m_OpenPanel))
-		{
-			ApplyPanelSetup(workspace, workspace.m_Options.m_OpenPanel);
-		}
-		else if (std::strcmp(workspace.m_Options.m_OpenPanel, "palette") == 0)
+		if (std::strcmp(workspace.m_Options.m_OpenPanel, "palette") == 0)
 		{
 			workspace.m_IsPaletteOpen = true;
 			workspace.m_WasPaletteJustOpened = true;
@@ -4354,6 +4365,10 @@ namespace
 		{
 			OpenSearch(workspace, workspace.m_GraphCenterWorld, ui::INVALID_INDEX);
 			std::snprintf(workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery), "%s", "tex");
+		}
+		else if (IsStartupPanelName(workspace.m_Options.m_OpenPanel))
+		{
+			ApplyPanelSetup(workspace, workspace.m_Options.m_OpenPanel); // "" opens none
 		}
 	}
 
@@ -5597,9 +5612,13 @@ namespace editor
 			const char* const fromName = ui::SocketTypeName(view.m_Sockets[connection.m_FromSocket].m_Type);
 			const char* const toName = ui::SocketTypeName(view.m_Sockets[connection.m_ToSocket].m_Type);
 
+			// Sockets that fit are refused for one reason only: the link would close a loop.
+			const bool areSocketsFitting = ui::CanConnectSockets(view, connection.m_FromSocket, connection.m_ToSocket);
+
 			if (!document.Connect(connection.m_FromSocket, connection.m_ToSocket))
 			{
-				editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Connection refused: the sockets do not fit");
+				const char* const reason = areSocketsFitting ? "it would close a loop" : "the sockets do not fit";
+				editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Connection refused: %s", reason);
 
 				continue;
 			}

@@ -1552,27 +1552,13 @@ namespace
 	}
 
 	// While a link is dragged, whether this socket accepts it (glows) or not (dims).
-	SocketLinkHighlight ClassifySocketForDraggedLink(
-		const Painter& painter,
-		const ui::SocketRow& socket,
-		u32 socketIndex,
-		bool isOutput
-	)
+	SocketLinkHighlight ClassifySocketForDraggedLink(const Painter& painter, u32 socketIndex)
 	{
 		SocketLinkHighlight highlight;
 
-		if (painter.m_DraggedLinkType != ui::INVALID_INDEX &&
-			painter.m_State->m_LinkSourceSocket != socketIndex)
+		if (painter.m_DraggedLinkType != ui::INVALID_INDEX && painter.m_State->m_LinkSourceSocket != socketIndex)
 		{
-			const bool isOppositeSide = (painter.m_IsLinkFromOutput && !isOutput) ||
-				(!painter.m_IsLinkFromOutput && isOutput);
-
-			const u32 draggedTypeId = painter.m_DraggedLinkType;
-			const u32 socketTypeId = ui::SocketTypeIDOf(socket);
-			const u32 fromTypeId = painter.m_IsLinkFromOutput ? draggedTypeId : socketTypeId;
-			const u32 toTypeId = painter.m_IsLinkFromOutput ? socketTypeId : draggedTypeId;
-			const bool areTypesCompatible = ui::AreTypeIdsCompatible(*painter.m_Graph, fromTypeId, toTypeId);
-			const bool isCompatible = isOppositeSide && areTypesCompatible;
+			const bool isCompatible = ui::AcceptsDraggedLink(*painter.m_State, *painter.m_Graph, socketIndex);
 
 			highlight.m_IsDimmed = !isCompatible;
 			highlight.m_IsGlowing = isCompatible;
@@ -1661,7 +1647,7 @@ namespace
 		const ImVec2 socketScreenPosition = painter.ToScreen(canvasState.m_SocketPositions[socketIndex]);
 
 		const bool isSocketHovered = canvasState.m_HoveredSocket == socketIndex;
-		const SocketLinkHighlight highlight = ClassifySocketForDraggedLink(painter, socket, socketIndex, isOutput);
+		const SocketLinkHighlight highlight = ClassifySocketForDraggedLink(painter, socketIndex);
 
 		const bool isDimmed = highlight.m_IsDimmed;
 		const bool isGpu = painter.IsGPU();
@@ -1814,9 +1800,8 @@ namespace
 			}
 
 			const ui::SocketRow& socket = graph.m_Sockets[socketIndex];
-			const bool isOutput = socketOffset < node.m_OutputCount;
 
-			if (!ClassifySocketForDraggedLink(painter, socket, socketIndex, isOutput).m_IsGlowing)
+			if (!ClassifySocketForDraggedLink(painter, socketIndex).m_IsGlowing)
 			{
 				continue;
 			}
@@ -2491,31 +2476,17 @@ namespace
 			return;
 		}
 
+		char counts[64];
+		ui::FormatGraphCounts(counts, sizeof(counts), canvasState.m_Stats);
 		char text[128];
-		std::snprintf
-		(
-			text,
-			sizeof(text),
-			"%d%%   %u nodes   %u links   |   right-drag pans",
-			zoomPercent,
-			canvasState.m_Stats.m_NodeCount,
-			canvasState.m_Stats.m_LinkCount
-		);
+		std::snprintf(text, sizeof(text), "%d%%   %s   |   right-drag pans", zoomPercent, counts);
 
 		ImFont* const regularFont = painter.m_Fonts->m_Regular;
 		ImVec2 textSize = regularFont->CalcTextSizeA(fontPixelSize, FLT_MAX, 0.0f, text);
 
 		if (textSize.x > availableTextWidth)
 		{
-			std::snprintf
-			(
-				text,
-				sizeof(text),
-				"%d%%   %u nodes   %u links",
-				zoomPercent,
-				canvasState.m_Stats.m_NodeCount,
-				canvasState.m_Stats.m_LinkCount
-			);
+			std::snprintf(text, sizeof(text), "%d%%   %s", zoomPercent, counts);
 
 			textSize = regularFont->CalcTextSizeA(fontPixelSize, FLT_MAX, 0.0f, text);
 		}
@@ -4527,7 +4498,6 @@ namespace
 			input.m_IsLowZoom = painter.m_IsLowZoomLod;
 			input.m_ShowsGrid = frame.m_Options.m_ShowGrid;
 			input.m_DraggedLinkType = painter.m_DraggedLinkType;
-			input.m_IsLinkFromOutput = painter.m_IsLinkFromOutput;
 			ui::BuildCanvasGPUScene(frame.m_State, frame.m_Graph, input);
 			ui::InitializeRectOverlapGrid
 			(

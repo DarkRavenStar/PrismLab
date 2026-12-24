@@ -2666,6 +2666,47 @@ TEST_CASE("JSONEscapesInNamesAndURIsAreDecoded")
 	CHECK(model.m_Materials[0].m_Name == "M\xc3\xbcnze / 1");
 }
 
+// JSON writes a character beyond U+FFFF as two escapes, the halves of a pair.
+TEST_CASE("ACharacterOfTwoJSONEscapesIsReadAsOne")
+{
+	std::string text = TRIANGLE_GLTF;
+	ReplaceOnce(text, "red metal", "\\ud83d\\ude00 \\ud83d \\ude00");
+	render::ModelAsset model;
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
+	REQUIRE(model.m_Materials.size() == 1);
+	// a half on its own is no character: the replacement character stands for it
+	CHECK(model.m_Materials[0].m_Name == "\xf0\x9f\x98\x80 \xef\xbf\xbd \xef\xbf\xbd");
+}
+
+TEST_CASE("ABufferFileNamedWithTwoJSONEscapesIsRead")
+{
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "prismlab_gltf_escaped_pair";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root);
+
+	// TRIANGLE_GLTF's buffer as a file: three positions, three indices, two bytes of padding.
+	const float positions[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+	const u16 indices[4] = { 0, 1, 2, 0 };
+	{
+		std::ofstream buffer(root / u8"\U00020000.bin", std::ios::binary);
+		buffer.write(reinterpret_cast<const char*>(positions), sizeof positions);
+		buffer.write(reinterpret_cast<const char*>(indices), sizeof indices);
+	}
+
+	std::string text = TRIANGLE_GLTF;
+	const size_t start = text.find("data:application/octet-stream");
+	REQUIRE(start != std::string::npos);
+	text.replace(start, text.find('"', start) - start, "\\ud840\\udc00.bin");
+	std::ofstream(root / "tri.gltf", std::ios::binary) << text;
+
+	render::ModelAsset model;
+	render::GLTFReport report;
+	CHECK_MESSAGE(render::ImportGLTFFile((root / "tri.gltf").string().c_str(), model, report), report.m_Error);
+	CHECK(model.m_Primitives.size() == 1);
+	std::filesystem::remove_all(root);
+}
+
 TEST_CASE("IgnoredVertexColoursAreReported")
 {
 	std::string text = TRIANGLE_GLTF;

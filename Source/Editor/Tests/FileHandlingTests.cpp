@@ -2215,6 +2215,27 @@ TEST_CASE("TheRecordOfAnOutlinerSceneNamesItsModelFromAnyFolder")
 	CHECK(HasRecoveredNode(*next));
 }
 
+// PRISMLAB_MODELS may end with a slash in one run and not in the next. Linux keeps the text of a path as it was given.
+TEST_CASE("ARecoveredOutlinerSceneFindsItsModelUnderAnotherSpelling")
+{
+	const TestFolder folder;
+	const std::string modelPath = folder.File("chair.glb");
+	std::ofstream(LongPath(modelPath), std::ios::binary) << "model";
+	const std::unique_ptr<editor::Workspace> crashed = MakeSceneWorkspace((folder.m_Path + "/./chair.glb").c_str());
+	AutosaveSceneEdit(*crashed, folder.m_Path, 1);
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	editor::ModelViewerPanel& viewer = next->m_ModelViewerPanel;
+	std::snprintf(viewer.m_ModelFolder, sizeof viewer.m_ModelFolder, "%s", folder.m_Path.c_str());
+	viewer.m_ModelFileNames = { "chair.glb" };
+	viewer.m_IsScanned = true;
+	REQUIRE(editor::RecoverAutosave(*next));
+	REQUIRE(viewer.m_ModelIndex == 0);
+	REQUIRE(editor::SetOutlinerModel(next->m_OutlinerPanel, render::MakeMaterialGridModel(2, 1), modelPath));
+	editor::UpdateSceneRecovery(*next);
+	CHECK(HasRecoveredNode(*next));
+}
+
 // Such a scene cannot open by itself: the user has to hear where it is.
 TEST_CASE("ARecoveredOutlinerSceneOfAMissingModelNamesItsAutosaveFile")
 {

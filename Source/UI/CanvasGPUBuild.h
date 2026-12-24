@@ -37,7 +37,6 @@ namespace ui
 		bool m_IsLowZoom = false;
 		bool m_ShowsGrid = true;
 		u32 m_DraggedLinkType = INVALID_INDEX; // INVALID_INDEX when no link is dragged
-		bool m_IsLinkFromOutput = true;
 	};
 
 	// Updates `state.m_GpuScene` (tables, dirty ranges, camera). Call after ComputeLayout, once per frame.

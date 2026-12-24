@@ -45,28 +45,61 @@ namespace metagen
 			return out;
 		}
 
-		// Attribute values written as a single string literal lose their quotes: `tooltip = "Scale"` stores `Scale`.
+		// The character that a backslash and `code` stand for, or 0 for a code that is kept as written (`\x41`, `\u00e9`).
+		char EscapedCharacter(char code)
+		{
+			switch (code)
+			{
+				case '"':
+				case '\'':
+				case '\\': return code;
+				case 'n': return '\n';
+				case 't': return '\t';
+				default: return '\0';
+			}
+		}
+
+		// Attribute values written as string literals lose their quotes: `tooltip = "Scale"` stores `Scale`. As in C++, literals
+		// side by side are one text and `\"` is a quote. Any other value is stored as it is written.
 		std::string AttributeValue(const std::string& value)
 		{
-			const size_t length = value.size();
-			const bool isLongEnough = length >= 2;
-			const char firstCharacter = isLongEnough ? value.front() : '\0';
-			const char lastCharacter = isLongEnough ? value.back() : '\0';
-			const bool isQuoted = firstCharacter == '"' && lastCharacter == '"';
+			std::string text;
+			bool isInLiteral = false;
 
-			if (!isQuoted)
+			for (size_t index = 0; index < value.size(); ++index)
 			{
-				return value;
+				const char character = value[index];
+
+				if (character == '"')
+				{
+					isInLiteral = !isInLiteral;
+					continue;
+				}
+
+				if (!isInLiteral)
+				{
+					if (character == ' ')
+					{
+						continue;
+					}
+
+					return value;
+				}
+
+				const char next = index + 1 < value.size() ? value[index + 1] : '\0';
+				const char escaped = character == '\\' ? EscapedCharacter(next) : '\0';
+
+				if (escaped != '\0')
+				{
+					text.push_back(escaped);
+					++index;
+					continue;
+				}
+
+				text.push_back(character);
 			}
 
-			const size_t secondQuote = value.find('"', 1);
-
-			if (secondQuote == length - 1)
-			{
-				return value.substr(1, length - 2);
-			}
-
-			return value;
+			return text;
 		}
 
 		std::string Hex64(uint64_t value)

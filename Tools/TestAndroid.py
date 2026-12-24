@@ -291,6 +291,12 @@ class FixedShaderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "DXC is missing"):
             self.compile(writes_spv=False, require_shaders=True)
 
+    def test_blobs_of_an_earlier_run_do_not_pass_for_required_shaders(self):
+        self.make_header("a", 1000)
+        (self.out / "Old.VSMain.spv").write_bytes(b"spv")
+        command = self.compile(writes_spv=False, require_shaders=True)[1].call_args.args[0]
+        self.assertNotIn("--allow-missing", command)  # CompileShaders.py then fails without DXC
+
     def test_compile_error_exits_even_when_shaders_are_optional(self):
         self.make_header("a", 1000)
         with self.assertRaisesRegex(SystemExit, "shader compilation failed"):
@@ -605,6 +611,16 @@ class NewMachineFolderTests(unittest.TestCase):
         (self.home / ".android" / "avd").mkdir(parents=True)
         self.assertEqual(android.discover()["avd_home"], self.home / ".android" / "avd")
 
+    def test_doctor_names_the_sdk_packages_that_are_not_installed(self):
+        sdk = self.home / "sdk"
+        sdk.mkdir(parents=True)
+        output = io.StringIO()
+        with mock.patch.object(android, "find_sdk", return_value=sdk), contextlib.redirect_stdout(output):
+            android.doctor()
+        for package in ("adb", "emulator"):
+            line = next(line for line in output.getvalue().splitlines() if line.startswith(package))
+            self.assertIn("MISSING", line)
+
     def test_doctor_does_not_call_the_folder_missing_that_gradle_creates(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
@@ -658,6 +674,29 @@ class CrossBuildPathTests(unittest.TestCase):
         ):
             folders = toolchains.environment(toolchains.resolve("android-arm64"))["PATH"].split(os.pathsep)
         self.assertEqual(folders, ["ninja-folder", "user-folder", str(sdk_cmake / "bin")])
+
+
+class ToolchainRunTests(unittest.TestCase):
+    def test_a_program_of_the_preset_folder_is_found(self):
+        toolchains = tool_common.load_tool("Toolchains")
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            script = Path(temporary_directory) / ("prismlab_probe.cmd" if os.name == "nt" else "prismlab_probe")
+            script.write_text("@echo found\n" if os.name == "nt" else "#!/bin/sh\necho found\n", encoding="utf-8")
+            script.chmod(0o755)
+            info = {"wsl": None, "vsdev": False, "env": {}, "path": [Path(temporary_directory)]}
+            code, output = toolchains.invoke("window", ["prismlab_probe"], temporary_directory, info)
+        self.assertEqual((code, output.strip()), (0, "found"))
+
+    def test_zig_outside_windows_says_that_it_is_windows_only(self):
+        toolchains = tool_common.load_tool("Toolchains")
+        with (
+            mock.patch.object(toolchains, "find_zig", return_value=Path("zig")),
+            mock.patch.object(toolchains, "find_ninja", return_value=Path("ninja")),
+            mock.patch.object(toolchains, "find_mingw", return_value=None),
+            mock.patch.object(toolchains.os, "name", "posix"),
+        ):
+            info = toolchains.resolve("zig")
+        self.assertEqual((info["found"], info["detail"]), (False, "Windows only"))
 
 
 class SdkCmakeTests(unittest.TestCase):

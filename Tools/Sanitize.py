@@ -1,6 +1,6 @@
 # Tools/Sanitize.py
 # Configures, builds and runs the stress and fuzz tests under AddressSanitizer, UBSan and ThreadSanitizer.
-"""Usage: python -I Tools/Sanitize.py [--presets msvc-asan,linux-clang-asan-ubsan,linux-clang-tsan] [--allow-missing] [--keep-going]
+"""Usage: python -I Tools/Sanitize.py [--presets msvc-asan,linux-clang-asan-ubsan,linux-clang-tsan] [--allow-missing]
 
 Presets (CMakePresets.json, flags in Cmake/Sanitizers.cmake): msvc-asan (Windows MSVC, AddressSanitizer),
 linux-clang-asan-ubsan and linux-clang-tsan (clang inside the WSL distribution the Linux presets use).

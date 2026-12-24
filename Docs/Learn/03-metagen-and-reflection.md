@@ -79,13 +79,13 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The generator
 
-- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2707) runs per file and has no preprocessor and no AST.
-  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2302) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
+- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2788) runs per file and has no preprocessor and no AST.
+  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2768) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
   Only tagged declarations are parsed; templates, base classes and nested tagged types are rejected with a file each in `Tools/Metagen/Tests/Malformed`.
-- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L209) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L239) write one `FieldInfo` row per field and one `TypeInfo` per struct.
+- [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L242) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L272) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
-- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L140) writes the compile-time check of comment tags.
-- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L164) is the GPU layout check:
+- [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L173) writes the compile-time check of comment tags.
+- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L197) is the GPU layout check:
   for a struct tagged `.Hlsl = true`, metagen writes the matching HLSL struct with constant-buffer packing, and this function emits `static_assert`s for every C++ offset and the total size.
   [`InstanceGPU`](../../Source/Render/RenderTables.h#L299) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 

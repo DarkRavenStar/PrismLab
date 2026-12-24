@@ -891,6 +891,26 @@ namespace material
 			WriteFresnelDefinition(writer);
 		}
 
+		// import needs a surface, or an output fed by one; WriteNode warns about an output that is not wired
+		const bool hasSurface = std::any_of
+		(
+			writer.m_Mapping.begin(),
+			writer.m_Mapping.end(),
+			[](const material::mtlx::NodeTypeMapping& mapping)
+			{
+				return mapping.m_Form == material::mtlx::Form::SURFACE || mapping.m_Form == material::mtlx::Form::OUTPUT;
+			}
+		);
+
+		if (!hasSurface)
+		{
+			report.Add
+			(
+				material::Severity::WARNING,
+				"MaterialX export: the graph has no surface; PrismLab cannot import this file"
+			);
+		}
+
 		for (u32 node = 0; node < nodeCount; ++node)
 		{
 			if (writer.m_Mapping[node].m_Form != material::mtlx::Form::NONE)

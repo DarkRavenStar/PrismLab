@@ -1249,7 +1249,7 @@ So glTF materials, which use `PBR.hlsl`, get the same result as compiled materia
   `ShadowSettings` exposes the resolution, both biases, the filter radius and an on/off switch.
   The biases are in texels, so they survive a resolution change.
   A nonzero depth bias also includes one D16 depth step to account for quantization.
-  The editor panel has the same controls.
+  The editor panel has the switch, both biases and the filter radius; the resolution is set in code, and `prismlab_render` has `--shadow-size` for it.
 - **Reflection and layout.** `LightRecord`, `LightType` and `ShadowSettings` carry metagen tags (`META_STRUCT(inspect)`, tooltips and ranges).
   So `prismlab_render_core` registers them with `REFLECT_DECLARE_MODULE(prismlab_render_core)`, and they serialise to JSON (tested).
   The position and direction of a light stay out of the tables because `core::Vec3` is not a reflected type yet.

@@ -67,8 +67,26 @@ namespace editor_host
 	// True means the event was consumed; gesture and long-press handling can also queue ImGui mouse events.
 	bool HandleTouch(editor::TouchState&, const SDL_Event&, ImGuiIO&, editor::Workspace&);
 
+	// The last press of the system back key that counted.
+	struct BackKeyState
+	{
+		u64 m_PressMilliseconds = 0;
+		bool m_HasPress = false;
+	};
+
+	// True when `event` is a press of the system back key, and not the repeat of a key that is held down.
+	bool IsBackKeyPress(BackKeyState&, const SDL_Event&);
+
+	// True in a frame in which a tap on a text field that has the caret already ends, while the on-screen keyboard is hidden
+	// (the Back key hid it): Dear ImGui sees no change and does not ask for the keyboard again. Call after ImGui::NewFrame.
+	bool ShouldShowKeyboardAgain(const ImGuiIO&, bool isKeyboardShown);
+
 	// Turns a long press that has just started into a right click at the finger, in place of the left press it began as.
 	void ApplyLongPress(const editor::TouchResult&, ImGuiIO&, editor::Workspace&);
+
+	// Fit selection is on the period key. Dear ImGui gets the keys without Shift, and a French keyboard types "." with Shift and
+	// the ";" key: tells it of a period key too when a key `key` (SDL_Keycode) typed "." (`typed`) without being that key.
+	void AddTypedPeriod(u32 key, u32 typed, ImGuiIO&);
 
 	// Keeps the menu bar, the status bar and the dock space off the edges of the window: `insetMin` from the left and the
 	// top, `insetMax` from the right and the bottom. Call after ImGui::NewFrame and before the first window of the frame.

@@ -79,6 +79,17 @@ TEST_CASE("SceneColorLevelRectsTileTheAtlasWithoutOverlap")
 	}
 }
 
+// The atlas is half as wide again as the picture, so with glass a picture can be too large that fits without it.
+TEST_CASE("SceneColorAtlasFitsUpToTwoThirdsOfTheLargestTexture")
+{
+	constexpr u32 MAX_TEXTURE_SIDE = 16384;
+	constexpr u32 LARGEST_PICTURE = 10923; // 10923 + 5461
+
+	CHECK(render::DoesSceneColorAtlasFit(LARGEST_PICTURE, MAX_TEXTURE_SIDE));
+	CHECK(!render::DoesSceneColorAtlasFit(LARGEST_PICTURE + 1, MAX_TEXTURE_SIDE));
+	CHECK(render::DoesSceneColorAtlasFit(MAX_TEXTURE_SIDE, 0xffffffffu)); // a device that names no limit
+}
+
 TEST_CASE("SceneColorLevelRectsOfASmallPicture")
 {
 	// 96 x 96: level 0 at the left, level 1 (48 x 48) at the top of the column, level 2 (24 x 24) below it, level 3 (12 x 12) below that.

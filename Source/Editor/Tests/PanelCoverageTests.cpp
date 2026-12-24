@@ -879,6 +879,46 @@ namespace
 	}
 } // namespace
 
+// ImGui takes "##" in a label as the start of a hidden id.
+TEST_CASE("AModelNameWithTwoHashSignsIsShownWhole")
+{
+	const HeadlessUI headless;
+	ed::ModelViewerPanel panel;
+	panel.m_IsScanned = true;
+	std::snprintf(panel.m_ModelFolder, ed::ASSET_PATH_CAPACITY, "models");
+	panel.m_ModelFileNames = { "chair##old.glb", "table##new.glb" };
+	auto frame = [&]
+	{
+		DrawViewerFrame(panel);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
+	REQUIRE(controls != nullptr);
+	const ItemMap items = ScanWindow(frame, *controls, VIEWER_SCAN_STEP_X);
+	auto panelOnly = [&]
+	{
+		ed::DrawModelViewerPanel(panel);
+	};
+
+	ClickItem(frame, items, controls->GetID("Model"), "Model combo");
+	const std::string list = DrawAndReadText(panelOnly);
+	CAPTURE(list);
+	CHECK(Contains(list, "##old.glb"));
+	CHECK(Contains(list, "##new.glb"));
+
+	ChooseFromOpenCombo(frame, "table##new.glb");
+	REQUIRE(panel.m_ModelIndex == 1);
+	const std::string closed = DrawAndReadText(panelOnly);
+	CAPTURE(closed);
+	CHECK(Contains(closed, "##new.glb"));
+	CHECK(!Contains(closed, "##old.glb"));
+}
+
 TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
 {
 	const HeadlessUI headless;
@@ -2148,6 +2188,47 @@ namespace
 	}
 } // namespace
 
+// A search opens the categories it finds something in, and only while it is typed.
+TEST_CASE("ALibraryCategoryThatWasClosedIsClosedAgainAfterASearch")
+{
+	constexpr const char* ROW_NAME = "Workspace/Selectable/##kind/Mix Color";
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	workspace->m_Probe = probe.get();
+	auto frame = [&]
+	{
+		DrawEditorFrame(*workspace);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	REQUIRE(ui::FindWidgetRow(workspace->m_Widgets, ROW_NAME) != nullptr);
+	const u32 type = ed::FindNodeType("Mix Color");
+	const ui::NodeCategory category = workspace->m_Document->NodeTypes()[type].m_Category;
+	const std::string headerName = std::string("Workspace/TreeNodeEx/") + ui::NodeCategoryName(category);
+	const ui::WidgetRow* const header = ui::FindWidgetRow(workspace->m_Widgets, headerName);
+	REQUIRE(header != nullptr);
+	REQUIRE(header->m_IsVisible);
+	const ui::Vec2 center = ui::RectCenter(header->m_Rect);
+	ClickAt(frame, ImVec2(center.x, center.y));
+	REQUIRE(ui::FindWidgetRow(workspace->m_Widgets, ROW_NAME) == nullptr);
+
+	std::snprintf(workspace->m_LibraryFilter, sizeof(workspace->m_LibraryFilter), "mix");
+	frame();
+	frame();
+	CHECK(ui::FindWidgetRow(workspace->m_Widgets, ROW_NAME) != nullptr);
+	workspace->m_LibraryFilter[0] = '\0';
+	frame();
+	frame();
+	CHECK(ui::FindWidgetRow(workspace->m_Widgets, ROW_NAME) == nullptr);
+	workspace->m_Probe = nullptr;
+}
+
 // The card shows 0.0004 for this input, so the Inspector may not say 0.000.
 TEST_CASE("TheInspectorShowsSmallNumbersAsTheCardDoes")
 {
@@ -2567,8 +2648,27 @@ TEST_CASE("AUIScaleThatIsNoNumberIsNotTaken")
 	CHECK(std::fabs(workspace->m_UIScaleSetting - SCALE_TYPED) <= VALUE_TOLERANCE);
 }
 
+// Opens the colour picker of the input in `probe.m_InspectorSocket` and returns the place of one of its numbers. `row` and
+// `field` are Dear ImGui's names of the number: "##rgb" or "##hsv", and "##X", "##Y" or "##Z".
+template <typename Frame>
+static ImVec2 OpenNumberOfPicker(Frame& frame, const ed::WidgetProbe& probe, const char* row, const char* field)
+{
+	const ui::Vec2 swatch = ui::RectCenter(probe.m_InspectorSocketRect);
+	ClickAt(frame, ImVec2(swatch.x, swatch.y));
+	const ImVector<ImGuiPopupData>& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+	REQUIRE(popups.Size == 1);
+	const ImGuiWindow* const picker = popups[0].Window;
+	REQUIRE(picker != nullptr);
+	const ItemMap items = ScanWindow(frame, *picker, VIEWER_SCAN_STEP_X);
+	ImVec2 number;
+	const ImGuiID numbers = ImHashStr(row, 0, ImHashStr("##picker", 0, picker->ID));
+	REQUIRE(FindItem(items, ImHashStr(field, 0, numbers), number));
+
+	return number;
+}
+
 // The colour of an input that starts as `start`, after one number of its picker in the Inspector was dragged sideways.
-// `row` and `field` are Dear ImGui's names of the number: "##rgb" or "##hsv", and "##X", "##Y" or "##Z".
+// `row` and `field` as for OpenNumberOfPicker.
 static ui::ColorRGBA DragNumberOfPicker(const ui::ColorRGBA& start, const char* row, const char* field, f32 dragPixels)
 {
 	const HeadlessUI headless;
@@ -2609,16 +2709,7 @@ static ui::ColorRGBA DragNumberOfPicker(const ui::ColorRGBA& start, const char* 
 		frame();
 	}
 
-	const ui::Vec2 swatch = ui::RectCenter(probe->m_InspectorSocketRect);
-	ClickAt(frame, ImVec2(swatch.x, swatch.y));
-	const ImVector<ImGuiPopupData>& popups = ImGui::GetCurrentContext()->OpenPopupStack;
-	REQUIRE(popups.Size == 1);
-	const ImGuiWindow* const picker = popups[0].Window;
-	REQUIRE(picker != nullptr);
-	const ItemMap items = ScanWindow(frame, *picker, VIEWER_SCAN_STEP_X);
-	ImVec2 number;
-	const ImGuiID numbers = ImHashStr(row, 0, ImHashStr("##picker", 0, picker->ID));
-	REQUIRE(FindItem(items, ImHashStr(field, 0, numbers), number));
+	const ImVec2 number = OpenNumberOfPicker(frame, *probe, row, field);
 	DragFromTo(frame, number, ImVec2(number.x + dragPixels, number.y));
 	workspace->m_Probe = nullptr;
 
@@ -2795,5 +2886,164 @@ TEST_CASE("AHeldWidthFieldLetsGoWhenAnUndoShowsAnotherNode")
 	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 	DrawEditorFrame(*workspace);
 	CHECK(document.View().m_Nodes[widened].m_Width == before);
+	workspace->m_Probe = nullptr;
+}
+
+// The same with a number of the colour picker, which is a window of its own: Ctrl+Z brings a deleted node back and selects it.
+TEST_CASE("AHeldNumberOfTheColourPickerLetsGoWhenAnUndoShowsAnotherNode")
+{
+	constexpr f32 DRAG_PIXELS = 40.0f;
+	constexpr ui::ColorRGBA RESTORED_COLOR =
+	{
+		.r = 0.25f,
+		.g = 0.5f,
+		.b = 0.75f,
+		.a = 1.0f,
+	};
+
+	const HeadlessUI headless;
+	ImGuiIO& io = ImGui::GetIO();
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::IDocument& document = *workspace->m_Document;
+	const u32 deleted = AddSelectedNode(*workspace, "Invert");
+	const ui::NodeRow first = document.View().m_Nodes[deleted];
+	const u32 socket = first.m_FirstSocket + first.m_OutputCount + 1; // the inputs are Fac and Color
+	REQUIRE(document.View().m_Sockets[socket].m_Type == ui::SocketType::COLOR);
+	document.SetSocketColor(socket, RESTORED_COLOR);
+	document.EndCoalescing();
+	AddSelectedNode(*workspace, "Invert");
+
+	ui::SelectionBitset nodes;
+	nodes.Resize(static_cast<u32>(document.View().m_Nodes.size()));
+	nodes.Set(deleted);
+	document.DeleteSelection(nodes, {});
+	REQUIRE(document.View().m_Nodes.size() == 1);
+	workspace->m_Canvas.m_IsNodeSelected.Assign(1, false);
+	workspace->m_Canvas.m_IsNodeSelected.Set(0);
+
+	// the node that is left has taken the place of the deleted one, and so the number of its input
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	probe->m_InspectorSocket = socket;
+	workspace->m_Probe = probe.get();
+	auto frame = [&]
+	{
+		DrawEditorFrame(*workspace);
+	};
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	const ImVec2 number = OpenNumberOfPicker(frame, *probe, "##rgb", "##X");
+	io.AddMousePosEvent(number.x, number.y);
+	frame();
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	frame();
+	REQUIRE(ImGui::GetActiveID() != 0);
+
+	io.AddKeyEvent(ImGuiMod_Ctrl, true);
+	TapEditorKey(*workspace, ImGuiKey_Z);
+	io.AddKeyEvent(ImGuiMod_Ctrl, false);
+	frame();
+	REQUIRE(document.View().m_Nodes.size() == 2);
+	REQUIRE(document.View().m_Sockets[socket].m_Color == RESTORED_COLOR);
+	io.AddMousePosEvent(number.x + DRAG_PIXELS, number.y);
+	frame();
+	frame();
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	frame();
+	CHECK(document.View().m_Sockets[socket].m_Color == RESTORED_COLOR);
+	workspace->m_Probe = nullptr;
+}
+
+namespace
+{
+	// The first input of `node` that is a number and has another number `distance` sockets after it, as a socket of the view.
+	u32 FindNumberInputBeforeANumber(const ui::GraphView& view, u32 node, u32 distance)
+	{
+		const ui::NodeRow& row = view.m_Nodes[node];
+		const u32 first = row.m_FirstSocket + row.m_OutputCount;
+
+		for (u32 socket = first; socket + distance < first + row.m_InputCount; ++socket)
+		{
+			const bool isNumber = view.m_Sockets[socket].m_Type == ui::SocketType::FLOAT;
+			const bool isNumberAfter = view.m_Sockets[socket + distance].m_Type == ui::SocketType::FLOAT;
+
+			if (isNumber && isNumberAfter)
+			{
+				return socket;
+			}
+		}
+
+		return ui::INVALID_INDEX;
+	}
+} // namespace
+
+// A redo that deletes a node placed before the inspected one moves the sockets of the view. The drag stays on its input.
+TEST_CASE("AHeldNumberStaysOnItsInputWhenARedoDeletesAnotherNode")
+{
+	constexpr f32 DRAG_PIXELS = 40.0f;
+	const HeadlessUI headless;
+	ImGuiIO& io = ImGui::GetIO();
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::IDocument& document = *workspace->m_Document;
+	const u32 deleted = AddSelectedNode(*workspace, "Value");
+	const u32 inspected = AddSelectedNode(*workspace, "Principled BSDF");
+	const ui::NodeRow deletedRow = document.View().m_Nodes[deleted];
+	const u32 removedSocketCount = deletedRow.m_OutputCount + deletedRow.m_InputCount;
+	REQUIRE(removedSocketCount > 0);
+
+	ui::SelectionBitset nodes;
+	nodes.Resize(static_cast<u32>(document.View().m_Nodes.size()));
+	nodes.Set(deleted);
+	document.DeleteSelection(nodes, {});
+	REQUIRE(document.Undo());
+	REQUIRE(document.View().m_Nodes.size() == 2);
+	workspace->m_Canvas.m_IsNodeSelected.Assign(2, false);
+	workspace->m_Canvas.m_IsNodeSelected.Set(inspected);
+
+	const u32 held = FindNumberInputBeforeANumber(document.View(), inspected, removedSocketCount);
+	REQUIRE(held != ui::INVALID_INDEX);
+	const std::vector<ui::SocketRow> before(document.View().m_Sockets.begin(), document.View().m_Sockets.end());
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	probe->m_InspectorSocket = held;
+	workspace->m_Probe = probe.get();
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ui::Vec2 center = ui::RectCenter(probe->m_InspectorSocketRect);
+	io.AddMousePosEvent(center.x, center.y);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	REQUIRE(ImGui::GetActiveID() != 0);
+
+	io.AddKeyEvent(ImGuiMod_Ctrl, true);
+	TapEditorKey(*workspace, ImGuiKey_Y);
+	io.AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawEditorFrame(*workspace);
+	REQUIRE(document.View().m_Nodes.size() == 1);
+	io.AddMousePosEvent(center.x + DRAG_PIXELS, center.y);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	DrawEditorFrame(*workspace);
+
+	const ui::GraphView after = document.View();
+	REQUIRE(after.m_Sockets.size() + removedSocketCount == before.size());
+
+	for (u32 socket = 0; socket < after.m_Sockets.size(); ++socket)
+	{
+		const u32 earlier = socket + removedSocketCount;
+		const bool isSame = after.m_Sockets[socket].m_Value == before[earlier].m_Value;
+		CHECK_MESSAGE(isSame == (earlier != held), after.m_Sockets[socket].m_Name);
+	}
+
 	workspace->m_Probe = nullptr;
 }

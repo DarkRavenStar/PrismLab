@@ -71,6 +71,8 @@ namespace editor
 	// What the Viewport and the status bar say about an empty graph.
 	inline constexpr const char* EMPTY_GRAPH_HINT = "Add a surface node and connect it to the output to see a preview";
 
+	inline constexpr const char* RENDERER_PICTURE_TITLE = "renderer";
+
 	// Whether any compile of the document succeeded: m_Version stays 0 until the first one.
 	inline bool HasGoodCompile(const MaterialResult& result)
 	{
@@ -116,6 +118,31 @@ namespace editor
 		}
 
 		return MaterialPreviewTitle(result);
+	}
+
+	// Title of the picture in the Viewport. `material` is null for a document without a material. The stress scene does
+	// not show the document.
+	inline const char* ViewportPictureTitle(
+		const MaterialResult* material,
+		render::MaterialProgramState state,
+		bool hasPipeline,
+		bool isStressPicture
+	)
+	{
+		const bool isShaderNotReady =
+			state == render::MaterialProgramState::COMPILING || state == render::MaterialProgramState::FAILED;
+
+		if (material == nullptr || isStressPicture)
+		{
+			return RENDERER_PICTURE_TITLE;
+		}
+
+		if (isShaderNotReady || material->m_IsEmptyGraph)
+		{
+			return MaterialGPUPreviewTitle(*material, state, hasPipeline);
+		}
+
+		return RENDERER_PICTURE_TITLE;
 	}
 
 	// `material` is null for a document without a material, which has no material preview on any GPU. Empty when no

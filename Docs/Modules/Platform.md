@@ -31,6 +31,8 @@ Each entry below names the module, its state and who calls it.
   editor documents and file lists; the path that `std::filesystem` calls take, so that they reach a file with a long path on Windows as `FileRead` and `FileWrite` do.
 - **`FileStamp`** (used):
   editor documents and the Outliner's scene file; a hash of what was last read or written, so that Save does not replace another program's change.
+- **`FileLock`** (used):
+  the editor's settings; keeps running copies apart while one reads the settings file, changes it and writes it again.
 - **`ThreadQos`** (used):
   the editor's job-worker start hook (`StartEditorWorker` in `Source/Editor/EditorHost.cpp`) applies the `JOB_WORKER` role to each worker; the job system itself only names its threads with `SetCurrentThreadName` (`Source/Jobs/JobSystem.cpp`).
 - **`Trace`** (used): `Source/Profile/Profile.h`; built as its own small target, `engine::trace`.
@@ -244,7 +246,7 @@ flowchart TD
   a late wake-up of one frame then does not push every following frame later.
 
 With the frame limiter on, the editor calls it at the end of every frame in this order:
-`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3296-L3325)).
+`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3297-L3326)).
 Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1382-L1387)).
 
 

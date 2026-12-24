@@ -147,7 +147,7 @@ ctest --preset msvc -R prismlab_render_ --output-on-failure -V
 ```
 
 Most engine modules have a test program, named `engine_<module>_tests` (for example `engine_core_tests`); PrismLab's own are under `Source/*/Tests` and `Tests/`.
-Eight lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration`, `prismlab_check_reflected_types`, `prismlab_check_lint_caps`, `prismlab_check_notices`, `prismlab_check_test_trailer`, `prismlab_check_include_caps` and `prismlab_check_natvis_coverage`.
+Ten lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration`, `prismlab_check_reflected_types`, `prismlab_check_lint_caps`, `prismlab_check_notices`, `prismlab_check_test_trailer`, `prismlab_check_include_caps`, `prismlab_check_natvis_coverage`, `prismlab_check_allocation_budgets` and `prismlab_check_build_paths`.
 
 A test program can run on its own, which is the fastest way to step through one test.
 Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Writing tests](#writing-tests)): `-tc=<name>` runs one test case and `-ltc` lists them.
@@ -175,7 +175,8 @@ There is no own test registry: the `engine::test` namespace holds only `MarkTest
    A test that cannot run here calls `engine::test::MarkTestSkipped()` ([TestSkip.h](../Source/Test/TestSkip.h)) before it returns; a run with a skip and no failure exits with 77.
    Give that executable `SKIP_RETURN_CODE 77` in its `CMakeLists.txt`, so CTest reports it as skipped (the whole executable, not the one test case).
    The GPU test programs skip (exit 77) when no device can be created; on a machine that has a GPU set the environment variable `PRISMLAB_REQUIRE_GPU=1` and a device that cannot be created prints `FAIL: no GPU device` and exits 1 instead (`render::gputest::CreateTestDevice`).
-   `PRISMLAB_TIMING_CHECKS=1` turns on the speed comparison of `EditorMicrobenchmarkAt2000Nodes` in an optimized build (patched view faster than rebuild); without it the timings are printed and not asserted, because a loaded machine flips them.
+   `PRISMLAB_TIMING_CHECKS=1` makes `OverlappingPatchesOfOneDragCostPerRecordAndPerDropCheck` also run its largest case (1000 frames) in an optimized build and hold it to a generous time limit; without it the timings are printed and not asserted, because a loaded machine flips them.
+   `EditorMicrobenchmarkAt2000Nodes` only prints its timings.
 8. Standalone tools (`Tools/Metagen`, `Tools/CodeFormat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
 
 ### Where doctest comes from

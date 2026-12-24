@@ -35,8 +35,7 @@ namespace ui
 			const CanvasState& state,
 			const GraphView& graph,
 			const CanvasGPUBuildInput& input,
-			u32 socketIndex,
-			bool isOutput
+			u32 socketIndex
 		)
 		{
 			PinHighlight highlight;
@@ -46,13 +45,7 @@ namespace ui
 				return highlight;
 			}
 
-			const u32 socketTypeId = SocketTypeIDOf(graph.m_Sockets[socketIndex]);
-			const bool isOppositeSide = input.m_IsLinkFromOutput != isOutput;
-			const bool isAccepted = input.m_IsLinkFromOutput
-				? AreTypeIdsCompatible(graph, input.m_DraggedLinkType, socketTypeId)
-				: AreTypeIdsCompatible(graph, socketTypeId, input.m_DraggedLinkType);
-
-			const bool isCompatible = isOppositeSide && isAccepted;
+			const bool isCompatible = AcceptsDraggedLink(state, graph, socketIndex);
 			highlight.m_IsDimmed = !isCompatible;
 			highlight.m_IsGlowing = isCompatible;
 
@@ -77,12 +70,11 @@ namespace ui
 			const GraphView& graph,
 			const CanvasGPUBuildInput& input,
 			u32 socketIndex,
-			u32 nodeIndex,
-			bool isOutput
+			u32 nodeIndex
 		)
 		{
 			const SocketRow& socket = graph.m_Sockets[socketIndex];
-			const PinHighlight highlight = ClassifyPin(state, graph, input, socketIndex, isOutput);
+			const PinHighlight highlight = ClassifyPin(state, graph, input, socketIndex);
 			const f32 radius = state.m_HoveredSocket == socketIndex ? SOCKET_RADIUS * CANVAS_SOCKET_HOVER_SCALE : SOCKET_RADIUS;
 			const SocketShape shape = socket.m_Shape;
 			f32 inner = radius;
@@ -211,8 +203,7 @@ namespace ui
 
 				for (u32 offset = 0; offset < pinCount; ++offset)
 				{
-					const bool isOutput = offset < node.m_OutputCount;
-					const PinGPU pin = MakePin(state, graph, input, node.m_FirstSocket + offset, index, isOutput);
+					const PinGPU pin = MakePin(state, graph, input, node.m_FirstSocket + offset, index);
 					StoreRecord(scene.m_Pins, pinCursor + offset, pin);
 				}
 

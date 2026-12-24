@@ -4,6 +4,7 @@
 #include "UI/Canvas.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <type_traits>
@@ -430,6 +431,37 @@ namespace ui
 			SocketTypeIDOf(graph.m_Sockets[outputSocket]),
 			SocketTypeIDOf(graph.m_Sockets[inputSocket])
 		);
+	}
+
+	bool AcceptsDraggedLink(const CanvasState& state, const GraphView& graph, u32 socket)
+	{
+		const u32 source = state.m_LinkSourceSocket;
+		const std::size_t ownerCount = state.m_SocketOwnerNodes.size();
+
+		if (source >= ownerCount || socket >= ownerCount)
+		{
+			return false;
+		}
+
+		const u32 sourceNode = state.m_SocketOwnerNodes[source];
+		const u32 node = state.m_SocketOwnerNodes[socket];
+
+		if (sourceNode == node || sourceNode == INVALID_INDEX || node == INVALID_INDEX)
+		{
+			return false;
+		}
+
+		const NodeRow& sourceRow = graph.m_Nodes[sourceNode];
+		const NodeRow& row = graph.m_Nodes[node];
+		const bool isSourceOutput = source - sourceRow.m_FirstSocket < sourceRow.m_OutputCount;
+		const bool isOutput = socket - row.m_FirstSocket < row.m_OutputCount;
+
+		if (isSourceOutput == isOutput)
+		{
+			return false;
+		}
+
+		return isSourceOutput ? CanConnectSockets(graph, source, socket) : CanConnectSockets(graph, socket, source);
 	}
 
 	u32 ComponentCountOf(const SocketRow& socket)
@@ -1240,6 +1272,20 @@ namespace ui
 		}
 
 		return INVALID_INDEX;
+	}
+
+	void FormatGraphCounts(char* text, size_t size, const CanvasStats& stats)
+	{
+		std::snprintf
+		(
+			text,
+			size,
+			"%u %s   %u %s",
+			stats.m_NodeCount,
+			stats.m_NodeCount == 1 ? "node" : "nodes",
+			stats.m_LinkCount,
+			stats.m_LinkCount == 1 ? "link" : "links"
+		);
 	}
 
 	void FitView(CanvasState& state, const GraphView& graph, bool selectionOnly)

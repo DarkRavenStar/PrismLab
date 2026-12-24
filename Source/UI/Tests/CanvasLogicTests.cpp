@@ -1,6 +1,8 @@
 // Source/UI/Tests/CanvasLogicTests.cpp
 // Canvas logic without a window: card layout, socket positions, hit tests, selection helpers, socket compatibility.
 
+#include <cstring>
+
 #include "doctest/doctest.h"
 
 #include "UI/Canvas.h"
@@ -229,6 +231,29 @@ TEST_CASE("UiSocketCompatibilityComesFromTheViewsTable")
 	view = graph.View();
 	CHECK(ui::CanConnectSockets(view, 0, 1));
 	CHECK(!ui::CanConnectSockets(view, 0, 99));
+}
+
+// The sockets that glow during a link drag are those where letting go makes a link.
+TEST_CASE("UiADraggedLinkIsAcceptedByFittingSocketsOfOtherCards")
+{
+	TinyGraph graph = MakeTinyGraph();
+	graph.m_Sockets[0].m_Type = ui::SocketType::FLOAT;
+	const ui::GraphView view = graph.View();
+	ui::CanvasState state;
+	ui::ComputeLayout(state, view);
+	CHECK(!ui::AcceptsDraggedLink(state, view, 2)); // no link is dragged
+
+	state.m_LinkSourceSocket = 3; // the output of the reroute card
+	CHECK(ui::AcceptsDraggedLink(state, view, 2));
+	CHECK(!ui::AcceptsDraggedLink(state, view, 1)); // another type
+	CHECK(!ui::AcceptsDraggedLink(state, view, 0)); // an output too
+	CHECK(!ui::AcceptsDraggedLink(state, view, 4)); // the input of its own card
+	CHECK(!ui::AcceptsDraggedLink(state, view, 99));
+
+	state.m_LinkSourceSocket = 2; // from an input
+	CHECK(ui::AcceptsDraggedLink(state, view, 0));
+	CHECK(ui::AcceptsDraggedLink(state, view, 3));
+	CHECK(!ui::AcceptsDraggedLink(state, view, 4)); // an input too
 }
 
 TEST_CASE("UiLinkDragEndsWhenTheGraphChangesUnderIt")
@@ -595,4 +620,13 @@ TEST_CASE("SelectionBitset: resize keeps kept bits, clears new ones and masks th
 	CHECK(fromBytes.Count() == 2);
 	CHECK(fromBytes.Test(1));
 	CHECK(fromBytes.Test(3));
+}
+
+TEST_CASE("TheCountsOfAGraphSayOneNodeAndOneLink")
+{
+	char text[64];
+	ui::FormatGraphCounts(text, sizeof(text), { .m_NodeCount = 2, .m_LinkCount = 1 });
+	CHECK(std::strcmp(text, "2 nodes   1 link") == 0);
+	ui::FormatGraphCounts(text, sizeof(text), { .m_NodeCount = 1, .m_LinkCount = 0 });
+	CHECK(std::strcmp(text, "1 node   0 links") == 0);
 }

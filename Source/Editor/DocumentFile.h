@@ -275,6 +275,10 @@ namespace editor
 	// content:// URIs stay as-is.
 	std::string MakeAbsolutePathText(const std::string& path);
 
+	// True when two absolute path texts name the same file, whatever separators, "." and ".." they are written with. The C++
+	// library of some platforms joins the working folder and a relative path without changing the text of either.
+	bool IsSamePathText(const std::string& first, const std::string& second);
+
 	// Writes the record beside the autosave file at `autosavePath` and fills in the fields of `record` that name this run.
 	// False, with the reason in the log, when it cannot: without the record a later start offers nothing.
 	bool WriteRecoveryRecord(Workspace& workspace, const std::string& autosavePath, RecoveryRecord record);

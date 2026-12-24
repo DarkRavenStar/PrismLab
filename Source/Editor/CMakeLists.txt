@@ -183,6 +183,11 @@ elseif(NOT ANDROID)
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--screenshot;${CMAKE_BINARY_DIR}/smoke_screenshot_early.png;--after;1;--open;no-such-panel"
                      -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     set_tests_properties(prismlab_editor_missing_import_after_1_exits_1 prismlab_editor_unknown_panel_after_1_exits_1 PROPERTIES RESOURCE_LOCK gpu)
+    # A flag typed with one dash must not be dropped: the run would go on without it.
+    add_test(NAME prismlab_editor_one_dash_exits_2
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown flag -size"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;-size;800x600"
+                     -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
     # A file flag without a value (an empty variable of a script) must not open the editor.
     add_test(NAME prismlab_editor_empty_screenshot_path_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=needs a value"
@@ -249,7 +254,7 @@ endif()
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
         Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/PrivateClipboardTests.cpp Tests/FrameGraphPanelTests.cpp Tests/UIScaleTests.cpp Tests/PreRotationTests.cpp Tests/FrameCapturePixelsTests.cpp Tests/PanelCoverageTests.cpp Tests/MemorySoakTests.cpp
-        Tests/LifecycleActionsTests.cpp Tests/RetiredDescriptorAgeTests.cpp Tests/VulkanDeviceLossTests.cpp Tests/TourPointerTests.cpp Tests/WidgetCoverageTests.cpp Tests/ViewerLightingTests.cpp
+        Tests/LifecycleActionsTests.cpp Tests/SettingsLockTests.cpp Tests/RetiredDescriptorAgeTests.cpp Tests/VulkanDeviceLossTests.cpp Tests/TourPointerTests.cpp Tests/WidgetCoverageTests.cpp Tests/ViewerLightingTests.cpp
         LIBS prismlab::editor)
     set_tests_properties(prismlab_editor_document_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED: a save-block check that cannot run (root)
     # Its own executable because it replaces the global operator new: what a drag frame's recompile and node read take from the heap.
@@ -322,6 +327,14 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
                          $<TARGET_FILE:prismlab_editor> ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/frame_capture.tour.json
                          ${CMAKE_BINARY_DIR}/frame_capture_vulkan 640 360)
         set_tests_properties(prismlab_editor_frame_capture_vulkan PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK gpu)
+    endif()
+    # A step of a tour can end the tour: the recording of it ends too, as a failed one.
+    if(Python3_Interpreter_FOUND AND NOT PRISMLAB_OHOS_APP)
+        add_test(NAME prismlab_editor_stopped_tour
+                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/CheckStoppedTour.py
+                         $<TARGET_FILE:prismlab_editor> ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/stopped_tour.tour.json
+                         ${CMAKE_BINARY_DIR}/stopped_tour)
+        set_tests_properties(prismlab_editor_stopped_tour PROPERTIES TIMEOUT 180 RESOURCE_LOCK gpu)
     endif()
     # Started by a double-click the editor has a console to itself, and closing that window ends the process without a question.
     if(WIN32 AND Python3_Interpreter_FOUND)

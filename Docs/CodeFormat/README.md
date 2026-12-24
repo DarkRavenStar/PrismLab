@@ -25,12 +25,12 @@ Contents:
 
 ## Enable it for a project
 
-1. Once per machine, from `Tools/CodeFormat`: run `CodeFormat.bat build`, then `CodeFormat.bat --install-extension`.
+1. Once per machine, from `Tools/CodeFormat`: run `.\CodeFormat.bat build`, then `.\CodeFormat.bat --install-extension`.
    The second command installs `vscode/dist/codeformat-cpp.vsix`; reload VS Code afterwards.
 2. Make `codeformat.exe` findable.
    Put `Tools/bin` on `PATH`, or set `codeformat.codeformatPath` in the user settings to `Tools/bin/codeformat.exe`.
 3. For C++, select the extension as the formatter and turn on format on save: `"[cpp]": { "editor.defaultFormatter": "codeformat.codeformat-cpp", "editor.formatOnSave": true }`.
-4. Per project, run `CodeFormat.bat init <project folder>`.
+4. Per project, run `.\CodeFormat.bat init <project folder>`.
    It creates `.codeformat` (the marker and the rules) and a `.clang-format` if there is none; an existing file is kept.
    Edit both to taste and commit them.
 5. Saving a C++ file under that folder now runs clang-format and then codeformat.

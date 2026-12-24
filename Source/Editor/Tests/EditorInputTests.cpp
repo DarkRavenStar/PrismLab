@@ -2,6 +2,7 @@
 // What fingers do to the widgets under them (EditorInput.cpp), without a window: the events SDL sends for a touch go through
 // HandleTouch as in the editor, and those it leaves go to Dear ImGui.
 
+#include <cmath>
 #include <memory>
 
 #include "SDL3/SDL.h"
@@ -143,6 +144,28 @@ namespace
 		}
 	};
 
+	// Draws a text field at `BUTTON_CENTER` for some frames; true when one of them asks for the hidden keyboard again.
+	bool DrawFieldFrames(char* text, size_t textSize, bool isKeyboardShown)
+	{
+		bool isAsked = false;
+
+		for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+		{
+			ImGui::NewFrame();
+			isAsked |= editor_host::ShouldShowKeyboardAgain(ImGui::GetIO(), isKeyboardShown);
+			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+			ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
+			ImGui::Begin("field", nullptr, ImGuiWindowFlags_NoDecoration);
+			ImGui::SetCursorScreenPos(ImVec2(BUTTON_CENTER.x - 50.0f, BUTTON_CENTER.y - 5.0f));
+			ImGui::SetNextItemWidth(100.0f);
+			ImGui::InputText("##field", text, textSize);
+			ImGui::End();
+			ImGui::Render();
+		}
+
+		return isAsked;
+	}
+
 	const ImVec2 EDGE_INSET_MIN = ImVec2(30.0f, 40.0f); // a camera on the left, the system's status bar on top
 	const ImVec2 EDGE_INSET_MAX = ImVec2(50.0f, 20.0f); // the navigation bar on the right, a gesture bar at the bottom
 	constexpr f32 STATUS_BAR_ROWS = 24.0f;
@@ -265,6 +288,7 @@ TEST_CASE("ATwoFingerGestureThatStartsOnAButtonDoesNotPressIt")
 TEST_CASE("APinchEndsWithTheFingers")
 {
 	TouchedButton touched;
+	touched.m_Touch.m_HasSystemPinch = true;
 	touched.PutFirstFingerDown(BUTTON_CENTER);
 	touched.DrawFrames(1);
 	ImVec2 left = BUTTON_CENTER;
@@ -290,6 +314,60 @@ TEST_CASE("APinchEndsWithTheFingers")
 	CHECK(ImGui::GetCurrentContext()->InputEventsQueue.Size == 0);
 	CHECK(!ImGui::GetIO().MouseDown[ImGuiMouseButton_Middle]);
 	CHECK(ImGui::GetIO().MousePos.x == (left.x + right.x) * 0.5f);
+}
+
+// SDL on Windows and Linux reports the two fingers of a touch screen but no pinch. Moving both the same way is no pinch.
+TEST_CASE("TwoFingersThatMoveApartZoomWithoutAPinchOfTheSystem")
+{
+	struct Movement
+	{
+		f32 m_Step = 0.0f; // of both fingers, pixels
+		f32 m_Spread = 0.0f; // of the right finger alone
+	};
+
+	const Movement movements[] =
+	{
+		{ .m_Step = 1.0f, .m_Spread = 0.0f },
+		{ .m_Step = 1.0f, .m_Spread = 4.0f },
+		{ .m_Step = 1.0f, .m_Spread = -1.0f },
+		// fast: their distance changes by more than the threshold between the events of the one and the other finger
+		{ .m_Step = 20.0f, .m_Spread = 0.0f },
+		{ .m_Step = -20.0f, .m_Spread = 0.0f },
+		{ .m_Step = 20.0f, .m_Spread = 4.0f },
+	};
+
+	for (const Movement& movement : movements)
+	{
+		TouchedButton touched;
+		touched.m_Touch.m_HasSystemPinch = false;
+		touched.PutFirstFingerDown(BUTTON_CENTER);
+		touched.DrawFrames(1);
+		ImVec2 left = BUTTON_CENTER;
+		ImVec2 right = ImVec2(BUTTON_CENTER.x + 200.0f, BUTTON_CENTER.y);
+		touched.SendFinger(SDL_EVENT_FINGER_DOWN, 2, right);
+		touched.DrawFrames(FRAMES_TO_SETTLE);
+
+		for (u32 sample = 0; sample < PINCH_SAMPLES; ++sample)
+		{
+			left.x += movement.m_Step;
+			right.x += movement.m_Step + movement.m_Spread;
+			touched.SendFinger(SDL_EVENT_FINGER_MOTION, 1, left);
+			touched.SendFinger(SDL_EVENT_FINGER_MOTION, 2, right);
+			touched.DrawFrames(1);
+		}
+
+		touched.LiftFirstFinger(left);
+		touched.SendFinger(SDL_EVENT_FINGER_UP, 2, right);
+		touched.DrawFrames(FRAMES_TO_SETTLE);
+		const f32 allNotches = editor::PinchNotches((right.x - left.x) / 200.0f);
+		CAPTURE(movement.m_Step);
+		CAPTURE(movement.m_Spread);
+		CAPTURE(allNotches);
+		// what the threshold holds back is less than a notch at this distance
+		CHECK(std::abs(touched.m_WheelNotches - allNotches) < 1.0f);
+		const bool isStill = std::abs(touched.m_WheelNotches) < 0.001f;
+		CHECK(isStill == (movement.m_Spread == 0.0f));
+	}
 }
 
 // The press is taken back away from the finger, and a slider must not follow it there.
@@ -362,6 +440,102 @@ TEST_CASE("ACancelledTouchDoesNotPressTheButtonUnderIt")
 	SDL_QuitSubSystem(SDL_INIT_EVENTS);
 }
 
+// SDL holds the key of the Back gesture of Android 13 and later down for half a second: a second gesture in that time comes
+// as a repeat. A key that is really held repeats later, and then many times.
+TEST_CASE("ASecondBackGestureRightAfterTheFirstCounts")
+{
+	struct BackEvent
+	{
+		u64 m_Milliseconds = 0;
+		bool m_IsRepeat = false;
+		bool m_IsPress = false;
+	};
+
+	const BackEvent events[] =
+	{
+		{
+			.m_Milliseconds = 1000,
+			.m_IsRepeat = false,
+			.m_IsPress = true,
+		},
+		{
+			.m_Milliseconds = 1250,
+			.m_IsRepeat = true,
+			.m_IsPress = true,
+		},
+		{
+			.m_Milliseconds = 1500,
+			.m_IsRepeat = true,
+			.m_IsPress = true,
+		},
+		{
+			.m_Milliseconds = 5000,
+			.m_IsRepeat = false,
+			.m_IsPress = true,
+		}, // held from here on
+		{
+			.m_Milliseconds = 5400,
+			.m_IsRepeat = true,
+			.m_IsPress = false,
+		},
+		{
+			.m_Milliseconds = 5450,
+			.m_IsRepeat = true,
+			.m_IsPress = false,
+		},
+		{
+			.m_Milliseconds = 5500,
+			.m_IsRepeat = true,
+			.m_IsPress = false,
+		},
+	};
+
+	editor_host::BackKeyState state;
+
+	for (const BackEvent& back : events)
+	{
+		SDL_Event event = {};
+		event.type = SDL_EVENT_KEY_DOWN;
+		event.key.timestamp = SDL_MS_TO_NS(back.m_Milliseconds);
+		event.key.key = SDLK_AC_BACK;
+		event.key.scancode = SDL_SCANCODE_AC_BACK;
+		event.key.repeat = back.m_IsRepeat;
+		CAPTURE(back.m_Milliseconds);
+		CHECK(editor_host::IsBackKeyPress(state, event) == back.m_IsPress);
+	}
+
+	SDL_Event other = {};
+	other.type = SDL_EVENT_KEY_DOWN;
+	other.key.key = SDLK_A;
+	CHECK(!editor_host::IsBackKeyPress(state, other));
+}
+
+TEST_CASE("ATapOnATextFieldBringsAHiddenKeyboardBack")
+{
+	TouchedButton touched; // for its Dear ImGui context
+	char text[16] = "name";
+	DrawFieldFrames(text, sizeof(text), false);
+
+	const auto tap = [&](ImVec2 position, bool isKeyboardShown)
+	{
+		touched.PutFirstFingerDown(position);
+		const bool isAskedAtPress = DrawFieldFrames(text, sizeof(text), isKeyboardShown);
+		touched.LiftFirstFinger(position);
+		const bool isAskedAtRelease = DrawFieldFrames(text, sizeof(text), isKeyboardShown);
+
+		return isAskedAtPress || isAskedAtRelease;
+	};
+
+	tap(BUTTON_CENTER, true);
+	REQUIRE(ImGui::GetIO().WantTextInput);
+	CHECK(!tap(BUTTON_CENTER, true));
+	CHECK(!DrawFieldFrames(text, sizeof(text), false)); // hidden with the Back key: it stays hidden
+	CHECK(tap(BUTTON_CENTER, false));
+	REQUIRE(ImGui::GetIO().WantTextInput);
+	CHECK(!tap(ImVec2(BUTTON_CENTER.x, BUTTON_CENTER.y + 200.0f), false)); // beside the field: it is left
+	CHECK(!ImGui::GetIO().WantTextInput);
+}
+
 // One finger is lifted and the system takes another one away, all before the editor reads the events: the tap still counts.
 TEST_CASE("ATapCountsWhenAnotherFingerIsCancelledRightAfterIt")
 {
@@ -401,6 +575,39 @@ TEST_CASE("ACancelledTouchCancelsTheCanvasDrag")
 	touched.SendFinger(SDL_EVENT_FINGER_CANCELED, 1, BUTTON_CENTER);
 	CHECK(touched.m_Workspace->m_Canvas.m_DragCancelFrame != ui::NO_DRAG_CANCEL);
 	CHECK(touched.m_Workspace->m_FrameGraphPanel.m_Canvas.m_DragCancelFrame != ui::NO_DRAG_CANCEL);
+}
+
+// A French keyboard types "." with Shift and the ";" key.
+TEST_CASE("APeriodTypedWithAnotherKeyIsAPeriodKeyPress")
+{
+	TouchedButton touched; // for its Dear ImGui context
+	ImGuiIO& io = ImGui::GetIO();
+	u32 pressCount = 0;
+
+	const auto countPresses = [&]()
+	{
+		for (u32 count = 0; count < FRAMES_TO_SETTLE; ++count)
+		{
+			ImGui::NewFrame();
+			pressCount += ImGui::IsKeyPressed(ImGuiKey_Period, false) ? 1u : 0u;
+			ImGui::EndFrame();
+		}
+	};
+
+	editor_host::AddTypedPeriod(SDLK_SEMICOLON, SDLK_PERIOD, io);
+	countPresses();
+	CHECK(pressCount == 1);
+	CHECK(!ImGui::IsKeyDown(ImGuiKey_Period));
+
+	editor_host::AddTypedPeriod(SDLK_SEMICOLON, SDLK_PERIOD, io);
+	countPresses();
+	CHECK(pressCount == 2);
+
+	// a key that is the period key already reaches Dear ImGui as one, and the ";" itself is no period
+	editor_host::AddTypedPeriod(SDLK_PERIOD, SDLK_PERIOD, io);
+	editor_host::AddTypedPeriod(SDLK_SEMICOLON, SDLK_SEMICOLON, io);
+	countPresses();
+	CHECK(pressCount == 2);
 }
 
 // Android: its status bar, navigation bar and camera take edges of the window. The panels get what the editor's own two

@@ -166,7 +166,7 @@ Things to try on any scene:
 | click an on/off box or a colour on a card | the box toggles; the colour opens a picker |
 | the Reset button beside a changed input in the Inspector, "Reset all inputs", or right click on a value on a card | back to the default of the node type, as one undo step; for a vector, "Reset to default" restores every component |
 | right click a changed vector field, on a card or in the Inspector, then "Reset y to default" (or `x`, `z`) | only that component goes back to its default, as one undo step |
-| change the components of a vector input, save, reopen the file (a material graph: also export and import MaterialX) | all components are as they were |
+| in a document that can be saved (`--scene pbr`), add a Mapping node, change the components of a vector input, save, reopen the file; also export and import MaterialX | all components are as they were |
 | left-drag on empty canvas, also inside a frame | box select, replacing the selection; a click there clears it |
 | Shift, Ctrl or Alt held at the start of a box | the box adds to the selection, inverts what it covers, or removes it |
 | click a link, then `X` or `Delete` | the clicked link is outlined and the node selection is cleared; the key removes that link as one undo step; a drag that starts on a link is a box select |
@@ -200,7 +200,7 @@ Things to try on any scene:
 build\window\bin\Debug\prismlab_editor.exe --smoke
 mkdir build\screenshots
 build\window\bin\Debug\prismlab_editor.exe --scene showcase --screenshot build\screenshots\m_showcase.png --after 5
-python -I Tools/SceneScreenshots.py --compilers window,linux-gcc
+python -I Tools/SceneScreenshots.py --compilers window
 ```
 
 `--smoke` prints `smoke ok: 3 frames (0 not drawn), driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
@@ -411,7 +411,7 @@ It shows the built-in model as `material grid` with one child per sphere.
 
 ## Undo tree and History panel
 
-1. Start the editor on the material scene and open View > History (undo tree).
+1. Start the editor with `--scene pbr` (the `material` scene cannot be saved, see step 6) and open View > History (undo tree).
    It sits as a tab beside the Log.
 2. Move a node, change a value on a card, then press Ctrl+Z once.
    The History panel still lists the undone step, as an empty dot.
@@ -424,7 +424,7 @@ It shows the built-in model as `material grid` with one child per sphere.
 6. Save the document (File > Save document, or Ctrl+S).
    The status bar loses its `*`, and the saved row reads `(saved)`.
    Any edit or undo brings the `*` back.
-7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Graph.m_History`.
+7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Tables.m_Graph.m_History`.
    `[steps]` and `[changes]` list the rows with labels and typed values ([Source/Undo/undo.natvis](../Source/Undo/undo.natvis)).
    For GDB, see [the Undo module page](Modules/Undo.md).
 
@@ -560,31 +560,32 @@ Run the steps in order from `Tools/CodeFormat`.
 Steps 1 to 4 are the automated suites; steps 5 to 12 are the opt-in behaviour, formatting on save and the editor features.
 Each step names the result to expect.
 
-1. Run `CodeFormat.bat build`.
+1. Run `.\CodeFormat.bat build`.
    Expect: it prints `built: ...codeformat.exe and ...codeformat-cpp.vsix`.
 2. Run `Formatter\build\msvc\Release\codeformat_tests.exe`.
    The golden folder is compiled into the program.
    Expect: `0 failures`.
 3. Run `python -I Formatter\Tests\TestCLI.py Formatter\build\msvc\Release\codeformat.exe`.
    Expect: no line starts with `FAIL`.
-4. Run `cd vscode; npm run test:unit`.
+4. Run `npm --prefix vscode run test:unit`.
    Expect: `fail 0`.
-5. Copy a folder with a `.cpp` to a scratch place, then run `CodeFormat.bat init <scratch>` and `CodeFormat.bat format <scratch>\a.cpp`.
+5. Copy a folder with a `.cpp` to a scratch place, then run `.\CodeFormat.bat init <scratch>` and `.\CodeFormat.bat format <scratch>\a.cpp`.
    Expect: the file changes (`(` on its own line, trailing commas).
-6. Repeat step 5's `format`, then run `CodeFormat.bat check <scratch>\a.cpp`.
+6. Repeat step 5's `format`, then run `.\CodeFormat.bat check <scratch>\a.cpp`.
    Expect: exit code 0 and nothing listed (a second run changes nothing).
 7. Delete `<scratch>\.codeformat`, then `check` a file with unaligned code.
    Expect: it is listed as a plain clang-format difference, and no codeformat passes are applied.
-8. In VS Code, run `CodeFormat.bat install`, reload, open the scratch folder, break the indentation and press Ctrl+S.
+8. Run `.\CodeFormat.bat install`, reload VS Code, open the scratch folder, break the indentation and press Ctrl+S.
    Expect: the file is formatted; with the marker deleted only clang-format applies.
 9. In VS Code with better-cpp-syntax, open `vscode/test/fixtures/layout_colours.cpp`.
    Expect: lines 12 to 20 and 22 to 28 have the colours of lines 8 and 9 (function yellow, types teal); see the [picture](CodeFormat/Examples/layout_colours_before_after.png).
 10. Open the settings and search `codeformat.parts`.
     Expect: four switches (Format, Initializers, Syntax, Lint).
-    Turn Lint off and reload: the `codeformat` marks in Problems go away.
+    In the scratch folder, turn Lint off and reload: the `codeformat` marks in Problems go away.
+    Turn Lint on again and reload; step 12 needs it (the workspace settings of this repository keep it off).
 11. Open `vscode/test/fixtures/guide_links.cpp` and Ctrl+click the path in its comment.
     Expect: the guide opens.
-12. In an opted-in file, break the indentation of a line.
+12. In an opted-in file of the scratch folder, break the indentation of a line.
     Expect: after about a second an information mark (source `codeformat`) appears on it; Format Document removes it.
 
 ## What is not testable yet

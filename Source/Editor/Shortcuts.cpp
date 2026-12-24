@@ -52,6 +52,11 @@ namespace
 			.m_Action = "Type its value",
 		},
 		{
+			.m_Area = "General",
+			.m_Keys = "Ctrl+click a slider",
+			.m_Action = "Type its value",
+		},
+		{
 			.m_Area = "Graph",
 			.m_Keys = "Ctrl+A",
 			.m_Action = "Select all",

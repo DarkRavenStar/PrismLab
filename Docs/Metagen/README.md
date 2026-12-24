@@ -74,7 +74,7 @@ The rules:
   An unknown name or a wrong value type is therefore a compile error there; the order the designators are written in does not matter.
   To allow a new designator, add a field to the struct. metagen needs no change.
 - **In the type tables:**
-  each designator becomes a `reflect::Attribute` (key `Serialize`, value `true`; string values lose their quotes).
+  each designator becomes a `reflect::Attribute` (key `Serialize`, value `true`; string values lose their quotes, and string literals side by side are one value).
   `Skip = true` drops the member, `Transient = true` keeps it out of serialisation, and `Type = "Vec4"` names an alias's real type.
   The macro flags for the same three are `skip`, `transient` and `type = Vec4`.
 - **Errors:**

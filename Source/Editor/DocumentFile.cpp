@@ -423,6 +423,14 @@ namespace editor
 		return error ? path : MakePathText(absolutePath);
 	}
 
+	bool IsSamePathText(const std::string& first, const std::string& second)
+	{
+		const std::filesystem::path firstPath(reinterpret_cast<const char8_t*>(first.c_str()));
+		const std::filesystem::path secondPath(reinterpret_cast<const char8_t*>(second.c_str()));
+
+		return firstPath.lexically_normal().generic_u8string() == secondPath.lexically_normal().generic_u8string();
+	}
+
 	f32 ClampStoredNodeWidth(f32 width)
 	{
 		if (width == 0.0f) // 0 stands for the default card width

@@ -314,8 +314,8 @@ def resolve(preset, pin=True):
         zig, ninja = find_zig(), find_ninja()
         mingw = find_mingw()
         if os.name != "nt":
-            zig = None
-        if not zig:
+            info["detail"] = "Windows only"
+        elif not zig:
             info["detail"] = "zig not found (set ZIG_ROOT to the folder with zig.exe, or put zig on PATH; Docs/BUILDING.md)"
         elif not ninja:
             info["detail"] = "ninja not found"
@@ -710,7 +710,8 @@ def invoke(preset, args, cwd, info=None, timeout=None):
     elif info["vsdev"]:
         command = vsdev_command_line(args)
     else:
-        command = list(args)
+        # Windows looks a program up in the PATH of this process, not in the one it is given.
+        command = [shutil.which(args[0], path=environment(info)["PATH"]) or args[0], *args[1:]]
     process = subprocess.Popen(
         command,
         cwd=cwd,

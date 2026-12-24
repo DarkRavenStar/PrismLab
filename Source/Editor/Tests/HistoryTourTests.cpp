@@ -545,6 +545,37 @@ TEST_CASE("AnAddedLinkIsMadeAndLoggedFromAFreshView")
 	}
 }
 
+TEST_CASE("AnAddedLinkThatWouldCloseALoopIsRefusedWithThatReason")
+{
+	for (bool useGraph : BACKENDS)
+	{
+		std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		workspace->m_Document = editor::MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(workspace->m_Document != nullptr);
+		const u32 value = TypeIndex(*workspace->m_Document, "Value");
+		REQUIRE(value != ui::INVALID_INDEX);
+		const u32 first = workspace->m_Document->AddNode(value, { .x = 0.0f, .y = 0.0f });
+		const u32 second = workspace->m_Document->AddNode(value, { .x = 600.0f, .y = 0.0f });
+		const ui::GraphView added = workspace->m_Document->View();
+		const u32 firstOutput = added.m_Nodes[first].m_FirstSocket;
+		const u32 firstInput = firstOutput + added.m_Nodes[first].m_OutputCount;
+		const u32 secondOutput = added.m_Nodes[second].m_FirstSocket;
+		const u32 secondInput = secondOutput + added.m_Nodes[second].m_OutputCount;
+		REQUIRE(workspace->m_Document->Connect(firstOutput, secondInput));
+		ui::CanvasEvents events;
+		events.m_AddedLinks =
+		{
+			{ .m_FromSocket = secondOutput, .m_ToSocket = firstInput },
+		};
+
+		editor::ApplyAddedLinks(*workspace, events);
+		CHECK(workspace->m_Document->View().m_Links.size() == 1);
+		REQUIRE(workspace->m_Log.size() == 1);
+		CHECK(workspace->m_Log[0].m_Level == editor::LogLevel::WARN);
+		CHECK(workspace->m_Log[0].m_Text.find("loop") != std::string::npos);
+	}
+}
+
 TEST_CASE("AnAddedLinkToASocketThatIsGoneIsRefusedWithAWarning")
 {
 	for (bool useGraph : BACKENDS)
@@ -2026,6 +2057,35 @@ TEST_CASE("AShortScreenshotRunDrawsWhatItsOptionsAskedFor")
 
 	CHECK(editor::StartupFrameCount({}) == 1);
 	CHECK(editor::StartupFrameCount({ .m_ImportPath = "a.mtlx" }) < editor::StartupFrameCount({ .m_SelectNodes = "1" }));
+}
+
+// The layout of the last run is kept: another tab of the same place may be the shown one.
+TEST_CASE("TheOpenOptionBringsAPanelInFrontOfTheTabThatWasShown")
+{
+	const HeadlessUI headless;
+	const auto isShown = [](const char* window)
+	{
+		const ImGuiWindow* found = ImGui::FindWindowByName(window);
+
+		return found != nullptr && !found->Hidden;
+	};
+
+	const auto run = [](const editor::WorkspaceOptions& options)
+	{
+		const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		editor::InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
+
+		for (u32 frame = 0; frame < editor::StartupFrameCount(options); ++frame)
+		{
+			DrawEditorFrame(*workspace);
+		}
+	};
+
+	run({ .m_OpenPanel = "framegraph", .m_IsScripted = true });
+	CHECK(isShown("Frame Graph"));
+	REQUIRE_FALSE(isShown("Performance"));
+	run({ .m_OpenPanel = "performance", .m_IsScripted = true });
+	CHECK(isShown("Performance"));
 }
 
 // --tour, --tour-steps and --open together: the option names the panel, although the step points at one in the same place.

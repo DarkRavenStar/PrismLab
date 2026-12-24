@@ -1415,6 +1415,28 @@ cgltf_size cgltf_decode_string(char* string)
 				character = (character << 4) + cgltf_unhex(*read++);
 			}
 
+			// A codepoint beyond U+FFFF is written as two halves, \uD800-\uDBFF and \uDC00-\uDFFF.
+			if (character >= 0xD800 && character <= 0xDBFF && read[0] == '\\' && read[1] == 'u')
+			{
+				int second = 0;
+				for (cgltf_size i = 0; i < 4; ++i)
+				{
+					second = (second << 4) + cgltf_unhex(read[2 + i]);
+				}
+
+				if (second >= 0xDC00 && second <= 0xDFFF)
+				{
+					character = 0x10000 + ((character - 0xD800) << 10) + (second - 0xDC00);
+					read += 6;
+				}
+			}
+
+			// A half on its own is no codepoint.
+			if (character >= 0xD800 && character <= 0xDFFF)
+			{
+				character = 0xFFFD;
+			}
+
 			if (character <= 0x7F)
 			{
 				*write++ = character & 0xFF;
@@ -1422,6 +1444,13 @@ cgltf_size cgltf_decode_string(char* string)
 			else if (character <= 0x7FF)
 			{
 				*write++ = 0xC0 | ((character >> 6) & 0xFF);
+				*write++ = 0x80 | (character & 0x3F);
+			}
+			else if (character > 0xFFFF)
+			{
+				*write++ = 0xF0 | (character >> 18);
+				*write++ = 0x80 | ((character >> 12) & 0x3F);
+				*write++ = 0x80 | ((character >> 6) & 0x3F);
 				*write++ = 0x80 | (character & 0x3F);
 			}
 			else

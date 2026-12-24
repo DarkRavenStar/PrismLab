@@ -1,0 +1,18 @@
+{
+  "m_Version": 2,
+  "m_Name": "Stopped tour",
+  "m_Description": "A step replaces the document, which ends the tour, for the test that such a recording ends too.",
+  "m_Scene": "material_empty",
+  "m_Steps": [
+    {
+      "m_Title": "A new document",
+      "m_Text": "The command opens another document, and the tour ends with the one it ran on.",
+      "m_Command": "RUN_COMMAND",
+      "m_TypedText": "File: New document"
+    },
+    {
+      "m_Title": "Never shown",
+      "m_Text": "The tour has ended before this step."
+    }
+  ]
+}

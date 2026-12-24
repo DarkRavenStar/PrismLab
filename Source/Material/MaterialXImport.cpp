@@ -19,6 +19,11 @@ namespace
 	constexpr u32 TEXTURE_SLOT_LIMIT = 4;
 	constexpr f32 LAYOUT_COLUMN_WIDTH = 320.0f;
 	constexpr f32 LAYOUT_ROW_HEIGHT = 170.0f;
+	constexpr f32 LAYOUT_CARD_WIDTH = 240.0f; // of a card as the editor makes it
+	constexpr f32 LAYOUT_BELOW_PLACED = 480.0f; // from the top of the lowest card the file placed: room for a tall one
+	constexpr f32 LAYOUT_SOCKET_HEIGHT = 24.0f; // one row of a card
+	constexpr f32 LAYOUT_HEADER_HEIGHT = 42.0f; // of a card without its rows
+	constexpr u64 LAYOUT_PAIR_LIMIT = 1u << 22; // more pairs of cards than this are not compared (4 million: a few ms)
 	constexpr f32 VALUE_TOLERANCE = 1e-4f;
 	// gltf_pbr's `alpha_mode` numbers (OPAQUE is the default) and its default `alpha_cutoff` (bxdf/gltf_pbr.mtlx).
 	constexpr f32 GLTF_ALPHA_OPAQUE = 0.0f;
@@ -91,6 +96,9 @@ namespace
 		// Top level <output> elements by name (ResolveDocumentOutput).
 		core::FlatMap<std::string, u32, core::StringHash> m_OutputByName;
 		std::vector<u8> m_HasPosition; // by description node
+		// by description node: its nodegraph as a place in the order of first use, 0 = the top level
+		std::vector<u32> m_GraphOfNode;
+		u32 m_GraphCount = 1;
 		// foreign file names -> slot
 		core::FlatMap<std::string, u32, core::StringHash> m_TextureSlots;
 		// by slot: named by a file or given to a foreign file name
@@ -824,6 +832,7 @@ namespace
 	{
 		importer.m_Description.m_Nodes.push_back({ .m_Type = nodeType, .m_Position = position });
 		importer.m_HasPosition.push_back(hasPosition ? 1 : 0);
+		importer.m_GraphOfNode.push_back(0);
 
 		return static_cast<u32>(importer.m_Description.m_Nodes.size() - 1);
 	}
@@ -2012,6 +2021,195 @@ namespace
 		}
 	}
 
+	// True when a card without a position, laid out from 0, would cover one that the file placed.
+	bool IsPlacedCardCovered(const Importer& importer)
+	{
+		std::vector<material::Vec2> placed;
+		std::vector<material::Vec2> added;
+
+		for (size_t node = 0; node < importer.m_HasPosition.size(); ++node)
+		{
+			std::vector<material::Vec2>& cards = importer.m_HasPosition[node] ? placed : added;
+			cards.push_back(importer.m_Description.m_Nodes[node].m_Position);
+		}
+
+		if (static_cast<u64>(placed.size()) * added.size() > LAYOUT_PAIR_LIMIT)
+		{
+			return true;
+		}
+
+		for (const material::Vec2 card : added)
+		{
+			const auto isCovered = [card](material::Vec2 other)
+			{
+				const bool isSameColumn = std::abs(card.x - other.x) < LAYOUT_CARD_WIDTH;
+				const bool isAbove = card.y + LAYOUT_ROW_HEIGHT <= other.y;
+				const bool isBelow = card.y >= other.y + LAYOUT_BELOW_PLACED;
+
+				return isSameColumn && !isAbove && !isBelow;
+			};
+
+			if (std::any_of(placed.begin(), placed.end(), isCovered))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// The first position below every card that the file placed, at the left edge of them.
+	material::Vec2 FindStartBelowPlaced(const Importer& importer)
+	{
+		material::Vec2 start = {};
+		bool hasPlacedNode = false;
+
+		for (size_t node = 0; node < importer.m_HasPosition.size(); ++node)
+		{
+			if (!importer.m_HasPosition[node])
+			{
+				continue;
+			}
+
+			const material::Vec2 placed = importer.m_Description.m_Nodes[node].m_Position;
+			const f32 below = placed.y + LAYOUT_BELOW_PLACED;
+			start.x = hasPlacedNode ? std::min(start.x, placed.x) : placed.x;
+			start.y = hasPlacedNode ? std::max(start.y, below) : below;
+			hasPlacedNode = true;
+		}
+
+		return start;
+	}
+
+	void MoveUnpositioned(Importer& importer, material::Vec2 offset)
+	{
+		for (size_t node = 0; node < importer.m_HasPosition.size(); ++node)
+		{
+			if (!importer.m_HasPosition[node])
+			{
+				material::Vec2& position = importer.m_Description.m_Nodes[node].m_Position;
+				position.x += offset.x;
+				position.y += offset.y;
+			}
+		}
+	}
+
+	// A card that the file placed; the height is the least that its sockets need.
+	struct PlacedCard
+	{
+		material::Vec2 m_Position{};
+		f32 m_Height = 0.0f;
+	};
+
+	PlacedCard MakePlacedCard(const material::NodeCatalog& catalogue, const material::DescriptionNode& node)
+	{
+		const u32 socketCount = catalogue.m_InputCount[node.m_Type] + catalogue.m_OutputCount[node.m_Type];
+		const f32 rowsHeight = static_cast<f32>(socketCount) * LAYOUT_SOCKET_HEIGHT;
+
+		return
+		{
+			.m_Position = node.m_Position,
+			.m_Height = std::max(LAYOUT_ROW_HEIGHT, LAYOUT_HEADER_HEIGHT + rowsHeight),
+		};
+	}
+
+	// True when a card of `graph` lies on one of `others`. `pairsLeft` bounds the work of one import; with none left the answer is
+	// yes.
+	bool IsGraphOnCards(const std::vector<PlacedCard>& graph, const std::vector<PlacedCard>& others, u64& pairsLeft)
+	{
+		const u64 pairCount = static_cast<u64>(graph.size()) * others.size();
+
+		if (pairCount > pairsLeft)
+		{
+			pairsLeft = 0; // the graphs after this one move without a look, too
+
+			return true;
+		}
+
+		pairsLeft -= pairCount;
+
+		for (const PlacedCard& card : graph)
+		{
+			const auto isCovered = [&card](const PlacedCard& other)
+			{
+				const bool isSameColumn = std::abs(card.m_Position.x - other.m_Position.x) < LAYOUT_CARD_WIDTH;
+				const bool isAbove = card.m_Position.y + card.m_Height <= other.m_Position.y;
+				const bool isBelow = card.m_Position.y >= other.m_Position.y + other.m_Height;
+
+				return isSameColumn && !isAbove && !isBelow;
+			};
+
+			if (std::any_of(others.begin(), others.end(), isCovered))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// How far the cards of `graph` move in x so that they end one column left of `others`; 0 when that is out of range.
+	f32 ComputeShiftLeftOf(const std::vector<PlacedCard>& graph, const std::vector<PlacedCard>& others)
+	{
+		const auto isFurtherLeft = [](const PlacedCard& first, const PlacedCard& second)
+		{
+			return first.m_Position.x < second.m_Position.x;
+		};
+
+		const f32 left = std::min_element(others.begin(), others.end(), isFurtherLeft)->m_Position.x;
+		const f32 right = std::max_element(graph.begin(), graph.end(), isFurtherLeft)->m_Position.x;
+
+		const f32 shift = left - LAYOUT_COLUMN_WIDTH - right;
+		const f32 furthest = std::min_element(graph.begin(), graph.end(), isFurtherLeft)->m_Position.x + shift;
+
+		return std::isfinite(furthest) ? shift : 0.0f;
+	}
+
+	// A file counts the positions inside each nodegraph from an origin of its own, and the editor shows all nodes on one canvas:
+	// a nodegraph with a card on one of the graphs before it moves as a whole to their left, before the nodes it feeds.
+	void SeparateNodegraphs(Importer& importer)
+	{
+		std::vector<material::DescriptionNode>& nodes = importer.m_Description.m_Nodes;
+		std::vector<std::vector<PlacedCard>> cards(importer.m_GraphCount);
+
+		for (size_t node = 0; node < nodes.size(); ++node)
+		{
+			if (importer.m_HasPosition[node])
+			{
+				cards[importer.m_GraphOfNode[node]].push_back(MakePlacedCard(importer.m_Catalogue, nodes[node]));
+			}
+		}
+
+		std::vector<f32> shifts(importer.m_GraphCount, 0.0f);
+		std::vector<PlacedCard> settled = cards[0];
+		u64 pairsLeft = LAYOUT_PAIR_LIMIT;
+
+		for (u32 graph = 1; graph < importer.m_GraphCount; ++graph)
+		{
+			// false when one of the two has no card
+			const bool isOnCards = IsGraphOnCards(cards[graph], settled, pairsLeft);
+
+			if (isOnCards)
+			{
+				shifts[graph] = ComputeShiftLeftOf(cards[graph], settled);
+			}
+
+			for (PlacedCard card : cards[graph])
+			{
+				card.m_Position.x += shifts[graph];
+				settled.push_back(card);
+			}
+		}
+
+		for (size_t node = 0; node < nodes.size(); ++node)
+		{
+			if (importer.m_HasPosition[node])
+			{
+				nodes[node].m_Position.x += shifts[importer.m_GraphOfNode[node]];
+			}
+		}
+	}
+
 	// Positions for nodes the file gave none: columns by depth (longest path from a source), rows in order.
 	void LayoutUnpositioned(Importer& importer)
 	{
@@ -2082,6 +2280,11 @@ namespace
 					.y = static_cast<f32>(rowOfColumn[depth[node]]++) * LAYOUT_ROW_HEIGHT,
 				};
 			}
+		}
+
+		if (IsPlacedCardCovered(importer))
+		{
+			MoveUnpositioned(importer, FindStartBelowPlaced(importer));
 		}
 	}
 
@@ -2458,6 +2661,9 @@ namespace
 
 	void CreateDescriptionNodes(Importer& importer, u32 chosen)
 	{
+		core::FlatMap<std::string, u32, core::StringHash> graphs;
+		graphs.FindOrInsert("") = 0;
+
 		for (u32 index = 0; index < importer.m_Nodes.size(); ++index)
 		{
 			Node& node = importer.m_Nodes[index];
@@ -2490,11 +2696,22 @@ namespace
 				hasPosition = false;
 			}
 
+			bool isNewGraph = false;
+			u32& graphEntry = graphs.FindOrInsert(node.m_Prefix, isNewGraph);
+
+			if (isNewGraph)
+			{
+				graphEntry = importer.m_GraphCount++;
+			}
+
+			const u32 graph = graphEntry;
 			node.m_Description = AddDescriptionNode(importer, node.m_Type, position, hasPosition);
+			importer.m_GraphOfNode.back() = graph;
 
 			if (node.m_Category == material::mtlx::VIEW_DIRECTION_CATEGORY)
 			{
 				node.m_Description = AddViewFlip(importer, node, node.m_Description);
+				importer.m_GraphOfNode.back() = graph;
 			}
 		}
 	}
@@ -2561,6 +2778,7 @@ namespace material
 			.m_GraphByName = {},
 			.m_OutputByName = {},
 			.m_HasPosition = {},
+			.m_GraphOfNode = {},
 			.m_TextureSlots = {},
 			.m_IsSlotTaken = {},
 			.m_MultiplyColorType = material::INVALID_TYPE,
@@ -2631,6 +2849,7 @@ namespace material
 			return false;
 		}
 
+		SeparateNodegraphs(importer);
 		LayoutUnpositioned(importer);
 
 		return true;

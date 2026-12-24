@@ -488,6 +488,7 @@ namespace metagen
 
 	LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTags)
 	{
+		text.remove_prefix(toolscommon::ByteOrderMarkLength(text));
 		TokenScanner scanner
 		{
 			Cursor{ text.data(), text.data(), text.data() + text.size(), text.data() },

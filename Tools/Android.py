@@ -161,14 +161,17 @@ def discover():
     # Gradle creates the folder the variable names, so it counts before it exists
     gradle_home = os.environ.get("GRADLE_USER_HOME") or first_existing([WORKSPACE / ".tooling" / "gradle-home"])
     exe = ".exe" if WINDOWS else ""
+    # packages of their own, which an SDK for building alone does not have
+    adb = first_existing([sdk / "platform-tools" / f"adb{exe}"]) if sdk else None
+    emulator = first_existing([sdk / "emulator" / f"emulator{exe}"]) if sdk else None
     found = dict(
         sdk=sdk,
         ndk=ndk,
         jdk=jdk,
         avd_home=avd_home,
         gradle_home=gradle_home,
-        adb=(sdk / "platform-tools" / f"adb{exe}") if sdk else None,
-        emulator=(sdk / "emulator" / f"emulator{exe}") if sdk else None,
+        adb=adb,
+        emulator=emulator,
         sdk_cmake=None,
         avds=[],
     )
@@ -484,8 +487,9 @@ def compile_fixed_shaders(host, out_dir, found, log_name, spirv_only=True, requi
         str(out_dir),
         "--include-dir",
         str(generated[0].parent),
-        "--allow-missing",
     ]
+    if not require_shaders:  # else a run without DXC would leave the blobs of an earlier one in out_dir, which look compiled
+        command.append("--allow-missing")
     if spirv_only:
         command.append("--spirv-only")
     code, out = run_logged(command, ROOT, environment(found), log_name)
@@ -1091,7 +1095,7 @@ def show_on_emulator(
 
 def stop_emulators(found):
     """Ends the first running emulator adb lists (the one `show` left open)."""
-    if missing(found, ("adb",)) or not found["adb"].exists():
+    if missing(found, ("adb",)):
         raise SystemExit("Android.py: missing adb (run `doctor`)")
     serial = emulator_serial(found)
     if not serial:

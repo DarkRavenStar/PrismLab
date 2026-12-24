@@ -86,9 +86,9 @@ A [`ModelInstance`](../Source/Render/ModelAsset.h#L80) is one draw of one primit
 
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L75), and the model is the same for any worker count.
-[The render tool](../Source/Render/Tools/RenderTool.cpp#L1850) passes one.
-The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L328) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L249)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
-Its import call in [`ImportModel`](../Source/Editor/ModelLoad.cpp#L65) passes no job system, so inside that job the images decode one after the other.
+[The render tool](../Source/Render/Tools/RenderTool.cpp#L1852) passes one.
+The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L328) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L317)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
+Its import call in [`ImportModel`](../Source/Editor/ModelLoad.cpp#L66) passes no job system, so inside that job the images decode one after the other.
 It passes a stop flag: closing the editor or choosing another model ends the import before its next image or primitive.
 
 ```mermaid
@@ -176,7 +176,7 @@ These callers fill it:
 - [the material preview](../Source/Render/MaterialPreview.cpp#L72) adds one instance of a preview shape.
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) feeds the renderer through the model viewer.
   [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L255) computes world matrices level by level with `ParallelFor`.
-  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L648) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1227), so path A moves with the scene.
+  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L743) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1227), so path A moves with the scene.
 
 ## 4. Culling, sort key and draw stream
 
@@ -268,7 +268,7 @@ At 1,000,000 instances on the stress scene (Debug build, MinGW GCC) the frame wa
 
 The model viewer culls and sorts a few hundred draws, not millions of rows, so it does it simply on the CPU.
 [`BuildViewerDrawListsSystem`](../Source/Render/ViewerDrawLists.cpp#L493) skips hidden and empty draws and draws outside the camera ([a sphere-against-frustum test](../Source/Render/ViewerDrawLists.cpp#L532)), then splits the rest into opaque draws (front to back) and blended or transmissive draws (back to front).
-[`ChooseDrawRange`](../Source/Render/ModelViewer.cpp#L546) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
+[`ChooseDrawRange`](../Source/Render/ModelViewer.cpp#L545) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
 
 ## 5. The frame graph
 
@@ -399,7 +399,7 @@ the vertex shader places the corners of triangles and the pixel shader colours p
 **In:** `.hlsl` source files under `Source/Render/Shaders`.
 **Out:** `.spv` (SPIR-V, for Vulkan) and `.dxil` (Direct3D 12) files next to the executable.
 [Tools/CompileShaders.py](../Tools/CompileShaders.py#L53) runs the DXC compiler on every entry named by a `// shader: <name> <stage>` comment; an entry marked `vulkan1.3` is SPIR-V only, for native Vulkan.
-The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/CompileShaders.py#L65)), not in the engine's job system.
+The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/CompileShaders.py#L68)), not in the engine's job system.
 [`LoadShaderBlobs`](../Source/Render/Renderer.cpp#L1952) reads the forward shader files at run time, the format the device's backend takes.
 
 | Shader | Used for | Entry to read |
@@ -442,13 +442,13 @@ What happens next depends on who asked for the frame.
 
 - **Readback to the CPU.**
   When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L3090) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
-  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3210)) and the golden-image tests use this.
+  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3291)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
   [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2061) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2108).
   Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1258) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1826) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1846).
 - **Editor with an SDL renderer.**
-  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L810) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L389)).
+  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L809) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L389)).
   SDL then draws that texture and presents the window.
 
 ## Not covered here

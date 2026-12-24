@@ -3,8 +3,11 @@
 // tags in C++ headers (the tag stands on its own line ABOVE the declaration). Only the tagged declarations are understood; everything else is walked over with brace
 // tracking so namespaces are known. Anything the parser cannot represent exactly is an error with a line number,
 // never a silent guess.
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Lexer.h"
@@ -276,6 +279,16 @@ namespace metagen
 			return items;
 		}
 
+		// True for a designator metagen acts on whose value is neither `true` nor `false`. `.Skip = 1` is valid C++, so the
+		// compiler would accept the tag, while metagen would leave the switch off.
+		bool IsSwitchWithoutBool(const Attribute& designator)
+		{
+			constexpr std::string_view SWITCHES[] = { "Hlsl", "HlslStructured", "Skip", "Transient" };
+			const bool isSwitch = std::ranges::find(SWITCHES, designator.m_Key) != std::end(SWITCHES);
+
+			return isSwitch && designator.m_Value != "true" && designator.m_Value != "false";
+		}
+
 		// Returns an empty string on success, else the error text. `text` is what stands between `//[[` and `]]`.
 		// Not ours (does not start with `meta::`): isOurs = false, no error: other tools may use //[[...]] comments.
 		std::string ParseCommentTag(std::string_view text, bool& isOurs, CommentTag& out)
@@ -361,6 +374,12 @@ namespace metagen
 				Attribute designator;
 				designator.m_Key = std::string(item.substr(1, keyEnd - 1));
 				designator.m_Value = std::string(valueText);
+
+				if (IsSwitchWithoutBool(designator))
+				{
+					return "designator '" + std::string(item) + "' takes true or false";
+				}
+
 				out.m_Designators.push_back(std::move(designator));
 			}
 
@@ -907,6 +926,9 @@ namespace metagen
 			void BuildHLSL(const Token& tag, TypeDeclaration& declaration);
 			void FinishTaggedDeclaration(const Token& tag, const std::string& tagName, TypeDeclaration& declaration);
 			bool CheckStructKeyword(const Token& tag);
+
+			// Moves m_Position past the //[[...]] comments of other tools between a tag and what it is for.
+			void SkipForeignCommentTags();
 			bool ParseStructName(TypeDeclaration& declaration);
 			void ReadCommentPropertyTag(const Token& token, const TypeDeclaration& declaration, PendingProperty& pending);
 			size_t ReadMacroPropertyTag(size_t index, PendingProperty& pending);
@@ -923,6 +945,7 @@ namespace metagen
 			void ParseStructMembers(size_t open, size_t close, TypeDeclaration& declaration, PendingProperty& pending);
 			void ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration);
 			size_t SkipLeadingAttributes(size_t begin, size_t end) const;
+			bool IsInitialiserOfKeywordMember(size_t begin, size_t open) const;
 			bool IsNestedTypeDefinition(size_t begin, size_t end, const TypeDeclaration& declaration);
 			bool IsAnonymousRecord(size_t typeStart, size_t end) const;
 			MemberStatus ClassifyMemberStart
@@ -1324,9 +1347,18 @@ namespace metagen
 			}
 		}
 
+		void HeaderParser::SkipForeignCommentTags()
+		{
+			while (IsForeignCommentTag(Peek()))
+			{
+				++m_Position;
+			}
+		}
+
 		// Checks that a struct or class definition follows the tag (m_Position stays on it); reports and returns false otherwise.
 		bool HeaderParser::CheckStructKeyword(const Token& tag)
 		{
+			SkipForeignCommentTags();
 			const Token& next = Peek();
 
 			if (next.m_Type == TokenType::END_OF_TEXT)
@@ -1863,6 +1895,48 @@ namespace metagen
 			return index;
 		}
 
+		// True when the `{` at `open` starts the initialiser of a member declared with a type keyword, `struct Vec3 m_Position{}`
+		// or `= {}`: it stands behind `=`, or behind a name that follows a type name instead of the keyword. A `;` inside tells
+		// the body of a type with an export macro, `struct API Vec3 { f32 x; }`, from an initialiser.
+		bool HeaderParser::IsInitialiserOfKeywordMember(size_t begin, size_t open) const
+		{
+			if (m_Tokens[open - 1].Is('='))
+			{
+				return true;
+			}
+
+			if (open < begin + 3)
+			{
+				return false; // `struct {` or `struct Vec3 {`
+			}
+
+			for (size_t k = begin; k < open; ++k)
+			{
+				if (m_Tokens[k].Is(':'))
+				{
+					return false; // a base class or the underlying type of an enum
+				}
+			}
+
+			const Token& name = m_Tokens[open - 1];
+			const Token& type = m_Tokens[open - 2];
+			const bool isFinal = name.Is("final");
+			const bool isName = name.m_Type == TokenType::IDENTIFIER && !isFinal;
+			const bool isTypeKeyword = IsTypeDefinitionKeyword(type);
+			const bool isTypeName = type.m_Type == TokenType::IDENTIFIER && !isTypeKeyword;
+			const size_t closeIndex = FindClosingBracket(open);
+			bool hasSemicolon = false;
+
+			for (size_t k = open; k < closeIndex; ++k)
+			{
+				hasSemicolon |= m_Tokens[k].Is(';');
+			}
+
+			const bool isTemplate = type.Is('>');
+
+			return isName && !hasSemicolon && (isTypeName || isTemplate);
+		}
+
 		// True when a `{` in begin..end opens a nested type definition; reports when a declarator follows its closing brace.
 		bool HeaderParser::IsNestedTypeDefinition(size_t begin, size_t end, const TypeDeclaration& declaration)
 		{
@@ -1871,6 +1945,11 @@ namespace metagen
 				if (!m_Tokens[k].Is('{'))
 				{
 					continue;
+				}
+
+				if (IsInitialiserOfKeywordMember(begin, k))
+				{
+					return false;
 				}
 
 				const size_t closeIndex = FindClosingBracket(k);
@@ -2499,6 +2578,7 @@ namespace metagen
 		// the '{'. Reports and returns false for anything that is not a named enum definition.
 		bool HeaderParser::ParseEnumHead(const Token& tag, TypeDeclaration& declaration)
 		{
+			SkipForeignCommentTags();
 			const Token& next = Peek();
 
 			if (next.m_Type == TokenType::END_OF_TEXT)

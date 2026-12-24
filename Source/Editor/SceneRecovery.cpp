@@ -253,7 +253,9 @@ namespace editor
 			return;
 		}
 
-		if (RecordedModelKey(panel.m_ModelKey) != waiting.m_ModelKey)
+		const bool isModelShown = IsSamePathText(RecordedModelKey(panel.m_ModelKey), waiting.m_ModelKey);
+
+		if (!isModelShown)
 		{
 			// the first look through the model folder resets the choice
 			if (!waiting.m_IsModelChosen && workspace.m_ModelViewerPanel.m_IsScanned)

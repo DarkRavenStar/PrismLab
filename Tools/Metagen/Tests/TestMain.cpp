@@ -728,6 +728,37 @@ namespace
 		CHECK_FMT(generated.find("tag.DebugName = \"Test\";") != std::string::npos, "designator assigned");
 	}
 
+	// A comment of another tool between a tag and its declaration changes nothing.
+	void TestForeignCommentAfterTag()
+	{
+		static constexpr const char* HEADER = R"(
+//[[meta::struct]]
+//[[ a note of another tool ]]
+//[[ and one more ]]
+struct First
+{
+	//[[meta::property[.Serialize = true]]]
+	//[[ a note of another tool ]]
+	int m_A;
+};
+
+//[[meta::enum]]
+//[[ a note of another tool ]]
+enum class Second { RED };
+)";
+
+		const metagen::FileModel model = metagen::ParseHeader(HEADER);
+
+		CHECK_FMT
+		(
+			model.m_Diagnostics.empty(),
+			"comment after a tag: %s",
+			model.m_Diagnostics.empty() ? "" : model.m_Diagnostics[0].m_Message.c_str()
+		);
+
+		CHECK_FMT(model.m_Types.size() == 2, "types after a tag and a comment: %zu", model.m_Types.size());
+	}
+
 	// Random inputs: must terminate quickly and never crash, whatever they contain.
 	void TestFuzz(const fs::path& goldenDirectory)
 	{
@@ -920,6 +951,107 @@ namespace
 		const metagen::FileModel shapes = metagen::ParseHeader(JoinLines(shapesLines));
 
 		CHECK_FMT(shapes.m_Diagnostics.size() == 4, "four errors: %zu", shapes.m_Diagnostics.size());
+	}
+
+	// `struct Vec3 m_A{}` declares a member as `Vec3 m_A{}` does; types defined inside the struct are none.
+	void TestMembersWithTypeKeyword()
+	{
+		const std::vector<std::string> lines =
+		{
+			"META_STRUCT()",
+			"struct A",
+			"{",
+			"    struct Vec3 m_Position{};",
+			"    struct math::Vec3 m_Scale = {};",
+			"    enum Mode m_Mode{ Mode::FAST };",
+			"    struct List<int> m_Items{ 1, 2 };",
+			"    struct Inner { f32 m_X; };",
+			"    struct API Exported { f32 m_Y; };",
+			"    struct Derived final : public Inner { f32 m_Z; };",
+			"    enum class Side : u8 { LEFT, RIGHT };",
+			"    f32 m_After = 1.0f;",
+			"};",
+		};
+
+		const metagen::FileModel model = metagen::ParseHeader(JoinLines(lines));
+
+		CHECK_FMT
+		(
+			model.m_Diagnostics.empty(),
+			"every line is read: %zu diagnostics, first: %s",
+			model.m_Diagnostics.size(),
+			model.m_Diagnostics.empty() ? "none" : model.m_Diagnostics[0].m_Message.c_str()
+		);
+
+		REQUIRE(model.m_Types.size() == 1);
+		std::string names;
+
+		for (const auto& field : model.m_Types[0].m_Fields)
+		{
+			names += field.m_Name + " ";
+		}
+
+		CHECK_FMT(names == "m_Position m_Scale m_Mode m_Items m_After ", "the members: %s", names.c_str());
+	}
+
+	// A UTF-8 byte order mark, as some editors and PowerShell write it, is no part of the text.
+	void TestByteOrderMark()
+	{
+		const std::string mark = "\xEF\xBB\xBF";
+		const metagen::FileModel header = metagen::ParseHeader(mark + "//[[meta::struct]]\nstruct A { int m_A; };\n");
+		CHECK_FMT(header.m_Diagnostics.empty(), "a header: %zu diagnostics", header.m_Diagnostics.size());
+		CHECK_FMT(header.m_Types.size() == 1, "its first tag counts: %zu types", header.m_Types.size());
+
+		const std::string tableText = mark + "@node A { }"; // the tokens point into it
+		const metagen::LexResult table = metagen::Tokenize(tableText, true);
+		REQUIRE(!table.m_Tokens.empty());
+		CHECK_FMT(table.m_Tokens[0].Is('@'), "a table starts with its first record");
+	}
+
+	// A text attribute is stored as the compiler would read it: literals side by side are one text, `\"` is a quote.
+	void TestTextAttributes()
+	{
+		const std::vector<std::string> lines =
+		{
+			"META_STRUCT()",
+			"struct A",
+			"{",
+			"    META_PROPERTY(tooltip = \"one, \" \"two\")",
+			"    f32 m_Split = 1.0f;",
+			"    META_PROPERTY(tooltip = \"the \\\"red\\\" one\")",
+			"    f32 m_Quoted = 1.0f;",
+			"    META_PROPERTY(tooltip = \"\", min = -1.0f)",
+			"    f32 m_Empty = 1.0f;",
+			"};",
+		};
+
+		const metagen::FileModel model = metagen::ParseHeader(JoinLines(lines));
+		metagen::EmitOptions options;
+		options.m_Target = "test";
+		options.m_Stem = "text";
+		const std::string out = metagen::EmitFile(model, options);
+
+		CHECK_FMT(model.m_Diagnostics.empty(), "%zu diagnostics", model.m_Diagnostics.size());
+		CHECK_FMT
+		(
+			out.find("{ \"tooltip\", \"one, two\" }") != std::string::npos,
+			"two literals are one text:\n%s",
+			out.c_str()
+		);
+
+		CHECK_FMT
+		(
+			out.find("{ \"tooltip\", \"the \\\"red\\\" one\" }") != std::string::npos,
+			"a quote is a quote:\n%s",
+			out.c_str()
+		);
+
+		CHECK_FMT
+		(
+			out.find("{ \"tooltip\", \"\" }, { \"min\", \"-1.0f\" }") != std::string::npos,
+			"an empty text:\n%s",
+			out.c_str()
+		);
 	}
 
 	// Writes that fail are reported: a depfile or stamp that cannot be written fails the run (a stale depfile hides a new header
@@ -1310,6 +1442,11 @@ TEST_CASE("CommentTagModel")
 	TestCommentTagModel(TestsDirectory() / "Golden");
 }
 
+TEST_CASE("ForeignCommentAfterTag")
+{
+	TestForeignCommentAfterTag();
+}
+
 TEST_CASE("Malformed")
 {
 	TestMalformed(TestsDirectory() / "Malformed");
@@ -1333,6 +1470,21 @@ TEST_CASE("OutputNames")
 TEST_CASE("UnreadableMembers")
 {
 	TestUnreadableMembers();
+}
+
+TEST_CASE("MembersWithTypeKeyword")
+{
+	TestMembersWithTypeKeyword();
+}
+
+TEST_CASE("ByteOrderMark")
+{
+	TestByteOrderMark();
+}
+
+TEST_CASE("TextAttributes")
+{
+	TestTextAttributes();
 }
 
 TEST_CASE("WriteFailures")

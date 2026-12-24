@@ -13,6 +13,9 @@
 
 namespace
 {
+	// Shorter than the time after which Android repeats a held key by default (ViewConfiguration.getKeyRepeatTimeout).
+	constexpr u64 KEY_REPEAT_DELAY_MILLISECONDS = 380;
+
 	// Takes back the left press of the first finger: a canvas drag is cancelled, and the release happens away from every
 	// widget, so that the one under the finger is not pressed. As events of a mouse both arrive in one frame: Dear ImGui holds
 	// a button of a touch screen back for a frame after a move, and a slider would follow the pointer there.
@@ -23,6 +26,21 @@ namespace
 		io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
 		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+	}
+
+	// When a finger leaves, SDL queues the release of the mouse button it made of the finger, and then the finger's own event:
+	// the first finger event that waits tells whether the system took the touch away. Later ones are of other fingers.
+	bool IsReleaseOfACancelledTouch(const SDL_Event& event)
+	{
+		if (event.type != SDL_EVENT_MOUSE_BUTTON_UP || event.button.which != SDL_TOUCH_MOUSEID)
+		{
+			return false;
+		}
+
+		SDL_Event next = {};
+		const int count = SDL_PeepEvents(&next, 1, SDL_PEEKEVENT, SDL_EVENT_FINGER_FIRST, SDL_EVENT_FINGER_LAST);
+
+		return count == 1 && next.type == SDL_EVENT_FINGER_CANCELED;
 	}
 
 	// The event of `type` that waits in Dear ImGui's queue behind the last press or release, or null.
@@ -75,21 +93,6 @@ namespace
 
 		io.AddMouseWheelEvent(0.0f, notches);
 	}
-
-	// When a finger leaves, SDL queues the release of the mouse button it made of the finger, and then the finger's own event:
-	// the first finger event that waits tells whether the system took the touch away. Later ones are of other fingers.
-	bool IsReleaseOfACancelledTouch(const SDL_Event& event)
-	{
-		if (event.type != SDL_EVENT_MOUSE_BUTTON_UP || event.button.which != SDL_TOUCH_MOUSEID)
-		{
-			return false;
-		}
-
-		SDL_Event next = {};
-		const int count = SDL_PeepEvents(&next, 1, SDL_PEEKEVENT, SDL_EVENT_FINGER_FIRST, SDL_EVENT_FINGER_LAST);
-
-		return count == 1 && next.type == SDL_EVENT_FINGER_CANCELED;
-	}
 } // namespace
 
 namespace editor_host
@@ -107,7 +110,19 @@ namespace editor_host
 		io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
 	}
 
-	// Two-finger gestures: SDL's pinch event zooms (wheel notches) and the finger centre pans (middle button held), see Editor/TouchGestures.h.
+	void AddTypedPeriod(u32 key, u32 typed, ImGuiIO& io)
+	{
+		if (typed != SDLK_PERIOD || key == SDLK_PERIOD)
+		{
+			return;
+		}
+
+		// both at once: the user may let go of Shift first, and the key that comes up then is the other one
+		io.AddKeyEvent(ImGuiKey_Period, true);
+		io.AddKeyEvent(ImGuiKey_Period, false);
+	}
+
+	// Two-finger gestures: a pinch zooms (wheel notches) and the finger centre pans (middle button held), see Editor/TouchGestures.h.
 	// One finger stays with SDL's touch-to-mouse mapping (left button). While a gesture runs, SDL's synthesized mouse
 	// events are dropped so they do not fight the gesture. A gesture takes back what the first finger was dragging on the
 	// canvas. Returns true when the event was consumed.
@@ -137,7 +152,7 @@ namespace editor_host
 			case SDL_EVENT_FINGER_UP:
 			case SDL_EVENT_FINGER_CANCELED: phase = editor::TouchPhase::UP; break;
 			case SDL_EVENT_PINCH_UPDATE:
-				if (touch.m_IsGestureActive)
+				if (touch.m_IsGestureActive && touch.m_HasSystemPinch)
 				{
 					ZoomGesture(io, editor::PinchNotches(event.pinch.scale));
 				}
@@ -187,6 +202,7 @@ namespace editor_host
 		else if (result.m_IsGestureActive)
 		{
 			MoveGestureCenter(io, result.m_CenterX, result.m_CenterY);
+			ZoomGesture(io, editor::PinchNotches(result.m_PinchScale));
 		}
 		else if (result.m_HasGestureEnded)
 		{
@@ -194,6 +210,41 @@ namespace editor_host
 		}
 
 		return touch.m_IsLongPressActive || result.m_HasLongPressEnded;
+	}
+
+	bool IsBackKeyPress(BackKeyState& state, const SDL_Event& event)
+	{
+		if (event.type != SDL_EVENT_KEY_DOWN)
+		{
+			return false;
+		}
+
+		const bool isBackKey = event.key.key == SDLK_AC_BACK || event.key.scancode == SDL_SCANCODE_AC_BACK;
+
+		if (!isBackKey)
+		{
+			return false;
+		}
+
+		const u64 milliseconds = SDL_NS_TO_MS(event.key.timestamp);
+		const bool isSoonAfterPress =
+			state.m_HasPress && milliseconds - state.m_PressMilliseconds < KEY_REPEAT_DELAY_MILLISECONDS;
+		const bool isPress = !event.key.repeat || isSoonAfterPress;
+
+		if (isPress)
+		{
+			state = { .m_PressMilliseconds = milliseconds, .m_HasPress = true };
+		}
+
+		return isPress;
+	}
+
+	bool ShouldShowKeyboardAgain(const ImGuiIO& io, bool isKeyboardShown)
+	{
+		// A tap beside the field has taken the caret away in the frame of its press.
+		const bool isTapEnding = io.MouseReleased[ImGuiMouseButton_Left];
+
+		return io.WantTextInput && isTapEnding && !isKeyboardShown;
 	}
 
 	void ReserveWindowEdges(const ImVec2& insetMin, const ImVec2& insetMax)

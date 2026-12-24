@@ -14,6 +14,8 @@
 #include "SDL3/SDL.h"
 #include "imgui.h"
 
+#include "imgui_internal.h"
+
 #include "Core/Log.h"
 #include "Editor/BundledFile.h"
 #include "Editor/DocumentFile.h"
@@ -42,7 +44,8 @@ namespace
 		"Point (candela)",
 		"Spot (candela)",
 	};
-	constexpr const char* LIGHT_TYPE_TOOLTIP = "Directional light is measured in lux; point and spot lights in candela.";
+	constexpr const char* LIGHT_TYPE_TOOLTIP =
+		"Directional light is measured in lux; point and spot lights in candela per squared radius of the model.";
 
 	// Names go to ImGui and to the platform file functions, which both take UTF-8; path::string() would use the Windows
 	// code page and throws on a name that does not fit it.
@@ -163,16 +166,6 @@ namespace
 		panel.m_IsScanned = true;
 	}
 
-	// True when two absolute path texts name the same file, whatever separators they use. The C++ library of some platforms
-	// joins the working folder and a relative path without turning "/" into "\", so the same file can have two spellings.
-	bool IsSamePathText(const std::string& first, const std::string& second)
-	{
-		const std::filesystem::path firstPath(reinterpret_cast<const char8_t*>(first.c_str()));
-		const std::filesystem::path secondPath(reinterpret_cast<const char8_t*>(second.c_str()));
-
-		return firstPath.lexically_normal().generic_u8string() == secondPath.lexically_normal().generic_u8string();
-	}
-
 	// The entry of the panel's model list that names `path`, or -1.
 	i32 FindModelIndex(const editor::ModelViewerPanel& panel, const std::string& path)
 	{
@@ -184,7 +177,7 @@ namespace
 		{
 			const char* const name = panel.m_ModelFileNames[entry].c_str();
 			const bool isJoined = editor::JoinAssetPath(panel.m_ModelFolder, name, candidate, sizeof candidate);
-			const bool isSame = isJoined && IsSamePathText(wanted, editor::MakeAbsolutePathText(candidate));
+			const bool isSame = isJoined && editor::IsSamePathText(wanted, editor::MakeAbsolutePathText(candidate));
 
 			if (isSame)
 			{
@@ -224,6 +217,34 @@ namespace
 		return name[0] == '\0' ? noneLabel : name;
 	}
 
+	// ImGui shows a label only up to its first "##", which a file name may hold: draws the rest of `label` behind the shown part,
+	// whose text starts at `position`, not further than `right`.
+	void DrawHiddenEndOfLabel(const char* label, ImVec2 position, f32 right)
+	{
+		const char* const hidden = std::strstr(label, "##");
+
+		if (hidden == nullptr)
+		{
+			return;
+		}
+
+		ImGui::PushClipRect(position, ImVec2(right, position.y + ImGui::GetTextLineHeight()), true);
+		ImGui::RenderText(ImVec2(position.x + ImGui::CalcTextSize(label, hidden).x, position.y), hidden, nullptr, false);
+		ImGui::PopClipRect();
+	}
+
+	bool DrawFileRow(const char* name, bool isSelected)
+	{
+		const ImVec2 position = ImGui::GetCursorScreenPos();
+		const f32 width = ImGui::CalcTextSize(name).x;
+		// as wide as the whole name
+		const bool isChosen = ImGui::Selectable(name, isSelected, ImGuiSelectableFlags_SpanAvailWidth, ImVec2(width, 0.0f));
+
+		DrawHiddenEndOfLabel(name, position, ImGui::GetItemRectMax().x);
+
+		return isChosen;
+	}
+
 	// A combo over `names` that writes the chosen file's full path into `path`; the first entry means "none". The combo is
 	// recorded in `widgets` as `widgetName`. True when an entry was picked this frame, also the one already chosen.
 	bool DrawFileCombo(
@@ -239,11 +260,16 @@ namespace
 	)
 	{
 		const char* preview = ChosenFileLabel(names, index, path, noneLabel);
+		const ImVec2 frameStart = ImGui::GetCursorScreenPos();
+		const ImVec2 padding = ImGui::GetStyle().FramePadding;
+		const ImVec2 textStart(frameStart.x + padding.x, frameStart.y + padding.y);
+		const f32 textRight = frameStart.x + ImGui::CalcItemWidth() - ImGui::GetFrameHeight(); // the arrow button follows
 		const bool isOpen = ImGui::BeginCombo(label, preview);
 		ui::RecordWidget(widgets, widgetName);
 
 		if (!isOpen)
 		{
+			DrawHiddenEndOfLabel(preview, textStart, textRight);
 			ui::ItemTooltip(tooltip);
 
 			return false;
@@ -265,7 +291,7 @@ namespace
 		{
 			const bool selected = index == static_cast<i32>(entry);
 
-			if (ImGui::Selectable(names[entry].c_str(), selected))
+			if (DrawFileRow(names[entry].c_str(), selected))
 			{
 				SelectFileEntry(folder, names[entry], entry, index, path);
 				isPicked = true;
@@ -277,6 +303,7 @@ namespace
 		}
 
 		ImGui::EndCombo();
+		DrawHiddenEndOfLabel(ChosenFileLabel(names, index, path, noneLabel), textStart, textRight);
 
 		return isPicked;
 	}

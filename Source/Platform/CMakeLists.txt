@@ -15,6 +15,7 @@ add_library(engine_platform STATIC
     ConsoleWindow.cpp
     ContentURI.cpp
     CrashHandler.cpp
+    FileLock.cpp
     FilePath.cpp
     FileRead.cpp
     FileStamp.cpp

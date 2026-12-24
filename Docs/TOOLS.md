@@ -255,7 +255,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [SymbolizeCrash.py](../Tools/SymbolizeCrash.py) | turns a crash file from `Source/Platform` into function names |
 | [vsdev.cmd](../Tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`Tools\vsdev.cmd cmake --preset msvc`) |
 
-Every lint script has `--selftest`; `check_layers`, `check_integration`, `check_reflected_types`, `check_lint_caps`, `check_notices`, `check_test_trailer`, `check_include_caps` and `check_natvis_coverage` also run in CTest as `prismlab_<script>`.
+Every lint script has `--selftest`; `check_layers`, `check_integration`, `check_reflected_types`, `check_lint_caps`, `check_notices`, `check_test_trailer`, `check_include_caps`, `check_natvis_coverage`, `check_allocation_budgets` and `check_build_paths` also run in CTest as `prismlab_<script>`.
 [Script details](#script-details) says more about several of them.
 
 ### Script details

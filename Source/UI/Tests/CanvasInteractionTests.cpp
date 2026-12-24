@@ -2890,8 +2890,8 @@ namespace
 		counts.m_Mismatches += link != ui::HitTestLink(scene.m_Brute, view, scene.m_Options, screen) ? 1 : 0;
 	}
 
-	// Points at random over the screen (and a margin around it, outside the grid's area), then on and around every card edge, socket
-	// and link curve: the places a test changes its answer.
+	// Points at random over the screen (and a margin around it, outside the grid's area), then on and around every card edge, socket,
+	// value field and link curve: the places a test changes its answer.
 	HitCounts CompareAllHitTests(HitScene& scene)
 	{
 		const u32 nodeStride = static_cast<u32>(scene.m_Graph.m_Nodes.size()) / HIT_MAX_EDGE_CASES + 1;
@@ -2949,6 +2949,21 @@ namespace
 				{
 					CompareHitTests(scene, { .x = pin.x + dx, .y = pin.y }, counts);
 					CompareHitTests(scene, { .x = pin.x, .y = pin.y + dx }, counts);
+				}
+			}
+
+			// the value fields, and the places of those that a link hides
+			for (u32 input = 0; input < node.m_InputCount; ++input)
+			{
+				const ui::Rect field = ui::ValueFieldRect(scene.m_Grid, node.m_FirstSocket + node.m_OutputCount + input);
+				const ui::Vec2 center = ui::RectCenter(field);
+
+				for (const f32 offset : edges)
+				{
+					CompareHitTests(scene, { .x = field.min.x + offset, .y = center.y }, counts);
+					CompareHitTests(scene, { .x = field.max.x + offset, .y = center.y }, counts);
+					CompareHitTests(scene, { .x = center.x, .y = field.min.y + offset }, counts);
+					CompareHitTests(scene, { .x = center.x, .y = field.max.y + offset }, counts);
 				}
 			}
 		}

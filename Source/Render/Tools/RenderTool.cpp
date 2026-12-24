@@ -100,6 +100,7 @@
 #include "Render/ParticleSystem.h"
 #include "Render/RenderDocCapture.h"
 #include "Render/Renderer.h"
+#include "Render/SceneColorAtlas.h"
 #include "Render/StressScene.h"
 #include "Render/Tangents.h"
 
@@ -2021,7 +2022,43 @@ namespace
 		const bool isRendered = render::ViewerRender(viewer, view, &rgba);
 		EndCapturedFrame(options);
 
+		if (!isRendered)
+		{
+			std::printf("FAIL: the viewer drew no picture of %u pixels a side\n", viewer.m_Width);
+		}
+
 		return isRendered;
+	}
+
+	// False, with the reason printed, when the model has glass and the copy of the scene behind it does not fit into a texture:
+	// that copy is wider than the picture.
+	bool CheckGlassPictureSide(const render::Device& device, const render::ModelViewer& viewer)
+	{
+		const u32 side = viewer.m_Width; // the pictures of this tool are square
+		const u32 maxSide = device.m_Capabilities.m_MaxTextureSide;
+		bool hasGlass = false;
+
+		for (const render::ViewerMaterial& material : viewer.m_Materials)
+		{
+			hasGlass = hasGlass || material.m_IsTransmissive;
+		}
+
+		const bool isFitting = render::DoesSceneColorAtlasFit(side, maxSide);
+
+		if (!hasGlass || isFitting)
+		{
+			return true;
+		}
+
+		std::printf
+		(
+			"FAIL: a picture of %u pixels a side with glass needs a texture %u wide, more than this GPU has (%u)\n",
+			side,
+			render::SceneColorAtlasWidth(side),
+			maxSide
+		);
+
+		return false;
 	}
 
 	// Applies the shadow settings, renders what the options ask for, and takes the device verdict. False at the first failure.
@@ -2036,6 +2073,11 @@ namespace
 	)
 	{
 		if (!render::ViewerSetShadowSettings(viewer, shadow))
+		{
+			return false;
+		}
+
+		if (!CheckGlassPictureSide(device, viewer))
 		{
 			return false;
 		}

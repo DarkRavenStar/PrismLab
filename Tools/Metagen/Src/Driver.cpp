@@ -863,6 +863,7 @@ namespace metagen
 			else if (hlslWrite == 1)
 			{
 				++state.m_Stats.m_WrittenCount;
+				ReportWrite(state.m_Options, state.m_Options.m_HlslHeader);
 			}
 		}
 

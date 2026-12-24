@@ -12,12 +12,15 @@
 #include "Editor/FileHandling.h"
 #include "Editor/UIScale.h"
 #include "Editor/Workspace.h"
+#include "Platform/FileLock.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
 
 namespace
 {
+	constexpr u32 SETTINGS_LOCK_WAIT_MILLISECONDS = 1000; // a save takes a few; the end of the editor waits for this one
+
 	bool HasRecentFile(const std::vector<std::string>& recentFiles, const std::string& path)
 	{
 		return std::ranges::any_of
@@ -94,6 +97,42 @@ namespace
 		}
 
 		saved.m_RecentFiles = MergeRecentFiles(current.m_RecentFiles, known.m_RecentFiles, saved.m_RecentFiles);
+	}
+
+	// Reads the file, puts the changes of this run into it and writes it (SaveSettingsOfRun).
+	bool SaveChangedSettings(
+		const reflect::Registry& registry,
+		const char* path,
+		const editor::UserSettings& current,
+		editor::UserSettings& known
+	)
+	{
+		const reflect::TypeInfo* const type = reflect::FindType(registry, "editor::UserSettings");
+		editor::UserSettings saved;
+		const editor::SettingsLoadStatus status = editor::LoadSettingsFile(registry, path, saved);
+
+		if (type == nullptr || status == editor::SettingsLoadStatus::UNREADABLE)
+		{
+			return false;
+		}
+
+		if (status == editor::SettingsLoadStatus::ABSENT)
+		{
+			saved = current;
+		}
+		else
+		{
+			MergeSettings(*type, current, known, saved);
+		}
+
+		if (!editor::SaveSettingsFile(registry, path, saved))
+		{
+			return false;
+		}
+
+		known = current;
+
+		return true;
 	}
 } // namespace
 
@@ -221,32 +260,12 @@ namespace editor
 		UserSettings& known
 	)
 	{
-		const reflect::TypeInfo* const type = reflect::FindType(registry, "editor::UserSettings");
-		UserSettings saved;
-		const SettingsLoadStatus status = LoadSettingsFile(registry, path, saved);
+		// Without the lock the settings are still saved: another copy has to save in the same few milliseconds to lose a change.
+		platform::FileLock lock = platform::AcquireFileLock(path, SETTINGS_LOCK_WAIT_MILLISECONDS);
+		const bool isSaved = SaveChangedSettings(registry, path, current, known);
+		platform::ReleaseFileLock(lock);
 
-		if (type == nullptr || status == SettingsLoadStatus::UNREADABLE)
-		{
-			return false;
-		}
-
-		if (status == SettingsLoadStatus::ABSENT)
-		{
-			saved = current;
-		}
-		else
-		{
-			MergeSettings(*type, current, known, saved);
-		}
-
-		if (!SaveSettingsFile(registry, path, saved))
-		{
-			return false;
-		}
-
-		known = current;
-
-		return true;
+		return isSaved;
 	}
 
 	UserSettings ReadUserSettings(const Workspace& workspace)

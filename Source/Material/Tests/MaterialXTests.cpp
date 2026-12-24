@@ -5,6 +5,7 @@
 // round trip description -> .mtlx -> description with the interpreter result compared before and after.
 // The round trip of the graph fixtures of MaterialTests.cpp lives there (RoundTrip... cases).
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -481,6 +482,21 @@ TEST_CASE("ExportWarnsAboutAnUnwiredMaterialOutput")
 	material::Report report;
 	REQUIRE(material::ExportMaterialX(sample, Catalog(), text, report));
 	CHECK(HasMessage(report, material::Severity::WARNING, "nothing is wired to the material output"));
+}
+
+// The import of such a file fails, so the export says it while the graph can still get a surface.
+TEST_CASE("ExportWarnsAboutAGraphWithoutASurface")
+{
+	material::MaterialDescription description;
+	description.m_Nodes.push_back({ .m_Type = material::FindNodeType(Catalog(), "Value") });
+	std::string text;
+	material::Report report;
+	REQUIRE(material::ExportMaterialX(description, Catalog(), text, report));
+	CHECK(HasMessage(report, material::Severity::WARNING, "the graph has no surface"));
+
+	material::MaterialDescription again;
+	material::Report readReport;
+	CHECK(!material::ImportMaterialX(text, Catalog(), {}, again, readReport));
 }
 
 TEST_CASE("ExportReplacesNonFiniteValuesAndTheFileReadsBack")
@@ -996,6 +1012,123 @@ TEST_CASE("ImportKeepsNodePositionsFinite")
 		CHECK(std::isfinite(node.m_Position.x));
 		CHECK(std::isfinite(node.m_Position.y));
 	}
+}
+
+// The import adds a card of its own for the weight `base`, which the file cannot place.
+TEST_CASE("ImportKeepsAddedCardsClearOfThePlacedOnes")
+{
+	const std::string text = std::string("<materialx version=\"1.39\">") +
+		"<image name=\"i\" type=\"color3\" xpos=\"-2\" ypos=\"0\"><input name=\"file\" type=\"filename\" value=\"a.png\" /></image>" +
+		"<standard_surface name=\"s\" type=\"surfaceshader\" xpos=\"0\" ypos=\"0\">" +
+		"<input name=\"base\" type=\"float\" value=\"0.8\" />" +
+		"<input name=\"base_color\" type=\"color3\" nodename=\"i\" /></standard_surface>" +
+		"<surfacematerial name=\"m\" type=\"material\" xpos=\"2\" ypos=\"0\">" +
+		"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial></materialx>";
+
+	constexpr f32 CARD_WIDTH = 160.0f; // the narrowest card
+	constexpr f32 CARD_HEIGHT = 170.0f;
+	material::MaterialDescription description;
+	material::Report report;
+	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+	REQUIRE(description.m_Nodes.size() > 3);
+
+	for (size_t first = 0; first < description.m_Nodes.size(); ++first)
+	{
+		for (size_t second = first + 1; second < description.m_Nodes.size(); ++second)
+		{
+			const material::Vec2 a = description.m_Nodes[first].m_Position;
+			const material::Vec2 b = description.m_Nodes[second].m_Position;
+			const bool isBeside = std::abs(a.x - b.x) >= CARD_WIDTH;
+			const bool isBelow = std::abs(a.y - b.y) >= CARD_HEIGHT;
+			CHECK((isBeside || isBelow));
+		}
+	}
+}
+
+// The positions inside a nodegraph count from an origin of their own.
+TEST_CASE("ImportPutsTheCardsOfANodegraphBesideTheOthers")
+{
+	const std::string text = std::string("<materialx version=\"1.39\"><nodegraph name=\"g\">") +
+		"<constant name=\"c\" type=\"color3\" xpos=\"0\" ypos=\"0\">" +
+		"<input name=\"value\" type=\"color3\" value=\"0.2, 0.75, 1.0\" /></constant>" +
+		"<output name=\"out\" type=\"color3\" nodename=\"c\" /></nodegraph>" +
+		"<open_pbr_surface name=\"s\" type=\"surfaceshader\" xpos=\"0\" ypos=\"0\">" +
+		"<input name=\"base_color\" type=\"color3\" nodegraph=\"g\" output=\"out\" /></open_pbr_surface>" +
+		"<surfacematerial name=\"m\" type=\"material\" xpos=\"2\" ypos=\"0\">" +
+		"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial></materialx>";
+
+	constexpr f32 CARD_WIDTH = 160.0f; // the narrowest card
+	material::MaterialDescription description;
+	material::Report report;
+	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+	REQUIRE(description.m_Nodes.size() == 3);
+	const material::Vec2 inGraph = description.m_Nodes[0].m_Position;
+	const material::Vec2 surface = description.m_Nodes[1].m_Position;
+	const material::Vec2 output = description.m_Nodes[2].m_Position;
+	CHECK(inGraph.x + CARD_WIDTH <= surface.x);
+	CHECK(inGraph.y == 0.0f);
+	CHECK(surface.x == 0.0f); // the cards outside stay where the file has them
+	CHECK(output.x > surface.x + CARD_WIDTH);
+}
+
+// The card of a surface is taller than one of a constant: the lower card can lie on its last rows.
+TEST_CASE("ImportPutsTheCardsOfANodegraphBesideATallCard")
+{
+	const auto importWithConstantAt = [](const char* ypos)
+	{
+		const std::string text = std::string("<materialx version=\"1.39\"><nodegraph name=\"g\">") +
+			"<constant name=\"c\" type=\"color3\" xpos=\"0\" ypos=\"" + ypos + "\">" +
+			"<input name=\"value\" type=\"color3\" value=\"0.2, 0.75, 1.0\" /></constant>" +
+			"<output name=\"out\" type=\"color3\" nodename=\"c\" /></nodegraph>" +
+			"<open_pbr_surface name=\"s\" type=\"surfaceshader\" xpos=\"0\" ypos=\"0\">" +
+			"<input name=\"base_color\" type=\"color3\" nodegraph=\"g\" output=\"out\" /></open_pbr_surface>" +
+			"<surfacematerial name=\"m\" type=\"material\" xpos=\"2\" ypos=\"0\">" +
+			"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial></materialx>";
+
+		material::MaterialDescription description;
+		material::Report report;
+		REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+		REQUIRE(description.m_Nodes.size() == 3);
+
+		return description;
+	};
+
+	const material::MaterialDescription onLastRows = importWithConstantAt("1");
+	CHECK(onLastRows.m_Nodes[0].m_Position.x < onLastRows.m_Nodes[1].m_Position.x);
+
+	// far below the surface nothing overlaps: the file's place stays
+	const material::MaterialDescription farBelow = importWithConstantAt("5");
+	CHECK(farBelow.m_Nodes[0].m_Position.x == 0.0f);
+}
+
+// The card that multiplies the emission has room between its source and the surface: it is not sent below them.
+TEST_CASE("ImportLeavesAnAddedCardWhereItCoversNothing")
+{
+	const std::string text = std::string("<materialx version=\"1.39\">") +
+		"<constant name=\"g\" type=\"color3\" xpos=\"0.3\" ypos=\"1.6\">" +
+		"<input name=\"value\" type=\"color3\" value=\"0.2, 0.75, 1.0\" /></constant>" +
+		"<open_pbr_surface name=\"s\" type=\"surfaceshader\" xpos=\"3.2\" ypos=\"0.6\">" +
+		"<input name=\"emission_luminance\" type=\"float\" value=\"6.0\" />" +
+		"<input name=\"emission_color\" type=\"color3\" nodename=\"g\" /></open_pbr_surface>" +
+		"<surfacematerial name=\"m\" type=\"material\" xpos=\"5.0\" ypos=\"0.6\">" +
+		"<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"s\" /></surfacematerial></materialx>";
+
+	material::MaterialDescription description;
+	material::Report report;
+	REQUIRE(material::ImportMaterialX(text, Catalog(), {}, description, report));
+	REQUIRE(description.m_Nodes.size() > 3);
+	f32 lowestPlaced = 0.0f;
+	f32 lowest = 0.0f;
+
+	for (const material::DescriptionNode& node : description.m_Nodes)
+	{
+		const bool isPlacedValue = node.m_Position.x > 0.0f && node.m_Position.x < 100.0f;
+		lowestPlaced = isPlacedValue ? std::max(lowestPlaced, node.m_Position.y) : lowestPlaced;
+		lowest = std::max(lowest, node.m_Position.y);
+	}
+
+	CHECK(lowestPlaced > 0.0f);
+	CHECK(lowest == lowestPlaced);
 }
 
 TEST_CASE("ImportWarnsAboutAConstantOnAGeometryInput")

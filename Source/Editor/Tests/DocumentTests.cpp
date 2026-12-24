@@ -578,8 +578,8 @@ TEST_CASE("APastedMinusZeroIsStoredAsZero")
 
 	const editor::InsertionResult added = document->InsertNodes(insertion, editor::PASTE_STEP_LABEL);
 	REQUIRE(added.m_Nodes.size() == 1);
-	const ui::NodeRow& node = document->View().m_Nodes[added.m_Nodes[0]];
-	const ui::SocketRow& input = document->View().m_Sockets[node.m_FirstSocket + node.m_OutputCount];
+	const ui::NodeRow node = document->View().m_Nodes[added.m_Nodes[0]];
+	const ui::SocketRow input = document->View().m_Sockets[node.m_FirstSocket + node.m_OutputCount];
 	CHECK_FALSE(std::signbit(input.m_Value));
 	CHECK_FALSE(std::signbit(input.m_Color.g));
 	CHECK_FALSE(std::signbit(input.m_Vector[1]));
@@ -903,6 +903,17 @@ TEST_CASE("AnEmptyGraphShowsAHintAndNotACompileError")
 		std::string(editor::MaterialGPUPreviewTitle(*document->Material(), render::MaterialProgramState::EMPTY, false)) ==
 		editor::EMPTY_GRAPH_HINT
 	);
+}
+
+// The stress scene in the Viewport says nothing about the document: no hint to add a surface node over it.
+TEST_CASE("TheStressPictureDoesNotCarryTheHintOfAnEmptyGraph")
+{
+	constexpr render::MaterialProgramState NO_PROGRAM = render::MaterialProgramState::EMPTY;
+	editor::MaterialResult result;
+	result.m_IsEmptyGraph = true;
+	CHECK(std::string(editor::ViewportPictureTitle(&result, NO_PROGRAM, false, false)) == editor::EMPTY_GRAPH_HINT);
+	CHECK(std::string(editor::ViewportPictureTitle(&result, NO_PROGRAM, false, true)) == editor::RENDERER_PICTURE_TITLE);
+	CHECK(std::string(editor::ViewportPictureTitle(nullptr, NO_PROGRAM, false, false)) == editor::RENDERER_PICTURE_TITLE);
 }
 
 TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
@@ -4331,6 +4342,47 @@ TEST_CASE("EveryDemoSceneBuildsWithoutALinkTheGraphRefuses")
 			CHECK(graphDocument->LoadIssueCount() == 0);
 		}
 	}
+}
+
+// MaterialX has no frames: the export says so when the document has some, and is silent when it has none.
+TEST_CASE("MaterialXExportTellsThatFramesAreLeftOut")
+{
+	const auto countFrameWarnings = [](const editor::Workspace& workspace)
+	{
+		u32 count = 0;
+
+		for (const editor::LogLine& line : workspace.m_Log)
+		{
+			const bool isAboutFrames = line.m_Text.find("frame") != std::string::npos;
+			count += line.m_Level == editor::LogLevel::WARN && isAboutFrames ? 1 : 0;
+		}
+
+		return count;
+	};
+
+	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
+	REQUIRE(document != nullptr);
+	const ui::SelectionBitset selection = { 1, 1 }; // one flag per node: nodes 0 and 1 selected
+	document->WrapInFrame(selection, "Lacquer");
+	REQUIRE(!document->View().m_Frames.empty());
+
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	workspace->m_Document = std::move(document);
+	std::string text;
+	REQUIRE(editor::ExportMaterialXText(*workspace, text));
+	CHECK(countFrameWarnings(*workspace) == 1);
+
+	const std::unique_ptr<editor::Workspace> withoutFrames = std::make_unique<editor::Workspace>();
+	material::MaterialDescription description;
+	description.m_Nodes =
+	{
+		{ .m_Type = material::FindNodeType(editor::MaterialCatalogue(), "MaterialOutput") },
+	};
+
+	withoutFrames->m_Document = editor::MakeMaterialDocument(description, "no frames");
+	REQUIRE(withoutFrames->m_Document != nullptr);
+	REQUIRE(editor::ExportMaterialXText(*withoutFrames, text));
+	CHECK(countFrameWarnings(*withoutFrames) == 0);
 }
 
 TEST_CASE("MaterialXExportPassesThroughBypassedNodes")

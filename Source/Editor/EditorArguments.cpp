@@ -262,6 +262,44 @@ namespace editor_host
 		return true;
 	}
 
+	// False, with the reason on stderr, for a command line the parser refuses or would only follow in part.
+	bool IsCommandLineAccepted(const reflect::CommandLineResult& result)
+	{
+		if (!result.m_IsOk)
+		{
+			std::fprintf(stderr, "prismlab_editor: %s (try --help)\n", result.m_Error.c_str());
+
+			return false;
+		}
+
+		// A flag typed with one dash is no flag for the parser: going on without it would open a window or draw another picture.
+		const auto stray = std::ranges::find_if
+		(
+			result.m_Positional,
+			[](const std::string& argument)
+			{
+				return argument.starts_with('-');
+			}
+		);
+
+		if (stray != result.m_Positional.end())
+		{
+			std::fprintf(stderr, "prismlab_editor: unknown flag %s (try --help)\n", stray->c_str());
+
+			return false;
+		}
+
+		// An empty path or name reads as a flag that was not given: a script would get an interactive window.
+		if (!result.m_FlagWithoutValue.empty())
+		{
+			std::fprintf(stderr, "prismlab_editor: %s needs a value\n", result.m_FlagWithoutValue.c_str());
+
+			return false;
+		}
+
+		return true;
+	}
+
 	// Flags generated from editor::AppOptions (Source/Reflect/CommandLine.h), plus COMMAND_LINE_ALIASES. `storage` owns the strings that
 	// `options` points into. Returns false when the program should exit now with *exitCode (--help or a bad flag).
 	bool ParseOptionsReflected(
@@ -293,18 +331,8 @@ namespace editor_host
 			return false;
 		}
 
-		if (!result.m_IsOk)
+		if (!IsCommandLineAccepted(result))
 		{
-			std::fprintf(stderr, "prismlab_editor: %s (try --help)\n", result.m_Error.c_str());
-			*exitCode = 2;
-
-			return false;
-		}
-
-		// An empty path or name reads as a flag that was not given: a script would get an interactive window.
-		if (!result.m_FlagWithoutValue.empty())
-		{
-			std::fprintf(stderr, "prismlab_editor: %s needs a value\n", result.m_FlagWithoutValue.c_str());
 			*exitCode = 2;
 
 			return false;

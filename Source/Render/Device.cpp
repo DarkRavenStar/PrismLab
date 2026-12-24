@@ -2369,8 +2369,10 @@ namespace render
 			{
 				.transfer_buffer = device.m_UploadRing,
 				.offset = copy.m_SourceOffset,
-				.pixels_per_row = copy.m_TextureWidth,
-				.rows_per_layer = copy.m_TextureHeight,
+				// 0: the rows follow each other. A length in pixels must be a multiple of the block of a compressed format, which
+				// the width of a small mip level is not.
+				.pixels_per_row = 0,
+				.rows_per_layer = 0,
 			};
 
 			SDL_GPUTextureRegion textureDestination = {};

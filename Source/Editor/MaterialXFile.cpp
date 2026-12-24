@@ -4,6 +4,7 @@
 #include "Editor/MaterialXFile.h"
 
 #include <cstdio>
+#include <string>
 #include <vector>
 
 #include "Editor/BundledFile.h"
@@ -36,6 +37,18 @@ namespace
 			}
 
 			LogToWorkspace(workspace, level, "MaterialX %s: %s", label, message.m_Text.c_str());
+		}
+	}
+
+	// MaterialX has no element for the frames of the canvas.
+	void WarnAboutFrames(const editor::MaterialDocument& document, material::Report& report)
+	{
+		const size_t frameCount = document.View().m_Frames.size();
+
+		if (frameCount > 0)
+		{
+			const std::string frames = std::to_string(frameCount) + (frameCount == 1 ? " frame is" : " frames are");
+			report.Add(material::Severity::WARNING, frames + " not in the file, MaterialX has none (a saved scene keeps them)");
 		}
 	}
 
@@ -142,6 +155,11 @@ namespace editor
 		material::Report report;
 		const material::MaterialDescription description = document->DescribeWithBypass(report);
 		const bool isExported = material::ExportMaterialX(description, MaterialCatalogue(), text, report);
+
+		if (isExported)
+		{
+			WarnAboutFrames(*document, report);
+		}
 
 		LogReport(workspace, "export", report);
 

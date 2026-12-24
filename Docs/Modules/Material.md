@@ -389,7 +389,7 @@ Its optional last parameter receives the index of that link (`NO_FAILED_LINK` wh
 Numbers in `.mtlx` files are read in the C locale, and `nan`, `inf` and hex floats are refused with a warning.
 A `boolean` input reads `true` as 1 and `false` as 0.
 
-On export, a node kind without a mapping gives a warning, and the written document is validated by the library (a validation message is a warning).
+On export, a node kind without a mapping gives a warning, the editor adds one when the document has frames (MaterialX has none), and the written document is validated by the library (a validation message is a warning).
 On import, an unsupported node, input or value gives a warning that names it.
 The input it fed stays at its default.
 These are warnings too:

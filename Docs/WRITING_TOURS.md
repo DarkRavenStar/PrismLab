@@ -70,7 +70,7 @@ It is read by the same JSON reader as documents and settings: unknown keys are s
 | `m_Version` | 1, or 2 for a tour with [pointer commands](#pointer-commands). A file with a newer version is refused. |
 | `m_Name` | Shown in the tour window and the log. |
 | `m_Description` | Shown before the first step. |
-| `m_Scene` | The demo scene the fresh document starts from; default `empty`. The bundled tours use `material_empty` (an empty material graph), `material` and `stress`; the names of `--scene` work too ([RUNNING.md](RUNNING.md#the-editor)). |
+| `m_Scene` | The demo scene the fresh document starts from; default `empty`. The bundled tours use `material_empty` (an empty material graph), `pbr` and `stress`; the names of `--scene` work too ([RUNNING.md](RUNNING.md#the-editor)). |
 | `m_Steps` | The steps, in order. |
 
 A step:
@@ -224,6 +224,7 @@ The encoder requires `ffmpeg` on PATH and uses 60 frames per second.
 Use a fresh directory for each
 recording; existing files are overwritten and leftover frames from a longer run would be included.
 The frame prefix cannot be combined with another scripted mode or `--tour-steps`.
+A step that ends the tour, such as the command `File: New document`, ends the recording with exit code 1.
 For a crisp 4K recording add `--size 3840x2160 --ui-scale 2 --renderer gpu`: MSDF node-graph text and panel-sized GPU pictures.
 To record what the native Vulkan renderer draws, add `--renderer vulkan-native` (the window stays hidden; it needs a Vulkan 1.3 device and
 a surface whose swapchain images can be copied, and exits with code 77 without one).

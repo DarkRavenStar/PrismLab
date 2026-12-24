@@ -69,6 +69,12 @@ namespace render
 		return width + SceneColorLevelExtent(width, 1);
 	}
 
+	// Whether the atlas of a scene this wide fits into a texture of the device (Capabilities::m_MaxTextureSide).
+	constexpr bool DoesSceneColorAtlasFit(u32 width, u32 maxTextureSide)
+	{
+		return SceneColorAtlasWidth(width) <= maxTextureSide;
+	}
+
 	// The rectangle of `level` in the atlas.
 	constexpr SceneColorRect SceneColorLevelRect(u32 width, u32 height, u32 level)
 	{

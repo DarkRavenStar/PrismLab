@@ -7,6 +7,7 @@
 
 namespace
 {
+	constexpr f32 MINIMUM_PINCH_DISTANCE = 1.0f; // pixels
 
 	editor::TouchFinger* FindFinger(editor::TouchState& state, u64 id)
 	{
@@ -25,6 +26,41 @@ namespace
 	{
 		result.m_CenterX = (state.m_Fingers[0].x + state.m_Fingers[1].x) * 0.5f;
 		result.m_CenterY = (state.m_Fingers[0].y + state.m_Fingers[1].y) * 0.5f;
+	}
+
+	f32 FingerDistance(const editor::TouchState& state)
+	{
+		return std::hypot(state.m_Fingers[0].x - state.m_Fingers[1].x, state.m_Fingers[0].y - state.m_Fingers[1].y);
+	}
+
+	// How far the fingers are apart against the start of the gesture. Both never move exactly alike, and a pan must not
+	// zoom: a change of up to `threshold` pixels counts as none.
+	f32 PinchScaleSinceStart(const editor::TouchState& state, f32 threshold)
+	{
+		const f32 distance = std::fmax(FingerDistance(state), MINIMUM_PINCH_DISTANCE);
+		const f32 farthest = state.m_PinchStartDistance + threshold;
+		const f32 nearest = state.m_PinchStartDistance - threshold;
+
+		if (distance > farthest)
+		{
+			return distance / farthest;
+		}
+
+		return distance < nearest ? distance / nearest : 1.0f;
+	}
+
+	// The fingers come one after the other. In a fast pan the distance changes with the first and is back with the second:
+	// measured from the start of the gesture, the two changes cancel out.
+	void UpdatePinch(editor::TouchState& state, f32 threshold, editor::TouchResult& result)
+	{
+		if (state.m_HasSystemPinch)
+		{
+			return;
+		}
+
+		const f32 scale = PinchScaleSinceStart(state, threshold);
+		result.m_PinchScale = scale / state.m_PinchScale;
+		state.m_PinchScale = scale;
 	}
 
 	// A finger goes down: it takes a free slot; the second finger starts the gesture.
@@ -71,6 +107,8 @@ namespace
 
 			result.m_HasGestureStarted = true;
 			result.m_IsGestureActive = true;
+			state.m_PinchStartDistance = FingerDistance(state);
+			state.m_PinchScale = 1.0f;
 			SetCenter(state, result);
 		}
 
@@ -120,6 +158,8 @@ namespace editor
 			{
 				result.m_IsGestureActive = true;
 				SetCenter(state, result);
+
+				UpdatePinch(state, movementLimit, result);
 			}
 
 			return result;

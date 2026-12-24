@@ -15,6 +15,7 @@
 #include "TestFolders.h"
 
 #include "Platform/ContentURI.h"
+#include "Platform/FileLock.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
@@ -627,4 +628,33 @@ TEST_CASE("WriteFileAtomically hands a content:// URI to the handler and passes 
 		CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, bytes) == status);
 		CHECK(platform::WriteFileAtomically(TEST_CONTENT_URI, std::string_view("text")) == status);
 	}
+}
+
+TEST_CASE("OnlyOneHolderHasTheLockOfAFile")
+{
+	const WriteTestFolder folder("prismlab_file_lock_test");
+	const std::u8string name = (folder.m_Path / u8"einstellungen_\u00e4.json").u8string();
+	const std::string path(name.begin(), name.end());
+	const std::filesystem::path lockPath = folder.m_Path / u8"einstellungen_\u00e4.json.lock";
+	platform::FileLock first = platform::AcquireFileLock(path, 0);
+	REQUIRE(platform::IsFileLockHeld(first));
+	CHECK(std::filesystem::exists(lockPath));
+	platform::FileLock second = platform::AcquireFileLock(path, 20);
+	CHECK(!platform::IsFileLockHeld(second));
+	platform::ReleaseFileLock(second); // nothing: the first one keeps it
+	CHECK(!platform::IsFileLockHeld(platform::AcquireFileLock(path, 0)));
+
+	platform::ReleaseFileLock(first);
+	CHECK(!platform::IsFileLockHeld(first));
+	CHECK(!std::filesystem::exists(lockPath)); // no file is left behind
+	second = platform::AcquireFileLock(path, 0);
+	CHECK(platform::IsFileLockHeld(second));
+	platform::ReleaseFileLock(second);
+}
+
+TEST_CASE("AFileInAFolderThatIsNotThereHasNoLock")
+{
+	const WriteTestFolder folder("prismlab_file_lock_missing_test");
+	const std::string path = (folder.m_Path / "missing" / "settings.json").string();
+	CHECK(!platform::IsFileLockHeld(platform::AcquireFileLock(path, 0)));
 }

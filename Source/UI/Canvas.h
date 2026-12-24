@@ -391,6 +391,10 @@ namespace ui
 	// The same for two sockets of the view (output first).
 	bool CanConnectSockets(const GraphView& graph, u32 outputSocket, u32 inputSocket);
 
+	// True when the link that is dragged (m_LinkSourceSocket) can end at `socket`: one of another card, on the other side and
+	// of a type that fits. False when no link is dragged.
+	bool AcceptsDraggedLink(const CanvasState& state, const GraphView& graph, u32 socket);
+
 	// The graph can change under a held drag (undo or delete by key). Ends a link drag, move, box select or value edit
 	// whose node, socket and link indices may name something else now, and forgets a pressed node that is gone.
 	// DrawCanvas calls it before it reads them.
@@ -507,6 +511,9 @@ namespace ui
 	// Fits selected nodes when requested, falling back to all nodes and frames if none are selected.
 	// Leaves the view unchanged when the graph is empty or the last canvas width is at most one pixel.
 	void FitView(CanvasState& state, const GraphView& graph, bool selectionOnly);
+
+	// Writes "3 nodes   1 link" for the last drawn canvas into `text`, which holds `size` bytes.
+	void FormatGraphCounts(char* text, size_t size, const CanvasStats& stats);
 
 	// Takes back what the left button is doing, as Escape does, ahead of a release the user did not mean (a second
 	// finger turns a one-finger drag into a gesture). Call it in the current Dear ImGui context where that release is
