@@ -3,7 +3,7 @@
 // Requests and results are plain records in two caller-owned spans; the system keeps no state.
 // Each material is independent (its own graph, its own IR), so the jobs share only the read-only catalogue. The result of
 // a material is the same for any worker count and steal seed (Tests/MaterialTests.cpp compares with the serial pipeline).
-// Who calls it: the editor's material document (several open materials), the MaterialX batch import and the benchmarks.
+// Who calls it: the tests (Tests/MaterialTests.cpp).
 
 #pragma once
 
@@ -47,8 +47,8 @@ namespace material
 		std::vector<Diagnostic> m_Diagnostics;
 	};
 
-	// The calling thread's scratch scope and the compile of one request with it (what each CompileMaterials job runs, also used by
-	// the editor for its one live material). `threadIndex` is jobs::CurrentScratchSlot() for the thread running the request.
+	// The calling thread's scratch scope and the compile of one request with it (what each CompileMaterials job runs).
+	// `threadIndex` is jobs::CurrentScratchSlot() for the thread running the request.
 	void CompileMaterial
 	(
 		const MaterialContext& context,

@@ -50,4 +50,4 @@ picture, or whose last tile is one 16-bit texel, opens. Before, both were refuse
 Integer channels and several parts ([patch file](../patches/tinyexr/0010-integer-channels-and-several-parts.patch)): a colour channel of 32-bit integers
 keeps its values. Before, their bits were taken for floats. A multi-part or deep file is still refused, and the message now says so.
 
-The copy is from 2024; replace it with a current upstream release when convenient.
+The copy is from 2024.

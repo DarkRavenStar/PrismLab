@@ -91,7 +91,7 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The build
 
-[`metagen_target`](../../Source/Reflect/Cmake/Metagen.cmake#L32) is the CMake function:
+[`metagen_target`](../../Source/Reflect/Cmake/Metagen.cmake#L29) is the CMake function:
 one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
 The render core uses it in [Source/Render/CMakeLists.txt](../../Source/Render/CMakeLists.txt#L36).
 Registration is an explicit function, `MetaRegister_<target>(registry)`, never a static constructor that the linker could drop; hot reload just calls it again.
@@ -99,7 +99,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 ### The run-time side
 
 - [`FieldInfo`](../../Source/Reflect/Registry.h#L79) and [`TypeInfo`](../../Source/Reflect/Registry.h#L102) are plain structs of data.
-- [`Registry`](../../Source/Reflect/Registry.h#L172) is owned by the application and passed down; there is no global registry.
+- [`Registry`](../../Source/Reflect/Registry.h#L160) is owned by the application and passed down; there is no global registry.
 - [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L188) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
 - [`FindType`](../../Source/Reflect/Registry.h#L191) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L339) by C++ type.
 - The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L612), a function with no ImGui call, so it is tested without a window.

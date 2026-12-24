@@ -56,8 +56,6 @@ Re-run the command above for current values.
 | material Lower+Optimize 200 nodes | global | 0.141 | 0.117 | 267 | 861 | 28.8 |
 | material Lower+Optimize 2000 nodes | passed | 1.677 | 1.462 | 369 | 6511 | 333.8 |
 | material Lower+Optimize 2000 nodes | global | 2.464 | 2.300 | 369 | 8508 | 333.8 |
-| CompileFrameGraph 64 passes | passed | 0.031 | 0.030 | 227 | 5 | 0.6 |
-| CompileFrameGraph 64 passes | global | 0.031 | 0.030 | 227 | 5 | 0.6 |
 | 100k alloc+free 16..256 B | crt | 6.826 | 6.114 | 0 | 100000 | 13224.1 |
 | 100k alloc+free 16..256 B | mimalloc | 0.687 | 0.662 | 0 | 100000 | 13224.1 |
 | 100k alloc+free 16..256 B | binned | 1.422 | 1.364 | 0 | 100000 | 13224.1 |
@@ -73,14 +71,15 @@ These runs used `--repeat 50`.
 The scratch arena peak was 64498.7 KiB and the frame arena peak was 0.8 KiB.
 In the material cases `passed` is faster than `global` by median.
 It is about 2.4 times faster with 200 nodes and 1.5 times with 2000 nodes.
-`CompileFrameGraph` is level in both modes, because it makes 5 allocations.
+The `CompileFrameGraph` rows of this run are left out: the compiler has changed since and makes no `operator new` call now.
+[PERFORMANCE.md](../PERFORMANCE.md#cpu-work) has its current time.
 mimalloc is 9.9 times faster than the C runtime heap in the alloc+free pattern.
 The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 
 ## SIMD math (Core/Math.h)
 
 `engine_core_simd_math_bench` (Source/Core/Bench/SIMDMathBench.cpp, usage `engine_core_simd_math_bench [elements] [repeats]`) was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
-This table was recorded once; the date of the run is not recorded.
+This table was recorded once.
 Build `engine_core_simd_math_bench` to reproduce it.
 The backend is SSE2, the baseline of an x86-64 build without extra flags.
 Each run used 1 048 576 elements, best of 15.
@@ -254,7 +253,7 @@ Measured on 1,048,576 slots, thinned at random to the occupancy:
 - Churn frees a random live slot and allocates one, ns per free+allocate pair.
   The LIFO baseline is the same free list
   without the bitset, kept out of line as `core::AllocateSlot` and `core::FreeSlot` are.
-- Visiting sums every slot in use, ns per live slot. `rows` is Graph.cpp's `IsSlotInUse` loop over every row.
+- Visiting sums every slot in use, ns per live slot. `rows` is a loop over every row that asks `IsSlotInUse`.
   `ForEach` is `ForEachLiveSlot`, and `Next` is a `NextLiveSlot` loop (one out-of-line call per slot).
 
 | In use | Churn LIFO | Churn hybrid | Visit rows | Visit ForEach | Visit Next |
@@ -329,7 +328,6 @@ Command: `build\msvc\bin\Release\engine_core_container_bench.exe`; 3 run(s).
 | label | median | unit |
 |---|---:|---|
 | entries 1000000 FlatMap: insert | 33.31 | ns |
-| entries 1000000 FlatMap: churn | 0 | ns |
 | entries 1000000 linear: insert | 38.85 | ns |
 | entries 1000000 linear: churn | 113 | ns |
 | entries 1000000 robin: insert | 46.84 | ns |
@@ -337,7 +335,7 @@ Command: `build\msvc\bin\Release\engine_core_container_bench.exe`; 3 run(s).
 | entries 1000000 swiss: insert | 29.59 | ns |
 | entries 1000000 swiss: churn | 64.06 | ns |
 
-8 of 64 numbers shown.
+7 of 60 numbers shown.
 
 ### `engine_core_container_pattern_bench`
 
@@ -347,7 +345,6 @@ Command: `build\msvc\bin\Release\engine_core_container_pattern_bench.exe`; 3 run
 |---|---:|---|
 | u32 temporary rows, count 262144: std | 4.15 | ns |
 | Row16 temporary rows, count 262144: std | 12.3 | ns |
-| Row64 temporary rows, count 12: std | 9.46 | ns |
 | persistent rows, count 262144: std | 0.62 | ns |
 | lists of lists, nodes 65536: vector<vector> | 29.3 | ns |
 | key lookups, entries 262144 std::map: insert | 254.1 | ns |
@@ -356,7 +353,7 @@ Command: `build\msvc\bin\Release\engine_core_container_pattern_bench.exe`; 3 run
 | key lookups, entries 262144 sorted vector: insert | 54.7 | ns |
 | short text, length 40: std::string | 30.32 | ns |
 
-10 of 174 numbers shown.
+9 of 167 numbers shown.
 
 ### `engine_core_string_id_bench`
 

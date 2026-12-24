@@ -81,13 +81,12 @@ Per-frame or per-edit work in these modules does not allocate: reuse member buff
 
 ## Commits
 
-A commit that changes the code of a module changes that module's tests too, or its message ends with a `Test: <what ran>` trailer (`Test: none, comment only` is allowed and is a decision written down).
+A commit that changes the code of a module changes that module's tests too, or its message ends with a `Test: <what ran>` trailer (`Test: none, comment only` is allowed).
 `.githooks/commit-msg` warns when it is missing, after `git config core.hooksPath .githooks` once per clone (which also turns on the checks of `.githooks/pre-commit`); `git config prismlab.enforceTestTrailer true` makes it refuse, and `python -I Tools/CheckTestTrailer.py --range <base>..HEAD` checks a branch.
 
 - One change per commit, and every commit builds.
 - The subject says what changed, in plain words.
-  Many subjects start with a type (`fix`, `feat`, `perf`, `test` or `docs`), sometimes with the module in brackets.
-  For example, `fix(ui): cut shortened canvas titles on a UTF-8 character boundary`.
+  For example, `Cut shortened canvas titles on a UTF-8 character boundary`.
 - When the reason is not obvious from the subject, a short body says why.
 
 ## CI and releases

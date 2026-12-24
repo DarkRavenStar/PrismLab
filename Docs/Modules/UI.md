@@ -101,7 +101,6 @@ flowchart LR
 - Because the GPU may still read a table while the CPU writes the next frame, each table keeps one list of pending ranges per frame slot (2 slots); more than 64 ranges collapse into one covering range.
 - The text of the cards is still queued and flushed through the MSDF text batch above.
 - Without the callback (software or SDL renderers, or the environment variable), the same canvas tessellates the grid, cards, sockets and links into the Dear ImGui draw list on the CPU.
-- In one capture on an Android phone (debug build, native Vulkan), the `stress` scene with 200 nodes: 1.94 ms of 3.12 ms CPU per frame in the canvas, and the `pbr` scene 0.96 ms of 1.97 ms.
 
 ## Theme, fonts and UI scale
 

@@ -48,7 +48,7 @@ namespace editor
 	enum class RendererSceneSize : u8
 	{
 		FEW_INSTANCES, // the material preview: one instance
-		MANY_INSTANCES, // the stress picture: 1,000 to 100,000 instances
+		MANY_INSTANCES, // the stress picture: 1,000 to 400,000 instances
 	};
 
 	// True for "cpu", "gpu" and "auto".

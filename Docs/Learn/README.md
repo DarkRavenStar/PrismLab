@@ -7,27 +7,26 @@ Each guide links to the code it explains, and the code points back at its guide.
 
 ## The guides, in reading order
 
-- [1. Data-oriented tables and handles](01-dod-tables-and-handles.md):
+- [Data-oriented tables and handles](01-dod-tables-and-handles.md):
   How are rows stored, and how does a name for a row survive reuse?
   Main header: [HandlePool.h](../../Source/Core/HandlePool.h).
-- [3. Metagen and reflection](03-metagen-and-reflection.md):
+- [Metagen and reflection](03-metagen-and-reflection.md):
   How does the engine know the fields of a struct without a runtime parser?
   Main header: [Registry.h](../../Source/Reflect/Registry.h).
-- [4. The job system](04-job-system.md):
+- [The job system](04-job-system.md):
   How does work move between threads, and why can a job wait without deadlock?
   Main header: [JobSystem.h](../../Source/Jobs/JobSystem.h).
-- [5. The frame graph and the render backends](05-frame-graph-and-backends.md):
+- [The frame graph and the render backends](05-frame-graph-and-backends.md):
   How is a frame planned, and how does one plan run on two GPU APIs?
   Main header: [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h).
-- [6. The undo tree](06-undo-tree.md):
+- [The undo tree](06-undo-tree.md):
   How can undo keep every branch, for every kind of data?
   Main header: [UndoHistory.h](../../Source/Undo/UndoHistory.h).
-- [7. Importing assets](07-asset-import.md):
+- [Importing assets](07-asset-import.md):
   How do glTF and MaterialX files become plain tables safely?
   Main header: [GLTFImport.h](../../Source/Render/GLTFImport.h).
 
-The numbers are part of the file names.
-Guide 1 is the data foundation; guides 3 and 4 explain the reflection and job systems used by later guides.
+The first guide is the data foundation; the reflection and job system guides explain what later guides use.
 Read them in order the first time, then jump to the one you need.
 
 ## The pattern of every guide
@@ -65,7 +64,6 @@ Without the extension:
 - In VS Code, press Ctrl+P, paste the path, and press Enter; then Ctrl+G and the line number jumps to the line.
   Any editor with a "go to file" command works the same way.
 - From a terminal, `code -g Source/Core/HandlePool.h:37` opens the file at the line (run it from the repository root).
-  It works in every editor and in a browser, but it breaks when the file moves and it is long, which is why the short relative form is the default here.
 
 ## Keeping the links true
 
@@ -73,7 +71,7 @@ Line numbers drift when code is edited.
 `python -I Tools/CheckDocLinks.py` (run from the repository root) fails when:
 
 - a link target does not exist, or its line is past the end of the file;
-- a link whose text is a code span, such as the one on `Handle` in guide 1, no longer finds that name at the linked line;
+- a link whose text is a code span, such as the one on `Handle` in the tables guide, no longer finds that name at the linked line;
 - a `// Guide:` comment names a guide that does not exist, or a guide has no such comment in the code;
 - a guide has no Mermaid diagram or no "Without the VS Code extension" section.
 
@@ -84,4 +82,4 @@ After moving code, run it and fix the lines it lists.
 1. Copy the section layout above.
 2. Link every claim to the line that proves it; use a code span as the link text so the checker can verify it.
 3. Add `// Guide: Docs/Learn/<file>.md` as the second line of the subsystem's main header (the header's own line numbers move down by one, so run the checker).
-4. Add the guide to the table at the top of this page.
+4. Add the guide to the list at the top of this page.

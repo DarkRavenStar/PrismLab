@@ -46,12 +46,8 @@ add_executable(prismlab_lint Src/Main.cpp)
 target_link_libraries(prismlab_lint PRIVATE prismlab_lint_core)
 set(prismlint_targets prismlab_lint_core prismlab_lint)
 
-# doctest: the repository's ThirdParty/doctest submodule, else a shared copy in ../.tooling/doctest,
-# else -DPRISMLINT_DOCTEST_DIR.
+# doctest: the repository's ThirdParty/doctest submodule, else -DPRISMLINT_DOCTEST_DIR.
 set(prismlint_default_doctest "${PRISMLINT_REPOSITORY_ROOT}/ThirdParty/doctest")
-if(NOT EXISTS "${prismlint_default_doctest}/doctest/doctest.h" AND EXISTS "${PRISMLINT_REPOSITORY_ROOT}/../.tooling/doctest/doctest/doctest.h")
-    set(prismlint_default_doctest "${PRISMLINT_REPOSITORY_ROOT}/../.tooling/doctest")
-endif()
 set(PRISMLINT_DOCTEST_DIR "${prismlint_default_doctest}" CACHE PATH "doctest repository folder (holds doctest/doctest.h)")
 if(PRISMLINT_BUILD_TESTS)
     if(NOT EXISTS "${PRISMLINT_DOCTEST_DIR}/doctest/doctest.h")

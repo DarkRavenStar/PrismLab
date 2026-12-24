@@ -1,6 +1,6 @@
 // Source/Render/Tests/GPUCullProbeTests.cpp
 // The GPU-driven culling recommendation (RecommendGPUCulling, the part of ProbeGPUCulling after the compute pipelines are
-// made): mobile Vulkan devices with indirect draw get the GPU path like desktop ones (measured faster on a ARM Mali GPU), and a
+// made): mobile Vulkan devices with indirect draw get the GPU path like desktop ones (less CPU time on an Arm Mali GPU), and a
 // device without indirect draw cannot run it anywhere. ChooseCullMode: --cull auto (and no --cull) follow that verdict.
 // RecommendGPUCullingForDevice: a software rasteriser (DeviceType::CPU, ClassifyDeviceType) gets the CPU path under auto.
 

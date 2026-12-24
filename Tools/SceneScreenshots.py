@@ -7,7 +7,7 @@ For each compiler and each scene it runs
 (dummy video driver, software renderer: no window, no input), then checks that the file is a PNG and not one flat colour
 (the size is printed, not checked). Prints one row per compiler and scene; the exit code is the number of failures,
 and a compiler whose toolchain is missing counts as one.
-This is the headless-run evidence for desktop platforms; results go to Docs/PLATFORM_STATUS.md.
+This checks headless runs on desktop platforms; results go to Docs/PLATFORM_STATUS.md.
 """
 
 import argparse

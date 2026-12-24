@@ -14,7 +14,7 @@ import tempfile
 
 CODEFORMAT = str(pathlib.Path(sys.argv[1]).resolve())
 HERE = pathlib.Path(__file__).resolve().parent
-STYLE = HERE / "Proposed"  # copy of Templates/.clang-format
+STYLE = HERE / "Style"  # copy of Templates/.clang-format
 failures = 0
 
 # Every codeformat started below without its own cwd runs in this empty folder: run from a checkout that has a .codeformat
@@ -139,8 +139,8 @@ if CLANG_FORMAT:
     cf = subprocess.run(
         [CLANG_FORMAT, f"--style=file:{STYLE / '.clang-format'}", "--assume-filename=a.cpp"], input=want, capture_output=True
     ).stdout
-    Expect("clang-format alone undoes pass (a) (documented)", cf != want)
-# assume-filename inside Tools/Style so clang-format finds .clang-format
+    Expect("clang-format alone undoes this layout (documented)", cf != want)
+# assume-filename inside STYLE so clang-format finds .clang-format
 STYLED = ["--stdin", "--no-config", CLANG_FORMAT_OPTION, "--assume-filename=" + str(STYLE / "x.cpp")]
 final = Run(STYLED, src)
 Expect("pipeline output is stable under the pipeline", Run(STYLED + ["--check"], final.stdout).returncode == 0)
@@ -221,7 +221,7 @@ with tempfile.TemporaryDirectory() as tmp:
     Expect(
         "old .codeformat warns once",
         configured_result.stderr.replace(b"\r\n", b"\n")
-        == b"codeformat: .codeformat uses the old key = value form; see templates/.codeformat for the YAML form\n",
+        == b"codeformat: .codeformat uses the old key = value form; see Templates/.codeformat for the YAML form\n",
     )
     ignored = subprocess.run([CODEFORMAT, "--no-config", "--stdin"], input=layout_src, capture_output=True, cwd=config_dir).stdout
     Expect("--no-config ignores it", ignored == layout_src)
@@ -316,7 +316,7 @@ for config_text, message in bad_cases:
     Expect("bad .codeformat exits 2: " + config_text.splitlines()[-1], bad.returncode == 2 and message in bad.stderr and bad.stdout == b"")
 
 # MaxRounds: one round does not reach the fixed point of the layout passes, the default four do.
-standard = HERE / "Proposed" / "x.cpp"  # Tests/Proposed/.clang-format: a copy of Templates/.clang-format
+standard = HERE / "Style" / "x.cpp"  # Tests/Style/.clang-format: a copy of Templates/.clang-format
 pipeline_src = b"const float m[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };\nvoid F()\n{\n    Call(x, { .a = 1, .b = 2, .c = 3 });\n}\n"
 PIPELINE_ARGS = [CLANG_FORMAT_OPTION, "--clang-format-style=" + str(STYLE / ".clang-format")]
 rounds_config = YAML_ALL.replace("MinFields: 4", "MinFields: 3")

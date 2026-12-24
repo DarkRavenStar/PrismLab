@@ -36,11 +36,11 @@ flowchart TB
     subgraph mx["MaterialX: material"]
         m1[".mtlx text"] -->|"MaterialX library<br/>read, upgrade to 1.39, validate"| m2["Document<br/>one Element row per XML element"]
         m2 -->|"ImportMaterialX<br/>maps nodes through the catalogue"| m3["MaterialDescription<br/>nodes, links, values + Report"]
-        m3 -->|"BuildGraph"| m4["graph::Graph<br/>(guide 1 and 6)"]
+        m3 -->|"BuildGraph"| m4["graph::Graph<br/>(tables and undo guides)"]
         m4 -->|"DescribeGraph"| m3
         m3 -->|"ExportMaterialX"| m5[".mtlx text"]
     end
-    g7 --> up["model viewer upload, or<br/>mesh and material tables<br/>(guides 1 and 5)"]
+    g7 --> up["model viewer upload, or<br/>mesh and material tables<br/>(tables and frame graph guides)"]
 ```
 
 ## A small example
@@ -82,11 +82,11 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 - [`ImportPrimitive`](../../Source/Render/GLTFImport.cpp#L1578) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
 - The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L93), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
-  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L1713) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
+  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L1710) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
   [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L509) is the path into the [mesh, material and instance tables](01-dod-tables-and-handles.md): a mesh per primitive and materials with the glTF factors plus image numbers; `UploadShowcaseTextures` (`ModelImages.cpp`) uploads the images and turns the numbers into bindless heap indices, so the stress scene samples the real textures on native Vulkan.
 - The showcase textures have limits:
   every map uses the first UV set and ignores `KHR_texture_transform`; the normal map takes the vertex tangent when the mesh has one and rebuilds the frame from screen derivatives otherwise, and its blue channel is read; the textures show on the native Vulkan bindless path only, and a run with an environment (`--env`) is textured too when the `ForwardEnvironmentBindless` shader blobs exist, otherwise it draws the factors and logs a warning.
-- The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GLTFImportTests.cpp#L708), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GLTFImportTests.cpp#L573), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GLTFImportTests.cpp#L751).
+- The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GLTFImportTests.cpp#L709), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GLTFImportTests.cpp#L574), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GLTFImportTests.cpp#L752).
 
 ### MaterialX
 
@@ -100,7 +100,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 - [`ExportMaterialX`](../../Source/Material/MaterialX.h#L107) writes it back, converting types and warning for nodes that MaterialX has no name for.
 - The editor calls it from [`ImportMaterialXText`](../../Source/Editor/MaterialXFile.cpp#L68), whose messages go to the log panel.
 - The tests:
-  [`ImportsOpenPbrFixture`](../../Source/Material/Tests/MaterialXTests.cpp#L726) reads a fixture from `Source/Material/Tests/Mtlx`, and `SampleRoundTripsAndEvaluatesTheSame` exports, re-imports, and checks that the two descriptions are equivalent and evaluate to the same surface.
+  [`ImportsOpenPbrFixture`](../../Source/Material/Tests/MaterialXTests.cpp#L727) reads a fixture from `Source/Material/Tests/Mtlx`, and `SampleRoundTripsAndEvaluatesTheSame` exports, re-imports, and checks that the two descriptions are equivalent and evaluate to the same surface.
 
 ## Try it
 

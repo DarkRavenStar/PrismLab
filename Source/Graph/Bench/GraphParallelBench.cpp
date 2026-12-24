@@ -5,20 +5,21 @@
 // Each cell is the best of N runs (default 5) on one graph built with the public API (graph::AddNode / AddLink), 100k nodes by default.
 // Free functions over the public table columns of graph::Graph; the only class used is jobs::JobSystem.
 //
-// Why this file exists: Source/Graph is single-threaded (no thread, atomic or jobs symbol anywhere in Source/Graph).
-// This bench does NOT change a library function. It re-implements the read-only passes in this file, reading the same public columns,
+// Why this file exists: Validate and TopologicalOrder in Graph.cpp are single-threaded (GraphJobs.h only runs a
+// caller's node work level by level). It re-implements the read-only passes in this file, reading the same public columns,
 // so the cost of making them parallel can be measured and compared with the library's own serial functions:
 //   validate  the library Validate = (A) a scan of the link table and of the socket table + (B) a cold Kahn pass (RebuildTopologicalOrder).
 //             (A) is one independent check per row: ParallelFor with per-chunk issue counters (summed afterwards).
 //             (B) is the library's own TopologicalOrder in every row; it is serial because Kahn's order is a chain of dependent steps.
-//   topologicalOrder      serial library TopologicalOrder (cold), then two parallel pieces:
+//   topo      serial library TopologicalOrder (cold), then two parallel pieces:
 //             - the in-degree pass (one atomic increment per link, which is the only piece of Kahn that is a plain map over links);
 //             - a level-synchronous Kahn (all nodes whose in-degree reached zero are one "level"; a level is processed with a
 //               ParallelFor, and the next level is collected per chunk). It gives a valid order but not the library's
 //               "smallest slot first" order, so it could not replace RebuildTopologicalOrder without changing the documented determinism.
 //   insert / delete are single-writer by construction (handle pool free list, adjacency lists, command history), measured by engine_graph_bench only.
 // Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the engine_graph_bench default) and 10000 nodes
-// per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a parallel topologicalOrder sort.
+// per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a
+// parallel topological sort.
 // The results are checked (same issue count as the library, same node count, every link goes forward in the order), so a fast wrong
 // pass cannot print a number. Run with nothing else running. Not a CTest test; build it in Release.
 

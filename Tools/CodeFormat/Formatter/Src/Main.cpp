@@ -1059,7 +1059,7 @@ namespace
 			std::fprintf
 			(
 				stderr,
-				"codeformat: .codeformat uses the old key = value form; see templates/.codeformat for the YAML form\n"
+				"codeformat: .codeformat uses the old key = value form; see Templates/.codeformat for the YAML form\n"
 			);
 
 			for (const codeformat::ConfigEntry& entry : parsed.entries)

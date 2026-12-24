@@ -1,6 +1,6 @@
 // TestMain.cpp - golden tests (doctest; the golden folder is compiled in as CODEFORMAT_GOLDEN_DIR, and the environment
 // variable CODEFORMAT_CORPUS lists more files or folders (separated by ;) for the incremental-lex check).
-// Golden tests. For every Tests/golden/NAME.in.cpp:
+// Golden tests. For every Tests/Golden/NAME.in.cpp:
 //   1. format with the options in NAME.args (optional; lines "passes a,b" and "lines A:B") and compare to NAME.out.cpp;
 //   2. format NAME.out.cpp again: must change nothing (idempotence);
 //   3. format every prefix of the input: must not crash or hang (robustness against broken code).

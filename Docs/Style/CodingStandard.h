@@ -95,7 +95,6 @@ struct Token
 
 // [file.header] The first line of a file is a comment with its repository path, the second a one-sentence summary.
 //   Further lines only for what the file's reader needs.
-//   The long form lives in the generated annotated copy (codeformat annotate, //> lines).
 //   GOOD ->
 //   // Source/Core/Arena.h
 //   // Arena: linear allocator over one block; free everything at once with ResetArena or rewind to a mark.

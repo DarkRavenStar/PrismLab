@@ -62,9 +62,9 @@ The type parameter makes `Handle<MeshRecord>` and `Handle<MaterialRecord>` diffe
 
 - [`Handle`](../../Source/Core/HandlePool.h#L20) is two `u32`: index and generation.
 - [`HandlePool`](../../Source/Core/HandlePool.h#L37) is the rows (`m_Items`) plus a `SlotTable` (`m_Slots`): one `{ m_Generation, m_NextFreeOrState }` row per slot, where the second word holds the next free slot or the slot's state, and the head of the free list.
-- [`AllocateHandle`](../../Source/Core/HandlePool.h#L138) pops the free-list head and returns `{ index, generation }`.
-- [`IsHandleValid`](../../Source/Core/HandlePool.h#L153) is the whole stale check: index below capacity, slot in use, generation equal.
-- [`FreeHandle`](../../Source/Core/HandlePool.h#L160) bumps the generation and pushes the slot on the free list; a slot whose generation would wrap to 0 is retired for good and never reused.
+- [`AllocateHandle`](../../Source/Core/HandlePool.h#L141) pops the free-list head and returns `{ index, generation }`.
+- [`IsHandleValid`](../../Source/Core/HandlePool.h#L156) is the whole stale check: index below capacity, slot in use, generation equal.
+- [`FreeHandle`](../../Source/Core/HandlePool.h#L163) bumps the generation and pushes the slot on the free list; a slot whose generation would wrap to 0 is retired for good and never reused.
 
 Out of memory is a value, not an exception:
 `CreateHandlePool` returns an empty pool that behaves as full, and `AllocateHandle` returns a null handle when there is no free slot.
@@ -77,7 +77,7 @@ Meshes and materials are named by handles because other code holds them across f
 The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L232) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
 - [`AddInstance`](../../Source/Render/RenderTables.cpp#L453) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
-- [`CullInstances`](../../Source/Render/Cull.cpp#L160) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
+- [`CullInstances`](../../Source/Render/Cull.cpp#L161) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 
 An instance is a plain **row index** rather than a handle:

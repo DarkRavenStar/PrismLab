@@ -1,7 +1,7 @@
 # Source/Render (`render::`)
 
 This page is for people who build the renderer, change it or call it from the editor.
-It says what the renderer does and how to run it, follows one frame from start to finish, describes the two backends and what each lacks, and ends with reference material (source layout, tests, limits, planned work).
+It says what the renderer does and how to run it, follows one frame from start to finish, describes the two backends and what each lacks, and ends with reference material (source layout, tests, limits).
 Measured numbers are in [Benchmarks/Render.md](../Benchmarks/Render.md).
 
 The renderer draws a scene of instances, a material preview and glTF models.
@@ -367,7 +367,7 @@ The order of rows inside a bucket is not deterministic (atomics), the set of row
 Cost: `CSCount` and `CSScatter` are one thread per instance, and each visible row costs one atomic add (or one per bucket and wave).
 `CSOffsets` works on `meshSlotCount * 4` buckets in one group, so it depends on the number of meshes, not of instances.
 Why a count, scan and scatter instead of appending rows to a list: the scan gives each mesh a contiguous range of the row list and one indirect draw per mesh, so the CPU issues one call and the vertex shader finds its instances by `first instance`.
-Measured at 100,000 instances (RTX 4070, Vulkan, 2026-11-01): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms; at 1,000,000 instances 13.168 ms against 6.503 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
+Measured at 100,000 instances (RTX 4070, Vulkan, 2026-11-01): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms; at 1,000,000 instances it is 6.503 ms against 13.168 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
 It is a capability tier, and the CPU path is the default:
 
 ```cpp
@@ -381,7 +381,7 @@ const render::GPUCullingProbe probe = render::ProbeGPUCulling(device, shaderDir)
 `prismlab_render_gpu_cull_gpu_tests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
 [Benchmarks/Render.md](../Benchmarks/Render.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
-The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included; the only mobile measurement is one Pixel 6 Pro (ARM Mali GPU) at 10,000 instances (2026-12-13, older commit), where it was 3.6x faster in wall time than the CPU path ([Benchmarks/Render.md](../Benchmarks/Render.md)); other mobile GPUs are untested.
+The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included; on the one mobile device measured, a Pixel 6 Pro (ARM Mali GPU) at 10,000 instances, it takes less CPU time than the CPU path and about the same GPU time ([PERFORMANCE.md](../PERFORMANCE.md#frame-time)); other mobile GPUs are untested.
 
 ## Hi-Z occlusion culling (off by default)
 
@@ -423,7 +423,7 @@ Cost:
 two culling phases, the history update, three pyramid dispatches and a second forward pass.
 The second forward pass loads colour and depth again and the depth is stored once for the pyramid; the frame graph plans both, and `--frame-graph` prints the attachment bytes.
 Measured on the stress scene at 1280 x 720 (RTX 4070, 2026-11-07, [Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the GPU frame fell from 6.463 ms to 2.274 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 14 % (0.977 to 0.842 ms).
-That table predates the three-dispatch pyramid build: it counts 14 compute passes (eleven pyramid levels, two culling phases and the history update), so its pass column is older than the code, while the triangle and time columns are what it measures.
+That table was measured with one compute pass per pyramid level, so its compute-pass count and CPU recording time differ from the code's three dispatches; the drawn counts and the GPU times do not depend on it.
 Why two phases and a history: a depth pyramid needs depth, and depth needs drawing.
 Drawing last frame's visible set first gives this frame's own depth to test against, and the second phase draws only what that depth does not hide.
 
@@ -900,7 +900,6 @@ A model file can come from anywhere, so the importer treats it as untrusted inpu
 - The decoder itself is not hardened:
   stb_image 2.27 (PNG, JPEG and HDR) has no fuzz test here, and the checks above are PrismLab's own.
   Open images, and models that embed them, only from sources you trust.
-  A hardened decoder is later work.
 - A node with a mirroring transform (for example `scale: [-1, 1, 1]`) gives instances with `m_IsMirrored`, because mirroring reverses the winding of every triangle.
 
 The tests in [Tests/GLTFImportTests.cpp](../../Source/Render/Tests/GLTFImportTests.cpp) and [Tests/GLTFMeshoptTests.cpp](../../Source/Render/Tests/GLTFMeshoptTests.cpp) cover these cases with small files made in the test; the drive-letter and network-path forms are refused in the code but have no test of their own.
@@ -985,8 +984,8 @@ prismlab_render --ibl-bench [--env studio|sky|file]
 The golden is a 7 x 5 grid of spheres in the procedural sky, with roughness along the columns and metallic down the rows.
 CTest `prismlab_render_viewer_golden_<backend>` checks every backend against one stored image within a tolerance.
 The earlier goldens run with the bloom off and their small bake (they check the lighting and the tone curve); `--viewer-studio-golden` is the same grid in the studio environment with the bloom on and the showcase bake.
-Hero captures with the courtyard environment and bloom (`--exposure 2`): [FlightHelmet](../Screenshots/render_hero_flighthelmet_studio.png), [ToyCar](../Screenshots/render_hero_toycar_studio.png), [ClearCoatCarPaint](../Screenshots/render_hero_clearcoat_studio.png).
-The environment angle of these captures was not recorded; this command renders the same models and lighting: `prismlab_render --viewer Assets/<model>.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Hero captures with the courtyard environment and bloom (`--exposure 2`): [FlightHelmet](../Screenshots/render_hero_flighthelmet_courtyard.png), [ToyCar](../Screenshots/render_hero_toycar_courtyard.png), [ClearCoatCarPaint](../Screenshots/render_hero_clearcoat_courtyard.png).
+A command for these models and lighting: `prismlab_render --viewer Assets/<model>.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 Screenshots of real models: [WaterBottle](../Screenshots/render_viewer_waterbottle.png), [FlightHelmet](../Screenshots/render_viewer_flighthelmet.png), the grid [render_viewer_material_grid.png](../Screenshots/render_viewer_material_grid.png).
 They are 512x512 pictures of `prismlab_render --viewer model.glb|grid --screenshot out.png`; WaterBottle is not among the bundled `Assets/`.
 
@@ -1364,7 +1363,7 @@ They are drawn through the same CPU or GPU-driven path as the primitives.
 A copy has one instance row per glTF node; `StressScene::m_PlacementFirstRow` and `m_RowFromPlacement` record which rows a placement owns and their transform below it.
 So `--animate P` moves a copy's rows together and keeps the node transforms (ToyCar's 0.0001 node scale included).
 [Docs/Screenshots/render_showcase_models_20000.png](../Screenshots/render_showcase_models_20000.png): 20,000 copies of FlightHelmet and SciFiHelmet from `Assets/` under `courtyard.exr`, with GPU culling.
-The environment angle of this capture was not recorded; this command renders the same scene: `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/courtyard.exr --size 1600x900 --screenshot out.png`.
+A command for this scene: `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/courtyard.exr --size 1600x900 --screenshot out.png`.
 The tool picks its default backend: native Vulkan when the machine has it, else SDL GPU.
 Material parameters are per instance in both paths, with the material id in the instance record and the factors in a storage buffer.
 `prismlab_render_gpu_cull_gpu_tests` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path.
@@ -1430,7 +1429,7 @@ It compares the result with the CPU reference and with `Tests/Golden/msdf_text_z
 ## Reference
 
 The rest of this page is reference:
-the source layout, the tests and what each proves, the limits and the planned work.
+the source layout, the tests and what each proves, and the limits.
 
 ### Source layout
 
@@ -1573,21 +1572,4 @@ The renderer has these limits:
 - The model viewer draws opaque surfaces front to back, single-sided before double-sided; what the extra material binds of that order cost is not measured.
 
 Android: `render_core` and `render_gpu` compile.
-`Tools/Android.py render` runs `prismlab_render` and its shaders as a render-only APK; it has run on the Android x86_64 emulator, not yet on a phone (see [PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
-
-### Planned work
-
-These are not built yet:
-
-- One draw path: the model viewer as passes of the shared renderer.
-- One backend function table in place of the per-call Vulkan and SDL GPU branches.
-- Texture encoders on GPU compute, if measurements show a need.
-- A frame-data ring rollover that submits, waits and reuses the ring.
-- Full-precision texture coordinates for models whose coordinates are large.
-- The opaque draw order measured against grouping by material.
-- Cluster (meshlet) culling:
-  test small groups of triangles against the frustum and the depth pyramid, not only whole instances.
-- Cone culling:
-  skip a cluster whose triangles all face away from the camera.
-- Small-triangle culling:
-  drop triangles that cover no sample before they reach the rasteriser.
+`Tools/Android.py render` runs `prismlab_render` and its shaders as a render-only APK on the Android x86_64 emulator; the renderer has also run on a Pixel 6 Pro (see [PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).

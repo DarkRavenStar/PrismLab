@@ -123,8 +123,8 @@ The extension makes no edits to an excluded file, unless a `.clang-format` of it
 ### 1. Format on save with codeformat-cpp.vsix
 
 1. Get `codeformat-cpp.vsix`:
-   build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
-2. Install it: `code --install-extension dist/codeformat-cpp.vsix`, then reload VS Code.
+   build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `Tools/CodeFormat/vscode/dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
+2. Install it from `Tools/CodeFormat/vscode`: `code --install-extension dist/codeformat-cpp.vsix`, then reload VS Code.
 3. Build `codeformat` once (`python -IB Tools/Format.py --all --check` does it) and put `Tools/CodeFormat/Formatter/build/msvc/Release` on `PATH`, or set `codeformat.codeformatPath`; `clang-format` must be on `PATH` or set in `codeformat.clangFormatPath`.
 4. `.vscode/settings.json` already sets `"editor.defaultFormatter": "codeformat.codeformat-cpp"` and `"editor.formatOnSave": true` for `[cpp]` and `[c]`, so saving any first-party file formats it automatically while leaving `ThirdParty/` untouched.
 
@@ -285,7 +285,7 @@ More on the scripts whose one line in the table above is not enough.
   Each row of `matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, reflection batch size, job queues, job method variants, build type).
   The script configures, builds and tests the tree again for it in `build/matrix/<name>`.
   - `list` prints the rows, `run NAME` runs one, `all` runs every row, `--dry-run` prints the commands without running them, `--selftest` checks the script.
-  - A full matrix run takes long and uses the whole machine, so start it from your own build runner.
+  - A full matrix run takes long and uses the whole machine, so run it when the machine is otherwise idle.
   - A new combination is one more line in `matrix.tsv`; the header of the script has the exit codes.
 - `Toolchains.py`: finds the compilers and CMake presets that `Check.py` uses (`list`, `run <preset> -- <command>`, `host-metagen`, `selftest`).
   After each MSVC-family configure, `Check.py` compares `CMAKE_LINKER`, `CMAKE_AR` and the compiler in `CMakeCache.txt` with the Visual Studio pinned in `build/vs-install.txt`.
@@ -311,7 +311,7 @@ More on the scripts whose one line in the table above is not enough.
 - `WindowWatch.py`:
   a read-only watcher that logs every window that becomes visible, with its process and command line.
   - Windows of processes that descend from the watching process (and the WSLg bridge after a descendant `wsl.exe`) count as culprits.
-    Ancestors (the terminal, the desktop app) and unrelated processes never do.
+    Ancestors (the terminal, the host application, the shell) and unrelated processes never do.
   - `python -I Tools/WindowWatch.py -- <command>` watches while a command runs.
   - `--selftest` checks the rules on a synthetic process table.
   - It never sends input or touches a window.

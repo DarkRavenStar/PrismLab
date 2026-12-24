@@ -609,8 +609,8 @@ namespace
 		return version;
 	}
 
-	// The same undo file as the first release wrote it: its version, with the checksum made again.
-	void MakeUndoFileOfTheFirstRelease(std::vector<u8>& bytes)
+	// The same undo file with the version of the older socket order, and the checksum made again.
+	void MakeUndoFileOfTheOlderSocketOrder(std::vector<u8>& bytes)
 	{
 		const u32 version = undo::UNDO_FILE_VERSION;
 		std::memcpy(bytes.data() + UNDO_FILE_VERSION_OFFSET, &version, sizeof(version));
@@ -620,9 +620,9 @@ namespace
 	}
 } // namespace
 
-// The first release gave out the slots of a grown socket table in another order: the changes of its undo file name other
+// The older order gave out the slots of a grown socket table differently: the changes of such an undo file name other
 // sockets than the ones they were made for, and an undo would write into the wrong input.
-TEST_CASE("AnUndoFileOfTheFirstReleaseIsRefusedWhenItsSocketsHadAnotherOrder")
+TEST_CASE("AnUndoFileOfTheOlderSocketOrderIsRefusedWhenItsSocketsDiffer")
 {
 	constexpr u32 ADDED_NODE_COUNT = 100; // enough sockets for the table of a new graph to grow
 	const TestFolder folder;
@@ -631,7 +631,7 @@ TEST_CASE("AnUndoFileOfTheFirstReleaseIsRefusedWhenItsSocketsHadAnotherOrder")
 	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	std::vector<u8> undoBytes;
 
-	// A graph that fits the first table has the same order in both: either release reads the file of the other.
+	// A graph that fits the first table has the same order in both: either one reads the file of the other.
 	MoveFirstNode(*workspace);
 	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
 	REQUIRE(platform::ReadWholeFile(undoPath.c_str(), undoBytes) == platform::PlatformStatus::OK);
@@ -644,7 +644,7 @@ TEST_CASE("AnUndoFileOfTheFirstReleaseIsRefusedWhenItsSocketsHadAnotherOrder")
 
 	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
 	REQUIRE(platform::ReadWholeFile(undoPath.c_str(), undoBytes) == platform::PlatformStatus::OK);
-	MakeUndoFileOfTheFirstRelease(undoBytes);
+	MakeUndoFileOfTheOlderSocketOrder(undoBytes);
 	REQUIRE(platform::WriteFileAtomically(undoPath.c_str(), undoBytes) == platform::PlatformStatus::OK);
 
 	const std::unique_ptr<editor::Workspace> reopened = MakeFileWorkspace();

@@ -97,7 +97,7 @@ namespace render
 		bool m_IsSupported = false; // the compute pipelines were created on this device
 		// supported, with indirect draw: the GPU path is the better default
 		bool m_IsRecommended = false;
-		// recommended at every scene size (mobile: measured faster at 10,000 instances), not only from GPU_CULL_MIN_INSTANCES
+		// recommended at every scene size (mobile: less CPU time at 10,000 instances), not only from GPU_CULL_MIN_INSTANCES
 		bool m_IsFasterAtAnySize = false;
 		const char* m_Reason = "";
 	};
@@ -209,8 +209,9 @@ namespace render
 	GPUCullingProbe RecommendGPUCullingForDevice(const Capabilities& capabilities, const char* platform);
 
 	// The probe's verdict once the compute pipelines exist: supported and recommended with indirect draw, on desktop and on
-	// mobile (Android, OpenHarmony, iOS: measured faster than the CPU path on a ARM Mali GPU at 10,000 instances); without
-	// indirect draw the GPU path cannot draw. `platform` is SDL_GetPlatform()'s name (may be null).
+	// mobile (Android, OpenHarmony, iOS; measured on one Android phone only, a Pixel 6 Pro with an Arm Mali GPU, at 10,000
+	// instances, where it took less CPU time than the CPU path); without indirect draw the GPU path cannot draw.
+	// `platform` is SDL_GetPlatform()'s name (may be null).
 	GPUCullingProbe RecommendGPUCulling(bool supportsIndirectDraw, const char* platform);
 
 	// The culling path for a request ("cpu", "gpu" or "auto"; anything else is taken as "auto") on a device `probe` describes:

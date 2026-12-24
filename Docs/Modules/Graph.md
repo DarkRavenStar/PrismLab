@@ -291,7 +291,7 @@ A link from node A to node B closes a cycle exactly when A can already be reache
 `CanReach` ([Graph.cpp](../../Source/Graph/Graph.cpp#L901-L933)) is a depth-first walk with an explicit stack that starts at B and stops as soon as it meets A.
 "Visited" is a per-node stamp compared with a counter that goes up by one per query, so no visited array is cleared between queries (the array is cleared only when the 32-bit counter wraps).
 Cost: O(nodes and links reachable from B), worst case O(nodes + links), and nothing when A is B.
-The editor calls `AddLink` when a link is dropped ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1044)), so the walk runs once per drop and a refused link changes nothing; while the link is still being dragged the canvas checks the card, the side and the type of the socket, not loops (`ui::AcceptsDraggedLink`, [Canvas.h](../../Source/UI/Canvas.h#L398)).
+The editor calls `AddLink` when a link is dropped ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1047)), so the walk runs once per drop and a refused link changes nothing; while the link is still being dragged the canvas checks the card, the side and the type of the socket, not loops (`ui::AcceptsDraggedLink`, [Canvas.h](../../Source/UI/Canvas.h#L401)).
 The walk was chosen over "add the link, run the full topological sort and undo on failure", which would cost O(nodes + links) on every drop and write to the tables before knowing the answer.
 `AddLinkUnchecked` skips the test for loaders, which then call `Validate` once.
 

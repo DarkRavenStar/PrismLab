@@ -21,7 +21,7 @@ SEPARATOR = r"[\\/]+"
 
 def paths_in(data, root):
     """Every different path in `data` that starts with the folder `root`, sorted. A folder whose name only starts like the
-    root's last one (prismlab-work beside prismlab) does not count."""
+    root's last one (prismlab-copy beside prismlab) does not count."""
     parts = re.split(SEPARATOR, str(root).rstrip("\\/"))
     start = SEPARATOR.join(re.escape(part) for part in parts)
     pattern = re.compile(start + r"(?![\w.-])[ !#-~]*", re.IGNORECASE)
@@ -41,7 +41,7 @@ def selftest():
         ("UTF-16", windows, wide, 1),
         ("UTF-16 at an odd offset", windows, b"x" + wide, 1),
         ("a repository-relative path", windows, b"\0Source\\A.cpp\0.\\Source\\B.cpp\0", 0),
-        ("a folder whose name only starts the same", windows, b"\0C:\\work\\prismlab-work-2\\A.cpp\0", 0),
+        ("a folder whose name only starts the same", windows, b"\0C:\\work\\prismlab-copy\\A.cpp\0", 0),
     )
     failures = 0
     for name, root, data, expected in cases:

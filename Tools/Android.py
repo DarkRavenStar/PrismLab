@@ -15,8 +15,8 @@
             the three golden image checks, PNGs pulled to build/android-render, the device's Vulkan JSON (--gpu MODE)
 
 
-Nothing is hard-coded: every folder is found, in this order, through an environment variable, then the workspace
-folder next to this repository (`.tooling/android-sdk`, `.tooling/android-avd`, `.tooling/gradle-home`), then the
+Nothing is hard-coded: every folder is found, in this order, through an environment variable, then a `.tooling`
+folder next to the checkout (`.tooling/android-sdk`, `.tooling/android-avd`, `.tooling/gradle-home`), then the
 usual install folders:
   ANDROID_HOME or ANDROID_SDK_ROOT   SDK          ANDROID_NDK_HOME   NDK (else the newest under <sdk>/ndk)
   JAVA_HOME                          JDK 17 or 21 (else %ProgramFiles%/Eclipse Adoptium, %ProgramFiles%/Java)
@@ -28,7 +28,7 @@ Gradle runs offline when its cache holds the Android plugin of the generated pro
 
 Baseline: minSdk 29 (Android 10); compileSdk and targetSdk 36. The native Vulkan renderer needs a Vulkan 1.3 device (the manifest
 declares that feature, not required); the shaders and the SDL fallback renderers target Vulkan 1.1, which phones below 1.3 run.
-Evidence: a built APK shows that it compiles; a logged startup on the emulator shows that it runs.
+A built APK shows that it compiles; a logged startup on the emulator shows that it runs.
 """
 
 import argparse
@@ -53,7 +53,7 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 preview_cache = tool_common.load_tool("PreviewCache")
 compile_shaders = tool_common.load_tool("CompileShaders")
-WORKSPACE = ROOT.parent  # the folder that holds prismlab, engine, .tooling
+WORKSPACE = ROOT.parent  # the folder that holds the checkout
 SDL_DIR = ROOT / "ThirdParty" / "sdl"
 PACKAGE = "org.prismlab.editor"
 APP_NAME = "PrismLab"  # shown under the icon and in the list of recent apps

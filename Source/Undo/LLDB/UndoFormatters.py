@@ -17,7 +17,7 @@ Layout of the code: the text of every row is made by plain functions that take P
 `change_summary`, `history_summary`, `decode_payload`), so `python -I Source/Undo/LLDB/UndoFormatters.py --selftest` checks
 them without a debugger. The LLDB part below them only reads members and memory and calls those functions.
 It reads the vectors through their raw members, so it does not depend on LLDB's own std::vector formatter, and it knows the
-three layouts of std::vector this project meets: libc++ (macOS, Android), libstdc++ (Linux, MinGW) and the MSVC STL.
+three layouts of std::vector this project meets: libc++ (Android), libstdc++ (Linux, MinGW) and the MSVC STL.
 """
 
 import struct

@@ -175,7 +175,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 495
+max_uses = 488
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"
@@ -213,7 +213,8 @@ max_uses = 0
 
 # The project aliases u8 u16 u32 u64 i32 i64 (Core/BasicTypes.h, and
 # Tools/Lint/Src/ToolTypes.h for prismlab_lint), never the std:: names or unsigned int / unsigned char. `unsigned long long`
-# stays where a printf %llu needs it. Tools/CodeFormat, Tools/Metagen and Tools/Common are vendored or shared components and are not scanned.
+# stays where a printf %llu needs it. Tools/CodeFormat, Tools/Metagen and Tools/Common are standalone tools and are
+# not scanned by this rule.
 [[regex_rules]]
 id = "no_raw_integer_types"
 description = "integers are u8 u16 u32 u64 i32 i64, not std::uint32_t, unsigned int, unsigned char or a bare unsigned"
@@ -242,7 +243,7 @@ max_uses = 174
 # Every file in Source, Tests and Tools starts with its own path from the repository root, as `// <path>`
 # (`# <path>` in Python, TOML, CMake and CMakeLists.txt; after a `#!` line when there is one). A reader of a diff, a log or a pasted snippet
 # always knows which file it is. Not checked: vendored code, test data (Golden, Malformed, Expected, Examples, Data, fixtures), and the
-# vendored or shared components (Tools/CodeFormat, Tools/Metagen, Tools/Common), whose paths are not ours.
+# standalone tools (Tools/CodeFormat, Tools/Metagen, Tools/Common).
 [[regex_rules]]
 id = "path_header_slashes"
 description = "a C++, shader or script source file starts with `// <its path from the repository root>`"
@@ -375,7 +376,7 @@ max_uses = 16
 
 [[regex_rules]]
 id = "no_virtual"
-description = "design around data: no virtual functions in Source/; the 45 left are the IDocument interface of the editor"
+description = "design around data: no virtual functions in Source/; the 45 left are the editor's document classes (IDocument and one GraphDocument hook)"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]

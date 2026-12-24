@@ -3677,8 +3677,8 @@ namespace codeformat
 				return;
 			}
 
-			// The gap before the comment as written (clang-format's SpacesBeforeTrailingComments: 1 in this style, 2 in some other
-			// style), then the comment, both from where the joined statement ends.
+			// The gap before the comment as written (clang-format's SpacesBeforeTrailingComments, which differs
+			// between styles), then the comment, both from where the joined statement ends.
 			const u32 gapBegin = EndOf(tokens, span.m_Semicolon);
 			u32 withCommentColumns = AdvanceColumns
 			(

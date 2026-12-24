@@ -3,7 +3,7 @@
 // back (it must, on the thread that owns the renderer) and hands it over; a job of the job system converts it, encodes the
 // PNG once and writes it to every numbered file it fills (a self-test frame repeats to fit the video). A fixed ring of
 // slots bounds the memory: when every slot is busy the frame loop waits for the oldest one.
-// Writing one SDL_SavePNG per numbered file on the frame loop reaches about 7.4 files a second at 1920x1080; this writer
+// Saving every numbered file with SDL_SavePNG on the frame loop is too slow for a recording; this writer
 // encodes once per picture on a job.
 
 #pragma once

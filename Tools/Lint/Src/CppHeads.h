@@ -1,7 +1,6 @@
 // Tools/Lint/Src/CppHeads.h
 // Judgements on the text before a `{` or a `;` of blanked C++ code: does it open a function (and which), a scope (namespace,
-// class-like type, extern block), or a control-flow block. Ports of classify_head, declared_function and is_control_head of
-// Tools/Lint.py; each Python regular expression is a small hand-written matcher with the same backtracking result.
+// class-like type, extern block), or a control-flow block. Each pattern is a small hand-written matcher with backtracking.
 
 #pragma once
 

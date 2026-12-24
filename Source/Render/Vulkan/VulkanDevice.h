@@ -6,7 +6,8 @@
 // Binding: compat layouts mirror SDL GPU's sets (see Device.h) so every SPIR-V blob runs on both backends; descriptor sets for
 // a tuple of resources are written once and cached (DescriptorSetCache.h: a fixed capacity, the set unused longest goes
 // first). Bindless pipelines use one global heap set plus push constants.
-// Synchronisation: one frame in flight; a full memory barrier at the start of every frame; pass-boundary memory barriers;
+// Synchronisation: one frame in flight (EndFrame waits for the GPU with any frame slot count); a full memory barrier at the
+// start of a frame while an earlier one is still in flight; pass-boundary memory barriers;
 // one tracked layout per image (attachments move to the attachment layout for a pass and back to their resting layout after
 // it; compute storage textures rest in GENERAL, where they are both written and sampled).
 

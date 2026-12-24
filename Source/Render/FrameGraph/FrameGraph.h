@@ -763,7 +763,8 @@ namespace render
 	);
 
 	// ------------------------------------------------------------------------------------------------ looking at it
-	// Plain data for a UI: passes, resources and lifetimes. The editor draws it later; nothing here depends on ImGui.
+	// Plain data for a UI: passes, resources and lifetimes (the editor's Frame Graph panel draws it); nothing here
+	// depends on ImGui.
 	struct FrameGraphDebugPass
 	{
 		std::string m_Name;
@@ -857,7 +858,7 @@ namespace render
 	// view is added here.
 	u64 HashFrameGraphPlan(const FrameGraph& graph);
 
-	// The same as readable text (logs, tests, a first editor panel).
+	// The same as readable text (logs, tests).
 	std::string DescribeFrameGraph(const FrameGraph& graph);
 
 	const char* LoadOpName(LoadOp op);

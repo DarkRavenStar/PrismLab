@@ -3,7 +3,7 @@
 // Lower, Optimize, PlaceParameters, EmitHLSL
 // of one material, timed per recompile on the chain of the other material benchmarks. Two forms:
 //   fresh   the returning forms into new buffers (every call builds new vectors and a new string)
-//   reused  the forms that write into kept buffers (PRISMLAB_BENCH_REUSED_FORM; only where the library has them)
+//   reused  the forms that write into kept buffers (PRISMLAB_BENCH_REUSED_FORM)
 // Prints median and p95 of the recompile in microseconds per node count. Single thread, heap scratch allocator.
 
 #include <algorithm>

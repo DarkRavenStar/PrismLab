@@ -255,7 +255,7 @@ When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `g
 
 - `auto` (the default): the device's GPU culling probe decides, as in `prismlab_render --cull auto`.
   On desktop the GPU culls from 30,000 instance rows; a renderer that already culls on the GPU keeps it down to 24,000 rows.
-  On Android and OpenHarmony the GPU culls at any size; that choice rests on one Pixel 6 Pro (Mali) measurement at 10,000 instances and other GPUs and smaller scenes are untested, so the one-instance material preview keeps the 30,000 crossover there.
+  On Android and OpenHarmony the GPU culls at any size; that choice rests on measurements on a single phone, a Pixel 6 Pro (Mali), at 10,000 instances and other GPUs and smaller scenes are untested, so the one-instance material preview keeps the 30,000 crossover there.
 - `cpu` or `gpu`: force a path.
 
 A device without indirect draw, or a GPU culler that cannot be created, leaves that renderer on the CPU path (logged once; a later renderer tries again).

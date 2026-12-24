@@ -73,17 +73,17 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 [`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3684) works in numbered steps, one helper function per step, called in this order:
 
-1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L2623):
+1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L2626):
    a pass is needed when it writes an output or a buffer, or has a side effect, and so is every earlier writer of what it reads;
-2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2766): read before write, and feedback loops;
-3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L3054):
+2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2774): read before write, and feedback loops;
+3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L3079):
    adjacent passes with the same attachments become one render pass;
-4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L3122) of each texture, in groups;
-5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L3250):
+4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L3141) of each texture, in groups;
+5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L3257):
    a store is only needed when the result is used afterwards or leaves the frame;
-6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L3352) for transient textures, reusable once the previous user's last group has passed;
-7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L3632) between passes, from the last writer and the readers since.
-8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L2098):
+6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L3359) for transient textures, reusable once the previous user's last group has passed;
+7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L3639) between passes, from the last writer and the readers since.
+8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L3731):
    the state every resource is in before each pass, and the transitions the next use needs.
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L246) values (a read of something nobody wrote, an out-of-memory), never as an exception.
@@ -109,7 +109,7 @@ The safe default is a full barrier at every pass boundary.
 The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2107) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
 A second read at a stage that already saw the last write records nothing.
 On native Vulkan the executor batches each pass's rows into `vkCmdPipelineBarrier2` calls: none when the pass needs no barrier, and a separate earlier call for aliasing barriers.
-That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L560)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
+That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L571)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
 SDL GPU places its own barriers and ignores the switch.
 Measured on native Vulkan (RTX 4070) in [Benchmarks/Render.md](../Benchmarks/Render.md) ("Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 [Docs/Modules/Render.md](../Modules/Render.md) has the step-by-step version of both, with diagrams.
@@ -132,7 +132,7 @@ Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2309)
 [`Device`](../../Source/Render/Device.h#L486) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
 Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-checked index, not a native object.
 
-[`CreateDevice`](../../Source/Render/Device.cpp#L934) tries native Vulkan first:
+[`CreateDevice`](../../Source/Render/Device.cpp#L969) tries native Vulkan first:
 [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
 Each API function then dispatches on the tag.
 [`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L3344) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.

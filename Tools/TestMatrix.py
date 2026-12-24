@@ -9,10 +9,10 @@ WHAT IT IS FOR
     configures, builds and tests the whole tree again in build/matrix/<name>.
 
 WHERE IT RUNS
-    From the root of the checkout, in a folder you build in:
+    From the root of the checkout:
         python -I Tools/TestMatrix.py all
-    A full matrix run takes long and uses the whole machine: start it from your own build runner and keep other builds off the machine meanwhile.
-    The script writes only under build/matrix/ (one folder per row, <name>.log per row, memory-cap.cmake) and takes no lock itself.
+    A full matrix run takes long and uses the whole machine: run nothing else heavy meanwhile.
+    The script writes only under build/matrix/ (one folder per row, <name>.log per row, memory-cap.cmake).
     Each row uses the preset's compiler and environment (Tools/Toolchains.py, default window on Windows and linux-gcc on Linux),
     the per-test memory cap of Check.py (Tools/TestMemoryCap.py) and a ctest --timeout.
 

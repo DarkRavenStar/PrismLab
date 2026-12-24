@@ -395,7 +395,7 @@ namespace render
 		bool m_SupportsRgba8Color = false;
 		bool m_SupportsD32FDepth = false; // D32_FLOAT as a depth target that can also be sampled
 		bool m_SupportsRgba32FColor = false; // R32G32B32A32_FLOAT as a colour target
-		// R16G16B16A16_FLOAT as a colour target (HDR targets, later stages)
+		// R16G16B16A16_FLOAT as a colour target (HDR targets)
 		bool m_SupportsRgba16FColor = false;
 		// B10G11R11_UFLOAT as a blended colour target that is also sampled with linear filtering: the 32-bit HDR target of tile
 		// GPUs (ModelViewer.h ChooseViewerHDRFormat)

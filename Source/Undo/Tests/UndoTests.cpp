@@ -1800,8 +1800,8 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
 }
 
-// The first release wrote step times that count from the start of the session: the age of the file is added to them.
-TEST_CASE("StepsOfAFileOfTheFirstReleaseAreAsOldAsTheirFile")
+// Older files hold step times that count from the start of the session: the age of the file is added to them.
+TEST_CASE("StepsOfAFileWithSessionTimesAreAsOldAsTheirFile")
 {
 	constexpr u64 FILE_AGE_MS = 2u * 60u * 60u * 1000u;
 	constexpr u64 FIRST_STEP_TIME_MS = 1000;

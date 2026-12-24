@@ -330,7 +330,7 @@ namespace codeformat
 
 	std::string_view JoinedGap(char before, char after);
 
-	// Passes (pass.cpp-style free functions, registered in the table in CodeFormat.cpp).
+	// Passes (free functions, registered in the table in CodeFormat.cpp).
 	void ParenOwnLinePass
 	(
 		const SourceText& source,

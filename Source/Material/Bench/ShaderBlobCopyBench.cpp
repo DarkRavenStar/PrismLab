@@ -1,6 +1,6 @@
 // Source/Material/Bench/ShaderBlobCopyBench.cpp
-// Not a CTest test: what handing a shader result to a caller costs today and with a shared blob. Today QueryShader and the
-// cache hit path copy a material::ShaderResult, whose m_Blob is a std::vector<u8> of DXIL or SPIR-V; the alternative is a
+// Not a CTest test: what handing a shader result to a caller costs as a copy and as a shared blob. QueryShader and the
+// cache hit path copy a material::ShaderResult, whose m_Blob is a std::vector<u8> of DXIL or SPIR-V; the comparison is a
 // std::shared_ptr<const std::vector<u8>> that every reader shares. Per blob size (4 KiB, 64 KiB, 512 KiB) this prints the
 // nanoseconds per operation of:
 //   copy assign         `out = source` into one ShaderResult reused across iterations, as QueryShader does into its `out`

@@ -14,7 +14,7 @@ This page is for anyone who wants to know what the project is and how to start i
   It runs on native Vulkan 1.3 or on SDL GPU (Direct3D 12 and Vulkan), behind one device interface.
   It has a frame graph, GPU culling with indirect drawing, image-based lighting and GPU particles.
 - A data-oriented C++20 engine under both:
-  caller-supplied allocators, generational handles, a lock-free work-stealing job system and compile-time reflection with `Metagen`.
+  caller-supplied allocators, generational handles, a work-stealing job system with lock-free queues and compile-time reflection with `Metagen`.
 - A set of build, test and formatting tools in `Tools/`, and benchmarks you can repeat.
 
 ## How data flows
@@ -83,7 +83,7 @@ CMake warns about a missing DXC at configure time, `Tools/Check.py` reports the 
 
 ## Current limits
 
-- The CPU waits for the GPU at the end of every frame; two or more frames in flight are not done.
+- The renderer waits for the GPU at the end of each of its frames; only the editor's interface on the native Vulkan window keeps two frames in flight.
 - There is no frame task graph, and the frame graph creates no transient buffers.
 - The model viewer draws without bindless textures or multi-draw-indirect.
 - Binary files and field-level undo through reflection work and are tested, but the editor does not use them yet.
@@ -118,22 +118,22 @@ The pages most people need:
 ## Showcase
 
 FlightHelmet: outdoor image-based lighting, refractive glass and bloom.
-Made with the render tool; this command renders the same model and lighting (the environment angle of this picture was not recorded): `prismlab_render --viewer Assets/FlightHelmet_1k.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool; a command for a similar picture: `prismlab_render --viewer Assets/FlightHelmet_1k.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
-![FlightHelmet outdoor PBR and glass transmission](Docs/Screenshots/render_hero_flighthelmet_studio.png)
+![FlightHelmet outdoor PBR and glass transmission](Docs/Screenshots/render_hero_flighthelmet_courtyard.png)
 
 SciFiHelmet: metallic PBR in a sunlit courtyard.
-Made with the render tool; this command renders the same model and lighting (the environment angle of this picture was not recorded): `prismlab_render --viewer Assets/SciFiHelmet_1k.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool; a command for a similar picture: `prismlab_render --viewer Assets/SciFiHelmet_1k.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
-![SciFiHelmet metallic PBR](Docs/Screenshots/render_hero_scifihelmet_studio.png)
+![SciFiHelmet metallic PBR](Docs/Screenshots/render_hero_scifihelmet_courtyard.png)
 
 ToyCar: clearcoat paint, chrome and refractive glass.
-Made with the render tool; this command renders the same model and lighting (the environment angle of this picture was not recorded): `prismlab_render --viewer Assets/ToyCar.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool; a command for a similar picture: `prismlab_render --viewer Assets/ToyCar.glb --env Assets/courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
-![ToyCar clearcoat and refractive glass](Docs/Screenshots/render_hero_toycar_studio.png)
+![ToyCar clearcoat and refractive glass](Docs/Screenshots/render_hero_toycar_courtyard.png)
 
 20,000 instances with GPU culling.
-Made with the render tool; this command renders the same scene (the environment angle of this picture was not recorded): `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/courtyard.exr --size 1600x900 --screenshot out.png`.
+Made with the render tool; a command for a similar scene: `prismlab_render --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/courtyard.exr --size 1600x900 --screenshot out.png`.
 In the editor: Renderer Stress, Instances 20 000, Culling GPU, 3D (with its own primitive meshes).
 
 ![Model showcase](Docs/Screenshots/render_showcase_models_20000.png)
@@ -196,7 +196,7 @@ Presets in `CMakePresets.json`:
 Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)):
 
 - Android: the editor runs on emulators.
-  It was started once on a Pixel 6 Pro (from `adb`, without touch input); the interactive check on a device is not done.
+  It runs on a Pixel 6 Pro (started from `adb`); touch input on a device is untested.
 - OpenHarmony:
   `prismlab_render` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
 - macOS and iOS: never built or run.

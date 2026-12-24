@@ -398,7 +398,7 @@ namespace render
 	}
 
 	// What: the whole CPU-side frame preparation for one pass (cull, keys, sort, stream) plus the timings the stats panel shows.
-	// Where: the renderer's CPU path calls it (Renderer.cpp, RenderScene); the benchmarks call it directly to time the CPU path.
+	// Where: the render tool's CPU benchmark and the tests call it; the renderer uses PrepareDrawStreamSystem (RenderSystems.h).
 	void PrepareDrawStream(
 		const InstanceTable& table,
 		const MaterialTable& materials,

@@ -108,7 +108,7 @@ namespace
 			panel.m_OrbitAngle = render::TurnAngle(panel.m_OrbitAngle, step);
 		}
 
-		// The renderer culls, sorts and streams the same 10k to 100k instances for its picture: do not do it twice. Its stats
+		// The renderer culls, sorts and streams the same instances for its picture: do not do it twice. Its stats
 		// (cull / sort / stream ms, draws) are the ones shown.
 		if (editor::IsStressPictureShown(panel))
 		{

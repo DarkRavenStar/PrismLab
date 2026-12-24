@@ -598,7 +598,7 @@ class GradleNetworkTests(unittest.TestCase):
 
 
 class NewMachineFolderTests(unittest.TestCase):
-    """A machine with Android Studio and nothing of ours: no ANDROID_AVD_HOME, no GRADLE_USER_HOME, no .tooling folder."""
+    """A machine with Android Studio alone: no ANDROID_AVD_HOME, no GRADLE_USER_HOME, no .tooling folder."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

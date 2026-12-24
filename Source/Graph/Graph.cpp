@@ -1,5 +1,5 @@
 // Source/Graph/Graph.cpp
-// SOA tables indexed by handle slot, intrusive adjacency lists, retire/revive for undo, Kahn topologicalOrder cache.
+// SOA tables indexed by handle slot, intrusive adjacency lists, retire/revive for undo, Kahn topological-order cache.
 // Free functions over the plain tables declared in Graph.h; no classes.
 // Layout of this file: helpers in the anonymous namespace (columns, adjacency lists, row life cycle, commands, cycle
 // check, topological order), then the public API in the same order as Graph.h (life time, edits, history, queries).
@@ -970,7 +970,7 @@ namespace
 	// Called by TopologicalOrder when m_BuiltVersion != m_StructureVersion (the version counter is what makes the cache lazy).
 	// Kahn's algorithm. Ready nodes wait in a min-heap of slot indices, so the order depends only on which nodes and
 	// links exist, never on list order or insertion history (undo then redo yields the same order).
-	// Benchmark "topologicalOrder" and "validate" (GraphBench.cpp) time this function.
+	// Benchmark "topo" and "validate" (GraphBench.cpp) time this function.
 	void RebuildTopologicalOrder(graph::Graph& graph)
 	{
 		PROFILE_ZONE("graph::TopoRebuild");
@@ -1079,7 +1079,7 @@ namespace
 	}
 
 	// Shared by SetNodeType and SetNodeParameter: records before and after as two node records (SET_NODE_DATA) and bumps only
-	// dataVersion, because the topology did not change and the topologicalOrder cache stays valid.
+	// dataVersion, because the topology did not change and the topological-order cache stays valid.
 	graph::Error SetNodeData(graph::Graph& graph, graph::NodeHandle node, u32 nodeType, f32 param)
 	{
 		if (!IsValid(graph, node))
@@ -2020,7 +2020,8 @@ namespace graph
 		return graph::Error::NONE;
 	}
 
-	// Full consistency check; the benchmark "validate" times it (after one isolated node was added, so the topologicalOrder rebuild is
+	// Full consistency check; the benchmark "validate" times it (after one isolated node was added, so the
+	// topological-order rebuild is
 	// paid inside Validate). It scans the link table once (dangling, direction, type), the socket table for occupied
 	// inputs, and runs TopologicalOrder for cycles. Returns the TOTAL number of issues even when `capacity` is smaller.
 	u32 Validate(graph::Graph& graph, ValidationIssue* out, u32 capacity)

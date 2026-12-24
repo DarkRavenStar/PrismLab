@@ -13,7 +13,7 @@ Contents: [install](#install), [requirements](#requirements), [parts](#parts), [
 
 ## Install
 
-1. Build the package (see [Build, test, package](#build-test-package)); it is written to `dist\codeformat-cpp.vsix`.
+1. Build the package (see [Build, test, package](#build-test-package)); it is written to `Tools\CodeFormat\vscode\dist\codeformat-cpp.vsix`.
 2. Run `code --install-extension dist\codeformat-cpp.vsix` from this folder.
 3. Reload VS Code.
 4. To use it for formatting, select it as the default formatter for C++: `"[cpp]": { "editor.defaultFormatter": "codeformat.codeformat-cpp" }`.
@@ -187,7 +187,7 @@ npm ci --ignore-scripts           # dev dependencies only: typescript, @types/*,
 npm run compile
 npm run test:unit        # node:test, real clang and clangd on test/fixtures
 npm run test:host        # starts the installed VS Code with the extension and runs test/host/suite.ts
-npm run package          # dist\codeformat-cpp.vsix
+npm run package          # Tools\CodeFormat\vscode\dist\codeformat-cpp.vsix
 ```
 
 `test:host` uses the installed VS Code:

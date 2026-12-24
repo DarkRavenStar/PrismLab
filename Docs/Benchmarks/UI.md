@@ -19,7 +19,7 @@ Command: `build\msvc\bin\Release\prismlab_editor_allocation_tests.exe --success 
 | warmed recompile, operator new per frame | 0 | calls |
 | drag frame with a new value, operator new per frame | 11 | calls |
 
-### `prismlab_editor_allocation_tests` `--success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`
+### `prismlab_editor_allocation_tests` `--success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew` (Debug build)
 
 Command: `build\msvc\bin\Debug\prismlab_editor_allocation_tests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run(s).
 

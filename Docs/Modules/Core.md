@@ -547,7 +547,7 @@ flowchart TD
 - Cost:
   measured with the SSE2 backend over 1,048,576 elements, in a Release build with MSVC, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
   The AVX2 and SSE4.1 paths are not benchmarked.
-  Source: `Source/Core/Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`), recorded on 2026-11-07.
+  Source: `Source/Core/Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`).
 
 ### Accuracy
 

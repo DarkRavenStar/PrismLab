@@ -63,7 +63,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 - **VulkanMemoryAllocator**:
   - Includes the `vmaCalculateLazilyAllocatedBytes` addition ([ThirdParty/patches/vma](../ThirdParty/patches/vma/0001-calculate-lazily-allocated-bytes.patch))
 - **Local patch files**:
-  - Every local change to a bundled library is a patch file in [ThirdParty/patches](../ThirdParty/patches/README.md) with the steps to apply them again after an update; `Tools/CheckThirdPartyPatches.py` checks that each is applied.
+  - Local changes to bundled libraries are listed here, most with a patch file in [ThirdParty/patches](../ThirdParty/patches/README.md) and the steps to apply it again after an update; `Tools/CheckThirdPartyPatches.py` checks that each patch is applied.
 - **Texture & Mesh Codecs**:
   - `bc7enc_rdo`:
     Copyright (c) 2020–2021 Richard Geldreich, Jr. (BC7, BC4/BC5 encoders and decoder only)
@@ -88,7 +88,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
     - Built:
       `src/base` (ftbase, ftbbox, ftdebug, ftglyph, ftinit, ftsystem), `truetype`, `sfnt`, `psnames`, `cff`, `psaux`, `pshinter`, plus `src/base/ftbitmap.c` and `src/base/ftmm.c`.
     - Two local changes:
-      `include/freetype/config/ftmodule.h` lists only those drivers (no renderers), and `ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off (no gzip or WOFF fonts; [patch file](../ThirdParty/patches/freetype/0001-no-zlib.patch), `ftmodule.h` has none yet).
+      `include/freetype/config/ftmodule.h` lists only those drivers (no renderers), and `ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off (no gzip or WOFF fonts; [patch file](../ThirdParty/patches/freetype/0001-no-zlib.patch), `ftmodule.h` has none).
   - `msdfgen`:
     Upstream https://github.com/Chlumsky/msdfgen, commit `1874bcf7d9624ccc85b4bc9a85d78116f690f35b` (upstream tag `v1.13`).
     An unmodified trimmed copy of upstream `core/` without `export-svg.*` and `save-*.*`, and `msdfgen.h` without their includes; the distance field generator is used, without font loading, image saving or SVG export.
@@ -121,14 +121,14 @@ Six compact **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/` s
 
 Additional optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
 The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (checked at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models)).
-Renders of Avocado, BoomBox, FlightHelmet and WaterBottle appear in `Docs/Screenshots` and in the READMEs, so these four are credited here.
+Renders of FlightHelmet and WaterBottle appear in `Docs/Screenshots`; Avocado and BoomBox are read by the import test; all four are credited here.
 
 | Model | Used by | Licence | Credit |
 |---|---|---|---|
 | [FlightHelmet](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/FlightHelmet) | screenshots, import test | CC0 1.0 | Public domain; model by Gary Hsu (conversion from Maya), as the sample assets credit it |
 | [WaterBottle](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/WaterBottle) | screenshots, import test | CC0 1.0 | Public domain; created by Microsoft, as the sample assets credit it |
-| [Avocado](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/Avocado) | screenshots (stress showcase), import test | CC0 1.0 | Public domain; created by Microsoft, as the sample assets credit it |
-| [BoomBox](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/BoomBox) | screenshots (stress showcase), import test | CC0 1.0 | Public domain; created by Microsoft, as the sample assets credit it |
+| [Avocado](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/Avocado) | import test | CC0 1.0 | Public domain; created by Microsoft, as the sample assets credit it |
+| [BoomBox](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/BoomBox) | import test | CC0 1.0 | Public domain; created by Microsoft, as the sample assets credit it |
 | [Box](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/Box) | import test only | CC BY 4.0 | (c) 2017 Cesium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode) |
 | [BoxTextured](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/BoxTextured) | import test only | CC BY 4.0 with trademark limitations (the Cesium logo on it is a Cesium trademark) | (c) 2017 Cesium |
 | [MetalRoughSpheres](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/MetalRoughSpheres) | import test only | CC BY 4.0 | (c) 2017 Analytical Graphics, Inc.; Ed Mackey, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode) |

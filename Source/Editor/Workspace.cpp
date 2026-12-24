@@ -3271,7 +3271,7 @@ namespace
 		ui::ItemTooltip(CommandTooltip(Command::DELETE_AND_RECONNECT));
 	}
 
-	// Whether another panel is a tab of the Graph: PrismLab 1.0 allowed that, and a layout file keeps it.
+	// Whether another panel is a tab of the Graph: a layout file can hold that.
 	bool IsGraphShared()
 	{
 		const ImGuiWindow* graph = ImGui::FindWindowByName("Graph");

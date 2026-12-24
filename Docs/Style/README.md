@@ -67,13 +67,13 @@ Each rule names what enforces it.
 Layout produced by the project `Tools/CodeFormat` (`.codeformat`) and `.clang-format`:
 
 ```cpp
-Texture shadowMap = createTexture(
+Texture shadowMap = CreateTexture(
     device,
     {
-        .debugName = "ShadowMap",
-        .width = 2048,
-        .renderTarget = true,
+        .m_DebugName = "ShadowMap",
+        .m_Width = 2048,
+        .m_IsRenderTarget = true,
     }
 );
-Buffer b = createBuffer(device, { .debugName = "V", .data = { 1, 2, 3 } });
+Buffer b = CreateBuffer(device, { .m_DebugName = "V", .m_Data = { 1, 2, 3 } });
 ```

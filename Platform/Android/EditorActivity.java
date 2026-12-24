@@ -26,7 +26,7 @@ import org.libsdl.app.SDLActivity;
 
 public class EditorActivity extends SDLActivity {
     private static final String TAG = "PrismTouch";
-    private static final int SPHERE_DISC_COUNT = 12;
+    private static final int TOUCH_TEST_GESTURE_STEPS = 12;
     private static final long STEP_MILLIS = 40;
     private static final long START_DELAY_MILLIS = 9000;
 
@@ -141,7 +141,7 @@ public class EditorActivity extends SDLActivity {
         final long downTime = SystemClock.uptimeMillis();
         final Handler handler = new Handler(Looper.getMainLooper());
         final int[] step = { 0 };
-        final int total = 2 + SPHERE_DISC_COUNT + SPHERE_DISC_COUNT + 2;
+        final int total = 2 + TOUCH_TEST_GESTURE_STEPS + TOUCH_TEST_GESTURE_STEPS + 2;
         Runnable runner = new Runnable() {
             @Override
             public void run() {
@@ -152,17 +152,17 @@ public class EditorActivity extends SDLActivity {
                 } else if (i == 1) {
                     send(event(downTime, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2,
                         cx - gap, cy, cx + gap, cy));
-                } else if (i < 2 + SPHERE_DISC_COUNT) {
+                } else if (i < 2 + TOUCH_TEST_GESTURE_STEPS) {
                     float s = spread * (i - 1);
                     send(event(downTime, MotionEvent.ACTION_MOVE, 2, cx - gap - s, cy, cx + gap + s, cy));
-                    if (i == 1 + SPHERE_DISC_COUNT) {
+                    if (i == 1 + TOUCH_TEST_GESTURE_STEPS) {
                         Log.i(TAG, "pinch end");
                     }
-                } else if (i < 2 + SPHERE_DISC_COUNT + SPHERE_DISC_COUNT) {
-                    float s = spread * SPHERE_DISC_COUNT;
-                    float d = drift * (i - 1 - SPHERE_DISC_COUNT);
+                } else if (i < 2 + TOUCH_TEST_GESTURE_STEPS + TOUCH_TEST_GESTURE_STEPS) {
+                    float s = spread * TOUCH_TEST_GESTURE_STEPS;
+                    float d = drift * (i - 1 - TOUCH_TEST_GESTURE_STEPS);
                     send(event(downTime, MotionEvent.ACTION_MOVE, 2, cx - gap - s + d, cy, cx + gap + s + d, cy));
-                } else if (i == 2 + SPHERE_DISC_COUNT + SPHERE_DISC_COUNT) {
+                } else if (i == 2 + TOUCH_TEST_GESTURE_STEPS + TOUCH_TEST_GESTURE_STEPS) {
                     Log.i(TAG, "drag end");
                     send(event(downTime, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2,
                         cx - gap, cy, cx + gap, cy));

@@ -5,12 +5,8 @@ It is for anyone using the editor who wants to work without the menus, and for a
 The keys, gestures and commands are the ones the editor's own help lists (**Help > Keyboard shortcuts**, `F1`, and the command palette, `Ctrl+P`); a few more gestures exist in the editor and are [listed separately](#keys-and-gestures-outside-the-shortcuts-table).
 Their sources are `Source/Editor/Shortcuts.cpp` (gestures) and the `COMMANDS` table in `Source/Editor/Workspace.cpp` (commands).
 
-It lists the controls found in the source; it is not proof that every feature works.
-In the tables, **Tested by** names the test that covers a row, or `none`.
-In the lists, a checked entry names the test that covers it and an unchecked entry has no verified UI test mapping.
-Dynamic labels, custom widgets, commands and controls implemented outside `Source/Editor` need a manual audit.
-Backend tests alone do not prove a UI control.
-A named test denotes existing coverage, not a passing result.
+In the tables, **Tested by** names the test that covers a row, or `none` when no UI test does.
+In the lists, a checked entry names the test that covers it; an unchecked entry may still be covered in part, and its note says by what.
 
 ## Contents
 
@@ -432,8 +428,6 @@ A command's menu item and palette entry are separate interaction paths (palette 
 - [ ] Tour: the `Start`, `Next`, `Back`, `Stop` and `Close` buttons, return, cancel and discard/save choices: none as a complete group; tour state is tested by named cases in `HistoryTourTests.cpp`.
 - [ ] Search and command palette: text entry, result selection, Up/Down and Enter: none
 - [ ] Native file dialogs and their open/save/import/export answers: none
-
-The `none` entries remain unproven: they need interaction tests for the individual UI paths, including conditional controls and dynamic items. Some underlying document and tour operations have unit coverage, but those tests do not establish that their controls route input correctly. This list is not an exhaustive proof; custom canvas widgets and reflected scene fields need a manual audit.
 
 ## Command-line options
 

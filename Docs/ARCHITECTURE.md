@@ -481,7 +481,7 @@ Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_ben
   The inspector, JSON, binary files, undo, command-line flags, profile plots and the cache-line report are all loops over these tables.
   Details: [Reflection](#reflection) below.
 - **Undo** ([page](Modules/Undo.md#how-the-tree-is-stored-and-walked)).
-  One history for every kind of editor data, stored as three tables: step rows linked by row number into a tree, change rows, and a byte arena of old and new values.
+  One history type for every kind of editor data (the graph document and the scene each own one), stored as three tables: step rows linked by row number into a tree, change rows, and a byte arena of old and new values.
   Undoing and then editing keeps the old branch (Vim's model).
   A change is applied by its domain, a static table of function pointers that the caller binds to its data for each call, so the history stores no pointer to the data.
   An edit costs the bytes of the changed field, not of the document.
@@ -492,7 +492,7 @@ Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_ben
 - **Barriers** ([page](Modules/Render.md#planned-transitions)).
   Every use of a resource maps to a stage, an access and a texture layout.
   The compile step walks the passes in order and records a transition only where a pass writes, changes the layout or reads at a stage no earlier transition covered.
-  Native Vulkan batches each pass's rows into `vkCmdPipelineBarrier2` calls (none when the pass needs no barrier, and a separate earlier call for aliasing barriers); this is the default ([Device.h](../Source/Render/Device.h#L564), `PRISMLAB_PLANNED_BARRIERS=0` turns it off).
+  Native Vulkan batches each pass's rows into `vkCmdPipelineBarrier2` calls (none when the pass needs no barrier, and a separate earlier call for aliasing barriers); this is the default ([Device.h](../Source/Render/Device.h#L571), `PRISMLAB_PLANNED_BARRIERS=0` turns it off).
   SDL GPU places its own barriers.
 - **Culling** ([CPU](Modules/Render.md#cpu-frustum-culling), [GPU](Modules/Render.md#gpu-driven-culling-compute-and-indirect-draws), [Hi-Z occlusion](Modules/Render.md#hi-z-occlusion-culling-off-by-default)).
   The default path tests each instance's bounding sphere against six frustum planes in a `ParallelFor`, then builds sorted draw streams.
@@ -648,7 +648,7 @@ Each item names the work, the layer it lives in, how it is split into jobs, and 
   State: implemented: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp).
 - **Scene world transforms** (scene layer):
   the hierarchy is kept sorted by depth; `ParallelFor` runs inside each level that has enough rows, and levels run in order.
-  State: implemented: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L1187); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
+  State: implemented: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L1188); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
 - **Shader compilation (DXC, in process; dxc child process as the fallback)** (material layer):
   blocking lane, see below.
   State: implemented: `ShaderService` submits with `SubmitBlocking`.
@@ -804,7 +804,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 
 The scene renderer and the model viewer schedule their passes through the frame graph.
 Each frame, the renderer declares passes and the resources they read and write.
-Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L3675)):
+Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L3684)):
 
 - It culls passes that contribute to no output or side effect.
 - It validates read-before-write and feedback loops; a graph with errors is not executed.
@@ -896,14 +896,6 @@ Letting the CPU start the next frame before the GPU finishes the last one is def
 With `--renderer gpu`, `EditorGPU` ([EditorGPU.cpp](../Source/Editor/EditorGPU.cpp)) adopts the SDL renderer's `SDL_GPUDevice` when a panel first needs a device (`DeviceDesc::m_ExternalSDLGPUDevice`, not owned).
 The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSDLGPUTexture` in [SDLTextureUpload.cpp](../Source/Render/UI/SDLTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
 No pixels travel to the CPU and back.
-
-| Target size | Readback and upload | Zero readback | Speed-up |
-|---|---|---|---|
-| 512x512 | 1.883 ms/frame | 0.660 ms/frame | 2.85x |
-| 1024x1024 | 2.725 ms/frame | 0.673 ms/frame | 4.05x |
-
-Measured on an RTX 4070 (20 frames per size, `--renderer gpu`).
-No benchmark executable in the tree reproduces these two rows.
 
 Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRGBAToSDLTexture`.
 If the SDL device cannot be adopted, the editor creates its own.

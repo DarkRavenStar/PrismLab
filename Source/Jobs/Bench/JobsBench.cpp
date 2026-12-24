@@ -411,7 +411,7 @@ int main(int argc, char** argv)
 	}
 	else
 	{
-		std::printf("fork-join fib(%u) : skipped (SharedCircularQueue cannot run recursive fork-join)\n", FIBONACCI_INDEX);
+		std::printf("fork-join fib(%u) : skipped (SharedRingBuffer cannot run recursive fork-join)\n", FIBONACCI_INDEX);
 	}
 
 	const jobs::JobStats stats = jobs::GetJobStats(system);

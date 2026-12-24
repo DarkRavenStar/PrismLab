@@ -193,7 +193,7 @@ Rows are saved in level order, so a load needs no sort in the normal case and a 
 
 ### Memory
 
-Per row the tables take 158 bytes, about 15.8 MB at 100 000 rows (computed, not measured: [Benchmarks/Scene.md](../Benchmarks/Scene.md#memory-per-scene-row)).
+Per row the tables take 154 bytes, about 15.4 MB at 100 000 rows (computed, not measured: [Benchmarks/Scene.md](../Benchmarks/Scene.md#memory-per-scene-row)).
 The two largest columns are the name (`std::string`, 32 bytes) and the world matrix (`core::Affine`, 48 bytes).
 
 ## Make your own

@@ -1,6 +1,6 @@
 # Source/Render/Environments/ConvertEXR.py
 # Re-encodes an OpenEXR file with ZIP compression, half-float RGB, so that the vendored tinyexr can read it.
-# tinyexr reads NONE, RLE, ZIPS, ZIP and PIZ; Assets/studio.exr is DWAB (lossy DCT), which it refuses.
+# tinyexr reads NONE, RLE, ZIPS, ZIP and PIZ; a DWAB (lossy DCT) file is refused.
 # The values in a DWAB file are half floats after decoding, so this conversion loses nothing (checked: maximum difference 0).
 #
 # Usage:  blender -b --python Source/Render/Environments/ConvertEXR.py -- <input.exr> <output.exr>

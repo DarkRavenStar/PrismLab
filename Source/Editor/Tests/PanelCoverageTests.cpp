@@ -3231,7 +3231,7 @@ namespace
 	}
 } // namespace
 
-// PrismLab 1.0 let a panel be dropped onto the Graph, and its layout file keeps the two in one place.
+// A layout file can put a panel and the Graph in one place.
 TEST_CASE("APanelThatALayoutFilePutsOnTheGraphCanBeTakenOut")
 {
 	std::string layout;

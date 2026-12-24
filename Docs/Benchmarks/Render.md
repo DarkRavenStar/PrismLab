@@ -31,11 +31,11 @@ The data is [RenderTables.h](../../Source/Render/RenderTables.h) + [Cull.h](../.
 
 ## CPU
 
-| instances | version | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | bytes/frame |
-|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | DOD | 0.36 | 0.003 | 0.004 | 0.000 | 0.008 | 267 | 5 | 1112 |
-| 10000 | DOD | 1.11 | 0.031 | 0.030 | 0.002 | 0.064 | 2386 | 5 | 9588 |
-| 100000 | DOD | 8.33 | 0.317 | 0.294 | 0.017 | 0.631 | 22549 | 5 | 90240 |
+| instances | build ms | cull ms | keys+sort ms | stream ms | CPU ms | visible | draws | bytes/frame |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1000 | 0.36 | 0.003 | 0.004 | 0.000 | 0.008 | 267 | 5 | 1112 |
+| 10000 | 1.11 | 0.031 | 0.030 | 0.002 | 0.064 | 2386 | 5 | 9588 |
+| 100000 | 8.33 | 0.317 | 0.294 | 0.017 | 0.631 | 22549 | 5 | 90240 |
 
 "bytes/frame" is what the CPU path produces for the GPU each frame.
 It is the draw stream words plus the visible-instance row list, at 4 bytes per visible instance.
@@ -193,9 +193,9 @@ It is not a different rule.
   - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
   - An extra culling table on the GPU, 32 bytes per instance, and 8 bytes per instance (two words) for its position in its mesh bucket.
 - Mobile:
-  measured once on 2026-12-13 on a Pixel 6 Pro (ARM Mali GPU, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
-  It was measured once and not on other phones.
-  The probe recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)); the only mobile measurement is the Pixel 6 Pro above, and nothing was run on OpenHarmony or iOS.
+  measured on a Pixel 6 Pro (ARM Mali GPU, Android 16), textured SciFiHelmet, 10,000 instances: GPU culling 0.14 ms CPU and 41.0 ms GPU per frame, CPU culling 1.23 ms and 41.1 ms.
+  It was not measured on other phones.
+  The probe recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)); the one mobile device measured is the Pixel 6 Pro above, and nothing was run on OpenHarmony or iOS.
   The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
 
 ### What SDL GPU cannot express (needs a native Vulkan backend)
@@ -417,12 +417,12 @@ For each image and each distinct format that `ChooseTextureFormat` gives under f
 - the bytes of the full mip chain, and the bytes of the chain cut at the level a 1920 x 1080 screen needs (`GetResidentMipBytes` in [MipResidency.h](../../Source/Render/MipResidency.h));
 - the encode time, the median of `--repeats` runs (default 3) on one thread, mip chain included;
 - the PSNR of level 0 against the source after decoding with the library's own decoder (`DecompressLevel`);
-- how many percent of its bytes the smallest format of that image would save, and the saving against the desktop choice with the gate verdict.
+- how many percent of its bytes the smallest format of that image would save, and the saving against the desktop choice with the verdict of the acceptance rule.
 
 The totals give the same figures for each device description over all images, and say how many images were measured and how many were skipped because the source did not decode.
 A policy whose images were not all compared (a failed encode or decode) shows `n/a` instead of a mean, worst case or verdict.
 The resident bytes are the estimate for a texture that fits the screen once: the whole texture visible, no magnification, no partial view; a texture seen in part or magnified needs finer levels than this counts.
-The gate is: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB, judged against the desktop choice (per image in the rows, on the worst image in the totals).
+The acceptance rule is: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB, judged against the desktop choice (per image in the rows, on the worst image in the totals).
 
 ## Timing run 2026-12-21
 

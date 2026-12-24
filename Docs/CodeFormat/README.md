@@ -18,7 +18,7 @@ Contents:
 - [Runner](#runner)
 - [Tests](#tests)
 - [Include order](#include-order)
-- [Differences from the PrismLab setup](#differences-from-the-prismlab-setup)
+- [Defaults outside this repository](#defaults-outside-this-repository)
 - [Settings](#settings)
 - [Style options of this repository](#style-options-of-this-repository)
 - [Layout of the folder](#layout-of-the-folder)
@@ -26,7 +26,7 @@ Contents:
 ## Enable it for a project
 
 1. Once per machine, from `Tools/CodeFormat`: run `.\CodeFormat.bat build`, then `.\CodeFormat.bat --install-extension`.
-   The second command installs `vscode/dist/codeformat-cpp.vsix`; reload VS Code afterwards.
+   The second command installs `Tools/CodeFormat/vscode/dist/codeformat-cpp.vsix`; reload VS Code afterwards.
 2. Make `codeformat.exe` findable.
    Put `Tools/bin` on `PATH`, or set `codeformat.codeformatPath` in the user settings to `Tools/bin/codeformat.exe`.
 3. For C++, select the extension as the formatter and turn on format on save: `"[cpp]": { "editor.defaultFormatter": "codeformat.codeformat-cpp", "editor.formatOnSave": true }`.
@@ -70,7 +70,7 @@ Run it from `Tools/CodeFormat` (from elsewhere, give the path to `CodeFormat.bat
 Steps and expected results for the extension: [the manual test](../MANUAL_TESTING.md#formatter-and-vs-code-extension).
 
 - The formatter golden tests and `TestCLI.py` run offline.
-  `Formatter/Tests/Proposed/.clang-format` makes the layout-pass test independent of PrismLab.
+  `Formatter/Tests/Style/.clang-format` makes the layout-pass test independent of PrismLab.
 - The extension unit tests that need the program are skipped unless `CODEFORMAT_EXE` is set.
 - `npm run test:host` starts a VS Code window, which takes the screen while it runs.
 
@@ -83,7 +83,7 @@ It cannot change `<core/X.h>` into `"core/X.h"`.
 So ordering needs no extra tool once the snippet is in `.clang-format`.
 Convert the quote style once, separately.
 
-## Differences from the PrismLab setup
+## Defaults outside this repository
 
 - Opt-in marker and per-folder server; plain clang-format fallback only when `codeformat.formatOutsideProjects` is on (default off).
 - The `.clang-format` template has `NamespaceIndentation: All` (PrismLab style); use `None` if your project does not indent namespaces.

@@ -137,27 +137,6 @@ Each value is the median of the runs given for each benchmark.
 Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only; the [full table of this run](Timing_2026-12-21.md) lists every number.
 
-### `prismlab_scene_permute_bench` `--repeat 7 --sizes 1000,10000,100000,1000000 --workers 1,3,7`
-
-Command: `build\msvc\bin\Release\prismlab_scene_permute_bench.exe --repeat 7 --sizes 1000,10000,100000,1000000 --workers 1,3,7`; 1 run(s).
-
-| label | median | unit |
-|---|---:|---|
-| rows 1000000: element bytes (#1) | 4 | bytes |
-| chunked, 7 workers (#1) | 0 | ms |
-| chunked, 7 workers (#2) | 0 | ms |
-| chunked, 7 workers (#3) | 0.004 | ms |
-| chunked, 7 workers (#4) | 0.006 | ms |
-| chunked, 7 workers (#5) | 0.047 | ms |
-| chunked, 7 workers (#6) | 0.107 | ms |
-| chunked, 7 workers (#7) | 0.308 | ms |
-| chunked, 7 workers (#8) | 0.351 | ms |
-| chunked, 7 workers (#9) | 0.001 | ms |
-| chunked, 7 workers (#10) | 0.001 | ms |
-| chunked, 7 workers (#11) | 0.006 | ms |
-
-12 of 144 numbers shown.
-
 ### `prismlab_scene_propagation_bench` `--sizes 10000,100000 --repeat 5 --workers 4`
 
 Command: `build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --sizes 10000,100000 --repeat 5 --workers 4`; 1 run(s).

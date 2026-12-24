@@ -6,7 +6,7 @@
 // Without --only all three sections run, one after the other.
 // What it measures, per size (nodes arranged in layers of LAYER_WIDTH, 2 inputs and 1 output per node):
 //   insert   AddNode + two AddLink per node (each AddLink includes its CanLink cycle check), history on.
-//   topologicalOrder     a cold TopologicalOrder (one Kahn rebuild of the cache).
+//   topo     a cold TopologicalOrder (one Kahn rebuild of the cache).
 //   validate Validate right after one more node was added, so it pays the Kahn pass itself (no cache read).
 //   delete   RemoveNode for DELETE_PERCENT of the nodes, each with its links (seeded shuffle), history on.
 // It also checks the results (no validation issues, all nodes ordered), so a wrong graph cannot produce a good-looking

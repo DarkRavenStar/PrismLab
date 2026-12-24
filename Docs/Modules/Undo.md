@@ -236,7 +236,7 @@ The panel only draws the rows in view.
   What it records: node, socket and link rows (structural edits, handles kept).
 - **[Source/Scene](Scene.md)**:
   `scene::SCENE_CHANGES`.
-  What it records: node name, parent, local transform and visibility.
+  What it records: added and deleted nodes, node name, parent, local transform and visibility.
 - **the editor's graph document**:
   `editor::GRAPH_DOCUMENT_CHANGES`.
   What it records: node layout, socket values, frames, node settings.
@@ -273,7 +273,7 @@ The panel only draws the rows in view.
   The values themselves are not checked: bytes patched into a `bool`, an enum or a domain's own rows are written as the file holds them.
   File > Save and File > Open of the editor use them (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo` beside the document, [DocumentFile.cpp](../../Source/Editor/DocumentFile.cpp)). `UndoFileContext::m_DocumentHash` is `HashDocumentState` of the document as saved, so a file edited outside the editor refuses the history (`DOCUMENT_CHANGED`) and Open keeps the empty one. A document picked on Android (a `content://` URI) gets no undo file: the permission covers the picked file alone.
   The material graph's changes name graph slots and generations, which a graph rebuilt from the file reproduces only when no node, socket or link was ever freed; Save therefore writes the undo file only for such a graph and removes an older one otherwise.
-  Builds from before release 1.0 numbered the sockets of a graph that outgrew its first table (256 sockets) in another order, so such a graph writes format version 4 (`UNDO_FILE_VERSION_GROWN_TABLE`): neither side reads the history the other one wrote for it. Every other graph keeps version 3, which both read.
+  A graph whose socket table grew past 256 while some slots were still free writes format version 4 (`UNDO_FILE_VERSION_GROWN_TABLE`); every other graph writes version 3.
 
 ## Tests
 

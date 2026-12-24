@@ -1,7 +1,7 @@
 {
   "m_Version": 1,
   "m_Name": "Complete feature showcase",
-  "m_Description": "Every editor panel (Library, Outliner, Inspector, Viewport, Log, Frame Graph, Renderer Stress, Model Viewer, History) and the graph features: nodes, sockets, typed values, frames, bypass, copy and paste, and branching undo and redo.",
+  "m_Description": "The editor's main panels (Library, Outliner, Inspector, Viewport, Log, Frame Graph, Renderer Stress, Model Viewer, History) and the graph features: nodes, sockets, typed values, frames, bypass, copy and paste, and branching undo and redo.",
   "m_Scene": "material_empty",
   "m_Steps": [
     {
@@ -261,7 +261,7 @@
     },
     {
       "m_Title": "End",
-      "m_Text": "That is every panel of PrismLab. Help > Tours has ten tours: node editor basics, five PBR material builds (brushed copper, glossy car paint, emissive energy core, matte ceramic, procedural anodized metal), the Model Viewer, Renderer Stress, the editor graph features, and this showcase."
+      "m_Text": "That is the tour of PrismLab's panels and graph editing. Help > Tours has ten tours: node editor basics, five PBR material builds (brushed copper, glossy car paint, emissive energy core, matte ceramic, procedural anodized metal), the Model Viewer, Renderer Stress, the editor graph features, and this showcase."
     }
   ]
 }

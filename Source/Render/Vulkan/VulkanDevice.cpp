@@ -32,7 +32,7 @@ namespace
 
 	constexpr u32 REQUIRED_API_VERSION = VK_API_VERSION_1_3;
 	constexpr const char* VALIDATION_LAYER = "VK_LAYER_KHRONOS_validation";
-	// "1": load the layer without --debug
+	// "1": load the validation layer even when DeviceDesc::m_IsDebugMode is off
 	constexpr const char* VALIDATION_ENVIRONMENT = "PRISMLAB_VULKAN_VALIDATION";
 #if defined(__ANDROID__)
 	// The Android emulator's Vulkan driver (vulkan.ranchu.so) crashes inside vkSetDebugUtilsObjectNameEXT although it lists

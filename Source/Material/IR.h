@@ -1,6 +1,6 @@
 // Source/Material/IR.h
 // Material IR: SSA in SOA tables. Instruction i defines value i; operands are earlier values (indices into the same
-// table) listed in m_Arguments. Every instruction keeps the graph node and socket it came from (diagnostics, term inspector).
+// table) listed in m_Arguments. Every instruction keeps the graph node and socket it came from (diagnostics).
 // USAGE: produced by Lower (Compiler.h), rewritten by Optimize, read by Interpret, EmitHLSL and DumpIR.
 
 #pragma once
@@ -221,7 +221,7 @@ namespace material
 	// Appends an instruction and returns its value ID; argumentCount is stored in 8 bits, so it must be at most 255.
 	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* arguments, u32 argumentCount, u32 immediate, SourceRef source);
 
-	// Stable text form (golden tests, the term inspector's "show IR"): one line per instruction,
+	// Stable text form (golden tests): one line per instruction,
 	// `%3 = mul f3 %1 %2 ; node 4 out 0`.
 	std::string DumpIR(const IR& ir);
 } // namespace material

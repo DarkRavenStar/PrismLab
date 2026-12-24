@@ -4,7 +4,7 @@
 // USAGE: metagen_tests [doctest options]   (doctest: -ltc lists the cases, -tc=<name> runs one)
 // The tests folder is compiled in (METAGEN_TESTS_DIR). METAGEN_UPDATE_GOLDEN=1 in the environment rewrites the golden .expected
 // files instead of comparing; review the git diff afterwards.
-// Golden files: golden/<input>.table.expected next to every golden/<input>. Malformed files: malformed/*, each
+// Golden files: Golden/<input>.table.expected next to every Golden/<input>. Malformed files: Malformed/*, each
 // with `// expect: <text>` lines that must all appear in the reported errors.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <chrono>
@@ -133,7 +133,7 @@ namespace
 			CHECK_FMT
 			(
 				out == want,
-				"%s differs from %s (run with --update and review the diff)",
+				"%s differs from %s (run with METAGEN_UPDATE_GOLDEN=1 and review the diff)",
 				input.filename().string().c_str(),
 				expected.filename().string().c_str()
 			);

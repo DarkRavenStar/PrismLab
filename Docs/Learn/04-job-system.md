@@ -93,7 +93,7 @@ The owner's push is a slot write and one release store; a thief claims a job wit
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
 [`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2046) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2432) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1601) runs one and counts the counter down.
+[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2435) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1604) runs one and counts the counter down.
 
 ### A real use
 

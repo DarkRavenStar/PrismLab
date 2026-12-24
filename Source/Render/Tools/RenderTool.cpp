@@ -43,7 +43,8 @@
 //                                           frame of --scene stress, through RenderDoc's in-application API (no window, no
 //                                           present); the library loads only with this option (PRISMLAB_RENDERDOC_LIBRARY)
 //   --msaa 1|2|4|8                          samples per pixel of --preview and --scene stress (default 1; the device may
-//                                           give fewer than asked; --occlusion on needs 1); golden checks always draw 1
+//                                           give fewer than asked; --occlusion on with more than 1 needs a
+//                                           MAX depth resolve); golden checks always draw 1
 // --backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan picks the GPU backend (default: native Vulkan when the probe passes, else
 // SDL GPU); --disable-tier bindless,indirect-count,... forces tier fallbacks (native Vulkan); --shaders DIR points at the
 // compiled shaders. --caps prints the backend, the device and every tier with its state.

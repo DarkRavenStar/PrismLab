@@ -309,7 +309,7 @@ python -IB Tools/PackageRelease.py --out dist --smoke-test     # build, pack, th
 python -IB Tools/PackageRelease.py --out dist --skip-build     # pack what is already built
 ```
 
-`dist/` is git-ignored.
+The `dist/` folder at the repository root holds the release downloads and is git-ignored.
 The archives:
 
 - `prismlab-tools-win-x64.zip`: `prismlab_lint.exe`, `codeformat.exe`, `metagen.exe`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/` (the licence text of every bundled library, and of the code SDL and Tracy carry).
@@ -353,8 +353,7 @@ It runs Linux jobs only: `windows-msvc` and the Windows job of `release.yml` nee
    act -W .github/workflows/ci.yml -j linux-gcc -P ubuntu-latest=catthehacker/ubuntu:act-latest
    ```
 
-act reads the Git repository of the folder it runs in.
-act may fail in a linked worktree; run it from the main checkout.
+`act` reads the Git repository of the folder it runs in, so run it from the repository root.
 
 ### Self-hosted Windows runner (RTX GPU tests)
 

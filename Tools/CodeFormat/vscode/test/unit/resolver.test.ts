@@ -86,7 +86,7 @@ test('persistent codeformat server answers repeated requests and ranges', { skip
         const cf = findTool('', ['clang-format']);
         if (cf !== undefined)
         {
-            const style = path.resolve(__dirname, '..', '..', '..', '..', 'formatter', 'tests', 'proposed', 'x.cpp') // the style's .clang-format (out/test/unit -> repository root);
+            const style = path.resolve(__dirname, '..', '..', '..', '..', 'Formatter', 'Tests', 'Style', 'x.cpp'); // the style's .clang-format (out/test/unit -> Tools/CodeFormat)
             const out = await formatPipeline(cf, server, style, 'void F( ){Call(' + 'x'.repeat(130) + ');}\n');
             assert.ok(out !== undefined && out.includes('Call\n'), 'clang-format then codeformat');
         }

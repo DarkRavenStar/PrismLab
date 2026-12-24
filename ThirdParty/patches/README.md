@@ -45,8 +45,8 @@ A new local change to a bundled library gets a new patch file with the next numb
 
 - cgltf, libktx, MikkTSpace, stb_image and tinyexr: the patch is the diff of the commit that made the change, so it is exact against the previous text.
 - OffsetAllocator, VulkanMemoryAllocator and FreeType: the repository holds only our text, so the upstream side was rebuilt. OffsetAllocator
-  from a plain upstream copy of `offsetAllocator.hpp` and `.cpp` (its commit is not recorded, the notices row names git 3610a737);
+  from a plain upstream copy of `offsetAllocator.hpp` and `.cpp` (the notices row names git 3610a737);
   VulkanMemoryAllocator by removing the added function from our `vk_mem_alloc.h`; FreeType by restoring the one option line. These three
   apply to the text they were made from; when you update one, treat a failing hunk as a reason to look, not as a defect of the patch.
-- FreeType's `include/freetype/config/ftmodule.h` (the driver list, see the notices) has no patch file yet: it is a short list of module
+- FreeType's `include/freetype/config/ftmodule.h` (the driver list, see the notices) has no patch file: it is a short list of module
   lines, rewritten whole. Its upstream text is not kept here, so the next update starts from the file as it is.

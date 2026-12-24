@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 const FIXTURES = path.resolve(__dirname, '..', '..', '..', 'test', 'fixtures');
-const STYLE = path.resolve(FIXTURES, '..', '..', '..', '..', 'style', '.clang-format');
+const STYLE = path.resolve(FIXTURES, '..', '..', '..', 'Templates', '.clang-format');
 const SCRATCH = path.join(FIXTURES, '.scratch');
 const TIMEOUT = 90_000;
 

@@ -1,5 +1,5 @@
 // Source/Render/Tests/TextureCodecBench.cpp
-// Measures the texture codecs the renderer already has on the images of one model: encoded bytes, encode time, quality
+// Measures the renderer's texture codecs on the images of one model: encoded bytes, encode time, quality
 // (peak signal to noise against the source after decoding with the library's own decoder) and the mip residency of a
 // 1920 x 1080 screen.
 //
@@ -7,18 +7,18 @@
 //
 // Every image is compressed, with its full mip chain, once for each distinct format the format choice (ChooseTextureFormat
 // in TextureCompression.h) gives under four device descriptions: a desktop with BC7, BC5 and BC4 (the choice in use), a
-// device with BC7 only, a mobile device with ASTC 4x4 only, and one with no compressed format (RGBA8, lossless). The
-// codecs are the ones the renderer has; none is added here. The encode time is the median of --repeats runs of
-// CompressTexture on the calling thread (mip chain included); a warm-up pass before the table takes the one-time encoder
-// set-up out of the first run.
+// device with BC7 only, a mobile device with ASTC 4x4 only, and one with no compressed format (RGBA8, lossless).
+// The encode time is the median of --repeats runs of CompressTexture on the calling thread (mip chain included); a
+// warm-up pass before the table takes the one-time encoder set-up out of the first run.
 // Quality is measured on level 0 over the channels the role uses: all four (COLOR, DATA), red and green (NORMAL), red
 // (SINGLE_CHANNEL).
 //
 // The resident bytes are an estimate for a texture that fits the screen once: the whole texture visible, no magnification
 // and no partial view. A texture seen in part or magnified needs finer levels than the estimate keeps.
 //
-// Gate: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB. It is applied against the desktop choice, per
-// image in the table and over the worst image in the totals. A policy whose totals are missing an image (it failed to encode
+// Acceptance rule: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB. It is applied against
+// the desktop choice, per image in the table and over the worst image in the totals. A policy whose totals are missing an
+// image (it failed to encode
 // or decode, or the source image did not decode) gets no verdict and no mean or worst figure.
 
 #include <algorithm>
@@ -43,7 +43,8 @@ namespace
 	constexpr u32 DEFAULT_REPEAT_COUNT = 3;
 	constexpr u32 MAXIMUM_REPEAT_COUNT = 100;
 	constexpr int DECIMAL_BASE = 10;
-	// The gate: at least this many percent fewer bytes than the desktop choice, at no more than this many decibels less PSNR.
+	// The acceptance rule: at least this many percent fewer bytes than the desktop choice, at no more than this many
+	// decibels less PSNR.
 	constexpr f64 GATE_MINIMUM_SAVING_PERCENT = 30.0;
 	constexpr f64 GATE_MAXIMUM_LOSS_DECIBELS = 1.0;
 	// A lossless result stands for this many decibels when a difference of two PSNR values is taken (PeakSignalToNoise returns
@@ -64,7 +65,7 @@ namespace
 	constexpr u32 ROLE_COUNT = 4;
 	constexpr char NO_VALUE[] = "n/a";
 
-	// The device descriptions: what ChooseTextureFormat is asked for. DESKTOP is the choice in use and the gate's reference.
+	// The device descriptions: what ChooseTextureFormat is asked for. DESKTOP is the choice in use and the rule's reference.
 	enum class DevicePolicy : u32
 	{
 		DESKTOP,
@@ -542,7 +543,8 @@ namespace
 		return names;
 	}
 
-	// "baseline" for the desktop choice, else PASS / FAIL of the gate against it; "unmeasured" when a quality figure is missing.
+	// "baseline" for the desktop choice, else PASS / FAIL of the rule against it; "unmeasured" when a quality figure is
+	// missing.
 	const char* GetGateText(const ImageMeasurements& measurements, u32 resultIndex)
 	{
 		const FormatResult& reference = measurements.m_Results[measurements.m_ResultOfPolicy[DESKTOP_POLICY]];
@@ -793,7 +795,7 @@ namespace
 
 		std::printf
 		(
-			"\nGate: pick a format only if bytes fall at least %.0f percent at PSNR within %.0f dB "
+			"\nAcceptance rule: pick a format only if bytes fall at least %.0f percent at PSNR within %.0f dB "
 			"(against the desktop choice; the totals use the worst image; a policy missing an image gets no verdict).\n",
 			GATE_MINIMUM_SAVING_PERCENT,
 			GATE_MAXIMUM_LOSS_DECIBELS

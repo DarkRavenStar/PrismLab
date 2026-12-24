@@ -3,8 +3,8 @@
 // host-free test can pin the decisions without a GPU. One field per bug; a field exists only while the backend acts on it.
 //
 // Qualcomm Adreno 730, driver 512.597.0 up to (not including) 512.671.0: vkResetDescriptorPool leaks memory on every call and
-// the device eventually runs out (confirmed by Qualcomm; other Vulkan engines avoid it the same way). The backend creates a
-// new frame pool instead of resetting one.
+// the device eventually runs out (a public engine's Vulkan driver records it as confirmed by Qualcomm and does not reset
+// descriptor pools on those drivers). The backend creates a new frame pool instead of resetting one.
 
 #pragma once
 

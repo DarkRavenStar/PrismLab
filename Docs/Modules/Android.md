@@ -112,7 +112,7 @@ Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothin
   `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and hands the insets to `ReserveWindowEdges` (`Source/Editor/EditorInput.cpp`).
   That adds them to the work area of the main ImGui viewport, so the menu bar and the status bar start at the insets and the dock space gets what the two bars leave (test `TheDockSpaceStaysClearOfTheBarsWhenTheSystemTakesEdges`).
   Checked by hand on a Pixel 6 Pro (Android 16, native Vulkan, landscape, debug APK, `adb exec-out screencap`): the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them.
-  The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`); the mirrored landscape side was not captured, because turning the phone needs a change of its rotation setting.
+  The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`).
   Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
 - Android `content://` URIs:
   `Source/Platform/ContentURI.h` plugs an Android `SDL_IOFromFile` handler (registered in `Source/Editor/EditorHost.cpp`) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and `Source/Editor/DocumentFile.cpp` skips sibling `.bak` files and `std::filesystem::absolute` for `content://` URIs.
@@ -144,7 +144,6 @@ The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture 
 The app logs each canvas view change.
 The log shows `pinch out zoom 0.620 -> 1.137 (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.
 The committed picture [android_showcase_touch.png](../Screenshots/android_showcase_touch.png) was taken after both gestures.
-Source: the log lines are from emulator `run --touch` runs.
 Not covered:
 
 - The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator.

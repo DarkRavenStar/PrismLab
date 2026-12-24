@@ -5,8 +5,8 @@
 #include <cstdint>
 
 // [file.name] PascalCase file name that says what the file holds: StyleExampleTypes.h (BAD -> style_example_types.h, types.h).
-// [file.header] The first line is a comment with the path and a one-line summary; the long explanation lives in the
-//   generated annotated copy. [header.guard] The second block is #pragma once, no include guards (BAD -> #ifndef STYLE_EXAMPLE_TYPES_H).
+// [file.header] The first line is a comment with the path and a one-line summary.
+//   [header.guard] The second block is #pragma once, no include guards (BAD -> #ifndef STYLE_EXAMPLE_TYPES_H).
 
 // [basic.types] Fixed-width aliases for sized data; plain int/float/bool where the size does not matter.
 using u8 = std::uint8_t;

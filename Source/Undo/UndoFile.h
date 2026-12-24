@@ -18,7 +18,7 @@
 //   u32 current | u32 saved | u32 step limit | u32 domain count | u32 next step id
 //   per domain: u32 length, the name bytes
 //   steps:   label[LABEL_CAPACITY], parent, first child, next sibling, redo child, depth, first change, change count (u32 each),
-//            time (u64: milliseconds since 1970, or since the start of the history in a file from before 1.0),
+//            time (u64: milliseconds since 1970, or since the start of the history in an older file),
 //            coalesce key (u64), id (u32)
 //   changes: domain index (u32 into the domain table), op (u16), encoding (u8), target index, target generation (u32 each),
 //            value type id (u64, 0 = none), field owner id (u64, 0 = none), field index (u32), field name hash (u64),
@@ -61,8 +61,8 @@ namespace undo
 	// "PUDO" as a little-endian u32: the first four bytes of a file.
 	inline constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
 	inline constexpr u32 UNDO_FILE_VERSION = 3;
-	// The same layout, for a history whose targets are slots of a grown table: builds from before release 1.0, which know
-	// version 3 only, give such slots out in another order (core::GrowSlotTable) and must not read the file.
+	// The same layout, for a history whose targets are slots of a grown table: version 3 readers that number such slots
+	// in another order (core::GrowSlotTable) must not read the file.
 	inline constexpr u32 UNDO_FILE_VERSION_GROWN_TABLE = 4;
 	// the checksum at the end of a file
 	inline constexpr u32 UNDO_FILE_CHECKSUM_BYTES = sizeof(u64);

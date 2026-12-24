@@ -31,17 +31,17 @@
 +    VMA_DEBUG_GLOBAL_MUTEX_LOCK
 +	VmaTotalStatistics stats;
 +    allocator->CalculateStatistics(&stats);
-+	uint64_t total_lazilily_allocated_bytes = 0;
++	uint64_t total_lazily_allocated_bytes = 0;
 +	for (uint32_t heapIndex = 0; heapIndex < allocator->GetMemoryHeapCount(); ++heapIndex) {
 +		for (uint32_t typeIndex = 0; typeIndex < allocator->GetMemoryTypeCount(); ++typeIndex) {
 +			if (allocator->MemoryTypeIndexToHeapIndex(typeIndex) == heapIndex) {
 +				VkMemoryPropertyFlags flags = allocator->m_MemProps.memoryTypes[typeIndex].propertyFlags;
 +				if (flags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT)
-+					total_lazilily_allocated_bytes += stats.memoryType[typeIndex].statistics.allocationBytes;
++					total_lazily_allocated_bytes += stats.memoryType[typeIndex].statistics.allocationBytes;
 +			}
 +		}
 +	}
-+	return total_lazilily_allocated_bytes;
++	return total_lazily_allocated_bytes;
 +}
 +
  VMA_CALL_PRE void VMA_CALL_POST vmaGetHeapBudgets(

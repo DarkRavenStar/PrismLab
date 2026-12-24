@@ -113,7 +113,7 @@ def selftest():
         ("an empty Test: trailer does not", ["Source/Core/Hash.cpp"], "fix: hash\n\nTest:", True),
         ("Test: inside a prose paragraph is no trailer", ["Source/Core/Hash.cpp"], "fix: hash\n\nTest: ran it.\nMore prose here.", True),
         ("Test: before the last paragraph is no trailer", ["Source/Core/Hash.cpp"], "fix: hash\n\nTest: ran\n\nBecause reasons.", True),
-        ("a trailer block with other trailers", ["Source/Core/Hash.cpp"], "fix: hash\n\nwhy\n\nMain-Commit: abc\nTest: ctest", False),
+        ("a trailer block with other trailers", ["Source/Core/Hash.cpp"], "fix: hash\n\nwhy\n\nSigned-off-by: abc\nTest: ctest", False),
         ("a docs commit is exempt", ["Source/Core/Hash.cpp"], "docs: comment", False),
         ("a bench change is not production code", ["Source/Core/Bench/HashBench.cpp"], "perf: bench", False),
         ("a Docs-only commit has no module", ["Docs/README.md"], "fix: text", False),

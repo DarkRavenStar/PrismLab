@@ -205,7 +205,7 @@ Each cell is the best time in ms over 7 rounds of 9 to 21 runs per process:
 | this code, `CHASE_LEV_DEQUE` + `SUSPEND_FIBER` | 10.84 | 2.87 | 1.32 |
 
 Inline mode (1 thread) runs the same code for every queue and wait kind.
-The baseline row uses a separate implementation of the spin-locked deque with the condition-variable wake; its source is not in the tree.
+The baseline row uses a separate implementation of the spin-locked deque with the condition-variable wake, not the `baseline` configuration of the tables; its source is not in the tree.
 
 ## Fiber wait
 
@@ -291,7 +291,7 @@ That costs about 4.5 ns alone and 9 to 18 ns when 2 to 28 threads contend for th
 ### Fan-out / fan-in
 
 64 jobs of about 1 us each per round, then wait: the closest test to a frame's system schedule.
-At 28 threads Chase-Lev with futex wake-up takes 12 us per round, the original design 91 us.
+At 28 threads Chase-Lev with futex wake-up takes 12 us per round, the spin-locked deque with condition-variable wake 91 us.
 
 ### Recursive fork-join (fib) and the two core types
 

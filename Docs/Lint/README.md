@@ -135,7 +135,7 @@ python -IB Tools\Lint\Tests\CLITests.py --timing   # from the repository root: t
   - `Src/LintConfig.*`: the schema of `Tools/lint_rules.toml` as data.
 - `Src/CppText.*`:
   a file as structure of arrays (text, blanked code, directive-blanked code, newline and `{}();` offsets).
-- `Src/CppHeads.*`, `Src/TextMatch.h`: what the text before `{` / `;` opens (ports of `classify_head`, `is_control_head`).
+- `Src/CppHeads.*`, `Src/TextMatch.h`: what the text before `{` / `;` opens.
 - `Src/CppRules.*`: per-file findings.
   - `Src/LintEngine.*`: file gathering, the parallel pass, judging and the report.
 - `Src/AnonymousNamespaces.*`:

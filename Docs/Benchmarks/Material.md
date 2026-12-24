@@ -29,9 +29,7 @@ Summary of the results below (one machine, one run):
 - Child-process path:
   `dxc.exe` started per compile, source and results through temporary files.
 - In-process path:
-  `dxcompiler.dll` loaded once, `IDxcCompiler3::Compile` ([IDxcCompiler3](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h#L834), [DxcBuffer](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h#L247), result kind [DXC_OUT_OBJECT](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h#L726)), one compiler instance per calling thread.
-  The line numbers are those of the header in the Vulkan SDK used for the measurement.
-  They have not been compared with the pinned commit.
+  `dxcompiler.dll` loaded once, `IDxcCompiler3::Compile` ([IDxcCompiler3](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h), [DxcBuffer](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h), result kind [DXC_OUT_OBJECT](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h)), one compiler instance per calling thread.
 - Concurrency:
   1, 2 and 4 blocking threads of the job system (`jobs::SubmitBlocking`), one compile per thread at a time.
 - Every compile gets a distinct text (a trailing comment), so no cache answers it.

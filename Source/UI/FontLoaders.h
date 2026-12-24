@@ -1,6 +1,6 @@
 // Source/UI/FontLoaders.h
 // Private to engine::ui_text: what a font loader hands to the atlas builder (MSDFAtlas.cpp). Two loaders fill the same plain data:
-// LoadFontWithFreeType (FreeTypeFont.cpp, the default) and LoadFontWithStb (MSDFAtlas.cpp, the hand-written-sized alternative kept
+// LoadFontWithFreeType (FreeTypeFont.cpp, the default) and LoadFontWithStb (MSDFAtlas.cpp, the small alternative kept
 // beside it). Both give outlines in em units (1 = the font size, y up), advances and boxes. Pair kerning is read afterwards by
 // ReadKerningWithStb for both: FreeType cannot read the GPOS table (that is HarfBuzz's job), stb_truetype reads the legacy 'kern' table
 // and GPOS pair adjustments.

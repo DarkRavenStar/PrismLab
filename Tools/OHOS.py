@@ -52,7 +52,7 @@ compile_shaders = tool_common.load_tool("CompileShaders")
 CONNECT_ADDRESS = "127.0.0.1:55555"
 GUEST_ROOT = "/data/local/tmp/prismlab"
 FIRST_PORT = 55555
-BUNDLE = "com.example.prismlab"
+BUNDLE = "org.prismlab.editor"
 APP_MEMORY = "4096M"
 APP_RESOLUTION = "1280x720"
 PACK_LIMIT_SECONDS = 900
@@ -361,7 +361,7 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
     version = tool_common.project_version()
     write(
         "AppScope/app.json5",
-        f"""{{ "app": {{ "bundleName": "{BUNDLE}", "vendor": "example", "versionCode": {tool_common.version_code(version)},
+        f"""{{ "app": {{ "bundleName": "{BUNDLE}", "vendor": "prismlab", "versionCode": {tool_common.version_code(version)},
   "versionName": "{version}", "icon": "$media:layered_image", "label": "$string:app_name" }} }}
 """,
     )

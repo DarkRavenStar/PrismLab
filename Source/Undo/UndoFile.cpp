@@ -14,7 +14,7 @@
 
 namespace
 {
-	// Step times of a file are wall-clock times. Files from before release 1.0 hold the clock of their history, which starts at 0
+	// Step times of a file are wall-clock times. Older files hold the clock of their history, which starts at 0
 	// and would need 31 years to come this far.
 	constexpr u64 FIRST_WALL_CLOCK_TIME_MS = 1'000'000'000'000ull; // September 2001
 

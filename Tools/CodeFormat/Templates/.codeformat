@@ -18,7 +18,7 @@ ConstructorEmptyBody: true          # two or more initializers: { and } on two l
 OneOperandPerLine: [ "&&", "||", "+" ]  # operators of a chain the author wrote one operand per line; needs KeepAuthorBreaks
 KeepAuthorBreaks: true              # keep the author's chains, ternaries, method chains, one-line lambdas and plain-value lists
                                     # a tab on the continuation line comes from .clang-format, not from here: UseTab AlignWithSpaces
-                                    # gives a tab, UseTab Never (templates/.clang-format) gives 4 spaces
+                                    # gives a tab, UseTab Never (Templates/.clang-format) gives 4 spaces
 AssignmentRhsOwnLine: false         # no enforcement
 TemplateArgsOwnLine: true           # a wrapped template list: Name / < / one argument per line / >
 TokenPasteSpaces: true              # 'left ## right'

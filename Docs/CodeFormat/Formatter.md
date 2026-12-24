@@ -123,7 +123,7 @@ A one-line edit in a 238 KB document takes about 27 us in process (measured 2026
    It only appends edits (`edits.Add(offset, removeBytes, line, text)`) and never changes text.
 2. Declare it in `Src/CodeFormat.h`.
    Add a `bool x = true;` to `FormatOptions`.
-   Add a row to `RADIX_PASS_COUNT` in `Src/CodeFormat.cpp` with name, summary, member pointer and function.
+   Add a row to `PASS_TABLE` in `Src/CodeFormat.cpp` with name, summary, member pointer and function.
    `--passes` and `--list-passes` pick it up.
 3. Add `Tests/Golden/x.in.cpp` / `x.out.cpp`.
    Use `x.args` with `passes x` to test it alone.

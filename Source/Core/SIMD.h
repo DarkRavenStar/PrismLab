@@ -2,7 +2,8 @@
 // A small 4-wide float vector (Float4) with one backend chosen at compile time: SSE2, SSE4.1 or AVX2 on x86-64, NEON on
 // ARM64 (Android, HarmonyOS, Apple silicon, Windows on ARM), or plain scalar code anywhere else. Math.h builds its
 // matrix, point, sphere and frustum functions on it. The operations are deliberately the small common subset: no fused
-// multiply-add, so every backend rounds exactly like the scalar code and the results match it (see Docs/Modules/Core.md).
+// multiply-add, so each backend sums in the scalar code's order; results are bit-identical unless the
+// compiler fuses the scalar code (IS_BITWISE_EXACT, see Docs/Modules/Core.md).
 
 #pragma once
 

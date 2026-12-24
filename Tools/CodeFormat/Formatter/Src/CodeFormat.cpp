@@ -752,7 +752,7 @@ namespace codeformat
 	// ---------------------------------------------------------------------------------------------------------------------
 	namespace
 	{
-		const PassInfo RADIX_PASS_COUNT[] =
+		const PassInfo PASS_TABLE[] =
 		{
 			{
 				"paren-own-line",
@@ -873,12 +873,12 @@ namespace codeformat
 
 	std::size_t PassCount()
 	{
-		return sizeof(RADIX_PASS_COUNT) / sizeof(RADIX_PASS_COUNT[0]);
+		return sizeof(PASS_TABLE) / sizeof(PASS_TABLE[0]);
 	}
 
 	const PassInfo& PassAt(std::size_t index)
 	{
-		return RADIX_PASS_COUNT[index];
+		return PASS_TABLE[index];
 	}
 
 	// ---------------------------------------------------------------------------------------------------------------------

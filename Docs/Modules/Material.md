@@ -37,7 +37,7 @@ flowchart LR
 
 The IR ([IR.h](../../Source/Material/IR.h#L132-L153)) is SSA stored as columns: `m_Op`, `m_Type`, `m_ArgumentBegin`, `m_ArgumentCount`, `m_Immediate`, `m_Source`, plus the operand list `m_Arguments` and the pools `m_Constants` and `m_Parameters`.
 Instruction `i` defines value `i`, and its operands are always smaller indices, so a pass that walks `0..n` sees every operand first.
-`m_Source` keeps the node and socket each instruction came from, which is what the error badges, the term inspector and `NON_FINITE_CONSTANT` use.
+`m_Source` keeps the node and socket each instruction came from, which is what the error badges and `NON_FINITE_CONSTANT` use.
 An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an instruction, [IR.h](../../Source/Material/IR.h#L40-L74)); the value types are `F1` to `F4` (colour and vec3 share `F3`), `SURFACE` (the seven OpenPBR fields) and `NONE` for the output.
 
 ### Lower: graph to IR
@@ -88,7 +88,7 @@ If the scratch allocator runs out, the IR is left unoptimised and still valid.
 `EmitHLSL` ([HLSLBackend.cpp](../../Source/Material/HLSLBackend.cpp#L467-L520)) writes a fixed prelude (the structs, and helpers such as `prism_div` and `prism_pow` that spell the safe-division and clamped-power rules), the constant buffer declaration, and then one statement per instruction in instruction order: `float3 v12 = v10 * v11;`.
 A `PARAMETER` is `g_MaterialParams[row]` with a swizzle for a slot that is narrower than a row; a `CONSTANT` is a literal printed with 9 significant digits.
 There is no register allocation or scheduling here: the text stays in SSA form and DXC does the rest.
-Cost: O(instructions), 184 KB of text for a 2000-node material (table below).
+Cost: O(instructions), 186 KB of text for a 2000-node material (table below).
 
 ### Why this shape
 
@@ -100,8 +100,8 @@ Cost: O(instructions), 184 KB of text for a 2000-node material (table below).
   Typing a number into an unlinked input changes `g_MaterialParams`, not the HLSL text, so there is no recompile: the shader compile is 22.9 ms in process and 46.5 ms as a child process for a 200-node material, DXIL, one worker ([Benchmarks/Material.md](../Benchmarks/Material.md#results-all-times-in-ms)).
   Only a structural edit (a link, a node, a texture slot) changes the text, up to 256 parameter rows: past them values are written into the text, and editing one of those recompiles.
 - **The front end is cheap.**
-  The table at the end of this page gives 1.557 ms for Lower, Optimize and EmitHLSL on 2000 nodes and 0.151 ms on 200, against 57.9 ms for DXC on the 200-node material as a child process.
-  The three passes are linear in the node count (0.019, 0.151 and 1.557 ms at 20, 200 and 2000 nodes), so the time goes to DXC and the caches, not the passes.
+  The table at the end of this page gives 0.748 ms for Lower, Optimize and EmitHLSL on 2000 nodes and 0.076 ms on 200, against 57.9 ms for DXC on the 200-node material as a child process.
+  The three passes are linear in the node count (0.012, 0.076 and 0.748 ms at 20, 200 and 2000 nodes), so the time goes to DXC and the caches, not the passes.
 
 ### What happens when the user edits a node
 
@@ -200,11 +200,11 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
   A folded value such as `1e30 ^ 10` is infinite, and HLSL text has no spelling for it.
   The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.
 - `ValidateIR` checks the argument count of every operation and the immediate of attributes, components, builtins and slots.
-- `material::DumpIR(ir)` prints one line per instruction with its source node (term inspector, golden tests).
+- `material::DumpIR(ir)` prints one line per instruction with its source node (golden tests).
 
 ## CPU reference
 
-`material::Interpret(ir, inputs, params, values, &surface)` evaluates every instruction (`values[i]` = value of instruction `i`, for the term inspector) and fills a `MaterialSurface`. `params` empty = `ir.m_Parameters`.
+`material::Interpret(ir, inputs, params, values, &surface)` evaluates every instruction (`values[i]` = value of instruction `i`) and fills a `MaterialSurface`. `params` empty = `ir.m_Parameters`.
 Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material::RGBA8Image` entries.
 They are RGBA8, rows top to bottom.
 `nullptr`, or an entry without pixels, reads white like the renderer's empty slots.
@@ -531,9 +531,9 @@ The service starts no thread of its own.
 
 | Nodes | Lower | Optimize | HLSL | Total | Instructions | HLSL size |
 |---|---|---|---|---|---|---|
-| 20 | 0.007 ms | 0.004 ms | 0.007 ms | 0.019 ms | 44 | 4.4 KB |
-| 200 | 0.043 ms | 0.029 ms | 0.079 ms | 0.151 ms | 449 | 19.8 KB |
-| 2000 | 0.396 ms | 0.365 ms | 0.796 ms | 1.557 ms | 4499 | 184 KB |
+| 20 | 0.006 ms | 0.004 ms | 0.002 ms | 0.012 ms | 46 | 6.7 KB |
+| 200 | 0.033 ms | 0.015 ms | 0.027 ms | 0.076 ms | 451 | 22.1 KB |
+| 2000 | 0.301 ms | 0.172 ms | 0.276 ms | 0.748 ms | 4501 | 185.7 KB |
 
 DXC (Vulkan SDK 1.4.321.1) as a child process for the 200-node material of `prismlab_material_bench`:
 57.9 ms to DXIL, 57.6 ms to SPIR-V, best of 3; [Benchmarks/Material.md](../Benchmarks/Material.md) measures a different 200-node chain.

@@ -21,7 +21,7 @@ namespace
 {
 	constexpr u32 WARM_UP_FRAMES = 4; // the reused buffers reach their size
 	constexpr u32 COUNTED_FRAMES = 3;
-	// operator new calls a warmed recompile still makes in the msvc Debug build; their source is not traced.
+	// operator new calls a warmed recompile still makes in the msvc Debug build.
 	constexpr u64 UNTRACED_RECOMPILE_ALLOCATIONS = 2;
 	// Regression guard: upper limit for a recompile of the pbr_error scene in the msvc Debug build.
 	constexpr u64 DIAGNOSTICS_RECOMPILE_OPERATOR_NEW_LIMIT = 14;

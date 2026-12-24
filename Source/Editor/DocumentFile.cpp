@@ -72,8 +72,8 @@ namespace
 		return areLinksCompact;
 	}
 
-	// False when the socket table of this compact graph grew while a few of its slots were still free. Builds from before
-	// release 1.0 gave the new slots out before those, so the same sockets have other slots there.
+	// False when the socket table of this compact graph grew while a few of its slots were still free. The older slot
+	// order gave the new slots out before those, so a file written with it has other slots for the same sockets.
 	bool HasSocketOrderOfOlderBuilds(const graph::Graph& graph)
 	{
 		const u32 nodeCount = graph.m_Nodes.m_Pool.m_Slots.m_Count;

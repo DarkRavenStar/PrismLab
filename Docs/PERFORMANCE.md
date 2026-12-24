@@ -149,12 +149,12 @@ Times are medians per frame.
 
 | Instances | Visible | Triangles drawn | Culling on | Draw calls | CPU (ms) | GPU (ms) |
 |---:|---:|---:|---|---:|---:|---:|
-| 10,000 | 2,279 | 643,414 | CPU | 5 | 0.051 | 0.158 |
-| 10,000 | 2,279 | 643,414 | GPU | 1 | 0.024 | 0.230 |
-| 100,000 | 21,814 | 6,301,404 | CPU | 5 | 0.283 | 0.739 |
-| 100,000 | 21,814 | 6,301,404 | GPU | 1 | 0.030 | 0.889 |
-| 400,000 | 89,725 | 25,962,914 | CPU | 5 | 0.900 | 2.455 |
-| 400,000 | 89,725 | 25,962,914 | GPU | 1 | 0.055 | 2.883 |
+| 10,000 | 2,279 | 643,414 | CPU | 5 | 0.051 | 0.201 |
+| 10,000 | 2,279 | 643,414 | GPU | 1 | 0.019 | 0.277 |
+| 100,000 | 21,814 | 6,301,404 | CPU | 5 | 0.273 | 1.091 |
+| 100,000 | 21,814 | 6,301,404 | GPU | 1 | 0.050 | 1.237 |
+| 400,000 | 89,725 | 25,962,914 | CPU | 5 | 0.924 | 3.781 |
+| 400,000 | 89,725 | 25,962,914 | GPU | 1 | 0.063 | 4.189 |
 
 With culling on the GPU the one draw call is an indirect call whose draws the GPU writes.
 
@@ -164,7 +164,6 @@ Culling on the GPU takes 0.14 ms of CPU and 41.0 ms of GPU time per frame there,
 ### Model viewer
 
 - 100 spheres in 25 materials with shadows draw with 27 draw calls (asserted by `prismlab_render_renderer_gpu_tests`).
-- Sharing the rendered texture with the interface, without a CPU read-back, takes 0.66 ms per frame at 512x512 and 0.67 ms at 1024x1024 (`--renderer gpu`, measured once on 2026-12-05; no program in the tree repeats it).
 
 ## CPU work
 

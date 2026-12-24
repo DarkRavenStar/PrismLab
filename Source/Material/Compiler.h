@@ -193,7 +193,7 @@ namespace material
 		f32 m_GeometryOpacity = 0.0f;
 	};
 
-	// Evaluates every instruction (values[i] = value i, also for the term inspector) and fills `surface` from OUTPUT.
+	// Evaluates every instruction (values[i] = value i) and fills `surface` from OUTPUT.
 	// `params` overrides ir.m_Parameters when not empty (the live constant buffer).
 	void Interpret
 	(

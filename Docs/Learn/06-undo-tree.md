@@ -27,7 +27,7 @@ If undo of "delete node" creates a *new* node, every later step that mentions th
    What a change *means* is told by its `ChangeDomain`, a static table of function pointers, one per kind of data.
    The caller binds each domain to its data for every call, so the history never stores a pointer that could dangle when a graph moves.
 4. **Same handle back.**
-   Deleting a row only *retires* it (see [guide 1](01-dod-tables-and-handles.md)), so undo revives the same handle.
+   Deleting a row only *retires* it (see [the tables guide](01-dod-tables-and-handles.md)), so undo revives the same handle.
 
 ```mermaid
 flowchart TB

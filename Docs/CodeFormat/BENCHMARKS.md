@@ -10,7 +10,7 @@ Setup of the measurements:
 
 - Run: `codeformat_bench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
 - Corpus: 50 files, 993 KB.
-  It holds a large C++ code base (read only, not part of this repository) and `Tools/Style/Expected/*.cpp`.
+  It holds a large C++ code base that is not part of this repository, and `Tools/Style/Expected/*.cpp`.
 - Machine:
   Intel Core i7-14700KF (28 hardware threads), Windows 11, Release builds, 2026-11-01.
 - Timings are warm:

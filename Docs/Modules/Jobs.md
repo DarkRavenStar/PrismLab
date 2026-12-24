@@ -284,7 +284,7 @@ Each line names the simpler approach that was not used, what the code does inste
 
 ## Measurements
 
-The table below is the spin-locked design.
+The table below measures the spin-locked queue design, which is not the default.
 Source: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp).
 Every variant, measured side by side with it, is in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
@@ -344,22 +344,14 @@ Under WSL2 one such call costs several microseconds, and more when it has to wak
 The 1 job case shows the price of a single call: 7 us versus 1.6 us on Windows.
 So 40 chunks per parallel pass times a handful of passes per frame cost about 1.4 ms (an estimate).
 The sub-millisecond rounds in the table are that cost: 64 jobs with a 50 us gap took 1 ms.
-Fix: at most one notification is in flight (`m_IsWakePending`).
-The woken worker passes the wake-up on to the next sleeper when work is still queued.
-So wake-ups fan out over the workers instead of running through the submitter.
+At most one wake-up notification is in flight (`m_IsWakePending`).
+A woken worker passes it on to the next sleeper while work is still queued, so wake-ups fan out over the workers instead of running through the submitter.
 Going to sleep and leaving the wait both clear the flag, so a notification nobody consumed cannot silence later submits.
 Determinism is unaffected: the schedule of jobs never mattered.
+A single job after an idle gap still pays one wake call (7 us on WSL2), which is the floor of a futex-based wake.
 
 The cost of one futex wake under WSL2 is inferred from the 1 job row, not measured with `perf` or `strace`.
-Whether the chain wake adds latency for very long jobs is open (the burst table uses 20 ns jobs).
-Not done:
-
-- lowering `WORKER_IDLE_POLL_COUNT` or the 2 ms sleep timeout
-- a batch submit path for `ParallelFor`, since the single in-flight notification already makes it one wake per burst
-- padding `m_SleeperCount` and `m_ShouldQuit` onto separate cache lines
-
-Remaining:
-a single job after an idle gap still pays one wake call (7 us on WSL2), which is the floor of a futex-based wake.
+The burst table uses 20 ns jobs, so it does not show whether the chain wake adds latency for very long jobs.
 
 ## Fiber wait (`JobWaitType::SUSPEND_FIBER`)
 
@@ -501,7 +493,7 @@ Why this and not a lock:
 
 - With a spin lock around each deque (`SPIN_LOCKED_DEQUE`), every thief spins on the one lock the producer also needs.
   With spin-locked deques and a condition-variable wake (the `baseline` configuration), one producer feeding tiny jobs went from 141 ns per job at 2 threads to 1,482 at 28 ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#one-producer-many-threads-tiny-tiny-own-tiny-batch)).
-- The Chase-Lev deque is 1.7 to 6.5 times cheaper for one producer at 4 to 28 threads and, in one interleaved run against the earlier code, ran recursive fork-join about 5 percent faster ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#summary)).
+- The Chase-Lev deque is 1.7 to 6.5 times cheaper for one producer at 4 to 28 threads and, against the spin-locked deques, ran recursive fork-join about 5 percent faster ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#summary)).
 - A shared ring is cheaper for one producer, but it cannot run jobs that submit and wait (see "Known limits").
 
 The method is the one of Chase and Lev (2005) in the C11 memory-order form of Le et al. (2013), as the comment on [CHASE_LEV_DEQUE](../../Source/Jobs/JobSystem.h#L111) says.
@@ -514,7 +506,7 @@ When a thread's own deque and the overflow list are empty, `TryPopJob` scans the
 1. The start victim is a xorshift32 number scaled into `0 .. m_ScannedQueueCount - 1` by a multiply and a shift (no divide), from a per-thread state seeded from `m_StealSeed` and the thread index.
    With a fixed order (`self + 1`, `self + 2`, ...) every idle thread would hit the same neighbour first and they would all pile onto one deque.
 2. It visits every queue once from there, skipping its own, and tries `ChaseLevSteal` on each.
-   A thief takes **one** job per visit: stealing half the victim's deque (at most 8 jobs) made no measurable difference in an experiment.
+   A thief takes **one** job per visit: stealing half the victim's deque (at most 8 jobs) made no measurable difference.
 3. The first success returns.
    If every queue was empty or lost the race, the thread is idle and the caller decides what to do (spin in `Wait`, poll and sleep in a worker).
 
@@ -658,13 +650,13 @@ A record shared by threads cost 2.8 to 10 times a padded one in a small test ([B
 Every row of a job system comes from `JobSystemDesc::m_Allocator` (`core::HeapAllocator()` by default): the queues and their rings, the per-thread statistics, the lanes, the thread tables, the sleep state, and the fiber rows and records.
 The allocator must be thread-safe, because workers create fibers and the overflow list grows on any thread.
 It must stay valid until `DestroyJobSystem` returns, and everything taken from it is given back by then.
+That is also true when another thread than the creator destroys the system; on Windows the creator then stays a fiber (`SUSPEND_FIBER` only).
+The creator may still be running at that time and may make further systems.
+Its thread-local slot then keeps the destroyed system's id, so it finds its index in a later system by thread id.
 A failed allocation logs and aborts, except a fiber record or stack: then the thread helps while it waits, as with `JobWaitType::HELP`.
 Thread and fiber stacks do not go through it.
 Worker and blocking thread stacks reserve `JOB_THREAD_STACK_BYTES`.
 `m_BlockingThreadStartCallback` runs after each blocking thread is named and receives its scratch slot.
-That holds when another thread than the creator destroys the system; on Windows the creator then stays a fiber (`SUSPEND_FIBER` only).
-The creator may still be running at that time and may make further systems.
-Its thread-local slot then keeps the destroyed system's id, so it finds its index in a later system by thread id.
 
 ## Extending
 

@@ -491,8 +491,8 @@ namespace render
 
 		if (isMobile)
 		{
-			// Measured on a Pixel 6 Pro (ARM Mali GPU, Vulkan 1.3.283), stress scene at 10,000 instances, GPU
-			// against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame
+			// Measured on a Pixel 6 Pro (ARM Mali GPU), textured SciFiHelmet, 10,000 instances, GPU against CPU
+			// culling: 0.14 ms against 1.23 ms of CPU time and 41.0 ms against 41.1 ms of GPU time per frame
 			// (Docs/Benchmarks/Render.md). "Any size" rests on that one device and that one size: other mobile GPUs (Adreno,
 			// PowerVR, Apple, other Mali) and fewer than 10,000 instances are not measured; there the compute and
 			// indirect-draw overhead may not pay.
@@ -502,7 +502,7 @@ namespace render
 				.m_IsRecommended = true,
 				.m_IsFasterAtAnySize = true,
 				.m_Reason =
-				"compute and indirect draw; GPU culling measured faster on a mobile GPU (ARM Mali GPU)",
+				"compute and indirect draw; GPU culling measured less CPU time on a mobile GPU (ARM Mali GPU)",
 			};
 		}
 

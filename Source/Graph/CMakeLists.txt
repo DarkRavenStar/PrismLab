@@ -17,7 +17,7 @@ option(ENGINE_GRAPH_BENCH "Build engine_graph_bench" OFF)
 if(ENGINE_GRAPH_BENCH)
     engine_add_benchmark(engine_graph_bench SOURCES Bench/GraphBench.cpp LIBS engine::graph)
 
-    # What a jobs::JobSystem ParallelFor gives the DOD read-only passes (validate, topo); bench code only, no library change.
+    # What a jobs::JobSystem ParallelFor gives the DOD read-only passes (validate, topo); bench code only.
     engine_add_benchmark(engine_graph_dod_parallel_bench SOURCES Bench/GraphParallelBench.cpp LIBS engine::graph engine::jobs)
 
     # Level-by-level work (GraphJobs.h) on wide, chain and layered graphs: serial against ParallelFor per level, bench code only.

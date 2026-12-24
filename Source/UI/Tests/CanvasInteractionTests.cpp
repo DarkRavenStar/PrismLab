@@ -3653,7 +3653,7 @@ TEST_CASE("GPU canvas pending ranges that collapse still cover edits made out of
 // What one steady canvas frame costs by view, CPU path, nothing changed since the last frame: at the lowest zoom (low level of
 // detail; shows every card of the small scene and the part of the large one that fits the display), at zoom 1 with a few cards
 // in view, and with none in view (the cost of rejecting every card and link). It prints microseconds per frame together with
-// the cards and links drawn; the numbers decide whether the per-link and per-card scans before rejection need an index.
+// the cards and links drawn, which shows what the per-link and per-card scans before rejection cost.
 TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 {
 #ifdef NDEBUG
@@ -3761,7 +3761,7 @@ TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 	}
 }
 
-// The two numbers behind the questions "does FindLinkedSockets allocate too much" and "does NodeRow need a hot and cold split":
+// What FindLinkedSockets and a scan over the card rows cost:
 // the cost of one call on 2000 chained cards, and how many 64-byte cache lines a scan over the card rows touches.
 TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 {
@@ -3829,8 +3829,8 @@ TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 // What the layout rebuild costs while a node is dragged. A move bypasses the layout cache (ComputeLayout checks
 // DragType::MOVE), so every frame of the drag reads every NodeRow, SocketRow and LinkRow again. Nothing changes between the
 // timed calls, so the hit grid stays valid and the time is the rebuild itself. It prints microseconds per rebuild and per
-// card with the bytes of the rows read, and the cost of the same call when the cache holds. The numbers decide whether
-// NodeRow and SocketRow need a hot and cold split; the "ui.layout" profile zone shows the same cost in a trace.
+// card with the bytes of the rows read, and the cost of the same call when the cache holds.
+// The "ui.layout" profile zone shows the same cost in a trace.
 TEST_CASE("CanvasLayoutRebuildDuringNodeDragAt200And2000And10000Cards")
 {
 #ifdef NDEBUG

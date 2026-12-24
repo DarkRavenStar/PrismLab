@@ -440,10 +440,10 @@ These names have no `PRISMLAB_` prefix; they belong to the platform SDKs and too
 | `LLVM_ROOT` | the LLVM folder holding `bin/clang++.exe` | preset `clang` | the Visual Studio copy, `%ProgramFiles%\LLVM`, `PATH` |
 | `ZIG_ROOT` | the folder with `zig.exe` | preset `zig` | `zig` on `PATH` |
 | `CCACHE` | `ccache.exe` | preset `window` | `PATH`, `%ChocolateyInstall%\bin`, else no ccache |
-| `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | the Android SDK and NDK | `android-*` presets, `Android.py` | the SDK in `.tooling/android-sdk` in the folder that holds the repository, else `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
+| `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | the Android SDK and NDK | `android-*` presets, `Android.py` | the SDK in a `.tooling/android-sdk` folder next to the checkout, if there is one, else `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
 | `JAVA_HOME` | a JDK 17 or 21 | `Android.py` | `%ProgramFiles%\Eclipse Adoptium`, `%ProgramFiles%\Java`, `/usr/lib/jvm` |
-| `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | emulator images, the Gradle cache | `Android.py` | `.tooling/android-avd` and `.tooling/gradle-home` in the folder that holds the repository, else `~/.android/avd` and `~/.gradle` |
-| `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | `ohos-*` presets | the newest `ohos*` folder under `.tooling` in the folder that holds the repository; else the preset is reported missing |
+| `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | emulator images, the Gradle cache | `Android.py` | `.tooling/android-avd` and `.tooling/gradle-home` next to the checkout, if there are any, else `~/.android/avd` and `~/.gradle` |
+| `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | `ohos-*` presets | the newest `ohos*` folder under a `.tooling` folder next to the checkout, if there is one; else the preset is reported missing |
 
 #### `PRISMLAB_*` project variables
 
@@ -569,7 +569,7 @@ Nothing in them is specific to one machine: compilers, SDKs and Visual Studio ar
 3. Install the formatter extension.
    It is not on the Marketplace: it is built from [`Tools/CodeFormat/vscode`](../Tools/CodeFormat/vscode).
    Run the task `prismlab: build and install the formatter extension` (needs Node.js and npm).
-   It runs `npm ci`, packages `dist/codeformat-cpp.vsix` and installs it with `code --install-extension`.
+   It runs `npm ci`, packages `Tools/CodeFormat/vscode/dist/codeformat-cpp.vsix` and installs it with `code --install-extension`.
    Until it is installed, saving a C++ file does not format it; use the task `prismlab: format active file` instead.
 4. If you did not click **Allow** in step 1, run the task `prismlab: generate compile_commands.json`, or just build: the first build writes it too.
 

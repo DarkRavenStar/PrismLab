@@ -2,7 +2,7 @@
 
 This page is for anyone who changes metagen or its CMake batching and wants to know what a run costs and where the time goes.
 It holds two measured sets, newest first.
-Neither replaces the other: the machine, compiler and corpus differ, and both stay as facts.
+The machine, compiler and corpus differ between them, so compare numbers only within one set.
 
 Summary of the newest set (2000 synthetic headers, 7031.0 KB, Release, one machine):
 

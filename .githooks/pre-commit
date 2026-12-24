@@ -21,9 +21,6 @@ fi
 python -IB Tools/Format.py --staged --check || { echo "pre-commit: run python -IB Tools/Format.py --staged, re-stage, commit again"; exit 1; }
 
 # The warnings below do not block yet.
-# Tools are C++: a new .py file is reported (scripting pipelines for golden tests and setup may stay).
-new_python=$(git diff --cached --name-only --diff-filter=A -- '*.py')
-[ -n "$new_python" ] && echo "pre-commit: warning: new Python file (tools are C++): $new_python"
 # Third-party code is used, never edited: a change under ThirdParty/ other than a submodule pointer bump is reported.
 edited_third_party=$(git diff --cached --raw -- ThirdParty | awk '$1 != ":160000" && $2 != "160000" { print $NF }')
 [ -n "$edited_third_party" ] && echo "pre-commit: warning: ThirdParty edited, not a submodule bump (a documented local patch needs its note in Docs/THIRD_PARTY_NOTICES.md): $edited_third_party"

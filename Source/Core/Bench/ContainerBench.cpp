@@ -11,8 +11,8 @@
 //                groups, grows at 7/8, erase leaves a tombstone only in a group that was ever full
 //      for inserts into an empty map, hits and misses in shuffled order, and erase+insert churn at a constant size.
 //   2. core::SlotTable's live-slot bitset (one bit per slot plus a summary word per 64 words, kept beside the LIFO free list)
-//      against the free list alone, for allocate / free churn and for visiting the slots in use (Graph.cpp's IsSlotInUse
-//      loop over every row against ForEachLiveSlot), on 1,048,576 slots and on HandlePool<T> items.
+//      against the free list alone, for allocate / free churn and for visiting the slots in use (a loop over every row
+//      that asks IsSlotInUse, against ForEachLiveSlot), on 1,048,576 slots and on HandlePool<T> items.
 // Run the Release build: engine_core_container_bench. Results are in Docs/Benchmarks/Core.md.
 
 #include <algorithm>
@@ -922,7 +922,7 @@ namespace
 				}
 			);
 
-			// visit every slot in use: Graph.cpp's IsSlotInUse loop over every row, against the bitset
+			// visit every slot in use: an IsSlotInUse loop over every row, against the bitset
 			const f64 visitRows = MedianNanosecondsPerOperation
 			(
 				live,
