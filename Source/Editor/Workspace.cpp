@@ -4433,10 +4433,10 @@ namespace
 		{
 			const std::string_view name = TakeListName(list);
 
-			const bool hasName = !name.empty();
+			const bool isEmpty = name.empty();
 			const bool isPopup = IsStartupPopupName(name);
 
-			if (hasName && !isPopup)
+			if (!isEmpty && !isPopup)
 			{
 				return STARTUP_OPTIONS_FRAME + 1;
 			}
