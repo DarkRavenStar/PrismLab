@@ -51,8 +51,9 @@ namespace
 		return std::chrono::duration<f64, std::milli>(Clock::now().time_since_epoch()).count();
 	}
 
+	// The lattice and the circle of the camera around it, which runs outside the lattice.
 	// The x / z translation of a 3x4 affine is m_Values[3] and m_Values[11].
-	editor::StressMapBounds MeasureMapBounds(const std::vector<render::StressInstance>& instances)
+	editor::StressMapBounds MeasureMapBounds(const std::vector<render::StressInstance>& instances, u32 instanceCount)
 	{
 		editor::StressMapBounds bounds =
 		{
@@ -69,6 +70,15 @@ namespace
 			bounds.m_MinZ = std::min(bounds.m_MinZ, instance.m_WorldFromLocal.m_Values[11]);
 			bounds.m_MaxZ = std::max(bounds.m_MaxZ, instance.m_WorldFromLocal.m_Values[11]);
 		}
+
+		const render::StressCameraState camera =
+			render::MakeStressCamera(instanceCount, editor::STRESS_LATTICE_SPACING, DEFAULT_ASPECT, 0.0f);
+
+		const f32 orbitRadius = camera.m_Position.z; // at angle 0 the camera stands on the z axis
+		bounds.m_MinX = std::min(bounds.m_MinX, -orbitRadius);
+		bounds.m_MaxX = std::max(bounds.m_MaxX, orbitRadius);
+		bounds.m_MinZ = std::min(bounds.m_MinZ, -orbitRadius);
+		bounds.m_MaxZ = std::max(bounds.m_MaxZ, orbitRadius);
 
 		return bounds;
 	}
@@ -108,8 +118,13 @@ namespace
 			return;
 		}
 
-		const render::StressCameraState camera =
-			render::MakeStressCamera(panel.m_BuiltInstanceCount, 2.0f, DEFAULT_ASPECT, panel.m_OrbitAngle);
+		const render::StressCameraState camera = render::MakeStressCamera
+		(
+			panel.m_BuiltInstanceCount,
+			editor::STRESS_LATTICE_SPACING,
+			DEFAULT_ASPECT,
+			panel.m_OrbitAngle
+		);
 
 		const render::CullView view =
 			render::MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, render::PassType::FORWARD);
@@ -225,8 +240,13 @@ namespace
 			drawList->AddRectFilled(point, ImVec2(point.x + visibleDotSize, point.y + visibleDotSize), colour);
 		}
 
-		const render::StressCameraState camera =
-			render::MakeStressCamera(panel.m_BuiltInstanceCount, 2.0f, DEFAULT_ASPECT, panel.m_OrbitAngle);
+		const render::StressCameraState camera = render::MakeStressCamera
+		(
+			panel.m_BuiltInstanceCount,
+			editor::STRESS_LATTICE_SPACING,
+			DEFAULT_ASPECT,
+			panel.m_OrbitAngle
+		);
 
 		const ImVec2 cam = toMap(camera.m_Position.x, camera.m_Position.z);
 		drawList->AddCircleFilled(cam, ui::Scaled(MAP_CAMERA_RADIUS), ui::ThemeColor(ui::ColorRole::ACTIVE_NODE), 16);
@@ -551,10 +571,16 @@ namespace editor
 		panel.m_Scene = render::StressScene{};
 		const u32 count = STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex];
 		const f64 startMs = NowMs();
-		render::CreateStressScene(panel.m_Scene, { .m_InstanceCount = count }, DEFAULT_ASPECT, panel.m_Context.m_Allocator);
+		render::CreateStressScene
+		(
+			panel.m_Scene,
+			{ .m_InstanceCount = count, .m_Spacing = STRESS_LATTICE_SPACING },
+			DEFAULT_ASPECT,
+			panel.m_Context.m_Allocator
+		);
 
 		panel.m_BuildMs = static_cast<f32>(NowMs() - startMs);
-		panel.m_MapBounds = MeasureMapBounds(panel.m_Scene.m_SourceInstances);
+		panel.m_MapBounds = MeasureMapBounds(panel.m_Scene.m_SourceInstances, count);
 		panel.m_BuiltInstanceCount = count;
 		++panel.m_SceneSerial;
 		panel.m_HistoryWriteIndex = 0;

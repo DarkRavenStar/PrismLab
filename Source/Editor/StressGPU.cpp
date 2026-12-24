@@ -14,7 +14,6 @@
 
 namespace
 {
-	constexpr f32 STRESS_LATTICE_SPACING = 2.0f; // lattice spacing the panel builds its scene with
 
 	bool CreateStressGPU(editor::StressGPU& gpu, editor::EditorGPU& editorGpu)
 	{
@@ -251,7 +250,7 @@ namespace
 		char shaderDirectory[512];
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 		const render::ParticleDesc desc =
-			render::MakeStressParticleDesc(panel.m_BuiltInstanceCount, STRESS_LATTICE_SPACING, wanted);
+			render::MakeStressParticleDesc(panel.m_BuiltInstanceCount, editor::STRESS_LATTICE_SPACING, wanted);
 
 		if (!render::CreateParticles(gpu.m_Particles, editorGpu.m_Device, desc, shaderDirectory, gpu.m_Renderer.m_SampleCount))
 		{
@@ -336,7 +335,7 @@ namespace
 	{
 		const f32 aspect = static_cast<f32>(gpu.m_Width) / static_cast<f32>(gpu.m_Height);
 		const render::StressCameraState camera =
-			render::MakeStressCamera(panel.m_BuiltInstanceCount, STRESS_LATTICE_SPACING, aspect, panel.m_OrbitAngle);
+			render::MakeStressCamera(panel.m_BuiltInstanceCount, editor::STRESS_LATTICE_SPACING, aspect, panel.m_OrbitAngle);
 
 		const render::CullView cullView =
 			render::MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, render::PassType::FORWARD);

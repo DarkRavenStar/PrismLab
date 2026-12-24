@@ -338,66 +338,85 @@ TEST_CASE("ANewPictureSizeKeepsTheZoomOfTheLiveFrameGraph")
 	CHECK(panel.m_Canvas.m_IsFitPending); // another pass
 }
 
+namespace
+{
+	// Everything the Frame Graph panel shows of the demo frame while the pointer rests on a linked output of this shape.
+	std::string TextWithPointerOnSocket(ui::SocketShape shape)
+	{
+		ImGuiContext* context = ImGui::CreateContext();
+		ImGuiIO& io = ImGui::GetIO();
+		io.IniFilename = nullptr;
+		io.DisplaySize = ImVec2(1600.0f, 900.0f);
+		u8* pixels = nullptr;
+		int width = 0;
+		int height = 0;
+		io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+		ui::Context fonts;
+		ui::SetCurrentContext(&fonts);
+		std::string shown;
+
+		{
+			constexpr u32 FRAME_COUNT = 6;
+			editor::FrameGraphPanel panel;
+			editor::SetFrameGraph(panel, editor::MakeDemoFrameGraph(), false);
+			REQUIRE(!panel.m_Links.empty());
+
+			for (u32 frame = 0; frame < FRAME_COUNT; ++frame)
+			{
+				ImGui::NewFrame();
+				ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+				ImGui::SetNextWindowSize(ImVec2(1500.0f, 850.0f));
+				ImGui::LogToBuffer(); // what the panel shows, as text
+				editor::DrawFrameGraphPanel(panel);
+				shown += context->LogBuffer.c_str();
+				ImGui::LogFinish();
+				ImGui::Render();
+
+				// a linked output that is drawn: a graph wider than the panel starts partly out of view
+				const ui::Rect visible = ui::VisibleWorldRect(panel.m_Canvas.m_View, panel.m_Canvas.m_ScreenSize);
+				const auto inView = std::ranges::find_if
+				(
+					panel.m_Links,
+					[&](const ui::LinkRow& link)
+					{
+						const bool isWanted = panel.m_Sockets[link.m_FromSocket].m_Shape == shape;
+
+						return isWanted && ui::ContainsPoint(visible, panel.m_Canvas.m_SocketPositions[link.m_FromSocket]);
+					}
+				);
+
+				REQUIRE(inView != panel.m_Links.end());
+				const ui::Vec2 pointer = ui::WorldToScreen
+				(
+					panel.m_Canvas.m_View,
+					panel.m_Canvas.m_ScreenOrigin,
+					panel.m_Canvas.m_SocketPositions[inView->m_FromSocket]
+				);
+
+				io.AddMousePosEvent(pointer.x, pointer.y);
+			}
+		}
+
+		ui::SetCurrentContext(nullptr);
+		ImGui::DestroyContext(context);
+
+		return shown;
+	}
+} // namespace
+
 TEST_CASE("TheTooltipsOfTheFrameGraphOfferNoEdit")
 {
-	ImGuiContext* context = ImGui::CreateContext();
-	ImGuiIO& io = ImGui::GetIO();
-	io.IniFilename = nullptr;
-	io.DisplaySize = ImVec2(1600.0f, 900.0f);
-	u8* pixels = nullptr;
-	int width = 0;
-	int height = 0;
-	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-	ui::Context fonts;
-	ui::SetCurrentContext(&fonts);
-	std::string shown;
-
-	{
-		constexpr u32 FRAME_COUNT = 6;
-		editor::FrameGraphPanel panel;
-		editor::SetFrameGraph(panel, editor::MakeDemoFrameGraph(), false);
-		REQUIRE(!panel.m_Links.empty());
-
-		for (u32 frame = 0; frame < FRAME_COUNT; ++frame)
-		{
-			ImGui::NewFrame();
-			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-			ImGui::SetNextWindowSize(ImVec2(1500.0f, 850.0f));
-			ImGui::LogToBuffer(); // what the panel shows, as text
-			editor::DrawFrameGraphPanel(panel);
-			shown += context->LogBuffer.c_str();
-			ImGui::LogFinish();
-			ImGui::Render();
-
-			// a linked output that is drawn: a graph wider than the panel starts partly out of view
-			const ui::Rect visible = ui::VisibleWorldRect(panel.m_Canvas.m_View, panel.m_Canvas.m_ScreenSize);
-			const auto inView = std::ranges::find_if
-			(
-				panel.m_Links,
-				[&](const ui::LinkRow& link)
-				{
-					const bool isTexture = panel.m_Sockets[link.m_FromSocket].m_Shape == ui::SocketShape::SQUARE;
-
-					return isTexture && ui::ContainsPoint(visible, panel.m_Canvas.m_SocketPositions[link.m_FromSocket]);
-				}
-			);
-
-			REQUIRE(inView != panel.m_Links.end());
-			const ui::Vec2 pointer = ui::WorldToScreen
-			(
-				panel.m_Canvas.m_View,
-				panel.m_Canvas.m_ScreenOrigin,
-				panel.m_Canvas.m_SocketPositions[inView->m_FromSocket]
-			);
-
-			io.AddMousePosEvent(pointer.x, pointer.y);
-		}
-	}
-
-	ui::SetCurrentContext(nullptr);
-	ImGui::DestroyContext(context);
-	CHECK(shown.find("resource handle") != std::string::npos); // the tooltip of the socket is there
+	const std::string shown = TextWithPointerOnSocket(ui::SocketShape::SQUARE);
+	CHECK(shown.find("color texture") != std::string::npos); // the tooltip of the socket is there
 	CHECK(shown.find("removes") == std::string::npos);
+}
+
+// The canvas is that of the material graph, where a diamond is a value that varies per pixel. Here it is a depth texture.
+TEST_CASE("TheTooltipsOfTheFrameGraphNameTheResource")
+{
+	const std::string shown = TextWithPointerOnSocket(ui::SocketShape::DIAMOND);
+	CHECK(shown.find("depth texture") != std::string::npos);
+	CHECK(shown.find("varying per pixel") == std::string::npos);
 }
 
 // The panel is narrow in the default layout: the summary and a long diagnostic wrap instead of ending at its edge.

@@ -18,9 +18,9 @@ Off-screen nodes and links are culled.
 
 ## The node canvas
 
-`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L524), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4587-L4624)) draws and edits a node graph inside the current Dear ImGui window.
+`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L526), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4756-L4794)) draws and edits a node graph inside the current Dear ImGui window.
 It owns no document.
-The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L130-L146)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
+The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L131-L147)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
 The canvas keeps only view and interaction state in `CanvasState` (pan and zoom, selection bitsets, the running drag, hover, caches) and reports what the user did as `CanvasEvents` (moved nodes, added and removed links, an edited value, a request to delete or paste).
 The document applies the events.
 So the canvas never writes into the graph, and the same canvas serves the material graph, the frame graph and the mock documents.
@@ -82,7 +82,7 @@ The grid is emptied only when a byte comparison finds that a layout it was built
 
 On the native Vulkan editor the canvas does not tessellate cards and wires into Dear ImGui vertex buffers.
 `CanvasOptions::m_Gpu` carries a callback, and when it is set `DrawCanvas` fills `CanvasGPUScene` instead ([CanvasGPU.h](../../Source/UI/CanvasGPU.h), [CanvasGPUBuild.h](../../Source/UI/CanvasGPUBuild.h)) and adds Dear ImGui draw callbacks that the editor answers ([VulkanCanvas.cpp](../../Source/Editor/VulkanCanvas.cpp)).
-The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2233-L2237)).
+The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2232-L2236)).
 
 ```mermaid
 flowchart LR

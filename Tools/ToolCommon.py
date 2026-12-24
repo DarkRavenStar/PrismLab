@@ -158,6 +158,21 @@ def find_vulkan_tool(name):
     return shutil.which(name)
 
 
+def project_version(root=ROOT):
+    """The version of PrismLab, "major.minor.patch", from the project() line of the root CMakeLists.txt."""
+    text = (root / "CMakeLists.txt").read_text(encoding="utf-8")
+    found = re.search(r"^project\(prismlab VERSION ([0-9]+\.[0-9]+\.[0-9]+) ", text, re.M)
+    if found is None:
+        raise SystemExit("CMakeLists.txt: no line `project(prismlab VERSION <major>.<minor>.<patch> ...)`")
+    return found[1]
+
+
+def version_code(version):
+    """The whole number by which Android and OpenHarmony tell a newer app from an older one: 1.2.3 is 1002003."""
+    major, minor, patch = map(int, version.split("."))
+    return major * 1_000_000 + minor * 1_000 + patch
+
+
 def parse_size(value):  # argparse type of the launchers' --size: WIDTHxHEIGHT, both positive
     match = re.fullmatch(r"([0-9]+)x([0-9]+)", value)
     if not match or any(int(part) < 1 or int(part) > 2147483647 for part in match.groups()):

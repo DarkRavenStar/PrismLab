@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -189,6 +190,9 @@ class OHOSPackTests(unittest.TestCase):
             self.assertTrue((rawfile / "models/FlightHelmet_1k.glb").is_file())
             self.assertTrue((rawfile / "models/courtyard.exr").is_file())
             self.assertTrue(hap.is_file())
+            cmake = (ohos.tool_common.ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+            version = re.search(r"project\(prismlab VERSION ([0-9.]+)", cmake)[1]
+            self.assertIn(f'"versionName": "{version}"', (project / "AppScope/app.json5").read_text(encoding="utf-8"))
             self.assertEqual(sorted(os.listdir(rawfile / "shaders")), ["shader.spv"])
             generate.assert_called_once()
             self.assertTrue(libraries.is_dir())

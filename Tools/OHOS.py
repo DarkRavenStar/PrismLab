@@ -358,10 +358,11 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
 """,
     )
     write("entry/build-profile.json5", '{ "apiType": "stageMode", "buildOption": {}, "targets": [ { "name": "default" } ] }\n')
+    version = tool_common.project_version()
     write(
         "AppScope/app.json5",
-        f"""{{ "app": {{ "bundleName": "{BUNDLE}", "vendor": "example", "versionCode": 1000000,
-  "versionName": "1.0.0", "icon": "$media:layered_image", "label": "$string:app_name" }} }}
+        f"""{{ "app": {{ "bundleName": "{BUNDLE}", "vendor": "example", "versionCode": {tool_common.version_code(version)},
+  "versionName": "{version}", "icon": "$media:layered_image", "label": "$string:app_name" }} }}
 """,
     )
     module = "entry/src/main/module.json5"

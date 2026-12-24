@@ -4564,6 +4564,39 @@ namespace
 		drawList->PopClipRect();
 	}
 
+	// What a socket's shape stands for in a material graph.
+	const char* ValueShapeName(ui::SocketShape shape)
+	{
+		switch (shape)
+		{
+			case ui::SocketShape::CIRCLE: return "uniform value";
+			case ui::SocketShape::SQUARE: return "resource handle";
+			default: return "varying per pixel";
+		}
+	}
+
+	// What it stands for in a frame graph (CanvasOptions::m_AreSocketsResources).
+	const char* ResourceShapeName(ui::SocketShape shape)
+	{
+		switch (shape)
+		{
+			case ui::SocketShape::CIRCLE: return "buffer";
+			case ui::SocketShape::SQUARE: return "color texture";
+			default: return "depth texture";
+		}
+	}
+
+	// The tooltip of a hovered socket in a frame graph: the texture or buffer behind it.
+	void ShowResourceTooltip(const ui::SocketRow& socket)
+	{
+		ImGui::BeginTooltip();
+		ImGui::PushStyleColor(ImGuiCol_Text, ui::SocketColor(socket.m_Type));
+		ImGui::TextUnformatted(socket.m_Name);
+		ImGui::PopStyleColor();
+		ImGui::TextDisabled("%s", ResourceShapeName(socket.m_Shape));
+		ImGui::EndTooltip();
+	}
+
 	// The tooltip of a hovered socket: its type, name, shape (uniform, resource or varying) and how to unlink it.
 	void ShowSocketTooltip(const ui::CanvasState& canvasState, const ui::GraphView& graphView, bool isReadOnly)
 	{
@@ -4575,13 +4608,7 @@ namespace
 		ImGui::PopStyleColor();
 		ImGui::SameLine();
 		ImGui::TextDisabled("%s", socket.m_Name);
-		ImGui::TextDisabled
-		(
-			"%s",
-			socket.m_Shape == ui::SocketShape::CIRCLE       ? "uniform value"
-				: socket.m_Shape == ui::SocketShape::SQUARE ? "resource handle"
-															: "varying per pixel"
-		);
+		ImGui::TextDisabled("%s", ValueShapeName(socket.m_Shape));
 
 		if (!isReadOnly && canvasState.m_IsSocketLinked[canvasState.m_HoveredSocket])
 		{
@@ -4591,18 +4618,23 @@ namespace
 		ImGui::EndTooltip();
 	}
 
-	// The tooltip of a hovered link: its socket types, the node titles and how to remove it.
-	void ShowLinkTooltip(const ui::CanvasState& canvasState, const ui::GraphView& graphView, bool isReadOnly)
+	// The tooltip of a hovered link: its socket types (its resource in a frame graph), the node titles and how to remove it.
+	void ShowLinkTooltip(const ui::CanvasState& canvasState, const ui::GraphView& graphView, const ui::CanvasOptions& options)
 	{
 		CORE_ASSERT(canvasState.m_HoveredLink < graphView.m_Links.size());
 		const ui::LinkRow& link = graphView.m_Links[canvasState.m_HoveredLink];
+		const ui::SocketRow& from = graphView.m_Sockets[link.m_FromSocket];
+		const ui::SocketRow& to = graphView.m_Sockets[link.m_ToSocket];
 		ImGui::BeginTooltip();
-		ImGui::Text
-		(
-			"%s -> %s",
-			ui::SocketTypeName(graphView.m_Sockets[link.m_FromSocket].m_Type),
-			ui::SocketTypeName(graphView.m_Sockets[link.m_ToSocket].m_Type)
-		);
+
+		if (options.m_AreSocketsResources)
+		{
+			ImGui::Text("%s (%s)", from.m_Name, ResourceShapeName(from.m_Shape));
+		}
+		else
+		{
+			ImGui::Text("%s -> %s", ui::SocketTypeName(from.m_Type), ui::SocketTypeName(to.m_Type));
+		}
 
 		ImGui::TextDisabled
 		(
@@ -4611,7 +4643,7 @@ namespace
 			graphView.m_Nodes[canvasState.m_SocketOwnerNodes[link.m_ToSocket]].m_Title
 		);
 
-		if (!isReadOnly)
+		if (!options.m_IsReadOnly)
 		{
 			ImGui::TextDisabled("Click selects it; Delete or X then removes it. Alt click removes it at once.");
 		}
@@ -4629,6 +4661,10 @@ namespace
 		{
 			ImGui::SetTooltip("%s", painter.m_ClippedTextTooltip);
 		}
+		else if (frame.m_Options.m_AreSocketsResources && canvasState.m_HoveredSocket != ui::INVALID_INDEX)
+		{
+			ShowResourceTooltip(graphView.m_Sockets[canvasState.m_HoveredSocket]);
+		}
 		else if (canvasState.m_HoveredSocket != ui::INVALID_INDEX)
 		{
 			ShowSocketTooltip(canvasState, graphView, frame.m_Options.m_IsReadOnly);
@@ -4640,7 +4676,7 @@ namespace
 		}
 		else if (canvasState.m_HoveredLink != ui::INVALID_INDEX)
 		{
-			ShowLinkTooltip(canvasState, graphView, frame.m_Options.m_IsReadOnly);
+			ShowLinkTooltip(canvasState, graphView, frame.m_Options);
 		}
 		else if (frame.m_IsOverZoomIn || frame.m_IsOverZoomOut)
 		{

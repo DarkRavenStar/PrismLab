@@ -644,3 +644,16 @@ TEST_CASE("TheDockSpaceFollowsTheSystemEdgesAfterARotation")
 	CHECK(second.m_WorkArea.Min.y == second.m_MenuBar.Max.y);
 	CHECK(second.m_WorkArea.Max.y == second.m_StatusBar.Min.y);
 }
+
+// SDL's Direct3D 9 renderer sends SDL_EVENT_RENDER_TARGETS_RESET at every change of the window's size. It is about textures
+// that are drawn into, which the editor has none of; SDL keeps the others.
+TEST_CASE("OnlyAResetOfTheDeviceLosesTheTexturesOfTheRenderer")
+{
+	SDL_Event event = {};
+	event.type = SDL_EVENT_RENDER_DEVICE_RESET;
+	CHECK(editor_host::AreRendererTexturesLost(event));
+	event.type = SDL_EVENT_RENDER_TARGETS_RESET;
+	CHECK_FALSE(editor_host::AreRendererTexturesLost(event));
+	event.type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+	CHECK_FALSE(editor_host::AreRendererTexturesLost(event));
+}

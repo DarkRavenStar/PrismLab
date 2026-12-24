@@ -9,8 +9,13 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace platform
 {
 	std::filesystem::path MakeFilePath(const std::string& path);
+
+	// The paths of the files and folders in `folder`, in no order; false when it cannot be listed. For a folder whose path may
+	// be long: std::filesystem of MinGW lists the working folder in place of one above 259 characters, prefix or not.
+	bool ListFolder(const std::filesystem::path& folder, std::vector<std::filesystem::path>& entries);
 } // namespace platform

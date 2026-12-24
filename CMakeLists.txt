@@ -1,7 +1,8 @@
 # CMakeLists.txt
 # PrismLab: node-graph material workbench. Builds the engine modules (Source/), SDL3 and Dear ImGui (docking, from the ThirdParty/ submodules).
 cmake_minimum_required(VERSION 3.22)  # 3.22 so the Android SDK CMake (3.22.1) can build it
-project(prismlab VERSION 0.1.0 LANGUAGES C CXX)
+# The one place of the version: prismlab_cli --version, the text of the packages, and the Android and OpenHarmony apps take it.
+project(prismlab VERSION 1.0.1 LANGUAGES C CXX)
 
 # The OpenHarmony SDK's libc++ (15) hides std::ranges algorithms unless experimental parts are enabled.
 if(OHOS)

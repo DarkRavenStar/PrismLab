@@ -28,7 +28,7 @@ There are two renderers behind the same `Device` API, and it helps to know which
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
   It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2309).
-  The editor's stress panel ([the editor's stress panel](../Source/Editor/StressGPU.cpp#L276)), the material preview and the render tool use it.
+  The editor's stress panel ([the editor's stress panel](../Source/Editor/StressGPU.cpp#L275)), the material preview and the render tool use it.
 
 Both paths record a frame graph, run it on a `Device`, and draw into an offscreen colour texture.
 Neither draws into a swapchain image.
@@ -448,7 +448,7 @@ What happens next depends on who asked for the frame.
   [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2061) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2108).
   Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1258) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1826) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1846).
 - **Editor with an SDL renderer.**
-  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L809) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L302)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L389)).
+  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L809) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L301)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L388)).
   SDL then draws that texture and presents the window.
 
 ## Not covered here

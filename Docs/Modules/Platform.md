@@ -14,6 +14,7 @@ It covers:
 - file change notification
 - crash files
 - atomic file writing
+- a file lock that keeps running copies of the editor apart
 - an idle gate that skips redraws of an unchanged picture
 
 ## Used by
@@ -29,6 +30,7 @@ Each entry below names the module, its state and who calls it.
   editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
 - **`FilePath`** (used):
   editor documents and file lists; the path that `std::filesystem` calls take, so that they reach a file with a long path on Windows as `FileRead` and `FileWrite` do.
+  Also a listing of a folder with a long path, which `std::filesystem` of MinGW answers with the working folder.
 - **`FileStamp`** (used):
   editor documents and the Outliner's scene file; a hash of what was last read or written, so that Save does not replace another program's change.
 - **`FileLock`** (used):
@@ -246,7 +248,7 @@ flowchart TD
   a late wake-up of one frame then does not push every following frame later.
 
 With the frame limiter on, the editor calls it at the end of every frame in this order:
-`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3328-L3357)).
+`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3327-L3356)).
 Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1382-L1387)).
 
 
@@ -420,6 +422,8 @@ Reading the output, with no symbols in the shipped program:
 
 The report's frames come from a frame-pointer walk, so it is complete only when the program keeps frame pointers (`-fno-omit-frame-pointer`).
 `stack_candidate` lines list words on the stack that point into a loaded module: they are likely return addresses, and may be stale.
+A word can also be a pointer to a function: where the two readings differ, `SymbolizeCrash.py` prints both ("or a pointer to").
+It also says when a report is cut, that is, when its last lines are missing.
 
 **Limits.**
 A thread that did not register cannot report a stack overflow on Linux, because it has no alternate signal stack.

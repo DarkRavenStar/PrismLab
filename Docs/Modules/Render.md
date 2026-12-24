@@ -86,7 +86,7 @@ Culling, level of detail and back-face culling each have their own section.
 On the GPU path with occlusion the passes are `Uploads` -> `Particles` -> `CullPhase1` -> `Forward` -> `HizPass0..2` -> `CullPhase2` -> `UpdateHistory` -> `ForwardPhase2` -> `Readback`.
 `HizPass0..2` are compute passes that build up to four pyramid levels each (see "Hi-Z occlusion culling").
 `prismlab_render --scene stress --cull gpu --occlusion on --frame-graph` prints it.
-The Frame Graph panel of the editor draws the plan of the editor's own scenes (compute passes blue, buffers as circle sockets); they run without occlusion.
+The Frame Graph panel of the editor draws the plan of the material preview (compute passes blue, buffers as circle sockets), not that of the stress picture or the Model Viewer; the preview runs without occlusion.
 
 ## Frame graph
 

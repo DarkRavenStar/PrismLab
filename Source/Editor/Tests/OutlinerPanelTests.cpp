@@ -212,6 +212,44 @@ TEST_CASE("OutlinerDrawsTheRowsInViewFromAKeptTree")
 	ImGui::DestroyContext(context);
 }
 
+// The list takes the height of its first row for every row. A model file may hold a name with a line break.
+TEST_CASE("ANameWithLineBreaksKeepsTheHeightOfItsRow")
+{
+	ImGuiContext* context = ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+	io.DeltaTime = SECONDS_PER_FRAME;
+	u8* pixels = nullptr;
+	int width = 0;
+	int height = 0;
+	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
+	const auto countDrawnRows = [](const char* rootName)
+	{
+		editor::OutlinerPanel panel;
+		const scene::NodeHandle root = scene::CreateNode(panel.m_Scene, { .m_Name = rootName });
+
+		for (u32 child = 0; child < CHILD_COUNT; ++child)
+		{
+			scene::CreateNode(panel.m_Scene, { .m_Parent = root, .m_Name = "child" });
+		}
+
+		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+		{
+			DrawFrame(panel);
+		}
+
+		return panel.m_DrawnRowCount;
+	};
+
+	const u32 usualCount = countDrawnRows("root");
+	REQUIRE(usualCount > 2);
+	CHECK(countDrawnRows("root\npart\nof\nthe\nmodel") == usualCount);
+
+	ImGui::DestroyContext(context);
+}
+
 TEST_CASE("OutlinerRenameKeepsClosedNodesClosed")
 {
 	ImGuiContext* context = ImGui::CreateContext();

@@ -16,6 +16,7 @@
 
 #include "Platform/ContentURI.h"
 #include "Platform/FileLock.h"
+#include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
@@ -472,6 +473,36 @@ TEST_CASE("WriteFileAtomically refuses a path that is not valid UTF-8 (Windows)"
 
 // Windows opens a plain path only below 260 characters. The temporary file of a save has a longer name than its target, so a
 // file that opened could not be saved.
+TEST_CASE("ListFolder names what is in a folder with a long path (Windows)")
+{
+	constexpr size_t NAME_LENGTH = 120;
+	const WriteTestFolder folder("prismlab_list_long_folder");
+	const std::wstring name(NAME_LENGTH, L'n');
+	const std::filesystem::path parent =
+		L"\\\\?\\" + (std::filesystem::absolute(folder.m_Path) / name).make_preferred().native();
+
+	const std::filesystem::path longFolder = parent / name;
+	REQUIRE(std::filesystem::create_directories(longFolder));
+	std::vector<std::filesystem::path> entries;
+	CHECK(platform::ListFolder(longFolder, entries));
+	CHECK(entries.empty());
+
+	std::ofstream(longFolder / "inside.txt", std::ios::binary) << "text";
+	CHECK(platform::ListFolder(longFolder, entries));
+	REQUIRE(entries.size() == 1);
+	CHECK(entries[0] == longFolder / "inside.txt");
+	CHECK(platform::ListFolder(parent, entries));
+	REQUIRE(entries.size() == 1);
+	CHECK(entries[0] == longFolder);
+	CHECK_FALSE(platform::ListFolder(longFolder / "missing", entries));
+
+	// the clean-up of the test folder does not reach a path this long
+	std::error_code ignored;
+	std::filesystem::remove(longFolder / "inside.txt", ignored);
+	std::filesystem::remove(longFolder, ignored);
+	std::filesystem::remove(parent, ignored);
+}
+
 TEST_CASE("WriteFileAtomically saves a file whose path is as long as Windows allows, and longer (Windows)")
 {
 	const WriteTestFolder folder("prismlab_file_write_long_path");

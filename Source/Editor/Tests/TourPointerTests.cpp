@@ -19,6 +19,7 @@
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"
 #include "UI/Theme.h"
+#include "UI/WidgetTable.h"
 
 namespace
 {
@@ -329,6 +330,52 @@ TEST_CASE("TourPointerDragsACardValueField")
 	CHECK(headless->m_Workspace->m_Tour.m_Error.empty());
 	// every button the pointer pressed is up again
 	CHECK(headless->m_Workspace->m_TourPointer.m_HeldButton == -1);
+}
+
+// The value changes from the first pixels of the drag on; the button is then held for a while.
+TEST_CASE("TheTourWindowDoesNotTakeItsOwnDragForAnEditOfTheUser")
+{
+	constexpr i32 HOLD_FRAMES = 30;
+	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();
+	const editor::TourFile file =
+	{
+		.m_Name = "held drag",
+		.m_Description = "",
+		.m_Steps =
+		{
+			AddValueNodeStep(),
+			{
+				.m_Title = "Drag the value",
+				.m_Text = "",
+				.m_Command = editor::TourCommand::DRAG,
+				.m_Target = std::string("value:0:") + VALUE_INPUT_NAME,
+				.m_DragOffset = { VALUE_DRAG_PIXELS, 0.0f },
+				.m_HoldFrames = HOLD_FRAMES,
+			},
+		},
+	};
+
+	StartTourFile(*headless, file);
+	REQUIRE(PlayNextStep(*headless));
+	editor::Workspace& workspace = *headless->m_Workspace;
+	const f32 before = FirstNodeInput(workspace, VALUE_INPUT_NAME);
+	REQUIRE(editor::TourNext(workspace.m_Tour, *workspace.m_Document));
+	u32 framesWithBack = 0;
+	u32 framesWithReturn = 0;
+	bool isIdle = false;
+
+	for (u32 frame = 0; frame < MAX_STEP_FRAMES && !isIdle; ++frame)
+	{
+		RunFrame(*headless);
+		framesWithBack += ui::FindWidgetRow(workspace.m_Widgets, "Workspace/Button/Back") != nullptr ? 1u : 0u;
+		framesWithReturn += ui::FindWidgetRow(workspace.m_Widgets, "Workspace/Button/Return to the tour") != nullptr ? 1u : 0u;
+		isIdle = editor::IsTourPointerIdle(workspace.m_TourPointer, workspace.m_Tour);
+	}
+
+	CHECK(isIdle);
+	CHECK(FirstNodeInput(workspace, VALUE_INPUT_NAME) > before);
+	CHECK(framesWithBack > 0);
+	CHECK(framesWithReturn == 0);
 }
 
 TEST_CASE("BackAndNextShowThePointerEditOfAStepWithoutMakingItAgain")

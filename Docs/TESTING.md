@@ -291,11 +291,12 @@ Both workflows are in `.github/workflows/`.
   - It runs `Tools/PackageRelease.py --smoke-test` on Windows (`windows-x64` job) and, for the tools only, on Linux (`linux-tools` job).
   - A tag attaches the archives and the checksum files to the GitHub Release (`softprops/action-gh-release@v2`); a manual run keeps them as workflow artifacts.
 
-To cut a release, tag a commit and push the tag:
+To cut a release, set its number in the `project()` line of the root `CMakeLists.txt` (and in the test `prismlab_cli_version`, [CMakeLists.txt](../Source/CLI/CMakeLists.txt)): the CLI, the packages and the Android and OpenHarmony apps take it from there.
+Then tag the commit with the same number and push the tag:
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 ### Release archives

@@ -20,4 +20,45 @@ namespace platform
 
 		return std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str()));
 	}
+
+	bool ListFolder(const std::filesystem::path& folder, std::vector<std::filesystem::path>& entries)
+	{
+		entries.clear();
+#if PLATFORM_IS_WINDOWS
+		std::wstring pattern = (folder / L"*").make_preferred().native();
+		detail::AllowLongPath(pattern);
+		WIN32_FIND_DATAW entry;
+		const HANDLE search = FindFirstFileW(pattern.c_str(), &entry);
+
+		if (search == INVALID_HANDLE_VALUE)
+		{
+			return false;
+		}
+
+		do
+		{
+			const std::wstring_view name = entry.cFileName;
+
+			if (name != L"." && name != L"..")
+			{
+				entries.push_back(folder / name);
+			}
+		} while (FindNextFileW(search, &entry) != 0);
+
+		const bool isComplete = GetLastError() == ERROR_NO_MORE_FILES;
+		FindClose(search);
+
+		return isComplete;
+#else
+		std::error_code error;
+		std::filesystem::directory_iterator entry(folder, error);
+
+		for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error))
+		{
+			entries.push_back(entry->path());
+		}
+
+		return !error;
+#endif
+	}
 } // namespace platform

@@ -81,6 +81,9 @@ namespace editor_host
 	// (the Back key hid it): Dear ImGui sees no change and does not ask for the keyboard again. Call after ImGui::NewFrame.
 	bool ShouldShowKeyboardAgain(const ImGuiIO&, bool isKeyboardShown);
 
+	// True when `event` says that the textures of the window's SDL renderer are gone and must be made again.
+	bool AreRendererTexturesLost(const SDL_Event&);
+
 	// Turns a long press that has just started into a right click at the finger, in place of the left press it began as.
 	void ApplyLongPress(const editor::TouchResult&, ImGuiIO&, editor::Workspace&);
 

@@ -44,6 +44,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder out
 import CheckBuildPaths  # noqa: E402
+import ToolCommon as tool_common  # noqa: E402
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
@@ -233,8 +234,8 @@ def add_tree(entries, source_folder, archive_folder):
             entries[(Path(archive_folder) / path.relative_to(source_folder)).as_posix()] = path
 
 
-TOOLS_README = """PrismLab tools ({platform})
-===========================
+TOOLS_README = """PrismLab tools {version} ({platform})
+=================================
 
 prismlab_lint{exe}   the repository lint rules (Tools/lint_rules.toml)   prismlab_lint --help
 codeformat{exe}      the C++/HLSL formatter (.codeformat)                codeformat --help
@@ -248,8 +249,8 @@ https://aka.ms/vs/17/release/vc_redist.x64.exe
 Check the download with SHA256SUMS.txt:  certutil -hashfile <archive> SHA256   (PowerShell: Get-FileHash <archive>)
 """
 
-EDITOR_README = """PrismLab editor (win-x64)
-=========================
+EDITOR_README = """PrismLab editor {version} (win-x64)
+===============================
 
 prismlab_editor.exe   the node-graph material editor (SDL3 + ImGui)   double-click, or: prismlab_editor.exe --help
 prismlab_cli.exe      the command line tool (headless)                prismlab_cli.exe --version
@@ -656,7 +657,7 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         archives = {}
         top, entries = tools_entries()
-        readme = TOOLS_README.format(platform=PLATFORM, exe=EXE)
+        readme = TOOLS_README.format(version=tool_common.project_version(), platform=PLATFORM, exe=EXE)
         if IS_WINDOWS:
             archives["tools"] = out / f"{top}.zip"
             write_zip(archives["tools"], top, entries, readme)
@@ -666,7 +667,7 @@ def main():
         if not tools_only:
             top, entries = editor_entries()
             archives["editor"] = out / f"{top}.zip"
-            write_zip(archives["editor"], top, entries, EDITOR_README)
+            write_zip(archives["editor"], top, entries, EDITOR_README.format(version=tool_common.project_version()))
         for path in archives.values():
             say(f"wrote {path}  ({path.stat().st_size / 1e6:.1f} MB)")
         for line in write_sums(out, archives.values(), arguments.sums_name):

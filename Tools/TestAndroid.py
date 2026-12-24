@@ -489,6 +489,19 @@ class ManifestOrientationTests(unittest.TestCase):
             android.lock_editor_orientation('<manifest><activity android:name="Other"/></manifest>')
 
 
+class AppVersionTests(unittest.TestCase):
+    GRADLE = '    defaultConfig {\n        versionCode 1\n        versionName "1.0"\n    }\n'  # as in SDL's template
+
+    def test_the_app_has_the_version_of_the_project(self):
+        text = android.set_app_version(self.GRADLE, "1.2.3")
+        self.assertIn('versionName "1.2.3"', text)
+        self.assertIn("versionCode 1002003\n", text)  # Android installs an update only over a lower code
+
+    def test_the_project_version_is_read_from_cmake(self):
+        self.assertRegex(tool_common.project_version(), r"^[0-9]+\.[0-9]+\.[0-9]+$")
+        self.assertIn(f"project(prismlab VERSION {tool_common.project_version()} ", (tool_common.ROOT / "CMakeLists.txt").read_text())
+
+
 class GradleNetworkTests(unittest.TestCase):
     PLUGIN_VERSION = "8.7.3"
 
@@ -900,6 +913,7 @@ class GenerateHostTests(unittest.TestCase):
                 sdl_activity.write_text(android.SDL_CONTENT_FILE_CATCH, encoding="utf-8")
                 (host / "app" / "build.gradle").write_text(
                     'compileSdkVersion 36\nndkVersion = "28.2.13676358"\nminSdkVersion 21\ntargetSdkVersion 36\n'
+                    'versionCode 1\nversionName "1.0"\n'
                     'arguments "-DANDROID_PLATFORM=android-21", "-DANDROID_STL=c++_static"\n'
                     "abiFilters 'arm64-v8a'\npath 'jni/CMakeLists.txt'\n",
                     encoding="utf-8",
@@ -919,6 +933,7 @@ class GenerateHostTests(unittest.TestCase):
                 android.generate_host("x86_64", found)
             gradle = (host / "app" / "build.gradle").read_text(encoding="utf-8")
             self.assertIn("O\\'Brien/CMakeLists.txt')", gradle)
+            self.assertIn(f'versionName "{tool_common.project_version()}"', gradle)
             main = host / "app" / "src" / "main"
             sources = main / "java" / android.PACKAGE.replace(".", "/")
 

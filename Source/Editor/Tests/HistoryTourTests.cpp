@@ -434,6 +434,7 @@ namespace
 		// drawn by the item: four per visible character while nothing highlights it
 		int m_AddedVertexCount = 0;
 		ImVec2 m_ItemCorner;
+		f32 m_ItemRight = 0.0f;
 	};
 
 	PathItemFrame DrawPathItemFrame(const char* path)
@@ -447,6 +448,7 @@ namespace
 		frame.m_IsChosen = editor::DrawPathMenuItem(path);
 		frame.m_AddedVertexCount = ImGui::GetWindowDrawList()->VtxBuffer.Size - vertexCountBefore;
 		frame.m_ItemCorner = ImGui::GetItemRectMin();
+		frame.m_ItemRight = ImGui::GetItemRectMax().x;
 		ImGui::End();
 		ImGui::Render();
 
@@ -758,6 +760,18 @@ TEST_CASE("ARecentPathWithTwoHashSignsIsShownWholeAndCanBeChosen")
 	DrawPathItemFrame(path);
 	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 	CHECK(DrawPathItemFrame(path).m_IsChosen);
+}
+
+// A menu is at most as wide as the main window; a longer line would lose its end, the file's name.
+TEST_CASE("ARecentFileWithALongPathShowsTheWholePath")
+{
+	constexpr u32 FOLDER_LENGTH = 400;
+	const HeadlessUI headless;
+	const std::string path = std::string(FOLDER_LENGTH, 'a') + "/draft.prismdoc"; // no spaces: every character is drawn
+	DrawPathItemFrame(path.c_str());
+	const PathItemFrame shown = DrawPathItemFrame(path.c_str());
+	CHECK(shown.m_AddedVertexCount == static_cast<int>(path.size()) * 4);
+	CHECK(shown.m_ItemRight <= DISPLAY_WIDTH);
 }
 
 TEST_CASE("DocumentsKeepTheUndoneBranchAndJumpAcrossIt")
@@ -2786,9 +2800,8 @@ TEST_CASE("ImportedNodegraphCardsLieOnNoOtherCard")
 	{
 		const std::string ypos = std::to_string(static_cast<f32>(tenth) / 10.0f);
 		const std::string text = std::string("<materialx version=\"1.39\"><nodegraph name=\"g\">") +
-			"<multiply name=\"p\" type=\"vector3\" xpos=\"0\" ypos=\"" + ypos + "\">" +
-			"<input name=\"in1\" type=\"vector3\" value=\"0.2, 0.75, 1.0\" />" +
-			"<input name=\"in2\" type=\"vector3\" value=\"1.0, 0.5, 1.0\" /></multiply>" +
+			"<normalize name=\"p\" type=\"vector3\" xpos=\"0\" ypos=\"" + ypos + "\">" +
+			"<input name=\"in\" type=\"vector3\" value=\"0.2, 0.75, 1.0\" /></normalize>" +
 			"<convert name=\"c\" type=\"color3\" xpos=\"2\" ypos=\"" + ypos + "\">" +
 			"<input name=\"in\" type=\"vector3\" nodename=\"p\" /></convert>" +
 			"<output name=\"out\" type=\"color3\" nodename=\"c\" /></nodegraph>" +

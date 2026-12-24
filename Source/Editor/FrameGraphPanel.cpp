@@ -659,6 +659,7 @@ namespace editor
 		panel.m_Options.m_ShowMinimap = false;
 		panel.m_Options.m_EmptyHint = "No frame graph yet";
 		panel.m_Options.m_IsReadOnly = true;
+		panel.m_Options.m_AreSocketsResources = true;
 	}
 
 	// True when the canvas shows the same nodes and links for both: only sizes and formats may differ.

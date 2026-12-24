@@ -2107,8 +2107,7 @@ namespace
 			editor::MarkVulkanSwapchainDirty(host.m_Application->m_VulkanUi);
 		}
 
-		if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||
-			event.type == SDL_EVENT_RENDER_DEVICE_RESET)
+		if (editor_host::AreRendererTexturesLost(event))
 		{
 			RemakeRendererTextures(host, loop);
 		}

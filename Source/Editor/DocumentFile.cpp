@@ -72,9 +72,9 @@ namespace
 		return areLinksCompact;
 	}
 
-	// False when the socket table of this compact graph grew while a few of its slots were still free. The first release then
-	// gave the new slots out before those, so the same sockets have other slots there.
-	bool HasSocketOrderOfTheFirstRelease(const graph::Graph& graph)
+	// False when the socket table of this compact graph grew while a few of its slots were still free. Builds from before
+	// release 1.0 gave the new slots out before those, so the same sockets have other slots there.
+	bool HasSocketOrderOfOlderBuilds(const graph::Graph& graph)
 	{
 		const u32 nodeCount = graph.m_Nodes.m_Pool.m_Slots.m_Count;
 		u32 capacity = graph::GraphDesc{}.m_SocketCapacity;
@@ -117,7 +117,7 @@ namespace
 			&editor::GRAPH_DOCUMENT_CHANGES,
 		};
 
-		const bool isOrderKept = HasSocketOrderOfTheFirstRelease(graph);
+		const bool isOrderKept = HasSocketOrderOfOlderBuilds(graph);
 
 		return
 		{
@@ -1612,12 +1612,12 @@ namespace editor
 			return;
 		}
 
-		std::error_code error; // a folder that cannot be listed offers nothing
-		std::filesystem::directory_iterator entry(platform::MakeFilePath(state.m_Folder), error);
+		std::vector<std::filesystem::path> entries; // a folder that cannot be listed offers nothing
+		platform::ListFolder(platform::MakeFilePath(state.m_Folder), entries);
 
-		for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error))
+		for (const std::filesystem::path& entry : entries)
 		{
-			const std::string recordPath = MakePathText(entry->path());
+			const std::string recordPath = MakePathText(entry);
 			const std::string autosavePath(AutosavePathOfRecord(recordPath));
 			editor::RecoveryRecord record;
 

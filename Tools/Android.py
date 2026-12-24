@@ -399,6 +399,12 @@ def copy_bundled_content(assets):
             shutil.copyfile(file, assets / folder / file.name)
 
 
+def set_app_version(gradle_text, version):
+    """SDL's template gives every app version 1.0 with the code 1; the app info of the phone shows them."""
+    text = replace_once(gradle_text, "versionCode 1\n", f"versionCode {tool_common.version_code(version)}\n")
+    return replace_once(text, 'versionName "1.0"', f'versionName "{version}"')
+
+
 def generate_host(abi, found, render_app=False):
     need = missing(found, ("sdk", "ndk", "jdk"))
     if need:
@@ -428,6 +434,7 @@ def generate_host(abi, found, render_app=False):
     text = re.sub(r"compileSdkVersion \d+", f"compileSdkVersion {COMPILE_SDK}", text)
     text = replace_once(text, 'ndkVersion = "28.2.13676358"', gradle_ndk_lines(found["sdk"], found["ndk"]))
     text = replace_once(text, "minSdkVersion 21", f"minSdkVersion {MIN_SDK}")
+    text = set_app_version(text, tool_common.project_version())
     text = re.sub(r"targetSdkVersion \d+", f"targetSdkVersion {TARGET_SDK}", text)
     text = replace_once(
         text,

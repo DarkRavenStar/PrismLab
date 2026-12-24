@@ -247,6 +247,13 @@ namespace editor_host
 		return io.WantTextInput && isTapEnding && !isKeyboardShown;
 	}
 
+	bool AreRendererTexturesLost(const SDL_Event& event)
+	{
+		// SDL_EVENT_RENDER_TARGETS_RESET is only about textures that are drawn into; the editor has none. Direct3D 9 sends it at
+		// every change of the window's size.
+		return event.type == SDL_EVENT_RENDER_DEVICE_RESET;
+	}
+
 	void ReserveWindowEdges(const ImVec2& insetMin, const ImVec2& insetMax)
 	{
 		ImGuiViewportP* viewport = static_cast<ImGuiViewportP*>(ImGui::GetMainViewport());

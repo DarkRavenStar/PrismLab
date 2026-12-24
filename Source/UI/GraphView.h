@@ -30,6 +30,7 @@ namespace ui
 	};
 
 	// Meaning of a socket: circle = one value for the material, diamond = varying per pixel, square = resource handle.
+	// With CanvasOptions::m_AreSocketsResources: circle = buffer, diamond = depth texture, square = color texture.
 	enum class SocketShape : u8
 	{
 		CIRCLE,

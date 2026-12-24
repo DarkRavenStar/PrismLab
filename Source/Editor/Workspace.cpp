@@ -1517,7 +1517,9 @@ namespace
 
 		const char* chip = chipText;
 		const f32 chipWidth = ImGui::CalcTextSize(chip).x + ui::Scaled(STATUS_CHIP_PADDING);
-		ImGui::SetCursorPosX(ImGui::GetWindowWidth() - chipWidth - ui::Scaled(STATUS_CHIP_MARGIN));
+		// At the right edge, but never over the menus: in a narrow window the end of the text is cut instead.
+		const f32 chipX = ImGui::GetWindowWidth() - chipWidth - ui::Scaled(STATUS_CHIP_MARGIN);
+		ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), chipX));
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const ImVec2 chipDotCenter
@@ -1627,7 +1629,9 @@ namespace
 			);
 
 			ImGui::SameLine();
-			ImGui::SetCursorPosX(ImGui::GetWindowWidth() - ImGui::CalcTextSize(rightText).x - 14.0f);
+			// At the right edge, but never over the text on the left: in a narrow window its end is cut instead.
+			const f32 rightTextX = ImGui::GetWindowWidth() - ImGui::CalcTextSize(rightText).x - 14.0f;
+			ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), rightTextX));
 
 			ImGui::TextDisabled("%s", rightText);
 		}
@@ -4882,7 +4886,10 @@ namespace
 		DrawTourStepText(run);
 
 		editor::IDocument& document = *workspace.m_Document;
-		const bool isOffPath = IsTourOffPath(run, document);
+		// What the tour's own pointer changes belongs to the step; it is taken over when the pointer is done.
+		const bool isPointerIdle = editor::IsTourPointerIdle(workspace.m_TourPointer, run);
+		const bool isGraphChanged = IsTourOffPath(run, document);
+		const bool isOffPath = isPointerIdle && isGraphChanged;
 
 		DrawTourNavigation(workspace, run, document, isOffPath);
 
@@ -4974,10 +4981,21 @@ namespace
 		PerformDiscard(workspace, action, target);
 	}
 
+	// Where the lines of a question or a menu item that name a file break. The window grows with its text only up to the size
+	// of the main window and cuts off the rest, the end of a long path.
+	f32 PathWrapPosition()
+	{
+		constexpr f32 WIDTH_IN_FONT_HEIGHTS = 60.0f;
+		constexpr f32 WORK_AREA_SHARE = 0.9f;
+
+		return std::min(ImGui::GetFontSize() * WIDTH_IN_FONT_HEIGHTS, ImGui::GetMainViewport()->WorkSize.x * WORK_AREA_SHARE);
+	}
+
 	// The line of the discard question that names the file a Save writes the Outliner scene to, and the Outliner's last
 	// save message (the Outliner is behind the popup).
 	void DrawDiscardSceneTarget(const editor::OutlinerPanel& outliner)
 	{
+		ImGui::PushTextWrapPos(PathWrapPosition());
 		ImGui::Text
 		(
 			editor::OutlinerWouldReplaceForeignFile(outliner)
@@ -4990,6 +5008,8 @@ namespace
 		{
 			ImGui::TextUnformatted(outliner.m_Status.c_str());
 		}
+
+		ImGui::PopTextWrapPos();
 	}
 
 	// The modal that stands between a Save and a change another program made to the document's file.
@@ -5011,7 +5031,9 @@ namespace
 		}
 
 		ImGui::TextUnformatted("Another program changed this file since you opened or saved it here:");
+		ImGui::PushTextWrapPos(PathWrapPosition());
 		ImGui::TextUnformatted(workspace.m_DocumentPath.c_str());
+		ImGui::PopTextWrapPos();
 		ImGui::TextUnformatted("Replace it with the open document?");
 		ImGui::Spacing();
 
@@ -5194,7 +5216,9 @@ namespace
 		const editor::RecoveryOffer& offer = workspace.m_Autosave.m_RecoveryOffers.front();
 		ImGui::TextUnformatted("The editor did not close cleanly. There are unsaved changes of:");
 
+		ImGui::PushTextWrapPos(PathWrapPosition());
 		DrawRecoveryOfferName(offer);
+		ImGui::PopTextWrapPos();
 
 		ImGui::Spacing();
 		// The next offer opens in the place of this one: the second half of a double click does not answer it unread.
@@ -5609,11 +5633,14 @@ namespace editor
 		// ImGui::MenuItem takes "##" in its label as the start of a hidden id and cuts the path there. So the item is a
 		// selectable with a fixed id and the flags of a menu item, and the path is drawn over it as plain text.
 		const ImVec2 textPosition = ImGui::GetCursorScreenPos();
-		const ImVec2 textSize = ImGui::CalcTextSize(path);
+		const f32 wrapWidth = PathWrapPosition();
+		const ImVec2 textSize = ImGui::CalcTextSize(path, nullptr, false, wrapWidth);
+		const u32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
 		const ImGuiSelectableFlags flags =
 			ImGuiSelectableFlags_SelectOnRelease | ImGuiSelectableFlags_SetNavIdOnHover | ImGuiSelectableFlags_SpanAvailWidth;
 		const bool isChosen = ImGui::Selectable("##path", false, flags, textSize);
-		ImGui::GetWindowDrawList()->AddText(textPosition, ImGui::GetColorU32(ImGuiCol_Text), path);
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textPosition, textColor, path, nullptr, wrapWidth);
 
 		return isChosen;
 	}

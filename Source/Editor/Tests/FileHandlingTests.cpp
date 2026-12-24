@@ -31,6 +31,7 @@
 #include "Graph/GraphTypes.h"
 #include "Material/NodeCatalog.h"
 #include "Platform/ContentURI.h"
+#include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
@@ -142,6 +143,28 @@ namespace
 #endif
 	}
 
+	// Removes a folder with everything in it. std::filesystem::remove_all of MinGW never ends in a folder with a long path.
+	void RemoveFolder(const std::filesystem::path& folder)
+	{
+		std::vector<std::filesystem::path> entries;
+		platform::ListFolder(folder, entries);
+		std::error_code error;
+
+		for (const std::filesystem::path& entry : entries)
+		{
+			if (std::filesystem::symlink_status(entry, error).type() == std::filesystem::file_type::directory)
+			{
+				RemoveFolder(entry);
+			}
+			else
+			{
+				std::filesystem::remove(entry, error);
+			}
+		}
+
+		std::filesystem::remove(folder, error);
+	}
+
 	// A new folder, removed with everything in it at the end of the test. The clock keeps two runs apart.
 	struct TestFolder
 	{
@@ -158,8 +181,7 @@ namespace
 
 		~TestFolder()
 		{
-			std::error_code error;
-			std::filesystem::remove_all(LongPath(m_Path), error);
+			RemoveFolder(LongPath(m_Path));
 		}
 
 		TestFolder(const TestFolder&) = delete;

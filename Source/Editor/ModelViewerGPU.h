@@ -108,7 +108,7 @@ namespace editor
 		jobs::JobSystem* loadJobs = nullptr
 	);
 
-	// The window renderer lost what its textures held (SDL_EVENT_RENDER_TARGETS_RESET or _DEVICE_RESET): the next update
+	// The window renderer lost what its textures held (SDL_EVENT_RENDER_DEVICE_RESET): the next update
 	// renders and uploads again, into a new texture. Call it between two frames.
 	void InvalidateModelViewerPicture(ModelViewerGPU& gpu);
 

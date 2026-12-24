@@ -23,8 +23,9 @@ namespace editor
 {
 
 	inline constexpr u32 STRESS_HISTORY_LENGTH = 120;
+	inline constexpr f32 STRESS_LATTICE_SPACING = 2.0f; // world units between two instances of the panel's scene
 
-	// The extent of the lattice in x / z, which the top-down map fits into its area.
+	// The extent of the lattice and of the camera's circle in x / z, which the top-down map fits into its area.
 	struct StressMapBounds
 	{
 		f32 m_MinX = 0.0f;

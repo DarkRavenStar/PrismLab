@@ -7,6 +7,7 @@
 // id), so a test needs no layout numbers; the text that a frame draws is read from ImGui's own text log.
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -23,6 +24,7 @@
 
 #include "Core/Math.h"
 #include "Editor/Document.h"
+#include "Editor/DocumentFile.h"
 #include "Editor/FrameGraphPanel.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/MockNodeTypes.h"
@@ -1273,6 +1275,60 @@ namespace
 	}
 } // namespace
 
+namespace
+{
+	// The rectangle around everything a window drew in one colour; empty (Min right of Max) when it drew nothing in it.
+	ImRect BoundsOfColour(const ImGuiWindow& window, u32 colour)
+	{
+		ImRect bounds(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+
+		for (const ImDrawVert& vertex : window.DrawList->VtxBuffer)
+		{
+			if (vertex.col == colour)
+			{
+				bounds.Add(vertex.pos);
+			}
+		}
+
+		return bounds;
+	}
+} // namespace
+
+TEST_CASE("StressMapShowsItsCameraAllTheWayAround")
+{
+	const HeadlessUI headless;
+	jobs::JobSystem jobSystem(0);
+	ed::StressPanel panel;
+	panel.m_Context = { .m_Jobs = &jobSystem };
+	panel.m_IsOrbiting = false;
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawStressFrame(panel);
+	}
+
+	const ImGuiWindow* window = ImGui::FindWindowByName("Renderer Stress");
+	REQUIRE(window != nullptr);
+
+	// in front of the lattice, right of it, behind it and left of it
+	for (u32 quarter = 0; quarter < 4; ++quarter)
+	{
+		CAPTURE(quarter);
+		panel.m_OrbitAngle = static_cast<f32>(quarter) * core::PI * 0.5f;
+		DrawStressFrame(panel);
+		const ImRect map = BoundsOfColour(*window, ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND));
+		const ImRect camera = BoundsOfColour(*window, ui::ThemeColor(ui::ColorRole::ACTIVE_NODE));
+		REQUIRE(map.Min.x < map.Max.x);
+		REQUIRE(camera.Min.x < camera.Max.x);
+		CHECK(camera.Min.x >= map.Min.x);
+		CHECK(camera.Min.y >= map.Min.y);
+		CHECK(camera.Max.x <= map.Max.x);
+		CHECK(camera.Max.y <= map.Max.y);
+	}
+
+	ed::DestroyStressPanel(panel);
+}
+
 TEST_CASE("StressPanelControlsWriteTheirChoices")
 {
 	const HeadlessUI headless;
@@ -1973,6 +2029,85 @@ TEST_CASE("ADoubleClickOnDiscardAnswersOneRecoveryQuestion")
 	REQUIRE(workspace->m_Autosave.m_RecoveryOffers.size() == 1);
 	ClickAt(frame, ImVec2(center.x, center.y));
 	CHECK(workspace->m_Autosave.m_RecoveryOffers.size() == 1);
+	workspace->m_Probe = nullptr;
+}
+
+// A question grows with its text up to the size of the main window; a longer line would lose its end, the file's name.
+TEST_CASE("AQuestionAboutAFileShowsTheWholePath")
+{
+	constexpr u32 PATH_LENGTH = 240;
+	const std::string path = "C:/" + std::string(PATH_LENGTH, 'a') + "/scene.json";
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+
+	const auto isTextCut = [&](const char* title)
+	{
+		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+		{
+			DrawEditorFrame(*workspace);
+		}
+
+		const ImGuiWindow* const window = ImGui::FindWindowByName(title);
+		REQUIRE(window != nullptr);
+		REQUIRE(window->Active);
+
+		return window->ContentSize.x > window->InnerRect.GetWidth();
+	};
+
+	workspace->m_DocumentPath = path;
+	workspace->m_IsOverwriteQuestionOpen = true;
+	CHECK_FALSE(isTextCut("File changed"));
+	ed::AnswerOverwriteQuestion(*workspace, ed::OverwriteAnswer::CANCEL);
+	DrawEditorFrame(*workspace);
+
+	std::snprintf(workspace->m_OutlinerPanel.m_ScenePath, sizeof(workspace->m_OutlinerPanel.m_ScenePath), "%s", path.c_str());
+	workspace->m_OutlinerPanel.m_HasUnsavedEdits = true;
+	workspace->m_PendingDiscard = ed::DiscardAction::QUIT;
+	CHECK_FALSE(isTextCut("Unsaved changes"));
+	ed::AnswerDiscardQuestion(*workspace, ed::DiscardAnswer::CANCEL);
+	DrawEditorFrame(*workspace);
+
+	ed::RecoveryOffer offer;
+	offer.m_DocumentPath = path;
+	workspace->m_Autosave.m_RecoveryOffers.push_back(offer);
+	CHECK_FALSE(isTextCut("Recover last session"));
+}
+
+// The text at the right edge of a bar ends inside the window while there is room. In a window too narrow for both sides it
+// keeps to the right of the left side and runs out of the window, instead of being drawn over the left side.
+TEST_CASE("TheTextsOfTheMenuBarAndTheStatusBarDoNotOverlapInANarrowWindow")
+{
+	constexpr f32 NARROW_WIDTH = 400.0f; // under the width of the menus and the compile status together
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::WidgetProbe probe;
+	workspace->m_Probe = &probe; // records the widgets
+
+	const auto contentRight = [](const char* title)
+	{
+		const ImGuiWindow* const window = ImGui::FindWindowByName(title);
+		REQUIRE(window != nullptr);
+
+		return std::max(window->DC.CursorMaxPos.x, window->DC.IdealMaxPos.x);
+	};
+
+	DrawEditorFrame(*workspace);
+	CHECK(contentRight("##MainMenuBar") <= DISPLAY_WIDTH);
+	CHECK(contentRight("##statusbar") <= DISPLAY_WIDTH);
+
+	ImGui::GetIO().DisplaySize.x = NARROW_WIDTH;
+
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ui::WidgetRow* const help = ui::FindWidgetRow(workspace->m_Widgets, "Workspace/BeginMenu/Help");
+	REQUIRE(help != nullptr);
+	CHECK(contentRight("##MainMenuBar") > std::max(NARROW_WIDTH, help->m_Rect.max.x));
+	CHECK(contentRight("##statusbar") > NARROW_WIDTH);
 	workspace->m_Probe = nullptr;
 }
 

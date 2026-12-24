@@ -343,7 +343,11 @@ namespace
 		}
 
 		ImGui::SetNextItemStorageID(line.m_OpenStateId);
-		const bool isOpen = ImGui::TreeNodeEx(NODE_ROW_LABEL, flags, "%s", sceneTables.m_Names[row].c_str());
+		// One line only: the clipper takes the height of the first row for every row, and a file may hold any name.
+		const char* const name = sceneTables.m_Names[row].c_str();
+		const int firstLineLength = static_cast<int>(std::strcspn(name, "\r\n"));
+		const char* const moreLinesHint = name[firstLineLength] == '\0' ? "" : " ...";
+		const bool isOpen = ImGui::TreeNodeEx(NODE_ROW_LABEL, flags, "%.*s%s", firstLineLength, name, moreLinesHint);
 
 		if (hasNameUnderToggle)
 		{
