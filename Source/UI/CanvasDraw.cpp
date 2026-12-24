@@ -2616,9 +2616,18 @@ namespace
 		}
 	}
 
+	// How far the pointer moves before a press is a drag, in screen pixels.
+	f32 DragThreshold(const ui::CanvasState& canvasState)
+	{
+		const bool isFinger = ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen;
+		const f32 pixels = isFinger ? ui::TOUCH_DRAG_THRESHOLD_PIXELS : CLICK_THRESHOLD_PIXELS;
+
+		return ScaledPixels(canvasState.m_View, pixels);
+	}
+
 	bool IsPastClickThreshold(const ui::CanvasState& canvasState, core::Vec2 screenDelta)
 	{
-		const f32 threshold = ScaledPixels(canvasState.m_View, CLICK_THRESHOLD_PIXELS);
+		const f32 threshold = DragThreshold(canvasState);
 
 		const f32 distanceX = std::fabs(screenDelta.x);
 		const f32 distanceY = std::fabs(screenDelta.y);
@@ -3018,8 +3027,8 @@ namespace
 		const bool isNumber = IsNumberType(socket.m_Type);
 		const core::Vec2 fromStart = mouseScreen - canvasState.m_DragStart;
 
-		if (isNumber ? std::fabs(fromStart.x) > ScaledPixels(canvasState.m_View, CLICK_THRESHOLD_PIXELS)
-					 : IsPastClickThreshold(canvasState, fromStart))
+		if (isNumber ? std::fabs(fromStart.x) > DragThreshold(canvasState)
+			: IsPastClickThreshold(canvasState, fromStart))
 		{
 			canvasState.m_WasDragged = true;
 		}
@@ -3074,7 +3083,7 @@ namespace
 		}
 	}
 
-	// Reports the typed text as the socket's value when it is a number that differs from what the input started with.
+	// Reports the typed text as the socket's value when all of it is a number that differs from what the input started with.
 	void ReportTypedValue(ui::CanvasState& canvasState, const ui::SocketRow& socket, ui::CanvasEvents& events)
 	{
 		const ui::ValueFieldEdit& edit = canvasState.m_ValueEdit;
@@ -3084,7 +3093,9 @@ namespace
 		const f32 parsed = std::strtof(edit.m_Text, &textEnd);
 		const bool isParsedFinite = std::isfinite(parsed);
 		const bool isTextChanged = std::strcmp(edit.m_Text, unchangedText) != 0;
-		const bool isNewNumber = textEnd != edit.m_Text && isParsedFinite && isTextChanged;
+		// "1/3" or "2*3" is not the number it starts with
+		const bool isWholeText = textEnd[std::strspn(textEnd, " ")] == '\0';
+		const bool isNewNumber = textEnd != edit.m_Text && isWholeText && isParsedFinite && isTextChanged;
 
 		if (isNewNumber)
 		{
@@ -4204,16 +4215,18 @@ namespace
 				: ui::ScreenToWorld(canvasState.m_View, canvasState.m_ScreenOrigin, middle);
 		}
 
+		// Bypass and framing wait for a drag to end, as the clipboard keys do: the change would end it and lose what it did.
+		const bool isDragIdle = canvasState.m_DragType == ui::DragType::NONE;
 		const bool isMPressed = ImGui::IsKeyPressed(ImGuiKey_M, false);
 
-		if (!io.KeyCtrl && isMPressed)
+		if (isDragIdle && !io.KeyCtrl && isMPressed)
 		{
 			events.m_IsBypassRequested = true;
 		}
 
 		const bool isJPressed = ImGui::IsKeyPressed(ImGuiKey_J, false);
 
-		if (io.KeyCtrl && isJPressed)
+		if (isDragIdle && io.KeyCtrl && isJPressed)
 		{
 			events.m_IsFrameSelectionRequested = true;
 		}

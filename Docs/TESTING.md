@@ -295,8 +295,8 @@ To cut a release, set its number in the `project()` line of the root `CMakeLists
 Then tag the commit with the same number and push the tag:
 
 ```powershell
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 ### Release archives

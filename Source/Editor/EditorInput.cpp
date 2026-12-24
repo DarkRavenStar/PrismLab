@@ -97,6 +97,8 @@ namespace
 
 namespace editor_host
 {
+	static_assert(ui::TOUCH_DRAG_THRESHOLD_PIXELS >= editor::TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD);
+
 	void ApplyLongPress(const editor::TouchResult& result, ImGuiIO& io, editor::Workspace& workspace)
 	{
 		if (!result.m_HasLongPressStarted)

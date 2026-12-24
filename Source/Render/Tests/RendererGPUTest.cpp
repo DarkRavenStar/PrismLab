@@ -1765,6 +1765,9 @@ int main(int argc, char** argv)
 		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
+	// A shell can start a program in the background with SIGINT ignored.
+	std::signal(SIGINT, SIG_DFL);
+	std::signal(SIGTERM, SIG_DFL);
 	rg::Device device;
 
 	if (!render::gputest::CreateTestDevice(device, options))

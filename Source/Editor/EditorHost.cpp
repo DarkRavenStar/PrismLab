@@ -3334,8 +3334,9 @@ namespace
 
 			if (isRecoveryDue)
 			{
-				// recovery calls into a driver that just failed and may crash or hang: the unsaved changes are written first
-				AutosaveNow(host);
+				// recovery calls into a driver that just failed and may crash or hang: the unsaved changes are written first,
+				// also with autosave off, because a run that ends here asks nothing
+				editor::WriteRecoveryFilesNow(host.m_Application->m_Workspace);
 				isRecovered = RecoverNativeVulkan(host, loop);
 			}
 

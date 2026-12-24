@@ -166,7 +166,9 @@ def build_tool(folder, windows_preset):
         run(under_msvc(["cmake", "--build", "--preset", windows_preset]), ROOT / folder)
         return
     build = ROOT / folder / LINUX_BUILD_FOLDER
-    run(["cmake", "-S", ROOT / folder, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", *TOOL_TEST_OPTIONS], ROOT / folder)
+    # Linked statically: a program built on this machine's glibc and libstdc++ would not start on an older system.
+    options = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXE_LINKER_FLAGS=-static", *TOOL_TEST_OPTIONS]
+    run(["cmake", "-S", ROOT / folder, "-B", build, "-G", "Ninja", *options], ROOT / folder)
     run(["cmake", "--build", build], ROOT / folder)
 
 
@@ -246,7 +248,8 @@ Nothing is installed: the programs are standalone, put this folder on PATH if yo
 LICENSE.txt is the licence of these programs; THIRD_PARTY_NOTICES.md lists the third-party code of PrismLab, licences/ holds its licence texts.
 """
 
-TOOLS_README_LINUX = """Check the download, beside the archive:  sha256sum -c {sums}
+TOOLS_README_LINUX = """Linux: x86-64. The programs are statically linked, so they need no particular glibc or libstdc++ version.
+Check the download, beside the archive:  sha256sum -c {sums}
 """
 
 TOOLS_README_WINDOWS = """If a program reports a missing VCRUNTIME140.dll or MSVCP140.dll, install the Microsoft Visual C++ Redistributable 2015-2022 (x64):
@@ -255,7 +258,6 @@ Check the download with {sums}:  certutil -hashfile <archive> SHA256   (PowerShe
 """
 
 EDITOR_README = """PrismLab editor {version} (win-x64)
-===============================
 
 prismlab_editor.exe   the node-graph material editor (SDL3 + ImGui)   double-click, or: prismlab_editor.exe --help
 prismlab_cli.exe      the command line tool (headless)                prismlab_cli.exe --version
@@ -517,6 +519,7 @@ def selftest():
     linux_readme = tools_readme("1.2.3", "linux-x64", "SUMS-linux.txt")
     expect("the Linux readme names its own checksum file", "sha256sum -c SUMS-linux.txt" in linux_readme)
     expect("the Linux readme names no Windows program", not any(name in linux_readme for name in ("certutil", ".exe ", "Get-FileHash")))
+    expect("the Linux readme says the programs are linked statically", "statically linked" in linux_readme)
     windows_readme = tools_readme("1.2.3", "win-x64", "SUMS.txt")
     expect("the Windows readme says how to check the download", "SUMS.txt:  certutil -hashfile" in windows_readme)
     expect("the Windows readme names the programs", "prismlab_lint.exe " in windows_readme)
@@ -619,6 +622,10 @@ def selftest():
         except PackagingError as error:
             expect("the message of a failed build is kept", str(error) == "the build failed")
     expect("a failed build gives the developer tree its selftest back", "-DENGINE_EDITOR_SELFTEST=ON" in commands[-1])
+    commands.clear()
+    with mock.patch.dict(globals(), run=failing_run, IS_WINDOWS=False):
+        build_tool("Tools/Lint", "msvc")
+    expect("the Linux tools are linked statically", "-DCMAKE_EXE_LINKER_FLAGS=-static" in commands[0])
     bundled = [path.name for path in (ROOT / "ThirdParty").iterdir() if path.is_dir()]
     expect(f"a licence text for each of {libraries_without_licence(bundled)}", not libraries_without_licence(bundled))
     expect("a new library without a licence text is found", libraries_without_licence(["zstd", "new_library"]) == ["new_library"])

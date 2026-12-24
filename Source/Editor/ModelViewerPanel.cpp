@@ -390,6 +390,13 @@ namespace
 
 		ui::EndValueDragWidget(colorDragInput);
 		ui::ValueDragTooltip("Colour of the light as linear RGB.");
+
+		// A typed number is not held to the range a drag has, and a light below zero takes light away.
+		for (u32 component = 0; component < 3; ++component)
+		{
+			light.m_Color[component] = std::clamp(light.m_Color[component], 0.0f, 1.0f);
+		}
+
 		const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
 		ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f", CLAMP_TYPED);
 		ui::RecordWidget(widgets, "ModelViewerPanel/DragFloat/Intensity");

@@ -212,6 +212,14 @@ namespace
 		panel.m_IsModelChangeAllowed = false;
 	}
 
+	// Edits a new model would drop: unsaved ones, and while a model waits also the ones undone, which Redo brings back.
+	bool HasEditsToKeep(const editor::OutlinerPanel& panel)
+	{
+		const bool isUndoneWhileWaiting = panel.m_IsModelChangeWaiting && scene::CanRedo(panel.m_History);
+
+		return panel.m_HasUnsavedEdits || isUndoneWhileWaiting;
+	}
+
 	// The scene as it is now is what the model or the file holds.
 	void MarkSceneSaved(editor::OutlinerPanel& panel)
 	{
@@ -1089,7 +1097,7 @@ namespace editor
 		// a scene loaded after the choice stays; before the first model there is nothing else to show
 		const bool isAfterSceneLoad = panel.m_IsModelChoiceOutdated && panel.m_ModelKey != OUTLINER_MODEL_KEY_NONE;
 		const bool isOutdated = isNewModel && isAfterSceneLoad;
-		const bool isHeld = isNewModel && !isOutdated && panel.m_HasUnsavedEdits && !panel.m_IsModelChangeAllowed;
+		const bool isHeld = isNewModel && !isOutdated && HasEditsToKeep(panel) && !panel.m_IsModelChangeAllowed;
 		panel.m_IsModelChangeWaiting = isHeld;
 		panel.m_IsModelChangeAllowed = false;
 
@@ -1101,7 +1109,9 @@ namespace editor
 		const bool hasModel = panel.m_ModelKey != OUTLINER_MODEL_KEY_NONE;
 		const bool isOtherModel = panel.m_ModelKey != chosenKey;
 
-		return hasModel && isOtherModel && panel.m_HasUnsavedEdits && !panel.m_IsModelChangeAllowed;
+		const bool hasEdits = HasEditsToKeep(panel);
+
+		return hasModel && isOtherModel && hasEdits && !panel.m_IsModelChangeAllowed;
 	}
 
 	void UpdateOutliner(OutlinerPanel& panel)

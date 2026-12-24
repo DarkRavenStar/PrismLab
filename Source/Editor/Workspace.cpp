@@ -871,6 +871,22 @@ namespace
 		}
 	}
 
+	// A command picked in a menu or the palette, which give the keyboard back to the panel that had it: one that steps
+	// the graph's history or selects its nodes takes the keyboard to the graph, as an edit does, so that Ctrl+Z or
+	// Delete next acts there and not on the Outliner.
+	void RunPickedCommand(editor::Workspace& workspace, Command command)
+	{
+		const bool isStepBack = command == Command::UNDO || command == Command::EARLIER;
+		const bool isStepForth = command == Command::REDO || command == Command::LATER;
+
+		if (isStepBack || isStepForth || command == Command::SELECT_ALL)
+		{
+			ImGui::SetWindowFocus("Graph");
+		}
+
+		RunCommand(workspace, command);
+	}
+
 	bool IsCommandEnabled(const editor::Workspace& workspace, Command command)
 	{
 		switch (command)
@@ -1308,7 +1324,7 @@ namespace
 
 			if (ImGui::MenuItem(label, "Ctrl+Z", false, workspace.m_Document->CanUndo()))
 			{
-				RunCommand(workspace, Command::UNDO);
+				RunPickedCommand(workspace, Command::UNDO);
 			}
 
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Undo");
@@ -1325,7 +1341,7 @@ namespace
 
 			if (ImGui::MenuItem(label, "Ctrl+Shift+Z", false, workspace.m_Document->CanRedo()))
 			{
-				RunCommand(workspace, Command::REDO);
+				RunPickedCommand(workspace, Command::REDO);
 			}
 
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/MenuItem/Redo");
@@ -1549,7 +1565,7 @@ namespace
 		{
 			if (ImGui::MenuItem(label, shortcut, false, IsCommandEnabled(workspace, command)))
 			{
-				RunCommand(workspace, command);
+				RunPickedCommand(workspace, command);
 			}
 
 			ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/MenuItem/%s", label);
@@ -2848,11 +2864,16 @@ namespace
 
 		ImGui::PopFont();
 
-		if (workspace.m_ShouldScrollLogToEnd)
+		// A new line pulls the view along only from the end: further up, the user is reading. The scroll range is still the
+		// one of the frame before, without the new line.
+		const bool wasAtEnd = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
+
+		if (workspace.m_ShouldScrollLogToEnd && wasAtEnd)
 		{
 			ImGui::SetScrollHereY(1.0f);
-			workspace.m_ShouldScrollLogToEnd = false;
 		}
+
+		workspace.m_ShouldScrollLogToEnd = false;
 
 		ImGui::EndChild();
 		ImGui::End();
@@ -3494,6 +3515,17 @@ namespace
 		return isChanged;
 	}
 
+	// A click on another part of the popup lets go of its field, and the canvas under the pointer would take the next
+	// letters: X would delete the selection.
+	static bool IsQueryFieldLeft()
+	{
+		const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+		const bool isItemActive = ImGui::IsAnyItemActive();
+		const bool isMouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+
+		return isFocused && !isItemActive && !isMouseDown;
+	}
+
 	// The Enter of the main keys or of the number pad, without its repeats.
 	static bool IsEnterKeyPressed()
 	{
@@ -3508,7 +3540,9 @@ namespace
 	{
 		bool isSelectionMoved = workspace.m_WasSearchJustOpened;
 
-		if (workspace.m_WasSearchJustOpened)
+		const bool isFieldLeft = IsQueryFieldLeft();
+
+		if (workspace.m_WasSearchJustOpened || isFieldLeft)
 		{
 			ImGui::SetKeyboardFocusHere();
 		}
@@ -4072,7 +4106,9 @@ namespace
 
 			CollectPaletteHits(workspace, hits);
 
-			if (workspace.m_WasPaletteJustOpened)
+			const bool isFieldLeft = IsQueryFieldLeft();
+
+			if (workspace.m_WasPaletteJustOpened || isFieldLeft)
 			{
 				ImGui::SetKeyboardFocusHere();
 			}
@@ -4112,7 +4148,7 @@ namespace
 
 			if (chosen >= 0)
 			{
-				RunCommand(workspace, COMMANDS[hits[static_cast<u32>(chosen)]].m_Command);
+				RunPickedCommand(workspace, COMMANDS[hits[static_cast<u32>(chosen)]].m_Command);
 				keepOpen = false;
 			}
 

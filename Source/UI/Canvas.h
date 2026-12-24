@@ -51,6 +51,9 @@ namespace ui
 	// full value at the edge.
 	inline constexpr f32 EDGE_PAN_ZONE = 32.0f; // pixels
 	inline constexpr f32 EDGE_PAN_DELAY_SECONDS = 0.4f;
+	// A finger drags only once it has moved this far (screen pixels at UI scale 1): what a long press forgives, so a
+	// long press never takes back a drag.
+	inline constexpr f32 TOUCH_DRAG_THRESHOLD_PIXELS = 12.0f;
 	inline constexpr f32 EDGE_PAN_SPEED = 900.0f; // pixels per second at and beyond the edge
 	// a longer frame pans no further than this
 	inline constexpr f32 EDGE_PAN_MAX_FRAME_SECONDS = 0.1f;

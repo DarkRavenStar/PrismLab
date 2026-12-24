@@ -894,6 +894,26 @@ TEST_CASE("OutlinerEditAfterDiscardingForAModelIsKept")
 	CHECK(panel.m_IsModelChangeWaiting);
 }
 
+// The host asks every frame: undoing the edits a model waits behind must not let it in, which would clear the redo.
+TEST_CASE("OutlinerUndoWhileAModelWaitsKeepsTheRedo")
+{
+	editor::OutlinerPanel panel;
+	panel.m_ModelKey = "first.gltf";
+	editor::OutlinerAddNode(panel, {}, "unsaved");
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	REQUIRE(editor::OutlinerUndo(panel));
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	CHECK(panel.m_IsModelChangeWaiting);
+	CHECK(editor::OutlinerNeedsItsModel(panel, "second.gltf"));
+	CHECK(editor::OutlinerRedo(panel));
+	CHECK(scene::NodeCount(panel.m_Scene) == 1);
+	// "Discard edits and show the model" still lets it in.
+	REQUIRE(editor::OutlinerUndo(panel));
+	CHECK(!editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+	panel.m_IsModelChangeAllowed = true;
+	CHECK(editor::OutlinerMayTakeModel(panel, "second.gltf", true));
+}
+
 TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
 {
 	constexpr const char* FOREIGN_PATH = "outliner_replace_tests_foreign.json";

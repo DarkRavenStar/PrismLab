@@ -2,6 +2,7 @@
 
 #include "Editor/HistoryPanel.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "imgui.h"
@@ -17,6 +18,8 @@
 namespace
 {
 	constexpr f32 COLUMN_WIDTH = 16.0f;  // pixels between two branch columns
+	// The most of the panel's width the graph takes: the labels stay in view however many branches there are.
+	constexpr f32 GRAPH_MAXIMUM_SHARE = 0.4f;
 	constexpr f32 DOT_RADIUS = 4.5f;
 	constexpr f32 LINE_THICKNESS = 1.5f;
 	constexpr u64 MILLISECONDS_PER_SECOND = 1000;
@@ -65,6 +68,7 @@ namespace
 		ImVec2 m_Origin;
 		f32 m_RowHeight;
 		f32 m_GraphWidth;
+		u32 m_LastColumn; // branches past it are drawn on it
 		u32 m_LineColor;
 		u32 m_CurrentColor;
 		ui::WidgetTable* m_Widgets; // not owned
@@ -76,7 +80,9 @@ namespace
 	{
 		const f32 columnWidth = ColumnWidth();
 
-		return geometry.m_Origin.x + columnWidth * 0.5f + static_cast<f32>(column) * columnWidth;
+		const u32 shownColumn = std::min(column, geometry.m_LastColumn);
+
+		return geometry.m_Origin.x + columnWidth * 0.5f + static_cast<f32>(shownColumn) * columnWidth;
 	}
 
 	f32 HistoryRowY(const HistoryGeometry& geometry, u32 row)
@@ -346,12 +352,16 @@ namespace editor
 		const u32 rowCount = static_cast<u32>(rows.size());
 		ImGui::BeginChild("##history_rows");
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const f32 graphRoom = ImGui::GetContentRegionAvail().x * GRAPH_MAXIMUM_SHARE;
+		const u32 fittingColumnCount = std::max(static_cast<u32>(graphRoom / ColumnWidth()), 1u);
+		const u32 shownColumnCount = std::clamp(layout.m_ColumnCount, 1u, fittingColumnCount);
 		const HistoryGeometry geometry =
 		{
 			.m_Origin = ImGui::GetCursorScreenPos(),
 			.m_RowHeight = ImGui::GetTextLineHeightWithSpacing(),
 			.m_GraphWidth =
-			static_cast<f32>(layout.m_ColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f,
+			static_cast<f32>(shownColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f,
+			.m_LastColumn = shownColumnCount - 1,
 			.m_LineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			.m_CurrentColor = ui::ThemeColor(ui::ColorRole::ACCENT),
 			.m_Widgets = widgets,

@@ -435,6 +435,50 @@ TEST_CASE("HistoryPanelButtonsAndRowsMoveTheDocument")
 	CHECK(CountLogLinesStartingWith(*workspace, "History: state") == jumpsBefore);
 }
 
+TEST_CASE("HistoryRowsStayClickableAfterManyUndoneBranches")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	ed::IDocument& document = *workspace->m_Document;
+	// every node added after an undo opens a branch: far more columns than the panel is wide
+	constexpr u32 BRANCH_COUNT = 200;
+
+	for (u32 branch = 0; branch < BRANCH_COUNT; ++branch)
+	{
+		document.AddNode(0, { .x = 0.0f, .y = 0.0f });
+		REQUIRE(document.Undo());
+	}
+
+	const undo::UndoHistory& history = *document.History();
+	REQUIRE(history.m_Steps.size() == BRANCH_COUNT + 1);
+	REQUIRE(history.m_Current == 0);
+
+	auto frame = [&]
+	{
+		DrawEditorFrame(*workspace);
+	};
+
+	ImGui::SetWindowFocus("History");
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		frame();
+	}
+
+	ImGuiWindow* rows = FindWindowByPrefix("History/##history_rows");
+	REQUIRE(rows != nullptr);
+	// the newest state is the first row; its label is in the panel, not pushed past the right edge by the graph
+	const ImVec2 newestRow
+	(
+		rows->Pos.x + rows->Size.x * ROW_CLICK_FRACTION,
+		rows->Pos.y + ImGui::GetTextLineHeightWithSpacing() * 0.5f
+	);
+
+	ClickAt(frame, newestRow);
+	CHECK(history.m_Current == BRANCH_COUNT);
+}
+
 // ---- the compile chip and the Log ---------------------------------------------------------------------------
 
 TEST_CASE("CompileChipSaysOkAfterLoadingAMaterial")
@@ -549,6 +593,42 @@ TEST_CASE("LogDrawsOnlyTheFirstLineOfAMultiLineEntryAndHintsTheRest")
 	CHECK(Contains(text, "shader failed in the first line"));
 	CHECK(Contains(text, hint));
 	CHECK(!Contains(text, "second line of the compiler output"));
+}
+
+TEST_CASE("ANewLogLineLeavesTheLogWhereItIsBeingRead")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const auto logLines = [&](u32 count)
+	{
+		for (u32 line = 0; line < count; ++line)
+		{
+			ed::LogToWorkspace(*workspace, ed::LogLevel::INFO, "%s", "a line of the test");
+		}
+
+		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+		{
+			DrawEditorFrame(*workspace);
+		}
+	};
+
+	ImGui::SetWindowFocus("Log");
+	logLines(200);
+	ImGuiWindow* lines = FindWindowByPrefix("Log/##log_lines");
+	REQUIRE(lines != nullptr);
+	REQUIRE(lines->ScrollMax.y > 0.0f);
+	CHECK(lines->Scroll.y == lines->ScrollMax.y); // at the newest line, the Log follows
+
+	ImGui::SetScrollY(lines, 0.0f);
+	logLines(0);
+	logLines(1);
+	CHECK(lines->Scroll.y == 0.0f);
+
+	ImGui::SetScrollY(lines, lines->ScrollMax.y);
+	logLines(0);
+	logLines(5);
+	CHECK(lines->Scroll.y == lines->ScrollMax.y);
 }
 
 // The Log is narrow in the default layout: a path or a reason at the end of a long line was cut off without a way to read it.
@@ -1137,6 +1217,15 @@ TEST_CASE("ModelViewerLightsAndShadowsWriteTheRequest")
 	CHECK(std::fabs(request.m_Lights[0].m_Intensity - INTENSITY_TYPED) <= VALUE_TOLERANCE);
 	TypeIntoField(frame, position, "nan"); // no number: the value stays
 	CHECK(std::fabs(request.m_Lights[0].m_Intensity - INTENSITY_TYPED) <= VALUE_TOLERANCE);
+
+	// a typed colour component is held to the range a drag has, 0 to 1
+	const ImGuiID colorSeed = ImHashStr("Colour", 0, firstSeed);
+	ImVec2 redPosition;
+	REQUIRE(FindItem(items, ImHashStr("##X", 0, colorSeed), redPosition));
+	TypeIntoField(frame, redPosition, "-5");
+	CHECK(request.m_Lights[0].m_Color[0] >= 0.0f);
+	TypeIntoField(frame, redPosition, "50");
+	CHECK(request.m_Lights[0].m_Color[0] <= 1.0f);
 	CHECK(request.m_Lights[0].m_CastsShadow);
 	ClickItem(frame, items, ImHashStr("Casts shadows", 0, firstSeed), "casts shadows checkbox");
 	CHECK(!request.m_Lights[0].m_CastsShadow);
@@ -1819,6 +1908,59 @@ TEST_CASE("AnEnterThatFindsNothingKeepsTheKeyboardInTheSearch")
 	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount);
 }
 
+// A click on the popup's own padding lets go of the field: the field takes the keyboard back, or X deletes the selection.
+TEST_CASE("AClickInTheSearchOrThePaletteGivesTheKeyboardBackToTheField")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "stress");
+	const ui::CanvasState& canvas = workspace->m_Canvas;
+	const ui::Vec2 pointer = canvas.m_ScreenOrigin + canvas.m_ScreenSize * 0.5f;
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddMousePosEvent(pointer.x, pointer.y);
+	DrawEditorFrame(*workspace);
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	REQUIRE(nodeCount > 0);
+	workspace->m_Canvas.m_IsNodeSelected.Set(0);
+
+	// clicks the padding of the open popup, puts the pointer back on the graph beside it and types X
+	const auto clickThenType = [&](const char* windowName)
+	{
+		const ImGuiWindow* const popup = ImGui::FindWindowByName(windowName);
+		REQUIRE(popup != nullptr);
+		io.AddMousePosEvent(popup->Pos.x + 2.0f, popup->Pos.y + 2.0f);
+		DrawEditorFrame(*workspace);
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		DrawEditorFrame(*workspace);
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		DrawEditorFrame(*workspace);
+		const ImVec2 beside(canvas.m_ScreenOrigin.x + 8.0f, canvas.m_ScreenOrigin.y + 8.0f);
+		REQUIRE(!popup->Rect().Contains(beside));
+		io.AddMousePosEvent(beside.x, beside.y);
+		DrawEditorFrame(*workspace);
+		DrawEditorFrame(*workspace);
+		CHECK(io.WantTextInput);
+		TapEditorKey(*workspace, ImGuiKey_X);
+		CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount);
+	};
+
+	OpenNodeSearch(*workspace, "no node has this name");
+	clickThenType("##add_node_search");
+	CHECK(workspace->m_IsSearchOpen);
+	TapEditorKey(*workspace, ImGuiKey_Escape);
+	DrawEditorFrame(*workspace);
+	REQUIRE(!workspace->m_IsSearchOpen);
+
+	workspace->m_Canvas.m_IsNodeSelected.Set(0);
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	clickThenType("##command_palette");
+	CHECK(workspace->m_IsPaletteOpen);
+}
+
 // Up and Down choose a result while the field keeps the letters: without it, X would delete the selected node.
 TEST_CASE("AnArrowKeyInTheSearchOrThePaletteKeepsTheKeyboardInTheTextField")
 {
@@ -1972,6 +2114,42 @@ TEST_CASE("AGraphCommandWithTheKeyboardInTheOutlinerIsTakenBackByTheNextUndo")
 	ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
 	DrawEditorFrame(*workspace);
 	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount);
+}
+
+TEST_CASE("AnUndoOrSelectAllPickedInThePaletteTakesTheKeyboardToTheGraph")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	ed::IDocument& document = *workspace->m_Document;
+	const std::size_t nodeCount = document.View().m_Nodes.size();
+	document.AddNode(0, { .x = 0.0f, .y = 0.0f });
+	document.AddNode(0, { .x = 300.0f, .y = 0.0f });
+	const auto pickInPalette = [&](const char* query)
+	{
+		ImGui::SetWindowFocus("Outliner");
+		DrawEditorFrame(*workspace);
+		workspace->m_IsPaletteOpen = true;
+		workspace->m_WasPaletteJustOpened = true;
+		std::snprintf(workspace->m_PaletteQuery, sizeof(workspace->m_PaletteQuery), "%s", query);
+		DrawEditorFrame(*workspace);
+		DrawEditorFrame(*workspace);
+		TapEditorKey(*workspace, ImGuiKey_Enter);
+		DrawEditorFrame(*workspace);
+	};
+
+	pickInPalette("undo");
+	REQUIRE(document.View().m_Nodes.size() == nodeCount + 1);
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+	TapEditorKey(*workspace, ImGuiKey_Z);
+	ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+	DrawEditorFrame(*workspace);
+	CHECK(document.View().m_Nodes.size() == nodeCount);
+
+	pickInPalette("select all");
+	TapEditorKey(*workspace, ImGuiKey_Delete);
+	DrawEditorFrame(*workspace);
+	CHECK(document.View().m_Nodes.size() < nodeCount);
 }
 
 namespace

@@ -176,8 +176,8 @@ namespace editor
 
 	// The host asks every frame before it loads the model `key`; `isLoadDue` says that it has not tried that key yet.
 	// True: load it now. False when no load is due, when a scene was loaded from a file after the choice, and while the
-	// load would drop unsaved edits: the toolbar then offers "Discard edits and show the model", and one press allows one
-	// load.
+	// load would drop unsaved edits (also ones undone while it waited, which can still be redone): the toolbar then offers
+	// "Discard edits and show the model", and one press allows one load.
 	bool OutlinerMayTakeModel(OutlinerPanel& panel, std::string_view key, bool isLoadDue);
 
 	// After the GPU lost the model on screen: true when the scene's own model must be loaded again because its edits keep

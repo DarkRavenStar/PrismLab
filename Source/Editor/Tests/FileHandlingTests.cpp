@@ -2393,6 +2393,25 @@ TEST_CASE("AnUndoneOrDiscardedOutlinerEditIsNotOffered")
 	CHECK(MakeLaterRun(folder.m_Path, 4)->m_Autosave.m_RecoveryOffers.empty());
 }
 
+// The device is gone and nobody can be asked: the work is written whatever the autosave setting is.
+TEST_CASE("AForcedEndWritesTheUnsavedWorkAlsoWithAutosaveOff")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> lost = MakeSceneWorkspace("");
+	lost->m_AutosaveIntervalSeconds = editor::AUTOSAVE_OFF;
+	editor::EnableAutosave(*lost, folder.m_Path.c_str(), 1);
+	MoveFirstNode(*lost);
+	editor::UpdateAutosave(*lost, 1000.0f); // off: nothing while it runs
+	CHECK(MakeLaterRun(folder.m_Path, 2)->m_Autosave.m_RecoveryOffers.empty());
+
+	editor::WriteRecoveryFilesNow(*lost);
+	CHECK(lost->m_AutosaveIntervalSeconds == editor::AUTOSAVE_OFF);
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 3, "");
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	REQUIRE(editor::RecoverAutosave(*next));
+	CHECK(next->m_Document->IsModified());
+}
+
 TEST_CASE("ALostRunOffersItsDocumentAndItsOutlinerScene")
 {
 	const TestFolder folder;

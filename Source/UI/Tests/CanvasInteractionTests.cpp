@@ -185,6 +185,8 @@ namespace
 			m_DeleteRequestCount += m_Events.m_IsDeleteRequested ? 1 : 0;
 			m_DeleteAndReconnectRequestCount += m_Events.m_IsDeleteAndReconnectRequested ? 1 : 0;
 			m_AddNodeRequestCount += m_Events.m_IsAddNodeRequested ? 1 : 0;
+			m_BypassRequestCount += m_Events.m_IsBypassRequested ? 1 : 0;
+			m_FrameRequestCount += m_Events.m_IsFrameSelectionRequested ? 1 : 0;
 			m_CopyRequestCount += m_Events.m_IsCopyRequested ? 1 : 0;
 			m_CutRequestCount += m_Events.m_IsCutRequested ? 1 : 0;
 			m_DuplicateRequestCount += m_Events.m_IsDuplicateRequested ? 1 : 0;
@@ -274,6 +276,8 @@ namespace
 		u32 m_DeleteRequestCount = 0; // Delete or X without a selected link
 		u32 m_DeleteAndReconnectRequestCount = 0;
 		u32 m_AddNodeRequestCount = 0;
+		u32 m_BypassRequestCount = 0;
+		u32 m_FrameRequestCount = 0; // frames asked for around the selection
 		u32 m_CopyRequestCount = 0;
 		u32 m_CutRequestCount = 0;
 		u32 m_PasteRequestCount = 0;
@@ -683,6 +687,29 @@ TEST_CASE("UiLongPressCancelsTheLeftDragAndOpensTheContextMenu")
 	CHECK(canvas.m_MovedNodeCount == 0);
 	CHECK(canvas.m_ContextMenuCount == 1);
 	CHECK(canvas.m_ContextMenuNode == SOURCE_NODE);
+}
+
+// A long press forgives 12 pixels of a held finger (Editor/TouchGestures.h): within them nothing may be dragged, or the
+// long press that follows takes the drag back.
+TEST_CASE("UiAFingerWithinTheLongPressSlopDragsNothing")
+{
+	for (const f32 distance : { 8.0f, 24.0f })
+	{
+		HeadlessCanvas canvas;
+		ImGuiIO& io = ImGui::GetIO();
+		const ui::Vec2 press = canvas.HeaderPoint(SOURCE_NODE);
+		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+		canvas.MoveMouse(press);
+		canvas.SetButton(LEFT_BUTTON, true);
+		canvas.MoveMouse({ .x = press.x + distance, .y = press.y });
+		canvas.DrawFrame();
+		REQUIRE(io.MouseSource == ImGuiMouseSource_TouchScreen);
+		canvas.SetButton(LEFT_BUTTON, false);
+		canvas.DrawFrame();
+
+		CAPTURE(distance);
+		CHECK(canvas.m_MovedNodeCount == (distance > 12.0f ? 1u : 0u));
+	}
 }
 
 TEST_CASE("UiEscapeDuringABoxSelectRestoresTheSelection")
@@ -1293,6 +1320,26 @@ TEST_CASE("UiNoClipboardKeyActsDuringANodeDrag")
 	CHECK(canvas.m_MovedNodeCount == 1);
 }
 
+// Bypass and framing change the graph, which ends a drag: their keys wait for the release, as the clipboard keys do.
+TEST_CASE("UiBypassAndFrameKeysWaitForARunningDrag")
+{
+	HeadlessCanvas canvas;
+	StartNodeDrag(canvas);
+	REQUIRE(canvas.m_State.m_DragType == ui::DragType::MOVE);
+
+	canvas.TapKey(ImGuiKey_M);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_J);
+	CHECK(canvas.m_BypassRequestCount == 0);
+	CHECK(canvas.m_FrameRequestCount == 0);
+
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(canvas.m_MovedNodeCount == 1);
+	canvas.TapKey(ImGuiKey_M);
+	canvas.TapChord(ImGuiMod_Ctrl, ImGuiKey_J);
+	CHECK(canvas.m_BypassRequestCount == 1);
+	CHECK(canvas.m_FrameRequestCount == 1);
+}
+
 TEST_CASE("UiNoClipboardKeyActsWhileAValueIsTyped")
 {
 	HeadlessCanvas canvas;
@@ -1682,6 +1729,37 @@ TEST_CASE("UiClickingAwayFromATypedValueCommitsItAndKeepsTheSelection")
 	canvas.DrawFrame();
 	CHECK(canvas.m_State.m_ValueEdit.m_Type == ui::ValueEditType::NONE);
 	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value == TYPED_VALUE);
+	CHECK(canvas.m_State.m_IsNodeSelected[SOURCE_NODE] == 1);
+	CHECK(canvas.m_State.m_IsNodeSelected[TARGET_NODE] == 1);
+}
+
+// The fields take the operators of ImGui's number filter: an expression is not read as its first number.
+TEST_CASE("UiATypedValueThatIsNotAWholeNumberChangesNothing")
+{
+	HeadlessCanvas canvas;
+	canvas.m_State.m_IsNodeSelected = { 1, 1 };
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET))));
+
+	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
+	{
+		canvas.SetButton(LEFT_BUTTON, true);
+		canvas.SetButton(LEFT_BUTTON, false);
+	}
+	for (u32 frame = 0; frame < POPUP_FRAMES; ++frame)
+	{
+		canvas.DrawFrame();
+	}
+
+	REQUIRE(canvas.m_State.m_ValueEdit.m_Type == ui::ValueEditType::TEXT_INPUT);
+	ImGui::GetIO().AddInputCharactersUTF8("1/3");
+	canvas.DrawFrame();
+
+	canvas.MoveMouse(canvas.ScreenPoint({ .x = -50.0f, .y = -50.0f })); // empty canvas
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.SetButton(LEFT_BUTTON, false);
+	canvas.DrawFrame();
+	CHECK(canvas.m_State.m_ValueEdit.m_Type == ui::ValueEditType::NONE);
+	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value == FREE_FLOAT_START);
 	CHECK(canvas.m_State.m_IsNodeSelected[SOURCE_NODE] == 1);
 	CHECK(canvas.m_State.m_IsNodeSelected[TARGET_NODE] == 1);
 }

@@ -1891,6 +1891,15 @@ namespace editor
 		}
 	}
 
+	void WriteRecoveryFilesNow(editor::Workspace& workspace)
+	{
+		const u32 chosenInterval = workspace.m_AutosaveIntervalSeconds;
+		// off is chosen for the timed writes: here the work would be lost without this one
+		workspace.m_AutosaveIntervalSeconds = chosenInterval == AUTOSAVE_OFF ? 1u : chosenInterval;
+		UpdateAutosave(workspace, static_cast<f32>(workspace.m_AutosaveIntervalSeconds));
+		workspace.m_AutosaveIntervalSeconds = chosenInterval;
+	}
+
 	void EndDocumentSession(editor::Workspace& workspace)
 	{
 		if (workspace.m_IsQuitRequested)

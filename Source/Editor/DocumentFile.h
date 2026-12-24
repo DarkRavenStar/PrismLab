@@ -254,6 +254,10 @@ namespace editor
 
 	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds);
 
+	// Writes the autosave and recovery files now, also when autosave is off: for an end the user did not choose and cannot
+	// be asked about, like a lost graphics device.
+	void WriteRecoveryFilesNow(Workspace& workspace);
+
 	// Recovery of the work of a run that did not close cleanly (FileHandling.h). FindRecoveryOffers, called once after
 	// EnableAutosave, fills AutosaveState::m_RecoveryOffers from the records in the autosave folder; scripted runs find
 	// none. RecoverAutosave and DiscardRecoveryOffer answer the first offer; one for an Outliner scene goes to
