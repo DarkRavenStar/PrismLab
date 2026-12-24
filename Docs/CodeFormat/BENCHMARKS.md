@@ -16,8 +16,6 @@ Setup of the measurements:
 - Timings are warm:
   the workspace is reused and the text is in memory, the way an editor server would run them.
   The CLI adds process start and file IO on top.
-- Full table: [bench-output.txt](bench-output.txt) for the msvc build.
-  The clang-cl table is [bench-output-clang-cl.txt](bench-output-clang-cl.txt).
 
 ## Results (min / median of 400 repetitions per file)
 

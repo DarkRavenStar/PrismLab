@@ -19,7 +19,6 @@ namespace render
 	inline constexpr u32 INVALID_ROW = 0xffffffffu;
 	// upload granularity: the instance table is mirrored in blocks of this many rows
 	inline constexpr u32 DIRTY_BLOCK_ROWS = 256;
-	inline constexpr u32 INSTANCE_PAGE_ROWS = 16384; // GPU page size of the GPU-driven tier
 	inline constexpr u32 MAX_MESHES = 4096; // 12 bits of the sort key
 	inline constexpr u32 MAX_MATERIALS = 65536; // 16 bits of the sort key
 	inline constexpr u32 PIPELINE_OPAQUE = 0;
@@ -34,7 +33,7 @@ namespace render
 	{
 		FORWARD,
 		DEPTH,
-		SWATCH_ENTRY_SOURCE,
+		SWATCH,
 	};
 
 	constexpr u32 PassBit(PassType pass)

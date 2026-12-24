@@ -22,6 +22,7 @@
 
 #include "imgui_internal.h"
 
+#include "App/Version.h"
 #include "Core/Log.h"
 #include "Core/MemoryContext.h"
 #include "Editor/DocumentFile.h"
@@ -1071,7 +1072,7 @@ namespace
 	};
 	constexpr const char* AUTOSAVE_TOOLTIP =
 		"How often unsaved changes of a material graph are copied to an autosave file; the Log names the file. "
-		"Your own file is only written by Save.";
+		"With Off a copy is still written when the run may end without a question. Your own file is only written by Save.";
 
 	void DrawAutosaveMenu(editor::Workspace& workspace)
 	{
@@ -3929,8 +3930,13 @@ namespace
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/InputInt/Autosave (seconds, 0 = off)");
 		ui::ItemTooltip
 		(
-			"Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off. Press Enter to apply."
+			"Seconds between autosaves of unsaved changes (at least 10); 0 turns the timed autosave off. Press Enter to apply."
 		);
+
+		ImGui::Separator();
+		ImGui::TextDisabled("PrismLab %s", app::Version());
+		ui::RecordWidget(&workspace.m_Widgets, "Workspace/TextDisabled/Version");
+		ui::ItemTooltip("The version of this program.");
 
 		ImGui::End();
 	}

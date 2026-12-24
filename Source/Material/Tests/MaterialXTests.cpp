@@ -306,18 +306,30 @@ namespace
 TEST_CASE("AFileOfThousandsOfElementsWithoutANameIsRefused")
 {
 	constexpr u32 UNNAMED_COUNT = 1001;
-	std::string text = "<materialx version=\"1.39\">";
-
-	for (u32 i = 0; i < UNNAMED_COUNT; ++i)
+	// text between elements becomes an element of the library as well
+	constexpr const char* UNNAMED_PARTS[] =
 	{
-		text += "<constant type=\"float\"/>";
-	}
+		"<constant type=\"float\"/>",
+		"<![CDATA[]]>",
+		"text<constant name=\"\" type=\"float\"/>",
+	};
 
-	text += "</materialx>";
-	mtlx::Document document;
-	material::Report report;
-	CHECK(!mtlx::ReadDocument(text, document, report));
-	CHECK(report.Count(material::Severity::ERROR) == 1);
+	for (const char* const part : UNNAMED_PARTS)
+	{
+		CAPTURE(part);
+		std::string text = "<materialx version=\"1.39\">";
+
+		for (u32 i = 0; i < UNNAMED_COUNT; ++i)
+		{
+			text += part;
+		}
+
+		text += "</materialx>";
+		mtlx::Document document;
+		material::Report report;
+		CHECK(!mtlx::ReadDocument(text, document, report));
+		CHECK(report.Count(material::Severity::ERROR) == 1);
+	}
 }
 
 // The library boundary: .mtlx text <-> element table. Escaped attribute values come back decoded and are escaped again on

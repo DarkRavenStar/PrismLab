@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <string_view>
+
 #include "Core/BasicTypes.h"
 
 namespace editor
@@ -92,6 +94,29 @@ namespace editor
 	[[nodiscard]] inline bool IsRecoveryWaitingForWindow(bool isRecoveryNeeded, bool isWindowMinimized)
 	{
 		return isRecoveryNeeded && isWindowMinimized;
+	}
+
+	// Whether a run that ends with an error says so in a message box: only a run with a person in front of its window. A
+	// program started by a double click has no console, so without one nothing tells why the window is gone. A smoke,
+	// screenshot, recording, self test or demo run must not wait for a click. `videoDriver` is SDL's current one, null when
+	// SDL has no video system.
+	[[nodiscard]] inline bool ShouldShowFailureBox(bool isHeadless, bool isScripted, const char* videoDriver)
+	{
+		const std::string_view driver = videoDriver != nullptr ? videoDriver : "";
+		const bool isWindowless = driver == "dummy" || driver == "offscreen";
+
+		return !isHeadless && !isScripted && !isWindowless;
+	}
+
+	// What the box of a run that lost its device says: the way to the unsaved work is named only when a recovery of it was
+	// written (a run with no unsaved changes, or one whose write failed, has none to offer).
+	[[nodiscard]] inline const char* DeviceLostMessage(bool isRecoveryWritten)
+	{
+		return isRecoveryWritten
+			?
+			"The graphics device was lost and could not be made again. Close this, then start PrismLab to get unsaved work back."
+			:
+			"The graphics device was lost and could not be made again.";
 	}
 
 	// Whether the start of native Vulkan waits for the window, for the same reason: minimized while the editor starts, it would

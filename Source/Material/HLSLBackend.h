@@ -19,8 +19,6 @@
 
 namespace material
 {
-	inline constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
-
 	struct HLSLOptions
 	{
 		// emit PrismSwatchPS; false: only the functions (the renderer includes the text)

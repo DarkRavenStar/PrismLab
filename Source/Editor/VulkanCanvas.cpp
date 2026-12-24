@@ -847,11 +847,6 @@ namespace editor
 		renderer.m_LastDrawCalls = renderer.m_DrawCalls;
 	}
 
-	u64 VulkanCanvasLastUploadBytes(const VulkanCanvasRenderer& renderer)
-	{
-		return renderer.m_LastUploadBytes;
-	}
-
 	void VulkanCanvasDrawCallback(const ImDrawList* drawList, const ImDrawCmd* command)
 	{
 		MARK_UNUSED(drawList);

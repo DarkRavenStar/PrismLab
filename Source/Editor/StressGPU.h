@@ -104,8 +104,6 @@ namespace editor
 		// The picture m_Texture holds: HashStressPicture of the key it was rendered for. A frame whose key hashes the same renders nothing.
 		bool m_HasPicture = false;
 		u64 m_PictureHash = 0;
-		// frames that kept the picture without rendering it
-		u32 m_SkippedPictureCount = 0;
 		u32 m_RendererSerial = 0;
 		// m_Texture wraps the renderer's colour target (render::WrapSDLGPUTexture) instead of holding a CPU readback copy:
 		// it must be retired for one frame before resizing or destroying m_Renderer so ImGui never reads a freed texture.

@@ -152,6 +152,7 @@ In the editor: Renderer Stress, 3D, Particles.
 Bundled CC0 1.0 showcase assets are in `Assets/` (`courtyard.exr`, `studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`), so a fresh clone can load real PBR models and outdoor and studio lighting at once.
 The Model Viewer's folders start there when `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` are not set: in an empty project (File > New: Empty), pick a model and a `.exr` environment from its two lists.
 Five example material graphs are in `Examples/` ([Docs/Examples/README.md](Docs/Examples/README.md)).
+Six saved documents to open in the editor are in `Samples/` ([Docs/GettingStarted.md](Docs/GettingStarted.md)).
 
 ## What is in the repository
 

@@ -31,7 +31,7 @@ namespace
 	constexpr size_t MAX_DOCUMENT_BYTES = 16u * 1024u * 1024u;
 
 	// The library names an element without a name by trying one name after another: the time grows with the square of
-	// their number. A real file names its elements.
+	// their number. It makes an element of plain text and of CDATA too, so these count. A real file names its elements.
 	constexpr u32 MAX_UNNAMED_ELEMENTS = 1000;
 
 	bool HasTooManyUnnamedElements(const pugi::xml_node& root)
@@ -41,10 +41,9 @@ namespace
 		(
 			[&count](const pugi::xml_node& node)
 			{
-				const bool isElement = node.type() == pugi::node_element;
 				const std::string_view name = node.attribute("name").value();
 				const bool hasNoName = name.empty();
-				count += isElement && hasNoName ? 1u : 0u;
+				count += hasNoName ? 1u : 0u;
 
 				return count > MAX_UNNAMED_ELEMENTS;
 			}

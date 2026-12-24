@@ -277,11 +277,11 @@ More on the scripts whose one line in the table above is not enough.
 - `TestMemoryCap.py`:
   runs one command inside a Windows Job Object that caps its commit: `python -I Tools/TestMemoryCap.py --limit-mb 1024 -- <command>`.
   It is the CTest launcher on the Windows presets.
-- `Sanitize.py` (`sanitize.bat`): builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `Cmake/Sanitizers.cmake`) and runs `ctest -L stress` and `ctest -L fuzz`.
+- `Sanitize.py`: builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `Cmake/Sanitizers.cmake`) and runs `ctest -L stress` and `ctest -L fuzz`.
   Tests are labelled with `engine_add_tests(... LABELS stress|fuzz)`.
   No test is excluded; only the Windows AddressSanitizer preset (`msvc-asan`) has no fiber backend, so its `SUSPEND_FIBER` waits run as `HELP`; the Linux sanitizer presets run fibers.
   It is slow and not part of `--compilers all`.
-- `TestMatrix.py` (`test_matrix.bat`) with `matrix.tsv`: the option matrix.
+- `TestMatrix.py` with `matrix.tsv`: the option matrix.
   Each row of `matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, reflection batch size, job queues, job method variants, build type).
   The script configures, builds and tests the tree again for it in `build/matrix/<name>`.
   - `list` prints the rows, `run NAME` runs one, `all` runs every row, `--dry-run` prints the commands without running them, `--selftest` checks the script.
@@ -299,7 +299,7 @@ More on the scripts whose one line in the table above is not enough.
   The Windows release includes the saved documents from `Samples/`, `Docs/GettingStarted.md`, and a versioned VS Code extension `.vsix`.
 - `SceneScreenshots.py`:
   runs the editor headless on every demo scene and checks the screenshots.
-- `IncludeOrder.py` (`include_order.bat`): the include rule `[header.incl.order]` of `Docs/Style/CodingStandard.h`.
+- `IncludeOrder.py`: the include rule `[header.incl.order]` of `Docs/Style/CodingStandard.h`.
   It quotes project, third-party and `Tools/Common` headers and sorts every include run into six groups (own header, standard, other angled, third party, same folder, project).
   - `--dry-run` prints what would change (the default), `--check` exits 1 when a file would change (a `Check.py` lint step), and `--apply` rewrites the files.
   - `--selftest` checks the rules and that the `IncludeCategories` of `.clang-format` give the same groups.

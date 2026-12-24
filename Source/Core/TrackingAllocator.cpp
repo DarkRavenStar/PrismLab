@@ -349,11 +349,4 @@ namespace core
 
 		return broken;
 	}
-
-	void ResetAllocationTracker(AllocationTracker& tracker)
-	{
-		LockGuard lock(tracker);
-		tracker.m_LiveList = nullptr;
-		tracker.m_Stats = AllocationStats{};
-	}
 } // namespace core

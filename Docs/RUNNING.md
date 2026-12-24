@@ -137,6 +137,7 @@ A window that is asked for a scene it cannot build falls back to `material` and 
   A graph holds no pictures: an Image Texture node reads one of four texture slots, which are white in the Viewport and hold the first four images of the loaded model in the Model Viewer.
 - **File > Autosave**: Off or every 1, 2, 5 or 10 minutes (2 by default).
   Unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings.
+  Off stops the timed copies only: one is still written when the run may end without asking (the graphics device is lost, or the app goes to the background or is low on memory).
   The Log names the file, and the next save removes it.
   An autosave never overwrites a file that is already there: its name gets one more number.
   The user settings (`settings.json`), the autosaves and the crash files are in the folder `SDL_GetPrefPath` gives the application, on Windows `%APPDATA%\PrismLab\PrismLab\`.

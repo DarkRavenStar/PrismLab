@@ -265,3 +265,21 @@ TEST_CASE("a UI frame is presented only when the host is ready, an image was acq
 	CHECK_FALSE(editor::CanPresentUIFrame(true, false, false));
 	CHECK_FALSE(editor::CanPresentUIFrame(true, true, true));
 }
+
+TEST_CASE("only a run with a person in front of its window shows an error box")
+{
+	CHECK(editor::ShouldShowFailureBox(false, false, "windows"));
+	CHECK(editor::ShouldShowFailureBox(false, false, nullptr));
+	CHECK_FALSE(editor::ShouldShowFailureBox(true, false, "windows"));
+	CHECK_FALSE(editor::ShouldShowFailureBox(false, true, "windows"));
+	CHECK_FALSE(editor::ShouldShowFailureBox(false, false, "dummy"));
+	CHECK_FALSE(editor::ShouldShowFailureBox(false, false, "offscreen"));
+}
+
+TEST_CASE("the lost device box offers the work back only when a recovery was written")
+{
+	const std::string_view withRecovery = editor::DeviceLostMessage(true);
+	const std::string_view withoutRecovery = editor::DeviceLostMessage(false);
+	CHECK(withRecovery.find("unsaved work back") != std::string_view::npos);
+	CHECK(withoutRecovery.find("unsaved") == std::string_view::npos);
+}

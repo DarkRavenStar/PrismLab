@@ -1973,8 +1973,7 @@ namespace editor
 			return;
 		}
 
-		// An interval's worth of seconds makes the autosave due now.
-		UpdateAutosave(workspace, static_cast<f32>(workspace.m_AutosaveIntervalSeconds));
+		WriteRecoveryFilesNow(workspace);
 	}
 
 	bool WriteRecoveryRecord(editor::Workspace& workspace, const std::string& autosavePath, RecoveryRecord record)

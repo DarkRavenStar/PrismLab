@@ -961,11 +961,6 @@ namespace render
 		);
 	}
 
-	void QueueHistoryReadback(render::GPUCuller& culler, std::vector<u8>* destination)
-	{
-		render::QueueBufferReadback(*culler.m_Device, culler.m_History, std::max(culler.m_RowCount, 1u) * 4, destination);
-	}
-
 	GPUCullReadback DecodeGPUCull(const render::GPUCuller& culler, const GPUCullReadbackBytes& raw)
 	{
 		GPUCullReadback out;

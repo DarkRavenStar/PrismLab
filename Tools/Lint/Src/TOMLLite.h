@@ -42,11 +42,6 @@ namespace prismlint
 		const TOMLValue* Find(std::string_view key) const;
 
 		TOMLValue* Find(std::string_view key);
-
-		bool IsInteger() const
-		{
-			return m_Type == TOMLType::Integer;
-		}
 	};
 
 	// Parses `text` into `root` (a table). On a syntax error returns false and sets `error` to "line N: what".

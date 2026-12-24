@@ -37,11 +37,6 @@ namespace prismlint
 	{
 		bool m_IsPresent = false;
 		bool m_IsEnabled = true;
-
-		bool IsActive() const
-		{
-			return m_IsPresent && m_IsEnabled;
-		}
 	};
 
 	struct AcronymRule : RuleSwitch

@@ -1,6 +1,5 @@
 // Source/Core/Allocator.cpp
-// HeapAllocator (mimalloc when built with it), CrtHeapAllocator, PageAllocator (over VirtualMemory.h), Reallocate and
-// CopyString.
+// HeapAllocator (mimalloc when built with it), CrtHeapAllocator, PageAllocator (over VirtualMemory.h) and Reallocate.
 
 #include "Core/Allocator.h"
 
@@ -343,18 +342,5 @@ namespace core
 		CORE_LOG_ERROR("StdAllocator: out of memory for %llu bytes", static_cast<unsigned long long>(size));
 
 		std::abort();
-	}
-
-	char* CopyString(Allocator allocator, const char* text, u64 length)
-	{
-		char* copy = static_cast<char*>(Allocate(allocator, length + 1, 1));
-
-		if (copy)
-		{
-			std::memcpy(copy, text, static_cast<size_t>(length));
-			copy[length] = '\0';
-		}
-
-		return copy;
 	}
 } // namespace core

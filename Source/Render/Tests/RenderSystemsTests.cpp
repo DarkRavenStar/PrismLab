@@ -190,8 +190,8 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 		{
 			const rg::InstanceTable table = MakeCullTestTable(count);
 
-			// No row carries the SWATCH_ENTRY_SOURCE bit: that pass must come out empty.
-			for (const rg::PassType pass : { rg::PassType::FORWARD, rg::PassType::DEPTH, rg::PassType::SWATCH_ENTRY_SOURCE })
+			// No row carries the SWATCH bit: that pass must come out empty.
+			for (const rg::PassType pass : { rg::PassType::FORWARD, rg::PassType::DEPTH, rg::PassType::SWATCH })
 			{
 				CAPTURE(workers);
 				CAPTURE(count);
@@ -203,7 +203,7 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 				CHECK(serialRows == expectedRows);
 				CHECK(parallelRows == expectedRows);
 
-				if (count > 1 && pass != rg::PassType::SWATCH_ENTRY_SOURCE)
+				if (count > 1 && pass != rg::PassType::SWATCH)
 				{
 					// the comparisons above must compare something
 					CHECK_FALSE(expectedRows.empty());

@@ -1084,6 +1084,9 @@ namespace editor
 
 	bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key)
 	{
+		// The same file can hold other parts now: the scene keeps the shape it was made from, the next Load compares.
+		panel.m_ModelShapeHash = ModelShapeHash(model);
+
 		if (panel.m_ModelKey == key)
 		{
 			return false;
@@ -1111,7 +1114,6 @@ namespace editor
 		panel.m_OwnSceneFiles.clear();
 
 		panel.m_ModelInstanceCount = static_cast<u32>(model.m_Instances.size());
-		panel.m_ModelShapeHash = ModelShapeHash(model);
 		panel.m_Scene.m_ModelShapeHash = panel.m_ModelShapeHash;
 		panel.m_TransformVersionSent = 0;
 		MarkSceneSaved(panel);

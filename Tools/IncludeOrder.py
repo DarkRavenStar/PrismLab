@@ -35,7 +35,7 @@ USAGES
     Called by: Tools/Check.py (lint step: `--selftest` and `--check`), by hand after the rule or a module list changed, and by
     people before a commit that adds includes.
 
-HOW TO USE (from the repository root; `Tools/include_order.bat` is the same)
+HOW TO USE (from the repository root)
     python -I Tools/IncludeOrder.py --dry-run   print what would change and a summary, change nothing, exit 0 (the default)
     python -I Tools/IncludeOrder.py --check     same, exit 1 when a file would change (CI form)
     python -I Tools/IncludeOrder.py --apply     rewrite the files in place

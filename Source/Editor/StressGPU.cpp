@@ -485,8 +485,6 @@ namespace editor
 
 		if (isPictureKept)
 		{
-			++gpu.m_SkippedPictureCount;
-
 			return gpu.m_Texture;
 		}
 

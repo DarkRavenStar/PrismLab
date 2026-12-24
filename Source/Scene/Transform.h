@@ -1,7 +1,7 @@
 // Source/Scene/Transform.h
 // The local transform of a scene node (translation, rotation quaternion, scale) and the two operations propagation needs:
 // local matrix and affine multiply. Plain data, reflected (the inspector shows it, the scene file stores it). The matrix type
-// is core::Affine from Source/Core Math.h; the TRS helpers live here until Math.h grows a quaternion.
+// is core::Affine from Source/Core Math.h; the helpers for one node transform are here.
 
 #pragma once
 
@@ -14,7 +14,7 @@
 namespace scene
 {
 	// Local transform relative to the parent: scale first, then rotation, then translation. Arrays (not core::Vec3) so metagen can
-	// reflect them; PositionOf() / ScaleOf() below give the core::Vec3 view.
+	// reflect them.
 	META_STRUCT(inspect)
 
 	struct LocalTransformComponent
@@ -28,16 +28,6 @@ namespace scene
 		META_PROPERTY(ui.drag, step = 0.01f, tooltip = "Scale along the local axes")
 		f32 m_Scale[3] = { 1.0f, 1.0f, 1.0f };
 	};
-
-	inline core::Vec3 PositionOf(const LocalTransformComponent& local)
-	{
-		return { local.m_Position[0], local.m_Position[1], local.m_Position[2] };
-	}
-
-	inline core::Vec3 ScaleOf(const LocalTransformComponent& local)
-	{
-		return { local.m_Scale[0], local.m_Scale[1], local.m_Scale[2] };
-	}
 
 	// Rotation of `radians` about a unit axis, as x y z w.
 	inline void QuaternionFromAxisAngle(core::Vec3 axis, f32 radians, f32 (&out)[4])

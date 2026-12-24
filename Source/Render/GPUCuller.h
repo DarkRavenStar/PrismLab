@@ -178,7 +178,6 @@ namespace render
 		// 1x1 R32F storage textures bound to the write slots of a Hi-Z pass that has fewer than HIZ_LEVELS_PER_PASS levels (one per
 		// slot: a texture is bound to one slot of a pass at most); the kernel writes nothing to them.
 		TextureHandle m_HizSpareLevels[HIZ_LEVELS_PER_PASS - 1];
-		u32 m_RecordCapacity = 0; // rows
 		u32 m_MeshSlotCount = 0;
 		u32 m_BucketCount = 0; // GPUCullBucketCount(m_MeshSlotCount)
 		// The buckets whose mesh has that level (CountDrawableBuckets of the packed mesh records, counted when the meshes change):
@@ -312,9 +311,6 @@ namespace render
 	};
 
 	void QueueGPUCullReadback(GPUCuller& culler, GPUCullReadbackBytes& raw, u32 outputSet = 0);
-
-	// Visibility history of the instance rows (1 = drawn / visible), for tests.
-	void QueueHistoryReadback(GPUCuller& culler, std::vector<u8>* destination);
 
 	GPUCullReadback DecodeGPUCull(const GPUCuller& culler, const GPUCullReadbackBytes& raw);
 } // namespace render

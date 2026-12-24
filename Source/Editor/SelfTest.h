@@ -41,7 +41,6 @@ namespace editor
 		u32 m_Node = 0;
 		u32 m_Socket = 0;
 		f32 m_Value = 0.0f;
-		f32 m_OtherValue = 0.0f;
 		ui::ColorRGBA m_Color;
 		bool m_HasSeenPopup = false;
 		// The selection cases: whether the start (or the step in between) was as intended, and a second node's position.

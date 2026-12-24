@@ -164,24 +164,9 @@ namespace prismlint::textmatch
 		}
 	}
 
-	// Python's re.finditer for a pattern whose matches start with one of `firstBytes`: calls match(offset) at each candidate
-	// offset; a match returns the offset where it ends (the scan goes on there), a miss NPOS (the scan goes on one further).
-	template <class Match>
-	void FindAll(std::string_view text, const simdscan::ByteSet& firstBytes, Match&& match)
-	{
-		std::size_t at = simdscan::FindFirstOf(text, 0, firstBytes);
-
-		while (at < text.size())
-		{
-			const std::size_t end = match(at);
-			const std::size_t next = end == NPOS || end <= at ? at + 1 : end;
-			at = simdscan::FindFirstOf(text, next, firstBytes);
-		}
-	}
-
-	// FindAll for a pattern whose matches start with one of `words`: the candidates are the places a whole word starts (found with
-	// SIMD, one pass per word over the whole text), not every byte that a word's first letter could be. Same calls to `match` as
-	// FindAll makes where a word starts; the other offsets of FindAll are misses there, so the results are equal.
+	// Python's re.finditer for a pattern whose matches start with one of `words`: calls match(offset) where a whole word
+	// starts (found with SIMD, one pass per word over the whole text). A match returns the offset where it ends (the scan
+	// goes on there), a miss NPOS (the scan goes on one further).
 	template <std::size_t WordCount, class Match>
 	void FindAllWords(std::string_view text, const std::string_view (&words)[WordCount], Match&& match)
 	{

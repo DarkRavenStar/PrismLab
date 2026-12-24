@@ -3376,6 +3376,28 @@ TEST_CASE("AUIScaleThatIsNoNumberIsNotTaken")
 	CHECK(workspace->m_UIScaleSetting == 0.0f);
 }
 
+// --ui-scale puts another scale on screen than the saved one: a step starts from what is shown.
+TEST_CASE("AUIScaleStepStartsFromTheScaleOnScreen")
+{
+	constexpr f32 SAVED_SCALE = 2.0f;
+	constexpr f32 COMMAND_STEP = 0.25f;
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_UIScaleSetting = SAVED_SCALE;
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+	std::snprintf(workspace->m_PaletteQuery, sizeof(workspace->m_PaletteQuery), "%s", "View: UI Scale Increase");
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+	DrawEditorFrame(*workspace);
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+	DrawEditorFrame(*workspace);
+
+	CHECK(std::fabs(workspace->m_UIScaleSetting - (ui::UIScale() + COMMAND_STEP)) <= VALUE_TOLERANCE);
+}
+
 // Opens the colour picker of the input in `probe.m_InspectorSocket` and returns the place of one of its numbers. `row` and
 // `field` are Dear ImGui's names of the number: "##rgb" or "##hsv", and "##X", "##Y" or "##Z".
 template <typename Frame>
@@ -3773,5 +3795,23 @@ TEST_CASE("AHeldNumberStaysOnItsInputWhenARedoDeletesAnotherNode")
 		CHECK_MESSAGE(isSame == (earlier != held), after.m_Sockets[socket].m_Name);
 	}
 
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("PreferencesNameTheVersion")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	workspace->m_IsPreferencesOpen = true;
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	workspace->m_Probe = probe.get();
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	CHECK(ui::FindWidgetRow(workspace->m_Widgets, "Workspace/TextDisabled/Version") != nullptr);
 	workspace->m_Probe = nullptr;
 }

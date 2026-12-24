@@ -1,4 +1,4 @@
-# .clang-format -- the 4-space layout variant of the coding standard (README.md beside this file).
+# .clang-format -- the 4-space layout variant of the coding standard (Docs/Style/README.md).
 # The repository's own formatting is configured by the .clang-format at the repository root.
 # Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (Tools/CodeFormat/Formatter) for what clang-format cannot do.
 # Docs/CodeFormat/README.md lists what each option does.

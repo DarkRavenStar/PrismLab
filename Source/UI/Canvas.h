@@ -357,7 +357,6 @@ namespace ui
 		// A new link (not one picked up from an input) was released on empty canvas: open the add-node search.
 		bool m_WasLinkDroppedOnEmpty = false;
 		u32 m_DroppedLinkSocket = INVALID_INDEX;
-		Vec2 m_DropWorldPosition;
 		bool m_WasEmptyDoubleClicked = false;
 		Vec2 m_ClickWorldPosition;
 		bool m_IsContextMenuRequested = false;

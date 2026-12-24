@@ -2424,6 +2424,21 @@ TEST_CASE("AForcedEndWritesTheUnsavedWorkAlsoWithAutosaveOff")
 	CHECK(next->m_Document->IsModified());
 }
 
+TEST_CASE("ARunThatEndsUnaskedWritesTheUnsavedWorkAlsoWithAutosaveOff")
+{
+	const TestFolder folder;
+	const std::unique_ptr<editor::Workspace> ended = MakeSceneWorkspace("");
+	ended->m_AutosaveIntervalSeconds = editor::AUTOSAVE_OFF;
+	editor::EnableAutosave(*ended, folder.m_Path.c_str(), 1);
+	MoveFirstNode(*ended);
+	editor::EndDocumentSession(*ended); // nobody was asked
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterSceneRun(folder.m_Path, 2, "");
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	REQUIRE(editor::RecoverAutosave(*next));
+	CHECK(next->m_Document->IsModified());
+}
+
 TEST_CASE("ALostRunOffersItsDocumentAndItsOutlinerScene")
 {
 	const TestFolder folder;

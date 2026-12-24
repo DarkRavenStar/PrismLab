@@ -99,7 +99,4 @@ namespace editor
 
 	// The ImDrawCallback the canvas inserts; its user data is a ui::CanvasGPUCallbackData whose context is the renderer.
 	void VulkanCanvasDrawCallback(const ImDrawList* drawList, const ImDrawCmd* command);
-
-	// Total bytes of the three tables of one scene copied by the last upload (0 when only the camera changed).
-	u64 VulkanCanvasLastUploadBytes(const VulkanCanvasRenderer& renderer);
 } // namespace editor

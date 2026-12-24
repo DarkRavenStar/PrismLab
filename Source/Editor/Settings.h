@@ -54,7 +54,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Documents opened or saved, newest first (File > Open recent)")
 		std::vector<std::string> m_RecentFiles;
 
-		META_PROPERTY(tooltip = "Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off")
+		META_PROPERTY(tooltip = "Seconds between autosaves of unsaved changes (at least 10); 0 turns the timed autosave off")
 		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
 	};
 

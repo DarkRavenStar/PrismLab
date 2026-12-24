@@ -254,8 +254,8 @@ namespace editor
 
 	void UpdateAutosave(Workspace& workspace, f32 elapsedSeconds);
 
-	// Writes the autosave and recovery files now, also when autosave is off: for an end the user did not choose and cannot
-	// be asked about, like a lost graphics device.
+	// Writes the autosave and recovery files now, also when autosave is off: for every moment after which the run may end
+	// without a question (a lost graphics device, an app that goes to the background or is low on memory).
 	void WriteRecoveryFilesNow(Workspace& workspace);
 
 	// Recovery of the work of a run that did not close cleanly (FileHandling.h). FindRecoveryOffers, called once after

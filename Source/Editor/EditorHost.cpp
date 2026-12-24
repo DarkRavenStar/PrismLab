@@ -482,6 +482,9 @@ namespace
 		int m_Height = 0;
 		bool m_IsNativeVulkan = false;
 		bool m_MayFallBackToSDL = false; // native Vulkan by default: a failed start goes on with an SDL renderer
+		// why CreateHostWindow failed and the video driver then: it quits SDL, which drops both
+		std::string m_Error;
+		std::string m_VideoDriver;
 	};
 
 	// The long-lived owners the startup stages borrow from; each stage fills in what it owns, and the owners
@@ -825,6 +828,15 @@ namespace
 		}
 	}
 
+	// Keeps why the window could not be made, then quits SDL.
+	void QuitAfterWindowFailure(HostWindow& window)
+	{
+		const char* const videoDriver = SDL_GetCurrentVideoDriver();
+		window.m_Error = SDL_GetError();
+		window.m_VideoDriver = videoDriver != nullptr ? videoDriver : "";
+		SDL_Quit();
+	}
+
 	// Creates the window and its renderer. On failure it logs, destroys the window if there is one, quits SDL and
 	// returns false.
 	// `isNativeRefused`: native Vulkan already failed to start by default, so the window takes an SDL renderer.
@@ -881,7 +893,7 @@ namespace
 			if (!mayFallBack)
 			{
 				CORE_LOG_ERROR("Vulkan window creation failed: %s", SDL_GetError());
-				SDL_Quit();
+				QuitAfterWindowFailure(result);
 
 				return false;
 			}
@@ -921,7 +933,7 @@ namespace
 				SDL_DestroyWindow(window);
 			}
 
-			SDL_Quit();
+			QuitAfterWindowFailure(result);
 
 			return false;
 		}
@@ -1965,21 +1977,12 @@ namespace
 #endif
 	}
 
-	// Writes the autosave now instead of at the next timer tick (an interval's worth of seconds makes it due; nothing is
-	// written when autosave is off, the document has no unsaved changes or the run is scripted). For the moments an Android
-	// app may be killed without a close request.
-	void AutosaveNow(HostRun& host)
-	{
-		editor::Workspace& workspace = host.m_Application->m_Workspace;
-		editor::UpdateAutosave(workspace, static_cast<f32>(workspace.m_AutosaveIntervalSeconds));
-	}
-
 	// The window close request.
 	void HandleQuitEvent(HostRun& host, FrameLoop& loop)
 	{
 #ifdef __ANDROID__
 		// the activity is going away and waits for this thread: nothing can be asked, so keep the unsaved changes
-		AutosaveNow(host);
+		editor::WriteRecoveryFilesNow(host.m_Application->m_Workspace);
 		loop.m_IsRunning = false;
 #else
 		// The window close request. With unsaved changes the editor asks first and quits later through
@@ -2039,7 +2042,7 @@ namespace
 		}
 	}
 
-	// The saves of a lifecycle event (the autosave and the settings), run from the event watch (Editor/LifecycleWatch.h).
+	// The saves of a lifecycle event (the unsaved work and the settings), run from the event watch (Editor/LifecycleWatch.h).
 	// The surface release is not among them: it stays with HandleEvent.
 	void SaveForLifecycleEvent(editor::LifecycleEvent lifecycleEvent, void* userData)
 	{
@@ -2078,7 +2081,7 @@ namespace
 			return;
 		}
 #endif
-		// The autosave and the surface release for the lifecycle events, in the order LifecycleActionsFor gives (the save first:
+		// The saves and the surface release for the lifecycle events, in the order LifecycleActionsFor gives (the save first:
 		// the release waits for the GPU without a limit and must not hold the save back).
 		const editor::LifecycleEvent lifecycleEvent = editor_host::ClassifyLifecycleEvent(event.type);
 		const editor::LifecycleActions lifecycleActions =
@@ -3374,7 +3377,7 @@ namespace
 
 			if (isWaiting)
 			{
-				AutosaveNow(host);
+				editor::WriteRecoveryFilesNow(host.m_Application->m_Workspace);
 			}
 
 			if (isRecoveryDue)
@@ -3688,6 +3691,34 @@ namespace
 		return host.m_HasNativeVulkanFailed && host.m_Window.m_MayFallBackToSDL;
 	}
 
+	// Tells why a window run ends, and where to see more: a double click has no console that would show the log line.
+	void ShowFailure(
+		const editor_host::HostArguments& options,
+		bool isHeadless,
+		const std::string& reason,
+		const char* videoDriver = SDL_GetCurrentVideoDriver()
+	)
+	{
+		if (!editor::ShouldShowFailureBox(isHeadless, options.m_Workspace.m_IsScripted, videoDriver))
+		{
+			return;
+		}
+
+		std::string text = reason;
+
+		if (options.m_RendererName != nullptr)
+		{
+			text += "\n\nStarted without --renderer, PrismLab picks a renderer itself.";
+		}
+
+		text += "\n\nRun PrismLab from a terminal to see its log.";
+
+		if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PrismLab", text.c_str(), nullptr))
+		{
+			CORE_LOG_ERROR("SDL_ShowSimpleMessageBox failed: %s", SDL_GetError());
+		}
+	}
+
 	// What the editor does when the frame loop ends: notes the culling its renderers took, clears its recovery records after a
 	// clean exit and lets go of a file dialog that is still showing.
 	void EndFrameLoop(HostRun& host, FrameLoop& loop)
@@ -3833,6 +3864,27 @@ namespace
 		return "document " + documentPath.substr(nameStart);
 	}
 
+	// --save-document: writes the open document after a headless run. False, with the reason on stderr, when it cannot.
+	bool SaveDocumentAfterRun(editor::Workspace& workspace, const char* path)
+	{
+		if (!editor::CanSaveDocument(workspace))
+		{
+			std::fprintf(stderr, "prismlab_editor: the open scene cannot be saved as a document\n");
+
+			return false;
+		}
+
+		if (!editor::SaveDocumentToPath(workspace, path))
+		{
+			const std::string reason = workspace.m_Log.empty() ? "Document save failed" : workspace.m_Log.back().m_Text;
+			std::fprintf(stderr, "prismlab_editor: %s\n", reason.c_str());
+
+			return false;
+		}
+
+		return true;
+	}
+
 	// The process exit code of a finished run; a smoke run prints its summary first.
 	int FinishRun(const HostRun& host, const FrameLoop& loop, const std::string& videoDriver)
 	{
@@ -3854,6 +3906,18 @@ namespace
 		if (loop.m_IsEndedByDeviceLoss)
 		{
 			std::fprintf(stderr, "prismlab_editor: the Vulkan device was lost after %d frames\n", loop.m_FrameCount);
+
+			// no box for a run that the user was already closing
+			if (!editor::IsQuitUnderWay(workspace))
+			{
+				ShowFailure
+				(
+					options,
+					host.m_IsHeadless,
+					editor::DeviceLostMessage(!workspace.m_Autosave.m_RecordedAutosaves.empty()),
+					videoDriver.c_str()
+				);
+			}
 
 			return 1;
 		}
@@ -3877,18 +3941,8 @@ namespace
 		// after the check above: a run that was cut short must not write the scene it had reached
 		if (options.m_SaveDocumentPath != nullptr)
 		{
-			if (!editor::CanSaveDocument(workspace))
+			if (!SaveDocumentAfterRun(workspace, options.m_SaveDocumentPath))
 			{
-				std::fprintf(stderr, "prismlab_editor: the open scene cannot be saved as a document\n");
-
-				return 1;
-			}
-
-			if (!editor::SaveDocumentToPath(workspace, options.m_SaveDocumentPath))
-			{
-				const std::string reason = workspace.m_Log.empty() ? "Document save failed" : workspace.m_Log.back().m_Text;
-				std::fprintf(stderr, "prismlab_editor: %s\n", reason.c_str());
-
 				return 1;
 			}
 		}
@@ -3963,6 +4017,11 @@ namespace
 
 		if (!InitializeFrameLoop(host, loop, plotNames))
 		{
+			if (!IsFallingBackToSDL(host))
+			{
+				ShowFailure(host.m_Options, host.m_IsHeadless, "PrismLab could not start its renderer.");
+			}
+
 			EndFrameLoop(host, loop);
 			ShutdownEditor(host, loop);
 
@@ -4060,6 +4119,7 @@ namespace
 		if (!scratchOwner.m_IsCreated)
 		{
 			CORE_LOG_ERROR("cannot reserve scratch memory for %u threads", jobs::ScratchSlotCount(jobSystem));
+			ShowFailure(host.m_Options, host.m_IsHeadless, "PrismLab could not reserve its memory.");
 
 			return 1;
 		}
@@ -4136,6 +4196,9 @@ namespace
 				return EXIT_SKIPPED;
 			}
 
+			const char* const videoDriver = window.m_VideoDriver.c_str();
+			ShowFailure(options, isHeadless, "PrismLab could not open its window.\n\n" + window.m_Error, videoDriver);
+
 			return 1;
 		}
 
@@ -4143,6 +4206,7 @@ namespace
 
 		if (!InitializeImGui(window, options, isHeadless, layoutFile))
 		{
+			ShowFailure(options, isHeadless, "PrismLab could not start its user interface.");
 			SDL_DestroyRenderer(window.m_Renderer);
 			SDL_DestroyWindow(window.m_Window);
 			SDL_Quit();
@@ -4180,6 +4244,8 @@ namespace
 			{
 				return EXIT_SKIPPED;
 			}
+
+			ShowFailure(options, isHeadless, std::string("PrismLab could not start the video system.\n\n") + SDL_GetError());
 
 			return 1;
 		}

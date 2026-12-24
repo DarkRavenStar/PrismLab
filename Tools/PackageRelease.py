@@ -1045,7 +1045,7 @@ def selftest():
             raise PackagingError("the build failed")
 
     with (
-        mock.patch.dict(globals(), run=failing_run, under_msvc=list),
+        mock.patch.dict(globals(), run=failing_run, under_msvc=list, require_shader_compiler=lambda: None),
         mock.patch.object(shutil, "which", return_value="npm"),
     ):
         try:
@@ -1094,14 +1094,14 @@ def selftest():
     expect("clean PATH has no repository", str(ROOT) not in clean_environment()["PATH"])
     build_commands = []
     with (
-        mock.patch.dict(os.environ, clean_environment(), clear=True),
+        mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "no DXC found: set VULKAN_SDK\n")),
         mock.patch.dict(globals(), run=lambda *args: build_commands.append(args)),
     ):
         try:
             build_all(tools_only=False)
             expect("the editor is not packed without a shader compiler", False)
         except PackagingError as error:
-            expect("the message says what to install", "VULKAN_SDK" in str(error))
+            expect("the message of the compiler check is kept", str(error) == "no DXC found: set VULKAN_SDK")
     expect("a missing shader compiler is found before anything is built", not build_commands)
     for failure in failures:
         print("FAIL:", failure)

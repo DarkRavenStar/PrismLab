@@ -164,12 +164,6 @@ namespace render
 		return std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
 	}
 
-	std::string BuildMaterialHLSL(const material::IR& ir)
-	{
-		return std::string(TEXTURE_DECLARATIONS_HLSL) + material::EmitHLSL(ir, { .m_HasSwatchEntry = false }) +
-			MATERIAL_WRAPPER_HLSL;
-	}
-
 	void SubmitMaterial(
 		MaterialProgram& program,
 		render::Device& device,
