@@ -1,5 +1,5 @@
 // Tools/Metagen/Src/Metagen.h
-// Guide: Docs/Learn/03-metagen-and-reflection.md
+// Guide: Docs/Learn/02-metagen-and-reflection.md
 // metagen: reads META_* macro tags and //[[meta::...]] comment tags in C++ headers and @records in .meta table files, writes reflection registration code.
 //
 // USAGE: see ../README.md. Pipeline per file (independent of every other file): read, hash (content + tool version +

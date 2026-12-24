@@ -129,10 +129,10 @@ Everything works without it.
 - On GitHub, a link ending in `#L1003` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Undo/UndoHistory.cpp:1003` from the repository root.
-- A header line `// Guide: Docs/Learn/06-undo-tree.md` is a plain path: copy it into `Ctrl+P`.
+- A header line `// Guide: Docs/Learn/05-undo-tree.md` is a plain path: copy it into `Ctrl+P`.
 - Without Visual Studio or GDB, read the tables as plain rows: print `history.m_Steps` and `history.m_Changes` with any debugger.
 - `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 
-[Importing assets](07-asset-import.md) is the last guide: how a glTF model or a MaterialX file becomes tables.
+[Importing assets](06-asset-import.md) is the last guide: how a glTF model or a MaterialX file becomes tables.

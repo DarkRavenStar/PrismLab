@@ -116,7 +116,7 @@ Measured on native Vulkan (RTX 4070) in [Benchmarks/Render.md](../Benchmarks/Ren
 
 ### Preparing: where the job system comes in
 
-[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1177) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
+[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1177) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 3](03-job-system.md)).
 A culled pass costs nothing: its prepare is never submitted.
 A prepare reads only what its pass declared, writes only what its own execute reads, and makes no GPU call, so prepares of one frame may overlap safely.
 
@@ -156,9 +156,9 @@ Everything works without it.
 - On GitHub, a link ending in `#L1183` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Render/FrameGraph/FrameGraph.cpp:1183` from the repository root.
-- A header line `// Guide: Docs/Learn/05-frame-graph-and-backends.md` is a plain path: copy it into `Ctrl+P`.
+- A header line `// Guide: Docs/Learn/04-frame-graph-and-backends.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 
-[The undo tree](06-undo-tree.md) is the other data-oriented system every editor edit goes through.
+[The undo tree](05-undo-tree.md) is the other data-oriented system every editor edit goes through.

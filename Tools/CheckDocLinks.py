@@ -18,7 +18,7 @@ WHAT IT CHECKS
 
 USAGE (exit code 0 = all good, 1 = at least one problem, 2 = bad arguments)
     python -I Tools/CheckDocLinks.py                  # every .md under Docs/, README.md, and the code comments
-    python -I Tools/CheckDocLinks.py Docs/Learn/03-metagen-and-reflection.md  # only these Markdown files (the code-comment checks still run)
+    python -I Tools/CheckDocLinks.py Docs/Learn/02-metagen-and-reflection.md  # only these Markdown files (the code-comment checks still run)
     python -I Tools/CheckDocLinks.py --no-comments    # skip checks 5 and 6
 
 HOW TO MAKE YOUR OWN

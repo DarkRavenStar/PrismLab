@@ -10,19 +10,19 @@ Each guide links to the code it explains, and the code points back at its guide.
 - [Data-oriented tables and handles](01-dod-tables-and-handles.md):
   How are rows stored, and how does a name for a row survive reuse?
   Main header: [HandlePool.h](../../Source/Core/HandlePool.h).
-- [Metagen and reflection](03-metagen-and-reflection.md):
+- [Metagen and reflection](02-metagen-and-reflection.md):
   How does the engine know the fields of a struct without a runtime parser?
   Main header: [Registry.h](../../Source/Reflect/Registry.h).
-- [The job system](04-job-system.md):
+- [The job system](03-job-system.md):
   How does work move between threads, and why can a job wait without deadlock?
   Main header: [JobSystem.h](../../Source/Jobs/JobSystem.h).
-- [The frame graph and the render backends](05-frame-graph-and-backends.md):
+- [The frame graph and the render backends](04-frame-graph-and-backends.md):
   How is a frame planned, and how does one plan run on two GPU APIs?
   Main header: [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h).
-- [The undo tree](06-undo-tree.md):
+- [The undo tree](05-undo-tree.md):
   How can undo keep every branch, for every kind of data?
   Main header: [UndoHistory.h](../../Source/Undo/UndoHistory.h).
-- [Importing assets](07-asset-import.md):
+- [Importing assets](06-asset-import.md):
   How do glTF and MaterialX files become plain tables safely?
   Main header: [GLTFImport.h](../../Source/Render/GLTFImport.h).
 

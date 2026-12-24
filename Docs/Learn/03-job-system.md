@@ -124,9 +124,9 @@ Everything works without it.
 - On GitHub, a link ending in `#L211` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Jobs/JobSystem.h:212` from the repository root.
-- A header line `// Guide: Docs/Learn/04-job-system.md` is a plain path: copy it into `Ctrl+P`.
+- A header line `// Guide: Docs/Learn/03-job-system.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 
-[The frame graph and the render backends](05-frame-graph-and-backends.md) use jobs to prepare the passes of a frame in parallel.
+[The frame graph and the render backends](04-frame-graph-and-backends.md) use jobs to prepare the passes of a frame in parallel.

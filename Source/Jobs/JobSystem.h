@@ -1,5 +1,5 @@
 // Source/Jobs/JobSystem.h
-// Guide: Docs/Learn/04-job-system.md
+// Guide: Docs/Learn/03-job-system.md
 // JobSystem: per-thread work-stealing deques, caller-owned counters, help-while-wait, inline mode (0 workers).
 // Job, Counter, JobStats, JobSystemDesc and JobSystem are plain records; the rows JobSystem points at
 //   (queues, per-thread counters, lanes) are in Jobs/JobSystemTypes.h, and the behaviour is free functions

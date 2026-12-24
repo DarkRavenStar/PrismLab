@@ -93,7 +93,7 @@ Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `
 
 One more state exists for undo: a **retired** row.
 [`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L77) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L101) can bring the same handle back.
-That is how undo restores a deleted node with its old identity (see [the undo guide](06-undo-tree.md)).
+That is how undo restores a deleted node with its old identity (see [the undo guide](05-undo-tree.md)).
 
 ## Try it
 
@@ -114,5 +114,5 @@ Everything works without it.
 
 ## Where next
 
-[Metagen and reflection](03-metagen-and-reflection.md) shows how the engine learns the fields of a struct without a runtime parser; [The job system](04-job-system.md) shows how rows like these are processed in parallel.
+[Metagen and reflection](02-metagen-and-reflection.md) shows how the engine learns the fields of a struct without a runtime parser; [The job system](03-job-system.md) shows how rows like these are processed in parallel.
 

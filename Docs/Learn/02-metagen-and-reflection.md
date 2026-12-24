@@ -120,10 +120,10 @@ Everything works without it.
 - On GitHub, a link ending in `#L244` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Tools/Metagen/Src/Emit.cpp:244` from the repository root.
-- A header line `// Guide: Docs/Learn/03-metagen-and-reflection.md` is a plain path: copy it into `Ctrl+P`.
+- A header line `// Guide: Docs/Learn/02-metagen-and-reflection.md` is a plain path: copy it into `Ctrl+P`.
 - Without the extension's designated-initializer helpers, write comment tags by hand as shown above; the generated check tells you if a name is wrong.
 - `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 
-[The job system](04-job-system.md) is the other piece every module receives from the application: the threads.
+[The job system](03-job-system.md) is the other piece every module receives from the application: the threads.
