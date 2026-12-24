@@ -220,14 +220,17 @@ namespace
 		{
 			const ui::NodeRow& node = view.m_Nodes[i];
 			const f32 height = ui::NodeCardHeight(view, node, isSocketLinked);
-			const ui::Rect card = ui::MakeRect(node.m_Position, { .x = ui::NodeCardWidth(node), .y = height });
+			const ui::Vec2 cardSize = { .x = ui::NodeCardWidth(node), .y = height };
+			const ui::Rect card = ui::MakeRect(node.m_Position, cardSize);
 
 			if (!ui::DoesFrameHold(frame, card))
 			{
 				continue;
 			}
 
-			if (i >= nodes.Size() || !nodes[i])
+			const bool isOutOfRange = i >= nodes.Size();
+
+			if (isOutOfRange || !nodes[i])
 			{
 				return false;
 			}

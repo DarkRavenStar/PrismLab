@@ -2022,9 +2022,9 @@ namespace
 
 	void RunLifecycleStep(HostRun& host, editor::LifecycleStep step)
 	{
-		if (step == editor::LifecycleStep::SAVE_AUTOSAVE)
+		if (step == editor::LifecycleStep::SAVE_UNSAVED_WORK)
 		{
-			AutosaveNow(host);
+			editor::WriteRecoveryFilesNow(host.m_Application->m_Workspace);
 		}
 		else if (step == editor::LifecycleStep::SAVE_SETTINGS)
 		{

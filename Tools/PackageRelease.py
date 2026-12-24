@@ -324,8 +324,9 @@ def tools_readme(version, platform, sums_name):
     """README.txt of the tools archive of `platform` (win-x64 or linux-x64), whose checksums are in `sums_name`."""
     is_windows = platform.startswith("win")
     template = TOOLS_README + (TOOLS_README_WINDOWS if is_windows else TOOLS_README_LINUX)
-    return template.format(version=version, platform=platform, exe=".exe" if is_windows else "", sums=sums_name,
-                           extension_version=extension_version())
+    return template.format(
+        version=version, platform=platform, exe=".exe" if is_windows else "", sums=sums_name, extension_version=extension_version()
+    )
 
 
 def notice_files():
@@ -452,9 +453,7 @@ def validate_extension(path):
         with zipfile.ZipFile(path) as packed:
             manifest = json.loads(packed.read("extension/package.json").decode("utf-8"))
             if manifest.get("version") != match.group(1):
-                raise PackagingError(
-                    f"VS Code extension version {manifest.get('version')} differs from its file name {match.group(1)}"
-                )
+                raise PackagingError(f"VS Code extension version {manifest.get('version')} differs from its file name {match.group(1)}")
             hits = []
             for name in packed.namelist():
                 data = packed.read(name)
@@ -639,8 +638,15 @@ def unpack(archive, destination):
 def run_captured(command, cwd):
     """Run `command` in `cwd` with the clean environment; (exit code, stdout + stderr). A program that cannot start or hangs raises."""
     try:
-        completed = subprocess.run([str(part) for part in command], cwd=str(cwd), env=clean_environment(), capture_output=True,
-                                   text=True, errors="replace", timeout=SMOKE_TIMEOUT_SECONDS)
+        completed = subprocess.run(
+            [str(part) for part in command],
+            cwd=str(cwd),
+            env=clean_environment(),
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=SMOKE_TIMEOUT_SECONDS,
+        )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise PackagingError(f"smoke: {Path(command[0]).name}: {error}") from error
     return completed.returncode, completed.stdout + completed.stderr
@@ -743,8 +749,23 @@ def selftest_guide(expect):
 
 def selftest_sample_paths(expect):
     """Strings of a sample that name a machine are found; free text is not."""
-    for value in ("C:\\x", "C:/x", "\\\\server\\share", "//server/share", "/home/user/a.hdr", "/Users/user/a.hdr", "file:///a.hdr",
-                  "FILE:/a", "~/a", "%APPDATA%\\a", "%TEMP%/a", "../x", "..\\x", "a/../b", "a/.."):
+    for value in (
+        "C:\\x",
+        "C:/x",
+        "\\\\server\\share",
+        "//server/share",
+        "/home/user/a.hdr",
+        "/Users/user/a.hdr",
+        "file:///a.hdr",
+        "FILE:/a",
+        "~/a",
+        "%APPDATA%\\a",
+        "%TEMP%/a",
+        "../x",
+        "..\\x",
+        "a/../b",
+        "a/..",
+    ):
         expect(f"the path {value!r} is found in a sample", looks_like_sample_path(value))
     for value in ("// Metal", "/ roughness", "..", "Brushed copper", "a/b", "100% of 50%", "http://example.com/a", "file: a note"):
         expect(f"the text {value!r} is not a path", not looks_like_sample_path(value))
@@ -827,10 +848,14 @@ def selftest_smoke(expect):
         expect("a release whose samples open passes", not raises_packaging_error(smoke_test, archives, extension, runner()))
         expect("the editor archive without its extension fails", raises_packaging_error(smoke_test, archives, None, runner()))
         expect("one sample failing fails", raises_packaging_error(smoke_test, archives, extension, runner({names[1]: 1})))
-        expect("exit 77 of a sample is skipped and passes",
-               not raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE})))
-        expect("exit 77 is counted as skipped, not opened",
-               smoke_samples(unpack_editor(archives, base), runner({names[0]: GPU_SKIP_EXIT_CODE})) == (MINIMUM_SAMPLE_COUNT - 1, 1))
+        expect(
+            "exit 77 of a sample is skipped and passes",
+            not raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE})),
+        )
+        expect(
+            "exit 77 is counted as skipped, not opened",
+            smoke_samples(unpack_editor(archives, base), runner({names[0]: GPU_SKIP_EXIT_CODE})) == (MINIMUM_SAMPLE_COUNT - 1, 1),
+        )
         all_skipped = runner({name: GPU_SKIP_EXIT_CODE for name in names})
         expect("all samples skipped passes", not raises_packaging_error(smoke_test, archives, extension, all_skipped))
         said = []
@@ -838,21 +863,33 @@ def selftest_smoke(expect):
             smoke_test(archives, extension, all_skipped)
         expect("all skipped says in the last line that no sample opened", "NO sample was opened" in "".join(said[-1:]))
         expect("the counts are printed", any(f"samples: 0 opened, {MINIMUM_SAMPLE_COUNT} skipped" in line for line in said))
-        expect("a skipped sample with another failing fails",
-               raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE, names[1]: 3})))
-        expect("a [WARN] line of a skipped sample fails",
-               raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE}, "[WARN] x")))
-        expect("a [WARN] line of a sample fails", raises_packaging_error(smoke_test, archives, extension, runner(text="[INFO] a\n[WARN] b")))
+        expect(
+            "a skipped sample with another failing fails",
+            raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE, names[1]: 3})),
+        )
+        expect(
+            "a [WARN] line of a skipped sample fails",
+            raises_packaging_error(smoke_test, archives, extension, runner({names[0]: GPU_SKIP_EXIT_CODE}, "[WARN] x")),
+        )
+        expect(
+            "a [WARN] line of a sample fails", raises_packaging_error(smoke_test, archives, extension, runner(text="[INFO] a\n[WARN] b"))
+        )
         expect("an [ERROR] line of a sample fails", raises_packaging_error(smoke_test, archives, extension, runner(text="[ERROR] b")))
-        expect("an [INFO] line that says error passes",
-               not raises_packaging_error(smoke_test, archives, extension, runner(text="[INFO] no error here, no warning")))
-        expect("the problem pattern needs the level at the start of a line",
-               LOG_PROBLEM_LINE.search("[INFO] no error here") is None and LOG_PROBLEM_LINE.search("x\n[WARN] y") is not None)
+        expect(
+            "an [INFO] line that says error passes",
+            not raises_packaging_error(smoke_test, archives, extension, runner(text="[INFO] no error here, no warning")),
+        )
+        expect(
+            "the problem pattern needs the level at the start of a line",
+            LOG_PROBLEM_LINE.search("[INFO] no error here") is None and LOG_PROBLEM_LINE.search("x\n[WARN] y") is not None,
+        )
         (base / "few").mkdir()
         few = fake_archives(base / "few", names[:-1])
         expect("fewer samples than the minimum fails", raises_packaging_error(smoke_test, few, extension, runner()))
         (base / "noguide").mkdir()
-        expect("a missing guide fails", raises_packaging_error(smoke_test, fake_archives(base / "noguide", names, False), extension, runner()))
+        expect(
+            "a missing guide fails", raises_packaging_error(smoke_test, fake_archives(base / "noguide", names, False), extension, runner())
+        )
         (base / "tools").mkdir()
         tools_only = {"tools": fake_archives(base / "tools", names)["tools"]}
         expect("a tools-only release needs no extension", not raises_packaging_error(smoke_test, tools_only, None, runner()))
@@ -1102,8 +1139,12 @@ def main():
         if not tools_only:
             top, entries = editor_entries()
             archives["editor"] = out / f"{top}.zip"
-            write_zip(archives["editor"], top, entries,
-                      EDITOR_README.format(version=tool_common.project_version(), extension_version=extension_version()))
+            write_zip(
+                archives["editor"],
+                top,
+                entries,
+                EDITOR_README.format(version=tool_common.project_version(), extension_version=extension_version()),
+            )
             extension = pack_extension(out)
             validate_extension(extension)
         for path in archives.values():

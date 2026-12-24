@@ -1,7 +1,7 @@
 # Getting started
 
-This page comes in both downloads.
-The editor archive holds the editor, the samples and the command line tool; the tools archive holds the programs for developers, so only the last section applies to it.
+This page comes in the Windows editor archive and the Windows tools archive; the Linux tools archive carries it too.
+The editor archive holds the editor, the samples and the command line tool; the tools archives hold the programs for developers, so only the last section applies to them.
 
 ## Start
 
@@ -13,41 +13,47 @@ Click a node to see its inputs in the Inspector on the right.
 ## Open a sample
 
 Choose **File > Open document...** and select a `.prismdoc` file in the `Samples` folder beside the editor.
-The samples are material graphs; change a value or a link and the preview follows:
+The file dialog may not start in that folder; browse to the folder you unzipped.
+The samples are material graphs; change a value or a link and the preview follows.
+To keep a change, use **File > Save document as...** and give the file a new name (**Save document** writes over the file you opened).
 
 - `PbrMaterial.prismdoc`: the copper checker material that the editor starts with.
 - `BrushedCopper.prismdoc`:
-  a procedural checkerboard blended with a metallic copper colour.
+  a fine grey checker pattern mixed into a copper colour on a nearly fully metallic surface (a checker, not a brushed texture).
 - `CarPaint.prismdoc`: a glossy, metallic blue car paint with low roughness.
 - `EnergyCore.prismdoc`:
-  a very bright emissive surface, for trying out tone mapping and bloom.
-- `MatteCeramic.prismdoc`: a ceramic with a soft, matte shine.
+  a dark metal with a cyan glow brighter than the screen's white (its emission goes up to 6).
+  The Viewport shows it as a flat cyan disc.
+  To see exposure and bloom, open the **Model Viewer** panel, choose **Open material graph**, and use its **Exposure** slider and **Bloom** checkbox.
+- `MatteCeramic.prismdoc`:
+  a cream-coloured, non-metal surface with roughness 0.55 (the roughest of the six), so its highlight is soft.
 - `AnodizedMetal.prismdoc`:
-  a graph of several nodes that blend a scaled pattern into the contrast of an anodized metal.
+  a blue-grey, almost fully metallic surface (metalness 0.92) whose colour is mixed with a grey checker pattern; six nodes.
 
 ## Load your own model
 
-The **Model Viewer** panel is a tab at the bottom of the window, beside Log.
-Pick a model in its **Model** list; it lists `.gltf` and `.glb` files.
-Type another folder into **Model folder** to list the files there; **Environment folder** does the same for `.hdr` and `.exr` environment files.
-To start in other folders, set `PRISMLAB_MODELS` (models) and `PRISMLAB_ENVIRONMENTS` (environments) before you start the editor.
-If a variable is not set, the list starts in the `Assets` folder next to the editor, which holds a few models and environments.
+The **Model Viewer** panel is one of the tabs in the row at the bottom of the window, the row that starts with **Log**; use the arrows at the right end of the row if the tab is hidden.
+Pick a model in its **Model** list (`.gltf` and `.glb` files) and a lighting image in its **Environment** list (`.hdr` and `.exr` files).
+Type another folder into **Model folder** or **Environment folder** to list the files there; this also resets the picks to the built-in sphere and sky.
+Both folders start in the `Assets` folder next to the editor (four models, two environments).
+To start elsewhere, set `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` before the editor starts, for example in PowerShell from the editor folder: `$env:PRISMLAB_MODELS = 'D:\Models'; .\prismlab_editor.exe`.
+A variable set in a terminal reaches only programs started from that terminal.
 
 ## Export
 
 Choose **File > Export MaterialX...** to write the open material graph as a `.mtlx` file.
 The command line tool `prismlab_cli.exe` (in the same folder as the editor) converts a MaterialX file to MaterialX or writes its shader as HLSL text; it cannot open `.prismdoc` files.
-Run `prismlab_cli.exe --help` in a terminal for its options.
+To run it, open File Explorer in the editor folder, right-click an empty area, choose **Open in Terminal**, and run `.\prismlab_cli.exe --help` for its options.
 
 ## Where settings and autosaves go
 
 The editor keeps its files in your per-user preferences folder; on Windows this is `%APPDATA%\PrismLab\PrismLab\`.
-The folder holds `settings.json`, the autosaves (**File > Autosave**, every 2 minutes by default), the window layout `imgui.ini` and crash reports (`prismlab-editor-crash-*.dmp`).
+The folder holds `settings.json` (written when you close the editor), the autosaves (**File > Autosave**, every 2 minutes by default, only while there are unsaved changes), the window layout `imgui.ini`, crash reports (`prismlab-editor-crash-*.dmp`), the Outliner's `scene.json` and some caches.
 The editor writes no log file: the Log panel shows the last 400 messages of the run, including the name of each autosave file.
 
 ## Report a fault
 
-Give the version printed by `prismlab_cli.exe --version` (run it in a terminal opened in the editor folder), a screenshot of the Log panel, and the steps that led to the problem.
+Give the version printed by `.\prismlab_cli.exe --version` (run it in a terminal opened in the editor folder), a screenshot of the Log panel, and the steps that led to the problem.
 If the editor crashed, add the newest `prismlab-editor-crash-*.dmp` file from the folder above.
 Send it to the place you downloaded PrismLab from.
 
@@ -56,5 +62,6 @@ Send it to the place you downloaded PrismLab from.
 This part is for developers who use VS Code; you do not need it to use the editor.
 The release page lists a file named `PrismLab-CodeFormat-<version>.vsix` beside the zip archives; the version is in the file name.
 Download it, and from the folder that holds it run `code --install-extension PrismLab-CodeFormat-<version>.vsix` (with that file's real name), then reload VS Code.
-The extension formats C++ code in projects that have a `.codeformat` file.
-It needs `codeformat.exe` (in `prismlab-tools-win-x64.zip`) and clang-format 19 on `PATH`, or set `codeformat.codeformatPath` and `codeformat.clangFormatPath` in the VS Code settings to their full paths.
+The extension formats C++ code in projects that have a `.codeformat` file at their top.
+It needs `codeformat.exe` (in `prismlab-tools-win-x64.zip`) and clang-format 19, each on `PATH`, or set `codeformat.codeformatPath` and `codeformat.clangFormatPath` in the VS Code settings to their full paths.
+To format with it, set `"[cpp]": { "editor.defaultFormatter": "codeformat.codeformat-cpp" }` in the VS Code settings.

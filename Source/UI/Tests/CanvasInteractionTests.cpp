@@ -1211,6 +1211,17 @@ TEST_CASE("UiXAloneDeletesAndAsksForNoCut")
 	CHECK(canvas.m_CutRequestCount == 0);
 }
 
+// X is this canvas's other delete key: a panel that took Delete takes it too.
+TEST_CASE("UiXLeavesTheSelectionWhenAnotherPanelTookTheDeleteKey")
+{
+	HeadlessCanvas canvas;
+	ClickAt(canvas, canvas.HeaderPoint(SOURCE_NODE));
+	canvas.m_Options.m_IsDeleteKeyTaken = true;
+
+	canvas.TapKey(ImGuiKey_X);
+	CHECK(canvas.m_DeleteRequestCount == 0);
+}
+
 TEST_CASE("UiDeleteAndXWithCtrlOrAltDeleteNothing")
 {
 	HeadlessCanvas canvas;

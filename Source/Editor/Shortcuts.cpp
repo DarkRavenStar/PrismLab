@@ -313,7 +313,9 @@ namespace editor
 		const ImGuiWindow* const window = ImGui::FindWindowByName(SHORTCUTS_WINDOW_NAME);
 		const bool isBelowTitle = window != nullptr && ImGui::GetIO().MousePos.y >= window->Pos.y + window->TitleBarHeight;
 
-		if (ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen && isBelowTitle)
+		const bool isTouch = ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen;
+
+		if (isTouch && isBelowTitle)
 		{
 			flags |= ImGuiWindowFlags_NoMove;
 		}

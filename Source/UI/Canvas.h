@@ -93,7 +93,8 @@ namespace ui
 		bool m_IsReadOnly = false;
 		// the sockets are textures and buffers of a frame, not values of a material: the tooltips name them so
 		bool m_AreSocketsResources = false;
-		// another panel with the keyboard focus deletes its own selection with Delete: the canvas under the mouse leaves it
+		// another panel with the keyboard focus deletes its own selection with Delete: the canvas under the mouse leaves
+		// Delete and X to it
 		bool m_IsDeleteKeyTaken = false;
 		// GPU-driven drawing of the grid, cards, reroutes, sockets and links (CanvasGPU.h); callback null = tessellate on the CPU
 		CanvasGPUHost m_Gpu;

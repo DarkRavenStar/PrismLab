@@ -4183,7 +4183,7 @@ namespace
 
 		// With Ctrl or Alt held the keys are other chords (Ctrl+X cuts, Ctrl+Delete reconnects) and delete nothing.
 		const bool isDeletePressed = !frame.m_Options.m_IsDeleteKeyTaken && ImGui::IsKeyPressed(ImGuiKey_Delete, false);
-		const bool isXPressed = ImGui::IsKeyPressed(ImGuiKey_X, false);
+		const bool isXPressed = !frame.m_Options.m_IsDeleteKeyTaken && ImGui::IsKeyPressed(ImGuiKey_X, false);
 		// A drag that ended in this frame may have moved a link: the move names it by its index, which a removal would shift.
 		const bool hasMovedLink = !events.m_MovedLinks.empty();
 		const bool isDeleteKey = !io.KeyCtrl && !io.KeyAlt && !hasMovedLink && (isDeletePressed || isXPressed);

@@ -27,7 +27,7 @@ namespace editor
 	enum class LifecycleStep : u8
 	{
 		NONE,
-		SAVE_AUTOSAVE,
+		SAVE_UNSAVED_WORK, // the process may end and asks nothing: written also with autosave off
 		SAVE_SETTINGS, // the settings, the recent files and the dock layout; a quit writes them too, a killed app never gets there
 		RELEASE_SURFACE,
 	};
@@ -40,9 +40,9 @@ namespace editor
 		std::array<LifecycleStep, LIFECYCLE_STEP_COUNT> m_Steps = {};
 	};
 
-	// The app may be killed while it is in the background or low on memory: the autosave is written for the events that warn of
-	// it (WILL_ENTER_BACKGROUND is the one the app is given time for; the later ones are kept in case it was missed). A native
-	// Vulkan window releases its surface when the app goes to the background and when it comes back (Android destroys the
+	// The app may be killed while it is in the background or low on memory: the unsaved work is written for the events that
+	// warn of it (WILL_ENTER_BACKGROUND is the one the app is given time for; the later ones are kept in case it was missed).
+	// A native Vulkan window releases its surface when the app goes to the background and when it comes back (Android destroys the
 	// surface in the background; a paused app may see only the later event), and the next frame makes it again.
 	// The save comes first when both run.
 	[[nodiscard]] inline LifecycleActions LifecycleActionsFor(LifecycleEvent event, bool isNativeVulkan)
@@ -59,7 +59,7 @@ namespace editor
 
 		if (isSavedAtRisk)
 		{
-			actions.m_Steps[count] = LifecycleStep::SAVE_AUTOSAVE;
+			actions.m_Steps[count] = LifecycleStep::SAVE_UNSAVED_WORK;
 			++count;
 			actions.m_Steps[count] = LifecycleStep::SAVE_SETTINGS;
 			++count;
