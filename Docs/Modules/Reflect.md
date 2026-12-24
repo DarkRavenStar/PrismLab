@@ -271,11 +271,11 @@ The cross build therefore needs a second, small build first: metagen compiled fo
 
 - `python -I Tools/Toolchains.py host-metagen` builds `Tools/Metagen` (Release, Ninja, no tests) into `build/host-tools/Metagen/<compiler preset>`, copies the program to `Tools/bin/metagen` (`metagen.exe` on Windows) and prints that path.
   It tries MSVC, then clang++, then MinGW g++ on Windows (`c++` elsewhere), and uses the first that builds.
-  A second call returns the `Tools/bin` copy without building when it is newer than the sources of metagen.
+  A second call returns the `Tools/bin` copy without building when it was built from the sources of this checkout (`metagen --source-hash`, [the built tools](../TOOLS.md#toolsbin-the-built-tools)); a downloaded one counts too.
 - `Tools/Check.py`, `Tools/Toolchains.py run <cross preset> -- ...` and `Tools/Android.py` call it before they configure.
   The cross presets read the result from the environment variable `PRISMLAB_HOST_METAGEN` into the cache variable `METAGEN_EXECUTABLE`; `Android.py` passes `-DMETAGEN_EXECUTABLE=...` to Gradle's CMake run.
 - By hand: `cmake --preset android-arm64 -DMETAGEN_EXECUTABLE=<the printed path>`.
-- Without it, and without a current `Tools/bin/metagen` (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`; a `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
+- Without it, and without a `Tools/Bin/metagen` that fits the checkout (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`; a `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
 - `Tools/Check.py` proves the generated code reached the cross build:
   its smoke step for `android-*` and `ohos-*` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_material_nodes`).
 
@@ -310,7 +310,7 @@ Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABL
 4. Run `engine_reflect_tests_table --test-case="binary:*"`:
    all pass, including the case that changes every bit of a file in turn.
 5. Configure a cross build without the host tool:
-   `cmake --preset android-arm64` in a shell where `PRISMLAB_HOST_METAGEN` is not set and `Tools/bin/metagen` is missing or older than its sources.
+   `cmake --preset android-arm64` in a shell where `PRISMLAB_HOST_METAGEN` is not set and `Tools/Bin/metagen` is missing or was built from other sources.
    It stops with `cross-compiling to Android needs metagen built for this host`.
    `python -I Tools/Toolchains.py run android-arm64 -- cmake --preset android-arm64` builds the host metagen first and configures.
 6. Write `int* m_P;` into a tagged struct: the build stops with `ReflectTestTypes.h:<line>:<col>: error: pointer and reference members cannot be reflected ...`.

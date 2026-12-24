@@ -50,6 +50,8 @@ endif()
 add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 add_executable(codeformat Src/Main.cpp)
 target_link_libraries(codeformat PRIVATE codeformat_core)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../Common/SourceHash.cmake")
+tool_embed_source_hash(codeformat codeformat codeformat_core)
 
 add_executable(codeformat_bench Bench/Bench.cpp)
 target_link_libraries(codeformat_bench PRIVATE codeformat_core)
@@ -68,8 +70,8 @@ endif()
 set(CODEFORMAT_TOOLS_BIN_DIR "${codeformat_default_tools_bin}" CACHE PATH "Folder a Release build copies codeformat to")
 if(CODEFORMAT_TOOLS_BIN_DIR)
     add_custom_command(TARGET codeformat POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CODEFORMAT_TOOLS_BIN_DIR}"
-        COMMAND ${CMAKE_COMMAND} -E $<IF:$<CONFIG:Release>,copy,true> "$<TARGET_FILE:codeformat>" "${CODEFORMAT_TOOLS_BIN_DIR}"
+        COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:codeformat>" "-DFOLDER=${CODEFORMAT_TOOLS_BIN_DIR}" "-DCONFIG=$<CONFIG>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/../../Common/PublishTool.cmake"
         VERBATIM)
 endif()
 

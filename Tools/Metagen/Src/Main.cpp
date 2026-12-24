@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Metagen.h"
+#include "SourceHash.h"
 
 namespace
 {
@@ -27,7 +28,8 @@ namespace
 		"  --expect-output <input> <file>  (repeatable) the name the build system declared for an output; a different name is an error\n"
 		"  --time                 print timing and counts\n"
 		"  -v, --verbose          print every written file\n"
-		"  --version\n";
+		"  --version\n"
+		"  --source-hash          print the hash of the sources this program was built from (Tools/Common/SourceHash.cmake)\n";
 
 	bool ReadResponseFile(const char* path, std::vector<std::string>& args)
 	{
@@ -236,6 +238,14 @@ namespace
 			return false;
 		}
 
+		if (argument == "--source-hash")
+		{
+			std::puts(TOOL_SOURCE_HASH);
+			exitCode = 0;
+
+			return false;
+		}
+
 		if (argument == "-h" || argument == "--help")
 		{
 			std::fputs(USAGE, stdout);
@@ -271,6 +281,7 @@ int main(int argc, char** argv)
 	}
 
 	CommandLine commandLine;
+	commandLine.m_Options.m_ToolHash = TOOL_SOURCE_HASH;
 	int exitCode = 0;
 
 	for (size_t i = 0; i < args.size(); ++i)

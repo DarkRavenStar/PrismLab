@@ -67,21 +67,51 @@ Read: [Metagen/README.md](Metagen/README.md) (tags, every option, how to add a g
 
 ## Tools/bin: the built tools
 
-A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` copies its program into `Tools/bin/` (`codeformat.exe`, `prismlab_lint.exe`); `Toolchains.py host-metagen` puts `metagen.exe` there.
-`python -I Tools/Toolchains.py build-tools` (the VS Code and Zed task "prismlab: build tools") builds all three, each only when a source is newer than its copy.
-`Source/Reflect/Cmake/MetagenTool.cmake` uses the `metagen` copy for a build without tests when the copy is newer than `Tools/Metagen/Src`, `Tools/Metagen/CMakeLists.txt` and `Tools/Common`; otherwise the prismlab build compiles metagen itself.
+**Download the three tool programs if you can: this is the recommended way.**
+Formatting, linting and a build without tests then start at once and compile no tool first.
+
+1. Check out the tag of a release (`git checkout v<version>`), then run `python -I Tools/Deps.py init`.
+2. Get the tools archive of that release from the Releases page of this repository: `prismlab-tools-win-x64.zip` or `prismlab-tools-linux-x64.tar.gz`.
+3. Make the folder `Tools/Bin` (a fresh clone has none) and unpack the programs into it: the files themselves, not the folder that holds them in the archive.
+4. To see that they fit, compare the two lines that these commands print:
+
+```powershell
+python -IB Tools/ToolSources.py codeformat   # the hash of the sources in this checkout
+Tools/Bin/codeformat --source-hash           # the hash of the sources the program was built from
+```
+
+The scripts and the build take a program only when it fits the checkout.
+On Windows the programs need the Microsoft Visual C++ runtime, which Visual Studio installs; without it the scripts build their own.
+VS Code and Zed start `codeformat` and `prismlab_lint` from that folder without this check, so unpack only the archive of the release you checked out.
+
+- Every program knows the hash of the source files it was built from; `metagen --source-hash` prints it, and so do `codeformat` and `prismlab_lint`.
+- [ToolSources.py](../Tools/ToolSources.py) (for the scripts) and [SourceHash.cmake](../Tools/Common/SourceHash.cmake) (for CMake) make the same hash from the checkout and compare the two.
+  [ToolSources.txt](../Tools/Common/ToolSources.txt) lists the files that count.
+- The dates of the files do not matter, and neither do their line endings (CRLF or LF).
+- A program with another hash, or an older one that does not know the option, is built again from the sources; that needs CMake and a compiler.
+
+To build them yourself, run `python -I Tools/Toolchains.py build-tools` (the VS Code and Zed task "prismlab: build tools"): it builds all three, each only when the program there does not fit.
+A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` also copies its program there, and `Toolchains.py host-metagen` puts `metagen` there.
+
+A build with tests, which is the default, always compiles metagen, also when `Tools/Bin` holds one that fits:
+its tests need the same library, and they are there to test the metagen that your compiler builds.
+A build uses another one only when `METAGEN_EXECUTABLE` names it, as the Android and OpenHarmony builds do.
+`-DPRISMLAB_BUILD_TESTS=OFF` builds PrismLab without its tests and uses the copy when it fits ([MetagenTool.cmake](../Source/Reflect/Cmake/MetagenTool.cmake)).
+
 Each tool keeps its own CMake project (`Tools/CodeFormat/Formatter`, `Tools/Lint`, `Tools/Metagen`), so none of them is a target of the prismlab build that a clean would delete.
 The folder is git-ignored and sits outside every `build/` folder, so deleting `build/` (or `Tools/*/build/`) keeps the tools.
-[Format.py](../Tools/Format.py) looks in `Tools/bin/` first and uses a copy there only when it is newer than its sources; otherwise it falls back to the build folders. [Lint.py](../Tools/Lint.py) uses the copy only when it is newer than its sources; otherwise it builds `prismlab_lint` (Release) with CMake first.
+[Format.py](../Tools/Format.py) uses the copy in `Tools/Bin` when it fits, else a program of the build folders, which it builds when needed.
+[Lint.py](../Tools/Lint.py) uses the copy when it fits, else it builds `prismlab_lint` (Release) with CMake first.
 
 ```powershell
 # from the repository root
 cd Tools/CodeFormat/Formatter; cmake --preset msvc; cmake --build --preset msvc --config Release; cd ../../..   # Tools/bin/codeformat.exe
 cd Tools/Lint; cmake --preset msvc; cmake --build --preset msvc; cd ../..                                       # Tools/bin/prismlab_lint.exe
-python -I Tools/Toolchains.py build-tools                                                                         # all three, only the stale ones
+python -I Tools/Toolchains.py build-tools                                                                         # all three, only those that do not fit
 ```
 
-`-DCODEFORMAT_TOOLS_BIN_DIR=` or `-DPRISMLINT_TOOLS_BIN_DIR=` (empty) turns the copy off; a Debug build never copies.
+`-DCODEFORMAT_TOOLS_BIN_DIR=` or `-DPRISMLINT_TOOLS_BIN_DIR=` (empty) turns the copy of that CMake build off; a Debug build never copies.
+A program that an editor is running is not replaced: the build says so, and the scripts use the one of the build folder until then.
 
 ## codeformat: the formatter
 
@@ -101,7 +131,8 @@ codeformat --list-passes
 For each file the command line reads the `.codeformat` at or above that file's folder, unless `--config` or `--no-config` says otherwise.
 
 `Tools/CodeFormat` is vendored in the repository.
-`Check.py` builds it once into `Tools/CodeFormat/Formatter/build/msvc` and runs it as the `format` step.
+The `format` step of `Check.py` runs the copy in `Tools/Bin` when it fits.
+The `tools` step builds the formatter for its tests into `Tools/CodeFormat/Formatter/build/msvc`, and the `format` step runs that one when there is no copy that fits.
 Where no MSVC is found it builds it with GCC (MinGW on Windows) into `Tools/CodeFormat/Formatter/build/gate-gcc`; that program needs `clang-format` on `PATH`, as the MSVC one does.
 Differences fail the check by default; `--no-enforce-format` reports them as warnings.
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
@@ -257,6 +288,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [CheckThirdPartyPatches.py](../Tools/CheckThirdPartyPatches.py) | every patch file of [ThirdParty/patches](../ThirdParty/patches/README.md) (the local changes to bundled libraries) is applied in the tree (`git apply --reverse --check`) |
 | [CheckTestTrailer.py](../Tools/CheckTestTrailer.py) | a commit that changes the code of a module changes its tests or has a `Test:` trailer; it runs as the commit-msg hook |
 | [Lint.py](../Tools/Lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (a pass-through launcher of the C++ engine `prismlab_lint` in [Tools/bin](#toolsbin-the-built-tools), built on demand, [Docs/Lint/README.md](Lint/README.md)); `--only`, `--file`, `--staged`, `--benchmark`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
+| [ToolSources.py](../Tools/ToolSources.py) | prints the source hash of `metagen`, `codeformat` or `prismlab_lint` in this checkout, which decides whether a program in [Tools/bin](#toolsbin-the-built-tools) fits (tests: [TestToolSources.py](../Tools/TestToolSources.py)) |
 | [TestMemoryCap.py](../Tools/TestMemoryCap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [WindowWatch.py](../Tools/WindowWatch.py) | logs every window a command and its children open; the check run fails on any |
 | [SymbolizeCrash.py](../Tools/SymbolizeCrash.py) | turns a crash file from `Source/Platform` into function names |
@@ -270,7 +302,7 @@ Every lint script has `--selftest`; `check_layers`, `check_integration`, `check_
 More on the scripts whose one line in the table above is not enough.
 
 - `Check.py` ([TESTING.md](TESTING.md#the-check-script) has its flags and steps):
-  - The format check builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/build/msvc` (`build/gate-gcc` with GCC where there is no MSVC); `--clean-after` keeps that build.
+  - The format check uses the `codeformat` in `Tools/Bin` when it fits, else it builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/build/msvc` (`build/gate-gcc` with GCC where there is no MSVC); `--clean-after` keeps that build.
   - It reports free disk space:
     one line at the start and one above the total, and a `disk:` line at the end of every compiler step log.
     This is a report only; no step fails because of it.

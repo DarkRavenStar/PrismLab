@@ -109,7 +109,14 @@ WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
 # presets that --compilers all leaves out (the preset stays; name it: --compilers zig)
 ALL_EXCLUDED_PRESETS = ("zig",)
 # Tools/Test*.py: the unittest files the tools step runs, and the test scripts that are not (they build or have their own selftest).
-UNITTEST_FILES = ("TestAndroid.py", "TestCompileShaders.py", "TestOHOS.py", "TestStructLayout.py", "TestSubmodules.py")
+UNITTEST_FILES = (
+    "TestAndroid.py",
+    "TestCompileShaders.py",
+    "TestOHOS.py",
+    "TestStructLayout.py",
+    "TestSubmodules.py",
+    "TestToolSources.py",
+)
 OTHER_TEST_SCRIPTS = ("TestMatrix.py", "TestMemoryCap.py")
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
 ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (Tools/Android.py run and render)
@@ -606,7 +613,7 @@ CODEFORMAT_BUILDS = {
 }
 
 
-CODEFORMAT_BIN_PRESET = "bin"  # pseudo preset: the Release copy in Tools/bin, usable when the build folders are gone
+CODEFORMAT_BIN_PRESET = "bin"  # pseudo preset: the copy in Tools/bin, taken when it fits the checkout
 CODEFORMAT_BIN = ROOT / "Tools" / "bin" / ("codeformat.exe" if os.name == "nt" else "codeformat")
 
 
@@ -617,8 +624,8 @@ def codeformat_program(preset):
 
 
 def codeformat_sources():
-    """The files a codeformat binary is built from: one older than any of them is stale. Tools/Common holds
-    headers and a library the formatter is built from."""
+    """The files the programs of a codeformat build folder are built from, the tests' too: a program older than any of them is
+    stale. Tools/Common holds headers and a library the formatter is built from."""
     return [
         *CODEFORMAT_FOLDER.glob("Src/*"),
         *CODEFORMAT_FOLDER.glob("Tests/*.cpp"),
@@ -627,9 +634,9 @@ def codeformat_sources():
     ]
 
 
-def ensure_codeformat():
+def ensure_codeformat(is_for_tests=False):
     """Use the shared formatter build driver."""
-    return tool_common.load_tool("Format").ensure_codeformat(globals())
+    return tool_common.load_tool("Format").ensure_codeformat(globals(), is_for_tests)
 
 
 COMMAND_LINE_LIMIT = 24000  # characters of file names per formatter run: Windows refuses a command line over 32767
@@ -737,7 +744,7 @@ def lint_tests_commands(preset):
     """The commands that build and run lint_tests (Tools/Lint/Tests/LintTests.cpp) with a preset of Tools/Lint/CMakePresets.json,
     in order, to run inside Tools/Lint: configure, build the lint_tests target, run it."""
     return [
-        ["cmake", "--preset", preset],
+        ["cmake", "--preset", preset, "-DPRISMLINT_BUILD_TESTS=ON"],  # a release build leaves OFF in the cache of the same folder
         ["cmake", "--build", "--preset", preset, "--target", "lint_tests"],
         ["ctest", "--preset", preset, "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"],
     ]
@@ -767,7 +774,7 @@ def tools_step(require=()):
     present (with "extension" in `require` their absence fails the step). (metagen_tests run in the test step.) A host that cannot
     build codeformat still runs the parts that do not need it. Returns (code, output): the first line says which parts ran and
     which were skipped, with the reason (partial_status reads that line)."""
-    state, detail, preset = ensure_codeformat()
+    state, detail, preset = ensure_codeformat(is_for_tests=True)
     if state == "fail":
         return 1, detail
     output, code, ran, skipped = "", 0, [], []
@@ -1177,7 +1184,7 @@ def selftest():
         ("the codeformat CLI test is a file at its exact-case path", CODEFORMAT_CLI_TEST.is_file(), True),
         ("every Tools/Test*.py is listed", unlisted_test_scripts(path.name for path in (ROOT / "Tools").glob("Test*.py")), []),
         ("a test file missing from the lists is named", unlisted_test_scripts(["TestAndroid.py", "TestNew.py"]), ["TestNew.py"]),
-        ("lint_tests are configured with the preset", lint_tests_commands("msvc")[0], ["cmake", "--preset", "msvc"]),
+        ("lint_tests are configured with the preset", lint_tests_commands("msvc")[0][:3], ["cmake", "--preset", "msvc"]),
         ("lint_tests are built with the preset", lint_tests_commands("msvc")[1][:4], ["cmake", "--build", "--preset", "msvc"]),
         ("lint_tests are run with the preset", lint_tests_commands("msvc")[2][:3], ["ctest", "--preset", "msvc"]),
         ("lint_tests build their own target", "lint_tests" in lint_tests_commands("msvc")[1], True),

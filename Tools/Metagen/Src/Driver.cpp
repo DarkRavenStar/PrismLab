@@ -114,6 +114,8 @@ namespace metagen
 		uint64_t OptionsSeed(const RunOptions& options)
 		{
 			std::string key(TOOL_VERSION);
+			key += options.m_ToolHash;
+			key += '|';
 			key += options.m_Target;
 			key += '|';
 			key += options.m_IncludeRoot;

@@ -4,8 +4,8 @@
 # - METAGEN_EXECUTABLE is set: that file (a metagen built for the build host) is imported as the target.
 # - A cross build to another OS (Android, OpenHarmony) without METAGEN_EXECUTABLE: FATAL_ERROR, because a metagen built for
 #   the target could not run on this machine.
-# - Otherwise Tools/Metagen is added with add_subdirectory and built with the same compiler as everything else. Except when
-#   a builds without tests finds a current copy in Tools/bin (see below).
+# - Otherwise Tools/Metagen is added with add_subdirectory and built with the same compiler as everything else, except when a
+#   build without tests finds a copy in Tools/bin that was built from the same sources (see below).
 # Included by Source/Reflect/CMakeLists.txt; Source/Reflect/Tests/Cmake checks the three error messages.
 
 # metagen source: Tools/Metagen in the repository root.
@@ -24,31 +24,26 @@ endif()
 set(METAGEN_EXECUTABLE "" CACHE FILEPATH "metagen built for the build host; required when cross-compiling to another OS (Tools/Toolchains.py host-metagen)")
 set(METAGEN_HOST_STEP "python -I Tools/Toolchains.py host-metagen (Tools/Check.py and Tools/Android.py run it for you)")
 # A copy in Tools/bin (git-ignored, outside build/: a clean keeps it) serves the builds that do not build metagen's own tests,
-# when it is newer than every source it is built from; it is made by `python -I Tools/Toolchains.py host-metagen` or the
-# "build tools" tasks. Stale or missing: the case below builds metagen with the rest.
+# when `metagen --source-hash` says it was built from the sources of this checkout (Tools/Common/SourceHash.cmake); the dates of
+# the files do not matter. It comes from the tools archive of a release, `python -I Tools/Toolchains.py host-metagen` or the
+# "build tools" tasks. Another version or none: the case below builds metagen with the rest. So does every build with tests:
+# metagen_tests compile the same library, and those tests are there to judge the metagen that this compiler makes.
+include("${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Common/SourceHash.cmake")
+get_filename_component(metagenOwnDir "${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Metagen" ABSOLUTE)
 set(metagenStableProgram "")
-if(NOT METAGEN_EXECUTABLE AND NOT ENGINE_BUILD_TESTS AND metagenDir)
+if(NOT METAGEN_EXECUTABLE AND NOT ENGINE_BUILD_TESTS AND "${metagenDir}" STREQUAL "${metagenOwnDir}")
     set(metagenSuffix "")
     if(CMAKE_HOST_WIN32)
         set(metagenSuffix ".exe")
     endif()
     set(metagenStableCandidate "${CMAKE_CURRENT_LIST_DIR}/../../../Tools/bin/metagen${metagenSuffix}")
     if(EXISTS "${metagenStableCandidate}")
-        file(GLOB_RECURSE metagenSources "${metagenDir}/Src/*" "${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Common/*")
-        list(APPEND metagenSources "${metagenDir}/CMakeLists.txt")
-        set(metagenIsCurrent ON)
-        foreach(source IN LISTS metagenSources)
-            if("${source}" IS_NEWER_THAN "${metagenStableCandidate}")  # also true when the times are equal: stale is the safe side
-                set(metagenIsCurrent OFF)
-                break()
-            endif()
-        endforeach()
+        tool_is_current("${metagenStableCandidate}" metagen metagenIsCurrent)
         if(metagenIsCurrent)
             set(metagenStableProgram "${metagenStableCandidate}")
-            message(STATUS "Source/Reflect: metagen from ${metagenStableCandidate} (newer than its sources)")
-            # a changed source reconfigures, and the copy is then stale and the build below compiles metagen. A file added
-            # or removed under Tools/Metagen/Src is not seen until the next configure (run build-tools after such a change).
-            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${metagenSources})
+            message(STATUS "Source/Reflect: metagen from ${metagenStableCandidate} (built from the sources of this checkout)")
+        else()
+            message(STATUS "Source/Reflect: ${metagenStableCandidate} was not built from the sources of this checkout; building metagen")
         endif()
     endif()
 endif()
@@ -60,8 +55,33 @@ if(NOT TARGET metagen AND (METAGEN_EXECUTABLE OR metagenStableProgram))
     if(NOT EXISTS "${metagenImported}")
         message(FATAL_ERROR "Source/Reflect: METAGEN_EXECUTABLE=${METAGEN_EXECUTABLE} does not exist. Build it with ${METAGEN_HOST_STEP}.")
     endif()
+    if(METAGEN_EXECUTABLE AND "${metagenDir}" STREQUAL "${metagenOwnDir}")
+        tool_is_current("${METAGEN_EXECUTABLE}" metagen metagenIsCurrent)
+        if(NOT metagenIsCurrent)
+            message(WARNING "Source/Reflect: METAGEN_EXECUTABLE=${METAGEN_EXECUTABLE} was not built from the sources of this checkout, so "
+                            "the generated code can be out of date. Build it again with ${METAGEN_HOST_STEP}.")
+        endif()
+    endif()
+    # The build runs a copy of its own. An unpacked program keeps the date of its archive, so its date does not say that it was
+    # replaced: the copy gets a new date when its bytes change, and the code is then generated again. A program that is replaced
+    # between two configures is not used before it was looked at here.
+    get_filename_component(metagenName "${metagenImported}" NAME)
+    set(metagenCopy "${CMAKE_BINARY_DIR}/tools/metagen/Imported/${metagenName}")
+    file(SHA256 "${metagenImported}" metagenBytes)
+    set(metagenCopiedBytes "")
+    if(EXISTS "${metagenCopy}")
+        file(SHA256 "${metagenCopy}" metagenCopiedBytes)
+    endif()
+    if(NOT metagenBytes STREQUAL metagenCopiedBytes)
+        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/tools/metagen/Imported")
+        file(COPY_FILE "${metagenImported}" "${metagenCopy}")
+        file(TOUCH "${metagenCopy}")
+    endif()
+    # a changed source or program configures again; a program of Tools/bin that no longer fits is then left, and the case below compiles metagen
+    tool_source_files(metagen metagenSources)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${metagenImported}" ${metagenSources})
     add_executable(metagen IMPORTED GLOBAL)
-    set_property(TARGET metagen PROPERTY IMPORTED_LOCATION "${metagenImported}")
+    set_property(TARGET metagen PROPERTY IMPORTED_LOCATION "${metagenCopy}")
 elseif(NOT TARGET metagen AND CMAKE_CROSSCOMPILING AND NOT CMAKE_SYSTEM_NAME STREQUAL CMAKE_HOST_SYSTEM_NAME)
     message(FATAL_ERROR "Source/Reflect: cross-compiling to ${CMAKE_SYSTEM_NAME} needs metagen built for this host, and "
                         "METAGEN_EXECUTABLE is empty. Build it with ${METAGEN_HOST_STEP}, then configure again with "

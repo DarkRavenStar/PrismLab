@@ -107,12 +107,16 @@ function(metagen_target target)
         set(depfileArgs DEPFILE "${outDir}/${targetId}.d")
         set(depfileOption --depfile "${outDir}/${targetId}.d")
     endif()
+    get_target_property(importedMetagen metagen IMPORTED_LOCATION)  # a program that this build does not make (MetagenTool.cmake)
+    if(NOT importedMetagen)
+        set(importedMetagen "")
+    endif()
     add_custom_command(
         OUTPUT "${stamp}"
         BYPRODUCTS ${outputs} ${hlslHeader}
         COMMAND metagen --out-dir "${outDir}" --target "${targetId}"
                 --include-root "${ARG_INCLUDE_ROOT}" --stamp "${stamp}" ${hlslOption} ${depfileOption} "@${rsp}"
-        DEPENDS ${inputs} metagen "${rsp}"
+        DEPENDS ${inputs} metagen "${rsp}" ${importedMetagen}
         ${depfileArgs}
         COMMENT "metagen ${target}"
         VERBATIM)

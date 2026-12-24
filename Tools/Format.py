@@ -8,9 +8,9 @@
        python -IB Tools/Format.py --selftest                         checks this script's own judgements; starts nothing
 
 It runs the same pipeline as `Tools/Check.py` (the format step): clang-format first, then codeformat (`.codeformat` at the
-repository root). codeformat is Tools/bin/codeformat(.exe) when that copy (a Release build of Tools/CodeFormat/Formatter puts
-it there; git-ignored, kept when build/ is deleted) is newer than its sources, else the shared driver finds or builds one below
-Tools/CodeFormat/Formatter/build (the shared `ensure_codeformat` driver); clang-format is `TOOLCHAINS.find_clang_format`.
+repository root). codeformat is Tools/bin/codeformat(.exe) when that copy (from a release's tools archive or a Release build of
+Tools/CodeFormat/Formatter; git-ignored, kept when build/ is deleted) was built from the sources of this checkout
+(Tools/ToolSources.py), else the shared `ensure_codeformat` driver finds or builds one below Tools/CodeFormat/Formatter/build; clang-format is `TOOLCHAINS.find_clang_format`.
 Files under a folder named in `Exclude:` of `.codeformat` (ThirdParty, build, ...) are never changed, and the file lists here
 skip FORMAT_SKIPPED_FOLDERS as well. A --file outside FORMAT_DIRS is formatted too (an editor may pass any open file) unless
 it is in a skipped folder or has another suffix.
@@ -132,22 +132,45 @@ def is_newer_than_sources(program_time, source_times):
     return program_time is not None and all(program_time >= time for time in source_times)
 
 
-def ensure_codeformat(context):
+def ensure_codeformat(context, is_for_tests=False):
     """Builds the formatter of Tools/CodeFormat (Release; MSVC, or GCC where there is no MSVC) once below
     Tools/CodeFormat/Formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
     Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
-    to build it with) or fail (the build failed)."""
-    sources = context["codeformat_sources"]()
-    source_times = [path.stat().st_mtime for path in sources if path.exists()]
-    missing = []
-    # A fresh Tools/bin copy serves even when the build folders were deleted.
-    if is_newer_than_sources(context["CODEFORMAT_BIN"].stat().st_mtime if context["CODEFORMAT_BIN"].is_file() else None, source_times):
+    to build it with) or fail (the build failed). is_for_tests: a build folder, which holds codeformat_tests too, goes before the
+    copy in Tools/bin."""
+    tool_sources = context["tool_common"].load_tool("ToolSources")
+    is_copy_current = tool_sources.is_tool_current(context["CODEFORMAT_BIN"], "codeformat", ROOT)
+    if is_copy_current and not is_for_tests:
         return "ok", "", context["CODEFORMAT_BIN_PRESET"]
+    state, detail, preset = ensure_built_codeformat(context, tool_sources, is_for_tests)
+    if state == "skip" and is_copy_current:
+        return "ok", "", context["CODEFORMAT_BIN_PRESET"]
+    if state == "ok" and not is_copy_current:  # editors start the copy in Tools/bin: another version there would not go by itself
+        if not tool_sources.publish_tool(context["codeformat_program"](preset), context["CODEFORMAT_BIN"]):
+            print(f"format: {context['CODEFORMAT_BIN']} was not replaced: close the editor that runs it and try again", file=sys.stderr)
+    return state, detail, preset
+
+
+def has_current_tests(context, preset, build):
+    """True when the build folder of `preset` registers the golden tests (a release build leaves them out) and holds a
+    codeformat_tests that is as new as its sources: the tests have no source hash of their own."""
+    registered = context["CODEFORMAT_FOLDER"] / "build" / build["folder"] / "CTestTestfile.cmake"
+    if not registered.is_file() or "golden" not in registered.read_text(encoding="utf-8", errors="replace"):
+        return False
+    program = context["codeformat_program"](preset)
+    tests = program.with_name("codeformat_tests" + program.suffix)
+    source_times = [path.stat().st_mtime for path in context["codeformat_sources"]() if path.exists()]
+    return is_newer_than_sources(tests.stat().st_mtime if tests.is_file() else None, source_times)
+
+
+def ensure_built_codeformat(context, tool_sources, is_for_tests):
+    """ensure_codeformat below Tools/CodeFormat/Formatter/build: a program there is judged by its source hash too."""
+    missing = []
     for preset, build in context["CODEFORMAT_BUILDS"].items():
         program = context["codeformat_program"](preset)
-        # A binary older than its sources is rebuilt, so a new pass is never missing.
-        is_current = is_newer_than_sources(program.stat().st_mtime if program.is_file() else None, source_times)
-        if is_current:
+        # A program of other sources is rebuilt, so a new pass is never missing.
+        is_current = tool_sources.is_tool_current(program, "codeformat", ROOT)
+        if is_current and (not is_for_tests or has_current_tests(context, preset, build)):
             return "ok", "", preset
         info = context["TOOLCHAINS"].resolve(preset)
         if not info["found"]:
@@ -156,7 +179,8 @@ def ensure_codeformat(context):
         output = ""
         # The formatter looks for doctest two folders up from its own (its default fits a repository that holds it directly under Tools/), so the folder is passed explicitly.
         doctest = f"-DTOOLS_DOCTEST_DIR={(ROOT / 'ThirdParty' / 'doctest').as_posix()}"
-        for command in (["cmake", *build["configure"], doctest], ["cmake", *build["build"]]):
+        options = [doctest, "-DCODEFORMAT_BUILD_TESTS=ON"]  # a release build leaves OFF in the cache of the same folder
+        for command in (["cmake", *build["configure"], *options], ["cmake", *build["build"]]):
             code, out = context["TOOLCHAINS"].invoke(
                 preset, command, context["CODEFORMAT_FOLDER"], info, context["STEP_TIMEOUT_SECONDS"]["build"]
             )
@@ -170,7 +194,9 @@ def ensure_codeformat(context):
                     preset,
                 )
         context["write_log"]("codeformat", "build", output)
-        return ("ok", "", preset) if program.exists() else ("fail", f"codeformat build finished but {program} is missing", preset)
+        if tool_sources.is_tool_current(program, "codeformat", ROOT):
+            return "ok", "", preset
+        return "fail", f"codeformat build finished but {program} is missing or of other sources (did a source change meanwhile?)", preset
     return "skip", "codeformat is not built and no compiler is available to build it (" + ", ".join(missing) + ")", None
 
 
@@ -423,8 +449,8 @@ def selftest():
     dirs = ("Source", "Tools/Metagen")
     expect("a path in FORMAT_DIRS", is_in_format_dirs("Source/Core/A.h", dirs) and is_in_format_dirs("Tools/Metagen/x.cpp", dirs))
     expect("a path outside FORMAT_DIRS", not is_in_format_dirs("Tools/other/x.cpp", dirs) and not is_in_format_dirs("SourceX/a.h", dirs))
-    expect("a current Tools/bin program is used", is_newer_than_sources(10.0, [5.0, 10.0]))
-    expect("a stale or missing Tools/bin program is not", not is_newer_than_sources(4.0, [5.0]) and not is_newer_than_sources(None, []))
+    expect("a current program of a build folder is used", is_newer_than_sources(10.0, [5.0, 10.0]))
+    expect("a stale or missing one is not", not is_newer_than_sources(4.0, [5.0]) and not is_newer_than_sources(None, []))
     parser = build_parser()
     expect("--file is repeatable", parser.parse_args(["--file", "a.cpp", "--file", "b.h"]).file == ["a.cpp", "b.h"])
     expect("--check combines with --all", parser.parse_args(["--all", "--check"]).check)

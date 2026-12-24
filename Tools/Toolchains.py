@@ -5,7 +5,7 @@
   python -I Tools/Toolchains.py run <preset> -- <command>  run a command in the preset's environment (PATH, MSVC, WSL)
   python -I Tools/Toolchains.py host-metagen               build Tools/Metagen for this machine; prints its path
   python -I Tools/Toolchains.py build-tools                build metagen, prismlab_lint and codeformat (Release) into Tools/bin, each only when
-                                                           its sources are newer than the copy there; a clean of build/ keeps them
+                                                           the copy there was built from other sources; a clean of build/ keeps them
   python -I Tools/Toolchains.py selftest                   checks the stale-cache test (foreign_cache_tools) on synthetic cache text,
                                                            the quoting for cmd and the host tool copy
 
@@ -568,26 +568,10 @@ def host_metagen_path():
     return ROOT / "Tools" / "bin" / ("metagen.exe" if os.name == "nt" else "metagen")
 
 
-def metagen_sources():
-    """The files metagen is built from: a Tools/bin copy older than any of them is stale (the same list MetagenTool.cmake checks)."""
-    return [*(METAGEN_SOURCE / "Src").rglob("*"), METAGEN_SOURCE / "CMakeLists.txt", *(ROOT / "Tools" / "Common").glob("*")]
-
-
-def is_host_metagen_current():
-    """True when the Tools/bin copy exists and is newer than every source it is built from."""
-    program = host_metagen_path()
-    if not program.is_file():
-        return False
-    stamp = program.stat().st_mtime
-    return all(path.stat().st_mtime < stamp for path in metagen_sources() if path.is_file())
-
-
 def publish_host_tool(built, target):
     """Copies a built program to its stable path when the bytes differ, and always its permission bits."""
     if not target.exists() or target.read_bytes() != built.read_bytes():
         shutil.copyfile(built, target)
-    else:  # a rebuild that gives the same bytes still makes the copy current: it is newer than the sources now
-        os.utime(target)
     shutil.copymode(built, target)
 
 
@@ -595,8 +579,9 @@ def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
     """Configures and builds Tools/Metagen with a compiler of the build host into build/host-tools/metagen (Release, Ninja,
     no tests). Incremental: a second call only checks that nothing changed. Returns (path or None, log text).
     A current copy in Tools/bin is returned without building anything."""
-    if is_host_metagen_current():
-        return host_metagen_path(), "host-metagen: Tools/bin copy is newer than its sources, nothing built"
+    tool_sources = tool_common.load_tool("ToolSources")
+    if tool_sources.is_tool_current(host_metagen_path(), "metagen", ROOT):
+        return host_metagen_path(), "host-metagen: the Tools/bin copy was built from these sources, nothing built"
     build = HOST_TOOLS_DIR / "Metagen"
     log = []
     for preset in HOST_TOOL_PRESETS:
@@ -625,12 +610,14 @@ def host_metagen(timeout=HOST_TOOL_TIMEOUT_SECONDS):
         code, out = invoke(preset, ["cmake", "--build", folder.as_posix(), "--target", "metagen"], ROOT, info, timeout)
         log.append(f"host-metagen: {preset} build (exit {code})\n{out}")
         built = folder / host_metagen_path().name
-        if code == 0 and built.exists():
+        if code == 0 and tool_sources.is_tool_current(built, "metagen", ROOT):
             # A stable path for the presets, whichever compiler built it.
             target = host_metagen_path()
             target.parent.mkdir(parents=True, exist_ok=True)
             publish_host_tool(built, target)
             return target, "\n".join(log)
+        if code == 0:
+            log.append(f"host-metagen: {built} is missing or of other sources (did a source change meanwhile?)")
     return None, "\n".join(log)
 
 
@@ -740,7 +727,7 @@ def invoke(preset, args, cwd, info=None, timeout=None):
 
 def build_tools():
     """metagen, prismlab_lint and codeformat as Release programs in Tools/bin (git-ignored, outside build/), each rebuilt only
-    when a source is newer than the copy. Prints one line per tool; returns 0 when all three are there."""
+    when the copy was built from other sources (Tools/ToolSources.py). Prints one line per tool; returns 0 when all three are there."""
     failures = 0
     path, log = host_metagen()
     print(f"metagen: {path}" if path else f"metagen: FAILED\n{log}")
@@ -751,6 +738,12 @@ def build_tools():
     state, detail, preset = tool_common.load_tool("Check").ensure_codeformat()
     print(f"codeformat: {state} ({preset or detail})")
     failures += state != "ok"  # "skip" (no compiler for it) is not a tool in Tools/bin either
+    # Each of the three can have been built and not copied, because an editor runs the program that is there.
+    for tool in ("metagen", "prismlab_lint", "codeformat"):
+        target = host_metagen_path().with_name(tool + host_metagen_path().suffix)
+        if target.is_file() and not tool_common.load_tool("ToolSources").is_tool_current(target, tool, ROOT):
+            print(f"{tool}: FAILED: {target} was not replaced: close the program that runs it and try again")
+            failures += 1
     return 1 if failures else 0
 
 

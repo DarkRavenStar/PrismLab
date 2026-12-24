@@ -63,6 +63,8 @@ endif()
 
 add_executable(metagen Src/Main.cpp)
 target_link_libraries(metagen PRIVATE metagen_core)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../Common/SourceHash.cmake")
+tool_embed_source_hash(metagen metagen metagen_core)
 metagen_target_warnings(metagen)
 if(COMMAND engine_embed_manifest)
     engine_embed_manifest(metagen) # asInvoker manifest when built inside the engine tree

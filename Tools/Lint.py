@@ -11,50 +11,36 @@ Usage: python -IB Tools/Lint.py [prismlab_lint options]            # every optio
        python -IB Tools/Lint.py --selftest                          # the engine starts and speaks this launcher's protocol
 
 The engine is Tools/bin/prismlab_lint(.exe) (a Release build of Tools/Lint copies it there; git-ignored). It is built here with
-CMake when it is missing or older than Tools/Lint/Src, Tools/Common, Tools/CodeFormat/Formatter/Src or the CMake files that build
-it (Tools/Lint/CMakeLists.txt, Tools/Lint/CMakePresets.json, Tools/CodeFormat/Formatter/CMakeLists.txt). PRISMLAB_LINT_EXE names
-another binary (never rebuilt). Tools/Check.py imports this file for its lint step (run_rules). The rules' judgements are pinned
+CMake when it is missing or was built from other sources than those of this checkout (Tools/ToolSources.py; the dates of the files
+do not matter, so the program of a release's tools archive is used as it is). PRISMLAB_LINT_EXE names another binary (never rebuilt). Tools/Check.py imports this file for its lint step (run_rules). The rules' judgements are pinned
 by Tools/Lint/Tests/LintTests.cpp (lint_tests); Tools/Lint/Tests/CLITests.py runs the real programs."""
 
 import os
 import sys
 
-sys.dont_write_bytecode = True  # only os and sys are imported up front: a pass-through run pays for nothing else
+sys.dont_write_bytecode = True  # only os and sys are imported up front: a run pays for the other modules only where it needs them
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 ENGINE_PROTOCOL = 4  # PROTOCOL_VERSION of Tools/Lint/Src/Main.cpp: an older binary refuses to run
 ENGINE_ENV = "PRISMLAB_LINT_EXE"
 ENGINE = os.path.join(ROOT, "Tools", "bin", "prismlab_lint.exe" if os.name == "nt" else "prismlab_lint")
-# what the binary is built from: folders (every file below) and single files (the build scripts)
-SOURCES = tuple(
-    os.path.join(ROOT, *parts)
-    for parts in (
-        ("Tools", "Lint", "Src"),
-        ("Tools", "Common"),
-        ("Tools", "CodeFormat", "Formatter", "Src"),
-        ("Tools", "Lint", "CMakeLists.txt"),
-        ("Tools", "Lint", "CMakePresets.json"),
-        ("Tools", "CodeFormat", "Formatter", "CMakeLists.txt"),
-    )
-)
 BUILD_PRESET = "msvc" if os.name == "nt" else "gcc"  # presets of Tools/Lint/CMakePresets.json
+BUILT_ENGINE = os.path.join(
+    ROOT, "Tools", "Lint", "build", *(("msvc", "Release", "prismlab_lint.exe") if os.name == "nt" else ("gcc", "prismlab_lint"))
+)
 BUILD_TIMEOUT_SECONDS = 1800
 
 
-def newest_source_time(sources=SOURCES):
-    """Modification time of the newest file among the sources: single files, and every file below the folders (0 when none)."""
-    newest, pending = 0.0, [str(source) for source in sources]
-    while pending:
-        source = pending.pop()
-        if os.path.isfile(source):
-            newest = max(newest, os.stat(source).st_mtime)
-            continue
-        with os.scandir(source) as entries:
-            for entry in entries:
-                if entry.is_dir():
-                    pending.append(entry.path)
-                else:
-                    newest = max(newest, entry.stat().st_mtime)
-    return newest
+def load_tool_sources():
+    """Tools/ToolSources.py, loaded by path: isolated mode keeps Tools/ off sys.path. Without Tools/ToolCommon.py, whose imports a
+    pass-through run would pay for."""
+    import importlib.util
+
+    module = sys.modules.get("ToolSources")
+    if module is None:
+        spec = importlib.util.spec_from_file_location("ToolSources", os.path.join(ROOT, "Tools", "ToolSources.py"))
+        module = sys.modules["ToolSources"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return module
 
 
 def load_toolchains():
@@ -113,14 +99,22 @@ def build_engine():
 
 
 def find_engine():
-    """(program, problem): PRISMLAB_LINT_EXE, else the Tools/bin copy when it is newer than its sources (built now when not)."""
+    """(program, problem): PRISMLAB_LINT_EXE, else the Tools/bin copy when it was built from these sources (built now when not)."""
     configured = os.environ.get(ENGINE_ENV)
     if configured:
         return (configured, "") if os.path.isfile(configured) else (None, f"{ENGINE_ENV}={configured} names no file")
-    if os.path.isfile(ENGINE) and os.stat(ENGINE).st_mtime >= newest_source_time():
+    tool_sources = load_tool_sources()
+    if tool_sources.is_tool_current(ENGINE, "prismlab_lint", ROOT):
         return ENGINE, ""
     problem = build_engine()
-    return (ENGINE, "") if not problem and os.path.isfile(ENGINE) else (None, problem or f"the build left no {ENGINE}")
+    if problem:
+        return None, problem
+    if tool_sources.is_tool_current(ENGINE, "prismlab_lint", ROOT):
+        return ENGINE, ""
+    # A build that finds its program up to date does not copy it again over another version unpacked into Tools/bin.
+    if tool_sources.is_tool_current(BUILT_ENGINE, "prismlab_lint", ROOT):
+        return (ENGINE if tool_sources.publish_tool(BUILT_ENGINE, ENGINE) else BUILT_ENGINE), ""
+    return None, "the build left no prismlab_lint of these sources (did a source change meanwhile?)"
 
 
 def command(program, arguments):

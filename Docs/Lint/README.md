@@ -45,8 +45,9 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
 
 `python -IB Tools/Lint.py [options]` forwards every option to the engine.
 
-- It runs `PRISMLAB_LINT_EXE` when set, else `Tools/bin/prismlab_lint(.exe)` (the copy every Release build writes; git-ignored).
-- It first builds that copy with CMake when it is missing or older than `Tools/Lint/Src`, `Tools/Common`, `Tools/CodeFormat/Formatter/Src` or the CMake files that build it (`Tools/Lint/CMakeLists.txt`, `Tools/Lint/CMakePresets.json`, `Tools/CodeFormat/Formatter/CMakeLists.txt`).
+- It runs `PRISMLAB_LINT_EXE` when set, else `Tools/bin/prismlab_lint(.exe)` (from the tools archive of a release, which is the [recommended way](../TOOLS.md#toolsbin-the-built-tools), or written by a Release build; git-ignored).
+- It first builds that copy with CMake when it is missing or was built from other sources than those of the checkout.
+  `prismlab_lint --source-hash` prints the hash of its sources, and [ToolSources.txt](../../Tools/Common/ToolSources.txt) lists them; the dates of the files do not matter.
 - `--selftest` takes no other option (the launcher refuses one instead of dropping it).
 
 Directly (from anywhere in the repository):
@@ -88,7 +89,7 @@ Tools\Lint\build\msvc\Release\prismlab_lint.exe --config other.toml --root C:\pa
 - The header carries:
   - a magic, the cache format version and `PROTOCOL_VERSION`;
   - FNV-1a hashes of `Tools/lint_rules.toml` and of every `.codeformat` the run can find (those in the walked folders and above them, by path and bytes);
-  - a stamp of the engine binary.
+  - a stamp of the engine binary and the hash of its sources.
   Any difference drops the whole cache.
 - A record that does not decode, or a truncated file, is a miss, never an error.
 - The cache serves whole-selection runs on the files on disk:

@@ -2915,7 +2915,8 @@ namespace prismlint
 				? HashCodeFormatFiles(options.m_Root, inputs.m_Tree)
 				: 0;
 
-			identity.m_EngineStamp = EngineStamp();
+			const u64 engineStamp = EngineStamp();
+			identity.m_EngineStamp = engineStamp == 0 ? 0 : HashBytes(options.m_ToolHash, engineStamp);
 			session.m_Cache.Load(options.m_CachePath, identity);
 		}
 

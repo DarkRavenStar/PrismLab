@@ -48,6 +48,8 @@ namespace prismlint
 		// the incremental cache file (LintCache.h); empty: no cache is read or written (--no-cache). It stands for runs without
 		// m_Only and m_HasContents, and is rewritten only by runs without m_HasFileFilter.
 		std::filesystem::path m_CachePath;
+		// TOOL_SOURCE_HASH of the running program, part of the cache's identity: two programs may share a size and a date. Optional.
+		std::string m_ToolHash;
 	};
 
 	// Where a run spent its time (--benchmark). The wall fields are elapsed milliseconds of one phase; the Cpu fields add up the

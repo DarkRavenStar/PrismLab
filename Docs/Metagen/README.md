@@ -179,7 +179,8 @@ In this repository's builds, `metagen_tests` and `engine_reflect_tests_table` ru
   - a malformed case in [Tests/Malformed](../../Tools/Metagen/Tests/Malformed), whose first line is `// expect: <error text>`
 - **A new `.meta` record kind** needs no tool change.
   A consumer reads generic records with `reflect::FindRecords(registry, "kind")`.
-- **Bump `TOOL_VERSION`** in `Metagen.h` whenever the generated text changes for the same input; it is part of every cache key.
+- **Bump `TOOL_VERSION`** in `Metagen.h` whenever the generated text changes for the same input.
+  It is part of every cache key, and so is the hash of the sources that metagen was built from (`metagen --source-hash`), so a changed metagen generates its files again also when the version was forgotten (a file whose text stays the same is not written).
 
 ### Typed rows
 

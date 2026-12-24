@@ -44,6 +44,8 @@ target_compile_definitions(prismlab_lint_core PUBLIC _CRT_SECURE_NO_WARNINGS)
 
 add_executable(prismlab_lint Src/Main.cpp)
 target_link_libraries(prismlab_lint PRIVATE prismlab_lint_core)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../Common/SourceHash.cmake")
+tool_embed_source_hash(prismlab_lint prismlab_lint prismlab_lint_core) # codeformat_core has the hash of its own sources
 set(prismlint_targets prismlab_lint_core prismlab_lint)
 
 # doctest: the repository's ThirdParty/doctest submodule, else -DPRISMLINT_DOCTEST_DIR.
@@ -90,7 +92,7 @@ endforeach()
 set(PRISMLINT_TOOLS_BIN_DIR "${PRISMLINT_REPOSITORY_ROOT}/Tools/bin" CACHE PATH "Folder a Release build copies prismlab_lint to")
 if(PRISMLINT_TOOLS_BIN_DIR)
     add_custom_command(TARGET prismlab_lint POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${PRISMLINT_TOOLS_BIN_DIR}"
-        COMMAND ${CMAKE_COMMAND} -E $<IF:$<CONFIG:Release>,copy,true> "$<TARGET_FILE:prismlab_lint>" "${PRISMLINT_TOOLS_BIN_DIR}"
+        COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:prismlab_lint>" "-DFOLDER=${PRISMLINT_TOOLS_BIN_DIR}" "-DCONFIG=$<CONFIG>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/../Common/PublishTool.cmake"
         VERBATIM)
 endif()

@@ -22,6 +22,7 @@
 #include "ConfigFile.h"
 #include "FileIO.h"
 #include "ParallelFor.h"
+#include "SourceHash.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -547,7 +548,7 @@ namespace
 				  "  --report              per pass: files, edits and lines it would change (no output files)\n"
 				  "  --server              persistent mode for editors, framed requests on stdin (see RunServer)\n"
 				  "  --jobs=N              worker threads for several files (default: hardware threads)\n"
-				  "  --list-passes, --help");
+				  "  --list-passes, --help, --source-hash (the hash of the sources this program was built from)");
 	}
 
 	void ListPasses()
@@ -1368,6 +1369,13 @@ namespace
 		if (arg == "--help" || arg == "-h")
 		{
 			PrintUsage();
+
+			return STOP_CODE_BASE + EXIT_OK;
+		}
+
+		if (arg == "--source-hash")
+		{
+			std::puts(TOOL_SOURCE_HASH);
 
 			return STOP_CODE_BASE + EXIT_OK;
 		}

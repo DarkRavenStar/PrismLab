@@ -19,6 +19,7 @@
 #include "LintConfig.h"
 #include "LintEngine.h"
 #include "SIMDScan.h"
+#include "SourceHash.h"
 #include "ToolTypes.h"
 
 #ifdef _WIN32
@@ -58,6 +59,7 @@ namespace
 		bool m_IsCacheOff = false;
 		bool m_IsAllMatches = false;
 		bool m_IsVersion = false;
+		bool m_IsSourceHash = false;
 		bool m_IsHelp = false;
 		int m_Protocol = 0; // 0: not checked
 	};
@@ -66,7 +68,9 @@ namespace
 		"usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only rule,rule]\n"
 		"                     [--file <paths...> | --staged | --changed]\n"
 		"                     [--update-baseline | --init-baseline] [--threads N] [--benchmark] [--no-cache] [--protocol N] [--version]\n"
+		"                     [--source-hash]\n"
 		"--no-cache neither reads nor writes Tools/bin/.lint_cache.bin (the findings of unchanged files): a full cold run.\n"
+		"--source-hash prints the hash of the sources this program was built from (Tools/Common/SourceHash.cmake).\n"
 		"--all-matches also prints the matches of a rule within its max_uses (--changed does); an editor uses it with --file.\n"
 		"--update-baseline rewrites the baselines of the selected rules (rows only shrink or go; a missing file is an error);\n"
 		"--init-baseline also creates a missing one. Both read the whole tree (no --file / --staged).\n"
@@ -133,7 +137,8 @@ namespace
 		}
 
 		if (option == "--staged" || option == "--changed" || option == "--benchmark" || option == "--no-cache" ||
-			option == "--all-matches" || option == "--version" || option == "--help" || option == "-h")
+			option == "--all-matches" || option == "--version" || option == "--source-hash" || option == "--help" ||
+			option == "-h")
 		{
 			arguments.m_IsStaged |= option == "--staged";
 			arguments.m_IsChanged |= option == "--changed";
@@ -141,6 +146,7 @@ namespace
 			arguments.m_IsCacheOff |= option == "--no-cache";
 			arguments.m_IsAllMatches |= option == "--all-matches";
 			arguments.m_IsVersion |= option == "--version";
+			arguments.m_IsSourceHash |= option == "--source-hash";
 			arguments.m_IsHelp |= option == "--help" || option == "-h";
 
 			return true;
@@ -384,6 +390,11 @@ namespace
 			}
 		}
 
+		if (arguments.m_IsSourceHash || arguments.m_IsHelp || arguments.m_IsVersion)
+		{
+			return true; // these answers need no checkout: Tools/ToolSources.py asks from any folder
+		}
+
 		std::error_code code;
 		arguments.m_Root = arguments.m_Root.empty() ? FindRoot(std::filesystem::current_path(code))
 			: arguments.m_Root;
@@ -397,6 +408,7 @@ namespace
 
 		arguments.m_Config = arguments.m_Config.empty() ? arguments.m_Root / RULES_FILE : arguments.m_Config;
 		arguments.m_Run.m_Root = arguments.m_Root;
+		arguments.m_Run.m_ToolHash = TOOL_SOURCE_HASH;
 
 		if (!arguments.m_IsCacheOff)
 		{
@@ -473,6 +485,13 @@ int main(int argc, char** argv)
 	if (!ParseArguments(argc, argv, arguments, error))
 	{
 		return Fail(error + "\n" + USAGE);
+	}
+
+	if (arguments.m_IsSourceHash)
+	{
+		std::puts(TOOL_SOURCE_HASH);
+
+		return EXIT_PASS;
 	}
 
 	if (arguments.m_IsHelp || arguments.m_IsVersion)

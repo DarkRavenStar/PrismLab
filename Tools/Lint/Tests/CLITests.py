@@ -180,11 +180,9 @@ def baseline_expectations(engine):
 
 
 def launcher_expectations():
-    """The launcher's own helpers: argument quoting for os.spawnv and the staleness probe."""
-    with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / "inner").mkdir()
-        (Path(folder) / "inner" / "a.cpp").write_text("", encoding="utf-8")
-        newest = LINT.newest_source_time([Path(folder)])
+    """The launcher's own helpers: argument quoting for os.spawnv, and which program it takes (Tools/TestToolSources.py tests how)."""
+    tool_sources = LINT.load_tool_sources()
+    engine, _ = LINT.find_engine()
     selftest_extra = run([sys.executable, "-IB", str(ROOT / "Tools" / "Lint.py"), "--selftest", "--only", "acronyms"])
     return (
         ("a plain argument is not quoted", LINT.quote("--only"), "--only"),
@@ -192,7 +190,16 @@ def launcher_expectations():
         ("an empty argument is quoted", LINT.quote(""), '""'),
         ("a quote is escaped", LINT.quote('a"b'), '"a\\"b"'),
         ("a trailing backslash is doubled inside quotes", LINT.quote("C:\\my dir\\"), '"C:\\my dir\\\\"'),
-        ("the staleness probe sees files in subfolders and none in no folder", (newest > 0, LINT.newest_source_time([])), (True, 0.0)),
+        (
+            "the engine in use was built from these sources",
+            tool_sources.program_hash(engine),
+            tool_sources.source_hash("prismlab_lint"),
+        ),
+        (
+            "--source-hash answers in a folder outside every checkout",
+            run([str(engine), "--source-hash"], cwd=tempfile.gettempdir()).stdout.strip(),
+            tool_sources.source_hash("prismlab_lint"),
+        ),
         (
             "the report's closing line is parsed",
             (
@@ -208,8 +215,6 @@ def launcher_expectations():
             (selftest_extra.returncode, "takes no other option" in selftest_extra.stderr),
             (2, True),
         ),
-        ("the staleness probe sees a single build file", LINT.newest_source_time([ROOT / "Tools" / "Lint" / "CMakeLists.txt"]) > 0, True),
-        ("the build files are sources of the engine", all(Path(path).exists() for path in LINT.SOURCES) and len(LINT.SOURCES) >= 6, True),
     )
 
 

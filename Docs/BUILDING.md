@@ -88,6 +88,10 @@ python -I Tools/Deps.py status
 If you cloned without `--recursive`, run `python -I Tools/Deps.py init` (or `git submodule update --init`).
 The same `Deps.py init` fills a ZIP download, which holds no submodules; it needs git on `PATH`.
 
+Recommended: also download the tools archive of the release you check out, and unpack its programs (the formatter, the lint program and metagen) into `Tools/Bin`.
+Formatting and linting then start without compiling those programs first; [the built tools](TOOLS.md#toolsbin-the-built-tools) has the steps.
+A normal build, which includes the tests, still compiles metagen.
+
 ## 3. The easiest way: VS Code
 
 1. Install the prerequisites above, including the Visual Studio C++ workload on Windows.
@@ -310,7 +314,7 @@ Good to know:
 Reflection code is generated at build time by `metagen`, which must run on the build machine.
 A cross build therefore builds a host `metagen` first (`python -I Tools/Toolchains.py host-metagen`, built in `build/host-tools` and copied to `Tools/bin`) and passes it to CMake through `PRISMLAB_HOST_METAGEN`.
 `Toolchains.py run` and `Check.py` do this for you.
-A plain `cmake --preset android-arm64` without that variable stops at configure with a message that says so, unless `Tools/bin` holds a host `metagen` newer than its sources.
+A plain `cmake --preset android-arm64` without that variable stops at configure with a message that says so, unless `Tools/Bin` holds a host `metagen` built from the sources of this checkout.
 
 ## 8. OpenHarmony
 
@@ -454,7 +458,7 @@ These belong to this repository.
 | `PRISMLAB_DXC` | the `dxc` executable, when it is not under `VULKAN_SDK` | `CompileShaders.py`, editor | as above |
 | `PRISMLAB_DXIL_DIR` | the folder with `dxil.dll` (Windows SDK `Redist/D3D/x64`) | editor | `%WindowsSdkDir%`, the Windows Kits root in the registry, then `%ProgramFiles(x86)%\Windows Kits\10`; without it Direct3D 12 may reject unsigned DXIL |
 | `PRISMLAB_WSL_DISTRO` | a WSL distribution name | `linux-gcc`, `linux-clang` from Windows | the first distribution that has the compiler |
-| `PRISMLAB_HOST_METAGEN` | a host `metagen` for cross builds | Android and OpenHarmony presets | without engine tests a current `Tools/bin/metagen` is used; else configure stops with a message; `Toolchains.py run` and `Check.py` set it |
+| `PRISMLAB_HOST_METAGEN` | a host `metagen` for cross builds | Android and OpenHarmony presets | without engine tests a `Tools/Bin/metagen` that fits the checkout is used; else configure stops with a message; `Toolchains.py run` and `Check.py` set it |
 | `PRISMLAB_VULKAN_VALIDATION` | `1` turns on the Vulkan validation layers | editor, renderer | off |
 | `PRISMLAB_REF_<NAME>` | a local reference clone of a submodule, for example `PRISMLAB_REF_SDL` | `Deps.py init` | the network (or the untracked file `deps.local.tsv`, lines `name<TAB>folder`) |
 | `PRISMLAB_OHOS_EMULATOR` | the OpenHarmony emulator's launcher script (Oniro's `run.sh`) | `Tools/OHOS.py` | the command stops and names the variable |
@@ -478,7 +482,7 @@ An environment variable you set yourself always wins over the file.
 | Option | Default | Effect |
 |---|---|---|
 | `PRISMLAB_BUILD_APPS` | `ON` (`OFF` in `ohos-arm64` and `ohos-x86_64`) | build the editor, the CLI and the renderer tool |
-| `PRISMLAB_BUILD_TESTS` | `ON` (`OFF` in the Android and OpenHarmony presets) | build the tests, engine tests included |
+| `PRISMLAB_BUILD_TESTS` | `ON` (`OFF` in the Android and OpenHarmony presets) | build the tests, engine tests included; with `OFF`, a [metagen in `Tools/Bin`](TOOLS.md#toolsbin-the-built-tools) that fits the checkout is used instead of building one |
 | `PRISMLAB_ENABLE_GLSLANG` | `ON` | build the in-process SPIR-V fallback (Android and OpenHarmony too); needs the glslang submodule |
 | `PRISMLAB_REQUIRE_DXC` | `OFF` | a missing DXC fails the shader step and the DXC tests of `prismlab_material_tests` instead of skipping them |
 | `PRISMLAB_SANITIZE` | empty | `address`, `undefined`, `thread`, or a list; set by the sanitizer presets |
@@ -632,7 +636,7 @@ Put machine-specific values (a gdb path, a different clangd) in your user settin
 #### Formatting in Zed
 
 Saving a C++ file formats it with `Tools/bin/codeformat` in its stdin mode, which runs clang-format first and then codeformat, the pipeline of `Tools/Format.py`.
-The program is built the first time `Tools/Format.py` or `Tools/Check.py` formats or checks files; until then Zed reports that it cannot start the formatter, and the task `prismlab: format current file` does the same job.
+The program comes from the [tools archive](TOOLS.md#toolsbin-the-built-tools) of a release, or it is built the first time `Tools/Format.py` or `Tools/Check.py` formats or checks files; until then Zed reports that it cannot start the formatter, and the task `prismlab: format current file` does the same job.
 Run `prismlab: format all (check)` before you commit.
 
 ### Visual Studio

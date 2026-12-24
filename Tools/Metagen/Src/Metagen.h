@@ -211,6 +211,8 @@ namespace metagen
 		std::vector<std::string> m_Inputs; // headers (.h/.hpp/...) and .meta files
 		std::string m_OutputDirectory;
 		std::string m_Target = "Metagen";
+		// Of the running program: another one drops the cache, since it may write other code for the same input. Optional.
+		std::string m_ToolHash;
 		// inputs under this folder are included relative to it; others by absolute path
 		std::string m_IncludeRoot;
 		std::string m_Depfile; // written when set: "<stamp>: inputs..."
