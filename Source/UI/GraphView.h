@@ -84,7 +84,7 @@ namespace ui
 		SocketShape m_Shape = SocketShape::CIRCLE;
 		bool m_HasValue = true; // unlinked inputs show an inline value field
 		f32 m_Value = 0.0f; // FLOAT/INT/BOOL display value; 0..1 also drives the fill bar
-		ColorRGBA m_Color = { 0.502f, 0.502f, 0.502f, 1.0f }; // COLOR display value
+		ColorRGBA m_Color = { 0.502f, 0.502f, 0.502f, 1.0f }; // COLOR value, linear
 		// The document's own socket type id, the index into GraphView::m_TypeCompatibility. NO_TYPE_ID = the numeric value of
 		// m_Type (documents that use the widget's own socket types need not fill it).
 		u32 m_TypeId = NO_TYPE_ID;

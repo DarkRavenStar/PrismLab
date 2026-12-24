@@ -11,6 +11,7 @@
 #include "doctest/doctest.h"
 
 #include "Editor/ModelLoad.h"
+#include "Render/Renderer.h"
 
 namespace
 {
@@ -66,6 +67,17 @@ namespace
 		throw std::bad_alloc();
 	}
 #endif
+
+	// An import that gives one image more than a graph has texture slots.
+	bool SmallImagesImport(const char*, render::ModelAsset& model, render::GLTFReport&, void*)
+	{
+		constexpr u32 SIDE = 4;
+		render::ModelImage image = { .m_Width = SIDE, .m_Height = SIDE };
+		image.m_Rgba.assign(SIDE * SIDE * 4, 128);
+		model.m_Images.assign(render::MATERIAL_TEXTURE_SLOT_COUNT + 1, image);
+
+		return true;
+	}
 
 	// A sanitizer build stops at the request itself instead of throwing.
 #if defined(__cpp_exceptions) && !defined(PRISMLAB_SANITIZE_BUILD)
@@ -320,6 +332,28 @@ TEST_CASE("a model load finishes in inline mode with zero workers")
 	editor::RequestModelLoad(load, "inline.gltf", {});
 	UpdateUntilTerminal(load, system);
 	CHECK(load.m_Stage == editor::ModelLoadStage::READY);
+	editor::ShutdownModelLoad(load, system);
+}
+
+TEST_CASE("a model load makes the mip levels of the images that a graph can show")
+{
+	jobs::JobSystem system(2);
+	editor::ModelLoad load;
+	load.m_Import = SmallImagesImport;
+	editor::RequestModelLoad(load, "images.gltf", {});
+	UpdateUntilTerminal(load, system);
+	REQUIRE(load.m_Stage == editor::ModelLoadStage::READY);
+	REQUIRE(load.m_GraphPrepared.size() == render::MATERIAL_TEXTURE_SLOT_COUNT);
+
+	for (const render::PreparedModelImage& prepared : load.m_GraphPrepared)
+	{
+		REQUIRE(prepared.m_MipChain.m_Levels.size() == 3); // 4, 2 and 1 texels wide
+		CHECK(prepared.m_MipChain.m_Levels[0].empty()); // no second copy of the image while the load waits
+		CHECK(prepared.m_MipChain.m_Levels[1].size() == prepared.m_MipChain.m_Widths[1] * prepared.m_MipChain.m_Heights[1] * 4);
+	}
+
+	editor::TakeModelLoadResult(load);
+	CHECK(load.m_GraphPrepared.empty());
 	editor::ShutdownModelLoad(load, system);
 }
 

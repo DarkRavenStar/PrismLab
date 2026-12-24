@@ -81,7 +81,8 @@ namespace
 		editor::ModelViewerGPU& gpu,
 		const render::ModelAsset& model,
 		u32 slot,
-		jobs::JobSystem* jobs
+		jobs::JobSystem* jobs,
+		const std::vector<render::PreparedModelImage>* prepared
 	)
 	{
 		const std::size_t imageCount = model.m_Images.size();
@@ -99,7 +100,9 @@ namespace
 			return false;
 		}
 
-		const bool isUploaded = render::ViewerSetGraphTexture(gpu.m_Viewer, slot, image, jobs);
+		const bool isPrepared = prepared != nullptr && slot < prepared->size();
+		const render::PreparedModelImage* const levels = isPrepared ? &(*prepared)[slot] : nullptr;
+		const bool isUploaded = render::ViewerSetGraphTexture(gpu.m_Viewer, slot, image, jobs, levels);
 
 		if (!isUploaded)
 		{
@@ -111,12 +114,18 @@ namespace
 
 	// The graph's ImageTexture nodes name a slot, and the document holds no image of its own: slot k samples the k-th image of the
 	// loaded model (a slot without one reads white). Called once per model, after ViewerSetModel; every slot the model does not
-	// fill is cleared, so no texture of the previous model stays bound.
-	void BindModelImagesToGraph(editor::ModelViewerGPU& gpu, const render::ModelAsset& model, jobs::JobSystem* jobs)
+	// fill is cleared, so no texture of the previous model stays bound. `prepared` (may be null): ModelLoad::m_GraphPrepared, the
+	// mip levels made off this thread.
+	void BindModelImagesToGraph(
+		editor::ModelViewerGPU& gpu,
+		const render::ModelAsset& model,
+		jobs::JobSystem* jobs,
+		const std::vector<render::PreparedModelImage>* prepared
+	)
 	{
 		for (u32 slot = 0; slot < render::MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
 		{
-			const bool isBound = BindModelImageToGraphSlot(gpu, model, slot, jobs);
+			const bool isBound = BindModelImageToGraphSlot(gpu, model, slot, jobs, prepared);
 
 			if (!isBound)
 			{
@@ -164,7 +173,7 @@ namespace
 			return false;
 		}
 
-		BindModelImagesToGraph(gpu, model, jobs);
+		BindModelImagesToGraph(gpu, model, jobs, nullptr);
 
 		if (outliner != nullptr)
 		{
@@ -364,7 +373,7 @@ namespace
 		}
 		else
 		{
-			BindModelImagesToGraph(gpu, load.m_Model, &jobSystem);
+			BindModelImagesToGraph(gpu, load.m_Model, &jobSystem, &load.m_GraphPrepared);
 
 			if (outliner != nullptr)
 			{

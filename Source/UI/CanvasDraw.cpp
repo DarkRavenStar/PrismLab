@@ -3533,8 +3533,12 @@ namespace
 		}
 		else if (canvasState.m_DragType != ui::DragType::LINK)
 		{
-			canvasState.m_HoveredValueSocket =
-				ui::HitTestValueField(canvasState, graphView, mouseWorld, &canvasState.m_HoveredValueComponent);
+			// a card without its values is moved by a drag: nobody can aim at a number that is not drawn, or miss it
+			if (!painter.m_IsLowZoomLod)
+			{
+				canvasState.m_HoveredValueSocket =
+					ui::HitTestValueField(canvasState, graphView, mouseWorld, &canvasState.m_HoveredValueComponent);
+			}
 		}
 		else if (canvasState.m_WasDragged || isDragPastClickThreshold)
 		{
@@ -4764,6 +4768,24 @@ namespace ui
 	void RequestDragCancel(CanvasState& state)
 	{
 		state.m_DragCancelFrame = ImGui::GetFrameCount();
+	}
+
+	void EndHiddenCanvasEdit(CanvasState& canvasState, const GraphView& graphView, CanvasEvents& events)
+	{
+		ClearCanvasEvents(events);
+		CancelStaleDrag(canvasState, graphView);
+
+		const ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		const bool isPopupEdit = IsPopupValueEdit(edit);
+		const bool hasValueField = HasValueField(canvasState, graphView, edit.m_Socket);
+
+		if (isPopupEdit && hasValueField)
+		{
+			EndPopupEditClosedFromOutside(canvasState, graphView, events);
+		}
+
+		EndValueEdit(canvasState);
+		EndDrag(canvasState);
 	}
 
 	void DrawCanvas(CanvasState& canvasState, const GraphView& graphView, const CanvasOptions& options, CanvasEvents& events)

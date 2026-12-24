@@ -1967,7 +1967,13 @@ namespace render
 		return ViewerSetGraphTexture(viewer, slot, image);
 	}
 
-	bool ViewerSetGraphTexture(render::ModelViewer& viewer, u32 slot, const render::ModelImage& image, jobs::JobSystem* jobs)
+	bool ViewerSetGraphTexture(
+		render::ModelViewer& viewer,
+		u32 slot,
+		const render::ModelImage& image,
+		jobs::JobSystem* jobs,
+		const render::PreparedModelImage* prepared
+	)
 	{
 		const bool hasPixels = !image.m_Rgba.empty();
 
@@ -1977,11 +1983,22 @@ namespace render
 		}
 
 		render::Device& device = *viewer.m_Device;
-		// any slot of the graph may read any channel of the image
 		const render::TextureCodecSupport uncompressed{};
 		const render::CompressOptions options = { .m_Jobs = jobs };
-		const render::TextureRole role = image.m_IsSrgb ? render::TextureRole::COLOR : render::TextureRole::DATA;
-		const render::PreparedModelImage prepared = PrepareModelImage(std::string(), image, role, uncompressed, options);
+		const render::TextureRole role = GraphImageRole(image);
+		render::PreparedModelImage made;
+
+		if (prepared == nullptr)
+		{
+			made = PrepareGraphImage(image, options);
+			prepared = &made;
+		}
+
+		// Without memory for the levels in the background there is none here either: the slot stays as it is.
+		if (prepared->m_MipChain.m_Levels.empty())
+		{
+			return false;
+		}
 
 		// The slot keeps its previous texture until the new one is uploaded.
 		if (!BeginFrame(device))
@@ -1990,7 +2007,7 @@ namespace render
 		}
 
 		const render::TextureHandle texture =
-			CreateModelImageTexture(device, image, role, std::string(), uncompressed, options, &prepared);
+			CreateModelImageTexture(device, image, role, std::string(), uncompressed, options, prepared);
 
 		const bool isEnded = render::EndFrame(device, {}, nullptr);
 		const bool isCreated = !core::IsNullHandle(texture);

@@ -2489,6 +2489,21 @@ TEST_CASE("CanvasLod keeps hit testing and selection of cards at low zoom")
 	}
 }
 
+TEST_CASE("CanvasLod moves a card that is dragged by a value it does not draw")
+{
+	HeadlessCanvas canvas;
+	canvas.m_State.m_View.m_Zoom = 0.3f; // below CANVAS_LOD_LOW_ZOOM
+	canvas.DrawFrame();
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	canvas.MoveMouse(start);
+	CHECK(canvas.m_State.m_HoveredValueSocket == ui::INVALID_INDEX);
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse(start + ui::Vec2{ .x = DRAG_PIXELS, .y = 0.0f });
+	CHECK(canvas.m_State.m_DragType == ui::DragType::MOVE);
+	canvas.SetButton(LEFT_BUTTON, false);
+	CHECK(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value == FREE_FLOAT_START);
+}
+
 TEST_CASE("Canvas MSDF text of a card is drawn before a later card that covers it")
 {
 	HeadlessCanvas canvas;

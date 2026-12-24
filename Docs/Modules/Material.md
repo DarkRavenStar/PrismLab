@@ -42,7 +42,7 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
 
 ### Lower: graph to IR
 
-`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L990-L1084)) works like this:
+`Lower` ([Compiler.cpp](../../Source/Material/Compiler.cpp#L1044-L1119)) works like this:
 
 1. Take the cached topological order of the graph.
    A cycle is the `CYCLE` diagnostic and nothing else happens.
@@ -60,7 +60,7 @@ An instruction is one of 30 ops (PASS_THROUGH is a catalogue marker and never an
    If nothing failed, `ValidateIR` checks argument counts and types and every immediate.
 
 `Lower` lowers every node of the graph, also a node nothing reads.
-That is on purpose: the editor builds a thumbnail for every node from the unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L993-L994)); the dead ones are removed by `Optimize`.
+That is on purpose: the editor builds a thumbnail for every node from the unoptimised IR ([MaterialDocument.cpp](../../Source/Editor/MaterialDocument.cpp#L1061-L1066)); the dead ones are removed by `Optimize`.
 All temporaries come from the `scratch` allocator, a per-thread arena in the editor.
 Cost: O(nodes + links) plus the cached order (O(nodes log nodes + links) only after a structural edit, see [Graph.md](Graph.md#topological-order-kahn)).
 

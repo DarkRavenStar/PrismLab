@@ -33,8 +33,8 @@ namespace ui
 	inline constexpr f32 FRAME_HEADER_HEIGHT = 28.0f;
 	inline constexpr f32 GRID_SPACING = 24.0f;
 	// Level of detail: below this many screen pixels per world unit the canvas draws each card as a coloured block with a title
-	// bar (no shadow, sockets, labels, values or preview) and each link as a few-segment line. Hit tests and selection read the
-	// layouts, not the drawing, so they are unchanged.
+	// bar (no shadow, sockets, labels, values or preview) and each link as a few-segment line. Hit tests and selection of cards,
+	// sockets and links read the layouts, not the drawing, so they are unchanged. A value field does not react.
 	inline constexpr f32 CANVAS_LOD_LOW_ZOOM = 0.35f;
 	inline constexpr u32 CANVAS_LOD_LINK_SEGMENTS = 6; // Bezier segments of a link at low zoom
 	// pixels at UI scale 1: slightly thicker so the topology reads
@@ -524,6 +524,11 @@ namespace ui
 	// finger turns a one-finger drag into a gesture). Call it in the current Dear ImGui context where that release is
 	// queued; left presses still waiting in the input queue start nothing either.
 	void RequestDragCancel(CanvasState& state);
+
+	// Ends the drag and the value edit of a canvas that this frame does not draw: another tab hides it, or its window is
+	// collapsed or minimised. A number typed on a card is reported in `events` as after a click elsewhere; everything else in
+	// `events` is cleared.
+	void EndHiddenCanvasEdit(CanvasState& state, const GraphView& graph, CanvasEvents& events);
 
 	// Draws the canvas into the current ImGui window (fills the available content region) and handles input.
 	void DrawCanvas(CanvasState& state, const GraphView& graph, const CanvasOptions& options, CanvasEvents& events);

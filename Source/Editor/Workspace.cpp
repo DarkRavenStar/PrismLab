@@ -3322,11 +3322,15 @@ namespace
 
 		if (!isOpen)
 		{
-			// the canvas would not see the button go up and go on with the drag when it is shown again
-			if (workspace.m_Canvas.m_DragType != ui::DragType::NONE)
+			// The canvas would not see the button go up and go on with the drag when it is shown again, and a number typed on a
+			// card would never arrive.
+			const bool isDragging = workspace.m_Canvas.m_DragType != ui::DragType::NONE;
+			const bool isEditingValue = workspace.m_Canvas.m_ValueEdit.m_Type != ui::ValueEditType::NONE;
+
+			if (isDragging || isEditingValue)
 			{
-				ui::EndValueEdit(workspace.m_Canvas);
-				ui::EndDrag(workspace.m_Canvas);
+				ui::EndHiddenCanvasEdit(workspace.m_Canvas, workspace.m_Document->View(), workspace.m_Events);
+				ApplyEditedValues(workspace.m_Events, *workspace.m_Document);
 			}
 
 			ImGui::End();
@@ -6123,7 +6127,11 @@ namespace editor
 		return true;
 	}
 
-	// Asks about a quit again once the frame that took the typed text is drawn.
+	// RequestDiscard without the wait for typed text.
+	static bool DecideDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target);
+
+	// Decides about a quit once the frame that took the typed text is drawn. It waits for one frame only, whatever has the
+	// keyboard then.
 	static void RetryQuitAfterTextEdit(editor::Workspace& workspace)
 	{
 		const bool isWaiting = workspace.m_QuitRetryFrame != NO_QUIT_RETRY;
@@ -6132,26 +6140,38 @@ namespace editor
 		if (isWaiting && isTextTaken)
 		{
 			workspace.m_QuitRetryFrame = NO_QUIT_RETRY;
-			RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
+			DecideDiscard(workspace, editor::DiscardAction::QUIT, "");
 		}
 	}
 
 	bool RequestDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
 	{
+		const bool isUnattended = editor::IsUnattendedRun(workspace);
+
+		if (action == editor::DiscardAction::QUIT && !isUnattended)
+		{
+			// Asked for twice before the next frame: the typed text has left its field and is not in the document yet.
+			if (workspace.m_QuitRetryFrame != NO_QUIT_RETRY)
+			{
+				return false;
+			}
+
+			const bool isTextEnded = EndTextEdit(workspace);
+
+			if (isTextEnded)
+			{
+				workspace.m_QuitRetryFrame = ImGui::GetFrameCount() + 1;
+
+				return false;
+			}
+		}
+
+		return DecideDiscard(workspace, action, target);
+	}
+
+	static bool DecideDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
+	{
 		bool shouldDiscardAtOnce = editor::IsUnattendedRun(workspace);
-		bool isTextEnded = false;
-
-		if (action == editor::DiscardAction::QUIT && !shouldDiscardAtOnce)
-		{
-			isTextEnded = EndTextEdit(workspace);
-		}
-
-		if (isTextEnded)
-		{
-			workspace.m_QuitRetryFrame = ImGui::GetFrameCount() + 1;
-
-			return false;
-		}
 
 		if (!shouldDiscardAtOnce)
 		{
@@ -6343,7 +6363,7 @@ namespace editor
 			return false;
 		}
 
-		// a canvas that is hidden during the drag keeps its state after the release
+		// a canvas may keep the state of a drag after a release that it did not see
 		return ImGui::IsMouseDown(ImGuiMouseButton_Left);
 	}
 

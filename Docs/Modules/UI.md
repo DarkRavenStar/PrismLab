@@ -18,7 +18,7 @@ Off-screen nodes and links are culled.
 
 ## The node canvas
 
-`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L526), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4756-L4794)) draws and edits a node graph inside the current Dear ImGui window.
+`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L534), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4791-L4829)) draws and edits a node graph inside the current Dear ImGui window.
 It owns no document.
 The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L131-L147)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
 The canvas keeps only view and interaction state in `CanvasState` (pan and zoom, selection bitsets, the running drag, hover, caches) and reports what the user did as `CanvasEvents` (moved nodes, added and removed links, an edited value, a request to delete or paste).
@@ -50,19 +50,20 @@ So the canvas never writes into the graph, and the same canvas serves the materi
 5. Flush the queued text, show tooltips and the value popup, and store `CanvasStats` (visible nodes and links, draw commands, CPU milliseconds of the call).
 
 Culling is done on rectangles:
-a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4318-L4363), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2048-L2096)).
+a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4322-L4367), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2048-L2096)).
 A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L112-L113)).
 
 **Level of detail.**
 Below 0.35 pixels per world unit (`CANVAS_LOD_LOW_ZOOM`) a card is drawn as a coloured block with a title bar, without shadow, sockets, labels, values or preview, and a link as 6 segments.
 Text that would be under 4 pixels is not drawn, and a card title that small is drawn at 10 pixels, word-wrapped over the card and cut with an ellipsis, so a zoomed-out graph still names its nodes ([Canvas.h](../../Source/UI/Canvas.h#L35-L46)).
-Hit tests and selection read the layout, not the drawing, so they do not change with the level of detail.
+Hit tests and selection of cards, sockets and links read the layout, not the drawing, so they do not change with the level of detail.
+Only the value fields stop reacting when they are not drawn, so a drag that starts on one moves the card.
 
 ### Text order without a draw call per string
 
 Glyph quads are queued per layer in `MSDFTextBatch` and drawn in one run.
 Queued text must not show through a card drawn above it.
-So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [the flush in DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4199-L4203)).
+So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [the flush in DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4341-L4345)).
 The grid is 32 x 32 cells over the canvas rectangle.
 A rectangle is filed in every cell it touches, and a query tests only the rectangles of the cells it touches, so N cards cost about O(N) and not O(N^2).
 It lives on the stack (at most 512 rectangles and 4096 cell entries, and when it is full the canvas flushes and empties it) and is reset in O(1) by a generation counter.
@@ -82,7 +83,7 @@ The grid is emptied only when a byte comparison finds that a layout it was built
 
 On the native Vulkan editor the canvas does not tessellate cards and wires into Dear ImGui vertex buffers.
 `CanvasOptions::m_Gpu` carries a callback, and when it is set `DrawCanvas` fills `CanvasGPUScene` instead ([CanvasGPU.h](../../Source/UI/CanvasGPU.h), [CanvasGPUBuild.h](../../Source/UI/CanvasGPUBuild.h)) and adds Dear ImGui draw callbacks that the editor answers ([VulkanCanvas.cpp](../../Source/Editor/VulkanCanvas.cpp)).
-The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2253-L2257)).
+The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2295-L2301)).
 
 ```mermaid
 flowchart LR

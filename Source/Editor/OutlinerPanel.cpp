@@ -911,6 +911,7 @@ namespace
 		const bool isZPressed = ImGui::IsKeyPressed(ImGuiKey_Z, false);
 		const bool isYPressed = ImGui::IsKeyPressed(ImGuiKey_Y, false);
 		const bool isDeletePressed = ImGui::IsKeyPressed(ImGuiKey_Delete, false);
+		const bool isXPressed = ImGui::IsKeyPressed(ImGuiKey_X, false); // the graph's other delete key
 
 		if (isHistoryChord && isZPressed)
 		{
@@ -934,7 +935,7 @@ namespace
 		{
 			editor::OutlinerBeginRename(panel, panel.m_Active);
 		}
-		else if (isPlainKey && isDeletePressed)
+		else if (isPlainKey && (isDeletePressed || isXPressed))
 		{
 			editor::OutlinerDeleteSelection(panel);
 		}

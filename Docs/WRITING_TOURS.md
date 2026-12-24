@@ -148,7 +148,7 @@ A target is one of these:
 
 - a control by its name in [EDITOR_FEATURES.md](EDITOR_FEATURES.md), written `<source file>/<call>/<label>`, for example `ModelViewerPanel/SliderFloat/Exposure`.
   When several controls share a name, `/item:N` at its end picks one, counted from 0;
-- `node:N`, `socket:N:name` or `value:N:name`: tour node N, one of its sockets, or the value field of an input;
+- `node:N`, `socket:N:name` or `value:N:name`: tour node N, one of its sockets, or the value field of an input (a card that is zoomed out below 35 percent, at a UI scale of 1, shows no values, and the step then ends with `the widget is not in view`);
 - `frame:N` (a frame of the graph), `canvas:centre`, or `panel:NAME` with a name of the highlight list;
 - `window:TITLE` or `close:TITLE`: a window, or its close button.
 

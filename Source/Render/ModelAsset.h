@@ -118,11 +118,24 @@ namespace render
 		std::vector<u32> m_Heights;
 	};
 
+	// Where the bytes of level 0 are: a chain that waits beside its image needs no second copy of the largest level.
+	enum class MipChainBase : u8
+	{
+		COPIED,
+		LEFT_IN_IMAGE, // m_Levels[0] is empty
+	};
+
 	inline constexpr u32 MIP_ROWS_PER_JOB = 16; // rows of the level being filtered, per job
 	// `role` is how the image is used (ClassifyModelImages). An image without pixels gives an empty chain. With `jobs` the
 	// rows of each level are filtered in parallel on the job system the caller owns; without it on the calling thread. Same
 	// result either way.
-	ImageMipChain BuildImageMipChain(const ModelImage& image, TextureRole role, jobs::JobSystem* jobs = nullptr);
+	ImageMipChain BuildImageMipChain
+	(
+		const ModelImage& image,
+		TextureRole role,
+		jobs::JobSystem* jobs = nullptr,
+		MipChainBase base = MipChainBase::COPIED
+	);
 
 	inline constexpr u32 MODEL_SECOND_UV_FLOATS = 2; // per vertex of ModelPrimitive::m_SecondUv
 	inline constexpr u32 MODEL_TANGENT_FLOATS = 4; // per vertex of ModelPrimitive::m_Tangents

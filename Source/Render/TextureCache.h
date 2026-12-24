@@ -92,7 +92,8 @@ namespace render
 	struct PreparedModelImage
 	{
 		CompressedTexture m_Compressed; // without levels: upload m_MipChain
-		// built only when m_Compressed has no levels: no block format, or it failed
+		// built only when m_Compressed has no levels: no block format, or it failed. Level 0 of PrepareGraphImage has no
+		// bytes: the uploader reads them from the image.
 		ImageMipChain m_MipChain;
 	};
 
@@ -108,4 +109,12 @@ namespace render
 		const TextureCodecSupport& support,
 		const CompressOptions& options
 	);
+
+	// How a texture slot of the graph reads the image: any slot may read any channel. An ImageTexture node gives the colour
+	// without its alpha, so alpha does not weight the colour of the mip levels.
+	TextureRole GraphImageRole(const ModelImage& image);
+
+	// The RGBA8 mip chain of an image for a texture slot of the graph (ViewerSetGraphTexture uploads it), with level 0 left
+	// in the image. Needs no device, so a job may make it. A cancelled one has no levels.
+	PreparedModelImage PrepareGraphImage(const ModelImage& image, const CompressOptions& options);
 } // namespace render

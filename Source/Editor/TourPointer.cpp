@@ -214,12 +214,15 @@ namespace
 
 		ui::Vec2 point = ui::WorldToScreen(canvas.m_View, canvas.m_ScreenOrigin, world);
 		point.y += isSocket ? 0.0f : ui::Scaled(NODE_TITLE_OFFSET);
+		// a card zoomed out this far draws no values, and a drag there moves the card
+		const bool isSeen = IsOnCanvas(canvas, point);
+		const bool isDrawn = !isValue || ui::PixelsPerWorldUnit(canvas.m_View) >= ui::CANVAS_LOD_LOW_ZOOM;
 
 		return
 		{
 			.m_Point = point,
 			.m_IsFound = true,
-			.m_IsVisible = IsOnCanvas(canvas, point),
+			.m_IsVisible = isDrawn && isSeen,
 		};
 	}
 

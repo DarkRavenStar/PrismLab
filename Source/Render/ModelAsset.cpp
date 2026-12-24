@@ -337,7 +337,12 @@ namespace render
 		FilterMipLevelRow(current.data(), width, height, y, nextWidth, role, isSrgb, decode, destinationRow);
 	}
 
-	ImageMipChain BuildImageMipChain(const render::ModelImage& image, TextureRole role, jobs::JobSystem* jobs)
+	ImageMipChain BuildImageMipChain(
+		const render::ModelImage& image,
+		TextureRole role,
+		jobs::JobSystem* jobs,
+		MipChainBase base
+	)
 	{
 		ImageMipChain chain;
 
@@ -348,7 +353,7 @@ namespace render
 			return chain;
 		}
 
-		chain.m_Levels.push_back(image.m_Rgba);
+		chain.m_Levels.push_back(base == MipChainBase::COPIED ? image.m_Rgba : std::vector<u8>());
 		// Looked up once, here: the jobs below only read it.
 		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SRGBDecodeTable();
 		u32 width = image.m_Width;
@@ -368,7 +373,7 @@ namespace render
 			const u32 nextHeight = std::max(1u, height / 2);
 			std::vector<u8> next(static_cast<size_t>(nextWidth) * nextHeight * 4);
 			// valid until `next` is appended below
-			const std::vector<u8>& current = chain.m_Levels.back();
+			const std::vector<u8>& current = chain.m_Levels.size() == 1 ? image.m_Rgba : chain.m_Levels.back();
 
 			const auto filterRows = [&](u32 begin, u32 end, u32)
 			{

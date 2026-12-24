@@ -1161,6 +1161,72 @@ TEST_CASE("ClosingTheWindowKeepsANumberTypedWithoutEnter")
 	workspace->m_Probe = nullptr;
 }
 
+TEST_CASE("AQuitAskedForTwiceStillAsksAboutANumberTypedWithoutEnter")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material" }, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	SelectOnly(*workspace, 0);
+	ShowWindow(session, "Inspector");
+	TypeIntoField(session, "Inspector/Field/Width", "400");
+	REQUIRE(!workspace->m_Document->IsModified());
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, "")); // as a double click on the close button
+	CHECK(!workspace->m_IsQuitRequested);
+	RunFrame(session);
+	CHECK(workspace->m_Document->IsModified());
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
+	CHECK(!workspace->m_IsQuitRequested);
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("ANumberTypedOnACardArrivesWhenAnotherTabHidesTheGraph")
+{
+	constexpr f32 TYPED_VALUE = 7.0f;
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	const app::EngineContext engine = { .m_Registry = &Registry() };
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material" }, engine);
+
+	Session session;
+	session.m_Workspace = workspace.get();
+	workspace->m_Probe = &session.m_Probe;
+	RunFrames(session, SETTLE_FRAMES);
+	const ImGuiWindow* const graph = ImGui::FindWindowByName("Graph");
+	REQUIRE(graph != nullptr);
+	ImGui::DockBuilderDockWindow("Log", graph->DockId); // as a layout file of PrismLab 1.0 may have it
+	ImGui::SetWindowFocus("Graph");
+	RunFrames(session, SETTLE_FRAMES);
+	const u32 socket = FindValueSocket(*workspace, ui::SocketType::FLOAT);
+	REQUIRE(socket != ui::INVALID_INDEX);
+	workspace->m_Document->MarkSaved();
+	const ui::ValueEditType typedInput = ui::ValueEditType::TEXT_INPUT;
+	ui::BeginValueEdit(workspace->m_Canvas, workspace->m_Document->View(), socket, typedInput);
+	RunFrames(session, POPUP_FRAMES);
+	ImGui::GetIO().AddInputCharactersUTF8("7");
+	RunFrame(session);
+	REQUIRE(workspace->m_Canvas.m_ValueEdit.m_Type == typedInput);
+
+	ImGui::SetWindowFocus("Log"); // Ctrl+Tab does this while the number is typed
+	RunFrames(session, POPUP_FRAMES);
+	REQUIRE(graph->Hidden);
+	CHECK(workspace->m_Canvas.m_ValueEdit.m_Type == ui::ValueEditType::NONE);
+	CHECK(workspace->m_Document->View().m_Sockets[socket].m_Value == doctest::Approx(TYPED_VALUE));
+
+	// nothing holds the quit up any more
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	RunFrames(session, POPUP_FRAMES);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
+	CHECK(!editor::IsQuitUnderWay(*workspace));
+	workspace->m_Probe = nullptr;
+}
+
 TEST_CASE("DeleteOverTheCanvasLeavesTheGraphAloneWhileTheOutlinerDeletes")
 {
 	const HeadlessUI headless;

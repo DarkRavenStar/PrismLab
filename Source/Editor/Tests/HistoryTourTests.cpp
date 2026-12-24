@@ -2722,7 +2722,7 @@ TEST_CASE("EnterChoosesFromWhatWasTypedInTheSameFrame")
 	}
 
 	ImGuiIO& io = ImGui::GetIO();
-	io.ConfigInputTrickleEventQueue = false; // the text and Enter come in one frame, as after a slow frame
+	io.ConfigInputTrickleEventQueue = false; // the text and Enter come in one frame
 	const bool isMinimapShown = workspace->m_CanvasOptions.m_ShowMinimap;
 	workspace->m_IsPaletteOpen = true;
 	workspace->m_WasPaletteJustOpened = true;

@@ -801,6 +801,18 @@ TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 	setKey(ImGuiKey_Delete, false);
 	CHECK(!scene::FindNodeRecord(panel.m_Scene, node, record));
 
+	// X deletes as Delete does: the graph under the mouse leaves both keys to a focused Outliner with a selection
+	const scene::NodeHandle other = editor::OutlinerAddNode(panel, {}, "second");
+	editor::OutlinerSelect(panel, other, false);
+	setKey(ImGuiMod_Ctrl, true);
+	setKey(ImGuiKey_X, true);
+	setKey(ImGuiKey_X, false);
+	setKey(ImGuiMod_Ctrl, false);
+	CHECK(scene::FindNodeRecord(panel.m_Scene, other, record));
+	setKey(ImGuiKey_X, true);
+	setKey(ImGuiKey_X, false);
+	CHECK(!scene::FindNodeRecord(panel.m_Scene, other, record));
+
 	ImGui::DestroyContext(context);
 }
 

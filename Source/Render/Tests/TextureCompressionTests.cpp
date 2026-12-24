@@ -25,6 +25,7 @@
 #include "Jobs/JobSystem.h"
 #include "Platform/FileWrite.h"
 #include "Render/MipFilter.h"
+#include "Render/ModelViewer.h"
 #include "Render/TextureCache.h"
 #include "Render/TextureCompression.h"
 #include "Render/TextureKTX2Writer.h"
@@ -1423,4 +1424,24 @@ TEST_CASE("KTX2TwoByteBlocksUseFourByteAlignment")
 	const u64 baseOffset = offsetAt(HEADER_BYTES);
 	const u64 smallOffset = offsetAt(HEADER_BYTES + LEVEL_ENTRY_BYTES);
 	CHECK(baseOffset == (smallOffset + sizeof small + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT);
+}
+
+// An ImageTexture node shows the colour of a texel whatever its alpha is: transparent black beside opaque green is dark green.
+TEST_CASE("the mip levels of a graph image keep the colour of transparent texels")
+{
+	rg::ModelImage image =
+	{
+		.m_Width = 2,
+		.m_Height = 1,
+		.m_IsSrgb = true,
+	};
+
+	image.m_Rgba = { 0, 0, 0, 0, 0, 255, 0, 255 };
+	const rg::PreparedModelImage prepared = rg::PrepareGraphImage(image, {});
+	REQUIRE(prepared.m_MipChain.m_Levels.size() == 2);
+	const std::vector<u8>& smallest = prepared.m_MipChain.m_Levels[1];
+	REQUIRE(smallest.size() == 4);
+	CHECK(smallest[0] == 0);
+	CHECK(static_cast<int>(smallest[1]) == doctest::Approx(188).epsilon(0.01)); // half of the light, sRGB encoded
+	CHECK(smallest[2] == 0);
 }

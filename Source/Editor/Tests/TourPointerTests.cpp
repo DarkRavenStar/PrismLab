@@ -332,6 +332,40 @@ TEST_CASE("TourPointerDragsACardValueField")
 	CHECK(headless->m_Workspace->m_TourPointer.m_HeldButton == -1);
 }
 
+// A card zoomed out this far draws no values, and a drag there would move the card.
+TEST_CASE("TourPointerFindsNoValueFieldOnAFarCard")
+{
+	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();
+	const editor::TourFile file =
+	{
+		.m_Name = "far drag",
+		.m_Description = "",
+		.m_Steps =
+		{
+			AddValueNodeStep(),
+			{
+				.m_Title = "Drag the value",
+				.m_Text = "",
+				.m_Command = editor::TourCommand::DRAG,
+				.m_Target = std::string("value:0:") + VALUE_INPUT_NAME,
+				.m_DragOffset = { VALUE_DRAG_PIXELS, 0.0f },
+			},
+		},
+	};
+
+	StartTourFile(*headless, file);
+	REQUIRE(PlayNextStep(*headless));
+	editor::Workspace& workspace = *headless->m_Workspace;
+	const f32 before = FirstNodeInput(workspace, VALUE_INPUT_NAME);
+	const ui::Vec2 position = workspace.m_Document->View().m_Nodes[0].m_Position;
+	workspace.m_Canvas.m_View.m_Zoom = ui::CANVAS_LOD_LOW_ZOOM * 0.5f;
+
+	REQUIRE(PlayNextStep(*headless));
+	CHECK(workspace.m_Tour.m_Error.find("not in view") != std::string::npos);
+	CHECK(FirstNodeInput(workspace, VALUE_INPUT_NAME) == before);
+	CHECK(workspace.m_Document->View().m_Nodes[0].m_Position.x == position.x);
+}
+
 // The value changes from the first pixels of the drag on; the button is then held for a while.
 TEST_CASE("TheTourWindowDoesNotTakeItsOwnDragForAnEditOfTheUser")
 {

@@ -72,9 +72,11 @@ namespace render
 		{
 			const u32 width = chain.m_Widths[level];
 			const u32 height = chain.m_Heights[level];
-			const u32 bytes = static_cast<u32>(chain.m_Levels[level].size());
+			// a chain of PrepareGraphImage leaves level 0 in the image
+			const std::vector<u8>& pixels = chain.m_Levels[level].empty() ? image.m_Rgba : chain.m_Levels[level];
+			const u32 bytes = static_cast<u32>(pixels.size());
 			const bool isUploaded =
-				UploadToTextureLevel(device, texture, chain.m_Levels[level].data(), bytes, width, height, level - dropped, 0);
+				UploadToTextureLevel(device, texture, pixels.data(), bytes, width, height, level - dropped, 0);
 
 			if (!isUploaded)
 			{

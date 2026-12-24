@@ -24,7 +24,7 @@ There are two renderers behind the same `Device` API, and it helps to know which
 
 - **Path A, the model viewer.**
   It draws one imported model with textures, lights and shadows.
-  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L331) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L3862) (draw one frame).
+  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L331) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L3879) (draw one frame).
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
   It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2309).
@@ -72,9 +72,9 @@ Inside `ImportParsed`:
 - [`ImportScene`](../Source/Render/GLTFImport.cpp#L2216) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GLTFImport.cpp#L1754) per node).
   A **primitive** is one drawable piece of a glTF mesh with one material.
   Each primitive is queued once, and one instance is added for every placement of it, with the node's world transform.
-  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1648) sets `m_IsMirrored`, because it turns every triangle's winding around.
+  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1745) sets `m_IsMirrored`, because it turns every triangle's winding around.
 - [`ConvertPendingPrimitives`](../Source/Render/GLTFImport.cpp#L1931) then runs [`ImportPrimitive`](../Source/Render/GLTFImport.cpp#L1578) once per queued primitive with `ParallelFor`, one primitive per chunk: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GLTFImport.cpp#L1652)).
-- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L2032) is an error.
+- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L2253) is an error.
 - When the import options ask for it (the default), [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L2390) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L2395) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
 
 **Data layout.**
@@ -87,8 +87,8 @@ A [`ModelInstance`](../Source/Render/ModelAsset.h#L80) is one draw of one primit
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L75), and the model is the same for any worker count.
 [The render tool](../Source/Render/Tools/RenderTool.cpp#L1852) passes one.
-The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L331) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L314)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
-Its import call in [`ImportModel`](../Source/Editor/ModelLoad.cpp#L66) passes no job system, so inside that job the images decode one after the other.
+The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L331) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L369)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
+Its import call in [`ImportModel`](../Source/Editor/ModelLoad.cpp#L69) passes no job system, so inside that job the images decode one after the other.
 It passes a stop flag: closing the editor or choosing another model ends the import before its next image or primitive.
 
 ```mermaid
@@ -176,7 +176,7 @@ These callers fill it:
 - [the material preview](../Source/Render/MaterialPreview.cpp#L72) adds one instance of a preview shape.
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) feeds the renderer through the model viewer.
   [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L255) computes world matrices level by level with `ParallelFor`.
-  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L744) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1235), so path A moves with the scene.
+  Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L753) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1235), so path A moves with the scene.
 
 ## 4. Culling, sort key and draw stream
 
@@ -325,9 +325,9 @@ flowchart TD
 The forward pass has an imported colour target and a transient 32-bit float depth texture.
 
 **The path A frame.**
-[`ViewerRender`](../Source/Render/ModelViewer.cpp#L3862) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewer.cpp#L2637) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewer.cpp#L3229), [`AddTransmissionPasses`](../Source/Render/ModelViewer.cpp#L3503) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewer.cpp#L3579) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewer.cpp#L3703), [`AddCompositePasses`](../Source/Render/ModelViewer.cpp#L3756) and a readback pass when pixels are asked for.
+[`ViewerRender`](../Source/Render/ModelViewer.cpp#L3879) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewer.cpp#L2654) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewer.cpp#L3246), [`AddTransmissionPasses`](../Source/Render/ModelViewer.cpp#L3520) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewer.cpp#L3596) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewer.cpp#L3720), [`AddCompositePasses`](../Source/Render/ModelViewer.cpp#L3773) and a readback pass when pixels are asked for.
 The passes draw in linear HDR light ([`VIEWER_HDR_FORMAT`](../Source/Render/ModelViewer.h#L52), or the packed `RG11B10F` that [`ChooseViewerHDRFormat`](../Source/Render/ModelViewer.h#L70) picks on a tile GPU), and the composite pass ([`PSComposite`](../Source/Render/Shaders/Post.hlsl#L135)) writes the 8-bit colour target.
-[`FinishFrame`](../Source/Render/ModelViewer.cpp#L3808) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
+[`FinishFrame`](../Source/Render/ModelViewer.cpp#L3825) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
 
 Why store operations matter:
 on a tile-based GPU (common on phones), a depth buffer that nothing samples later never needs to leave the small on-chip tile memory, and the frame graph knows that only because every pass declared its reads.
@@ -448,7 +448,7 @@ What happens next depends on who asked for the frame.
   [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2061) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2108).
   Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1258) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1826) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1846).
 - **Editor with an SDL renderer.**
-  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L810) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L301)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L388)).
+  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L819) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L301)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L388)).
   SDL then draws that texture and presents the window.
 
 ## Not covered here

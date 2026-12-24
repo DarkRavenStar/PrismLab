@@ -1127,7 +1127,8 @@ The bits are the same for every pixel of a draw, so the branches do not diverge 
 All textures stay bound, and the model pipelines are the same for every combination.
 Loading: `ViewerSetModel(viewer, model, &jobSystem)` prepares the images one after the other, each right before its upload (`PrepareModelImage`, [TextureCache.h](../../Source/Render/TextureCache.h)), so it holds the prepared pixels of one image at a time.
 An image the device takes in a block format is loaded from the cache or compressed, with the blocks in parallel.
-Only an image that stays RGBA8 (compression off, no codec, not whole blocks, or a failed compression) gets an RGBA8 mip chain (`BuildImageMipChain`), with the rows of each level in parallel.
+Of the model's own textures, only an image that stays RGBA8 (compression off, no codec, not whole blocks, or a failed compression) gets an RGBA8 mip chain (`BuildImageMipChain`), with the rows of each level in parallel.
+The texture slots of a graph always get such a chain (`PrepareGraphImage`); loading a model makes it in its background jobs, and the largest level stays in the image instead of being copied.
 That chain is made by the same texel filter as the compressor's chain (`FilterMipTexel`, [MipFilter.h](../../Source/Render/MipFilter.h)), so both give the same bytes for the same role.
 GPU uploads stay serial because they record into the device's copy pass.
 

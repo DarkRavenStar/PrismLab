@@ -2,9 +2,11 @@
 
 #include "Editor/ModelLoad.h"
 
+#include <algorithm>
 #include <new>
 
 #include "Editor/BundledModel.h"
+#include "Render/ModelViewer.h"
 
 namespace
 {
@@ -17,6 +19,7 @@ namespace
 		load.m_Report = {};
 		load.m_Roles.clear();
 		load.m_Prepared.clear();
+		load.m_GraphPrepared.clear();
 		load.m_NextImage = 0;
 		load.m_IsImported = false;
 		load.m_IsImportQueued = false;
@@ -94,6 +97,14 @@ namespace
 			load.m_Settings.m_Support,
 			{ .m_Quality = load.m_Settings.m_Quality, .m_Cancel = &load.m_IsCanceled }
 		);
+
+		if (imageIndex < load.m_GraphPrepared.size())
+		{
+			const render::ModelImage& image = load.m_Model.m_Images[imageIndex];
+			const render::CompressOptions options = { .m_Cancel = &load.m_IsCanceled };
+			// Without memory for the levels the graph shows no image in this slot; the model itself is loaded.
+			RunWithinMemory([&]() { load.m_GraphPrepared[imageIndex] = render::PrepareGraphImage(image, options); });
+		}
 	}
 } // namespace
 
@@ -154,7 +165,9 @@ namespace editor
 			return;
 		}
 
-		load.m_Prepared.resize(load.m_Model.m_Images.size());
+		const std::size_t imageCount = load.m_Model.m_Images.size();
+		load.m_Prepared.resize(imageCount);
+		load.m_GraphPrepared.resize(std::min<std::size_t>(imageCount, render::MATERIAL_TEXTURE_SLOT_COUNT));
 		load.m_NextImage = 0;
 		load.m_Stage = ModelLoadStage::PREPARING;
 	}
@@ -313,6 +326,7 @@ namespace editor
 		load.m_Report = {};
 		load.m_Roles.clear();
 		load.m_Prepared.clear();
+		load.m_GraphPrepared.clear();
 		load.m_Path.clear();
 		load.m_NextImage = 0;
 		load.m_IsImported = false;

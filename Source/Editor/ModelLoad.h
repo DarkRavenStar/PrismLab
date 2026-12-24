@@ -47,6 +47,9 @@ namespace editor
 		render::GLTFReport m_Report;
 		std::vector<render::TextureRole> m_Roles;
 		std::vector<render::PreparedModelImage> m_Prepared;
+		// the mip levels of the images that the texture slots of a graph show (render::PrepareGraphImage), by image;
+		// level 0 stays in m_Model
+		std::vector<render::PreparedModelImage> m_GraphPrepared;
 		u32 m_NextImage = 0;
 		bool m_IsImported = false;
 		std::atomic<bool> m_IsOutOfMemory{ false }; // an image preparation job could not get its memory

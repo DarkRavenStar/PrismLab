@@ -566,6 +566,12 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	const render::ImageMipChain tallSerial = render::BuildImageMipChain(tall, render::TextureRole::DATA);
 	const render::ImageMipChain tallParallel = render::BuildImageMipChain(tall, render::TextureRole::DATA, &jobSystem);
 	CHECK(tallSerial.m_Levels == tallParallel.m_Levels);
+	render::ImageMipChain withoutBase =
+		render::BuildImageMipChain(tall, render::TextureRole::DATA, nullptr, render::MipChainBase::LEFT_IN_IMAGE);
+
+	CHECK(withoutBase.m_Levels[0].empty());
+	withoutBase.m_Levels[0] = tallSerial.m_Levels[0];
+	CHECK(withoutBase.m_Levels == tallSerial.m_Levels);
 	CHECK(tallSerial.m_Widths == tallParallel.m_Widths);
 	CHECK(tallSerial.m_Heights == tallParallel.m_Heights);
 	// The last pixel of level 1 (a row of the last job). Both sides are odd, so it reads the last three columns and rows;

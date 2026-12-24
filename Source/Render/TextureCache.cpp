@@ -505,4 +505,23 @@ namespace render
 
 		return prepared;
 	}
+
+	TextureRole GraphImageRole(const ModelImage& image)
+	{
+		return image.m_IsSrgb ? TextureRole::OPAQUE_COLOR : TextureRole::DATA;
+	}
+
+	PreparedModelImage PrepareGraphImage(const ModelImage& image, const CompressOptions& options)
+	{
+		PreparedModelImage prepared;
+		const bool isCancelled = IsCancelRequested(options);
+
+		if (!isCancelled)
+		{
+			const TextureRole role = GraphImageRole(image);
+			prepared.m_MipChain = BuildImageMipChain(image, role, options.m_Jobs, MipChainBase::LEFT_IN_IMAGE);
+		}
+
+		return prepared;
+	}
 } // namespace render
