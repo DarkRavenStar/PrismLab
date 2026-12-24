@@ -14,6 +14,7 @@ namespace
 {
 	constexpr f32 BYTES_PER_KIB = 1024.0f;
 	constexpr f32 BYTES_PER_MIB = 1024.0f * 1024.0f;
+	constexpr f64 MILLISECONDS_PER_SECOND = 1000.0;
 	constexpr f32 PANEL_SPARKLINE_HEIGHT = 72.0f; // at UI scale 1
 	constexpr f32 HUD_SPARKLINE_WIDTH = 220.0f;
 	constexpr f32 HUD_SPARKLINE_HEIGHT = 40.0f;
@@ -120,11 +121,66 @@ namespace
 		draw->PopClipRect();
 	}
 
-	void TextGPUMilliseconds(const editor::PerformanceSample& sample)
+	void AddToReadoutSum(editor::PerformanceReadoutSum& sum, const editor::PerformanceSample& sample)
 	{
+		if (sample.m_FrameMs > 0.0f)
+		{
+			sum.m_FrameMs += static_cast<f64>(sample.m_FrameMs);
+			++sum.m_TimedFrameCount;
+		}
+
+		sum.m_CpuMs += static_cast<f64>(sample.m_CpuMs);
+		sum.m_CanvasMs += static_cast<f64>(sample.m_CanvasMs);
+		++sum.m_FrameCount;
+
 		if (sample.m_GpuMs >= 0.0f)
 		{
-			ImGui::Text("GPU ms: %.2f", static_cast<double>(sample.m_GpuMs));
+			sum.m_GpuMs += static_cast<f64>(sample.m_GpuMs);
+			++sum.m_GpuFrameCount;
+		}
+	}
+
+	// `newest` is the sample added last to the panel's history and sums.
+	editor::PerformanceReadout MakeReadout(const editor::PerformancePanel& panel, const editor::PerformanceSample& newest)
+	{
+		const editor::PerformanceReadoutSum& sum = panel.m_ReadoutSum;
+		const f64 frameCount = static_cast<f64>(sum.m_FrameCount);
+		f32 frameMs = 0.0f;
+		f32 framesPerSecond = 0.0f;
+		f32 gpuMs = editor::NO_GPU_TIME;
+
+		if (sum.m_TimedFrameCount > 0)
+		{
+			const f64 averageFrameMs = sum.m_FrameMs / static_cast<f64>(sum.m_TimedFrameCount);
+			frameMs = static_cast<f32>(averageFrameMs);
+			framesPerSecond = static_cast<f32>(MILLISECONDS_PER_SECOND / averageFrameMs);
+		}
+
+		if (sum.m_GpuFrameCount > 0)
+		{
+			gpuMs = static_cast<f32>(sum.m_GpuMs / static_cast<f64>(sum.m_GpuFrameCount));
+		}
+
+		return
+		{
+			.m_Percentiles = editor::ComputeFrameTimePercentiles(panel),
+			.m_FrameCount = panel.m_Count,
+			.m_FramesPerSecond = framesPerSecond,
+			.m_FrameMs = frameMs,
+			.m_CpuMs = static_cast<f32>(sum.m_CpuMs / frameCount),
+			.m_CanvasMs = static_cast<f32>(sum.m_CanvasMs / frameCount),
+			.m_GpuMs = gpuMs,
+			.m_DrawCount = newest.m_DrawCount,
+			.m_TriangleCount = newest.m_TriangleCount,
+			.m_UploadBytes = newest.m_UploadBytes,
+		};
+	}
+
+	void TextGPUMilliseconds(const editor::PerformanceReadout& readout)
+	{
+		if (readout.m_GpuMs >= 0.0f)
+		{
+			ImGui::Text("GPU ms: %.2f", static_cast<double>(readout.m_GpuMs));
 		}
 		else
 		{
@@ -185,11 +241,28 @@ namespace editor
 {
 	void PushPerformanceSample(PerformancePanel& panel, const PerformanceSample& sample)
 	{
-		panel.m_Last = sample;
-		panel.m_FrameMs[panel.m_Next] = sample.m_FrameMs;
-		panel.m_Next = (panel.m_Next + 1) % PERFORMANCE_HISTORY_FRAMES;
-		panel.m_Count = std::min(panel.m_Count + 1, PERFORMANCE_HISTORY_FRAMES);
+		if (sample.m_FrameMs > 0.0f)
+		{
+			panel.m_FrameMs[panel.m_Next] = sample.m_FrameMs;
+			panel.m_Next = (panel.m_Next + 1) % PERFORMANCE_HISTORY_FRAMES;
+			panel.m_Count = std::min(panel.m_Count + 1, PERFORMANCE_HISTORY_FRAMES);
+		}
+
 		++panel.m_SampleSerial;
+		AddToReadoutSum(panel.m_ReadoutSum, sample);
+		const bool isIntervalOver = panel.m_ReadoutSum.m_FrameMs >= READOUT_INTERVAL_SECONDS * MILLISECONDS_PER_SECOND;
+
+		// Until the first interval is over the numbers follow every frame: the first frames alone are start-up work.
+		if (isIntervalOver || !panel.m_HasFullReadout)
+		{
+			panel.m_Readout = MakeReadout(panel, sample);
+		}
+
+		if (isIntervalOver)
+		{
+			panel.m_ReadoutSum = {};
+			panel.m_HasFullReadout = true;
+		}
 	}
 
 	FrameTimePercentiles ComputeFrameTimePercentiles(const PerformancePanel& panel)
@@ -218,18 +291,6 @@ namespace editor
 		return panel.m_CachedPercentiles;
 	}
 
-	f32 AverageFramesPerSecond(const PerformancePanel& panel)
-	{
-		f32 total = 0.0f;
-
-		for (u32 i = 0; i < panel.m_Count; ++i)
-		{
-			total += panel.m_FrameMs[i];
-		}
-
-		return total > 0.0f ? 1000.0f * static_cast<f32>(panel.m_Count) / total : 0.0f;
-	}
-
 	const char* ThermalLevelName(platform::ThermalLevel level)
 	{
 		switch (level)
@@ -256,10 +317,9 @@ namespace editor
 			return;
 		}
 
-		const PerformanceSample& sample = panel.m_Last;
-		const FrameTimePercentiles percentiles = ComputeFrameTimePercentiles(panel);
+		const PerformanceReadout& readout = panel.m_Readout;
 		ImGui::SeparatorText("Frame");
-		ImGui::Text("FPS: %.1f", static_cast<double>(AverageFramesPerSecond(panel)));
+		ImGui::Text("FPS: %.0f", static_cast<double>(readout.m_FramesPerSecond));
 
 		if (panel.m_IsIdleThrottled)
 		{
@@ -276,10 +336,10 @@ namespace editor
 		ImGui::Text
 		(
 			"Frame ms: %.2f (p50 %.2f, p95 %.2f over %u frames)",
-			static_cast<double>(sample.m_FrameMs),
-			static_cast<double>(percentiles.m_P50),
-			static_cast<double>(percentiles.m_P95),
-			panel.m_Count
+			static_cast<double>(readout.m_FrameMs),
+			static_cast<double>(readout.m_Percentiles.m_P50),
+			static_cast<double>(readout.m_Percentiles.m_P95),
+			readout.m_FrameCount
 		);
 
 		DrawFrameTimeSparkline(panel, ImGui::GetContentRegionAvail().x, ui::Scaled(PANEL_SPARKLINE_HEIGHT));
@@ -287,16 +347,16 @@ namespace editor
 		ImGui::Text
 		(
 			"CPU ms: %.2f (canvas %.2f, rest of the UI %.2f)",
-			static_cast<double>(sample.m_CpuMs),
-			static_cast<double>(sample.m_CanvasMs),
-			static_cast<double>(std::max(sample.m_CpuMs - sample.m_CanvasMs, 0.0f))
+			static_cast<double>(readout.m_CpuMs),
+			static_cast<double>(readout.m_CanvasMs),
+			static_cast<double>(std::max(readout.m_CpuMs - readout.m_CanvasMs, 0.0f))
 		);
 
-		TextGPUMilliseconds(sample);
+		TextGPUMilliseconds(readout);
 		ImGui::SeparatorText("Work");
-		ImGui::Text("Draws: %u", sample.m_DrawCount);
-		ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(sample.m_TriangleCount));
-		ImGui::Text("Upload KiB: %.1f", static_cast<double>(static_cast<f32>(sample.m_UploadBytes) / BYTES_PER_KIB));
+		ImGui::Text("Draws: %u", readout.m_DrawCount);
+		ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(readout.m_TriangleCount));
+		ImGui::Text("Upload KiB: %.1f", static_cast<double>(static_cast<f32>(readout.m_UploadBytes) / BYTES_PER_KIB));
 
 		ImGui::SeparatorText("Memory");
 		TextMemory(panel.m_Context);
@@ -334,8 +394,7 @@ namespace editor
 
 		if (ImGui::Begin("Performance HUD", nullptr, flags))
 		{
-			const PerformanceSample& sample = panel.m_Last;
-			const FrameTimePercentiles percentiles = ComputeFrameTimePercentiles(panel);
+			const PerformanceReadout& readout = panel.m_Readout;
 
 			if (panel.m_IsIdleThrottled)
 			{
@@ -350,25 +409,25 @@ namespace editor
 			ImGui::Text
 			(
 				"%.0f FPS  %.2f ms (p95 %.2f)",
-				static_cast<double>(AverageFramesPerSecond(panel)),
-				static_cast<double>(percentiles.m_P50),
-				static_cast<double>(percentiles.m_P95)
+				static_cast<double>(readout.m_FramesPerSecond),
+				static_cast<double>(readout.m_Percentiles.m_P50),
+				static_cast<double>(readout.m_Percentiles.m_P95)
 			);
 
 			ImGui::Text
 			(
 				"CPU %.2f ms  canvas %.2f ms",
-				static_cast<double>(sample.m_CpuMs),
-				static_cast<double>(sample.m_CanvasMs)
+				static_cast<double>(readout.m_CpuMs),
+				static_cast<double>(readout.m_CanvasMs)
 			);
 
-			TextGPUMilliseconds(sample);
+			TextGPUMilliseconds(readout);
 			ImGui::Text
 			(
 				"%u draws  %llu tris  %.1f KiB up",
-				sample.m_DrawCount,
-				static_cast<unsigned long long>(sample.m_TriangleCount),
-				static_cast<double>(static_cast<f32>(sample.m_UploadBytes) / BYTES_PER_KIB)
+				readout.m_DrawCount,
+				static_cast<unsigned long long>(readout.m_TriangleCount),
+				static_cast<double>(static_cast<f32>(readout.m_UploadBytes) / BYTES_PER_KIB)
 			);
 
 			DrawFrameTimeSparkline(panel, ui::Scaled(HUD_SPARKLINE_WIDTH), ui::Scaled(HUD_SPARKLINE_HEIGHT));

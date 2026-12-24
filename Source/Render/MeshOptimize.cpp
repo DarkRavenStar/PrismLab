@@ -126,14 +126,18 @@ namespace
 	// Attribute weights of meshopt_simplifyWithAttributes (all in this one place; each is the weight of one float, and the
 	// error of a collapse adds the weighted attribute error to the position error, see meshoptimizer.h: "the weights
 	// determine relative priority of attributes between each other and wrt position").
-	// Where the values come from: the "Simplification" section of the meshoptimizer README
+	// The UV counts ten times the normal: the "Simplification" section of the meshoptimizer README
 	// (https://github.com/zeux/meshoptimizer#simplification; the copy in ThirdParty/meshoptimizer/README.md is only a
-	// pointer, not the manual) recommends a weight of about 1.0 for normalised attributes such as normals, and a larger one,
-	// roughly 10 to 100 depending on the UV density, for texture coordinates. The normal takes 1.0; the UV takes the low end,
-	// 10.0, because the UVs here are not tuned to one
-	// density and a high UV weight stops a level early (the error limit counts the attribute error too).
-	constexpr f32 LOD_NORMAL_WEIGHT = 1.0f;
-	constexpr f32 LOD_UV_WEIGHT = 10.0f;
+	// pointer, not the manual) recommends about 1 for normals and 10 to 100 for texture coordinates.
+	// Both are 0.03 of that against the position, because the error does two jobs here: it orders the collapses, and
+	// SelectLOD draws a level only while its error stays under one pixel. With 1 and 10 the error of a level of a real model is
+	// mostly normal error, three times the distance the surface moved and more, so a finer level than the pixels need is
+	// drawn: 10,000 copies of SciFiHelmet_1k.glb drew 17.6 million triangles instead of 5.3 million, which exhausts the
+	// memory a tile GPU keeps its geometry in and loses the device. With 0.03 and 0.3 they draw 5.4 million. A level then keeps
+	// the normals only a little closer than one made from the positions alone, and much closer where the surface is flat and
+	// only the normals bend (MeshOptimizeTests.cpp).
+	constexpr f32 LOD_NORMAL_WEIGHT = 0.03f;
+	constexpr f32 LOD_UV_WEIGHT = 0.3f;
 	constexpr f32 LOD_ATTRIBUTE_WEIGHTS[LOD_ATTRIBUTE_COUNT] =
 	{
 		LOD_NORMAL_WEIGHT,
@@ -233,8 +237,7 @@ namespace
 			meshopt_optimizeVertexCache(simplified.data(), simplified.data(), kept, vertexCount);
 
 			// an upper bound: the error of each step adds to the one before; with attributes a step's error also holds the
-			// weighted normal and UV error, so it is never below the position error: the viewer picks a finer level than the position
-			// alone would allow, never a coarser one
+			// weighted normal and UV error, so it is never below the position error of the same collapses
 			accumulatedError += stepError * scale;
 			primitive.m_Lods.push_back({ .m_FirstIndex =
 				static_cast<u32>(primitive.m_LodIndices.size()),

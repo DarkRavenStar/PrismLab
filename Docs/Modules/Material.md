@@ -98,7 +98,7 @@ Cost: O(instructions), 184 KB of text for a 2000-node material (table below).
   A node-to-text generator would need fold, merge and dead-code removal on strings.
 - **Parameters in a constant buffer.**
   Typing a number into an unlinked input changes `g_MaterialParams`, not the HLSL text, so there is no recompile: the shader compile is 22.9 ms in process and 46.5 ms as a child process for a 200-node material, DXIL, one worker ([Benchmarks/Material.md](../Benchmarks/Material.md#results-all-times-in-ms)).
-  Only a structural edit (a link, a node, a texture slot) changes the text.
+  Only a structural edit (a link, a node, a texture slot) changes the text, up to 256 parameter rows: past them values are written into the text, and editing one of those recompiles.
 - **The front end is cheap.**
   The table at the end of this page gives 1.557 ms for Lower, Optimize and EmitHLSL on 2000 nodes and 0.151 ms on 200, against 57.9 ms for DXC on the 200-node material as a child process.
   The three passes are linear in the node count (0.019, 0.151 and 1.557 ms at 20, 200 and 2000 nodes), so the time goes to DXC and the caches, not the passes.

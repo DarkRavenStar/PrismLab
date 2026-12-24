@@ -1161,6 +1161,7 @@ The importer reorders every primitive with meshoptimizer 1.2 ([ThirdParty/meshop
   The second UV stream of the primitive follows the same remap.
 - **LOD:**
   `MeshOptimizeOptions::m_LodCount` (command line `--lods N`) adds simplified levels with `meshopt_simplifyWithAttributes` (the error of a step counts normal and UV as well as position; `m_IsLodAttributeAware = false` gives the position-only `meshopt_simplify`).
+  Normal and UV weigh little against the position: the same error picks the level on the screen, and a level must not look worse to it than it is.
   Borders are locked, each level keeps `m_LodIndexRatio` of the one before, and the error stays within `m_LodTargetError` of the mesh extent.
   The levels live in `ModelPrimitive::m_Lods` / `m_LodIndices` and index the same vertex array.
   The viewer appends them to its shared index buffer.
@@ -1351,7 +1352,7 @@ The material preview and the model viewer keep a camera of a few plain values, c
 In the editor a left drag on the preview turns the shape and tilts the view, the wheel zooms and a middle-button drag pans.
 A left drag on the Model Viewer picture orbits the camera and the wheel zooms.
 A double click on either picture goes back to its first view.
-Both cameras stop short of a vertical view and keep the distance inside named limits, and the preview pan has a limit too; without input both pictures are the resting views.
+Both cameras stop short of a vertical view and keep the distance inside named limits, and the preview pan has a limit too; without input the preview shows its resting view, and the Model Viewer turns around its own while Orbit is on (the default).
 
 ## Model showcase
 

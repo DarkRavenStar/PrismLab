@@ -12,7 +12,8 @@ For Release use `cmake --build build/msvc --config Release --target prismlab_ren
 Source: `RunStressBench` in [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp) for the CPU table; the GPU tables run the same tool without `--bench`.
 
 Capture tools:
-the repository has no flag or script for RenderDoc, Nsight Graphics or PresentMon, and it stores no capture taken with them.
+`prismlab_render --renderdoc-capture PREFIX` takes one RenderDoc capture of a frame ([RUNNING.md](../RUNNING.md)); the repository has no flag or script for Nsight Graphics, and it stores no capture of either.
+The tools that have measured PrismLab are listed in [PERFORMANCE.md](../PERFORMANCE.md#tools-used-to-measure).
 The native Vulkan backend names its objects and labels its passes (the `debug-labels` tier, `VK_EXT_debug_utils`, used when the driver offers it; `--disable-tier debug-labels` turns it off), so a capture that someone takes by hand with such a tool, outside the repository, shows named passes.
 The numbers on this page come from the timings `prismlab_render` prints itself: CPU time, frame wall time and, where the device has timestamp queries, GPU time.
 

@@ -554,8 +554,8 @@ namespace
 		// canvas alone.
 		u32 m_UiDrawCommandCount = 0;
 		u32 m_CanvasDrawCommandCount = 0;
-		u64 m_PreviousMicros = 0;
-		f32 m_FrameIntervalMillis = 0.0f; // start of the previous frame to the start of this one
+		u64 m_PreviousMicros = 0; // start of the previous frame; 0 = none (the first frame, and after the background)
+		f32 m_FrameIntervalMillis = 0.0f; // start of the previous frame to the start of this one; 0 without one
 		// The renderers' picture counts the Performance panel last counted: a renderer's numbers count once per new
 		// picture.
 		u32 m_SeenStressPictureCount = 0;
@@ -797,6 +797,33 @@ namespace
 		return isScreenshotRun ? screenshotSize : windowSize;
 	}
 
+	// The size of the first window: the screenshot or default size, or one that follows the display's scale when the run
+	// asks for no size and shows a window.
+	void PickHostWindowSize(const editor_host::HostArguments& options, bool isHeadless, HostWindow& result)
+	{
+		const bool isScreenshotRun = options.m_ScreenshotPath != nullptr;
+		result.m_Width = PickWindowSize(isScreenshotRun, options.m_Width, SCREENSHOT_WIDTH, WINDOW_WIDTH);
+
+		result.m_Height = PickWindowSize(isScreenshotRun, options.m_Height, SCREENSHOT_HEIGHT, WINDOW_HEIGHT);
+
+		const bool isSizeRequested = options.m_Width > 0 || options.m_Height > 0;
+
+		if (!isHeadless && !isScreenshotRun && !isSizeRequested)
+		{
+			const SDL_DisplayID display = SDL_GetPrimaryDisplay();
+			SDL_Rect usableArea = {}; // stays empty when the display does not tell
+			MARK_UNUSED(SDL_GetDisplayUsableBounds(display, &usableArea));
+
+			// macOS and Wayland report 1 here: their window sizes are scaled by the system
+			const editor::WindowSize wanted = { .m_Width = result.m_Width, .m_Height = result.m_Height };
+			const editor::WindowSize usable = { .m_Width = usableArea.w, .m_Height = usableArea.h };
+			const editor::WindowSize size = editor::FirstWindowSize(wanted, SDL_GetDisplayContentScale(display), usable);
+
+			result.m_Width = size.m_Width;
+			result.m_Height = size.m_Height;
+		}
+	}
+
 	// Creates the window and its renderer. On failure it logs, destroys the window if there is one, quits SDL and
 	// returns false.
 	// `isNativeRefused`: native Vulkan already failed to start by default, so the window takes an SDL renderer.
@@ -808,10 +835,7 @@ namespace
 		HostWindow& result
 	)
 	{
-		const bool isScreenshotRun = options.m_ScreenshotPath != nullptr;
-		result.m_Width = PickWindowSize(isScreenshotRun, options.m_Width, SCREENSHOT_WIDTH, WINDOW_WIDTH);
-
-		result.m_Height = PickWindowSize(isScreenshotRun, options.m_Height, SCREENSHOT_HEIGHT, WINDOW_HEIGHT);
+		PickHostWindowSize(options, isHeadless, result);
 #ifdef __OHOS__
 		// SDL draws nothing into a hidden window on this platform; screenshot runs use the offscreen video driver anyway.
 		constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = 0;
@@ -1540,7 +1564,6 @@ namespace
 		loop.m_FrameStatsType = reflect::FindType(host.m_Registry, "render::FrameStats");
 		loop.m_CanvasStatsType = reflect::FindType(host.m_Registry, "ui::CanvasStats");
 		loop.m_TargetFrameCount = PickTargetFrameCount(options);
-		loop.m_PreviousMicros = profile::CurrentTimeMicroseconds();
 		// Model files load on background jobs only in an interactive run with workers: captures, demos and tours keep the
 		// load inside the frame, so a given frame always shows the same thing.
 		const bool hasJobWorkers =
@@ -2059,7 +2082,7 @@ namespace
 		else if (event.type == SDL_EVENT_DID_ENTER_FOREGROUND)
 		{
 			loop.m_IsBackgrounded = false;
-			loop.m_PreviousMicros = profile::CurrentTimeMicroseconds();
+			loop.m_PreviousMicros = 0;
 		}
 #if defined(__ANDROID__) || defined(__OHOS__)
 		if (HandleBackKey(loop.m_BackKey, event, workspace))
@@ -2134,7 +2157,8 @@ namespace
 		FrameInfo frame;
 		frame.m_StartMicros = profile::CurrentTimeMicroseconds();
 		frame.m_StartGpuWaitMilliseconds = host.m_Application->m_EditorGpu.m_Device.m_GpuWaitMilliseconds;
-		const f32 deltaSeconds = static_cast<f32>(frame.m_StartMicros - loop.m_PreviousMicros) * 1.0e-6f;
+		const u64 intervalMicros = loop.m_PreviousMicros != 0 ? frame.m_StartMicros - loop.m_PreviousMicros : 0;
+		const f32 deltaSeconds = static_cast<f32>(intervalMicros) * 1.0e-6f;
 		loop.m_PreviousMicros = frame.m_StartMicros;
 
 		loop.m_FrameIntervalMillis = deltaSeconds * 1000.0f;

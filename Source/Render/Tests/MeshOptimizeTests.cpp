@@ -751,6 +751,91 @@ TEST_CASE("AttributeAwareLevelKeepsTheNormalFieldCloserAndOpensNoEdges")
 	);
 }
 
+namespace
+{
+	constexpr f32 BUMP_HEIGHT = 0.02f; // of the sphere's radius
+	constexpr f32 BUMP_FREQUENCY = 12.0f; // radians per unit of length along each axis
+
+	// A unit sphere with low bumps all over and the exact normals of its surface: like a detailed model, the normals turn much
+	// more than the surface moves.
+	render::ModelPrimitive MakeBumpySphere(u32 detail)
+	{
+		render::ModelPrimitive primitive;
+		primitive.m_Mesh = render::MakeMesh(render::MeshShape::SPHERE, detail);
+
+		for (render::Vertex& vertex : primitive.m_Mesh.m_Vertices)
+		{
+			f32 direction[3] = {};
+			f32 sines[3] = {};
+			f32 cosines[3] = {};
+
+			for (u32 axis = 0; axis < 3; ++axis)
+			{
+				direction[axis] = vertex.m_Normal[axis]; // on a sphere the normal is the direction from the centre
+				sines[axis] = std::sin(BUMP_FREQUENCY * direction[axis]);
+				cosines[axis] = std::cos(BUMP_FREQUENCY * direction[axis]);
+			}
+
+			const f32 radius = 1.0f + BUMP_HEIGHT * sines[0] * sines[1] * sines[2];
+			f32 gradient[3] = {};
+			f32 gradientAlongDirection = 0.0f;
+
+			for (u32 axis = 0; axis < 3; ++axis)
+			{
+				const f32 otherSines = sines[(axis + 1) % 3] * sines[(axis + 2) % 3];
+				gradient[axis] = BUMP_HEIGHT * BUMP_FREQUENCY * cosines[axis] * otherSines;
+				gradientAlongDirection += gradient[axis] * direction[axis];
+			}
+
+			// the normal of the surface radius(direction) * direction
+			f32 normal[3] = {};
+			f32 squaredLength = 0.0f;
+
+			for (u32 axis = 0; axis < 3; ++axis)
+			{
+				normal[axis] = radius * direction[axis] - (gradient[axis] - gradientAlongDirection * direction[axis]);
+				squaredLength += normal[axis] * normal[axis];
+			}
+
+			for (u32 axis = 0; axis < 3; ++axis)
+			{
+				vertex.m_Position[axis] = radius * direction[axis];
+				vertex.m_Normal[axis] = normal[axis] / std::sqrt(squaredLength);
+			}
+		}
+
+		render::ComputeBoundingSphere(primitive.m_Mesh);
+
+		return primitive;
+	}
+} // namespace
+
+TEST_CASE("TheNormalAndUvOfALevelDoNotMakeTheViewerDrawAFinerOne")
+{
+	// SelectLOD draws a level while its error stays under one pixel, so an error that is mostly normal and UV keeps the full
+	// mesh on the screen far too long: the error with attributes may be only a little above the one of the position alone.
+	constexpr u32 SPHERE_DETAIL = 4;
+	constexpr f32 MAXIMUM_ERROR_RATIO = 1.5f;
+	constexpr u32 LEVEL_COUNT = 3;
+	render::ModelPrimitive attributeAware = MakeBumpySphere(SPHERE_DETAIL);
+	render::ModelPrimitive positionOnly = attributeAware;
+	render::MeshOptimizeOptions options;
+	options.m_LodCount = LEVEL_COUNT;
+	options.m_LodTargetError = LEVEL_ERROR_LIMIT_WIDE_OPEN;
+	render::OptimizePrimitive(attributeAware, options);
+	options.m_IsLodAttributeAware = false;
+	render::OptimizePrimitive(positionOnly, options);
+
+	REQUIRE(attributeAware.m_Lods.size() == LEVEL_COUNT);
+	REQUIRE(positionOnly.m_Lods.size() == LEVEL_COUNT);
+
+	for (u32 level = 0; level < LEVEL_COUNT; ++level)
+	{
+		CAPTURE(level);
+		CHECK(attributeAware.m_Lods[level].m_Error <= positionOnly.m_Lods[level].m_Error * MAXIMUM_ERROR_RATIO);
+	}
+}
+
 TEST_CASE("OptimizingAgainWithoutLevelsDropsTheOldOnes")
 {
 	render::ModelPrimitive primitive = MakeShuffledSphere(4);

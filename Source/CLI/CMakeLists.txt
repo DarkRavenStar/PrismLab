@@ -21,7 +21,7 @@ function(prismlab_add_cli_test name expectedExitCode expectedOutput)
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;${ARGN}"
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectExitCode.cmake)
 endfunction()
-prismlab_add_cli_test(prismlab_cli_version 0 "^prismlab 1\\.0\\.1" --version) # change it with the version of the root CMakeLists.txt
+prismlab_add_cli_test(prismlab_cli_version 0 "^prismlab 1\\.0\\.0" --version) # change it with the version of the root CMakeLists.txt
 
 # An argument no flag takes (a forgotten --import-mtlx, a flag typed with one dash), a material name without a file to find it in and an import without a file name (an unset
 # variable of a script) are usage errors: going on would export the built-in sample over the output file and report success.

@@ -355,8 +355,10 @@ PrismLab records zones through the `PROFILE_*` macros of [Source/Profile](Module
 - **Zone statistics without Tracy.** `--zone-summary zones.txt` writes a table of every zone: count, total, median and p99.
 - **Frame timings.** `--report-timing` prints the frame times at exit, for example `--scene stress --report-timing --screenshot out.png --after 30`.
 - **Live numbers.**
-  The Performance tab (beside Log, Frame Graph and History) and the corner HUD (View > Performance HUD, `--perf-hud`) show what the editor measures each frame:
-  - FPS, and the frame time with p50 and p95 over the last 120 frames, with a sparkline that marks the 8.33 ms (120 FPS) and 16.67 ms (60 FPS) budgets.
+  The Performance tab (beside Log, Frame Graph and History) and the corner HUD (View > Performance HUD, `--perf-hud`) show what the editor measures each frame.
+  The graph moves every frame; the numbers change twice a second, so they can be read.
+  FPS and the times are the average since the last change; draws, triangles and KiB are those of the newest frame:
+  - FPS and the frame time, its p50 and p95 over the last 120 frames, with a sparkline that marks the 8.33 ms (120 FPS) and 16.67 ms (60 FPS) budgets.
   - CPU time (canvas and the rest), and GPU time from the renderer's timestamps (`n/a` without them, and while no panel draws a picture).
   - Draws, triangles and uploaded KiB.
   - The counting heap (Debug builds) and the main thread's scratch arena.

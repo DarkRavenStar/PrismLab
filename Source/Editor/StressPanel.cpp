@@ -10,6 +10,7 @@
 
 #include "imgui.h"
 
+#include "Editor/PerformancePanel.h"
 #include "Profile/Profile.h"
 #include "Render/CameraControls.h"
 #include "UI/Theme.h"
@@ -83,7 +84,7 @@ namespace
 		return bounds;
 	}
 
-	void FormatOverlay(editor::StressPanel& panel);
+	void UpdateShownStats(editor::StressPanel& panel);
 
 	void StepStressFrame(editor::StressPanel& panel)
 	{
@@ -110,7 +111,7 @@ namespace
 		{
 			panel.m_IsDrawStreamStale = true;
 			panel.m_Stats = panel.m_PictureStats;
-			FormatOverlay(panel);
+			UpdateShownStats(panel);
 			panel.m_History[panel.m_HistoryWriteIndex] = panel.m_Stats.m_CpuMs;
 			panel.m_HistoryWriteIndex = (panel.m_HistoryWriteIndex + 1) % editor::STRESS_HISTORY_LENGTH;
 			++panel.m_FrameCount;
@@ -143,7 +144,7 @@ namespace
 
 		panel.m_IsDrawStreamStale = false;
 		panel.m_Stats = stats;
-		FormatOverlay(panel);
+		UpdateShownStats(panel);
 		panel.m_History[panel.m_HistoryWriteIndex] = stats.m_CpuMs;
 		panel.m_HistoryWriteIndex = (panel.m_HistoryWriteIndex + 1) % editor::STRESS_HISTORY_LENGTH;
 		++panel.m_FrameCount;
@@ -168,11 +169,16 @@ namespace
 		{
 			StepStressFrame(panel);
 		}
-		else if (isPictureShown)
+		else
 		{
-			// Run is off, but the renderer draws the picture again for a new size or another choice: its numbers belong to it
-			panel.m_Stats = panel.m_PictureStats;
-			FormatOverlay(panel);
+			if (isPictureShown)
+			{
+				// Run is off, but the renderer draws the picture again for a new size or another choice:
+				// its numbers belong to it
+				panel.m_Stats = panel.m_PictureStats;
+			}
+
+			UpdateShownStats(panel); // the numbers of the frame Run stopped at, which the texts may not show yet
 		}
 	}
 
@@ -294,7 +300,7 @@ namespace
 	// The statistics over the picture, in the panel and in the Viewport slot.
 	void FormatOverlay(editor::StressPanel& panel)
 	{
-		const render::FrameStats& stats = panel.m_Stats;
+		const render::FrameStats& stats = panel.m_ShownStats;
 		std::snprintf
 		(
 			panel.m_OverlayText,
@@ -310,6 +316,29 @@ namespace
 			static_cast<double>(stats.m_SortMs),
 			static_cast<double>(stats.m_StreamMs)
 		);
+	}
+
+	// Takes the current frame's statistics into the texts when they are due: at once for another scene, another source of the
+	// numbers or with Run off, else every READOUT_INTERVAL_SECONDS.
+	void UpdateShownStats(editor::StressPanel& panel)
+	{
+		const f64 nowSeconds = ImGui::GetTime();
+		const bool isFromPicture = editor::IsStressPictureShown(panel);
+		// The renderer's first picture of a new scene comes a frame after the scene: its instance count tells the two apart.
+		const bool isSameSource = panel.m_ShownSceneSerial == panel.m_SceneSerial &&
+			panel.m_IsShownFromPicture == isFromPicture &&
+			panel.m_ShownStats.m_InstancesTotal == panel.m_Stats.m_InstancesTotal;
+
+		if (panel.m_IsRunning && isSameSource && nowSeconds - panel.m_ShownStatsSeconds < editor::READOUT_INTERVAL_SECONDS)
+		{
+			return;
+		}
+
+		panel.m_ShownStats = panel.m_Stats;
+		panel.m_ShownStatsSeconds = nowSeconds;
+		panel.m_ShownSceneSerial = panel.m_SceneSerial;
+		panel.m_IsShownFromPicture = isFromPicture;
+		FormatOverlay(panel);
 	}
 
 	// The area the 3D picture fills, in pixels (0 x 0 outside the 3D mode): the host renders the picture at this size
@@ -468,7 +497,7 @@ namespace
 
 	void DrawStressNumbers(const editor::StressPanel& panel)
 	{
-		const render::FrameStats& s = panel.m_Stats;
+		const render::FrameStats& s = panel.m_ShownStats;
 		// Wrapped: the dock is often narrower than these two lines.
 		ImGui::TextWrapped
 		(

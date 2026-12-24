@@ -69,7 +69,7 @@ namespace editor
 		// The panel's picture area in pixels (DisplayFramebufferScale applied) while it shows the 3D picture; 0 otherwise.
 		u32 m_PictureAreaWidth = 0;
 		u32 m_PictureAreaHeight = 0;
-		char m_OverlayText[320] = {}; // the statistics, also copied into the Viewport slot
+		char m_OverlayText[320] = {}; // the statistics of m_ShownStats, also copied into the Viewport slot
 
 		// built lazily when the panel is visible
 		u32 m_BuiltInstanceCount = 0;
@@ -84,6 +84,12 @@ namespace editor
 		// needs the rows, so the first frame without the picture culls once more even while Run is off.
 		bool m_IsDrawStreamStale = true;
 		render::FrameStats m_Stats;
+		// The frame of m_Stats that the texts show. While Run is on they change every READOUT_INTERVAL_SECONDS
+		// (PerformancePanel.h), so they can be read; the plot shows every frame.
+		render::FrameStats m_ShownStats;
+		f64 m_ShownStatsSeconds = 0.0; // ImGui time of m_ShownStats
+		u32 m_ShownSceneSerial = 0; // m_SceneSerial of m_ShownStats; 0 = nothing shown yet
+		bool m_IsShownFromPicture = false; // m_ShownStats are the renderer's (m_PictureStats)
 		// The renderer's own numbers for the 3D picture, copied by the host (EditorHost.cpp) after each picture. While the panel
 		// shows that picture (IsStressPictureShown) they replace the CPU cull below, which would repeat the renderer's work.
 		render::FrameStats m_PictureStats;

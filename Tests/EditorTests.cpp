@@ -109,8 +109,8 @@ TEST_CASE("FrameGraphPanelRebuildsOnlyForAChangedLivePlan")
 	CHECK(panel.m_TextureTexts[0].m_Bytes == "64.0 KiB");
 }
 
-// The stress panel's top-down map reads the lattice extent measured at the build: it must be the extent of the scene it
-// shows, also after a build with another instance count.
+// The stress panel's top-down map reads the extent measured at the build: the lattice and the circle of the camera around it,
+// of the scene it shows, also after a build with another instance count.
 TEST_CASE("StressPanelMeasuresTheMapBoundsOfEachBuiltScene")
 {
 	editor::StressPanel panel;
@@ -137,6 +137,14 @@ TEST_CASE("StressPanelMeasuresTheMapBoundsOfEachBuiltScene")
 			expected.m_MinZ = std::min(expected.m_MinZ, instance.m_WorldFromLocal.m_Values[11]);
 			expected.m_MaxZ = std::max(expected.m_MaxZ, instance.m_WorldFromLocal.m_Values[11]);
 		}
+
+		// The map also holds the circle the camera runs on around the lattice (at angle 0 it stands on the z axis).
+		const f32 orbitRadius =
+			render::MakeStressCamera(panel.m_BuiltInstanceCount, editor::STRESS_LATTICE_SPACING, 1.0f, 0.0f).m_Position.z;
+		expected.m_MinX = std::min(expected.m_MinX, -orbitRadius);
+		expected.m_MaxX = std::max(expected.m_MaxX, orbitRadius);
+		expected.m_MinZ = std::min(expected.m_MinZ, -orbitRadius);
+		expected.m_MaxZ = std::max(expected.m_MaxZ, orbitRadius);
 
 		CHECK(panel.m_MapBounds.m_MinX == expected.m_MinX);
 		CHECK(panel.m_MapBounds.m_MaxX == expected.m_MaxX);

@@ -68,4 +68,28 @@ namespace editor
 
 		return DisplayUIScale(windowDisplayScale, windowPixelDensity);
 	}
+
+	WindowSize FirstWindowSize(WindowSize size, f32 displayContentScale, WindowSize usableArea)
+	{
+		f32 scale = DisplayUIScale(displayContentScale, 1.0f);
+
+		if (usableArea.m_Width > 0 && usableArea.m_Height > 0)
+		{
+			const f32 widthScale =
+				MAX_FIRST_WINDOW_SHARE * static_cast<f32>(usableArea.m_Width) / static_cast<f32>(size.m_Width);
+
+			const f32 heightScale =
+				MAX_FIRST_WINDOW_SHARE * static_cast<f32>(usableArea.m_Height) / static_cast<f32>(size.m_Height);
+
+			scale = std::min(scale, std::min(widthScale, heightScale));
+		}
+
+		scale = std::max(scale, 1.0f);
+
+		return
+		{
+			.m_Width = static_cast<i32>(std::lround(static_cast<f32>(size.m_Width) * scale)),
+			.m_Height = static_cast<i32>(std::lround(static_cast<f32>(size.m_Height) * scale)),
+		};
+	}
 } // namespace editor

@@ -21,6 +21,7 @@ Read these in order the first time:
   look up a keyboard shortcut, gesture or command-palette action, and see which controls a test covers.
 - [Examples/README.md](Examples/README.md): the example material graphs in `Examples/`.
 - [PLATFORM_STATUS.md](PLATFORM_STATUS.md): what runs on which platform.
+- [RELEASE_NOTES.md](RELEASE_NOTES.md): what each release holds and what it fixed.
 - [WRITING_TOURS.md](WRITING_TOURS.md): write a guided tour for the editor.
 
 ## Test and release

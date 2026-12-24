@@ -93,6 +93,33 @@ TEST_CASE("UIScaleAppliesTheDisplayScaleOnceAndHeadlessRunsStayAtOne")
 	CHECK(IsNear(editor::ResolveUIScale(editor::NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
 }
 
+TEST_CASE("TheFirstWindowGrowsWithTheScaleOfTheDisplayAndFitsIt")
+{
+	constexpr editor::WindowSize SIZE = { .m_Width = 1280, .m_Height = 720 };
+	constexpr editor::WindowSize AREA_4K = { .m_Width = 3840, .m_Height = 2100 };
+
+	const editor::WindowSize same = editor::FirstWindowSize(SIZE, 1.0f, AREA_4K);
+	CHECK(same.m_Width == 1280);
+	CHECK(same.m_Height == 720);
+
+	const editor::WindowSize scaled = editor::FirstWindowSize(SIZE, WINDOWS_150_PERCENT, AREA_4K);
+	CHECK(scaled.m_Width == 1920);
+	CHECK(scaled.m_Height == 1080);
+
+	// 1080p at 150 %: the usable height (1032) limits the window, which keeps its proportions
+	const editor::WindowSize limited =
+		editor::FirstWindowSize(SIZE, WINDOWS_150_PERCENT, { .m_Width = 1920, .m_Height = 1032 });
+
+	CHECK(limited.m_Width == 1651);
+	CHECK(limited.m_Height == 929);
+
+	// a display smaller than the window, one that tells nothing, and a scale below 1 change nothing
+	CHECK(editor::FirstWindowSize(SIZE, SCALE_4K, { .m_Width = 1024, .m_Height = 600 }).m_Width == 1280);
+	CHECK(editor::FirstWindowSize(SIZE, 0.0f, {}).m_Width == 1280);
+	CHECK(editor::FirstWindowSize(SIZE, 0.5f, AREA_4K).m_Height == 720);
+	CHECK(editor::FirstWindowSize(SIZE, SCALE_4K, {}).m_Width == 2560);
+}
+
 TEST_CASE("ScaledStyleStartsFromTheUnscaledBaselineEveryTime")
 {
 	ui::Context context;

@@ -24,6 +24,7 @@ namespace editor
 	inline constexpr f32 MAX_UI_SCALE = 4.0f; // an 8K display at 1080p proportions
 	inline constexpr f32 HEADLESS_UI_SCALE = 1.0f;
 	inline constexpr f32 NO_UI_SCALE = 0.0f; // --ui-scale was not given
+	inline constexpr f32 MAX_FIRST_WINDOW_SHARE = 0.9f; // leaves room for the title bar and the frame
 
 	// True for a finite scale in [MIN_UI_SCALE, MAX_UI_SCALE].
 	bool IsValidUIScale(f32 scale);
@@ -38,4 +39,15 @@ namespace editor
 	// The scale the editor runs at: `requested` (NO_UI_SCALE = not given), else HEADLESS_UI_SCALE for a headless run, else
 	// DisplayUIScale of the window.
 	f32 ResolveUIScale(f32 requested, bool isHeadless, f32 windowDisplayScale, f32 windowPixelDensity);
+
+	struct WindowSize
+	{
+		i32 m_Width = 0;
+		i32 m_Height = 0;
+	};
+
+	// The size of the first window: `size` times the display's content scale, so that a 150 % display shows as much of the
+	// editor as a 100 % one. It keeps its proportions, takes at most MAX_FIRST_WINDOW_SHARE of the usable area (0 = not known)
+	// for the scale, and is never smaller than `size`.
+	WindowSize FirstWindowSize(WindowSize size, f32 displayContentScale, WindowSize usableArea);
 } // namespace editor

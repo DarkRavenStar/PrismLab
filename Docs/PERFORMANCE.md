@@ -27,6 +27,41 @@ cmake --build --preset msvc-release
 
 The two `cmake` commands need the Visual Studio environment ([BUILDING.md](BUILDING.md#when-windows-needs-the-visual-studio-environment)).
 
+## Tools used to measure
+
+The tools that have measured PrismLab, by question.
+"Built in" means that the program or the repository holds it; the others are installed separately and are not needed to build or run PrismLab.
+
+| Question | Tool | Where |
+|---|---|---|
+| time of one piece of code | the benchmark programs (`*_bench`) | built in, [Benchmarks](Benchmarks/README.md) |
+| build and test time | `Tools/Check.py` | built in |
+| frame, CPU and GPU time of the renderer | `prismlab_render --scene stress` (GPU timestamps) | built in |
+| frame time of the editor | `--report-timing`, the Performance tab | built in |
+| time per zone and per job, as a timeline | Tracy | client built in, viewer separate |
+| time per zone, as a table | `--zone-summary FILE` | built in |
+| heap calls in one frame | the allocation tests (`*AllocationTests.cpp`) | built in |
+| cache-line layout and padding | `prismlab_cli --cache-lines`, `Tools/StructLayout.py` | built in |
+| false sharing between cores | `engine_jobs_false_sharing_bench` | built in |
+| functions that take the most CPU time | Intel VTune Profiler (hotspots, software sampling) | separate |
+| cache misses, simulated | DynamoRIO `drcachesim` | separate |
+| time and hardware metrics of each GPU pass | NVIDIA Nsight Graphics (GPU Trace) | separate |
+| draws, dispatches and barriers of one frame | RenderDoc, with `prismlab_render --renderdoc-capture` | option built in, RenderDoc separate |
+| peak memory of a process | Windows process memory counters | part of Windows |
+| graphics memory of a process | Windows `GPU Process Memory` counters | part of Windows |
+| graphics memory of the whole card | `nvidia-smi` | part of the NVIDIA driver |
+
+On the Android phone:
+
+| Question | Tool |
+|---|---|
+| CPU and GPU time per frame | `prismlab_render` in the app (GPU timestamps) |
+| memory | `adb shell dumpsys meminfo` |
+| battery level and temperature | `adb shell dumpsys battery` |
+
+Not measured with any tool so far: hardware cache-miss counters of the CPU, and the hardware counters of the phone's GPU.
+How to record a Tracy capture or a zone table is in [RUNNING.md](RUNNING.md#profiling).
+
 ## Build time
 
 Clean configure and build of every target, and the test run where one was made.

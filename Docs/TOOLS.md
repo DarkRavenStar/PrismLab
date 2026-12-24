@@ -6,6 +6,13 @@ It is for a contributor who wants to run one of them or add a new one.
 All of them live in [Tools/](../Tools/) and run from the repository root unless a section says otherwise.
 The Python scripts run with `python -I` (isolated mode), so nothing from the current folder or the user's site packages leaks in.
 
+Tools that come from elsewhere are listed where they are used:
+
+- compilers, SDKs and build tools: [BUILDING.md](BUILDING.md);
+- test tools, sanitizers and the Vulkan validation layer: [TESTING.md](TESTING.md);
+- profilers and other measuring tools: [PERFORMANCE.md](PERFORMANCE.md#tools-used-to-measure);
+- bundled libraries: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Contents
 
 - [metagen: the code generator](#metagen-the-code-generator)

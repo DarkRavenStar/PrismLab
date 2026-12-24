@@ -232,7 +232,6 @@ namespace
 
 	// One step of View: UI Scale Increase / Decrease, in scale units (1 = 100 %).
 	constexpr f32 UI_SCALE_COMMAND_STEP = 0.25f;
-	constexpr f32 DEFAULT_PREFERENCES_UI_SCALE = 1.0f;
 
 	struct CommandEntry
 	{
@@ -512,7 +511,7 @@ namespace
 			.m_Command = Command::UI_SCALE_RESET,
 			.m_Name = "View: UI Scale Reset",
 			.m_Shortcut = "",
-			.m_Tooltip = "Set the interface scale back to 100 %.",
+			.m_Tooltip = "Let the interface follow the scale of the display again.",
 		},
 		{
 			.m_Command = Command::START_TOUR_2,
@@ -694,7 +693,7 @@ namespace
 			case Command::SHOW_PERFORMANCE: BringWindowToFront("Performance"); break;
 			case Command::UI_SCALE_INCREASE: StepUIScale(workspace, UI_SCALE_COMMAND_STEP); break;
 			case Command::UI_SCALE_DECREASE: StepUIScale(workspace, -UI_SCALE_COMMAND_STEP); break;
-			case Command::UI_SCALE_RESET: workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE; break;
+			case Command::UI_SCALE_RESET: workspace.m_UIScaleSetting = editor::NO_UI_SCALE; break;
 			case Command::START_TOUR_2:
 			case Command::START_TOUR_3:
 			case Command::START_TOUR_4:
@@ -1628,6 +1627,12 @@ namespace
 				ImGui::TextDisabled("   %u selected", selectedCount);
 			}
 
+			// the same numbers as the Performance panel and its HUD; the host's own estimate until the first frame is measured
+			const editor::PerformancePanel& performance = workspace.m_PerformancePanel;
+			const bool hasReadout = performance.m_SampleSerial > 0;
+			const f32 canvasMs = hasReadout ? performance.m_Readout.m_CanvasMs : workspace.m_Canvas.m_Stats.m_CpuMilliseconds;
+			const f32 framesPerSecond = hasReadout ? performance.m_Readout.m_FramesPerSecond : workspace.m_FramesPerSecond;
+
 			char rightText[160];
 			const ui::CanvasStats& stats = workspace.m_Canvas.m_Stats;
 			char counts[64];
@@ -1639,8 +1644,8 @@ namespace
 				"%d%%   %s   canvas %.2f ms   %.0f fps",
 				static_cast<int>(std::lround(workspace.m_Canvas.m_View.m_Zoom * 100.0f)),
 				counts,
-				static_cast<double>(stats.m_CpuMilliseconds),
-				static_cast<double>(workspace.m_FramesPerSecond)
+				static_cast<double>(canvasMs),
+				static_cast<double>(framesPerSecond)
 			);
 
 			ImGui::SameLine();
@@ -3879,12 +3884,11 @@ namespace
 
 		if (ImGui::Button("Reset"))
 		{
-			workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE;
-			draft = DEFAULT_PREFERENCES_UI_SCALE;
+			workspace.m_UIScaleSetting = editor::NO_UI_SCALE; // the slider shows the display's scale from the next frame on
 		}
 
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Reset");
-		ui::ItemTooltip("Set the UI scale back to 1.0.");
+		ui::ItemTooltip("Follow the scale of the display again.");
 		i32 seconds = static_cast<i32>(workspace.m_AutosaveIntervalSeconds);
 		ImGui::SetNextItemWidth(PreferencesItemWidth(ImGui::CalcTextSize(AUTOSAVE_LABEL).x + style.ItemInnerSpacing.x));
 

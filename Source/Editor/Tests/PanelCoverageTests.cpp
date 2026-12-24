@@ -2737,11 +2737,25 @@ namespace
 		};
 	}
 
+	// FillHistory of this many frames ends with a readout: every 38 frames (34 of 10 ms and 4 of 40 ms) take 500 ms, one
+	// READOUT_INTERVAL_SECONDS. They average 13.16 ms, 76 frames per second.
+	constexpr u32 FRAMES_UP_TO_A_READOUT = 4 * 38;
+	constexpr u32 STEADY_FRAMES_PER_READOUT = 50; // 50 x STEADY_FRAME_MS = READOUT_INTERVAL_SECONDS
+
 	void FillHistory(ed::PerformancePanel& panel, u32 frames)
 	{
 		for (u32 i = 0; i < frames; ++i)
 		{
 			ed::PushPerformanceSample(panel, MakeSample(i % SLOW_FRAME_EVERY == 0 ? SLOW_FRAME_MS : STEADY_FRAME_MS));
+		}
+	}
+
+	// `sample` has STEADY_FRAME_MS; after a readout, the last of these makes the next one.
+	void PushSamplesOfOneReadout(ed::PerformancePanel& panel, const ed::PerformanceSample& sample)
+	{
+		for (u32 i = 0; i < STEADY_FRAMES_PER_READOUT; ++i)
+		{
+			ed::PushPerformanceSample(panel, sample);
 		}
 	}
 } // namespace
@@ -2750,7 +2764,6 @@ TEST_CASE("PerformanceHistoryKeeps120FramesWithNearestRankPercentiles")
 {
 	ed::PerformancePanel panel;
 	CHECK(ed::ComputeFrameTimePercentiles(panel).m_P50 == 0.0f);
-	CHECK(ed::AverageFramesPerSecond(panel) == 0.0f);
 
 	// the ring wraps: only the last 120 frames count
 	FillHistory(panel, ed::PERFORMANCE_HISTORY_FRAMES + 30);
@@ -2759,8 +2772,6 @@ TEST_CASE("PerformanceHistoryKeeps120FramesWithNearestRankPercentiles")
 	const ed::FrameTimePercentiles percentiles = ed::ComputeFrameTimePercentiles(panel);
 	CHECK(percentiles.m_P50 == doctest::Approx(STEADY_FRAME_MS));
 	CHECK(percentiles.m_P95 == doctest::Approx(SLOW_FRAME_MS));
-	// 108 frames of 10 ms and 12 of 40 ms: 120 frames in 1560 ms
-	CHECK(ed::AverageFramesPerSecond(panel) == doctest::Approx(120.0f * 1000.0f / 1560.0f));
 	CHECK(ed::FRAME_BUDGET_120_FPS_MS == doctest::Approx(8.333f).epsilon(0.001));
 	CHECK(ed::FRAME_BUDGET_60_FPS_MS == doctest::Approx(16.667f).epsilon(0.001));
 }
@@ -2776,11 +2787,163 @@ TEST_CASE("PerformancePercentilesAreSortedOncePerSampleNotOncePerCall")
 	CHECK(ed::ComputeFrameTimePercentiles(panel).m_P50 == 99.0f);
 	panel.m_CachedPercentiles = first;
 
-	// a new sample invalidates the cache and the numbers follow it
+	// a new sample invalidates the cache and the numbers follow it (the readout, which reads them too, is not due)
+	panel.m_ReadoutSum = {};
 	ed::PushPerformanceSample(panel, MakeSample(SLOW_FRAME_MS));
 	CHECK(panel.m_PercentilesSerial != panel.m_SampleSerial);
 	CHECK(ed::ComputeFrameTimePercentiles(panel).m_P95 == doctest::Approx(SLOW_FRAME_MS));
 	CHECK(panel.m_PercentilesSerial == panel.m_SampleSerial);
+}
+
+// Text that changes with every frame cannot be read: it holds still for half a second and then shows the average of that time.
+TEST_CASE("TheLiveNumbersHoldStillForHalfASecond")
+{
+	const HeadlessUI headless;
+	ed::PerformancePanel panel;
+	auto frame = [&]
+	{
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(PANEL_WINDOW_WIDTH, PANEL_WINDOW_HEIGHT));
+		ed::DrawPerformancePanel(panel);
+	};
+
+	PushSamplesOfOneReadout(panel, MakeSample(STEADY_FRAME_MS));
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawAndReadText(frame);
+	}
+
+	const std::string first = DrawAndReadText(frame);
+	CHECK(Contains(first, "FPS: 100"));
+	CHECK(Contains(first, "CPU ms: 3.00"));
+
+	// 49 frames, 490 ms: the CPU time alternates between 4 and 6 ms, and no text moves
+	ed::PerformanceSample sample = MakeSample(STEADY_FRAME_MS);
+
+	for (u32 i = 0; i + 1 < STEADY_FRAMES_PER_READOUT; ++i)
+	{
+		sample.m_CpuMs = i % 2 == 0 ? 4.0f : 6.0f;
+		sample.m_GpuMs = i % 2 == 0 ? 2.0f : ed::NO_GPU_TIME; // a picture every other frame
+		ed::PushPerformanceSample(panel, sample);
+		CHECK(panel.m_Readout.m_CpuMs == 3.0f);
+	}
+
+	CHECK(DrawAndReadText(frame) == first);
+	CHECK(panel.m_Count == 2 * STEADY_FRAMES_PER_READOUT - 1); // the sparkline has every frame
+
+	// the 50th frame completes half a second: the average, and the GPU time of the frames that have one
+	sample.m_CpuMs = 6.0f;
+	sample.m_GpuMs = ed::NO_GPU_TIME;
+	ed::PushPerformanceSample(panel, sample);
+	const std::string next = DrawAndReadText(frame);
+	CHECK(Contains(next, "CPU ms: 5.00"));
+	CHECK(Contains(next, "GPU ms: 2.00"));
+}
+
+// A picture taken after a few frames, and the first half second on screen, must not show the start-up frame alone.
+TEST_CASE("TheLiveNumbersFollowEveryFrameUntilTheFirstHalfSecondIsOver")
+{
+	ed::PerformancePanel panel;
+
+	// the first frame has no frame before it: its work counts, a frame time does not
+	ed::PushPerformanceSample(panel, MakeSample(0.0f));
+	CHECK(panel.m_Count == 0);
+	CHECK(panel.m_Readout.m_FramesPerSecond == 0.0f);
+	CHECK(panel.m_Readout.m_CpuMs == 3.0f);
+
+	ed::PushPerformanceSample(panel, MakeSample(SLOW_FRAME_MS));
+	CHECK(panel.m_Readout.m_FramesPerSecond == doctest::Approx(1000.0f / SLOW_FRAME_MS));
+
+	// 40 ms and 3 x 10 ms: 4 frames in 70 ms
+	for (u32 i = 0; i < 3; ++i)
+	{
+		ed::PushPerformanceSample(panel, MakeSample(STEADY_FRAME_MS));
+	}
+
+	CHECK(panel.m_Count == 4);
+	CHECK(panel.m_Readout.m_FrameMs == doctest::Approx(17.5f));
+	CHECK(panel.m_Readout.m_FramesPerSecond == doctest::Approx(4.0f * 1000.0f / 70.0f));
+	CHECK_FALSE(panel.m_HasFullReadout);
+}
+
+// At rest the editor draws a few frames a second; once it is used again, the next readout must not count the rest any more.
+TEST_CASE("TheFramesPerSecondAreRightHalfASecondAfterARest")
+{
+	constexpr f32 IDLE_FRAME_MS = 250.0f;
+	ed::PerformancePanel panel;
+
+	for (u32 i = 0; i < ed::PERFORMANCE_HISTORY_FRAMES; ++i)
+	{
+		ed::PushPerformanceSample(panel, MakeSample(IDLE_FRAME_MS));
+	}
+
+	CHECK(panel.m_Readout.m_FramesPerSecond == doctest::Approx(1000.0f / IDLE_FRAME_MS));
+	PushSamplesOfOneReadout(panel, MakeSample(STEADY_FRAME_MS));
+	CHECK(panel.m_Readout.m_FramesPerSecond == doctest::Approx(1000.0f / STEADY_FRAME_MS));
+	CHECK(panel.m_Readout.m_FrameMs == doctest::Approx(STEADY_FRAME_MS));
+}
+
+TEST_CASE("TheStressNumbersHoldStillWhileRunIsOn")
+{
+	constexpr u32 FIRST_VISIBLE_COUNT = 123;
+	constexpr u32 NEXT_VISIBLE_COUNT = 456;
+	constexpr f32 QUICK_SECONDS_PER_FRAME = 1.0f / 60.0f;
+	const HeadlessUI headless;
+	ImGui::GetIO().DeltaTime = QUICK_SECONDS_PER_FRAME; // several frames fit into one readout
+	jobs::JobSystem jobSystem(0);
+	ed::StressPanel panel;
+	panel.m_Context = { .m_Jobs = &jobSystem };
+	panel.m_DisplayMode = 1;
+	panel.m_TextureId = 1;
+	panel.m_PictureStats.m_InstancesVisible = FIRST_VISIBLE_COUNT;
+	DrawStressFrame(panel);
+	REQUIRE(std::strstr(panel.m_OverlayText, "visible 123") != nullptr);
+
+	const f64 shownSeconds = panel.m_ShownStatsSeconds;
+	panel.m_PictureStats.m_InstancesVisible = NEXT_VISIBLE_COUNT;
+	DrawStressFrame(panel);
+	REQUIRE(ImGui::GetTime() - shownSeconds < ed::READOUT_INTERVAL_SECONDS);
+	CHECK(panel.m_Stats.m_InstancesVisible == NEXT_VISIBLE_COUNT); // measured every frame
+	CHECK(std::strstr(panel.m_OverlayText, "visible 123") != nullptr); // shown twice a second
+
+	while (ImGui::GetTime() - shownSeconds < ed::READOUT_INTERVAL_SECONDS)
+	{
+		DrawStressFrame(panel);
+	}
+
+	CHECK(std::strstr(panel.m_OverlayText, "visible 456") != nullptr);
+
+	// a picture with another number of instances is another scene: its numbers replace the old ones at once
+	panel.m_PictureStats.m_InstancesTotal = NEXT_VISIBLE_COUNT;
+	panel.m_PictureStats.m_InstancesVisible = FIRST_VISIBLE_COUNT;
+	DrawStressFrame(panel);
+	CHECK(std::strstr(panel.m_OverlayText, "visible 123") != nullptr);
+	ed::DestroyStressPanel(panel);
+}
+
+// With Run off the map stands still, and the texts must be those of the frame it stands at.
+TEST_CASE("TheStressMapShowsTheNumbersOfTheFrameRunStoppedAt")
+{
+	constexpr f32 QUICK_SECONDS_PER_FRAME = 1.0f / 60.0f;
+	constexpr f32 STOPPED_CPU_MS = 7.0f;
+	const HeadlessUI headless;
+	ImGui::GetIO().DeltaTime = QUICK_SECONDS_PER_FRAME;
+	jobs::JobSystem jobSystem(0);
+	ed::StressPanel panel;
+	panel.m_Context = { .m_Jobs = &jobSystem };
+	DrawStressFrame(panel);
+	DrawStressFrame(panel);
+	REQUIRE(panel.m_FrameCount > 0);
+	REQUIRE_FALSE(IsStressPictureShown(panel));
+
+	// the last frame before Run went off, not in the texts yet
+	panel.m_Stats.m_CpuMs = STOPPED_CPU_MS;
+	REQUIRE(panel.m_ShownStats.m_CpuMs != STOPPED_CPU_MS);
+	panel.m_IsRunning = false;
+	DrawStressFrame(panel);
+	CHECK(panel.m_ShownStats.m_CpuMs == STOPPED_CPU_MS);
+	ed::DestroyStressPanel(panel);
 }
 
 TEST_CASE("TheChosenGraphMaterialComesBackWithTheNextMaterialDocument")
@@ -2805,7 +2968,7 @@ TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 {
 	const HeadlessUI headless;
 	ed::PerformancePanel panel;
-	FillHistory(panel, ed::PERFORMANCE_HISTORY_FRAMES);
+	FillHistory(panel, FRAMES_UP_TO_A_READOUT);
 	auto frame = [&]
 	{
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -2820,7 +2983,7 @@ TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 
 	// No GPU timestamps, no counting heap, no adapter name: each says n/a instead of a made-up value.
 	const std::string unmeasured = DrawAndReadText(frame);
-	CHECK(Contains(unmeasured, "Frame ms: 10.00 (p50 10.00, p95 40.00 over 120 frames)"));
+	CHECK(Contains(unmeasured, "Frame ms: 13.16 (p50 10.00, p95 40.00 over 120 frames)"));
 	CHECK(Contains(unmeasured, "CPU ms: 3.00 (canvas 1.00, rest of the UI 2.00)"));
 	CHECK(Contains(unmeasured, "GPU ms: n/a (no picture drawn, or no GPU timestamps)"));
 	CHECK(Contains(unmeasured, "Draws: 42"));
@@ -2831,10 +2994,10 @@ TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 	CHECK(Contains(unmeasured, "Device: n/a (not reported)"));
 	CHECK(Contains(unmeasured, "Thermal: unknown"));
 
-	// Measured: the numbers the host gave are shown as they are.
+	// Measured: the numbers the host gave are shown as they are, once the next readout is due.
 	ed::PerformanceSample sample = MakeSample(STEADY_FRAME_MS);
 	sample.m_GpuMs = 1.25f;
-	ed::PushPerformanceSample(panel, sample);
+	PushSamplesOfOneReadout(panel, sample);
 	ed::PerformanceContext& context = panel.m_Context;
 	std::snprintf(context.m_Device, sizeof(context.m_Device), "%s", "Test Adapter");
 	std::snprintf(context.m_Backend, sizeof(context.m_Backend), "%s", "gpu (vulkan)");
@@ -3031,6 +3194,12 @@ TEST_CASE("AUIScaleThatIsNoNumberIsNotTaken")
 	CHECK(std::fabs(workspace->m_UIScaleSetting - SCALE_TYPED) <= VALUE_TOLERANCE);
 	TypeIntoField(frame, position, "nan");
 	CHECK(std::fabs(workspace->m_UIScaleSetting - SCALE_TYPED) <= VALUE_TOLERANCE);
+
+	// Reset stores no scale, so that the editor follows the display again, also on a display that is not at 100 %
+	ImVec2 resetButton;
+	REQUIRE(FindItem(items, window->GetID("Reset"), resetButton));
+	ClickAt(frame, resetButton);
+	CHECK(workspace->m_UIScaleSetting == 0.0f);
 }
 
 // Opens the colour picker of the input in `probe.m_InspectorSocket` and returns the place of one of its numbers. `row` and

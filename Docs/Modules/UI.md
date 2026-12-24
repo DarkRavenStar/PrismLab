@@ -116,7 +116,7 @@ The canvas multiplies its geometry by the same scale through `View::m_PixelScale
 The inspector shows any reflected struct without code for the struct ([Inspector.h](../../Source/UI/Inspector.h#L1-L14)).
 
 1. `BuildInspectorRows` walks the struct's `reflect::TypeInfo` once and writes one `InspectorRow` per field: a widget kind (checkbox, drag float, drag float array, drag int, combo, group begin and end, read-only text), the label (`m_SpecularSize` becomes "Specular Size"), the path (`m_Position.x`), the byte offset from the root, and the `min`, `max`, `step` and `tooltip` attributes.
-   A nested struct is a group; a field marked transient is skipped; a container is listed read-only.
+   A nested struct is a group; a field marked transient is skipped; a container is listed read-only, except a fixed array of `f32`, which has a drag field per element.
    The rows are plain data and are built without any Dear ImGui call, so they are tested headless.
 2. `DrawInspector` draws the rows every frame and does not write into the object.
    For each widget the user changed it appends a `FieldEdit` with the type id, the path and the old and new bytes of the field.

@@ -561,7 +561,7 @@ Steps 1 to 4 are the automated suites; steps 5 to 12 are the opt-in behaviour, f
 Each step names the result to expect.
 
 1. Run `.\CodeFormat.bat build`.
-   Expect: it prints `built: ...codeformat.exe and ...codeformat-cpp.vsix`.
+   Expect: exit code 0; `codeformat.exe` and `codeformat-cpp.vsix` are built.
 2. Run `Formatter\build\msvc\Release\codeformat_tests.exe`.
    The golden folder is compiled into the program.
    Expect: `0 failures`.
@@ -576,7 +576,7 @@ Each step names the result to expect.
 7. Delete `<scratch>\.codeformat`, then `check` a file with unaligned code.
    Expect: it is listed as a plain clang-format difference, and no codeformat passes are applied.
 8. Run `.\CodeFormat.bat install`, reload VS Code, open the scratch folder, break the indentation and press Ctrl+S.
-   Expect: the file is formatted; with the marker deleted only clang-format applies.
+   Expect: the file is formatted; with the marker deleted nothing is formatted, unless `codeformat.formatOutsideProjects` is on.
 9. In VS Code with better-cpp-syntax, open `vscode/test/fixtures/layout_colours.cpp`.
    Expect: lines 12 to 20 and 22 to 28 have the colours of lines 8 and 9 (function yellow, types teal); see the [picture](CodeFormat/Examples/layout_colours_before_after.png).
 10. Open the settings and search `codeformat.parts`.

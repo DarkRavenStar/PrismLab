@@ -3,6 +3,8 @@
 // Nothing here estimates: a number the host could not measure (GPU time without timestamps, the heap of a Release build
 // that does not track it) is shown as "n/a". The frame time keeps a rolling PERFORMANCE_HISTORY_FRAMES history for its
 // percentiles and its sparkline, which marks the 120 FPS and 60 FPS frame budgets.
+// The sparkline moves every frame. The numbers written as text change every READOUT_INTERVAL_SECONDS, so they can be read:
+// PerformanceReadout holds them, and the panel, the HUD and the status bar show the same ones.
 // USAGE (host, once per frame after ImGui::Render): fill a PerformanceSample from the frame's measurements and the
 // PerformanceContext from the device, then PushPerformanceSample(workspace.m_PerformancePanel, sample). DrawWorkspace draws
 // the panel and, while m_IsHUDVisible (View > Performance HUD, --perf-hud), the HUD.
@@ -19,6 +21,8 @@ namespace editor
 	inline constexpr f32 FRAME_BUDGET_120_FPS_MS = 1000.0f / 120.0f; // 8.33 ms
 	inline constexpr f32 FRAME_BUDGET_60_FPS_MS = 1000.0f / 60.0f; // 16.67 ms
 	inline constexpr f32 NO_GPU_TIME = -1.0f; // PerformanceSample::m_GpuMs without GPU timestamps
+	// How long a live number stays on screen as text before it changes: a value that changes every frame cannot be read.
+	inline constexpr f64 READOUT_INTERVAL_SECONDS = 0.5;
 
 	// A frame budget the sparkline marks with a line.
 	struct FrameBudgetLine
@@ -45,7 +49,7 @@ namespace editor
 	// What one frame measured. Times in milliseconds, sizes in bytes.
 	struct PerformanceSample
 	{
-		f32 m_FrameMs = 0.0f; // start of the previous frame to the start of this one
+		f32 m_FrameMs = 0.0f; // start of the previous frame to the start of this one; 0 without a previous frame
 		f32 m_CpuMs = 0.0f; // the editor's CPU work: frame start to ImGui::Render
 		f32 m_CanvasMs = 0.0f; // the node canvas, part of m_CpuMs
 		// GPU timestamps of the renderer's last frame; NO_GPU_TIME when it has none
@@ -81,12 +85,43 @@ namespace editor
 		f32 m_P95 = 0.0f;
 	};
 
+	// The numbers shown as text, made from the samples since the previous readout.
+	struct PerformanceReadout
+	{
+		FrameTimePercentiles m_Percentiles; // over the whole history
+		u32 m_FrameCount = 0; // frames behind m_Percentiles
+		// averages over the frames since the previous readout
+		f32 m_FramesPerSecond = 0.0f; // 1000 / m_FrameMs; 0 without a frame time
+		f32 m_FrameMs = 0.0f;
+		f32 m_CpuMs = 0.0f;
+		f32 m_CanvasMs = 0.0f;
+		f32 m_GpuMs = NO_GPU_TIME; // over the frames that have a GPU time; NO_GPU_TIME when none has
+		// of the newest frame: counts are not averaged
+		u32 m_DrawCount = 0;
+		u64 m_TriangleCount = 0;
+		u64 m_UploadBytes = 0;
+	};
+
+	// Sums of the samples since the last readout.
+	struct PerformanceReadoutSum
+	{
+		f64 m_FrameMs = 0.0;
+		f64 m_CpuMs = 0.0;
+		f64 m_CanvasMs = 0.0;
+		f64 m_GpuMs = 0.0;
+		u32 m_FrameCount = 0;
+		u32 m_TimedFrameCount = 0; // frames behind m_FrameMs
+		u32 m_GpuFrameCount = 0; // frames behind m_GpuMs
+	};
+
 	struct PerformancePanel
 	{
 		f32 m_FrameMs[PERFORMANCE_HISTORY_FRAMES] = {}; // ring buffer, oldest at m_Next once full
 		u32 m_Next = 0;
 		u32 m_Count = 0; // samples in m_FrameMs, up to PERFORMANCE_HISTORY_FRAMES
-		PerformanceSample m_Last;
+		PerformanceReadout m_Readout;
+		PerformanceReadoutSum m_ReadoutSum;
+		bool m_HasFullReadout = false; // a readout over a whole READOUT_INTERVAL_SECONDS was made
 		// Counts the pushed samples; the percentiles below are recomputed (one sort of the history) only when it moved since
 		// they were made, so the panel and the HUD drawn in the same frame, and every frame without a new sample, sort nothing.
 		u64 m_SampleSerial = 0;
@@ -108,14 +143,12 @@ namespace editor
 		u32 m_HUDFrameCount = 0;
 	};
 
-	// Retains the latest sample and its frame time, evicting the oldest frame time when the history is full.
+	// Adds the sample's frame time to the history, evicting the oldest one when it is full, and makes a new readout each
+	// time the samples since the last one cover READOUT_INTERVAL_SECONDS. Before the first of those, every sample makes one.
 	void PushPerformanceSample(PerformancePanel& panel, const PerformanceSample& sample);
 
 	// Nearest-rank percentiles of the frame times in the history; zero while it is empty.
 	FrameTimePercentiles ComputeFrameTimePercentiles(const PerformancePanel& panel);
-
-	// Frames per second over the history (frames / their summed time); 0 while it is empty.
-	f32 AverageFramesPerSecond(const PerformancePanel& panel);
 
 	// "none", "light", ..., "unknown" (lower case).
 	const char* ThermalLevelName(platform::ThermalLevel level);
