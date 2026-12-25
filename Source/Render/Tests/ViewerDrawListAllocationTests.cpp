@@ -28,6 +28,12 @@ namespace
 	constexpr u32 DISTINCT_DEPTHS = 7; // far fewer than the blended draws: most distances are ties
 	constexpr u32 REPEATED_FRAMES = 3;
 
+	// The graph material of these tests is an opaque one.
+	render::GraphMaterialUse UseOfGraph(bool usesGraphMaterial)
+	{
+		return usesGraphMaterial ? render::GraphMaterialUse::OPAQUE_SURFACE : render::GraphMaterialUse::NONE;
+	}
+
 	// One frame of list building; returns how many allocations it made. Nothing of the test itself runs while counting.
 	u64 BuildAndCountAllocations(
 		render::ViewerDrawLists& lists,
@@ -40,7 +46,7 @@ namespace
 	{
 		g_HeapCounter.m_Count.store(0);
 		g_HeapCounter.m_IsCounting.store(true);
-		render::BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye, frustum);
+		render::BuildViewerDrawListsSystem(lists, draws, materials, UseOfGraph(usesGraphMaterial), eye, frustum);
 		g_HeapCounter.m_IsCounting.store(false);
 
 		return g_HeapCounter.m_Count.load();
@@ -57,8 +63,8 @@ namespace
 	{
 		g_HeapCounter.m_Count.store(0);
 		g_HeapCounter.m_IsCounting.store(true);
-		render::BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
-		render::BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
+		render::BuildViewerDrawListsSystem(lists, draws, materials, UseOfGraph(usesGraphMaterial), eye);
+		render::BuildViewerDrawBatchesSystem(lists, draws, materials, UseOfGraph(usesGraphMaterial), true);
 		g_HeapCounter.m_IsCounting.store(false);
 
 		return g_HeapCounter.m_Count.load();
@@ -73,8 +79,8 @@ namespace
 		core::Vec3 eye
 	)
 	{
-		render::BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
-		render::BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
+		render::BuildViewerDrawListsSystem(lists, draws, materials, UseOfGraph(usesGraphMaterial), eye);
+		render::BuildViewerDrawBatchesSystem(lists, draws, materials, UseOfGraph(usesGraphMaterial), true);
 	}
 
 	// The draw indices of a batch's instances, in instance order.
@@ -237,7 +243,7 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 		lists,
 		draws,
 		materials,
-		false,
+		render::GraphMaterialUse::NONE,
 		{
 			.x = 0.0f,
 			.y = 0.0f,
@@ -254,7 +260,7 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 		lists,
 		draws,
 		materials,
-		false,
+		render::GraphMaterialUse::NONE,
 		{
 			.x = 0.0f,
 			.y = 0.0f,
@@ -271,7 +277,7 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 		lists,
 		draws,
 		materials,
-		true,
+		render::GraphMaterialUse::OPAQUE_SURFACE,
 		{
 			.x = 0.0f,
 			.y = 0.0f,
@@ -281,6 +287,27 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 1, 7, 2, 4, 8, 3 }));
 	CHECK(lists.m_BlendDraws.empty());
+}
+
+TEST_CASE("ViewerABlendedGraphMaterialIsDrawnAsBlendedMaterialsAre")
+{
+	const std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	const std::vector<render::ViewerDraw> draws =
+	{
+		MakeDraw(OPAQUE_MATERIAL, 1.0f), // 0
+		MakeDraw(MASKED_MATERIAL, 3.0f), // 1
+		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 2
+	};
+
+	render::ViewerDrawLists lists;
+	render::BuildViewerDrawListsSystem(lists, draws, materials, render::GraphMaterialUse::BLENDED, {});
+	render::BuildViewerDrawBatchesSystem(lists, draws, materials, render::GraphMaterialUse::BLENDED, true);
+
+	CHECK(lists.m_OpaqueDraws.empty());
+	CHECK((lists.m_BlendDraws == std::vector<u32>{ 1, 2, 0 })); // back to front
+	CHECK(lists.m_OpaqueBatches.empty());
+	CHECK(lists.m_ShadowBatches.empty());
+	CHECK(!lists.m_BlendBatches.empty());
 }
 
 TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
@@ -299,7 +326,7 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 		lists,
 		draws,
 		materials,
-		false,
+		render::GraphMaterialUse::NONE,
 		{
 			.x = 0.0f,
 			.y = 0.0f,
@@ -321,7 +348,7 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 		lists,
 		draws,
 		materials,
-		false,
+		render::GraphMaterialUse::NONE,
 		{
 			.x = 0.0f,
 			.y = 0.0f,
@@ -337,7 +364,7 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 		lists,
 		draws,
 		materials,
-		true,
+		render::GraphMaterialUse::OPAQUE_SURFACE,
 		{
 			.x = 0.0f,
 			.y = 0.0f,
@@ -371,17 +398,17 @@ TEST_CASE("ViewerDrawListsCullCameraSpheresWithoutAffectingShadowVisibility")
 	}
 
 	render::ViewerDrawLists lists;
-	render::BuildViewerDrawListsSystem(lists, draws, materials, false, {}, &frustum);
+	render::BuildViewerDrawListsSystem(lists, draws, materials, render::GraphMaterialUse::NONE, {}, &frustum);
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 2 }));
 	CHECK((lists.m_BlendDraws == std::vector<u32>{ 3 }));
 	CHECK(draws[1].m_IsVisible);
-	render::BuildViewerDrawListsSystem(lists, draws, materials, true, {}, &frustum);
+	render::BuildViewerDrawListsSystem(lists, draws, materials, render::GraphMaterialUse::OPAQUE_SURFACE, {}, &frustum);
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 3, 2 }));
 	CHECK(lists.m_BlendDraws.empty());
 	CHECK(BuildAndCountAllocations(lists, draws, materials, false, {}, &frustum) == 0);
 
 	frustum.m_Planes[4][3] = -20.0f;
-	render::BuildViewerDrawListsSystem(lists, draws, materials, false, {}, &frustum);
+	render::BuildViewerDrawListsSystem(lists, draws, materials, render::GraphMaterialUse::NONE, {}, &frustum);
 	CHECK(lists.m_OpaqueDraws.empty());
 	CHECK(lists.m_BlendDraws.empty());
 }
@@ -553,7 +580,7 @@ TEST_CASE("ViewerBatchesCollapseOneMeshAndMaterialIntoOneInstancedDraw")
 	CHECK(lists.m_OpaqueBatches[0].m_FirstInstance == COPIES);
 
 	// Without a shadow map there are no shadow batches and the camera instances start at 0.
-	render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, false);
+	render::BuildViewerDrawBatchesSystem(lists, draws, materials, render::GraphMaterialUse::NONE, false);
 	CHECK(lists.m_ShadowBatches.empty());
 	REQUIRE(lists.m_OpaqueBatches.size() == 1);
 	CHECK(lists.m_OpaqueBatches[0].m_FirstInstance == 0);
@@ -798,7 +825,7 @@ TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
 	};
 
 	render::ViewerDrawLists lists;
-	render::BuildViewerDrawListsSystem(lists, draws, materials, false, {});
+	render::BuildViewerDrawListsSystem(lists, draws, materials, render::GraphMaterialUse::NONE, {});
 	lists.m_DrawRanges =
 	{
 		{ .m_FirstIndex = 0, .m_IndexCount = 3 },
@@ -806,7 +833,7 @@ TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
 		{ .m_FirstIndex = 30, .m_IndexCount = 6 },
 	}; // the far two drew a simplified level
 
-	render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
+	render::BuildViewerDrawBatchesSystem(lists, draws, materials, render::GraphMaterialUse::NONE, true);
 	REQUIRE(lists.m_OpaqueBatches.size() == 2);
 	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[0]) == std::vector<u32>{ 0 }));
 	CHECK(lists.m_OpaqueBatches[1].m_FirstIndex == 30);
@@ -957,8 +984,8 @@ TEST_CASE("ViewerGlassShowsTheBlendedSurfacesThatAreNotInFrontOfIt")
 		}
 
 		render::ViewerDrawLists lists;
-		render::BuildViewerDrawListsSystem(lists, draws, materials, false, eye);
-		render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, false);
+		render::BuildViewerDrawListsSystem(lists, draws, materials, render::GraphMaterialUse::NONE, eye);
+		render::BuildViewerDrawBatchesSystem(lists, draws, materials, render::GraphMaterialUse::NONE, false);
 		render::ListBlendBatchesBehindGlass(lists, draws, eye);
 		std::vector<u32> listed;
 

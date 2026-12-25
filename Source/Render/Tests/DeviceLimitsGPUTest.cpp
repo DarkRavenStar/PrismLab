@@ -2436,10 +2436,10 @@ namespace
 
 		render::MaterialProgram program;
 		device.m_Vulkan->m_Faults.m_ShouldFailGraphicsSubmit = true;
-		render::SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, false);
+		render::SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, render::AlphaMode::OPAQUE_SURFACE, false);
 		Check(core::IsNullHandle(program.m_WhiteTexture), "a white texture without its pixel is dropped");
 
-		render::SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, false);
+		render::SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, render::AlphaMode::OPAQUE_SURFACE, false);
 		Check(!core::IsNullHandle(program.m_WhiteTexture), "the next submit makes it again");
 
 		// a submit made while the caller's frame was open leaves none; the poll that follows makes it, with no submit

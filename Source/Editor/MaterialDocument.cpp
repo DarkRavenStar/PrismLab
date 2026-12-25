@@ -953,8 +953,12 @@ namespace editor
 	{
 		const material::HLSLOptions options;
 		material::EmitHLSL(ir, options, m_PlacesScratch, m_HlslScratch);
-		// value edits change m_Parameters only: the renderer keeps its pipeline
+		// value edits change m_Parameters only: the renderer keeps its pipeline, unless the opacity starts or stops being 1
 		const bool hasTextChanged = m_HlslScratch != m_Result.m_Hlsl;
+		const render::AlphaMode alphaMode =
+			material::IsSurfaceOpaque(ir) ? render::AlphaMode::OPAQUE_SURFACE : render::AlphaMode::BLEND;
+		const bool hasAlphaModeChanged = alphaMode != m_Result.m_AlphaMode;
+		m_Result.m_AlphaMode = alphaMode;
 		m_Result.m_ParameterPlaces.swap(m_PlacesScratch);
 		m_Result.m_Parameters.clear();
 
@@ -970,6 +974,10 @@ namespace editor
 		{
 			// the old text stays in the scratch string, whose memory the next recompile reuses
 			m_Result.m_Hlsl.swap(m_HlslScratch);
+		}
+
+		if (hasTextChanged || hasAlphaModeChanged)
+		{
 			m_Result.m_Version = ++lastMaterialVersion;
 		}
 	}

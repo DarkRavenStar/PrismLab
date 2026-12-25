@@ -29,6 +29,20 @@ include(Cmake/Sanitizers.cmake)  # before any target: the flags apply to every t
 include(Cmake/SourcePaths.cmake)  # likewise: Release programs hold repository-relative source paths
 include(Cmake/Deps.cmake)
 
+# Windows gives the main thread of a program 1 MiB of stack, Linux 8 MiB. The main thread compiles shaders too, when the job
+# system runs a blocking job on its caller (a full queue, or inline mode), and DXC needs about 3.3 MiB for a material at
+# material::MAX_SHADER_INSTRUCTIONS. So every program reserves what a job thread does (jobs::JOB_THREAD_STACK_BYTES).
+# A reservation: no more memory is committed.
+if(WIN32)
+    set(PRISMLAB_MAIN_THREAD_STACK_BYTES 8388608)
+    if(MINGW)
+        set(stackOption "LINKER:--stack,${PRISMLAB_MAIN_THREAD_STACK_BYTES}")
+    else()
+        set(stackOption "LINKER:/STACK:${PRISMLAB_MAIN_THREAD_STACK_BYTES}")
+    endif()
+    add_link_options("$<$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>:${stackOption}>")
+endif()
+
 # Engine build options. The engine modules (Source/Core ... Source/UI) are added by Source/CMakeLists.txt; the helpers they use
 # (engine_target_warnings, engine_embed_manifest, engine_add_tests) come from Cmake/EngineUtil.cmake.
 option(ENGINE_WARNINGS_AS_ERRORS "Treat warnings in engine targets as errors" ON)

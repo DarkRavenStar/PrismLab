@@ -16,6 +16,7 @@
 #include "Mesh.h"
 
 #include "Core/Log.h"
+#include "Material/Compiler.h"
 #include "Material/HLSLBackend.h"
 #include "Profile/Profile.h"
 
@@ -159,9 +160,15 @@ namespace render
 		return UsesSPIRVShaders(device) ? material::ShaderTarget::SPIRV : material::ShaderTarget::DXIL;
 	}
 
-	std::string WrapMaterialHLSL(const std::string& materialHlsl)
+	const char* SurfaceAlphaDefine(AlphaMode alphaMode)
 	{
-		return std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
+		return alphaMode == AlphaMode::BLEND ? "#define PRISMLAB_SURFACE_ALPHA saturate(s.geometry_opacity)\n" : "";
+	}
+
+	std::string WrapMaterialHLSL(const std::string& materialHlsl, AlphaMode alphaMode)
+	{
+		return std::string(SurfaceAlphaDefine(alphaMode)) + TEXTURE_DECLARATIONS_HLSL + materialHlsl +
+			MATERIAL_WRAPPER_HLSL;
 	}
 
 	void SubmitMaterial(
@@ -192,6 +199,7 @@ namespace render
 			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }),
 			ir.m_Parameters,
 			core::AsSpan(parameterPlaces),
+			material::IsSurfaceOpaque(ir) ? AlphaMode::OPAQUE_SURFACE : AlphaMode::BLEND,
 			withDump,
 			allocator
 		);
@@ -254,6 +262,7 @@ namespace render
 		const std::string& materialHlsl,
 		const std::vector<material::Vec4>& params,
 		std::span<const material::ParameterPlace> parameterPlaces,
+		AlphaMode alphaMode,
 		bool withDump,
 		core::Allocator allocator
 	)
@@ -269,7 +278,8 @@ namespace render
 
 		EnsureWhiteTexture(program, device);
 
-		const std::string hlsl = WrapMaterialHLSL(materialHlsl);
+		program.m_SubmitAlphaMode = alphaMode;
+		const std::string hlsl = WrapMaterialHLSL(materialHlsl, alphaMode);
 		SubmitMaterialCompile
 		(
 			program.m_Compile,
@@ -350,6 +360,8 @@ namespace render
 
 		lit.m_AttributeCount = 4;
 		lit.m_SampleCount = sampleCount;
+		// Depth stays written when blended: the surface is one mesh, whose far side must not paint over its near side.
+		lit.m_IsBlendEnabled = candidate.m_AlphaMode == AlphaMode::BLEND;
 		candidate.m_LitPipeline = CreateGraphicsPipeline(device, lit);
 		candidate.m_LitSampleCount = sampleCount;
 
@@ -428,6 +440,7 @@ namespace render
 		const bool wantsSurfaceDump = program.m_Compile.m_PartCount > PART_DUMP_VERTEX;
 		// built beside the set in use, which stays until every new object exists
 		render::MaterialPipelines candidate;
+		candidate.m_AlphaMode = program.m_SubmitAlphaMode;
 		bool ok = BuildLitPipeline(device, results, program.m_SampleCount, candidate);
 
 		if (wantsSurfaceDump)
@@ -470,6 +483,7 @@ namespace render
 		const std::string& hlsl,
 		const std::vector<f32>& params,
 		const std::vector<material::ParameterPlace>& parameterPlaces,
+		AlphaMode alphaMode,
 		core::Allocator allocator
 	)
 	{
@@ -487,7 +501,7 @@ namespace render
 				slots[i] = SlotValue(params, i);
 			}
 
-			SubmitMaterialHLSL(program, device, service, key, hlsl, slots, parameterPlaces, false, allocator);
+			SubmitMaterialHLSL(program, device, service, key, hlsl, slots, parameterPlaces, alphaMode, false, allocator);
 
 			// A submit that failed (no parameter block) leaves the version unseen, so the next call submits it again; a
 			// device that takes no generated shader fails every time, so its version counts as seen.

@@ -82,7 +82,7 @@ namespace
 		{
 			material::ShaderRequest request;
 			request.m_Key.m_Part = part;
-			request.m_Hlsl = render::WrapMaterialHLSL(result->m_Hlsl);
+			request.m_Hlsl = render::WrapMaterialHLSL(result->m_Hlsl, result->m_AlphaMode);
 			request.m_EntryPoint = entries[part];
 			request.m_Profile = profiles[part];
 			material::SubmitShader(service, request);

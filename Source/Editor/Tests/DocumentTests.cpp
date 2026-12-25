@@ -843,6 +843,32 @@ TEST_CASE("TwoMaterialDocumentsNeverShareAResultVersion")
 	CHECK(first->Material()->m_Version != second->Material()->m_Version);
 }
 
+// The opacity is a parameter, so its value edit keeps the shader text; the previews still have to switch between their
+// opaque and their blended pipeline, so the version moves when the value leaves or reaches 1.
+TEST_CASE("AnOpacityEditThatChangesHowTheSurfaceCoversGivesANewResultVersion")
+{
+	const std::unique_ptr<editor::MaterialDocument> document = editor::MakeNewMaterialDocument();
+	REQUIRE(document != nullptr);
+	constexpr u32 SURFACE_NODE = 0;
+	const auto setOpacity = [&](f32 opacity)
+	{
+		document->SetInputValue(SURFACE_NODE, "geometry_opacity", opacity);
+		document->Update();
+
+		return *document->Material();
+	};
+
+	const editor::MaterialResult opaque = setOpacity(1.0f);
+	CHECK(opaque.m_AlphaMode == render::AlphaMode::OPAQUE_SURFACE);
+	const editor::MaterialResult partly = setOpacity(0.3f);
+	CHECK(partly.m_AlphaMode == render::AlphaMode::BLEND);
+	CHECK(partly.m_Hlsl == opaque.m_Hlsl);
+	CHECK(partly.m_Version != opaque.m_Version);
+	const editor::MaterialResult less = setOpacity(0.2f);
+	CHECK(less.m_Version == partly.m_Version); // still blended: a value edit only
+	CHECK(setOpacity(1.0f).m_AlphaMode == render::AlphaMode::OPAQUE_SURFACE);
+}
+
 TEST_CASE("PreviewTitleNamesALastGoodCompileOnlyWhenThereIsOne")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());

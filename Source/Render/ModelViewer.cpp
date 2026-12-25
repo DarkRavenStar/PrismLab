@@ -503,6 +503,10 @@ struct GraphVaryings
     float worldScale : TEXCOORD5; // negative when the instance mirrors
 };
 
+#ifndef PRISMLAB_SURFACE_ALPHA
+#define PRISMLAB_SURFACE_ALPHA 1.0
+#endif
+
 float4 PSGraph(GraphVaryings v, bool isFrontFace : SV_IsFrontFace) : SV_Target0
 {
     // As ShadeModel of PBR.hlsl: the pipeline for both sides takes counter-clockwise fronts for every instance.
@@ -517,7 +521,7 @@ float4 PSGraph(GraphVaryings v, bool isFrontFace : SV_IsFrontFace) : SV_Target0
     const float f0Dielectric = ((ior - 1.0) / (ior + 1.0)) * ((ior - 1.0) / (ior + 1.0));
     const float3 n = dot(s.geometry_normal, s.geometry_normal) > 0.0 ? normalize(s.geometry_normal) : mi.normal;
     const float3 color = ShadePbr(s.base_color, saturate(s.base_metalness), clamp(s.specular_roughness, 0.04, 1.0), f0Dielectric, v.worldPosition, n, mi.view, 1.0, s.emission_color);
-    return float4(StorableRadiance(color), 1.0);
+    return float4(StorableRadiance(color), PRISMLAB_SURFACE_ALPHA);
 }
 )";
 
@@ -1867,7 +1871,8 @@ namespace render
 		u64 key,
 		const std::string& materialHlsl,
 		const std::vector<material::Vec4>& params,
-		const std::vector<material::ParameterPlace>& parameterPlaces
+		const std::vector<material::ParameterPlace>& parameterPlaces,
+		render::AlphaMode alphaMode
 	)
 	{
 		if (viewer.m_Device == nullptr)
@@ -1895,8 +1900,10 @@ namespace render
 		const std::string& lighting = viewer.m_PBRLightingText;
 
 		// The frame constants of the viewer take fragment slot 1 here: slot 0 belongs to the generated MaterialParams block.
-		const std::string text = "#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" + lighting +
-			MaterialTextureDeclarations() + materialHlsl + GRAPH_MATERIAL_WRAPPER_HLSL;
+		viewer.m_GraphSubmitAlphaMode = alphaMode;
+		const std::string text = "#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" +
+			std::string(SurfaceAlphaDefine(alphaMode)) + lighting + MaterialTextureDeclarations() + materialHlsl +
+			GRAPH_MATERIAL_WRAPPER_HLSL;
 		const MaterialCompilePart part = { .m_EntryPoint = "PSGraph", .m_Profile = "ps_6_0" };
 		SubmitMaterialCompile
 		(
@@ -2052,6 +2059,7 @@ namespace render
 		// Built beside the set in use, which stays until every new object exists (SwapGraphMaterialPipelines).
 		render::GraphMaterialPipelines candidate;
 		candidate.m_BlobHash = result.m_Hash;
+		candidate.m_AlphaMode = viewer.m_GraphSubmitAlphaMode;
 		// The blob is already for this device backend, so it goes into both slots; CreateShader picks one.
 		candidate.m_FragmentShader = CreateShader
 		(
@@ -2073,6 +2081,9 @@ namespace render
 		model.m_DepthFormat = render::ChooseSceneDepthFormat(device.m_Capabilities);
 		model.m_VertexShader = viewer.m_ModelVertexShader;
 		model.m_FragmentShader = candidate.m_FragmentShader;
+		// Depth stays written when blended, as in the transmission pipelines: inside one mesh the far triangles must not paint
+		// over the near ones. The model's own blended materials write none.
+		model.m_IsBlendEnabled = candidate.m_AlphaMode == AlphaMode::BLEND;
 		FillModelVertexLayout(model);
 		render::GraphicsPipelineHandle mirrored;
 		render::GraphicsPipelineHandle doubleSided;
@@ -2711,6 +2722,18 @@ namespace
 		}
 	}
 
+	render::GraphMaterialUse GetGraphMaterialUse(const render::ModelViewer& viewer, bool usesGraphMaterial)
+	{
+		if (!usesGraphMaterial)
+		{
+			return render::GraphMaterialUse::NONE;
+		}
+
+		const bool isBlended = viewer.m_GraphPipelines.m_AlphaMode == render::AlphaMode::BLEND;
+
+		return isBlended ? render::GraphMaterialUse::BLENDED : render::GraphMaterialUse::OPAQUE_SURFACE;
+	}
+
 	// Lists the draws the camera sees, picks the level of detail of each, and builds the instanced batches of the passes.
 	void BuildFrameDrawLists(ViewerFrame& frame, const render::ViewerCamera& view)
 	{
@@ -2721,12 +2744,13 @@ namespace
 		const f64 drawListStart = render::GetTimeInSeconds();
 		const core::Frustum cameraFrustum = core::ExtractFrustum(frame.m_ViewProjection);
 		render::ViewerDrawLists& drawLists = frame.m_DrawLists;
+		const render::GraphMaterialUse graphMaterialUse = GetGraphMaterialUse(viewer, frame.m_UsesGraphMaterial);
 		BuildViewerDrawListsSystem
 		(
 			drawLists,
 			core::AsSpan(viewer.m_Draws),
 			core::AsSpan(viewer.m_Materials),
-			frame.m_UsesGraphMaterial,
+			graphMaterialUse,
 			frame.m_Eye,
 			&cameraFrustum
 		);
@@ -2750,7 +2774,7 @@ namespace
 			drawLists,
 			core::AsSpan(viewer.m_Draws),
 			core::AsSpan(viewer.m_Materials),
-			frame.m_UsesGraphMaterial,
+			graphMaterialUse,
 			frame.m_HasShadow
 		);
 
@@ -3591,7 +3615,7 @@ namespace
 	}
 
 	// The transparent pass: same colour and depth attachments, loaded; it only reads the depth the opaque and transmission
-	// passes wrote (the blend pipelines have depth writes off), so a blended surface behind glass is not drawn again: the glass
+	// passes wrote (the model's blend pipelines write none), so a blended surface behind glass is not drawn again: the glass
 	// shows it already (AddSceneBehindGlassPasses). The compiler merges it into the Viewer render pass.
 	void AddTransparentPass(ViewerFrame& frame)
 	{

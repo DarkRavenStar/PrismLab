@@ -10,6 +10,7 @@
 #pragma once
 
 #include "Device.h"
+#include "ModelMaterial.h" // AlphaMode
 
 #include "Core/BasicTypes.h"
 
@@ -21,6 +22,7 @@ namespace render
 		ShaderHandle m_FragmentShader;
 		GraphicsPipelineHandle m_Pipeline; // back faces culled
 		u64 m_BlobHash = 0; // the compiled shader blob these objects were built from
+		AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE; // BLEND: blended, drawn back to front, depth written
 	};
 
 	// Every object of the set exists.

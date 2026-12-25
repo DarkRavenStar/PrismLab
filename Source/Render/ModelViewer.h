@@ -280,6 +280,8 @@ namespace render
 		TextureHandle m_BrdfLut;
 		f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
 		u32 m_SpecularMipCount = 1;
+		// of the newest ViewerSetGraphMaterial; the pipelines built from it keep it
+		AlphaMode m_GraphSubmitAlphaMode = AlphaMode::OPAQUE_SURFACE;
 		// Material graph (ViewerSetGraphMaterial): the generated surface lit by the same image based lighting.
 		std::string m_ShaderDirectory;
 		std::string m_PBRLightingText; // PBRLighting.hlsli of m_ShaderDirectory, read by the first ViewerSetGraphMaterial
@@ -389,7 +391,8 @@ namespace render
 		u64 key,
 		const std::string& materialHlsl,
 		const std::vector<material::Vec4>& parameters,
-		const std::vector<material::ParameterPlace>& parameterPlaces
+		const std::vector<material::ParameterPlace>& parameterPlaces,
+		AlphaMode alphaMode
 	);
 
 	// How a text file of the shader directory is read: ReadShaderBlob (ShaderBlobs.h), or a test's own.

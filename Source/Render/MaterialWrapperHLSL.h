@@ -64,6 +64,12 @@ LitVaryings VSLit(LitVertexInput input)
 
 static const float PI = 3.14159265;
 
+// The alpha the lit pass writes. 1 for an opaque material; MaterialProgram.cpp (SurfaceAlphaDefine) puts the surface's
+// geometry_opacity here for a blended one.
+#ifndef PRISMLAB_SURFACE_ALPHA
+#define PRISMLAB_SURFACE_ALPHA 1.0
+#endif
+
 // Same lighting as Source/Render/Shaders/ForwardShading.hlsli, fed by the evaluated material surface.
 // The GGX, Fresnel and ambient terms repeat ShadeForward there; the difference is F0, taken from the material's IOR
 // instead of 0.04. Change both together.
@@ -107,7 +113,7 @@ float4 MaterialPS(LitVaryings v) : SV_Target0
 	// limit for each channel would make every strong glow white. Without emission nothing is scaled.
 	color = saturate(color) + s.emission_color;
 	color /= max(max(color.r, max(color.g, color.b)), 1.0);
-    return float4(pow(saturate(color), 1.0 / 2.2), 1.0);
+    return float4(pow(saturate(color), 1.0 / 2.2), PRISMLAB_SURFACE_ALPHA);
 }
 
 // ---- surface dump: evaluates the material at a fixed point per pixel and writes the raw fields (RGBA32F), 4 modes.

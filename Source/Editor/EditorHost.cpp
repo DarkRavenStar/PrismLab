@@ -2681,6 +2681,7 @@ namespace
 		editor::ControlPreviewView(loop.m_PreviewView, input.m_Shape, slot.m_Input);
 		input.m_Version = material.m_Version;
 		input.m_Hlsl = &material.m_Hlsl;
+		input.m_AlphaMode = material.m_AlphaMode;
 		input.m_Parameters = &material.m_Parameters;
 		input.m_ParameterPlaces = &material.m_ParameterPlaces;
 		input.m_Yaw = loop.m_PreviewView.m_Yaw;

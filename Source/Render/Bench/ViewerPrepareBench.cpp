@@ -75,7 +75,7 @@ namespace
 
 		for (u32 frame = 0; frame < ZONE_FRAME_COUNT; ++frame)
 		{
-			render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
+			render::BuildViewerDrawBatchesSystem(lists, draws, materials, render::GraphMaterialUse::NONE, true);
 		}
 
 		profile::ZoneSummary summaries[ZONE_SUMMARY_CAPACITY];
@@ -149,7 +149,7 @@ namespace
 			drawCount,
 			[&]
 			{
-				render::BuildViewerDrawListsSystem(lists, draws, materials, false, eye);
+				render::BuildViewerDrawListsSystem(lists, draws, materials, render::GraphMaterialUse::NONE, eye);
 			}
 		);
 
@@ -158,7 +158,7 @@ namespace
 			drawCount,
 			[&]
 			{
-				render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
+				render::BuildViewerDrawBatchesSystem(lists, draws, materials, render::GraphMaterialUse::NONE, true);
 			}
 		);
 

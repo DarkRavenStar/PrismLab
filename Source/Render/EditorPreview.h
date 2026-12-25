@@ -47,6 +47,7 @@ namespace render
 		u64 m_Version = 0; // editor::MaterialResult::m_Version
 		// MaterialResult::m_Hlsl (EmitHLSL text, swatch entry included)
 		const std::string* m_Hlsl = nullptr;
+		AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE; // MaterialResult::m_AlphaMode
 		// MaterialResult::m_Parameters, 4 floats per slot
 		const std::vector<f32>* m_Parameters = nullptr;
 		// MaterialResult::m_ParameterPlaces

@@ -16,6 +16,14 @@
 
 namespace render
 {
+	// Whether a material graph replaces the materials of the model, and how its surface covers what is behind it.
+	enum class GraphMaterialUse : u8
+	{
+		NONE,
+		OPAQUE_SURFACE,
+		BLENDED, // listed as the model's blended materials: back to front, no shadow (its pipeline still writes depth)
+	};
+
 	struct ViewerDraw
 	{
 		u32 m_FirstIndex = 0;
@@ -155,7 +163,7 @@ namespace render
 		ViewerDrawLists& lists,
 		std::span<const ViewerDraw> draws,
 		std::span<const ViewerMaterial> materials,
-		bool usesGraphMaterial,
+		GraphMaterialUse graphMaterialUse,
 		core::Vec3 eye,
 		const core::Frustum* frustum = nullptr
 	);
@@ -179,7 +187,7 @@ namespace render
 		ViewerDrawLists& lists,
 		std::span<const ViewerDraw> draws,
 		std::span<const ViewerMaterial> materials,
-		bool usesGraphMaterial,
+		GraphMaterialUse graphMaterialUse,
 		bool includesShadow
 	);
 

@@ -244,6 +244,10 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: on
   The GPU material test ([MaterialGPUTest.cpp](../../Source/Render/Tests/MaterialGPUTest.cpp)) exercises these bindings; they were checked against the SDL version pinned in `Deps.tsv`.
   The expected call is `SDL_PushGPUFragmentUniformData(cmd, 0, params, size)`.
 - The renderer can include the text without the swatch entry (`EmitHLSL(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
+- `geometry_opacity` is the presence of the surface: both previews blend a material whose opacity can be below 1.
+  `material::IsSurfaceOpaque` answers that from the IR.
+  An opaque material keeps the pipeline without blending; a blended one casts no shadow and still writes depth.
+  What remains: inside one see-through mesh some of the back layers are not shown.
 - Textures:
   each material has four Texture2D + sampler pairs in fragment set 2.
   The renderer's layout is in [../Render/MaterialProgram.h](../../Source/Render/MaterialProgram.h).

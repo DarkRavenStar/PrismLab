@@ -3749,6 +3749,44 @@ TEST_CASE("WideMaterialOverTheInstructionLimitIsRejected")
 	CHECK(diagnostics[0].m_Code == material::DiagnosticCode::TOO_MANY_INSTRUCTIONS);
 }
 
+// A full blocking queue, or an inline job system, compiles on the caller, which may be the main thread of the program:
+// Windows programs reserve a job thread's stack for it (CMakeLists.txt). Without that this process ends in a stack overflow.
+TEST_CASE("MaterialAtTheInstructionLimitCompilesOnTheMainThread")
+{
+	Fixture f;
+	BuildSineChain(f, material::MAX_SHADER_INSTRUCTIONS - InstructionsWithoutAdds());
+	REQUIRE(f.m_AllSucceeded);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	REQUIRE(ir.Count() == material::MAX_SHADER_INSTRUCTIONS);
+	const std::string path = material::FindDXC();
+
+	if (path.empty())
+	{
+		SkipWithoutDXC();
+
+		return;
+	}
+
+	std::string error;
+	material::DXCLibrary* library = material::DXCLibraryLoad(path, material::FindDxilFolder(), &error);
+
+	if (library == nullptr)
+	{
+		std::printf("  skipped: in-process DXC unavailable: %s\n", error.c_str());
+		engine::test::MarkTestSkipped();
+
+		return;
+	}
+
+	const material::ShaderRequest request{ .m_Hlsl = material::EmitHLSL(ir), .m_Target = material::ShaderTarget::DXIL };
+	const material::DXCCompileOutput result = material::DXCCompileInProcess(*library, request);
+	material::DXCLibraryUnload(library);
+	CHECK_MESSAGE(result.m_IsOk, result.m_Message);
+	CHECK_FALSE(result.m_Blob.empty());
+}
+
 TEST_CASE("MaterialAtTheInstructionLimitCompilesOnABlockingThread")
 {
 	Fixture f;
@@ -4340,4 +4378,72 @@ TEST_CASE("portable shader cache validates hits, misses and damage")
 	CHECK_FALSE(material::LoadPortableShader(folder.string().c_str(), request, actual));
 	fs::remove(path, error);
 	fs::remove(folder, error);
+}
+
+// Which surfaces the previews may draw without blending: geometry_opacity left at 1, or folded to 1 or more.
+TEST_CASE("ASurfaceIsOpaqueOnlyWhenItsOpacityCannotBeBelowOne")
+{
+	constexpr u32 OPACITY_INPUT = static_cast<u32>(material::SurfaceField::GEOMETRY_OPACITY);
+
+	struct Case
+	{
+		f32 m_Opacity;
+		bool m_IsBaked;
+		bool m_IsOpaque;
+	};
+
+	const Case cases[] =
+	{
+		{
+			.m_Opacity = 1.0f,
+			.m_IsBaked = false,
+			.m_IsOpaque = true,
+		},
+		{
+			.m_Opacity = 0.3f,
+			.m_IsBaked = false,
+			.m_IsOpaque = false,
+		},
+		{
+			.m_Opacity = 1.0f,
+			.m_IsBaked = true,
+			.m_IsOpaque = true,
+		},
+		{
+			.m_Opacity = 0.3f,
+			.m_IsBaked = true,
+			.m_IsOpaque = false,
+		},
+	};
+
+	for (const Case& testCase : cases)
+	{
+		Fixture f;
+		const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+		const graph::NodeHandle output = f.AddNode("MaterialOutput");
+		f.Link(surface, 0, output, 0);
+		f.SetInputDefault(surface, OPACITY_INPUT, testCase.m_Opacity);
+		material::IR ir;
+		std::vector<material::Diagnostic> diagnostics;
+		REQUIRE
+		(
+			material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = testCase.m_IsBaked }, ir, diagnostics)
+		);
+
+		material::Optimize(ir);
+		CHECK(material::IsSurfaceOpaque(ir) == testCase.m_IsOpaque);
+	}
+
+	// an opacity that is computed per pixel is never taken as opaque
+	Fixture f;
+	const graph::NodeHandle fresnel = f.AddNode("Fresnel");
+	const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+	const graph::NodeHandle output = f.AddNode("MaterialOutput");
+	f.Link(fresnel, 0, surface, OPACITY_INPUT);
+	f.Link(surface, 0, output, 0);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	material::Optimize(ir);
+	CHECK(!material::IsSurfaceOpaque(ir));
 }

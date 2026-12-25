@@ -2466,6 +2466,30 @@ namespace material
 		surface.m_GeometryOpacity = field(SurfaceField::GEOMETRY_OPACITY).x;
 	}
 
+	bool IsSurfaceOpaque(const material::IR& ir)
+	{
+		for (u32 i = 0; i < ir.Count(); ++i)
+		{
+			if (ir.m_Op[i] != material::Op::OUTPUT)
+			{
+				continue;
+			}
+
+			const u32 surfaceValue = Argument(ir, i, 0);
+			const u32 opacity = Argument(ir, surfaceValue, static_cast<u32>(SurfaceField::GEOMETRY_OPACITY));
+			const u32 index = ir.m_Immediate[opacity];
+
+			if (ir.m_Op[opacity] == material::Op::CONSTANT)
+			{
+				return ir.m_Constants[index].x >= FULL_OPACITY;
+			}
+
+			return ir.m_Op[opacity] == material::Op::PARAMETER && ir.m_Parameters[index].x >= FULL_OPACITY;
+		}
+
+		return true;
+	}
+
 	void Interpret(
 		const material::IR& ir,
 		const MaterialInputs& inputs,

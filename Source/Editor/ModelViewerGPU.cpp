@@ -599,7 +599,8 @@ namespace
 				GRAPH_MATERIAL_SHADER_KEY,
 				material->m_Hlsl,
 				parameters,
-				material->m_ParameterPlaces
+				material->m_ParameterPlaces,
+				material->m_AlphaMode
 			);
 
 			gpu.m_GraphVersion = material->m_Version;

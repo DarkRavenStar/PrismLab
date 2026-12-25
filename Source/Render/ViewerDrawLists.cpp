@@ -495,11 +495,13 @@ namespace render
 		render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
 		std::span<const render::ViewerMaterial> materials,
-		bool usesGraphMaterial,
+		render::GraphMaterialUse graphMaterialUse,
 		core::Vec3 eye,
 		const core::Frustum* frustum
 	)
 	{
+		const bool usesGraphMaterial = graphMaterialUse != render::GraphMaterialUse::NONE;
+		const bool isGraphBlended = graphMaterialUse == render::GraphMaterialUse::BLENDED;
 		lists.m_OpaqueDraws.clear();
 		lists.m_BlendDraws.clear();
 		lists.m_TransmissionDraws.clear();
@@ -539,7 +541,10 @@ namespace render
 
 			const render::ViewerMaterial& material = materials[draw.m_Material];
 			const bool isTransmissive = !usesGraphMaterial && material.m_IsTransmissive;
-			const bool isBlended = !usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
+			const bool isBlended =
+				isGraphBlended ||
+				(!usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND);
+
 			// Single-sided opaque draws before double-sided ones, each group front to back: the two kinds of material have their
 			// own pipeline, so the opaque pass changes it once at most.
 			// The groups are split here, while the material is at hand, and sorted apart: the same order as sorting all of them
@@ -626,10 +631,11 @@ namespace render
 		render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
 		std::span<const render::ViewerMaterial> materials,
-		bool usesGraphMaterial,
+		render::GraphMaterialUse graphMaterialUse,
 		bool includesShadow
 	)
 	{
+		const bool usesGraphMaterial = graphMaterialUse != render::GraphMaterialUse::NONE;
 		lists.m_ShadowBatches.clear();
 		lists.m_OpaqueBatches.clear();
 		lists.m_BlendBatches.clear();
@@ -648,7 +654,8 @@ namespace render
 		// Two profile zones split the work: render::ViewerBatchItems is the building of the shadow and opaque items,
 		// render::ViewerBatches the sort, the grouping, the instance writing and the back-to-front lists, which build their
 		// items and batches in one loop.
-		if (includesShadow)
+		// a blended graph material casts no shadow, as a blended material of a model
+		if (includesShadow && graphMaterialUse != render::GraphMaterialUse::BLENDED)
 		{
 			BuildShadowBatches(lists, draws, materials, usesGraphMaterial);
 		}

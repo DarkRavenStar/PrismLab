@@ -29,6 +29,7 @@
 
 #include "Device.h"
 #include "MaterialCompile.h" // MaterialProgramState
+#include "ModelMaterial.h" // AlphaMode
 #include "Renderer.h"
 
 #include "Core/BasicTypes.h"
@@ -52,6 +53,7 @@ namespace render
 		ShaderHandle m_DumpFragmentShader;
 		GraphicsPipelineHandle m_LitPipeline;
 		GraphicsPipelineHandle m_DumpPipeline; // with a surface dump only
+		AlphaMode m_AlphaMode = AlphaMode::OPAQUE_SURFACE; // BLEND: m_LitPipeline blends
 		// the samples per pixel m_LitPipeline was built for; it draws only into a pass with the same count
 		u32 m_LitSampleCount = SINGLE_SAMPLE;
 	};
@@ -66,6 +68,8 @@ namespace render
 		// bound to the material's texture slots; empty ones read white
 		TextureHandle m_Textures[TEXTURE_SLOT_COUNT];
 		TextureHandle m_WhiteTexture; // 1 x 1 white, made by SubmitMaterial
+		// of the newest submit; the pipelines built from it keep it
+		AlphaMode m_SubmitAlphaMode = AlphaMode::OPAQUE_SURFACE;
 		// samples per pixel of the pass the lit pipeline draws into (Renderer::m_SampleCount); read at the next build
 		u32 m_SampleCount = SINGLE_SAMPLE;
 	};
@@ -78,8 +82,12 @@ namespace render
 	// TakesGeneratedShaders before this is asked).
 	material::ShaderTarget MaterialShaderTarget(const Device& device);
 
+	// The line ahead of a material text that makes its shader write the surface's opacity as alpha; empty for an opaque
+	// material, whose text stays as it is.
+	const char* SurfaceAlphaDefine(AlphaMode alphaMode);
+
 	// Wrap already generated material HLSL exactly as the preview does.
-	std::string WrapMaterialHLSL(const std::string& materialHlsl);
+	std::string WrapMaterialHLSL(const std::string& materialHlsl, AlphaMode alphaMode);
 
 	// The same with the material HLSL given as text (EmitHLSL without the swatch entry, or hand-written against the contract),
 	// and the initial parameter values, one per slot, with the places the text reads them from (material::PlaceParameters).
@@ -92,6 +100,7 @@ namespace render
 		const std::string& materialHlsl,
 		const std::vector<material::Vec4>& parameters,
 		std::span<const material::ParameterPlace> parameterPlaces,
+		AlphaMode alphaMode,
 		bool wantsSurfaceDump,
 		core::Allocator allocator = core::HeapAllocator()
 	);
@@ -152,6 +161,7 @@ namespace render
 		const std::string& hlsl,
 		const std::vector<f32>& parameters,
 		const std::vector<material::ParameterPlace>& parameterPlaces,
+		AlphaMode alphaMode,
 		core::Allocator allocator = core::HeapAllocator()
 	);
 

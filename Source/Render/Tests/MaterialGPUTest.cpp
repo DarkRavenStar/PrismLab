@@ -160,7 +160,8 @@ namespace
 	};
 
 	// Constants only: orange metal.
-	void BuildOrangeMetal(Fixture& fixture)
+	// Returns the surface node.
+	graph::NodeHandle BuildOrangeMetalSurface(Fixture& fixture)
 	{
 		fixture.m_Name = "orange_metal";
 		const graph::NodeHandle base = fixture.AddNode("RGB");
@@ -171,7 +172,13 @@ namespace
 		fixture.SetInputDefault(rough, 0, 0.3f);
 		const graph::NodeHandle emission = fixture.AddNode("RGB");
 		fixture.SetInputDefault(emission, 0, 0.0f, 0.0f, 0.0f);
-		fixture.AddSurfaceAndOutput(base, metal, rough, emission);
+
+		return fixture.AddSurfaceAndOutput(base, metal, rough, emission);
+	}
+
+	void BuildOrangeMetal(Fixture& fixture)
+	{
+		BuildOrangeMetalSurface(fixture);
 	}
 
 	// A real texture: ImageTexture samples slot 0 at uv * 2 (bilinear, repeat); the test binds a 4 x 4 image there.
@@ -830,12 +837,19 @@ namespace
 				coveredPixelCount += isCovered ? 1u : 0u;
 			}
 
-			Check
+			// a surface whose geometry_opacity is nowhere above 0 is absent, so the background shows
+			const bool isPresent = std::any_of
 			(
-				context,
-				drew && coveredPixelCount > LIT_PREVIEW_SIZE * LIT_PREVIEW_SIZE / COVERED_PIXEL_DIVISOR,
-				"lit preview with the compiled material covers the sphere"
+				gpu.begin(),
+				gpu.end(),
+				[](const render::SurfaceSample& sample)
+				{
+					return sample.m_Opacity > 0.0f;
+				}
 			);
+
+			const bool isCovering = coveredPixelCount > LIT_PREVIEW_SIZE * LIT_PREVIEW_SIZE / COVERED_PIXEL_DIVISOR;
+			Check(context, drew && isCovering == isPresent, "the lit preview shows the sphere unless the surface is absent");
 
 			if (!context.m_OutputDirectory.empty())
 			{
@@ -906,6 +920,7 @@ namespace
 			hlsl,
 			ir.m_Parameters,
 			material::PlaceParameters(ir),
+			render::AlphaMode::OPAQUE_SURFACE,
 			true
 		);
 
@@ -1059,14 +1074,37 @@ namespace
 		};
 
 		constexpr u64 KEY = 900;
-		render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places);
+		render::SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			1,
+			hlsl,
+			params,
+			places,
+			render::AlphaMode::OPAQUE_SURFACE
+		);
 
 		material::WaitIdle(*context.m_ShaderService);
 		Check
 		(
 			context,
-			render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places) ==
-				render::MaterialProgramState::READY,
+			render::SyncMaterial
+			(
+				program,
+				feed,
+				*context.m_Device,
+				*context.m_ShaderService,
+				KEY,
+				1,
+				hlsl,
+				params,
+				places,
+				render::AlphaMode::OPAQUE_SURFACE
+			) == render::MaterialProgramState::READY,
 			"version 1 compiled and ready"
 		);
 
@@ -1081,7 +1119,19 @@ namespace
 			v = 0.15f;
 		}
 
-		render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, edited, places);
+		render::SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			1,
+			hlsl,
+			edited,
+			places,
+			render::AlphaMode::OPAQUE_SURFACE
+		);
 
 		const std::array<int, 3> second = renderCenterPixel();
 		Check(context, second != firstPicture, "same version, other values: the picture changes");
@@ -1102,7 +1152,8 @@ namespace
 			2,
 			"this is not hlsl",
 			edited,
-			places
+			places,
+			render::AlphaMode::OPAQUE_SURFACE
 		);
 
 		material::WaitIdle(*context.m_ShaderService);
@@ -1116,7 +1167,8 @@ namespace
 			2,
 			"this is not hlsl",
 			edited,
-			places
+			places,
+			render::AlphaMode::OPAQUE_SURFACE
 		);
 
 		Check
@@ -1128,14 +1180,37 @@ namespace
 
 		Check(context, renderCenterPixel() == second, "the last good pipeline keeps drawing after the failure");
 
-		render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params, places);
+		render::SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			3,
+			hlsl,
+			params,
+			places,
+			render::AlphaMode::OPAQUE_SURFACE
+		);
 
 		material::WaitIdle(*context.m_ShaderService);
 		Check
 		(
 			context,
-			render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 3, hlsl, params, places) ==
-				render::MaterialProgramState::READY,
+			render::SyncMaterial
+			(
+				program,
+				feed,
+				*context.m_Device,
+				*context.m_ShaderService,
+				KEY,
+				3,
+				hlsl,
+				params,
+				places,
+				render::AlphaMode::OPAQUE_SURFACE
+			) == render::MaterialProgramState::READY,
 			"version 3 recovers"
 		);
 
@@ -1195,9 +1270,35 @@ namespace
 			return;
 		}
 
-		render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places);
+		render::SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			1,
+			hlsl,
+			params,
+			places,
+			render::AlphaMode::OPAQUE_SURFACE
+		);
+
 		material::WaitIdle(*context.m_ShaderService);
-		render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 1, hlsl, params, places);
+		render::SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			1,
+			hlsl,
+			params,
+			places,
+			render::AlphaMode::OPAQUE_SURFACE
+		);
+
 		render::SetPreviewProgram(preview, &program);
 		std::vector<u8> rgba;
 		const bool isRendered = render::RenderPreview(preview, rgba);
@@ -1527,7 +1628,8 @@ namespace
 			4242,
 			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }),
 			ir.m_Parameters,
-			material::PlaceParameters(ir)
+			material::PlaceParameters(ir),
+			render::AlphaMode::OPAQUE_SURFACE
 		);
 
 		const render::MaterialProgramState state = render::ViewerWaitGraphMaterial(viewer);
@@ -1728,7 +1830,8 @@ namespace
 			MATERIAL_KEY,
 			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }),
 			ir.m_Parameters,
-			material::PlaceParameters(ir)
+			material::PlaceParameters(ir),
+			render::AlphaMode::OPAQUE_SURFACE
 		);
 
 		const render::MaterialProgramState state = render::ViewerWaitGraphMaterial(viewer);
@@ -1762,6 +1865,405 @@ namespace
 
 		CheckGraphImageIsFiltered(context, viewer, original);
 		render::DestroyModelViewer(viewer);
+	}
+
+	// geometry_opacity is the presence of the surface: both previews blend a material whose opacity can be below 1 over
+	// what is behind it, all of its light faded. The orange metal at OPACITY against the same material drawn opaque; an
+	// edit of the value to 0 leaves what is behind, without a recompile. Saves the pictures for a look.
+	void RunOpacity(TestContext& context)
+	{
+		std::printf("geometry_opacity in both previews\n");
+		constexpr f32 OPACITY = 0.3f;
+		constexpr u32 SIZE = 256;
+		constexpr u32 OPACITY_INPUT = 6;
+		constexpr int BLEND_TOLERANCE = 2; // of 255: rounding of the two pictures
+		Fixture fixture;
+		const graph::NodeHandle surface = BuildOrangeMetalSurface(fixture);
+		fixture.SetInputDefault(surface, OPACITY_INPUT, OPACITY);
+		material::IR ir;
+		std::vector<material::Diagnostic> diagnostics;
+
+		if (!fixture.m_IsValid ||
+			!material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
+		{
+			Check(context, false, "lowered");
+
+			return;
+		}
+
+		material::Optimize(ir);
+		Check(context, !material::IsSurfaceOpaque(ir), "an opacity below 1 is not opaque");
+		const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
+		const std::string hlsl = material::EmitHLSL(ir);
+		std::vector<f32> parameters;
+		u32 opacitySlot = 0;
+
+		for (const material::Vec4& value : ir.m_Parameters)
+		{
+			if (value.x == OPACITY && value.y == 0.0f)
+			{
+				opacitySlot = static_cast<u32>(parameters.size() / 4);
+			}
+
+			parameters.insert(parameters.end(), { value.x, value.y, value.z, value.w });
+		}
+
+		const auto save = [&](const char* name, const std::vector<u8>& rgba)
+		{
+			if (!context.m_OutputDirectory.empty())
+			{
+				render::gputest::SavePNG
+				(
+					context.m_OutputDirectory + "/opacity_" + name + "_" + render::GetBackendName(*context.m_Device) + ".png",
+					rgba,
+					SIZE,
+					SIZE
+				);
+			}
+		};
+
+		// ---- the lit viewport
+		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+		render::MaterialPreview preview;
+
+		if (!render::CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, SIZE, renderContext))
+		{
+			Check(context, false, "preview created");
+
+			return;
+		}
+
+		// one program for the opaque picture and one for the blended ones
+		constexpr u32 OPAQUE_PROGRAM = 0;
+		constexpr u32 BLENDED_PROGRAM = 1;
+		constexpr u64 FIRST_PREVIEW_KEY = 901;
+		render::MaterialProgram programs[2];
+		render::MaterialFeed feeds[2];
+		const auto draw = [&](u32 which, render::AlphaMode alphaMode, const std::vector<f32>& values)
+		{
+			std::vector<u8> rgba;
+
+			render::SyncMaterial
+			(
+				programs[which],
+				feeds[which],
+				*context.m_Device,
+				*context.m_ShaderService,
+				FIRST_PREVIEW_KEY + which,
+				1,
+				hlsl,
+				values,
+				places,
+				alphaMode
+			);
+
+			Check
+			(
+				context,
+				render::WaitMaterial(programs[which]) == render::MaterialProgramState::READY,
+				"preview material compiled"
+			);
+
+			render::SetPreviewProgram(preview, &programs[which]);
+			Check(context, render::RenderPreview(preview, rgba), "the preview renders");
+			rgba.resize(static_cast<size_t>(SIZE) * SIZE * 4);
+
+			return rgba;
+		};
+
+		const std::vector<u8> opaque = draw(OPAQUE_PROGRAM, render::AlphaMode::OPAQUE_SURFACE, parameters);
+
+		const std::vector<u8> blended = draw(BLENDED_PROGRAM, render::AlphaMode::BLEND, parameters);
+		std::vector<f32> edited = parameters;
+		edited[static_cast<size_t>(opacitySlot) * 4] = 0.0f;
+		const u32 compiledBefore = material::Stats(*context.m_ShaderService).m_Compiled;
+		const std::vector<u8> absent = draw(BLENDED_PROGRAM, render::AlphaMode::BLEND, edited);
+		Check(context, material::Stats(*context.m_ShaderService).m_Compiled == compiledBefore, "a value edit: no compile");
+		save("viewport_opaque", opaque);
+		save("viewport_30", blended);
+
+		constexpr size_t CENTER = (static_cast<size_t>(SIZE) * SIZE / 2 + SIZE / 2) * 4;
+		constexpr size_t CORNER = 0; // background
+
+		for (size_t channel = 0; channel < 3; ++channel)
+		{
+			const int background = opaque[CORNER + channel];
+			const f32 expected =
+				OPACITY * static_cast<f32>(opaque[CENTER + channel]) +
+				(1.0f - OPACITY) * static_cast<f32>(background);
+
+			Check
+			(
+				context,
+				std::abs(static_cast<int>(blended[CENTER + channel]) - static_cast<int>(std::lround(expected))) <=
+					BLEND_TOLERANCE,
+				"the viewport mixes the surface and the background by the opacity"
+			);
+
+			Check(context, absent[CENTER + channel] == background, "opacity 0 shows the background");
+		}
+
+		render::DestroyMaterialPreview(preview);
+		render::DestroyMaterial(programs[OPAQUE_PROGRAM]);
+		render::DestroyMaterial(programs[BLENDED_PROGRAM]);
+
+		// ---- the model viewer
+		char shaderDirectory[512];
+		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		render::ModelViewer viewer;
+
+		if (!render::CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDirectory))
+		{
+			Check(context, false, "viewer created (pbr shaders compiled?)");
+
+			return;
+		}
+
+		render::ModelAsset sphere = render::MakeMaterialGridModel(1, 1);
+		Check(context, render::ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment uploaded");
+
+		// what is behind: the model's own material, blended with an alpha of 0
+		render::ModelAsset invisible = sphere;
+		invisible.m_Materials[0].m_AlphaMode = render::AlphaMode::BLEND;
+		invisible.m_Materials[0].m_BaseColor[3] = 0.0f;
+		const render::ViewerCamera view;
+		std::vector<u8> behind;
+		Check(context, render::ViewerSetModel(viewer, invisible), "model uploaded");
+		Check(context, render::ViewerRender(viewer, view, &behind), "renders what is behind");
+		Check(context, render::ViewerSetModel(viewer, sphere), "model uploaded");
+
+		constexpr u64 VIEWER_KEY = 4244;
+		const auto drawGraph = [&](render::AlphaMode alphaMode)
+		{
+			std::vector<u8> rgba;
+			render::ViewerSetGraphMaterial
+			(
+				viewer,
+				*context.m_ShaderService,
+				VIEWER_KEY,
+				material::EmitHLSL(ir, { .m_HasSwatchEntry = false }),
+				ir.m_Parameters,
+				places,
+				alphaMode
+			);
+
+			Check(context, render::ViewerWaitGraphMaterial(viewer) == render::MaterialProgramState::READY, "graph compiled");
+			render::ViewerUseGraphMaterial(viewer, true);
+			Check(context, render::ViewerRender(viewer, view, &rgba), "renders with the graph material");
+
+			return rgba;
+		};
+
+		const std::vector<u8> viewerOpaque = drawGraph(render::AlphaMode::OPAQUE_SURFACE);
+		const std::vector<u8> viewerBlended = drawGraph(render::AlphaMode::BLEND);
+		render::SetMaterialCompileParameter(viewer.m_GraphCompile, opacitySlot, {});
+		std::vector<u8> viewerAbsent;
+		Check(context, render::ViewerRender(viewer, view, &viewerAbsent), "renders after the edit");
+		save("viewer_opaque", viewerOpaque);
+		save("viewer_30", viewerBlended);
+
+		Check(context, viewerBlended != viewerOpaque, "the model viewer shows the surface partly");
+		Check(context, viewerBlended != viewerAbsent, "and not nothing of it");
+
+		const render::gputest::PictureDifference difference = render::gputest::ComparePictures(viewerAbsent, behind, 8);
+
+		Check
+		(
+			context,
+			viewerAbsent.size() == behind.size() && difference.m_Mean < 0.5 && difference.m_BadFraction < 0.001,
+			"opacity 0 shows what is behind in the model viewer"
+		);
+
+		render::DestroyModelViewer(viewer);
+	}
+
+	// The largest difference of one colour channel between two pictures of the same size; 255 for pictures that do not match.
+	int LargestDifference(const std::vector<u8>& first, const std::vector<u8>& second)
+	{
+		if (first.empty() || first.size() != second.size())
+		{
+			return 255;
+		}
+
+		int largest = 0;
+
+		for (size_t i = 0; i < first.size(); ++i)
+		{
+			largest = std::max(largest, std::abs(static_cast<int>(first[i]) - static_cast<int>(second[i])));
+		}
+
+		return largest;
+	}
+
+	// A torus lies partly behind itself. Blended with an opacity close to 1, or computed and equal to 1, it has to look like
+	// the opaque one: the far side of the tube must not be painted over the near side, whatever the order of the triangles.
+	void RunOpacityOnTorus(TestContext& context)
+	{
+		std::printf("a blended surface that lies behind itself\n");
+		constexpr u32 SIZE = 256;
+		constexpr u32 OPACITY_INPUT = 6;
+		constexpr u64 PREVIEW_KEY = 910;
+		constexpr u64 VIEWER_KEY = 4250;
+
+		struct Case
+		{
+			const char* m_Name;
+			f32 m_Opacity;
+			bool m_IsComputed; // opacity x 1.0 from a Multiply node, which no folding removes
+			int m_Tolerance; // of 255: the share of what is behind (1 - opacity) and the rounding
+		};
+
+		const Case cases[] =
+		{
+			{
+				.m_Name = "99",
+				.m_Opacity = 0.99f,
+				.m_IsComputed = false,
+				.m_Tolerance = 4,
+			},
+			{
+				.m_Name = "computed_1",
+				.m_Opacity = 1.0f,
+				.m_IsComputed = true,
+				.m_Tolerance = 1,
+			},
+		};
+
+		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+		render::MaterialPreview preview;
+		char shaderDirectory[512];
+		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		render::ModelViewer viewer;
+		const bool isPreviewMade =
+			render::CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, SIZE, renderContext);
+
+		const bool isViewerMade =
+			isPreviewMade && render::CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDirectory);
+
+		if (!isViewerMade)
+		{
+			Check(context, false, "preview and viewer created");
+
+			return;
+		}
+
+		render::SetPreviewShape(preview, render::MeshShape::TORUS);
+		render::ModelAsset torus = render::MakeMaterialGridModel(1, 1);
+		torus.m_Primitives[0].m_Mesh = render::MakeMesh(render::MeshShape::TORUS, 2);
+		torus.m_Primitives[0].m_Tangents.clear();
+		torus.m_Primitives[0].m_Lods.clear();
+		torus.m_Primitives[0].m_LodIndices.clear();
+		Check(context, render::ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment uploaded");
+		Check(context, render::ViewerSetModel(viewer, torus), "torus uploaded");
+		const render::ViewerCamera view;
+		u64 caseIndex = 0;
+
+		for (const Case& testCase : cases)
+		{
+			Fixture fixture;
+			const graph::NodeHandle surface = BuildOrangeMetalSurface(fixture);
+
+			if (testCase.m_IsComputed)
+			{
+				const graph::NodeHandle product = fixture.AddNode("Multiply");
+				fixture.SetInputDefault(product, 0, testCase.m_Opacity);
+				fixture.SetInputDefault(product, 1, 1.0f);
+				fixture.AddLink(product, 0, surface, OPACITY_INPUT);
+			}
+			else
+			{
+				fixture.SetInputDefault(surface, OPACITY_INPUT, testCase.m_Opacity);
+			}
+
+			material::IR ir;
+			std::vector<material::Diagnostic> diagnostics;
+
+			if (!fixture.m_IsValid ||
+				!material::Lower(fixture.m_Graph, Catalog(), fixture.m_Defaults, { .m_BakeDefaults = false }, ir, diagnostics))
+			{
+				Check(context, false, "lowered");
+
+				continue;
+			}
+
+			material::Optimize(ir);
+			Check(context, !material::IsSurfaceOpaque(ir), "the case is drawn blended");
+			const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
+			std::vector<u8> viewport[2]; // opaque, blended
+			std::vector<u8> model[2];
+
+			for (u32 pass = 0; pass < 2; ++pass)
+			{
+				const render::AlphaMode alphaMode = pass == 0 ? render::AlphaMode::OPAQUE_SURFACE : render::AlphaMode::BLEND;
+				render::MaterialProgram program;
+				render::SubmitMaterialHLSL
+				(
+					program,
+					*context.m_Device,
+					*context.m_ShaderService,
+					PREVIEW_KEY + caseIndex,
+					material::EmitHLSL(ir),
+					ir.m_Parameters,
+					places,
+					alphaMode,
+					false
+				);
+
+				Check(context, render::WaitMaterial(program) == render::MaterialProgramState::READY, "preview compiled");
+				render::SetPreviewProgram(preview, &program);
+				Check(context, render::RenderPreview(preview, viewport[pass]), "the preview renders the torus");
+				render::SetPreviewProgram(preview, nullptr);
+				render::DestroyMaterial(program);
+				render::ViewerSetGraphMaterial
+				(
+					viewer,
+					*context.m_ShaderService,
+					VIEWER_KEY + caseIndex,
+					material::EmitHLSL(ir, { .m_HasSwatchEntry = false }),
+					ir.m_Parameters,
+					places,
+					alphaMode
+				);
+
+				Check
+				(
+					context,
+					render::ViewerWaitGraphMaterial(viewer) == render::MaterialProgramState::READY,
+					"graph compiled"
+				);
+
+				render::ViewerUseGraphMaterial(viewer, true);
+				Check(context, render::ViewerRender(viewer, view, &model[pass]), "the viewer renders the torus");
+			}
+
+			const int viewportDifference = LargestDifference(viewport[0], viewport[1]);
+			const int modelDifference = LargestDifference(model[0], model[1]);
+			std::printf
+			(
+				"    %s: largest difference %d (viewport), %d (model viewer)\n",
+				testCase.m_Name,
+				viewportDifference,
+				modelDifference
+			);
+
+			Check(context, viewportDifference <= testCase.m_Tolerance, "the viewport shows the near side in front");
+			Check(context, modelDifference <= testCase.m_Tolerance, "the model viewer shows the near side in front");
+
+			if (!context.m_OutputDirectory.empty())
+			{
+				const std::string stem = context.m_OutputDirectory + "/torus_" + testCase.m_Name + "_";
+				const std::string backend = render::GetBackendName(*context.m_Device);
+				render::gputest::SavePNG(stem + "viewport_" + backend + ".png", viewport[1], SIZE, SIZE);
+				render::gputest::SavePNG(stem + "viewer_" + backend + ".png", model[1], SIZE, SIZE);
+			}
+
+			++caseIndex;
+		}
+
+		render::DestroyModelViewer(viewer);
+		render::DestroyMaterialPreview(preview);
 	}
 
 	// A mirrored instance (negative determinant) draws like the same shape mirrored in its vertices: the front faces stay,
@@ -2560,6 +3062,8 @@ int main(int argc, char** argv)
 	RunEditorPreview(context);
 	RunViewerGraph(context);
 	RunViewerGraphImageRepeats(context);
+	RunOpacity(context);
+	RunOpacityOnTorus(context);
 	RunViewerMirrored(context);
 	RunViewerFailures(context);
 	RunViewerAllocator(context);

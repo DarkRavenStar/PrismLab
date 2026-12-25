@@ -316,7 +316,7 @@ namespace
 			lists,
 			draws,
 			materials,
-			false,
+			render::GraphMaterialUse::NONE,
 			{
 				.x = 0.0f,
 				.y = 0.0f,
@@ -340,7 +340,7 @@ namespace
 			}
 		}
 
-		render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
+		render::BuildViewerDrawBatchesSystem(lists, draws, materials, render::GraphMaterialUse::NONE, true);
 
 		std::vector<ReferenceItem> shadowItems;
 

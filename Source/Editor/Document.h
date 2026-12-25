@@ -14,6 +14,7 @@
 #include "Editor/NodeSettings.h"
 #include "Material/IR.h"
 #include "Render/MaterialCompile.h"
+#include "Render/ModelMaterial.h" // AlphaMode
 #include "UI/GraphView.h"
 #include "UI/Inspector.h"
 #include "UI/SelectionBitset.h"
@@ -48,7 +49,8 @@ namespace editor
 	// the text reads each slot in its constant buffer.
 	struct MaterialResult
 	{
-		// a new number whenever a successful compile changed the HLSL text (value edits only change m_Parameters)
+		// a new number whenever a successful compile changed the HLSL text or m_AlphaMode (other value edits only change
+		// m_Parameters)
 		u64 m_Version = 0;
 		// The newest edit compiled. When false the fields below are the last good result, or still the defaults if no compile
 		// has succeeded (HasGoodCompile).
@@ -61,6 +63,8 @@ namespace editor
 		std::string m_Hlsl;
 		std::vector<f32> m_Parameters; // 4 floats per slot
 		std::vector<material::ParameterPlace> m_ParameterPlaces; // one per slot, belongs to m_Hlsl
+		// BLEND when the surface's geometry_opacity can be below 1 (material::IsSurfaceOpaque): the previews then blend it
+		render::AlphaMode m_AlphaMode = render::AlphaMode::OPAQUE_SURFACE;
 		// CPU interpreter, centre of the surface (placeholder viewport, tests)
 		f32 m_BaseColor[3] = {};
 		f32 m_Metalness = 0.0f;

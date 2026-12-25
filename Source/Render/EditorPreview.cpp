@@ -297,7 +297,8 @@ namespace render
 			input.m_Version,
 			*input.m_Hlsl,
 			*input.m_Parameters,
-			*input.m_ParameterPlaces
+			*input.m_ParameterPlaces,
+			input.m_AlphaMode
 		);
 
 		if (preview.m_Program.m_Compile.m_State == MaterialProgramState::FAILED &&

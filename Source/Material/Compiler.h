@@ -193,6 +193,14 @@ namespace material
 		f32 m_GeometryOpacity = 0.0f;
 	};
 
+	// geometry_opacity from here up: the surface covers everything behind it.
+	inline constexpr f32 FULL_OPACITY = 1.0f;
+
+	// False when the surface's geometry_opacity can be below FULL_OPACITY: it is computed from inputs, or it is a value
+	// below. A parameter is judged by its value, so an edit can change the answer without changing the shader text. `ir`
+	// must have passed ValidateIR.
+	bool IsSurfaceOpaque(const IR& ir);
+
 	// Evaluates every instruction (values[i] = value i) and fills `surface` from OUTPUT.
 	// `params` overrides ir.m_Parameters when not empty (the live constant buffer).
 	void Interpret

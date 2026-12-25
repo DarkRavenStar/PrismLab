@@ -348,6 +348,7 @@ namespace
 			"float4 Placeholder() { return 0; }",
 			parameters,
 			places,
+			render::AlphaMode::OPAQUE_SURFACE,
 			allocator
 		);
 	}
@@ -398,7 +399,7 @@ TEST_CASE("AMaterialVersionWhoseParameterBlockCouldNotBePackedIsSubmittedAgain")
 // surface or a view opposite the light gives no NaN pixel.
 TEST_CASE("TheMaterialWrapperFloorsTheLengthBeforeNormalizingTheViewAndHalfVectors")
 {
-	const std::string wrapped = render::WrapMaterialHLSL("");
+	const std::string wrapped = render::WrapMaterialHLSL("", render::AlphaMode::OPAQUE_SURFACE);
 
 	CHECK(wrapped.find("normalize(g_FrameFragment.cameraPosition.xyz - v.worldPosition)") == std::string::npos);
 	CHECK(wrapped.find("normalize(view + l)") == std::string::npos);
