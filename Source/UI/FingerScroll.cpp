@@ -35,7 +35,10 @@ namespace
 				return 0;
 			}
 
-			if (window->ScrollMax.y > 0.0f)
+			// a menu or popup scrolls by itself: a swipe over it moves nothing behind it
+			const bool isPopup = (window->Flags & ImGuiWindowFlags_Popup) != 0;
+
+			if (window->ScrollMax.y > 0.0f || isPopup)
 			{
 				break;
 			}
@@ -43,10 +46,21 @@ namespace
 			window = window->ParentWindow;
 		}
 
-		// a popup is left alone: a menu item runs on any release over it, and a colour picker is dragged up and down
-		const bool isPopup = (window->Flags & ImGuiWindowFlags_Popup) != 0;
+		return window->ScrollMax.y > 0.0f ? window->ID : 0;
+	}
 
-		return window->ScrollMax.y > 0.0f && !isPopup ? window->ID : 0;
+	// True when `held` is the header of an open submenu: its press marks an edit like a value's, but it holds no value.
+	bool IsOpenSubmenuHeader(ImGuiID held)
+	{
+		for (const ImGuiPopupData& popup : ImGui::GetCurrentContext()->OpenPopupStack)
+		{
+			if (popup.PopupId == held)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	// True when `held` is a resize grip or edge of this window.
@@ -92,6 +106,12 @@ namespace ui
 
 		if (!io.MouseDown[0] || io.MouseSource != ImGuiMouseSource_TouchScreen)
 		{
+			if (scroll.m_IsScrolling)
+			{
+				// the release of a swipe is no click: a menu item runs on any release over it
+				io.MouseReleased[0] = false;
+			}
+
 			if (scroll.m_HeldTravelSquared > 0.0f)
 			{
 				// released as a tap or a short wobble: give the travel back before anything asks about it
@@ -154,8 +174,9 @@ namespace ui
 			// resized: the press stays its own
 			const bool isSideways = std::fabs(x) >= std::fabs(y);
 			const bool isResizing = IsResizeControl(window, context.ActiveId);
+			const bool isHeldValueChanged = context.ActiveIdHasBeenEditedBefore && !IsOpenSubmenuHeader(context.ActiveId);
 
-			if (isSideways || isResizing || context.ActiveIdHasBeenEditedBefore)
+			if (isSideways || isResizing || isHeldValueChanged)
 			{
 				scroll = {};
 

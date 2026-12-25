@@ -18,10 +18,11 @@ namespace ui
 		bool m_IsScrolling = false;
 	};
 
-	// Call once per frame, after NewFrame and before the first window. A press inside a window with more rows than room,
-	// or inside a child of one, scrolls it once the finger has moved TOUCH_DRAG_THRESHOLD_PIXELS mostly up or down: the
+	// Call once per frame, after NewFrame and before the first window. A press inside a window, menu or popup with more rows
+	// than room, or inside a child of one, scrolls it once the finger has moved TOUCH_DRAG_THRESHOLD_PIXELS mostly up or down: the
 	// widget under the finger lets go and keeps its value. A mostly sideways press stays the widget's own drag, and so
-	// does a press that already changed a value (a slider, a colour square). Popups and canvas children are left alone.
+	// does a press that already changed a value (a slider, a colour square). Canvas children are left alone. The release
+	// of a swipe that scrolled is taken back, so that no item under the finger runs.
 	// isViewHeld: a picture that turns every way holds the press.
 	void UpdateFingerScroll(FingerScroll& scroll, bool isViewHeld);
 

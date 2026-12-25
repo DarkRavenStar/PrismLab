@@ -812,8 +812,8 @@ TEST_CASE("OnlyAResetOfTheDeviceLosesTheTexturesOfTheRenderer")
 	CHECK_FALSE(editor_host::AreRendererTexturesLost(event));
 }
 
-// A menu keeps Dear ImGui's own behaviour: the item under the released finger runs, so the menu must not move with it.
-TEST_CASE("AFingerSwipeDoesNotCarryAMenuItemAlongToItsRelease")
+// Dear ImGui runs a menu item on any release over it: a swipe scrolls the menu and takes that release back, a tap keeps it.
+TEST_CASE("AFingerSwipeScrollsAMenuAndRunsNoItemWhileATapDoes")
 {
 	TouchedButton context;
 	ui::FingerScroll scroll;
@@ -858,9 +858,73 @@ TEST_CASE("AFingerSwipeDoesNotCarryAMenuItemAlongToItsRelease")
 		DrawScrollFrame(scroll, draw);
 	}
 
-	SwipeFinger(scroll, item, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+	const ImVec2 pressed = item;
+	SwipeFinger(scroll, pressed, ImVec2(0.0f, -SWIPE_PIXELS), draw);
 	CHECK(!hasRunThePressedItem);
-	CHECK(scrollY == 0.0f);
+	CHECK(scrollY > 0.0f);
+
+	// item 10 is where the swipe carried it
+	SwipeFinger(scroll, item, ImVec2(0.0f, 0.0f), draw);
+	CHECK(hasRunThePressedItem);
+}
+
+TEST_CASE("AFingerSwipeThatStartsOnASubmenuScrollsTheMenu")
+{
+	TouchedButton context;
+	ui::FingerScroll scroll;
+	ImVec2 header = ImVec2(0.0f, 0.0f);
+	bool hasRunAnItem = false;
+	f32 scrollY = 0.0f;
+	bool isOpened = false;
+	const auto draw = [&]
+	{
+		if (!isOpened)
+		{
+			ImGui::OpenPopup("menu");
+			isOpened = true;
+		}
+
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+
+		if (!ImGui::BeginPopup("menu"))
+		{
+			return;
+		}
+
+		for (u32 i = 0; i < 60; ++i)
+		{
+			ImGui::PushID(static_cast<int>(i));
+
+			if (i == 10)
+			{
+				if (ImGui::BeginMenu("more"))
+				{
+					hasRunAnItem = ImGui::MenuItem("inner") || hasRunAnItem;
+					ImGui::EndMenu();
+				}
+
+				header = ImVec2(ImGui::GetItemRectMin().x + 10.0f, ImGui::GetItemRectMin().y + 5.0f);
+			}
+			else
+			{
+				hasRunAnItem = ImGui::MenuItem("item") || hasRunAnItem;
+			}
+
+			ImGui::PopID();
+		}
+
+		scrollY = ImGui::GetScrollY();
+		ImGui::EndPopup();
+	};
+
+	for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+	{
+		DrawScrollFrame(scroll, draw);
+	}
+
+	SwipeFinger(scroll, header, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+	CHECK(!hasRunAnItem);
+	CHECK(scrollY > 0.0f);
 }
 
 TEST_CASE("AVerticalFingerDragInAColourSquarePicksAColour")

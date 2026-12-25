@@ -94,6 +94,7 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts are not
 | Gesture | Action | Tested by |
 | --- | --- | --- |
 | One-finger swipe up or down in a panel with more rows than room | Scroll the panel; the value under the finger stays as it is. A drag that starts sideways changes the value or moves the row | `AFingerSwipeFromAValueFieldScrollsTheInspectorAndKeepsTheValue` |
+| One-finger swipe up or down in a menu or popup taller than the screen | Scroll it; no item runs | `EveryMainMenuOfAPhoneFitsOrScrollsToItsLastRowByFinger` |
 | Two-finger drag on the canvas | Pan the view (the finger centre acts as a middle-button drag) | none |
 | Pinch on the canvas | Zoom around the fingers (about one wheel notch per 10 % change of the finger distance) | none |
 | Touchpad two-finger scroll | Pan the view | `UiATouchpadScrollPansBothAxesAndKeepsTheZoom` (wheel-pan input) |

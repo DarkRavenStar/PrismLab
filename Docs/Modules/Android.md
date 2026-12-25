@@ -124,7 +124,7 @@ Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothin
 Source: `Source/Editor/TouchGestures.cpp` (pure maths, tests in `Tests/TouchGestureTests.cpp`) and the glue (`HandleTouch`) in `Source/Editor/EditorInput.cpp`.
 One finger keeps SDL's touch-to-mouse mapping.
 The left button selects, moves nodes and box selects.
-A swipe up or down in a panel with more rows than room scrolls that panel (`Source/UI/FingerScroll.cpp`); menus and other popups do not scroll this way.
+A swipe up or down in a panel, menu or popup with more rows than room scrolls it (`Source/UI/FingerScroll.cpp`); the item under the finger does not run, while a tap runs it.
 Two fingers do two things:
 
 - SDL's own `SDL_EVENT_PINCH_UPDATE` comes from Android's scale gesture detector.

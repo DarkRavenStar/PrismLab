@@ -7,14 +7,12 @@
 #include <cstring>
 #include <iterator>
 
+#include "Core/Hash.h"
 #include "Editor/NodeSettings.h"
 #include "Editor/NodeSettingsInspector.h"
 
 namespace
 {
-
-	constexpr u64 FNV_OFFSET = 1469598103934665603ull;
-	constexpr u64 FNV_PRIME = 1099511628211ull;
 	// a flag (a bool field) applies to the whole selection; a plain one-byte field of another type (a future u8 or enum
 	// field) must not, so the flags are named by their offsets instead of being guessed from the size of the edit
 	constexpr u32 BOOL_FIELD_SIZE = 1;
@@ -47,18 +45,6 @@ namespace
 		}
 
 		return false;
-	}
-
-	u64 HashText(const std::string& text, u64 seed)
-	{
-		u64 hash = seed;
-
-		for (char character : text)
-		{
-			hash = (hash ^ static_cast<u8>(character)) * FNV_PRIME;
-		}
-
-		return hash;
 	}
 
 	std::string LabelOfPath(const std::string& fieldPath)
@@ -186,7 +172,7 @@ namespace editor
 		for (const ui::FieldEdit& edit : edits)
 		{
 			changes.m_Label = LabelOfPath(edit.m_FieldPath);
-			changes.m_CoalesceKey = HashText(edit.m_FieldPath, FNV_OFFSET ^ target);
+			changes.m_CoalesceKey = core::Fnv1a64(edit.m_FieldPath, core::FNV1A_64_OFFSET_BASIS ^ target);
 			const bool isActiveField = edit.m_FieldPath == ACTIVE_FIELD_PATH;
 			AddChange(changes, rows[target], target, edit.m_Offset, edit.m_NewBytes);
 

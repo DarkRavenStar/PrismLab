@@ -10,6 +10,8 @@
 //                    window display scale divided by its pixel density. On Windows the density is 1 and the content scale
 //                    (125 %, 150 %, ...) is the UI scale; on macOS and Wayland the density carries the HiDPI factor, which
 //                    Dear ImGui already applies through DisplayFramebufferScale, so dividing it out applies it once.
+//   a screen         a window that fills its screen (a phone, a tablet) cannot be made larger: there the display's scale is
+//                    lowered until the screen holds MIN_SCREEN_SHORT_SIDE (FitUIScaleToScreen).
 //
 // Host-free: no SDL, no ImGui. The host (EditorHost.cpp) asks SDL for the two numbers and applies the result with
 // ui::ApplyScaledStyle (UI/Theme.h). Tests: Source/Editor/Tests/UIScaleTests.cpp.
@@ -26,6 +28,19 @@ namespace editor
 	inline constexpr f32 NO_UI_SCALE = 0.0f; // --ui-scale was not given
 	inline constexpr f32 MAX_FIRST_WINDOW_SHARE = 0.9f; // leaves room for the title bar and the frame
 
+	// UI units (pixels at UI scale 1) the shorter side of a screen holds, in either orientation: the menu bar with the longest
+	// menu under it, and the menu bar's width in portrait.
+	inline constexpr f32 MIN_SCREEN_SHORT_SIDE = 480.0f;
+	// A screen never lowers the scale below this share of the display's: text stays readable and a row hittable. A menu that
+	// is still too tall scrolls (UI/FingerScroll.h).
+	inline constexpr f32 MIN_SCREEN_SCALE_SHARE = 0.75f;
+
+	struct WindowSize
+	{
+		i32 m_Width = 0;
+		i32 m_Height = 0;
+	};
+
 	// True for a finite scale in [MIN_UI_SCALE, MAX_UI_SCALE].
 	bool IsValidUIScale(f32 scale);
 
@@ -36,15 +51,14 @@ namespace editor
 	// valid range; a number that is not positive and finite counts as 1.
 	f32 DisplayUIScale(f32 windowDisplayScale, f32 windowPixelDensity);
 
-	// The scale the editor runs at: `requested` (NO_UI_SCALE = not given), else HEADLESS_UI_SCALE for a headless run, else
-	// DisplayUIScale of the window.
-	f32 ResolveUIScale(f32 requested, bool isHeadless, f32 windowDisplayScale, f32 windowPixelDensity);
+	// `displayUIScale` for a window that fills its screen, whose usable area is `screen` in window coordinates: lowered until
+	// the shorter side holds MIN_SCREEN_SHORT_SIDE, by MIN_SCREEN_SCALE_SHARE at most, never raised. An empty `screen` (the
+	// user sizes the window) keeps the display's scale.
+	f32 FitUIScaleToScreen(f32 displayUIScale, WindowSize screen);
 
-	struct WindowSize
-	{
-		i32 m_Width = 0;
-		i32 m_Height = 0;
-	};
+	// The scale the editor runs at: `requested` (NO_UI_SCALE = not given), else HEADLESS_UI_SCALE for a headless run, else
+	// DisplayUIScale of the window, fitted to `screen` (FitUIScaleToScreen).
+	f32 ResolveUIScale(f32 requested, bool isHeadless, f32 windowDisplayScale, f32 windowPixelDensity, WindowSize screen = {});
 
 	// The size of the first window: `size` times the display's content scale, so that a 150 % display shows as much of the
 	// editor as a 100 % one. It keeps its proportions, takes at most MAX_FIRST_WINDOW_SHARE of the usable area (0 = not known)

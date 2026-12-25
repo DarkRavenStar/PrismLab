@@ -38,6 +38,7 @@
 #include "Editor/PerformancePanel.h"
 #include "Editor/StressGPU.h"
 #include "Editor/StressPanel.h"
+#include "Editor/UIScale.h"
 #include "Editor/Workspace.h"
 #include "Jobs/JobSystem.h"
 #include "Material/NodeCatalog.h"
@@ -3875,4 +3876,181 @@ TEST_CASE("PreferencesNameTheVersion")
 
 	CHECK(ui::FindWidgetRow(workspace->m_Widgets, "Workspace/TextDisabled/Version") != nullptr);
 	workspace->m_Probe = nullptr;
+}
+
+namespace
+{
+	// A finger's press at `start`, a move by `delta` in a few frames, and the release.
+	void TouchEditor(ed::Workspace& workspace, ImVec2 start, ImVec2 delta)
+	{
+		constexpr u32 MOVE_FRAMES = 8;
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+		io.AddMousePosEvent(start.x, start.y);
+		DrawEditorFrame(workspace);
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		DrawEditorFrame(workspace);
+
+		for (u32 frame = 1; frame <= MOVE_FRAMES; ++frame)
+		{
+			const f32 part = static_cast<f32>(frame) / static_cast<f32>(MOVE_FRAMES);
+			io.AddMousePosEvent(start.x + delta.x * part, start.y + delta.y * part);
+			DrawEditorFrame(workspace);
+		}
+
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		DrawEditorFrame(workspace);
+		DrawEditorFrame(workspace);
+	}
+
+	// A phone screen in pixels, with the display's scale and the scale the user picked (NO_UI_SCALE: none).
+	struct PhoneScreen
+	{
+		const char* m_Name;
+		ed::WindowSize m_Size;
+		f32 m_DisplayScale;
+		f32 m_ChosenScale;
+	};
+
+	constexpr PhoneScreen PHONE_SCREENS[] =
+	{
+		{
+			"Pixel 6 Pro landscape",
+			{ 3120, 1440 },
+			3.5f,
+			ed::NO_UI_SCALE,
+		},
+		{
+			"Pixel 6 Pro portrait",
+			{ 1440, 3120 },
+			3.5f,
+			ed::NO_UI_SCALE,
+		},
+		{
+			"small phone landscape",
+			{ 1280, 720 },
+			2.0f,
+			ed::NO_UI_SCALE,
+		},
+		{
+			"Pixel 6 Pro landscape, the display's scale chosen",
+			{ 3120, 1440 },
+			3.5f,
+			3.5f,
+		},
+	};
+
+	struct MainMenu
+	{
+		const char* m_Name; // in the widget table
+		const char* m_LastRow;
+	};
+
+	constexpr MainMenu MAIN_MENUS[] =
+	{
+		{ "Workspace/BeginMenu/File", "Workspace/MenuItem/Quit" },
+		{ "Workspace/BeginMenu/Edit", "Workspace/MenuItem/Preferences..." },
+		{ "Workspace/BeginMenu/View", "Workspace/MenuItem/Reset panel layout" },
+		{ "Workspace/BeginMenu/Node", "Workspace/MenuItem/Frame selection" },
+		{ "Workspace/BeginMenu/Help", "Workspace/BeginMenu/Tours" },
+	};
+
+	f32 UseScreen(HeadlessUI& headless, const PhoneScreen& screen)
+	{
+		const f32 scale = ed::ResolveUIScale(screen.m_ChosenScale, false, screen.m_DisplayScale, 1.0f, screen.m_Size);
+		ImGuiIO& io = ImGui::GetIO();
+		io.DisplaySize = ImVec2(static_cast<f32>(screen.m_Size.m_Width), static_cast<f32>(screen.m_Size.m_Height));
+		io.DeltaTime = 1.0f / EDITOR_FRAMES_PER_SECOND;
+		ui::ApplyScaledStyle(headless.m_Ui, ImGui::GetStyle(), scale);
+
+		return scale;
+	}
+} // namespace
+
+TEST_CASE("EveryMainMenuOfAPhoneFitsOrScrollsToItsLastRowByFinger")
+{
+	for (const PhoneScreen& screen : PHONE_SCREENS)
+	{
+		for (const MainMenu& menu : MAIN_MENUS)
+		{
+			HeadlessUI headless;
+			const f32 scale = UseScreen(headless, screen);
+			const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+			const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+			StartWorkspace(*workspace, "empty");
+			workspace->m_Probe = probe.get();
+			DrawEditorFrame(*workspace);
+			CAPTURE(screen.m_Name);
+			CAPTURE(menu.m_Name);
+
+			const ui::WidgetRow* const title = ui::FindWidgetRow(workspace->m_Widgets, menu.m_Name);
+			REQUIRE(title != nullptr);
+			CHECK(title->m_Rect.max.x <= ImGui::GetIO().DisplaySize.x);
+			const ui::Vec2 titleCenter = ui::RectCenter(title->m_Rect);
+			TouchEditor(*workspace, ImVec2(titleCenter.x, titleCenter.y), ImVec2(0.0f, 0.0f));
+			DrawEditorFrame(*workspace);
+
+			const ImGuiContext& context = *ImGui::GetCurrentContext();
+			REQUIRE(context.OpenPopupStack.Size == 1);
+			const ImGuiWindow* const popup = context.OpenPopupStack[0].Window;
+			REQUIRE(popup != nullptr);
+			const std::string measured = std::string(screen.m_Name) + ", " + menu.m_Name + ": scale " +
+				std::to_string(scale) +
+				", menu " + std::to_string(popup->Size.y) + " px, rows " +
+				std::to_string(popup->ContentSize.y) +
+				" px, screen " + std::to_string(ImGui::GetIO().DisplaySize.y);
+
+			MESSAGE(measured);
+			CHECK(popup->Pos.y >= 0.0f);
+			CHECK(popup->Pos.y + popup->Size.y <= ImGui::GetIO().DisplaySize.y);
+
+			// a scale the screen was fitted to needs no scrolling
+			if (screen.m_ChosenScale == ed::NO_UI_SCALE)
+			{
+				CHECK(popup->ScrollMax.y == 0.0f);
+			}
+
+			const ImVec2 middle = ImVec2(popup->Pos.x + popup->Size.x * 0.5f, popup->Pos.y + popup->Size.y * 0.8f);
+
+			if (popup->ScrollMax.y > 0.0f)
+			{
+				TouchEditor(*workspace, middle, ImVec2(0.0f, -popup->Size.y * 0.7f));
+				TouchEditor(*workspace, middle, ImVec2(0.0f, -popup->Size.y * 0.7f));
+				CHECK(popup->Scroll.y == popup->ScrollMax.y);
+			}
+
+			CHECK(context.OpenPopupStack.Size >= 1);
+			CHECK(workspace->m_PendingDiscard == ed::DiscardAction::NONE);
+			const ui::WidgetRow* const last = ui::FindWidgetRow(workspace->m_Widgets, menu.m_LastRow);
+			REQUIRE(last != nullptr);
+			CHECK(last->m_IsVisible);
+			workspace->m_Probe = nullptr;
+		}
+	}
+}
+
+TEST_CASE("APhoneStartsWithTheWholeMaterialInView")
+{
+	HeadlessUI headless;
+	UseScreen(headless, PHONE_SCREENS[0]);
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	ed::InitializeWorkspace
+	(
+		*workspace,
+		{
+			.m_Scene = "material",
+			.m_IsScripted = true,
+			.m_ShouldShowWholeGraph = true,
+		},
+		{ .m_Registry = &Registry() }
+	);
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ui::CanvasState& canvas = workspace->m_Canvas;
+	REQUIRE(!workspace->m_Document->View().m_Nodes.empty());
+	CHECK(ui::ContainsRect(ui::VisibleWorldRect(canvas.m_View, canvas.m_ScreenSize), canvas.m_Bounds));
 }

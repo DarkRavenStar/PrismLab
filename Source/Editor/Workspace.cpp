@@ -6478,7 +6478,7 @@ namespace editor
 		// The new document can have the revision, the counts and even the address of the old one.
 		workspace.m_Canvas.m_LayoutCache = {};
 		workspace.m_Canvas.m_IsFitPending = true;
-		workspace.m_Canvas.m_InitialMinZoom = INITIAL_MIN_ZOOM;
+		workspace.m_Canvas.m_InitialMinZoom = workspace.m_Options.m_ShouldShowWholeGraph ? 0.0f : INITIAL_MIN_ZOOM;
 		workspace.m_Canvas.m_DragType = ui::DragType::NONE;
 		ui::EndValueEdit(workspace.m_Canvas);
 		// The popups name sockets and nodes of the old document by index.

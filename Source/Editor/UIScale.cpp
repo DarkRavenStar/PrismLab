@@ -54,7 +54,22 @@ namespace editor
 		return std::clamp(displayScale / pixelDensity, MIN_UI_SCALE, MAX_UI_SCALE);
 	}
 
-	f32 ResolveUIScale(f32 requested, bool isHeadless, f32 windowDisplayScale, f32 windowPixelDensity)
+	f32 FitUIScaleToScreen(f32 displayUIScale, WindowSize screen)
+	{
+		const i32 shortSide = std::min(screen.m_Width, screen.m_Height);
+
+		if (shortSide <= 0)
+		{
+			return displayUIScale;
+		}
+
+		const f32 fitting = static_cast<f32>(shortSide) / MIN_SCREEN_SHORT_SIDE;
+		const f32 smallest = displayUIScale * MIN_SCREEN_SCALE_SHARE;
+
+		return std::clamp(std::clamp(fitting, smallest, displayUIScale), MIN_UI_SCALE, MAX_UI_SCALE);
+	}
+
+	f32 ResolveUIScale(f32 requested, bool isHeadless, f32 windowDisplayScale, f32 windowPixelDensity, WindowSize screen)
 	{
 		if (IsValidUIScale(requested))
 		{
@@ -66,7 +81,7 @@ namespace editor
 			return HEADLESS_UI_SCALE;
 		}
 
-		return DisplayUIScale(windowDisplayScale, windowPixelDensity);
+		return FitUIScaleToScreen(DisplayUIScale(windowDisplayScale, windowPixelDensity), screen);
 	}
 
 	WindowSize FirstWindowSize(WindowSize size, f32 displayContentScale, WindowSize usableArea)

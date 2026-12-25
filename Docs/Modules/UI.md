@@ -110,6 +110,7 @@ Panels ask for a meaning (`ColorRole::NODE_BODY`, `STATUS_ERROR`, ...), never fo
 A `ui::Context` owns the three fonts (regular, bold, monospace), the optional MSDF backends for them and the UI scale, so two windows or two tests can hold different ones.
 `ApplyScaledStyle` rebuilds the Dear ImGui style from the unscaled palette every time and scales every size by the UI scale (so a second call never compounds), and Dear ImGui 1.93 rasterises each glyph at its final pixel size, which keeps text sharp ([Theme.h](../../Source/UI/Theme.h#L144-L148)).
 The canvas multiplies its geometry by the same scale through `View::m_PixelScale`.
+A phone's window fills its screen: there the editor lowers the display's scale until the shorter side of the screen holds the menu bar and its longest menu, but never below three quarters of it ([UIScale.h](../../Source/Editor/UIScale.h)).
 
 ## The inspector
 

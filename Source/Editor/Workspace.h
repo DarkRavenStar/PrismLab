@@ -196,6 +196,8 @@ namespace editor
 		bool m_IsTourAutoPlayed = false;
 		// --perf-hud: the Performance HUD from the first frame
 		bool m_ShouldShowPerformanceHUD = false;
+		// A small screen: a graph opens with all its nodes in view, however small.
+		bool m_ShouldShowWholeGraph = false;
 	};
 
 	// What the File menu asked the window host to do (it opens the file dialog and clears the request).

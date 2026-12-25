@@ -151,6 +151,12 @@ namespace
 	constexpr float SELF_TEST_SECONDS_PER_FRAME = 1.0f / 60.0f;
 	// crash files land in the preferences folder
 	constexpr const char* CRASH_FILE_PREFIX = "PrismLabEditor-Crash";
+	// A phone app: its files are in a package, and its one window fills the screen.
+#if defined(__ANDROID__) || defined(PRISMLAB_OHOS_APP)
+	constexpr bool IS_APP_PACKAGE = true;
+#else
+	constexpr bool IS_APP_PACKAGE = false;
+#endif
 
 #ifdef __ANDROID__
 	// Keeps the menu bar and the dock space out from under the status and navigation bars. Call after ImGui::NewFrame
@@ -954,11 +960,6 @@ namespace
 		layoutFile = editor::LayoutFilePath(preferencesFolder, mode == editor::ClipboardMode::PRIVATE);
 		SDL_free(preferencesFolder);
 
-#if defined(__ANDROID__) || defined(PRISMLAB_OHOS_APP)
-		constexpr bool IS_APP_PACKAGE = true;
-#else
-		constexpr bool IS_APP_PACKAGE = false;
-#endif
 		io.IniFilename = editor::ChooseLayoutFile(layoutFile, io.IniFilename, IS_APP_PACKAGE);
 	}
 
@@ -1054,12 +1055,24 @@ namespace
 		SDL_Window* window = host.m_Window.m_Window;
 		const f32 displayScale = SDL_GetWindowDisplayScale(window);
 		const f32 pixelDensity = SDL_GetWindowPixelDensity(window);
+		editor::WindowSize screen;
+		[[maybe_unused]] SDL_Rect safeArea;
+
+		if constexpr (IS_APP_PACKAGE)
+		{
+			if (SDL_GetWindowSafeArea(window, &safeArea))
+			{
+				screen = { .m_Width = safeArea.w, .m_Height = safeArea.h };
+			}
+		}
+
 		const f32 scale = editor::ResolveUIScale
 		(
 			editor::IsValidUIScale(userScale) ? userScale : host.m_Options.m_UIScale,
 			host.m_IsHeadless,
 			displayScale,
-			pixelDensity
+			pixelDensity,
+			screen
 		);
 
 		ui::ApplyScaledStyle(application.m_Ui, ImGui::GetStyle(), scale);
@@ -2137,8 +2150,11 @@ namespace
 		const bool isUserScaleValid =
 			editor::IsValidUIScale(userScale) && (!isHostScaleValid || loop.m_IsUIScaleSettingChanged);
 
-		if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED && !host.m_IsHeadless &&
-			(!isHostScaleValid || isUserScaleValid))
+		// the system bars of a phone are known, or move, after the window exists: the scale fits what they leave
+		const bool isScaleSourceChanged = event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED ||
+			(IS_APP_PACKAGE && event.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED);
+
+		if (isScaleSourceChanged && !host.m_IsHeadless && (!isHostScaleValid || isUserScaleValid))
 		{
 			ApplyHostUIScale(*host.m_Application, host, userScale);
 		}
@@ -4009,6 +4025,7 @@ namespace
 		const std::string exampleFolder = std::string(host.m_BasePath ? host.m_BasePath : "") + "Examples/";
 #endif
 		options.m_Workspace.m_ExampleFolder = exampleFolder.c_str();
+		options.m_Workspace.m_ShouldShowWholeGraph = IS_APP_PACKAGE;
 		editor::InitializeWorkspace(workspace, options.m_Workspace, *host.m_Engine);
 		workspace.m_ShouldShowFramesPerSecond = !host.m_IsHeadless;
 		workspace.m_SystemConsole = platform::ReadSystemConsole();

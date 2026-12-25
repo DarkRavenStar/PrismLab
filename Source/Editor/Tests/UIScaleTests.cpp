@@ -333,3 +333,35 @@ TEST_CASE("RendererChoiceStartsAWindowOnNativeVulkanAndFallsBackOnlyWhenNotNamed
 	CHECK(editor::MayFallBackFromNativeVulkan(nullptr));
 	CHECK(editor::MayFallBackFromNativeVulkan(editor::AUTO_RENDERER_NAME));
 }
+
+// A window that fills its screen cannot be made larger: the scale comes down until the longest menu fits, but not so far
+// that text and rows get too small. Sizes in pixels, as a phone's window coordinates are.
+TEST_CASE("AScreenLowersTheScaleUntilItsShorterSideHoldsTheLayout")
+{
+	constexpr f32 PIXEL_6_PRO_SCALE = 3.5f;
+	constexpr editor::WindowSize LANDSCAPE = { .m_Width = 3120, .m_Height = 1440 };
+	constexpr editor::WindowSize PORTRAIT = { .m_Width = 1440, .m_Height = 3120 };
+	CHECK(IsNear(editor::FitUIScaleToScreen(PIXEL_6_PRO_SCALE, LANDSCAPE), 3.0f));
+	CHECK(IsNear(editor::FitUIScaleToScreen(PIXEL_6_PRO_SCALE, PORTRAIT), 3.0f));
+
+	constexpr editor::WindowSize SMALL_PHONE = { .m_Width = 1280, .m_Height = 720 };
+	constexpr f32 SMALL_PHONE_SCALE = 2.0f;
+	CHECK(IsNear(editor::FitUIScaleToScreen(SMALL_PHONE_SCALE, SMALL_PHONE), 1.5f));
+
+	// the readable share is the floor
+	constexpr editor::WindowSize TINY = { .m_Width = 800, .m_Height = 480 };
+	CHECK(IsNear(editor::FitUIScaleToScreen(SMALL_PHONE_SCALE, TINY), SMALL_PHONE_SCALE * editor::MIN_SCREEN_SCALE_SHARE));
+
+	// a tablet has room: the display's scale stays
+	constexpr editor::WindowSize TABLET = { .m_Width = 2560, .m_Height = 1600 };
+	CHECK(IsNear(editor::FitUIScaleToScreen(SMALL_PHONE_SCALE, TABLET), SMALL_PHONE_SCALE));
+}
+
+TEST_CASE("AResizableWindowAndAChosenScaleAreNotFittedToAScreen")
+{
+	constexpr editor::WindowSize SMALL = { .m_Width = 800, .m_Height = 480 };
+	CHECK(IsNear(editor::FitUIScaleToScreen(WINDOWS_150_PERCENT, {}), WINDOWS_150_PERCENT));
+	CHECK(IsNear(editor::ResolveUIScale(editor::NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
+	CHECK(IsNear(editor::ResolveUIScale(3.5f, false, 3.5f, 1.0f, SMALL), 3.5f));
+	CHECK(editor::ResolveUIScale(editor::NO_UI_SCALE, true, 3.5f, 1.0f, SMALL) == editor::HEADLESS_UI_SCALE);
+}
