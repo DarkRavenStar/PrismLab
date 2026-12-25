@@ -4027,6 +4027,7 @@ namespace
 #endif
 		options.m_Workspace.m_ExampleFolder = exampleFolder.c_str();
 		options.m_Workspace.m_ShouldShowWholeGraph = IS_APP_PACKAGE;
+		options.m_Workspace.m_IsWithoutWindow = host.m_IsHeadless;
 		editor::InitializeWorkspace(workspace, options.m_Workspace, *host.m_Engine);
 		workspace.m_ShouldShowFramesPerSecond = !host.m_IsHeadless;
 		workspace.m_SystemConsole = platform::ReadSystemConsole();

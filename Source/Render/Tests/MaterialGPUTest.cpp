@@ -4,6 +4,9 @@
 // optimised, compiled by DXC through the shader service, evaluated on a 32 x 32 grid by the dump pass, and every surface field
 // of every pixel is compared with the interpreter at the same shading inputs. A value edit (parameter block rewrite, no
 // recompile) and a final lit preview are checked as well.
+// Random graphs (Source/Material/Tests/RandomMaterial.h) are compared the same way, where a rounding difference cannot decide
+// the result. PRISMLAB_RANDOM_GPU_SEEDS=<count> draws more of them (0: none), PRISMLAB_RANDOM_GPU_FIRST_SEED=<seed> starts
+// elsewhere.
 //   PrismLabRenderMaterialGPUTests [--backend direct3d12|vulkan] [--out DIR]     exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>
@@ -27,6 +30,8 @@
 #include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderService.h"
+#include "Material/Tests/RandomMaterial.h"
+#include "Material/Tests/SurfaceNumbers.h"
 #include "Reflect/Registry.h"
 #include "Render/Device.h"
 #include "Render/EditorPreview.h"
@@ -39,6 +44,7 @@
 #include "Render/Renderer.h"
 #include "Render/Tangents.h"
 #include "Render/UI/SDLTextureUpload.h"
+#include "Test/RandomSource.h"
 
 // 1 where the build has to make the shader blobs and has DXC (Tests/CMakeLists.txt, PRISMLAB_REQUIRE_DXC).
 #ifndef PRISMLAB_HAS_SHADER_BLOBS
@@ -589,6 +595,46 @@ namespace
 		}
 	}
 
+	// What the dump pass shades the grid pixel (x, y) with.
+	material::MaterialInputs MakeShadingInputs(u32 x, u32 y)
+	{
+		const render::DumpInputs dumpInputs = render::MakeDumpInputs(x, y, GRID_SIZE);
+		material::MaterialInputs shading;
+		shading.m_Uv =
+		{
+			.x = dumpInputs.m_Uv[0],
+			.y = dumpInputs.m_Uv[1],
+			.z = 0.0f,
+			.w = 0.0f,
+		};
+
+		shading.m_Normal =
+		{
+			.x = dumpInputs.m_Normal[0],
+			.y = dumpInputs.m_Normal[1],
+			.z = dumpInputs.m_Normal[2],
+			.w = 0.0f,
+		};
+
+		shading.m_Position =
+		{
+			.x = dumpInputs.m_Position[0],
+			.y = dumpInputs.m_Position[1],
+			.z = dumpInputs.m_Position[2],
+			.w = 0.0f,
+		};
+
+		shading.m_ViewDirection =
+		{
+			.x = dumpInputs.m_View[0],
+			.y = dumpInputs.m_View[1],
+			.z = dumpInputs.m_View[2],
+			.w = 0.0f,
+		};
+
+		return shading;
+	}
+
 	// Interprets every grid pixel on the CPU and compares with the GPU samples.
 	Comparison CompareWithInterpreter(
 		const material::IR& ir,
@@ -615,40 +661,7 @@ namespace
 		{
 			for (u32 x = 0; x < GRID_SIZE; ++x)
 			{
-				const render::DumpInputs dumpInputs = render::MakeDumpInputs(x, y, GRID_SIZE);
-				material::MaterialInputs shading;
-				shading.m_Uv =
-				{
-					.x = dumpInputs.m_Uv[0],
-					.y = dumpInputs.m_Uv[1],
-					.z = 0.0f,
-					.w = 0.0f,
-				};
-
-				shading.m_Normal =
-				{
-					.x = dumpInputs.m_Normal[0],
-					.y = dumpInputs.m_Normal[1],
-					.z = dumpInputs.m_Normal[2],
-					.w = 0.0f,
-				};
-
-				shading.m_Position =
-				{
-					.x = dumpInputs.m_Position[0],
-					.y = dumpInputs.m_Position[1],
-					.z = dumpInputs.m_Position[2],
-					.w = 0.0f,
-				};
-
-				shading.m_ViewDirection =
-				{
-					.x = dumpInputs.m_View[0],
-					.y = dumpInputs.m_View[1],
-					.z = dumpInputs.m_View[2],
-					.w = 0.0f,
-				};
-
+				material::MaterialInputs shading = MakeShadingInputs(x, y);
 				shading.m_Textures = textures;
 				material::MaterialSurface cpuSurface;
 				material::Interpret(ir, shading, params, values, &cpuSurface);
@@ -871,6 +884,286 @@ namespace
 		}
 
 		render::DestroyMaterial(program);
+	}
+
+	// ---- Random graphs ------------------------------------------------------------------------------------------------------
+
+	constexpr u32 DEFAULT_RANDOM_GRAPH_COUNT = 16; // one shader compile for each
+	// How the CPU's own result is probed for being decided by rounding: every parameter and input is moved by this fraction,
+	// up or down at random, this many times. A number that moves is allowed to differ by a few times as much.
+	constexpr f32 PROBE_FRACTION = 4e-6f;
+	constexpr u32 PROBE_COUNT = 6;
+	constexpr f32 PROBE_ALLOWANCE = 8.0f;
+	// a number that may differ by more than this (relative above 1, absolute below) proves nothing and is left out
+	constexpr f32 LARGEST_ALLOWED_ERROR = 0.01f;
+
+	material::test::SurfaceNumbers NumbersOf(const render::SurfaceSample& sample)
+	{
+		return
+		{
+			sample.m_BaseColor[0],
+			sample.m_BaseColor[1],
+			sample.m_BaseColor[2],
+			sample.m_Metalness,
+			sample.m_Roughness,
+			sample.m_Ior,
+			sample.m_Opacity,
+			sample.m_Emission[0],
+			sample.m_Emission[1],
+			sample.m_Emission[2],
+			sample.m_Normal[0],
+			sample.m_Normal[1],
+			sample.m_Normal[2],
+		};
+	}
+
+	material::Vec4 Nudge(material::Vec4 value, f32 fraction, engine::test::RandomSource& random)
+	{
+		const auto nudge = [&random, fraction](f32 number)
+		{
+			return number * (random.Below(2) == 0 ? 1.0f - fraction : 1.0f + fraction);
+		};
+
+		return
+		{
+			.x = nudge(value.x),
+			.y = nudge(value.y),
+			.z = nudge(value.z),
+			.w = nudge(value.w),
+		};
+	}
+
+	struct RandomComparison
+	{
+		u32 m_ComparedCount = 0;
+		u32 m_SkippedCount = 0; // decided by rounding
+		u32 m_WidenedCount = 0; // compared with more than the tolerance of the fixtures
+		u32 m_MismatchCount = 0;
+		f32 m_LargestAllowance = 0.0f; // of a compared number, relative above 1, absolute below
+		f32 m_LargestDifference = 0.0f; // between the two finite values of a compared number
+		f32 m_AllowedThere = 0.0f; // what that number was allowed to differ by
+	};
+
+	// Compares the GPU's numbers of one pixel with the interpreter's.
+	void CompareRandomPixel(
+		const material::IR& ir,
+		const std::vector<material::Vec4>& parameters,
+		const material::MaterialInputs& shading,
+		const material::test::SurfaceNumbers& gpu,
+		u32 pixel,
+		engine::test::RandomSource& random,
+		RandomComparison& comparison
+	)
+	{
+		std::vector<material::Vec4> values;
+		material::MaterialSurface surface;
+		material::Interpret(ir, shading, parameters, values, &surface);
+		const material::test::SurfaceNumbers cpu = material::test::NumbersOf(surface);
+		material::test::SurfaceNumbers spread = {};
+		// The sampler rounds to 1/256 of a texel, 1/1024 of the 4 texel wide picture. A nudge by a fraction does not move a
+		// coordinate near 0, so a graph with a texture has the wider tolerance of the texture fixtures as well.
+		constexpr f32 UV_FRACTION = 1.0f / 1024.0f;
+		const bool hasTexture = std::find(ir.m_Op.begin(), ir.m_Op.end(), material::Op::TEXTURE) != ir.m_Op.end();
+		const f32 absoluteTolerance = hasTexture ? TOLERANCE_ABSOLUTE_TEXTURE : TOLERANCE_ABSOLUTE;
+
+		for (u32 probe = 0; probe < PROBE_COUNT; ++probe)
+		{
+			std::vector<material::Vec4> nudged(parameters);
+
+			for (material::Vec4& parameter : nudged)
+			{
+				parameter = Nudge(parameter, PROBE_FRACTION, random);
+			}
+
+			material::MaterialInputs moved = shading;
+			moved.m_Uv = Nudge(shading.m_Uv, hasTexture ? UV_FRACTION : PROBE_FRACTION, random);
+			moved.m_Normal = Nudge(shading.m_Normal, PROBE_FRACTION, random);
+			moved.m_Position = Nudge(shading.m_Position, PROBE_FRACTION, random);
+			moved.m_ViewDirection = Nudge(shading.m_ViewDirection, PROBE_FRACTION, random);
+			material::Interpret(ir, moved, nudged, values, &surface);
+			const material::test::SurfaceNumbers probed = material::test::NumbersOf(surface);
+
+			for (u32 number = 0; number < material::test::SURFACE_NUMBER_COUNT; ++number)
+			{
+				const f32 distance = std::fabs(probed[number] - cpu[number]);
+				spread[number] = distance <= spread[number] ? spread[number] : distance; // a NaN stays
+			}
+		}
+
+		for (u32 number = 0; number < material::test::SURFACE_NUMBER_COUNT; ++number)
+		{
+			const f32 allowance = PROBE_ALLOWANCE * spread[number];
+			const bool isDecidedByRounding = !(allowance <= LARGEST_ALLOWED_ERROR * std::max(1.0f, std::fabs(cpu[number])));
+
+			if (isDecidedByRounding && std::isfinite(cpu[number]))
+			{
+				++comparison.m_SkippedCount;
+
+				continue;
+			}
+
+			++comparison.m_ComparedCount;
+
+			if (std::isfinite(cpu[number]))
+			{
+				const f32 relativeAllowance = allowance / std::max(1.0f, std::fabs(cpu[number]));
+				comparison.m_LargestAllowance = std::max(comparison.m_LargestAllowance, relativeAllowance);
+				const f32 difference = std::fabs(gpu[number] - cpu[number]);
+
+				if (difference > comparison.m_LargestDifference)
+				{
+					comparison.m_LargestDifference = difference;
+					comparison.m_AllowedThere = absoluteTolerance + allowance + TOLERANCE_RELATIVE * std::fabs(cpu[number]);
+				}
+			}
+
+			comparison.m_WidenedCount += allowance > absoluteTolerance ? 1u : 0u;
+			const bool isWithinAllowance = IsClose(gpu[number], cpu[number], absoluteTolerance + allowance);
+			const bool isSame = std::isfinite(cpu[number]) ? isWithinAllowance : !std::isfinite(gpu[number]);
+
+			if (!isSame)
+			{
+				if (comparison.m_MismatchCount == 0)
+				{
+					const f64 gpuNumber = gpu[number];
+					const f64 cpuNumber = cpu[number];
+					std::printf
+					(
+						"    pixel %u %s: gpu %.7g cpu %.7g\n",
+						pixel,
+						material::test::SURFACE_NUMBER_NAMES[number],
+						gpuNumber,
+						cpuNumber
+					);
+				}
+
+				++comparison.m_MismatchCount;
+			}
+		}
+	}
+
+	// One graph through the shader service and the dump pass. False when there is nothing to compare: the graph does not lower,
+	// or holds a constant no shader text can hold.
+	bool RunRandomMaterial(TestContext& context, u32 seed, bool bakeDefaults, RandomComparison& total)
+	{
+		engine::test::RandomSource random = engine::test::MakeRandomSource(seed);
+		const material::MaterialDescription description = material::test::MakeRandomDescription(Catalog(), random);
+		graph::Graph graph = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
+		material::SocketDefaults defaults;
+		material::IR ir;
+		std::vector<material::Diagnostic> diagnostics;
+		bool isUsable = material::BuildGraph(description, Catalog(), graph, defaults) == graph::Error::NONE &&
+			material::Lower(graph, Catalog(), defaults, { .m_BakeDefaults = bakeDefaults }, ir, diagnostics);
+
+		graph::DestroyGraph(graph);
+
+		if (isUsable)
+		{
+			material::Optimize(ir);
+			isUsable = material::CheckFiniteConstants(ir, diagnostics);
+		}
+
+		if (!isUsable)
+		{
+			return false;
+		}
+
+		render::MaterialProgram program;
+		render::SubmitMaterial(program, *context.m_Device, *context.m_ShaderService, context.m_NextKey++, ir, true);
+
+		for (u32 slot = 0; slot < material::TEXTURE_SLOT_COUNT; ++slot)
+		{
+			render::SetMaterialTexture(program, slot, context.m_Texture);
+		}
+
+		material::RGBA8Image textures[material::TEXTURE_SLOT_COUNT];
+		std::fill(std::begin(textures), std::end(textures), context.m_CpuTextures[0]);
+		std::vector<render::SurfaceSample> gpu;
+		const bool isReady = render::WaitMaterial(program) == render::MaterialProgramState::READY;
+		const bool isDumped = isReady && render::DumpSurface(program, GRID_SIZE, gpu);
+		RandomComparison comparison;
+
+		if (isDumped)
+		{
+			const std::vector<material::ParameterPlace> places = material::PlaceParameters(ir);
+			std::vector<material::Vec4> parameters(ir.m_Parameters.size());
+
+			for (std::size_t i = 0; i < parameters.size(); ++i)
+			{
+				parameters[i] = material::ReadParameter(program.m_Compile.m_Parameters, places[i]);
+			}
+
+			for (u32 pixel = 0; pixel < GRID_SIZE * GRID_SIZE; ++pixel)
+			{
+				material::MaterialInputs shading = MakeShadingInputs(pixel % GRID_SIZE, pixel / GRID_SIZE);
+				shading.m_Textures = textures;
+				CompareRandomPixel(ir, parameters, shading, NumbersOf(gpu[pixel]), pixel, random, comparison);
+			}
+		}
+
+		if (!isDumped || comparison.m_MismatchCount > 0)
+		{
+			std::printf
+			(
+				"  random graph %u (%s): %s, %u of %u numbers differ  FAIL\n",
+				seed,
+				bakeDefaults ? "baked" : "live",
+				isDumped ? "drawn" : (isReady ? "not drawn" : program.m_Compile.m_Error.c_str()),
+				comparison.m_MismatchCount,
+				comparison.m_ComparedCount
+			);
+
+			std::printf("%s\n", material::EmitHLSL(ir, {}).c_str());
+			++context.m_FailureCount;
+		}
+
+		total.m_ComparedCount += comparison.m_ComparedCount;
+		total.m_SkippedCount += comparison.m_SkippedCount;
+		total.m_WidenedCount += comparison.m_WidenedCount;
+		total.m_MismatchCount += comparison.m_MismatchCount;
+		total.m_LargestAllowance = std::max(total.m_LargestAllowance, comparison.m_LargestAllowance);
+
+		if (comparison.m_LargestDifference > total.m_LargestDifference)
+		{
+			total.m_LargestDifference = comparison.m_LargestDifference;
+			total.m_AllowedThere = comparison.m_AllowedThere;
+		}
+
+		render::DestroyMaterial(program);
+
+		return true;
+	}
+
+	void RunRandomMaterials(TestContext& context, u32 firstSeed, u32 count)
+	{
+		std::printf("random graphs %u to %u\n", firstSeed, firstSeed + count - 1);
+		RandomComparison total;
+		u32 comparedGraphCount = 0;
+
+		for (u32 seed = firstSeed; seed < firstSeed + count; ++seed)
+		{
+			const bool isLiveCompared = RunRandomMaterial(context, seed, false, total);
+			const bool isBakedCompared = RunRandomMaterial(context, seed, true, total);
+			comparedGraphCount += isLiveCompared || isBakedCompared ? 1u : 0u;
+		}
+
+		std::printf
+		(
+			"    %u of %u graphs drawn, %u numbers compared (%u with a widened tolerance), %u left out (rounding decides them)\n",
+			comparedGraphCount,
+			count,
+			total.m_ComparedCount,
+			total.m_WidenedCount,
+			total.m_SkippedCount
+		);
+
+		const f64 largestAllowance = total.m_LargestAllowance;
+		std::printf("    largest widening of a tolerance: %.3g\n", largestAllowance);
+		const f64 largestDifference = total.m_LargestDifference;
+		const f64 allowedThere = total.m_AllowedThere;
+		std::printf("    largest difference: %.3g, allowed there: %.3g\n", largestDifference, allowedThere);
+		Check(context, total.m_ComparedCount > total.m_SkippedCount, "most numbers of the random graphs can be compared");
+		Check(context, total.m_MismatchCount == 0, "the GPU draws random graphs as the interpreter computes them");
 	}
 
 	// Texture slots: the generated text of the orange fixture, with EvaluateMaterial renamed and wrapped so that the base
@@ -3054,6 +3347,13 @@ int main(int argc, char** argv)
 	{
 		RunFixture(context, build, false);
 		RunFixture(context, build, true);
+	}
+
+	const u32 randomCount = engine::test::EnvironmentNumber("PRISMLAB_RANDOM_GPU_SEEDS", DEFAULT_RANDOM_GRAPH_COUNT);
+
+	if (randomCount > 0)
+	{
+		RunRandomMaterials(context, engine::test::EnvironmentNumber("PRISMLAB_RANDOM_GPU_FIRST_SEED", 1), randomCount);
 	}
 
 	RunTextureSlot(context);

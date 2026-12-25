@@ -117,7 +117,7 @@ Everything works without it.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Render/GLTFImport.cpp:963` from the repository root.
 - A header line `// Guide: Docs/Learn/06-AssetImport.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
+- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

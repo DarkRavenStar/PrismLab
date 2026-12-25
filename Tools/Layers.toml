@@ -1,7 +1,7 @@
 # Tools/Layers.toml
-# Layer of every library target. A target may link only targets of the same or a lower layer (Tools/CheckLayers.py).
+# Layer of every library target. A target may link only targets of the same or a lower layer (Tools/CheckSource.py --rule layers).
 # Both the real name and the ALIAS name are listed. Every add_library target must be listed here or in `unlayered` below:
-# Tools/CheckLayers.py fails on a target in neither, so a new library cannot skip the dependency rule by being forgotten.
+# The rule fails on a target in neither, so a new library cannot skip the dependency rule by being forgotten.
 # Executables and tests are not libraries and are not checked.
 # Layer meaning: 0 core / platform / profile, 2 jobs, 3 reflect / undo / compress, 4 graph / ui, 5 material / render_core / render_import, 6 render_gpu / render_ui / scene,
 # 7 editor / cli. Docs/ARCHITECTURE.md shows the same table as a diagram.

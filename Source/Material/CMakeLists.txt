@@ -89,6 +89,13 @@ if(PRISMLAB_BUILD_TESTS)
     # Random graphs through the compiler, the optimizer, both interpreters, glslang and MaterialX.
     engine_add_tests(PrismLabMaterialRandomGraphTests TEST prismlab_material_random_graph_tests
         SOURCES Tests/MaterialRandomGraphTests.cpp LIBS prismlab::material)
+    # Every node output into every node input: the evaluators and both shader compilers.
+    engine_add_tests(PrismLabMaterialPairwiseGraphTests TEST prismlab_material_pairwise_graph_tests
+        SOURCES Tests/PairwiseGraphTests.cpp LIBS prismlab::material)
+    set_tests_properties(prismlab_material_pairwise_graph_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED
+    if(PRISMLAB_REQUIRE_DXC)
+        target_compile_definitions(PrismLabMaterialPairwiseGraphTests PRIVATE PRISMLAB_REQUIRE_DXC)
+    endif()
     engine_add_tests(PrismLabMaterialTests TEST prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp Tests/InterpretPacketTests.cpp LIBS prismlab::material engine::core_study)
     target_compile_definitions(PrismLabMaterialTests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
     if(PRISMLAB_ENABLE_GLSLANG)

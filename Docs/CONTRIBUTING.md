@@ -74,15 +74,15 @@ Outside the test and benchmark folders, the lint step of `Check.py` rejects:
   give each worker its own data and merge at a join point, or use the job system.
 
 The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/LintRules.toml](../Tools/LintRules.toml); the caps may shrink, never grow.
-`Tools/CheckLintCaps.py` checks that: a cap higher than at the merge base with `main` fails the lint step.
-`Tools/CheckAllocationBudgets.py` does the same for the counted `operator new` budgets of the allocation tests (`Source/*/Tests/*AllocationTests.cpp`): a budget may shrink, never grow, and is not deleted.
+`Tools/CheckRepository.py --rule lint-caps` checks that: a cap higher than at the merge base with `main` fails the lint step.
+`Tools/CheckRepository.py --rule allocations` does the same for the counted `operator new` budgets of the allocation tests (`Source/*/Tests/*AllocationTests.cpp`): a budget may shrink, never grow, and is not deleted.
 The per-file rules (containers, function length, nesting, local types, acronyms, regex rules) live in that file and run through [Tools/Lint.py](../Tools/Lint.py); the layer, integration, include-cap and natvis checks have their own files (see [TOOLS.md](TOOLS.md)); run Lint.py with `python -IB Tools/Lint.py` (`--only acronyms`, `--selftest`).
 Per-frame or per-edit work in these modules does not allocate: reuse member buffers or take scratch memory from `core::ScratchScope`.
 
 ## Commits
 
 A commit that changes the code of a module changes that module's tests too, or its message ends with a `Test: <what ran>` trailer (`Test: none, comment only` is allowed).
-`.githooks/commit-msg` warns when it is missing, after `git config core.hooksPath .githooks` once per clone (which also turns on the checks of `.githooks/pre-commit`); `git config prismlab.enforceTestTrailer true` makes it refuse, and `python -I Tools/CheckTestTrailer.py --range <base>..HEAD` checks a branch.
+`.githooks/commit-msg` warns when it is missing, after `git config core.hooksPath .githooks` once per clone (which also turns on the checks of `.githooks/pre-commit`); `git config prismlab.enforceTestTrailer true` makes it refuse, and `python -I Tools/CheckRepository.py --rule test-trailer --range <base>..HEAD` checks a branch.
 
 - One change per commit, and every commit builds.
 - The subject says what changed, in plain words.

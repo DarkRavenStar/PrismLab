@@ -2603,3 +2603,13 @@ TEST_CASE("ARecoveredSceneOfAnotherLayoutKeepsItsFile")
 	REQUIRE(HasRecoveredNode(*next));
 	CHECK(!editor::IsFileMissing(lostPath.c_str()));
 }
+
+TEST_CASE("ARunWithoutAWindowAsksForNoFileDialog")
+{
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	workspace->m_Options.m_IsWithoutWindow = true;
+	workspace->m_FileRequest = editor::FileRequest::OPEN_DOCUMENT;
+
+	CHECK(editor::TakeFileRequest(*workspace, false) == editor::FileRequest::NONE);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
+}

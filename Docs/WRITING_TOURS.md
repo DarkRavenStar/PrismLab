@@ -216,7 +216,7 @@ With an existing editor executable, create an empty output directory and run:
 ```powershell
 New-Item -ItemType Directory -Force tour-frames
 <editor-executable> --tour Source/Editor/Tours/NodeEditorBasics.tour.json --tour-frames tour-frames/frame-
-python -I Tools/EncodeTour.py tour-frames/frame- tour.mp4
+python -I Tools/SceneScreenshots.py --encode tour-frames/frame- tour.mp4
 ```
 
 The editor runs headless, writes `frame-000001.png` onwards, and advances one step every 120 frames.

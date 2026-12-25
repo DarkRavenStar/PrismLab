@@ -2,7 +2,7 @@
 # __FILE__ otherwise holds the full path of every source file, so a released program would name the folder it was built in
 # (log and assert lines, profiler zones, SDL's messages). In the Release configurations the repository folder is cut off, which
 # leaves repository-relative names (Source\Core\Allocator.cpp). Debug keeps full paths for the debugger. Include this before
-# any target: the options apply to every target created after it. Tools/CheckBuildPaths.py checks a built program.
+# any target: the options apply to every target created after it. `Tools/CheckBinaries.py --rule paths` checks a built program.
 #   cl          /d1trimfile:<folder>\        cuts the folder off __FILE__ and changes nothing else. Microsoft does not document
 #                                            it (in use: https://github.com/bazelbuild/bazel/issues/9466). The other way,
 #                                            /pathmap with /experimental:deterministic, is no better documented for C++ and

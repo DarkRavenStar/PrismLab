@@ -131,7 +131,7 @@ Everything works without it.
 - From a terminal, run `code -g Source/Undo/UndoHistory.cpp:1003` from the repository root.
 - A header line `// Guide: Docs/Learn/05-UndoTree.md` is a plain path: copy it into `Ctrl+P`.
 - Without Visual Studio or GDB, read the tables as plain rows: print `history.m_Steps` and `history.m_Changes` with any debugger.
-- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
+- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

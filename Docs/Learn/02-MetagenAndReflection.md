@@ -122,7 +122,7 @@ Everything works without it.
 - From a terminal, run `code -g Tools/Metagen/Src/Emit.cpp:244` from the repository root.
 - A header line `// Guide: Docs/Learn/02-MetagenAndReflection.md` is a plain path: copy it into `Ctrl+P`.
 - Without the extension's designated-initializer helpers, write comment tags by hand as shown above; the generated check tells you if a name is wrong.
-- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
+- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

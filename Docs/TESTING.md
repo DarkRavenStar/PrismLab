@@ -55,17 +55,17 @@ Then, once per run:
    Differences are a FAIL by default and a WARN with `--no-enforce-format`.
    A format check that cannot run is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL.
 2. `lint`:
-   - [CheckLayers.py](../Tools/CheckLayers.py): no link to a higher layer.
-   - [CheckIntegration.py](../Tools/CheckIntegration.py): no bypass of the shared job system or registry.
-   - [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py): member names in comments exist.
-   - [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py): `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
-   - The selftests of every `Check*.py` script and of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py`, `Lint.py`, `SceneScreenshots.py`, `SymbolizeCrash.py`, `PackageRelease.py` and the reflection benchmark script, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
-   - [CheckDocLinks.py](../Tools/CheckDocLinks.py):
+   - [CheckSource.py](../Tools/CheckSource.py) `--rule layers`: no link to a higher layer.
+   - [CheckSource.py](../Tools/CheckSource.py) `--rule integration`: no bypass of the shared job system or registry.
+   - [CheckSource.py](../Tools/CheckSource.py) `--rule comments`: member names in comments exist.
+   - [CheckSource.py](../Tools/CheckSource.py) `--rule reflected`: `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
+   - The selftests of the rules of `CheckSource.py`, `CheckRepository.py` and `CheckBinaries.py` and of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py`, `Lint.py`, `SceneScreenshots.py`, `SymbolizeCrash.py`, `PackageRelease.py` and the reflection benchmark script, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
+   - [CheckRepository.py](../Tools/CheckRepository.py) `--rule links`:
      every link of the Markdown files under `Docs/` and of `README.md`, and the `// Guide:` comments of the learning guides.
    - The rules of [LintRules.toml](../Tools/LintRules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
-   the codeformat tests and `TestCLI.py`, `LintTests` (the lint rules' unit tests, built from `Tools/Lint` with its own preset), `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and struct-layout scripts (`TestAndroid.py`, `TestOHOS.py`, `TestStructLayout.py`) and of the lookup of the built tools (`TestToolSources.py`), and the unit tests of the VS Code extension in `Tools/CodeFormat/VSCode` when Node, npm and its installed packages are present.
+   the codeformat tests and `TestCLI.py`, `LintTests` (the lint rules' unit tests, built from `Tools/Lint` with its own preset), `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and struct-layout scripts and the shader compiler and submodule lookups (`TestAndroid.py`, `TestOHOS.py`, `TestTools.py`) and of the lookup of the built tools (`TestToolSources.py`), and the unit tests of the VS Code extension in `Tools/CodeFormat/VSCode` when Node, npm and its installed packages are present.
    A host that cannot build codeformat skips its tests, skips `TestGolden.py` when `clang-format` is not on `PATH`, and skips `LintTests` without `cmake` or `ThirdParty/doctest`; the step names what it skipped and runs the rest.
 4. `spirv`:
    `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.
@@ -157,14 +157,17 @@ The GPU test programs have their own `main` and take `--backend <name>`.
 
 ### Random tests
 
-Two programs run random sessions from a fixed, small set of seeds, so a failure names its seed and repeats.
+These programs run a fixed, small set of seeds or pairs, so a failure names its seed or pair and repeats.
 An environment variable runs more of them.
 
-| Program | What it does at random | More seeds |
+| Program | What it runs | More of them |
 |---|---|---|
 | `prismlab_editor_random_tests` | edits of a material document, checked against its undo tree and file | `PRISMLAB_RANDOM_EDIT_SEEDS=<count>` |
+| `prismlab_editor_random_tests` | use of the editor without a window: clicks, drags, keys, menus, file commands and edits | `PRISMLAB_EDITOR_USE_SEEDS=<count>`, `PRISMLAB_EDITOR_USE_FIRST_SEED=<seed>`, `PRISMLAB_EDITOR_USE_STEPS=<count>`, `PRISMLAB_EDITOR_USE_TRACE=1` |
 | `prismlab_editor_random_tests` | Outliner sessions | `PRISMLAB_OUTLINER_SEEDS=<count>`, `PRISMLAB_OUTLINER_FIRST_SEED=<seed>` |
 | `prismlab_material_random_graph_tests` | material graphs, each evaluated in several ways | `PRISMLAB_RANDOM_MATERIAL_SEEDS=<count>`, `PRISMLAB_RANDOM_MATERIAL_FIRST_SEED=<seed>` |
+| `prismlab_material_pairwise_graph_tests` | every node output linked into every node input, with edge values | `PRISMLAB_PAIRWISE_STRIDE=1` (every pair), `PRISMLAB_PAIRWISE_FIRST=<pair>` |
+| `PrismLabRenderMaterialGPUTests` | random material graphs drawn by the graphics card, compared with the interpreter | `PRISMLAB_RANDOM_GPU_SEEDS=<count>`, `PRISMLAB_RANDOM_GPU_FIRST_SEED=<seed>` |
 
 ## Writing tests
 
@@ -289,14 +292,14 @@ Both workflows are in `.github/workflows/`.
 
 - [ci.yml](../.github/workflows/ci.yml) runs on a push to `main`, on pull requests and by hand.
   Its jobs:
-  - `linux-gcc`: configure, build and test the `linux-gcc` preset, then `Tools/Lint.py`, `Tools/Format.py --all --check` and `Tools/CheckDocLinks.py`.
+  - `linux-gcc`: configure, build and test the `linux-gcc` preset, then `Tools/Lint.py`, `Tools/Format.py --all --check` and `Tools/CheckRepository.py --rule links`.
   - `linux-asan-ubsan`:
     the same tests under AddressSanitizer and UBSan (the `linux-clang-asan-ubsan` preset).
   - `android-arm64`:
     compile only, the native `android-arm64` build with the runner's NDK; no APK and no tests.
   - There is no OpenHarmony job.
     OpenHarmony is built locally (`python -I Tools/Check.py --compilers ohos`, [BUILDING.md](BUILDING.md#8-openharmony)), and [PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmony) lists what was run.
-  - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/Lint.py` and `Tools/CheckDocLinks.py`.
+  - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/Lint.py` and `Tools/CheckRepository.py --rule links`.
   - The test jobs run the CPU and headless `ctest` with GPU tests excluded (`-E gpu`); GPU tests exit 77 without a GPU.
 - [release.yml](../.github/workflows/release.yml) runs on a tag `v*` and by hand.
   - It runs `Tools/PackageRelease.py --smoke-test` on Windows (`windows-x64` job) and, for the tools only, on Linux (`linux-tools` job).

@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import OHOS as ohos  # noqa: E402
 
-preview_cache = ohos.preview_cache  # the module OHOS.py calls, so a mock of it is seen there
+tool_common = ohos.tool_common  # the module OHOS.py calls, so a mock of it is seen there
 
 TRIPLES = {"arm64-v8a": "aarch64-linux-ohos", "x86_64": "x86_64-linux-ohos"}
 
@@ -176,7 +176,7 @@ class OHOSPackTests(unittest.TestCase):
             with (
                 mock.patch.dict(os.environ, environment),
                 mock.patch.object(ohos.subprocess, "run", side_effect=fake_run),
-                mock.patch.object(preview_cache, "generate") as generate,
+                mock.patch.object(tool_common, "generate_preview_cache") as generate,
                 link,
                 remove,
             ):
@@ -272,14 +272,14 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             root = Path(temporary_directory)
             shaders, tool = self.make_inputs(root)
             with self.assertRaises(SystemExit):
-                preview_cache.generate(shaders, shaders, tool)
+                tool_common.generate_preview_cache(shaders, shaders, tool)
             self.assertTrue((shaders / "a.spv").is_file())
 
     def test_repository_destination_is_refused(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             shaders, tool = self.make_inputs(Path(temporary_directory))
             with self.assertRaises(SystemExit):
-                preview_cache.generate(shaders, preview_cache.ROOT, tool)
+                tool_common.generate_preview_cache(shaders, tool_common.ROOT, tool)
 
     def test_a_destination_that_is_a_link_loses_only_the_link(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -289,12 +289,12 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             touch(elsewhere / "precious.txt", "keep")
             destination = root / "cache"
             try_make_link(destination, elsewhere)
-            with mock.patch.object(preview_cache.subprocess, "run", side_effect=self.fake_run):
-                preview_cache.generate(shaders, destination, tool)
+            with mock.patch.object(tool_common.subprocess, "run", side_effect=self.fake_run):
+                tool_common.generate_preview_cache(shaders, destination, tool)
             self.assertEqual((elsewhere / "precious.txt").read_text(encoding="utf-8"), "keep")
             self.assertFalse((elsewhere / "cache.bin").exists())
             self.assertTrue((destination / "cache.bin").is_file())
-            self.assertFalse(preview_cache.is_link(destination))
+            self.assertFalse(tool_common.is_link(destination))
 
     def test_a_destination_that_is_a_link_to_a_file_loses_only_the_link(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -307,34 +307,34 @@ class PreviewCacheDestinationTests(unittest.TestCase):
                 os.symlink(precious, destination)
             except OSError as error:
                 self.skipTest(f"symbolic links are not allowed here: {error}")
-            with mock.patch.object(preview_cache.subprocess, "run", side_effect=self.fake_run):
-                preview_cache.generate(shaders, destination, tool)
+            with mock.patch.object(tool_common.subprocess, "run", side_effect=self.fake_run):
+                tool_common.generate_preview_cache(shaders, destination, tool)
             self.assertEqual(precious.read_text(encoding="utf-8"), "keep")
             self.assertTrue((destination / "cache.bin").is_file())
 
     def test_a_folder_link_is_removed_as_a_folder_and_a_file_link_as_a_file(self):
         for is_directory in (True, False):
             with (
-                mock.patch.object(preview_cache, "is_directory_link", return_value=is_directory),
-                mock.patch.object(preview_cache.os, "rmdir") as rmdir,
-                mock.patch.object(preview_cache.os, "unlink") as unlink,
+                mock.patch.object(tool_common, "is_directory_link", return_value=is_directory),
+                mock.patch.object(tool_common.os, "rmdir") as rmdir,
+                mock.patch.object(tool_common.os, "unlink") as unlink,
             ):
-                preview_cache.remove_link("link")
+                tool_common.remove_link("link")
             self.assertEqual((rmdir.call_count, unlink.call_count), (1, 0) if is_directory else (0, 1))
 
     def test_a_link_the_system_will_not_remove_stops_with_a_message(self):
-        with mock.patch.object(preview_cache.os, "unlink", side_effect=PermissionError("denied")):
-            with mock.patch.object(preview_cache, "is_directory_link", return_value=False):
+        with mock.patch.object(tool_common.os, "unlink", side_effect=PermissionError("denied")):
+            with mock.patch.object(tool_common, "is_directory_link", return_value=False):
                 with self.assertRaises(SystemExit) as stop:
-                    preview_cache.remove_link("link")
+                    tool_common.remove_link("link")
         self.assertIn("cannot remove the link link", str(stop.exception))
 
     @unittest.skipUnless(os.name == "nt", "the file attributes of a link are a Windows matter")
     def test_a_directory_attribute_on_the_link_makes_it_a_folder_link(self):
         reparse = stat.FILE_ATTRIBUTE_REPARSE_POINT
         for attributes, wanted in ((stat.FILE_ATTRIBUTE_DIRECTORY | reparse, True), (reparse, False)):
-            with mock.patch.object(preview_cache.os, "lstat", return_value=mock.Mock(st_file_attributes=attributes)):
-                self.assertEqual(preview_cache.is_directory_link("link"), wanted)
+            with mock.patch.object(tool_common.os, "lstat", return_value=mock.Mock(st_file_attributes=attributes)):
+                self.assertEqual(tool_common.is_directory_link("link"), wanted)
 
     def test_a_plain_destination_is_emptied_and_filled(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -342,8 +342,8 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             shaders, tool = self.make_inputs(root)
             destination = root / "cache"
             touch(destination / "old.bin")
-            with mock.patch.object(preview_cache.subprocess, "run", side_effect=self.fake_run):
-                preview_cache.generate(shaders, destination, tool)
+            with mock.patch.object(tool_common.subprocess, "run", side_effect=self.fake_run):
+                tool_common.generate_preview_cache(shaders, destination, tool)
             self.assertFalse((destination / "old.bin").exists())
             self.assertTrue((destination / "cache.bin").is_file())
 

@@ -1,6 +1,6 @@
 # Tools/ReflectedTypesAllow.toml
 # Structs named *Settings, *Desc, *Stats or *Options in public headers that are deliberately not reflected
-# (Tools/CheckReflectedTypes.py). Each entry: "path:StructName". Everything else with such a name must be tagged
+# (Tools/CheckSource.py --rule reflected). Each entry: "path:StructName". Everything else with such a name must be tagged
 # META_STRUCT so the inspector, JSON, command line and profile plots can see it. Remove an entry when the type is tagged.
 allow = [
     "Source/Render/Device.h:SamplerDesc",

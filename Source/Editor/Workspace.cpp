@@ -6346,6 +6346,14 @@ namespace editor
 
 	editor::FileRequest TakeFileRequest(editor::Workspace& workspace, bool isDialogBusy)
 	{
+		if (workspace.m_Options.m_IsWithoutWindow && workspace.m_FileRequest != editor::FileRequest::NONE)
+		{
+			workspace.m_FileRequest = editor::FileRequest::NONE;
+			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "file dialog left out: this run has no window");
+
+			return editor::FileRequest::NONE;
+		}
+
 		if (isDialogBusy)
 		{
 			const bool isSameDocument = workspace.m_DialogDocumentSerial == workspace.m_DocumentSerial;

@@ -19,7 +19,7 @@ if(PRISMLAB_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(
         NAME prismlab_render_natvis
-        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Cmake/CheckNatvis.py"
+        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckSource.py" --rule view-files
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/FrameGraph/FrameGraph.natvis"
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/RenderTables.natvis"
     )

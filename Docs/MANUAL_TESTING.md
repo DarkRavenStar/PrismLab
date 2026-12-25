@@ -230,7 +230,7 @@ The command writes sequential six-digit PNGs starting at `000001.png`; use a fre
 ```powershell
 New-Item -ItemType Directory -Force Build\SelftestFrames
 Build\Window\Bin\Debug\PrismLabEditor.exe --selftest --selftest-frames Build\SelftestFrames\frame
-python -I Tools/EncodeTour.py Build\SelftestFrames\frame Build\Selftest.mp4 --fps 30
+python -I Tools/SceneScreenshots.py --encode Build\SelftestFrames\frame Build\Selftest.mp4 --fps 30
 ```
 
 ## 6. Material editor and renderer

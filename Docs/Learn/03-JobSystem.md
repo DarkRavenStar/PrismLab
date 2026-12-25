@@ -104,7 +104,7 @@ The levels run one after another because a child needs its parent's matrix first
 ### Rules the code enforces
 
 - **No raw threads outside `Source/Jobs/`.**
-  A lint step in `Tools/CheckIntegration.py` (rule file under [Tools/IntegrationRules](../../Tools/IntegrationRules)) fails the check when `Source/` uses `std::thread`, `std::async`, `CreateThread` or `pthread_create`.
+  A lint step in `Tools/CheckSource.py --rule integration` (rule file under [Tools/IntegrationRules](../../Tools/IntegrationRules)) fails the check when `Source/` uses `std::thread`, `std::async`, `CreateThread` or `pthread_create`.
 - **Pass it down.**
   The system is created by the application and handed to modules in context structs, never found through a global.
 - **A counter must outlive its jobs**, which `Wait` guarantees; queued jobs are dropped when the system is destroyed, so wait first.
@@ -125,7 +125,7 @@ Everything works without it.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Jobs/JobSystem.h:212` from the repository root.
 - A header line `// Guide: Docs/Learn/03-JobSystem.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/CheckDocLinks.py` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
+- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

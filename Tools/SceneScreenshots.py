@@ -8,12 +8,17 @@ For each compiler and each scene it runs
 (the size is printed, not checked). Prints one row per compiler and scene; the exit code is the number of failures,
 and a compiler whose toolchain is missing counts as one.
 This checks headless runs on desktop platforms; results go to Docs/PLATFORM_STATUS.md.
+
+       python -I Tools/SceneScreenshots.py --encode <frame prefix> <video> [--fps 60]
+makes a video of the numbered pictures of a recorded tour (the path prefix passed to --tour-frames). Requires ffmpeg on PATH.
 """
 
 import argparse
 import importlib.util
 import os
+import shutil
 import struct
+import subprocess
 import sys
 import time
 import zlib
@@ -36,6 +41,7 @@ WINDOWS_PRESETS = toolchains.WINDOWS_PRESETS
 # A rendered scene has at least this many distinct colours in the sampled rows: the pictures in Docs/Screenshots have
 # 561 (128x128) to 39385, a cleared window with a speck or a lone panel has a handful.
 MIN_DISTINCT_COLOURS = 64
+DEFAULT_VIDEO_FPS = 60  # of --encode
 
 
 def editor_screenshot_argument(name):
@@ -109,6 +115,47 @@ def decode_png_info(data):
     return width, height, len(values)
 
 
+def encode_tour(prefix, output, fps):
+    """Encodes the numbered PNG files <prefix>000001.png and on, as --tour-frames writes them, into the video `output`."""
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        print("ffmpeg was not found on PATH", file=sys.stderr)
+        return 1
+    return subprocess.call(
+        [
+            ffmpeg,
+            "-framerate",
+            str(fps),
+            "-start_number",
+            "1",
+            "-i",
+            prefix.replace("%", "%%") + "%06d.png",
+            # yuv420p keeps the file playable everywhere but stores colour at half resolution, which softens thin
+            # coloured text: convert with the accurate chroma filter and tag the matrix, so the softening is only the
+            # unavoidable subsampling and the colours do not shift in a player that guesses another matrix
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-crf",
+            "14",
+            "-preset",
+            "slow",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-color_range",
+            "tv",
+            output,
+        ]
+    )
+
+
 def selftest():
     """Judgements of this script on synthetic PNGs: no editor is started. Returns the exit code."""
 
@@ -153,9 +200,23 @@ def main():
     parser.add_argument("--compilers", default="window" if os.name == "nt" else "linux-gcc")
     parser.add_argument("--after", type=int, default=5)
     parser.add_argument("--config", default="Debug")
+    parser.add_argument(
+        "--encode",
+        nargs=2,
+        metavar=("PREFIX", "VIDEO"),
+        help="encode the numbered tour PNGs PREFIX000001.png on into VIDEO; renders nothing",
+    )
+    parser.add_argument("--fps", type=int, default=DEFAULT_VIDEO_FPS, help="frames per second of --encode (default: %(default)s)")
     options = parser.parse_args()
     if options.selftest:
         return selftest()
+    if options.encode:
+        prefix, output = options.encode
+        if options.fps <= 0:
+            parser.error("--fps must be positive")
+        if not Path(prefix + "000001.png").is_file():
+            parser.error("first frame not found: " + prefix + "000001.png")
+        return encode_tour(prefix, output, options.fps)
     SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
     failures = 0
     print(f"{'compiler':<12}{'scene':<10}{'result':<8}{'size':<12}{'sec':>6}  file")

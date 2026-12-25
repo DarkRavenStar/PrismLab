@@ -81,15 +81,29 @@ if(PRISMLAB_BUILD_APPS)
     prismlab_add_imgui()
 endif()
 
-# Repository lints as tests: target layers and bypass rules (Tools/CheckLayers.py, Tools/CheckIntegration.py).
+# Repository lints as tests: target layers and bypass rules (rules of Tools/CheckSource.py, CheckRepository.py and CheckBinaries.py).
 # CMake runs CMAKE_TEST_LAUNCHER (the memory cap of Tools/Check.py) only for tests of a target, so tests of another program name it.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND AND NOT ANDROID)
-    foreach(lint CheckLayers CheckIntegration CheckReflectedTypes CheckLintCaps CheckNotices CheckTestTrailer CheckIncludeCaps CheckNatvisCoverage CheckAllocationBudgets CheckBuildPaths)
-        string(REGEX REPLACE "([a-z])([A-Z])" "\\1_\\2" lintTestName ${lint})  # CheckLayers -> check_layers: the CTest names stay
-        string(TOLOWER "${lintTestName}" lintTestName)
-        add_test(NAME prismlab_${lintTestName}
-                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/${lint}.py" --selftest)
+    # <test name>:<script Tools/Check<...>.py>:<its rule>
+    foreach(lint
+            layers:Source:layers
+            integration:Source:integration
+            reflected_types:Source:reflected
+            lint_caps:Repository:lint-caps
+            notices:Repository:notices
+            test_trailer:Repository:test-trailer
+            include_caps:Source:includes
+            natvis_coverage:Source:views
+            allocation_budgets:Repository:allocations
+            build_paths:Binaries:paths)
+        string(REPLACE ":" ";" lintParts ${lint})
+        list(GET lintParts 0 lintTestName)
+        list(GET lintParts 1 lintScript)
+        list(GET lintParts 2 lintRule)
+        add_test(NAME prismlab_check_${lintTestName}
+                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/Check${lintScript}.py"
+                         --rule ${lintRule} --selftest)
     endforeach()
 endif()
 
@@ -108,8 +122,8 @@ endforeach()
 # The shipped programs name no folder of the machine that built them. Release configurations only: a Debug build keeps full paths.
 if(PRISMLAB_BUILD_TESTS AND Python3_Interpreter_FOUND AND TARGET PrismLabEditor AND NOT ANDROID)
     add_test(NAME prismlab_release_build_paths CONFIGURATIONS Release MinSizeRel
-             COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckBuildPaths.py"
-                     --root "${CMAKE_SOURCE_DIR}" $<TARGET_FILE:PrismLabEditor> $<TARGET_FILE:PrismLabCLI>)
+             COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckBinaries.py"
+                     --rule paths --root "${CMAKE_SOURCE_DIR}" $<TARGET_FILE:PrismLabEditor> $<TARGET_FILE:PrismLabCLI>)
 endif()
 
 if(PRISMLAB_BUILD_TESTS)

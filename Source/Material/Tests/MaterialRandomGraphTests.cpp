@@ -14,7 +14,6 @@
 
 #include "doctest/doctest.h"
 
-#include "Core/SIMD.h"
 #include "Material/Compiler.h"
 #include "Material/GlslangCompiler.h"
 #include "Material/HLSLBackend.h"
@@ -22,144 +21,20 @@
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderService.h"
-#include "Reflect/Registry.h"
+#include "Material/Tests/MaterialTestSupport.h"
+#include "Material/Tests/RandomMaterial.h"
 #include "Test/RandomSource.h"
 
 namespace
 {
 	constexpr u32 DEFAULT_SEED_COUNT = 16; // about 4 s in a Debug build
-	constexpr u32 MAXIMUM_NODE_COUNT = 24;
 	constexpr u32 PIXEL_COUNT = 8;
 	constexpr u32 SHADER_SEED_STEP = 8; // compiling a shader is slow: only every eighth graph
 	constexpr f32 ROUND_TRIP_TOLERANCE = 1e-4f; // relative above 1, absolute below
-	// The packet evaluator equals the scalar one bit for bit, except where the compiler may fuse the scalar multiply-adds.
-	constexpr f32 PACKET_TOLERANCE = core::simd::IS_BITWISE_EXACT ? 0.0f : 1e-5f;
 
 	const material::NodeCatalog& RandomGraphCatalog()
 	{
-		static const material::NodeCatalog catalogue = []
-		{
-			reflect::Registry registry = reflect::MakeRegistry();
-			material::RegisterNodeRecords(registry);
-			material::NodeCatalog created;
-			std::string errors;
-			REQUIRE_MESSAGE(material::BuildNodeCatalog(registry, created, &errors), errors);
-
-			return created;
-		}();
-
-		return catalogue;
-	}
-
-	bool CanLink(material::SocketType from, material::SocketType to)
-	{
-		const bool isColorOrVector = to == material::SocketType::COLOR || to == material::SocketType::VEC3;
-		const bool isBroadcast = from == material::SocketType::FLOAT && (isColorOrVector || to == material::SocketType::VEC2);
-		const bool isColorAsVector =
-			isColorOrVector && (from == material::SocketType::COLOR || from == material::SocketType::VEC3);
-
-		return from == to || isBroadcast || isColorAsVector;
-	}
-
-	// Whole numbers, zeros and numbers near an edge as often as any others.
-	f32 RandomNumber(engine::test::RandomSource& random)
-	{
-		constexpr f32 EDGES[] = { 0.0f, 1.0f, -1.0f, 0.5f, 2.0f, 1e-6f, 1e6f, -0.25f, 0.333333343f, 3.0f };
-
-		return random.Below(2) == 0 ? EDGES[random.Below(static_cast<u32>(std::size(EDGES)))] : random.Unit() * 8.0f - 4.0f;
-	}
-
-	// Links some inputs of node `to` to earlier nodes and types a value into some of the others.
-	void FillInputs(material::MaterialDescription& description, engine::test::RandomSource& random, u32 to)
-	{
-		const material::NodeCatalog& catalogue = RandomGraphCatalog();
-		const u32 toType = description.m_Nodes[to].m_Type;
-
-		for (u32 input = 0; input < catalogue.m_InputCount[toType]; ++input)
-		{
-			const u32 toRow = catalogue.m_InputBegin[toType] + input;
-			const u32 action = random.Below(4);
-
-			for (u32 attempt = 0; action < 2 && to > 0 && attempt < 6; ++attempt)
-			{
-				const u32 from = random.Below(to);
-				const u32 fromType = description.m_Nodes[from].m_Type;
-				const u32 outputCount = catalogue.m_OutputCount[fromType];
-
-				if (outputCount == 0)
-				{
-					continue;
-				}
-
-				const u32 output = random.Below(outputCount);
-				const u32 fromRow = catalogue.m_OutputBegin[fromType] + output;
-
-				if (CanLink(catalogue.m_Sockets.m_Type[fromRow], catalogue.m_Sockets.m_Type[toRow]))
-				{
-					description.m_Links.push_back(
-					{
-						.m_FromNode = from,
-						.m_FromOutput = output,
-						.m_ToNode = to,
-						.m_ToInput = input,
-					});
-
-					break;
-				}
-			}
-
-			const bool isLinked = !description.m_Links.empty() && description.m_Links.back().m_ToNode == to &&
-				description.m_Links.back().m_ToInput == input;
-
-			if (!isLinked && action != 3 && catalogue.m_Sockets.m_DefaultType[toRow] == material::DefaultType::VALUE)
-			{
-				const material::Vec4 value =
-				{
-					.x = RandomNumber(random),
-					.y = RandomNumber(random),
-					.z = RandomNumber(random),
-				};
-
-				description.m_Values.push_back(
-				{
-					.m_Node = to,
-					.m_Input = input,
-					.m_Value = value,
-				});
-			}
-		}
-	}
-
-	// Nodes of random types in topological order, then one surface and one output.
-	material::MaterialDescription MakeRandomDescription(engine::test::RandomSource& random)
-	{
-		const material::NodeCatalog& catalogue = RandomGraphCatalog();
-		const u32 surfaceType = material::FindNodeType(catalogue, "OpenPbrSurface");
-		const u32 outputType = material::FindNodeType(catalogue, "MaterialOutput");
-		material::MaterialDescription description;
-		const u32 nodeCount = 1 + random.Below(MAXIMUM_NODE_COUNT);
-
-		while (description.m_Nodes.size() < nodeCount)
-		{
-			const u32 type = random.Below(catalogue.Count());
-
-			if (type != surfaceType && type != outputType)
-			{
-				description.m_Nodes.push_back({ .m_Type = type });
-			}
-		}
-
-		description.m_Nodes.push_back({ .m_Type = surfaceType });
-		description.m_Nodes.push_back({ .m_Type = outputType });
-
-		for (u32 node = 0; node <= nodeCount; ++node)
-		{
-			FillInputs(description, random, node);
-		}
-
-		description.m_Links.push_back({ .m_FromNode = nodeCount, .m_ToNode = nodeCount + 1 });
-
-		return description;
+		return material::test::TestCatalog();
 	}
 
 	std::vector<material::MaterialInputs> MakePixels(engine::test::RandomSource& random)
@@ -233,40 +108,13 @@ namespace
 		return isLowered;
 	}
 
-	std::vector<f32> SurfaceNumbers(const material::IR& ir, const material::MaterialInputs& pixel)
+	material::test::SurfaceNumbers SurfaceNumbersOf(const material::IR& ir, const material::MaterialInputs& pixel)
 	{
 		std::vector<material::Vec4> values;
 		material::MaterialSurface surface;
 		material::Interpret(ir, pixel, {}, values, &surface);
 
-		return
-		{
-			surface.m_BaseColor.x,
-			surface.m_BaseColor.y,
-			surface.m_BaseColor.z,
-			surface.m_BaseMetalness,
-			surface.m_SpecularRoughness,
-			surface.m_SpecularIor,
-			surface.m_EmissionColor.x,
-			surface.m_EmissionColor.y,
-			surface.m_EmissionColor.z,
-			surface.m_GeometryNormal.x,
-			surface.m_GeometryNormal.y,
-			surface.m_GeometryNormal.z,
-			surface.m_GeometryOpacity,
-		};
-	}
-
-	bool IsSameNumber(f32 first, f32 second, f32 tolerance)
-	{
-		if (first == second || (std::isnan(first) && std::isnan(second)))
-		{
-			return true;
-		}
-
-		const bool isFinite = std::isfinite(first) && std::isfinite(second);
-
-		return isFinite && std::fabs(first - second) <= tolerance * std::max(1.0f, std::fabs(first));
+		return material::test::NumbersOf(surface);
 	}
 
 	void CheckSameSurface(
@@ -279,18 +127,18 @@ namespace
 	{
 		for (const material::MaterialInputs& pixel : pixels)
 		{
-			const std::vector<f32> firstNumbers = SurfaceNumbers(first, pixel);
-			const std::vector<f32> secondNumbers = SurfaceNumbers(second, pixel);
+			const material::test::SurfaceNumbers firstNumbers = SurfaceNumbersOf(first, pixel);
+			const material::test::SurfaceNumbers secondNumbers = SurfaceNumbersOf(second, pixel);
 
 			for (std::size_t number = 0; number < firstNumbers.size(); ++number)
 			{
-				const bool isSame = IsSameNumber(firstNumbers[number], secondNumbers[number], tolerance);
+				const bool isSame = material::test::IsSameNumber(firstNumbers[number], secondNumbers[number], tolerance);
 				CHECK_MESSAGE
 				(
 					isSame,
 					what,
-					", surface number ",
-					number,
+					", ",
+					material::test::SURFACE_NUMBER_NAMES[number],
 					": ",
 					firstNumbers[number],
 					" and ",
@@ -324,9 +172,9 @@ namespace
 				{
 					const material::Vec4 packet = material::PacketValueAt(scratch, value, lane);
 					const material::Vec4 scalar = values[value];
-					const bool isSame = IsSameNumber(packet.x, scalar.x, PACKET_TOLERANCE) &&
-						IsSameNumber(packet.y, scalar.y, PACKET_TOLERANCE) &&
-						IsSameNumber(packet.z, scalar.z, PACKET_TOLERANCE);
+					const bool isSame = material::test::IsSameNumber(packet.x, scalar.x, material::test::PACKET_TOLERANCE) &&
+						material::test::IsSameNumber(packet.y, scalar.y, material::test::PACKET_TOLERANCE) &&
+						material::test::IsSameNumber(packet.z, scalar.z, material::test::PACKET_TOLERANCE);
 
 					CHECK_MESSAGE
 					(
@@ -433,7 +281,7 @@ TEST_CASE("RandomMaterialsEvaluateTheSameInEveryWay")
 	{
 		CAPTURE(seed);
 		engine::test::RandomSource random = engine::test::MakeRandomSource(seed);
-		const material::MaterialDescription description = MakeRandomDescription(random);
+		const material::MaterialDescription description = material::test::MakeRandomDescription(RandomGraphCatalog(), random);
 		const std::vector<material::MaterialInputs> pixels = MakePixels(random);
 
 		material::IR live;

@@ -174,7 +174,7 @@ Six saved documents to open in the editor are in `Samples/` ([Docs/GettingStarte
 
 PrismLab follows data-oriented design:
 flat tables keep hot loops dense in cache lines (`PrismLabCLI --cache-lines` audits struct layout and padding), generational handles replace raw pointers, `Metagen` generates flat reflection tables at build time, and explicit error values replace exceptions in the core modules.
-Modules sit in strict layers, and `Tools/CheckLayers.py` rejects a link to a higher layer.
+Modules sit in strict layers, and `Tools/CheckSource.py --rule layers` rejects a link to a higher layer.
 [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) has the layer diagram, and [Docs/Style/README.md](Docs/Style/README.md) has the coding standard.
 
 ## Reference

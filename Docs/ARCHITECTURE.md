@@ -126,10 +126,10 @@ Every module may also use the layers below the ones it points at.
    Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `Source/Reflect` and on the header it was generated from.
 
-`Tools/CheckLayers.py` inspects CMake files and compares recognized library links with the layer table; `Tools/Check.py` and CTest run it.
+`Tools/CheckSource.py --rule layers` inspects CMake files and compares recognized library links with the layer table; `Tools/Check.py` and CTest run it.
 It also reports libraries missing from the table and its unlayered list; its text-based analysis does not recognize every possible way to construct a link.
 It reads CMake links only, so rules 2 to 4 (what a file includes) are kept by review.
-`Tools/CheckIntegration.py` enforces some related rules by pattern: no threads outside `Source/Jobs`, no `GlobalRegistry`, no hand-parsed flags, and no direct calls of the serial culling and sorting functions that tests and benchmarks use as references (`Tools/IntegrationRules`).
+`Tools/CheckSource.py --rule integration` enforces some related rules by pattern: no threads outside `Source/Jobs`, no `GlobalRegistry`, no hand-parsed flags, and no direct calls of the serial culling and sorting functions that tests and benchmarks use as references (`Tools/IntegrationRules`).
 
 ## The reusable engine modules
 
@@ -299,7 +299,7 @@ jobs::Wait(system, done);                                 // helps with other jo
 jobs::ParallelFor(system, "Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { /* rows begin..end */ });
 ```
 
-One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `Tools/CheckIntegration.py` fails the check run when other code starts a thread of its own.
+One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `Tools/CheckSource.py --rule integration` fails the check run when other code starts a thread of its own.
 Each job is a profiler zone named after the job.
 Read: [Jobs module page](Modules/Jobs.md); the measurements behind every default: [Docs/Benchmarks/Jobs.md](Benchmarks/Jobs.md).
 
@@ -959,7 +959,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 
 - **Layers 0 to 6 as libraries with tests, plus `Source/Compression` and `Source/Scene`**: implemented.
 - **Dependency check**:
-  `Tools/CheckLayers.py` (table in `Tools/Layers.toml`) runs in `Tools/Check.py` and CTest; fails on a link to a higher layer.
+  `Tools/CheckSource.py --rule layers` (table in `Tools/Layers.toml`) runs in `Tools/Check.py` and CTest; fails on a link to a higher layer.
 - **Context structs instead of the global registry**:
   in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out.
   The material node library of the editor still builds its own registry.

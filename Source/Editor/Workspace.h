@@ -192,6 +192,8 @@ namespace editor
 		const char* m_DocumentPath = "";
 		// The command line drives the run: nothing asks, so nothing waits for an answer.
 		bool m_IsScripted = false;
+		// No window: nobody could answer a file dialog, so a File menu request is dropped.
+		bool m_IsWithoutWindow = false;
 		// --tour-play: the tour takes its next step by itself; cleared once the user takes the window over
 		bool m_IsTourAutoPlayed = false;
 		// --perf-hud: the Performance HUD from the first frame

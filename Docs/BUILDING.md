@@ -528,7 +528,7 @@ The `zig` preset is the exception: it has no resource compiler, so its programs 
   SDL is pinned to a commit of SDL main (dedb925) on every platform, because the OpenHarmony port is on SDL main.
 - The project's C++ formatter lives in `Tools/CodeFormat`; it is not a submodule.
 - The engine modules (`Source/Core`, `Source/Platform`, `Source/Profile`, `Source/Jobs`, `Source/Reflect`, `Source/Undo`, `Source/Compression`, `Source/Graph`, `Source/UI`, `Source/Test`) share the `Source/` include root with the application modules and are built by the same presets.
-  They never include an application header; `Tools/CheckLayers.py` and `Tools/Layers.toml` enforce that.
+  They never include an application header; `Tools/CheckSource.py --rule layers` and `Tools/Layers.toml` enforce that.
 
 ## 10. Editor setup: VS Code and Zed
 

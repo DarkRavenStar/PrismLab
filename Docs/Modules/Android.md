@@ -88,12 +88,12 @@ The emulator results above are from API 36 x86_64 images, although the baseline 
 
 Android 15 devices can run with 16 KB memory pages.
 An app that targets Android 15 or later fails to load a library whose segments or whose place in the APK are aligned to 4 KB only.
-[Tools/CheckElfAlignment.py](../../Tools/CheckElfAlignment.py) checks this without a device:
+[Tools/CheckBinaries.py](../../Tools/CheckBinaries.py) `--rule alignment` checks this without a device:
 
 ```
-python -I Tools/CheckElfAlignment.py path/to/app-debug.apk      # arm64-v8a and x86_64 libraries of an APK
-python -I Tools/CheckElfAlignment.py Build/AndroidARM64        # every .so below a folder
-python -I Tools/CheckElfAlignment.py --selftest
+python -I Tools/CheckBinaries.py --rule alignment path/to/app-debug.apk      # arm64-v8a and x86_64 libraries of an APK
+python -I Tools/CheckBinaries.py --rule alignment Build/AndroidARM64        # every .so below a folder
+python -I Tools/CheckBinaries.py --rule alignment --selftest
 ```
 
 It reads every PT_LOAD alignment of each 64-bit library (at least 16384 is required) and, for a library stored uncompressed in an APK, its offset in the file (a multiple of 16384).

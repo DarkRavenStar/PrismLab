@@ -62,7 +62,7 @@ if(ENGINE_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(
         NAME engine_jobs_natvis
-        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Cmake/CheckNatvis.py"
+        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckSource.py" --rule view-files
                 "${CMAKE_CURRENT_SOURCE_DIR}/Jobs.natvis"
     )
 

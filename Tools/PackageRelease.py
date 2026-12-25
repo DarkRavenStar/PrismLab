@@ -52,7 +52,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder out
-import CheckBuildPaths  # noqa: E402
+import CheckBinaries  # noqa: E402
 import ToolCommon as tool_common  # noqa: E402
 import ToolSources  # noqa: E402
 
@@ -544,8 +544,8 @@ def split_runtime_dlls(bin_dir):
 
 
 def refuse_build_paths(program, root=None):
-    """Raises PackagingError when `program` names the folder it was built from (Tools/CheckBuildPaths.py)."""
-    found = CheckBuildPaths.paths_in(program.read_bytes(), root or ROOT)
+    """Raises PackagingError when `program` names the folder it was built from (Tools/CheckBinaries.py --rule paths)."""
+    found = CheckBinaries.paths_in(program.read_bytes(), root or ROOT)
     if found:
         raise PackagingError(f"{program.name} names the folder it was built from, {len(found)} path(s), first: {found[0]}")
 

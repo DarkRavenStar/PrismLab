@@ -1,15 +1,24 @@
-# Tools/TestStructLayout.py
-# Tests of Tools/StructLayout.py without clang: the parser and the padding arithmetic run on a canned `-fdump-record-layouts-complete`
-# output, the probe reader on canned static_assert diagnostics, and main() with the two clang runs replaced.
+# Tools/TestTools.py
+"""Tests of the tools that are too small for a file of their own: the DXC lookup of Tools/CompileShaders.py, the locked submodule
+fetch of Tools/ToolCommon.py with Tools/Deps.py init, and the report of Tools/StructLayout.py.
+
+Usage: python -I Tools/TestTools.py
+No DXC, clang or network needed; what each group of tests stands in for them is written above it."""
+
 import contextlib
 import importlib.util
 import io
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.dont_write_bytecode = True
 
 # Loaded by path, as the tools load each other: isolated mode (python -I) keeps this folder off sys.path.
 tool_common = sys.modules.get("ToolCommon")
@@ -17,8 +26,172 @@ if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
-struct_layout = tool_common.load_tool("StructLayout")
 
+
+# ---- shaders --------------------------------------------------------------------------------------------------
+# Tools/CompileShaders.py finds DXC, with stand-ins for dxc in throwaway folders: a stand-in is a script that writes its output
+# file, or refuses SPIR-V like the dxc of the Windows SDK.
+
+COMPILE_SHADERS = Path(__file__).resolve().with_name("CompileShaders.py")
+RUN_SECONDS = 120
+SHADER_TEXT = "// shader: PSMain ps\nfloat4 PSMain() : SV_Target0 { return 1.0; }\n"
+# The body of a stand-in: `-Fo <file>` names the output; the Windows SDK's dxc is built without SPIR-V.
+STAND_IN = """import sys
+arguments = sys.argv[1:]
+if {refuses_spirv} and "-spirv" in arguments:
+    sys.exit("dxc failed : SPIR-V CodeGen not available. Please recompile with -DENABLE_SPIRV_CODEGEN=ON.")
+if "-Fo" in arguments:
+    open(arguments[arguments.index("-Fo") + 1], "w").close()
+"""
+
+
+class FindDXC(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.base = Path(folder.name)
+        self.shaders = self.base / "shaders"
+        self.shaders.mkdir()
+        (self.shaders / "Test.hlsl").write_text(SHADER_TEXT, encoding="utf-8")
+        self.output = self.base / "output"
+
+    def MakeDXC(self, folder_name, refuses_spirv):
+        """A folder with a program named dxc, to be put on PATH."""
+        folder = self.base / folder_name
+        folder.mkdir()
+        (folder / "dxil.dll").touch()  # found beside dxc, so DXIL counts as signed
+        script = folder / "stand_in.py"
+        script.write_text(STAND_IN.format(refuses_spirv=refuses_spirv), encoding="utf-8")
+        if os.name == "nt":
+            (folder / "dxc.bat").write_text(f'@"{sys.executable}" -I "{script}" %*\n', encoding="utf-8")
+        else:
+            program = folder / "dxc"
+            program.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{script}" "$@"\n', encoding="utf-8")
+            program.chmod(0o755)
+        return folder
+
+    def Run(self, path_folder, *arguments):
+        environment = {name: value for name, value in os.environ.items() if name.upper() not in ("VULKAN_SDK", "PRISMLAB_DXC")}
+        environment["PATH"] = str(path_folder)
+        command = [sys.executable, "-I", str(COMPILE_SHADERS), *arguments]
+        return subprocess.run(command, env=environment, capture_output=True, text=True, timeout=RUN_SECONDS)
+
+    def test_a_dxc_on_path_without_spirv_counts_as_missing(self):
+        folder = self.MakeDXC("windows_sdk", refuses_spirv=True)
+        checked = self.Run(folder, "--check-dxc")
+        self.assertEqual(checked.returncode, 2, checked.stdout + checked.stderr)
+        built = self.Run(folder, str(self.shaders), str(self.output), "--allow-missing")
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        self.assertIn("SKIP compile_shaders", built.stdout)
+
+    def test_a_dxc_on_path_with_spirv_builds_the_shaders(self):
+        folder = self.MakeDXC("full", refuses_spirv=False)
+        built = self.Run(folder, str(self.shaders), str(self.output))
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        self.assertTrue((self.output / "Test.PSMain.spv").is_file(), built.stdout)
+
+
+# ---- submodules -----------------------------------------------------------------------------------------------
+# The locked submodule fetch of Tools/ToolCommon.py and Tools/Deps.py init, on a throwaway repository with one local submodule. No
+# network: the submodule is a second local repository (allowed for these git calls only, through the environment).
+
+WAIT_SECONDS = 3  # how long the second fetch is watched while the lock is held
+FINISH_SECONDS = 120
+
+
+def git(*arguments, cwd):
+    identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", *identity, *arguments], cwd=cwd, check=True, capture_output=True)
+
+
+class FetchMissingSubmodules(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self.folder.cleanup)
+        base = Path(self.folder.name)
+        os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="protocol.file.allow", GIT_CONFIG_VALUE_0="always")
+
+        dependency = base / "dependency"
+        project = base / "project"
+        for repository in (dependency, project):
+            repository.mkdir()
+            git("init", "-q", cwd=repository)
+
+        (dependency / "file.txt").write_text("content\n", encoding="utf-8")
+        git("add", "file.txt", cwd=dependency)
+        git("commit", "-q", "-m", "dependency", cwd=dependency)
+        git("submodule", "add", "-q", dependency.as_uri(), "ThirdParty/dependency", cwd=project)
+        git("commit", "-q", "-m", "project", cwd=project)
+        self.clone = base / "clone"
+        git("clone", "-q", project.as_uri(), str(self.clone), cwd=base)
+        self.fetched = self.clone / "ThirdParty" / "dependency" / "file.txt"
+
+    def StartFetch(self):
+        code = (
+            "import importlib.util, sys\n"
+            "spec = importlib.util.spec_from_file_location('ToolCommon', sys.argv[1])\n"
+            "module = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(module)\n"
+            "module.fetch_missing_submodules(sys.argv[2])\n"
+        )
+        command = [sys.executable, "-I", "-c", code, str(Path(__file__).resolve().with_name("ToolCommon.py")), str(self.clone)]
+        return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def test_a_second_fetch_waits_for_the_lock(self):
+        with tool_common.exclusive_lock(tool_common.submodule_lock_path(self.clone), "unexpected wait"):
+            second = self.StartFetch()
+            time.sleep(WAIT_SECONDS)
+            self.assertIsNone(second.poll())
+            self.assertFalse(self.fetched.exists())
+
+        output = second.communicate(timeout=FINISH_SECONDS)[0]
+        self.assertEqual(second.returncode, 0, output)
+        self.assertIn("waiting for another task", output)
+        self.assertTrue(self.fetched.exists(), output)
+
+    def test_two_fetches_at_once_both_succeed(self):
+        runs = [self.StartFetch(), self.StartFetch()]
+        for run in runs:
+            output = run.communicate(timeout=FINISH_SECONDS)[0]
+            self.assertEqual(run.returncode, 0, output)
+
+        self.assertTrue(self.fetched.exists())
+
+    def test_a_folder_without_git_is_left_alone(self):
+        tool_common.fetch_missing_submodules(Path(self.folder.name))
+
+    def RunDeps(self, folder, command):
+        """Tools/Deps.py `command` of a copy of the sources in `folder`, whose one dependency is the local repository."""
+        source = Path(self.folder.name) / "dependency"
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=source, check=True, capture_output=True, text=True).stdout.strip()
+        row = "\t".join(("dependency", "ThirdParty/dependency", source.as_uri(), commit, "MIT"))
+        (folder / "Deps.tsv").write_text(f"name\tpath\turl\tcommit\tlicence\n{row}\n", encoding="utf-8")
+        (folder / "Tools").mkdir(exist_ok=True)
+        shutil.copy(Path(__file__).resolve().with_name("Deps.py"), folder / "Tools" / "Deps.py")
+        script = [sys.executable, "-IB", str(folder / "Tools" / "Deps.py"), command]
+        return subprocess.run(script, capture_output=True, text=True, timeout=FINISH_SECONDS)
+
+    def test_deps_init_fills_a_clone(self):
+        completed = self.RunDeps(self.clone, "init")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertTrue(self.fetched.exists())
+
+    def test_deps_init_fills_a_copy_without_git_data(self):
+        archive = Path(self.folder.name) / "zip download"
+        (archive / "ThirdParty" / "dependency").mkdir(parents=True)  # GitHub's ZIP holds an empty folder for a submodule
+        shutil.copy(self.clone / ".gitmodules", archive / ".gitmodules")
+        completed = self.RunDeps(archive, "init")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertTrue((archive / "ThirdParty" / "dependency" / "file.txt").exists())
+        completed = self.RunDeps(archive, "status")
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+
+# ---- struct layout --------------------------------------------------------------------------------------------
+# Tools/StructLayout.py without clang: the parser and the padding arithmetic run on a canned `-fdump-record-layouts-complete`
+# output, the probe reader on canned static_assert diagnostics, and main() with the two clang runs replaced.
+
+struct_layout = tool_common.load_tool("StructLayout")
 # What clang 19 prints for the records of this source (u8, u32, u64 and f32 are the project's aliases):
 #   namespace render { struct DrawItem { u64 m_Key; u32 m_InstanceRow; }; struct Gap { char m_A; int m_B; char m_C; };
 #     struct Inner { char m_Flag; int m_Value; }; struct Outer { Inner m_Inner; double m_Scale; u32 m_Count; };
@@ -143,7 +316,6 @@ DUMP = """
            | [sizeof=8, align=4,
            |  nvsize=8, nvalign=4]
 """
-
 NESTED_DUMP = """
 *** Dumping AST Record Layout
          0 | struct render::Outer
@@ -158,7 +330,6 @@ NESTED_DUMP = """
            | [sizeof=8, align=4,
            |  nvsize=8, nvalign=4]
 """
-
 TYPE_SIZES = {("render", "u8"): 1, ("render", "u32"): 4, ("render", "u64"): 8, ("render", "f32"): 4}
 EXPECTED = {  # record -> (size, implicit padding, explicit padding)
     "render::DrawItem": (16, 4, 0),  # tail: 8 + 4 bytes of fields in a 16-byte record

@@ -307,9 +307,10 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
         Tests/LifecycleActionsTests.cpp Tests/SettingsLockTests.cpp Tests/RetiredDescriptorAgeTests.cpp Tests/VulkanDeviceLossTests.cpp Tests/TourPointerTests.cpp Tests/WidgetCoverageTests.cpp Tests/ViewerLightingTests.cpp
         LIBS prismlab::editor)
     set_tests_properties(prismlab_editor_document_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED: a save-block check that cannot run (root)
-    # Random sessions of the material document and the Outliner; environment variables ask for more seeds (Docs/TESTING.md).
+    # Random sessions of the material document, the editor and the Outliner; environment variables ask for more seeds (Docs/TESTING.md).
     engine_add_tests(PrismLabEditorRandomTests TEST prismlab_editor_random_tests
-        SOURCES Tests/DocumentRandomEditTests.cpp Tests/OutlinerRandomTests.cpp LIBS prismlab::editor)
+        SOURCES Tests/DocumentRandomEditTests.cpp Tests/EditorRandomUseTests.cpp Tests/OutlinerRandomTests.cpp LIBS prismlab::editor)
+    target_compile_definitions(PrismLabEditorRandomTests PRIVATE PRISMLAB_EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/Examples/")
     # Its own executable because it replaces the global operator new: what a drag frame's recompile and node read take from the heap.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
         engine_add_tests(PrismLabEditorAllocationTests TEST prismlab_editor_allocation_tests SOURCES Tests/EditorAllocationTests.cpp LIBS prismlab::editor)
@@ -324,7 +325,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     target_compile_definitions(PrismLabEditorDocumentTests PRIVATE PRISMLAB_DOCS_FOLDER="${CMAKE_SOURCE_DIR}/Docs/")
     # The debugger view (Editor.natvis): well-formed, in the schema subset the project's views use.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    add_test(NAME prismlab_editor_natvis COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Cmake/CheckNatvis.py" "${CMAKE_CURRENT_SOURCE_DIR}/Editor.natvis")
+    add_test(NAME prismlab_editor_natvis COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckSource.py" --rule view-files "${CMAKE_CURRENT_SOURCE_DIR}/Editor.natvis")
     target_compile_definitions(PrismLabEditorDocumentTests PRIVATE PRISMLAB_EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/Examples/")
     # The three GPU panels on one EditorGPU: one device is created, and each panel draws the picture it draws with a device to
     # itself. Off screen (a software SDL_Renderer on a surface); exit code 77 = skipped (no GPU, no shaders or no DXC).
@@ -376,7 +377,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     # one colour. Exit code 77 = skipped (no Vulkan 1.3 device or no video device).
     if(Python3_Interpreter_FOUND AND NOT PRISMLAB_OHOS_APP)
         add_test(NAME prismlab_editor_frame_capture_vulkan
-                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/CheckFrameSequence.py
+                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/EditorChecks.py --rule frame-sequence
                          $<TARGET_FILE:PrismLabEditor> ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/FrameCapture.tour.json
                          ${CMAKE_BINARY_DIR}/FrameCaptureVulkan 640 360)
         set_tests_properties(prismlab_editor_frame_capture_vulkan PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 RESOURCE_LOCK gpu)
@@ -384,7 +385,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     # A step of a tour can end the tour: the recording of it ends too, as a failed one.
     if(Python3_Interpreter_FOUND AND NOT PRISMLAB_OHOS_APP)
         add_test(NAME prismlab_editor_stopped_tour
-                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/CheckStoppedTour.py
+                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/EditorChecks.py --rule stopped-tour
                          $<TARGET_FILE:PrismLabEditor> ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/StoppedTour.tour.json
                          ${CMAKE_BINARY_DIR}/StoppedTour)
         set_tests_properties(prismlab_editor_stopped_tour PROPERTIES TIMEOUT 180 RESOURCE_LOCK gpu)
@@ -392,7 +393,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     # Started by a double-click the editor has a console to itself, and closing that window ends the process without a question.
     if(WIN32 AND Python3_Interpreter_FOUND)
         add_test(NAME prismlab_editor_console_window
-                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/CheckConsoleWindow.py
+                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/Tests/EditorChecks.py --rule console-window
                          $<TARGET_FILE:PrismLabEditor> ${CMAKE_CURRENT_SOURCE_DIR}/Tours/CompleteFeatureShowcase.tour.json
                          ${CMAKE_BINARY_DIR}/ConsoleWindow)
         set_tests_properties(prismlab_editor_console_window PROPERTIES TIMEOUT 90 RESOURCE_LOCK gpu)

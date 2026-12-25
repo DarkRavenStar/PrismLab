@@ -326,7 +326,7 @@ class BuildApkTests(unittest.TestCase):
                 mock.patch.object(android, "compile_fixed_shaders", calls.compile),
                 mock.patch.object(android, "require_pre_rotation_blobs", calls.require),
                 mock.patch.object(android.shutil, "copytree", calls.copytree),
-                mock.patch.object(android.preview_cache, "generate", calls.preview),
+                mock.patch.object(android.tool_common, "generate_preview_cache", calls.preview),
                 contextlib.redirect_stdout(self.output),
             ):
                 android.build_apk("x86_64", {}, **options)
@@ -405,7 +405,7 @@ class AppShaderAssetTests(unittest.TestCase):
             mock.patch.object(android, "environment", return_value={}),
             mock.patch.object(android, "run_logged", side_effect=fake_run),
             mock.patch.object(android, "require_pre_rotation_blobs"),
-            mock.patch.object(android.preview_cache, "generate"),
+            mock.patch.object(android.tool_common, "generate_preview_cache"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             android.build_apk("x86_64", {}, shaders=shaders)

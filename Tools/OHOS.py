@@ -46,7 +46,6 @@ if tool_common is None:
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
 toolchains = tool_common.load_tool("Toolchains")
-preview_cache = tool_common.load_tool("PreviewCache")
 compile_shaders = tool_common.load_tool("CompileShaders")
 
 CONNECT_ADDRESS = "127.0.0.1:55555"
@@ -412,7 +411,7 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
             shutil.copyfile(file, destination / file.name)
     bookkeeping = shutil.ignore_patterns(*compile_shaders.BOOKKEEPING_PATTERNS)
     shutil.copytree(shaders, project / "entry/src/main/resources/rawfile/Shaders", ignore=bookkeeping)
-    preview_cache.generate(shaders, project / "entry/src/main/resources/rawfile/preview_cache", preview_cache_tool)
+    tool_common.generate_preview_cache(shaders, project / "entry/src/main/resources/rawfile/preview_cache", preview_cache_tool)
     if panel:
         write("entry/src/main/resources/rawfile/arguments.txt", f"--app.open-panel\n{panel}\n")
 

@@ -1,5 +1,8 @@
 # Tools/ToolCommon.py
-"""What the Python tools of this folder share: loading each other, finding Vulkan SDK programs, reading a PNG header.
+"""What the Python tools of this folder share: loading each other, finding Vulkan SDK programs, reading a PNG header, packing the
+phone packages' preview shader cache.
+
+It also holds the command line of the tools that combine several checks (Rule, run_rule).
 
 The tools run as `python -I Tools/<name>.py`, and isolated mode leaves the script's own folder off sys.path, so they cannot
 `import` each other. Each one starts with the same four-line bootstrap (copy it from Tools/Check.py) that loads THIS file by
@@ -16,11 +19,13 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 sys.dont_write_bytecode = True
 
@@ -185,3 +190,92 @@ def read_png_header(data):
     if len(data) < PNG_HEADER_BYTES or data[:8] != PNG_SIGNATURE:
         return None
     return struct.unpack(">IIBB", data[16:PNG_HEADER_BYTES])
+
+
+def is_link(path):
+    """True for a symbolic link and, on Windows, a junction: removing it must not touch what it points at."""
+    path = Path(path)
+    if path.is_symlink():
+        return True
+    if os.name != "nt":
+        return False
+    try:
+        return bool(os.lstat(path).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    except OSError:
+        return False
+
+
+def is_directory_link(path):
+    """True for a link that Windows removes as a folder (a directory symbolic link or a junction); a file link is removed as a file.
+    Elsewhere one call removes every link, so this is False."""
+    if os.name != "nt":
+        return False
+    try:
+        return bool(os.lstat(path).st_file_attributes & stat.FILE_ATTRIBUTE_DIRECTORY)
+    except OSError:
+        return False
+
+
+def remove_link(path):
+    """Removes the link `path` and nothing it points at; stops with a message when the system refuses."""
+    try:
+        if is_directory_link(path):
+            os.rmdir(path)
+        else:
+            os.unlink(path)
+    except OSError as error:
+        raise SystemExit(f"cannot remove the link {path}: {error}")
+
+
+def generate_preview_cache(shaders, destination, executable=None):
+    """Fills the folder `destination` with the material preview shaders of the desktop build, for a phone package: the cache tool of
+    that build (`executable`, else found beside the compiled `shaders`) writes them."""
+    shaders = Path(shaders).resolve()
+    if not any(shaders.glob("*.spv")):
+        raise SystemExit(f"no compiled shaders in {shaders}")
+    name = "PrismLabPreviewCache.exe" if os.name == "nt" else "PrismLabPreviewCache"
+    if executable:
+        tool = Path(executable).resolve()
+    else:
+        candidates = [shaders.parent / name, shaders.parent.parent / name]
+        candidates += list(shaders.parent.rglob(name))
+        tool = next((path for path in candidates if path.is_file()), None)
+    if not tool or not tool.is_file():
+        raise SystemExit("desktop PrismLabPreviewCache not found; pass --preview-cache-tool")
+    destination = Path(destination)
+    resolved = destination.resolve()
+    if resolved == shaders or resolved in shaders.parents or resolved in tool.parents or resolved == ROOT or resolved in ROOT.parents:
+        raise SystemExit(f"{resolved} holds the shaders, repository or cache tool: pass a folder of its own")
+    if is_link(destination):  # only the link goes: a folder it points at is not ours to empty
+        remove_link(destination)
+    else:
+        shutil.rmtree(destination, ignore_errors=True)
+    destination.mkdir(parents=True)
+    subprocess.run([str(tool), str(destination)], check=True, stdin=subprocess.DEVNULL)
+    if not any(destination.glob("*.bin")):
+        raise SystemExit("preview shader cache is empty")
+
+
+class Rule(NamedTuple):
+    """One row of a tool that holds several checks."""
+
+    name: str
+    run: Callable[[list[str]], int]  # takes the arguments after `--rule <name>`, returns the exit code
+    description: str
+
+
+def run_rule(program, rules, arguments):
+    """The command line of a tool that holds several checks: `--list`, or `--rule <name>` and the rule's own arguments.
+    Returns the exit code."""
+    if arguments == ["--list"]:
+        width = max(len(rule.name) for rule in rules)
+        for rule in rules:
+            print(f"{rule.name:<{width}}  {rule.description}")
+        return 0
+    if len(arguments) >= 2 and arguments[0] == "--rule":
+        for rule in rules:
+            if rule.name == arguments[1]:
+                return rule.run(arguments[2:])
+    names = "|".join(rule.name for rule in rules)
+    print(f"usage: python -I {program} --list | --rule <{names}> [the rule's arguments]", file=sys.stderr)
+    return 2

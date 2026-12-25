@@ -51,7 +51,6 @@ if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
     tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
-preview_cache = tool_common.load_tool("PreviewCache")
 compile_shaders = tool_common.load_tool("CompileShaders")
 WORKSPACE = ROOT.parent  # the folder that holds the checkout
 SDL_DIR = ROOT / "ThirdParty" / "sdl"
@@ -580,7 +579,7 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     if shaders and not render_app:
         bookkeeping = shutil.ignore_patterns(*compile_shaders.BOOKKEEPING_PATTERNS)
         shutil.copytree(shaders, assets / "Shaders", dirs_exist_ok=True, ignore=bookkeeping)
-        preview_cache.generate(shaders, assets / "preview_cache", preview_cache_tool)
+        tool_common.generate_preview_cache(shaders, assets / "preview_cache", preview_cache_tool)
         require_pre_rotation_blobs(assets / "Shaders")
     elif not render_app:
         # The shaders need a header the native build generates, and must be in assets before assembleDebug packages them.
@@ -598,7 +597,7 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     print(f"APK built: {apk} ({apk.stat().st_size // 1024} KiB)")
     # Android 15 devices with 16 KB pages refuse a library whose segments are aligned to 4 KB: say so now, not on a device.
     try:
-        alignment_problems, _ = tool_common.load_tool("CheckElfAlignment").check_apk(apk)
+        alignment_problems, _ = tool_common.load_tool("CheckBinaries").check_apk(apk)
     except (zipfile.BadZipFile, OSError) as error:
         alignment_problems = []
         print(f"warning: {apk.name} could not be read, so its 16 KB page alignment was not checked ({error})")

@@ -233,12 +233,13 @@ python -I Tools/Sanitize.py                          # all three sanitizer prese
 `Sanitize.py` configures, builds and runs every stress and fuzz test under `msvc-asan` (Windows), `linux-clang-asan-ubsan` and `linux-clang-tsan` (WSL).
 A missing toolchain fails the run unless `--allow-missing` is given.
 
-`CheckLayers.py` reads every `CMakeLists.txt` and `*.cmake` file (not `ThirdParty/` or build folders) and rejects a library that links a higher layer of [Layers.toml](../Tools/Layers.toml), or that has no layer entry.
+`CheckSource.py --rule layers` reads every `CMakeLists.txt` and `*.cmake` file (not `ThirdParty/` or build folders) and rejects a library that links a higher layer of [Layers.toml](../Tools/Layers.toml), or that has no layer entry.
 It runs in `Check.py` and as the CTest `prismlab_check_layers`.
 
 ```powershell
-python -I Tools/CheckLayers.py              # check the tree
-python -I Tools/CheckLayers.py --selftest   # prove violations are detected, then check the tree
+python -I Tools/CheckSource.py --list                      # the rules of the source checks
+python -I Tools/CheckSource.py --rule layers               # check the tree
+python -I Tools/CheckSource.py --rule layers --selftest    # prove violations are detected, then check the tree
 ```
 
 `OHOS.py` runs an existing OpenHarmony build on an emulator; it does not build.
@@ -266,27 +267,26 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [RunEditor.py](../Tools/RunEditor.py) | fetches missing submodules, configures if needed and builds the editor (`--preset msvc\|clang-cl\|window` on Windows, `--release`), and starts it with `--run`; the `msvc: build`, `msvc: build (release)` and `clang-cl: build` VS Code tasks call it |
 | [IncludeOrder.py](../Tools/IncludeOrder.py) | the include rule: `--dry-run` (default), `--check`, `--apply`, `--selftest` |
 | [TestMatrix.py](../Tools/TestMatrix.py) | builds and tests the tree for each row of [Matrix.tsv](../Tools/Matrix.tsv) (`list`, `run NAME`, `all`, `--dry-run`) |
-| [EncodeTour.py](../Tools/EncodeTour.py) | encodes numbered tour or self-test PNG files to a video with `ffmpeg` ([WRITING_TOURS.md](WRITING_TOURS.md#recording-a-tour)) |
 | [WSLCrashDumps.py](../Tools/WSLCrashDumps.py) | judges the crash dumps WSL writes while a Linux test step runs; used by `Check.py` |
 | [PackageRelease.py](../Tools/PackageRelease.py) | builds and packs the release archives ([TESTING.md](TESTING.md#release-archives)) |
 | [Format.py](../Tools/Format.py) | formats or checks files with `clang-format` then `CodeFormat` (`--file`, `--staged`, `--all`, `--check`) |
-| [SceneScreenshots.py](../Tools/SceneScreenshots.py) | every editor scene rendered headless for the given presets, into `Build/Screenshots` |
+| [SceneScreenshots.py](../Tools/SceneScreenshots.py) | every editor scene rendered headless for the given presets, into `Build/Screenshots`; `--encode <frame prefix> <video>` encodes numbered tour or self-test PNG files with `ffmpeg` ([WRITING_TOURS.md](WRITING_TOURS.md#recording-a-tour)) |
 | [Sanitize.py](../Tools/Sanitize.py) | the AddressSanitizer, UBSan and ThreadSanitizer builds on the stress and fuzz tests |
-| [StructLayout.py](../Tools/StructLayout.py) | ranks the records of the data headers by padding bytes from clang's record layouts (`--min-percent`, `--output`; tests: [TestStructLayout.py](../Tools/TestStructLayout.py)) |
-| [CheckLayers.py](../Tools/CheckLayers.py) | no target links a target of a higher layer ([Layers.toml](../Tools/Layers.toml)) |
-| [CheckIntegration.py](../Tools/CheckIntegration.py) | no code bypasses the job system, the reflection registry or the other shared systems ([rules](../Tools/IntegrationRules)) |
-| [CheckBuildPaths.py](../Tools/CheckBuildPaths.py) | a Release program names no folder of the machine that built it ([Cmake/SourcePaths.cmake](../Cmake/SourcePaths.cmake) cuts the repository folder off `__FILE__`); give it the built files (`--selftest`; CTest `prismlab_release_build_paths` runs it in Release configurations) |
-| [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py) | every `m_Name` in a header comment exists in the code |
-| [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
-| [CheckDocLinks.py](../Tools/CheckDocLinks.py) | every link of the Markdown files under `Docs/` and of `README.md` resolves (file, `#L` lines, heading) and a link on a code name still finds it; the `// Guide:` comments name existing guides |
-| [CheckElfAlignment.py](../Tools/CheckElfAlignment.py) | every 64-bit native library of an Android build (an APK, a folder or single `.so` files) has segments aligned for 16 KB pages, and an uncompressed library in an APK starts at a multiple of 16384 bytes (`--selftest`; `Tools/Android.py` runs it on its APK, [Modules/Android.md](Modules/Android.md)) |
-| [CheckIncludeCaps.py](../Tools/CheckIncludeCaps.py) | no file of `Source/` has more `#include` lines than [IncludeCaps.toml](../Tools/IncludeCaps.toml) allows; a row above a file's real count is reported too, so the rows only shrink |
-| [CheckLintCaps.py](../Tools/CheckLintCaps.py) | no cap in [LintRules.toml](../Tools/LintRules.toml) is higher than at the merge base with `main` |
-| [CheckAllocationBudgets.py](../Tools/CheckAllocationBudgets.py) | no `operator new` budget in the `*AllocationTests.cpp` files is higher than at the merge base with `main`, and none is deleted |
-| [CheckNatvisCoverage.py](../Tools/CheckNatvisCoverage.py) | every `*Table` or `*Tables` struct of `Source/` has a natvis entry or a row in [NatvisMissing.toml](../Tools/NatvisMissing.toml) |
-| [CheckNotices.py](../Tools/CheckNotices.py) | every folder of `ThirdParty/` has a row in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
-| [CheckThirdPartyPatches.py](../Tools/CheckThirdPartyPatches.py) | every patch file of [ThirdParty/Patches](../ThirdParty/Patches/README.md) (the local changes to bundled libraries) is applied in the tree (`git apply --reverse --check`) |
-| [CheckTestTrailer.py](../Tools/CheckTestTrailer.py) | a commit that changes the code of a module changes its tests or has a `Test:` trailer; it runs as the commit-msg hook |
+| [StructLayout.py](../Tools/StructLayout.py) | ranks the records of the data headers by padding bytes from clang's record layouts (`--min-percent`, `--output`; tests: [TestTools.py](../Tools/TestTools.py)) |
+| [CheckSource.py](../Tools/CheckSource.py) `--rule layers` | no target links a target of a higher layer ([Layers.toml](../Tools/Layers.toml)) |
+| [CheckSource.py](../Tools/CheckSource.py) `--rule integration` | no code bypasses the job system, the reflection registry or the other shared systems ([rules](../Tools/IntegrationRules)) |
+| [CheckBinaries.py](../Tools/CheckBinaries.py) `--rule paths` | a Release program names no folder of the machine that built it ([Cmake/SourcePaths.cmake](../Cmake/SourcePaths.cmake) cuts the repository folder off `__FILE__`); give it the built files (`--selftest`; CTest `prismlab_release_build_paths` runs it in Release configurations) |
+| [CheckSource.py](../Tools/CheckSource.py) `--rule comments` | every `m_Name` in a header comment exists in the code |
+| [CheckSource.py](../Tools/CheckSource.py) `--rule reflected` | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
+| [CheckRepository.py](../Tools/CheckRepository.py) `--rule links` | every link of the Markdown files under `Docs/` and of `README.md` resolves (file, `#L` lines, heading) and a link on a code name still finds it; the `// Guide:` comments name existing guides |
+| [CheckBinaries.py](../Tools/CheckBinaries.py) `--rule alignment` | every 64-bit native library of an Android build (an APK, a folder or single `.so` files) has segments aligned for 16 KB pages, and an uncompressed library in an APK starts at a multiple of 16384 bytes (`--selftest`; `Tools/Android.py` runs it on its APK, [Modules/Android.md](Modules/Android.md)) |
+| [CheckSource.py](../Tools/CheckSource.py) `--rule includes` | no file of `Source/` has more `#include` lines than [IncludeCaps.toml](../Tools/IncludeCaps.toml) allows; a row above a file's real count is reported too, so the rows only shrink |
+| [CheckRepository.py](../Tools/CheckRepository.py) `--rule lint-caps` | no cap in [LintRules.toml](../Tools/LintRules.toml) is higher than at the merge base with `main` |
+| [CheckRepository.py](../Tools/CheckRepository.py) `--rule allocations` | no `operator new` budget in the `*AllocationTests.cpp` files is higher than at the merge base with `main`, and none is deleted |
+| [CheckSource.py](../Tools/CheckSource.py) `--rule views` | every `*Table` or `*Tables` struct of `Source/` has a natvis entry or a row in [NatvisMissing.toml](../Tools/NatvisMissing.toml) |
+| [CheckRepository.py](../Tools/CheckRepository.py) `--rule notices` | every folder of `ThirdParty/` has a row in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
+| [CheckRepository.py](../Tools/CheckRepository.py) `--rule patches` | every patch file of [ThirdParty/Patches](../ThirdParty/Patches/README.md) (the local changes to bundled libraries) is applied in the tree (`git apply --reverse --check`) |
+| [CheckRepository.py](../Tools/CheckRepository.py) `--rule test-trailer` | a commit that changes the code of a module changes its tests or has a `Test:` trailer; it runs as the commit-msg hook |
 | [Lint.py](../Tools/Lint.py) | the data-driven rules of [LintRules.toml](../Tools/LintRules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (a pass-through launcher of the C++ engine `PrismLabLint` in [Tools/Bin](#toolsbin-the-built-tools), built on demand, [Docs/Lint/README.md](Lint/README.md)); `--only`, `--file`, `--staged`, `--benchmark`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
 | [ToolSources.py](../Tools/ToolSources.py) | prints the source hash of `Metagen`, `CodeFormat` or `PrismLabLint` in this checkout, which decides whether a program in [Tools/Bin](#toolsbin-the-built-tools) fits (tests: [TestToolSources.py](../Tools/TestToolSources.py)) |
 | [TestMemoryCap.py](../Tools/TestMemoryCap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
@@ -337,7 +337,7 @@ More on the scripts whose one line in the table above is not enough.
   - `--selftest` checks the rules and that the `IncludeCategories` of `.clang-format` give the same groups.
   - A quoted include that a same-named file next to the includer would shadow stays angled and is listed.
   - The header of the script has the rules and exit codes.
-- `CheckDocLinks.py`:
+- `CheckRepository.py --rule links`:
   checks the links of every Markdown file under `Docs/` and of `README.md` (files, `#L` lines, headings, code names), and the `// Guide:` comments that tie the guides in `Docs/Learn` to the code.
   Pass Markdown paths to check other files.
 - `WindowWatch.py`:

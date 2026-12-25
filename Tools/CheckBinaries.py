@@ -1,33 +1,120 @@
-#!/usr/bin/env python3
-# Tools/CheckElfAlignment.py
-"""CheckElfAlignment.py - checks that the 64-bit native libraries of an Android build are aligned for 16 KB memory pages.
+# Tools/CheckBinaries.py
+"""The checks of built programs. Each is one rule of the table RULES at the end of this file.
 
-WHY
-    Android 15 devices can run with 16 KB pages, and an app that targets Android 15 or later is refused or crashes on one when a
-    library's PT_LOAD segments are aligned to 4 KB. The native build must link with a segment alignment of at least 16384 bytes
-    (NDK r28 does it by default; older NDKs need -Wl,-z,max-page-size=16384). Only the 64-bit ABIs (arm64-v8a, x86_64) matter:
-    32-bit libraries are exempt.
-
-WHAT IT CHECKS
-    Every PT_LOAD program header of every 64-bit little-endian ELF shared library has p_align >= 16384.
-    In an APK, a library stored without compression also starts at a multiple of 16384 bytes in the file: the system maps it
-    straight from the APK, so a 4 KB-aligned zip entry cannot be mapped on a 16 KB device even when the ELF segments are aligned.
-
-USAGE (exit code 0 = all aligned, 1 = at least one library is not, 2 = bad arguments or nothing to check)
-    python -I Tools/CheckElfAlignment.py app-debug.apk          # the lib/arm64-v8a and lib/x86_64 entries of an APK
-    python -I Tools/CheckElfAlignment.py Build/AndroidHost     # every .so below a folder, ABI taken from the path when it names one
-    python -I Tools/CheckElfAlignment.py libmain.so libSDL3.so  # single files
-    python -I Tools/CheckElfAlignment.py --selftest             # builds small ELF files in memory; starts nothing
-
-Tools/Android.py runs it on the APK it has built and prints a warning, not an error, when it finds a problem.
+Usage: python -I Tools/CheckBinaries.py --list                                   the rules, one line each
+       python -I Tools/CheckBinaries.py --rule paths <program>... [--root DIR]   Release programs name no folder of this PC
+       python -I Tools/CheckBinaries.py --rule alignment <apk|folder|so>...      Android libraries are aligned for 16 KB pages
+       python -I Tools/CheckBinaries.py --rule <name> --selftest                 the rule's own judgements; reads no program
+What each rule checks, and its exit codes, are written above its code.
 """
 
 import argparse
+import importlib.util
+import re
 import struct
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+# The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
+# six lines open every tool; tool_common.load_tool loads the others).
+tool_common = sys.modules.get("ToolCommon")
+if tool_common is None:
+    _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
+    tool_common = sys.modules["ToolCommon"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(tool_common)
+
+ROOT = tool_common.ROOT
+
+
+# ---- rule paths -----------------------------------------------------------------------------------------------
+# A released program must not name the folder it was built from.
+# Searches each program (an executable or a library) for the path of the repository it was built from (--root, default: this
+# checkout), with either slash and in any letter case, as 8-bit and as UTF-16 text. A Debug build keeps full paths and fails here:
+# give it Release programs.
+# Exit code 0 = no such path, 1 = found (each different one is listed), 2 = no program named, or one is missing.
+
+SEPARATOR = r"[\\/]+"
+
+
+def paths_in(data, root):
+    """Every different path in `data` that starts with the folder `root`, sorted. A folder whose name only starts like the
+    root's last one (prismlab-copy beside prismlab) does not count."""
+    parts = re.split(SEPARATOR, str(root).rstrip("\\/"))
+    start = SEPARATOR.join(re.escape(part) for part in parts)
+    pattern = re.compile(start + r"(?![\w.-])[ !#-~]*", re.IGNORECASE)
+    # The second UTF-16 reading is for text that starts at an odd offset.
+    texts = (data.decode("utf-8", "replace"), data.decode("utf-16-le", "replace"), data[1:].decode("utf-16-le", "replace"))
+    return sorted({found for text in texts for found in pattern.findall(text)})
+
+
+def selftest_paths():
+    windows = "C:\\work\\prismlab"
+    wide = "\0C:\\work\\prismlab\\Source\\A.cpp\0".encode("utf-16-le")
+    cases = (
+        ("back slashes", windows, b"\0C:\\work\\prismlab\\Source\\A.cpp\0", 1),
+        ("forward slashes, other letter case", windows, b"\0c:/Work/PrismLab/Source/A.cpp\0", 1),
+        ("a POSIX folder", "/home/me/prismlab", b"\0/home/me/prismlab/Source/A.cpp\0", 1),
+        ("the folder alone", windows, b"\0C:\\work\\prismlab\0", 1),
+        ("UTF-16", windows, wide, 1),
+        ("UTF-16 at an odd offset", windows, b"x" + wide, 1),
+        ("a repository-relative path", windows, b"\0Source\\A.cpp\0.\\Source\\B.cpp\0", 0),
+        ("a folder whose name only starts the same", windows, b"\0C:\\work\\prismlab-copy\\A.cpp\0", 0),
+    )
+    failures = 0
+    for name, root, data, expected in cases:
+        found = paths_in(data, root)
+        if len(found) != expected:
+            print(f"selftest failed: {name}: {found}, expected {expected} path(s)")
+            failures += 1
+    print("paths selftest: " + ("FAIL" if failures else "OK"))
+    return 1 if failures else 0
+
+
+def run_paths(arguments):
+    parser = argparse.ArgumentParser(
+        prog="CheckBinaries.py --rule paths", description="Fails when a built program names the folder it was built from."
+    )
+    parser.add_argument("programs", nargs="*", type=Path, help="Release executables or libraries")
+    parser.add_argument("--root", type=Path, default=ROOT, help="the checkout they were built from (default: this one)")
+    parser.add_argument("--selftest", action="store_true", help="check this rule's own judgements")
+    options = parser.parse_args(arguments)
+    if options.selftest:
+        return selftest_paths()
+    missing = [str(program) for program in options.programs if not program.is_file()]
+    if missing or not options.programs:
+        reason = f"no such program: {', '.join(missing)}" if missing else "name a program, or use --selftest"
+        print(f"paths: {reason}")
+        return 2
+    root = options.root.absolute()
+    failures = 0
+    for program in options.programs:
+        found = paths_in(program.read_bytes(), root)
+        print(f"{program.name}: {len(found)} path(s) below {root}")
+        for path in found:
+            print(f"  {path}")
+        failures += bool(found)
+    return 1 if failures else 0
+
+
+# ---- rule alignment -------------------------------------------------------------------------------------------
+# The 64-bit native libraries of an Android build are aligned for 16 KB memory pages.
+# WHY
+#     Android 15 devices can run with 16 KB pages, and an app that targets Android 15 or later is refused or crashes on one when a
+#     library's PT_LOAD segments are aligned to 4 KB. The native build must link with a segment alignment of at least 16384 bytes
+#     (NDK r28 does it by default; older NDKs need -Wl,-z,max-page-size=16384). Only the 64-bit ABIs (arm64-v8a, x86_64) matter:
+#     32-bit libraries are exempt.
+# WHAT IT CHECKS
+#     Every PT_LOAD program header of every 64-bit little-endian ELF shared library has p_align >= 16384.
+#     In an APK, a library stored without compression also starts at a multiple of 16384 bytes in the file: the system maps it
+#     straight from the APK, so a 4 KB-aligned zip entry cannot be mapped on a 16 KB device even when the ELF segments are aligned.
+# USAGE (exit code 0 = all aligned, 1 = at least one library is not, 2 = bad arguments or nothing to check)
+#     python -I Tools/CheckBinaries.py --rule alignment app-debug.apk          # the lib/arm64-v8a and lib/x86_64 entries of an APK
+#     python -I Tools/CheckBinaries.py --rule alignment Build/AndroidHost     # every .so below a folder, ABI from the path if named
+#     python -I Tools/CheckBinaries.py --rule alignment libmain.so libSDL3.so  # single files
+#     python -I Tools/CheckBinaries.py --rule alignment --selftest             # builds small ELF files in memory; starts nothing
+# Tools/Android.py runs it on the APK it has built and prints a warning, not an error, when it finds a problem.
 
 REQUIRED_ALIGNMENT = 16384  # bytes: the page size the library must be aligned for
 ELF_MAGIC = b"\x7fELF"
@@ -223,7 +310,7 @@ def add_aligned(apk, name, data):
     apk.writestr(info, data)
 
 
-def selftest():
+def selftest_alignment():
     failures = []
 
     def expect(label, found, wanted):
@@ -290,25 +377,27 @@ def selftest():
         expect("folder", (problems, count), ([], 1))
     for failure in failures:
         print(f"selftest failed: {failure}")
-    print("CheckElfAlignment selftest: " + ("FAIL" if failures else "OK"))
+    print("alignment selftest: " + ("FAIL" if failures else "OK"))
     return EXIT_UNALIGNED if failures else EXIT_OK
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Check 16 KB page alignment of 64-bit Android native libraries.")
+def run_alignment(arguments):
+    parser = argparse.ArgumentParser(
+        prog="CheckBinaries.py --rule alignment", description="Check 16 KB page alignment of 64-bit Android native libraries."
+    )
     parser.add_argument("paths", nargs="*", type=Path, help="APK files, folders or .so files")
-    parser.add_argument("--selftest", action="store_true", help="check this script's own judgements")
-    arguments = parser.parse_args()
-    if arguments.selftest:
-        return selftest()
-    if not arguments.paths:
+    parser.add_argument("--selftest", action="store_true", help="check this rule's own judgements")
+    options = parser.parse_args(arguments)
+    if options.selftest:
+        return selftest_alignment()
+    if not options.paths:
         parser.error("name an APK, a folder or a .so file, or use --selftest")
-    missing = [path for path in arguments.paths if not path.exists()]
+    missing = [path for path in options.paths if not path.exists()]
     if missing:
         print("not found: " + ", ".join(str(path) for path in missing), file=sys.stderr)
         return EXIT_USAGE
     unreadable = []
-    problems, count = check_paths(arguments.paths, unreadable)
+    problems, count = check_paths(options.paths, unreadable)
     if unreadable:
         print("\n".join(unreadable), file=sys.stderr)
         return EXIT_USAGE
@@ -321,5 +410,11 @@ def main():
     return EXIT_UNALIGNED if problems else EXIT_OK
 
 
+RULES = (
+    tool_common.Rule("paths", run_paths, "a release program contains no path of the PC that built it"),
+    tool_common.Rule("alignment", run_alignment, "Android libraries are aligned for 16 KB memory pages"),
+)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(tool_common.run_rule("Tools/CheckBinaries.py", RULES, sys.argv[1:]))

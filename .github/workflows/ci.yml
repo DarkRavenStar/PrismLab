@@ -50,7 +50,7 @@ jobs:
             - name: Format check
               run: python -IB Tools/Format.py --all --check
             - name: Documentation links
-              run: python -IB Tools/CheckDocLinks.py
+              run: python -IB Tools/CheckRepository.py --rule links
 
     linux-asan-ubsan:
         # CPU unit tests under AddressSanitizer + UBSan: the preset sets PRISMLAB_SANITIZE="address;undefined" (Cmake/Sanitizers.cmake).
@@ -126,4 +126,4 @@ jobs:
             - name: Lint
               run: python -IB Tools/Lint.py
             - name: Documentation links
-              run: python -IB Tools/CheckDocLinks.py
+              run: python -IB Tools/CheckRepository.py --rule links

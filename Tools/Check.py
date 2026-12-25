@@ -111,13 +111,39 @@ ALL_EXCLUDED_PRESETS = ("zig",)
 # Tools/Test*.py: the unittest files the tools step runs, and the test scripts that are not (they build or have their own selftest).
 UNITTEST_FILES = (
     "TestAndroid.py",
-    "TestCompileShaders.py",
     "TestOHOS.py",
-    "TestStructLayout.py",
-    "TestSubmodules.py",
     "TestToolSources.py",
+    "TestTools.py",
 )
 OTHER_TEST_SCRIPTS = ("TestMatrix.py", "TestMemoryCap.py")
+# The scripts and rules whose --selftest the lint step runs, in this order. A rule of CheckSource.py or CheckRepository.py checks
+# the tree after its self-test, except links and names (the lint step runs those two on the tree itself) and test-trailer (the
+# commit-msg hook runs it). What a rule holds: `python -I Tools/CheckSource.py --list`, and the same for the other two files.
+LINT_SELFTESTS = (
+    ("CheckSource.py", "--rule", "layers"),
+    ("CheckSource.py", "--rule", "integration"),
+    ("CheckSource.py", "--rule", "reflected"),
+    ("CheckSource.py", "--rule", "comments"),
+    ("IncludeOrder.py",),
+    ("CheckRepository.py", "--rule", "links"),
+    ("CheckRepository.py", "--rule", "names"),
+    ("GenCompileCommands.py",),
+    ("WindowWatch.py",),
+    ("WSLCrashDumps.py",),
+    ("Lint.py",),
+    ("SceneScreenshots.py",),
+    ("SymbolizeCrash.py",),
+    ("PackageRelease.py",),
+    ("../Source/Reflect/Bench/Measure.py",),
+    ("CheckRepository.py", "--rule", "lint-caps"),  # the caps of LintRules.toml only shrink
+    ("CheckBinaries.py", "--rule", "alignment"),
+    ("CheckRepository.py", "--rule", "notices"),
+    ("CheckRepository.py", "--rule", "patches"),
+    ("CheckRepository.py", "--rule", "test-trailer"),
+    ("CheckSource.py", "--rule", "includes"),
+    ("CheckSource.py", "--rule", "views"),
+    ("CheckRepository.py", "--rule", "allocations"),  # the operator new budgets of the allocation tests only shrink
+)
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
 ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (Tools/Android.py run and render)
 PRESET_ALIASES = {"ohos": "ohos-arm64"}
@@ -869,10 +895,9 @@ def tools_step(require=()):
 
 
 def lint_step():
-    """Layer check, integration lint, reflected-type lint and comment-name lint (Tools/CheckLayers.py, CheckIntegration.py,
-    CheckReflectedTypes.py, CheckCommentIdentifiers.py), each with its selftest, the
-    include rule (Tools/IncludeOrder.py --selftest and --check), the learning-guide links (Tools/CheckDocLinks.py), the
-    PascalCase rule for paths (Tools/CheckPathNames.py), the
+    """The self-tests of LINT_SELFTESTS (the rules of Tools/CheckSource.py, CheckRepository.py and CheckBinaries.py among them,
+    each then run on the tree), the include rule (Tools/IncludeOrder.py --selftest and --check), the learning-guide links
+    (CheckRepository.py --rule links), the PascalCase rule for paths (--rule names), the
     rules of Tools/LintRules.toml run by Tools/Lint.py (hot-module containers, function length, local types, control nesting,
     acronyms, regex rules) and the anonymous-namespace count. Returns (number of failed parts, output)."""
     output, code = "", 0
@@ -882,39 +907,8 @@ def lint_step():
     if helped.returncode != 0 or missing:
         output += f"check --help is missing options {missing} (exit {helped.returncode})\n"
         code += 1
-    for script in (
-        "CheckLayers.py",
-        "CheckIntegration.py",
-        "CheckReflectedTypes.py",
-        "CheckCommentIdentifiers.py",
-        "IncludeOrder.py",
-        "CheckDocLinks.py",
-        "CheckPathNames.py",
-        "GenCompileCommands.py",
-        "WindowWatch.py",
-        "WSLCrashDumps.py",
-        "Lint.py",
-        "SceneScreenshots.py",
-        "SymbolizeCrash.py",
-        "PackageRelease.py",
-        "../Source/Reflect/Bench/Measure.py",
-    ):
-        result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
-        output += result.stdout + result.stderr
-        code += result.returncode != 0
-    # the caps of LintRules.toml only shrink (compared with the merge base with main; Tools/CheckLintCaps.py).
-    # every ThirdParty folder has a row in Docs/THIRD_PARTY_NOTICES.md (Tools/CheckNotices.py).
-    for script in (
-        "CheckLintCaps.py",
-        "CheckElfAlignment.py",
-        "CheckNotices.py",
-        "CheckThirdPartyPatches.py",  # every local change to a bundled library is a patch file that is applied in the tree
-        "CheckTestTrailer.py",
-        "CheckIncludeCaps.py",
-        "CheckNatvisCoverage.py",
-        "CheckAllocationBudgets.py",  # the operator new budgets of the allocation tests only shrink
-    ):
-        result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
+    for script, *arguments in LINT_SELFTESTS:
+        result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), *arguments, "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode != 0
     # the engine's command line and a bad and a good sample for every lint rule (Tools/Lint/Tests/CLITests.py).
@@ -926,12 +920,12 @@ def lint_step():
     output += result.stdout + result.stderr
     code += result.returncode != 0
     # The learning guides (Docs/Learn): every link resolves and a link on a code name still finds it at its line.
-    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckDocLinks.py")], cwd=ROOT)
+    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckRepository.py"), "--rule", "links"], cwd=ROOT)
     output += result.stdout + result.stderr
     code += result.returncode != 0
-    # Folder and file names of ours are PascalCase, and written paths spell them so (Tools/CheckPathNames.py).
+    # Folder and file names of ours are PascalCase, and written paths spell them so (CheckRepository.py --rule names).
     # --full: a build folder holds every tracked file, so a file missing on disk would hide its text from the check.
-    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckPathNames.py"), "--full"], cwd=ROOT)
+    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckRepository.py"), "--rule", "names", "--full"], cwd=ROOT)
     output += result.stdout + result.stderr
     code += result.returncode != 0
     # ruff (settings in pyproject.toml) over the Python of the repository; skipped, with a line, when ruff is not installed.

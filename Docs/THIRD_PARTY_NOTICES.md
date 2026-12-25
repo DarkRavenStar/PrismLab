@@ -63,7 +63,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 - **VulkanMemoryAllocator**:
   - Includes the `vmaCalculateLazilyAllocatedBytes` addition ([ThirdParty/Patches/vma](../ThirdParty/Patches/vma/0001-calculate-lazily-allocated-bytes.patch))
 - **Local patch files**:
-  - Local changes to bundled libraries are listed here, most with a patch file in [ThirdParty/Patches](../ThirdParty/Patches/README.md) and the steps to apply it again after an update; `Tools/CheckThirdPartyPatches.py` checks that each patch is applied.
+  - Local changes to bundled libraries are listed here, most with a patch file in [ThirdParty/Patches](../ThirdParty/Patches/README.md) and the steps to apply it again after an update; `Tools/CheckRepository.py --rule patches` checks that each patch is applied.
 - **Texture & Mesh Codecs**:
   - `bc7enc_rdo`:
     Copyright (c) 2020–2021 Richard Geldreich, Jr. (BC7, BC4/BC5 encoders and decoder only)
