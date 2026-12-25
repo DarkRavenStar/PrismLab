@@ -23,7 +23,7 @@ These are the ones a user would notice most.
 #### Saving and recovery
 
 - Unsaved edits go to a recovery copy before Android closes the app in the background, before Windows shuts down or signs out, when a Linux terminal closes, and when the graphics device is lost.
-  The next start offers it.
+  The next start offers it, also when the file was saved again since.
 - Scene edits in the Outliner have an autosave, like material graphs.
 - Save asks before it replaces a file that another program changed, and refuses to write a file that Open would not read.
 - Saving through a symbolic link keeps the link (tested on Linux), and a read-only file stays as it is.
@@ -43,6 +43,7 @@ These are the ones a user would notice most.
 - Faults in the light and the order of glass, blended surfaces, light ranges, mirrored parts and unevenly scaled parts are corrected.
 - Models without normals are shaded flat, as glTF asks.
 - Bloom keeps its strength at low exposure, and invalid values (NaN) no longer turn a picture black.
+- The 3D previews show the opacity of a material.
 - The interface, the previews and the model viewer come back after a graphics driver reset, with the culling choice kept.
 
 #### Materials and MaterialX
@@ -59,6 +60,8 @@ These are the ones a user would notice most.
 - Delete and X leave the graph alone while another panel holds the selection.
 - Typed values stay inside their ranges, and holding an arrow key makes one undo step.
 - For phones, a tap selects, two close taps are a double click, and the Back key closes an open window before it quits.
+- On a phone the interface starts at a size that fits the screen, a graph opens with all its nodes in view, and long menus scroll by finger.
+- At a UI scale of 200 percent and more, all sizes follow the scale.
 - Frame rates and times change twice a second, so they can be read; the graphs still show every frame.
 
 #### Building and tools
@@ -71,14 +74,15 @@ These are the ones a user would notice most.
 
 ### Known limits
 
-- The packaged editor is for Windows x64; on other platforms, build from source.
+- The packaged editor is for Windows x64, Android and OpenHarmony x86_64; on Linux, build it from source.
+  The Android and OpenHarmony packages carry a development signature. The OpenHarmony package has run only in the emulator, and there is none for OpenHarmony on Arm.
 - Linux is tested only in WSL and without a graphics processor; the editor has not run on a native Linux desktop.
+- On Linux, scrolling with two fingers on a touchpad zooms the graph instead of moving it, and a touchpad pinch does nothing. The mouse and the mini-map work.
 - On the PC, pictures are compared on one graphics card, an NVIDIA GeForce RTX 4070.
 - On the phone, touch is tested only with simulated input.
-- On a phone, the File menu can be taller than the screen: `Quit` is cut off, and menus do not scroll by finger. The Back button also closes the editor.
 - HarmonyOS phones and Adreno graphics processors are not tested; macOS and iOS have never been built.
 - The material output has seven of the OpenPBR inputs: base colour, metalness, roughness, index of refraction, emission colour, normal and opacity.
-  The lit preview draws every material opaque.
+  In the 3D previews a see-through material casts no shadow, and some back layers inside one see-through mesh are not shown.
 - The renderer shows no skins and no animation, does not show glass behind glass, and sorts blended surfaces per object.
 - The lights of a glTF file stay as the file sets them: hiding or moving their node in the Outliner does not change them.
 - In a small window the Graph is narrow. Enlarge the window, or drag the border of the panel beside it.

@@ -19,7 +19,7 @@
     },
     {
       "m_Title": "Deep metallic blue",
-      "m_Text": "Linear red 0.04, green 0.14, blue 0.48: a saturated blue. Colours in the graph are linear. The swatch on the card shows the numbers as they are, so it looks darker than the finished surface. Click the swatch on the card to open the colour picker.",
+      "m_Text": "Linear red 0.04, green 0.14, blue 0.48: a saturated blue. Colours in the graph are linear; the swatch on the card shows the colour as the previews do. Click the swatch on the card to open the colour picker.",
       "m_Command": "SET_VALUE",
       "m_Node": 0,
       "m_Input": "color",

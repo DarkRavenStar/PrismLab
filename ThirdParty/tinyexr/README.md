@@ -12,7 +12,7 @@
 
 `Source/Render/ImageDecodeEXR.cpp` is the only place that defines `TINYEXR_IMPLEMENTATION`.
 It sets `TINYEXR_USE_MINIZ` to 1, so tinyexr compiles the miniz embedded in `tinyexr.h` (its source comment says v1.15) in the namespace `miniz`.
-The separate copy lives in [../miniz](../miniz); `Source/Render/thirdparty.cmake` builds its `miniz.c` as a small static library (`prismlab_miniz`) and links it into `prismlab_libktx`.
+The separate copy lives in [../miniz](../miniz); `Source/Render/ThirdParty.cmake` builds its `miniz.c` as a small static library (`prismlab_miniz`) and links it into `prismlab_libktx`.
 
 Local changes:
 

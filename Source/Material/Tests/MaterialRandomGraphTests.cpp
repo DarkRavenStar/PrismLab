@@ -14,6 +14,7 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/SIMD.h"
 #include "Material/Compiler.h"
 #include "Material/GlslangCompiler.h"
 #include "Material/HLSLBackend.h"
@@ -31,6 +32,8 @@ namespace
 	constexpr u32 PIXEL_COUNT = 8;
 	constexpr u32 SHADER_SEED_STEP = 8; // compiling a shader is slow: only every eighth graph
 	constexpr f32 ROUND_TRIP_TOLERANCE = 1e-4f; // relative above 1, absolute below
+	// The packet evaluator equals the scalar one bit for bit, except where the compiler may fuse the scalar multiply-adds.
+	constexpr f32 PACKET_TOLERANCE = core::simd::IS_BITWISE_EXACT ? 0.0f : 1e-5f;
 
 	const material::NodeCatalog& RandomGraphCatalog()
 	{
@@ -261,7 +264,9 @@ namespace
 			return true;
 		}
 
-		return std::fabs(first - second) <= tolerance * std::max(1.0f, std::fabs(first));
+		const bool isFinite = std::isfinite(first) && std::isfinite(second);
+
+		return isFinite && std::fabs(first - second) <= tolerance * std::max(1.0f, std::fabs(first));
 	}
 
 	void CheckSameSurface(
@@ -318,10 +323,31 @@ namespace
 				for (u32 value = 0; value < ir.Count(); ++value)
 				{
 					const material::Vec4 packet = material::PacketValueAt(scratch, value, lane);
-					const bool isSame = IsSameNumber(packet.x, values[value].x, 0.0f) &&
-						IsSameNumber(packet.y, values[value].y, 0.0f) && IsSameNumber(packet.z, values[value].z, 0.0f);
+					const material::Vec4 scalar = values[value];
+					const bool isSame = IsSameNumber(packet.x, scalar.x, PACKET_TOLERANCE) &&
+						IsSameNumber(packet.y, scalar.y, PACKET_TOLERANCE) &&
+						IsSameNumber(packet.z, scalar.z, PACKET_TOLERANCE);
 
-					CHECK_MESSAGE(isSame, "packet lane ", lane, ", value ", value);
+					CHECK_MESSAGE
+					(
+						isSame,
+						"packet lane ",
+						lane,
+						", value ",
+						value,
+						": ",
+						packet.x,
+						" ",
+						packet.y,
+						" ",
+						packet.z,
+						" and ",
+						scalar.x,
+						" ",
+						scalar.y,
+						" ",
+						scalar.z
+					);
 
 					if (!isSame)
 					{

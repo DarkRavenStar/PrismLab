@@ -101,6 +101,12 @@ It reads every PT_LOAD alignment of each 64-bit library (at least 16384 is requi
 The NDK from r28 on links with 16 KB segments by default, and Android Gradle plugin 8.5.1 or newer aligns stored libraries in the APK; the pinned template uses 8.7.3.
 Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothing to check.
 
+The editor also ran on an API 36 emulator image with 16 KB pages (three frames on native Vulkan, touch included, 2026-12-25). That image freezes the emulator with the software GPU, so pass `--gpu host`:
+
+```
+python -I Tools/Android.py run --abi x86_64 --avd NAME --gpu host --touch
+```
+
 ## Notes
 
 - `run` sets the emulator display to 1280x720 with `wm size`.
@@ -143,7 +149,7 @@ Emulator test:
 `Platform/Android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
 The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas.
 The app logs each canvas view change.
-The log shows `pinch out zoom 0.620 -> 1.137 (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.
+The log shows `pinch out zoom <start> -> <end> (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.
 The committed picture [AndroidShowcaseTouch.png](../Screenshots/AndroidShowcaseTouch.png) was taken after both gestures.
 Not covered:
 

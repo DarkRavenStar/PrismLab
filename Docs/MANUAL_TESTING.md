@@ -261,7 +261,7 @@ Expect:
 - `--caps` prints the backend and driver (native Vulkan when its probe passes, else SDL GPU).
   A real window-less device is created, so the GPU is used.
 - A lit sphere PNG.
-- A 10000-instance PNG with about 2500 visible. [RenderStress10000.png](Screenshots/RenderStress10000.png) is the committed one.
+- A 10000-instance PNG with about 2500 visible, like [RenderStress10000.png](Screenshots/RenderStress10000.png).
 - A table with one row of CPU times for 100000 instances.
 
 Material pictures: [RenderMaterialCheckerFresnel.png](Screenshots/RenderMaterialCheckerFresnel.png), [RenderMaterialOrangeMetal.png](Screenshots/RenderMaterialOrangeMetal.png).
@@ -340,7 +340,7 @@ Pictures:
 
 - [AndroidShowcase.png](Screenshots/AndroidShowcase.png) is the view before.
 - [AndroidShowcaseTouch.png](Screenshots/AndroidShowcaseTouch.png) is the view after the pinch and drag.
-  It shows 165 percent, and the zoom comes from SDL's own pinch event.
+  Both were taken on a phone: it shows 50 percent, up from 19 at start, and the zoom comes from SDL's own pinch event.
 
 The pictures may differ in small details from the current build.
 

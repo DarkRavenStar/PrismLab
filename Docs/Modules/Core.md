@@ -281,7 +281,7 @@ sequenceDiagram
   A build with assertions records which thread has scopes open on a slot (a compare-and-swap on a thread token) and asserts when a second thread opens one.
 - `OpenScratchScopeCount()` is a thread-local counter kept in every build, so the fiber wait can refuse to park a job while a scope is open (parked jobs resume in any order, scopes rewind like a stack).
 - `AllocatorMode::GLOBAL` makes every getter return the C runtime heap, so the same code runs with `malloc` and `free` for comparison.
-  Measured with `PrismLabMaterialAllocatorBench`: `material::Lower` plus `Optimize` on 200 nodes took 0.058 ms in `passed` mode against 0.141 ms in `global` mode, and on 2000 nodes 1.677 ms against 2.464 ms (medians).
+  Measured with `PrismLabMaterialAllocatorBench`: `material::Lower` plus `Optimize` on 200 nodes took 0.052 ms in `passed` mode against 0.123 ms in `global` mode, and on 2000 nodes 1.787 ms against 2.325 ms (medians).
 
 ### The binned heap
 

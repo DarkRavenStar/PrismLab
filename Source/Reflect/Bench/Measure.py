@@ -17,6 +17,7 @@ ROOT = HERE.parents[2]  # the repository root (this file is Source/Reflect/Bench
 TOOLCHAINS = ROOT / "Tools" / "Toolchains.py"
 FOLDER_NAMES = {"msvc": "MSVC", "clang-cl": "ClangCL", "clang": "Clang"}  # Build/Bench<name>
 COMPILERS = {"msvc": "cl", "clang-cl": "clang-cl", "clang": "clang++"}
+C_COMPILERS = {"msvc": "cl", "clang-cl": "clang-cl", "clang": "clang"}  # CMake refuses to mix the compiler families
 COMPILE_REPEATS = 3
 
 
@@ -36,6 +37,7 @@ def measure(preset):
         "-G",
         "Ninja",
         "-DCMAKE_BUILD_TYPE=Release",
+        f"-DCMAKE_C_COMPILER={C_COMPILERS[preset]}",
         f"-DCMAKE_CXX_COMPILER={COMPILERS[preset]}",
         "-DENGINE_REFLECT_BENCH=ON",
         "-DPRISMLAB_BUILD_TESTS=OFF",

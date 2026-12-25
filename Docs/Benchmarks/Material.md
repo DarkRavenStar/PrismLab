@@ -115,7 +115,7 @@ Other hardware, DXC versions and materials were not measured.
   The child-process path terminates the running process instead.
 - The DXC header comes from the Vulkan SDK (`$VULKAN_SDK/Include/dxc/dxcapi.h`) and is not copied into the repository.
 
-## Timing run 2026-12-21
+## Timing run 2026-12-25
 
 Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
@@ -129,11 +129,11 @@ Command: `Build\MSVC\Bin\Release\PrismLabMaterialBlobCopyBench.exe --repeat 15`;
 
 | label | median | unit |
 |---|---:|---|
-| blob KiB 512: copy assign | 7091.4 | ns |
-| blob KiB 512: copy construct | 8010.9 | ns |
-| blob KiB 512: share handout | 12.2 | ns |
-| blob KiB 512: publish by move | 38 | ns |
-| blob KiB 512: publish by copy | 8216.4 | ns |
+| blob KiB 512: copy assign | 6932 | ns |
+| blob KiB 512: copy construct | 7893.8 | ns |
+| blob KiB 512: share handout | 12.3 | ns |
+| blob KiB 512: publish by move | 38.2 | ns |
+| blob KiB 512: publish by copy | 7886.7 | ns |
 
 5 of 15 numbers shown.
 
@@ -143,11 +143,11 @@ Command: `Build\MSVC\Bin\Release\PrismLabMaterialBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| nodes 2000: lower | 0.301 | ms |
-| nodes 2000: opt | 0.172 | ms |
-| nodes 2000: hlsl | 0.276 | ms |
-| nodes 2000: total | 0.748 | ms |
+| nodes 2000: lower | 0.303 | ms |
+| nodes 2000: opt | 0.165 | ms |
+| nodes 2000: hlsl | 0.32 | ms |
+| nodes 2000: total | 0.794 | ms |
 | nodes 2000: instrs | 4501 | instructions |
-| nodes 2000: hlsl | 185.7 | KB |
+| nodes 2000: hlsl | 185.8 | KB |
 
 6 of 18 numbers shown.

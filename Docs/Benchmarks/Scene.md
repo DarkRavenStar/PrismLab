@@ -36,7 +36,7 @@ Left out, it is `0,4,8`.
 - `0w`, `4w` and `8w` use the job system with that many workers. `0w` runs inline.
 
 Measured on 2026-11-08.
-The [Timing run 2026-12-21](#timing-run-2026-12-21) at the end of this page has newer numbers for some of these rows; where it shows the same row, its number is the current one.
+The [Timing run 2026-12-25](#timing-run-2026-12-25) at the end of this page has newer numbers for some of these rows; where it shows the same row, its number is the current one.
 
 | Shape | Nodes | Levels | serial full | 0w full | 0w sparse | 4w full | 4w sparse | 8w full | 8w sparse |
 |---|---|---|---|---|---|---|---|---|---|
@@ -127,7 +127,7 @@ Vectors can hold more capacity than the rows in use.
 At 100,000 rows that is 15.4 MB (1 MB = 1,000,000 bytes).
 Not included: `m_LevelStarts` (4 bytes per level), the list of free slots, the scratch columns of the structure flush (`m_ScratchNames`, `m_ScratchLocals`, `m_ScratchWorlds` and others: they take the capacity of one row of names, locals and worlds, 120 B per row, once a flush has run), the undo history.
 
-## Timing run 2026-12-21
+## Timing run 2026-12-25
 
 Build preset `msvc-release`; the `PrismLabScenePropagationBench` runs used a separate build of the same scene code.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
@@ -141,20 +141,20 @@ Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000
 
 | label | median | unit |
 |---|---:|---|
-| UpdateTransforms flat, 100000 nodes, serial full | 0.347 | ms |
-| UpdateTransforms wide (x16), 100000 nodes, serial full | 0.866 | ms |
-| UpdateTransforms narrow (x2), 100000 nodes, serial full | 0.868 | ms |
-| UpdateTransforms 1000 chains, 100000 nodes, serial full | 0.865 | ms |
-| UpdateTransforms flat, 100000 nodes, 4 workers full | 0.08 | ms |
-| UpdateTransforms wide (x16), 100000 nodes, 4 workers full | 0.207 | ms |
-| UpdateTransforms narrow (x2), 100000 nodes, 4 workers full | 0.27 | ms |
-| UpdateTransforms 1000 chains, 100000 nodes, 4 workers full | 0.867 | ms |
-| UpdateTransforms flat, 100000 nodes, 4 workers sparse | 0.047 | ms |
-| UpdateTransforms wide (x16), 100000 nodes, 4 workers sparse | 0.06 | ms |
-| UpdateTransforms narrow (x2), 100000 nodes, 4 workers sparse | 0.086 | ms |
-| UpdateTransforms 1000 chains, 100000 nodes, 4 workers sparse | 0.439 | ms |
+| UpdateTransforms flat, 100000 nodes, serial full | 0.355 | ms |
+| UpdateTransforms wide (x16), 100000 nodes, serial full | 0.9 | ms |
+| UpdateTransforms narrow (x2), 100000 nodes, serial full | 0.897 | ms |
+| UpdateTransforms 1000 chains, 100000 nodes, serial full | 0.892 | ms |
+| UpdateTransforms flat, 100000 nodes, 4 workers full | 0.082 | ms |
+| UpdateTransforms wide (x16), 100000 nodes, 4 workers full | 0.211 | ms |
+| UpdateTransforms narrow (x2), 100000 nodes, 4 workers full | 0.282 | ms |
+| UpdateTransforms 1000 chains, 100000 nodes, 4 workers full | 0.876 | ms |
+| UpdateTransforms flat, 100000 nodes, 4 workers sparse | 0.05 | ms |
+| UpdateTransforms wide (x16), 100000 nodes, 4 workers sparse | 0.059 | ms |
+| UpdateTransforms narrow (x2), 100000 nodes, 4 workers sparse | 0.087 | ms |
+| UpdateTransforms 1000 chains, 100000 nodes, 4 workers sparse | 0.437 | ms |
 
-12 of 52 numbers shown.
+12 of 40 numbers shown.
 
 ### `PrismLabScenePropagationBench` `--sizes 10000,100000,1000000 --repeat 7`
 
@@ -162,17 +162,17 @@ Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000
 
 | label | median | unit |
 |---|---:|---|
-| UpdateTransforms flat, 1000000 nodes, serial full | 4.941 | ms |
-| UpdateTransforms wide (x16), 1000000 nodes, serial full | 9.249 | ms |
-| UpdateTransforms narrow (x2), 1000000 nodes, serial full | 9.159 | ms |
-| UpdateTransforms 1000 chains, 1000000 nodes, serial full | 9.154 | ms |
-| UpdateTransforms flat, 1000000 nodes, 8 workers full | 1.693 | ms |
-| UpdateTransforms wide (x16), 1000000 nodes, 8 workers full | 1.938 | ms |
-| UpdateTransforms narrow (x2), 1000000 nodes, 8 workers full | 1.899 | ms |
-| UpdateTransforms 1000 chains, 1000000 nodes, 8 workers full | 9.042 | ms |
-| UpdateTransforms flat, 1000000 nodes, 8 workers sparse | 0.485 | ms |
-| UpdateTransforms wide (x16), 1000000 nodes, 8 workers sparse | 2.888 | ms |
-| UpdateTransforms narrow (x2), 1000000 nodes, 8 workers sparse | 3.095 | ms |
-| UpdateTransforms 1000 chains, 1000000 nodes, 8 workers sparse | 9.416 | ms |
+| UpdateTransforms flat, 1000000 nodes, serial full | 5.004 | ms |
+| UpdateTransforms wide (x16), 1000000 nodes, serial full | 9.016 | ms |
+| UpdateTransforms narrow (x2), 1000000 nodes, serial full | 9.035 | ms |
+| UpdateTransforms 1000 chains, 1000000 nodes, serial full | 9.065 | ms |
+| UpdateTransforms flat, 1000000 nodes, 8 workers full | 1.766 | ms |
+| UpdateTransforms wide (x16), 1000000 nodes, 8 workers full | 1.747 | ms |
+| UpdateTransforms narrow (x2), 1000000 nodes, 8 workers full | 2.214 | ms |
+| UpdateTransforms 1000 chains, 1000000 nodes, 8 workers full | 9.086 | ms |
+| UpdateTransforms flat, 1000000 nodes, 8 workers sparse | 0.436 | ms |
+| UpdateTransforms wide (x16), 1000000 nodes, 8 workers sparse | 2.793 | ms |
+| UpdateTransforms narrow (x2), 1000000 nodes, 8 workers sparse | 3.166 | ms |
+| UpdateTransforms 1000 chains, 1000000 nodes, 8 workers sparse | 9.591 | ms |
 
 12 of 203 numbers shown.

@@ -282,7 +282,7 @@ A layout that replaces the free list with a bitset of free slots (lowest slot fi
 but its churn is 3 to 7 times slower (24 to 131 ns per pair), because every allocation searches the summary words; it is not in `ContainerBench.cpp`.
 The hybrid keeps the free list for churn and uses the bitset only for visiting.
 
-## Timing run 2026-12-21
+## Timing run 2026-12-25
 
 Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
@@ -296,17 +296,17 @@ Command: `Build\MSVC\Bin\Release\EngineCoreRadixSortBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| items 10000: RadixSortLsb 8 bit | 0.184 | ms |
-| items 10000: local 11 bit | 0.106 | ms |
-| items 10000: std::stable_sort | 0.322 | ms |
-| items 10000: 8 bit / 11 bit | 1.71 | x |
-| items 100000: RadixSortLsb 8 bit | 2.037 | ms |
-| items 100000: local 11 bit | 1.275 | ms |
-| items 100000: std::stable_sort | 4.131 | ms |
-| items 100000: 8 bit / 11 bit | 1.6 | x |
-| items 1000000: RadixSortLsb 8 bit | 24.059 | ms |
-| items 1000000: local 11 bit | 14.693 | ms |
-| items 1000000: std::stable_sort | 53.138 | ms |
+| items 10000: RadixSortLsb 8 bit | 0.204 | ms |
+| items 10000: local 11 bit | 0.121 | ms |
+| items 10000: std::stable_sort | 0.414 | ms |
+| items 10000: 8 bit / 11 bit | 1.68 | x |
+| items 100000: RadixSortLsb 8 bit | 2.061 | ms |
+| items 100000: local 11 bit | 1.255 | ms |
+| items 100000: std::stable_sort | 4.213 | ms |
+| items 100000: 8 bit / 11 bit | 1.64 | x |
+| items 1000000: RadixSortLsb 8 bit | 24.291 | ms |
+| items 1000000: local 11 bit | 15.141 | ms |
+| items 1000000: std::stable_sort | 54.099 | ms |
 | items 1000000: 8 bit / 11 bit | 1.63 | x |
 
 ### `EngineCoreTests` `--test-case=LinearToSRGB8*`
@@ -326,15 +326,15 @@ Command: `Build\MSVC\Bin\Release\EngineCoreContainerBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| entries 1000000 FlatMap: insert | 33.31 | ns |
-| entries 1000000 linear: insert | 38.85 | ns |
-| entries 1000000 linear: churn | 113 | ns |
-| entries 1000000 robin: insert | 46.84 | ns |
-| entries 1000000 robin: churn | 64.19 | ns |
-| entries 1000000 swiss: insert | 29.59 | ns |
-| entries 1000000 swiss: churn | 64.06 | ns |
+| entries 1000000 FlatMap: insert | 34.24 | ns |
+| entries 1000000 linear: insert | 39.43 | ns |
+| entries 1000000 linear: churn | 109.13 | ns |
+| entries 1000000 robin: insert | 47.8 | ns |
+| entries 1000000 robin: churn | 71.13 | ns |
+| entries 1000000 swiss: insert | 31.05 | ns |
+| entries 1000000 swiss: churn | 70.9 | ns |
 
-7 of 60 numbers shown.
+8 of 64 numbers shown.
 
 ### `EngineCoreContainerPatternBench`
 
@@ -342,17 +342,17 @@ Command: `Build\MSVC\Bin\Release\EngineCoreContainerPatternBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| u32 temporary rows, count 262144: std | 4.15 | ns |
-| Row16 temporary rows, count 262144: std | 12.3 | ns |
-| persistent rows, count 262144: std | 0.62 | ns |
-| lists of lists, nodes 65536: vector<vector> | 29.3 | ns |
-| key lookups, entries 262144 std::map: insert | 254.1 | ns |
-| key lookups, entries 262144 std::unordered: insert | 75.2 | ns |
-| key lookups, entries 262144 core::FlatMap: insert | 24.6 | ns |
-| key lookups, entries 262144 sorted vector: insert | 54.7 | ns |
-| short text, length 40: std::string | 30.32 | ns |
+| u32 temporary rows, count 262144: std | 4.14 | ns |
+| Row16 temporary rows, count 262144: std | 12.55 | ns |
+| persistent rows, count 262144: std | 0.63 | ns |
+| lists of lists, nodes 65536: vector<vector> | 28.74 | ns |
+| key lookups, entries 262144 std::map: insert | 276.65 | ns |
+| key lookups, entries 262144 std::unordered: insert | 77.25 | ns |
+| key lookups, entries 262144 core::FlatMap: insert | 24.52 | ns |
+| key lookups, entries 262144 sorted vector: insert | 54.84 | ns |
+| short text, length 40: std::string | 30.43 | ns |
 
-9 of 167 numbers shown.
+10 of 174 numbers shown.
 
 ### `EngineCoreStringIDBench`
 
@@ -360,11 +360,11 @@ Command: `Build\MSVC\Bin\Release\EngineCoreStringIDBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| intern, FlatMap<std::string> | 5339.7 | us |
-| find, FlatMap<std::string> | 3687.8 | us |
-| intern, StringTable | 5389.9 | us |
-| find, StringTable | 4541.2 | us |
-| equality, std::string | 337.3 | us |
-| copy list, std::string | 8618.1 | us |
-| equality, StringID | 97 | us |
+| intern, FlatMap<std::string> | 5246.1 | us |
+| find, FlatMap<std::string> | 3791.2 | us |
+| intern, StringTable | 5363.8 | us |
+| find, StringTable | 4738 | us |
+| equality, std::string | 368.2 | us |
+| copy list, std::string | 8587.6 | us |
+| equality, StringID | 97.2 | us |
 | copy list, StringID | 8.7 | us |

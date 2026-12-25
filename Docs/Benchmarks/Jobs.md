@@ -523,7 +523,7 @@ One cell by hand: `JobsBench 27 chaselev futex split` (27 workers + the producer
 Frame-shaped work:
 `EngineJobsFrameBench [--threads 2,4,8,...] [--frames 1000] [--rounds 200]` (same build folder, built the same way) prints the frame table and the inversion table (one `HELP, background lane` row per thread count).
 
-## Timing run 2026-12-21
+## Timing run 2026-12-25
 
 Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
@@ -537,10 +537,10 @@ Command: `Build\MSVC\Bin\Release\EngineJobsBurstBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| 64 jobs, gap 1000 us: p50 | 3.7 | us |
-| 64 jobs, gap 1000 us: p90 | 4.8 | us |
-| 64 jobs, gap 1000 us: p99 | 15.4 | us |
-| 64 jobs, gap 1000 us: max | 190.8 | us |
+| 64 jobs, gap 1000 us: p50 | 3.8 | us |
+| 64 jobs, gap 1000 us: p90 | 4.6 | us |
+| 64 jobs, gap 1000 us: p99 | 7.2 | us |
+| 64 jobs, gap 1000 us: max | 91.6 | us |
 
 4 of 36 numbers shown.
 
@@ -551,8 +551,8 @@ Command: `Build\MSVC\Bin\Release\EngineJobsFrameBench.exe`; 1 run(s).
 | label | median | unit |
 |---|---:|---|
 | threads 28 HELP: median | 3.31 | ms |
-| threads 28 HELP: jobs/s | 42259 | jobs/s |
-| threads 28 SUSPEND_FIBER: median | 3.5 | ms |
-| threads 28 SUSPEND_FIBER: jobs/s | 38807 | jobs/s |
+| threads 28 HELP: jobs/s | 42261 | jobs/s |
+| threads 28 SUSPEND_FIBER: median | 3.51 | ms |
+| threads 28 SUSPEND_FIBER: jobs/s | 38853 | jobs/s |
 
 4 of 112 numbers shown.

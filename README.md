@@ -118,22 +118,22 @@ The pages most people need:
 ## Showcase
 
 FlightHelmet: outdoor image-based lighting, refractive glass and bloom.
-Made with the render tool; a command for a similar picture: `PrismLabRender --viewer Assets/FlightHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool: `PrismLabRender --viewer Assets/FlightHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![FlightHelmet outdoor PBR and glass transmission](Docs/Screenshots/RenderHeroFlightHelmetCourtyard.png)
 
 SciFiHelmet: metallic PBR in a sunlit courtyard.
-Made with the render tool; a command for a similar picture: `PrismLabRender --viewer Assets/SciFiHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool: `PrismLabRender --viewer Assets/SciFiHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![SciFiHelmet metallic PBR](Docs/Screenshots/RenderHeroSciFiHelmetCourtyard.png)
 
 ToyCar: clearcoat paint, chrome and refractive glass.
-Made with the render tool; a command for a similar picture: `PrismLabRender --viewer Assets/ToyCar.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Made with the render tool: `PrismLabRender --viewer Assets/ToyCar.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![ToyCar clearcoat and refractive glass](Docs/Screenshots/RenderHeroToyCarCourtyard.png)
 
 20,000 instances with GPU culling.
-Made with the render tool; a command for a similar scene: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/Courtyard.exr --size 1600x900 --screenshot out.png`.
+Made with the render tool: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/Courtyard.exr --env-yaw 5 --size 1600x900 --screenshot out.png`.
 In the editor: Renderer Stress, Instances 20 000, Culling GPU, 3D (with its own primitive meshes).
 
 ![Model showcase](Docs/Screenshots/RenderShowcaseModels20000.png)
@@ -196,7 +196,7 @@ Presets in `CMakePresets.json`:
 Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)):
 
 - Android: the editor runs on emulators.
-  It runs on a Pixel 6 Pro (started from `adb`); touch input on a device is untested.
+  It runs on a Pixel 6 Pro; touch was tried there with simulated input only.
 - OpenHarmony:
   `PrismLabRender` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
 - macOS and iOS: never built or run.

@@ -24,7 +24,7 @@ There are two renderers behind the same `Device` API, and it helps to know which
 
 - **Path A, the model viewer.**
   It draws one imported model with textures, lights and shadows.
-  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L331) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L3879) (draw one frame).
+  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L331) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L3903) (draw one frame).
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
   It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2309).
@@ -325,9 +325,9 @@ flowchart TD
 The forward pass has an imported colour target and a transient 32-bit float depth texture.
 
 **The path A frame.**
-[`ViewerRender`](../Source/Render/ModelViewer.cpp#L3879) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewer.cpp#L2654) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewer.cpp#L3246), [`AddTransmissionPasses`](../Source/Render/ModelViewer.cpp#L3520) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewer.cpp#L3596) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewer.cpp#L3720), [`AddCompositePasses`](../Source/Render/ModelViewer.cpp#L3773) and a readback pass when pixels are asked for.
+[`ViewerRender`](../Source/Render/ModelViewer.cpp#L3903) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewer.cpp#L2665) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewer.cpp#L3270), [`AddTransmissionPasses`](../Source/Render/ModelViewer.cpp#L3544) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewer.cpp#L3620) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewer.cpp#L3744), [`AddCompositePasses`](../Source/Render/ModelViewer.cpp#L3797) and a readback pass when pixels are asked for.
 The passes draw in linear HDR light ([`VIEWER_HDR_FORMAT`](../Source/Render/ModelViewer.h#L52), or the packed `RG11B10F` that [`ChooseViewerHDRFormat`](../Source/Render/ModelViewer.h#L70) picks on a tile GPU), and the composite pass ([`PSComposite`](../Source/Render/Shaders/Post.hlsl#L135)) writes the 8-bit colour target.
-[`FinishFrame`](../Source/Render/ModelViewer.cpp#L3825) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
+[`FinishFrame`](../Source/Render/ModelViewer.cpp#L3849) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
 
 Why store operations matter:
 on a tile-based GPU (common on phones), a depth buffer that nothing samples later never needs to leave the small on-chip tile memory, and the frame graph knows that only because every pass declared its reads.

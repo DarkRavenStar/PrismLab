@@ -97,8 +97,8 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts are not
 | One-finger swipe up or down in a menu or popup taller than the screen | Scroll it; no item runs | `EveryMainMenuOfAPhoneFitsOrScrollsToItsLastRowByFinger` |
 | Two-finger drag on the canvas | Pan the view (the finger centre acts as a middle-button drag) | none |
 | Pinch on the canvas | Zoom around the fingers (about one wheel notch per 10 % change of the finger distance) | none |
-| Touchpad two-finger scroll | Pan the view | `UiATouchpadScrollPansBothAxesAndKeepsTheZoom` (wheel-pan input) |
-| Touchpad pinch | Zoom around the pointer | none |
+| Touchpad two-finger scroll | Pan the view (Windows; on Linux it zooms) | `UiATouchpadScrollPansBothAxesAndKeepsTheZoom` (wheel-pan input) |
+| Touchpad pinch | Zoom around the pointer (Windows) | none |
 | Long press (500 ms) without moving | Same as a right click | none |
 
 ## Command palette

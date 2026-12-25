@@ -985,9 +985,9 @@ The golden is a 7 x 5 grid of spheres in the procedural sky, with roughness alon
 CTest `prismlab_render_viewer_golden_<backend>` checks every backend against one stored image within a tolerance.
 The earlier goldens run with the bloom off and their small bake (they check the lighting and the tone curve); `--viewer-studio-golden` is the same grid in the studio environment with the bloom on and the showcase bake.
 Hero captures with the courtyard environment and bloom (`--exposure 2`): [FlightHelmet](../Screenshots/RenderHeroFlightHelmetCourtyard.png), [ToyCar](../Screenshots/RenderHeroToyCarCourtyard.png), [ClearCoatCarPaint](../Screenshots/RenderHeroClearcoatCourtyard.png).
-A command for these models and lighting: `PrismLabRender --viewer Assets/<model>.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+The command for these pictures, one for each model: `PrismLabRender --viewer Assets/<model>.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 Screenshots of real models: [WaterBottle](../Screenshots/RenderViewerWaterBottle.png), [FlightHelmet](../Screenshots/RenderViewerFlightHelmet.png), the grid [RenderViewerMaterialGrid.png](../Screenshots/RenderViewerMaterialGrid.png).
-They are 512x512 pictures of `PrismLabRender --viewer model.glb|grid --screenshot out.png`; WaterBottle is not among the bundled `Assets/`.
+The FlightHelmet picture is `PrismLabRender --viewer Assets/FlightHelmet_1k.glb --env sky --screenshot out.png`, the grid `PrismLabRender --viewer grid --env sky --yaw 0 --pitch 0 --size 256x256 --screenshot out.png`; WaterBottle is not among the bundled `Assets/`.
 
 Benchmark of the viewer (offscreen, no window; use a Release build for numbers):
 
@@ -1057,6 +1057,7 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
     The pass loads the colour and depth of `Viewer`, so the compiler merges both into one render pass.
     Blended surfaces cast no shadow.
     Blending happens in linear light in the HDR target (the tone curve and the sRGB encoding come after, in the post pass), and sorting is per instance, so intersecting or self-overlapping geometry can still sort wrongly.
+    A see-through material graph uses the same pass but writes depth, so the near side of a mesh stays in front of its far side.
 - `KHR_materials_transmission`.
   - Import: factor, texture (red).
   - Rendering:
@@ -1266,8 +1267,8 @@ So glTF materials, which use `PBR.hlsl`, get the same result as compiled materia
 - **Test.**
   CTest `prismlab_render_viewer_lights_golden_<backend>` renders `lit-grid`: the material grid above a ground plane with a cube in front.
   It uses the sun and compares every backend with [Tests/Golden/ViewerLitGrid.png](../../Source/Render/Tests/Golden/ViewerLitGrid.png).
-  [Docs/Screenshots/RenderViewerLitGrid.png](../Screenshots/RenderViewerLitGrid.png) is the same scene larger, with five times the matching sun (`--sun-scale 5`).
-  [RenderViewerPointSpot.png](../Screenshots/RenderViewerPointSpot.png) shows a point and a spot light without the sun (`--light none,point,spot`).
+  [Docs/Screenshots/RenderViewerLitGrid.png](../Screenshots/RenderViewerLitGrid.png) is the same scene larger, with five times the matching sun: `PrismLabRender --viewer lit-grid --env sky --light sun --sun-scale 5 --yaw 0.35 --pitch 0.5 --size 768x768 --screenshot out.png`.
+  [RenderViewerPointSpot.png](../Screenshots/RenderViewerPointSpot.png) shows a point and a spot light without the sun (the same command with `--light none,point,spot` and no `--sun-scale`).
 
 ## Texture compression
 
@@ -1364,7 +1365,7 @@ They are drawn through the same CPU or GPU-driven path as the primitives.
 A copy has one instance row per glTF node; `StressScene::m_PlacementFirstRow` and `m_RowFromPlacement` record which rows a placement owns and their transform below it.
 So `--animate P` moves a copy's rows together and keeps the node transforms (ToyCar's 0.0001 node scale included).
 [Docs/Screenshots/RenderShowcaseModels20000.png](../Screenshots/RenderShowcaseModels20000.png): 20,000 copies of FlightHelmet and SciFiHelmet from `Assets/` under `Courtyard.exr`, with GPU culling.
-A command for this scene: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/Courtyard.exr --size 1600x900 --screenshot out.png`.
+The command: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/Courtyard.exr --env-yaw 5 --size 1600x900 --screenshot out.png`.
 The tool picks its default backend: native Vulkan when the machine has it, else SDL GPU.
 Material parameters are per instance in both paths, with the material id in the instance record and the factors in a storage buffer.
 `PrismLabRenderGPUCullGPUTests` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path.

@@ -13,27 +13,27 @@ It lists only what has been run.
 | Linux (WSL Ubuntu), Clang | editor, command line, tests | tests and headless run, no GPU |
 | Linux (WSL Ubuntu), GCC 13 | editor, command line, tests | tests and headless run, no GPU |
 | Android x86_64 emulator | editor, renderer | emulator run |
-| Android arm64, Pixel 6 Pro | editor and renderer on native Vulkan | started from `adb`, no touch input |
+| Android arm64, Pixel 6 Pro | editor and renderer on native Vulkan | started from `adb`, every panel, simulated touch only |
 | OpenHarmony x86_64 emulator | editor, renderer | emulator run, software graphics |
 | OpenHarmony arm64 | libraries and renderer compile | never run |
 | macOS, iOS | nothing | no preset, never built |
 
 The GPU image comparisons and the Android and OpenHarmony runs are described below.
-No interactive check has been made on a phone or a tablet.
+On the phone every panel was started, and touch was tried with simulated input only.
 
 ## Verified configurations
 
-The release is checked with Clang on each of three platforms:
+The release is checked with these compilers and systems:
 
 - Windows:
-  `python -I Tools/Check.py --compilers clang` (configure, build, tests, smoke, manifest, format, lint).
+  `python -I Tools/Check.py --compilers window,msvc,clang-cl,clang,zig` (configure, build, tests, smoke, manifest, format, lint).
 - Linux (WSL Ubuntu):
-  `python -I Tools/Check.py --compilers linux-clang`; the GPU tests are skipped there.
+  `python -I Tools/Check.py --compilers linux-gcc,linux-clang`; the GPU tests are skipped there.
 - Android (NDK Clang):
-  `python -I Tools/Check.py --compilers android-arm64,android-x86_64` (build and smoke), `python -I Tools/Android.py run` and `render` on the x86_64 emulator, and a start of the editor on an Android phone.
+  `python -I Tools/Check.py --compilers android-arm64,android-x86_64` (build and smoke), `python -I Tools/Android.py run` and `render` on the x86_64 emulator, and the editor on an Android phone.
   The unit tests do not run on Android.
-
-MSVC, MinGW GCC, Linux GCC, clang-cl, zig and OpenHarmony are not part of these three checks.
+- OpenHarmony:
+  `python -I Tools/Check.py --compilers ohos-arm64,ohos-x86_64` (build only), and the editor on the x86_64 emulator.
 
 ## Desktop
 
@@ -71,7 +71,7 @@ The minimum version is API 29.
   The swapchain is pre-rotated, the menu bar and docks stay clear of the system bars, and going to the home screen and back redraws the interface.
 - The editor, in a Debug build, holds about 275 MiB of memory (PSS) without growth over 5 minutes.
 - Frame times are on [Performance](PERFORMANCE.md#frame-time).
-- Not tried: touch use, screen lock, the mirrored landscape side.
+- Touch was tried only with simulated input. Not tried: screen lock, the mirrored landscape side.
 - The only compressed texture format used on mobile GPUs is ASTC 4x4; a device that cannot sample it keeps RGBA8 textures ([Modules/Render.md](Modules/Render.md#texture-compression)).
 - No Adreno or HarmonyOS phone has been tried.
   The one Adreno workaround in the code is unit-tested and has never run on a device.

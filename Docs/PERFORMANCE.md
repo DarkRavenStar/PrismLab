@@ -6,7 +6,7 @@ The module pages under [Benchmarks](Benchmarks/README.md) explain the design var
 
 ## The machine
 
-Unless a line says otherwise, the figures were measured on 2026-12-21 on:
+Unless a line says otherwise, the figures were measured on 2026-12-25 on:
 
 - Intel Core i7-14700KF (8 performance and 12 efficiency cores, 28 threads), 32 GB of memory;
 - NVIDIA GeForce RTX 4070 with 12 GB (driver 610.88);
@@ -64,18 +64,20 @@ How to record a Tracy capture or a zone table is in [RUNNING.md](RUNNING.md#prof
 
 ## Build time
 
-Clean configure and build of every target, and the test run where one was made.
+Clean configure and build of every target, one preset after the other with nothing else running.
+The tests ran with several presets side by side, so alone they are faster.
+The Android and OpenHarmony rows are from 2026-12-21.
 Measure with `python -I Tools/Check.py --compilers all --require gpu,dxc,extension`.
 
 | Preset | Configure (s) | Build (s) | Tests (s) |
 |---|---:|---:|---:|
-| `msvc` Release | 8.5 | 94.8 | not measured |
-| `msvc` Debug | 8.0 | 94.3 | 488.4 |
-| `clang` (Windows, Debug) | 7.4 | 94.9 | 306.4 |
-| `clang-cl` (Debug) | 8.1 | 103.3 | 363.5 |
-| `window` (MinGW GCC, Debug) | 4.8 | 190.8 | 399.3 |
-| `linux-gcc` (WSL) | 15.2 | 159.4 | 253.1 |
-| `linux-clang` (WSL) | 14.6 | 170.9 | 211.6 |
+| `msvc` Release | 3.8 | 52.9 | not measured |
+| `msvc` Debug | 3.8 | 35.5 | 659.6 |
+| `clang` (Windows, Debug) | 3.9 | 34.8 | 517.0 |
+| `clang-cl` (Debug) | 4.5 | 35.2 | 551.4 |
+| `window` (MinGW GCC, Debug) | 2.4 | 83.6 | 572.0 |
+| `linux-gcc` (WSL) | 12.1 | 251.8 | 303.1 |
+| `linux-clang` (WSL) | 11.9 | 207.7 | 223.2 |
 | `android-arm64` | 1.5 | 33.3 | not run |
 | `android-x86_64` | 1.3 | 45.4 | not run |
 | `ohos-arm64` | 1.5 | 24.6 | not run |
@@ -98,20 +100,20 @@ Material graphs compile while the editor runs:
 |---|---:|---|
 | lower, optimise and write HLSL, 20 nodes | 0.012 ms | `PrismLabMaterialBench` |
 | the same, 200 nodes | 0.076 ms | `PrismLabMaterialBench` |
-| the same, 2,000 nodes | 0.748 ms | `PrismLabMaterialBench` |
+| the same, 2,000 nodes | 0.794 ms | `PrismLabMaterialBench` |
 | DXC in process, one 200-node shader to DXIL (2026-11-08) | 22.9 ms | `PrismLabMaterialDXCBench` |
 | DXC in process, one 200-node shader to SPIR-V (2026-11-08) | 31.5 ms | `PrismLabMaterialDXCBench` |
 
 ## Memory
 
-Editor and renderer on the stress scene at 1920x1080, median of 5 runs.
+Editor and renderer on the stress scene at 1920x1080, median of 5 runs (measured 2026-12-21).
 
 | Process | Peak working set (MiB) | Rise in graphics memory, whole card (MiB) |
 |---|---:|---:|
 | `PrismLabEditor`, stress scene | 302 | 85 |
 | `PrismLabRender`, 100,000 instances | 163 | 85 |
 
-Video memory of the editor alone, one run each, from the Windows `GPU Process Memory` counters:
+Video memory of the editor alone, one run each (measured 2026-12-21), from the Windows `GPU Process Memory` counters:
 
 | Renderer and scene | Dedicated (MiB) | Shared, steady / peak (MiB) |
 |---|---:|---:|
@@ -136,10 +138,10 @@ Stress scene at 1920x1080 on the SDL GPU renderer with the frame limit off.
 
 | Measure | Time (ms) |
 |---|---:|
-| first lit frame | 81 |
-| steady frame, median | 4.9 |
+| first lit frame | 57 |
+| steady frame, median | 3.0 |
 
-Limited to four cores of the same machine, the steady frame took 3.6 ms on four performance cores and 5.6 ms on four efficiency cores, and the first frame 93 ms and 155 ms; with all cores, that run gave 5.3 ms and 66 ms.
+Limited to four cores of the same machine, the steady frame took 2.9 ms on four performance cores and 4.9 ms on four efficiency cores, and the first frame 90 ms and 156 ms.
 The graphics card stayed the RTX 4070, so this is not a figure for a low-end PC.
 
 ### Renderer: scene size, draw calls, CPU and GPU time
@@ -149,12 +151,12 @@ Times are medians per frame.
 
 | Instances | Visible | Triangles drawn | Culling on | Draw calls | CPU (ms) | GPU (ms) |
 |---:|---:|---:|---|---:|---:|---:|
-| 10,000 | 2,279 | 643,414 | CPU | 5 | 0.051 | 0.201 |
-| 10,000 | 2,279 | 643,414 | GPU | 1 | 0.019 | 0.277 |
-| 100,000 | 21,814 | 6,301,404 | CPU | 5 | 0.273 | 1.091 |
-| 100,000 | 21,814 | 6,301,404 | GPU | 1 | 0.050 | 1.237 |
-| 400,000 | 89,725 | 25,962,914 | CPU | 5 | 0.924 | 3.781 |
-| 400,000 | 89,725 | 25,962,914 | GPU | 1 | 0.063 | 4.189 |
+| 10,000 | 2,279 | 643,414 | CPU | 5 | 0.050 | 0.169 |
+| 10,000 | 2,279 | 643,414 | GPU | 1 | 0.022 | 0.231 |
+| 100,000 | 21,814 | 6,301,404 | CPU | 5 | 0.265 | 0.853 |
+| 100,000 | 21,814 | 6,301,404 | GPU | 1 | 0.025 | 0.943 |
+| 400,000 | 89,725 | 25,962,914 | CPU | 5 | 0.870 | 2.930 |
+| 400,000 | 89,725 | 25,962,914 | GPU | 1 | 0.036 | 3.124 |
 
 With culling on the GPU the one draw call is an indirect call whose draws the GPU writes.
 
@@ -169,23 +171,23 @@ Culling on the GPU takes 0.14 ms of CPU and 41.0 ms of GPU time per frame there,
 
 | Work | Time | Measure with |
 |---|---:|---|
-| frame preparation of 100,000 instances (cull, draw items, sort), 8 workers | 0.245 ms | `PrismLabRenderDODParallelBench` |
-| draw lists for 100,000 draws | 0.93 ms | `PrismLabViewerPrepareBench` |
-| instanced batches for 100,000 draws | 2.66 ms | `PrismLabViewerPrepareBench` |
-| frame graph compile, 64 passes, no `operator new` call | 0.009 ms | `PrismLabMaterialAllocatorBench` |
-| transforms of 1,000,000 scene nodes, wide tree, one thread | 9.2 ms | `PrismLabScenePropagationBench` (configure with `-DENGINE_SCENE_BENCH=ON`) |
-| the same, 8 workers | 1.9 ms | `PrismLabScenePropagationBench` |
-| transforms of 1,000,000 nodes in 1,000 chains, 8 workers | 9.0 ms | `PrismLabScenePropagationBench` |
+| frame preparation of 100,000 instances (cull, draw items, sort), 8 workers | 0.279 ms | `PrismLabRenderDODParallelBench` |
+| draw lists for 100,000 draws | 0.96 ms | `PrismLabViewerPrepareBench` |
+| instanced batches for 100,000 draws | 3.07 ms | `PrismLabViewerPrepareBench` |
+| frame graph compile, 64 passes, no `operator new` call | 0.010 ms | `PrismLabMaterialAllocatorBench` |
+| transforms of 1,000,000 scene nodes, wide tree, one thread | 9.0 ms | `PrismLabScenePropagationBench` (configure with `-DENGINE_SCENE_BENCH=ON`) |
+| the same, 8 workers | 1.7 ms | `PrismLabScenePropagationBench` |
+| transforms of 1,000,000 nodes in 1,000 chains, 8 workers | 9.1 ms | `PrismLabScenePropagationBench` |
 
 ## Job system
 
 | Measure | Value | Measure with |
 |---|---:|---|
 | synthetic frame of jobs, 28 threads, median | 3.31 ms | `EngineJobsFrameBench` |
-| jobs per second in that run | 42,259 | `EngineJobsFrameBench` |
-| the same frame, 4 threads, median / 99th percentile | 6.14 / 8.28 ms | `EngineJobsFrameBench --threads 4` |
-| 8 jobs submitted and waited for, back to back, median | 1.4 us | `EngineJobsBurstBench` |
-| 64 jobs, back to back, median | 10.5 us | `EngineJobsBurstBench` |
+| jobs per second in that run | 42,261 | `EngineJobsFrameBench` |
+| the same frame, 4 threads, median / 99th percentile | 6.05 / 7.95 ms | `EngineJobsFrameBench --threads 4` |
+| 8 jobs submitted and waited for, back to back, median | 1.2 us | `EngineJobsBurstBench` |
+| 64 jobs, back to back, median | 10.8 us | `EngineJobsBurstBench` |
 | cost of one tiny job, 7 workers (2026-12-05) | 162.6 ns | `JobsBench` |
 | cost of one `ParallelFor` chunk, 7 workers (2026-12-05) | 17.3 ns | `JobsBench` |
 
@@ -209,13 +211,13 @@ On four efficiency cores the same frame has a 99th percentile of 20.7 to 26.5 ms
 
 ### False sharing
 
-Time of one atomic increment when each thread has its own counter, threads pinned to performance cores (measured 2026-11-08):
+Time of one atomic increment when each thread has its own counter, threads pinned to performance cores (measured 2026-12-25):
 
 | Threads | Counters 8 bytes apart (ns) | 64 bytes apart (ns) |
 |---:|---:|---:|
-| 2 | 10.44 | 3.75 |
-| 4 | 26.93 | 3.61 |
-| 8 | 66.43 | 6.65 |
+| 2 | 12.08 | 3.35 |
+| 4 | 25.07 | 3.36 |
+| 8 | 52.30 | 3.35 |
 
 ### Hardware counters
 

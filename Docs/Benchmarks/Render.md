@@ -112,6 +112,7 @@ Notes:
   the frame time with the editor UI, a mobile GPU, a Release build with GCC or clang (the `window` preset builds Debug).
 
 Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../Screenshots/RenderStress1000.png), [10k](../Screenshots/RenderStress10000.png), [100k](../Screenshots/RenderStress100000.png).
+Each is `PrismLabRender --scene stress --instances <count> --backend vulkan --size <size> --screenshot out.png`.
 
 ## Golden image
 
@@ -212,27 +213,23 @@ It is not a different rule.
 
 ## Hi-Z occlusion culling
 
-`PrismLabRender --scene stress --instances N --frames 100 --cull cpu|gpu [--occlusion on] --backend vulkan|direct3d12`, 1280 x 720, on the same machine as above, 2026-11-07.
+`PrismLabRender --scene stress --instances N --frames 100 --cull cpu|gpu [--occlusion on] --backend vulkan|direct3d12`, 1280 x 720, on the same machine as above, 2026-12-25, Release build (MSVC).
 The scene is the stress lattice and camera of the tables above.
 The camera sits just outside one face of a dense volume, so much of the frustum is hidden behind the near instances.
-This is a Debug build of the tool, MinGW GCC with the `window` preset.
-The shaders are the same in any build, so only the CPU columns are inflated.
-The CPU path costs 4.1 ms at 100k here against 0.64 ms in the Release table above.
 Median of 100 frames, frame wall time = recording, submission and the wait for the GPU.
 Occlusion needs a few frames to settle, because frame 0 draws everything and there is no depth yet.
 The camera and its orbit are the ones of the tables above.
 
 | instances | path | drawn | triangles | passes (render + compute) | attachment bytes | CPU ms | frame wall ms |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 100k | CPU | 23441 | 6.74 M | 1 + 0 | 3.7 MB | 4.088 | 5.170 |
-| 100k | GPU frustum | 23441 | 6.74 M | 1 + 1 | 3.7 MB | 0.022 | 0.977 |
-| 100k | GPU frustum + Hi-Z | 11007 | 2.57 M | 2 + 14 | 18.4 MB | 0.059 | 0.842 |
-| 1M | CPU | 220750 | 63.9 M | 1 + 0 | 3.7 MB | 39.720 | 48.045 |
-| 1M | GPU frustum | 220750 | 63.9 M | 1 + 1 | 3.7 MB | 0.032 | 6.463 |
-| 1M | GPU frustum + Hi-Z | 66969 | 16.3 M | 2 + 14 | 18.4 MB | 0.064 | 2.274 |
+| 100k | CPU | 23441 | 6.74 M | 1 + 0 | 3.7 MB | 0.267 | 1.138 |
+| 100k | GPU frustum | 23441 | 6.74 M | 1 + 1 | 3.7 MB | 0.021 | 0.907 |
+| 100k | GPU frustum + Hi-Z | 11007 | 2.57 M | 2 + 6 | 18.4 MB | 0.034 | 0.628 |
+| 1M | CPU | 220750 | 63.9 M | 1 + 0 | 3.7 MB | 2.072 | 8.839 |
+| 1M | GPU frustum | 220750 | 63.9 M | 1 + 1 | 3.7 MB | 0.052 | 6.673 |
+| 1M | GPU frustum + Hi-Z | 66969 | 16.3 M | 2 + 6 | 18.4 MB | 0.040 | 2.204 |
 
-The "2 + 14" pass counts were measured with one compute pass per pyramid level.
-The Hi-Z build in the code is three dispatches (`HizPass0..2`, up to four levels each; see [Render.md](../Modules/Render.md#hi-z-occlusion-culling-off-by-default)), so its compute-pass count and CPU recording time differ from the Hi-Z rows; the drawn counts and the GPU columns do not depend on it.
+The Hi-Z build is three dispatches (`HizPass0..2`, up to four levels each; see [Render.md](../Modules/Render.md#hi-z-occlusion-culling-off-by-default)).
 
 Direct3D 12 at 100k:
 GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts as Vulkan).
@@ -424,7 +421,7 @@ A policy whose images were not all compared (a failed encode or decode) shows `n
 The resident bytes are the estimate for a texture that fits the screen once: the whole texture visible, no magnification, no partial view; a texture seen in part or magnified needs finer levels than this counts.
 The acceptance rule is: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB, judged against the desktop choice (per image in the rows, on the worst image in the totals).
 
-## Timing run 2026-12-21
+## Timing run 2026-12-25
 
 Build preset `msvc-release`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
@@ -440,13 +437,13 @@ Command: `Build\MSVC\Bin\Release\PrismLabTextureCodecBench.exe Assets\SciFiHelme
 |---|---:|---|
 | images measured | 4 | images |
 | policy desktop: images | 4 | images |
-| policy desktop: encode | 2530.1 | ms |
+| policy desktop: encode | 2641.5 | ms |
 | policy bc7: images | 4 | images |
-| policy bc7: encode | 2002.5 | ms |
+| policy bc7: encode | 1973.5 | ms |
 | policy astc: images | 4 | images |
-| policy astc: encode | 20806.7 | ms |
+| policy astc: encode | 4900.8 | ms |
 | policy rgba8: images | 4 | images |
-| policy rgba8: encode | 61.6 | ms |
+| policy rgba8: encode | 60.8 | ms |
 
 9 of 21 numbers shown.
 
@@ -456,17 +453,17 @@ Command: `Build\MSVC\Bin\Release\PrismLabRenderDODParallelBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| workers 16: empty ParallelFor | 0.001 | ms |
-| workers 16: cull | 0.025 | ms |
-| workers 16: cull speed-up | 5.8 | x |
-| workers 16: items | 0.036 | ms |
-| workers 16: items speed-up | 4.61 | x |
-| workers 16: sort | 0.183 | ms |
+| workers 16: empty ParallelFor | below 0.001 | ms |
+| workers 16: cull | 0.03 | ms |
+| workers 16: cull speed-up | 4.82 | x |
+| workers 16: items | 0.05 | ms |
+| workers 16: items speed-up | 3.29 | x |
+| workers 16: sort | 0.187 | ms |
 | workers 16: sort speed-up | 0.9 | x |
-| workers 16: frame CPU | 0.327 | ms |
-| workers 16: frame speed-up | 1.5 | x |
-| workers 16: table fill | 1.232 | ms |
-| workers 16: table fill speed-up | 4.57 | x |
+| workers 16: frame CPU | 0.316 | ms |
+| workers 16: frame speed-up | 1.54 | x |
+| workers 16: table fill | 1.421 | ms |
+| workers 16: table fill speed-up | 4.26 | x |
 
 11 of 55 numbers shown.
 
@@ -476,14 +473,14 @@ Command: `Build\MSVC\Bin\Release\PrismLabViewerPrepareBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| lists at 100 draws | 0.67 | us |
-| lists at 1000 draws | 7.2 | us |
-| lists at 10000 draws | 70.79 | us |
-| lists at 100000 draws | 927.08 | us |
-| batches at 100 draws | 2.82 | us |
-| batches at 1000 draws | 19.7 | us |
-| batches at 10000 draws | 203.26 | us |
-| batches at 100000 draws | 2663.8 | us |
+| lists at 100 draws | 0.68 | us |
+| lists at 1000 draws | 7.43 | us |
+| lists at 10000 draws | 74.18 | us |
+| lists at 100000 draws | 961.96 | us |
+| batches at 100 draws | 2.69 | us |
+| batches at 1000 draws | 19.89 | us |
+| batches at 10000 draws | 209.57 | us |
+| batches at 100000 draws | 3067.9 | us |
 
 ### `PrismLabFrameGraphPanelBench`
 
@@ -491,10 +488,10 @@ Command: `Build\MSVC\Bin\Release\PrismLabFrameGraphPanelBench.exe`; 3 run(s).
 
 | label | median | unit |
 |---|---:|---|
-| demo, 7 passes, per SetFrameGraph | 3.9 | us |
-| synthetic, 50 passes, per SetFrameGraph | 23.81 | us |
-| synthetic, 200 passes, per SetFrameGraph | 87.38 | us |
-| synthetic, 800 passes, per SetFrameGraph | 392.14 | us |
+| demo, 7 passes, per SetFrameGraph | 3.62 | us |
+| synthetic, 50 passes, per SetFrameGraph | 23.37 | us |
+| synthetic, 200 passes, per SetFrameGraph | 86.83 | us |
+| synthetic, 800 passes, per SetFrameGraph | 373.73 | us |
 
 ### `PrismLabRender` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`
 
@@ -502,11 +499,11 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 | label | median | unit |
 |---|---:|---|
-| median CPU | 0.051 | ms |
-| p95 CPU | 0.059 | ms |
-| p95 GPU timestamp time | 0.21 | ms |
-| p95 frame time on the GPU queue | 0.372 | ms |
-| median GPU (timestamps) | 0.201 | ms |
+| median CPU | 0.05 | ms |
+| p95 CPU | 0.058 | ms |
+| p95 GPU timestamp time | 0.176 | ms |
+| p95 frame time on the GPU queue | 0.472 | ms |
+| median GPU (timestamps) | 0.169 | ms |
 | visible instances | 2279 | instances |
 | triangles | 643414 | triangles |
 | barriers recorded in the last frame | 7 | barriers |
@@ -518,11 +515,11 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 | label | median | unit |
 |---|---:|---|
-| median CPU | 0.019 | ms |
-| p95 CPU | 0.049 | ms |
-| p95 GPU timestamp time | 0.287 | ms |
-| p95 frame time on the GPU queue | 0.372 | ms |
-| median GPU (timestamps) | 0.277 | ms |
+| median CPU | 0.022 | ms |
+| p95 CPU | 0.055 | ms |
+| p95 GPU timestamp time | 0.384 | ms |
+| p95 frame time on the GPU queue | 0.588 | ms |
+| median GPU (timestamps) | 0.231 | ms |
 | visible instances | 2279 | instances |
 | triangles | 643414 | triangles |
 | barriers recorded in the last frame | 12 | barriers |
@@ -534,11 +531,11 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 | label | median | unit |
 |---|---:|---|
-| median CPU | 0.273 | ms |
-| p95 CPU | 0.404 | ms |
-| p95 GPU timestamp time | 1.136 | ms |
-| p95 frame time on the GPU queue | 1.668 | ms |
-| median GPU (timestamps) | 1.091 | ms |
+| median CPU | 0.265 | ms |
+| p95 CPU | 0.384 | ms |
+| p95 GPU timestamp time | 0.884 | ms |
+| p95 frame time on the GPU queue | 1.447 | ms |
+| median GPU (timestamps) | 0.853 | ms |
 | visible instances | 21814 | instances |
 | triangles | 6301404 | triangles |
 | barriers recorded in the last frame | 7 | barriers |
@@ -550,11 +547,11 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 | label | median | unit |
 |---|---:|---|
-| median CPU | 0.05 | ms |
-| p95 CPU | 0.097 | ms |
-| p95 GPU timestamp time | 1.327 | ms |
-| p95 frame time on the GPU queue | 1.491 | ms |
-| median GPU (timestamps) | 1.237 | ms |
+| median CPU | 0.025 | ms |
+| p95 CPU | 0.057 | ms |
+| p95 GPU timestamp time | 1.116 | ms |
+| p95 frame time on the GPU queue | 1.441 | ms |
+| median GPU (timestamps) | 0.943 | ms |
 | visible instances | 21814 | instances |
 | triangles | 6301404 | triangles |
 | barriers recorded in the last frame | 12 | barriers |
@@ -566,11 +563,11 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 | label | median | unit |
 |---|---:|---|
-| median CPU | 0.924 | ms |
-| p95 CPU | 1.27 | ms |
-| p95 GPU timestamp time | 4.071 | ms |
-| p95 frame time on the GPU queue | 5.369 | ms |
-| median GPU (timestamps) | 3.781 | ms |
+| median CPU | 0.87 | ms |
+| p95 CPU | 1.248 | ms |
+| p95 GPU timestamp time | 3.275 | ms |
+| p95 frame time on the GPU queue | 4.494 | ms |
+| median GPU (timestamps) | 2.93 | ms |
 | visible instances | 89725 | instances |
 | triangles | 25962914 | triangles |
 | barriers recorded in the last frame | 7 | barriers |
@@ -582,11 +579,11 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 | label | median | unit |
 |---|---:|---|
-| median CPU | 0.063 | ms |
-| p95 CPU | 0.177 | ms |
-| p95 GPU timestamp time | 4.552 | ms |
-| p95 frame time on the GPU queue | 4.803 | ms |
-| median GPU (timestamps) | 4.189 | ms |
+| median CPU | 0.036 | ms |
+| p95 CPU | 0.062 | ms |
+| p95 GPU timestamp time | 3.47 | ms |
+| p95 frame time on the GPU queue | 3.751 | ms |
+| median GPU (timestamps) | 3.124 | ms |
 | visible instances | 89725 | instances |
 | triangles | 25962914 | triangles |
 | barriers recorded in the last frame | 12 | barriers |

@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | What | The tangent space algorithm of Morten S. Mikkelsen that glTF names for normal maps without tangents |
-| Source | https://github.com/mmikk/MikkTSpace (the reference implementation, 2011) |
+| Source | https://github.com/mmikk/MikkTSpace (the reference implementation, 2011), commit `3e895b49d05ea07e4c2133156cfa94369e19e409` of 2020-03-25 |
 | Copied from | the reference files `mikktspace.c` and `mikktspace.h`; `mikktspace.h` is unchanged, `mikktspace.c` has one local change (below); SHA-256 below is of our copy |
 | Licence | zlib licence, in the header of both files (the notice must stay) |
 | Size | `mikktspace.c` 59,348 bytes, `mikktspace.h` 8,354 bytes |
@@ -15,6 +15,6 @@ Local change: in the two sorts of `mikktspace.c` (`QuickSort` and `QuickSortEdge
 other `t` is unchanged, and for `t` = 0 the result is the seed in both forms (`uSeed<<0` is the seed, `uSeed>>0` is the seed), so the
 tangents do not change. The upstream SHA-256 of `mikktspace.c` is `31effb49d61f6e338c8afe3e7a325cef46fa9e8f357f54ee9229ed0fa955c621`.
 
-Built as the static C library `prismlab_mikktspace` (Source/Render/thirdparty.cmake, no warning flags: third-party code) and linked privately into `prismlab_render_import`.
+Built as the static C library `prismlab_mikktspace` (Source/Render/ThirdParty.cmake, no warning flags: third-party code) and linked privately into `prismlab_render_import`.
 Used through [Source/Render/Tangents.h](../../Source/Render/Tangents.h) only.
 The library keeps no global state, so primitives can be processed in parallel; it uses `malloc` / `free` for scratch arrays inside one call and has no allocator hook (nothing it allocates outlives the call).
