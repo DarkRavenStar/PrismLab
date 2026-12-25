@@ -185,4 +185,21 @@ namespace render
 
 		return true;
 	}
+
+	bool IsKTX2FormatDescriptor(u32 vkFormat, std::span<const u8> descriptor)
+	{
+		u32* const expected = vk2dfd(static_cast<enum VkFormat>(vkFormat));
+
+		if (expected == nullptr)
+		{
+			return false;
+		}
+
+		// the first word is the total size, itself included
+		const bool isSameSize = descriptor.size() == expected[0];
+		const bool isEqual = isSameSize && std::memcmp(descriptor.data(), expected, descriptor.size()) == 0;
+		std::free(expected);
+
+		return isEqual;
+	}
 } // namespace render

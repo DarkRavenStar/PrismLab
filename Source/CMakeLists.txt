@@ -31,3 +31,11 @@ if(PRISMLAB_BUILD_APPS)
         add_subdirectory(CLI)
     endif()
 endif()
+
+# libFuzzer targets for the loaders of user files (preset linux-clang-fuzz).
+option(PRISMLAB_BUILD_FUZZERS "Build the libFuzzer targets of Source/Fuzz (clang only)" OFF)
+
+# the editor's loaders need the editor library; the test of Source/Fuzz/Tests runs in every build that has both
+if(PRISMLAB_BUILD_FUZZERS OR (PRISMLAB_BUILD_TESTS AND TARGET prismlab_editor_lib))
+    add_subdirectory(Fuzz)
+endif()

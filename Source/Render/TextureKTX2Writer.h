@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include "Core/BasicTypes.h"
@@ -37,4 +38,7 @@ namespace render
 		const std::vector<KTX2KeyValue>& keyValues,
 		std::vector<u8>& bytes
 	);
+
+	// True when `descriptor` is the data format descriptor that WriteKTX2 writes for `vkFormat`.
+	bool IsKTX2FormatDescriptor(u32 vkFormat, std::span<const u8> descriptor);
 } // namespace render

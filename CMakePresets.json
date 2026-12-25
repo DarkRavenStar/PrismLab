@@ -88,6 +88,13 @@
             "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON", "PRISMLAB_SANITIZE": "thread" }
         },
         {
+            "name": "linux-clang-fuzz",
+            "binaryDir": "${sourceDir}/Build/LinuxClangFuzz",
+            "displayName": "Linux clang libFuzzer targets with AddressSanitizer and UBSan (WSL), Source/Fuzz",
+            "inherits": "linux-clang-asan-ubsan",
+            "cacheVariables": { "PRISMLAB_SANITIZE": "address;undefined;fuzzer-no-link", "PRISMLAB_BUILD_FUZZERS": "ON" }
+        },
+        {
             "name": "android-arm64",
             "binaryDir": "${sourceDir}/Build/AndroidARM64",
             "displayName": "Android arm64-v8a native build (NDK from ANDROID_NDK_HOME, host metagen from PRISMLAB_HOST_METAGEN; both set by Tools/Toolchains.py); the APK is built by Tools/Android.py",
@@ -158,6 +165,7 @@
         }
     ],
     "buildPresets": [
+        { "name": "linux-clang-fuzz", "configurePreset": "linux-clang-fuzz" },
         { "name": "window", "configurePreset": "window" },
         { "name": "msvc", "configurePreset": "msvc", "configuration": "Debug" },
         { "name": "msvc-release", "configurePreset": "msvc", "configuration": "Release" },

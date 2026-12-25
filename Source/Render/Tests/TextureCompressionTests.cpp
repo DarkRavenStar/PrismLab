@@ -42,6 +42,8 @@ namespace
 	constexpr u32 KTX2_WORD_BYTES = 4; // the header fields are u32, little endian
 	constexpr u32 KTX2_PIXEL_WIDTH_OFFSET = KTX2_IDENTIFIER_BYTES + 2 * KTX2_WORD_BYTES; // after vkFormat and typeSize
 	constexpr u32 KTX2_LEVEL_COUNT_OFFSET = KTX2_IDENTIFIER_BYTES + 7 * KTX2_WORD_BYTES;
+	constexpr u32 KTX2_DESCRIPTOR_OFFSET = 48; // where the header names the place of the format descriptor
+	constexpr u32 KTX2_LEVEL_ENTRY_BYTES = 24; // offset, size and uncompressed size of a level, u64 each
 	constexpr u32 KTX2_LEVEL_INDEX_OFFSET = 80; // the 48-byte header and the 32 bytes of data-format and key-value offsets
 	constexpr u32 HUGE_DIMENSION = 0x7FFFFFFF; // far past the file, as a size or a byte offset
 
@@ -1178,6 +1180,39 @@ TEST_CASE("TextureCache_RejectsDamagedFiles")
 
 	const std::vector<u8> zeroLevels = withWord(KTX2_LEVEL_COUNT_OFFSET, 0);
 	CHECK(!rg::ParseCompressedTexture(zeroLevels.data(), zeroLevels.size(), parsed, key));
+	// libktx shifts by the level count: a sanitizer run stops on the shift
+	const std::vector<u8> hugeLevelCount = withWord(KTX2_LEVEL_COUNT_OFFSET, HUGE_DIMENSION);
+	CHECK(!rg::ParseCompressedTexture(hugeLevelCount.data(), hugeLevelCount.size(), parsed, key));
+	// the high word of level 0's size: libktx allocates it, and a sanitizer run stops on the allocation
+	const std::vector<u8> hugeLevel = withWord(KTX2_LEVEL_INDEX_OFFSET + 3 * KTX2_WORD_BYTES, HUGE_DIMENSION);
+	CHECK(!rg::ParseCompressedTexture(hugeLevel.data(), hugeLevel.size(), parsed, key));
+	// level 0 before the last level: the size libktx allocates wraps around
+	const std::vector<u8> levelInFront = withWord(KTX2_LEVEL_INDEX_OFFSET, 0);
+	CHECK(!rg::ParseCompressedTexture(levelInFront.data(), levelInFront.size(), parsed, key));
+	// A block of the format descriptor that ends early: libktx reads the rest as a block of size zero and never ends.
+	// The descriptor follows the level index; the third word holds the version and, in its high half, the size.
+	const u32 descriptor = KTX2_LEVEL_INDEX_OFFSET + static_cast<u32>(texture.m_Levels.size()) * KTX2_LEVEL_ENTRY_BYTES;
+	const std::vector<u8> shortBlock = withWord(descriptor + 2 * KTX2_WORD_BYTES, (24u << 16) | 2u);
+	CHECK(good[descriptor + 10] == 40); // the one block of a BC7 file: 24 bytes and one sample of 16
+	CHECK(!rg::ParseCompressedTexture(shortBlock.data(), shortBlock.size(), parsed, key));
+	// a damaged bit count of its sample, by which libktx shifts
+	const std::vector<u8> damagedSample = withWord(descriptor + 7 * KTX2_WORD_BYTES, HUGE_DIMENSION);
+	CHECK(!rg::ParseCompressedTexture(damagedSample.data(), damagedSample.size(), parsed, key));
+	// The same block, and a header that names a whole descriptor elsewhere: libktx still reads the one behind the index.
+	std::vector<u8> movedDescriptor = shortBlock;
+	const u32 copyOffset = static_cast<u32>(movedDescriptor.size());
+	const u32 descriptorSize = good[descriptor]; // its own first word, below 256
+	movedDescriptor.insert(movedDescriptor.end(), good.begin() + descriptor, good.begin() + descriptor + descriptorSize);
+
+	for (u32 i = 0; i < KTX2_WORD_BYTES; ++i)
+	{
+		movedDescriptor[KTX2_DESCRIPTOR_OFFSET + i] = static_cast<u8>(copyOffset >> (8 * i));
+	}
+
+	CHECK(!rg::ParseCompressedTexture(movedDescriptor.data(), movedDescriptor.size(), parsed, key));
+	// zlib: the cache never compresses its files a second time
+	const std::vector<u8> compressedTwice = withWord(KTX2_LEVEL_COUNT_OFFSET + KTX2_WORD_BYTES, 3);
+	CHECK(!rg::ParseCompressedTexture(compressedTwice.data(), compressedTwice.size(), parsed, key));
 	const std::vector<u8> hugeWidth = withWord(KTX2_PIXEL_WIDTH_OFFSET, HUGE_DIMENSION);
 	CHECK(!rg::ParseCompressedTexture(hugeWidth.data(), hugeWidth.size(), parsed, key));
 	const std::vector<u8> zeroWidth = withWord(KTX2_PIXEL_WIDTH_OFFSET, 0);

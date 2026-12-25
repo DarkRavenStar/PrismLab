@@ -94,6 +94,7 @@ PRESET_FOLDERS = {
     "linux-gcc": "LinuxGCC",
     "linux-clang": "LinuxClang",
     "linux-clang-asan-ubsan": "LinuxClangASanUBSan",
+    "linux-clang-fuzz": "LinuxClangFuzz",
     "linux-clang-tsan": "LinuxClangTSan",
     "android-arm64": "AndroidARM64",
     "android-x86_64": "AndroidX86_64",

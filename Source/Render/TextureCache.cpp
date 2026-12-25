@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 
 #include "ktx.h"
 
@@ -24,10 +25,21 @@ namespace
 {
 	constexpr u32 HEX_DIGITS = 16;
 	constexpr u32 U64_BYTES = 8;
+	constexpr u32 U32_BYTES = 4;
 	constexpr char ROLE_ENTRY[] = "PrismLabRole";
 	constexpr char KEY_ENTRY[] = "PrismLabKey";
 	constexpr char CHECK_ENTRY[] = "PrismLabCheck";
 	constexpr u8 ROLE_LAST = static_cast<u8>(render::TextureRole::OPAQUE_COLOR);
+
+	// Places in the KTX 2.0 header, in bytes from the start of the file. Every number of the header is little endian.
+	constexpr u32 VK_FORMAT_AT = 12;
+	constexpr u32 LEVEL_COUNT_AT = 40;
+	constexpr u32 SUPERCOMPRESSION_AT = 44;
+	constexpr u32 FORMAT_DESCRIPTOR_AT = 48; // offset and size, u32 each
+	constexpr u32 KEY_VALUES_AT = 56; // offset and size, u32 each
+	constexpr u32 LEVEL_INDEX_AT = 80;
+	constexpr u32 LEVEL_ENTRY_BYTES = 24; // offset, size and uncompressed size, u64 each
+	constexpr u32 MAX_LEVEL_COUNT = 32; // of a texture whose sides are u32
 
 	// The Vulkan VkFormat numbers that KTX2 stores (libktx's vkformat_enum.h has the same values).
 	constexpr u32 VK_FORMAT_RGBA8_UNORM = 37;
@@ -106,6 +118,114 @@ namespace
 		}
 	}
 
+	// The little endian number in the `byteCount` (at most 8) bytes at `bytes`.
+	u64 LoadNumber(const u8* bytes, u32 byteCount)
+	{
+		u64 value = 0;
+
+		for (u32 i = 0; i < byteCount; ++i)
+		{
+			value |= static_cast<u64>(bytes[i]) << (8 * i);
+		}
+
+		return value;
+	}
+
+	bool IsRangeInside(u64 offset, u64 rangeSize, u64 size)
+	{
+		return offset <= size && rangeSize <= size - offset;
+	}
+
+	// True when the format descriptor is byte for byte the one the cache writes for the file's format. libktx trusts its
+	// contents: it goes from block to block by the size in each, for ever at a size of zero, and shifts by its bit counts.
+	// It reads the descriptor right behind the level index, whatever offset the header names, so the offset has to name
+	// that place.
+	bool IsFormatDescriptorWhole(const u8* bytes, u64 size, u64 levelCount)
+	{
+		const u32 vkFormat = static_cast<u32>(LoadNumber(bytes + VK_FORMAT_AT, U32_BYTES));
+		render::TextureFormat format = {};
+		const u64 offset = LoadNumber(bytes + FORMAT_DESCRIPTOR_AT, U32_BYTES);
+		const u64 descriptorSize = LoadNumber(bytes + FORMAT_DESCRIPTOR_AT + U32_BYTES, U32_BYTES);
+		const bool isInside = IsRangeInside(offset, descriptorSize, size);
+		const bool isBehindLevelIndex = offset == LEVEL_INDEX_AT + levelCount * LEVEL_ENTRY_BYTES;
+
+		if (!isInside || !isBehindLevelIndex)
+		{
+			return false;
+		}
+
+		if (!FromVKFormat(vkFormat, format))
+		{
+			return false;
+		}
+
+		const std::span<const u8> descriptor(bytes + offset, static_cast<std::size_t>(descriptorSize));
+
+		return render::IsKTX2FormatDescriptor(vkFormat, descriptor);
+	}
+
+	// True when the level index and every level lie inside the file, the last level (the smallest) first. libktx measures
+	// the levels from the last one: a level before it makes the size it allocates wrap around.
+	bool AreLevelsInside(const u8* bytes, u64 size, u64 levelCount)
+	{
+		if (LEVEL_INDEX_AT + levelCount * LEVEL_ENTRY_BYTES > size)
+		{
+			return false;
+		}
+
+		const u8* const entries = bytes + LEVEL_INDEX_AT;
+		const u64 firstOffset = LoadNumber(entries + (levelCount - 1) * LEVEL_ENTRY_BYTES, U64_BYTES);
+
+		for (u64 level = 0; level < levelCount; ++level)
+		{
+			const u8* const entry = entries + level * LEVEL_ENTRY_BYTES;
+			const u64 offset = LoadNumber(entry, U64_BYTES);
+			const u64 levelSize = LoadNumber(entry + U64_BYTES, U64_BYTES);
+			const bool isInside = IsRangeInside(offset, levelSize, size);
+
+			if (!isInside || offset < firstOffset)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// True when every size the header names lies inside the file. libktx allocates what a damaged header asks for and
+	// shifts by its level count, both before it compares them with the file.
+	bool DoesHeaderFitFile(const u8* bytes, u64 size)
+	{
+		if (size < LEVEL_INDEX_AT)
+		{
+			return false;
+		}
+
+		const u64 levelCount = LoadNumber(bytes + LEVEL_COUNT_AT, U32_BYTES);
+		const u64 supercompression = LoadNumber(bytes + SUPERCOMPRESSION_AT, U32_BYTES);
+		const bool isLevelCountValid = levelCount > 0 && levelCount <= MAX_LEVEL_COUNT;
+
+		if (!isLevelCountValid || supercompression != KTX_SS_NONE)
+		{
+			return false;
+		}
+
+		const u64 keyValuesOffset = LoadNumber(bytes + KEY_VALUES_AT, U32_BYTES);
+		const u64 keyValuesSize = LoadNumber(bytes + KEY_VALUES_AT + U32_BYTES, U32_BYTES);
+
+		if (!IsRangeInside(keyValuesOffset, keyValuesSize, size))
+		{
+			return false;
+		}
+
+		if (!IsFormatDescriptorWhole(bytes, size, levelCount))
+		{
+			return false;
+		}
+
+		return AreLevelsInside(bytes, size, levelCount);
+	}
+
 	// false when the file has no 8-byte entry `name`.
 	bool FindU64Entry(ktxTexture2& ktx, const char* name, u64& value)
 	{
@@ -118,12 +238,7 @@ namespace
 			return false;
 		}
 
-		value = 0;
-
-		for (u32 i = 0; i < U64_BYTES; ++i)
-		{
-			value |= static_cast<u64>(static_cast<const u8*>(bytes)[i]) << (8 * i);
-		}
+		value = LoadNumber(static_cast<const u8*>(bytes), U64_BYTES);
 
 		return true;
 	}
@@ -236,7 +351,12 @@ namespace render
 	{
 		texture = {};
 
-		if (bytes == nullptr || size == 0)
+		if (bytes == nullptr)
+		{
+			return false;
+		}
+
+		if (!DoesHeaderFitFile(bytes, size))
 		{
 			return false;
 		}

@@ -169,6 +169,34 @@ An environment variable runs more of them.
 | `prismlab_material_pairwise_graph_tests` | every node output linked into every node input, with edge values | `PRISMLAB_PAIRWISE_STRIDE=1` (every pair), `PRISMLAB_PAIRWISE_FIRST=<pair>` |
 | `PrismLabRenderMaterialGPUTests` | random material graphs drawn by the graphics card, compared with the interpreter | `PRISMLAB_RANDOM_GPU_SEEDS=<count>`, `PRISMLAB_RANDOM_GPU_FIRST_SEED=<seed>` |
 
+### Damaged files (libFuzzer)
+
+The programs of [Source/Fuzz](../Source/Fuzz) feed changed and damaged bytes to the loaders in the table below, under AddressSanitizer and UBSan.
+Not covered: the recovery record, glTF with external files, the shader caches, the MSDF atlas cache, the Vulkan pipeline cache and the layout ini.
+The test `prismlab_damaged_input_tests` gives the same loaders a few fixed damaged inputs in every test run.
+What loads must hold its invariants and survive save and load.
+The programs themselves are built only with the preset `linux-clang-fuzz` (folder `Build/LinuxClangFuzz`).
+
+| Program | Input |
+|---|---|
+| `fuzz_document`, `fuzz_clipboard` | material documents, pasted text |
+| `fuzz_undo_file` | the `.undo` file beside a document |
+| `fuzz_settings`, `fuzz_tour` | the settings file, tour files |
+| `fuzz_scene`, `fuzz_materialx` | scene files, MaterialX imports |
+| `fuzz_gltf`, `fuzz_image`, `fuzz_texture_cache` | models, textures and environments, KTX2 cache files |
+
+In a Linux shell with clang, or on Windows with each command behind `python -I Tools/Toolchains.py run linux-clang --` (WSL):
+
+```sh
+cmake --preset linux-clang-fuzz
+cmake --build --preset linux-clang-fuzz --target fuzz_document
+python3 -I Source/Fuzz/MakeSeeds.py Build/FuzzSeeds
+# fuzz_undo_file and fuzz_texture_cache write their own seed
+Build/LinuxClangFuzz/Bin/fuzz_document Build/FuzzSeeds/fuzz_document -max_total_time=60 -max_len=65536
+```
+
+A failing input is kept as a `crash-*`, `timeout-*` or `oom-*` file in the current folder; run the program with that file as its argument to repeat it.
+
 ## Writing tests
 
 All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, pinned commit in the `Deps.tsv` of this repository); the GPU test programs have their own `main`.
