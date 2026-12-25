@@ -1343,6 +1343,8 @@ TEST_CASE("FrameGraphPanelListsBuffersBarriersAndDiagnostics")
 	ed::SetFrameGraph(panel, MakeBuffersAndDiagnosticsView(), false);
 	CHECK(Contains(panel.m_SummaryText, "2 passes (0 culled, 0 merged)"));
 	CHECK(Contains(panel.m_SummaryText, "1 barriers"));
+	// spaces in front would indent the first line only, once the text wraps
+	CHECK(panel.m_SummaryText.starts_with("2 passes"));
 	auto frame = [&]
 	{
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -1490,6 +1492,79 @@ TEST_CASE("TheViewportFooterAndThePaletteShortcutsStayInsideTheirAreaAtALargeSca
 	REQUIRE(boxes.Min.x < boxes.Max.x);
 	CHECK(boxes.Min.x >= results->WorkRect.Min.x);
 	CHECK(boxes.Max.x <= results->WorkRect.Max.x - SHORTCUT_MARGIN * PHONE_SCALE + ROUNDING_SLACK);
+}
+
+TEST_CASE("ThePlaceholderSphereOfALowViewportStaysOffItsTexts")
+{
+	constexpr u32 FOOTER_ALPHA = 150;
+	constexpr u32 RIM_ALPHA = 90;
+	constexpr f32 TITLE_TOP = 10.0f; // of the title in the Viewport
+	constexpr f32 ROUNDING_SLACK = 1.0f; // pixels
+
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	const u32 footerColour = ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), FOOTER_ALPHA);
+	const u32 rimColour = ui::WithAlpha(ui::PACKED_BLACK, RIM_ALPHA);
+
+	ImGui::DockBuilderDockWindow("Viewport", 0); // on its own, so that the test sets its size
+
+	for (const ImVec2 size : { ImVec2(280.0f, 160.0f), ImVec2(280.0f, 200.0f), ImVec2(400.0f, 400.0f) })
+	{
+		CAPTURE(size.y);
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			ImGui::SetWindowSize("Viewport", size);
+			DrawEditorFrame(*workspace);
+		}
+
+		const ImGuiWindow* const viewport = FindWindowByPrefix("Viewport");
+		REQUIRE(viewport != nullptr);
+		REQUIRE(viewport->Size.y == size.y);
+		const ImRect footer = BoundsOfColour(*viewport, footerColour);
+		const ImRect rim = BoundsOfColour(*viewport, rimColour);
+		REQUIRE(footer.Min.y < footer.Max.y);
+		REQUIRE(rim.Min.y < rim.Max.y);
+		CHECK(rim.Max.y <= footer.Min.y + ROUNDING_SLACK);
+		CHECK(rim.Min.y >= viewport->WorkRect.Min.y + TITLE_TOP + ImGui::GetFontSize() - ROUNDING_SLACK);
+	}
+}
+
+TEST_CASE("ThePlaceholderSphereKeepsASizeThatShowsAShape")
+{
+	constexpr u32 RIM_ALPHA = 90;
+	constexpr f32 PHONE_SCALE = 3.0f;
+	constexpr f32 SMALLEST_DIAMETER = 32.0f; // at scale 1
+	constexpr f32 DIAMETER_SHARE = 0.72f; // of the smaller side of a Viewport with room
+	constexpr f32 ROUNDING_SLACK = 3.0f; // pixels: the rim is a line with a width
+
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "material");
+	const u32 rimColour = ui::WithAlpha(ui::PACKED_BLACK, RIM_ALPHA);
+	ImGui::DockBuilderDockWindow("Viewport", 0); // on its own, so that the test sets its size
+
+	auto drawAt = [&](const ImVec2& size)
+	{
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			ImGui::SetWindowSize("Viewport", size);
+			DrawEditorFrame(*workspace);
+		}
+	};
+
+	drawAt(ImVec2(400.0f, 400.0f));
+	const ImGuiWindow* const viewport = FindWindowByPrefix("Viewport");
+	REQUIRE(viewport != nullptr);
+	const ImVec2 area = viewport->WorkRect.GetSize();
+	const f32 fullDiameter = std::min(area.x, area.y) * DIAMETER_SHARE;
+	CHECK(std::abs(BoundsOfColour(*viewport, rimColour).GetHeight() - fullDiameter) <= ROUNDING_SLACK);
+
+	// the low Viewport of a phone held sideways, whose two texts fill it
+	ui::ApplyScaledStyle(ui::GetCurrentContext(), ImGui::GetStyle(), PHONE_SCALE);
+	drawAt(ImVec2(900.0f, 300.0f));
+	CHECK(BoundsOfColour(*viewport, rimColour).GetHeight() >= SMALLEST_DIAMETER * PHONE_SCALE - ROUNDING_SLACK);
 }
 
 TEST_CASE("StressMapShowsItsCameraAllTheWayAround")
@@ -4053,4 +4128,227 @@ TEST_CASE("APhoneStartsWithTheWholeMaterialInView")
 	const ui::CanvasState& canvas = workspace->m_Canvas;
 	REQUIRE(!workspace->m_Document->View().m_Nodes.empty());
 	CHECK(ui::ContainsRect(ui::VisibleWorldRect(canvas.m_View, canvas.m_ScreenSize), canvas.m_Bounds));
+}
+
+// ---- how the panels are laid out ------------------------------------------------------------------------------------
+
+namespace
+{
+	constexpr f32 LAYOUT_WIDTH = 1280.0f; // a window of 1920 pixels at the usual scale of 150 %
+	constexpr f32 LAYOUT_HEIGHT = 800.0f;
+	constexpr f32 PIXEL_TOLERANCE = 1.0f;
+
+	// The editor's own sizes and distances, in a window of the usual size.
+	void UseEditorLayout()
+	{
+		ui::ApplyStyle(ImGui::GetStyle());
+		ImGui::GetIO().DisplaySize = ImVec2(LAYOUT_WIDTH, LAYOUT_HEIGHT);
+	}
+
+	// The box around everything of one colour that a window drew inside `area`.
+	ImRect ColoredBox(const ImGuiWindow& window, const ui::Rect& area, u32 color)
+	{
+		ImRect box(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+
+		for (const ImDrawVert& vertex : window.DrawList->VtxBuffer)
+		{
+			const bool isInArea = ui::ContainsPoint(area, ui::Vec2{ .x = vertex.pos.x, .y = vertex.pos.y });
+
+			if (vertex.col == color && isInArea)
+			{
+				box.Add(vertex.pos);
+			}
+		}
+
+		return box;
+	}
+} // namespace
+
+TEST_CASE("TheSquareOfALibraryCategoryStandsClearOfTheArrow")
+{
+	const HeadlessUI headless;
+	UseEditorLayout();
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
+	workspace->m_Probe = probe.get();
+	DrawEditorFrame(*workspace);
+
+	const ui::NodeCategory category = ui::NodeCategory::INPUT;
+	const std::string headerName = std::string("Workspace/TreeNodeEx/") + ui::NodeCategoryName(category);
+	const ui::WidgetRow* const header = ui::FindWidgetRow(workspace->m_Widgets, headerName);
+	REQUIRE(header != nullptr);
+	const ImGuiWindow* const library = FindWindowByPrefix("Library/##library_list");
+	REQUIRE(library != nullptr);
+	const ImRect square = ColoredBox(*library, header->m_Rect, ui::NodeCategoryColor(category));
+	const f32 arrowRight = header->m_Rect.min.x + ImGui::GetStyle().FramePadding.x + ImGui::GetFontSize();
+	CHECK(square.Min.x > arrowRight + ImGui::GetStyle().ItemInnerSpacing.x * 0.5f);
+	CHECK(std::abs(square.GetCenter().y - ui::RectCenter(header->m_Rect).y) <= PIXEL_TOLERANCE);
+	workspace->m_Probe = nullptr;
+}
+
+TEST_CASE("AnOutlinerNameStandsLevelWithItsCheckbox")
+{
+	const HeadlessUI headless;
+	UseEditorLayout();
+	OutlinerFixture fixture;
+	BuildOutlinerFixture(fixture);
+	ui::WidgetTable widgets;
+	fixture.m_Panel.m_Widgets = &widgets;
+
+	for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+	{
+		ui::BeginWidgetFrame(widgets, true);
+		DrawOutlinerFrame(fixture.m_Panel);
+	}
+
+	const ui::WidgetRow* const name = ui::FindWidgetRow(widgets, "OutlinerPanel/TreeNodeEx/arm");
+	REQUIRE(name != nullptr);
+	REQUIRE(fixture.m_Panel.m_RowRects.size() == 2);
+	const ed::OutlinerRowRect& row = fixture.m_Panel.m_RowRects[1];
+	CHECK(std::abs(ui::RectCenter(name->m_Rect).y - row.m_VisibilityY) <= PIXEL_TOLERANCE);
+	CHECK(std::abs((row.m_MinY + row.m_MaxY) * 0.5f - row.m_VisibilityY) <= PIXEL_TOLERANCE);
+}
+
+TEST_CASE("EveryTabBesideTheLogIsInViewInTheDefaultLayout")
+{
+	const HeadlessUI headless;
+	UseEditorLayout();
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+
+	const ImGuiWindow* const log = ImGui::FindWindowByName("Log");
+	REQUIRE(log != nullptr);
+	REQUIRE(log->DockNode != nullptr);
+	const ImGuiTabBar* const tabs = log->DockNode->TabBar;
+	REQUIRE(tabs != nullptr);
+	CHECK(tabs->Tabs.Size == 6);
+	CHECK(!tabs->ScrollButtonEnabled);
+	CHECK(tabs->WidthAllTabs <= tabs->BarRect.GetWidth() + PIXEL_TOLERANCE);
+}
+
+TEST_CASE("TheSelectedTabBesideTheLogIsInViewInASmallWindow")
+{
+	const HeadlessUI headless;
+	UseEditorLayout();
+	ImGui::GetIO().DisplaySize = ImVec2(900.0f, 700.0f); // too narrow for every tab
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+
+	const ImGuiWindow* const log = ImGui::FindWindowByName("Log");
+	REQUIRE(log != nullptr);
+	REQUIRE(log->DockNode != nullptr);
+	ImGuiTabBar* const tabs = log->DockNode->TabBar;
+	REQUIRE(tabs != nullptr);
+	CHECK(tabs->ScrollButtonEnabled);
+	const ImGuiTabItem* const selected = ImGui::TabBarFindTabByID(tabs, tabs->SelectedTabId);
+	REQUIRE(selected != nullptr);
+	CHECK(selected->Offset + PIXEL_TOLERANCE >= tabs->ScrollingAnim);
+	CHECK(selected->Offset + selected->Width <= tabs->ScrollingAnim + tabs->BarRect.GetWidth() + PIXEL_TOLERANCE);
+}
+
+TEST_CASE("TheTextureTableOfANarrowFrameGraphCutsNoColumn")
+{
+	const HeadlessUI headless;
+	UseEditorLayout();
+	ed::FrameGraphPanel panel;
+	ed::SetFrameGraph(panel, ed::MakeDemoFrameGraph(), false);
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		ImGui::NewFrame();
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(440.0f, 420.0f));
+		ed::DrawFrameGraphPanel(panel);
+		ImGui::Render();
+	}
+
+	ImGuiWindow* const window = ImGui::FindWindowByName("Frame Graph");
+	REQUIRE(window != nullptr);
+	const ImGuiTable* const table = ImGui::TableFindByID(window->GetID("##fg_resources"));
+	REQUIRE(table != nullptr);
+
+	for (const ImGuiTableColumn& column : table->Columns)
+	{
+		CHECK(column.WidthGiven + PIXEL_TOLERANCE >= column.WidthAuto);
+	}
+}
+
+TEST_CASE("TheNamesBesideTheModelViewerFieldsFitInANarrowDock")
+{
+	const HeadlessUI headless;
+	UseEditorLayout();
+	ed::ModelViewerPanel panel;
+	ui::WidgetTable widgets;
+	panel.m_Widgets = &widgets;
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		ui::BeginWidgetFrame(widgets, true);
+		ImGui::NewFrame();
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(440.0f, 220.0f));
+		ed::DrawModelViewerPanel(panel);
+		ImGui::Render();
+	}
+
+	const ImGuiWindow* const controls = FindWindowByPrefix("Model Viewer/controls");
+	REQUIRE(controls != nullptr);
+
+	for (const char* const name :
+		 { "InputText/Environment folder", "SliderFloat/Environment rotation", "SliderFloat/Exposure" })
+	{
+		const std::string row = std::string("ModelViewerPanel/") + name;
+		CAPTURE(row);
+		const ui::WidgetRow* const field = ui::FindWidgetRow(widgets, row.c_str());
+		REQUIRE(field != nullptr);
+		CHECK(field->m_Rect.max.x <= controls->InnerClipRect.Max.x + PIXEL_TOLERANCE);
+	}
+}
+
+TEST_CASE("AFrameGraphInALowDockKeepsRowsOfItsTexturesInView")
+{
+	const HeadlessUI headless;
+	UseEditorLayout();
+
+	// below 150 the title, the header of the buffers and the scrollbar leave no room for three rows
+	for (const f32 height : { 150.0f, 200.0f, 260.0f, 320.0f })
+	{
+		CAPTURE(height);
+		ed::FrameGraphPanel panel;
+		ed::SetFrameGraph(panel, ed::MakeDemoFrameGraph(), false);
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			ImGui::NewFrame();
+			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+			ImGui::SetNextWindowSize(ImVec2(440.0f, height));
+			ed::DrawFrameGraphPanel(panel);
+			ImGui::Render();
+		}
+
+		ImGuiWindow* const window = ImGui::FindWindowByName("Frame Graph");
+		REQUIRE(window != nullptr);
+		const ImGuiWindow* const canvas = FindWindowByPrefix("Frame Graph/##fg_canvas");
+		REQUIRE(canvas != nullptr);
+		constexpr f32 READABLE_GRAPH_HEIGHT = 64.0f;
+		CHECK(canvas->Size.y >= READABLE_GRAPH_HEIGHT);
+
+		// a panel too low for both shows the table after scrolling down
+		ImGui::SetScrollY(window, window->ScrollMax.y);
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			ImGui::NewFrame();
+			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+			ImGui::SetNextWindowSize(ImVec2(440.0f, height));
+			ed::DrawFrameGraphPanel(panel);
+			ImGui::Render();
+		}
+
+		const ImGuiTable* const table = ImGui::TableFindByID(window->GetID("##fg_resources"));
+		REQUIRE(table != nullptr);
+		constexpr f32 ROWS_IN_VIEW = 3.0f; // the names of the columns and two textures
+		CHECK(table->InnerClipRect.GetHeight() >= ROWS_IN_VIEW * ImGui::GetTextLineHeightWithSpacing());
+	}
 }

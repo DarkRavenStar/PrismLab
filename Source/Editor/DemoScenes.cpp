@@ -96,7 +96,7 @@ namespace
 
 		const u32 emission = AddSceneNode(*document, "Emission", 1640, 410, ui::NODE_BYPASSED);
 		const u32 output = AddSceneNode(*document, "Material Output", 1980, 110);
-		const u32 reroute = document->AddReroute({ .x = 1530, .y = 452 }, ui::SocketType::FLOAT);
+		const u32 reroute = document->AddReroute({ .x = 1585, .y = 443 }, ui::SocketType::FLOAT);
 
 		if (mix != ui::INVALID_INDEX)
 		{

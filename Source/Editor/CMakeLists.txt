@@ -302,7 +302,7 @@ endif()
 
 # Headless tests of the document file, of field-level undo (they need the generated node catalogue) and of the Outliner tree.
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
-    engine_add_tests(PrismLabEditorDocumentTests TEST prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
+    engine_add_tests(PrismLabEditorDocumentTests TEST prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/DocumentSaveTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
         Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/PrivateClipboardTests.cpp Tests/FrameGraphPanelTests.cpp Tests/UIScaleTests.cpp Tests/PreRotationTests.cpp Tests/FrameCapturePixelsTests.cpp Tests/PanelCoverageTests.cpp Tests/MemorySoakTests.cpp
         Tests/LifecycleActionsTests.cpp Tests/SettingsLockTests.cpp Tests/RetiredDescriptorAgeTests.cpp Tests/VulkanDeviceLossTests.cpp Tests/TourPointerTests.cpp Tests/WidgetCoverageTests.cpp Tests/ViewerLightingTests.cpp
         LIBS prismlab::editor)

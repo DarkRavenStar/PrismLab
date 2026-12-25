@@ -1012,6 +1012,56 @@ TEST_CASE("ASliderThatTookThePressKeepsIt")
 	CHECK(scrollY == 0.0f); // and the panel does not move on top of that
 }
 
+TEST_CASE("ASidewaysFingerSwipeScrollsAWideTableAndLeavesASliderItsDrag")
+{
+	TouchedButton context;
+	ui::FingerScroll scroll;
+	ImVec2 text = ImVec2(0.0f, 0.0f);
+	ImVec2 slider = ImVec2(0.0f, 0.0f);
+	ImVec2 position = ImVec2(0.0f, 0.0f);
+	f32 scrollX = 0.0f;
+	f32 value = 0.5f;
+	const auto draw = [&]
+	{
+		ImGui::SetNextWindowPos(PANEL_POSITION, ImGuiCond_Appearing);
+		ImGui::SetNextWindowSize(ImVec2(PANEL_WIDTH, PANEL_HEIGHT));
+		ImGui::Begin("panel");
+		position = ImGui::GetWindowPos();
+		constexpr ImGuiTableFlags WIDE_TABLE =
+			ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit;
+
+		if (ImGui::BeginTable("wide", 2, WIDE_TABLE))
+		{
+			ImGui::TableNextColumn();
+			text = ImGui::GetCursorScreenPos();
+			ImGui::Dummy(ImVec2(PANEL_WIDTH, 20.0f));
+			slider = ImVec2(text.x + 100.0f, ImGui::GetCursorScreenPos().y + 5.0f);
+			ImGui::SetNextItemWidth(200.0f);
+			ImGui::SliderScalar("##value", ImGuiDataType_Float, &value, &SLIDER_MINIMUM, &SLIDER_MAXIMUM);
+			ImGui::TableNextColumn();
+			ImGui::Dummy(ImVec2(PANEL_WIDTH, 20.0f));
+			scrollX = ImGui::GetScrollX();
+			ImGui::EndTable();
+		}
+
+		ImGui::End();
+	};
+
+	for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+	{
+		DrawScrollFrame(scroll, draw);
+	}
+
+	SwipeFinger(scroll, slider, ImVec2(-SWIPE_PIXELS, 0.0f), draw);
+	CHECK(scrollX == 0.0f);
+	CHECK(value != 0.5f);
+
+	SwipeFinger(scroll, ImVec2(text.x + 200.0f, text.y + 10.0f), ImVec2(-SWIPE_PIXELS, 0.0f), draw);
+	CHECK(scrollX == doctest::Approx(SWIPE_PIXELS).epsilon(0.02));
+	CHECK(position.x == PANEL_POSITION.x);
+	CHECK(position.y == PANEL_POSITION.y);
+}
+
 TEST_CASE("AFingerSwipeScrollsAFloatingWindowWithoutMovingIt")
 {
 	TouchedButton context;

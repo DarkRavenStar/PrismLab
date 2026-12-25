@@ -2,6 +2,7 @@
 // Tests for platform::WriteFileAtomically on the real file system: a new file, replacing an old one, and the failure cases
 // that must leave the old content intact (the reason the function exists).
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -796,4 +797,162 @@ TEST_CASE("AFileInAFolderThatIsNotThereHasNoLock")
 	const WriteTestFolder folder("prismlab_file_lock_missing_test");
 	const std::string path = (folder.m_Path / "missing" / "settings.json").string();
 	CHECK(!platform::IsFileLockHeld(platform::AcquireFileLock(path, 0)));
+}
+
+TEST_CASE("AReplaceKeepsTheReplacedFileAsTheBackup")
+{
+	const std::filesystem::path folder = "file_write_backup_tests";
+	std::filesystem::remove_all(folder);
+	REQUIRE(std::filesystem::create_directory(folder));
+	const std::string path = (folder / "document.txt").generic_string();
+	const std::string backupPath = path + ".bak";
+	const std::string otherName = path + ".link";
+
+	const auto write = [&path, &backupPath](std::string_view text)
+	{
+		const std::span<const u8> bytes(reinterpret_cast<const u8*>(text.data()), text.size());
+
+		return platform::WriteFileAtomicallyWithBackup(path.c_str(), bytes, backupPath.c_str());
+	};
+
+	const auto read = [](const std::string& file)
+	{
+		std::string text;
+		MARK_UNUSED(platform::TryReadWholeFile(file.c_str(), text));
+
+		return text;
+	};
+
+	// no file yet: nothing to keep
+	platform::BackupWriteResult result = write("first");
+	CHECK(result.m_Status == platform::PlatformStatus::OK);
+	CHECK(!result.m_HasBackup);
+	CHECK(!std::filesystem::exists(backupPath));
+
+	// a second name for the file: it is the backup's too where the system swaps the files and does not copy them
+	std::error_code linkError;
+	std::filesystem::create_hard_link(path, otherName, linkError);
+
+	result = write("second");
+	CHECK(result.m_Status == platform::PlatformStatus::OK);
+	CHECK(result.m_HasBackup);
+	CHECK(read(path) == "second");
+	CHECK(read(backupPath) == "first");
+
+	if (!linkError)
+	{
+		CHECK(read(otherName) == "first");
+#if !PLATFORM_IS_WINDOWS
+		MESSAGE("the backup is the replaced file itself: " << std::filesystem::equivalent(backupPath, otherName));
+#endif
+		std::filesystem::remove(otherName);
+	}
+
+	// a backup that is there is replaced
+	result = write("third");
+	CHECK(result.m_HasBackup);
+	CHECK(read(backupPath) == "second");
+
+	// a backup that cannot be written: the file stays as it is
+	std::filesystem::remove(backupPath);
+	REQUIRE(std::filesystem::create_directories(backupPath + "/taken"));
+	result = write("fourth");
+	CHECK(result.m_Status != platform::PlatformStatus::OK);
+	CHECK(result.m_IsBackupRefused);
+	CHECK(!result.m_HasBackup);
+	CHECK(read(path) == "third");
+	std::filesystem::remove_all(backupPath);
+
+	// a read-only file is refused and nothing changes
+	std::filesystem::permissions
+	(
+		path,
+		std::filesystem::perms::owner_write | std::filesystem::perms::group_write |
+			std::filesystem::perms::others_write,
+		std::filesystem::perm_options::remove
+	);
+
+	bool canWrite = false;
+#if !PLATFORM_IS_WINDOWS
+	canWrite = geteuid() == 0; // root writes in spite of the permissions
+#endif
+
+	if (!canWrite)
+	{
+		result = write("fifth");
+		CHECK(result.m_Status != platform::PlatformStatus::OK);
+		CHECK(read(path) == "third");
+		// where the content is copied before the refused rename, the result says that a backup is there
+		CHECK(std::filesystem::exists(backupPath) == result.m_HasBackup);
+	}
+
+	std::filesystem::permissions(path, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
+
+#if !PLATFORM_IS_WINDOWS
+	// through a link: the link stays, and the backup beside it holds what the file held
+	const std::string linkPath = (folder / "link.txt").generic_string();
+	std::filesystem::create_symlink("document.txt", linkPath);
+	const std::string linkBackup = linkPath + ".bak";
+	const std::string text = "through the link";
+	result = platform::WriteFileAtomicallyWithBackup
+	(
+		linkPath.c_str(),
+		std::span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size()),
+		linkBackup.c_str()
+	);
+
+	CHECK(result.m_Status == platform::PlatformStatus::OK);
+	CHECK(std::filesystem::is_symlink(linkPath));
+	CHECK(read(path) == text);
+	CHECK(read(linkBackup) == "third");
+#endif
+
+	std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("ASaveThatKeepsABackupNeverLeavesThePathWithoutAFile")
+{
+	const std::filesystem::path folder = "file_write_presence_tests";
+	std::filesystem::remove_all(folder);
+	REQUIRE(std::filesystem::create_directory(folder));
+	const std::string path = (folder / "document.txt").generic_string();
+	const std::string backupPath = path + ".bak";
+	const std::vector<u8> bytes(1024, u8{ 'x' });
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), "first") == platform::PlatformStatus::OK);
+
+	std::atomic<bool> isDone = false;
+	u32 missingCount = 0;
+	std::thread looker
+	(
+		[&path, &isDone, &missingCount]()
+		{
+			while (!isDone.load())
+			{
+				std::error_code error;
+
+				if (std::filesystem::status(path, error).type() == std::filesystem::file_type::not_found)
+				{
+					++missingCount;
+				}
+			}
+		}
+	);
+
+	constexpr u32 SAVE_COUNT = 300;
+	constexpr u32 LEAST_SAVED_COUNT = 270; // a virus scanner can refuse single saves
+	u32 savedCount = 0;
+
+	for (u32 save = 0; save < SAVE_COUNT; ++save)
+	{
+		const platform::BackupWriteResult result =
+			platform::WriteFileAtomicallyWithBackup(path.c_str(), bytes, backupPath.c_str());
+
+		savedCount += result.m_Status == platform::PlatformStatus::OK ? 1 : 0;
+	}
+
+	isDone.store(true);
+	looker.join();
+	CHECK(savedCount >= LEAST_SAVED_COUNT);
+	CHECK(missingCount == 0);
+	std::filesystem::remove_all(folder);
 }

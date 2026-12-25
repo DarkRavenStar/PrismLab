@@ -144,14 +144,12 @@ namespace
 		}
 	}
 
-	// The document as a file at `path`, written atomically. `stamp` (may be null) receives the stamp of what was written.
-	bool WriteDocumentFile(
+	// The text of the document's file; false with `error` set when it must not be written.
+	bool SerializeDocument(
 		const reflect::Registry& registry,
 		const editor::MaterialDocument& document,
-		const char* path,
-		platform::FailedReplaceOp failedReplace,
-		std::string* error,
-		platform::FileStamp* stamp
+		std::string& text,
+		std::string* error
 	)
 	{
 		const editor::DocumentFile file = editor::DescribeDocumentFile(document);
@@ -162,12 +160,32 @@ namespace
 			return false;
 		}
 
-		const std::string text = editor::WriteDocumentText(registry, file);
+		text = editor::WriteDocumentText(registry, file);
 
 		if (text.empty())
 		{
 			SetDocumentFileError(error, "editor::DocumentFile is not registered");
 
+			return false;
+		}
+
+		return true;
+	}
+
+	// The document as a file at `path`, written atomically. `stamp` (may be null) receives the stamp of what was written.
+	bool WriteDocumentFile(
+		const reflect::Registry& registry,
+		const editor::MaterialDocument& document,
+		const char* path,
+		platform::FailedReplaceOp failedReplace,
+		std::string* error,
+		platform::FileStamp* stamp
+	)
+	{
+		std::string text;
+
+		if (!SerializeDocument(registry, document, text, error))
+		{
 			return false;
 		}
 
@@ -1072,44 +1090,84 @@ namespace editor
 		return true;
 	}
 
-	// Step 2 of a save: the content of the file becomes the new backup. False with `error` set when it cannot be written.
-	static bool WriteNewBackup(
+	// After the file was replaced: makes sure that what the save read, and what another program wrote since, are still
+	// somewhere. A backup that holds something else than `previous` is such a write, and the next save would replace it: it
+	// moves to a file of its own, whose path `otherWritePath` receives, and `previous` becomes the backup again. When it
+	// cannot move, it stays the backup, `otherWritePath` receives that path and `previous` is not kept.
+	static void KeepReplacedContent(
 		const char* path,
 		const std::string& backupPath,
 		const std::vector<u8>& previous,
-		std::string* error
+		bool hasNewBackup,
+		std::string* otherWritePath
 	)
 	{
-		const platform::PlatformStatus backupStatus =
-			platform::WriteFileAtomically(backupPath.c_str(), previous, platform::FailedReplaceOp::REMOVE_TEMPORARY);
+		const bool isBackupMissing = !hasNewBackup && IsFileMissing(backupPath.c_str());
 
-		if (backupStatus != platform::PlatformStatus::OK)
+		// the file was gone by the time it was replaced: what the save read is what there is to keep
+		if (isBackupMissing)
 		{
-			SetDocumentFileError
+			const platform::PlatformStatus kept =
+				platform::WriteFileAtomically(backupPath.c_str(), previous, platform::FailedReplaceOp::REMOVE_TEMPORARY);
+
+			if (kept != platform::PlatformStatus::OK)
+			{
+				CORE_LOG_WARNING("cannot write %s", backupPath.c_str());
+			}
+
+			return;
+		}
+
+		std::vector<u8> replaced;
+		const platform::PlatformStatus read = platform::ReadWholeFile(backupPath.c_str(), replaced);
+
+		if (read != platform::PlatformStatus::OK)
+		{
+			CORE_LOG_WARNING
 			(
-				error,
-				"cannot write " + backupPath + " (" + platform::GetPlatformStatusName(backupStatus) + ")"
+				"cannot read %s back to see whether another program wrote %s during the save",
+				backupPath.c_str(),
+				path
 			);
 
-			return false;
+			return;
 		}
-#if !defined(_WIN32)
-		// The backup is no more open to others than the document. (On Windows the one permission is "read only", which
-		// would keep a later save from replacing the backup.)
-		// some file systems have no permissions: the save matters more
-		std::error_code permissionError;
-		const std::filesystem::perms permissions =
-			std::filesystem::status(platform::MakeFilePath(path), permissionError).permissions();
 
-		if (!permissionError)
+		if (replaced == previous)
 		{
-			std::filesystem::permissions(platform::MakeFilePath(backupPath), permissions, permissionError);
+			return;
 		}
-#else
-		MARK_UNUSED(path);
-#endif
 
-		return true;
+		std::string keptPath = editor::FreeReplacedFilePath(path);
+		// a move, not a copy: a program that still writes to the file it holds open writes to what is kept
+		const bool isKept = !keptPath.empty() && RenameFile(backupPath, keptPath);
+
+		if (isKept)
+		{
+			const platform::PlatformStatus restored =
+				platform::WriteFileAtomically(backupPath.c_str(), previous, platform::FailedReplaceOp::REMOVE_TEMPORARY);
+
+			if (restored != platform::PlatformStatus::OK)
+			{
+				CORE_LOG_WARNING("cannot write %s: what %s held before the save is not kept", backupPath.c_str(), path);
+			}
+
+			// The new backup is no more open to others than the file it held. Some file systems have no permissions.
+			std::error_code permissionError;
+			const std::filesystem::perms permissions =
+				std::filesystem::status(platform::MakeFilePath(keptPath), permissionError).permissions();
+
+			if (!permissionError)
+			{
+				std::filesystem::permissions(platform::MakeFilePath(backupPath), permissions, permissionError);
+			}
+		}
+
+		if (otherWritePath != nullptr)
+		{
+			// what could not move is in the backup
+			*otherWritePath = isKept ? std::move(keptPath) : backupPath;
+		}
 	}
 
 	bool SaveDocumentFile(
@@ -1117,9 +1175,16 @@ namespace editor
 		const editor::MaterialDocument& document,
 		const char* path,
 		std::string* error,
-		platform::FileStamp* stamp
+		platform::FileStamp* stamp,
+		std::string* otherWritePath,
+		const SaveStep& beforeReplace
 	)
 	{
+		if (otherWritePath != nullptr)
+		{
+			otherWritePath->clear();
+		}
+
 		// An Android SAF URI cannot take a sibling .bak file: the document is written without a backup.
 		if (platform::IsContentURI(path))
 		{
@@ -1145,6 +1210,13 @@ namespace editor
 			return false;
 		}
 
+		std::string text;
+
+		if (!SerializeDocument(registry, document, text, error))
+		{
+			return false;
+		}
+
 		const std::string backupPath = std::string(path) + BACKUP_FILE_SUFFIX;
 		// Each process sets the backup aside under a name of its own: two editors saving one file cannot take each other's.
 		const std::string setAsidePath =
@@ -1157,32 +1229,44 @@ namespace editor
 			return false;
 		}
 
-		const bool isNewBackupWritten = WriteNewBackup(path, backupPath, previous, error);
-
-		// Step 3: the new content takes the place of the file. This is the last step that can fail the save.
-		bool isDocumentWritten = false;
-
-		if (isNewBackupWritten)
+		if (beforeReplace.m_Run != nullptr)
 		{
-			isDocumentWritten =
-				WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::KEEP_TEMPORARY, error, stamp);
+			beforeReplace.m_Run(beforeReplace.m_UserData);
 		}
 
-		if (isDocumentWritten)
-		{
-			if (hasOldBackup)
-			{
-				// the save has succeeded: a file that cannot be removed only stays behind
-				std::error_code ignored;
-				std::filesystem::remove(platform::MakeFilePath(setAsidePath), ignored);
-			}
+		// Step 2: the new content takes the place of the file, which becomes the backup.
+		const std::vector<u8> bytes(text.begin(), text.end());
+		const platform::BackupWriteResult written = platform::WriteFileAtomicallyWithBackup(path, bytes, backupPath.c_str());
 
-			return true;
+		if (written.m_Status != platform::PlatformStatus::OK)
+		{
+			const std::string refused = written.m_IsBackupRefused ? backupPath : std::string(path);
+			SetDocumentFileError
+			(
+				error,
+				"cannot write " + refused + " (" + platform::GetPlatformStatusName(written.m_Status) + ")"
+			);
+
+			RestoreBackup(ChooseBackupRestore(hasOldBackup, written.m_HasBackup), backupPath, setAsidePath, error);
+
+			return false;
 		}
 
-		RestoreBackup(ChooseBackupRestore(hasOldBackup, isNewBackupWritten), backupPath, setAsidePath, error);
+		if (stamp != nullptr)
+		{
+			*stamp = platform::MakeFileStamp(text);
+		}
 
-		return false;
+		KeepReplacedContent(path, backupPath, previous, written.m_HasBackup, otherWritePath);
+
+		if (hasOldBackup)
+		{
+			// the save has succeeded: a file that cannot be removed only stays behind
+			std::error_code ignored;
+			std::filesystem::remove(platform::MakeFilePath(setAsidePath), ignored);
+		}
+
+		return true;
 	}
 
 	std::unique_ptr<editor::MaterialDocument> LoadDocumentFile(
@@ -1392,8 +1476,9 @@ namespace editor
 
 		std::string error;
 		platform::FileStamp stamp;
+		std::string otherWritePath;
 
-		if (!SaveDocumentFile(*workspace.m_Engine.m_Registry, *document, path, &error, &stamp))
+		if (!SaveDocumentFile(*workspace.m_Engine.m_Registry, *document, path, &error, &stamp, &otherWritePath))
 		{
 			LogToWorkspace(workspace, editor::LogLevel::ERR, "Save: %s", error.c_str());
 
@@ -1403,6 +1488,22 @@ namespace editor
 		// the undo tree remembers the saved state: IsModified() is false until the next edit
 		workspace.m_Document->MarkSaved();
 		LogToWorkspace(workspace, editor::LogLevel::OK, "Saved %s", path);
+
+		if (!otherWritePath.empty())
+		{
+			const bool isInBackup = otherWritePath == std::string(path) + BACKUP_FILE_SUFFIX;
+
+			LogToWorkspace
+			(
+				workspace,
+				editor::LogLevel::WARN,
+				"Save: another program wrote %s while it was being saved; what it wrote is kept in %s%s",
+				path,
+				otherWritePath.c_str(),
+				isInBackup ? " until the next save" : ""
+			);
+		}
+
 		SaveUndoBesideDocument(workspace, *document, path);
 		// Last: `path` may be the text of m_DocumentPath itself.
 		workspace.m_DocumentPath = std::string(path);

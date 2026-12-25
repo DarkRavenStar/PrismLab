@@ -126,6 +126,8 @@ A window that is asked for a scene it cannot build falls back to `material` and 
   The first save asks for a name; later ones write the same file.
   `Ctrl+Shift+S` or File > Save document as... picks another file.
   A save over a file keeps what it held beside it, with `.bak` added to the name, replaced at every save.
+  When another program wrote the file while the save ran, what it wrote is kept with `.replaced` added to the name, which no save replaces; `.bak` holds what the file held when the save began, and the Log says so.
+  Not covered: two programs that both replace the file by renaming another file over it at the same moment.
   When another program changed the file since the editor opened or saved it, Save asks first: Overwrite (that change becomes the `.bak`), Save as... or Cancel.
   The content decides, not the file's time; a file that was deleted is written again without a question.
   A scripted run does not ask: it writes nothing, prints the reason and ends with exit code 1.

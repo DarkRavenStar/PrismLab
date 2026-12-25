@@ -2165,19 +2165,21 @@ namespace
 		return hitFrame == ui::INVALID_INDEX;
 	}
 
-	// The drag from empty canvas above Mix Color to past the lower right of the Value node.
+	// The drag from empty canvas above Mix Color to past the lower right of the Value node and the reroute dot beside it.
 	void AimBoxOverMixAndValue(TestContext& context)
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-		const ui::Rect both = ui::RectUnion
+		const ui::Rect mixAndValue = ui::RectUnion
 		(
 			canvas.m_NodeLayouts[context.m_Nodes.m_Mix].m_Rect,
 			canvas.m_NodeLayouts[context.m_Nodes.m_Value].m_Rect
 		);
 
-		context.m_Case.m_From = ToScreen(context, { .x = both.min.x - 20.0f, .y = both.min.y - 30.0f });
+		const ui::Rect covered = ui::RectUnion(mixAndValue, canvas.m_NodeLayouts[context.m_Nodes.m_Reroute].m_Rect);
 
-		context.m_Case.m_To = ToScreen(context, { .x = both.max.x + 5.0f, .y = both.max.y + 5.0f });
+		context.m_Case.m_From = ToScreen(context, { .x = covered.min.x - 20.0f, .y = covered.min.y - 30.0f });
+
+		context.m_Case.m_To = ToScreen(context, { .x = covered.max.x + 5.0f, .y = covered.max.y + 5.0f });
 		context.m_Case.m_IsStartRight = IsEmptyCanvas(context, context.m_Case.m_From);
 	}
 

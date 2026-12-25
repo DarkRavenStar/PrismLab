@@ -4,6 +4,7 @@
 Usage: python -I Source/Fuzz/MakeSeeds.py <folder>
 Text seeds come from the repository's examples, tours and test fixtures; glTF, PNG, HDR and EXR seeds are made here.
 """
+
 import base64
 import json
 import pathlib
@@ -76,22 +77,34 @@ def gltf_parts():
         "scenes": [{"nodes": [0]}],
         "nodes": [
             {"mesh": 0, "children": [1], "translation": [0, 1, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]},
-            {"mesh": 0, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1],
-             "extensions": {"KHR_lights_punctual": {"light": 0}}},
+            {"mesh": 0, "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1], "extensions": {"KHR_lights_punctual": {"light": 0}}},
         ],
         "extensionsUsed": ["KHR_lights_punctual"],
         "extensions": {"KHR_lights_punctual": {"lights": [{"type": "spot", "intensity": 5, "spot": {}}]}},
-        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3,
-                                    "material": 0}]}],
-        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 0}},
-                       "normalTexture": {"index": 0}, "occlusionTexture": {"index": 0}, "emissiveTexture": {"index": 0},
-                       "alphaMode": "MASK", "doubleSided": True}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]}],
+        "materials": [
+            {
+                "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 0}},
+                "normalTexture": {"index": 0},
+                "occlusionTexture": {"index": 0},
+                "emissiveTexture": {"index": 0},
+                "alphaMode": "MASK",
+                "doubleSided": True,
+            }
+        ],
         "textures": [{"source": 0, "sampler": 0}],
         "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33648}],
         "images": [{"bufferView": 6, "mimeType": "image/png"}],
         "accessors": [
-            {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0],
-             "sparse": {"count": 1, "indices": {"bufferView": 4, "componentType": 5123}, "values": {"bufferView": 5}}},
+            {
+                "bufferView": 0,
+                "componentType": 5126,
+                "count": 4,
+                "type": "VEC3",
+                "min": [0, 0, 0],
+                "max": [1, 1, 0],
+                "sparse": {"count": 1, "indices": {"bufferView": 4, "componentType": 5123}, "values": {"bufferView": 5}},
+            },
             {"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3"},
             {"bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2"},
             {"bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR"},
@@ -106,8 +119,13 @@ def glb(document, blob):
     text = json.dumps(document, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     total = 12 + 8 + len(text) + 8 + len(blob)
-    return (struct.pack("<III", 0x46546C67, 2, total) + struct.pack("<II", len(text), 0x4E4F534A) + text
-            + struct.pack("<II", len(blob), 0x004E4942) + blob)
+    return (
+        struct.pack("<III", 0x46546C67, 2, total)
+        + struct.pack("<II", len(text), 0x4E4F534A)
+        + text
+        + struct.pack("<II", len(blob), 0x004E4942)
+        + blob
+    )
 
 
 def gltf_text(document, blob):
@@ -138,27 +156,43 @@ def main():
     copy("fuzz_materialx", "Source/Material/Tests/Mtlx/*.mtlx")
     copy("fuzz_tour", "Source/Editor/Tours/*.tour.json")
     copy("fuzz_tour", "Source/Editor/Tests/Data/*.tour.json")
-    write("fuzz_tour", "pointer.tour.json", json.dumps({"m_Version": 2, "m_Steps": [
-        {"m_Command": "ADD_NODE", "m_NodeType": "Value"},
-        {"m_Command": "CLICK", "m_Target": "Workspace/BeginMenu/View > Workspace/MenuItem/Grid"},
-        {"m_Command": "DRAG", "m_Target": "value:0:Value", "m_DragOffset": [80, 0], "m_Modifiers": "Ctrl+Shift"},
-        {"m_Command": "TYPE_TEXT", "m_Target": "node:0", "m_TypedText": "x"},
-        {"m_Command": "PRESS_KEY", "m_Key": "F1"},
-        {"m_Command": "WHEEL", "m_Target": "canvas:centre", "m_Wheel": [0, 2]},
-        {"m_Command": "RUN_COMMAND", "m_TypedText": "Grid"}]}).encode())
+    write(
+        "fuzz_tour",
+        "pointer.tour.json",
+        json.dumps(
+            {
+                "m_Version": 2,
+                "m_Steps": [
+                    {"m_Command": "ADD_NODE", "m_NodeType": "Value"},
+                    {"m_Command": "CLICK", "m_Target": "Workspace/BeginMenu/View > Workspace/MenuItem/Grid"},
+                    {"m_Command": "DRAG", "m_Target": "value:0:Value", "m_DragOffset": [80, 0], "m_Modifiers": "Ctrl+Shift"},
+                    {"m_Command": "TYPE_TEXT", "m_Target": "node:0", "m_TypedText": "x"},
+                    {"m_Command": "PRESS_KEY", "m_Key": "F1"},
+                    {"m_Command": "WHEEL", "m_Target": "canvas:centre", "m_Wheel": [0, 2]},
+                    {"m_Command": "RUN_COMMAND", "m_TypedText": "Grid"},
+                ],
+            }
+        ).encode(),
+    )
     node = '{"m_Type":"%s","m_Position":[%d,0]}'
     nodes = ",".join([node % ("OpenPbrSurface", 0), node % ("MaterialOutput", 300), node % ("RGB", -300)])
-    body = ('"m_Nodes":[' + nodes + '],"m_Links":[{"m_FromNode":0,"m_FromOutput":0,"m_ToNode":1,"m_ToInput":0},'
-            '{"m_FromNode":2,"m_FromOutput":0,"m_ToNode":0,"m_ToInput":1}],"m_Values":[{"m_Node":0,"m_Input":3,'
-            '"m_Value":[0.5,0.25,1,0]}],"m_Frames":[{"m_Title":"f","m_Position":[0,0],"m_Size":[100,100]}]}')
+    body = (
+        '"m_Nodes":[' + nodes + '],"m_Links":[{"m_FromNode":0,"m_FromOutput":0,"m_ToNode":1,"m_ToInput":0},'
+        '{"m_FromNode":2,"m_FromOutput":0,"m_ToNode":0,"m_ToInput":1}],"m_Values":[{"m_Node":0,"m_Input":3,'
+        '"m_Value":[0.5,0.25,1,0]}],"m_Frames":[{"m_Title":"f","m_Position":[0,0],"m_Size":[100,100]}]}'
+    )
     write("fuzz_document", "small.prismdoc", ('{"m_Version":2,"m_Type":"material",' + body).encode())
     # a clipboard text names "<document type> nodes" and carries no frames (Editor/NodeClipboard.h)
-    copied = body[:body.index(',"m_Frames"')] + "}"
+    copied = body[: body.index(',"m_Frames"')] + "}"
     write("fuzz_clipboard", "small.json", ('{"m_Version":2,"m_Type":"material nodes",' + copied).encode())
     write("fuzz_settings", "small.json", b'{"m_Version":1,"m_Settings":{"m_ShowGrid":false}}')
-    write("fuzz_scene", "small.json", b'{"m_FileVersion":1,"m_Names":["a","b"],"m_Parents":[4294967295,0],'
-          b'"m_Locals":[{},{}],"m_IsVisible":[1,1],"m_ModelInstances":[4294967295,4294967295],'
-          b'"m_SourceNodes":[4294967295,4294967295]}')
+    write(
+        "fuzz_scene",
+        "small.json",
+        b'{"m_FileVersion":1,"m_Names":["a","b"],"m_Parents":[4294967295,0],'
+        b'"m_Locals":[{},{}],"m_IsVisible":[1,1],"m_ModelInstances":[4294967295,4294967295],'
+        b'"m_SourceNodes":[4294967295,4294967295]}',
+    )
     write("fuzz_image", "a.png", png(8, 8))
     write("fuzz_image", "gray.png", png(3, 5, 0))
     write("fuzz_image", "a.hdr", radiance(4, 4))

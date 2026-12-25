@@ -368,7 +368,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
 pattern = 'for\s*\([^;{}]*;\s*\w+\s*<\s*([\w.]+(?:\(\))?)\s*;[^{};]*\)\s*\{\s*\n(?:[^\n{};]*;[ \t]*\n){0,3}[ \t]*for\s*\([^;{}]*;\s*\w+\s*<\s*\1\s*;|for\s*\([^;{}:]*:\s*([\w.]+)\s*\)\s*\{\s*\n(?:[^\n{};]*;[ \t]*\n){0,3}[ \t]*for\s*\([^;{}:]*:\s*\2\s*\)'
 message = "nested loops over the same bound: O(n^2) needs a written defence"
 code_only = true
-max_uses = 16
+max_uses = 15
 
 # Lint rules over all of
 # Source/, each with a cap that only goes down. The lock rule is [hot_containers] above.

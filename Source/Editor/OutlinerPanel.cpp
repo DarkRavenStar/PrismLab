@@ -624,6 +624,7 @@ namespace
 		flags |= hasChildren ? 0 : ImGuiTreeNodeFlags_Leaf;
 		flags |= sceneTables.m_Runtime.m_IsSelected[row] ? ImGuiTreeNodeFlags_Selected : 0;
 		const bool isRenaming = panel.m_Renaming == node;
+		ImGui::AlignTextToFramePadding(); // the name stands level with the checkbox and the name field, which are frames
 		const ImVec2 rowCursor = ImGui::GetCursorScreenPos();
 		// The visibility checkbox (and the name field) drawn over the row take their own clicks. The item call, not only
 		// the tree node flag, so that IsItemClicked below answers false for a click on the checkbox.
@@ -631,6 +632,7 @@ namespace
 
 		const bool isOpen = isRenaming ? DrawRenamingRow(panel, line, flags)
 			: DrawNamedRow(panel, line, node, flags);
+
 		ui::RecordWidget(panel.m_Widgets, "OutlinerPanel/TreeNodeEx/(dynamic)");
 		ui::RecordWidgetFormat(panel.m_Widgets, "OutlinerPanel/TreeNodeEx/%s", sceneTables.m_Names[row].c_str());
 
@@ -646,7 +648,7 @@ namespace
 			.m_MinX = rowCursor.x,
 			.m_MinY = rowCursor.y,
 			.m_MaxX = ImGui::GetItemRectMax().x,
-			.m_MaxY = rowCursor.y + ImGui::GetTextLineHeight(),
+			.m_MaxY = rowCursor.y + ImGui::GetFrameHeight(),
 		});
 
 		DrawRowContextMenu(panel, line, node);

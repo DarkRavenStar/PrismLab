@@ -30,8 +30,17 @@ namespace
 {
 	constexpr f32 CONTROLS_WIDTH = 340.0f;
 	constexpr f32 CONTROLS_ITEM_WIDTH = 170.0f;
+	constexpr f32 CONTROLS_MIN_ITEM_WIDTH = 80.0f; // a narrower field shows too little of its value
+	// The longest names beside the fields; which one is widest depends on the font.
+	constexpr const char* LONGEST_CONTROL_LABELS[] =
+	{
+		"Environment rotation",
+		"Filter radius (texels)",
+		"Normal bias (texels)",
+	};
 	// narrower than the controls plus this (pixels at UI scale 1), a tall dock stacks the picture above them
 	constexpr f32 MIN_PICTURE_WIDTH = 300.0f;
+	constexpr f32 NARROWEST_PICTURE = 120.0f; // the names of the controls push the picture no narrower than this
 	// a value typed into a field is held to the field's range, as a dragged one is
 	constexpr ImGuiSliderFlags CLAMP_TYPED = ImGuiSliderFlags_AlwaysClamp;
 
@@ -713,11 +722,25 @@ namespace editor
 		return true;
 	}
 
+	// The width the names beside the fields need.
+	static f32 ControlLabelRoom()
+	{
+		f32 widest = 0.0f;
+
+		for (const char* const label : LONGEST_CONTROL_LABELS)
+		{
+			widest = std::max(widest, ImGui::CalcTextSize(label).x);
+		}
+
+		return widest + ImGui::GetStyle().ItemInnerSpacing.x;
+	}
+
 	static bool DrawPicturePane(ModelViewerPanel& panel)
 	{
 		// A narrow dock stacks the picture above the scrollable controls.
 		const ImVec2 available = ImGui::GetContentRegionAvail();
-		// Stacked only in a tall, narrow dock; otherwise the picture is at the left, at least as wide as the dock is high.
+		// Stacked only in a tall, narrow dock; otherwise the picture is at the left, as wide as the dock is high where the names
+		// beside the narrowest fields leave the room.
 		const f32 minimumWidth = ui::Scaled(CONTROLS_WIDTH + MIN_PICTURE_WIDTH);
 		const bool stackControls = available.x < minimumWidth && available.y > available.x;
 
@@ -727,8 +750,13 @@ namespace editor
 		}
 		else
 		{
-			const f32 besideControls = available.x - ui::Scaled(CONTROLS_WIDTH) - ImGui::GetStyle().ItemSpacing.x;
-			const f32 square = std::min(available.y, available.x * 0.45f);
+			const ImGuiStyle& style = ImGui::GetStyle();
+			const f32 besideControls = available.x - ui::Scaled(CONTROLS_WIDTH) - style.ItemSpacing.x;
+			const f32 narrowestControls = ControlLabelRoom() + ui::Scaled(CONTROLS_MIN_ITEM_WIDTH) + style.ScrollbarSize;
+			const f32 besideNarrowest =
+				std::max(available.x - narrowestControls - style.ItemSpacing.x, ui::Scaled(NARROWEST_PICTURE));
+
+			const f32 square = std::min(std::min(available.y, available.x * 0.45f), besideNarrowest);
 			ImGui::BeginChild("picture", ImVec2(std::max(besideControls, square), 0.0f));
 		}
 
@@ -751,12 +779,15 @@ namespace editor
 		}
 		else
 		{
+			ImGui::PushTextWrapPos(0.0f);
 			ImGui::TextDisabled
 			(
 				"%s",
 				panel.m_IsRendererAvailable ? "waiting for the first picture"
 					: "no 3D picture: GPU or shaders unavailable"
 			);
+
+			ImGui::PopTextWrapPos();
 		}
 
 		ImGui::EndChild();
@@ -998,7 +1029,9 @@ namespace editor
 		}
 
 		ImGui::BeginChild("controls", ImVec2(0.0f, 0.0f)); // the rest of the dock
-		ImGui::PushItemWidth(ui::Scaled(CONTROLS_ITEM_WIDTH));
+		// In a narrow dock the fields give way, so that the names beside them are not cut.
+		const f32 fieldRoom = ImGui::GetContentRegionAvail().x - ControlLabelRoom();
+		ImGui::PushItemWidth(std::clamp(fieldRoom, ui::Scaled(CONTROLS_MIN_ITEM_WIDTH), ui::Scaled(CONTROLS_ITEM_WIDTH)));
 		DrawFolderInputs(panel);
 
 		DrawAssetCombos(panel, request);

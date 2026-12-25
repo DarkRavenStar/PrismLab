@@ -79,6 +79,14 @@ namespace
 			return high.y - height * std::min(milliseconds / top, 1.0f);
 		};
 
+		// Every line before the labels: the line of one budget can run through the label of the other.
+		for (const editor::FrameBudgetLine& budget : editor::FRAME_BUDGET_LINES)
+		{
+			const f32 y = heightOf(budget.m_Milliseconds);
+			const u32 color = ui::WithAlpha(ui::ThemeColor(budget.m_Color), BUDGET_LINE_ALPHA);
+			draw->AddLine(ImVec2(low.x, y), ImVec2(high.x, y), color);
+		}
+
 		// The labels alternate between the left and the right end, so two close lines never print over each other.
 		bool isLabelRight = false;
 
@@ -86,7 +94,6 @@ namespace
 		{
 			const f32 y = heightOf(budget.m_Milliseconds);
 			const u32 color = ui::WithAlpha(ui::ThemeColor(budget.m_Color), BUDGET_LINE_ALPHA);
-			draw->AddLine(ImVec2(low.x, y), ImVec2(high.x, y), color);
 			const f32 inset = ui::Scaled(2.0f);
 			const f32 labelX =
 				isLabelRight
@@ -97,6 +104,11 @@ namespace
 			// above its line, or below it when the line is too near the top for the text to fit
 			const f32 labelY = std::clamp(y - ImGui::GetFontSize(), low.y, std::max(low.y, high.y - ImGui::GetFontSize()));
 
+			// on a patch of the background, which covers the other line behind the text
+			const ImVec2 labelSize = ImGui::CalcTextSize(budget.m_Label);
+			const ImVec2 patchLow(labelX - inset, labelY);
+			const ImVec2 patchHigh(labelX + labelSize.x + inset, std::min(labelY + labelSize.y, y));
+			draw->AddRectFilled(patchLow, patchHigh, ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND));
 			draw->AddText(ImVec2(labelX, labelY), color, budget.m_Label);
 		}
 
@@ -318,6 +330,7 @@ namespace editor
 		}
 
 		const PerformanceReadout& readout = panel.m_Readout;
+		ImGui::PushTextWrapPos(0.0f); // a line that is longer than a narrow dock goes on below
 		ImGui::SeparatorText("Frame");
 		ImGui::Text("FPS: %.0f", static_cast<double>(readout.m_FramesPerSecond));
 
@@ -362,6 +375,7 @@ namespace editor
 		TextMemory(panel.m_Context);
 		ImGui::SeparatorText("Device");
 		TextDevice(panel.m_Context);
+		ImGui::PopTextWrapPos();
 		ImGui::End();
 	}
 

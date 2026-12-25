@@ -63,6 +63,11 @@ path = "Source/Editor/Tests/LifecycleWatchTests.cpp"
 reason = "tests that a lifecycle event reported from another thread than the main one is saved on the main thread: the test starts the reporting thread itself, the way the Android host does, and a job would run on a worker the test does not control"
 
 [[allow]]
+rule = "no-raw-threads"
+path = "Source/Editor/Tests/DocumentSaveTests.cpp"
+reason = "one thread the test starts itself stands for another program that writes the document at every moment of a save; it sleeps for the chosen time, which would hold a worker of the job system"
+
+[[allow]]
 rule = "no-hand-parsed-flags"
 path = "Source/CLI/FileFlagGuard.cpp"
 reason = "FindFlagWithoutFileName only asks whether a file flag (--import-mtlx, --export-mtlx, --hlsl) is there at all: the reflected parser drops an empty value without a word, and a command line that lost its input file must be refused with exit 2 instead of exporting the built-in sample over the output file, and one that lost its output file must not report success"

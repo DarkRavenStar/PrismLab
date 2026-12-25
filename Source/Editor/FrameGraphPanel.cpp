@@ -23,6 +23,8 @@ namespace
 	constexpr f32 PASS_ROW_SPACING = 215.0f;
 	constexpr u32 PASSES_PER_ROW = 3;  // longer plans wrap onto a second row
 	constexpr f32 TABLE_MIN_HEIGHT = 120.0f;
+	constexpr f32 SUMMARY_GAP_SPACINGS = 2.0f; // between the name of the frame and its counts, in item spacings
+	constexpr f32 CANVAS_MIN_HEIGHT = 72.0f; // the graph stays readable in a low dock; the panel scrolls to the table
 	constexpr f32 LIFETIME_BAR_WIDTH = 150.0f;
 	constexpr f32 LIFETIME_BAR_ROUNDING = 3.0f;
 	constexpr f32 TABLE_GAP = 6.0f; // between the graph canvas and the resource table
@@ -71,7 +73,7 @@ namespace
 		(
 			summary,
 			sizeof(summary),
-			"   %u passes (%u culled, %u merged)   %u render, %u compute, %u transfer, %u copy   %u barriers   attachment "
+			"%u passes (%u culled, %u merged)   %u render, %u compute, %u transfer, %u copy   %u barriers   attachment "
 			"traffic %s   transients %s -> pool %s (%u slots)",
 			stats.m_DeclaredPassCount,
 			stats.m_CulledPassCount,
@@ -811,18 +813,28 @@ namespace editor
 		ImGui::TextUnformatted(text.m_SharesSlotWith.c_str());
 	}
 
+	// The room the closed header of the buffers takes under the table; 0 when the plan has none.
+	static f32 BufferSectionHeight(const FrameGraphPanel& panel)
+	{
+		const bool hasBufferSection = !panel.m_View.m_Buffers.empty() || !panel.m_View.m_Barriers.empty();
+
+		return hasBufferSection ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
+	}
+
 	static void DrawFrameGraphResourceTable(const FrameGraphPanel& panel)
 	{
-		// Proportional column widths come from what ImGui measured in the frame before. On the frame it makes a table every
-		// measured width is 0 and the weights come out as 0 / 0, so that one frame gets equal widths.
-		const bool isNewTable = ImGui::TableFindByID(ImGui::GetID(RESOURCE_TABLE)) == nullptr;
-		const ImGuiTableFlags sizing = isNewTable ? ImGuiTableFlags_SizingStretchSame : ImGuiTableFlags_SizingStretchProp;
+		// Every column is as wide as its texts; what does not fit in a narrow dock is reached by scrolling to the side. The
+		// header of the buffers stays in view under the table, or below it in a dock too low for both.
+		const f32 freeHeight = ImGui::GetContentRegionAvail().y - BufferSectionHeight(panel);
+		const f32 height = std::max(freeHeight, ui::Scaled(TABLE_MIN_HEIGHT));
 
 		if (ImGui::BeginTable
 			(
 				RESOURCE_TABLE,
 				7,
-				ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | sizing
+				ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV |
+					ImGuiTableFlags_SizingFixedFit,
+				ImVec2(0.0f, height)
 			))
 		{
 			ImGui::TableSetupColumn("Texture");
@@ -902,7 +914,8 @@ namespace editor
 		}
 
 		ImGui::TextDisabled("%s", panel.m_IsLive ? "live renderer" : "demo frame");
-		ImGui::SameLine();
+		// The gap is not part of the text: a wrapped line would start left of the first one.
+		ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * SUMMARY_GAP_SPACINGS);
 		ImGui::TextWrapped("%s", panel.m_SummaryText.c_str());
 
 		if (!panel.m_View.m_Diagnostics.empty())
@@ -910,12 +923,15 @@ namespace editor
 			DrawFrameGraphDiagnostics(panel);
 		}
 
-		const f32 tableHeight = std::max(ui::Scaled(TABLE_MIN_HEIGHT), ImGui::GetContentRegionAvail().y * 0.38f);
+		const f32 panelHeight = ImGui::GetContentRegionAvail().y;
+		const f32 lowestTable = ui::Scaled(TABLE_MIN_HEIGHT) + BufferSectionHeight(panel);
+		const f32 tableHeight = std::max(lowestTable, panelHeight * 0.38f);
+		const f32 canvasHeight = std::max(panelHeight - tableHeight - ui::Scaled(TABLE_GAP), ui::Scaled(CANVAS_MIN_HEIGHT));
 
 		ImGui::BeginChild
 		(
 			"##fg_canvas",
-			ImVec2(0, ImGui::GetContentRegionAvail().y - tableHeight - ui::Scaled(TABLE_GAP)),
+			ImVec2(0, canvasHeight),
 			ImGuiChildFlags_None,
 			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
 		);

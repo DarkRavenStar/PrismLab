@@ -297,6 +297,23 @@ namespace editor
 		return status.type() == std::filesystem::file_type::not_found;
 	}
 
+	std::string FreeReplacedFilePath(std::string_view path)
+	{
+		const std::string first = std::string(path) + REPLACED_FILE_SUFFIX;
+
+		for (u32 attempt = 1; attempt <= REPLACED_NAME_ATTEMPTS; ++attempt)
+		{
+			std::string candidate = attempt == 1 ? first : first + '-' + std::to_string(attempt);
+
+			if (IsFileMissing(candidate.c_str()))
+			{
+				return candidate;
+			}
+		}
+
+		return "";
+	}
+
 	BackupRestoreOp ChooseBackupRestore(bool isOldBackupSetAside, bool isNewBackupWritten)
 	{
 		if (isOldBackupSetAside)

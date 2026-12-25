@@ -434,6 +434,9 @@ namespace editor
 		// editor on a screen, and a picture must not change from run to run.
 		bool m_ShouldShowFramesPerSecond = true;
 		u64 m_FrameIndex = 0;
+		// the tab bar of the dock that holds the Log, as it was in the last frame
+		f32 m_LogTabBarWidth = 0.0f;
+		i32 m_LogTabCount = 0;
 		// retained popup hit lists so open search / command palette avoid per-frame vector allocations
 		std::vector<u32> m_SearchHits;
 		std::vector<u32> m_PaletteHits;

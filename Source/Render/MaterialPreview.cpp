@@ -3,6 +3,8 @@
 
 #include "MaterialPreview.h"
 
+#include <cmath>
+
 #include "Core/Log.h"
 
 namespace
@@ -42,9 +44,13 @@ namespace
 			? 1.0f
 			: static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
 
+		// A picture that is higher than wide keeps the angle across its width, so that the shape is not cut at the sides.
+		const f32 fieldOfViewY =
+			aspect < 1.0f ? 2.0f * std::atan(std::tan(PREVIEW_FIELD_OF_VIEW_Y * 0.5f) / aspect) : PREVIEW_FIELD_OF_VIEW_Y;
+
 		const core::Mat4 viewProjection = Multiply
 		(
-			core::Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
+			core::Perspective(fieldOfViewY, aspect, PREVIEW_NEAR, PREVIEW_FAR),
 			LookAt
 			(
 				camera.m_Eye,

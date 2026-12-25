@@ -1012,6 +1012,13 @@ namespace
 		}
 	}
 
+	// The edge number `index` of a row of cells that starts at `start`, on a whole pixel. Two cells then share an edge exactly:
+	// between two pixels both would only half cover the pixel at their edge, and the background would show as a line.
+	f32 CellEdge(f32 start, f32 cellSize, u32 index)
+	{
+		return std::round(start + cellSize * static_cast<f32>(index));
+	}
+
 	// A square thumbnail centred in the tile, one rectangle per sample.
 	void DrawPreviewPixels(const Painter& painter, ImVec2 ia, ImVec2 ib, const ui::NodeRow& node)
 	{
@@ -1020,19 +1027,28 @@ namespace
 		const f32 y0 = ia.y;
 		const f32 cellSize = side / static_cast<f32>(node.m_PreviewResolution);
 
+		f32 top = CellEdge(y0, cellSize, 0);
+
 		for (u32 y = 0; y < node.m_PreviewResolution; ++y)
 		{
+			const f32 bottom = CellEdge(y0, cellSize, y + 1);
+			f32 left = CellEdge(x0, cellSize, 0);
+
 			for (u32 x = 0; x < node.m_PreviewResolution; ++x)
 			{
-				const ImVec2 cellTopLeft(x0 + cellSize * static_cast<f32>(x), y0 + cellSize * static_cast<f32>(y));
+				const f32 right = CellEdge(x0, cellSize, x + 1);
 
 				painter.m_DrawList->AddRectFilled
 				(
-					cellTopLeft,
-					ImVec2(cellTopLeft.x + cellSize + 0.5f, cellTopLeft.y + cellSize + 0.5f),
+					ImVec2(left, top),
+					ImVec2(right, bottom),
 					node.m_PreviewPixels[y * node.m_PreviewResolution + x]
 				);
+
+				left = right;
 			}
+
+			top = bottom;
 		}
 
 		painter.m_DrawList
@@ -1079,27 +1095,28 @@ namespace
 		const f32 cellWidth = (ib.x - ia.x) / static_cast<f32>(NOISE_COLUMN_COUNT);
 		const f32 cellHeight = (ib.y - ia.y) / static_cast<f32>(NOISE_ROW_COUNT);
 
+		f32 top = CellEdge(ia.y, cellHeight, 0);
+
 		for (u32 row = 0; row < NOISE_ROW_COUNT; ++row)
 		{
+			const f32 bottom = CellEdge(ia.y, cellHeight, row + 1);
+			f32 left = CellEdge(ia.x, cellWidth, 0);
+
 			for (u32 column = 0; column < NOISE_COLUMN_COUNT; ++column)
 			{
 				u32 hash = (column * 73856093u) ^ (row * 19349663u) ^ (seed * 83492791u);
 				hash ^= hash >> 13;
 				hash *= 0x5bd1e995u;
 				const f32 brightness = 0.45f + 0.8f * static_cast<f32>(hash & 0xffu) / 255.0f;
-				const ImVec2 cellTopLeft
-				(
-					ia.x + cellWidth * static_cast<f32>(column),
-					ia.y + cellHeight * static_cast<f32>(row)
-				);
+				const f32 right = CellEdge(ia.x, cellWidth, column + 1);
 
-				painter.m_DrawList->AddRectFilled
-				(
-					cellTopLeft,
-					ImVec2(cellTopLeft.x + cellWidth + 0.5f, cellTopLeft.y + cellHeight + 0.5f),
-					ui::ScaleBrightness(baseColor, brightness)
-				);
+				painter.m_DrawList
+					->AddRectFilled(ImVec2(left, top), ImVec2(right, bottom), ui::ScaleBrightness(baseColor, brightness));
+
+				left = right;
 			}
+
+			top = bottom;
 		}
 	}
 

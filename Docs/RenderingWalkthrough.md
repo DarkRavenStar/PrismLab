@@ -173,7 +173,7 @@ These callers fill it:
 
 - The stress scene calls [`AddMesh`](../Source/Render/RenderTables.cpp#L156), [`AddMaterial`](../Source/Render/RenderTables.cpp#L282) and [`AddInstance`](../Source/Render/RenderTables.cpp#L453) for many copies of five procedural shapes ([StressScene.cpp](../Source/Render/StressScene.cpp#L130)); the editor's stress panel and the render tool draw it.
 - [`CreateModelShowcase`](../Source/Render/ModelShowcase.cpp#L509) copies a loaded `ModelAsset` into the tables, one mesh per primitive and one instance per model instance, with the material factors and, on native Vulkan with the bindless tier, the textures.
-- [the material preview](../Source/Render/MaterialPreview.cpp#L72) adds one instance of a preview shape.
+- [the material preview](../Source/Render/MaterialPreview.cpp#L78) adds one instance of a preview shape.
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) feeds the renderer through the model viewer.
   [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L257) computes world matrices level by level with `ParallelFor`.
   Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L753) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1235), so path A moves with the scene.

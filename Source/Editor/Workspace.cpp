@@ -62,6 +62,10 @@ namespace
 	constexpr f32 VIEWPORT_ROUNDING = 6.0f; // the Viewport's background
 	constexpr f32 PLACEHOLDER_FOOTER_X = 12.0f; // the placeholder's footer text, from the Viewport's left edge
 	constexpr f32 PLACEHOLDER_FOOTER_Y = 24.0f; // and its top, from the Viewport's bottom edge
+	constexpr f32 PLACEHOLDER_TEXT_GAP = 4.0f; // between the placeholder's sphere and the texts above and below it
+	constexpr f32 PLACEHOLDER_MIN_RADIUS = 16.0f; // a smaller sphere is only a dot: it overlaps the texts instead
+	constexpr f32 PLACEHOLDER_RADIUS_SHARE = 0.36f; // of the Viewport's smaller side, where the texts leave the room
+	constexpr f32 VIEWPORT_TITLE_Y = 10.0f; // the title's top, from the Viewport's top edge
 	constexpr f32 SEARCH_MOUSE_OFFSET = 8.0f; // the add-node search opens this far right of and below the pointer
 	constexpr f32 SEARCH_CATEGORY_MARGIN = 6.0f; // right of a search row's category name
 	constexpr f32 PALETTE_ROUNDING = 12.0f;
@@ -86,15 +90,13 @@ namespace
 	constexpr f32 STATUS_CHIP_PADDING = 28.0f; // width added to the compile chip text (dot and gap)
 	constexpr f32 STATUS_CHIP_MARGIN = 12.0f; // chip distance from the right window edge
 	constexpr f32 STATUS_CHIP_DOT_X = 6.0f;
-	constexpr f32 STATUS_CHIP_DOT_Y_OFFSET = 3.0f; // below the middle of the text line
 	constexpr f32 STATUS_CHIP_DOT_RADIUS = 3.5f;
 	constexpr f32 STATUS_CHIP_TEXT_INDENT = 18.0f;
 	constexpr f32 READY_DOT_X = 4.0f;
 	constexpr f32 READY_DOT_RADIUS = 4.0f;
 	constexpr f32 READY_TEXT_INDENT = 16.0f;
-	constexpr f32 CATEGORY_SWATCH_LEFT = 22.0f; // the library's category header colour square
-	constexpr f32 CATEGORY_SWATCH_RIGHT = 34.0f;
-	constexpr f32 CATEGORY_SWATCH_HALF_HEIGHT = 6.0f;
+	constexpr f32 CATEGORY_SWATCH_SIDE = 12.0f; // the library's category header colour square
+	constexpr f32 CATEGORY_SWATCH_GAP = 7.0f; // between the arrow and the square, and between the square and the name
 	constexpr f32 SWATCH_ROUNDING = 3.0f;
 	constexpr f32 LIBRARY_ROW_TEXT_X = 12.0f;
 	constexpr f32 LIBRARY_DOT_EDGE = 10.0f; // output socket dots: distance of the first from the row's right edge
@@ -102,8 +104,7 @@ namespace
 	constexpr f32 LIBRARY_DOT_RADIUS = 3.5f;
 	constexpr f32 LIBRARY_DOT_TEXT_GAP = 6.0f; // space kept between the end of a node name and its leftmost output dot
 	constexpr f32 SEARCH_SWATCH_LEFT = 6.0f; // the add-node search row's colour square
-	constexpr f32 SEARCH_SWATCH_RIGHT = 16.0f;
-	constexpr f32 SEARCH_SWATCH_HALF_HEIGHT = 5.0f;
+	constexpr f32 SEARCH_SWATCH_SIDE = 10.0f;
 	constexpr f32 SEARCH_ROW_TEXT_X = 26.0f;
 	constexpr f32 TITLE_BAND_HEIGHT = 34.0f; // the node settings title band
 	constexpr f32 TITLE_BAND_ROUNDING = 7.0f;
@@ -156,10 +157,22 @@ namespace
 		return ui::Vec2{ .x = value.x, .y = value.y };
 	}
 
-	// Small dot in front of the next item, in the given colour; advances nothing.
+	// Small dot in front of the next item, in the given colour; advances nothing. Its centre goes to the middle of a pixel:
+	// a dot of a few pixels between two of them has a flat side.
 	void DrawDot(ImDrawList* drawList, ImVec2 center, f32 radius, u32 color)
 	{
-		drawList->AddCircleFilled(center, radius, color, 14);
+		const ImVec2 pixelMiddle(std::floor(center.x) + 0.5f, std::floor(center.y) + 0.5f);
+		drawList->AddCircleFilled(pixelMiddle, radius, color, 14);
+	}
+
+	// The colour square of a node category, `side` pixels wide, around the height `centerY`. It starts and ends on whole pixels:
+	// between two of them its edges and round corners would come out uneven.
+	void DrawCategorySwatch(ImDrawList* drawList, f32 left, f32 centerY, f32 side, ui::NodeCategory category)
+	{
+		const f32 wholeSide = std::round(side);
+		const ImVec2 topLeft(std::round(left), std::round(centerY - wholeSide * 0.5f));
+		const ImVec2 bottomRight(topLeft.x + wholeSide, topLeft.y + wholeSide);
+		drawList->AddRectFilled(topLeft, bottomRight, ui::NodeCategoryColor(category), ui::Scaled(SWATCH_ROUNDING));
 	}
 
 	const char* const LOG_LEVEL_NAMES[] = { "INFO", "OK", "WARN", "ERROR" };
@@ -1556,18 +1569,14 @@ namespace
 		// At the right edge, but never over the menus: in a narrow window the end of the text is cut instead.
 		const f32 chipX = ImGui::GetWindowWidth() - chipWidth - ui::Scaled(STATUS_CHIP_MARGIN);
 		ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), chipX));
-		const ImVec2 origin = ImGui::GetCursorScreenPos();
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const ImVec2 chipDotCenter
-		(
-			origin.x + ui::Scaled(STATUS_CHIP_DOT_X),
-			origin.y + ImGui::GetTextLineHeight() * 0.5f + ui::Scaled(STATUS_CHIP_DOT_Y_OFFSET)
-		);
-
-		DrawDot(drawList, chipDotCenter, ui::Scaled(STATUS_CHIP_DOT_RADIUS), chipColor);
-
+		const f32 chipLeft = ImGui::GetCursorScreenPos().x;
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ui::Scaled(STATUS_CHIP_TEXT_INDENT));
 		ImGui::TextDisabled("%s", chip);
+
+		// The dot stands level with the text, wherever the menu bar put it.
+		const f32 textCenterY = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+		const ImVec2 chipDotCenter(chipLeft + ui::Scaled(STATUS_CHIP_DOT_X), textCenterY);
+		DrawDot(ImGui::GetWindowDrawList(), chipDotCenter, ui::Scaled(STATUS_CHIP_DOT_RADIUS), chipColor);
 	}
 
 	void DrawMenuBar(editor::Workspace& workspace)
@@ -1755,18 +1764,10 @@ namespace
 
 	static bool DrawLibraryCategoryHeader(editor::Workspace& workspace, ui::NodeCategory category, u32 count, bool isFiltering)
 	{
-		// A search has its own headers, so that the ones the user closed are closed again after it.
-		char header[64];
-		std::snprintf
-		(
-			header,
-			sizeof(header),
-			"      %s  (%u)###%s%d",
-			ui::NodeCategoryName(category),
-			count,
-			isFiltering ? "found" : "cat",
-			static_cast<int>(category)
-		);
+		// A search has its own headers, so that the ones the user closed are closed again after it. The header itself has no
+		// text: the square and the name are drawn over it, one after the other.
+		char header[16];
+		std::snprintf(header, sizeof(header), "###%s%d", isFiltering ? "found" : "cat", static_cast<int>(category));
 
 		if (isFiltering)
 		{
@@ -1782,15 +1783,29 @@ namespace
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/TreeNodeEx/(dynamic)");
 		ui::RecordWidgetFormat(&workspace.m_Widgets, "Workspace/TreeNodeEx/%s", ui::NodeCategoryName(category));
 
+		const ImGuiStyle& style = ImGui::GetStyle();
 		const ImVec2 itemMin = ImGui::GetItemRectMin();
-		const f32 midY = (itemMin.y + ImGui::GetItemRectMax().y) * 0.5f;
+		const ImVec2 itemMax = ImGui::GetItemRectMax();
+		const f32 midY = (itemMin.y + itemMax.y) * 0.5f;
+		const f32 arrowRight = itemMin.x + style.FramePadding.x + ImGui::GetFontSize(); // the arrow is one letter height wide
+		const f32 swatchLeft = arrowRight + ui::Scaled(CATEGORY_SWATCH_GAP);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddRectFilled
+		DrawCategorySwatch(drawList, swatchLeft, midY, ui::Scaled(CATEGORY_SWATCH_SIDE), category);
+
+		char title[64];
+		std::snprintf(title, sizeof(title), "%s  (%u)", ui::NodeCategoryName(category), count);
+		const f32 titleLeft = swatchLeft + ui::Scaled(CATEGORY_SWATCH_SIDE + CATEGORY_SWATCH_GAP);
+		const f32 titleRight = itemMax.x - style.FramePadding.x;
+		const f32 halfFont = ImGui::GetFontSize() * 0.5f;
+		ImGui::RenderTextEllipsis
 		(
-			ImVec2(itemMin.x + ui::Scaled(CATEGORY_SWATCH_LEFT), midY - ui::Scaled(CATEGORY_SWATCH_HALF_HEIGHT)),
-			ImVec2(itemMin.x + ui::Scaled(CATEGORY_SWATCH_RIGHT), midY + ui::Scaled(CATEGORY_SWATCH_HALF_HEIGHT)),
-			ui::NodeCategoryColor(category),
-			ui::Scaled(SWATCH_ROUNDING)
+			drawList,
+			ImVec2(titleLeft, midY - halfFont),
+			ImVec2(titleRight, midY + halfFont),
+			titleRight,
+			title,
+			nullptr,
+			nullptr
 		);
 
 		ui::ItemTooltip("Show or hide the nodes of this category; while a search is typed, matching categories stay open.");
@@ -2669,7 +2684,9 @@ namespace
 		return title;
 	}
 
+	// The sphere keeps to the room between the title above it and the footer below it, which a low Viewport makes small.
 	static void DrawPlaceholderSphere(
+		const char* title,
 		const char* footer,
 		ImDrawList* drawList,
 		const ImVec2& origin,
@@ -2677,8 +2694,23 @@ namespace
 		const ui::ColorRGBA& baseColor
 	)
 	{
-		const ImVec2 center(origin.x + available.x * 0.5f, origin.y + available.y * 0.5f);
-		const f32 radius = std::max(std::min(available.x, available.y) * 0.36f, 10.0f);
+		// In a narrow Viewport the footer takes more lines, upwards from the place of the first.
+		const f32 textWidth = std::max(available.x - 2.0f * ui::Scaled(PLACEHOLDER_FOOTER_X), 1.0f);
+		const f32 moreLinesHeight = ImGui::CalcTextSize(footer, nullptr, false, textWidth).y - ImGui::GetFontSize();
+		const f32 footerTop = origin.y + available.y - ui::Scaled(PLACEHOLDER_FOOTER_Y) - moreLinesHeight;
+		const f32 titleHeight = ImGui::CalcTextSize(title, nullptr, false, textWidth).y;
+		const f32 roomTop = origin.y + ui::Scaled(VIEWPORT_TITLE_Y + PLACEHOLDER_TEXT_GAP) + titleHeight;
+		const f32 roomBottom = footer[0] == '\0' ? origin.y + available.y : footerTop - ui::Scaled(PLACEHOLDER_TEXT_GAP);
+		const f32 roomRadius = (roomBottom - roomTop) * 0.5f;
+		const f32 smallestRadius = ui::Scaled(PLACEHOLDER_MIN_RADIUS);
+		const f32 fullRadius = std::min(available.x, available.y) * PLACEHOLDER_RADIUS_SHARE;
+		const f32 radius = std::max(std::min(fullRadius, std::max(roomRadius, smallestRadius)), 1.0f);
+		const f32 middle = origin.y + available.y * 0.5f;
+		// The middle of the Viewport, moved only as far as the texts ask for. Without room for a sphere that can be
+		// recognised it stays in the middle, behind the texts.
+		const bool hasRoom = roomRadius >= smallestRadius;
+		const f32 centerY = hasRoom ? std::max(std::min(middle, roomBottom - radius), roomTop + radius) : middle;
+		const ImVec2 center(origin.x + available.x * 0.5f, centerY);
 		const u32 basePacked = ui::PackColor(baseColor);
 		// Lit sphere from stacked discs: dark rim to bright core, drifting toward the light.
 		constexpr int SPHERE_DISC_COUNT = 28;
@@ -2698,9 +2730,13 @@ namespace
 		drawList->AddCircle(center, radius, ui::WithAlpha(ui::PACKED_BLACK, 90), 64, 1.5f);
 		drawList->AddText
 		(
-			ImVec2(origin.x + ui::Scaled(PLACEHOLDER_FOOTER_X), origin.y + available.y - ui::Scaled(PLACEHOLDER_FOOTER_Y)),
+			ImGui::GetFont(),
+			ImGui::GetFontSize(),
+			ImVec2(origin.x + ui::Scaled(PLACEHOLDER_FOOTER_X), footerTop),
 			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
-			footer
+			footer,
+			nullptr,
+			textWidth
 		);
 	}
 
@@ -2801,7 +2837,7 @@ namespace
 			const char* footer =
 				editor::MaterialPlaceholderFooter(workspace.m_Document->Material(), slot.m_MaterialProgramState);
 
-			DrawPlaceholderSphere(footer, drawList, origin, available, baseColor);
+			DrawPlaceholderSphere(title, footer, drawList, origin, available, baseColor);
 		}
 
 		// wraps: the hint for an empty graph is longer than a narrow Viewport
@@ -2809,7 +2845,7 @@ namespace
 		(
 			ImGui::GetFont(),
 			ImGui::GetFontSize(),
-			ImVec2(origin.x + ui::Scaled(12.0f), origin.y + ui::Scaled(10.0f)),
+			ImVec2(origin.x + ui::Scaled(12.0f), origin.y + ui::Scaled(VIEWPORT_TITLE_Y)),
 			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			title,
 			nullptr,
@@ -3660,13 +3696,8 @@ namespace
 		ui::ItemTooltip(nodeType.m_Description);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const f32 centerY = origin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
-		drawList->AddRectFilled
-		(
-			ImVec2(origin.x + ui::Scaled(SEARCH_SWATCH_LEFT), centerY - ui::Scaled(SEARCH_SWATCH_HALF_HEIGHT)),
-			ImVec2(origin.x + ui::Scaled(SEARCH_SWATCH_RIGHT), centerY + ui::Scaled(SEARCH_SWATCH_HALF_HEIGHT)),
-			ui::NodeCategoryColor(nodeType.m_Category),
-			ui::Scaled(SWATCH_ROUNDING)
-		);
+		const f32 swatchLeft = origin.x + ui::Scaled(SEARCH_SWATCH_LEFT);
+		DrawCategorySwatch(drawList, swatchLeft, centerY, ui::Scaled(SEARCH_SWATCH_SIDE), nodeType.m_Category);
 
 		drawList->AddText
 		(
@@ -6685,6 +6716,29 @@ namespace editor
 		}
 	}
 
+	// Dear ImGui brings a tab into view when it is selected. The dock beside the Log gets its tabs and its width later, so the
+	// selected tab could stand outside it from the start: it is brought into view again after each of these changes.
+	static void KeepSelectedTabInView(editor::Workspace& workspace)
+	{
+		const ImGuiWindow* const log = ImGui::FindWindowByName("Log");
+		ImGuiTabBar* const tabs = log != nullptr && log->DockNode != nullptr ? log->DockNode->TabBar : nullptr;
+
+		if (tabs == nullptr)
+		{
+			return;
+		}
+
+		const f32 width = tabs->BarRect.GetWidth();
+		const bool isChanged = width != workspace.m_LogTabBarWidth || tabs->Tabs.Size != workspace.m_LogTabCount;
+		workspace.m_LogTabBarWidth = width;
+		workspace.m_LogTabCount = tabs->Tabs.Size;
+
+		if (isChanged && tabs->NextScrollToTabId == 0)
+		{
+			tabs->NextScrollToTabId = tabs->SelectedTabId;
+		}
+	}
+
 	static void SetUpDockSpace(editor::Workspace& workspace)
 	{
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -6701,6 +6755,7 @@ namespace editor
 			workspace.m_ShouldResetLayout = false;
 		}
 
+		KeepSelectedTabInView(workspace);
 		ImGui::DockSpaceOverViewport(dockspace, viewport);
 
 		if (workspace.m_FrameIndex < 3 && !workspace.m_Options.m_HasZoom)

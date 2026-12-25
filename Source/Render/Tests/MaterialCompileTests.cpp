@@ -418,3 +418,23 @@ TEST_CASE("APreviewCameraOfARendererThatWasNotMadeHasAFiniteView")
 		CHECK(std::isfinite(value));
 	}
 }
+
+// In a dock that is higher than wide the shape takes as much of the width as in a square one: it is not cut at the sides.
+TEST_CASE("APreviewHigherThanWideShowsTheWholeShape")
+{
+	constexpr u32 SIDE = 256;
+	const auto widthOfAUnit = [](u32 width, u32 height)
+	{
+		render::MaterialPreview preview;
+		preview.m_Renderer.m_Width = width;
+		preview.m_Renderer.m_Height = height;
+		render::SetPreviewCamera(preview, {});
+		const core::Mat4& matrix = preview.m_View.m_ViewProjection;
+
+		return std::hypot(matrix.m_Values[0], matrix.m_Values[1], matrix.m_Values[2]); // the row that gives x on screen
+	};
+
+	const f32 square = widthOfAUnit(SIDE, SIDE);
+	CHECK(widthOfAUnit(SIDE, SIDE * 2) == doctest::Approx(square).epsilon(0.001));
+	CHECK(widthOfAUnit(SIDE * 2, SIDE) == doctest::Approx(square * 0.5f).epsilon(0.001));
+}

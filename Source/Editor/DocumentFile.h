@@ -147,17 +147,29 @@ namespace editor
 	// False leaves `file` unchanged and writes the reason to `error` when non-null; version and type must be present.
 	bool ReadDocumentText(const reflect::Registry& registry, std::string_view text, DocumentFile& file, std::string* error);
 
-	// Writes a temporary file and renames it over `path`. A file that is there already is first kept as the backup
-	// `path` + BACKUP_FILE_SUFFIX (FileHandling.h), in place of the backup before. A failed save leaves the old file and the
-	// old backup as they were; should the old backup not take its name again, `error` says where it is. `stamp` (optional)
-	// receives the stamp of what was written.
+	// A step a save runs after it read the old file and before it replaces it: a test stands in for another program there.
+	struct SaveStep
+	{
+		void (*m_Run)(void* userData) = nullptr;
+		void* m_UserData = nullptr;
+	};
+
+	// Writes a temporary file and puts it in the place of `path`. A file that is there already is kept as the backup
+	// `path` + BACKUP_FILE_SUFFIX (FileHandling.h), in place of the backup before (platform::WriteFileAtomicallyWithBackup).
+	// When the backup then holds something else than the save read, another program wrote in between: that moves to
+	// FreeReplacedFilePath, which no later save replaces and `otherWritePath` (optional) receives, and the backup gets what
+	// the save read; else `otherWritePath` stays empty. When it cannot move it stays the backup, whose path `otherWritePath`
+	// receives. A failed save leaves the old file and the old backup as they were; should the old backup not take its name
+	// again, `error` says where it is. `stamp` (optional) receives the stamp of what was written.
 	bool SaveDocumentFile
 	(
 		const reflect::Registry& registry,
 		const MaterialDocument& document,
 		const char* path,
 		std::string* error,
-		platform::FileStamp* stamp = nullptr
+		platform::FileStamp* stamp = nullptr,
+		std::string* otherWritePath = nullptr,
+		const SaveStep& beforeReplace = {}
 	);
 
 	// Null with `error` set when the file cannot be read (a read error counts), parsed or built. `skippedLinkCount` as above;

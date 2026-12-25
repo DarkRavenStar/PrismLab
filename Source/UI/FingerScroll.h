@@ -12,16 +12,19 @@ namespace ui
 	struct FingerScroll
 	{
 		u32 m_WindowId = 0; // the window a vertical swipe of this press scrolls; 0: none
+		u32 m_SidewaysWindowId = 0; // the window a sideways swipe of this press scrolls; 0: none
 		f32 m_HeldTravelSquared = 0.0f; // the press's travel, kept from the widgets while the direction is open
 		f32 m_WindowX = 0.0f; // where that window was at the press
 		f32 m_WindowY = 0.0f;
 		bool m_IsScrolling = false;
+		bool m_IsSideways = false; // the swipe that scrolls goes left or right
 	};
 
 	// Call once per frame, after NewFrame and before the first window. A press inside a window, menu or popup with more rows
 	// than room, or inside a child of one, scrolls it once the finger has moved TOUCH_DRAG_THRESHOLD_PIXELS mostly up or down: the
 	// widget under the finger lets go and keeps its value. A mostly sideways press stays the widget's own drag, and so
-	// does a press that already changed a value (a slider, a colour square). Canvas children are left alone. The release
+	// does a press that already changed a value (a slider, a colour square). A sideways press on no widget scrolls a window
+	// with more columns than room, such as a wide table. Canvas children are left alone. The release
 	// of a swipe that scrolled is taken back, so that no item under the finger runs.
 	// isViewHeld: a picture that turns every way holds the press.
 	void UpdateFingerScroll(FingerScroll& scroll, bool isViewHeld);

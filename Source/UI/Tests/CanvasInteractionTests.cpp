@@ -3,6 +3,7 @@
 // cases check what DrawCanvas reports to the document while a drag is cancelled or the graph changes under it.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1830,6 +1831,37 @@ TEST_CASE("CanvasDrawsTextAndPreviewsAtEveryZoom")
 		canvas.m_Sockets[1].m_Name = "A";
 		canvas.m_Sockets[2].m_Name = "B";
 	}
+}
+
+// A cell that ends between two pixels only half covers them, and the background shows as a dark line between the cells.
+TEST_CASE("TheCellsOfAThumbnailMeetOnWholePixels")
+{
+	constexpr u32 RESOLUTION = 3;
+	const u32 cellColor = IM_COL32(201, 101, 51, 255); // used by nothing else
+	std::array<u32, RESOLUTION * RESOLUTION> previewPixels;
+	previewPixels.fill(cellColor);
+	HeadlessCanvas canvas;
+	canvas.m_Nodes[SOURCE_NODE].m_PreviewPixels = previewPixels.data();
+	canvas.m_Nodes[SOURCE_NODE].m_PreviewResolution = RESOLUTION;
+	canvas.m_Nodes[SOURCE_NODE].m_Flags = ui::NODE_SHOW_PREVIEW;
+	canvas.m_State.m_View.m_Zoom = 0.93f;
+	canvas.DrawFrame();
+	u32 cornerCount = 0;
+
+	for (const ImDrawList* const drawList : ImGui::GetDrawData()->CmdLists)
+	{
+		for (const ImDrawVert& vertex : drawList->VtxBuffer)
+		{
+			if (vertex.col == cellColor)
+			{
+				++cornerCount;
+				CHECK(vertex.pos.x == std::round(vertex.pos.x));
+				CHECK(vertex.pos.y == std::round(vertex.pos.y));
+			}
+		}
+	}
+
+	CHECK(cornerCount == 4 * RESOLUTION * RESOLUTION);
 }
 
 TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")

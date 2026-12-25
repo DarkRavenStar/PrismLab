@@ -14,8 +14,9 @@
 
 namespace
 {
-	// The window a swipe from here scrolls: the hovered one, or the first parent of a child window that has more rows.
-	ImGuiID FindWindowToScroll()
+	// The window a swipe from here scrolls along `axis`: the hovered one, or the first parent of a child window that has more
+	// rows (columns) than room.
+	ImGuiID FindWindowToScroll(ImGuiAxis axis)
 	{
 		const ImGuiWindow* window = ImGui::GetCurrentContext()->HoveredWindow;
 
@@ -38,7 +39,7 @@ namespace
 			// a menu or popup scrolls by itself: a swipe over it moves nothing behind it
 			const bool isPopup = (window->Flags & ImGuiWindowFlags_Popup) != 0;
 
-			if (window->ScrollMax.y > 0.0f || isPopup)
+			if (window->ScrollMax[axis] > 0.0f || isPopup)
 			{
 				break;
 			}
@@ -46,7 +47,16 @@ namespace
 			window = window->ParentWindow;
 		}
 
-		return window->ScrollMax.y > 0.0f ? window->ID : 0;
+		return window->ScrollMax[axis] > 0.0f ? window->ID : 0;
+	}
+
+	// True when the press holds no widget: at most the empty part of a window, which moves the window.
+	bool IsPressOnNoWidget()
+	{
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+
+		return context.ActiveId == 0 ||
+			(context.ActiveIdWindow != nullptr && context.ActiveId == context.ActiveIdWindow->MoveId);
 	}
 
 	// True when `held` is the header of an open submenu: its press marks an edit like a value's, but it holds no value.
@@ -96,6 +106,56 @@ namespace
 
 		return false;
 	}
+
+	// A press that starts: the windows a swipe from here scrolls, and where the first of them was.
+	ui::FingerScroll PressInWindow()
+	{
+		ui::FingerScroll scroll =
+		{
+			.m_WindowId = FindWindowToScroll(ImGuiAxis_Y),
+			.m_SidewaysWindowId = FindWindowToScroll(ImGuiAxis_X),
+		};
+
+		const ImGuiWindow* const pressed =
+			ImGui::FindWindowByID(scroll.m_WindowId != 0 ? scroll.m_WindowId : scroll.m_SidewaysWindowId);
+
+		if (pressed != nullptr)
+		{
+			scroll.m_WindowX = pressed->RootWindowDockTree->Pos.x;
+			scroll.m_WindowY = pressed->RootWindowDockTree->Pos.y;
+		}
+
+		return scroll;
+	}
+
+	// Lets go of the widget or the window the press holds, so that the swipe scrolls `window`. False when the press stays
+	// its holder's own: sideways over a widget, on a widget that changed its value on the press (a slider, a colour square),
+	// or on the edge of a window being resized.
+	bool TakePressForScroll(ui::FingerScroll& scroll, ImGuiWindow* window)
+	{
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+		const bool isSidewaysOverWidget = scroll.m_IsSideways && !IsPressOnNoWidget();
+		const bool isResizing = IsResizeControl(window, context.ActiveId);
+		const bool isHeldValueChanged = context.ActiveIdHasBeenEditedBefore && !IsOpenSubmenuHeader(context.ActiveId);
+
+		if (isSidewaysOverWidget || isResizing || isHeldValueChanged)
+		{
+			return false;
+		}
+
+		scroll.m_IsScrolling = true;
+		scroll.m_HeldTravelSquared = 0.0f;
+
+		// the press also took hold of a floating window by its empty part: put it back before letting go
+		if (context.MovingWindow != nullptr && (window->RootWindowDockTree->Flags & ImGuiWindowFlags_NoMove) == 0)
+		{
+			ImGui::SetWindowPos(window->RootWindowDockTree, ImVec2(scroll.m_WindowX, scroll.m_WindowY), ImGuiCond_Always);
+		}
+
+		ImGui::ClearActiveID();
+
+		return true;
+	}
 } // namespace
 
 namespace ui
@@ -125,33 +185,24 @@ namespace ui
 
 		if (io.MouseClicked[0])
 		{
-			scroll = { .m_WindowId = FindWindowToScroll() };
-			const ImGuiWindow* const pressed = ImGui::FindWindowByID(scroll.m_WindowId);
-
-			if (pressed != nullptr)
-			{
-				scroll.m_WindowX = pressed->RootWindowDockTree->Pos.x;
-				scroll.m_WindowY = pressed->RootWindowDockTree->Pos.y;
-			}
+			scroll = PressInWindow();
 
 			return;
 		}
 
-		if (scroll.m_WindowId == 0)
+		if (scroll.m_WindowId == 0 && scroll.m_SidewaysWindowId == 0)
 		{
 			return;
 		}
 
-		ImGuiWindow* const window = ImGui::FindWindowByID(scroll.m_WindowId);
-
-		if (window == nullptr || isViewHeld)
+		if (isViewHeld)
 		{
 			scroll = {};
 
 			return;
 		}
 
-		f32 movedY = io.MouseDelta.y;
+		ImVec2 moved = io.MouseDelta;
 
 		if (!scroll.m_IsScrolling)
 		{
@@ -168,35 +219,39 @@ namespace ui
 				return;
 			}
 
-			const ImGuiContext& context = *ImGui::GetCurrentContext();
+			scroll.m_IsSideways = std::fabs(x) >= std::fabs(y);
+			moved = ImVec2(x, y);
+		}
 
-			// sideways, a widget that changed its value on the press (a slider, a colour square), or a window being
-			// resized: the press stays its own
-			const bool isSideways = std::fabs(x) >= std::fabs(y);
-			const bool isResizing = IsResizeControl(window, context.ActiveId);
-			const bool isHeldValueChanged = context.ActiveIdHasBeenEditedBefore && !IsOpenSubmenuHeader(context.ActiveId);
+		ImGuiWindow* const window = ImGui::FindWindowByID(scroll.m_IsSideways ? scroll.m_SidewaysWindowId : scroll.m_WindowId);
 
-			if (isSideways || isResizing || isHeldValueChanged)
+		if (window == nullptr)
+		{
+			scroll = {};
+
+			return;
+		}
+
+		if (!scroll.m_IsScrolling)
+		{
+			const bool isStarted = TakePressForScroll(scroll, window);
+
+			if (!isStarted)
 			{
 				scroll = {};
 
 				return;
 			}
-
-			scroll.m_IsScrolling = true;
-			scroll.m_HeldTravelSquared = 0.0f;
-
-			// the press also took hold of a floating window by its empty part: put it back before letting go
-			if (context.MovingWindow != nullptr && (window->RootWindowDockTree->Flags & ImGuiWindowFlags_NoMove) == 0)
-			{
-				ImGui::SetWindowPos(window->RootWindowDockTree, ImVec2(scroll.m_WindowX, scroll.m_WindowY), ImGuiCond_Always);
-			}
-
-			ImGui::ClearActiveID();
-			movedY = y;
 		}
 
-		ImGui::SetScrollY(window, window->Scroll.y - movedY);
+		if (scroll.m_IsSideways)
+		{
+			ImGui::SetScrollX(window, window->Scroll.x - moved.x);
+		}
+		else
+		{
+			ImGui::SetScrollY(window, window->Scroll.y - moved.y);
+		}
 	}
 
 	bool IsFingerSwipeOverWindow()

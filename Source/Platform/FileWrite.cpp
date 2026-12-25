@@ -7,12 +7,16 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #include "Core/Log.h"
 #include "Platform/ContentURI.h"
+#include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
 #include "Platform/WidePath.h"
 
@@ -28,11 +32,19 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 #endif
 
 namespace
 {
+	enum class SwapOp : u8
+	{
+		NOT_SWAPPED,
+		SWAPPED_WITH_BACKUP,
+		SWAPPED_WITHOUT_BACKUP, // the replaced file kept the temporary name
+	};
+
 	// True when the document holds all of the new content or all of the previous one after a failed write.
 	bool LeavesNewOrPreviousContent(const char* uri, std::span<const u8> bytes, const std::vector<u8>& previous)
 	{
@@ -335,6 +347,172 @@ namespace
 			? platform::PlatformStatus::NOT_FOUND
 																			  : platform::PlatformStatus::PERMISSION_DENIED;
 	}
+
+	// Opens `path` so that no other program can open it for writing until the handle is closed; it can still be read and
+	// renamed over. A program that has it open for writing is waited for briefly, then INVALID_HANDLE_VALUE.
+	HANDLE OpenHoldingOffWriters(const std::wstring& path)
+	{
+		constexpr DWORD SHARE_ALL_BUT_WRITE = FILE_SHARE_READ | FILE_SHARE_DELETE;
+		constexpr u64 LONGEST_WAIT_MILLISECONDS = 100; // a save runs on the thread that draws
+		constexpr DWORD RETRY_MILLISECONDS = 2;
+		const u64 start = GetTickCount64();
+		bool isTimeLeft = true;
+
+		while (isTimeLeft)
+		{
+			const HANDLE file = CreateFileW
+			(
+				path.c_str(),
+				GENERIC_READ,
+				SHARE_ALL_BUT_WRITE,
+				nullptr,
+				OPEN_EXISTING,
+				FILE_ATTRIBUTE_NORMAL,
+				nullptr
+			);
+
+			const bool isOpen = file != INVALID_HANDLE_VALUE;
+			const bool isHeldByWriter = !isOpen && GetLastError() == ERROR_SHARING_VIOLATION;
+
+			if (!isHeldByWriter)
+			{
+				return file;
+			}
+
+			Sleep(RETRY_MILLISECONDS); // it may take much longer than asked: the time is read, not counted
+			isTimeLeft = GetTickCount64() - start < LONGEST_WAIT_MILLISECONDS;
+		}
+
+		return INVALID_HANDLE_VALUE;
+	}
+
+	bool ReadHeldFile(HANDLE file, std::vector<u8>& bytes)
+	{
+		LARGE_INTEGER size = {};
+
+		const bool hasSize = GetFileSizeEx(file, &size) != 0;
+		const bool isReadableAtOnce = hasSize && size.QuadPart <= MAXDWORD;
+
+		if (!isReadableAtOnce)
+		{
+			return false;
+		}
+
+		bytes.resize(static_cast<size_t>(size.QuadPart));
+		DWORD readBytes = 0;
+
+		if (bytes.empty())
+		{
+			return true;
+		}
+
+		const DWORD count = static_cast<DWORD>(bytes.size());
+
+		const bool isRead = ReadFile(file, bytes.data(), count, &readBytes, nullptr) != 0;
+
+		return isRead && readBytes == count;
+	}
+
+	// Renames `from` over `target` in one step, also while `target` is open: its path names a file at every moment. False
+	// where the file system cannot (some network shares, FAT) or the target is read-only; both files are then as they were.
+	bool RenameOverOpenFile(const std::wstring& from, const std::wstring& target)
+	{
+		// FileRenameInfoEx and its flags REPLACE_IF_EXISTS and POSIX_SEMANTICS, which not every SDK header names
+		constexpr FILE_INFO_BY_HANDLE_CLASS RENAME_INFORMATION = static_cast<FILE_INFO_BY_HANDLE_CLASS>(22);
+		constexpr DWORD RENAME_FLAGS = 0x1 | 0x2;
+		const DWORD capacity = GetFullPathNameW(target.c_str(), 0, nullptr, nullptr);
+
+		if (capacity == 0)
+		{
+			return false;
+		}
+
+		std::wstring fullTarget(capacity, L'\0');
+		const DWORD length = GetFullPathNameW(target.c_str(), capacity, fullTarget.data(), nullptr);
+
+		if (length == 0 || length >= capacity)
+		{
+			return false;
+		}
+
+		constexpr DWORD SHARE_ALL = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+		const HANDLE file = CreateFileW
+		(
+			from.c_str(),
+			DELETE | GENERIC_WRITE | SYNCHRONIZE,
+			SHARE_ALL,
+			nullptr,
+			OPEN_EXISTING,
+			FILE_ATTRIBUTE_NORMAL,
+			nullptr
+		);
+
+		if (file == INVALID_HANDLE_VALUE)
+		{
+			return false;
+		}
+
+		const size_t nameBytes = length * sizeof(wchar_t);
+		std::vector<u8> storage(sizeof(FILE_RENAME_INFO) + nameBytes);
+		FILE_RENAME_INFO* const information = reinterpret_cast<FILE_RENAME_INFO*>(storage.data());
+		std::memcpy(storage.data(), &RENAME_FLAGS, sizeof RENAME_FLAGS); // the first field
+		information->FileNameLength = static_cast<DWORD>(nameBytes);
+		std::memcpy(information->FileName, fullTarget.data(), nameBytes);
+
+		const bool isRenamed =
+			SetFileInformationByHandle(file, RENAME_INFORMATION, information, static_cast<DWORD>(storage.size())) != 0;
+
+		if (isRenamed)
+		{
+			FlushFileBuffers(file); // the rename reaches the disk with it
+		}
+
+		CloseHandle(file);
+
+		return isRenamed;
+	}
+
+	// Puts the temporary file in the place of `target` and keeps what `target` held at `backupPath`. No other program can
+	// write the file between the copy and the rename. NOT_SWAPPED: the system did not, and both files are as they were.
+	SwapOp SwapKeepingReplaced(const std::string& temporaryPath, const std::string& target, const char* backupPath)
+	{
+		std::wstring wideTemporary;
+		std::wstring wideTarget;
+
+		const bool isConverted = platform::detail::ConvertUTF8ToWidePath(temporaryPath.c_str(), wideTemporary) &&
+			platform::detail::ConvertUTF8ToWidePath(target.c_str(), wideTarget);
+
+		if (!isConverted)
+		{
+			return SwapOp::NOT_SWAPPED;
+		}
+
+		const HANDLE held = OpenHoldingOffWriters(wideTarget);
+
+		if (held == INVALID_HANDLE_VALUE)
+		{
+			return SwapOp::NOT_SWAPPED;
+		}
+
+		std::vector<u8> replaced;
+		bool isSwapped = false;
+
+		const bool isKept = ReadHeldFile(held, replaced) &&
+			platform::WriteFileAtomically(backupPath, replaced, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
+				platform::PlatformStatus::OK;
+
+		if (isKept)
+		{
+			isSwapped = RenameOverOpenFile(wideTemporary, wideTarget);
+		}
+
+		CloseHandle(held);
+
+		return isSwapped ? SwapOp::SWAPPED_WITH_BACKUP : SwapOp::NOT_SWAPPED;
+	}
+
+	// The one permission here is "read only", which would keep a later save from replacing the backup.
+	void RestrictBackup(const std::string&, const char*) {}
 #else
 	constexpr mode_t PERMISSION_BITS = 07777; // read, write, execute, set-id and sticky bits
 
@@ -555,34 +733,87 @@ namespace
 
 		return StatusFromOpenError(errno);
 	}
-#endif
-} // namespace
 
-namespace platform
-{
-	platform::PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes, FailedReplaceOp failedReplace)
+#if defined(SYS_renameat2)
+	constexpr u32 EXCHANGE_NAMES = 1u << 1; // RENAME_EXCHANGE of <linux/fs.h>
+
+	// Swaps what two names stand for, in one step. False where the kernel or the file system cannot.
+	bool ExchangeFiles(const std::string& first, const std::string& second)
 	{
-		if (path == nullptr || path[0] == '\0')
+		return syscall(SYS_renameat2, AT_FDCWD, first.c_str(), AT_FDCWD, second.c_str(), EXCHANGE_NAMES) == 0;
+	}
+#endif
+
+	// Puts the temporary file in the place of `target` and gives the replaced file the name `backupPath`. NOT_SWAPPED: the
+	// system did not, and both files have the names they had.
+	SwapOp SwapKeepingReplaced(const std::string& temporaryPath, const std::string& target, const char* backupPath)
+	{
+#if defined(SYS_renameat2)
+		struct stat information;
+
+		// an exchange would swap a folder too, and nothing may take a folder's place
+		const bool isRegularFile = lstat(target.c_str(), &information) == 0 && S_ISREG(information.st_mode);
+
+		if (!isRegularFile)
 		{
-			return platform::PlatformStatus::INVALID_ARGUMENT;
+			return SwapOp::NOT_SWAPPED;
 		}
 
-		if (IsContentURI(path))
+		const bool isExchanged = ExchangeFiles(temporaryPath, target);
+
+		if (!isExchanged)
 		{
-			return WriteContentKeepingPrevious(path, bytes);
+			return SwapOp::NOT_SWAPPED;
 		}
 
-		// Asked of the path itself: on Linux the link /dev/fd/N of a pipe reads "pipe:[1234]", which names no file.
-		if (IsStream(path))
+		// the temporary name stands for the replaced file now
+		if (std::rename(temporaryPath.c_str(), backupPath) == 0)
 		{
-			return WriteToStream(path, bytes);
+			FlushParentFolder(target);
+			FlushParentFolder(backupPath);
+
+			return SwapOp::SWAPPED_WITH_BACKUP;
 		}
 
+		// a backup on another volume, or one that cannot be written
+		if (ExchangeFiles(temporaryPath, target))
+		{
+			return SwapOp::NOT_SWAPPED;
+		}
+
+		FlushParentFolder(target);
+
+		return SwapOp::SWAPPED_WITHOUT_BACKUP;
+#else
+		MARK_UNUSED(temporaryPath);
+		MARK_UNUSED(target);
+		MARK_UNUSED(backupPath);
+
+		return SwapOp::NOT_SWAPPED;
+#endif
+	}
+
+	// A copied backup is no more open to others than the file. Some file systems have no permissions.
+	void RestrictBackup(const std::string& target, const char* backupPath)
+	{
+		std::error_code error;
+		const std::filesystem::perms permissions = std::filesystem::status(platform::MakeFilePath(target), error).permissions();
+
+		if (!error)
+		{
+			std::filesystem::permissions(platform::MakeFilePath(backupPath), permissions, error);
+		}
+	}
+#endif
+
+	// The file a save of `path` replaces: the end of its links. A status other than OK refuses the save.
+	platform::PlatformStatus FindReplacedFile(const char* path, std::string& target)
+	{
 #if PLATFORM_IS_WINDOWS
 		// Renaming over a link would replace the link and leave the file it names with its old content.
-		const std::string target = FindSaveTarget(path);
+		target = FindSaveTarget(path);
 #else
-		const std::string target = FollowLinks(path);
+		target = FollowLinks(path);
 
 		// the rename would put a file where the link is
 		if (IsLink(target))
@@ -595,7 +826,13 @@ namespace platform
 			return platform::PlatformStatus::PERMISSION_DENIED;
 		}
 #endif
-		std::string temporary;
+
+		return platform::PlatformStatus::OK;
+	}
+
+	// Writes `bytes` to a new temporary file beside `target` and flushes it to the disk; `temporary` receives its path.
+	platform::PlatformStatus WriteTemporary(const std::string& target, std::span<const u8> bytes, std::string& temporary)
+	{
 		std::FILE* file = nullptr;
 
 		for (u32 attempt = 0; attempt < TEMPORARY_NAME_ATTEMPTS; ++attempt)
@@ -632,6 +869,76 @@ namespace platform
 			return platform::PlatformStatus::IO_ERROR;
 		}
 
+		return platform::PlatformStatus::OK;
+	}
+
+	// Copies what stands at `path` to `backupPath`. OK with `hasBackup` false: there is nothing to keep.
+	platform::PlatformStatus CopyToBackup(const char* path, const char* backupPath, bool& hasBackup)
+	{
+		hasBackup = false;
+		std::vector<u8> previous;
+		const platform::PlatformStatus read = platform::ReadWholeFile(path, previous);
+
+		if (read == platform::PlatformStatus::NOT_FOUND)
+		{
+			return platform::PlatformStatus::OK;
+		}
+
+		if (read != platform::PlatformStatus::OK)
+		{
+			return read;
+		}
+
+		const platform::PlatformStatus written =
+			platform::WriteFileAtomically(backupPath, previous, platform::FailedReplaceOp::REMOVE_TEMPORARY);
+
+		hasBackup = written == platform::PlatformStatus::OK;
+
+		if (hasBackup)
+		{
+			RestrictBackup(path, backupPath);
+		}
+
+		return written;
+	}
+} // namespace
+
+namespace platform
+{
+	platform::PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes, FailedReplaceOp failedReplace)
+	{
+		if (path == nullptr || path[0] == '\0')
+		{
+			return platform::PlatformStatus::INVALID_ARGUMENT;
+		}
+
+		if (IsContentURI(path))
+		{
+			return WriteContentKeepingPrevious(path, bytes);
+		}
+
+		// Asked of the path itself: on Linux the link /dev/fd/N of a pipe reads "pipe:[1234]", which names no file.
+		if (IsStream(path))
+		{
+			return WriteToStream(path, bytes);
+		}
+
+		std::string target;
+		const platform::PlatformStatus found = FindReplacedFile(path, target);
+
+		if (found != platform::PlatformStatus::OK)
+		{
+			return found;
+		}
+
+		std::string temporary;
+		const platform::PlatformStatus written = WriteTemporary(target, bytes, temporary);
+
+		if (written != platform::PlatformStatus::OK)
+		{
+			return written;
+		}
+
 		const platform::PlatformStatus replaced = ReplaceTarget(temporary, target);
 
 		if (replaced != platform::PlatformStatus::OK && failedReplace == FailedReplaceOp::REMOVE_TEMPORARY)
@@ -640,6 +947,74 @@ namespace platform
 		}
 
 		return replaced;
+	}
+
+	BackupWriteResult WriteFileAtomicallyWithBackup(const char* path, std::span<const u8> bytes, const char* backupPath)
+	{
+		const bool hasPaths = path != nullptr && path[0] != '\0' && backupPath != nullptr && backupPath[0] != '\0';
+
+		if (!hasPaths)
+		{
+			return { .m_Status = PlatformStatus::INVALID_ARGUMENT };
+		}
+
+		BackupWriteResult result;
+
+		// no file to swap: the content is copied, then written
+		const bool isContentURI = IsContentURI(path);
+		const bool isStream = !isContentURI && IsStream(path);
+
+		if (isContentURI || isStream)
+		{
+			result.m_Status = CopyToBackup(path, backupPath, result.m_HasBackup);
+			result.m_IsBackupRefused = result.m_Status != PlatformStatus::OK;
+
+			if (!result.m_IsBackupRefused)
+			{
+				result.m_Status = WriteFileAtomically(path, bytes);
+			}
+
+			return result;
+		}
+
+		std::string target;
+		result.m_Status = FindReplacedFile(path, target);
+
+		if (result.m_Status != PlatformStatus::OK)
+		{
+			return result;
+		}
+
+		std::string temporary;
+		result.m_Status = WriteTemporary(target, bytes, temporary);
+
+		if (result.m_Status != PlatformStatus::OK)
+		{
+			return result;
+		}
+
+		const SwapOp swap = SwapKeepingReplaced(temporary, target, backupPath);
+
+		if (swap != SwapOp::NOT_SWAPPED)
+		{
+			result.m_HasBackup = swap == SwapOp::SWAPPED_WITH_BACKUP;
+
+			return result;
+		}
+
+		result.m_Status = CopyToBackup(target.c_str(), backupPath, result.m_HasBackup);
+
+		if (result.m_Status != PlatformStatus::OK)
+		{
+			result.m_IsBackupRefused = true;
+			RemoveFile(temporary);
+
+			return result;
+		}
+
+		result.m_Status = ReplaceTarget(temporary, target);
+
+		return result;
 	}
 
 	platform::PlatformStatus WriteFileAtomically(const char* path, std::string_view text)

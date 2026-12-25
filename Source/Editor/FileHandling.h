@@ -80,6 +80,14 @@ namespace editor
 
 	BackupRestoreOp ChooseBackupRestore(bool isOldBackupSetAside, bool isNewBackupWritten);
 
+	// Appended to the document path for what another program wrote while a save ran. No save replaces such a file.
+	inline constexpr const char* REPLACED_FILE_SUFFIX = ".replaced";
+	// names FreeReplacedFilePath tries before it gives up
+	inline constexpr u32 REPLACED_NAME_ATTEMPTS = 100;
+
+	// "<path>.replaced", or "<path>.replaced-<n>" when that is taken; empty when all REPLACED_NAME_ATTEMPTS are.
+	std::string FreeReplacedFilePath(std::string_view path);
+
 	// ---- Autosave -----------------------------------------------------------------------------------------------------------
 	// A copy of the unsaved changes in a file of its own, written on a timer. It never takes the place of the document's
 	// file and does not count as a save.

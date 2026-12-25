@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
 
 #include "Fuzz/UndoFileSeed.h"
 

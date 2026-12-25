@@ -3,6 +3,7 @@
 #include "Editor/HistoryPanel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "imgui.h"
@@ -21,6 +22,7 @@ namespace
 	// The most of the panel's width the graph takes: the labels stay in view however many branches there are.
 	constexpr f32 GRAPH_MAXIMUM_SHARE = 0.4f;
 	constexpr f32 DOT_RADIUS = 4.5f;
+	constexpr int DOT_SEGMENTS = 16; // Dear ImGui's own choice for so small a circle shows its corners
 	constexpr f32 CURRENT_DOT_GROWTH = 1.0f; // added to the radius of the current step's dot
 	constexpr f32 LINE_THICKNESS = 1.5f;
 	constexpr u64 MILLISECONDS_PER_SECOND = 1000;
@@ -77,18 +79,19 @@ namespace
 		u32 m_CurrentAtPress; // HistoryLayout
 	};
 
+	// The middle of a pixel, both ways: a small dot between two pixels has a flat side.
 	f32 HistoryColumnX(const HistoryGeometry& geometry, u32 column)
 	{
 		const f32 columnWidth = ColumnWidth();
 
 		const u32 shownColumn = std::min(column, geometry.m_LastColumn);
 
-		return geometry.m_Origin.x + columnWidth * 0.5f + static_cast<f32>(shownColumn) * columnWidth;
+		return std::floor(geometry.m_Origin.x + columnWidth * 0.5f + static_cast<f32>(shownColumn) * columnWidth) + 0.5f;
 	}
 
 	f32 HistoryRowY(const HistoryGeometry& geometry, u32 row)
 	{
-		return geometry.m_Origin.y + (static_cast<f32>(row) + 0.5f) * geometry.m_RowHeight;
+		return std::floor(geometry.m_Origin.y + (static_cast<f32>(row) + 0.5f) * geometry.m_RowHeight) + 0.5f;
 	}
 
 	void DrawHistoryButton(
@@ -221,15 +224,15 @@ namespace
 	{
 		if (row.m_IsCurrent)
 		{
-			drawList->AddCircleFilled(dot, DotRadius() + ui::Scaled(CURRENT_DOT_GROWTH), geometry.m_CurrentColor);
+			drawList->AddCircleFilled(dot, DotRadius() + ui::Scaled(CURRENT_DOT_GROWTH), geometry.m_CurrentColor, DOT_SEGMENTS);
 		}
 		else if (row.m_IsOnCurrentPath)
 		{
-			drawList->AddCircleFilled(dot, DotRadius(), geometry.m_LineColor);
+			drawList->AddCircleFilled(dot, DotRadius(), geometry.m_LineColor, DOT_SEGMENTS);
 		}
 		else
 		{
-			drawList->AddCircle(dot, DotRadius(), geometry.m_LineColor, 0, LineThickness());
+			drawList->AddCircle(dot, DotRadius(), geometry.m_LineColor, DOT_SEGMENTS, LineThickness());
 		}
 	}
 

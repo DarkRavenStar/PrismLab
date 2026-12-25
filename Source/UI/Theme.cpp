@@ -562,6 +562,7 @@ namespace ui
 		style.FrameBorderSize = 0.0f;
 		style.TabBorderSize = 0.0f;
 		style.TabBarBorderSize = 1.0f;
+		style.TabMinWidthShrink = 60.0f; // the six tabs beside the Log fit into the default layout without scroll arrows
 		style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
 		style.SeparatorTextBorderSize = 1.0f;
 		style.DockingSeparatorSize = 2.0f;

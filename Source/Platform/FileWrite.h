@@ -56,4 +56,28 @@ namespace platform
 
 	// The same for text: no copy into a byte vector first.
 	[[nodiscard]] PlatformStatus WriteFileAtomically(const char* path, std::string_view text);
+
+	// What WriteFileAtomicallyWithBackup did.
+	struct BackupWriteResult
+	{
+		PlatformStatus m_Status = PlatformStatus::OK;
+		bool m_HasBackup = false; // this call put a file at the backup path, also when the write then failed
+		bool m_IsBackupRefused = false; // m_Status is about the backup: the target is as it was
+	};
+
+	// WriteFileAtomically that keeps what the file held at `backupPath`, in place of a file there. The path of the file
+	// names the old or the new content at every moment.
+	// Linux and Android: renameat2 with RENAME_EXCHANGE swaps the two files, so the backup is the replaced file itself and
+	// holds what any other program wrote there until that moment.
+	// Windows: no other program can open the file for writing while it is copied to the backup and renamed over. A program
+	// that replaces it by a rename of its own in that time is not seen.
+	// Elsewhere, and where the system refuses (some file systems, two volumes), the content is copied to `backupPath` right
+	// before the rename: a write between the two is in neither file.
+	// With no file at `path` it only writes. A failed write of the target keeps the temporary file.
+	[[nodiscard]] BackupWriteResult WriteFileAtomicallyWithBackup
+	(
+		const char* path,
+		std::span<const u8> bytes,
+		const char* backupPath
+	);
 } // namespace platform
