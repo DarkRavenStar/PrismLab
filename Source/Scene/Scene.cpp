@@ -184,52 +184,38 @@ namespace
 		u8* m_IsShown = nullptr;
 	};
 
-	// One root row: its world is its local transform.
-	void PropagateRootRow(const PropagateColumns& columns, u32 row)
-	{
-		const u8 changed = columns.m_LocalDirty[row];
-
-		if (changed)
-		{
-			columns.m_Worlds[row] = scene::LocalMatrix(columns.m_Locals[row]);
-			columns.m_IsShown[row] = columns.m_IsVisible[row];
-		}
-
-		columns.m_WorldChanged[row] = changed;
-	}
-
-	// One child row: its world is the parent's world times its local transform.
-	void PropagateChildRow(const PropagateColumns& columns, u32 row, u32 parent)
-	{
-		const u8 changed = columns.m_LocalDirty[row] | columns.m_WorldChanged[parent];
-
-		if (changed)
-		{
-			columns.m_Worlds[row] = scene::MultiplyAffine(columns.m_Worlds[parent], scene::LocalMatrix(columns.m_Locals[row]));
-
-			columns.m_IsShown[row] = columns.m_IsVisible[row] & columns.m_IsShown[parent];
-		}
-
-		columns.m_WorldChanged[row] = changed;
-	}
-
-	// Rows [begin, end) of one level: the parents are in earlier levels and already final.
+	// Rows [begin, end) of one level: the parents are in earlier levels and already final. A root's world is its local
+	// transform, a child's is its parent's world times its own. The loop stays in one function: with the two cases in
+	// functions of their own, 1,000,000 nodes in 6 levels took one thread 19 ms instead of 9 ms
+	// (PrismLabScenePropagationBench, MSVC Release).
 	void PropagateRows(const PropagateColumns& columns, u32 begin, u32 end)
 	{
 		for (u32 row = begin; row < end; ++row)
 		{
 			const u32 parent = columns.m_Parents[row];
+			const bool isRoot = parent == scene::NO_ROW;
+			const u8 parentChanged = isRoot ? u8{ 0 } : columns.m_WorldChanged[parent];
+			const u8 changed = columns.m_LocalDirty[row] | parentChanged;
+			columns.m_WorldChanged[row] = changed;
+			columns.m_LocalDirty[row] = 0;
 
-			if (parent == scene::NO_ROW)
+			if (!changed)
 			{
-				PropagateRootRow(columns, row);
+				continue;
+			}
+
+			if (isRoot)
+			{
+				columns.m_Worlds[row] = scene::LocalMatrix(columns.m_Locals[row]);
+				columns.m_IsShown[row] = columns.m_IsVisible[row];
 			}
 			else
 			{
-				PropagateChildRow(columns, row, parent);
-			}
+				columns.m_Worlds[row] =
+					scene::MultiplyAffine(columns.m_Worlds[parent], scene::LocalMatrix(columns.m_Locals[row]));
 
-			columns.m_LocalDirty[row] = 0;
+				columns.m_IsShown[row] = columns.m_IsVisible[row] & columns.m_IsShown[parent];
+			}
 		}
 	}
 

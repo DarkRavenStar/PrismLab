@@ -1446,6 +1446,51 @@ namespace
 	}
 } // namespace
 
+// Offsets written in plain pixels stay at their scale 1 size while the text around them grows, which a phone shows first.
+TEST_CASE("TheViewportFooterAndThePaletteShortcutsStayInsideTheirAreaAtALargeScale")
+{
+	constexpr f32 PHONE_SCALE = 3.0f;
+	constexpr f32 SHORTCUT_MARGIN = 4.0f; // right of a shortcut box at scale 1
+	constexpr f32 ROUNDING_SLACK = 1.0f; // pixels
+	constexpr f32 FOOTER_ALPHA = 150.0f;
+
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	ui::ApplyScaledStyle(ui::GetCurrentContext(), ImGui::GetStyle(), PHONE_SCALE);
+	StartWorkspace(*workspace, "material");
+
+	const ImGuiWindow* const viewport = FindWindowByPrefix("Viewport");
+	REQUIRE(viewport != nullptr);
+	const u32 footerColour = ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), static_cast<u32>(FOOTER_ALPHA));
+	const ImRect footer = BoundsOfColour(*viewport, footerColour);
+	REQUIRE(footer.Min.y < footer.Max.y);
+	CHECK(footer.Max.y <= viewport->WorkRect.Max.y);
+
+	workspace->m_IsPaletteOpen = true;
+	workspace->m_WasPaletteJustOpened = true;
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* results = nullptr;
+
+	for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+	{
+		if (window->WasActive && std::strstr(window->Name, "##palette_results") != nullptr)
+		{
+			results = window;
+		}
+	}
+
+	REQUIRE(results != nullptr);
+	const ImRect boxes = BoundsOfColour(*results, ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND));
+	REQUIRE(boxes.Min.x < boxes.Max.x);
+	CHECK(boxes.Min.x >= results->WorkRect.Min.x);
+	CHECK(boxes.Max.x <= results->WorkRect.Max.x - SHORTCUT_MARGIN * PHONE_SCALE + ROUNDING_SLACK);
+}
+
 TEST_CASE("StressMapShowsItsCameraAllTheWayAround")
 {
 	const HeadlessUI headless;
@@ -2975,6 +3020,22 @@ TEST_CASE("TheFramesPerSecondAreRightHalfASecondAfterARest")
 	PushSamplesOfOneReadout(panel, MakeSample(STEADY_FRAME_MS));
 	CHECK(panel.m_Readout.m_FramesPerSecond == doctest::Approx(1000.0f / STEADY_FRAME_MS));
 	CHECK(panel.m_Readout.m_FrameMs == doctest::Approx(STEADY_FRAME_MS));
+}
+
+// A picture is drawn in software: its frame rate would read as the editor's speed.
+TEST_CASE("TheStatusBarLeavesTheFrameRateOutOfAPicture")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	StartWorkspace(*workspace, "empty");
+	const std::string onScreen = ReadEditorText(*workspace, "History");
+	CHECK(Contains(onScreen, " ms   "));
+	CHECK(Contains(onScreen, " fps"));
+
+	workspace->m_ShouldShowFramesPerSecond = false;
+	const std::string inPicture = ReadEditorText(*workspace, "History");
+	CHECK(Contains(inPicture, "canvas "));
+	CHECK_FALSE(Contains(inPicture, " fps"));
 }
 
 TEST_CASE("TheStressNumbersHoldStillWhileRunIsOn")

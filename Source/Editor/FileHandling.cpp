@@ -441,7 +441,7 @@ namespace editor
 			return false;
 		}
 
-		return !facts.m_HasDocumentFile || facts.m_IsDocumentUnchanged || facts.m_AutosaveTime > facts.m_DocumentTime;
+		return !facts.m_HasDocumentFile || !facts.m_IsAutosaveInDocument;
 	}
 
 	std::string RecoveryRecordPath(std::string_view autosavePath)

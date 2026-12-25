@@ -93,6 +93,27 @@ TEST_CASE("GraphTypeRulesAcceptSelfAndConversions")
 	CHECK(graph::ErrorName(graph::Error::CYCLE)[0] == 'C');
 }
 
+// The first type id past the table and the first slot past the pool are refused, not read.
+TEST_CASE("GraphTypeRulesAndPoolRefuseTheFirstIndexPastTheEnd")
+{
+	graph::TypeRules rules = graph::MakeTypeRules(3);
+	CHECK(graph::AllowTypeConversion(rules, 3, 0) == graph::Error::INVALID_ARGUMENT);
+	CHECK(graph::AllowTypeConversion(rules, 0, 3) == graph::Error::INVALID_ARGUMENT);
+	rules.m_AcceptedTypeMasks[0] = ~u64{ 0 };
+	rules.m_AcceptedTypeMasks[3] = ~u64{ 0 };
+	CHECK((!graph::CanConnectTypes(rules, 3, 0) && !graph::CanConnectTypes(rules, 0, 3)));
+
+	core::HandlePool<PoolItem> pool = core::CreateHandlePool<PoolItem>(2, core::HeapAllocator());
+	const core::Handle<PoolItem> item = core::AllocateHandle(pool, PoolItem{ 5 });
+	core::Handle<PoolItem> pastTheEnd = item;
+	pastTheEnd.m_Index = pool.m_Slots.m_Capacity;
+	CHECK(!graph::IsHandleRetired(pool, item));
+	CHECK(!graph::IsHandleRetired(pool, pastTheEnd));
+	REQUIRE(graph::RetireHandle(pool, item));
+	CHECK(graph::IsHandleRetired(pool, item));
+	core::DestroyHandlePool(pool);
+}
+
 // The benchmarks refuse a list they cannot read in full: reading on would never reach the end of it, and a width of 0
 // would be divided by.
 TEST_CASE("GraphBenchCountListRefusesBadTextAndZero")

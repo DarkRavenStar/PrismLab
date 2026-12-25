@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 #include "Scene/Scene.h"
 
@@ -388,16 +389,11 @@ namespace
 
 	u64 Checksum(const std::vector<core::Affine>& worlds)
 	{
-		u64 hash = 1469598103934665603ull;
+		u64 hash = core::FNV1A_64_OFFSET_BASIS;
 
 		for (const core::Affine& world : worlds)
 		{
-			const u8* bytes = reinterpret_cast<const u8*>(world.m_Values);
-
-			for (size_t i = 0; i < sizeof(core::Affine); ++i)
-			{
-				hash = (hash ^ bytes[i]) * 1099511628211ull;
-			}
+			hash = core::Fnv1a64Bytes(world.m_Values, sizeof(core::Affine), hash);
 		}
 
 		return hash;

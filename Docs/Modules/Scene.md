@@ -125,7 +125,7 @@ A flush moves rows and rewrites `m_SlotRows`, so a handle survives it and a row 
 
 `CreateNode` appends a row (its cost is the walk up to the root, to check the depth limit) and `SetParent` rewrites one entry of the parent column.
 Both only mark the structure dirty.
-`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L910-L941)) repairs the order in one pass of four steps:
+`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L896-L927)) repairs the order in one pass of four steps:
 
 1. `ResolveDepths`:
    the depth of every row, and "dead because an ancestor is dead".
@@ -151,11 +151,11 @@ The levels exist because a parent row is always before its child rows; the alter
 
 ### Transform propagation
 
-`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L1189-L1224)):
+`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L1175-L1210)):
 
 1. Flush the structure.
    If no row is dirty, clear last frame's `m_WorldChanged` flags if any are set, and return: an idle scene costs nothing.
-2. For each level, in order, run the kernel over its rows ([PropagateRows](../../Source/Scene/Scene.cpp#L217-L252)).
+2. For each level, in order, run the kernel over its rows ([PropagateRows](../../Source/Scene/Scene.cpp#L191-L220)).
    A root with a dirty local gets `world = LocalMatrix(local)`.
    A child is recomputed when its own local is dirty or its parent's `m_WorldChanged` is set: `world = parentWorld * LocalMatrix(local)`, and `m_IsShown = own visibility and parent's m_IsShown`.
    `m_WorldChanged` is written for every row, so a change flows down the tree and no further.

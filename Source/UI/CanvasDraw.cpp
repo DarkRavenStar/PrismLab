@@ -52,6 +52,7 @@ namespace
 	constexpr f32 SELECTED_LINK_OUTLINE_WIDTH = ui::CANVAS_SELECTED_LINK_OUTLINE_WIDTH;
 	constexpr f32 MINIMAP_WIDTH = 210.0f;
 	constexpr f32 MINIMAP_HEIGHT = 140.0f;
+	constexpr f32 MINIMAP_ROUNDING = 8.0f;
 	constexpr f32 MINIMAP_WORLD_PADDING = 30.0f; // world units around what the minimap shows
 	constexpr f32 OVERLAY_MARGIN = 12.0f;
 	constexpr f32 ZOOM_BUTTON_SIZE = 28.0f;
@@ -2404,7 +2405,9 @@ namespace
 		const ui::GraphView& graphView = *painter.m_Graph;
 		const ImVec2 a = ToImVec2(overlays.m_Minimap.min);
 		const ImVec2 b = ToImVec2(overlays.m_Minimap.max);
-		painter.m_DrawList->AddRectFilled(a, b, ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND), 8.0f);
+		painter.m_DrawList
+			->AddRectFilled(a, b, ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND), painter.Px(MINIMAP_ROUNDING));
+
 		const ui::Rect viewWorld = ui::VisibleWorldRect(canvasState.m_View, canvasSize);
 		const MinimapTransform map = MakeMinimapTransform(canvasState, overlays.m_Minimap, viewWorld);
 
@@ -2456,7 +2459,7 @@ namespace
 		painter.m_DrawList->AddRect(ToImVec2(viewMin), ToImVec2(viewMax), ui::ThemeColor(ui::ColorRole::ACCENT), 2.0f, 0, 1.5f);
 
 		painter.m_DrawList->PopClipRect();
-		painter.m_DrawList->AddRect(a, b, ui::ThemeColor(ui::ColorRole::BORDER), 8.0f);
+		painter.m_DrawList->AddRect(a, b, ui::ThemeColor(ui::ColorRole::BORDER), painter.Px(MINIMAP_ROUNDING));
 	}
 
 	// The status pill ends before maxRightX (the zoom buttons): the hint goes first, then the text is clipped.

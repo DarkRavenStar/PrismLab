@@ -307,6 +307,9 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
         Tests/LifecycleActionsTests.cpp Tests/SettingsLockTests.cpp Tests/RetiredDescriptorAgeTests.cpp Tests/VulkanDeviceLossTests.cpp Tests/TourPointerTests.cpp Tests/WidgetCoverageTests.cpp Tests/ViewerLightingTests.cpp
         LIBS prismlab::editor)
     set_tests_properties(prismlab_editor_document_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED: a save-block check that cannot run (root)
+    # Random sessions of the material document and the Outliner; environment variables ask for more seeds (Docs/TESTING.md).
+    engine_add_tests(PrismLabEditorRandomTests TEST prismlab_editor_random_tests
+        SOURCES Tests/DocumentRandomEditTests.cpp Tests/OutlinerRandomTests.cpp LIBS prismlab::editor)
     # Its own executable because it replaces the global operator new: what a drag frame's recompile and node read take from the heap.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
         engine_add_tests(PrismLabEditorAllocationTests TEST prismlab_editor_allocation_tests SOURCES Tests/EditorAllocationTests.cpp LIBS prismlab::editor)

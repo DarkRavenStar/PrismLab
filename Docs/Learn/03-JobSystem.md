@@ -97,7 +97,7 @@ A full ring puts the jobs that did not fit in an overflow list instead of runnin
 
 ### A real use
 
-[`UpdateTransforms`](../../Source/Scene/Scene.cpp#L1188) flushes the scene structure when needed; [`FlushStructure`](../../Source/Scene/Scene.cpp#L910) sorts rows by depth so each level of the hierarchy is one contiguous range.
+[`UpdateTransforms`](../../Source/Scene/Scene.cpp#L1175) flushes the scene structure when needed; [`FlushStructure`](../../Source/Scene/Scene.cpp#L896) sorts rows by depth so each level of the hierarchy is one contiguous range.
 Each level is one `ParallelFor`; a level with too few rows runs inline, because starting jobs costs more than the work.
 The levels run one after another because a child needs its parent's matrix first.
 

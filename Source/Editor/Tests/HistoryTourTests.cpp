@@ -3512,6 +3512,192 @@ TEST_CASE("TwoTapsAFingersWidthApartAreADoubleClickAtAPhonesScale")
 	CHECK(io.MouseClickedLastCount[ImGuiMouseButton_Left] == 2);
 }
 
+namespace
+{
+	constexpr f32 LOW_DISPLAY_HEIGHT = 360.0f; // so low that the Inspector and the Library have more rows than room
+
+	// A press at `start`, a move by `delta` in a few frames, and the release.
+	void DragFrom(editor::Workspace& workspace, ImVec2 start, ImVec2 delta, ImGuiMouseSource source)
+	{
+		constexpr u32 MOVE_FRAMES = 8;
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddMouseSourceEvent(source);
+		io.AddMousePosEvent(start.x, start.y);
+		DrawEditorFrame(workspace);
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		DrawEditorFrame(workspace);
+
+		for (u32 frame = 1; frame <= MOVE_FRAMES; ++frame)
+		{
+			const f32 part = static_cast<f32>(frame) / static_cast<f32>(MOVE_FRAMES);
+			io.AddMousePosEvent(start.x + delta.x * part, start.y + delta.y * part);
+			DrawEditorFrame(workspace);
+		}
+
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		DrawEditorFrame(workspace);
+		DrawEditorFrame(workspace);
+	}
+
+	// A finger's press at `start`, a move to `corner` and on to `end`, and the release.
+	void DragThrough(editor::Workspace& workspace, ImVec2 start, ImVec2 corner, ImVec2 end)
+	{
+		constexpr u32 LEG_FRAMES = 6;
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+		io.AddMousePosEvent(start.x, start.y);
+		DrawEditorFrame(workspace);
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		DrawEditorFrame(workspace);
+
+		for (u32 frame = 1; frame <= LEG_FRAMES * 2; ++frame)
+		{
+			const bool isFirstLeg = frame <= LEG_FRAMES;
+			const ImVec2 from = isFirstLeg ? start : corner;
+			const ImVec2 to = isFirstLeg ? corner : end;
+			const u32 step = isFirstLeg ? frame : frame - LEG_FRAMES;
+			const f32 part = static_cast<f32>(step) / static_cast<f32>(LEG_FRAMES);
+			io.AddMousePosEvent(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part);
+			DrawEditorFrame(workspace);
+		}
+
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		DrawEditorFrame(workspace);
+		DrawEditorFrame(workspace);
+	}
+
+	// The middle of the Inspector's row `label`, with the Inspector scrolled to its top.
+	ImVec2 CenterOfInspectorField(editor::Workspace& workspace, ImGuiWindow& inspector, const char* label)
+	{
+		ImGui::SetScrollY(&inspector, 0.0f);
+
+		// past the double click time: a press on the same spot as the last one would type a value instead of dragging it
+		const ImGuiIO& io = ImGui::GetIO();
+		const u32 waitFrames = static_cast<u32>(io.MouseDoubleClickTime / io.DeltaTime) + 2;
+
+		for (u32 frame = 0; frame < waitFrames; ++frame)
+		{
+			DrawEditorFrame(workspace);
+		}
+
+		const std::string name = std::string("Inspector/Field/") + label;
+		const ui::WidgetRow* row = ui::FindWidgetRow(workspace.m_Widgets, name.c_str());
+		REQUIRE(row != nullptr);
+		const ui::Vec2 center = (row->m_Rect.min + row->m_Rect.max) * 0.5f;
+		REQUIRE(center.y < inspector.InnerRect.Max.y);
+
+		return ImVec2(center.x, center.y);
+	}
+
+	// The showcase with its first node selected on a low screen: the Inspector scrolls.
+	ImGuiWindow* OpenLowInspector(editor::Workspace& workspace, editor::WidgetProbe& probe)
+	{
+		ImGui::GetIO().DisplaySize = ImVec2(DISPLAY_WIDTH, LOW_DISPLAY_HEIGHT);
+		editor::InitializeWorkspace(workspace, { .m_Scene = "showcase", .m_IsScripted = true }, { .m_Registry = &Registry() });
+		workspace.m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(workspace.m_Document->View().m_Nodes.size()), false);
+		workspace.m_Canvas.m_IsNodeSelected.Set(0);
+		workspace.m_Probe = &probe;
+
+		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+		{
+			DrawEditorFrame(workspace);
+		}
+
+		ImGuiWindow* const inspector = FindWindowNamed("Inspector");
+		REQUIRE(inspector != nullptr);
+		REQUIRE(inspector->ScrollMax.y > 0.0f);
+
+		return inspector;
+	}
+} // namespace
+
+TEST_CASE("AFingerSwipeFromAValueFieldScrollsTheInspectorAndKeepsTheValue")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::WidgetProbe probe;
+	ImGuiWindow* const inspector = OpenLowInspector(*workspace, probe);
+	const f32 width = workspace->m_Document->View().m_Nodes[0].m_Width;
+	const u32 revision = workspace->m_Document->Revision();
+
+	for (const ImVec2 swipe : { ImVec2(0.0f, -90.0f), ImVec2(30.0f, -90.0f) })
+	{
+		const ImVec2 field = CenterOfInspectorField(*workspace, *inspector, "Width");
+		DragFrom(*workspace, field, swipe, ImGuiMouseSource_TouchScreen);
+		CHECK(inspector->Scroll.y > 0.0f);
+		CHECK(workspace->m_Document->View().m_Nodes[0].m_Width == width);
+		CHECK(workspace->m_Document->Revision() == revision);
+	}
+
+	// a swipe from a checkbox switches nothing
+	const ImVec2 checkbox = CenterOfInspectorField(*workspace, *inspector, "Is Bypassed");
+	DragFrom(*workspace, checkbox, ImVec2(0.0f, -90.0f), ImGuiMouseSource_TouchScreen);
+	CHECK(inspector->Scroll.y > 0.0f);
+	CHECK(workspace->m_Document->Revision() == revision);
+}
+
+TEST_CASE("ASidewaysFingerDragChangesAValueOfAScrollingInspector")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::WidgetProbe probe;
+	ImGuiWindow* const inspector = OpenLowInspector(*workspace, probe);
+	const f32 width = workspace->m_Document->View().m_Nodes[0].m_Width;
+	const ImVec2 field = CenterOfInspectorField(*workspace, *inspector, "Width");
+	DragFrom(*workspace, field, ImVec2(90.0f, -10.0f), ImGuiMouseSource_TouchScreen);
+	CHECK(inspector->Scroll.y == 0.0f);
+	CHECK(workspace->m_Document->View().m_Nodes[0].m_Width != width);
+}
+
+TEST_CASE("AMouseDragOnAValueFieldDoesNotScrollTheInspector")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::WidgetProbe probe;
+	ImGuiWindow* const inspector = OpenLowInspector(*workspace, probe);
+	const f32 width = workspace->m_Document->View().m_Nodes[0].m_Width;
+	const ImVec2 field = CenterOfInspectorField(*workspace, *inspector, "Width");
+	DragFrom(*workspace, field, ImVec2(30.0f, -90.0f), ImGuiMouseSource_Mouse);
+	CHECK(inspector->Scroll.y == 0.0f);
+	CHECK(workspace->m_Document->View().m_Nodes[0].m_Width != width);
+}
+
+TEST_CASE("ADoubleTapStillTypesAValueOfAScrollingInspector")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::WidgetProbe probe;
+	ImGuiWindow* const inspector = OpenLowInspector(*workspace, probe);
+	const ImVec2 field = CenterOfInspectorField(*workspace, *inspector, "Width");
+	DragFrom(*workspace, field, ImVec2(0.0f, 0.0f), ImGuiMouseSource_TouchScreen);
+	CHECK(!ImGui::GetIO().WantTextInput);
+	ImGuiIO& io = ImGui::GetIO();
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+	DrawEditorFrame(*workspace);
+	io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+	DrawEditorFrame(*workspace);
+	DrawEditorFrame(*workspace);
+	CHECK(io.WantTextInput);
+	CHECK(inspector->Scroll.y == 0.0f);
+}
+
+TEST_CASE("AFingerSwipeScrollsTheLibraryAndAddsNoNode")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::WidgetProbe probe;
+	OpenLowInspector(*workspace, probe);
+	const ImGuiWindow* const library = FindWindowNamed("##library_list");
+	REQUIRE(library != nullptr);
+	REQUIRE(library->ScrollMax.y > 0.0f);
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	const u32 revision = workspace->m_Document->Revision();
+	DragFrom(*workspace, library->InnerRect.GetCenter(), ImVec2(20.0f, -90.0f), ImGuiMouseSource_TouchScreen);
+	CHECK(library->Scroll.y > 0.0f);
+	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount);
+	CHECK(workspace->m_Document->Revision() == revision);
+}
+
 TEST_CASE("AFingerDragScrollsTheShortcutsWindowAndLeavesItInPlace")
 {
 	constexpr f32 SWIPE_PIXELS = 90.0f;
@@ -3577,4 +3763,60 @@ TEST_CASE("AFingerDragScrollsTheCommandPaletteAndTheNodeSearch")
 	SwipeUp(*workspace, *search, SWIPE_PIXELS);
 	CHECK(search->Scroll.y > 0.0f);
 	CHECK(workspace->m_IsSearchOpen);
+}
+
+TEST_CASE("AFingerDragThatStartsSidewaysCarriesARowOfALongListAway")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::WidgetProbe probe;
+	OpenLowInspector(*workspace, probe); // the showcase scene has far more rows than the tree shows
+	ImGui::GetIO().DisplaySize = ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT); // high enough to see the rows of the drag
+	ImGui::SetWindowFocus("Outliner");
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const ImGuiWindow* const tree = FindWindowNamed("##tree");
+	REQUIRE(tree != nullptr);
+	REQUIRE(tree->ScrollMax.y > 0.0f);
+	const ui::WidgetRow* const from = ui::FindWidgetRow(workspace->m_Widgets, "OutlinerPanel/TreeNodeEx/Instance 0");
+	REQUIRE(from != nullptr);
+	const ui::Vec2 start = (from->m_Rect.min + from->m_Rect.max) * 0.5f;
+	const ui::WidgetRow* const onto = ui::FindWidgetRow(workspace->m_Widgets, "OutlinerPanel/TreeNodeEx/Instance 2");
+	REQUIRE(onto != nullptr);
+	const ui::Vec2 end = (onto->m_Rect.min + onto->m_Rect.max) * 0.5f;
+	DragThrough(*workspace, ImVec2(start.x, start.y), ImVec2(start.x + 40.0f, start.y), ImVec2(end.x, end.y));
+
+	const scene::SceneTables& sceneTables = workspace->m_OutlinerPanel.m_Scene;
+	const auto rowNamed = [&sceneTables](const char* name)
+	{
+		const auto found = std::ranges::find(sceneTables.m_Names, std::string(name));
+
+		return static_cast<u32>(found - sceneTables.m_Names.begin());
+	};
+
+	CHECK(sceneTables.m_Parents[rowNamed("Instance 0")] == rowNamed("Instance 2"));
+}
+
+TEST_CASE("AFingerDragThatStartsSidewaysCarriesANodeFromTheLibraryToTheGraph")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::WidgetProbe probe;
+	OpenLowInspector(*workspace, probe);
+	const ImGuiWindow* const library = FindWindowNamed("##library_list");
+	REQUIRE(library != nullptr);
+	REQUIRE(library->ScrollMax.y > 0.0f);
+	const ui::WidgetRow* const from = ui::FindWidgetRow(workspace->m_Widgets, "Workspace/Selectable/##kind/Texture Coordinate");
+	REQUIRE(from != nullptr);
+	const ui::Vec2 start = (from->m_Rect.min + from->m_Rect.max) * 0.5f;
+	const ui::WidgetRow* const graph = ui::FindWidgetRow(workspace->m_Widgets, "CanvasDraw/InvisibleButton/##node_canvas");
+	REQUIRE(graph != nullptr);
+	const ui::Vec2 end = (graph->m_Rect.min + graph->m_Rect.max) * 0.5f;
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	DragThrough(*workspace, ImVec2(start.x, start.y), ImVec2(start.x + 60.0f, start.y), ImVec2(end.x, end.y));
+	CHECK(workspace->m_Document->View().m_Nodes.size() == nodeCount + 1);
 }

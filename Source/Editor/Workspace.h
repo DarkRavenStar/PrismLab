@@ -28,6 +28,7 @@
 #include "Platform/ConsoleWindow.h"
 #include "Platform/FileStamp.h"
 #include "UI/Canvas.h"
+#include "UI/FingerScroll.h"
 #include "UI/Inspector.h"
 #include "UI/WidgetTable.h"
 #include "Undo/HistoryRows.h"
@@ -397,6 +398,7 @@ namespace editor
 		FrameGraphPanel m_FrameGraphPanel;
 		// live frame numbers the host measures (PerformancePanel.h), shown as a tab and as the corner HUD
 		PerformancePanel m_PerformancePanel;
+		ui::FingerScroll m_FingerScroll;
 		// the History panel's rows, built again when the shown history changes
 		undo::HistoryLayout m_HistoryLayout;
 		TourRun m_Tour; // the guided tour being played (Tour.h); m_Status IDLE when none
@@ -424,6 +426,9 @@ namespace editor
 		FileRequest m_DialogRequest = FileRequest::NONE; // the last request that TakeFileRequest gave to the host
 		u32 m_DialogDocumentSerial = 0; // m_DocumentSerial of that moment
 		f32 m_FramesPerSecond = 0.0f;
+		// Off in a run with no window (a screenshot, a frame recording, a self test): its rate says nothing about the
+		// editor on a screen, and a picture must not change from run to run.
+		bool m_ShouldShowFramesPerSecond = true;
 		u64 m_FrameIndex = 0;
 		// retained popup hit lists so open search / command palette avoid per-frame vector allocations
 		std::vector<u32> m_SearchHits;

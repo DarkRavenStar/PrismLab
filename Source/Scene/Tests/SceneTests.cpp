@@ -605,6 +605,94 @@ TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 	}
 }
 
+TEST_CASE("AnEditClearsTheChangedFlagsOfTheEditBefore")
+{
+	scene::SceneTables scene;
+	const scene::NodeHandle first = scene::CreateNode(scene, { .m_Name = "first" });
+	const scene::NodeHandle firstChild = scene::CreateNode(scene, { .m_Parent = first, .m_Name = "first child" });
+	const scene::NodeHandle second = scene::CreateNode(scene, { .m_Name = "second" });
+	jobs::JobSystem jobs({ .m_WorkerThreadCount = 0 });
+	scene::UpdateTransforms(scene, jobs);
+
+	scene::SetLocal
+	(
+		scene,
+		first,
+		{
+			.m_Position = { 1.0f, 2.0f, 3.0f },
+		}
+	);
+
+	scene::UpdateTransforms(scene, jobs);
+	CHECK(scene.m_Runtime.m_WorldChanged[scene::RowOf(scene, first)] != 0);
+	CHECK(scene.m_Runtime.m_WorldChanged[scene::RowOf(scene, firstChild)] != 0);
+
+	// No update without an edit lies between the two, so only the row loop can clear the flags.
+	scene::SetLocal
+	(
+		scene,
+		second,
+		{
+			.m_Position = { 4.0f, 5.0f, 6.0f },
+		}
+	);
+
+	scene::UpdateTransforms(scene, jobs);
+	CHECK(scene.m_Runtime.m_WorldChanged[scene::RowOf(scene, first)] == 0);
+	CHECK(scene.m_Runtime.m_WorldChanged[scene::RowOf(scene, firstChild)] == 0);
+	CHECK(scene.m_Runtime.m_WorldChanged[scene::RowOf(scene, second)] != 0);
+	CHECK(AllWorldsMatchReference(scene));
+}
+
+TEST_CASE("WorkersUpdateAPartlyEditedSceneLikeTheSerialPass")
+{
+	constexpr u32 NODE_COUNT = 30000; // levels wide enough for the jobs, see PARALLEL_LEVEL_MIN_ROWS
+	constexpr u32 EDITED_EVERY = 100;
+	constexpr u32 HIDDEN_EVERY = 700;
+	Random random;
+	scene::SceneTables scene;
+	std::vector<scene::NodeHandle> nodes;
+
+	for (u32 i = 0; i < NODE_COUNT; ++i)
+	{
+		scene::NodeDesc desc;
+		desc.m_Local = RandomLocal(random);
+
+		if (i >= 40)
+		{
+			desc.m_Parent = nodes[random.Below(i < 3000 ? i : 3000)];
+		}
+
+		nodes.push_back(scene::CreateNode(scene, desc));
+	}
+
+	jobs::JobSystem workers({ .m_WorkerThreadCount = WORKER_THREADS });
+	scene::UpdateTransforms(scene, workers);
+
+	for (u32 i = 0; i < NODE_COUNT; i += EDITED_EVERY)
+	{
+		scene::SetLocal(scene, nodes[i], RandomLocal(random));
+	}
+
+	for (u32 i = 0; i < NODE_COUNT; i += HIDDEN_EVERY)
+	{
+		scene::SetVisible(scene, nodes[i], false);
+	}
+
+	scene::SceneTables serial = scene;
+	scene::UpdateTransforms(scene, workers);
+	scene::UpdateTransformsSerial(serial);
+	CHECK(AllWorldsMatchReference(scene));
+	CHECK(scene.m_Runtime.m_WorldChanged == serial.m_Runtime.m_WorldChanged);
+	CHECK(scene.m_Runtime.m_IsShown == serial.m_Runtime.m_IsShown);
+	CHECK(scene::SceneChecksum(scene) == scene::SceneChecksum(serial));
+
+	// From nothing: every row again gives the same visibility as the update of the edited rows alone.
+	scene::MarkAllDirty(serial);
+	scene::UpdateTransformsSerial(serial);
+	CHECK(scene.m_Runtime.m_IsShown == serial.m_Runtime.m_IsShown);
+}
+
 TEST_CASE("VisibilityIncludesAncestors")
 {
 	scene::SceneTables scene;

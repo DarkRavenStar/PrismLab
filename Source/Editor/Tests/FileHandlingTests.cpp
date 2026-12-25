@@ -1076,22 +1076,17 @@ TEST_CASE("ScriptedRunsAndRunsWithoutAFolderWriteNoAutosave")
 	CHECK(std::filesystem::is_empty(folder.m_Path));
 }
 
-TEST_CASE("RecoveryIsOfferedForANewerAutosaveOfARunThatIsGone")
+TEST_CASE("RecoveryIsOfferedForWorkThatOnlyTheAutosaveOfAGoneRunHolds")
 {
 	editor::RecoveryFacts facts
 	{
 		.m_HasAutosaveFile = true,
 		.m_HasDocumentFile = true,
-		.m_AutosaveTime = 2,
-		.m_DocumentTime = 1,
 	};
 
 	CHECK(editor::ShouldOfferRecovery(facts));
-	facts.m_DocumentTime = 2; // not newer than the document
+	facts.m_IsAutosaveInDocument = true; // the file holds it all
 	CHECK(!editor::ShouldOfferRecovery(facts));
-	facts.m_IsDocumentUnchanged = true; // the content decides, not the time
-	CHECK(editor::ShouldOfferRecovery(facts));
-	facts.m_IsDocumentUnchanged = false;
 	facts.m_HasDocumentFile = false;
 	CHECK(editor::ShouldOfferRecovery(facts));
 	facts.m_IsWriterRunning = true;
@@ -1419,29 +1414,111 @@ TEST_CASE("ARunThatEndsWithoutAskingAutosavesItsLastChanges")
 	CHECK(third->m_Autosave.m_RecoveryOffers.empty());
 }
 
-TEST_CASE("AnOlderAutosaveAndAScriptedRunGetNoRecoveryOffer")
+TEST_CASE("AnAutosaveThatItsDocumentHoldsAndAScriptedRunGetNoRecoveryOffer")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
 	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
-	{
-		// another program saved it after the crash
-		std::ofstream later(path, std::ios::app | std::ios::binary);
-		later << "\n";
-	}
-	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
-	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
-	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
+	const std::string savedText = ReadTestText(path);
 
+	// another editor made the same change and saved it, with other line ends
+	std::string sameDocument = ReadTestText(autosavePath);
+
+	for (std::size_t end = sameDocument.find('\n'); end != std::string::npos; end = sameDocument.find('\n', end + 2))
+	{
+		sameDocument.insert(end, 1, '\r');
+	}
+
+	{
+		std::ofstream later(path, std::ios::trunc | std::ios::binary);
+		later << sameDocument;
+	}
+
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
+	CHECK(MakeLaterRun(folder.m_Path, 2)->m_Autosave.m_RecoveryOffers.empty());
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
+	CHECK(MakeLaterRun(folder.m_Path, 3)->m_Autosave.m_RecoveryOffers.empty());
+
+	{
+		std::ofstream original(path, std::ios::trunc | std::ios::binary);
+		original << savedText;
+	}
+
 	const std::unique_ptr<editor::Workspace> scripted = MakeFileWorkspace();
 	scripted->m_Options.m_IsScripted = true;
-	editor::EnableAutosave(*scripted, folder.m_Path.c_str(), 3);
+	editor::EnableAutosave(*scripted, folder.m_Path.c_str(), 4);
 	editor::FindRecoveryOffers(*scripted);
 	CHECK(scripted->m_Autosave.m_RecoveryOffers.empty());
 	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+}
+
+TEST_CASE("WorkThatASecondEditorSavedOverIsOfferedAndBothVersionsStay")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	REQUIRE(editor::SaveDocumentToPath(*MakeFileWorkspace(), path.c_str()));
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*crashed, path.c_str()));
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	REQUIRE(!autosavePath.empty());
+	const std::string autosaveText = ReadTestText(autosavePath);
+
+	// a second editor saves its own change to the file, later than the autosave
+	const std::unique_ptr<editor::Workspace> second = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*second, path.c_str()));
+	MoveFirstNode(*second);
+	MoveFirstNode(*second);
+	editor::SaveOpenDocument(*second);
+	REQUIRE(!second->m_Document->IsModified());
+	const std::string secondText = ReadTestText(path);
+	REQUIRE(secondText != autosaveText);
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	CHECK(next->m_Autosave.m_RecoveryOffers[0].m_IsDocumentSavedSince);
+	CHECK(!next->m_Document->IsModified()); // offered, not applied
+
+	REQUIRE(editor::RecoverAutosave(*next));
+	const editor::MaterialDocument* recovered = dynamic_cast<const editor::MaterialDocument*>(next->m_Document.get());
+	REQUIRE(recovered != nullptr);
+	CHECK(editor::WriteDocumentText(FileTestRegistry(), editor::DescribeDocumentFile(*recovered)) == autosaveText);
+	CHECK(next->m_Document->IsModified());
+	CHECK(next->m_DocumentPath.empty()); // Save asks for a name
+	editor::SaveOpenDocument(*next);
+	CHECK(next->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
+	CHECK(ReadTestText(path) == secondText);
+}
+
+TEST_CASE("WorkOverADocumentThatCannotBeReadAsOneIsStillOffered")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
+	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
+	REQUIRE(!autosavePath.empty());
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), "half a docu") == platform::PlatformStatus::OK);
+	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	CHECK(next->m_Autosave.m_RecoveryOffers[0].m_IsDocumentSavedSince);
+}
+
+TEST_CASE("AnOfferOfAnUntouchedDocumentDoesNotSayItWasSavedSince")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
+	REQUIRE(!AutosaveChanges(*crashed, folder.m_Path, 1).empty());
+
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
+	CHECK(!next->m_Autosave.m_RecoveryOffers[0].m_IsDocumentSavedSince);
 }
 
 // A document out of an archive packed further east, or on a share whose clock is ahead, has a time in the future.
@@ -1904,6 +1981,7 @@ TEST_CASE("ARecoveredDocumentAsksBeforeItReplacesALaterChangeOfItsFile")
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path + "/", 1);
 	REQUIRE(!autosavePath.empty());
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1)); // the autosave is the newer one
+	const std::string savedText = ReadTestText(path);
 
 	for (const bool isChanged : { false, true })
 	{
@@ -1928,13 +2006,14 @@ TEST_CASE("ARecoveredDocumentAsksBeforeItReplacesALaterChangeOfItsFile")
 			break;
 		}
 
-		// the autosave again, for the second round
+		// the autosave again, for the second round, and the file without the work it holds
 		REQUIRE(platform::WriteFileAtomically(autosavePath.c_str(), autosaved) == platform::PlatformStatus::OK);
 		WriteTestRecord(autosavePath, record);
 		editor::RemoveRecoveryRecords(*next);
 		editor::SaveOpenDocument(*next);
 		CHECK(!next->m_IsOverwriteQuestionOpen);
 		CHECK(!next->m_Document->IsModified());
+		REQUIRE(platform::WriteFileAtomically(path.c_str(), savedText) == platform::PlatformStatus::OK);
 		SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
 	}
 }

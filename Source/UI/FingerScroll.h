@@ -1,12 +1,31 @@
 // Source/UI/FingerScroll.h
-// Finger-drag scrolling for a Dear ImGui window: Dear ImGui scrolls by wheel and scrollbar only, and a touch screen
-// sends neither over a list.
+// Finger-drag scrolling for Dear ImGui windows: Dear ImGui scrolls by wheel and scrollbar only, and a touch screen
+// sends neither over a panel or a list. A mouse drag does nothing here.
 
 #pragma once
 
+#include "Core/BasicTypes.h"
+
 namespace ui
 {
-	// Scrolls the current window as a finger drags over it; call it after the window's items. True while the press held,
-	// or just released, is such a drag: its release is a swipe, not a click. A mouse drag does nothing.
-	[[nodiscard]] bool ScrollWindowByFingerDrag();
+	// The finger's press, from the press to the release.
+	struct FingerScroll
+	{
+		u32 m_WindowId = 0; // the window a vertical swipe of this press scrolls; 0: none
+		f32 m_HeldTravelSquared = 0.0f; // the press's travel, kept from the widgets while the direction is open
+		f32 m_WindowX = 0.0f; // where that window was at the press
+		f32 m_WindowY = 0.0f;
+		bool m_IsScrolling = false;
+	};
+
+	// Call once per frame, after NewFrame and before the first window. A press inside a window with more rows than room,
+	// or inside a child of one, scrolls it once the finger has moved TOUCH_DRAG_THRESHOLD_PIXELS mostly up or down: the
+	// widget under the finger lets go and keeps its value. A mostly sideways press stays the widget's own drag, and so
+	// does a press that already changed a value (a slider, a colour square). Popups and canvas children are left alone.
+	// isViewHeld: a picture that turns every way holds the press.
+	void UpdateFingerScroll(FingerScroll& scroll, bool isViewHeld);
+
+	// True while the press held, or just released, is a finger swipe that started in the current window: its release is
+	// not a click.
+	[[nodiscard]] bool IsFingerSwipeOverWindow();
 } // namespace ui

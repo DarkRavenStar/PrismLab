@@ -4010,6 +4010,7 @@ namespace
 #endif
 		options.m_Workspace.m_ExampleFolder = exampleFolder.c_str();
 		editor::InitializeWorkspace(workspace, options.m_Workspace, *host.m_Engine);
+		workspace.m_ShouldShowFramesPerSecond = !host.m_IsHeadless;
 		workspace.m_SystemConsole = platform::ReadSystemConsole();
 		std::string settingsPath;
 		LoadHostSettings(host, settingsPath);

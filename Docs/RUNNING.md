@@ -145,7 +145,8 @@ A window that is asked for a scene it cannot build falls back to `material` and 
   With two copies of the editor open, each saves only the settings that it changed and adds the files that it opened, so neither undoes the other's.
   Unsaved edits in the Outliner are copied the same way, to `<model>_<run>-0_autosave.scene.json`.
   The settings field `m_AutosaveIntervalSeconds` takes any value: 0 is off, anything else is at least 10 seconds.
-- **After an unclean exit**, the next start asks about an autosave whose document is unchanged since or older, or was never saved.
+- **After an unclean exit**, the next start asks about an autosave that holds something its document does not, or whose document was never saved.
+  When the document was saved again since, the question says so.
   Recover opens it as unsaved changes of that file and renames the autosave file for the new run.
   When the document's file was changed after the autosave, the autosave is left alone and Save asks for a name.
   When another program changed the file earlier, Save asks before it replaces that change.

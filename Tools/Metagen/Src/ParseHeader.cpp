@@ -26,7 +26,7 @@ namespace metagen
 		// Thread-safety annotations that may stand behind the name of a data member (Source/Core/ThreadSafety.h and the names
 		// Clang's documentation uses). A fixed list: with any other macro, `f32 m_A MACRO(b);` reads like the function
 		// `API f32 Length(int count);`.
-		constexpr const char* MEMBER_ANNOTATION_MACROS[] =
+		constexpr std::string_view MEMBER_ANNOTATION_MACROS[] =
 		{
 			"CORE_GUARDED_BY",
 			"GUARDED_BY",
@@ -121,7 +121,7 @@ namespace metagen
 
 		bool IsMemberAnnotation(const Token& token)
 		{
-			for (const char* macro : MEMBER_ANNOTATION_MACROS)
+			for (const std::string_view macro : MEMBER_ANNOTATION_MACROS)
 			{
 				if (token.Is(macro))
 				{
@@ -135,10 +135,12 @@ namespace metagen
 		// The index behind the annotation call that starts at `index`; `index` itself when none does, or when it has no end.
 		size_t SkipMemberAnnotation(const std::vector<Token>& tokens, size_t index)
 		{
-			const bool isAnnotation = IsMemberAnnotation(tokens[index]);
-			const bool isCall = IsCallStart(tokens, index, tokens.size());
+			if (!IsMemberAnnotation(tokens[index]))
+			{
+				return index;
+			}
 
-			if (!isAnnotation || !isCall)
+			if (!IsCallStart(tokens, index, tokens.size()))
 			{
 				return index;
 			}
@@ -168,8 +170,10 @@ namespace metagen
 		// Takes the calls of the annotation macros out of the tokens: they say nothing about the member they stand behind.
 		void RemoveMemberAnnotations(std::vector<Token>& tokens)
 		{
-			size_t kept = 0;
-			size_t index = 0;
+			// Most headers hold no annotation: nothing moves before the first one.
+			const auto firstAnnotation = std::find_if(tokens.begin(), tokens.end(), IsMemberAnnotation);
+			size_t index = static_cast<size_t>(firstAnnotation - tokens.begin());
+			size_t kept = index;
 
 			while (index < tokens.size())
 			{

@@ -29,7 +29,10 @@ For a short tour of each layer with code, read [A tour of the layers](#a-tour-of
   Systems exchange tables and handles, not pointers into each other's internals.
   A system can be tested alone with its inputs built by hand.
 - **C-like C++20.**
-  Aggregates with default member values, designated initializers, `std::span`, no inheritance hierarchies, no exceptions in core code, explicit error values.
+  Aggregates with default member values, designated initializers, `std::span`, no exceptions in core code, explicit error values.
+  No inheritance hierarchies, with one exception: the editor's documents.
+  The panels work on whichever document is open through one virtual interface, [`IDocument`](../Source/Editor/Document.h).
+  `GraphDocument` implements it, `MaterialDocument` extends `GraphDocument`, and `MockDocument` implements it on plain arrays for comparison and tests.
 
 ## Layers
 

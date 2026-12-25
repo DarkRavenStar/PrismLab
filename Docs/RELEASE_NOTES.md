@@ -75,6 +75,7 @@ These are the ones a user would notice most.
 - Linux is tested only in WSL and without a graphics processor; the editor has not run on a native Linux desktop.
 - On the PC, pictures are compared on one graphics card, an NVIDIA GeForce RTX 4070.
 - On the phone, touch is tested only with simulated input.
+- On a phone, the File menu can be taller than the screen: `Quit` is cut off, and menus do not scroll by finger. The Back button also closes the editor.
 - HarmonyOS phones and Adreno graphics processors are not tested; macOS and iOS have never been built.
 - The material output has seven of the OpenPBR inputs: base colour, metalness, roughness, index of refraction, emission colour, normal and opacity.
   The lit preview draws every material opaque.

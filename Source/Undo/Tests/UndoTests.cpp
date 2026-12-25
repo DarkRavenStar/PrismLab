@@ -2043,6 +2043,342 @@ TEST_CASE("HistoryRowsKeepTheOldestChildInItsParentsColumn")
 	CHECK((rows[0].m_Step == 4 && rows[0].m_Column == 1 && rows[0].m_ParentColumn == 1));
 }
 
+TEST_CASE("HistoryRowsMarkOnlyTheCurrentAndTheSavedState")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	SetValue(history, counter, 1, "One");
+	SetValue(history, counter, 2, "Two");
+	undo::MarkSaved(history);
+	SetValue(history, counter, 3, "Three");
+	std::vector<undo::HistoryRow> rows;
+	undo::BuildHistoryRows(history, rows);
+	REQUIRE(rows.size() == 4);
+
+	for (const undo::HistoryRow& row : rows)
+	{
+		CAPTURE(row.m_Step);
+		CHECK(row.m_IsCurrent == (row.m_Step == 3));
+		CHECK(row.m_IsSaved == (row.m_Step == 2));
+	}
+}
+
+// The panel and a domain's own apply read what a change names: the operation and the target, also after a restart.
+TEST_CASE("AChangeKeepsItsOperationAndItsTargetInTheHistoryAndInItsFile")
+{
+	const char* const operationNames[] = { "add", "remove", "rename" };
+	const undo::ChangeDomain domain =
+	{
+		.m_Name = "named operations",
+		.m_OpNames = operationNames,
+		.m_OpCount = 3,
+	};
+
+	undo::UndoHistory history = undo::CreateHistory();
+	undo::ChangeDesc desc;
+	desc.m_Domain = &domain;
+	desc.m_Op = 2;
+	desc.m_TargetIndex = 7;
+	desc.m_TargetGeneration = 9;
+	desc.m_Offset = 4;
+	desc.m_Path = "row 7";
+	const u8 payload[2] = { 1, 2 };
+	undo::RecordChange(history, desc, { payload, 1 }, { payload + 1, 1 });
+
+	const undo::ChangeDomain* const domains[] = { &domain };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 5 };
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+	undo::UndoHistory loaded;
+	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+
+	for (const undo::UndoHistory* side : { &history, &loaded })
+	{
+		REQUIRE(side->m_Changes.size() == 1);
+		const undo::UndoChange& change = side->m_Changes[0];
+		CHECK((change.m_Op == 2 && change.m_TargetIndex == 7 && change.m_TargetGeneration == 9 && change.m_Offset == 4));
+		CHECK(std::strcmp(undo::OpName(change), "rename") == 0);
+	}
+
+	// one past the last operation: no name, and a file with it is refused
+	history.m_Changes[0].m_Op = 3;
+	CHECK(std::strcmp(undo::OpName(history.m_Changes[0]), "") == 0);
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::MALFORMED);
+}
+
+// Every index of the file is refused when it is one past the end, where a check that is off by one would let it through.
+TEST_CASE("SavedHistoryRefusesIndicesOnePastTheEnd")
+{
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 8 };
+	undo::UndoHistory good = undo::CreateHistory();
+	Counter counter;
+	SetValue(good, counter, 1, "One");
+	SetValue(good, counter, 2, "Two");
+	const u32 stepCount = undo::StepCount(good);
+	const u32 byteCount = static_cast<u32>(good.m_Bytes.size());
+
+	const auto readBack = [&](const undo::UndoHistory& history)
+	{
+		std::vector<u8> bytes;
+		REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+		undo::UndoHistory loaded;
+
+		return undo::ReadHistory(bytes, context, loaded);
+	};
+
+	CHECK(readBack(good) == undo::UndoFileStatus::OK);
+
+	undo::UndoHistory bad = good;
+	bad.m_Current = stepCount;
+	CHECK(readBack(bad) == undo::UndoFileStatus::MALFORMED);
+	bad = good;
+	bad.m_Saved = stepCount;
+	CHECK(readBack(bad) == undo::UndoFileStatus::MALFORMED);
+	bad = good;
+	bad.m_Steps[2].m_Parent = 2;
+	CHECK(readBack(bad) == undo::UndoFileStatus::MALFORMED);
+	bad = good;
+	bad.m_Steps[2].m_FirstChild = stepCount;
+	CHECK(readBack(bad) == undo::UndoFileStatus::MALFORMED);
+	bad = good;
+	bad.m_NextStepId = bad.m_Steps[2].m_Id;
+	CHECK(readBack(bad) == undo::UndoFileStatus::MALFORMED);
+	bad = good;
+	bad.m_Changes[1].m_NewBegin = byteCount - bad.m_Changes[1].m_NewSize + 1;
+	CHECK(readBack(bad) == undo::UndoFileStatus::MALFORMED);
+
+	// a history whose saved state is gone is a good one
+	undo::UndoHistory unsaved = good;
+	unsaved.m_Saved = undo::NO_STEP;
+	CHECK(readBack(unsaved) == undo::UndoFileStatus::OK);
+}
+
+TEST_CASE("AReflectedVectorIsRecordedWhenOnlyItsSizeChanges")
+{
+	const std::vector<u32> states[] =
+	{
+		{},
+		{ 1 },
+		{ 1, 2 },
+		{ 1, 3 },
+		{ 1 },
+		{},
+	};
+
+	const auto recordEdit = [](const std::vector<u32>& from, const std::vector<u32>& to)
+	{
+		undo::UndoHistory history = undo::CreateHistory();
+		undo_test::Material material;
+		material.m_Layers = from;
+		const undo_test::Material before = material;
+		material.m_Layers = to;
+		const undo::ChangeTarget target = { .m_Index = 6, .m_Generation = 4 };
+		undo::BeginStep(history, "Edit layers");
+		const undo::RecordedDiff diff =
+			undo::RecordReflectedDiff(history, &undo::OBJECT_FIELDS, target, MaterialType(), &before, &material);
+
+		undo::EndStep(history);
+
+		if (from == to)
+		{
+			CHECK(diff.m_ChangeCount == 0);
+			CHECK(!undo::CanUndo(history));
+
+			return;
+		}
+
+		REQUIRE(diff.m_ChangeCount == 1);
+		CHECK((history.m_Changes[0].m_TargetIndex == 6 && history.m_Changes[0].m_TargetGeneration == 4));
+		const undo::DomainBinding bindings[] =
+		{
+			undo::BindObject(&undo::OBJECT_FIELDS, material, &MaterialType()),
+		};
+
+		REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+		CHECK(material.m_Layers == from);
+		REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+		CHECK(material.m_Layers == to);
+	};
+
+	for (const std::vector<u32>& from : states)
+	{
+		for (const std::vector<u32>& to : states)
+		{
+			CAPTURE(from.size());
+			CAPTURE(to.size());
+			recordEdit(from, to);
+		}
+	}
+}
+
+TEST_CASE("ClearingAHistoryKeepsItsLimitsAndItsClock")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	SetValue(history, counter, 1, "One");
+	undo::SetStepLimit(history, 11);
+	undo::SetByteLimit(history, 12345);
+	history.m_StartTicks -= 60000; // as if the history had been made a minute ago
+	const u64 startTicks = history.m_StartTicks;
+	undo::ClearHistory(history, bindings);
+	CHECK((history.m_StepLimit == 11 && history.m_ByteLimit == 12345 && history.m_StartTicks == startTicks));
+	CHECK((
+		history.m_Steps[undo::ROOT_STEP].m_TimeMs >= 60000 &&
+			history.m_Steps[undo::ROOT_STEP].m_TimeMs <= undo::NowMs(history)
+	));
+}
+
+TEST_CASE("AChangeIsAppliedOnlyOnTheWayFromTheCurrentStepToTheRoot")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	// Steps 1 and 2 lead to the two branches 3 and 4; the change of step n has the index n - 1. Step 4 is current.
+	BuildBranchedHistory(history, counter, bindings);
+	REQUIRE(history.m_Changes.size() == 4);
+	CHECK(undo::IsChangeApplied(history, history.m_Changes[0]));
+	CHECK(undo::IsChangeApplied(history, history.m_Changes[1]));
+	CHECK_FALSE(undo::IsChangeApplied(history, history.m_Changes[2]));
+	CHECK(undo::IsChangeApplied(history, history.m_Changes[3]));
+
+	REQUIRE(undo::JumpToStep(history, bindings, 1) == undo::UndoError::NONE);
+	CHECK(undo::IsChangeApplied(history, history.m_Changes[0]));
+	CHECK_FALSE(undo::IsChangeApplied(history, history.m_Changes[1]));
+	CHECK_FALSE(undo::IsChangeApplied(history, history.m_Changes[2]));
+	CHECK_FALSE(undo::IsChangeApplied(history, history.m_Changes[3]));
+
+	REQUIRE(undo::JumpToStep(history, bindings, undo::ROOT_STEP) == undo::UndoError::NONE);
+
+	for (const undo::UndoChange& change : history.m_Changes)
+	{
+		CHECK_FALSE(undo::IsChangeApplied(history, change));
+	}
+}
+
+TEST_CASE("AStepOnePastTheLastIsRefused")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	SetValue(history, counter, 1, "One");
+	const u32 stepCount = undo::StepCount(history);
+	CHECK(undo::JumpToStep(history, bindings, stepCount) == undo::UndoError::NO_SUCH_STEP);
+	CHECK(undo::SelectRedoChild(history, stepCount, 1) == undo::UndoError::NO_SUCH_STEP);
+	CHECK(undo::SelectRedoChild(history, undo::ROOT_STEP, stepCount) == undo::UndoError::NO_SUCH_STEP);
+	CHECK((history.m_Current == 1 && counter.m_Value == 1));
+}
+
+TEST_CASE("ALabelLongerThanItsPlaceIsCut")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const std::string longest(undo::LABEL_CAPACITY - 1, 'a');
+
+	// one below the limit, at it, one above it and far above it
+	const std::size_t lengths[] =
+	{
+		undo::LABEL_CAPACITY - 1,
+		undo::LABEL_CAPACITY,
+		undo::LABEL_CAPACITY + 1,
+		4 * undo::LABEL_CAPACITY,
+	};
+
+	for (const std::size_t length : lengths)
+	{
+		CAPTURE(length);
+		const std::string label(length, 'a');
+		SetValue(history, counter, counter.m_Value + 1, label.c_str());
+		CHECK(undo::UndoLabel(history) == longest);
+	}
+}
+
+TEST_CASE("StepsMadeAfterLoadingAHistoryAreNewerThanTheSavedOnes")
+{
+	constexpr u64 AGE_MS = 60000;
+	constexpr u64 TOLERANCE_MS = 30000; // far more than this test runs
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	history.m_StartTicks -= AGE_MS; // as if the history had been made a minute ago
+	SetValue(history, counter, 1, "Saved");
+	const u64 savedTimeMs = history.m_Steps[1].m_TimeMs;
+	CHECK((savedTimeMs >= AGE_MS && savedTimeMs < AGE_MS + TOLERANCE_MS));
+
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 42 };
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+	undo::UndoHistory loaded;
+	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+	// a file holds wall clock times, so a loaded history counts from another origin than the one it was written from
+	const u64 loadedTimeMs = loaded.m_Steps[1].m_TimeMs;
+	SetValue(loaded, counter, 2, "New");
+	const u64 newTimeMs = loaded.m_Steps[2].m_TimeMs;
+	CHECK((newTimeMs >= loadedTimeMs && newTimeMs < loadedTimeMs + TOLERANCE_MS));
+}
+
+// Cancelling a drag that goes on takes back only that part; a save made in it saw what is taken back.
+TEST_CASE("CancellingAReopenedDragForgetsASaveOnlyWhenItWroteSomething")
+{
+	constexpr u64 DRAG_KEY = 4;
+
+	for (const bool hasWritten : { false, true })
+	{
+		CAPTURE(hasWritten);
+		undo::UndoHistory history = undo::CreateHistory();
+		Counter counter;
+		const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+		SetValue(history, counter, 1, "Drag", DRAG_KEY);
+		undo::BeginStep(history, "Drag", DRAG_KEY);
+		REQUIRE(undo::StepCount(history) == 2); // the same step, open again
+
+		if (hasWritten)
+		{
+			SetValue(history, counter, 2, "Drag", DRAG_KEY);
+		}
+
+		undo::MarkSaved(history);
+		REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+		CHECK(counter.m_Value == 1);
+		CHECK(undo::IsModified(history) == hasWritten);
+	}
+}
+
+// Like the test of two overlapping patches, with another row's patch between them: every later patch is looked at.
+TEST_CASE("CancellingKeepsAPatchThatALaterOneOverlapsAfterAnotherRowsPatch")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	std::vector<DragRow> rows(2);
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &DRAG_ROWS, .m_Context = &rows },
+	};
+
+	const auto fill = [&](u32 row, u32 first, u32 end, u8 value)
+	{
+		const std::vector<DragRow> before = rows;
+		std::memset(rows[row].m_Bytes + first, value, end - first);
+		undo::RecordRowsDiff(history, &DRAG_ROWS, 0, "rows", std::span<const DragRow>(before), std::span<const DragRow>(rows));
+	};
+
+	undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+	fill(0, 0, 8, 1);
+	fill(1, 0, 8, 5);
+	fill(0, 4, 12, 2);
+	undo::EndStep(history);
+	const std::vector<DragRow> kept = rows;
+	undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
+	fill(0, 0, 4, 3);
+	REQUIRE(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
+	CHECK((SameRow(rows[0], kept[0]) && SameRow(rows[1], kept[1])));
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK((SameRow(rows[0], DragRow{}) && SameRow(rows[1], DragRow{})));
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK((SameRow(rows[0], kept[0]) && SameRow(rows[1], kept[1])));
+}
+
 // The kept rows are built again after everything that changes one, and at no other time.
 TEST_CASE("HistoryRowsAreBuiltAgainOnlyAfterAChange")
 {

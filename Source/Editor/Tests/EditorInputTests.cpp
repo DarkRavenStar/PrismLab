@@ -12,6 +12,7 @@
 #include "imgui_internal.h"
 
 #include "Editor/EditorHostSupport.h"
+#include "UI/FingerScroll.h"
 #include "UI/Theme.h"
 
 namespace
@@ -27,6 +28,8 @@ namespace
 	constexpr f32 SLIDER_WIDTH = 400.0f;
 	constexpr f32 SLIDER_MINIMUM = 0.0f;
 	constexpr f32 SLIDER_MAXIMUM = 1.0f;
+	const ImVec2 VALUE_POSITION = ImVec2(100.0f, 450.0f);
+	constexpr f32 ROWS_BELOW_HEIGHT = 900.0f; // more than the window holds: a finger can scroll it
 	constexpr u32 PINCH_SAMPLES = 60; // a second of two moving fingers
 	constexpr f32 PINCH_SCALE = 1.02f; // of the finger distance, per sample
 
@@ -41,6 +44,12 @@ namespace
 		u32 m_DoubleClickCount = 0;
 		f32 m_SliderValue = 0.0f; // of the slider below the button
 		f32 m_WheelNotches = 0.0f; // sum over the frames
+		ui::FingerScroll m_FingerScroll;
+		bool m_HasMoreRowsThanRoom = false; // adds a value with a menu, and rows below the window's end
+		f32 m_Value = 5.0f;
+		bool m_IsValueMenuOpen = false;
+		f32 m_ScrollY = 0.0f;
+		f32 m_ScrollMaximumY = 0.0f;
 		u64 m_EventNanoseconds = 0; // when SDL got the next finger event; 0: now
 
 		TouchedButton()
@@ -71,6 +80,7 @@ namespace
 			for (u32 frame = 0; frame < count; ++frame)
 			{
 				ImGui::NewFrame();
+				ui::UpdateFingerScroll(m_FingerScroll, false);
 				m_DoubleClickCount += ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) ? 1u : 0u;
 				m_WheelNotches += ImGui::GetIO().MouseWheel;
 				ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -86,6 +96,25 @@ namespace
 				ImGui::SetCursorScreenPos(SLIDER_POSITION);
 				ImGui::SetNextItemWidth(SLIDER_WIDTH);
 				ImGui::SliderScalar("##slider", ImGuiDataType_Float, &m_SliderValue, &SLIDER_MINIMUM, &SLIDER_MAXIMUM);
+
+				if (m_HasMoreRowsThanRoom)
+				{
+					ImGui::SetCursorScreenPos(ImVec2(VALUE_POSITION.x, VALUE_POSITION.y - ImGui::GetScrollY()));
+					ImGui::SetNextItemWidth(SLIDER_WIDTH);
+					ImGui::DragScalar("##value", ImGuiDataType_Float, &m_Value, 1.0f);
+					m_IsValueMenuOpen = ImGui::BeginPopupContextItem();
+
+					if (m_IsValueMenuOpen)
+					{
+						ImGui::MenuItem("Reset");
+						ImGui::EndPopup();
+					}
+
+					ImGui::Dummy(ImVec2(SLIDER_WIDTH, ROWS_BELOW_HEIGHT));
+					m_ScrollY = ImGui::GetScrollY();
+					m_ScrollMaximumY = ImGui::GetScrollMaxY();
+				}
+
 				ImGui::End();
 				ImGui::Render();
 			}
@@ -218,6 +247,61 @@ namespace
 		ImGui::Render();
 
 		return bars;
+	}
+
+	constexpr f32 PANEL_WIDTH = 400.0f;
+	constexpr f32 PANEL_HEIGHT = 300.0f;
+	const ImVec2 PANEL_POSITION = ImVec2(100.0f, 100.0f);
+	constexpr f32 SWIPE_PIXELS = 90.0f;
+
+	// One frame of the finger scrolling and of the windows `draw` makes.
+	template <typename Draw>
+	void DrawScrollFrame(ui::FingerScroll& scroll, const Draw& draw)
+	{
+		ImGui::NewFrame();
+		ui::UpdateFingerScroll(scroll, false);
+		draw();
+		ImGui::Render();
+	}
+
+	// A finger's press at `start`, a move by `delta` in a few frames, and the release.
+	template <typename Draw>
+	void SwipeFinger(ui::FingerScroll& scroll, ImVec2 start, ImVec2 delta, const Draw& draw)
+	{
+		constexpr u32 MOVE_FRAMES = 8;
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+		io.AddMousePosEvent(start.x, start.y);
+		DrawScrollFrame(scroll, draw);
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+		DrawScrollFrame(scroll, draw);
+
+		for (u32 frame = 1; frame <= MOVE_FRAMES; ++frame)
+		{
+			const f32 part = static_cast<f32>(frame) / static_cast<f32>(MOVE_FRAMES);
+			io.AddMousePosEvent(start.x + delta.x * part, start.y + delta.y * part);
+			DrawScrollFrame(scroll, draw);
+		}
+
+		io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+		DrawScrollFrame(scroll, draw);
+		DrawScrollFrame(scroll, draw);
+	}
+
+	// Begins a movable window with more rows than room; the caller adds its widgets and calls EndScrollingPanel.
+	void BeginScrollingPanel()
+	{
+		ImGui::SetNextWindowPos(PANEL_POSITION, ImGuiCond_Appearing);
+		ImGui::SetNextWindowSize(ImVec2(PANEL_WIDTH, PANEL_HEIGHT));
+		ImGui::Begin("panel");
+	}
+
+	void EndScrollingPanel(ImVec2& position, f32& scrollY)
+	{
+		ImGui::Dummy(ImVec2(1.0f, ROWS_BELOW_HEIGHT));
+		position = ImGui::GetWindowPos();
+		scrollY = ImGui::GetScrollY();
+		ImGui::End();
 	}
 } // namespace
 
@@ -406,6 +490,27 @@ TEST_CASE("ALongPressOrASecondFingerOnASliderKeepsItsValue")
 		CAPTURE(isLongPress);
 		CHECK(touched.m_SliderValue == valueAtTheFinger);
 	}
+}
+
+TEST_CASE("ALongPressOnAValueInAScrollingPanelStillOpensItsMenu")
+{
+	TouchedButton touched;
+	touched.m_HasMoreRowsThanRoom = true;
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	REQUIRE(touched.m_ScrollMaximumY > 0.0f);
+	const ImVec2 field = ImVec2(VALUE_POSITION.x + SLIDER_WIDTH * 0.5f, VALUE_POSITION.y + 10.0f);
+	const ImVec2 wobbled = ImVec2(field.x + 6.0f, field.y - 6.0f); // less than a swipe, enough for a value drag
+	touched.PutFirstFingerDown(field);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	REQUIRE(touched.m_FingerScroll.m_WindowId != 0);
+	touched.MoveFirstFinger(wobbled);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	SDL_Delay(LONG_PRESS_WAIT_MILLISECONDS);
+	touched.SendFinger(SDL_EVENT_FINGER_MOTION, 1, wobbled);
+	touched.DrawFrames(FRAMES_TO_SETTLE);
+	CHECK(touched.m_IsValueMenuOpen);
+	CHECK(touched.m_Value == 5.0f);
+	CHECK(touched.m_ScrollY == 0.0f);
 }
 
 // Android's SDL makes touch events of a mouse, too.
@@ -705,4 +810,264 @@ TEST_CASE("OnlyAResetOfTheDeviceLosesTheTexturesOfTheRenderer")
 	CHECK_FALSE(editor_host::AreRendererTexturesLost(event));
 	event.type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
 	CHECK_FALSE(editor_host::AreRendererTexturesLost(event));
+}
+
+// A menu keeps Dear ImGui's own behaviour: the item under the released finger runs, so the menu must not move with it.
+TEST_CASE("AFingerSwipeDoesNotCarryAMenuItemAlongToItsRelease")
+{
+	TouchedButton context;
+	ui::FingerScroll scroll;
+	ImVec2 item = ImVec2(0.0f, 0.0f);
+	bool hasRunThePressedItem = false;
+	f32 scrollY = 0.0f;
+	bool isOpened = false;
+	const auto draw = [&]
+	{
+		if (!isOpened)
+		{
+			ImGui::OpenPopup("menu");
+			isOpened = true;
+		}
+
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+
+		if (!ImGui::BeginPopup("menu"))
+		{
+			return;
+		}
+
+		for (u32 i = 0; i < 60; ++i)
+		{
+			ImGui::PushID(static_cast<int>(i));
+			const bool isRun = ImGui::MenuItem("item");
+			hasRunThePressedItem = hasRunThePressedItem || (isRun && i == 10);
+			ImGui::PopID();
+
+			if (i == 10)
+			{
+				item = ImVec2(ImGui::GetItemRectMin().x + 10.0f, ImGui::GetItemRectMin().y + 5.0f);
+			}
+		}
+
+		scrollY = ImGui::GetScrollY();
+		ImGui::EndPopup();
+	};
+
+	for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+	{
+		DrawScrollFrame(scroll, draw);
+	}
+
+	SwipeFinger(scroll, item, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+	CHECK(!hasRunThePressedItem);
+	CHECK(scrollY == 0.0f);
+}
+
+TEST_CASE("AVerticalFingerDragInAColourSquarePicksAColour")
+{
+	for (const bool isInPopup : { false, true })
+	{
+		TouchedButton context;
+		ui::FingerScroll scroll;
+		ImVec2 square = ImVec2(0.0f, 0.0f);
+		ImVec2 position = ImVec2(0.0f, 0.0f);
+		f32 colour[3] = { 1.0f, 0.0f, 0.0f };
+		f32 scrollY = 0.0f;
+		bool isOpened = false;
+		const auto pick = [&]
+		{
+			square = ImVec2(ImGui::GetCursorScreenPos().x + 60.0f, ImGui::GetCursorScreenPos().y + 130.0f);
+			ImGui::SetNextItemWidth(PANEL_WIDTH * 0.6f);
+			ImGui::ColorPicker3("##colour", colour);
+		};
+
+		const auto draw = [&]
+		{
+			if (!isInPopup)
+			{
+				BeginScrollingPanel();
+				pick();
+				EndScrollingPanel(position, scrollY);
+
+				return;
+			}
+
+			if (!isOpened)
+			{
+				ImGui::OpenPopup("picker");
+				isOpened = true;
+			}
+
+			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+			ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(PANEL_WIDTH, PANEL_HEIGHT * 0.5f));
+
+			if (ImGui::BeginPopup("picker"))
+			{
+				pick();
+				scrollY = ImGui::GetScrollY();
+				ImGui::EndPopup();
+			}
+		};
+
+		for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+		{
+			DrawScrollFrame(scroll, draw);
+		}
+
+		// up, the way that would scroll a panel; higher in the square is brighter
+		SwipeFinger(scroll, square, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+		CAPTURE(isInPopup);
+		CHECK(colour[0] > 0.6f);
+		CHECK(scrollY == 0.0f);
+	}
+}
+
+TEST_CASE("ASliderThatTookThePressKeepsIt")
+{
+	TouchedButton context;
+	ui::FingerScroll scroll;
+	ImVec2 track = ImVec2(0.0f, 0.0f);
+	ImVec2 position = ImVec2(0.0f, 0.0f);
+	f32 value = 0.0f;
+	f32 scrollY = 0.0f;
+	const auto draw = [&]
+	{
+		BeginScrollingPanel();
+		ImGui::SliderScalar("##value", ImGuiDataType_Float, &value, &SLIDER_MINIMUM, &SLIDER_MAXIMUM);
+		track = ImVec2(ImGui::GetItemRectMax().x - 20.0f, ImGui::GetItemRectMin().y + 5.0f);
+		EndScrollingPanel(position, scrollY);
+	};
+
+	for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+	{
+		DrawScrollFrame(scroll, draw);
+	}
+
+	SwipeFinger(scroll, track, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+	CHECK(value > 0.5f); // the press set it, as before
+	CHECK(scrollY == 0.0f); // and the panel does not move on top of that
+}
+
+TEST_CASE("AFingerSwipeScrollsAFloatingWindowWithoutMovingIt")
+{
+	TouchedButton context;
+	ui::FingerScroll scroll;
+	ImVec2 position = ImVec2(0.0f, 0.0f);
+	f32 scrollY = 0.0f;
+	const auto draw = [&]
+	{
+		BeginScrollingPanel();
+		EndScrollingPanel(position, scrollY);
+	};
+
+	for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+	{
+		DrawScrollFrame(scroll, draw);
+	}
+
+	const ImVec2 empty = ImVec2(PANEL_POSITION.x + PANEL_WIDTH * 0.5f, PANEL_POSITION.y + PANEL_HEIGHT * 0.7f);
+	SwipeFinger(scroll, empty, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+	CHECK(scrollY > 0.0f);
+	CHECK(position.x == PANEL_POSITION.x);
+	CHECK(position.y == PANEL_POSITION.y);
+}
+
+TEST_CASE("AFingerDragOnACanvasDoesNotScrollThePanelAroundIt")
+{
+	TouchedButton context;
+	ui::FingerScroll scroll;
+	ImVec2 canvas = ImVec2(0.0f, 0.0f);
+	ImVec2 position = ImVec2(0.0f, 0.0f);
+	f32 scrollY = 0.0f;
+	const auto draw = [&]
+	{
+		BeginScrollingPanel();
+		ImGui::BeginChild
+		(
+			"canvas",
+			ImVec2(0.0f, PANEL_HEIGHT * 0.6f),
+			ImGuiChildFlags_None,
+			ImGuiWindowFlags_NoScrollWithMouse
+		);
+
+		canvas = ImVec2(ImGui::GetCursorScreenPos().x + 30.0f, ImGui::GetCursorScreenPos().y + SWIPE_PIXELS + 30.0f);
+		ImGui::EndChild();
+		EndScrollingPanel(position, scrollY);
+	};
+
+	for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+	{
+		DrawScrollFrame(scroll, draw);
+	}
+
+	SwipeFinger(scroll, canvas, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+	CHECK(scrollY == 0.0f);
+}
+
+TEST_CASE("AFingerResizingAWindowByItsBottomEdgeKeepsThePress")
+{
+	TouchedButton context;
+	ui::FingerScroll scroll;
+	ImVec2 size = ImVec2(0.0f, 0.0f);
+	f32 scrollY = 0.0f;
+	const auto draw = [&]
+	{
+		ImGui::SetNextWindowPos(PANEL_POSITION, ImGuiCond_Appearing);
+		ImGui::SetNextWindowSize(ImVec2(PANEL_WIDTH, PANEL_HEIGHT), ImGuiCond_Appearing);
+		ImGui::Begin("panel");
+		ImGui::Dummy(ImVec2(1.0f, ROWS_BELOW_HEIGHT));
+		size = ImGui::GetWindowSize();
+		scrollY = ImGui::GetScrollY();
+		ImGui::End();
+	};
+
+	for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+	{
+		DrawScrollFrame(scroll, draw);
+	}
+
+	// just inside the bottom edge: the content rectangle reaches there, and so does the edge's resize strip
+	const ImVec2 edge = ImVec2(PANEL_POSITION.x + PANEL_WIDTH * 0.5f, PANEL_POSITION.y + PANEL_HEIGHT - 2.0f);
+	SwipeFinger(scroll, edge, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+	CHECK(size.y < PANEL_HEIGHT - SWIPE_PIXELS * 0.5f);
+	CHECK(scrollY == 0.0f);
+}
+
+TEST_CASE("AFingerDragOnACanvasWithMoreRowsThanRoomDoesNotScrollIt")
+{
+	TouchedButton context;
+	ui::FingerScroll scroll;
+	ImVec2 canvas = ImVec2(0.0f, 0.0f);
+	ImVec2 position = ImVec2(0.0f, 0.0f);
+	f32 canvasScrollY = 0.0f;
+	f32 canvasScrollMaximumY = 0.0f;
+	f32 scrollY = 0.0f;
+	const auto draw = [&]
+	{
+		BeginScrollingPanel();
+		ImGui::BeginChild
+		(
+			"canvas",
+			ImVec2(0.0f, PANEL_HEIGHT * 0.6f),
+			ImGuiChildFlags_None,
+			ImGuiWindowFlags_NoScrollWithMouse
+		);
+
+		canvas = ImVec2(ImGui::GetCursorScreenPos().x + 30.0f, ImGui::GetWindowPos().y + SWIPE_PIXELS + 30.0f);
+		ImGui::Dummy(ImVec2(1.0f, PANEL_HEIGHT));
+		canvasScrollY = ImGui::GetScrollY();
+		canvasScrollMaximumY = ImGui::GetScrollMaxY();
+		ImGui::EndChild();
+		EndScrollingPanel(position, scrollY);
+	};
+
+	for (u32 frame = 0; frame < FRAMES_TO_SETTLE; ++frame)
+	{
+		DrawScrollFrame(scroll, draw);
+	}
+
+	REQUIRE(canvasScrollMaximumY > 0.0f);
+	SwipeFinger(scroll, canvas, ImVec2(0.0f, -SWIPE_PIXELS), draw);
+	CHECK(canvasScrollY == 0.0f);
+	CHECK(scrollY == 0.0f);
 }

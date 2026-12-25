@@ -544,7 +544,9 @@ namespace render
 			// own pipeline, so the opaque pass changes it once at most.
 			// The groups are split here, while the material is at hand, and sorted apart: the same order as sorting all of them
 			// and then splitting (both steps are stable), without reading the draws again in sorted (scattered) order.
-			const bool isDoubleSidedOpaque = material.m_IsDoubleSided;
+			// `!isBlended` changes no result, since a blended draw goes to its own list; without it MSVC made this loop slower
+			// (10,000 draws: 95 us instead of 71 us, PrismLabViewerPrepareBench).
+			const bool isDoubleSidedOpaque = !isBlended && material.m_IsDoubleSided;
 			std::vector<u32>& opaqueTarget = isDoubleSidedOpaque ? lists.m_SortScratch : lists.m_OpaqueDraws;
 			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : opaqueTarget;
 			(isTransmissive ? lists.m_TransmissionDraws : target).push_back(i);

@@ -169,7 +169,7 @@ The command rewrites every designated initializer found under the given paths in
 
 ## Excluded folders (`Exclude:`)
 
-`Exclude: [ "ThirdParty", "build", "Golden", "Malformed" ]` in the nearest `.codeformat` lists path segments.
+`Exclude: [ "ThirdParty", "build", "Build", "Golden", "Malformed" ]` in the nearest `.codeformat` lists path segments.
 A file whose path below the `.codeformat` folder contains one of them never gets the project's rules.
 
 - The match is on whole segments: `ThirdParty/foo/bar.cpp` and `Source/ThirdParty/x.cpp` match, `ThirdPartyX/x.cpp` does not.

@@ -260,7 +260,8 @@ namespace editor
 
 	// Recovery of the work of a run that did not close cleanly (FileHandling.h). FindRecoveryOffers, called once after
 	// EnableAutosave, fills AutosaveState::m_RecoveryOffers from the records in the autosave folder; scripted runs find
-	// none. RecoverAutosave and DiscardRecoveryOffer answer the first offer; one for an Outliner scene goes to
+	// none. An offer whose document was saved again since says so (RecoveryOffer::m_IsDocumentSavedSince).
+	// RecoverAutosave and DiscardRecoveryOffer answer the first offer; one for an Outliner scene goes to
 	// RecoverSceneAutosave (SceneRecovery.h). RecoverAutosave opens the autosave file as an
 	// unsaved change of its document's file, renames the file to a name of this run and leaves the other offers for the
 	// next start; when the graph refuses links, the file and its record stay as they are. A document file written after

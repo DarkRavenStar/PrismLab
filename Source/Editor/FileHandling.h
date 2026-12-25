@@ -105,6 +105,7 @@ namespace editor
 		std::string m_ScenePath; // of an Outliner scene: OutlinerPanel::m_ScenePath
 		platform::FileStamp m_DocumentStamp; // what that file held when the lost run last read or wrote it
 		i64 m_AutosaveTime = 0; // its last write, in the file system's clock
+		bool m_IsDocumentSavedSince = false; // the document's file no longer holds what the lost run knew of it
 	};
 
 	struct AutosaveState
@@ -180,14 +181,13 @@ namespace editor
 		bool m_IsWriterRunning = false; // another process that wrote it is still open
 		bool m_HasAutosaveFile = false;
 		bool m_HasDocumentFile = false; // false too for a document that was never saved
-		// The document's file holds what the lost run last read or wrote, so the autosave is what came after it, whatever the two
-		// times say: a file from another time zone or a clock set back gives the document a later one.
-		bool m_IsDocumentUnchanged = false;
-		i64 m_AutosaveTime = 0; // last write, in the file system's clock
-		i64 m_DocumentTime = 0; // the same of the document's file
+		// The document's file holds the same document as the autosave: there is nothing to recover. The contents say so and
+		// not the times of the files, which a copy, an archive or another clock changes.
+		bool m_IsAutosaveInDocument = false;
 	};
 
-	// True for an autosave of a run that is gone, when its document is unchanged since, older, or has no file.
+	// True for an autosave of a run that is gone that holds something its document's file does not, or has no such file.
+	// A file saved again since does not hide it: the offer says so, and recovering leaves that file alone.
 	bool ShouldOfferRecovery(const RecoveryFacts& facts);
 
 	// Appends RECOVERY_RECORD_SUFFIX to the autosave path.

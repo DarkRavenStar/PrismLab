@@ -21,6 +21,7 @@ namespace
 	// The most of the panel's width the graph takes: the labels stay in view however many branches there are.
 	constexpr f32 GRAPH_MAXIMUM_SHARE = 0.4f;
 	constexpr f32 DOT_RADIUS = 4.5f;
+	constexpr f32 CURRENT_DOT_GROWTH = 1.0f; // added to the radius of the current step's dot
 	constexpr f32 LINE_THICKNESS = 1.5f;
 	constexpr u64 MILLISECONDS_PER_SECOND = 1000;
 	constexpr u64 SECONDS_PER_MINUTE = 60;
@@ -220,7 +221,7 @@ namespace
 	{
 		if (row.m_IsCurrent)
 		{
-			drawList->AddCircleFilled(dot, DotRadius() + 1.0f, geometry.m_CurrentColor);
+			drawList->AddCircleFilled(dot, DotRadius() + ui::Scaled(CURRENT_DOT_GROWTH), geometry.m_CurrentColor);
 		}
 		else if (row.m_IsOnCurrentPath)
 		{

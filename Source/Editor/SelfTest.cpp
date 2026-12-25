@@ -4421,6 +4421,14 @@ namespace
 		return context.m_Case.m_HasSeenPopup && !workspace.m_IsPaletteOpen && hasEffect;
 	}
 
+	void PreFramesPerSecondChoice(TestContext&, i32) {}
+
+	// The self test has no window, so the host leaves the frame rate out.
+	bool PostFramesPerSecondChoice(TestContext& context)
+	{
+		return !context.m_Workspace.m_ShouldShowFramesPerSecond;
+	}
+
 	const SelfTestCase CASES[] =
 	{
 		{
@@ -5053,6 +5061,12 @@ namespace
 		  .m_FrameCount = COMMAND_CASE_FRAMES,
 		  .m_Pre = PreCommand<CommandCase::SCENE_MATERIAL>,
 		  .m_Post = PostCommand<CommandCase::SCENE_MATERIAL> },
+		{
+			.m_Name = "status bar: a run with no window has no frame rate",
+			.m_FrameCount = 2,
+			.m_Pre = PreFramesPerSecondChoice,
+			.m_Post = PostFramesPerSecondChoice,
+		},
 	};
 	constexpr u32 CASE_COUNT = static_cast<u32>(sizeof(CASES) / sizeof(CASES[0]));
 

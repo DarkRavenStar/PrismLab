@@ -155,6 +155,17 @@ The GPU test programs have their own `main` and take `--backend <name>`.
 `MetagenTests` and `CodeFormatTests` (tools) are doctest programs too.
 `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, and `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
 
+### Random tests
+
+Two programs run random sessions from a fixed, small set of seeds, so a failure names its seed and repeats.
+An environment variable runs more of them.
+
+| Program | What it does at random | More seeds |
+|---|---|---|
+| `prismlab_editor_random_tests` | edits of a material document, checked against its undo tree and file | `PRISMLAB_RANDOM_EDIT_SEEDS=<count>` |
+| `prismlab_editor_random_tests` | Outliner sessions | `PRISMLAB_OUTLINER_SEEDS=<count>`, `PRISMLAB_OUTLINER_FIRST_SEED=<seed>` |
+| `prismlab_material_random_graph_tests` | material graphs, each evaluated in several ways | `PRISMLAB_RANDOM_MATERIAL_SEEDS=<count>`, `PRISMLAB_RANDOM_MATERIAL_FIRST_SEED=<seed>` |
+
 ## Writing tests
 
 All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, pinned commit in the `Deps.tsv` of this repository); the GPU test programs have their own `main`.

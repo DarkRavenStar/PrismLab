@@ -24,6 +24,8 @@ namespace
 	constexpr u32 PASSES_PER_ROW = 3;  // longer plans wrap onto a second row
 	constexpr f32 TABLE_MIN_HEIGHT = 120.0f;
 	constexpr f32 LIFETIME_BAR_WIDTH = 150.0f;
+	constexpr f32 LIFETIME_BAR_ROUNDING = 3.0f;
+	constexpr f32 TABLE_GAP = 6.0f; // between the graph canvas and the resource table
 	constexpr const char* RESOURCE_TABLE = "##fg_resources"; // the ImGui ID of the texture table
 	constexpr u32 NO_TEXTURE = ~0u; // a socket name that no texture of the plan has (a buffer)
 
@@ -746,7 +748,7 @@ namespace editor
 			barOrigin,
 			ImVec2(barOrigin.x + LifetimeBarWidth(), barOrigin.y + barHeight),
 			ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
-			3.0f
+			ui::Scaled(LIFETIME_BAR_ROUNDING)
 		);
 
 		if (r.m_FirstCompiledPass >= 0)
@@ -762,7 +764,7 @@ namespace editor
 				),
 				r.m_IsImported ? ui::ThemeColor(ui::ColorRole::ACCENT)
 					: ui::ThemeColor(ui::ColorRole::STATUS_OK),
-				3.0f
+				ui::Scaled(LIFETIME_BAR_ROUNDING)
 			);
 		}
 
@@ -913,7 +915,7 @@ namespace editor
 		ImGui::BeginChild
 		(
 			"##fg_canvas",
-			ImVec2(0, ImGui::GetContentRegionAvail().y - tableHeight - 6.0f),
+			ImVec2(0, ImGui::GetContentRegionAvail().y - tableHeight - ui::Scaled(TABLE_GAP)),
 			ImGuiChildFlags_None,
 			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
 		);

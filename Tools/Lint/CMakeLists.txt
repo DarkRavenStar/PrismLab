@@ -5,7 +5,7 @@
 #                                                             <repo>/Tools/Bin, which a deleted build folder leaves alone)
 #   ctest --preset msvc                                       (LintTests)
 cmake_minimum_required(VERSION 3.25)
-project(prismlab_lint LANGUAGES CXX)
+project(PrismLabLint LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

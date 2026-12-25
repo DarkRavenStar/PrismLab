@@ -285,6 +285,36 @@ namespace
 		return result.m_IsOk && record.m_Version == editor::RECOVERY_RECORD_VERSION;
 	}
 
+	// The hash of the document a file holds (HashDocumentState), so spacing and line ends do not count; false when the file
+	// cannot be read as a document.
+	bool ReadDocumentHash(const reflect::Registry& registry, const std::string& path, u64& hash)
+	{
+		std::string text;
+		editor::DocumentFile file;
+
+		const bool isRead = platform::TryReadWholeFile(path.c_str(), text, editor::MAXIMUM_DOCUMENT_FILE_BYTES) &&
+			editor::ReadDocumentText(registry, text, file, nullptr);
+
+		if (isRead)
+		{
+			hash = editor::HashDocumentState(registry, file);
+		}
+
+		return isRead;
+	}
+
+	// Whether the two files hold one and the same document. A file that cannot be read is not known to.
+	bool HoldsSameDocument(const reflect::Registry& registry, const std::string& first, const std::string& second)
+	{
+		u64 firstHash = 0;
+		u64 secondHash = 0;
+
+		const bool isFirstRead = ReadDocumentHash(registry, first, firstHash);
+		const bool isSecondRead = ReadDocumentHash(registry, second, secondHash);
+
+		return isFirstRead && isSecondRead && firstHash == secondHash;
+	}
+
 	// The time of the last write, in the file system's clock; false when there is no file to ask.
 	bool ReadFileWriteTime(const std::string& path, i64& writeTime)
 	{
@@ -1687,9 +1717,11 @@ namespace editor
 				IsOtherProcessRunning(record.m_ProcessNumber, record.m_ProcessStartTime),
 			};
 
-			facts.m_HasAutosaveFile = ReadFileWriteTime(autosavePath, facts.m_AutosaveTime);
+			i64 autosaveTime = 0;
+			i64 documentTime = 0;
+			facts.m_HasAutosaveFile = ReadFileWriteTime(autosavePath, autosaveTime);
 			facts.m_HasDocumentFile = !record.m_IsOutlinerScene && // its path is the model, which the edits do not change
-				!record.m_DocumentPath.empty() && ReadFileWriteTime(record.m_DocumentPath, facts.m_DocumentTime);
+				!record.m_DocumentPath.empty() && ReadFileWriteTime(record.m_DocumentPath, documentTime);
 
 			const platform::FileStamp documentStamp
 			{
@@ -1698,9 +1730,8 @@ namespace editor
 				.m_IsKnown = record.m_IsDocumentKnown,
 			};
 
-			facts.m_IsDocumentUnchanged =
-				facts.m_HasDocumentFile &&
-				!platform::HasFileChanged(record.m_DocumentPath.c_str(), documentStamp);
+			facts.m_IsAutosaveInDocument = facts.m_HasDocumentFile &&
+				HoldsSameDocument(*workspace.m_Engine.m_Registry, autosavePath, record.m_DocumentPath);
 
 			if (ShouldOfferRecovery(facts))
 			{
@@ -1711,7 +1742,10 @@ namespace editor
 					.m_IsOutlinerScene = record.m_IsOutlinerScene,
 					.m_ScenePath = record.m_ScenePath,
 					.m_DocumentStamp = documentStamp,
-					.m_AutosaveTime = facts.m_AutosaveTime,
+					.m_AutosaveTime = autosaveTime,
+					.m_IsDocumentSavedSince =
+						facts.m_HasDocumentFile &&
+					platform::HasFileChanged(record.m_DocumentPath.c_str(), documentStamp),
 				});
 			}
 		}
@@ -1724,8 +1758,9 @@ namespace editor
 			(
 				workspace,
 				editor::LogLevel::WARN,
-				"Unsaved changes of an earlier run: %s",
-				offer.m_AutosavePath.c_str()
+				"Unsaved changes of an earlier run: %s%s",
+				offer.m_AutosavePath.c_str(),
+				offer.m_IsDocumentSavedSince ? " (their file was saved again since)" : ""
 			);
 		}
 	}

@@ -147,7 +147,7 @@ The formatting rules come from two files at the repository root: `.clang-format`
 Raw `clang-format` cannot lay out what `CodeFormat` adds (for example an open parenthesis on its own line), so formatting a file with the C/C++ extension's built-in formatter gives text that `Check.py` then flags.
 Use one of the three workflows below; all of them run `clang-format` and then `CodeFormat`.
 
-`Exclude: [ "ThirdParty", "build", "Golden", "Malformed" ]` in `.codeformat` lists folders whose files are never formatted.
+`Exclude: [ "ThirdParty", "build", "Build", "Golden", "Malformed" ]` in `.codeformat` lists folders whose files are never formatted.
 A file with one of those names as a path segment, such as `ThirdParty/foo/bar.cpp`, is left untouched by the command line, `--server`, `Tools/Format.py` and the extension; `Source/Render/Foo.cpp` is formatted as usual.
 The extension makes no edits to an excluded file, unless a `.clang-format` of its own sits below the excluded folder: then plain `clang-format` with that style is used.
 

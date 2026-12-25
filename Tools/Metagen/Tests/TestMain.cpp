@@ -1011,6 +1011,45 @@ enum class Second { RED };
 		const metagen::FileModel pointer = metagen::ParseHeader(JoinLines(pointerLines));
 
 		CHECK_FMT(pointer.m_Diagnostics.size() == 1, "one error for the pointer: %zu", pointer.m_Diagnostics.size());
+
+		// an annotation in front of everything else, and the word alone as the name of a member
+		const std::vector<std::string> edgeLines =
+		{
+			"GUARDED_BY(m_Mutex)",
+			"META_STRUCT()",
+			"struct C",
+			"{",
+			"    f32 GUARDED_BY;",
+			"    f32 m_After = 1.0f;",
+			"};",
+		};
+
+		const metagen::FileModel edge = metagen::ParseHeader(JoinLines(edgeLines));
+
+		REQUIRE(edge.m_Types.size() == 1);
+		REQUIRE(edge.m_Types[0].m_Fields.size() == 2);
+		CHECK(edge.m_Types[0].m_Fields[0].m_Name == "GUARDED_BY");
+		CHECK(edge.m_Types[0].m_Fields[1].m_Name == "m_After");
+
+		// an annotation without its closing bracket is read as any other open bracket is: the reader ends, and no type is made up
+		const std::vector<std::string> openLines =
+		{
+			"META_STRUCT()",
+			"struct D",
+			"{",
+			"    f32 m_Open GUARDED_BY(m_Mutex;",
+			"    f32 m_After = 1.0f;",
+			"};",
+		};
+
+		std::vector<std::string> unknownMacroLines = openLines;
+		unknownMacroLines[3] = "    f32 m_Open OTHER_MACRO(m_Mutex;";
+
+		const metagen::FileModel open = metagen::ParseHeader(JoinLines(openLines));
+		const metagen::FileModel unknownMacro = metagen::ParseHeader(JoinLines(unknownMacroLines));
+
+		CHECK(open.m_Types.size() == unknownMacro.m_Types.size());
+		CHECK(open.m_Diagnostics.size() == unknownMacro.m_Diagnostics.size());
 	}
 
 	// `struct Vec3 m_A{}` declares a member as `Vec3 m_A{}` does; types defined inside the struct are none.

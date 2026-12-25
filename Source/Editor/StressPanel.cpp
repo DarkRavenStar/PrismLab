@@ -34,6 +34,7 @@ namespace
 	constexpr u32 MAP_POINT_BUDGET = 8000;
 	// Sizes in pixels at UI scale 1 (ui::Scaled).
 	constexpr f32 MAP_PADDING = 12.0f;
+	constexpr f32 MAP_ROUNDING = 6.0f;
 	constexpr f32 MAP_DOT_SIZE = 1.5f; // every instance
 	constexpr f32 MAP_VISIBLE_DOT_SIZE = 2.2f; // the instances the camera sees
 	constexpr f32 MAP_CAMERA_RADIUS = 5.0f;
@@ -193,7 +194,7 @@ namespace
 			origin,
 			ImVec2(origin.x + size.x, origin.y + size.y),
 			ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND),
-			6.0f
+			ui::Scaled(MAP_ROUNDING)
 		);
 
 		const std::vector<render::StressInstance>& instances = panel.m_Scene.m_SourceInstances;

@@ -1086,6 +1086,67 @@ TEST_CASE("CommandGroupUndoesAsOneStep")
 	CHECK(Same(Take(g), before));
 }
 
+// Validate counts every issue but writes only as many as the caller has room for.
+TEST_CASE("ValidateNeverWritesPastTheRoomItIsGiven")
+{
+	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
+	const graph::NodeHandle a = AddMath(g);
+	const graph::NodeHandle b = AddMath(g);
+	graph::LinkHandle link;
+
+	// one good link into the input, then three more into the occupied one
+	for (u32 i = 0; i < 4; ++i)
+	{
+		REQUIRE(graph::AddLinkUnchecked(g, Out(g, a), In(g, b), &link) == graph::Error::NONE);
+	}
+
+	const u32 total = graph::Validate(g, nullptr, 0);
+	REQUIRE(total >= 1);
+	std::vector<graph::ValidationIssue> issues(total + 1);
+
+	for (u32 capacity = 0; capacity <= total; ++capacity)
+	{
+		CAPTURE(capacity);
+
+		for (graph::ValidationIssue& issue : issues)
+		{
+			issue = { .m_Error = graph::Error::NO_HISTORY };
+		}
+
+		CHECK(graph::Validate(g, issues.data(), capacity) == total);
+		CHECK(issues[capacity].m_Error == graph::Error::NO_HISTORY);
+		CHECK((capacity == 0 || issues[capacity - 1].m_Error != graph::Error::NO_HISTORY));
+	}
+}
+
+// The History panel and a merged step tell changes apart by the row they name.
+TEST_CASE("ARecordedGraphChangeNamesItsRow")
+{
+	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
+	const graph::NodeHandle first = AddMath(g);
+	const graph::NodeHandle second = AddMath(g);
+	const undo::UndoHistory& history = g.m_History;
+	REQUIRE(history.m_Changes.size() == 2);
+	CHECK((history.m_Changes[0].m_TargetIndex == first.m_Index &&
+		history.m_Changes[0].m_TargetGeneration == first.m_Generation)
+	);
+
+	CHECK
+	(
+		(history.m_Changes[1].m_TargetIndex == second.m_Index &&
+			history.m_Changes[1].m_TargetGeneration == second.m_Generation)
+	);
+
+	REQUIRE(graph::RemoveNode(g, first) == graph::Error::NONE);
+	CHECK
+	(
+		(history.m_Changes.back().m_TargetIndex == first.m_Index &&
+		 history.m_Changes.back().m_TargetGeneration == first.m_Generation)
+	);
+}
+
 TEST_CASE("ValidateReportsEachError")
 {
 	graph::Graph g = MakeGraph();

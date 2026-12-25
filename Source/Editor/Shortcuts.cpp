@@ -8,7 +8,6 @@
 
 #include "imgui_internal.h"
 
-#include "UI/FingerScroll.h"
 #include "UI/Theme.h"
 
 namespace
@@ -323,7 +322,6 @@ namespace editor
 		if (ImGui::Begin(SHORTCUTS_WINDOW_NAME, &isOpen, flags))
 		{
 			DrawShortcutTable(rows);
-			MARK_UNUSED(ui::ScrollWindowByFingerDrag()); // the table has nothing to click
 
 			const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 			const bool isClosedByEscape = isFocused && ImGui::IsKeyPressed(ImGuiKey_Escape, false);

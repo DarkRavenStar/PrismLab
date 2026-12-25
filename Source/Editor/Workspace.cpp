@@ -56,6 +56,20 @@ namespace
 	constexpr f32 DOCK_BOTTOM_FRACTION_WIDE = 0.58f;
 	constexpr f32 DOCK_PREVIEW_FRACTION = 0.38f;
 	constexpr f32 STATUS_BAR_HEIGHT = 28.0f;
+	constexpr f32 STATUS_BAR_PADDING_X = 14.0f; // also kept right of the text at the bar's right edge
+	constexpr f32 INSPECTOR_SOCKET_DOT_X = 5.0f; // centre of an inspector row's socket dot, from the row's left edge
+	constexpr f32 INSPECTOR_SOCKET_DOT_RADIUS = 4.5f;
+	constexpr f32 VIEWPORT_ROUNDING = 6.0f; // the Viewport's background
+	constexpr f32 PLACEHOLDER_FOOTER_X = 12.0f; // the placeholder's footer text, from the Viewport's left edge
+	constexpr f32 PLACEHOLDER_FOOTER_Y = 24.0f; // and its top, from the Viewport's bottom edge
+	constexpr f32 SEARCH_MOUSE_OFFSET = 8.0f; // the add-node search opens this far right of and below the pointer
+	constexpr f32 SEARCH_CATEGORY_MARGIN = 6.0f; // right of a search row's category name
+	constexpr f32 PALETTE_ROUNDING = 12.0f;
+	constexpr f32 PALETTE_ROW_TEXT_X = 10.0f;
+	constexpr f32 SHORTCUT_BOX_PADDING = 6.0f; // left and right of a palette row's shortcut inside its box
+	constexpr f32 SHORTCUT_BOX_MARGIN = 4.0f; // right of the box
+	constexpr f32 SHORTCUT_BOX_OVERHANG = 2.0f; // above and below the text line
+	constexpr f32 SHORTCUT_BOX_ROUNDING = 5.0f;
 	constexpr f32 PALETTE_WIDTH = 580.0f;
 	constexpr f32 SEARCH_WIDTH = 340.0f; // the add-node search popup, pixels at UI scale 1
 	constexpr const char* PALETTE_WINDOW_NAME = "##command_palette";
@@ -1597,7 +1611,7 @@ namespace
 
 	void DrawStatusBar(editor::Workspace& workspace)
 	{
-		PushScaledWindowPadding(14.0f, 5.0f);
+		PushScaledWindowPadding(STATUS_BAR_PADDING_X, 5.0f);
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToImVec4(ui::ThemeColor(ui::ColorRole::TITLE_BACKGROUND)));
 
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
@@ -1641,6 +1655,13 @@ namespace
 			const f32 canvasMs = hasReadout ? performance.m_Readout.m_CanvasMs : workspace.m_Canvas.m_Stats.m_CpuMilliseconds;
 			const f32 framesPerSecond = hasReadout ? performance.m_Readout.m_FramesPerSecond : workspace.m_FramesPerSecond;
 
+			char framesText[32] = "";
+
+			if (workspace.m_ShouldShowFramesPerSecond)
+			{
+				std::snprintf(framesText, sizeof(framesText), "   %.0f fps", static_cast<double>(framesPerSecond));
+			}
+
 			char rightText[160];
 			const ui::CanvasStats& stats = workspace.m_Canvas.m_Stats;
 			char counts[64];
@@ -1649,16 +1670,18 @@ namespace
 			(
 				rightText,
 				sizeof(rightText),
-				"%d%%   %s   canvas %.2f ms   %.0f fps",
+				"%d%%   %s   canvas %.2f ms%s",
 				static_cast<int>(std::lround(workspace.m_Canvas.m_View.m_Zoom * 100.0f)),
 				counts,
 				static_cast<double>(canvasMs),
-				static_cast<double>(framesPerSecond)
+				framesText
 			);
 
 			ImGui::SameLine();
 			// At the right edge, but never over the text on the left: in a narrow window its end is cut instead.
-			const f32 rightTextX = ImGui::GetWindowWidth() - ImGui::CalcTextSize(rightText).x - 14.0f;
+			const f32 rightTextX =
+				ImGui::GetWindowWidth() - ImGui::CalcTextSize(rightText).x - ui::Scaled(STATUS_BAR_PADDING_X);
+
 			ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), rightTextX));
 
 			ImGui::TextDisabled("%s", rightText);
@@ -2163,8 +2186,8 @@ namespace
 		DrawDot
 		(
 			ImGui::GetWindowDrawList(),
-			ImVec2(origin.x + 5.0f, origin.y + ImGui::GetFrameHeight() * 0.5f),
-			4.5f,
+			ImVec2(origin.x + ui::Scaled(INSPECTOR_SOCKET_DOT_X), origin.y + ImGui::GetFrameHeight() * 0.5f),
+			ui::Scaled(INSPECTOR_SOCKET_DOT_RADIUS),
 			ui::SocketColor(socket.m_Type)
 		);
 
@@ -2675,7 +2698,7 @@ namespace
 		drawList->AddCircle(center, radius, ui::WithAlpha(ui::PACKED_BLACK, 90), 64, 1.5f);
 		drawList->AddText
 		(
-			ImVec2(origin.x + 12.0f, origin.y + available.y - 24.0f),
+			ImVec2(origin.x + ui::Scaled(PLACEHOLDER_FOOTER_X), origin.y + available.y - ui::Scaled(PLACEHOLDER_FOOTER_Y)),
 			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
 			footer
 		);
@@ -2762,7 +2785,7 @@ namespace
 			origin,
 			ImVec2(origin.x + available.x, origin.y + available.y),
 			ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND),
-			6.0f
+			ui::Scaled(VIEWPORT_ROUNDING)
 		);
 
 		const char* title = "no active node";
@@ -3479,10 +3502,10 @@ namespace
 		if (workspace.m_WasSearchJustOpened)
 		{
 			const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
-			const bool mouseKnown = mouse.x > -10000.0f; // headless runs have no mouse position
+			const bool mouseKnown = ImGui::IsMousePosValid(&mouse); // headless runs have no mouse position
 			ImGui::SetNextWindowPos
 			(
-				mouseKnown ? ImVec2(mouse.x + 8.0f, mouse.y + 8.0f)
+				mouseKnown ? ImVec2(mouse.x + ui::Scaled(SEARCH_MOUSE_OFFSET), mouse.y + ui::Scaled(SEARCH_MOUSE_OFFSET))
 						   : ImVec2
 							 (
 								 mainViewport->WorkPos.x + mainViewport->WorkSize.x * 0.42f,
@@ -3657,7 +3680,7 @@ namespace
 		(
 			ImVec2
 			(
-				origin.x + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(cat).x - 6.0f,
+				origin.x + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(cat).x - ui::Scaled(SEARCH_CATEGORY_MARGIN),
 				centerY - ImGui::GetFontSize() * 0.5f
 			),
 			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
@@ -3703,7 +3726,7 @@ namespace
 			}
 		}
 
-		if (ui::ScrollWindowByFingerDrag())
+		if (ui::IsFingerSwipeOverWindow())
 		{
 			chosen = -1;
 		}
@@ -3979,7 +4002,7 @@ namespace
 		ImGui::SetNextWindowSize(ImVec2(std::min(ui::Scaled(PALETTE_WIDTH), mainViewport->WorkSize.x), 0.0f));
 		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), mainViewport->WorkSize);
 		PushScaledWindowPadding(10.0f, 10.0f);
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ui::Scaled(PALETTE_ROUNDING));
 		ImGui::PushStyleColor(ImGuiCol_Border, ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)));
 	}
 
@@ -4062,24 +4085,31 @@ namespace
 			? ui::ThemeColor(ui::ColorRole::TEXT)
 			: ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 110);
 
-		drawList->AddText(ImVec2(origin.x + 10.0f, centerY), textColor, command.m_Name);
+		drawList->AddText(ImVec2(origin.x + ui::Scaled(PALETTE_ROW_TEXT_X), centerY), textColor, command.m_Name);
 
 		if (command.m_Shortcut[0])
 		{
 			const f32 shortcutWidth = ImGui::CalcTextSize(command.m_Shortcut).x;
-			const ImVec2 shortcutOrigin(origin.x + ImGui::GetContentRegionAvail().x - shortcutWidth - 16.0f, centerY - 2.0f);
+			const f32 padding = ui::Scaled(SHORTCUT_BOX_PADDING);
+			const f32 overhang = ui::Scaled(SHORTCUT_BOX_OVERHANG);
+			const f32 boxWidth = shortcutWidth + padding * 2.0f;
+			const ImVec2 shortcutOrigin
+			(
+				origin.x + ImGui::GetContentRegionAvail().x - boxWidth - ui::Scaled(SHORTCUT_BOX_MARGIN),
+				centerY - overhang
+			);
 
 			drawList->AddRectFilled
 			(
 				shortcutOrigin,
-				ImVec2(shortcutOrigin.x + shortcutWidth + 12.0f, shortcutOrigin.y + ImGui::GetFontSize() + 4.0f),
+				ImVec2(shortcutOrigin.x + boxWidth, centerY + ImGui::GetFontSize() + overhang),
 				ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
-				5.0f
+				ui::Scaled(SHORTCUT_BOX_ROUNDING)
 			);
 
 			drawList->AddText
 			(
-				ImVec2(shortcutOrigin.x + 6.0f, centerY),
+				ImVec2(shortcutOrigin.x + padding, centerY),
 				ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 				command.m_Shortcut
 			);
@@ -4114,7 +4144,7 @@ namespace
 			}
 		}
 
-		if (ui::ScrollWindowByFingerDrag())
+		if (ui::IsFingerSwipeOverWindow())
 		{
 			chosen = -1;
 		}
@@ -5400,6 +5430,11 @@ namespace
 		ImGui::PushTextWrapPos(PathWrapPosition());
 		DrawRecoveryOfferName(offer);
 		ImGui::PopTextWrapPos();
+
+		if (offer.m_IsDocumentSavedSince)
+		{
+			ImGui::TextUnformatted("That file was saved again since. Recover leaves it as it is.");
+		}
 
 		ImGui::Spacing();
 		// The next offer opens in the place of this one: the second half of a double click does not answer it unread.
@@ -6702,6 +6737,7 @@ namespace editor
 		PROFILE_ZONE("DrawWorkspace");
 		workspace.m_FramesPerSecond = framesPerSecond;
 		ui::SetTooltipsShown(workspace.m_ShowTooltips);
+		ui::UpdateFingerScroll(workspace.m_FingerScroll, workspace.m_ModelViewerPanel.m_IsPictureHeld);
 		ui::ApplyScaledPointerDistances(ImGui::GetIO());
 		ApplyPendingDocumentRequests(workspace);
 

@@ -86,6 +86,9 @@ endif()
 metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES Nodes/MaterialNodes.meta)
 
 if(PRISMLAB_BUILD_TESTS)
+    # Random graphs through the compiler, the optimizer, both interpreters, glslang and MaterialX.
+    engine_add_tests(PrismLabMaterialRandomGraphTests TEST prismlab_material_random_graph_tests
+        SOURCES Tests/MaterialRandomGraphTests.cpp LIBS prismlab::material)
     engine_add_tests(PrismLabMaterialTests TEST prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp Tests/InterpretPacketTests.cpp LIBS prismlab::material engine::core_study)
     target_compile_definitions(PrismLabMaterialTests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
     if(PRISMLAB_ENABLE_GLSLANG)
