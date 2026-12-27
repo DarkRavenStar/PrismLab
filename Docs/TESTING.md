@@ -205,7 +205,7 @@ A failing input is kept as a `crash-*`, `timeout-*` or `oom-*` file in the curre
 ## Writing tests
 
 All unit tests use [doctest](https://github.com/doctest/doctest) (MIT, pinned commit in the `Deps.tsv` of this repository); the GPU test programs have their own `main`.
-There is no own test registry: the `engine::test` namespace holds only `MarkTestSkipped` and `EXIT_SKIPPED` ([TestSkip.h](../Source/Test/TestSkip.h)).
+PrismLab has no test registry of its own: the `engine::test` namespace holds only `MarkTestSkipped` and `EXIT_SKIPPED` ([TestSkip.h](../Source/Test/TestSkip.h)).
 
 1. Add the sources to the module's `CMakeLists.txt`: `engine_add_tests(EngineXTests TEST engine_x_tests LIBS engine::x SOURCES Tests/XTests.cpp)`.
    That links `engine::doctest` (doctest plus one shared `main`); do not define your own `main` or `DOCTEST_CONFIG_IMPLEMENT`.
@@ -221,8 +221,10 @@ There is no own test registry: the `engine::test` namespace holds only `MarkTest
 7. The exit code is 0 for a pass and 1 for a failure, never the failure count (an exit code is taken modulo 256).
    A test that cannot run here calls `engine::test::MarkTestSkipped()` ([TestSkip.h](../Source/Test/TestSkip.h)) before it returns; a run with a skip and no failure exits with 77.
    Give that executable `SKIP_RETURN_CODE 77` in its `CMakeLists.txt`, so CTest reports it as skipped (the whole executable, not the one test case).
-   The GPU test programs skip (exit 77) when no device can be created; on a machine that has a GPU set the environment variable `PRISMLAB_REQUIRE_GPU=1` and a device that cannot be created prints `FAIL: no GPU device` and exits 1 instead (`render::gputest::CreateTestDevice`).
-   `PRISMLAB_TIMING_CHECKS=1` makes `OverlappingPatchesOfOneDragCostPerRecordAndPerDropCheck` also run its largest case (1000 frames) in an optimized build and hold it to a generous time limit; without it the timings are printed and not asserted, because a loaded machine flips them.
+   The GPU test programs skip (exit 77) when no device can be created.
+   On a machine that has a GPU, set `PRISMLAB_REQUIRE_GPU=1`: a device that cannot be created then prints `FAIL: no GPU device` and exits 1 (`render::gputest::CreateTestDevice`).
+   `PRISMLAB_TIMING_CHECKS=1` makes `OverlappingPatchesOfOneDragCostPerRecordAndPerDropCheck` also run its largest case (1000 frames) in an optimized build, with a generous time limit.
+   Without it the timings are only printed, because on a loaded machine the check fails at random.
    `EditorMicrobenchmarkAt2000Nodes` only prints its timings.
 8. Standalone tools (`Tools/Metagen`, `Tools/CodeFormat`) build their tests against the same copy through `TOOLS_DOCTEST_DIR` and define their own `main` through `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`.
 
@@ -244,7 +246,7 @@ More runs of the same pictures:
 
 - `_vulkan_planned` and `_vulkan_full_barrier` run the native Vulkan pictures with `PRISMLAB_PLANNED_BARRIERS=1` and `=0`, so both barrier paths keep matching the stored images.
 - The preview golden, GPU culling and occlusion tests also run with each feature tier turned off (`_vulkan_without_<tier>`), and some viewer pictures with all tiers off (`_vulkan_without_all`).
-  The fallback paths are thus tested on a GPU that has the feature.
+  This tests the fallback paths on a GPU that has the feature.
 
 A GPU test exits with 77 when it cannot run:
 no such device, or no compiled shaders (no DXC at build time).
@@ -314,7 +316,7 @@ How to read the result pages:
 
 ## CI and releases
 
-The workflows in `.github/workflows/` define what GitHub Actions will build, test and package.
+GitHub Actions runs the workflows in `.github/workflows/`.
 
 ### Workflows
 
@@ -372,7 +374,7 @@ Packaging rules:
 - The packager never packs a path with a `Debug` folder.
 - `PrismLabLint`, `CodeFormat` and `Metagen` are packed only when their `--source-hash` is the hash of the sources in the checkout ([ToolSources.py](../Tools/ToolSources.py)); the smoke test asks the unpacked programs again.
 - A program whose file name differs from the expected one only in upper and lower case stops the packing.
-- It fails, and never falls back to raw HLSL, when the editor build has no compiled `.spv` or `.dxil` shaders in `Shaders/`.
+- It fails when the editor build has no compiled `.spv` or `.dxil` shaders in `Shaders/`.
 - On Linux each tool is configured directly with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release`; no preset is needed.
 - The Windows programs link the dynamic C runtime; the Linux tools are linked statically.
   On Windows, users need the Microsoft Visual C++ Redistributable 2015-2022 (x64), <https://aka.ms/vs/17/release/vc_redist.x64.exe>, if `VCRUNTIME140.dll` or `MSVCP140.dll` is reported missing; both `README.txt` files say so.

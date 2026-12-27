@@ -65,8 +65,7 @@ The build was MSVC 19.40.33821 Release (`/O2`) with the engine preset `msvc`.
 
 The scratch arena peak was 64498.7 KiB and the frame arena peak was 0.8 KiB.
 In the material cases the median of `passed` is about 2.4 times faster than `global` with 200 nodes and 1.5 times with 2000 nodes.
-The `CompileFrameGraph` rows of this run are left out: the compiler has changed since and makes no `operator new` call now.
-[PERFORMANCE.md](../PERFORMANCE.md#cpu-work) has its current time.
+[PERFORMANCE.md](../PERFORMANCE.md#cpu-work) has the current time of `CompileFrameGraph`, which now makes no `operator new` call.
 mimalloc is 9.9 times faster than the C runtime heap in the alloc+free pattern.
 The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 
@@ -323,8 +322,6 @@ Command: `Build\MSVC\Bin\Release\EngineCoreContainerBench.exe`; 3 runs.
 | entries 1000000 swiss: insert | 31.05 | ns |
 | entries 1000000 swiss: churn | 70.9 | ns |
 
-8 of 64 numbers shown.
-
 ### `EngineCoreContainerPatternBench`
 
 Command: `Build\MSVC\Bin\Release\EngineCoreContainerPatternBench.exe`; 3 runs.
@@ -340,8 +337,6 @@ Command: `Build\MSVC\Bin\Release\EngineCoreContainerPatternBench.exe`; 3 runs.
 | key lookups, entries 262144 core::FlatMap: insert | 24.52 | ns |
 | key lookups, entries 262144 sorted vector: insert | 54.84 | ns |
 | short text, length 40: std::string | 30.43 | ns |
-
-10 of 174 numbers shown.
 
 ### `EngineCoreStringIDBench`
 

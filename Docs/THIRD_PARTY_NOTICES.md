@@ -97,7 +97,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
       `include/freetype/config/ftmodule.h` lists only those drivers (no renderers), and `ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off (no gzip or WOFF fonts; [patch file](../ThirdParty/Patches/freetype/0001-no-zlib.patch), `ftmodule.h` has none).
   - `msdfgen`:
     Upstream https://github.com/Chlumsky/msdfgen, commit `1874bcf7d9624ccc85b4bc9a85d78116f690f35b` (upstream tag `v1.13`).
-    An unmodified trimmed copy of upstream `core/` without `export-svg.*` and `save-*.*`, and `msdfgen.h` without their includes; the distance field generator is used, without font loading, image saving or SVG export.
+    An unmodified trimmed copy of upstream `core/` without `export-svg.*` and `save-*.*`, and `msdfgen.h` without their includes; only the distance field generator is used.
     Compiled as `engine_msdfgen` with `MSDFGEN_PUBLIC=` and `MSDFGEN_USE_CPP11`, without the engine's warning flags.
   - `stb_truetype`:
     Upstream https://github.com/nothings/stb. The alternative outline source (`FontSettings::m_OutlineBackend = STB_TRUETYPE`) supplies TrueType glyph outlines and metrics; its kerning is used with both outline sources.
@@ -128,7 +128,6 @@ Six **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/`, so a fre
 Optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets).
 Its `Models` folder is set in row `gltf_samples` of the untracked `Deps.local.tsv` or in the environment variable `PRISMLAB_GLTF_SAMPLES`; nothing is downloaded by a build or test.
 The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models)).
-Renders of FlightHelmet and WaterBottle appear in `Docs/Screenshots`; Avocado and BoomBox are read by the import test; all four are credited here.
 
 | Model | Used by | Licence | Credit |
 |---|---|---|---|

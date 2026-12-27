@@ -58,7 +58,7 @@ Compiled with warnings as errors, `[[meta::...]]` attributes are diagnosed by ev
 
 GCC 12 and later can silence the `meta::` namespace alone, with `-Wno-attributes=meta::`.
 On the other compilers the switch would also hide misspelled standard attributes such as `[[nodiscrad]]`.
-The tags are therefore macros that expand to nothing.
+The tags are therefore comments or macros that expand to nothing.
 
 ### HeaderParser
 
@@ -123,7 +123,7 @@ The tags are therefore macros that expand to nothing.
 - Warm path per input: one `stat`.
   Equal size and modification time and an existing output of the same name count as a hit, and nothing is read.
   `--check` takes no hits: it generates every output and compares it with the file.
-- A touched but unchanged file is read and hashed, 8 bytes per step instead of FNV's one byte, and still hits.
+- A touched but unchanged file is read and hashed (8 bytes per step), and still hits.
 - Only changed files are parsed.
 - Files are read with a plain `fread` of the whole file.
   BENCHMARKS.md has the cold numbers.
@@ -156,4 +156,3 @@ Every element size is checked against the resolved type.
   Per-value attributes are not read yet.
 - Field type resolution needs the field's type to be reflected or builtin.
   Aliases need `META_PROPERTY(type = Real)`.
-- There is no `--verify` mode: the generated code computes offsets with `offsetof` itself.

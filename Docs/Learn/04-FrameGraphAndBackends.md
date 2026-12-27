@@ -19,7 +19,10 @@ Hand-written, this has the usual problems:
    Each pass says, in a setup callback, which textures and buffers it writes (colour or depth attachments, storage writes) and reads (sampled, storage).
    Nothing is recorded yet.
 2. **Compile.**
-   From those declarations the graph is analysed as plain data: passes that do not contribute to an output are culled, a read before any write is an error, adjacent passes on the same attachments are merged into one render pass, load and store operations are derived, transient textures get pool slots by lifetime, and barriers between passes are computed.
+   The graph is then analysed from those declarations, as plain data.
+   Passes that add nothing to an output are culled, and a read before any write is an error.
+   Adjacent passes on the same attachments become one render pass.
+   Load and store operations, pool slots for transient textures and the barriers between passes are worked out.
 3. **Execute.**
    The executor creates the GPU textures the plan asks for and records the surviving passes in plan order through the `Device`.
 
@@ -70,19 +73,19 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Compiling
 
-[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3684) works in numbered steps, one helper function per step, called in this order:
+[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1588) works in numbered steps, one helper function per step, called in this order:
 
-1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L2626):
+1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L940):
    a pass is needed when it writes an output or a buffer, or has a side effect, and so is every earlier writer of what it reads;
-2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2774): read before write, and feedback loops;
-3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L3079):
+2. [validation](../../Source/Render/FrameGraph/FrameGraphChecks.cpp#L377): read before write, and feedback loops;
+3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L1257):
    adjacent passes with the same attachments become one render pass;
-4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L3141) of each texture, in groups;
-5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L3257):
+4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L1319) of each texture, in groups;
+5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L1435):
    a store is only needed when the result is used afterwards or leaves the frame;
-6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L3359) for transient textures, reusable once the previous user's last group has passed;
-7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L3639) between passes, from the last writer and the readers since;
-8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L3731):
+6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L1537) for transient textures, reusable once the previous user's last group has passed;
+7. [barriers](../../Source/Render/FrameGraph/FrameGraphBarriers.cpp#L894) between passes, from the last writer and the readers since;
+8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L1635):
    the state every resource is in before each pass, and the transitions the next use needs.
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L246) values (a read of something nobody wrote, an out-of-memory), never as an exception.
@@ -94,7 +97,7 @@ The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Ren
 **Memory reuse has two levels.**
 The first is the pool slot above, on every backend: two textures of equal format and size that are never alive at the same time share one GPU texture.
 The second is memory aliasing, native Vulkan only (the `aliasing` tier).
-[`PlanAliasing`](../../Source/Render/FrameGraph/FrameGraph.cpp#L323) takes the pool slots with their byte sizes and lifetimes and places them in one memory block.
+[`PlanAliasing`](../../Source/Render/FrameGraph/FrameGraphAliasing.cpp#L65) takes the pool slots with their byte sizes and lifetimes and places them in one memory block.
 It sorts the slots by size, largest first, and puts each at the lowest aligned offset that overlaps no already placed slot that is alive at the same time.
 So a depth buffer and a Hi-Z level that are never alive together can share the same bytes, even though their formats differ.
 When bytes are reused, a hand-off barrier is recorded so the GPU finishes the old user before the new one starts.
@@ -103,7 +106,7 @@ The executor rebuilds the block only when the placement changes, so a steady fra
 **Barriers come from the plan.**
 A GPU must be told when one piece of work waits for another and in which layout a texture's memory must be for its next use.
 The safe default is a full barrier at every pass boundary.
-The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2107) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
+The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraphBarriers.cpp#L798) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
 A second read at a stage that already saw the last write records nothing.
 On native Vulkan the executor batches each pass's rows into `vkCmdPipelineBarrier2` calls: none when the pass needs no barrier, and a separate earlier call for aliasing barriers.
 That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L571)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
@@ -113,7 +116,7 @@ Measured on native Vulkan (RTX 4070) in [Benchmarks/Render.md](../Benchmarks/Ren
 
 ### Preparing: where the job system comes in
 
-[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1177) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 3](03-JobSystem.md)).
+[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L324) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 3](03-JobSystem.md)).
 A culled pass costs nothing: its prepare is never submitted.
 A prepare reads only what its pass declared, writes only what its own execute reads, and makes no GPU call, so prepares of one frame may overlap safely.
 
@@ -147,12 +150,7 @@ The golden-image tests render a scene on each backend and compare the pictures.
 
 ## Without the VS Code extension
 
-The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-
-- On GitHub, a link ending in `#L1183` opens the file at that line.
-- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Source/Render/FrameGraph/FrameGraph.cpp:1183` from the repository root.
-- A header line `// Guide: Docs/Learn/04-FrameGraphAndBackends.md` is a plain path: copy it into `Ctrl+P`.
+GitHub, VS Code and a terminal open every link without it: see [Opening the links](README.md#opening-the-links).
 
 ## Where next
 

@@ -9,7 +9,7 @@ The scene holds:
 - Links to glTF nodes and to the drawn parts of the model.
 - A JSON file, written and read through `Source/Reflect`.
 
-Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs` and `engine::reflect` publicly, and `engine::platform` privately.
+Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`, all publicly.
 It is host-free, so it builds with every preset.
 The Android and OpenHarmony presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
 The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor/OutlinerPanel.h)) is the user interface on top of it.
@@ -35,7 +35,8 @@ The editor keeps handles, which are `NodeHandle` values.
 A `NodeHandle` is a `core::Handle` with slot and generation.
 It stays valid when rows move and goes stale when the node is destroyed.
 
-Rows move only in `FlushStructure`; readers that need level-ordered rows call it first, and handle lookups such as `SetSelected` use the current row without it.
+Edits move rows in `FlushStructure`; `ReviveNodes` and `SetSiblingIndex`, which undo uses, also place rows.
+Readers that need level-ordered rows flush first, and handle lookups such as `SetSelected` use the current row without it.
 `CreateNode` appends, `SetParent` edits the parent column, and `DestroyNode` marks the subtree.
 `DestroyNodes` destroys many nodes with one flush, in the order `DestroyNode` would take them one by one.
 The flush then removes dead rows and counting-sorts by depth in O(rows).
@@ -47,7 +48,7 @@ The file header adds these fields:
 - `m_FileVersion`
 - `m_LocalsLayoutHash`: the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load ([Scene.h](../../Source/Scene/Scene.h#L142-L145))
 - `m_ModelName`: the model the file was made with
-- `m_ModelShapeHash`: a hash of that model's nodes
+- `m_ModelShapeHash`: a hash of that model's nodes and instances
 
 With the last two the Outliner can say that a file was loaded onto another model or a changed one.
 Nothing in `SceneRuntime` is saved: world matrices, depths, handle map, dirty flags, selection and render rows.
@@ -154,8 +155,7 @@ flowchart LR
 Cost:
 O(rows) for the flush, plus one pass over each column when rows move, with no comparison sort.
 `SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L591-L920)).
-With levels a parent row is always before its child rows.
-A pointer or handle tree walked from the root makes each node chase memory, and a walk to the root for every node was measured 4 to 60 times slower on every shape but the flat one ([Benchmarks/Scene.md](../Benchmarks/Scene.md#how-the-parent-matrix-is-found-full-recompute)).
+Walking to the root for every node instead was measured 4 to 60 times slower on every shape except the flat one ([Benchmarks/Scene.md](../Benchmarks/Scene.md#how-the-parent-matrix-is-found-full-recompute)).
 
 ### Transform propagation
 
@@ -196,12 +196,11 @@ So the "sparse" case (1 percent of the rows edited) is 5 times cheaper than a fu
 `SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp#L66-L142)) reads into a separate scene, runs `CheckSavedColumns` (version, equal column lengths, parents in range, finite transforms, no cycle, depth limit) and repairs rotations that are off unit length.
 It then runs `RebuildRuntime` on the incoming scene (flush, which sorts if the rows are not in level order; allocate handles; mark every row dirty) and only then replaces the content of `scene`, so a bad file leaves the old scene untouched.
 JSON fields are read by name, so a file written with another layout of `LocalTransformComponent` still loads (new fields take their defaults, removed ones are ignored), and the result says "migrated" in `SceneCheck::m_Message`.
-Rows are saved in level order, so a load needs no sort in the normal case and a parent is always before its children.
 
 ### Memory
 
 Per row the tables take a computed 154 bytes, about 15.4 MB at 100 000 rows ([Benchmarks/Scene.md](../Benchmarks/Scene.md#memory-per-scene-row)).
-The two largest columns are the name (`std::string`, 32 bytes) and the world matrix (`core::Affine`, 48 bytes).
+The largest columns are the world matrix (`core::Affine`, 48 bytes), the local transform (40 bytes) and the name (`std::string`, 32 bytes).
 
 ## Make your own
 

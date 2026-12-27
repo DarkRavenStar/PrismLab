@@ -9,7 +9,6 @@ The benchmark prints three parts:
 1. `UpdateTransforms`, the first table below.
 2. How the parent matrix is found, the second table.
 3. A structural edit: one node created and destroyed, each followed by `UpdateTransforms`.
-   Its numbers are not on this page.
 
 Machine and build:
 
@@ -105,7 +104,7 @@ Reading the table:
 
 ## Memory per scene row
 
-Computed from the element sizes of `SceneTables` and `SceneRuntime` in [Scene.h](../../Source/Scene/Scene.h), not measured at run time.
+Computed from the element sizes of `SceneTables` and `SceneRuntime` in [Scene.h](../../Source/Scene/Scene.h).
 `std::string` is 32 bytes in 64-bit MSVC Release and libstdc++ builds; text too long for its inline buffer is on the heap and not counted.
 Vectors can hold more capacity than the rows in use.
 
@@ -150,8 +149,6 @@ Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000
 | UpdateTransforms narrow (x2), 100000 nodes, 4 workers sparse | 0.087 | ms |
 | UpdateTransforms 1000 chains, 100000 nodes, 4 workers sparse | 0.437 | ms |
 
-12 of 40 numbers shown.
-
 ### `PrismLabScenePropagationBench` `--sizes 10000,100000,1000000 --repeat 7`
 
 Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000,100000,1000000 --repeat 7`; 3 runs.
@@ -170,5 +167,3 @@ Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000
 | UpdateTransforms wide (x16), 1000000 nodes, 8 workers sparse | 2.793 | ms |
 | UpdateTransforms narrow (x2), 1000000 nodes, 8 workers sparse | 3.166 | ms |
 | UpdateTransforms 1000 chains, 1000000 nodes, 8 workers sparse | 9.591 | ms |
-
-12 of 203 numbers shown.

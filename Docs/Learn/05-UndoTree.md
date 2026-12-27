@@ -75,7 +75,8 @@ A non-zero key merges consecutive edits with the same key into one step, which i
   the domain, an operation number, the target index and generation, the reflected type and field when known, a text path for people, and where the old and new bytes sit in the arena.
 - [`UndoHistory`](../../Source/Undo/UndoHistory.h#L210): the three vectors plus `m_Current`, `m_Saved` and the open step.
   Nothing is removed until `ClearHistory`, or `PruneHistory` once the history is past `m_StepLimit` or `m_ByteLimit`: it drops the oldest states and the branches made from them, and the next-oldest state becomes the root.
-  The newest edit keeps its undo while the current state and its redo side fit under the limits below the state before it, and always while it is the newest step: then the oldest branches beside the current one go instead.
+  The state before the current one is kept while the current state and its redo side fit under the limits, so the newest edit can still be undone; the oldest branches beside the current state are dropped instead.
+  When the current state is the newest step, the state before it is always kept.
 - [`ChangeDomain`](../../Source/Undo/UndoHistory.h#L123): a name, op names, and the functions `m_Apply`, `m_Resolve`, `m_Release` and `m_Validate`.
   A null `m_Apply` means "patch these bytes into the resolved target", which is enough for plain structs and reflected objects.
 - [`DomainBinding`](../../Source/Undo/UndoHistory.h#L137):
@@ -83,7 +84,7 @@ A non-zero key merges consecutive edits with the same key into one step, which i
 
 The tree can be saved beside its document and loaded again ([UndoFile.h](../../Source/Undo/UndoFile.h)): pointers become names and ids, and a hash of the document keeps a stale history from patching the wrong data.
 
-Rows read in the debugger without help, since labels and paths are character arrays and the domain and value type are one pointer away.
+The rows are easy to read in a debugger: labels and paths are character arrays, and the domain and value type are one pointer away.
 [Undo.natvis](../../Source/Undo/Undo.natvis) and [UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) show the tree as rows for Visual Studio and GDB.
 
 ### Recording and moving
@@ -123,12 +124,8 @@ The state is `IsModified` against `m_Saved`.
 
 ## Without the VS Code extension
 
-The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
+GitHub, VS Code and a terminal open every link without it: see [Opening the links](README.md#opening-the-links).
 
-- On GitHub, a link ending in `#L1003` opens the file at that line.
-- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Source/Undo/UndoHistory.cpp:1003` from the repository root.
-- A header line `// Guide: Docs/Learn/05-UndoTree.md` is a plain path: copy it into `Ctrl+P`.
 - Without Visual Studio or GDB, read the tables as plain rows: print `history.m_Steps` and `history.m_Changes` with any debugger.
 
 ## Where next

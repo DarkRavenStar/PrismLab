@@ -296,7 +296,7 @@ Its other commands:
   build once, start the emulator with a window and leave the editor running; `stop` ends that emulator.
 - `host`: only generate the Gradle project in `Build/AndroidHost/<abi>`.
 
-All options are in [the Android options table](#android-tool-options).
+The main options are in [the Android options table](#android-tool-options).
 
 Good to know:
 

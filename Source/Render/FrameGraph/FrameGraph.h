@@ -308,7 +308,7 @@ namespace render
 		WRITE_AFTER_WRITE,
 	};
 
-	// One use of a resource by a pass. Each maps to one row of the usage table (GetUsageState in FrameGraph.cpp): the stages that
+	// One use of a resource by a pass. Each maps to one row of the usage table (GetUsageState): the stages that
 	// touch the resource, the access and the texture layout. A compiled pass that uses a resource several ways combines the rows.
 	enum class FrameGraphUsage : u8
 	{

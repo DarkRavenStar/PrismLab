@@ -1,7 +1,7 @@
 # Metagen and reflection
 
 C++ cannot tell a program what fields a struct has.
-This guide shows how the engine gets that information anyway, at build time, with a small generator in `Tools/Metagen`.
+The engine gets this information at build time from a small generator in `Tools/Metagen`.
 
 ## The problem
 
@@ -19,7 +19,7 @@ Run-time parsing of the C++ is not an option, and C++26 reflection is not in the
 
 1. Mark a struct with a tag.
 2. At build time `Tools/Metagen` reads the tagged headers and writes a `.meta.cpp` file that holds **plain arrays of data**: one `TypeInfo` per type, one `FieldInfo` per field with its name, hash, offset and size.
-   The offsets come from `offsetof`, so the compiler computes them and they can never be wrong.
+   The offsets come from `offsetof`, so the compiler computes them.
 3. At start-up one explicit call registers those tables in a `reflect::Registry`.
    Everything that needs the shape (inspector, JSON, binary, flags, GPU layout checks) walks the same tables.
 
@@ -78,9 +78,10 @@ The comment form uses designators in any order, and the generated check assigns 
 
 ### The generator
 
-- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2868) runs per file and has no preprocessor and no AST.
-  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2848) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
-  Only tagged declarations are parsed; templates, base classes and nested tagged types are rejected with a file each in `Tools/Metagen/Tests/Malformed`.
+- [`ParseHeader`](../../Tools/Metagen/Src/ParseHeader.cpp#L2872) runs per file and has no preprocessor and no AST.
+  A [`memchr` for the tag letter](../../Tools/Metagen/Src/ParseHeader.cpp#L2852) decides whether a file needs tokenising at all, so untagged headers cost almost nothing.
+  Only tagged declarations are parsed.
+  Templates, base classes and nested tagged types are rejected; `Tools/Metagen/Tests/Malformed` has a test file for each.
 - [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L242) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L272) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L173) writes the compile-time check of comment tags.
@@ -113,12 +114,8 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 
 ## Without the VS Code extension
 
-The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
+GitHub, VS Code and a terminal open every link without it: see [Opening the links](README.md#opening-the-links).
 
-- On GitHub, a link ending in `#L244` opens the file at that line.
-- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Tools/Metagen/Src/Emit.cpp:244` from the repository root.
-- A header line `// Guide: Docs/Learn/02-MetagenAndReflection.md` is a plain path: copy it into `Ctrl+P`.
 - Without the extension's designated-initializer helpers, write comment tags by hand as shown above; the generated check tells you if a name is wrong.
 
 ## Where next

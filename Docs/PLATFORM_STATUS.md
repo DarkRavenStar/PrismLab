@@ -1,7 +1,7 @@
 # Platform status
 
 PrismLab runs on Windows, on Linux under WSL, on Android, and on an OpenHarmony emulator.
-How far each one has been tried differs a lot, and this page lists only what has been run.
+How far each one has been tested differs a lot.
 
 ## Support at a glance
 
@@ -44,7 +44,7 @@ The release is checked with these compilers and systems:
 
 ### Linux (WSL Ubuntu)
 
-- The `linux-gcc` preset was run with GCC 13.3.
+- The `linux-gcc` preset is checked with GCC 13.3.
 - The GPU tests are skipped, because WSL offers no GPU.
 - The editor has not been run on a native Linux desktop.
 
@@ -83,7 +83,7 @@ OpenHarmony is built and run locally; continuous integration has no job for it.
 - The model viewer and material preview render on the packaged SwiftShader Vulkan driver, and an edited graph compiles in the app with glslang.
 - `PrismLabRender` passes its three golden image checks there.
 - `Tools/OHOS.py app` packages, signs, installs and starts it; it needs the compiled shaders of a desktop build (`--shaders`).
-- Touch and the Back key have not been exercised, and the frame rate was not measured.
+- Touch and the Back key are untested, and there are no frame rate figures.
 
 ### arm64
 

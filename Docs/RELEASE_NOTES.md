@@ -26,7 +26,7 @@ Start with the [README](../README.md); [PLATFORM_STATUS.md](PLATFORM_STATUS.md) 
 
 ### Rendering
 
-- Glass, blended surfaces, mirrored and unevenly scaled parts, clearcoat and tiled or PIZ-compressed EXR environments.
+- The renderer handles glass, blended surfaces, mirrored and unevenly scaled parts, clearcoat and tiled or PIZ-compressed EXR environments.
 - Models without normals are shaded flat, as glTF asks.
 - After a graphics driver reset the interface, the previews and the model viewer come back.
 
@@ -53,7 +53,7 @@ Start with the [README](../README.md); [PLATFORM_STATUS.md](PLATFORM_STATUS.md) 
   The Android and OpenHarmony packages carry a development signature. The OpenHarmony package has run only in the emulator, and there is none for OpenHarmony on Arm.
 - Linux is tested only in WSL and without a graphics processor; the editor has not run on a native Linux desktop.
 - On Linux, scrolling with two fingers on a touchpad zooms the graph instead of moving it, and a touchpad pinch does nothing. The mouse and the mini-map work.
-- On the PC, pictures are compared on one graphics card, an NVIDIA GeForce RTX 4070.
+- On the PC, rendered pictures are checked on one graphics card only, an NVIDIA GeForce RTX 4070.
 - On the phone, touch is tested only with simulated input.
 - HarmonyOS phones and Adreno graphics processors are not tested; macOS and iOS have never been built.
 - The material output has seven of the OpenPBR inputs: base colour, metalness, roughness, index of refraction, emission colour, normal and opacity.
@@ -62,7 +62,7 @@ Start with the [README](../README.md); [PLATFORM_STATUS.md](PLATFORM_STATUS.md) 
 - The lights of a glTF file stay as the file sets them: hiding or moving their node in the Outliner does not change them.
 - In a small window the Graph is narrow. Enlarge the window, or drag the border of the panel beside it.
 - A new checker texture node shows one flat colour until a texture coordinate node is connected to its `uv` input.
-- A file name typed without its ending gets `.prismdoc`, except when a file of that name exists already: then the new file is saved without the ending, and the Open window does not list it. Type the ending, or type the full name in the Open window.
+- A file name typed without its ending gets `.prismdoc`. If a file of that name exists already, the new file is saved without the ending, and the Open window does not list it. Type the ending, or type the full name in the Open window.
 - On a drive that cannot swap two files in one step (FAT, some network shares), a change that another program writes at the same moment as a save can be lost.
 - A number that is typed but not confirmed with Enter is lost when Windows or Android ends the program by force.
 - MaterialX files keep no frames, card widths or collapsed cards; a scene file does. Pictures that a MaterialX file names are not loaded.

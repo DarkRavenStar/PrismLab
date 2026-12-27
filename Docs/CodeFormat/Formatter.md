@@ -4,7 +4,8 @@ codeformat is a small, fast formatter for what `clang-format` cannot do.
 It lexes C++ into structure-of-arrays tokens (kind, offset, length, line).
 It annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
 It serves the style rules in `Docs/Style/README.md`, such as `(` placement and trailing commas.
-The clang-format half is described in [Style options](README.md#style-options-of-this-repository), and using both in a project and in VS Code in [README.md](README.md).
+The clang-format options are described in [Style options](README.md#style-options-of-this-repository).
+How to use both tools in a project and in VS Code is in [README.md](README.md).
 
 Contents: [passes](#passes-v1), [build](#build), [usage](#usage), [VS Code](#vs-code), [tests](#tests), [persistent server](#persistent-server---server), [adding a pass](#adding-a-pass), [the layout passes and `.codeformat`](#the-coding-standards-layout-passes-and-codeformat), [limits](#limits).
 
@@ -147,7 +148,7 @@ They are off unless a `.codeformat` file or `--passes` switches them on.
   It is dedented to file scope; lines inside a raw string or block comment keep their blanks.
   The block stays when a preprocessor line lies between it and that namespace, a conditional crosses its braces, the file has `using namespace` inside a named namespace, or the block uses an unqualified name the file declares in a named namespace before it.
   Names declared only in headers are not seen; the compiler reports those.
-  `Tools/Check.py` runs it in `--check` mode and only reports.
+  The lint step of `Tools/Check.py` runs it in check mode and fails when more files need it than `max_allowed` in `Tools/LintRules.toml`.
 - `requires-brace-own-line`:
   The body of a multi-line requires-expression: `requires(const T& value) {` becomes `requires(const T& value)` / `{` at the same indentation.
   A body written on one line is expanded too: `{` and `}` on their own lines, one statement per line, the `;` after it kept.
@@ -251,7 +252,8 @@ With `KeepAuthorBreaks: true` the pipeline notes, in the original text, each con
 
 Constructs are matched by their token sequence, never by line number.
 Anything not recorded is never touched; a construct with a comment inside is not recorded; the same tokens laid out two different ways in one file are ignored.
-A chain is restored only where the token before and after it match too, so the same tokens inside another statement stay as formatted; a lambda written as a block counts as a second layout of the same tokens.
+A chain is restored only where the token before and after it match too, so the same tokens inside another statement stay as formatted.
+A lambda written as a block counts as a second layout of the same tokens.
 A chain the author did not write one operand per line gets clang-format's balanced fill with the operator at the end, as the style decides.
 `OneOperandPerLine` therefore only has an effect together with `KeepAuthorBreaks: true`.
 It is applied after the last clang-format round, so it needs the original text: the command line does this by itself.
@@ -270,7 +272,6 @@ The VS Code extension does the same, with `MaxRounds` and the original text for 
 `--report` runs each enabled pass on its own after clang-format.
 It exits with code 2 when a file cannot be read or clang-format fails.
 For each pass it prints the files, edits and distinct lines it would change.
-Run it on a copy of the files to see how many lines the passes would change.
 
 ## Limits
 

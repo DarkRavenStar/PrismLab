@@ -206,14 +206,14 @@ The baseline row uses a separate implementation of the spin-locked deque with th
 From the tables above (`chaselev+futex+split+fiber` against `chaselev+futex+split`) and the fork-join table:
 
 - tiny-batch and fan-out:
-  within about 20 % of `HELP`, faster at some thread counts and slower at others; ParallelFor is within 30 % either way (10 to 19 ns per chunk, the noise of that test).
+  within about 20 % of `HELP`, faster at some thread counts and slower at others; ParallelFor is within 30 % either way (8 to 19 ns per chunk, the noise of that test).
 - tiny and tiny-own: level from 4 threads up.
   At 2 threads they are 22 to 27 percent slower (96 and 97 against 78 and 76 ns per job).
 - fib(27):
   level up to 8 threads, 3 to 11 percent slower at 12 to 28 threads.
 
 In these throughput tests it is rarely faster; it can be in frame-shaped work (see "Frame-shaped work").
-Not measured on Linux, Android and HarmonyOS (the hand-written switch).
+There are no figures for the hand-written stack switch of Linux, Android and HarmonyOS.
 
 ## HELP against SUSPEND_FIBER (2026-11-07)
 
@@ -424,7 +424,7 @@ The table gives the wait-to-resume latency of the parents:
 | 28 | SUSPEND_FIBER | 347 | 2000 | 2205 |
 
 - From 8 threads up the 99th percentile is about 2 ms for both wait kinds.
-  The median depends on the run: between 45 us and 1,946 us at 8 threads, 1.82 to 1.92 ms at 12 to 24 threads, and 0.2 to 1.8 ms at 28 threads (this table and a second run on 2026-12-21).
+  The median depends on the run: between 45 us and 1,946 us at 8 threads, 1.82 to 1.92 ms at 12 to 24 threads, and 0.2 to 1.8 ms at 28 threads (this table and a second run).
   The waiting thread has started one of the unrelated jobs before the children end.
 - With `HELP` that job runs on top of the parent's stack.
 - With `SUSPEND_FIBER` the parent's fiber is parked and resumes only on its own thread.
@@ -433,7 +433,7 @@ The table gives the wait-to-resume latency of the parents:
 - At 2 and 4 threads most parents find their children still in their own deque and run them themselves.
   The median is 0, because there is no unrelated job to pick up.
   At 4 threads more than 1 percent of the fiber waits still hit one: the 99th percentile is 1,982 against 0 us.
-- At 28 threads the median of the table above is 208 and 347 us, because idle threads outnumber the unrelated jobs; a second run (2026-12-21, same machine) measured 1,830 and 1,829 us there.
+- At 28 threads the median of the table above is 208 and 347 us, because idle threads outnumber the unrelated jobs; a second run on the same machine measured 1,830 and 1,829 us there.
 
 ### The background lane against inversion
 
@@ -449,7 +449,7 @@ The table gives the wait-to-resume latency of the parents:
 | 28 | ordinary, `HELP` | 1677 | 2000 | 2136 |
 | 28 | background lane, `HELP` | 10 | 49 | 88 |
 
-A direct form of the same effect ran on 2026-11-10 with 7 workers plus the waiter.
+A more direct test of the same effect uses 7 workers plus the waiter.
 The waiter queues one 5 us job and then 64 jobs of 500 us on its own deque, and waits for the short one.
 Each cell runs 200 rounds.
 Times are us from submit to return, as a range over 3 process runs.
@@ -520,8 +520,6 @@ Command: `Build\MSVC\Bin\Release\EngineJobsBurstBench.exe`; 3 runs.
 | 64 jobs, gap 1000 us: p99 | 7.2 | us |
 | 64 jobs, gap 1000 us: max | 91.6 | us |
 
-4 of 36 numbers shown.
-
 ### `EngineJobsFrameBench`
 
 Command: `Build\MSVC\Bin\Release\EngineJobsFrameBench.exe`; 1 run.
@@ -532,5 +530,3 @@ Command: `Build\MSVC\Bin\Release\EngineJobsFrameBench.exe`; 1 run.
 | threads 28 HELP: jobs/s | 42261 | jobs/s |
 | threads 28 SUSPEND_FIBER: median | 3.51 | ms |
 | threads 28 SUSPEND_FIBER: jobs/s | 38853 | jobs/s |
-
-4 of 112 numbers shown.

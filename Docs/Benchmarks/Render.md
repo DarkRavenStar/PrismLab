@@ -42,8 +42,7 @@ The numbers below were measured with a scalar loop instead of that call.
 "bytes/frame" is what the CPU path produces for the GPU each frame.
 It is the draw stream words plus the visible-instance row list, at 4 bytes per visible instance.
 The dirty-row upload of the instance table comes on top (below).
-This table is the second of two runs on 2026-11-01.
-The first differed by under 10 % in every row.
+This table is the second of two runs; the two differed by under 10 % in every row.
 
 ### What the numbers say
 
@@ -54,7 +53,7 @@ The first differed by under 10 % in every row.
 
 ## Memory per instance row
 
-Computed from the element sizes of the columns in [RenderTables.h](../../Source/Render/RenderTables.h) and of the buffers in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp), not measured at run time.
+Computed from the element sizes of the columns in [RenderTables.h](../../Source/Render/RenderTables.h) and of the buffers in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp).
 The sizes of the two GPU records are fixed by `static_assert`.
 Vectors and buffers can hold more capacity than the rows in use.
 
@@ -97,8 +96,6 @@ dirty-row upload, cull, sort, stream, forward pass, submit, wait for the GPU (no
 | 100000 | Direct3D 12 | 23659 | 5 | 6,800,206 | 1280 | 0.631 | 1.447 |
 | 100000 | Vulkan | 23659 | 5 | 6,800,206 | 1280 | 0.632 | 1.355 |
 
-These numbers were recorded on 2026-11-01, like the CPU table above.
-
 Notes:
 - Five draw calls for any scene size, one per mesh.
   There is one pipeline, and the material is a per-instance id read from a storage buffer.
@@ -108,8 +105,7 @@ Notes:
   So 1280 rows (80 KiB) are uploaded, not the 6.4 MB table.
   The rest of each frame's upload is the visible-instance row list.
 - The two backends agree within about 0.1 ms.
-- Not measured:
-  the frame time with the editor UI, a mobile GPU, a Release build with GCC or clang (the `window` preset builds Debug).
+- These runs do not include the editor UI, a mobile GPU or a Release build with GCC or clang.
 
 Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../Screenshots/RenderStress1000.png), [10k](../Screenshots/RenderStress10000.png), [100k](../Screenshots/RenderStress100000.png).
 Each is `PrismLabRender --scene stress --instances <count> --backend vulkan --size <size> --screenshot out.png`.
@@ -156,7 +152,6 @@ With 1 % of the instances moving every frame, so dirty rows are uploaded:
 The 1M frame uploads 1.5 MiB on the CPU path, which is transforms plus the visible row list.
 The GPU path uploads 960 KiB, which is transforms plus cull records.
 Both are for 10240 dirty rows.
-The table and the figures for moving instances were recorded on 2026-11-01.
 
 ### Equality of the two paths
 
@@ -183,7 +178,7 @@ Spheres exactly on a frustum plane are decided by float rounding, since the GPU 
   On mobile the probe's recommendation selects `CullMode::GPU`.
 - The gain is mostly CPU time:
   6.7 ms per frame at 1M instances for a single-threaded CPU cull.
-  A parallel CPU cull takes part of that back: with 8 workers the frame preparation for 100k instances takes 0.245 ms ([PERFORMANCE.md](../PERFORMANCE.md#cpu-work)).
+  A parallel CPU cull takes part of that back: with 8 workers the frame preparation for 100k instances takes 0.279 ms ([PERFORMANCE.md](../PERFORMANCE.md#cpu-work)).
   So the GPU path frees one core and about half the frame at 1M instances.
   At 1M the GPU path's 6.5 ms is the rasterization of 64 million triangles.
 - What it costs:
@@ -195,7 +190,7 @@ Spheres exactly on a frustum plane are decided by float rounding, since the GPU 
   - An extra culling table on the GPU, 32 bytes per instance, and 8 bytes per instance (two words) for its position in its mesh bucket.
 - Mobile:
   measured on a Pixel 6 Pro (ARM Mali GPU, Android 16), textured SciFiHelmet, 10,000 instances: GPU culling 0.14 ms CPU and 41.0 ms GPU per frame, CPU culling 1.23 ms and 41.1 ms.
-  No other phone was measured, and nothing was run on OpenHarmony or iOS.
+  There are no figures for other phones, OpenHarmony or iOS.
   The probe recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)).
   The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
 
@@ -264,13 +259,12 @@ The CPU does none of the per-particle work.
 | 100,000 | 0.396 | 0.512 | 0.016 |
 | 1,000,000 | 1.321 | 1.251 | 0.019 |
 
-
 - Cost per particle is about 1.1 ns of frame time at one million, taken as the difference to zero particles.
   It covers simulation and drawing together, and the wait for the GPU.
 - The live count is only read back for the statistics and the test.
   In `PrismLabRenderGPUCullGPUTests`, after 40 steps 19,997 of 20,000 are alive on both backends.
   The draw command's instance count equals the counter, two runs agree, and probability 0 keeps all dead.
-- SDL GPU cannot express here: a draw count from a GPU buffer, and timestamps.
+- What SDL GPU cannot express here: a draw count from a GPU buffer, and timestamps.
   The live count is the instance count of one command, which works because there is one particle mesh.
   The particle pipeline does not enable blending, so particles are opaque discs.
   The three compute passes run inside one `Particles` frame graph pass; their buffers are imported into the graph.
@@ -279,8 +273,7 @@ The CPU does none of the per-particle work.
 
 The same stress scene through the two backends behind `render::Device`, measured on 2026-11-10.
 Machine: Intel Core i7-14700KF (28 logical processors), NVIDIA GeForce RTX 4070 with driver 610.88, Windows 11, MSVC Release.
-Other processes were running on the machine during the runs.
-GPU timing tests did not overlap, other CPU work did.
+Other programs used the CPU during the runs, but no other GPU timing ran at the same time.
 Reproduce: `cmake --build --preset msvc-release --target PrismLabRender prismlab_render_shaders`, then `PrismLabRender --scene stress --instances N --frames 200 --size 960x540 --cull cpu|gpu --backend vulkan|sdlgpu-vulkan|direct3d12`.
 Each number is the median of three runs.
 Each run is the median of its frames after 3 warm-up frames, in milliseconds.
@@ -346,10 +339,10 @@ Reproduce: `PrismLabRender --scene stress --instances N --frames 200 --size 960x
 | 20000, GPU culling, occlusion | 0.036 / 0.027 | 0.370 / 0.300 | 0.414 / 0.348 | 0.311 / 0.241 |
 
 - Frame wall time and GPU time fell in every scene (frame wall median by 0.3 % to 18.9 %, GPU median by 2.8 % to 22.5 %).
-- The only values that rose are the CPU median (0.016 to 0.017) and the CPU 95th percentile (0.018 to 0.019) of the 2000-instance CPU-culling scene: one thousandth of a millisecond, the resolution of the printed value, with the runs of both sides overlapping.
+- Only CPU times rose: the median of both CPU-culling scenes and the 95th percentile of the 2000-instance one (0.018 to 0.019 ms).
+  Each rose by one thousandth of a millisecond, the resolution of the printed value.
 - The native Vulkan render tests pass with the barriers off and on, with synchronization validation on and no validation message.
 - The planned barriers are the default; `PRISMLAB_PLANNED_BARRIERS=0` selects the full barrier at each pass boundary.
-
 
 ## Model viewer draw-list preparation
 
@@ -389,7 +382,7 @@ The bench also times
 `BuildViewerDrawBatchesSystem` (shadow included), with draws spread over 64 index ranges (the "Batches" column above).
 
 At 100,000 draws the batches take about 2.65 ms.
-The share of the two sorts in that is not measured; `PrismLabViewerPrepareBench --zones` times the two profile zones.
+To see how much of that the two sorts take, run `PrismLabViewerPrepareBench --zones`, which times the two profile zones.
 
 ## Texture codecs and mip residency
 
@@ -434,8 +427,6 @@ Command: `Build\MSVC\Bin\Release\PrismLabTextureCodecBench.exe Assets\SciFiHelme
 | policy rgba8: images | 4 | images |
 | policy rgba8: encode | 60.8 | ms |
 
-9 of 21 numbers shown.
-
 ### `PrismLabRenderDODParallelBench`
 
 Command: `Build\MSVC\Bin\Release\PrismLabRenderDODParallelBench.exe`; 3 runs.
@@ -453,8 +444,6 @@ Command: `Build\MSVC\Bin\Release\PrismLabRenderDODParallelBench.exe`; 3 runs.
 | workers 16: frame speed-up | 1.54 | x |
 | workers 16: table fill | 1.421 | ms |
 | workers 16: table fill speed-up | 4.26 | x |
-
-11 of 55 numbers shown.
 
 ### `PrismLabViewerPrepareBench`
 

@@ -14,8 +14,7 @@
 //   Every rule here is ours (summary: README.md).
 //   This file holds what belongs in headers: names, types, enums, structs, templates, macros.
 //   CodingStandard.cpp holds what belongs in .cpp files: layout of statements, calls, initializers, control flow.
-//   Both files are compiled by the target PrismLabStyleExamples (Docs/Style/CMakeLists.txt).
-//   So the examples stay valid.
+//   Both files are compiled by the target PrismLabStyleExamples (Docs/Style/CMakeLists.txt), so the examples stay valid.
 //   Cases that only differ in taste are marked [allowed variation].
 //   Both forms of such a case are legal and the author chooses.
 //
@@ -118,7 +117,7 @@ struct Token
 //   Group 6: project headers, quoted, relative to the include root of Source/: "Core/Assert.h".
 //   Only standard, C library, operating system and SDK headers are angled; project and third-party headers are always quoted.
 //   A #if block, a #define, a comment line or code ends a run of includes; every run is sorted on its own.
-//   Includes of generated metagen output keep their place: the tagged code comes before or after them on purpose.
+//   Includes of generated metagen output keep their place, because their position relative to the tagged code matters.
 //   The block at the top of this file (std, then same-folder) is an example.
 //   The block in CodingStandard.cpp (own header, std, same-folder) is another.
 // Checked by: Tools/IncludeOrder.py --check (angle to quote and the groups) and clang-format (grouping, sort, own header first).
@@ -160,7 +159,7 @@ namespace gfx
 //   Parameters and locals: camelCase.
 //   Data members: m_PascalCase.
 //   Constants and enum values: UPPER_SNAKE.
-//   Macros: UPPER_SNAKE with the PRISMLAB_ prefix.
+//   Macros: UPPER_SNAKE with the prefix of the module (CORE_, PROFILE_, META_) or PRISMLAB_.
 //   Template parameters: PascalCase (T for the one obvious type).
 //   Bools read as a question: isVisible, hasChildren, canMerge.
 //   A name is long enough to be understood without its declaration.
@@ -187,7 +186,7 @@ namespace naming                                  // namespace: lowercase
 }  // namespace naming
 
 // [naming.member] Data members use the m_ prefix.
-//   A member, a local and a parameter can then be told apart at a glance.
+//   A member can then be told apart from a local or a parameter at a glance.
 //   Descriptor structs use it too (.m_Width = 2048).
 //   Tools also work on code that does not use the prefix (member prefix).
 //   One exception: the tag structs of Source/Reflect/MetaTags.h keep bare field names (Inspect, HlslName, ...),
@@ -233,7 +232,7 @@ enum class UIColor : u8
 
 // [namespace.indent] Everything inside a namespace is indented one level, including nested namespaces.
 //   The closing brace repeats the name in a comment, one space after the brace: } // namespace render.
-//   Some examples here show two spaces; the rule above is the one the check enforces.
+//   Some closing comments in these files have two spaces; the check asks for one.
 // Checked by: clang-format (NamespaceIndentation: All).
 namespace render
 {
@@ -347,7 +346,7 @@ inline u32 PixelCount(const TextureDesc& desc)   // behaviour: a free function o
 // Checked by: review (codemod).
 
 // [struct.align] Member names are not column-aligned in declarations.
-//   [allowed variation] Aligned columns, if the author wants them.
+//   [allowed variation] Aligned columns, only where clang-format is off: it removes the alignment elsewhere.
 // Checked by: clang-format.
 struct AlignedVariation
 {
@@ -596,7 +595,7 @@ struct Column
 // BAD ->  template <class T> requires std::is_trivially_copyable_v<T> struct Column { ... };
 
 // [macro.rule] Prefer constexpr, inline and templates.
-//   A macro is UPPER_SNAKE, prefixed PRISMLAB_.
+//   A macro is UPPER_SNAKE, with the prefix of its module (CORE_, PROFILE_, META_) or PRISMLAB_.
 //   A macro wraps its arguments in parentheses.
 //   A macro that is local to one file is #undef'ed.
 //   Exceptions: MARK_UNUSED, assertions, logging.
@@ -610,13 +609,18 @@ inline u32 SquareExample(u32 value)
 // BAD ->  #define SQUARE(x) x * x            (no prefix, no parentheses: SQUARE(a + 1) is wrong)
 // BAD ->  #define TILE_SIZE 16               (use constexpr)
 
-// [attr.meta] Reflection tags are comment lines directly above the declaration: //[[meta::struct[...]]], //[[meta::enum[...]]],
-//   //[[meta::property[...]]]. One property per line unless the combined line stays short; several property lines above one
-//   member add up. The designators (.Name = value) are fields of the structs meta::Struct, meta::Enum and meta::Property
-//   (Source/Reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
-//   value of the wrong type is a compile error in the generated file, whatever order the designators are written in. The tag
-//   is a //-comment, so every tool may ignore it; the Code Formatter extension colours the tag name, designators and values.
-//   Details and errors: Docs/Metagen/README.md; design: Docs/Metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.
+// [attr.meta] Reflection tags are comment lines directly above the declaration.
+//   The forms are //[[meta::struct[...]]], //[[meta::enum[...]]] and //[[meta::property[...]]].
+//   One property per line unless the combined line stays short.
+//   Several property lines above one member add up.
+//   The designators (.Name = value) are fields of meta::Struct, meta::Enum and meta::Property (Source/Reflect/MetaTags.h).
+//   metagen emits a compile-time check per tag.
+//   A misspelled designator or a value of the wrong type is a compile error in the generated file.
+//   The designators can be written in any order.
+//   The tag is a // comment, so every tool may ignore it.
+//   The Code Formatter extension colours the tag name, designators and values.
+//   Details and errors: Docs/Metagen/README.md. Design: Docs/Metagen/HOW_IT_WORKS.md.
+//   The macro form (META_STRUCT / META_PROPERTY) keeps working.
 // Checked by: metagen (designators and value types, at compile time), review.
 //[[meta::struct[.Inspect = true]]]
 struct Light

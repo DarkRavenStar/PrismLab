@@ -75,7 +75,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 
 - [`GLTFImportOptions`](../../Source/Render/GLTFImport.h#L78) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation, mesh optimisation and meshopt decoding.
   The importer never creates a thread and never reads a global.
-- [`ImportGLTFMemory`](../../Source/Render/GLTFImport.cpp#L2534) is the entry; [`ImportGLTFFile`](../../Source/Render/GLTFImport.cpp#L2642) reads the file and calls it.
+- [`ImportGLTFMemory`](../../Source/Render/GLTFImport.cpp#L2537) is the entry; [`ImportGLTFFile`](../../Source/Render/GLTFImport.cpp#L2645) reads the file and calls it.
   Its order is the safety order: parse, check `extensionsRequired` against the implemented list, load buffers, `cgltf_validate`, decode compressed buffer views ([`DecodeMeshoptViews`](../../Source/Render/GLTFMeshopt.h#L40)), then import.
   An unknown required extension is an error that names it, as the specification asks.
   The buffer reader refuses paths leaving the model's folder ([`NormalizeURIInsideModelFolder`](../../Source/Render/GLTFImport.cpp#L618)).
@@ -84,7 +84,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 - [`ImportPrimitive`](../../Source/Render/GLTFImport.cpp#L1583) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
 - The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L93), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
-  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L1710) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
+  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L1714) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
   [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L509) is the path into the [mesh, material and instance tables](01-DODTablesAndHandles.md): a mesh per primitive and materials with the glTF factors plus image numbers; `UploadShowcaseTextures` (`ModelImages.cpp`) uploads the images and turns the numbers into bindless heap indices, so the stress scene samples the real textures on native Vulkan.
 - The showcase textures have limits:
   every map uses the first UV set and ignores `KHR_texture_transform`, and the textures show on the native Vulkan bindless path only.
@@ -114,12 +114,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 
 ## Without the VS Code extension
 
-The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-
-- On GitHub, a link ending in `#L963` opens the file at that line.
-- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Source/Render/GLTFImport.cpp:963` from the repository root.
-- A header line `// Guide: Docs/Learn/06-AssetImport.md` is a plain path: copy it into `Ctrl+P`.
+GitHub, VS Code and a terminal open every link without it: see [Opening the links](README.md#opening-the-links).
 
 ## Where next
 

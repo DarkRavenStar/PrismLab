@@ -32,7 +32,8 @@ To keep a change, use **File > Save document as...** and give the file a new nam
 
 ## Load your own model
 
-The **Model Viewer** panel is one of the tabs in the row at the bottom of the window, the row that starts with **Log**; use the arrows at the right end of the row if the tab is hidden.
+The **Model Viewer** panel is a tab in the bottom row of the window, the row that starts with **Log**.
+If the tab is hidden, use the arrows at the right end of the row.
 Pick a model in its **Model** list (`.gltf` and `.glb` files) and a lighting image in its **Environment** list (`.hdr` and `.exr` files).
 Type another folder into **Model folder** or **Environment folder** to list the files there; this also resets the picks to the built-in sphere and sky.
 Both folders start in the `Assets` folder next to the editor (four models, two environments).
@@ -42,7 +43,7 @@ A variable set in a terminal reaches only programs started from that terminal.
 ## Export
 
 Choose **File > Export MaterialX...** to write the open material graph as a `.mtlx` file.
-The command line tool `PrismLabCLI.exe` (in the same folder as the editor) converts a MaterialX file to MaterialX or writes its shader as HLSL text; it cannot open `.prismdoc` files.
+The command line tool `PrismLabCLI.exe` (in the same folder as the editor) reads a MaterialX file and writes it again as MaterialX, or writes its shader as HLSL text; it cannot open `.prismdoc` files.
 To run it, open File Explorer in the editor folder, right-click an empty area, choose **Open in Terminal**, and run `.\PrismLabCLI.exe --help` for its options.
 
 ## Where settings and autosaves go

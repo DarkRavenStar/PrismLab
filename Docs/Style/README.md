@@ -13,7 +13,7 @@ Related pages:
 - **braces:** Allman everywhere
   Enforced by: `.clang-format`.
 - **members:**
-  DOD first: data is public structs, behaviour is free functions; members use `m_PascalCase` (`m_Base`, `m_Capacity`), descriptor structs included (`.m_Width = 2048`); plain names allowed where the author prefers; tools must work with any naming
+  DOD first: data is public structs, behaviour is free functions; members use `m_PascalCase` (`m_Base`, `m_Capacity`), descriptor structs included (`.m_Width = 2048`); vector and colour components keep their plain names (`x`, `y`, `z`, `w`, `r`, `g`, `b`, `a`)
   Enforced by: review.
 - **functions:**
   `PascalCase` functions, `camelCase` parameters and locals (`u32 AddNode(NodeTable& nodes, u32 kindIndex)`); free functions where they read cleanly, namespaces where they group
@@ -22,15 +22,15 @@ Related pages:
   `UPPER_SNAKE` constants and enum values; `enum class` with an explicit underlying type, one value per line, trailing comma
   Enforced by: review, `.clang-format` (layout).
 - **struct fields:**
-  not column-aligned by default; aligned allowed when the author wants it
-  Enforced by: `.clang-format` leaves alignment alone.
+  not column-aligned; an aligned block stays only between `// clang-format off` and `// clang-format on`
+  Enforced by: `.clang-format` (it removes the alignment).
 - **constructor init lists:**
   leading commas (`: m_Begin(first)` / `, m_End(last)`); avoid constructors in DOD code unless needed; prefer deterministic free functions over member helpers
   Enforced by: `.clang-format` `BreakConstructorInitializers: BeforeComma`.
 - **short functions:**
   only an empty body shares its line; getters only when they contain logic worth containing
   Enforced by: `.clang-format`.
-- **`ListSpan<T>`:** available in `Source/Core`
+- **`ListSpan<T>`:** a read-only span that also takes a braced list, for by-value parameters (`Source/Core/ListSpan.h`)
   Enforced by: nothing.
 - **column limit:** 128
   Enforced by: `.clang-format`.
@@ -38,7 +38,7 @@ Related pages:
   Enforced by: `.clang-format`.
 - **long designated initializers:**
   a wrapped call is the function name, then `(` on its own line, one argument per line, and `)` on its own line (codeformat pass `paren-own-line`).
-  The `AlignAfterOpenBracket: BlockIndent` layout, aligned `=` and named-descriptor variants are also allowed
+  The `AlignAfterOpenBracket: BlockIndent` layout and the named-descriptor variant are also allowed
   Enforced by: clang-format, codeformat for the `(` placement.
 - **hover:**
   the struct type of an anonymous `{ ... }` argument is visible through clangd hover and parameter-name inlay hints; the Code Formatter extension adds a type inlay hint before `{`

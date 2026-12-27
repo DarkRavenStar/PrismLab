@@ -23,14 +23,13 @@ Summary of the results below (one machine, one run):
 
 - Material:
   200-node chain, 451 IR instructions, 22.1 KB of HLSL (self-contained, textures declared).
-  The recorded compile times used a 20.8 KB HLSL source; the current generator writes 22.1 KB (the size is deterministic).
+  The compile times below are for a 20.8 KB HLSL source; the current generator writes 22.1 KB.
 - Targets: DXIL with `-T ps_6_0`, and SPIR-V with `-spirv -fspv-target-env=vulkan1.1`.
   Both use `-HV 2021`.
 - Child-process path:
   `dxc.exe` started per compile, source and results through temporary files.
 - In-process path:
-  `dxcompiler.dll` loaded once, then `IDxcCompiler3::Compile` with one compiler instance per calling thread.
-  The DXC header declares [IDxcCompiler3](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h), DxcBuffer and the result kind DXC_OUT_OBJECT.
+  `dxcompiler.dll` loaded once, then [`IDxcCompiler3::Compile`](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h) with one compiler instance per calling thread.
 - Concurrency:
   1, 2 and 4 blocking threads of the job system (`jobs::SubmitBlocking`), one compile per thread at a time.
 - Every compile gets a distinct text (a trailing comment), so no cache answers it.
@@ -91,8 +90,6 @@ Derived from the table:
   - Child process: 3.6x for DXIL and 3.8x for SPIR-V.
   - In-process: 4.0x for DXIL and 3.8x for SPIR-V.
 
-Other hardware, DXC versions and materials were not measured.
-
 ## Behaviour facts that go with the numbers
 
 - `ShaderServiceDesc::m_UseInProcessCompiler` is `true` by default.
@@ -129,8 +126,6 @@ Command: `Build\MSVC\Bin\Release\PrismLabMaterialBlobCopyBench.exe --repeat 15`;
 | blob KiB 512: publish by move | 38.2 | ns |
 | blob KiB 512: publish by copy | 7886.7 | ns |
 
-5 of 15 numbers shown.
-
 ### `PrismLabMaterialBench`
 
 Command: `Build\MSVC\Bin\Release\PrismLabMaterialBench.exe`; 3 runs.
@@ -143,5 +138,3 @@ Command: `Build\MSVC\Bin\Release\PrismLabMaterialBench.exe`; 3 runs.
 | nodes 2000: total | 0.794 | ms |
 | nodes 2000: instrs | 4501 | instructions |
 | nodes 2000: hlsl | 185.8 | KB |
-
-6 of 18 numbers shown.

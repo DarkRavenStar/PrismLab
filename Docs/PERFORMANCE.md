@@ -12,7 +12,6 @@ Unless a line says otherwise, the figures were measured on 2026-12-25 on:
 - Windows 11 Home, MSVC 19.40.33821, Release build unless the line says Debug.
 
 Phone figures are from a Google Pixel 6 Pro (Mali-G78) with Android 16.
-No figure on this page is estimated.
 
 The programs named below are in `Build/MSVC/Bin/Release/` after:
 
@@ -57,7 +56,7 @@ On the Android phone:
 | memory | `adb shell dumpsys meminfo` |
 | battery level and temperature | `adb shell dumpsys battery` |
 
-The hardware counters of the phone's GPU have not been measured with any tool.
+There are no hardware counter figures for the phone's GPU.
 How to record a Tracy capture or a zone table is in [RUNNING.md](RUNNING.md#profiling).
 
 ## Build time
@@ -124,7 +123,7 @@ Textures:
 the four 1K textures of the SciFiHelmet model take 5.3 MiB as BC7 and 21.3 MiB as RGBA8 (`PrismLabTextureCodecBench`).
 
 Heap calls while editing a material (`PrismLabEditorAllocationTests`):
-a warmed-up recompile makes 0 `operator new` calls in a frame, and a frame that drags a value to a new number makes 11.
+neither a warmed-up recompile nor a frame that drags a value to a new number makes an `operator new` call.
 
 On the phone the editor, in a Debug build, holds 275 MiB (PSS), with no growth over 5 minutes.
 
@@ -219,4 +218,4 @@ Time of one atomic increment when each thread has its own counter, threads pinne
 
 ### Hardware counters
 
-Cache misses, branch misses and memory bandwidth: not measured.
+There are no figures yet for cache misses, branch misses or memory bandwidth.

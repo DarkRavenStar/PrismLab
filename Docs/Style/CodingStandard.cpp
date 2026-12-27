@@ -343,7 +343,6 @@ namespace layout
 
     // [init.named] [allowed variation] The descriptor is a named const variable first, with the brace on its own line.
     // That keeps the call short.
-    // Equal signs aligned in a column are also allowed when the author wants it.
     // Checked by: codeformat (brace-own-line).
     u32 NamedDescriptor(Device& device)
     {

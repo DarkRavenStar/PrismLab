@@ -17,15 +17,15 @@ Target `engine::jobs` (links `engine::core` publicly, `engine::platform` and `en
   Threads 1..N are workers.
   Every thread has one deque.
 - A thread pushes and pops at the back of its own deque (LIFO: the job it just made is probably hot in cache).
+  A push that finds its ring full puts the jobs that did not fit in an overflow list.
+  Every thread takes from that list after its own deque.
+  Nothing runs on the submitter, so a job may wait for a later job of the same batch.
 - Idle threads steal from the front of another deque (FIFO: the oldest job is usually the biggest) starting at a random victim.
 - A `Counter` counts unfinished jobs of a group.
   `Wait(counter)` runs any available job, not only the group's, until it hits zero.
   This makes nested parallelism safe: a job may `ParallelFor` and wait without starving the pool.
 - `m_WorkerThreadCount == 0` is inline mode:
   `Submit` runs the job on the spot, execution order equals submission order, one thread, easy to step through.
-- A push that finds its ring full puts the jobs that did not fit in an overflow list.
-  Every thread takes from that list after its own deque.
-  Nothing runs on the submitter, so a job may wait for a later job of the same batch.
 
 `JobSystemDesc` picks the methods, and a field it leaves out takes its value from the default policy (next section):
 
@@ -44,7 +44,7 @@ What each variant costs is in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
 ## Job policy: the choices as data
 
-`JobPolicy` ([JobSystem.h](../../Source/Jobs/JobSystem.h)) is one plain record of the run-time choices that change cost and never change results: the four methods above, `m_BlockingThreadCount` and `m_BackgroundQueueCapacity`.
+`JobPolicy` ([JobSystem.h](../../Source/Jobs/JobSystem.h)) is one plain record of the run-time choices that change cost and never change results: the four methods above, `m_BlockingThreadCount`, `m_BackgroundQueueCapacity` and `m_WakeBackstopMilliseconds`.
 Its field defaults are the measured best mixture, the same values `JobSystemDesc` defaults to: Chase-Lev, futex wake, lazy binary splitting, help-while-wait, 2 blocking threads and a 1024-job background lane.
 
 - `DefaultJobPolicy()` is the process-wide policy a `JobSystemDesc` reads for every field it does not name.
@@ -162,7 +162,8 @@ So a job that waits on something outside the process never holds a worker while 
 - With `SUSPEND_FIBER` the waiting job is parked and the worker keeps running other jobs.
 - Layout:
   a FIFO ring of `m_BlockingQueueCapacity` jobs behind a mutex and a condition variable ([BlockingJobQueue](../../Source/Jobs/JobSystemTypes.h#L183)).
-  Why a lock is fine here: these jobs run for milliseconds to seconds, so the lock is never the cost, and idle blocking threads sleep in the condition variable instead of polling.
+  These jobs run for milliseconds to seconds, so the cost of the lock does not matter.
+  Idle blocking threads sleep in the condition variable instead of polling.
 - `m_BlockingThreadCount = 0` or inline mode:
   `SubmitBlocking` runs the job on the caller.
   A full queue (`m_BlockingQueueCapacity`, default 256) also runs the job on the caller.
@@ -288,9 +289,9 @@ Windows 11, 28 logical cores, MSVC 19.44 Release (`/O2`), best of 5, `JobsBench 
 | recursive fork-join `fib(27)` (ms) | 3.0 | 4.1 | 1.3 to 1.5 | 1.9 to 2.0 |
 
 Inline mode (0 workers): 11.5 ns per job.
-Reading: a single producer feeding tiny jobs is the worst case for these locked queues, because all thieves contend for one lock.
+A single producer feeding tiny jobs is the worst case for these locked queues, because all thieves contend for one lock.
 Job bodies of a few microseconds hide it.
-27 workers on 28 cores leaves no core for the producer, hence the worse single-producer numbers.
+27 workers and the producer fill all 28 logical cores, hence the worse single-producer numbers.
 A thief takes one job per steal.
 
 ### Wake-up cost: burst latency
@@ -298,7 +299,7 @@ A thief takes one job per steal.
 Measured on the same machine, an Intel Core i7-14700KF.
 linux-gcc 13.3 ran in WSL2 Ubuntu with 12 vCPUs.
 All runs are Release with 8 workers.
-Other programs ran on the PC during these runs, which adds noise of about 10 to 20 percent on the Windows numbers.
+Other programs were running, so expect about 10 to 20 percent noise in the Windows numbers.
 [JobsBurstBench.cpp](../../Source/Jobs/Bench/JobsBurstBench.cpp) (`EngineJobsBurstBench [workers] [rounds]`) runs rounds.
 One round is "submit N tiny jobs (about 20 ns each), `Wait`".
 Between rounds the submitter idles for a gap.
@@ -323,17 +324,16 @@ Round time in microseconds, 2000 rounds, p50 / p99.
 The 27-worker lines of that table move by more than 20 percent between runs.
 The cause is steal-miss storms on an oversubscribed machine, so a difference of that size between two runs means nothing.
 
-How waking works:
 At most one wake-up notification is in flight (`m_IsWakePending`).
 A woken worker passes it on to the next sleeper while work is still queued, so wake-ups fan out over the workers instead of running through the submitter.
 Going to sleep and leaving the wait both clear the flag, so a notification nobody consumed cannot silence later submits.
-Determinism is unaffected: the schedule of jobs never mattered.
+Results do not change, because they never depend on the job schedule.
 A single job after an idle gap still pays one wake call, which is the floor of a futex-based wake: 7 us on WSL2, read from the 1 job row.
 
 ## Fiber wait (`JobWaitType::SUSPEND_FIBER`)
 
 Benchmark set only (`ENGINE_JOBS_ENABLE_VARIANTS`), never the default:
-on the measured suite it is slower than helping ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Fiber wait").
+helping is as fast or faster in most of the measured tests ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Fiber wait").
 The benefit is bounded stack use.
 With `HELP`, a job that waits runs the next job on top of its own frame.
 So a wait inside a wait inside a wait nests stacks.
@@ -431,7 +431,8 @@ flowchart LR
 ```
 
 - A slot is one 64-byte job held as eight `std::atomic<u64>` words ([JobSlot](../../Source/Jobs/JobSystemTypes.h#L54)).
-  Why atomic words: a thief reads a slot before its compare-and-swap decides whether the job is its own, and the owner may be overwriting that slot at the same time because the ring wrapped.
+  The words are atomic because a thief reads a slot before its compare-and-swap decides whether the job is its own.
+  At that moment the owner may be overwriting the slot, because the ring wrapped.
   With plain memory that read is a data race.
   With relaxed atomic words it is defined, and the half-written copy is thrown away when the swap fails.
   On x86-64 a relaxed 8-byte load or store is a plain `mov`, so this costs nothing there.
@@ -475,7 +476,7 @@ Why this and not a lock:
 - A shared ring is cheaper for one producer, but it cannot run jobs that submit and wait (see "Known limits").
 
 The method is the one of Chase and Lev (2005) in the C11 memory-order form of Le et al. (2013) ([CHASE_LEV_DEQUE](../../Source/Jobs/JobSystem.h#L111)).
-The slots are atomic words so the "read first, claim second" step is defined behaviour, which is our addition to the published code.
+The slots are atomic words, so the "read first, claim second" step is defined behaviour.
 
 ### Stealing
 
@@ -564,7 +565,7 @@ flowchart TD
 ```
 
 The rule is "split only when my own deque is empty".
-My deque is empty exactly when the half I gave away was taken, which means some other thread was idle.
+The deque is empty exactly when the half given away was taken, which means another thread was idle.
 Example: 10 chunks.
 The caller finds its deque empty and pushes chunks 5 to 9 as one job, keeping 0 to 4.
 Its deque now holds one job, so it runs chunks 0, 1, 2 in a plain loop and creates no more jobs.
@@ -617,14 +618,14 @@ Seeing the queues in the debugger:
 
 There are three thread-locals:
 `t_ThreadSlot` (which system and queue the calling thread belongs to, and its isolation region), `t_BlockingThreadSlot` (a blocking thread's scratch slot) and `t_RandomState` (the thief's victim choice).
-Why: a thread's identity is per thread, not per system, and `SubmitJob` and `Wait` read it on every call; one thread-local read is the cheapest way to get it.
+`SubmitJob` and `Wait` read the calling thread's identity on every call, and a thread-local read is the cheapest way to get it.
 The isolation region lives in `t_ThreadSlot` because a second thread-local would cost one more lookup per submit and wait.
 
 ## Per-thread records
 
 `JobQueue`, `JobThreadStats`, `FiberThread` and `RingCell` are aligned to `CACHE_LINE_BYTES` (64 bytes).
 A `static_assert` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp) keeps the first three whole lines, so two threads never write to one line.
-A record shared by threads cost 2.8 to 10 times a padded one in a small test ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Per-thread records").
+In a small test, counters that shared one line cost 2.8 to 10 times as much as padded ones ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Per-thread records").
 
 ## Memory
 
@@ -642,7 +643,7 @@ Worker and blocking thread stacks reserve `JOB_THREAD_STACK_BYTES`.
 ## Extending
 
 - A new parallel helper:
-  build it on `ParallelFor` which already provides waiting, zone names and inline mode (for example a loop over a `std::vector`).
+  build it on `ParallelFor`, which already provides waiting, zone names and inline mode (for example a loop over a `std::vector`).
 - A different queue: change `JobQueue` in [JobSystemTypes.h](../../Source/Jobs/JobSystemTypes.h), and `PushJobs`, `SubmitJob`, `TryPopOwnJob`, `TryPopJob`, `IsQueueEmpty` and the row allocation in `CreateJobSystem` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp).
   The public vocabulary stays.
 - A new method or policy field:

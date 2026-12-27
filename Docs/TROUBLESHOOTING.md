@@ -1,9 +1,9 @@
 # Troubleshooting
 
-Look for the message or symptom you see; each entry has the cause and the fix.
-The sections are [getting the source](#getting-the-source), [configure and build](#configure-and-build), [shaders and the GPU](#shaders-and-the-gpu), [tests](#tests), [running](#running), [IntelliSense and editors](#intellisense-and-editors).
+Find your message or symptom below; each entry gives the cause and the fix.
+Sections: [getting the source](#getting-the-source), [configure and build](#configure-and-build), [shaders and the GPU](#shaders-and-the-gpu), [tests](#tests), [running](#running), [IntelliSense and editors](#intellisense-and-editors).
 
-Two commands answer most questions:
+Start with these two commands:
 
 ```powershell
 python -I Tools/Toolchains.py list     # every preset: found, or why not
@@ -155,7 +155,7 @@ The step names below (`windows`, `format`, `lint`, `spirv`) are steps of `Tools/
 **The `lint` step fails.**
 
 - Cause:
-  a link to a higher layer, a bypassed shared system, a stale member name in a comment, or an unreflected `*Settings` struct.
+  a broken rule, for example a link to a higher layer, a bypassed shared system, a stale member name in a comment or an unreflected `*Settings` struct.
 - Fix: the last lines of the step name the file and the rule.
 
 **`material` golden tests refuse `MATERIAL_UPDATE_GOLDEN=1`.**

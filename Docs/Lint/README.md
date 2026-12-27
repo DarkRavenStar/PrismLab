@@ -18,12 +18,13 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
 
 ## How it works
 
-- One pass per file on all cores reads each file once.
+- Each file is read once, and the files are processed on all cores.
 - Newline, brace and literal bytes are found with SSE2 / AVX2 / NEON lanes; type keywords with a first/last-byte sequence search.
 - `nested_anonymous_namespaces` runs codeformat's own `move-anonymous-namespace` pass in check mode, linked in from `codeformat_core` (`../CodeFormat/Formatter`).
   A structural pre-filter first rules out files with no `namespace` keyword or no anonymous namespace inside a named one.
-- `acronyms` checks the names of files and folders as well as C++ declarations: a name that spells an acronym of `preferred` in title case
-  (`Source/CLI`, `DXCInProcess.cpp`) fails, with kind `file` or `folder`; a folder is reported once, with the first file below it.
+- `acronyms` checks the names of files and folders as well as C++ declarations.
+  An acronym of `preferred` keeps its capitals (`CLI`, `DXC`); a name that spells it in title case (`Cli`, `Dxc`) fails.
+  A file or folder name is reported with kind `file` or `folder`, and a folder once, with the first file below it.
   `check_filenames = false` turns off both name checks; the files and folders are those of `scan_dirs`, whatever their suffix.
 - `[header_comment_spacing]` checks the initial block of `//` lines, accepts LF and CRLF, and requires a blank line or end of file.
   Its `dirs`, `suffixes`, `exempt_parts`, `enabled` and shrinking `max_uses` configure the scan and its allowance.
@@ -121,7 +122,8 @@ Python-only syntax (look-behind `(?<=x)`, named groups `(?P<x>)`, inline flags `
 cd Tools\Lint
 cmake --preset msvc; cmake --build --preset msvc     # Release, /W4 /WX; clang-cl and gcc presets too
 Build\MSVC\Release\LintTests.exe                     # doctest: SIMD vs scalar, TOML schema, every rule
-python -IB Tools\Lint\Tests\CLITests.py --timing   # from the repository root: the real programs; median wall ms
+cd ..\..                                            # the repository root
+python -IB Tools\Lint\Tests\CLITests.py --timing      # the real programs; median wall ms
 ```
 
 - `-DPRISMLINT_AVX2=ON` builds 32-byte lanes (needs an AVX2 CPU); the default SSE2 build runs on every x64 machine.

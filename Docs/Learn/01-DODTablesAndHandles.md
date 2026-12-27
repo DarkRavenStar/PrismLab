@@ -1,6 +1,6 @@
 # Data-oriented tables and handles
 
-Every other part of the engine is built from two ideas.
+Most of the engine is built on two ideas.
 A table is a struct of arrays, and a handle is an index that knows if it went stale.
 
 ## The problem
@@ -41,7 +41,7 @@ flowchart LR
 
 ## A small example
 
-This is the test that pins the behaviour ([HandlePoolTests.cpp](../../Source/Core/Tests/HandlePoolTests.cpp#L18)), shortened:
+Shortened from [HandlePoolTests.cpp](../../Source/Core/Tests/HandlePoolTests.cpp#L18):
 
 ```cpp
 HandlePool<Thing> pool = CreateHandlePool<Thing>(2, HeapAllocator());
@@ -103,14 +103,8 @@ That is how undo restores a deleted node with its old identity (see [the undo gu
 
 ## Without the VS Code extension
 
-The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-
-- On GitHub, a link ending in `#L36` opens the file at that line.
-- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Source/Core/HandlePool.h:37` from the repository root.
-- In the code, a header line `// Guide: Docs/Learn/01-DODTablesAndHandles.md` is a plain path: copy it into `Ctrl+P`.
+GitHub, VS Code and a terminal open every link without it: see [Opening the links](README.md#opening-the-links).
 
 ## Where next
 
 [Metagen and reflection](02-MetagenAndReflection.md) shows how the engine learns the fields of a struct without a runtime parser; [The job system](03-JobSystem.md) shows how rows like these are processed in parallel.
-

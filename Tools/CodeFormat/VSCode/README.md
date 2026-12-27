@@ -3,7 +3,7 @@
 One extension formats C++ and helps with designated initializers and meta tags, in PrismLab and in any other project with a `.codeformat` file.
 It works beside clangd, which stays the IntelliSense engine.
 How to switch a project on with `.codeformat` is in [Docs/CodeFormat/README.md](../../../Docs/CodeFormat/README.md).
-The program is `CodeFormat.exe`; the other inner names are lowercase: extension id `codeformat.codeformat-cpp`, `.codeformat`, settings `codeformat.*`.
+The program is `CodeFormat.exe`, the extension id is `codeformat.codeformat-cpp` and the settings start with `codeformat.`.
 Style rules: the coding standard, in [Docs/Style](../../../Docs/Style/README.md).
 
 Contents: [install](#install), [requirements](#requirements), [parts](#parts), [features](#features), [reorder-initializers](#command-line-reorder-initializers), [excluded folders](#excluded-folders-exclude), [build, test, package](#build-test-package), [source layout](#source-layout), [limits](#limits).
@@ -108,7 +108,9 @@ Details:
 ### (f) Own-line layouts
 
 The C++ style puts `(` on its own line for wrapped calls and for declarations whose parameter spans lines, and `<` on its own line for wrapped template arguments.
-A TextMate grammar reads one line at a time, so with better-cpp-syntax (and the built-in grammar) the name before such a line is coloured as a variable, and the types inside the template arguments as variables too.
+A TextMate grammar reads one line at a time.
+With better-cpp-syntax (and the built-in grammar), the name before such a line is therefore coloured as a variable.
+The types inside the template arguments are coloured as variables too.
 Two parts fix it:
 
 - `Syntaxes/Layout.injection.json`:
@@ -136,7 +138,7 @@ Source `Source/DocLinks.ts`, unit test `Tests/Unit/DocLinks.test.ts`, fixtures `
 
 Lint runs the Format Document pipeline in the background (nothing is written) and marks what it would change, so a file that is not in the style shows in the Problems panel.
 It works only in projects with a `.codeformat` file.
-Intent patterns (author line breaks that carry meaning) are left alone by the formatter, so they are never marked.
+Line breaks that the formatter keeps for the author (`KeepAuthorBreaks`) are never marked.
 
 ### Failing closed
 

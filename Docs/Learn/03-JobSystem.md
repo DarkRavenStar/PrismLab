@@ -13,7 +13,7 @@ Naive solutions have known costs:
   expensive to start, and the machine ends up with more threads than cores.
 - A shared queue with one lock: every thread fights over the same lock.
 - `std::function` per job:
-  a virtual-style call each time, and a heap allocation when the captures do not fit its small buffer.
+  an indirect call each time, and a heap allocation when the captures do not fit its small buffer.
 - A job that waits for its children and sleeps:
   with a few threads, every thread can end up asleep waiting, and nothing runs.
 
@@ -118,12 +118,7 @@ The levels run one after another because a child needs its parent's matrix first
 
 ## Without the VS Code extension
 
-The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-
-- On GitHub, a link ending in `#L211` opens the file at that line.
-- In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Source/Jobs/JobSystem.h:212` from the repository root.
-- A header line `// Guide: Docs/Learn/03-JobSystem.md` is a plain path: copy it into `Ctrl+P`.
+GitHub, VS Code and a terminal open every link without it: see [Opening the links](README.md#opening-the-links).
 
 ## Where next
 

@@ -39,10 +39,12 @@ For your own scene, fill a `MeshTable`, a `MaterialTable` and an `InstanceTable`
 Make a `CullView` with `MakeCullView(viewProj, cameraPosition, farDistance, pass)` and call `RenderScene` with a `Renderer`.
 Only dirty rows of the instance table go to the GPU, and `SetTransform` marks them.
 Several renderers can mirror one instance table: `SetTransform` stamps the changed 256-row block with the table's version, and each renderer keeps its own `DirtyRowsReader`, so one renderer's upload does not hide the change from the others.
-An experiment, off by default: `renderer.m_UsesPackedInstances = true` (`PrismLabRender --packed-instances on`) uploads the 32-byte `InstancePackedGPU` (translation in floats, the 3x3 linear part in halves, a 16-bit material id) instead of the 64-byte `InstanceGPU`; only the fixed-shader pipeline reads it, so the bindless pipeline and compiled materials keep the 64-byte record.
+An experiment, off by default: `renderer.m_UsesPackedInstances = true` (`PrismLabRender --packed-instances on`) uploads the 32-byte `InstancePackedGPU` instead of the 64-byte `InstanceGPU`.
+It holds the translation in floats, the 3x3 linear part in halves and a 16-bit material id.
+Only the fixed-shader pipeline reads it, so the bindless pipeline and compiled materials keep the 64-byte record.
 After `RemoveMesh`, `RenderScene` hides the rows that still use that mesh; code that culls without it calls `HideInstancesOfRemovedMeshes` first.
 In Visual Studio and VS Code (`cppvsdbg`), [RenderTables.natvis](../../Source/Render/RenderTables.natvis) shows an `InstanceTable` as one line per instance.
-Tests and tools can run without a host: `PrepareDrawStream` gives the `DrawList`, and `RunDrawList(stream, sink)` decodes it into `SetPipeline / SetMesh / Draw` calls.
+Tests and tools can run without a GPU: `PrepareDrawStream` gives the `DrawList`, and `RunDrawList(stream, sink)` decodes it into `SetPipeline / SetMesh / Draw` calls.
 
 Command line, with no window and no input.
 Windows needs the Vulkan SDK for DXC when the shaders are built:
@@ -81,7 +83,8 @@ The renderer builds each frame as a frame graph (see the next section) and runs 
 On the GPU path with occlusion the passes are `Uploads` -> `Particles` -> `CullPhase1` -> `Forward` -> `HizPass0..2` -> `CullPhase2` -> `UpdateHistory` -> `ForwardPhase2` -> `Readback`.
 `HizPass0..2` are compute passes that build up to four pyramid levels each (see "Hi-Z occlusion culling").
 `PrismLabRender --scene stress --cull gpu --occlusion on --frame-graph` prints it.
-The Frame Graph panel of the editor draws the plan of the material preview (compute passes blue, buffers as circle sockets), not that of the stress picture or the Model Viewer; the preview runs without occlusion.
+The editor's Frame Graph panel draws the plan of the material preview only, not that of the stress picture or the Model Viewer (compute passes in blue, buffers as circle sockets).
+The preview runs without occlusion.
 
 ## Frame graph
 
@@ -102,10 +105,9 @@ Passes declare what they touch:
   Errors name the pass and the resource, and a graph with errors is not executed.
 - Derives the barriers the declaration order owes, in `FrameGraph::m_Barriers`.
   They cover read after write, write after read and write after write between different compiled passes.
-  SDL GPU inserts the native transitions itself.
-  So the list is the plan's own record, used for validation, the debug view and any backend that does insert them.
+  SDL GPU inserts the native transitions itself, so this list is only the plan's record, used for validation and the debug view.
 - Merges adjacent passes with the same attachments into one render pass when the later one loads what the earlier drew.
-  This is the mobile rule.
+  This matters on tile-based mobile GPUs.
 - Plans the transitions every compiled pass needs, in `FrameGraph::m_Transitions` (see "Planned transitions" below).
 - Derives each attachment's load op (`LOAD` / `CLEAR` / `DONT_CARE`) and store op.
   `STORE` is chosen only when the result is read later or leaves the graph, so a transient nobody reads again never leaves tile memory.
@@ -153,20 +155,20 @@ The particle simulation pass writes the particle, live-index, counter and draw-a
 
 ### Lifetimes, pool slots and aliasing
 
-A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3141)).
+A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1319)).
 Compiled passes are the merged groups, not the declared passes, so two merged passes count as one position on the timeline.
-A readback source is stretched to the end of the frame, so no later user of its memory takes over the slot while the frame still refers to it ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3170)).
+A readback source is stretched to the end of the frame, so no later user of its memory takes over the slot while the frame still refers to it ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1348)).
 
 There are two reuse levels, and only the second needs a Vulkan feature.
 
 1. **Pool slots (every backend).**
-   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L3361)) sorts the transients by first use and walks them in that order.
+   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L1539)) sorts the transients by first use and walks them in that order.
    For each one it first releases the slots whose last user has finished, then takes a free slot of equal description (format and size), or opens a new slot.
    The free slots sit in lists grouped by description, so a lookup does not scan the pool; `m_CompileOperationCount` counts the rows touched and a test holds it under a ceiling for 500 passes over 1,000 resources.
    The pool lives across frames, so a steady frame creates no GPU texture.
 2. **Memory aliasing (native Vulkan, `aliasing` tier).**
    Slots of different size cannot share a pool slot, but their lifetimes may still not overlap.
-   `PlanAliasing` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L323)) places every slot that needs real memory into one block, so that slots alive at the same time never share bytes and the others may.
+   `PlanAliasing` ([FrameGraphAliasing.cpp](../../Source/Render/FrameGraph/FrameGraphAliasing.cpp#L65)) places every slot that needs real memory into one block, so that slots alive at the same time never share bytes and the others may.
    The steps:
    - A slot's lifetime is the union of the lifetimes of the textures assigned to it this frame.
    - Slots are sorted by byte size, largest first (ties by slot index), and placed one at a time.
@@ -192,7 +194,6 @@ Cost:
 `PlanAliasing` compares each slot with the slots placed before it, and finds each offset with one sort and one sweep over the overlapping ones, so it is polynomial in the number of pool slots (not in instances or pixels).
 The scratch arrays are kept beside the plan and reused.
 Without aliasing, a depth buffer and a Hi-Z level that are never alive together would each hold memory for the whole frame.
-The bytes saved are not measured yet; `FrameGraphAliasingPlan` holds both sizes, so a run can print them.
 
 ### Planned transitions
 
@@ -200,7 +201,7 @@ A GPU needs to be told when one piece of work must wait for another and how a te
 Without a plan, the safe answer is a full barrier at every pass boundary: wait for everything, flush everything.
 The plan can do better, because it knows every use of every resource.
 
-Each use maps to one row of one table, `GetUsageState(FrameGraphUsage)` in [FrameGraph/FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp).
+Each use maps to one row of one table, `GetUsageState(FrameGraphUsage)` in [FrameGraph/FrameGraphBarriers.cpp](../../Source/Render/FrameGraph/FrameGraphBarriers.cpp).
 A row is a `ResourceState` ([ResourceState.h](../../Source/Render/ResourceState.h)): the pipeline stages that touch the resource, the access, and the texture layout.
 The values follow Vulkan's synchronization2 names, cut down to what the renderer uses.
 
@@ -221,7 +222,7 @@ The values follow Vulkan's synchronization2 names, cut down to what the renderer
   - Access: indirect, index, vertex, uniform and storage reads.
   - Layout: none.
 
-Compile step 8 (`PlanTransitions`) walks the compiled passes in order.
+`PlanTransitions` walks the compiled passes in order.
 For each resource it keeps the union of every use since the last write, and which read stages have already seen that write.
 Before a pass it records a `FrameGraphTransition` (resource, before state, after state) when the pass writes, changes the layout, or reads at a stage no earlier transition covered.
 A second read at a covered stage records nothing.
@@ -245,7 +246,8 @@ SDL GPU places its own barriers and ignores the switch.
 Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
 At run time the plan replaces a full barrier at every pass boundary and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L560)) with `vkCmdPipelineBarrier2` calls that name only the stages and accesses that matter.
 They are batched by barrier type, and a pass that needs nothing records none.
-"Planned barriers" in [Benchmarks/Render.md](../Benchmarks/Render.md) has the measurement on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, 2026-12-02): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
+"Planned barriers" in [Benchmarks/Render.md](../Benchmarks/Render.md) has the measurement on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side).
+Frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
 
 ## Frame preparation on the job system
@@ -260,8 +262,8 @@ Their result is identical to the serial functions in [Cull.h](../../Source/Rende
 glTF import converts its primitives one job each and decodes images one job each, on the job system passed in `GLTFImportOptions`.
 The model is the same for every worker count.
 Native Vulkan reports frame-data ring statistics in `FrameStats` and the renderer stats panel.
-Each slot shows the peak occupied offset (including alignment), current capacity, and successful rollovers for the latest frame using that slot.
-Lifetime peaks cover occupied offset, capacity, and rollovers in a single frame; rollover counts include those across intermediate submits.
+Each slot shows the peak offset in use (with alignment), the current capacity and the successful rollovers of the latest frame that used it.
+The lifetime peaks are the highest offset, capacity and rollover count of any single frame, intermediate submits included.
 Other backends report no frame-data slots.
 The viewer benchmark prints the same snapshot, including warm-up and any screenshot frame in its lifetime peaks.
 
@@ -310,7 +312,7 @@ flowchart LR
 One integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L75-L79)).
 Depth sits in the lowest bits, so inside one material the draws come out near to far, which helps early depth rejection.
 The cull is one pass over the table, building keys is one pass over the visible rows, and the sort is 6 passes over them plus six 2,048-entry histograms, so the whole path is linear in the number of instances.
-On the stress scene at 100,000 instances (22,549 visible, 5 draws; Intel Core i7-14700KF, 2026-11-01) the cull took 0.317 ms, keys and sort 0.294 ms and the stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU").
+On the stress scene at 100,000 instances (22,549 visible, 5 draws; Intel Core i7-14700KF) the cull took 0.317 ms, keys and sort 0.294 ms and the stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU").
 The cull figure comes from the scalar loop that `CullSpheres` replaced.
 The GPU path below skips the keys and the sort.
 
@@ -356,7 +358,8 @@ The order of rows inside a bucket is not deterministic (atomics), the set of row
 `CSCount` and `CSScatter` run one thread per instance, and each visible row costs one atomic add (or one per bucket and wave).
 `CSOffsets` works on `meshSlotCount * 4` buckets in one group, so it depends on the number of meshes, not of instances.
 Compared with appending rows to a list, the scan gives each mesh a contiguous range of the row list and one indirect draw per mesh, so the CPU issues one call and the vertex shader finds its instances by `first instance`.
-Measured at 100,000 instances (RTX 4070, Vulkan, 2026-11-01): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms; at 1,000,000 instances it is 6.503 ms against 13.168 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
+Measured at 100,000 instances (RTX 4070, Vulkan): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms.
+At 1,000,000 instances it is 6.503 ms against 13.168 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
 It is a capability tier, and the CPU path is the default:
 
 ```cpp
@@ -370,7 +373,9 @@ const render::GPUCullingProbe probe = render::ProbeGPUCulling(device, shaderDir)
 `PrismLabRenderGPUCullGPUTests` checks that the GPU visible set equals the CPU one, also for the two occlusion phases when the depth test hides nothing.
 [Benchmarks/Render.md](../Benchmarks/Render.md) covers what SDL GPU can and cannot express.
 It also has the numbers at 10k to 1M instances and the instance count at which the GPU path pays.
-The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included; on the one mobile device measured, a Pixel 6 Pro (ARM Mali GPU) at 10,000 instances, it takes less CPU time than the CPU path and about the same GPU time ([PERFORMANCE.md](../PERFORMANCE.md#frame-time)); other mobile GPUs are untested.
+The probe recommends the GPU path wherever the compute pipelines are created and the device has indirect draw, mobile platforms included.
+On a Pixel 6 Pro (ARM Mali GPU) at 10,000 instances it takes less CPU time than the CPU path and about the same GPU time ([PERFORMANCE.md](../PERFORMANCE.md#frame-time)).
+Other mobile GPUs are untested.
 
 ## Hi-Z occlusion culling (off by default)
 
@@ -410,7 +415,8 @@ flowchart LR
 
 Occlusion culling costs two culling phases, the history update, three pyramid dispatches and a second forward pass.
 The second forward pass loads colour and depth again and the depth is stored once for the pyramid; the frame graph plans both, and `--frame-graph` prints the attachment bytes.
-Measured on the stress scene at 1280 x 720 (RTX 4070, 2026-12-25, [Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the frame wall time fell from 6.673 ms to 2.204 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 31 % (0.907 to 0.628 ms).
+Measured on the stress scene at 1280 x 720 (RTX 4070, [Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the frame wall time fell from 6.673 ms to 2.204 ms because 16.3 M triangles were drawn instead of 63.9 M.
+At 100,000 instances the gain was 31 % (0.907 to 0.628 ms).
 A depth pyramid needs depth, and depth needs drawing.
 Drawing last frame's visible set first gives this frame's own depth to test against, and the second phase draws only what that depth does not hide.
 
@@ -491,7 +497,7 @@ What each one lacks:
   - It places its own barriers and ignores the planned ones.
   - Its indirect call draws every mesh slot (empty ones have zero instances), where native Vulkan compacts the draws with `indirect-count`.
   - The particle live counter takes one atomic add per live particle, where native Vulkan can add once per wave (`wave-ops`).
-  - There are no bindless tables, so the model showcase, whose textures need them, is not drawn.
+  - There are no bindless tables, so a model showcase with textured models is not drawn.
   - One mip of a texture cannot be a sampler while another is a storage target, so the Hi-Z levels are separate textures.
 - Native Vulkan:
   - It needs a device with the features listed under "Choice at start-up".
@@ -550,8 +556,11 @@ The shader samples texture `i` with sampler `i`.
 The index goes back only after the frame's wait (see "Resource caps and lifetimes").
 
 How a draw uses it: the heap is bound once per pipeline.
-The per-draw information is at most 128 bytes of push constants (`PUSH_CONSTANT_BYTES`, [Device.h](../../Source/Render/Device.h#L83)): the heap indices of the instance, material and frame tables, or with the `buffer-address` tier their 64-bit addresses, plus the material count, the environment's heap indices and the frame's view-projection matrix (`BindlessPushConstants`, 112 bytes).
-The vertex shader reads the instance row it is given and loads its transform and material id from the instance table; the pixel shader loads the material, whose texture indices select entries of the heap, with `NonUniformResourceIndex` because neighbouring pixels may use different materials.
+The per-draw information is at most 128 bytes of push constants (`PUSH_CONSTANT_BYTES`, [Device.h](../../Source/Render/Device.h#L83)).
+`BindlessPushConstants` (112 bytes) holds the heap indices of the instance, material and frame tables, or with the `buffer-address` tier their 64-bit addresses.
+It also holds the material count, the environment's heap indices and the frame's view-projection matrix.
+The vertex shader reads the instance row it is given and loads its transform and material id from the instance table.
+The pixel shader loads the material, whose texture indices select entries of the heap, with `NonUniformResourceIndex` because neighbouring pixels may use different materials.
 
 ```mermaid
 flowchart LR
@@ -591,7 +600,7 @@ This is the case for glTF samplers in the model viewer.
 The calls are `CreateSampler` and `BindFragmentTextures` with samplers.
 CPU memory of the native backend comes from `DeviceDesc::m_Allocator`.
 The driver and VMA get it through `VkAllocationCallbacks`.
-The bindless slot allocators (OffsetAllocator, a documented local patch) and the backend state use it directly; the resource tables are `std` containers on the global heap.
+The bindless slot allocators (OffsetAllocator, with a local patch) and the backend state use it directly.
 
 ### Resource caps and lifetimes
 
@@ -677,16 +686,16 @@ Each has a fallback.
 Set `PRISMLAB_VULKAN_VALIDATION=1` to load the Khronos validation layer when it is installed.
 Messages go to the log and are counted; `GetValidationMessageCount(device)` reads the count, so a test can fail on it.
 At device creation the log names the layer and its version; `IsValidationActive(device)` says the layer is loaded with its message callback.
-`prismlab_render_validation_probe_vulkan` checks the layer itself: it must report a buffer of size 0 and an unsynchronized write-after-write, and nothing for the same writes with a barrier.
+`prismlab_render_validation_probe_vulkan` checks the layer itself: it must report a buffer of size 0 and an unsynchronised write-after-write, and nothing for the same writes with a barrier.
 
 ## Shaders
 
 [Tools/CompileShaders.py](../../Tools/CompileShaders.py) compiles every `Shaders/*.hlsl` with DXC into `.dxil` and `.spv` beside the executable.
-The SPIR-V targets Vulkan 1.1, except for the entries marked `vulkan1.3`, which are SPIR-V only: the bindless, buffer-address, wave-operation, particle, canvas, pre-rotation and MSDF text shaders.
+The SPIR-V targets Vulkan 1.1, except for the entries marked `vulkan1.3`, which are SPIR-V only: the bindless, buffer-address, wave-operation, canvas, pre-rotation and ImGui MSDF text shaders.
 Unless `--dxc` or `PRISMLAB_DXC` names one, it looks for DXC in the Vulkan SDK first, because only that build emits SPIR-V.
 On Windows it signs DXIL with the `dxil.dll` beside DXC, else the one of the Windows SDK; other hosts keep the DXIL as DXC writes it.
 When DXC is missing the build passes `--allow-missing`, so it prints SKIP and exits 0 (unless `PRISMLAB_REQUIRE_DXC` is ON); a machine without the SDK still builds and the GPU tests report SKIP.
-With `PRISMLAB_REQUIRE_DXC` the device limit and frame prepare programs also fail a section that finds no shader blob; without it they exit with the skip code.
+With `PRISMLAB_REQUIRE_DXC` the device limit and frame prepare test programs fail when a shader blob is missing; without it they exit with the skip code.
 Entry points are declared in the HLSL header as `// shader: VSMain vs`.
 GPU record structs are never copied into a shader: metagen writes the C++ structs tagged `.Hlsl = true` to `GpuStructs.generated.hlsli` in the build folder.
 They are `InstanceGPU`, `InstancePackedGPU`, `MaterialGPU`, `CullRecordGPU` and `MeshRecordGPU` in [RenderTables.h](../../Source/Render/RenderTables.h), and `DrawIndexedArguments` in [Device.h](../../Source/Render/Device.h).
@@ -809,7 +818,7 @@ render::SetPreviewProgram(preview, &program);                                   
 render::SetMaterialParameter(program, slot, { 0.5f });                                      // value edit: no recompile
 ```
 
-Bindings, from SDL main of 2026-10-25 (dedb925) on Direct3D 12 and Vulkan:
+Bindings, from SDL main (commit dedb925) on Direct3D 12 and Vulkan:
 
 - Fragment uniform slot 0 is `cbuffer MaterialParams : register(b0, space3)`.
 - Fragment uniform slot 1 is the renderer's frame constants (`b1, space3`).
@@ -833,7 +842,9 @@ The tolerance for texture fixtures is 6e-3 absolute, because the GPU filters wit
 `render::EditorPreview` is everything the editor's Viewport panel needs.
 It holds the preview scene, the compiled program and the `SDL_Texture` the ImGui SDL_Renderer backend draws.
 It draws on a device and compiles through a shader service that the caller gives it (`CreateEditorPreview`); a preview that was given none creates its own on the first update.
-The editor has one device and one shader service for the material preview, the model viewer and the stress picture ([EditorGPU.h](../../Source/Editor/EditorGPU.h)): they are created when the first of those panels asks, each panel records its own frames on the device, and at exit the panels are destroyed first, then the shader service, then the device.
+The editor has one device and one shader service for the material preview, the model viewer and the stress picture ([EditorGPU.h](../../Source/Editor/EditorGPU.h)).
+They are created when the first of those panels asks, and each panel records its own frames on the device.
+At exit the panels are destroyed first, then the shader service, then the device.
 Once per frame the host passes what `editor::MaterialResult` publishes (version, HLSL, parameter block):
 
 ```cpp
@@ -890,14 +901,14 @@ A model file can come from anywhere, so the importer treats it as untrusted inpu
   Open images, and models that embed them, only from sources you trust.
 - A node with a mirroring transform (for example `scale: [-1, 1, 1]`) gives instances with `m_IsMirrored`, because mirroring reverses the winding of every triangle.
 
-The tests in [Tests/GLTFImportTests.cpp](../../Source/Render/Tests/GLTFImportTests.cpp) and [Tests/GLTFMeshoptTests.cpp](../../Source/Render/Tests/GLTFMeshoptTests.cpp) cover these cases with small files made in the test; the drive-letter and network-path forms are refused in the code but have no test of their own.
+The tests in [Tests/GLTFImportTests.cpp](../../Source/Render/Tests/GLTFImportTests.cpp) and [Tests/GLTFMeshoptTests.cpp](../../Source/Render/Tests/GLTFMeshoptTests.cpp) cover these cases with small files made in the test.
 
 Four small CC0 showcase models are committed in `Assets/` (the glass test uses ToyCar and FlightHelmet_1k).
 Other real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets.
 Without it the sample test prints a note and passes.
-`Tools/Check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `Deps.local.tsv` and says in its note column whether the sample models were exercised.
-The models the tests use and their licences, taken from each model's own README (2026-11-02):
+`Tools/Check.py` sets it from the `gltf_samples` row of the untracked `Deps.local.tsv`.
+The models the tests use and their licences, taken from each model's own README:
 
 | Model | Licence |
 |---|---|
@@ -917,7 +928,7 @@ The importance sampling is filtered (GPU Gems 3, chapter 20): each sample reads 
 `BuildIBL` takes an optional `jobs::JobSystem`: the SH projection runs a job per face, the specular mips by cube lines and the BRDF table by rows.
 The bytes are the same for any thread count (each value is written by one job, the SH partial sums are added in face order), which `--ibl-bench` and `BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread` check.
 `IBLDesc` defaults to a 128 texel specular cube with 8 mips; `MakeShowcaseIBLDesc()` is 256 texels, 9 mips and 128 samples for pictures that are looked at closely.
-Release build, studio environment, 8 threads (`PrismLabRender --ibl-bench`), measured:
+Release build, studio environment, 8 threads (`PrismLabRender --ibl-bench`):
 
 | Bake | One thread (ms) | Job system (ms) | Speed-up (x) |
 |---|---|---|---|
@@ -929,14 +940,16 @@ The environment is the procedural sky, an equirectangular Radiance `.hdr` image 
 OpenEXR files load through tinyexr ([ThirdParty/tinyexr](../../ThirdParty/tinyexr/README.md), `DecodeEXRImage`), but only with the compressions tinyexr knows: none, RLE, ZIPS, ZIP and PIZ.
 An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header, and a DWAA, DWAB, B44 or PXR24 file is refused with a message that names its compression.
 The default showcase lighting is the CC0 studio environment (`FindStudioEnvironment`): `Assets/Studio.exr`, the CC0 "studio" HDRI from Blender's studio lights (1024 x 512, equirectangular, linear Rec.709, brightest texel about 118), stored with ZIP compression and half floats (1.5 MB), which tinyexr reads.
-The original is DWAB compressed (98 KB), which tinyexr cannot read; DWAB decodes to half floats, so the ZIP conversion is lossless, and [Environments/ConvertEXR.py](../../Source/Render/Environments/ConvertEXR.py) re-encodes a file and checks that no texel changed.
+The original is DWAB compressed (98 KB), which tinyexr cannot read.
+DWAB decodes to half floats, so the ZIP conversion is lossless, and [Environments/ConvertEXR.py](../../Source/Render/Environments/ConvertEXR.py) re-encodes a file and checks that no texel changed.
 `PrismLabRender --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
 The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IBLTests.cpp](../../Source/Render/Tests/IBLTests.cpp)) loads it, so the ZIP path is covered.
 `PBR.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
 The colour ones use sRGB formats, and the mip chains are made on the CPU.
 It builds the tangent frame from the vertex tangents when it can (see Tangents), else from screen-space derivatives, and writes linear light.
 The forward passes draw into a transient HDR target of the frame graph: `RGBA16F` (`VIEWER_HDR_FORMAT`), or `RG11B10F` (`VIEWER_PACKED_HDR_FORMAT`) on tile GPUs by default (`--hdr-format auto|rgba16f|rg11b10f`); [Shaders/Post.hlsl](../../Source/Render/Shaders/Post.hlsl) makes the picture in the passes after them.
-`BloomBright` (13-tap downsample of the scene, exposure, soft-knee threshold), `BloomDown` for each further level, `BloomUp` (3 x 3 tent of the coarser level plus the level's own light) and `Composite`, which adds the bloom, applies exposure, the ACES filmic fit and the sRGB transfer function, and writes the RGBA8 `ModelViewer::m_ColorTarget`.
+Those passes are `BloomBright` (13-tap downsample of the scene, exposure, soft-knee threshold), `BloomDown` for each further level, `BloomUp` (3 x 3 tent of the coarser level plus the level's own light) and `Composite`.
+`Composite` adds the bloom, applies exposure, the ACES filmic fit and the sRGB transfer function, and writes the RGBA8 `ModelViewer::m_ColorTarget`.
 That target is what the editor shows and what the readback copies.
 `ViewerSetBloom` turns the bloom off or shapes it (`ViewerBloomSettings`: threshold, knee, intensity, scatter, level count; the settings are in `HashViewerPicture`); with it off the composite is the only post pass.
 `m_FrameCost.m_PostPasses` counts the post draws.
@@ -944,7 +957,7 @@ The viewer pushes the frame constants once per pipeline bind, and a material's c
 The vertex constants are one block: the camera (128 bytes, vertex uniform slot 0), pushed once per pass.
 The instance transforms are 96-byte rows of an instance buffer (vertex storage slot 0) that a per-instance index stream selects, so no draw pushes them.
 `ModelViewer::m_FrameCost` counts the draws, the pushes and the bytes of the last `ViewerRender`.
-Not done:
+Not supported:
 
 - KHR_materials_iridescence, anisotropy, diffuse transmission, dispersion, variants and unlit.
   The importer warns about them.
@@ -1023,7 +1036,7 @@ Sizes are 64-bit: a 16384x16384 RGBA32F level is 4 GiB.
 Tables that grow (vertices, materials, instance rows, cull records) grow their buffers with `GrowBuffer`.
 The new capacity is the request plus half, in integers.
 When the device cannot create the bigger buffer, `GrowBuffer` returns `FAILED`, the old buffer stays, and the renderer ends that frame without drawing.
-Tests: `PrismLabRenderTests` (bands, sizes, growth) and `PrismLabRenderUploadGPUTests` per backend (4096x4096 mip chain, 20 recycles in one frame (4 on the SDL GPU backends), RGBA16F and BC7 readback, destroyed destinations).
+Tests: `PrismLabRenderTests` and, per backend, `PrismLabRenderUploadGPUTests`.
 
 ## glTF materials
 
@@ -1059,7 +1072,7 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
   - Rendering:
     the ray leaves the surface along `refract(-view, normal, 1 / ior)` for `thickness x instance scale`; the point it reaches is projected into the opaque picture (screen-space refraction), and the light is dimmed by Beer-Lambert `exp(ln(attenuationColor) / attenuationDistance x ray length)`.
     Thickness 0 is a thin surface: no offset.
-    Roughness picks a blurrier level of the atlas, `roughness x clamp(2 ior - 2, 0, 1)` of the way down the chain, that is that factor times (level count - 1) levels in; roughness 0 shows the picture as it is.
+    Roughness picks a blurrier level of the atlas: level = `roughness x clamp(2 ior - 2, 0, 1) x (level count - 1)`, so roughness 0 shows the picture as it is.
 - `KHR_texture_transform`.
   - Import: offset, rotation, scale and `texCoord` per texture slot.
   - Rendering:
@@ -1130,7 +1143,9 @@ Both UV sets are half floats, so their step grows with their size: 1/2048 just b
 All primitives share one vertex buffer, and each draw names its first vertex as the base vertex.
 
 Scene colour atlas ([SceneColorAtlas.h](../../Source/Render/SceneColorAtlas.h)):
-when a frame has transmissive instances, the `SceneDown` passes make a chain of blurred copies of the opaque HDR picture (13-tap downsample, each level half the size of the one before, at most 7 levels and never under 8 texels on the short side) and `SceneAtlas` packs them into one RGBA16F texture: level 0 on the left, levels 1 and up stacked to its right.
+when a frame has transmissive instances, the `SceneDown` passes make a chain of blurred copies of the opaque HDR picture.
+Each level is a 13-tap downsample at half the size of the one before, with at most 7 levels and never under 8 texels on the short side.
+`SceneAtlas` then packs them into one RGBA16F texture: level 0 on the left, levels 1 and up stacked to its right.
 An atlas is used instead of a mipped texture because the device draws into whole textures only and the shader has no sampler to spare: the transmission shader reads 16, the model's 15 and the atlas.
 `SampleSceneColor` in [Shaders/PBR.hlsl](../../Source/Render/Shaders/PBR.hlsl) blends the two nearest levels and keeps reads half a texel inside their level.
 The chain and the atlas are frame graph transients of the picture's size, so a resize needs no extra code; a frame without transmissive instances adds no pass.
@@ -1194,7 +1209,8 @@ Nothing it allocates outlives the call.
 `--tangents on|off` switches between the vertex tangents and the derivative frame.
 `PrismLabRender --viewer-normal-golden Source/Render/Tests/Golden/ViewerNormalMap.png` renders it both ways.
 It fails when the two frames differ by more than 3 of 255 on average.
-Like every stored golden of `PrismLabRender`, it samples its textures as RGBA8 on every GPU: compressed, the normal map would decode from BC5 on desktop GPUs and from ASTC 4x4 on ARM Mali GPUs, and the bumps would differ by codec.
+Like every stored golden of `PrismLabRender`, it samples its textures as RGBA8 on every GPU.
+Compressed, the normal map would decode from BC5 on desktop GPUs and from ASTC 4x4 on ARM Mali GPUs, and the bumps would differ by codec.
 A flipped tangent or bitangent turns the domes into dents.
 Then it compares the vertex-tangent picture with [Tests/Golden/ViewerNormalMap.png](../../Source/Render/Tests/Golden/ViewerNormalMap.png) (CTest `prismlab_render_viewer_normal_golden_<backend>`).
 
@@ -1270,7 +1286,8 @@ So does everything when the device probe reports no compressed format.
 Every texture has a full mip chain built on the CPU with a box filter.
 A level made from an odd width or height reads three texels along that side, weighted by area, so the last row and column count too.
 sRGB colour is averaged in linear light, and normals are renormalised.
-The base colour of a masked or blended material is weighted by alpha where alpha differs (transparent texels add no colour); other colour images (`TextureRole::OPAQUE_COLOR`) are not, since their alpha is ignored or means something else.
+The base colour of a masked or blended material is weighted by alpha where alpha differs, so transparent texels add no colour.
+Other colour images (`TextureRole::OPAQUE_COLOR`) are not weighted, since their alpha is ignored or means something else.
 Each level is compressed on its own.
 
 ```cpp
@@ -1302,7 +1319,9 @@ flowchart LR
     write --> up
 ```
 
-The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L191)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
+The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L191)).
+An image whose size is not a multiple of 4 is RGBA8.
+Otherwise the first format the device has wins: BC5, ASTC, BC7, RGBA8 for a normal map; BC4, ASTC, BC7, RGBA8 for a single-channel map; BC7, ASTC, RGBA8 for colour and data.
 The block size is fixed at 4x4 texels for every codec here (`TEXTURE_BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
 Compression time is paid once per image and settings, because the cache is keyed on both; [Benchmarks/Render.md](../Benchmarks/Render.md) has the encode time of each policy.
 
@@ -1312,7 +1331,7 @@ Libraries, all vendored (see [Docs/THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICE
 - [astcenc](../../ThirdParty/astcenc) 5.3.0 for ASTC 4x4 (Apache-2.0).
 - [libktx](../../ThirdParty/libktx) 4.4.2 with zstd 1.5.7 for the KTX2 cache container (Apache-2.0 and BSD-3-Clause).
 
-astcenc uses NEON on 64-bit Arm, SSE4.1 on x86-64, and scalar code on other targets. It is optimized in Debug builds too.
+astcenc uses NEON on 64-bit Arm, SSE4.1 on x86-64, and scalar code on other targets. It is optimised in Debug builds too.
 It is the slowest of the encoders, which the cache hides after the first load.
 All encoding goes through [TextureEncoders.cpp](../../Source/Render/TextureEncoders.cpp), so replacing an encoder touches one file.
 
@@ -1333,7 +1352,8 @@ The material preview and the model viewer keep a camera of a few plain values, c
 In the editor a left drag on the preview turns the shape and tilts the view, the wheel zooms and a middle-button drag pans.
 A left drag on the Model Viewer picture orbits the camera and the wheel zooms.
 A double click on either picture goes back to its first view.
-Both cameras stop short of a vertical view and keep the distance inside named limits, and the preview pan has a limit too; without input the preview shows its resting view, and the Model Viewer turns around its own while Orbit is on (the default).
+Both cameras stop short of a vertical view and keep the distance inside named limits, and the preview pan has a limit too.
+Without input the preview shows its resting view, and the Model Viewer turns around its own while Orbit is on (the default).
 
 ## Model showcase
 
@@ -1350,17 +1370,18 @@ The tool picks its default backend: native Vulkan when the machine has it, else 
 Material parameters are per instance in both paths, with the material id in the instance record and the factors in a storage buffer.
 `PrismLabRenderGPUCullGPUTests` renders a 20,000-instance scene with 32 variants through the CPU path and the GPU path.
 The two pictures are equal within the test's tolerance (mean difference under 1.5, under 1 % of pixels off by more than 24).
-Textures per instance are the limit.
-SDL GPU has no bindless tables, so the tables carry colour, metallic and roughness only.
 The model viewer draws textured models; instances with the same mesh and material share one instanced draw.
 
 On native Vulkan with the bindless tier the showcase draws the models' real materials:
 base colour, metallic-roughness, normal, occlusion and emissive textures times their factors, as glTF 2.0 defines them.
-It draws them solid and single-sided: alpha modes, back faces, transmission, clear coat, sheen, specular, the index of refraction, texture transforms, the second UV set, the shading of unevenly scaled nodes and the glTF samplers are for the model viewer, and `--models` prints a warning for each that a model uses, samplers excepted.
+It draws them solid and single-sided.
+Alpha modes, back faces, transmission, clear coat, sheen, specular, the index of refraction, texture transforms, the second UV set, the shading of unevenly scaled nodes and the glTF samplers are for the model viewer only.
+`--models` prints a warning for each of these that a model uses, samplers excepted.
 [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli) reads the material once (`EvaluateBindlessSurface`); [ForwardBindless.hlsl](../../Source/Render/Shaders/ForwardBindless.hlsl) lights it with one directional light and [ForwardEnvironmentBindless.hlsl](../../Source/Render/Shaders/ForwardEnvironmentBindless.hlsl) with the image based lighting of `--env`.
 `--models` uses the studio environment (`Assets/Studio.exr`) when it is found; `--no-env` keeps the directional light, `--env sky|file` names another environment, and `--no-tint` keeps every copy's own colours.
-Without the bindless tier the showcase is not drawn (the textures need it).
-Normal maps use the mesh's tangent (`Vertex::m_Tangent`, glTF `TANGENT`: xyz and the bitangent sign) when the model has one, and a frame derived per pixel from the UV derivatives when it has none; the map's blue channel is read, so the showcase stores normal maps with all channels (BC7) and not as BC5.
+Without the bindless tier, textured models cannot be drawn this way: the run ends with an error.
+Normal maps use the mesh's tangent (`Vertex::m_Tangent`, glTF `TANGENT`: xyz and the bitangent sign) when the model has one, and a frame derived per pixel from the UV derivatives when it has none.
+The map's blue channel is read, so the showcase stores normal maps with all channels (BC7) and not as BC5.
 The vertex is 36 bytes (position, normal, UV, and a four-byte SNORM tangent).
 `PrismLabRenderShowcaseEnvironmentGPUTests` draws a checkerboard sphere through both shaders and fails when the model's pixels are black or vary no more than the same model with factors only.
 
@@ -1434,69 +1455,41 @@ The test programs need no GPU and run with every compiler.
 The CTest cases (lower-case names) need a GPU and compiled shaders, and report SKIP (exit 77) without them.
 A "Where" line marks the exceptions.
 
-- `PrismLabRenderTests`:
-  meshes well formed and wound outwards, frustum, cull equals brute force, radix sort stable, stream grouping and delta encoding, dirty ranges, handle checks.
-- `PrismLabRenderTests` (lights):
-  attenuation and range window, spot cone ramp, light table handles, shader packing (disabled lights skipped, one shadow caster), shadow fit contains the bounding sphere and snaps to whole texels, orthographic projection, glTF `KHR_lights_punctual` import.
-- `PrismLabRenderTests` (camera controls):
-  [Tests/CameraControlsTests.cpp](../../Source/Render/Tests/CameraControlsTests.cpp): the mouse cameras of the material preview and the model viewer ([CameraControls.h](../../Source/Render/CameraControls.h)): no input keeps the resting view bit for bit, a pan moves eye and target together, the pan, the elevation and the distance stay in their ranges, and the placement matches values worked out by hand.
-- `PrismLabRenderTests` (tangents):
-  [Tests/TangentTests.cpp](../../Source/Render/Tests/TangentTests.cpp): the tangent follows the UV direction and the bitangent points up the image, a mirrored island flips the sign not the bitangent, unit tangents orthogonal to the normals with split seams on a sphere, UV set 1, only normal-mapped primitives without tangents are processed (serial equals parallel), the importer generates tangents or keeps the file's.
-- `PrismLabRenderDrawListAllocationTests`:
-  [Tests/ViewerDrawListAllocationTests.cpp](../../Source/Render/Tests/ViewerDrawListAllocationTests.cpp): the model viewer's draw lists ([ViewerDrawLists.h](../../Source/Render/ViewerDrawLists.h)) sort opaque draws front to back (single-sided before double-sided) and blended draws back to front, with ties in model order; a repeated frame takes nothing from the global heap.
-- `EngineCoreTests` (pending slots; the code lives in Core):
-  [Tests/PendingSlotsTests.cpp](../../Source/Core/Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](../../Source/Core/PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage.
-- `PrismLabRenderTests` (descriptor-set cache):
-  [Tests/DescriptorSetCacheTests.cpp](../../Source/Render/Tests/DescriptorSetCacheTests.cpp): the table ([DescriptorSetCache.h](../../Source/Render/DescriptorSetCache.h)) stays at its capacity over 10,000 distinct sets without new storage, gives up the set unused longest but none of the open frame, tells layouts and resource counts apart, agrees with a plain list through adds and removals, drops every set of the destroyed resources in one sweep so none is found again, and asks for a sweep when its list of them is full.
-- `PrismLabRenderTests` (frame-data ring):
-  [Tests/FrameDataRingTests.cpp](../../Source/Render/Tests/FrameDataRingTests.cpp): where a uniform push starts, how far the ring ([FrameDataRing.h](../../Source/Render/FrameDataRing.h)) grows for a push that does not fit, and when no ring can hold it.
-- `prismlab_render_viewer_normal_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
-  the bump sphere with vertex tangents equals the same scene with the derivative frame (mean difference under 3 of 255) and the stored image.
-- `PrismLabRenderTests` (mesh optimisation):
-  [Tests/MeshOptimizeTests.cpp](../../Source/Render/Tests/MeshOptimizeTests.cpp): a shuffled sphere keeps its triangle set and loses more than half its ACMR (figures printed), the second UV stream follows the vertex remap, LOD levels shrink with growing error and valid indices, `SelectLOD` picks the coarsest level under the pixel limit, serial and job-system runs give the same primitives, the importer optimises unless told not to.
-- `PrismLabRenderTests` (materials):
-  hand-written `.gltf` files in [Tests/MaterialTests.cpp](../../Source/Render/Tests/MaterialTests.cpp): alpha modes and cutoff, texture transform and its UV set override, sampler wrap and filter mapping, `TEXCOORD_1`, emissive strength / IOR / specular / clearcoat values and defaults, transmission and volume imported without a warning, the packed GPU constants and texture registers, the packed vertex (direction error, bitangent sign, missing attributes), `TextureTransformMatrix` against the specification, back-to-front sorting, mip chains with and without a job system, parallel decoding equal to serial, reflected material structs round-trip through JSON.
-- `prismlab_render_viewer_alpha_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
-  three blended panes (the nearest is added first, so the order is the sort's), opaque spheres behind them and a masked card with a cut-out shadow match [Tests/Golden/ViewerAlphaBlend.png](../../Source/Render/Tests/Golden/ViewerAlphaBlend.png).
-- `prismlab_render_viewer_coat_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
-  five texture transforms (identity, scale, rotation, offset with a mirrored / clamped sampler, UV set 1) over five clearcoat weights match [Tests/Golden/ViewerClearcoatTransform.png](../../Source/Render/Tests/Golden/ViewerClearcoatTransform.png).
-- `prismlab_render_viewer_lights_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
-  the lit grid with a shadow-casting sun matches one stored image on every backend.
-- `PrismLabRenderTests` (textures):
-  format choice for desktop, mobile, both and neither capability sets, unaligned sizes fall back; block and mip sizes; image roles from material use; mip filter (linear-light sRGB, renormalised normals); round trip PSNR above a floor for BC7 (sRGB and linear), BC5, BC4 and ASTC (colour, two-channel, one-channel); parallel compression equals serial; cache file (KTX2) round trip, damaged files rejected, cache hit on the second load.
+- `PrismLabRenderTests`: the host-side logic.
+  It covers meshes, culling, sorting and draw streams, the frame graph and its prepare step, occlusion maths, glTF import, materials, textures, lights, camera controls, tangents, mesh optimisation, MSAA planning, the descriptor-set cache and the frame-data ring.
+- `PrismLabRenderDrawListAllocationTests`: the order of the model viewer's draw lists, and that a repeated frame takes nothing from the global heap.
+- `EngineCoreTests`: the pending-slot list of textures that await their first layout ([PendingSlots.h](../../Source/Core/PendingSlots.h)); the code lives in Core.
+- `PrismLabRenderExecutorTests`: the frame graph executor, the model viewer's picture hash and the shader blob reader.
+  Where: host-free, apps build.
 - `PrismLabRenderUITests`:
   the stats panel draws a headless ImGui frame.
   Where: apps build.
-- `prismlab_render_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
+- `prismlab_render_golden_<backend>`:
   the preview image matches the stored PNG within tolerance, and the frame graph plan of that frame is asserted (1 render pass, 262144 attachment bytes).
-- `prismlab_render_material_golden_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
-  per fixture (orange metal, checker + Fresnel, the full node set, an image texture; parameters and baked), the generated HLSL on the GPU equals the CPU interpreter (`material::Interpret`) at 1024 points, all 13 surface fields; a parameter edit without recompile follows; a negative control proves the comparison can fail; the lit preview draws; texture slot 0 returns the CPU bilinear sample; the editor feed (`SyncMaterial`: recompile on a new version, values only without a compile, a broken text keeps the last good pipeline) and `EditorPreview` (one texture, renders only on change).
+- `prismlab_render_viewer_{lights,alpha,coat,normal}_golden_<backend>`:
+  the model viewer matches its stored pictures on every backend; the normal-map case also compares vertex tangents with the derivative frame (mean difference under 3 of 255).
+- `prismlab_render_material_golden_<backend>`:
+  the generated HLSL on the GPU equals the CPU interpreter (`material::Interpret`) at 1024 points, for all 13 surface fields.
+  It also covers parameter edits without a recompile, texture sampling and the editor feed.
   Where: needs metagen (host builds), DXC, a GPU, else SKIP (77).
-- `prismlab_render_gpu_cull_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
-  GPU culling equals the CPU: visible count, per-mesh counts and row sets, offsets, indirect arguments, the GPU-written draw count; the row sets of both occlusion phases with a depth test that hides nothing; empty cases.
+- `prismlab_render_gpu_cull_<backend>`:
+  GPU culling equals the CPU: visible counts, row sets and indirect arguments, also for both occlusion phases when the depth test hides nothing.
   Where: needs a GPU and the compute culling shaders, else SKIP (77).
-- `PrismLabRenderTests` (frame graph prepare):
-  a culled pass's prepare never runs; two prepares must overlap on two threads (fails if the work runs on the caller's own loop); one job per surviving prepare, also for passes merged into one render pass; no job system runs them in plan order.
-- `prismlab_render_frame_prepare_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
-  through `ExecuteFrameGraph`: job count, culled pass costs nothing, prepares finish before the first command, recording in plan order on the device thread; `RenderScene`'s CPU path builds its draw stream in the `Forward` prepare job.
-- `prismlab_render_golden_vulkan_without_<tier>`, `prismlab_render_gpu_cull_vulkan_without_<tier>`, `prismlab_render_occlusion_vulkan_without_<tier>`, `prismlab_render_viewer_{lights,alpha,coat}_golden_vulkan_without_all`:
-  native Vulkan with one tier (or all) forced off gives the same image, the same culling result and the same occlusion result.
+- `prismlab_render_frame_prepare_<backend>`:
+  through `ExecuteFrameGraph`, prepare jobs finish before the first command and a culled pass costs nothing.
+- `prismlab_render_*_vulkan_without_<tier>` (or `_without_all`):
+  native Vulkan with one tier (or all) forced off gives the same image, culling result and occlusion result.
   Where: needs a Vulkan 1.3 GPU, else SKIP (77).
 - `prismlab_render_caps_vulkan`:
   the capability report of the native backend prints.
   Where: needs a Vulkan 1.3 GPU, else SKIP (77).
-- `PrismLabRenderExecutorTests`:
-  [Tests/FrameGraphExecutorTests.cpp](../../Source/Render/Tests/FrameGraphExecutorTests.cpp): two readback passes both run their callbacks in plan order and both copies are reported; [Tests/ViewerPictureHashTests.cpp](../../Source/Render/Tests/ViewerPictureHashTests.cpp): the model viewer's picture hash stays the same while nothing changes and follows the camera, scene, light, shadow and material graph inputs; [Tests/ShaderBlobTests.cpp](../../Source/Render/Tests/ShaderBlobTests.cpp): the shader blob reader opens only the file of the backend's format.
-  Where: host-free, apps build.
-- `prismlab_render_device_limits_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_validation`, `_vulkan_two_slots`:
-  [Tests/DeviceLimitsGPUTest.cpp](../../Source/Render/Tests/DeviceLimitsGPUTest.cpp): 200 textures and 200 storage buffers at once; on native Vulkan a heap slot freed inside a frame is not reused in that frame, and a frame that pushes more uniform data than the ring holds grows it, then rolls over at the same size when needed, keeps every stage slot and makes an earlier dispatch read its constants; a push that cannot fit after rollover is logged, its draws and dispatches are skipped, and `EndFrame` returns false; with two frame slots (`_vulkan_two_slots`) a frame in each slot grows its own ring and leaves the other's; on a device with two slots, a frame submitted only after the next one was recorded still reads its own pushed constants and uploaded bytes; a particle capacity past one dispatch is refused; on native Vulkan a failed particle step is not drawn and a bind of a dead buffer stops the draws that would read the one before; the validation layer (loaded in the `_vulkan_validation` and `_vulkan_two_slots` runs when installed) reports nothing.
-- `prismlab_render_frame_slots_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`:
-  [Tests/FrameSlotsGPUTest.cpp](../../Source/Render/Tests/FrameSlotsGPUTest.cpp): slot selection and the completed frame number (SDL GPU keeps one slot); on native Vulkan a destroy inside a frame waits for that frame, and with two slots each has its own command pools, descriptor pools and timestamp queries, which the other slot's frame leaves as they are; drops `PRISMLAB_FRAME_SLOTS` from its own environment, so the variable does not change the result (a separate CTest case runs it with the variable set).
+- `prismlab_render_device_limits_<backend>`, `_vulkan_validation`, `_vulkan_two_slots`:
+  [Tests/DeviceLimitsGPUTest.cpp](../../Source/Render/Tests/DeviceLimitsGPUTest.cpp): resource counts, heap slot reuse, frame-data ring growth and rollover, and failed pushes.
+- `prismlab_render_frame_slots_<backend>`:
+  [Tests/FrameSlotsGPUTest.cpp](../../Source/Render/Tests/FrameSlotsGPUTest.cpp): slot selection, deferred destroys and per-slot pools.
   Where: needs a GPU, else SKIP (77).
-- `PrismLabRenderTests` (MSAA):
-  [Tests/SampleCountTests.cpp](../../Source/Render/Tests/SampleCountTests.cpp): the count a view gets from the device's counts and the values of `--msaa`; [Tests/FrameGraphMultisampleTests.cpp](../../Source/Render/Tests/FrameGraphMultisampleTests.cpp): the resolve plan (samples never stored, only the resolved bytes counted, the resolve target's transition), a resolve target read after its pass, the `SAMPLE_COUNT_MISMATCH` cases and pool slots per count.
-- `prismlab_render_multisample_direct3d12`, `_sdlgpu-vulkan`, `_vulkan`, `_vulkan_sync_validation`:
-  [Tests/MultisampleGPUTest.cpp](../../Source/Render/Tests/MultisampleGPUTest.cpp): a 4-sample clear resolved into a single-sample texture holds the clear colour in every pixel, a multisampled texture is never read back, and the material preview at 4 samples has partly covered edge pixels that the 1-sample picture lacks while the two agree elsewhere; the validation layer reports nothing.
+- `prismlab_render_multisample_<backend>`, `_vulkan_sync_validation`:
+  [Tests/MultisampleGPUTest.cpp](../../Source/Render/Tests/MultisampleGPUTest.cpp): the 4-sample resolve and the edges of the material preview.
 - `prismlab_render_stress_bench`:
   the stress path runs end to end.
   Where: any machine.
@@ -1509,7 +1502,7 @@ To refresh the golden after an intended shading change: `PrismLabRender --golden
 
 ### Limits
 
-- The preview and the stress path use one opaque pipeline with colour, metallic and roughness.
+- Without a compiled material or the bindless showcase, the preview and the stress path draw opaque surfaces with colour, metallic and roughness only.
   The model viewer draws glTF materials (see above).
 - MSAA covers the forward renderer (the stress scene and the material preview); the model viewer draws with one sample, and Hi-Z occlusion under MSAA needs native Vulkan with a MAX depth resolve (otherwise frustum only).
 - GPU-driven culling is opt-in (`Renderer::m_CullMode`), not the default.
@@ -1517,7 +1510,8 @@ To refresh the golden after an intended shading change: `PrismLabRender --golden
 - Placed-resource aliasing exists only on native Vulkan.
   SDL GPU has pool reuse.
 - Native Vulkan uses planned transitions by default; the full barrier path can be selected with `PRISMLAB_PLANNED_BARRIERS=0`.
-- The editor draws the model viewer, the stress view and the material preview one after another on its one GPU device, each in frames of its own, and shows the colour target without a readback on the native Vulkan window and with `--renderer gpu`; the other renderers read the picture back to the CPU.
+- The editor draws the model viewer, the stress view and the material preview one after another on its one GPU device, each in frames of its own.
+  The native Vulkan window and `--renderer gpu` show the colour target without a readback; the other renderers read the picture back to the CPU.
 - Native Vulkan and SDL GPU share one device file that branches on the backend call by call.
 - Textures are compressed on the CPU.
 - A rollover of the frame-data ring does not submit the recorded work at once:

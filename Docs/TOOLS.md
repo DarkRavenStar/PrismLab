@@ -36,7 +36,7 @@ metagen_target(my_target HEADERS Transform.h Light.h TABLES Nodes.meta)
 For GPU data, `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one HLSL include.
 The generated C++ then `static_assert`s each member offset and the total size against the HLSL layout.
 
-Measured in process on one machine, a run over the 64 files of the repository takes 2.6 ms warm and 18.8 ms cold, and one over 2000 synthetic headers about 175 to 182 ms warm ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
+In process, a run over 64 files of this repository takes 2.6 ms warm and 18.8 ms cold, and one over 2000 synthetic headers takes about 175 to 182 ms warm ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
 
 By hand, for example to check that generated files are up to date:
 
@@ -109,7 +109,7 @@ A program that an editor is running is not replaced: the build says so, and the 
 
 ## codeformat: the formatter
 
-A small, fast C++ formatter for the layout rules `clang-format` cannot express:
+A C++ formatter for the layout rules `clang-format` cannot express:
 an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
 Its settings are the YAML file `.codeformat` at the repository root ([the style options](CodeFormat/README.md#style-options-of-this-repository) list what each key does).
 The pipeline is always `clang-format`, then `CodeFormat`; `--clang-format` runs both in one call.

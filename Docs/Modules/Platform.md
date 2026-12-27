@@ -15,7 +15,7 @@ SDL gives the application its window, input, audio and lifecycle.
   editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
 - **`FilePath`** (used):
   editor documents and file lists; the path that `std::filesystem` calls take, so that they reach a file with a long path on Windows as `FileRead` and `FileWrite` do.
-  Also a listing of a folder with a long path, which `std::filesystem` of MinGW answers with the working folder.
+  It also lists a folder with a long path, for which MinGW's `std::filesystem` returns the working folder instead.
 - **`FileStamp`** (used):
   editor documents and the Outliner's scene file; a hash of what was last read or written, so that Save does not replace another program's change.
 - **`FileLock`** (used):
@@ -35,7 +35,7 @@ SDL gives the application its window, input, audio and lifecycle.
 - **`ContentURI`** (used):
   `content://` URIs on Android; `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
 
-Each call has a desktop implementation for Windows and Linux, and two mobile ones.
+The code has a desktop path (Windows and Linux) and two mobile paths (Android and HarmonyOS).
 The compiler's predefined macros choose between them at compile time: `_WIN32`, `__ANDROID__`, `__OHOS__` and `__linux__`.
 Headers include no platform header.
 Calls that can fail return a `platform::PlatformStatus`.
@@ -45,9 +45,10 @@ There are no globals, with one exception described under [Crash files](#crash-fi
 
 > **Status:** the Android and HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
 > The editor, which creates the platform context and applies the job-worker role, ran on an Android phone (Android 16) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
-> What each call returned there, and the other calls (hint session, thermal polling, file watching, crash files), were not checked on a device.
+> The hint session, thermal polling, file watching and crash files have not been tried on a device.
 > The desktop paths and all pure logic have unit tests (`Source/Platform/Tests/`).
-> The file watcher and crash files work on Windows and Linux, and they compile for Android and HarmonyOS.
+> The file watcher and crash files work on Windows and Linux.
+> They also compile for Android and HarmonyOS.
 
 ## Start-up
 
@@ -165,11 +166,14 @@ When level, battery mode or power saver changed, the context's `ThermalChangedCa
 
 - **Android**: `AThermal_getCurrentThermalStatus` (API 30), `AThermal_getThermalHeadroom` (API 31).
 - **HarmonyOS**:
-  the SDK 5.1.1 headers have no native thermal call; an application is expected to forward the level of the common event `usual.event.THERMAL_LEVEL_CHANGED` with `platform::SubmitHarmonyThermalLevel`; nothing in this repository does that yet, so the level stays unknown on HarmonyOS.
+  the SDK 5.1.1 headers have no native thermal call.
+  An application is expected to forward the level of the common event `usual.event.THERMAL_LEVEL_CHANGED` with `platform::SubmitHarmonyThermalLevel`.
+  Nothing in this repository does that yet, so the level stays unknown on HarmonyOS.
 - **Windows**: `GetSystemPowerStatus` (battery, battery saver); the level stays `UNKNOWN`.
 - **Linux**: `NOT_SUPPORTED`.
 
-A renderer can turn the state into a resolution factor (only tests call it so far) with the pure function `platform::GetRenderScale(state, ThermalPolicy)`.
+The pure function `platform::GetRenderScale(state, ThermalPolicy)` turns the state into a resolution factor for a renderer.
+Only tests call it so far.
 The factor is the smallest of a per-level table, a ramp over the headroom forecast and a power-saver cap.
 It never goes below `m_MinimumScale`.
 
@@ -224,7 +228,7 @@ Edit > Preferences has an idle power-save switch: with it off, the editor sets `
 
 `m_IsEnabled = false` makes `EndFrame` never rest.
 The editor turns the limiter off for headless runs (`--smoke`, `--screenshot`, `--selftest`), for `--demo`, and with `--no-frame-limit`, which benchmarks need.
-The Android and HarmonyOS limiter has not been checked on a device: the Android check used `--no-frame-limit` ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
+The frame limiter has not been tried on an Android or HarmonyOS device ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 
 ### Idle redraw (`IdleRedraw.h`)
 
@@ -253,10 +257,9 @@ flowchart TD
 Paths are relative, use `/`, and may not contain `.`/`..` components, backslashes or drive letters (`IsValidAssetPath`).
 
 - **Windows, Linux**: plain files under `PlatformDesc::m_AssetRootDirectory` (UTF-8 paths; Windows converts to wide).
-- **Android, HarmonyOS**: unavailable; the editor uses SDL to read bundled assets.
+- **Android, HarmonyOS**: `UNAVAILABLE`; the editor uses SDL to read bundled assets.
 
 A missing file is `NOT_FOUND`.
-Mobile asset access returns `UNAVAILABLE`.
 An `Asset` is used by one thread at a time.
 
 ### Virtual memory and mapped files (`VirtualMemory.h`)
@@ -391,7 +394,8 @@ Windows `__fastfail` (some C runtime checks and security cookies) ends the proce
 A stack overflow on a job fiber is untested on both platforms.
 Memory reads during a crash use `process_vm_readv`; when a sandbox answers it with `EPERM`, `ENOSYS` or `EACCES`, the same read goes through `/proc/self/mem`.
 If both are refused, the report still has the signal and registers, but no modules, and no frames beyond the program counter (and, on ARM64, the link register).
-A filter that kills the process with `SIGSYS` instead of answering with an error code is not covered, because the fallback never runs there; whether an Android app's filter does that is not verified.
+A filter that kills the process with `SIGSYS` is not covered, because the fallback never runs there.
+It is not known whether the filter of an Android app does that.
 
 ## Build
 
@@ -401,9 +405,6 @@ A filter that kills the process with `SIGSYS` instead of answering with an error
 On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`.
 On HarmonyOS it links `qos` and `hitrace_ndk.z`.
 Tests: `EnginePlatformTests` (built when `ENGINE_BUILD_TESTS` is on, which `PRISMLAB_BUILD_TESTS` sets; it links `engine::platform_study` too).
-`Source/Platform/Tests/FileWriteTests.cpp` writes into a folder under the system temp directory: a new file, a replaced file, a missing folder and a target that cannot be replaced.
-`Source/Platform/Tests/CrashHandlerTests.cpp` starts `EnginePlatformCrashChild`, which crashes itself, and checks the file it leaves.
-`Source/Platform/Tests/FileWatcherTests.cpp` watches a real folder under the system temp directory.
 
 ## Manual test
 

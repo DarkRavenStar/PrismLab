@@ -145,10 +145,7 @@ The application owns one `ScratchArenas` table with two arenas per thread, index
 A function that receives scratch memory from its caller and needs temporaries of its own passes the caller's arena as `conflict` (`ScratchScope(memory, thread, callerArena)`).
 It then takes the thread's other arena, so its rewind cannot free what it returns.
 
-These systems take allocators:
-
-- `material::Lower` and `material::Optimize` take scratch memory.
-- `render::CompileFrameGraph` takes frame memory.
+`material::Lower` and `material::Optimize` take scratch memory, and `render::CompileFrameGraph` takes frame memory.
 
 Overloads without an allocator use the heap.
 Measurements: [Benchmarks/Core.md](../Benchmarks/Core.md).
@@ -212,7 +209,7 @@ Without mimalloc in the build the scope uses the C runtime heap and its owners f
 
 ## How the memory pieces work
 
-The allocator and `Array` times in this section come from `Source/Material/Bench/AllocatorModesBench.cpp` (target `PrismLabMaterialAllocatorBench`), recorded on 2026-11-07 with an MSVC Release build on an Intel Core i7-14700KF.
+The allocator and `Array` times in this section come from `Source/Material/Bench/AllocatorModesBench.cpp` (target `PrismLabMaterialAllocatorBench`), an MSVC Release build on an Intel Core i7-14700KF.
 [Benchmarks/Core.md](../Benchmarks/Core.md) has the full results.
 
 ### The Allocator interface
@@ -221,7 +218,6 @@ An `Allocator` is two pointers:
 a context and a table of three functions (`allocate`, `resize`, `free`, plus an optional zeroed allocate) ([Allocator.h](../../Source/Core/Allocator.h#L36-L52)).
 Every call is one indirect call through the table, and the backend is chosen by the caller at run time.
 The free function receives the size and the alignment, so a heap can find the size class from the size and keep no header in front of the block.
-The arena, the pool and the binned heap therefore carry no per-block bookkeeping.
 The price is a rule for the caller: it must remember the size it allocated (`core::Array` and `FreeArray` do).
 
 ### Arena: a bump pointer
@@ -269,8 +265,6 @@ sequenceDiagram
   `FrameAllocator` stores a pointer to the `FrameArenas`, not to one arena, so an allocator kept across frames always allocates from the current slot.
 - **Scratch memory**: `ScratchArenas` holds `SCRATCH_ARENAS_PER_THREAD` (2) arenas for each slot of `jobs::ScratchSlotCount()`, thread-major.
   A `ScratchScope` takes the slot's arena, remembers its mark and rewinds in the destructor.
-  Why two arenas: a function that gets scratch memory from its caller and also needs temporaries of its own takes the other arena (`conflict`), so rewinding its own scope can never free what it returns.
-  Because no lock protects an arena, each thread needs its own slot.
   A build with assertions records which thread has scopes open on a slot (a compare-and-swap on a thread token) and asserts when a second thread opens one.
 - `OpenScratchScopeCount()` is a thread-local counter kept in every build, so the fiber wait can refuse to park a job while a scope is open (parked jobs resume in any order, scopes rewind like a stack).
 - `AllocatorMode::GLOBAL` makes every getter return the C runtime heap, so the same code runs with `malloc` and `free` for comparison.
@@ -395,7 +389,7 @@ Allocation and free stay O(1) through the free list and each flips one bit (and 
 `ForEachLiveSlot` and `NextLiveSlot` walk the bits with count-trailing-zeros, so they skip 64 empty slots per zero word and 4,096 per zero summary bit instead of reading every row.
 Measured on 1,048,576 slots, visiting the slots in use costs 1.17 ns per slot at 10 percent occupancy with `ForEachLiveSlot`, against 11.0 ns for a loop over every row, and about 3 times less at 90 percent ([Benchmarks/Core.md](../Benchmarks/Core.md#slottable-lifo-free-list-plus-a-live-slot-bitset)).
 The bitset costs 2.5 to 3.6 ns more per free-and-allocate pair and 128 KiB beside 8 MiB of rows at that size.
-Source: `Source/Core/Bench/ContainerBench.cpp` (target `EngineCoreContainerBench`), recorded on 2026-12-13.
+Source: `Source/Core/Bench/ContainerBench.cpp` (target `EngineCoreContainerBench`).
 
 ```cpp
 core::SlotTable slots = core::CreateSlotTable(1024, allocator);   // m_Rows == nullptr when out of memory
@@ -461,8 +455,8 @@ Vectors, matrices, affine transforms, spheres, boxes and frustum culling.
 Matrices are stored as rows (`m_Values[row * 4 + column]`).
 They use the column-vector convention, `clip = M * p`.
 The hot functions have a SIMD path.
-The plain C++ version stays available as `core::scalar::<Name>`; `ComposeAffines`, `TransformSpheres` and the `Vec3` array form compare against the single-item one.
-The tests compare against it as the reference.
+The tests use the plain C++ versions, `core::scalar::<Name>`, as the reference.
+`ComposeAffines`, `TransformSpheres` and the `Vec3` array form are compared with their single-item versions.
 
 ```cpp
 core::Mat4 viewProjection = core::Multiply(projection, view);                 // SIMD
@@ -500,16 +494,14 @@ The two differ only for a sphere within rounding of a plane.
 | AVX2 | `__AVX2__` (`-mavx2`, `/arch:AVX2`) | x86-64 PCs; `CullSpheres` also runs 8 spheres per step (needs `__AVX__`) |
 | SSE4.1 | `__SSE4_1__` or `__AVX__` | x86-64; adds the blend instruction for `Select` |
 | SSE2 | any x86-64 target (the baseline) | every 64-bit Windows build without extra flags |
-| NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | the Android and HarmonyOS builds. The backend was checked in the editor on one Android phone. Apple silicon and Windows on ARM have no preset |
+| NEON | ARM64 (`__aarch64__`, `_M_ARM64`) | the Android and HarmonyOS builds. Tried in the editor on one Android phone only. Apple silicon and Windows on ARM have no preset |
 | scalar | everything else, or `-DPRISMLAB_SIMD_FORCE_SCALAR=1` | the fallback; `Math.h` then runs the scalar code |
 
-`Multiply(Mat4, Vec4)` for a single vector is plain code, not SIMD.
-A row-major matrix needs a transpose per call, and that is slower than the scalar loop.
 `TransformVec4s` does many vectors with one matrix and is the SIMD path.
 `core::simd::ACTIVE_LEVEL` and `core::simd::LevelName(...)` say which one a build uses.
 There is no run-time dispatch: build for the oldest CPU you support, or build two variants.
 The type offers `Load Store Splat Zero Set Add Sub Mul Min Max Sqrt Abs Greater GreaterEqual Less And MoveMask Select Transpose4x4 GetLane DotColumns`.
-There is no fused multiply-add, so a vector lane rounds exactly like the scalar `a * b + c`.
+The type has no fused multiply-add; see "Accuracy".
 
 ### How the SIMD paths work
 
@@ -522,9 +514,7 @@ flowchart TD
 ```
 
 - `Float4` wraps one native 4-lane register behind a small free-function set, and the backend is chosen at compile time (`if constexpr` on `ACTIVE_LEVEL`), so there is no run-time check and no function-pointer call.
-  The scalar backend and `core::scalar::<Name>` are the same code the tests use as the reference.
-- Every SIMD function adds its products in the same order as the scalar one and uses no fused multiply-add.
-  What that means for the results is under "Accuracy".
+  With the scalar backend they run `core::scalar::<Name>`, the reference code of the tests.
 - The matrix layout decides which function is vector code.
   `Multiply(Mat4, Mat4)` and `Compose` build each output row as `a0*B0 + a1*B1 + a2*B2 + a3*B3` with the right-hand rows loaded once and each left-hand element broadcast (`Splat`), so rows need no transpose.
   `TransformVec4s` transposes the matrix once, then makes each vector as `c0*x + c1*y + c2*z + c3*w`.
@@ -562,21 +552,12 @@ for (u32 i = 0; i + 4 <= count; i += 4)
 ```
 
 Keep the order of the additions the same as the scalar version if the two must agree.
-Math tests come in three layers, none of them depending on another math library:
+The math tests use no other math library:
 
-1. `Tests/SIMDMathTests.cpp`:
-   every SIMD function against the scalar path (`core::scalar`) on random inputs.
-2. `Tests/MathIdentityTests.cpp`: mathematical identities.
-   - `M * Inverse(M) = I`
-   - rotations keep lengths and angles
-   - quaternion to matrix to quaternion round trip
-   - the transpose of a rotation is its inverse
-   - projections map near to depth 0 and far to depth 1
-   - frustum planes contain their corner points
-   - `Inverse` reports singular matrices
-3. `Tests/MathKnownValueTests.cpp`:
-   a small table of hand-derived values, with the derivation written next to each.
-   The values cover perspective, orthographic and look-at matrices, a projected point, products, rotations, frustum planes and sphere cases.
+- `Tests/SIMDMathTests.cpp`: every SIMD function against the scalar path (`core::scalar`) on random inputs.
+- `Tests/MathIdentityTests.cpp`: identities such as `M * Inverse(M) = I`.
+- `Tests/MathKnownValueTests.cpp`: hand-derived values, with the derivation written next to each.
+
 `Bench/SIMDMathBench.cpp` (target `EngineCoreSIMDMathBench`, built with `-DENGINE_CORE_BENCH=ON`, run it in a Release build) prints the scalar and the SIMD time of each function.
 
 ## Study/StackAllocator.h
@@ -630,8 +611,5 @@ There is no GDB or LLDB version of these views.
 
 ## Tests
 
-`EngineCoreTests` (CTest name `engine_core_tests`):
-hashes, arena, pools, handle pool, slot table, flat map, radix sort, list span, string pool, string ids, log and assert, logging from many threads, pending slots, the math tests, the three math layers above and the allocators.
-`EngineCoreSIMDScalarTests` runs the three math layers again with `PRISMLAB_SIMD_FORCE_SCALAR=1`.
-The allocator tests cover alignment, in-place resize, rewind, double-ended collisions and pool exhaustion.
-They also cover tracking counts, leaks and guards, frame and scratch arenas, and `Array` and `StdAllocator` in both modes.
+`EngineCoreTests` (CTest name `engine_core_tests`) tests the containers, hashing, logging, math and allocators.
+`EngineCoreSIMDScalarTests` runs the math tests again with `PRISMLAB_SIMD_FORCE_SCALAR=1`.

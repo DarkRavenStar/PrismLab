@@ -146,7 +146,8 @@ A target is one of these:
 
 - a control by its name in [WidgetNames.txt](../Source/Editor/Tests/WidgetNames.txt), written `<source file>/<call>/<label>`, for example `ModelViewerPanel/SliderFloat/Exposure`.
   When several controls share a name, `/item:N` at its end picks one, counted from 0;
-- `node:N`, `socket:N:name` or `value:N:name`: tour node N, one of its sockets, or the value field of an input (a card that is zoomed out below 35 percent, at a UI scale of 1, shows no values, and the step then ends with `the widget is not in view`);
+- `node:N`, `socket:N:name` or `value:N:name`: tour node N, one of its sockets, or the value field of an input.
+  A card zoomed out below 35 percent (at a UI scale of 1) shows no values, and the step then ends with `the widget is not in view`;
 - `frame:N` (a frame of the graph), `canvas:centre`, or `panel:NAME` with a name of the highlight list;
 - `window:TITLE` or `close:TITLE`: a window, or its close button.
 
@@ -190,7 +191,9 @@ The name of a control is looked up while the step plays; when it is not found, t
 
 ## Testing a tour
 
-[Source/Editor/Tests/HistoryTourTests.cpp](../Source/Editor/Tests/HistoryTourTests.cpp) plays every tour of `BUNDLED_TOURS` to its end and back in headless editor frames, with no error and no error line in the log, and checks that each panel setup is applied and each highlighted panel is brought to the front.
+[Source/Editor/Tests/HistoryTourTests.cpp](../Source/Editor/Tests/HistoryTourTests.cpp) plays every tour of `BUNDLED_TOURS` to its end and back in headless editor frames.
+No step may fail or write an error line to the log.
+The test also checks that each panel setup is applied and each highlighted panel is brought to the front.
 It checks that each example tour (01 to 05) builds the same nodes, links and input values as its imported example, compiles with no errors and leaves no two node cards overlapping.
 For the basics tour, on both document backends, it checks:
 
@@ -219,13 +222,11 @@ python -I Tools/SceneScreenshots.py --encode tour-frames/frame- tour.mp4
 
 The editor runs headless, writes `frame-000001.png` onwards, and advances one step every 120 frames.
 The encoder requires `ffmpeg` on PATH and uses 60 frames per second.
-Use a fresh directory for each
-recording; existing files are overwritten and leftover frames from a longer run would be included.
+Use a fresh directory for each recording; existing files are overwritten and leftover frames from a longer run would be included.
 The frame prefix cannot be combined with another scripted mode or `--tour-steps`.
 A step that ends the tour, such as the command `File: New document`, ends the recording with exit code 1.
 For a crisp 4K recording add `--size 3840x2160 --ui-scale 2 --renderer gpu`: MSDF node-graph text and panel-sized GPU pictures.
-To record what the native Vulkan renderer draws, add `--renderer vulkan-native` (the window stays hidden; it needs a Vulkan 1.3 device and
-a surface whose swapchain images can be copied, and exits with code 77 without one).
-The renderer copies each frame into a buffer of its frame slot while it draws it and reads the buffer two frames later, when the slot's
-fence has signalled, so the recording never waits for the GPU; the files are numbered and written as with the other renderers.
+To record what the native Vulkan renderer draws, add `--renderer vulkan-native`; the window stays hidden.
+It needs a Vulkan 1.3 device and a surface whose swapchain images can be copied, and exits with code 77 without one.
+The files are numbered and written as with the other renderers.
 `--renderer auto` records with native Vulkan when it starts and with an SDL renderer when it does not.

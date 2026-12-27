@@ -46,5 +46,3 @@ Command: `Build\MSVC\Bin\Release\EngineUITests.exe --test-case=HitGridMicrobench
 | link test, brute force, 2000 nodes | 102629 | ns |
 | link test, grid, 2000 nodes | 634.8 | ns |
 | link test, speed-up, 2000 nodes | 161.7 | x |
-
-12 of 37 numbers shown.

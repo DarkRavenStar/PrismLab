@@ -4,8 +4,6 @@ PrismLab's C and C++ is formatted in two steps: clang-format first, then `CodeFo
 Any other project can opt in with one `.codeformat` file.
 The formatter and the extension are in `Tools/CodeFormat`.
 
-The folder, runner, program (`CodeFormat.exe`) and docs are `CodeFormat`; the marker `.codeformat`, the extension `codeformat-cpp` and the `codeformat.*` settings stay lowercase.
-
 Contents:
 
 - [Enable it for a project](#enable-it-for-a-project)
@@ -32,7 +30,6 @@ Contents:
 
 `.codeformat` is the file codeformat itself reads.
 It is YAML with one key per rule (`ParenOwnLine`, `ExpandInitializer`, `MaxRounds`, ...); the keys and passes are in [Formatter.md](Formatter.md), and the legacy `passes = ...` form is still read.
-The same file switches the project on and holds the rules.
 The nearest `.codeformat` above a file wins, so a subfolder can have its own.
 Saving a `.codeformat` restarts the formatter process.
 
@@ -57,7 +54,7 @@ Run it from `Tools/CodeFormat` (from elsewhere, give the path to `CodeFormat.bat
 
 - `format` rewrites the files in place; a folder is searched for C and C++ files.
 - `check` writes nothing, lists the files that would change and exits 1 if there are any, so CI can use it.
-- Folders skip `.git`, `build`, `third_party`, `node_modules`, `out` and `dist`; `Tools/Format.py` also skips `ThirdParty`, `Build`, `Out` and `Dist`.
+- Folders skip `.git`, `build`, `Build`, `third_party`, `ThirdParty`, `node_modules`, `out`, `Out`, `dist` and `Dist`.
 - Files without a `.codeformat` above them get plain clang-format, the same fallback as the extension.
 
 ## Tests
@@ -77,7 +74,7 @@ It cannot change `<core/X.h>` into `"core/X.h"`; convert the quote style once, s
 
 ## Defaults outside this repository
 
-- Opt-in marker and per-folder server; plain clang-format fallback only when `codeformat.formatOutsideProjects` is on (default off).
+- A file without a `.codeformat` marker above it gets plain clang-format only when `codeformat.formatOutsideProjects` is on (default off).
 - The `.clang-format` template has `NamespaceIndentation: All` (PrismLab style); use `None` if your project does not indent namespaces.
 
 ## Settings
@@ -104,7 +101,7 @@ The configuration is the `.clang-format` and `.codeformat` at the repository roo
 The root `.clang-format` is the machine-readable half of the code style in [Docs/Style/README.md](../Style/README.md).
 It targets clang-format 19.1.5.
 `CodeFormat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`) adds what clang-format cannot do.
-The 4-space layout variant of the coding standard (namespace indentation, blank lines between definitions) is described under [the 4-space layout variant](#the-4-space-layout-variant-toolsstylestandard).
+The coding standard files use a variant indented with four spaces, described under [the 4-space layout variant](#the-4-space-layout-variant-toolsstylestandard).
 
 ### Root clang-format options
 

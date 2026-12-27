@@ -176,7 +176,7 @@ the outputs exist and are equal, so every file is read, hashed, parsed, emitted 
   That is the per-input `directory_entry` query in the naming loop, the cache file and the registry.
   The warm run of the same 5000 files does only that serial part and takes 229 ms of the 264 ms.
 - Write runs barely scale: creating a file is the cost, not metagen's work.
-  The profiled cold run used a Chrome trace, 28 threads and 3 runs × 1000 files.
+  The profiled cold run used 28 threads and 3 runs × 1000 files.
   It shows a mean per file of 9.2 ms in `write if changed`.
   The other stages are 0.11 ms emit, 0.09 ms read, 0.06 ms parse (lex 0.014 ms) and 0.001 ms hash.
   One cold run of 1000 files took about 390 ms wall time.
@@ -203,17 +203,12 @@ the outputs exist and are equal, so every file is read, hashed, parsed, emitted 
   The cost is in re-creating outputs.
   With 11 % of the outputs re-created the cost is +20 ms for 1000 and +344 ms for 5000.
 
-### Not measured, and why
+### What the numbers leave out
 
-- A cold operating-system file cache:
-  emptying the Windows standby list needs administrator rights (RAMMap / `NtSetSystemInformation`), which the measurements did not use.
-  Every number here has the inputs in the file cache after the first read.
-- Defender's share of file creation:
-  excluding the output folder from scanning would change a security setting, so Defender stayed on.
+- Every number has the inputs in the operating system's file cache; with a cold cache a run takes longer.
+- Windows Defender was on, so the write times include its scan of new files.
   The gap between "write" and "compare" is the upper bound of creation plus scanning.
-- CPU cache misses and branch counters:
-  hardware performance counters need administrator rights or VTune, and neither was available.
-- Disk throughput was not measured per run.
+- Disk throughput:
   The generated files take 25 MB on disk for 1000 headers and 136 MB for 5000 (allocated size, `du -sm`).
   An NVMe SSD writes sequentially at 2.7 GB/s or more, so that is under 0.1 s.
   The likely limit is therefore the number of files.

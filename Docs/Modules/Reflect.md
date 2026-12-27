@@ -1,8 +1,9 @@
 # Source/Reflect
 
 `Source/Reflect` holds the runtime type tables that [Tools/Metagen](../Metagen/README.md) generates from tagged headers.
-They describe types, enum values, `.meta` table records and fields, each field with its offset, size, element type, container, flags and attributes.
-A registry holds the tables, and JSON is written and read over all of them with only the standard library.
+They describe types, enum values and `.meta` table records.
+Each field has its offset, size, element type, container, flags and attributes.
+A registry holds the tables, and JSON is written and read through them with only the standard library.
 
 The target is `engine::reflect` and the namespace is `reflect::`.
 The tags are in [MetaTags.h](../../Source/Reflect/MetaTags.h).
@@ -103,7 +104,8 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 ### What a lookup costs
 
 - `FindType` hashes the name, and `TypeOf<T>` already has the id at compile time; both then do one hash-map lookup.
-- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L548)).
+- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit.
+  `FindEnumValue` and `FindAttribute` are plain linear scans, and `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L548)).
   The structs reflected today have few fields.
 - Memory: the tables are static data of the module.
   The registry adds its own vector, the id map and the alias map; `FinalizeRegistry` writes the resolved pointers into the field rows.
@@ -121,7 +123,8 @@ A full C++ front end could read the headers, but it needs the compile flags and 
 metagen instead scans each header's text on its own, with no preprocessor and no syntax tree ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#headerparser)).
 Anything it cannot read is reported as an error with its line number.
 The result is plain data in the module: the debugger shows it as rows, every consumer is a free function over the tables, and there is no virtual call or template machinery in the consumers.
-The header stays the one description: a new field, enum value or attribute reaches the inspector, JSON, binary files, undo, command line and the cache-line report after a rebuild.
+The header stays the one description.
+A new field, enum value or attribute reaches the inspector, JSON, binary files, undo, command line and the cache-line report after a rebuild.
 
 ## Binary format
 
@@ -192,8 +195,9 @@ The cost of both is one pass over the value plus one walk over the type list; th
 | Enum value's name removed | `UNKNOWN_ENUM_VALUE` |
 | Any other change of kind (string to number, value to list) | `TYPE_MISMATCH` |
 
-These are close to the JSON rules, with two differences:
-binary converts a whole floating-point value into an integer field, where JSON rejects a number written with a decimal point, and binary round-trips infinities and NaN exactly, while JSON turns them into `null` and reads NaN.
+These are close to the JSON rules, with two differences.
+Binary converts a whole floating-point value into an integer field, where JSON rejects a number written with a decimal point.
+Binary also keeps infinities and NaN exactly, while JSON writes them as `null` and reads NaN.
 
 A corrupt file returns a status and never crashes.
 Every length is checked against the bytes that remain, and nesting is limited to 256 levels as in JSON ([Binary.cpp](../../Source/Reflect/Binary.cpp#L27)).
@@ -262,19 +266,18 @@ The cross build therefore needs a second, small build first: metagen compiled fo
 - `Tools/Check.py`, `Tools/Toolchains.py run <cross preset> -- ...` and `Tools/Android.py` call it before they configure.
   The cross presets read the result from the environment variable `PRISMLAB_HOST_METAGEN` into the cache variable `METAGEN_EXECUTABLE`; `Android.py` passes `-DMETAGEN_EXECUTABLE=...` to Gradle's CMake run.
 - By hand: `cmake --preset android-arm64 -DMETAGEN_EXECUTABLE=<the printed path>`.
-- Without it, and without a `Tools/Bin/Metagen` that fits the checkout (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`; a `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
+- Without it, and without a `Tools/Bin/Metagen` that fits the checkout (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`.
+  A `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
 - `Tools/Check.py` checks that the generated code reached the cross build:
   its smoke step for `android-*` and `ohos-*` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_MaterialNodes`).
 
-This is the way LLVM cross-compiles: its code generator `llvm-tblgen` also has to run during the build.
-The CMake reference ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)) describes `LLVM_TABLEGEN` as the full path to a native TableGen executable, "intended for cross-compiling", and `LLVM_NATIVE_TOOL_DIR` as a folder of executables for the build host; when either is set, LLVM builds no native version of those tools itself.
-Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABLEGEN`, and `Tools/Toolchains.py` is the separate native build, kept outside CMake so that every cross preset and the Gradle build share one host binary.
+LLVM cross-compiles the same way, with a native TableGen passed in `LLVM_TABLEGEN` ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)).
+`Tools/Toolchains.py` builds ours outside CMake, so every cross preset and the Gradle build share one host binary.
 
 ## Tests and benchmark
 
 - `EngineReflectTestsTable` runs [Tests/ReflectTests.cpp](../../Source/Reflect/Tests/ReflectTests.cpp) against [Tests/ReflectTestTypes.h](../../Source/Reflect/Tests/ReflectTestTypes.h) and [Tests/ReflectTestNodes.meta](../../Source/Reflect/Tests/ReflectTestNodes.meta).
-  It covers the registry, fields, attributes, records, JSON round trips, malformed JSON and hot reload.
-  [Tests/ReflectBinaryTests.cpp](../../Source/Reflect/Tests/ReflectBinaryTests.cpp) covers the binary format: round trips, the version field, every truncation and single-bit change of a file.
+  [Tests/ReflectBinaryTests.cpp](../../Source/Reflect/Tests/ReflectBinaryTests.cpp) tests the binary format, including every truncation and single-bit change of a file.
   Schema changes go through the `Before` / `After` types of [Tests/ReflectBinaryTestTypes.h](../../Source/Reflect/Tests/ReflectBinaryTestTypes.h).
   Run with `ctest`.
 - `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](../../Source/Reflect/Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without `Tools/Metagen`.

@@ -42,7 +42,7 @@ The file names of that code base are replaced by sample names.
 - **Range mode in microseconds: met only for small and medium files.**
   A 3-line range takes 2-25 µs for files up to ~20 KB, but 0.3-0.4 ms for a 96 KB file.
   Range mode has to lex the whole file, because a comment, raw string or `#if` earlier in the file decides what a later token is.
-  When these times were taken it also annotated the whole file; it now asks a [local query](#incremental-range-mode) instead.
+  In the table above it also annotates the whole file; range mode now asks a [local query](#incremental-range-mode) instead.
 - **Where the time goes:** lexing is about 45% of the time for the largest file, annotation (bracket matching and brace classification) 30%, and the passes with the emit 25%.
 - **On-type speed:**
   `CodeFormat --server` keeps the token arrays per document and re-lexes only the damaged region.
@@ -67,7 +67,8 @@ Profile of `sample/file_16.cpp` with `CodeFormatBench` (96 KB, 25k tokens, msvc,
 | **Range mode total** | **290 µs** |
 | Full file total | 391 µs |
 
-In this profile range mode costs lex + annotate, because only the passes were limited to the range:
+In this profile range mode costs lex + annotate, because only the passes are limited to the range.
+The implementation behind these numbers:
 
 - The passes visit only the tokens on the requested lines.
   They are found by binary search on the line column, with 16 lines of slack for comments before `}`.
@@ -75,7 +76,7 @@ In this profile range mode costs lex + annotate, because only the passes were li
 - The lexer classifies bytes with a lookup table.
 - The annotate pass tests keywords by length first.
 
-`CodeFormat --server` addresses this:
+`CodeFormat --server` avoids most of that cost:
 
 - It keeps the token columns per document.
 - It finds the changed bytes by comparing with the previous text, about 5 µs for 100 KB.
@@ -112,7 +113,6 @@ How it works:
   - It requires the repaired tokens to equal a fresh lex in every column.
   - It compares local-query range runs with full-annotate range runs on edited valid code.
   - It runs on the golden inputs and, with `CODEFORMAT_CORPUS` set to a C++ code base, on every file of it.
-    All 50 files of the corpus measured here pass.
 - In `CodeFormat --server`, `O` opens a document, `C` applies an edit by byte offset and `G` returns edits for a line range.
   Answers carry edits, not the whole text.
 
@@ -125,4 +125,4 @@ What is not included:
 Limit:
 the tail shift is linear in the number of tokens after the edit.
 It takes about 25 µs at 238 KB for an edit in the middle.
-An edit at the top of a 1 MB file would cost an estimated few hundred µs, which is not measured.
+An edit at the top of a 1 MB file would cost a few hundred µs (an estimate).

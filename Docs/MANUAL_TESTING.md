@@ -1,6 +1,6 @@
 # Manual testing
 
-The steps below go through the editor, the renderer and the developer tools by hand, in about 30 minutes.
+These steps try the editor, the renderer and the developer tools by hand, in about 30 minutes.
 
 Commands are for a PowerShell terminal opened in the repository root unless it says otherwise.
 They use the `window` preset; after a build with another preset, replace `Build\Window` with `Build\<PresetFolder>` (for example `Build\MSVC`).
@@ -123,7 +123,7 @@ Prints a table:
 configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
 Expected: all PASS.
 If the `test` step fails, `Build/CheckLogs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
-`--compilers all` runs the same for every compiler and takes much longer; the time depends on the machine.
+`--compilers all` runs the same for every compiler and takes much longer.
 A build can fail to link while a test program from an earlier run is still running (Windows locks the file).
 Check with `tasklist`, end that process and run again.
 
@@ -240,8 +240,7 @@ Pictures: [PBRLive.png](Screenshots/PBRLive.png) and [PBRError.png](Screenshots/
 Command: `Build\Window\Bin\Debug\PrismLabEditor.exe --scene pbr --screenshot Build\Screenshots\m_pbr.png --after 8`.
 In a live material preview, the Viewport title reports shader compilation and failure; a failed update keeps the last good shader visible when one exists, and the shader error appears once in the Log panel.
 While no GPU picture is available, the CPU placeholder footer reports whether shader compilation is in progress or has failed.
-The renderer tool and its tests exercise the compiled-material GPU path.
-Run them to see the results:
+To try the compiled-material GPU path, run the renderer tool:
 
 ```
 Build\Window\Bin\Debug\PrismLabRender.exe --caps
@@ -334,7 +333,8 @@ Pictures:
 
 - [AndroidShowcase.png](Screenshots/AndroidShowcase.png) is the view before.
 - [AndroidShowcaseTouch.png](Screenshots/AndroidShowcaseTouch.png) is the view after the pinch and drag.
-  Both were taken on a phone: it shows 50 percent, up from 19 at start, and the zoom comes from SDL's own pinch event.
+  Both were taken on a phone.
+  The second one shows 50 percent zoom, up from 19 at the start; the zoom comes from SDL's own pinch event.
 
 The log is `Build/AndroidLogs/logcat-x86_64.txt`.
 arm64: `python -I Tools/Android.py run --abi arm64-v8a --touch` runs the arm64 APK on an emulator image that translates arm64, such as the API 36 x86_64 image with Google APIs.
@@ -347,7 +347,7 @@ python -I Tools/Check.py --compilers linux-gcc,linux-clang
 wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./Build/LinuxGCC/Bin/Debug/PrismLabEditor --scene showcase --screenshot Build/Screenshots/m_wsl.png --after 5"
 ```
 
-Expect two PASS rows, because tests and smoke run in Linux.
+Expect two PASS rows.
 Then expect `screenshot written: Build/Screenshots/m_wsl.png (frame 5, 1920x1080)`.
 [LinuxShowcase.png](Screenshots/LinuxShowcase.png) is this scene rendered on Linux.
 The `pbr` scene rendered in WSL is [LinuxPBR.png](Screenshots/LinuxPBR.png).

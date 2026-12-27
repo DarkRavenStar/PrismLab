@@ -84,9 +84,10 @@ The rules:
 - The macros `META_STRUCT(...)`, `META_ENUM(...)` and `META_PROPERTY(...)` keep working, also in the same file.
   Their arguments are free-form `key = value` items (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`) with no type check.
 - Tag the struct and its members; nothing else is needed per type.
-  The command line reads `min`, `max`, `tooltip` and `flags`; the editor's inspector reads `min`, `max`, `step` and `tooltip`; the serialisers and the inspector skip `Transient` members, and metagen drops `Skip` members.
+  The command-line parser of `Source/Reflect` reads `min`, `max`, `tooltip` and `flags`.
+  The editor's inspector reads `min`, `max`, `step` and `tooltip`.
+  The serialisers and the inspector skip `Transient` members, and metagen drops `Skip` members.
   The other designators are stored for consumers; nothing reads them yet.
-- `CodeFormat --server` provides formatting and designated-initializer helpers for editors alongside `clangd`.
 
 ### Designators
 
@@ -183,8 +184,6 @@ In this repository's builds, `metagen_tests` and `engine_reflect_tests_table` ru
   A file whose text stays the same is not written.
 
 ### Typed rows
-
-Typed rows are available (Metagen 1.8.0).
 
 A `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` record in the same `.meta` file turns every `@<kind>` record into a designated initializer of `ns::Row`.
 

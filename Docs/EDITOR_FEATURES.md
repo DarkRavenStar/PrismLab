@@ -135,7 +135,7 @@ Open it with `Ctrl+P` (or **Help > Command palette...**), type words of a comman
 | View: UI Scale Reset |  | Let the interface follow the scale of the display again. |
 
 Nine more commands, `Help: Tour - <name>`, start a bundled guided tour in a fresh document and ask first when yours has unsaved changes.
-The names are brushed copper PBR material, glossy car paint PBR material, emissive energy core PBR material, matte ceramic PBR material, procedural anodized metal PBR material, model viewer, outliner and lights, renderer stress and Frame Graph, complete feature showcase, and editor graph features ([WRITING_TOURS.md](WRITING_TOURS.md#where-tours-live)).
+The names are: brushed copper PBR material; glossy car paint PBR material; emissive energy core PBR material; matte ceramic PBR material; procedural anodized metal PBR material; model viewer, outliner and lights; renderer stress and Frame Graph; complete feature showcase; and editor graph features ([WRITING_TOURS.md](WRITING_TOURS.md#where-tours-live)).
 
 ## More gestures
 

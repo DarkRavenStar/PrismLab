@@ -10,7 +10,9 @@ Nothing machine specific is stored in the repository.
 The baseline is Android 10 (minSdk 29).
 compileSdk and targetSdk are 36.
 A window starts on native Vulkan, which needs a Vulkan 1.3 device ([RendererChoice.h](../../Source/Editor/RendererChoice.h)).
-When native Vulkan cannot start, the editor draws with SDL's GPU renderer (`gpu`), and with SDL's default renderer when that cannot start either (on the emulator's SwiftShader device, Vulkan 1.2, the `gpu` renderer does start).
+When native Vulkan cannot start, the editor draws with SDL's GPU renderer (`gpu`).
+When that cannot start either, it draws with SDL's default renderer.
+On the emulator's SwiftShader device (Vulkan 1.2) the `gpu` renderer does start.
 `Tools/Android.py render` also packages the renderer tool `PrismLabRender` as a render-only APK.
 
 ## Commands
@@ -66,12 +68,12 @@ If something is still missing later, the build fails and names the option `--onl
 
 Commands, results and limits of the runs on an emulator and on a phone are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
 
-- The x86_64 APK builds: `python -I Tools/Android.py build` exits with 0.
+- `python -I Tools/Android.py build` builds the x86_64 APK.
 - The editor starts on the Android 16 (API 36) x86_64 emulator and renders 3 frames.
   `Build/AndroidLogs/logcat-x86_64.txt` then has the SDL lines, `libSDL3.so` loaded, and `rendered 3 frames: video driver android, renderer gpu`, and the process is still alive.
 - The render-only APK of `PrismLabRender` runs on the x86_64 emulator with Vulkan, and `python -I Tools/Android.py render` compares its images with the goldens.
 - The arm64-v8a editor and the golden images ran translated on the API 36 x86_64 emulator.
-- On a Pixel 6 Pro (Android 16, arm64-v8a) the editor ran on native Vulkan, as a debug APK started from `adb` and without touch input.
+- On a Pixel 6 Pro (Android 16, arm64-v8a) the editor ran on native Vulkan, as a debug APK started from `adb`, with simulated touch input only.
   Frame times are in [PERFORMANCE.md](../PERFORMANCE.md#frame-time).
 
 `Tools/Android.py` starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.

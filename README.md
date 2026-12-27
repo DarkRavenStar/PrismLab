@@ -14,12 +14,12 @@ You build physically based (OpenPBR) materials as node graphs and see them live 
   It has a frame graph, GPU culling with indirect drawing, image-based lighting and GPU particles.
 - A data-oriented C++20 engine under both:
   caller-supplied allocators, generational handles, a work-stealing job system with lock-free queues and compile-time reflection with `Metagen`.
-- A set of build, test and formatting tools in `Tools/`, and benchmarks you can repeat.
+- A set of build, test and formatting tools in `Tools/`, and the benchmarks.
 
 ## How data flows
 
 Materials and models take separate paths to the same GPU device.
-Every step reads plain tables and writes plain tables, so it can be tested alone.
+Each step takes plain data and returns plain data, so it can be tested alone.
 
 ```mermaid
 flowchart LR
@@ -74,7 +74,7 @@ If native Vulkan cannot start on the machine, the editor starts again on SDL's d
 
 The fixed renderer shaders are compiled at build time with DXC, from the Vulkan SDK or from the path in `PRISMLAB_DXC`.
 Live material graphs compile with DXC when it is present and with the built-in `glslang` otherwise.
-The native Vulkan renderer needs a Vulkan 1.3 GPU; the SDL GPU renderer also runs on Direct3D 12 and on Vulkan 1.2 devices (checked on an Android emulator).
+The native Vulkan renderer needs a Vulkan 1.3 GPU; the SDL GPU renderer also runs on Direct3D 12 and on Vulkan 1.2 devices (run on an Android emulator).
 Without DXC at build time the project still builds, but the editor draws a CPU placeholder and the GPU tests are skipped, as they are on a machine without a supported GPU.
 `-DPRISMLAB_REQUIRE_DXC=ON` makes a missing DXC a build error ([Troubleshooting](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 
@@ -83,8 +83,8 @@ Without DXC at build time the project still builds, but the editor draws a CPU p
 - The renderer waits for the GPU at the end of each of its frames; only the editor's interface on the native Vulkan window keeps two frames in flight.
 - There is no frame task graph, and the frame graph creates no transient buffers.
 - The model viewer draws without bindless textures or multi-draw-indirect.
-- Binary files and field-level undo through reflection work and are tested, but the editor does not use them yet.
-- macOS and iOS have never been built; no run on an OpenHarmony or HarmonyOS device.
+- The editor does not yet use the binary files or the field-level undo of the reflection module.
+- Nothing has run on an OpenHarmony or HarmonyOS device, and macOS and iOS have never been built.
 
 [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md#status) has the full list, and [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md) what has run where.
 
@@ -115,22 +115,22 @@ The main ones:
 ## Showcase
 
 FlightHelmet: outdoor image-based lighting, refractive glass and bloom.
-Made with the render tool: `PrismLabRender --viewer Assets/FlightHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Command: `PrismLabRender --viewer Assets/FlightHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![FlightHelmet outdoor PBR and glass transmission](Docs/Screenshots/RenderHeroFlightHelmetCourtyard.png)
 
 SciFiHelmet: metallic PBR in a sunlit courtyard.
-Made with the render tool: `PrismLabRender --viewer Assets/SciFiHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Command: `PrismLabRender --viewer Assets/SciFiHelmet_1k.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![SciFiHelmet metallic PBR](Docs/Screenshots/RenderHeroSciFiHelmetCourtyard.png)
 
 ToyCar: clearcoat paint, chrome and refractive glass.
-Made with the render tool: `PrismLabRender --viewer Assets/ToyCar.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
+Command: `PrismLabRender --viewer Assets/ToyCar.glb --env Assets/Courtyard.exr --exposure 2 --env-yaw 1 --background-peak 1 --size 1280x1280 --screenshot out.png`.
 
 ![ToyCar clearcoat and refractive glass](Docs/Screenshots/RenderHeroToyCarCourtyard.png)
 
 20,000 instances with GPU culling.
-Made with the render tool: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/Courtyard.exr --env-yaw 5 --size 1600x900 --screenshot out.png`.
+Command: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 20000 --cull gpu --env Assets/Courtyard.exr --env-yaw 5 --size 1600x900 --screenshot out.png`.
 In the editor: Renderer Stress, Instances 20 000, Culling GPU, 3D (with its own primitive meshes).
 
 ![Model showcase](Docs/Screenshots/RenderShowcaseModels20000.png)
@@ -141,12 +141,12 @@ Made with the editor: the Frame Graph tab beside the Log, here with its built-in
 ![Frame graph](Docs/Screenshots/FrameGraph.png)
 
 GPU particles.
-Made with the render tool: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 3000 --cull gpu --particles 20000 --env Assets/Courtyard.exr --env-yaw 3 --frames 120 --size 1280x720 --screenshot out.png`.
+Command: `PrismLabRender --scene stress --models Assets/FlightHelmet_1k.glb,Assets/SciFiHelmet_1k.glb --instances 3000 --cull gpu --particles 20000 --env Assets/Courtyard.exr --env-yaw 3 --frames 120 --size 1280x720 --screenshot out.png`.
 In the editor: Renderer Stress, 3D, Particles.
 
 ![GPU particles](Docs/Screenshots/RenderShowcaseParticles.png)
 
-Bundled CC0 1.0 showcase assets are in `Assets/` (`Courtyard.exr`, `Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`), so a fresh clone has models and lighting to start with.
+Bundled CC0 1.0 showcase assets are in `Assets/` (`Courtyard.exr`, `Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`).
 The Model Viewer's folders start there when `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` are not set: in an empty project (File > New: Empty), pick a model and a `.exr` environment from its two lists.
 Five example material graphs are in `Examples/` ([Docs/Examples/README.md](Docs/Examples/README.md)).
 Six saved documents to open in the editor are in `Samples/` ([Docs/GettingStarted.md](Docs/GettingStarted.md)).
@@ -169,8 +169,10 @@ Six saved documents to open in the editor are in `Samples/` ([Docs/GettingStarte
 - **Tools** (`Tools/`):
   - `Metagen` (the reflection code generator), `CodeFormat` (the C++ formatter), the linter, and cross-platform build, test and packaging scripts.
 
-PrismLab follows data-oriented design:
-flat tables keep hot loops dense in cache lines (`PrismLabCLI --cache-lines` audits struct layout and padding), generational handles replace raw pointers, `Metagen` generates flat reflection tables at build time, and explicit error values replace exceptions in the core modules.
+PrismLab follows data-oriented design.
+Flat tables keep hot loops dense in cache lines, and `PrismLabCLI --cache-lines` reports struct layout and padding.
+The code uses generational handles instead of raw pointers and explicit error values instead of exceptions in the core modules.
+`Metagen` generates flat reflection tables at build time.
 Modules sit in strict layers, and `Tools/CheckSource.py --rule layers` rejects a link to a higher layer.
 [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) has the layer diagram, and [Docs/Style/README.md](Docs/Style/README.md) has the coding standard.
 
@@ -187,13 +189,12 @@ Presets in `CMakePresets.json`:
 - Desktop: `window`, `msvc`, `msvc-unity`, `clang-cl`, `clang`, `zig`, `linux-gcc`, `linux-clang`.
 - Sanitizers: `msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`.
 - Mobile: `android-arm64`, `android-x86_64`, `ohos-arm64`, `ohos-x86_64`.
-- macOS and iOS: no preset, not built.
-  OpenHarmony: built locally, no CI job ([Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)).
+- OpenHarmony: built locally, no CI job ([Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)).
 
 Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)):
 
 - Android: the editor runs on emulators.
-  It runs on a Pixel 6 Pro; touch was tried there with simulated input only.
+  It also runs on a Pixel 6 Pro, where touch is tested only with simulated input.
 - OpenHarmony:
   `PrismLabRender` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
 - macOS and iOS: never built or run.

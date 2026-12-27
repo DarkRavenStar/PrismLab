@@ -103,12 +103,12 @@ Costs:
   For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L115)); `HistoryBytes` reports the total of the rows and the arena.
   An edit takes the memory of the field, not of the document.
   Every history has a limit of 256 MiB by default; the editor's histories also have a limit of 1000 steps (the library's own step limit is none); `PruneHistory` applies both (see "Limits").
-- There is no benchmark of undo, redo or recording.
 
 Why this design:
 
 - A linear stack drops the redo side on the first new edit, which is the problem above.
-- A command object per edit with a virtual `Undo()` needs one heap object and one class per kind of edit, and cannot be shown in a debugger as rows, saved as tables or pruned by rebuilding arrays.
+- A command object per edit with a virtual `Undo()` needs one heap object and one class per kind of edit.
+  Such objects cannot be shown in a debugger as rows, saved as tables or pruned by rebuilding arrays.
   Here an edit is two byte ranges and a domain pointer, so a new field of a reflected struct is undoable with no new code.
 - Storing a whole snapshot per edit costs the size of the document for every slider tick; storing the changed field costs a few bytes.
 - Branches cost two `u32` per step (`m_NextSibling` and `m_RedoChild`), and `Redo` needs no search because `m_RedoChild` remembers the branch last left.
@@ -116,7 +116,7 @@ Why this design:
 ## Domains: who writes the bytes back
 
 A domain is one kind of data.
-It is a static constant with a name, operation names and up to four function pointers (`m_Apply`, `m_Resolve`, `m_Release`, `m_Validate`), a table of operations per kind of data:
+It is a static constant with a name, operation names and up to four function pointers (`m_Apply`, `m_Resolve`, `m_Release`, `m_Validate`):
 
 ```cpp
 const undo::ChangeDomain GRAPH_CHANGES = {
@@ -132,7 +132,6 @@ A domain without `m_Apply` gets the generic patch (`undo::ApplyFieldChange`).
 That copies the bytes, a string or a vector into the target at `m_Offset`.
 The target is an `undo::PatchTarget`: the object, its size and, when it is reflected, its type.
 `m_Resolve` turns the change's target into one; without it, the bound context is the object, and the binding gives its size and type (`undo::BindObject`).
-A step is checked before it is written: where a generic patch does not suit its object, the call returns `APPLY_FAILED` and nothing of the step changes (the exceptions are listed below).
 
 The patch is checked against the target before anything is written, and refused with `APPLY_FAILED` unless:
 
@@ -159,7 +158,8 @@ Before a step writes any byte, the walk checks the whole step:
 every domain the step touches is bound (`UNBOUND_DOMAIN` otherwise), and every generic patch suits its target (`APPLY_FAILED` otherwise).
 A step refused by this check changes nothing.
 A jump stops at that step, and the steps it has already walked stay walked.
-Two kinds of change are not checked ahead: those of a domain with its own `m_Apply`, and, in a step that holds such a change, those of a domain with `m_Resolve`, because `m_Apply` may create what `m_Resolve` looks up.
+Changes of a domain with its own `m_Apply` are not checked ahead.
+In a step that holds one, changes of a domain with `m_Resolve` are not checked either, because `m_Apply` may create what `m_Resolve` looks up.
 A change refused while it is applied (a domain bug or a damaged history) stops the walk, and the changes of that step already written are put back (`ROLLBACK_FAILED` when a domain refuses that too).
 
 ## Recording
@@ -208,7 +208,7 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
 - [GDB/UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) is the GDB version of the same rows.
   Load it with `source Source/Undo/GDB/UndoPrinters.py`, or in a VS Code `cppdbg` launch configuration:
   `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/GDB/UndoPrinters.py" }]`.
-- [LLDB/UndoFormatters.py](../../Source/Undo/LLDB/UndoFormatters.py) is written for LLDB (for example on macOS, in Android Studio, CodeLLDB or lldb-dap).
+- [LLDB/UndoFormatters.py](../../Source/Undo/LLDB/UndoFormatters.py) is the LLDB version (for example on macOS, in Android Studio, CodeLLDB or lldb-dap).
   Load it with `command script import Source/Undo/LLDB/UndoFormatters.py`, or for CodeLLDB in a launch configuration:
   `"initCommands": ["command script import ${workspaceFolder}/Source/Undo/LLDB/UndoFormatters.py"]`.
   It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Source/Undo/LLDB/UndoFormatters.py --selftest` checks the row texts without a debugger.
@@ -235,10 +235,13 @@ The panel only draws the rows in view.
 
 ## Limits
 
-- Single branches are dropped only by pruning; `ClearHistory` forgets every step and makes a new root.
+- Only pruning drops single branches; `ClearHistory` forgets every step and makes a new root.
   `m_StepLimit` (`SetStepLimit`, `CreateHistory(limit)`; 0 = unlimited, `DEFAULT_STEP_LIMIT` = 1000 like Vim's `undolevels`) caps the steps besides the root.
   `m_ByteLimit` (`SetByteLimit`; `DEFAULT_BYTE_LIMIT` = 256 MiB) caps `HistoryBytes`: the step rows, the change rows and the payload arena.
-  `PruneHistory(history, bindings)` runs after `EndStep`: while the history is above either limit, it drops the oldest state (the root with every branch made from it, releasing each change through `m_Release`), makes the next state on the way to the current one the root, and rebuilds the rows and the byte arena, so memory comes back and step numbers change.
+  Call `PruneHistory(history, bindings)` after `EndStep`.
+  While the history is above either limit, it drops the oldest state: the root and every branch made from it, each change released through `m_Release`.
+  The next state on the way to the current one becomes the root.
+  The rows and the byte arena are then rebuilt, so memory comes back and step numbers change.
   A history above the byte limit is pruned to three quarters of it (`BYTE_PRUNE_SLACK_DIVISOR`), so one rebuild pays for many edits; what must survive is judged against the limit itself.
   The state before the current one stays while the current state and its redo side fit under the limits below it, so the newest edit can still be undone: the oldest branches beside the current one are dropped instead.
   When the current state is the newest step, it keeps its undo even if it alone is above the byte limit.
@@ -264,6 +267,4 @@ The panel only draws the rows in view.
 
 ## Tests
 
-[Tests/UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp) covers the moves through the tree (branches, Redo, jumps, Earlier and Later, time), coalescing, cancelled steps and dropped drags.
-It also covers pruning by steps and by bytes, refused patches, row diffs, the panel rows, the memory per edit, and a reflected round trip of every field kind.
-The saved form is tested with branches, a changed document, an old build, every truncation, and a payload that does not suit its field.
+[Tests/UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp) covers navigation, coalescing, cancelling, pruning, refused patches, the panel rows and the saved form.

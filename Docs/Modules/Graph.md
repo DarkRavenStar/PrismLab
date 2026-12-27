@@ -52,6 +52,7 @@ graph::DestroyGraph(g);
 
 - `m_NodeCapacity`, `m_SocketCapacity`, `m_LinkCapacity`: initial sizes.
 - `m_TypeRules`: the socket type rules.
+- `m_Allocator`: the memory of the three handle pools (the default is the heap).
 - `m_ShouldRecordHistory`:
   default true.
   False means no undo, and removed rows are freed at once.
@@ -200,7 +201,7 @@ A retired row stays retired until the history *releases* it (`ClearHistory`, a c
 The history keeps `undo::DEFAULT_STEP_LIMIT` steps; older states can no longer be undone to.
 The graph's own edits prune only when the history is an eighth of the limit past it, and then down to the limit, because pruning rebuilds the whole history.
 They also prune when the history is past its byte limit (`undo::DEFAULT_BYTE_LIMIT`), down to a lower mark ([Source/Undo](Undo.md)).
-So a handle stored on any branch of the history, in the UI or in a later change still names the same object after undo/redo.
+So a handle stored on any branch of the history, in the UI or in a later change, still names the same object after undo or redo.
 An old handle never aliases a new object: after 2^32 - 1 releases of one slot, the slot is taken out of use for good instead of wrapping its 32-bit generation.
 The order of links inside a socket's adjacency list is not part of the state and may differ after undo.
 
@@ -246,7 +247,9 @@ How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1966-
 
 Cost:
 O(nodes + links) after the order exists, and no allocation beyond the output and two scratch vectors (one level per node slot, one cursor per level).
-The time of a parallel pass is bounded by the number of levels, not the number of nodes, because the levels run one after the other: a long chain has one node per level and gets no speed-up, a wide shallow graph gets as many workers as it has nodes in a level.
+The levels run one after another, so the number of levels limits the speed-up of a parallel pass.
+A long chain has one node per level and gets none.
+A wide, shallow graph can keep many workers busy.
 Only the graph tests and `EngineGraphLevelBench` call `TopologicalLevels` or `ForEachNodeByLevel`.
 The material compiler walks the plain topological order on one thread ([Material.md](Material.md)).
 
@@ -284,7 +287,8 @@ The cycle test relies on the graph being acyclic already.
 A link from node A to node B closes a cycle exactly when A can already be reached from B by following links downstream.
 `CanReach` ([Graph.cpp](../../Source/Graph/Graph.cpp#L901-L933)) is a depth-first walk with an explicit stack that starts at B and stops as soon as it meets A.
 "Visited" is a per-node stamp compared with a counter that goes up by one per query, so no visited array is cleared between queries (the array is cleared only when the 32-bit counter wraps).
-Cost: O(nodes and links reachable from B), worst case O(nodes + links), and nothing when A is B.
+Cost: O(nodes and links reachable from B), at worst O(nodes + links).
+It costs nothing when A is B.
 The editor calls `AddLink` when a link is dropped ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1047)), so the walk runs once per drop and a refused link changes nothing; while the link is still being dragged the canvas checks the card, the side and the type of the socket, not loops (`ui::AcceptsDraggedLink`, [Canvas.h](../../Source/UI/Canvas.h#L401)).
 Adding the link, running the full topological sort and undoing on failure would cost O(nodes + links) on every drop and write to the tables before the answer is known.
 `AddLinkUnchecked` skips the test for loaders, which then call `Validate` once.
@@ -308,11 +312,9 @@ Kahn's algorithm is used instead of a depth-first sort because it produces the c
 Its steps are a chain of dependent updates that does not split across workers.
 The benchmark [GraphParallelBench.cpp](../../Source/Graph/Bench/GraphParallelBench.cpp#L11-L18) tries a level-synchronous variant, which gives up the smallest-slot order.
 
-
 ## Tests
 
 `EngineGraphTests` (CTest name `engine_graph_tests`) runs [APITests.cpp](../../Source/Graph/Tests/APITests.cpp), [SupportTests.cpp](../../Source/Graph/Tests/SupportTests.cpp), [LevelTests.cpp](../../Source/Graph/Tests/LevelTests.cpp), [PruneTests.cpp](../../Source/Graph/Tests/PruneTests.cpp) (the step and byte limits of the history) and [GraphPropertyTests.cpp](../../Source/Graph/Tests/GraphPropertyTests.cpp) (random edits keep the graph an acyclic, consistent DAG).
-The API tests cover every link, type-rule and `Validate` error, stale handles, cycle rejection, the cached order, command groups, the no-history mode, and table growth from capacity 1 to 2000 nodes.
 Undo and redo of every command type must restore the exact rows and handles, also across branches.
 
 ```

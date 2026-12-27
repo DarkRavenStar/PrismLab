@@ -24,7 +24,9 @@ if (compress::Decompress(packed.data(), packed.size(), { .m_Jobs = &jobSystem },
 - **Explicit errors.**
   `compress::Status` (`OK`, `OUT_OF_MEMORY`, `NOT_A_FRAME`, `CORRUPT`, `OUTPUT_TOO_LARGE`, `INPUT_TOO_LARGE`).
   The decoder checks the header against the data (block count without overflow, sizes, total length) and the plain size against `CompressOptions::m_MaximumOutputBytes` (1 GiB by default) before it allocates anything.
-  The `core::Array<u8>` form of `Decompress` allocates through the array's allocator and reports `OUT_OF_MEMORY`; the `std::vector<u8>` form keeps the vector's own allocation, which throws `std::bad_alloc` when memory runs out (nothing catches it, so the program ends).
+  The `core::Array<u8>` form of `Decompress` allocates through the array's allocator and reports `OUT_OF_MEMORY`.
+  The `std::vector<u8>` form keeps the vector's own allocation, which throws `std::bad_alloc` when memory runs out.
+  Nothing catches it, so the program ends.
 
 ## Frame layout
 
@@ -99,7 +101,7 @@ flowchart TD
 - **Why blocks and not a single stream.**
   A single stream is serial, cannot be read from the middle, and one damaged byte loses everything after it.
   zstd's own threading (`ZSTD_MULTITHREAD`) would start threads outside the job system and take memory outside the passed allocator, which this project does not allow ([Compress.h](../../Source/Compression/Compress.h#L4-L12)).
-  With one block per task the same job system, allocator and error type serve this module as the rest of the engine.
+  With independent blocks, this module uses the same job system, allocator and kind of error value as the rest of the engine.
 - **Same bytes with or without workers.**
   Each block's output depends only on its input bytes and the level, and the table fixes the order, so the frame does not depend on how the chunks were scheduled.
 
@@ -132,5 +134,3 @@ So every compiler builds the same C: MSVC, GCC, clang, zig and Android.
 - truncated, damaged and lying frames
 - allocator accounting
 - the compression ratio on generated shader-like text, which `ReportsCompressionRatio` prints
-
-Throughput, and the ratio at different block sizes, are not measured.

@@ -38,7 +38,7 @@ namespace
 	constexpr int LEFT_BUTTON = 0;
 	constexpr int RIGHT_BUTTON = 1;
 
-	// The minimap sits in the bottom right corner of the canvas (CanvasDraw.cpp).
+	// The minimap sits in the bottom right corner of the canvas (CanvasOverlay.cpp).
 	constexpr ui::Vec2 MINIMAP_SIZE = { .x = 210.0f, .y = 140.0f };
 	constexpr f32 MINIMAP_MARGIN = 12.0f;
 	constexpr f32 MINIMAP_CORNER_INSET = 10.0f;
@@ -2598,7 +2598,7 @@ namespace
 	constexpr const char* LONG_OUTPUT_LABEL = "????????????????????????????????????????";
 	// world units between the covering card and the source card
 	constexpr f32 GAP_LEFT_OF_SOURCE = 100.0f;
-	constexpr size_t UTF8_CAP = 255; // MAX_SHORTENED_TEXT_BYTES of CanvasDraw.cpp
+	constexpr size_t UTF8_CAP = 255; // MAX_SHORTENED_TEXT_BYTES of CanvasParts.h
 	constexpr u32 OVERLONG_TITLE_BYTES = 300;
 	constexpr f32 FAR_BELOW_VIEW = 2000.0f; // world units
 } // namespace
@@ -2711,7 +2711,7 @@ static int CountVerticesOfColor(u32 color)
 TEST_CASE("CanvasLod still draws the sockets a dragged link can drop on at low zoom")
 {
 	constexpr f32 LOD_ZOOM = 0.17f;
-	constexpr u32 GLOW_ALPHA = 220; // the glow ring of a compatible socket (CanvasDraw.cpp)
+	constexpr u32 GLOW_ALPHA = 220; // the glow ring of a compatible socket (CanvasCards.cpp)
 	const u32 glowColor = ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED), GLOW_ALPHA);
 
 	HeadlessCanvas canvas;
@@ -2800,7 +2800,7 @@ namespace
 	constexpr u32 HIT_MAX_EDGE_CASES = 300;
 	// more cards than the grid can file at the fitted zoom
 	constexpr u32 HIT_TOO_MANY_NODES = 9000;
-	// the radius the canvas gives HitTestSocket at zoom 1 (CanvasDraw.cpp: SOCKET_HIT_RADIUS * 0.8)
+	// the radius the canvas gives HitTestSocket at zoom 1 (CanvasInput.cpp: SOCKET_HIT_RADIUS * 0.8)
 	constexpr f32 HIT_PIN_RADIUS = ui::SOCKET_HIT_RADIUS * 0.8f;
 	// the hover distance (7) and the slack of the cells (2)
 	constexpr f32 HIT_LINK_REACH_PIXELS = 9.0f;
@@ -4061,7 +4061,7 @@ TEST_CASE("UiALinkDroppedOnThePinOfACollapsedCardTakesAnInputThatFits")
 
 TEST_CASE("UiAFrameMovesInTheMinimapWhileItIsDragged")
 {
-	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasDraw.cpp
+	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasOverlay.cpp
 	HeadlessCanvas canvas;
 	canvas.m_Options.m_ShowMinimap = true;
 	canvas.m_Frames.push_back(
@@ -4109,7 +4109,7 @@ TEST_CASE("UiAColourSwatchOfACardShowsTheDisplayColour")
 
 TEST_CASE("UiADraggedFrameStaysWithItsCards")
 {
-	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasDraw.cpp
+	constexpr u8 MINIMAP_FRAME_ALPHA = 45; // CanvasOverlay.cpp
 	HeadlessCanvas canvas;
 	canvas.m_Options.m_ShowMinimap = true;
 	canvas.m_Frames.push_back(

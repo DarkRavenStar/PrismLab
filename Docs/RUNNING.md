@@ -188,7 +188,7 @@ python -I Tools/SceneScreenshots.py --compilers msvc                            
 
 `--size` sets how many pixels the window has; `--ui-scale` sets how large the interface is drawn in them.
 A 3840x2160 capture at `--ui-scale 2` has the proportions of a 1920x1080 capture at scale 1.
-Every interface glyph is rasterized at its final size by Dear ImGui's dynamic font atlas, never as a stretched bitmap.
+Dear ImGui's dynamic font atlas rasterizes every interface glyph at its final size.
 With `--renderer gpu` the node graph text uses MSDF glyphs, which stay sharp at any size.
 
 ```powershell
@@ -255,7 +255,8 @@ When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `g
 
 - `auto` (the default): the device's GPU culling probe decides, as in `PrismLabRender --cull auto`.
   On desktop the GPU culls from 30,000 instance rows; a renderer that already culls on the GPU keeps it down to 24,000 rows.
-  On Android and OpenHarmony the GPU culls at any size; that choice rests on measurements on a single phone, a Pixel 6 Pro (Mali), at 10,000 instances; other GPUs and smaller scenes are untested, so the one-instance material preview keeps the 30,000 crossover there.
+  On Android and OpenHarmony the GPU culls at any size, based on measurements from one phone, a Pixel 6 Pro (Mali), at 10,000 instances.
+  Other GPUs and smaller scenes are untested, so the one-instance material preview keeps the 30,000 crossover there.
 - `cpu` or `gpu`: force a path.
 
 A device without indirect draw, or a GPU culler that cannot be created, leaves that renderer on the CPU path (logged once; a later renderer tries again).
@@ -360,7 +361,7 @@ PrismLab records zones through the `PROFILE_*` macros of [Source/Profile](Module
 - **Frame timings.** `--report-timing` prints the frame times at exit, for example `--scene stress --report-timing --screenshot out.png --after 30`.
 - **Live numbers.**
   The Performance tab (beside Log, Frame Graph and History) and the corner HUD (View > Performance HUD, `--perf-hud`) show what the editor measures each frame.
-  The graph moves every frame; the numbers change twice a second, so they can be read.
+  The graph moves every frame; the numbers change twice a second.
   FPS and the times are the average since the last change; draws, triangles and KiB are those of the newest frame:
   - FPS and the frame time, its p50 and p95 over the last 120 frames, with a sparkline that marks the 8.33 ms (120 FPS) and 16.67 ms (60 FPS) budgets.
   - CPU time (canvas and the rest), and GPU time from the renderer's timestamps (`n/a` without them, and while no panel draws a picture).
