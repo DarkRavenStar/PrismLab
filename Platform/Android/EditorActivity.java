@@ -3,7 +3,7 @@
 // passes the intent extra "args" to main() as its command line (split by CommandLine.java: quote an argument that
 // holds spaces), and with the extra "touchtest" injects a two-finger pinch and drag into the window so a headless
 // emulator run can prove the touch mapping (Source/Editor/TouchGestures.cpp).
-// Any app may start this activity with extras of its own, so both count only while USB debugging is on, or in a debug build.
+// Any app may start this activity with extras of its own, so both count only while USB debugging is on.
 // The editor is landscape only and turns between the two landscape sides with the device (sensorLandscape, also set on the
 // activity in the generated AndroidManifest.xml).
 package org.prismlab.editor;
@@ -11,7 +11,6 @@ package org.prismlab.editor;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
-import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -35,8 +34,7 @@ public class EditorActivity extends SDLActivity {
 
     // True when the extras "args" and "touchtest" count: another app could otherwise make the editor write over its own files.
     private boolean acceptsTestExtras() {
-        boolean isDebugBuild = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        return isDebugBuild || Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+        return Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
     }
 
     @Override

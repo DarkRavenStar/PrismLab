@@ -1257,7 +1257,7 @@ namespace
 		static constexpr const char* BUNDLED_EXAMPLES[] =
 		{
 			"01_BrushedCopper.mtlx",
-			"02_ClearcoatCarPaint.mtlx",
+			"02_GlossyCarPaint.mtlx",
 			"03_EmissiveEnergyCore.mtlx",
 			"04_MatteCeramic.mtlx",
 			"05_ProceduralAnodizedMetal.mtlx",

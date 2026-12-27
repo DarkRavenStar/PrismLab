@@ -567,7 +567,7 @@ Each step names the result to expect.
    Expect: `0 failures`.
 3. Run `python -I Formatter\Tests\TestCLI.py Formatter\Build\MSVC\Release\CodeFormat.exe`.
    Expect: no line starts with `FAIL`.
-4. Run `npm --prefix vscode run test:unit`.
+4. Run `npm --prefix VSCode run test:unit`.
    Expect: `fail 0`.
 5. Copy a folder with a `.cpp` to a scratch place, then run `.\CodeFormat.bat init <scratch>` and `.\CodeFormat.bat format <scratch>\a.cpp`.
    Expect: the file changes (`(` on its own line, trailing commas).

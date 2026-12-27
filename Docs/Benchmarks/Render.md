@@ -238,11 +238,11 @@ These numbers were recorded on 2026-11-07.
 ### What the numbers say
 
 - Where the view is mostly hidden the pass pays.
-  At 1M instances the frame goes from 6.5 to 2.3 ms (65 % less), because the rasterizer draws 16 M triangles instead of 64 M.
-  At 100k the gain is 14 % (0.98 to 0.84 ms), since the pyramid and the second pass eat most of it.
+  At 1M instances the frame goes from 6.67 to 2.20 ms (67 % less), because the rasterizer draws 16 M triangles instead of 64 M.
+  At 100k the gain is 31 % (0.91 to 0.63 ms), since the pyramid and the second pass eat a larger part of it.
 - What it costs:
-  14 compute passes, a second forward pass, and more attachment traffic.
-  The compute passes are 11 pyramid levels at 1280 x 720, two culling phases and the history update.
+  6 compute passes, a second forward pass, and more attachment traffic.
+  The compute passes are three pyramid dispatches, two culling phases and the history update.
   Attachment traffic is 18.4 MB per frame against 3.7 MB.
   The reason is that the depth is stored once for the pyramid and colour and depth are loaded again by the second pass.
   On a tile GPU that traffic is the price to check first.

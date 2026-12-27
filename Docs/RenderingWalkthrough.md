@@ -262,7 +262,7 @@ Because a pyramid needs depth and depth needs drawing, the frame runs in two pha
 3. Phase 2 draws the remaining instances in the frustum that are not hidden by the pyramid ([`IsOccluded`](../Source/Render/Shaders/Cull.hlsl#L247)), in `ForwardPhase2`.
 4. [`CSHistory`](../Source/Render/Shaders/Cull.hlsl#L536) re-tests every instance and stores the history for the next frame.
 
-At 1,000,000 instances on the stress scene (Debug build, MinGW GCC) the frame wall time fell from 6.463 ms to 2.274 ms because far fewer triangles were drawn ([Benchmarks/Render.md, "Hi-Z occlusion culling"](Benchmarks/Render.md#hi-z-occlusion-culling)).
+At 1,000,000 instances on the stress scene (Release build, MSVC) the frame wall time fell from 6.673 ms to 2.204 ms because far fewer triangles were drawn ([Benchmarks/Render.md, "Hi-Z occlusion culling"](Benchmarks/Render.md#hi-z-occlusion-culling)).
 
 ### Path A: the viewer's draw lists
 
@@ -445,7 +445,7 @@ What happens next depends on who asked for the frame.
   The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3292)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
-  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2061) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2108).
+  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2071) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2108).
   Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1258) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1826) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1846).
 - **Editor with an SDL renderer.**
   [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L819) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L301)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L388)).

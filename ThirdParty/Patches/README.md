@@ -14,7 +14,7 @@ tree takes it out again.
 | cgltf | [0001-sparse-values-are-tightly-packed.patch](cgltf/0001-sparse-values-are-tightly-packed.patch) | `cgltf_accessor_unpack_floats` (`cgltf.h`) steps through the values of a sparse accessor by the element size, not by the byte stride of the base buffer view, which gave wrong values and read past the buffer |
 | cgltf | [0002-characters-of-two-escapes.patch](cgltf/0002-characters-of-two-escapes.patch) | `cgltf_decode_string` (`cgltf.h`) reads the two escapes of a character beyond U+FFFF as one character: each half was written on its own, which is not valid UTF-8, so a file of that name was not found |
 | stb_image | [0001-hdr-file-that-ends-inside-a-row.patch](stb/0001-hdr-file-that-ends-inside-a-row.patch) | `stbi__hdr_load` (`stb_image.h`) refuses an HDR picture that ends early: inside a row (which it read for ever), with rows or pixels missing, or before its last values (which loaded as a black or wrong picture) |
-| stb_image | [0001-jpeg-table-of-more-than-256-codes.patch](stb/0001-jpeg-table-of-more-than-256-codes.patch) | `stbi__process_marker` (`stb_image.h`) refuses a JPEG Huffman table of more than 256 codes, which was written past its array |
+| stb_image | [0002-jpeg-table-of-more-than-256-codes.patch](stb/0002-jpeg-table-of-more-than-256-codes.patch) | `stbi__process_marker` (`stb_image.h`) refuses a JPEG Huffman table of more than 256 codes, which was written past its array |
 | tinyexr | [0001-damaged-tiled-files.patch](tinyexr/0001-damaged-tiled-files.patch) | `tinyexr.h` refuses a `tiles` attribute of a wrong size, a tile outside the picture and an offset table larger than the file |
 | tinyexr | [0002-rows-of-files-written-bottom-up.patch](tinyexr/0002-rows-of-files-written-bottom-up.patch) | `DecodeChunk` (`tinyexr.h`) puts each row where its block says, so a file with the line order `DECREASING_Y` is not upside down |
 | tinyexr | [0003-failed-decode-frees-what-it-holds.patch](tinyexr/0003-failed-decode-frees-what-it-holds.patch) | `DecodeChunk`, `DecodeEXRImage` and `LoadEXRFromMemory` (`tinyexr.h`) free the header, the tiles and the channel images of a file that is refused after its header was read |
@@ -36,7 +36,7 @@ tree takes it out again.
 3. A patch that does not apply cleanly means upstream changed the lines around it: make the change by hand in the new text, regenerate
    the patch with `diff -u --label a/<path> --label b/<path> <upstream file> <our file>` (paths from the repository root), and replace
    the old file.
-4. Run `python -I Tools/CheckThirdPartyPatches.py --selftest`. It runs `git apply --reverse --check` on every patch, so it fails when
+4. Run `python -I Tools/CheckRepository.py --rule patches --selftest`. It runs `git apply --reverse --check` on every patch, so it fails when
    a patch is not applied in the tree. `python -I Tools/Check.py` runs it too.
 5. Change the version in the notices row.
 

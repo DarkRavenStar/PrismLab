@@ -14,7 +14,7 @@
 # Acronyms keep their capitals in PascalCase names: UIPanel, not UiPanel; GPUBuffer, not GpuBuffer.
 # Checked: PascalCase file names and folder names, and PascalCase type / namespace / alias / function declarations. Not checked:
 # camelCase locals and members (uiScale), ALL_CAPS macros, text in comments and strings.
-# A folder name is checked like a file name (Source/CLI, not Source/CLI) and reported once, with the first file below it;
+# A folder name is checked like a file name (CLI, not Cli) and reported once, with the first file below it;
 # check_filenames = false turns off both. The folders and files of scan_dirs are read whatever their suffix.
 [acronyms]
 # SPIRV to LLDB: the acronyms added for the file, folder and name check (DXC, GDB, KTX, LLDB, TOML, ...)

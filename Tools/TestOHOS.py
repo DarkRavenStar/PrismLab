@@ -185,7 +185,7 @@ class OHOSPackTests(unittest.TestCase):
             project = work / "project"
             libraries = project / "entry/libs" / abi
             rawfile = project / "entry/src/main/resources/rawfile"
-            self.assertTrue((rawfile / "Examples/02_ClearcoatCarPaint.mtlx").is_file())
+            self.assertTrue((rawfile / "Examples/02_GlossyCarPaint.mtlx").is_file())
             self.assertTrue((rawfile / "Models/Bundled.txt").is_file())
             self.assertTrue((rawfile / "Models/FlightHelmet_1k.glb").is_file())
             self.assertTrue((rawfile / "Models/Courtyard.exr").is_file())

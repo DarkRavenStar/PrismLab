@@ -13,10 +13,9 @@ The first public release: a node-based OpenPBR material and scene editor, a glTF
 - **Engine:** caller-supplied allocators, generational handles, a work-stealing job system and compile-time reflection.
 - **Tools:** the code generator, the formatter with its VS Code extension, the lint program, and one script that builds the project and runs its tests.
 
-### More than 500 faults fixed before this release
+### Faults corrected before this release
 
-The last test round alone corrected about 400 faults in the program and its tools.
-It combined reading the code, damaged and random input files, random graphs and edits, long runs, forced loss of the graphics device, and runs on a phone.
+The last test round combined reading the code, damaged and random input files, random graphs and edits, long runs, forced loss of the graphics device, and runs on a phone.
 Where a test can show a fault, the fix has a test that fails without it.
 These are the ones a user would notice most.
 
@@ -86,6 +85,9 @@ These are the ones a user would notice most.
 - The renderer shows no skins and no animation, does not show glass behind glass, and sorts blended surfaces per object.
 - The lights of a glTF file stay as the file sets them: hiding or moving their node in the Outliner does not change them.
 - In a small window the Graph is narrow. Enlarge the window, or drag the border of the panel beside it.
+- A new checker texture node shows one flat colour until a texture coordinate node is connected to its `uv` input.
+- A file name typed without its ending gets `.prismdoc`, except when a file of that name exists already: then the new file is saved without the ending, and the Open window does not list it. Type the ending, or type the full name in the Open window.
+- On a drive that cannot swap two files in one step (FAT, some network shares), a change that another program writes at the same moment as a save can be lost.
 - A number that is typed but not confirmed with Enter is lost when Windows or Android ends the program by force.
 - MaterialX files keep no frames, card widths or collapsed cards; a scene file does. Pictures that a MaterialX file names are not loaded.
 

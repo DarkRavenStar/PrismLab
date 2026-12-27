@@ -3120,7 +3120,7 @@ namespace
 	constexpr ExampleTour EXAMPLE_TOURS[] =
 	{
 		{ .m_FileStem = "BrushedCopperPBR", .m_Example = "01_BrushedCopper.mtlx" },
-		{ .m_FileStem = "ClearcoatCarPaintPBR", .m_Example = "02_ClearcoatCarPaint.mtlx" },
+		{ .m_FileStem = "GlossyCarPaintPBR", .m_Example = "02_GlossyCarPaint.mtlx" },
 		{ .m_FileStem = "EmissiveEnergyCorePBR", .m_Example = "03_EmissiveEnergyCore.mtlx" },
 		{ .m_FileStem = "MatteCeramicPBR", .m_Example = "04_MatteCeramic.mtlx" },
 		{ .m_FileStem = "ProceduralAnodizedMetalPBR",

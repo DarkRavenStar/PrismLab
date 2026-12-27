@@ -1,12 +1,12 @@
 {
   "m_Version": 1,
   "m_Name": "Glossy car paint PBR material",
-  "m_Description": "Build the material of Examples/02_ClearcoatCarPaint.mtlx from an empty graph: a deep blue paint colour and a glossy, mostly metallic OpenPBR surface (a metallic paint: there is no separate clear coat layer). Next does each step for you; Back returns to the state before it.",
+  "m_Description": "Build the material of Examples/02_GlossyCarPaint.mtlx from an empty graph: a deep blue paint colour and a glossy, mostly metallic OpenPBR surface (a metallic paint: there is no separate clear coat layer). Next does each step for you; Back returns to the state before it.",
   "m_Scene": "material_empty",
   "m_Steps": [
     {
       "m_Title": "An empty material graph",
-      "m_Text": "We will rebuild the bundled example Examples/02_ClearcoatCarPaint.mtlx node by node: metallic blue automotive paint. The canvas is in the middle; the Library on the left lists every node type.",
+      "m_Text": "We will rebuild the bundled example Examples/02_GlossyCarPaint.mtlx node by node: metallic blue automotive paint. The canvas is in the middle; the Library on the left lists every node type.",
       "m_Highlight": "canvas"
     },
     {
@@ -102,7 +102,7 @@
     },
     {
       "m_Title": "On a real model",
-      "m_Text": "The Model Viewer now puts the open material graph on its models. File > Import MaterialX... opens Examples/02_ClearcoatCarPaint.mtlx itself: it is the same graph.",
+      "m_Text": "The Model Viewer now puts the open material graph on its models. File > Import MaterialX... opens Examples/02_GlossyCarPaint.mtlx itself: it is the same graph.",
       "m_OpenPanel": "model-viewer-graph",
       "m_Highlight": "model_viewer"
     }

@@ -193,7 +193,7 @@ namespace editor
 	{
 		{ .m_FileStem = "NodeEditorBasics", .m_MenuName = "Node editor basics" },
 		{ .m_FileStem = "BrushedCopperPBR", .m_MenuName = "Brushed copper PBR material" },
-		{ .m_FileStem = "ClearcoatCarPaintPBR",
+		{ .m_FileStem = "GlossyCarPaintPBR",
 			.m_MenuName = "Glossy car paint PBR material" },
 		{ .m_FileStem = "EmissiveEnergyCorePBR",
 			.m_MenuName = "Emissive energy core PBR material" },

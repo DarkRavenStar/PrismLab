@@ -90,7 +90,7 @@ VS Code and Zed start `CodeFormat` and `PrismLabLint` from that folder without t
 - The dates of the files do not matter, and neither do their line endings (CRLF or LF).
 - A program with another hash, or an older one that does not know the option, is built again from the sources; that needs CMake and a compiler.
 
-To build them yourself, run `python -I Tools/Toolchains.py build-tools` (the VS Code and Zed task "prismlab: build tools"): it builds all three, each only when the program there does not fit.
+To build them yourself, run `python -I Tools/Toolchains.py build-tools` (the VS Code and Zed task "prismlab: build tools (metagen, lint, codeformat)"): it builds all three, each only when the program there does not fit.
 A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` also copies its program there, and `Toolchains.py host-metagen` puts `Metagen` there.
 
 A build with tests, which is the default, always compiles metagen, also when `Tools/Bin` holds one that fits:
@@ -294,7 +294,8 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [SymbolizeCrash.py](../Tools/SymbolizeCrash.py) | turns a crash file from `Source/Platform` into function names |
 | [VSDev.cmd](../Tools/VSDev.cmd) | loads the Visual Studio build environment and runs the command given after it (`Tools\VSDev.cmd cmake --preset msvc`) |
 
-Every lint script has `--selftest`; `check_layers`, `check_integration`, `check_reflected_types`, `check_lint_caps`, `check_notices`, `check_test_trailer`, `check_include_caps`, `check_natvis_coverage`, `check_allocation_budgets` and `check_build_paths` also run in CTest as `prismlab_<script>`.
+Every lint script has `--selftest`.
+Ten of the rules also run in CTest, as `prismlab_check_<name>` with the names `layers`, `integration`, `reflected_types`, `lint_caps`, `notices`, `test_trailer`, `include_caps`, `natvis_coverage`, `allocation_budgets` and `build_paths`.
 [Script details](#script-details) says more about several of them.
 
 ### Script details

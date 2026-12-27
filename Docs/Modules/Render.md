@@ -422,8 +422,7 @@ flowchart LR
 Cost:
 two culling phases, the history update, three pyramid dispatches and a second forward pass.
 The second forward pass loads colour and depth again and the depth is stored once for the pyramid; the frame graph plans both, and `--frame-graph` prints the attachment bytes.
-Measured on the stress scene at 1280 x 720 (RTX 4070, 2026-11-07, [Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the GPU frame fell from 6.463 ms to 2.274 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 14 % (0.977 to 0.842 ms).
-That table was measured with one compute pass per pyramid level, so its compute-pass count and CPU recording time differ from the code's three dispatches; the drawn counts and the GPU times do not depend on it.
+Measured on the stress scene at 1280 x 720 (RTX 4070, 2026-12-25, [Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the frame wall time fell from 6.673 ms to 2.204 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 31 % (0.907 to 0.628 ms).
 Why two phases and a history: a depth pyramid needs depth, and depth needs drawing.
 Drawing last frame's visible set first gives this frame's own depth to test against, and the second phase draws only what that depth does not hide.
 
@@ -1324,7 +1323,7 @@ flowchart LR
 The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L202)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
 The block size is fixed at 4x4 texels for every codec here (`TEXTURE_BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
 That is a quarter of the memory of RGBA8 for BC7 and ASTC 4x4, and an eighth for BC4.
-Compression time is paid once per image and settings, because the cache is keyed on both; no encode time per format is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md).
+Compression time is paid once per image and settings, because the cache is keyed on both; [Benchmarks/Render.md](../Benchmarks/Render.md) has the encode time of each policy.
 
 Libraries, all vendored (see [Docs/THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)):
 

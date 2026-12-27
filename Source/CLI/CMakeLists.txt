@@ -97,7 +97,7 @@ add_test(NAME prismlab_cli_unicode_paths
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectUnicodePaths.cmake)
 
 # The five MaterialX examples of Examples/ import and compile (exit code 0, "compile: ok"), and --hlsl writes the generated shader.
-foreach(exampleName 01_BrushedCopper 02_ClearcoatCarPaint 03_EmissiveEnergyCore 04_MatteCeramic 05_ProceduralAnodizedMetal)
+foreach(exampleName 01_BrushedCopper 02_GlossyCarPaint 03_EmissiveEnergyCore 04_MatteCeramic 05_ProceduralAnodizedMetal)
     prismlab_add_cli_test(prismlab_cli_example_${exampleName} 0 "compile: ok"
                           --import-mtlx ${CMAKE_SOURCE_DIR}/Examples/${exampleName}.mtlx)
     add_test(NAME prismlab_cli_example_hlsl_${exampleName}

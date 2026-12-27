@@ -826,7 +826,7 @@ flowchart LR
 ```
 
 The compile cost grows with the declarations:
-a test builds 500 passes over 1,000 resources and holds the operation count under a ceiling ([Render module page](Modules/Render.md#frame-graph)), and compiling 64 passes took 0.009 ms with a frame arena ([PERFORMANCE.md](PERFORMANCE.md#cpu-work)).
+a test builds 500 passes over 1,000 resources and holds the operation count under a ceiling ([Render module page](Modules/Render.md#frame-graph)), and compiling 64 passes took 0.010 ms with a frame arena ([PERFORMANCE.md](PERFORMANCE.md#cpu-work)).
 Declaring everything first and recording afterwards is what lets culling, memory sharing and barriers see every use of every resource before the first command is recorded.
 
 The graph has these parts:
@@ -1004,4 +1004,4 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 - **Compute and transfer passes, buffer resources**:
   implemented for compute, transfer and copy passes, storage textures and imported buffers; the graph creates no transient buffers.
 - **CPU preparation callbacks in the frame graph**:
-  implemented (the renderer's CPU path; the model viewer has no prepare step and no job system yet).
+  implemented (the renderer's CPU path; the model viewer has no prepare step and uses the job system only to compress textures).
