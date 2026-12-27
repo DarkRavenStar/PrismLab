@@ -19,8 +19,8 @@ namespace platform
 		i64 m_File = -1; // HANDLE on Windows, a file descriptor elsewhere; -1: not held
 	};
 
-	// Waits at most `waitMilliseconds` for the lock of the file at `path`. Not held after that, and when the folder cannot be
-	// written: the caller decides whether it goes on without.
+	// Waits at most `waitMilliseconds` for the lock of the file at `path`. The returned lock is not held when the time runs out
+	// or the folder cannot be written; the caller decides whether to continue without it.
 	FileLock AcquireFileLock(const std::string& path, u32 waitMilliseconds);
 
 	bool IsFileLockHeld(const FileLock& lock);

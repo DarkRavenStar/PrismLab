@@ -21,8 +21,8 @@ import re  # noqa: E402
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
 
-# The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
-# four lines as in Tools/Check.py).
+# The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the
+# same five lines as in Tools/Check.py).
 tool_common = sys.modules.get("ToolCommon")
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", pathlib.Path(__file__).resolve().with_name("ToolCommon.py"))

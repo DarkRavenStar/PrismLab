@@ -38,10 +38,9 @@ namespace
 			.m_Generation = core::GetSlotGeneration(pool.m_Slots, index) };
 	}
 
-	// The three Fit*Columns functions keep every column the same length as its pool (the pool grows by doubling in
-	// AllocateHandleWithGrowth / ReserveFreeSlots, the columns are plain vectors that must follow). New cells get the
+	// The three Resize*Columns functions keep every column the same length as its pool. They are called after every allocation
+	// that may have grown the pool (AllocateHandleWithGrowth / ReserveFreeSlots double its capacity). New cells get the
 	// "empty" value (INVALID_SLOT_INDEX for list heads).
-	// Columns follow the pool's capacity; called after every allocation that may have grown the pool.
 	void ResizeNodeColumns(graph::NodeTable& table)
 	{
 		const size_t size = table.m_Pool.m_Slots.m_Capacity;
@@ -331,7 +330,8 @@ namespace
 		return true;
 	}
 
-	// `alone` = the socket leaves a live node (ADD_SOCKET undo); otherwise the whole node retires and keeps its list.
+	// `shouldDetachFromNode`: the socket leaves a live node (ADD_SOCKET undo).
+	// Otherwise the whole node retires and keeps its list.
 	void RetireSocket(graph::Graph& graph, graph::SocketHandle socket, bool shouldDetachFromNode)
 	{
 		if (shouldDetachFromNode)
@@ -1079,7 +1079,7 @@ namespace
 	}
 
 	// Shared by SetNodeType and SetNodeParameter: records before and after as two node records (SET_NODE_DATA) and bumps only
-	// dataVersion, because the topology did not change and the topological-order cache stays valid.
+	// m_DataVersion, because the topology did not change and the topological-order cache stays valid.
 	graph::Error SetNodeData(graph::Graph& graph, graph::NodeHandle node, u32 nodeType, f32 param)
 	{
 		if (!IsValid(graph, node))
@@ -1862,7 +1862,7 @@ namespace graph
 		return graph::SocketHandle{};
 	}
 
-	// The List* functions scan the pool's inUse bytes (holes of removed rows are skipped), so they return handles in
+	// The List* functions visit the live slots in the pool's bitset (removed rows are skipped), so they return handles in
 	// ascending slot order.
 	void ListNodes(const graph::Graph& graph, std::vector<graph::NodeHandle>& out)
 	{
@@ -2020,10 +2020,9 @@ namespace graph
 		return graph::Error::NONE;
 	}
 
-	// Full consistency check; the benchmark "validate" times it (after one isolated node was added, so the
-	// topological-order rebuild is
-	// paid inside Validate). It scans the link table once (dangling, direction, type), the socket table for occupied
-	// inputs, and runs TopologicalOrder for cycles. Returns the TOTAL number of issues even when `capacity` is smaller.
+	// Full consistency check. It scans the link table once (dangling, direction, type), the socket table for occupied inputs,
+	// and runs TopologicalOrder for cycles. Returns the TOTAL number of issues even when `capacity` is smaller.
+	// The benchmark "validate" times it after one isolated node was added, so that time includes the topological-order rebuild.
 	u32 Validate(graph::Graph& graph, ValidationIssue* out, u32 capacity)
 	{
 		PROFILE_ZONE("graph::Validate");

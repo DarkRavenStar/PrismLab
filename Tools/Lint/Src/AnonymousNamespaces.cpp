@@ -1,7 +1,7 @@
 // Tools/Lint/Src/AnonymousNamespaces.cpp
-// See AnonymousNamespaces.h. codeformat --check also records and restores the author's line breaks (KeepAuthorBreaks) and,
-// with --clang-format, runs clang-format first; neither happens for Tools/Lint.py's call, and restoring breaks cannot undo a
-// moved block, so "the pass changed the text" is the whole judgement here.
+// See AnonymousNamespaces.h. codeformat --check can also restore the author's line breaks (KeepAuthorBreaks) and, with
+// --clang-format, run clang-format first. This rule does neither: restoring breaks cannot undo a moved block, so a file is
+// listed exactly when the pass changes its text.
 
 #include "AnonymousNamespaces.h"
 

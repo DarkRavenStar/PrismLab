@@ -109,8 +109,8 @@ TEST_CASE("FrameGraphPanelRebuildsOnlyForAChangedLivePlan")
 	CHECK(panel.m_TextureTexts[0].m_Bytes == "64.0 KiB");
 }
 
-// The stress panel's top-down map reads the extent measured at the build: the lattice and the circle of the camera around it,
-// of the scene it shows, also after a build with another instance count.
+// The stress panel's top-down map uses the extent measured when the shown scene was built: the lattice and the camera's circle
+// around it. A build with another instance count measures it again.
 TEST_CASE("StressPanelMeasuresTheMapBoundsOfEachBuiltScene")
 {
 	editor::StressPanel panel;
@@ -540,7 +540,7 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 
 	CHECK(!rows[4].m_Tooltip.empty());
 
-	// Another type, another rows: the inspector code did not change.
+	// Another type gives other rows without any inspector code for it.
 	const reflect::TypeInfo* shadowType = reflect::FindType(registry, "render::ShadowSettings");
 	REQUIRE(shadowType != nullptr);
 	ui::BuildInspectorRows(*shadowType, rows);
@@ -768,7 +768,7 @@ TEST_CASE("EditorMaterialXExportImportReplacesTheDocument")
 TEST_CASE("BundledExamplePathFollowsTheExampleFolder")
 {
 	editor::Workspace workspace;
-	// The default is the working folder relative one; the host sets the folder beside the executable.
+	// The default folder is relative to the working folder; the host sets the one beside the executable.
 	CHECK(editor::BundledExamplePath(workspace, "a.mtlx") == "Examples/a.mtlx");
 	workspace.m_Options.m_ExampleFolder = "/opt/app/Examples/";
 	CHECK(editor::BundledExamplePath(workspace, "a.mtlx") == "/opt/app/Examples/a.mtlx");

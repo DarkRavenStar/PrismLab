@@ -1,6 +1,6 @@
-// LayoutPasses.cpp - the passes behind the PrismLab coding standard (Docs/Style/CodingStandard.h/.cpp) that
-// clang-format cannot express: brace-own-line, expand-initializer (with matrix rows), blank-between-blocks and move-anonymous-namespace.
-// All three are off unless a .codeformat file or --passes enables them (they change many lines).
+// LayoutPasses.cpp - the layout passes of the PrismLab coding standard (Docs/Style/CodingStandard.h/.cpp) that clang-format
+// cannot express, such as brace-own-line, expand-initializer (with matrix rows), blank-between-blocks and
+// move-anonymous-namespace. All are off unless a .codeformat file or --passes enables them (they change many lines).
 // Like every pass they read tokens and append edits; they never touch the text.
 #include <algorithm>
 #include <set>
@@ -187,9 +187,9 @@ namespace codeformat
 		}
 	} // namespace
 
-	// A requires-expression body follows the standard's Allman rule. clang-format has no option for this particular
-	// brace, so only the exact multi-line `requires(...) {` form is changed; macros, strings and ordinary requires clauses are tokens
-	// of different shapes and are left alone.
+	// The `{` of a requires-expression's body goes on its own line, like every block of the standard (Allman); clang-format has
+	// no option for this brace. Only the `requires(...) {` form is changed: a body written on one line is also expanded to one
+	// statement per line. Macros, strings and ordinary requires clauses are left alone.
 	void
 	RequiresBraceOwnLinePass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
 	{
@@ -457,7 +457,8 @@ namespace codeformat
 				return isDot && m_Tokens.m_Types[element.first + 1] == TokenType::IDENTIFIER;
 			}
 
-			// The `{` that starts an element's value: `{ ... }` or `.name = { ... }`; NONE when the value is something else.
+			// The `{` that starts an element's value: `{ ... }` or `.name = { ... }`; INVALID_INDEX when the value is something
+			// else.
 			u32 FindChildListOpen(const ContainerTraits& e) const
 			{
 				u32 at = e.first;
@@ -653,10 +654,10 @@ namespace codeformat
 		};
 	} // namespace
 
-	// A single-line designated initializer with minFields or more fields, or with a nested list, becomes one field per line
-	// (with NestedLists, any list that has a braced list as an element does too)
-	// with a trailing comma; a matrixSize x matrixSize matrix becomes one row per line; a list that holds such a list
-	// expands too. Nested short lists stay on their field's line (see Docs/Style).
+	// A single-line designated initializer with m_ExpandMinFieldCount or more fields, or with a nested list, becomes one field
+	// per line with a trailing comma; with m_ExpandNestedLists, so does any list that has a braced list as an element. A
+	// matrixSize x matrixSize matrix becomes one row per line; a list that holds a list that expands is expanded too. Nested
+	// short lists stay on their field's line (see Docs/Style).
 	void ExpandInitializerPass(
 		const SourceText& source,
 		const TokenTable& tokens,
@@ -2170,8 +2171,7 @@ namespace codeformat
 
 	namespace
 	{
-		// How far a template argument list is indented from its statement: `<` and `>` two indents in, the
-		// arguments three. The names say which is which so the numbers are not repeated.
+		// How many indents a template argument list stands in from its statement: `<` and `>` two, the arguments three.
 		constexpr u32 TEMPLATE_BRACKET_INDENTS = 2;
 		constexpr u32 TEMPLATE_ARGUMENT_INDENTS = 3;
 
@@ -3700,10 +3700,11 @@ namespace codeformat
 		}
 	} // namespace
 
-	// A statement whose trailing `//` comment makes it longer than the column limit: the comment moves to its own line above the
-	// statement, at the statement's indentation, and a statement clang-format wrapped joins back onto one line when it fits. Not touched: a comment alone on its line, `/* */` comments, comments inside the statement, statements with
-	// braces (lambdas, lists), a braceless `if` / `else` / `for` / `while` with its body on the next line, a statement that
-	// does not fit one line even without the comment, and anything inside a macro.
+	// A statement whose trailing `//` comment makes it longer than the column limit: the comment moves to its own line above
+	// the statement, at the statement's indentation, and a statement clang-format wrapped joins back onto one line when it
+	// fits. Not touched: a comment alone on its line, `/* */` comments, comments inside the statement, statements with braces
+	// (lambdas, lists), a braceless `if` / `else` / `for` / `while` with its body on the next line, a statement that does not
+	// fit one line even without the comment, and anything inside a macro.
 	void TrailingCommentAbovePass(
 		const SourceText& source,
 		const TokenTable& tokens,

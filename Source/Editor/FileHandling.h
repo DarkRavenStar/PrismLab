@@ -73,9 +73,9 @@ namespace editor
 	bool IsFileMissing(const char* path);
 
 	// ---- Save backup --------------------------------------------------------------------------------------------------------
-	// A save over a file keeps the previous content beside it. The backup of the save before waits under another name until
-	// the new backup and the new file are both written, so a save that fails can put it back.
-	// appended to the document path: "wall.prismdoc.bak"
+	// A save over a file keeps the previous content beside it. The older backup is set aside under another name until the new
+	// backup and the new file are both written, so a save that fails can put it back.
+	// BACKUP_FILE_SUFFIX is appended to the document path: "wall.prismdoc.bak".
 	inline constexpr const char* BACKUP_FILE_SUFFIX = ".bak";
 	// Appended to the document path while a save runs, followed by "." and the number of the saving process.
 	inline constexpr const char* SET_ASIDE_BACKUP_SUFFIX = ".bak.previous";
@@ -84,8 +84,8 @@ namespace editor
 	enum class BackupRestoreOp : u8
 	{
 		NONE, // the save did not change it
-		RESTORE_SET_ASIDE_BACKUP, // the backup of the save before takes its name again
-		REMOVE_NEW_BACKUP, // there was none before: the one this save wrote goes
+		RESTORE_SET_ASIDE_BACKUP, // the older backup that was set aside takes its name again
+		REMOVE_NEW_BACKUP, // there was no older backup: the one this save wrote is removed
 	};
 
 	BackupRestoreOp ChooseBackupRestore(bool isOldBackupSetAside, bool isNewBackupWritten);
@@ -116,8 +116,8 @@ namespace editor
 	struct RecoveryOffer
 	{
 		std::string m_AutosavePath;
-		// the file the autosave holds changes of; empty: a document that was never saved. Of an Outliner scene: its model,
-		// empty for the built-in one.
+		// The document's file, which the autosave holds changes of; empty for a document that was never saved. For an
+		// Outliner scene: its model, empty for the built-in one.
 		std::string m_DocumentPath;
 		bool m_IsOutlinerScene = false; // else a material document
 		std::string m_ScenePath; // of an Outliner scene: OutlinerPanel::m_ScenePath
@@ -204,8 +204,9 @@ namespace editor
 		bool m_IsAutosaveInDocument = false;
 	};
 
-	// True for an autosave of a run that is gone that holds something its document's file does not, or has no such file.
-	// A file saved again since does not hide it: the offer says so, and recovering leaves that file alone.
+	// True when the run that wrote the autosave is gone and the document's file is missing or lacks something the autosave
+	// holds. A document file that was saved again since does not prevent the offer: the offer says so, and recovering leaves
+	// that file alone.
 	bool ShouldOfferRecovery(const RecoveryFacts& facts);
 
 	// Appends RECOVERY_RECORD_SUFFIX to the autosave path.
@@ -234,12 +235,13 @@ namespace editor
 		DENIED, // it runs, and belongs to another user or to the system
 	};
 
-	// Whether the process found under a recorded number is the one that was recorded. The system gives the number of a process
-	// that is gone to later ones: two known start times that differ (0: unknown) tell them apart. A process that denies access
-	// and hides its start time too (a service on Windows, another app on Android) is a later one: ours hides nothing from us.
+	// Whether the process found under a recorded number is the one that was recorded. The system reuses the numbers of
+	// processes that are gone, so two known start times (0: unknown) that differ mean another process. A process that denies
+	// access and also hides its start time (a service on Windows, another app on Android) is another one too: the editor's
+	// own processes hide neither from each other.
 	bool IsRecordedProcess(ProcessAccess access, u64 startTime, u64 recordedStartTime);
 
 	// Whether the process recorded with this number and start time (ProcessStartTime; 0: unknown) still runs and is not this
-	// one: IsRecordedProcess, asked about what runs under the number now.
+	// process. Applies IsRecordedProcess to the process that has the number now.
 	bool IsOtherProcessRunning(u32 processNumber, u64 recordedStartTime);
 } // namespace editor

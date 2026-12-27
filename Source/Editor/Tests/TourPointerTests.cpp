@@ -483,7 +483,7 @@ TEST_CASE("TourPointerReportsATargetThatIsNotOnScreen")
 	CHECK(headless->m_Workspace->m_Tour.m_Error.find("No such button") != std::string::npos);
 }
 
-// Without a word the drag would look like a click, and the tour like a success.
+// A missing drag target must be reported: otherwise the drag looks like a click, and the tour step like a success.
 TEST_CASE("TourPointerReportsADragTargetThatIsNotOnScreen")
 {
 	const std::unique_ptr<HeadlessEditor> headless = std::make_unique<HeadlessEditor>();

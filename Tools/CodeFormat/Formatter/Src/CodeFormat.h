@@ -54,7 +54,7 @@ namespace codeformat
 			return m_Data.get();
 		}
 
-		// Grows to at least `wanted` entries, keeping the first `keep` entries.
+		// Grows to at least `minimumCapacity` entries, keeping the first `keepCount` entries.
 		void Grow(std::size_t minimumCapacity, std::size_t keepCount = 0)
 		{
 			if (minimumCapacity > m_Capacity)
@@ -88,7 +88,7 @@ namespace codeformat
 			m_Count = 0;
 		}
 
-		// Makes room for `maxTokens` entries, keeping the first `count`. Capacity only grows, so a reused array allocates
+		// Makes room for `maxTokens` entries, keeping the first m_Count. Capacity only grows, so a reused array allocates
 		// once per size class.
 		void Reserve(std::size_t maxTokens)
 		{
@@ -111,7 +111,7 @@ namespace codeformat
 			BRACE_ENUM, // enum body (wants a trailing comma like a list)
 		};
 
-		std::vector<u32> m_PartnerTokens; // partner token of ( ) [ ] { }, or NONE
+		std::vector<u32> m_PartnerTokens; // partner token of ( ) [ ] { }, or INVALID_INDEX
 		std::vector<u8> m_BraceTypes; // BraceType for '{' tokens
 
 		void Clear();
@@ -129,7 +129,7 @@ namespace codeformat
 		std::vector<u32> offset;
 		std::vector<u32> m_RemoveLengths;
 		std::vector<u32> line; // line the edit belongs to, used by --lines
-		std::vector<u32> m_TextOffsets; // slice of textPool
+		std::vector<u32> m_TextOffsets; // slice of m_TextPool
 		std::vector<u32> m_TextLengths;
 		std::string m_TextPool;
 
@@ -189,9 +189,8 @@ namespace codeformat
 		// Which statements the paren pass splits: none, calls, or calls and declarations.
 		ParenOwnLineMode m_ParenOwnLineMode = ParenOwnLineMode::CALLS_AND_DECLARATIONS;
 		bool m_TrailingComma = true;
-		// paren-own-line: with a value above 0 the `(` goes on its own line only for a list of at least this many top-level arguments
-		// or
-		// parameters that already spans lines; 0 means every wrapped list qualifies.
+		// paren-own-line: with a value above 0 the `(` goes on its own line only for a list of at least this many top-level
+		// arguments or parameters that already spans lines; 0 means every wrapped list qualifies.
 		u32 m_ParenOwnLineMinArguments = 0;
 		// Passes of the coding standard that clang-format cannot express; off until a .codeformat file or --passes enables them.
 		bool m_BraceOwnLine = false;
@@ -249,7 +248,7 @@ namespace codeformat
 	struct TokenRange
 	{
 		u32 first = 0;
-		u32 last = INVALID_INDEX; // exclusive; NONE means Count()
+		u32 last = INVALID_INDEX; // exclusive; INVALID_INDEX means Count()
 	};
 
 	// How a pass asks about structure: partner bracket of a token and the kind of a '{'. Two implementations: the full
@@ -518,9 +517,9 @@ namespace codeformat
 		const FormatOptions& options
 	);
 
-	// KeepAuthorBreaks: the author's line breaks in operator chains, method chains, ternaries,
-	// one-line lambdas and braced lists of plain values are recorded from the original text and put back into the formatted text. Constructs are matched by
-	// their tokens, so formatting that moves them does not matter. See AuthorBreaks.cpp.
+	// KeepAuthorBreaks: the author's line breaks in operator chains, method chains, ternaries, one-line lambdas and braced
+	// lists of plain values are recorded from the original text and put back into the formatted text. Constructs are matched
+	// by their tokens, so formatting that moves them does not matter. See AuthorBreaks.cpp.
 	enum class AuthorBreakKind : u8
 	{
 		OPERATOR_CHAIN, // `a &&` / `b &&` / `c`: one operand per line, operator at the end

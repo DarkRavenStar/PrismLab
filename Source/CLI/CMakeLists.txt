@@ -23,8 +23,9 @@ function(prismlab_add_cli_test name expectedExitCode expectedOutput)
 endfunction()
 prismlab_add_cli_test(prismlab_cli_version 0 "^PrismLabCLI 1\\.0\\.0" --version) # change it with the version of the root CMakeLists.txt
 
-# An argument no flag takes (a forgotten --import-mtlx, a flag typed with one dash), a material name without a file to find it in and an import without a file name (an unset
-# variable of a script) are usage errors: going on would export the built-in sample over the output file and report success.
+# Usage errors: an argument no flag takes (a forgotten --import-mtlx, a flag typed with one dash), a material name without a
+# file to find it in, and an import without a file name (an unset variable of a script). Without the error the built-in
+# sample would be exported over the output file and the run would report success.
 foreach(strayCase "forgotten;in.mtlx" "one_dash;-import-mtlx;in.mtlx" "empty_name;--import-mtlx=" "material_alone;--material;brass")
     list(POP_FRONT strayCase caseName)
     set(keptFile ${CMAKE_BINARY_DIR}/cli_stray_${caseName}.mtlx)

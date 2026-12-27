@@ -1948,7 +1948,7 @@ namespace reflect
 
 		if (writer.m_IsOutOfMemory)
 		{
-			core::Clear(output); // not a header-less file that looks written
+			core::Clear(output); // the header is not written yet: return nothing, not a partial file
 
 			return reflect::BinaryStatus::OUT_OF_MEMORY;
 		}

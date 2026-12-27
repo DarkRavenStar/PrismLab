@@ -1,4 +1,4 @@
-// ConfigFile.h - the deliberately small .codeformat syntax shared by the command line and tests.
+// ConfigFile.h - the .codeformat syntax, a small subset of YAML, shared by the command line and tests.
 
 #pragma once
 

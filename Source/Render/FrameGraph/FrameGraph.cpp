@@ -937,12 +937,12 @@ namespace
 		return true;
 	}
 
-	// 1. culling: passes that write an output or have a side effect are needed, and so is every earlier writer of what a
-	//    needed pass reads (declaration order is the timeline: only writers declared before the reader count). One walk
-	//    from the last pass to the first does it: when a pass is looked at, every pass that could read its work has been
-	//    decided, and isTextureWanted marks what the needed ones among them read. Every earlier writer counts, not only
-	//    the last one, so a mark stays. Buffers need no mark: they are imported, what a pass writes there outlives the
-	//    frame, so every pass that writes one is needed anyway.
+	// 1. culling: a pass is needed when it has a side effect, writes an output or a buffer, or writes a texture that a needed
+	//    later pass reads (declaration order is the timeline: only writers declared before the reader count). One walk from the
+	//    last pass to the first finds them: every pass that could read a pass's work is decided before the pass itself, and
+	//    m_IsTextureWanted marks the textures the needed passes read. A mark is never cleared, because every earlier writer
+	//    counts, not only the last one. Buffers have no mark: they are imported and outlive the frame, so every pass that
+	//    writes one is needed.
 	void CullPasses(render::CompileState& s)
 	{
 		render::FrameGraph& graph = s.m_Graph;

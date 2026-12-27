@@ -22,7 +22,7 @@
 
 #include "SDL3/SDL.h"
 #if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
-// A plain executable on OpenHarmony: main stays main.
+// On OpenHarmony a plain executable keeps its own main: SDL must not replace it.
 #define SDL_MAIN_HANDLED
 #include "SDL3/SDL_main.h"
 #endif
@@ -407,9 +407,8 @@ namespace
 	}
 
 	// Everything the editor owns for its lifetime, in one struct. Large (text
-	// buffers), so it
-	// lives on the heap; its members are destroyed in reverse order when its owner goes out of scope, after the explicit
-	// shutdown calls.
+	// buffers), so it lives on the heap; its members are destroyed in reverse order when its owner goes out of scope, after
+	// the explicit shutdown calls.
 	struct EditorApplication
 	{
 		ui::Context m_Ui; // fonts and canvas text backends
@@ -427,8 +426,8 @@ namespace
 	};
 
 	// Per-thread scratch memory for the temporaries of one job or one function (Core/MemoryContext.h): one table sized
-	// for the
-	// job system's threads, handed down in the EngineContext. The workers are joined (JobSystemJoiner) before it is released.
+	// for the job system's threads, handed down in the EngineContext. The workers are joined (JobSystemJoiner) before it is
+	// released.
 	struct ScratchOwner
 	{
 		explicit ScratchOwner(u32 slotCount)
@@ -488,14 +487,14 @@ namespace
 		int m_Height = 0;
 		bool m_IsNativeVulkan = false;
 		bool m_MayFallBackToSDL = false; // native Vulkan by default: a failed start goes on with an SDL renderer
-		// why CreateHostWindow failed and the video driver then: it quits SDL, which drops both
+		// Why CreateHostWindow failed, and the video driver at that time: both are kept here because it quits SDL, which
+		// drops them.
 		std::string m_Error;
 		std::string m_VideoDriver;
 	};
 
-	// The long-lived owners the startup stages borrow from; each stage fills in what it owns, and the owners
-	// themselves stay
-	// alive on the stack of the stage that created them, so they are destroyed in the order they were declared in reverse.
+	// The long-lived objects the startup stages share. Each stage fills in what it owns. The objects live on the stack of the
+	// stage that created them, so they are destroyed in reverse order of declaration.
 	struct HostRun
 	{
 		editor_host::HostArguments& m_Options;
@@ -523,8 +522,8 @@ namespace
 		editor_host::LifecycleWatch* m_LifecycleWatch = nullptr; // while the frame loop runs
 	};
 
-	// The state of the frame loop. It owns the self test, so the position of its local in the run fixes when the self
-	// test is destroyed.
+	// The state of the frame loop. It owns the self test, so where the FrameLoop is declared decides when the self test is
+	// destroyed.
 	struct FrameLoop
 	{
 		editor::SelfTest m_SelfTest;
@@ -545,7 +544,8 @@ namespace
 		// PRISMLAB_CPU_CANVAS is set (read once in InitializeFrameLoop: the environment cannot change under a running frame loop)
 		bool m_IsCpuCanvas = false;
 		bool m_IsBackgrounded = false;
-		// IsTourDriving of the last frame: CreateHostWindow closed the keyboard for a --tour-play run
+		// IsTourDriving of the last frame. It starts as true because CreateHostWindow turns the on-screen keyboard off for a
+		// --tour-play run.
 		bool m_WasTourDriving = true;
 		bool m_HasScreenshotFailed = false;
 		bool m_IsCutShort = false; // ended before the picture or the tour it was started for
@@ -570,8 +570,8 @@ namespace
 		u32 m_SeenStressPictureCount = 0;
 		u64 m_SeenModelViewerRenderCount = 0;
 		u32 m_SeenPreviewRenderCount = 0;
-		// The culling of the editor's renderers (EditorGPU.h), noted by EndFrameLoop before the shutdown destroys the EditorGPU: a
-		// smoke run reports it and checks a --cull it was given (CheckSmokeCulling).
+		// The culling of the editor's renderers (EditorGPU.h), noted by EndFrameLoop before the shutdown destroys the
+		// EditorGPU: a smoke run reports it and checks a --cull it was given (CheckCullRequest).
 		char m_CullingText[80] = {};
 		u32 m_EditorRendererCount = 0;
 		u32 m_GpuCullerCount = 0;
@@ -602,8 +602,7 @@ namespace
 		// the frame limiter's idle frame count before Preferences turned the power-save off
 		u32 m_DefaultIdleAfterFrames = platform::FrameLimiterConfig{}.m_IdleAfterFrames;
 		// Edit > Preferences' UI scale as the host last applied it; the first frame only notes it (--ui-scale still
-		// wins until the user
-		// changes it)
+		// wins until the user changes it)
 		bool m_HasSeenUIScaleSetting = false;
 		f32 m_AppliedUIScaleSetting = 0.0f;
 		u32 m_UIScaleChoiceCount = 0; // Workspace::m_UIScaleChoiceCount as last applied
@@ -1144,8 +1143,8 @@ namespace
 	}
 
 	// The swapchain format or turn changed: the MSDF text pipeline is rebuilt for it
-	// (VulkanUIHost::m_SwapchainChanged). When that
-	// fails the canvas goes back to the bitmap glyphs: its MSDF quads would otherwise be drawn with ImGui's own pipeline.
+	// (VulkanUIHost::m_SwapchainChanged). When that fails the canvas goes back to the bitmap glyphs: its MSDF quads would
+	// otherwise be drawn with ImGui's own pipeline.
 	void RebuildMSDFTextForSwapchain(void* context, VkFormat format, editor::SurfaceRotation rotation)
 	{
 		EditorApplication& application = *static_cast<EditorApplication*>(context);
@@ -1334,8 +1333,8 @@ namespace
 			SDL_GetCurrentTime(&startTime);
 			editor::EnableAutosave(workspace, preferencesFolder, static_cast<u64>(SDL_NS_TO_MS(startTime)));
 
-			// What a run that did not close cleanly left there. The question would stop a --tour-play tour, so such a run
-			// leaves it for the next start.
+			// Look for autosaves of a run that did not close cleanly. The question about them would stop a --tour-play tour,
+			// so such a run leaves them for the next start.
 			if (!host.m_Options.m_ShouldPlayTour)
 			{
 				editor::FindRecoveryOffers(workspace);
@@ -1384,8 +1383,7 @@ namespace
 	}
 
 	// The active rate is the display's own (120 Hz panels run at 120 FPS); 60 when the display reports nothing. Called
-	// at start
-	// and when the window moves to another display or its display changes mode.
+	// at start and when the window moves to another display or its display changes mode.
 	void RefreshFrameLimiterTarget(const HostRun& host, FrameLoop& loop)
 	{
 		if (host.m_Window.m_Window == nullptr)
@@ -1422,8 +1420,8 @@ namespace
 	}
 
 	// Edit > Preferences, live: the idle power-save (frame limiter idle rate and idle redraw gate), whether this frame
-	// is throttled by
-	// it (the Performance HUD says so), and the UI scale. Called between frames, before the ImGui frame starts.
+	// is throttled by it (the Performance HUD says so), and the UI scale. Called between frames, before the ImGui frame
+	// starts.
 	void ApplyPreferences(HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
@@ -1464,7 +1462,8 @@ namespace
 		}
 		else if (setting != loop.m_AppliedUIScaleSetting || workspace.m_UIScaleChoiceCount != loop.m_UIScaleChoiceCount)
 		{
-			// the saved scale chosen beside --ui-scale does not change the setting, and yet is to be applied
+			// Choosing the saved scale while --ui-scale is in effect does not change the setting, but the scale must still be
+			// applied.
 			loop.m_AppliedUIScaleSetting = setting;
 			loop.m_UIScaleChoiceCount = workspace.m_UIScaleChoiceCount;
 			loop.m_IsUIScaleSettingChanged = true;
@@ -1472,7 +1471,7 @@ namespace
 		}
 	}
 
-	// A short rest between two looks at the window's events while nothing can be drawn.
+	// Sleeps briefly between two checks of the window's events while nothing can be drawn.
 	void RestWithoutDrawing()
 	{
 		SDL_Delay(BACKGROUND_WAIT_MILLISECONDS);
@@ -1998,8 +1997,8 @@ namespace
 		editor::WriteRecoveryFilesNow(host.m_Application->m_Workspace);
 		loop.m_IsRunning = false;
 #else
-		// The window close request. With unsaved changes the editor asks first and quits later through
-		// m_IsQuitRequested; a minimized window comes back so that the question can be seen.
+		// With unsaved changes the editor asks first and quits later through m_IsQuitRequested; a minimized window comes back
+		// so that the question can be seen.
 		MARK_UNUSED(loop);
 
 		const bool isDiscarded = editor::RequestDiscard(host.m_Application->m_Workspace, editor::DiscardAction::QUIT, "");
@@ -2105,8 +2104,8 @@ namespace
 			RunLifecycleStep(host, step);
 		}
 
-		// The tour's pointer feeds Dear ImGui directly, so a press that arrives here did not come from the tour:
-		// questions and autosaves are back.
+		// The tour's pointer feeds Dear ImGui directly, so a press that arrives here comes from the user: questions and
+		// autosaves are allowed again.
 		if (IsUserPress(event.type))
 		{
 			workspace.m_Options.m_IsTourAutoPlayed = false;
@@ -2150,7 +2149,8 @@ namespace
 		const bool isUserScaleValid =
 			editor::IsValidUIScale(userScale) && (!isHostScaleValid || loop.m_IsUIScaleSettingChanged);
 
-		// the system bars of a phone are known, or move, after the window exists: the scale fits what they leave
+		// On a phone the system bars are known only after the window exists, and they can move: the scale must fit the area
+		// they leave.
 		const bool isScaleSourceChanged = event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED ||
 			(IS_APP_PACKAGE && event.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED);
 
@@ -2229,10 +2229,9 @@ namespace
 	}
 
 	// A tour recording (--tour-frames) or a --tour-play run takes its next step once the shown step has stood
-	// TOUR_STEP_FRAME_INTERVAL frames
-	// with its pointer command played. Frames while the pointer acts are not counted, so a tour without pointer commands
-	// steps on frames 121, 241 and so on. A pointer command that cannot find its widget writes a
-	// line to the Log and the recording goes on.
+	// TOUR_STEP_FRAME_INTERVAL frames with its pointer command played. Frames while the pointer acts are not counted, so a
+	// tour without pointer commands steps on frames 121, 241 and so on. A pointer command that cannot find its widget
+	// writes a line to the Log and the recording goes on.
 	void AdvanceTourRecording(HostRun& host, FrameLoop& loop)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
@@ -2333,7 +2332,7 @@ namespace
 		}
 
 		AdvanceTourRecording(host, loop);
-		// After the backend, which may have queued the real mouse: the tour's pointer has the last word while it acts.
+		// After the backend, which may have queued the real mouse: while the tour's pointer acts, its events must come last.
 		editor::TourPointerBeforeFrame(workspace, ImGui::GetIO());
 		ImGui::NewFrame();
 	}
@@ -2538,7 +2537,7 @@ namespace
 		editor::ModelViewerGPU& modelViewerGpu = application.m_ModelViewerGpu;
 		editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
 
-		// "Discard edits and show the model" in the Outliner takes the model, also while another tab hides the viewer.
+		// "Discard edits and show the model" in the Outliner loads the model even while another tab hides the viewer.
 		const bool isModelAllowed = workspace.m_OutlinerPanel.m_IsModelChangeAllowed;
 
 		if (!modelViewer.m_WantsPicture && !isModelAllowed)
@@ -2602,8 +2601,8 @@ namespace
 			return;
 		}
 
-		// The renderer's 3D picture of the stress scene (StressGPU.h), shown in the panel and/or the Viewport.
-		// rendered at the size it is shown at (the panel's picture area or the Viewport)
+		// The renderer's 3D picture of the stress scene (StressGPU.h), shown in the panel, the Viewport or both. It is
+		// rendered at the size it is shown at (the panel's picture area or the Viewport).
 		const editor::ViewportSlot& slot = editor::GetViewport(application.m_Workspace);
 		SDL_Texture* picture = editor::UpdateStressGPU
 		(
@@ -2662,8 +2661,7 @@ namespace
 	}
 
 	// Updates the renderer's live picture of the material into the Viewport slot (Source/Render/EditorPreview.h): a
-	// new HLSL
-	// version recompiles in the background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU
+	// new HLSL version recompiles in the background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU
 	// placeholder in the panel.
 	void UpdateMaterialPreview(
 		HostRun& host,
@@ -3168,8 +3166,7 @@ namespace
 	};
 
 	// Decides whether this frame is recorded and which files it fills (a self test frame repeats to fit the video),
-	// and takes
-	// those numbers.
+	// and takes those numbers.
 	SequenceFramePlan PlanSequenceFrame(const HostRun& host, FrameLoop& loop, const FrameInfo& frame)
 	{
 		const editor_host::HostArguments& options = host.m_Options;
@@ -3218,9 +3215,8 @@ namespace
 	}
 
 	// Native Vulkan copies the frame inside its own command buffer, so the copy is asked for before the frame is
-	// rendered; the
-	// picture reaches the writer two frames later (TakeVulkanSequencePictures). An SDL renderer reads the frame back
-	// after it.
+	// rendered; the picture reaches the writer two frames later (TakeVulkanSequencePictures). An SDL renderer reads the
+	// frame back after it.
 	void RequestSequenceFrame(HostRun& host, FrameLoop& loop, SequenceFramePlan& plan)
 	{
 		if (plan.m_CopyCount == 0 || !host.m_Window.m_IsNativeVulkan)
@@ -3335,8 +3331,7 @@ namespace
 	}
 
 	// Hot device (SEVERE or CRITICAL level, or low headroom): coarser levels of detail on every LOD path (the stress
-	// renderer's GPU
-	// and CPU culling, and the model viewer), eased in over a second or two.
+	// renderer's GPU and CPU culling, and the model viewer), eased in over a second or two.
 	void ApplyThermalLOD(HostRun& host, FrameLoop& loop, u64 nowMicros)
 	{
 		const f32 elapsedSeconds = loop.m_LastThermalLodMicros == 0
@@ -3361,8 +3356,7 @@ namespace
 	}
 
 	// Tells the idle redraw gate whether this frame had input or something that moves by itself: turntables and a
-	// running stress
-	// scene keep every frame.
+	// running stress scene keep every frame.
 	void NoteIdleFrame(const HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
 		platform::IdleRedrawFrame idleFrame;
@@ -3620,7 +3614,7 @@ namespace
 			bool hasInputEvent = false;
 			PumpEvents(host, loop, hasInputEvent);
 
-			// A quit that needs no answer still ends the run while the window is away, and only a frame takes it.
+			// A quit that needs no answer must end the run even while the window is away, and only a frame can end it.
 			const bool isWaiting = IsWaitingToRecover(host);
 			const bool isQuitUnderWay = editor::IsQuitUnderWay(host.m_Application->m_Workspace);
 			const bool isResting = loop.m_IsBackgrounded || (isWaiting && !isQuitUnderWay);
@@ -3708,7 +3702,8 @@ namespace
 		return host.m_HasNativeVulkanFailed && host.m_Window.m_MayFallBackToSDL;
 	}
 
-	// Tells why a window run ends, and where to see more: a double click has no console that would show the log line.
+	// Tells the user why a window run ends and where to see more: an editor started by a double click has no console that
+	// shows the log.
 	void ShowFailure(
 		const editor_host::HostArguments& options,
 		bool isHeadless,
@@ -3816,10 +3811,12 @@ namespace
 		SDL_Quit();
 	}
 
-	// A smoke or screenshot run given --cull cpu or gpu checks the path every frame of the editor's renderers took (the default,
-	// auto, checks nothing): 1 when a frame took the other path, or a GPU culler failed on a device with indirect draw;
-	// EXIT_SKIPPED when it cannot be checked here (no frame drawn: no GPU device, no shaders, or a smoke run's three frames end
-	// before the stress picture; gpu: the device has no indirect draw); else 0.
+	// Checks the path every frame of the editor's renderers took in a smoke or screenshot run given --cull cpu or gpu (the
+	// default, auto, checks nothing). Returns
+	// - 1 when a frame took the other path, or a GPU culler failed on a device with indirect draw;
+	// - EXIT_SKIPPED when it cannot be checked here: no frame was drawn (no GPU device, no shaders, or a smoke run whose
+	// three frames end before the stress picture), or gpu was asked for and the device has no indirect draw;
+	// - 0 otherwise.
 	int CheckCullRequest(const FrameLoop& loop, const char* cullRequest)
 	{
 		if (std::strcmp(cullRequest, editor::AUTO_CULL_REQUEST) == 0)
@@ -4195,9 +4192,8 @@ namespace
 	}
 
 	// The window with its ImGui backends and everything after it, on a running SDL. `isNativeRefused`: native Vulkan
-	// already
-	// failed to start by default, so the window takes an SDL renderer. Returns EXIT_NATIVE_VULKAN_UNAVAILABLE when native
-	// Vulkan fails to start by default, with everything torn down but SDL.
+	// already failed to start by default, so the window takes an SDL renderer. Returns EXIT_NATIVE_VULKAN_UNAVAILABLE when
+	// native Vulkan fails to start by default, with everything torn down but SDL.
 	int RunHostWindow(
 		editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,

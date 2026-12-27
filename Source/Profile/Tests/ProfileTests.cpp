@@ -212,8 +212,9 @@ TEST_CASE("ProfileSummaryNamesTheZonesItDoesNotCover")
 	CHECK(cut.find("(later zones, not recorded: the memory for zones was full)\t3\t0\t0\t0\t0\t0\n") != std::string::npos);
 }
 
-// A summary taken while other threads record holds only whole zones: never a name without its duration. Without that
-// order the test fails only when a read falls between two writes; a thread sanitizer run finds it every time.
+// A summary taken while other threads record never counts a zone whose name is stored but whose duration is not. If the
+// recorder stored the name first, this test would fail only when a read falls between the two writes; a thread sanitizer
+// run finds it every time.
 TEST_CASE("ProfileSummarizesOnlyWholeZonesWhileThreadsRecord")
 {
 	constexpr u32 CAPACITY = 1u << 14;

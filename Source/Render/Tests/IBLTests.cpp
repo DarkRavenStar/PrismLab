@@ -554,7 +554,7 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 }
 
 // Radiance files store a row as four channels of runs. A file that ends inside a row (a stopped download, a full disk) must be
-// refused: the decoder once waited for the rest of the row for ever, and the editor with it.
+// refused: a decoder that waits for the rest of the row never returns.
 TEST_CASE("AnHDRFileThatEndsInsideARowIsRefused")
 {
 	constexpr u32 WIDTH = 8; // the narrowest row stored as runs
@@ -657,7 +657,7 @@ TEST_CASE("EnvironmentTexelsAreMadeFiniteAndNonNegative")
 	CHECK(render::SanitizeEnvironmentTexel(12.5f) == 12.5f);
 }
 
-// A damaged header may state a side of 0. Taken for a picture, it made the conversion to a cube divide by zero.
+// A damaged header may state a side of 0, by which the conversion to a cube would divide.
 TEST_CASE("AnHDRFileWithoutPixelsIsRefused")
 {
 	for (const char* const size : { "-Y 3 +X 0", "-Y 0 +X 3", "-Y 0 +X 0" })

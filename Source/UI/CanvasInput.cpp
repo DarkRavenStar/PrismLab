@@ -1171,8 +1171,8 @@ namespace
 		if (io.KeyShift && !io.KeyAlt && isAPressed)
 		{
 			events.m_IsAddNodeRequested = true;
-			// the middle of the view while the pointer rests on another panel or on the minimap and the buttons of the
-			// canvas: the node would be added out of sight there
+			// With the pointer on another panel, the minimap or a canvas button, the node is added at the middle of the view:
+			// at the pointer it would be out of sight.
 			const bool isPointerOnGraph = frame.m_Hovered && !frame.m_IsOverOverlay;
 			const ui::Vec2 middle = canvasState.m_ScreenOrigin + canvasState.m_ScreenSize * 0.5f;
 			events.m_ClickWorldPosition = isPointerOnGraph
@@ -1445,7 +1445,7 @@ namespace ui
 		}
 		else if (canvasState.m_DragType != ui::DragType::LINK)
 		{
-			// a card without its values is moved by a drag: nobody can aim at a number that is not drawn, or miss it
+			// At low zoom the values are not drawn, so they are not hit-tested: a drag there moves the card.
 			if (!painter.m_IsLowZoomLod)
 			{
 				canvasState.m_HoveredValueSocket =

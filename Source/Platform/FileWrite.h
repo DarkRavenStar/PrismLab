@@ -31,7 +31,7 @@ namespace platform
 	// Writers of one path therefore never mix their bytes: the target holds what one of them wrote. On Windows a rename
 	// can be refused while another writer replaces the same target. `path` is UTF-8. Returns:
 	//   OK                the target holds the new bytes;
-	//   INVALID_ARGUMENT  empty path;
+	//   INVALID_ARGUMENT  empty path, or on Windows a path that is not valid UTF-8;
 	//   NOT_FOUND         the folder does not exist;
 	//   PERMISSION_DENIED the temporary file or the replace was refused (read-only target, another program holds it open
 	//                     without share-delete, e.g. an editor or a virus scanner);
@@ -43,10 +43,9 @@ namespace platform
 	// If replacement fails, the target is untouched; `failedReplace` says whether to keep the temporary file or try to remove it.
 	// By default it stays, preserving the new content; each failed attempt leaves one file of its own.
 	// Elsewhere than Windows a chain of symbolic links is followed to its end (at most 40 deep), a file without write
-	// permission is refused, and the new file keeps the permissions of the file it replaces, where the file system
-	// allows it,
-	// and the folder is flushed after the rename so the replacement itself survives a power cut (also as far as the file
-	// system allows: a refused folder flush is not reported).
+	// permission is refused, and the new file keeps the permissions of the file it replaces, where the file system allows it.
+	// The folder is flushed after the rename so that the replacement itself survives a power cut; a refused
+	// flush is not reported.
 	[[nodiscard]] PlatformStatus WriteFileAtomically
 	(
 		const char* path,

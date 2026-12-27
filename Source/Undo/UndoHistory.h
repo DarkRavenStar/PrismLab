@@ -26,7 +26,7 @@
 // In the debugger every row reads without help: labels and field paths are char arrays, the domain and the value type
 // are one pointer away (m_Domain->m_Name, m_ValueType->m_Name). Source/Undo/Undo.natvis (linked into the PDB) and
 // Source/Undo/GDB/UndoPrinters.py show the tree as rows with typed old and new values.
-// Who calls it: Source/Graph (graph::Graph::m_History), the editor documents, scene editing, the inspector.
+// Who calls it: Source/Graph (graph::Graph::m_History), the editor documents, scene editing.
 
 #pragma once
 
@@ -275,11 +275,11 @@ namespace undo
 	// with all its steps. Each forgotten change is passed to its domain's m_Release first (the graph frees the rows only
 	// that change kept alive), then the rows and the byte arena are rebuilt without the dropped parts, so the memory comes
 	// back and the 32-bit payload offsets restart. Step numbers change; step ids (UndoStep::m_Id) stay, so a caller that remembers a state keeps its id.
-	// Above the byte limit it drops down to that limit less 1 / BYTE_PRUNE_SLACK_DIVISOR of it, so the next edits fit
-	// without another rebuild. What must survive is judged against the limits themselves:
-	// The state before the current one stays while the current state and its redo side fit under the limits below it, so the
-	// newest edit can still be undone: then the oldest branches beside the current state's are dropped instead. When the
-	// current state is the newest step, the state before it stays even if that step alone is above the byte limit.
+	// Above the byte limit it drops down to that limit less 1 / BYTE_PRUNE_SLACK_DIVISOR of it, so the next edits fit without
+	// another rebuild. The state before the current one stays while the current state and its redo side fit under the full
+	// limits below it, so the newest edit can still be undone: then the oldest branches beside the current state's are dropped
+	// instead. When the current state is the newest step, the state before it stays even if that step alone is above the byte
+	// limit.
 	// Stops at the current state: the steps below it (the redo side) are never dropped, so the tree can stay above a limit
 	// when the current state is near the root or the newest step is large. Above the byte limit the arena is also packed
 	// (a drag over a value that changes its size leaves holes), with or without dropped steps. Does nothing while a step
@@ -424,8 +424,7 @@ namespace undo
 		ApplyDirection direction
 	);
 
-	// The built-in domain for "fields of one object": target unused, the bound context is the object
-	// (BindObject), payloads are byte, string or vector patches. The inspector of a settings struct uses it with
-	// RecordFieldChange / RecordReflectedDiff.
+	// The built-in domain for "fields of one object": target unused, the bound context is the object (BindObject), payloads are
+	// byte, string or vector patches (RecordFieldChange, RecordReflectedDiff).
 	extern const ChangeDomain OBJECT_FIELDS;
 } // namespace undo

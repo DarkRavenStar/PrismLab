@@ -3,13 +3,14 @@
 // glTF 2.0 importer (.gltf, .glb, embedded or external buffers and images) on cgltf and stb_image. Host-free: it produces a
 // ModelAsset (ModelAsset.h) and never touches the GPU, so it is tested on every compiler.
 //
-// What is imported: triangle primitives (positions, normals, first UV set, indices; missing normals are computed flat), the
-// metallic-roughness material with its five textures, the glTF samplers (wrap and filter modes), UV sets 0 and 1, alpha modes,
-// KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume / sheen, the scene's node hierarchy flattened into
-// world transforms, the file's copyright text, KHR_lights_punctual lights (ModelAsset::m_Lights). What is not (reported in
-// GLTFReport::m_Warnings, never a failure): skins, animations, morph targets, cameras, sparse accessors beyond what cgltf
-// unpacks, EXT_mesh_gpu_instancing, KHR_materials_iridescence / anisotropy / unlit, specular-glossiness materials,
-// any other extension the file names, non-triangle primitives, images in formats stb_image cannot decode (KTX2, WebP).
+// What is imported: triangle primitives (positions, normals, UV sets 0 and 1, indices; missing normals are computed flat), the
+// metallic-roughness material with its five textures, the glTF samplers (wrap and filter modes), alpha modes,
+// KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume / sheen, the
+// scene's node hierarchy flattened into world transforms, the file's copyright text, KHR_lights_punctual lights
+// (ModelAsset::m_Lights). What is not (reported in GLTFReport::m_Warnings, never a failure): skins, animations, morph targets,
+// cameras, sparse accessors beyond what cgltf unpacks, EXT_mesh_gpu_instancing, KHR_materials_iridescence / anisotropy / unlit,
+// specular-glossiness materials, any other extension the file names, non-triangle primitives, images in formats stb_image
+// cannot decode (KTX2, WebP).
 //
 // Colour space: an image that colour slots read is sRGB (ModelImage::m_IsSrgb). When data slots read the same image too,
 // they get a linear copy of it, appended to ModelAsset::m_Images after the file's own images. Two textures the shader reads through

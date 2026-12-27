@@ -8,12 +8,10 @@
 //
 // Part 1 measures the shipped UpdateTransforms on four hierarchy shapes: all rows dirty ("full"), 1 percent of the rows edited
 // ("sparse") and nothing edited ("idle"), serial and with 0 / 4 / 8 workers.
-// Part 2 measures the cost of finding the parent's world matrix: the same level-by-level kernel with the parent
-// found four ways: (A) parent row index, the shipped layout; (B) parent slot of a handle, one extra indirection through the
-// slot
-// table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks to
-// its
-// root (the cost of not keeping rows sorted). All four produce the same matrices (checked by checksum).
+// Part 2 measures the cost of finding the parent's world matrix: the same level-by-level kernel with the parent found four
+// ways: (A) parent row index, the layout UpdateTransforms uses; (B) parent slot of a handle, one extra indirection through the
+// slot table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks
+// to its root (the cost of not keeping rows sorted). All four produce the same matrices (checked by checksum).
 // Part 3 measures a structural edit: one node created and destroyed, each followed by UpdateTransforms (the flush
 // re-sorts rows).
 

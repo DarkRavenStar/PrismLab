@@ -20,7 +20,6 @@ namespace
 
 	core::Affine ShapeTransform(render::MeshShape shape, f32 yaw)
 	{
-		// the plane and the solids share the default scale
 		const f32 scale = shape == render::MeshShape::TORUS ? PREVIEW_TORUS_SCALE : PREVIEW_DEFAULT_SCALE;
 
 		return core::MakeAffine

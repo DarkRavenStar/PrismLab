@@ -112,9 +112,9 @@ namespace scene
 			return prepared;
 		}
 
-		// The layout guard: JSON fields are read by name, so a file written with another LocalTransformComponent layout is
-		// migrated (renamed or new fields take their defaults, removed ones are ignored); a field whose value no longer fits
-		// its type already failed in ReadJSON above. The load says so instead of passing silently.
+		// JSON fields are read by name, so a file written with another LocalTransformComponent layout is migrated (renamed or
+		// new fields take their defaults, removed ones are ignored); a field whose value no longer fits its type already failed
+		// in ReadJSON above. The result's message reports a migration.
 		const u64 currentLayout = LocalsLayoutHash(registry);
 		const bool isLayoutChanged =
 			incoming.m_LocalsLayoutHash != 0 && currentLayout != 0 && incoming.m_LocalsLayoutHash != currentLayout;

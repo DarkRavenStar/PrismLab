@@ -250,11 +250,11 @@ namespace
 		return latest;
 	}
 
-	// writer -> later readers of the same texture: a reader is fed by the writers of its texture in the latest pass before its
-	// own (all of them when one pass writes the texture twice). One walk over the sockets, which are listed in pass order,
-	// tracks per name the latest writer and the latest writer of an earlier pass; writers of a name are chained backwards, so
-	// a reader follows the chain only over the writers it links to. Returns the pairs sorted writer-major (a counting sort
-	// by writer, stable, so readers stay ascending): O(N + E) with no binary search and no std::sort.
+	// Links every writer of a texture to its later readers: a reader is fed by the writers of its texture in the latest pass
+	// before its own (all of them when one pass writes the texture twice). One walk over the sockets, which are listed in
+	// pass order, tracks per name the latest writer and the latest writer of an earlier pass. The writers of a name are
+	// chained backwards, so a reader visits only the writers it links to. A stable counting sort by writer returns the pairs
+	// ordered by writer, then reader: O(N + E).
 	std::vector<LinkPair> FindLinkPairs(const std::vector<ResourceSocket>& resourceSockets, u32 nameSlots)
 	{
 		// newest writer of the name (in the newest writing pass)

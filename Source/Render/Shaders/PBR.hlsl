@@ -1,8 +1,8 @@
 // Source/Render/Shaders/PBR.hlsl
 // Metallic-roughness PBR with image based lighting, for the model viewer (ModelViewer.h): glTF material textures, the
 // environment as irradiance (9 spherical-harmonics coefficients), a GGX-prefiltered specular cube map and the split-sum BRDF
-// table. The passes write linear HDR light (an RGBA16F target); exposure, bloom, the filmic tone curve and the display encoding
-// happen afterwards in Post.hlsl.
+// table. The passes write linear HDR light (RGBA16F or RG11B10F, ChooseViewerHDRFormat); exposure, bloom, the filmic tone curve
+// and the display encoding happen afterwards in Post.hlsl.
 // Resource slots follow the SDL GPU convention: vertex storage t/space0 (set 0), vertex uniforms b/space1 (set 1); fragment
 // samplers t/s space2 (set 2), fragment uniforms b/space3 (set 3).
 //
@@ -253,8 +253,8 @@ float3 NormalizeMapped(float3 mapped, float3 geometricNormal)
 	return mappedSquare > MAPPED_NORMAL_EPSILON ? mapped * rsqrt(mappedSquare) : geometricNormal;
 }
 
-// Surface normal with the normal map applied; the tangent frame comes from screen-space derivatives of position and uv, so
-// the vertex format needs no tangents (glTF says to do this when a file has none).
+// Surface normal with the normal map applied; the tangent frame comes from screen-space derivatives of position and uv. Used
+// where the vertex tangent cannot be (CanUseVertexTangent); glTF says to do this when a file has no tangents.
 float3 PerturbedNormal(
 	float3 geometricNormal,
 	float3 worldPosition,
@@ -625,8 +625,8 @@ float4 PSModelTransmission(VertexOutput input, bool isFrontFace : SV_IsFrontFace
 	return ShadeModel(input, isFrontFace, true, true);
 }
 
-// One pipeline without culling draws every batch behind and of the glass, so the back of a single-sided material is dropped by
-// the shader.
+// The glass depth pass and the pass behind glass each draw all their batches with one pipeline that culls nothing, so the
+// shader drops the back of a single-sided material.
 bool IsHiddenBack(VertexOutput input, bool isFrontFace)
 {
 	const bool isMirrored = input.worldScale < 0.0;

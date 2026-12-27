@@ -50,11 +50,11 @@ namespace
 	// anyway; its corners take the tangent of the vertex they share. The full mesh keeps its own indices.
 	// The bitangent sign counts: where two halves use one part of the texture mirrored, the vertices of the seam differ only
 	// in the tangent, and a corner with the frame of the other half would turn the relief of its triangle inside out.
-	// meshopt_simplifyWithAttributes must see only the vertices these indices use (meshopt_SimplifySparse): it groups vertices
-	// by position, and the corner copies no index points at any more would count as extra attribute wedges and lock every
-	// vertex that has them. The sparse mode measures the error against the extent of the vertices in use
+	// meshopt_SimplifySparse makes meshopt_simplifyWithAttributes look only at the vertices these indices use. It groups
+	// vertices by position: without the option the duplicate corners that no index uses would count as extra attribute wedges
+	// and lock every vertex that has them. The sparse mode measures the error against the extent of the vertices in use
 	// (meshoptimizer.h); BuildLods scales it by the whole mesh's extent, which is the same or larger, so a level's error
-	// is never understated.
+	// is never too small.
 	constexpr u32 SIMPLIFY_OPTIONS = meshopt_SimplifyLockBorder | meshopt_SimplifySparse;
 
 	std::vector<u32> SimplificationIndices(const render::ModelPrimitive& primitive)
@@ -123,19 +123,18 @@ namespace
 	static_assert(offsetof(render::Vertex, m_Uv) == offsetof(render::Vertex, m_Normal) + 3 * sizeof(f32));
 	static_assert(offsetof(render::Vertex, m_Uv) + 2 * sizeof(f32) == offsetof(render::Vertex, m_Tangent));
 
-	// Attribute weights of meshopt_simplifyWithAttributes (all in this one place; each is the weight of one float, and the
-	// error of a collapse adds the weighted attribute error to the position error, see meshoptimizer.h: "the weights
-	// determine relative priority of attributes between each other and wrt position").
-	// The UV counts ten times the normal: the "Simplification" section of the meshoptimizer README
-	// (https://github.com/zeux/meshoptimizer#simplification; the copy in ThirdParty/meshoptimizer/README.md is only a
-	// pointer, not the manual) recommends about 1 for normals and 10 to 100 for texture coordinates.
-	// Both are 0.03 of that against the position, because the error does two jobs here: it orders the collapses, and
-	// SelectLOD draws a level only while its error stays under one pixel. With 1 and 10 the error of a level of a real model is
-	// mostly normal error, three times the distance the surface moved and more, so a finer level than the pixels need is
-	// drawn: 10,000 copies of SciFiHelmet_1k.glb drew 17.6 million triangles instead of 5.3 million, which exhausts the
-	// memory a tile GPU keeps its geometry in and loses the device. With 0.03 and 0.3 they draw 5.4 million. A level then keeps
-	// the normals only a little closer than one made from the positions alone, and much closer where the surface is flat and
-	// only the normals bend (MeshOptimizeTests.cpp).
+	// Attribute weights of meshopt_simplifyWithAttributes, one per float. The error of a collapse is its position error plus
+	// the weighted attribute errors (meshoptimizer.h: "the weights determine relative priority of attributes between each other
+	// and wrt position").
+	// The UV weight is ten times the normal weight: the "Simplification" section of the meshoptimizer README
+	// (https://github.com/zeux/meshoptimizer#simplification; ThirdParty/meshoptimizer/README.md only points to it) recommends
+	// about 1 for normals and 10 to 100 for texture coordinates.
+	// Both are scaled by 0.03, because the error also selects the level: SelectLOD draws a level only while its error stays
+	// under one pixel. With 1 and 10 the error of a real model's level is mostly normal error, three times the distance the
+	// surface moved and more, so a finer level than the pixels need is drawn: 10,000 copies of SciFiHelmet_1k.glb take 17.6
+	// million triangles instead of 5.3 million, which exhausts the memory a tile GPU keeps its geometry in and loses the
+	// device. With 0.03 and 0.3 they take 5.4 million. A level then keeps the normals only a little closer than one made from
+	// the positions alone, and much closer where the surface is flat and only the normals bend (MeshOptimizeTests.cpp).
 	constexpr f32 LOD_NORMAL_WEIGHT = 0.03f;
 	constexpr f32 LOD_UV_WEIGHT = 0.3f;
 	constexpr f32 LOD_ATTRIBUTE_WEIGHTS[LOD_ATTRIBUTE_COUNT] =

@@ -20,7 +20,7 @@ namespace editor
 		std::string_view m_Action; // what it does, e.g. "Command palette"
 	};
 
-	// The window system of a desktop closes a window with it; no phone does.
+	// Desktop window systems close a window with this shortcut; phones have none.
 	inline constexpr const char* QUIT_SHORTCUT = PLATFORM_IS_MOBILE ? "" : "Alt+F4";
 
 	// The gestures that are not commands (mouse and panel keys). The text is static, so the rows are valid for the whole run.

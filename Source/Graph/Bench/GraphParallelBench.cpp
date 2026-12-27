@@ -20,8 +20,8 @@
 // Two graph shapes show the limit: 100 nodes per layer (1000 levels: deep and narrow, the EngineGraphBench default) and 10000 nodes
 // per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a
 // parallel topological sort.
-// The results are checked (same issue count as the library, same node count, every link goes forward in the order), so a fast wrong
-// pass cannot print a number. Run with nothing else running. Not a CTest test; build it in Release.
+// The results are checked (same issue count as the library, same node count, every link goes forward in the order); a wrong
+// one stops the run. Run with nothing else running. Not a CTest test; build it in Release.
 
 #include <algorithm>
 #include <atomic>
@@ -346,9 +346,10 @@ namespace
 		}
 	}
 
-	// Level-synchronous Kahn. Per level: ParallelFor over the frontier; each node decrements its successors' in-degree atomically
-	// and the thread that brings one to zero owns it (pushes it to its chunk's list). A small frontier is not split (minimumItemsPerJob >= minimum),
-	// so a deep narrow graph degrades to a serial loop plus one ParallelFor call per level.
+	// Level-synchronous Kahn. Per level: ParallelFor over the frontier; each node decrements its successors' in-degree
+	// atomically, and the thread that brings one to zero pushes it to its chunk's list. A chunk holds at least
+	// `minimumFrontierItemsPerJob` nodes, so a small frontier is not split: a deep narrow graph runs as a serial loop plus one
+	// ParallelFor call per level.
 	void SortKahnByLevels(
 		jobs::JobSystem& system,
 		const graph::Graph& g,

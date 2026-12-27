@@ -470,7 +470,7 @@ namespace compress
 			}
 		);
 
-		// With room for the bound of every block, running out of memory is what is left to fail.
+		// Every slot is large enough for the worst case of its block, so a failure here can only be out of memory.
 		if (hasFailed.load(std::memory_order_relaxed))
 		{
 			return compress::Status::OUT_OF_MEMORY;

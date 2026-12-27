@@ -61,8 +61,8 @@ namespace editor_host
 		return arguments.m_TourFramePrefix != nullptr || workspace.m_IsTourAutoPlayed;
 	}
 
-	// HostArguments borrows strings from AppOptions, which must remain alive and unchanged while they are used.
-	// False requests exit with the code written to the final argument (help or invalid options).
+	// HostArguments borrows strings from AppOptions, which must remain alive and unchanged while they are used. False asks
+	// the caller to exit with the code written to the last argument (help or invalid options).
 	bool ParseOptionsReflected(const reflect::Registry&, int, char**, editor::AppOptions&, HostArguments&, int*);
 
 	// True means the event was consumed; gesture and long-press handling can also queue ImGui mouse events.
@@ -78,8 +78,9 @@ namespace editor_host
 	// True when `event` is a press of the system back key, and not the repeat of a key that is held down.
 	bool IsBackKeyPress(BackKeyState&, const SDL_Event&);
 
-	// True in a frame in which a tap on a text field that has the caret already ends, while the on-screen keyboard is hidden
-	// (the Back key hid it): Dear ImGui sees no change and does not ask for the keyboard again. Call after ImGui::NewFrame.
+	// True in the frame in which a tap ends on a text field that already has the caret, while the on-screen keyboard is
+	// hidden (the Back key hid it): Dear ImGui sees no change and does not ask for the keyboard again. Call after
+	// ImGui::NewFrame.
 	bool ShouldShowKeyboardAgain(const ImGuiIO&, bool isKeyboardShown);
 
 	// True when `event` says that the textures of the window's SDL renderer are gone and must be made again.
@@ -88,8 +89,9 @@ namespace editor_host
 	// Turns a long press that has just started into a right click at the finger, in place of the left press it began as.
 	void ApplyLongPress(const editor::TouchResult&, ImGuiIO&, editor::Workspace&);
 
-	// Fit selection is on the period key. Dear ImGui gets the keys without Shift, and a French keyboard types "." with Shift and
-	// the ";" key: tells it of a period key too when a key `key` (SDL_Keycode) typed "." (`typed`) without being that key.
+	// Fit selection is on the period key. Dear ImGui gets the keys without Shift, and a French keyboard types "." with Shift
+	// and the ";" key, so Dear ImGui would miss it. Adds a press of the period key when another key `key` (SDL_Keycode) typed
+	// "." (`typed`).
 	void AddTypedPeriod(u32 key, u32 typed, ImGuiIO&);
 
 	// Keeps the menu bar, the status bar and the dock space off the edges of the window: `insetMin` from the left and the

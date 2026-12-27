@@ -281,7 +281,7 @@ namespace render
 
 		std::memcpy(renderer.m_Environment.m_ShIrradiance, ibl.m_ShIrradiance, sizeof ibl.m_ShIrradiance);
 
-		// never 0: the frame constants take m_SpecularMipCount - 1 (a baked IBL has at least one mip today)
+		// never 0: the frame constants take m_SpecularMipCount - 1 (a baked IBL has at least one mip)
 		renderer.m_Environment.m_SpecularMipCount = ibl.m_SpecularMipCount > 0 ? ibl.m_SpecularMipCount : 1;
 
 		return true;

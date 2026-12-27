@@ -832,7 +832,7 @@ namespace undo
 			return undo::UndoFileStatus::STEP_IS_OPEN;
 		}
 
-		// The header and the tables count in u32: a larger history is an error, not a silent truncation.
+		// The header and the tables store counts as u32: a larger history is an error.
 		constexpr u64 MAX_U32_COUNT = 0xffffffffull;
 		const bool isStepCountTooLarge = history.m_Steps.size() > MAX_U32_COUNT;
 		const bool isChangeCountTooLarge = history.m_Changes.size() > MAX_U32_COUNT;

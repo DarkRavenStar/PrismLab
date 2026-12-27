@@ -130,7 +130,7 @@ namespace prismlint
 		// The record of `path` when its stamp is `stamp` (a changed or new file has none).
 		bool Find(std::string_view path, const FileStamp& stamp, std::string_view& record) const;
 
-		// Decodes `record` into `out` when it holds exactly the findings of `kind`; false for any other or damaged record.
+		// Decodes `record` into `out` when it holds exactly the findings of `selection`; false for any other or damaged record.
 		static bool Decode(std::string_view record, const FindingsSelection& selection, FileFindings& out);
 
 		// Writes the header and `records` (each from EncodeRecord, or a view Find returned) to `file` through a temporary file

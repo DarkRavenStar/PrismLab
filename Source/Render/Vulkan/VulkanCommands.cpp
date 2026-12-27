@@ -120,8 +120,8 @@ namespace
 		texture.m_Layout = layout;
 	}
 
-	// The recorded barriers will never run: every texture still there goes back to the layout it had before them,
-	// newest change first, and one that is back in UNDEFINED is owed its first layout again.
+	// The recorded barriers will never run: every texture still there goes back to the layout it had before them, newest
+	// change first. One that is back in UNDEFINED is listed again as waiting for its first layout.
 	void RestoreRecordedLayouts(render::vulkan::VulkanDevice& vk)
 	{
 		for (size_t i = vk.m_RecordedLayoutChanges.size(); i > 0; --i)
@@ -209,7 +209,7 @@ namespace
 		{
 			render::vulkan::VulkanTexture& texture = vk.m_Textures[slot];
 
-			// An upload, a pass or a planned barrier has given it a layout since it was listed: nothing is owed.
+			// An upload, a pass or a planned barrier has given it a layout since it was listed, or its image is gone.
 			if (texture.m_Image == VK_NULL_HANDLE ||
 				texture.m_Layout != VK_IMAGE_LAYOUT_UNDEFINED)
 			{
@@ -1510,7 +1510,7 @@ namespace
 
 		if (read == VK_ERROR_DEVICE_LOST)
 		{
-			// Not "no timing data": the device is gone, and the next frame must not begin on it.
+			// The device is gone, which is more than missing timings: the next frame must not begin on it.
 			vk.m_IsDeviceLost = true;
 		}
 
@@ -2050,8 +2050,8 @@ namespace render
 
 			AdvanceCompletedFrames(vk);
 			// Everything this queue was given this frame is finished, so its command buffers can be reused: a frame may recycle the
-			// ring any number of times. The timestamp reset and
-			// the frame-start timestamp were in the first buffer and have executed; later timestamps go into the new buffers.
+			// ring any number of times. The timestamp reset and the frame-start timestamp were in the first buffer and have
+			// executed; later timestamps go into the new buffers.
 			ResetFrameCommands(vk, GetFrameCommands(vk, queue));
 
 			if (!BeginCommandBuffer(vk, queue))

@@ -75,7 +75,7 @@ namespace
 			isValid &= !hasResolve || c.m_Desc.m_ResolveMode == render::ResolveMode::AVERAGE;
 		}
 
-		// A depth resolve keeps the farthest sample (MAX): an average of depths is no surface at all.
+		// A depth resolve keeps the farthest sample (MAX): an average of depths belongs to no surface.
 		const render::FrameGraphTexture depthResolveTarget = depthAttachment.m_Desc.m_ResolveTarget;
 		const bool hasDepthResolveTarget = IsValid(depthResolveTarget);
 		const bool hasDepthResolve = hasDepth && hasDepthResolveTarget;

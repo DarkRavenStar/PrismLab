@@ -1,5 +1,5 @@
 // Source/Render/Tests/RendererGPUTest.cpp
-// What a frame of the renderer owes its GPU copies and its barriers, per backend:
+// The renderer's uploads, barriers and pictures, per backend:
 //   - the frame graph knows the particle buffers, so the forward pass's draw reads them behind a planned barrier;
 //   - it knows the GPU culler's buffers too, the draw count included;
 //   - a renderer handed the tables of another scene uploads them, although their versions equal the old ones;

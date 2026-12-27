@@ -1109,7 +1109,7 @@ namespace
 		}
 	}
 
-	// Rewrites the footer so that a file damaged on purpose still passes the integrity check: the field checks must stand on their own.
+	// Rewrites the footer so that a damaged file still passes the integrity check and reaches the field checks.
 	void ResealFooter(std::vector<u8>& file)
 	{
 		const size_t bodySize = file.size() - ui::ATLAS_CACHE_FOOTER_BYTES;

@@ -11,9 +11,9 @@
 
 namespace editor
 {
-	// The lifecycle events the host reacts to (EditorHost.cpp maps the SDL event types to these). Only these five SDL events are
-	// in the table; the quit event is handled on its own in HandleEvent and a destroyed window is not an event of it, so neither
-	// saves or releases through LifecycleActionsFor.
+	// The lifecycle events the host reacts to: ClassifyLifecycleEvent (LifecycleWatch.h) maps five SDL event types to these,
+	// and every other type to OTHER. HandleEvent handles a quit on its own; the event watch takes a quit that the system
+	// asked for as TERMINATING.
 	enum class LifecycleEvent : u8
 	{
 		OTHER,

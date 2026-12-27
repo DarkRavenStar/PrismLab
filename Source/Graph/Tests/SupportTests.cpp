@@ -81,7 +81,7 @@ TEST_CASE("GraphPoolRetireReviveRelease")
 	core::DestroyHandlePool(pool);
 }
 
-// accepts[to] bit `from`: a type accepts itself, conversions are one-directional extra bits, bad ids are rejected.
+// m_AcceptedTypeMasks[to] bit `from`: a type accepts itself, conversions are one-directional extra bits, bad ids are rejected.
 TEST_CASE("GraphTypeRulesAcceptSelfAndConversions")
 {
 	graph::TypeRules rules = graph::MakeTypeRules(3);

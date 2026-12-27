@@ -1,5 +1,5 @@
 // Source/Core/HalfFloat.cpp
-// IEEE half precision conversion (Tests/IBLTests.cpp checks the rounding and the edge values).
+// IEEE half precision conversion (Source/Render/Tests/IBLTests.cpp checks the rounding and the edge values).
 
 #include "Core/HalfFloat.h"
 

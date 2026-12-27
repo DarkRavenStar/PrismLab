@@ -104,21 +104,21 @@ namespace ui
 	// Writes the new (isForward) or old bytes of `edit` into `object`.
 	void ApplyFieldEdit(void* object, const FieldEdit& edit, bool isForward);
 
-	// True while a text field has lost the keyboard and not been drawn since: the text typed into it goes to the next widget of
-	// the same ID. The rows of every object have the same IDs, so an inspector that would show another object now draws the
-	// one it drew last once more.
+	// True while a text field has lost the keyboard and has not been drawn since: Dear ImGui gives the typed text to the next
+	// widget drawn with the same ID. The rows of every object have the same IDs, so an inspector that is about to show another
+	// object first draws the previous one once more.
 	bool HasUnappliedText();
 
 	// True while a slider or a number is held for the arrow keys (Space on it, until Space or Enter lets it go). As with the
 	// mouse button of a drag, its changes are one undo step until then.
 	bool IsValueHeldByKeyboard();
 
-	// True in the frame a control is taken. It changes nothing yet: a change of this frame is a text typed into another field,
-	// which is applied when that field loses the keyboard.
+	// True in the frame in which a control becomes active. That control changes nothing in this frame yet: a change reported
+	// now is text typed into another field, applied because that field lost the keyboard.
 	bool IsControlJustTaken();
 
-	// True when the mouse just ended the second click of a double click. A question that takes the place of the button that
-	// asks it, or of the question before it, does not count that click as its answer.
+	// True when the mouse button was just released from the second click of a double click. A question drawn where the button
+	// that opened it was, or where the previous question was, must not take that click as its answer.
 	bool IsDoubleClickEnding();
 
 	// Draws the name of a field and moves on to `columnX`, where its control starts (as ImGui::SameLine counts it). A name that

@@ -170,8 +170,8 @@ namespace
 		}
 	}
 
-	// The context menu of a value field on a card: the Inspector's reset actions. A field of a vector input also
-	// offers to reset its own component.
+	// Used by DrawResetMenuItems, the context menu of a value field on a card: the Inspector's reset actions, and for a field
+	// of a vector input also the reset of its own component.
 	void RecordContextItem(editor::Workspace& workspace, const char* label);
 
 	void DrawResetMenuItems(editor::Workspace& workspace, const ui::GraphView& view)
@@ -434,9 +434,10 @@ namespace editor
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToImVec4(ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND)));
 
-		// The canvas is the middle of the layout: dragging it does not take it out, and no panel becomes a second tab of it,
-		// which could not be taken out either. Asked for in every frame, because the layout file does not keep these flags.
-		// They hold for every tab of the place, so a Graph that already shares it goes without them until it is alone.
+		// The Graph stays in the middle of the layout: it cannot be undocked, and no other panel can become a tab of it,
+		// because such a tab could not be taken out again. Set in every frame, because the layout file does not keep these
+		// flags. The flags hold for every tab of the dock node, so a Graph that already shares its node goes without them
+		// until it is alone.
 		ImGuiWindowClass windowClass;
 
 		if (!IsGraphShared())
@@ -486,8 +487,9 @@ namespace editor
 			workspace.m_Canvas.m_ScreenOrigin + workspace.m_Canvas.m_ScreenSize * 0.5f
 		);
 
-		// The keys of the graph follow the pointer. The keyboard goes along with an edit, so that the next Ctrl+Z takes that
-		// edit back and not one of the Outliner, which takes the undo keys while it has the keyboard.
+		// The graph takes its keys while the pointer is over it, without the keyboard focus. An edit by key also gives it the
+		// focus, so that the next Ctrl+Z takes back that edit and not one of the Outliner, which takes the undo keys while it
+		// has the focus.
 		if (HasKeyEdit(workspace.m_Events))
 		{
 			ImGui::SetWindowFocus();

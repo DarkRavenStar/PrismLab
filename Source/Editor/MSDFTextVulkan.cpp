@@ -242,8 +242,8 @@ namespace
 
 		if (waitResult == VK_ERROR_DEVICE_LOST)
 		{
-			// The creation fails; say why, not just "text failed". This function only logs: the next fence wait of the UI host
-			// (or the render device's own wait) is what marks the device lost for the recovery check.
+			// The caller only learns that the creation failed, so the reason is logged here. The device is marked lost for
+			// the recovery check by the next fence wait of the UI host (or the render device's own wait).
 			CORE_LOG_ERROR("msdf text: the device was lost while the atlas was uploaded (VK_ERROR_DEVICE_LOST)");
 		}
 

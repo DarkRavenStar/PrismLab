@@ -27,8 +27,7 @@ namespace
 		if (!hasChunk || table.m_ChunkUsed + needed > table.m_ChunkCapacity)
 		{
 			const u64 capacity = std::max<u64>(core::STRING_TABLE_CHUNK_BYTES, needed);
-			// left unfilled: every byte read was written
-			// from the table's allocator
+			// the chunk is not cleared: only bytes that were written are read
 			char* chunk = static_cast<char*>(core::Allocate(table.m_Allocator, capacity, 1));
 
 			if (chunk == nullptr)

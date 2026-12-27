@@ -24,8 +24,8 @@ namespace
 	constexpr const char* IDLE_POWER_SAVE_LABEL = "IDLE (power-save)";
 	// The sparkline's top: at least this much above the 60 FPS line, so both budget lines show on a fast frame.
 	constexpr f32 SPARKLINE_HEADROOM = 1.25f;
-	// ... and at most this many 60 FPS budgets high: slower frames are drawn at the top edge, so the budget lines keep
-	// their place on a slow device instead of being pressed onto the bottom edge.
+	// The sparkline's top is at most this many 60 FPS budgets high. Slower frames are drawn at the top edge, so the budget
+	// lines keep their place on a slow device instead of being pressed onto the bottom edge.
 	constexpr f32 SPARKLINE_MAX_BUDGETS = 4.0f;
 	constexpr f32 PERCENTILE_50 = 0.50f;
 	constexpr f32 PERCENTILE_95 = 0.95f;

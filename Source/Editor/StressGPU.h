@@ -36,9 +36,10 @@ namespace editor
 {
 	struct EditorGPU;
 
-	// Everything the picture of UpdateStressGPU depends on. While none of it changes the picture on the texture is still right, so the
-	// renderer is not run and nothing is read back or uploaded (the readback waits for the GPU's fence). The scene's instances do not
-	// move after a build (StressPanel::m_SceneSerial names the build), so the camera, the size and the LOD error are all there is.
+	// Everything the picture of UpdateStressGPU depends on. While none of it changes, the picture on the texture is still
+	// right, so the renderer is not run and nothing is read back or uploaded (the readback waits for the GPU's fence). The
+	// scene's instances do not move after a build, so StressPanel::m_SceneSerial, which names the build, stands for all of
+	// them.
 	struct StressPictureKey
 	{
 		u32 m_SceneSerial = 0;

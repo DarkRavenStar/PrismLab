@@ -242,8 +242,8 @@ namespace
 		const u32 resetGroups = (StateWords(culler) + render::CULL_THREADS_PER_GROUP - 1) / render::CULL_THREADS_PER_GROUP;
 		// Native Vulkan with the async-compute tier: a phase that reads no pyramid of this frame (frustum only, occlusion phase 1)
 		// goes to the compute queue, and the draws that read its result wait for it through a timeline semaphore.
-		// Phase 2 and the history kernel read the pyramid the graphics
-		// queue has just built: they stay on the graphics queue. Without the tier both calls do nothing.
+		// Phase 2 and the history kernel read the pyramid the graphics queue has just built: they stay on the graphics
+		// queue. Without the tier both calls do nothing.
 		const bool isAsync = pyramid == nullptr;
 
 		if (isAsync)

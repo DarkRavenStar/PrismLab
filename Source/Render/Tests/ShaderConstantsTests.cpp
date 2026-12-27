@@ -1,7 +1,7 @@
 // Source/Render/Tests/ShaderConstantsTests.cpp
-// Host-free test of the numbers Cull.hlsl states a second time: they are copies of C++ constants (the Hi-Z sample limit, the
-// level count, the offsets group size, the state words), and a change on one side only would silently break the culler.
-// The test reads the shader text and compares each copy with the C++ constant it mirrors.
+// Host-free test of the numbers Cull.hlsl repeats from C++ constants (the Hi-Z sample limit, the level count, the offsets
+// group size, the state words). A change on one side only breaks the culler without a compile error, so the test reads the
+// shader text and compares each copy with the C++ constant it mirrors.
 
 #include <cstdio>
 #include <cstdlib>

@@ -1,8 +1,8 @@
 // Source/Editor/LifecycleWatch.h
-// Saves when SDL reports a lifecycle event that says the app may be killed. SDL does not queue these events: it only calls the
-// event watches, on the thread that reports them (Android and iOS: the main thread; OpenHarmony: the ArkTS thread), so
-// SDL_PollEvent never returns them and a save that is not made from the watch is not made. The save runs on the main thread,
-// which owns the document: a report from another thread queues it there and waits for it.
+// Saves when SDL reports a lifecycle event that says the app may be killed. SDL does not queue these events: it only calls
+// the event watches, on the thread that reports them (Android and iOS: the main thread; OpenHarmony: the ArkTS thread).
+// SDL_PollEvent never returns them, so the save has to be made from the watch. The save runs on the main thread, which owns
+// the document: a report from another thread queues it there and waits for it.
 // On a desktop the system ends the process at a shutdown or sign-out, too: Windows asks the windows first, others send SIGTERM,
 // which SDL reports as a quit. The watch saves for both, and on Windows when the window of the shell that started the editor is
 // closed.

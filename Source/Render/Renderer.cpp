@@ -1,5 +1,5 @@
 // Source/Render/Renderer.cpp
-// The CPU-driven forward renderer (SDL GPU and Vulkan backends).
+// The forward renderer (SDL GPU and Vulkan backends), with CPU or GPU culling.
 
 #include "Renderer.h"
 
@@ -130,8 +130,8 @@ namespace
 		u32 m_BrdfTable = 0;
 		// The frame's view-projection, the same 16 floats as FrameConstants::m_ViewProjection (rows in the order the frame table
 		// stores them). In push constants the vertex shader reads it once per draw: Arm GPUs promote push constants and uniform
-		// buffers into registers, where the frame table's storage loads ran on every vertex (Arm GPU Best
-		// Practices Developer Guide, 10.8 "Uniforms").
+		// buffers into registers, while storage loads from the frame table run on every vertex (Arm GPU Best Practices
+		// Developer Guide, 10.8 "Uniforms").
 		f32 m_ViewProjection[16] = {};
 	};
 
@@ -689,7 +689,6 @@ namespace
 		render::Renderer& renderer = frame.m_Renderer;
 		render::Device& device = frame.m_Device;
 		render::InstanceTable& instances = frame.m_Instances;
-		// Pack straight into the upload ring, in pieces that fit it.
 		const u32 pieceRows = render::UPLOAD_RING_BYTES / recordBytes / 2;
 
 		for (u32 done = 0; done < range.m_Count; done += pieceRows)
@@ -2299,16 +2298,14 @@ namespace render
 		stats.m_FrameDataLifetimePeakRollovers = 0;
 	}
 
-	// What: renders one frame of the scene tables into the renderer's colour target (and optionally reads it back).
-	// Where: the stress tool, the preview and the editor feed call it; it is the only place that both reads the tables and talks
-	// to the device, so the table code (RenderTables.cpp, Cull.cpp) stays host-free and testable without a GPU.
-	// The steps, in order:
+	// Renders one frame of the scene tables into the renderer's colour target and optionally reads it back. The stress tool,
+	// the preview and the editor feed call it. The table code (RenderTables.cpp, Cull.cpp) makes no device call, so it can be
+	// tested without a GPU. The steps, in order:
 	//   1. choose the culling path (DOD CPU path: CullInstances + sort + draw stream; or the GPU-driven tier, GPUCuller.cpp);
 	//   2. sync the GPU mirror of the tables, uploading only what changed (geometry/material version numbers, dirty row blocks);
 	//   3. build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it; on the CPU path
 	//      the Forward pass's prepare job does the cull, sort and stream, and the Uploads pass then uploads the row list it built;
 	//   4. fill FrameStats (timings, counts, bytes) for the stats panel and the benchmarks.
-	// The numbers in Docs/Benchmarks/Render.md call this the "CPU path".
 	bool RenderScene(
 		render::Renderer& renderer,
 		const render::MeshTable& meshes,

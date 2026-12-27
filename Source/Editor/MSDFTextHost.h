@@ -40,9 +40,9 @@ namespace editor
 		ui::MSDFAtlas m_Atlas;
 	};
 
-	// All fonts share ONE texture (the sheet: the fonts' atlases stacked, ui::PackMSDFAtlases) and ONE SDL render state, so the
-	// text of every font draws between a single begin callback and a single end callback (UI/MSDFCanvasText.h batches by that).
-	// The backends' m_HostData points at the host, which the draw callbacks read.
+	// All fonts share one texture (the sheet: the fonts' atlases stacked, ui::PackMSDFAtlases) and one SDL render state, so
+	// the text of every font draws between a single begin callback and a single end callback (UI/MSDFCanvasText.h batches by
+	// that). The backends' m_HostData points at the host, which the draw callbacks read.
 	struct MSDFTextHost
 	{
 		MSDFHostFont m_Fonts[MSDF_FONT_COUNT];

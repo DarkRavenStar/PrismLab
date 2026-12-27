@@ -323,8 +323,8 @@ namespace editor
 		ImGuiIO& io = ImGui::GetIO();
 		const bool wasKeptActive = io.ConfigInputTextEnterKeepActive;
 		io.ConfigInputTextEnterKeepActive = true;
-		// a field with a history claims Up and Down, and one with a completion Tab, which would move the keyboard to the list;
-		// the caller reads the arrows
+		// The history flag claims Up and Down and the completion flag claims Tab: these keys would otherwise move the
+		// keyboard to the list. The caller reads the arrows.
 		const ImGuiInputTextFlags claimedKeys = ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackCompletion;
 		const bool isChanged = ImGui::InputTextWithHint(label, hint, query, capacity, claimedKeys, KeepQueryText);
 

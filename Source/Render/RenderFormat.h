@@ -2,7 +2,7 @@
 // The one texture-format and attachment vocabulary of the renderer: TextureFormat, LoadOp, StoreOp and MAX_COLOR_ATTACHMENTS,
 // shared by the Device (Device.h), the frame graph (FrameGraph/FrameGraph.h) and texture compression (TextureCompression.h).
 // Host-free: no SDL or Vulkan header, so render_core (frame graph, compression) and render_gpu (Device) use the same enums and
-// no border needs a conversion switch.
+// need no conversion between them.
 //
 // What a format looks like in memory comes from one constexpr table (TEXTURE_FORMAT_INFO, one row per TextureFormat in enum
 // order, checked by static_assert): its block size and bytes per block, whether it is depth, sRGB-encoded or block-compressed,

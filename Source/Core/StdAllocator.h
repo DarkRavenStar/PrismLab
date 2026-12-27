@@ -31,7 +31,7 @@ namespace core
 		using propagate_on_container_swap = std::true_type;
 		using is_always_equal = std::false_type;
 
-		StdAllocator() = delete; // the allocator is always passed: no hidden heap
+		StdAllocator() = delete; // the allocator must be passed
 
 		// The underlying allocator and its context must outlive the containers using this adapter.
 		explicit StdAllocator(Allocator allocator)

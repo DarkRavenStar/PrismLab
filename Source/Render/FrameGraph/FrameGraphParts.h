@@ -1,7 +1,7 @@
 // Source/Render/FrameGraph/FrameGraphParts.h
-// What the parts of the frame graph's compile share: its temporaries, the lists of what a pass reads and writes, the one way a
-// compile fails, and the steps that live in files of their own. Users of the frame graph include FrameGraph.h.
-// The collectors run once or more per pass and compile, so they are inline.
+// What the source files of the frame graph's compile share: its temporaries, the lists of what a pass reads and writes, the
+// functions that report a failed compile, and the steps that have files of their own. Users of the frame graph include
+// FrameGraph.h. The collectors run at least once per pass and compile, so they are inline.
 //
 // USAGE:
 //   render::CompileState state(graph, pool, frame);   // CompileFrameGraph reserves its lists before the first step
@@ -116,9 +116,9 @@ namespace render
 		}
 	}
 
-	// Per resource while validation walks the surviving passes in order: the first and the newest pass that writes it,
-	// -1 = none so far. A pass notes its writes before its reads are checked, so "an earlier pass wrote it" is a first
-	// writer in front of the pass and "this pass writes it" is the newest writer being the pass itself.
+	// The first and the newest pass that writes a resource, while validation walks the surviving passes in order; -1 = none so
+	// far. A pass notes its writes before its reads are checked. An earlier pass wrote the resource when m_FirstWriter is
+	// before the current pass; the current pass writes it when m_LastWriter is the current pass.
 	struct ResourceWriters
 	{
 		i32 m_FirstWriter = -1;

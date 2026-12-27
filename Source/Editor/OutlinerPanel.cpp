@@ -58,9 +58,6 @@ namespace
 		}
 	}
 
-	// Lists the lines top to bottom: a depth-first walk that does not enter closed nodes. The ImGui id stack follows the
-	// path of each node (its index, then NODE_ROW_LABEL, also while it is renamed), so an open state is stored under the
-	// id of that path: a node that moves to another parent starts open again.
 	// Whether the node in `row` is above the node that is being renamed: it has to be open for the name field to be drawn.
 	[[nodiscard]] bool HoldsRenamedNode(editor::OutlinerPanel& panel, u32 row)
 	{
@@ -94,7 +91,10 @@ namespace
 			const scene::NodeHandle node = scene::HandleAt(sceneTables, row);
 			ImGui::PushID(static_cast<int>(node.m_Index));
 			const ImGuiID openStateId = ImGui::GetID(NODE_ROW_LABEL);
-			// Open unless the user closed it.
+			// The lines are listed top to bottom by a depth-first walk that does not enter closed nodes. A node is open
+			// unless the user closed it. The ImGui id stack follows the path of each node (its index, then NODE_ROW_LABEL,
+			// also while it is renamed), so an open state is stored under the id of that path: a node that moves to another
+			// parent starts open again.
 			const bool hasChildren = tree.m_FirstChild[row] != scene::NO_ROW;
 			bool isOpenStateSet = openStates.GetInt(openStateId, 1) != 0;
 
@@ -230,7 +230,7 @@ namespace
 	void RefreshUnsavedState(editor::OutlinerPanel& panel)
 	{
 		panel.m_HasUnsavedEdits = undo::IsModified(panel.m_History.m_Undo);
-		// "Discard edits and show the model" was about the edits there were, not about this one
+		// A press on "Discard edits and show the model" covers the edits made before it, not this one.
 		panel.m_IsModelChangeAllowed = false;
 	}
 
@@ -242,7 +242,7 @@ namespace
 		return panel.m_HasUnsavedEdits || isUndoneWhileWaiting;
 	}
 
-	// The scene as it is now is what the model or the file holds.
+	// Marks the scene as it is now as equal to the model or the file: nothing is unsaved.
 	void MarkSceneSaved(editor::OutlinerPanel& panel)
 	{
 		undo::MarkSaved(panel.m_History.m_Undo);
@@ -1012,7 +1012,8 @@ namespace
 		const bool isChanged = edits.m_Count > 0;
 		const bool isButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
 		const bool isHeld = isButtonDown || ui::IsValueHeldByKeyboard();
-		// typed into the field before, and applied only now that the next one is taken: a step of its own
+		// The text was typed into the previous field and is applied only now that another control is taken: it is a step of
+		// its own.
 		const bool isTyped = isTextUnapplied || ui::IsControlJustTaken();
 
 		if (isChanged)
@@ -1115,7 +1116,8 @@ namespace editor
 
 	bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key)
 	{
-		// The same file can hold other parts now: the scene keeps the shape it was made from, the next Load compares.
+		// The file may hold other parts than when the scene was filled from it: the scene keeps the shape it was made from,
+		// and the next Load compares the two.
 		panel.m_ModelShapeHash = ModelShapeHash(model);
 
 		if (panel.m_ModelKey == key)
@@ -1161,7 +1163,7 @@ namespace editor
 
 	bool OutlinerMayTakeModel(OutlinerPanel& panel, std::string_view key, bool isLoadDue)
 	{
-		// The key the scene was filled from keeps the scene (SetOutlinerModel), so it loses nothing.
+		// Loading the model the scene was filled from keeps the scene (SetOutlinerModel), so no edits are lost.
 		const bool isNewModel = isLoadDue && key != panel.m_ModelKey;
 		// a scene loaded after the choice stays; before the first model there is nothing else to show
 		const bool isAfterSceneLoad = panel.m_IsModelChoiceOutdated && panel.m_ModelKey != OUTLINER_MODEL_KEY_NONE;

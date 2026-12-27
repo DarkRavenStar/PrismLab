@@ -17,17 +17,17 @@ if(NOT metagenDir)
         get_filename_component(metagenDir "${candidate}" ABSOLUTE)
     endif()
 endif()
-# Code generation is part of every build: a build without metagen is a configure error, not a build with less in it.
+# Every build generates code, so a configure without metagen is an error.
 # A cross build to another OS (Android, OpenHarmony) cannot run a metagen built for its target, so it gets one built for
 # the build host, the way LLVM cross builds take a host llvm-tblgen through LLVM_TABLEGEN or LLVM_NATIVE_TOOL_DIR
 # (https://llvm.org/docs/CMake.html). Tools/Toolchains.py builds it and passes it in; Docs/Modules/Reflect.md explains.
 set(METAGEN_EXECUTABLE "" CACHE FILEPATH "metagen built for the build host; required when cross-compiling to another OS (Tools/Toolchains.py host-metagen)")
 set(METAGEN_HOST_STEP "python -I Tools/Toolchains.py host-metagen (Tools/Check.py and Tools/Android.py run it for you)")
-# A copy in Tools/Bin (git-ignored, outside Build/: a clean keeps it) serves the builds that do not build metagen's own tests,
+# A build without tests can use a copy in Tools/Bin (git-ignored, outside Build/, so a clean keeps it). The copy is used only
 # when `Metagen --source-hash` says it was built from the sources of this checkout (Tools/Common/SourceHash.cmake); the dates of
 # the files do not matter. It comes from the tools archive of a release, `python -I Tools/Toolchains.py host-metagen` or the
-# "build tools" tasks. Another version or none: the case below builds metagen with the rest. So does every build with tests:
-# MetagenTests compile the same library, and those tests are there to judge the metagen that this compiler makes.
+# "build tools" tasks. Without a matching copy, the last case below builds metagen with the rest. A build with tests always
+# builds it, because MetagenTests compile the same library and check the metagen that this compiler makes.
 include("${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Common/SourceHash.cmake")
 get_filename_component(metagenOwnDir "${CMAKE_CURRENT_LIST_DIR}/../../../Tools/Metagen" ABSOLUTE)
 set(metagenStableProgram "")
@@ -62,9 +62,9 @@ if(NOT TARGET Metagen AND (METAGEN_EXECUTABLE OR metagenStableProgram))
                             "the generated code can be out of date. Build it again with ${METAGEN_HOST_STEP}.")
         endif()
     endif()
-    # The build runs a copy of its own. An unpacked program keeps the date of its archive, so its date does not say that it was
-    # replaced: the copy gets a new date when its bytes change, and the code is then generated again. A program that is replaced
-    # between two configures is not used before it was looked at here.
+    # The build runs its own copy of the program. An unpacked program keeps the date of its archive, so its date does not show
+    # that it was replaced. The copy gets a new date when its bytes change, and the code is then generated again. A program that
+    # is replaced between two configures is not used until the next configure has checked it here.
     get_filename_component(metagenName "${metagenImported}" NAME)
     set(metagenCopy "${CMAKE_BINARY_DIR}/Tools/Metagen/Imported/${metagenName}")
     file(SHA256 "${metagenImported}" metagenBytes)
@@ -77,7 +77,8 @@ if(NOT TARGET Metagen AND (METAGEN_EXECUTABLE OR metagenStableProgram))
         file(COPY_FILE "${metagenImported}" "${metagenCopy}")
         file(TOUCH "${metagenCopy}")
     endif()
-    # a changed source or program configures again; a program of Tools/Bin that no longer fits is then left, and the case below compiles metagen
+    # A changed source or program triggers a new configure. If the program in Tools/Bin no longer matches the sources, that
+    # configure ignores it and the last case below builds metagen.
     tool_source_files(Metagen metagenSources)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${metagenImported}" ${metagenSources})
     add_executable(Metagen IMPORTED GLOBAL)

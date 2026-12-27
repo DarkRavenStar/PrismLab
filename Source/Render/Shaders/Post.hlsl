@@ -55,8 +55,8 @@ PostOutput VSPost(uint vertexIndex : SV_VertexID)
 	return output;
 }
 
-// The 13-tap downsample of the "next generation post processing" talk (Jimenez, 2014): four overlapping 2x2 box groups and the
-// centre, weighted 0.125 each for the corners groups and 0.5 in all for the middle, so no texel of the finer level is skipped.
+// The 13-tap downsample of the "next generation post processing" talk (Jimenez, 2014): five overlapping 2x2 box groups, four
+// at the corners weighted 0.125 each and one in the middle weighted 0.5, so no texel of the finer level is skipped.
 float3 Downsample13(Texture2D source, SamplerState sourceSampler, float2 uv, float2 texel, float limit)
 {
 	const float3 a = min(source.Sample(sourceSampler, uv + texel * float2(-2.0, -2.0)).rgb, limit);

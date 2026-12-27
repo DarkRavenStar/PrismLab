@@ -5,7 +5,8 @@
 # damaged-input tests).
 # Sources: https://clang.llvm.org/docs/ThreadSanitizer.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html,
 #          https://learn.microsoft.com/en-us/cpp/sanitizers/asan-building
-# Windows ASan uses HELP because the bounds of a newly created Windows fiber stack are not available before its first switch.
+# With AddressSanitizer on Windows the job system waits with JobWaitType::HELP: the stack bounds of a new Windows fiber are
+# not available before its first switch.
 set(PRISMLAB_SANITIZE "" CACHE STRING "Sanitizers to build with: address, undefined, thread (a list is allowed; thread excludes address)")
 
 if(PRISMLAB_SANITIZE)

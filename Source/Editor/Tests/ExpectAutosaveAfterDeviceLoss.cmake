@@ -1,8 +1,8 @@
 # Source/Editor/Tests/ExpectAutosaveAfterDeviceLoss.cmake
-# The scene is a real material document: the demo scenes have no file type, so nothing of theirs is ever saved.
 # A lost Vulkan device that cannot be made again ends the editor without a question, and the recovery itself may take the
-# process down; unsaved work must be in an autosave file by then. The run is headless, its autosave folder is FOLDER (PRISMLAB_TEST_AUTOSAVE_FOLDER), and the editor adds a
-# node before the loss so that there is unsaved work.
+# process down; unsaved work must be in an autosave file by then. The run is headless, its autosave folder is FOLDER
+# (PRISMLAB_TEST_AUTOSAVE_FOLDER), and the editor adds a node before the loss so that there is unsaved work. The scene is a
+# material document: the demo scenes have no file type, so they are never saved.
 # USAGE: cmake -DEDITOR=<PrismLabEditor> -DFOLDER=<empty or new folder> -DRECOVERY=<1 or crash>
 #        -DEXPECTED_EXIT=<exit code> -P ExpectAutosaveAfterDeviceLoss.cmake
 file(REMOVE_RECURSE "${FOLDER}")

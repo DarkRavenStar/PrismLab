@@ -603,7 +603,7 @@ TEST_CASE("UiARequestedCancelDropsANodeDrag")
 	HeadlessCanvas canvas;
 	StartNodeDrag(canvas);
 
-	// a second finger: the release that follows is not the user's
+	// as when a second finger lands: the release that follows must not drop the node
 	ui::RequestDragCancel(canvas.m_State);
 
 	canvas.SetButton(LEFT_BUTTON, false);
@@ -1711,7 +1711,7 @@ TEST_CASE("UiAViewFarAwayOrNotFiniteIsBoundedBeforeItIsDrawn")
 	REQUIRE(IsPanWithin(canvas, LARGEST_PAN));
 
 	canvas.m_Options.m_ShowGrid = true;
-	canvas.DrawFrame(); // ends: the grid loops are counted
+	canvas.DrawFrame(); // must return: the number of grid dots per axis is limited
 	CHECK(IsPanWithin(canvas, LARGEST_PAN));
 }
 
@@ -1798,7 +1798,7 @@ TEST_CASE("CanvasDrawsTextAndPreviewsAtEveryZoom")
 	canvas.m_Nodes[SOURCE_NODE].m_PreviewPixels = previewPixels;
 	canvas.m_Nodes[SOURCE_NODE].m_PreviewResolution = 1;
 
-	// below ui::CANVAS_LOD_LOW_ZOOM cards drop their previews and labels on purpose (CanvasLod... tests)
+	// below ui::CANVAS_LOD_LOW_ZOOM cards are drawn without previews and labels (CanvasLod... tests)
 	for (const f32 zoom : { 0.4f, 1.0f })
 	{
 		canvas.m_State.m_View.m_Zoom = zoom;
@@ -2457,9 +2457,9 @@ namespace
 	}
 } // namespace
 
-// Level of detail: zoomed out, 200 cards and their links are drawn as blocks and short lines, with at least half the vertices of
-// the full drawing, and the draw commands stay a handful.
-TEST_CASE("CanvasLod at low zoom draws a 200-node grid with at least half the vertices in few draw commands")
+// Level of detail: zoomed out, 200 cards and their links are drawn as blocks and short lines, with at most half the vertices of
+// the full drawing and within the draw command budget.
+TEST_CASE("CanvasLod at low zoom draws a 200-node grid with at most half the vertices in few draw commands")
 {
 	constexpr f32 LOD_ZOOM = 0.17f;
 	constexpr u32 MAX_DRAW_COMMANDS = 20;
@@ -2793,12 +2793,12 @@ namespace
 #else
 	// an unoptimized build runs the brute-force answer for every point about 50 times slower: fewer points keep the test inside its time limit
 	constexpr u32 HIT_RANDOM_POINTS = 1500;
-	// the fewer random points find fewer field hits (72 were found)
+	// fewer random points find fewer field hits (about 70)
 	constexpr u32 HIT_MIN_FIELD_HITS = 50;
 #endif
 	// a big graph checks every this-many-th card and link on its edges (each point costs a pass over all of them without the grid)
 	constexpr u32 HIT_MAX_EDGE_CASES = 300;
-	// more cards than the grid can file at the fitted zoom
+	// enough cards that the grid's entry storage has to grow
 	constexpr u32 HIT_TOO_MANY_NODES = 9000;
 	// the radius the canvas gives HitTestSocket at zoom 1 (CanvasInput.cpp: SOCKET_HIT_RADIUS * 0.8)
 	constexpr f32 HIT_PIN_RADIUS = ui::SOCKET_HIT_RADIUS * 0.8f;
@@ -3786,7 +3786,7 @@ TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 				canvas.m_State.m_Stats.m_VisibleLinkCount
 			);
 
-			// the label of the view is only true if the view shows what it says
+			// check that the view shows what its printed label says
 			const u32 visibleNodes = canvas.m_State.m_Stats.m_VisibleNodeCount;
 			const bool isNoneView = view.m_Pan.x == FAR_AWAY;
 
@@ -3808,8 +3808,8 @@ TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 	}
 }
 
-// What FindLinkedSockets and a scan over the card rows cost:
-// the cost of one call on 2000 chained cards, and how many 64-byte cache lines a scan over the card rows touches.
+// Prints the cost of one FindLinkedSockets call on 2000 chained cards, and how many 64-byte cache lines a scan over the card
+// rows touches.
 TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 {
 #ifdef NDEBUG

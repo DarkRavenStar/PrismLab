@@ -9,7 +9,7 @@
 // the grid (ResetRectOverlapGrid) the same way it does after a flush. Reset is O(1): cells carry the generation that filled them.
 //
 // HitGrid, further down, is the second use of the same 32 x 32 cells: it answers "which cards, frames and links are near this
-// point?" for mouse hit tests, from a flat counting-sorted table that takes about 20 KB and sits in the L1 cache.
+// point?" for mouse hit tests, from a flat counting-sorted table (about 20 KB on a normal canvas; it grows with a dense graph).
 
 #pragma once
 
@@ -61,12 +61,11 @@ namespace ui
 	// The cells divide a world rectangle (the part of the canvas on screen). Each cell lists, in ascending order, the ids of the
 	// items whose rectangle touches it; a hit test reads the one cell under the cursor (1 to 3 ids on a normal canvas) and runs
 	// its exact test on those, the topmost first, instead of on every item. The lists are packed in one array by a counting
-	// sort (count, prefix sum, place), so there are no per-cell allocations and no pointers to chase; nothing is allocated once
-	// the grid exists.
+	// sort (count, prefix sum, place), so there are no per-cell allocations and no pointers to follow.
 	//
-	// A grid is a pruning step and never the answer: it is only ever asked for a superset of the items a test can hit.
-	// Whatever it cannot hold (more than UINT32_MAX cell entries, an index past HIT_ID_INDEX_MASK, a point outside the area)
-	// is left to the caller's brute-force test, so a hit test gives the same result with or without it.
+	// The grid only narrows down which items a test looks at; the exact test decides. Whatever the grid cannot hold (more than
+	// UINT32_MAX cell entries, an index past HIT_ID_INDEX_MASK, a point outside the area) is left to the caller's brute-force
+	// test, so a hit test gives the same result with or without it.
 	//
 	// Two layers share the retained entry vector: cards (node and frame ids, built together) and links (built when the first link
 	// test asks). Storage grows as needed and is reused across frames so dense graphs stay indexed instead of falling back to

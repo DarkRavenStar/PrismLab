@@ -399,17 +399,17 @@ flowchart TD
     X --> D["counter - 1 with release order; Wait and IsCounterDone read zero with acquire"]
 ```
 
-1. `Submit` copies the lambda into the 40-byte payload of a 64-byte `Job` ([FillJob](../../Source/Jobs/JobSystem.h#L463)).
+1. `Submit` copies the lambda into the 40-byte payload of a 64-byte `Job` ([FillJob](../../Source/Jobs/JobSystem.h#L462)).
    Three `static_assert`s refuse a lambda that is too big, over-aligned or not trivially copyable, because queues move jobs with plain copies.
-2. [SubmitJob](../../Source/Jobs/JobSystem.cpp#L1316) adds one to the counter before the job is visible.
+2. [SubmitJob](../../Source/Jobs/JobSystem.cpp#L1315) adds one to the counter before the job is visible.
    Otherwise a fast thief could finish the job and drive the counter to zero while the submitter still has work to push.
    It then pushes on the queue that belongs to the calling thread: queue 0 for the creator, queue `i` for worker `i`, and one extra locked queue for any other thread (`OwnQueueIndex`).
    Submitting from the creator or a worker takes no lock.
-3. [WakeAfterPush](../../Source/Jobs/JobSystem.cpp#L1513) wakes a sleeping worker only if one is asleep (see "Sleeping and waking").
-4. A thread that wants work calls [TryPopJob](../../Source/Jobs/JobSystem.cpp#L2046):
+3. [WakeAfterPush](../../Source/Jobs/JobSystem.cpp#L1516) wakes a sleeping worker only if one is asleep (see "Sleeping and waking").
+4. A thread that wants work calls [TryPopJob](../../Source/Jobs/JobSystem.cpp#L2047):
    its own deque (newest first), then the overflow list, then a steal scan.
    A worker that finds nothing there also tries the background lane, then goes idle.
-5. [RunJob](../../Source/Jobs/JobSystem.cpp#L1604) calls the function and [CompleteJobCounter](../../Source/Jobs/JobSystem.cpp#L1653) subtracts one with an acquire-release compare-and-swap.
+5. [RunJob](../../Source/Jobs/JobSystem.cpp#L1605) calls the function and [CompleteJobCounter](../../Source/Jobs/JobSystem.cpp#L1654) subtracts one with an acquire-release compare-and-swap.
    So everything the job wrote is visible to the thread that reads zero with `IsCounterDone` (acquire).
 
 Measured floor for this path ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#inline-mode)):
@@ -440,18 +440,18 @@ flowchart LR
   Thieves write `m_Top`, the owner writes `m_Bottom`, and one shared line would make every push pay for the thieves' traffic.
   The owner also keeps `m_OwnerTop`, its last reading of `m_Top`, to test for a full ring without touching the thieves' line on every push.
   `m_Top` only grows, so a stale value can only make the ring look fuller than it is.
-- **Push** ([ChaseLevPush](../../Source/Jobs/JobSystem.cpp#L472), owner only):
+- **Push** ([ChaseLevPush](../../Source/Jobs/JobSystem.cpp#L471), owner only):
   write the slot words with relaxed stores, then publish with one release store of `m_Bottom`.
   A batch is published with that one store.
   When the ring is full it queues what fits and returns the count, and the caller sends the rest to the overflow list.
-- **Pop** ([ChaseLevPop](../../Source/Jobs/JobSystem.cpp#L503), owner only, newest job first):
+- **Pop** ([ChaseLevPop](../../Source/Jobs/JobSystem.cpp#L502), owner only, newest job first):
   1. Return at once if the deque looks empty (two relaxed loads).
   2. Store `m_Bottom - 1` to claim the newest slot, then a full fence, then read `m_Top`.
      The fence orders "claim" before "look at the thieves".
      Either a thief sees the smaller `m_Bottom`, or the owner sees the thief's larger `m_Top`.
   3. If more than one job was left, no thief can reach this one: copy it out and return.
   4. If it was the last job, race the thieves for it with the same compare-and-swap on `m_Top` that they use, and leave the deque empty either way.
-- **Steal** ([ChaseLevSteal](../../Source/Jobs/JobSystem.cpp#L555), any other thread, oldest job first):
+- **Steal** ([ChaseLevSteal](../../Source/Jobs/JobSystem.cpp#L554), any other thread, oldest job first):
   1. Return `EMPTY` at once if the deque looks empty.
   2. Load `m_Top`, full fence, load `m_Bottom`.
   3. Copy the slot, then compare-and-swap `m_Top` from `top` to `top + 1`.
@@ -475,7 +475,7 @@ Why this and not a lock:
 - The Chase-Lev deque is 1.7 to 6.5 times cheaper for one producer at 4 to 28 threads and, against the spin-locked deques, ran recursive fork-join about 5 percent faster ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#summary)).
 - A shared ring is cheaper for one producer, but it cannot run jobs that submit and wait (see "Known limits").
 
-The method is the one of Chase and Lev (2005) in the C11 memory-order form of Le et al. (2013) ([CHASE_LEV_DEQUE](../../Source/Jobs/JobSystem.h#L111)).
+The method is the one of Chase and Lev (2005) in the C11 memory-order form of Le et al. (2013) ([CHASE_LEV_DEQUE](../../Source/Jobs/JobSystem.h#L110)).
 The slots are atomic words, so the "read first, claim second" step is defined behaviour.
 
 ### Stealing
@@ -495,7 +495,7 @@ In `CHASE_LEV_DEQUE` mode that queue is a spin-locked ring of the same capacity 
 
 ### Sleeping and waking
 
-A worker runs [WorkerMain](../../Source/Jobs/JobSystem.cpp#L2432):
+A worker runs [WorkerMain](../../Source/Jobs/JobSystem.cpp#L2433):
 
 ```mermaid
 stateDiagram-v2
@@ -507,7 +507,7 @@ stateDiagram-v2
     Sleep --> Run: woken by a submit
 ```
 
-- **Poll.** [WaitForWork](../../Source/Jobs/JobSystem.cpp#L2510) calls `HasQueuedJobs` up to `WORKER_IDLE_POLL_COUNT` (256) times with a CPU pause between.
+- **Poll.** [WaitForWork](../../Source/Jobs/JobSystem.cpp#L2511) calls `HasQueuedJobs` up to `WORKER_IDLE_POLL_COUNT` (256) times with a CPU pause between.
   This keeps a worker awake across the short gap between two bursts, so a burst needs no wake-up call.
 - **Sleep.**
   With the default `WAIT_ON_ADDRESS` the worker counts itself in `m_SleeperCount`, reads the epoch `m_WakeCounter`, clears `m_IsWakePending`, fences and checks the queues once more.
@@ -531,7 +531,7 @@ A sleeper pays the wake-up latency of the operating system, which is the floor o
 
 ### Waiting
 
-`Wait(counter)` ([source](../../Source/Jobs/JobSystem.cpp#L2189)) is what makes nesting safe and keeps the caller useful:
+`Wait(counter)` ([source](../../Source/Jobs/JobSystem.cpp#L2190)) is what makes nesting safe and keeps the caller useful:
 
 1. With `SUSPEND_FIBER` it may park instead (see "Fiber wait").
 2. Otherwise it loops until `IsCounterDone`: pop and run any job from `TryPopJob`, even an unrelated one.
@@ -546,12 +546,12 @@ The price is the stack depth (see "Known limits") and, for a lock holder, the de
 
 ### ParallelFor: lazy binary splitting
 
-`ParallelFor(system, name, count, minimumItemsPerJob, fn)` runs `fn(begin, end, chunk)` once per chunk of `minimumItemsPerJob` items ([ParallelForErased](../../Source/Jobs/JobSystem.cpp#L3259)).
+`ParallelFor(system, name, count, minimumItemsPerJob, fn)` runs `fn(begin, end, chunk)` once per chunk of `minimumItemsPerJob` items ([ParallelForErased](../../Source/Jobs/JobSystem.cpp#L3260)).
 
 1. `minimumItemsPerJob` is clamped to `[1, count]`, and the chunk count is `ceil(count / minimumItemsPerJob)`.
    Chunk bounds are computed in 64 bits, so a huge `minimumItemsPerJob` cannot wrap.
 2. One chunk, inline mode or no system: run the chunks on the caller, in order.
-3. Otherwise the caller runs [RunRange](../../Source/Jobs/JobSystem.cpp#L3400) over all chunks and then calls `Wait` on a counter it keeps on its own stack.
+3. Otherwise the caller runs [RunRange](../../Source/Jobs/JobSystem.cpp#L3401) over all chunks and then calls `Wait` on a counter it keeps on its own stack.
 
 ```mermaid
 flowchart TD
@@ -595,7 +595,7 @@ struct Counter
 };
 ```
 
-It is 16 bytes ([JobSystem.h](../../Source/Jobs/JobSystem.h#L71)), asserted, because many are made per frame.
+It is 16 bytes ([JobSystem.h](../../Source/Jobs/JobSystem.h#L70)), asserted, because many are made per frame.
 `Submit` adds, the end of the job subtracts, and zero means done.
 Two high bits of `m_PendingCount` (`COUNTER_WAITER_BIT`, `COUNTER_RESUMING_BIT`) mark a parked fiber (see "Fiber wait").
 A job queued inside an `IsolationScope` carries one more bit, the low bit of its counter pointer, because the 64-byte record has no free field; the bit exists only between the push and `RunJob`.

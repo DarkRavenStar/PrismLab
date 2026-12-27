@@ -204,7 +204,7 @@ TEST_CASE("ViewerOrbitFollowsTheDrag")
 	CHECK(IsNear(orbit.m_Pitch, render::VIEWER_START_PITCH + DRAG_Y * render::CAMERA_RADIANS_PER_PIXEL));
 }
 
-// The turn that one frame adds after a night in which the picture was hidden, then the turns of normal frames.
+// One large turn, as the first frame adds it after the picture was hidden for hours, then the small turns of normal frames.
 TEST_CASE("AnAngleTurnsByItsStepHoweverFarItHasTurned")
 {
 	constexpr f32 HIDDEN_NIGHT = 65536.0f; // radians

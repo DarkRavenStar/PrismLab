@@ -56,8 +56,7 @@ namespace core
 	class FlatMap
 	{
 	public:
-		// the slot array comes from the allocator given; a map made without one uses core::HeapAllocator()
-		// (named, no hidden global).
+		// The slot array comes from the allocator given; a map made without one uses core::HeapAllocator().
 		FlatMap()
 			: m_Slots(StdAllocator<Slot>(HeapAllocator())) {}
 

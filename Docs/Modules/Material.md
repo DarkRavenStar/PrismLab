@@ -291,7 +291,7 @@ material::ShaderServiceDestroy(service);
   Windows uses `%TEMP%\prismlab_shaders` and keeps it.
   Other platforms make a new private folder (`mkdtemp`, mode 0700) and remove it at destroy.
   It is made under `$XDG_CACHE_HOME/prismlab`, else `~/.cache/prismlab`, else the temp folder.
-  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1350-L1375)).
+  The hash is a chain of XXH3 over those inputs ([ShaderHash](../../Source/Material/ShaderService.cpp#L1349-L1374)).
   The cache is in memory plus `<m_CacheDirectory>/<hash>.dxil|.spv`.
   The memory cache holds the plain blobs (immutable, reference counted), at most 512 of them: a new key arriving when it is full empties it ([BoundMemoryCache](../../Source/Material/ShaderService.cpp#L705-L720)).
   The disk file is a compressed frame of [Source/Compression](Compress.md).
@@ -319,16 +319,16 @@ material::ShaderServiceDestroy(service);
 
 ### How a request moves through ShaderService
 
-`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1513-L1552)) and the compile job do this:
+`SubmitShader` ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1512-L1551)) and the compile job do this:
 
 1. Compute the hash of the request (above).
 2. Take a ticket under the lock:
    a counter, so the order of the tickets is the order of the calls.
-3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1387-L1439)).
+3. Look for a blob outside the result table ([LoadReusableBlob](../../Source/Material/ShaderService.cpp#L1386-L1438)).
    A packaged blob (`SetPackagedShaderReader`, the read-only cache shipped with a build) wins.
    Otherwise, if the memory cache lacks the hash, the disk file is read and decompressed; a file that is not a valid frame is a miss.
    This runs on the calling thread and outside the lock.
-4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1448-L1513)):
+4. Under the lock ([BeginCompileJob](../../Source/Material/ShaderService.cpp#L1447-L1512)):
    - publish the blob that was found into the memory cache;
    - if the key's slot already holds a newer ticket, return (a slow older call never replaces a newer one);
    - set the cancel flag of the slot's previous request and give the slot a new ticket and a new flag;

@@ -554,8 +554,9 @@ if(PRISMLAB_BUILD_APPS)
                                            --scene stress --bench --instances 100 --frames 1 ${gpuOnlyOption})
         endforeach()
         prismlab_add_gpu_case(prismlab_render_viewer_bench COMMAND PrismLabRender --viewer grid --bench --instances 100 --frames 5)
-        # Guards against capturing block-local state by reference in the transmission passes (a Release-only crash otherwise: the
-        # passes run after the block ended, Debug keeps those stack slots intact). The bundled glTF models with glass go through the whole import, upload and frame graph, under the validation layer.
+        # The transmission passes run after the block that made them has ended, so they must not capture its locals by
+        # reference: a Release build would crash, while a Debug build keeps those stack slots intact. The bundled glTF models
+        # with glass go through the whole import, upload and frame graph, under the validation layer.
         foreach(glassModel ToyCar FlightHelmet_1k)
             prismlab_add_gpu_case(
                 prismlab_render_viewer_glass_${glassModel}

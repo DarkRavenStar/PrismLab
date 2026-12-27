@@ -7,9 +7,8 @@
 //   renderer.m_Particles = &particles;           // RenderScene then simulates before and draws inside the forward pass
 //   ...  DestroyParticles(particles);
 // Or by hand: RecordParticles(system, dt) between BeginFrame and the render pass, DrawParticles inside the pass.
-// What SDL GPU cannot do here (Docs/Benchmarks/Render.md): the draw count comes from a CPU-side constant (one command), there is no
-// DrawIndirectCount, so the live count is only the instance count of that one command; the particle pipeline does not enable
-// blending, so particles are opaque discs.
+// SDL GPU has no DrawIndirectCount, so the number of draws is a constant (one command) and the live count is that command's
+// instance count (Docs/Benchmarks/Render.md). The particle pipeline does not enable blending: particles are opaque discs.
 
 #pragma once
 

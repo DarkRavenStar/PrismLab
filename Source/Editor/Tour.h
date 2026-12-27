@@ -2,10 +2,10 @@
 // Guided tours: a tour is a JSON file of steps (reflected TourFile, read by Source/Reflect), played on a fresh document.
 // Each step has a text, an optional command that edits the document (add a node, connect, set a typed value, undo, ...), an
 // optional highlight (a panel or a node the overlay outlines and brings to the front) and an optional panel setup (a panel
-// opened in a given mode, the same names as --app.open-panel). Next applies the step's command as an ordinary undoable
-// edit; Back returns to the state the step started from (a jump in the undo tree), so a tour is undo and redo with
-// captions, and whatever the user does between steps stays in the history as a branch.
-// Plain structs (the file, the run) and free functions over IDocument; no tour object, no virtuals.
+// opened in a given mode, the same names as --app.open-panel). Next applies the step's command as an ordinary undoable edit;
+// Back returns to the state the step started from (a jump in the undo tree). What the user does between steps stays in the
+// history as a branch.
+// Plain structs (the file, the run) and free functions over IDocument.
 // The overlay that draws the text and the highlight is in TourOverlay.cpp; this file needs no window, so the tests run it.
 // Pointer commands (MOVE_POINTER .. RUN_COMMAND) change nothing when Next applies them: while their step is shown, the tour's
 // virtual pointer (TourPointer, TourPointer.cpp) moves to a named widget (WidgetTable.h) and feeds Dear ImGui the clicks,

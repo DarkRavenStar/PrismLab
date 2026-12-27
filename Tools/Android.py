@@ -45,7 +45,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
-# six lines open every tool; tool_common.load_tool loads the others).
+# five lines open every tool; tool_common.load_tool loads the others).
 tool_common = sys.modules.get("ToolCommon")
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
@@ -774,7 +774,7 @@ def run_on_emulator(
         else:
             raise SystemExit("Android.py: the emulator did not finish booting")
         evidence.append(f"emulator {avd} booted as {serial}")
-        # the Android version and the memory page size of the image: the 16 KB page proof and the API 29 run read this line
+        # the Android version and the memory page size of the image, so the printed evidence shows what the APK ran on
         _, api = adb(found, serial, "shell", "getprop", "ro.build.version.sdk")
         _, page_size = adb(found, serial, "shell", "getconf", "PAGE_SIZE")
         evidence.append(f"android api {api.strip()}, page size {page_size.strip()} bytes")

@@ -16,8 +16,8 @@ WHERE IT RUNS
     Each row uses the preset's compiler and environment (Tools/Toolchains.py, default window on Windows and linux-gcc on Linux),
     the per-test memory cap of Check.py (Tools/TestMemoryCap.py) and a ctest --timeout.
 
-USAGES
-    By hand, as above; before a merge that touches CMake options.
+WHEN TO RUN IT
+    Before merging a change to the CMake options.
 
 HOW TO USE
     python -I Tools/TestMatrix.py list                    print the rows

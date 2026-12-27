@@ -14,7 +14,7 @@ linux-gcc linux-clang (the Android and OpenHarmony presets only configure and bu
 builds Tools/Metagen for this machine first (Tools/Toolchains.py host-metagen), and their smoke step checks that the built
 material library holds the generated node catalogue).
   default   window on Windows (MinGW GCC + Ninja + ccache, the main tree Build/Window), linux-gcc elsewhere
-  all       every preset
+  all       every preset except zig
 A requested compiler or toolchain that is not installed FAILS (cell MISSING) unless it is named in --allow-missing.
 A test that skipped (ctest: exit code 77) is not a pass: the cell reads PASS+nSKIP and the skipped names are listed; with
 --require gpu (default with --compilers all; "--require none" turns it off) a skipped GPU test on a Windows preset fails the
@@ -67,7 +67,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
-# six lines open every tool; tool_common.load_tool loads the others).
+# five lines open every tool; tool_common.load_tool loads the others).
 tool_common = sys.modules.get("ToolCommon")
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
@@ -472,7 +472,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
     cells = {step: "SKIP" for step in BUILD_STEPS}
     info = TOOLCHAINS.resolve(preset)
     if not info["found"]:
-        # A requested toolchain that is absent is a failure, not a pass-by-omission, unless the run allows it.
+        # A requested toolchain that is absent is a failure unless the run allows it.
         if preset in allow_missing:
             return cells, 0.0, "", f"SKIP (allowed): {info['detail']}", {}
         cells = {step: "MISSING" for step in BUILD_STEPS}
@@ -933,7 +933,7 @@ def lint_step():
     ruff_version = run_limited([sys.executable, "-m", "ruff", "--version"], cwd=ROOT)
     if ruff_version.returncode != 0 and "No module named ruff" in ruff_version.stderr:  # only a missing module skips
         output += "ruff: skipped, not installed (python -m pip install ruff)\n"
-    elif ruff_version.returncode != 0:  # a broken install is a failure with its message, not a silent skip
+    elif ruff_version.returncode != 0:  # a broken install is a failure and its message is shown
         output += ruff_version.stdout + ruff_version.stderr
         code += 1
     else:
@@ -1013,8 +1013,8 @@ def merge_step_results(results):
 
 
 def step_status(name, code, options):
-    """SKIP for a None code, PASS for 0; format differences are a WARN unless --enforce-format, which also fails a format step that
-    checked nothing; everything else FAIL."""
+    """SKIP for a None code, PASS for 0. Format differences are a FAIL, as is a format step that checked nothing;
+    with --no-enforce-format they are a WARN and a SKIP. clang-tidy findings are a WARN. Everything else is a FAIL."""
     if code is None:
         return "FAIL" if name == "format" and options is not None and options.enforce_format else "SKIP"
     if code == 0:
@@ -1041,8 +1041,8 @@ def report_failure_tail(status, out, name=None):
 
 
 def report_format(status, out, options):
-    # Files that differ are a WARN by default;
-    # --enforce-format makes them a FAIL. A formatter that cannot be built is always a FAIL.
+    # Files that differ are a FAIL by default; --no-enforce-format makes them a WARN. A formatter that cannot be built is always
+    # a FAIL.
     if status == "WARN":
         return [
             "format: "
@@ -1219,7 +1219,7 @@ def selftest():
 
 
 def main():
-    # Captured tool output can hold characters the console code page lacks (a check mark from a test runner crashed the summary under cp1252).
+    # Captured tool output can hold characters the console code page lacks (a check mark under cp1252): replace them.
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="PrismLab check")
@@ -1370,7 +1370,7 @@ def main():
         return merge_step_results([*cleaned_spirv, spirv_step(presets, options.config, spirv_required)])
 
     extras = []
-    # One table of the steps that run after the compiler matrix: (name, enabled, function(options, presets) -> (code or None, output), report).
+    # One table of the steps that run after the compiler matrix: (name, enabled, function() -> (code or None, output), report).
     # A code of None is SKIP; `report` turns (status, output) into the lines printed above the table.
     steps = (
         ("format", True, lambda: format_step(not options.format_clang_only), lambda status, out: report_format(status, out, options)),

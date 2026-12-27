@@ -18,7 +18,7 @@
 //   parallel  graph::ForEachNodeByLevel as it is: one jobs::ParallelFor per level, with `--min-items` nodes per job at least
 //   hybrid    bench code only: a level with fewer than two jobs' worth of nodes runs inline, wider levels use ParallelFor
 // "x" is serial ms over that run's ms (above 1 = faster than serial). Every result is checked, node by node, against a
-// reference computed in graph::TopologicalOrder, so a fast wrong pass cannot print a number.
+// reference computed in graph::TopologicalOrder; a wrong one stops the run.
 
 #include <algorithm>
 #include <chrono>

@@ -19,7 +19,7 @@
 
 namespace
 {
-	constexpr u32 SETTINGS_LOCK_WAIT_MILLISECONDS = 1000; // a save takes a few; the end of the editor waits for this one
+	constexpr u32 SETTINGS_LOCK_WAIT_MILLISECONDS = 1000; // a save takes a few ms; closing the editor waits at most this long
 
 	bool HasRecentFile(const std::vector<std::string>& recentFiles, const std::string& path)
 	{

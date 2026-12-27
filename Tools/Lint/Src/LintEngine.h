@@ -1,7 +1,7 @@
 // Tools/Lint/Src/LintEngine.h
-// Runs the selected rules of a LintConfig over a tree: gathers each rule's files (Python's sorted rglob order), reads and
-// analyses every file once on all cores, then judges serially in report order and prints exactly the lines Tools/Lint.py
-// prints for the same rules (failures, notes, then the rule's summary line).
+// Runs the selected rules of a LintConfig over a tree: gathers each rule's files (in the order of Python's sorted rglob),
+// reads and analyses every file once on all cores, then judges serially in report order and prints, for each rule, its
+// failures, its notes and its summary line.
 
 #pragma once
 
@@ -45,8 +45,8 @@ namespace prismlint
 		bool m_PrintFunctionBaseline = false;
 		// 0: one per hardware thread
 		u32 m_Workers = 0;
-		// the incremental cache file (LintCache.h); empty: no cache is read or written (--no-cache). It stands for runs without
-		// m_Only and m_HasContents, and is rewritten only by runs without m_HasFileFilter.
+		// the incremental cache file (LintCache.h); empty: no cache is read or written (--no-cache). Runs with m_Only or
+		// m_HasContents do not use it; a run with m_HasFileFilter reads it and does not write it.
 		std::filesystem::path m_CachePath;
 		// TOOL_SOURCE_HASH of the running program, part of the cache's identity: two programs may share a size and a date. Optional.
 		std::string m_ToolHash;
@@ -91,8 +91,8 @@ namespace prismlint
 	bool ParseBaselineCount(std::string_view field, i64& count);
 
 	// The files under root/dirs with one of `suffixes` (all when empty) outside any folder or file named in `exemptParts`, as
-	// repository-relative paths with forward slashes, each folder in the order of Python's sorted(Path.rglob("*")); a file under overlapping `dirs` is listed once, where it first
-	// appears.
+	// repository-relative paths with forward slashes, each folder in the order of Python's sorted(Path.rglob("*")). A file
+	// under overlapping `dirs` is listed once, where it first appears.
 	bool ScanPaths
 	(
 		const std::filesystem::path& root,

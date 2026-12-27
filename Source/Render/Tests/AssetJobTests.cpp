@@ -1,7 +1,7 @@
 // Source/Render/Tests/AssetJobTests.cpp
-// Proves glTF import is a real user of the shared job system: a model imported at any worker count equals the one imported
-// inline, and the job system's ParallelFor item counter moves by exactly one item per primitive. An importer that converted
-// its primitives in a plain loop would leave the counter at zero and fail here.
+// glTF import on the shared job system: a model imported at any worker count equals the one imported inline, and the job
+// system's ParallelFor item counter moves by one item per primitive for the conversion and one for the mesh optimisation.
+// An importer that converted its primitives in a plain loop would not move the counter by that much and fails here.
 
 #include <cstring>
 #include <string>

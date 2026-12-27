@@ -23,11 +23,9 @@ namespace
 	constexpr int EXIT_CLEAN = 0;
 	constexpr u32 RECURSION_BUFFER_BYTES = 1024;
 
-	// The kernel core dump is not under test (the handler writes its own report). The program disables kernel core dumps so a
-	// deliberate
-	// crash leaves no large dump behind. Some systems route dumps through a pipe handler, and the kernel ignores a zero
-	// RLIMIT_CORE for a piped dump, so the process is also marked not dumpable, which skips the dump however it is routed. The
-	// crash handler under test still runs.
+	// Keeps the crash from leaving a large kernel core dump; the crash handler under test writes its own report and still runs.
+	// A core size limit of zero is not enough: the kernel ignores RLIMIT_CORE for a dump that goes through a pipe handler, so
+	// the process is also marked not dumpable, which skips the dump however it is routed.
 	void DisableKernelCoreDump()
 	{
 #if !defined(_WIN32)

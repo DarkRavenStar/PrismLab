@@ -311,7 +311,8 @@ namespace
 	}
 } // namespace
 
-// The last run was left out: these texels, up to 255 values of a block, were black.
+// The code of the last run ends in the last byte of the data. A decoder that left this run out would make these texels, up to
+// 255 values of a block, black.
 TEST_CASE("PIZEXRThatEndsWithARunIsDecodedToItsLastTexel")
 {
 	const std::vector<u8> file = MakePIZEXRThatEndsWithARun();
@@ -330,7 +331,8 @@ TEST_CASE("PIZEXRThatEndsWithARunIsDecodedToItsLastTexel")
 	}
 }
 
-// The rows of a narrower last tile were looked for as if it had the full width: past the end of its data.
+// The last tile is narrower than the others: looking for its rows as if it had the full width would read past the end of its
+// data.
 TEST_CASE("TiledPIZEXRWithANarrowLastTileIsDecoded")
 {
 	const std::vector<u8> file = MakeTiledPIZEXR();
@@ -349,7 +351,8 @@ TEST_CASE("TiledPIZEXRWithANarrowLastTileIsDecoded")
 	}
 }
 
-// The rows of an uncompressed file were written at the place of their entry in the table, far behind a picture of one row.
+// Writing each row of an uncompressed file at the place of its entry in the offset table would go far past a picture of one
+// row.
 TEST_CASE("EXRThatSaysItHasMoreRowsThanItsPictureIsReadInsideThePicture")
 {
 	constexpr u32 FALSE_BLOCK_COUNT = 1'000'000; // 4 MB of rows behind a picture of 4 bytes
@@ -364,7 +367,7 @@ TEST_CASE("EXRThatSaysItHasMoreRowsThanItsPictureIsReadInsideThePicture")
 	CHECK((rgb == std::vector<f32>{ LEFT_TEXEL, LEFT_TEXEL, LEFT_TEXEL }));
 }
 
-// Each of these was decoded with bytes from behind its block, and the picture was accepted.
+// Decoding any of these would read bytes from behind its block, so the file is refused.
 TEST_CASE("EXRBlocksShorterThanTheirContentAreRefused")
 {
 	// An empty bitmap (its first byte behind its last), then Huffman data of no bytes.
@@ -379,7 +382,7 @@ TEST_CASE("EXRBlocksShorterThanTheirContentAreRefused")
 	CHECK_FALSE(IsEXRDecoded(MakeEXRWithBlock(exr_test::Compression::NONE, exr_test::ChannelType::UINT, cutInteger)));
 }
 
-// The values that were missing were taken for zero: the picture opened, black.
+// Taking the missing values for zero would open the file as a black picture.
 TEST_CASE("PIZBlockWhoseHuffmanDataEndsEarlyIsRefused")
 {
 	constexpr exr_test::Compression PIZ = exr_test::Compression::PIZ;
@@ -394,7 +397,7 @@ TEST_CASE("PIZBlockWhoseHuffmanDataEndsEarlyIsRefused")
 	CHECK_FALSE(IsEXRDecoded(MakeEXRWithBlock(PIZ, FLOAT, MakePIZBlock({}, 0, 0))));
 }
 
-// The bits of the integers were taken for those of 32-bit floats: a black picture.
+// Taking the bits of the integers for those of 32-bit floats would give a black picture.
 TEST_CASE("EXRWithIntegerChannelsIsDecodedToItsValues")
 {
 	const std::vector<u8> three = { 3, 0, 0, 0 };

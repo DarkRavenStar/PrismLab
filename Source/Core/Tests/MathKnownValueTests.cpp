@@ -31,8 +31,8 @@ TEST_CASE("KnownPerspectiveMatrixSquare")
 	//   row 0: t / aspect = 1 on the diagonal;  row 1: t = 1.
 	//   row 2: far / range = 3 / -2 = -1.5 and near * far / range = 3 / -2 = -1.5  (depth = (-1.5 z - 1.5) / -z).
 	//   row 3: (0, 0, -1, 0) copies -z into w for the perspective divide.
-	// Check of the depth row: z = -1 (near) -> -1.5 * -1 - 1.5 = 0 over w = 1 -> 0;  z = -3 (far) -> 4.5 - 1.5 = 3 over w = 3 ->
-	// 1.
+	// Check of the depth row: z = -1 (near) -> -1.5 * -1 - 1.5 = 0 over w = 1 -> 0;
+	// z = -3 (far) -> 4.5 - 1.5 = 3 over w = 3 -> 1.
 	const f32 expected[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1.5f, -1.5f, 0, 0, -1, 0 };
 	CheckMatrix(core::Perspective(core::PI * 0.5f, 1.0f, 1.0f, 3.0f), expected, TRIG);
 }
@@ -95,11 +95,11 @@ TEST_CASE("KnownLookAtMatrices")
 	{
 		// Eye (0, 0, 5) looking at the origin, up +y.
 		//   f = normalize(target - eye) = (0, 0, -1).
-		//   s = normalize(cross(f, up)) = cross((0, 0, -1), (0, 1, 0)) = (0 * 0 - (-1) * 1, (-1) * 0 - 0 * 0, 0 * 1 - 0 * 0) = (1, 0,
-		// 0).
+		//   s = normalize(cross(f, up)) = cross((0, 0, -1), (0, 1, 0))
+		//     = (0 * 0 - (-1) * 1, (-1) * 0 - 0 * 0, 0 * 1 - 0 * 0) = (1, 0, 0).
 		//   u = cross(s, f) = cross((1, 0, 0), (0, 0, -1)) = (0 * -1 - 0 * 0, 0 * 0 - 1 * -1, 0) = (0, 1, 0).
-		//   rows: (s, -dot(s, eye)) = (1, 0, 0, 0);  (u, -dot(u, eye)) = (0, 1, 0, 0);  (-f, dot(f, eye)) = (0, 0, 1, -5);  (0, 0, 0,
-		// 1).
+		//   rows: (s, -dot(s, eye)) = (1, 0, 0, 0);  (u, -dot(u, eye)) = (0, 1, 0, 0);  (-f, dot(f, eye)) = (0, 0, 1, -5);
+		//     (0, 0, 0, 1).
 		// The world origin lands at view z = -5 (five units in front of the camera), the eye at the view origin.
 		const f32 expected[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -5, 0, 0, 0, 1 };
 		CheckMatrix
@@ -128,8 +128,8 @@ TEST_CASE("KnownLookAtMatrices")
 	}
 	{
 		// Eye (2, 0, 0) looking at the origin, up +y: the camera looks along -x.
-		//   f = (-1, 0, 0).  s = cross(f, up) = cross((-1, 0, 0), (0, 1, 0)) = (0 * 0 - 0 * 1, 0 * 0 - (-1) * 0, (-1) * 1 - 0 * 0) =
-		// (0, 0, -1).
+		//   f = (-1, 0, 0).
+		//   s = cross(f, up) = cross((-1, 0, 0), (0, 1, 0)) = (0 * 0 - 0 * 1, 0 * 0 - (-1) * 0, (-1) * 1 - 0 * 0) = (0, 0, -1).
 		//   u = cross(s, f) = cross((0, 0, -1), (-1, 0, 0)) = (0 * 0 - (-1) * 0, (-1) * (-1) - 0 * 0, 0 * 0 - 0 * (-1)) = (0, 1, 0).
 		//   rows: (0, 0, -1, -dot(s, eye) = 0);  (0, 1, 0, 0);  (-f = (1, 0, 0), dot(f, eye) = -2);  (0, 0, 0, 1).
 		// The world origin lands at view (0, 0, -2): two units in front.  World -z (to the right of the eye) lands at view +x.
@@ -246,8 +246,8 @@ TEST_CASE("KnownProductsAndTransforms")
 TEST_CASE("KnownRotations")
 {
 	// A rotation about +y by 90 degrees (right-handed) takes +x to -z and +z to +x.
-	//   MakeAffine uses rows (c, 0, s), (0, 1, 0), (-s, 0, c) with c = cos 90 = 0 and s = sin 90 = 1; column 0 = (c, 0, -s) = (0,
-	// 0, -1).
+	//   MakeAffine uses rows (c, 0, s), (0, 1, 0), (-s, 0, c) with c = cos 90 = 0 and s = sin 90 = 1;
+	//   column 0 = (c, 0, -s) = (0, 0, -1).
 	const core::Vec3 x = core::TransformPoint
 	(
 		core::MakeAffine
@@ -270,8 +270,8 @@ TEST_CASE("KnownRotations")
 	CHECK(std::fabs(x.x) <= TRIG);
 	CHECK(std::fabs(x.y) <= TRIG);
 	CHECK(std::fabs(x.z + 1.0f) <= TRIG);
-	// The quaternion of that rotation: axis (0, 1, 0), half angle 45 degrees: (0, sin 45, 0, cos 45) = (0, 0.70710678, 0,
-	// 0.70710678).
+	// The quaternion of that rotation: axis (0, 1, 0), half angle 45 degrees:
+	//   (0, sin 45, 0, cos 45) = (0, 0.70710678, 0, 0.70710678).
 	const core::Quat q = core::QuatFromAxisAngle
 	(
 		{
@@ -287,8 +287,8 @@ TEST_CASE("KnownRotations")
 	CHECK(std::fabs(q.z) <= TRIG);
 	CHECK(std::fabs(q.w - 0.70710678f) <= TRIG);
 	// Its matrix from the standard formula with x = z = 0, y = w = 0.70710678 (yy = 0.5, yw = 0.5):
-	//   row 0: (1 - 2 * (yy + zz), 2 * (xy - zw), 2 * (xz + yw)) = (0, 0, 1);  row 1: (0, 1, 0);  row 2: (2 * (xz - yw), ...) =
-	// (-1, 0, 0).
+	//   row 0: (1 - 2 * (yy + zz), 2 * (xy - zw), 2 * (xz + yw)) = (0, 0, 1);  row 1: (0, 1, 0);
+	//   row 2: (2 * (xz - yw), ...) = (-1, 0, 0).
 	const f32 expected[16] = { 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1 };
 	CheckMatrix(core::QuatToMat4(q), expected, TRIG);
 	// And the identity quaternion gives the identity matrix.
@@ -352,7 +352,7 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 	// Sphere cases (centre, radius) -> inside? The distance to a plane is n . c + d; a sphere is kept when it is >= -radius.
 	//   (0, 0, -2) r 0.1       : inside everything (left plane: (0 + 2) * 0.7071 = 1.41 >= 0).
 	//   (-5, 0, -2) r 0.1      : left plane: (-5 + 2) * 0.7071 = -2.12 < -0.1 -> outside.
-	//   (0, 0, -0.5) r 0.1     : near plane: -z - 1 = -0.5 < -0.1 -> outside (in front of the near plane's inside half-space).
+	//   (0, 0, -0.5) r 0.1     : near plane: -z - 1 = -0.5 < -0.1 -> outside (between the eye and the near plane).
 	//   (0, 0, -0.95) r 0.1    : near plane: 0.95 - 1 = -0.05 >= -0.1 -> inside (the sphere crosses the near plane).
 	//   (0, 0, -3.05) r 0.1    : far plane: -3.05 + 3 = -0.05 >= -0.1 -> inside (crosses the far plane).
 	//   (0, 0, -3.5) r 0.1     : far plane: -0.5 < -0.1 -> outside.

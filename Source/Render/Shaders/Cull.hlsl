@@ -67,13 +67,13 @@ static const uint MODE_PHASE_2 = 2;
 static const uint HIZ_BASE_SHIFT = 1;
 // Occlusion.h: a sphere needing more texels per axis counts as visible
 static const int HIZ_MAX_SAMPLES_PER_AXIS = 4;
-// The state buffer: one count and one offset per mesh slot, then the extra words (GPUCuller.h holds the same numbers).
+// The state buffer: one count and one offset per bucket, then the extra words (GPUCuller.h holds the same numbers).
 static const uint STATE_WORDS_PER_SLOT = 2;
 // Levels per mesh, full mesh included (RenderTables.h MAX_GPU_LOD_COUNT).
 static const uint LOD_COUNT = 4;
 // A level is only picked when the sphere's nearest point is farther than this in front of the camera (world units).
 static const float LOD_MIN_NEAR_DEPTH = 1e-3;
-// CSOffsets threads (GPUCuller.cpp CULL_OFFSETS_THREADS)
+// CSOffsets threads (GPUCuller.h CULL_OFFSETS_THREADS)
 static const uint OFFSETS_GROUP_SIZE = 256;
 static const uint STATE_EXTRA_WORDS = 4;
 static const uint STATE_TOTAL = 0; // the extra words, counted from the end of the offsets
@@ -111,7 +111,7 @@ HIZ_LEVEL(11);
 [[vk::binding(4, 1)]] RWStructuredBuffer<uint> g_BucketPositions : register(u4, space1);
 [[vk::binding(0, 2)]] ConstantBuffer<CullParameters> g_CullParameters : register(b0, space2);
 
-// Where the extra word `word` (STATE_TOTAL ...) is in the state buffer.
+// Number of (level, mesh slot) buckets. StateExtraWord below gives the place of an extra word (STATE_TOTAL ...) in g_State.
 uint BucketCount()
 {
 	return g_CullParameters.meshSlotCount * LOD_COUNT;

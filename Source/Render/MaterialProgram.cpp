@@ -242,7 +242,7 @@ namespace render
 			isFilled = EndFrame(device, {}, nullptr) && isUploaded;
 		}
 
-		// A texture without its pixel would be sampled as it is: dropped, so that the next try makes it again.
+		// The texture has no pixel yet: destroy it, so that the next try makes it again.
 		if (!isFilled)
 		{
 			CORE_LOG_ERROR("render: the white texture of the material program could not be made (retried at the next poll)");

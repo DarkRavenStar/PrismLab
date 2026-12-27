@@ -1,6 +1,6 @@
 // Source/Render/Tests/RenderSystemsTests.cpp
-// Proves the render systems are real users of the shared job system: results byte-equal to the serial reference at every
-// worker count and steal seed, and the job system's ParallelFor item counter moves by exactly the rows the system owns.
+// The render systems on the shared job system: results byte-equal to the serial reference at every worker count and steal
+// seed, and the job system's ParallelFor item counter moves by exactly the rows the system owns.
 // A system that looped on its own instead of calling ParallelFor would leave the counter at zero and fail here.
 
 #include <cmath>

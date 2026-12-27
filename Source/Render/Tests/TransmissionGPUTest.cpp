@@ -1,9 +1,8 @@
 // Source/Render/Tests/TransmissionGPUTest.cpp
 // KHR_materials_transmission and KHR_materials_volume in the model viewer, per backend: a glass sphere in front of a backdrop
-// of
-// a red and a blue half shows the backdrop through itself, which an opaque sphere of the same colour does not;
-// - transmission: the pixels left and right of the sphere's centre take the red and the blue of the backdrop, the opaque sphere
-//     shows no such split;
+// of a red and a blue half shows the backdrop through itself, which an opaque sphere of the same colour does not;
+//   - transmission: the pixels left and right of the sphere's centre take the red and the blue of the backdrop, the opaque
+//     sphere shows no such split;
 //   - refraction: a thick sphere bends the rays, so the right side of it shows the red half where a thin one shows the blue;
 //   - volume attenuation: a sphere that absorbs green and blue shows a darker, redder backdrop than one that does not;
 //   - a sphere of roughness 0 does not blur that border at all;
@@ -101,8 +100,7 @@ namespace
 	}
 
 	// A wall made of a red half (left) and a blue half (right), and a white sphere of `glass` in front of it, centred on the
-	// wall's
-	// border: left of the sphere's centre the backdrop is red, right of it blue.
+	// wall's border: left of the sphere's centre the backdrop is red, right of it blue.
 	render::ModelAsset MakeProbeModel(const Glass& glass)
 	{
 		render::ModelAsset model;
@@ -219,12 +217,10 @@ namespace
 		f32 m_Radius = 0.0f;
 	};
 
-	// Where the sphere of the probe scene is in a picture of the camera below: the viewer orbits the centre of the model's
-	// bounding
-	// sphere at the distance that fits it (the same arithmetic as ViewerRender), straight along -z, so the sphere at the origin
-	// sits at the camera's depth and a little off the centre, by the bounding sphere's own offset. A clear glass sphere hardly
-	// shows
-	// against what it refracts, so its disc cannot be found from the picture.
+	// Where the sphere of the probe scene is in a picture of the camera below. The viewer orbits the centre of the model's
+	// bounding sphere at the distance that fits it (the same arithmetic as ViewerRender) and looks straight along -z. The glass
+	// sphere is at the origin, so it sits a little off the centre of the picture, by the bounding sphere's own offset. Its disc
+	// cannot be found from the picture, because clear glass hardly shows against what it refracts.
 	Probe LocateSphere(const render::ModelViewer& viewer, const render::ViewerCamera& camera)
 	{
 		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);

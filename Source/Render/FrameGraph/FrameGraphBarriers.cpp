@@ -461,7 +461,7 @@ namespace
 		return isOk;
 	}
 
-	// Moves one resource to what a pass needs, recording a transition when one is owed:
+	// Moves one resource to what a pass needs. It records a transition in these cases:
 	//   * the pass writes (it must wait for every earlier read and write: write after read, write after write);
 	//   * the layout changes, or the pass throws the contents away;
 	//   * the pass reads at a stage or with an access that no transition since the last write has covered (read after write).
@@ -891,8 +891,8 @@ namespace render
 		return true;
 	}
 
-	// 7. barriers: walk the passes in order, remember per resource its last writer and the readers since, and record what the
-	//    order owes (only between different compiled passes: passes merged into one render pass share their memory)
+	// 7. barriers: walk the passes in order, remember per resource its last writer and the readers since, and record a barrier
+	//    for every hazard (only between different compiled passes: passes merged into one render pass share their memory)
 	bool PlanBarriers(CompileState& s)
 	{
 		render::FrameGraph& graph = s.m_Graph;

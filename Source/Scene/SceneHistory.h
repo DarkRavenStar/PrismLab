@@ -36,7 +36,7 @@ namespace scene
 		COUNT,
 	};
 
-	// The scene's change domain; bind it to the SceneTables (SceneBindings below) for every undo call.
+	// The scene's change domain; every undo call needs it bound to the SceneTables (undo::DomainBinding).
 	extern const undo::ChangeDomain SCENE_CHANGES;
 
 	// One side of a REPARENT: the parent (a null handle = a root) and the place among its children, so an undo puts the

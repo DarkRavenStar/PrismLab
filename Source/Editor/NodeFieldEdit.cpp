@@ -55,8 +55,8 @@ namespace
 			ui::InspectorLabel(fieldPath.substr(dot == std::string::npos ? 0 : dot + 1).c_str());
 	}
 
-	// Appends the change of one field of one node when the bytes differ from what the row holds now.
-	// A typed "nan" passes the inspector's clamp (both of its comparisons are false): such a width is not stored.
+	// True for a width that is not a number: a typed "nan" passes the inspector's clamp (both of its comparisons are false).
+	// AddChange, which appends the change of a field whose bytes differ from what the row holds, leaves such a width out.
 	bool IsNotANumberWidth(u32 offset, const std::vector<u8>& newBytes)
 	{
 		const bool isWidth = offset == offsetof(editor::NodeSettings, m_Width);

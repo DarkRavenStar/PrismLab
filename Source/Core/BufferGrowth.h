@@ -5,8 +5,8 @@
 // frame, so the new capacity has headroom: half as much again (`bytes + bytes / 2`). The arithmetic is in u64 integers: in
 // u32 (or through a float) a 3 GiB request would wrap or lose precision, and the buffer would come out smaller than asked.
 //
-// Failure is a value, not a silent success: when the device cannot create the bigger buffer, the old buffer and its capacity
-// stay as they were and render::GrowBuffer (Render/BufferGrowth.h) says FAILED, so the caller skips the upload instead of copying into nothing.
+// When the device cannot create the bigger buffer, the old buffer and its capacity stay as they were and render::GrowBuffer
+// (Render/BufferGrowth.h) returns FAILED, so the caller can skip the upload.
 //
 //     u32 capacity = 0;
 //     BufferHandle vertices;

@@ -437,9 +437,9 @@ namespace
 		return resolved;
 	}
 
-	// Records the planned transitions rows [first, first + count) (Device::RecordTransitions), the graph's resource indices
-	// resolved to this frame's device handles, plus an optional physical-aliasing memory barrier. Called for every compiled
-	// pass, also one with no rows: the device then knows the plan owes that pass no barrier.
+	// Records the planned transitions in rows [first, first + count) (Device::RecordTransitions), with the graph's resource
+	// indices resolved to this frame's device handles, plus an optional physical-aliasing memory barrier. It is called for
+	// every compiled pass, also one with no rows: the call tells the device that the plan has no barrier for that pass.
 	void RecordPlannedTransitions(
 		const render::FrameGraph& graph,
 		const render::FrameGraphGPUPool& gpuPool,

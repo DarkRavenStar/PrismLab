@@ -122,7 +122,7 @@ namespace render
 		std::vector<u32> m_BlendDraws; // alpha-blended, back to front
 		// transmissive (KHR_materials_transmission), back to front
 		std::vector<u32> m_TransmissionDraws;
-		// world centre of every draw: what both lists are sorted by
+		// world centre of every draw: what the three lists are sorted by
 		std::vector<core::Vec3> m_DrawCenters;
 		// working storage of the sorts; its contents mean nothing between frames
 		std::vector<u32> m_SortScratch;
@@ -151,13 +151,13 @@ namespace render
 	};
 
 	// Refills `lists` from the visible draws that have indices, sorted by the distance from `eye` to the centre of each
-	// instance's bounding sphere, equal distances in model order. Opaque and alpha-masked draws go front to back (the depth test
-	// then rejects hidden pixels early), all single-sided ones before the double-sided ones. Alpha-blended draws go back to front
-	// (nearest last, so it blends over the farther ones); so do transmissive draws, in a list of their own. A graph material
-	// replaces every model material and is opaque, so with one all draws are in the opaque list; what is double-sided in the
-	// model stays double-sided. When supplied, the frustum
-	// excludes spheres outside the camera view; shadow casters must be collected separately.
-	// A transmissive material is in m_TransmissionDraws instead of the blended or opaque list.
+	// instance's bounding sphere, equal distances in model order. Opaque and alpha-masked draws go front to back (the depth
+	// test then rejects hidden pixels early), all single-sided ones before the double-sided ones. Alpha-blended draws go back
+	// to front (nearest last, so it blends over the farther ones). Transmissive draws go back to front too, in
+	// m_TransmissionDraws instead of the blended or opaque list. A graph material replaces every model material, so with one
+	// all draws are in the opaque list, or in the blended list when it is BLENDED; what is double-sided in the model stays
+	// double-sided. With a `frustum`, draws whose spheres are outside the camera view are left out; shadow casters must be
+	// collected separately.
 	void BuildViewerDrawListsSystem
 	(
 		ViewerDrawLists& lists,
@@ -173,8 +173,8 @@ namespace render
 	//   * shadow (when `includesShadow`): every visible, non-blended draw with indices, whether in the camera view or not, keyed
 	//     by (masked, material when masked, full index range, base vertex). An opaque caster's material does not matter to a
 	//     depth-only draw, so one mesh casts in one batch whatever its materials. Unmasked batches come first, then the masked
-	//     ones grouped by material; the pass has no colour, so the order does not change the map. With a graph material every
-	//     caster is opaque, as in the camera pass.
+	//     ones grouped by material; the pass has no colour, so the order does not change the map. With an opaque graph
+	//     material every caster is opaque, as in the camera pass; with a blended one there are no shadow batches.
 	//   * opaque: m_OpaqueDraws keyed by (pipeline variant, material unless a graph material replaces them all, the index
 	//     range of lists.m_DrawRanges, base vertex). Batches go in the order of their nearest instance, so the pass stays
 	//     front to back and single-sided before double-sided, as the list is.

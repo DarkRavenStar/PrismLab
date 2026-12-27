@@ -155,9 +155,9 @@ namespace
 		return ui::Scaled(HIGHLIGHT_PADDING);
 	}
 
-	// The top-right corner of the Tour window: inside the graph canvas when it is wide enough, so the window covers only
-	// the drawing and never part of a text panel (over the Inspector, its clipped lines showed at the window's edges);
-	// else the top right of the main viewport.
+	// The top-right corner of the Tour window: inside the graph canvas when it is wide enough, so the window covers only the
+	// drawing and never part of a text panel (whose cut-off lines would show at the window's edges); else the top right of the
+	// main viewport.
 	ImVec2 TourWindowCorner(const editor::Workspace& workspace)
 	{
 		const ui::CanvasState& canvas = workspace.m_Canvas;
@@ -310,7 +310,8 @@ namespace
 				ui::ClearSelection(workspace.m_Canvas);
 			}
 
-			// One call whose label switches: the page lists "Start", and the label it shows now is a row too.
+			// The label switches: Tests/WidgetNames.txt lists the button as "Start", and the label it shows now is recorded
+			// too.
 			ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Start");
 
 			if (run.m_ShownStep != editor::NO_TOUR_INDEX)
@@ -505,7 +506,7 @@ namespace editor
 		ImGui::SameLine();
 		const bool isStopPressed = ImGui::Button(run.m_Status == editor::TourStatus::FINISHED ? "Close" : "Stop");
 
-		// One call whose label switches: the page lists "Close", and the label it shows now is a row too.
+		// The label switches: Tests/WidgetNames.txt lists the button as "Close", and the label it shows now is recorded too.
 		ui::RecordWidget(&workspace.m_Widgets, "Workspace/Button/Close");
 
 		if (run.m_Status != editor::TourStatus::FINISHED)

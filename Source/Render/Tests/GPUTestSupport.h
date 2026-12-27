@@ -1,7 +1,7 @@
 // Source/Render/Tests/GPUTestSupport.h
-// What every GPU test program and the PrismLabRender tool shared as copies: the skip exit code, the
-// --backend / --disable-tier options, device creation with the skip message, SavePNG, picture comparison and the closing
-// PASS / FAIL line. Linked as prismlab_render_gpu_test_support (Source/Render/CMakeLists.txt).
+// Shared by the GPU test programs and the PrismLabRender tool: the skip exit code, the --backend / --disable-tier options,
+// device creation with the skip message, SavePNG, picture comparison and the closing PASS / FAIL line.
+// Linked as prismlab_render_gpu_test_support (Source/Render/CMakeLists.txt).
 
 #pragma once
 

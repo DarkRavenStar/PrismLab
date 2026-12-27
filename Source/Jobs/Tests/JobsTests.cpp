@@ -57,7 +57,7 @@ namespace
 
 	constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
 
-	// Shared workload for the help-while-wait tests below (same shape as the Fib in Bench/JobsBench.cpp).
+	// Shared workload for the help-while-wait tests below (same shape as Fibonacci in Bench/JobsBench.cpp).
 	// Recursive fork-join: the parent submits two children and waits for them from inside a job.
 	u64 Fibonacci(jobs::JobSystem& system, u32 n)
 	{
@@ -625,7 +625,7 @@ TEST_CASE("JobsStealSeedsChangeOrderNotResult")
 	}
 }
 
-// Guards the thread_local ThreadSlot (system pointer + index): a worker of A is thread 0 as far as B is concerned.
+// Guards the thread_local ThreadSlot (system id + index): a worker of A has thread index 0 in B.
 TEST_CASE("JobsSecondSystemOnAWorkerThread")
 {
 	// A job of system A uses system B: B must treat that thread as an external thread and still make progress.
@@ -725,7 +725,8 @@ TEST_CASE("JobsBurstsAfterIdleGapsRunEverything")
 	// longer than the worker sleep timeout, so workers are asleep
 	constexpr auto GAP = std::chrono::milliseconds(3);
 
-	std::atomic<u32> total{ 0 }; // declared before the system: the destructor drains jobs that still touch it
+	// declared before the system: the destructor waits for running jobs, which touch it
+	std::atomic<u32> total{ 0 };
 	jobs::JobSystem system(8u);
 
 	for (u32 round = 0; round < ROUND_COUNT; ++round)
@@ -1065,7 +1066,7 @@ TEST_CASE("JobsSubmitBatchCountsEveryJob")
 	}
 }
 
-// ChaseLev deques have one owner each: a thread that is neither the creator nor a worker must use the locked foreign
+// Chase-Lev deques have one owner each: a thread that is neither the creator nor a worker must use the locked foreign
 // queue. Several such threads submit, ParallelFor and wait at once, while the creator does the same.
 TEST_CASE("JobsForeignThreadsShareTheSystem")
 {
@@ -1140,17 +1141,18 @@ TEST_CASE("JobsForeignThreadsShareTheSystem")
 	}
 }
 
-// Every wake kind must pick bursts up after the workers went to sleep (the Futex path has no timeout to fall back on).
+// Every wake type must pick bursts up after the workers went to sleep (WAIT_ON_ADDRESS has no timeout to fall back on).
 TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 {
-	// longer than the idle polls and the CondVar sleep timeout
+	// longer than the idle polls and the CONDITION_VARIABLE sleep timeout
 	constexpr auto GAP = std::chrono::milliseconds(3);
 
 	for (jobs::JobWakeType wake : WAKE_TYPES)
 	{
 		for (jobs::JobQueueType queue : QUEUE_TYPES)
 		{
-			std::atomic<u32> total{ 0 }; // declared before the system: the destructor drains jobs that still touch it
+			// declared before the system: the destructor waits for running jobs, which touch it
+			std::atomic<u32> total{ 0 };
 			jobs::JobSystem system(jobs::JobSystemDesc
 			{
 				.m_WorkerThreadCount = 8,
@@ -1745,7 +1747,7 @@ TEST_CASE("JobsFiberWaitInBackgroundJobGivesItsPlaceBack")
 		3 * FIBER_TEST_TIMEOUT
 	);
 
-	// If the job were not given back, the late job would still be queued here and this wait would run it, so the test fails
+	// If the place were not given back, the late job would still be queued here and this wait would run it, so the test fails
 	// instead of hanging.
 	jobs::Wait(system, outer);
 	CHECK(observations.m_WasWaiterParked.load());
@@ -2649,8 +2651,8 @@ namespace
 	constexpr u32 BACKGROUND_ABSENCE_WINDOW_MILLISECONDS = 30;
 	// long enough for the workers to be asleep
 	constexpr u32 SLEEP_PAST_WORKER_IDLE_MILLISECONDS = 20;
-	// how long a Wait spins on a running background job while the lane's lock count is watched: millions of spins when it
-	// takes the lock on each one, none when it does not
+	// how long a Wait spins on a running background job while the lane's lock count is watched: the count rises by millions
+	// when the Wait takes the lock on every spin, and does not rise when it takes none
 	constexpr u32 EMPTY_LANE_OBSERVATION_MILLISECONDS = 30;
 
 	// Holds the one worker of a system until `release` is set, so nothing can leave a queue on its own.
@@ -2686,8 +2688,8 @@ namespace
 	};
 } // namespace
 
-// The claim of the lane: a thread waiting for something else does not pick up a long job, and a plain Submit of the
-// same job in the same position is exactly what it picks up (the control).
+// A thread waiting for something else does not pick up a long job from the background lane. The control submits the same job
+// with plain Submit, and there the waiting thread does pick it up.
 TEST_CASE("JobsWaitDoesNotPickUpBackgroundJobs")
 {
 	for (bool useBackgroundLane : { true, false })
@@ -3753,9 +3755,8 @@ namespace
 	}
 } // namespace
 
-// A minimumItemsPerJob larger than the count is one chunk. With minimumItemsPerJob near UINT32_MAX, `count + minimumItemsPerJob
-// - 1` must not wrap to a small number
-// and make the chunk count 0, so every item still runs.
+// A minimumItemsPerJob larger than the count is one chunk. With minimumItemsPerJob near UINT32_MAX,
+// `count + minimumItemsPerJob - 1` must not wrap to a small number and make the chunk count 0: every item still runs.
 TEST_CASE("JobsParallelForWithAHugeMinimumItemsPerJobVisitsEveryItemOnce")
 {
 	constexpr u32 MAX_ITEM_COUNT = 100;

@@ -11,9 +11,10 @@
 
 Cross builds (android-*, ohos-*) generate their reflection code with a metagen built for the build host, the way LLVM
 cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
-Tools/Check.py build it first (Build/HostTools/Metagen) and pass it to CMake as METAGEN_EXECUTABLE through the environment
-variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the configure stops (Source/Reflect/Cmake/MetagenTool.cmake).
-The copy at that stable path keeps the permission bits of the built program, so a Linux host can run it.
+Tools/Check.py build it first (in Build/HostTools/Metagen, then copied to Tools/Bin) and pass the copy to CMake as
+METAGEN_EXECUTABLE through the environment variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the
+configure stops (Source/Reflect/Cmake/MetagenTool.cmake). The copy keeps the permission bits of the built program, so a
+Linux host can run it.
 
 A command that runs through Tools/VSDev.cmd is read by cmd, so an argument holding ^ & | < > ( or ) is put in double quotes (a
 test regex keeps its ^). A command over its time limit, or interrupted, is killed with everything it started: `taskkill /T` on
@@ -52,7 +53,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
-# six lines open every tool; tool_common.load_tool loads the others).
+# five lines open every tool; tool_common.load_tool loads the others).
 tool_common = sys.modules.get("ToolCommon")
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
@@ -603,8 +604,8 @@ def environment(info):
 
 EXIT_TIMEOUT = 124  # the exit code `timeout` uses: the command was killed after its time limit
 
-# Host tools of the cross builds. The presets that cannot run what they build; each gets HOST_METAGEN_ENV set to the
-# host metagen (CMakePresets.json reads it into METAGEN_EXECUTABLE).
+# The environment variable that hands the host metagen to a cross build, which cannot run what it builds
+# (CMakePresets.json reads it into METAGEN_EXECUTABLE).
 HOST_METAGEN_ENV = "PRISMLAB_HOST_METAGEN"
 HOST_TOOLS_DIR = ROOT / "Build" / "HostTools"
 METAGEN_SOURCE = ROOT / "Tools" / "Metagen"

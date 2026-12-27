@@ -185,9 +185,9 @@ namespace
 		return true;
 	}
 
-	// A viewer made again (after a lost device) holds no model. When the choice is not the model the Outliner scene was filled
-	// from (it waits over unsaved edits, or did not load), the choice does not bring that model back: it is loaded here, inside
-	// this frame, and the scene stays as it is.
+	// A viewer made again after a lost device holds no model. When the chosen model is not the one the Outliner scene was
+	// filled from (the choice waits over unsaved edits, or did not load), nothing else brings the scene's model back: it is
+	// loaded here, inside this frame, and the scene stays as it is.
 	void RestoreShownModel(
 		editor::ModelViewerGPU& gpu,
 		editor::ModelViewerPanel& panel,
@@ -292,8 +292,8 @@ namespace
 			return;
 		}
 
-		// Chosen again it must be due again: the choice made now can be one the Outliner gate holds, which leaves this path
-		// recorded as loaded.
+		// Forget that this path was loaded, so that choosing the model again loads it. Nothing else resets the path when the
+		// Outliner holds the new choice back (OutlinerMayTakeModel).
 		if (gpu.m_LoadedModelPath == loadingPath)
 		{
 			gpu.m_LoadedModelPath = NO_MODEL_PATH;
@@ -325,8 +325,8 @@ namespace
 
 		if (load.m_Path != panel.m_Request.m_ModelPath)
 		{
-			// The dropped model must be due again when it is chosen again: the other choice can be one the Outliner gate holds,
-			// which leaves this path recorded as loaded.
+			// Forget that the dropped model was loaded, so that choosing it again loads it. Nothing else resets the path when
+			// the Outliner holds the other choice back (OutlinerMayTakeModel).
 			if (gpu.m_LoadedModelPath == load.m_Path)
 			{
 				gpu.m_LoadedModelPath = NO_MODEL_PATH;
@@ -343,7 +343,7 @@ namespace
 			gpu.m_HasModelLoadFailed = true;
 			editor::TakeModelLoadResult(load);
 
-			// a model held over unsaved edits is gone with it: the question and a permission already given expire
+			// The failed model no longer waits over unsaved edits: withdraw the question and a permission already given.
 			if (outliner != nullptr)
 			{
 				outliner->m_IsModelChangeWaiting = false;
@@ -353,7 +353,7 @@ namespace
 			return;
 		}
 
-		// The Outliner gate is asked now, not when the load started: edits made while loading must not be lost.
+		// Ask the Outliner now and not when the load started: edits made while loading must not be lost.
 		if (outliner != nullptr)
 		{
 			const bool mayTakeModel = editor::OutlinerMayTakeModel(*outliner, panel.m_Request.m_ModelPath, true);
@@ -684,7 +684,8 @@ namespace editor
 
 			if (outliner != nullptr && isNewChoice)
 			{
-				// Another model held over unsaved edits, and a permission for it, are gone. The new one asks when it is ready.
+				// Withdraw the question about another model that waits over unsaved edits, and a permission for it. The new
+				// model asks when it is ready.
 				OutlinerMayTakeModel(*outliner, request.m_ModelPath, false);
 			}
 		}

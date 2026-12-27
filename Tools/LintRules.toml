@@ -8,7 +8,7 @@
 #       python -IB Tools/Lint.py --selftest         # check the engine starts and speaks the launcher's protocol
 # A rule table may set `enabled = false` to turn the rule off (--only never runs a disabled rule).
 # Keys are checked against a schema: an unknown or misspelt key, a wrong type, or a dirs / scan_dirs folder that does not exist
-# is an error, never a silent default.
+# is an error.
 # Baselines only shrink: a violation they do not list fails; a row that is fixed is a note asking to drop it.
 
 # Acronyms keep their capitals in PascalCase names: UIPanel, not UiPanel; GPUBuffer, not GpuBuffer.
@@ -17,14 +17,12 @@
 # A folder name is checked like a file name (CLI, not Cli) and reported once, with the first file below it;
 # check_filenames = false turns off both. The folders and files of scan_dirs are read whatever their suffix.
 [acronyms]
-# SPIRV to LLDB: the acronyms added for the file, folder and name check (DXC, GDB, KTX, LLDB, TOML, ...)
 preferred = ["UI", "IBL", "IR", "ID", "IO", "GPU", "CPU", "PBR", "HLSL", "MSDF", "SDL", "LOD", "SRGB", "HDR", "RGB", "RGBA", "BRDF", "SIMD",
              "API", "DPI", "UTF", "EXR", "PNG", "JSON", "XML", "CLI", "SPIRV", "KTX", "ASTC", "SSE", "NEON", "DOD", "VK", "OHOS",
              "MSAA", "UV", "OS", "URL", "CI", "TSV", "TOML", "CSV", "DXC", "GDB", "LLDB",
              "GLTF", "URI", "WSL"]  # GLTFImport, ContentURI, WSLCrashDumps
 check_filenames = true
 check_declarations = true
-# Docs and Cmake are scanned too
 scan_dirs = ["Source", "Tests", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Metagen/Src", "Tools/Lint/Src", "Docs", "Cmake"]
 exempt_parts = ["ThirdParty", "Golden", "Malformed"]
 baseline = "Tools/AcronymBaseline.tsv"
@@ -42,8 +40,7 @@ baseline = "Tools/FunctionLengthBaseline.tsv"
 # (same files as [function_length]). Flatten with early return / continue or a helper. Documented exceptions only:
 # allowed = { "Source/A.cpp:Type::Function" = { max = 4, reason = "why" } }; the depths may shrink, never grow.
 [control_nesting]
-# The limit is 2. The functions that are 3 deep are listed below, so
-# new and rewritten functions keep to 2; a listed one may not get deeper, and its row goes when it is flattened.
+# The functions listed in `allowed` are 3 deep; they may not get deeper, and a row goes when its function is flattened.
 max_depth = 2
 
 allowed = { "Source/Reflect/JSON.cpp:ReadJSONString" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Render/Vulkan/VulkanDevice.cpp:ChooseQueues" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Scene/ModelScene.cpp:FillSceneFromModel" = { max = 3, reason = "depth 3: flatten it when the function is next edited" } }
@@ -55,9 +52,7 @@ allowed = {}
 
 # Hot modules stay data-oriented and lock-free (Docs/CONTRIBUTING.md, "Hot modules"): no node-based or type-erased std containers,
 # no mutex. Test and benchmark folders are exempt (a benchmark compares against the std containers on purpose).
-# max_uses caps the cold sites that still use one (per file and name); caps never grow.
-# The rule covers all of Source/; the sites in Jobs, Editor and Material
-# are the caps below and only go down.
+# The rule covers all of Source/. max_uses caps the cold sites that still use one (per file and name); caps never grow.
 [hot_containers]
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
@@ -147,7 +142,8 @@ description = "an if or while condition that joins operands with && or || and co
 dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
-# Plain operands (variables, members, comparisons, !x) may be joined freely. A call (IsReady(x), list.size() > 0) or a transformation inside a joined condition is the case.
+# Plain operands (variables, members, comparisons, !x) may be joined freely. A function call inside a joined condition
+# (IsReady(x), list.size() > 0) is reported.
 # The condition may span lines; sizeof, alignof, decltype, casts and CORE_/MARK_ macros are not calls here.
 scanner = "compound_condition"
 message = "joined condition (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
@@ -175,7 +171,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "build", "Build"] # a tool built in 
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 483
+max_uses = 427
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"
@@ -332,7 +328,7 @@ message = "control flow in a macro body: write a function instead (macros never 
 code_only = false
 max_uses = 0
 
-# Two ratchets. Each cap only falls.
+# The caps of the next two rules only go down.
 # Explicit lifetimes: no raw heap call outside the allocator layer.
 [[regex_rules]]
 id = "no_raw_heap_calls"
@@ -358,7 +354,8 @@ code_only = true
 max_uses = 0
 
 # A loop inside a loop over the same count or the same range is O(n^2).
-# A hit is a prompt to write the defence next to the code (why not O(n), memory and cache cost) or to restructure; the count only falls.
+# For each hit, restructure the loop, or say in a comment beside it why it is not O(n) and what it costs in memory and cache.
+# The count only goes down.
 [[regex_rules]]
 id = "nested_loop_same_bound"
 description = "two nested loops run to the same bound or over the same range: O(n^2) must defend itself in a comment or be restructured"
@@ -370,8 +367,7 @@ message = "nested loops over the same bound: O(n^2) needs a written defence"
 code_only = true
 max_uses = 15
 
-# Lint rules over all of
-# Source/, each with a cap that only goes down. The lock rule is [hot_containers] above.
+# The rules below scan all of Source/, each with a cap that only goes down. The lock rule is [hot_containers] above.
 # Every rule has a bad sample and a good sample in Tools/Lint/Tests/CLITests.py, so a rule that stops matching fails a test.
 
 [[regex_rules]]

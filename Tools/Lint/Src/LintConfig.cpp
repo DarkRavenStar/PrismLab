@@ -1,6 +1,6 @@
 // Tools/Lint/Src/LintConfig.cpp
-// The LintRules.toml schema as data (one KeySpec row per key, the tables and kinds of the LintRules.toml schema) and the
-// checks and conversion that read it.
+// The LintRules.toml schema as data (its tables, the key types and one KeySpec row per key) and the checks and conversion that
+// read it.
 
 #include "LintConfig.h"
 

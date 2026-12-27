@@ -1,9 +1,9 @@
 // Source/Platform/FileRead.h
 // Reading a whole file by a UTF-8 path, the counterpart of FileWrite.h.
 // Free functions, no state.
-// Why: on Windows `std::fopen(char*)` reads the path in the ANSI code page, so a file saved under a folder with a non-ASCII
-// name (a user name with an accent) could be written (wide API) but never read back. One reader opens through the wide API
-// and checks `ferror`, so callers need no fopen/fread loop of their own.
+// Why: on Windows `std::fopen(char*)` reads the path in the ANSI code page, so it cannot open a file in a folder with a
+// non-ASCII name (a user name with an accent), which FileWrite.h can write. This reader opens through the wide API and
+// checks `ferror`, so callers need no fopen/fread loop of their own.
 // Who calls it: document, MaterialX, scene and settings loading, the CLI, the shader cache, glTF and texture-cache readers.
 
 #pragma once

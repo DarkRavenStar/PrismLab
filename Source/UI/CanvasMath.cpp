@@ -427,7 +427,7 @@ namespace ui
 	void FormatFieldNumber(char* text, size_t capacity, f32 value)
 	{
 		constexpr f32 FIRST_NUMBER_WITH_EXPONENT = 1.0e7f;
-		constexpr f32 FIRST_NUMBER_WITH_THREE_DECIMALS = 0.1f; // from here they are three digits or more
+		constexpr f32 FIRST_NUMBER_WITH_THREE_DECIMALS = 0.1f; // from this size on, three decimals show three digits or more
 		const f32 size = std::fabs(value);
 		const bool isShown = IsShownByThreeDecimals(static_cast<f64>(value));
 		const bool isSmall = size < FIRST_NUMBER_WITH_THREE_DECIMALS && !isShown;

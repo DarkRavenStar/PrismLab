@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
-# six lines open every tool; tool_common.load_tool loads the others).
+# five lines open every tool; tool_common.load_tool loads the others).
 tool_common = sys.modules.get("ToolCommon")
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
@@ -35,7 +35,7 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 toolchains = tool_common.load_tool("Toolchains")
 SCENES = ("pbr", "pbr_error", "material", "stress", "showcase", "empty")  # Editor/DemoScenes.cpp
-SCREENSHOT_FOLDER_NAME = "Screenshots"  # the folder the editor is told to write (shot below) and this script reads: one spelling, or a case-sensitive host fails every scene
+SCREENSHOT_FOLDER_NAME = "Screenshots"  # the editor writes it, this script reads it: some hosts are case-sensitive
 SCREENSHOT_DIR = ROOT / "Build" / SCREENSHOT_FOLDER_NAME
 WINDOWS_PRESETS = toolchains.WINDOWS_PRESETS
 # A rendered scene has at least this many distinct colours in the sampled rows: the pictures in Docs/Screenshots have

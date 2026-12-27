@@ -1368,7 +1368,7 @@ namespace
 		REQUIRE(updateUntil(broken, render::MaterialProgramState::FAILED));
 		CHECK_MESSAGE(panel->m_Status.starts_with("material graph: "), panel->m_Status);
 
-		// A model that cannot be read meanwhile: why it does not appear matters more.
+		// The model cannot be read either: the status then names the error of the model, not the one of the material.
 		SDL_strlcpy(panel->m_Request.m_ModelPath, "no_such_model.glb", sizeof(panel->m_Request.m_ModelPath));
 		REQUIRE(updateUntil(broken, render::MaterialProgramState::FAILED));
 		REQUIRE(gpu->m_ModelLoad != nullptr);
@@ -1509,8 +1509,8 @@ namespace
 		std::filesystem::remove(path, error);
 	}
 
-	// Many versions of one material, each with its own shader text and sent before the one before it is compiled, as a drag does
-	// in a graph too large for the parameter block: a version that a later one replaced must not be compiled any more.
+	// Sends many versions of one material, each with its own shader text, faster than they compile, as a drag does in a graph
+	// too large for the parameter block. A version that a later one replaced must not be compiled any more.
 	void RunReplacedVersionsAreNotCompiled(const SharedInputs& inputs)
 	{
 		editor::EditorGPU editorGpu;
@@ -1603,7 +1603,7 @@ namespace
 		update();
 		CHECK(!panel->m_EnvironmentError.empty());
 
-		// a model chosen later has nothing to say about the environment
+		// a model chosen later leaves the error of the environment as it is
 		std::string studioPath;
 		REQUIRE_MESSAGE(render::FindStudioEnvironment(studioPath, SDL_GetBasePath()), "the Assets folder above the test");
 		const std::string modelPath = studioPath.substr(0, studioPath.find_last_of('/')) + "/ToyCar.glb";

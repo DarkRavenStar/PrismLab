@@ -147,10 +147,10 @@ namespace core
 	// IN USE -> RETIRED: the handle reads as stale but the slot is kept. False for a stale handle.
 	bool RetireSlot(SlotTable& table, u32 slot, u32 generation);
 
-	// RETIRED -> IN USE with the same handle. False when the slot is not retired or the generation is from another life.
+	// RETIRED -> IN USE with the same handle. False when the slot is not retired or `generation` is not its current one.
 	bool ReviveSlot(SlotTable& table, u32 slot, u32 generation);
 
 	// RETIRED -> FREE with the generation bumped, or permanently EXHAUSTED if ++generation wraps to 0, so the handle stays
-	// stale for good. False when the slot is not retired or the generation is from another life.
+	// stale for good. False when the slot is not retired or `generation` is not its current one.
 	bool ReleaseSlot(SlotTable& table, u32 slot, u32 generation);
 } // namespace core

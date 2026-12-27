@@ -1322,7 +1322,7 @@ namespace
 		return true;
 	}
 
-	// Physical device: the first discrete GPU that meets the baseline, else the first integrated one that does.
+	// Physical device: the first discrete GPU that meets the baseline, else the first device of any other type that does.
 	// Returns VK_NULL_HANDLE and accumulates every rejected device's name and reason into `rejection` when none qualifies.
 	VkPhysicalDevice ChoosePhysicalDevice(VkInstance instance, VkSurfaceKHR surface, char* rejection, u32 rejectionSize)
 	{
@@ -1904,7 +1904,7 @@ namespace
 		}
 	}
 
-	// The format-support flags of the capabilities (compressed formats: the whole probe, ChooseTextureFormat reads only these flags).
+	// The format-support flags of the capabilities. ChooseTextureFormat reads only the flags of the compressed formats.
 	void FillFormatCapabilities(render::Capabilities& capabilities, VkPhysicalDevice chosen)
 	{
 		CORE_ASSERT(chosen != VK_NULL_HANDLE);
@@ -1929,7 +1929,7 @@ namespace
 			SupportsFormat(chosen, VK_FORMAT_B10G11R11_UFLOAT_PACK32, BLENDED_FILTERED_COLOR_FEATURES);
 
 		capabilities.m_SupportsIndirectDraw = true;
-		// Compressed texture formats (sampled 2D, linear filtering): the whole probe, ChooseTextureFormat reads only these flags.
+		// Compressed texture formats: sampled in 2D with linear filtering.
 		constexpr VkFormatFeatureFlags SAMPLED_FEATURES =
 			VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 		capabilities.m_SupportsBC7 = SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
@@ -2727,8 +2727,8 @@ namespace
 		// Recorded commands go on reading the old ring through the old sets.
 		const u32 flushSize = std::min(vk.m_FrameDataOffset, ring.m_Capacity);
 		FlushMapped(vk, ring.m_Allocation, 0, flushSize);
-		// Draws to come read the new ring, so what each slot points at moves over: to the same offsets, or packed at its
-		// start. Reading mapped memory is slow, and this happens only when the ring is replaced.
+		// Later draws read the new ring, so the data of each uniform slot is copied to it: to the same offsets, or packed at
+		// its start. Reading mapped memory is slow, and this happens only when the ring is replaced.
 		u32 packedOffsets[render::vulkan::SHADER_STAGE_COUNT][render::MAX_UNIFORM_SLOTS] = {};
 		u64 cursor = 0;
 
@@ -3559,7 +3559,7 @@ namespace render
 
 			if (vk.m_GraphicsPipeline == handle.m_Index)
 			{
-				// a draw without a new bind reports it, not the cleared row
+				// a draw without a new bind then logs an error instead of using the cleared row
 				vk.m_GraphicsPipeline = INVALID_BINDLESS_INDEX;
 			}
 		}
@@ -3783,7 +3783,7 @@ namespace render
 
 			if (vk.m_ComputePipeline == handle.m_Index)
 			{
-				// a dispatch without a new bind reports it, not the cleared row
+				// a dispatch without a new bind then logs an error instead of using the cleared row
 				vk.m_ComputePipeline = INVALID_BINDLESS_INDEX;
 			}
 		}

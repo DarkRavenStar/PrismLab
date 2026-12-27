@@ -113,7 +113,7 @@ namespace
 																		 : "Save them before the document is closed?";
 	}
 
-	// What the changes of a recovery offer are of.
+	// Names what the offered changes belong to: an Outliner scene, a saved document or one that was never saved.
 	void DrawRecoveryOfferName(const editor::RecoveryOffer& offer)
 	{
 		const char* path = offer.m_DocumentPath.c_str();
@@ -148,7 +148,7 @@ namespace editor
 		return std::min(ImGui::GetFontSize() * WIDTH_IN_FONT_HEIGHTS, ImGui::GetMainViewport()->WorkSize.x * WORK_AREA_SHARE);
 	}
 
-	// The modal that stands between a Save and a change another program made to the document's file.
+	// The popup that asks before a Save replaces a change another program made to the document's file.
 	void DrawOverwriteQuestion(editor::Workspace& workspace)
 	{
 		if (!workspace.m_IsOverwriteQuestionOpen)
@@ -211,8 +211,8 @@ namespace editor
 		ImGui::EndPopup();
 	}
 
-	// The modal that stands between unsaved changes and a quit, new scene, open or import. It gives way to the question
-	// about the file its Save would replace.
+	// The popup that asks about unsaved changes before a quit, new scene, open or import. It is not shown while the question
+	// about overwriting the document's file is open.
 	void DrawDiscardQuestion(editor::Workspace& workspace)
 	{
 		if (workspace.m_PendingDiscard == editor::DiscardAction::NONE || workspace.m_IsOverwriteQuestionOpen)
@@ -559,8 +559,8 @@ namespace editor
 		}
 	}
 
-	// Whether replacing the document loses nothing the user was not asked about: it has not changed since the request was
-	// allowed, or has nothing unsaved.
+	// Whether the document may be replaced without another question: it has not changed since the request was allowed, nothing
+	// is unsaved, or the run is unattended.
 	bool IsPermissionCurrent(const editor::Workspace& workspace)
 	{
 		bool isAllowedState = workspace.m_DocumentSerial == workspace.m_DiscardAllowedSerial;

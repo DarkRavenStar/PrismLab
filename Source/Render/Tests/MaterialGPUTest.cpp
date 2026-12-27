@@ -1,13 +1,14 @@
 // Source/Render/Tests/MaterialGPUTest.cpp
 // Golden comparison of the material compiler's two evaluators: the CPU interpreter (material::Interpret) against
-// the generated HLSL running on the GPU, per fixture, on both backends. For each fixture the material graph is lowered and
+// the generated HLSL running on the GPU, per fixture, on every backend. For each fixture the material graph is lowered and
 // optimised, compiled by DXC through the shader service, evaluated on a 32 x 32 grid by the dump pass, and every surface field
 // of every pixel is compared with the interpreter at the same shading inputs. A value edit (parameter block rewrite, no
 // recompile) and a final lit preview are checked as well.
 // Random graphs (Source/Material/Tests/RandomMaterial.h) are compared the same way, where a rounding difference cannot decide
 // the result. PRISMLAB_RANDOM_GPU_SEEDS=<count> draws more of them (0: none), PRISMLAB_RANDOM_GPU_FIRST_SEED=<seed> starts
 // elsewhere.
-//   PrismLabRenderMaterialGPUTests [--backend direct3d12|vulkan] [--out DIR]     exit 0 = pass, 1 = fail, 77 = skipped
+//   PrismLabRenderMaterialGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--out DIR]
+//   exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>
 #include <array>
@@ -188,8 +189,7 @@ namespace
 	}
 
 	// A real texture: ImageTexture samples slot 0 at uv * 2 (bilinear, repeat); the test binds a 4 x 4 image there.
-	// Roughness comes
-	// from the sampled colour's green channel through a Multiply.
+	// Roughness comes from the sampled colour's green channel through a Multiply.
 	void BuildImageTexture(Fixture& fixture)
 	{
 		fixture.m_Name = "image_texture";
@@ -554,7 +554,7 @@ namespace
 	// the interpreter with floats.
 	constexpr f32 TOLERANCE_ABSOLUTE_TEXTURE = 6e-3f;
 
-	// the absolute tolerance is the caller's (CompareWithInterpreter), not a global set per fixture
+	// the absolute tolerance is the one CompareWithInterpreter was given
 	bool IsClose(f32 gpu, f32 cpu, f32 absoluteTolerance)
 	{
 		return std::fabs(gpu - cpu) <= absoluteTolerance + TOLERANCE_RELATIVE * std::fabs(cpu);
@@ -1168,8 +1168,8 @@ namespace
 
 	// Texture slots: the generated text of the orange fixture, with EvaluateMaterial renamed and wrapped so that the base
 	// colour comes from prism_texture(0, uv). A 2 x 2 texture (red, green, blue, yellow) with the material's linear / repeat
-	// sampler is bound to slot 0; the dump pass must return the bilinear sample the CPU computes. This is the binding contract
-	// check for set 2 on both backends; the fixture HLSL wrapper exercises the texture op's binding contract.
+	// sampler is bound to slot 0; the dump pass must return the bilinear sample the CPU computes. This checks the texture
+	// binding (set 2) on every backend.
 	void RunTextureSlot(TestContext& context)
 	{
 		std::printf("texture slot 0 (hand-written wrapper around the orange fixture)\n");
@@ -1303,10 +1303,9 @@ namespace
 	}
 
 	// The editor feed (SyncMaterial): what editor::MaterialResult publishes - a version, the HLSL text with the swatch
-	// entry and the
-	// parameter block - drives the preview. A new version recompiles while the old pipeline keeps drawing, the same version
-	// with
-	// other values rewrites the parameter block only (no compile), a broken text fails and the last good result stays.
+	// entry and the parameter block - drives the preview. A new version recompiles while the old pipeline keeps drawing,
+	// the same version with other values rewrites the parameter block only (no compile), a broken text fails and the last
+	// good result stays.
 	void RunEditorFeed(TestContext& context)
 	{
 		std::printf("editor feed (SyncMaterial)\n");
@@ -1612,9 +1611,8 @@ namespace
 	}
 
 	// The whole editor-side object: EditorPreview creates its own device, compiles the published material, renders when
-	// something
-	// changed and fills an SDL_Texture of a software renderer (a surface, no window). Same inputs twice render once; new values
-	// render again.
+	// something changed and fills an SDL_Texture of a software renderer (a surface, no window). Same inputs twice render
+	// once; new values render again.
 	void RunEditorPreview(TestContext& context)
 	{
 		std::printf("editor preview object (UpdateEditorPreview)\n");
@@ -1842,8 +1840,8 @@ namespace
 
 	// A compiled material graph in the PBR model viewer: the same grid is drawn with its own glTF-style materials and with the
 	// graph material (orange metal), both lit by the procedural sky. The graph picture must differ from the own-materials
-	// one, be
-	// lit (not black), and a parameter edit must change it without a recompile. Saves the graph picture for the docs.
+	// one, be lit (not black), and a parameter edit must change it without a recompile. Saves the graph picture for the
+	// docs.
 	void RunViewerGraph(TestContext& context)
 	{
 		std::printf("material graph in the PBR viewer\n");
@@ -2160,9 +2158,10 @@ namespace
 		render::DestroyModelViewer(viewer);
 	}
 
-	// geometry_opacity is the presence of the surface: both previews blend a material whose opacity can be below 1 over
-	// what is behind it, all of its light faded. The orange metal at OPACITY against the same material drawn opaque; an
-	// edit of the value to 0 leaves what is behind, without a recompile. Saves the pictures for a look.
+	// geometry_opacity says how much of the surface is there: both previews blend a material whose opacity can be below 1 over
+	// what is behind it, and all light of the surface fades with it. The test compares the orange metal at OPACITY with the
+	// same material drawn opaque; editing the value to 0 leaves only what is behind, without a recompile. --out saves the
+	// pictures.
 	void RunOpacity(TestContext& context)
 	{
 		std::printf("geometry_opacity in both previews\n");
@@ -2923,8 +2922,8 @@ namespace
 		render::DestroyModelViewer(viewer);
 	}
 
-	// No hidden heap in the viewer: with a tracking allocator as the viewer's allocator, a model's draws, materials, samplers
-	// and LOD tables are allocated from it, and destroying the viewer gives every byte back.
+	// The viewer allocates through the allocator it is given: with a tracking allocator, a model's draws, materials, samplers
+	// and LOD tables show up in it, and destroying the viewer gives every byte back.
 	void RunViewerAllocator(TestContext& context)
 	{
 		std::printf("model viewer allocations\n");
@@ -2983,8 +2982,7 @@ namespace
 
 	// The frame graph on the GPU: a chain of four passes through three transient textures of equal format and size. The
 	// pool aliases the first and the third (two GPU textures serve three transients); the last pass clears the imported
-	// target to
-	// green and the readback must see exactly that. A second frame reuses the same GPU textures (no growth).
+	// target to green and the readback must see exactly that. A second frame reuses the same GPU textures (no growth).
 	void RunFrameGraph(TestContext& context)
 	{
 		std::printf("frame graph on the GPU\n");
@@ -3187,8 +3185,8 @@ namespace
 				"four render passes, three transients in two pool slots"
 			);
 
-			// Each pass clears its target and nobody draws; only the last store (the output) matters, and it is green.
-			// every pixel, not only the first
+			// Each pass clears its target and nobody draws; only the last store (the output) matters. It is green,
+			// and every pixel is checked.
 			bool green = pixels.size() == SIZE * SIZE * 4;
 
 			for (size_t p = 0; green && p + 3 < pixels.size(); p += 4)

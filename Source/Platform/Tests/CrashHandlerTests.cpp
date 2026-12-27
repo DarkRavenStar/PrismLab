@@ -512,7 +512,8 @@ TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still
 		}
 
 		platform::UninstallCrashHandler(handler);
-		// Free of a live worker's stack would let a late signal write into freed memory: exactly one block (the stacks) stays.
+		// Freeing the stack of a live worker would let a late signal write into freed memory, so exactly one block (the stacks)
+		// stays.
 		CHECK(heap.m_Outstanding == (hasLiveWorker ? 1 : 0));
 		mayExit.store(true);
 

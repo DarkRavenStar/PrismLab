@@ -8,7 +8,7 @@ if(PRISMLAB_BUILD_APPS)
 endif()
 engine_add_tests(PrismLabTests TEST prismlab_tests SOURCES ${PRISMLAB_TEST_SOURCES} LIBS ${PRISMLAB_TEST_LIBS})
 
-# The exception-free engine modules compiled once more with exceptions off. After their targets, which it reads.
+# Compiles the exception-free engine modules once more with exceptions off. It reads their targets, so it comes after them.
 if(ENGINE_CHECK_NO_EXCEPTIONS)
     add_subdirectory(NoExceptionsCheck)
 endif()

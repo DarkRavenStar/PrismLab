@@ -18,7 +18,8 @@
 
 namespace
 {
-	// AutosaveDocument::m_Serial of every scene: another model or a loaded scene has no unsaved edits, which ends the old file.
+	// AutosaveDocument::m_Serial of every scene. One value is enough: a newly loaded model or scene has no unsaved edits, and
+	// the autosave file of the scene before it is then removed.
 	constexpr u32 SCENE_SERIAL = 0;
 
 	editor::AutosaveDocument DescribeScene(const editor::OutlinerPanel& panel)
@@ -247,7 +248,7 @@ namespace editor
 
 		if (HasUserTakenFile(panel, waiting.m_AutosavePath))
 		{
-			// neither reopened over their work nor removed, and not offered again
+			// The file is the user's scene file now: it is not opened over their work, not removed and not offered again.
 			RemoveRecoveryRecord(workspace, std::exchange(waiting, {}).m_AutosavePath);
 
 			return;

@@ -15,10 +15,10 @@
 namespace graph
 {
 	// Why a third state besides "free" and "in use": undo must bring a removed node back with the SAME handle, so that
-	// later commands in the redo stack (which store handles) still point at it. A removed row is therefore RETIRED:
-	// state RETIRED (every handle to it reads as stale, so stale-handle detection still works) but the slot stays off the free
-	// list, so nothing else can take it. The slot is RELEASED (generation bumped, pushed on the free list) only when no
-	// command can bring it back any more: the redo entry is discarded, the history is cleared, or history is off.
+	// other changes in the history (which store handles) still point at it. A removed row is therefore RETIRED: every handle to
+	// it reads as stale, but the slot stays off the free list, so nothing else can take it. The slot is RELEASED (generation
+	// bumped, pushed on the free list) only when no change can bring it back any more: the history forgot the change (cleared,
+	// pruned, or a cancelled group), or history is off.
 	// Generations are 32 bits. A slot whose generation would pass the largest value is retired for good (core::SlotTable
 	// SLOT_STATE_EXHAUSTED) instead of wrapping, so an old handle never aliases a later object: stale-handle detection holds.
 

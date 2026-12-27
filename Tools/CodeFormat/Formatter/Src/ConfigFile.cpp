@@ -1,4 +1,4 @@
-// ConfigFile.cpp - strict parser for the intentionally small .codeformat YAML subset.
+// ConfigFile.cpp - strict parser for .codeformat, a small subset of YAML.
 #include "ConfigFile.h"
 
 #include <algorithm>
@@ -401,7 +401,7 @@ namespace codeformat
 			std::string parentKey;
 			u32 parentLine = 0;
 			std::size_t childIndent = 0;
-			// `Key` or `Key.Child`: a repeated one is reported, not silently merged
+			// `Key` or `Key.Child`: a repeated one is an error
 			std::unordered_set<std::string> seenKeys;
 
 			// True when the name was seen before; otherwise records it.

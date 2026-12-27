@@ -242,7 +242,7 @@ namespace
 		rows = next;
 	}
 
-	// Writes the checksum of a deliberately damaged file again, so the reader reaches the check meant for the damage.
+	// Writes the checksum of a damaged file again, so the reader reaches the check meant for the damage.
 	void SealUndoFile(std::vector<u8>& file)
 	{
 		const std::size_t bodyBytes = file.size() - undo::UNDO_FILE_CHECKSUM_BYTES;
@@ -714,7 +714,8 @@ TEST_CASE("OnlyAStepThatCanStillMergeIsDropped")
 	SetValue(history, counter, 0, "Set");
 	CHECK(!undo::DropUnchangedStep(history, bindings));
 
-	// A drag there and back, refused while it is open, without a binding, once saved and once ended.
+	// A drag that ends on its start value stays while a step is open, without a binding, when it is saved and after
+	// EndCoalescing.
 	SetValue(history, counter, 1, "Drag", DRAG_KEY);
 	SetValue(history, counter, 0, "Drag", DRAG_KEY);
 	undo::BeginStep(history, "Drag", DRAG_KEY);
@@ -760,7 +761,7 @@ TEST_CASE("ADroppedDragLeavesTheRedoBranchAsItWas")
 	REQUIRE(undo::DropUnchangedStep(history, bindings));
 	CHECK((history.m_Current == 1 && history.m_Steps[1].m_RedoChild == 2));
 
-	// A later step made and dropped during the drag replaces the note of the branch: the newest older one is taken.
+	// A step opened and dropped during the drag overwrites the remembered branch: Redo then follows the newest older one.
 	drag();
 	undo::BeginStep(history, "Nothing");
 	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
@@ -1069,7 +1070,7 @@ TEST_CASE("ASaveDuringAStepDoesNotCoverWhatChangesAfterIt")
 	undo::MarkSaved(history);
 	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
 	CHECK(!undo::IsModified(history));
-	// A cancel takes back what the save saw.
+	// A save inside an edit that is then cancelled: the saved value is reverted, so the data counts as modified.
 	constexpr u64 DRAG_KEY = 4;
 	SetValue(history, counter, 4, "Drag", DRAG_KEY);
 	undo::BeginStep(history, "Drag", DRAG_KEY);
@@ -2322,7 +2323,8 @@ TEST_CASE("StepsMadeAfterLoadingAHistoryAreNewerThanTheSavedOnes")
 	CHECK((newTimeMs >= loadedTimeMs && newTimeMs < loadedTimeMs + TOLERANCE_MS));
 }
 
-// Cancelling a drag that goes on takes back only that part; a save made in it saw what is taken back.
+// Cancelling a reopened drag reverts only the edits made since it was reopened. When there were any, a save made after them no
+// longer matches the data.
 TEST_CASE("CancellingAReopenedDragForgetsASaveOnlyWhenItWroteSomething")
 {
 	constexpr u64 DRAG_KEY = 4;
@@ -2841,7 +2843,7 @@ TEST_CASE("AChangePastTheFourGigabyteLimitIsKeptButNotUndoable")
 
 	const HugeMemory hugeMemory;
 
-	// Without the memory the limit is not tested: that is a failure, not a pass.
+	// Without the memory the limit is not tested, so the test fails.
 	REQUIRE_MESSAGE(hugeMemory.m_Bytes != nullptr, "1 GiB of address space is not available to this test");
 	const std::span<const u8> huge(static_cast<const u8*>(hugeMemory.m_Bytes), HALF_OF_THE_LIMIT);
 	undo::BeginStep(history, "Too large");

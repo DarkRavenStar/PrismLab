@@ -1,5 +1,5 @@
 # Tools/Lint/Tests/Data/TreeRules.toml
-# The rules of the tree tests in LintTests.cpp, as SELFTEST_RULES of Tools/Lint.py (without nested_anonymous_namespaces).
+# The rules of the tree tests in LintTests.cpp (without nested_anonymous_namespaces).
 # Read at start-up by LintTests.cpp from PRISMLINT_REPOSITORY_ROOT.
 [acronyms]
 preferred = ["UI", "ID", "IBL"]

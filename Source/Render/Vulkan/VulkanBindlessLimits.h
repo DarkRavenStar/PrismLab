@@ -1,6 +1,6 @@
 // Source/Render/Vulkan/VulkanBindlessLimits.h
 // Whether a device's descriptor limits hold the bindless layout, as a pure function so a test can pin it without a GPU.
-// The layout (VulkanDevice.cpp CreateBindlessLayout) puts BINDLESS_TEXTURE_CAPACITY sampled images, as many samplers and
+// The layout (VulkanDevice.cpp CreateBindlessHeapLayout) puts BINDLESS_TEXTURE_CAPACITY sampled images, as many samplers and
 // BINDLESS_BUFFER_CAPACITY storage buffers in one update-after-bind set visible to every shader stage. That needs the per-set
 // limits and the per-stage ones (a device can offer a large set and a small stage budget), and the sum over all types of one
 // stage (the samplers apart: they have a limit of their own).

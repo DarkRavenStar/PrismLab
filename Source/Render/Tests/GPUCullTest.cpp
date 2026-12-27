@@ -6,7 +6,7 @@
 // simulate kernel keeps the same live list as the per-particle one. Devices limited to one draw per indirect call (the
 // Mali-G78 path, DeviceDesc::m_MaxDrawIndirectCount 1) and to three draw the CPU path's picture with only the buckets that
 // exist, also after meshes with simplified levels are added and removed.
-//   PrismLabRenderGPUCullGPUTests [--backend direct3d12|vulkan] [--instances N] [--max-draw-indirect N]
+//   PrismLabRenderGPUCullGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--instances N] [--max-draw-indirect N]
 //   exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>
@@ -363,8 +363,7 @@ namespace
 
 	// Per-instance materials through both paths: the 32 material variants of the stress scene are chosen per instance by the
 	// shader (material id in the instance record, parameters in a storage buffer), so the CPU path (sorted by material) and
-	// the GPU
-	// path (unsorted buckets) must draw the same picture up to rare depth ties.
+	// the GPU path (unsorted buckets) must draw the same picture up to rare depth ties.
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
 
 	void CompareRenderedPaths(render::Device& device, const char* shaderDirectory, u32 instances)
@@ -1005,9 +1004,8 @@ namespace
 	}
 
 	// GPU particles: the simulation, the live list and the indirect draw arguments come out of compute kernels. After a number
-	// of
-	// steps some particles are alive but not all; the instance count of the draw command equals the live counter; the run is
-	// deterministic (a second system gives the same count); a respawn probability of zero keeps everything dead.
+	// of steps some particles are alive but not all; the instance count of the draw command equals the live counter; the
+	// run is deterministic (a second system gives the same count); a respawn probability of zero keeps everything dead.
 	void CheckParticles(render::Device& device, const char* shaderDirectory)
 	{
 		std::printf("GPU particles\n");

@@ -1166,7 +1166,7 @@ namespace render
 	// The BRDF table (scale and bias per texel), integrated one row per job.
 	static void BuildBRDFLut(const IBLDesc& desc, BakedIBL& out, jobs::JobSystem* jobSystem)
 	{
-		// The BRDF table: row = NdotV, column = roughness, texel centres.
+		// row = NdotV, column = roughness, at texel centres
 		out.m_LutSize = desc.m_LutSize;
 		out.m_BrdfLut.assign(static_cast<size_t>(desc.m_LutSize) * desc.m_LutSize * 2, 0.0f);
 		const auto integrateRows = [&](u32 begin, u32 end, u32 chunk)

@@ -33,7 +33,7 @@ namespace codeformat
 			return lo;
 		}
 
-		// Index of the token that starts exactly at `offset`, or NONE.
+		// Index of the token that starts exactly at `offset`, or INVALID_INDEX.
 		u32 TokenStartingAt(const TokenTable& tokens, u32 from, u32 offset)
 		{
 			u32 lo = from;

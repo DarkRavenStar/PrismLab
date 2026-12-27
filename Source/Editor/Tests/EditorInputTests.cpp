@@ -624,7 +624,7 @@ TEST_CASE("ASecondBackGestureRightAfterTheFirstCounts")
 	CHECK(!editor_host::IsBackKeyPress(state, other));
 }
 
-// A finger lands less exactly than a mouse stays still.
+// Two taps of a finger on one spot land some pixels apart, farther than two clicks of a mouse.
 TEST_CASE("ATapAFewPixelsFromTheFirstStillMakesADoubleClick")
 {
 	constexpr f32 FINGER_MISS = 15.0f;
@@ -1008,8 +1008,8 @@ TEST_CASE("ASliderThatTookThePressKeepsIt")
 	}
 
 	SwipeFinger(scroll, track, ImVec2(0.0f, -SWIPE_PIXELS), draw);
-	CHECK(value > 0.5f); // the press set it, as before
-	CHECK(scrollY == 0.0f); // and the panel does not move on top of that
+	CHECK(value > 0.5f); // the press set it
+	CHECK(scrollY == 0.0f); // and the panel does not scroll as well
 }
 
 TEST_CASE("ASidewaysFingerSwipeScrollsAWideTableAndLeavesASliderItsDrag")

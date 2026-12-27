@@ -8,7 +8,7 @@ C++ structs tagged .Hlsl = true; a change to a .hlsli there also rebuilds the bl
 Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
 An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless,
 buffer-address and wave-operation shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
-A line that starts with "// shader:" and is not in one of these forms is an error: its blob would silently be missing.
+A line that starts with "// shader:" and is not in one of these forms is an error, because its blob would be missing.
 For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
 --spirv-only writes the .spv blobs only (for Android): dxil.dll is not looked up, and .dxil blobs of an earlier run are removed.
 Blobs that no entry point writes any more (a deleted or renamed entry or shader) are removed before compiling: the ones the last
@@ -47,7 +47,7 @@ import tempfile
 from pathlib import Path
 
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
-# six lines open every tool; tool_common.load_tool loads the others).
+# five lines open every tool; tool_common.load_tool loads the others).
 tool_common = sys.modules.get("ToolCommon")
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))

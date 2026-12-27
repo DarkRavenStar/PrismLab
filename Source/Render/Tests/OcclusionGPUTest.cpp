@@ -14,9 +14,8 @@
 // a targeted case follows: a cube seen only through a wall gap narrower than a pixel, through two of the four samples, must
 // stay drawn (CheckSubPixelGap; a SAMPLE_ZERO or MIN resolve would cull it).
 // Before the frames, the pyramid alone: for depth buffers of odd and even sizes up to full 11- and 12-level chains, every
-// level the
-// compute kernel builds (Shaders/Hiz.hlsl, HIZ_LEVELS_PER_PASS levels per dispatch) equals the CPU's (BuildHizPyramid) byte for
-// byte, the edge texels of odd sizes and of group tiles included.
+// level the compute kernel builds (Shaders/Hiz.hlsl, HIZ_LEVELS_PER_PASS levels per dispatch) equals the CPU's
+// (BuildHizPyramid) byte for byte, the edge texels of odd sizes and of group tiles included.
 //   PrismLabRenderOcclusionGPUTests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier
 //   bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
 
@@ -100,8 +99,7 @@ namespace
 			31 }, // level 0 one texel past a group tile (32) on one side, inside it on the other
 		{ .m_Width = 129, .m_Height = 65 }, // the second pass starts from an odd level 3 (9 x 5)
 		// Full chains: 11 levels (passes of 4, 4 and 3: the last pass binds a spare texture) and 12 levels (three full
-		// passes), odd
-		// on every level of the second.
+		// passes), odd on every level of the second.
 		{ .m_Width = 1920, .m_Height = 1080 },
 		{ .m_Width = 2049, .m_Height = 1025 },
 	};

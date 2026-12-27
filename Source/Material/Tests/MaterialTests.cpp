@@ -1,8 +1,8 @@
 // Source/Material/Tests/MaterialTests.cpp
 // Material compiler tests: catalogue from the .meta records, lowering, optimiser, interpreter against hand-computed
 // values, malformed graphs, golden IR / HLSL dumps (Tests/Golden; set MATERIAL_UPDATE_GOLDEN=1 to rewrite them and
-// review the diff), and DXC compiles through the shader service
-// (without DXC: a failure when PRISMLAB_REQUIRE_DXC is defined, else a skip).
+// review the diff), and DXC compiles through the shader service (without DXC: a failure when PRISMLAB_REQUIRE_DXC is
+// defined, else a skip).
 
 #include <algorithm>
 #include <chrono>
@@ -2723,8 +2723,8 @@ TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
 	fs::remove_all(cache, ec);
 }
 
-// The cache folder is given as UTF-8 (ShaderServiceDesc::m_CacheDirectory). Characters outside the system code page (here
-// Greek and Han) are not in the ANSI spelling of the path, so reading the bytes as ANSI created a folder with another name.
+// The cache folder is given as UTF-8 (ShaderServiceDesc::m_CacheDirectory). The name here holds Greek and Han characters,
+// which are outside the system code page: reading its bytes as ANSI would create a folder with another name.
 TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
 {
 	std::random_device entropy;
@@ -3523,10 +3523,8 @@ TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 	}
 }
 
-// Per-job scratch memory: with a MemoryContext the compile jobs take their lowering tables from the arena of the thread that
-// runs
-// them. The result is the same text, the arenas were really used (peak > 0 on some thread) and every arena is rewound
-// afterwards.
+// Per-job scratch memory: with a MemoryContext the compile jobs take their lowering tables from the arena of the thread
+// that runs them. The text is the same, the arenas are used (peak > 0 on some thread) and every arena is rewound afterwards.
 TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 {
 	constexpr u32 MATERIAL_COUNT = 8;
@@ -4186,7 +4184,7 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 	fs::create_directories(folder / "unsigned", ec);
 	fs::create_directories(folder / "signed", ec);
 	{
-		// Never loaded: only its size and time count.
+		// Never loaded: only its size and content are part of the key.
 		std::ofstream file(folder / "signed" / "dxil.dll", std::ios::binary);
 		file << "not a library";
 		REQUIRE(file.good());
@@ -4217,9 +4215,8 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 	fs::remove_all(folder, ec);
 }
 
-// The compiler's identity in a cache key includes the bytes of the dxc file, not only its size and write time: a replaced
-// binary that keeps both (a copy that
-// keeps the time, a restore from a backup, a build in the same second) must not keep stale blobs.
+// The compiler's identity in a cache key includes the content of the dxc file: a replaced binary with the same size and
+// write time (a copy that keeps the time, a restore from a backup, a build in the same second) must not keep stale blobs.
 TEST_CASE("DXCCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
 {
 	std::random_device entropy;

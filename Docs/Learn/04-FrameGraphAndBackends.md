@@ -64,10 +64,10 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Declaring
 
-- [`FrameGraph`](../../Source/Render/FrameGraph/FrameGraph.h#L459) is plain vectors:
+- [`FrameGraph`](../../Source/Render/FrameGraph/FrameGraph.h#L460) is plain vectors:
   textures, buffers, passes, barriers, compiled passes, diagnostics.
-- [`AddPass`](../../Source/Render/FrameGraph/FrameGraph.h#L591) takes a setup callback and an execute callback; a second overload adds a *prepare* callback for CPU work.
-- [`FrameGraphPassBuilder`](../../Source/Render/FrameGraph/FrameGraph.h#L491) is the only way a pass declares what it touches: `WriteColorAttachment`, `WriteDepthAttachment`, `SampleTexture`, `ReadStorageTexture`, `WriteStorageTexture`, `ReadBuffer`, `WriteBuffer`, `ReadbackTexture`.
+- [`AddPass`](../../Source/Render/FrameGraph/FrameGraph.h#L593) takes a setup callback and an execute callback; a second overload adds a *prepare* callback for CPU work.
+- [`FrameGraphPassBuilder`](../../Source/Render/FrameGraph/FrameGraph.h#L492) is the only way a pass declares what it touches: `WriteColorAttachment`, `WriteDepthAttachment`, `SampleTexture`, `ReadStorageTexture`, `WriteStorageTexture`, `ReadBuffer`, `WriteBuffer`, `ReadbackTexture`.
 - [`FrameGraphPassType`](../../Source/Render/FrameGraph/FrameGraph.h#L123) is render, copy (readback), compute or transfer.
   Compute and transfer passes get no render pass; they record their own work between the render passes.
 
@@ -89,7 +89,7 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
    the state every resource is in before each pass, and the transitions the next use needs.
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L246) values (a read of something nobody wrote, an out-of-memory), never as an exception.
-Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L423)); a slot unused for more than `FRAME_GRAPH_POOL_IDLE_FRAMES` (8) frames is released.
+Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L424)); a slot unused for more than `FRAME_GRAPH_POOL_IDLE_FRAMES` (8) frames is released.
 The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Render/Tests/FrameGraphTests.cpp#L59) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
 
 ### Memory and barriers: what the plan buys
@@ -124,7 +124,7 @@ A prepare reads only what its pass declared, writes only what its own execute re
 
 [`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L856) creates and recreates the GPU textures of the pool slots ([`FrameGraphGPUPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L47)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2309) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3903).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2307) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3903).
 
 ### One `Device`, two backends
 

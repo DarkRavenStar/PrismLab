@@ -1616,7 +1616,7 @@ namespace
 			}
 			else
 			{
-				// the viewer then draws the lighting cube as the backdrop: say so instead of failing silently
+				// the viewer then draws the lighting cube as the backdrop
 				std::printf
 				(
 					"environment %s: the backdrop did not load; the lighting cube is the backdrop\n",
@@ -1836,10 +1836,10 @@ namespace
 		return isRendered;
 	}
 
-	// The golden runs of the earlier scenes keep their small bake and no bloom: they check the lighting and the tone curve, and
-	// they keep the small bake so the stored pictures stay comparable. They also sample their textures as RGBA8 on every GPU (the
-	// ModelViewer.h contract for golden images): compressed, the normal map decodes from BC5 on desktop GPUs but from ASTC 4x4 on
-	// ARM Mali GPUs, so the bumps would differ by codec.
+	// The golden runs that keep the small bake, no bloom and RGBA8 textures. They check the lighting and the tone curve, and
+	// the small bake keeps the stored pictures comparable. RGBA8 on every GPU is the ModelViewer.h contract for golden images:
+	// compressed, the normal map decodes from BC5 on desktop GPUs but from ASTC 4x4 on ARM Mali GPUs, so the bumps would
+	// differ.
 	bool IsStoredGoldenRun(const FormatOptions& options)
 	{
 		return options.m_ViewerGoldenPath != nullptr ||
@@ -3650,7 +3650,7 @@ namespace
 	}
 
 	// --scene stress: the GPU path, or with --bench (and no --screenshot) the CPU benchmark, which opens no device and so
-	// refuses an option of the GPU path (`gpuOnlyOption`) instead of silently dropping it.
+	// refuses an option of the GPU path (`gpuOnlyOption`).
 	int RunStressScene(const FormatOptions& options, const char* gpuOnlyOption)
 	{
 		if (!options.m_IsBenchmark || options.m_ScreenshotPath != nullptr)

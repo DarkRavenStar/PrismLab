@@ -184,8 +184,7 @@ namespace
 	}
 
 	// One triangle (positions (0,0,0) (1,0,0) (0,1,0), u16 indices) in a base64 buffer; node 0 is at x = 2 and has a child at
-	// y = 3
-	// with scale 2; the material is a rough red metal with an emissive factor.
+	// y = 3 with scale 2; the material is a rough red metal with an emissive factor.
 	const char* const TRIANGLE_GLTF = R"({
   "asset": { "version": "2.0", "copyright": "Test file, public domain" },
   "scene": 0,
@@ -477,7 +476,7 @@ TEST_CASE("APNGThatInflatesFarBeyondItsPictureIsRefused")
 	CHECK_FALSE(render::DecodeLdrImage(inflating.data(), inflating.size(), width, height, pixels, allocator));
 	CHECK(core::GetAllocationStats(tracker).m_PeakBytes < MODEST_BYTES);
 
-	// some bytes beyond the picture are still read, as before (some writers leave them)
+	// some bytes beyond the picture do not refuse the file (some writers leave them)
 	const std::vector<u8> padded = MakeInflatingPNG(1);
 	CHECK(render::DecodeLdrImage(padded.data(), padded.size(), width, height, pixels, allocator));
 	CHECK((width == 4 && height == 4));
@@ -752,8 +751,8 @@ TEST_CASE("RequiredExtensionWeDoNotImplementIsAnError")
 TEST_CASE("AccessorWhoseBufferHasNoDataSkipsThePrimitive")
 {
 	// A buffer without a URI in a .gltf has no bytes (an EXT_meshopt_compression fallback buffer looks like this): the
-	// positions
-	// cannot be read, so the primitive is skipped with a warning instead of importing as a zero-sized, invisible mesh.
+	// positions cannot be read, so the primitive is skipped with a warning instead of importing as a zero-sized, invisible
+	// mesh.
 	std::string text = TRIANGLE_GLTF;
 	ReplaceOnce
 	(
@@ -1495,7 +1494,7 @@ TEST_CASE("MissingNormalsAreFlatAndTheTangentsOfTheFileAreDropped")
 		CHECK(primitive.m_SecondUv[v * 2 + 1] == 0.5f);
 	}
 
-	// They belong to normals the file does not have.
+	// The file's tangents belong to normals the file does not have, so they are dropped.
 	CHECK(primitive.m_Tangents.empty());
 }
 
@@ -2217,9 +2216,9 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 
 TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 {
-	// ToyCar.glb's root node scales its meshes by 0.0001; `PrismLabRender --scene stress --models ToyCar.glb --animate 1` moves
-	// placements: a moved placement keeps the model's normalizing and node transforms in instance row `placement` (not its bare
-	// transform), and moving it must only shift every row it owns by the same offset.
+	// ToyCar.glb's root node scales its meshes by 0.0001, and `PrismLabRender --scene stress --models ToyCar.glb --animate 1`
+	// moves its placements. Every row of a moved placement keeps the model's normalizing and node transforms, and the move
+	// shifts all rows of the placement by the same offset.
 	std::string text = TRIANGLE_GLTF;
 	const std::string nodeScale = "\"scale\": [ 2, 2, 2 ]";
 	const std::size_t at = text.find(nodeScale);

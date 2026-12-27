@@ -52,15 +52,15 @@ namespace metagen
 
 	struct LexResult
 	{
-		std::vector<Token> m_Tokens; // always ends with an END token
+		std::vector<Token> m_Tokens; // always ends with an END_OF_TEXT token
 		// 0 = no error; else an unterminated comment or literal starts here
 		uint32_t m_ErrorLine = 0;
 		const char* m_ErrorMessage = nullptr;
 	};
 
 	// `hashIsPunctuation`: true for table files ('@' and '#' are plain punctuation there, no preprocessor lines).
-	// `commentTags` (the `//[[...]]` tag form; the parsers do not use it): a line comment that is the
-	// first thing on its line and starts with `//[[` becomes a TAG token; one without a closing `]]` is an error.
+	// `commentTags` (ParseHeader sets it when HasCommentTags finds one): a `//[[...]]` comment that is the first thing on its
+	// line becomes a COMMENT_TAG token. A `//[[meta::` comment without a closing `]]` on its line is an error.
 	LexResult Tokenize(std::string_view text, bool hashIsPunctuation, bool commentTags = false);
 
 	// True when the text may hold a `//[[` comment tag: a memchr-driven search for '[' (rare in headers) that checks the

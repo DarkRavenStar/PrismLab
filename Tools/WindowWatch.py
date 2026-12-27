@@ -190,8 +190,7 @@ def selftest():
     assert classify_window(20, "msrdc.exe", table, below, True) == "wslg"
     assert classify_window(20, "msrdc.exe", table, below, True, "Input Capture Window") == "other", "the bridge helper window"
     assert classify_window(20, "msrdc.exe", table, below, True, "xeyes") == "wslg", "a Linux app window still counts"
-    # A reused pid: the remembered child 11 now has another parent (5) and so is dropped by the caller; an ancestor listed
-    # as a child of its own descendant must still never join.
+    # A reused pid can list an ancestor (1) as a child of its own descendant (12): the ancestor must not join.
     cyclic = dict(table)
     cyclic[1] = (12, "host.exe")
     assert 1 not in descendants_of(cyclic, 10), "an ancestor joined the descendants"

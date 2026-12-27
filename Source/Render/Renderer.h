@@ -1,7 +1,7 @@
 // Source/Render/Renderer.h
-// Renderer: the CPU-driven forward renderer (SDL GPU and Vulkan backends). Owns the GPU mirror of the tables (geometry registry, instance
-// records, materials), uploads only what changed, culls and sorts on the CPU (Cull.h), and executes the draw stream into an
-// offscreen colour texture that can be read back (material preview, screenshots, golden tests).
+// Renderer: the forward renderer (SDL GPU and Vulkan backends). Owns the GPU mirror of the tables (geometry registry, instance
+// records, materials) and uploads only what changed. Culls and sorts on the CPU (Cull.h) or culls on the GPU (GPUCuller.h), and
+// draws into an offscreen colour texture that can be read back (material preview, screenshots, golden tests).
 
 #pragma once
 

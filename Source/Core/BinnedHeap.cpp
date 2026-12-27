@@ -92,9 +92,9 @@ namespace
 		return false;
 	}
 
-	// Swaps `grown` in as the span list unless another thread already grew it to `capacity` or more.
-	// Taken over lists leave through the references: `grown` becomes nullptr when it was installed, and `replaced`
-	// holds the old list with its `replacedCapacity`. The lock guards only the pointer swap and the copy.
+	// Installs `grown` as the span list unless another thread already grew it to `capacity` or more. When it is installed,
+	// `grown` becomes nullptr and `replaced` receives the old list with its `replacedCapacity`; the caller frees whichever list
+	// is left. The lock guards only the pointer swap and the copy.
 	void SwapInSpanList(core::BinnedHeap& heap, void**& grown, u32 capacity, void**& replaced, u32& replacedCapacity)
 	{
 		SpinLock lock(heap.m_IsSpanListLocked);

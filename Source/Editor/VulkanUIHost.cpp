@@ -1,5 +1,5 @@
 // Source/Editor/VulkanUIHost.cpp
-// Unified native Vulkan 1.3 swapchain + ImGui_ImplVulkan host.
+// The editor's native Vulkan 1.3 swapchain and ImGui_ImplVulkan host. See VulkanUIHost.h.
 
 #include "Editor/VulkanUIHost.h"
 
@@ -684,20 +684,18 @@ namespace
 		return true;
 	}
 
-	// ---- Frame capture: the read-back buffer of a slot
-	// ---------------------------------------------------------------------
+	// ---- Frame capture: the read-back buffer of a slot ------------------------------------------------------------------
 
-	// Memory for a read-back buffer, best first: cached (the CPU reads it fast), then any coherent host memory.
-	// Coherent in both,
-	// so the read after the fence needs no invalidate.
+	// Memory for a read-back buffer, best first: cached (the CPU reads it fast), then any coherent host memory. Both are
+	// coherent, so the read after the fence needs no invalidate.
 	constexpr VkMemoryPropertyFlags READBACK_MEMORY_PREFERRED =
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
 	constexpr VkMemoryPropertyFlags READBACK_MEMORY_REQUIRED =
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
-	// Frees the buffer; the GPU must be done with it (the slot's fence has signalled, or the device is idle). Keeps
-	// nothing.
+	// Frees the buffer and empties `readback`. The GPU must be done with the buffer (the slot's fence has signalled, or the
+	// device is idle).
 	void DestroyReadbackBuffer(const editor::VulkanUIHost& host, editor::VulkanFrameReadback& readback)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
@@ -754,9 +752,8 @@ namespace
 		return isMapped == VK_SUCCESS;
 	}
 
-	// Makes sure `readback` holds a mapped buffer of at least `byteSize` bytes, making it again when it is smaller.
-	// The GPU must
-	// be done with the old buffer (the caller has waited for the slot's fence).
+	// Makes sure `readback` holds a mapped buffer of at least `byteSize` bytes, making it again when it is smaller. The GPU
+	// must be done with the old buffer (the caller has waited for the slot's fence).
 	bool EnsureReadbackBuffer(const editor::VulkanUIHost& host, editor::VulkanFrameReadback& readback, VkDeviceSize byteSize)
 	{
 		if (readback.m_Buffer != VK_NULL_HANDLE && readback.m_Capacity >= byteSize)
@@ -838,9 +835,8 @@ namespace
 		return false;
 	}
 
-	// The upright RGBA picture of a copy that is in `readback` (SDL_PIXELFORMAT_RGBA32 is R, G, B, A in memory on
-	// every platform);
-	// null when the surface cannot be made.
+	// The upright RGBA picture of a copy that is in `readback` (SDL_PIXELFORMAT_RGBA32 is R, G, B, A in memory on every
+	// platform); null when the surface cannot be made.
 	SDL_Surface* MakeCapturedSurface(const editor::VulkanFrameReadback& readback)
 	{
 		const editor::PixelSize display = editor::SwapchainSizeOfDisplay(readback.m_SwapchainSize, readback.m_Rotation);
@@ -897,11 +893,9 @@ namespace
 		VkAccessFlags2 m_Access;
 	};
 
-	// Records the copy of swapchain image `image` (`extent` pixels, in `before`) into `buffer` and puts the image in
-	// `after`; the
-	// buffer's writes are made available to the host, which reads them once the submission's fence has signalled. The
-	// one copy
-	// of the screenshot (device idle) and of the frame capture (the frame's own command buffer).
+	// Records the copy of swapchain image `image` (`extent` pixels, in `before`) into `buffer` and puts the image in `after`.
+	// The buffer's writes are made available to the host, which reads them once the submission's fence has signalled. Used by
+	// the screenshot (device idle) and by the frame capture (in the frame's own command buffer).
 	void RecordImageToBufferCopy(
 		VkCommandBuffer commandBuffer,
 		VkImage image,
@@ -1087,11 +1081,9 @@ namespace
 		}
 	}
 
-	// Gets `slot`'s read-back buffer ready for the frame about to be recorded and notes what the copy will be. The
-	// slot's fence has
-	// signalled and its last copy is read, so the buffer is free (and is made again when the swapchain grew). False,
-	// logged, when
-	// the buffer cannot be had: the request is dropped.
+	// Gets `slot`'s read-back buffer ready for the frame about to be recorded and notes what the copy will be. The slot's
+	// fence has signalled and its last copy is read, so the buffer is free (and is made again when the swapchain grew). False,
+	// logged, when the buffer cannot be had: the request is dropped.
 	bool PrepareCapture(editor::VulkanUIHost& host, editor::VulkanUIFrameSlot& slot)
 	{
 		editor::VulkanFrameReadback& readback = slot.m_Readback;
@@ -1126,9 +1118,8 @@ namespace
 		return true;
 	}
 
-	// The end of the frame's command buffer: the image goes to the present transition, copied into `captureBuffer`
-	// first when there
-	// is one (after the draw, before the transition).
+	// The end of the frame's command buffer: the image goes to the present transition, copied into `captureBuffer` first when
+	// there is one (after the draw, before the transition).
 	void RecordFrameEnd(
 		const editor::VulkanUIHost& host,
 		const editor::VulkanUIFrameSlot& slot,
@@ -1165,12 +1156,9 @@ namespace
 		}
 	}
 
-	// Acquires the next swapchain image for `slot` (signalling its semaphore). False when there is none to draw into:
-	// the swapchain
-	// is out of date, the surface is lost or the call failed.
-	// After a frame failed between the acquire and a finished submit: nothing of the slot is on the GPU, but its fence may have
-	// been reset (it would never signal) and its semaphore may be signalled (acquiring with it again is invalid). Both are made
-	// again, the fence signalled, so the next frame neither hangs on the fence nor reuses the semaphore.
+	// After a frame failed between the acquire and a finished submit: nothing of the slot is on the GPU, but its fence may
+	// have been reset (it would never signal) and its semaphore may be signalled (acquiring with it again is invalid). Both
+	// are made again, the fence signalled, so the next frame neither hangs on the fence nor reuses the semaphore.
 	void RenewSlotSynchronization(const editor::VulkanUIHost& host, editor::VulkanUIFrameSlot& slot)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
@@ -1195,6 +1183,8 @@ namespace
 		}
 	}
 
+	// Acquires the next swapchain image for `slot` (signalling its semaphore). False when there is none to draw into: the
+	// swapchain is out of date, the surface or the device is lost, or the call failed.
 	bool AcquireSwapchainImage(editor::VulkanUIHost& host, const editor::VulkanUIFrameSlot& slot, u32& imageIndex)
 	{
 		const VkResult acquireResult = vkAcquireNextImageKHR
@@ -1399,9 +1389,8 @@ namespace
 		return true;
 	}
 
-	// Copies swapchain image `sourceImage` (`extent` pixels, resting in PRESENT_SRC) into `stagingBuffer` and puts it
-	// back, with the
-	// device idle afterwards (a screenshot is one picture, not a stream).
+	// Copies swapchain image `sourceImage` (`extent` pixels, resting in PRESENT_SRC) into `stagingBuffer` and puts it back,
+	// with the device idle afterwards (a screenshot is one picture, not a stream).
 	bool CopyColorImageToBuffer(
 		editor::VulkanUIHost& host,
 		VkImage sourceImage,

@@ -103,7 +103,8 @@ namespace material
 		Report& report
 	);
 
-	// Writes `description` as a MaterialX 1.39 document. False only when nothing usable can be written (no catalogue).
+	// Writes `description` as a MaterialX 1.39 document. False with an ERROR message when the catalogue is empty, a node type
+	// or a link of `description` is invalid, or the MaterialX library refuses the document.
 	bool ExportMaterialX
 	(
 		const MaterialDescription& description,
@@ -177,14 +178,14 @@ namespace material
 		const SocketDefaults& defaults,
 		std::span<const Vec2> positions = {}
 	);
+	inline constexpr u32 NO_FAILED_LINK = 0xffffffffu;
+	// A caller that reads a .mtlx file refuses a larger one before it is read into memory.
+	inline constexpr u64 MAXIMUM_MATERIALX_FILE_BYTES = 64ull << 20;
 	// Adds the nodes, links and values of `description` to `graph` (created with MakeTypeRules()); node i of the description
 	// becomes the i-th node added, so on an empty graph slot i = node i. Values land in `defaults`.
 	// A link or value that names a node outside the description, or a socket the node does not have, is an error
 	// (INVALID_ARGUMENT or the graph's own error) and never an out-of-range read. `failedLink`, when given, receives the index
 	// of the link that failed, or NO_FAILED_LINK when the failure was not a link (a node, a value, or success).
-	inline constexpr u32 NO_FAILED_LINK = 0xffffffffu;
-	// A caller that reads a .mtlx file refuses a larger one before it is read into memory.
-	inline constexpr u64 MAXIMUM_MATERIALX_FILE_BYTES = 64ull << 20;
 	graph::Error BuildGraph
 	(
 		const MaterialDescription& description,

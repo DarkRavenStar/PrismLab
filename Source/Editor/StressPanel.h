@@ -54,7 +54,7 @@ namespace editor
 		// a fountain of GPU particles in the middle of the 3D picture's lattice
 		bool m_AreParticlesShown = false;
 		i32 m_ParticleCountIndex = 1; // into STRESS_PARTICLE_COUNTS
-		bool m_IsOrbiting = true; // orbit the camera
+		bool m_IsOrbiting = true;
 		// > 0: the time one frame stands for, so that the pictures of a scripted run are the same every time
 		f32 m_FixedFrameSeconds = 0.0f;
 		bool m_IsRunning = true;

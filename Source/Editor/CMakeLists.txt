@@ -164,7 +164,6 @@ elseif(NOT ANDROID)
                          -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
         set_tests_properties(prismlab_editor_interrupted_screenshot_exits_1 PROPERTIES TIMEOUT 120 RESOURCE_LOCK gpu)
     endif()
-    # Both are refused before a window or a GPU device exists.
     # A tour or a panel that was asked for and is not there must fail a scripted run.
     add_test(NAME prismlab_editor_missing_tour_exits_1
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1 "-DEXPECTED_OUTPUT=Tour:"
@@ -266,7 +265,7 @@ elseif(NOT ANDROID)
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--cull expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:PrismLabEditor>;--smoke;--cull;fast"
                      -P ${CMAKE_SOURCE_DIR}/Source/CLI/Tests/ExpectExitCode.cmake)
-    # --ui-scale out of its range (0.5 to 4) is a usage error, not a silently clamped scale.
+    # --ui-scale out of its range (0.5 to 4) is a usage error; the value is not clamped.
     add_test(NAME prismlab_editor_bad_ui_scale_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--ui-scale expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:PrismLabEditor>;--smoke;--ui-scale;9"
@@ -327,8 +326,8 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME prismlab_editor_natvis COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckSource.py" --rule view-files "${CMAKE_CURRENT_SOURCE_DIR}/Editor.natvis")
     target_compile_definitions(PrismLabEditorDocumentTests PRIVATE PRISMLAB_EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/Examples/")
-    # The three GPU panels on one EditorGPU: one device is created, and each panel draws the picture it draws with a device to
-    # itself. Off screen (a software SDL_Renderer on a surface); exit code 77 = skipped (no GPU, no shaders or no DXC).
+    # The three GPU panels on one EditorGPU: one device is created, and each panel draws the same picture as with a device of
+    # its own. Off screen (a software SDL_Renderer on a surface); exit code 77 = skipped (no GPU, no shaders or no DXC).
     add_executable(PrismLabEditorGPUTests Tests/SharedGPUTest.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp)
     target_link_libraries(PrismLabEditorGPUTests
         PRIVATE engine::doctest prismlab::editor prismlab::render_gpu prismlab_vulkan_thirdparty engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})

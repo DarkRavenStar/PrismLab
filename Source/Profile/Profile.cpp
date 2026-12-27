@@ -1,9 +1,9 @@
 // Source/Profile/Profile.cpp
 // Tracy start and stop, and the zone statistics recorder behind profile::BeginZoneStatistics / SummarizeZones.
 //
-// Why our own recorder still exists next to Tracy: Tracy keeps its data in a viewer or tracy-capture process, reached
-// over a socket, so a test or a benchmark cannot ask it "how long did each job take" from inside the process. The
-// recorder provides only that: zone durations in a flat array, summarised on request. Timelines come from Tracy.
+// Why there is a recorder beside Tracy: Tracy keeps its data in a viewer or tracy-capture process, reached over a socket,
+// so a test or a benchmark cannot read from inside the process how long each job took. The recorder provides only that:
+// zone durations in a flat array, summarised on request. Timelines come from Tracy.
 
 #include "Profile/Profile.h"
 
@@ -42,9 +42,8 @@ namespace
 		// u64, so the slot counter cannot wrap back into the array however long a collection runs.
 		std::atomic<u64> m_ZoneCount{ 0 };
 		std::atomic<u32> m_DroppedZoneCount{ 0 };
-		// Threads inside RecordZone right now. EndZoneStatistics waits for it to reach zero before it frees m_Zones: the
-		// switch is turned off first, so a recorder that enters afterwards sees "off" and leaves (the store-load pairing
-		// below).
+		// Threads inside RecordZone right now. EndZoneStatistics turns the switch off and then waits for this count to reach
+		// zero before it frees m_Zones; a thread that enters later sees the switch off and leaves.
 		std::atomic<u32> m_ActiveRecorderCount{ 0 };
 	};
 

@@ -1,7 +1,7 @@
 // Tools/Lint/Src/LintConfig.h
-// Tools/LintRules.toml as typed tables, checked against the same schema Tools/Lint.py enforces (validate_rules): an unknown
-// table or key, a missing required key, a value of the wrong kind, a duplicate or reserved [[regex_rules]] id, or a dirs /
-// scan_dirs folder that does not exist is an error naming every problem, never a silent default.
+// Tools/LintRules.toml as typed tables, checked against a schema (ValidateRules). An error that names every problem: an
+// unknown table or key, a missing required key, a value of the wrong kind, a duplicate or reserved [[regex_rules]] id, and a
+// dirs / scan_dirs folder that does not exist.
 
 #pragma once
 
@@ -135,8 +135,8 @@ namespace prismlint
 	inline constexpr std::string_view RULE_HEADER_COMMENT = "header_comment_spacing";
 	inline constexpr std::string_view RULE_ANONYMOUS_NAMESPACES = "nested_anonymous_namespaces";
 
-	// Every schema problem of a parsed document, as Tools/Lint.py validate_rules words them ("" when it is valid). `root`
-	// (when not empty) also checks that every dirs / scan_dirs folder exists; `requiresEveryTable` asks for all tables.
+	// Every schema problem of a parsed document as one text ("" when it is valid). `root` (when not empty) also checks that
+	// every dirs / scan_dirs folder exists; `requiresEveryTable` asks for all tables.
 	std::string ValidateRules(const TOMLValue& document, const std::filesystem::path& root, bool requiresEveryTable);
 
 	// The typed tables of a document that ValidateRules accepted.

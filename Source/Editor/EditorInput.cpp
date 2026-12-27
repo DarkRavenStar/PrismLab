@@ -16,9 +16,10 @@ namespace
 	// Shorter than the time after which Android repeats a held key by default (ViewConfiguration.getKeyRepeatTimeout).
 	constexpr u64 KEY_REPEAT_DELAY_MILLISECONDS = 380;
 
-	// Takes back the left press of the first finger: a canvas drag is cancelled, and the release happens away from every
-	// widget, so that the one under the finger is not pressed. As events of a mouse both arrive in one frame: Dear ImGui holds
-	// a button of a touch screen back for a frame after a move, and a slider would follow the pointer there.
+	// Takes back the left press of the first finger: cancels a canvas drag and releases the button away from every widget, so
+	// that the one under the finger is not pressed. Both events are sent as mouse events so that they arrive in one frame:
+	// for a touch screen Dear ImGui holds a button back for a frame after a move, and a slider would follow the pointer
+	// there.
 	void TakeBackLeftPress(ImGuiIO& io, editor::Workspace& workspace)
 	{
 		editor::RequestWorkspaceDragCancel(workspace);
@@ -28,8 +29,9 @@ namespace
 		io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
 	}
 
-	// When a finger leaves, SDL queues the release of the mouse button it made of the finger, and then the finger's own event:
-	// the first finger event that waits tells whether the system took the touch away. Later ones are of other fingers.
+	// When a finger leaves, SDL queues the release of the mouse button it made from the finger, then the finger's own event.
+	// The first finger event in the queue therefore tells whether the system took the touch away; later ones are of other
+	// fingers.
 	bool IsReleaseOfACancelledTouch(const SDL_Event& event)
 	{
 		if (event.type != SDL_EVENT_MOUSE_BUTTON_UP || event.button.which != SDL_TOUCH_MOUSEID)
@@ -66,9 +68,9 @@ namespace
 		return nullptr;
 	}
 
-	// Two fingers move and pinch at once, and Dear ImGui takes no wheel in the frame of a movement. So a waiting event of
-	// the gesture takes in the next one: a queue of both kinds would grow, and the view would lag behind the fingers and
-	// go on after they left.
+	// Two fingers move and pinch at once, and Dear ImGui takes no wheel event in the frame of a movement. A new gesture event
+	// is therefore merged into the one that waits: a queue of both kinds would grow, and the view would lag behind the
+	// fingers and go on after they left.
 	void MoveGestureCenter(ImGuiIO& io, f32 x, f32 y)
 	{
 		if (ImGuiInputEvent* const waiting = FindWaitingEvent(ImGuiInputEventType_MousePos))
@@ -119,7 +121,8 @@ namespace editor_host
 			return;
 		}
 
-		// both at once: the user may let go of Shift first, and the key that comes up then is the other one
+		// Press and release at once: the user may let go of Shift first, and the key that comes up then is not the one that
+		// typed ".".
 		io.AddKeyEvent(ImGuiKey_Period, true);
 		io.AddKeyEvent(ImGuiKey_Period, false);
 	}
@@ -263,8 +266,8 @@ namespace editor_host
 		// The bars of this frame start at the edges and add their heights: the sum is the inset of the next frame.
 		viewport->BuildWorkInsetMin = insetMin;
 		viewport->BuildWorkInsetMax = insetMax;
-		// NewFrame has set this frame's inset to the sum of the last one, which the bars must stay part of. It lacks the
-		// edges in the first frame and right after a rotation.
+		// NewFrame has set this frame's inset to the sum of the last frame, which includes the bars and must be kept. It
+		// lacks the edges in the first frame and right after a rotation.
 		viewport->WorkInsetMin = ImMax(viewport->WorkInsetMin, insetMin);
 		viewport->WorkInsetMax = ImMax(viewport->WorkInsetMax, insetMax);
 		viewport->UpdateWorkRect();

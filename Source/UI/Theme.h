@@ -13,7 +13,7 @@ struct ImGuiStyle;
 
 namespace ui
 {
-	// Role of a colour in the interface: panels ask for a meaning, never for raw RGB.
+	// Role of a colour in the interface.
 	enum class ColorRole : u8
 	{
 		CANVAS_BACKGROUND,
@@ -125,8 +125,8 @@ namespace ui
 	// If no regular font is set, initializes all three roles from the current ImGui font.
 	const Fonts& GetFonts(Context& context);
 
-	// Gives the canvas MSDF text backends (UI/MSDFCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
-	// current context
+	// Gives the canvas of the current context MSDF text backends (UI/MSDFCanvasText.h) for the regular, bold and monospace
+	// font; nullptr keeps ImGui's bitmap glyphs for that font.
 	void SetMSDFText(const MSDFTextBackend* regular, const MSDFTextBackend* bold, const MSDFTextBackend* monospace);
 
 	// Stores borrowed backend pointers in `context`; keep them alive while the canvas uses them.

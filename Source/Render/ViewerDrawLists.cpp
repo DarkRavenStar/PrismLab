@@ -29,8 +29,8 @@ namespace
 			a.m_IndexCount == b.m_IndexCount && a.m_BaseVertex == b.m_BaseVertex;
 	}
 
-	// Below this many items std::sort is used: at 50 items it and the radix sort measured the same (ViewerPrepareBench, 100
-	// draws), and std::sort needs no key buffers.
+	// Below this many items std::sort is used: it needs no key buffers, and at 50 items it takes as long as the radix sort
+	// (ViewerPrepareBench, 100 draws).
 	constexpr size_t BATCH_RADIX_MINIMUM = 128;
 	// the batch key: the five fields of IsItemBefore, most significant first
 	constexpr u32 BATCH_KEY_FIELD_COUNT = 5;
@@ -549,8 +549,8 @@ namespace render
 			// own pipeline, so the opaque pass changes it once at most.
 			// The groups are split here, while the material is at hand, and sorted apart: the same order as sorting all of them
 			// and then splitting (both steps are stable), without reading the draws again in sorted (scattered) order.
-			// `!isBlended` changes no result, since a blended draw goes to its own list; without it MSVC made this loop slower
-			// (10,000 draws: 95 us instead of 71 us, PrismLabViewerPrepareBench).
+			// `!isBlended` changes no result, since a blended draw goes to its own list, but with it MSVC compiles a faster
+			// loop (10,000 draws: 71 us instead of 95 us, PrismLabViewerPrepareBench).
 			const bool isDoubleSidedOpaque = !isBlended && material.m_IsDoubleSided;
 			std::vector<u32>& opaqueTarget = isDoubleSidedOpaque ? lists.m_SortScratch : lists.m_OpaqueDraws;
 			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : opaqueTarget;
@@ -586,7 +586,7 @@ namespace render
 					continue;
 				}
 
-				// A graph material replaces them all and is opaque.
+				// A graph material replaces them all; it is opaque here, because a blended one builds no shadow batches.
 				const AlphaMode alphaMode =
 					usesGraphMaterial ? AlphaMode::OPAQUE_SURFACE : materials[draw.m_Material].m_AlphaMode;
 				const bool isTransmissive = !usesGraphMaterial && materials[draw.m_Material].m_IsTransmissive;

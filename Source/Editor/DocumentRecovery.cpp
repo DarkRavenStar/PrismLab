@@ -22,7 +22,8 @@
 
 namespace
 {
-	// No document has this serial: the name a recovered autosave file moves to is not the one of a document's autosave.
+	// Takes the place of the document serial in the name a recovered autosave file moves to. No document has this serial, so
+	// the name is never that of a document's own autosave.
 	constexpr u32 RECOVERED_AUTOSAVE_SERIAL = 0;
 
 	// The record of the open document's autosave.
@@ -86,7 +87,7 @@ namespace
 		return isRead;
 	}
 
-	// Whether the two files hold one and the same document. A file that cannot be read is not known to.
+	// Whether the two files hold the same document. False when either file cannot be read.
 	bool HoldsSameDocument(const reflect::Registry& registry, const std::string& first, const std::string& second)
 	{
 		u64 firstHash = 0;
@@ -528,7 +529,7 @@ namespace editor
 	void WriteRecoveryFilesNow(editor::Workspace& workspace)
 	{
 		const u32 chosenInterval = workspace.m_AutosaveIntervalSeconds;
-		// off is chosen for the timed writes: here the work would be lost without this one
+		// autosave may be switched off, but without this write the work would be lost
 		workspace.m_AutosaveIntervalSeconds = chosenInterval == AUTOSAVE_OFF ? 1u : chosenInterval;
 		UpdateAutosave(workspace, static_cast<f32>(workspace.m_AutosaveIntervalSeconds));
 		workspace.m_AutosaveIntervalSeconds = chosenInterval;

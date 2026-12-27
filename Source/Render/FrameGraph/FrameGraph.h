@@ -1,6 +1,6 @@
 // Source/Render/FrameGraph/FrameGraph.h
 // Guide: Docs/Learn/04-FrameGraphAndBackends.md
-// A typed frame graph in the textbook declare / compile / execute design (declaration order is the timeline), made generic and given what tile GPUs need:
+// A typed frame graph with declare, compile and execute steps (declaration order is the timeline), built to suit tile GPUs:
 //   * typed texture handles, formats and sizes (no CPU buffers);
 //   * passes declare what they touch: colour / depth attachments (with a clear value or "load what is there"), sampled reads,
 //     a readback; transient textures are created by the pass that writes them first;
@@ -297,10 +297,11 @@ namespace render
 		u32 m_Height = 0;
 	};
 
-	// What the order of two passes owes a resource: the later pass must see the earlier one's work (a read after a write), must not
-	// overwrite what the earlier one still reads (write after read) or must land after the earlier write (write after write).
-	// SDL GPU inserts the native transitions itself; native Vulkan places a full barrier at every pass boundary unless it records the
-	// planned transitions (FrameGraphTransition below). This list is the plan's record of the hazards (validation, the debug view).
+	// Why two passes that use the same resource must keep their order: the later pass reads what the earlier one wrote (read
+	// after write), overwrites what the earlier one reads (write after read) or overwrites what it wrote (write after write).
+	// SDL GPU inserts the native transitions itself; native Vulkan places a full barrier at every pass boundary unless it
+	// records the planned transitions (FrameGraphTransition below). The plan lists its hazards for validation and the debug
+	// view.
 	enum class FrameGraphHazard : u8
 	{
 		READ_AFTER_WRITE,
@@ -511,7 +512,8 @@ namespace render
 	// Invalidates this frame's handles and stored callbacks while retaining array capacity.
 	void ResetFrameGraph(FrameGraph& graph);
 
-	// An external texture (a persistent target, the back buffer). `userData` is returned to the executor to find it.
+	// An external texture (a persistent target, the back buffer). The executor finds the device texture through
+	// `externalHandle`.
 	FrameGraphTexture ImportTexture(FrameGraph& graph, const FrameGraphTextureDesc& desc, bool hasContent, u64 externalHandle);
 
 	// An external buffer (a persistent table). `hasContent`: valid data before the frame, so a first read is not an error. A pass that

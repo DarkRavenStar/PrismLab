@@ -206,7 +206,7 @@ namespace render
 		ShaderHandle m_BloomDownFragment;
 		ShaderHandle m_BloomUpFragment;
 		ShaderHandle m_CompositeFragment;
-		GraphicsPipelineHandle m_BloomBrightPipeline; // scene -> first bloom level, RGBA16F
+		GraphicsPipelineHandle m_BloomBrightPipeline; // scene -> first bloom level, m_HdrFormat
 		GraphicsPipelineHandle m_BloomDownPipeline;
 		GraphicsPipelineHandle m_BloomUpPipeline;
 		GraphicsPipelineHandle m_CompositePipeline; // scene + bloom -> m_ColorTarget, RGBA8
@@ -302,7 +302,8 @@ namespace render
 		ViewerFrameCost m_FrameCost; // of the last ViewerRender
 	};
 
-	// Loads pbr.{VSModel,PSModel,VSShadow,PSShadow,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.
+	// Loads the shaders of PBR.hlsl and Post.hlsl (PBR.<entry> and Post.<entry>, .spv or .dxil) from `shaderDirectory`; false
+	// when one the viewer needs is missing.
 	// `allocator` is kept in viewer.m_Allocator: the light table and every array of the model (draws, materials, samplers, LOD
 	// tables, textures, lights) allocate from it, and it must outlive the viewer.
 	bool CreateModelViewer

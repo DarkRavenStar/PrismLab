@@ -31,7 +31,7 @@ namespace core
 	{
 		static_assert(std::is_trivially_copyable_v<T>, "core::Array moves elements with memcpy");
 
-		Array() = delete; // the allocator is always passed: no hidden heap
+		Array() = delete; // the allocator must be passed
 
 		explicit Array(Allocator allocator)
 			: m_Allocator(allocator) {}

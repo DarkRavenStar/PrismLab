@@ -53,7 +53,8 @@ namespace editor
 		u32 destinationPitch
 	)
 	{
-		// turning back by the same quarter turns the other way gives the display size: the axes swap the same way
+		// SwapchainSizeOfDisplay also gives the display size of a swapchain: a quarter turn swaps the axes in either
+		// direction.
 		const PixelSize display = SwapchainSizeOfDisplay(swapchainSize, rotation);
 		const ChannelOffsets& offsets = order == CapturedByteOrder::BGRA ? OFFSETS_OF_BGRA : OFFSETS_OF_RGBA;
 		const size_t sourcePitch = static_cast<size_t>(swapchainSize.m_Width) * CAPTURED_BYTES_PER_PIXEL;

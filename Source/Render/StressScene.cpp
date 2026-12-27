@@ -10,7 +10,7 @@ namespace
 {
 	constexpr f32 FIELD_OF_VIEW_Y = 30.0f * core::PI / 180.0f;
 	constexpr f32 NEAR_PLANE = 0.1f;
-	// fraction of the spacing an instance may move off its lattice point
+	// width of the random offset on each axis, as a fraction of the spacing (half of it to either side of the lattice point)
 	constexpr f32 JITTER = 0.35f;
 	constexpr f32 MIN_SCALE = 0.5f;
 	constexpr f32 MAX_SCALE = 1.1f;

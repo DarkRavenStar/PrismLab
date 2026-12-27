@@ -81,17 +81,17 @@ What each call does, from [UndoHistory.cpp](../../Source/Undo/UndoHistory.cpp):
 
 - **`BeginStep`** appends a row:
   parent is the current state, depth is the parent's plus one, the time is taken, and the row is put in front of the parent's child list (so the list is newest first).
-  The parent's redo child is set to the new step; the previous value is remembered so that a step that ends up empty can put it back ([`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1401)).
+  The parent's redo child is set to the new step; the previous value is remembered so that a step that ends up empty can put it back ([`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1402)).
 - **`RecordChange`** appends one change row and copies the old and the new bytes into the byte arena.
   The history does not apply anything when it records: the caller has already changed its data and says what the old and new bytes were.
-- **`EndStep`** closes the outermost pair; a step with no change is dropped again ([`EndStep`](../../Source/Undo/UndoHistory.cpp#L1446)).
+- **`EndStep`** closes the outermost pair; a step with no change is dropped again ([`EndStep`](../../Source/Undo/UndoHistory.cpp#L1447)).
 - **`Undo`** first checks the step (see "Domains": every domain bound, every generic patch fits), then reverts its changes newest first by writing each change's old bytes through its domain.
-  It sets the parent's redo child to the step it left and makes the parent current ([`Undo`](../../Source/Undo/UndoHistory.cpp#L1705)).
-- **`Redo`** applies the changes of the redo child oldest first ([`Redo`](../../Source/Undo/UndoHistory.cpp#L1735)).
-- **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1762)).
+  It sets the parent's redo child to the step it left and makes the parent current ([`Undo`](../../Source/Undo/UndoHistory.cpp#L1706)).
+- **`Redo`** applies the changes of the redo child oldest first ([`Redo`](../../Source/Undo/UndoHistory.cpp#L1736)).
+- **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1763)).
 - **`Earlier` and `Later`** count in creation order, as Vim's `g-` and `g+` do, not along the tree:
   from state 4, `Earlier(1)` is state 3 even though 3 is on another branch.
-- **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([`JumpToTime`](../../Source/Undo/UndoHistory.cpp#L1840)).
+- **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([`JumpToTime`](../../Source/Undo/UndoHistory.cpp#L1841)).
 
 Costs:
 

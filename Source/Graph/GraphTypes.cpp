@@ -30,7 +30,7 @@ namespace graph
 		return "UNKNOWN";
 	}
 
-	// Each type accepts itself: bit `type` of accepts[type]. The table holds MAX_SOCKET_TYPES entries of one u64 each.
+	// Each type accepts itself: bit `type` of m_AcceptedTypeMasks[type], one u64 for each of the MAX_SOCKET_TYPES types.
 	TypeRules MakeTypeRules(u32 typeCount, bool oneLinkPerInput)
 	{
 		// A catalogue with more types than the table holds would get INVALID_ARGUMENT from AddNode for the extra ids with no

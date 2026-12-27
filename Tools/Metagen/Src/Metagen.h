@@ -1,10 +1,11 @@
 // Tools/Metagen/Src/Metagen.h
 // Guide: Docs/Learn/02-MetagenAndReflection.md
-// metagen: reads META_* macro tags and //[[meta::...]] comment tags in C++ headers and @records in .meta table files, writes reflection registration code.
+// metagen: reads META_* macro tags and //[[meta::...]] comment tags in C++ headers and @records in .meta table files, and
+// writes reflection registration code.
 //
-// USAGE: see ../README.md. Pipeline per file (independent of every other file): read, hash (content + tool version +
-//        options) against the cache manifest, quick memmem for "META_" / "@", tokenize, parse only the tagged
-//        declarations, emit <stem>.meta.cpp, write only when the bytes changed. One serial step writes the registry.
+// USAGE: see Docs/Metagen/README.md. Pipeline per file (independent of every other file): read, hash (content + tool version +
+//        options) against the cache manifest, quick search for a tag, tokenize, parse only the tagged declarations, emit
+//        <stem>.meta.cpp, write only when the bytes changed. One serial step writes the registry.
 // CALLED BY: Main.cpp (command line), Tests/TestMain.cpp (golden, malformed, fuzz), Bench/Bench.cpp.
 // EXTENDING: a new tag is a new branch in ParseHeader (ParseHeader.cpp) and a new emitter case (Emit.cpp).
 
@@ -134,17 +135,17 @@ namespace metagen
 	// True when the text can contain a tag; the warm path for untagged headers ends here (one memchr-driven search).
 	bool HasHeaderTags(std::string_view text);
 
-	// Parses every META_* tag of a C++ header. Errors go to model.m_Errors; parsing continues after an error.
+	// Parses every META_* and //[[meta::...]] tag of a C++ header. Errors go to m_Diagnostics; parsing continues after one.
 	FileModel ParseHeader(std::string_view text);
 
 	// Parses a .meta table file.
 	FileModel ParseTable(std::string_view text);
 
 	// Typed record tables (TypedRecords.cpp): `@schema <kind> { ... }` makes the records of that kind rows of a C++ struct.
-	// raises a diagnostic per record that does not fit its schema
+	// Adds a diagnostic for every record that does not fit its schema.
 	void ValidateRecordSchemas(FileModel& model);
 
-	// schemas and records with a schema
+	// True for a schema and for a record that has one.
 	bool IsTypedRecord(const FileModel& model, const RecordDeclaration& record);
 
 	struct TypedTableRegistration

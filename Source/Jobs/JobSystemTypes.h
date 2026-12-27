@@ -181,9 +181,9 @@ namespace jobs
 #pragma warning(pop)
 #endif
 
-	// SubmitBlocking's queue: a FIFO ring behind a mutex, served by JobSystem::m_BlockingThreads. A mutex and a condition
-	// variable are the right tools here: a blocking job runs for milliseconds to seconds, so the lock is never the cost, and
-	// the threads sleep in the condition variable (no polling) while nothing blocking is queued.
+	// SubmitBlocking's queue: a FIFO ring behind a mutex, served by JobSystem::m_BlockingThreads. A blocking job runs for
+	// milliseconds to seconds, so the cost of the lock does not matter, and the threads sleep in the condition variable (no
+	// polling) while nothing blocking is queued.
 	struct BlockingJobQueue
 	{
 		core::Mutex m_Mutex;

@@ -15,7 +15,8 @@ namespace
 	// Dear ImGui's own distances (ImGuiIO), in pixels at UI scale 1
 	constexpr f32 DRAG_DISTANCE = 6.0f;
 	constexpr f32 DOUBLE_CLICK_DISTANCE = 6.0f;
-	// A finger lands less exactly than a mouse stays still; less than a list row, so a tap on the next row is no second tap.
+	// A second tap lands less exactly than a second mouse click. Less than a list row, so a tap on the next row is no double
+	// click.
 	constexpr f32 TOUCH_DOUBLE_CLICK_DISTANCE = 16.0f;
 
 	// One entry per ColorRole, in enum order; the unsized array lets the static_assert below count them.
@@ -523,7 +524,7 @@ namespace ui
 	{
 		io.MouseDragThreshold = Scaled(DRAG_DISTANCE);
 		const bool isFinger = io.MouseSource == ImGuiMouseSource_TouchScreen;
-		// still the last press here: after a swipe a press nearby stays a single click
+		// still the travel of the last press here: after a swipe, a press nearby stays a single click
 		const f32 dragged = io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left];
 		const bool wasTap = dragged < io.MouseDragThreshold * io.MouseDragThreshold;
 		io.MouseDoubleClickMaxDist = Scaled(isFinger && wasTap ? TOUCH_DOUBLE_CLICK_DISTANCE : DOUBLE_CLICK_DISTANCE);
@@ -562,7 +563,7 @@ namespace ui
 		style.FrameBorderSize = 0.0f;
 		style.TabBorderSize = 0.0f;
 		style.TabBarBorderSize = 1.0f;
-		style.TabMinWidthShrink = 60.0f; // the six tabs beside the Log fit into the default layout without scroll arrows
+		style.TabMinWidthShrink = 60.0f; // the tabs of the Log's dock fit into the default layout without scroll arrows
 		style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
 		style.SeparatorTextBorderSize = 1.0f;
 		style.DockingSeparatorSize = 2.0f;

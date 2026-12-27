@@ -97,7 +97,7 @@ namespace
 		}
 	}
 
-	// Below this many draws an insertion sort is used: with no histograms to set up it took half the radix sort's time on
+	// Below this many draws an insertion sort is used: with no histograms to set up it takes half the radix sort's time on
 	// 50-draw lists (ViewerPrepareBench, 100 draws), and the lists are short enough for its n^2.
 	constexpr size_t DRAW_ORDER_RADIX_MINIMUM = 64;
 	// The packed item of SortDrawOrderByDistance: the distance key in the high half, the draw index in the low half.

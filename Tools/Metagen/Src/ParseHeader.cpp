@@ -1,8 +1,8 @@
 // Tools/Metagen/Src/ParseHeader.cpp
 // Parses META_STRUCT / META_ENUM / META_PROPERTY macro tags and //[[meta::struct|enum|property[.Name = value]]] comment
-// tags in C++ headers (the tag stands on its own line ABOVE the declaration). Only the tagged declarations are understood; everything else is walked over with brace
-// tracking so namespaces are known. Anything the parser cannot represent exactly is an error with a line number,
-// never a silent guess.
+// tags in C++ headers (the tag stands on its own line ABOVE the declaration). Only the tagged declarations are understood;
+// everything else is walked over with brace tracking so namespaces are known. Anything the parser cannot represent exactly
+// is an error with a line number.
 #include <algorithm>
 #include <cstring>
 #include <iterator>
@@ -1182,7 +1182,7 @@ namespace metagen
 
 			if (tag.m_Text != TAG_STRUCT && tag.m_Text != TAG_ENUM)
 			{
-				// Our tag namespace: a typo like META_STRCT must not pass silently.
+				// META_ is reserved for tags, so a misspelt one (META_STRCT) is an error.
 				ReportError(tag, "unknown tag " + std::string(tag.m_Text) + " (known: META_STRUCT, META_ENUM, META_PROPERTY)");
 
 				return;
@@ -1782,8 +1782,8 @@ namespace metagen
 
 					const size_t afterGroup = FindClosingBracket(scanIndex) + 1;
 
-					// `MACRO(args) Type m_Name;` (an alignment or export macro before a member): a call in front of a type and a
-					// name is no parameter list. ClassifyMemberStart reports it, so the member is not lost without a word.
+					// `MACRO(args) Type m_Name;` (an alignment or export macro before a member): a call in front of a type and
+					// a name is no parameter list. ClassifyMemberStart reports the member as an error.
 					const size_t firstMemberToken = SkipLeadingAttributes(begin, close);
 					const bool isFirstGroup = afterGroup + 1 < close && scanIndex == firstMemberToken + 1;
 					bool isMacroPrefix = false;
@@ -2118,7 +2118,7 @@ namespace metagen
 				{
 					if (attribute.m_Key == "skip")
 					{
-						return MemberStatus::FINISHED; // a skipped anonymous union is the user's way to leave it out
+						return MemberStatus::FINISHED; // tagged `skip`: the anonymous type is left out
 					}
 				}
 

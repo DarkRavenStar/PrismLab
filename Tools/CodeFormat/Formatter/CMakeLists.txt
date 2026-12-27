@@ -106,7 +106,7 @@ if(CODEFORMAT_BUILD_TESTS)
         engine_embed_manifest(CodeFormatTests)
     endif()
     add_test(NAME golden COMMAND CodeFormatTests)
-    # A corpus of empty files must end: the timeout is the failure.
+    # The benchmark must end on a corpus of empty files too; when it does not, the timeout fails the test.
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/empty_corpus.cpp" "")
     add_test(NAME bench_empty_corpus COMMAND CodeFormatBench "${CMAKE_CURRENT_BINARY_DIR}/empty_corpus.cpp" --reps=1)
     set_tests_properties(bench_empty_corpus PROPERTIES TIMEOUT 60)

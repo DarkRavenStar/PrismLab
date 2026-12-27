@@ -55,7 +55,7 @@ namespace ui
 	u64 MakeMSDFAtlasCacheKey(const void* fontData, size_t fontSize, const FontSettings& settings);
 
 	// `directory` (with or without a trailing separator) + `msdf_atlas_<slot>.bin`; empty when the directory is null or empty.
-	// A given directory is created when missing by the caller (SaveMSDFAtlasCache fails when it does not exist).
+	// The caller creates a missing directory (SaveMSDFAtlasCache fails when it does not exist).
 	std::string MakeMSDFAtlasCachePath(const char* directory, u32 slot);
 
 	// The bytes of the cache file for `atlas` (its pixels, glyphs and kerning), tagged with `key`.

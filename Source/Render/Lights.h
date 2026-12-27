@@ -4,8 +4,9 @@
 // Shaders/PBRLighting.hlsli; this file is tested on every compiler (Tests/LightTests.cpp).
 //
 // Units follow glTF: directional lights in lux (lm/m^2), point and spot lights in candela (lm/sr), colour linear RGBA (alpha unused).
-// The shader treats lux as irradiance on a surface facing the light, so a Lambert surface of albedo a returns a * lux / pi * N.L,
-// exactly like the image based diffuse term (whose SH coefficients are irradiance / pi); exposure is the camera's business.
+// The shader treats lux as irradiance on a surface facing the light, so a Lambert surface of albedo a returns a * lux / pi *
+// N.L, exactly like the image based diffuse term (whose SH coefficients are irradiance / pi). Exposure is applied later, by
+// the post pass (Shaders/Post.hlsl).
 //
 // Usage:
 //   LightTable lights = CreateLightTable();

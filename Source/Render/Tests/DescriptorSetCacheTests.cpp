@@ -135,7 +135,7 @@ TEST_CASE("DescriptorSetCacheKeepsRowsOfFramesStillInFlight")
 	CHECK(render::EvictOldestCachedSet(cache, 0) == render::NO_CACHED_SET); // nothing has completed
 	CHECK(render::EvictOldestCachedSet(cache, 1) == first);
 	CHECK(render::EvictOldestCachedSet(cache, 1) == second);
-	// Frame 2 is still on the GPU: its rows stay, and the row is not freed behind its back.
+	// Frame 2 is still on the GPU, so none of its rows is evicted.
 	CHECK(render::EvictOldestCachedSet(cache, 1) == render::NO_CACHED_SET);
 	CHECK(render::GetCachedSetCount(cache) == 2);
 	// A row bound again by frame 3 is younger than the completed frame 2 and stays too.

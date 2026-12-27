@@ -3,7 +3,7 @@
 // Pool<T> (Pool.h, index-addressed): use it where code asks for an Allocator and every request has the same size
 // (graph nodes, command records, small per-object state). O(1) allocate and free, no fragmentation, fixed capacity.
 // USAGE:
-//   core::BlockPool pool = core::CreateBlockPool(sizeof(Node), alignof(Node), 4096);
+//   core::BlockPool pool = core::CreateBlockPool(sizeof(Node), alignof(Node), 4096, core::HeapAllocator());
 //   core::Allocator nodes = core::BlockPoolAllocator(pool);
 //   Node* node = core::Create<Node>(nodes);  core::Destroy(nodes, node);    // nullptr once all 4096 are in use
 //   core::DestroyBlockPool(pool);

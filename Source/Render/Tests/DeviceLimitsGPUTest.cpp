@@ -140,8 +140,8 @@ namespace
 		}
 	}
 
-	// For a section that only native Vulkan has: other backends say so and count it, not a silent pass. It is not a skipped
-	// section (exit code 77): the path does not exist on that backend, so a run there that passes the rest is a pass.
+	// For a section that only native Vulkan has: on another backend it prints that and counts the section. This is not a
+	// skipped section (exit code 77): the path does not exist on that backend, so a run there that passes the rest is a pass.
 	bool SkipUnlessNativeVulkan(const render::Device& device)
 	{
 		const bool isNativeVulkan = device.m_Backend == render::DeviceBackend::VULKAN;

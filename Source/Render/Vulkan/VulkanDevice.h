@@ -456,9 +456,9 @@ namespace render
 			// Per row of m_DeferredDestroys: the m_FrameIndex after whose completion the row may go (never decreasing).
 			std::vector<u64> m_DeferredDestroyFrames;
 			// The window's own submissions (the editor's UI pass) also sample device textures, outside the frame accounting
-			// above: BeginVulkanExternalFrame numbers one as it is submitted, FinishVulkanExternalFrame says up to which one has
-			// finished. A row also waits for the next one to be numbered (its draw data may name the resource) and so for every
-			// one before it. Nothing is counted until the first BeginVulkanExternalFrame: a device without such a user is unchanged.
+			// above: BeginVulkanExternalFrame numbers one as it is submitted, FinishVulkanExternalFrame says up to which one
+			// has finished. A row also waits for the next one to be numbered (its draw data may name the resource) and so for
+			// every one before it. Nothing is counted, and no row waits, until the first BeginVulkanExternalFrame.
 			u64 m_ExternalFrameBegun = 0;
 			u64 m_ExternalFrameCompleted = 0;
 			bool m_HasExternalFrames = false;
@@ -559,9 +559,9 @@ namespace render
 		// is more than MAX_FRAME_DATA_RING_BYTES or a Vulkan object cannot be created.
 		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes);
 
-		// The same replacement at the current capacity, with every stage's uniform slots packed at the new ring's start: the
-		// way on when the ring cannot grow. False, with the old ring still in place, when the frame has had
-		// MAX_FRAME_DATA_ROLLOVERS, a Vulkan object cannot be created or the slots do not fit.
+		// The same replacement at the current capacity, with every stage's uniform slots packed at the new ring's start; used
+		// when the ring cannot grow. False, with the old ring still in place, when the frame has had MAX_FRAME_DATA_ROLLOVERS,
+		// a Vulkan object cannot be created or the slots do not fit.
 		bool RollOverFrameDataRing(VulkanDevice& vk);
 
 		VkFormat ToVulkanFormat(TextureFormat format);

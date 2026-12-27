@@ -1,6 +1,6 @@
 // Source/Platform/Tests/FileWriteTests.cpp
 // Tests for platform::WriteFileAtomically on the real file system: a new file, replacing an old one, and the failure cases
-// that must leave the old content intact (the reason the function exists).
+// that must leave the old content intact.
 
 #include <atomic>
 #include <filesystem>
@@ -524,8 +524,7 @@ TEST_CASE("WriteFileAtomically refuses a path that is not valid UTF-8 (Windows)"
 	CHECK(platform::WriteFileAtomically("\xff.txt", none) == platform::PlatformStatus::INVALID_ARGUMENT);
 }
 
-// Windows opens a plain path only below 260 characters. The temporary file of a save has a longer name than its target, so a
-// file that opened could not be saved.
+// std::filesystem of MinGW lists the working folder in place of a folder whose path is above 259 characters (FilePath.h).
 TEST_CASE("ListFolder names what is in a folder with a long path (Windows)")
 {
 	constexpr size_t NAME_LENGTH = 120;

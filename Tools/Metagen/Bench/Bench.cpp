@@ -6,8 +6,9 @@
 //          cold (no cache, empty output folder), warm (cache hit), touched (hash hit), and parse+emit per file.
 //        MetagenBench --synthetic <out-dir> <count>             writes <count> tagged headers into <out-dir>/src
 //          (10 structs x 8 fields each, about 6 KB) and benchmarks them.
-//        MetagenBench --scaling <out-dir> <count> [trace.json]   the same headers: lex / parse / emit split, thread
-//          scaling (with and without writes), cache cases; a per-zone table (and Tracy zones) when built with -DMETAGEN_PROFILE=ON.
+//        MetagenBench --scaling <out-dir> <count> [zones.tsv]   the same headers: lex / parse / emit split, thread
+//          scaling (with and without writes), cache cases; built with -DMETAGEN_PROFILE=ON it also writes the per-zone table
+//          to zones.tsv (and Tracy zones).
 //        MetagenBench --create <dir> <count>   file creation alone: extension, size, threads, folders.
 //        MetagenBench --prescan <files...>      cost of the META_ and //[[ pre-scans over real headers.
 #include <algorithm>
@@ -494,8 +495,9 @@ namespace
 #if defined(METAGEN_PROFILE)
 		if (zoneSummaryPath)
 		{
-			// One cold run with every hardware thread, recorded per file and stage (zones in Driver.cpp, parse_*.cpp):
-			// a per-zone table written here, and the timeline in Tracy when tracy-capture or the viewer is connected.
+			// One cold run with every hardware thread, recorded per file and stage (zones in Driver.cpp, ParseHeader.cpp and
+			// ParseTable.cpp): a per-zone table written here, and the timeline in Tracy when tracy-capture or the viewer is
+			// connected.
 			profile::ProfilerLifetime profilerLifetime(true);
 			profile::BeginZoneStatistics();
 			TimedRun(outputDirectory, inputs, 0, true);
@@ -745,7 +747,7 @@ int main(int argc, char** argv)
 	if (argc < 3)
 	{
 		std::printf("usage: MetagenBench <out-dir> <inputs...> [@response-file] | --synthetic <out-dir> <count>\n"
-					"       MetagenBench --scaling <out-dir> <count> [trace.json]\n");
+					"       MetagenBench --scaling <out-dir> <count> [zones.tsv]\n");
 
 		return 2;
 	}

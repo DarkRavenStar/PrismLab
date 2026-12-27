@@ -1,7 +1,7 @@
 // Source/Editor/VulkanUIHost.h
-// Unified native Vulkan 1.3 swapchain + ImGui_ImplVulkan host for the editor.
-// Shares the same VkInstance, VkPhysicalDevice, VkDevice, VkSurfaceKHR, graphics queue and VkPipelineCache as
-// EditorGPU's native Vulkan render::Device, eliminating SDL_Renderer and GPU->CPU readback for 3D panel targets.
+// The editor's native Vulkan 1.3 swapchain and ImGui_ImplVulkan host. It uses the VkInstance, VkPhysicalDevice, VkDevice,
+// VkSurfaceKHR, graphics queue and VkPipelineCache of EditorGPU's native Vulkan render::Device, so 3D panel targets are drawn
+// without SDL_Renderer and without a GPU->CPU readback.
 
 #pragma once
 
@@ -26,8 +26,7 @@ namespace editor
 		"the canvas tables keep one pending list per frame slot"
 	);
 
-	// One frame the frame sequence is to hold: the files <prefix>NNNNNN.png for NNNNNN = first number .. first number
-	// + copy
+	// One frame the frame sequence is to hold: the files <prefix>NNNNNN.png for NNNNNN = first number .. first number + copy
 	// count - 1 (the numbers are the SDL path's, FrameSequence.h).
 	struct VulkanFrameCaptureRequest
 	{
@@ -36,9 +35,8 @@ namespace editor
 		u32 m_CopyCount = 0;
 	};
 
-	// The read-back buffer of one frame slot: host-visible, mapped for as long as it exists. The copy command sits in
-	// the slot's
-	// own command buffer, so the slot's fence says when the pixels are in it; nothing waits for the device.
+	// The read-back buffer of one frame slot: host-visible, mapped for as long as it exists. The copy command sits in the
+	// slot's own command buffer, so the slot's fence says when the pixels are in it; nothing waits for the device.
 	struct VulkanFrameReadback
 	{
 		VkBuffer m_Buffer = VK_NULL_HANDLE;
@@ -142,9 +140,8 @@ namespace editor
 		bool m_IsImGuiVulkanInitialized = false;
 		bool m_IsImGuiSDLInitialized = false;
 		bool m_IsReady = false;
-		// Frame capture (RequestVulkanUIFrameCapture): the request the next frame records, whether the last frame
-		// recorded one,
-		// and the pictures read back so far.
+		// Frame capture (RequestVulkanUIFrameCapture): the request the next frame records, whether the last frame recorded
+		// one, and the pictures read back so far.
 		bool m_HasCaptureRequest = false;
 		bool m_WasCaptureRecorded = false;
 		bool m_HasCaptureFailed = false; // a read-back picture could not be made (sticky)
@@ -184,40 +181,33 @@ namespace editor
 	void PresentVulkanUIFrame(VulkanUIHost& host);
 
 	// Saves the last rendered UI to `path` as an RGB PNG, upright as the user sees it: the swapchain image (requires
-	// TRANSFER_SRC
-	// swapchain usage), turned back on the CPU on a turned display.
+	// TRANSFER_SRC swapchain usage), turned back on the CPU on a turned display.
 	bool SaveVulkanUIScreenshot(VulkanUIHost& host, const char* path);
 
 	// True when the swapchain can be copied to the CPU: it has TRANSFER_SRC usage (the surface may not offer it) and a
-	// four-byte
-	// RGBA or BGRA format. Known after InitializeVulkanUIHost.
+	// four-byte RGBA or BGRA format. Known after InitializeVulkanUIHost.
 	bool CanCaptureVulkanUIFrames(const VulkanUIHost& host);
 
 	// Asks for the next RenderVulkanUIFrame to be copied into its frame slot's read-back buffer, in the same command buffer
-	// that draws it (a copy after the draw, before the present transition). Call it before RenderVulkanUIFrame; one
-	// request at
+	// that draws it (a copy after the draw, before the present transition). Call it before RenderVulkanUIFrame; one request at
 	// a time. False, with the reason logged, when frames cannot be captured or a request is still waiting.
-	// The picture is read when the slot's fence has signalled: at the slot's next use (two frames later at the latest)
-	// or at
+	// The picture is read when the slot's fence has signalled: at the slot's next use (two frames later at the latest) or at
 	// FlushVulkanUICaptures. The device is never waited for.
 	bool RequestVulkanUIFrameCapture(VulkanUIHost& host, const VulkanFrameCaptureRequest& request);
 
-	// After RenderVulkanUIFrame: true when the frame took the request. A frame that was skipped (a minimised window,
-	// an out of
+	// After RenderVulkanUIFrame: true when the frame took the request. A frame that was skipped (a minimised window, an out of
 	// date swapchain) did not: the request is dropped and the caller gives its file numbers back.
 	bool EndVulkanUIFrameCapture(VulkanUIHost& host);
 
-	// Moves the pictures read back so far to `pictures` (appended, oldest first). Every picture of a run arrives in
-	// order of its
-	// request.
+	// Moves the pictures read back so far to `pictures` (appended, oldest first). Every picture of a run arrives in order of
+	// its request.
 	void TakeVulkanUICapturedPictures(VulkanUIHost& host, std::vector<VulkanCapturedPicture>& pictures);
 
 	// True when a picture could not be made from a copy; the run's frame sequence is incomplete.
 	bool HasVulkanUICaptureFailed(const VulkanUIHost& host);
 
-	// Waits on the fences of the slots that still hold a copy (not for the device) and reads them; call before the
-	// frame sequence
-	// writer finishes, then TakeVulkanUICapturedPictures.
+	// Waits on the fences of the slots that still hold a copy (not for the device) and reads them; call before the frame
+	// sequence writer finishes, then TakeVulkanUICapturedPictures.
 	void FlushVulkanUICaptures(VulkanUIHost& host);
 
 	// Requests swapchain recreation on a subsequent render.

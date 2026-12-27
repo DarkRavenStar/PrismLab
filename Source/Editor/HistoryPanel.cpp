@@ -19,7 +19,7 @@
 namespace
 {
 	constexpr f32 COLUMN_WIDTH = 16.0f;  // pixels between two branch columns
-	// The most of the panel's width the graph takes: the labels stay in view however many branches there are.
+	// The largest part of the panel's width that the graph may take: the labels stay in view however many branches there are.
 	constexpr f32 GRAPH_MAXIMUM_SHARE = 0.4f;
 	constexpr f32 DOT_RADIUS = 4.5f;
 	constexpr int DOT_SEGMENTS = 16; // Dear ImGui's own choice for so small a circle shows its corners
@@ -79,7 +79,7 @@ namespace
 		u32 m_CurrentAtPress; // HistoryLayout
 	};
 
-	// The middle of a pixel, both ways: a small dot between two pixels has a flat side.
+	// The dots are centred on the middle of a pixel in x and y: a small dot centred between two pixels has a flat side.
 	f32 HistoryColumnX(const HistoryGeometry& geometry, u32 column)
 	{
 		const f32 columnWidth = ColumnWidth();
@@ -290,9 +290,10 @@ namespace
 
 		const bool isClicked = ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f));
 
-		// A step that the press recorded moves this row away from under the mouse (DrawHistoryPanel). ImGui sees no click then:
-		// the button comes up over another row. A press that is taken back (a long press, a second finger) is released off the
-		// screen and stays no click, and so does one on the row that was highlighted then: the new step is not undone by it.
+		// When the press itself recorded a step, this row moves away from under the mouse before the button comes up
+		// (DrawHistoryPanel), and ImGui reports no click. Such a release counts as a click here, with two exceptions: a press
+		// that was taken back (a long press, a second finger) is released off the screen, and a press on the row that was
+		// current at that moment must not undo the new step.
 		const bool isReleased = ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
 		const bool hasStayed = ImGui::IsMousePosValid() && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left);
 		const bool wasCurrent = row.m_Step == geometry.m_CurrentAtPress;

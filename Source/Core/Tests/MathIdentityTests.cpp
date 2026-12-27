@@ -16,7 +16,7 @@ namespace
 	constexpr u32 ROUNDS = 300;
 	// M * Inverse(M) entries: conditioning of the random matrices below keeps this safe
 	constexpr f32 IDENTITY_TOLERANCE = 2e-4f;
-	// relative: a rotation matrix of unit quaternion, a few ULP per element
+	// relative: the elements of a rotation matrix made from a unit quaternion are off by a few ULP
 	constexpr f32 ROTATION_TOLERANCE = 2e-5f;
 	// frustum corners are up to ~50 units away and come from a float inverse
 	constexpr f32 CORNER_TOLERANCE = 5e-3f;

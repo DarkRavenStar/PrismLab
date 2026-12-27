@@ -68,7 +68,7 @@ namespace
 		"Workspace/DragFloat/##f",
 	};
 
-	// What no headless frame can draw, with the reason. Kept as short as it honestly can be.
+	// The controls that no headless frame can draw, each with the reason.
 	struct UnreachableControl
 	{
 		const char* m_Name;
@@ -1375,8 +1375,9 @@ TEST_CASE("EnterOnAMenuItemOpensItsPopupAndRunsNothingInIt")
 	workspace->m_Probe = nullptr;
 }
 
-// A document that replaces another one of the same size can get its memory back at the same address with the same revision. The
-// canvas then took the old document's layout for current: the cards kept their old places and none could be selected.
+// A document that replaces another one of the same size can get its memory back at the same address with the same revision.
+// The canvas must not take the old document's layout for current: the cards would keep their old places and none could be
+// selected.
 TEST_CASE("ADocumentThatReplacesAnotherOfItsSizeIsLaidOutAnew")
 {
 	constexpr u32 REPLACEMENT_COUNT = 64; // the heap returns the same address now and then, not every time
@@ -1406,7 +1407,8 @@ TEST_CASE("ADocumentThatReplacesAnotherOfItsSizeIsLaidOutAnew")
 	workspace->m_Probe = nullptr;
 }
 
-// --zoom takes any positive number; far outside the canvas's own range the text size reached infinity and the editor stopped.
+// --zoom takes any positive number. Far outside the canvas's own range the text size would reach infinity and the editor would
+// stop.
 TEST_CASE("AZoomOptionOutsideTheCanvasRangeIsLimitedToIt")
 {
 	const f32 requests[] = { 50.0f, 0.001f };

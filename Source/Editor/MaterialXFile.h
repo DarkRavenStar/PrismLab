@@ -1,7 +1,7 @@
 // Source/Editor/MaterialXFile.h
 // MaterialX import and export for the editor's File menu (Source/Material/MaterialX.h does the work). The window host opens
 // the file dialog (SDL) and calls these with the chosen path; tests call the text versions directly.
-// Results are reported in the workspace log: one line per warning, so nothing the file lost is silent.
+// Results are reported in the workspace log, with one line per warning, so the log lists everything the file lost.
 // USAGE: editor::ImportMaterialXFile(workspace, "wall.mtlx");  editor::ExportMaterialXFile(workspace, "out.mtlx");
 
 #pragma once

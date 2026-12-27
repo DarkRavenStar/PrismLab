@@ -31,8 +31,7 @@ namespace core
 		bool m_IsVirtual = false;
 	};
 
-	// Allocates `capacity` zeroed bytes from `backing` (the caller's allocator, never a hidden heap). DestroyArena returns
-	// them to the same allocator.
+	// Allocates `capacity` zeroed bytes from `backing`. DestroyArena returns them to the same allocator.
 	[[nodiscard]] Arena CreateArena(Allocator backing, u64 capacity);
 
 	// Wraps memory you own (stack array, static buffer); DestroyArena only clears the struct.

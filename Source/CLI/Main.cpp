@@ -57,7 +57,7 @@ namespace
 		const char* m_Sample = "copper";
 	};
 
-	// Two names of one file, whether or not it exists yet. False when one of them is not given.
+	// True when both names lead to the same file, whether or not it exists yet. False when one of them is not given.
 	bool IsSameFile(const char* first, const char* second)
 	{
 		if (first == nullptr || second == nullptr)
@@ -180,8 +180,8 @@ namespace
 		return isOk;
 	}
 
-	// How far --import-mtlx got. A description that imported but did not compile is still a description: --export-mtlx
-	// converts it, and the exit code is 1 all the same.
+	// How far --import-mtlx got. After COMPILE_FAILED the description is still usable: --export-mtlx converts it, and the exit
+	// code is 1.
 	enum class ImportResult : u8
 	{
 		FAILED,

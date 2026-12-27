@@ -310,9 +310,9 @@ namespace render
 
 	bool IsNewDirtyRowsReader(const DirtyRows& dirty, const DirtyRowsReader& reader)
 	{
-		// The id tells a table rebuilt at the same address; the address tells a copy, which carries the id. A reader of this
-		// table has always seen less than the version it stamps now, so one that claims more saw a later state of a table
-		// that an older copy was since assigned over.
+		// The id tells apart a table rebuilt at the same address; the address tells apart a copy, which carries the same id.
+		// MarkDirtyRowsSeen leaves a reader's version below the table's. A reader at or above it has read a later state of the
+		// table, which an older copy has since replaced.
 		return reader.m_Table != &dirty || reader.m_TableId != dirty.m_TableId || reader.m_SeenVersion >= dirty.m_Version;
 	}
 

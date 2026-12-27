@@ -287,13 +287,13 @@ How the CPU path turns the instance table into draws, in four steps ([Cull.cpp](
 
 1. **Cull.**
    The table is a struct of arrays ([RenderTables.h](../../Source/Render/RenderTables.h)).
-   `CullInstances` reads only five of them: sphere centre x, y, z, radius and the pass mask, 20 bytes per row ([Cull.cpp](../../Source/Render/Cull.cpp#L156-L160)).
+   `CullInstances` reads only five of them: sphere centre x, y, z, radius and the pass mask, 20 bytes per row ([Cull.cpp](../../Source/Render/Cull.cpp#L156-L159)).
    `core::CullSpheres` tests four or eight spheres per step with SIMD against the six planes and writes the surviving row numbers in row order.
 2. **Keys.** `BuildDrawItems` makes one 64-bit key per visible row.
    From the most significant bit down it holds: pass (4 bits), pipeline (8), mesh (12), level of detail (2), material (16) and distance to the camera over the far distance (22 bits, [Cull.h](../../Source/Render/Cull.h#L38)).
    The level of detail comes from `SelectInstanceLOD`.
 3. **Sort.** `SortDrawItems` is a stable least-significant-digit radix sort:
-   11 bits per pass, 6 passes over the 64 bits, with all six histograms counted in one scan ([Cull.cpp](../../Source/Render/Cull.cpp#L249)).
+   11 bits per pass, 6 passes over the 64 bits, with all six histograms counted in one scan ([Cull.cpp](../../Source/Render/Cull.cpp#L247)).
    Equal keys keep their row order, so the result is deterministic for any worker count.
 4. **Stream.** `BuildDrawStream` walks the sorted items.
    Neighbours with the same pipeline, mesh and level (the key without its material and depth bits) become one `DRAW` with an instance count.
@@ -309,7 +309,7 @@ flowchart LR
     stream --> gpu["upload and draw"]
 ```
 
-One integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L75-L79)).
+One integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L76-L80)).
 Depth sits in the lowest bits, so inside one material the draws come out near to far, which helps early depth rejection.
 The cull is one pass over the table, building keys is one pass over the visible rows, and the sort is 6 passes over them plus six 2,048-entry histograms, so the whole path is linear in the number of instances.
 On the stress scene at 100,000 instances (22,549 visible, 5 draws; Intel Core i7-14700KF) the cull took 0.317 ms, keys and sort 0.294 ms and the stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU").

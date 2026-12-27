@@ -151,7 +151,7 @@ namespace platform
 	{
 		if (nowNanoseconds < frameStartNanoseconds)
 		{
-			return 0; // the clock never goes back; no rest rather than a rest for ever
+			return 0; // a clock that went back: no rest, because the subtraction below would wrap
 		}
 
 		const u64 elapsed = nowNanoseconds - frameStartNanoseconds;

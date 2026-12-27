@@ -242,8 +242,7 @@ namespace
 		return typeCode >= reflect::TypeCode::I8 && typeCode <= reflect::TypeCode::I64;
 	}
 
-	// Smallest / largest value an integer type holds, as doubles for the range message and long long / unsigned long long
-	// comparisons below.
+	// Whether a number with this sign and magnitude fits an integer type of `size` bytes.
 	bool FitsInteger(reflect::TypeCode typeCode, u32 size, bool isNegative, unsigned long long magnitude)
 	{
 		const u32 bits = size * 8;

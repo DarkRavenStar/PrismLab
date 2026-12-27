@@ -1,8 +1,9 @@
 // Source/Editor/Tests/PrivateClipboardTests.cpp
-// The clipboard of an automated run (Editor/PrivateClipboard.h), without a visible window: every option the command line
-// drives a run with chooses the private clipboard and a plain interactive run the system one; with the private hooks
-// installed ImGui's copy and paste round-trip in the application's string, each ImGui context in its own, and the clipboard
-// of SDL (on the dummy video driver, which keeps it inside the process) is neither read nor written.
+// The clipboard of an automated run (Editor/PrivateClipboard.h), without a visible window:
+//   - each command-line option that makes a run automated chooses the private clipboard, a plain interactive run the
+//     system one;
+//   - with the private hooks installed, ImGui copies to and pastes from the application's string, one per ImGui context;
+//   - SDL's clipboard (on the dummy video driver, which keeps it inside the process) is neither read nor written.
 
 #include <cstring>
 #include <string>

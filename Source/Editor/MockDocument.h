@@ -165,7 +165,7 @@ namespace editor
 			return m_Revision;
 		}
 
-		// Scene building (no undo entry, no revision bump semantics beyond the bump).
+		// Scene building: records no undo step and does not change the revision.
 		u32 AddFrame(const char* title, ui::Vec2 position, ui::Vec2 size, u8 level);
 
 		void ResetHistory(); // forget undo history after building a scene

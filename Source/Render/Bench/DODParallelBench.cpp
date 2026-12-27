@@ -8,17 +8,17 @@
 //
 // This bench compares the serial library steps with the parallel cull, item and sort systems and a parallel table fill.
 // It checks the resulting rows, keys, sorted order and table columns and times both paths. What each variant costs:
-//   cull        two phases: every chunk compacts its own visible rows (branch-free, into its own slice), then the chunk counts
-// are prefix-summed (serial, at most a few dozen numbers) and a second ParallelFor moves each slice to its final place,
-//               so the output keeps the library's row order.
-//   items       one independent key per visible row: a plain ParallelFor map.
-// sort        parallel LSD radix: per-chunk histograms (parallel), per-pass prefix over chunk x digit (serial: 2048 digits x
-// chunks),
-//               stable scatter per chunk (parallel). The serial prefix and the scatter's scattered writes are the limit.
-//   stream      the run-length encoding is a serial scan over the sorted keys (17 microseconds at 100k): not parallelized, only
-//               timed; a ParallelFor call alone costs about as much (see "empty ParallelFor" below).
-// table build the library's AddInstance loop (a push_back per column per row) against a resize + ParallelFor fill of the same
-// rows.
+//   cull         Two phases. Every chunk compacts its own visible rows (branch-free, into its own slice). Then the chunk counts
+//                are prefix-summed (serial, at most a few dozen numbers) and a second ParallelFor moves each slice to its
+//                final place, so the output keeps the library's row order.
+//   items        One independent key per visible row: a plain ParallelFor map.
+//   sort         Parallel LSD radix sort: per-chunk histograms (parallel), a prefix sum over chunk x digit per pass (serial:
+//                2048 digits x chunks), a stable scatter per chunk (parallel). The serial prefix sum and the scattered writes
+//                are the limit.
+//   stream       The run-length encoding is a serial scan over the sorted keys (17 microseconds at 100k). It is only timed, not
+//                parallelized: a ParallelFor call alone costs about as much (see "empty ParallelFor" below).
+//   table build  The library's AddInstance loop (a push_back per column per row) against a resize and a ParallelFor fill of the
+//                same rows.
 // Run with nothing else running. Not a CTest test; build it in Release.
 
 #include <algorithm>

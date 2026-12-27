@@ -1,6 +1,6 @@
 // Source/Reflect/Tests/ReflectBinaryTests.cpp
-// Binary format tests: round
-// trips, agreement with JSON, the version field, schema changes between writing and reading, and corrupt input.
+// Binary format tests: round trips, agreement with JSON, the version field, schema changes between writing and reading, and
+// corrupt input.
 
 #include <cmath>
 #include <cstring>

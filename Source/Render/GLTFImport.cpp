@@ -48,8 +48,8 @@ namespace
 		"KHR_materials_volume",
 	};
 
-	// Extensions a file may use without a line of their own: another warning names what is lost, per material or image, or they
-	// say nothing about the picture.
+	// Extensions that get no general "is not imported" warning: another warning names what is lost, per material or image, or
+	// the extension does not change the picture.
 	const char* const SEPARATELY_REPORTED_EXTENSIONS[] =
 	{
 		"KHR_materials_iridescence",
@@ -2235,7 +2235,7 @@ namespace
 		}
 	}
 
-	// Why no instance came out of the file. A mesh that no node of the shown scene holds is the file's choice, not a lack.
+	// Why the import has no instance. A file whose meshes are outside the shown scene gets a message that says so.
 	const char* NoInstanceReason(const cgltf_data& data)
 	{
 		const cgltf_scene* const scene = FindShownScene(data);
@@ -2289,7 +2289,8 @@ namespace
 		}
 	}
 
-	// Why cgltf took no file: of the reasons a person can act on, an old version and too little memory have words of their own.
+	// The error text when cgltf cannot parse the file. An old version and too little memory have their own texts, because the
+	// user can act on them.
 	const char* ParseFailureText(cgltf_result result)
 	{
 		switch (result)

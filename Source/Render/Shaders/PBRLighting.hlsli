@@ -611,8 +611,8 @@ float LayersPassedShare(PbrSurface surface, float3 normal, float3 view)
 	return share * CoatPassedShare(surface, max(dot(surface.clearcoatNormal, view), 1e-4));
 }
 
-// The surface with its diffuse light scaled: KHR_materials_transmission hands the share `transmission` of the dielectric's diffuse to
-// the light that passes through, so the caller lights it with diffuseWeight = 1 - transmission and adds the transmitted light.
+// ShadePbrSurfaceWeighted with all of the diffuse light. For KHR_materials_transmission the caller uses the weighted function
+// with diffuseWeight = 1 - transmission and adds the light that passes through.
 float3 ShadePbrSurface(PbrSurface surface, float3 worldPosition, float3 normal, float3 view)
 {
 	return ShadePbrSurfaceWeighted(surface, worldPosition, normal, view, 1.0);

@@ -154,8 +154,9 @@ namespace
 		++panel.m_FrameCount;
 	}
 
-	// One frame of the panel's numbers: every frame while Run is on, else only the first, after a rebuild, and once for the Map when the
-	// 3D picture had replaced the CPU cull of its draw stream.
+	// Updates the panel's numbers for one frame. While Run is on it steps the scene every frame. With Run off it steps only
+	// in the first frame, after a rebuild, and once for the Map when the 3D picture had replaced the CPU cull of its draw
+	// stream.
 	void StepStressPanel(editor::StressPanel& panel)
 	{
 		const bool isPictureShown = editor::IsStressPictureShown(panel);

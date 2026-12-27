@@ -170,7 +170,7 @@ def run_rules(only=None):
 
 def main(arguments):
     is_selftest = "--selftest" in arguments
-    if is_selftest and arguments != ["--selftest"]:  # nothing else is run alongside it, so nothing else is silently dropped
+    if is_selftest and arguments != ["--selftest"]:  # it runs alone: another option would have no effect
         extra = " ".join(argument for argument in arguments if argument != "--selftest")
         print(f"lint: FAIL: --selftest takes no other option (got: {extra or '--selftest repeated'})", file=sys.stderr)
         return 2

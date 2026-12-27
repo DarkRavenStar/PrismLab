@@ -414,8 +414,7 @@ namespace platform
 
 		for (const CPUCoreScore& core : cores)
 		{
-			// 64-bit multiply: a frequency in kilohertz times 100 would overflow 32 bits on a 40 GHz part, but the type is
-			// kept wide so a bad input cannot wrap.
+			// 64-bit multiply: a score in kilohertz times 100 passes 32 bits at about 43 GHz, and a bad input must not wrap.
 			const bool isEfficiency =
 				static_cast<u64>(core.m_Score) * PERCENT_SCALE < static_cast<u64>(bestScore) * EFFICIENCY_SCORE_PERCENT;
 
@@ -539,7 +538,7 @@ namespace platform
 		// characters kept, the NUL included; longer names are cut
 		constexpr int THREAD_NAME_CAPACITY = 64;
 		// The whole name is converted and then cut: what a conversion into a short buffer leaves behind is not documented.
-		// the NUL included
+		// The length counts the NUL.
 		const int neededLength = MultiByteToWideChar(CP_UTF8, 0, name, -1, nullptr, 0);
 
 		if (neededLength == 0)

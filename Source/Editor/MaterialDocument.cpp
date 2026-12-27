@@ -1282,8 +1282,8 @@ namespace editor
 		{
 			const NodeSocketRange& from = socketRanges[link.m_FromNode];
 			const NodeSocketRange& to = socketRanges[link.m_ToNode];
-			// The graph refuses a link that breaks a type rule, closes a cycle or doubles an input: count it so the caller can warn
-			// instead of loading a document that silently differs from its file.
+			// The graph refuses a link that breaks a type rule, closes a cycle or doubles an input. Count it, so that the
+			// caller can warn that the document differs from its file.
 			const bool isConnected =
 				document->Connect(from.m_FirstSocket + link.m_FromOutput, to.m_FirstSocket + to.m_OutputCount + link.m_ToInput);
 

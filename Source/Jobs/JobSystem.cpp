@@ -1,8 +1,7 @@
 // Source/Jobs/JobSystem.cpp
 // Work-stealing JobSystem: per-thread deques, random-victim stealing, help-while-wait, inline mode.
-// The rows are in JobSystemTypes.h and the JobSystem record in JobSystem.h; this file is the free
-//   functions that read and write them (the queue-row functions first, then the scheduler steps on the system).
-//   The anonymous-namespace helpers: plain free functions and constants.
+// The rows are in JobSystemTypes.h and the JobSystem record in JobSystem.h; this file holds the free functions that read
+// and write them: helpers in the anonymous namespace, the queue-row functions, then the scheduler steps on the system.
 // The scheme, end to end:
 //   Submit (SubmitJob): inline mode runs the job now. Otherwise the counter is incremented first, then the job is
 //     pushed on the BACK of the calling thread's own deque. What a full deque cannot take goes to the overflow list.
@@ -159,7 +158,7 @@ namespace
 	constexpr u32 WORKER_SLEEP_TIMEOUT_MILLISECONDS = 2;
 	// ParallelForType::ONE_JOB_PER_CHUNK_BATCHED: chunk jobs built on the stack per SubmitBatch call (64 records = 4 KB of stack).
 	constexpr u32 PARALLEL_FOR_BATCH_JOB_COUNT = 64;
-	// JobQueueType::SHARED_RING_BUFFER: the one ring holds this many per-thread capacities (see the constructor).
+	// JobQueueType::SHARED_RING_BUFFER: the one ring holds this many per-thread capacities (see AllocateSharedRing).
 	constexpr u32 SHARED_RING_CAPACITY_MULTIPLIER = 4;
 
 	// The benchmark-only methods (JOBS_ENABLE_VARIANTS) as questions about a system. Without the switch their enumerators do not
@@ -242,9 +241,9 @@ namespace
 
 	// Thread 0 is whoever created the system (and any foreign thread); workers are 1..N. Both thread_locals below are
 	// thread-wide, not per system, which is why ThreadSlot remembers which system set it.
-	// The three thread_locals of this file (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState) are deliberate, not
-	// an omission (Docs/Modules/Jobs.md, "The record and its rows"): a thread's identity is per thread, SubmitJob and Wait
-	// read it on every call, and one TLS read is the cheapest way to get it.
+	// Why this file has thread_locals (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState; Docs/Modules/Jobs.md, "The record and
+	// its rows"): a thread's identity is per thread, SubmitJob and Wait read it on every call, and one TLS read is the cheapest
+	// way to get it.
 	// Which queue belongs to the current thread: workers of *this* system and its creator (index 0) are recorded here;
 	// every other thread (a foreign thread, or a worker of a different JobSystem) misses and OwnQueueIndex decides.
 	// The system is named by a unique id, not its address: a later system allocated at the same address must not
@@ -473,7 +472,7 @@ namespace
 	{
 		const i64 bottom = queue.m_Bottom.load(std::memory_order_relaxed);
 		// m_Top only grows, so the owner's last reading of it is a safe lower bound: it can only make the deque look fuller
-		// than it is. Re-reading m_Top (a line every thief writes) on every push cost a cache miss per job.
+		// than it is. Re-reading m_Top (a line every thief writes) on every push would cost a cache miss per job.
 		i64 freeSlotCount = static_cast<i64>(queue.m_IndexMask) + 1 - (bottom - queue.m_OwnerTop);
 
 		if (freeSlotCount < static_cast<i64>(count))
@@ -747,7 +746,7 @@ namespace jobs
 	// `scratchSlot` is what CurrentScratchSlot returns on this thread.
 	void BlockingThreadMain(jobs::JobSystem& system, u32 scratchSlot);
 	// Own queue from the back first (LIFO), then the overflow list, then one job from the front of another thread's queue
-	// (FIFO steal).
+	// (FIFO steal). False when all of them were empty or busy.
 	bool TryPopJob(jobs::JobSystem& system, u32 self, jobs::Job& job);
 	bool TryPopOwnJob(jobs::JobSystem& system, u32 self, jobs::Job& job);
 	bool TryRunOneJob(jobs::JobSystem& system, u32 self);
@@ -1138,7 +1137,7 @@ namespace
 
 		if (SleepsOnFutex(system))
 		{
-			// seq_cst after the quit store: a sleeper whose epoch read sees this bump also sees m_Quit (WorkerMain).
+			// seq_cst after the quit store: a sleeper whose epoch read sees this bump also sees m_ShouldQuit (WorkerMain).
 			system.m_WakeCounter.fetch_add(1);
 			system.m_WakeCounter.notify_all();
 		}
@@ -1163,7 +1162,7 @@ namespace jobs
 {
 
 	// Stops the workers and frees everything. Jobs still queued are dropped, never run: callers Wait() on their counters
-	// first. A worker that is in the middle of a job finishes it before it sees m_Quit.
+	// first. A worker that is in the middle of a job finishes it before it sees m_ShouldQuit.
 	// Order: workers first, blocking threads second. A running worker job may still call SubmitBlocking (a broken contract,
 	// which asserts), so the blocking lane must outlive every worker; freeing it first would be a use after free. A running
 	// blocking job that submits normal jobs and waits needs no worker: Wait runs them on its own thread.
@@ -1350,8 +1349,8 @@ namespace jobs
 
 		if (IsLockedQueue(system, ownQueueIndex))
 		{
-			// The single-job form of PushJobs' locked path, written out: this is the hottest call in the system (fib
-			// submits every job here), and the batch loop measurably slowed it.
+			// The single-job form of PushJobs' locked path, written out because the batch loop is measurably slower here: this
+			// is the hottest call in the system (fib submits every job here).
 			jobs::JobQueue& queue = system.m_Queues[ownQueueIndex];
 			LockQueue(queue.m_Lock);
 			wasPushed = queue.m_Tail - queue.m_Head <= queue.m_IndexMask;
@@ -1379,7 +1378,8 @@ namespace jobs
 		WakeAfterPush(system);
 	}
 
-	// Called by user code (and by ParallelFor in EagerBatches mode). The same steps as SubmitJob, each paid once per batch.
+	// Called by user code (and by ParallelFor in ONE_JOB_PER_CHUNK_BATCHED mode). The same steps as SubmitJob, each paid
+	// once per batch.
 	void SubmitBatch(jobs::JobSystem& system, const jobs::Job* batch, u32 count)
 	{
 		if (system.m_WorkerThreadCount == 0)
@@ -1510,8 +1510,8 @@ namespace jobs
 	}
 
 	// Wake a sleeper only if one exists, so submit stays cheap when everyone is busy. The fence pairs with the one in
-	// WaitForWork (store-buffer pattern): either the sleeper sees our job, or we see the sleeper (and, in Futex mode, the
-	// cleared m_IsWakePending). Sleep is timeout-bounded only on the condition-variable path or with a wake backstop;
+	// WaitForWork (store-buffer pattern): either the sleeper sees our job, or we see the sleeper (and, with WAIT_ON_ADDRESS,
+	// the cleared m_IsWakePending). Sleep is timeout-bounded only on the condition-variable path or with a wake backstop;
 	// the default futex path relies on the handshake alone.
 	void WakeAfterPush(jobs::JobSystem& system)
 	{
@@ -1564,7 +1564,8 @@ namespace jobs
 		}
 	}
 
-	// See the declaration in JobSystem.h. get_id is only read for threads that are not workers, and only in ChaseLev mode.
+	// See the declaration above. get_id is only read for threads without a slot of this system, and only in
+	// CHASE_LEV_DEQUE mode.
 	u32 OwnQueueIndex(const jobs::JobSystem& system)
 	{
 		if (t_ThreadSlot.m_SystemId == system.m_SystemId)
@@ -1600,7 +1601,7 @@ namespace jobs
 		return bottom <= top;
 	}
 
-	// Executes one job and retires it. Called by TryRunOne (workers, HelpOne), and Wait (help).
+	// Executes one job and retires it. Called by TryRunOneJob, by the waits and for isolated jobs.
 	void RunJob(jobs::JobSystem& system, u32 self, jobs::Job& job)
 	{
 		if (IsCounterTaggedIsolated(job.m_Counter)) [[unlikely]]
@@ -1818,7 +1819,8 @@ namespace jobs
 		BackgroundJobQueue& lane = *system.m_BackgroundLane;
 
 		// A Wait whose counter still has a background job running (not queued) comes here on every spin: without this check
-		// each spin took the mutex only to find the lane empty. Only a filter: a job pushed after it is seen on the next turn.
+		// each spin would take the mutex only to find the lane empty. Only a filter: a job pushed after
+		// it is seen on the next turn.
 		if (lane.m_QueuedCount.load(std::memory_order_relaxed) == 0)
 		{
 			return false;
@@ -1929,9 +1931,8 @@ namespace jobs
 		}
 	}
 
-	// Called by TryRunOne and Wait. Returns false when the own ring is empty and every victim was empty or busy.
-	// The unlocked m_Size peeks are only hints to skip empty queues cheaply; the real check repeats under the lock.
-	// The newest job of the calling thread's own deque (LIFO); never called in SharedRingBuffer mode, which has no own queue.
+	// The newest job of the calling thread's own deque (LIFO); never called in SHARED_RING_BUFFER mode, which has no own queue.
+	// The unlocked m_JobCount read only skips an empty queue cheaply; the real check repeats under the lock.
 	bool TryPopOwnJob(jobs::JobSystem& system, u32 self, jobs::Job& job)
 	{
 		jobs::JobQueue& ownQueue = system.m_Queues[self];
@@ -2094,7 +2095,7 @@ namespace jobs
 		return false;
 	}
 
-	// Pop and run in one step (the worker loop and HelpOne use this; Wait splits it to place its trace zone).
+	// Pop and run in one step (the worker loop and RunOneQueuedJob use this; Wait splits it to place its trace zone).
 	bool TryRunOneJob(jobs::JobSystem& system, u32 self)
 	{
 		jobs::Job job;
@@ -2110,7 +2111,7 @@ namespace jobs
 	}
 
 	// Closes a "wait (idle)" span if one is open; returns the new start time (none). By value so that Wait's start time
-	// stays in a register: taking its address in a lambda put it in memory on the path of every help.
+	// stays in a register: taking its address would put it in memory on the path of every help.
 	static u64 RecordIdleSpan(u64 idleStartMicroseconds)
 	{
 		if (idleStartMicroseconds != 0)
@@ -2126,7 +2127,7 @@ namespace jobs
 		return 0;
 	}
 
-	// Public form of TryRunOne for the calling thread: lets a loop that waits on something else run queued jobs.
+	// Public form of TryRunOneJob for the calling thread: lets a loop that waits on something else run queued jobs.
 	bool RunOneQueuedJob(jobs::JobSystem& system)
 	{
 		const u32 self = OwnQueueIndex(system);
@@ -2422,8 +2423,8 @@ namespace jobs
 		return false;
 	}
 
-	// Worker loop, three stages per iteration: (1) TryRunOne, (2) poll AnyQueued up to WORKER_IDLE_POLL_COUNT times (cheap
-	// wake-up for bursts), (3) sleep (wait-on-address or the condition variable, JobWakeType).
+	// Worker loop, three stages per iteration: (1) TryRunOneJob, (2) poll HasQueuedJobs up to WORKER_IDLE_POLL_COUNT times
+	// (cheap wake-up for bursts), (3) sleep (wait-on-address or the condition variable, JobWakeType).
 	// Condition variable sleeper scheme: m_SleeperCount is raised under the sleep mutex, then a seq_cst fence, then the
 	// queues are re-checked; the submitter does push, seq_cst fence, read m_SleeperCount (store-buffer pattern), so either
 	// the worker sees the new job or the submitter sees the sleeper. Sleep is timeout-bounded only on the condition-variable
@@ -2895,7 +2896,7 @@ namespace jobs
 		if (!isRegistered)
 		{
 			// Done already (or another fiber waits on this counter): ready at once, resumed by this thread's loop.
-			// what the jobs wrote, for the resumed waiter
+			// The fence makes what the jobs wrote visible to the resumed waiter.
 			std::atomic_thread_fence(std::memory_order_acquire);
 
 			parked->m_NextReady = fiberThread.m_ReadyList;
@@ -3254,7 +3255,7 @@ namespace jobs
 	}
 
 	// Non-template body of ParallelFor (keeps the code out of every instantiation). Called with a type-erased chunk
-	// function and a pointer to the caller's lambda. Blocks until all chunks ran, so `ctx` and the local Counter stay alive
+	// function and a pointer to the caller's lambda. Blocks until all chunks ran, so `context` and the local Counter stay alive
 	// for every job; that is the lifetime rule the Counter comment in JobSystem.h relies on.
 	void ParallelForErased(
 		jobs::JobSystem* systemPointer,
@@ -3352,9 +3353,9 @@ namespace jobs
 		ReportOutOfMemory(isOutOfMemory);
 	}
 
-	// ParallelForType::LAZY_BINARY_SPLITTING (lazy binary splitting). Splitting only when our own queue is empty means a half is
-	// offered exactly when the previous one was taken, i.e. when some thread is idle; with every thread busy, a range
-	// runs its chunks back to back without creating jobs. Chunk indices and bounds are the same as in EagerChunks.
+	// ParallelForType::LAZY_BINARY_SPLITTING. Splitting only when our own queue is empty means a half is offered exactly when
+	// the previous one was taken, i.e. when some thread is idle; with every thread busy, a range runs its chunks back to back
+	// without creating jobs. Chunk indices and bounds are the same as in ONE_JOB_PER_CHUNK.
 	static void RunRangeChunks(const RangeJob* task, u32 first, u32 last)
 	{
 		jobs::JobSystem& system = *task->m_System;

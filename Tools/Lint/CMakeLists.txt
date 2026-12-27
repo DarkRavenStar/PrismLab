@@ -1,5 +1,5 @@
 # Tools/Lint/CMakeLists.txt
-# PrismLabLint: the C++ engine of Tools/LintRules.toml (Tools/Lint.py dispatches to it when built), and LintTests.
+# PrismLabLint: the C++ engine of Tools/LintRules.toml (Tools/Lint.py builds and starts it), and LintTests.
 # Standalone like Tools/CodeFormat/Formatter: no engine dependency. Build (from this folder):
 #   cmake --preset msvc && cmake --build --preset msvc        (Release; Build/MSVC/Release/PrismLabLint.exe, copied to
 #                                                             <repo>/Tools/Bin, which a deleted build folder leaves alone)

@@ -9,9 +9,8 @@ Usage: python -I Tools/CheckRepository.py --list                              th
        python -I Tools/CheckRepository.py --rule lint-caps|allocations [--base REVISION]
        python -I Tools/CheckRepository.py --rule links [<page.md>...] [--no-comments]
        python -I Tools/CheckRepository.py --rule names [--full]
---selftest first runs the rule on fixtures that hold a fault and requires each to be reported (a checker that finds nothing is
-not a checker), then checks the real tree; for links, names and test-trailer it runs the fixtures only. What each rule checks is
-written above its code.
+--selftest first runs the rule on fixtures that hold a fault and requires each to be reported, then checks the real tree; for
+links, names and test-trailer it runs the fixtures only. What each rule checks is written above its code.
 Exit code: 0 clean, 1 a finding or a failed self-test, 2 wrong usage.
 """
 
@@ -28,7 +27,7 @@ import urllib.parse
 from pathlib import Path
 
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
-# six lines open every tool; tool_common.load_tool loads the others).
+# five lines open every tool; tool_common.load_tool loads the others).
 tool_common = sys.modules.get("ToolCommon")
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
@@ -70,8 +69,8 @@ def base_revision(requested):
 
 
 # ---- rule notices ---------------------------------------------------------------------------------------------
-# Every folder of ThirdParty/ has a row in Docs/THIRD_PARTY_NOTICES.md: no borrowed library without its licence entry, so the
-# licence list cannot silently fall behind. A folder counts as listed when the notices file names `ThirdParty/<folder>` (a longer
+# Every folder of ThirdParty/ has a row in Docs/THIRD_PARTY_NOTICES.md, so that no bundled library lacks its licence entry.
+# A folder counts as listed when the notices file names `ThirdParty/<folder>` (a longer
 # path such as `ThirdParty/vulkan/include` counts too). A loose file next to the folders (ImGuiUserConfig.h) is ours, not a library,
 # and is not checked. The folders come from git (so a build folder or an untracked scratch folder never counts); without git the
 # check reads the disk.
@@ -349,8 +348,7 @@ def run_test_trailer(arguments):
 
 
 # ---- rule lint-caps -------------------------------------------------------------------------------------------
-# Lint caps only shrink: no cap in Tools/LintRules.toml may be higher than it is at the merge base with main. Counted debt must
-# only go down; a comment in LintRules.toml cannot enforce that, a check can.
+# Lint caps only shrink: no cap in Tools/LintRules.toml may be higher than it is at the merge base with main.
 # A cap is a number that lets existing debt pass: `max_uses` of a regex rule, of the header comment rule and of every
 # hot_containers entry, `max_allowed` of the nested anonymous namespaces rule, the `max` of a control_nesting or local_types
 # exception, and the limits `max_lines` (function_length) and `max_depth` (control_nesting). A regex rule that existed at the base
@@ -538,13 +536,13 @@ def run_lint_caps(arguments):
 # The counted `operator new` budgets of the allocation tests only shrink, the same rule lint-caps holds for the lint caps.
 # The allocation tests (Source/*/Tests/*AllocationTests.cpp) replace the global operator new, count the calls of one piece of work
 # (a warmed recompile, a drag frame, a draw list) and compare the count with a named constant such as
-# `WARMED_FRAME_OPERATOR_NEW_LIMIT = 0`. Those constants are counted budgets that may only go down: a budget that is higher than at
-# the merge base with main lets a regression hide inside the old room, so it is reported, and so is a budget that was deleted. A
+# `WARMED_FRAME_OPERATOR_NEW_LIMIT = 0`, the budget. A budget that is higher than at the merge base with main would let more
+# allocations pass, so it is reported, and so is a budget that was deleted. A
 # budget is a `constexpr` integer whose name contains OPERATOR_NEW or ALLOCATIONS, in a file named *AllocationTests.cpp. A new file
 # or a new constant may start at any value: it is reviewed once. Lowering one is always fine. The base is
 # `git merge-base HEAD main` (then origin/main), or the --base revision, which must resolve. Without a base (no git, no main) the
-# check passes and says so. The allocation counter itself is the test executables' own
-# (Source/Editor/Tests/EditorAllocationTests.cpp): this rule does not count, it compares.
+# check passes and says so. This rule only compares the constants; the test executables do the counting
+# (Source/Editor/Tests/EditorAllocationTests.cpp).
 
 TEST_FILE_PATTERN = re.compile(r"^Source/.+/Tests/[^/]*AllocationTests\.cpp$")
 BUDGET_PATTERN = re.compile(r"constexpr\s+\w+\s+([A-Z0-9_]*(?:OPERATOR_NEW|ALLOCATIONS)[A-Z0-9_]*)\s*=\s*(\d+)\s*;")

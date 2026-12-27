@@ -12,7 +12,7 @@
 
 namespace platform
 {
-	// The arguments main() was started with, the program name first. `argc` and `argv` are main()'s own; they are the answer
-	// where the system hands them out as UTF-8.
+	// The arguments main() was started with, the program name first. `argc` and `argv` are main()'s own; they are returned
+	// unchanged where the system already passes UTF-8.
 	[[nodiscard]] std::vector<std::string> ReadUTF8Arguments(int argc, const char* const* argv);
 } // namespace platform

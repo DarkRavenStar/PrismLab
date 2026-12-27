@@ -1,5 +1,5 @@
 // Source/Render/Vulkan/VulkanTilePolicy.h
-// Tile-memory hygiene of the native Vulkan backend, as pure functions so a test can pin them without a GPU:
+// How the native Vulkan backend keeps attachments in tile memory, as pure functions so a test can pin them without a GPU:
 //   - load / store ops: Device.h's LoadOp / StoreOp map one to one; a store is only ever STORE when the frame graph found a
 //     later reader (FrameGraph.cpp DeriveStoreOp), so an attachment nobody reads again never leaves tile memory;
 //   - lazily allocated memory: a transient attachment (never sampled, never stored) gets VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT

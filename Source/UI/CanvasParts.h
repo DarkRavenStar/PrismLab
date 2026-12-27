@@ -140,7 +140,7 @@ namespace ui
 				backend = m_Fonts->m_MSDFMonospace;
 			}
 
-			// LayOutText reads *backend->m_Atlas, so a backend without an atlas is no backend.
+			// LayOutText reads *backend->m_Atlas, so a backend without an atlas cannot be used.
 			const bool isUsable = backend != nullptr && backend->m_Atlas != nullptr && backend->m_BeginCallback != nullptr &&
 				backend->m_EndCallback != nullptr;
 
@@ -196,8 +196,9 @@ namespace ui
 		) const;
 	};
 
-	// Where a frame is drawn: a selected one follows the drag, which reaches the document only when it ends. It stands where
-	// its cards were laid out, also in the picture of the release, when the drag is over and the cards are not back yet.
+	// The rectangle a frame is drawn at. A selected frame moves with the running drag, which reaches the document only when it
+	// ends. It is shifted by m_LayoutDelta like the laid-out cards, so frame and cards also stay together in the image drawn at
+	// the release, before the document has moved them.
 	inline Rect ShownFrameRect(const CanvasState& canvasState, const FrameRow& frame, u32 frameIndex)
 	{
 		Rect worldRect = MakeRect(frame.m_Position, frame.m_Size);

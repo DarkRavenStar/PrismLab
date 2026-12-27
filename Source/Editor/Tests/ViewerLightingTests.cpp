@@ -39,8 +39,8 @@ TEST_CASE("the viewer lighting bake runs on the job system it is given")
 	editor::BakeViewerLighting(cube, &system, lighting);
 	const jobs::JobStats after = jobs::GetJobStats(system);
 
-	// BuildIBL loops with ParallelFor over the faces, the cube lines and the table rows: a bake that ignored the job
-	// system (a reverted argument) would leave both counters where they were.
+	// BuildIBL loops with ParallelFor over the faces, the cube lines and the table rows: a bake that does not use the job
+	// system leaves both counters where they were.
 	CHECK(after.m_ParallelForCallCount > before.m_ParallelForCallCount);
 	CHECK(after.m_ExecutedCount > before.m_ExecutedCount);
 	CHECK(lighting.m_SpecularMipCount > 0);

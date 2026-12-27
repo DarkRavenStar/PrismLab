@@ -227,7 +227,7 @@ namespace
 		return workspace.m_Autosave.m_WrittenPath;
 	}
 
-	// A run that starts after those: it has looked for what they left in `folder`.
+	// A later run, which has looked for what earlier runs left in `folder`.
 	std::unique_ptr<editor::Workspace> MakeLaterRun(const std::string& folder, u64 sessionId)
 	{
 		std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
@@ -256,7 +256,7 @@ namespace
 		editor::UpdateAutosave(workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
 	}
 
-	// A run that starts after those, with the Outliner scene of `modelKey`.
+	// A later run with the Outliner scene of `modelKey`, which has looked for what earlier runs left in `folder`.
 	std::unique_ptr<editor::Workspace> MakeLaterSceneRun(const std::string& folder, u64 sessionId, const char* modelKey)
 	{
 		std::unique_ptr<editor::Workspace> workspace = MakeSceneWorkspace(modelKey);
@@ -924,7 +924,7 @@ TEST_CASE("TheAutosaveFileNameOfALongDocumentNameFitsAFileSystem")
 		CHECK_FALSE(name.starts_with("_"));
 	}
 
-	// a name that fits keeps the autosave name it had
+	// a name that fits is not shortened
 	const std::string fits(100, 'a');
 	CHECK
 	(
@@ -2053,7 +2053,8 @@ TEST_CASE("ADocumentRecoveredFromARecordWithoutTheFileStateAsksBeforeSave")
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
 
-	// the record as a build before these fields wrote it: they are its last ones
+	// a record without the state of the document file, as an older build wrote it: those fields are the last ones, so the text
+	// is cut before them
 	const std::string recordPath = editor::RecoveryRecordPath(autosavePath);
 	std::string text = ReadTestText(recordPath);
 	const size_t firstNewField = text.find("DocumentHash");

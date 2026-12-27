@@ -1,4 +1,4 @@
-// Main.cpp - codeformat command line. See README.md for every usage.
+// Main.cpp - codeformat command line. --help lists the options.
 #include <algorithm>
 #include <atomic>
 #include <charconv>
@@ -336,8 +336,8 @@ namespace
 		}
 	}
 
-	// Runs clang-format directly via CreateProcessA with anonymous stdin/stdout pipes and an explicit
-	// PROC_THREAD_ATTRIBUTE_HANDLE_LIST: zero temp files, zero cmd.exe shell overhead, zero cross-thread handle leaks.
+	// Runs clang-format through CreateProcessA with pipes for stdin and stdout: no temporary file and no cmd.exe. An explicit
+	// PROC_THREAD_ATTRIBUTE_HANDLE_LIST keeps the pipe handles of other threads out of the child process.
 	bool RunClangFormat(
 		const std::string& executablePath,
 		const std::string& fileName,
@@ -581,8 +581,8 @@ namespace
 		return true;
 	}
 
-	// The paren pass runs from the flag m_ParenOwnLine; the mode says how it treats declarations. Keep the two telling the
-	// same story whichever of --passes, the key = value form or the YAML key set the flag last.
+	// The paren pass runs when m_ParenOwnLine is on; the mode says how it treats declarations. Makes the mode agree with the
+	// flag, which --passes, the key = value form or the YAML key may have set last.
 	void SyncParenOwnLineMode(codeformat::FormatOptions& options)
 	{
 		if (!options.m_ParenOwnLine)
@@ -1033,7 +1033,7 @@ namespace
 		INVALID,
 	};
 
-	// YAML is the current form. The parser still recognizes the legacy form so existing repositories migrate one release at a time.
+	// Reads the YAML form, and the legacy `key = value` form for repositories that still have one.
 	// In the legacy form unknown keys and unknown passes only warn.
 	ConfigLoadResult LoadConfigFile(const std::filesystem::path& path, codeformat::FormatOptions& options, std::string& error)
 	{

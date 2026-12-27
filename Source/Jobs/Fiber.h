@@ -40,7 +40,7 @@
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_NONE
 #endif
 #define JOBS_HAS_FIBERS (JOBS_FIBER_BACKEND != JOBS_FIBER_BACKEND_NONE)
-// The backends that allocate fiber stacks themselves map an inaccessible page below each one. Windows does the same
+// The backends that allocate fiber stacks themselves map inaccessible pages below each one. Windows does the same
 // inside CreateFiberEx, so an overflow faults on every backend instead of overwriting the memory below the stack.
 #define JOBS_FIBER_HAS_STACK_GUARD \
 	(JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY || JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT)
@@ -88,7 +88,7 @@ namespace jobs::fiber
 #endif
 
 #if JOBS_FIBER_HAS_STACK_GUARD
-	// Where the inaccessible page of a created fiber sits: [m_Begin, m_End), and m_End is the lowest usable stack byte.
+	// Where the inaccessible pages of a created fiber sit: [m_Begin, m_End), and m_End is the lowest usable stack byte.
 	struct StackOverflowGuard
 	{
 		void* m_Begin = nullptr;

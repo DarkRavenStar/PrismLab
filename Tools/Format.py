@@ -145,7 +145,7 @@ def ensure_codeformat(context, is_for_tests=False):
     state, detail, preset = ensure_built_codeformat(context, tool_sources, is_for_tests)
     if state == "skip" and is_copy_current:
         return "ok", "", context["CODEFORMAT_BIN_PRESET"]
-    if state == "ok" and not is_copy_current:  # editors start the copy in Tools/Bin: another version there would not go by itself
+    if state == "ok" and not is_copy_current:  # editors start the copy in Tools/Bin, so replace another version
         if not tool_sources.publish_tool(context["codeformat_program"](preset), context["CODEFORMAT_BIN"]):
             print(f"format: {context['CODEFORMAT_BIN']} was not replaced: close the editor that runs it and try again", file=sys.stderr)
     return state, detail, preset

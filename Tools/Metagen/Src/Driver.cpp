@@ -1,10 +1,10 @@
 // Tools/Metagen/Src/Driver.cpp
 // One metagen run over a file list: cache check, parallel parse + emit, write-if-changed, registry, depfile, stamp.
 //
-// Warm path per input (no work for the file at all): stat the input; when size and modification time equal the
-// cache manifest's and the output exists, it is a hit. Otherwise the file is read and hashed (content + tool version
-// + options); an equal hash (a touched but unchanged file) is still a hit. Only real changes are parsed and emitted,
-// and an output is written only when its bytes differ, so the build system recompiles nothing spuriously.
+// Per input: stat it. When size and modification time equal the cache manifest's and the output exists, it is a hit and the
+// file is not opened. Otherwise the file is read and hashed (content + tool version + options); an equal hash (a touched but
+// unchanged file) is still a hit. Only real changes are parsed and emitted, and an output is written only when its bytes
+// differ, so the build system does not recompile an unchanged output.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -379,12 +379,12 @@ namespace metagen
 			return out;
 		}
 
-		// Serial: names. Every input gets its output files here, and nothing is read or written, so `--list-outputs` can print the same
-		// names a run would write. The output is <stem>.meta.cpp; when two inputs share a stem (Core/Types.h,
-		// Graph/Types.h), each of
-		// them uses its include path without the extension made an identifier instead (Core_Types.meta.cpp).
-		// Cmake/Metagen.cmake must know the names at configure time, before this tool exists, so it repeats the rule and hands its names
-		// to --expect-output; a mismatch is reported by CheckExpectedOutputs below instead of showing up as a missing build output.
+		// Serial: names. Every input gets its output file here, and nothing is read or written, so `--list-outputs` can print
+		// the same names a run would write. The output is <stem>.meta.cpp. When two inputs share a stem (Core/Types.h,
+		// Graph/Types.h), each of them uses its include path without the extension, made an identifier, instead
+		// (Core_Types.meta.cpp). Cmake/Metagen.cmake must know the names at configure time, before this tool exists, so it
+		// repeats the rule and hands its names to --expect-output. CheckExpectedOutputs below reports a mismatch, which would
+		// otherwise show up as a missing build output.
 		std::vector<Job> NameJobs(const RunOptions& options, int& exitCode)
 		{
 			std::error_code ec;

@@ -120,7 +120,7 @@ namespace ui
 
 	f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b);
 
-	// Distance from `p` to the curve, sampled with `segments` straight pieces.
+	// Distance from `p` to the curve, sampled with `segmentCount` straight pieces.
 	f32 DistanceToBezier(const Bezier& curve, Vec2 p, u32 segmentCount);
 
 	// Whether the curve, sampled with `segmentCount` straight pieces, runs through `rect`.

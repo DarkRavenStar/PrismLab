@@ -1,6 +1,6 @@
 // Source/UI/ValueDrag.h
 // What the modifier keys mean while a number is dragged, the same everywhere: Shift makes the steps ten times finer.
-// Free functions; the only state is what a widget call changed, handed back to the caller).
+// Free functions without state of their own: BeginValueDragWidget returns the input it changed, EndValueDragWidget restores it.
 //
 // Usage, around any Dear ImGui drag or colour widget, followed by the tooltip that names the key:
 //   const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();

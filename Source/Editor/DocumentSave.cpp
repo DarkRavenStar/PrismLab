@@ -153,8 +153,8 @@ namespace
 		return true;
 	}
 
-	// After a save that failed: puts the backup back as it was. `error` gains where the old backup is when it cannot
-	// take its name again.
+	// After a save that failed: puts the backup back as it was. When the old backup cannot be renamed back, `error` also says
+	// where it is.
 	void RestoreBackup(
 		editor::BackupRestoreOp restore,
 		const std::string& backupPath,
@@ -202,7 +202,7 @@ namespace
 		return static_cast<u64>(std::max<i64>(milliseconds, 0));
 	}
 
-	// Asked for a name with an extension. True when the text behind the last dot is a part of the name and no file type:
+	// For a path that has an extension: true when the text after the last dot is part of the name and not a file type, as in
 	// "rust 1.2", "rust v1.2b", "rust 1.2 dark".
 	bool IsDotInsideName(const std::filesystem::path& path)
 	{
@@ -349,7 +349,7 @@ namespace editor
 		return true;
 	}
 
-	// Step 1 of a save: the old backup, if there is one, steps aside whole. `hasOldBackup` tells whether it did.
+	// Step 1 of a save: moves the old backup, if there is one, to `setAsidePath`. `hasOldBackup` tells whether there was one.
 	static bool SetAsideOldBackup(
 		const std::string& backupPath,
 		const std::string& setAsidePath,
@@ -388,10 +388,10 @@ namespace editor
 		return true;
 	}
 
-	// After the file was replaced: makes sure that what the save read, and what another program wrote since, are still
-	// somewhere. A backup that holds something else than `previous` is such a write, and the next save would replace it: it
-	// moves to a file of its own, whose path `otherWritePath` receives, and `previous` becomes the backup again. When it
-	// cannot move, it stays the backup, `otherWritePath` receives that path and `previous` is not kept.
+	// After the file was replaced: keeps both what the save read (`previous`) and what another program wrote since. When the
+	// backup differs from `previous`, another program wrote it, and the next save would replace it. So the backup moves to a
+	// file of its own, whose path `otherWritePath` receives, and `previous` becomes the backup. When the backup cannot be moved
+	// it stays, `otherWritePath` receives its path and `previous` is not kept.
 	static void KeepReplacedContent(
 		const char* path,
 		const std::string& backupPath,
@@ -663,9 +663,9 @@ namespace editor
 		return magic == undo::UNDO_FILE_MAGIC ? nullptr : "is not an undo history";
 	}
 
-	// Writes the undo tree beside the saved file, so the history survives a restart. The hash is of the document as saved: an edit
-	// made outside the editor makes the file stale and the next Open refuses it. A graph that was ever edited by deleting leaves
-	// slots a rebuilt graph does not have, so its history is not saved (and an older undo file is removed).
+	// Writes the undo tree beside the saved file, so the history survives a restart. The hash is of the document as saved: an
+	// edit made outside the editor makes the file stale and the next Open refuses it. Once something was deleted from a graph,
+	// a graph rebuilt from the file has other slots, so the history is not saved (and an older undo file is removed).
 	static void SaveUndoBesideDocument(editor::Workspace& workspace, const editor::MaterialDocument& document, const char* path)
 	{
 		// The user granted access to the picked document alone: Android refuses the URI of a file beside it with an exception.
@@ -808,7 +808,7 @@ namespace editor
 		workspace.m_DocumentPath = std::string(path);
 		workspace.m_DocumentStamp = stamp;
 		workspace.m_IsOverwriteQuestionOpen = false;
-		// A question about this document's changes has its answer, also when the save was started before it was asked.
+		// The save answers a waiting question about unsaved changes, also when it was started before the question was asked.
 		workspace.m_IsDiscardWaitingForSave = workspace.m_PendingDiscard != DiscardAction::NONE;
 		AddRecentFile(workspace.m_RecentFiles, workspace.m_DocumentPath);
 		// The changes are in a file of the user's now: nothing is left to recover, whether the autosave file goes or not.

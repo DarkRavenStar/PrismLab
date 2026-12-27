@@ -745,7 +745,7 @@ namespace
 	constexpr u32 PERCENT = 100;
 	constexpr u32 POOL_CAPACITIES[] = { 4096, 65536 };
 
-	// The table before the bitset: the same rows and free list, nothing else.
+	// The baseline without the bitset: the same rows and free list.
 	struct LifoTable
 	{
 		std::vector<core::SlotRow> m_Rows;

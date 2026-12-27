@@ -585,9 +585,9 @@ namespace
 		return isSelectionValid ? selected : ui::INVALID_INDEX;
 	}
 
-	// FindInspectedNode, and lets go of a widget still held for the node shown before: an undo by key selects another node under
-	// a drag, and the widget would go on editing that one. Called inside the Inspector window, whose popups (the colour picker)
-	// count as part of it.
+	// Returns FindInspectedNode, and releases a widget that is still held for the node shown before: an undo by key during a
+	// drag can select another node, and the widget would go on editing that one. Called inside the Inspector window, whose
+	// popups (the colour picker) count as part of it.
 	static u32 FindShownNode(editor::Workspace& workspace, const ui::GraphView& view)
 	{
 		const editor::PanelScratch& scratch = workspace.m_Scratch;

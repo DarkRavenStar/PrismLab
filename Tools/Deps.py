@@ -1,5 +1,5 @@
 # Tools/Deps.py
-# Third-party submodules driven by Deps.tsv: init (no network), status, link (CMakeUserPresets.json), pin.
+# Third-party submodules driven by Deps.tsv: init, status, link (CMakeUserPresets.json), bump, pin.
 """Usage: python -I Tools/Deps.py init|status|link|pin|bump [name ...]
 
 Deps.tsv columns: name, path, url, commit, licence.

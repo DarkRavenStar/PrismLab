@@ -179,8 +179,8 @@ namespace render
 	// base colour. Needs no file, so it is the golden image and the viewer's built-in model.
 	ModelAsset MakeMaterialGridModel(u32 columns, u32 rows);
 
-	// The material grid standing above a ground plane, with a cube on the ground in front of it: something to cast shadows on
-	// something. No lights of its own (the viewer adds them, PrismLabRender --light).
+	// The material grid above a ground plane, with a cube on the ground in front of it, so that the picture has shadow casters
+	// and a surface that receives them. No lights of its own (the viewer adds them, PrismLabRender --light).
 	ModelAsset MakeLitGridModel(u32 columns, u32 rows);
 
 	// Alpha test scene: a row of coloured spheres seen through three alpha-blended panes (different alpha and tint) plus one

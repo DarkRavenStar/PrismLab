@@ -281,7 +281,7 @@ namespace metagen
 				}
 
 				PushToken(TokenType::COMMENT_TAG, position + COMMENT_TAG_OPENER_LENGTH, last - 2);
-				// the tag is a comment: a declaration may still start this line's successors
+				// PushToken set the flag, but a tag is a comment and does not count as a token on its line
 				m_HasTokenOnLine = false;
 			}
 

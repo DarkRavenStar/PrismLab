@@ -187,7 +187,7 @@ namespace
 				std::vector<u32>& oldTargets = m_Downstream[m_SocketNodes[oldSource]];
 				const auto oldTarget = std::ranges::find(oldTargets, m_SocketNodes[inputSocket]);
 
-				// absent only when the index was built from a document that did not agree with itself
+				// Absent only when the index was built from a damaged document.
 				if (oldTarget != oldTargets.end())
 				{
 					oldTargets.erase(oldTarget);

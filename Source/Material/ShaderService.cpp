@@ -521,7 +521,7 @@ namespace material
 		DXCLibrary* m_Library = nullptr; // in-process DXC, null = child processes
 		std::string m_LibraryError; // why m_Library is null when it was requested
 		std::string m_DXCIdentity; // size and content hash of the DXC binary: part of every cache key
-		// set by the first SPIR-V compile that says so (the dxc of the Windows SDK): SPIR-V then goes to glslang
+		// set when a compile shows that this DXC cannot write SPIR-V (the Windows SDK's dxc): SPIR-V then goes to glslang
 		std::atomic<bool> m_IsDXCWithoutSPIRV = false;
 		// size and content hash of the dxil.dll that signs, empty = none: part of every DXIL key
 		std::string m_SignerIdentity;
@@ -796,7 +796,7 @@ namespace
 		return target == material::ShaderTarget::SPIRV && isGlslangBuilt;
 	}
 
-	// A DXC that cannot write SPIR-V at all is no fault of the text: glslang compiles it, and every later one at once.
+	// When DXC turns out to be built without SPIR-V, glslang compiles this request, and later SPIR-V requests skip DXC.
 	static void RetryWithoutDXC(
 		material::ShaderService& service,
 		CompileJob& job,
@@ -930,9 +930,9 @@ namespace
 		return fs::is_regular_file(p, ec);
 	}
 
-	// Size and content hash of a file: what tells one build of a binary from another in a cache key. The write time is left
-	// out on purpose: a restore or a copy that keeps size and time (or a build within the same second) kept every stale blob.
-	// Read once per service; a missing or unreadable file gives an empty text.
+	// Size and content hash of a file: what tells one build of a binary from another in a cache key. The write time is not
+	// used: a restored or copied file, or a build within the same second, can have the size and time of the old one, and its
+	// stale blobs would still match. Read once per service; a missing or unreadable file gives an empty text.
 	std::string FileIdentity(const fs::path& path)
 	{
 		if (!IsFile(path))
@@ -951,9 +951,8 @@ namespace
 	}
 
 #ifndef _WIN32
-	// The library dxc loads: the first one the loader's path names (LD_LIBRARY_PATH), else the one in the folder beside
-	// the one of dxc: lib in the SDK and release archives, lib64 or a multiarch folder in a distribution. A link to dxc
-	// is followed first.
+	// The library dxc loads: from the first LD_LIBRARY_PATH folder that has it, else from a folder beside the one of dxc (lib
+	// in the SDK and release archives, lib64 or a multiarch folder in a distribution). A link to dxc is followed first.
 	std::string CompilerLibraryIdentity(const fs::path& dxcPath)
 	{
 		std::error_code error;
@@ -1193,8 +1192,8 @@ namespace material
 			const fs::path dxcPath = PathFromUTF8(service->m_DXCPath);
 			service->m_DXCIdentity = FileIdentity(dxcPath);
 
-			// dxc is a front end: the compiler is the library it loads. Only a cache on disk outlives a run, so only
-			// then is the library, some 20 MB, read for the key.
+			// dxc is a front end: the compiler is the library it loads. That library (some 20 MB) is read for the key only when
+			// there is a disk cache, because only that outlives a run.
 			if (!desc.m_CacheDirectory.empty())
 			{
 #ifdef _WIN32

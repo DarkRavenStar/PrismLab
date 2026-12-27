@@ -953,8 +953,8 @@ enum class Second { RED };
 		CHECK_FMT(shapes.m_Diagnostics.size() == 4, "four errors: %zu", shapes.m_Diagnostics.size());
 	}
 
-	// A thread-safety annotation behind the name of a member leaves the member a member; the line of a function with an export
-	// macro looks the same but for the words, and stays out.
+	// A member with a thread-safety annotation behind its name is still read as a member. A function with an export macro has
+	// the same shape and is not a member.
 	void TestAnnotatedMembers()
 	{
 		const std::vector<std::string> lines =
@@ -1031,7 +1031,7 @@ enum class Second { RED };
 		CHECK(edge.m_Types[0].m_Fields[0].m_Name == "GUARDED_BY");
 		CHECK(edge.m_Types[0].m_Fields[1].m_Name == "m_After");
 
-		// an annotation without its closing bracket is read as any other open bracket is: the reader ends, and no type is made up
+		// an annotation without its closing bracket gives as many types and errors as any other macro without one
 		const std::vector<std::string> openLines =
 		{
 			"META_STRUCT()",
@@ -1052,7 +1052,7 @@ enum class Second { RED };
 		CHECK(open.m_Diagnostics.size() == unknownMacro.m_Diagnostics.size());
 	}
 
-	// `struct Vec3 m_A{}` declares a member as `Vec3 m_A{}` does; types defined inside the struct are none.
+	// `struct Vec3 m_A{}` declares a member as `Vec3 m_A{}` does; types defined inside the struct are not members.
 	void TestMembersWithTypeKeyword()
 	{
 		const std::vector<std::string> lines =
@@ -1091,7 +1091,7 @@ enum class Second { RED };
 
 		CHECK_FMT(names == "m_Position m_Scale m_Mode m_After ", "the members: %s", names.c_str());
 
-		// A template metagen does not know is refused with the keyword as it is without it, never left out in silence.
+		// A template metagen does not know is an error, with the keyword and without it.
 		for (const char* member : { "    struct List<int> m_Items{ 1, 2 };", "    List<int> m_Items{ 1, 2 };" })
 		{
 			const metagen::FileModel refused =
@@ -1283,7 +1283,7 @@ enum class Second { RED };
 			touched.m_WrittenCount
 		);
 
-		// A comment change: parsed, but the output bytes are equal (no line numbers of fields... the type line moves).
+		// A comment change: the file is parsed again, but the output bytes are equal, so nothing is written.
 		std::string text = ReadFileContents(src / "Empty.h");
 		WriteFileContents(src / "Empty.h", text + "// trailing comment\n");
 		metagen::RunStats edited;
@@ -1390,7 +1390,8 @@ enum class Second { RED };
 		CHECK_FMT(metagen::Run(checkEdited, afterEdit) == 1, "check on an edited output");
 		WriteFileContents(out / "Components.meta.cpp", untouched);
 
-		// The second header of a stem goes away again: the first gets its short name back, whose file on disk is an old one.
+		// When the second header with the same stem is removed, the first gets its short output name back. The file of that
+		// name on disk is out of date and must be written again.
 		fs::create_directories(src / "one");
 		fs::create_directories(src / "two");
 		WriteFileContents(src / "one" / "pair.h", "META_STRUCT()\nstruct First { int m_Old; };\n");

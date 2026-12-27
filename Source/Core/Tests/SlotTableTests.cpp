@@ -619,7 +619,7 @@ TEST_CASE("SlotTableStaysConsistentAtWordEdgeCapacitiesWhileGrowing")
 
 		for (u32 i = 0; i < capacity; i += 3)
 		{
-			// freed, then reused: the old handle is from a past life
+			// freed, then reused: the old handle is stale
 			CHECK(!core::IsSlotLive(table, handles[i].m_Slot, handles[i].m_Generation));
 		}
 

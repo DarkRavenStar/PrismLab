@@ -1,5 +1,6 @@
-// LocalStructureQuery.inl - the local Query: answers "partner bracket" and "kind of this '{'" by scanning only around the asked token,
-// so a range run never annotates the whole file. Included by CodeFormat.cpp (shares ClassifyBrace and its flags).
+// LocalStructureQuery.inl - the local StructureQuery: finds the partner of a bracket and the kind of a '{' by scanning only
+// around the asked token, so a range run never annotates the whole file. Included by CodeFormat.cpp (shares ClassifyBrace and
+// its flags).
 //
 // It must give the same answers as Annotate. Tests/TestMain.cpp checks that on every golden input and on real corpora
 // by comparing range runs with forceFullAnnotate against the default local runs.

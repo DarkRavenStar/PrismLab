@@ -11,7 +11,7 @@
 //   fib         recursive fork-join fib(27): 635,621 jobs, each job submits two and waits (ns/job, ms total)
 // The last line, starting with "CSV,", is what Jobs/Bench/JobsSweep.py collects for Docs/Benchmarks/Jobs.md.
 // Built with ENGINE_JOBS_MUTEX_QUEUES=ON the spin queue uses std::mutex (Docs/Modules/Jobs.md "Measurements").
-// It also checks the results, so a scheduling bug prints WRONG RESULT instead of a fast but meaningless number.
+// It also checks the results and prints WRONG RESULT when one is not right.
 
 #if !JOBS_ENABLE_VARIANTS
 #error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
@@ -66,7 +66,7 @@ namespace
 	}
 
 	// Fork-join workload: each call submits two child jobs and Waits for them from inside a job (nested parallelism).
-	// It is deliberately tiny per job, so it measures scheduling cost, not work.
+	// Each job does almost no work, so the time is scheduling cost.
 	u64 Fibonacci(jobs::JobSystem& system, u32 n)
 	{
 		if (n < 2)

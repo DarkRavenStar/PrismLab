@@ -26,7 +26,8 @@ A tool is packed only when it was built from the sources of this checkout: its -
 
 --smoke-test unpacks every archive into a new folder below the system temp folder (outside the repository), and runs the programs
 from there with a PATH of the Windows folders only, so a DLL found through the developer PATH, a build folder or the repository
-cannot hide a missing file: PrismLabLint --version, CodeFormat --help, Metagen --help, each of the three with --source-hash (as above), PrismLabEditor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
+cannot hide a missing file: PrismLabLint --version, CodeFormat --help, Metagen --help, each of the three with --source-hash
+(as above), and PrismLabEditor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
 It also opens every packed sample (PrismLabEditor --smoke --document Samples/<name>): each must exit 0 or 77 (no graphics adapter:
 counted as skipped, "samples: N opened, M skipped") and print no line that starts with [WARN] or [ERROR]; at least MINIMUM_SAMPLE_COUNT
 samples must exist, and with none skipped all must open; when all are skipped the last line says that no sample was opened;
@@ -231,7 +232,7 @@ def build_all(tools_only):
             run(under_msvc(["cmake", "--preset", "msvc", *EDITOR_OPTIONS]), ROOT)
             run(under_msvc(["cmake", "--build", "--preset", "msvc-release"]), ROOT)
         finally:
-            # Build/MSVC is the developer tree too: give it its selftest back, also after a failed or interrupted build (a
+            # Build/MSVC is the developer tree too: turn the self-test on again, also after a failed or interrupted build (a
             # configure only, nothing is rebuilt here).
             run(under_msvc(["cmake", "--preset", "msvc", "-DENGINE_EDITOR_SELFTEST=ON"]), ROOT)
 

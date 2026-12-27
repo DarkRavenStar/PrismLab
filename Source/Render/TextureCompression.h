@@ -60,8 +60,9 @@ namespace render
 	// Block codecs need whole blocks: width and height are multiples of 4 (and at least 4). Others use RGBA8.
 	bool CanBlockCompress(u32 width, u32 height);
 
-	// THE choice: the TextureFormat (RenderFormat.h) of one image on one device. Order: BC where the device has it (desktop), else ASTC (mobile),
-	// else RGBA8. The sRGB variant (RGBA8_SRGB, BC7_SRGB, ASTC_4X4_SRGB) applies to COLOR only. NORMAL -> BC5 or ASTC; SINGLE_CHANNEL -> BC4 or ASTC; the rest -> BC7 or ASTC.
+	// Chooses the TextureFormat (RenderFormat.h) of one image on one device: BC where the device has it (desktop), else ASTC
+	// (mobile), else RGBA8. NORMAL -> BC5 or ASTC; SINGLE_CHANNEL -> BC4 or ASTC; the rest -> BC7 or ASTC. The sRGB variant
+	// (RGBA8_SRGB, BC7_SRGB, ASTC_4X4_SRGB) applies to COLOR only.
 	TextureFormat ChooseTextureFormat(const TextureCodecSupport& support, TextureRole role, bool isSrgb, u32 width, u32 height);
 
 	// The role of every image of a model, from how its materials use it: normal-only -> NORMAL, occlusion-only -> SINGLE_CHANNEL,

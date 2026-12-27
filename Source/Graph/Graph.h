@@ -1,8 +1,7 @@
 // Source/Graph/Graph.h
 // Typed node graph as data tables: SOA node, socket and link tables on core::HandlePool, type rules,
 // topological-order cache, undo.
-// Plain data and free functions.
-// Plain structs of columns plus free functions that take `Graph&`; no classes, no virtuals, no hidden state.
+// Plain structs of columns plus free functions that take `Graph&`.
 // Why DOD here: a graph document is edited and traversed by handle (link -> socket -> node), which is random access,
 // and every hop is one array load by slot index.
 // The three ideas of this file:
@@ -31,7 +30,7 @@ namespace graph
 	// Each table is a core::HandlePool (it owns the slot bookkeeping: generation, in-use flag, free list) plus one
 	// std::vector per column, all indexed by the handle's slot index. The pool's own `m_Items` array holds the empty tag type,
 	// so the real data lives in the columns (structure of arrays): a pass that only needs `m_Sockets.m_Node` touches only
-	// that column. Slots of removed rows leave holes; loops skip them with core::IsSlotInUse.
+	// that column. Slots of removed rows leave holes; loops skip them with core::ForEachLiveSlot.
 	//
 	// Adjacency is stored inside the tables as intrusive singly linked lists of slot indices (INVALID_SLOT_INDEX terminates):
 	//   m_FirstSocket -> m_NextSocket -> ...                  the node's sockets in creation order
@@ -75,8 +74,8 @@ namespace graph
 	};
 
 	// Derived data: rebuilt only when `m_BuiltVersion` differs from the graph's m_StructureVersion (lazy cache).
-	// rebuildCount lets tests prove the cache works (no rebuild without a structural change). inDegree and heap are
-	// scratch buffers kept between rebuilds so a rebuild does not allocate; Validate also reads inDegree to find the
+	// m_RebuildCount lets tests prove the cache works (no rebuild without a structural change). m_InDegree and m_ReadyHeap are
+	// scratch buffers kept between rebuilds so a rebuild does not allocate; Validate also reads m_InDegree to find the
 	// nodes left over by a cycle.
 	struct TopologicalOrderCache
 	{

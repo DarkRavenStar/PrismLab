@@ -21,9 +21,9 @@ namespace
 	constexpr u32 BLEND_MATERIAL = 2;
 	constexpr u32 MATERIAL_COUNT = 3;
 
-	// A third of the draws is blended: 3001 of them. std::stable_sort of the Microsoft library only goes to the heap above 2048
-	// four-byte elements, so a smaller scene would not notice its return. The odd number leaves a short run in the merge
-	// passes.
+	// A third of the draws is blended: 3001 of them. std::stable_sort of the Microsoft library allocates only above 2048
+	// four-byte elements, so with fewer draws the test would not detect a sort that allocates. The odd number leaves a short
+	// run in the merge passes.
 	constexpr u32 LARGE_SCENE_DRAWS = 3001 * MATERIAL_COUNT;
 	constexpr u32 DISTINCT_DEPTHS = 7; // far fewer than the blended draws: most distances are ties
 	constexpr u32 REPEATED_FRAMES = 3;

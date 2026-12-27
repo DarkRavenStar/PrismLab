@@ -1,7 +1,7 @@
 // Tools/Lint/Src/LintEngine.cpp
 // Data layout: one FileTable (structure of arrays: path, what each file is needed for) shared by all rules, one FileFindings
 // slot per file filled in parallel, and per-rule index lists into the table that keep each rule's own file order. Judging
-// reads the slots in those orders, so the report matches Tools/Lint.py line for line.
+// reads the slots in those orders, so the order of the report does not depend on the threads.
 
 #include "LintEngine.h"
 
@@ -35,8 +35,8 @@ namespace prismlint
 {
 	namespace
 	{
-		// what a file is needed for; the bits are those of the `computed` mask of a cache record
-		// function_length, local_types, control_nesting
+		// The NEEDS_ bits say what a file is needed for; they are the bits of the `computed` mask of a cache record.
+		// NEEDS_FUNCTIONS: function_length, local_types, control_nesting
 		constexpr u8 NEEDS_FUNCTIONS = COMPUTED_FUNCTIONS;
 		constexpr u8 NEEDS_HOT = COMPUTED_HOT; // hot_containers
 		// acronym declarations (C++ files of [acronyms])
@@ -47,7 +47,7 @@ namespace prismlint
 		constexpr std::string_view CODEFORMAT_FILE_NAME = ".codeformat";
 		constexpr std::string_view ANONYMOUS_SUFFIX = ".cpp";
 		constexpr std::string_view ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: ";
-		// the file list of nested_anonymous_namespaces, below the root (the same file Tools/Check.py anonymous_namespace_report writes)
+		// the file list of nested_anonymous_namespaces, below the root
 		constexpr std::string_view ANONYMOUS_LOG = "Build/CheckLogs/LintAnonymousNamespace.log";
 		// the second definition of a name in one file is Name#2
 		constexpr std::string_view DUPLICATE_MARK = "#";
@@ -424,7 +424,7 @@ namespace prismlint
 			FileStamp m_Stamp;
 		};
 
-		// The wanted files of one folder in Python's order.
+		// The wanted files of one folder, in the order of PathSortKey.
 		bool ScanFolder(
 			const std::filesystem::path& root,
 			const TreeIndex& tree,
@@ -582,7 +582,7 @@ namespace prismlint
 			return static_cast<double>(nanoseconds) / NANOSECONDS_PER_MILLISECOND;
 		}
 
-		// The enabled rule names in report order, and the disabled ones (selected_rules).
+		// The enabled rule names in report order, and the disabled ones.
 		void ListRules(const LintConfig& config, std::vector<std::string>& enabled, std::vector<std::string>& disabled)
 		{
 			const std::pair<std::string_view, const RuleSwitch*> builtIns[] =
@@ -1258,7 +1258,7 @@ namespace prismlint
 				: qualified.substr(separator + 2);
 		}
 
-		// The type and function part of acronym_findings for one file.
+		// The acronym findings of the type and function declarations of one file.
 		void FindAcronymDeclarations(
 			const SourceFile& file,
 			const std::vector<FunctionDefinition>& definitions,
@@ -1510,7 +1510,7 @@ namespace prismlint
 			report.m_Output += summary + "\n";
 		}
 
-		// One function as the judges see it (function_rows of Tools/Lint.py).
+		// One function as the judges see it.
 		struct FunctionRow
 		{
 			const std::string* m_Path = nullptr;
@@ -1946,7 +1946,7 @@ namespace prismlint
 			"# PascalCase names that spell an acronym in title case and are allowed for now (path, kind, name).\n"
 			"# Rename them and drop their rows; never add rows (python -IB Tools/Lint.py --update-baseline only removes).\n";
 
-		// The folders above a file whose name spells a preferred acronym in title case (Source/CLI, not Source/CLI).
+		// The folders above a file whose name spells a preferred acronym in title case (a folder Cli instead of CLI).
 		// A folder is reported with the first file found below it: `reportedFolders` holds the folders already looked at in this
 		// run, so a folder of fifty files yields one finding. The finding names the folder path, type "folder".
 		void AddFolderFindings(
@@ -2118,11 +2118,11 @@ namespace prismlint
 				"current violation";
 		}
 
-		// --update-baseline for function_length: every function over the limit at its current count, but only those the baseline
-		// already holds (all of them when the file is being created), never above their old count, longest first. Rows only shrink
-		// or go. `layout` is what the judge saw when it read the file: a file that was missing then is created only by
-		// --init-baseline (never because it looks missing, or present, a moment later). The file keeps its comment block and
-		// line ending and is not rewritten when no row changed. `baseline` becomes what was written.
+		// --update-baseline for function_length: every function over the limit at its current count, but only those the
+		// baseline already holds (all of them when the file is being created), never above their old count, longest first.
+		// Rows only shrink or go. `layout` is what the judge saw when it read the file; the disk is not asked again. A file
+		// that was missing then is created only by --init-baseline. The file keeps its comment block and line ending and is
+		// not rewritten when no row changed. `baseline` becomes what was written.
 		bool UpdateFunctionBaseline(
 			const LintConfig& config,
 			const RunOptions& options,
@@ -2539,8 +2539,8 @@ namespace prismlint
 			}
 		}
 
-		// The nested_anonymous_namespaces line (judge_anonymous_namespaces of Tools/Lint.py): more files than max_allowed fails, fewer
-		// asks to lower it. A run over the whole tree also writes the file list to ANONYMOUS_LOG, as Tools/Check.py does.
+		// The nested_anonymous_namespaces line: more files than max_allowed fails, fewer asks to lower it. A run over the whole
+		// tree also writes the file list to ANONYMOUS_LOG.
 		void ReportAnonymous(
 			const LintConfig& config,
 			const RunOptions& options,

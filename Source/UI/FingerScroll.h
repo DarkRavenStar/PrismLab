@@ -26,7 +26,7 @@ namespace ui
 	// does a press that already changed a value (a slider, a colour square). A sideways press on no widget scrolls a window
 	// with more columns than room, such as a wide table. Canvas children are left alone. The release
 	// of a swipe that scrolled is taken back, so that no item under the finger runs.
-	// isViewHeld: a picture that turns every way holds the press.
+	// isViewHeld: the press holds a picture that a drag turns in every direction (the Model Viewer's); it then scrolls nothing.
 	void UpdateFingerScroll(FingerScroll& scroll, bool isViewHeld);
 
 	// True while the press held, or just released, is a finger swipe that started in the current window: its release is

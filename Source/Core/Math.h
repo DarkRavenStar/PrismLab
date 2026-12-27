@@ -44,13 +44,13 @@ namespace core
 		f32 z = 0.0f;
 	};
 
-	// 4x4 matrix, row-major: m_V[row * 4 + column].
+	// 4x4 matrix, row-major: m_Values[row * 4 + column].
 	struct Mat4
 	{
 		f32 m_Values[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
 	};
 
-	// Affine transform: the first three rows of a Mat4 (m_V[row * 4 + column], column 3 = translation). 48 bytes, the
+	// Affine transform: the first three rows of a Mat4 (m_Values[row * 4 + column], column 3 = translation). 48 bytes, the
 	// same layout the instance table keeps and the vertex shader reads.
 	struct Affine
 	{
@@ -567,10 +567,10 @@ namespace core
 		}
 	}
 
-	// One matrix times one vector stays plain code on purpose: with the matrix stored as rows, a vector version needs a 4x4
-	// transpose (eight shuffles) per call, and measured on SSE2 it was 1.9 times slower than this loop (1.68 ns against 0.88 ns,
-	// Docs/Benchmarks/Core.md), because the compiler overlaps the independent scalar products of neighbouring calls. For many
-	// vectors with one matrix use TransformVec4s below, which transposes once.
+	// One matrix times one vector is plain code: with the matrix stored as rows, a vector version needs a 4x4 transpose (eight
+	// shuffles) per call and is 1.9 times slower on SSE2 (1.68 ns against 0.88 ns, Docs/Benchmarks/Core.md), because the
+	// compiler overlaps the independent scalar products of neighbouring calls. For many vectors with one matrix use
+	// TransformVec4s below, which transposes once.
 	inline Vec4 Multiply(const Mat4& m, Vec4 v)
 	{
 		return scalar::Multiply(m, v);

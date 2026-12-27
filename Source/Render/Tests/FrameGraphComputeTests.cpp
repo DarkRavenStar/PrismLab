@@ -153,7 +153,7 @@ TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 		rg::LoadOp::LOAD
 	);
 
-	// What the order owes: read after write along the chain, and the draw arguments from the culling pass to the draw.
+	// The barriers the order needs: read after write along the chain, and the draw arguments from the culling pass to the draw.
 	CHECK(HasBarrier(graph, false, "Depth", 0, 1, rg::FrameGraphHazard::READ_AFTER_WRITE));
 	CHECK(HasBarrier(graph, false, "Level0", 1, 2, rg::FrameGraphHazard::READ_AFTER_WRITE));
 	CHECK(HasBarrier(graph, false, "Level1", 2, 3, rg::FrameGraphHazard::READ_AFTER_WRITE));

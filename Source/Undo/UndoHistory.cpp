@@ -730,7 +730,8 @@ namespace
 			row.m_FirstChild == undo::NO_STEP && history.m_Saved != current;
 	}
 
-	// A byte patch of one row or object. A change of a whole table replaces it, like text of another length.
+	// True for a byte patch of one row or object; false for a change of a whole table, of text or of a vector, which is
+	// replaced as a whole.
 	bool IsPatchOfOneTarget(const undo::UndoChange& change)
 	{
 		const bool isPatch = IsBytePatch(change.m_Encoding, change.m_OldSize, change.m_NewSize);
@@ -817,9 +818,9 @@ namespace
 		return true;
 	}
 
-	// True when the changes of one step, by their bytes, leave the data as it was before the first of them: every byte
-	// a patch wrote holds, after the last patch that covers it, what it held before the first one. Another change has
-	// to end on its own old bytes.
+	// True when the change changes[index] of a step leaves nothing behind once the whole step is written. Every byte of a patch
+	// must hold, after the last patch of the step that covers it, what it held before the first one. Any other change must end
+	// on its own old bytes.
 	bool IsChangeUnchanged(const undo::UndoHistory& history, std::span<const undo::UndoChange> changes, std::size_t index)
 	{
 		const undo::UndoChange& change = changes[index];

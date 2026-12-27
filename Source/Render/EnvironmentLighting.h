@@ -38,7 +38,7 @@ namespace render
 	static_assert(offsetof(FrameConstantsFragment, m_Lights) == 272);
 	static_assert(sizeof(FrameConstantsFragment) == 176 + 64 + 16 + 16 + MAX_SHADER_LIGHTS * 64);
 
-	// The inverse of a view-projection matrix, which the backdrop shaders turn a screen position into a view ray with.
+	// The inverse of a view-projection matrix. The backdrop shaders use it to turn a screen position into a view ray.
 	core::Mat4 InvertMatrix(const core::Mat4& m);
 
 	struct EnvironmentTextures

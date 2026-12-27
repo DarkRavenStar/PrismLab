@@ -64,7 +64,7 @@ namespace editor
 	// What the renderer is asked to draw. Plain data, no ImGui, so the renderer side can take it as it is.
 	struct ModelViewerRequest
 	{
-		char m_ModelPath[ASSET_PATH_CAPACITY] = {}; // empty = the built-in sphere
+		char m_ModelPath[ASSET_PATH_CAPACITY] = {}; // empty = the built-in material grid
 		// Goes up with every pick of a model (a Model list entry, ChooseModel), also of the one already chosen: a model that
 		// failed to load is read again.
 		u32 m_ModelPickCount = 0;
@@ -136,7 +136,7 @@ namespace editor
 		std::vector<std::string>& names
 	);
 
-	// Joins a folder and a file name with one forward slash into `out`; returns false when it does not fit.
+	// Joins a folder and a file name with one forward slash into `path`; returns false when it does not fit.
 	bool JoinAssetPath(const char* folder, const char* name, char* path, u32 capacity);
 
 	// Changes the selection only when its complete path fits in the destination.

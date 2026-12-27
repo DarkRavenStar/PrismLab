@@ -50,7 +50,7 @@ namespace
 		return window->ScrollMax[axis] > 0.0f ? window->ID : 0;
 	}
 
-	// True when the press holds no widget: at most the empty part of a window, which moves the window.
+	// True when the press is on no widget, or only on the empty part of a window, which moves the window.
 	bool IsPressOnNoWidget()
 	{
 		const ImGuiContext& context = *ImGui::GetCurrentContext();
@@ -174,7 +174,7 @@ namespace ui
 
 			if (scroll.m_HeldTravelSquared > 0.0f)
 			{
-				// released as a tap or a short wobble: give the travel back before anything asks about it
+				// the press ended as a tap or a small movement: restore the travel hidden from the widgets before one reads it
 				io.MouseDragMaxDistanceSqr[0] = scroll.m_HeldTravelSquared;
 			}
 
@@ -212,7 +212,7 @@ namespace ui
 
 			if (x * x + y * y < limit * limit)
 			{
-				// a value field starts its drag after a few pixels, before the direction is known: it sees none yet
+				// the direction is not known yet: hide the travel, or a value field would start its drag after a few pixels
 				scroll.m_HeldTravelSquared = std::max(scroll.m_HeldTravelSquared, x * x + y * y);
 				io.MouseDragMaxDistanceSqr[0] = 0.0f;
 

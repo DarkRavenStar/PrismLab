@@ -1,4 +1,4 @@
-// Layout wrapped initializer lists without changing the tokens in their elements.
+// WrappedListPass.cpp - lays out wrapped initializer lists without changing the tokens in their elements.
 #include <algorithm>
 
 #include "CodeFormat.h"

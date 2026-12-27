@@ -18,8 +18,7 @@
 //
 // Acceptance rule: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB. It is applied against
 // the desktop choice, per image in the table and over the worst image in the totals. A policy whose totals are missing an
-// image (it failed to encode
-// or decode, or the source image did not decode) gets no verdict and no mean or worst figure.
+// image (it failed to encode or decode, or the source image did not decode) gets no verdict and no mean or worst figure.
 
 #include <algorithm>
 #include <cerrno>

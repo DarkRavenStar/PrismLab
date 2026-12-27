@@ -2392,8 +2392,8 @@ namespace
 
 	// What the passes of one ViewerRender share: the viewer, the constants of the frame and the frame graph textures the
 	// passes create and read. It lives on ViewerRender's stack and the passes capture it by reference: they run in
-	// ExecuteFrameGraph, before ViewerRender returns. The textures and names must stay here, not in the block that adds the passes
-	// that use them (a Release-only crash otherwise: Debug keeps the dead stack slots intact).
+	// ExecuteFrameGraph, before ViewerRender returns. The textures and names are members because the passes still use them
+	// after the block that adds a pass has ended.
 	struct ViewerFrame
 	{
 		ViewerFrame(render::Device& device, render::ModelViewer& viewer)

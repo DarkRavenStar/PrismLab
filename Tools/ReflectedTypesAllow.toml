@@ -1,5 +1,5 @@
 # Tools/ReflectedTypesAllow.toml
-# Structs named *Settings, *Desc, *Stats or *Options in public headers that are deliberately not reflected
+# Structs named *Settings, *Desc, *Stats or *Options in public headers that are not reflected
 # (Tools/CheckSource.py --rule reflected). Each entry: "path:StructName". Everything else with such a name must be tagged
 # META_STRUCT so the inspector, JSON, command line and profile plots can see it. Remove an entry when the type is tagged.
 allow = [
@@ -32,7 +32,7 @@ allow = [
     "Source/Render/FrameGraph/FrameGraph.h:FrameGraphTextureDesc",
     "Source/Render/FrameGraph/FrameGraph.h:FrameGraphAttachmentDesc",
     "Source/Scene/Scene.h:NodeDesc",
-    # Nested in a namespace. Counters a study allocator and each job worker keep for their callers, read in code and tests.
+    # Counters that the tracking allocator and each job worker keep for their callers, read in code and tests.
     "Source/Core/TrackingAllocator.h:AllocationStats",
     "Source/Jobs/JobSystemTypes.h:JobThreadStats",
     # Platform set-up records with function pointers or borrowed text, filled in code at start-up.

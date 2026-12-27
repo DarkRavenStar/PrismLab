@@ -28,10 +28,10 @@ namespace graph
 	using SocketHandle = core::Handle<SocketTag>;
 	using LinkHandle = core::Handle<LinkTag>;
 
-	// Plain u8 on purpose (a DOD column element): a socket's type costs one byte per row.
 	// Socket type id: an index into the TypeRules table (float, vec3, colour, closure ... are defined by the user).
+	// A u8, so a socket's type costs one byte per row.
 	using SocketTypeID = u8;
-	// one u64 bit mask per target type; raise by widening TypeRules::accepts
+	// one u64 bit mask per target type; raise by widening TypeRules::m_AcceptedTypeMasks
 	inline constexpr u32 MAX_SOCKET_TYPES = 64;
 
 	enum class Direction : u8
@@ -48,7 +48,7 @@ namespace graph
 		INVALID_ARGUMENT, // type id out of range, unbalanced command group, ...
 		DIRECTION_MISMATCH, // a link must go from an OUTPUT socket to an INPUT socket
 		TYPE_MISMATCH, // TypeRules does not allow the from-type to feed the to-type
-		INPUT_OCCUPIED, // the input already has a link and TypeRules::oneLinkPerInput is set
+		INPUT_OCCUPIED, // the input already has a link and TypeRules::m_UsesOneLinkPerInput is set
 		LINK_EXISTS, // the same from/to pair is already linked
 		CYCLE, // the link would close a cycle (or the graph has one: TopologicalOrder, Validate)
 		DANGLING_LINK, // Validate: a link refers to a socket that no longer exists
@@ -61,8 +61,9 @@ namespace graph
 	// Name of an error as text for logs and test messages (implemented in GraphTypes.cpp).
 	const char* ErrorName(Error error);
 
-	// Which socket types may be linked. accepts[to] has bit `from` set when an output of type `from` may feed an input of
-	// type `to`. A type always accepts itself; conversions (float -> vec3 broadcast, colour -> vec3, ...) are extra bits.
+	// Which socket types may be linked. m_AcceptedTypeMasks[to] has bit `from` set when an output of type `from` may feed an
+	// input of type `to`. A type always accepts itself; conversions (float -> vec3 broadcast, colour -> vec3, ...) are
+	// extra bits.
 	// One mask per type keeps the check to a shift and an AND, and the whole table in 512 bytes.
 	struct TypeRules
 	{
@@ -72,7 +73,7 @@ namespace graph
 		bool m_UsesOneLinkPerInput = true;
 	};
 
-	// Value type: a Graph keeps its own copy (GraphDesc::rules, SetTypeRules), so rules can be built outside the graph.
+	// Value type: a Graph keeps its own copy (GraphDesc::m_TypeRules, SetTypeRules), so rules can be built outside the graph.
 	// `typeCount` types, each accepting only itself. More than MAX_SOCKET_TYPES asserts in a debug build and is clamped
 	// in a release build (AddNode then rejects the extra type ids with INVALID_ARGUMENT).
 	TypeRules MakeTypeRules(u32 typeCount, bool usesOneLinkPerInput = true);
@@ -104,7 +105,7 @@ namespace graph
 		bool m_ShouldRecordHistory = true; // false: no undo, removed rows are freed at once
 	};
 
-	// Row views returned by the Get* queries and stored in the undo records (the same plain structs serve both).
+	// Row views returned by the Find*Record queries and stored in the undo records (the same plain structs serve both).
 	struct NodeRecord
 	{
 		NodeHandle m_Node = {};

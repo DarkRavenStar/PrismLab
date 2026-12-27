@@ -600,7 +600,7 @@ with tempfile.TemporaryDirectory() as folder:
         [CODEFORMAT, "--stdin", "--assume-filename=" + str(tail_file)], input=tail_out, capture_output=True, cwd=folder
     ).stdout
     Expect("BlankBeforeBlocks: do-while tail with comments, a second run changes nothing", tail_twice == tail_out)
-# Empty independent loops and actual braceless do bodies have the same condition/semicolon suffix.
+# A loop with an empty body and the tail of a do loop both end in `while (x) ;`: only the loop gets a blank line above it.
 for ending in (b"\n", b"\r\n"):
     independent = b"void F()\n{\n    foo();\n    while /*c*/ (x) /*c*/ ;\n}\n".replace(b"\n", ending)
     result = Run(["--stdin", "--passes=blank-before-blocks"], independent)
@@ -612,7 +612,7 @@ for ending in (b"\n", b"\r\n"):
         result = Run(["--stdin", "--passes=blank-before-blocks"], tail)
         Expect("do tail stays attached for " + repr(body) + repr(ending), result.returncode == 0 and result.stdout == tail)
 
-# The group pass attributes its insertion to line 3, outside these disjoint ranges; the block pass owns line 4.
+# blank-line-groups inserts its blank line at line 3, outside both requested ranges; blank-before-blocks inserts at line 4.
 range_source = b"void F() { foo(\n    x\n);\nif (x) {}\n}\n"
 range_expected = range_source.replace(b");\nif", b");\n\nif")
 for passes in ("blank-before-blocks", "blank-line-groups,blank-before-blocks"):

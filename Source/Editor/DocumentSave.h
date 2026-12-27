@@ -47,13 +47,13 @@ namespace editor
 		void* m_UserData = nullptr;
 	};
 
-	// Writes a temporary file and puts it in the place of `path`. A file that is there already is kept as the backup
-	// `path` + BACKUP_FILE_SUFFIX (FileHandling.h), in place of the backup before (platform::WriteFileAtomicallyWithBackup).
-	// When the backup then holds something else than the save read, another program wrote in between: that moves to
-	// FreeReplacedFilePath, which no later save replaces and `otherWritePath` (optional) receives, and the backup gets what
-	// the save read; else `otherWritePath` stays empty. When it cannot move it stays the backup, whose path `otherWritePath`
-	// receives. A failed save leaves the old file and the old backup as they were; should the old backup not take its name
-	// again, `error` says where it is. `stamp` (optional) receives the stamp of what was written.
+	// Writes a temporary file and puts it in the place of `path`. A file that is there already becomes the backup `path` +
+	// BACKUP_FILE_SUFFIX (FileHandling.h) and replaces the previous backup (platform::WriteFileAtomicallyWithBackup). When the
+	// new backup differs from what the save read, another program wrote the file in between. Its content then moves to
+	// FreeReplacedFilePath, which no later save replaces, and the backup gets what the save read. If it cannot be moved, it
+	// stays the backup. `otherWritePath` (optional) receives the path that holds the other program's content, or stays empty. A
+	// failed save leaves the old file and the old backup as they were; when the old backup cannot be renamed back, `error` says
+	// where it is. `stamp` (optional) receives the stamp of what was written.
 	bool SaveDocumentFile
 	(
 		const reflect::Registry& registry,
@@ -84,10 +84,10 @@ namespace editor
 	// The path of the undo file that belongs to the document at `documentPath`.
 	std::string UndoFilePath(const char* documentPath);
 
-	// Writes `history` next to the document (temporary file, then rename, like SaveDocumentFile). A history only fits data whose
-	// targets mean the same thing after loading: row and table targets (MockDocument, scene order) do; graph::GRAPH_CHANGES targets
-	// slots and generations of a live graph, which a graph rebuilt from the file has only when none was ever freed, so
-	// SaveDocumentToPath writes the file for such a material graph alone.
+	// Writes `history` next to the document (temporary file, then rename, like SaveDocumentFile). A history only fits data
+	// whose targets mean the same after loading. Row and table targets (MockDocument, scene order) do. graph::GRAPH_CHANGES
+	// targets slots and generations of a live graph, and a graph rebuilt from the file has the same ones only when no slot was
+	// ever freed. SaveDocumentToPath therefore writes the undo file only for such a material graph.
 	bool SaveUndoFile
 	(
 		const undo::UndoHistory& history,

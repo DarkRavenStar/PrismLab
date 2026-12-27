@@ -107,8 +107,8 @@ if(PRISMLAB_BUILD_APPS)
         if(PRISMLAB_REQUIRE_DXC)
             set(PRISMLAB_DXC_MISSING_ARGUMENT "")
         endif()
-        # A clone without DXC still builds (the default), but must not look finished: the shader step is then skipped, the editor
-        # shows the CPU placeholder and the GPU tests SKIP. Say so at configure time, with the way out.
+        # A clone without DXC still builds (the default): the shader step is skipped, the editor shows the CPU placeholder and
+        # the GPU tests SKIP. The warnings below say so at configure time and tell what to install.
         if(NOT Python3_Interpreter_FOUND)
             message(WARNING "PrismLab: no Python 3, so the shaders are NOT compiled: the editor shows the CPU placeholder and the GPU tests SKIP. Install Python 3 and the Vulkan SDK (Docs/BUILDING.md).")
         elseif(NOT PRISMLAB_REQUIRE_DXC)

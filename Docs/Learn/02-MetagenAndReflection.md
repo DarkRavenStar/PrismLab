@@ -98,10 +98,10 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 
 ### The run-time side
 
-- [`FieldInfo`](../../Source/Reflect/Registry.h#L79) and [`TypeInfo`](../../Source/Reflect/Registry.h#L102) are plain structs of data.
-- [`Registry`](../../Source/Reflect/Registry.h#L160) is owned by the application and passed down; there is no global registry.
-- [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L188) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
-- [`FindType`](../../Source/Reflect/Registry.h#L191) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L339) by C++ type.
+- [`FieldInfo`](../../Source/Reflect/Registry.h#L80) and [`TypeInfo`](../../Source/Reflect/Registry.h#L103) are plain structs of data.
+- [`Registry`](../../Source/Reflect/Registry.h#L161) is owned by the application and passed down; there is no global registry.
+- [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L189) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
+- [`FindType`](../../Source/Reflect/Registry.h#L192) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L340) by C++ type.
 - The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L612), a function with no ImGui call, so it is tested without a window.
 - JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L47)); the binary format is a table walk too, not per-type generated code.
 

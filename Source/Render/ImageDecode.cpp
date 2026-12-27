@@ -65,9 +65,10 @@ namespace
 	constexpr u64 LDR_SLACK_BYTES = u64{ 4 } << 20; // small pictures: a JPEG decode rounds both sides up to whole blocks
 	constexpr u64 OUTPUT_BYTES_PER_PIXEL = 8; // RGBA at 16 bits a channel, which a decode may build whatever the file holds
 
-	// stb_image grows its zlib buffer as long as a PNG's stream goes on, however small the picture: a file of 1 MB can fill 1 GB.
-	// No block of an honest decode passes twice the picture's own bytes (the zlib buffer starts at that size and doubles when a
-	// stream carries a few more) or twice the file (the compressed bytes are collected in a buffer that doubles).
+	// stb_image grows its zlib buffer as long as a PNG's stream goes on, however small the picture: a file of 1 MB can fill 1
+	// GB. Decoding a valid file never needs a block larger than twice the picture's own bytes (the zlib buffer starts at that
+	// size and doubles when a stream carries a few more) or twice the file (the compressed bytes are collected in a buffer that
+	// doubles).
 	u64 LargestLdrBlock(u64 width, u64 height, u64 bytesPerPixel, u64 fileBytes)
 	{
 		const u64 pictureBytes = width * height * std::max(2 * bytesPerPixel, OUTPUT_BYTES_PER_PIXEL);

@@ -49,9 +49,8 @@ namespace
 		return triangles;
 	}
 
-	// A sphere whose triangles and vertices are in a deliberately bad (shuffled, deterministic) order: what a file exported
-	// without
-	// optimisation looks like.
+	// A sphere whose triangles and vertices are shuffled, in the same order on every run, like a file exported without
+	// optimisation.
 	render::ModelPrimitive MakeShuffledSphere(u32 detail)
 	{
 		render::ModelPrimitive primitive;
@@ -421,10 +420,10 @@ TEST_CASE("TheLODTargetIsBelowTheIndexCountOrZero")
 
 TEST_CASE("MeshesWithFewerThanFourTrianglesGetNoLevelsAndNoInvalidTarget")
 {
-	// The first level asks for at least twelve indices (four triangles): above the index count of a mesh with one to three
-	// triangles, which meshopt_simplify refuses with an assert (Debug builds; a Release build made no level either way), and
-	// equal to the index count of four triangles, which gets no level too. The count of simplification requests is what shows
-	// it in a Release build: a too-small mesh must not ask at all.
+	// The first level asks for at least twelve indices (four triangles). A mesh with one to three triangles has fewer, and
+	// meshopt_simplify refuses such a target with an assert in Debug builds. A mesh of four triangles has exactly twelve and
+	// gets no level either. A Release build has no assert and makes no level in any of these cases, so the test checks that no
+	// simplification was requested.
 	const std::array<size_t, 4> triangleCounts = { 1, 2, 3, 4 };
 
 	for (const size_t triangleCount : triangleCounts)
@@ -594,11 +593,10 @@ namespace
 		return openEdges;
 	}
 
-	// Mean over all vertices of the full cube of 1 - dot(own normal, the normal a level's triangle gives at the vertex): the
-	// triangle is the one of the level on the vertex's own face that covers its place in the face grid, and gives the normal
-	// as the normalised blend of its three corner normals. A vertex the level still has is its own corner (0); one it
-	// dropped shows how far the blend is from the normal that was there. A vertex no triangle of its face covers counts
-	// UNCOVERED_DEVIATION.
+	// Mean of 1 - dot(own normal, level's normal) over all vertices of the full cube. The level's normal at a vertex comes from
+	// the level's triangle on the same face that covers the vertex's place in the face grid: it is the normalised blend of the
+	// three corner normals. A vertex the level still has is its own corner (0); for a dropped one the value shows how far the
+	// blend is from the normal that was there. A vertex that no triangle of its face covers counts UNCOVERED_DEVIATION.
 	f32 MeanNormalDeviation(const DomedCube& cube, const u32* levelIndices, size_t levelIndexCount)
 	{
 		const std::vector<render::Vertex>& vertices = cube.m_Primitive.m_Mesh.m_Vertices;
@@ -682,10 +680,9 @@ namespace
 		u32 m_OpenEdges = 0;
 	};
 
-	// Builds one level (half the indices) of the cube. The vertex order is kept (no cache or fetch pass) so the cube's own
-	// face and grid tables stay valid, and the error limit is wide open so the target of half the indices alone decides how
-	// far the simplifier goes.
-	// Far above any error of the cube, whatever the attribute weights make of it, so neither call stops early at the limit.
+	// BuildFirstLevel makes one level (half the indices) of the cube. It runs no cache or fetch pass, so the vertex order stays
+	// and the cube's own face and grid tables remain valid. This error limit is far above any error of the cube, whatever the
+	// attribute weights make of it, so the target of half the indices alone decides how far the simplifier goes.
 	constexpr f32 LEVEL_ERROR_LIMIT_WIDE_OPEN = 1000.0f;
 	// The two calls are compared at about the same cost: the attribute-aware level may keep this much more of the indices.
 	constexpr u32 SAME_COST_TOLERANCE_PERCENT = 10;
@@ -732,8 +729,8 @@ TEST_CASE("AttributeAwareLevelKeepsTheNormalFieldCloserAndOpensNoEdges")
 	// the quality comparison below only counts at about the same cost (a call that stopped early would keep more triangles)
 	const u32 sameCostLimit = positionOnly.m_IndexCount + positionOnly.m_IndexCount * SAME_COST_TOLERANCE_PERCENT / 100;
 	CHECK(attributeAware.m_IndexCount <= sameCostLimit);
-	// Not larger would do for the picture; smaller is what the attribute term is for, and what tells it from the position-only
-	// call (which has the same deviation if the option were ignored).
+	// An equal deviation would do for the picture, but the attribute term is there to make it smaller. If the option were
+	// ignored, both calls would have the same deviation.
 	CHECK(attributeAware.m_Deviation < positionOnly.m_Deviation);
 
 	std::printf

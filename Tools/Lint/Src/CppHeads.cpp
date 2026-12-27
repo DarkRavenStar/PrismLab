@@ -1,7 +1,6 @@
 // Tools/Lint/Src/CppHeads.cpp
-// Head classification (see CppHeads.h). Each matcher is a hand-written equivalent of a regular expression of Tools/Lint.py;
-// where the pattern could
-// backtrack, the comment says why the greedy reading is the only one that can succeed.
+// Head classification (see CppHeads.h). The matchers are hand-written; a comment gives the regular expression one stands for,
+// and where that pattern could backtrack, why the greedy reading is the only one that can succeed.
 
 #include "CppHeads.h"
 
@@ -80,7 +79,7 @@ namespace prismlint
 			return RightStrip(LeftStrip(text));
 		}
 
-		// HEAD_PREFIX: one leading access specifier (public:) or [[attribute]]; the offset after it, or NPOS.
+		// One leading access specifier (public:) or [[attribute]]: the offset after it, or NPOS.
 		std::size_t HeadPrefixEnd(std::string_view head)
 		{
 			const std::size_t at = textmatch::SkipSpaces(head, 0);
@@ -104,7 +103,7 @@ namespace prismlint
 			return attribute == NPOS ? NPOS : textmatch::SkipSpaces(head, attribute);
 		}
 
-		// strip_template_heads: drops leading `template <...>` clauses (every < and > counts, as in the Python).
+		// Drops leading `template <...>` clauses (every < and > counts).
 		std::string_view StripTemplateHeads(std::string_view head)
 		{
 			while (true)
@@ -192,7 +191,7 @@ namespace prismlint
 			return out;
 		}
 
-		// TYPE_HEAD: `[typedef] struct|class|union [[attr]] Name` or `enum ...` at the start; sets the type name ("" for an enum).
+		// `[typedef] struct|class|union [[attr]] Name` or `enum ...` at the start; sets the type name ("" for an enum).
 		bool MatchTypeHead(std::string_view plain, std::string& name)
 		{
 			std::size_t at = 0;
@@ -249,7 +248,7 @@ namespace prismlint
 			return isNamespace || isExtern;
 		}
 
-		// top_level_groups: the parenthesised groups that are not inside another one.
+		// The parenthesised groups that are not inside another one.
 		std::vector<Group> TopLevelGroups(std::string_view head)
 		{
 			std::vector<Group> groups;
@@ -282,7 +281,7 @@ namespace prismlint
 			);
 		}
 
-		// SCOPE_KEYWORD.search: \b(namespace|struct|class|union|enum)\b anywhere in text.
+		// \b(namespace|struct|class|union|enum)\b anywhere in text.
 		bool HasScopeKeyword(std::string_view text)
 		{
 			for (std::string_view word : SCOPE_WORDS)
@@ -329,8 +328,8 @@ namespace prismlint
 			return head.size();
 		}
 
-		// HEAD_NAME alternative 1 at `at`: (?:Name\s*::\s*)*(?:~\s*)?Name\s*$. The end of the name, or NPOS. A name always runs
-		// to the end of its word: what follows must be whitespace, `::` or the end, so the greedy reading is the only one.
+		// A qualified name at `at`: (?:Name\s*::\s*)*(?:~\s*)?Name\s*$. The end of the name, or NPOS. A name always runs to the
+		// end of its word: what follows must be whitespace, `::` or the end, so the greedy reading is the only one.
 		std::size_t QualifiedNameEnd(std::string_view text, std::size_t at)
 		{
 			while (at < text.size())
@@ -366,7 +365,7 @@ namespace prismlint
 			return NPOS;
 		}
 
-		// HEAD_NAME alternative 2 at `at`: operator\s*(?:\(\s*\)|[^\s(]+)\s*$. The end of the name, or NPOS.
+		// An operator name at `at`: operator\s*(?:\(\s*\)|[^\s(]+)\s*$. The end of the name, or NPOS.
 		std::size_t OperatorNameEnd(std::string_view text, std::size_t at)
 		{
 			if (!textmatch::StartsAt(text, at, OPERATOR_WORD))
@@ -409,7 +408,7 @@ namespace prismlint
 			return end > symbol && isNameLast ? end : NPOS;
 		}
 
-		// HEAD_NAME.search: the leftmost start from which a (qualified) name or an operator name runs to the end of `prefix`.
+		// The leftmost start from which a (qualified) name or an operator name runs to the end of `prefix`.
 		bool SearchHeadName(std::string_view prefix, std::string& name)
 		{
 			for (std::size_t at = 0; at < prefix.size(); ++at)
@@ -468,7 +467,7 @@ namespace prismlint
 			return trailer;
 		}
 
-		// HEAD_TRAILER: only whitespace, const, volatile, noexcept, override, final, mutable, & and && after the parameters.
+		// Only whitespace, const, volatile, noexcept, override, final, mutable, & and && after the parameters.
 		bool IsHeadTrailer(std::string_view trailer)
 		{
 			std::size_t at = 0;
@@ -501,7 +500,7 @@ namespace prismlint
 			return true;
 		}
 
-		// Python str.isupper: at least one cased letter and no lowercase one.
+		// At least one upper-case letter and no lower-case one.
 		bool IsUpperName(std::string_view name)
 		{
 			const bool hasUpper = std::any_of
@@ -595,8 +594,7 @@ namespace prismlint
 			return {};
 		}
 
-		// CONTROL_ATTRIBUTES.sub: drops the trailing [[likely]] groups. The leftmost start from which a chain of attributes
-		// (each after optional whitespace) runs to the end.
+		// Whether a chain of one or more attributes (each after optional whitespace) runs from `at` to the end of `head`.
 		bool IsAttributeChainToEnd(std::string_view head, std::size_t at)
 		{
 			int count = 0;
@@ -679,7 +677,7 @@ namespace prismlint
 			return NPOS;
 		}
 
-		// strip_leading_label: the head without one leading `case <expr>:`, `default:` or `label:`; false when there is none.
+		// The head without one leading `case <expr>:`, `default:` or `label:`; false when there is none.
 		bool StripLeadingLabel(std::string_view head, std::string_view& rest)
 		{
 			const bool isElse = head.starts_with("else");
@@ -720,8 +718,7 @@ namespace prismlint
 			return true;
 		}
 
-		// CONTROL_HEAD.match: (?:else\s+)?(?:if(?:\s+constexpr)?|for|while|switch)\s*\( at the start; the offset after the
-		// '(' or NPOS.
+		// (?:else\s+)?(?:if(?:\s+constexpr)?|for|while|switch)\s*\( at the start; the offset after the '(' or NPOS.
 		std::size_t ControlKeywordEnd(std::string_view head)
 		{
 			const std::size_t at =

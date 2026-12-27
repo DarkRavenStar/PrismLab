@@ -288,7 +288,7 @@ namespace prismlint
 			return tokens;
 		}
 
-		// Walks the braces of a namespace / type / extern block: functions are recorded, scopes walked into (scan of scan_cpp).
+		// Walks the braces of a namespace / type / extern block: functions are recorded, scopes walked into.
 		class FunctionScanner
 		{
 		public:
@@ -517,7 +517,7 @@ namespace prismlint
 			return NPOS;
 		}
 
-		// BASE_CLAUSE at `at`: bytes other than ; { } ( ) and parenthesised groups nested two deep; the offset after it.
+		// A base clause at `at`: bytes other than ; { } ( ) and parenthesised groups nested two deep; the offset after it.
 		std::size_t BaseClauseEnd(std::string_view text, std::size_t at)
 		{
 			while (at < text.size())
@@ -561,8 +561,8 @@ namespace prismlint
 			bool m_IsEnum = false;
 		};
 
-		// LOCAL_TYPE at `at` of `text` (a body without its `{`): (enum )?struct|class|union [attributes] Name [final]
-		// [: bases] {. Lookbehind: the byte before is no word character and no ':'.
+		// A local type at `at` of `text` (a body without its `{`): (enum )?struct|class|union [attributes] Name [final]
+		// [: bases] {. The byte before must be no word character and no ':'.
 		LocalTypeMatch MatchLocalType(std::string_view text, std::size_t at)
 		{
 			LocalTypeMatch match;
@@ -612,7 +612,7 @@ namespace prismlint
 			return match;
 		}
 
-		// The lookahead of TYPE_DECLARATION after a name: { ; a ':' that is not '::', or `final`.
+		// What must follow the name of a type declaration: `{`, `;`, a ':' that is not '::', or `final`.
 		bool IsDeclarationEnd(std::string_view code, std::size_t at)
 		{
 			const bool isBrace = textmatch::CharAt(code, at, '{');
@@ -653,7 +653,7 @@ namespace prismlint
 			return isFinalSuffix ? DeclarationMatch{ end - 5, code.substr(at, end - 5 - at) } : DeclarationMatch{};
 		}
 
-		// The part of TYPE_DECLARATION after the keyword: \s+ [attributes] [EXPORT_MACRO\s+] Name.
+		// The part of a type declaration after the keyword: \s+ [attributes] [EXPORT_MACRO\s+] Name.
 		DeclarationMatch MatchTypeTail(std::string_view code, std::size_t at)
 		{
 			if (!textmatch::IsSpaceAt(code, at))
@@ -689,7 +689,7 @@ namespace prismlint
 			return MatchDeclaredName(code, nameStart);
 		}
 
-		// TYPE_DECLARATION at `at`: the alternatives `enum class|struct`, class, struct, union, enum in the pattern's order.
+		// A type declaration at `at`; the keywords are tried in the order `enum class|struct`, class, struct, union, enum.
 		DeclarationMatch MatchTypeDeclaration(std::string_view code, std::size_t at)
 		{
 			if (!textmatch::BoundaryBefore(code, at))
@@ -726,7 +726,7 @@ namespace prismlint
 			return {};
 		}
 
-		// FRIEND_BEFORE: `friend` (a whole word on its left) then only whitespace up to `at`, within FRIEND_LOOKBACK bytes.
+		// `friend` (a whole word on its left), then only whitespace up to `at`, within FRIEND_LOOKBACK bytes.
 		bool IsAfterFriend(std::string_view code, std::size_t at)
 		{
 			const std::size_t window = at > FRIEND_LOOKBACK ? at - FRIEND_LOOKBACK : 0;
@@ -757,7 +757,7 @@ namespace prismlint
 			return isFriendWord && isBoundaryBefore;
 		}
 
-		// ALIAS_DECLARATION at `at`: \b(?:using|concept)\s+(Name)\s*=
+		// An alias or concept declaration at `at`: \b(?:using|concept)\s+(Name)\s*=
 		DeclarationMatch MatchAlias(std::string_view code, std::size_t at)
 		{
 			const std::size_t length =
@@ -811,7 +811,8 @@ namespace prismlint
 			return textmatch::IsIdentifierStartAt(code, part) ? textmatch::WordEnd(code, part) : NPOS;
 		}
 
-		// NAMESPACE_DECLARATION at `at`: \bnamespace\s+ [[attributes]] A::inline B::C, then { or = (the name is the whole chain).
+		// A namespace declaration at `at`: \bnamespace\s+ [[attributes]] A::inline B::C, then { or = (the name is the whole
+		// chain).
 		DeclarationMatch MatchNamespace(std::string_view code, std::size_t at)
 		{
 			const bool isBoundaryBefore = textmatch::BoundaryBefore(code, at);
@@ -912,7 +913,7 @@ namespace prismlint
 			return c >= '0' && c <= '9';
 		}
 
-		// PASCAL_NAME.fullmatch: [A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*
+		// The whole name matches [A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*
 		bool IsPascalName(std::string_view name)
 		{
 			const bool isAlphanumeric = std::all_of
@@ -961,7 +962,7 @@ namespace prismlint
 			return at;
 		}
 
-		// The end of the ACRONYM_WORD token at `at`: [A-Z]+(?=[A-Z][a-z]) | [A-Z]?[a-z]+ | [A-Z]+ | \d+ (UIScale -> UI Scale).
+		// The end of the word at `at`: [A-Z]+(?=[A-Z][a-z]) | [A-Z]?[a-z]+ | [A-Z]+ | \d+ (UIScale -> UI Scale).
 		std::size_t AcronymWordEnd(std::string_view name, std::size_t at)
 		{
 			if (IsAsciiDigit(name[at]))
@@ -1125,7 +1126,7 @@ namespace prismlint
 
 	std::vector<std::string> LocalTypeNames(const SourceFile& file, const FunctionDefinition& function)
 	{
-		// The body without its `{`, up to and with its `}`: the text the Python pattern searches.
+		// The body without its `{`, up to and with its `}`: the text MatchLocalType searches.
 		const std::string_view text =
 			std::string_view(file.m_Stripped).substr(function.m_Open + 1, function.m_Close - function.m_Open);
 

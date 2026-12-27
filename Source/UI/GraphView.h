@@ -139,8 +139,8 @@ namespace ui
 		std::span<const LinkRow> m_Links;
 		std::span<const FrameRow> m_Frames;
 		// Which socket types may be linked, as data from the document: entry [from * m_TypeCount + to] is 1 when an output of
-		// type id `from` may feed an input of type id `to`. The canvas highlights and emits exactly what the document will accept,
-		// so the two can never disagree. Empty = only equal type ids connect.
+		// type id `from` may feed an input of type id `to`. The canvas highlights and reports only links the document will
+		// accept. Empty = only equal type ids connect.
 		std::span<const u8> m_TypeCompatibility;
 		u32 m_TypeCount = 0;
 		// A new value whenever the document changes (an edit, undo, redo): an index kept from an earlier view may name

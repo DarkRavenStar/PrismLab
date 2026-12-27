@@ -5,7 +5,7 @@
 //   (queues, per-thread counters, lanes) are in Jobs/JobSystemTypes.h, and the behaviour is free functions
 //   (CreateJobSystem, Submit, Wait, ParallelFor, ...). The rules they keep: a Counter must outlive its jobs, queued
 //   jobs are dropped by DestroyJobSystem, thread 0 is the creating thread.
-//   Submit / ParallelFor templates: Template machinery (they erase a lambda into one function pointer + payload).
+//   The Submit / ParallelFor templates erase a lambda into one function pointer + payload.
 // Model in short: thread 0 = the thread that created the system, workers are 1..N, every thread has one ring deque.
 // The owner pushes and pops at the back (LIFO), thieves take from the front (FIFO) starting at a random victim.
 // JobSystemDesc picks the variant: the deque is lock-free Chase-Lev (the default) or spin-locked, or all threads share
@@ -15,8 +15,7 @@
 // Wait() runs any job while it waits (help-while-wait), so nested parallelism cannot starve the pool.
 // 0 workers = inline mode: Submit runs the job on the spot. See Docs/Modules/Jobs.md for the measurements.
 // Who calls it: the application owns one (editor main) and passes it down; the render systems (RenderSystems.h), the
-// material and asset systems and the graph evaluation take it through their context structs. The list is kept true by
-// the item-count tests of each system; `git grep "jobs::"` shows the callers.
+// material and asset systems and the graph evaluation take it through their context structs.
 
 #pragma once
 
@@ -114,7 +113,7 @@ namespace jobs
 		// Not for recursive fork-join (jobs that submit and Wait, like fib): Wait() helps by taking the OLDEST queued job,
 		// which in a recursion is a high-level node that submits and waits again, so the help-while-wait stack grows with
 		// the number of queued jobs instead of the recursion depth and overflows (fib(18) does on one worker). The deque
-		// kinds pop their own newest job first, which keeps that stack as deep as the recursion. Measured, not a default.
+		// kinds pop their own newest job first, which keeps that stack as deep as the recursion. Not the default.
 		SHARED_RING_BUFFER = 2,
 #endif
 	};
@@ -151,7 +150,8 @@ namespace jobs
 		// A wait inside a job parks that job's fiber and the thread continues on another fiber from a per-thread pool;
 		// the parked fiber resumes, on the same thread, once its counter is done. Stacks stay as deep as one job.
 		// Windows fibers, or a hand-written switch on x86-64 / AArch64 Linux, Android and HarmonyOS (Fiber.h); without a
-		// backend (JOBS_HAS_FIBERS 0), and on threads that are neither the creator nor a worker, it falls back to HELP. Measured in Docs/Benchmarks/Jobs.md ("Fiber wait"), not a default.
+		// backend (JOBS_HAS_FIBERS 0), and on threads that are neither the creator nor a worker, it falls back to HELP.
+		// Not the default; measurements in Docs/Benchmarks/Jobs.md ("Fiber wait").
 		SUSPEND_FIBER = 1,
 #endif
 	};
@@ -177,8 +177,7 @@ namespace jobs
 	// The largest values the policy and CreateJobSystem accept for the blocking thread count and the two lane
 	// capacities. A job system allocates a ring of 64-byte jobs per lane and starts one thread per blocking thread, and
 	// a failed allocation aborts: a value such as PRISMLAB_JOB_POLICY=background=999999999 would ask for 64 GB. ParseJobPolicy
-	// rejects a
-	// larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
+	// rejects a larger value; CreateJobSystem lowers one that arrives through a JobSystemDesc.
 	inline constexpr u32 MAXIMUM_BLOCKING_THREAD_COUNT = 64;
 	inline constexpr u32 MAXIMUM_LANE_QUEUE_CAPACITY = 1u << 20;
 	// The largest wake backstop (JobPolicy::m_WakeBackstopMilliseconds) the policy and CreateJobSystem accept: one second.
@@ -192,7 +191,7 @@ namespace jobs
 	// (Chase-Lev deques, futex wake, lazy binary splitting, help-while-wait, 2 blocking threads, a 1024-job background lane).
 	// It can be changed once at start-up with SetDefaultJobPolicy or by the environment variable PRISMLAB_JOB_POLICY, a
 	// comma-separated list such as "pfor=lazy,blocking=0" (see ParseJobPolicy). Without JOBS_ENABLE_VARIANTS the only
-	// accepted method values are the defaults, so the variable can then change only `blocking` and `background`.
+	// accepted method values are the defaults, so the variable can then change only `blocking`, `background` and `backstop`.
 	struct JobPolicy
 	{
 		JobQueueType m_QueueType = JobQueueType::CHASE_LEV_DEQUE;
@@ -217,10 +216,10 @@ namespace jobs
 	// Set before creating job systems and without concurrent policy reads or writes.
 	void SetDefaultJobPolicy(const JobPolicy& policy);
 
-	// Parses "key=value,key=value" over `base`. Keys: queue, wake, pfor, wait, blocking, background. A method value is the
-	// lower-case name the Name functions below return; blocking and background are plain numbers. Returns false and leaves
-	// `policy` unchanged when a key or value is unknown, empty, above MAXIMUM_BLOCKING_THREAD_COUNT or MAXIMUM_LANE_QUEUE_CAPACITY,
-	// or not available in this build.
+	// Parses "key=value,key=value" over `base`. Keys: queue, wake, pfor, wait, blocking, background, backstop. A method value
+	// is the lower-case name the Name functions below return; the last three are plain numbers. Returns false and leaves
+	// `policy` unchanged when a key or value is unknown, empty or not available in this build, or when a number is above its
+	// limit (MAXIMUM_BLOCKING_THREAD_COUNT, MAXIMUM_LANE_QUEUE_CAPACITY, MAXIMUM_WAKE_BACKSTOP_MILLISECONDS).
 	bool ParseJobPolicy(const char* text, const JobPolicy& base, JobPolicy& policy);
 
 	// Short lower-case names (the ones ParseJobPolicy reads and test names use); "unknown" for a value this build lacks.
@@ -232,9 +231,9 @@ namespace jobs
 
 	const char* JobWaitTypeName(JobWaitType type);
 	// Writes "queue=chase_lev,wake=futex,pfor=lazy,wait=help,blocking=2,background=1024" (the inverse of ParseJobPolicy; a
-	// wake backstop above 0 adds ",backstop=<ms>" at the end) into
-	// `buffer` (at most `capacity` bytes, always terminated when capacity is above 0) and returns buffer. A plain char buffer
-	// keeps <string> out of this header, which every file that submits a job includes; JOB_POLICY_TEXT_CAPACITY is always enough.
+	// wake backstop above 0 adds ",backstop=<ms>" at the end) into `buffer` (at most `capacity` bytes, always terminated
+	// when capacity is above 0) and returns buffer. A plain char buffer keeps <string> out of this header, which every file
+	// that submits a job includes; JOB_POLICY_TEXT_CAPACITY is always enough.
 	inline constexpr u32 JOB_POLICY_TEXT_CAPACITY = 128;
 	const char* DescribeJobPolicy(const JobPolicy& policy, char* buffer, u32 capacity);
 
@@ -287,8 +286,8 @@ namespace jobs
 		core::Allocator m_Allocator = core::HeapAllocator();
 	};
 
-	// Fixed 64-byte record. `Run` receives the payload; the lambda type is erased into that one function pointer.
-	// Written by Submit(), copied into a queue slot by SubmitJob, read back by TryPop and executed by RunJob.
+	// Fixed 64-byte record. m_RunFunction receives the payload; the lambda type is erased into that one function pointer.
+	// Written by Submit(), copied into a queue slot by SubmitJob, read back by TryPopJob and executed by RunJob.
 	struct Job
 	{
 		void (*m_RunFunction)(void* payload) = nullptr;
@@ -300,7 +299,7 @@ namespace jobs
 
 	static_assert(sizeof(Job) == JOB_SIZE_BYTES, "a job is exactly one cache line");
 
-	// Cumulative statistics, summed over all threads by Stats(). Each thread bumps its own padded counters with relaxed
+	// Cumulative statistics, summed over all threads by GetJobStats. Each thread bumps its own padded counters with relaxed
 	// atomics, so collecting them costs the hot path one uncontended increment.
 	struct JobStats
 	{

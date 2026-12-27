@@ -1,9 +1,9 @@
 // Tools/Lint/Src/AnonymousNamespaces.h
 // The nested_anonymous_namespaces rule: which .cpp files hold an anonymous namespace inside a named one ([namespace.anonymous] of
-// Docs/Style). The judgement is codeformat's own move-anonymous-namespace pass, linked in (codeformat_core) and run in check
-// mode on each file's bytes, so PrismLabLint lists exactly the files `codeformat --check --passes=<pass_name>` lists for
-// Tools/Lint.py: a block that the pass leaves in place (a preprocessor line between it and the outer namespace, or a name
-// it looks up that the named namespace declared before it) is not counted by either.
+// Docs/Style). codeformat's own move-anonymous-namespace pass decides it: the pass is linked in (codeformat_core) and run in
+// check mode on each file's bytes, so PrismLabLint lists the same files as `codeformat --check
+// --passes=move-anonymous-namespace`. A block that the pass leaves in place (a preprocessor line between it and the outer
+// namespace, or a name it looks up that the named namespace declared before it) is not counted.
 
 #pragma once
 
@@ -28,7 +28,7 @@ namespace prismlint
 	{
 		std::filesystem::path m_Folder;
 		// the folder below the root as a forward-slash prefix ("" for the root itself): a file's path from the folder is its
-		// root-relative path without it, found by string work alone. False when the folder is not at or below the root.
+		// root-relative path without this prefix. Used only when m_IsUnderRoot: the folder is at or below the root.
 		std::string m_FolderFromRoot;
 		bool m_IsUnderRoot = false;
 		std::vector<std::string> m_Exclude;
@@ -47,7 +47,7 @@ namespace prismlint
 		mutable std::map<std::filesystem::path, std::shared_ptr<const ConfigExcludes>> m_Configs;
 		// by the folder of a file (relative to the root, forward slashes): the lookup of its .codeformat is done once per folder
 		mutable std::unordered_map<std::string, std::shared_ptr<const ConfigExcludes>> m_FolderConfigs;
-		// files the pass ran on / files MayHaveAnonymousNamespace ruled out (--benchmark)
+		// files the pass ran on / files MayHaveNestedAnonymousNamespace ruled out (--benchmark)
 		mutable std::atomic<std::size_t> m_Parsed{ 0 };
 		mutable std::atomic<std::size_t> m_Skipped{ 0 };
 	};

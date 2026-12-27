@@ -1,7 +1,6 @@
 // Tools/Lint/Tests/LintTests.cpp
 // LintTests: the judgements of PrismLabLint (doctest). SIMD byte scans against the scalar reference, the strict TOML reader
-// and the LintRules.toml schema, every rule on the cases Tools/Lint.py --selftest pins (and the edge cases the C++ port must
-// read the same way), and whole runs over synthetic trees.
+// and the LintRules.toml schema, every rule on small samples and edge cases, and whole runs over synthetic trees.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <chrono>
 #include <cstdint>
@@ -244,8 +243,8 @@ namespace
 		}
 	};
 
-	// the rules of the tree tests (as SELFTEST_RULES of Tools/Lint.py, without nested_anonymous_namespaces) live in
-	// Tools/Lint/Tests/Data/TreeRules.toml; a missing file stops the run with its path instead of failing every test oddly.
+	// the rules of the tree tests (without nested_anonymous_namespaces) live in Tools/Lint/Tests/Data/TreeRules.toml; a
+	// missing file stops the run and names its path, so the tests do not all fail for a reason that is hard to see.
 	std::string LoadTreeRules()
 	{
 		const fs::path path = fs::path(PRISMLINT_REPOSITORY_ROOT) / "Tools/Lint/Tests/Data/TreeRules.toml";

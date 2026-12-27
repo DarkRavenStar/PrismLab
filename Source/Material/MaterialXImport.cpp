@@ -518,7 +518,8 @@ namespace
 		return space;
 	}
 
-	// Values here are linear Rec.709: sRGB-encoded colours are decoded, any other space is read as written and said.
+	// Values here are linear Rec.709: sRGB-encoded colours are decoded; a colour in any other space is used as written, with
+	// a warning.
 	void DecodeColor(
 		Importer& importer,
 		const Node& consumer,
@@ -1259,7 +1260,7 @@ namespace
 
 		if (ParseNamedSlot(file, namedSlot))
 		{
-			// A slot past the last one is said, not clamped quietly.
+			// A slot past the last one is reported, and the last one is used.
 			if (namedSlot >= TEXTURE_SLOT_LIMIT)
 			{
 				Warn
@@ -1780,8 +1781,8 @@ namespace
 				hasWeightSuffix = name.compare(nameLength - 7, 7, "_weight") == 0;
 			}
 
-			// The weight that adds nothing to PrismLab's surface. The surface has the full specular reflection, so there it is 1:
-			// a file that takes the reflection away with a 0 loses something here.
+			// The value at which ignoring this weight changes nothing: 0 for a layer PrismLab does not have, 1 for
+			// specular_weight, because PrismLab's surface always has the full specular reflection.
 			const bool isSpecular = name == "specular_weight";
 			const bool isNeutral = isSpecular ? value == "1" || value == "1.0" : value == "0" || value == "0.0";
 			const bool isOff = !isConnected && hasWeightSuffix && isNeutral;
@@ -2085,7 +2086,7 @@ namespace
 
 		if (pairCount > pairsLeft)
 		{
-			pairsLeft = 0; // the cards after these move without a look, too
+			pairsLeft = 0; // this graph and the ones after it move without a comparison
 
 			return true;
 		}
@@ -2190,8 +2191,9 @@ namespace
 		return std::isfinite(furthest) ? shift : 0.0f;
 	}
 
-	// A file counts the positions inside each nodegraph from an origin of its own, and the editor shows all nodes on one canvas:
-	// a nodegraph with a card on one of the graphs before it moves as a whole to their left, before the nodes it feeds.
+	// A file counts the positions inside each nodegraph from an origin of its own, but the editor shows all nodes on one
+	// canvas. When a card of a nodegraph covers a card of an earlier graph, the whole nodegraph moves to the left of all
+	// earlier ones, so that it stands before the nodes it feeds.
 	void SeparateNodegraphs(Importer& importer, const std::vector<f32>& heights)
 	{
 		std::vector<material::DescriptionNode>& nodes = importer.m_Description.m_Nodes;
@@ -2207,7 +2209,7 @@ namespace
 
 		std::vector<f32> shifts(importer.m_GraphCount, 0.0f);
 		std::vector<PlacedCard> settled;
-		f32 settledLeft = std::numeric_limits<f32>::max(); // of `settled`; kept, not searched: a file can have many graphs
+		f32 settledLeft = std::numeric_limits<f32>::max(); // smallest x in `settled`, updated with every card
 		u64 pairsLeft = LAYOUT_PAIR_LIMIT;
 
 		// graph 0, the top level, comes first and stays: nothing is settled before it
@@ -2483,8 +2485,8 @@ namespace
 		}
 	}
 
-	// Gives the included multiplies by -1 over a viewdirection their meaning (ViewDirection, or the helper of an unlinked
-	// view input), and takes the viewdirection nodes that only they read out of the graph.
+	// Turns each included multiply by -1 over a viewdirection into PrismLab's ViewDirection (or into the helper of an unlinked
+	// view input), and leaves out the viewdirection nodes that nothing else reads.
 	void ResolveViewDirectionFlips(Importer& importer)
 	{
 		const u32 viewType = FindViewDirectionType(importer.m_Catalogue);

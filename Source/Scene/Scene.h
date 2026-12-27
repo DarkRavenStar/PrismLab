@@ -276,7 +276,7 @@ namespace scene
 	// the level table matches, every slot maps to its row and back, no cycles. A loaded file must pass this.
 	SceneCheck CheckInvariants(const SceneTables& scene);
 
-	// Checks only the saved columns: version, equal lengths, parents in range, finite rotations, no cycle, depth limit. No
+	// Checks only the saved columns: version, equal lengths, parents in range, finite transforms, no cycle, depth limit. No
 	// runtime state needed.
 	SceneCheck CheckSavedColumns(const SceneTables& scene);
 

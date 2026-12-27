@@ -73,11 +73,10 @@ namespace render
 		return isUsable ? 1.0f / farDistance : 0.0f;
 	}
 
-	// What: packs pass | pipeline | mesh | level of detail | material | depth into one 64-bit integer (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h).
-	// Why: sorting one integer with a radix sort is cheaper than a comparison sort with a multi-field comparator, and the order of
-	// the fields is the order of significance (high to low: pass, pipeline, mesh, material, depth), most expensive state change
-	// first, so a sorted list changes pipeline least often. Depth sits in the lowest bits, so inside one material the items come
-	// out near-to-far (early-z).
+	// Packs pass | pipeline | mesh | level of detail | material | depth into one 64-bit integer, most significant field first
+	// (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h). A radix sort of one integer is cheaper than a comparison sort over
+	// several fields. The most expensive state change is in the highest bits, so a sorted list changes the pipeline least
+	// often. Depth is in the lowest bits, so the items of one material come out near to far (early-z).
 	u64 MakeSortKey(const SortKeyParts& parts)
 	{
 		constexpr u32 DEPTH_MAX = (1u << KEY_BITS_DEPTH) - 1u;
@@ -154,10 +153,9 @@ namespace render
 		return level;
 	}
 
-	// What: writes the table rows whose bounding sphere is inside all six frustum planes and whose pass mask has this pass.
-	// Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask).
-	// The struct-of-arrays layout lets the loop read 20 bytes per row instead of whole instances.
-	// The result is in row order (stable), which the CPU/GPU equality test (GPUCullTest.cpp) relies on.
+	// Writes the table rows whose pass mask has this pass and whose bounding sphere is not completely outside any of the six
+	// frustum planes. PrepareDrawStream calls it once per pass. It reads only five arrays (x, y, z, radius, mask), 20 bytes per
+	// row. The result is in row order (stable), which the CPU/GPU equality test (GPUCullTest.cpp) relies on.
 	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows)
 	{
 		PROFILE_ZONE("render::CullInstances");
@@ -215,9 +213,9 @@ namespace render
 		};
 	}
 
-	// What: one (sort key, row) pair per visible row. Why a separate step: the key needs the camera distance and the material's
-	// pipeline, which are not part of the cull test, and building it as its own loop keeps the cull loop branch-free and the keys
-	// contiguous for the radix sort. The distance is normalised by the far distance so it fits KEY_BITS_DEPTH bits.
+	// Writes one (sort key, row) pair per visible row. The key needs the camera distance and the material's pipeline, which the
+	// cull test does not use; a separate loop keeps the cull loop branch-free and the keys contiguous for the radix sort. The
+	// distance is normalised by the far distance so that it fits KEY_BITS_DEPTH bits.
 	void BuildDrawItems(
 		const InstanceTable& table,
 		const MaterialTable& materials,
@@ -237,9 +235,9 @@ namespace render
 		}
 	}
 
-	// What: a stable LSD radix sort of the 64-bit keys, 11 bits per pass (6 passes), all histograms built in one scan.
-	// Why not std::sort: O(n) with sequential writes, and stability keeps equal keys in row order, so the output is deterministic.
-	// A pass whose digit is the same for every key is skipped (typical for the high bits: one pass kind, a few pipelines).
+	// A stable LSD radix sort of the 64-bit keys, 11 bits per pass (6 passes), all histograms built in one scan. Unlike
+	// std::sort it is O(n) with sequential writes, and it keeps equal keys in row order, so the output is deterministic.
+	// A pass whose digit is the same for every key is skipped (typical for the high bits: one render pass, a few pipelines).
 	// `scratch` is the ping-pong buffer, owned by the caller (FrameScratch) so a frame allocates nothing once warm.
 	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram)
 	{
@@ -306,11 +304,12 @@ namespace render
 		}
 	}
 
-	// What: turns the sorted items into the draw stream: one 32-bit word per command (SET_PIPELINE, SET_MESH, DRAW run), with a
-	// state word emitted only when the pipeline or mesh actually changes, and runs of equal (pass, pipeline, mesh) merged into one
-	// instanced draw (SortKeyGroup drops the material and depth bits, so materials of one mesh share a draw). m_InstanceRows holds the rows in draw order; the renderer uploads them as the per-instance index buffer.
-	// Why a stream and not a list of draw structs: it is 4 bytes per command, replayable by any backend through
-	// RunDrawList (Cull.h), and countable in tests without a GPU (CountStreamTriangles below).
+	// Turns the sorted items into the draw stream: one 32-bit word per command (SET_PIPELINE, SET_MESH, DRAW run). A state word
+	// is written only when the pipeline, the mesh or its level of detail changes. Neighbours with the same pass, pipeline, mesh
+	// and level become one instanced draw (SortKeyGroup drops the material and depth bits, so materials of one mesh share a
+	// draw). m_InstanceRows holds the rows in draw order; the renderer uploads them as the per-instance index buffer.
+	// A stream takes 4 bytes per command, any backend can replay it through RunDrawList (Cull.h), and tests can count its
+	// triangles without a GPU (CountStreamTriangles below).
 	void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream)
 	{
 		PROFILE_ZONE("render::BuildDrawStream");
@@ -397,8 +396,8 @@ namespace render
 		stats.m_CpuMs = static_cast<f32>((times.m_Streamed - times.m_Start) * 1000.0);
 	}
 
-	// What: the whole CPU-side frame preparation for one pass (cull, keys, sort, stream) plus the timings the stats panel shows.
-	// Where: the render tool's CPU benchmark and the tests call it; the renderer uses PrepareDrawStreamSystem (RenderSystems.h).
+	// The CPU frame preparation of one pass (cull, keys, sort, stream) and the timings the stats panel shows. The render tool's
+	// CPU benchmark and the tests call it; the renderer uses PrepareDrawStreamSystem (RenderSystems.h).
 	void PrepareDrawStream(
 		const InstanceTable& table,
 		const MaterialTable& materials,

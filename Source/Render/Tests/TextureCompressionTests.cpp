@@ -1,8 +1,8 @@
 // Source/Render/Tests/TextureCompressionTests.cpp
 // Host-free tests of texture compression: the format choice per capability set, block sizes, model image roles, mip chains,
 // round-trip quality per codec (PSNR thresholds on synthetic fixtures), parallel = serial output, and the cache file.
-// Thresholds are deliberately loose (about 6 dB under what the encoders reach on these smooth fixtures); the verification
-// build prints the measured values (PRISMLAB_TEXTURE_TEST_VERBOSE=1) so they can be tightened.
+// The thresholds are about 6 dB under what the encoders reach on these smooth fixtures; PRISMLAB_TEXTURE_TEST_VERBOSE=1 prints
+// the measured values.
 
 #include <array>
 #include <atomic>
@@ -896,8 +896,7 @@ TEST_CASE("TextureRoundTrip_Rgba8FallbackIsExact")
 }
 
 // The input is a pointer and two sizes, so the byte count is checked: a short buffer (fewer bytes than width x height x 4) and
-// sizes
-// whose product overflows are both refused.
+// sizes whose product overflows are both refused.
 TEST_CASE("TextureCompression_RefusesInputsThatAreTooSmallOrTooLarge")
 {
 	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
@@ -1122,9 +1121,8 @@ TEST_CASE("TextureCache_KeyDependsOnEncoderRevision")
 	CHECK(key == rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, quality));
 }
 
-// The mip chains are made by the shared texel filter (alpha-weighted colour, renormalised normals) before the encoder runs,
-// and the cache stores them: a cache written with an older filter must not be found again, so the version is above the last one
-// written with the old filter.
+// The cache stores mip chains made by the shared texel filter (alpha-weighted colour, renormalised normals), so a cache
+// written with another filter must not be found. Versions up to 6 hold chains of a different filter.
 TEST_CASE("TextureCache_VersionCoversTheMipFilter")
 {
 	constexpr u32 VERSION_WITH_THE_OLD_MIP_FILTER = 6;

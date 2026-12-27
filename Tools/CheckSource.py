@@ -4,8 +4,8 @@
 Usage: python -I Tools/CheckSource.py --list                      the rules, one line each
        python -I Tools/CheckSource.py --rule <name> [--selftest]   one rule on the tree of this checkout
        python -I Tools/CheckSource.py --rule view-files <file>...  the named debugger view (.natvis) files
---selftest first runs the rule on fixtures that hold a fault and requires each to be reported (a checker that finds nothing is
-not a checker), then checks the real tree. What each rule checks is written above its code.
+--selftest first runs the rule on fixtures that hold a fault and requires each to be reported, then checks the real tree.
+What each rule checks is written above its code.
 Exit code: 0 clean, 1 a finding or a failed self-test, 2 wrong usage.
 """
 
@@ -23,7 +23,7 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 # The tools share Tools/ToolCommon.py. Isolated mode (python -I) keeps this folder off sys.path, so it is loaded by path (the same
-# six lines open every tool; tool_common.load_tool loads the others).
+# five lines open every tool; tool_common.load_tool loads the others).
 tool_common = sys.modules.get("ToolCommon")
 if tool_common is None:
     _spec = importlib.util.spec_from_file_location("ToolCommon", Path(__file__).resolve().with_name("ToolCommon.py"))
@@ -244,8 +244,8 @@ def selftest_layers(layers):
     return 0
 
 
-# Testable by construction: every Source module that has .cpp files keeps a Tests folder beside them, so its
-# systems can run without a window or a device. Source/Test is the test-support library itself.
+# Modules that may have .cpp files without a Tests folder: Source/Test is the test-support library itself. Every other module
+# needs one, so that its systems can run without a window or a device.
 MODULES_WITHOUT_TESTS = ("Test",)
 
 
@@ -701,8 +701,8 @@ def run_comments(arguments):
 # No file of Source/ has more #include lines than Tools/IncludeCaps.toml allows (compile time).
 # Counts the #include lines of every .h, .hpp, .cpp and .inl file below Source/ (not ThirdParty). A file over `max_includes` needs
 # a row in [allowed] and may not exceed it; a row above the file's real count is reported as well, so a fix lowers its row in the
-# same commit and the rows only shrink. This is the deterministic stand-in for a preprocessed-size cap: it needs no compiler and
-# gives the same answer on every machine; a preprocessed-line cap would need a build and is not part of this check.
+# same commit and the rows only shrink. The count needs no compiler and is the same on every machine; the preprocessed size,
+# which would need a build, is not checked.
 
 INCLUDE_CAP_SUFFIXES = (".h", ".hpp", ".cpp", ".inl")
 INCLUDE_CAP_SKIPPED_PARTS = ("ThirdParty", "thirdparty")
@@ -907,7 +907,7 @@ def run_views(arguments):
 # Checks a .natvis file without a debugger: well-formed XML, the natvis namespace, and only the elements and attributes that the
 # natvis schema allows where this project's views use them. The element and attribute lists are the subset of the schema that
 # ships with Visual Studio (Common7/Packages/Debugger/Visualizers/natvis.xsd) used by the project's natvis files; a file that uses
-# more is reported, so the list grows only on purpose. A debugger session is still the final test.
+# more is reported: add the name to the lists when a view needs it. A debugger session is still the final test.
 # Every problem is printed as `<file>: <problem>`.
 
 NATVIS_NAMESPACE = "http://schemas.microsoft.com/vstudio/debugger/natvis/2010"

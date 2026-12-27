@@ -253,8 +253,8 @@ namespace
 		return CoalesceKey(op, node);
 	}
 
-	// Writes one side of a change into the scene. A node that died since is skipped (the history is cleared where nodes die, so
-	// this is a guard, not a path).
+	// Writes one side of a change into the scene. A node that died since is skipped; that is not expected, because the history
+	// is cleared where nodes die without it.
 	undo::UndoError ApplySceneChange(
 		void* context,
 		const undo::UndoHistory& history,

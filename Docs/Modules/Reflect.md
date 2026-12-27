@@ -73,13 +73,13 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 - **Offsets and sizes come from the compiler.**
   The generated file computes them with `offsetof`, `sizeof` and `alignof`, so a table cannot disagree with the real layout.
   metagen itself never interprets a member's type ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#headerparser)).
-- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L82), [TypeIDFromName](../../Source/Reflect/Registry.h#L265)).
+- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L83), [TypeIDFromName](../../Source/Reflect/Registry.h#L266)).
   Lookups and the binary schema compare these numbers instead of strings.
 - **A field names its type as text, not as a pointer.**
   The row keeps `"geo::Vec3"` as spelled and a null `m_Type`; start-up fills the pointer in.
-  This is why `m_Fields` is mutable ([Registry.h](../../Source/Reflect/Registry.h#L110)).
+  This is why `m_Fields` is mutable ([Registry.h](../../Source/Reflect/Registry.h#L111)).
 - **A `std::vector` field carries a `VectorOperations` constant**:
-  function pointers for the element count, the data pointer and a resize, one instance per element type ([Registry.h](../../Source/Reflect/Registry.h#L69)).
+  function pointers for the element count, the data pointer and a resize, one instance per element type ([Registry.h](../../Source/Reflect/Registry.h#L70)).
   That is how generic code (JSON, binary, undo) reads and writes a `std::vector<T>` without knowing `T`.
 - **Flags and attributes.**
   Bit 0 of `m_Flags` is `transient`.

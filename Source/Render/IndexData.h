@@ -40,7 +40,7 @@ namespace render
 	// Fills `bytes` with `indices` in the layout of `type`; false (and `bytes` empty) when an index does not fit the layout:
 	// for UINT16 every index must be below the restart value. ChooseIndexType guarantees it when the indices are in range of the
 	// vertex count it was given, so a false answer means corrupt mesh data. Checked in release builds too: a truncated index
-	// would silently draw the wrong vertex.
+	// would draw the wrong vertex.
 	inline bool TryPackIndices(const std::vector<u32>& indices, IndexType type, std::vector<u8>& bytes)
 	{
 		bytes.clear();

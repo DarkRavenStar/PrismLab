@@ -12,18 +12,17 @@
 # --abi must agree with OHOS_ARCH. The emulator this tool starts is qemu-system-x86_64: it does not choose one by ABI.
 #
 # `app` packs the editor built with -DPRISMLAB_OHOS_APP=ON into an app (SDL's OpenHarmony project template), signs it,
-# installs and starts it, and saves the guest's screen. With --instance N it uses its own emulator (port 55555+N) and leaves
-# any other one alone. It also needs:
+# installs and starts it, and saves the guest's screen. --panel NAME opens that panel at the start. With --instance N it uses
+# its own emulator (port 55555+N) and leaves any other one alone. It also needs:
 #   PRISMLAB_DEVECO            DevEco Studio's folder (hvigor, node, Java); its first run fetches pnpm from the npm registry
 #   PRISMLAB_OHOS_SIGNER       a Python script run as: <script> sign --hap <unsigned> --bundle <name> --out <signed>
-#   PRISMLAB_OHOS_SWIFTSHADER  optional OpenHarmony SwiftShader library packaged as libvk_swiftshader.so
 #
 # A running emulator on the connect address is used and left running. Otherwise one is started without a window and shut
 # down at the end. Nothing is typed or clicked in the guest. Every command has a time limit.
 #
 # Settings (environment variables, or the "prismlab-local" preset of CMakeUserPresets.json):
 #   PRISMLAB_OHOS_EMULATOR     the emulator's launcher script (Oniro's run.sh); edit a copy so it listens on loopback only
-#   PRISMLAB_OHOS_SWIFTSHADER  optional libvk_swiftshader.so built with the OpenHarmony NDK; app --panel NAME opens a panel
+#   PRISMLAB_OHOS_SWIFTSHADER  libvk_swiftshader.so built with the OpenHarmony NDK: `run` needs it, `app` packs it when set
 #   PRISMLAB_QEMU_DIR          folder of qemu-system-x86_64, when it is not on PATH
 #   PRISMLAB_BASH              the bash that runs the launcher, when it is not the one found
 #   OHOS_SDK_NATIVE            the OpenHarmony SDK's native folder, when Toolchains.py does not find it

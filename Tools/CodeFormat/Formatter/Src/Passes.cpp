@@ -1,7 +1,6 @@
 // Passes.cpp - the formatting passes. A pass reads tokens + annotation and appends edits; it never touches the text.
-// To add a pass: write PassX here, declare it in CodeFormat.h, add a bool to FormatOptions and a row to PASS_TABLE
-// in CodeFormat.cpp,
-// add golden files Tests/Golden/<name>.in.cpp / .out.cpp and a switch name in Main.cpp (--passes=...).
+// To add a pass: write PassX here, declare it in CodeFormat.h, add a bool to FormatOptions and a row to PASS_TABLE in
+// CodeFormat.cpp (its name there is the --passes switch), and add golden files Tests/Golden/<name>.in.cpp / .out.cpp.
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -188,8 +187,9 @@ namespace codeformat
 			return n;
 		}
 
-		// Operator words that may stand before a lambda: `not []{ ... }()`, `throw [x]{ ... }()`.
-		// A body statement starting with one either has a `;` or is the accepted no-`;` limit, so allowing them cannot move a definition.
+		// Operator words that may stand before a lambda: `not []{ ... }()`, `throw [x]{ ... }()`. Allowing them does not move a
+		// definition: a function body that starts with one is recognised by its `;` (a body without any `;` is misread, a known
+		// limit).
 		bool IsOperatorWord(std::string_view w)
 		{
 			return w == "and" || w == "or" || w == "not" || w == "xor" || w == "bitand" || w == "bitor" || w == "compl" ||
@@ -238,8 +238,8 @@ namespace codeformat
 
 		// Does the `[` at `bracket` open a lambda's capture list? `prev` is the code token before it and `before` its punctuation.
 		// A `[` opens a capture list only after punctuation (`{[]`, `= [&]`, `([x]`): not after a word, a literal, `)` or `]`
-		// (a subscript `a[0]`, `operator[]`), and not as either bracket of an attribute `[[x]]`:
-		// an attribute or subscript `]` before `noexcept {` made a body read as a lambda).
+		// (a subscript `a[0]`, `operator[]`), and not as either bracket of an attribute `[[x]]`. Otherwise a body after
+		// `] noexcept {` would be taken for a lambda.
 		bool OpensCaptureList(const SourceText& source, const TokenTable& tokens, u32 bracket, u32 prev, char before)
 		{
 			const u32 afterBracket = NextCode(tokens, bracket);
@@ -445,8 +445,9 @@ namespace codeformat
 			return true;
 		}
 
-		// Is the `{` at `open`, written against the word before it, a braced temporary (`Type{1}`) rather than a function body behind an
-		// attribute macro (`ATTR{ ... }`)? See the comment at the call in ClassifyTail for the rule; any doubt answers false (a body).
+		// Is the `{` at `open`, written against the word before it, a braced temporary (`Type{1}`) rather than a function body
+		// behind an attribute macro (`ATTR{ ... }`)? The comment at the call in ClassifyRefQualifiedTail has the rule; any
+		// doubt answers false (a body).
 		bool IsBracedTemporary(const SourceText& source, const TokenTable& tokens, u32 open)
 		{
 			if (!IsAdjacentWordBrace(tokens, open))
@@ -668,14 +669,13 @@ namespace codeformat
 				return TailKind::OTHER;
 			}
 
-			// `Type{1}` (the `{` written against the word, an expression inside) is a braced temporary in an expression, not a body:
-			// `x = F(a) & Type{1};` stays a call. Anything that may be a body stays a definition.
-			// When unsure, a definition is the safe reading, because paren-own-line never moves one. So the braces are a temporary only
-			// when the shape is an
-			// expression all the way down: closed, not empty, not starting with a block or a statement keyword, no directive, every
-			// inner `{` a nested list (`Type{{1, 2}}`, `Type{ Inner{1} }`, `f({1})`) or a lambda body (`[]{`, `[](int a) {`), and
-			// every `;` inside a lambda body (`Type{[]{ return 1; }()}`). A label (`x: {`), a macro statement (`FOREACH(x) {`) or a
-			// `;` outside a lambda makes it a body. Known cost: an empty `Type{}` reads as a body, so that call is not moved.
+			// `Type{1}` (the `{` written against the word, an expression inside) is a braced temporary in an expression, not a
+			// body: `x = F(a) & Type{1};` stays a call. Anything that may be a body counts as a definition, because
+			// paren-own-line never moves one. So the braces are a temporary only when they hold an expression: closed, not
+			// empty, not starting with a block or a statement keyword, no directive, with every inner `{` a nested list
+			// (`Type{{1, 2}}`, `Type{ Inner{1} }`, `f({1})`) or a lambda body (`[]{`, `[](int a) {`) and every `;` in a lambda
+			// body (`Type{[]{ return 1; }()}`). A label (`x: {`), a macro statement (`FOREACH(x) {`) or a `;` outside a lambda
+			// makes it a body. Known cost: an empty `Type{}` reads as a body, so that call is not moved.
 			return IsBracedTemporary(source, tokens, t) ? TailKind::OTHER : TailKind::BODY;
 		}
 
@@ -1177,10 +1177,10 @@ namespace codeformat
 		}
 	} // namespace
 
-	// paren-own-line: true when the line holding `Name(` would fit in ColumnLimit with the list from `open` to `close` joined onto
-	// it (and
-	// the rest of the `)` line after it, trailing comments left out). Such a list was broken by its author, not by clang-format,
-	// and keeps its layout. A comment inside the list or a token that itself spans lines (a raw string) never fits.
+	// paren-own-line: true when the line holding `Name(` would fit in ColumnLimit with the list from `open` to `close` joined
+	// onto it (and the rest of the `)` line after it, trailing comments left out). Such a list was broken by its author, not by
+	// clang-format, and keeps its layout. A comment inside the list or a token that itself spans lines (a raw string) never
+	// fits.
 	static bool FitsJoined(
 		const SourceText& source,
 		const TokenTable& tokens,
@@ -1263,9 +1263,8 @@ namespace codeformat
 		return columns <= options.m_ColumnLimit;
 	}
 
-	// paren-own-line: true when the list from `open` to `close` is short (under ParenOwnLineMinArguments items), or the author
-	// broke it
-	// although it fits the column limit joined: it keeps its layout. False when the minimum is 0.
+	// paren-own-line: true when the list from `open` to `close` keeps its layout: it is short (under ParenOwnLineMinArguments
+	// items), or the author broke it although it fits the column limit joined. False when the minimum is 0.
 	static bool KeepsListLayout(
 		const SourceText& source,
 		const TokenTable& tokens,
@@ -1304,10 +1303,10 @@ namespace codeformat
 		return isCallName || previousPunctuation == '>';
 	}
 
-	// paren-own-line, aligned layout: `Name(first,` / aligned arguments / `last);` with the first argument on the `(` line. When
-	// the list has at
-	// least ParenOwnLineMinArguments arguments, each on one line, no comments, and the call is not a definition or (in Calls mode) a
-	// declaration, it becomes `Name` / `(` / one argument per line one indent in / `)` followed by what came after the `)`.
+	// paren-own-line, aligned layout: `Name(first,` / aligned arguments / `last);` with the first argument on the `(` line.
+	// When the list has at least ParenOwnLineMinArguments arguments, each on one line, no comments, and the call is not a
+	// definition or (in Calls mode) a declaration, it becomes `Name` / `(` / one argument per line one indent in / `)` followed
+	// by what came after the `)`.
 	static void AddAlignedCallEdits(
 		const SourceText& source,
 		const TokenTable& tokens,

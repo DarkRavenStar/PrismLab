@@ -5,7 +5,7 @@ phone packages' preview shader cache.
 It also holds the command line of the tools that combine several checks (Rule, run_rule).
 
 The tools run as `python -I Tools/<name>.py`, and isolated mode leaves the script's own folder off sys.path, so they cannot
-`import` each other. Each one starts with the same four-line bootstrap (copy it from Tools/Check.py) that loads THIS file by
+`import` each other. Each one starts with the same five-line bootstrap (copy it from Tools/Check.py) that loads THIS file by
 path; every other tool is then `tool_common.load_tool("Toolchains")`.
 
 Tables that name build presets live in Tools/Toolchains.py (PRESETS, SANITIZER_PRESETS, WINDOWS_PRESETS, CROSS_PRESETS,

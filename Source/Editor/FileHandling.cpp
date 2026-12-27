@@ -31,10 +31,10 @@ namespace
 #else
 	constexpr std::string_view PATH_SEPARATORS = "/";
 #endif
-	// in the autosave name of a document without a file
+	// Stands for the document's name in the autosave name of a document without a file.
 	constexpr std::string_view UNNAMED_DOCUMENT = "untitled";
-	// of the document's name in the autosave name: with the run, the numbers and the suffixes, well under the 255 bytes a
-	// file name may have
+	// The most bytes of the document's name that go into the autosave name. With the run, the numbers and the suffixes added,
+	// the whole name stays well under the 255 bytes a file name may have.
 	constexpr std::size_t MAX_AUTOSAVE_STEM_BYTES = 100;
 
 	// The file name of `path` without its folder and extension.
@@ -360,7 +360,7 @@ namespace editor
 	{
 		if (document.m_Serial != state.m_DocumentSerial)
 		{
-			// The file of the document before stays: it may be the only copy of changes that were discarded.
+			// The autosave file of the previous document stays: it may be the only copy of changes that were discarded.
 			state.m_DocumentSerial = document.m_Serial;
 			state.m_WrittenRevision = 0;
 			state.m_HasWritten = false;

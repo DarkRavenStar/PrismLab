@@ -65,9 +65,9 @@ namespace
 		return static_cast<i32>(std::lround(position / spacing)) % majorStep == 0;
 	}
 
-	// One row of dots. AddRectFilled, not PrimRect: the dots lie on pixel centres with a half size of 0.9 / 1.3 px, so Dear ImGui draws them
-	// anti-aliased (a fringe around the rectangle: 8 vertices and 18 indices a dot), and that look is kept. Writing those triangles is
-	// most of the cost of the grid (about 13 ns a dot, measured: copying a recorded dot's triangles instead was slower).
+	// One row of dots. The dots lie on pixel centres with a half size of 0.9 / 1.3 px, so AddRectFilled draws them anti-aliased
+	// (a fringe around the rectangle: 8 vertices and 18 indices a dot), which PrimRect would not. Writing those triangles is
+	// most of the cost of the grid (about 13 ns a dot); copying a recorded dot's triangles is slower.
 	void WriteGridRow(
 		ImDrawList& drawList,
 		const GridLine& row,

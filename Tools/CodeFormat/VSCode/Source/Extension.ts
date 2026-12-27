@@ -435,8 +435,8 @@ class Features
             // it happens only when the user asked for the plain clang-format fallback (codeformat.formatOutsideProjects).
             return setting<boolean>('formatOutsideProjects', false) ? { clangFormat, server: undefined } : undefined;
         }
-        // The project's own build (Tools/Bin/CodeFormat) wins over the setting and PATH, so a rebuild reaches every window and a stale
-        // copy on this machine can never format with an older style than the source in front of you.
+        // The project's own build (Tools/Bin/CodeFormat) wins over the setting and PATH, so every window uses a rebuild and an
+        // older copy on this machine does not format these sources.
         const codeformatSetting = setting<string>('codeformatPath', '');
         const exe = findCodeformat(dir, codeformatSetting);
         if (exe === undefined)

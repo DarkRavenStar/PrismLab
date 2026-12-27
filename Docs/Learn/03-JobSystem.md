@@ -70,30 +70,30 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 ### The records
 
-- [`Job`](../../Source/Jobs/JobSystem.h#L292): the 64-byte row, with a `static_assert` on its size.
-  The comment above [`JOB_SIZE_BYTES`](../../Source/Jobs/JobSystem.h#L48) says why it is a fixed record.
-- [`Counter`](../../Source/Jobs/JobSystem.h#L71):
+- [`Job`](../../Source/Jobs/JobSystem.h#L291): the 64-byte row, with a `static_assert` on its size.
+  The comment above [`JOB_SIZE_BYTES`](../../Source/Jobs/JobSystem.h#L47) says why it is a fixed record.
+- [`Counter`](../../Source/Jobs/JobSystem.h#L70):
   a pending count, a background count and a waiter pointer, 16 bytes.
-- [`JobSystemDesc`](../../Source/Jobs/JobSystem.h#L247):
+- [`JobSystemDesc`](../../Source/Jobs/JobSystem.h#L246):
   the variants (queue type, wake type, `ParallelFor` splitting, wait type, blocking lane) with the measured reason for each default in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
 
 ### The calls
 
-- [`JobSystem`](../../Source/Jobs/JobSystem.h#L362) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L498) erases a lambda into a `Job`.
-- [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L511) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
-  The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1545).
-- [`Wait`](../../Source/Jobs/JobSystem.h#L555) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2189).
-- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L593) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3259).
-- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L686) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+- [`JobSystem`](../../Source/Jobs/JobSystem.h#L361) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L497) erases a lambda into a `Job`.
+- [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L510) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
+  The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1544).
+- [`Wait`](../../Source/Jobs/JobSystem.h#L554) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2190).
+- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L592) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3260).
+- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L685) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 
-The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L472), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L503), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L555)).
+The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L471), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L502), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L554)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
-[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2046) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L2047) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2435) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1604) runs one and counts the counter down.
+[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2436) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1605) runs one and counts the counter down.
 
 ### A real use
 

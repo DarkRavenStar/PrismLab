@@ -1,23 +1,23 @@
 // Source/Render/GPUCuller.h
-// GPU-driven culling: five compute kernels (Shaders/Cull.hlsl) cull the instance table on the GPU, compact the
-// visible rows per mesh and write one indexed indirect draw per mesh slot, so the CPU never sees the visible set. It is the
-// capability tier: the CPU path (Cull.h) stays the default, and the same visible set comes out of both (tested).
+// GPU-driven culling: five compute kernels (Shaders/Cull.hlsl) cull the instance table on the GPU, compact the visible rows per
+// bucket (mesh slot and level of detail) and write one indexed indirect draw per bucket that has visible rows. The CPU does not
+// read the visible set. The CPU path (Cull.h) is the default; both give the same visible set (tested).
 //
 // What SDL GPU can express here, and what it cannot (details in Docs/Benchmarks/Render.md, "GPU-driven tier"):
 //   * compute pipelines, read-write storage buffers, 32-bit atomics: yes (all the kernels);
 //   * indirect indexed draws, several per call (`draw_count` consecutive commands): yes, but the draw count comes from the CPU
-//     (no count buffer): a mesh nobody sees is a draw with 0 instances, so the draw count is the number of mesh slots;
+//     (no count buffer): it is the number of buckets that can hold rows (CountDrawableBuckets). The draws of the
+//     buckets with visible rows come first, and the draws after them have 0 instances;
 //   * a non-zero `first_instance` in the indirect command: used to point each draw at its bucket of the visible list; needs
 //     drawIndirectFirstInstance on Vulkan (universal on desktop, not on every mobile driver);
 //   * draw ID, mesh shaders, per-draw push constants, bindless descriptor tables, GPU timestamps: no. Those need the native
 //     Vulkan backend (descriptor-indexed bindless, vkCmdDrawIndexedIndirectCount, timestamp queries).
 //   * the order inside a mesh bucket is not deterministic (atomics), and the CPU sort by material and depth is lost.
 //
-// Hi-Z occlusion (two phases, see Shaders/Cull.hlsl and Occlusion.h): phase 1 culls with the frustum and draws what was drawn last
-// frame (the visibility history), the depth that drew is reduced to a pyramid
-// (up to HIZ_LEVELS_PER_PASS levels per compute pass,
-// Shaders/Hiz.hlsl; 11 levels are 3 passes), phase 2 tests the other instances against that pyramid and draws what turns out
-// visible, and a last kernel stores the history for the next frame.
+// Hi-Z occlusion has two phases (see Shaders/Cull.hlsl and Occlusion.h). Phase 1 culls with the frustum and draws what was
+// drawn last frame (the visibility history). The depth of those draws is reduced to a pyramid (Shaders/Hiz.hlsl, up to
+// HIZ_LEVELS_PER_PASS levels per compute pass; 11 levels are 3 passes). Phase 2 tests the other instances against that pyramid
+// and draws the visible ones. A last kernel stores the history for the next frame.
 // The passes are recorded by the renderer as frame graph compute passes (Renderer.cpp); the Record* functions below are the bodies.
 
 #pragma once
@@ -141,7 +141,7 @@ namespace render
 	// What one phase produces: the counters, the compacted rows and the indirect draws.
 	struct GPUCullOutputs
 	{
-		// counts and offsets per mesh slot, then the extra words (CULL_STATE_TOTAL ...)
+		// counts and offsets per bucket, then the extra words (CULL_STATE_TOTAL ...)
 		BufferHandle m_State;
 		BufferHandle m_VisibleRows; // visible instance rows, grouped per mesh
 		// one indexed indirect draw command per bucket (layout of VkDrawIndexedIndirectCommand)
@@ -194,13 +194,13 @@ namespace render
 		u64 m_MeshTableId = 0;
 	};
 
-	// Loads Cull.CS*.{spv,dxil} and Hiz.CSBuildLevels.{spv,dxil} from `shaderDir` and creates the pipelines. False (nothing created) when the blobs or the
-	// pipelines are missing: the capability probe uses this.
+	// Loads Cull.CS*.{spv,dxil} and Hiz.CSBuildLevels.{spv,dxil} from `shaderDirectory` and creates the pipelines. False
+	// (nothing created) when the blobs or the pipelines are missing: the capability probe uses this.
 	bool CreateGPUCuller(GPUCuller& culler, Device& device, const char* shaderDirectory);
 
 	// Capability probe: tries to create the compute pipelines, then RecommendGPUCullingForDevice. On a software rasteriser
-	// (Capabilities::m_DeviceType CPU) it builds no pipeline: creating the culling pipelines hung the Android emulator's
-	// SwiftShader at start, and a synchronous pipeline creation cannot be given a time limit.
+	// (Capabilities::m_DeviceType CPU) it builds no pipeline: creating the culling pipelines can hang the Android emulator's
+	// SwiftShader, and a synchronous pipeline creation cannot be given a time limit.
 	GPUCullingProbe ProbeGPUCulling(Device& device, const char* shaderDir);
 
 	// The verdict for a device with `capabilities` on `platform` (SDL_GetPlatform()'s name, may be null): a software
@@ -221,8 +221,8 @@ namespace render
 
 	void DestroyGPUCuller(GPUCuller& culler);
 
-	// Uploads the cull records of `ranges` (all rows when `allRows`) and the mesh infos, growing the GPU buffers as needed. Needs
-	// a frame (BeginFrame). `meshVersion` is MeshTable::m_GeometryVersion.
+	// Uploads the cull records of `ranges` (all rows when `uploadsAllRows`) and the mesh records, growing the GPU buffers as
+	// needed. Needs a frame (BeginFrame).
 	// `needsSecondPhase` also creates the second output set and the visibility history (occlusion culling).
 	// False (and logged) when a buffer could not be grown or the table has more than MAX_CULL_ROWS rows: nothing of the
 	// failed table is uploaded, so do not record the cull.
@@ -295,7 +295,7 @@ namespace render
 		u32 m_Total = 0;
 		u32 m_FrustumCount = 0; // history kernel: instances inside the frustum (output set 1 only)
 		u32 m_NotOccludedCount = 0; // ... of them not hidden by the pyramid
-		u32 m_DrawCount = 0; // non-empty mesh slots: the GPU-written draw count
+		u32 m_DrawCount = 0; // buckets with visible rows: the GPU-written draw count
 		// every draw after m_DrawCount has zero instances (the no-count fallback)
 		bool m_AreTrailingDrawsEmpty = true;
 		std::vector<u32> m_Visible; // rows, grouped per mesh at m_Offsets

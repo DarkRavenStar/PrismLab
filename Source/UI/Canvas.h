@@ -51,8 +51,8 @@ namespace ui
 	// full value at the edge.
 	inline constexpr f32 EDGE_PAN_ZONE = 32.0f; // pixels
 	inline constexpr f32 EDGE_PAN_DELAY_SECONDS = 0.4f;
-	// A finger drags only once it has moved this far (screen pixels at UI scale 1): what a long press forgives, so a
-	// long press never takes back a drag.
+	// A finger drags only once it has moved this far (screen pixels at UI scale 1). It is at least the movement a long press
+	// allows, so a long press never has to cancel a drag that has already started.
 	inline constexpr f32 TOUCH_DRAG_THRESHOLD_PIXELS = 12.0f;
 	inline constexpr f32 EDGE_PAN_SPEED = 900.0f; // pixels per second at and beyond the edge
 	// a longer frame pans no further than this
@@ -63,9 +63,9 @@ namespace ui
 	inline constexpr i32 DRAG_CANCEL_SETTLE_FRAMES = 3;
 
 	// The value field on the row of an unlinked input: it starts at this fraction of the card width (right of the longest
-	// input name of the built-in nodes, "specular_roughness"), ends this far from
-	// the right edge and reaches this fraction of a row above and below the middle of its row. A vector input has one
-	// field per component, on its socket's row and the rows below it.
+	// input name of the built-in nodes, "specular_roughness"), ends this far from the right edge and reaches this fraction
+	// of a row above and below the middle of its row. A vector input has one field per component, on its socket's row and
+	// the rows below it.
 	inline constexpr f32 VALUE_FIELD_LEFT_FRACTION = 0.55f;
 	inline constexpr f32 VALUE_FIELD_RIGHT_MARGIN = 12.0f;
 	inline constexpr f32 VALUE_FIELD_HALF_HEIGHT_FRACTION = 0.36f;
@@ -443,17 +443,16 @@ namespace ui
 	// drawn from or dragged back to. Valid after ComputeLayout.
 	bool HasOwnedEnds(const CanvasState& state, const LinkRow& link);
 
-	// Files the cards (expanded by `pinRadius`) and frame headers that touch `area`, a world rectangle (the part of the canvas on
-	// screen), in the hit grid of `state`, and empties its link layer; `linkMargin` is how far from a link's curve the link hover
-	// reaches, in world units. Until the next ComputeLayout, HitTestNode, HitTestSocket (for a radius up to `pinRadius`),
-	// HitTestFrameHeader (the overload with `state`) and FindHoveredLink then read one cell, not every card, for a point inside
-	// `area`; a point outside it, a larger radius and a grid that did not fit are tested without the grid, with the same result. A
-	// call
-	// with the same arguments after a ComputeLayout that changed nothing keeps the grid as it is.
+	// Files the cards (expanded by `pinRadius`) and frame headers that touch `area`, a world rectangle (the part of the canvas
+	// on screen), in the hit grid of `state`, and empties its link layer; `linkMargin` is how far from a link's curve the link
+	// hover reaches, in world units. Until the next ComputeLayout, HitTestNode, HitTestSocket (for a radius up to `pinRadius`),
+	// HitTestFrameHeader (the overload with `state`) and FindHoveredLink then read one cell instead of every card for a point
+	// inside `area`. A point outside it, a larger radius and a grid that did not fit are tested without the grid, with the same
+	// result. A call with the same arguments after a ComputeLayout that changed nothing keeps the grid as it is.
 	// Call after ComputeLayout.
 	void BuildHitGrid(CanvasState& state, const GraphView& graph, const Rect& area, f32 pinRadius, f32 linkMargin);
 
-	// Hit tests in world space; return INVALID_INDEX when nothing is hit. // Valid after ComputeLayout.
+	// Hit tests in world space; return INVALID_INDEX when nothing is hit. Valid after ComputeLayout.
 	u32 HitTestNode(const CanvasState& state, const GraphView& graph, Vec2 world);
 
 	// The link whose curve passes nearest to the cursor at `mouseScreen` and within the hover distance, INVALID_INDEX when none;

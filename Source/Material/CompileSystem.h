@@ -74,10 +74,10 @@ namespace material
 	// row at a time through the SIMD packet evaluator (InterpretPacket.h), the 1 .. 3 pixels left at a row end through Interpret;
 	// results are bitwise equal to Interpret when core::simd::IS_BITWISE_EXACT is true; otherwise floating-point rounding
 	// may differ.
-	// ImageSlotCount ParallelFor items, each owning one scratch that is
-	// allocated before the dispatch (no allocation inside a job) and the rows slot, slot + count, ...; the result is the same
-	// for any worker count. Without a job system (null) the items run inline. A value id that is not below ir.Count() leaves
-	// every color zero. Zone material::InterpretImage.
+	// It runs ImageSlotCount ParallelFor items. Each owns one scratch, allocated before the dispatch (no allocation inside a
+	// job), and evaluates the rows slot, slot + count, ...; the result is the same for any worker count. Without a job system
+	// (null) the items run inline. A value id that is not below ir.Count() leaves every color zero.
+	// Zone material::InterpretImage.
 	void InterpretImage
 	(
 		const MaterialContext& context,

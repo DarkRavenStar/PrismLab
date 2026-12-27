@@ -1,7 +1,7 @@
 // Tools/Lint/Src/CppRules.h
 // The per-file findings of the lint rules, computed from one SourceFile and independent of every other file (so the engine
-// runs them in parallel): function bodies and body-less declarations (scan_cpp), the control-flow nesting and the local types
-// of a body, banned container uses, and acronym findings. Ports of the functions of the same names in Tools/Lint.py.
+// runs them in parallel): function bodies and body-less declarations, the control-flow nesting and the local types of a body,
+// banned container uses, and acronym findings.
 
 #pragma once
 
@@ -86,7 +86,7 @@ namespace prismlint
 	// The file part of an acronym check: the PascalCase stem of `relative` (the text before its first '.').
 	std::string FileStem(std::string_view relative);
 
-	// Path.suffix of Python: the last ".ext" of the file name, "" for none or for a name like ".gitignore".
+	// The last ".ext" of the file name, "" for none or for a name like ".gitignore".
 	std::string_view FileSuffix(std::string_view relative);
 
 	// The type, namespace and alias declarations of a prepared file (needsStructure), each as (offset, name), sorted.

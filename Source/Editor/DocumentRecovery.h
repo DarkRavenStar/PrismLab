@@ -31,9 +31,9 @@ namespace editor
 		bool m_IsOutlinerScene = false; // the autosave file is a scene of the Outliner (SceneRecovery.h), not a document
 		std::string m_ScenePath; // of an Outliner scene: OutlinerPanel::m_ScenePath, the file its Save writes
 		u64 m_SessionId = 0; // AutosaveState::m_SessionId of the run that wrote it
-		// of that run: while it is open, its autosave files are not offered
+		// the process of that run: while it is open, its autosave files are not offered
 		u32 m_ProcessNumber = 0;
-		// ProcessStartTime of it: a later process with its number is another; 0: unknown
+		// ProcessStartTime of that process, since a later process can get the same number; 0: unknown
 		u64 m_ProcessStartTime = 0;
 		// Workspace::m_DocumentStamp: what the document's file held when that run last read or wrote it
 		u64 m_DocumentHash = 0;

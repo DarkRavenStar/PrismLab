@@ -40,7 +40,7 @@ namespace ui
 	// msdfgen: an outline turning more than this is a corner
 	inline constexpr f32 DEFAULT_CORNER_ANGLE_DEGREES = 3.0f;
 	inline constexpr u32 DEFAULT_MAX_ATLAS_SIZE = 2048;
-	// the largest width or height of a sheet that PackMSDFAtlases makes (what every GPU API offers for a 2D texture)
+	// the largest width or height of a sheet that PackMSDFAtlases makes
 	inline constexpr u32 MAX_PACKED_SHEET_SIDE = 16384;
 	inline constexpr u32 VERTICES_PER_GLYPH = 4;
 	inline constexpr u32 INDICES_PER_GLYPH = 6;

@@ -412,7 +412,7 @@ TEST_CASE("ViewerHDRFormatIsPackedOnlyOnTileGpusThatCanBlendIntoIt")
 	r::Capabilities tileWithoutPacked = tile;
 	tileWithoutPacked.m_SupportsRg11b10fColor = false;
 
-	// nothing asked: a desktop GPU keeps RGBA16F, so its pictures and goldens are unchanged
+	// nothing asked: a desktop GPU gets RGBA16F, the format of the golden images
 	CHECK(r::ChooseViewerHDRFormat(desktop, r::ViewerHDRFormat::AUTO) == r::VIEWER_HDR_FORMAT);
 	CHECK(r::ChooseViewerHDRFormat(tile, r::ViewerHDRFormat::AUTO) == r::VIEWER_PACKED_HDR_FORMAT);
 	CHECK(r::ChooseViewerHDRFormat(tileWithoutPacked, r::ViewerHDRFormat::AUTO) == r::VIEWER_HDR_FORMAT);
@@ -488,9 +488,9 @@ TEST_CASE("ClampViewerCameraKeepsTheFitMathsFiniteAndTheViewOffTheUpAxis")
 	);
 }
 
-// No hidden heap: every array the viewer keeps of its model (draws, materials, samplers, LOD tables, textures, lights)
-// takes its memory from the allocator the viewer was made with, and the viewer's reset (the last step of
-// DestroyModelViewer) gives all of it back. The viewer here has no device: the arrays are filled with a few records each.
+// Every array the viewer keeps of its model (draws, materials, samplers, LOD tables, textures, lights) takes its memory
+// from the allocator the viewer was made with, and the viewer's reset (the last step of DestroyModelViewer) gives all of
+// it back. The viewer here has no device: the arrays are filled with a few records each.
 TEST_CASE("TheViewersModelArraysUseTheViewersAllocator")
 {
 	constexpr u64 ARRAY_COUNT = 7; // draws, materials, samplers, LOD ranges, LOD errors, textures, lights

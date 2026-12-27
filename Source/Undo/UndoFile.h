@@ -107,7 +107,7 @@ namespace undo
 		u64 m_FileAgeMs = 0;
 	};
 
-	// Appends nothing on failure: `bytes` is replaced by the file only when OK is returned.
+	// `bytes` is replaced by the file when OK is returned and left as it is otherwise.
 	[[nodiscard]] UndoFileStatus WriteHistory
 	(
 		const UndoHistory& history,

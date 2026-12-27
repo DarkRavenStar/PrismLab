@@ -2,8 +2,7 @@
 // Golden test of the MSDF text path at three zoom levels (0.25x, 1x, 8x) on the supported GPU backends.
 // Three checks per scene: the CPU reference (ui::RasterizeTextQuads) against the stored golden PNG, the GPU image against the
 // same golden, and the GPU image against the CPU reference. The goldens are written from the CPU reference, so they do not
-// depend on a
-// backend; the GPU is compared with a tolerance (rasterisation, filtering and derivatives round differently).
+// depend on a backend; the GPU is compared with a tolerance (rasterisation, filtering and derivatives round differently).
 // PrismLabRenderTextGPUTests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR]
 // [--font FILE]
 //   exit 0 = pass, 1 = fail, 77 = skipped (no GPU, or no shaders where the build is allowed to lack them)

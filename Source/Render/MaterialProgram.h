@@ -89,8 +89,9 @@ namespace render
 	// Wrap already generated material HLSL exactly as the preview does.
 	std::string WrapMaterialHLSL(const std::string& materialHlsl, AlphaMode alphaMode);
 
-	// The same with the material HLSL given as text (EmitHLSL without the swatch entry, or hand-written against the contract),
-	// and the initial parameter values, one per slot, with the places the text reads them from (material::PlaceParameters).
+	// SubmitMaterial with the material HLSL given as text (EmitHLSL without the swatch entry, or hand-written against the
+	// contract) and the initial parameter values, one per slot, with the places the text reads them from
+	// (material::PlaceParameters).
 	void SubmitMaterialHLSL
 	(
 		MaterialProgram& program,
@@ -139,7 +140,7 @@ namespace render
 	// ---- editor feed. The editor compiles the material document on every edit and publishes (version, HLSL text, parameter
 	// block): editor::MaterialResult. SyncMaterial turns that into program updates without the render library depending on the
 	// editor: a new version submits a compile (the old pipeline keeps drawing), the same version with changed values only rewrites
-	// the parameter block (the layout is stable while the version stays). Call it every frame, then PollMaterial happens inside.
+	// the parameter block (the layout is stable while the version stays). Call it every frame; it calls PollMaterial itself.
 	struct MaterialFeed
 	{
 		u64 m_Version = 0; // the last version submitted; 0 = none yet

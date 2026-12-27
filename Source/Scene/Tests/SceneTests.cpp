@@ -1242,7 +1242,7 @@ TEST_CASE("RenameReparentAndTransformEditsUndoAndRedo")
 	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Name == "alpha");
 
-	// A new edit drops the redo tail.
+	// After a new edit there is nothing to redo: the undone steps stay in the tree as another branch.
 	CHECK(scene::EditRename(scene, history, b, "beta"));
 	CHECK(!scene::CanRedo(history));
 	CHECK(scene::CheckInvariants(scene).m_IsValid);

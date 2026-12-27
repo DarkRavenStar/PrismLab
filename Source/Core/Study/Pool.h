@@ -33,8 +33,7 @@ namespace core
 	void DestroyPool(Pool<T>& pool);
 
 	// Out of memory is reported by the result: an empty pool (m_Items == nullptr, m_Capacity == 0) that behaves as full.
-	// The arrays come from `allocator` (zeroed); the default is the process heap, which is for tests and tools: systems pass
-	// theirs down (the same shape Arena and the other containers have).
+	// The arrays come from `allocator` (zeroed).
 	template <typename T>
 	[[nodiscard]] Pool<T> CreatePool(u32 capacity, Allocator allocator)
 	{

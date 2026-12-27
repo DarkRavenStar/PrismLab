@@ -213,8 +213,8 @@ namespace render
 		// Samples per pixel (SampleCount.h; one of Capabilities::m_AttachmentSampleCounts). Above SINGLE_SAMPLE the texture
 		// is a multisampled colour or depth attachment: 2D, one mip, never sampled, read back or uploaded to. Its pixels reach
 		// a single-sample texture through a resolve at the end of a render pass (ColorAttachment::m_ResolveTexture,
-		// DepthAttachment::m_ResolveTexture). With
-		// m_IsTransient as well (its samples never leave the pass) a tile GPU keeps them in tile memory only.
+		// DepthAttachment::m_ResolveTexture). If m_IsTransient is set as well (the samples never leave the pass), a tile GPU
+		// keeps them in tile memory only.
 		u32 m_SampleCount = SINGLE_SAMPLE;
 	};
 
@@ -543,8 +543,8 @@ namespace render
 		// Timestamps tier: GPU time of the last finished frame (BeginFrame to EndFrame) and of its named scopes.
 		double m_LastFrameGpuMilliseconds = 0.0;
 		std::vector<GPUTiming> m_LastFrameGpuTimings;
-		// CPU time that EndFrame, or an upload larger than the ring, stood still until the GPU was done, since the device was
-		// created. A caller that reports CPU work takes the growth during its own span away from it.
+		// Time the CPU waited for the GPU in EndFrame, or in an upload larger than the ring, since the device was created.
+		// A caller that reports CPU work subtracts what this value grew by while that work ran.
 		double m_GpuWaitMilliseconds = 0.0;
 
 		// Planned barriers (DeviceDesc::m_ShouldUsePlannedBarriers). The mismatch count grows when a planned transition's before
@@ -678,7 +678,8 @@ namespace render
 
 	void DestroySampler(Device& device, SamplerHandle handle);
 
-	// Copies the first `size` bytes of `source` into `*out` when EndFrame has waited for the GPU (the frame's work is done by then).
+	// Copies the first `size` bytes of `source` into `*destination` when EndFrame has waited for the GPU (the frame's work is
+	// done by then).
 	void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* destination);
 
 	// Copies the tightly packed pixels of mip 0 of `source` (the layout of EndFrame's colour readback) into `*destination` when
@@ -750,7 +751,6 @@ namespace render
 
 	bool BeginFrame(Device& device);
 
-	// On native Vulkan, a frame that loses recorded work delivers no readbacks.
 	// Copies `size` bytes into `destination` at `offset`, through the upload ring. When the ring is full the pending copies are
 	// executed first (one extra copy pass) and the ring starts over.
 	bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const void* data, u32 size);
@@ -782,11 +782,12 @@ namespace render
 	void FlushUploads(Device& device);
 
 	// Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed
-	// pixels of mip 0 of `readTexture` after the frame's passes (TextureLevelBytes of its format: RGBA8 4, RGBA16F 8, RGBA32F 16
-	// bytes per pixel; whole blocks for a block-compressed format). It is queued after the textures of QueueTextureReadback.
-	// False when the frame's work was not all submitted and finished, or when a readback could not be delivered (a source
-	// destroyed since the request, a refused `readbackTexture`, a copy that could not be made or mapped). Every queued
-	// destination is emptied first, so one that was not delivered is empty.
+	// pixels of mip 0 of `readbackTexture` after the frame's passes (TextureLevelBytes of its format: RGBA8 4, RGBA16F 8,
+	// RGBA32F 16 bytes per pixel; whole blocks for a block-compressed format). It is queued after the textures of
+	// QueueTextureReadback. False when the frame's work was not all submitted and finished, or when a readback could not be
+	// delivered (a source destroyed since the request, a refused `readbackTexture`, a copy that could not be made or mapped).
+	// Every queued destination is emptied first, so one that was not delivered is empty. On native Vulkan, a frame that loses
+	// recorded work delivers no readbacks.
 	bool EndFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
 
 	// ------------------------------------------------------------------------------------------------ commands

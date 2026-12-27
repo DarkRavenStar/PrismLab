@@ -3,7 +3,7 @@
 // tables) grows up from the front and is rewound when the level unloads; temporaries grow down from the back and are
 // rewound every frame or task. The two ends fail cleanly (nullptr) when they would meet.
 // USAGE:
-//   core::StackAllocator stack = core::CreateStackAllocator(64 << 20);
+//   core::StackAllocator stack = core::CreateStackAllocator(64 << 20, core::HeapAllocator());
 //   core::Allocator persistent = core::StackFrontAllocator(stack);
 //   core::Allocator temporary = core::StackBackAllocator(stack);
 //   const core::StackMark mark = core::GetStackMark(stack, core::StackEnd::BACK);  /* temporaries */  core::RewindStack(stack, mark);
@@ -53,7 +53,7 @@ namespace core
 		u64 m_Size = 0;
 	};
 
-	// Takes `capacity` bytes from `backing` (default: the heap). Empty stack (m_Base == nullptr) when that fails.
+	// Takes `capacity` bytes from `backing`. Empty stack (m_Base == nullptr) when that fails.
 	[[nodiscard]] StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
 
 	// The caller retains ownership of the buffer and must keep it alive until the stack is no longer used.

@@ -160,7 +160,7 @@ namespace editor
 
 	InsertionResult GraphDocument::InsertNodes(const NodeInsertion& insertion, const char* undoLabel)
 	{
-		// CanInsertNodes asks the document (CanAddReroute may be overridden), so it stays here.
+		// CanInsertNodes asks the document, because CanAddReroute may be overridden.
 		const bool canInsert = CanInsertNodes(*this, insertion);
 
 		if (!canInsert)
@@ -249,8 +249,8 @@ namespace editor
 
 	void GraphDocument::ResetSocketsToDefault(std::span<const u32> sockets)
 	{
-		// CanResetSocket and FindInputDefault ask the document, so they stay here; the edit gets the declarations.
-		// stays valid below: the view is rebuilt only after BumpRevision
+		// CanResetSocket and FindInputDefault ask the document, so the declarations are found here and passed to the edit.
+		// The view stays valid below: it is rebuilt only after BumpRevision.
 		const ui::GraphView view = View();
 
 		std::vector<SocketDefault> defaults;

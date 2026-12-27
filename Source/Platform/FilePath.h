@@ -1,7 +1,8 @@
 // Source/Platform/FilePath.h
-// The path that the calls of std::filesystem take for a file the module reads and writes by its UTF-8 text.
-// Why: Windows gives a plain path up to 259 characters. FileRead.h and FileWrite.h take longer ones, so a question about such
-// a file, or its new name, has to use the same form of the path. That form is for the calls alone: it is not shown or stored.
+// Paths for std::filesystem calls on the files that FileRead.h and FileWrite.h open by their UTF-8 path.
+// Why: Windows takes a plain path only up to 259 characters. FileRead.h and FileWrite.h take longer ones by using the long
+// form of the path, so a call that checks or renames such a file needs that form too. It is only for these calls: it is not
+// shown or stored.
 // Who calls it: the editor's documents (Editor/DocumentSave.cpp), file lists (Editor/FileHandling.cpp) and the Outliner's
 // scene file (Editor/OutlinerPanel.cpp).
 
@@ -18,7 +19,7 @@ namespace platform
 	// A path as UTF-8 text.
 	std::string MakePathText(const std::filesystem::path& path);
 
-	// Gives the file at `from` the name `to`, in place of a file that has it.
+	// Renames the file `from` to `to`; a file already at `to` is replaced.
 	bool RenameFile(const std::string& from, const std::string& to);
 
 	// The paths of the files and folders in `folder`, in no order; false when it cannot be listed. For a folder whose path may

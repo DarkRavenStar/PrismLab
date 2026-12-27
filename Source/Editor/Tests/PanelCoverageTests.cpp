@@ -238,7 +238,7 @@ namespace
 		return nullptr;
 	}
 
-	// The point of the widget `id`, which is a point on it; false when the scan did not find it.
+	// Gives a point on the widget `id`; false when the scan did not find the widget.
 	bool FindItem(const ItemMap& items, ImGuiID id, ImVec2& position)
 	{
 		const auto found = items.find(id);
@@ -635,7 +635,8 @@ TEST_CASE("ANewLogLineLeavesTheLogWhereItIsBeingRead")
 	CHECK(lines->Scroll.y == lines->ScrollMax.y);
 }
 
-// The Log is narrow in the default layout: a path or a reason at the end of a long line was cut off without a way to read it.
+// The Log is narrow in the default layout and cuts off a long line, often with a path or a reason at its end: the tooltip
+// shows the whole line.
 TEST_CASE("ALogLineWiderThanTheLogIsShownWholeAsATooltip")
 {
 	const HeadlessUI headless;
@@ -3622,7 +3623,7 @@ TEST_CASE("TheColourPickerKeepsAColourAboveOne")
 	CHECK(color.b == BRIGHT);
 }
 
-// No upper limit must not mean no lower one: light has no negative amount.
+// The picker has no upper limit for an emission colour, but it stops at 0: light has no negative amount.
 TEST_CASE("TheColourPickerStopsAtZero")
 {
 	constexpr f32 FAR_PIXELS = 40.0f; // about 0.16 at the picker's 1/255 for each pixel
@@ -3809,7 +3810,7 @@ TEST_CASE("AHeldNumberOfTheColourPickerLetsGoWhenAnUndoShowsAnotherNode")
 	workspace->m_Canvas.m_IsNodeSelected.Assign(1, false);
 	workspace->m_Canvas.m_IsNodeSelected.Set(0);
 
-	// the node that is left has taken the place of the deleted one, and so the number of its input
+	// the remaining node now has the index of the deleted one, and its input the socket number of the deleted node's input
 	const std::unique_ptr<ed::WidgetProbe> probe = std::make_unique<ed::WidgetProbe>();
 	probe->m_InspectorSocket = socket;
 	workspace->m_Probe = probe.get();

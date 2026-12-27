@@ -26,7 +26,7 @@ namespace core
 		char* m_Characters = nullptr;
 		u32 m_UsedCharacterCount = 0;
 		u32 m_CharacterCapacity = 0;
-		u32* m_Slots = nullptr; // open-addressing table of offsets into chars (0 = empty slot)
+		u32* m_Slots = nullptr; // open-addressing table of offsets into m_Characters (0 = empty slot)
 		u32 m_SlotCount = 0; // power of two
 		u32 m_StringCount = 0;
 		Allocator m_Allocator{}; // both buffers come from it and go back to it

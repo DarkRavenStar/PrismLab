@@ -1,9 +1,8 @@
 // Source/Material/Tests/MaterialXTests.cpp
 // MaterialX interchange tests: the library boundary (MaterialXDocument.h), the exporter (golden text), the importer against
-// hand-written files in
-// Tests/Mtlx (open_pbr_surface, standard_surface, gltf_pbr, unsupported nodes), malformed and truncated input, and the
-// round trip description -> .mtlx -> description with the interpreter result compared before and after.
-// The round trip of the graph fixtures of MaterialTests.cpp lives there (RoundTrip... cases).
+// hand-written files in Tests/Mtlx (open_pbr_surface, standard_surface, gltf_pbr, unsupported nodes), malformed and
+// truncated input, and the round trip description -> .mtlx -> description with the interpreter result compared before and
+// after. The round trip of the graph fixtures is in MaterialTests.cpp (MaterialXRoundTrip... cases).
 
 #include <algorithm>
 #include <cmath>
@@ -497,7 +496,7 @@ TEST_CASE("ExportOfSampleMatchesGoldenAndIsWellFormed")
 	CHECK(MatchesGolden("Copper.mtlx", text));
 }
 
-// A typed value that is NaN or infinite is written as a finite one with a WARNING, so the file reads back.
+// A material output that nothing is linked to is exported with a WARNING.
 TEST_CASE("ExportWarnsAboutAnUnwiredMaterialOutput")
 {
 	material::MaterialDescription sample = material::MakeSampleDescription(Catalog(), "copper");
