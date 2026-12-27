@@ -2,7 +2,8 @@
 // What a crash leaves behind: the timed autosave of the open document, the record beside each autosave file, and the offer of
 // a later start to recover or discard it. The decisions over plain data are in FileHandling.h, the Outliner's scene is in
 // SceneRecovery.h.
-// Who calls it: the workspace and the host (Workspace.cpp, EditorHost.cpp), DocumentSave.cpp, SceneRecovery.cpp, tests.
+// Who calls it: the workspace and the host (Workspace.cpp, DocumentQuestions.cpp, EditorHost.cpp),
+// DocumentSave.cpp, SceneRecovery.cpp, tests.
 
 #pragma once
 

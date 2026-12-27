@@ -16,7 +16,7 @@
 //       editor::PlanNodeInsertion(copy, target.NodeTypes(), target.CanAddReroute(), skippedTypes);
 //   editor::MoveInsertion(insertion, editor::ChoosePasteDelta(insertion, nullptr, target.View().m_Nodes));
 //   target.InsertNodes(insertion, editor::PASTE_STEP_LABEL);
-// Who calls it: the editor's commands (Workspace.cpp) through the functions on the workspace below, and tests.
+// Who calls it: the editor's commands (Workspace.cpp, GraphPanel.cpp) through the functions on the workspace below, and tests.
 
 #pragma once
 

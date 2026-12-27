@@ -3,7 +3,8 @@
 // recent files, how a save keeps its backup, when and where an autosave is written, and which autosaves a start offers to
 // recover. Paths are UTF-8.
 // Plain structs and free functions, no state of its own.
-// Who calls it: the workspace (Workspace.cpp, DocumentSave.cpp, DocumentRecovery.cpp), tests.
+// Who calls it: the workspace (Workspace.cpp, WorkspaceMenus.cpp, DocumentQuestions.cpp, DocumentSave.cpp,
+// DocumentRecovery.cpp), tests.
 
 #pragma once
 

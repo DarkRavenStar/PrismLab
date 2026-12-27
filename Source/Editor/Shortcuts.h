@@ -1,6 +1,6 @@
 // Source/Editor/Shortcuts.h
 // The "Keyboard shortcuts" window (F1): a table of the keys and mouse gestures the editor reacts to.
-// Commands that have a shortcut are listed from the command table (Workspace.cpp). Gestures that are not commands, such as
+// Commands that have a shortcut are listed from the command table (CommandPalette.cpp). Gestures that are not commands, such as
 // dragging in the graph or Escape in a popup, are listed by GestureShortcutRows(); add a row for one in Shortcuts.cpp.
 
 #pragma once
@@ -15,8 +15,8 @@ namespace editor
 	// One line of the table. The text views must stay valid for every call that receives the row.
 	struct ShortcutRow
 	{
-		std::string_view m_Area;   // heading the row is listed under, e.g. "Graph"
-		std::string_view m_Keys;   // key or gesture as shown, e.g. "Ctrl+P"
+		std::string_view m_Area; // heading the row is listed under, e.g. "Graph"
+		std::string_view m_Keys; // key or gesture as shown, e.g. "Ctrl+P"
 		std::string_view m_Action; // what it does, e.g. "Command palette"
 	};
 

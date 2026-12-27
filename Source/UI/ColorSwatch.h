@@ -6,7 +6,7 @@
 // USAGE, right after the widget:
 //   ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
 //   ui::DrawDisplaySwatch({ .r = channels[0], .g = channels[1], .b = channels[2] }, ui::ColorEditLayout::BUTTON_ONLY);
-// Who calls it: the Inspector (Workspace.cpp) and the lights of the Model Viewer (ModelViewerPanel.cpp).
+// Who calls it: the Inspector (InspectorPanel.cpp) and the lights of the Model Viewer (ModelViewerPanel.cpp).
 
 #pragma once
 

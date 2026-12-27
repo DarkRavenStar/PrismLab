@@ -8,7 +8,8 @@
 //   std::string error;
 //   editor::SaveDocumentFile(*registry, *materialDocument, "wall.prismdoc", &error);
 //   std::unique_ptr<editor::MaterialDocument> document = editor::LoadDocumentFile(*registry, "wall.prismdoc", &error);
-// Who calls it: the editor's File menu (Workspace.cpp, EditorHost.cpp file dialog), DocumentRecovery.cpp, tests.
+// Who calls it: the editor's File menu (Workspace.cpp, WorkspaceMenus.cpp, EditorHost.cpp file dialog), its questions
+// (DocumentQuestions.cpp, TourOverlay.cpp), DocumentRecovery.cpp, tests.
 
 #pragma once
 

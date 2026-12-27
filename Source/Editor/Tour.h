@@ -6,7 +6,7 @@
 // edit; Back returns to the state the step started from (a jump in the undo tree), so a tour is undo and redo with
 // captions, and whatever the user does between steps stays in the history as a branch.
 // Plain structs (the file, the run) and free functions over IDocument; no tour object, no virtuals.
-// The overlay that draws the text and the highlight is in Workspace.cpp; this file needs no window, so the tests run it.
+// The overlay that draws the text and the highlight is in TourOverlay.cpp; this file needs no window, so the tests run it.
 // Pointer commands (MOVE_POINTER .. RUN_COMMAND) change nothing when Next applies them: while their step is shown, the tour's
 // virtual pointer (TourPointer, TourPointer.cpp) moves to a named widget (WidgetTable.h) and feeds Dear ImGui the clicks,
 // drags and keys a user would make. It feeds the editor's own ImGui input queue, never the operating system's.
@@ -18,7 +18,8 @@
 //   if (editor::StartTour(run, file, document->IsModified()) == editor::TourStatus::NEEDS_SAVE_DECISION) { ask; }
 //   editor::BeginTour(run, *freshDocument);        // after the caller made a fresh document of file.m_Scene
 //   editor::TourNext(run, *freshDocument);  editor::TourBack(run, *freshDocument);
-// Who calls it: Workspace.cpp (Help > Tours menu, the overlay), EditorHost.cpp (--app.tour-path), the tests.
+// Who calls it: WorkspaceMenus.cpp (Help > Tours menu), TourOverlay.cpp (the overlay),
+// EditorHost.cpp (--app.tour-path), the tests.
 // Panel setups are view state, not document edits: they are applied when a step is shown (by Next or Back) and are not undone.
 // Writing a tour: Docs/WRITING_TOURS.md.
 

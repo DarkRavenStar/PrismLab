@@ -11,7 +11,7 @@
 // draws a placeholder sphere, so the editor looks right without a renderer.
 // m_Texture is the active ImGui backend's ImTextureID: an SDL_Texture* with the SDL_Renderer backend. The slot only carries
 // the 64-bit value and does not own it.
-// OWNER: editor workspace (this file, Workspace.cpp). The renderer owns the texture behind m_Texture.
+// OWNER: editor workspace (this file, ViewportPanel.cpp). The renderer owns the texture behind m_Texture.
 
 #pragma once
 
