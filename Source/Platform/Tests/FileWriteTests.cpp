@@ -20,6 +20,7 @@
 #include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
+#include "Platform/ProcessNumber.h"
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
@@ -196,15 +197,6 @@ namespace
 	constexpr size_t SHORT_CONTENT_BYTES = 64 * 1024;
 	// above the number of saves this test program makes
 	constexpr u32 OCCUPIED_SEQUENCE_LIMIT = 4096;
-
-	u32 CurrentProcessNumber()
-	{
-#if PLATFORM_IS_WINDOWS
-		return static_cast<u32>(_getpid());
-#else
-		return static_cast<u32>(getpid());
-#endif
-	}
 } // namespace
 
 TEST_CASE("WriteFileAtomically skips an existing next temporary name")
@@ -219,7 +211,7 @@ TEST_CASE("WriteFileAtomically skips an existing next temporary name")
 	for (u32 sequence = 0; sequence < OCCUPIED_SEQUENCE_LIMIT; sequence += 2)
 	{
 		std::filesystem::path name = target;
-		name += "." + std::to_string(CurrentProcessNumber()) + "-" + std::to_string(sequence) +
+		name += "." + std::to_string(platform::CurrentProcessNumber()) + "-" + std::to_string(sequence) +
 			platform::ATOMIC_WRITE_TEMPORARY_SUFFIX;
 		WriteText(name, "keep this file");
 		occupied.push_back(name);

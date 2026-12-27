@@ -193,7 +193,7 @@ So the "sparse" case (1 percent of the rows edited) is 5 times cheaper than a fu
 ### Save and load
 
 `SceneToJSON` writes the reflected columns (names, parents as row numbers, locals, visibility, links) with the layout hash.
-`SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp#L74-L150)) reads into a separate scene, runs `CheckSavedColumns` (version, equal column lengths, parents in range, finite transforms, no cycle, depth limit) and repairs rotations that are off unit length.
+`SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp#L66-L142)) reads into a separate scene, runs `CheckSavedColumns` (version, equal column lengths, parents in range, finite transforms, no cycle, depth limit) and repairs rotations that are off unit length.
 It then runs `RebuildRuntime` on the incoming scene (flush, which sorts if the rows are not in level order; allocate handles; mark every row dirty) and only then replaces the content of `scene`, so a bad file leaves the old scene untouched.
 JSON fields are read by name, so a file written with another layout of `LocalTransformComponent` still loads (new fields take their defaults, removed ones are ignored), and the result says "migrated" in `SceneCheck::m_Message`.
 Rows are saved in level order, so a load needs no sort in the normal case and a parent is always before its children.

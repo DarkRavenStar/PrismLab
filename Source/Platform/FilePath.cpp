@@ -21,6 +21,21 @@ namespace platform
 		return std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str()));
 	}
 
+	std::string MakePathText(const std::filesystem::path& path)
+	{
+		const std::u8string text = path.u8string();
+
+		return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+	}
+
+	bool RenameFile(const std::string& from, const std::string& to)
+	{
+		std::error_code error;
+		std::filesystem::rename(MakeFilePath(from), MakeFilePath(to), error);
+
+		return !error;
+	}
+
 	bool ListFolder(const std::filesystem::path& folder, std::vector<std::filesystem::path>& entries)
 	{
 		entries.clear();

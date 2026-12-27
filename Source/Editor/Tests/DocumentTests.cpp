@@ -1496,7 +1496,7 @@ TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 	const std::string path = folder + "/backup.prismdoc";
 	const std::string backupPath = path + editor::BACKUP_FILE_SUFFIX;
 	const std::string setAsidePath =
-		path + editor::SET_ASIDE_BACKUP_SUFFIX + "." + std::to_string(editor::CurrentProcessNumber());
+		path + editor::SET_ASIDE_BACKUP_SUFFIX + "." + std::to_string(platform::CurrentProcessNumber());
 
 	const bool wasCreated = std::filesystem::create_directory(folder);
 	REQUIRE(wasCreated);

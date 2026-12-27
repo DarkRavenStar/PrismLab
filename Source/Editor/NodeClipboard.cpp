@@ -9,6 +9,7 @@
 
 #include "imgui.h"
 
+#include "Core/ErrorText.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Workspace.h"
@@ -28,14 +29,6 @@ namespace
 		u32 m_Position = 0; // among the outputs or the inputs of that node
 		bool m_IsOutput = false;
 	};
-
-	void SetError(std::string* error, const std::string& text)
-	{
-		if (error != nullptr)
-		{
-			*error = text;
-		}
-	}
 
 	// The numbers of an input's row as a clipboard text holds them (NodeClipboard.h).
 	editor::DocumentValue EncodeValue(u32 node, u32 input, const ui::SocketRow& row)
@@ -704,7 +697,7 @@ namespace editor
 	{
 		if (text.size() > MAXIMUM_CLIPBOARD_BYTE_COUNT)
 		{
-			SetError(error, "the text is too long to be copied nodes");
+			core::SetErrorText(error, "the text is too long to be copied nodes");
 
 			return false;
 		}
@@ -730,7 +723,7 @@ namespace editor
 
 		if (parsed.m_Type != type)
 		{
-			SetError(error, "the text holds \"" + parsed.m_Type + "\", not \"" + std::string(type) + "\"");
+			core::SetErrorText(error, "the text holds \"" + parsed.m_Type + "\", not \"" + std::string(type) + "\"");
 
 			return false;
 		}
@@ -739,14 +732,18 @@ namespace editor
 
 		if (!problem.empty())
 		{
-			SetError(error, problem);
+			core::SetErrorText(error, problem);
 
 			return false;
 		}
 
 		if (!HasWholeValues(text))
 		{
-			SetError(error, "a value does not hold " + std::to_string(std::size(DocumentValue{}.m_Value)) + " numbers");
+			core::SetErrorText
+			(
+				error,
+				"a value does not hold " + std::to_string(std::size(DocumentValue{}.m_Value)) + " numbers"
+			);
 
 			return false;
 		}

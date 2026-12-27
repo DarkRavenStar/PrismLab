@@ -24,7 +24,7 @@ namespace
 	{
 		const u64 ticks = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
 
-		return std::string(prefix) + "_" + std::to_string(editor::CurrentProcessNumber()) + "_" + std::to_string(ticks);
+		return std::string(prefix) + "_" + std::to_string(platform::CurrentProcessNumber()) + "_" + std::to_string(ticks);
 	}
 
 	// One registry for all tests, built the way the application builds it.

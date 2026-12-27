@@ -129,7 +129,7 @@ namespace
 	// A name in the system temp folder that only this process uses, so that two runs of the tests at once do not share it.
 	std::filesystem::path OwnTemporaryPath(const char* name)
 	{
-		const std::string process = std::to_string(editor::CurrentProcessNumber());
+		const std::string process = std::to_string(platform::CurrentProcessNumber());
 
 		return std::filesystem::temp_directory_path() / ("prismlab_" + process + "_" + name);
 	}

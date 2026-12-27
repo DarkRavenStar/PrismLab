@@ -12,6 +12,7 @@
 #include <system_error>
 #include <utility>
 
+#include "Core/ErrorText.h"
 #include "Core/Hash.h"
 #include "Core/Log.h"
 #include "Editor/FileHandling.h"
@@ -21,11 +22,11 @@
 #include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
+#include "Platform/ProcessNumber.h"
 #include "Reflect/JSON.h"
 
 namespace
 {
-
 	// True when no slot of the pool was ever freed: the live slots are 0..count-1, every one in its first generation, and none is
 	// retired (an undone addition: redo revives it, but a rebuilt graph hands it out as free). Only then does a graph rebuilt from
 	// the file (slots handed out in file order) hold the same handles as the live one.
@@ -136,14 +137,6 @@ namespace
 	constexpr f32 MINIMUM_NODE_WIDTH = 160.0f;
 	constexpr f32 MAXIMUM_NODE_WIDTH = 480.0f;
 
-	void SetDocumentFileError(std::string* error, const std::string& text)
-	{
-		if (error != nullptr)
-		{
-			*error = text;
-		}
-	}
-
 	// The text of the document's file; false with `error` set when it must not be written.
 	bool SerializeDocument(
 		const reflect::Registry& registry,
@@ -164,7 +157,7 @@ namespace
 
 		if (text.empty())
 		{
-			SetDocumentFileError(error, "editor::DocumentFile is not registered");
+			core::SetErrorText(error, "editor::DocumentFile is not registered");
 
 			return false;
 		}
@@ -194,7 +187,7 @@ namespace
 
 		if (status != platform::PlatformStatus::OK)
 		{
-			SetDocumentFileError
+			core::SetErrorText
 			(
 				error,
 				std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")"
@@ -209,23 +202,6 @@ namespace
 		}
 
 		return true;
-	}
-
-	// A path as UTF-8 text.
-	std::string MakePathText(const std::filesystem::path& path)
-	{
-		const std::u8string text = path.u8string();
-
-		return std::string(reinterpret_cast<const char*>(text.data()), text.size());
-	}
-
-	// Gives the file at `from` the name `to`, in place of a file that has it.
-	bool RenameFile(const std::string& from, const std::string& to)
-	{
-		std::error_code error;
-		std::filesystem::rename(platform::MakeFilePath(from), platform::MakeFilePath(to), error);
-
-		return !error;
 	}
 
 	// After a save that failed: puts the backup back as it was. `error` gains where the old backup is when it cannot
@@ -250,7 +226,7 @@ namespace
 			return;
 		}
 
-		const bool isRestored = RenameFile(setAsidePath, backupPath);
+		const bool isRestored = platform::RenameFile(setAsidePath, backupPath);
 
 		if (isRestored || error == nullptr)
 		{
@@ -454,31 +430,6 @@ namespace
 
 namespace editor
 {
-	std::string MakeAbsolutePathText(const std::string& path)
-	{
-		const bool isEmptyPath = path.empty();
-		const bool isContentURI = platform::IsContentURI(path.c_str());
-
-		if (isEmptyPath || isContentURI)
-		{
-			return path;
-		}
-
-		std::error_code error;
-		const std::filesystem::path givenPath(reinterpret_cast<const char8_t*>(path.c_str())); // the result is stored and shown
-		const std::filesystem::path absolutePath = std::filesystem::absolute(givenPath, error);
-
-		return error ? path : MakePathText(absolutePath);
-	}
-
-	bool IsSamePathText(const std::string& first, const std::string& second)
-	{
-		const std::filesystem::path firstPath(reinterpret_cast<const char8_t*>(first.c_str()));
-		const std::filesystem::path secondPath(reinterpret_cast<const char8_t*>(second.c_str()));
-
-		return firstPath.lexically_normal().generic_u8string() == secondPath.lexically_normal().generic_u8string();
-	}
-
 	f32 ClampStoredNodeWidth(f32 width)
 	{
 		if (width == 0.0f) // 0 stands for the default card width
@@ -575,7 +526,7 @@ namespace editor
 
 			if (nodeType == material::INVALID_TYPE)
 			{
-				SetDocumentFileError
+				core::SetErrorText
 				(
 					error,
 					"node " + std::to_string(i) + " has the unknown node type \"" + file.m_Nodes[i].m_Type + "\""
@@ -608,7 +559,7 @@ namespace editor
 				link.m_FromOutput >= catalogue.m_OutputCount[nodeTypes[link.m_FromNode]] ||
 				link.m_ToInput >= catalogue.m_InputCount[nodeTypes[link.m_ToNode]])
 			{
-				SetDocumentFileError(error, "link " + std::to_string(i) + " names a node or socket that does not exist");
+				core::SetErrorText(error, "link " + std::to_string(i) + " names a node or socket that does not exist");
 
 				return false;
 			}
@@ -644,7 +595,7 @@ namespace editor
 			if (file.m_Links[i].m_ToNode == file.m_Links[j].m_ToNode &&
 				file.m_Links[i].m_ToInput == file.m_Links[j].m_ToInput)
 			{
-				SetDocumentFileError
+				core::SetErrorText
 				(
 					error,
 					"links " + std::to_string(i) + " and " + std::to_string(j) + " both feed input " +
@@ -689,7 +640,7 @@ namespace editor
 			if (value.m_Node >= nodeCount ||
 				value.m_Input >= catalogue.m_InputCount[nodeTypes[value.m_Node]])
 			{
-				SetDocumentFileError(error, "value " + std::to_string(i) + " names a node or input that does not exist");
+				core::SetErrorText(error, "value " + std::to_string(i) + " names a node or input that does not exist");
 
 				return false;
 			}
@@ -698,7 +649,7 @@ namespace editor
 
 			if (!isValueFinite)
 			{
-				SetDocumentFileError(error, "value " + std::to_string(i) + " contains a non-finite component");
+				core::SetErrorText(error, "value " + std::to_string(i) + " contains a non-finite component");
 
 				return false;
 			}
@@ -719,7 +670,7 @@ namespace editor
 
 			if (!isPositionXFinite || !isPositionYFinite)
 			{
-				SetDocumentFileError(error, "node " + std::to_string(i) + " has a position that is not a finite number");
+				core::SetErrorText(error, "node " + std::to_string(i) + " has a position that is not a finite number");
 
 				return false;
 			}
@@ -738,7 +689,7 @@ namespace editor
 
 			if (!isPositionFinite || !isSizeFinite || frame.m_Size[0] < 0.0f || frame.m_Size[1] < 0.0f)
 			{
-				SetDocumentFileError
+				core::SetErrorText
 				(
 					error,
 					"frame " + std::to_string(i) + " has a position or size that is not a finite number, or a negative size"
@@ -756,7 +707,7 @@ namespace editor
 		// the version first: a file from a newer build says so, whatever else is wrong with it
 		if (file.m_Version > DOCUMENT_FILE_VERSION)
 		{
-			SetDocumentFileError
+			core::SetErrorText
 			(
 				error,
 				"the file is version " + std::to_string(file.m_Version) + ", this build reads up to " +
@@ -772,21 +723,21 @@ namespace editor
 		if (largestTable > MAXIMUM_DOCUMENT_ITEM_COUNT)
 		{
 			const std::string limit = std::to_string(MAXIMUM_DOCUMENT_ITEM_COUNT);
-			SetDocumentFileError(error, "document exceeds the maximum item count of " + limit);
+			core::SetErrorText(error, "document exceeds the maximum item count of " + limit);
 
 			return false;
 		}
 
 		if (file.m_Type != DOCUMENT_TYPE_MATERIAL)
 		{
-			SetDocumentFileError(error, "document type \"" + file.m_Type + "\" is not supported");
+			core::SetErrorText(error, "document type \"" + file.m_Type + "\" is not supported");
 
 			return false;
 		}
 
 		if (!IsMaterialSceneAvailable())
 		{
-			SetDocumentFileError(error, "this build has no material node catalogue");
+			core::SetErrorText(error, "this build has no material node catalogue");
 
 			return false;
 		}
@@ -810,7 +761,7 @@ namespace editor
 
 		if (HasLinkCycle(file))
 		{
-			SetDocumentFileError(error, "the links form a cycle");
+			core::SetErrorText(error, "the links form a cycle");
 
 			return false;
 		}
@@ -888,7 +839,7 @@ namespace editor
 
 		if (!document)
 		{
-			SetDocumentFileError(error, "the document could not be created");
+			core::SetErrorText(error, "the document could not be created");
 
 			return nullptr;
 		}
@@ -941,7 +892,7 @@ namespace editor
 
 		if (fileType == nullptr)
 		{
-			SetDocumentFileError(error, "editor::DocumentFile is not registered");
+			core::SetErrorText(error, "editor::DocumentFile is not registered");
 
 			return false;
 		}
@@ -957,7 +908,7 @@ namespace editor
 
 		if (!result.m_IsOk)
 		{
-			SetDocumentFileError(error, result.m_Message + " at offset " + std::to_string(result.m_Offset));
+			core::SetErrorText(error, result.m_Message + " at offset " + std::to_string(result.m_Offset));
 
 			return false;
 		}
@@ -966,7 +917,7 @@ namespace editor
 
 		if (parsed.m_Version == 0 || !hasType)
 		{
-			SetDocumentFileError(error, "not a document: m_Version or m_Type is missing");
+			core::SetErrorText(error, "not a document: m_Version or m_Type is missing");
 
 			return false;
 		}
@@ -1000,7 +951,7 @@ namespace editor
 
 		if (written != undo::UndoFileStatus::OK)
 		{
-			SetDocumentFileError
+			core::SetErrorText
 			(
 				error,
 				std::string("cannot save the undo history (") + undo::GetUndoFileStatusName(written) + ")"
@@ -1014,7 +965,7 @@ namespace editor
 
 		if (status != platform::PlatformStatus::OK)
 		{
-			SetDocumentFileError(error, "cannot write " + path + " (" + platform::GetPlatformStatusName(status) + ")");
+			core::SetErrorText(error, "cannot write " + path + " (" + platform::GetPlatformStatusName(status) + ")");
 
 			return false;
 		}
@@ -1034,7 +985,7 @@ namespace editor
 
 		if (platform::ReadWholeFile(path.c_str(), bytes, MAXIMUM_UNDO_FILE_BYTES) != platform::PlatformStatus::OK)
 		{
-			SetDocumentFileError(error, "cannot read " + path);
+			core::SetErrorText(error, "cannot read " + path);
 
 			return false;
 		}
@@ -1045,7 +996,7 @@ namespace editor
 
 		if (status != undo::UndoFileStatus::OK)
 		{
-			SetDocumentFileError(error, path + ": " + undo::GetUndoFileStatusName(status));
+			core::SetErrorText(error, path + ": " + undo::GetUndoFileStatusName(status));
 
 			return false;
 		}
@@ -1069,7 +1020,7 @@ namespace editor
 
 		if (!hasOldBackup && backupType != std::filesystem::file_type::not_found)
 		{
-			SetDocumentFileError(error, "cannot write " + backupPath + ": what is there is not a file that can be replaced");
+			core::SetErrorText(error, "cannot write " + backupPath + ": what is there is not a file that can be replaced");
 
 			return false;
 		}
@@ -1079,12 +1030,12 @@ namespace editor
 
 		if (hasOldBackup)
 		{
-			isSetAside = RenameFile(backupPath, setAsidePath);
+			isSetAside = platform::RenameFile(backupPath, setAsidePath);
 		}
 
 		if (!isSetAside)
 		{
-			SetDocumentFileError(error, "cannot write " + backupPath + ": the old backup cannot be moved to " + setAsidePath);
+			core::SetErrorText(error, "cannot write " + backupPath + ": the old backup cannot be moved to " + setAsidePath);
 
 			return false;
 		}
@@ -1142,7 +1093,7 @@ namespace editor
 
 		std::string keptPath = editor::FreeReplacedFilePath(path);
 		// a move, not a copy: a program that still writes to the file it holds open writes to what is kept
-		const bool isKept = !keptPath.empty() && RenameFile(backupPath, keptPath);
+		const bool isKept = !keptPath.empty() && platform::RenameFile(backupPath, keptPath);
 
 		if (isKept)
 		{
@@ -1203,7 +1154,7 @@ namespace editor
 
 		if (readStatus != platform::PlatformStatus::OK)
 		{
-			SetDocumentFileError
+			core::SetErrorText
 			(
 				error,
 				std::string("cannot read ") + path + " to back it up (" + platform::GetPlatformStatusName(readStatus) + ")"
@@ -1222,7 +1173,7 @@ namespace editor
 		const std::string backupPath = std::string(path) + BACKUP_FILE_SUFFIX;
 		// Each process sets the backup aside under a name of its own: two editors saving one file cannot take each other's.
 		const std::string setAsidePath =
-			std::string(path) + SET_ASIDE_BACKUP_SUFFIX + "." + std::to_string(editor::CurrentProcessNumber());
+			std::string(path) + SET_ASIDE_BACKUP_SUFFIX + "." + std::to_string(platform::CurrentProcessNumber());
 
 		bool hasOldBackup = false;
 
@@ -1243,7 +1194,7 @@ namespace editor
 		if (written.m_Status != platform::PlatformStatus::OK)
 		{
 			const std::string refused = written.m_IsBackupRefused ? backupPath : std::string(path);
-			SetDocumentFileError
+			core::SetErrorText
 			(
 				error,
 				"cannot write " + refused + " (" + platform::GetPlatformStatusName(written.m_Status) + ")"
@@ -1288,7 +1239,7 @@ namespace editor
 
 		if (!platform::TryReadWholeFile(path, text, MAXIMUM_DOCUMENT_FILE_BYTES))
 		{
-			SetDocumentFileError(error, std::string("cannot read ") + path);
+			core::SetErrorText(error, std::string("cannot read ") + path);
 
 			return nullptr;
 		}
@@ -1796,7 +1747,7 @@ namespace editor
 
 		for (const std::filesystem::path& entry : entries)
 		{
-			const std::string recordPath = MakePathText(entry);
+			const std::string recordPath = platform::MakePathText(entry);
 			const std::string autosavePath(AutosavePathOfRecord(recordPath));
 			editor::RecoveryRecord record;
 
@@ -1816,7 +1767,7 @@ namespace editor
 			{
 				.m_IsOfThisRun =
 					record.m_SessionId == state.m_SessionId &&
-				record.m_ProcessNumber == editor::CurrentProcessNumber(),
+				record.m_ProcessNumber == platform::CurrentProcessNumber(),
 				.m_IsWriterRunning =
 				IsOtherProcessRunning(record.m_ProcessNumber, record.m_ProcessStartTime),
 			};
@@ -1966,7 +1917,7 @@ namespace editor
 			state.m_HasWritten = false; // the next interval writes the file and its record again
 
 			// Without a record nothing offers the taken file: it goes back to the name its old record has.
-			if (RenameFile(takenPath, offer.m_AutosavePath))
+			if (platform::RenameFile(takenPath, offer.m_AutosavePath))
 			{
 				RemoveRecoveryRecord(workspace, takenPath); // the copy made before the file was taken
 
@@ -1983,7 +1934,7 @@ namespace editor
 		const std::filesystem::path takenRecord = platform::MakeFilePath(editor::RecoveryRecordPath(takenPath));
 		std::error_code copyError; // without the copy the file still moves, and the recovery writes a record
 		const bool isCopied = std::filesystem::copy_file(record, takenRecord, copyError);
-		const bool isMoved = RenameFile(autosavePath, takenPath);
+		const bool isMoved = platform::RenameFile(autosavePath, takenPath);
 
 		if (!isMoved && isCopied)
 		{
@@ -2128,7 +2079,7 @@ namespace editor
 
 		record.m_Version = editor::RECOVERY_RECORD_VERSION;
 		record.m_SessionId = workspace.m_Autosave.m_SessionId;
-		record.m_ProcessNumber = editor::CurrentProcessNumber();
+		record.m_ProcessNumber = platform::CurrentProcessNumber();
 		record.m_ProcessStartTime = editor::ProcessStartTime(record.m_ProcessNumber);
 
 		std::string text;

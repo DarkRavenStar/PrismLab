@@ -1302,7 +1302,7 @@ flowchart LR
     write --> up
 ```
 
-The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L202)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
+The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L191)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
 The block size is fixed at 4x4 texels for every codec here (`TEXTURE_BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
 Compression time is paid once per image and settings, because the cache is keyed on both; [Benchmarks/Render.md](../Benchmarks/Render.md) has the encode time of each policy.
 

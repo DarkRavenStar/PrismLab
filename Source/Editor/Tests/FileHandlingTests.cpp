@@ -1121,7 +1121,7 @@ TEST_CASE("ARunForgetsOnlyTheRecoveryRecordsItWrote")
 TEST_CASE("NoProcessNumberAndTheOwnOneAreNotAnotherRunningProcess")
 {
 	CHECK(!editor::IsOtherProcessRunning(0, 0));
-	CHECK(!editor::IsOtherProcessRunning(editor::CurrentProcessNumber(), 0));
+	CHECK(!editor::IsOtherProcessRunning(platform::CurrentProcessNumber(), 0));
 }
 
 TEST_CASE("AForeignProcessThatHidesItsStartTimeIsNotTheRecordedOne")
@@ -1160,7 +1160,7 @@ TEST_CASE("AReusedProcessNumberDoesNotHideAnOffer")
 	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
 	editor::RecoveryRecord record = ReadTestRecord(autosavePath);
-	CHECK(record.m_ProcessStartTime == editor::ProcessStartTime(editor::CurrentProcessNumber()));
+	CHECK(record.m_ProcessStartTime == editor::ProcessStartTime(platform::CurrentProcessNumber()));
 
 	// The record of a process that is still there: its autosave is its own.
 	const OtherProcess other;

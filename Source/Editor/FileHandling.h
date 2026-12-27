@@ -42,6 +42,15 @@ namespace editor
 	// question is open. Keys pressed in one frame are taken in the order save, open, new.
 	FileShortcut ChooseFileShortcut(const FileShortcutKeys& keys);
 
+	// ---- Paths --------------------------------------------------------------------------------------------------------------
+	// `path` from the root of the file system, so that a later run finds it from any working folder. Empty and
+	// content:// URIs stay as-is.
+	std::string MakeAbsolutePathText(const std::string& path);
+
+	// True when two absolute path texts name the same file, whatever separators, "." and ".." they are written with. The C++
+	// library of some platforms joins the working folder and a relative path without changing the text of either.
+	bool IsSamePathText(const std::string& first, const std::string& second);
+
 	// ---- Recent files -------------------------------------------------------------------------------------------------------
 	inline constexpr u32 RECENT_FILE_CAPACITY = 10;
 
@@ -212,9 +221,6 @@ namespace editor
 
 	// Drops that note and returns whether there was one: only then is the record this run's to remove.
 	bool ForgetRecoveryRecord(AutosaveState& state, std::string_view autosavePath);
-
-	// The number the system knows this process by.
-	u32 CurrentProcessNumber();
 
 	// When the process under `processNumber` started, in the system's own units (Windows: its creation time; Linux and
 	// Android: clock ticks since the boot), so only equal or not means anything. 0 when it cannot be read.

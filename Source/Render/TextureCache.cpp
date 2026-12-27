@@ -242,17 +242,6 @@ namespace
 
 		return true;
 	}
-
-	// True once the caller asked for the compression to stop.
-	bool IsCancelRequested(const render::CompressOptions& options)
-	{
-		if (options.m_Cancel == nullptr)
-		{
-			return false;
-		}
-
-		return options.m_Cancel->load(std::memory_order_relaxed);
-	}
 } // namespace
 
 namespace render
@@ -555,7 +544,7 @@ namespace render
 			return false;
 		}
 
-		const bool isCancelled = IsCancelRequested(options);
+		const bool isCancelled = render::IsCancelRequested(options);
 
 		if (isCancelled)
 		{
@@ -613,7 +602,7 @@ namespace render
 			}
 		}
 
-		const bool isCancelled = IsCancelRequested(options);
+		const bool isCancelled = render::IsCancelRequested(options);
 
 		if (isCancelled)
 		{
@@ -634,7 +623,7 @@ namespace render
 	PreparedModelImage PrepareGraphImage(const ModelImage& image, const CompressOptions& options)
 	{
 		PreparedModelImage prepared;
-		const bool isCancelled = IsCancelRequested(options);
+		const bool isCancelled = render::IsCancelRequested(options);
 
 		if (!isCancelled)
 		{

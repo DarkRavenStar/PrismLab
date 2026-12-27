@@ -4,12 +4,14 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <system_error>
 #include <utility>
 
 #include "Editor/DocumentFile.h"
 #include "Platform/ContentURI.h"
 #include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
+#include "Platform/ProcessNumber.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -206,6 +208,31 @@ namespace editor
 		}
 
 		return keys.m_WasNewPressed ? FileShortcut::NEW_DOCUMENT : FileShortcut::NONE;
+	}
+
+	std::string MakeAbsolutePathText(const std::string& path)
+	{
+		const bool isEmptyPath = path.empty();
+		const bool isContentURI = platform::IsContentURI(path.c_str());
+
+		if (isEmptyPath || isContentURI)
+		{
+			return path;
+		}
+
+		std::error_code error;
+		const std::filesystem::path givenPath(reinterpret_cast<const char8_t*>(path.c_str())); // the result is stored and shown
+		const std::filesystem::path absolutePath = std::filesystem::absolute(givenPath, error);
+
+		return error ? path : platform::MakePathText(absolutePath);
+	}
+
+	bool IsSamePathText(const std::string& first, const std::string& second)
+	{
+		const std::filesystem::path firstPath(reinterpret_cast<const char8_t*>(first.c_str()));
+		const std::filesystem::path secondPath(reinterpret_cast<const char8_t*>(second.c_str()));
+
+		return firstPath.lexically_normal().generic_u8string() == secondPath.lexically_normal().generic_u8string();
 	}
 
 	bool IsSameFilePath(std::string_view first, std::string_view second)
@@ -506,15 +533,6 @@ namespace editor
 		return erasedCount > 0;
 	}
 
-	u32 CurrentProcessNumber()
-	{
-#if defined(_WIN32)
-		return static_cast<u32>(GetCurrentProcessId());
-#else
-		return static_cast<u32>(getpid());
-#endif
-	}
-
 	u64 ProcessStartTime(u32 processNumber)
 	{
 #if defined(_WIN32)
@@ -561,7 +579,7 @@ namespace editor
 
 	bool IsOtherProcessRunning(u32 processNumber, u64 recordedStartTime)
 	{
-		const u32 ownProcessNumber = CurrentProcessNumber();
+		const u32 ownProcessNumber = platform::CurrentProcessNumber();
 
 		if (processNumber == 0 || processNumber == ownProcessNumber)
 		{

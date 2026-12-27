@@ -15,6 +15,12 @@ namespace platform
 {
 	std::filesystem::path MakeFilePath(const std::string& path);
 
+	// A path as UTF-8 text.
+	std::string MakePathText(const std::filesystem::path& path);
+
+	// Gives the file at `from` the name `to`, in place of a file that has it.
+	bool RenameFile(const std::string& from, const std::string& to);
+
 	// The paths of the files and folders in `folder`, in no order; false when it cannot be listed. For a folder whose path may
 	// be long: std::filesystem of MinGW lists the working folder in place of one above 259 characters, prefix or not.
 	bool ListFolder(const std::filesystem::path& folder, std::vector<std::filesystem::path>& entries);

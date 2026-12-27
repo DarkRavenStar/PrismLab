@@ -109,6 +109,17 @@ namespace render
 		const std::atomic<bool>* m_Cancel = nullptr;
 	};
 
+	// True once the caller asked for the compression to stop.
+	inline bool IsCancelRequested(const CompressOptions& options)
+	{
+		if (options.m_Cancel == nullptr)
+		{
+			return false;
+		}
+
+		return options.m_Cancel->load(std::memory_order_relaxed);
+	}
+
 	inline constexpr u32 BLOCK_ROWS_PER_JOB = 32; // block rows per job: 128 texel rows of one level
 
 	// The largest width or height the compressor takes. Desktop devices offer 32768 (maxImageDimension2D), so this leaves room;

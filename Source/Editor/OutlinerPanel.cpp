@@ -172,13 +172,6 @@ namespace
 		return std::filesystem::path(reinterpret_cast<const char8_t*>(text));
 	}
 
-	std::string TextOfPath(const std::filesystem::path& path)
-	{
-		const std::u8string text = path.u8string();
-
-		return std::string(reinterpret_cast<const char*>(text.data()), text.size());
-	}
-
 	std::filesystem::path ScenePathOf(const editor::OutlinerPanel& panel)
 	{
 		return PathOfText(editor::OutlinerSceneFile(panel).c_str());
@@ -198,7 +191,7 @@ namespace
 
 		const std::filesystem::path resolved = std::filesystem::weakly_canonical(full, error);
 
-		return TextOfPath(error ? full.lexically_normal() : resolved);
+		return platform::MakePathText(error ? full.lexically_normal() : resolved);
 	}
 
 	// What this panel last loaded from or saved to the scene file; not known when it did neither.
@@ -277,7 +270,7 @@ namespace
 			return "";
 		}
 
-		return key.empty() ? std::string("the built-in model") : TextOfPath(PathOfText(key.c_str()).filename());
+		return key.empty() ? std::string("the built-in model") : platform::MakePathText(PathOfText(key.c_str()).filename());
 	}
 
 	// What the rows of a scene file count by number: the nodes with names and parents, and each instance's node and mesh.
@@ -1325,7 +1318,7 @@ namespace editor
 		}
 
 		// operator/ keeps a path that is absolute as it is
-		return TextOfPath(PathOfText(panel.m_SceneFolder.c_str()) / PathOfText(panel.m_ScenePath));
+		return platform::MakePathText(PathOfText(panel.m_SceneFolder.c_str()) / PathOfText(panel.m_ScenePath));
 	}
 
 	bool OutlinerSave(OutlinerPanel& panel)
@@ -1368,7 +1361,7 @@ namespace editor
 		{
 			std::error_code pathError;
 			const std::filesystem::path fullPath = std::filesystem::absolute(ScenePathOf(panel), pathError);
-			savedFile = pathError ? savedFile : TextOfPath(fullPath);
+			savedFile = pathError ? savedFile : platform::MakePathText(fullPath);
 		}
 
 		panel.m_Status = "saved " + savedFile;

@@ -73,17 +73,6 @@ namespace
 		return slot < slotCount - 1 ? slot : slotCount - 1;
 	}
 
-	// True once the caller asked for the compression to stop.
-	bool IsCancelRequested(const render::CompressOptions& options)
-	{
-		if (options.m_Cancel == nullptr)
-		{
-			return false;
-		}
-
-		return options.m_Cancel->load(std::memory_order_relaxed);
-	}
-
 	// Encodes one mip level into `destination` with the block codec, the block rows as parallel jobs. False when a row failed
 	// to encode or the caller canceled meanwhile.
 	bool EncodeLevelBlocks(
@@ -103,7 +92,7 @@ namespace
 		{
 			MARK_UNUSED(chunk);
 
-			for (u32 row = begin; row < end && !IsCancelRequested(options); ++row)
+			for (u32 row = begin; row < end && !render::IsCancelRequested(options); ++row)
 			{
 				const bool ok = render::EncodeBlockRows
 				(
@@ -133,7 +122,7 @@ namespace
 			return false;
 		}
 
-		const bool isCancelRequested = IsCancelRequested(options);
+		const bool isCancelRequested = render::IsCancelRequested(options);
 
 		return !isCancelRequested;
 	}
@@ -334,7 +323,7 @@ namespace render
 	{
 		result = {};
 
-		if (IsCancelRequested(options))
+		if (render::IsCancelRequested(options))
 		{
 			return false;
 		}
@@ -403,7 +392,7 @@ namespace render
 
 		for (u32 index = 0; index < mipCount; ++index)
 		{
-			if (IsCancelRequested(options))
+			if (render::IsCancelRequested(options))
 			{
 				result = {};
 

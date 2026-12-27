@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Core/Assert.h"
+#include "Core/ErrorText.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
@@ -25,15 +26,6 @@ namespace
 		const reflect::TypeInfo* type = reflect::FindType(registry, LOCALS_TYPE);
 
 		return type != nullptr ? reflect::LayoutHashOf(*type) : 0;
-	}
-
-	// `error` may be null: callers that only want the yes or no pass nothing.
-	void SetError(std::string* error, const std::string& text)
-	{
-		if (error != nullptr)
-		{
-			*error = text;
-		}
 	}
 } // namespace
 
@@ -161,7 +153,7 @@ namespace scene
 
 		if (text.empty())
 		{
-			SetError(error, SCENE_TYPES_MISSING);
+			core::SetErrorText(error, SCENE_TYPES_MISSING);
 
 			return false;
 		}
@@ -171,7 +163,7 @@ namespace scene
 		// The file could not be opened again, and it would replace one that can.
 		if (text.size() > MAXIMUM_SCENE_FILE_BYTES)
 		{
-			SetError(error, std::string("cannot write ") + path + " (the scene is larger than a scene file may be)");
+			core::SetErrorText(error, std::string("cannot write ") + path + " (the scene is larger than a scene file may be)");
 
 			return false;
 		}
@@ -181,7 +173,11 @@ namespace scene
 
 		if (status != platform::PlatformStatus::OK)
 		{
-			SetError(error, std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")");
+			core::SetErrorText
+			(
+				error,
+				std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")"
+			);
 
 			return false;
 		}
@@ -206,7 +202,7 @@ namespace scene
 
 		if (!platform::TryReadWholeFile(path, text, MAXIMUM_SCENE_FILE_BYTES))
 		{
-			SetError(error, std::string("cannot read ") + path);
+			core::SetErrorText(error, std::string("cannot read ") + path);
 
 			return false;
 		}
@@ -215,7 +211,7 @@ namespace scene
 
 		if (!result.m_Message.empty())
 		{
-			SetError(error, result.m_Message);
+			core::SetErrorText(error, result.m_Message);
 		}
 
 		if (stamp != nullptr && result.m_IsValid)

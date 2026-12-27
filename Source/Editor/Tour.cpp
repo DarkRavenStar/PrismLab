@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 
+#include "Core/ErrorText.h"
 #include "Editor/BundledFile.h"
 #include "Editor/Document.h"
 #include "Editor/MockNodeTypes.h"
@@ -402,12 +403,10 @@ namespace
 		return Fail(run, "%s", "unknown command");
 	}
 
-	bool SetError(std::string* error, const std::string& text)
+	// Sets the text and returns false, the answer of a check that failed.
+	bool FailCheck(std::string* error, const std::string& text)
 	{
-		if (error != nullptr)
-		{
-			*error = text;
-		}
+		core::SetErrorText(error, text);
 
 		return false;
 	}
@@ -428,19 +427,19 @@ namespace
 
 		if (!isFinite)
 		{
-			return SetError(error, where + "the value is not a finite number");
+			return FailCheck(error, where + "the value is not a finite number");
 		}
 
 		const bool isWhole = std::trunc(step.m_Value) == step.m_Value;
 
 		if (step.m_ValueType == editor::TourValueType::INT && !isWhole)
 		{
-			return SetError(error, where + "an INT value must be a whole number");
+			return FailCheck(error, where + "an INT value must be a whole number");
 		}
 
 		if (step.m_ValueType == editor::TourValueType::BOOL && step.m_Value != 0.0f && step.m_Value != 1.0f)
 		{
-			return SetError(error, where + "a BOOL value must be 0 or 1");
+			return FailCheck(error, where + "a BOOL value must be 0 or 1");
 		}
 
 		return true;
@@ -469,12 +468,12 @@ namespace
 
 			if (end == numberStart || *end != '\0' || number < 0 || number >= nodeCount)
 			{
-				return SetError(error, where + "m_Highlight '" + highlight + "' names no added node");
+				return FailCheck(error, where + "m_Highlight '" + highlight + "' names no added node");
 			}
 		}
 		else if (isPanelMissing)
 		{
-			return SetError(error, where + "m_Highlight '" + highlight + "' is no panel");
+			return FailCheck(error, where + "m_Highlight '" + highlight + "' is no panel");
 		}
 
 		bool isPanelSetupMissing = false;
@@ -486,7 +485,7 @@ namespace
 
 		if (isPanelSetupMissing)
 		{
-			return SetError(error, where + "m_OpenPanel '" + step.m_OpenPanel + "' is no panel setup");
+			return FailCheck(error, where + "m_OpenPanel '" + step.m_OpenPanel + "' is no panel setup");
 		}
 
 		return true;
@@ -510,7 +509,7 @@ namespace
 
 			if (!isNumber || node < 0 || node >= nodeCount)
 			{
-				return SetError(error, where + "target '" + target + "' names no added node");
+				return FailCheck(error, where + "target '" + target + "' names no added node");
 			}
 
 			return true;
@@ -527,7 +526,7 @@ namespace
 
 		if (!isKnownPanel)
 		{
-			return SetError(error, where + "target '" + target + "' names no panel");
+			return FailCheck(error, where + "target '" + target + "' names no panel");
 		}
 
 		return true;
@@ -547,7 +546,7 @@ namespace
 
 			if (count > editor::TOUR_TARGET_PATH_CAPACITY)
 			{
-				return SetError(error, where + "the target path '" + path + "' has too many widgets");
+				return FailCheck(error, where + "the target path '" + path + "' has too many widgets");
 			}
 
 			const bool isWidgetValid = CheckPointerTarget(path.substr(start, end - start), nodeCount, where, error);
@@ -574,7 +573,7 @@ namespace
 
 		if (!hasTarget && !isTargetOptional)
 		{
-			return SetError(error, where + "m_Target names no widget");
+			return FailCheck(error, where + "m_Target names no widget");
 		}
 
 		const std::string* const targets[] = { &step.m_Target, &step.m_DragTarget, &step.m_Expect };
@@ -619,7 +618,7 @@ namespace
 
 		if (!areModifiersKnown)
 		{
-			return SetError(error, where + "m_Modifiers '" + step.m_Modifiers + "' is not Ctrl, Shift or Alt joined by '+'");
+			return FailCheck(error, where + "m_Modifiers '" + step.m_Modifiers + "' is not Ctrl, Shift or Alt joined by '+'");
 		}
 
 		const bool areNumbersFinite = std::isfinite(step.m_DragOffset[0]) && std::isfinite(step.m_DragOffset[1]) &&
@@ -627,7 +626,7 @@ namespace
 
 		if (!areNumbersFinite)
 		{
-			return SetError(error, where + "m_DragOffset and m_Wheel must be finite");
+			return FailCheck(error, where + "m_DragOffset and m_Wheel must be finite");
 		}
 
 		const bool typesText = command == editor::TourCommand::TYPE_TEXT || command == editor::TourCommand::RUN_COMMAND;
@@ -635,7 +634,7 @@ namespace
 
 		if (typesText && !hasText)
 		{
-			return SetError(error, where + "m_TypedText is empty");
+			return FailCheck(error, where + "m_TypedText is empty");
 		}
 
 		const bool needsKey = command == editor::TourCommand::PRESS_KEY;
@@ -644,7 +643,7 @@ namespace
 
 		if ((needsKey || hasKey) && !isKeyKnown)
 		{
-			return SetError(error, where + "m_Key '" + step.m_Key + "' is no key name");
+			return FailCheck(error, where + "m_Key '" + step.m_Key + "' is no key name");
 		}
 
 		return true;

@@ -24,6 +24,7 @@ add_library(engine_platform STATIC
     IdleRedraw.cpp
     PlatformContext.cpp
     ProcessArguments.cpp
+    ProcessNumber.cpp
     Thermal.cpp
     ThreadQos.cpp)
 add_library(engine::platform ALIAS engine_platform)

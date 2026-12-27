@@ -18,7 +18,7 @@
 
 #include "Core/Log.h"
 #include "Editor/BundledFile.h"
-#include "Editor/DocumentFile.h"
+#include "Editor/FileHandling.h"
 #include "Render/IBL.h"
 #include "UI/ColorSwatch.h"
 #include "UI/Theme.h"

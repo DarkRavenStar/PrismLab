@@ -18,6 +18,7 @@
 #include "Platform/ContentURI.h"
 #include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
+#include "Platform/ProcessNumber.h"
 #include "Platform/WidePath.h"
 
 #if PLATFORM_IS_WINDOWS
@@ -105,15 +106,6 @@ namespace
 	// Numbers the saves of this process, so that two threads saving one path never share a temporary file.
 	std::atomic<u32> s_TemporarySequence = 0;
 
-	u32 GetProcessNumber()
-	{
-#if PLATFORM_IS_WINDOWS
-		return static_cast<u32>(GetCurrentProcessId());
-#else
-		return static_cast<u32>(getpid());
-#endif
-	}
-
 	// Windows allows 260 characters for a path and file systems 255 for a name: a longer temporary path than this is not tried.
 	constexpr size_t LONGEST_TEMPORARY_PATH = 240;
 
@@ -121,8 +113,7 @@ namespace
 	// that would be too long, `<folder>/~<process id>-<sequence><suffix>`.
 	std::string MakeTemporaryPath(const std::string& target, u32 sequence)
 	{
-		const std::string ending =
-			std::to_string(GetProcessNumber()) + '-' + std::to_string(sequence) +
+		const std::string ending = std::to_string(platform::CurrentProcessNumber()) + '-' + std::to_string(sequence) +
 			platform::ATOMIC_WRITE_TEMPORARY_SUFFIX;
 		std::string temporary = target + '.' + ending;
 
