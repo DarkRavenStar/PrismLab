@@ -1,9 +1,7 @@
 # metagen
 
 metagen is the reflection and table code generator for `Source/Reflect`.
-This page is for programmers who tag a header for reflection, add a `.meta` table, or change the tool itself.
-
-metagen reads three inputs:
+It reads three inputs:
 
 - `//[[meta::struct|enum|property[...]]]` comment tags in C++ headers
 - `META_STRUCT` / `META_ENUM` / `META_PROPERTY` macro tags in C++ headers
@@ -15,7 +13,6 @@ Speed: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Use it in a CMake project
 
-This is the normal way.
 `Source/Reflect` provides `metagen_target()` and builds metagen for the host in the same tree.
 
 1. Add the tool call after the target:
@@ -60,35 +57,36 @@ struct Light
 
 The rules:
 
-- **Where:**
-  a `//[[` comment that is the first thing on its line and ends with `]]`.
+- A tag is a `//[[` comment that is the first thing on its line and ends with `]]`.
   It sits directly above the declaration it tags (`meta::struct`, `meta::enum`) or above the member (`meta::property`).
   Other `//[[...]]` comments that do not start with `meta::` are ignored.
-- **Items:** `.Name = value`, separated by commas that are outside strings and brackets.
+- The items in the brackets are `.Name = value`, separated by commas that are outside strings and brackets.
   `meta::property` alone (no brackets) is allowed.
-- **One property per line:** several `meta::property` lines above one member add up.
+- Several `meta::property` lines above one member add up.
   The style is one property per line unless the combined line stays short.
   The macro form still errors on two `META_PROPERTY` in a row.
-- **Type check:** the designators are fields of the structs `meta::Struct`, `meta::Enum` and `meta::Property` in [MetaTags.h](../../Source/Reflect/MetaTags.h).
+- The designators are fields of the structs `meta::Struct`, `meta::Enum` and `meta::Property` in [MetaTags.h](../../Source/Reflect/MetaTags.h).
   The generated file assigns each designator to a `meta::<Type>` object inside a `static_assert`.
   An unknown name or a wrong value type is therefore a compile error there; the order the designators are written in does not matter.
   To allow a new designator, add a field to the struct. metagen needs no change.
-- **In the type tables:**
-  each designator becomes a `reflect::Attribute` (key `Serialize`, value `true`; string values lose their quotes, and string literals side by side are one value).
+- Each designator becomes a `reflect::Attribute` in the type tables, for example with key `Serialize` and value `true`.
+  String values lose their quotes, and string literals side by side are one value.
   `Skip = true` drops the member, `Transient = true` keeps it out of serialisation, and `Type = "Vec4"` names an alias's real type.
   The macro flags for the same three are `skip`, `transient` and `type = Vec4`.
-- **Errors:**
-  an unknown tag (`meta::strukt`), an item that is not `.Name = value`, a `meta::property` outside a struct, at the end of one or before a function, a `meta::struct` or `meta::enum` inside a struct or function, and a tag without `]]` on its line.
-  Each one is reported as `path:line:col`.
+- These are errors, reported as `path:line:col`:
+  - an unknown tag (`meta::strukt`)
+  - an item that is not `.Name = value`
+  - a `meta::property` outside a struct, at the end of one or before a function
+  - a `meta::struct` or `meta::enum` inside a struct or function
+  - a tag without `]]` on its line
+
   The cases are in [Tests/Malformed](../../Tools/Metagen/Tests/Malformed) (`Comment*.h`).
-- **Macro form:** `META_STRUCT(...)`, `META_ENUM(...)` and `META_PROPERTY(...)` keep working, also in the same file.
+- The macros `META_STRUCT(...)`, `META_ENUM(...)` and `META_PROPERTY(...)` keep working, also in the same file.
   Their arguments are free-form `key = value` items (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`) with no type check.
-- **Per layer:**
-  tag the struct and its members; nothing else is needed per type.
+- Tag the struct and its members; nothing else is needed per type.
   The command line reads `min`, `max`, `tooltip` and `flags`; the editor's inspector reads `min`, `max`, `step` and `tooltip`; the serialisers and the inspector skip `Transient` members, and metagen drops `Skip` members.
   The other designators are stored for consumers; nothing reads them yet.
-- **Editor help:**
-  `CodeFormat --server` provides formatting and designated-initializer helpers for editors alongside `clangd`.
+- `CodeFormat --server` provides formatting and designated-initializer helpers for editors alongside `clangd`.
 
 ### Designators
 
@@ -180,7 +178,9 @@ In this repository's builds, `metagen_tests` and `engine_reflect_tests_table` ru
 - **A new `.meta` record kind** needs no tool change.
   A consumer reads generic records with `reflect::FindRecords(registry, "kind")`.
 - **Bump `TOOL_VERSION`** in `Metagen.h` whenever the generated text changes for the same input.
-  It is part of every cache key, and so is the hash of the sources that metagen was built from (`Metagen --source-hash`), so a changed metagen generates its files again also when the version was forgotten (a file whose text stays the same is not written).
+  It is part of every cache key.
+  So is the hash of the sources that metagen was built from (`Metagen --source-hash`), so a changed metagen generates its files again even when the version was forgotten.
+  A file whose text stays the same is not written.
 
 ### Typed rows
 

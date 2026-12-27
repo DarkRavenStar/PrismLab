@@ -1,10 +1,9 @@
 # Troubleshooting
 
-This page is for anyone whose build, run or test of PrismLab fails.
-Each problem is listed by what you see, with the cause and the fix.
-Find your section: [getting the source](#getting-the-source), [configure and build](#configure-and-build), [shaders and the GPU](#shaders-and-the-gpu), [tests](#tests), [running](#running), [IntelliSense and editors](#intellisense-and-editors).
+Look for the message or symptom you see; each entry has the cause and the fix.
+The sections are [getting the source](#getting-the-source), [configure and build](#configure-and-build), [shaders and the GPU](#shaders-and-the-gpu), [tests](#tests), [running](#running), [IntelliSense and editors](#intellisense-and-editors).
 
-First, two commands that answer most questions:
+Two commands answer most questions:
 
 ```powershell
 python -I Tools/Toolchains.py list     # every preset: found, or why not
@@ -147,7 +146,7 @@ The step names below (`windows`, `format`, `lint`, `spirv`) are steps of `Tools/
 - Fix: the step lists the process and its command line.
   Tests must render offscreen (`--screenshot`, `--smoke`, the dummy video driver).
 
-**The `format` step is `WARN`.**
+**The `format` step is `FAIL` or `WARN`.**
 
 - Cause: files differ from the formatter's output.
 - Fix: run `python -IB Tools/Format.py --file <file>`; [TOOLS.md](TOOLS.md) describes the formatter.
@@ -161,7 +160,7 @@ The step names below (`windows`, `format`, `lint`, `spirv`) are steps of `Tools/
 
 **`material` golden tests refuse `MATERIAL_UPDATE_GOLDEN=1`.**
 
-- Cause: updates are refused under CTest on purpose.
+- Cause: updates are refused under CTest.
 - Fix: run `PrismLabMaterialTests` by hand with the variable set, then review the diff.
 
 ## Running

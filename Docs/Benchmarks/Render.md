@@ -1,8 +1,7 @@
 # Renderer benchmarks
 
-This page is for anyone who changes the renderer and wants the measured cost of frame preparation, culling, GPU frames and the two backends.
-The first sections measure the CPU side (what is measured, CPU, memory per row); the later ones the GPU: frames, golden image, GPU-driven culling, Hi-Z, particles, native Vulkan against SDL GPU, planned barriers, and the model viewer.
-How to reproduce is in the paragraph below.
+The first sections measure the CPU side of a frame and the memory per instance row.
+Then come GPU frames, the golden image, GPU-driven culling, Hi-Z, particles, native Vulkan against SDL GPU, planned barriers, the model viewer and the texture codecs.
 
 Measured on 2026-11-01 with MSVC 19.40 in Release (`/O2`).
 The machine has an Intel Core i7-14700KF with 28 logical processors, an NVIDIA GeForce RTX 4070 and Windows 11.
@@ -12,9 +11,11 @@ For Release use `cmake --build Build/MSVC --config Release --target PrismLabRend
 Source: `RunStressBench` in [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp) for the CPU table; the GPU tables run the same tool without `--bench`.
 
 Capture tools:
-`PrismLabRender --renderdoc-capture PREFIX` takes one RenderDoc capture of a frame ([RUNNING.md](../RUNNING.md)); the repository has no flag or script for Nsight Graphics, and it stores no capture of either.
+`PrismLabRender --renderdoc-capture PREFIX` takes one RenderDoc capture of a frame ([RUNNING.md](../RUNNING.md)).
+There is no flag or script for Nsight Graphics.
 The tools that have measured PrismLab are listed in [PERFORMANCE.md](../PERFORMANCE.md#tools-used-to-measure).
-The native Vulkan backend names its objects and labels its passes (the `debug-labels` tier, `VK_EXT_debug_utils`, used when the driver offers it; `--disable-tier debug-labels` turns it off), so a capture that someone takes by hand with such a tool, outside the repository, shows named passes.
+The native Vulkan backend names its objects and labels its passes, so a capture taken by hand with such a tool shows named passes.
+This is the `debug-labels` tier: it uses `VK_EXT_debug_utils` when the driver offers it, and `--disable-tier debug-labels` turns it off.
 The numbers on this page come from the timings `PrismLabRender` prints itself: CPU time, frame wall time and, where the device has timestamp queries, GPU time.
 
 ## What is measured
@@ -26,7 +27,8 @@ The shapes are cube, sphere, torus, cylinder and plane.
 The camera sits just outside the volume and orbits 0.01 rad per frame.
 Roughly a quarter of the instances is visible, and the visible set changes every frame.
 Median of 200 frames after 3 warm-up frames, milliseconds.
-The data is [RenderTables.h](../../Source/Render/RenderTables.h) + [Cull.h](../../Source/Render/Cull.h): one struct of arrays, one `core::CullSpheres` call over four bounds arrays and the pass mask (the numbers below were measured with a scalar loop).
+The data is [RenderTables.h](../../Source/Render/RenderTables.h) + [Cull.h](../../Source/Render/Cull.h): one struct of arrays, one `core::CullSpheres` call over four bounds arrays and the pass mask.
+The numbers below were measured with a scalar loop instead of that call.
 "build" is the time to add every instance (`AddInstance` x N).
 
 ## CPU
@@ -45,11 +47,10 @@ The first differed by under 10 % in every row.
 
 ### What the numbers say
 
-- The cull (then a scalar loop over four float arrays) is tight: 0.32 ms for 100k instances.
+- Culling 100k instances takes 0.32 ms.
 - Adding 100k instances costs 8 ms, because the table is filled row by row.
-- Everything is far below a frame: 0.63 ms is 4 % of a 16.7 ms frame at 100k instances.
-  The CPU-driven path is not the limit here.
-  The GPU wall time below is.
+- At 100k instances the CPU work of 0.63 ms is 4 % of a 16.7 ms frame.
+  The limit here is the GPU wall time below.
 
 ## Memory per instance row
 
@@ -100,14 +101,13 @@ These numbers were recorded on 2026-11-01, like the CPU table above.
 
 Notes:
 - Five draw calls for any scene size, one per mesh.
-  The pipeline is one, and material is a per-instance id read from a storage buffer.
+  There is one pipeline, and the material is a per-instance id read from a storage buffer.
   The whole draw stream for 100k instances is 11 words.
 - Dirty-delta upload:
   moving 1 % of 100k rows (1000 rows) dirties 5 blocks of 256 rows.
   So 1280 rows (80 KiB) are uploaded, not the 6.4 MB table.
   The rest of each frame's upload is the visible-instance row list.
-- The GPU numbers are for one RTX 4070 on one machine.
-  The two backends agree within about 0.1 ms.
+- The two backends agree within about 0.1 ms.
 - Not measured:
   the frame time with the editor UI, a mobile GPU, a Release build with GCC or clang (the `window` preset builds Debug).
 
@@ -156,7 +156,7 @@ With 1 % of the instances moving every frame, so dirty rows are uploaded:
 The 1M frame uploads 1.5 MiB on the CPU path, which is transforms plus the visible row list.
 The GPU path uploads 960 KiB, which is transforms plus cull records.
 Both are for 10240 dirty rows.
-The table and the figures for moving instances were recorded on 2026-11-01 (same machine as above).
+The table and the figures for moving instances were recorded on 2026-11-01.
 
 ### Equality of the two paths
 
@@ -167,23 +167,23 @@ It checks that:
 - The count per mesh is the same.
 - The offsets equal the prefix sum.
 - The indirect arguments (instance count, first instance) are the same per mesh.
-- For every mesh the set of visible rows is the same, not only the count.
+- For every mesh the set of visible rows is the same.
 - A pass nobody draws in, an empty frustum and removed rows agree as well.
 - With a depth test that hides nothing, the rows of both occlusion phases agree mesh by mesh.
 The visible counts in the table differ by a handful: 2519 against 2522, 220720 against 220811.
 Spheres exactly on a frustum plane are decided by float rounding, since the GPU fuses multiply-add.
-It is not a different rule.
 
 ### When the GPU path pays
 
 - The GPU path pays from about 30k instances.
   Frame wall time is 16 % lower at 30k, 24 % at 50k, 34 % at 100k and 51 % at 1M.
   Below that the CPU path is as fast or faster (10k: 0.22 against 0.27 ms) and simpler.
-  `CullMode::AUTO` switches at `GPU_CULL_MIN_INSTANCES` = 30000 (and back to the CPU path only below `GPU_CULL_STAY_MIN_INSTANCES` = 24000, so a scene near the line does not flip every frame), and only where the probe recommends it (`ChooseCullMode`; on mobile the probe's recommendation selects `CullMode::GPU`).
+  `CullMode::AUTO` switches at `GPU_CULL_MIN_INSTANCES` = 30000, and only where the probe recommends it (`ChooseCullMode`).
+  It goes back to the CPU path only below `GPU_CULL_STAY_MIN_INSTANCES` = 24000, so a scene near the line does not flip every frame.
+  On mobile the probe's recommendation selects `CullMode::GPU`.
 - The gain is mostly CPU time:
   6.7 ms per frame at 1M instances for a single-threaded CPU cull.
-  A parallel CPU cull (0.245 ms of frame preparation for 100k instances at 8 workers, [PERFORMANCE.md](../PERFORMANCE.md#cpu-work)) costs part of that back.
-  One needing about 0.27 ms for 100k at 8 workers would need about 2.7 ms at 1M if it scaled.
+  A parallel CPU cull takes part of that back: with 8 workers the frame preparation for 100k instances takes 0.245 ms ([PERFORMANCE.md](../PERFORMANCE.md#cpu-work)).
   So the GPU path frees one core and about half the frame at 1M instances.
   At 1M the GPU path's 6.5 ms is the rasterization of 64 million triangles.
 - What it costs:
@@ -191,12 +191,12 @@ It is not a different rule.
     The CPU path's keys are not applied.
     Material is a per-instance id, so draws still merge by mesh, but front-to-back ordering for early-z is lost.
   - A non-deterministic order inside each mesh bucket.
-  - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
+  - On SDL GPU, and on native Vulkan without the `indirect-count` tier, one indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued.
   - An extra culling table on the GPU, 32 bytes per instance, and 8 bytes per instance (two words) for its position in its mesh bucket.
 - Mobile:
   measured on a Pixel 6 Pro (ARM Mali GPU, Android 16), textured SciFiHelmet, 10,000 instances: GPU culling 0.14 ms CPU and 41.0 ms GPU per frame, CPU culling 1.23 ms and 41.1 ms.
-  It was not measured on other phones.
-  The probe recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)); the one mobile device measured is the Pixel 6 Pro above, and nothing was run on OpenHarmony or iOS.
+  No other phone was measured, and nothing was run on OpenHarmony or iOS.
+  The probe recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)).
   The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
 
 ### What SDL GPU cannot express (needs a native Vulkan backend)
@@ -207,7 +207,6 @@ It is not a different rule.
   The instance row list and `first_instance` stand in for it, which is why the indirect `first_instance` must be non-zero.
 - Timestamp queries (GPU ms), mesh shaders, bindless descriptor tables and cluster/meshlet culling.
   A material table indexed by id works only through storage buffers.
-  The Hi-Z pyramid is built: see the next section.
 - Pipeline barriers and queue choice: SDL decides.
   The four compute passes are separate SDL compute passes, so it inserts the barriers between them.
 
@@ -218,7 +217,6 @@ The scene is the stress lattice and camera of the tables above.
 The camera sits just outside one face of a dense volume, so much of the frustum is hidden behind the near instances.
 Median of 100 frames, frame wall time = recording, submission and the wait for the GPU.
 Occlusion needs a few frames to settle, because frame 0 draws everything and there is no depth yet.
-The camera and its orbit are the ones of the tables above.
 
 | instances | path | drawn | triangles | passes (render + compute) | attachment bytes | CPU ms | frame wall ms |
 |---:|---|---:|---:|---:|---:|---:|---:|
@@ -232,8 +230,7 @@ The camera and its orbit are the ones of the tables above.
 The Hi-Z build is three dispatches (`HizPass0..2`, up to four levels each; see [Render.md](../Modules/Render.md#hi-z-occlusion-culling-off-by-default)).
 
 Direct3D 12 at 100k:
-GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts as Vulkan).
-These numbers were recorded on 2026-11-07.
+GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts as Vulkan), recorded on 2026-11-07.
 
 ### What the numbers say
 
@@ -243,10 +240,8 @@ These numbers were recorded on 2026-11-07.
 - What it costs:
   6 compute passes, a second forward pass, and more attachment traffic.
   The compute passes are three pyramid dispatches, two culling phases and the history update.
-  Attachment traffic is 18.4 MB per frame against 3.7 MB.
-  The reason is that the depth is stored once for the pyramid and colour and depth are loaded again by the second pass.
-  On a tile GPU that traffic is the price to check first.
-  It is not measured on one.
+  Attachment traffic is 18.4 MB per frame against 3.7 MB, because the depth is stored once for the pyramid and colour and depth are loaded again by the second pass.
+  On a tile GPU that traffic is the cost to check first; it is not measured on one.
 - The drawn count includes instances that phase 1 drew from last frame's history and this frame's depth then hides.
   They are counted in `FrameStats::m_InstancesOccluded` too, so `drawn + occluded` can exceed the frustum count while a view settles.
 - A scene where nothing hides anything gains nothing and pays the cost above: `--occlusion` is off by default.
@@ -271,8 +266,7 @@ The CPU does none of the per-particle work.
 
 
 - Cost per particle is about 1.1 ns of frame time at one million, taken as the difference to zero particles.
-  It covers simulation and drawing together.
-  GPU-only milliseconds are not measurable because SDL GPU has no timestamp queries, so this is wall time and includes the wait.
+  It covers simulation and drawing together, and the wait for the GPU.
 - The live count is only read back for the statistics and the test.
   In `PrismLabRenderGPUCullGPUTests`, after 40 steps 19,997 of 20,000 are alive on both backends.
   The draw command's instance count equals the counter, two runs agree, and probability 0 keeps all dead.
@@ -325,17 +319,15 @@ All three backends drew the same number of visible instances and 5 draws in ever
   At 1M instances the two are within 3 %.
 - SDL GPU on Vulkan is ahead at 100k instances.
   It has 11 % less frame wall time on the CPU path (1.001 against 1.130 ms) and 9 % on the GPU path (0.767 against 0.839 ms).
-  The cause is unknown.
 - Runs of the same case differed by up to 8 % (native Vulkan, 100k, CPU path: 1.129 to 1.224 ms).
   So smaller differences are noise.
 - SDL GPU on Direct3D 12 had the highest frame wall time in every row.
   It was 2 % to 20 % more than SDL GPU on Vulkan.
 - The CPU path's work does not depend on the backend.
   Its CPU ms agree except at 1M, where SDL GPU on Vulkan measured 3.032 against about 2.75.
-  That one row is unexplained.
 - On the GPU path the native backend's CPU ms is higher, 0.050 against 0.026 at 1M.
   Recording the culling passes costs more there, by microseconds per frame.
-  The cause is unknown.
+- The causes of the last two differences, and of the lead at 100k instances, are unknown.
 - With 5 draws per frame the scene hardly exercises recording, which is where a thinner native backend would be expected to help.
   A scene with many draws is not measured.
 
@@ -397,7 +389,7 @@ The bench also times
 `BuildViewerDrawBatchesSystem` (shadow included), with draws spread over 64 index ranges (the "Batches" column above).
 
 At 100,000 draws the batches take about 2.65 ms.
-How much of that is the two sorts was not measured again; `PrismLabViewerPrepareBench --zones` times the two profile zones.
+The share of the two sorts in that is not measured; `PrismLabViewerPrepareBench --zones` times the two profile zones.
 
 ## Texture codecs and mip residency
 
@@ -423,15 +415,12 @@ The acceptance rule is: pick a format only if bytes fall at least 30 percent at 
 
 ## Timing run 2026-12-25
 
-Build preset `msvc-release`.
-Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
-Each value is the median of the runs given for each benchmark.
-Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
-Each table shows the largest sizes only.
+Release build (`msvc-release`, MSVC 19.40.33821.0) on an Intel Core i7-14700KF (20 cores, 28 threads) with 32 GB and Windows 11 Home 10.0.26300.
+Each value is the median of the runs given with the command; the tables show the largest sizes only.
 
 ### `PrismLabTextureCodecBench` `SciFiHelmet_1k.glb --quality balanced --repeats 3`
 
-Command: `Build\MSVC\Bin\Release\PrismLabTextureCodecBench.exe Assets\SciFiHelmet_1k.glb --quality balanced --repeats 3`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabTextureCodecBench.exe Assets\SciFiHelmet_1k.glb --quality balanced --repeats 3`; 1 run.
 
 | label | median | unit |
 |---|---:|---|
@@ -449,7 +438,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabTextureCodecBench.exe Assets\SciFiHelme
 
 ### `PrismLabRenderDODParallelBench`
 
-Command: `Build\MSVC\Bin\Release\PrismLabRenderDODParallelBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRenderDODParallelBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -469,7 +458,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabRenderDODParallelBench.exe`; 3 run(s).
 
 ### `PrismLabViewerPrepareBench`
 
-Command: `Build\MSVC\Bin\Release\PrismLabViewerPrepareBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabViewerPrepareBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -484,7 +473,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabViewerPrepareBench.exe`; 3 run(s).
 
 ### `PrismLabFrameGraphPanelBench`
 
-Command: `Build\MSVC\Bin\Release\PrismLabFrameGraphPanelBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabFrameGraphPanelBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -495,7 +484,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabFrameGraphPanelBench.exe`; 3 run(s).
 
 ### `PrismLabRender` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`
 
-Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull cpu`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -511,7 +500,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 ### `PrismLabRender` `--backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`
 
-Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 10000 --frames 300 --size 1920x1080 --cull gpu`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -527,7 +516,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 ### `PrismLabRender` `--backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`
 
-Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull cpu`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -543,7 +532,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 ### `PrismLabRender` `--backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`
 
-Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 100000 --frames 300 --size 1920x1080 --cull gpu`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -559,7 +548,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 ### `PrismLabRender` `--backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`
 
-Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull cpu`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -575,7 +564,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene str
 
 ### `PrismLabRender` `--backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`
 
-Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabRender.exe --backend vulkan --scene stress --instances 400000 --frames 300 --size 1920x1080 --cull gpu`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|

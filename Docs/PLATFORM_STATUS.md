@@ -1,7 +1,7 @@
 # Platform status
 
-This page is for anyone who wants to know where PrismLab runs and how far each platform is verified.
-It lists only what has been run.
+PrismLab runs on Windows, on Linux under WSL, on Android, and on an OpenHarmony emulator.
+How far each one has been tried differs a lot, and this page lists only what has been run.
 
 ## Support at a glance
 
@@ -18,9 +18,6 @@ It lists only what has been run.
 | OpenHarmony arm64 | libraries and renderer compile | never run |
 | macOS, iOS | nothing | no preset, never built |
 
-The GPU image comparisons and the Android and OpenHarmony runs are described below.
-On the phone every panel was started, and touch was tried with simulated input only.
-
 ## Verified configurations
 
 The release is checked with these compilers and systems:
@@ -28,7 +25,7 @@ The release is checked with these compilers and systems:
 - Windows:
   `python -I Tools/Check.py --compilers window,msvc,clang-cl,clang,zig` (configure, build, tests, smoke, manifest, format, lint).
 - Linux (WSL Ubuntu):
-  `python -I Tools/Check.py --compilers linux-gcc,linux-clang`; the GPU tests are skipped there.
+  `python -I Tools/Check.py --compilers linux-gcc,linux-clang`.
 - Android (NDK Clang):
   `python -I Tools/Check.py --compilers android-arm64,android-x86_64` (build and smoke), `python -I Tools/Android.py run` and `render` on the x86_64 emulator, and the editor on an Android phone.
   The unit tests do not run on Android.
@@ -39,7 +36,6 @@ The release is checked with these compilers and systems:
 
 ### Windows
 
-- Build and test with `python -I Tools/Check.py --compilers <preset>`; `msvc`, `clang`, `clang-cl`, `window` (MinGW GCC) and `zig` are the presets.
 - The scenes render headless to PNG files with `python -I Tools/SceneScreenshots.py --compilers <preset>`.
 - The GPU tests compare rendered images with goldens on native Vulkan and Direct3D 12 (NVIDIA GeForce RTX 4070, [Benchmarks/Render.md](Benchmarks/Render.md)).
 - Three native Vulkan device-limit tests report Skipped on that card: they need a kind of host memory it does not offer.
@@ -48,7 +44,7 @@ The release is checked with these compilers and systems:
 
 ### Linux (WSL Ubuntu)
 
-- Build and test with `python -I Tools/Check.py --compilers linux-clang` or `linux-gcc` (GCC 13.3).
+- The `linux-gcc` preset was run with GCC 13.3.
 - The GPU tests are skipped, because WSL offers no GPU.
 - The editor has not been run on a native Linux desktop.
 
@@ -71,7 +67,8 @@ The minimum version is API 29.
   The swapchain is pre-rotated, the menu bar and docks stay clear of the system bars, and going to the home screen and back redraws the interface.
 - The editor, in a Debug build, holds about 275 MiB of memory (PSS) without growth over 5 minutes.
 - Frame times are on [Performance](PERFORMANCE.md#frame-time).
-- Touch was tried only with simulated input. Not tried: screen lock, the mirrored landscape side.
+- Touch was tried only with simulated input.
+  Screen lock and the mirrored landscape side were not tried.
 - The only compressed texture format used on mobile GPUs is ASTC 4x4; a device that cannot sample it keeps RGBA8 textures ([Modules/Render.md](Modules/Render.md#texture-compression)).
 - No Adreno or HarmonyOS phone has been tried.
   The one Adreno workaround in the code is unit-tested and has never run on a device.

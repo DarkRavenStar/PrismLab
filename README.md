@@ -1,8 +1,7 @@
 # PrismLab
 
-PrismLab is a node-based material and scene editor.
-Use it to build physically based (OpenPBR) materials as node graphs, see them live on 3D models, and learn how a data-oriented C++20 engine and a GPU-driven renderer fit together.
-This page is for anyone who wants to know what the project is and how to start it.
+PrismLab is a node-based material and scene editor, with its own C++20 engine and GPU-driven renderer.
+You build physically based (OpenPBR) materials as node graphs and see them live on 3D models.
 
 ![Material graph with a live PBR preview](Docs/Screenshots/PBRLive.png)
 
@@ -19,8 +18,8 @@ This page is for anyone who wants to know what the project is and how to start i
 
 ## How data flows
 
-Two paths meet at one device interface.
-Each step reads plain tables and writes plain tables, so a step can be tested on its own.
+Materials and models take separate paths to the same GPU device.
+Every step reads plain tables and writes plain tables, so it can be tested alone.
 
 ```mermaid
 flowchart LR
@@ -76,10 +75,8 @@ If native Vulkan cannot start on the machine, the editor starts again on SDL's d
 The fixed renderer shaders are compiled at build time with DXC, from the Vulkan SDK or from the path in `PRISMLAB_DXC`.
 Live material graphs compile with DXC when it is present and with the built-in `glslang` otherwise.
 The native Vulkan renderer needs a Vulkan 1.3 GPU; the SDL GPU renderer also runs on Direct3D 12 and on Vulkan 1.2 devices (checked on an Android emulator).
-Without a supported GPU the GPU tests are skipped.
-Without DXC (the Vulkan SDK) at build time the shaders are not compiled, the editor draws a CPU placeholder and the GPU tests are skipped, so a plain configure, build and `ctest` that passes proves nothing about the GPU.
-CMake warns about a missing DXC at configure time, `Tools/Check.py` reports the skipped GPU tests as SKIP with the reason, and `-DPRISMLAB_REQUIRE_DXC=ON` turns the skipped shader step into a build failure.
-[Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu) covers this.
+Without DXC at build time the project still builds, but the editor draws a CPU placeholder and the GPU tests are skipped, as they are on a machine without a supported GPU.
+`-DPRISMLAB_REQUIRE_DXC=ON` makes a missing DXC a build error ([Troubleshooting](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 
 ## Current limits
 
@@ -93,8 +90,8 @@ CMake warns about a missing DXC at configure time, `Tools/Check.py` reports the 
 
 ## Documentation
 
-Start at [Docs/README.md](Docs/README.md), which sorts every page by what you want to do.
-The pages most people need:
+[Docs/README.md](Docs/README.md) is the index of all pages.
+The main ones:
 
 - [Building](Docs/BUILDING.md):
   prerequisites, the VS Code route, the command line, each platform, build options.
@@ -149,7 +146,7 @@ In the editor: Renderer Stress, 3D, Particles.
 
 ![GPU particles](Docs/Screenshots/RenderShowcaseParticles.png)
 
-Bundled CC0 1.0 showcase assets are in `Assets/` (`Courtyard.exr`, `Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`), so a fresh clone can load real PBR models and outdoor and studio lighting at once.
+Bundled CC0 1.0 showcase assets are in `Assets/` (`Courtyard.exr`, `Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`, `SciFiHelmet_1k.glb`), so a fresh clone has models and lighting to start with.
 The Model Viewer's folders start there when `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` are not set: in an empty project (File > New: Empty), pick a model and a `.exr` environment from its two lists.
 Five example material graphs are in `Examples/` ([Docs/Examples/README.md](Docs/Examples/README.md)).
 Six saved documents to open in the editor are in `Samples/` ([Docs/GettingStarted.md](Docs/GettingStarted.md)).
@@ -201,11 +198,7 @@ Mobile platforms, in short (commands and limits are in [Docs/PLATFORM_STATUS.md]
   `PrismLabRender` and the editor ran on an emulator; nothing has run on a device, and HarmonyOS has never been tried.
 - macOS and iOS: never built or run.
 
-Measured facts live on their own pages:
-
-- Build time, memory, frame time, draw calls and the hardware used: [Docs/PERFORMANCE.md](Docs/PERFORMANCE.md).
-- What has been built and run on each platform: [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md).
-- Sanitizer runs of the stress and fuzz tests: `Tools/Sanitize.py`, described in [Docs/TESTING.md](Docs/TESTING.md).
+Build time, memory and frame times, with the hardware used, are in [Docs/PERFORMANCE.md](Docs/PERFORMANCE.md).
 
 ## Licence
 

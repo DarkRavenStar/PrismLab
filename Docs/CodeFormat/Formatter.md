@@ -1,13 +1,10 @@
 # codeformat
 
-This page is for anyone who changes the formatter or wants to know exactly what each pass does.
-Using it in a project and in VS Code is in [README.md](README.md).
-
 codeformat is a small, fast formatter for what `clang-format` cannot do.
 It lexes C++ into structure-of-arrays tokens (kind, offset, length, line).
 It annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
 It serves the style rules in `Docs/Style/README.md`, such as `(` placement and trailing commas.
-The clang-format half is described in [Style options](README.md#style-options-of-this-repository).
+The clang-format half is described in [Style options](README.md#style-options-of-this-repository), and using both in a project and in VS Code in [README.md](README.md).
 
 Contents: [passes](#passes-v1), [build](#build), [usage](#usage), [VS Code](#vs-code), [tests](#tests), [persistent server](#persistent-server---server), [adding a pass](#adding-a-pass), [the layout passes and `.codeformat`](#the-coding-standards-layout-passes-and-codeformat), [limits](#limits).
 
@@ -17,7 +14,10 @@ These two passes are on by default.
 
 - `paren-own-line`:
   long call layout: `name(` + arguments on the following lines + `)` first on its line becomes `name` / `(` on its own line at the indentation of `)` / arguments / `)`.
-  Skipped for control keywords (`if`, `for`, `while`, ...), for definitions with a body (after the `)` and its qualifiers `const`, `noexcept`, `override`, `final`, `volatile`, a `-> type` or a requires-clause comes a `{`, a `:` constructor initializer or an `= ...` other than `= 0`, `= default`, `= delete`; a declaration ending in `;`, `= 0;`, `= default;` or `= delete;` moves like `);`), and when `(` is followed by a comment on its line.
+  Skipped for control keywords (`if`, `for`, `while`, ...), for definitions with a body, and when `(` is followed by a comment on its line.
+  It is a definition when a `{`, a `:` constructor initializer or an `= ...` other than `= 0`, `= default`, `= delete` comes after the `)` and its qualifiers.
+  Qualifiers are `const`, `noexcept`, `override`, `final`, `volatile`, a `-> type` or a requires-clause.
+  A declaration ending in `;`, `= 0;`, `= default;` or `= delete;` moves like `);`.
 - `trailing-comma`:
   Adds `,` after the last element of a braced list or enum body whose `}` is on its own line; a trailing `// comment` stays after the comma.
   Skipped when a comma exists or the list is empty or on one line.
@@ -94,17 +94,6 @@ ctest --preset msvc                                          # golden tests and 
 ```
 
 Golden cases are `Tests/Golden/NAME.in.cpp` and `NAME.out.cpp`, with an optional `NAME.args` containing `passes a,b`, `lines A:B` and/or `column_limit N`.
-Cases:
-
-- `ParenBasic` and `CommaBasic`: each pass
-- `Tricky`:
-  macros, raw strings, comments, lambdas, nested calls, templates, digit separators
-- `Range*`
-- `OnlyComma`
-- `Crlf`
-- `MoveAnon*`: the anonymous-namespace move, and the blocks that must stay
-- `Bom`, `BlockKeywords`: braces that must not be taken for lists
-- `IndentComment`, `CommentBackslash`: indent detection and a comment that must stay where it is
 
 ## Persistent server (`--server`)
 
@@ -115,7 +104,7 @@ A header it cannot read is answered with `E` and ends the process.
 `F` formats a whole text once.
 `O` / `C` / `G` open a document, apply a byte-offset edit and return the edits for a line range.
 Only the damaged tokens are re-lexed, and the file is not annotated.
-A one-line edit in a 238 KB document takes about 27 us in process (measured 2026-11-01; 28 hardware threads, Windows 11, Release build), see [BENCHMARKS.md](BENCHMARKS.md).
+A one-line edit in a 238 KB document takes about 27 us in process ([BENCHMARKS.md](BENCHMARKS.md)).
 
 ## Adding a pass
 
@@ -140,19 +129,29 @@ They are off unless a `.codeformat` file or `--passes` switches them on.
 - `brace-own-line`:
   `X x = {` / `return {` followed by a multi-line list: the `{` moves to its own line (one-line lists stay)
 - `expand-initializer`:
-  a one-line designated initializer with `ExpandInitializer: MinFields` (default 3; 0 expands every one) or more fields, or with a nested list, becomes one field per line (`ExpandInitializer: NestedLists: true`, also expands any list that has a braced list as an element, inner lists stay on one line, and splits a list that is multi-line already but packs several `{ ... }` elements on one line, so every `{ ... }` has its own line; a list with a comment or a plain element is left as it is) with a trailing comma; an N x N list of plain values (`ExpandInitializer: MatrixSize`, default 4; below 2 there are no matrices) becomes one row per line; a list holding such a list expands too; lists with comments or template angle brackets are left alone
+  a one-line designated initializer with `ExpandInitializer: MinFields` (default 3; 0 expands every one) or more fields, or with a nested list, becomes one field per line with a trailing comma.
+  An N x N list of plain values (`ExpandInitializer: MatrixSize`, default 4; below 2 there are no matrices) becomes one row per line; a list holding such a list expands too.
+  `ExpandInitializer: NestedLists: true` also expands any list that has a braced list as an element; the inner lists stay on one line.
+  With it, a list that is multi-line already but packs several `{ ... }` elements on one line is split so that every `{ ... }` has its own line, unless it holds a comment or a plain element.
+  Lists with comments or template angle brackets are left alone.
 - `wrapped-list`:
-  a braced initializer list whose `{` and `}` are on different lines (after `=`, `return`, `T name{`, a call argument, a member initializer, or inside another list) becomes `{` on its own line at the statement's indentation, one element per line one indent in with a trailing comma, and `}` plus its `;`, `,` or `)` on its own line; a list written on one line stays as it is (the `expand-initializer` rules still apply to it); a nested wrapped list is laid out in the next round.
+  a braced initializer list whose `{` and `}` are on different lines becomes `{` on its own line at the statement's indentation, one element per line one indent in with a trailing comma, and `}` plus its `;`, `,` or `)` on its own line.
+  This covers lists after `=`, `return` and `T name{`, call arguments, member initializers and lists inside another list; a nested wrapped list is laid out in the next round.
+  A list written on one line stays as it is, except where `expand-initializer` applies.
   Lists with a comment, a preprocessor line, a `;` or template angle brackets inside are left alone.
-  Key `WrappedList`
+  Key `WrappedList`.
 - `blank-between-blocks`:
   a blank line after the closing brace of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope
 - `move-anonymous-namespace`:
-  a `namespace { ... }` inside a named namespace moves, with its leading comment lines, in front of the outermost named namespace (dedented to file scope; lines inside a raw string or block comment keep their blanks); the block stays when a preprocessor line lies between it and that namespace, a conditional crosses its braces, the file has `using namespace` inside a named namespace, or the block uses an unqualified name the file declares in a named namespace before it; names declared only in headers are not seen, the compiler reports those; off by default;
-  `Tools/Check.py` runs it in `--check` mode and only reports
+  a `namespace { ... }` inside a named namespace moves, with its leading comment lines, in front of the outermost named namespace.
+  It is dedented to file scope; lines inside a raw string or block comment keep their blanks.
+  The block stays when a preprocessor line lies between it and that namespace, a conditional crosses its braces, the file has `using namespace` inside a named namespace, or the block uses an unqualified name the file declares in a named namespace before it.
+  Names declared only in headers are not seen; the compiler reports those.
+  `Tools/Check.py` runs it in `--check` mode and only reports.
 - `requires-brace-own-line`:
   The body of a multi-line requires-expression: `requires(const T& value) {` becomes `requires(const T& value)` / `{` at the same indentation.
-  A requires-clause (after `)` or `>`) stays; a body written on one line is expanded too (`{` own line, one statement per line, `}` own line, the `;` after it kept; a body with a comment stays).
+  A body written on one line is expanded too: `{` and `}` on their own lines, one statement per line, the `;` after it kept.
+  A body with a comment stays, and so does a requires-clause (after `)` or `>`).
   Key `RequiresBraceOwnLine`.
 - `template-args-own-line`:
   A wrapped template argument list becomes `Name` / `<` / one argument per line / `>`, like a call, with `<` and `>` two indents in and the arguments three.
@@ -191,7 +190,10 @@ They are off unless a `.codeformat` file or `--passes` switches them on.
   Key `BlankBeforeBlocks`.
 - `trailing-comment-above`:
   A statement whose trailing `//` comment makes it longer than `ColumnLimit` (default 120, with `TabWidth` default 4 for measuring): the comment moves to its own line above the statement and a wrapped statement joins back onto one line when it fits.
-  Not for `/* */` comments, comments inside the statement, statements with braces other than a braced list of plain values (`{ 0.0f, 1.0f }`: no nested list, no designator; those lists join and the comment moves above), the body of a braceless `if` / `else` / `for` / `while` (the comment stays trailing: above the body it would cut the head from its body, above the head it would join them; the full pipeline never meets this case because clang-format's `InsertBraces` has already added the braces and the comment moves above the statement inside them), or a statement that is too long even without the comment.
+  Not for `/* */` comments, comments inside the statement, or a statement that is too long even without the comment.
+  Statements with braces are skipped too, except a braced list of plain values such as `{ 0.0f, 1.0f }` (no nested list, no designator): it joins and the comment moves above.
+  On the body of a braceless `if` / `else` / `for` / `while` the comment stays trailing, because above the body it would cut the head from its body.
+  The full pipeline never meets that case: clang-format's `InsertBraces` has already added the braces, and the comment moves above the statement inside them.
   Key `TrailingCommentAbove`.
 - `assignment-rhs-own-line`:
   A right-hand side that wraps at an operator (`+`, `&&`, `?`, ...) starts on the line after `=`, one indent in.
@@ -218,7 +220,7 @@ Keys with their own rules:
 - `ParenOwnLine` is `Calls`, `CallsAndDeclarations`, or `Off`.
   `Calls` moves `(` only for calls: a wrapped declaration keeps `Name(`, unless one of its parameters itself spans lines (a lambda default argument), then it is laid out like a call.
   `CallsAndDeclarations` moves `(` for both calls and declarations.
-- `ParenOwnLineMinArguments: 5` (0 means every wrapped list qualifies) limits either mode to lists with at least that many top-level arguments or parameters that span lines AND are past `ColumnLimit`.
+- `ParenOwnLineMinArguments: 5` limits either mode to lists with at least that many top-level arguments or parameters that span lines AND are past `ColumnLimit`.
   Joined onto the `Name(` line (with the rest of the `)` line, trailing comments left out) they would not fit; shorter lists, and lists the author broke that would fit, keep their layout.
   A list with a comment inside never fits.
   Template argument commas do not count.
@@ -234,14 +236,18 @@ Keys with their own rules:
 
 ### KeepAuthorBreaks and OneOperandPerLine
 
-clang-format joins or moves line breaks the author chose on purpose.
+clang-format joins or moves line breaks the author chose.
 With `KeepAuthorBreaks: true` the pipeline notes, in the original text, each construct laid out line by line and puts those breaks back after clang-format and the passes have run:
 
-- an operator chain broken after the operator, with one operand or several per line (every break at the end of a line is kept, the operators inside a line stay joined; a single break counts) (operators from `OneOperandPerLine`, for example `[ "&&", "||", "+" ]`, and always the `|` of a ranges pipeline),
-- a method chain with one `.Call()` / `->Call()` per line,
-- a ternary with one arm per line (every `:` at the end of its line, or every `:` at the start of one),
-- a braced list of plain values written over several lines (no nested braces, brackets or comments; the author's rows and a closing `}` on its own line or after the last value are kept, continuation lines one indent in),
-- a lambda written on one line (clang-format would expand it; the author's spacing inside is kept, and so is the call around it when the lambda is the call's only argument, as in `std::views::filter([](int item) { ... })`).
+- an operator chain broken after the operator, with one operand or several per line.
+  The operators are those of `OneOperandPerLine`, for example `[ "&&", "||", "+" ]`, and always the `|` of a ranges pipeline.
+  Every break at the end of a line is kept, a single one too; the operators inside a line stay joined.
+- a method chain with one `.Call()` / `->Call()` per line.
+- a ternary with one arm per line (every `:` at the end of its line, or every `:` at the start of one).
+- a braced list of plain values written over several lines (no nested braces, brackets or comments).
+  The author's rows are kept, and so is a closing `}` on its own line or after the last value; continuation lines are one indent in.
+- a lambda written on one line, which clang-format would expand.
+  The author's spacing inside is kept, and so is the call around it when the lambda is the call's only argument, as in `std::views::filter([](int item) { ... })`.
 
 Constructs are matched by their token sequence, never by line number.
 Anything not recorded is never touched; a construct with a comment inside is not recorded; the same tokens laid out two different ways in one file are ignored.
@@ -251,7 +257,9 @@ A chain the author did not write one operand per line gets clang-format's balanc
 It is applied after the last clang-format round, so it needs the original text: the command line does this by itself.
 `--server` takes the original text as an optional fifth number on the `F` header (`F <nameLen> <textLen> <first> <last> <origLen>`, `origLen` more bytes follow the text); without it the server cannot keep breaks.
 Range runs (`--lines`) do not restore breaks.
-Legacy `key = value` files (`passes`, `expand_min_fields`, `matrix_size`) are still read and print an upgrade hint: an empty `passes =` means no pass, a line without `=`, an unknown key or an unknown pass name only warns or is skipped, and an unreadable `.codeformat` found by searching is skipped.
+Legacy `key = value` files (`passes`, `expand_min_fields`, `matrix_size`) are still read and print an upgrade hint.
+In them an empty `passes =` means no pass, and a line without `=`, an unknown key or an unknown pass name only warns or is skipped.
+An unreadable `.codeformat` found by searching is skipped.
 Command-line options are read after the file and win.
 
 With `--clang-format` the pair clang-format + codeformat repeats until nothing changes.

@@ -1,26 +1,11 @@
 # engine::platform
 
-This page explains `Source/Platform`, a thin layer for what SDL does not give an application on Windows, Linux, Android and HarmonyOS.
-Read it when you need thread roles, trace markers, thermal state, bundled assets, safe file writes or crash files, or when you port to a new platform.
-It covers:
-
-- thread priority and core placement
-- system trace markers
-- thermal state
-- frame limiter with idle rest
-- access to bundled data
-- reading whole files by UTF-8 path, and `content://` URIs on Android
-- virtual memory
-- file change notification
-- crash files
-- atomic file writing
-- a file lock that keeps running copies of the editor apart
-- an idle gate that skips redraws of an unchanged picture
+SDL gives the application its window, input, audio and lifecycle.
+`Source/Platform` is a thin layer for what SDL has no equivalent for on Windows, Linux, Android and HarmonyOS: thread roles, trace markers, thermal state, frame pacing, files and crash files.
 
 ## Used by
 
-Each entry below names the module, its state and who calls it.
-`used` has a caller in an application or another library, `wired next` has no application caller yet, `study` is working code that only tests exercise.
+`used` has a caller in an application or another library; `study` is working code that only tests exercise.
 
 - **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/EditorHost.cpp`).
 - **`FileWrite`** (used): editor documents and settings, scene JSON.
@@ -48,10 +33,7 @@ Each entry below names the module, its state and who calls it.
 - **`IdleRedraw`** (used):
   the editor loop (`Source/Editor/EditorHost.cpp`); only in an interactive window, never in a scripted or frame-counted run.
 - **`ContentURI`** (used):
-  `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
-
-SDL stays responsible for the window, input, audio and the app lifecycle.
-This module only adds the calls SDL has no equivalent for.
+  `content://` URIs on Android; `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
 
 Each call has a desktop implementation for Windows and Linux, and two mobile ones.
 The compiler's predefined macros choose between them at compile time: `_WIN32`, `__ANDROID__`, `__OHOS__` and `__linux__`.
@@ -62,9 +44,10 @@ Nothing throws.
 There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
 > **Status:** the Android and HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
-> The editor, which creates the platform context and applies the job-worker role, ran on an Android phone (Android 16) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)). What each call returned there, and the other calls (hint session, thermal polling, file watching, crash files), were not checked on a device.
+> The editor, which creates the platform context and applies the job-worker role, ran on an Android phone (Android 16) and on an OpenHarmony x86_64 emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
+> What each call returned there, and the other calls (hint session, thermal polling, file watching, crash files), were not checked on a device.
 > The desktop paths and all pure logic have unit tests (`Source/Platform/Tests/`).
-> The file watcher and crash files work on Windows and Linux, with real folders and real crashes, and they compile for Android and HarmonyOS.
+> The file watcher and crash files work on Windows and Linux, and they compile for Android and HarmonyOS.
 
 ## Start-up
 
@@ -86,8 +69,6 @@ platform::DestroyPlatformContext(platformContext);
 ### Thread roles and core placement (`ThreadQos.h`)
 
 `ThreadRole` selects a row of `ThreadRolePolicy`.
-The roles are `MAIN`, `RENDER`, `JOB_WORKER`, `STREAMING` and `BACKGROUND`.
-A row holds priority, core class and the power-throttling opt-in.
 `platform::ApplyThreadRole(context, role)` applies it to the calling thread.
 
 The policy table ([ThreadQos.cpp](../../Source/Platform/ThreadQos.cpp#L39-L66)) is data, one row per role:
@@ -112,7 +93,7 @@ How a row becomes an operating-system call:
   A mask is one `u64`, so only the first 64 cores are placed.
 - **Placement**:
   an efficiency role is always restricted to the efficiency mask when the topology is known.
-  A performance role is restricted to the performance mask only with `m_PinPerformanceRoles`; otherwise it is left to the scheduler.
+  A performance role is restricted to the performance mask only with `PlatformDesc::m_PinPerformanceRoles`; otherwise it is left to the scheduler.
   Windows uses `SetThreadSelectedCpuSets` with the matching CPU-set ids, Linux and Android use `sched_setaffinity`.
 - **Power throttling** (Windows EcoQoS) is set explicitly for every role:
   only `BACKGROUND` allows it, and the other roles turn it off, so Windows cannot demote a main or worker thread to an efficiency core by its own choice.
@@ -122,25 +103,12 @@ Cost:
 a role is applied once per thread at start, a handful of system calls; nothing runs per frame.
 The Android hint session is the one exception: it needs one `ReportFrameDuration` call per frame.
 
-- **Windows**:
-  `SetThreadPriority`.
-  Core placement: `SetThreadSelectedCpuSets` from `GetSystemCpuSetInformation` efficiency classes (background role on efficiency cores).
-  Notes: `SetThreadInformation(ThreadPowerThrottling)`: EcoQoS only for `BACKGROUND`.
-- **Linux**:
-  `setpriority` on the thread id.
-  Core placement: `sched_setaffinity`.
-  Notes: raising priority needs privilege: `PERMISSION_DENIED`, the rest still applied.
-- **Android**:
-  `setpriority` on the thread id.
-  Core placement: `sched_setaffinity` from `cpu_capacity` or `cpuinfo_max_freq` in sysfs.
-  Notes: sysfs may be hidden from apps: then no placement (`QueryCPUTopology` returns `NOT_SUPPORTED`); the hint session below is the main tool.
-- **HarmonyOS**:
-  `OH_QoS_SetThreadQoS` (`QOS_BACKGROUND` to `QOS_USER_INTERACTIVE`).
-  Core placement: none; the system places the thread by QoS level.
-  Notes: the `ThreadPriority` enum has the same order as `QoS_Level` (checked by `static_assert`).
-
-Performance roles are not pinned to big cores unless `PlatformDesc::m_PinPerformanceRoles` is set.
-Efficiency roles always stay on efficiency cores when the topology is known.
+- **Windows**: `SetThreadPriority`, `SetThreadSelectedCpuSets` with the efficiency classes of `GetSystemCpuSetInformation`, and `SetThreadInformation(ThreadPowerThrottling)`.
+- **Linux**: `setpriority` on the thread id and `sched_setaffinity`.
+- **Android**: the same two calls.
+  sysfs may be hidden from apps; then there is no placement (`QueryCPUTopology` returns `NOT_SUPPORTED`), and the hint session below is the main tool.
+- **HarmonyOS**: `OH_QoS_SetThreadQoS` (`QOS_BACKGROUND` to `QOS_USER_INTERACTIVE`); the system places the thread by QoS level.
+  The `ThreadPriority` enum has the same order as `QoS_Level` (checked by `static_assert`).
 
 **Job workers.** `jobs::JobSystemDesc` has an optional `m_WorkerStartCallback`.
 `platform::ApplyJobWorkerRoleCallback` fits it:
@@ -154,7 +122,7 @@ jobs::JobSystem system({ .m_WorkerThreadCount = 8,
 Each worker applies `ThreadRole::JOB_WORKER` to itself and registers its thread id for the hint session.
 The editor wraps the callback in its own `StartEditorWorker`, which also registers the worker with the crash handler, so a stack overflow on a worker is still written down.
 The creating thread is not a worker and does not run the callback.
-Today only the `JOB_WORKER` role is applied by application code; the other roles, `CreateFrameHintSession` and `ReportFrameDuration` have callers only in the tests (`Source/Platform/Tests/PlatformTests.cpp`).
+Only the `JOB_WORKER` role is applied by application code; the other roles, `CreateFrameHintSession` and `ReportFrameDuration` have callers only in the tests (`Source/Platform/Tests/PlatformTests.cpp`).
 
 **Frame hint session (Android 13, API 33 and later).** `APerformanceHint` lets the system pick core and frequency from the frame time the app reports.
 
@@ -219,7 +187,7 @@ It measures the time the frame took, rests the remainder, and returns the rest i
 - Idle means `m_IdleAfterFrames` frames in a row reported no change; the editor reports a change when SDL delivered an event.
   The next event returns to the full rate at once.
 - When several rates apply the slowest wins.
-- The rest is a sleep followed by a spin of the last 1.5 ms, because a sleep can wake late.
+- The rest is a sleep followed by a spin of the last 1.5 ms, because a sleep can wake a millisecond or more late.
   The next frame is measured from the due time, so a late wake-up does not slow the following frames.
   A frame that overran does not rest and carries no debt.
 - No threads:
@@ -241,16 +209,11 @@ flowchart TD
 ```
 
 - Cost: a sleeping rest uses no CPU.
-  The spin keeps one core busy for at most `m_SpinNanoseconds` (1.5 ms) per frame, which is 9 percent of a 16.7 ms frame at 60 fps (arithmetic from the defaults).
-- Why spin at the end:
-  a sleep can wake a millisecond or more late, and the due time is fixed by the display rate.
-- Why measure from the due time:
-  a late wake-up of one frame then does not push every following frame later.
+  The spin keeps one core busy for at most `m_SpinNanoseconds` (1.5 ms) per frame, which is 9 percent of a 16.7 ms frame at 60 fps.
 
 With the frame limiter on, the editor calls it at the end of every frame in this order:
-`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3401-L3428)).
-Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1394-L1399)).
-
+`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3417-L3445)).
+Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1431-L1437)).
 
 - **Windows**:
   `QueryPerformanceCounter`.
@@ -269,10 +232,9 @@ An editor whose picture has not changed for `IdleRedrawConfig::m_IdleAfterFrames
 The caller fills an `IdleRedrawFrame` after every drawn frame and calls `NoteIdleRedrawFrame`; the functions are pure and the caller does the waiting.
 `IsIdleRedrawAllowed` is false for headless, scripted, frame-counted and benchmark runs, which draw every frame.
 
-With the defaults the two work together like this (arithmetic from the defaults, not a measurement):
+With the defaults the two work together like this:
 the first 30 unchanged frames run at the normal rate (0.5 s at 60 fps), the next 90 at the idle rate of 15 fps (6 s), and from frame 120 the loop waits for an event, drawing about 4 frames per second at most (one per 250 ms keep-alive).
 Any input restarts both counts.
-Source: the defaults in `Source/Platform/FrameLimiter.h` and `Source/Platform/IdleRedraw.h`.
 
 ```mermaid
 flowchart TD
@@ -284,7 +246,6 @@ flowchart TD
     E --> F["NoteIdleRedrawFrame, then EndFrame rests"]
     F --> A
 ```
-
 
 ### Bundled assets (`Assets.h`)
 
@@ -359,16 +320,15 @@ The paths stay valid until the next poll.
 
 How a poll works:
 it clears its own text and change tables, makes one non-blocking system call (`GetOverlappedResult` without waiting on Windows, a non-blocking `read` of the `inotify` descriptor on Linux, Android and HarmonyOS), turns the raw records into `FileChange` rows with relative UTF-8 paths, and returns.
-A burst the system dropped is reported once as `OVERFLOWED`.
 `CollapseFileChanges` then removes repeats of the same type and path inside one batch in place, keeping the first (a quadratic loop, fine for the few rows of one frame).
 So the cost per poll is one system call plus the rows it returns, with no thread and no lock.
 
-`OVERFLOWED` means the system dropped changes (a large burst): treat everything as changed.
+`OVERFLOWED`, reported once per burst, means the system dropped changes: treat everything as changed.
 A recursive Linux watcher scans the tree again after an overflow, so folders created during the burst are watched and folders moved out of the root no longer are.
 A sub-folder that may not be read stays unwatched until a change of its permissions makes it readable; an unreadable root is `PERMISSION_DENIED`.
 A renamed file gives `RENAMED_FROM` and `RENAMED_TO`.
 Moving it out of the watched folder gives only `RENAMED_FROM` on Linux.
-On Windows the system's own report is mapped (`FILE_ACTION_REMOVED` gives `REMOVED`); no test moves a file out of the folder.
+On Windows the system's own report is mapped (`FILE_ACTION_REMOVED` gives `REMOVED`).
 
 - **Windows**:
   one `ReadDirectoryChangesW` always outstanding with `OVERLAPPED`; the poll calls `GetOverlappedResult` without waiting.

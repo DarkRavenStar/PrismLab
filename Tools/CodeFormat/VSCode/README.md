@@ -1,11 +1,8 @@
 # PrismLab Code Formatter (VS Code extension)
 
-This page is for anyone who uses or changes the VS Code extension of the shared C++ style.
-It covers what the extension does, what it needs, how to install it and how to build and test it.
-The project side (switching a project on with `.codeformat`) is in [Docs/CodeFormat/README.md](../../../Docs/CodeFormat/README.md).
-
-It is one global extension for the shared C++ style (PrismLab and any other project with a `.codeformat` file).
-It sits beside clangd; clangd stays the IntelliSense engine.
+One extension formats C++ and helps with designated initializers and meta tags, in PrismLab and in any other project with a `.codeformat` file.
+It works beside clangd, which stays the IntelliSense engine.
+How to switch a project on with `.codeformat` is in [Docs/CodeFormat/README.md](../../../Docs/CodeFormat/README.md).
 The program is `CodeFormat.exe`; the other inner names are lowercase: extension id `codeformat.codeformat-cpp`, `.codeformat`, settings `codeformat.*`.
 Style rules: the coding standard, in [Docs/Style](../../../Docs/Style/README.md).
 
@@ -30,7 +27,7 @@ To remove it: `code --uninstall-extension codeformat.codeformat-cpp`.
   The four path settings are global and can be overridden per workspace or folder (scope machine-overridable).
 - Compile flags: `compile_commands.json` or `compile_flags.txt` in a parent folder of the file (or `codeformat.compileCommandsDir`); default `-std=c++20`.
 
-The extension starts its own clangd for AST queries (indexing off, one process per window), so it works without the clangd extension; it does not replace it.
+The extension starts its own clangd for AST queries (indexing off, one process per window), so it works without the clangd extension.
 
 With the clangd extension active, clangd also offers its own designator entry per field (ranked by fuzzy score).
 The extension uses clangd's public API (`getApi(1).languageClient`) and wraps its completion middleware.
@@ -38,7 +35,7 @@ Inside a designated initializer it resolved, clangd's entries that name one of t
 Everywhere else clangd's answer is untouched.
 
 - `codeformat.completion.mode`: `on` (default) or `off` (then clangd's entries stay).
-- If a clangd extension update changes the middleware shape, the hook does nothing and the duplicates return; the host test would fail.
+- If a clangd extension update changes the middleware shape, the hook does nothing and the duplicates return.
 
 ## Parts
 
@@ -101,14 +98,12 @@ Details:
   `Syntaxes/MetaTag.injection.json` injects the C++ grammar between `[[meta::name` and `]]` inside a `//` comment; other comments are untouched.
   It is tested by tokenizing with the installed VS Code's own `vscode-textmate` (`Tests/Unit/MetaTag.test.ts`, skipped without VS Code).
 - Completion and hover:
-  fields come from the real struct, so they can never drift from the code.
-  Completion lists only fields not yet written in the tag, in declaration order; hover shows `type name`.
+  hover shows `type name`.
   Tag names (`meta::` completion) and argument checking are not built: they need the tag list from metagen.
 - clangd and the tag lines:
-  clangd attaches the comment lines above a declaration to its hover documentation, so each `//[[meta::...]]` line appears there (verified against clangd: the tags are joined with the ordinary comment text in one paragraph).
+  clangd attaches the comment lines above a declaration to its hover documentation, so each `//[[meta::...]]` line appears there, joined with the ordinary comment text in one paragraph.
   `codeformat.hover.metaTags` = `hide` removes them from clangd's hover text (through the clangd extension's hover middleware); the default is `show`.
   The command **PrismLab Code Formatter: Show or Hide //[[meta::...]] Tags in Hover** flips it.
-  The strip function is unit-tested; the live middleware path is not covered by a host test yet.
 
 ### (f) Own-line layouts
 
@@ -131,7 +126,6 @@ Tests:
 - Manual check:
   open `Tests/Fixtures/LayoutColours.cpp`; each own-line block must look like the one-line lines 8 and 9.
   The picture `Docs/CodeFormat/Examples/LayoutColoursBeforeAfter.png` shows before and after.
-  Measured: `CallDefaultLambdaB` #9CDCFE before, #DCDCAA after; `function`, `tuple`, `array` #9CDCFE or white before, #4EC9B0 after.
 
 ### (g) Guide links
 
@@ -146,8 +140,7 @@ Intent patterns (author line breaks that carry meaning) are left alone by the fo
 
 ### Failing closed
 
-Everything fails closed:
-if the type or the fields cannot be determined (no clangd, no clang, a macro that hides the braces, a template not instantiated), nothing is offered and nothing is changed.
+If the type or the fields cannot be determined (no clangd, no clang, a macro that hides the braces, a template not instantiated), nothing is offered and nothing is changed.
 Braced lists written inside a macro argument list (`MAKE(.a = 1)`) are not lists to the scanner and are left alone.
 
 ## Command line: reorder-initializers

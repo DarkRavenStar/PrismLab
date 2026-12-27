@@ -83,7 +83,7 @@ struct Token
 //   This folder's own example is StyleExampleTypes.h, included below.
 //   One header and its .cpp share the stem (HandlePool.h / HandlePool.cpp).
 //   Folders under Source/ are PascalCase.
-//   The top-level Cmake/, Docs/, Platform/, Tests/, ThirdParty/ and Tools/ keep their lowercase names.
+//   So are the top-level Cmake/, Docs/, Platform/, Tests/, ThirdParty/ and Tools/.
 //   GOOD ->  #include "StyleExampleTypes.h"      (Core/HandlePool.h, Render/TextureCache.cpp, Editor/ThemeColors.h)
 //   BAD  ->  #include "style_example_types.h"    (HandlePool.h, types.h)
 
@@ -100,7 +100,7 @@ struct Token
 //   // Arena: linear allocator over one block; free everything at once with ResetArena or rewind to a mark.
 //   // Three backings: a heap block (CreateArena), memory you own (CreateArenaFromBuffer), or reserved address space.
 //   #pragma once
-// Checked by: review.
+// Checked by: Tools/Lint.py (the path line); review.
 
 // [header.guard] #pragma once, directly after the file header.
 //   No include guards.

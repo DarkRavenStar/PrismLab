@@ -1,15 +1,13 @@
 # Source/Jobs benchmarks
 
-This page is for anyone choosing or changing a `JobSystemDesc` variant, or checking why the defaults are what they are.
-It records what each job-system variant costs on one machine, and the defaults that follow from it.
-To run the benchmarks yourself, see [Reproduce](#reproduce) at the end.
-
-The variants are picked with `JobSystemDesc`: `m_QueueType`, `m_WakeType`, `m_ParallelForType` and `m_WaitType`.
-See [JobSystem.h](../../Source/Jobs/JobSystem.h).
+The job system has several queues, wake-ups, `ParallelFor` strategies and waits.
+`JobSystemDesc` selects them with `m_QueueType`, `m_WakeType`, `m_ParallelForType` and `m_WaitType` ([JobSystem.h](../../Source/Jobs/JobSystem.h)).
+The tables below give the cost of each variant on one machine, and the defaults follow from them.
+The commands are under [Reproduce](#reproduce).
 
 ## Summary
 
-The defaults of `JobSystemDesc` are the rows marked default: Queue, Wake, ParallelFor and Wait (`HELP`).
+The defaults of `JobSystemDesc` are the picks in the rows Queue, Wake, ParallelFor and Wait.
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -20,11 +18,9 @@ The defaults of `JobSystemDesc` are the rows marked default: Queue, Wake, Parall
 | Wait (default) | `JobWaitType::HELP` | help-while-wait: as fast or faster in most throughput tests, and in frame-shaped work from 12 threads up ("Fiber wait", "Frame-shaped work") |
 | Not a default | `JobWaitType::SUSPEND_FIBER` | shorter frame tails at 4 and 8 threads and about half the 99th-percentile wait-to-resume latency inside long jobs; see "When to choose which" |
 
-At 4 to 28 threads the defaults beat the `baseline` configuration in every test.
-Most tests are several times faster.
+At 4 to 28 threads the defaults beat the `baseline` configuration in every test, and most tests are several times faster.
 At 2 threads tiny-own is slower (76 against 63 ns) and tiny-batch is level.
-Recursive fork-join (`fib`) also beats the baseline.
-It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against the baseline").
+Recursive fork-join (`fib`) takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against the baseline").
 
 ## Machine and method
 
@@ -40,7 +36,6 @@ It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against th
 - 1 thread is inline mode (no workers), the same code for every variant, so it is run once and repeated in each column.
 - Source:
   `JobsBench` (Source/Jobs/Bench/JobsBench.cpp) for the variant tables and the sections that name it, `EngineJobsFrameBench` (Source/Jobs/Bench/JobsFrameBench.cpp) for the frame-shaped tables.
-  Sections whose test has no benchmark source in the tree say so.
 
 ### The tables
 
@@ -51,7 +46,7 @@ It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against th
 
 ### How the results are checked
 
-Every repeat checks its results, so a fast wrong answer cannot pass for a fast right one.
+Every repeat checks its results.
 A mismatch prints `WRONG RESULT` and stops the sweep:
 
 - tiny:
@@ -61,8 +56,7 @@ A mismatch prints `WRONG RESULT` and stops the sweep:
 - tiny-own and tiny-batch: the per-thread counters must add up to 2 x 2^20.
 - fib(27) must return 196,418.
 
-The tests are stricter.
-They run every variant at 1 and 8 workers ([JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp), `JobsEveryVariantGivesTheSameResults`): every ParallelFor index is hit exactly once and every chunk has the bounds `[chunk x minimumItemsPerJob, min(count, (chunk + 1) x minimumItemsPerJob))`.
+`JobsEveryVariantGivesTheSameResults` in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp) runs every variant at 1 and 8 workers and is stricter: every ParallelFor index is hit exactly once and every chunk has the bounds `[chunk x minimumItemsPerJob, min(count, (chunk + 1) x minimumItemsPerJob))`.
 
 ## The variants
 
@@ -212,24 +206,20 @@ The baseline row uses a separate implementation of the spin-locked deque with th
 From the tables above (`chaselev+futex+split+fiber` against `chaselev+futex+split`) and the fork-join table:
 
 - tiny-batch and fan-out:
-  level with `HELP` at every thread count; ParallelFor is within 30 % either way (10 to 19 ns per chunk, the noise of that test).
+  within about 20 % of `HELP`, faster at some thread counts and slower at others; ParallelFor is within 30 % either way (10 to 19 ns per chunk, the noise of that test).
 - tiny and tiny-own: level from 4 threads up.
   At 2 threads they are 22 to 27 percent slower (96 and 97 against 78 and 76 ns per job).
 - fib(27):
   level up to 8 threads, 3 to 11 percent slower at 12 to 28 threads.
 
-In these throughput tests it is rarely faster.
-Frame-shaped work, where it can be, is the next section.
+In these throughput tests it is rarely faster; it can be in frame-shaped work (see "Frame-shaped work").
 Not measured on Linux, Android and HarmonyOS (the hand-written switch).
 
 ## HELP against SUSPEND_FIBER (2026-11-07)
 
 - `JobsBench 7`: 7 workers, so 8 threads.
 - Variant `chaselev` + `futex` + `split`, best of 5.
-- Machine:
-  Intel Core i7-14700KF (20 cores, 28 logical processors), Windows 11.
-- Build: MSVC 19.40.33821 Release (`/O2`), engine preset `msvc`.
-- Nothing else running.
+- Machine and build as under "Machine and method", nothing else running.
 
 | Wait kind | tiny ns/job | tiny-own ns/job | tiny-batch ns/job | ParallelFor ns/chunk | fan-out/in us/round | fib(27) ms |
 |---|---|---|---|---|---|---|
@@ -237,19 +227,15 @@ Not measured on Linux, Android and HarmonyOS (the hand-written switch).
 | `SUSPEND_FIBER` | 169.6 | 166.5 | 141.5 | 15.1 | 10.15 | 2.95 |
 
 The fib column is the total time of the benchmark's fork-join test.
-Its "ns/job" figure divides that total by a different job count, so it is not repeated here.
 Both runs agree with the tables above.
 The fiber wait is within 5 percent of `HELP` on every test but fan-out/in, where it is 7 percent faster.
-It is no clear gain.
 
 ## Reading the tables
 
 ### Inline mode
 
-Inline mode is `JobSystem(0)`:
-no worker threads, and `Submit` runs the job immediately on the calling thread, in submission order.
-There is no queue, no counter traffic and no other thread.
-So it is the floor for the cost of the job API itself.
+Inline mode is `JobSystem(0)`: `Submit` runs the job immediately on the calling thread, in submission order.
+Without a queue, counter traffic or other threads, it is the floor for the cost of the job API itself.
 It is also the easiest mode to step through in a debugger.
 Where its 9.5 to 11.7 ns per job go, from the 1-thread rows:
 
@@ -268,11 +254,9 @@ Where its 9.5 to 11.7 ns per job go, from the 1-thread rows:
 ### One producer, many threads (tiny, tiny-own, tiny-batch)
 
 Every job is created on one core and run on another.
-So each job moves its record and the queue indices between cores.
-That transfer, not the job, is what these rows measure.
-More threads make it worse with a locked deque.
-Every thief spins on the one lock that the producer also needs.
-So `baseline` goes from 141 ns per job at 2 threads to 1,482 at 28.
+So each job moves its record and the queue indices between cores, and these rows measure that transfer.
+More threads make it worse with a locked deque, because every thief spins on the one lock that the producer also needs:
+`baseline` goes from 141 ns per job at 2 threads to 1,482 at 28.
 Chase-Lev thieves never block the producer, so it stays near 200 to 235 ns from 20 threads up.
 The shared ring spreads the consumers over different cells, which is why it stays flat near 70 to 81 ns.
 Real engine jobs run for microseconds, so this per-job overhead is a small fraction of their time.
@@ -281,9 +265,8 @@ The fan-out / fan-in test shows that case.
 ### ParallelFor
 
 With `ONE_JOB_PER_CHUNK` every one of the 65,536 chunks is a queued job and pays the one-producer cost above.
-With `LAZY_BINARY_SPLITTING` a thread runs chunks in a plain loop.
-It splits only when its own queue has run dry.
-So a whole run makes a few hundred queue operations instead of 65,536.
+With `LAZY_BINARY_SPLITTING` a thread runs chunks in a plain loop and splits only when its own queue has run dry.
+A whole run makes a few hundred queue operations instead of 65,536.
 What remains per chunk is the loop and the job body.
 Here the body is one atomic add on a sum shared by all threads.
 That costs about 4.5 ns alone and 9 to 18 ns when 2 to 28 threads contend for that one cache line.
@@ -301,8 +284,7 @@ Going from 16 to 28 threads adds 12 threads but only 1.5 times the speed.
 That fits with those threads landing on efficiency cores and on the second hardware thread of busy performance cores.
 Both are slower than a performance core of its own.
 The benchmark does not pin threads, so the core type each thread ran on is not recorded.
-Every variant scales the same way.
-They differ only by a constant cost per job.
+Every variant scales the same way and differs only by a constant cost per job.
 
 ## Known limits
 
@@ -447,8 +429,7 @@ The table gives the wait-to-resume latency of the parents:
 - With `HELP` that job runs on top of the parent's stack.
 - With `SUSPEND_FIBER` the parent's fiber is parked and resumes only on its own thread.
   That thread is busy with the unrelated job until it ends.
-  A fiber wait that let another thread resume the parent would avoid this.
-  This one does not.
+  Letting another thread resume the parent would avoid this; this fiber wait does not do that.
 - At 2 and 4 threads most parents find their children still in their own deque and run them themselves.
   The median is 0, because there is no unrelated job to pick up.
   At 4 threads more than 1 percent of the fiber waits still hit one: the 99th percentile is 1,982 against 0 us.
@@ -456,8 +437,7 @@ The table gives the wait-to-resume latency of the parents:
 
 ### The background lane against inversion
 
-This is the same inversion case, with the unrelated 2 ms job submitted through `SubmitBackground`.
-It ran on 2026-11-10 on the same machine.
+Here the unrelated 2 ms job of the inversion case is submitted through `SubmitBackground` (2026-11-10, same machine).
 The table gives the wait-to-resume latency of the parents:
 
 | Threads | Unrelated job | wait median (us) | wait p99 (us) | wait worst (us) |
@@ -482,8 +462,7 @@ Times are us from submit to return, as a range over 3 process runs.
 
 ### Cost on the default path
 
-`SubmitBackground`, the lane and `IsolationScope` add no work per job on the default path.
-They add only one comparison in `SubmitJob` and `Wait` and one bit test in `RunJob`.
+On the default path `SubmitBackground`, the lane and `IsolationScope` cost one comparison in `SubmitJob` and `Wait` and one bit test in `RunJob`.
 `JobsBench` on the default variant with the lane built in (2026-11-10), 5 process runs, given as median and then range in brackets:
 
 | Test | 8 threads | 28 threads |
@@ -511,8 +490,9 @@ They add only one comparison in `SubmitJob` and `Wait` and one bit test in `RunJ
 
 ## Reproduce
 
-From the repository root, after building `JobsBench` in Release with the `msvc` preset
-(`cmake --build --preset msvc-release --target JobsBench`; the benchmark exists when `ENGINE_JOBS_ENABLE_VARIANTS` is on, which is the default in a build with tests):
+Build `JobsBench` in Release with `cmake --build --preset msvc-release --target JobsBench`.
+The target exists when `ENGINE_JOBS_ENABLE_VARIANTS` is on, which is the default in a build with tests.
+Then, from the repository root:
 
 ```
 python -I Source/Jobs/Bench/JobsSweep.py Build/MSVC/Bin/Release/JobsBench.exe --csv sweep.csv --markdown sweep.md
@@ -521,19 +501,17 @@ python -I Source/Jobs/Bench/JobsSweep.py Build/MSVC/Bin/Release/JobsBench.exe --
 One cell by hand: `JobsBench 27 chaselev futex split` (27 workers + the producer = 28 threads).
 
 Frame-shaped work:
-`EngineJobsFrameBench [--threads 2,4,8,...] [--frames 1000] [--rounds 200]` (same build folder, built the same way) prints the frame table and the inversion table (one `HELP, background lane` row per thread count).
+`EngineJobsFrameBench [--threads 2,4,8,...] [--frames 1000] [--rounds 200]`, built the same way, prints the frame table and the inversion table.
+The inversion table has one `HELP, background lane` row per thread count.
 
 ## Timing run 2026-12-25
 
-Build preset `msvc-release`.
-Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
-Each value is the median of the runs given for each benchmark.
-Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
-Each table shows the largest sizes only.
+Release build (`msvc-release`, MSVC 19.40.33821.0) on an Intel Core i7-14700KF (20 cores, 28 threads) with 32 GB and Windows 11 Home 10.0.26300.
+Each value is the median of the runs given with the command; the tables show the largest sizes only.
 
 ### `EngineJobsBurstBench`
 
-Command: `Build\MSVC\Bin\Release\EngineJobsBurstBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineJobsBurstBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -546,7 +524,7 @@ Command: `Build\MSVC\Bin\Release\EngineJobsBurstBench.exe`; 3 run(s).
 
 ### `EngineJobsFrameBench`
 
-Command: `Build\MSVC\Bin\Release\EngineJobsFrameBench.exe`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\EngineJobsFrameBench.exe`; 1 run.
 
 | label | median | unit |
 |---|---:|---|

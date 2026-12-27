@@ -119,19 +119,17 @@ The state is `IsModified` against `m_Saved`.
 
 - Read [UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L283): `UndoAfterEditKeepsTheOldBranch` is the picture above as `CHECK` lines.
 - Open a `UndoHistory` in the debugger with the natvis; click through `m_Steps` and `m_Changes`.
-- Delete a node in a test graph, undo, and compare the handle before and after: it is equal, not just equivalent.
+- Delete a node in a test graph, undo, and compare the handle before and after: they are equal.
 
 ## Without the VS Code extension
 
 The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-Everything works without it.
 
 - On GitHub, a link ending in `#L1003` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Undo/UndoHistory.cpp:1003` from the repository root.
 - A header line `// Guide: Docs/Learn/05-UndoTree.md` is a plain path: copy it into `Ctrl+P`.
 - Without Visual Studio or GDB, read the tables as plain rows: print `history.m_Steps` and `history.m_Changes` with any debugger.
-- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

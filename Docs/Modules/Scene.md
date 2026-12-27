@@ -1,7 +1,6 @@
 # Source/Scene (`scene::`)
 
-This page explains `Source/Scene`, the editor scene stored as data-oriented tables.
-Read it to add scene data, change how transforms update, or save and load a scene.
+`Source/Scene` stores the editor scene as data-oriented tables.
 The scene holds:
 
 - Nodes in a hierarchy with local and world transforms.
@@ -15,15 +14,15 @@ It is host-free, so it builds with every preset.
 The Android and OpenHarmony presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
 The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor/OutlinerPanel.h)) is the user interface on top of it.
 
-- **[Transform.h](../../Source/Scene/Transform.h)**:
+- [Transform.h](../../Source/Scene/Transform.h):
   `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine`.
-- **[Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp)**:
+- [Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp):
   `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks.
-- **[SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp)**: undo / redo of rename, reparent, local transform, visibility, and adding and deleting nodes on the undo tree (`SCENE_CHANGES`); groups.
-- **[ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp)**: fill the scene from a `render::ModelAsset`, and export world matrices and visibility for the model viewer.
-- **[SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)**: save and load through reflection.
-- **[Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp)**: `PrismLabSceneTests` (CTest name `prismlab_scene_tests`).
-- **[Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)**: `PrismLabScenePropagationBench` (not a CTest entry; option `ENGINE_SCENE_BENCH`, OFF by default); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md).
+- [SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp): undo / redo of rename, reparent, local transform, visibility, and adding and deleting nodes on the undo tree (`SCENE_CHANGES`); groups.
+- [ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp): fill the scene from a `render::ModelAsset`, and export world matrices and visibility for the model viewer.
+- [SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp): save and load through reflection.
+- [Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp): `PrismLabSceneTests` (CTest name `prismlab_scene_tests`).
+- [Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp): `PrismLabScenePropagationBench` (not a CTest entry; option `ENGINE_SCENE_BENCH`, OFF by default); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md).
 
 ## How the data is laid out
 
@@ -42,8 +41,15 @@ Rows move only in `FlushStructure`; readers that need level-ordered rows call it
 The flush then removes dead rows and counting-sorts by depth in O(rows).
 A flush with nothing to do costs one flag test.
 
-The saved columns are the reflected part of `SceneTables`.
-They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion`, `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L142-L145)) `m_ModelName` (the model the file was made with) and `m_ModelShapeHash` (a hash of that model's nodes): the Outliner says so when it loads the file onto another model or a changed one.
+The saved columns are the reflected part of `SceneTables`: `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`.
+The file header adds these fields:
+
+- `m_FileVersion`
+- `m_LocalsLayoutHash`: the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load ([Scene.h](../../Source/Scene/Scene.h#L142-L145))
+- `m_ModelName`: the model the file was made with
+- `m_ModelShapeHash`: a hash of that model's nodes
+
+With the last two the Outliner can say that a file was loaded onto another model or a changed one.
 Nothing in `SceneRuntime` is saved: world matrices, depths, handle map, dirty flags, selection and render rows.
 
 ## Usages
@@ -68,7 +74,9 @@ scene::SetSelected(scene, child, true);  scene::CollectSelection(scene, handles)
 scene::SceneCheck check = scene::CheckInvariants(scene);       // after a flush; used by the tests
 ```
 
-Undo / redo on the undo tree of Source/Undo (`history.m_Undo`; undoing and then editing keeps the old branch; `EditCreateNode` and `EditDestroyNodes` record adds and deletes, and a deleted node comes back with its handle and row; after a load, or after `CreateNode` or `DestroyNode` without the history, call `scene::ClearHistory(scene, history)`, because older steps hold handles):
+Undo and redo use the undo tree of Source/Undo (`history.m_Undo`), so undoing and then editing keeps the old branch.
+`EditCreateNode` and `EditDestroyNodes` record adds and deletes, and a deleted node comes back with its handle and row.
+After a load, or after `CreateNode` or `DestroyNode` without the history, call `scene::ClearHistory(scene, history)`, because older steps hold handles.
 
 ```cpp
 #include <Scene/SceneHistory.h>
@@ -81,7 +89,6 @@ scene::UndoEdit(scene, history);  scene::RedoEdit(scene, history);
 scene::JumpToHistoryStep(scene, history, 3);                   // any step of the tree
 ```
 
-glTF and the renderer.
 `ExportInstanceWorlds` writes one world matrix and one visibility flag per model instance, and `render::ViewerSetInstanceTransforms` hands them to the model viewer.
 The editor does this when the scene's transform version changes ([../Editor/ModelViewerGPU.cpp](../../Source/Editor/ModelViewerGPU.cpp)).
 
@@ -124,7 +131,7 @@ A flush moves rows and rewrites `m_SlotRows`, so a handle survives it and a row 
 ### Keeping rows in level order
 
 `CreateNode` appends a row (its cost is the walk up to the root, to check the depth limit) and `SetParent` rewrites one entry of the parent column.
-Both only mark the structure dirty.
+Both mark the structure dirty; `SetParent` first runs a flush that is still pending.
 `FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L896-L927)) repairs the order in one pass of four steps:
 
 1. `ResolveDepths`:
@@ -134,7 +141,7 @@ Both only mark the structure dirty.
    Count the survivors per depth, prefix-sum the counts, and give each survivor the next free place of its depth.
    If every survivor keeps its row, the move is skipped.
 3. `MoveColumnsToNewRows`:
-   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L440-L478)).
+   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L419-L454)).
 4. The level table `m_LevelStarts` is stored and the version counters move.
 
 ```mermaid
@@ -146,8 +153,9 @@ flowchart LR
 
 Cost:
 O(rows) for the flush, plus one pass over each column when rows move, with no comparison sort.
-`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L617-L920)).
-The levels exist because a parent row is always before its child rows; the alternative, a pointer or handle tree walked from the root, makes each node chase memory, and a walk to the root for every node was measured 4 to 60 times slower on every shape but the flat one ([Benchmarks/Scene.md](../Benchmarks/Scene.md#how-the-parent-matrix-is-found-full-recompute)).
+`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L591-L920)).
+With levels a parent row is always before its child rows.
+A pointer or handle tree walked from the root makes each node chase memory, and a walk to the root for every node was measured 4 to 60 times slower on every shape but the flat one ([Benchmarks/Scene.md](../Benchmarks/Scene.md#how-the-parent-matrix-is-found-full-recompute)).
 
 ### Transform propagation
 
@@ -188,12 +196,11 @@ So the "sparse" case (1 percent of the rows edited) is 5 times cheaper than a fu
 `SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp#L74-L150)) reads into a separate scene, runs `CheckSavedColumns` (version, equal column lengths, parents in range, finite transforms, no cycle, depth limit) and repairs rotations that are off unit length.
 It then runs `RebuildRuntime` on the incoming scene (flush, which sorts if the rows are not in level order; allocate handles; mark every row dirty) and only then replaces the content of `scene`, so a bad file leaves the old scene untouched.
 JSON fields are read by name, so a file written with another layout of `LocalTransformComponent` still loads (new fields take their defaults, removed ones are ignored), and the result says "migrated" in `SceneCheck::m_Message`.
-The file is written through `platform::WriteFileAtomically`.
 Rows are saved in level order, so a load needs no sort in the normal case and a parent is always before its children.
 
 ### Memory
 
-Per row the tables take 154 bytes, about 15.4 MB at 100 000 rows (computed, not measured: [Benchmarks/Scene.md](../Benchmarks/Scene.md#memory-per-scene-row)).
+Per row the tables take a computed 154 bytes, about 15.4 MB at 100 000 rows ([Benchmarks/Scene.md](../Benchmarks/Scene.md#memory-per-scene-row)).
 The two largest columns are the name (`std::string`, 32 bytes) and the world matrix (`core::Affine`, 48 bytes).
 
 ## Make your own

@@ -1,9 +1,8 @@
 # Building PrismLab
 
-This page takes you from a fresh machine to a running editor.
-Read it top to bottom the first time: install the prerequisites, get the source, then pick the easiest way (VS Code) or the command line.
-The per-platform sections and the reference tables at the end are for when you need them.
-[TESTING.md](TESTING.md) covers the check script, which builds and tests the presets you name (`--compilers all` leaves out `zig` and the sanitizer presets).
+PrismLab builds on Windows and Linux, and cross-builds for Android and OpenHarmony.
+The first time, install the prerequisites, get the source, then build with VS Code (the easiest way) or from the command line.
+The check script, which builds and tests several presets in one run, is in [TESTING.md](TESTING.md).
 
 ## Contents
 
@@ -36,7 +35,6 @@ If you only want one, take Visual Studio and use the `msvc` preset.
 F5 and Ctrl+Shift+B in VS Code use `msvc`.
 `Tools/Check.py` defaults to `window` (MinGW-w64), so without MinGW pass it `--compilers msvc`.
 
-
 - Visual Studio 2022 with the "Desktop development with C++" workload, or the Build Tools for Visual Studio 2022.
   This is the reference compiler (`msvc`), and `clang-cl` and `clang` use its libraries.
 - MinGW-w64 GCC (preset `window`), optionally with ccache.
@@ -49,7 +47,9 @@ For the GPU parts:
 - A GPU with Vulkan 1.3 (the native Vulkan renderer), or with Direct3D 12 or Vulkan 1.2 (the SDL GPU renderer).
   Without a suitable one, the GPU tests are skipped, not failed (see [TESTING.md](TESTING.md#gpu-tests)).
 
-Without DXC a desktop build still succeeds (the Android APK build does not), but the shaders are skipped: the editor draws a CPU placeholder and the GPU tests report SKIP, so a passing configure, build and `ctest` proves nothing about the GPU.
+Without DXC a desktop build still succeeds, but the shaders are skipped: the editor draws a CPU placeholder and the GPU tests report SKIP.
+A passing build and `ctest` then say nothing about the GPU.
+The Android APK build fails without DXC.
 CMake prints a warning at configure time, and `Tools/Check.py` lists the skipped GPU tests with the reason.
 `-DPRISMLAB_REQUIRE_DXC=ON` (default `OFF`) turns the skip into a failure of the shader step and of the DXC tests of `PrismLabMaterialTests`; `Tools/Check.py --require dxc` sets it.
 
@@ -64,7 +64,7 @@ Optional:
 - Node.js and npm, for the VS Code extension and its unit tests; `Tools/Check.py --compilers all` needs them.
 - The Tracy profiler, to look at a `--profile` run (the client is built in by default).
 
-On a new machine, run this first; it prints each main toolchain (`window`, `msvc`, `clang-cl`, `clang`, `zig`, the Android, OpenHarmony and Linux presets) with `found`, or `MISSING` and the reason:
+On a new machine, run this first; it prints `found` for each main toolchain, or `MISSING` and the reason:
 
 ```powershell
 python -I Tools/Toolchains.py list
@@ -101,13 +101,13 @@ A normal build, which includes the tests, still compiles metagen.
    On Windows this runs the launch configuration `msvc: editor (Debug)`: it fetches missing submodules, configures and builds the `msvc` preset, then starts the editor in the debugger.
 
 You do not need a Visual Studio developer prompt.
-The `msvc`, `clang-cl` and `window` tasks run their commands through `Tools/Toolchains.py` (the `msvc` and `clang-cl` build tasks through `Tools/RunEditor.py`, which calls it).
-It finds Visual Studio with `vswhere` and loads its environment for that one command, so F5 works from a plain VS Code window.
+The `msvc`, `clang-cl` and `window` tasks run their commands through `Tools/Toolchains.py`, directly or through `Tools/RunEditor.py`.
+`Toolchains.py` finds Visual Studio with `vswhere` and loads its environment for that one command, so F5 works from a plain VS Code window.
 
 Other useful entries:
 
 - Launch configurations: `msvc: editor (Release)`, `clang-cl: editor (Debug)`, and `window: editor (gdb)` for the MinGW build (needs `gdb` on `PATH`).
-- Tasks: `msvc: build`, `msvc: test`, `msvc: build (release)`, `msvc: test (release)`, `window: configure`, `window: build`, `window: test`, `window: run editor`, `prismlab: check (window)`, `prismlab: lint`, `prismlab: format all`, and the `android:` tasks.
+- Tasks, for example `msvc: test`, `msvc: build (release)` and `prismlab: lint`.
 - Code completion:
   clangd reads `compile_commands.json` at the repository root; the first build through `Tools/RunEditor.py` (every `msvc`, `clang-cl` and `window` build task and F5) writes it, and so does the task `prismlab: generate compile_commands.json`.
 
@@ -125,8 +125,9 @@ The full editor setup (every extension, task and debug configuration, the format
 
 ## 4. The command line way
 
-Every build goes through a preset in [CMakePresets.json](../CMakePresets.json), and the build folder is `Build/<PresetFolder>` unless you pass `-B`: each preset's `binaryDir` there is its name in PascalCase (`msvc` builds in `Build/MSVC`, `linux-gcc` in `Build/LinuxGCC`).
-For a configure preset (for example `msvc`, `clang-cl`, `clang`, `window`, `zig`, `linux-gcc`, `linux-clang`; the full list is in [CMakePresets.json](../CMakePresets.json)) the three steps are:
+Every build goes through a preset in [CMakePresets.json](../CMakePresets.json).
+The build folder is `Build/<PresetFolder>` unless you pass `-B`; the folder is the preset's name in PascalCase, so `msvc` builds in `Build/MSVC` and `linux-gcc` in `Build/LinuxGCC`.
+For a configure preset (see [Presets](#presets)) the three steps are:
 
 ```powershell
 cmake --preset <preset>
@@ -157,7 +158,7 @@ Visual Studio's `vcvars64.bat` sets those variables; a "developer prompt" is jus
 
 The presets `window` (MinGW), `zig`, and the Linux, Android and OpenHarmony presets do not need it.
 
-You have three ways to provide it; pick one:
+Any one of these provides it:
 
 - `python -I Tools/Toolchains.py run <preset> -- <command>` loads the environment for that one command.
   It prints the output only when the command ends.
@@ -214,9 +215,6 @@ Its programs carry no Windows manifest, because zig has no resource compiler.
 `python -I Tools/Check.py --compilers all` leaves `zig` out; run it by name with `--compilers zig`.
 
 #### zig stub libraries
-
-For anyone who wonders why three 72-byte files sit in `Cmake/Toolchain/ZigStubLibs`, or who has to regenerate them.
-In short: they are empty import libraries named `mincore`, so SDL3 links with the zig toolchain; only [Zig.cmake](../Cmake/Toolchain/Zig.cmake) uses them.
 
 `mincore.lib`, `libmincore.a` and `libmincore.dll.a` (in [Cmake/Toolchain/ZigStubLibs](../Cmake/Toolchain/ZigStubLibs)) are empty `ar` archives made for this repository; they contain no code from any other project.
 Each is 72 bytes: the archive signature `!<arch>\n` followed by one empty symbol-table member (name `/`, size 4: a symbol count of 0).
@@ -346,7 +344,7 @@ python -I Tools/OHOS.py run --build <build folder> --shaders <shaders folder of 
 ```
 
 The settings it needs (the emulator launcher, the SwiftShader library) are listed at the top of `Tools/OHOS.py`.
-What it does for you:
+The command:
 
 - copies the program, `libc++_shared.so` from the NDK, the compiled shaders and the golden images to the guest;
 - sets `SDL_VULKAN_LIBRARY` to `libvk_swiftshader.so` and `SDL_VIDEO_DRIVER=offscreen`, and adds the program's folder, `/system/lib64/ndk` and `/system/lib64/platformsdk` to `LD_LIBRARY_PATH`;
@@ -368,7 +366,7 @@ python -I Tools/OHOS.py app --build Build/OHOSX86_64App --shaders <shaders folde
 - The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of `Tools/OHOS.py`).
 - When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app` packages beside the editor; the model viewer renders with it (`--panel model-viewer` opens that panel at start).
 - Known limits:
-  the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws slowly ([PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmony); the frame rate was not measured).
+  the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws slowly ([PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmony)).
 
 ## 9. Reference
 
@@ -430,12 +428,9 @@ Shader compilers:
 
 ### Environment variables
 
-Three groups:
-the variables of the platform SDKs and tools, the `PRISMLAB_*` variables of this repository, and the values you can keep in `CMakeUserPresets.json`.
-
 #### Platform SDK and tool variables
 
-These names have no `PRISMLAB_` prefix; they belong to the platform SDKs and tools and are shared with other projects.
+These names belong to the platform SDKs and tools and are shared with other projects.
 
 | Variable | What it names | Used by | If it is missing |
 |---|---|---|---|
@@ -450,8 +445,6 @@ These names have no `PRISMLAB_` prefix; they belong to the platform SDKs and too
 | `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | `ohos-*` presets | the newest `ohos*` folder under a `.tooling` folder next to the checkout, if there is one; else the preset is reported missing |
 
 #### `PRISMLAB_*` project variables
-
-These belong to this repository.
 
 | Variable | What it names | Used by | If it is missing |
 |---|---|---|---|
@@ -470,12 +463,10 @@ These belong to this repository.
 
 #### Values for `CMakeUserPresets.json`
 
-The file and its lookup order are described under [Where tools are found](#where-tools-are-found); the `environment` of the hidden preset `prismlab-local` in [CMakeUserPresets.example.json](../CMakeUserPresets.example.json) offers these variables:
+[CMakeUserPresets.example.json](../CMakeUserPresets.example.json) offers the variables below; [Where tools are found](#where-tools-are-found) describes the file.
 
 - the SDK and tool variables: `VULKAN_SDK`, `MINGW_ROOT`, `LLVM_ROOT`, `ZIG_ROOT`, `CCACHE`, `ANDROID_HOME`, `ANDROID_NDK_HOME`, `JAVA_HOME`, `OHOS_SDK_NATIVE`;
 - the project variables: `PRISMLAB_DXC`, `PRISMLAB_DXIL_DIR`, `PRISMLAB_WSL_DISTRO`.
-
-An environment variable you set yourself always wins over the file.
 
 ### Build options
 
@@ -519,7 +510,7 @@ All programs go to `Build/<PresetFolder>/Bin/<config>/` (`Debug` for single-conf
 | `Shaders/` | DXIL and SPIR-V blobs written by `Tools/CompileShaders.py` next to the programs |
 
 Windows programs carry an embedded `asInvoker` manifest, so they never ask for administrator rights; the check script verifies it.
-The `zig` preset is the exception: it has no resource compiler, so its programs carry no manifest and the check script's `manifest` step reads `n/a`.
+Only the programs of the `zig` preset carry none; there the `manifest` step reads `n/a`.
 
 ### Dependencies and engine modules
 
@@ -532,21 +523,16 @@ The `zig` preset is the exception: it has no resource compiler, so its programs 
 
 ## 10. Editor setup: VS Code and Zed
 
-The repository carries ready-made project settings for two code editors, VS Code and Zed.
-Open the folder and they already know how to build, run, test, format and debug PrismLab.
-Nothing in them is specific to one machine: compilers, SDKs and Visual Studio are found by the Python tools at run time.
+The repository carries project settings for VS Code and Zed, with tasks to build, run, test, format and debug PrismLab.
+They hold no machine-specific paths, because the Python tools find compilers, SDKs and Visual Studio at run time.
 
 ### What both editors share
 
-- **Code intelligence: clangd.**
-  Completion, hover, go to definition and diagnostics come from clangd, which reads `compile_commands.json` at the repository root through [`.clangd`](../.clangd).
+- Completion, hover, go to definition and diagnostics come from clangd, which reads `compile_commands.json` at the repository root through [`.clangd`](../.clangd).
   Run the task `prismlab: generate compile_commands.json` once after cloning (and after adding source files); it needs no build, and fetches the submodules first when they are missing.
-- **Build and run: the Python tools.**
-  Every build task calls [`Tools/RunEditor.py`](../Tools/RunEditor.py) or [`Tools/Toolchains.py`](../Tools/Toolchains.py).
-  On Windows they find Visual Studio with `vswhere` and load its environment for that one command, so you never need a Visual Studio developer prompt.
-  The tasks run the same commands as the sections above; anything a task does, you can type in a terminal.
-- **Formatting: clang-format, then codeformat.**
-  The repository style is [`.clang-format`](../.clang-format) followed by [`.codeformat`](../.codeformat); [`Tools/Format.py`](../Tools/Format.py) runs both, the same way `Tools/Check.py` checks them.
+- Every build task calls [`Tools/RunEditor.py`](../Tools/RunEditor.py) or [`Tools/Toolchains.py`](../Tools/Toolchains.py), the same commands as in the sections above.
+  You do not need a Visual Studio developer prompt.
+- The repository style is [`.clang-format`](../.clang-format) followed by [`.codeformat`](../.codeformat); [`Tools/Format.py`](../Tools/Format.py) runs both, the same way `Tools/Check.py` checks them.
   See [TOOLS.md](TOOLS.md) for the formatter itself.
 
 ### VS Code
@@ -554,7 +540,7 @@ Nothing in them is specific to one machine: compilers, SDKs and Visual Studio ar
 #### First open
 
 1. Open the repository folder (*File > Open Folder*) and trust it when VS Code asks.
-   VS Code then asks, once for this folder, whether to allow automatic tasks: click **Allow**.
+   If VS Code asks whether to allow automatic tasks in this folder, click **Allow**.
    This allows them in every folder you trust.
    It lets the task `prismlab: ensure compile_commands.json` write the file clangd needs as soon as the folder opens.
    If you dismiss or disallow it, nothing breaks, because the first build writes the same file.

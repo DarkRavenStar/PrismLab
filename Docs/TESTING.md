@@ -1,8 +1,7 @@
 # Testing PrismLab
 
-This page explains how to run and write the tests:
-the one script that builds and tests everything, CTest underneath it, the GPU tests, golden images, sanitizers and benchmarks, and what continuous integration and releases do.
-It is for a contributor who wants to check a change before committing, and for maintainers who cut a release.
+One script builds and tests every preset you name; run it before you commit.
+Under it are ordinary CTest programs, which you can also run one at a time.
 
 ## Contents
 
@@ -25,7 +24,7 @@ It is for a contributor who wants to check a change before committing, and for m
 python -I Tools/Check.py --fast                 # while working: msvc only (linux-gcc off Windows), without the Release build
 python -I Tools/Check.py                        # the default compiler: window (MinGW GCC) on Windows, linux-gcc elsewhere
 python -I Tools/Check.py --compilers msvc,clang # a list of presets
-python -I Tools/Check.py --compilers all        # every preset: run this before a commit
+python -I Tools/Check.py --compilers all        # every preset but zig: run this before a commit
 ```
 
 `Check.bat` in the repository root runs the same script with the same flags.
@@ -59,13 +58,18 @@ Then, once per run:
    - [CheckSource.py](../Tools/CheckSource.py) `--rule integration`: no bypass of the shared job system or registry.
    - [CheckSource.py](../Tools/CheckSource.py) `--rule comments`: member names in comments exist.
    - [CheckSource.py](../Tools/CheckSource.py) `--rule reflected`: `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
-   - The selftests of the rules of `CheckSource.py`, `CheckRepository.py` and `CheckBinaries.py` and of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py`, `Lint.py`, `SceneScreenshots.py`, `SymbolizeCrash.py`, `PackageRelease.py` and the reflection benchmark script, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
+   - The selftests of the lint scripts and of several other Python tools, the command-line tests of the lint engine (`Tools/Lint/Tests/CLITests.py`), then `IncludeOrder.py --check`.
    - [CheckRepository.py](../Tools/CheckRepository.py) `--rule links`:
      every link of the Markdown files under `Docs/` and of `README.md`, and the `// Guide:` comments of the learning guides.
    - The rules of [LintRules.toml](../Tools/LintRules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
-   the codeformat tests and `TestCLI.py`, `LintTests` (the lint rules' unit tests, built from `Tools/Lint` with its own preset), `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and struct-layout scripts and the shader compiler and submodule lookups (`TestAndroid.py`, `TestOHOS.py`, `TestTools.py`) and of the lookup of the built tools (`TestToolSources.py`), and the unit tests of the VS Code extension in `Tools/CodeFormat/VSCode` when Node, npm and its installed packages are present.
+   the tests of the tools themselves.
+   - The formatter: the codeformat tests, `TestCLI.py` and `Tools/Style/TestGolden.py`.
+   - The lint rules: `LintTests`, built from `Tools/Lint` with its own preset.
+   - The Python scripts: `Toolchains.py selftest`, `Check.py --selftest`, `TestAndroid.py`, `TestOHOS.py`, `TestTools.py` and `TestToolSources.py`.
+   - The VS Code extension in `Tools/CodeFormat/VSCode`, when Node, npm and its installed packages are present.
+
    A host that cannot build codeformat skips its tests, skips `TestGolden.py` when `clang-format` is not on `PATH`, and skips `LintTests` without `cmake` or `ThirdParty/doctest`; the step names what it skipped and runs the rest.
 4. `spirv`:
    `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.
@@ -97,7 +101,8 @@ The log of every step is in `Build/CheckLogs/<preset>-<step>.log`; a failed step
 
 Limits that protect the machine:
 
-- Every test program runs under a 1 GB per-process commit cap on the Windows presets (the natvis checks and one configure test of `Source/Reflect` are the only tests without it) ([TestMemoryCap.py](../Tools/TestMemoryCap.py) as the CTest launcher); a test that commits more fails and is named.
+- Every test program runs under a 1 GB per-process commit cap on the Windows presets ([TestMemoryCap.py](../Tools/TestMemoryCap.py) is the CTest launcher); a test that commits more fails and is named.
+  Only the natvis checks and one configure test of `Source/Reflect` run without the cap.
 - Every step has a time limit; a step that runs over is ended with its process tree and fails.
 - GPU tests share one CTest resource lock, so only one of them holds a GPU device at a time.
 
@@ -147,7 +152,7 @@ ctest --preset msvc -R prismlab_render_ --output-on-failure -V
 ```
 
 Most engine modules have a test program, named `Engine<Module>Tests` (for example `EngineCoreTests`, CTest name `engine_core_tests`); PrismLab's own are under `Source/*/Tests` and `Tests/`.
-Ten lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration`, `prismlab_check_reflected_types`, `prismlab_check_lint_caps`, `prismlab_check_notices`, `prismlab_check_test_trailer`, `prismlab_check_include_caps`, `prismlab_check_natvis_coverage`, `prismlab_check_allocation_budgets` and `prismlab_check_build_paths`.
+Ten lint rules have a CTest entry too, for example `prismlab_check_layers` and `prismlab_check_notices`.
 
 A test program can run on its own, which is the fastest way to step through one test.
 Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Writing tests](#writing-tests)): `-tc=<name>` runs one test case and `-ltc` lists them.
@@ -276,7 +281,7 @@ The flags are in [Cmake/Sanitizers.cmake](../Cmake/Sanitizers.cmake).
 
 ## Benchmarks
 
-Benchmarks are programs, not CTest entries (except short smoke or self-test runs such as `prismlab_render_stress_bench`, `prismlab_render_viewer_bench`, `prismlab_scene_permute_bench_selftest` and the `CodeFormatBench` run on an empty file).
+Benchmarks are programs that you start yourself; CTest holds only short smoke or self-test runs of some, such as `prismlab_render_stress_bench`.
 Measure in Release with nothing else running, in the Visual Studio environment (a developer prompt, or `Tools\VSDev.cmd` before each command):
 
 ```powershell
@@ -306,17 +311,12 @@ How to read the result pages:
 - Tables with a thread count show scaling:
   compare a row across thread counts, not across tables measured on different days.
 - Where the numbers chose a default, the page says so (the job system's page opens with a summary of its default queue, wake and wait types).
-  A later measurement that changes a number then shows which default to revisit.
 
 ## CI and releases
 
-This part says what the continuous integration (CI) builds and checks, how a release is cut and packaged, how to run the workflows offline, and how to attach a GPU runner.
-Editor setup (VS Code and Zed) is in [BUILDING.md](BUILDING.md#10-editor-setup-vs-code-and-zed).
 The workflows in `.github/workflows/` define what GitHub Actions will build, test and package.
 
 ### Workflows
-
-Both workflows are in `.github/workflows/`.
 
 - [ci.yml](../.github/workflows/ci.yml) runs on a push to `main`, on pull requests and by hand.
   Its jobs:
@@ -361,8 +361,10 @@ The archives:
 - `PrismLabTools-Linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
 - `SHA256SUMS.txt`: in `sha256sum -c` format.
   The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.
-  On Windows, the sums also cover `PrismLab-CodeFormat-<version>.vsix`; the editor zip contains `Samples/` (only `.prismdoc` files: another file there, such as the `.undo` that `--save-document` writes, stops the packing) and `GettingStarted.md`, and both zips contain the guide.
-  The smoke test checks the extension package and each guide, and opens every packed `.prismdoc` sample headlessly: each must exit 0 and print no `[WARN]` or `[ERROR]` line, at least three samples must exist, and an exit with 77 (no graphics adapter) is reported as skipped, with the counts of samples opened and skipped.
+  On Windows, the sums also cover `PrismLab-CodeFormat-<version>.vsix`.
+
+Both zips also contain `GettingStarted.md`, and the editor zip contains `Samples/`.
+That folder may hold only `.prismdoc` files; another file there, such as the `.undo` that `--save-document` writes, stops the packing.
 
 Packaging rules:
 
@@ -372,11 +374,14 @@ Packaging rules:
 - A program whose file name differs from the expected one only in upper and lower case stops the packing.
 - It fails, and never falls back to raw HLSL, when the editor build has no compiled `.spv` or `.dxil` shaders in `Shaders/`.
 - On Linux each tool is configured directly with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release`; no preset is needed.
-- The programs link the dynamic C runtime.
-  Users need the Microsoft Visual C++ Redistributable 2015-2022 (x64), <https://aka.ms/vs/17/release/vc_redist.x64.exe>, if `VCRUNTIME140.dll` or `MSVCP140.dll` is reported missing; both `README.txt` files say so.
+- The Windows programs link the dynamic C runtime; the Linux tools are linked statically.
+  On Windows, users need the Microsoft Visual C++ Redistributable 2015-2022 (x64), <https://aka.ms/vs/17/release/vc_redist.x64.exe>, if `VCRUNTIME140.dll` or `MSVCP140.dll` is reported missing; both `README.txt` files say so.
 
 The smoke test unpacks every archive below the system temp folder, outside the repository.
 It runs the lint, formatter, `Metagen` and editor programs (the editor with `--smoke`) with a `PATH` of the Windows folders only, so a missing DLL or a path into the repository fails it.
+It also checks the extension package and each guide, and opens every packed `.prismdoc` sample headlessly.
+Each sample must exit 0 and print no `[WARN]` or `[ERROR]` line, and at least three samples must exist.
+An exit with 77 (no graphics adapter) is reported as skipped, with the counts of samples opened and skipped.
 
 ### Run the CI offline with act
 

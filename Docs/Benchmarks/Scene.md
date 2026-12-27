@@ -1,11 +1,16 @@
 # Source/Scene benchmarks
 
-This page is for anyone who changes the scene tables or the transform propagation and wants the cost per node count, worker count and tree shape.
-It says how to run the benchmark first, then gives the measured numbers.
+The cost of transform propagation depends on the node count, the worker count and the shape of the tree.
+`PrismLabScenePropagationBench` ([Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)) measures it for the scene tables at 10 000, 100 000 and 1 000 000 nodes.
+It is not a CTest entry.
 
-`PrismLabScenePropagationBench` ([Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)) is not a CTest entry.
-It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
-It prints three parts: 1 is `UpdateTransforms` (first table below), 2 is how the parent matrix is found (second table) and 3 is a structural edit (one node created and destroyed, each followed by `UpdateTransforms`); this page records parts 1 and 2.
+The benchmark prints three parts:
+
+1. `UpdateTransforms`, the first table below.
+2. How the parent matrix is found, the second table.
+3. A structural edit: one node created and destroyed, each followed by `UpdateTransforms`.
+   Its numbers are not on this page.
+
 Machine and build:
 
 - Intel Core i7-14700KF with 20 cores and 28 logical processors.
@@ -23,8 +28,8 @@ cmake --build --preset msvc-release --target PrismLabScenePropagationBench
 Build/MSVC/Bin/Release/PrismLabScenePropagationBench.exe [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
 ```
 
-`--workers` takes worker counts, and 0 is one of them: the job system then runs inline.
-Left out, it is `0,4,8`.
+`--workers` takes worker counts, by default `0,4,8`.
+With 0 the job system runs inline.
 
 ## Transform propagation (`UpdateTransforms`)
 
@@ -33,9 +38,8 @@ Left out, it is `0,4,8`.
 - `idle` = nothing edited.
   It is 0.000 ms for every case, so it is not listed.
 - `serial` is the single-threaded reference.
-- `0w`, `4w` and `8w` use the job system with that many workers. `0w` runs inline.
+- `0w`, `4w` and `8w` use the job system with that many workers.
 
-Measured on 2026-11-08.
 The [Timing run 2026-12-25](#timing-run-2026-12-25) at the end of this page has newer numbers for some of these rows; where it shows the same row, its number is the current one.
 
 | Shape | Nodes | Levels | serial full | 0w full | 0w sparse | 4w full | 4w sparse | 8w full | 8w sparse |
@@ -60,10 +64,8 @@ Reading the table:
 - The 1000-chain shape has 1000 levels at 1 000 000 nodes.
   Every level has 1000 rows, under the 4096-row threshold, so it runs on the calling thread (`PARALLEL_LEVEL_MIN_ROWS`, see [Scene.md](../Modules/Scene.md)); workers cannot help.
   It takes 8.9 ms in every column.
-- An idle scene costs nothing.
 
-The table was recorded on 2026-11-08.
-The second table below is Part 2 of the bench, a different measurement, and is not comparable with the first.
+The second table below measures something else and is not comparable with this one.
 
 ## How the parent matrix is found (full recompute)
 
@@ -75,11 +77,10 @@ The same level-by-level kernel finds the parent four ways:
 - `handle` is the parent handle checked against the slot's generation.
 - `walk` uses no level order.
   Each node walks to its root.
+  It is not used.
 
 All four give the same matrices.
 `n/a` in the table: the benchmark does not run `walk` for 1000 chains above 100 000 nodes.
-
-Measured on 2026-11-08.
 
 | Shape | Nodes | 1 thread row | slot | handle | walk | 8w row | 8w slot | 8w handle |
 |---|---|---|---|---|---|---|---|---|
@@ -97,14 +98,10 @@ Measured on 2026-11-08.
 | 1000 chains | 1000000 | 9.586 | 9.532 | 9.868 | n/a | 9.666 | 9.598 | 9.798 |
 
 Reading the table:
-- Row, slot and handle differ by at most a few percent.
-  The row index in use is as fast as any of them.
+- Row, slot and handle are within about 10 percent of each other in most rows, with no clear winner.
 - Walking to the root costs about 4 to 60 times more on every shape but the flat one.
   - On the narrow shape at 1 000 000 nodes it takes 188 ms against 10 ms.
   - On the 1000 chains at 100 000 nodes it takes 57 ms against 0.9 ms.
-  - It is not used.
-
-The table was recorded on 2026-11-08.
 
 ## Memory per scene row
 
@@ -125,19 +122,18 @@ Vectors can hold more capacity than the rows in use.
 | total | 154 |
 
 At 100,000 rows that is 15.4 MB (1 MB = 1,000,000 bytes).
-Not included: `m_LevelStarts` (4 bytes per level), the list of free slots, the scratch columns of the structure flush (`m_ScratchNames`, `m_ScratchLocals`, `m_ScratchWorlds` and others: they take the capacity of one row of names, locals and worlds, 120 B per row, once a flush has run), the undo history.
+Not included are `m_LevelStarts` (4 bytes per level), the list of free slots, the undo history and the scratch columns of the structure flush.
+Once a flush has run, the scratch columns (`m_ScratchNames`, `m_ScratchLocals`, `m_ScratchWorlds` and others) take the capacity of another row of names, locals and worlds: 120 B per row.
 
 ## Timing run 2026-12-25
 
 Build preset `msvc-release`; the `PrismLabScenePropagationBench` runs used a separate build of the same scene code.
-Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
-Each value is the median of the runs given for each benchmark.
-Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
-Each table shows the largest sizes only.
+Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0.
+Each value is the median of the runs given with the command; the tables show the largest sizes only.
 
 ### `PrismLabScenePropagationBench` `--sizes 10000,100000 --repeat 5 --workers 4`
 
-Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000,100000 --repeat 5 --workers 4`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000,100000 --repeat 5 --workers 4`; 1 run.
 
 | label | median | unit |
 |---|---:|---|
@@ -158,7 +154,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000
 
 ### `PrismLabScenePropagationBench` `--sizes 10000,100000,1000000 --repeat 7`
 
-Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000,100000,1000000 --repeat 7`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabScenePropagationBench.exe --sizes 10000,100000,1000000 --repeat 7`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|

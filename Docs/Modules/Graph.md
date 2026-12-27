@@ -1,7 +1,6 @@
 # engine::graph
 
-This page explains `Source/Graph`, the generic typed node graph that the material editor is built on.
-Read it to create a graph, define socket types, validate links or record edits for undo.
+The material editor is built on `Source/Graph`, a generic typed node graph.
 It provides:
 
 - nodes, sockets and links as data tables with generational handles
@@ -16,22 +15,17 @@ Everything is in `namespace graph`.
 Style: public data structs plus free functions, and no exceptions.
 Every fallible call returns a `graph::Error`, where `NONE` means success.
 
-- **`engine::graph`**:
-  [graph](../../Source/Graph).
-  - Namespace: `graph::`.
-  - What: graph tables, shared types, undo/redo.
-- **`EngineGraphTests`**:
-  [Tests](../../Source/Graph/Tests).
-  What: CTest.
-- **`EngineGraphBench`**:
-  [bench](../../Source/Graph/Bench/GraphBench.cpp).
-  What: not a test; option `ENGINE_GRAPH_BENCH` (OFF by default).
+The CMake targets are:
+
+- `engine::graph` ([graph](../../Source/Graph)): graph tables, shared types, undo/redo.
+- `EngineGraphTests` ([Tests](../../Source/Graph/Tests)), run by CTest.
+- `EngineGraphBench` ([bench](../../Source/Graph/Bench/GraphBench.cpp)), built only with the option `ENGINE_GRAPH_BENCH` (OFF by default).
 
 ## Files
 
-- **[GraphTypes.h](../../Source/Graph/GraphTypes.h)**: handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue`.
-- **[Graph.h](../../Source/Graph/Graph.h)**: the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API.
-- **[HandlePoolLifecycle.h](../../Source/Graph/HandlePoolLifecycle.h)**:
+- [GraphTypes.h](../../Source/Graph/GraphTypes.h): handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue`.
+- [Graph.h](../../Source/Graph/Graph.h): the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API.
+- [HandlePoolLifecycle.h](../../Source/Graph/HandlePoolLifecycle.h):
   `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` (the state changes are `core::SlotTable` functions).
 
 ## Usage
@@ -253,7 +247,7 @@ How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1966-
 Cost:
 O(nodes + links) after the order exists, and no allocation beyond the output and two scratch vectors (one level per node slot, one cursor per level).
 The time of a parallel pass is bounded by the number of levels, not the number of nodes, because the levels run one after the other: a long chain has one node per level and gets no speed-up, a wide shallow graph gets as many workers as it has nodes in a level.
-Only the graph tests and `EngineGraphLevelBench` call `TopologicalLevels` or `ForEachNodeByLevel` today.
+Only the graph tests and `EngineGraphLevelBench` call `TopologicalLevels` or `ForEachNodeByLevel`.
 The material compiler walks the plain topological order on one thread ([Material.md](Material.md)).
 
 ## How it works
@@ -292,7 +286,7 @@ A link from node A to node B closes a cycle exactly when A can already be reache
 "Visited" is a per-node stamp compared with a counter that goes up by one per query, so no visited array is cleared between queries (the array is cleared only when the 32-bit counter wraps).
 Cost: O(nodes and links reachable from B), worst case O(nodes + links), and nothing when A is B.
 The editor calls `AddLink` when a link is dropped ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1047)), so the walk runs once per drop and a refused link changes nothing; while the link is still being dragged the canvas checks the card, the side and the type of the socket, not loops (`ui::AcceptsDraggedLink`, [Canvas.h](../../Source/UI/Canvas.h#L401)).
-The walk was chosen over "add the link, run the full topological sort and undo on failure", which would cost O(nodes + links) on every drop and write to the tables before knowing the answer.
+Adding the link, running the full topological sort and undoing on failure would cost O(nodes + links) on every drop and write to the tables before the answer is known.
 `AddLinkUnchecked` skips the test for loaders, which then call `Validate` once.
 
 ### Topological order (Kahn)
@@ -310,29 +304,16 @@ O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with bo
 It runs lazily, only when `StructureVersion` differs from the version the cache was built for, so a value edit and every read between structural edits cost nothing.
 The heap, and not a plain queue, is what makes the order depend only on which nodes and links exist: a queue's order follows the order links were added, which differs after an undo.
 The material compiler walks this order, so the instruction order of its IR is the same for the same graph.
-Kahn's algorithm was chosen over a depth-first sort because it produces the cycle evidence for free, and its steps are a chain of dependent updates that does not split across workers (the benchmark [GraphParallelBench.cpp](../../Source/Graph/Bench/GraphParallelBench.cpp#L11-L18) tries a level-synchronous variant, which gives up the smallest-slot order).
+Kahn's algorithm is used instead of a depth-first sort because it produces the cycle evidence for free.
+Its steps are a chain of dependent updates that does not split across workers.
+The benchmark [GraphParallelBench.cpp](../../Source/Graph/Bench/GraphParallelBench.cpp#L11-L18) tries a level-synchronous variant, which gives up the smallest-slot order.
 
 
 ## Tests
 
 `EngineGraphTests` (CTest name `engine_graph_tests`) runs [APITests.cpp](../../Source/Graph/Tests/APITests.cpp), [SupportTests.cpp](../../Source/Graph/Tests/SupportTests.cpp), [LevelTests.cpp](../../Source/Graph/Tests/LevelTests.cpp), [PruneTests.cpp](../../Source/Graph/Tests/PruneTests.cpp) (the step and byte limits of the history) and [GraphPropertyTests.cpp](../../Source/Graph/Tests/GraphPropertyTests.cpp) (random edits keep the graph an acyclic, consistent DAG).
-The API tests cover:
-
-- stale handles after removal and after slot reuse
-- every type-rule and link error
-- cycle rejection, also self loops, with the graph left unchanged
-- links removed with their node
-- topological order valid on a random 300-node DAG
-- cache rebuilt only on structural change
-- deterministic order (twin graph, undo)
-- undo/redo of every command type restoring the exact rows and handles (snapshot per step)
-- a new edit after an undo keeps the undone branch; jumping across branches restores the same handles
-- `ClearHistory` releasing the retired rows of every branch
-- command groups
-- a cancelled group leaving the state, the undo count and the redo stack as before
-- every `Validate` error
-- no-history mode
-- table growth from capacity 1 to 2000 nodes
+The API tests cover every link, type-rule and `Validate` error, stale handles, cycle rejection, the cached order, command groups, the no-history mode, and table growth from capacity 1 to 2000 nodes.
+Undo and redo of every command type must restore the exact rows and handles, also across branches.
 
 ```
 cmake --preset msvc && cmake --build --preset msvc --target EngineGraphTests && ctest --preset msvc -R graph
@@ -343,4 +324,3 @@ cmake --preset msvc && cmake --build --preset msvc --target EngineGraphTests && 
 `EngineGraphBench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
 `EngineGraphDODParallelBench` measures what `jobs::ParallelFor` gives the read-only passes (options `--repeat N`, `--nodes N`, `--width W,W,...`).
 Configure with `-DENGINE_GRAPH_BENCH=ON`, then run the Release build: `Build/<PresetFolder>/Bin/Release/EngineGraphBench` (options `--repeat N`, `--sizes 1000,10000`).
-A list option (`--sizes`, `--width`) that is not whole numbers above 0 separated by commas is refused.

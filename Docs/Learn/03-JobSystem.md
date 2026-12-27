@@ -1,8 +1,8 @@
 # The job system
 
 One `jobs::JobSystem` runs all parallel work in the application.
-No module starts a thread of its own for its work; the application creates the system once and passes it down (the exceptions are the crash handler's dump thread, `Source/Platform/CrashHandler.cpp`, and the threads of the Tracy client while the profiler is started).
-This guide shows how a job moves from a submit call to a finished counter.
+No module starts a thread of its own for its work; the application creates the system once and passes it down.
+The exceptions are the crash handler's dump thread (`Source/Platform/CrashHandler.cpp`) and the threads of the Tracy client while the profiler is started.
 
 ## The problem
 
@@ -13,7 +13,7 @@ Naive solutions have known costs:
   expensive to start, and the machine ends up with more threads than cores.
 - A shared queue with one lock: every thread fights over the same lock.
 - `std::function` per job:
-  a heap allocation and reference counting each time (this cost is not measured in this repository).
+  a virtual-style call each time, and a heap allocation when the captures do not fit its small buffer.
 - A job that waits for its children and sleeps:
   with a few threads, every thread can end up asleep waiting, and nothing runs.
 
@@ -30,7 +30,7 @@ Naive solutions have known costs:
   It reads zero exactly when every job of the group is done.
 - **`Wait` helps instead of sleeping.**
   While the counter is not zero, the waiting thread runs any available job (a background job only when the counter has one pending).
-  That is why a job may call `ParallelFor` inside a job and wait: the pool cannot starve itself.
+  So a job may call `ParallelFor` and wait: the pool cannot starve itself.
 - **Zero workers is inline mode**:
   `Submit` runs the job on the spot, in submission order, on one thread.
   This is how to step through parallel code in a debugger.
@@ -81,7 +81,7 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 
 - [`JobSystem`](../../Source/Jobs/JobSystem.h#L362) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L498) erases a lambda into a `Job`.
 - [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L511) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
-  The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1499).
+  The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1545).
 - [`Wait`](../../Source/Jobs/JobSystem.h#L555) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L2189).
 - [`ParallelFor`](../../Source/Jobs/JobSystem.h#L593) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L3259).
 - [`IsolationScope`](../../Source/Jobs/JobSystem.h#L686) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
@@ -119,13 +119,11 @@ The levels run one after another because a child needs its parent's matrix first
 ## Without the VS Code extension
 
 The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-Everything works without it.
 
 - On GitHub, a link ending in `#L211` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Jobs/JobSystem.h:212` from the repository root.
 - A header line `// Guide: Docs/Learn/03-JobSystem.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

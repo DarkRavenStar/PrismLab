@@ -1,15 +1,10 @@
 # CodeFormat (formatter and VS Code extension)
 
-This page is for anyone who wants to format C and C++ with PrismLab's formatter, in this repository or in another project.
-It explains how to switch a project on, which settings exist, how to run the formatter from a script or CI, and what each style option of this repository does.
+PrismLab's C and C++ is formatted in two steps: clang-format first, then `CodeFormat` (`(` on its own line, trailing commas, optional layout passes).
+Any other project can opt in with one `.codeformat` file.
+The formatter and the extension are in `Tools/CodeFormat`.
 
-The pipeline is:
-clang-format first, then `CodeFormat` (`(` on its own line, trailing commas, optional layout passes).
-Any project can opt in with one `.codeformat` file.
-The formatter and the extension are tracked in PrismLab under `Tools/CodeFormat`.
-
-Names:
-the folder, runner, program (`CodeFormat.exe`) and docs are `CodeFormat`; the marker `.codeformat`, the extension `codeformat-cpp` and the `codeformat.*` settings stay lowercase.
+The folder, runner, program (`CodeFormat.exe`) and docs are `CodeFormat`; the marker `.codeformat`, the extension `codeformat-cpp` and the `codeformat.*` settings stay lowercase.
 
 Contents:
 
@@ -37,7 +32,7 @@ Contents:
 
 `.codeformat` is the file codeformat itself reads.
 It is YAML with one key per rule (`ParenOwnLine`, `ExpandInitializer`, `MaxRounds`, ...); the keys and passes are in [Formatter.md](Formatter.md), and the legacy `passes = ...` form is still read.
-One file therefore both switches the project on and holds the rules, so there is no second source of truth.
+The same file switches the project on and holds the rules.
 The nearest `.codeformat` above a file wins, so a subfolder can have its own.
 Saving a `.codeformat` restarts the formatter process.
 
@@ -62,7 +57,7 @@ Run it from `Tools/CodeFormat` (from elsewhere, give the path to `CodeFormat.bat
 
 - `format` rewrites the files in place; a folder is searched for C and C++ files.
 - `check` writes nothing, lists the files that would change and exits 1 if there are any, so CI can use it.
-- Folders skip `.git`, `build`, `third_party`, `node_modules`, `out` and `dist`.
+- Folders skip `.git`, `build`, `third_party`, `node_modules`, `out` and `dist`; `Tools/Format.py` also skips `ThirdParty`, `Build`, `Out` and `Dist`.
 - Files without a `.codeformat` above them get plain clang-format, the same fallback as the extension.
 
 ## Tests
@@ -78,10 +73,7 @@ Steps and expected results for the extension: [the manual test](../MANUAL_TESTIN
 
 clang-format's `IncludeBlocks: Regroup` and `IncludeCategories` keep six include groups ordered on save.
 The snippet is `Templates/IncludeGroups.clang-format.snippet`.
-It cannot change `<core/X.h>` into `"core/X.h"`.
-
-So ordering needs no extra tool once the snippet is in `.clang-format`.
-Convert the quote style once, separately.
+It cannot change `<core/X.h>` into `"core/X.h"`; convert the quote style once, separately.
 
 ## Defaults outside this repository
 
@@ -108,15 +100,11 @@ Commands: `codeformat.formatDocument`, `codeformat.sortDesignatedInitializer` an
 
 ## Style options of this repository
 
-This part is for anyone who changes PrismLab's formatter configuration or wants to know what each option does.
-Summary: the `.clang-format` and `.codeformat` at the repository root are the source of truth (one copy each); run order is `clang-format`, then `CodeFormat`.
+The configuration is the `.clang-format` and `.codeformat` at the repository root; edit them there.
 The root `.clang-format` is the machine-readable half of the code style in [Docs/Style/README.md](../Style/README.md).
 It targets clang-format 19.1.5.
 `CodeFormat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`) adds what clang-format cannot do.
-Its keys are listed in the [formatter README](Formatter.md).
-Run order: `clang-format`, then `CodeFormat`.
 The 4-space layout variant of the coding standard (namespace indentation, blank lines between definitions) is described under [the 4-space layout variant](#the-4-space-layout-variant-toolsstylestandard).
-These two files, at the repository root, are the source of truth; edit them there.
 
 ### Root clang-format options
 
@@ -143,8 +131,8 @@ These two files, at the repository root, are the source of truth; edit them ther
 
 ### What codeformat adds
 
-clang-format cannot do these; codeformat does, as set in `.codeformat`.
-Each key is explained in the [formatter documentation](Formatter.md).
+These layouts come from the keys in the root `.codeformat`.
+The [formatter documentation](Formatter.md) explains each key.
 
 | Key | Layout |
 |---|---|
@@ -168,9 +156,9 @@ Each key is explained in the [formatter documentation](Formatter.md).
 
 ### What nothing enforces
 
-Neither tool enforces these (some are left to the author on purpose):
+Neither tool enforces these:
 
-- member prefix, function naming, field order, file header (checked in review)
+- member prefix, function naming, field order (checked in review), file header (checked by the [linter](../Lint/README.md))
 - `struct Tag {};` on one line (clang-format splits the brace)
 - where a wrapped right-hand side starts (`AssignmentRhsOwnLine: false`)
 
@@ -183,13 +171,11 @@ python -I Tools/Style/TestGolden.py --update   # regenerate Expected/ after a de
 
 ### The 4-space layout variant: Tools/Style/Standard
 
-Which formatter options produce the layout of the coding standard, and which layout needs `CodeFormat` because clang-format cannot do it.
-The rules themselves are in [README.md](../Style/README.md).
-[CodingStandard.h](../Style/CodingStandard.h) and [CodingStandard.cpp](../Style/CodingStandard.cpp) show the layout this configuration produces.
-The folder `Tools/Style/Standard` holds the formatter configuration that produces it: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
-The root [.clang-format](../../.clang-format) is the current layout; `Tools/Style/Standard` holds the variant indented with spaces.
-[CodingStandard.h](../Style/CodingStandard.h) and [CodingStandard.cpp](../Style/CodingStandard.cpp) are written in the 4-space variant (four spaces, `clang-format off`), but the text of each rule states what the root files and the repository do.
-The files there differ from the root ones in many options; some are listed below.
+The root [.clang-format](../../.clang-format) is the current layout.
+`Tools/Style/Standard` holds a variant indented with spaces: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
+[CodingStandard.h](../Style/CodingStandard.h) and [CodingStandard.cpp](../Style/CodingStandard.cpp) are written in this variant (four spaces, `clang-format off`), but the text of each rule states what the root files and the repository do.
+The rules in short form are in [README.md](../Style/README.md).
+The two configurations differ in many options; some are listed below.
 
 #### clang-format options that differ
 

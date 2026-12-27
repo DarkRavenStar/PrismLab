@@ -1,15 +1,8 @@
 # Source/Reflect
 
-This page explains `Source/Reflect`, the runtime type tables that [Tools/Metagen](../Metagen/README.md) generates from tagged headers.
-Read it to tag a type, look up fields at run time, save or load a type as JSON or binary, or find out how cross builds get their generated code.
-The tables hold:
-
-- types
-- fields, with offset, size, element type, container, flags and attributes
-- enum values
-- `.meta` table records
-- a registry
-- JSON write/read over all of these, using only the standard library
+`Source/Reflect` holds the runtime type tables that [Tools/Metagen](../Metagen/README.md) generates from tagged headers.
+They describe types, enum values, `.meta` table records and fields, each field with its offset, size, element type, container, flags and attributes.
+A registry holds the tables, and JSON is written and read over all of them with only the standard library.
 
 The target is `engine::reflect` and the namespace is `reflect::`.
 The tags are in [MetaTags.h](../../Source/Reflect/MetaTags.h).
@@ -41,8 +34,7 @@ The JSON format:
 
 ## How it works: from a tagged header to a lookup
 
-Two programs and two moments are involved:
-**metagen** runs at build time and writes C++ source, and the **registry** is filled at start-up from the compiled result.
+metagen runs at build time and writes C++ source; the registry is filled at start-up from the compiled result.
 
 ```mermaid
 flowchart LR
@@ -100,26 +92,26 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 1. `MakeRegistry()` returns a registry that holds only the builtin types (`bool`, `i8` to `u64`, `f32`, `f64`, `std::string`) and a table of aliases such as `"float"` and `"uint32_t"`.
 2. Each module's `MetaRegister_<target>` calls `AddType`:
    one insert in a hash map keyed by type id and one push to a list in registration order.
-   A type with an id that is already registered replaces the old one (hot reload) and marks the registry as not finalized ([Registry.cpp](../../Source/Reflect/Registry.cpp#L278)).
+   A type with an id that is already registered replaces the old one (hot reload) and marks the registry as not finalized ([Registry.cpp](../../Source/Reflect/Registry.cpp#L352)).
 3. `FinalizeRegistry` visits every field of every type and sets `m_Type`:
    by id when the row has one, else by the spelled name, searched from the owner's namespace outwards the way C++ looks a name up ([Registry.cpp](../../Source/Reflect/Registry.cpp#L124)).
    It checks that the field's element size equals the resolved type's size, that a vector field has its operations and that the field lies inside the struct.
-   Every problem becomes one line in `errors`, and the call returns `false` if there was any ([Registry.cpp](../../Source/Reflect/Registry.cpp#L372)).
+   Every problem becomes one line in `errors`, and the call returns `false` if there was any ([Registry.cpp](../../Source/Reflect/Registry.cpp#L430)).
 4. After that the registry is read-only.
    The application passes it down by `const` reference.
 
 ### What a lookup costs
 
 - `FindType` hashes the name, and `TypeOf<T>` already has the id at compile time; both then do one hash-map lookup.
-- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L472-L541)).
-  They are not measured; the structs reflected today have few fields.
+- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L548)).
+  The structs reflected today have few fields.
 - Memory: the tables are static data of the module.
   The registry adds its own vector, the id map and the alias map; `FinalizeRegistry` writes the resolved pointers into the field rows.
-- Build cost is measured in [Metagen/BENCHMARKS.md](../Metagen/BENCHMARKS.md):
+- Build cost is measured in [Metagen/BENCHMARKS.md](../Metagen/BENCHMARKS.md).
   For 2000 synthetic headers (7031.0 KB) a cold run takes 1732.07 ms and a warm run that hits the cache takes about 175 to 182 ms.
   On one thread, lexing takes 26.00 ms, parsing 57.48 ms and emitting 171.27 ms.
-  Compiling the generated files costs more than writing them, so they are compiled in batches: 16 files per translation unit (`REFLECT_METAGEN_BATCH_SIZE`) took 3.3 s for a clean build of 1000 synthetic headers against 33.0 s at one file per unit, and a rebuild after editing one header took 0.74 s against 0.87 s ([BENCHMARKS.md](../Metagen/BENCHMARKS.md)).
-  Source: [Metagen/BENCHMARKS.md](../Metagen/BENCHMARKS.md).
+  Compiling the generated files costs more than writing them, so they are compiled in batches of 16 files per translation unit (`REFLECT_METAGEN_BATCH_SIZE`).
+  A clean build of 1000 synthetic headers took 3.3 s that way against 33.0 s at one file per unit, and a rebuild after editing one header took 0.74 s against 0.87 s.
 
 ### Why generated tables
 
@@ -127,7 +119,7 @@ C++20 has no way to list the members of a struct or to ask for their names, so t
 Writing it by hand next to each struct drifts: a new field is forgotten in one of the places.
 A full C++ front end could read the headers, but it needs the compile flags and include paths of every file and is slow.
 metagen instead scans each header's text on its own, with no preprocessor and no syntax tree ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#headerparser)).
-It rejects what it cannot read with a line-numbered error, never a guess.
+Anything it cannot read is reported as an error with its line number.
 The result is plain data in the module: the debugger shows it as rows, every consumer is a free function over the tables, and there is no virtual call or template machinery in the consumers.
 The header stays the one description: a new field, enum value or attribute reaches the inspector, JSON, binary files, undo, command line and the cache-line report after a rebuild.
 
@@ -185,7 +177,6 @@ A struct is "packed" when its memory is exactly its stored form: no transient fi
 An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L474)).
 Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L40)).
 The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
-`EngineReflectBenchTable` prints a binary-against-JSON comparison (see "Tests and benchmark").
 
 | Change between writing and reading | Result |
 |---|---|
@@ -213,7 +204,6 @@ That is still much memory for a corrupt count to ask for, so check the size of u
 
 You cannot map the file and use it in place:
 strings and vectors are packed inline, and `ReadBinary` builds normal objects.
-A run of structs whose memory equals their stored form is written and read as one copy.
 
 ## What the registry drives
 
@@ -222,7 +212,6 @@ A run of structs whose memory equals their stored form is written and read as on
 - Command line: `reflect::ParseCommandLine` and `reflect::CommandLineHelp` ([CommandLine.h](../../Source/Reflect/CommandLine.h)) turn an options struct into flags and `--help`.
   The editor and `PrismLabCLI` use it.
 - Settings and documents: `reflect::WriteJSON` and `reflect::ReadJSON` save and load versioned JSON.
-  Unknown fields are skipped.
 - Profile plots:
   `reflect::PlotStats` ([ProfileStats.h](../../Source/Reflect/ProfileStats.h)) records the `plot`-tagged fields of a statistics struct as profile counters once per frame.
 - The application creates one `reflect::Registry`, registers each module with `MetaRegister_<target>`, finalizes it and passes it down.
@@ -236,7 +225,7 @@ A run of structs whose memory equals their stored form is written and read as on
 `--cache-line-bytes 128` changes the line size from 64 B.
 The program covers the modules it links (command line, material, renderer core, scene), and only structs tagged for reflection.
 
-How the numbers are computed ([CacheLines.cpp](../../Source/Reflect/CacheLines.cpp#L79)): nothing is measured and no instance is needed, only `TypeInfo::m_Size`.
+The numbers are computed from `TypeInfo::m_Size` alone; no instance is needed ([CacheLines.cpp](../../Source/Reflect/CacheLines.cpp#L79)):
 
 1. Lines per row is `ceil(size / line)`, the fewest lines one row can touch.
 2. Row `i` starts at byte `i * size`.
@@ -245,15 +234,13 @@ How the numbers are computed ([CacheLines.cpp](../../Source/Reflect/CacheLines.c
    The share of straddling rows in one period is the percentage in the report.
 4. Reflected bytes is the sum of the member sizes (a `std::vector` member counts as the vector object); the rest of the row is padding or members that are not reflected.
 
-Worked example (arithmetic, not a measurement):
-a 48-byte row on 64-byte lines has a period of 4 rows; rows 1 and 2 (bytes 48 to 95 and 96 to 143) each touch two lines, so half of the rows straddle.
+For example, a 48-byte row on 64-byte lines has a period of 4 rows; rows 1 and 2 (bytes 48 to 95 and 96 to 143) each touch two lines, so half of the rows straddle.
 Measured rows of the hot GPU structs are in [PERFORMANCE.md](../PERFORMANCE.md#layout-of-the-gpu-rows): for example `render::InstanceGPU` at 64 B is one line per row and 0.0 % straddling.
 
 ## Every build generates its code, cross builds too
 
-The generated tables are not optional:
-the inspector, the JSON and binary files, the command line, the settings file and
-the material node catalogue all read them, and no hand-written fallback exists for any of them.
+The inspector, the JSON and binary files, the command line, the settings file and
+the material node catalogue all read the generated tables, and none of them has a hand-written fallback.
 So a configure that has no metagen to run stops with an error that says how to get one
 ([Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake)).
 
@@ -276,12 +263,11 @@ The cross build therefore needs a second, small build first: metagen compiled fo
   The cross presets read the result from the environment variable `PRISMLAB_HOST_METAGEN` into the cache variable `METAGEN_EXECUTABLE`; `Android.py` passes `-DMETAGEN_EXECUTABLE=...` to Gradle's CMake run.
 - By hand: `cmake --preset android-arm64 -DMETAGEN_EXECUTABLE=<the printed path>`.
 - Without it, and without a `Tools/Bin/Metagen` that fits the checkout (a build without tests uses that copy), the configure stops with `cross-compiling to Android needs metagen built for this host ...`; a `METAGEN_EXECUTABLE` that does not exist and a missing `Tools/Metagen` folder stop it too.
-- `Tools/Check.py` proves the generated code reached the cross build:
+- `Tools/Check.py` checks that the generated code reached the cross build:
   its smoke step for `android-*` and `ohos-*` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_MaterialNodes`).
 
 This is the way LLVM cross-compiles: its code generator `llvm-tblgen` also has to run during the build.
 The CMake reference ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)) describes `LLVM_TABLEGEN` as the full path to a native TableGen executable, "intended for cross-compiling", and `LLVM_NATIVE_TOOL_DIR` as a folder of executables for the build host; when either is set, LLVM builds no native version of those tools itself.
-The cross-compiling guide ([HowToCrossCompileLLVM](https://llvm.org/docs/HowToCrossCompileLLVM.html)) describes the whole cross build with a host clang; it does not name the TableGen variables, which is why the CMake reference is the source for them.
 Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABLEGEN`, and `Tools/Toolchains.py` is the separate native build, kept outside CMake so that every cross preset and the Gradle build share one host binary.
 
 ## Tests and benchmark
@@ -293,9 +279,10 @@ Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABL
   Run with `ctest`.
 - `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](../../Source/Reflect/Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without `Tools/Metagen`.
   Each configure must fail with the message that says how to get a metagen.
-- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder at build time by `EngineReflectMakeFixture` ([Bench/MakeFixture.cpp](../../Source/Reflect/Bench/MakeFixture.cpp)): the file is not committed, and an unchanged fixture is not rewritten, so it does not rebuild the benchmark.
+- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder at build time by `EngineReflectMakeFixture` ([Bench/MakeFixture.cpp](../../Source/Reflect/Bench/MakeFixture.cpp)).
+  An unchanged fixture is not rewritten, so it does not rebuild the benchmark.
   `EngineReflectBenchTable` prints the runtime numbers.
-  Their `binary_*` and `bulk_*` lines compare the binary format with JSON.
+  The `binary_*` and `bulk_*` lines compare the binary format with JSON.
 
 ## Manual test
 

@@ -1,15 +1,14 @@
 # engine::profile
 
-This page explains `Source/Profile`, the profiler API of the engine and the app: zones, frame marks and plots.
-Read it to time a piece of code, view a run in Tracy, or collect zone statistics in a test.
-Code says what to time with three macros; two receivers sit behind them.
+The engine and the app say what to time with three macros, for zones, frame marks and plots.
+Two receivers sit behind them:
 
 - [Tracy](https://github.com/wolfpld/tracy) is the profiler you look at.
   It shows a timeline of every thread with its zones, the frames, and the plots, live while the program runs or from a saved `.tracy` file.
   It is compiled in by default and vendored in [ThirdParty/tracy](../../ThirdParty/tracy).
-- Zone statistics are our own small recorder for the one thing Tracy cannot do inside the process.
+- Zone statistics are our own small recorder.
   A test or a benchmark asks "how long did each job take" and gets a table back: count, total, minimum, median, 99th percentile and maximum per zone name.
-  Tracy keeps its data in a separate viewer process reached over a socket, so it cannot answer that from inside the program.
+  Tracy cannot answer that from inside the program, because it keeps its data in a separate viewer process reached over a socket.
 
 ```cpp
 #include <Profile/Profile.h>
@@ -56,11 +55,11 @@ flowchart TD
 
 `PROFILE_ZONE` is two objects in the enclosing scope: a Tracy zone and a `StatisticsZone` ([Profile.h](../../Source/Profile/Profile.h#L271-L273)).
 Both look at a switch first (`g_IsProfilerRunning`, `g_IsCollectingZoneStatistics`), which is why a zone with nothing recording costs two loads.
-A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1610) opens the zone itself and records the span, so a job's name is its zone name.
+A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1623) opens the zone itself and records the span, so a job's name is its zone name.
 
 ### The recorder
 
-The zone statistics recorder ([Profile.cpp](../../Source/Profile/Profile.cpp#L28-L52)) is one flat array of `RecordedZone { atomic name pointer, start, duration }`, 24 bytes each, so the default capacity of 262,144 zones (`1 << 18`) is 6 MiB (from the layout, not a measurement).
+The zone statistics recorder ([Profile.cpp](../../Source/Profile/Profile.cpp#L28-L52)) is one flat array of `RecordedZone { atomic name pointer, start, duration }`, 24 bytes each, so the default capacity of 262,144 zones (`1 << 18`) is 6 MiB.
 Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L362)):
 
 1. Count this thread as an active recorder, then check the switch (both sequentially consistent).

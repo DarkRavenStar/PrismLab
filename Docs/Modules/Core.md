@@ -1,9 +1,6 @@
 # engine::core
 
-This page explains `Source/Core`, the lowest layer:
-the types, memory, containers, handles, hashing and math that everything else uses.
-Read it to pick an allocator, make a handle table, or write SIMD math.
-It holds types, assert, log, memory (Allocator interface, Arena, HandlePool, SlotTable, tracking, frame and scratch memory), Array, FlatMap, ListSpan, StringID (interned names), SIMD math, FNV-1a and XXH3 hashes.
+`Source/Core` is the lowest layer of the engine: the types, memory, containers, handles, hashing and math that everything else uses.
 The stack allocator, block pool, fixed pool and string pool are example code in `engine::core_study` (see "Used by").
 Link with `target_link_libraries(app PRIVATE engine::core)`.
 Include headers as `#include <Core/<header>.h>`.
@@ -15,24 +12,24 @@ Failures are return values (`nullptr`, `false`, null handle).
 
 ## Used by
 
-State of every module of the library, so nothing that no program calls is mistaken for part of the engine.
-`used` has a caller in an application (`prismlab`, the editor or the render tool), `wired next` has no application caller yet, `study` is example and benchmark code: it builds as `engine::core_study` (folder `Study/`), is linked only by tests and benchmarks, and `engine::core` does not contain it.
+A module marked `used` has a caller in an application (`prismlab`, the editor or the render tool).
+`study` is example and benchmark code: it builds as `engine::core_study` (folder `Study/`), only tests and benchmarks link it, and `engine::core` does not contain it.
 
-- **Allocator, Arena, Array, StdAllocator, LibraryAllocators, MemoryContext (frame and scratch memory), VirtualMemory** (used): graph, material, reflect, compress, render, editor, jobs, ui, platform.
-- **HandlePool** (used): graph, render tables, scene.
-- **SlotTable** (used): graph (and `HandlePool`).
-- **BinnedHeap** (used): `HeapAllocator()` back end chosen by `PRISMLAB_HEAP`; the allocator benchmark.
-- **`MimallocHeap.h`** (no application caller): tests.
-- **ListSpan** (no application caller): tests.
-- **Hash, Math, SIMD, Log, Assert** (used): everything.
-- **FlatMap** (used): material, reflect.
-- **StringID (`StringTable`)** (used): editor.
-- **RadixSort, HalfFloat, BufferGrowth, PendingSlots, SRGBConversion** (used): render.
-- **`Study/StackAllocator.h`** (study): tests, allocator benchmark.
-- **`Study/BlockPool.h`** (study): tests, allocator benchmark.
-- **`Study/Pool.h`** (study): tests.
-- **`Study/StringPool.h`** (study): tests.
-- **`TrackingAllocator.h`** (used):
+- Allocator, Arena, Array, StdAllocator, LibraryAllocators, MemoryContext (frame and scratch memory), VirtualMemory (used): graph, material, reflect, compress, render, editor, jobs, ui, platform.
+- HandlePool (used): graph, render tables, scene.
+- SlotTable (used): graph (and `HandlePool`).
+- BinnedHeap (used): `HeapAllocator()` back end chosen by `PRISMLAB_HEAP`; the allocator benchmark.
+- `MimallocHeap.h` (no application caller): tests.
+- ListSpan (no application caller): tests.
+- Hash, Math, SIMD, Log, Assert (used): everything.
+- FlatMap (used): material, reflect.
+- StringID (`StringTable`) (used): editor.
+- RadixSort, HalfFloat, BufferGrowth, PendingSlots, SRGBConversion (used): render.
+- `Study/StackAllocator.h` (study): tests, allocator benchmark.
+- `Study/BlockPool.h` (study): tests, allocator benchmark.
+- `Study/Pool.h` (study): tests.
+- `Study/StringPool.h` (study): tests.
+- `TrackingAllocator.h` (used):
   the editor's allocator report; tests (leak and byte counting for every module that takes an allocator), allocator benchmark.
 
 ## BasicTypes.h
@@ -215,11 +212,8 @@ Without mimalloc in the build the scope uses the C runtime heap and its owners f
 
 ## How the memory pieces work
 
-The sections above are the calls.
-This one is what they do inside, what each costs, and why the set looks like this.
-Allocator times come from [Benchmarks/Core.md](../Benchmarks/Core.md) (Intel Core i7-14700KF, MSVC Release, 2026-11-07).
-The SIMD times come from a Release build with MSVC.
-Source: the allocator and `Array` timings in this section are from `Source/Material/Bench/AllocatorModesBench.cpp` (target `PrismLabMaterialAllocatorBench`), recorded on 2026-11-07.
+The allocator and `Array` times in this section come from `Source/Material/Bench/AllocatorModesBench.cpp` (target `PrismLabMaterialAllocatorBench`), recorded on 2026-11-07 with an MSVC Release build on an Intel Core i7-14700KF.
+[Benchmarks/Core.md](../Benchmarks/Core.md) has the full results.
 
 ### The Allocator interface
 
@@ -227,7 +221,7 @@ An `Allocator` is two pointers:
 a context and a table of three functions (`allocate`, `resize`, `free`, plus an optional zeroed allocate) ([Allocator.h](../../Source/Core/Allocator.h#L36-L52)).
 Every call is one indirect call through the table, and the backend is chosen by the caller at run time.
 The free function receives the size and the alignment, so a heap can find the size class from the size and keep no header in front of the block.
-That is why the arena, the pool and the binned heap carry no per-block bookkeeping.
+The arena, the pool and the binned heap therefore carry no per-block bookkeeping.
 The price is a rule for the caller: it must remember the size it allocated (`core::Array` and `FreeArray` do).
 
 ### Arena: a bump pointer
@@ -250,8 +244,7 @@ The block stays contiguous however far it grows, so a mark stays a plain offset 
 The cost is one operating-system call per 64 KiB of growth, and none for a rewind.
 `DecommitArena` gives back the committed pages above the used size and `keepSize` (64 KiB by default).
 
-Why an arena at all:
-most of the engine's temporaries share one lifetime (a frame, a pass, one job).
+Most of the engine's temporaries share one lifetime (a frame, a pass, one job).
 Measured, 100,000 allocations of 16 to 256 bytes with all freed afterwards: arena 0.297 ms, `HeapAllocator()` (mimalloc) 0.687 ms, C runtime heap 6.826 ms (medians, [Benchmarks/Core.md](../Benchmarks/Core.md#results)).
 Growing an `Array<u32>` to one million entries: arena 0.444 ms, mimalloc 0.524 ms.
 
@@ -291,7 +284,7 @@ sequenceDiagram
   Requests up to 128 bytes round up to a multiple of 16 (8 classes).
   Above that there are four classes per doubling, up to 32,768 bytes: 5/4, 6/4, 7/4 and 8/4 of each power of two (32 more classes, 40 in all).
   The class index is computed arithmetically from the request (a floor-log2 and a shift), with no table search.
-  From the class spacing, a request above 128 bytes wastes at most 25 percent.
+  With this spacing, a request above 128 bytes wastes at most 25 percent.
 - **Memory.**
   Each class carves its blocks from 64 KiB spans taken from the operating system, lazily: a cursor moves through the newest span, so untouched pages are never written.
   A freed block becomes the head of the class's free list and stores the next pointer in its own first bytes.
@@ -301,7 +294,7 @@ sequenceDiagram
 - **Large requests** (above 32 KiB, or aligned beyond a page) go straight to `PageAllocator`.
 
 Why it is not the default:
-in the 100,000-allocation pattern it took 1.422 ms against 0.687 ms for mimalloc (about 2.1 times, from the two medians), and for the million-entry `Array<u32>` 1.531 ms against 0.524 ms ([Benchmarks/Core.md](../Benchmarks/Core.md#results)).
+in the 100,000-allocation pattern it took 1.422 ms against 0.687 ms for mimalloc (about 2.1 times), and for the million-entry `Array<u32>` 1.531 ms against 0.524 ms ([Benchmarks/Core.md](../Benchmarks/Core.md#results)).
 `HeapAllocator()` therefore calls mimalloc when it is built in; mimalloc was 9.9 times faster than the C runtime heap in that pattern.
 
 ### Handle tables and slot tables
@@ -403,7 +396,6 @@ Allocation and free stay O(1) through the free list and each flips one bit (and 
 Measured on 1,048,576 slots, visiting the slots in use costs 1.17 ns per slot at 10 percent occupancy with `ForEachLiveSlot`, against 11.0 ns for a loop over every row, and about 3 times less at 90 percent ([Benchmarks/Core.md](../Benchmarks/Core.md#slottable-lifo-free-list-plus-a-live-slot-bitset)).
 The bitset costs 2.5 to 3.6 ns more per free-and-allocate pair and 128 KiB beside 8 MiB of rows at that size.
 Source: `Source/Core/Bench/ContainerBench.cpp` (target `EngineCoreContainerBench`), recorded on 2026-12-13.
-The free list serves churn and the bitset serves visiting.
 
 ```cpp
 core::SlotTable slots = core::CreateSlotTable(1024, allocator);   // m_Rows == nullptr when out of memory
@@ -532,8 +524,7 @@ flowchart TD
 - `Float4` wraps one native 4-lane register behind a small free-function set, and the backend is chosen at compile time (`if constexpr` on `ACTIVE_LEVEL`), so there is no run-time check and no function-pointer call.
   The scalar backend and `core::scalar::<Name>` are the same code the tests use as the reference.
 - Every SIMD function adds its products in the same order as the scalar one and uses no fused multiply-add.
-  So the two results are bit-identical, unless the compiler fuses the scalar `a * b + c`; then they can differ by an ULP or two.
-  `IS_BITWISE_EXACT` tells the tests which comparison to make.
+  What that means for the results is under "Accuracy".
 - The matrix layout decides which function is vector code.
   `Multiply(Mat4, Mat4)` and `Compose` build each output row as `a0*B0 + a1*B1 + a2*B2 + a3*B3` with the right-hand rows loaded once and each left-hand element broadcast (`Splat`), so rows need no transpose.
   `TransformVec4s` transposes the matrix once, then makes each vector as `c0*x + c1*y + c2*z + c3*w`.
@@ -546,7 +537,6 @@ flowchart TD
   The items left over after the last full block use the scalar formula.
 - Cost:
   measured with the SSE2 backend over 1,048,576 elements, in a Release build with MSVC, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
-  The AVX2 and SSE4.1 paths are not benchmarked.
   Source: `Source/Core/Bench/SIMDMathBench.cpp` (target `EngineCoreSIMDMathBench`).
 
 ### Accuracy
@@ -636,7 +626,7 @@ core::CheckGuards(tracker);          // guard bytes are also checked on every fr
 
 `[items]` lists 1000 entries at a time.
 There is no GDB or LLDB version of these views.
-`engine_core_natvis` (CTest) checks that the file is well-formed and uses only natvis elements the schema allows; whether the views read right is checked by hand in a debugger.
+`engine_core_natvis` (CTest) checks that the file is well-formed and uses only natvis elements the schema allows.
 
 ## Tests
 

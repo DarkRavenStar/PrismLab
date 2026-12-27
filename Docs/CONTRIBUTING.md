@@ -1,8 +1,7 @@
 # Contributing
 
-This page is for anyone who wants to change PrismLab.
-It is the short route from a change to a commit: build, check, format, follow the rules for the hot modules, and write the commit.
-Run the commands from the repository root; the linked pages have the detail.
+Before you commit a change, build it, run the check script and format the files you touched.
+All commands run from the repository root.
 
 ## Build
 
@@ -33,7 +32,9 @@ Use it in two steps:
    ```
 
 The exit code is the number of failed steps.
-With `--compilers all` (every preset of `Tools/Toolchains.py` except `zig`, which you run by name: `--compilers zig`; the sanitizer presets run through `Tools/Sanitize.py`; the Android and OpenHarmony presets build with tests off, so they only build), a preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it.
+`--compilers all` runs every preset of `Tools/Toolchains.py` except `zig`, which you run by name (`--compilers zig`).
+The Android and OpenHarmony presets only build, because their tests are off, and the sanitizer presets run through `Tools/Sanitize.py`.
+A preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it.
 `--compilers all` also requires a GPU, DXC and the VS Code extension tests unless you pass `--require none`.
 [TESTING.md](TESTING.md) explains the flags, the result table, single tests with CTest, golden images and sanitizers.
 
@@ -73,16 +74,21 @@ Outside the test and benchmark folders, the lint step of `Check.py` rejects:
 - `std::mutex` and the other mutex types:
   give each worker its own data and merge at a join point, or use the job system.
 
-The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/LintRules.toml](../Tools/LintRules.toml); the caps may shrink, never grow.
-`Tools/CheckRepository.py --rule lint-caps` checks that: a cap higher than at the merge base with `main` fails the lint step.
-`Tools/CheckRepository.py --rule allocations` does the same for the counted `operator new` budgets of the allocation tests (`Source/*/Tests/*AllocationTests.cpp`): a budget may shrink, never grow, and is not deleted.
-The per-file rules (containers, function length, nesting, local types, acronyms, regex rules) live in that file and run through [Tools/Lint.py](../Tools/Lint.py); the layer, integration, include-cap and natvis checks have their own files (see [TOOLS.md](TOOLS.md)); run Lint.py with `python -IB Tools/Lint.py` (`--only acronyms`, `--selftest`).
+The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/LintRules.toml](../Tools/LintRules.toml).
+A cap may only shrink: `Tools/CheckRepository.py --rule lint-caps` fails the lint step when one is higher than at the merge base with `main`.
+`Tools/CheckRepository.py --rule allocations` does the same for the counted `operator new` budgets of the allocation tests (`Source/*/Tests/*AllocationTests.cpp`), and a budget must not be deleted.
+
+The per-file rules (containers, function length, nesting, local types, acronyms, regex rules) live in that file too.
+[Tools/Lint.py](../Tools/Lint.py) runs them: `python -IB Tools/Lint.py` (`--only acronyms`, `--selftest`).
+The layer, integration, include-cap and natvis checks have their own files (see [TOOLS.md](TOOLS.md)).
+
 Per-frame or per-edit work in these modules does not allocate: reuse member buffers or take scratch memory from `core::ScratchScope`.
 
 ## Commits
 
 A commit that changes the code of a module changes that module's tests too, or its message ends with a `Test: <what ran>` trailer (`Test: none, comment only` is allowed).
-`.githooks/commit-msg` warns when it is missing, after `git config core.hooksPath .githooks` once per clone (which also turns on the checks of `.githooks/pre-commit`); `git config prismlab.enforceTestTrailer true` makes it refuse, and `python -I Tools/CheckRepository.py --rule test-trailer --range <base>..HEAD` checks a branch.
+Run `git config core.hooksPath .githooks` once per clone: `.githooks/commit-msg` then warns when the trailer is missing, and the checks of `.githooks/pre-commit` run too.
+`git config prismlab.enforceTestTrailer true` makes the hook refuse the commit, and `python -I Tools/CheckRepository.py --rule test-trailer --range <base>..HEAD` checks a branch.
 
 - One change per commit, and every commit builds.
 - The subject says what changed, in plain words.

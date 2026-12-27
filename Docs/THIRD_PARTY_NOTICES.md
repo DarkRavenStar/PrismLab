@@ -2,7 +2,9 @@
 
 PrismLab is released under the MIT licence ([LICENSE](../LICENSE)).
 It uses the following third-party code.
-The submodules under `ThirdParty/` are cloned with `git clone --recursive`; their licence links point to the upstream file at the pinned commit, because GitHub does not browse submodule paths; the single-file libraries and fonts are vendored in the repository.
+The submodules under `ThirdParty/` are cloned with `git clone --recursive`.
+Their licence links point to the upstream file at the pinned commit, because GitHub does not browse submodule paths.
+The single-file libraries and fonts are vendored in the repository.
 
 | Component | Where | Version | Licence | Licence text |
 |---|---|---|---|---|
@@ -58,9 +60,12 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 - **OffsetAllocator**:
   - Includes the four fixes and a local `MemoryCallbacks` patch ([ThirdParty/Patches/offset_allocator](../ThirdParty/Patches/offset_allocator/0001-fixes-and-memory-callbacks.patch)) so the Vulkan backend allocates node arrays through `DeviceDesc::m_Allocator`
 - **libktx**:
-  - Includes two local patches ([1](../ThirdParty/Patches/libktx/0001-unreadable-header-frees-the-stream.patch), [2](../ThirdParty/Patches/libktx/0002-include-path-in-capitals.patch): the path of one include in `lib/miniz_wrapper.cpp`): `ktxTexture2_constructFromStream` (`ThirdParty/libktx/lib/texture2.c`) destructs the stream when the header cannot be read, so a truncated file no longer leaks the memory stream that `ktxTexture2_CreateFromMemory` built (every later failure already frees it through the texture's destructor)
+  - Includes two local patches:
+    - [1](../ThirdParty/Patches/libktx/0001-unreadable-header-frees-the-stream.patch): `ktxTexture2_constructFromStream` (`ThirdParty/libktx/lib/texture2.c`) destructs the stream when the header cannot be read, so a truncated file does not leak the memory stream that `ktxTexture2_CreateFromMemory` built
+    - [2](../ThirdParty/Patches/libktx/0002-include-path-in-capitals.patch): the path of one include in `lib/miniz_wrapper.cpp`
 - **MikkTSpace**:
-  - Includes a local patch ([ThirdParty/Patches/mikktspace](../ThirdParty/Patches/mikktspace/0001-shift-by-32-in-the-sorts.patch)): the random-seed rotate in the two sorts of `mikktspace.c` (`QuickSort`, `QuickSortEdges`) shifts by `(32-t)&31`, not `32-t`, so a shift by 32 (undefined behaviour) cannot happen; the result is unchanged, see [ThirdParty/mikktspace/README.md](../ThirdParty/mikktspace/README.md)
+  - Includes a local patch ([ThirdParty/Patches/mikktspace](../ThirdParty/Patches/mikktspace/0001-shift-by-32-in-the-sorts.patch)): the random-seed rotate in the two sorts of `mikktspace.c` (`QuickSort`, `QuickSortEdges`) shifts by `(32-t)&31`, not `32-t`, so a shift by 32 (undefined behaviour) cannot happen.
+    The result is unchanged, see [ThirdParty/mikktspace/README.md](../ThirdParty/mikktspace/README.md)
 - **VulkanMemoryAllocator**:
   - Includes the `vmaCalculateLazilyAllocatedBytes` addition ([ThirdParty/Patches/vma](../ThirdParty/Patches/vma/0001-calculate-lazily-allocated-bytes.patch))
 - **Local patch files**:
@@ -109,7 +114,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 
 ## Bundled showcase assets and sample models
 
-Six compact **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/` so fresh clones can load real PBR models and outdoor/studio IBL immediately without extra downloads:
+Six **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/`, so a fresh clone can load PBR models and outdoor and studio IBL without extra downloads:
 
 | Asset | Source | Licence | Credit |
 |---|---|---|---|
@@ -120,8 +125,9 @@ Six compact **CC0 1.0 Public Domain** showcase assets are bundled in `Assets/` s
 | `Assets/FlightHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/FlightHelmet) | CC0 1.0 | Public domain; model by Gary Hsu (conversion from Maya), repacked with 1024x1024 textures |
 | `Assets/SciFiHelmet_1k.glb` | [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models/SciFiHelmet) | CC0 1.0 | Public domain; repacked with 1024x1024 textures |
 
-Additional optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (the `Models` folder; row `gltf_samples` of the untracked `Deps.local.tsv`, or the environment variable `PRISMLAB_GLTF_SAMPLES`); nothing is downloaded by a build or test.
-The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (checked at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models)).
+Optional tests read models from a local clone of [KhronosGroup/glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets).
+Its `Models` folder is set in row `gltf_samples` of the untracked `Deps.local.tsv` or in the environment variable `PRISMLAB_GLTF_SAMPLES`; nothing is downloaded by a build or test.
+The licences below are the ones in each model's `LICENSE.md` and `README.md` in that repository (at commit [e72fc5d](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e72fc5d446c68161c1c88501b2798adad83480d3/Models)).
 Renders of FlightHelmet and WaterBottle appear in `Docs/Screenshots`; Avocado and BoomBox are read by the import test; all four are credited here.
 
 | Model | Used by | Licence | Credit |
@@ -138,7 +144,7 @@ CC0 asks for no credit; it is given anyway.
 The three CC BY models are not shown in any screenshot and are not redistributed; if a render of one is ever published, keep the credit in its caption.
 DamagedHelmet is not used: its sample README credits an earlier version under CC BY-NC 4.0.
 
-The editor screenshots in `Docs/Screenshots` are captures of PrismLab itself (its own `--screenshot` mode, no operating-system window, file path or user data), and the renders of the primitive scenes are generated by the program.
+The editor screenshots in `Docs/Screenshots` are captures of PrismLab itself, made with its `--screenshot` mode, and the renders of the primitive scenes are generated by the program.
 
 ## Zig stub libraries
 

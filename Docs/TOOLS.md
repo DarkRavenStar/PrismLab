@@ -1,9 +1,7 @@
 # Tools
 
-This page describes the developer tools of the repository:
-the code generator, the formatter, the editor extension and the Python scripts that build and test every platform.
-It is for a contributor who wants to run one of them or add a new one.
-All of them live in [Tools/](../Tools/) and run from the repository root unless a section says otherwise.
+[Tools/](../Tools/) holds a code generator, a C++ formatter with a VS Code extension, a lint program, and the Python scripts that build and test every platform.
+Run them from the repository root unless a section says otherwise.
 The Python scripts run with `python -I` (isolated mode), so nothing from the current folder or the user's site packages leaks in.
 
 Tools that come from elsewhere are listed where they are used:
@@ -35,14 +33,10 @@ You normally never run it by hand: the build does, through one CMake call per ta
 metagen_target(my_target HEADERS Transform.h Light.h TABLES Nodes.meta)
 ```
 
-Key features:
+For GPU data, `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one HLSL include.
+The generated C++ then `static_assert`s each member offset and the total size against the HLSL layout.
 
-- Build-time reflection from `META_STRUCT`, `META_ENUM`, `META_PROPERTY` and `.meta` tables.
-- HLSL structs for GPU data: `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one include.
-- Layout checks:
-  the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
-- Speed, measured in process on one machine:
-  2.6 ms warm and 18.8 ms cold over the 64 files of the repository, and about 175 to 182 ms warm for 2000 synthetic headers ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
+Measured in process on one machine, a run over the 64 files of the repository takes 2.6 ms warm and 18.8 ms cold, and one over 2000 synthetic headers about 175 to 182 ms warm ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
 
 By hand, for example to check that generated files are up to date:
 
@@ -51,7 +45,7 @@ Metagen --out-dir <dir> [--target <name>] [--check] [--time] <inputs...>
 ```
 
 Exit codes: 0 ok, 1 stale outputs (`--check`), 2 errors (printed as `path:line:col: error: message`).
-`--check` reports stale outputs and `--time` reports timings.
+`--time` reports timings.
 Outputs are cached per target.
 
 `Metagen` has its own CMake project and tests:
@@ -67,7 +61,7 @@ Read: [Metagen/README.md](Metagen/README.md) (tags, every option, how to add a g
 
 ## Tools/Bin: the built tools
 
-**Download the three tool programs if you can: this is the recommended way.**
+Download the three tool programs if you can.
 Formatting, linting and a build without tests then start at once and compile no tool first.
 
 1. Check out the tag of a release (`git checkout v<version>`), then run `python -I Tools/Deps.py init`.
@@ -120,8 +114,6 @@ an open parenthesis on its own line for wrapped call and declaration lists, trai
 Its settings are the YAML file `.codeformat` at the repository root ([the style options](CodeFormat/README.md#style-options-of-this-repository) list what each key does).
 The pipeline is always `clang-format`, then `CodeFormat`; `--clang-format` runs both in one call.
 
-Key features: layout passes on top of `clang-format`, settings in `.codeformat`, a `--server` mode and a [VS Code extension](#the-vs-code-extension).
-
 ```powershell
 CodeFormat -i --clang-format Source/Editor/Main.cpp          # format files in place
 CodeFormat --check --clang-format Source/Editor/Main.cpp     # exit 1 when a file would change
@@ -154,7 +146,7 @@ The extension makes no edits to an excluded file, unless a `.clang-format` of it
 ### 1. Format on save with codeformat-cpp.vsix
 
 1. Get `codeformat-cpp.vsix`:
-   build it: `cd Tools/CodeFormat/VSCode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `Tools/CodeFormat/VSCode/Dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
+   build it: `cd Tools/CodeFormat/VSCode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `Tools/CodeFormat/VSCode/Dist/codeformat-cpp.vsix`; `node_modules`, `Out` and `Dist` are not committed).
 2. Install it from `Tools/CodeFormat/VSCode`: `code --install-extension Dist/codeformat-cpp.vsix`, then reload VS Code.
 3. Build `CodeFormat` once (`python -IB Tools/Format.py --all --check` does it) and put `Tools/CodeFormat/Formatter/Build/MSVC/Release` on `PATH`, or set `codeformat.codeformatPath`; `clang-format` must be on `PATH` or set in `codeformat.clangFormatPath`.
 4. `.vscode/settings.json` already sets `"editor.defaultFormatter": "codeformat.codeformat-cpp"` and `"editor.formatOnSave": true` for `[cpp]` and `[c]`, so saving any first-party file formats it automatically while leaving `ThirdParty/` untouched.
@@ -229,7 +221,7 @@ python -I Tools/Check.py --fast --require gpu,dxc    # fail instead of skipping 
 python -I Tools/Sanitize.py                          # all three sanitizer presets
 ```
 
-`Check.py` runs the Android (including the `--size` option) and OpenHarmony tool unit tests ([TestAndroid.py](../Tools/TestAndroid.py), [TestOHOS.py](../Tools/TestOHOS.py)) in its `tools` step.
+`Check.py` runs the Android and OpenHarmony tool unit tests ([TestAndroid.py](../Tools/TestAndroid.py), [TestOHOS.py](../Tools/TestOHOS.py)) in its `tools` step.
 `Sanitize.py` configures, builds and runs every stress and fuzz test under `msvc-asan` (Windows), `linux-clang-asan-ubsan` and `linux-clang-tsan` (WSL).
 A missing toolchain fails the run unless `--allow-missing` is given.
 
@@ -300,19 +292,15 @@ Ten of the rules also run in CTest, as `prismlab_check_<name>` with the names `l
 
 ### Script details
 
-More on the scripts whose one line in the table above is not enough.
-
 - `Check.py` ([TESTING.md](TESTING.md#the-check-script) has its flags and steps):
   - The format check uses the `CodeFormat` in `Tools/Bin` when it fits, else it builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/Build/MSVC` (`Build/GateGCC` with GCC where there is no MSVC); `--clean-after` keeps that build.
   - It reports free disk space:
     one line at the start and one above the total, and a `disk:` line at the end of every compiler step log.
-    This is a report only; no step fails because of it.
+    No step fails because of it.
 - `TestMemoryCap.py`:
   runs one command inside a Windows Job Object that caps its commit: `python -I Tools/TestMemoryCap.py --limit-mb 1024 -- <command>`.
-  It is the CTest launcher on the Windows presets.
-- `Sanitize.py`: builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` (flags in `Cmake/Sanitizers.cmake`) and runs `ctest -L stress` and `ctest -L fuzz`.
-  Tests are labelled with `engine_add_tests(... LABELS stress|fuzz)`.
-  No test is excluded; only the Windows AddressSanitizer preset (`msvc-asan`) has no fiber backend, so its `SUSPEND_FIBER` waits run as `HELP`; the Linux sanitizer presets run fibers.
+- `Sanitize.py`: runs the tests that `engine_add_tests(... LABELS stress|fuzz)` labels, and excludes none of them.
+  The Windows AddressSanitizer preset (`msvc-asan`) has no fiber backend, so its `SUSPEND_FIBER` waits run as `HELP`; the Linux sanitizer presets run fibers.
   It is slow and not part of `--compilers all`.
 - `TestMatrix.py` with `Matrix.tsv`: the option matrix.
   Each row of `Matrix.tsv` sets several CMake options (allocator mode, heap, profiler, SIMD fallback, reflection batch size, job queues, job method variants, build type).
@@ -323,31 +311,24 @@ More on the scripts whose one line in the table above is not enough.
 - `Toolchains.py`: finds the compilers and CMake presets that `Check.py` uses (`list`, `run <preset> -- <command>`, `host-metagen`, `selftest`).
   After each MSVC-family configure, `Check.py` compares `CMAKE_LINKER`, `CMAKE_AR` and the compiler in `CMakeCache.txt` with the Visual Studio pinned in `Build/VSInstall.txt`.
   A tool from another install deletes `Build/<PresetFolder>` and configures once more, and the summary note shows the MSVC version used.
-- `OHOS.py`:
-  runs the renderer's capability report and golden checks on an OpenHarmony x86_64 emulator and pulls the images.
 - `CompileShaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
   DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDXC`, `Source/Material/ShaderService.cpp`): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable, `$VULKAN_SDK/Bin`, then `PATH`.
   A missing DXC fails (exit 2) unless `--allow-missing` is given; the CMake build passes it unless `PRISMLAB_REQUIRE_DXC` is ON (`Check.py --require dxc` sets it).
 - `PackageRelease.py`: builds and packages the Windows editor and tools archives, or the Linux tools archive; writes `SHA256SUMS.txt` and can unpack and smoke-test the release.
   The Windows release includes the saved documents from `Samples/`, `Docs/GettingStarted.md`, and a versioned VS Code extension `.vsix`.
-- `SceneScreenshots.py`:
-  runs the editor headless on every demo scene and checks the screenshots.
 - `IncludeOrder.py`: the include rule `[header.incl.order]` of `Docs/Style/CodingStandard.h`.
   It quotes project, third-party and `Tools/Common` headers and sorts every include run into six groups (own header, standard, other angled, third party, same folder, project).
   - `--dry-run` prints what would change (the default), `--check` exits 1 when a file would change (a `Check.py` lint step), and `--apply` rewrites the files.
   - `--selftest` checks the rules and that the `IncludeCategories` of `.clang-format` give the same groups.
   - A quoted include that a same-named file next to the includer would shadow stays angled and is listed.
   - The header of the script has the rules and exit codes.
-- `CheckRepository.py --rule links`:
-  checks the links of every Markdown file under `Docs/` and of `README.md` (files, `#L` lines, headings, code names), and the `// Guide:` comments that tie the guides in `Docs/Learn` to the code.
-  Pass Markdown paths to check other files.
+- `CheckRepository.py --rule links`: pass Markdown paths to check other files than those of `Docs/` and `README.md`.
 - `WindowWatch.py`:
   a read-only watcher that logs every window that becomes visible, with its process and command line.
   - Windows of processes that descend from the watching process (and the WSLg bridge after a descendant `wsl.exe`) count as culprits.
     Ancestors (the terminal, the host application, the shell) and unrelated processes never do.
   - `python -I Tools/WindowWatch.py -- <command>` watches while a command runs.
   - `--selftest` checks the rules on a synthetic process table.
-  - It never sends input or touches a window.
 - `WSLCrashDumps.py`:
   what `Check.py` uses to judge the dumps WSL writes to `%TEMP%/wsl-crashes` while a Linux test step or the sanitizer step runs.
   A new dump of a program under that step's build folder fails the step, is reported with program, signal and size, and is deleted.

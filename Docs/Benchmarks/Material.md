@@ -1,7 +1,7 @@
 # Material shader compile: DXC child process against in-process
 
-This page is for anyone choosing how `ShaderService` compiles HLSL: DXC as a child process or in the process.
-It records the measurements behind the default, which is in-process.
+`ShaderService` can compile HLSL with DXC as a child process or in its own process.
+In-process is the default, because of the measurements below.
 
 ## Reproduce
 
@@ -17,7 +17,7 @@ Summary of the results below (one machine, one run):
 
 - In-process compiles give 1.87 to 2.30 times the throughput of the child process.
 - A compile call takes 22.9 ms in process against 46.5 ms as a child process (DXIL, one worker); SPIR-V 31.5 against 57.7 ms.
-- Both paths scale to about 4 workers (3.6x to 4.0x at 4 workers).
+- With 4 workers, the most that was measured, both paths are 3.6 to 4.0 times as fast as with one.
 
 ## What was measured
 
@@ -29,7 +29,8 @@ Summary of the results below (one machine, one run):
 - Child-process path:
   `dxc.exe` started per compile, source and results through temporary files.
 - In-process path:
-  `dxcompiler.dll` loaded once, `IDxcCompiler3::Compile` ([IDxcCompiler3](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h), [DxcBuffer](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h), result kind [DXC_OUT_OBJECT](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h)), one compiler instance per calling thread.
+  `dxcompiler.dll` loaded once, then `IDxcCompiler3::Compile` with one compiler instance per calling thread.
+  The DXC header declares [IDxcCompiler3](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872/include/dxc/dxcapi.h), DxcBuffer and the result kind DXC_OUT_OBJECT.
 - Concurrency:
   1, 2 and 4 blocking threads of the job system (`jobs::SubmitBlocking`), one compile per thread at a time.
 - Every compile gets a distinct text (a trailing comment), so no cache answers it.
@@ -80,11 +81,8 @@ Derived from the table:
 - Throughput, in-process against child process:
   - DXIL at 1, 2 and 4 workers: 2.10x, 2.18x and 2.30x.
   - SPIR-V at 1, 2 and 4 workers: 1.91x, 1.87x and 1.94x.
-- Time inside the compile call with one worker:
-  - DXIL: 46.5 to 22.9 ms.
-  - SPIR-V: 57.7 to 31.5 ms.
-- That difference is 23.6 and 26.2 ms.
-  It is more than the process start-up measured alone, which is 17.5 ms.
+- With one worker an in-process compile call is 23.6 ms (DXIL) and 26.2 ms (SPIR-V) shorter.
+  That is more than the process start-up measured alone, which is 17.5 ms.
   How the rest splits between temporary-file round trips and process teardown is not known.
 - Cold first compile:
   - DXIL: 49.2 to 29.2 ms.
@@ -93,7 +91,6 @@ Derived from the table:
   - Child process: 3.6x for DXIL and 3.8x for SPIR-V.
   - In-process: 4.0x for DXIL and 3.8x for SPIR-V.
 
-These numbers come from one machine and one run of the benchmark (best of 5 batches inside it).
 Other hardware, DXC versions and materials were not measured.
 
 ## Behaviour facts that go with the numbers
@@ -117,15 +114,12 @@ Other hardware, DXC versions and materials were not measured.
 
 ## Timing run 2026-12-25
 
-Build preset `msvc-release`.
-Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
-Each value is the median of the runs given for each benchmark.
-Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
-Each table shows the largest sizes only.
+Release build (`msvc-release`, MSVC 19.40.33821.0) on an Intel Core i7-14700KF (20 cores, 28 threads) with 32 GB and Windows 11 Home 10.0.26300.
+Each value is the median of the runs given with the command; the tables show the largest sizes only.
 
 ### `PrismLabMaterialBlobCopyBench` `--repeat 15`
 
-Command: `Build\MSVC\Bin\Release\PrismLabMaterialBlobCopyBench.exe --repeat 15`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabMaterialBlobCopyBench.exe --repeat 15`; 1 run.
 
 | label | median | unit |
 |---|---:|---|
@@ -139,7 +133,7 @@ Command: `Build\MSVC\Bin\Release\PrismLabMaterialBlobCopyBench.exe --repeat 15`;
 
 ### `PrismLabMaterialBench`
 
-Command: `Build\MSVC\Bin\Release\PrismLabMaterialBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabMaterialBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|

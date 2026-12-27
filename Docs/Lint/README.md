@@ -1,8 +1,7 @@
 # PrismLabLint
 
-This page is for anyone who runs the repository's lint rules or changes the lint engine.
 `PrismLabLint` is the C++ engine of the rules in [`Tools/LintRules.toml`](../../Tools/LintRules.toml).
-[`Tools/Lint.py`](../../Tools/Lint.py) is a pass-through launcher; the engine is the only implementation.
+[`Tools/Lint.py`](../../Tools/Lint.py) builds it when needed and passes every option on to it.
 
 Rules it runs:
 
@@ -22,7 +21,7 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
 - One pass per file on all cores reads each file once.
 - Newline, brace and literal bytes are found with SSE2 / AVX2 / NEON lanes; type keywords with a first/last-byte sequence search.
 - `nested_anonymous_namespaces` runs codeformat's own `move-anonymous-namespace` pass in check mode, linked in from `codeformat_core` (`../CodeFormat/Formatter`).
-  It runs only on files a structural pre-filter cannot rule out (no `namespace` keyword, or no anonymous namespace inside a named one).
+  A structural pre-filter first rules out files with no `namespace` keyword or no anonymous namespace inside a named one.
 - `acronyms` checks the names of files and folders as well as C++ declarations: a name that spells an acronym of `preferred` in title case
   (`Source/CLI`, `DXCInProcess.cpp`) fails, with kind `file` or `folder`; a folder is reported once, with the first file below it.
   `check_filenames = false` turns off both name checks; the files and folders are those of `scan_dirs`, whatever their suffix.
@@ -43,12 +42,13 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
 
 ## Use
 
-`python -IB Tools/Lint.py [options]` forwards every option to the engine.
+With `python -IB Tools/Lint.py [options]`:
 
-- It runs `PRISMLAB_LINT_EXE` when set, else `Tools/Bin/PrismLabLint(.exe)` (from the tools archive of a release, which is the [recommended way](../TOOLS.md#toolsbin-the-built-tools), or written by a Release build; git-ignored).
+- It runs `PRISMLAB_LINT_EXE` when set, else `Tools/Bin/PrismLabLint(.exe)`.
+  That git-ignored copy comes from the tools archive of a release, which is the [recommended way](../TOOLS.md#toolsbin-the-built-tools), or from a Release build.
 - It first builds that copy with CMake when it is missing or was built from other sources than those of the checkout.
   `PrismLabLint --source-hash` prints the hash of its sources, and [ToolSources.txt](../../Tools/Common/ToolSources.txt) lists them; the dates of the files do not matter.
-- `--selftest` takes no other option (the launcher refuses one instead of dropping it).
+- `--selftest` takes no other option; the launcher refuses one.
 
 Directly (from anywhere in the repository):
 
@@ -69,7 +69,8 @@ Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --config other.toml --root C:\pat
 - Exit code `2`:
   a configuration or usage error (an unknown or misspelt key, a missing folder, an unknown rule, an unreadable file).
 - `--file`, `--staged` and `--changed` runs judge only those files and skip baseline notes about other files; a regex rule's `max_uses` then counts only their matches, and no note says that it can go down.
-- `--staged` judges the texts in the git index (`git diff --cached --name-only --diff-filter=ACM --no-renames -z`, each read by its index blob as `git show :<path>` prints it).
+- `--staged` judges the texts in the git index, as `git show :<path>` prints them.
+  The files are those of `git diff --cached --name-only --diff-filter=ACM --no-renames -z`.
   An unstaged edit therefore cannot hide a staged violation, and a rename counts as its new path.
 - `--changed` judges the files `git diff --name-only --diff-filter=ACMR HEAD` and `git ls-files --others --exclude-standard` list, and cannot be combined with `--update-baseline` or `--init-baseline`.
 - `--file`, `--staged` and `--changed` exclude each other.
@@ -82,7 +83,8 @@ Tools\Lint\Build\MSVC\Release\PrismLabLint.exe --config other.toml --root C:\pat
   for every analysed file, the findings the rules extracted from it.
   These are function rows with their nesting and local types, banned container uses, acronym findings, regex match lines and the anonymous-namespace verdict.
 - The key is `(path, mtime_ns, size)`.
-  The directory walk reads `(mtime, size)` of every file from the directory listing itself (Windows: `FindFirstFileExW` with `FindExInfoBasic` + `FIND_FIRST_EX_LARGE_FETCH`, one task per directory on a small worker pool).
+  The directory walk reads `(mtime, size)` of every file from the directory listing itself, one task per directory on a small worker pool.
+  On Windows it uses `FindFirstFileExW` with `FindExInfoBasic` + `FIND_FIRST_EX_LARGE_FETCH`.
   A file whose stamp is unchanged is therefore never opened, read or parsed: its record is decoded.
 - Only new or changed files are read and analysed (on all cores).
 - The file is rewritten, through a temporary file renamed over it, only when a run changed it (a file analysed anew or gone), so repeated warm runs write nothing.

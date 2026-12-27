@@ -1,6 +1,6 @@
 # Data-oriented tables and handles
 
-This is the first guide because every other part of the engine is built from the two ideas here.
+Every other part of the engine is built from two ideas.
 A table is a struct of arrays, and a handle is an index that knows if it went stale.
 
 ## The problem
@@ -104,13 +104,11 @@ That is how undo restores a deleted node with its old identity (see [the undo gu
 ## Without the VS Code extension
 
 The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-Everything works without it.
 
 - On GitHub, a link ending in `#L36` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Core/HandlePool.h:37` from the repository root.
 - In the code, a header line `// Guide: Docs/Learn/01-DODTablesAndHandles.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

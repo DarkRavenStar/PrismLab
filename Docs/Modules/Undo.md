@@ -1,7 +1,6 @@
 # Source/Undo: the undo tree
 
-This page explains `Source/Undo`, one undo and redo history for every kind of editor data, stored as plain tables.
-Read it before you record an edit, add a data domain, or change the history panel.
+`Source/Undo` keeps one undo and redo history for every kind of editor data, stored as plain tables.
 Undoing and then editing keeps the old branch, so retained states can be visited again, the way Vim's undo tree works (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
 
 ## The problem
@@ -58,7 +57,6 @@ Nothing in a row needs a decoder to be read.
 
 ## How the tree is stored and walked
 
-The tree is not a pointer graph.
 Every step is one row in `m_Steps`, and the links are row numbers (`u32`, `NO_STEP` for none).
 This is the table of the picture above, with state 4 current:
 
@@ -105,7 +103,7 @@ Costs:
   For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L115)); `HistoryBytes` reports the total of the rows and the arena.
   An edit takes the memory of the field, not of the document.
   Every history has a limit of 256 MiB by default; the editor's histories also have a limit of 1000 steps (the library's own step limit is none); `PruneHistory` applies both (see "Limits").
-- Undo, redo and recording are not timed; the test file has a memory-per-edit test but no benchmark target.
+- There is no benchmark of undo, redo or recording.
 
 Why this design:
 
@@ -187,7 +185,6 @@ Helpers do the comparing for you:
   `RecordReflectedDiff(history, domain, target, type, &before, &after)` walks the generated reflection and records one change per changed field.
   It handles builtins, enums, nested structs, fixed arrays, `std::string`, and `std::vector` of plain elements.
   A `std::vector` whose elements hold strings or vectors cannot be copied as bytes: it is skipped and counted in `RecordedDiff::m_SkippedCount` ([UndoReflect.h](../../Source/Undo/UndoReflect.h#L36-L41)).
-  A new field in a reflected struct is undoable with no new code.
   `RecordFieldChange` records one field the caller already knows (an inspector edit).
 - [UndoRows.h](../../Source/Undo/UndoRows.h): `RecordRowsDiff` and `ApplyRowsChange` for a `std::vector<T>` of plain rows that are not reflected.
   A changed row records only its changed byte range; a changed row count records the whole table.
@@ -212,17 +209,15 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
   Load it with `source Source/Undo/GDB/UndoPrinters.py`, or in a VS Code `cppdbg` launch configuration:
   `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/GDB/UndoPrinters.py" }]`.
 - [LLDB/UndoFormatters.py](../../Source/Undo/LLDB/UndoFormatters.py) is written for LLDB (for example on macOS, in Android Studio, CodeLLDB or lldb-dap).
-  Its row texts are checked by `--selftest`.
   Load it with `command script import Source/Undo/LLDB/UndoFormatters.py`, or for CodeLLDB in a launch configuration:
   `"initCommands": ["command script import ${workspaceFolder}/Source/Undo/LLDB/UndoFormatters.py"]`.
   It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Source/Undo/LLDB/UndoFormatters.py --selftest` checks the row texts without a debugger.
-- Without either, the rows still read:
+- Without any of these the rows still read:
   labels and paths are char arrays, names are one pointer away.
 
 ## The history panel ([HistoryRows.h](../../Source/Undo/HistoryRows.h))
 
 ![The History panel: state 9 on a second column beside the undone state 8](../Screenshots/HistoryTour.png)
-
 
 `BuildHistoryRows` turns the tree into rows for a panel, the layout of the `undotree` Vim plugin.
 The newest step is at the top, with one column per branch and the parent's column for the connecting line.
@@ -231,21 +226,11 @@ The panel only draws the rows in view.
 
 ## Who uses it
 
-- **[Source/Graph](Graph.md)**:
-  `graph::GRAPH_CHANGES`.
-  What it records: node, socket and link rows (structural edits, handles kept).
-- **[Source/Scene](Scene.md)**:
-  `scene::SCENE_CHANGES`.
-  What it records: added and removed nodes, name, parent, local transform and visibility.
-- **the editor's graph document**:
-  `editor::GRAPH_DOCUMENT_CHANGES`.
-  What it records: node layout, socket values, frames, node settings.
-- **the editor's plain-array document**:
-  `editor::MOCK_DOCUMENT_CHANGES`.
-  What it records: its row tables (`RecordRowsDiff`).
-- **a settings struct**:
-  `undo::OBJECT_FIELDS`.
-  What it records: reflected fields.
+- [Source/Graph](Graph.md) records node, socket and link rows with `graph::GRAPH_CHANGES` (structural edits, handles kept).
+- [Source/Scene](Scene.md) records added and removed nodes, name, parent, local transform and visibility with `scene::SCENE_CHANGES`.
+- The editor's graph document has `editor::GRAPH_DOCUMENT_CHANGES` for node layout, socket values, frames and node settings.
+- The editor's plain-array document has `editor::MOCK_DOCUMENT_CHANGES` for its row tables (`RecordRowsDiff`).
+- `undo::OBJECT_FIELDS` is for the reflected fields of a settings struct.
   Only tests call it; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1406)).
 
 ## Limits
@@ -271,30 +256,14 @@ The panel only draws the rows in view.
   The reader also checks every index and range of the tables and, for a domain without `m_Apply`, that both payloads of a change suit its field in their encoding (`MALFORMED` otherwise).
   Offsets are checked when a change is applied, because the file does not say what the target is.
   The values themselves are not checked: bytes patched into a `bool`, an enum or a domain's own rows are written as the file holds them.
-  File > Save and File > Open of the editor use them (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo` beside the document, [DocumentFile.cpp](../../Source/Editor/DocumentFile.cpp)). `UndoFileContext::m_DocumentHash` is `HashDocumentState` of the document as saved, so a file edited outside the editor refuses the history (`DOCUMENT_CHANGED`) and Open keeps the empty one. A document picked on Android (a `content://` URI) gets no undo file: the permission covers the picked file alone.
+  File > Save and File > Open of the editor use them (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo` beside the document, [DocumentFile.cpp](../../Source/Editor/DocumentFile.cpp)).
+  `UndoFileContext::m_DocumentHash` is `HashDocumentState` of the document as saved, so a file edited outside the editor refuses the history (`DOCUMENT_CHANGED`) and Open keeps the empty one.
+  A document picked on Android (a `content://` URI) gets no undo file: the permission covers the picked file alone.
   The material graph's changes name graph slots and generations, which a graph rebuilt from the file reproduces only when no node, socket or link was ever freed; Save therefore writes the undo file only for such a graph and removes an older one otherwise.
   A graph whose socket table grew past 256 while some slots were still free writes format version 4 (`UNDO_FILE_VERSION_GROWN_TABLE`); every other graph writes version 3.
 
 ## Tests
 
-[Tests/UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp) covers:
-
-- branches kept;
-- Redo following the branch undone last;
-- jumps across branches;
-- Earlier and Later, and jumps by time;
-- coalescing, including text of another length;
-- cancel, unbound domains, and the saved state;
-- dropped drags:
-  which steps are dropped, the redo branch (also after pruning), the bytes of row and table changes;
-- release on clear;
-- pruning:
-  the oldest states and their branches go, the redo side stays, releases are counted;
-- the byte limit:
-  the oldest steps and branches go, a newest step larger than the limit stays, few rebuilds under small edits, the byte count after undo, redo, branches, cancelled and coalesced steps, and a packed arena;
-- the saved form:
-  round trip with branches, a changed document, an old build, every truncation, a reflected type and field, a payload that does not suit its field;
-- refused patches:
-  past or across the end of the object, a field that is not at the offset, a whole table of part rows;
-- a reflected round trip of every field kind;
-- rows diffs, the panel rows, and memory per edit.
+[Tests/UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp) covers the moves through the tree (branches, Redo, jumps, Earlier and Later, time), coalescing, cancelled steps and dropped drags.
+It also covers pruning by steps and by bytes, refused patches, row diffs, the panel rows, the memory per edit, and a reflected round trip of every field kind.
+The saved form is tested with branches, a changed document, an old build, every truncation, and a payload that does not suit its field.

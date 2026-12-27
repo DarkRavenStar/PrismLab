@@ -1,9 +1,6 @@
 # Running PrismLab
 
-This page shows how to start the three programs a build makes, which flags each one takes, and how to profile.
-It is for someone who has built the project ([BUILDING.md](BUILDING.md)) and wants to use it.
-
-A build puts three programs in `Build/<PresetFolder>/Bin/<config>/`:
+A build ([BUILDING.md](BUILDING.md)) puts three programs in `Build/<PresetFolder>/Bin/<config>/`:
 
 - `PrismLabEditor`: the node editor, with a live PBR material preview.
 - `PrismLabRender`: the renderer on the command line, offscreen.
@@ -14,7 +11,7 @@ The examples use the `msvc` Debug build.
 Replace the folder with the one of your preset (see [BUILDING.md](BUILDING.md#what-a-build-produces)).
 `PrismLabEditor` and `PrismLabCLI` print their flags with `--help`.
 The flags of `PrismLabRender` are in the [table below](#prismlabrender).
-The keys and gestures of the editor are listed in [EDITOR_FEATURES.md](EDITOR_FEATURES.md#keyboard-shortcuts-and-mouse-gestures).
+For the keys and gestures of the editor, see [EDITOR_FEATURES.md](EDITOR_FEATURES.md#keyboard-shortcuts-and-mouse-gestures).
 
 ## Contents
 

@@ -1,10 +1,8 @@
 # codeformat benchmarks
 
-This page is for anyone who changes the formatter and wants to know what a run costs and where the time goes.
+A typical 5-20 KB file takes 5-30 µs warm, and the largest corpus file (96 KB) about 0.4 ms.
+One edit in a 238 KB document takes about 27 µs with `CodeFormat --server`.
 How the formatter works and how to use it: [Formatter.md](Formatter.md).
-
-Summary (measured below):
-a typical 5-20 KB file takes 5-30 µs warm, the largest corpus file (96 KB) about 0.4 ms, and one edit in a 238 KB document takes about 27 µs with `CodeFormat --server`.
 
 Setup of the measurements:
 
@@ -40,22 +38,17 @@ The file names of that code base are replaced by sample names.
 ## Against the targets
 
 - **Full file well under a millisecond for typical files: met.**
-  A typical 5-20 KB file takes 5-30 µs.
   The largest corpus file (96 KB, 2400 lines) takes 0.33-0.42 ms.
 - **Range mode in microseconds: met only for small and medium files.**
   A 3-line range takes 2-25 µs for files up to ~20 KB, but 0.3-0.4 ms for a 96 KB file.
-  Range mode still lexes and annotates the whole file.
-  A comment, raw string or `#if` earlier in the file decides what a later token is.
-  Only the edit emission is limited to the range.
-  That is why range time equals full-file time within noise.
-- **Why not faster yet:** lexing is about 55% of the time.
-  Annotation (bracket matching and brace classification) takes most of the rest.
-  The passes and emit are negligible on typical input.
+  Range mode has to lex the whole file, because a comment, raw string or `#if` earlier in the file decides what a later token is.
+  When these times were taken it also annotated the whole file; it now asks a [local query](#incremental-range-mode) instead.
+- **Where the time goes:** lexing is about 45% of the time for the largest file, annotation (bracket matching and brace classification) 30%, and the passes with the emit 25%.
 - **On-type speed:**
   `CodeFormat --server` keeps the token arrays per document and re-lexes only the damaged region.
   The cost follows the edit, not the file (see [the formatter page](Formatter.md)).
 - **Parallel scaling:**
-  the corpus runs 3 to 4 times faster with the pool, not 28 times.
+  the corpus runs 3 to 4 times faster with the pool of 28 workers.
   50 small files finish in 3 ms single-threaded, so thread start-up (about 20-30 µs each) and the largest file dominate.
   The pool pays off for hundreds of files.
 - `-i` / `--check` on disk adds file IO and process start, a few ms on Windows.
@@ -63,10 +56,7 @@ The file names of that code base are replaced by sample names.
 
 ## Range-mode profile
 
-Recorded on 2026-11-01 with `CodeFormatBench`.
-
-Why is range mode not proportional to the range?
-Profile of `sample/file_16.cpp` (96 KB, 25k tokens, msvc, min of 500+):
+Profile of `sample/file_16.cpp` with `CodeFormatBench` (96 KB, 25k tokens, msvc, min of 500+):
 
 | Phase | Time |
 |---|---:|
@@ -77,8 +67,7 @@ Profile of `sample/file_16.cpp` (96 KB, 25k tokens, msvc, min of 500+):
 | **Range mode total** | **290 µs** |
 | Full file total | 391 µs |
 
-There is no allocation problem, since the workspace is reused.
-Range mode lexes and annotates the whole file; only the passes are limited to the range:
+In this profile range mode costs lex + annotate, because only the passes were limited to the range:
 
 - The passes visit only the tokens on the requested lines.
   They are found by binary search on the line column, with 16 lines of slack for comments before `}`.
@@ -86,16 +75,12 @@ Range mode lexes and annotates the whole file; only the passes are limited to th
 - The lexer classifies bytes with a lookup table.
 - The annotate pass tests keywords by length first.
 
-Range mode therefore costs about lex + annotate.
-Lexing and annotation must see the whole file, because a comment, raw string or `#if` far above decides what a later token is.
 `CodeFormat --server` addresses this:
 
 - It keeps the token columns per document.
 - It finds the changed bytes by comparing with the previous text, about 5 µs for 100 KB.
 - It re-lexes only from the token before the change until the new tokens line up with the old ones again.
-- It re-annotates from a checkpoint.
-
-For files up to about 20 KB (most files) range mode is already 5-20 µs.
+- It asks the local query instead of annotating the file.
 
 ## Incremental range mode
 
@@ -112,28 +97,24 @@ The numbers are min / median of 300 repetitions, msvc, in-process, with no pipe 
 How it works:
 
 - `Document` keeps the text and the token columns between requests.
-  - `Apply(offset, remove, insert)` restarts the lexer one token before the first token touching the edit.
-  - It lexes into a small scratch array until a new token lines up with an old one.
-  - Lining up means the same kind and length at the shifted offset, past the changed bytes.
-  - Then it splices.
-  - Tokens before the edit stay.
-  - The unchanged tail is moved once with offsets and line numbers shifted (memmove plus three vectorisable add loops).
-  - The cost is proportional to the damaged tokens plus a linear pass over the tail.
+  `Apply(offset, remove, insert)` restarts the lexer one token before the first token touching the edit.
+  It lexes into a small scratch array until a new token lines up with an old one (same kind and length at the shifted offset, past the changed bytes), then splices.
+  Tokens before the edit stay.
+  The unchanged tail is moved once with offsets and line numbers shifted (memmove plus three vectorisable add loops).
+  The cost is proportional to the damaged tokens plus a linear pass over the tail.
 - `FormatRange` does not annotate the file.
-  - The passes ask a `Query`: "partner of this bracket", "kind of this `{`".
-  - The local implementation scans forward or backward only as far as the question needs.
-  - That means matching brackets and walking back to the statement start for brace classification, memoised.
-  - The whole-file path still uses the annotation arrays.
+  The passes ask a `Query`: "partner of this bracket", "kind of this `{`".
+  The local implementation scans only as far as the question needs: it matches brackets, walks back to the statement start for brace classification, and memoises the answers.
+  The whole-file path still uses the annotation arrays.
 - Tests:
-  `CodeFormatTests` applies 150 random structure-changing edits per document (40 for documents over 200,000 bytes; braces, quotes, `/*`, `#`, newlines, raw-string prefixes).
+  `CodeFormatTests` applies 150 random edits per document, or 40 for documents over 200,000 bytes.
+  The edits change the token structure: braces, quotes, `/*`, `#`, newlines, raw-string prefixes.
   - It requires the repaired tokens to equal a fresh lex in every column.
   - It compares local-query range runs with full-annotate range runs on edited valid code.
-  - The golden inputs always pass; with `CODEFORMAT_CORPUS` set to a C++ code base, every file of it passes too (all 50 files of the corpus measured here did).
-- The server speaks it, in `CodeFormat --server`:
-  - `O` opens a document.
-  - `C` applies an edit by byte offset.
-  - `G` returns edits for a line range.
-  - Answers carry edits, not the whole text.
+  - It runs on the golden inputs and, with `CODEFORMAT_CORPUS` set to a C++ code base, on every file of it.
+    All 50 files of the corpus measured here pass.
+- In `CodeFormat --server`, `O` opens a document, `C` applies an edit by byte offset and `G` returns edits for a line range.
+  Answers carry edits, not the whole text.
 
 What is not included:
 

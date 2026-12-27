@@ -1,7 +1,6 @@
 # Performance
 
-This page is for anyone who wants to know how fast PrismLab is today and how much memory it takes.
-It holds one current figure per question, each with its unit and the way to measure it again.
+These are the current speed and memory figures of PrismLab, with the program or command that measures each one.
 The module pages under [Benchmarks](Benchmarks/README.md) explain the design variants that were compared and the method of each benchmark.
 
 ## The machine
@@ -13,7 +12,7 @@ Unless a line says otherwise, the figures were measured on 2026-12-25 on:
 - Windows 11 Home, MSVC 19.40.33821, Release build unless the line says Debug.
 
 Phone figures are from a Google Pixel 6 Pro (Mali-G78) with Android 16.
-"Not measured" means that no measurement exists; no figure on this page is estimated.
+No figure on this page is estimated.
 
 The programs named below are in `Build/MSVC/Bin/Release/` after:
 
@@ -29,7 +28,6 @@ The two `cmake` commands need the Visual Studio environment ([BUILDING.md](BUILD
 
 ## Tools used to measure
 
-The tools that have measured PrismLab, by question.
 "Built in" means that the program or the repository holds it; the others are installed separately and are not needed to build or run PrismLab.
 
 | Question | Tool | Where |
@@ -59,7 +57,7 @@ On the Android phone:
 | memory | `adb shell dumpsys meminfo` |
 | battery level and temperature | `adb shell dumpsys battery` |
 
-Not measured with any tool so far: hardware cache-miss counters of the CPU, and the hardware counters of the phone's GPU.
+The hardware counters of the phone's GPU have not been measured with any tool.
 How to record a Tracy capture or a zone table is in [RUNNING.md](RUNNING.md#profiling).
 
 ## Build time
@@ -160,7 +158,7 @@ Times are medians per frame.
 
 With culling on the GPU the one draw call is an indirect call whose draws the GPU writes.
 
-On the phone, a Release build on native Vulkan draws 10,000 copies of the textured SciFiHelmet model under the studio environment at 1280x720: 2,495 visible and 5,300,228 triangles, not the scene of the table above.
+The phone draws a different scene: 10,000 copies of the textured SciFiHelmet model under the studio environment at 1280x720, with 2,495 visible and 5,300,228 triangles, in a Release build on native Vulkan.
 Culling on the GPU takes 0.14 ms of CPU and 41.0 ms of GPU time per frame there, and culling on the CPU 1.23 ms and 41.1 ms.
 
 ### Model viewer

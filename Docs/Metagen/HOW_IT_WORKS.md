@@ -1,6 +1,5 @@
 # How metagen works
 
-This page is for anyone who changes metagen or wants to know why it is built this way.
 metagen reads reflection tags in C++ headers and records in `.meta` table files and writes registration code for `Source/Reflect`.
 How to use it is in [README.md](README.md); its speed is in [BENCHMARKS.md](BENCHMARKS.md).
 
@@ -17,13 +16,13 @@ Sections: [design](#design), [outputs and the build](#outputs-and-the-build), [c
 
 ### Comment tags `//[[meta::...]]`
 
-The syntax, the rules and the designators are in [README.md](README.md#tag-a-header); this section is how they are read.
+The syntax, the rules and the designators are in [README.md](README.md#tag-a-header).
 
 `Tokenize(..., commentTags = true)` turns a first-on-line `//[[ ... ]]` comment into a `COMMENT_TAG` token.
 `ParseHeader` turns the flag on only when `HasCommentTags` finds `//[[` in the text.
 A header with neither comment tags nor macro tags is not tokenised at all.
 `HeaderParser` reads the token where it reads a `META_*` identifier.
-Both forms end up as the same `Attribute` lists, so the emitters and the runtime are unchanged.
+Both forms end up as the same `Attribute` lists, so the emitters and the runtime treat them alike.
 The generated file checks each tag: the designators are assigned to a `meta::Property` (or `Struct`, `Enum`) object inside a `static_assert` lambda.
 Consecutive `meta::property` lines above a member add up.
 
@@ -47,7 +46,6 @@ enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
   - `transient` reflects a member but does not serialise it.
   - `type = X` gives the real type of an alias the registry cannot see.
 - Everything else is for consumers such as the inspector and the editor.
-- Macro tags stand on their own line above the declaration.
 - The comment-tag form above is preferred.
 
 ### Attribute syntax `[[meta::...]]` is not supported
@@ -76,7 +74,7 @@ The tags are therefore macros that expand to nothing.
   A function is recognised by a top-level `(` before any `=`, by operator names or by constructor initialiser lists.
 - The thread-safety annotations `CORE_GUARDED_BY(...)`, `GUARDED_BY(...)` and `PT_GUARDED_BY(...)` behind a member's name are left out before that.
   Any other macro call there reads as a function, and the member is not reflected: `f32 m_A MACRO(b);` has the same shape as `API f32 Length(int count);`.
-- Rejected with a line-numbered error, never guessed:
+- Rejected with a line-numbered error:
   - a tag at the end of the file
   - a tag followed by a macro or a preprocessor line
   - templates
@@ -100,10 +98,9 @@ The tags are therefore macros that expand to nothing.
 - `<stem>.meta.cpp` per input, also for untagged inputs, so CMake knows every output at configure time.
 - `<target>.registry.meta.cpp` with `MetaRegister_<target>(reflect::Registry&)`, which calls each file's function.
 - Reflection users need no generated header.
-  A hot-reloaded module simply calls its register function again, and the same id replaces the old tables.
-- Registration is an explicit call, not static constructors.
-  The linker drops static-library object files without referenced symbols.
-  An explicit call also has a defined order.
+  A hot-reloaded module calls its register function again, and the same id replaces the old tables.
+- Registration is an explicit call, which has a defined order.
+  Static constructors could be lost, because the linker drops static-library object files without referenced symbols.
 - Generated text holds no line numbers of types, so an edit above a type does not rewrite the file.
 - It holds no absolute paths when an include root is given, so golden files are stable.
 - CMake: `metagen_target(<target> HEADERS ... [TABLES ...])` ([Source/Reflect/Cmake/Metagen.cmake](../../Source/Reflect/Cmake/Metagen.cmake)) creates one custom command per target.
@@ -136,10 +133,10 @@ The tags are therefore macros that expand to nothing.
 
 ## Runtime tables
 
-- **Table**: plain arrays `reflect::FieldInfo { name, name hash, spelled element type, type id, offset, element size, count, container, flags, vector ops, attributes, attribute count, resolved type }` and one `reflect::TypeInfo` per type.
-  Field types are resolved by spelled name in `reflect::FinalizeRegistry`.
-  The search runs from the owner's namespace outwards like C++ lookup, with builtin aliases (`float`, `uint32_t`, `int`).
-  Every element size is checked against the resolved type.
+The tables are plain arrays `reflect::FieldInfo { name, name hash, spelled element type, type id, offset, element size, count, container, flags, vector ops, attributes, attribute count, resolved type }` and one `reflect::TypeInfo` per type.
+Field types are resolved by spelled name in `reflect::FinalizeRegistry`.
+The search runs from the owner's namespace outwards like C++ lookup, with builtin aliases (`float`, `uint32_t`, `int`).
+Every element size is checked against the resolved type.
 
 ## Known limits
 

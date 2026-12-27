@@ -1,8 +1,6 @@
 # Learning guides
 
-This folder holds short guides, each explaining one part of the code.
-Read them to learn how the engine works before you change it; they are written for a newcomer.
-Each guide states the problem, shows a diagram and a small example, then points to the source.
+These short guides are for a reader who is new to the engine and wants to know how it works before changing it.
 Each guide links to the code it explains, and the code points back at its guide.
 
 ## The guides, in reading order

@@ -12,7 +12,7 @@ Many parts of the editor need to know the shape of a struct:
 - command-line flags set fields by name;
 - the GPU needs the same struct in HLSL, with the same offsets.
 
-Writing each of those by hand per struct means every new field is edited in five places, and one of them is forgotten.
+Writing each of those by hand per struct means every new field is edited in all of these places, and one of them is forgotten.
 Run-time parsing of the C++ is not an option, and C++26 reflection is not in the compilers the project builds with (MSVC, clang, GCC, zig, the Android and OpenHarmony toolchains).
 
 ## The idea
@@ -65,8 +65,7 @@ For the first struct, the generated file contains rows like this ([the expected 
   sizeof(::scene::nodes::Transform::m_Scale), 1, reflect::ContainerType::NONE, 0, nullptr, ATTRIBUTES_..._m_Scale, 3, nullptr },
 ```
 
-That is a plain table row:
-name, name hash, spelled type, type id (0 means resolve by name), offset, element size, element count, container type, flags, vector operations, attributes and their count, and the resolved type (filled in by `FinalizeRegistry`).
+The columns are name, name hash, spelled type, type id (0 means resolve by name), offset, element size, element count, container type, flags, vector operations, attributes and their count, and the resolved type (filled in by `FinalizeRegistry`).
 You can read it in the debugger without any visualiser.
 
 ## The real code
@@ -87,7 +86,7 @@ The comment form uses designators in any order, and the generated check assigns 
 - [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L173) writes the compile-time check of comment tags.
 - [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L197) is the GPU layout check:
   for a struct tagged `.Hlsl = true`, metagen writes the matching HLSL struct with constant-buffer packing, and this function emits `static_assert`s for every C++ offset and the total size.
-  [`InstanceGPU`](../../Source/Render/RenderTables.h#L298) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
+  [`InstanceGPU`](../../Source/Render/RenderTables.h#L298) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling.
 
 ### The build
 
@@ -103,7 +102,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L188) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
 - [`FindType`](../../Source/Reflect/Registry.h#L191) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L339) by C++ type.
 - The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L612), a function with no ImGui call, so it is tested without a window.
-- JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L45)); the binary format is a table walk too, not per-type generated code.
+- JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L47)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it
 
@@ -115,14 +114,12 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 ## Without the VS Code extension
 
 The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-Everything works without it.
 
 - On GitHub, a link ending in `#L244` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Tools/Metagen/Src/Emit.cpp:244` from the repository root.
 - A header line `// Guide: Docs/Learn/02-MetagenAndReflection.md` is a plain path: copy it into `Ctrl+P`.
 - Without the extension's designated-initializer helpers, write comment tags by hand as shown above; the generated check tells you if a name is wrong.
-- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

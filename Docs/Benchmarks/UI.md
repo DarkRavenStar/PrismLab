@@ -1,27 +1,27 @@
 # Canvas benchmarks
 
-This page is for anyone checking what the node canvas costs per frame and per pointer test.
+The node canvas finds the node, socket, frame or link under the pointer through a grid; the last table compares the grid with a brute-force test.
+The first two tables count memory allocations per frame while a material recompiles and while a value is dragged.
 
 ## Timing run 2026-12-25
 
-Build preset `msvc-release`.
+Build preset `msvc-release`; the Debug table uses `msvc`.
 Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
 Each value is the median of the runs given for each benchmark.
-Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
 Each table shows the largest sizes only.
 
-### `PrismLabEditorAllocationTests` `--success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`
+### Allocations per frame, Release
 
-Command: `Build\MSVC\Bin\Release\PrismLabEditorAllocationTests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\PrismLabEditorAllocationTests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run.
 
 | label | median | unit |
 |---|---:|---|
 | warmed recompile, operator new per frame | 0 | calls |
 | drag frame with a new value, operator new per frame | 0 | calls |
 
-### `PrismLabEditorAllocationTests` `--success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`
+### Allocations per frame, Debug
 
-Command: `Build\MSVC\Bin\Debug\PrismLabEditorAllocationTests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run(s).
+Command: `Build\MSVC\Bin\Debug\PrismLabEditorAllocationTests.exe --success --test-case=MaterialWarmedRecompileAlmostCallsNoOperatorNew,MaterialValueDragFrameCountsItsOperatorNew`; 1 run.
 
 | label | median | unit |
 |---|---:|---|
@@ -30,7 +30,7 @@ Command: `Build\MSVC\Bin\Debug\PrismLabEditorAllocationTests.exe --success --tes
 
 ### `EngineUITests` `--test-case=HitGridMicrobenchmarkAt200And2000Nodes,CanvasFrameCostByViewAt200And2000Cards,CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards`
 
-Command: `Build\MSVC\Bin\Release\EngineUITests.exe --test-case=HitGridMicrobenchmarkAt200And2000Nodes,CanvasFrameCostByViewAt200And2000Cards,CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\EngineUITests.exe --test-case=HitGridMicrobenchmarkAt200And2000Nodes,CanvasFrameCostByViewAt200And2000Cards,CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards`; 1 run.
 
 | label | median | unit |
 |---|---:|---|

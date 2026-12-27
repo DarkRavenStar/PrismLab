@@ -1,10 +1,7 @@
 # Source/UI
 
-This page explains `Source/UI`:
-the theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and a text renderer that stays sharp at every zoom level.
-Read it to draw a canvas or inspector panel, or to change how text is rendered.
-
-The two targets are:
+`Source/UI` holds the theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and a text renderer that stays sharp at every zoom level.
+It is built as two targets:
 
 - **`engine::ui_text`**:
   MSDF glyph atlas, text layout, text style, CPU reference of the text shader.
@@ -20,10 +17,10 @@ Off-screen nodes and links are culled.
 
 `ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L534), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4811-L4849)) draws and edits a node graph inside the current Dear ImGui window.
 It owns no document.
-The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L131-L147)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
+The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L80-L147)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
 The canvas keeps only view and interaction state in `CanvasState` (pan and zoom, selection bitsets, the running drag, hover, caches) and reports what the user did as `CanvasEvents` (moved nodes, added and removed links, an edited value, a request to delete or paste).
 The document applies the events.
-So the canvas never writes into the graph, and the same canvas serves the material graph, the frame graph and the mock documents.
+The canvas never writes into the graph, and the same canvas serves the material graph, the frame graph and the mock documents.
 
 ### Coordinates and layout
 
@@ -32,7 +29,7 @@ So the canvas never writes into the graph, and the same canvas serves the materi
   `pixelScale` is the UI scale, so a card keeps its size on a high-density screen.
 - There is no layout solver.
   A card is `NODE_WIDTH` (240) wide; its height is `header 30 + padding 8 + rows * 24 + padding 4`, plus 96 when it shows a preview (the preview is 92 and its padding 4) ([NodeCardHeight](../../Source/UI/Canvas.cpp#L542-L580)).
-  A socket takes one row, except an unlinked vector input, which takes one row per component, and a linked input, which takes one.
+  A socket takes one row, except an unlinked vector input, which takes one row per component.
   The position of every socket follows from its row, so the sockets are one array of world positions ([ComputeLayout](../../Source/UI/Canvas.cpp#L584-L663)).
 - `ComputeLayout` rebuilds the layout arrays (card rectangles, socket positions and owners, the link that feeds each input, bounds) only when the graph revision, the counts or the move drag change.
   A frame in which nothing changed reads the arrays as they are.
@@ -49,8 +46,9 @@ So the canvas never writes into the graph, and the same canvas serves the materi
    background, grid, frames, links, cards (with their sockets, values and previews), the live link, the selection box, the empty hint, the overlay buttons and the minimap.
 5. Flush the queued text, show tooltips and the value popup, and store `CanvasStats` (visible nodes and links, draw commands, CPU milliseconds of the call).
 
-Culling is done on rectangles:
-a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4342-L4390), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2067-L2117)).
+Culling is done on rectangles.
+A card is skipped when its rectangle, grown by 12 world units for its glow and shadow, does not overlap the visible world rectangle ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4342-L4390)).
+On the CPU path a link is skipped when the bounds of its Bezier curve do not overlap the screen ([DrawLinks](../../Source/UI/CanvasDraw.cpp#L2067-L2117)); the GPU path sends every link and the GPU clips them.
 A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L112-L113)).
 
 **Level of detail.**
@@ -66,24 +64,24 @@ Queued text must not show through a card drawn above it.
 So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [the flush in DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4361-L4365)).
 The grid is 32 x 32 cells over the canvas rectangle.
 A rectangle is filed in every cell it touches, and a query tests only the rectangles of the cells it touches, so N cards cost about O(N) and not O(N^2).
-It lives on the stack (at most 512 rectangles and 4096 cell entries, and when it is full the canvas flushes and empties it) and is reset in O(1) by a generation counter.
+It lives on the stack and is reset in O(1) by a generation counter.
+It holds at most 512 rectangles and 4096 cell entries; when it is full the canvas flushes and empties it.
 On a canvas of cards that do not overlap, all card text is drawn once.
-Before batching, a stress scene made 4,315 draw commands on the canvas (comment in [MSDFCanvasText.h](../../Source/UI/MSDFCanvasText.h#L48-L51)).
 
 ### Hit tests
 
-A mouse hit test could test every card, socket and link each frame.
-`BuildHitGrid` ([Canvas.cpp](../../Source/UI/Canvas.cpp#L677-L736)) prepares a `HitGrid` instead: the same 32 x 32 cells over the visible world rectangle, filled by a counting sort (count, prefix sum, place) into one flat array, so there is no allocation per cell and nothing to chase ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L60-L104)).
+So that a mouse hit test does not test every card, socket and link each frame, `BuildHitGrid` ([Canvas.cpp](../../Source/UI/Canvas.cpp#L677-L736)) prepares a `HitGrid`: the same 32 x 32 cells over the visible world rectangle, filled by a counting sort (count, prefix sum, place) into one flat array, so there is no allocation per cell and nothing to chase ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L60-L104)).
 Cards are filed grown by the socket hit radius and frames by their header; the link layer, filed with the link hover distance, is built when the first link test asks.
 A hit test reads the one cell under the cursor (1 to 3 ids on a normal canvas), tests those items exactly, topmost first, and returns the result.
-The grid only prunes: whatever it cannot hold (more than 2^30 nodes, frames or links, a point outside the area, a socket radius larger than the one the grid was built for) falls back to the test of every item, and the answer is the same.
+The grid only prunes: whatever it cannot hold falls back to the test of every item, and the answer is the same.
+That happens with more than 2^30 nodes, frames or links, a point outside the area, or a socket radius larger than the one the grid was built for.
 The grid is emptied only when a byte comparison finds that a layout it was built from changed, so hovering a still canvas builds it once ([EmptyHitGridIfChanged](../../Source/UI/Canvas.cpp#L67-L98)).
 
 ### GPU-driven drawing (native Vulkan)
 
 On the native Vulkan editor the canvas does not tessellate cards and wires into Dear ImGui vertex buffers.
 `CanvasOptions::m_Gpu` carries a callback, and when it is set `DrawCanvas` fills `CanvasGPUScene` instead ([CanvasGPU.h](../../Source/UI/CanvasGPU.h), [CanvasGPUBuild.h](../../Source/UI/CanvasGPUBuild.h)) and adds Dear ImGui draw callbacks that the editor answers ([VulkanCanvas.cpp](../../Source/Editor/VulkanCanvas.cpp)).
-The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2298-L2304)).
+The editor turns it on unless the environment variable `PRISMLAB_CPU_CANVAS` is set ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2314-L2320)).
 
 ```mermaid
 flowchart LR
@@ -96,7 +94,8 @@ flowchart LR
 ```
 
 - The tables are std430 rows read as `float4` from storage buffers:
-  no vertex buffers, one instanced quad per card, wire and pin, and the shader draws the shape from a signed distance function (rounded boxes for cards, circle, diamond or square for pins, the nearest point on the cubic for wires) ([CanvasSSBO.hlsl](../../Source/Render/Shaders/CanvasSSBO.hlsl#L1-L8)).
+  no vertex buffers, one instanced quad per card, wire and pin, and the shader draws the shape from a signed distance function ([CanvasSSBO.hlsl](../../Source/Render/Shaders/CanvasSSBO.hlsl#L1-L8)).
+  Cards are rounded boxes, pins are a circle, diamond or square, and a wire uses the nearest point on the cubic.
 - Panning and zooming change only the camera, which travels as push constants.
   A record is stored only when its bytes differ from the stored ones (`StoreRecord` compares with `memcmp`), so a frame that only pans or zooms uploads nothing ([CanvasGPU.h](../../Source/UI/CanvasGPU.h#L193-L208)).
 - Because the GPU may still read a table while the CPU writes the next frame, each table keeps one list of pending ranges per frame slot (2 slots); more than 64 ranges collapse into one covering range.
@@ -174,13 +173,10 @@ Cost: O(characters), one table index per Latin character.
    Shadow: a second texture tap at the uv minus the shadow offset, with its own softness, composited under both.
    Fill over outline over shadow is composited premultiplied and returned as straight alpha.
 
-So one tap per pixel covers fill and outline, and a shadow adds a second.
 The ramp width follows the zoom through `fwidth`, which is why the same atlas is sharp at 0.25x and at 8x.
 
-**Why not a bitmap font or a single-channel field.**
-A bitmap font is sharp only at the size it was baked at, and Dear ImGui bakes a glyph per pixel size, so a continuous zoom either re-bakes or blurs.
-A single-channel distance field scales but rounds sharp corners; the three channels with edge colouring keep them, and the atlas stores RGBA8 either way.
-The tests for edge sharpness (below) check the result.
+**Why three channels.**
+A single-channel distance field scales too, but it rounds sharp corners; the three channels with edge colouring keep them, and the atlas stores RGBA8 either way.
 
 ### Build the atlas
 
@@ -203,15 +199,14 @@ bool ok = ui::BuildMSDFAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
   - the file holds the pixels, the glyph table and the kerning pairs, tagged with a key (the font's bytes and every setting that changes the atlas, XXH3) and ended by an XXH3 footer
   - a matching file is loaded instead of baked; a cut, damaged, other-version or other-key file is baked again and replaced (written as `<file>.tmp`, then renamed)
   - the editor keeps the files of its three faces in the preference folder (`SDL_GetPrefPath`); the tests use a temporary folder
-  - the three faces:
-    about 2 ms to load from the disk cache
-  - the file comment [MSDFAtlasCache.h](../../Source/UI/MSDFAtlasCache.h#L5-L7) records where the load time went: 2.3 MB of fonts and 3.1 MB of pixels, and a byte-wise FNV-1a footer took 4.0 ms of a 5.9 ms warm start, where XXH3 takes 0.2 ms
+  - the three faces (2.3 MB of fonts and 3.1 MB of pixels) load from the disk cache in about 2 ms
+  - XXH3 takes 0.2 ms of that; a byte-wise FNV-1a footer took 4.0 ms of a 5.9 ms warm start ([MSDFAtlasCache.h](../../Source/UI/MSDFAtlasCache.h#L5-L7))
 - `atlas.m_Pixels` is an RGBA8 image of `m_Width` x `m_Height` texels.
   Upload it as a **linear** texture (UNORM, not sRGB): the channels are distances, not colours.
 - Example size:
-  the default ranges give 191 glyphs ([MSDFAtlas.cpp](../../Source/UI/MSDFAtlas.cpp#L325-L326)); the atlas size depends on the font.
-- Kerning comes from stb_truetype for both loaders: the legacy `kern` table and GPOS pair adjustments.
-  FreeType alone could not read GPOS.
+  the default ranges give 191 glyphs; the atlas size depends on the font.
+- Kerning comes from stb_truetype for both loaders, because the default font kerns through GPOS.
+  stb_truetype reads the legacy `kern` table and GPOS pair adjustments; FreeType reads only `kern`, because GPOS needs HarfBuzz.
 
 ### Draw it with Dear ImGui
 
@@ -229,15 +224,19 @@ ui::SetMSDFText(&backend, &backend, &backend);      // the canvas now draws its 
 ui::AddMSDFText(drawList, backend, lineHeight, position, color, "Base Color", nullptr);   // like ImDrawList::AddText
 ```
 
-Fonts live in a `ui::Context` (`ui::SetCurrentContext(&context)` makes it the one the calls without a context argument use; `ui::LoadFonts(context, sources)`, `ui::SetMSDFText(context, ...)` and `CanvasOptions::m_Context` name one explicitly), so two windows or tests can hold different fonts.
+Fonts live in a `ui::Context`.
+`ui::SetCurrentContext(&context)` makes it the one the calls without a context argument use; `ui::LoadFonts(context, sources)`, `ui::SetMSDFText(context, ...)` and `CanvasOptions::m_Context` name one explicitly.
 The canvas uses the backend automatically when `ui::Fonts::m_MSDFRegular`, `m_MSDFBold` or `m_MSDFMonospace` is set (`ui::SetMSDFText`).
 A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
 The editor does this on two renderers (`Source/Editor/MSDFTextHost.h`):
-SDL's GPU renderer, which is asked for with `PrismLabEditor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`) and is the SDL fallback on Android when native Vulkan cannot start (the code path exists), and native Vulkan, the default of every window that is not headless (`--renderer vulkan-native`, `Source/Editor/MSDFTextVulkan.h`).
-On SDL's GPU renderer the callbacks switch SDL to `PSMSDFTextSDL` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
-On native Vulkan they switch to the pipeline of `Shaders/MSDFTextImGui.hlsl` between two Dear ImGui draw commands.
+
+- Native Vulkan (`--renderer vulkan-native`, `Source/Editor/MSDFTextVulkan.h`) is the default of every window that is not headless.
+  The callbacks switch to the pipeline of `Shaders/MSDFTextImGui.hlsl` between two Dear ImGui draw commands.
+- SDL's GPU renderer (`Source/Editor/MSDFTextHost.cpp`) is asked for with `PrismLabEditor --renderer gpu`, and is the SDL fallback on Android when native Vulkan cannot start.
+  The callbacks switch SDL to `PSMSDFTextSDL` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
+
 `ui::BuildTextUniforms` fills the constant buffer.
 Every other renderer (software, or SDL's default renderer) cannot run the shader, so it draws with the bitmap fonts.
 
@@ -278,14 +277,8 @@ Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are uncha
 
 ### Tests
 
-- `EngineUITextTests` covers:
-  - rectangle packing
-  - atlas content and cells
-  - determinism with and without jobs
-  - layout
-  - style limits
-  - edge sharpness from 0.25x to 8x
-  - outline and shadow
+- `EngineUITextTests` covers rectangle packing, atlas content, layout, style limits, edge sharpness from 0.25x to 8x, outline and shadow.
+  It also checks that the atlas is the same with and without jobs.
 - `EngineUIInspectorAllocationTests` draws the inspector headless:
   a frame without an edit allocates nothing, and an edit carries the whole field.
 - `PrismLabRenderTextGPUTests` (`Source/Render/Tests`):
@@ -311,14 +304,12 @@ Both give the same atlas for TrueType fonts (test `FreeTypeAndStbGiveTheSameAtla
 - cell sizes are within one texel
 - advances and kerning pair counts are equal
 - the rendered line differs by well under one grey level
+
 FreeType reads the font through the allocator passed to `BuildMSDFAtlas(..., atlas, allocator)`.
 Its library object is made with `FT_New_Library` and an `FT_Memory`.
 The callbacks of that `FT_Memory` call `core::AllocateUnsized` / `ReallocateUnsized` / `FreeUnsized`.
 Everything is released before the call returns (test `FreeTypeReadsTheFontThroughThePassedAllocator`).
-One documented exception allocates on the global heap while the atlas is built: msdfgen (shapes, edge lists, field bitmaps) and the atlas builder's own `std::vector`s.
-Pair kerning comes from stb_truetype for both backends.
-FreeType reads only the legacy `kern` table, because GPOS pair adjustments need HarfBuzz.
-stb_truetype reads both, and the default font kerns through GPOS.
+One exception allocates on the global heap while the atlas is built: msdfgen (shapes, edge lists, field bitmaps) and the atlas builder's own `std::vector`s.
 FreeType objects are not thread-safe, so the outline loading runs on the calling thread.
 The distance fields are still generated in parallel on the job system.
 Only the outline-loading part is built (TrueType and CFF drivers).

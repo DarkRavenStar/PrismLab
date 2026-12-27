@@ -1,10 +1,8 @@
 # Source/Compression (`compress::`)
 
-This page explains `Source/Compression`, which compresses and decompresses byte blobs in parallel blocks.
-Read it before you compress a large asset or change the frame format.
-It wraps zstd 1.5.7 behind plain structs and free functions.
+`Source/Compression` compresses and decompresses byte blobs in parallel blocks.
+It wraps zstd 1.5.7 behind the plain structs and free functions of [Compress.h](../../Source/Compression/Compress.h).
 The zstd copy is in [ThirdParty/zstd](../../ThirdParty/zstd) under BSD-3-Clause.
-The API is [Compress.h](../../Source/Compression/Compress.h).
 
 ```cpp
 std::vector<u8> packed;
@@ -23,7 +21,6 @@ if (compress::Decompress(packed.data(), packed.size(), { .m_Jobs = &jobSystem },
 - **Memory through the passed allocator.**
   Every zstd context is created with `ZSTD_createCCtx_advanced` / `ZSTD_createDCtx_advanced` and a `ZSTD_customMem` that calls `core::CallbackMalloc` / `core::CallbackFree` on `CompressOptions::m_Allocator`.
   With a job system the allocator must be thread-safe (the default `core::HeapAllocator()` is).
-  A test counts the allocations through an `AllocationTracker` and checks that none is left.
 - **Explicit errors.**
   `compress::Status` (`OK`, `OUT_OF_MEMORY`, `NOT_A_FRAME`, `CORRUPT`, `OUTPUT_TOO_LARGE`, `INPUT_TOO_LARGE`).
   The decoder checks the header against the data (block count without overflow, sizes, total length) and the plain size against `CompressOptions::m_MaximumOutputBytes` (1 GiB by default) before it allocates anything.
@@ -46,10 +43,9 @@ flowchart LR
 
 ## How compress and decompress work
 
-Compress ([Compress.cpp](../../Source/Compression/Compress.cpp#L402-L472)):
+Compress ([Compress.cpp](../../Source/Compression/Compress.cpp#L410-L480)):
 
-1. The block size is clamped to 4 KiB ..
-   1 GiB (`MIN_BLOCK_SIZE`, `MAX_BLOCK_SIZE` in [Compress.h](../../Source/Compression/Compress.h#L36-L37)) and the level to what zstd supports.
+1. The block size is clamped to 4 KiB .. 1 GiB (`MIN_BLOCK_SIZE`, `MAX_BLOCK_SIZE` in [Compress.h](../../Source/Compression/Compress.h#L36-L37)) and the level to what zstd supports.
    The block count is `ceil(size / blockSize)`.
    More than 2^24 blocks is refused, because the reader would refuse such a frame.
 2. The calling thread allocates everything the jobs write into:
@@ -60,7 +56,7 @@ Compress ([Compress.cpp](../../Source/Compression/Compress.cpp#L402-L472)):
    No two blocks share an output byte, so there is no lock; the only shared write is an atomic failure flag.
 4. The calling thread writes the header and the size table, then copies the used part of every slot into `out`, back to back ([AssembleFrame](../../Source/Compression/Compress.cpp#L329-L369)).
 
-Decompress ([Compress.cpp](../../Source/Compression/Compress.cpp#L531-L625)):
+Decompress ([Compress.cpp](../../Source/Compression/Compress.cpp#L553-L597)):
 
 1. `CheckFrame` ([Compress.cpp](../../Source/Compression/Compress.cpp#L124-L173)) validates before anything is allocated:
    - magic and minimum length (`NOT_A_FRAME`)
@@ -92,7 +88,6 @@ flowchart TD
   Work is linear in the input size: zstd's speed at the chosen level, spread over the blocks.
   Decoding is the same shape.
   A frame with fewer blocks than workers cannot use all of them: an input of one block (the default is 256 KiB) runs on one thread.
-  No throughput measurement of this module is recorded.
 - **Memory.**
   Compress holds the scratch buffer, which is about the input size (zstd's worst-case bound per block, `ZSTD_compressBound`, is a little above the block size), plus the output vector, plus one zstd context per running chunk.
   Decompress holds the output and 8 bytes per block for the start offsets.
@@ -101,21 +96,20 @@ flowchart TD
   Blocks are compressed independently, so a block cannot refer to bytes of an earlier one.
   A smaller block gives more parallel work, random access and less damage from one bad block; a larger block gives zstd more history and a better ratio.
   Shader cache entries are a few KiB to a few MiB ([Compress.h](../../Source/Compression/Compress.h#L39-L42)), so most are one block or a few.
-  The ratio on shader-like text is printed by the test `ReportsCompressionRatio`; no number from it is recorded here.
 - **Why blocks and not a single stream.**
   A single stream is serial, cannot be read from the middle, and one damaged byte loses everything after it.
   zstd's own threading (`ZSTD_MULTITHREAD`) would start threads outside the job system and take memory outside the passed allocator, which this project does not allow ([Compress.h](../../Source/Compression/Compress.h#L4-L12)).
   With one block per task the same job system, allocator and error type serve this module as the rest of the engine.
 - **Same bytes with or without workers.**
-  Each block's output depends only on its input bytes and the level, and the table fixes the order, so the frame does not depend on how the chunks were scheduled (checked by a test).
+  Each block's output depends only on its input bytes and the level, and the table fixes the order, so the frame does not depend on how the chunks were scheduled.
 
 ## Where it is used
 
 `material::ShaderService` writes its on-disk shader cache as one frame per blob:
-the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L712-L720)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1383-L1392)).
+the compile job calls `compress::Compress` after a successful compile ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L743-L751)), and `LoadReusableBlob`, called from `SubmitShader`, decompresses on the submitting thread ([ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1422-L1431)).
 A file that is not a valid frame (an uncompressed entry, a damaged file) counts as a cache miss and is rebuilt.
 The shader cache passes default options (no `m_Jobs`), so it compresses and decompresses its blocks one after the other; a typical blob is smaller than one 256 KiB block, so little would be gained.
-Large assets do: pass `m_Jobs`.
+For a large asset, pass `m_Jobs`.
 
 This module is plain byte compression.
 It does not compress textures for the GPU: BC7, BC5 and BC4 on desktop and ASTC 4x4 on Android and HarmonyOS are chosen and encoded in [Source/Render/TextureCompression.h](../../Source/Render/TextureCompression.h), and that code does not call this module.
@@ -137,6 +131,6 @@ So every compiler builds the same C: MSVC, GCC, clang, zig and Android.
 - incompressible data
 - truncated, damaged and lying frames
 - allocator accounting
-- the compression ratio on generated shader-like text, which the test prints
+- the compression ratio on generated shader-like text, which `ReportsCompressionRatio` prints
 
-Not measured: a throughput and ratio table (MB/s of compress and decompress at 1, 4 and 8 workers, ratio at block sizes 64 KiB to 4 MiB, on a large asset).
+Throughput, and the ratio at different block sizes, are not measured.

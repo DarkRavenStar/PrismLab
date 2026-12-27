@@ -1,7 +1,6 @@
 # The frame graph and the render backends
 
-A frame is not a list of draw calls recorded in the order someone wrote them.
-It is a small graph of passes, planned first and executed second, on one of two GPU backends behind a single `Device` API.
+A frame is a small graph of passes, planned first and executed second, on one of two GPU backends behind a single `Device` API.
 
 ## The problem
 
@@ -82,7 +81,7 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L3257):
    a store is only needed when the result is used afterwards or leaves the frame;
 6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L3359) for transient textures, reusable once the previous user's last group has passed;
-7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L3639) between passes, from the last writer and the readers since.
+7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L3639) between passes, from the last writer and the readers since;
 8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L3731):
    the state every resource is in before each pass, and the transitions the next use needs.
 
@@ -91,8 +90,6 @@ Textures with equal format and size and disjoint lifetimes share a pool slot ([`
 The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Render/Tests/FrameGraphTests.cpp#L59) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
 
 ### Memory and barriers: what the plan buys
-
-Two things in the plan are easy to skip over and are the reason to have a plan at all.
 
 **Memory reuse has two levels.**
 The first is the pool slot above, on every backend: two textures of equal format and size that are never alive at the same time share one GPU texture.
@@ -103,7 +100,7 @@ So a depth buffer and a Hi-Z level that are never alive together can share the s
 When bytes are reused, a hand-off barrier is recorded so the GPU finishes the old user before the new one starts.
 The executor rebuilds the block only when the placement changes, so a steady frame allocates nothing.
 
-**Barriers come from the plan, not from habit.**
+**Barriers come from the plan.**
 A GPU must be told when one piece of work waits for another and in which layout a texture's memory must be for its next use.
 The safe default is a full barrier at every pass boundary.
 The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2107) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
@@ -151,13 +148,11 @@ The golden-image tests render a scene on each backend and compare the pictures.
 ## Without the VS Code extension
 
 The extension only makes the links in this guide and the `// Guide:` comments in the code clickable.
-Everything works without it.
 
 - On GitHub, a link ending in `#L1183` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Render/FrameGraph/FrameGraph.cpp:1183` from the repository root.
 - A header line `// Guide: Docs/Learn/04-FrameGraphAndBackends.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/CheckRepository.py --rule links` checks the targets and line numbers of the links in the guides, and that a link on a code name still finds it.
 
 ## Where next
 

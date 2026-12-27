@@ -1,13 +1,11 @@
 # Manual testing
 
-This page is a guided check of everything the project can do, in about 30 minutes.
-It is for a tester or contributor who wants to see each feature work with their own eyes.
-Every section gives numbered steps and what to expect.
+The steps below go through the editor, the renderer and the developer tools by hand, in about 30 minutes.
 
 Commands are for a PowerShell terminal opened in the repository root unless it says otherwise.
 They use the `window` preset; after a build with another preset, replace `Build\Window` with `Build\<PresetFolder>` (for example `Build\MSVC`).
-Steps that open a window or need your eyes are marked: check those by eye.
-Pictures that show what to expect are committed in [Docs/Screenshots](Screenshots).
+Steps that open a window or need your eyes are marked "check by eye".
+Pictures that show what to expect are in [Docs/Screenshots](Screenshots); they may differ in small details from the current build.
 
 ## 1. Open the workspace
 
@@ -21,16 +19,15 @@ Pictures that show what to expect are committed in [Docs/Screenshots](Screenshot
    You should see `sdl`, `imgui`, `doctest`, `mimalloc` and `glslang` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 ohos-x86_64 linux-gcc linux-clang`) `found`.
 3. IntelliSense (clangd) reads `compile_commands.json` in the repository root (`.clangd` sets `CompilationDatabase: .`).
    The first build task or F5 writes it when it is missing; run `prismlab: generate compile_commands.json` to write it again.
-   The task `prismlab: ensure compile_commands.json` also writes it when the folder opens, if you allow automatic tasks (**Tasks: Manage Automatic Tasks**; off by default).
+   The task `prismlab: ensure compile_commands.json` also writes it when the folder opens, if automatic tasks are allowed (**Tasks: Manage Automatic Tasks**).
    Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
    The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed, and every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'".
    Closing and reopening the file or touching `.clangd` does not help.
-   Only a new clangd process does.
    Switch Source/Header (Alt+O) works from headers after clangd's background index has finished the first time.
 
 ## 2. VS Code: extensions, tasks and debugging
 
-The files in `.vscode` that this page uses are `extensions.json`, `tasks.json` and `launch.json` (the folder also holds `settings.json` and `c_cpp_properties.json`).
+These steps use `extensions.json`, `tasks.json` and `launch.json` in `.vscode`.
 
 ### Extensions (`extensions.json`)
 
@@ -47,8 +44,7 @@ The project's formatter extension, `codeformat-cpp`, is not in this list; see [T
 
 ### Tasks (`tasks.json`, Terminal > Run Task)
 
-Each task only calls one of the commands below.
-Run it from Terminal > Run Task and check that it does the same as the command.
+Run each task and check that it does the same as the command beside it.
 
 | Task | Same as |
 |---|---|
@@ -90,7 +86,8 @@ Run `prismlab: deps init` once first.
 3. `android: run headless`:
    builds, starts an emulator without a window, installs and launches the editor, saves the log and a screenshot in `Build\AndroidLogs`, then stops the emulator.
 4. `android: render checks`:
-   runs the renderer's capability and golden image checks on a headless emulator using this machine's GPU; the default software GPU gives native Vulkan no device (needs DXC, [BUILDING.md](BUILDING.md#1-prerequisites)); results are in `Build\AndroidRender`.
+   runs the renderer's capability and golden image checks on a headless emulator using this machine's GPU, because the default software GPU gives native Vulkan no device.
+   It needs DXC ([BUILDING.md](BUILDING.md#1-prerequisites)); results are in `Build\AndroidRender`.
 5. `android: show emulator` (opens a window, check by eye):
    starts an emulator with a window, installs and launches the editor and leaves both running.
    It reuses an APK that is already built; after a code change run `python -I Tools/Android.py show --rebuild`.
@@ -132,9 +129,8 @@ Check with `tasklist`, end that process and run again.
 
 ## 4. The editor, each scene
 
-Interactive launch.
-This opens a window on your desktop, so check it by eye.
-Step 5 runs the same code headless:
+Each command opens a window on your desktop (check by eye).
+Section 5 runs the same code headless.
 
 ```
 Build\Window\Bin\Debug\PrismLabEditor.exe --scene material
@@ -237,13 +233,11 @@ python -I Tools/SceneScreenshots.py --encode Build\SelftestFrames\frame Build\Se
 
 In the editor (`--scene pbr`), select the RGB or Value node and change its colour or value in the Inspector.
 The chip at the top right shows the compile result (`Compile: OK ... ms`).
-The editor compiles the material graph.
 The scene `pbr` is the default of `--smoke`.
 It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.
 The compile chip reads `Compile: OK`, the time and the instruction count, and the log line is `Compiled material: N instructions`.
 Pictures: [PBRLive.png](Screenshots/PBRLive.png) and [PBRError.png](Screenshots/PBRError.png).
 Command: `Build\Window\Bin\Debug\PrismLabEditor.exe --scene pbr --screenshot Build\Screenshots\m_pbr.png --after 8`.
-In the headless screenshots of the older scenes the preview is a CPU placeholder.
 In a live material preview, the Viewport title reports shader compilation and failure; a failed update keeps the last good shader visible when one exists, and the shader error appears once in the Log panel.
 While no GPU picture is available, the CPU placeholder footer reports whether shader compilation is in progress or has failed.
 The renderer tool and its tests exercise the compiled-material GPU path.
@@ -289,7 +283,7 @@ Build\Window\Bin\Debug\PrismLabCLI.exe --import-mtlx Source\Material\Tests\Mtlx\
 ```
 
 Expect `exported`, then `imported ...: 8 nodes, 7 links, 0 warnings` and `compile: ok`.
-`again.mtlx` is identical to `sample.mtlx`.
+`Again.mtlx` is identical to `Sample.mtlx`.
 The third command prints two warnings: coloured opacity and the ignored `coat` input.
 The golden export is [Source/Material/Tests/Golden/Copper.mtlx](../Source/Material/Tests/Golden/Copper.mtlx).
 
@@ -342,8 +336,6 @@ Pictures:
 - [AndroidShowcaseTouch.png](Screenshots/AndroidShowcaseTouch.png) is the view after the pinch and drag.
   Both were taken on a phone: it shows 50 percent, up from 19 at start, and the zoom comes from SDL's own pinch event.
 
-The pictures may differ in small details from the current build.
-
 The log is `Build/AndroidLogs/logcat-x86_64.txt`.
 arm64: `python -I Tools/Android.py run --abi arm64-v8a --touch` runs the arm64 APK on an emulator image that translates arm64, such as the API 36 x86_64 image with Google APIs.
 Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
@@ -357,7 +349,7 @@ wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./Build
 
 Expect two PASS rows, because tests and smoke run in Linux.
 Then expect `screenshot written: Build/Screenshots/m_wsl.png (frame 5, 1920x1080)`.
-[LinuxShowcase.png](Screenshots/LinuxShowcase.png) is this scene rendered on Linux; it may differ in small details from the current build.
+[LinuxShowcase.png](Screenshots/LinuxShowcase.png) is this scene rendered on Linux.
 The `pbr` scene rendered in WSL is [LinuxPBR.png](Screenshots/LinuxPBR.png).
 `python -I Tools/SceneScreenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 
@@ -521,8 +513,7 @@ By hand, with a window (check by eye).
    Save is greyed out.
 6. Minimize the editor with unsaved changes and close it from the taskbar:
    the window comes back with the popup.
-7. Scripted runs never ask:
-   `--smoke`, `--screenshot`, `--selftest` and `--demo` exit without asking.
+7. Runs with `--smoke`, `--screenshot`, `--selftest` or `--demo` exit without asking.
 8. Change only the Outliner scene (press Add) and close the window:
    the popup names the Outliner scene and the file Save writes it to, and Save writes it and closes the editor.
    File > New: Empty does not ask about the scene, because it keeps it.
@@ -555,10 +546,8 @@ By hand, with a window (check by eye).
 
 ## Formatter and VS Code extension
 
-Check the formatter and its VS Code extension (codeformat opt-in) by hand, for example before a release.
-Run the steps in order from `Tools/CodeFormat`.
+Run the steps in order from `Tools/CodeFormat`, for example before a release.
 Steps 1 to 4 are the automated suites; steps 5 to 12 are the opt-in behaviour, formatting on save and the editor features.
-Each step names the result to expect.
 
 1. Run `.\CodeFormat.bat build`.
    Expect: exit code 0; `CodeFormat.exe` and `codeformat-cpp.vsix` are built.

@@ -1,7 +1,7 @@
 # Getting started
 
-This page comes in the Windows editor archive and the Windows tools archive; the Linux tools archive carries it too.
-The editor archive holds the editor, the samples and the command line tool; the tools archives hold the programs for developers, so only the last section applies to them.
+The editor archive holds the editor, the samples and the command line tool.
+The tools archives for Windows and Linux hold programs for developers; if you have one of those, only the last section applies to you.
 
 ## Start
 
@@ -19,7 +19,7 @@ To keep a change, use **File > Save document as...** and give the file a new nam
 
 - `PbrMaterial.prismdoc`: the copper checker material that the editor starts with.
 - `BrushedCopper.prismdoc`:
-  a fine grey checker pattern mixed into a copper colour on a nearly fully metallic surface (a checker, not a brushed texture).
+  a fine grey checker pattern mixed into a copper colour on a nearly fully metallic surface.
 - `CarPaint.prismdoc`: a glossy, metallic blue car paint with low roughness.
 - `EnergyCore.prismdoc`:
   a dark metal with a cyan glow brighter than the screen's white (its emission goes up to 6).

@@ -1,8 +1,7 @@
 # metagen benchmarks
 
-This page is for anyone who changes metagen or its CMake batching and wants to know what a run costs and where the time goes.
-It holds two measured sets, newest first.
-The machine, compiler and corpus differ between them, so compare numbers only within one set.
+There are two sets of measurements, newest first.
+The headers they generate from differ, so compare numbers only within one set.
 
 Summary of the newest set (2000 synthetic headers, 7031.0 KB, Release, one machine):
 
@@ -18,7 +17,7 @@ Usage: [README.md](README.md).
 ## Measured 2026-12-18
 
 Release build of `MetagenBench` (MSVC 19.40.33821) on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
-The `MetagenBench --scaling` run used 2000 synthetic headers (7031.0 KB); timings depend on the machine and file system.
+The `MetagenBench --scaling` run used 2000 synthetic headers (7031.0 KB).
 The benchmark implementation is in [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 
 Reproduce from `Tools\Metagen` after a Release build (PowerShell):
@@ -103,7 +102,7 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
 
 - The warm path makes one `directory_entry` query per input, which is one attribute query on Windows, and one listing of the output folder.
   That takes 4.2 ms for 100 headers (42 us per file) and 2.6 ms for the repository.
-  What remains per file is mostly that one attribute query plus path normalisation.
+  The time per file is mostly that query plus path normalisation.
   1000 files need 38 ms warm, so a repository ten times larger than today's would break the 10 ms budget.
 - Cold:
   reading, hashing, parsing and emitting run on all hardware threads.
@@ -157,8 +156,6 @@ The shipped tool is built without them (`METAGEN_PROFILE` is OFF by default).
 Per header, in medians: lex 7 µs, parse 19 µs, emit 42 µs.
 The worst header of 5000 took 0.10 ms to emit.
 Emitting is the largest part: it builds the text with many small `std::string` concatenations.
-This is the place to optimise if the CPU part ever matters.
-It does not today, see the next tables.
 
 ### Thread scaling (`metagen::Run`, no cache, best of 3)
 
@@ -185,7 +182,6 @@ the outputs exist and are equal, so every file is read, hashed, parsed, emitted 
   One cold run of 1000 files took about 390 ms wall time.
   Those numbers include Tracy's per-zone overhead, because the profiled build had the Tracy client on.
   The stage shares agree with the unprofiled split above.
-  The measurements below look at file creation alone.
   NTFS file creation plus Defender's scan of each new file is the likely cause of the high cost.
 
 ### Cache cases (single runs, in this order)
@@ -202,10 +198,9 @@ the outputs exist and are equal, so every file is read, hashed, parsed, emitted 
 - These are single runs, so they carry noise.
   The first warm run after the cold run is slower than the touched run that follows it.
   The cold run's writes are still being flushed and scanned.
-  For warm-run budgets, compare the medians in the first table of this file.
+  For warm-run budgets, use the medians under "Results".
 - Deleting the cache file costs little: 62 ms against 62 ms warm for 1000 files.
-  Parsing and comparing 1000 headers is cheap.
-  Re-creating outputs is what costs.
+  The cost is in re-creating outputs.
   With 11 % of the outputs re-created the cost is +20 ms for 1000 and +344 ms for 5000.
 
 ### Not measured, and why
@@ -217,13 +212,11 @@ the outputs exist and are equal, so every file is read, hashed, parsed, emitted 
   excluding the output folder from scanning would change a security setting, so Defender stayed on.
   The gap between "write" and "compare" is the upper bound of creation plus scanning.
 - CPU cache misses and branch counters:
-  hardware performance counters need administrator rights or VTune.
-  Neither was available.
+  hardware performance counters need administrator rights or VTune, and neither was available.
 - Disk throughput was not measured per run.
   The generated files take 25 MB on disk for 1000 headers and 136 MB for 5000 (allocated size, `du -sm`).
   An NVMe SSD writes sequentially at 2.7 GB/s or more, so that is under 0.1 s.
-  The file count, not the bytes, is therefore the likely limit.
-  No disk counters were recorded.
+  The likely limit is therefore the number of files.
 
 ### Compile cost and batching (2026-11-02)
 
@@ -250,8 +243,7 @@ Compiling the generated files costs more than creating them.
   Before the run it was idle at 30-53 % of one core.
   That is about 4 ms of scanning CPU per file on other cores.
   Its share of the wall time cannot be isolated without excluding the folder, which would change a security setting.
-  Size matters (0.12 ms empty, 0.31 ms at 35 KB).
-  The extension does not.
+  The size of a file changes its cost (0.12 ms empty, 0.31 ms at 35 KB); the extension does not.
 - metagen already skips creation when the content is equal (write-if-changed).
   The "cache file deleted" case in the cache table shows it: parse and compare, nothing written.
 
@@ -286,9 +278,7 @@ Edit = one header gains a field, rebuild.
 - 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, `Source/Reflect/Cmake/Metagen.cmake`).
   It gives ten times faster clean builds and no slower edits.
   64 builds faster from clean but makes every edit recompile 64 files' worth of tables.
-- Source/Reflect's tests pass with the default.
-  Each test target compiles one batch object.
-  The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.
+- The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.
 
 #### Pre-scan for comment tags (`MetagenBench --prescan @list`, 823 headers of this repository including ThirdParty, 17.3 MB, best of 20)
 

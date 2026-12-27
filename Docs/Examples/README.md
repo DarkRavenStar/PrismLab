@@ -1,8 +1,6 @@
 # PrismLab examples
 
-This page is for anyone who wants a ready material to open in the editor or compile from the command line.
-The five files are in [Examples/](../../Examples).
-They are self-contained MaterialX 1.39 OpenPBR material graphs.
+[Examples/](../../Examples) holds five self-contained MaterialX 1.39 OpenPBR material graphs.
 Pair them with the bundled CC0 1.0 showcase assets in `Assets/` (`Studio.exr`, `ClearCoatCarPaint.glb`, `ToyCar.glb`, `FlightHelmet_1k.glb`).
 
 ## The examples

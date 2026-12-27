@@ -1,8 +1,5 @@
 # Android
 
-This page explains how the editor is built, run and tested on Android, and how touch input maps to the canvas.
-Read it before you build an APK or change touch handling.
-
 PrismLab on Android is the same editor source (`Source/Editor`) built as `libmain.so` and started by SDL3's Java host.
 The Java/Gradle project is generated, disposable and ignored: `Build/AndroidHost/<abi>/org.prismlab.editor/`.
 Everything is driven by [Tools/Android.py](../../Tools/Android.py).
@@ -67,22 +64,21 @@ If something is still missing later, the build fails and names the option `--onl
 
 ## Test status
 
-- **The x86_64 APK builds.**
-  Check: `python -I Tools/Android.py build` exits with 0.
-- **The editor starts on the Android 16 (API 36) x86_64 emulator and renders 3 frames.**
-  Check `Build/AndroidLogs/logcat-x86_64.txt` for the SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer gpu`, and a live process.
-- **The `PrismLabRender` render-only APK runs on the x86_64 emulator with Vulkan, and its images are compared with the goldens.**
-  Check: `python -I Tools/Android.py render`.
-  Results and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
-- **arm64-v8a, translated on the API 36 x86_64 emulator:
-  editor run and golden images** (last run 2026-12-19).
-  Commands and results are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
-- **Pixel 6 Pro, Android 16, arm64-v8a:
-  the editor ran on native Vulkan on the device** (2026-12-19, debug APK, started from `adb`, not touched).
-  Commands and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md), frame times in [PERFORMANCE.md](../PERFORMANCE.md#frame-time).
+Commands, results and limits of the runs on an emulator and on a phone are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
+
+- The x86_64 APK builds: `python -I Tools/Android.py build` exits with 0.
+- The editor starts on the Android 16 (API 36) x86_64 emulator and renders 3 frames.
+  `Build/AndroidLogs/logcat-x86_64.txt` then has the SDL lines, `libSDL3.so` loaded, and `rendered 3 frames: video driver android, renderer gpu`, and the process is still alive.
+- The render-only APK of `PrismLabRender` runs on the x86_64 emulator with Vulkan, and `python -I Tools/Android.py render` compares its images with the goldens.
+- The arm64-v8a editor and the golden images ran translated on the API 36 x86_64 emulator.
+- On a Pixel 6 Pro (Android 16, arm64-v8a) the editor ran on native Vulkan, as a debug APK started from `adb` and without touch input.
+  Frame times are in [PERFORMANCE.md](../PERFORMANCE.md#frame-time).
 
 `Tools/Android.py` starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.
-The emulator results above are from API 36 x86_64 images, although the baseline is API 29. The API 29 x86_64 image runs the editor on the host GPU (`--gpu host`: three frames on native Vulkan, 2026-12-22); with the software GPU (`swiftshader_indirect`) it freezes the emulator on the first Vulkan frame, so `Tools/Android.py run` and `render` use the host GPU on an API 29 image unless `--gpu` is given. The API 36 image works with both.
+The emulator results above are from API 36 x86_64 images, although the baseline is API 29.
+The API 29 x86_64 image runs the editor on the host GPU (`--gpu host`: three frames on native Vulkan).
+With the software GPU (`swiftshader_indirect`) it freezes the emulator on the first Vulkan frame, so `Tools/Android.py run` and `render` use the host GPU on an API 29 image unless `--gpu` is given.
+The API 36 image works with both.
 
 ## 16 KB pages
 
@@ -101,7 +97,8 @@ It reads every PT_LOAD alignment of each 64-bit library (at least 16384 is requi
 The NDK from r28 on links with 16 KB segments by default, and Android Gradle plugin 8.5.1 or newer aligns stored libraries in the APK; the pinned template uses 8.7.3.
 Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothing to check.
 
-The editor also ran on an API 36 emulator image with 16 KB pages (three frames on native Vulkan, touch included, 2026-12-25). That image freezes the emulator with the software GPU, so pass `--gpu host`:
+The editor also ran on an API 36 emulator image with 16 KB pages (three frames on native Vulkan, touch included).
+That image freezes the emulator with the software GPU, so pass `--gpu host`:
 
 ```
 python -I Tools/Android.py run --abi x86_64 --avd NAME --gpu host --touch
@@ -110,14 +107,13 @@ python -I Tools/Android.py run --abi x86_64 --avd NAME --gpu host --touch
 ## Notes
 
 - `run` sets the emulator display to 1280x720 with `wm size`.
-  The AVD default is a 320x640 phone, and the editor layout has no phone mode yet.
+  The AVD default is a 320x640 phone, which is small for the editor's panels.
 - A plain native executable cannot use SDL on Android, because SDL needs the Java VM.
-  It crashed with a null JNI environment.
-  The tool therefore needs an app process.
+  The renderer tool therefore needs an app process.
 - Android system-bar insets:
   `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and hands the insets to `ReserveWindowEdges` (`Source/Editor/EditorInput.cpp`).
   That adds them to the work area of the main ImGui viewport, so the menu bar and the status bar start at the insets and the dock space gets what the two bars leave (test `TheDockSpaceStaysClearOfTheBarsWhenTheSystemTakesEdges`).
-  Checked by hand on a Pixel 6 Pro (Android 16, native Vulkan, landscape, debug APK, `adb exec-out screencap`): the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them.
+  On a Pixel 6 Pro (Android 16, native Vulkan, landscape) the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them.
   The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`).
   Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
 - Android `content://` URIs:

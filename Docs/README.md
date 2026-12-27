@@ -1,8 +1,7 @@
 # PrismLab documentation
 
-This page is the map of the documentation.
 Find the task you have, and follow the link; each page links on to its detail.
-Every document of the repository lives under `Docs/`, except the top-level README, the README of the VS Code extension in `Tools/CodeFormat/VSCode/`, and the short notes and licence files beside each vendored library in `ThirdParty/`; the tools and the build folders hold code, project files, test fixtures and recorded outputs only.
+Every document of the repository lives under `Docs/`, except the top-level README, the README of the VS Code extension in `Tools/CodeFormat/VSCode/`, and the short notes and licence files beside each vendored library in `ThirdParty/`.
 
 ## First steps
 
@@ -19,7 +18,7 @@ Read these in order the first time:
 - [GettingStarted.md](GettingStarted.md): the short guide that ships with the editor: start, open a sample, your own model, export, where settings go.
 - [RUNNING.md](RUNNING.md): scenes, headless modes, every flag of `PrismLabEditor`, `PrismLabRender` and `PrismLabCLI`, profiling.
 - [EDITOR_FEATURES.md](EDITOR_FEATURES.md):
-  look up a keyboard shortcut, gesture or command-palette action, and see which controls a test covers.
+  every keyboard shortcut, gesture and command of the editor.
 - [Examples/README.md](Examples/README.md): the example material graphs in `Examples/`; the saved documents in `Samples/` are the same materials for the editor.
 - [PLATFORM_STATUS.md](PLATFORM_STATUS.md): what runs on which platform.
 - [RELEASE_NOTES.md](RELEASE_NOTES.md): what each release holds and what it fixed.

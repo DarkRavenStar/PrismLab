@@ -1,8 +1,6 @@
 # engine::core benchmarks
 
-This page is for anyone choosing an allocator, container or math path in `engine::core`, or checking why one was chosen.
-It covers allocators (the first section), SIMD math, interned names, logging from many threads, and container layouts.
-Each section says how to run its benchmark, then gives the measured numbers with the machine and date.
+Five parts of `engine::core` were chosen or tuned by measurement: allocators, SIMD math, interned names, logging from many threads and container layouts.
 
 ## Allocator benchmark
 
@@ -47,8 +45,6 @@ Build/MSVC/Bin/Release/PrismLabMaterialAllocatorBench --repeat 50
 Measured on 2026-11-07 on an Intel Core i7-14700KF with 20 cores and 28 logical processors.
 The system was Windows 11 with nothing else running.
 The build was MSVC 19.40.33821 Release (`/O2`) with the engine preset `msvc`.
-Source: `PrismLabMaterialAllocatorBench`.
-Re-run the command above for current values.
 
 | Case | memory | median ms | best ms | new/run | alloc/run | peak KiB |
 |---|---|---|---|---|---|---|
@@ -67,10 +63,8 @@ Re-run the command above for current values.
 | Array<u32> push 1M | binned | 1.531 | 1.468 | 0 | 18 | 6144.0 |
 | Array<u32> push 1M | crt | 1.411 | 1.330 | 0 | 18 | 6144.0 |
 
-These runs used `--repeat 50`.
 The scratch arena peak was 64498.7 KiB and the frame arena peak was 0.8 KiB.
-In the material cases `passed` is faster than `global` by median.
-It is about 2.4 times faster with 200 nodes and 1.5 times with 2000 nodes.
+In the material cases the median of `passed` is about 2.4 times faster than `global` with 200 nodes and 1.5 times with 2000 nodes.
 The `CompileFrameGraph` rows of this run are left out: the compiler has changed since and makes no `operator new` call now.
 [PERFORMANCE.md](../PERFORMANCE.md#cpu-work) has its current time.
 mimalloc is 9.9 times faster than the C runtime heap in the alloc+free pattern.
@@ -79,7 +73,6 @@ The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 ## SIMD math (Core/Math.h)
 
 `EngineCoreSIMDMathBench` (Source/Core/Bench/SIMDMathBench.cpp, usage `EngineCoreSIMDMathBench [elements] [repeats]`) was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
-Build `EngineCoreSIMDMathBench` to reproduce the table below.
 The backend is SSE2, the baseline of an x86-64 build without extra flags.
 Each run used 1 048 576 elements, best of 15.
 Times are ns per element:
@@ -103,7 +96,7 @@ AVX2 and SSE4.1 are not benchmarked here.
 
 A variant of `Multiply(Mat4, Vec4)` that uses the vector unit for a single vector multiplies each matrix row by the vector, transposes the four products (eight shuffles) and adds the columns.
 It takes 1.68 ns against 0.88 ns for the plain loop (x0.52).
-Other variants, in the same loop shape (SSE2, ns per call):
+Other variants in the same loop, in ns per call with SSE2:
 
 - Loading the `Vec4` as one vector and storing the result straight into a `Vec4` took 3.03.
   This is slower because four scalar stores followed by one 16-byte load cannot be forwarded by the store buffer.
@@ -119,11 +112,11 @@ A dependent chain of single calls (latency instead of throughput) is not benchma
 
 ## Interned names: StringID (Core/StringID.h)
 
-`EngineCoreStringIDBench [names] [repeats]` (Source/Core/Bench/StringIDBench.cpp) interns 20,000 distinct names of about 40 characters, each eight
-times (160,000 calls), into `core::StringTable` and into the `core::FlatMap<std::string, u32>` the importers use, then finds
-every name again by `std::string_view`, compares neighbouring names and copies the list.
-Measured 2026-12-21, i7-14700KF,
-MSVC 19.40.33821 Release, median of seven samples, microseconds (first of three runs; the repeats agree within 10 %):
+`EngineCoreStringIDBench [names] [repeats]` (Source/Core/Bench/StringIDBench.cpp) interns 20,000 distinct names of about 40 characters, each eight times (160,000 calls).
+They go into `core::StringTable` and into the `core::FlatMap<std::string, u32>` the importers use.
+It then finds every name again by `std::string_view`, compares neighbouring names and copies the list.
+Measured 2026-12-21 on the i7-14700KF with MSVC 19.40.33821 Release: microseconds, median of seven samples.
+The table is the first of three runs, and the repeats agree within 10 %.
 
 | Operation | std::string | StringID |
 |---|---:|---:|
@@ -132,14 +125,14 @@ MSVC 19.40.33821 Release, median of seven samples, microseconds (first of three 
 | 160,000 equality tests | 344.9 | 97.0 |
 | copy the 160,000-name list | 8,698.8 | 8.6 |
 
-Finding by text is 13 to 24 % slower with `StringTable` over the three runs (the hash lookup also checks the table); the gains are in storing each text once, comparing and
-copying ids (equality about 3.6 times faster, the copy of the list about a thousand times).
-The first user is the Frame Graph panel (Editor/FrameGraphPanel.cpp), which rebuilds its canvas rows whenever
-the renderer's plan changes.
-Its socket names are interned instead of copied into a `std::deque<std::string>`, a socket finds
-its texture through a table indexed by StringID instead of a scan, and a reader finds its writers through per-name lists
-instead of comparing names across every socket pair (Source/Editor/Tests/FrameGraphPanelTests.cpp checks the links against that scan).
-`PrismLabFrameGraphPanelBench` (Source/Editor/Bench/FrameGraphPanelBench.cpp), microseconds per `SetFrameGraph`, the run of 2026-12-21 (i7-14700KF, MSVC 19.40.33821 Release, median of seven samples, first of three runs):
+Finding by text is 13 to 24 % slower with `StringTable` over the three runs, because the hash lookup also checks the table.
+In return each text is stored once, equality is about 3.6 times faster and copying the list about a thousand times.
+
+The Frame Graph panel (Editor/FrameGraphPanel.cpp) uses it: the panel rebuilds its canvas rows whenever the renderer's plan changes.
+Its socket names are interned, so there is no `std::deque<std::string>` of copies.
+A socket finds its texture through a table indexed by StringID, and a reader finds its writers through per-name lists.
+Source/Editor/Tests/FrameGraphPanelTests.cpp checks the links against a comparison of every socket pair.
+`PrismLabFrameGraphPanelBench` (Source/Editor/Bench/FrameGraphPanelBench.cpp) gives these microseconds per `SetFrameGraph`, measured like the table above:
 
 | Plan | Time (us) |
 |---|---:|
@@ -150,8 +143,7 @@ instead of comparing names across every socket pair (Source/Editor/Tests/FrameGr
 
 ## Logging from many threads (Core/Log.cpp)
 
-`core::Log` and `core::LogTo` hold no lock:
-each call checks the level, formats into a stack buffer and calls the sink.
+`core::Log` and `core::LogTo` hold no lock: each call checks the level, formats into a stack buffer and calls the sink.
 `EngineCoreLogBench [--stderr] [lines per thread]` (Source/Core/Bench/LogBench.cpp) logs a three-argument line (`%u %u %f`) from 1 to 16 threads at once, best of
 three runs, 2026-12-12, i7-14700KF (8 performance cores), MSVC Release:
 
@@ -165,14 +157,13 @@ three runs, 2026-12-12, i7-14700KF (8 performance cores), MSVC Release:
 
 The default-sink columns ran with `--stderr` and stderr redirected to a file.
 A line below the minimum level costs 2.4 ns.
-With a sink that drops the line, throughput grows with the threads (the cost is
-`vsnprintf`), so the log itself has no contention to remove.
+With a sink that drops the line, the cost is `vsnprintf` and throughput grows with the threads.
 With the default sink the file write serializes the threads.
 The same measurement with three sinks, 50,000 lines per thread written to a file: `fprintf` 271 and 190 lines per ms (1 and
 8 threads), one `fwrite` of the formatted line 279 and 198, `WriteFile` on the stderr handle (no C runtime lock) 293 and 145.
-`LogBench.cpp` has no such sink comparison.
-The limit is the write itself, not a lock, and the default sink stays synchronous so that the lines logged just before an
-assert or a crash are written.
+`LogBench.cpp` does not contain this comparison of sinks.
+The limit is the write itself.
+The default sink stays synchronous so that the lines logged just before an assert or a crash are written.
 Source/Core/Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
 whole and in its thread's order, and that filtered lines never reach the sink.
 
@@ -230,10 +221,10 @@ The inline-slot SwissTable wins clearly at 64,000 entries: misses 3.6 times fast
 churn 2.3 times against `linear`.
 At 1,000,000 entries its misses are still 3 to 3.6 times faster and its inserts 1.3 times, but its hits are slower than
 FlatMap's (18.5 against 13.8 to 14.1).
-At 64 and 1,000 entries, though, it is about twice as slow as FlatMap on hits (2.65 against 1.37), misses and inserts.
+At 64 and 1,000 entries it is about twice as slow as FlatMap on hits (2.65 against 1.37), misses and inserts.
 FlatMap's users (shader cache, MaterialX import, the reflection registry, StringTable) hold hundreds to a few thousand mostly
 present keys, so the small-table regression outweighs the large-table gain.
-None of them erase, so FlatMap still has no erase.
+None of them erase, so FlatMap has no erase.
 Should a user need erase, the bench's backward-shift `linear` erase is the slowest of the three (32 ns at 1,000 entries
 against 25 for Robin Hood and 10.5 for the SwissTable).
 
@@ -278,21 +269,19 @@ about 3 times at 90 %.
 On HandlePool items it is 14 to 22 times faster at 10 %, 3.3 to 11.6 times at 50 %, and level to 2.4 times at 90 %.
 The bitset takes 1 bit per slot plus 1 bit per 64 slots: 128 KiB beside the 8 MiB of rows at 1,048,576 slots.
 `NextLiveSlot` makes one call per slot and is slower than `ForEachLiveSlot`; it is for a loop that must stop or resume.
-A layout that replaces the free list with a bitset of free slots (lowest slot first) visits as fast,
-but its churn is 3 to 7 times slower (24 to 131 ns per pair), because every allocation searches the summary words; it is not in `ContainerBench.cpp`.
+A layout that replaces the free list with a bitset of free slots (lowest slot first) visits as fast.
+Its churn is 3 to 7 times slower (24 to 131 ns per pair), because every allocation searches the summary words.
+That layout is not in `ContainerBench.cpp`.
 The hybrid keeps the free list for churn and uses the bitset only for visiting.
 
 ## Timing run 2026-12-25
 
-Build preset `msvc-release`.
-Machine: Intel Core i7-14700KF (20 cores, 28 threads), 32 GB, Windows 11 Home 10.0.26300, MSVC 19.40.33821.0 (preset msvc-release).
-Each value is the median of the runs given for each benchmark.
-Numbers are rounded to 3 decimals, to 1 decimal from 1000 up, and a whole number is shown without decimals.
-Each table shows the largest sizes only.
+Release build (`msvc-release`, MSVC 19.40.33821.0) on an Intel Core i7-14700KF (20 cores, 28 threads) with 32 GB and Windows 11 Home 10.0.26300.
+Each value is the median of the runs given with the command; the tables show the largest sizes only.
 
 ### `EngineCoreRadixSortBench`
 
-Command: `Build\MSVC\Bin\Release\EngineCoreRadixSortBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreRadixSortBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -311,7 +300,7 @@ Command: `Build\MSVC\Bin\Release\EngineCoreRadixSortBench.exe`; 3 run(s).
 
 ### `EngineCoreTests` `--test-case=LinearToSRGB8*`
 
-Command: `Build\MSVC\Bin\Release\EngineCoreTests.exe --test-case=LinearToSRGB8*`; 1 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreTests.exe --test-case=LinearToSRGB8*`; 1 run.
 
 | label | median | unit |
 |---|---:|---|
@@ -322,7 +311,7 @@ Command: `Build\MSVC\Bin\Release\EngineCoreTests.exe --test-case=LinearToSRGB8*`
 
 ### `EngineCoreContainerBench`
 
-Command: `Build\MSVC\Bin\Release\EngineCoreContainerBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreContainerBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -338,7 +327,7 @@ Command: `Build\MSVC\Bin\Release\EngineCoreContainerBench.exe`; 3 run(s).
 
 ### `EngineCoreContainerPatternBench`
 
-Command: `Build\MSVC\Bin\Release\EngineCoreContainerPatternBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreContainerPatternBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
@@ -356,7 +345,7 @@ Command: `Build\MSVC\Bin\Release\EngineCoreContainerPatternBench.exe`; 3 run(s).
 
 ### `EngineCoreStringIDBench`
 
-Command: `Build\MSVC\Bin\Release\EngineCoreStringIDBench.exe`; 3 run(s).
+Command: `Build\MSVC\Bin\Release\EngineCoreStringIDBench.exe`; 3 runs.
 
 | label | median | unit |
 |---|---:|---|
