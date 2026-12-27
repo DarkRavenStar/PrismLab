@@ -2017,6 +2017,16 @@ namespace editor
 			saved = SaveCapturedPNG(readback, path);
 		}
 
+		// After a wait that failed the copy may still run: then its commands and its buffer stay until the device goes.
+		const bool isSafeToFree = isCopied || !isPoolReady || WaitForHostIdleBeforeFreeing(host);
+
+		if (!isSafeToFree)
+		{
+			CORE_LOG_ERROR("vulkan ui: the device did not go idle after the copy, its buffer is kept");
+
+			return false;
+		}
+
 		if (copyPool != VK_NULL_HANDLE)
 		{
 			vkDestroyCommandPool(device, copyPool, allocator);

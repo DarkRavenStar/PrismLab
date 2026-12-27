@@ -8,8 +8,8 @@
 Windows x64 writes
     <out>/PrismLabTools-Win-x64.zip    PrismLabLint.exe, CodeFormat.exe, Metagen.exe, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md,
                                         licences/, GettingStarted.md
-    <out>/PrismLabEditor-Win-x64.zip   PrismLabEditor.exe, PrismLabCLI.exe, the DLLs built next to them (SDL3.dll, dxcompiler.dll,
-                                        dxil.dll when the build or the SDKs have them), Fonts/, Tours/, Shaders/, Assets/, Examples/,
+    <out>/PrismLabEditor-Win-x64.zip   PrismLabEditor.exe, PrismLabCLI.exe, dxcompiler.dll and dxil.dll
+                                        (when the build or the SDKs have them), Fonts/, Tours/, Shaders/, Assets/, Examples/,
                                         Samples/*.prismdoc, GettingStarted.md,
                                         README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/
     <out>/PrismLab-CodeFormat-<version>.vsix   the VS Code extension
@@ -80,6 +80,7 @@ LICENCE_TEXTS = (
     "astcenc/LICENSE.txt",
     "bc7enc_rdo/LICENSE",
     "cgltf/LICENSE",
+    "dxc/LICENSE-MS.txt",
     "dxc/LICENSE.TXT",
     "fonts/OFL.txt",
     "freetype/FTL.TXT",
@@ -304,7 +305,10 @@ def find_sdk_dll(name):
         candidates.append(Path(vulkan) / "Bin" / name)
     program_files = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles")
     if program_files:
-        candidates += sorted((Path(program_files) / "Windows Kits" / "10" / "bin").glob("*/x64/" + name), reverse=True)
+        kits = Path(program_files) / "Windows Kits" / "10"
+        if name == "dxil.dll":  # not open source: Microsoft lets others pass on the copy of this folder
+            candidates.append(kits / "Redist" / "D3D" / "x64" / name)
+        candidates += sorted((kits / "bin").glob("*/x64/" + name), reverse=True)
     return next((path for path in candidates if path.is_file()), None)
 
 

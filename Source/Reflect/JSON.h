@@ -22,6 +22,8 @@ namespace reflect
 	struct JSONOptions
 	{
 		bool m_UsePrettyPrint = false;
+		// Reading: a vector with more elements is an error, found before memory is reserved for them.
+		u64 m_MaximumElementCount = UINT64_MAX;
 	};
 
 	struct JSONReader

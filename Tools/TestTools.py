@@ -8,6 +8,7 @@ No DXC, clang or network needed; what each group of tests stands in for them is 
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -170,6 +171,22 @@ class FetchMissingSubmodules(unittest.TestCase):
         shutil.copy(Path(__file__).resolve().with_name("Deps.py"), folder / "Tools" / "Deps.py")
         script = [sys.executable, "-IB", str(folder / "Tools" / "Deps.py"), command]
         return subprocess.run(script, capture_output=True, text=True, timeout=FINISH_SECONDS)
+
+    def test_deps_link_keeps_the_settings_of_the_user(self):
+        presets = self.clone / "CMakeUserPresets.json"
+        with mock.patch.dict(os.environ, PRISMLAB_REF_DEPENDENCY=str(Path(self.folder.name) / "dependency")):
+            for _ in range(2):  # the second run replaces the file of the first
+                completed = self.RunDeps(self.clone, "link")
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+
+            document = json.loads(presets.read_text(encoding="utf-8"))
+            document["buildPresets"][0]["environment"] = {"MY_FLAG": "1"}
+            changed = json.dumps(document)
+            presets.write_text(changed, encoding="utf-8")
+            completed = self.RunDeps(self.clone, "link")
+            self.assertEqual(completed.returncode, 1)
+            self.assertIn("holds your own settings", completed.stderr)
+            self.assertEqual(presets.read_text(encoding="utf-8"), changed)
 
     def test_deps_init_fills_a_clone(self):
         completed = self.RunDeps(self.clone, "init")

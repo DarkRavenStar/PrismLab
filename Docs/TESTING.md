@@ -332,7 +332,8 @@ Both workflows are in `.github/workflows/`.
 - [release.yml](../.github/workflows/release.yml) runs on a tag `v*` and by hand.
   - It runs `Tools/PackageRelease.py --smoke-test` on Windows (`windows-x64` job) and, for the tools only, on Linux (`linux-tools` job).
     The Windows job installs a pinned Vulkan SDK first, because the editor package holds the compiled shaders; without DXC the script stops before it builds.
-  - A tag attaches the archives, the VS Code extension file (`.vsix`) and the checksum files to the GitHub Release (`softprops/action-gh-release@v2`); a manual run keeps them as workflow artifacts.
+  - Every run keeps the archives, the VS Code extension file (`.vsix`) and the checksum files as workflow artifacts.
+    A run for a tag also makes a draft GitHub Release with them (`draft-release` job); when the tag has a release already, its files stay as they are.
 
 To cut a release, set its number in the `project()` line of the root `CMakeLists.txt` (and in the test `prismlab_cli_version`, [CMakeLists.txt](../Source/CLI/CMakeLists.txt)): the CLI, the packages and the Android and OpenHarmony apps take it from there.
 Then tag the commit with the same number and push the tag:

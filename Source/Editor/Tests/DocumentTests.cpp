@@ -2464,6 +2464,15 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 	CHECK(!editor::LoadUndoFile(refused, context, documentPath.c_str(), &error));
 	CHECK(error.find("DOCUMENT_CHANGED") != std::string::npos);
 	CHECK(undo::StepCount(refused) == 1);
+
+	// a file above the limit is refused by its size; it is extended without writing its bytes
+	std::error_code resizeError;
+	std::filesystem::resize_file(editor::UndoFilePath(documentPath.c_str()), editor::MAXIMUM_UNDO_FILE_BYTES + 1, resizeError);
+	REQUIRE(!resizeError);
+	context.m_DocumentHash = 77;
+	CHECK(!editor::LoadUndoFile(refused, context, documentPath.c_str(), &error));
+	CHECK(error == "cannot read " + editor::UndoFilePath(documentPath.c_str()));
+
 	std::filesystem::remove_all(directory);
 	context.m_DocumentHash = 77; // the hash the file was written with: only the missing file can refuse now
 	CHECK(!editor::LoadUndoFile(refused, context, documentPath.c_str(), &error)); // no file
@@ -4428,6 +4437,27 @@ TEST_CASE("DocumentValidationRejectsExcessiveItemCounts")
 	file.m_Version = editor::DOCUMENT_FILE_VERSION + 1;
 	CHECK_FALSE(editor::ValidateDocumentFile(file, &error));
 	CHECK(error.find("this build reads up to") != std::string::npos);
+}
+
+// An item takes far more memory than the three bytes that name it: the reader stops at the limit, not at the end of the text.
+TEST_CASE("ADocumentWithFarTooManyItemsIsRefusedWhileItIsRead")
+{
+	const u32 count = editor::MAXIMUM_DOCUMENT_ITEM_COUNT * 2;
+	const std::string start = R"({"m_Version":2,"m_Type":"material","m_Nodes":[{})";
+	std::string text = start;
+
+	for (u32 index = 1; index < count; ++index)
+	{
+		text += ",{}";
+	}
+
+	text += "]}";
+	editor::DocumentFile file;
+	std::string error;
+	CHECK_FALSE(editor::ReadDocumentText(TestRegistry(), text, file, &error));
+	const size_t limitOffset = start.size() + static_cast<size_t>(editor::MAXIMUM_DOCUMENT_ITEM_COUNT) * std::strlen(",{}") + 1;
+	CHECK(error == "an array has too many elements at offset " + std::to_string(limitOffset));
+	CHECK(file.m_Nodes.empty());
 }
 
 TEST_CASE("EveryDemoSceneBuildsWithoutALinkTheGraphRefuses")

@@ -1130,6 +1130,11 @@ namespace reflect
 
 		if (field.m_Container == ContainerType::VECTOR)
 		{
+			if (index >= r.m_Options.m_MaximumElementCount)
+			{
+				return Fail(r, "an array has too many elements");
+			}
+
 			// geometric growth inside std::vector keeps this amortised
 			field.m_VectorOperations->m_Resize(base, index + 1);
 			char* data = static_cast<char*>(field.m_VectorOperations->m_Data(base));

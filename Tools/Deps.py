@@ -142,6 +142,16 @@ def status(deps):
     return 1 if bad else 0
 
 
+def linked_preset(section, name):
+    """The build or test preset that `link` writes for the configure preset `name`."""
+    preset = {"name": name, "configurePreset": name}
+    if section == "testPresets":
+        preset["output"] = {"outputOnFailure": True}
+    if name not in ("window-local", "linux-gcc-local"):  # multi-config trees need a configuration
+        preset["configuration"] = "Debug"
+    return preset
+
+
 def written_by_link(text):
     """True when `text` is a preset file that `link` wrote and nobody added to: every configure preset is "<base>-local",
     inheriting <base>, and sets nothing but PRISMLAB_DEP_* cache variables, and there is no other section or preset."""
@@ -158,7 +168,11 @@ def written_by_link(text):
                 and all(name.startswith("PRISMLAB_DEP_") for name in preset["cacheVariables"])
                 for preset in presets
             )
-            and all(preset["name"] in names for section in ("buildPresets", "testPresets") for preset in document.get(section, []))
+            and all(
+                preset == linked_preset(section, preset["name"]) and preset["name"] in names
+                for section in ("buildPresets", "testPresets")
+                for preset in document.get(section, [])
+            )
         )
     except (ValueError, KeyError, TypeError):
         return False
@@ -176,12 +190,8 @@ def link(deps):
     for base in ("window", "msvc", "clang-cl", "linux-gcc"):
         name = f"{base}-local"
         presets["configurePresets"].append({"name": name, "inherits": base, "cacheVariables": variables})
-        build = {"name": name, "configurePreset": name}
-        test = {"name": name, "configurePreset": name, "output": {"outputOnFailure": True}}
-        if base != "window" and base != "linux-gcc":  # multi-config trees need a configuration
-            build["configuration"] = test["configuration"] = "Debug"
-        presets["buildPresets"].append(build)
-        presets["testPresets"].append(test)
+        for section in ("buildPresets", "testPresets"):
+            presets[section].append(linked_preset(section, name))
     target.write_text(json.dumps(presets, indent=4) + "\n", encoding="utf-8")
     print("wrote CMakeUserPresets.json (uncommitted): presets window-local, msvc-local, clang-cl-local, linux-gcc-local")
 

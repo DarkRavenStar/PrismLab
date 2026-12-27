@@ -148,7 +148,7 @@ namespace
 	u64 ReadProcessStatStartTime(u32 processNumber)
 	{
 		const std::string path = "/proc/" + std::to_string(processNumber) + "/stat";
-		// Read here: the file gives its size as 0, which platform::ReadWholeFile takes for an empty file.
+		// Read here and not with platform::ReadWholeFile: the fields wanted fit a small buffer, so nothing is allocated.
 		std::FILE* file = std::fopen(path.c_str(), "rb");
 
 		if (file == nullptr)

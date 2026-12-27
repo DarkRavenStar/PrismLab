@@ -402,8 +402,6 @@ namespace
 		return false;
 	}
 
-	// True when following the links from some node leads back to it. Kahn's algorithm: nodes with no incoming link are peeled
-	// off repeatedly; whatever is left sits on a cycle (or downstream of one). The links are already range-checked.
 	// Takes one incoming link off every destination; a destination left with none is ready to be peeled.
 	void ReleaseDestinations(const std::vector<u32>& destinations, std::vector<u32>& incomingCount, std::vector<u32>& ready)
 	{
@@ -416,6 +414,8 @@ namespace
 		}
 	}
 
+	// True when following the links from some node leads back to it. Kahn's algorithm: nodes with no incoming link are peeled
+	// off repeatedly; whatever is left sits on a cycle (or downstream of one). The links are already range-checked.
 	bool HasLinkCycle(const editor::DocumentFile& file)
 	{
 		std::vector<u32> incomingCount(file.m_Nodes.size(), 0);
@@ -951,7 +951,9 @@ namespace editor
 		// or another program's JSON would open as an empty material, and the next save would write over that file.
 		parsed.m_Version = 0;
 		parsed.m_Type.clear();
-		const reflect::JSONResult result = reflect::ReadJSON(text, &parsed, *fileType);
+		// One more than allowed: ValidateDocumentFile names the limit; a file with far more must not fill the memory first.
+		const reflect::JSONOptions options = { .m_MaximumElementCount = MAXIMUM_DOCUMENT_ITEM_COUNT + 1ull };
+		const reflect::JSONResult result = reflect::ReadJSON(text, &parsed, *fileType, options);
 
 		if (!result.m_IsOk)
 		{
@@ -1030,7 +1032,7 @@ namespace editor
 		const std::string path = UndoFilePath(documentPath);
 		std::vector<u8> bytes;
 
-		if (platform::ReadWholeFile(path.c_str(), bytes) != platform::PlatformStatus::OK)
+		if (platform::ReadWholeFile(path.c_str(), bytes, MAXIMUM_UNDO_FILE_BYTES) != platform::PlatformStatus::OK)
 		{
 			SetDocumentFileError(error, "cannot read " + path);
 
@@ -1340,7 +1342,7 @@ namespace editor
 	static const char* ReasonToKeepUndoFile(const std::string& path)
 	{
 		std::vector<u8> bytes;
-		const platform::PlatformStatus status = platform::ReadWholeFile(path.c_str(), bytes);
+		const platform::PlatformStatus status = platform::ReadWholeFile(path.c_str(), bytes, MAXIMUM_UNDO_FILE_BYTES);
 		const bool isReadable = status == platform::PlatformStatus::OK;
 		const size_t size = bytes.size();
 		const bool isMissing = status == platform::PlatformStatus::NOT_FOUND;
@@ -1420,9 +1422,10 @@ namespace editor
 			return;
 		}
 
-		std::vector<u8> probe;
+		std::error_code existsError;
+		const bool hasUndoFile = std::filesystem::exists(platform::MakeFilePath(UndoFilePath(path)), existsError);
 
-		if (platform::ReadWholeFile(UndoFilePath(path).c_str(), probe) == platform::PlatformStatus::NOT_FOUND)
+		if (!hasUndoFile && !existsError)
 		{
 			return;
 		}

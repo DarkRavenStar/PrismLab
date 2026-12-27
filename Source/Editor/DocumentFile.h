@@ -42,6 +42,8 @@ namespace editor
 	// recovery record holds one document's autosave. LoadDocumentFile reports such a file as "cannot read".
 	inline constexpr u64 MAXIMUM_DOCUMENT_FILE_BYTES = 256ull << 20;
 	inline constexpr u64 MAXIMUM_RECOVERY_FILE_BYTES = 64ull << 20;
+	// twice the byte limit of an undo history (undo::DEFAULT_BYTE_LIMIT)
+	inline constexpr u64 MAXIMUM_UNDO_FILE_BYTES = 512ull << 20;
 	// DocumentFile::m_Type of a material graph
 	inline constexpr const char* DOCUMENT_TYPE_MATERIAL = "material";
 

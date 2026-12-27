@@ -167,8 +167,10 @@
         // Formatting: clang-format, then codeformat (Docs/TOOLS.md). Files under ThirdParty/ are never changed.
         {
             "label": "prismlab: format active file",
-            "type": "shell",
-            "command": "python -IB Tools/Format.py --file \"${file}\"",
+            // no shell: a file name can hold characters that a shell runs
+            "type": "process",
+            "command": "python",
+            "args": [ "-IB", "Tools/Format.py", "--file", "${file}" ],
             "problemMatcher": []
         },
         {
