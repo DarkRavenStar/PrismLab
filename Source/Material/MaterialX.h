@@ -183,6 +183,8 @@ namespace material
 	// (INVALID_ARGUMENT or the graph's own error) and never an out-of-range read. `failedLink`, when given, receives the index
 	// of the link that failed, or NO_FAILED_LINK when the failure was not a link (a node, a value, or success).
 	inline constexpr u32 NO_FAILED_LINK = 0xffffffffu;
+	// A caller that reads a .mtlx file refuses a larger one before it is read into memory.
+	inline constexpr u64 MAXIMUM_MATERIALX_FILE_BYTES = 64ull << 20;
 	graph::Error BuildGraph
 	(
 		const MaterialDescription& description,

@@ -1172,6 +1172,15 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 
 	// The save goes through a temporary file: when it cannot finish, the old scene file stays as it was.
 	REQUIRE(scene::SaveSceneFile(scene, registry.m_Registry, path.c_str(), &error));
+	// A file above the limit is refused before it is read; it is extended without writing its bytes.
+	const std::filesystem::path largePath = folder / "large.json";
+	std::filesystem::copy_file(scenePath, largePath);
+	std::error_code resizeError;
+	std::filesystem::resize_file(largePath, scene::MAXIMUM_SCENE_FILE_BYTES + 1, resizeError);
+	REQUIRE(!resizeError);
+	CHECK(!scene::LoadSceneFile(scene, registry.m_Registry, ToUTF8(largePath).c_str(), &error));
+	CHECK(error == "cannot read " + ToUTF8(largePath));
+	std::filesystem::remove(largePath);
 	const std::string saved = ReadWholeFile(scenePath);
 	scene::CreateNode(scene, { .m_Name = "second" });
 

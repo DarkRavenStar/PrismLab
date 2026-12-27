@@ -2779,6 +2779,26 @@ namespace
 	};
 } // namespace
 
+// A PATH entry such as "." or "bin" names another folder whenever the current one changes: its dxc is not started.
+TEST_CASE("ACompilerInARelativeEntryOfThePathIsNotUsed")
+{
+	std::random_device entropy;
+	const fs::path folder = "RelativeCompiler" + std::to_string(entropy());
+	std::error_code ec;
+	REQUIRE(fs::create_directories(folder, ec));
+	std::ofstream(folder / "dxc.exe").close();
+
+	{
+		const WithoutInstalledDXC withoutInstalledDXC;
+		SetEnvironmentVariableW(L"PATH", folder.c_str());
+		CHECK(material::FindDXC().empty());
+		SetEnvironmentVariableW(L"PATH", fs::absolute(folder).c_str());
+		CHECK(!material::FindDXC().empty());
+	}
+
+	fs::remove_all(folder, ec);
+}
+
 // The release archive holds dxcompiler.dll beside the editor. Without the Vulkan SDK it is the only compiler for Direct3D 12.
 TEST_CASE("TheCompilerPackedBesideTheProgramCompilesDXILWithoutAnInstalledDXC")
 {

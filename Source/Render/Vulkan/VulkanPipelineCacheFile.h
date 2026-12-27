@@ -19,6 +19,8 @@ namespace render::vulkan
 {
 	inline constexpr const char* PIPELINE_CACHE_FILE_NAME = "vk_pipeline_cache.bin";
 	inline constexpr u32 PIPELINE_CACHE_FOOTER_BYTES = sizeof(u64);
+	// A larger file counts as damaged and is not read into memory.
+	inline constexpr u64 MAXIMUM_PIPELINE_CACHE_FILE_BYTES = 256ull << 20;
 
 	// `directory` (with or without a trailing separator) + the file name; an empty or null directory means the per-user
 	// preference folder of the application (SDL_GetPrefPath), which is empty when the platform has none. A given directory

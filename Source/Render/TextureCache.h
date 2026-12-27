@@ -25,6 +25,8 @@ namespace render
 	// Part of the key: bump it when files are written differently or the key changes (the file layout, the key, the
 	// encoder revision or the mip filter changed).
 	inline constexpr u32 TEXTURE_CACHE_VERSION = 8;
+	// A larger cache file is a miss, found before it is read into memory: the largest texture takes less.
+	inline constexpr u64 MAX_TEXTURE_CACHE_FILE_BYTES = u64{ 1 } << 30;
 
 	// The revision of the compressed output of the vendored encoders (ThirdParty/astcenc, ThirdParty/bc7enc_rdo) and of the
 	// settings TextureEncoders.cpp gives them. Part of the key: bump it when either library is updated or a setting changes,

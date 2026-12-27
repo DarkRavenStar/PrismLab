@@ -6,7 +6,8 @@
 # 3. The formatter check on the staged files.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 staged=$(git diff --cached --name-only --diff-filter=ACM)
-if [ -n "$staged" ] && ! git diff --quiet -- $staged; then
+# -z and -0: a file name may hold a space or a letter outside ASCII
+if [ -n "$staged" ] && ! git diff --cached --name-only --diff-filter=ACM -z | xargs -0 git diff --quiet --; then
 	echo "pre-commit: a staged file has unstaged edits; stage or revert them so the checks see what is committed"
 	exit 1
 fi

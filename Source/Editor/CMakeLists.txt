@@ -321,8 +321,8 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_benchmark(PrismLabFrameGraphPanelBench SOURCES Bench/FrameGraphPanelBench.cpp LIBS prismlab::editor)
     # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).
     target_compile_definitions(PrismLabEditorDocumentTests PRIVATE PRISMLAB_TOUR_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Tours/")
-    # The widget coverage test reads the control inventory of the editor from the documentation folder.
-    target_compile_definitions(PrismLabEditorDocumentTests PRIVATE PRISMLAB_DOCS_FOLDER="${CMAKE_SOURCE_DIR}/Docs/")
+    # The widget coverage test reads the names of the editor's controls.
+    target_compile_definitions(PrismLabEditorDocumentTests PRIVATE PRISMLAB_WIDGET_NAMES_FILE="${CMAKE_CURRENT_SOURCE_DIR}/Tests/WidgetNames.txt")
     # The debugger view (Editor.natvis): well-formed, in the schema subset the project's views use.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME prismlab_editor_natvis COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/CheckSource.py" --rule view-files "${CMAKE_CURRENT_SOURCE_DIR}/Editor.natvis")

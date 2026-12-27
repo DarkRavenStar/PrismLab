@@ -65,6 +65,9 @@ namespace render
 	// parallel, one job per image, so without a cap a few hundred bytes of PNG header can ask for gigabytes at once.
 	inline constexpr u64 MAX_DECODED_IMAGE_PIXELS = u64{ 8192 } * 8192;
 
+	// Largest image file that is read into memory: the largest image as uncompressed float RGBA, 16 bytes a pixel (1 GiB).
+	inline constexpr u64 MAX_IMAGE_FILE_BYTES = MAX_DECODED_IMAGE_PIXELS * 16;
+
 	// Width and height from the header of a PNG, JPEG or Radiance .hdr file, without decoding the pixels; false when the bytes are
 	// not one of them, a side is 0 or a side exceeds MAX_DECODED_IMAGE_SIDE.
 	bool ReadImageSize(const u8* data, u64 size, u32& width, u32& height);

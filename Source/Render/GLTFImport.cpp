@@ -752,7 +752,7 @@ namespace
 		const std::string normalizedPath = base + normalized;
 		core::Array<u8> bytes(scope.m_Allocator);
 
-		if (!platform::TryReadWholeFile(normalizedPath.c_str(), bytes))
+		if (!platform::TryReadWholeFile(normalizedPath.c_str(), bytes, render::MAX_MODEL_FILE_BYTES))
 		{
 			scope.m_Error = "a buffer file ('" + normalized + "') was not found or could not be read";
 
@@ -937,7 +937,12 @@ namespace
 		{
 			refusal = " ('" + relative + "') is outside the model's folder and was not read";
 		}
-		else if (platform::TryReadWholeFile((context.m_BaseDirectory + normalized).c_str(), bytes))
+		else if (platform::TryReadWholeFile
+				 (
+					 (context.m_BaseDirectory + normalized).c_str(),
+					 bytes,
+					 render::MAX_IMAGE_FILE_BYTES
+				 ))
 		{
 			encoded = bytes.m_Items;
 			encodedSize = static_cast<size_t>(bytes.m_Count);
@@ -2650,7 +2655,7 @@ namespace render
 
 		if (path != nullptr)
 		{
-			isRead = platform::TryReadWholeFile(path, bytes);
+			isRead = platform::TryReadWholeFile(path, bytes, MAX_MODEL_FILE_BYTES);
 		}
 
 		if (!isRead)

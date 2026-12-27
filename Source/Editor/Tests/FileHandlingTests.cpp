@@ -1594,13 +1594,14 @@ TEST_CASE("ADocumentUndoneToItsSavedStateIsNotOfferedUntilItChangesAgain")
 	REQUIRE(!workspace->m_Document->IsModified());
 	editor::UpdateAutosave(*workspace, 0.0f);
 	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
-	CHECK(!editor::IsFileMissing(autosavePath.c_str()));
+	CHECK(editor::IsFileMissing(autosavePath.c_str()));
 	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 
 	REQUIRE(workspace->m_Document->Redo());
 	editor::UpdateAutosave(*workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
 	CHECK(workspace->m_Autosave.m_WrittenPath == autosavePath);
+	CHECK(!editor::IsFileMissing(autosavePath.c_str()));
 	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
 }
 

@@ -1719,12 +1719,12 @@ namespace editor
 		// Back at its saved state, by undo: there is nothing to recover. A later change writes the file and record again.
 		if (!openDocument.m_IsModified)
 		{
-			const std::string writtenAutosave = FindWrittenAutosave(state, openDocument.m_Serial);
+			RemoveOwnRecoveryRecord(workspace, FindWrittenAutosave(state, openDocument.m_Serial));
+			const std::string useless = TakeAutosaveToRemove(state, openDocument.m_Serial, workspace.m_DocumentPath);
 
-			if (!writtenAutosave.empty())
+			if (!useless.empty())
 			{
-				RemoveOwnRecoveryRecord(workspace, writtenAutosave);
-				state.m_HasWritten = false;
+				RemoveAutosaveFile(workspace, useless);
 			}
 		}
 

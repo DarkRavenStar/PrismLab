@@ -1,0 +1,161 @@
+# Source/Editor/Tests/WidgetNames.txt
+# The controls of the editor, one name per line: <source file>/<Dear ImGui call>/<label>.
+# Tours point at a control by this name (Docs/WRITING_TOURS.md), and WidgetCoverageTests.cpp checks that the editor registers
+# each of them (UI/WidgetTable.h). A new control needs a ui::RecordWidget call and a line here.
+# "(dynamic)": the label is made at run time. Labels that start with ## are not shown.
+
+FrameGraphPanel/CollapsingHeader/Buffers and barriers
+FrameGraphPanel/Begin/Frame Graph
+
+ModelViewerPanel/InvisibleButton/##picture_camera
+ModelViewerPanel/BeginCombo/Type
+ModelViewerPanel/ColorEdit4/Colour
+ModelViewerPanel/DragFloat/Intensity
+ModelViewerPanel/SliderFloat/Azimuth
+ModelViewerPanel/SliderFloat/Elevation
+ModelViewerPanel/SliderFloat/Distance
+ModelViewerPanel/SliderFloat/Cone
+ModelViewerPanel/Checkbox/Casts shadows
+ModelViewerPanel/CollapsingHeader/Lights
+ModelViewerPanel/Checkbox/Use the model's lights
+ModelViewerPanel/Checkbox/##enabled
+ModelViewerPanel/Checkbox/Shadows
+ModelViewerPanel/SliderFloat/Depth bias (texels)
+ModelViewerPanel/SliderFloat/Normal bias (texels)
+ModelViewerPanel/SliderInt/Filter radius (texels)
+ModelViewerPanel/InputText/Model folder
+ModelViewerPanel/InputText/Environment folder
+ModelViewerPanel/RadioButton/Model materials
+ModelViewerPanel/RadioButton/Open material graph
+ModelViewerPanel/SliderFloat/Exposure
+ModelViewerPanel/Checkbox/Bloom
+ModelViewerPanel/SliderFloat/Bloom strength
+ModelViewerPanel/SliderFloat/Environment rotation
+ModelViewerPanel/Checkbox/Orbit
+ModelViewerPanel/Begin/Model Viewer
+
+OutlinerPanel/MenuItem/Add child
+OutlinerPanel/MenuItem/Rename
+OutlinerPanel/MenuItem/Make root
+OutlinerPanel/MenuItem/Delete
+OutlinerPanel/Checkbox/##visible
+OutlinerPanel/Button/Undo
+OutlinerPanel/Button/Redo
+OutlinerPanel/Button/Add
+OutlinerPanel/Button/Delete
+OutlinerPanel/Button/Save
+OutlinerPanel/Button/Load
+OutlinerPanel/Button/Discard and load
+OutlinerPanel/Button/Cancel
+OutlinerPanel/Button/Discard edits and show the model
+OutlinerPanel/Button/Replace file
+OutlinerPanel/Button/Cancel##save
+OutlinerPanel/InputText/##path
+OutlinerPanel/Begin/Outliner
+OutlinerPanel/InvisibleButton/##root-drop
+
+PerformancePanel/Begin/Performance
+PerformancePanel/Begin/Performance HUD
+
+Shortcuts/Begin/Keyboard shortcuts
+
+StressPanel/BeginCombo/Instances
+StressPanel/BeginCombo/Particle count
+StressPanel/BeginCombo/Culling
+StressPanel/Checkbox/Particles
+StressPanel/Checkbox/Orbit
+StressPanel/Checkbox/Run
+StressPanel/RadioButton/Map
+StressPanel/RadioButton/3D
+StressPanel/Checkbox/Viewport
+StressPanel/Begin/Renderer Stress
+
+Workspace/MenuItem/Tooltips
+Workspace/MenuItem/Performance
+Workspace/MenuItem/Performance HUD
+Workspace/BeginMenu/Autosave
+Workspace/BeginMenu/Open recent
+Workspace/BeginMenu/Bundled Examples
+Workspace/BeginMenu/File
+Workspace/MenuItem/Quit
+Workspace/BeginMenu/Edit
+Workspace/BeginMenu/View
+Workspace/MenuItem/Minimap
+Workspace/MenuItem/Grid
+Workspace/MenuItem/Zoom controls and status
+Workspace/MenuItem/Toggle system console
+Workspace/BeginMenu/Node
+Workspace/BeginMenu/Help
+Workspace/MenuItem/Command palette...
+Workspace/BeginMenu/Tours
+Workspace/TreeNodeEx/(dynamic)
+Workspace/Selectable/##kind
+Workspace/Begin/Library
+Workspace/DragFloat/##v
+Workspace/BeginPopupContextItem/(dynamic)
+Workspace/MenuItem/(dynamic)
+Workspace/MenuItem/Reset to default
+Workspace/ColorEdit3/##c
+Workspace/Checkbox/##b
+Workspace/DragInt/##i
+Workspace/DragFloat/##f
+Workspace/CollapsingHeader/Node
+Workspace/Checkbox/Thumbnail
+Workspace/Checkbox/Bypass
+Workspace/Checkbox/Preview this
+Workspace/CollapsingHeader/Inputs
+Workspace/Button/Reset all inputs
+Workspace/CollapsingHeader/Outputs
+Workspace/Begin/Inspector
+Workspace/Begin/Viewport
+Workspace/InvisibleButton/##viewport_input
+Workspace/Begin/Log
+Workspace/SmallButton/Clear
+Workspace/MenuItem/Reset all inputs
+Workspace/MenuItem/Add node...
+Workspace/MenuItem/Bypass
+Workspace/MenuItem/Frame selection
+Workspace/MenuItem/Preview this node
+Workspace/MenuItem/Cut
+Workspace/MenuItem/Copy
+Workspace/MenuItem/Paste
+Workspace/MenuItem/Duplicate
+Workspace/MenuItem/Delete
+Workspace/MenuItem/Delete and reconnect
+Workspace/Begin/Graph
+Workspace/Begin/##add_node_search
+Workspace/Begin/Preferences
+Workspace/Checkbox/Idle power-save
+Workspace/Checkbox/Performance HUD
+Workspace/SliderFloat/##ui_scale
+Workspace/Button/Reset
+Workspace/InputInt/Autosave (seconds, 0 = off)
+Workspace/Begin/##command_palette
+Workspace/Begin/History
+Workspace/BeginPopupModal/Start the tour?
+Workspace/Button/Save first
+Workspace/Button/Discard and start
+Workspace/Button/Cancel
+Workspace/Button/Return to the tour
+Workspace/Button/Back
+Workspace/Button/Start
+Workspace/Begin/Tour
+Workspace/Button/Cancel the tour
+Workspace/Button/Close
+Workspace/BeginPopupModal/File changed
+Workspace/Button/Overwrite
+Workspace/Button/Save as...
+Workspace/BeginPopupModal/Unsaved changes
+Workspace/Button/Save
+Workspace/Button/Discard
+Workspace/BeginPopupModal/Recover last session
+Workspace/Button/Recover
+Workspace/Selectable/##path
+
+CanvasDraw/ColorPicker3/##color
+CanvasDraw/InvisibleButton/##node_canvas
+
+Inspector/DragScalar/##v
+Inspector/DragFloat/##v
+Inspector/DragScalarN/##v
+Inspector/TreeNodeEx/(dynamic)

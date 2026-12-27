@@ -21,6 +21,9 @@
 
 namespace scene
 {
+	// A larger file is refused before it is read into memory, and a scene whose text would be larger is not written.
+	inline constexpr u64 MAXIMUM_SCENE_FILE_BYTES = 1ull << 30;
+
 	// Adds the scene's reflected types to `registry` (call FinalizeRegistry after registering every module).
 	void RegisterSceneReflection(reflect::Registry& registry);
 

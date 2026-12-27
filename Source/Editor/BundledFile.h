@@ -19,12 +19,23 @@
 
 namespace editor
 {
-	// True when the whole file was read into `text`. A path that is not a file, or a read error, gives false.
+	// Tours, materials and lists are far smaller; a larger file is refused before it is read into memory.
+	inline constexpr u64 MAXIMUM_BUNDLED_TEXT_BYTES = 64ull << 20;
+
+	// True when the whole file was read into `text`. A path that is not a file, a read error or a file above the limit gives
+	// false.
 	[[nodiscard]] inline bool ReadBundledText(const char* path, std::string& text)
 	{
-		if (platform::TryReadWholeFile(path, text))
+		const platform::PlatformStatus status = platform::ReadWholeFile(path, text, MAXIMUM_BUNDLED_TEXT_BYTES);
+
+		if (status == platform::PlatformStatus::OK)
 		{
 			return true;
+		}
+
+		if (status == platform::PlatformStatus::OUT_OF_MEMORY)
+		{
+			return false; // too large: the package reader below has no limit
 		}
 #if defined(__ANDROID__) || defined(__OHOS__)
 		size_t size = 0;

@@ -72,6 +72,9 @@ namespace render
 	constexpr u64 MAX_IMPORTED_IMAGE_BYTES = u64{ 4 } << 30;
 #endif
 
+	// Largest .gltf, .glb or buffer file that is read into memory: a .glb states its length in 32 bits.
+	inline constexpr u64 MAX_MODEL_FILE_BYTES = u64{ 4 } << 30;
+
 	struct GLTFImportOptions
 	{
 		// Memory for cgltf, source file bytes, image decoding and temporary attribute/normal/conversion buffers.

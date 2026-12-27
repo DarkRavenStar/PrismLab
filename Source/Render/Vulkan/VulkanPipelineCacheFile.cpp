@@ -8,6 +8,7 @@
 
 #include "Core/Hash.h"
 #include "Core/Log.h"
+#include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
 namespace render::vulkan
@@ -108,19 +109,16 @@ namespace render::vulkan
 			return blob;
 		}
 
-		size_t size = 0;
-		void* file = SDL_LoadFile(path.c_str(), &size);
+		std::vector<u8> file;
 
-		if (file != nullptr)
+		if (platform::TryReadWholeFile(path.c_str(), file, MAXIMUM_PIPELINE_CACHE_FILE_BYTES))
 		{
-			const std::span<const u8> bytes = DecodePipelineCacheFile({ static_cast<const u8*>(file), size });
+			const std::span<const u8> bytes = DecodePipelineCacheFile(file);
 
 			if (IsPipelineCacheBlobUsable(bytes, properties))
 			{
 				blob.assign(bytes.begin(), bytes.end());
 			}
-
-			SDL_free(file);
 		}
 
 		return blob;

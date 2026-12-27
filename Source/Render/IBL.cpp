@@ -1012,7 +1012,7 @@ namespace render
 		u32 width = 0;
 		u32 height = 0;
 
-		const platform::PlatformStatus readStatus = platform::ReadWholeFile(path, bytes);
+		const platform::PlatformStatus readStatus = platform::ReadWholeFile(path, bytes, MAX_IMAGE_FILE_BYTES);
 		bool isDecoded = false;
 
 		if (readStatus == platform::PlatformStatus::OK)

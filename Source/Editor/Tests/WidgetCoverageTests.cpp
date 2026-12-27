@@ -1,12 +1,11 @@
 // Source/Editor/Tests/WidgetCoverageTests.cpp
-// Every control that Docs/EDITOR_FEATURES.md lists under "Controls found in editor source" has a name in the widget table
-// (UI/WidgetTable.h), so that a tour step can point at it. A headless editor is driven through the states that draw the
-// controls: panels brought forward, menus and popups opened with input events fed to Dear ImGui, a node of each input type
-// selected, the modals asked. The table of every frame is gathered, and for each listed control the name
-// "<file>/<call>/<label>" must be among the gathered names; a Begin or BeginPopupModal entry is a window, which must have
+// Every control that WidgetNames.txt lists has a name in the widget table (UI/WidgetTable.h), so that a tour step can point at
+// it. A headless editor is driven through the states that draw the controls: panels brought forward, menus and popups opened
+// with input events fed to Dear ImGui, a node of each input type selected, the modals asked. The table of every frame is
+// gathered, and each listed name must be among the gathered ones; a Begin or BeginPopupModal entry is a window, which must have
 // been drawn. A control that no headless frame can draw is named in UNREACHABLE_CONTROLS with its reason.
-// The test reads the page at run time (PRISMLAB_DOCS_FOLDER), so a control added to the page without a record call in the
-// code fails here.
+// The test reads the list at run time (PRISMLAB_WIDGET_NAMES_FILE), so a control added to it without a record call in the code
+// fails here.
 
 #include <algorithm>
 #include <filesystem>
@@ -51,14 +50,12 @@ namespace
 	constexpr u32 SCROLL_FRAMES = 2;
 	// Escape presses that close a menu with its submenus
 	constexpr u32 MENU_DEPTH = 3;
-	// a page that lists fewer controls was not read
+	// a list with fewer controls was not read
 	constexpr std::size_t MINIMUM_CONTROL_COUNT = 100;
 	// the texture id of a picture the host would have drawn; nothing reads it without a renderer
 	constexpr u64 PICTURE_TEXTURE_ID = 1;
 	constexpr u32 PICTURE_SIZE = 64;
 	constexpr u64 BUFFER_BYTES = 4096;
-	constexpr const char* INVENTORY_FILE = "EDITOR_FEATURES.md";
-	constexpr const char* INVENTORY_SECTION = "## Controls found in editor source";
 	constexpr const char* TOUR_FILE_STEM = "NodeEditorBasics";
 
 	// The Inspector's widget of each input type of a node card; one node of each type shows them all.
@@ -140,7 +137,7 @@ namespace
 		ui::Context m_Ui;
 	};
 
-	// One control of the page: "- [ ] `Call` `Label`: ..." under "### File.cpp".
+	// One control of the list: "<file>/<call>/<label>".
 	struct ListedControl
 	{
 		std::string m_Call;
@@ -154,60 +151,39 @@ namespace
 	{
 		editor::Workspace* m_Workspace = nullptr;
 		editor::WidgetProbe m_Probe; // makes the workspace record its widget table
-		std::vector<std::string> m_WatchedWindows; // the titles of the windows the page lists
+		std::vector<std::string> m_WatchedWindows; // the titles of the windows the list names
 		std::set<std::string> m_Names; // every row of every frame
 		std::set<std::string> m_Windows; // the watched windows that were drawn in some frame
 		u32 m_MostDroppedRows = 0;
 	};
 
 	// ---------------------------------------------------------------------------------------------------------------------
-	// The page
+	// The list
 
-	void ReadInventoryLine(const std::string& line, std::string& stem, std::vector<ListedControl>& controls)
+	// Reads "<file>/<call>/<label>"; a label may hold a slash itself.
+	ListedControl ReadListedControl(const std::string& line)
 	{
-		if (line.rfind("### ", 0) == 0)
-		{
-			const std::size_t stemBegin = 4;
-			const std::size_t stemEnd = line.find(".cpp");
-
-			stem = line.substr(stemBegin, stemEnd == std::string::npos ? std::string::npos : stemEnd - stemBegin);
-
-			return;
-		}
-
-		if (line.rfind("- [", 0) != 0)
-		{
-			return;
-		}
-
-		const std::size_t callBegin = line.find('`');
-		const std::size_t callEnd = line.find('`', callBegin + 1);
-		const std::size_t labelBegin = line.find('`', callEnd + 1);
-		const std::size_t labelEnd = line.find('`', labelBegin + 1);
-
-		if (labelEnd == std::string::npos)
-		{
-			return;
-		}
+		const std::size_t callBegin = line.find('/') + 1;
+		const std::size_t labelBegin = line.find('/', callBegin) + 1;
+		REQUIRE_MESSAGE(callBegin != 0, "not a control name: " << line);
+		REQUIRE_MESSAGE(labelBegin != 0, "not a control name: " << line);
 
 		ListedControl control;
-		control.m_Call = line.substr(callBegin + 1, callEnd - callBegin - 1);
-		control.m_Label = line.substr(labelBegin + 1, labelEnd - labelBegin - 1);
-		control.m_Name = stem + "/" + control.m_Call + "/" + control.m_Label;
+		control.m_Name = line;
+		control.m_Call = line.substr(callBegin, labelBegin - callBegin - 1);
+		control.m_Label = line.substr(labelBegin);
 		control.m_IsWindow = control.m_Call == "Begin" || control.m_Call == "BeginPopupModal";
-		controls.push_back(control);
+
+		return control;
 	}
 
-	std::vector<ListedControl> ReadInventory()
+	std::vector<ListedControl> ReadListedControls()
 	{
-		const std::string path = std::string(PRISMLAB_DOCS_FOLDER) + INVENTORY_FILE;
-		std::ifstream file(path);
-		REQUIRE_MESSAGE(file.is_open(), "cannot read " << path);
+		std::ifstream file(PRISMLAB_WIDGET_NAMES_FILE);
+		REQUIRE_MESSAGE(file.is_open(), "cannot read " << PRISMLAB_WIDGET_NAMES_FILE);
 
 		std::vector<ListedControl> controls;
-		std::string stem;
 		std::string line;
-		bool isInSection = false;
 
 		while (std::getline(file, line))
 		{
@@ -216,16 +192,9 @@ namespace
 				line.pop_back();
 			}
 
-			if (line.rfind("## ", 0) == 0)
+			if (!line.empty() && line.front() != '#')
 			{
-				isInSection = line == INVENTORY_SECTION;
-
-				continue;
-			}
-
-			if (isInSection)
-			{
-				ReadInventoryLine(line, stem, controls);
+				controls.push_back(ReadListedControl(line));
 			}
 		}
 
@@ -1298,9 +1267,9 @@ TEST_CASE("TheSystemConsoleMenuItemAsksForAToggleOnlyWhereThereIsAConsole")
 	workspace->m_Probe = nullptr;
 }
 
-TEST_CASE("EveryEditorFeaturesControlHasARegisteredTarget")
+TEST_CASE("EveryListedControlHasARegisteredTarget")
 {
-	const std::vector<ListedControl> controls = ReadInventory();
+	const std::vector<ListedControl> controls = ReadListedControls();
 	REQUIRE(controls.size() > MINIMUM_CONTROL_COUNT);
 
 	const HeadlessUI headless;

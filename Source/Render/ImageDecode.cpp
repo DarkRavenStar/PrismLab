@@ -224,7 +224,6 @@ namespace render
 	)
 	{
 		DestroyImageDecodeBuffers(allocator, buffers);
-		StbiAllocatorScope scope(allocator);
 		width = 0;
 		height = 0;
 		u32 headerWidth = 0;
@@ -236,6 +235,8 @@ namespace render
 		{
 			return false;
 		}
+
+		StbiAllocatorScope scope(allocator); // after the size check: a refused header asks the caller's allocator for nothing
 
 		if (!stbi_is_hdr_from_memory(data, static_cast<int>(size)))
 		{
@@ -288,45 +289,19 @@ namespace render
 
 	bool DecodeHDRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb, core::Allocator allocator)
 	{
-		u32 headerWidth = 0;
-		u32 headerHeight = 0;
+		ImageDecodeBuffers buffers;
+		u32 decodedWidth = 0;
+		u32 decodedHeight = 0;
 
-		const bool hasSize = ReadImageSize(data, size, headerWidth, headerHeight);
-
-		if (!hasSize || u64{ headerWidth } * headerHeight > MAX_DECODED_IMAGE_PIXELS)
+		if (!DecodeHDRImage(data, size, decodedWidth, decodedHeight, buffers, allocator))
 		{
 			return false;
 		}
 
-		StbiAllocatorScope scope(allocator);
-
-		if (!stbi_is_hdr_from_memory(data, static_cast<int>(size)))
-		{
-			return false;
-		}
-
-		int w = 0;
-		int h = 0;
-		int channels = 0;
-		f32* pixels = stbi_loadf_from_memory(data, static_cast<int>(size), &w, &h, &channels, 3);
-
-		if (pixels == nullptr)
-		{
-			return false;
-		}
-
-		width = static_cast<u32>(w);
-		height = static_cast<u32>(h);
-		const size_t valueCount = static_cast<size_t>(w) * static_cast<size_t>(h) * 3;
-		rgb.resize(valueCount);
-
-		// RGBE exponents reach about 1e38, far past a half float: clamp like the EXR decode does
-		for (size_t i = 0; i < valueCount; ++i)
-		{
-			rgb[i] = SanitizeEnvironmentTexel(pixels[i]);
-		}
-
-		stbi_image_free(pixels);
+		rgb.assign(buffers.m_Rgb.begin(), buffers.m_Rgb.end());
+		width = decodedWidth;
+		height = decodedHeight;
+		DestroyImageDecodeBuffers(allocator, buffers);
 
 		return true;
 	}

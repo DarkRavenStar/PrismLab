@@ -1,10 +1,8 @@
 # Writing a guided tour
 
 A tour walks a newcomer through the editor one step at a time.
-Each step shows a short text and can edit the document, for example add a node or connect two nodes.
-It can also outline the panel or node it talks about.
-A tour is a JSON file; no code is needed to write one.
-This page is for anyone who wants to play a tour, write a new one or record one as a video.
+Each step shows a short text, can edit the document (add a node, connect two nodes) and can outline the panel or node it talks about.
+Tours are JSON files, so writing one needs no code.
 
 ## Contents
 
@@ -146,7 +144,7 @@ It feeds the editor's own input only; the mouse and keyboard of the computer sta
 
 A target is one of these:
 
-- a control by its name in [EDITOR_FEATURES.md](EDITOR_FEATURES.md), written `<source file>/<call>/<label>`, for example `ModelViewerPanel/SliderFloat/Exposure`.
+- a control by its name in [WidgetNames.txt](../Source/Editor/Tests/WidgetNames.txt), written `<source file>/<call>/<label>`, for example `ModelViewerPanel/SliderFloat/Exposure`.
   When several controls share a name, `/item:N` at its end picks one, counted from 0;
 - `node:N`, `socket:N:name` or `value:N:name`: tour node N, one of its sockets, or the value field of an input (a card that is zoomed out below 35 percent, at a UI scale of 1, shows no values, and the step then ends with `the widget is not in view`);
 - `frame:N` (a frame of the graph), `canvas:centre`, or `panel:NAME` with a name of the highlight list;

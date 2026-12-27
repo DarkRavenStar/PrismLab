@@ -58,6 +58,8 @@ namespace
 
 	// how often a running DXC is checked for completion or cancellation
 	constexpr u32 POLL_MS = 2;
+	// A larger file of the shader cache is a miss, found before it is read into memory.
+	constexpr u64 MAXIMUM_DISK_BLOB_BYTES = 64ull << 20;
 
 	// Every path string of the service (the cache folder, the DXC and DXIL paths, the arguments of the child) is UTF-8. A
 	// narrow std::filesystem::path and the narrow Windows calls read it in the ANSI code page, which breaks a name with a
@@ -170,6 +172,35 @@ namespace
 	}
 #endif
 
+#ifdef _WIN32
+	// Adds `argument` in quotes to `commandLine`, so that the C runtime of the child reads it back unchanged: a quote and the
+	// backslashes right before a quote, the closing one included, get a backslash each.
+	void AppendQuotedArgument(std::wstring& commandLine, const std::wstring& argument)
+	{
+		if (!commandLine.empty())
+		{
+			commandLine += L' ';
+		}
+
+		commandLine += L'"';
+		size_t backslashCount = 0;
+
+		for (const wchar_t character : argument)
+		{
+			if (character == L'"')
+			{
+				commandLine.append(backslashCount + 1, L'\\');
+			}
+
+			backslashCount = character == L'\\' ? backslashCount + 1 : 0;
+			commandLine += character;
+		}
+
+		commandLine.append(backslashCount, L'\\');
+		commandLine += L'"';
+	}
+#endif
+
 	// Runs `args` (args[0] = program) with stdout and stderr written to `outputPath`; polls `cancel` and kills the child
 	// when set.
 	ProcessResult RunProcess(
@@ -186,7 +217,7 @@ namespace
 
 		for (const std::string& a : args)
 		{
-			commandLine += (commandLine.empty() ? L"\"" : L" \"") + WideFromUTF8(a) + L"\"";
+			AppendQuotedArgument(commandLine, WideFromUTF8(a));
 		}
 
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
@@ -972,6 +1003,7 @@ namespace
 	}
 
 	// The dxc inside one PATH entry, the text of `path` from `begin` to `end`, or "" for an empty entry or no dxc.
+	// An entry that is not a full path (".", "bin") would start a program out of whatever folder is current: it is skipped.
 	std::string FindDXCInPathEntry(const std::string& path, size_t begin, size_t end, const char* exe)
 	{
 		if (end <= begin)
@@ -979,7 +1011,14 @@ namespace
 			return "";
 		}
 
-		const fs::path candidate = PathFromUTF8(path.substr(begin, end - begin)) / exe;
+		const fs::path folder = PathFromUTF8(path.substr(begin, end - begin));
+
+		if (!folder.is_absolute())
+		{
+			return "";
+		}
+
+		const fs::path candidate = folder / exe;
 
 		if (!IsFile(candidate))
 		{
@@ -1385,7 +1424,7 @@ namespace material
 			return SharedBlob();
 		}
 
-		const bool isDiskRead = platform::TryReadWholeFile(PlatformPath(diskPath).c_str(), diskBlob);
+		const bool isDiskRead = platform::TryReadWholeFile(PlatformPath(diskPath).c_str(), diskBlob, MAXIMUM_DISK_BLOB_BYTES);
 
 		if (!isDiskRead)
 		{

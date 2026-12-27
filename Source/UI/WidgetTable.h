@@ -5,8 +5,8 @@
 // returns at once. It is a fixed array of plain rows: a warm frame allocates nothing, and the debugger shows the rows
 // (Source/Editor/Editor.natvis).
 //
-// A name is "<source file stem>/<ImGui call>/<label>", the file, call and label exactly as Docs/EDITOR_FEATURES.md lists
-// the control, so a tour step can be made from an entry of that page: "ModelViewerPanel/SliderFloat/Exposure",
+// A name is "<source file stem>/<ImGui call>/<label>", as Source/Editor/Tests/WidgetNames.txt lists
+// them, so a tour step can be made from a line of that file: "ModelViewerPanel/SliderFloat/Exposure",
 // "Workspace/MenuItem/Minimap", "OutlinerPanel/Button/Save". A label that repeats (one "##enabled" per light, one "##v" per
 // Inspector field) or is made at run time ("(dynamic)") is recorded once per item under the same name, and
 // "<name>/item:N" finds the Nth of them in drawing order, from 0.

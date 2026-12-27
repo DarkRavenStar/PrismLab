@@ -138,7 +138,7 @@ namespace material
 		std::vector<u8> data;
 		const std::string path = std::string(directory) + "/" + PortableShaderCacheName(request);
 
-		if (platform::ReadWholeFile(path.c_str(), data) != platform::PlatformStatus::OK)
+		if (platform::ReadWholeFile(path.c_str(), data, MAXIMUM_SHADER_CACHE_FILE_BYTES) != platform::PlatformStatus::OK)
 		{
 			blob.clear();
 

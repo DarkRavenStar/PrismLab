@@ -568,7 +568,8 @@ namespace
 		// The counts come from the file: bound them by the bytes that are there before reserving anything.
 		constexpr std::size_t MIN_STEP_BYTES = undo::LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
 
-		constexpr std::size_t MIN_CHANGE_BYTES = undo::PATH_CAPACITY + 30;
+		constexpr std::size_t MIN_CHANGE_BYTES =
+			undo::PATH_CAPACITY + 9 * sizeof(u32) + 3 * sizeof(u64) + sizeof(u16) + sizeof(u8);
 
 		if (counts.m_StepCount > fileSize / MIN_STEP_BYTES || counts.m_ChangeCount > fileSize / MIN_CHANGE_BYTES ||
 			counts.m_ByteCount > fileSize || counts.m_DomainCount > fileSize)
@@ -946,7 +947,8 @@ namespace undo
 		const bool hasWallClockTimes = lastTimeMs >= FIRST_WALL_CLOCK_TIME_MS;
 		const u64 nowMs = hasWallClockTimes ? std::max(WallClockMs(), lastTimeMs) : lastTimeMs + context.m_FileAgeMs;
 		loaded.m_StartTicks = fresh.m_StartTicks - nowMs;
-		// a setting of the running program, not saved in the file
+		// Settings of the running program: the file holds no byte limit, and its step limit is the one of the program that wrote it.
+		loaded.m_StepLimit = history.m_StepLimit;
 		loaded.m_ByteLimit = history.m_ByteLimit;
 		history = std::move(loaded);
 

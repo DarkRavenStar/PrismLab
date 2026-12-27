@@ -167,6 +167,15 @@ namespace scene
 		}
 
 		text += '\n';
+
+		// The file could not be opened again, and it would replace one that can.
+		if (text.size() > MAXIMUM_SCENE_FILE_BYTES)
+		{
+			SetError(error, std::string("cannot write ") + path + " (the scene is larger than a scene file may be)");
+
+			return false;
+		}
+
 		const std::vector<u8> bytes(text.begin(), text.end());
 		const platform::PlatformStatus status = platform::WriteFileAtomically(path, bytes);
 
@@ -195,7 +204,7 @@ namespace scene
 	{
 		std::string text;
 
-		if (!platform::TryReadWholeFile(path, text))
+		if (!platform::TryReadWholeFile(path, text, MAXIMUM_SCENE_FILE_BYTES))
 		{
 			SetError(error, std::string("cannot read ") + path);
 

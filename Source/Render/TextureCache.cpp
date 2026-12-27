@@ -480,7 +480,7 @@ namespace render
 	{
 		std::vector<u8> bytes;
 
-		if (platform::ReadWholeFile(path.c_str(), bytes) != platform::PlatformStatus::OK)
+		if (platform::ReadWholeFile(path.c_str(), bytes, MAX_TEXTURE_CACHE_FILE_BYTES) != platform::PlatformStatus::OK)
 		{
 			texture = {};
 

@@ -1644,12 +1644,15 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 	undo::UndoHistory loaded;
 	constexpr u64 READER_BYTE_LIMIT = 4096;
 	undo::SetByteLimit(loaded, READER_BYTE_LIMIT);
+	constexpr u32 READER_STEP_LIMIT = 70;
+	undo::SetStepLimit(loaded, READER_STEP_LIMIT);
 	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
 	CHECK(loaded.m_ByteLimit == READER_BYTE_LIMIT); // not part of the file
 	CHECK((loaded.m_Steps.size() == history.m_Steps.size() &&
 		loaded.m_Changes.size() == history.m_Changes.size()));
 
-	CHECK((loaded.m_Bytes == history.m_Bytes && loaded.m_Current == 4 && loaded.m_Saved == 4 && loaded.m_StepLimit == 50));
+	CHECK((loaded.m_Bytes == history.m_Bytes && loaded.m_Current == 4 && loaded.m_Saved == 4));
+	CHECK(loaded.m_StepLimit == READER_STEP_LIMIT); // the file's 50 is the writer's setting
 
 	CHECK(!undo::IsModified(loaded));
 

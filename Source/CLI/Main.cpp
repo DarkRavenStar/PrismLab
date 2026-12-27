@@ -198,7 +198,7 @@ namespace
 	{
 		std::string text;
 
-		if (!platform::TryReadWholeFile(arguments.m_ImportPath, text))
+		if (!platform::TryReadWholeFile(arguments.m_ImportPath, text, material::MAXIMUM_MATERIALX_FILE_BYTES))
 		{
 			std::fprintf(stderr, "error: cannot read %s\n", arguments.m_ImportPath);
 

@@ -258,6 +258,26 @@ TEST_CASE("AFreshModelViewerWithoutTheVariablesListsTheBundledAssets")
 	ImGui::DestroyContext(context);
 }
 
+TEST_CASE("ATextFileAboveTheSizeLimitIsNotRead")
+{
+	std::random_device entropy;
+	const std::filesystem::path path =
+		std::filesystem::temp_directory_path() / ("prismlab_large_text_" + std::to_string(entropy()));
+
+	std::ofstream(path).close();
+	std::string text;
+
+	// the file is extended without writing its bytes
+	std::error_code error;
+	std::filesystem::resize_file(path, editor::MAXIMUM_BUNDLED_TEXT_BYTES + 1, error);
+	REQUIRE(!error);
+	CHECK(!editor::ReadBundledText(path.string().c_str(), text));
+	std::filesystem::resize_file(path, 1, error);
+	REQUIRE(!error);
+	CHECK(editor::ReadBundledText(path.string().c_str(), text));
+	std::filesystem::remove(path, error);
+}
+
 // A recovered scene brings its model back from a folder the list does not show.
 TEST_CASE("AModelOutsideTheModelFolderIsNamedByTheList")
 {

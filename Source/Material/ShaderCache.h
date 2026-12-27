@@ -11,6 +11,9 @@
 
 namespace material
 {
+	// A larger cache file is a miss, found before it is read into memory: a compiled material takes some 100 KiB.
+	inline constexpr u64 MAXIMUM_SHADER_CACHE_FILE_BYTES = 64ull << 20;
+
 	// Bump the version when the fixed compiler options or cache format change.
 	u64 PortableShaderHash(const ShaderRequest& request);
 
