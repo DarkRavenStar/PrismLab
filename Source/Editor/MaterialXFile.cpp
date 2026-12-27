@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "Editor/BundledFile.h"
-#include "Editor/DocumentFile.h"
+#include "Editor/DocumentSave.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/Workspace.h"
 #include "Material/MaterialX.h"

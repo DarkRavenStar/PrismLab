@@ -35,6 +35,7 @@
 
 #include "Editor/Document.h"
 #include "Editor/DocumentFile.h"
+#include "Editor/DocumentSave.h"
 #include "Editor/GraphDocument.h"
 #include "Editor/HistoryPanel.h"
 #include "Editor/MaterialDocument.h"

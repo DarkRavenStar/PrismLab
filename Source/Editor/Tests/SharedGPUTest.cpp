@@ -44,6 +44,7 @@
 #include "Jobs/JobSystem.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderService.h"
+#include "Platform/ProcessNumber.h"
 #include "Reflect/Registry.h"
 #include "Render/IBL.h"
 #include "Render/Lights.h"

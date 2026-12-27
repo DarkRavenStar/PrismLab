@@ -27,6 +27,7 @@
 
 #include "Editor/Document.h"
 #include "Editor/DocumentFile.h"
+#include "Editor/DocumentSave.h"
 #include "Editor/FileHandling.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/MaterialXFile.h"

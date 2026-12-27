@@ -711,7 +711,7 @@ namespace editor
 
 		if (parsed.m_Version > DOCUMENT_FILE_VERSION)
 		{
-			SetError
+			core::SetErrorText
 			(
 				error,
 				"the text is version " + std::to_string(parsed.m_Version) + ", this build reads up to " +

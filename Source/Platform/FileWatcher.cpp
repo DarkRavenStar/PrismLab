@@ -228,7 +228,7 @@ namespace
 		{
 			native.m_IsReadPending = false;
 
-			return detail::LastErrorStatus();
+			return platform::detail::LastErrorStatus();
 		}
 
 		native.m_IsReadPending = true;
@@ -324,14 +324,14 @@ namespace
 
 		if (native.m_Directory == INVALID_HANDLE_VALUE)
 		{
-			return detail::LastErrorStatus();
+			return platform::detail::LastErrorStatus();
 		}
 
 		native.m_Event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 
 		if (native.m_Event == nullptr)
 		{
-			return detail::LastErrorStatus();
+			return platform::detail::LastErrorStatus();
 		}
 
 		return IssueRead(native);

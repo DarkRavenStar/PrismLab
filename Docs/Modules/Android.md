@@ -117,7 +117,7 @@ python -I Tools/Android.py run --abi x86_64 --avd NAME --gpu host --touch
   The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`).
   Narrow docks stack their content (Model Viewer picture above its controls, Outliner buttons on new rows).
 - Android `content://` URIs:
-  `Source/Platform/ContentURI.h` plugs an Android `SDL_IOFromFile` handler (registered in `Source/Editor/EditorHost.cpp`) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and `Source/Editor/DocumentFile.cpp` skips sibling `.bak` files and `std::filesystem::absolute` for `content://` URIs.
+  `Source/Platform/ContentURI.h` plugs an Android `SDL_IOFromFile` handler (registered in `Source/Editor/EditorHost.cpp`) into `platform::ReadWholeFile` and `platform::WriteFileAtomically`, and the editor makes no sibling `.bak` file and no absolute path for a `content://` URI (`Source/Editor/DocumentSave.cpp`, `FileHandling.cpp`).
   `Platform/Android/EditorActivity.java` keeps the access to a picked document (`takePersistableUriPermission`), so that Open Recent and a recovered autosave still reach it after the app was closed.
   Covered by desktop unit tests (`FileReadTests.cpp`, `FileWriteTests.cpp`); not yet exercised interactively on a device.
 

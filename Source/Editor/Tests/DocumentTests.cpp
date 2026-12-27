@@ -21,16 +21,11 @@
 #include <utility>
 #include <vector>
 
-#if !defined(_WIN32)
-#include <unistd.h>
-#else
-#include <process.h>
-#endif
-
 #include "doctest/doctest.h"
 
 #include "Core/TrackingAllocator.h"
 #include "Editor/DocumentFile.h"
+#include "Editor/DocumentSave.h"
 #include "Editor/FileHandling.h"
 #include "Editor/GraphDocument.h"
 #include "Editor/MaterialDocument.h"
@@ -47,6 +42,7 @@
 #include "Material/IR.h"
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
+#include "Platform/ProcessNumber.h"
 #include "Test/TestSkip.h"
 #include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
@@ -65,12 +61,8 @@ namespace
 	std::string UniqueTestFolder(const char* prefix)
 	{
 		const u64 ticks = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
-#if defined(_WIN32)
-		const u64 processId = static_cast<u64>(_getpid());
-#else
-		const u64 processId = static_cast<u64>(getpid());
-#endif
-		return std::string(prefix) + "_" + std::to_string(processId) + "_" + std::to_string(ticks);
+
+		return std::string(prefix) + "_" + std::to_string(platform::CurrentProcessNumber()) + "_" + std::to_string(ticks);
 	}
 
 	// Removes a file when the scope ends, so a failed REQUIRE leaves nothing behind.

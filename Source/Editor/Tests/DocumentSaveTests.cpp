@@ -1,5 +1,5 @@
 // Source/Editor/Tests/DocumentSaveTests.cpp
-// What a save keeps when another program works on the same file while it runs (SaveDocumentFile, DocumentFile.h).
+// What a save keeps when another program works on the same file while it runs (SaveDocumentFile, DocumentSave.h).
 
 #include <chrono>
 #include <filesystem>
@@ -11,11 +11,12 @@
 
 #include "doctest/doctest.h"
 
-#include "Editor/DocumentFile.h"
+#include "Editor/DocumentSave.h"
 #include "Editor/FileHandling.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Material/NodeCatalog.h"
+#include "Platform/ProcessNumber.h"
 
 namespace
 {

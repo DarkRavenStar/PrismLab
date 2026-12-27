@@ -19,6 +19,7 @@
 
 #include "Editor/Document.h"
 #include "Editor/DocumentFile.h"
+#include "Editor/DocumentSave.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/NodeClipboard.h"
 #include "Editor/NodeSettingsInspector.h"

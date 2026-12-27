@@ -7,7 +7,6 @@
 #include <system_error>
 #include <utility>
 
-#include "Editor/DocumentFile.h"
 #include "Platform/ContentURI.h"
 #include "Platform/FilePath.h"
 #include "Platform/FileRead.h"

@@ -9,7 +9,7 @@
 #include <system_error>
 #include <utility>
 
-#include "Editor/DocumentFile.h"
+#include "Editor/DocumentRecovery.h"
 #include "Editor/FileHandling.h"
 #include "Editor/Workspace.h"
 #include "Platform/FilePath.h"

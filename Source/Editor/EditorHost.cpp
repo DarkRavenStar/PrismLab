@@ -7,7 +7,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -41,7 +40,8 @@
 #include "Core/MemoryContext.h"
 #include "Core/TrackingAllocator.h"
 #include "Editor/AppOptions.h"
-#include "Editor/DocumentFile.h"
+#include "Editor/DocumentRecovery.h"
+#include "Editor/DocumentSave.h"
 #include "Editor/EditorGPU.h"
 #include "Editor/EditorHostSupport.h"
 #include "Editor/FrameSequence.h"

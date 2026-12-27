@@ -254,7 +254,7 @@ namespace jobs
 		// Defaults: the fastest correct combination in Docs/Benchmarks/Jobs.md (1.7 to 6.5 times cheaper single-producer jobs, 9 to
 		// 18 ns per ParallelFor chunk instead of 106 to 1,633, 7 times faster fan-out / fan-in at 28 threads), and recursive
 		// fork-join 5 percent faster than the spin-locked deque (Docs/Benchmarks/Jobs.md, section on recursive
-		// fork-join). JobWaitType::SUSPEND_FIBER is opt-in: it never measured faster than HELP.
+		// fork-join). JobWaitType::SUSPEND_FIBER is opt-in: HELP is as fast or faster in most tests.
 		// The four methods default to DefaultJobPolicy(), which is the list above unless start-up code or PRISMLAB_JOB_POLICY changed it.
 		JobQueueType m_QueueType = DefaultJobPolicy().m_QueueType;
 		JobWakeType m_WakeType = DefaultJobPolicy().m_WakeType;

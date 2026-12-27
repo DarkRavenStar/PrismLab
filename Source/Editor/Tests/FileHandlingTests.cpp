@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -22,6 +21,8 @@
 #include "Core/Hash.h"
 #include "Editor/Document.h"
 #include "Editor/DocumentFile.h"
+#include "Editor/DocumentRecovery.h"
+#include "Editor/DocumentSave.h"
 #include "Editor/FileHandling.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/MockNodeTypes.h"
@@ -34,6 +35,7 @@
 #include "Platform/FilePath.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
+#include "Platform/ProcessNumber.h"
 #include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 #include "Render/ModelAsset.h"

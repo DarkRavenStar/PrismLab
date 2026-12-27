@@ -4,7 +4,7 @@
 // The content decides, not the time of the last write: copy tools keep that time, some file systems round it, and a file
 // that was only touched or checked out again has lost nothing.
 // Free functions, no state. Paths are UTF-8 or content:// URIs, as in FileRead.h.
-// Who calls it: the editor's documents (Editor/DocumentFile.cpp) and the Outliner's scene file (Editor/OutlinerPanel.cpp).
+// Who calls it: the editor's documents (Editor/DocumentSave.cpp) and the Outliner's scene file (Editor/OutlinerPanel.cpp).
 
 #pragma once
 

@@ -1,6 +1,6 @@
 // Source/Editor/SceneRecovery.h
 // Autosave and recovery of the Outliner scene: the edits that only its Save button writes. It uses the interval, the folder,
-// the recovery record and the "Recover last session" question of the material document (DocumentFile.h, FileHandling.h);
+// the recovery record and the "Recover last session" question of the material document (DocumentRecovery.h, FileHandling.h);
 // the autosave file is an ordinary scene file (Scene/SceneJSON.h).
 
 #pragma once
