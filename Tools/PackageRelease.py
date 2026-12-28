@@ -6,17 +6,19 @@
        python -IB Tools/PackageRelease.py --selftest                     checks the helpers below; builds and packs nothing
 
 Windows x64 writes
-    <out>/PrismLabTools-Win-x64.zip    PrismLabLint.exe, CodeFormat.exe, Metagen.exe, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md,
-                                        licences/, GettingStarted.md
-    <out>/PrismLabEditor-Win-x64.zip   PrismLabEditor.exe, PrismLabCLI.exe, dxcompiler.dll and dxil.dll
-                                        (when the build or the SDKs have them), Fonts/, Tours/, Shaders/, Assets/, Examples/,
+    <out>/PrismLabTools-Win-x64.zip    PrismLabLint.exe, CodeFormat.exe, Metagen.exe, clang-format.exe, the C++ runtime DLLs, the VS Code
+                                        extension, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/, GettingStarted.md
+    <out>/PrismLabEditor-Win-x64.zip   all of that, and PrismLabEditor.exe, PrismLabCLI.exe, dxcompiler.dll and dxil.dll
+                                        (from the build or the SDKs), Fonts/, Tours/, Shaders/, Assets/, Examples/,
                                         Samples/*.prismdoc, GettingStarted.md,
                                         README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/
     <out>/PrismLab-CodeFormat-<version>.vsix   the VS Code extension
 Linux x64 writes <out>/PrismLabTools-Linux-x64.tar.gz (the same three tools and files); the editor is Windows only here.
 Every archive carries the repository's LICENSE, Docs/THIRD_PARTY_NOTICES.md and, below licences/, the licence text of every bundled
 library (LICENCE_TEXTS): most licences ask for their text beside a binary. Packing fails when one of them is missing.
-dxil.dll (the DXIL signer) is packed beside the editor when found, so a machine without a Windows SDK still signs live DXIL.
+The C++ runtime of Visual Studio (msvcp140.dll, vcruntime140.dll, ...) is packed beside the Windows programs that import it: a new PC
+does not have it. Packing fails when Visual Studio lacks one of these files, or clang-format.
+dxil.dll (the DXIL signer) is packed beside the editor, so a machine without a Windows SDK still signs live DXIL.
 Both write <out>/SHA256SUMS.txt (name it with --sums-name when two machines upload to one release).
 
 The builds are the repository's own: Tools/Lint, Tools/CodeFormat/Formatter and Tools/Metagen from their folders (tests off), and
@@ -26,7 +28,8 @@ A tool is packed only when it was built from the sources of this checkout: its -
 
 --smoke-test unpacks every archive into a new folder below the system temp folder (outside the repository), and runs the programs
 from there with a PATH of the Windows folders only, so a DLL found through the developer PATH, a build folder or the repository
-cannot hide a missing file: PrismLabLint --version, CodeFormat --help, Metagen --help, each of the three with --source-hash
+cannot hide a missing file. System32 of this PC can hide one, so the import tables are read as well (Tools/CheckBinaries.py --rule dlls).
+The programs: PrismLabLint --version, CodeFormat --help, Metagen --help, each of the three with --source-hash
 (as above), and PrismLabEditor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
 It also opens every packed sample (PrismLabEditor --smoke --document Samples/<name>): each must exit 0 or 77 (no graphics adapter:
 counted as skipped, "samples: N opened, M skipped") and print no line that starts with [WARN] or [ERROR]; at least MINIMUM_SAMPLE_COUNT
@@ -55,6 +58,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder out
 import CheckBinaries  # noqa: E402
 import ToolCommon as tool_common  # noqa: E402
+import Toolchains  # noqa: E402
 import ToolSources  # noqa: E402
 
 sys.dont_write_bytecode = True
@@ -70,8 +74,10 @@ MISSING_DLL_EXIT_CODE = 0xC0000135  # STATUS_DLL_NOT_FOUND as Windows reports it
 SMOKE_TIMEOUT_SECONDS = 120  # the headless smoke run
 RUNTIME_DLL_SUFFIX = ".dll"
 GPU_SKIP_EXIT_CODE = 77  # CTest's convention in this repository: no GPU or shaders here, not a failure (but not for a sample)
-# Optional runtime files of the editor: copied when found (build folder, then the SDKs), reported when not.
-OPTIONAL_DLLS = ("dxcompiler.dll", "dxil.dll")
+# The shader compiler and the signer of its Direct3D 12 output, from the build folder or the SDKs; packing stops without them.
+SHADER_DLLS = ("dxcompiler.dll", "dxil.dll")
+CLANG_FORMAT = "clang-format.exe"  # CodeFormat and the VS Code extension run it
+CLANG_FORMAT_VERSION = "19."  # the version that .clang-format is written for; another one formats differently
 # Licence files every archive carries: (name in the archive, path below the root).
 NOTICE_FILES = (("LICENSE.txt", "LICENSE"), ("THIRD_PARTY_NOTICES.md", "Docs/THIRD_PARTY_NOTICES.md"))
 # Licence texts of the bundled libraries and of the code that some of them carry, paths below ThirdParty/; packed as
@@ -81,6 +87,7 @@ LICENCE_TEXTS = (
     "astcenc/LICENSE.txt",
     "bc7enc_rdo/LICENSE",
     "cgltf/LICENSE",
+    "clang-format/LICENSE.TXT",
     "dxc/LICENSE-MS.txt",
     "dxc/LICENSE.TXT",
     "fonts/OFL.txt",
@@ -119,10 +126,15 @@ LICENCE_TEXTS = (
 FOLDERS_NOT_SHIPPED = ("doctest", "Patches")
 FOLDERS_BESIDE_PROGRAM = ("Fonts", "Shaders", "Tours")  # what the build puts beside the editor, spelled as the program opens them
 # Run order of the smoke test: (archive key, program, arguments).
+TOOL_RUNS = (
+    ("PrismLabLint" + EXE, ["--version"]),
+    ("CodeFormat" + EXE, ["--help"]),
+    ("Metagen" + EXE, ["--help"]),
+    *(((CLANG_FORMAT, ["--version"]),) if IS_WINDOWS else ()),
+)
 SMOKE_RUNS = (
-    ("tools", "PrismLabLint" + EXE, ["--version"]),
-    ("tools", "CodeFormat" + EXE, ["--help"]),
-    ("tools", "Metagen" + EXE, ["--help"]),
+    *(("tools", program, arguments) for program, arguments in TOOL_RUNS),
+    *(("editor", program, arguments) for program, arguments in TOOL_RUNS),
     ("editor", "PrismLabEditor" + EXE, ["--smoke", "--scene", "material"]),
 )
 
@@ -313,6 +325,45 @@ def find_sdk_dll(name):
     return next((path for path in candidates if path.is_file()), None)
 
 
+def find_packed_clang_format(run_program=None):
+    """The clang-format.exe of Visual Studio; raises PackagingError when it is missing or not version 19. No other copy is taken: one on
+    PATH can be a small launcher that works only on this machine."""
+    install = Toolchains.find_visual_studio()
+    path = install / "VC" / "Tools" / "Llvm" / "x64" / "bin" / CLANG_FORMAT if install else None
+    if path is not None and path.is_file():
+        code, output = (run_program or run_captured)([path, "--version"], path.parent)
+        if code == 0 and f"clang-format version {CLANG_FORMAT_VERSION}" in output:
+            return path
+    raise PackagingError(f"no clang-format {CLANG_FORMAT_VERSION}x: add 'C++ Clang tools for Windows' in the Visual Studio Installer")
+
+
+def cpp_runtime_folder(install):
+    """The newest folder with the x64 C++ runtime in the Visual Studio `install` (VC/Redist/MSVC/<version>/x64/Microsoft.VC*.CRT), the
+    files that Microsoft lets a program carry; None when there is none. A runtime serves every program of an older or equal compiler."""
+    folders = (install / "VC" / "Redist" / "MSVC").glob("*/x64/Microsoft.VC*.CRT") if install else ()
+    numbered = [(tuple(map(int, folder.parts[-3].split("."))), folder) for folder in folders if re.fullmatch(r"[\d.]+", folder.parts[-3])]
+    return max(numbered)[1] if numbered else None
+
+
+def add_cpp_runtime(entries, top, folder):
+    """Add from `folder` every DLL of the C++ runtime that a program of `entries` directly below `top` imports, and what these import."""
+    waiting = [path for name, path in entries.items() if name.count("/") == 1 and path.suffix.lower() in CheckBinaries.PROGRAM_SUFFIXES]
+    while waiting:
+        program = waiting.pop()
+        try:
+            names = CheckBinaries.imported_dlls(program.read_bytes())
+        except ValueError as error:
+            raise PackagingError(f"{program.name}: {error}") from error
+        for name in names:
+            if not CheckBinaries.CPP_RUNTIME.match(name) or has_entry(entries, f"{top}/{name}"):
+                continue
+            path = folder / name if folder else None
+            if path is None or not path.is_file():
+                raise PackagingError(f"{program.name} needs {name}, which is not in {folder or 'any Visual Studio'} (VC/Redist)")
+            entries[f"{top}/{name}"] = path
+            waiting.append(path)
+
+
 def add_tree(entries, source_folder, archive_folder):
     """Add every file below source_folder as archive_folder/<relative path>, except the build's bookkeeping."""
     for path in sorted(source_folder.rglob("*")):
@@ -342,8 +393,8 @@ Metagen{exe}         reflection and table code generator                 Metagen
 Run them from a PrismLab checkout (they read its .codeformat, LintRules.toml and sources), or point them at any folder.
 Nothing is installed: the programs are standalone, put this folder on PATH if you like.
 GettingStarted.md is the editor guide. Install the VS Code extension with
-`code --install-extension PrismLab-CodeFormat-{extension_version}.vsix`; it needs `CodeFormat` on PATH or set
-`codeformat.codeformatPath` to its full path.
+`code --install-extension PrismLab-CodeFormat-{extension_version}.vsix`; it needs `CodeFormat` and `clang-format` on PATH, or set
+`codeformat.codeformatPath` and `codeformat.clangFormatPath` to their full paths.
 LICENSE.txt is the licence of these programs; THIRD_PARTY_NOTICES.md lists the third-party code of PrismLab, licences/ holds its licence texts.
 """
 
@@ -351,8 +402,7 @@ TOOLS_README_LINUX = """Linux: x86-64. The programs are statically linked, so th
 Check the download, beside the archive:  sha256sum -c {sums}
 """
 
-TOOLS_README_WINDOWS = """If a program reports a missing VCRUNTIME140.dll or MSVCP140.dll, install the Microsoft Visual C++ Redistributable 2015-2022 (x64):
-https://aka.ms/vs/17/release/vc_redist.x64.exe
+TOOLS_README_WINDOWS = """clang-format.exe is in this folder, and in a release the extension too. The DLLs are the Microsoft Visual C++ runtime: keep them next to the programs.
 Check the download with {sums}:  certutil -hashfile <archive> SHA256   (PowerShell: Get-FileHash <archive>)
 """
 
@@ -360,20 +410,23 @@ EDITOR_README = """PrismLab editor {version} (win-x64)
 
 PrismLabEditor.exe   the node-graph material editor (SDL3 + ImGui)   double-click, or: PrismLabEditor.exe --help
 PrismLabCLI.exe      the command line tool (headless)                PrismLabCLI.exe --version
+PrismLabLint.exe CodeFormat.exe Metagen.exe    programs for developers of PrismLab: lint, formatter, code generator (each has --help)
+clang-format.exe     used by CodeFormat.exe and the VS Code extension
 Assets/ Examples/     sample models, environments and .mtlx materials
 Samples/              saved material documents
 GettingStarted.md     a short guide to using the editor
 Fonts/ Tours/         read by the editor from beside the executable; keep them next to it
 
-Requires the Microsoft Visual C++ Redistributable 2015-2022 (x64), https://aka.ms/vs/17/release/vc_redist.x64.exe, when VCRUNTIME140.dll
-or MSVCP140.dll is reported missing. Keep the DLLs next to the executables. Check the editor without a window:  PrismLabEditor.exe --smoke --scene material
+The editor needs nothing else installed. Keep the DLLs next to the executables: msvcp140*.dll and vcruntime140*.dll are the Microsoft Visual C++ runtime.
+Check the editor without a window:  PrismLabEditor.exe --smoke --scene material
 The editor draws with Vulkan 1.3 when the GPU has it, else through an SDL renderer (Docs/RUNNING.md, --renderer).
 dxcompiler.dll and dxil.dll compile and sign live materials for Direct3D 12; an installed Windows SDK's dxil.dll is used first.
 LICENSE.txt is the licence of PrismLab; THIRD_PARTY_NOTICES.md lists the libraries, fonts and assets it includes,
 licences/ holds the licence texts of the libraries and fonts.
 Check the download with SHA256SUMS.txt:  Get-FileHash <archive> -Algorithm SHA256
 Install the VS Code extension with `code --install-extension PrismLab-CodeFormat-{extension_version}.vsix`.
-It needs `CodeFormat.exe` on PATH or set `codeformat.codeformatPath` to its full path.
+It needs `CodeFormat.exe` and `clang-format.exe`: put this folder on PATH, or set `codeformat.codeformatPath` and
+`codeformat.clangFormatPath` to their full paths.
 """
 
 
@@ -522,13 +575,24 @@ def validate_extension(path):
         raise PackagingError(f"invalid VS Code extension package {path.name}: {error}") from error
 
 
-def tools_entries():
-    top = f"PrismLabTools-{ARCHIVE_PLATFORM}"
-    entries = {}
+def add_tools(entries, top, extension=None):
+    """Add the three tools below `top`; on Windows also clang-format, and `extension` (the .vsix) when there is one."""
     for folder, windows_preset, program in TOOLS:
         path = find_tool(folder, program, windows_preset)
         refuse_other_sources(path, program, run_captured)
         entries[f"{top}/{path.name}"] = path
+    if IS_WINDOWS:
+        entries[f"{top}/{CLANG_FORMAT}"] = find_packed_clang_format()
+    if extension is not None:
+        entries[f"{top}/{extension.name}"] = extension
+
+
+def tools_entries(extension=None):
+    top = f"PrismLabTools-{ARCHIVE_PLATFORM}"
+    entries = {}
+    add_tools(entries, top, extension)
+    if IS_WINDOWS:
+        add_cpp_runtime(entries, top, cpp_runtime_folder(Toolchains.find_visual_studio()))
     add_notices(entries, top)
     guide_text()
     entries[f"{top}/{GUIDE_NAME}"] = GUIDE_FILE
@@ -541,9 +605,9 @@ def has_entry(entries, key):
 
 
 def split_runtime_dlls(bin_dir):
-    """(DLLs of `bin_dir` that are packed, DLLs that are left out). Only the names of OPTIONAL_DLLS travel: the desktop editor links
+    """(DLLs of `bin_dir` that are packed, DLLs that are left out). Only the names of SHADER_DLLS travel: the desktop editor links
     SDL statically, so any other DLL (a stale SDL3d.dll of a Debug build, say) is a leftover, not a runtime file."""
-    wanted = {name.lower() for name in OPTIONAL_DLLS}
+    wanted = {name.lower() for name in SHADER_DLLS}
     found = sorted(bin_dir.glob("*" + RUNTIME_DLL_SUFFIX))
     return [dll for dll in found if dll.name.lower() in wanted], [dll for dll in found if dll.name.lower() not in wanted]
 
@@ -555,7 +619,7 @@ def refuse_build_paths(program, root=None):
         raise PackagingError(f"{program.name} names the folder it was built from, {len(found)} path(s), first: {found[0]}")
 
 
-def editor_entries():
+def editor_entries(extension):
     top = f"PrismLabEditor-{ARCHIVE_PLATFORM}"
     bin_dir = editor_bin_dir()
     entries = {}
@@ -570,13 +634,15 @@ def editor_entries():
         entries[f"{top}/{dll.name}"] = dll
     for dll in left_out:
         say(f"note: {dll.name} beside the editor is not packed (a stale or Debug file; the smoke run fails if the editor needs it)")
-    for name in OPTIONAL_DLLS:
+    for name in SHADER_DLLS:
         if not has_entry(entries, f"{top}/{name}"):
             found = find_sdk_dll(name)
             if found:
                 entries[f"{top}/{name}"] = found
             else:
-                say(f"note: {name} is not in the build or the SDKs; the editor package goes without it")
+                raise PackagingError(f"{name} is not in the build or the SDKs: install the Vulkan SDK and the Windows SDK")
+    add_tools(entries, top, extension)
+    add_cpp_runtime(entries, top, cpp_runtime_folder(Toolchains.find_visual_studio()))
     refuse_old_folder_names(bin_dir)
     for sub in sorted(p for p in bin_dir.iterdir() if p.is_dir()):  # Fonts, Tours, Shaders: whatever the build put beside the exe
         add_tree(entries, sub, f"{top}/{sub.name}")
@@ -597,7 +663,7 @@ def editor_entries():
 
 
 def archive_mode(name):
-    executable_names = {program + EXE for _, _, program in TOOLS} | {"PrismLabEditor.exe", "PrismLabCLI.exe"}
+    executable_names = {program + EXE for _, _, program in TOOLS} | {"PrismLabEditor.exe", "PrismLabCLI.exe", CLANG_FORMAT}
     return 0o755 if Path(name).name in executable_names else 0o644
 
 
@@ -760,6 +826,9 @@ def smoke_test(archives, extension=None, run_program=run_captured):
             guide = folder / GUIDE_NAME
             if key in GUIDE_ARCHIVE_KEYS and (not guide.is_file() or not guide.read_text(encoding="utf-8").strip()):
                 raise PackagingError(f"smoke: {GUIDE_NAME} is missing or empty in the {key} archive")
+            problems = CheckBinaries.missing_dlls(folder, CheckBinaries.system_folder()) if IS_WINDOWS else []
+            if problems:
+                raise PackagingError(f"smoke: the {key} archive does not start on a new PC:\n  " + "\n  ".join(problems))
         no_sample_opened = False
         if "editor" in folders:
             opened, skipped = smoke_samples(folders["editor"], run_program)
@@ -777,10 +846,10 @@ def smoke_test(archives, extension=None, run_program=run_captured):
             if code not in (0, GPU_SKIP_EXIT_CODE):
                 missing = " (a DLL is missing)" if code & 0xFFFFFFFF == MISSING_DLL_EXIT_CODE else ""
                 raise PackagingError(f"smoke: {program} exited {code}{missing}\n{text[-1500:]}")  # 0xC0000135 names the DLL case
-        if "tools" in folders:
+        for folder in folders.values():
             for _folder, _windows_preset, tool in TOOLS:
-                refuse_other_sources(folders["tools"] / (tool + EXE), tool, run_program)
-            say("smoke: the tools were built from the sources of this checkout")
+                refuse_other_sources(folder / (tool + EXE), tool, run_program)
+        say("smoke: the tools were built from the sources of this checkout")
         say("smoke test PASS" + (": NO sample was opened, all were skipped (exit 77: no graphics adapter)" if no_sample_opened else ""))
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -930,6 +999,64 @@ def selftest_programs(expect):
                 expect("the message says that the tool must be built again", "build it again" in str(error))
 
 
+def selftest_runtime(expect):
+    """The C++ runtime: the newest folder of Visual Studio, every file that is needed, and a stop when one is missing."""
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder)
+        for version in ("14.9.1", "14.40.33807", "v143"):
+            (base / "VC" / "Redist" / "MSVC" / version / "x64" / "Microsoft.VC143.CRT").mkdir(parents=True)
+        runtime = cpp_runtime_folder(base)
+        expect("the newest runtime is taken, versions compared as numbers", runtime is not None and runtime.parts[-3] == "14.40.33807")
+        expect("no Visual Studio, no runtime folder", cpp_runtime_folder(None) is None and cpp_runtime_folder(base / "none") is None)
+        program = base / "a.exe"
+        program.write_bytes(CheckBinaries.make_program(["KERNEL32.dll", "MSVCP140.dll"]))
+        expect("packing stops without a runtime file", raises_packaging_error(add_cpp_runtime, {"top/a.exe": program}, "top", runtime))
+        expect("packing stops without Visual Studio", raises_packaging_error(add_cpp_runtime, {"top/a.exe": program}, "top", None))
+        (runtime / "msvcp140.dll").write_bytes(CheckBinaries.make_program(["VCRUNTIME140.dll"]))
+        (runtime / "vcruntime140.dll").write_bytes(CheckBinaries.make_program(["KERNEL32.dll"]))
+        (runtime / "concrt140.dll").write_bytes(b"x")
+        entries = {"top/a.exe": program, "top/Assets/b.dll": program}
+        add_cpp_runtime(entries, "top", runtime)
+        wanted = ["top/Assets/b.dll", "top/a.exe", "top/msvcp140.dll", "top/vcruntime140.dll"]
+        expect("the needed files and what they need are packed, nothing else", sorted(entries) == wanted)
+
+        install = base / "VS"
+        formatter = install / "VC" / "Tools" / "Llvm" / "x64" / "bin" / CLANG_FORMAT
+        formatter.parent.mkdir(parents=True)
+        formatter.write_bytes(b"x")
+        with mock.patch.object(Toolchains, "find_visual_studio", return_value=install):
+            expect("clang-format 19 is packed", find_packed_clang_format(lambda *_: (0, "clang-format version 19.1.5")) == formatter)
+            newer = lambda *_: (0, "clang-format version 20.1.0")  # noqa: E731
+            expect("another clang-format is not", raises_packaging_error(find_packed_clang_format, newer))
+            formatter.unlink()
+            expect("packing stops without clang-format", raises_packaging_error(find_packed_clang_format))
+        extension = base / "PrismLab-CodeFormat-1.0.0.vsix"
+        parts = {
+            "IS_WINDOWS": True,
+            "find_tool": lambda _folder, name, _preset: base / f"{name}.exe",
+            "refuse_other_sources": lambda *_arguments: None,
+            "find_packed_clang_format": lambda: base / CLANG_FORMAT,
+            "add_cpp_runtime": lambda entries, top, _folder: entries.update({f"{top}/msvcp140.dll": program}),
+            "add_notices": lambda *_arguments: None,
+            "editor_bin_dir": lambda: base / "Bin",
+            "program_in": lambda folder, name: folder / name,
+            "refuse_build_paths": lambda _program: None,
+            "find_sdk_dll": lambda name: base / name,
+            "add_samples": lambda *_arguments: None,
+        }
+        shaders = base / "Bin" / "Shaders"
+        shaders.mkdir(parents=True)
+        (shaders / "A.VSMain.spv").write_bytes(b"x")
+        carried = {"PrismLabLint.exe", "CodeFormat.exe", "Metagen.exe", CLANG_FORMAT, "msvcp140.dll", extension.name}
+        with mock.patch.dict(globals(), parts), mock.patch.object(Toolchains, "find_visual_studio", return_value=install):
+            of_tools = {name.split("/", 1)[1] for name in tools_entries(extension)[1]}
+            of_editor = {name.split("/", 1)[1] for name in editor_entries(extension)[1]}
+            expect("the tools archive carries the tools, clang-format, the runtime and the extension", carried <= of_tools)
+            expect("the editor archive carries the same and the shader compiler", carried | set(SHADER_DLLS) <= of_editor)
+            with mock.patch.dict(globals(), find_sdk_dll=lambda _name: None):
+                expect("packing stops without the shader compiler", raises_packaging_error(editor_entries, extension))
+
+
 def fake_archives(base, sample_names, has_guide=True):
     """The archives of a release as zips of empty programs, with the licence files, the guide and the named samples."""
     archives = {}
@@ -941,7 +1068,7 @@ def fake_archives(base, sample_names, has_guide=True):
                 packed.writestr(f"{top}/{archive_name}", "licence")
             for run_key, program, _arguments in SMOKE_RUNS:
                 if run_key == key:
-                    packed.writestr(f"{top}/{program}", "program")
+                    packed.writestr(f"{top}/{program}", CheckBinaries.make_program(["KERNEL32.dll"]))
             if has_guide:
                 packed.writestr(f"{top}/{GUIDE_NAME}", "guide")
             for name in sample_names if key == "editor" else ():
@@ -1024,6 +1151,12 @@ def selftest_smoke(expect):
         expect(
             "a missing guide fails", raises_packaging_error(smoke_test, fake_archives(base / "noguide", names, False), extension, runner())
         )
+        if IS_WINDOWS:
+            (base / "runtime").mkdir()
+            incomplete = fake_archives(base / "runtime", names)
+            with zipfile.ZipFile(incomplete["editor"], "a") as packed:
+                packed.writestr("prismlab-editor-fake/b.exe", CheckBinaries.make_program(["VCRUNTIME140.dll"]))
+            expect("an archive without the C++ runtime fails", raises_packaging_error(smoke_test, incomplete, extension, runner()))
         (base / "tools").mkdir()
         tools_only = {"tools": fake_archives(base / "tools", names)["tools"]}
         expect("a tools-only release needs no extension", not raises_packaging_error(smoke_test, tools_only, None, runner()))
@@ -1184,6 +1317,7 @@ def selftest():
     selftest_sample_paths(expect)
     selftest_extension(expect)
     selftest_programs(expect)
+    selftest_runtime(expect)
     selftest_smoke(expect)
 
     commands = []
@@ -1213,7 +1347,7 @@ def selftest():
     for library in libraries_without_licence(bundled):
         expect(f"ThirdParty/{library} has a licence text in LICENCE_TEXTS", False)
     expect("a new library without a licence text is found", libraries_without_licence(["zstd", "new_library"]) == ["new_library"])
-    expect("dxcompiler.dll and dxil.dll are packed when found", set(OPTIONAL_DLLS) == {"dxcompiler.dll", "dxil.dll"})
+    expect("dxcompiler.dll and dxil.dll are packed", set(SHADER_DLLS) == {"dxcompiler.dll", "dxil.dll"})
     with tempfile.TemporaryDirectory() as folder:
         bin_dir = Path(folder)
         for name in ("dxcompiler.dll", "SDL3d.dll", "dxil.dll"):
@@ -1277,7 +1411,11 @@ def main():
             build_all(tools_only)
         out.mkdir(parents=True, exist_ok=True)
         archives = {}
-        top, entries = tools_entries()
+        extension = None
+        if not tools_only:
+            extension = pack_extension(out)
+            validate_extension(extension)
+        top, entries = tools_entries(extension)
         readme = tools_readme(tool_common.project_version(), PLATFORM, arguments.sums_name)
         if IS_WINDOWS:
             archives["tools"] = out / f"{top}.zip"
@@ -1286,7 +1424,7 @@ def main():
             archives["tools"] = out / f"{top}.tar.gz"
             write_tar(archives["tools"], top, entries, readme)
         if not tools_only:
-            top, entries = editor_entries()
+            top, entries = editor_entries(extension)
             archives["editor"] = out / f"{top}.zip"
             write_zip(
                 archives["editor"],
@@ -1294,8 +1432,6 @@ def main():
                 entries,
                 EDITOR_README.format(version=tool_common.project_version(), extension_version=extension_version()),
             )
-            extension = pack_extension(out)
-            validate_extension(extension)
         for path in archives.values():
             say(f"wrote {path}  ({path.stat().st_size / 1e6:.1f} MB)")
         checksum_files = [*archives.values()]
@@ -1304,7 +1440,7 @@ def main():
         for line in write_sums(out, checksum_files, arguments.sums_name):
             say(line)
         if arguments.smoke_test:
-            smoke_test(archives, extension if not tools_only else None)
+            smoke_test(archives, extension)
     except PackagingError as error:
         print(f"package_release: FAILED: {error}", file=sys.stderr)
         return 1

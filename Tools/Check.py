@@ -137,6 +137,7 @@ LINT_SELFTESTS = (
     ("../Source/Reflect/Bench/Measure.py",),
     ("CheckRepository.py", "--rule", "lint-caps"),  # the caps of LintRules.toml only shrink
     ("CheckBinaries.py", "--rule", "alignment"),
+    ("CheckBinaries.py", "--rule", "dlls"),
     ("CheckRepository.py", "--rule", "notices"),
     ("CheckRepository.py", "--rule", "patches"),
     ("CheckRepository.py", "--rule", "test-trailer"),

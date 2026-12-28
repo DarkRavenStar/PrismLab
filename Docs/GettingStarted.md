@@ -1,12 +1,12 @@
 # Getting started
 
-The editor archive holds the editor, the samples and the command line tool.
+The Windows editor archive holds the editor, the samples, the command line tool and the programs for developers.
 The tools archives for Windows and Linux hold programs for developers; if you have one of those, only the last section applies to you.
 
 ## Start
 
 Unzip the editor archive and double-click `PrismLabEditor.exe`.
-If Windows reports a missing `VCRUNTIME140.dll` or `MSVCP140.dll`, install the Microsoft Visual C++ Redistributable 2015-2022 (x64) from https://aka.ms/vs/17/release/vc_redist.x64.exe.
+The editor needs nothing else installed; keep the DLLs next to the program.
 The first window opens a copper checker material as a node graph, with a live preview of it in the Viewport panel.
 Click a node to see its inputs in the Inspector on the right.
 
@@ -61,8 +61,8 @@ Send it to the place you downloaded PrismLab from.
 ## Install the VS Code extension
 
 This part is for developers who use VS Code; you do not need it to use the editor.
-The release page lists a file named `PrismLab-CodeFormat-<version>.vsix` beside the zip archives; the version is in the file name.
-Download it, and from the folder that holds it run `code --install-extension PrismLab-CodeFormat-<version>.vsix` (with that file's real name), then reload VS Code.
+Both Windows archives hold a file named `PrismLab-CodeFormat-<version>.vsix`, and the release page lists it too; the version is in the file name.
+From the folder that holds it run `code --install-extension PrismLab-CodeFormat-<version>.vsix` (with that file's real name), then reload VS Code.
 The extension formats C++ code in projects that have a `.codeformat` file at their top.
-It needs `CodeFormat.exe` (in `PrismLabTools-Win-x64.zip`) and clang-format 19, each on `PATH`, or set `codeformat.codeformatPath` and `codeformat.clangFormatPath` in the VS Code settings to their full paths.
+It needs `CodeFormat.exe` and clang-format 19, which are in both Windows archives, each on `PATH`, or set `codeformat.codeformatPath` and `codeformat.clangFormatPath` in the VS Code settings to their full paths.
 To format with it, set `"[cpp]": { "editor.defaultFormatter": "codeformat.codeformat-cpp" }` in the VS Code settings.

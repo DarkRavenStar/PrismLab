@@ -66,7 +66,7 @@ Formatting, linting and a build without tests then start at once and compile no 
 
 1. Check out the tag of a release (`git checkout v<version>`), then run `python -I Tools/Deps.py init`.
 2. Get the tools archive of that release from the Releases page of this repository: `PrismLabTools-Win-x64.zip` or `PrismLabTools-Linux-x64.tar.gz`.
-3. Make the folder `Tools/Bin` (a fresh clone has none) and unpack the programs into it: the files themselves, not the folder that holds them in the archive.
+3. Make the folder `Tools/Bin` (a fresh clone has none) and unpack the programs and, on Windows, the DLLs into it: the files themselves, not the folder that holds them in the archive.
 4. To see that they fit, compare the two lines that these commands print:
 
 ```powershell
@@ -75,7 +75,6 @@ Tools/Bin/CodeFormat --source-hash           # the hash of the sources the progr
 ```
 
 The scripts and the build take a program only when it fits the checkout.
-On Windows the programs need the Microsoft Visual C++ runtime, which Visual Studio installs; without it the scripts build their own.
 VS Code and Zed start `CodeFormat` and `PrismLabLint` from that folder without this check, so unpack only the archive of the release you checked out.
 
 - Every program knows the hash of the source files it was built from; `Metagen --source-hash` prints it, and so do `CodeFormat` and `PrismLabLint`.
@@ -271,6 +270,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [CheckSource.py](../Tools/CheckSource.py) `--rule comments` | every `m_Name` in a header comment exists in the code |
 | [CheckSource.py](../Tools/CheckSource.py) `--rule reflected` | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
 | [CheckRepository.py](../Tools/CheckRepository.py) `--rule links` | every link of the Markdown files under `Docs/` and of `README.md` resolves (file, `#L` lines, heading) and a link on a code name still finds it; the `// Guide:` comments name existing guides |
+| [CheckBinaries.py](../Tools/CheckBinaries.py) `--rule dlls` | the Windows programs of a folder find every DLL they need on a new PC; the packager runs it on each archive |
 | [CheckBinaries.py](../Tools/CheckBinaries.py) `--rule alignment` | every 64-bit native library of an Android build (an APK, a folder or single `.so` files) has segments aligned for 16 KB pages, and an uncompressed library in an APK starts at a multiple of 16384 bytes (`--selftest`; `Tools/Android.py` runs it on its APK, [Modules/Android.md](Modules/Android.md)) |
 | [CheckSource.py](../Tools/CheckSource.py) `--rule includes` | no file of `Source/` has more `#include` lines than [IncludeCaps.toml](../Tools/IncludeCaps.toml) allows; a row above a file's real count is reported too, so the rows only shrink |
 | [CheckRepository.py](../Tools/CheckRepository.py) `--rule lint-caps` | no cap in [LintRules.toml](../Tools/LintRules.toml) is higher than at the merge base with `main` |

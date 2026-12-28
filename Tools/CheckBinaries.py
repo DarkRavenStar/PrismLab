@@ -4,12 +4,14 @@
 Usage: python -I Tools/CheckBinaries.py --list                                   the rules, one line each
        python -I Tools/CheckBinaries.py --rule paths <program>... [--root DIR]   Release programs name no folder of this PC
        python -I Tools/CheckBinaries.py --rule alignment <apk|folder|so>...      Android libraries are aligned for 16 KB pages
+       python -I Tools/CheckBinaries.py --rule dlls <folder>...                  Windows programs find every DLL they need
        python -I Tools/CheckBinaries.py --rule <name> --selftest                 the rule's own judgements; reads no program
 What each rule checks, and its exit codes, are written above its code.
 """
 
 import argparse
 import importlib.util
+import os
 import re
 import struct
 import sys
@@ -410,9 +412,191 @@ def run_alignment(arguments):
     return EXIT_UNALIGNED if problems else EXIT_OK
 
 
+# ---- rule dlls ------------------------------------------------------------------------------------------------
+# A folder of Windows programs must start on a PC where nothing else is installed.
+# Reads the import tables (the normal and the delayed one) of every .exe and .dll directly in the folder. A DLL counts as found when
+# it is beside the program, or when it belongs to Windows. The Visual C++ runtime and the Vulkan loader do not belong to Windows: many
+# PCs have them in System32 because another program or a driver brought them, a new one does not, so they must be beside the program.
+# A file that is not a whole 64-bit program (cut short, 32-bit) is a problem too.
+# Exit code 0 = every DLL is found, 1 = a problem (each is listed), 2 = no folder named, or it is missing or holds no program.
+
+PROGRAM_SUFFIXES = (".exe", ".dll")
+# The C++ runtime of Visual Studio (msvcp140.dll, msvcp140_atomic_wait.dll, vcruntime140_1.dll, ...).
+CPP_RUNTIME = re.compile(r"^(?:msvcp|vcruntime|concrt|vccorlib)\d+\w*\.dll$", re.IGNORECASE)
+# Other libraries that installers put into System32: OpenMP, MFC, the Debug C runtime, the Vulkan loader.
+BROUGHT_BY_OTHERS = re.compile(r"^(?:vcomp\w*|vcamp\w*|mfc\w*|ucrtbased|vulkan-1)\.dll$", re.IGNORECASE)
+WINDOWS_API_SET = re.compile(r"^(?:api|ext)-ms-", re.IGNORECASE)  # names that Windows resolves itself, no files
+DOS_MAGIC = b"MZ"
+PE_OFFSET_FIELD = 0x3C  # e_lfanew, 4 bytes: where the PE header starts
+PE_MAGIC = b"PE\0\0"
+PE_SECTION_COUNT_FIELD = 6  # 2 bytes, from the PE header
+PE_OPTIONAL_SIZE_FIELD = 20  # 2 bytes, from the PE header
+PE_OPTIONAL_HEADER = 24  # where the optional header starts, from the PE header
+PE_64_BIT_MAGIC = 0x20B
+PE_64_BIT_DIRECTORIES = 112  # where the data directories start in a 64-bit optional header
+PE_DIRECTORY_SIZE = 8  # address and size, 4 bytes each
+PE_SECTION_SIZE = 40
+PE_SECTION_FIELDS = 8  # virtual size, virtual address, raw size, raw offset, 4 bytes each
+# (index of the data directory, size of one descriptor, offset of the name's address in it)
+PE_IMPORT_TABLES = ((1, 20, 12), (13, 32, 4))
+
+
+def imported_dlls(data):
+    """The names of the DLLs that the 64-bit Windows program `data` imports, in lower case, sorted. Raises ValueError for another file."""
+    try:
+        return read_import_tables(data)
+    except (struct.error, UnicodeDecodeError) as error:
+        raise ValueError(f"a damaged program: {error}") from error
+
+
+def read_import_tables(data):
+    if data[: len(DOS_MAGIC)] != DOS_MAGIC:
+        raise ValueError("not a Windows program")
+    pe = struct.unpack_from("<I", data, PE_OFFSET_FIELD)[0]
+    optional = pe + PE_OPTIONAL_HEADER
+    if data[pe : pe + len(PE_MAGIC)] != PE_MAGIC or struct.unpack_from("<H", data, optional)[0] != PE_64_BIT_MAGIC:
+        raise ValueError("not a 64-bit Windows program")
+    first_section = optional + struct.unpack_from("<H", data, pe + PE_OPTIONAL_SIZE_FIELD)[0]
+    sections = [
+        struct.unpack_from("<4I", data, first_section + index * PE_SECTION_SIZE + PE_SECTION_FIELDS)
+        for index in range(struct.unpack_from("<H", data, pe + PE_SECTION_COUNT_FIELD)[0])
+    ]
+
+    def file_offset(address):
+        for virtual_size, virtual_address, raw_size, raw_offset in sections:
+            if virtual_address <= address < virtual_address + max(virtual_size, raw_size):
+                return address - virtual_address + raw_offset
+        raise ValueError(f"address {address:#x} is in no section")
+
+    names = set()
+    for directory, descriptor_size, name_field in PE_IMPORT_TABLES:
+        table = struct.unpack_from("<I", data, optional + PE_64_BIT_DIRECTORIES + directory * PE_DIRECTORY_SIZE)[0]
+        if table == 0:
+            continue
+        descriptor = file_offset(table)
+        while name_address := struct.unpack_from("<I", data, descriptor + name_field)[0]:
+            name = file_offset(name_address)
+            names.add(data[name : data.index(b"\0", name)].decode("ascii").lower())
+            descriptor += descriptor_size
+    return sorted(names)
+
+
+def missing_dlls(folder, windows_folder):
+    """One line `<program> needs <DLL>` for every DLL that a program directly in `folder` imports and that a new PC would not find, and
+    one for every file that is not a 64-bit program."""
+    beside = {path.name.lower(): path for path in folder.iterdir() if path.suffix.lower() in PROGRAM_SUFFIXES}
+    problems = []
+    for program, path in sorted(beside.items()):
+        try:
+            names = imported_dlls(path.read_bytes())
+        except ValueError as error:
+            problems.append(f"{program}: {error}")
+            continue
+        for name in names:
+            is_brought = CPP_RUNTIME.match(name) or BROUGHT_BY_OTHERS.match(name)
+            is_windows_file = WINDOWS_API_SET.match(name) or (windows_folder / name).is_file()
+            if name not in beside and (is_brought or not is_windows_file):
+                problems.append(f"{program} needs {name}")
+    return problems
+
+
+def make_program(imports, delayed=()):
+    """A small 64-bit Windows program with one section that holds the import tables of the DLLs `imports` and `delayed`."""
+    pe, section_address, section_offset = 0x40, 0x1000, 0x400
+    body, directories = bytearray(), {}
+    for (directory, descriptor_size, name_field), names in zip(PE_IMPORT_TABLES, (imports, delayed), strict=True):
+        if not names:
+            continue
+        table = len(body)
+        directories[directory] = section_address + table
+        body += bytes(descriptor_size * (len(names) + 1))  # the empty descriptor at the end closes the table
+        for index, name in enumerate(names):
+            struct.pack_into("<I", body, table + index * descriptor_size + name_field, section_address + len(body))
+            body += name.encode("ascii") + b"\0"
+    data = bytearray(section_offset) + body
+    optional_size = PE_64_BIT_DIRECTORIES + 16 * PE_DIRECTORY_SIZE
+    optional = pe + PE_OPTIONAL_HEADER
+    data[: len(DOS_MAGIC)] = DOS_MAGIC
+    data[pe : pe + len(PE_MAGIC)] = PE_MAGIC
+    struct.pack_into("<I", data, PE_OFFSET_FIELD, pe)
+    struct.pack_into("<H", data, pe + PE_SECTION_COUNT_FIELD, 1)
+    struct.pack_into("<H", data, pe + PE_OPTIONAL_SIZE_FIELD, optional_size)
+    struct.pack_into("<H", data, optional, PE_64_BIT_MAGIC)
+    for directory, address in directories.items():
+        struct.pack_into("<I", data, optional + PE_64_BIT_DIRECTORIES + directory * PE_DIRECTORY_SIZE, address)
+    section = optional + optional_size + PE_SECTION_FIELDS
+    struct.pack_into("<4I", data, section, len(body), section_address, len(body), section_offset)
+    return bytes(data)
+
+
+def selftest_dlls():
+    failures = 0
+    with tempfile.TemporaryDirectory() as scratch:
+        windows = Path(scratch) / "System32"
+        windows.mkdir()
+        for name in ("kernel32.dll", "vcruntime140.dll", "vcomp140.dll", "vulkan-1.dll"):  # a PC where another program brought the runtime
+            (windows / name).write_bytes(make_program([]))
+        runtime = {"VCRUNTIME140.dll": make_program(["KERNEL32.dll"])}
+        whole = make_program(["KERNEL32.dll"])
+        narrow = bytearray(whole)
+        struct.pack_into("<H", narrow, 0x40 + PE_OPTIONAL_HEADER, 0x10B)  # the mark of a 32-bit program
+        cases = (
+            ("OpenMP in System32 does not count", {"a.exe": make_program(["VCOMP140.dll"])}, ["a.exe needs vcomp140.dll"]),
+            ("the Vulkan loader does not count", {"a.exe": make_program(["vulkan-1.dll"])}, ["a.exe needs vulkan-1.dll"]),
+            ("a 32-bit program", {"a.exe": bytes(narrow)}, ["a.exe: not a 64-bit Windows program"]),
+            ("a program cut short", {"a.exe": whole[:100]}, ["a.exe: a damaged program"]),
+            ("two bytes of a program", {"a.exe": whole[:2]}, ["a.exe: a damaged program"]),
+            ("only DLLs of Windows", {"a.exe": make_program(["KERNEL32.dll", "api-ms-win-crt-heap-l1-1-0.dll"])}, []),
+            ("the runtime in System32 does not count", {"a.exe": make_program(["VCRUNTIME140.dll"])}, ["a.exe needs vcruntime140.dll"]),
+            ("the runtime beside the program", {"a.exe": make_program(["VCRUNTIME140.dll"]), **runtime}, []),
+            ("a delayed import", {"a.exe": make_program(["KERNEL32.dll"], ["other.dll"])}, ["a.exe needs other.dll"]),
+            ("a DLL that needs another", {"b.dll": make_program(["MSVCP140_ATOMIC_WAIT.dll"])}, ["b.dll needs msvcp140_atomic_wait.dll"]),
+            ("a file that is no program", {"a.exe": b"text"}, ["a.exe: not a Windows program"]),
+        )
+        for index, (name, files, expected) in enumerate(cases):
+            folder = Path(scratch) / str(index)
+            folder.mkdir()
+            for file_name, data in files.items():
+                (folder / file_name).write_bytes(data)
+            found = [re.sub("(damaged program):.*", r"\1", line) for line in missing_dlls(folder, windows)]
+            if found != expected:
+                print(f"selftest failed: {name}: {found}, expected {expected}")
+                failures += 1
+    print("dlls selftest: " + ("FAIL" if failures else "OK"))
+    return 1 if failures else 0
+
+
+def system_folder():
+    return Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+
+
+def run_dlls(arguments):
+    parser = argparse.ArgumentParser(
+        prog="CheckBinaries.py --rule dlls", description="Check that the Windows programs of a folder find every DLL on a new PC."
+    )
+    parser.add_argument("folders", nargs="*", type=Path, help="folders that hold programs")
+    parser.add_argument("--selftest", action="store_true", help="check this rule's own judgements")
+    options = parser.parse_args(arguments)
+    if options.selftest:
+        return selftest_dlls()
+    if not options.folders:
+        parser.error("name a folder, or use --selftest")
+    problems = []
+    for folder in options.folders:
+        if not folder.is_dir() or not any(path.suffix.lower() in PROGRAM_SUFFIXES for path in folder.iterdir()):
+            print(f"no folder with programs: {folder}", file=sys.stderr)
+            return 2
+        problems += [f"{folder}: {problem}" for problem in missing_dlls(folder, system_folder())]
+    for problem in problems:
+        print(problem)
+    print("dlls: " + (f"{len(problems)} problems" if problems else "every DLL is there"))
+    return 1 if problems else 0
+
+
 RULES = (
     tool_common.Rule("paths", run_paths, "a release program contains no path of the PC that built it"),
     tool_common.Rule("alignment", run_alignment, "Android libraries are aligned for 16 KB memory pages"),
+    tool_common.Rule("dlls", run_dlls, "Windows programs find every DLL they need on a new PC"),
 )
 
 

@@ -897,7 +897,8 @@ A model file can come from anywhere, so the importer treats it as untrusted inpu
   `textures/wood.png` and `sub/../wood.png` are read; `../secret.png`, `C:/x.png` and `//host/share/x.png` are not.
 - An image larger than `MAX_DECODED_IMAGE_PIXELS` ([ImageDecode.h](../../Source/Render/ImageDecode.h)) is refused from its header, before any pixel memory is allocated.
 - The decoder itself is not hardened:
-  stb_image 2.27 (PNG, JPEG and HDR) has no fuzz test here, and the checks above are PrismLab's own.
+  stb_image 2.27 (PNG, JPEG and HDR) is not made for hostile files.
+  The program `fuzz_image` ([TESTING.md](../TESTING.md)) feeds it damaged ones, and the checks above are PrismLab's own.
   Open images, and models that embed them, only from sources you trust.
 - A node with a mirroring transform (for example `scale: [-1, 1, 1]`) gives instances with `m_IsMirrored`, because mirroring reverses the winding of every triangle.
 

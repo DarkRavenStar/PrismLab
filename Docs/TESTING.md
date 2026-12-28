@@ -141,7 +141,7 @@ A second table prints the seconds of every step.
 
 ## CTest
 
-Inside a configured build folder the usual CTest commands work:
+After configuring and building, the usual CTest commands work from the repository root:
 
 ```powershell
 ctest --preset msvc                           # everything
@@ -357,9 +357,9 @@ python -IB Tools/PackageRelease.py --out Dist --skip-build     # pack what is al
 The `Dist/` folder at the repository root holds the release downloads and is git-ignored.
 The archives:
 
-- `PrismLabTools-Win-x64.zip`: `PrismLabLint.exe`, `CodeFormat.exe`, `Metagen.exe`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/` (the licence text of every bundled library, and of the code SDL and Tracy carry).
+- `PrismLabTools-Win-x64.zip`: `PrismLabLint.exe`, `CodeFormat.exe`, `Metagen.exe`, `clang-format.exe`, the Visual C++ runtime DLLs that they import, the VS Code extension (not with `--tools-only`), `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/` (the licence text of every bundled library, and of the code SDL and Tracy carry).
 - `PrismLabEditor-Win-x64.zip`:
-  `PrismLabEditor.exe`, `PrismLabCLI.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs, when found), `Fonts/`, `Tours/`, compiled `Shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/`.
+  everything that the tools archive holds, and `PrismLabEditor.exe`, `PrismLabCLI.exe`, `dxcompiler.dll` and `dxil.dll` (from the build folder or the SDKs; packing stops without them), `Fonts/`, `Tours/`, compiled `Shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licences/`.
 - `PrismLabTools-Linux-x64.tar.gz`: the three tools and the same text files (the Linux job).
 - `SHA256SUMS.txt`: in `sha256sum -c` format.
   The Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`), so two machines can upload to one release.
@@ -377,10 +377,11 @@ Packaging rules:
 - It fails when the editor build has no compiled `.spv` or `.dxil` shaders in `Shaders/`.
 - On Linux each tool is configured directly with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release`; no preset is needed.
 - The Windows programs link the dynamic C runtime; the Linux tools are linked statically.
-  On Windows, users need the Microsoft Visual C++ Redistributable 2015-2022 (x64), <https://aka.ms/vs/17/release/vc_redist.x64.exe>, if `VCRUNTIME140.dll` or `MSVCP140.dll` is reported missing; both `README.txt` files say so.
+  The packager puts the runtime DLLs of Visual Studio (`VC/Redist`) beside them, so users install nothing; it stops when one is missing.
 
 The smoke test unpacks every archive below the system temp folder, outside the repository.
 It runs the lint, formatter, `Metagen` and editor programs (the editor with `--smoke`) with a `PATH` of the Windows folders only, so a missing DLL or a path into the repository fails it.
+`System32` of the build machine can hold the Visual C++ runtime, which a new PC lacks, so it also reads the import tables of the programs (`Tools/CheckBinaries.py --rule dlls`).
 It also checks the extension package and each guide, and opens every packed `.prismdoc` sample headlessly.
 Each sample must exit 0 and print no `[WARN]` or `[ERROR]` line, and at least three samples must exist.
 An exit with 77 (no graphics adapter) is reported as skipped, with the counts of samples opened and skipped.

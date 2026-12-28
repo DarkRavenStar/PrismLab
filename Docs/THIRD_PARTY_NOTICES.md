@@ -13,6 +13,7 @@ The single-file libraries and fonts are vendored in the repository.
 | glslang | `ThirdParty/glslang` (submodule) | 15.4.0 | BSD-3-Clause and others, per its LICENSE.txt | [LICENSE.txt at 8a85691](https://github.com/KhronosGroup/glslang/blob/8a85691a0740d390761a1008b4696f57facd02c4/LICENSE.txt) |
 | doctest | `ThirdParty/doctest` (submodule) | v2.5.3 | MIT | [LICENSE.txt at 2d0a935](https://github.com/doctest/doctest/blob/2d0a9359a60c51affe2a9bebb1be1dca47868151/LICENSE.txt) |
 | mimalloc | `ThirdParty/mimalloc` (submodule) | v2.1.2 | MIT | [LICENSE at 43ce4bd](https://github.com/microsoft/mimalloc/blob/43ce4bd7fd34bcc730c1c7471c99995597415488/LICENSE) |
+| clang-format | `ThirdParty/clang-format` (the licence text; the program itself is only in the Windows archives) | 19.1.5, the copy of Visual Studio 2022 | Apache-2.0 with LLVM exceptions | [ThirdParty/clang-format/LICENSE.TXT](../ThirdParty/clang-format/LICENSE.TXT) |
 | cgltf | `ThirdParty/cgltf` | v1.15, with [two local patches](../ThirdParty/Patches/README.md) | MIT | [ThirdParty/cgltf/LICENSE](../ThirdParty/cgltf/LICENSE) |
 | stb_image | `ThirdParty/stb` | v2.27, with [two](../ThirdParty/Patches/stb/0002-jpeg-table-of-more-than-256-codes.patch) [local patches](../ThirdParty/Patches/stb/0001-hdr-file-that-ends-inside-a-row.patch) | MIT or public domain | [ThirdParty/stb/LICENSE](../ThirdParty/stb/LICENSE) |
 | tinyexr | `ThirdParty/tinyexr` | 2024 copy, with ten local patches: [1](../ThirdParty/Patches/tinyexr/0001-damaged-tiled-files.patch), [2](../ThirdParty/Patches/tinyexr/0002-rows-of-files-written-bottom-up.patch), [3](../ThirdParty/Patches/tinyexr/0003-failed-decode-frees-what-it-holds.patch), [4](../ThirdParty/Patches/tinyexr/0004-block-count-of-the-picture.patch), [5](../ThirdParty/Patches/tinyexr/0005-narrow-piz-tiles.patch), [6](../ThirdParty/Patches/tinyexr/0006-last-run-of-a-piz-block.patch), [7](../ThirdParty/Patches/tinyexr/0007-lengths-of-damaged-blocks.patch), [8](../ThirdParty/Patches/tinyexr/0008-not-enough-memory-for-the-picture.patch), [9](../ThirdParty/Patches/tinyexr/0009-large-and-small-tiles.patch), [10](../ThirdParty/Patches/tinyexr/0010-integer-channels-and-several-parts.patch) | BSD-3-Clause | [ThirdParty/tinyexr/LICENSE.txt](../ThirdParty/tinyexr/LICENSE.txt) (from the top of `tinyexr.h`) |
@@ -43,9 +44,13 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 
 - **DirectX Shader Compiler**:
   The LLVM-based [DXC project](https://github.com/microsoft/DirectXShaderCompiler) is distributed under the University of Illinois Open Source License; see its licence, [ThirdParty/dxc/LICENSE.TXT](../ThirdParty/dxc/LICENSE.TXT) ([upstream at 8f55958](https://github.com/microsoft/DirectXShaderCompiler/blob/8f5595872e158796195d1b5526761b5a4216bf40/LICENSE.TXT)).
-  The Windows editor zip includes `dxcompiler.dll` and `dxil.dll` when the build or the Vulkan SDK has them; the editor uses the `dxil.dll` of an installed Windows SDK first and the packed one when no SDK copy is found.
+  The Windows editor zip includes `dxcompiler.dll` and `dxil.dll`; the editor uses the `dxil.dll` of an installed Windows SDK first and the packed one when no SDK copy is found.
   `dxil.dll` is Microsoft's, from the redistributable files of the Windows SDK (`Redist/D3D`), and not open source: the [Microsoft Software License Terms](../ThirdParty/dxc/LICENSE-MS.txt) apply to it, and who uses or passes on the packed file accepts them.
   The licence of PrismLab does not cover that file.
+- **Microsoft Visual C++ runtime**:
+  The Windows archives hold the runtime DLLs that the programs import (`msvcp140*.dll`, `vcruntime140*.dll`), unchanged copies from the redistributable files of Visual Studio 2022 (`VC/Redist`).
+  They are Microsoft's and not open source; Microsoft lists them as [files that a program may carry](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files).
+  The licence of PrismLab does not cover them.
 - **Tracy (`v0.14.1`)**:
   - Upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), Copyright (c) 2017–2026 Bartosz Taudul
   - Bundles `libbacktrace` (BSD-3-Clause, [LICENSE](../ThirdParty/tracy/public/libbacktrace/LICENSE)) and `rpmalloc` (public domain)
