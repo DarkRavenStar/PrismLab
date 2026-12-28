@@ -38,7 +38,7 @@ flowchart LR
 
 ## Download
 
-The finished programs are on the **Releases** page of this repository:
+The finished programs are on the [Releases page](https://github.com/DarkRavenStar/PrismLab/releases):
 
 - `PrismLabEditor-Win-x64.zip`: the editor for Windows, with samples and the developer tools.
   Unzip it and double-click `PrismLabEditor.exe`; it needs nothing else installed.
@@ -62,10 +62,9 @@ The same by hand:
    a C++20 compiler (MSVC 2022, Clang or GCC), CMake, Ninja, Git, Python 3.11 or newer and the Vulkan SDK.
    [Docs/BUILDING.md](Docs/BUILDING.md) lists the versions and what each one is for.
 2. Clone the repository with its submodules.
-   Use the clone address of this repository in place of `<repository URL>`:
 
    ```sh
-   git clone --recursive <repository URL> prismlab
+   git clone --recursive https://github.com/DarkRavenStar/PrismLab.git prismlab
    cd prismlab
    ```
 

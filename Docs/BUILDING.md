@@ -82,10 +82,8 @@ each tool is found through an environment variable, then `PATH` and the usual in
 
 ## 2. Get the source
 
-Use the clone address of this repository in place of `<repository URL>`:
-
 ```powershell
-git clone --recursive <repository URL> prismlab
+git clone --recursive https://github.com/DarkRavenStar/PrismLab.git prismlab
 cd prismlab
 python -I Tools/Deps.py status
 ```

@@ -31,7 +31,7 @@ namespace render
 	};
 
 	// Minimum items per job: rows (or items) per job. Below the minimum a job costs more than the rows it carries (measured in
-	// Docs/Modules/Render.md, "Parallel frame preparation").
+	// Docs/Benchmarks/Jobs.md, "Minimum items per job").
 	inline constexpr u32 CULL_MINIMUM_ITEMS_PER_JOB = 2048;
 	// a few chunks per thread so one slow chunk does not stall the join
 	inline constexpr u32 CULL_CHUNKS_PER_THREAD = 4;

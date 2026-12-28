@@ -17,7 +17,7 @@ The editor needs nothing else installed; keep the DLLs next to the program.
 
 The programs are not signed, so Windows may show **Windows protected your PC** the first time.
 Choose **More info**, then **Run anyway**.
-Do this only for an archive from the Releases page of PrismLab; `README.txt` in the archive shows how to compare its checksum.
+Do this only for an archive from the [Releases page of PrismLab](https://github.com/DarkRavenStar/PrismLab/releases); `README.txt` in the archive shows how to compare its checksum.
 If Smart App Control is on in Windows 11, it can block the program without offering that choice.
 
 The first window opens a copper checker material as a node graph, with a live preview of it in the Viewport panel.
