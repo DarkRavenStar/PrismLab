@@ -21,7 +21,7 @@ SDL gives the application its window, input, audio and lifecycle.
 - **`FileLock`** (used):
   the editor's settings; keeps running copies apart while one reads the settings file, changes it and writes it again.
 - **`ThreadQos`** (used):
-  the editor's job-worker start hook (`StartEditorWorker` in `Source/Editor/EditorHost.cpp`) applies the `JOB_WORKER` role to each worker; the job system itself only names its threads with `SetCurrentThreadName` (`Source/Jobs/JobSystem.cpp`).
+  the editor's job-worker start hook (`StartEditorWorker` in `Source/Editor/EditorHost.cpp`) applies the `JOB_WORKER` role to each worker; the job system itself only names its threads with `SetCurrentThreadName` (`Source/Jobs/JobSystemSetup.cpp`).
 - **`Trace`** (used): `Source/Profile/Profile.h`; built as its own small target, `engine::trace`.
 - **`VirtualMemory`** (study):
   tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping.

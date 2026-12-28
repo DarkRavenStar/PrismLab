@@ -1,7 +1,7 @@
 // Source/Render/Vulkan/VulkanDevice.h
-// Native Vulkan 1.3 backend of render::Device (internal: only Device.cpp, the frame-graph executor and the Vulkan sources
-// include it). The native objects of each resource live in arrays indexed by the resource's HandlePool slot, so a Device
-// handle names both the shared record (size, format) and the Vulkan objects.
+// Native Vulkan 1.3 backend of render::Device (internal: only the Device*.cpp files, the frame-graph executor and the Vulkan
+// sources include it). The native objects of each resource live in arrays indexed by the resource's HandlePool slot, so a
+// Device handle names both the shared record (size, format) and the Vulkan objects.
 //
 // Binding: compat layouts mirror SDL GPU's sets (see Device.h) so every SPIR-V blob runs on both backends; descriptor sets for
 // a tuple of resources are written once and cached (DescriptorSetCache.h: a fixed capacity, the set unused longest goes
@@ -488,7 +488,7 @@ namespace render
 			STAGE_COMPUTE = 2,
 		};
 
-		// ------------------------------------------------------------------------------------------------ VulkanDevice.cpp
+		// -------------------------------------------------------------------------------------- the device and its resources
 		// Appends one skipped physical device and its reason ("<name>: <reason>", separated by "; ") into `buffer`, preserving
 		// earlier candidates' reasons instead of keeping only the last device's. Truncates cleanly at `bufferSize`.
 		void AppendPhysicalDeviceRejection(char* buffer, u32 bufferSize, const char* deviceName, const char* reason);
@@ -575,7 +575,7 @@ namespace render
 		// Frees the queued rows whose frame is at most `completedFrame`; nothing while the device is lost.
 		void RunDeferredDestroys(VulkanDevice& vk, u64 completedFrame);
 
-		// ------------------------------------------------------------------------------------------------ VulkanCommands.cpp
+		// ----------------------------------------------------------------------------------- frames, recording and transfers
 		bool BeginVulkanFrame(Device& device);
 
 		void CopyFrameDataStats(const VulkanDevice& vk, FrameStats& stats);

@@ -5,7 +5,7 @@ Target `engine::jobs` (links `engine::core` publicly, `engine::platform` and `en
 
 - Header: [JobSystem.h](../../Source/Jobs/JobSystem.h): the `JobSystem` record and the free functions (`CreateJobSystem`, `Submit`, `Wait`, `ParallelFor`, ...)
 - The rows it points at (queues, per-thread counters, lanes, fiber records): [JobSystemTypes.h](../../Source/Jobs/JobSystemTypes.h)
-- Implementation: [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp)
+- Implementation: [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp) (the scheduler), [JobSystemSetup.cpp](../../Source/Jobs/JobSystemSetup.cpp) (start-up and shutdown) and [JobSystemOptions.cpp](../../Source/Jobs/JobSystemOptions.cpp) (the policy and its names)
 - Debugger views of the queues as job rows: [Jobs.natvis](../../Source/Jobs/Jobs.natvis) (Visual Studio, VS Code `cppvsdbg`, linked into every PDB) and [GDB/JobsPrinters.py](../../Source/Jobs/GDB/JobsPrinters.py) (GDB)
 - Tests: [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp), and the stress scenarios that run under any policy: [JobsStressTests.cpp](../../Source/Jobs/Tests/JobsStressTests.cpp)
 - Benchmark for throughput: [JobsBench.cpp](../../Source/Jobs/Bench/JobsBench.cpp) (only with `ENGINE_JOBS_ENABLE_VARIANTS`)
@@ -77,7 +77,7 @@ They are enumerators that exist only when `JOBS_ENABLE_VARIANTS` is 1: `SPIN_LOC
   `JobSystemDesc`, `JobPolicy` and `JobSystem` have one layout on every target, so there is no ODR difference between a library and a caller built either way.
   The enumerators keep their numbers (`SPIN_LOCKED_DEQUE` is 0, `CHASE_LEV_DEQUE` is 1, ...) in both builds.
 - A value the build does not have (a cast integer, a policy made elsewhere) runs as the production method, and its name prints as `unknown`; `ParseJobPolicy` rejects the names of absent methods.
-- The code that serves the absent methods is still compiled but unreachable (`UsesSharedRing` and its siblings in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp) answer false), so the queue, ring and fiber rows keep one layout.
+- The code that serves the absent methods is still compiled but unreachable (`UsesSharedRing` and its siblings in [JobSystemParts.h](../../Source/Jobs/JobSystemParts.h) answer false), so the queue, ring and fiber rows keep one layout.
 
 ## All usages
 
@@ -380,7 +380,7 @@ With `SUSPEND_FIBER` the waiting job's fiber is parked and the thread continues 
 
 ## How the scheduler works
 
-The scheduler is one file, [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp).
+The scheduler is one file, [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp); creating and destroying the system is in [JobSystemSetup.cpp](../../Source/Jobs/JobSystemSetup.cpp).
 
 ### The life of a job
 
@@ -401,15 +401,15 @@ flowchart TD
 
 1. `Submit` copies the lambda into the 40-byte payload of a 64-byte `Job` ([FillJob](../../Source/Jobs/JobSystem.h#L462)).
    Three `static_assert`s refuse a lambda that is too big, over-aligned or not trivially copyable, because queues move jobs with plain copies.
-2. [SubmitJob](../../Source/Jobs/JobSystem.cpp#L1315) adds one to the counter before the job is visible.
+2. [SubmitJob](../../Source/Jobs/JobSystem.cpp#L675) adds one to the counter before the job is visible.
    Otherwise a fast thief could finish the job and drive the counter to zero while the submitter still has work to push.
    It then pushes on the queue that belongs to the calling thread: queue 0 for the creator, queue `i` for worker `i`, and one extra locked queue for any other thread (`OwnQueueIndex`).
    Submitting from the creator or a worker takes no lock.
-3. [WakeAfterPush](../../Source/Jobs/JobSystem.cpp#L1516) wakes a sleeping worker only if one is asleep (see "Sleeping and waking").
-4. A thread that wants work calls [TryPopJob](../../Source/Jobs/JobSystem.cpp#L2047):
+3. [WakeAfterPush](../../Source/Jobs/JobSystem.cpp#L876) wakes a sleeping worker only if one is asleep (see "Sleeping and waking").
+4. A thread that wants work calls [TryPopJob](../../Source/Jobs/JobSystem.cpp#L1407):
    its own deque (newest first), then the overflow list, then a steal scan.
    A worker that finds nothing there also tries the background lane, then goes idle.
-5. [RunJob](../../Source/Jobs/JobSystem.cpp#L1605) calls the function and [CompleteJobCounter](../../Source/Jobs/JobSystem.cpp#L1654) subtracts one with an acquire-release compare-and-swap.
+5. [RunJob](../../Source/Jobs/JobSystem.cpp#L965) calls the function and [CompleteJobCounter](../../Source/Jobs/JobSystem.cpp#L1014) subtracts one with an acquire-release compare-and-swap.
    So everything the job wrote is visible to the thread that reads zero with `IsCounterDone` (acquire).
 
 Measured floor for this path ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md#inline-mode)):
@@ -440,18 +440,18 @@ flowchart LR
   Thieves write `m_Top`, the owner writes `m_Bottom`, and one shared line would make every push pay for the thieves' traffic.
   The owner also keeps `m_OwnerTop`, its last reading of `m_Top`, to test for a full ring without touching the thieves' line on every push.
   `m_Top` only grows, so a stale value can only make the ring look fuller than it is.
-- **Push** ([ChaseLevPush](../../Source/Jobs/JobSystem.cpp#L471), owner only):
+- **Push** ([ChaseLevPush](../../Source/Jobs/JobSystem.cpp#L309), owner only):
   write the slot words with relaxed stores, then publish with one release store of `m_Bottom`.
   A batch is published with that one store.
   When the ring is full it queues what fits and returns the count, and the caller sends the rest to the overflow list.
-- **Pop** ([ChaseLevPop](../../Source/Jobs/JobSystem.cpp#L502), owner only, newest job first):
+- **Pop** ([ChaseLevPop](../../Source/Jobs/JobSystem.cpp#L340), owner only, newest job first):
   1. Return at once if the deque looks empty (two relaxed loads).
   2. Store `m_Bottom - 1` to claim the newest slot, then a full fence, then read `m_Top`.
      The fence orders "claim" before "look at the thieves".
      Either a thief sees the smaller `m_Bottom`, or the owner sees the thief's larger `m_Top`.
   3. If more than one job was left, no thief can reach this one: copy it out and return.
   4. If it was the last job, race the thieves for it with the same compare-and-swap on `m_Top` that they use, and leave the deque empty either way.
-- **Steal** ([ChaseLevSteal](../../Source/Jobs/JobSystem.cpp#L554), any other thread, oldest job first):
+- **Steal** ([ChaseLevSteal](../../Source/Jobs/JobSystem.cpp#L392), any other thread, oldest job first):
   1. Return `EMPTY` at once if the deque looks empty.
   2. Load `m_Top`, full fence, load `m_Bottom`.
   3. Copy the slot, then compare-and-swap `m_Top` from `top` to `top + 1`.
@@ -495,7 +495,7 @@ In `CHASE_LEV_DEQUE` mode that queue is a spin-locked ring of the same capacity 
 
 ### Sleeping and waking
 
-A worker runs [WorkerMain](../../Source/Jobs/JobSystem.cpp#L2433):
+A worker runs [WorkerMain](../../Source/Jobs/JobSystem.cpp#L1793):
 
 ```mermaid
 stateDiagram-v2
@@ -507,7 +507,7 @@ stateDiagram-v2
     Sleep --> Run: woken by a submit
 ```
 
-- **Poll.** [WaitForWork](../../Source/Jobs/JobSystem.cpp#L2511) calls `HasQueuedJobs` up to `WORKER_IDLE_POLL_COUNT` (256) times with a CPU pause between.
+- **Poll.** [WaitForWork](../../Source/Jobs/JobSystem.cpp#L1871) calls `HasQueuedJobs` up to `WORKER_IDLE_POLL_COUNT` (256) times with a CPU pause between.
   This keeps a worker awake across the short gap between two bursts, so a burst needs no wake-up call.
 - **Sleep.**
   With the default `WAIT_ON_ADDRESS` the worker counts itself in `m_SleeperCount`, reads the epoch `m_WakeCounter`, clears `m_IsWakePending`, fences and checks the queues once more.
@@ -531,7 +531,7 @@ A sleeper pays the wake-up latency of the operating system, which is the floor o
 
 ### Waiting
 
-`Wait(counter)` ([source](../../Source/Jobs/JobSystem.cpp#L2190)) is what makes nesting safe and keeps the caller useful:
+`Wait(counter)` ([source](../../Source/Jobs/JobSystem.cpp#L1550)) is what makes nesting safe and keeps the caller useful:
 
 1. With `SUSPEND_FIBER` it may park instead (see "Fiber wait").
 2. Otherwise it loops until `IsCounterDone`: pop and run any job from `TryPopJob`, even an unrelated one.
@@ -546,12 +546,12 @@ The price is the stack depth (see "Known limits") and, for a lock holder, the de
 
 ### ParallelFor: lazy binary splitting
 
-`ParallelFor(system, name, count, minimumItemsPerJob, fn)` runs `fn(begin, end, chunk)` once per chunk of `minimumItemsPerJob` items ([ParallelForErased](../../Source/Jobs/JobSystem.cpp#L3260)).
+`ParallelFor(system, name, count, minimumItemsPerJob, fn)` runs `fn(begin, end, chunk)` once per chunk of `minimumItemsPerJob` items ([ParallelForErased](../../Source/Jobs/JobSystem.cpp#L2519)).
 
 1. `minimumItemsPerJob` is clamped to `[1, count]`, and the chunk count is `ceil(count / minimumItemsPerJob)`.
    Chunk bounds are computed in 64 bits, so a huge `minimumItemsPerJob` cannot wrap.
 2. One chunk, inline mode or no system: run the chunks on the caller, in order.
-3. Otherwise the caller runs [RunRange](../../Source/Jobs/JobSystem.cpp#L3401) over all chunks and then calls `Wait` on a counter it keeps on its own stack.
+3. Otherwise the caller runs [RunRange](../../Source/Jobs/JobSystem.cpp#L2660) over all chunks and then calls `Wait` on a counter it keeps on its own stack.
 
 ```mermaid
 flowchart TD
@@ -644,10 +644,10 @@ Worker and blocking thread stacks reserve `JOB_THREAD_STACK_BYTES`.
 
 - A new parallel helper:
   build it on `ParallelFor`, which already provides waiting, zone names and inline mode (for example a loop over a `std::vector`).
-- A different queue: change `JobQueue` in [JobSystemTypes.h](../../Source/Jobs/JobSystemTypes.h), and `PushJobs`, `SubmitJob`, `TryPopOwnJob`, `TryPopJob`, `IsQueueEmpty` and the row allocation in `CreateJobSystem` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp).
+- A different queue: change `JobQueue` in [JobSystemTypes.h](../../Source/Jobs/JobSystemTypes.h), and `PushJobs`, `SubmitJob`, `TryPopOwnJob`, `TryPopJob`, `IsQueueEmpty` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp) and the row allocation in [JobSystemSetup.cpp](../../Source/Jobs/JobSystemSetup.cpp).
   The public vocabulary stays.
 - A new method or policy field:
-  add the enumerator behind `JOBS_ENABLE_VARIANTS` (a method that is not the measured best), add its row to the name tables at the end of [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp), and add it to the lists at the top of the variant section in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp) so every loop covers it.
+  add the enumerator behind `JOBS_ENABLE_VARIANTS` (a method that is not the measured best), add its row to the name tables in [JobSystemOptions.cpp](../../Source/Jobs/JobSystemOptions.cpp), and add it to the lists at the top of the variant section in [JobsTests.cpp](../../Source/Jobs/Tests/JobsTests.cpp) so every loop covers it.
 - Job dependencies: submit the dependent job from the first job's last line.
   Or build the dependency order with `engine::graph` and submit the jobs in that order.
 

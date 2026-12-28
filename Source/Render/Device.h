@@ -362,7 +362,7 @@ namespace render
 	// "unknown", "other", "integrated", "discrete", "virtual", "cpu"
 	const char* GetDeviceTypeName(DeviceType type);
 
-	// True when `deviceName` holds the name of a known software rasteriser (SOFTWARE_RASTERIZER_NAMES in Device.cpp, case
+	// True when `deviceName` holds the name of a known software rasteriser (SOFTWARE_RASTERIZER_NAMES in DeviceCreate.cpp, case
 	// ignored); false for null. Only for a backend that reports no device type, or one that reports another type for such a
 	// device.
 	bool IsSoftwareRasterizerName(const char* deviceName);

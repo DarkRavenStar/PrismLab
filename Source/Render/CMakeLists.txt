@@ -41,8 +41,10 @@ if(PRISMLAB_BUILD_APPS)
     # GPU side: Device (native Vulkan and SDL GPU backends), the forward renderer, the material preview.
     add_library(
         prismlab_render_gpu STATIC
-        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SDLTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GPUCuller.cpp ModelImages.cpp ModelViewer.cpp ModelViewerPipelines.cpp ModelViewerModel.cpp ModelViewerGraphMaterial.cpp ModelViewerPasses.cpp ModelViewerPostPasses.cpp ParticleSystem.cpp UI/MSDFTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
-        RenderDocCapture.cpp Vulkan/VulkanLoader.cpp Vulkan/VulkanPipelineCacheFile.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
+        Device.cpp DeviceCreate.cpp DeviceResources.cpp DevicePipelines.cpp DeviceTransfers.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SDLTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GPUCuller.cpp ModelImages.cpp ModelViewer.cpp ModelViewerPipelines.cpp ModelViewerModel.cpp ModelViewerGraphMaterial.cpp ModelViewerPasses.cpp ModelViewerPostPasses.cpp ParticleSystem.cpp UI/MSDFTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
+        RenderDocCapture.cpp Vulkan/VulkanLoader.cpp Vulkan/VulkanPipelineCacheFile.cpp
+        Vulkan/VulkanDevice.cpp Vulkan/VulkanDeviceSelect.cpp Vulkan/VulkanDeviceCreate.cpp Vulkan/VulkanResources.cpp Vulkan/VulkanPipelines.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanFrames.cpp
+        Vulkan/VulkanTransfers.cpp Vulkan/VulkanPlannedBarriers.cpp Vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::render_import prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})
@@ -63,7 +65,9 @@ if(PRISMLAB_BUILD_APPS)
     # Vulkan create-info structs are filled with designated initializers that leave pNext and other fields zero on purpose;
     # clang's and GCC's -Wextra (and clang-cl's /W4) would flag every one of them.
     set_source_files_properties(
-        Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp Device.cpp
+        Vulkan/VulkanDevice.cpp Vulkan/VulkanDeviceSelect.cpp Vulkan/VulkanDeviceCreate.cpp Vulkan/VulkanResources.cpp Vulkan/VulkanPipelines.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanFrames.cpp
+        Vulkan/VulkanTransfers.cpp Vulkan/VulkanPlannedBarriers.cpp Vulkan/VulkanMemory.cpp
+        Device.cpp DeviceCreate.cpp DeviceResources.cpp DevicePipelines.cpp DeviceTransfers.cpp
         PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-missing-field-initializers>"
     )
     engine_target_warnings(prismlab_render_gpu)

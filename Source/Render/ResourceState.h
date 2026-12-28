@@ -10,7 +10,7 @@
 // Example: the depth buffer after the depth prepass, before the Hi-Z build samples it in a compute shader:
 //   before { EARLY_FRAGMENT_TESTS | LATE_FRAGMENT_TESTS, DEPTH_ATTACHMENT_READ | DEPTH_ATTACHMENT_WRITE, DEPTH_ATTACHMENT }
 //   after  { COMPUTE_SHADER, SHADER_SAMPLED_READ, SHADER_READ }
-// The Vulkan backend turns that into one VkImageMemoryBarrier2 (Vulkan/VulkanCommands.cpp, RecordVulkanTransitions).
+// The Vulkan backend turns that into one VkImageMemoryBarrier2 (Vulkan/VulkanPlannedBarriers.cpp, RecordVulkanTransitions).
 //
 // The flag enums print as "A | B" in the Visual Studio, GDB and LLDB debuggers, so a row of states reads as text.
 

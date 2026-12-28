@@ -122,7 +122,7 @@ Every module may also use the layers below the ones it points at.
 2. The library code of engine modules (`Source/Core`, `Source/Jobs`, `Source/Reflect`, `Source/UI`, ...) never includes a header from the application modules (`Source/App`, `Source/Editor`, `Source/CLI`, `Source/Material`, `Source/Render` and `Source/Scene`).
    One UI test includes an editor header.
 3. Only layer 6 and above include SDL GPU or Vulkan headers.
-   The calls are in `Device.cpp`, `MaterialProgram.cpp`, `Source/Render/Vulkan` and the editor's rendering files.
+   The calls are in the `Device*.cpp` files, `MaterialProgram.cpp`, `Source/Render/Vulkan` and the editor's rendering files.
    Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `Source/Reflect` and on the header it was generated from.
 

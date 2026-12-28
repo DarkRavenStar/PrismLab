@@ -1,8 +1,8 @@
 // Source/Jobs/JobSystemTypes.h
 // The rows a JobSystem works on: one queue and one statistics block per thread, the shared ring, the lanes (overflow,
 // blocking, background), the sleep state and the fiber records. JobSystem (JobSystem.h) points at arrays of these.
-// Plain records; the code that reads and writes them is the free functions in JobSystem.cpp.
-// Who includes it: JobSystem.cpp, tests that look at a queue, and anyone who wants to read the rows in code. The
+// Plain records; the code that reads and writes them is the free functions in JobSystem.cpp and JobSystemSetup.cpp.
+// Who includes it: the JobSystem*.cpp files, tests that look at a queue, and anyone who wants to read the rows in code. The
 // debugger needs no include: Source/Jobs/Jobs.natvis (Visual Studio, VS Code cppvsdbg) and GDB/JobsPrinters.py (gdb)
 // show a JobQueue's live range as Job rows, because the Chase-Lev slots are atomic words and unreadable raw.
 // Kept apart from JobSystem.h because the lanes hold a std::mutex, a std::condition_variable and a std::deque, and every
@@ -60,7 +60,7 @@ namespace jobs
 	// One deque per thread. The owner pushes and pops at the BACK (LIFO: the job it just created is probably still hot in
 	// cache); thieves take from the FRONT (FIFO: the oldest job is usually the biggest, e.g. a system that will fan out).
 	// alignas keeps two queues off one cache line, otherwise a thief spinning on one lock slows another thread's push.
-	// Two layouts in one row, one used per queue (IsLockedQueue in JobSystem.cpp decides):
+	// Two layouts in one row, one used per queue (IsLockedQueue in JobSystemParts.h decides):
 	//   - Spin-locked ring (first cache line): m_Tail - m_Head is the number of queued jobs (u32 wrap-around is harmless,
 	//     only the difference and the masked index are used); full when that difference exceeds m_IndexMask. m_Head,
 	//     m_Tail and m_Ring are touched only while holding m_Lock.

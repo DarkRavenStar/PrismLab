@@ -20,6 +20,7 @@
 //   LAZY_BINARY_SPLITTING: ParallelFor runs its range on the caller and gives away the upper half whenever the caller's
 //     queue is empty (a thief took the last half), so a few jobs carry all chunks instead of one job per chunk.
 //   ONE_JOB_PER_CHUNK_BATCHED: ParallelFor submits its per-chunk jobs through SubmitBatch, 64 at a time.
+// Creating and destroying a system is in JobSystemSetup.cpp, the policy names and parsing in JobSystemOptions.cpp.
 // Where the numbers are: Docs/Modules/Jobs.md ("Measurements", "Wake-up cost") and Docs/Benchmarks/Jobs.md.
 
 #include "Jobs/JobSystem.h"
@@ -28,36 +29,18 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <mutex>
 #include <new>
-#include <string_view>
 #include <thread>
-#include <utility>
-
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <process.h>
-#else
-#include <pthread.h>
-#endif
 
 #include "Fiber.h"
 
 #include "Core/Assert.h"
 #include "Core/MemoryContext.h"
-#include "Core/StdAllocator.h"
+#include "Jobs/JobSystemParts.h"
 #include "Jobs/JobSystemTypes.h"
-#include "Platform/ThreadQos.h"
 #include "Profile/Profile.h"
 
 #if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
@@ -73,80 +56,6 @@
 
 namespace
 {
-	// `count` rows from the system's allocator, each default-initialised as new T[count] would (rows hold atomics,
-	// mutexes or threads). Null for a count of 0; logs and aborts when there is no memory.
-	template <typename T>
-	T* AllocateRows(core::Allocator allocator, u64 count)
-	{
-		if (count == 0)
-		{
-			return nullptr;
-		}
-
-		if (count > core::MAX_ALLOCATION_BYTES / sizeof(T))
-		{
-			core::ReportStdAllocatorOutOfMemory(core::MAX_ALLOCATION_BYTES);
-		}
-
-		T* rows = static_cast<T*>(core::Allocate(allocator, sizeof(T) * count, alignof(T)));
-
-		if (rows == nullptr)
-		{
-			core::ReportStdAllocatorOutOfMemory(sizeof(T) * count);
-		}
-
-		for (u64 i = 0; i < count; ++i)
-		{
-			::new (static_cast<void*>(rows + i)) T;
-		}
-
-		return rows;
-	}
-
-	// Destroys and frees what AllocateRows returned for the same count.
-	template <typename T>
-	void FreeRows(core::Allocator allocator, T* rows, u64 count)
-	{
-		if (rows == nullptr)
-		{
-			return;
-		}
-
-		for (u64 i = 0; i < count; ++i)
-		{
-			rows[i].~T();
-		}
-
-		core::Free(allocator, rows, sizeof(T) * count, alignof(T));
-	}
-
-	// One record from the system's allocator, released with core::Destroy; logs and aborts when there is no memory.
-	template <typename T, typename... Arguments>
-	T* CreateRecord(core::Allocator allocator, Arguments&&... arguments)
-	{
-		T* record = core::Create<T>(allocator, std::forward<Arguments>(arguments)...);
-
-		if (record == nullptr)
-		{
-			core::ReportStdAllocatorOutOfMemory(sizeof(T));
-		}
-
-		return record;
-	}
-
-	// Room for a job thread's name ("Job worker 27"); Linux keeps 15 bytes of it, which these names fit.
-	constexpr std::size_t JOB_THREAD_NAME_CAPACITY = 32;
-
-	// Names a job thread in the debugger and, when Tracy runs, in its timeline: "Job worker 3", "Job blocking 0".
-	void NameJobThread(const char* role, u32 index)
-	{
-		char name[JOB_THREAD_NAME_CAPACITY];
-		std::snprintf(name, sizeof(name), "Job %s %u", role, index);
-		// Best effort: the name only helps a debugger, and an older Windows answers NOT_SUPPORTED.
-		MARK_UNUSED(platform::SetCurrentThreadName(name));
-		profile::SetThreadName(name);
-	}
-
 	// How many pause instructions a waiting thread burns before it starts yielding its time slice. Never sleeps: the
 	// jobs it waits for are running on other threads and may finish any microsecond.
 	constexpr u32 WAIT_SPINS_BEFORE_YIELD = 64;
@@ -158,18 +67,6 @@ namespace
 	constexpr u32 WORKER_SLEEP_TIMEOUT_MILLISECONDS = 2;
 	// ParallelForType::ONE_JOB_PER_CHUNK_BATCHED: chunk jobs built on the stack per SubmitBatch call (64 records = 4 KB of stack).
 	constexpr u32 PARALLEL_FOR_BATCH_JOB_COUNT = 64;
-	// JobQueueType::SHARED_RING_BUFFER: the one ring holds this many per-thread capacities (see AllocateSharedRing).
-	constexpr u32 SHARED_RING_CAPACITY_MULTIPLIER = 4;
-
-	// The benchmark-only methods (JOBS_ENABLE_VARIANTS) as questions about a system. Without the switch their enumerators do not
-	// exist, so each answers false and the branches that serve them are constant-false code the compiler drops; CreateJobSystem
-	// has already replaced any other value by the production method (see ProductionMethodOrRequested).
-	// True when idle workers wait on the wake epoch (futex) with no timeout: the default. A wake backstop above 0 puts them on
-	// the mutex and condition variable with a timeout instead, so no job nobody waits for stays queued past it.
-	inline bool SleepsOnFutex(const jobs::JobSystem& system)
-	{
-		return system.m_WakeType == jobs::JobWakeType::WAIT_ON_ADDRESS && system.m_WakeBackstopMilliseconds == 0;
-	}
 
 	// How long a sleeping worker waits on the condition variable. The wake backstop sets it for WAIT_ON_ADDRESS only:
 	// JobWakeType::CONDITION_VARIABLE keeps its own fixed timeout whatever the backstop says.
@@ -179,36 +76,6 @@ namespace
 			system.m_WakeType == jobs::JobWakeType::WAIT_ON_ADDRESS && system.m_WakeBackstopMilliseconds != 0;
 
 		return hasBackstop ? system.m_WakeBackstopMilliseconds : WORKER_SLEEP_TIMEOUT_MILLISECONDS;
-	}
-
-	inline bool UsesSharedRing(const jobs::JobSystem& system)
-	{
-#if JOBS_ENABLE_VARIANTS
-		return system.m_QueueType == jobs::JobQueueType::SHARED_RING_BUFFER;
-#else
-		MARK_UNUSED(system);
-		return false;
-#endif
-	}
-
-	inline bool UsesSpinLockedDeques(const jobs::JobSystem& system)
-	{
-#if JOBS_ENABLE_VARIANTS
-		return system.m_QueueType == jobs::JobQueueType::SPIN_LOCKED_DEQUE;
-#else
-		MARK_UNUSED(system);
-		return false;
-#endif
-	}
-
-	inline bool WaitsBySuspendingFibers(const jobs::JobSystem& system)
-	{
-#if JOBS_ENABLE_VARIANTS
-		return system.m_WaitType == jobs::JobWaitType::SUSPEND_FIBER;
-#else
-		MARK_UNUSED(system);
-		return false;
-#endif
 	}
 
 	inline bool SubmitsChunksInBatches(const jobs::JobSystem& system)
@@ -221,19 +88,6 @@ namespace
 #endif
 	}
 
-	// A value the build does not offer (a cast integer, a JobPolicy made with another build's names) runs as the production
-	// method instead of as an undefined state; with JOBS_ENABLE_VARIANTS every named value is kept.
-	template <typename Type>
-	Type ProductionMethodOrRequested(Type requested, Type production)
-	{
-#if JOBS_ENABLE_VARIANTS
-		MARK_UNUSED(production);
-		return requested;
-#else
-		MARK_UNUSED(requested);
-		return production;
-#endif
-	}
 #if JOBS_HAS_FIBERS
 	// JobWaitType::SUSPEND_FIBER: a waiting fiber first runs the jobs on top of its own deque (see WaitBySuspending).
 	constexpr bool OWN_JOBS_BEFORE_PARKING = true;
@@ -271,9 +125,6 @@ namespace
 	};
 
 	thread_local BlockingThreadSlot t_BlockingThreadSlot;
-	// Source of JobSystem::m_SystemId; 0 is never handed out, so an untouched slot matches no system.
-	std::atomic<u64> g_NextSystemId{ 1 };
-
 #if JOBS_ENABLE_VARIANTS
 	// Test hook (jobs::DropNextSleepNotifications): the sleep notifications still to be dropped, and how many were. Test builds
 	// only; a production build has neither the rows nor the check in WakeOneSleeper.
@@ -342,19 +193,6 @@ namespace
 		state = x;
 
 		return x;
-	}
-
-	// The ring index is `counter & mask`, so the capacity must be a power of two (minimum 2).
-	u32 RoundUpToPowerOfTwo(u32 value)
-	{
-		u32 power = 2;
-
-		while (power < value)
-		{
-			power <<= 1;
-		}
-
-		return power;
 	}
 
 	// ParallelFor: ceil(count / minimumItemsPerJob) without `count + minimumItemsPerJob - 1`, which wraps in 32 bits when minimumItemsPerJob is near UINT32_MAX
@@ -686,7 +524,6 @@ namespace
 
 		return enqueuePosition == dequeuePosition;
 	}
-
 } // namespace
 
 namespace jobs
@@ -702,16 +539,6 @@ namespace jobs
 	// Free functions on the JobSystem record. The public ones are declared in JobSystem.h; these are the internal steps,
 	// declared here because they call each other in both directions.
 
-	// True when queue `index` uses the spin-locked ring code (every queue in SPIN_LOCKED_DEQUE mode, else the foreign queue).
-	inline bool IsLockedQueue(const jobs::JobSystem& system, u32 index)
-	{
-		const bool isSpinLocked = UsesSpinLockedDeques(system);
-
-		return isSpinLocked || index == system.m_QueueCount;
-	}
-
-	// The destructor's second half: stops the blocking threads after the workers have joined.
-	void StopBlockingLane(jobs::JobSystem& system);
 	// A full ring: queues the jobs that did not fit in the overflow list (any thread takes them, see TryPopJob).
 	void PushOverflowJobs(jobs::JobSystem& system, u32 ownQueueIndex, const jobs::Job* batch, u32 count);
 	// The oldest job of the overflow list, if any.
@@ -732,9 +559,6 @@ namespace jobs
 	void RunJob(jobs::JobSystem& system, u32 self, jobs::Job& job);
 	// Calls the job's function, inside a profile zone named after the job while Source/Profile captures.
 	void CallJobFunction(const jobs::JobSystem& system, jobs::Job& job);
-	// The end of every job: one less pending in its counter (release), resuming a parked fiber waiter if this was the last
-	// job (see COUNTER_WAITER_BIT).
-	void CompleteJobCounter(jobs::Counter* counter);
 	// The oldest background job, if any.
 	bool TryPopBackgroundJob(jobs::JobSystem& system, jobs::Job& job);
 	// Counts one acquisition of the background lane's mutex (call it under the lock).
@@ -742,9 +566,6 @@ namespace jobs
 	void RunBackgroundJob(jobs::JobSystem& system, jobs::Job& job);
 	// A worker with nothing else to run takes one, within the worker limit; false when none was run.
 	bool TryRunBackgroundJob(jobs::JobSystem& system);
-	// The loop of one blocking thread: take the oldest blocking job, run it, until the system is destroyed.
-	// `scratchSlot` is what CurrentScratchSlot returns on this thread.
-	void BlockingThreadMain(jobs::JobSystem& system, u32 scratchSlot);
 	// Own queue from the back first (LIFO), then the overflow list, then one job from the front of another thread's queue
 	// (FIFO steal). False when all of them were empty or busy.
 	bool TryPopJob(jobs::JobSystem& system, u32 self, jobs::Job& job);
@@ -756,8 +577,6 @@ namespace jobs
 	bool TryPopIsolatedJob(jobs::JobSystem& system, u32 self, jobs::Job& job);
 	// RunJob for a job submitted inside a region: runs it in a region, so its own waits stay isolated too.
 	void RunIsolatedJob(jobs::JobSystem& system, u32 self, jobs::Job& job);
-	// The worker loop: run, poll, then sleep (see the sleeper scheme above WorkerMain).
-	void WorkerMain(jobs::JobSystem& system, u32 threadIndex);
 	// Lock-free approximate check of every queue size; idle workers use it to decide whether to sleep.
 	bool HasQueuedJobs(const jobs::JobSystem& system);
 	// The idle part of the worker loop: poll the queues, then sleep unless `canSleep` is false. Returns true when the
@@ -765,11 +584,6 @@ namespace jobs
 	bool WaitForWork(jobs::JobSystem& system, bool canSleep);
 	// After a sleep: wake the next sleeper if work is still queued (the chained wake-up, see WakeOneSleeper).
 	void WakeAnotherWorker(jobs::JobSystem& system);
-	void CreateFiberThreads(jobs::JobSystem& system);
-	void DestroyFiberThreads(jobs::JobSystem& system);
-#if JOBS_HAS_FIBERS && defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
-	void RetirePooledFibers(jobs::JobSystem& system, FiberThread& fiberThread);
-#endif
 	// JobWaitType::SUSPEND_FIBER. The calling thread's fiber state: the creator's or a worker's, null for other threads.
 	FiberThread* CurrentFiberThread(const jobs::JobSystem& system);
 	// Runs own-deque jobs, then parks; false when the caller must help instead (see WaitBySuspending).
@@ -778,8 +592,6 @@ namespace jobs
 	bool WaitOnFiber(jobs::JobSystem& system, FiberThread& fiberThread, jobs::Counter& counter);
 	// The scheduler loop every pooled fiber and every worker's own fiber runs (see "Fiber wait" below).
 	void RunFiberLoop(jobs::JobSystem& system, FiberThread& fiberThread);
-	// Switches this thread to `to`, then finishes what the fiber that switched back to us left to do.
-	void SwitchThreadToFiber(jobs::JobSystem& system, FiberThread& fiberThread, SuspendedFiber* to);
 	void FinishFiberSwitch(jobs::JobSystem& system, FiberThread& fiberThread);
 	// Resumes the oldest ready parked fiber of this thread, releasing the running one to the pool; false if none.
 	bool ResumeReadyFiber(jobs::JobSystem& system, FiberThread& fiberThread);
@@ -797,323 +609,6 @@ namespace jobs
 	// threads could take them.
 	void RunRange(const RangeJob* task, u32 first, u32 last);
 
-	struct JobThread
-	{
-#if defined(_WIN32)
-		HANDLE m_Thread = nullptr;
-#else
-		pthread_t m_Thread{};
-#endif
-		JobSystem* m_System = nullptr;
-		u32 m_Index = 0;
-		u32 m_NameIndex = 0;
-		WorkerStartCallback m_Callback = nullptr;
-		void* m_UserData = nullptr;
-		bool m_IsBlocking = false;
-	};
-
-#if defined(_WIN32)
-	u32 __stdcall JobThreadEntry(void* argument)
-#else
-	void* JobThreadEntry(void* argument)
-#endif
-	{
-		JobThread& thread = *static_cast<JobThread*>(argument);
-		NameJobThread(thread.m_IsBlocking ? "blocking" : "worker", thread.m_NameIndex);
-
-		if (thread.m_Callback != nullptr)
-		{
-			thread.m_Callback(thread.m_UserData, thread.m_Index);
-		}
-
-		if (thread.m_IsBlocking)
-		{
-			BlockingThreadMain(*thread.m_System, thread.m_Index);
-		}
-		else
-		{
-			WorkerMain(*thread.m_System, thread.m_Index);
-		}
-#if defined(_WIN32)
-		return 0;
-#else
-		return nullptr;
-#endif
-	}
-
-	// Abort rather than unwind while previously started threads still use the system.
-	void StartThreadOrAbort(JobThread& thread)
-	{
-#if defined(_WIN32)
-		thread.m_Thread = reinterpret_cast<HANDLE>
-		(
-			_beginthreadex(nullptr, JOB_THREAD_STACK_BYTES, JobThreadEntry, &thread, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr)
-		);
-
-		const bool isStarted = thread.m_Thread != nullptr;
-#else
-		pthread_attr_t attributes;
-		const bool isInitialized = pthread_attr_init(&attributes) == 0;
-
-		if (!isInitialized)
-		{
-			std::abort();
-		}
-
-		const bool isStackSizeSet = pthread_attr_setstacksize(&attributes, JOB_THREAD_STACK_BYTES) == 0;
-
-		if (!isStackSizeSet)
-		{
-			std::abort();
-		}
-
-		const bool isStarted = pthread_create(&thread.m_Thread, &attributes, JobThreadEntry, &thread) == 0;
-		pthread_attr_destroy(&attributes);
-#endif
-		if (!isStarted)
-		{
-			std::abort();
-		}
-	}
-
-	void JoinThreadOrAbort(JobThread& thread)
-	{
-#if defined(_WIN32)
-		const bool isJoined = WaitForSingleObject(thread.m_Thread, INFINITE) == WAIT_OBJECT_0;
-		const bool isClosed = CloseHandle(thread.m_Thread) != 0;
-
-		if (!isClosed)
-		{
-			std::abort();
-		}
-#else
-		const bool isJoined = pthread_join(thread.m_Thread, nullptr) == 0;
-#endif
-		if (!isJoined)
-		{
-			std::abort();
-		}
-	}
-
-	jobs::JobSystem::JobSystem(const JobSystemDesc& desc)
-	{
-		CreateJobSystem(*this, desc);
-	}
-
-	jobs::JobSystem::JobSystem(u32 workerThreadCount)
-	{
-		CreateJobSystem(*this, JobSystemDesc{ .m_WorkerThreadCount = workerThreadCount });
-	}
-
-	jobs::JobSystem::~JobSystem()
-	{
-		DestroyJobSystem(*this);
-	}
-
-	// The scalar settings of a new system, and the creator's thread slot. The first part of CreateJobSystem.
-	static void ConfigureJobSystem(jobs::JobSystem& system, const JobSystemDesc& desc)
-	{
-		system.m_Allocator = desc.m_Allocator;
-		system.m_QueueCount = desc.m_WorkerThreadCount + 1;
-		system.m_StealSeed = desc.m_StealSeed ? desc.m_StealSeed : 1;
-		system.m_QueueType = ProductionMethodOrRequested(desc.m_QueueType, jobs::JobQueueType::CHASE_LEV_DEQUE);
-
-		system.m_WakeType = ProductionMethodOrRequested(desc.m_WakeType, jobs::JobWakeType::WAIT_ON_ADDRESS);
-		system.m_WakeBackstopMilliseconds = std::min(desc.m_WakeBackstopMilliseconds, jobs::MAXIMUM_WAKE_BACKSTOP_MILLISECONDS);
-
-		system.m_ParallelForType =
-			ProductionMethodOrRequested(desc.m_ParallelForType, jobs::ParallelForType::LAZY_BINARY_SPLITTING);
-
-		// No fiber backend: help (Fiber.h).
-		system.m_WaitType =
-			JOBS_HAS_FIBERS ? ProductionMethodOrRequested(desc.m_WaitType, jobs::JobWaitType::HELP) : jobs::JobWaitType::HELP;
-		system.m_FiberStackSize = desc.m_FiberStackSize;
-		system.m_FibersPerThread = desc.m_FibersPerThread != 0 ? desc.m_FibersPerThread : 1;
-		system.m_SystemId = g_NextSystemId.fetch_add(1, std::memory_order_relaxed);
-		system.m_CreatorThreadId = std::this_thread::get_id();
-
-		// Remember the creator in its thread slot, so OwnQueueIndex finds queue 0 without asking the OS for the thread id
-		// on every submit and wait. Only an empty slot is taken: a worker of another system that creates this one keeps
-		// its own identity there (it then goes through the thread-id comparison, which is correct, only slower).
-		if (t_ThreadSlot.m_SystemId == 0)
-		{
-			t_ThreadSlot.m_SystemId = system.m_SystemId;
-			t_ThreadSlot.m_Index = 0;
-		}
-
-		system.m_ScannedQueueCount = system.m_QueueCount + (system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE ? 1 : 0);
-	}
-
-	// One ring for everybody (UsesSharedRing): the cells all start free.
-	static void AllocateSharedRing(jobs::JobSystem& system, const core::Allocator& allocator, u32 capacity)
-	{
-		// One ring for everybody, SHARED_RING_CAPACITY_MULTIPLIER per-thread rings' worth: a single producer gets more room than its
-		// own deque would give it, without 128 bytes x capacity x threads (16 MB at 28 threads) per system.
-		const u32 cellCount = RoundUpToPowerOfTwo(capacity * SHARED_RING_CAPACITY_MULTIPLIER);
-		system.m_SharedRing = CreateRecord<jobs::SharedRingBuffer>(allocator);
-		system.m_SharedRing->m_Cells = AllocateRows<jobs::RingCell>(allocator, cellCount);
-		system.m_SharedRing->m_IndexMask = cellCount - 1;
-
-		for (u32 i = 0; i < cellCount; ++i)
-		{
-			// cell i is free for position i
-			system.m_SharedRing->m_Cells[i].m_Sequence.store(i, std::memory_order_relaxed);
-		}
-	}
-
-	// The per-queue rings, or the per-queue slots of a lock-free queue.
-	// Not analysed: this runs inside CreateJobSystem before any worker thread exists, so the rings are set with no lock held.
-	static void AllocateQueueStorage(jobs::JobSystem& system, const core::Allocator& allocator, u32 capacity)
-		CORE_NO_THREAD_SAFETY_ANALYSIS
-	{
-		for (u32 i = 0; i < system.m_ScannedQueueCount; ++i)
-		{
-			if (IsLockedQueue(system, i))
-			{
-				system.m_Queues[i].m_Ring = AllocateRows<jobs::Job>(allocator, capacity);
-			}
-			else
-			{
-				system.m_Queues[i].m_Slots = AllocateRows<jobs::JobSlot>(allocator, capacity);
-			}
-
-			system.m_Queues[i].m_IndexMask = capacity - 1;
-		}
-	}
-
-	// The queue rows and the sleep state, then the storage the queue type needs.
-	static void AllocateQueues(jobs::JobSystem& system, const JobSystemDesc& desc, const core::Allocator& allocator)
-	{
-		system.m_Queues = AllocateRows<jobs::JobQueue>(allocator, system.m_QueueCount + 1);
-		system.m_ThreadStats = AllocateRows<JobThreadStats>(allocator, system.m_QueueCount + 1);
-		// This catches an allocator that ignores the alignment of the rows.
-		CORE_ASSERT(reinterpret_cast<std::uintptr_t>(system.m_Queues) % CACHE_LINE_BYTES == 0);
-		CORE_ASSERT(reinterpret_cast<std::uintptr_t>(system.m_ThreadStats) % CACHE_LINE_BYTES == 0);
-		system.m_SleepState = CreateRecord<SleepState>(allocator);
-		const u32 capacity = RoundUpToPowerOfTwo(std::min(desc.m_QueueCapacity, MAXIMUM_QUEUE_CAPACITY));
-
-		if (UsesSharedRing(system))
-		{
-			AllocateSharedRing(system, allocator, capacity);
-		}
-		else
-		{
-			AllocateQueueStorage(system, allocator, capacity);
-		}
-	}
-
-	// The overflow, blocking and background lanes. Only a system with worker threads has them.
-	// Not analysed: this runs inside CreateJobSystem before any worker or blocking thread exists, so the lanes' rings are set
-	// with no lock held.
-	static void CreateLanes(
-		jobs::JobSystem& system,
-		const JobSystemDesc& desc,
-		const core::Allocator& allocator,
-		u32 blockingThreadCount
-	) CORE_NO_THREAD_SAFETY_ANALYSIS
-	{
-		system.m_ShouldRecordJobZones = desc.m_ShouldRecordJobZones;
-
-		if (desc.m_WorkerThreadCount != 0)
-		{
-			system.m_OverflowLane = CreateRecord<OverflowLane>(allocator, allocator);
-		}
-
-		const u32 blockingQueueCapacity = std::min(desc.m_BlockingQueueCapacity, MAXIMUM_LANE_QUEUE_CAPACITY);
-
-		const u32 backgroundQueueCapacity = std::min(desc.m_BackgroundQueueCapacity, MAXIMUM_LANE_QUEUE_CAPACITY);
-
-		if (desc.m_WorkerThreadCount != 0 && blockingThreadCount != 0)
-		{
-			system.m_BlockingLane = CreateRecord<BlockingJobQueue>(allocator);
-			system.m_BlockingLane->m_Capacity = blockingQueueCapacity != 0 ? blockingQueueCapacity : 1;
-			system.m_BlockingLane->m_Ring = AllocateRows<jobs::Job>(allocator, system.m_BlockingLane->m_Capacity);
-		}
-
-		if (desc.m_WorkerThreadCount != 0 && backgroundQueueCapacity != 0)
-		{
-			const u32 workerCount = desc.m_WorkerThreadCount;
-			const u32 maxWorkers = workerCount > 1 ? workerCount - 1 : 1;
-			const u32 shareWorkers = workerCount * DEFAULT_BACKGROUND_WORKER_PERCENT / 100;
-			// maxWorkers is at least 1
-			const u32 defaultLimit = std::clamp(shareWorkers, 1u, maxWorkers);
-
-			system.m_BackgroundLane = CreateRecord<BackgroundJobQueue>(allocator);
-			system.m_BackgroundLane->m_Capacity = backgroundQueueCapacity;
-			system.m_BackgroundLane->m_Ring = AllocateRows<jobs::Job>(allocator, system.m_BackgroundLane->m_Capacity);
-
-			system.m_BackgroundLane->m_WorkerLimit =
-				desc.m_BackgroundWorkerLimit != 0 ? desc.m_BackgroundWorkerLimit : defaultLimit;
-		}
-	}
-
-	// Both tables and counts exist before any thread reads them.
-	static void StartWorkerThreads(
-		jobs::JobSystem& system,
-		const JobSystemDesc& desc,
-		const core::Allocator& allocator,
-		u32 blockingThreadCount
-	)
-	{
-		system.m_WorkerThreads = AllocateRows<JobThread>(allocator, desc.m_WorkerThreadCount);
-		system.m_WorkerThreadCount = desc.m_WorkerThreadCount;
-		const u32 startedBlockingThreadCount = system.m_BlockingLane != nullptr ? blockingThreadCount : 0;
-		system.m_BlockingThreads = AllocateRows<JobThread>(allocator, startedBlockingThreadCount);
-		system.m_BlockingThreadCount = startedBlockingThreadCount;
-
-		for (u32 i = 0; i < system.m_WorkerThreadCount; ++i)
-		{
-			JobThread& thread = system.m_WorkerThreads[i];
-			thread.m_System = &system;
-			thread.m_Index = i + 1;
-			thread.m_NameIndex = thread.m_Index;
-			thread.m_Callback = desc.m_WorkerStartCallback;
-			thread.m_UserData = desc.m_WorkerStartUserData;
-			StartThreadOrAbort(thread);
-		}
-	}
-
-	static void StartBlockingThreads(jobs::JobSystem& system, const JobSystemDesc& desc)
-	{
-		for (u32 i = 0; i < system.m_BlockingThreadCount; ++i)
-		{
-			JobThread& thread = system.m_BlockingThreads[i];
-			thread.m_System = &system;
-			// Scratch slots follow the creator and the workers.
-			thread.m_Index = system.m_QueueCount + i;
-			thread.m_NameIndex = i;
-			thread.m_Callback = desc.m_BlockingThreadStartCallback;
-			thread.m_UserData = desc.m_BlockingThreadStartUserData;
-			thread.m_IsBlocking = true;
-			StartThreadOrAbort(thread);
-		}
-	}
-
-	// The creating thread becomes thread 0 and keeps queue 0.
-	void CreateJobSystem(jobs::JobSystem& system, const JobSystemDesc& desc)
-	{
-		CORE_ASSERT_MESSAGE(system.m_QueueCount == 0, "CreateJobSystem on a system that is running: DestroyJobSystem it first");
-
-		ConfigureJobSystem(system, desc);
-		const core::Allocator allocator = system.m_Allocator;
-		AllocateQueues(system, desc, allocator);
-
-		const bool isFiberWait = WaitsBySuspendingFibers(system);
-
-		if (isFiberWait && desc.m_WorkerThreadCount != 0)
-		{
-			CreateFiberThreads(system);
-		}
-
-		// A desc built by hand can ask for more than the policy parser accepts: lower it instead of aborting on the
-		// allocation.
-		const u32 blockingThreadCount = std::min(desc.m_BlockingThreadCount, MAXIMUM_BLOCKING_THREAD_COUNT);
-
-		CreateLanes(system, desc, allocator, blockingThreadCount);
-		StartWorkerThreads(system, desc, allocator, blockingThreadCount);
-		StartBlockingThreads(system, desc);
-	}
-
 #if JOBS_ENABLE_VARIANTS
 	void DropNextSleepNotifications(u32 count)
 	{
@@ -1126,163 +621,28 @@ namespace jobs
 		return g_SleepNotificationsDropped.load(std::memory_order_relaxed);
 	}
 #endif
-} // namespace jobs
 
-namespace
-{
-	// The first part of DestroyJobSystem: raises m_ShouldQuit, wakes every sleeping worker and joins them all.
-	void WakeAndJoinWorkers(jobs::JobSystem& system)
+	// The creating thread of a new system takes its thread slot (CreateJobSystem).
+	void ClaimCreatorThreadSlot(const jobs::JobSystem& system)
 	{
-		system.m_ShouldQuit.store(true);
-
-		if (SleepsOnFutex(system))
+		// Remember the creator in its thread slot, so OwnQueueIndex finds queue 0 without asking the OS for the thread id
+		// on every submit and wait. Only an empty slot is taken: a worker of another system that creates this one keeps
+		// its own identity there (it then goes through the thread-id comparison, which is correct, only slower).
+		if (t_ThreadSlot.m_SystemId == 0)
 		{
-			// seq_cst after the quit store: a sleeper whose epoch read sees this bump also sees m_ShouldQuit (WorkerMain).
-			system.m_WakeCounter.fetch_add(1);
-			system.m_WakeCounter.notify_all();
-		}
-		else
-		{
-			// Taking the sleep mutex orders the quit store before any worker re-checks its predicate, so none can miss the
-			// notify below and sleep through shutdown (the timeout would catch it anyway, this just makes it prompt).
-			{
-				core::MutexLock lock(system.m_SleepState->m_Mutex);
-			}
-			system.m_SleepState->m_ConditionVariable.notify_all();
-		}
-
-		for (u32 i = 0; i < system.m_WorkerThreadCount; ++i)
-		{
-			jobs::JoinThreadOrAbort(system.m_WorkerThreads[i]);
+			t_ThreadSlot.m_SystemId = system.m_SystemId;
+			t_ThreadSlot.m_Index = 0;
 		}
 	}
-} // namespace
 
-namespace jobs
-{
-
-	// Stops the workers and frees everything. Jobs still queued are dropped, never run: callers Wait() on their counters
-	// first. A worker that is in the middle of a job finishes it before it sees m_ShouldQuit.
-	// Order: workers first, blocking threads second. A running worker job may still call SubmitBlocking (a broken contract,
-	// which asserts), so the blocking lane must outlive every worker; freeing it first would be a use after free. A running
-	// blocking job that submits normal jobs and waits needs no worker: Wait runs them on its own thread.
-	// Not analysed: the rings are freed after every worker has joined, so no thread can take a queue lock or a lane mutex.
-	void DestroyJobSystem(jobs::JobSystem& system) CORE_NO_THREAD_SAFETY_ANALYSIS
+	// Gives the slot back when the system is destroyed (DestroyJobSystem).
+	void ReleaseCreatorThreadSlot(const jobs::JobSystem& system)
 	{
-		if (system.m_QueueCount == 0)
-		{
-			return; // never created, or destroyed already
-		}
-
-		WakeAndJoinWorkers(system);
-		StopBlockingLane(system);
-
-		if (system.m_FiberThreads)
-		{
-			DestroyFiberThreads(system);
-		}
-
-		const core::Allocator allocator = system.m_Allocator;
-		// after every thread joined; queued jobs are dropped like the ones in the rings
-		core::Destroy(allocator, system.m_OverflowLane);
-		system.m_OverflowLane = nullptr;
-
-		if (system.m_BackgroundLane != nullptr)
-		{
-			// after the workers joined; queued jobs are dropped like normal ones
-			FreeRows(allocator, system.m_BackgroundLane->m_Ring, system.m_BackgroundLane->m_Capacity);
-
-			core::Destroy(allocator, system.m_BackgroundLane);
-		}
-
 		if (t_ThreadSlot.m_SystemId == system.m_SystemId)
 		{
 			// destroyed on its creator thread: free the slot for the next system
 			t_ThreadSlot.m_SystemId = 0;
 		}
-
-		for (u32 i = 0; i <= system.m_QueueCount; ++i)
-		{
-			const u64 capacity = static_cast<u64>(system.m_Queues[i].m_IndexMask) + 1;
-			FreeRows(allocator, system.m_Queues[i].m_Ring, capacity);
-			FreeRows(allocator, system.m_Queues[i].m_Slots, capacity);
-		}
-
-		if (system.m_SharedRing)
-		{
-			FreeRows(allocator, system.m_SharedRing->m_Cells, system.m_SharedRing->m_IndexMask + 1);
-			core::Destroy(allocator, system.m_SharedRing);
-		}
-
-		FreeRows(allocator, system.m_Queues, system.m_QueueCount + 1);
-		FreeRows(allocator, system.m_ThreadStats, system.m_QueueCount + 1);
-		core::Destroy(allocator, system.m_SleepState);
-		FreeRows(allocator, system.m_WorkerThreads, system.m_WorkerThreadCount);
-		FreeRows(allocator, system.m_BlockingThreads, system.m_BlockingThreadCount);
-		// Back to the empty record a default-constructed JobSystem is, so CreateJobSystem may run on it again.
-		system.m_WorkerThreads = nullptr;
-		system.m_BlockingThreads = nullptr;
-		system.m_WorkerThreadCount = 0;
-		system.m_BlockingThreadCount = 0;
-		system.m_Allocator = core::Allocator{};
-		system.m_Queues = nullptr;
-		system.m_ThreadStats = nullptr;
-		system.m_SharedRing = nullptr;
-		system.m_SleepState = nullptr;
-		system.m_BackgroundLane = nullptr;
-		system.m_QueueCount = 0;
-		system.m_ScannedQueueCount = 0;
-		system.m_SystemId = 0;
-		system.m_ShouldQuit.store(false, std::memory_order_relaxed);
-		system.m_SleeperCount.store(0, std::memory_order_relaxed);
-		system.m_IsWakePending.store(false, std::memory_order_relaxed);
-	}
-
-	// Called by DestroyJobSystem once the workers have joined. Queued blocking jobs are dropped, but their counters still
-	// count down: a running blocking job may wait on one of them, and its thread could then never be joined.
-	void StopBlockingLane(jobs::JobSystem& system)
-	{
-		if (system.m_BlockingLane == nullptr)
-		{
-			return;
-		}
-
-		BlockingJobQueue& lane = *system.m_BlockingLane;
-		core::StdVector<jobs::Counter*> droppedCounters{ core::StdAllocator<jobs::Counter*>(system.m_Allocator
-			) };
-
-		{
-			core::MutexLock lock(lane.m_Mutex);
-			lane.m_ShouldQuit = true;
-
-			for (u32 i = 0; i < lane.m_QueuedCount; ++i)
-			{
-				droppedCounters.push_back(lane.m_Ring[(lane.m_Head + i) % lane.m_Capacity].m_Counter);
-			}
-
-			lane.m_QueuedCount = 0;
-		}
-		lane.m_HasWork.notify_all();
-
-		for (jobs::Counter* counter : droppedCounters)
-		{
-			CompleteJobCounter(counter);
-		}
-
-		for (u32 i = 0; i < system.m_BlockingThreadCount; ++i)
-		{
-			JoinThreadOrAbort(system.m_BlockingThreads[i]);
-		}
-
-		{
-			// The blocking threads have joined, so this lock is free; it only tells the analysis what the ring is guarded by.
-			core::MutexLock lock(lane.m_Mutex);
-			FreeRows(system.m_Allocator, lane.m_Ring, lane.m_Capacity);
-		}
-
-		core::Destroy(system.m_Allocator, system.m_BlockingLane);
-		// a late SubmitBlocking (a broken contract) then runs on its caller
-		system.m_BlockingLane = nullptr;
 	}
 
 	// Queue index of the calling thread: its own index if it is a worker of this system, else 0 (shares the main queue).
@@ -2610,103 +1970,6 @@ namespace jobs
 // local storage right (the compilers may cache a TLS address across the switch) at the price of a ready fiber waiting
 // for its own thread to finish the job it is running.
 #if JOBS_HAS_FIBERS
-	void CreateFiberThreads(jobs::JobSystem& system)
-	{
-		system.m_FiberThreads = AllocateRows<FiberThread>(system.m_Allocator, system.m_QueueCount);
-
-		for (u32 i = 0; i < system.m_QueueCount; ++i)
-		{
-			FiberThread& fiberThread = system.m_FiberThreads[i];
-			fiberThread.m_System = &system;
-			fiberThread.m_ThreadIndex = i;
-			fiberThread.m_ThreadFiber.m_Owner = &fiberThread;
-			fiberThread.m_PooledFibers = AllocateRows<SuspendedFiber>(system.m_Allocator, system.m_FibersPerThread);
-
-			// + 1: the worker's own fiber
-			const u64 freeCapacity = static_cast<u64>(system.m_FibersPerThread) + 1;
-			fiberThread.m_FreeFibers = AllocateRows<SuspendedFiber*>(system.m_Allocator, freeCapacity);
-		}
-
-		// The creator (thread 0) becomes a fiber now; workers convert themselves in WorkerMain.
-		FiberThread& creator = system.m_FiberThreads[0];
-		creator.m_ThreadFiber.m_Context = fiber::AcquireThreadFiber(system.m_Allocator);
-		creator.m_RunningFiber = creator.m_ThreadFiber.m_Context != nullptr ? &creator.m_ThreadFiber : nullptr;
-	}
-
-#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
-	// Lets every free pooled fiber of this thread run to the end of FiberMain and leave through ExitFiber, so
-	// AddressSanitizer frees its fake stack instead of retaining it across repeated job-system lifecycles.
-	void RetirePooledFibers(jobs::JobSystem& system, FiberThread& fiberThread)
-	{
-		if (fiberThread.m_RunningFiber != &fiberThread.m_ThreadFiber)
-		{
-			return;
-		}
-
-		fiberThread.m_IsRetiringFibers = true;
-
-		while (fiberThread.m_FreeFiberCount != 0)
-		{
-			SuspendedFiber* const pooled = fiberThread.m_FreeFibers[--fiberThread.m_FreeFiberCount];
-
-			if (pooled == &fiberThread.m_ThreadFiber)
-			{
-				continue;
-			}
-
-			SwitchThreadToFiber(system, fiberThread, pooled);
-		}
-
-		fiberThread.m_IsRetiringFibers = false;
-	}
-#endif
-
-	// After the workers joined: every pooled fiber is parked in its loop or free, never running.
-	void DestroyFiberThreads(jobs::JobSystem& system)
-	{
-#if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
-		FiberThread& creatorForRetire = system.m_FiberThreads[0];
-		const bool isCreatorThread = std::this_thread::get_id() == system.m_CreatorThreadId;
-
-		if (creatorForRetire.m_ThreadFiber.m_Context != nullptr && isCreatorThread)
-		{
-			RetirePooledFibers(system, creatorForRetire);
-		}
-#endif
-		for (u32 i = 0; i < system.m_QueueCount; ++i)
-		{
-			FiberThread& fiberThread = system.m_FiberThreads[i];
-
-			for (u32 k = 0; k < fiberThread.m_CreatedFiberCount; ++k)
-			{
-				fiber::DestroyFiberContext(fiberThread.m_PooledFibers[k].m_Context);
-			}
-
-			FreeRows(system.m_Allocator, fiberThread.m_PooledFibers, system.m_FibersPerThread);
-			const u64 freeCapacity = static_cast<u64>(system.m_FibersPerThread) + 1;
-			FreeRows(system.m_Allocator, fiberThread.m_FreeFibers, freeCapacity);
-		}
-
-		FiberThread& creator = system.m_FiberThreads[0];
-
-		if (creator.m_ThreadFiber.m_Context != nullptr)
-		{
-			// Converting back is only right on the creator thread; elsewhere the creator stays a fiber (Windows only)
-			// and only its record is given back.
-			if (std::this_thread::get_id() == system.m_CreatorThreadId)
-			{
-				fiber::ReleaseThreadFiber(creator.m_ThreadFiber.m_Context);
-			}
-			else
-			{
-				fiber::FreeThreadFiberRecord(creator.m_ThreadFiber.m_Context);
-			}
-		}
-
-		FreeRows(system.m_Allocator, system.m_FiberThreads, system.m_QueueCount);
-		system.m_FiberThreads = nullptr;
-	}
-
 	FiberThread* CurrentFiberThread(const jobs::JobSystem& system)
 	{
 		u32 index = 0;
@@ -3153,10 +2416,6 @@ namespace jobs
 		}
 	}
 #else
-	void CreateFiberThreads(jobs::JobSystem&) {}
-
-	void DestroyFiberThreads(jobs::JobSystem&) {}
-
 	FiberThread* CurrentFiberThread(const jobs::JobSystem&)
 	{
 		return nullptr;
@@ -3450,338 +2709,5 @@ namespace jobs
 		}
 
 		return total;
-	}
-
-	// ---- Default policy and names -------------------------------------------------------------------------------------------
-	// The default policy is a function-local static: it is read from a JobSystemDesc default member initialiser, which can run
-	// during another translation unit's static initialisation, and a function-local static is built on first use.
-} // namespace jobs
-
-namespace
-{
-	// The environment variable the first DefaultJobPolicy() read applies, so any test or tool can run under another method with
-	// no rebuild (`PRISMLAB_JOB_POLICY=pfor=lazy,blocking=0 EngineJobsTests`).
-	constexpr const char* JOB_POLICY_ENVIRONMENT_VARIABLE = "PRISMLAB_JOB_POLICY";
-
-	// One row of a name table: the text ParseJobPolicy reads and DescribeJobPolicy writes, and the enumerator's number.
-	// Rows of a method that JOBS_ENABLE_VARIANTS leaves out are absent, so a name this build lacks is "unknown" and unparsable.
-	struct PolicyName
-	{
-		std::string_view m_Name;
-		u8 m_Value;
-	};
-
-	constexpr PolicyName QUEUE_NAMES[] =
-	{
-#if JOBS_ENABLE_VARIANTS
-		{ .m_Name = "spin", .m_Value = static_cast<u8>(jobs::JobQueueType::SPIN_LOCKED_DEQUE) },
-		{ .m_Name = "shared_ring",
-			.m_Value = static_cast<u8>(jobs::JobQueueType::SHARED_RING_BUFFER) },
-#endif
-		{ .m_Name = "chase_lev", .m_Value = static_cast<u8>(jobs::JobQueueType::CHASE_LEV_DEQUE) },
-	};
-
-	constexpr PolicyName WAKE_NAMES[] =
-	{
-#if JOBS_ENABLE_VARIANTS
-		{ .m_Name = "condvar", .m_Value = static_cast<u8>(jobs::JobWakeType::CONDITION_VARIABLE) },
-#endif
-		{ .m_Name = "futex", .m_Value = static_cast<u8>(jobs::JobWakeType::WAIT_ON_ADDRESS) },
-	};
-
-	constexpr PolicyName PARALLEL_FOR_NAMES[] =
-	{
-#if JOBS_ENABLE_VARIANTS
-		{ .m_Name = "per_chunk",
-			.m_Value = static_cast<u8>(jobs::ParallelForType::ONE_JOB_PER_CHUNK) },
-		{ .m_Name = "batched",
-			.m_Value = static_cast<u8>(jobs::ParallelForType::ONE_JOB_PER_CHUNK_BATCHED) },
-#endif
-		{ .m_Name = "lazy",
-			.m_Value = static_cast<u8>(jobs::ParallelForType::LAZY_BINARY_SPLITTING) },
-	};
-
-	constexpr PolicyName WAIT_NAMES[] =
-	{
-		{ .m_Name = "help", .m_Value = static_cast<u8>(jobs::JobWaitType::HELP) },
-#if JOBS_ENABLE_VARIANTS
-		{ .m_Name = "fiber", .m_Value = static_cast<u8>(jobs::JobWaitType::SUSPEND_FIBER) },
-#endif
-	};
-
-	template <std::size_t RowCount>
-	const char* NameOf(const PolicyName (&names)[RowCount], u8 value)
-	{
-		for (const PolicyName& row : names)
-		{
-			if (row.m_Value == value)
-			{
-				return row.m_Name.data(); // every name is a string literal, so it is terminated
-			}
-		}
-
-		return "unknown";
-	}
-
-	template <std::size_t RowCount>
-	bool ValueOf(const PolicyName (&names)[RowCount], std::string_view name, u8& value)
-	{
-		for (const PolicyName& row : names)
-		{
-			if (row.m_Name == name)
-			{
-				value = row.m_Value;
-
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	// A plain decimal number of at most 9 digits (no sign, no space): what `blocking` and `background` take.
-	bool ParseCount(std::string_view text, u32& count)
-	{
-		// 999,999,999 fits in u32; longer is a typo, not a thread count
-		constexpr std::size_t MAXIMUM_DIGIT_COUNT = 9;
-
-		const std::size_t textSize = text.size();
-
-		if (textSize == 0 || textSize > MAXIMUM_DIGIT_COUNT)
-		{
-			return false;
-		}
-
-		u32 value = 0;
-
-		for (const char digit : text)
-		{
-			if (digit < '0' || digit > '9')
-			{
-				return false;
-			}
-
-			value = value * 10 + static_cast<u32>(digit - '0');
-		}
-
-		count = value;
-
-		return true;
-	}
-
-	// Applies one `key=value` item to `result`; false when the key, the value or the number is not accepted.
-	bool ApplyPolicyItem(jobs::JobPolicy& result, std::string_view key, std::string_view value)
-	{
-		u8 method = 0;
-		u32 count = 0;
-
-		if (key == "queue")
-		{
-			const bool isNameKnown = ValueOf(QUEUE_NAMES, value, method);
-
-			if (isNameKnown)
-			{
-				result.m_QueueType = static_cast<jobs::JobQueueType>(method);
-			}
-
-			return isNameKnown;
-		}
-
-		if (key == "wake")
-		{
-			const bool isNameKnown = ValueOf(WAKE_NAMES, value, method);
-
-			if (isNameKnown)
-			{
-				result.m_WakeType = static_cast<jobs::JobWakeType>(method);
-			}
-
-			return isNameKnown;
-		}
-
-		if (key == "pfor")
-		{
-			const bool isNameKnown = ValueOf(PARALLEL_FOR_NAMES, value, method);
-
-			if (isNameKnown)
-			{
-				result.m_ParallelForType = static_cast<jobs::ParallelForType>(method);
-			}
-
-			return isNameKnown;
-		}
-
-		if (key == "wait")
-		{
-			const bool isNameKnown = ValueOf(WAIT_NAMES, value, method);
-
-			if (isNameKnown)
-			{
-				result.m_WaitType = static_cast<jobs::JobWaitType>(method);
-			}
-
-			return isNameKnown;
-		}
-
-		const bool isCountParsed = ParseCount(value, count);
-
-		if (!isCountParsed)
-		{
-			return false;
-		}
-
-		if (key == "blocking" && count <= jobs::MAXIMUM_BLOCKING_THREAD_COUNT)
-		{
-			result.m_BlockingThreadCount = count;
-
-			return true;
-		}
-
-		if (key == "background" && count <= jobs::MAXIMUM_LANE_QUEUE_CAPACITY)
-		{
-			result.m_BackgroundQueueCapacity = count;
-
-			return true;
-		}
-
-		if (key == "backstop" && count <= jobs::MAXIMUM_WAKE_BACKSTOP_MILLISECONDS)
-		{
-			result.m_WakeBackstopMilliseconds = count;
-
-			return true;
-		}
-
-		// unknown key, unknown or unavailable value, empty value
-		return false;
-	}
-
-	jobs::JobPolicy& MutableDefaultJobPolicy()
-	{
-		static jobs::JobPolicy policy = []
-		{
-			jobs::JobPolicy initial;
-			const char* text = std::getenv(JOB_POLICY_ENVIRONMENT_VARIABLE);
-
-			bool isPolicyValid = true;
-
-			if (text != nullptr)
-			{
-				isPolicyValid = ParseJobPolicy(text, initial, initial);
-			}
-
-			if (!isPolicyValid)
-			{
-				std::fprintf
-				(
-					stderr,
-					"%s=\"%s\" is not a job policy; using the defaults\n",
-					JOB_POLICY_ENVIRONMENT_VARIABLE,
-					text
-				);
-			}
-
-			return initial;
-		}();
-
-		return policy;
-	}
-} // namespace
-
-namespace jobs
-{
-
-	const jobs::JobPolicy& DefaultJobPolicy()
-	{
-		return MutableDefaultJobPolicy();
-	}
-
-	void SetDefaultJobPolicy(const jobs::JobPolicy& policy)
-	{
-		MutableDefaultJobPolicy() = policy;
-	}
-
-	const char* JobQueueTypeName(jobs::JobQueueType type)
-	{
-		return NameOf(QUEUE_NAMES, static_cast<u8>(type));
-	}
-
-	const char* JobWakeTypeName(jobs::JobWakeType type)
-	{
-		return NameOf(WAKE_NAMES, static_cast<u8>(type));
-	}
-
-	const char* ParallelForTypeName(jobs::ParallelForType type)
-	{
-		return NameOf(PARALLEL_FOR_NAMES, static_cast<u8>(type));
-	}
-
-	const char* JobWaitTypeName(jobs::JobWaitType type)
-	{
-		return NameOf(WAIT_NAMES, static_cast<u8>(type));
-	}
-
-	const char* DescribeJobPolicy(const jobs::JobPolicy& policy, char* buffer, u32 capacity)
-	{
-		if (capacity == 0)
-		{
-			return buffer;
-		}
-
-		std::snprintf
-		(
-			buffer,
-			capacity,
-			"queue=%s,wake=%s,pfor=%s,wait=%s,blocking=%u,background=%u",
-			JobQueueTypeName(policy.m_QueueType),
-			JobWakeTypeName(policy.m_WakeType),
-			ParallelForTypeName(policy.m_ParallelForType),
-			JobWaitTypeName(policy.m_WaitType),
-			policy.m_BlockingThreadCount,
-			policy.m_BackgroundQueueCapacity
-		);
-
-		// the backstop is named only when it is on, so the default text does not name it
-		const u32 length = static_cast<u32>(std::strlen(buffer));
-
-		if (policy.m_WakeBackstopMilliseconds != 0 && length < capacity)
-		{
-			std::snprintf(buffer + length, capacity - length, ",backstop=%u", policy.m_WakeBackstopMilliseconds);
-		}
-
-		return buffer;
-	}
-
-	bool ParseJobPolicy(const char* text, const jobs::JobPolicy& base, jobs::JobPolicy& policy)
-	{
-		jobs::JobPolicy result = base;
-		const std::string_view all = text != nullptr ? std::string_view(text) : std::string_view();
-		std::size_t position = 0;
-
-		while (position < all.size())
-		{
-			std::size_t end = all.find(',', position);
-			end = end == std::string_view::npos ? all.size() : end;
-			const std::string_view item = all.substr(position, end - position);
-			position = end + 1;
-			const std::size_t equals = item.find('=');
-
-			if (equals == std::string_view::npos)
-			{
-				return false;
-			}
-
-			const std::string_view key = item.substr(0, equals);
-			const std::string_view value = item.substr(equals + 1);
-
-			if (!ApplyPolicyItem(result, key, value))
-			{
-				// unknown key, unknown or unavailable value, empty value; `policy` stays as it was
-				return false;
-			}
-		}
-
-		policy = result;
-
-		return true;
 	}
 } // namespace jobs

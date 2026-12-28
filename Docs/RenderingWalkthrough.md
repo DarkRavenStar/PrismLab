@@ -298,7 +298,7 @@ The declaration order is the timeline.
 After that it records on the calling thread with [`RecordCompiledPasses`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L823).
 For each compiled pass it records the planned transitions.
 A copy, compute or transfer pass gets no render pass: its callback records its own work ([`RecordNonRenderGroup`](../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L623)).
-Every other pass gets [`BeginRenderPass`](../Source/Render/Device.cpp#L3247), the execute callbacks of the passes merged into it, and an end.
+Every other pass gets [`BeginRenderPass`](../Source/Render/Device.cpp#L344), the execute callbacks of the passes merged into it, and an end.
 Recording stays on one thread because `Device` keeps one command buffer and one set of binding state.
 A pool texture that stays unused for more than [`FRAME_GRAPH_POOL_IDLE_FRAMES`](../Source/Render/FrameGraph/FrameGraph.h#L70) frames is released.
 
@@ -339,50 +339,50 @@ There, a depth buffer that nothing samples later never needs to leave the small 
 A **backend** is the code that turns `Device` calls into one graphics API.
 `render::Device` is one set of free functions that switch on the backend, with the same generational handles on both.
 
-- **Native Vulkan** is our own Vulkan 1.3 backend ([VulkanCommands.cpp](../Source/Render/Vulkan/VulkanCommands.cpp), [VulkanDevice.cpp](../Source/Render/Vulkan/VulkanDevice.cpp)).
+- **Native Vulkan** is our own Vulkan 1.3 backend in [Source/Render/Vulkan](../Source/Render/Vulkan) (recording is in [VulkanCommands.cpp](../Source/Render/Vulkan/VulkanCommands.cpp), start-up in [VulkanDeviceCreate.cpp](../Source/Render/Vulkan/VulkanDeviceCreate.cpp)).
 - **SDL GPU** is the graphics layer of the SDL library, which runs on Direct3D 12 or Vulkan.
 
-[`CreateDevice`](../Source/Render/Device.cpp#L969) tries native Vulkan first unless another backend is named, and falls back to SDL GPU ([`SDL_CreateGPUDevice`](../Source/Render/Device.cpp#L714)).
-When `vulkan` is named and native Vulkan fails it [returns false](../Source/Render/Device.cpp#L1017) instead of falling back.
-[`CreateVulkanDevice`](../Source/Render/Vulkan/VulkanDevice.cpp#L2161) needs Vulkan 1.3 with [the required features](../Source/Render/Vulkan/VulkanDevice.cpp#L1382): dynamic rendering, synchronization2, timeline semaphores, maintenance4 and indirect draws with a first instance.
+[`CreateDevice`](../Source/Render/DeviceCreate.cpp#L673) tries native Vulkan first unless another backend is named, and falls back to SDL GPU ([`SDL_CreateGPUDevice`](../Source/Render/DeviceCreate.cpp#L418)).
+When `vulkan` is named and native Vulkan fails it [returns false](../Source/Render/DeviceCreate.cpp#L721) instead of falling back.
+[`CreateVulkanDevice`](../Source/Render/Vulkan/VulkanDeviceCreate.cpp#L816) needs Vulkan 1.3 with [the required features](../Source/Render/Vulkan/VulkanDeviceSelect.cpp#L511): dynamic rendering, synchronization2, timeline semaphores, maintenance4 and indirect draws with a first instance.
 Everything else is an optional capability **tier** with a fallback ([the tier list](../Source/Render/Device.h#L319)), and `--disable-tier` forces the fallback so tests can compare both.
 
 **One frame on each backend.**
 
 | Step | SDL GPU | Native Vulkan |
 | --- | --- | --- |
-| begin | [`BeginFrame`](../Source/Render/Device.cpp#L2311) acquires a command buffer and maps the upload ring | [`BeginVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L1807) waits for the frame slot's earlier frame and resets its pools and rings |
-| upload | [`FlushUploads`](../Source/Render/Device.cpp#L2419) records a copy pass ([`SDL_BeginGPUCopyPass`](../Source/Render/Device.cpp#L2444)) | [`FlushVulkanUploads`](../Source/Render/Vulkan/VulkanCommands.cpp#L1976) copies from the ring between passes, after a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) |
-| render pass | [`SDL_BeginGPURenderPass`](../Source/Render/Device.cpp#L3304) | [`vkCmdBeginRendering`](../Source/Render/Vulkan/VulkanCommands.cpp#L2557) |
-| draw | [`SDL_DrawGPUIndexedPrimitives`](../Source/Render/Device.cpp#L3552) | [`vkCmdDrawIndexed`](../Source/Render/Vulkan/VulkanCommands.cpp#L2918) |
-| end | [`EndFrame`](../Source/Render/Device.cpp#L3097) submits and waits | [`EndVulkanFrame`](../Source/Render/Vulkan/VulkanCommands.cpp#L2281) records the readbacks, submits and calls [`WaitForGraphics`](../Source/Render/Vulkan/VulkanCommands.cpp#L516) |
+| begin | [`BeginFrame`](../Source/Render/Device.cpp#L186) acquires a command buffer and maps the upload ring | [`BeginVulkanFrame`](../Source/Render/Vulkan/VulkanFrames.cpp#L509) waits for the frame slot's earlier frame and resets its pools and rings |
+| upload | [`FlushUploads`](../Source/Render/DeviceTransfers.cpp#L275) records a copy pass ([`SDL_BeginGPUCopyPass`](../Source/Render/DeviceTransfers.cpp#L300)) | [`FlushVulkanUploads`](../Source/Render/Vulkan/VulkanTransfers.cpp#L134) copies from the ring between passes, after a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommandsParts.h#L25) |
+| render pass | [`SDL_BeginGPURenderPass`](../Source/Render/Device.cpp#L399) | [`vkCmdBeginRendering`](../Source/Render/Vulkan/VulkanCommands.cpp#L1179) |
+| draw | [`SDL_DrawGPUIndexedPrimitives`](../Source/Render/Device.cpp#L647) | [`vkCmdDrawIndexed`](../Source/Render/Vulkan/VulkanCommands.cpp#L1540) |
+| end | [`EndFrame`](../Source/Render/Device.cpp#L257) submits and waits | [`EndVulkanFrame`](../Source/Render/Vulkan/VulkanFrames.cpp#L622) records the readbacks, submits and calls [`WaitForGraphics`](../Source/Render/Vulkan/VulkanFrames.cpp#L128) |
 
 Copy commands are not allowed inside a render pass, so uploads are recorded between passes, and the frame graph has an `Uploads` transfer pass first.
 One frame slot ([`DEFAULT_FRAME_SLOT_COUNT`](../Source/Render/FrameSlots.h#L15), 1) is the default; `EndFrame` waits for the GPU, so one frame is in flight.
 
 **The upload ring.**
 Every upload goes through a ring: a fixed staging buffer of [`UPLOAD_RING_BYTES`](../Source/Render/Device.h#L73) (32 MiB) that is filled from the start again after use.
-[`UploadToBuffer`](../Source/Render/Device.cpp#L2705) splits large data into chunks, [`BeginUploadToBuffer`](../Source/Render/Device.cpp#L2557) hands out space in the ring, and when it is full [`RecycleUploadRing`](../Source/Render/Device.cpp#L2464) submits what was recorded and starts over.
+[`UploadToBuffer`](../Source/Render/DeviceTransfers.cpp#L461) splits large data into chunks, [`BeginUploadToBuffer`](../Source/Render/DeviceTransfers.cpp#L315) hands out space in the ring, and when it is full [`RecycleUploadRing`](../Source/Render/DeviceTransfers.cpp#L25) submits what was recorded and starts over.
 
 **Binding resources.**
-Normal pipelines remember the bound handles and fetch a cached descriptor set at draw time ([`FlushGraphicsBindings`](../Source/Render/Vulkan/VulkanCommands.cpp#L1158)).
+Normal pipelines remember the bound handles and fetch a cached descriptor set at draw time ([`FlushGraphicsBindings`](../Source/Render/Vulkan/VulkanCommands.cpp#L601)).
 A **descriptor set** tells Vulkan which buffers and textures a shader sees.
-**Bindless** pipelines (native Vulkan, the bindless tier) bind [one global heap set](../Source/Render/Vulkan/VulkanCommands.cpp#L2605) once.
-That heap holds [`BINDLESS_TEXTURE_CAPACITY`](../Source/Render/Device.h#L61) sampled images, the same number of samplers and of storage buffers, [partially bound and update-after-bind](../Source/Render/Vulkan/VulkanDevice.cpp#L524).
-Every sampled texture and storage buffer gets (while free slots remain) [a heap index from an offset allocator](../Source/Render/Vulkan/VulkanDevice.cpp#L1039) when it is created.
-Per-draw data goes in **push constants**, a few bytes written straight into the command buffer ([`PUSH_CONSTANT_BYTES`](../Source/Render/Device.h#L83) at most, [`vkCmdPushConstants`](../Source/Render/Vulkan/VulkanCommands.cpp#L2889)): the heap indices or, with the buffer-address tier, the GPU addresses of the instance, material and frame tables.
-[`PushConstants`](../Source/Render/Device.cpp#L3505) works only on native Vulkan with the bindless tier.
+**Bindless** pipelines (native Vulkan, the bindless tier) bind [one global heap set](../Source/Render/Vulkan/VulkanCommands.cpp#L1227) once.
+That heap holds [`BINDLESS_TEXTURE_CAPACITY`](../Source/Render/Device.h#L61) sampled images, the same number of samplers and of storage buffers, [partially bound and update-after-bind](../Source/Render/Vulkan/VulkanDeviceCreate.cpp#L70).
+Every sampled texture and storage buffer gets (while free slots remain) [a heap index from an offset allocator](../Source/Render/Vulkan/VulkanResources.cpp#L178) when it is created.
+Per-draw data goes in **push constants**, a few bytes written straight into the command buffer ([`PUSH_CONSTANT_BYTES`](../Source/Render/Device.h#L83) at most, [`vkCmdPushConstants`](../Source/Render/Vulkan/VulkanCommands.cpp#L1511)): the heap indices or, with the buffer-address tier, the GPU addresses of the instance, material and frame tables.
+[`PushConstants`](../Source/Render/Device.cpp#L600) works only on native Vulkan with the bindless tier.
 
 **Barriers.**
 Planned barriers are on by default ([`m_ShouldUsePlannedBarriers`](../Source/Render/Device.h#L571)); `PRISMLAB_PLANNED_BARRIERS=0` turns them off.
-[`RecordVulkanTransitions`](../Source/Render/Vulkan/VulkanCommands.cpp#L3490) records exactly the transitions the frame graph planned, as `vkCmdPipelineBarrier2` calls batched per pass, and none when nothing is needed.
-Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L2490), a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommands.cpp#L31) that waits for everything.
+[`RecordVulkanTransitions`](../Source/Render/Vulkan/VulkanPlannedBarriers.cpp#L306) records exactly the transitions the frame graph planned, as `vkCmdPipelineBarrier2` calls batched per pass, and none when nothing is needed.
+Without them each render pass starts with [a full barrier](../Source/Render/Vulkan/VulkanCommands.cpp#L1112), a [`FullBarrier`](../Source/Render/Vulkan/VulkanCommandsParts.h#L25) that waits for everything.
 SDL GPU places its own barriers.
 In [Benchmarks/Render.md, "Planned barriers"](Benchmarks/Render.md#planned-barriers-native-vulkan), frame wall time fell in every scene tried, by 0.3 % to 18.9 %.
 
 **Differences to remember.**
-The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L2524), so one shader serves both backends.
-SDL GPU has [no count buffer](../Source/Render/Device.cpp#L3481), so it submits the maximum draw count and the unused indirect draws carry zero instances.
+The Vulkan viewport is [flipped](../Source/Render/Vulkan/VulkanCommands.cpp#L1146), so one shader serves both backends.
+SDL GPU has [no count buffer](../Source/Render/Device.cpp#L576), so it submits the maximum draw count and the unused indirect draws carry zero instances.
 [Benchmarks/Render.md, "Native Vulkan against SDL GPU"](Benchmarks/Render.md#native-vulkan-against-sdl-gpu) found native Vulkan not faster than SDL GPU on Vulkan for that scene.
 
 ```mermaid
@@ -444,7 +444,7 @@ Both paths end with a finished image in an RGBA8 colour texture that the rendere
 What happens next depends on who asked for the frame.
 
 - **Readback to the CPU.**
-  When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L3097) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
+  When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L257) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
   The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderToolStress.cpp#L690)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.

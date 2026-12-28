@@ -246,7 +246,7 @@ namespace jobs
 	struct JobSystemDesc
 	{
 		u32 m_WorkerThreadCount = 0; // 0 = inline mode
-		// rounded up to a power of two (RoundUpToPowerOfTwo in JobSystem.cpp)
+		// rounded up to a power of two (RoundUpToPowerOfTwo in JobSystemSetup.cpp)
 		u32 m_QueueCapacity = DEFAULT_QUEUE_CAPACITY;
 		// Seeds the victim choice of thieves. Different seeds give different steal orders; results must not change.
 		u32 m_StealSeed = 1;
@@ -380,7 +380,7 @@ namespace jobs
 		u32 m_WorkerThreadCount = 0;
 		// m_Queues and m_ThreadStats hold m_QueueCount + 1 rows each: the main thread, every worker, and one extra queue that
 		// only CHASE_LEV_DEQUE mode uses (for threads that are neither the creator nor a worker).
-		// [0] = main, [i] = worker i; allocated aligned, see JobSystem.cpp
+		// [0] = main, [i] = worker i; allocated aligned, see JobSystemSetup.cpp
 		JobQueue* m_Queues = nullptr;
 		JobThreadStats* m_ThreadStats = nullptr;
 		SharedRingBuffer* m_SharedRing = nullptr; // SHARED_RING_BUFFER mode only

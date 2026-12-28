@@ -7,7 +7,7 @@ option(ENGINE_JOBS_MUTEX_QUEUES "jobs: std::mutex deques instead of spin locks (
 # test build to run the production-only configuration. Only the enumerators depend on it, never a struct layout.
 option(ENGINE_JOBS_ENABLE_VARIANTS "jobs: offer the benchmark-only methods, build JobsBench and the variant tests" ${ENGINE_BUILD_TESTS})
 
-add_library(engine_jobs STATIC JobSystem.cpp Fiber.cpp)
+add_library(engine_jobs STATIC JobSystem.cpp JobSystemSetup.cpp JobSystemOptions.cpp Fiber.cpp)
 add_library(engine::jobs ALIAS engine_jobs)
 target_include_directories(engine_jobs PUBLIC ..)
 target_compile_features(engine_jobs PUBLIC cxx_std_20)

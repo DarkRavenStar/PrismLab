@@ -43,7 +43,7 @@ baseline = "Tools/FunctionLengthBaseline.tsv"
 # The functions listed in `allowed` are 3 deep; they may not get deeper, and a row goes when its function is flattened.
 max_depth = 2
 
-allowed = { "Source/Reflect/JSON.cpp:ReadJSONString" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Render/Vulkan/VulkanDevice.cpp:ChooseQueues" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Scene/ModelScene.cpp:FillSceneFromModel" = { max = 3, reason = "depth 3: flatten it when the function is next edited" } }
+allowed = { "Source/Reflect/JSON.cpp:ReadJSONString" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Render/Vulkan/VulkanDeviceSelect.cpp:ChooseQueues" = { max = 3, reason = "depth 3: flatten it when the function is next edited" }, "Source/Scene/ModelScene.cpp:FillSceneFromModel" = { max = 3, reason = "depth 3: flatten it when the function is next edited" } }
 
 # No struct / class / union defined inside a function body (same files as [function_length]): move it to the file's
 # anonymous namespace. Documented exceptions only: allowed = { "Source/A.cpp:Function" = { max = 1, reason = "why" } }.
