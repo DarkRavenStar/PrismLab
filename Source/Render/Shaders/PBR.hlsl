@@ -113,7 +113,7 @@ struct MaterialConstants
 [[vk::combinedImageSampler]] SamplerState g_SheenSampler : register(s14, space2);
 
 // The transmission pass only (PSModelTransmission): the opaque scene as one atlas of blurred levels, and what turns a world position
-// into a pixel of it. Mirror of TransmissionConstants in ModelViewer.cpp. Level rectangles: SceneColorAtlas.h.
+// into a pixel of it. Mirror of TransmissionConstants in ModelViewerParts.h. Level rectangles: SceneColorAtlas.h.
 struct TransmissionConstants
 {
 	row_major float4x4 viewProjection;

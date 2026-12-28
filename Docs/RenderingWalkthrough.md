@@ -22,7 +22,7 @@ Two renderers sit behind the same `Device` API.
 
 - **Path A, the model viewer.**
   It draws one imported model with textures, lights and shadows.
-  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L332) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L3903) (draw one frame).
+  The entry points are [`ViewerSetModel`](../Source/Render/ModelViewer.h#L332) (upload) and [`ViewerRender`](../Source/Render/ModelViewer.cpp#L580) (draw one frame).
   The editor's model viewer and the render tool use it.
 - **Path B, the instance tables.**
   It draws many instances of shared meshes with a small material, through [`RenderScene`](../Source/Render/Renderer.cpp#L2307).
@@ -85,7 +85,7 @@ A [`ModelInstance`](../Source/Render/ModelAsset.h#L80) is one draw of one primit
 
 **Jobs.**
 The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L79), and the model is the same for any worker count.
-[The render tool](../Source/Render/Tools/RenderTool.cpp#L1853) passes one.
+[The render tool](../Source/Render/Tools/RenderToolViewer.cpp#L305) passes one.
 The editor runs the whole import as one background job.
 It then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) and only then hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L332) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L369)).
 See [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
@@ -173,7 +173,7 @@ Four callers fill the tables or feed the renderer from a scene:
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) feeds the renderer through the model viewer.
   [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L26) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L257) computes world matrices level by level with `ParallelFor`.
   Then [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L188) writes one world matrix and one shown flag per `ModelAsset` instance.
-  [The editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L754) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1235), so path A moves with the scene.
+  [The editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L754) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewerModel.cpp#L262), so path A moves with the scene.
 
 ## 4. Culling, sort key and draw stream
 
@@ -266,7 +266,7 @@ At 1,000,000 instances on the stress scene (Release build, MSVC) the frame wall 
 
 The model viewer culls and sorts a few hundred draws, not millions of rows, so it does this on the CPU.
 [`BuildViewerDrawListsSystem`](../Source/Render/ViewerDrawLists.cpp#L493) skips hidden and empty draws and draws outside the camera ([a sphere-against-frustum test](../Source/Render/ViewerDrawLists.cpp#L532)), then splits the rest into opaque draws (front to back) and blended or transmissive draws (back to front).
-[`ChooseDrawRange`](../Source/Render/ModelViewer.cpp#L553) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
+[`ChooseDrawRange`](../Source/Render/ModelViewerPasses.cpp#L36) picks a level of detail from the projected error, and the lists are batched so equal draws become one instanced `DrawIndexed`.
 
 ## 5. The frame graph
 
@@ -326,10 +326,10 @@ flowchart TD
 The forward pass has an imported colour target and a transient 32-bit float depth texture.
 
 **The path A frame.**
-[`ViewerRender`](../Source/Render/ModelViewer.cpp#L3903) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewer.cpp#L2665) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewer.cpp#L3270), [`AddTransmissionPasses`](../Source/Render/ModelViewer.cpp#L3544) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewer.cpp#L3620) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewer.cpp#L3744), [`AddCompositePasses`](../Source/Render/ModelViewer.cpp#L3797) and a readback pass when pixels are asked for.
+[`ViewerRender`](../Source/Render/ModelViewer.cpp#L580) builds the draw lists and then adds [`AddShadowPass`](../Source/Render/ModelViewerPasses.cpp#L188) (only when a light casts a shadow), [`AddViewerPass`](../Source/Render/ModelViewerPasses.cpp#L921), [`AddTransmissionPasses`](../Source/Render/ModelViewerPostPasses.cpp#L364) (only with transmissive draws), [`AddTransparentPass`](../Source/Render/ModelViewerPasses.cpp#L944) (only with blended draws), [`AddBloomPasses`](../Source/Render/ModelViewerPostPasses.cpp#L454), [`AddCompositePasses`](../Source/Render/ModelViewerPostPasses.cpp#L507) and a readback pass when pixels are asked for.
 The passes draw in linear HDR light, and the composite pass ([`PSComposite`](../Source/Render/Shaders/Post.hlsl#L135)) writes the 8-bit colour target.
 The HDR format is [`VIEWER_HDR_FORMAT`](../Source/Render/ModelViewer.h#L52), or the packed `RG11B10F` that [`ChooseViewerHDRFormat`](../Source/Render/ModelViewer.h#L70) picks on a tile GPU.
-[`FinishFrame`](../Source/Render/ModelViewer.cpp#L3849) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
+[`FinishFrame`](../Source/Render/ModelViewer.cpp#L42) compiles and executes the graph with an empty context, so the viewer runs no prepare jobs.
 
 Store operations matter on a tile-based GPU (common on phones).
 There, a depth buffer that nothing samples later never needs to leave the small on-chip tile memory, and the frame graph knows that only because every pass declared its reads.
@@ -445,14 +445,14 @@ What happens next depends on who asked for the frame.
 
 - **Readback to the CPU.**
   When the caller passes a pixel vector, [`EndFrame`](../Source/Render/Device.cpp#L3097) queues a copy of the target to the CPU after the last pass and fills it with RGBA8 pixels, top row first.
-  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L3292)) and the golden-image tests use this.
+  The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderToolStress.cpp#L690)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
   [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L2060) gets the target's `VkImageView` with [`PrepareVulkanTextureForSampling`](../Source/Render/Vulkan/VulkanPresentation.h#L47) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L2107).
   [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1248) records the whole UI, with the panel as an image, into a swapchain image.
   [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1815) then hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1835).
 - **Editor with an SDL renderer.**
-  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L820) and the stress panel wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L301)).
+  [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L822) and the stress panel wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L301)).
   When the devices differ, they read the pixels back and upload them instead ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L388)).
   SDL then draws that texture and presents the window.
 

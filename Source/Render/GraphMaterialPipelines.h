@@ -4,7 +4,7 @@
 // rebuild leaves the last good material on screen. Which compiled shader is worth building, also after a failed build,
 // is the compile step's decision (MaterialCompile.h).
 //
-// The swap decision is a pure function over handles (no device calls), so it is tested without a GPU; ModelViewer.cpp
+// The swap decision is a pure function over handles (no device calls), so its test needs no GPU; ModelViewerGraphMaterial.cpp
 // creates the candidate objects and destroys whatever the swap retires.
 
 #pragma once

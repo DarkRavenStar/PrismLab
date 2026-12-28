@@ -332,7 +332,7 @@ Notes on the stress scene:
 
 An unknown option, an option without its value, or text where a number belongs is a usage error: `PrismLabRender` prints it and exits with code 2.
 Exit code 77 means skipped: no suitable GPU, or no compiled shaders; a `--shaders` folder without them is an error (exit code 1).
-Options are parsed in [Source/Render/Tools/RenderTool.cpp](../Source/Render/Tools/RenderTool.cpp); its header comment describes the modes.
+Options are parsed in [Source/Render/Tools/RenderToolOptions.cpp](../Source/Render/Tools/RenderToolOptions.cpp); the header comment of [RenderTool.cpp](../Source/Render/Tools/RenderTool.cpp) describes the modes.
 
 ## PrismLabCLI
 

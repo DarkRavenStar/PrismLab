@@ -41,7 +41,7 @@ if(PRISMLAB_BUILD_APPS)
     # GPU side: Device (native Vulkan and SDL GPU backends), the forward renderer, the material preview.
     add_library(
         prismlab_render_gpu STATIC
-        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SDLTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GPUCuller.cpp ModelImages.cpp ModelViewer.cpp ParticleSystem.cpp UI/MSDFTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
+        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SDLTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GPUCuller.cpp ModelImages.cpp ModelViewer.cpp ModelViewerPipelines.cpp ModelViewerModel.cpp ModelViewerGraphMaterial.cpp ModelViewerPasses.cpp ModelViewerPostPasses.cpp ParticleSystem.cpp UI/MSDFTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
         RenderDocCapture.cpp Vulkan/VulkanLoader.cpp Vulkan/VulkanPipelineCacheFile.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
@@ -86,11 +86,11 @@ if(PRISMLAB_BUILD_APPS)
     if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_APP)
         # PrismLabRender: --caps, --preview, --golden-check, --scene stress (no window, no input).
         if(ANDROID)
-            add_library(PrismLabRender SHARED Tools/RenderTool.cpp)
+            add_library(PrismLabRender SHARED Tools/RenderTool.cpp Tools/RenderToolOptions.cpp Tools/RenderToolGolden.cpp Tools/RenderToolViewer.cpp Tools/RenderToolStress.cpp)
             set_target_properties(PrismLabRender PROPERTIES OUTPUT_NAME main)
             set(PRISMLAB_SHADER_OUTPUT "${CMAKE_BINARY_DIR}/AndroidShaders")
         else()
-            add_executable(PrismLabRender Tools/RenderTool.cpp)
+            add_executable(PrismLabRender Tools/RenderTool.cpp Tools/RenderToolOptions.cpp Tools/RenderToolGolden.cpp Tools/RenderToolViewer.cpp Tools/RenderToolStress.cpp)
             set(PRISMLAB_SHADER_OUTPUT "$<TARGET_FILE_DIR:PrismLabRender>/Shaders")
         endif()
         target_link_libraries(PrismLabRender PRIVATE prismlab::render_gpu prismlab_render_gpu_test_support)

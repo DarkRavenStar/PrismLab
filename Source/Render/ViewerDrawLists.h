@@ -1,6 +1,6 @@
 // Source/Render/ViewerDrawLists.h
 // The model viewer's draws and materials as plain data, and the lists that give one frame its draw order: opaque draws front to
-// back, blended draws back to front. Host-free, so the list building is tested without a GPU; ModelViewer.cpp records the draws.
+// back, blended draws back to front. Host-free, so its tests need no GPU; ModelViewerPasses.cpp records the draws.
 
 #pragma once
 

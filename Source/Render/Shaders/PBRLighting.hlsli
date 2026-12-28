@@ -1,7 +1,7 @@
 // Source/Render/Shaders/PBRLighting.hlsli
 // Image based lighting plus direct lights (directional, point, spot; GGX specular and Lambert diffuse) with one shadow-mapped
 // directional light, shared by PBR.hlsl (glTF materials) and the material-graph pixel shader that the model viewer builds at
-// run time (ModelViewer.cpp prepends this file's text to the generated material HLSL, so it must stay free of #include).
+// run time (ModelViewerGraphMaterial.cpp puts this file's text before the generated material HLSL, so it has no #include).
 // Fragment resources, SDL GPU convention: constants set 3, samplers set 2. A user of this file may define PRISMLAB_PBR_FRAME_REGISTER /
 // PRISMLAB_PBR_FRAME_BINDING (default b0 / 0) before including it, when slot 0 is taken by another constant buffer. With
 // PRISMLAB_PBR_IBL_ONLY defined there are no direct lights and no shadow map, and the specular cube and the BRDF table
@@ -56,7 +56,7 @@ struct FrameConstantsFragment
 	// x depth bias (clip depth), y normal offset (world units), z 1 / resolution, w 1 = shadow map valid
 	float4 shadowParameters;
 	// x light count, y PCF radius in texels, z distance floor of the inverse-square term, w 1 = a graph material drawn on both
-	// sides (ModelViewer.cpp PSGraph; the model's own materials say it in their constants)
+	// sides (ModelViewerGraphMaterial.cpp PSGraph; the model's own materials say it in their constants)
 	float4 lightInfo;
 	PunctualLight lights[PRISMLAB_MAX_LIGHTS];
 };

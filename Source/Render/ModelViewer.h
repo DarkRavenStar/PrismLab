@@ -69,7 +69,7 @@ namespace render
 	// (DEVICE_TIER_TRANSIENT): on desktop GPUs AUTO keeps RGBA16F, so their pictures do not change. Pure: tested without a GPU.
 	[[nodiscard]] TextureFormat ChooseViewerHDRFormat(const Capabilities& capabilities, ViewerHDRFormat request);
 
-	// How much room the model gets around its bounding sphere when the viewer fits it (ModelViewer.cpp; the transmission test's
+	// How much room the model gets around its bounding sphere when it is fitted (ModelViewerPasses.cpp; the transmission test's
 	// probe computes where the sphere lands with the same value).
 	inline constexpr f32 VIEWER_FIT_MARGIN = 1.08f;
 

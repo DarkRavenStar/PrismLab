@@ -1025,7 +1025,7 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 		rg::CullView view = MakeTestView();
 		view.m_Meshes = &meshes;
 		view.m_PixelsPerWorldUnit = TARGET_HEIGHT_PIXELS * 0.5f; // projection scale 1 at 90 degrees
-		// What the editor does every frame (EditorHost.cpp): the renderer's tolerance times the thermal factor.
+		// What the editor does every frame (EditorHostFrameLoop.cpp): the renderer's tolerance times the thermal factor.
 		view.m_LodMaxErrorPixels = rg::LOD_MAX_ERROR_PIXELS * platform::GetLODErrorScale(thermal, platform::ThermalPolicy{});
 
 		rg::FrameScratch scratch;

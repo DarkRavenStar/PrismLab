@@ -1,5 +1,5 @@
 // Source/Render/Shaders/Post.hlsl
-// Post-processing of the model viewer (ModelViewer.cpp): the forward passes write linear HDR light into an RGBA16F target, this file turns
+// The model viewer's post-processing (ModelViewerPostPasses.cpp): the forward passes write linear HDR light into an RGBA16F target, this file turns
 // it into the picture. Bloom is a bright-pass, a chain of 13-tap downsamples and a chain of tent-filtered upsamples that add each
 // finer level back; the composite adds the result to the scene, applies exposure and the filmic curve, and encodes sRGB into the
 // RGBA8 target the editor shows and the screenshots read.
@@ -15,7 +15,7 @@
 
 #include "ToneMapping.hlsli"
 
-// Mirror of ViewerPostConstants in ModelViewer.cpp; every pass reads the fields it needs.
+// Mirror of ViewerPostConstants in ModelViewerParts.h; every pass reads the fields it needs.
 struct PostConstants
 {
 	// x exposure, y bloom intensity, z scatter (share of the coarser level added back), w unused

@@ -8,7 +8,7 @@ The machine has an Intel Core i7-14700KF with 28 logical processors, an NVIDIA G
 Nothing else was running.
 Reproduce: `python -I Tools/Check.py --compilers msvc` builds the tool.
 For Release use `cmake --build Build/MSVC --config Release --target PrismLabRender`, then `PrismLabRender --scene stress --bench --instances N --frames 200`.
-Source: `RunStressBench` in [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp) for the CPU table; the GPU tables run the same tool without `--bench`.
+Source: `RunStressBench` in [Tools/RenderToolStress.cpp](../../Source/Render/Tools/RenderToolStress.cpp) for the CPU table; the GPU tables run the same tool without `--bench`.
 
 Capture tools:
 `PrismLabRender --renderdoc-capture PREFIX` takes one RenderDoc capture of a frame ([RUNNING.md](../RUNNING.md)).
@@ -279,7 +279,7 @@ Each number is the median of three runs.
 Each run is the median of its frames after 3 warm-up frames, in milliseconds.
 The orbit camera moves every frame and no instance moves.
 "CPU ms" is cull + sort + stream on the CPU path and the recording of the culling passes on the GPU path.
-The CPU path runs as the Forward pass's prepare job on a job system with 2 workers plus the calling thread (`TOOL_WORKER_COUNT` in [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp)).
+The CPU path runs as the Forward pass's prepare job on a job system with 2 workers plus the calling thread (`TOOL_WORKER_COUNT` in [Tools/RenderToolParts.h](../../Source/Render/Tools/RenderToolParts.h)).
 So it is not comparable with the single-threaded tables above.
 "Frame wall ms" is the whole frame: upload, CPU work, recording, submit and the wait for the GPU.
 All three backends drew the same number of visible instances and 5 draws in every row.

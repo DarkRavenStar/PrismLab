@@ -4,5 +4,5 @@
 name = "render-serial-reference"
 pattern = '\b(PrepareDrawStream|CullInstances|BuildDrawItems|SortDrawItems)\s*\('
 paths = ["Source/*"]
-exclude = ["Source/Render/Cull.cpp", "Source/Render/Cull.h", "Source/Render/Tests/*", "Source/Render/Bench/*", "Source/Render/Tools/RenderTool.cpp"]
+exclude = ["Source/Render/Cull.cpp", "Source/Render/Cull.h", "Source/Render/Tests/*", "Source/Render/Bench/*", "Source/Render/Tools/RenderTool*.cpp"]
 message = "the serial Cull.h functions are the reference for tests and benchmarks; call the *System versions with a RenderContext"

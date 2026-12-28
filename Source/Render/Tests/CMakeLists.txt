@@ -93,7 +93,7 @@ if(PRISMLAB_BUILD_APPS)
             endforeach()
         endfunction()
 
-        # The pictures PrismLabRender checks against stored images (tolerance in RenderTool.cpp), on every backend.
+        # The pictures PrismLabRender checks against stored images (tolerance in RenderToolGolden.cpp), on every backend.
         # Each row (fields separated by |): test name infix | option | golden image | time limit | whether the vulkan "without all tiers" run exists.
         #   golden:        the preview sphere
         #   viewer_golden: the PBR model viewer, a grid of spheres (metallic x roughness) lit by the procedural sky (image based lighting)
