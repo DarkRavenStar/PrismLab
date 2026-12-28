@@ -3,6 +3,7 @@
 # Nothing machine specific is stored here. The compiler is found through, in order: environment variable MINGW_ROOT
 # (folder that contains bin/gcc.exe), then PATH. Tools/Toolchains.py sets these up for Check.py and the VS Code tasks.
 # ccache is used when found (environment variable CCACHE, else PATH); set PRISMLAB_NO_CCACHE=1 to switch it off.
+# ccache keeps files that use a precompiled header only with CCACHE_SLOPPINESS=pch_defines,time_macros: the preset window sets it.
 set(CMAKE_TRY_COMPILE_TARGET_TYPE "STATIC_LIBRARY")
 set(CMAKE_SYSTEM_PROCESSOR "${CMAKE_HOST_SYSTEM_PROCESSOR}")
 

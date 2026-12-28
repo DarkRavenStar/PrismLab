@@ -109,15 +109,27 @@ endif()
 
 add_subdirectory(Source)
 
-# Precompiled headers for the two largest UI-facing targets: the standard headers nearly every file includes, and Dear ImGui's header.
-# Presets that build with GCC or clang (WSL) set CMAKE_DISABLE_PRECOMPILE_HEADERS, which turns these off. The default msvc presets
-# are not unity builds, so every file still has to include what it uses.
+# Precompiled headers for the targets with the most files: the standard headers nearly every file includes, Dear ImGui's header
+# where the target draws UI, and SDL's header where the target talks to the window or the GPU.
+# Every file still has to include what it uses. The Linux presets check that for the code Linux compiles: they set
+# CMAKE_DISABLE_PRECOMPILE_HEADERS, which turns precompiled headers off.
 foreach(pchTarget engine_ui prismlab_editor_lib)
     if(TARGET ${pchTarget})
         target_precompile_headers(${pchTarget} PRIVATE
             <algorithm> <cstdint> <string> <string_view> <vector> <imgui.h>)
     endif()
 endforeach()
+
+foreach(pchTarget PrismLabEditor prismlab_render_gpu PrismLabRender)
+    if(TARGET ${pchTarget})
+        target_precompile_headers(${pchTarget} PRIVATE
+            <algorithm> <atomic> <cmath> <cstdint> <cstdio> <cstring> <memory> <mutex> <string> <string_view> <utility> <vector> <SDL3/SDL.h>)
+    endif()
+endforeach()
+
+if(TARGET PrismLabEditor)
+    target_precompile_headers(PrismLabEditor PRIVATE <imgui.h>)
+endif()
 
 # The shipped programs name no folder of the machine that built them. Release configurations only: a Debug build keeps full paths.
 if(PRISMLAB_BUILD_TESTS AND Python3_Interpreter_FOUND AND TARGET PrismLabEditor AND NOT ANDROID)
@@ -129,4 +141,17 @@ endif()
 if(PRISMLAB_BUILD_TESTS)
     add_subdirectory(Tests)
     add_subdirectory(Docs/Style)  # compiles and runs the coding standard examples
+
+    # The same for the test programs with the most files, and for the check that compiles the engine once more without exceptions.
+    foreach(pchTarget PrismLabEditorDocumentTests PrismLabRenderTests)
+        if(TARGET ${pchTarget})
+            target_precompile_headers(${pchTarget} PRIVATE
+                <algorithm> <cmath> <cstdint> <cstdio> <cstring> <filesystem> <memory> <string> <string_view> <vector> <doctest/doctest.h>)
+        endif()
+    endforeach()
+
+    if(TARGET engine_no_exceptions_check)
+        target_precompile_headers(engine_no_exceptions_check PRIVATE
+            <algorithm> <atomic> <cmath> <cstdint> <cstdio> <cstring> <memory> <mutex> <string> <string_view> <utility> <vector>)
+    endif()
 endif()

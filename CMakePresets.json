@@ -28,6 +28,7 @@
             "binaryDir": "${sourceDir}/Build/Window",
             "displayName": "Windows default: MinGW GCC + Ninja + ccache; compiler found by Tools/Toolchains.py",
             "inherits": "single-config",
+            "environment": { "CCACHE_SLOPPINESS": "pch_defines,time_macros" },
             "toolchainFile": "${sourceDir}/Cmake/Toolchain/Gcc_x86_64-pc-windows.cmake"
         },
         {
