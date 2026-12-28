@@ -5,7 +5,7 @@
 // panels creates no device, and the device is tried once: after a failure every panel keeps its fallback.
 // Each panel records its own frames (render::BeginFrame / EndFrame) on the shared device, one after another on the main thread.
 //
-// USAGE (EditorHost.cpp): set m_Context and call AttachEditorGPURenderer
+// USAGE (EditorHostFrameLoop.cpp): set m_Context and call AttachEditorGPURenderer
 // before the first panel update; at exit destroy every panel's
 // GPU state first, then call DestroyEditorGPU, which destroys the shader service and then the device (before the SDL_Renderer).
 //

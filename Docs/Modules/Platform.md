@@ -7,9 +7,9 @@ SDL gives the application its window, input, audio and lifecycle.
 
 `used` has a caller in an application or another library; `study` is working code that only tests exercise.
 
-- **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/EditorHost.cpp`).
+- **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/EditorHostWindow.cpp`).
 - **`FileWrite`** (used): editor documents and settings, scene JSON.
-- **`ConsoleWindow`** (used): the editor (`Source/Editor/EditorHost.cpp`); lets go of the console window a double-click opens on Windows, and opens and closes one again for View > Toggle system console.
+- **`ConsoleWindow`** (used): the editor (`Source/Editor/EditorHostFrameLoop.cpp`); lets go of the console window a double-click opens on Windows, and opens and closes one again for View > Toggle system console.
 - **`ProcessArguments`** (used): the CLI (`Source/CLI/Main.cpp`); the command line as UTF-8 on Windows.
 - **`FileRead`** (used):
   editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
@@ -25,13 +25,13 @@ SDL gives the application its window, input, audio and lifecycle.
 - **`Trace`** (used): `Source/Profile/Profile.h`; built as its own small target, `engine::trace`.
 - **`VirtualMemory`** (study):
   tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping.
-- **`CrashHandler`** (used): the editor (`Source/Editor/EditorHost.cpp`; crash files in its preferences folder).
+- **`CrashHandler`** (used): the editor (`Source/Editor/EditorHostWindow.cpp`; crash files in its preferences folder).
 - **`FileWatcher`** (study): tests only, in `engine::platform_study`; the editor does not watch files yet.
 - **`Thermal`** (used):
   the editor polls it once per second for the frame limiter and the level-of-detail error scale (`GetLODErrorScale`); no scheduler reads it yet.
-- **`FrameLimiter`** (used): the editor loop (`Source/Editor/EditorHost.cpp`); `--no-frame-limit` turns it off.
+- **`FrameLimiter`** (used): the editor loop (`Source/Editor/EditorHostFrameLoop.cpp`); `--no-frame-limit` turns it off.
 - **`IdleRedraw`** (used):
-  the editor loop (`Source/Editor/EditorHost.cpp`); only in an interactive window, never in a scripted or frame-counted run.
+  the editor loop (`Source/Editor/EditorHostFrameLoop.cpp`); only in an interactive window, never in a scripted or frame-counted run.
 - **`ContentURI`** (used):
   `content://` URIs on Android; `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
 
@@ -216,8 +216,8 @@ flowchart TD
   The spin keeps one core busy for at most `m_SpinNanoseconds` (1.5 ms) per frame, which is 9 percent of a 16.7 ms frame at 60 fps.
 
 With the frame limiter on, the editor calls it at the end of every frame in this order:
-`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L3411-L3439)).
-Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1429-L1435)).
+`PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` (the whole sequence is in [EditorHostFrameLoop.cpp](../../Source/Editor/EditorHostFrameLoop.cpp#L337-L365)).
+Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHostWindow.cpp](../../Source/Editor/EditorHostWindow.cpp#L538-L544)).
 
 - **Windows**:
   `QueryPerformanceCounter`.

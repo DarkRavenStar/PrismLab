@@ -157,7 +157,7 @@ namespace editor_host
 		workspace.m_ShouldShowPerformanceHUD = storage.m_ShouldShowPerformanceHUD;
 	}
 
-	// A build without SelfTest.cpp (ENGINE_EDITOR_SELFTEST=OFF, the release packages) refuses --selftest: false with *exitCode 2.
+	// A build without the self test (ENGINE_EDITOR_SELFTEST=OFF, release packages) refuses --selftest: false with *exitCode 2.
 	bool IsSelfTestAllowed(bool isSelfTestRequested, int* exitCode)
 	{
 		if (isSelfTestRequested && !PRISMLAB_EDITOR_SELFTEST)

@@ -11,7 +11,7 @@
 // [STRESS_PICTURE_MIN_SIDE, STRESS_PICTURE_MAX_SIDE] per side and resized only after the panel settles (render::PanelRenderSize
 // hysteresis), so a 4K capture shows a 4K picture instead of a stretched 640 x 360 one. The camera takes the picture's aspect.
 //
-// USAGE (EditorHost.cpp, once per frame, after DrawWorkspace): `if (workspace.m_StressPanel.m_WantsPicture)` call
+// USAGE (EditorHostPictures.cpp, once per frame, after DrawWorkspace): `if (workspace.m_StressPanel.m_WantsPicture)` call
 // UpdateStressGPU with the
 // EditorGPU, the panel, the SDL_Renderer and the StressPictureRequest size, then store the texture (m_Width x m_Height) in the
 // panel (m_TextureId) or in the Viewport slot; DestroyStressGPU at exit, before DestroyEditorGPU.

@@ -62,7 +62,9 @@ banned = ["map", "multimap", "unordered_map", "set", "multiset", "unordered_set"
 max_uses = [
     { path = "Source/Core/ThreadSafety.h", name = "mutex", count = 3, reason = "the one place std::mutex is wrapped as an annotated capability (core::Mutex and its scoped lock); every other lock takes core::Mutex" },
     { path = "Source/Jobs/JobSystemTypes.h", name = "mutex", count = 1, reason = "the queue lock of the JOBS_MUTEX_QUEUES measuring build" },
-    { path = "Source/Editor/EditorHost.cpp", name = "mutex", count = 5, reason = "the file dialog and background-result hand-off from SDL callback threads, once per user action" },
+    { path = "Source/Editor/EditorHost.cpp", name = "mutex", count = 1, reason = "the file dialog and background-result hand-off from SDL callback threads, once per user action" },
+    { path = "Source/Editor/EditorHostParts.h", name = "mutex", count = 1, reason = "the file dialog and background-result hand-off from SDL callback threads, once per user action" },
+    { path = "Source/Editor/EditorHostPictures.cpp", name = "mutex", count = 3, reason = "the file dialog and background-result hand-off from SDL callback threads, once per user action" },
     { path = "Source/Material/DXCInProcess.cpp", name = "mutex", count = 3, reason = "one lock around the loaded DXC library, taken per shader compile" },
     { path = "Source/Material/ShaderService.cpp", name = "mutex", count = 11, reason = "the shader service queue and cache lock, taken per shader request, not per frame" },
     { path = "Source/Material/ShaderService.cpp", name = "shared_ptr", count = 3, reason = "shared cancel flag and shared blob between the caller and the compile job" },
@@ -171,7 +173,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "build", "Build"] # a tool built in 
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 427
+max_uses = 426
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"
@@ -445,7 +447,7 @@ max_uses = 0
 
 [[regex_rules]]
 id = "no_sleep"
-description = "no sleeping to wait for something in Source/ outside tests and Source/Platform (frame limiter); two left (EditorHost.cpp background loop, ShaderService.cpp)"
+description = "no sleeping to wait for something in Source/ outside tests and Source/Platform (frame limiter); two left (EditorHostWindow.cpp background loop, ShaderService.cpp)"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty", "Platform"]

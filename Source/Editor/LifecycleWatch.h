@@ -6,7 +6,7 @@
 // On a desktop the system ends the process at a shutdown or sign-out, too: Windows asks the windows first, others send SIGTERM,
 // which SDL reports as a quit. The watch saves for both, and on Windows when the window of the shell that started the editor is
 // closed.
-// Used by EditorHost.cpp; tests: Tests/LifecycleWatchTests.cpp.
+// Used by EditorHostFrameLoop.cpp; tests: Tests/LifecycleWatchTests.cpp.
 
 #pragma once
 

@@ -7,7 +7,7 @@
 // USAGE (once per frame, after the statistics are filled):
 //   static reflect::PlotNames names;                      // keeps the series names alive: Tracy reads them by pointer
 //   reflect::PlotStats(names, *reflect::TypeOf<render::FrameStats>(registry), &stats);
-// Who calls it: Source/Editor/EditorHost.cpp, once per frame for each statistics struct.
+// Who calls it: Source/Editor/EditorHostPerformance.cpp, once per frame for each statistics struct.
 
 #pragma once
 

@@ -6,7 +6,7 @@
 // The panel owns the scene tables and the edit history. The host (ModelViewerGPU) fills the scene from the loaded glTF model
 // (SetOutlinerModel), advances it once per frame (UpdateOutliner) and sends the world matrices to the model viewer.
 //
-// Interaction is written as plain functions over OutlinerPanel so the headless selftest (SelfTest.cpp) can drive the same code the
+// Interaction is written as plain functions over OutlinerPanel so SelfTestOutliner.cpp (no window) can drive the same code the
 // mouse reaches: OutlinerSelect, OutlinerBeginRename / OutlinerCommitRename, OutlinerReparent, OutlinerDeleteSelection, OutlinerUndo.
 
 #pragma once

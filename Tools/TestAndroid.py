@@ -982,7 +982,7 @@ class EditorActivitySourceTests(unittest.TestCase):
 class EditorHostSourceTests(unittest.TestCase):
     def test_the_back_key_reaches_the_editor(self):
         """SDL leaves Back to the system unless this hint is set, and Android 16 then closes the app without a key event."""
-        host = (android.ROOT / "Source" / "Editor" / "EditorHost.cpp").read_text(encoding="utf-8")
+        host = (android.ROOT / "Source" / "Editor" / "EditorHostWindow.cpp").read_text(encoding="utf-8")
         self.assertIn('SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");', host)
 
 

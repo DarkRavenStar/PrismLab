@@ -1,7 +1,7 @@
 // Source/Editor/TourPointer.cpp
 // The tour's virtual pointer (Tour.h TourPointer): a pointer command of the shown step becomes a short list of input
 // actions (find the widget, glide to it, press, release, type, ...), and each frame plays one of them by queueing events on
-// Dear ImGui's own input queue (ImGuiIO), as SelfTest.cpp does. The operating system's mouse and keyboard are never used.
+// Dear ImGui's own input queue (ImGuiIO), as SelfTestInput.cpp does. The operating system's mouse and keyboard are never used.
 
 #include <algorithm>
 #include <cmath>

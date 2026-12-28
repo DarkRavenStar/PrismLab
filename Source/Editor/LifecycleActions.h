@@ -1,7 +1,7 @@
 // Source/Editor/LifecycleActions.h
 // What the editor host does when the app is paused, resumed or about to be killed, and in which order: the autosave is written
 // before the Vulkan surface is released (the release waits for the GPU without a limit and must not hold the save back).
-// Host-free: no SDL, no Vulkan. Used by HandleEvent (EditorHost.cpp); tests: Tests/LifecycleActionsTests.cpp.
+// Host-free: no SDL, no Vulkan. Used by HandleEvent (EditorHostEvents.cpp); tests: Tests/LifecycleActionsTests.cpp.
 
 #pragma once
 

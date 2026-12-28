@@ -92,7 +92,7 @@ namespace editor
 		f64 m_ShownStatsSeconds = 0.0; // ImGui time of m_ShownStats
 		u32 m_ShownSceneSerial = 0; // m_SceneSerial of m_ShownStats; 0 = nothing shown yet
 		bool m_IsShownFromPicture = false; // m_ShownStats are the renderer's (m_PictureStats)
-		// The renderer's own numbers for the 3D picture, copied by the host (EditorHost.cpp) after each picture. While the panel
+		// The renderer's own numbers for the 3D picture, copied by EditorHostPictures.cpp after each picture. While the panel
 		// shows that picture (IsStressPictureShown) they replace the CPU cull below, which would repeat the renderer's work.
 		render::FrameStats m_PictureStats;
 

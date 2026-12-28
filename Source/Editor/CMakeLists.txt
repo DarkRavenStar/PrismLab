@@ -12,23 +12,27 @@ metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.
 # executable that links prismlab::editor (engine_target_natvis in Cmake/EngineUtil.cmake).
 engine_target_natvis(prismlab_editor_lib "${CMAKE_CURRENT_SOURCE_DIR}/Editor.natvis")
 
-# --selftest and the --demo scripts (SelfTest.cpp, scripted input) are test code: a release build leaves them out
+# --selftest and the --demo scripts (SelfTest*.cpp, scripted input) are test code: a release build leaves them out
 # (ENGINE_EDITOR_SELFTEST=OFF) and links SelfTestDisabled.cpp, whose stubs make the editor refuse --selftest and every demo.
 # The default stays ON because every configure preset (and the Android and OpenHarmony device builds that run the scripted
 # demos) needs it; the desktop release package turns it OFF itself (EDITOR_OPTIONS in Tools/PackageRelease.py).
 option(ENGINE_EDITOR_SELFTEST "Build --selftest and --demo into PrismLabEditor" ON)
 if(ENGINE_EDITOR_SELFTEST)
-    set(PRISMLAB_SELFTEST_SOURCE SelfTest.cpp)
+    set(PRISMLAB_SELFTEST_SOURCES SelfTest.cpp SelfTestInput.cpp SelfTestCanvas.cpp SelfTestSelection.cpp SelfTestInspector.cpp SelfTestOutliner.cpp SelfTestCommands.cpp)
 else()
-    set(PRISMLAB_SELFTEST_SOURCE SelfTestDisabled.cpp)
+    set(PRISMLAB_SELFTEST_SOURCES SelfTestDisabled.cpp)
 endif()
+set(
+    PRISMLAB_EDITOR_HOST_SOURCES
+    EditorHost.cpp EditorHostFrameLoop.cpp EditorHostWindow.cpp EditorHostDevice.cpp EditorHostEvents.cpp EditorHostPictures.cpp EditorHostCapture.cpp EditorHostPerformance.cpp
+)
 
 if(ANDROID OR PRISMLAB_OHOS_APP)
     # The SDL host of the app package loads libmain.so and calls SDL_main (main() with SDL_main.h).
-    add_library(PrismLabEditor SHARED Main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp LifecycleWatch.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
+    add_library(PrismLabEditor SHARED Main.cpp ${PRISMLAB_EDITOR_HOST_SOURCES} EditorArguments.cpp EditorInput.cpp LifecycleWatch.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCES} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
     set_target_properties(PrismLabEditor PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(PrismLabEditor Main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp LifecycleWatch.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
+    add_executable(PrismLabEditor Main.cpp ${PRISMLAB_EDITOR_HOST_SOURCES} EditorArguments.cpp EditorInput.cpp LifecycleWatch.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCES} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanPreRotation.cpp VulkanImGuiPipeline.cpp VulkanCanvas.cpp)
 endif()
 # Vulkan create-info structs are filled with designated initializers that leave pNext and other fields zero on purpose;
 # GCC and clang -Wextra would flag every one of them (same rule as Source/Render/CMakeLists.txt).

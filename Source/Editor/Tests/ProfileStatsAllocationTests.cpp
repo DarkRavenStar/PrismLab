@@ -4,7 +4,7 @@
 // their numbers, so a frame must not allocate, and the series tables must not grow while the same types are plotted.
 // Allocations that bypass operator new (Tracy's own allocator, malloc in third-party code) are not counted.
 // Its own executable, because it replaces the global operator new to count. Counts only, no timing.
-// What it cannot reach: the host's timing-report mode (it appends samples to vectors in EditorHost.cpp, inside the frame
+// What it cannot reach: the host's timing-report mode (EditorHostFrameLoop.cpp appends samples to vectors, inside the frame
 // loop of a window), which needs a device and a window.
 
 #include <atomic>

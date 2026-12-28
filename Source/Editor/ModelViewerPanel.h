@@ -1,7 +1,7 @@
 // Source/Editor/ModelViewerPanel.h
 // "Model Viewer" dock panel: the editor side of the renderer's PBR model viewer (glTF model, image based lighting, a material
 // graph assigned to the model). The panel only holds the user's choices (ModelViewerRequest, the camera) and the picture the
-// host got back; the host (EditorHost.cpp) hands them to the renderer (ModelViewerGPU.h) and stores the texture here, the same
+// host got back; EditorHostPictures.cpp hands them to the renderer (ModelViewerGPU.h) and stores the texture here, the same
 // split as the Renderer Stress panel and StressGPU.h. Without a picture the panel says what it needs.
 // Mouse on the picture: a left drag that starts on it orbits the camera (the Orbit turn waits meanwhile), the wheel zooms,
 // a double click goes back to the first view.

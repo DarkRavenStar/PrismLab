@@ -113,7 +113,7 @@ python -I Tools/Android.py run --abi x86_64 --avd NAME --gpu host --touch
 - A plain native executable cannot use SDL on Android, because SDL needs the Java VM.
   The renderer tool therefore needs an app process.
 - Android system-bar insets:
-  `ReserveSystemBars` in `Source/Editor/EditorHost.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and hands the insets to `ReserveWindowEdges` (`Source/Editor/EditorInput.cpp`).
+  `ReserveSystemBars` in `Source/Editor/EditorHostEvents.cpp` queries `SDL_GetWindowSafeArea` each frame on Android (ignoring empty safe areas) and hands the insets to `ReserveWindowEdges` (`Source/Editor/EditorInput.cpp`).
   That adds them to the work area of the main ImGui viewport, so the menu bar and the status bar start at the insets and the dock space gets what the two bars leave (test `TheDockSpaceStaysClearOfTheBarsWhenTheSystemTakesEdges`).
   On a Pixel 6 Pro (Android 16, native Vulkan, landscape) the menu bar starts below the status bar, the camera-cutout side and the navigation bar stay outside the dock space, and nothing of the editor is drawn under them.
   The editor is landscape only (`SDL_HINT_ORIENTATIONS` is `LandscapeLeft LandscapeRight`).

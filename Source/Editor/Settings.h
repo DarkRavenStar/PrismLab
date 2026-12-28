@@ -2,7 +2,7 @@
 // The persistent editor settings of the user as reflected structs, saved and loaded with reflect::WriteJSON / ReadJSON.
 // The file is a versioned top-level object: {"m_Version": 1, "m_Settings": {...}}. Reading skips unknown fields and keeps
 // the defaults of missing ones, so a file written by an older or newer build still loads. Adding a setting is adding a field.
-// Who calls it: Source/Editor/EditorHost.cpp (load at start-up, save at exit; headless runs never touch the file).
+// Who calls it: Source/Editor/EditorHostWindow.cpp (load at start-up, save at exit; headless runs never touch the file).
 
 #pragma once
 
