@@ -23,10 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 ENGINE_PROTOCOL = 4  # PROTOCOL_VERSION of Tools/Lint/Src/Main.cpp: an older binary refuses to run
 ENGINE_ENV = "PRISMLAB_LINT_EXE"
 ENGINE = os.path.join(ROOT, "Tools", "Bin", "PrismLabLint.exe" if os.name == "nt" else "PrismLabLint")
-BUILD_PRESET = "msvc" if os.name == "nt" else "gcc"  # presets of Tools/Lint/CMakePresets.json
-BUILT_ENGINE = os.path.join(
-    ROOT, "Tools", "Lint", "Build", *(("MSVC", "Release", "PrismLabLint.exe") if os.name == "nt" else ("GCC", "PrismLabLint"))
-)
+LINT_FOLDER = os.path.join(ROOT, "Tools", "Lint")
 BUILD_TIMEOUT_SECONDS = 1800
 
 
@@ -55,47 +52,43 @@ def load_toolchains():
     return common.load_tool("Toolchains")
 
 
-def run_build_step(step, folder):
-    """A build step under the time limit. Over it the whole process tree ends (cmake, ninja, the compilers), not cmake alone."""
-    import subprocess
+def build_preset(build):
+    """The preset of Tools/Lint/CMakePresets.json for a ToolBuild of Tools/Toolchains.py."""
+    return "msvc" if build.is_visual_studio else "gcc"
 
-    process = subprocess.Popen(
-        step,
-        cwd=folder,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        errors="replace",
-        start_new_session=os.name != "nt",
-    )
-    try:
-        out, err = process.communicate(timeout=BUILD_TIMEOUT_SECONDS)
-    except BaseException:  # also Ctrl-C, which does not reach a session of its own
-        load_toolchains().kill_tree(process)
-        raise
-    return subprocess.CompletedProcess(step, process.returncode, out, err)
+
+def built_engine(build):
+    name = os.path.basename(ENGINE)
+    return os.path.join(LINT_FOLDER, "Build", *(("MSVC", "Release", name) if build.is_visual_studio else ("GCC", name)))
+
+
+def target_commands(build, target, are_tests_built):
+    """The cmake commands that configure Tools/Lint with a ToolBuild and build one target, to run in Tools/Lint."""
+    preset = build_preset(build)
+    options = [] if build.is_visual_studio else load_toolchains().ninja_tool_options(build)
+    options.append("-DPRISMLINT_BUILD_TESTS=" + ("ON" if are_tests_built else "OFF"))  # the cache of the folder keeps the last value
+    return [["cmake", "--preset", preset, *options], ["cmake", "--build", "--preset", preset, "--target", target]]
+
+
+def missing_compiler():
+    """Why the engine cannot be built here, or "" when it can, or when one that fits is there already."""
+    if os.environ.get(ENGINE_ENV) or load_tool_sources().is_tool_current(ENGINE, "PrismLabLint", ROOT):
+        return ""
+    return load_toolchains().find_tool_build()[2]
 
 
 def build_engine():
-    """Builds PrismLabLint (Release) with CMake; returns "" or why that failed. A missing doctest only drops LintTests."""
-    import shutil
-    import subprocess
-
-    cmake, folder = shutil.which("cmake"), os.path.join(ROOT, "Tools", "Lint")
-    if cmake is None:
-        return "cmake is not on PATH"
-    print(f"lint: building PrismLabLint ({BUILD_PRESET}) ...", file=sys.stderr, flush=True)
-    for extra in ([], ["-DPRISMLINT_BUILD_TESTS=OFF"]):
-        for step in ([cmake, "--preset", BUILD_PRESET, *extra], [cmake, "--build", "--preset", BUILD_PRESET, "--target", "PrismLabLint"]):
-            try:
-                result = run_build_step(step, folder)
-            except subprocess.TimeoutExpired:
-                return f"building PrismLabLint took longer than {BUILD_TIMEOUT_SECONDS} s"
-            if result.returncode != 0:
-                break
-        else:
-            return ""
-    return "building Tools/Lint failed:\n" + "\n".join((result.stdout + result.stderr).strip().splitlines()[-15:])
+    """Builds PrismLabLint (Release) with CMake; returns (program, "") or (None, why that failed)."""
+    toolchains = load_toolchains()
+    build, info, missing = toolchains.find_tool_build()
+    if build is None:
+        return None, "no compiler for PrismLabLint (" + missing + ")"
+    print(f"lint: building PrismLabLint ({build.toolchain}) ...", file=sys.stderr, flush=True)
+    for step in target_commands(build, "PrismLabLint", False):
+        code, out = toolchains.invoke(build.toolchain, step, LINT_FOLDER, info, BUILD_TIMEOUT_SECONDS)
+        if code != 0:
+            return None, "building Tools/Lint failed:\n" + "\n".join(out.strip().splitlines()[-15:])
+    return built_engine(build), ""
 
 
 def find_engine():
@@ -106,14 +99,14 @@ def find_engine():
     tool_sources = load_tool_sources()
     if tool_sources.is_tool_current(ENGINE, "PrismLabLint", ROOT):
         return ENGINE, ""
-    problem = build_engine()
+    built, problem = build_engine()
     if problem:
         return None, problem
     if tool_sources.is_tool_current(ENGINE, "PrismLabLint", ROOT):
         return ENGINE, ""
     # A build that finds its program up to date does not copy it again over another version unpacked into Tools/Bin.
-    if tool_sources.is_tool_current(BUILT_ENGINE, "PrismLabLint", ROOT):
-        return (ENGINE if tool_sources.publish_tool(BUILT_ENGINE, ENGINE) else BUILT_ENGINE), ""
+    if tool_sources.is_tool_current(built, "PrismLabLint", ROOT):
+        return (ENGINE if tool_sources.publish_tool(built, ENGINE) else built), ""
     return None, "the build left no PrismLabLint of these sources (did a source change meanwhile?)"
 
 

@@ -39,7 +39,7 @@ Every platform needs:
 On Windows, install one of these compilers.
 If you only want one, take Visual Studio and use the `msvc` preset.
 F5 and Ctrl+Shift+B in VS Code use `msvc`.
-`Tools/Check.py` defaults to `window` (MinGW-w64), so without MinGW pass it `--compilers msvc`.
+`Tools/Check.py` defaults to `window` (MinGW-w64); `Tools/Check.py --fast --skip-missing` takes a compiler that is installed.
 
 - Visual Studio 2022 with the "Desktop development with C++" workload, or the Build Tools for Visual Studio 2022.
   This is the reference compiler (`msvc`), and `clang-cl` and `clang` use its libraries.

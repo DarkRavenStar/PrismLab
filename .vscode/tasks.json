@@ -138,6 +138,21 @@
             "dependsOn": "msvc: build (release)",
             "problemMatcher": []
         },
+        // Works on any machine: what is not installed is listed under "Not tested" at the end instead of failing.
+        {
+            "label": "prismlab: test my PC",
+            "type": "shell",
+            "command": "python -IB Tools/Check.py --fast --skip-missing",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: test everything",
+            "type": "shell",
+            "command": "python -IB Tools/Check.py --everything",
+            "group": "test",
+            "problemMatcher": []
+        },
         {
             "label": "prismlab: check (window)",
             "type": "shell",

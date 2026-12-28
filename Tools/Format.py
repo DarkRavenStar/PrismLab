@@ -133,7 +133,7 @@ def is_newer_than_sources(program_time, source_times):
 
 
 def ensure_codeformat(context, is_for_tests=False):
-    """Builds the formatter of Tools/CodeFormat (Release; MSVC, or GCC where there is no MSVC) once below
+    """Builds the formatter of Tools/CodeFormat (Release; with the compiler of find_tool_build() of Tools/Toolchains.py) once below
     Tools/CodeFormat/Formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
     Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
     to build it with) or fail (the build failed). is_for_tests: a build folder, which holds CodeFormatTests too, goes before the
@@ -165,39 +165,42 @@ def has_current_tests(context, preset, build):
 
 def ensure_built_codeformat(context, tool_sources, is_for_tests):
     """ensure_codeformat below Tools/CodeFormat/Formatter/build: a program there is judged by its source hash too."""
-    missing = []
     for preset, build in context["CODEFORMAT_BUILDS"].items():
         program = context["codeformat_program"](preset)
         # A program of other sources is rebuilt, so a new pass is never missing.
         is_current = tool_sources.is_tool_current(program, "CodeFormat", ROOT)
         if is_current and (not is_for_tests or has_current_tests(context, preset, build)):
             return "ok", "", preset
-        info = context["TOOLCHAINS"].resolve(preset)
-        if not info["found"]:
-            missing.append(f"{preset}: {info['detail']}")
-            continue
-        output = ""
-        # The formatter looks for doctest two folders up from its own (its default fits a repository that holds it directly under Tools/), so the folder is passed explicitly.
-        doctest = f"-DTOOLS_DOCTEST_DIR={(ROOT / 'ThirdParty' / 'doctest').as_posix()}"
-        options = [doctest, "-DCODEFORMAT_BUILD_TESTS=ON"]  # a release build leaves OFF in the cache of the same folder
-        for command in (["cmake", *build["configure"], *options], ["cmake", *build["build"]]):
-            code, out = context["TOOLCHAINS"].invoke(
-                preset, command, context["CODEFORMAT_FOLDER"], info, context["STEP_TIMEOUT_SECONDS"]["build"]
+    toolchains = context["TOOLCHAINS"]
+    tool_build, info, missing = toolchains.find_tool_build()
+    if tool_build is None:
+        return "skip", f"codeformat is not built and no compiler is available to build it ({missing})", None
+    preset = context["CODEFORMAT_VISUAL_STUDIO_BUILD"] if tool_build.is_visual_studio else context["CODEFORMAT_NINJA_BUILD"]
+    build = context["CODEFORMAT_BUILDS"][preset]
+    # The formatter looks for doctest two folders up from its own (its default fits a repository that holds it directly under Tools/), so the folder is passed explicitly.
+    doctest = f"-DTOOLS_DOCTEST_DIR={(ROOT / 'ThirdParty' / 'doctest').as_posix()}"
+    options = [doctest, "-DCODEFORMAT_BUILD_TESTS=ON"]  # a release build leaves OFF in the cache of the same folder
+    if not tool_build.is_visual_studio:
+        options += toolchains.ninja_tool_options(tool_build)
+    output = ""
+    for command in (["cmake", *build["configure"], *options], ["cmake", *build["build"]]):
+        code, out = toolchains.invoke(
+            tool_build.toolchain, command, context["CODEFORMAT_FOLDER"], info, context["STEP_TIMEOUT_SECONDS"]["build"]
+        )
+        output += out
+        if code != 0:
+            context["write_log"]("CodeFormat", "build", output)
+            return (
+                "fail",
+                f"building Tools/CodeFormat/Formatter with {tool_build.toolchain} failed (Build/CheckLogs/CodeFormat-build.log):\n"
+                + "\n".join(output.strip().splitlines()[-15:]),
+                preset,
             )
-            output += out
-            if code != 0:
-                context["write_log"]("CodeFormat", "build", output)
-                return (
-                    "fail",
-                    f"building Tools/CodeFormat/Formatter with {preset} failed (Build/CheckLogs/CodeFormat-build.log):\n"
-                    + "\n".join(output.strip().splitlines()[-15:]),
-                    preset,
-                )
-        context["write_log"]("CodeFormat", "build", output)
-        if tool_sources.is_tool_current(program, "CodeFormat", ROOT):
-            return "ok", "", preset
-        return "fail", f"codeformat build finished but {program} is missing or of other sources (did a source change meanwhile?)", preset
-    return "skip", "codeformat is not built and no compiler is available to build it (" + ", ".join(missing) + ")", None
+    context["write_log"]("CodeFormat", "build", output)
+    program = context["codeformat_program"](preset)
+    if tool_sources.is_tool_current(program, "CodeFormat", ROOT):
+        return "ok", "", preset
+    return "fail", f"codeformat build finished but {program} is missing or of other sources (did a source change meanwhile?)", preset
 
 
 def find_codeformat(check):

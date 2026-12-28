@@ -633,6 +633,11 @@ def kill_emulator(found, serial):
     return code == 0
 
 
+def end_process_tree(process):
+    """Ends an emulator that does not answer: `emulator` starts the virtual machine as a process of its own."""
+    tool_common.load_tool("Toolchains").kill_tree(process)
+
+
 def emulator_serial(found):
     _, out = adb(found, None, "devices")
     for line in out.splitlines():
@@ -824,11 +829,11 @@ def run_on_emulator(
         if process.poll() is None:  # an emulator that ended by itself leaves its port to whoever has it now
             if not kill_emulator(found, serial):
                 evidence.append("adb emu kill failed: stopping the emulator process")
-                process.kill()
+                end_process_tree(process)
         try:
             process.wait(timeout=60)
         except subprocess.TimeoutExpired:
-            process.kill()
+            end_process_tree(process)
         emulator_log.close()
         try:
             evidence.append("emulator stopped" + ("" if not is_listed(found, serial) else " (STILL LISTED)"))
@@ -846,6 +851,7 @@ RENDER_GOLDENS = (  # (golden file, tool option that renders and compares it)
 )
 RENDER_LOG_DIR = ROOT / "Build" / "AndroidRender"
 DEVICE_TRANSFER_DIR = "/data/local/tmp/prismlab-transfer"  # adb can write here and run-as can read it
+EXIT_SKIPPED = 77  # a render run that has no suitable GPU; `render` ends with it when every run did
 APP_START_GRACE_SECONDS = 15  # the app has its process well before this; afterwards a missing process means it crashed
 RENDER_TIMEOUT_SECONDS = 120
 SWIFTSHADER_RENDER_TIMEOUT_SECONDS = 300
@@ -925,6 +931,13 @@ def render_app_run(found, serial, name, arguments, timeout=RENDER_TIMEOUT_SECOND
     return None, "no EXIT= line after %d s; output so far:\n%s" % (timeout, text)
 
 
+def render_exit_code(exit_codes):
+    """The exit code of `render` from those of its runs: 0 when all passed, EXIT_SKIPPED when none had a suitable GPU, else 1."""
+    if exit_codes and all(code == EXIT_SKIPPED for code in exit_codes):
+        return EXIT_SKIPPED
+    return 0 if exit_codes and all(code == 0 for code in exit_codes) else 1
+
+
 def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
     """Runs the SDL GPU renderer (PrismLabRender, built as the main library of a render-only APK) on the Android emulator with
     the Vulkan backend, offscreen: installs the APK, pushes the shaders and the golden images, runs --caps and the golden
@@ -970,7 +983,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         stdout=emulator_log,
         stderr=subprocess.STDOUT,
     )
-    serial, report, ok = f"emulator-{port}", [], False
+    serial, report, exit_code = f"emulator-{port}", [], 1
     try:
         deadline = time.time() + 300
         wait_for_emulator(found, serial, process, deadline)
@@ -1004,13 +1017,14 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
         runs = [("caps", f"--caps {base}")]
         for golden, option in RENDER_GOLDENS:
             runs.append((golden, f"{option} {INTERNAL_DIR}/Golden/{golden} {base} --actual-dir {INTERNAL_DIR}/out"))
-        ok = True
+        run_codes = []
         render_timeout = render_timeout_seconds(gpu)
         for name, arguments in runs:
-            exit_code, text = render_app_run(found, serial, name, arguments, timeout=render_timeout)
-            report.append(f"{name}: exit {exit_code}")
+            run_code, text = render_app_run(found, serial, name, arguments, timeout=render_timeout)
+            report.append(f"{name}: exit {run_code}")
             report += ["    " + line for line in text.strip().splitlines() if "EXIT=" not in line][:12]
-            ok = ok and exit_code == 0
+            run_codes.append(run_code)
+        exit_code = render_exit_code(run_codes)
         _, listing = adb(found, serial, "shell", "run-as", PACKAGE, "ls", f"{INTERNAL_DIR}/out")
         for png in [name for name in listing.split() if name.endswith(".png")]:
             data = subprocess.run(
@@ -1030,21 +1044,25 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
             report.append("logcat timed out: the emulator is gone (crashed?), see emulator.log")
         keep = [line for line in log.splitlines() if re.search(r"SDL|vulkan|Vulkan|DEBUG|AndroidRuntime|prismlab|engine", line)]
         (RENDER_LOG_DIR / "logcat.txt").write_text("\n".join(keep), encoding="utf-8")
-        if not ok:
+        if exit_code == EXIT_SKIPPED:
+            report.append("SKIPPED: the emulator has no GPU the renderer can use")
+        elif exit_code != 0:
             report.append("FAILED: see Build/AndroidRender/run-*.txt and logcat.txt")
     finally:
         if process.poll() is None:  # an emulator that ended by itself leaves its port to whoever has it now
             if not kill_emulator(found, serial):
-                report.append("adb emu kill timed out: the emulator is not answering")
+                report.append("adb emu kill failed: stopping the emulator process")
+                end_process_tree(process)
         try:
             process.wait(timeout=60)
         except subprocess.TimeoutExpired:
-            report.append(f"the emulator (pid {process.pid}) did not exit within 60 s; it was left running, stop it by hand")
+            report.append("the emulator did not exit within 60 s: stopping its process")
+            end_process_tree(process)
         emulator_log.close()
         report.append("emulator stopped" + ("" if not is_listed(found, serial) else " (STILL LISTED)"))
         (RENDER_LOG_DIR / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
         print("\n".join(report))
-    return 0 if ok else 1
+    return exit_code
 
 
 def show_on_emulator(

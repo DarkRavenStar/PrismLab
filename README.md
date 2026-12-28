@@ -78,11 +78,14 @@ The same by hand:
 
    Every other route (plain CMake, each preset, Android, OpenHarmony, clang, MinGW, zig) is in [Docs/BUILDING.md](Docs/BUILDING.md).
 4. Check the build.
-   This builds every target and runs the tests (`linux-gcc` in place of `msvc` on Linux; [Docs/TESTING.md](Docs/TESTING.md)):
+   This builds every target with one installed compiler, runs the tests and lists what it could not test on your machine:
 
    ```sh
-   python -IB Tools/Check.py --compilers msvc
+   python -IB Tools/Check.py --fast --skip-missing
    ```
+
+   In VS Code it is the task `prismlab: test my PC`.
+   `Tools/Check.py --everything` (task `prismlab: test everything`) uses every installed compiler, the sanitizers, the Android emulator and three benchmarks, and can take hours ([Docs/TESTING.md](Docs/TESTING.md#test-everything)).
 
    The programs are in `Build/<PresetFolder>/Bin/<configuration>/`, for example `Build/MSVC/Bin/Debug/PrismLabEditor.exe`.
    The editor opens the small `pbr` demo material; [Docs/RUNNING.md](Docs/RUNNING.md) explains the scenes, the headless and screenshot modes and every flag.

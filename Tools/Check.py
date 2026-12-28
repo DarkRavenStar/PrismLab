@@ -1,12 +1,14 @@
 # Tools/Check.py
 # One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
-"""Usage: python -I Tools/Check.py [--fast] [--clean-after] [--no-enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
+"""Usage: python -I Tools/Check.py [--fast] [--everything] [--skip-missing] [--clean-after] [--no-enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
                                 [--require gpu,dxc,extension] [--allow-missing a,b] [--sanitizers] [--tidy] [-v]
        python -I Tools/Check.py --selftest    # checks this script's own judgements; starts nothing
        python -I Tools/Check.py --function-baseline    # prints the rows of Tools/FunctionLengthBaseline.tsv for today's tree
                                                        # (Tools/Lint.py --update-baseline rewrites it, only ever shrinking it)
 
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step).
+--everything tests all this machine can: every installed compiler, the sanitizers, the Android emulator and three benchmarks.
+What is not installed is listed under "Not tested" and is no failure (--skip-missing does that for any run).
 Run --compilers all once before committing. "all" is every preset except zig (rarely used; run it by name: --compilers zig).
 
 Compilers (CMake presets, see Tools/Toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
@@ -17,7 +19,7 @@ material library holds the generated node catalogue).
   all       every preset except zig
 A requested compiler or toolchain that is not installed FAILS (cell MISSING) unless it is named in --allow-missing.
 A test that skipped (ctest: exit code 77) is not a pass: the cell reads PASS+nSKIP and the skipped names are listed; with
---require gpu (default with --compilers all; "--require none" turns it off) a skipped GPU test on a Windows preset fails the
+--require gpu (default with --compilers all without --skip-missing; "--require none" turns it off) a skipped GPU test on a Windows preset fails the
 step; --require dxc (same default) makes a missing DXC fail the shader step, and makes the spirv step fail when spirv-val is not
 found or a built Windows preset holds no SPIR-V blobs; --require extension (same default) fails the tools step when the VS Code
 extension tests cannot run (no node or npm, or no node_modules in Tools/CodeFormat/VSCode and `npm ci --offline` cannot fill it from the npm cache). WSL and Android presets may skip GPU
@@ -43,6 +45,7 @@ title-case acronyms in new PascalCase names (UiPanel; Tools/AcronymBaseline.tsv 
 more .cpp files with an anonymous namespace inside a named one than [nested_anonymous_namespaces] max_allowed (a number that only goes
 down; without a compiler for codeformat that part is only noted). Baselines only shrink; a row that is too generous is a note.
 Logs of every step: Build/CheckLogs/<compiler>-<step>.log. A second table prints the seconds of every step.
+The tables and texts at the end of a run are also in Build/CheckLogs/Report.txt.
 Exit code = number of failed steps. A failed step prints the last lines of its output.
 """
 
@@ -86,6 +89,7 @@ TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share
 TEST_TIMEOUT_SECONDS = 600
 # Time limit of each step in seconds: a hung step (a deadlock, a dialog, a stuck compiler) would block the whole run for hours.
 EXTRA_STEP_TIMEOUT_SECONDS = 1800  # format, lint, tools, spirv and the single commands inside them
+ANDROID_TIMEOUT_SECONDS = 5400  # one command of Tools/Android.py: it builds the app first
 # The sanitizer step runs configure, build and test of every preset in one script: its limit is the sum of theirs
 # (Tools/Sanitize.py has the per-command limits).
 SANITIZER_STEP_TIMEOUT_SECONDS = len(TOOLCHAINS.SANITIZER_PRESETS) * (1800 + 5400 + 3600)
@@ -148,12 +152,35 @@ LINT_SELFTESTS = (
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
 ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (Tools/Android.py run and render)
 PRESET_ALIASES = {"ohos": "ohos-arm64"}
+EVERY_PRESET = "every"  # --compilers of --everything: every preset, zig too
+# --fast --skip-missing takes the first of these that is installed.
+FAST_PRESETS = ("msvc", "window", "clang-cl", "clang", "zig") if os.name == "nt" else ("linux-gcc", "linux-clang")
+REPORT = LOGS / "Report.txt"
+# What Tools/Android.py needs to run the app on an emulator, by the names of its discover().
+ANDROID_NEEDS = {
+    "sdk": "the Android SDK",
+    "ndk": "the NDK",
+    "jdk": "a JDK 17 or 21",
+    "adb": "the SDK platform tools",
+    "emulator": "the SDK emulator",
+    "avds": "an emulator image",
+}
+# `render` with this PC's GPU: the software GPU of the emulator gives native Vulkan no device.
+ANDROID_COMMANDS = (("editor", ("run",)), ("renderer", ("render", "--gpu", "host")))
+# The benchmarks of --everything (Docs/TESTING.md, "Benchmarks", has all of them): log name and command below Build/MSVC/Bin/Release.
+SPEED_COMMANDS = (
+    ("renderer", ("PrismLabRender", "--scene", "stress", "--bench", "--instances", "10000", "--frames", "200")),
+    ("jobs", ("JobsBench",)),
+    ("material", ("PrismLabMaterialBench",)),
+)
+EXIT_SKIPPED = 77  # a program that cannot run here, for example without a GPU
 # Cross builds cannot run what they build; their smoke step reads the symbols of this library instead (CMAKE_NM of the build)
 # and requires the generated registration of the node catalogue (metagen output of Source/Material/Nodes/MaterialNodes.meta).
 GENERATED_CATALOGUE_LIBRARY = "libprismlab_material.a"
 GENERATED_CATALOGUE_SYMBOL = "MetaRegisterFile_prismlab_material_MaterialNodes"
 GLTF_SAMPLES_ROW = "gltf_samples"  # row in the untracked Deps.local.tsv: the Models folder of a glTF-Sample-Assets clone
 GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by Source/Render/Tests/GLTFImportTests.cpp
+GLTF_SAMPLES_SKIPPED = f"gltf samples: not exercised (no {GLTF_SAMPLES_ROW} row in Deps.local.tsv)"
 GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the sample-model test
 GLTF_SAMPLES_NOT_EXERCISED = "sample-model import not exercised"  # the line that test prints without the variable
 GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the first model that imported
@@ -167,6 +194,7 @@ UNCAPPED_TESTS = re.compile(
 
 WINDOW_WATCH = tool_common.load_tool("WindowWatch")
 WSL_DUMPS = tool_common.load_tool("WSLCrashDumps")
+SKIP_NOTE = "SKIP (allowed): "  # starts the note of a preset that is not installed and may be absent
 REPORTED_DUMPS = set()  # names of the dump files this run has reported as its own; the end-of-run sweep skips them
 NOTED_DUMPS = set()  # names of other programs' dump files this run has listed once
 
@@ -194,7 +222,7 @@ def judge_gltf_samples(row, has_folder, is_exercised):
     """(failure or "", note) of the sample-model check: without the row it is only noted; a row naming no folder, or a test run
     that did not import the samples, fails."""
     if not row:
-        return "", f"gltf samples: not exercised (no {GLTF_SAMPLES_ROW} row in Deps.local.tsv)"
+        return "", GLTF_SAMPLES_SKIPPED
     if not has_folder:
         return f"the {GLTF_SAMPLES_ROW} row of Deps.local.tsv names a folder that does not exist: {row}", "gltf samples: NOT exercised"
     if not is_exercised:
@@ -335,10 +363,11 @@ def test_step_result(preset, info, out, code, require):
         text.append(f"--- {preset} test: memory cap ({MEMORY_CAP_MB} MB commit per process) exceeded or not applied:\n" + "\n".join(capped))
     cell = "PASS" if code == 0 else "FAIL"
     if skipped:
-        gpu_names = gpu_test_names(preset, info) if preset in WINDOWS_PRESETS else set()
+        is_gpu_required = "gpu" in require and preset in WINDOWS_PRESETS
+        gpu_names = gpu_test_names(preset, info)
         if gpu_names is None:
             gpu_names = set()
-            if "gpu" in require:
+            if is_gpu_required:
                 code, cell = code or 1, "FAIL"
                 text.append(f"--- {preset} test: --require gpu, but the list of GPU tests could not be read (ctest --show-only=json-v1)")
         gpu = [name for name in skipped if name in gpu_names]
@@ -349,7 +378,7 @@ def test_step_result(preset, info, out, code, require):
         if gpu:
             has_dxc = tool_common.load_tool("CompileShaders").find_dxc(None) is not None
             text.append(f"{preset} test: {len(gpu)} GPU test(s) skipped: {gpu_skip_reason(has_dxc)}")
-        if gpu and "gpu" in require:
+        if gpu and is_gpu_required:
             code, cell = code or 1, "FAIL"
             text.append(
                 f"--- {preset} test: --require gpu, but {len(gpu)} GPU test(s) skipped (no adapter, no DXC or no shaders): "
@@ -475,7 +504,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
     if not info["found"]:
         # A requested toolchain that is absent is a failure unless the run allows it.
         if preset in allow_missing:
-            return cells, 0.0, "", f"SKIP (allowed): {info['detail']}", {}
+            return cells, 0.0, "", SKIP_NOTE + info["detail"], {}
         cells = {step: "MISSING" for step in BUILD_STEPS}
         return (
             cells,
@@ -612,29 +641,22 @@ CODEFORMAT_EXTENSION = ROOT / "Tools" / "CodeFormat" / "VSCode"  # the formatter
 CODEFORMAT_CLI_TEST = (
     CODEFORMAT_FOLDER / "Tests" / "TestCLI.py"
 )  # the folder is "Tests": a lowercase spelling fails on a case-sensitive file system
-CODEFORMAT_GCC_TOOLCHAIN = "window" if os.name == "nt" else "linux-gcc"  # the preset of Tools/Toolchains.py that has GCC here
-# The compilers that can build the formatter, by preset of Tools/Toolchains.py; the first one found on this machine is used.
-# "folder" and "program" are below CODEFORMAT_FOLDER/Build; "configure" and "build" are cmake arguments. The GCC build uses
-# the formatter's own "window" preset (GCC and Ninja) in a folder of its own, so the IDE database in Build/Window stays.
+CODEFORMAT_VISUAL_STUDIO_BUILD = "msvc"
+CODEFORMAT_NINJA_BUILD = "ninja"
+# The two ways to build the formatter; find_tool_build() of Tools/Toolchains.py says which one, and with which compiler.
+# "folder" and "program" are below CODEFORMAT_FOLDER/Build; "configure" and "build" are cmake arguments. The Ninja build uses
+# the formatter's own "window" preset in a folder of its own, so the IDE database in Build/Window stays.
 CODEFORMAT_BUILDS = {
-    "msvc": {
+    CODEFORMAT_VISUAL_STUDIO_BUILD: {
         "folder": "MSVC",
         "program": "MSVC/Release/CodeFormat.exe",
         "configure": ["--preset", "msvc"],
         "build": ["--build", "--preset", "msvc", "--config", "Release"],
     },
-    CODEFORMAT_GCC_TOOLCHAIN: {
+    CODEFORMAT_NINJA_BUILD: {
         "folder": "GateGCC",
         "program": "GateGCC/CodeFormat" + (".exe" if os.name == "nt" else ""),
-        # -static on Windows: the program must start without MinGW's DLLs on PATH.
-        "configure": [
-            "--preset",
-            "window",
-            "-B",
-            "Build/GateGCC",
-            "-DCMAKE_BUILD_TYPE=Release",
-            *(["-DCMAKE_EXE_LINKER_FLAGS=-static"] if os.name == "nt" else []),
-        ],
+        "configure": ["--preset", "window", "-B", "Build/GateGCC", "-DCMAKE_BUILD_TYPE=Release"],
         "build": ["--build", "Build/GateGCC"],
     },
 }
@@ -695,9 +717,29 @@ def run_in_batches(tool_arguments, files):
     return code, out, err
 
 
-def format_step(use_codeformat=True):
+CLANG_FORMAT_MAJOR = 19  # the version that wrote the tree; another one breaks lines in other places
+CLANG_FORMAT_VERSION = re.compile(r"version (\d+)\.")
+
+
+def judge_clang_format(path, version_text, skip_missing):
+    """(clang-format or None, why it is None). With --skip-missing a clang-format of another major version counts as not installed;
+    without it the step runs and shows what differs."""
+    if path is None:
+        return None, "clang-format not found"
+    version = CLANG_FORMAT_VERSION.search(version_text)
+    if skip_missing and (version is None or int(version.group(1)) != CLANG_FORMAT_MAJOR):
+        return None, f"clang-format {CLANG_FORMAT_MAJOR} not found; {path} is {version_text.strip() or 'of an unknown version'}"
+    return path, ""
+
+
+def find_clang_format(skip_missing):
+    path = TOOLCHAINS.find_clang_format()
+    return judge_clang_format(path, run_limited([str(path), "--version"]).stdout if path else "", skip_missing)
+
+
+def format_step(use_codeformat=True, skip_missing=False):
     if not (ROOT / ".clang-format").exists():
-        return None, "no .clang-format"
+        return FORMAT_TOOL_FAILED, "no .clang-format"
     files = [
         str(p)
         for d in FORMAT_DIRS
@@ -708,7 +750,7 @@ def format_step(use_codeformat=True):
     ]
     if not files:  # a renamed folder or a wrong FORMAT_DIRS would otherwise pass with nothing checked
         return FORMAT_TOOL_FAILED, f"no files to format under {', '.join(FORMAT_DIRS)}: the gate checked nothing"
-    clang_format = TOOLCHAINS.find_clang_format()
+    clang_format, no_clang_format = find_clang_format(skip_missing)
     if use_codeformat:
         # clang-format, then codeformat (long call layout: '(' on its own line). clang-format alone would flag files in that form.
         state, detail, preset = ensure_codeformat()
@@ -716,7 +758,8 @@ def format_step(use_codeformat=True):
             return (None if state == "skip" else FORMAT_TOOL_FAILED), detail
         # A PC with Visual Studio is expected to have clang-format; one without may not.
         if not clang_format:
-            return (FORMAT_TOOL_FAILED if preset == "msvc" else None), "clang-format not found (codeformat runs it)"
+            is_failure = preset == CODEFORMAT_VISUAL_STUDIO_BUILD and not skip_missing
+            return (FORMAT_TOOL_FAILED if is_failure else None), no_clang_format + " (codeformat runs it)"
         code, out, err = run_in_batches([str(codeformat_program(preset)), "--check", f"--clang-format={clang_format}"], files)
         listed = out.strip()
         return code, (
@@ -725,7 +768,7 @@ def format_step(use_codeformat=True):
             else listed + err
         )
     if not clang_format:
-        return None, "clang-format not found"
+        return None, no_clang_format
     code, out, err = run_in_batches([str(clang_format), "--dry-run", "--Werror"], files)
     return code, out + err
 
@@ -767,34 +810,43 @@ LINT_FOLDER = ROOT / "Tools" / "Lint"  # a CMake project of its own (presets msv
 DOCTEST_MISSING = "doctest not found"  # the line Tools/Lint/CMakeLists.txt prints when ThirdParty/doctest is not checked out
 
 
-def lint_tests_commands(preset):
-    """The commands that build and run LintTests (Tools/Lint/Tests/LintTests.cpp) with a preset of Tools/Lint/CMakePresets.json,
-    in order, to run inside Tools/Lint: configure, build the LintTests target, run it."""
+def lint_tests_commands(build):
+    """The commands that build and run LintTests (Tools/Lint/Tests/LintTests.cpp) with a ToolBuild of Tools/Toolchains.py, in order,
+    to run inside Tools/Lint: configure, build the LintTests target, run it."""
     return [
-        ["cmake", "--preset", preset, "-DPRISMLINT_BUILD_TESTS=ON"],  # a release build leaves OFF in the cache of the same folder
-        ["cmake", "--build", "--preset", preset, "--target", "LintTests"],
-        ["ctest", "--preset", preset, "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"],
+        *LINT.target_commands(build, "LintTests", True),
+        [
+            "ctest",
+            "--preset",
+            LINT.build_preset(build),
+            "--timeout",
+            str(TEST_TIMEOUT_SECONDS),
+            "--output-on-failure",
+            "--no-tests=error",
+        ],
     ]
 
 
-def lint_tests_step(preset, run=run_limited, is_cmake_present=lambda: shutil.which("cmake") is not None):
+def lint_tests_step(found, invoke=TOOLCHAINS.invoke):
     """Builds and runs LintTests, which pin the judgements of every lint rule and which no other step builds (Tools/Lint.py builds
-    only PrismLabLint). Returns (code, output, skipped): skipped is the reason when it could not run (no cmake, or no doctest to
-    build it with), else "". A failed configure of another kind, a failed build and a failed test are failures."""
-    if not is_cmake_present():
-        return 0, "", "LintTests (cmake is not on PATH)"
+    only PrismLabLint). `found` is the result of find_tool_build(). Returns (code, output, skipped): skipped is the reason when it
+    could not run (no compiler, no cmake, or no doctest to build it with), else "". A failed configure of another kind, a failed
+    build and a failed test are failures."""
+    build, info, missing = found
+    if build is None:
+        return 0, "", f"LintTests ({missing})"
     output = ""
-    for number, command in enumerate(lint_tests_commands(preset)):
-        result = run(command, cwd=LINT_FOLDER)
-        output += result.stdout + result.stderr
-        if result.returncode != 0:
+    for number, command in enumerate(lint_tests_commands(build)):
+        code, out = invoke(build.toolchain, command, LINT_FOLDER, info, EXTRA_STEP_TIMEOUT_SECONDS)
+        output += out
+        if code != 0:
             if number == 0 and DOCTEST_MISSING in output:  # the configure step: the same case Tools/Lint.py drops the tests for
                 return 0, "", "LintTests (doctest is not checked out)"
             return 1, output, ""
     return 0, output, ""
 
 
-def tools_step(require=()):
+def tools_step(require=(), skip_missing=False):
     """Unit tests of the in-tree tools that this tree's ctest run does not reach (they would otherwise never run): the codeformat
     golden tests and TestCLI.py with the codeformat built by ensure_codeformat, LintTests (Tools/Lint), Tools/Style/TestGolden.py,
     the toolchains selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
@@ -805,42 +857,39 @@ def tools_step(require=()):
     if state == "fail":
         return 1, detail
     output, code, ran, skipped = "", 0, [], []
+    tool_build = TOOLCHAINS.find_tool_build()
+    clang_format, no_clang_format = find_clang_format(skip_missing)
+    is_clang_format_skipped = clang_format is None and skip_missing
     if state == "ok":
         formatter = CODEFORMAT_FOLDER
         build_folder = formatter / "Build" / CODEFORMAT_BUILDS[preset]["folder"] if preset in CODEFORMAT_BUILDS else None
-        if build_folder is not None and build_folder.is_dir():
-            result = run_limited(
-                [
-                    "ctest",
-                    "--test-dir",
-                    str(build_folder),
-                    "-C",
-                    "Release",
-                    "--timeout",
-                    str(TEST_TIMEOUT_SECONDS),
-                    "--output-on-failure",
-                    "--no-tests=error",
-                ]
-            )
+        if build_folder is None or not build_folder.is_dir():
+            skipped.append("codeformat ctest (no build folder, only the Tools/Bin copy)")
+        elif tool_build[0] is None:
+            skipped.append(f"codeformat ctest ({tool_build[2]})")
+        else:
+            command = ["ctest", "--test-dir", str(build_folder), "-C", "Release", "--timeout", str(TEST_TIMEOUT_SECONDS)]
+            command += ["--output-on-failure", "--no-tests=error"]
+            test_code, out = TOOLCHAINS.invoke(tool_build[0].toolchain, command, ROOT, tool_build[1], EXTRA_STEP_TIMEOUT_SECONDS)
+            output += out
+            code += test_code != 0
+            ran.append("codeformat tests")
+        if is_clang_format_skipped:
+            skipped.append(f"codeformat TestCLI.py ({no_clang_format})")
+        else:
+            # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
+            # it, and these tests expect the default passes, not this repository's settings.
+            with tempfile.TemporaryDirectory() as empty_folder:
+                result = run_limited([sys.executable, "-I", str(CODEFORMAT_CLI_TEST), str(codeformat_program(preset))], cwd=empty_folder)
             output += result.stdout + result.stderr
             code += result.returncode != 0
-            ran.append("codeformat tests")
-        else:
-            skipped.append("codeformat ctest (no build folder, only the Tools/Bin copy)")
-        # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
-        # it, and these tests expect the default passes, not this repository's settings.
-        with tempfile.TemporaryDirectory() as empty_folder:
-            result = run_limited([sys.executable, "-I", str(CODEFORMAT_CLI_TEST), str(codeformat_program(preset))], cwd=empty_folder)
-        output += result.stdout + result.stderr
-        code += result.returncode != 0
-        ran.append("codeformat TestCLI.py")
+            ran.append("codeformat TestCLI.py")
     else:
-        # ';' separates the skipped parts in the summary line, so the reason must not hold one.
-        skipped.append("codeformat tests and TestCLI.py (" + " ".join(detail.replace(";", ",").split()) + ")")
+        skipped.append(f"codeformat tests and TestCLI.py ({detail})")
     golden = ROOT / "Tools" / "Style" / "TestGolden.py"
     # TestGolden.py needs clang-format, not codeformat. A host that can build codeformat must have it too.
-    if golden.exists() and state != "ok" and not TOOLCHAINS.find_clang_format():
-        skipped.append("style TestGolden.py (clang-format not found)")
+    if golden.exists() and clang_format is None and (state != "ok" or skip_missing):
+        skipped.append(f"style TestGolden.py ({no_clang_format})")
     elif golden.exists():
         result = run_limited([sys.executable, "-I", str(golden)], cwd=ROOT)
         output += result.stdout + result.stderr
@@ -868,7 +917,7 @@ def tools_step(require=()):
         output += result.stdout + result.stderr
         code += result.returncode != 0
         ran.append("vscode unit tests")
-    lint_code, lint_output, lint_skipped = lint_tests_step(LINT.BUILD_PRESET)
+    lint_code, lint_output, lint_skipped = lint_tests_step(tool_build)
     output += lint_output
     code += lint_code != 0
     if lint_skipped:
@@ -891,31 +940,40 @@ def tools_step(require=()):
     if no_extension_tests and "extension" in require:
         code += 1
         output += f"--require extension: the VS Code extension tests did not run ({no_extension_tests})\n"  # last: in the failure tail
-    summary = "ran: " + ", ".join(ran) + ("; skipped: " + "; ".join(skipped) if skipped else "")
-    return code, summary + "\n" + output
+    return code, ran_and_skipped(ran, skipped) + "\n" + output
 
 
-def lint_step():
+def lint_step(skip_missing=False):
     """The self-tests of LINT_SELFTESTS (the rules of Tools/CheckSource.py, CheckRepository.py and CheckBinaries.py among them,
     each then run on the tree), the include rule (Tools/IncludeOrder.py --selftest and --check), the learning-guide links
     (CheckRepository.py --rule links), the PascalCase rule for paths (--rule names), the
     rules of Tools/LintRules.toml run by Tools/Lint.py (hot-module containers, function length, local types, control nesting,
-    acronyms, regex rules) and the anonymous-namespace count. Returns (number of failed parts, output)."""
-    output, code = "", 0
+    acronyms, regex rules) and the anonymous-namespace count. Returns (number of failed parts, output): the first line says which
+    parts ran and which were skipped. Without a compiler for the engine and without git data only skip_missing skips their parts."""
+    output, code, ran, skipped = "", 0, ["the Python rules"], []
+    no_engine = LINT.missing_compiler() if skip_missing else ""
+    is_git_checkout = tool_common.load_tool("CheckRepository").git_output(["rev-parse", "--git-dir"]) is not None
     # Every option the documentation promises must be on the parser.
     helped = run_limited([sys.executable, "-I", str(Path(__file__).resolve()), "--help"])
-    missing = [name for name in ("--require", "--allow-missing", "--sanitizers", "--compilers") if name not in helped.stdout]
+    missing = [
+        name
+        for name in ("--require", "--allow-missing", "--sanitizers", "--compilers", "--everything", "--skip-missing")
+        if name not in helped.stdout
+    ]
     if helped.returncode != 0 or missing:
         output += f"check --help is missing options {missing} (exit {helped.returncode})\n"
         code += 1
     for script, *arguments in LINT_SELFTESTS:
+        if script == "Lint.py" and no_engine:
+            continue
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), *arguments, "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode != 0
     # the engine's command line and a bad and a good sample for every lint rule (Tools/Lint/Tests/CLITests.py).
-    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Lint" / "Tests" / "CLITests.py")])
-    output += result.stdout + result.stderr
-    code += result.returncode != 0
+    if not no_engine:
+        result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Lint" / "Tests" / "CLITests.py")])
+        output += result.stdout + result.stderr
+        code += result.returncode != 0
     # The include rule ([header.incl.order]): quoted project and third-party headers, six groups (Tools/IncludeOrder.py).
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "IncludeOrder.py"), "--check"])
     output += result.stdout + result.stderr
@@ -926,14 +984,17 @@ def lint_step():
     code += result.returncode != 0
     # Folder and file names of ours are PascalCase, and written paths spell them so (CheckRepository.py --rule names).
     # --full: a build folder holds every tracked file, so a file missing on disk would hide its text from the check.
-    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckRepository.py"), "--rule", "names", "--full"], cwd=ROOT)
-    output += result.stdout + result.stderr
-    code += result.returncode != 0
-    # ruff (settings in pyproject.toml) over the Python of the repository; skipped, with a line, when ruff is not installed.
+    if skip_missing and not is_git_checkout:
+        skipped.append("the names of files and folders (not a git checkout, or git is not installed)")
+    else:
+        result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckRepository.py"), "--rule", "names", "--full"], cwd=ROOT)
+        output += result.stdout + result.stderr
+        code += result.returncode != 0
+    # ruff (settings in pyproject.toml) over the Python of the repository; skipped when ruff is not installed.
     # no -I below: it would hide the per-user site-packages ruff is installed in
     ruff_version = run_limited([sys.executable, "-m", "ruff", "--version"], cwd=ROOT)
     if ruff_version.returncode != 0 and "No module named ruff" in ruff_version.stderr:  # only a missing module skips
-        output += "ruff: skipped, not installed (python -m pip install ruff)\n"
+        skipped.append("ruff on the Python files (not installed: python -m pip install ruff)")
     elif ruff_version.returncode != 0:  # a broken install is a failure and its message is shown
         output += ruff_version.stdout + ruff_version.stderr
         code += 1
@@ -942,12 +1003,18 @@ def lint_step():
             result = run_limited([sys.executable, "-m", "ruff", *arguments], cwd=ROOT)
             output += result.stdout + result.stderr
             code += result.returncode != 0
+        ran.append("ruff")
     if output and not output.endswith("\n"):
         output += "\n"
     # The rules of Tools/LintRules.toml, run by PrismLabLint (nested_anonymous_namespaces included); its anonymous-namespace line comes
     # last: report_lint finds it by its start, and a failure shows in the tail.
-    failed, lines = LINT.run_rules()
-    return code + failed, output + lines
+    failed, lines = 0, ""
+    if no_engine:
+        skipped.append(f"the C++ rules of PrismLabLint ({no_engine})")
+    else:
+        failed, lines = LINT.run_rules()
+        ran.append("the C++ rules of PrismLabLint")
+    return code + failed, ran_and_skipped(ran, skipped) + "\n" + output + lines
 
 
 def find_spirv_val():
@@ -1015,9 +1082,11 @@ def merge_step_results(results):
 
 def step_status(name, code, options):
     """SKIP for a None code, PASS for 0. Format differences are a FAIL, as is a format step that checked nothing;
-    with --no-enforce-format they are a WARN and a SKIP. clang-tidy findings are a WARN. Everything else is a FAIL."""
+    with --no-enforce-format they are a WARN and a SKIP, and with --skip-missing a missing formatter is a SKIP. clang-tidy findings
+    are a WARN. Everything else is a FAIL."""
     if code is None:
-        return "FAIL" if name == "format" and options is not None and options.enforce_format else "SKIP"
+        is_required = name == "format" and options is not None and options.enforce_format and not options.skip_missing
+        return "FAIL" if is_required else "SKIP"
     if code == 0:
         return "PASS"
     if name == "tidy" and code == 1:
@@ -1054,7 +1123,9 @@ def report_format(status, out, options):
 
 
 def report_lint(status, out):
-    texts = ["lint: " + line for line in out.splitlines() if line.startswith(ANONYMOUS_NAMESPACE_LINE)]
+    first = out.partition("\n")[0]
+    texts = ["lint: " + first] if "; skipped: " in first else []
+    texts += ["lint: " + line for line in out.splitlines() if line.startswith(ANONYMOUS_NAMESPACE_LINE)]
     return texts + ([failure_tail("lint", out)] if status == "FAIL" else [])
 
 
@@ -1092,10 +1163,22 @@ def tidy_step(presets, config):
     return code, out + err
 
 
-def sanitizers_step():
+def ran_and_skipped(ran, skipped):
+    """The first output line of a step with parts, which partial_status and not_tested read. ';' separates the skipped parts."""
+    skipped = [" ".join(part.replace(";", ",").split()) for part in skipped]
+    return "ran: " + ", ".join(ran) + ("; skipped: " + "; ".join(skipped) if skipped else "")
+
+
+def sanitizers_step(skip_missing=False):
+    toolchains = {preset: TOOLCHAINS.resolve(preset) for preset in TOOLCHAINS.SANITIZER_PRESETS}
+    installed = [preset for preset, info in toolchains.items() if info["found"]]
+    skipped = [f"{preset} ({info['detail']})" for preset, info in toolchains.items() if not info["found"]] if skip_missing else []
+    if skip_missing and not installed:
+        return None, "; ".join(skipped)
     dumps_before = WSL_DUMPS.list_dumps(WSL_DUMPS.dump_folder())
-    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Sanitize.py")], cwd=ROOT, timeout=SANITIZER_STEP_TIMEOUT_SECONDS)
-    code, out = result.returncode, result.stdout + result.stderr
+    command = [sys.executable, "-I", str(ROOT / "Tools" / "Sanitize.py"), *(["--allow-missing"] if skip_missing else [])]
+    result = run_limited(command, cwd=ROOT, timeout=SANITIZER_STEP_TIMEOUT_SECONDS)
+    code, out = result.returncode, ran_and_skipped(installed, skipped) + "\n" + result.stdout + result.stderr
     if os.name == "nt":  # Sanitize.py runs its Linux presets through WSL; elsewhere there is no dump folder to judge
         folders = [TOOLCHAINS.build_folder(preset) for preset in TOOLCHAINS.SANITIZER_PRESETS]
         code, dump_texts = judge_wsl_dumps(dumps_before, folders, code, "sanitizers")
@@ -1103,8 +1186,102 @@ def sanitizers_step():
     return code, out
 
 
+def android_problem(found, runs_x86_64, has_dxc=True):
+    """Why the app cannot run on an emulator here; an empty text when it can. `found` is the result of Android.py's discover()."""
+    absent = [text for name, text in ANDROID_NEEDS.items() if not found.get(name)]
+    if absent:
+        return "missing: " + ", ".join(absent) + " (Docs/BUILDING.md, Android)"
+    if not runs_x86_64:
+        return "no emulator image for x86_64 (Docs/BUILDING.md, Android)"
+    return "" if has_dxc else "missing: DXC of the Vulkan SDK, which compiles the shaders (Docs/BUILDING.md)"
+
+
+def android_step():
+    """The editor and the golden image checks on a headless Android emulator (Tools/Android.py run and render)."""
+    android = tool_common.load_tool("Android")
+    found = android.discover()
+    runs_x86_64 = bool(found["sdk"]) and any("x86_64" in android.image_abis(found, avd) for avd in found["avds"])
+    problem = android_problem(found, runs_x86_64, tool_common.load_tool("CompileShaders").find_dxc(None) is not None)
+    if problem:
+        return None, problem
+    results = []
+    for name, arguments in ANDROID_COMMANDS:
+        result = run_limited(
+            [sys.executable, "-I", str(ROOT / "Tools" / "Android.py"), *arguments], cwd=ROOT, timeout=ANDROID_TIMEOUT_SECONDS
+        )
+        write_log("android", name, result.stdout + result.stderr)
+        results.append((name, result.returncode, result.stdout + result.stderr))
+    return judge_programs("android", results)
+
+
+def judge_programs(step, results):
+    """(code, output) of a step from the (name, exit code, output) of its programs. Only a failed one shows its output, so a later
+    one that passed cannot push it out of the report; EXIT_SKIPPED is a skipped part."""
+    ran = [name for name, exit_code, _ in results if exit_code != EXIT_SKIPPED]
+    skipped = [f"{name} (no suitable GPU)" for name, exit_code, _ in results if exit_code == EXIT_SKIPPED]
+    failed = [result for result in results if result[1] not in (0, EXIT_SKIPPED)]
+    texts = [f"{out.strip()}\n{name}: exit code {exit_code} (log Build/CheckLogs/{step}-{name}.log)\n" for name, exit_code, out in failed]
+    return len(failed), ran_and_skipped(ran, skipped) + "\n" + "".join(texts)
+
+
+def speed_step(is_release_built):
+    """Runs SPEED_COMMANDS from the Release build of this run (an older one would be measured as if it were this tree). A number is
+    never a failure, because it depends on the machine; a benchmark that is missing or does not end well is one."""
+    if not is_release_built:
+        return None, "needs the Release build of Visual Studio (preset msvc), which this run did not make"
+    results = []
+    for name, (program, *arguments) in SPEED_COMMANDS:
+        path = exe_dir("msvc", "Release") / exe_name("msvc", program)
+        if not path.is_file():
+            results.append((name, 1, f"{path} was not built"))
+            continue
+        result = run_limited([str(path), *arguments], cwd=ROOT)
+        write_log("speed", name, result.stdout + result.stderr)
+        results.append((name, result.returncode, result.stdout + result.stderr))
+    return judge_programs("speed", results)
+
+
+def report_optional(name):
+    """The report function of a step that --everything adds: why it was skipped, or the end of its output when it failed."""
+    return lambda status, out: [f"{name}: SKIP, {out.strip()}"] if status == "SKIP" else report_failure_tail(status, out, name)
+
+
+def not_tested(rows, step_results, skip=()):
+    """What this run did not test and why, one line each. rows: (preset, cells, seconds, note); step_results: (name, status, output);
+    skip: the step names of --skip."""
+    lines = [f"{name}: left out with --skip" for name in sorted(skip)]
+    if any(GLTF_SAMPLES_SKIPPED in note for *_, note in rows):
+        lines.append(GLTF_SAMPLES_SKIPPED)
+    for preset, cells, _, note in rows:
+        if note.startswith(SKIP_NOTE):
+            lines.append(f"{preset}: {note.removeprefix(SKIP_NOTE)}")
+        elif cells["test"].endswith("SKIP") and "+" in cells["test"]:
+            lines.append(f"{preset}: {cells['test'].partition('+')[2].removesuffix('SKIP')} tests that cannot run here (named above)")
+        elif cells["test"] == "n/a" and cells["build"] == "PASS":
+            lines.append(f"{preset}: built only; its tests do not run on this machine")
+    for name, status, out in step_results:
+        first = out.strip().splitlines()[0] if out.strip() else ""
+        if status == "SKIP":
+            lines.append(f"{name}: {first}")
+        elif status == "WARN":
+            lines.append(f"{name}: has findings that do not fail the run (above)")
+        elif status.startswith("PASS+"):
+            lines += [f"{name}: {part}" for part in first.partition("; skipped: ")[2].split("; ")]
+    return lines
+
+
+def result_sentence(failures, untested):
+    if failures:
+        return f"RESULT: FAILED. Failed steps: {failures}. The texts above that start with --- say why."
+    if untested:
+        return f"RESULT: PASSED what this machine can test. Not tested: {untested}, listed above."
+    return "RESULT: PASSED. Every part of this run was tested."
+
+
 def presets_for(compilers):
     """The presets of --compilers: "all" is every preset except those of ALL_EXCLUDED_PRESETS, else the names (aliases resolved)."""
+    if compilers == EVERY_PRESET:
+        return list(TOOLCHAINS.PRESETS)
     if compilers == "all":
         return [preset for preset in TOOLCHAINS.PRESETS if preset not in ALL_EXCLUDED_PRESETS]
     return [PRESET_ALIASES.get(c, c) for c in compilers.split(",") if c]
@@ -1115,18 +1292,19 @@ def unlisted_test_scripts(names):
     return sorted(set(names) - set(UNITTEST_FILES) - set(OTHER_TEST_SCRIPTS))
 
 
+VISUAL_STUDIO_BUILD = TOOLCHAINS.ToolBuild("msvc", True, "cl")  # for the selftest
+
+
 def lint_tests_outcome(codes, configure_text=""):
     """lint_tests_step driven by a runner that returns the exit `codes` in order (the first one with `configure_text` as its output):
     (code, skipped reason) of the step, or (0, "") for a pass."""
     remaining = list(codes)
-    calls = []
+    texts = [configure_text, "", ""]
 
-    def run(command, cwd=None):
-        calls.append(command)
-        stdout = configure_text if len(calls) == 1 else ""
-        return subprocess.CompletedProcess(command, remaining.pop(0), stdout=stdout, stderr="")
+    def invoke(toolchain, command, cwd, info, timeout):
+        return remaining.pop(0), texts.pop(0)
 
-    code, _, skipped = lint_tests_step("msvc", run=run, is_cmake_present=lambda: True)
+    code, _, skipped = lint_tests_step((VISUAL_STUDIO_BUILD, {}, ""), invoke)
     return code, skipped
 
 
@@ -1146,9 +1324,45 @@ def selftest():
         ("a failure with skipped parts stays FAIL", partial_status("FAIL", "ran: a; skipped: b"), "FAIL"),
         (
             "an enforced format check that checked nothing fails",
-            step_status("format", None, argparse.Namespace(enforce_format=True)),
+            step_status("format", None, argparse.Namespace(enforce_format=True, skip_missing=False)),
             "FAIL",
         ),
+        (
+            "with --skip-missing a missing formatter is a SKIP",
+            step_status("format", None, argparse.Namespace(enforce_format=True, skip_missing=True)),
+            "SKIP",
+        ),
+        ("--everything takes every preset", presets_for(EVERY_PRESET), list(TOOLCHAINS.PRESETS)),
+        ("the presets of --fast are known", [preset for preset in FAST_PRESETS if preset not in TOOLCHAINS.PRESETS], []),
+        ("an Android machine with everything has no problem", android_problem(dict.fromkeys(ANDROID_NEEDS, "x"), True), ""),
+        ("a missing Android part is named", "the NDK" in android_problem({**dict.fromkeys(ANDROID_NEEDS, "x"), "ndk": None}, True), True),
+        ("an emulator image of another ABI is a problem", "x86_64" in android_problem(dict.fromkeys(ANDROID_NEEDS, "x"), False), True),
+        ("skipped parts are counted", partial_status("PASS", ran_and_skipped(["a"], ["b (x; y)", "c"])), "PASS+2SKIP"),
+        (
+            "what was not tested is listed with its reason",
+            not_tested(
+                [
+                    ("msvc", {"build": "PASS", "test": "PASS+3SKIP"}, 1.0, ""),
+                    ("zig", {"build": "SKIP", "test": "SKIP"}, 0.0, SKIP_NOTE + "zig not found"),
+                    ("ohos-arm64", {"build": "PASS", "test": "n/a"}, 1.0, ""),
+                    ("clang", {"build": "PASS", "test": "PASS"}, 1.0, ""),
+                ],
+                [
+                    ("lint", "PASS", "fine"),
+                    ("android", "SKIP", "missing: the NDK"),
+                    ("tools", "PASS+1SKIP", "ran: a; skipped: b (no x)\nlog"),
+                ],
+            ),
+            [
+                "msvc: 3 tests that cannot run here (named above)",
+                "zig: zig not found",
+                "ohos-arm64: built only; its tests do not run on this machine",
+                "android: missing: the NDK",
+                "tools: b (no x)",
+            ],
+        ),
+        ("a failure is a failure whatever was skipped", result_sentence(1, 2).startswith("RESULT: FAILED"), True),
+        ("skipped parts are part of the result", "Not tested: 2" in result_sentence(0, 2), True),
         ("files that differ are a WARN", step_status("format", 1, argparse.Namespace(enforce_format=False)), "WARN"),
         ("a crashed batch beats files that differ", worse_exit_code(1, -11), 139),
         ("a crash stays after a clean batch", worse_exit_code(139, 0), 139),
@@ -1185,16 +1399,17 @@ def selftest():
             report_lint("PASS", "a\nanonymous namespaces: 3 x\nlint: PASS"),
             ["lint: anonymous namespaces: 3 x"],
         ),
+        ("the lint step names what it skipped", report_lint("PASS+1SKIP", "ran: a; skipped: b\nx"), ["lint: ran: a; skipped: b"]),
         ("a lint argument with a space is quoted for the engine", LINT.quote("Source/My File.cpp"), '"Source/My File.cpp"'),
         ("a skipped GPU test names a missing DXC", "DXC (Vulkan SDK) was not found" in gpu_skip_reason(False), True),
         ("with DXC the skip reason is the adapter or the blobs", "adapter" in gpu_skip_reason(True), True),
         ("the codeformat CLI test is a file at its exact-case path", CODEFORMAT_CLI_TEST.is_file(), True),
         ("every Tools/Test*.py is listed", unlisted_test_scripts(path.name for path in (ROOT / "Tools").glob("Test*.py")), []),
         ("a test file missing from the lists is named", unlisted_test_scripts(["TestAndroid.py", "TestNew.py"]), ["TestNew.py"]),
-        ("LintTests are configured with the preset", lint_tests_commands("msvc")[0][:3], ["cmake", "--preset", "msvc"]),
-        ("LintTests are built with the preset", lint_tests_commands("msvc")[1][:4], ["cmake", "--build", "--preset", "msvc"]),
-        ("LintTests are run with the preset", lint_tests_commands("msvc")[2][:3], ["ctest", "--preset", "msvc"]),
-        ("LintTests build their own target", "LintTests" in lint_tests_commands("msvc")[1], True),
+        ("LintTests are configured with the preset", lint_tests_commands(VISUAL_STUDIO_BUILD)[0][:3], ["cmake", "--preset", "msvc"]),
+        ("LintTests are built with the preset", lint_tests_commands(VISUAL_STUDIO_BUILD)[1][:4], ["cmake", "--build", "--preset", "msvc"]),
+        ("LintTests are run with the preset", lint_tests_commands(VISUAL_STUDIO_BUILD)[2][:3], ["ctest", "--preset", "msvc"]),
+        ("LintTests build their own target", "LintTests" in lint_tests_commands(VISUAL_STUDIO_BUILD)[1], True),
         ("LintTests pass when all three commands pass", lint_tests_outcome([0, 0, 0]), (0, "")),
         ("a failed LintTests build fails the step", lint_tests_outcome([0, 1])[0], 1),
         ("a failed LintTests run fails the step", lint_tests_outcome([0, 0, 1])[0], 1),
@@ -1205,9 +1420,28 @@ def selftest():
         ),
         ("a configure failure of another kind fails", lint_tests_outcome([1], configure_text="no generator")[0], 1),
         (
-            "no cmake skips LintTests",
-            lint_tests_step("msvc", is_cmake_present=lambda: False),
-            (0, "", "LintTests (cmake is not on PATH)"),
+            "no compiler skips LintTests",
+            lint_tests_step((None, None, "msvc: cmake not found")),
+            (0, "", "LintTests (msvc: cmake not found)"),
+        ),
+        (
+            "another clang-format counts as missing with --skip-missing",
+            judge_clang_format("cf", "clang-format version 21.1.0", True)[0],
+            None,
+        ),
+        ("another clang-format is used without it", judge_clang_format("cf", "clang-format version 21.1.0", False), ("cf", "")),
+        ("the clang-format of the tree is used", judge_clang_format("cf", "clang-format version 19.1.5", True), ("cf", "")),
+        ("no clang-format has a reason", judge_clang_format(None, "", True), (None, "clang-format not found")),
+        ("the Android step needs DXC", "DXC" in android_problem(dict.fromkeys(ANDROID_NEEDS, "x"), True, False), True),
+        (
+            "a failed program shows its output, one without a GPU is skipped",
+            judge_programs("speed", [("a", 3, "why"), ("b", 0, "fine"), ("c", EXIT_SKIPPED, "")]),
+            (1, "ran: a, b; skipped: c (no suitable GPU)\nwhy\na: exit code 3 (log Build/CheckLogs/speed-a.log)\n"),
+        ),
+        (
+            "a skipped step, the glTF samples and a WARN are listed",
+            not_tested([("msvc", {"build": "PASS", "test": "PASS"}, 1.0, GLTF_SAMPLES_SKIPPED)], [("format", "WARN", "x")], {"lint"}),
+            ["lint: left out with --skip", GLTF_SAMPLES_SKIPPED, "format: has findings that do not fail the run (above)"],
         ),
     )
     failures = 0
@@ -1226,6 +1460,18 @@ def main():
     parser = argparse.ArgumentParser(description="PrismLab check")
     parser.add_argument(
         "--fast", action="store_true", help="iteration run: one compiler (msvc on Windows, linux-gcc elsewhere), format stays"
+    )
+    parser.add_argument(
+        "--everything",
+        action="store_true",
+        help="test all this machine can: every installed compiler, the sanitizers, the Android emulator and three benchmarks; what is "
+        "not installed is listed, not failed (implies --skip-missing; hours when many compilers are installed)",
+    )
+    parser.add_argument(
+        "--skip-missing",
+        action="store_true",
+        help="a compiler or tool that is not installed is listed under 'Not tested' instead of failing; with --fast, the first "
+        "installed compiler is taken",
     )
     parser.add_argument(
         "--shuffle-tests",
@@ -1258,7 +1504,7 @@ def main():
         default=None,
         help="capabilities whose skip fails the run: gpu (a skipped GPU test on a Windows preset), dxc (no DXC at build time, "
         "no spirv-val or SPIR-V blobs), extension (the VS Code extension tests cannot run); 'none' for nothing. "
-        "Default: all of them with --compilers all, else none",
+        "Default: all of them with --compilers all, else none (none with --skip-missing)",
     )
     parser.add_argument(
         "--allow-missing",
@@ -1297,16 +1543,24 @@ def main():
         sys.stdout.buffer.write(out.encode("utf-8"))  # LF on every platform
         sys.stderr.write(err)
         return code
+    if options.everything:
+        if options.fast:
+            sys.exit("--fast and --everything exclude each other")
+        options.compilers = options.compilers or EVERY_PRESET
+        options.skip_missing = options.sanitizers = True
     if options.tidy and options.clean_after:
         sys.exit("--tidy reads the build folders after the matrix: leave out --clean-after")
     if options.require is None:
-        options.require = ",".join(REQUIRABLE) if options.compilers == "all" else "none"
+        options.require = ",".join(REQUIRABLE) if options.compilers == "all" and not options.skip_missing else "none"
     require = set(filter(None, options.require.split(","))) - {"none"}
     for name in require:
         if name not in REQUIRABLE:
             sys.exit(f"unknown --require {name}; known: {', '.join(REQUIRABLE)}")
     allow_missing = {PRESET_ALIASES.get(name, name) for name in options.allow_missing.split(",") if name}
     skip = set(filter(None, options.skip.split(",")))
+    is_compiler_free = options.compilers is None  # not named on the command line
+    if is_compiler_free and options.fast and options.skip_missing:
+        options.compilers = next((preset for preset in FAST_PRESETS if TOOLCHAINS.resolve(preset)["found"]), FAST_PRESETS[0])
     if options.compilers is None:
         options.compilers = ("msvc" if options.fast else "window") if os.name == "nt" else "linux-gcc"
     presets = presets_for(options.compilers)
@@ -1318,12 +1572,22 @@ def main():
         problem = config_problem(preset, options.config)
         if problem:
             sys.exit(problem)
+    if options.skip_missing:
+        allow_missing.update(presets)
+        tried = FAST_PRESETS if options.fast and is_compiler_free else presets
+        toolchains = {preset: TOOLCHAINS.resolve(preset) for preset in tried}
+        if not any(info["found"] for info in toolchains.values()):
+            details = "".join(f"\n  {preset}: {info['detail']}" for preset, info in toolchains.items())
+            sys.exit(f"Nothing here can build PrismLab. Setup.bat or Setup.sh installs what is missing (Docs/BUILDING.md):{details}")
 
     total, failures = time.time(), 0
     has_release_pass = options.config == "Debug" and "msvc" in presets and "release" not in skip and not options.fast
+    if options.skip_missing and has_release_pass:
+        has_release_pass = TOOLCHAINS.resolve("msvc")["found"]  # listed as not tested once, by its Debug row
     rows, texts, step_rows = [], [], []
     cleaned_spirv = []  # spirv-val results of the build folders --clean-after deleted
     is_msvc_done = False  # --clean-after deletes Build/MSVC once its Release pass has passed too
+    needs_benchmarks = options.everything and "speed" not in skip  # the speed step runs programs of Build/MSVC, so the folder stays
     spirv_required = []  # presets whose blobs the final spirv step must find (requires_blobs); a cleaned one is judged before it goes
     dumps_before_run = WSL_DUMPS.list_dumps(WSL_DUMPS.dump_folder())
     samples = gltf_samples_folder()
@@ -1360,7 +1624,7 @@ def main():
         )
         failures += sum(1 for v in cells.values() if v == "FAIL") + (1 if set(cells.values()) == {"MISSING"} else 0)
         rows.append(("msvc-rel", cells, seconds, note))
-        if is_msvc_done and is_folder_done(cells):
+        if is_msvc_done and is_folder_done(cells) and not needs_benchmarks:
             shutil.rmtree(TOOLCHAINS.build_folder("msvc"), ignore_errors=True)
         step_rows.append(("msvc-rel", step_seconds))
         if text:
@@ -1370,16 +1634,26 @@ def main():
         """The folders that are still there, joined with the results of those --clean-after deleted."""
         return merge_step_results([*cleaned_spirv, spirv_step(presets, options.config, spirv_required)])
 
+    release_row = "msvc" if options.config == "Release" else "msvc-rel"
+    is_release_built = any(name == release_row and cells["build"] == "PASS" for name, cells, *_ in rows)
     extras = []
+    step_results = []  # (name, status, output) for not_tested
     # One table of the steps that run after the compiler matrix: (name, enabled, function() -> (code or None, output), report).
     # A code of None is SKIP; `report` turns (status, output) into the lines printed above the table.
     steps = (
-        ("format", True, lambda: format_step(not options.format_clang_only), lambda status, out: report_format(status, out, options)),
-        ("lint", True, lint_step, report_lint),
-        ("tools", True, lambda: tools_step(require), report_tools),
-        ("sanitizers", options.sanitizers, sanitizers_step, lambda status, out: report_failure_tail(status, out, "sanitizers")),
+        (
+            "format",
+            True,
+            lambda: format_step(not options.format_clang_only, options.skip_missing),
+            lambda status, out: report_format(status, out, options),
+        ),
+        ("lint", True, lambda: lint_step(options.skip_missing), report_lint),
+        ("tools", True, lambda: tools_step(require, options.skip_missing), report_tools),
+        ("sanitizers", options.sanitizers, lambda: sanitizers_step(options.skip_missing), report_optional("sanitizers")),
+        ("android", options.everything, android_step, report_optional("android")),
         ("tidy", options.tidy, lambda: tidy_step(presets, options.config), lambda status, out: report_failure_tail(status, out, "tidy")),
         ("spirv", True, spirv_report_step, report_spirv),
+        ("speed", options.everything, lambda: speed_step(is_release_built), report_optional("speed")),
     )
     for name, enabled, function, report in steps:
         if name in skip or not enabled:
@@ -1389,6 +1663,7 @@ def main():
         status = step_status(name, code, options)
         failures += status == "FAIL"
         extras.append((name, partial_status(status, out), time.time() - start))
+        step_results.append((name, partial_status(status, out), out))
         texts.extend(report(status, out))
 
     # Sanitize.py and the Linux presets run programs through WSL on Windows; elsewhere there is no dump folder to judge.
@@ -1413,22 +1688,31 @@ def main():
                 + "\n".join(WINDOW_WATCH.format_event(e) for e in culprits)
             )
 
-    print("\n".join(texts))
-    print(f"{'compiler':<12}" + "".join(f"{s:<{CELL_WIDTH}}" for s in BUILD_STEPS) + f"{'sec':>6}  note")
+    lines = list(texts)
+    lines.append(f"{'compiler':<12}" + "".join(f"{s:<{CELL_WIDTH}}" for s in BUILD_STEPS) + f"{'sec':>6}  note")
     for preset, cells, seconds, note in rows:
-        print(f"{preset:<12}" + "".join(f"{cells[s]:<{CELL_WIDTH}}" for s in BUILD_STEPS) + f"{seconds:>6.1f}  {note}")
+        lines.append(f"{preset:<12}" + "".join(f"{cells[s]:<{CELL_WIDTH}}" for s in BUILD_STEPS) + f"{seconds:>6.1f}  {note}")
     for name, status, seconds in extras:
-        print(f"{name:<12}{status:<{CELL_WIDTH}}{'':<{CELL_WIDTH * len(BUILD_STEPS) - CELL_WIDTH}}{seconds:>6.1f}")
-    print(f"{'step sec':<12}" + "".join(f"{s:<{CELL_WIDTH}}" for s in BUILD_STEPS))
+        lines.append(f"{name:<12}{status:<{CELL_WIDTH}}{'':<{CELL_WIDTH * len(BUILD_STEPS) - CELL_WIDTH}}{seconds:>6.1f}")
+    lines.append(f"{'step sec':<12}" + "".join(f"{s:<{CELL_WIDTH}}" for s in BUILD_STEPS))
     for preset, step_seconds in step_rows:
-        print(
+        lines.append(
             f"{preset:<12}"
             + "".join(f"{step_seconds[s]:<{CELL_WIDTH}.1f}" if s in step_seconds else f"{'-':<{CELL_WIDTH}}" for s in BUILD_STEPS)
         )
-    print(f"disk: {free_gigabytes():.1f} GB free at the end")
-    print(
+    lines.append(f"disk: {free_gigabytes():.1f} GB free at the end")
+    lines.append(
         f"{'total':<12}{'FAIL' if failures else 'PASS':<{CELL_WIDTH}}{'':<{CELL_WIDTH * len(BUILD_STEPS) - CELL_WIDTH}}{time.time() - total:>6.1f}  failed steps: {failures}"
     )
+    untested = not_tested(rows, step_results, skip)
+    if untested:
+        lines += ["", "Not tested:", *(f"- {line}" for line in untested)]
+    lines += ["", result_sentence(failures, len(untested))]
+    text = "\n".join(lines)
+    print(text)
+    LOGS.mkdir(parents=True, exist_ok=True)
+    REPORT.write_text(text + "\n", encoding="utf-8")
+    print(f"This report: {REPORT.relative_to(ROOT).as_posix()}")
     return failures
 
 

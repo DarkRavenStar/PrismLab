@@ -12,7 +12,6 @@ Not installed: the Android and OpenHarmony SDKs, which only the phone builds nee
 import argparse
 import importlib.util
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -29,7 +28,8 @@ if tool_common is None:
 
 ROOT = Path(__file__).resolve().parent.parent
 GUIDE = "Docs/BUILDING.md"
-MINIMUM_CMAKE = (3, 25)  # version 6 of CMakePresets.json
+TOOLCHAINS = tool_common.load_tool("Toolchains")
+MINIMUM_CMAKE = TOOLCHAINS.MINIMUM_CMAKE
 # The desktop compiler and what CMake needs for Windows programs; the installer shows its progress and asks nothing.
 BUILD_TOOLS_ARGUMENTS = "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 # What the Linux build needs, the same list as in Docs/BUILDING.md (Tools/TestTools.py compares them).
@@ -51,21 +51,15 @@ class Need(NamedTuple):
     arguments: str = ""  # replaces the arguments winget gives the installer
 
 
-def cmake_version(text):
-    """(major, minor) from the output of `cmake --version`, or None."""
-    found = re.search(r"cmake version (\d+)\.(\d+)", text)
-    return (int(found[1]), int(found[2])) if found else None
-
-
 def find_cmake():
     program = shutil.which("cmake")
-    result = tool_common.load_tool("Toolchains").run_quiet([program, "--version"]) if program else None
-    version = cmake_version(result.stdout) if result else None
+    result = TOOLCHAINS.run_quiet([program, "--version"]) if program else None
+    version = TOOLCHAINS.cmake_version(result.stdout) if result else None
     return f"{version[0]}.{version[1]}" if version and version >= MINIMUM_CMAKE else ""
 
 
 def find_visual_studio():
-    return str(tool_common.load_tool("Toolchains").search_visual_studio() or "")
+    return str(TOOLCHAINS.search_visual_studio() or "")
 
 
 def find_shader_compiler():

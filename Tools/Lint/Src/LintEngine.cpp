@@ -1337,12 +1337,14 @@ namespace prismlint
 			}
 		}
 
-		// Reads one file and computes everything the selected rules need from it.
+		// Reads one file and computes everything the selected rules need from it. bytes is the buffer of the calling worker, reused
+		// between files. It is no thread_local: MinGW GCC 16 corrupts the heap when a thread that owns such a string ends.
 		void AnalyseFile(
 			const LintConfig& config,
 			const RunOptions& options,
 			const RunInputs& inputs,
 			u32 index,
+			std::string& bytes,
 			FileFindings& findings
 		)
 		{
@@ -1360,9 +1362,8 @@ namespace prismlint
 			bool isRead = false;
 			const Clock::time_point readStart = Clock::now();
 			const std::string& path = inputs.m_Files.m_Paths[index];
-			// the one read of the file: each worker keeps this buffer between files, and every rule below reads these bytes
-			thread_local std::string bytes;
 
+			// the one read of the file: every rule below reads these bytes
 			if (options.m_HasContents)
 			{
 				const auto content = options.m_Contents.find(path);
@@ -3092,13 +3093,14 @@ namespace prismlint
 		const Clock::time_point analysisStart = Clock::now();
 		const u32 workers = toolscommon::ResolveWorkerCount(options.m_Workers, missing.size());
 		const std::vector<u32> order = LargestFirst(inputs, missing);
+		std::vector<std::string> fileBytes(workers);
 		toolscommon::ParallelFor
 		(
 			order.size(),
 			workers,
-			[&](std::size_t position, u32)
+			[&](std::size_t position, u32 worker)
 			{
-				AnalyseFile(config, options, inputs, order[position], findings[order[position]]);
+				AnalyseFile(config, options, inputs, order[position], fileBytes[worker], findings[order[position]]);
 			}
 		);
 

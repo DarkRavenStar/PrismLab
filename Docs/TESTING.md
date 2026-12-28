@@ -6,6 +6,7 @@ Under it are ordinary CTest programs, which you can also run one at a time.
 ## Contents
 
 - [The check script](#the-check-script)
+- [Test everything](#test-everything)
 - [Reading the result table](#reading-the-result-table)
 - [CTest](#ctest)
 - [Writing tests](#writing-tests)
@@ -25,10 +26,12 @@ python -I Tools/Check.py --fast                 # while working: msvc only (linu
 python -I Tools/Check.py                        # the default compiler: window (MinGW GCC) on Windows, linux-gcc elsewhere
 python -I Tools/Check.py --compilers msvc,clang # a list of presets
 python -I Tools/Check.py --compilers all        # every preset but zig: run this before a commit
+python -I Tools/Check.py --fast --skip-missing  # on any machine: one installed compiler, what is missing is listed
+python -I Tools/Check.py --everything           # all this machine can test, see below
 ```
 
 `Check.bat` in the repository root runs the same script with the same flags.
-With only Visual Studio installed, use `--fast` or `--compilers msvc`: the default `window` preset needs MinGW GCC and otherwise reports `MISSING`.
+The default `window` preset needs MinGW GCC and otherwise reports `MISSING`; with only Visual Studio installed, use `--fast`.
 
 ### What one run does
 
@@ -52,7 +55,8 @@ Then, once per run:
 1. `format`: `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over the folders listed under `[format]` in [LintRules.toml](../Tools/LintRules.toml).
    These are `Source`, `Tests`, `Tools/Metagen`, `Tools/Common`, the formatter's own sources, tests and benchmark, the sources and tests of `Tools/Lint`, and `Docs/Style`.
    Differences are a FAIL by default and a WARN with `--no-enforce-format`.
-   A format check that cannot run is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL.
+   A format check that cannot run is a FAIL by default and a SKIP with `--no-enforce-format` or `--skip-missing`; a formatter that cannot be built is always a FAIL.
+   The tree is formatted with clang-format 19; `--skip-missing` treats another version as not installed.
 2. `lint`:
    - [CheckSource.py](../Tools/CheckSource.py) `--rule layers`: no link to a higher layer.
    - [CheckSource.py](../Tools/CheckSource.py) `--rule integration`: no bypass of the shared job system or registry.
@@ -70,7 +74,9 @@ Then, once per run:
    - The Python scripts: `Toolchains.py selftest`, `Check.py --selftest`, `TestAndroid.py`, `TestOHOS.py`, `TestTools.py` and `TestToolSources.py`.
    - The VS Code extension in `Tools/CodeFormat/VSCode`, when Node, npm and its installed packages are present.
 
-   A host that cannot build codeformat skips its tests, skips `TestGolden.py` when `clang-format` is not on `PATH`, and skips `LintTests` without `cmake` or `ThirdParty/doctest`; the step names what it skipped and runs the rest.
+   Without a compiler for them the step skips the codeformat tests and `LintTests`, which also needs `ThirdParty/doctest`.
+   Without clang-format, `TestCLI.py` and `TestGolden.py` fail, or are skipped with `--skip-missing`.
+   The step names what it skipped and runs the rest.
 4. `spirv`:
    `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.
 5. `windows`:
@@ -82,11 +88,13 @@ Then, once per run:
 | Flag | Effect |
 |---|---|
 | `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build |
+| `--everything` | [test everything](#test-everything); not together with `--fast` |
+| `--skip-missing` | a compiler or tool that is not installed is listed under `Not tested` and is no failure; with `--fast` the first installed compiler is taken (`msvc`, `window`, `clang-cl`, `clang`, `zig`; on Linux `linux-gcc`, `linux-clang`) |
 | `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `Tools/Toolchains.py` except the sanitizer ones and `zig` (run it by name) |
 | `--config Release` | Release, for `msvc` only; every other preset has a Debug build and test preset only (default `Debug`) |
-| `--skip a,b` | skip steps by name: `configure`, `build`, `test`, `smoke`, `manifest` (per compiler) and `format`, `lint`, `tools`, `spirv`, `windows`, `sanitizers`, `tidy`, `release` (once per run; `release` is the extra `msvc-rel` row) |
+| `--skip a,b` | skip steps by name: `configure`, `build`, `test`, `smoke`, `manifest` (per compiler) and `format`, `lint`, `tools`, `spirv`, `windows`, `sanitizers`, `android`, `speed`, `tidy`, `release` (once per run; `release` is the extra `msvc-rel` row) |
 | `--tidy` | also run the clang-tidy step |
-| `--require gpu,dxc,extension` | a skipped GPU test on a Windows preset fails; a missing DXC fails the shader step (and the `spirv` step when `spirv-val` or the SPIR-V blobs are missing); VS Code extension tests that cannot run fail the `tools` step. All three are on by default with `--compilers all`; `--require none` turns them off |
+| `--require gpu,dxc,extension` | a skipped GPU test on a Windows preset fails; a missing DXC fails the shader step (and the `spirv` step when `spirv-val` or the SPIR-V blobs are missing); VS Code extension tests that cannot run fail the `tools` step. All three are on by default with `--compilers all`, unless `--skip-missing` is given too; `--require none` turns them off |
 | `--allow-missing a,b` | these presets may be absent (SKIP); any other requested preset that is not installed fails as `MISSING` |
 | `--no-enforce-format` | report formatting differences as WARN instead of failing the run (they fail by default) |
 | `--format-clang-only` | check formatting with `clang-format` alone |
@@ -98,6 +106,7 @@ Then, once per run:
 
 The exit code is the number of failed steps, so 0 means everything passed.
 The log of every step is in `Build/CheckLogs/<preset>-<step>.log`; a failed step also prints its last 25 lines.
+The end of the run (failures, tables, what was not tested and the result) is also in `Build/CheckLogs/Report.txt`.
 
 Limits that protect the machine:
 
@@ -105,6 +114,38 @@ Limits that protect the machine:
   Only the natvis checks and one configure test of `Source/Reflect` run without the cap.
 - Every step has a time limit; a step that runs over is ended with its process tree and fails.
 - GPU tests share one CTest resource lock, so only one of them holds a GPU device at a time.
+
+## Test everything
+
+```powershell
+python -I Tools/Check.py --everything
+```
+
+In VS Code it is the task `prismlab: test everything` (**Terminal > Run Task**).
+It needs no choices: it runs what is installed and lists the rest under `Not tested`.
+It adds to `--compilers all`:
+
+- the `zig` preset;
+- the [sanitizers](#sanitizers), for the presets that are installed;
+- `android`: builds the app, runs the editor and the renderer's golden image checks on an emulator without a window ([Android.py](../Tools/Android.py) `run` and `render`).
+  Both need DXC, and both refuse to start beside a running emulator, so close it first;
+- `speed`: three [benchmarks](#benchmarks) of the Release build (renderer, job system, material compiler).
+  Their numbers are in `Build/CheckLogs/speed-<name>.log`.
+  A slow number is not a failure, because it depends on the machine; a benchmark that ends with an error is.
+
+With every compiler installed it takes hours and tens of gigabytes; `--clean-after` deletes the build of each compiler once it has passed (`Build/MSVC` stays for the benchmarks, and so do the builds of the sanitizers and of the Android app), and `--skip sanitizers` or `--skip android` leaves a part out.
+
+The report ends with one of these lines:
+
+- `RESULT: PASSED. Every part of this run was tested.`
+- `RESULT: PASSED what this machine can test.`, with the number of parts that were not tested.
+- `RESULT: FAILED.`, with the number of failed steps.
+
+No command tests these:
+
+- A phone: [Android on a device](BUILDING.md#7-android).
+- OpenHarmony programs: they are built, not run.
+- What a person has to look at or try by hand: [MANUAL_TESTING.md](MANUAL_TESTING.md).
 
 ## Reading the result table
 
@@ -124,12 +165,12 @@ The cells mean:
 - `PASS`: the step passed.
 - `PASS+<n>SKIP`:
   it passed, but n tests skipped (exit code 77, for example a GPU test without a suitable adapter).
-  For the `tools` step it means n of its parts did not run, for example no compiler to build codeformat.
+  For `lint`, `tools`, `sanitizers`, `android` and `speed` it means n of their parts did not run, for example no compiler to build codeformat.
   What was skipped is listed above the table.
 - `FAIL`: the step failed; its log names the cause.
 - `MISSING`: the preset's toolchain is not installed ([BUILDING.md](BUILDING.md#1-prerequisites)).
-  It counts as a failure unless named in `--allow-missing`.
-- `SKIP`: not run, with the reason printed.
+  It counts as a failure unless named in `--allow-missing`; with `--skip-missing` it reads `SKIP`.
+- `SKIP`: not run; the reason is printed, and listed again under `Not tested` at the end.
 - `WARN`:
   for `format` (files differ from the formatter's output) and for `tidy` (findings).
 - `n/a`:
@@ -278,12 +319,12 @@ python -I Tools/Sanitize.py
 ```
 
 It builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` and runs `ctest -L stress` and `ctest -L fuzz` in each.
-It is slow, so it is never part of `--compilers all`; `Check.py --sanitizers` runs it as an extra step.
+It is slow, so it is never part of `--compilers all`; `Check.py --sanitizers` runs it as an extra step, and so does `--everything`.
 The flags are in [Cmake/Sanitizers.cmake](../Cmake/Sanitizers.cmake).
 
 ## Benchmarks
 
-Benchmarks are programs that you start yourself; CTest holds only short smoke or self-test runs of some, such as `prismlab_render_stress_bench`.
+Benchmarks are programs that you start yourself; `Check.py --everything` runs three of them, and CTest holds only short smoke or self-test runs of some, such as `prismlab_render_stress_bench`.
 Measure in Release with nothing else running, in the Visual Studio environment (a developer prompt, or `Tools\VSDev.cmd` before each command):
 
 ```powershell

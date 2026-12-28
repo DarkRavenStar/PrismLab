@@ -39,6 +39,12 @@ class AndroidRenderTests(unittest.TestCase):
             self.assertTrue((output_directory / "notes.txt").exists())
             self.assertTrue((shaders / "shader.spv").exists())
 
+    def test_render_is_skipped_only_when_no_run_had_a_gpu(self):
+        self.assertEqual(android.render_exit_code([0, 0]), 0)
+        self.assertEqual(android.render_exit_code([77, 77]), 77)
+        for codes in ([0, 77], [77, 1], [None, 0], []):
+            self.assertEqual(android.render_exit_code(codes), 1)
+
     def test_render_timeout_depends_on_gpu_mode(self):
         self.assertEqual(android.render_timeout_seconds("host"), 120)
         self.assertEqual(android.render_timeout_seconds("swiftshader_indirect"), 300)
@@ -769,11 +775,12 @@ class EmulatorKillTests(unittest.TestCase):
             mock.patch.object(android.subprocess, "Popen", return_value=process),
             mock.patch.object(android, "wait_for_emulator"),
             mock.patch.object(android, "adb", side_effect=timeout),
+            mock.patch.object(android, "end_process_tree") as end_process_tree,
             self.assertRaises(subprocess.TimeoutExpired) as raised,
         ):
             android.run_on_emulator("x86_64", "test", found)
         self.assertIs(raised.exception, timeout)
-        process.kill.assert_called_once()
+        end_process_tree.assert_called_once_with(process)
         process.wait.assert_called_once_with(timeout=60)
         log().close.assert_called_once()
 

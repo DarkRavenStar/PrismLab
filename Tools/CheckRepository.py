@@ -1313,12 +1313,16 @@ def written_path_problems(path, text, spellings, base_names=None, projects=()):
 
 
 def tracked_files():
-    listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True, timeout=120).stdout
-    return [name for name in listed.decode("utf-8").split("\0") if name]
+    """The paths git tracks, or None without git or outside a git checkout (sources from an archive)."""
+    listed = git_output(["ls-files", "-z"])
+    return None if listed is None else [name for name in listed.split("\0") if name]
 
 
 def check_path_names(is_full=False):
     paths = tracked_files()
+    if paths is None:
+        print("path names: git lists no files here, and the rule judges the files git tracks")
+        return 1
     spellings = spellings_of(paths)
     base_names = base_names_of(paths)
     projects = typescript_projects(paths)

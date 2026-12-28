@@ -63,6 +63,8 @@ Run each task and check that it does the same as the command beside it.
 | `clang-cl: build` | `python -IB Tools/RunEditor.py --preset clang-cl` |
 | `prismlab: lint` | `python -IB Tools/Lint.py` |
 | `prismlab: format active file`, `prismlab: format all (check)`, `prismlab: format all` | `python -IB Tools/Format.py` with `--file <file>`, `--all --check`, `--all` |
+| `prismlab: test my PC` | `python -IB Tools/Check.py --fast --skip-missing` |
+| `prismlab: test everything` | `python -IB Tools/Check.py --everything` |
 | `prismlab: check (window)` | `python -IB Tools/Check.py` |
 | `prismlab: check (all compilers)` | `python -IB Tools/Check.py --compilers all` |
 | `android: doctor` | `python -IB Tools/Android.py doctor` |
@@ -124,6 +126,8 @@ configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC
 Expected: all PASS.
 If the `test` step fails, `Build/CheckLogs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
 `--compilers all` runs the same for every compiler and takes much longer.
+`--everything` runs all of it, the sanitizers, the Android emulator and three benchmarks, and lists what is not installed instead of failing ([TESTING.md](TESTING.md#test-everything)).
+What stays for this page is what needs eyes, a hand on the mouse or a phone.
 A build can fail to link while a test program from an earlier run is still running (Windows locks the file).
 Check with `tasklist`, end that process and run again.
 

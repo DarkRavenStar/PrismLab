@@ -720,9 +720,10 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(self.run_main(["--no-build"])[2], [])
 
     def test_cmake_version(self):
-        self.assertEqual(setup.cmake_version("cmake version 4.1.1\n"), (4, 1))
-        self.assertLess(setup.cmake_version("cmake version 3.22.1"), setup.MINIMUM_CMAKE)
-        self.assertIsNone(setup.cmake_version("no such program"))
+        cmake_version = setup.TOOLCHAINS.cmake_version
+        self.assertEqual(cmake_version("cmake version 4.1.1\n"), (4, 1))
+        self.assertLess(cmake_version("cmake version 3.22.1"), setup.MINIMUM_CMAKE)
+        self.assertIsNone(cmake_version("no such program"))
 
     def test_a_copy_without_git_data_fetches_the_libraries_first(self):
         self.assertIn("Tools/Deps.py", setup.build_commands(True, False)[0])

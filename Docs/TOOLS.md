@@ -94,7 +94,7 @@ A build uses another one only when `METAGEN_EXECUTABLE` names it, as the Android
 Each tool keeps its own CMake project (`Tools/CodeFormat/Formatter`, `Tools/Lint`, `Tools/Metagen`), so none of them is a target of the prismlab build that a clean would delete.
 The folder is git-ignored and sits outside every `Build/` folder, so deleting `Build/` (or `Tools/*/Build/`) keeps the tools.
 [Format.py](../Tools/Format.py) uses the copy in `Tools/Bin` when it fits, else a program of the build folders, which it builds when needed.
-[Lint.py](../Tools/Lint.py) uses the copy when it fits, else it builds `PrismLabLint` (Release) with CMake first.
+[Lint.py](../Tools/Lint.py) uses the copy when it fits, else it builds `PrismLabLint` (Release) with CMake first, with the same choice of compiler as the formatter.
 
 ```powershell
 # from the repository root
@@ -124,7 +124,7 @@ For each file the command line reads the `.codeformat` at or above that file's f
 `Tools/CodeFormat` is vendored in the repository.
 The `format` step of `Check.py` runs the copy in `Tools/Bin` when it fits.
 The `tools` step builds the formatter for its tests into `Tools/CodeFormat/Formatter/Build/MSVC`, and the `format` step runs that one when there is no copy that fits.
-Where no MSVC is found it builds it with GCC (MinGW on Windows) into `Tools/CodeFormat/Formatter/Build/GateGCC`; that program needs `clang-format` on `PATH`, as the MSVC one does.
+Without Visual Studio 2022 it uses Ninja and a newer Visual Studio, MinGW, or on Linux GCC or Clang, and builds into `Tools/CodeFormat/Formatter/Build/GateGCC`; that program needs `clang-format` on `PATH`, as the MSVC one does.
 Differences fail the check by default; `--no-enforce-format` reports them as warnings.
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
 The program is `Tools/CodeFormat/Formatter/Build/MSVC/Release/CodeFormat.exe`, and a copy in [Tools/Bin](#toolsbin-the-built-tools); neither is on `PATH`, so call it by path or add the folder to `PATH`.
@@ -216,6 +216,8 @@ The two main gates:
 ```powershell
 python -I Tools/Check.py --fast                      # one compiler: msvc on Windows, linux-gcc elsewhere (without --fast the default on Windows is the window preset)
 python -I Tools/Check.py --compilers all             # every preset except zig; a missing toolchain fails the run unless --allow-missing names it
+python -I Tools/Check.py --fast --skip-missing       # one installed compiler; a missing tool is listed instead of failing
+python -I Tools/Check.py --everything                # all this machine can test: compilers, sanitizers, Android emulator, benchmarks
 python -I Tools/Check.py --fast --require gpu,dxc    # fail instead of skipping GPU and shader tests
 python -I Tools/Sanitize.py                          # all three sanitizer presets
 ```
@@ -294,7 +296,7 @@ Ten of the rules also run in CTest, as `prismlab_check_<name>` with the names `l
 ### Script details
 
 - `Check.py` ([TESTING.md](TESTING.md#the-check-script) has its flags and steps):
-  - The format check uses the `CodeFormat` in `Tools/Bin` when it fits, else it builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/Build/MSVC` (`Build/GateGCC` with GCC where there is no MSVC); `--clean-after` keeps that build.
+  - The format check uses the `CodeFormat` in `Tools/Bin` when it fits, else it builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/Build/MSVC` (`Build/GateGCC` without Visual Studio 2022); `--clean-after` keeps that build.
   - It reports free disk space:
     one line at the start and one above the total, and a `disk:` line at the end of every compiler step log.
     No step fails because of it.

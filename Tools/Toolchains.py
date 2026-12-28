@@ -37,6 +37,7 @@ only), linux-gcc, linux-clang (WSL).
   OHOS_SDK_NATIVE   the `native` folder of the OpenHarmony SDK (holds build/cmake/ohos.toolchain.cmake)
 """
 
+import functools
 import importlib.util
 import ntpath
 import os
@@ -49,6 +50,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -193,12 +195,16 @@ def pin_visual_studio(install):
         pass  # an unwritable build folder only costs the pin
 
 
-def search_visual_studio():
+VISUAL_STUDIO_2022 = "[17.0,18.0)"  # version ranges of vswhere; an older one cannot build PrismLab
+NEWER_VISUAL_STUDIO = "[18.0,)"
+
+
+def search_visual_studio(versions=(VISUAL_STUDIO_2022, NEWER_VISUAL_STUDIO)):
     program_files = os.environ.get("ProgramFiles(x86)")  # the Visual Studio Installer always puts vswhere here
     vswhere = Path(program_files) / "Microsoft Visual Studio/Installer/vswhere.exe" if program_files else None
     if vswhere is None or not vswhere.exists():
         return None
-    for version in ("[17.0,18.0)", "[18.0,)"):  # an older one cannot build PrismLab
+    for version in versions:
         args = [
             str(vswhere),
             "-products",
@@ -307,9 +313,61 @@ def find_ohos():
     return sdk
 
 
+MINIMUM_CMAKE = (3, 25)  # version 6 of CMakePresets.json
+
+
+def cmake_version(text):
+    """(major, minor) from the output of `cmake --version`, or None."""
+    found = re.search(r"cmake version (\d+)\.(\d+)", text)
+    return (int(found[1]), int(found[2])) if found else None
+
+
+@functools.lru_cache(maxsize=None)
+def is_cmake_new_enough(program):
+    result = run_quiet([program, "--version"])
+    version = cmake_version(result.stdout) if result else None
+    return version is not None and version >= MINIMUM_CMAKE
+
+
+def has_cmake(info):
+    """Whether the environment of a found toolchain holds a cmake that reads our presets. Tools/VSDev.cmd also puts the one of Visual
+    Studio on PATH; a WSL distribution was already asked for its own. The cmake of an Android SDK (last_path) is too old."""
+    if info["wsl"]:
+        return True
+    programs = [shutil.which("cmake", path=environment({**info, "last_path": []})["PATH"])]
+    if info["vsdev"]:
+        bundled = Path(info["env"]["PRISMLAB_VSROOT"]) / "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
+        programs.append(str(bundled) if bundled.is_file() else None)
+    return any(program and is_cmake_new_enough(program) for program in programs)
+
+
+def with_cmake(info):
+    """`info` of a found toolchain, or not found when it has no cmake that is new enough."""
+    if info["found"] and not has_cmake(info):
+        info.update(found=False, detail=f"CMake {MINIMUM_CMAKE[0]}.{MINIMUM_CMAKE[1]} or newer not found")
+    return info
+
+
+def visual_studio_toolchain(install, path):
+    """The toolchain of the compiler of one Visual Studio install."""
+    return dict(
+        found=True,
+        detail=f"Visual Studio {install.name}",
+        path=path,
+        env={"PRISMLAB_VSROOT": str(install)},
+        vsdev=True,
+        wsl=None,
+    )
+
+
 def resolve(preset, pin=True):
     """Returns dict: found (bool), detail (str), path (list of folders to put first on PATH), env, vsdev, wsl, and with an Android
     SDK last_path (folders to put last on PATH)."""
+    return with_cmake(find_toolchain(preset, pin))
+
+
+def find_toolchain(preset, pin):
+    """resolve() without its look at cmake."""
     info = dict(found=False, detail="", path=[], env={}, vsdev=False, wsl=None)
     if preset == "window":
         mingw, ninja, ccache = find_mingw(), find_ninja(), find_ccache()
@@ -340,7 +398,7 @@ def resolve(preset, pin=True):
             else:
                 info["detail"] = "clang++ not found (set LLVM_ROOT to its folder, or put clang++ on PATH; Docs/BUILDING.md)"
         else:
-            info.update(found=True, detail=f"Visual Studio {install.name}", path=[ninja], vsdev=True, env={"PRISMLAB_VSROOT": str(install)})
+            info = visual_studio_toolchain(install, [ninja])
     elif preset == "zig":
         zig, ninja = find_zig(), find_ninja()
         mingw = find_mingw()
@@ -394,6 +452,46 @@ def resolve(preset, pin=True):
     else:
         raise SystemExit(f"unknown preset {preset}; known: {', '.join(PRESETS)}")
     return info
+
+
+class ToolBuild(NamedTuple):
+    """One way to build a C++ tool below Tools/ that has its own CMakePresets.json."""
+
+    toolchain: str  # the preset of this file whose environment the commands run in
+    is_visual_studio: bool  # with the tool's "msvc" preset, whose generator is Visual Studio 2022; else with Ninja
+    compiler: str  # CMAKE_CXX_COMPILER of a Ninja build
+
+
+# The first one that is installed builds the tool. A newer Visual Studio has no generator in older versions of CMake, so it builds
+# with Ninja.
+TOOL_BUILDS = (
+    (ToolBuild("msvc", True, "cl"), ToolBuild("msvc", False, "cl"), ToolBuild("window", False, "g++"))
+    if os.name == "nt"
+    else (ToolBuild("linux-gcc", False, "g++"), ToolBuild("linux-clang", False, "clang++"))
+)
+
+
+def find_tool_build():
+    """(ToolBuild, its toolchain, "") of the first of TOOL_BUILDS that is installed, or (None, None, what is missing)."""
+    missing = {}
+    for build in TOOL_BUILDS:
+        if build.is_visual_studio:  # not resolve(): the install it pins can be a newer one, and this build needs no Ninja
+            install = search_visual_studio((VISUAL_STUDIO_2022,))
+            if install is None:
+                continue
+            info = with_cmake(visual_studio_toolchain(install, []))
+        else:
+            info = resolve(build.toolchain)
+        if info["found"]:
+            return build, info, ""
+        missing[build.toolchain] = info["detail"]
+    return None, None, ", ".join(f"{toolchain}: {detail}" for toolchain, detail in missing.items())
+
+
+def ninja_tool_options(build):
+    """The cmake arguments that turn a tool's GCC preset into a Ninja build with the compiler of `build`."""
+    # -static: a program built with MinGW must start without MinGW's DLLs on PATH.
+    return [f"-DCMAKE_CXX_COMPILER={build.compiler}", *(["-DCMAKE_EXE_LINKER_FLAGS=-static"] if build.toolchain == "window" else [])]
 
 
 # Presets that link with the Visual Studio install pinned in Build/VSInstall.txt (CMAKE_LINKER and CMAKE_AR come from it), and the
@@ -581,6 +679,15 @@ def selftest():
         failures.append("a drive-relative path has no WSL path and must raise ValueError")
     except ValueError:
         pass
+    no_cmake = dict(path=[], env={"PATH": ""}, vsdev=False, wsl=None)
+    expect("a toolchain without cmake is not found", has_cmake(no_cmake), False)
+    sdk_cmake = shutil.which("cmake")
+    if sdk_cmake:
+        with_sdk = {**no_cmake, "last_path": [Path(sdk_cmake).parent]}
+        expect("the cmake of an Android SDK does not count", has_cmake(with_sdk), False)
+    expect("a WSL distribution was asked for cmake before", has_cmake({**no_cmake, "wsl": "Ubuntu"}), True)
+    expect("a Ninja build names its compiler", ninja_tool_options(ToolBuild("msvc", False, "cl")), ["-DCMAKE_CXX_COMPILER=cl"])
+    expect("a MinGW tool needs no DLLs", "-static" in ninja_tool_options(ToolBuild("window", False, "g++"))[-1], True)
     expect("ohos10 sorts after ohos9", sorted(["ohos9/x", "ohos10/x"], key=version_order), ["ohos9/x", "ohos10/x"])
     with tempfile.TemporaryDirectory() as folder:
         built, target = Path(folder) / "built", Path(folder) / "target"
