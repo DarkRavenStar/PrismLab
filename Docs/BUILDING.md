@@ -1,7 +1,13 @@
 # Building PrismLab
 
 PrismLab builds on Windows and Linux, and cross-builds for Android and OpenHarmony.
-The first time, install the prerequisites, get the source, then build with VS Code (the easiest way) or from the command line.
+The short way is one script: get the source ([section 2](#2-get-the-source), or **Code > Download ZIP** on the GitHub page), then double-click `Setup.bat` on Windows, or run `./Setup.sh` on Ubuntu 24.04.
+It shows which programs are missing, asks before it installs them (with `winget` or `apt-get`), then builds the editor and starts it.
+`Setup.bat --check` or `./Setup.sh --check` only looks.
+It does not install the Android and OpenHarmony SDKs, and on Linux not the Vulkan SDK.
+Ubuntu 22.04 needs a newer Python and CMake first; other systems with `apt-get` are untested.
+
+By hand, install the prerequisites, get the source, then build with VS Code or from the command line.
 The check script, which builds and tests several presets in one run, is in [TESTING.md](TESTING.md).
 
 ## Contents
@@ -161,9 +167,8 @@ The presets `window` (MinGW), `zig`, and the Linux, Android and OpenHarmony pres
 Any one of these provides it:
 
 - `python -I Tools/Toolchains.py run <preset> -- <command>` loads the environment for that one command.
-  It prints the output only when the command ends.
   `<preset>` is a toolchain name that `Toolchains.py list` shows; for `msvc-unity` use `msvc` (`python -I Tools/Toolchains.py run msvc -- cmake --preset msvc-unity`).
-- `Tools\VSDev.cmd <command>` does the same and shows the output live, which is better for a long build.
+- `Tools\VSDev.cmd <command>` does the same for the Visual Studio presets.
 - A developer prompt ("x64 Native Tools Command Prompt for VS 2022"), where you type the plain commands.
 
 The first MSVC-family build records the Visual Studio installation it found in `Build/VSInstall.txt`, so one build folder never mixes two compiler versions.

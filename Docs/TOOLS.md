@@ -248,6 +248,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 
 | Script | What it does |
 |---|---|
+| [Setup.py](../Tools/Setup.py) | what `Setup.bat` and `Setup.sh` run: lists the programs the desktop build needs, asks before it installs the missing ones, then builds and starts the editor (`--check`, `--yes`, `--no-build`) |
 | [Check.py](../Tools/Check.py) | configure, build, test, smoke run and manifest check per preset, plus format, lint, tools and SPIR-V; prints a table ([TESTING.md](TESTING.md#the-check-script)) |
 | [Toolchains.py](../Tools/Toolchains.py) | `list` the presets and their compilers; `run <preset> -- <command>` in a preset's environment; `host-metagen` for cross builds ([BUILDING.md](BUILDING.md#presets)) |
 | [Deps.py](../Tools/Deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `Deps.tsv` |

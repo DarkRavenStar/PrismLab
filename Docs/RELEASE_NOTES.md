@@ -43,6 +43,7 @@ Start with the [README](../README.md); [PLATFORM_STATUS.md](PLATFORM_STATUS.md) 
 
 ### Building
 
+- `Setup.bat` and `Setup.sh` install what the build needs, after asking, then build and start the editor.
 - PrismLab builds from a ZIP download as well as from a clone, and without the Vulkan SDK (then without its shaders).
 - The Android script can download the parts of Gradle that a new computer lacks.
 - The release archives carry the licences of the libraries and fonts built into them.

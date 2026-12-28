@@ -3,10 +3,23 @@
 The Windows editor archive holds the editor, the samples, the command line tool and the programs for developers.
 The tools archives for Windows and Linux hold programs for developers; if you have one of those, only the last section applies to you.
 
+## Build it yourself instead
+
+This page is about the finished programs.
+To build PrismLab from its source code, download or clone the repository and run `Setup.bat` on Windows or `./Setup.sh` on Ubuntu 24.04.
+It shows what is missing, asks before it installs anything, then builds the editor and starts it.
+`Docs/BUILDING.md` in the repository explains every step and every other way to build.
+
 ## Start
 
 Unzip the editor archive and double-click `PrismLabEditor.exe`.
 The editor needs nothing else installed; keep the DLLs next to the program.
+
+The programs are not signed, so Windows may show **Windows protected your PC** the first time.
+Choose **More info**, then **Run anyway**.
+Do this only for an archive from the Releases page of PrismLab; `README.txt` in the archive shows how to compare its checksum.
+If Smart App Control is on in Windows 11, it can block the program without offering that choice.
+
 The first window opens a copper checker material as a node graph, with a live preview of it in the Viewport panel.
 Click a node to see its inputs in the Inspector on the right.
 

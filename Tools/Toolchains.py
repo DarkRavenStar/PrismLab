@@ -198,7 +198,7 @@ def search_visual_studio():
     vswhere = Path(program_files) / "Microsoft Visual Studio/Installer/vswhere.exe" if program_files else None
     if vswhere is None or not vswhere.exists():
         return None
-    for version in ("[17.0,18.0)", None):
+    for version in ("[17.0,18.0)", "[18.0,)"):  # an older one cannot build PrismLab
         args = [
             str(vswhere),
             "-products",
@@ -207,8 +207,10 @@ def search_visual_studio():
             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
             "-property",
             "installationPath",
+            "-latest",
+            "-version",
+            version,
         ]
-        args += ["-version", version] if version else ["-latest"]
         result = run_quiet(args)
         if result and result.stdout.strip():
             return Path(result.stdout.strip().splitlines()[0])
@@ -740,8 +742,9 @@ def vsdev_command_line(args):
     return f'cmd /d /s /c "{line}"'
 
 
-def invoke(preset, args, cwd, info=None, timeout=None):
+def invoke(preset, args, cwd, info=None, timeout=None, live=False):
     """Run args (a list) in the preset's environment; returns (exit code, combined output).
+    `live`: the output goes straight to this program's own output, and the returned text is empty.
     `timeout` (seconds): the whole process tree is killed after it and the code is EXIT_TIMEOUT with a final line saying so."""
     info = info or resolve(preset)
     if info["wsl"]:
@@ -757,7 +760,7 @@ def invoke(preset, args, cwd, info=None, timeout=None):
         command,
         cwd=cwd,
         env=environment(info),
-        stdout=subprocess.PIPE,
+        stdout=None if live else subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
         encoding="utf-8",
@@ -776,7 +779,7 @@ def invoke(preset, args, cwd, info=None, timeout=None):
     except BaseException:  # Ctrl-C does not reach a session of its own: end the tree before passing the exception on
         kill_tree(process)
         raise
-    return process.returncode, out
+    return process.returncode, out or ""
 
 
 def build_tools():
@@ -810,7 +813,7 @@ def main():
     if len(sys.argv) >= 2 and sys.argv[1] == "list":
         for preset in PRESETS:
             info = resolve(preset, pin=False)
-            print(f"{preset:<12}{'found' if info['found'] else 'MISSING':<8}{info['detail']}")
+            print(f"{preset:<16}{'found' if info['found'] else 'MISSING':<8}{info['detail']}")
         return 0
     if len(sys.argv) == 2 and sys.argv[1] == "selftest":
         return selftest()
@@ -830,9 +833,8 @@ def main():
         if not ok:
             print(log, file=sys.stderr)
             return 2
-        code, out = invoke(sys.argv[2], sys.argv[4:], Path.cwd(), info)
-        print(out, end="")
-        return code
+        sys.stdout.flush()
+        return invoke(sys.argv[2], sys.argv[4:], Path.cwd(), info, live=True)[0]
     print(__doc__)
     return 1
 

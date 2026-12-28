@@ -36,7 +36,27 @@ flowchart LR
 
 [Docs/RenderingWalkthrough.md](Docs/RenderingWalkthrough.md) follows one model from the file to the pixel, and [Docs/Modules/Material.md](Docs/Modules/Material.md) follows one graph edit to the new shader.
 
+## Download
+
+The finished programs are on the **Releases** page of this repository:
+
+- `PrismLabEditor-Win-x64.zip`: the editor for Windows, with samples and the developer tools.
+  Unzip it and double-click `PrismLabEditor.exe`; it needs nothing else installed.
+- `PrismLabTools-Win-x64.zip` and `PrismLabTools-Linux-x64.tar.gz`: only the code generator, the formatter and the lint program.
+- `PrismLabEditor-Android-arm64.zip`, `PrismLabEditor-Android-x64.zip` and `PrismLabEditor-OpenHarmony-x64.zip`: the editor for phones and emulators ([what has run where](Docs/PLATFORM_STATUS.md)).
+
+[Docs/GettingStarted.md](Docs/GettingStarted.md) shows the first steps, and what to do when Windows warns about the unsigned program.
+
 ## Quick start
+
+This part builds PrismLab from its source code.
+The short way:
+
+- Get the source: choose **Code > Download ZIP** on the GitHub page and unzip it, or clone it as in step 2 below.
+- Double-click `Setup.bat` on Windows, or run `./Setup.sh` on Ubuntu 24.04.
+  It shows what is missing, asks before it installs anything, then builds the editor and starts it.
+
+The same by hand:
 
 1. Install the prerequisites:
    a C++20 compiler (MSVC 2022, Clang or GCC), CMake, Ninja, Git, Python 3.11 or newer and the Vulkan SDK.

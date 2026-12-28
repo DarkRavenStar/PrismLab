@@ -1,10 +1,11 @@
 # Tools/TestTools.py
 """Tests of the tools that are too small for a file of their own: the DXC lookup of Tools/CompileShaders.py, the locked submodule
-fetch of Tools/ToolCommon.py with Tools/Deps.py init, and the report of Tools/StructLayout.py.
+fetch of Tools/ToolCommon.py with Tools/Deps.py init, the report of Tools/StructLayout.py, and Tools/Setup.py.
 
 Usage: python -I Tools/TestTools.py
 No DXC, clang or network needed; what each group of tests stands in for them is written above it."""
 
+import argparse
 import contextlib
 import importlib.util
 import io
@@ -593,6 +594,145 @@ class MainTests(unittest.TestCase):
     def test_default_headers_exist(self):
         for header in struct_layout.DEFAULT_HEADERS:
             self.assertTrue((struct_layout.ROOT / "Source" / header).is_file(), header)
+
+
+# ---- setup ----------------------------------------------------------------------------------------------------
+# Tools/Setup.py with stand-ins for the programs it looks for and for the installers: nothing is installed.
+
+setup = tool_common.load_tool("Setup")
+
+
+class SetupTests(unittest.TestCase):
+    def run_main(self, arguments, missing=(), after=(), answer="n", built=0):
+        """main() on Windows with the needs named in `missing` absent, and those in `after` still absent after the installs.
+        Returns the exit code, the output and the commands it ran."""
+        commands = []
+        state = {"absent": missing}
+        needs = tuple(need._replace(find=lambda name=need.name: "" if name in state["absent"] else "there") for need in setup.WINDOWS_NEEDS)
+
+        def run(command, **_):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0 if command[0] == "winget" else built)
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(setup, "WINDOWS_NEEDS", needs),
+            mock.patch.object(setup, "install_on_linux", setup.install_on_windows),
+            mock.patch.object(setup, "read_installed_environment", lambda: state.update(absent=after)),
+            mock.patch.object(setup.shutil, "which", lambda name: name),
+            mock.patch.object(setup.subprocess, "run", run),
+            mock.patch("builtins.input", lambda _: answer),
+            contextlib.redirect_stdout(out),
+        ):
+            return setup.main(arguments), out.getvalue(), commands
+
+    def test_nothing_missing_goes_straight_to_the_build(self):
+        code, _, commands = self.run_main([])
+        self.assertEqual(code, 0)
+        self.assertEqual(commands[-1][2:3], ["Tools/RunEditor.py"])
+        self.assertNotIn("winget", [command[0] for command in commands])
+
+    def test_check_installs_and_builds_nothing(self):
+        for missing, wanted in ((("Ninja",), 1), ((), 0)):
+            code, out, commands = self.run_main(["--check"], missing=missing, answer="y")
+            self.assertEqual((code, commands), (wanted, []))
+            self.assertEqual("MISSING" in out, bool(missing))
+
+    def test_a_no_installs_nothing(self):
+        code, _, commands = self.run_main([], missing=("Ninja",))
+        self.assertEqual((code, commands), (1, []))
+
+    def test_a_yes_installs_only_what_is_missing_then_builds(self):
+        code, _, commands = self.run_main([], missing=("CMake",), answer="y")
+        self.assertEqual(code, 0)
+        self.assertEqual([command[0] for command in commands].count("winget"), 1)
+        self.assertIn("Kitware.CMake", commands[0])
+        self.assertNotIn("--accept-package-agreements", commands[0])  # the user answers the licence question of winget
+
+    def test_a_program_that_did_not_install_stops_before_the_build(self):
+        code, _, commands = self.run_main(["--yes"], missing=("Git", "Ninja"), after=("Git",))
+        self.assertEqual(code, 1)
+        self.assertEqual([command[0] for command in commands], ["winget", "winget"])
+
+    def test_a_failed_build_gives_its_exit_code(self):
+        self.assertEqual(self.run_main([], built=3)[0], 3)
+
+    def run_linux(self, packages, answer="y", sudo=True, cmake="4.1", apt=0):
+        """install_on_linux() with stand-ins: `packages` is the list of missing packages at each look."""
+        looks, commands, out = iter(packages), [], io.StringIO()
+
+        def run(command, **_):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, apt)
+
+        with (
+            mock.patch.object(setup, "missing_apt_packages", lambda: next(looks)),
+            mock.patch.object(setup, "find_cmake", lambda: cmake),
+            mock.patch.object(setup, "find_shader_compiler", lambda: ""),
+            mock.patch.object(setup.os, "geteuid", lambda: 1000, create=True),
+            mock.patch.object(setup.shutil, "which", lambda name: name if name != "sudo" or sudo else None),
+            mock.patch.object(setup.subprocess, "run", run),
+            mock.patch("builtins.input", lambda _: answer),
+            contextlib.redirect_stdout(out),
+        ):
+            done = setup.install_on_linux(argparse.Namespace(check=False, yes=False))
+        return done, out.getvalue(), commands
+
+    def test_linux_installs_only_the_missing_packages(self):
+        done, _, commands = self.run_linux([["cmake", "clang"], []])
+        self.assertTrue(done)
+        self.assertEqual(commands, [["sudo", "apt-get", "update"], ["sudo", "apt-get", "install", "cmake", "clang"]])
+
+    def test_linux_without_sudo_names_the_command_for_root(self):
+        done, out, commands = self.run_linux([["cmake"]], sudo=False)
+        self.assertEqual((done, commands), (False, []))
+        self.assertIn("apt-get install cmake", out)
+
+    def test_linux_stops_when_apt_fails_or_cmake_is_too_old(self):
+        self.assertFalse(self.run_linux([["cmake"]], apt=100)[0])
+        done, out, _ = self.run_linux([[]], cmake="")
+        self.assertFalse(done)
+        self.assertIn("CMake 3.25 or newer", out)
+
+    def test_linux_reads_the_package_states(self):
+        states = "git installed\ncmake not-installed\nclang config-files\n"
+        with mock.patch.object(setup.subprocess, "run", lambda command, **_: subprocess.CompletedProcess(command, 1, states, "")):
+            missing = setup.missing_apt_packages()
+        self.assertEqual(sorted(set(setup.APT_PACKAGES) - set(missing)), ["git"])
+
+    def test_the_winget_command(self):
+        needs = {need.name: need for need in setup.WINDOWS_NEEDS}
+        command = setup.winget_command(needs["Visual Studio C++"], accept=True)
+        self.assertEqual(command[command.index("--override") + 1], setup.BUILD_TOOLS_ARGUMENTS)
+        self.assertIn("--accept-package-agreements", command)
+        self.assertEqual(setup.winget_command(needs["CMake"], accept=False)[-2:], ["--version", needs["CMake"].version])
+
+    @unittest.skipUnless(os.name == "nt", "the registry is Windows only")
+    def test_a_folder_an_installer_added_reaches_the_path(self):
+        with mock.patch.dict(os.environ, {"PATH": "first"}):
+            setup.read_installed_environment()
+            folders = os.environ["PATH"].split(os.pathsep)
+        self.assertEqual(folders[0], "first")
+        self.assertGreater(len(folders), 1)
+        self.assertEqual(len(folders), len(set(folders)))
+
+    def test_no_build_stops_after_the_check(self):
+        self.assertEqual(self.run_main(["--no-build"])[2], [])
+
+    def test_cmake_version(self):
+        self.assertEqual(setup.cmake_version("cmake version 4.1.1\n"), (4, 1))
+        self.assertLess(setup.cmake_version("cmake version 3.22.1"), setup.MINIMUM_CMAKE)
+        self.assertIsNone(setup.cmake_version("no such program"))
+
+    def test_a_copy_without_git_data_fetches_the_libraries_first(self):
+        self.assertIn("Tools/Deps.py", setup.build_commands(True, False)[0])
+        self.assertEqual(len(setup.build_commands(True, True)), 1)
+        self.assertNotIn("--release", setup.build_commands(False, True)[0])
+
+    def test_the_building_page_names_the_same_linux_packages(self):
+        page = (setup.ROOT / "Docs" / "BUILDING.md").read_text(encoding="utf-8")
+        command = page.split("sudo apt-get install ", 1)[1].split("\ncmake", 1)[0]
+        self.assertEqual(command.replace("\\", " ").split(), setup.APT_PACKAGES)
 
 
 if __name__ == "__main__":
