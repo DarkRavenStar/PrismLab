@@ -5,6 +5,12 @@ You build physically based (OpenPBR) materials as node graphs and see them live 
 
 ![Material graph with a live PBR preview](Docs/Screenshots/PBRLive.png)
 
+## Start here
+
+- **Try it on Windows:** download `PrismLabEditor-Win-x64.zip` from the [Releases page](https://github.com/DarkRavenStar/PrismLab/releases), unzip it and double-click `PrismLabEditor.exe`.
+- **First steps:** [Getting started](Docs/GettingStarted.md) shows how to open a sample, load your own model and export a material.
+- **Build it from source:** run [Setup.bat](Setup.bat) on Windows or [./Setup.sh](Setup.sh) on Ubuntu 24.04; [Building](Docs/BUILDING.md) has every step and platform.
+
 ## What it is
 
 - A visual editor for OpenPBR material graphs.
@@ -22,26 +28,6 @@ You build physically based (OpenPBR) materials as node graphs and see them live 
 
 [Docs/Videos.md](Docs/Videos.md) has all the videos: tutorials, materials built step by step and full walkthroughs.
 
-## How data flows
-
-Materials and models take separate paths to the same GPU device.
-Each step takes plain data and returns plain data, so it can be tested alone.
-
-```mermaid
-flowchart LR
-    graph_edit["node graph<br/>(node, socket, link tables)"] --> ir["material IR<br/>lower, optimise"]
-    ir --> hlsl["HLSL text"]
-    hlsl --> blob["shader compiler<br/>DXIL or SPIR-V"]
-    file["glTF file"] --> asset["model tables<br/>meshes, materials, instances"]
-    asset --> draw["cull, sort,<br/>draw lists"]
-    draw --> frame["frame graph<br/>passes, barriers"]
-    frame --> device["Device<br/>native Vulkan or SDL GPU"]
-    blob --> device
-    device --> panel["offscreen texture<br/>shown in an editor panel"]
-```
-
-[Docs/RenderingWalkthrough.md](Docs/RenderingWalkthrough.md) follows one model from the file to the pixel, and [Docs/Modules/Material.md](Docs/Modules/Material.md) follows one graph edit to the new shader.
-
 ## Download
 
 The finished programs are on the [Releases page](https://github.com/DarkRavenStar/PrismLab/releases):
@@ -50,12 +36,13 @@ The finished programs are on the [Releases page](https://github.com/DarkRavenSta
   Unzip it and double-click `PrismLabEditor.exe`; it needs nothing else installed.
 - `PrismLabTools-Win-x64.zip` and `PrismLabTools-Linux-x64.tar.gz`: only the code generator, the formatter and the lint program.
 - `PrismLabEditor-Android-arm64.zip`, `PrismLabEditor-Android-x64.zip` and `PrismLabEditor-OpenHarmony-x64.zip`: the editor for phones and emulators ([what has run where](Docs/PLATFORM_STATUS.md)).
+  The `README.txt` in each one says how to install it.
+- On Linux, [build the editor from source](#build-from-source).
 
 [Docs/GettingStarted.md](Docs/GettingStarted.md) shows the first steps, and what to do when Windows warns about the unsigned program.
 
-## Quick start
+## Build from source
 
-This part builds PrismLab from its source code.
 The short way:
 
 - Get the source: choose **Code > Download ZIP** on the GitHub page and unzip it, or clone it as in step 2 below.
@@ -121,6 +108,8 @@ Without DXC at build time the project still builds, but the editor draws a CPU p
 [Docs/README.md](Docs/README.md) is the index of all pages.
 The main ones:
 
+- [Getting started](Docs/GettingStarted.md): the short guide that comes with the download.
+- [Videos](Docs/Videos.md): tutorials, materials built step by step and full walkthroughs.
 - [Building](Docs/BUILDING.md):
   prerequisites, the VS Code route, the command line, each platform, build options.
 - [Running](Docs/RUNNING.md): editor scenes, headless and screenshot modes, `PrismLabRender`, `PrismLabCLI`, profiling.
@@ -178,6 +167,26 @@ Bundled CC0 1.0 showcase assets are in [Assets/](Assets) (`Courtyard.exr`, `Stud
 The Model Viewer's folders start there when `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` are not set: in an empty project (File > New: Empty), pick a model and a `.exr` environment from its two lists.
 Five example material graphs are in [Examples/](Examples) ([Docs/Examples/README.md](Docs/Examples/README.md)).
 Six saved documents to open in the editor are in [Samples/](Samples) ([Docs/GettingStarted.md](Docs/GettingStarted.md)).
+
+## How data flows
+
+Materials and models take separate paths to the same GPU device.
+Each step takes plain data and returns plain data, so it can be tested alone.
+
+```mermaid
+flowchart LR
+    graph_edit["node graph<br/>(node, socket, link tables)"] --> ir["material IR<br/>lower, optimise"]
+    ir --> hlsl["HLSL text"]
+    hlsl --> blob["shader compiler<br/>DXIL or SPIR-V"]
+    file["glTF file"] --> asset["model tables<br/>meshes, materials, instances"]
+    asset --> draw["cull, sort,<br/>draw lists"]
+    draw --> frame["frame graph<br/>passes, barriers"]
+    frame --> device["Device<br/>native Vulkan or SDL GPU"]
+    blob --> device
+    device --> panel["offscreen texture<br/>shown in an editor panel"]
+```
+
+[Docs/RenderingWalkthrough.md](Docs/RenderingWalkthrough.md) follows one model from the file to the pixel, and [Docs/Modules/Material.md](Docs/Modules/Material.md) follows one graph edit to the new shader.
 
 ## What is in the repository
 
