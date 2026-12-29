@@ -215,7 +215,7 @@ The allocator and `Array` times in this section come from [Source/Material/Bench
 ### The Allocator interface
 
 An `Allocator` is two pointers:
-a context and a table of three functions (`allocate`, `resize`, `free`, plus an optional zeroed allocate) ([Allocator.h](../../Source/Core/Allocator.h#L36-L52)).
+a context and a table of three functions (`allocate`, `resize`, `free`, plus an optional zeroed allocate) ([Allocator.h](../../Source/Core/Allocator.h#L42-L58)).
 Every call is one indirect call through the table, and the backend is chosen by the caller at run time.
 The free function receives the size and the alignment, so a heap can find the size class from the size and keep no header in front of the block.
 The price is a rule for the caller: it must remember the size it allocated (`core::Array` and `FreeArray` do).
@@ -301,7 +301,7 @@ flowchart LR
     G -. "an old Handle(7, 3) now fails IsSlotLive" .-> R
 ```
 
-A `SlotTable` row is `{ u32 m_Generation; u32 m_NextFreeOrState }` ([SlotTable.h](../../Source/Core/SlotTable.h#L47)).
+A `SlotTable` row is `{ u32 m_Generation; u32 m_NextFreeOrState }` ([SlotTable.h](../../Source/Core/SlotTable.h#L57)).
 `AllocateSlot` pops the head of a LIFO free list, `FreeSlot` pushes the slot back with its generation increased by one, so both are O(1) with no search.
 A handle is valid when its slot is in use and the generations match.
 The generation is one `u32` compare, which is why use after free is caught without a lock or a refcount.

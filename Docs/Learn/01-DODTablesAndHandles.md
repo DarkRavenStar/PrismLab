@@ -87,12 +87,12 @@ The rule of thumb is: handle when others keep the name across frames, row index 
 ### A graph in tables
 
 The node graph of the material editor uses the same shapes at larger scale.
-[`NodeTable`](../../Source/Graph/Graph.h#L43), [`SocketTable`](../../Source/Graph/Graph.h#L54) and [`LinkTable`](../../Source/Graph/Graph.h#L67) are each a pool plus columns.
+[`NodeTable`](../../Source/Graph/Graph.h#L57), [`SocketTable`](../../Source/Graph/Graph.h#L68) and [`LinkTable`](../../Source/Graph/Graph.h#L81) are each a pool plus columns.
 Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `m_NextSocket`, `m_FirstFromLink`), so walking from a link to its node is a few array loads.
-[`Graph`](../../Source/Graph/Graph.h#L117) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
+[`Graph`](../../Source/Graph/Graph.h#L133) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
-[`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L77) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L101) can bring the same handle back.
+[`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L87) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L111) can bring the same handle back.
 That is how undo restores a deleted node with its old identity (see [the undo guide](05-UndoTree.md)).
 
 ## Try it

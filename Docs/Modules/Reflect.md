@@ -73,13 +73,13 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 - **Offsets and sizes come from the compiler.**
   The generated file computes them with `offsetof`, `sizeof` and `alignof`, so a table cannot disagree with the real layout.
   metagen itself never interprets a member's type ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#headerparser)).
-- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L83), [TypeIDFromName](../../Source/Reflect/Registry.h#L266)).
+- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L85), [TypeIDFromName](../../Source/Reflect/Registry.h#L268)).
   Lookups and the binary schema compare these numbers instead of strings.
 - **A field names its type as text, not as a pointer.**
   The row keeps `"geo::Vec3"` as spelled and a null `m_Type`; start-up fills the pointer in.
-  This is why `m_Fields` is mutable ([Registry.h](../../Source/Reflect/Registry.h#L111)).
+  This is why `m_Fields` is mutable ([Registry.h](../../Source/Reflect/Registry.h#L113)).
 - **A `std::vector` field carries a `VectorOperations` constant**:
-  function pointers for the element count, the data pointer and a resize, one instance per element type ([Registry.h](../../Source/Reflect/Registry.h#L70)).
+  function pointers for the element count, the data pointer and a resize, one instance per element type ([Registry.h](../../Source/Reflect/Registry.h#L72)).
   That is how generic code (JSON, binary, undo) reads and writes a `std::vector<T>` without knowing `T`.
 - **Flags and attributes.**
   Bit 0 of `m_Flags` is `transient`.
@@ -153,8 +153,8 @@ Layout, little-endian:
   the root value: numbers, bools and enums as in memory, strings and vectors as a variable-length count followed by the contents; struct fields in schema order with no tags.
 
 Counts and type indexes are varints:
-7 bits per byte, the high bit says that another byte follows, at most 10 bytes for a `u64` ([Binary.cpp](../../Source/Reflect/Binary.cpp#L138)).
-A struct field costs 10 bytes in the schema for a number, bool or string (8-byte name hash, container byte, kind byte), plus a type index for a struct or enum and a length for a fixed array ([Binary.cpp](../../Source/Reflect/Binary.cpp#L448)).
+7 bits per byte, the high bit says that another byte follows, at most 10 bytes for a `u64` ([Binary.cpp](../../Source/Reflect/Binary.cpp#L141)).
+A struct field costs 10 bytes in the schema for a number, bool or string (8-byte name hash, container byte, kind byte), plus a type index for a struct or enum and a length for a fixed array ([Binary.cpp](../../Source/Reflect/Binary.cpp#L451)).
 
 The schema is why the payload needs no tags and why old files still read.
 The reader binds each stored field to the current field by name hash once per struct, then walks the payload.
@@ -175,10 +175,10 @@ flowchart TD
 ```
 
 Write:
-the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L234)).
+the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L237)).
 A struct is "packed" when its memory is exactly its stored form: no transient field, no vector, no padding between or after the fields, and every member stored as it is in memory.
-An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L474)).
-Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L40)).
+An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L160), [Binary.cpp](../../Source/Reflect/Binary.cpp#L477)).
+Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L51)).
 The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
 
 | Change between writing and reading | Result |
@@ -200,7 +200,7 @@ Binary converts a whole floating-point value into an integer field, where JSON r
 Binary also keeps infinities and NaN exactly, while JSON writes them as `null` and reads NaN.
 
 A corrupt file returns a status and never crashes.
-Every length is checked against the bytes that remain, and nesting is limited to 256 levels as in JSON ([Binary.cpp](../../Source/Reflect/Binary.cpp#L27)).
+Every length is checked against the bytes that remain, and nesting is limited to 256 levels as in JSON ([Binary.cpp](../../Source/Reflect/Binary.cpp#L30)).
 A schema whose struct contains itself by value is `MALFORMED`.
 The object may be partly modified when reading fails.
 All vectors of one binary read together allocate at most 1 GiB of elements; a file that asks for more is `MALFORMED`.

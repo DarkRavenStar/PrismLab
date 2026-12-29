@@ -498,19 +498,19 @@ The benchmark programs are `JobsBench` ([Source/Jobs/Bench/JobsBench.cpp](../Sou
   Every use of a resource maps to a stage, an access and a texture layout.
   The compile step walks the passes in order and records a transition only where a pass writes, changes the layout or reads at a stage no earlier transition covered.
   Native Vulkan batches each pass's rows into `vkCmdPipelineBarrier2` calls; a pass that needs no barrier records none, and aliasing barriers go in a separate earlier call.
-  This is the default ([Device.h](../Source/Render/Device.h#L571), `PRISMLAB_PLANNED_BARRIERS=0` turns it off).
+  This is the default ([Device.h](../Source/Render/Device.h#L597), `PRISMLAB_PLANNED_BARRIERS=0` turns it off).
   SDL GPU places its own barriers.
 - **Culling** ([CPU](Modules/Render.md#cpu-frustum-culling), [GPU](Modules/Render.md#gpu-driven-culling-compute-and-indirect-draws), [Hi-Z occlusion](Modules/Render.md#hi-z-occlusion-culling-off-by-default)).
   The default path tests each instance's bounding sphere against six frustum planes in a `ParallelFor`, then builds sorted draw streams.
   The GPU path does the same test in compute kernels.
   They count the visible instances per mesh, prefix-sum the counts into one indirect draw per mesh slot and scatter the visible rows into that layout.
   One indirect call then draws everything, so the CPU never sees the visible set.
-  `CullMode::AUTO` takes the GPU path from `GPU_CULL_MIN_INSTANCES` (30,000) instances ([GPUCuller.h](../Source/Render/GPUCuller.h#L82)).
+  `CullMode::AUTO` takes the GPU path from `GPU_CULL_MIN_INSTANCES` (30,000) instances ([GPUCuller.h](../Source/Render/GPUCuller.h#L92)).
   The editor and `PrismLabRender` choose their path with `ChooseCullMode` (`--cull auto` by default).
   Occlusion culling is off by default: phase 1 draws what was visible last frame, a depth pyramid is built from that depth, and phase 2 tests the rest against it.
 - **Bindless** ([page](Modules/Render.md#capability-tiers-of-the-native-backend)).
   With the `bindless` tier on native Vulkan every sampled texture and storage buffer gets an index into one global descriptor heap when it is created, while free slots remain.
-  The heap holds 4096 of each ([Device.h](../Source/Render/Device.h#L61)), and a draw names its tables in push constants instead of binding descriptor sets.
+  The heap holds 4096 of each ([Device.h](../Source/Render/Device.h#L85)), and a draw names its tables in push constants instead of binding descriptor sets.
   Without the tier the renderer binds cached per-stage descriptor sets; SDL GPU never has the tier.
   There, `--models` draws only models without textures, and a model with textures ends the run with an error.
 - **Material compile** ([page](Modules/Material.md)).
@@ -799,7 +799,7 @@ The plan for them is a separate library per module (`<module>_reflect`) that hol
 
 The scene renderer and the model viewer schedule their passes through the frame graph.
 Each frame, the renderer declares passes and the resources they read and write.
-Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L1588)):
+Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L1598)):
 
 - Culls passes that contribute to no output or side effect.
 - Validates read-before-write and feedback loops; a graph with errors is not executed.

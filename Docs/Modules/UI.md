@@ -15,7 +15,7 @@ Off-screen nodes and links are culled.
 
 ## The node canvas
 
-`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L533), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L679-L717)) draws and edits a node graph inside the current Dear ImGui window.
+`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L540), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L687-L725)) draws and edits a node graph inside the current Dear ImGui window.
 It owns no document.
 The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L80-L147)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
 The canvas keeps only view and interaction state in `CanvasState` (pan and zoom, selection bitsets, the running drag, hover, caches) and reports what the user did as `CanvasEvents` (moved nodes, added and removed links, an edited value, a request to delete or paste).
@@ -72,7 +72,7 @@ On a canvas of cards that do not overlap, all card text is drawn in one run.
 
 A mouse hit test must not test every card, socket and link each frame.
 `BuildHitGrid` ([Canvas.cpp](../../Source/UI/Canvas.cpp#L677-L736)) therefore prepares a `HitGrid`: the same 32 x 32 cells over the visible world rectangle.
-A counting sort (count, prefix sum, place) fills one flat array, so there is no allocation per cell and nothing to chase ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L60-L103)).
+A counting sort (count, prefix sum, place) fills one flat array, so there is no allocation per cell and nothing to chase ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L60-L114)).
 Cards are filed grown by the socket hit radius and frames by their header; the link layer, filed with the link hover distance, is built when the first link test asks.
 A hit test reads the one cell under the cursor (1 to 3 ids on a normal canvas), tests those items exactly, topmost first, and returns the result.
 The grid only prunes: whatever it cannot hold falls back to the test of every item, and the answer is the same.
@@ -96,10 +96,10 @@ flowchart LR
 ```
 
 - The tables are std430 rows read as `float4` from storage buffers:
-  no vertex buffers, one instanced quad per card, wire and pin, and the shader draws the shape from a signed distance function ([CanvasSSBO.hlsl](../../Source/Render/Shaders/CanvasSSBO.hlsl#L1-L8)).
+  no vertex buffers, one instanced quad per card, wire and pin, and the shader draws the shape from a signed distance function ([CanvasSSBO.hlsl](../../Source/Render/Shaders/CanvasSSBO.hlsl#L1-L15)).
   Cards are rounded boxes, pins are a circle, diamond or square, and a wire uses the nearest point on the cubic.
 - Panning and zooming change only the camera, which travels as push constants.
-  A record is stored only when its bytes differ from the stored ones (`StoreRecord` compares with `memcmp`), so a frame that only pans or zooms uploads nothing ([CanvasGPU.h](../../Source/UI/CanvasGPU.h#L193-L208)).
+  A record is stored only when its bytes differ from the stored ones (`StoreRecord` compares with `memcmp`), so a frame that only pans or zooms uploads nothing ([CanvasGPU.h](../../Source/UI/CanvasGPU.h#L200-L215)).
 - Because the GPU may still read a table while the CPU writes the next frame, each table keeps one list of pending ranges per frame slot (2 slots); more than 64 ranges collapse into one covering range.
 - The text of the cards is still queued and flushed through the MSDF text batch above.
 - Without the callback (software or SDL renderers, or the environment variable), the same canvas tessellates the grid, cards, sockets and links into the Dear ImGui draw list on the CPU.
@@ -115,7 +115,7 @@ A phone's window fills its screen: there the editor lowers the display's scale u
 
 ## The inspector
 
-The inspector shows any reflected struct without code for the struct ([Inspector.h](../../Source/UI/Inspector.h#L1-L14)).
+The inspector shows any reflected struct without code for the struct ([Inspector.h](../../Source/UI/Inspector.h#L1-L20)).
 
 1. `BuildInspectorRows` walks the struct's `reflect::TypeInfo` once and writes one `InspectorRow` per field: a widget kind (checkbox, drag float, drag float array, drag int, combo, group begin and end, read-only text), the label (`m_SpecularSize` becomes "Specular Size"), the path (`m_Position.x`), the byte offset from the root, and the `min`, `max`, `step` and `tooltip` attributes.
    A nested struct is a group; a field marked transient is skipped; a container is listed read-only, except a fixed array of `f32`, which has a drag field per element.
@@ -161,7 +161,7 @@ The pixels are RGBA8, 4 bytes per texel; the editor's 3 faces are 3.1 MB of pixe
 Cost of the bake: msdfgen measures every texel of a cell against the edges of its outline, so the work grows with cell area times edge count, and it is divided over the workers.
 It is paid once; the cache file below removes it from later starts.
 
-**Laying out a string** ([AppendTextQuads](../../Source/UI/MSDFText.h#L210-L222)):
+**Laying out a string** ([AppendTextQuads](../../Source/UI/MSDFText.h#L232-L244)):
 decode UTF-8, look up each glyph, move the pen by its advance plus the kerning pair, and emit 4 vertices for the glyph's quad (position in pixels, uv into the atlas, colour per vertex).
 A character the atlas lacks draws `?`.
 Cost: O(characters), one table index per Latin character.

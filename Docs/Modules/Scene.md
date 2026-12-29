@@ -46,7 +46,7 @@ The saved columns are the reflected part of `SceneTables`: `m_Names`, `m_Parents
 The file header adds these fields:
 
 - `m_FileVersion`
-- `m_LocalsLayoutHash`: the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load ([Scene.h](../../Source/Scene/Scene.h#L142-L145))
+- `m_LocalsLayoutHash`: the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load ([Scene.h](../../Source/Scene/Scene.h#L151-L154))
 - `m_ModelName`: the model the file was made with
 - `m_ModelShapeHash`: a hash of that model's nodes and instances
 

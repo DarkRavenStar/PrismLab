@@ -84,7 +84,7 @@ If the scratch allocator runs out, the IR is left unoptimised and still valid.
 
 ### EmitHLSL: IR to text
 
-`EmitHLSL` ([HLSLBackend.cpp](../../Source/Material/HLSLBackend.cpp#L467-L520)) writes a fixed prelude (the structs, and helpers such as `prism_div` and `prism_pow` that spell the safe-division and clamped-power rules), the constant buffer declaration, and then one statement per instruction in instruction order: `float3 v12 = v10 * v11;`.
+`EmitHLSL` ([HLSLBackend.cpp](../../Source/Material/HLSLBackend.cpp#L473-L526)) writes a fixed prelude (the structs, and helpers such as `prism_div` and `prism_pow` that spell the safe-division and clamped-power rules), the constant buffer declaration, and then one statement per instruction in instruction order: `float3 v12 = v10 * v11;`.
 A `PARAMETER` is `g_MaterialParams[row]` with a swizzle for a slot that is narrower than a row; a `CONSTANT` is a literal printed with 9 significant digits.
 There is no register allocation or scheduling here: the text stays in SSA form and DXC does the rest.
 Cost: O(instructions), 186 KB of text for a 2000-node material (table below).

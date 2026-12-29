@@ -47,7 +47,7 @@ flowchart LR
 
 Compress ([Compress.cpp](../../Source/Compression/Compress.cpp#L410-L480)):
 
-1. The block size is clamped to 4 KiB .. 1 GiB (`MIN_BLOCK_SIZE`, `MAX_BLOCK_SIZE` in [Compress.h](../../Source/Compression/Compress.h#L36-L37)) and the level to what zstd supports.
+1. The block size is clamped to 4 KiB .. 1 GiB (`MIN_BLOCK_SIZE`, `MAX_BLOCK_SIZE` in [Compress.h](../../Source/Compression/Compress.h#L48-L49)) and the level to what zstd supports.
    The block count is `ceil(size / blockSize)`.
    More than 2^24 blocks is refused, because the reader would refuse such a frame.
 2. The calling thread allocates everything the jobs write into:
@@ -97,7 +97,7 @@ flowchart TD
 - **Ratio.**
   Blocks are compressed independently, so a block cannot refer to bytes of an earlier one.
   A smaller block gives more parallel work, random access and less damage from one bad block; a larger block gives zstd more history and a better ratio.
-  Shader cache entries are a few KiB to a few MiB ([Compress.h](../../Source/Compression/Compress.h#L39-L42)), so most are one block or a few.
+  Shader cache entries are a few KiB to a few MiB ([Compress.h](../../Source/Compression/Compress.h#L51-L54)), so most are one block or a few.
 - **Why blocks and not a single stream.**
   A single stream is serial, cannot be read from the middle, and one damaged byte loses everything after it.
   zstd's own threading (`ZSTD_MULTITHREAD`) would start threads outside the job system and take memory outside the passed allocator, which this project does not allow ([Compress.h](../../Source/Compression/Compress.h#L4-L12)).
