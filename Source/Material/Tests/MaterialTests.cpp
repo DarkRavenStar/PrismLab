@@ -93,7 +93,7 @@ namespace
 #endif
 	}
 
-	// The dxc of an installed Windows SDK, or an empty text.
+	// The dxc of the newest installed Windows SDK, or an empty text. The dxc of an old one does not know HLSL 2021.
 	std::string FindWindowsSDKCompiler()
 	{
 		const fs::path signerFolder = material::FindDxilFolder(); // <SDK>/Redist/D3D/x64
@@ -105,18 +105,20 @@ namespace
 
 		const fs::path versions = signerFolder.parent_path().parent_path().parent_path() / "bin";
 		std::error_code ec;
+		fs::path newest;
 
 		for (const fs::directory_entry& version : fs::directory_iterator(versions, ec))
 		{
 			const fs::path compiler = version.path() / "x64" / "dxc.exe";
+			const bool isNewer = compiler > newest; // the folders are named 10.0.22621.0: the build has five digits
 
-			if (fs::is_regular_file(compiler, ec))
+			if (isNewer && fs::is_regular_file(compiler, ec))
 			{
-				return compiler.generic_string();
+				newest = compiler;
 			}
 		}
 
-		return {};
+		return newest.generic_string();
 	}
 
 	const material::NodeCatalog& TestCatalog()
@@ -2814,6 +2816,15 @@ TEST_CASE("TheCompilerPackedBesideTheProgramCompilesDXILWithoutAnInstalledDXC")
 		return;
 	}
 
+	// The dxc of a Windows SDK can be on the PATH while the header that this build needs for the packed one is missing.
+	if (!material::IsDXCLibraryBuilt())
+	{
+		std::printf("  skipped: the in-process DXC API is not available in this build\n");
+		engine::test::MarkTestSkipped();
+
+		return;
+	}
+
 	std::random_device entropy;
 	const fs::path folder = fs::temp_directory_path() / ("prismlab_packed_compiler_" + std::to_string(entropy()));
 	const std::u8string dxcText(dxc.begin(), dxc.end());
@@ -3957,7 +3968,7 @@ TEST_CASE("ACompilerWithoutSPIRVLeavesSPIRVToGlslang")
 			material::SubmitShader(*service, request);
 			material::ShaderResult result;
 			REQUIRE(material::QueryShader(*service, request.m_Key, request.m_Target, &result));
-			CHECK_MESSAGE(result.m_State == material::ShaderState::READY, result.m_Error.c_str());
+			CHECK_MESSAGE(result.m_State == material::ShaderState::READY, result.m_Error);
 			CHECK(!result.m_Blob.empty());
 		}
 
