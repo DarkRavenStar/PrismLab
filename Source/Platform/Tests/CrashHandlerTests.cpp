@@ -193,6 +193,8 @@ namespace
 		CHECK(ReadU32(bytes, 0) == MINIDUMP_SIGNATURE);
 		const u32 streamCount = ReadU32(bytes, 8);
 		const u32 directory = ReadU32(bytes, 12);
+		CAPTURE(bytes.size());
+		CAPTURE(streamCount);
 		bool hasException = false;
 		bool hasModules = false;
 

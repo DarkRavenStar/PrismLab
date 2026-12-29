@@ -232,7 +232,21 @@ namespace
 		exception.ThreadId = state.m_CrashingThreadId;
 		exception.ExceptionPointers = state.m_Exception;
 		exception.ClientPointers = FALSE;
-		state.m_WriteDump(GetCurrentProcess(), GetCurrentProcessId(), file, state.m_DumpType, &exception, nullptr, nullptr);
+
+		// A failed MiniDumpWriteDump leaves a file without its contents, so it starts again, the last time with the least data.
+		for (const MINIDUMP_TYPE dumpType : { state.m_DumpType, state.m_DumpType, MiniDumpNormal })
+		{
+			SetFilePointer(file, 0, nullptr, FILE_BEGIN);
+			SetEndOfFile(file);
+
+			const BOOL isWritten =
+				state.m_WriteDump(GetCurrentProcess(), GetCurrentProcessId(), file, dumpType, &exception, nullptr, nullptr);
+
+			if (isWritten)
+			{
+				break;
+			}
+		}
 
 		CloseHandle(file);
 	}
