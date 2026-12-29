@@ -46,15 +46,28 @@ namespace render
 	// A texture already in shader-read layout needs no submission; another layout uses a synchronous device frame.
 	[[nodiscard]] bool PrepareVulkanTextureForSampling(Device& device, TextureHandle handle, VkImageView& view);
 
-	// The window's own submissions (the editor's UI pass) sample device textures (the 3D pictures of the panels) outside the
-	// device's frame accounting. The owner of such a pass calls BeginVulkanExternalFrame as it submits one (the number it gets is
-	// the pass's, in submission order) and FinishVulkanExternalFrame(device, n) once the GPU is known to have finished pass n
-	// (its fence waited for, or the device idle): every pass up to n, as the passes complete in submission order. A texture,
-	// buffer or view destroyed meanwhile stays alive until the next pass to be submitted, and the ones in flight before it, have
-	// finished (the next pass may hold it in its draw data), so a panel picture that is resized or replaced never leaves the UI
-	// pass with a dead view. EVERY_EXTERNAL_FRAME_FINISHED as `n` means the device was waited idle with no pass being recorded:
-	// the ones destroyed since the last pass then go too, because the next pass records its draw data afterwards. Both are
-	// no-ops on SDL GPU.
+	// Tells the device about the window's own submissions, which sample device textures outside its frame accounting.
+	// Such a submission is the editor's UI pass, which samples the 3D pictures of the panels.
+	//
+	// Who calls it:
+	//   - The owner of such a pass calls BeginVulkanExternalFrame as it submits one.
+	//   - The number it gets is the pass's, in submission order.
+	//   - It calls FinishVulkanExternalFrame(device, n) once the GPU is known to have finished pass n.
+	//   - Known means its fence waited for, or the device idle.
+	//   - That finishes every pass up to n, as the passes complete in submission order.
+	//
+	// Lifetime:
+	//   - A texture, buffer or view destroyed meanwhile stays alive until these passes have finished.
+	//   - They are the next pass to be submitted, and the ones in flight before it.
+	//   - The next pass may hold it in its draw data.
+	//   - So a panel picture that is resized or replaced never leaves the UI pass with a dead view.
+	//
+	// EVERY_EXTERNAL_FRAME_FINISHED as `n`:
+	//   - It means the device was waited idle with no pass being recorded.
+	//   - The ones destroyed since the last pass then go too, because the next pass records its draw data afterwards.
+	//
+	// SDL GPU:
+	//   - Both functions are no-ops there.
 	inline constexpr u64 EVERY_EXTERNAL_FRAME_FINISHED = ~u64{ 0 };
 
 	u64 BeginVulkanExternalFrame(Device& device);

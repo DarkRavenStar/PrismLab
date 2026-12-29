@@ -1,8 +1,12 @@
 // Source/Material/CompileSystem.h
 // CompileMaterials: lower, optimise, validate and emit HLSL for several material graphs, one job per material.
-// Requests and results are plain records in two caller-owned spans; the system keeps no state.
-// Each material is independent (its own graph, its own IR), so the jobs share only the read-only catalogue. The result of
-// a material is the same for any worker count and steal seed (Tests/MaterialTests.cpp compares with the serial pipeline).
+//
+// How it works:
+//   - Requests and results are plain records in two caller-owned spans; the system keeps no state.
+//   - Each material is independent (its own graph, its own IR), so the jobs share only the read-only catalogue.
+//   - The result of a material is the same for any worker count and steal seed.
+//   - Tests/MaterialTests.cpp compares it with the serial pipeline.
+//
 // Who calls it: the tests (Tests/MaterialTests.cpp); `InterpretImage` below also draws the editor's thumbnails.
 
 #pragma once
@@ -68,15 +72,31 @@ namespace material
 		std::span<CompileResult> results
 	);
 
-	// Evaluates `ir` at every pixel centre of a width x height image over the unit square (uv = position.xy = pixel centre / size,
-	// normal and view direction +z, no textures) and stores the values of the instructions in `valueIds` per pixel:
-	// colors[(y * width + x) * valueIds.size() + k] = value valueIds[k] at pixel (x, y). `colors` is resized. Four pixels of a
-	// row at a time through the SIMD packet evaluator (InterpretPacket.h), the 1 .. 3 pixels left at a row end through Interpret;
-	// results are bitwise equal to Interpret when core::simd::IS_BITWISE_EXACT is true; otherwise floating-point rounding
-	// may differ.
-	// It runs ImageSlotCount ParallelFor items. Each owns one scratch, allocated before the dispatch (no allocation inside a
-	// job), and evaluates the rows slot, slot + count, ...; the result is the same for any worker count. Without a job system
-	// (null) the items run inline. A value id that is not below ir.Count() leaves every color zero.
+	// Evaluates `ir` at every pixel centre of a width x height image over the unit square.
+	//
+	// Inputs:
+	//   - uv = position.xy = pixel centre / size.
+	//   - Normal and view direction +z, no textures.
+	//
+	// Output:
+	//   - Stores the values of the instructions in `valueIds` per pixel.
+	//   - colors[(y * width + x) * valueIds.size() + k] = value valueIds[k] at pixel (x, y).
+	//   - `colors` is resized.
+	//
+	// How it works:
+	//   - Four pixels of a row at a time go through the SIMD packet evaluator (InterpretPacket.h).
+	//   - The 1 .. 3 pixels left at a row end go through Interpret.
+	//   - Results are bitwise equal to Interpret when core::simd::IS_BITWISE_EXACT is true.
+	//   - Otherwise floating-point rounding may differ.
+	//
+	// Threads:
+	//   - It runs ImageSlotCount ParallelFor items.
+	//   - Each owns one scratch, allocated before the dispatch (no allocation inside a job).
+	//   - Each evaluates the rows slot, slot + count, ...; the result is the same for any worker count.
+	//   - Without a job system (null) the items run inline.
+	//
+	// Errors: a value id that is not below ir.Count() leaves every color zero.
+	//
 	// Zone material::InterpretImage.
 	void InterpretImage
 	(

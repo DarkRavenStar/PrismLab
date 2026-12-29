@@ -1,43 +1,95 @@
 # Tools/PackageRelease.py
 # Builds the Release programs and packs them into the archives a user downloads (Docs/TESTING.md), then proves they run from a clean folder.
-"""Usage: python -IB Tools/PackageRelease.py --out Dist --smoke-test
-       python -IB Tools/PackageRelease.py --out Dist --skip-build        pack what is already built (Release)
-       python -IB Tools/PackageRelease.py --out Dist --tools-only        only the tools archive (the Linux release job)
-       python -IB Tools/PackageRelease.py --selftest                     checks the helpers below; builds and packs nothing
+"""Usage:
+  python -IB Tools/PackageRelease.py --out Dist --smoke-test
+  python -IB Tools/PackageRelease.py --out Dist --skip-build        pack what is already built (Release)
+  python -IB Tools/PackageRelease.py --out Dist --tools-only        only the tools archive (the Linux release job)
+  python -IB Tools/PackageRelease.py --selftest                     checks the helpers below; builds and packs nothing
 
-Windows x64 writes
-    <out>/PrismLabTools-Win-x64.zip    PrismLabLint.exe, CodeFormat.exe, Metagen.exe, clang-format.exe, the C++ runtime DLLs, the VS Code
-                                        extension, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/, GettingStarted.md
-    <out>/PrismLabEditor-Win-x64.zip   all of that, and PrismLabEditor.exe, PrismLabCLI.exe, dxcompiler.dll and dxil.dll
-                                        (from the build or the SDKs), Fonts/, Tours/, Shaders/, Assets/, Examples/,
-                                        Samples/*.prismdoc, GettingStarted.md,
-                                        README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/
-    <out>/PrismLab-CodeFormat-<version>.vsix   the VS Code extension
-Linux x64 writes <out>/PrismLabTools-Linux-x64.tar.gz (the same three tools and files); the editor is Windows only here.
-Every archive carries the repository's LICENSE, Docs/THIRD_PARTY_NOTICES.md and, below licences/, the licence text of every bundled
-library (LICENCE_TEXTS): most licences ask for their text beside a binary. Packing fails when one of them is missing.
-The C++ runtime of Visual Studio (msvcp140.dll, vcruntime140.dll, ...) is packed beside the Windows programs that import it: a new PC
-does not have it. Packing fails when Visual Studio lacks one of these files, or clang-format.
-dxil.dll (the DXIL signer) is packed beside the editor, so a machine without a Windows SDK still signs live DXIL.
-Both write <out>/SHA256SUMS.txt (name it with --sums-name when two machines upload to one release).
+Options:
+  --skip-build
+      Packs the existing Release outputs and fails when one is missing.
 
-The builds are the repository's own: Tools/Lint, Tools/CodeFormat/Formatter and Tools/Metagen from their folders (tests off), and
-the msvc-release preset of the root for the editor, all Release, incremental (a second run builds nothing). On Windows they run
-through Tools/Toolchains.py, which finds Visual Studio. --skip-build packs the existing Release outputs and fails when one is missing.
-A tool is packed only when it was built from the sources of this checkout: its --source-hash must be the hash of Tools/ToolSources.py.
+  --sums-name
+      Names the SHA256SUMS.txt file. Use it when two machines upload to one release.
 
---smoke-test unpacks every archive into a new folder below the system temp folder (outside the repository), and runs the programs
-from there with a PATH of the Windows folders only, so a DLL found through the developer PATH, a build folder or the repository
-cannot hide a missing file. System32 of this PC can hide one, so the import tables are read as well (Tools/CheckBinaries.py --rule dlls).
-The programs: PrismLabLint --version, CodeFormat --help, Metagen --help, each of the three with --source-hash
-(as above), and PrismLabEditor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
-It also opens every packed sample (PrismLabEditor --smoke --document Samples/<name>): each must exit 0 or 77 (no graphics adapter:
-counted as skipped, "samples: N opened, M skipped") and print no line that starts with [WARN] or [ERROR]; at least MINIMUM_SAMPLE_COUNT
-samples must exist, and with none skipped all must open; when all are skipped the last line says that no sample was opened;
-each archive must carry a non-empty GettingStarted.md, and the editor archive is checked together with its .vsix.
-Samples/ holds only .prismdoc files: another file (--save-document leaves X.prismdoc.undo and .bak) stops the packing.
-(CodeFormat has no --version; --help is its cheapest run that proves the program starts.)
-Exit codes: 0 packed (and the smoke test passed), 1 a step failed, 2 bad usage."""
+  --smoke-test
+      Tries the packed archives (see "Smoke test").
+
+Windows x64 writes:
+  <out>/PrismLabTools-Win-x64.zip
+      PrismLabLint.exe, CodeFormat.exe, Metagen.exe, clang-format.exe, the C++ runtime DLLs, the VS Code extension,
+      README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/, GettingStarted.md
+
+  <out>/PrismLabEditor-Win-x64.zip
+      All of that, and PrismLabEditor.exe, PrismLabCLI.exe, dxcompiler.dll and dxil.dll (from the build or the SDKs),
+      Fonts/, Tours/, Shaders/, Assets/, Examples/, Samples/*.prismdoc, GettingStarted.md,
+      README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md, licences/
+
+  <out>/PrismLab-CodeFormat-<version>.vsix
+      The VS Code extension.
+
+Linux x64 writes:
+  <out>/PrismLabTools-Linux-x64.tar.gz
+      The same three tools and files. The editor is Windows only here.
+
+Both write:
+  <out>/SHA256SUMS.txt
+
+Licences:
+  Every archive carries the repository's LICENSE and Docs/THIRD_PARTY_NOTICES.md.
+  Below licences/ it carries the licence text of every bundled library (LICENCE_TEXTS).
+      Most licences ask for their text beside a binary.
+  Packing fails when one of them is missing.
+
+Runtime files:
+  The C++ runtime of Visual Studio (msvcp140.dll, vcruntime140.dll, ...) is packed beside the Windows programs that import it.
+      A new PC does not have it.
+      Packing fails when Visual Studio lacks one of these files, or clang-format.
+
+  dxil.dll (the DXIL signer) is packed beside the editor, so a machine without a Windows SDK still signs live DXIL.
+
+Builds:
+  The builds are the repository's own, all Release and incremental (a second run builds nothing):
+      - Tools/Lint, Tools/CodeFormat/Formatter and Tools/Metagen from their folders, with tests off.
+      - The msvc-release preset of the root for the editor.
+
+  On Windows they run through Tools/Toolchains.py, which finds Visual Studio.
+  A tool is packed only when it was built from the sources of this checkout:
+      its --source-hash must be the hash of Tools/ToolSources.py.
+
+Smoke test:
+  Unpacks every archive into a new folder below the system temp folder, outside the repository.
+  Runs the programs from there with a PATH of the Windows folders only.
+      So a DLL found through the developer PATH, a build folder or the repository cannot hide a missing file.
+      System32 of this PC can hide one, so the import tables are read as well (Tools/CheckBinaries.py --rule dlls).
+
+  The programs:
+      - PrismLabLint --version, CodeFormat --help, Metagen --help.
+      - Each of the three with --source-hash (as above).
+      - PrismLabEditor --smoke --scene material. The packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF.
+      CodeFormat has no --version; --help is its cheapest run that proves the program starts.
+
+  Samples:
+      Every packed sample is opened: PrismLabEditor --smoke --document Samples/<name>.
+      Each must exit 0 or 77 and print no line that starts with [WARN] or [ERROR].
+      77 is no graphics adapter: counted as skipped, "samples: N opened, M skipped".
+
+      At least MINIMUM_SAMPLE_COUNT samples must exist, and with none skipped all must open.
+      When all are skipped the last line says that no sample was opened.
+
+      Samples/ holds only .prismdoc files. Another file stops the packing.
+      --save-document leaves X.prismdoc.undo and .bak, which are such files.
+
+  Also checked:
+      Each archive must carry a non-empty GettingStarted.md.
+      The editor archive is checked together with its .vsix.
+
+Exit code:
+  - 0: packed, and the smoke test passed.
+  - 1: a step failed.
+  - 2: bad usage.
+"""
 
 import argparse
 import gzip

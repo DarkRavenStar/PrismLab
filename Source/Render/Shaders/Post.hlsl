@@ -1,9 +1,16 @@
 // Source/Render/Shaders/Post.hlsl
-// The model viewer's post-processing (ModelViewerPostPasses.cpp): the forward passes write linear HDR light into an RGBA16F target, this file turns
-// it into the picture. Bloom is a bright-pass, a chain of 13-tap downsamples and a chain of tent-filtered upsamples that add each
-// finer level back; the composite adds the result to the scene, applies exposure and the filmic curve, and encodes sRGB into the
-// RGBA8 target the editor shows and the screenshots read.
-// Resource slots follow the SDL GPU convention (see PBR.hlsl): fragment samplers t/s space2, fragment uniforms b space3.
+// The model viewer's post-processing (ModelViewerPostPasses.cpp).
+//
+// How it works:
+//   - The forward passes write linear HDR light into an RGBA16F target. This file turns it into the picture.
+//   - Bloom is a bright-pass, a chain of 13-tap downsamples and a chain of tent-filtered upsamples.
+//   - Each upsample adds the finer level back.
+//   - The composite adds the result to the scene, applies exposure and the filmic curve, and encodes sRGB.
+//   - It writes into the RGBA8 target the editor shows and the screenshots read.
+//
+// Bindings:
+//   - Resource slots follow the SDL GPU convention (see PBR.hlsl).
+//   - Fragment samplers t/s space2, fragment uniforms b space3.
 //
 // shader: VSPost vs
 // shader: PSBloomBright ps

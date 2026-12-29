@@ -1,11 +1,21 @@
 // Source/Editor/RendererChoice.h
-// How the editor window draws. A window draws with native Vulkan by default ("auto", or no --renderer on a window that is not
-// headless); when native Vulkan cannot start on the device (no Vulkan 1.3, no suitable GPU) the editor starts again on an
-// SDL renderer (EditorHost.cpp). A named "vulkan-native" never falls back, so a test that asks for it fails instead.
-// The SDL renderer: --renderer wins; a headless run draws with "software" (no GPU needed); a window on a platform where the
-// GPU renderer is the default (Android) asks for "gpu": the canvas text is crisp MSDF, the panels' pictures need no
-// readback, and a phone's CPU is not spent drawing the UI. Elsewhere SDL picks its own default. The host falls back to
-// SDL's default when a default "gpu" cannot be created.
+// How the editor window draws.
+//
+// Native Vulkan:
+//   - A window draws with it by default ("auto", or no --renderer on a window that is not headless).
+//   - It may be unable to start on the device (no Vulkan 1.3, no suitable GPU).
+//   - Then the editor starts again on an SDL renderer (EditorHost.cpp).
+//   - A named "vulkan-native" never falls back, so a test that asks for it fails instead.
+//
+// The SDL renderer:
+//   - --renderer wins.
+//   - A headless run draws with "software" (no GPU needed).
+//   - A window on a platform where the GPU renderer is the default (Android) asks for "gpu".
+//   - Why: the canvas text is crisp MSDF, the panels' pictures need no readback, a phone's CPU is not spent drawing the UI.
+//
+// Defaults elsewhere:
+//   - Elsewhere SDL picks its own default.
+//   - The host falls back to SDL's default when a default "gpu" cannot be created.
 
 #pragma once
 

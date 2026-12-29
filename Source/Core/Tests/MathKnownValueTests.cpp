@@ -299,13 +299,18 @@ TEST_CASE("KnownRotations")
 TEST_CASE("KnownFrustumPlanesAndSphereCases")
 {
 	// Frustum of Perspective(fov 90, aspect 1, near 1, far 3) seen from the origin down -z (view matrix = identity).
-	// ExtractFrustum adds and subtracts rows of the matrix (rows: (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1.5, -1.5), (0, 0, -1, 0)):
-	//   left   = row3 + row0 = (1, 0, -1, 0)      -> normalized by sqrt(2): (0.70710678, 0, -0.70710678, 0)
-	//   right  = row3 - row0 = (-1, 0, -1, 0)     -> (-0.70710678, 0, -0.70710678, 0)
-	//   bottom = row3 + row1 = (0, 1, -1, 0)      -> (0, 0.70710678, -0.70710678, 0)
-	//   top    = row3 - row1 = (0, -1, -1, 0)     -> (0, -0.70710678, -0.70710678, 0)
-	//   near   = row2        = (0, 0, -1.5, -1.5) -> divide by 1.5: (0, 0, -1, -1)       (inside: -z - 1 >= 0, i.e. z <= -1)
-	//   far    = row3 - row2 = (0, 0, 0.5, 1.5)   -> divide by 0.5: (0, 0, 1, 3)         (inside: z + 3 >= 0, i.e. z >= -3)
+	// ExtractFrustum adds and subtracts rows of the matrix.
+	// The rows are (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1.5, -1.5), (0, 0, -1, 0).
+	//
+	// Side planes:
+	//   - left = row3 + row0 = (1, 0, -1, 0) -> normalized by sqrt(2): (0.70710678, 0, -0.70710678, 0)
+	//   - right = row3 - row0 = (-1, 0, -1, 0) -> (-0.70710678, 0, -0.70710678, 0)
+	//   - bottom = row3 + row1 = (0, 1, -1, 0) -> (0, 0.70710678, -0.70710678, 0)
+	//   - top = row3 - row1 = (0, -1, -1, 0) -> (0, -0.70710678, -0.70710678, 0)
+	//
+	// Depth planes:
+	//   - near = row2 = (0, 0, -1.5, -1.5) -> divide by 1.5: (0, 0, -1, -1) (inside: -z - 1 >= 0, i.e. z <= -1)
+	//   - far = row3 - row2 = (0, 0, 0.5, 1.5) -> divide by 0.5: (0, 0, 1, 3) (inside: z + 3 >= 0, i.e. z >= -3)
 	const core::Frustum frustum = core::ExtractFrustum(core::Multiply
 	(
 		core::Perspective(core::PI * 0.5f, 1.0f, 1.0f, 3.0f),
@@ -349,15 +354,22 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 		}
 	}
 
-	// Sphere cases (centre, radius) -> inside? The distance to a plane is n . c + d; a sphere is kept when it is >= -radius.
-	//   (0, 0, -2) r 0.1       : inside everything (left plane: (0 + 2) * 0.7071 = 1.41 >= 0).
-	//   (-5, 0, -2) r 0.1      : left plane: (-5 + 2) * 0.7071 = -2.12 < -0.1 -> outside.
-	//   (0, 0, -0.5) r 0.1     : near plane: -z - 1 = -0.5 < -0.1 -> outside (between the eye and the near plane).
-	//   (0, 0, -0.95) r 0.1    : near plane: 0.95 - 1 = -0.05 >= -0.1 -> inside (the sphere crosses the near plane).
-	//   (0, 0, -3.05) r 0.1    : far plane: -3.05 + 3 = -0.05 >= -0.1 -> inside (crosses the far plane).
-	//   (0, 0, -3.5) r 0.1     : far plane: -0.5 < -0.1 -> outside.
-	//   (0, 5, -2) r 0.1       : top plane: -0.7071 * 5 + 0.7071 * 2 = -2.12 -> outside.
-	//   (1.9, 0, -2) r 0.1     : right plane: (-1.9 + 2) * 0.7071 = 0.07 -> inside (just inside the right edge).
+	// Sphere cases (centre, radius) -> inside?
+	// The distance to a plane is n . c + d. A sphere is kept when it is >= -radius.
+	//
+	// Side and first cases:
+	//   - (0, 0, -2) r 0.1: inside everything (left plane: (0 + 2) * 0.7071 = 1.41 >= 0).
+	//   - (-5, 0, -2) r 0.1: left plane: (-5 + 2) * 0.7071 = -2.12 < -0.1 -> outside.
+	//
+	// Near and far planes:
+	//   - (0, 0, -0.5) r 0.1: near plane: -z - 1 = -0.5 < -0.1 -> outside (between the eye and the near plane).
+	//   - (0, 0, -0.95) r 0.1: near plane: 0.95 - 1 = -0.05 >= -0.1 -> inside (the sphere crosses the near plane).
+	//   - (0, 0, -3.05) r 0.1: far plane: -3.05 + 3 = -0.05 >= -0.1 -> inside (crosses the far plane).
+	//   - (0, 0, -3.5) r 0.1: far plane: -0.5 < -0.1 -> outside.
+	//
+	// Top and right planes:
+	//   - (0, 5, -2) r 0.1: top plane: -0.7071 * 5 + 0.7071 * 2 = -2.12 -> outside.
+	//   - (1.9, 0, -2) r 0.1: right plane: (-1.9 + 2) * 0.7071 = 0.07 -> inside (just inside the right edge).
 	struct Case
 	{
 		core::Sphere m_Sphere;

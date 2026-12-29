@@ -1,12 +1,19 @@
 // Source/Render/Tests/MaterialGPUTest.cpp
-// Golden comparison of the material compiler's two evaluators: the CPU interpreter (material::Interpret) against
-// the generated HLSL running on the GPU, per fixture, on every backend. For each fixture the material graph is lowered and
-// optimised, compiled by DXC through the shader service, evaluated on a 32 x 32 grid by the dump pass, and every surface field
-// of every pixel is compared with the interpreter at the same shading inputs. A value edit (parameter block rewrite, no
-// recompile) and a final lit preview are checked as well.
-// Random graphs (Source/Material/Tests/RandomMaterial.h) are compared the same way, where a rounding difference cannot decide
-// the result. PRISMLAB_RANDOM_GPU_SEEDS=<count> draws more of them (0: none), PRISMLAB_RANDOM_GPU_FIRST_SEED=<seed> starts
-// elsewhere.
+// Golden comparison of the material compiler's two evaluators, per fixture, on every backend.
+// They are the CPU interpreter (material::Interpret) and the generated HLSL running on the GPU.
+//
+// For each fixture:
+//   - The material graph is lowered and optimised, then compiled by DXC through the shader service.
+//   - The dump pass evaluates it on a 32 x 32 grid.
+//   - Every surface field of every pixel is compared with the interpreter at the same shading inputs.
+//   - A value edit (parameter block rewrite, no recompile) and a final lit preview are checked as well.
+//
+// Random graphs (Source/Material/Tests/RandomMaterial.h):
+//   - They are compared the same way, where a rounding difference cannot decide the result.
+//   - PRISMLAB_RANDOM_GPU_SEEDS=<count> draws more of them (0: none).
+//   - PRISMLAB_RANDOM_GPU_FIRST_SEED=<seed> starts elsewhere.
+//
+// Usage:
 //   PrismLabRenderMaterialGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--out DIR]
 //   exit 0 = pass, 1 = fail, 77 = skipped
 

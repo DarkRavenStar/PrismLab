@@ -2099,12 +2099,19 @@ namespace codeformat
 		};
 	} // namespace
 
-	// A `namespace { ... }` inside a named namespace moves in front of the outermost named namespace (the standard keeps the
-	// anonymous namespace at the top of a .cpp, outside the named one; see Docs/Style). Nothing moves
-	// when the file has no named namespace around the block. After the move the block is at file scope, so a second run finds nothing.
-	// A block stays when moving it could change the program: a preprocessor line lies between it and the outer namespace (or a
-	// conditional crosses its braces), or it looks up a name that this file declares in a named namespace before it. Names a
-	// header declares in that namespace cannot be seen here: the compiler reports those.
+	// A `namespace { ... }` inside a named namespace moves in front of the outermost named namespace.
+	// Why: the standard keeps the anonymous namespace at the top of a .cpp, outside the named one (see Docs/Style).
+	//
+	// Nothing moves:
+	//   - When the file has no named namespace around the block.
+	//   - After the move the block is at file scope, so a second run finds nothing.
+	//
+	// A block stays when moving it could change the program:
+	//   - A preprocessor line lies between it and the outer namespace, or a conditional crosses its braces.
+	//   - It looks up a name that this file declares in a named namespace before it.
+	//
+	// Limits:
+	//   - Names a header declares in that namespace cannot be seen here: the compiler reports those.
 	void
 	MoveAnonymousNamespacePass(const SourceText& source, const TokenTable& tokens, const StructureQuery&, TokenRange scope, EditTable& edits, const FormatOptions&)
 	{

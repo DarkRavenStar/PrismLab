@@ -1,19 +1,37 @@
 # Tools/Lint.py
 """Pass-through launcher of PrismLabLint, the C++ engine of the rules in Tools/LintRules.toml (see Docs/Lint/README.md).
 
-Usage: python -IB Tools/Lint.py [PrismLabLint options]            # every option goes to the engine unchanged:
-       python -IB Tools/Lint.py                                     # every enabled rule; exit 0 pass, 1 rule failed, 2 usage error
-       python -IB Tools/Lint.py --only acronyms,nesting             # some rules (names and aliases of LintRules.toml)
-       python -IB Tools/Lint.py --file Source/A.cpp | --staged      # some files only
-       python -IB Tools/Lint.py --update-baseline | --init-baseline # baselines only shrink; --init-baseline creates a missing one
-       python -IB Tools/Lint.py --benchmark                         # per-phase timings and cache hits / misses of the run
-       python -IB Tools/Lint.py --no-cache                          # a cold run: Tools/Bin/.lint_cache.bin is neither read nor written
-       python -IB Tools/Lint.py --selftest                          # the engine starts and speaks this launcher's protocol
+Usage:
+  python -IB Tools/Lint.py [PrismLabLint options]            # every option goes to the engine unchanged:
+  python -IB Tools/Lint.py                                   # every enabled rule; exit 0 pass, 1 rule failed, 2 usage error
+  python -IB Tools/Lint.py --only acronyms,nesting           # some rules (names and aliases of LintRules.toml)
+  python -IB Tools/Lint.py --file Source/A.cpp | --staged    # some files only
+  python -IB Tools/Lint.py --update-baseline | --init-baseline
+  python -IB Tools/Lint.py --benchmark                       # per-phase timings and cache hits / misses of the run
+  python -IB Tools/Lint.py --no-cache                        # a cold run: Tools/Bin/.lint_cache.bin is neither read nor written
+  python -IB Tools/Lint.py --selftest                        # the engine starts and speaks this launcher's protocol
 
-The engine is Tools/Bin/PrismLabLint(.exe) (a Release build of Tools/Lint copies it there; git-ignored). It is built here with
-CMake when it is missing or was built from other sources than those of this checkout (Tools/ToolSources.py; the dates of the files
-do not matter, so the program of a release's tools archive is used as it is). PRISMLAB_LINT_EXE names another binary (never rebuilt). Tools/Check.py imports this file for its lint step (run_rules). The rules' judgements are pinned
-by Tools/Lint/Tests/LintTests.cpp (LintTests); Tools/Lint/Tests/CLITests.py runs the real programs."""
+Options:
+  --update-baseline, --init-baseline
+      Baselines only shrink.
+      --init-baseline creates a missing one.
+
+The engine:
+  It is Tools/Bin/PrismLabLint(.exe), where a Release build of Tools/Lint copies it (git-ignored).
+
+  It is built here with CMake when it is missing or was built from other sources than those of this checkout.
+      This is judged by Tools/ToolSources.py. The dates of the files do not matter.
+      So the program of a release's tools archive is used as it is.
+
+  PRISMLAB_LINT_EXE names another binary, which is never rebuilt.
+
+Who calls it:
+  Tools/Check.py imports this file for its lint step (run_rules).
+
+Tests:
+  - Tools/Lint/Tests/LintTests.cpp (LintTests) pins the rules' judgements.
+  - Tools/Lint/Tests/CLITests.py runs the real programs.
+"""
 
 import os
 import sys

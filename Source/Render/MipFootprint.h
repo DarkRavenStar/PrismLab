@@ -1,9 +1,13 @@
 // Source/Render/MipFootprint.h
 // Which source texels one texel of the next mip level reads along one axis, shared by the two mip filters
-// (BuildImageMipChain in ModelAsset.h and BuildMipChain in TextureCompression.h). The next level halves a size and rounds
-// down. An even size gives each destination texel two source texels with equal weights. An odd size 2n + 1 leaves a bit
-// more than two for each of the n destination texels: each then reads three, weighted by how much of them its share of the
-// level covers, so every source texel counts the same in total and the last row and column are not dropped.
+// (BuildImageMipChain in ModelAsset.h and BuildMipChain in TextureCompression.h).
+//
+// How it works:
+//   - The next level halves a size and rounds down.
+//   - An even size gives each destination texel two source texels with equal weights.
+//   - An odd size 2n + 1 leaves a bit more than two for each of the n destination texels.
+//   - Each then reads three, weighted by how much of them its share of the level covers.
+//   - So every source texel counts the same in total and the last row and column are not dropped.
 
 #pragma once
 

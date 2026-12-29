@@ -1,10 +1,25 @@
 # Tools/Layers.toml
 # Layer of every library target. A target may link only targets of the same or a lower layer (Tools/CheckSource.py --rule layers).
-# Both the real name and the ALIAS name are listed. Every add_library target must be listed here or in `unlayered` below;
-# the rule fails on a target that is in neither.
-# Executables and tests are not libraries and are not checked.
-# Layer meaning: 0 core / platform / profile, 2 jobs, 3 reflect / undo / compress, 4 graph / ui, 5 material / render_core / render_import, 6 render_gpu / render_ui / scene,
-# 7 editor / cli. Docs/ARCHITECTURE.md shows the same table as a diagram.
+#
+# The layers:
+#   - A target may link only targets of the same or a lower layer (Tools/CheckSource.py --rule layers).
+#   - Both the real name and the ALIAS name are listed.
+#   - Every add_library target must be listed here or in `unlayered` below.
+#   - The rule fails on a target that is in neither.
+#
+# Not checked:
+#   - Executables and tests are not libraries and are not checked.
+#
+# Layer meaning:
+#   - 0: core / platform / profile
+#   - 2: jobs
+#   - 3: reflect / undo / compress
+#   - 4: graph / ui
+#   - 5: material / render_core / render_import
+#   - 6: render_gpu / render_ui / scene
+#   - 7: editor / cli
+#
+# Docs/ARCHITECTURE.md shows the same table as a diagram.
 
 # Libraries that carry no layer: vendored third-party code, test and benchmark support.
 unlayered = [

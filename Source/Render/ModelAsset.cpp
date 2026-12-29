@@ -128,13 +128,20 @@ namespace
 		}
 	}
 
-	// A stable sort of `drawOrder` by each draw's squared distance from `eye`, ascending (or descending when `isFarthestFirst`),
-	// over the caller's buffer. Each distance is computed once and its float bits become an unsigned key: a squared distance is
-	// never negative, so the bits of two of them compare as the floats do (+0 and up to +infinity). The key goes in the high half
-	// of a u64 and the draw index in the low half, and a stable LSD radix sort over the four key bytes keeps equal distances
-	// in list order: the same order as a stable comparison sort. Every NaN distance (a NaN centre, of either sign and any
-	// payload) gets the one key NAN_DISTANCE_KEY, above +infinity's: NaNs come last nearest first and first farthest first,
-	// in list order among themselves.
+	// A stable sort of `drawOrder` by each draw's squared distance from `eye`, over the caller's buffer.
+	// The order is ascending, or descending when `isFarthestFirst`.
+	//
+	// How it works:
+	//   - Each distance is computed once and its float bits become an unsigned key.
+	//   - A squared distance is never negative, so the bits of two of them compare as the floats do (+0 and up to +infinity).
+	//   - The key goes in the high half of a u64 and the draw index in the low half.
+	//   - A stable LSD radix sort over the four key bytes keeps equal distances in list order.
+	//   - That is the same order as a stable comparison sort.
+	//
+	// NaN:
+	//   - Every NaN distance (a NaN centre, of either sign and any payload) gets the one key NAN_DISTANCE_KEY.
+	//   - That key is above +infinity's.
+	//   - So NaNs come last nearest first and first farthest first, in list order among themselves.
 	void SortDrawOrderByDistance(
 		std::vector<u32>& drawOrder,
 		const std::vector<core::Vec3>& centers,

@@ -510,11 +510,20 @@ def run_alignment(arguments):
 
 # ---- rule dlls ------------------------------------------------------------------------------------------------
 # A folder of Windows programs must start on a PC where nothing else is installed.
-# Reads the import tables (the normal and the delayed one) of every .exe and .dll directly in the folder. A DLL counts as found when
-# it is beside the program, or when it belongs to Windows. The Visual C++ runtime and the Vulkan loader do not belong to Windows: many
-# PCs have them in System32 because another program or a driver brought them, a new one does not, so they must be beside the program.
-# A file that is not a whole 64-bit program (cut short, 32-bit) is a problem too.
-# Exit code 0 = every DLL is found, 1 = a problem (each is listed), 2 = no folder named, or it is missing or holds no program.
+#
+# How it works:
+#   - Reads the import tables of every .exe and .dll directly in the folder, the normal and the delayed one.
+#   - A DLL counts as found when it is beside the program, or when it belongs to Windows.
+#   - A file that is not a whole 64-bit program (cut short, 32-bit) is a problem too.
+#
+# Must be beside the program:
+#   - The Visual C++ runtime and the Vulkan loader do not belong to Windows.
+#   - Many PCs have them in System32 because another program or a driver brought them. A new PC does not.
+#
+# Exit code:
+#   - 0: every DLL is found.
+#   - 1: a problem, each is listed.
+#   - 2: no folder named, or it is missing or holds no program.
 
 PROGRAM_SUFFIXES = (".exe", ".dll")
 # The C++ runtime of Visual Studio (msvcp140.dll, msvcp140_atomic_wait.dll, vcruntime140_1.dll, ...).

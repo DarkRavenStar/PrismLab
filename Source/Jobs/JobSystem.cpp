@@ -93,17 +93,23 @@ namespace
 	constexpr bool OWN_JOBS_BEFORE_PARKING = true;
 #endif
 
-	// Thread 0 is whoever created the system (and any foreign thread); workers are 1..N. Both thread_locals below are
-	// thread-wide, not per system, which is why ThreadSlot remembers which system set it.
-	// Why this file has thread_locals (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState; Docs/Modules/Jobs.md, "The record and
-	// its rows"): a thread's identity is per thread, SubmitJob and Wait read it on every call, and one TLS read is the cheapest
-	// way to get it.
-	// Which queue belongs to the current thread: workers of *this* system and its creator (index 0) are recorded here;
-	// every other thread (a foreign thread, or a worker of a different JobSystem) misses and OwnQueueIndex decides.
-	// The system is named by a unique id, not its address: a later system allocated at the same address must not
-	// inherit a slot that a destroyed one left on some thread.
-	// The IsolationScope region is here too, not in a thread_local of its own: SubmitJob and Wait read this block anyway, and a
-	// second thread_local costs one more TLS lookup per submit and wait.
+	// Thread 0 is whoever created the system (and any foreign thread). Workers are 1..N.
+	// Both thread_locals below are thread-wide, not per system, which is why ThreadSlot remembers which system set it.
+	//
+	// Why this file has thread_locals (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState):
+	//   - A thread's identity is per thread, and SubmitJob and Wait read it on every call.
+	//   - One TLS read is the cheapest way to get it.
+	//   - See Docs/Modules/Jobs.md, "The record and its rows".
+	//
+	// Which queue belongs to the current thread:
+	//   - Workers of *this* system and its creator (index 0) are recorded here.
+	//   - Every other thread misses and OwnQueueIndex decides (a foreign thread, or a worker of a different JobSystem).
+	//   - The system is named by a unique id, not its address.
+	//   - A later system allocated at the same address must not inherit a slot that a destroyed one left on some thread.
+	//
+	// IsolationScope:
+	//   - Its region is here too, not in a thread_local of its own.
+	//   - SubmitJob and Wait read this block anyway, and a second thread_local costs one more TLS lookup per submit and wait.
 	struct ThreadSlot
 	{
 		u64 m_SystemId = 0;
@@ -871,6 +877,7 @@ namespace jobs
 
 	// Wake a sleeper only if one exists, so submit stays cheap when everyone is busy. The fence pairs with the one in
 	// WaitForWork (store-buffer pattern): either the sleeper sees our job, or we see the sleeper (and, with WAIT_ON_ADDRESS,
+	//
 	// the cleared m_IsWakePending). Sleep is timeout-bounded only on the condition-variable path or with a wake backstop;
 	// the default futex path relies on the handshake alone.
 	void WakeAfterPush(jobs::JobSystem& system)
@@ -976,11 +983,15 @@ namespace jobs
 	}
 
 	// Every job is a zone named after the job: in Tracy while it runs, and in the zone statistics while they collect.
-	// With nothing recording the check costs two loads. The statistics store the name pointer, not a copy: job names are
-	// string literals (Submit's contract).
-	// With fiber waits (SUSPEND_FIBER) a job can park in the middle of its zone while the thread runs other jobs, so zones
-	// on one thread stop nesting; Tracy requires nesting per thread, so then only the statistics time the job (they record
-	// a finished span and need no nesting).
+	//
+	// Cost and names:
+	//   - With nothing recording the check costs two loads.
+	//   - The statistics store the name pointer, not a copy: job names are string literals (Submit's contract).
+	//
+	// Fiber waits (SUSPEND_FIBER):
+	//   - A job can park in the middle of its zone while the thread runs other jobs, so zones on one thread stop nesting.
+	//   - Tracy requires nesting per thread, so then only the statistics time the job.
+	//   - The statistics record a finished span and need no nesting.
 	void CallJobFunction(const jobs::JobSystem& system, jobs::Job& job)
 	{
 		const bool isCollecting = profile::IsCollectingZoneStatistics();
@@ -1639,14 +1650,24 @@ namespace jobs
 	}
 
 	// ---- Isolation (IsolationScope) ---------------------------------------------------------------------------------------------
-	// A job that holds a lock and Waits may help with an unrelated job on the same thread, and that job may want the same
-	// lock. A region restricts what its Wait runs, without an id in the record. A thread that owns a Chase-Lev deque remembers
-	// m_Bottom when the region begins: everything it pops above that was submitted inside the region by this thread, and it
-	// never steals. A thief that takes a job of the region runs it in a region of its own (the tag on the counter), because
-	// otherwise its nested Wait could help with an unrelated job that blocks on the holder's lock while the holder waits
-	// for this job.
-	// A thread without a deque of its own has no bottom to remember (a foreign thread, or the JobQueueType variants that
-	// share queues): its region's jobs run where they were submitted. Serial, but the same guarantee.
+	// A region restricts what its Wait runs, without an id in the record.
+	//
+	// Why:
+	//   - A job that holds a lock and Waits may help with an unrelated job on the same thread.
+	//   - That job may want the same lock.
+	//
+	// A thread that owns a Chase-Lev deque:
+	//   - It remembers m_Bottom when the region begins.
+	//   - Everything it pops above that was submitted inside the region by this thread, and it never steals.
+	//
+	// A thief that takes a job of the region:
+	//   - It runs it in a region of its own (the tag on the counter).
+	//   - Otherwise its nested Wait could help with an unrelated job that blocks on the holder's lock.
+	//   - Meanwhile the holder waits for this job.
+	//
+	// A thread without a deque of its own (a foreign thread, or the JobQueueType variants that share queues):
+	//   - It has no bottom to remember, so its region's jobs run where they were submitted.
+	//   - That is serial, but the same guarantee.
 	jobs::IsolationRegion EnterIsolation(jobs::JobSystem& system)
 	{
 		const jobs::IsolationRegion previous = t_ThreadSlot.m_Isolation;
@@ -1783,16 +1804,25 @@ namespace jobs
 		return false;
 	}
 
-	// Worker loop, three stages per iteration: (1) TryRunOneJob, (2) poll HasQueuedJobs up to WORKER_IDLE_POLL_COUNT times
-	// (cheap wake-up for bursts), (3) sleep (wait-on-address or the condition variable, JobWakeType).
-	// Condition variable sleeper scheme: m_SleeperCount is raised under the sleep mutex, then a seq_cst fence, then the
-	// queues are re-checked; the submitter does push, seq_cst fence, read m_SleeperCount (store-buffer pattern), so either
-	// the worker sees the new job or the submitter sees the sleeper. Sleep is timeout-bounded only on the condition-variable
-	// path or with a wake backstop; the default futex path relies on the handshake alone.
-	// m_IsWakePending: notifying for every job while any worker counts as asleep would make a burst of 64 jobs cost
-	// about 64 futex wake calls on the submitter (see Docs/Modules/Jobs.md "Wake-up cost: burst latency").
-	// Only the submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if work
-	// is still queued, and both going to sleep and leaving the wait clear the flag so a stale one never mutes submits.
+	// Worker loop, three stages per iteration:
+	//   - (1) TryRunOneJob.
+	//   - (2) Poll HasQueuedJobs up to WORKER_IDLE_POLL_COUNT times (cheap wake-up for bursts).
+	//   - (3) Sleep (wait-on-address or the condition variable, JobWakeType).
+	//
+	// Condition variable sleeper scheme:
+	//   - m_SleeperCount is raised under the sleep mutex, then a seq_cst fence, then the queues are re-checked.
+	//   - The submitter does push, seq_cst fence, read m_SleeperCount (store-buffer pattern).
+	//   - So either the worker sees the new job or the submitter sees the sleeper.
+	//   - Sleep is timeout-bounded only on the condition-variable path or with a wake backstop.
+	//   - The default futex path relies on the handshake alone.
+	//
+	// m_IsWakePending:
+	//   - Notifying for every job while any worker counts as asleep would be costly.
+	//   - A burst of 64 jobs would cost about 64 futex wake calls on the submitter.
+	//   - See Docs/Modules/Jobs.md "Wake-up cost: burst latency".
+	//   - Only the submit that flips the flag false -> true notifies.
+	//   - The woken worker (hasJustWoken) passes the wake-up on if work is still queued.
+	//   - Both going to sleep and leaving the wait clear the flag, so a stale one never mutes submits.
 	void WorkerMain(jobs::JobSystem& system, u32 threadIndex)
 	{
 		t_ThreadSlot.m_SystemId = system.m_SystemId;
@@ -1890,15 +1920,24 @@ namespace jobs
 		if (SleepsOnFutex(system))
 		{
 			// No mutex and no timeout: the epoch read before the queue check closes the gap a timeout would cover.
-			// The submitter pushes, fences, then reads m_SleeperCount and m_IsWakePending; we raise m_SleeperCount, read the
-			// epoch, clear m_IsWakePending, fence, then check the queues. Either we see the job, or the submitter sees us and
-			// a cleared flag and bumps the epoch, and a bump after our read makes wait() return at once. The clear comes
-			// after the epoch read on purpose: a submitter delayed between its push and its wake-up can set the flag and bump
-			// the epoch after we took its job; cleared before the read, the flag would stay set while our read already
-			// holds that bump, and every later submit would see a flag nobody consumes while we wait on an epoch that never
-			// moves (modelled in Tests/WakeModelTests.cpp). Cleared after the read, a bump we read means the flag was set
-			// before our clear, so the clear removes it; a bump we do not read makes wait() return at once.
-			// Not covered: 2^32 wakes between the queue check and wait() would wrap the epoch (the usual futex ABA limit, theoretical).
+			//
+			// How it works:
+			//   - The submitter pushes, fences, then reads m_SleeperCount and m_IsWakePending.
+			//   - We raise m_SleeperCount, read the epoch, clear m_IsWakePending, fence, then check the queues.
+			//   - Either we see the job, or the submitter sees us and a cleared flag and bumps the epoch.
+			//   - A bump after our read makes wait() return at once.
+			//
+			// Why the clear comes after the epoch read, on purpose:
+			//   - A submitter delayed between its push and its wake-up can act late.
+			//     It then sets the flag and bumps the epoch after we took its job.
+			//   - Cleared before the read, the flag would stay set while our read already holds that bump.
+			//   - Every later submit would then see a flag nobody consumes while we wait on an epoch that never moves.
+			//   - That is modelled in Tests/WakeModelTests.cpp.
+			//   - Cleared after the read, a bump we read means the flag was set before our clear, so the clear removes it.
+			//   - A bump we do not read makes wait() return at once.
+			//
+			// Not covered:
+			//   - 2^32 wakes between the queue check and wait() would wrap the epoch (the usual futex ABA limit, theoretical).
 			system.m_SleeperCount.fetch_add(1, std::memory_order_relaxed);
 			const u32 epoch = system.m_WakeCounter.load(std::memory_order_acquire);
 			system.m_IsWakePending.store(false, std::memory_order_relaxed);
@@ -1955,20 +1994,30 @@ namespace jobs
 	}
 
 // ---- Fiber wait (JobWaitType::SUSPEND_FIBER) ------------------------------------------------------------------------
-// Every thread of the system (the creator and each worker) gets a FiberThread: its own context as a fiber, plus a pool
-// of fibers that run RunFiberLoop, the same loop as a worker (resume a ready fiber, else run a job, else idle).
-// Wait inside a job: take a free fiber, leave the running one to be parked, switch. The fiber that now runs registers
-// the parked one on the counter (FinishFiberSwitch), and the job that finishes the counter pushes it on its owner's
-// ready stack (ResumeParkedWaiter). The owner's loop resumes it and releases the fiber it ran on to the pool.
+// Every thread of the system (the creator and each worker) gets a FiberThread.
+// A FiberThread is its own context as a fiber, plus a pool of fibers that run RunFiberLoop.
+// RunFiberLoop is the same loop as a worker (resume a ready fiber, else run a job, else idle).
+//
+// Wait inside a job:
+//   - Take a free fiber, leave the running one to be parked, switch.
+//   - The fiber that now runs registers the parked one on the counter (FinishFiberSwitch).
+//   - The job that finishes the counter pushes it on its owner's ready stack (ResumeParkedWaiter).
+//   - The owner's loop resumes it and releases the fiber it ran on to the pool.
+//
 // The handshake on the counter, so that exactly one side resumes the waiter:
-//   waiter (after the switch): claim m_SuspendedWaiter (CAS null -> fiber), then add COUNTER_WAITER_BIT to the count
-//     with a CAS that refuses a count of 0 (all done: resume the fiber at once) or one that has the flag already.
-//   last job (CompleteJobCounter): its decrement leaves exactly the flag (previous == flag + 1) and adds
-//     COUNTER_RESUMING_BIT in the same CAS: take m_SuspendedWaiter, remove both flags (the count reads 0 now unless new
-//     jobs were added), then push the fiber. A job added and finished meanwhile finds both flags and only counts down.
-// Fibers never move between threads: a parked fiber is resumed only from its owner's ready stack. That keeps thread-
-// local storage right (the compilers may cache a TLS address across the switch) at the price of a ready fiber waiting
-// for its own thread to finish the job it is running.
+//   - Waiter (after the switch): claim m_SuspendedWaiter (CAS null -> fiber).
+//     Then add COUNTER_WAITER_BIT to the count with a CAS.
+//     That CAS refuses a count of 0 (all done: resume the fiber at once) or one that has the flag already.
+//   - Last job (CompleteJobCounter): its decrement leaves exactly the flag (previous == flag + 1).
+//     It adds COUNTER_RESUMING_BIT in the same CAS.
+//     Then it takes m_SuspendedWaiter, removes both flags and pushes the fiber.
+//     The count reads 0 now unless new jobs were added.
+//     A job added and finished meanwhile finds both flags and only counts down.
+//
+// Threads:
+//   - Fibers never move between threads: a parked fiber is resumed only from its owner's ready stack.
+//   - That keeps thread-local storage right (the compilers may cache a TLS address across the switch).
+//   - The price is a ready fiber waiting for its own thread to finish the job it is running.
 #if JOBS_HAS_FIBERS
 	FiberThread* CurrentFiberThread(const jobs::JobSystem& system)
 	{

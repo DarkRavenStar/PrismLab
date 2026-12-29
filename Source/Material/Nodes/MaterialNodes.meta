@@ -1,29 +1,65 @@
 // Source/Material/Nodes/MaterialNodes.meta
-// The material node catalogue: one record per node kind, read at start-up through metagen + Source/Reflect
-// (material::BuildNodeCatalog). Adding a node that lowers to existing IR ops is one record here, no C++ edit.
+// The material node catalogue: one record per node.
 //
-// Record fields:
-//   category  library grouping (Input, Math, Vector, Color, Texture, Shader, Output)
-//   inputs    [name: type = default, ...]   types: float, vec2, vec3, color, surface; a default is a number
-//             (repeated over the components) or attr.<uv|normal|position|view_direction> (the shader input itself)
-//   outputs   [name: type, ...]
-//   op        IR operation the node lowers to (an enumerator of Material/IR.h Op: add, subtract, multiply, ..., pass_through);
-//             for multi-output nodes `ops` lists one op per output instead (`extract.1`: op extract with immediate 1); op texture: inputs (uv: vec2, scale: float, slot: float)
-//   attr      for op attribute: which shader input (uv, normal, position, view_direction)
-//   hlsl      name of the HLSL function (op call); only checked non-empty:
-//             HLSLBackend.cpp chooses the call text by `cpu` (its BUILTINS table),
-//             so the name here must match the prelude function it emits
-//   cpu       the matching material::Builtin (evaluated in Material/Compiler.cpp)
-//   doc       one line for the library panel
-//   mtlx, mtlx_type, mtlx_form, mtlx_inputs, mtlx_outputs   MaterialX interchange (Material/MaterialX.h): the MaterialX node category and
-//             output type, the code path that writes and reads it (constant, texcoord, geometry, direct, clamp, separate, image,
-//             checker, fresnel, surface, output) and [our socket: MaterialX name] lists. A node without `mtlx` is not exported.
+// How it works:
+//   - The records are read at start-up through metagen + Source/Reflect (material::BuildNodeCatalog).
+//   - Adding a node that lowers to existing IR ops is one record here, no C++ edit.
+//
+// category:
+//   - The library grouping: Input, Math, Vector, Color, Texture, Shader or Output.
+//
+// inputs:
+//   - [name: type = default, ...]
+//   - The types are float, vec2, vec3, color and surface.
+//   - A default is a number, repeated over the components.
+//   - Or it is attr.<uv|normal|position|view_direction>: the shader input itself.
+//
+// outputs:
+//   - [name: type, ...]
+//
+// op:
+//   - The IR operation the node lowers to.
+//   - It is an enumerator of Material/IR.h Op: add, subtract, multiply, ..., pass_through.
+//   - Op texture takes the inputs (uv: vec2, scale: float, slot: float).
+//
+// ops:
+//   - For nodes with several outputs: one op per output, instead of `op`.
+//   - `extract.1` is op extract with immediate 1.
+//
+// attr:
+//   - For op attribute: which shader input (uv, normal, position, view_direction).
+//
+// hlsl:
+//   - The name of the HLSL function (op call). It is only checked to be non-empty.
+//   - HLSLBackend.cpp chooses the call text by `cpu` (its BUILTINS table).
+//   - So the name here must match the prelude function it emits.
+//
+// cpu:
+//   - The matching material::Builtin (evaluated in Material/Compiler.cpp).
+//
+// doc:
+//   - One line for the library panel.
+//
+// mtlx, mtlx_type, mtlx_form, mtlx_inputs, mtlx_outputs:
+//   - The MaterialX interchange (Material/MaterialX.h).
+//   - mtlx is the MaterialX node category, mtlx_type its output type.
+//   - mtlx_form is the code path that writes and reads it.
+//     It is one of constant, texcoord, geometry, direct, clamp, separate, image, checker, fresnel, surface, output.
+//   - mtlx_inputs and mtlx_outputs are lists of [our socket: MaterialX name].
+//   - A node without `mtlx` is not exported.
+//
 // Names of the surface inputs follow OpenPBR (base_color, base_metalness, specular_roughness, ...).
 
-// The record schema (metagen, Tools/Metagen/Src/TypedRecords.cpp): each @node below becomes one material::NodeRecord row
-// (Source/Material/NodeRecord.h) in the generated file, so nothing parses these records as text at start-up.
-// Words that name an enumerator (op, attr, cpu, mtlx_form, socket types) are written in any case and become Q::UPPERCASE:
-// a misspelt one is a C++ compile error. The members follow the order of NodeRecord.
+// The record schema (metagen, Tools/Metagen/Src/TypedRecords.cpp).
+//
+// How it works:
+//   - Each @node below becomes one material::NodeRecord row (Source/Material/NodeRecord.h) in the generated file.
+//   - So nothing parses these records as text at start-up.
+//   - The members follow the order of NodeRecord.
+//
+// Words that name an enumerator (op, attr, cpu, mtlx_form, socket types):
+//   - They are written in any case and become Q::UPPERCASE.
+//   - A misspelt one is a C++ compile error.
 @schema node {
     header: "Material/NodeRecord.h",
     row: material::NodeRecord,

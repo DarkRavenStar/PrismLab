@@ -1,30 +1,54 @@
 // Source/Scene/Bench/PermuteBench.cpp
-// PrismLabScenePermuteBench: the row compaction of the scene tables (PermuteColumn in Scene.cpp), sequential against chunks
-// on the job system.
+// PrismLabScenePermuteBench: the row compaction of the scene tables (PermuteColumn in Scene.cpp).
+// It compares the sequential loop against chunks on the job system.
 //
 // Usage: PrismLabScenePermuteBench [--repeat N] [--sizes 1000,10000,100000,1000000] [--workers 1,3,7] [--chunks 4096,32768]
 //        PrismLabScenePermuteBench --selftest
-// Median of N runs (default 7) after 2 warm-up runs. Not a CTest test, but it exits with 1 when a chunked run writes other
-// columns than the sequential one, so it also tests the chunked algorithm. Build in Release and run with nothing else running.
-// --selftest checks the command-line parsing, the column comparison and the speed-up guard, and exits with 1 on a failure.
 //
-// The compaction pattern of a flush after deletions: DELETED_PERCENT of the rows are gone (new row NO_ROW) and the other rows
-// keep their order, so out[newRow[row]] = column[row] and every destination row is written by exactly one source row. That is
-// why chunks of source rows write disjoint slots and need no lock. The sequential variant copies PermuteColumn's loop; the
-// chunked variant runs the same body per chunk of jobs::ParallelFor.
-// Like the flush, both write into one caller-owned scratch column per (row count, element size): PermuteColumn assigns
-// newCount zeroed elements to the scratch, which keeps its capacity, so a flush after the first allocates nothing. The scratch
-// is allocated once outside the timed region, and the timed region holds that zero-fill (on the calling thread, also in the
-// chunked variant) and the permutation, nothing else. The swap of the real flush is O(1) and left out so the input stays the
-// same for every run. The first flush, or one that grows the column, still allocates and is not measured here. Element sizes
-// 4, 16 and 64 bytes stand for the scene columns: u8 flags, u32 rows, slots and depths, the 40-byte local transform, the
-// 48-byte world matrix; std::string stands for the names column, the one column whose move is not a plain copy.
-// Before every run, outside the timed region, the scratch is refilled with poison elements to the old row count (what the
-// swap hands the next flush: a column of the old size holding stale rows), and a column of strings is copied back from a
-// pristine one, because a move empties its source. A slot a variant leaves unwritten then shows as FAIL.
-// After the table, a "fill" line per row count and element size compares the zero-fill by assign(newCount, T{}) with
-// resize(newCount), which keeps the old elements and relies on the permutation writing every slot: the row map is a bijection
-// onto [0, newCount), so no slot is left stale. Both columns are the sequential variant.
+// Running:
+//   - Median of N runs (default 7) after 2 warm-up runs.
+//   - Not a CTest test, but it exits with 1 when a chunked run writes other columns than the sequential one.
+//   - So it also tests the chunked algorithm.
+//   - Build in Release and run with nothing else running.
+//   - --selftest checks the command-line parsing, the column comparison and the speed-up guard, and exits with 1 on a failure.
+//
+// The pattern:
+//   - It is the compaction of a flush after deletions.
+//   - DELETED_PERCENT of the rows are gone (new row NO_ROW) and the other rows keep their order.
+//   - So out[newRow[row]] = column[row] and every destination row is written by exactly one source row.
+//   - That is why chunks of source rows write disjoint slots and need no lock.
+//   - The sequential variant copies PermuteColumn's loop.
+//   - The chunked variant runs the same body per chunk of jobs::ParallelFor.
+//
+// Scratch columns:
+//   - Like the flush, both write into one caller-owned scratch column per (row count, element size).
+//   - PermuteColumn assigns newCount zeroed elements to the scratch, which keeps its capacity.
+//   - So a flush after the first allocates nothing.
+//   - The first flush, or one that grows the column, still allocates and is not measured here.
+//
+// Timed region:
+//   - The scratch is allocated once outside it.
+//   - It holds that zero-fill (on the calling thread, also in the chunked variant) and the permutation, nothing else.
+//   - The swap of the real flush is O(1) and left out so the input stays the same for every run.
+//
+// Element sizes:
+//   - 4, 16 and 64 bytes stand for the scene columns.
+//   - Those are u8 flags, u32 rows, slots and depths, the 40-byte local transform, the 48-byte world matrix.
+//   - std::string stands for the names column, the one column whose move is not a plain copy.
+//
+// Before every run, outside the timed region:
+//   - The scratch is refilled with poison elements to the old row count.
+//   - That is what the swap hands the next flush: a column of the old size holding stale rows.
+//   - A column of strings is copied back from a pristine one, because a move empties its source.
+//   - A slot a variant leaves unwritten then shows as FAIL.
+//
+// The "fill" lines:
+//   - They come after the table, one per row count and element size.
+//   - Each compares the zero-fill by assign(newCount, T{}) with resize(newCount).
+//   - resize keeps the old elements and relies on the permutation writing every slot.
+//   - The row map is a bijection onto [0, newCount), so no slot is left stale.
+//   - Both columns are the sequential variant.
+//
 // Free functions over plain vectors; the only class used is jobs::JobSystem.
 
 #include <algorithm>

@@ -1,6 +1,11 @@
 // Source/Material/ShaderService.h
-// Asynchronous HLSL -> DXIL / SPIR-V compilation with DXC or glslang, a content-hash shader cache (memory + disk), cancellation
-// of superseded requests and last-known-good results per shader key.
+// Asynchronous HLSL -> DXIL / SPIR-V compilation with DXC or glslang.
+//
+// Features:
+//   - A content-hash shader cache (memory + disk).
+//   - Cancellation of superseded requests.
+//   - Last-known-good results per shader key.
+//
 // USAGE:
 //   material::ShaderServiceDesc desc { .m_CacheDirectory = "<user cache folder>/shaders" };   // m_DXCPath empty: FindDXC()
 //   material::ShaderService* service = material::ShaderServiceCreate(desc, &jobSystem);
@@ -10,8 +15,12 @@
 //   material::QueryShader(*service, key, material::ShaderTarget::SPIRV, &r);  // READY / COMPILING / FAILED + last good
 // A per-frame poll reads QueryShaderStatus (no copy of the blob and error text) and calls QueryShader when it shows news.
 //   material::ShaderServiceDestroy(service);
-// A newer Submit with the same key and target cancels the older request: a queued one is skipped, a running dxc process is
-// terminated, a running in-process compile finishes and its result is discarded.
+//
+// Superseded requests:
+//   - A newer Submit with the same key and target cancels the older request.
+//   - A queued one is skipped, a running dxc process is terminated.
+//   - A running in-process compile finishes and its result is discarded.
+//
 // The blob of the last successful compile stays available while a newer one compiles or after it failed.
 
 #pragma once

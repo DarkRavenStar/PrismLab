@@ -1,9 +1,12 @@
 // Source/Render/SampleCount.h
 // Multisample anti-aliasing (MSAA) counts as plain numbers: which counts exist, which one a view gets on a device, and the
-// value of a --msaa option. No SDL or Vulkan header, so the host-free tests check the rules. A set of counts is a bit mask in
-// which a count's bit is the count itself (bit value 4 = 4 samples), the layout of VkSampleCountFlags, so the native Vulkan
-// limits are used as they are and SDL GPU's per-count answers are put into the same shape
-// (Capabilities::m_AttachmentSampleCounts).
+// value of a --msaa option.
+//
+// Layout:
+//   - A set of counts is a bit mask in which a count's bit is the count itself (bit value 4 = 4 samples).
+//   - That is the layout of VkSampleCountFlags, so the native Vulkan limits are used as they are.
+//   - SDL GPU's per-count answers are put into the same shape (Capabilities::m_AttachmentSampleCounts).
+//   - No SDL or Vulkan header, so the host-free tests check the rules.
 
 #pragma once
 

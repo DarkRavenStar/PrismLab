@@ -1,9 +1,17 @@
 // Source/Graph/Tests/GraphPropertyTests.cpp
-// Property-based invariants of the graph: a seeded generator drives random AddNode, RemoveNode, AddSocket, AddLink,
-// RemoveLink, Undo / Redo (a small step limit makes the history prune as well) and TopologicalLevels. After every step
-// the graph is a strict DAG (a cycle-forming link is refused and changes nothing), no handle dangles, every live link joins
-// an OUTPUT socket to an INPUT socket of live nodes, every link goes from a lower level to a higher one, and the live
-// counts of the tables equal what the slot bookkeeping and the list queries say. Same seeds, same run.
+// Property-based invariants of the graph.
+//
+// How it works:
+//   - A seeded generator drives random AddNode, RemoveNode, AddSocket, AddLink, RemoveLink, Undo / Redo and TopologicalLevels.
+//   - A small step limit makes the history prune as well.
+//   - Same seeds, same run.
+//
+// Checked after every step:
+//   - The graph is a strict DAG: a cycle-forming link is refused and changes nothing.
+//   - No handle dangles.
+//   - Every live link joins an OUTPUT socket to an INPUT socket of live nodes.
+//   - Every link goes from a lower level to a higher one.
+//   - The live counts of the tables equal what the slot bookkeeping and the list queries say.
 
 #include <vector>
 

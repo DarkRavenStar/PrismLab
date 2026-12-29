@@ -1,10 +1,18 @@
 // Source/Render/Shaders/PBR.hlsl
-// Metallic-roughness PBR with image based lighting, for the model viewer (ModelViewer.h): glTF material textures, the
-// environment as irradiance (9 spherical-harmonics coefficients), a GGX-prefiltered specular cube map and the split-sum BRDF
-// table. The passes write linear HDR light (RGBA16F or RG11B10F, ChooseViewerHDRFormat); exposure, bloom, the filmic tone curve
-// and the display encoding happen afterwards in Post.hlsl.
-// Resource slots follow the SDL GPU convention: vertex storage t/space0 (set 0), vertex uniforms b/space1 (set 1); fragment
-// samplers t/s space2 (set 2), fragment uniforms b/space3 (set 3).
+// Metallic-roughness PBR with image based lighting, for the model viewer (ModelViewer.h).
+//
+// Inputs:
+//   - glTF material textures.
+//   - The environment as irradiance (9 spherical-harmonics coefficients).
+//   - A GGX-prefiltered specular cube map and the split-sum BRDF table.
+//
+// Output:
+//   - The passes write linear HDR light (RGBA16F or RG11B10F, ChooseViewerHDRFormat).
+//   - Exposure, bloom, the filmic tone curve and the display encoding happen afterwards in Post.hlsl.
+//
+// Resource slots follow the SDL GPU convention:
+//   - Vertex storage t/space0 (set 0), vertex uniforms b/space1 (set 1).
+//   - Fragment samplers t/s space2 (set 2), fragment uniforms b/space3 (set 3).
 //
 // shader: VSModel vs
 // shader: PSModel ps

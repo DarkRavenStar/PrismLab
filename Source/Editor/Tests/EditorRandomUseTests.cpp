@@ -1,13 +1,25 @@
 // Source/Editor/Tests/EditorRandomUseTests.cpp
-// Random use of the editor in frames without a window or a renderer: clicks, double and right clicks, drags and wheel
-// turns on the controls the frame recorded (UI/WidgetTable.h), key presses with modifiers, typed text, menu file
-// commands and random document edits. After every action the document view must be sound; a material document must
-// survive saving and loading, checked at the start, every few actions and at the end; at the end of a session the undo
-// tree must walk back and forward to the same document. Over a run the input must have had effects (InputEffects).
-// Not reached: the bundled tours (the session's tour folder is empty), the question before unsaved work is thrown away
-// (a scripted run discards at once), the "file changed" question (nothing else writes the file), autosave recovery, and
-// the pictures a renderer draws. Saved files go to the session's own temporary folder, copied text to its own clipboard.
-// A session is decided by its seed and prints it, so a failure can be replayed:
+// Random use of the editor in frames without a window or a renderer.
+//
+// The actions:
+//   - Clicks, double and right clicks, drags and wheel turns on the controls the frame recorded (UI/WidgetTable.h).
+//   - Key presses with modifiers, typed text, menu file commands and random document edits.
+//
+// What must hold:
+//   - After every action the document view must be sound.
+//   - A material document must survive saving and loading, checked at the start, every few actions and at the end.
+//   - At the end of a session the undo tree must walk back and forward to the same document.
+//   - Over a run the input must have had effects (InputEffects).
+//
+// Not reached:
+//   - The bundled tours (the session's tour folder is empty).
+//   - The question before unsaved work is thrown away (a scripted run discards at once).
+//   - The "file changed" question (nothing else writes the file).
+//   - Autosave recovery, and the pictures a renderer draws.
+//
+// Saved files go to the session's own temporary folder, copied text to its own clipboard.
+//
+// Replay: a session is decided by its seed and prints it, so a failure can be replayed:
 //   PRISMLAB_EDITOR_USE_FIRST_SEED (default 1), PRISMLAB_EDITOR_USE_SEEDS (default 8), PRISMLAB_EDITOR_USE_STEPS
 //   (default 100), PRISMLAB_EDITOR_USE_TRACE=1 prints every action to stderr before it runs.
 

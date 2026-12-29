@@ -1,9 +1,17 @@
 // Tools/Lint/Src/CppText.h
-// One C++ source file as the lint rules read it, structure-of-arrays style: the text, the text with comments and literals
-// blanked, the same with preprocessor directives blanked, and sorted offset arrays of its newlines and of its structural
-// bytes ({ } ( ) ;), gathered once with SIMDScan. The blanking keeps every byte offset and newline, so offsets and line
-// numbers agree between the three texts. The character classes below are Python's str.isspace and \w for ASCII, with any byte
-// >= 0x80 taken as a word character.
+// One C++ source file as the lint rules read it, structure-of-arrays style.
+//
+// What it holds:
+//   - The text.
+//   - The text with comments and literals blanked.
+//   - The same with preprocessor directives blanked.
+//   - Sorted offset arrays of its newlines and of its structural bytes ({ } ( ) ;), gathered once with SIMDScan.
+//
+// Blanking:
+//   - It keeps every byte offset and newline, so offsets and line numbers agree between the three texts.
+//
+// Character classes:
+//   - They are Python's str.isspace and \w for ASCII, with any byte >= 0x80 taken as a word character.
 
 #pragma once
 

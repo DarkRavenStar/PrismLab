@@ -1,19 +1,30 @@
 // Source/Editor/PreRotation.h
 // The quarter turn a phone's display expects the app to apply before it presents (Vulkan pre-rotation), as integer maths.
 //
-// A phone panel has one native orientation (portrait on most phones). When the app runs in landscape, Android reports the
-// surface transform VK_SURFACE_TRANSFORM_ROTATE_90 (or 270 on the other landscape side). The swapchain then keeps the native
-// size (1080x2340), its preTransform says the content is already turned, and the display shows it without a composition pass
-// of its own. The editor lays its UI out at the size the window has (2340x1080); its vertex shaders turn every position into
-// the swapchain image and the scissor rectangles are turned on the CPU (VulkanPreRotation.h), so no extra pass or picture is
-// needed. Desktop surfaces report no rotation and draw unchanged.
+// Why:
+//   - A phone panel has one native orientation (portrait on most phones).
+//   - When the app runs in landscape, Android reports the surface transform VK_SURFACE_TRANSFORM_ROTATE_90.
+//   - On the other landscape side it is 270.
 //
-// Sources: Android "Handle device orientation with Vulkan pre-rotation"
-// (https://developer.android.com/games/optimize/vulkan-prerotation: rotate in the vertex shader, turn viewport and scissor),
-// and the Vulkan specification of VkSurfaceTransformFlagBitsKHR ("image content is rotated 90 degrees clockwise").
+// How it works:
+//   - The swapchain keeps the native size (1080x2340) and its preTransform says the content is already turned.
+//   - The display then shows it without a composition pass of its own.
+//   - The editor lays its UI out at the size the window has (2340x1080).
 //
-// Host-free: no Vulkan, no SDL. Source/Render/Shaders/PreRotation.hlsli repeats SwapchainClipOfDisplayClip and
-// DisplayPointOfSwapchainPoint. Tests: Source/Editor/Tests/PreRotationTests.cpp.
+// What gets turned:
+//   - Its vertex shaders turn every position into the swapchain image.
+//   - The scissor rectangles are turned on the CPU (VulkanPreRotation.h), so no extra pass or picture is needed.
+//   - Desktop surfaces report no rotation and draw unchanged.
+//
+// Sources:
+//   - Android "Handle device orientation with Vulkan pre-rotation".
+//   - https://developer.android.com/games/optimize/vulkan-prerotation
+//   - It says: rotate in the vertex shader, turn viewport and scissor.
+//   - The Vulkan specification of VkSurfaceTransformFlagBitsKHR ("image content is rotated 90 degrees clockwise").
+//
+// Host-free: no Vulkan, no SDL.
+// Source/Render/Shaders/PreRotation.hlsli repeats SwapchainClipOfDisplayClip and DisplayPointOfSwapchainPoint.
+// Tests: Source/Editor/Tests/PreRotationTests.cpp.
 
 #pragma once
 

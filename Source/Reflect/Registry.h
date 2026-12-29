@@ -10,9 +10,11 @@
 //   if (!reflect::FinalizeRegistry(registry, &errors)) { ... }   // resolves field types, checks sizes
 //   const reflect::TypeInfo* t = reflect::TypeOf<Transform>(registry);
 //   for (const reflect::FieldInfo& f : reflect::Fields(*t)) { ... f.m_Name, f.m_Offset, f.m_Type ... }
+//
 // CALLED BY: generated *.meta.cpp files, Reflect/JSON.h, tests and tools.
-// EXTENDING: a new builtin type is a TypeCode value plus a row in Registry.cpp BUILTIN_TYPES (and the JSON and binary
-// switches).
+//
+// EXTENDING: a new builtin type is a TypeCode value plus a row in Registry.cpp BUILTIN_TYPES.
+// Also add it to the JSON and binary switches.
 
 #pragma once
 

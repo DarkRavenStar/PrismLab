@@ -224,7 +224,10 @@ class FetchMissingSubmodules(unittest.TestCase):
 
 struct_layout = tool_common.load_tool("StructLayout")
 
-# What clang 19 prints for the records of this source (u8, u32, u64 and f32 are the project's aliases):
+# What clang 19 prints for the records of this source.
+# u8, u32, u64 and f32 are the project's aliases.
+# The source also has a use of each.
+#
 #   namespace render { struct DrawItem { u64 m_Key; u32 m_InstanceRow; }; struct Gap { char m_A; int m_B; char m_C; };
 #     struct Inner { char m_Flag; int m_Value; }; struct Outer { Inner m_Inner; double m_Scale; u32 m_Count; };
 #     struct InstanceGPU { f32 m_Row0[4]; f32 m_Row1[4]; f32 m_Row2[4]; u32 m_Material; u32 m_Padding[3]; };
@@ -232,7 +235,7 @@ struct_layout = tool_common.load_tool("StructLayout")
 #     struct Handle { u32 m_Index; }; struct Virtual { virtual ~Virtual(); u8 m_Tag; }; struct Empty {};
 #     struct WithEmpty : Empty { u32 m_Value; u8 m_Tag; }; union Either { u8 m_Small; u32 m_Large; };
 #     struct Mixed { Handle m_Handle; u8 m_Tag; }; }
-#   namespace std { template<class A, class B> struct pair { A first; B second; }; }  and a use of each.
+#   namespace std { template<class A, class B> struct pair { A first; B second; }; }
 DUMP = """
 *** Dumping AST Record Layout
          0 | struct __NSConstantString_tag

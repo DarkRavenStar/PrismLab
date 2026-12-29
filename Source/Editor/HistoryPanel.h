@@ -1,9 +1,17 @@
 // Source/Editor/HistoryPanel.h
-// The History panel: the document's undo tree drawn as a tree. Newest state at the top, one
-// column per branch with a line to the parent, a filled dot for the current state, "saved" on the saved one. A click on
-// a row jumps to that state; the buttons are Undo, Redo, Earlier and Later.
-// The rows come from undo::RefreshHistoryRows (a pure function over the history tables, kept until they
-// change); this file only draws the visible ones with ImGui and reports what was clicked.
+// The History panel: the document's undo tree drawn as a tree.
+//
+// What it shows:
+//   - Newest state at the top.
+//   - One column per branch with a line to the parent.
+//   - A filled dot for the current state, "saved" on the saved one.
+//
+// Input: a click on a row jumps to that state. The buttons are Undo, Redo, Earlier and Later.
+//
+// How it works:
+//   - The rows come from undo::RefreshHistoryRows, a pure function over the history tables, kept until they change.
+//   - This file only draws the visible ones with ImGui and reports what was clicked.
+//
 // Who calls it: Workspace.cpp (the "History" window).
 
 #pragma once

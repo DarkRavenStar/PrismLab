@@ -1,11 +1,19 @@
 // Source/Editor/Tests/ProfileStatsAllocationTests.cpp
-// operator new calls of the per-frame profile plotting (reflect::PlotStats, called by the editor host for
-// render::FrameStats and ui::CanvasStats once per frame): after a warm-up it walks the series it already built and reads
-// their numbers, so a frame must not allocate, and the series tables must not grow while the same types are plotted.
-// Allocations that bypass operator new (Tracy's own allocator, malloc in third-party code) are not counted.
-// Its own executable, because it replaces the global operator new to count. Counts only, no timing.
-// What it cannot reach: the host's timing-report mode (EditorHostFrameLoop.cpp appends samples to vectors, inside the frame
-// loop of a window), which needs a device and a window.
+// operator new calls of the per-frame profile plotting.
+//
+// What is tested:
+//   - reflect::PlotStats, called by the editor host for render::FrameStats and ui::CanvasStats once per frame.
+//   - After a warm-up it walks the series it already built and reads their numbers, so a frame must not allocate.
+//   - The series tables must not grow while the same types are plotted.
+//
+// How it counts:
+//   - Allocations that bypass operator new (Tracy's own allocator, malloc in third-party code) are not counted.
+//   - It is its own executable, because it replaces the global operator new to count.
+//   - Counts only, no timing.
+//
+// What it cannot reach:
+//   - The host's timing-report mode (EditorHostFrameLoop.cpp appends samples to vectors, inside the frame loop of a window).
+//   - That needs a device and a window.
 
 #include <atomic>
 #include <cstddef>

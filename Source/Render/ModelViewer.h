@@ -323,14 +323,25 @@ namespace render
 	// colour target cannot be created: the viewer then keeps the old size.
 	bool ResizeModelViewer(ModelViewer& viewer, u32 width, u32 height);
 
-	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model. The images
-	// are prepared and uploaded one after the other (PrepareModelImage). With `jobs` that work runs on the caller's job system:
-	// the blocks of a compressed image in parallel, or the rows of each level of an RGBA8 mip chain; the GPU uploads stay serial.
-	// False when the vertex or index data could not be created, uploaded or submitted: the previous model stays. An image
-	// that fails on its own leaves its materials with the default textures.
-	// `prepared` (optional, one per model image) holds pixels already made by PrepareModelImage off this thread; those images
-	// are only uploaded. An empty entry is prepared here. `allocator` supplies the temporary packed vertices, offsets, indices and
-	// index bytes (the viewer's own arrays use viewer.m_Allocator).
+	// Uploads the model (vertices, indices, images with mips, materials, samplers). Replaces the previous model.
+	//
+	// Threads:
+	//   - The images are prepared and uploaded one after the other (PrepareModelImage).
+	//   - With `jobs` that work runs on the caller's job system.
+	//   - It runs the blocks of a compressed image in parallel, or the rows of each level of an RGBA8 mip chain.
+	//   - The GPU uploads stay serial.
+	//
+	// Errors:
+	//   - False when the vertex or index data could not be created, uploaded or submitted: the previous model stays.
+	//   - An image that fails on its own leaves its materials with the default textures.
+	//
+	// `prepared` (optional, one per model image):
+	//   - It holds pixels already made by PrepareModelImage off this thread. Those images are only uploaded.
+	//   - An empty entry is prepared here.
+	//
+	// `allocator`:
+	//   - It supplies the temporary packed vertices, offsets, indices and index bytes.
+	//   - The viewer's own arrays use viewer.m_Allocator.
 	bool ViewerSetModel
 	(
 		ModelViewer& viewer,

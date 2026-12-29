@@ -1,10 +1,17 @@
 // Source/Editor/BundledFile.h
-// Reads a bundled file (a tour, an example material, a showcase asset): from the file system, and on Android and
-// OpenHarmony/HarmonyOS from the package.
+// Reads a bundled file (a tour, an example material, a showcase asset).
+//
+// Where it reads from:
+//   - The file system.
+//   - On Android and OpenHarmony/HarmonyOS also the package.
+//
 // USAGE: std::string text; if (editor::ReadBundledText("Tours/NodeEditorBasics.tour.json", text)) { ... }
-// A phone has no files next to the executable: Tools/Android.py and Tools/OHOS.py pack Source/Editor/Tours as Tours/,
-// Examples as Examples/ and Assets as Models/, and SDL_LoadFile reads a relative path from the package (as it does for fonts
-// and shaders).
+//
+// How it works on a phone:
+//   - A phone has no files next to the executable.
+//   - Tools/Android.py and Tools/OHOS.py pack Source/Editor/Tours as Tours/, Examples as Examples/ and Assets as Models/.
+//   - SDL_LoadFile reads a relative path from the package (as it does for fonts and shaders).
+//
 // Who calls it: Tour.cpp (ReadTourFile), MaterialXFile.cpp (ImportMaterialXFile), ModelViewerPanel.cpp (the asset list).
 
 #pragma once

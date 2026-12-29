@@ -1,17 +1,25 @@
 // Source/Render/MaterialProgram.h
 // Compiled materials on the GPU. A material graph is lowered to IR (Source/Material), the IR becomes HLSL, this file wraps
-// the HLSL with the renderer's vertex shader and lighting, DXC compiles it through material::ShaderService (asynchronously,
-// cached, last known good kept), and the result becomes a pipeline the forward renderer draws with (Renderer::m_MaterialBinding).
+//
+// How it works:
+//   - A material graph is lowered to IR (Source/Material) and the IR becomes HLSL.
+//   - This file wraps the HLSL with the renderer's vertex shader and lighting.
+//   - DXC compiles it through material::ShaderService (asynchronously, cached, last known good kept).
+//   - The result becomes a pipeline the forward renderer draws with (Renderer::m_MaterialBinding).
 //
 // Binding contract with the generated HLSL (Docs/Modules/Material.md, "Shader API"), checked against SDL 3 (SDL_gpu):
-//   fragment uniform slot 0  cbuffer MaterialParams : register(b0, space3)   float4 g_MaterialParams[N]   (edit = rewrite it)
-//   fragment uniform slot 1  frame constants of the renderer                  register(b1, space3)
-//   vertex   uniform slot 0  frame constants (view-projection, camera, light)  register(b0, space1)
-//   vertex   storage slot 0  instance records                                  register(t0, space0)
-// Texture slots: fragment set 2, sampled textures first: Texture2D g_Texture0..3 : register(t0..t3, space2) with
-// SamplerState g_Sampler0..3 : register(s0..s3, space2), declared as combined image samplers for SPIR-V. Generated HLSL
-// samples with prism_texture(slot, uv), declared ahead of it. ImageTexture compiles to the IR's
-// texture op, which samples these slots.
+//   - fragment uniform slot 0: cbuffer MaterialParams : register(b0, space3)
+//   - It holds float4 g_MaterialParams[N]. To edit it, rewrite it.
+//   - fragment uniform slot 1: frame constants of the renderer, register(b1, space3)
+//   - vertex uniform slot 0: frame constants (view-projection, camera, light), register(b0, space1)
+//   - vertex storage slot 0: instance records, register(t0, space0)
+//
+// Texture slots:
+//   - Fragment set 2, sampled textures first: Texture2D g_Texture0..3 : register(t0..t3, space2).
+//   - They come with SamplerState g_Sampler0..3 : register(s0..s3, space2).
+//   - Both are declared as combined image samplers for SPIR-V.
+//   - Generated HLSL samples with prism_texture(slot, uv), declared ahead of it.
+//   - ImageTexture compiles to the IR's texture op, which samples these slots.
 //
 // USAGE:
 //   material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = cacheDir }, &jobSystem);

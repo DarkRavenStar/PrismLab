@@ -1,14 +1,22 @@
 // Source/Material/MaterialXDocument.h
 // The boundary with the vendored MaterialXCore and MaterialXFormat libraries (version in Cmake/MaterialXVersion.cmake).
-// A .mtlx file is read by the library into its own document, upgraded to the current MaterialX version and validated
-// against the standard definitions (libraries/stdlib/stdlib_defs.mtlx, compiled in),
-// then copied into the plain element table below; the importer and exporter (MaterialXImport.cpp, MaterialXExport.cpp)
-// work only on that table and never see a library type. Writing goes the other way: table -> library document -> text.
 //
-// Why a table and not the library's objects: the library is object-oriented (shared pointers, virtual classes) and
-// reports errors by throwing. Our material code is data-oriented and exception-free, so the library stays inside
-// MaterialXDocument.cpp, every call there is wrapped in try/catch, and what comes out is plain rows that the debugger
-// shows as they are: one Element per XML element, parents before children.
+// Reading:
+//   - The library reads a .mtlx file into its own document.
+//   - That document is upgraded to the current MaterialX version.
+//   - It is validated against the standard definitions (libraries/stdlib/stdlib_defs.mtlx, compiled in).
+//   - Then it is copied into the plain element table below.
+//
+// Who sees what:
+//   - The importer and exporter (MaterialXImport.cpp, MaterialXExport.cpp) work only on that table.
+//   - They never see a library type.
+//   - Writing goes the other way: table -> library document -> text.
+//
+// Why a table and not the library's objects:
+//   - The library is object-oriented (shared pointers, virtual classes) and reports errors by throwing.
+//   - Our material code is data-oriented and exception-free.
+//   - So the library stays inside MaterialXDocument.cpp, and every call there is wrapped in try/catch.
+//   - What comes out is plain rows that the debugger shows as they are: one Element per XML element, parents before children.
 //
 // USAGE:
 //   material::mtlx::Document document; material::Report report;

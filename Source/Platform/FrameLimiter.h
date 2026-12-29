@@ -1,11 +1,21 @@
 // Source/Platform/FrameLimiter.h
 // Frame limiter with idle rest: finish the frame, then rest until the next frame is due, to save battery and heat.
-// FrameLimiterConfig and FrameLimiterState are plain records; the target and rest arithmetic are pure
-// functions; EndFrame is the only call that sleeps, and it reaches the system only through the FrameClock table, so a test
-// can drive it with a fake clock. No threads: the calling thread rests.
-// Windows: high-resolution waitable timer (Windows 10 1803 and later; older systems fall back to Sleep) and QueryPerformanceCounter.
-// Android, OpenHarmony/HarmonyOS, Linux: clock_gettime(CLOCK_MONOTONIC) and clock_nanosleep.
-// The last part of every rest is a spin on the clock, because a sleep can wake late by up to a millisecond or more.
+//
+// How it works:
+//   - FrameLimiterConfig and FrameLimiterState are plain records.
+//   - The target and rest arithmetic are pure functions.
+//   - EndFrame is the only call that sleeps, and it reaches the system only through the FrameClock table.
+//   - So a test can drive it with a fake clock.
+//   - No threads: the calling thread rests.
+//
+// Clocks:
+//   - Windows: high-resolution waitable timer and QueryPerformanceCounter.
+//     The timer needs Windows 10 1803 or later. Older systems fall back to Sleep.
+//   - Android, OpenHarmony/HarmonyOS, Linux: clock_gettime(CLOCK_MONOTONIC) and clock_nanosleep.
+//
+// Precision:
+//   - The last part of every rest is a spin on the clock.
+//   - That is because a sleep can wake late by up to a millisecond or more.
 
 #pragma once
 

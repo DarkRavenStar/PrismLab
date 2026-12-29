@@ -2,18 +2,29 @@
 // PrismLabScenePropagationBench: transform propagation of the scene tables at 10k / 100k / 1M nodes.
 //
 // Usage: PrismLabScenePropagationBench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
-// A worker count of 0 runs the job system inline; left out, --workers is 0,4,8.
-// Best of N runs (default 7). Not a CTest test; build in Release and run with nothing else running.
+//
+// Running:
+//   - A worker count of 0 runs the job system inline; left out, --workers is 0,4,8.
+//   - Best of N runs (default 7).
+//   - Not a CTest test; build in Release and run with nothing else running.
+//
 // Free functions over the public tables of Scene.h; the only class used is jobs::JobSystem.
 //
-// Part 1 measures the shipped UpdateTransforms on four hierarchy shapes: all rows dirty ("full"), 1 percent of the rows edited
-// ("sparse") and nothing edited ("idle"), serial and with 0 / 4 / 8 workers.
-// Part 2 measures the cost of finding the parent's world matrix: the same level-by-level kernel with the parent found four
-// ways: (A) parent row index, the layout UpdateTransforms uses; (B) parent slot of a handle, one extra indirection through the
-// slot table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks
-// to its root (the cost of not keeping rows sorted). All four produce the same matrices (checked by checksum).
-// Part 3 measures a structural edit: one node created and destroyed, each followed by UpdateTransforms (the flush
-// re-sorts rows).
+// Part 1:
+//   - Measures the shipped UpdateTransforms on four hierarchy shapes, serial and with 0 / 4 / 8 workers.
+//   - All rows dirty ("full"), 1 percent of the rows edited ("sparse") and nothing edited ("idle").
+//
+// Part 2:
+//   - Measures the cost of finding the parent's world matrix: the same level-by-level kernel with the parent found four ways.
+//   - (A) parent row index, the layout UpdateTransforms uses.
+//   - (B) parent slot of a handle, one extra indirection through the slot table.
+//   - (C) parent handle (slot + generation), checked against the slot's generation.
+//   - (D) no level order, each node walks to its root (the cost of not keeping rows sorted).
+//   - All four produce the same matrices (checked by checksum).
+//
+// Part 3:
+//   - Measures a structural edit: one node created and destroyed.
+//   - Each is followed by UpdateTransforms (the flush re-sorts rows).
 
 #include <algorithm>
 #include <chrono>

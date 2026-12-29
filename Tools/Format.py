@@ -1,20 +1,45 @@
 # Tools/Format.py
 # Formats first-party C++ and HLSL files with clang-format + codeformat, from any editor, a hook or a terminal.
-"""Usage: python -IB Tools/Format.py --file PATH [--file PATH ...]   format these files
-       python -IB Tools/Format.py --staged                           format the staged first-party files (re-stage them afterwards)
-       python -IB Tools/Format.py --all                              format every file the Check.py format step covers
-       python -IB Tools/Format.py ... --check                        change nothing; list the files that need formatting, exit 1 if any
-       python -IB Tools/Format.py --install-extension                install the packaged VS Code extension
-       python -IB Tools/Format.py --selftest                         checks this script's own judgements; starts nothing
+"""Usage:
+  python -IB Tools/Format.py --file PATH [--file PATH ...]   format these files
+  python -IB Tools/Format.py --staged                        format the staged first-party files
+  python -IB Tools/Format.py --all                           format every file the Check.py format step covers
+  python -IB Tools/Format.py ... --check                     change nothing
+  python -IB Tools/Format.py --install-extension             install the packaged VS Code extension
+  python -IB Tools/Format.py --selftest                      checks this script's own judgements; starts nothing
 
-It runs the same pipeline as `Tools/Check.py` (the format step): clang-format first, then codeformat (`.codeformat` at the
-repository root). codeformat is Tools/Bin/CodeFormat(.exe) when that copy (from a release's tools archive or a Release build of
-Tools/CodeFormat/Formatter; git-ignored, kept when Build/ is deleted) was built from the sources of this checkout
-(Tools/ToolSources.py), else the shared `ensure_codeformat` driver finds or builds one below Tools/CodeFormat/Formatter/build; clang-format is `TOOLCHAINS.find_clang_format`.
-Files under a folder named in `Exclude:` of `.codeformat` (ThirdParty, build, ...) are never changed, and the file lists here
-skip FORMAT_SKIPPED_FOLDERS as well. A --file outside FORMAT_DIRS is formatted too (an editor may pass any open file) unless
-it is in a skipped folder or has another suffix.
-Exit codes: 0 done / nothing to change, 1 --check found files that need formatting, 2 a tool is missing or failed, or bad usage."""
+Options:
+  --staged
+      Re-stage the files afterwards.
+
+  --check
+      Lists the files that need formatting, and exits 1 if there are any.
+
+Pipeline:
+  The same as `Tools/Check.py` (the format step):
+      clang-format first, then codeformat (`.codeformat` at the repository root).
+
+Which codeformat:
+  Tools/Bin/CodeFormat(.exe), when that copy was built from the sources of this checkout (Tools/ToolSources.py).
+      The copy is from a release's tools archive or a Release build of Tools/CodeFormat/Formatter.
+      It is git-ignored and kept when Build/ is deleted.
+
+  Else the shared `ensure_codeformat` driver finds or builds one below Tools/CodeFormat/Formatter/build.
+
+Which clang-format:
+  `TOOLCHAINS.find_clang_format`.
+
+Skipped files:
+  - Files under a folder named in `Exclude:` of `.codeformat` (ThirdParty, build, ...) are never changed.
+  - The file lists here skip FORMAT_SKIPPED_FOLDERS as well.
+  - A --file outside FORMAT_DIRS is formatted too (an editor may pass any open file).
+    Unless it is in a skipped folder or has another suffix.
+
+Exit code:
+  - 0: done, or nothing to change.
+  - 1: --check found files that need formatting.
+  - 2: a tool is missing or failed, or bad usage.
+"""
 
 import argparse
 import importlib.util

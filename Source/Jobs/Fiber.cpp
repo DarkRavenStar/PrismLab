@@ -296,13 +296,20 @@ namespace jobs::fiber
 	void SwitchFiber(FiberContext* from, FiberContext* to)
 	{
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
-		// Save the fake stack of `from`: a null save pointer tells ASan the fiber is leaving for good and unmaps its fake
-		// stack, yet every fiber switched away from here is resumed later (a parked job, a thread fiber, a pooled loop).
-		// With null, the locals of the suspended frames (a Counter on the waiter's stack, a ParallelFor task) would be freed,
-		// and the next fiber's fake stack, often mapped at the same address, would overwrite them.
-		// A fiber destroyed while still suspended (DestroyFiberContext) would keep its fake stack mapped, because ASan
-		// has no call to free a saved one; ExitFiber avoids that by switching away with a null save pointer when a
-		// pooled fiber retires during DestroyJobSystem.
+		// Save the fake stack of `from`.
+		//
+		// Why not a null save pointer:
+		//   - A null save pointer tells ASan the fiber is leaving for good and unmaps its fake stack.
+		//   - Yet every fiber switched away from here is resumed later (a parked job, a thread fiber, a pooled loop).
+		//   - With null, the locals of the suspended frames would be freed:
+		//     a Counter on the waiter's stack, a ParallelFor task.
+		//   - The next fiber's fake stack, often mapped at the same address, would overwrite them.
+		//
+		// Destroyed fibers:
+		//   - A fiber destroyed while still suspended (DestroyFiberContext) would keep its fake stack mapped.
+		//   - That is because ASan has no call to free a saved one.
+		//   - ExitFiber avoids that.
+		//     A pooled fiber that retires during DestroyJobSystem switches away with a null save pointer.
 		g_PreviousFiber = from;
 		__sanitizer_start_switch_fiber(&from->m_FakeStack, to->m_StackBottom, to->m_StackSize);
 #endif

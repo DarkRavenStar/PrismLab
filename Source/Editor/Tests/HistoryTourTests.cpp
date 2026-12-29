@@ -1,16 +1,33 @@
 // Source/Editor/Tests/HistoryTourTests.cpp
 // Headless tests of the documents' undo tree and of the guided tour.
-// History: on both document backends (engine::graph and plain arrays), an edit after an undo keeps the undone branch, a
-// jump across branches restores the exact view, and saving marks the state. Tour: the bundled tour runs on a fresh
-// document step by step (each Next one undoable step, Back to the state before, Next again replays instead of growing new
-// branches), its undo / branch / jump steps leave the tree it describes, the unsaved-work guard asks before a tour, and an
-// edit between steps is detected and can be left as a branch.
-// Every bundled tour (Help > Tours) reads, plays to its end and back without an error in a whole editor frame, applying its
-// panel setups; the brushed copper tour builds the same graph as Examples/01_BrushedCopper.mtlx; SET_VALUE writes typed
-// values (float, int, bool, vector, colour) and refuses a type the input does not have; the file check refuses bad
-// values, highlights and panel setups.
-// Also here, for the headless editor frames: a node move a canvas reports with a refused insert, the viewport's double
-// click, the menu items of recent files and the Inspector's reset button of a vector input.
+//
+// History, on both document backends (engine::graph and plain arrays):
+//   - An edit after an undo keeps the undone branch.
+//   - A jump across branches restores the exact view.
+//   - Saving marks the state.
+//
+// Tour:
+//   - The bundled tour runs on a fresh document step by step.
+//   - Each Next is one undoable step, Back goes to the state before, Next again replays instead of growing new branches.
+//   - Its undo / branch / jump steps leave the tree it describes.
+//   - The unsaved-work guard asks before a tour.
+//
+// Guards:
+//   - An edit between steps is detected and can be left as a branch.
+//
+// Every bundled tour (Help > Tours):
+//   - Reads, plays to its end and back without an error in a whole editor frame, applying its panel setups.
+//   - The brushed copper tour builds the same graph as Examples/01_BrushedCopper.mtlx.
+//
+// Tour commands and file check:
+//   - SET_VALUE writes typed values (float, int, bool, vector, colour) and refuses a type the input does not have.
+//   - The file check refuses bad values, highlights and panel setups.
+//
+// Also here, for the headless editor frames:
+//   - A node move a canvas reports with a refused insert.
+//   - The viewport's double click.
+//   - The menu items of recent files.
+//   - The Inspector's reset button of a vector input.
 
 #include <algorithm>
 #include <array>

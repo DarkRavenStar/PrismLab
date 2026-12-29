@@ -1,33 +1,46 @@
 // Source/Undo/UndoFile.h
 // Saving the undo tree with its document (Vim's undofile): the history survives a restart, branches included.
+//
 // Free functions turning the three tables into bytes and back; no stream objects, errors are values.
 //
-// A live history holds pointers to static tables (the change domain, the reflected value type and field of a change), which
-// mean nothing in another run. The file stores names and ids instead and the reader looks them up again:
-//   domain      m_Name of the ChangeDomain (the caller lists the domains this build knows in UndoFileContext::m_Domains),
-//   value type  reflect::TypeInfo::m_Id, found through the registry,
-//   field       the id of the struct that owns it, its index and its name hash (the hash is checked, so a reordered struct
-//               is refused instead of patching the wrong field).
-// What the file does NOT carry is the target: a change names a row, slot or handle of the document's data, so a history only
-// fits the document state it was saved with. UndoFileContext::m_DocumentHash is a hash of that saved state, written into the
-// file and compared on load (Vim stores the hash of the text for the same reason); a mismatch is DOCUMENT_CHANGED and the
-// history is not loaded.
+// Names instead of pointers:
+//   - A live history holds pointers to static tables: the change domain, the reflected value type and field of a change.
+//   - They mean nothing in another run.
+//   - The file stores names and ids instead and the reader looks them up again.
 //
-// File layout (little-endian, written with memcpy of plain integers, one field after the other, no padding):
-//   u32 magic "PUDO" | u32 version | u64 document hash | u32 step count | u32 change count | u32 byte count
-//   u32 current | u32 saved | u32 step limit | u32 domain count | u32 next step id
-//   per domain: u32 length, the name bytes
-//   steps:   label[LABEL_CAPACITY], parent, first child, next sibling, redo child, depth, first change, change count (u32 each),
-//            time (u64: milliseconds since 1970, or since the start of the history in an older file),
-//            coalesce key (u64), id (u32)
-//   changes: domain index (u32 into the domain table), op (u16), encoding (u8), target index, target generation (u32 each),
-//            value type id (u64, 0 = none), field owner id (u64, 0 = none), field index (u32), field name hash (u64),
-//            path[PATH_CAPACITY], offset, old begin, old size, new begin, new size (u32 each)
-//   bytes:   the payload arena
-//   u64 checksum: core::HashBytes64 (XXH3) of every byte before it
-// The checksum finds accidental damage (a changed offset or payload would patch the wrong bytes); it is no protection
-// against a file made to do harm. A new field goes at the end of its record with a new UNDO_FILE_VERSION; a reader
-// reads the version of its context only and refuses every other one.
+// What is stored for them:
+//   - domain: m_Name of the ChangeDomain. The caller lists the domains this build knows in UndoFileContext::m_Domains.
+//   - value type: reflect::TypeInfo::m_Id, found through the registry.
+//   - field: the id of the struct that owns it, its index and its name hash.
+//     The hash is checked, so a reordered struct is refused instead of patching the wrong field.
+//
+// What the file does NOT carry is the target:
+//   - A change names a row, slot or handle of the document's data, so a history only fits the document state it was saved with.
+//   - UndoFileContext::m_DocumentHash is a hash of that saved state, written into the file and compared on load.
+//   - Vim stores the hash of the text for the same reason.
+//   - A mismatch is DOCUMENT_CHANGED and the history is not loaded.
+//
+// File layout:
+//   - Little-endian, written with memcpy of plain integers, one field after the other, no padding.
+//   - u32 magic "PUDO" | u32 version | u64 document hash | u32 step count | u32 change count | u32 byte count
+//   - u32 current | u32 saved | u32 step limit | u32 domain count | u32 next step id
+//   - per domain: u32 length, the name bytes
+//
+//   - steps: label[LABEL_CAPACITY], parent, first child, next sibling, redo child, depth, first change, change count
+//     (u32 each), time (u64), coalesce key (u64), id (u32)
+//   - time is milliseconds since 1970, or since the start of the history in an older file.
+//
+//   - changes: domain index (u32 into the domain table), op (u16), encoding (u8), target index, target generation (u32 each),
+//     value type id (u64, 0 = none), field owner id (u64, 0 = none), field index (u32), field name hash (u64),
+//     path[PATH_CAPACITY], offset, old begin, old size, new begin, new size (u32 each)
+//   - bytes: the payload arena
+//   - u64 checksum: core::HashBytes64 (XXH3) of every byte before it
+//
+// Checksum and versions:
+//   - The checksum finds accidental damage (a changed offset or payload would patch the wrong bytes).
+//   - It is no protection against a file made to do harm.
+//   - A new field goes at the end of its record with a new UNDO_FILE_VERSION.
+//   - A reader reads the version of its context only and refuses every other one.
 //
 // USAGE:
 //   const undo::ChangeDomain* const domains[] = { &MY_CHANGES, &undo::OBJECT_FIELDS };
@@ -36,6 +49,7 @@
 //   if (undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK) { ...write bytes next to the document... }
 //   undo::UndoHistory loaded;
 //   if (undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK) { document.m_History = std::move(loaded); }
+//
 // Who calls it: Editor/DocumentFile (the .undo file beside a document), the tests.
 
 #pragma once

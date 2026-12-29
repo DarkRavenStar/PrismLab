@@ -1,9 +1,18 @@
 // Source/Editor/DocumentRecovery.h
-// What a crash leaves behind: the timed autosave of the open document, the record beside each autosave file, and the offer of
-// a later start to recover or discard it. The decisions over plain data are in FileHandling.h, the Outliner's scene is in
-// SceneRecovery.h.
-// Who calls it: the workspace and the host (Workspace.cpp, DocumentQuestions.cpp, EditorHost.cpp),
-// DocumentSave.cpp, SceneRecovery.cpp, tests.
+// What a crash leaves behind.
+//
+// What that is:
+//   - The timed autosave of the open document.
+//   - The record beside each autosave file.
+//   - The offer of a later start to recover or discard it.
+//
+// Elsewhere:
+//   - The decisions over plain data are in FileHandling.h.
+//   - The Outliner's scene is in SceneRecovery.h.
+//
+// Who calls it:
+//   - The workspace and the host (Workspace.cpp, DocumentQuestions.cpp, EditorHost.cpp).
+//   - DocumentSave.cpp, SceneRecovery.cpp, tests.
 
 #pragma once
 
@@ -54,16 +63,28 @@ namespace editor
 	// without a question (a lost graphics device, an app that goes to the background or is low on memory).
 	void WriteRecoveryFilesNow(Workspace& workspace);
 
-	// Recovery of the work of a run that did not close cleanly (FileHandling.h). FindRecoveryOffers, called once after
-	// EnableAutosave, fills AutosaveState::m_RecoveryOffers from the records in the autosave folder; scripted runs find
-	// none. An offer whose document was saved again since says so (RecoveryOffer::m_IsDocumentSavedSince).
-	// RecoverAutosave and DiscardRecoveryOffer answer the first offer; one for an Outliner scene goes to
-	// RecoverSceneAutosave (SceneRecovery.h). RecoverAutosave opens the autosave file as an
-	// unsaved change of its document's file, renames the file to a name of this run and leaves the other offers for the
-	// next start; when the graph refuses links, the file and its record stay as they are. A document file written after
-	// the autosave is not made the file of Save. False when the autosave file does not open or cannot be renamed (another
-	// editor took it): the open document stays. DiscardRecoveryOffer removes the record and keeps the autosave file.
-	// RemoveRecoveryRecords is for a clean exit: it removes the records this run wrote.
+	// Recovery of the work of a run that did not close cleanly (FileHandling.h).
+	//
+	// FindRecoveryOffers:
+	//   - Called once after EnableAutosave.
+	//   - Fills AutosaveState::m_RecoveryOffers from the records in the autosave folder.
+	//   - Scripted runs find none.
+	//   - An offer whose document was saved again since says so (RecoveryOffer::m_IsDocumentSavedSince).
+	//
+	// RecoverAutosave and DiscardRecoveryOffer:
+	//   - They answer the first offer.
+	//   - One for an Outliner scene goes to RecoverSceneAutosave (SceneRecovery.h).
+	//
+	// RecoverAutosave:
+	//   - Opens the autosave file as an unsaved change of its document's file.
+	//   - Renames the file to a name of this run and leaves the other offers for the next start.
+	//   - When the graph refuses links, the file and its record stay as they are.
+	//   - A document file written after the autosave is not made the file of Save.
+	//   - False when the autosave file does not open or cannot be renamed (another editor took it): the open document stays.
+	//
+	// Removing records:
+	//   - DiscardRecoveryOffer removes the record and keeps the autosave file.
+	//   - RemoveRecoveryRecords is for a clean exit: it removes the records this run wrote.
 	void FindRecoveryOffers(Workspace& workspace);
 
 	bool RecoverAutosave(Workspace& workspace);

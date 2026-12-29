@@ -653,7 +653,7 @@ inline u32 WrapIndex(u32 index, u32 count)
 
 // [comment.layout] A comment is one point per line.
 //   A sentence never wraps onto the next line: split it into two short sentences.
-//   At most five lines stand together: put an empty comment line between groups, and a short label above each group.
+//   At most eight lines stand together: put an empty comment line between groups, and a short label above each group.
 //   No column-aligned tables inside comments: one item per line, written Label: value.
 //   A rule starts with its id and one statement, then one detail per line.
 //   The last line of a rule is Checked by: clang-format, codeformat or review.

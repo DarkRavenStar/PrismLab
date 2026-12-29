@@ -1,12 +1,22 @@
 // Source/Core/FlatMap.h
-// FlatMap<Key, Value>: an open-addressed hash table (linear probing, power-of-two capacity) in one contiguous slot array, for
-// tables that are filled and looked up but never shrink one entry at a time: no tree or bucket nodes, one allocation per growth
-// and none once Reserve covered the size. There is no erase; Clear drops every entry and keeps the memory.
-// Pointers and references into the map are invalidated by growth, clearing, assignment, or destruction.
-// Copy and move assignment adopt the source's allocator (core::StdAllocator propagates); with an arena, the old
-// slot array of a growth stays in the arena until it is reset.
-// Keys and values must be default constructible. Lookup takes any type the hash and `==` accept, so a string map answers a
-// std::string_view without building a std::string.
+// FlatMap<Key, Value>: an open-addressed hash table (linear probing, power-of-two capacity) in one contiguous slot array.
+//
+// What it is for:
+//   - Tables that are filled and looked up but never shrink one entry at a time.
+//   - No tree or bucket nodes.
+//   - One allocation per growth, and none once Reserve covered the size.
+//   - There is no erase. Clear drops every entry and keeps the memory.
+//
+// Memory:
+//   - Pointers and references into the map are invalidated by growth, clearing, assignment, or destruction.
+//   - Copy and move assignment adopt the source's allocator (core::StdAllocator propagates).
+//   - With an arena, the old slot array of a growth stays in the arena until it is reset.
+//
+// Keys and values:
+//   - They must be default constructible.
+//   - Lookup takes any type the hash and `==` accept.
+//   - So a string map answers a std::string_view without building a std::string.
+//
 // USAGE:
 //   core::FlatMap<u64, const TypeInfo*> byId;                 // slots from core::HeapAllocator()
 //   core::FlatMap<u64, const TypeInfo*> scratchIds(scratch);   // slots from the allocator passed (an arena, a pool)

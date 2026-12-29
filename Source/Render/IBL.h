@@ -88,12 +88,21 @@ namespace render
 	// The width of the averaged image: about one pixel for a texel in the middle of a face, which spans 2 / size of the 2 pi.
 	inline constexpr u32 AVERAGED_WIDTH_FACTOR = 4;
 
-	// Equirectangular image (3 floats per pixel, row 0 on top, longitude 0 at the image centre looking down -Z, like most HDRI
-	// files) to a cube map; `yawRadians` turns the environment around the up (+Y) axis. The lookup is bilinear; `isSmooth` makes it
-	// Catmull-Rom (never below zero) for a cube that is looked at directly and magnified: bilinear then shows the source's pixels as
-	// blocks, while the lighting bakes, which blur the cube anyway, do not need it. An image more than
-	// MAXIMUM_SOURCE_WIDTH_FACTOR times as wide as a face is averaged down first: a lookup reads a few pixels, and a small
-	// light between two lookups would be lost.
+	// Equirectangular image to a cube map.
+	//
+	// Input:
+	//   - 3 floats per pixel, row 0 on top.
+	//   - Longitude 0 is at the image centre looking down -Z, like most HDRI files.
+	//   - `yawRadians` turns the environment around the up (+Y) axis.
+	//
+	// Lookup:
+	//   - It is bilinear. `isSmooth` makes it Catmull-Rom (never below zero).
+	//   - Use that for a cube that is looked at directly and magnified: bilinear then shows the source's pixels as blocks.
+	//   - The lighting bakes, which blur the cube anyway, do not need it.
+	//
+	// Large sources:
+	//   - An image more than MAXIMUM_SOURCE_WIDTH_FACTOR times as wide as a face is averaged down first.
+	//   - Why: a lookup reads a few pixels, and a small light between two lookups would be lost.
 	void ConvertEquirectangularToCube
 	(
 		const f32* rgb,

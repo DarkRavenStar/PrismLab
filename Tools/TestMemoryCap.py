@@ -1,20 +1,42 @@
 # Tools/TestMemoryCap.py
 # Test launcher: runs one test command inside a Windows Job Object that caps the commit of every process it starts.
-"""Usage: python -I Tools/TestMemoryCap.py [--limit-mb N] [--report FILE] -- <test command...>
+"""Usage:
+  python -I Tools/TestMemoryCap.py [--limit-mb N] [--report FILE] -- <test command...>
 
-Check.py hands this script to CMake as CMAKE_TEST_LAUNCHER, so every ctest test target runs through it. CMake adds that launcher
-only to tests that run a target, so a CMakeLists.txt that registers a test of another program (`cmake -P`, a Python lint) puts
-${CMAKE_TEST_LAUNCHER} in front of its command; Check.py names the tests that run without it.
-Why: a runaway test can commit tens of gigabytes and grow the pagefile until the machine stalls. No test may commit more than
-1 GB (DEFAULT_LIMIT_MB). The cap is JOB_OBJECT_LIMIT_PROCESS_MEMORY, so an allocation past it fails inside the test (the
-test then fails by itself) and, in any case, the peak commit of the heaviest process is read back after the run:
-a peak above the cap, or a nonzero exit while the peak is within 5 percent of the cap, makes this launcher print
-"memory cap exceeded" with the command and exit EXIT_MEMORY_CAP. With --report the same line is appended to FILE, which
-Check.py reads to name the offending test. The launcher enters the job before it starts the test, so the test and everything it
-starts are inside from their first instruction. When Windows refuses the job, the test does not run: the launcher prints "memory
-cap not applied", appends that line to FILE and exits EXIT_CAP_NOT_APPLIED. Standard library (ctypes) only; on other systems the
-command just runs.
-Exit code = the test's exit code, EXIT_MEMORY_CAP (98) or EXIT_CAP_NOT_APPLIED (99).
+Options:
+  --limit-mb N
+      The cap. Default 1 GB (DEFAULT_LIMIT_MB).
+
+  --report FILE
+      Appends the failure line to FILE. Check.py reads it to name the offending test.
+
+Why:
+  A runaway test can commit tens of gigabytes and grow the pagefile until the machine stalls.
+  No test may commit more than 1 GB.
+
+Who calls it:
+  Check.py hands this script to CMake as CMAKE_TEST_LAUNCHER, so every ctest test target runs through it.
+  CMake adds that launcher only to tests that run a target.
+      So a CMakeLists.txt that registers a test of another program (`cmake -P`, a Python lint)
+      puts ${CMAKE_TEST_LAUNCHER} in front of its command.
+  Check.py names the tests that run without it.
+
+How it works:
+  The cap is JOB_OBJECT_LIMIT_PROCESS_MEMORY, so an allocation past it fails inside the test, and the test fails by itself.
+  In any case the peak commit of the heaviest process is read back after the run.
+  The launcher enters the job before it starts the test.
+      So the test and everything it starts are inside from their first instruction.
+  Standard library (ctypes) only. On other systems the command just runs.
+
+Over the cap:
+  A peak above the cap, or a nonzero exit while the peak is within 5 percent of the cap, counts.
+  The launcher then prints "memory cap exceeded" with the command and exits EXIT_MEMORY_CAP.
+
+Cap refused:
+  When Windows refuses the job, the test does not run.
+  The launcher prints "memory cap not applied", appends that line to FILE and exits EXIT_CAP_NOT_APPLIED.
+
+Exit code: the test's exit code, EXIT_MEMORY_CAP (98) or EXIT_CAP_NOT_APPLIED (99).
 """
 
 import argparse

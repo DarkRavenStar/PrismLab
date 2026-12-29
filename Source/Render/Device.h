@@ -1,19 +1,34 @@
 // Source/Render/Device.h
 // Guide: Docs/Learn/04-FrameGraphAndBackends.md
-// Device: one GPU API over two backends, chosen at creation: native Vulkan 1.3 (Source/Render/Vulkan) and SDL GPU (Direct3D 12
-// on Windows, Vulkan elsewhere, and the fallback). Resources are plain records in core::HandlePool pools named by generational
-// handles (a stale handle is detected, never dereferenced); each backend keeps its native objects in arrays indexed by the
-// same pool slot. Commands are free functions on the Device (BeginRenderPass, BindGraphicsPipeline, DrawIndexed, ...); each
-// one switches on m_Backend. No SDL or Vulkan header is needed by callers.
+// Device: one GPU API over two backends, chosen at creation.
 //
-// Binding model (both backends): SDL GPU's per-stage slots. A vertex shader reads its textures, then storage buffers from
-// set 0 and its uniforms from set 1; a fragment shader uses sets 2 and 3; a compute shader reads its sampled textures and
-// read-only storage from set 0, read-write storage textures and buffers from set 1 and uniforms from set 2. The native Vulkan backend builds the same layouts, so one
-// SPIR-V blob runs on both. Native Vulkan adds the bindless model (GraphicsPipelineDesc::m_IsBindless, PushConstants,
-// GetBindlessIndex, GetBufferAddress) behind capability tiers.
+// Backends:
+//   - Native Vulkan 1.3 (Source/Render/Vulkan).
+//   - SDL GPU: Direct3D 12 on Windows, Vulkan elsewhere, and the fallback.
 //
-// Frame model: BeginFrame (selects a frame slot) -> Upload* (into a temporary upload ring, copied by one copy pass) ->
-// record passes -> EndFrame (submit, wait). EndFrame waits for the GPU with any slot count.
+// How it works:
+//   - Resources are plain records in core::HandlePool pools named by generational handles.
+//   - A stale handle is detected, never dereferenced.
+//   - Each backend keeps its native objects in arrays indexed by the same pool slot.
+//   - Commands are free functions on the Device (BeginRenderPass, BindGraphicsPipeline, DrawIndexed, ...).
+//   - Each one switches on m_Backend.
+//   - No SDL or Vulkan header is needed by callers.
+//
+// Binding model (both backends): SDL GPU's per-stage slots.
+//   - A vertex shader reads its textures, then storage buffers from set 0 and its uniforms from set 1.
+//   - A fragment shader uses sets 2 and 3.
+//   - A compute shader reads its sampled textures and read-only storage from set 0.
+//   - It uses read-write storage textures and buffers from set 1 and uniforms from set 2.
+//
+// Native Vulkan:
+//   - It builds the same layouts, so one SPIR-V blob runs on both.
+//   - It adds the bindless model behind capability tiers.
+//   - That is GraphicsPipelineDesc::m_IsBindless, PushConstants, GetBindlessIndex and GetBufferAddress.
+//
+// Frame model:
+//   - BeginFrame (selects a frame slot) -> Upload* -> record passes -> EndFrame (submit, wait).
+//   - Upload* goes into a temporary upload ring, copied by one copy pass.
+//   - EndFrame waits for the GPU with any slot count.
 
 #pragma once
 
@@ -50,13 +65,22 @@ namespace render
 	} // namespace vulkan
 
 	// ------------------------------------------------------------------------------------------------ named values
-	// Resource caps. Textures and buffers are capped by the native Vulkan bindless heap (one heap slot per sampled texture or
-	// storage buffer), so a handle can never exist without a slot. Frame-graph slots, Hi-Z levels (separate textures), IBL maps
-	// and default textures share the texture cap with a model's images (Sponza alone has 69). Every compiled material is a
-	// graphics pipeline with its own two shaders.
-	// Memory: the caps size CPU arrays only, allocated once per device: per texture a handle-pool row (about 48 bytes) plus
-	// VulkanTexture (88), per buffer a row (about 24) plus VulkanBuffer (32), per pipeline a few hundred bytes; about 0.7 MiB in
-	// all for the values below. GPU memory is used only by resources that exist.
+	// Resource caps.
+	//
+	// Textures and buffers:
+	//   - They are capped by the native Vulkan bindless heap: one heap slot per sampled texture or storage buffer.
+	//   - So a handle can never exist without a slot.
+	//   - Frame-graph slots, Hi-Z levels (separate textures), IBL maps and default textures share the texture cap.
+	//   - They share it with a model's images (Sponza alone has 69).
+	//   - Every compiled material is a graphics pipeline with its own two shaders.
+	//
+	// Memory:
+	//   - The caps size CPU arrays only, allocated once per device.
+	//   - Per texture: a handle-pool row (about 48 bytes) plus VulkanTexture (88).
+	//   - Per buffer: a row (about 24) plus VulkanBuffer (32).
+	//   - Per pipeline: a few hundred bytes.
+	//   - That is about 0.7 MiB in all for the values below.
+	//   - GPU memory is used only by resources that exist.
 	// descriptors in the native Vulkan heap's texture binding
 	inline constexpr u32 BINDLESS_TEXTURE_CAPACITY = 4096;
 	// descriptors in its storage-buffer binding
@@ -781,13 +805,23 @@ namespace render
 	// Runs the pending copies as one copy pass.
 	void FlushUploads(Device& device);
 
-	// Submits the frame's command buffer and waits for the GPU. `colorReadback` (optional) is filled with the tightly packed
-	// pixels of mip 0 of `readbackTexture` after the frame's passes (TextureLevelBytes of its format: RGBA8 4, RGBA16F 8,
-	// RGBA32F 16 bytes per pixel; whole blocks for a block-compressed format). It is queued after the textures of
-	// QueueTextureReadback. False when the frame's work was not all submitted and finished, or when a readback could not be
-	// delivered (a source destroyed since the request, a refused `readbackTexture`, a copy that could not be made or mapped).
-	// Every queued destination is emptied first, so one that was not delivered is empty. On native Vulkan, a frame that loses
-	// recorded work delivers no readbacks.
+	// Submits the frame's command buffer and waits for the GPU.
+	//
+	// Readback:
+	//   - `colorReadback` (optional) is filled with the tightly packed pixels of mip 0 of `readbackTexture`.
+	//   - The pixels are those after the frame's passes.
+	//   - Sizes are TextureLevelBytes of its format: RGBA8 4, RGBA16F 8, RGBA32F 16 bytes per pixel.
+	//   - A block-compressed format gives whole blocks.
+	//   - It is queued after the textures of QueueTextureReadback.
+	//
+	// Returns false:
+	//   - When the frame's work was not all submitted and finished.
+	//   - Or when a readback could not be delivered.
+	//   - That is a source destroyed since the request, a refused `readbackTexture`, or a copy not made or mapped.
+	//
+	// Failures:
+	//   - Every queued destination is emptied first, so one that was not delivered is empty.
+	//   - On native Vulkan, a frame that loses recorded work delivers no readbacks.
 	bool EndFrame(Device& device, TextureHandle readbackTexture, std::vector<u8>* colorReadback);
 
 	// ------------------------------------------------------------------------------------------------ commands

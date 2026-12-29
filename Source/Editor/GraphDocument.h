@@ -1,12 +1,24 @@
 // Source/Editor/GraphDocument.h
-// GraphDocument: the IDocument backed by engine::graph. Topology (nodes, sockets, links, type rules, cycle check) and its
-// undo/redo live in graph::Graph; what the graph does not store yet (position, flags, titles, socket defaults, frames)
-// lives in a UI sidecar indexed by handle slot. One undo tree holds both: the graph records its rows into
-// the graph's history (domain graph::GRAPH_CHANGES) and the document records its sidecar edits into the same tree (domain
-// GRAPH_DOCUMENT_CHANGES), so one undo step can hold a graph edit and the layout that goes with it.
-// Sidecar rows are recorded as targeted byte ranges by slot (no copy of the sidecar per step). A slot is not reused while
-// the history can bring its row back (removed graph rows stay retired until the history forgets them), so the first write
-// of a new node's row needs no record: undoing the add hides the node, and its row is still there for the redo.
+// GraphDocument: the IDocument backed by engine::graph.
+//
+// Who stores what:
+//   - Topology (nodes, sockets, links, type rules, cycle check) and its undo/redo live in graph::Graph.
+//   - What the graph does not store yet lives in a UI sidecar indexed by handle slot.
+//   - That is position, flags, titles, socket defaults and frames.
+//
+// Undo:
+//   - One undo tree holds both, so one undo step can hold a graph edit and the layout that goes with it.
+//   - The graph records its rows into the graph's history (domain graph::GRAPH_CHANGES).
+//   - The document records its sidecar edits into the same tree (domain GRAPH_DOCUMENT_CHANGES).
+//
+// Sidecar rows:
+//   - They are recorded as targeted byte ranges by slot (no copy of the sidecar per step).
+//
+// Slot reuse:
+//   - A slot is not reused while the history can bring its row back.
+//   - Removed graph rows stay retired until the history forgets them.
+//   - So the first write of a new node's row needs no record.
+//   - Undoing the add hides the node, and its row is still there for the redo.
 
 #pragma once
 

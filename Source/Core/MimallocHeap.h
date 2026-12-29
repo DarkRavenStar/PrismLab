@@ -1,14 +1,26 @@
 // Source/Core/MimallocHeap.h
-// mimalloc heaps (mi_heap_t) under our Allocator interface, fitted to the scratch scheme of MemoryContext.h: a heap
-// belongs to one thread or one job, allocates with real free and realloc (good for temporaries whose sizes are not
-// known up front), and DestroyMimallocHeap releases every block at once, like an arena reset. mimalloc's global
-// override is never used; HeapAllocator() is mimalloc's default heap through the same interface.
+// mimalloc heaps (mi_heap_t) under our Allocator interface, fitted to the scratch scheme of MemoryContext.h.
+//
+// A heap:
+//   - It belongs to one thread or one job.
+//   - It allocates with real free and realloc, good for temporaries whose sizes are not known up front.
+//   - DestroyMimallocHeap releases every block at once, like an arena reset.
+//
+// mimalloc:
+//   - Its global override is never used.
+//   - HeapAllocator() is mimalloc's default heap through the same interface.
+//
 // USAGE:
 //   core::MimallocScratchScope scratch;               // mi_heap_new now, mi_heap_destroy at the end of the scope
 //   Decode(bytes, core::GetPersistentAllocator(memory), scratch.m_Allocator);
-// Rules (mimalloc's): only the thread that created a heap allocates from it or destroys it; any thread may free a
-// block. Without mimalloc in the build (HasMimalloc() false) the heap is empty and the scope falls back to the C
-// runtime heap, whose blocks then must be freed by their owners (core::Array and StdAllocator containers do).
+//
+// Rules (mimalloc's):
+//   - Only the thread that created a heap allocates from it or destroys it.
+//   - Any thread may free a block.
+//
+// Without mimalloc in the build (HasMimalloc() false):
+//   - The heap is empty and the scope falls back to the C runtime heap.
+//   - Its blocks then must be freed by their owners (core::Array and StdAllocator containers do).
 
 #pragma once
 

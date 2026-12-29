@@ -1,23 +1,31 @@
 // Source/UI/WidgetTable.h
-// Where the named widgets of the editor were drawn in the last frame: code records a name and the screen rectangle of Dear
-// ImGui's last item right after it draws a control, and the tour's virtual pointer (Editor/Tour.h TourPointer) and the tests
-// look the name up. The table is filled only while a tour plays or a test probe asks (m_IsRecording); otherwise a record call
-// returns at once. It is a fixed array of plain rows: a warm frame allocates nothing, and the debugger shows the rows
-// (Source/Editor/Editor.natvis).
+// Where the named widgets of the editor were drawn in the last frame.
 //
-// A name is "<source file stem>/<ImGui call>/<label>", as Source/Editor/Tests/WidgetNames.txt lists
-// them, so a tour step can be made from a line of that file: "ModelViewerPanel/SliderFloat/Exposure",
-// "Workspace/MenuItem/Minimap", "OutlinerPanel/Button/Save". A label that repeats (one "##enabled" per light, one "##v" per
-// Inspector field) or is made at run time ("(dynamic)") is recorded once per item under the same name, and
-// "<name>/item:N" finds the Nth of them in drawing order, from 0.
+// How it works:
+//   - Code records a name and the screen rectangle of Dear ImGui's last item right after it draws a control.
+//   - The tour's virtual pointer (Editor/Tour.h TourPointer) and the tests look the name up.
+//   - The table is filled only while a tour plays or a test probe asks (m_IsRecording).
+//     Otherwise a record call returns at once.
+//   - It is a fixed array of plain rows: a warm frame allocates nothing.
+//   - The debugger shows the rows (Source/Editor/Editor.natvis).
+//
+// Names:
+//   - A name is "<source file stem>/<ImGui call>/<label>", as Source/Editor/Tests/WidgetNames.txt lists them.
+//   - So a tour step can be made from a line of that file.
+//   - For example "ModelViewerPanel/SliderFloat/Exposure", "Workspace/MenuItem/Minimap", "OutlinerPanel/Button/Save".
+//
+// Repeated names:
+//   - A label that repeats (one "##enabled" per light, one "##v" per Inspector field) or is made at run time ("(dynamic)")
+//     is recorded once per item under the same name.
+//   - "<name>/item:N" finds the Nth of them in drawing order, from 0.
 //
 // USAGE:
 //   ImGui::SliderFloat("Exposure", &request.m_Exposure, 0.1f, 8.0f);
 //   ui::RecordWidget(panel.m_Widgets, "ModelViewerPanel/SliderFloat/Exposure");
 //   const ui::WidgetRow* row = ui::FindWidgetRow(table, "ModelViewerPanel/SliderFloat/Exposure"); // null: not drawn
 //   const ui::WidgetRow* second = ui::FindWidgetRow(table, "ModelViewerPanel/Checkbox/##enabled/item:1");
-// Who calls it: the editor panels and Workspace.cpp, ui::DrawInspector and the canvas, TourPointer.cpp (lookups), the
-// tests.
+//
+// Who calls it: the editor panels and Workspace.cpp, ui::DrawInspector and the canvas, TourPointer.cpp (lookups), the tests.
 
 #pragma once
 

@@ -1,14 +1,23 @@
 // Source/Render/RenderSystems.h
 // The renderer's CPU frame preparation as systems on the shared job system: cull, sort keys, radix sort, and the chain
 // that builds a draw stream.
-// Free functions over the public tables (RenderTables.h, Cull.h); the only context they take is the
-// RenderContext below (the application's one jobs::JobSystem and an allocator). Every system runs one profile zone and splits
-// its range with jobs::ParallelFor, so a system that stopped using the job system would fail the item-count tests
-// (Source/Render/Tests/RenderSystemsTests.cpp).
-// Result contract: for any worker count (0 = inline) and any steal seed the output is byte-equal to the serial reference
-// functions of Cull.h (CullInstances, BuildDrawItems, SortDrawItems), which stay as the reference the tests compare with.
-// Who calls it: render::RenderScene (Renderer.cpp), the stress panel (Editor/StressPanel.cpp), the render tool and the
-// benchmark Source/Render/Bench/DODParallelBench.cpp.
+//
+// How it works:
+//   - Free functions over the public tables (RenderTables.h, Cull.h).
+//   - The only context they take is the RenderContext below (the application's one jobs::JobSystem and an allocator).
+//
+// Threads:
+//   - Every system runs one profile zone and splits its range with jobs::ParallelFor.
+//   - So a system that stopped using the job system would fail the item-count tests.
+//   - Those are in Source/Render/Tests/RenderSystemsTests.cpp.
+//
+// Result contract:
+//   - For any worker count (0 = inline) and any steal seed the output is byte-equal to the serial reference functions.
+//   - Those are CullInstances, BuildDrawItems and SortDrawItems of Cull.h. They stay as the reference the tests compare with.
+//
+// Who calls it:
+//   - render::RenderScene (Renderer.cpp), the stress panel (Editor/StressPanel.cpp) and the render tool.
+//   - The benchmark Source/Render/Bench/DODParallelBench.cpp.
 
 #pragma once
 

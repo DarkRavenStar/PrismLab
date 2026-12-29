@@ -1,8 +1,15 @@
 // Source/Platform/FileLock.h
 // One program at a time for a file that several running copies read, change and write again (the settings file).
-// The lock is an empty file beside it, "<path>.lock", held open: the system lets it go when the program ends, however it ends.
-// Only programs that ask for the lock are kept apart; reading and writing the file itself is not blocked.
-// Free functions, no state. Paths are UTF-8.
+//
+// How it works:
+//   - The lock is an empty file beside it, "<path>.lock", held open.
+//   - The system lets it go when the program ends, however it ends.
+//   - Free functions, no state. Paths are UTF-8.
+//
+// Limits:
+//   - Only programs that ask for the lock are kept apart.
+//   - Reading and writing the file itself is not blocked.
+//
 // Who calls it: the editor's settings (Editor/Settings.cpp).
 
 #pragma once

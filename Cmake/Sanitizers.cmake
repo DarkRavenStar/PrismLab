@@ -1,12 +1,18 @@
 # Cmake/Sanitizers.cmake
 # PRISMLAB_SANITIZE: "address", "undefined", "thread" or a list ("address;undefined"). Empty = off (the default).
-# Set by the presets msvc-asan, linux-clang-asan-ubsan and linux-clang-tsan; Tools/Sanitize.py builds them and runs
-# `ctest -L stress` and `ctest -L fuzz` (the labels engine_add_tests(... LABELS) puts on the lock-free, threaded and
-# damaged-input tests).
-# Sources: https://clang.llvm.org/docs/ThreadSanitizer.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html,
-#          https://learn.microsoft.com/en-us/cpp/sanitizers/asan-building
-# With AddressSanitizer on Windows the job system waits with JobWaitType::HELP: the stack bounds of a new Windows fiber are
-# not available before its first switch.
+# Who sets and runs it:
+#   - The presets msvc-asan, linux-clang-asan-ubsan and linux-clang-tsan set it.
+#   - Tools/Sanitize.py builds them and runs `ctest -L stress` and `ctest -L fuzz`.
+#   - engine_add_tests(... LABELS) puts these labels on the lock-free, threaded and damaged-input tests.
+#
+# AddressSanitizer on Windows:
+#   - The job system waits with JobWaitType::HELP.
+#   - Why: the stack bounds of a new Windows fiber are not available before its first switch.
+#
+# Sources:
+#   - https://clang.llvm.org/docs/ThreadSanitizer.html
+#   - https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html
+#   - https://learn.microsoft.com/en-us/cpp/sanitizers/asan-building
 set(PRISMLAB_SANITIZE "" CACHE STRING "Sanitizers to build with: address, undefined, thread (a list is allowed; thread excludes address)")
 
 if(PRISMLAB_SANITIZE)

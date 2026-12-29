@@ -1,15 +1,27 @@
 // Source/Editor/NodeFieldEdit.h
-// Field-level edits of node settings. The inspector (ui::DrawInspector) returns byte records, ui::FieldEdit, one per changed
-// field of the reflected editor::NodeSettings. A document turns them into NodeFieldChanges: for every node the edit reaches, the
-// offset and size of the field and its old and new bytes in one arena (the byte-patch layout of the undo tree, Source/Undo). Undo and redo
-// write the bytes back through the NodeSettings view of the node row, so a new field in NodeSettings.h is undoable with no
-// document code; only the row <-> settings mapping (NodeSettingsInspector.cpp) names the fields.
-// Two plain arrays (changes, bytes), free functions, no command objects.
+// Field-level edits of node settings.
+//
+// How it works:
+//   - The inspector (ui::DrawInspector) returns byte records, ui::FieldEdit, one per changed field.
+//   - The fields are those of the reflected editor::NodeSettings.
+//   - A document turns them into NodeFieldChanges, for every node the edit reaches.
+//
+// Each change:
+//   - Each holds the offset and size of the field and its old and new bytes in one arena.
+//   - That is the byte-patch layout of the undo tree (Source/Undo).
+//
+// Undo:
+//   - Undo and redo write the bytes back through the NodeSettings view of the node row.
+//   - So a new field in NodeSettings.h is undoable with no document code.
+//   - Only the row <-> settings mapping (NodeSettingsInspector.cpp) names the fields.
+//
+// Data: two plain arrays (changes, bytes), free functions, no command objects.
 //
 // USAGE (a document):
 //   NodeFieldChanges changes = PlanNodeFieldChanges(rows, liveNodes, target, selectedNodes, edits);
 //   if (!changes.m_Changes.empty()) { ApplyNodeFieldChanges(rows, changes, true); /* record each change in the undo tree */ }
 //   ApplyNodeFieldChanges(rows, changes, false);   // undo
+//
 // Who calls it: GraphDocument and MockDocument (EditNodeFields).
 
 #pragma once

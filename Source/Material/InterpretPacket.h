@@ -1,12 +1,20 @@
 // Source/Material/InterpretPacket.h
-// A packet evaluator for the material IR: PACKET_WIDTH pixels at once, one SIMD lane per pixel, walking the IR once
-// (instruction-major). Every value is four component vectors (x, y, z, w) of core::simd::Float4. Operations that map
-// to exactly rounded SIMD arithmetic run vectorised; the others (divide, power, min / max, trigonometry, floor, smooth
-// step, remap, normalise, the builtin calls and texture sampling) call the scalar EvaluateOp / SampleTexture per lane,
-// so every lane equals what Interpret gives that pixel (bit for bit where core::simd::IS_BITWISE_EXACT; see Core/SIMD.h).
+// A packet evaluator for the material IR: PACKET_WIDTH pixels at once, one SIMD lane per pixel.
+//
+// How it works:
+//   - It walks the IR once (instruction-major).
+//   - Every value is four component vectors (x, y, z, w) of core::simd::Float4.
+//   - Operations that map to exactly rounded SIMD arithmetic run vectorised.
+//   - The others call the scalar EvaluateOp / SampleTexture per lane.
+//     They are divide, power, min / max, trigonometry, floor, smooth step, remap, normalise, the builtin calls and
+//     texture sampling.
+//   - So every lane equals what Interpret gives that pixel (bit for bit where core::simd::IS_BITWISE_EXACT; see Core/SIMD.h).
+//
 // USAGE: ReservePacketScratch(scratch, ir) once, then InterpretPacket(...) per packet; read results with PacketValueAt.
-// MEMORY: all storage lives in the PacketScratch; InterpretPacket and PacketValueAt never allocate once it is reserved.
-// A scratch belongs to one caller at a time (InterpretImage gives each logical slot its own).
+//
+// MEMORY:
+//   - All storage lives in the PacketScratch; InterpretPacket and PacketValueAt never allocate once it is reserved.
+//   - A scratch belongs to one caller at a time (InterpretImage gives each logical slot its own).
 
 #pragma once
 

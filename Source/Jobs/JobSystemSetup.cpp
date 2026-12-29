@@ -507,12 +507,19 @@ namespace
 
 namespace jobs
 {
-	// Stops the workers and frees everything. Jobs still queued are dropped, never run: callers Wait() on their counters
-	// first. A worker that is in the middle of a job finishes it before it sees m_ShouldQuit.
-	// Order: workers first, blocking threads second. A running worker job may still call SubmitBlocking (a broken contract,
-	// which asserts), so the blocking lane must outlive every worker; freeing it first would be a use after free. A running
-	// blocking job that submits normal jobs and waits needs no worker: Wait runs them on its own thread.
-	// Not analysed: the rings are freed after every worker has joined, so no thread can take a queue lock or a lane mutex.
+	// Stops the workers and frees everything.
+	//
+	// Queued and running jobs:
+	//   - Jobs still queued are dropped, never run: callers Wait() on their counters first.
+	//   - A worker that is in the middle of a job finishes it before it sees m_ShouldQuit.
+	//
+	// Order: workers first, blocking threads second.
+	//   - A running worker job may still call SubmitBlocking (a broken contract, which asserts).
+	//   - So the blocking lane must outlive every worker. Freeing it first would be a use after free.
+	//   - A running blocking job that submits normal jobs and waits needs no worker: Wait runs them on its own thread.
+	//
+	// Not analysed:
+	//   - The rings are freed after every worker has joined, so no thread can take a queue lock or a lane mutex.
 	void DestroyJobSystem(jobs::JobSystem& system) CORE_NO_THREAD_SAFETY_ANALYSIS
 	{
 		if (system.m_QueueCount == 0)

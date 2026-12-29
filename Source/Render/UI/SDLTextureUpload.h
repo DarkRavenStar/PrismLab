@@ -1,9 +1,16 @@
 // Source/Render/UI/SDLTextureUpload.h
-// Bridge from a rendered preview to the editor: copies RGBA8 pixels (RenderPreview, readback) into an SDL_Texture of the
-// SDL_Renderer that the ImGui backend draws with. The editor stores the texture pointer in ViewportSlot::m_Texture.
-// Zero readback: when the SDL_Renderer is SDL's "gpu" renderer and the render::Device adopted its SDL_GPUDevice
-// (DeviceDesc::m_ExternalSDLGPUDevice), WrapSDLGPUTexture hands the device's colour target itself to the renderer instead:
-// no download, no staging copy, no SDL_UpdateTexture.
+// Bridge from a rendered preview to the editor.
+//
+// How it works:
+//   - Copies RGBA8 pixels (RenderPreview, readback) into an SDL_Texture.
+//   - That texture belongs to the SDL_Renderer that the ImGui backend draws with.
+//   - The editor stores the texture pointer in ViewportSlot::m_Texture.
+//
+// Zero readback:
+//   - It applies when the SDL_Renderer is SDL's "gpu" renderer and the render::Device adopted its SDL_GPUDevice.
+//   - The adopted device is DeviceDesc::m_ExternalSDLGPUDevice.
+//   - Then WrapSDLGPUTexture hands the device's colour target itself to the renderer instead.
+//   - There is no download, no staging copy, no SDL_UpdateTexture.
 
 #pragma once
 

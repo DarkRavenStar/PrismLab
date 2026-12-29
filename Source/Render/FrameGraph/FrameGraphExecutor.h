@@ -1,15 +1,28 @@
 // Source/Render/FrameGraph/FrameGraphExecutor.h
 // Executes a compiled FrameGraph on a Device (either backend): pool slots become GPU textures (created and recreated as the
 // pool asks), every compiled render pass becomes one render pass with the planned load / store ops, and the declared passes
-// merged into it record their draws in order. A pool slot that is never loaded, stored, sampled or read back this frame is
-// created transient (lazily allocated memory on native Vulkan with the transient tier: on a tile GPU it stays on chip).
-// Compute and transfer passes get no render pass: their callbacks record compute passes (or run the uploads) themselves, in
-// declaration order, between the render passes. Readback passes record staging copies in plan order; the caller attaches
-// destinations with QueueFrameGraphReadbacks before EndFrame. Their callbacks run outside any render pass.
-// The frame's command buffer must already exist (BeginFrame) and uploads must be flushed.
-// CPU work first: the prepare callback of every surviving pass runs as one job on context.m_Jobs (RunFrameGraphPrepares) and
-// the executor waits for all of them; only then does it record, in plan order, on the calling thread (the one that owns the
-// device). Recording stays there because Device keeps one command buffer and one set of binding state per frame.
+// merged into it record their draws in order.
+//
+// Transient slots:
+//   - This is a pool slot that is never loaded, stored, sampled or read back this frame.
+//   - It is created transient: lazily allocated memory on native Vulkan with the transient tier.
+//   - On a tile GPU it stays on chip.
+//
+// Other passes:
+//   - Compute and transfer passes get no render pass.
+//   - Their callbacks record compute passes (or run the uploads) themselves, in declaration order, between the render passes.
+//   - Readback passes record staging copies in plan order.
+//   - The caller attaches destinations with QueueFrameGraphReadbacks before EndFrame.
+//   - Their callbacks run outside any render pass.
+//
+// Before the call:
+//   - The frame's command buffer must already exist (BeginFrame) and uploads must be flushed.
+//
+// Threads:
+//   - CPU work comes first: the prepare callback of every surviving pass runs as one job on context.m_Jobs.
+//   - RunFrameGraphPrepares runs them and the executor waits for all of them.
+//   - Only then does it record, in plan order, on the calling thread (the one that owns the device).
+//   - Recording stays there because Device keeps one command buffer and one set of binding state per frame.
 
 #pragma once
 

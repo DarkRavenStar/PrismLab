@@ -1,6 +1,8 @@
 // Source/Core/TrackingAllocator.h
-// AllocationTracker: wraps any Allocator and counts what goes through it (allocations, frees, live and peak bytes), keeps
-// a list of live blocks for a leak report, and surrounds every block with guard bytes that are checked on free.
+// AllocationTracker: wraps any Allocator and counts what goes through it (allocations, frees, live and peak bytes).
+// It keeps a list of live blocks for a leak report.
+// It surrounds every block with guard bytes that are checked on free.
+//
 // USAGE:
 //   core::AllocationTracker tracker{ .m_Parent = core::ArenaAllocator(arena), .m_GuardSize = 16 };
 //   core::Allocator allocator = core::TrackingAllocator(tracker);
@@ -8,8 +10,13 @@
 //   const core::AllocationStats stats = core::GetAllocationStats(tracker);   // m_PeakBytes, m_AllocationCount, ...
 //   core::ReportLeaks(tracker);                 // logs one line per live block, returns how many
 //   core::CheckGuards(tracker);                 // scans every live block's guards, returns how many are broken
-// Cost per block: a 48-byte header (rounded up to the block alignment) plus two guards. Set m_IsThreadSafe for a
-// tracker shared by threads (a spin lock around the bookkeeping); the parent must then be thread-safe too.
+//
+// Cost per block:
+//   - A 48-byte header (rounded up to the block alignment) plus two guards.
+//
+// Threads:
+//   - Set m_IsThreadSafe for a tracker shared by threads (a spin lock around the bookkeeping).
+//   - The parent must then be thread-safe too.
 
 #pragma once
 

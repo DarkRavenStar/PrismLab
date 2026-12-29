@@ -1,20 +1,30 @@
 // Source/Core/SlotTable.h
 // SlotTable: the one slot allocator behind every generational handle (HandlePool<T>, the graph tables, the scene).
-// A slot is an index plus a generation; the generation changes every time the slot is released, so a copy of an old handle
-// reads as stale. The table holds no items: the owner keeps its columns (any number, any type) indexed by the same slot.
-// Plain data and free functions, so a debugger shows the rows as they are: { generation, next free slot or state }.
-// Beside the rows, a bitset of the slots IN USE (one bit per slot, plus a summary bit per 64-bit word that has any bit set)
-// lets loops visit only the live slots: ForEachLiveSlot and NextLiveSlot skip 64 empty slots per zero word and 4096 per zero
-// summary bit, instead of reading every row. Allocation and free stay O(1) through the free list; each flips one bit (and
-// the summary bit when its word turns empty or non-empty).
+//
+// Slots:
+//   - A slot is an index plus a generation.
+//   - The generation changes every time the slot is released, so a copy of an old handle reads as stale.
+//   - The table holds no items. The owner keeps its columns (any number, any type) indexed by the same slot.
+//   - Plain data and free functions, so a debugger shows the rows as they are: { generation, next free slot or state }.
+//
+// Live slots:
+//   - Beside the rows, a bitset of the slots IN USE lets loops visit only the live slots.
+//   - It has one bit per slot, plus a summary bit per 64-bit word that has any bit set.
+//   - ForEachLiveSlot and NextLiveSlot skip 64 empty slots per zero word and 4096 per zero summary bit.
+//   - So they do not read every row.
+//
+// Cost:
+//   - Allocation and free stay O(1) through the free list.
+//   - Each flips one bit, and the summary bit when its word turns empty or non-empty.
 //
 // States of one row (m_NextFreeOrState):
-//   a slot index below SLOT_STATE_EXHAUSTED FREE: it is on the free list and holds the next free slot (or SLOT_INDEX_NONE)
-//   SLOT_STATE_IN_USE                       IN USE: handles with the current generation are valid
-//   SLOT_STATE_RETIRED                      RETIRED: handles read as stale, the slot is kept off the free list; ReviveSlot
-//                                           brings it back with the same handle (undo), ReleaseSlot frees it for good
-//   SLOT_STATE_EXHAUSTED                    EXHAUSTED: generation wrapped past UINT32_MAX; slot is permanently retired off
-//                                           the free list so no freed handle can ever revalidate
+//   - A slot index below SLOT_STATE_EXHAUSTED means FREE.
+//     It is on the free list and holds the next free slot (or SLOT_INDEX_NONE).
+//   - SLOT_STATE_IN_USE means IN USE: handles with the current generation are valid.
+//   - SLOT_STATE_RETIRED means RETIRED: handles read as stale and the slot is kept off the free list.
+//     ReviveSlot brings it back with the same handle (undo), ReleaseSlot frees it for good.
+//   - SLOT_STATE_EXHAUSTED means EXHAUSTED: the generation wrapped past UINT32_MAX.
+//     The slot is permanently retired off the free list, so no freed handle can ever revalidate.
 //
 // USAGE:
 //   core::SlotTable slots = core::CreateSlotTable(1024, allocator);       // m_Rows == nullptr when out of memory

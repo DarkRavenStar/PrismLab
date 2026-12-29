@@ -1,10 +1,15 @@
 // Source/Render/Shaders/PreRotation.hlsli
-// Vulkan pre-rotation in the vertex and pixel shaders of the native Vulkan editor (Source/Editor/VulkanPreRotation.h): on a
-// turned display (an Android phone in landscape) the UI keeps its upright layout, its vertex shaders turn each clip position into
-// the swapchain image, and pixel shaders that work in upright pixels turn SV_Position back. quarterTurns is
-// editor::SurfaceRotation: 0 none, 1 = 90, 2 = 180, 3 = 270 degrees clockwise.
-// The rules repeat editor::SwapchainClipOfDisplayClip and editor::DisplayPointOfSwapchainPoint of Source/Editor/PreRotation.h,
-// tested against the pixel rule in Source/Editor/Tests/PreRotationTests.cpp.
+// Vulkan pre-rotation in the vertex and pixel shaders of the native Vulkan editor (Source/Editor/VulkanPreRotation.h).
+//
+// How it works:
+//   - On a turned display (an Android phone in landscape) the UI keeps its upright layout.
+//   - Its vertex shaders turn each clip position into the swapchain image.
+//   - Pixel shaders that work in upright pixels turn SV_Position back.
+//   - quarterTurns is editor::SurfaceRotation: 0 none, 1 = 90, 2 = 180, 3 = 270 degrees clockwise.
+//
+// Source of the rules:
+//   - They repeat editor::SwapchainClipOfDisplayClip and editor::DisplayPointOfSwapchainPoint of Source/Editor/PreRotation.h.
+//   - Those are tested against the pixel rule in Source/Editor/Tests/PreRotationTests.cpp.
 
 #ifndef PRE_ROTATION_HLSLI
 #define PRE_ROTATION_HLSLI

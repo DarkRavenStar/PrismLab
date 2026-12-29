@@ -1,10 +1,23 @@
 // Source/Core/Bench/RadixSortBench.cpp
-// Not a CTest test: core::RadixSortLsb (8-bit digits) against an 11-bit digit LSD radix sort and std::stable_sort, on 64-bit
-// keys laid out like the draw-item keys of the culling pass (pass, pipeline, mesh, lod, material, depth) with a 32-bit
-// payload. RadixSortLsb takes its digit through the callback and fixes the digit width at 8 bits, so the 11-bit sort is a local
-// copy of the pass the renderer's culling code runs (Render/Cull.cpp, SortDrawItems), kept here as the measuring stick; it
-// is not shared code. Both radix sorts are stable and skip a digit every key shares, so their results must be identical, which
-// the benchmark checks. Prints the median time per size. Run the Release build: EngineCoreRadixSortBench [repeats].
+// Not a CTest test: core::RadixSortLsb (8-bit digits) against an 11-bit digit LSD radix sort and std::stable_sort.
+//
+// Input:
+//   - The keys are 64-bit, laid out like the draw-item keys of the culling pass.
+//   - That layout is pass, pipeline, mesh, lod, material, depth.
+//   - Each key has a 32-bit payload.
+//
+// The 11-bit sort:
+//   - RadixSortLsb takes its digit through the callback and fixes the digit width at 8 bits.
+//   - So the 11-bit sort is a local copy of the pass the renderer's culling code runs (Render/Cull.cpp, SortDrawItems).
+//   - It is kept here as the measuring stick. It is not shared code.
+//
+// Results:
+//   - Both radix sorts are stable and skip a digit every key shares.
+//   - So their results must be identical, which the benchmark checks.
+//   - It prints the median time per size.
+//
+// Usage:
+//   - Run the Release build: EngineCoreRadixSortBench [repeats].
 
 #include <algorithm>
 #include <chrono>

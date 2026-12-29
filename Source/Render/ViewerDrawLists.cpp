@@ -545,12 +545,19 @@ namespace render
 				isGraphBlended ||
 				(!usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND);
 
-			// Single-sided opaque draws before double-sided ones, each group front to back: the two kinds of material have their
-			// own pipeline, so the opaque pass changes it once at most.
-			// The groups are split here, while the material is at hand, and sorted apart: the same order as sorting all of them
-			// and then splitting (both steps are stable), without reading the draws again in sorted (scattered) order.
-			// `!isBlended` changes no result, since a blended draw goes to its own list, but with it MSVC compiles a faster
-			// loop (10,000 draws: 71 us instead of 95 us, PrismLabViewerPrepareBench).
+			// Single-sided opaque draws before double-sided ones, each group front to back.
+			//
+			// Why:
+			//   - The two kinds of material have their own pipeline, so the opaque pass changes it once at most.
+			//
+			// How it works:
+			//   - The groups are split here, while the material is at hand, and sorted apart.
+			//   - The order is the same as sorting all of them and then splitting (both steps are stable).
+			//   - This way the draws are not read again in sorted (scattered) order.
+			//
+			// `!isBlended`:
+			//   - It changes no result, since a blended draw goes to its own list.
+			//   - With it MSVC compiles a faster loop (10,000 draws: 71 us instead of 95 us, PrismLabViewerPrepareBench).
 			const bool isDoubleSidedOpaque = !isBlended && material.m_IsDoubleSided;
 			std::vector<u32>& opaqueTarget = isDoubleSidedOpaque ? lists.m_SortScratch : lists.m_OpaqueDraws;
 			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : opaqueTarget;

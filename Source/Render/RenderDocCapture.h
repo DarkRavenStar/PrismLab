@@ -1,10 +1,18 @@
 // Source/Render/RenderDocCapture.h
 // One frame inside a RenderDoc capture, through RenderDoc's in-application API (ThirdParty/renderdoc/renderdoc_app.h).
-// For the headless tools: an offscreen frame never presents, so RenderDoc sees no frame boundary of its own, and the capture
-// has to be started and ended by the program around the frame it wants (the frame needs no window and no present).
-// Nothing links against RenderDoc: OpenRenderDocCapture loads the library at run time, and only when a tool asks for it.
-// Without RenderDoc (never opened, or the library not found) every call below does nothing.
-// Single-thread use: the calls come from the thread that submits the frame.
+//
+// Why:
+//   - For the headless tools: an offscreen frame never presents, so RenderDoc sees no frame boundary of its own.
+//   - The program has to start and end the capture around the frame it wants.
+//   - The frame needs no window and no present.
+//
+// How it works:
+//   - Nothing links against RenderDoc.
+//   - OpenRenderDocCapture loads the library at run time, and only when a tool asks for it.
+//   - Without RenderDoc (never opened, or the library not found) every call below does nothing.
+//
+// Threads:
+//   - Single-thread use: the calls come from the thread that submits the frame.
 
 #pragma once
 

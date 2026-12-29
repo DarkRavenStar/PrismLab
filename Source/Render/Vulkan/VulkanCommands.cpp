@@ -150,12 +150,18 @@ namespace
 		return true;
 	}
 
-	// Frees the cached set that has gone unused longest, which gives back its row and its room in the cache pool. False
-	// when that set was last bound by a frame that has not completed yet (the open frame, or one still in flight).
-	// Invariant: a set a pending frame has bound is neither freed nor rewritten before the GPU has finished that frame.
-	// The cache decides by the completion watermark m_CompletedFrameIndex (contiguous, advanced from the slots' timeline
-	// tokens), not by "not the current frame": with more than one frame in flight an earlier frame may still read the set.
-	// The caller then falls back to a set of the slot's own transient pools.
+	// Frees the cached set that has gone unused longest, which gives back its row and its room in the cache pool.
+	//
+	// Returns:
+	//   - False when that set was last bound by a frame that has not completed yet (the open frame, or one still in flight).
+	//   - The caller then falls back to a set of the slot's own transient pools.
+	//
+	// Invariant:
+	//   - A set a pending frame has bound is neither freed nor rewritten before the GPU has finished that frame.
+	//
+	// How the cache decides:
+	//   - By the completion watermark m_CompletedFrameIndex (contiguous, advanced from the slots' timeline tokens).
+	//   - Not by "not the current frame": with more than one frame in flight an earlier frame may still read the set.
 	bool EvictCachedSet(render::vulkan::VulkanDevice& vk)
 	{
 		const u32 row = EvictOldestCachedSet(vk.m_DescriptorSetCache, vk.m_CompletedFrameIndex);

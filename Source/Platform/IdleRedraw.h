@@ -1,10 +1,16 @@
 // Source/Platform/IdleRedraw.h
-// Event-driven redraw gate for an interactive loop: once nothing has changed for a while and nothing animates, the loop waits for
-// the next system event (with a keep-alive timeout) instead of drawing the same picture again, so an idle editor costs almost no GPU
-// frames, battery or heat. Plain records and pure functions; the caller does the waiting (SDL_WaitEventTimeout with a null event,
-// which leaves the event in the queue for the loop's own poll).
-// It works beside the frame limiter (FrameLimiter.h): the limiter lowers the rate of the frames that are drawn, this gate skips
-// frames that would show nothing new.
+// Event-driven redraw gate for an interactive loop.
+//
+// How it works:
+//   - Once nothing has changed for a while and nothing animates, the loop waits for the next system event.
+//   - The wait has a keep-alive timeout. The loop does not draw the same picture again.
+//   - So an idle editor costs almost no GPU frames, battery or heat.
+//   - Plain records and pure functions. The caller does the waiting.
+//   - It calls SDL_WaitEventTimeout with a null event, which leaves the event in the queue for the loop's own poll.
+//
+// With the frame limiter (FrameLimiter.h):
+//   - The limiter lowers the rate of the frames that are drawn.
+//   - This gate skips frames that would show nothing new.
 
 #pragma once
 

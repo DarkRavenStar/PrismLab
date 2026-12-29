@@ -1,11 +1,22 @@
 // Source/Render/Tests/GPUCullTest.cpp
-// The GPU-driven tier against the CPU path: for the stress scene, the compute culling must produce the same visible
-// set as render::CullInstances, the same per-mesh counts, offsets that are the prefix sum of those counts, and one indirect
-// draw per mesh slot that points at its bucket. The same per mesh for the rows of both occlusion phases (with a depth test
-// that hides nothing). Also a pass-mask filter and an empty view, and the GPU particles: with the wave-ops tier, the wave
-// simulate kernel keeps the same live list as the per-particle one. Devices limited to one draw per indirect call (the
-// Mali-G78 path, DeviceDesc::m_MaxDrawIndirectCount 1) and to three draw the CPU path's picture with only the buckets that
-// exist, also after meshes with simplified levels are added and removed.
+// The GPU-driven tier against the CPU path.
+//
+// For the stress scene, the compute culling must produce:
+//   - The same visible set as render::CullInstances.
+//   - The same per-mesh counts.
+//   - Offsets that are the prefix sum of those counts.
+//   - One indirect draw per mesh slot that points at its bucket.
+//   - The same per mesh for the rows of both occlusion phases (with a depth test that hides nothing).
+//
+// Also checked:
+//   - A pass-mask filter and an empty view.
+//   - GPU particles: with the wave-ops tier, the wave simulate kernel keeps the same live list as the per-particle one.
+//   - Devices limited to one draw per indirect call, and to three, draw the CPU path's picture.
+//   - They draw it with only the buckets that exist.
+//   - One draw per call is the Mali-G78 path, DeviceDesc::m_MaxDrawIndirectCount 1.
+//   - The same holds after meshes with simplified levels are added and removed.
+//
+// Usage:
 //   PrismLabRenderGPUCullGPUTests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--instances N] [--max-draw-indirect N]
 //   exit 0 = pass, 1 = fail, 77 = skipped
 

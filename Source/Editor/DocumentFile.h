@@ -1,14 +1,25 @@
 // Source/Editor/DocumentFile.h
-// The content of a material document file: versioned JSON, written and read through Source/Reflect. The file is a reflected
-// struct tree (DocumentFile -> DocumentNode, DocumentLink, DocumentValue, DocumentFrame; NodeSettings nested in each node),
-// written and read by reflect::WriteJSON / ReadJSON. There is no hand-written serialiser; a new field in these structs or in
-// NodeSettings.h is in the file after a rebuild. Reading skips unknown keys and keeps defaults for missing ones, so files of
-// older builds load; a file with a newer m_Version than this build reads is refused (ValidateDocumentFile). m_Version and
-// m_Type are required (ReadDocumentText): other JSON does not open as an empty document.
-// Nodes are stored by catalogue name (not row), links and values by node index and socket position, so the file survives a
-// reordered catalogue.
-// Needs the material catalogue; without it every call reports why it cannot work. Nothing here touches the disk:
-// DocumentSave.h saves and opens files, DocumentRecovery.h keeps autosaves.
+// The content of a material document file: versioned JSON, written and read through Source/Reflect.
+//
+// Format:
+//   - The file is a reflected struct tree: DocumentFile -> DocumentNode, DocumentLink, DocumentValue, DocumentFrame.
+//   - NodeSettings is nested in each node.
+//   - It is written and read by reflect::WriteJSON / ReadJSON.
+//   - There is no hand-written serialiser: a new field in these structs or in NodeSettings.h is in the file after a rebuild.
+//
+// How nodes are stored:
+//   - Nodes are stored by catalogue name (not row), so the file survives a reordered catalogue.
+//   - Links and values are stored by node index and socket position.
+//
+// Old and new files:
+//   - Reading skips unknown keys and keeps defaults for missing ones, so files of older builds load.
+//   - A file with a newer m_Version than this build reads is refused (ValidateDocumentFile).
+//   - m_Version and m_Type are required (ReadDocumentText): other JSON does not open as an empty document.
+//
+// Limits:
+//   - Needs the material catalogue: without it every call reports why it cannot work.
+//   - Nothing here touches the disk: DocumentSave.h saves and opens files, DocumentRecovery.h keeps autosaves.
+//
 // Who calls it: DocumentSave.cpp, MaterialXFile.cpp, NodeClipboard.cpp, tests.
 
 #pragma once

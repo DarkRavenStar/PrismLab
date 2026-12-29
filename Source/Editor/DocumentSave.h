@@ -47,13 +47,23 @@ namespace editor
 		void* m_UserData = nullptr;
 	};
 
-	// Writes a temporary file and puts it in the place of `path`. A file that is there already becomes the backup `path` +
-	// BACKUP_FILE_SUFFIX (FileHandling.h) and replaces the previous backup (platform::WriteFileAtomicallyWithBackup). When the
-	// new backup differs from what the save read, another program wrote the file in between. Its content then moves to
-	// FreeReplacedFilePath, which no later save replaces, and the backup gets what the save read. If it cannot be moved, it
-	// stays the backup. `otherWritePath` (optional) receives the path that holds the other program's content, or stays empty. A
-	// failed save leaves the old file and the old backup as they were; when the old backup cannot be renamed back, `error` says
-	// where it is. `stamp` (optional) receives the stamp of what was written.
+	// Writes a temporary file and puts it in the place of `path`.
+	//
+	// Backup:
+	//   - A file that is there already becomes the backup `path` + BACKUP_FILE_SUFFIX (FileHandling.h).
+	//   - It replaces the previous backup (platform::WriteFileAtomicallyWithBackup).
+	//
+	// Another program wrote the file in between:
+	//   - This is the case when the new backup differs from what the save read.
+	//   - Its content then moves to FreeReplacedFilePath, which no later save replaces, and the backup gets what the save read.
+	//   - If it cannot be moved, it stays the backup.
+	//   - `otherWritePath` (optional) receives the path that holds the other program's content, or stays empty.
+	//
+	// Errors:
+	//   - A failed save leaves the old file and the old backup as they were.
+	//   - When the old backup cannot be renamed back, `error` says where it is.
+	//
+	// `stamp` (optional) receives the stamp of what was written.
 	bool SaveDocumentFile
 	(
 		const reflect::Registry& registry,

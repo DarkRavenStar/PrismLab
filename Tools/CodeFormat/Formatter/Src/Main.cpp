@@ -1581,22 +1581,51 @@ namespace
 		return true;
 	}
 
-	// Persistent mode. One request = header line F <nameLen> <textLen> <firstLine> <lastLine>; (lines 1-based, 0 0 = whole
-	// file), then `nameLen` bytes of file name, then `textLen` bytes of text. Answer: R <len> <changed>; then `len` bytes of
-	// formatted text, or E <len>; then a message. The workspace is reused, so a request allocates nothing once warm.
-	// An optional fifth number <origLen> says that `origLen` more bytes follow the text: the text as the author wrote it,
-	// before clang-format. With KeepAuthorBreaks on, the answer then has the author's line breaks put back.
-	// `P` (alone on its line) asks for the settings of the pipeline: R <len> 0; then `MaxRounds <n>` (from .codeformat) and,
-	// when KeepAuthorBreaks is on, `KeepAuthorBreaks 1`; an editor sends the fifth number only after seeing that line, so a
-	// server older than P (which answers P with E) never receives a request it would misread.
+	// Persistent mode.
 	//
-	// Document requests keep the text and tokens between calls (an edit re-lexes only the damaged tokens; a range request
-	// scans only around its lines and answers with edits, not the whole text):
-	//   O <idLen> <textLen>              id, text   open or replace a document            -> K 0
-	//   C <idLen> <offset> <remove> <n>  id, insert apply a byte-offset edit              -> K 0   (E if the id is unknown)
-	//   G <idLen> <first> <last>         id         edits formatting those lines          -> X <len> + per edit
-	//                                               `<offset> <remove> <textLen>` line and the text bytes
-	// A header that cannot be read is answered with E and ends the server: the bytes after it cannot be told from headers.
+	// One request:
+	//   - A header line F <nameLen> <textLen> <firstLine> <lastLine>. Lines are 1-based, 0 0 = whole file.
+	//   - Then `nameLen` bytes of file name, then `textLen` bytes of text.
+	//
+	// Answer:
+	//   - R <len> <changed>, then `len` bytes of formatted text.
+	//   - Or E <len>, then a message.
+	//   - The workspace is reused, so a request allocates nothing once warm.
+	//
+	// The author's line breaks:
+	//   - An optional fifth number <origLen> says that `origLen` more bytes follow the text.
+	//   - Those bytes are the text as the author wrote it, before clang-format.
+	//   - With KeepAuthorBreaks on, the answer then has the author's line breaks put back.
+	//
+	// Settings request:
+	//   - `P` (alone on its line) asks for the settings of the pipeline.
+	//   - The answer is R <len> 0, then `MaxRounds <n>` (from .codeformat).
+	//   - When KeepAuthorBreaks is on, `KeepAuthorBreaks 1` follows.
+	//
+	// Older servers:
+	//   - An editor sends the fifth number only after seeing that line.
+	//   - So a server older than P, which answers P with E, never receives a request it would misread.
+	//
+	// Document requests:
+	//   - They keep the text and tokens between calls.
+	//   - An edit re-lexes only the damaged tokens.
+	//   - A range request scans only around its lines and answers with edits, not the whole text.
+	//
+	// Open or replace a document:
+	//   - O <idLen> <textLen>, followed by: id, text
+	//   - Answer: K 0
+	//
+	// Apply a byte-offset edit:
+	//   - C <idLen> <offset> <remove> <n>, followed by: id, insert
+	//   - Answer: K 0, or E if the id is unknown.
+	//
+	// Get the edits formatting those lines:
+	//   - G <idLen> <first> <last>, followed by: id
+	//   - Answer: X <len> + per edit `<offset> <remove> <textLen>` line and the text bytes.
+	//
+	// Errors:
+	//   - A header that cannot be read is answered with E and ends the server.
+	//   - Why: the bytes after it cannot be told from headers.
 	using Documents = std::map<std::string, codeformat::Document>;
 
 	// Room for the longest header line a request carries.

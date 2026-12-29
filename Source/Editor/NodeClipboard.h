@@ -1,22 +1,39 @@
 // Source/Editor/NodeClipboard.h
-// Copy, cut, paste and duplicate of nodes. The clipboard text is the document format (DocumentFile.h) without frames: the
-// copied nodes with their settings and input values, and the links among them. A link to a node outside the copy is not
-// in it, so neither paste nor duplicate adds, moves or removes a link of an existing node. m_Type is "<document type>
-// nodes" (ClipboardType): a saved document is not taken for a clipboard text, and the nodes of one type of document do
-// not go into another.
-// A DocumentValue of this text holds the stored numbers of the input's row (ui::SocketRow): a colour is r, g, b, a; a
-// vector has its components in [0] onwards, as many as its node type declares (m_ComponentCount), as in a saved
-// document; any other input has its number in [0]. The remaining numbers are 0. A reroute is a node of type "Reroute"
-// with one value, its socket type in [0].
+// Copy, cut, paste and duplicate of nodes.
+//
+// Clipboard text:
+//   - It is the document format (DocumentFile.h) without frames.
+//   - It holds the copied nodes with their settings and input values, and the links among them.
+//   - A link to a node outside the copy is not in it.
+//   - So neither paste nor duplicate adds, moves or removes a link of an existing node.
+//
+// m_Type:
+//   - It is "<document type> nodes" (ClipboardType).
+//   - So a saved document is not taken for a clipboard text.
+//   - The nodes of one type of document do not go into another.
+//
+// Values:
+//   - A DocumentValue of this text holds the stored numbers of the input's row (ui::SocketRow).
+//   - A colour is r, g, b, a.
+//   - A vector has its components in [0] onwards, as many as its node type declares (m_ComponentCount), as in a saved document.
+//   - Any other input has its number in [0].
+//
+// Other values:
+//   - The remaining numbers are 0.
+//   - A reroute is a node of type "Reroute" with one value, its socket type in [0].
 //
 // USAGE:
 //   const editor::DocumentFile copy = editor::CopyNodes(source, canvas.m_IsNodeSelected);
 //   std::vector<std::string> skippedTypes;
 //   editor::NodeInsertion insertion =
 //       editor::PlanNodeInsertion(copy, target.NodeTypes(), target.CanAddReroute(), skippedTypes);
+//
 //   editor::MoveInsertion(insertion, editor::ChoosePasteDelta(insertion, nullptr, target.View().m_Nodes));
 //   target.InsertNodes(insertion, editor::PASTE_STEP_LABEL);
-// Who calls it: the editor's commands (Workspace.cpp, GraphPanel.cpp) through the functions on the workspace below, and tests.
+//
+// Who calls it:
+//   - The editor's commands (Workspace.cpp, GraphPanel.cpp) through the functions on the workspace below.
+//   - Tests.
 
 #pragma once
 

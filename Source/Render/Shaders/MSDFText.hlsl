@@ -1,14 +1,24 @@
 // Source/Render/Shaders/MSDFText.hlsl
 // Text from a multi-channel signed distance field atlas (Source/UI/MSDFText.h). One textured quad per glyph.
-// The edge is a smooth step exactly one screen pixel wide (screenPxRange from fwidth of the uv), so glyphs stay sharp at any zoom
-// with the same atlas; the median of the three channels keeps corners sharp. Weight, outline and shadow are offsets of the same
-// distance. ShadeMSDFPixel in Source/UI/MSDFText.cpp is this code in C++ (the GPU golden test compares them).
-// Output is straight alpha: the pipeline blends with source alpha / one minus source alpha.
-// Resource slots follow SDL GPU: vertex uniforms b0 space1, fragment texture + sampler t0 / s0 space2, fragment uniforms b0 space3.
 //
-// Two fragment entry points share the code: PSMSDFText for the renderer's own pipeline (vertex shader VSMSDFText) and PSMSDFTextSDL for
-// SDL's GPU renderer (SDL_GPURenderState, used by the editor): SDL's vertex shader feeds colour (location 0) and uv (location 1), its draw texture is
-// the atlas at sampler 0, and the uniform buffer at slot 0 is ui::TextUniforms.
+// How it works:
+//   - The edge is a smooth step exactly one screen pixel wide (screenPxRange from fwidth of the uv).
+//   - So glyphs stay sharp at any zoom with the same atlas.
+//   - The median of the three channels keeps corners sharp.
+//   - Weight, outline and shadow are offsets of the same distance.
+//   - ShadeMSDFPixel in Source/UI/MSDFText.cpp is this code in C++ (the GPU golden test compares them).
+//   - Output is straight alpha: the pipeline blends with source alpha / one minus source alpha.
+//
+// Resource slots follow SDL GPU:
+//   - Vertex uniforms b0 space1.
+//   - Fragment texture + sampler t0 / s0 space2.
+//   - Fragment uniforms b0 space3.
+//
+// Two fragment entry points share the code:
+//   - PSMSDFText is for the renderer's own pipeline (vertex shader VSMSDFText).
+//   - PSMSDFTextSDL is for SDL's GPU renderer (SDL_GPURenderState, used by the editor).
+//   - There SDL's vertex shader feeds colour (location 0) and uv (location 1).
+//   - There the draw texture is the atlas at sampler 0, and the uniform buffer at slot 0 is ui::TextUniforms.
 //
 // shader: VSMSDFText vs
 // shader: PSMSDFText ps

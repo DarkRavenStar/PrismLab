@@ -1,10 +1,17 @@
 // Source/Render/Shaders/BindlessCommon.hlsli
 // What the bindless forward shaders of the native Vulkan backend share: ForwardBindless.hlsl (one directional light, ambient) and
-// ForwardEnvironmentBindless.hlsl (image based lighting). The push constants and the heap (set 0: sampled images, samplers,
-// storage buffers), the readers of the three tables (heap-index and buffer-address variants), the vertex interface, and the one
-// place that reads a material: its factors times its textures (base colour, metallic-roughness, normal, occlusion, emissive)
-// as glTF 2.0 defines them. A shader only lights the BindlessSurface this file returns.
-// SPIR-V only (Vulkan 1.3 target).
+// ForwardEnvironmentBindless.hlsl (image based lighting).
+//
+// What is here:
+//   - The push constants and the heap (set 0: sampled images, samplers, storage buffers).
+//   - The readers of the three tables (heap-index and buffer-address variants).
+//   - The vertex interface.
+//   - The one place that reads a material: its factors times its textures, as glTF 2.0 defines them.
+//   - Those textures are base colour, metallic-roughness, normal, occlusion and emissive.
+//
+// Use:
+//   - A shader only lights the BindlessSurface this file returns.
+//   - SPIR-V only (Vulkan 1.3 target).
 
 #pragma once
 

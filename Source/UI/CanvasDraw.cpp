@@ -1,11 +1,19 @@
 // Source/UI/CanvasDraw.cpp
-// DrawCanvas: one frame of the node canvas, and the drawing of its grid, frames, box select and tooltips. The other parts are
-// in CanvasInput.cpp, CanvasCards.cpp, CanvasLinks.cpp, CanvasText.cpp and CanvasOverlay.cpp (shared: CanvasParts.h).
-// Draw order (layers, each one a section of DrawCanvasLayers): background and grid; frame chrome; frame text; links; card chrome;
-// card text; bypassed titles' strike-through lines; live link, selection box, hint, overlay buttons and minimap with their text.
-// MSDF text is queued (CanvasState::m_TextBatch) and drawn in one batch per layer (Painter::FlushText), so a layer's text is one
-// begin callback, one draw and one end callback: after the frames, after the cards, and after the overlays. A layer splits earlier
-// only when a shape about to be drawn overlaps a shape whose text is still queued (RectOverlapGrid), so the order on screen stays exact.
+// DrawCanvas: one frame of the node canvas, and the drawing of its grid, frames, box select and tooltips.
+//
+// The other parts are in CanvasInput.cpp, CanvasCards.cpp, CanvasLinks.cpp, CanvasText.cpp and CanvasOverlay.cpp.
+// They share CanvasParts.h.
+//
+// Draw order (layers, each one a section of DrawCanvasLayers):
+//   - Background and grid; frame chrome; frame text; links; card chrome; card text; bypassed titles' strike-through lines.
+//   - Then live link, selection box, hint, overlay buttons and minimap with their text.
+//
+// Text:
+//   - MSDF text is queued (CanvasState::m_TextBatch) and drawn in one batch per layer (Painter::FlushText).
+//   - So a layer's text is one begin callback, one draw and one end callback.
+//   - That happens after the frames, after the cards, and after the overlays.
+//   - A layer splits earlier only when a shape about to be drawn overlaps a shape whose text is still queued (RectOverlapGrid).
+//   - So the order on screen stays exact.
 
 #include <algorithm>
 #include <cfloat>

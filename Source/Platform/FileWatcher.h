@@ -1,12 +1,20 @@
 // Source/Platform/FileWatcher.h
 // Reports file changes under one directory, meant for shader and asset hot reload.
-// Not used by the application yet; only tests use it. It builds as engine::platform_study.
-// A watcher is a plain record owned by the caller; the calls are free functions.
 //
-// No thread is started here. PollFileWatcher never blocks and is meant to be called from the frame loop or a job; one
-// caller at a time. The operating system queues changes between polls.
-//   Windows: ReadDirectoryChangesW with OVERLAPPED I/O on one directory handle; the poll checks the completed read.
-//   Linux, Android, OpenHarmony/HarmonyOS: a non-blocking inotify descriptor with one watch per directory.
+// Status:
+//   - Not used by the application yet. Only tests use it.
+//   - It builds as engine::platform_study.
+//   - A watcher is a plain record owned by the caller. The calls are free functions.
+//
+// Threads:
+//   - No thread is started here.
+//   - PollFileWatcher never blocks and is meant to be called from the frame loop or a job.
+//   - One caller at a time.
+//   - The operating system queues changes between polls.
+//
+// Backends:
+//   - Windows: ReadDirectoryChangesW with OVERLAPPED I/O on one directory handle. The poll checks the completed read.
+//   - Linux, Android, OpenHarmony/HarmonyOS: a non-blocking inotify descriptor with one watch per directory.
 //
 // USAGE:
 //   platform::FileWatcher watcher;

@@ -1,9 +1,17 @@
 // Source/Render/Shaders/ForwardEnvironment.hlsl
-// The forward renderer with an environment attached (Renderer.h SetRendererEnvironment): the instances of Forward.hlsl lit by
-// image based lighting only (PBRLighting.hlsli), and the environment drawn behind them. Both write display values (exposure,
-// filmic curve, sRGB) straight into the RGBA8 target. The surface pixel shader pairs with VSMain of Forward.hlsl.
-// Resource slots (SDL GPU convention): specular cube t0 and BRDF table t1 in space2, materials t2/space2, fragment
-// constants b0/space3, sky vertex constants b0/space1.
+// The forward renderer with an environment attached (Renderer.h SetRendererEnvironment).
+//
+// What it draws:
+//   - The instances of Forward.hlsl, lit by image based lighting only (PBRLighting.hlsli).
+//   - The environment, behind them.
+//   - Both write display values (exposure, filmic curve, sRGB) straight into the RGBA8 target.
+//   - The surface pixel shader pairs with VSMain of Forward.hlsl.
+//
+// Resource slots (SDL GPU convention):
+//   - Specular cube t0 and BRDF table t1 in space2.
+//   - Materials t2/space2.
+//   - Fragment constants b0/space3.
+//   - Sky vertex constants b0/space1.
 //
 // shader: PSEnvironment ps
 // shader: VSSky vs

@@ -1,15 +1,26 @@
 // Source/Render/Vulkan/VulkanDevice.h
-// Native Vulkan 1.3 backend of render::Device (internal: only the Device*.cpp files, the frame-graph executor and the Vulkan
-// sources include it). The native objects of each resource live in arrays indexed by the resource's HandlePool slot, so a
-// Device handle names both the shared record (size, format) and the Vulkan objects.
+// Native Vulkan 1.3 backend of render::Device.
 //
-// Binding: compat layouts mirror SDL GPU's sets (see Device.h) so every SPIR-V blob runs on both backends; descriptor sets for
-// a tuple of resources are written once and cached (DescriptorSetCache.h: a fixed capacity, the set unused longest goes
-// first). Bindless pipelines use one global heap set plus push constants.
-// Synchronisation: one frame in flight (EndFrame waits for the GPU with any frame slot count); a full memory barrier at the
-// start of a frame while an earlier one is still in flight; pass-boundary memory barriers;
-// one tracked layout per image (attachments move to the attachment layout for a pass and back to their resting layout after
-// it; compute storage textures rest in GENERAL, where they are both written and sampled).
+// Access:
+//   - Internal: only the Device*.cpp files, the frame-graph executor and the Vulkan sources include it.
+//
+// Resources:
+//   - The native objects of each resource live in arrays indexed by the resource's HandlePool slot.
+//   - So a Device handle names both the shared record (size, format) and the Vulkan objects.
+//
+// Binding:
+//   - Compat layouts mirror SDL GPU's sets (see Device.h) so every SPIR-V blob runs on both backends.
+//   - Descriptor sets for a tuple of resources are written once and cached.
+//   - The cache is DescriptorSetCache.h: a fixed capacity, the set unused longest goes first.
+//   - Bindless pipelines use one global heap set plus push constants.
+//
+// Synchronisation:
+//   - One frame in flight (EndFrame waits for the GPU with any frame slot count).
+//   - A full memory barrier at the start of a frame while an earlier one is still in flight.
+//   - Pass-boundary memory barriers.
+//   - One tracked layout per image.
+//   - Attachments move to the attachment layout for a pass and back to their resting layout after it.
+//   - Compute storage textures rest in GENERAL, where they are both written and sampled.
 
 #pragma once
 

@@ -1,12 +1,23 @@
 // Source/Jobs/Bench/JobsBurstBench.cpp
 // Burst latency of the job system: submit N tiny jobs, Wait, repeat, with an idle gap between rounds.
-// Exposes sleep and wake-up cost: after a long gap the workers sleep, so the first jobs of the next burst pay the wake-up.
-// Usage: EngineJobsBurstBench [workers] [rounds]   prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
-// Exit code: 0 on success, 1 for a bad argument or when the jobs left a zero checksum (none ran).
-// Why it exists: JobsBench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
-// varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
-// fully asleep workers. Its numbers for the wake-up handshake (m_IsWakePending) are in
-// Docs/Modules/Jobs.md ("Wake-up cost: burst latency").
+//
+// What it exposes:
+//   - Sleep and wake-up cost.
+//   - After a long gap the workers sleep, so the first jobs of the next burst pay the wake-up.
+//
+// Usage:
+//   - EngineJobsBurstBench [workers] [rounds]
+//   - It prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
+//   - Exit code: 0 on success, 1 for a bad argument or when the jobs left a zero checksum (none ran).
+//
+// Why it exists:
+//   - JobsBench keeps the workers fed, so it never shows the cost of waking sleeping workers.
+//   - This one varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us).
+//   - That covers polling, just-asleep and fully asleep workers.
+//
+// Numbers:
+//   - Its numbers for the wake-up handshake (m_IsWakePending) are in Docs/Modules/Jobs.md.
+//     See "Wake-up cost: burst latency" there.
 
 #if !JOBS_ENABLE_VARIANTS
 #error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"

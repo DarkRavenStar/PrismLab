@@ -1,14 +1,22 @@
 // Source/Render/Shaders/Particles.hlsl
-// GPU particles: the simulation, the list of live particles and the indirect draw arguments are all written by compute kernels;
-// the CPU only says how much time passed. Three kernels run in order, then one indirect indexed draw of camera-facing quads:
-//   CSReset     zero the live counter
-//   CSSimulate  one thread per particle: move a live particle (or respawn a dead one with some probability), and append every
-//               live particle to the list of live ones (atomic counter)
-//               CSSimulateWave does the same with one atomic add per wave, on devices with the wave-ops tier
-//   CSDrawArguments      one thread: turn the counter into the instance count of the indirect draw command
-//   VSParticle / PSParticle   draw the live list as quads (opaque cut-out discs: the pipeline does not enable blending)
-// Resource slots follow SDL GPU: compute read-write storage u0.. space1, compute uniforms b0 space2; vertex read-only storage
-// t0.. space0, vertex uniforms b0 space1.
+// GPU particles: compute kernels write the simulation, the list of live particles and the indirect draw arguments.
+//
+// How it works:
+//   - The CPU only says how much time passed.
+//   - Three kernels run in order, then one indirect indexed draw of camera-facing quads.
+//
+// Kernels and draw:
+//   - CSReset: zero the live counter.
+//   - CSSimulate: one thread per particle. Move a live particle, or respawn a dead one with some probability.
+//   - CSSimulate appends every live particle to the list of live ones (atomic counter).
+//   - CSSimulateWave does the same with one atomic add per wave, on devices with the wave-ops tier.
+//   - CSDrawArguments: one thread. Turn the counter into the instance count of the indirect draw command.
+//   - VSParticle / PSParticle: draw the live list as quads.
+//   - The quads are opaque cut-out discs: the pipeline does not enable blending.
+//
+// Resource slots follow SDL GPU:
+//   - Compute read-write storage u0.. space1, compute uniforms b0 space2.
+//   - Vertex read-only storage t0.. space0, vertex uniforms b0 space1.
 //
 // shader: CSReset cs
 // shader: CSSimulate cs

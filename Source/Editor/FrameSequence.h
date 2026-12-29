@@ -1,10 +1,16 @@
 // Source/Editor/FrameSequence.h
-// The numbered PNG sequence of `--tour-frames` and `--selftest-frames`, written in parallel: the frame loop reads the picture
-// back (it must, on the thread that owns the renderer) and hands it over; a job of the job system converts it, encodes the
-// PNG once and writes it to every numbered file it fills (a self-test frame repeats to fit the video). A fixed ring of
-// slots bounds the memory: when every slot is busy the frame loop waits for the oldest one.
-// Saving every numbered file with SDL_SavePNG on the frame loop is too slow for a recording; this writer
-// encodes once per picture on a job.
+// The numbered PNG sequence of `--tour-frames` and `--selftest-frames`, written in parallel.
+//
+// How it works:
+//   - The frame loop reads the picture back (it must, on the thread that owns the renderer) and hands it over.
+//   - A job of the job system converts it, encodes the PNG once and writes it to every numbered file it fills.
+//   - A self-test frame repeats to fit the video.
+//
+// Memory: a fixed ring of slots bounds it. When every slot is busy the frame loop waits for the oldest one.
+//
+// Why:
+//   - Saving every numbered file with SDL_SavePNG on the frame loop is too slow for a recording.
+//   - This writer encodes once per picture on a job.
 
 #pragma once
 

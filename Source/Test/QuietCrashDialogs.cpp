@@ -1,10 +1,17 @@
 // Source/Test/QuietCrashDialogs.cpp
-// Compiled into every test executable (an INTERFACE source of engine::quiet_crash_dialogs, which
-// engine::doctest links). A failed assert, abort() or crash then ends the test with an error code and a message on
-// stderr, which ctest records, instead of a dialog box that waits for a click. A box such as the Debug C runtime's
-// "Debug Error! abort() has been called" blocks an unattended test run until its timeout.
-// Every Windows build turns off the system's own boxes; only a build against the Microsoft C runtime has the runtime's
-// boxes too. Elsewhere this file compiles to nothing.
+// Compiled into every test executable (an INTERFACE source of engine::quiet_crash_dialogs, which engine::doctest links).
+//
+// Why:
+//   - A failed assert, abort() or crash then ends the test with an error code and a message on stderr.
+//   - ctest records that message.
+//   - Without it, a dialog box waits for a click.
+//   - A box such as the Debug C runtime's "Debug Error! abort() has been called" blocks an unattended
+//     test run until its timeout.
+//
+// Platforms:
+//   - Every Windows build turns off the system's own boxes.
+//   - Only a build against the Microsoft C runtime has the runtime's boxes too.
+//   - Elsewhere this file compiles to nothing.
 
 #if defined(_WIN32)
 #include <windows.h>

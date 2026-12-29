@@ -1,9 +1,21 @@
 // Tools/Common/FastWalk.h
-// Lists every regular file below some folders together with its size and last-write time, taken from the directory listing itself:
-// no per-file open, no per-file stat. Windows: FindFirstFileExW with FindExInfoBasic (no short names) and FIND_FIRST_EX_LARGE_FETCH
-// (one big directory read) fill WIN32_FIND_DATAW with everything a cache key needs. Elsewhere: std::filesystem's directory
-// iterator. Every directory is one task of a small worker pool, so a deep folder is listed by several cores at once. Paths in and
-// out are UTF-8 on every platform (the walk works on UTF-16 names on Windows). Header-only.
+// Lists every regular file below some folders together with its size and last-write time.
+//
+// How it works:
+//   - Size and time are taken from the directory listing itself: no per-file open, no per-file stat.
+//   - Every directory is one task of a small worker pool, so a deep folder is listed by several cores at once.
+//
+// Windows:
+//   - FindFirstFileExW with FindExInfoBasic (no short names) and FIND_FIRST_EX_LARGE_FETCH (one big directory read).
+//   - These fill WIN32_FIND_DATAW with everything a cache key needs.
+//
+// Elsewhere: std::filesystem's directory iterator.
+//
+// Paths:
+//   - In and out they are UTF-8 on every platform.
+//   - The walk works on UTF-16 names on Windows.
+//
+// Header-only.
 
 #pragma once
 

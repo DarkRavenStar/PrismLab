@@ -1,11 +1,21 @@
 // Source/Render/ModelShowcase.h
 // The model showcase: many copies of loaded models (glTF assets) in the stress scene's lattice, so the GPU-driven path draws
-// real meshes with real material factors instead of five primitives. Host-free. The result is a StressScene, so every tool and
-// test that takes a stress scene (cull paths, benchmarks, screenshots) takes the showcase too.
-// Textures: CreateModelShowcase stays host-free, so it only numbers the images a material reads (ShowcaseTextures) and
-// writes that number into the material's texture fields; UploadShowcaseTextures (ModelImages.h) uploads the images through
-// the shared model image helper and replaces the numbers by bindless heap indices. They need the native Vulkan bindless
-// tier; without it the upload fails and the showcase is not drawn (there is no stand-in colour).
+// real meshes with real material factors instead of five primitives.
+//
+// Use:
+//   - Host-free.
+//   - The result is a StressScene, so every tool and test that takes a stress scene takes the showcase too.
+//   - That covers cull paths, benchmarks and screenshots.
+//
+// Textures:
+//   - CreateModelShowcase stays host-free, so it only numbers the images a material reads (ShowcaseTextures).
+//   - It writes that number into the material's texture fields.
+//   - UploadShowcaseTextures (ModelImages.h) uploads the images through the shared model image helper.
+//   - It replaces the numbers by bindless heap indices.
+//
+// Limits:
+//   - Both need the native Vulkan bindless tier.
+//   - Without it the upload fails and the showcase is not drawn (there is no stand-in colour).
 
 #pragma once
 

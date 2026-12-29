@@ -1,9 +1,16 @@
 // Source/Core/SIMD.h
-// A small 4-wide float vector (Float4) with one backend chosen at compile time: SSE2, SSE4.1 or AVX2 on x86-64, NEON on
-// ARM64 (Android, OpenHarmony/HarmonyOS, Apple silicon, Windows on ARM), or plain scalar code anywhere else. Math.h builds its
-// matrix, point, sphere and frustum functions on it. Only operations that every backend has are here, and no fused
-// multiply-add, so each backend sums in the scalar code's order; results are bit-identical unless the
-// compiler fuses the scalar code (IS_BITWISE_EXACT, see Docs/Modules/Core.md).
+// A small 4-wide float vector (Float4) with one backend chosen at compile time.
+// Math.h builds its matrix, point, sphere and frustum functions on it.
+//
+// Backends:
+//   - SSE2, SSE4.1 or AVX2 on x86-64.
+//   - NEON on ARM64 (Android, OpenHarmony/HarmonyOS, Apple silicon, Windows on ARM).
+//   - Plain scalar code anywhere else.
+//
+// Exactness:
+//   - Only operations that every backend has are here.
+//   - There is no fused multiply-add, so each backend sums in the scalar code's order.
+//   - Results are bit-identical unless the compiler fuses the scalar code (IS_BITWISE_EXACT, see Docs/Modules/Core.md).
 
 #pragma once
 

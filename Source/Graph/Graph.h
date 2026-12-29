@@ -1,19 +1,28 @@
 // Source/Graph/Graph.h
-// Typed node graph as data tables: SOA node, socket and link tables on core::HandlePool, type rules,
-// topological-order cache, undo.
+// Typed node graph as data tables: SOA node, socket and link tables on core::HandlePool, type rules.
+// It also has a topological-order cache and undo.
+//
 // Plain structs of columns plus free functions that take `Graph&`.
-// Why DOD here: a graph document is edited and traversed by handle (link -> socket -> node), which is random access,
-// and every hop is one array load by slot index.
+//
+// Why DOD here:
+//   - A graph document is edited and traversed by handle (link -> socket -> node), which is random access.
+//   - Every hop is one array load by slot index.
+//
 // The three ideas of this file:
 //   1. Tables = a core::HandlePool (slot bookkeeping) + one std::vector per column (structure of arrays).
-//   2. A version counter: m_StructureVersion bumps on every topology change, TopologicalOrderCache::m_BuiltVersion remembers which
-//      version the cached topological order belongs to, so TopologicalOrder rebuilds lazily and only when needed.
-//   3. Undo / redo through the undo tree (Source/Undo, domain GRAPH_CHANGES) and RETIRED rows (HandlePoolLifecycle.h): a
-//      removed row keeps its slot, so undo brings back the same handle and later changes still point at the right objects.
-//      A retired row stays retired until the history forgets the change that could bring it back (ClearHistory, a
-//      cancelled group, or pruning past the step limit, undo::DEFAULT_STEP_LIMIT by default).
-// Who calls it: the prismlab editor (Source/Editor/GraphDocument.h) and the material code
-// (Source/Material/NodeCatalog.h, Compiler.h), plus the tests and the benchmark in Source/Graph.
+//   2. A version counter: m_StructureVersion bumps on every topology change.
+//      TopologicalOrderCache::m_BuiltVersion remembers which version the cached topological order belongs to.
+//      So TopologicalOrder rebuilds lazily and only when needed.
+//
+//   3. Undo / redo through the undo tree (Source/Undo, domain GRAPH_CHANGES) and RETIRED rows (HandlePoolLifecycle.h).
+//      A removed row keeps its slot, so undo brings back the same handle and later changes still point at the right objects.
+//      A retired row stays retired until the history forgets the change that could bring it back.
+//      That is ClearHistory, a cancelled group, or pruning past the step limit, undo::DEFAULT_STEP_LIMIT by default.
+//
+// Who calls it:
+//   - The prismlab editor (Source/Editor/GraphDocument.h).
+//   - The material code (Source/Material/NodeCatalog.h, Compiler.h).
+//   - The tests and the benchmark in Source/Graph.
 
 #pragma once
 

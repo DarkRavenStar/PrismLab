@@ -1,11 +1,22 @@
 // Source/Editor/Tests/MemorySoakTests.cpp
-// A memory soak: 10,000 frames of graph edits (add, move, wrap in a frame, undo, redo) and the per-frame view build, all
-// through one AllocationTracker. A document is closed and a new one opened every 500 frames, as a person does; the undo tree of
-// an open document keeps every branch by design (bounded by its byte limit), so its arrays grow slowly while it is open.
-// What must hold: after a warm-up the number of live blocks inside a document stays exactly flat (a block leaked per frame
-// would add hundreds), closing a document returns every tracked byte (no leaked block, no broken guard), and the process-wide
-// heap stays within its caching tolerance across the remaining documents (catching leaks in UndoHistory and other plain
-// allocations). Runs in about a second.
+// A memory soak: 10,000 frames of graph edits and the per-frame view build, all through one AllocationTracker.
+//
+// The load:
+//   - The edits are add, move, wrap in a frame, undo and redo.
+//   - A document is closed and a new one opened every 500 frames, as a person does.
+//   - The undo tree of an open document keeps every branch by design (bounded by its byte limit).
+//   - So its arrays grow slowly while it is open.
+//
+// What must hold:
+//   - After a warm-up the number of live blocks inside a document stays exactly flat.
+//   - A block leaked per frame would add hundreds.
+//   - Closing a document returns every tracked byte (no leaked block, no broken guard).
+//
+// Whole process:
+//   - The process-wide heap stays within its caching tolerance across the remaining documents.
+//   - That last check catches leaks in UndoHistory and other plain allocations.
+//
+// Runs in about a second.
 
 #include <cstddef>
 #include <vector>

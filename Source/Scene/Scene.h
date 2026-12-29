@@ -1,7 +1,10 @@
 // Source/Scene/Scene.h
-// The editor scene as data tables (DOD): a struct of arrays with one row per node, generational handles for the editor, rows kept
-// in level order (every parent row is before its children, rows of one depth are contiguous), world transforms propagated level
-// by level as a job, and the saved columns reflected so the inspector and the JSON file work through Source/Reflect.
+// The editor scene as data tables (DOD): a struct of arrays with one row per node, generational handles for the editor.
+//
+// Tables:
+//   - Rows are kept in level order: every parent row is before its children, rows of one depth are contiguous.
+//   - World transforms are propagated level by level as a job.
+//   - The saved columns are reflected so the inspector and the JSON file work through Source/Reflect.
 //
 // Usage:
 //   scene::SceneTables scene;
@@ -11,10 +14,16 @@
 //   scene::UpdateTransforms(scene, jobSystem);                             // ParallelFor per hierarchy level
 //   const core::Affine& world = scene::WorldOf(scene, child);
 //
-// Rows move only inside FlushStructure (Update and every row reader call it): CreateNode appends, SetParent edits the parent
-// column, DestroyNode marks the subtree; the next flush counting-sorts the rows by depth. ReviveNodes and SetSiblingIndex
-// (undo) place rows themselves. Handles stay valid across a flush, row numbers do not.
-// The supported renderer link is ModelScene.h ExportInstanceWorlds; the editor compares m_TransformVersion before exporting.
+// When rows move:
+//   - Rows move only inside FlushStructure (Update and every row reader call it).
+//   - CreateNode appends, SetParent edits the parent column, DestroyNode marks the subtree.
+//   - The next flush counting-sorts the rows by depth.
+//   - ReviveNodes and SetSiblingIndex (undo) place rows themselves.
+//   - Handles stay valid across a flush, row numbers do not.
+//
+// Renderer:
+//   - The supported renderer link is ModelScene.h ExportInstanceWorlds.
+//   - The editor compares m_TransformVersion before exporting.
 
 #pragma once
 

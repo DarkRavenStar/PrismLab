@@ -1,9 +1,17 @@
 // Source/Render/PackedVertex.h
 // The model viewer's vertex: 28 bytes in one stream. The position stays 32-bit float; the normal and the tangent are
-// octahedral codes of two signed 16-bit values each, and the texture coordinates are half floats. Shaders/PBR.hlsl decodes
-// the directions (OctahedralDecode, DecodeTangent). Host-free, tested on every compiler.
-// Precision: a decoded direction is within 0.01 degrees of the original. A half float has 11 significant bits, so the step
-// between two texture coordinates doubles with their size: 1/2048 just below 1, 1/32 between 32 and 64.
+//
+// Layout:
+//   - The position stays 32-bit float.
+//   - The normal and the tangent are octahedral codes of two signed 16-bit values each.
+//   - The texture coordinates are half floats.
+//   - Shaders/PBR.hlsl decodes the directions (OctahedralDecode, DecodeTangent).
+//   - Host-free, tested on every compiler.
+//
+// Precision:
+//   - A decoded direction is within 0.01 degrees of the original.
+//   - A half float has 11 significant bits, so the step between two texture coordinates doubles with their size.
+//   - It is 1/2048 just below 1 and 1/32 between 32 and 64.
 
 #pragma once
 

@@ -1,12 +1,15 @@
 // Source/Reflect/Bench/ReflectBench.cpp
-// Runtime measurements over the table reflection fixture (Fixture200.h); prints one line per measurement, `name value unit`.
-//   register   MetaRegister + Finalize of the 200-struct fixture
-//   iterate    sum of every numeric field of 10k objects through FieldInfo tables
-//   lookup     FindField by name, 1M lookups over the 10 field names
-//   write      WriteJSON of 10k objects (one vector)
-//   read       ReadJSON of the same text
-//   binary_write/read: WriteBinary and ReadBinary of the same 10k objects (with strings and small vectors)
-//   bulk_*: JSON and binary of 1M tightly packed points, where binary copies whole runs
+// Runtime measurements over the table reflection fixture (Fixture200.h).
+// Prints one line per measurement, `name value unit`.
+//
+// Measurements:
+//   - register: MetaRegister + Finalize of the 200-struct fixture.
+//   - iterate: sum of every numeric field of 10k objects through FieldInfo tables.
+//   - lookup: FindField by name, 1M lookups over the 10 field names.
+//   - write: WriteJSON of 10k objects (one vector).
+//   - read: ReadJSON of the same text.
+//   - binary_write/read: WriteBinary and ReadBinary of the same 10k objects (with strings and small vectors).
+//   - bulk_*: JSON and binary of 1M tightly packed points, where binary copies whole runs.
 
 #include <algorithm>
 #include <chrono>

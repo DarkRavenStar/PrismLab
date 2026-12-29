@@ -1,43 +1,67 @@
 // Source/Render/GLTFImport.h
 // Guide: Docs/Learn/06-AssetImport.md
-// glTF 2.0 importer (.gltf, .glb, embedded or external buffers and images) on cgltf and stb_image. Host-free: it produces a
-// ModelAsset (ModelAsset.h) and never touches the GPU, so it is tested on every compiler.
+// glTF 2.0 importer (.gltf, .glb, embedded or external buffers and images) on cgltf and stb_image.
+// Host-free: it produces a ModelAsset (ModelAsset.h) and never touches the GPU, so it is tested on every compiler.
 //
-// What is imported: triangle primitives (positions, normals, UV sets 0 and 1, indices; missing normals are computed flat), the
-// metallic-roughness material with its five textures, the glTF samplers (wrap and filter modes), alpha modes,
-// KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume / sheen, the
-// scene's node hierarchy flattened into world transforms, the file's copyright text, KHR_lights_punctual lights
-// (ModelAsset::m_Lights). What is not (reported in GLTFReport::m_Warnings, never a failure): skins, animations, morph targets,
-// cameras, sparse accessors beyond what cgltf unpacks, EXT_mesh_gpu_instancing, KHR_materials_iridescence / anisotropy / unlit,
-// specular-glossiness materials, any other extension the file names, non-triangle primitives, images in formats stb_image
-// cannot decode (KTX2, WebP).
+// What is imported:
+//   - Triangle primitives: positions, normals, UV sets 0 and 1, indices. Missing normals are computed flat.
+//   - The metallic-roughness material with its five textures, alpha modes and the glTF samplers (wrap and filter modes).
+//   - KHR_texture_transform and KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume / sheen.
+//   - The scene's node hierarchy flattened into world transforms, and the file's copyright text.
+//   - KHR_lights_punctual lights (ModelAsset::m_Lights).
 //
-// Colour space: an image that colour slots read is sRGB (ModelImage::m_IsSrgb). When data slots read the same image too,
-// they get a linear copy of it, appended to ModelAsset::m_Images after the file's own images. Two textures the shader reads through
-// one slot (sheen colour + roughness, transmission + thickness) in two different images get one packed image, appended the same way.
+// What is not imported (reported in GLTFReport::m_Warnings, never a failure):
+//   - Skins, animations, morph targets, cameras, sparse accessors beyond what cgltf unpacks.
+//   - EXT_mesh_gpu_instancing, KHR_materials_iridescence / anisotropy / unlit, specular-glossiness materials.
+//   - Any other extension the file names, non-triangle primitives.
+//   - Images in formats stb_image cannot decode (KTX2, WebP).
 //
-// Compressed geometry: EXT_meshopt_compression buffer views are decoded (GLTFMeshopt.h) unless
-// GLTFImportOptions::m_AreMeshoptViewsDecoded is false.
+// Colour space:
+//   - An image that colour slots read is sRGB (ModelImage::m_IsSrgb).
+//   - When data slots read the same image too, they get a linear copy of it.
+//   - The copy is appended to ModelAsset::m_Images after the file's own images.
+//   - The shader reads some texture pairs through one slot: sheen colour + roughness, transmission + thickness.
+//   - Such a pair in two different images gets one packed image, appended the same way.
 //
-// What is refused: a file whose extensionsRequired lists an extension this importer does not implement (for example
-// KHR_draco_mesh_compression), as the glTF specification asks; the error names the extension. A
-// primitive whose accessors cannot be read in full (a buffer without data) is skipped with a warning. External files (buffers
-// and images) are read only from the model's folder and below: a URI that climbs out with "..", or is absolute, a UNC path
-// or another scheme, is not read (a buffer: the import fails; an image: a warning). Images larger than
-// MAX_DECODED_IMAGE_PIXELS (ImageDecode.h) are refused from their header, before any pixel memory is allocated.
+// Compressed geometry:
+//   - EXT_meshopt_compression buffer views are decoded (GLTFMeshopt.h).
+//   - Not when GLTFImportOptions::m_AreMeshoptViewsDecoded is false.
 //
-// Mirrored nodes: an instance whose world transform has a negative determinant is marked ModelInstance::m_IsMirrored (its
-// triangles' winding is reversed on screen).
+// What is refused:
+//   - A file whose extensionsRequired lists an extension this importer does not implement, as the glTF specification asks.
+//   - KHR_draco_mesh_compression is one example. The error names the extension.
+//   - A primitive whose accessors cannot be read in full (a buffer without data) is skipped with a warning.
 //
-// Tangents: a TANGENT attribute (VEC4) is imported as is; a primitive whose material has a normal texture and no tangents gets
-// MikkTSpace tangents (GLTFImportOptions::m_AreTangentsGenerated), which splits vertices at seams before the mesh optimisation.
+// External files (buffers and images):
+//   - They are read only from the model's folder and below.
+//   - A URI that climbs out with "..", or is absolute, a UNC path or another scheme, is not read.
+//   - For a buffer the import fails. For an image there is a warning.
 //
-// Mesh optimisation: unless GLTFImportOptions::m_IsMeshOptimized is false, every primitive gets its triangles reordered for the
-// GPU vertex cache and its vertices for the vertex fetch (same triangles, so the picture does not change), and optionally LOD
-// levels (ModelPrimitive::m_Lods); the figures are in GLTFReport::m_MeshOptimization.
+// Limits:
+//   - Images larger than MAX_DECODED_IMAGE_PIXELS (ImageDecode.h) are refused from their header.
+//   - That happens before any pixel memory is allocated.
 //
-// Parallel decoding: images are decoded one task each on the job system the caller passes in GLTFImportOptions (the importer
-// never creates threads or reads a global); without one they decode one after the other. The result is identical either way.
+// Mirrored nodes:
+//   - An instance whose world transform has a negative determinant is marked ModelInstance::m_IsMirrored.
+//   - Its triangles' winding is reversed on screen.
+//
+// Tangents:
+//   - A TANGENT attribute (VEC4) is imported as is.
+//   - A primitive with a normal texture on its material and no tangents gets MikkTSpace tangents.
+//   - That is GLTFImportOptions::m_AreTangentsGenerated.
+//   - It splits vertices at seams before the mesh optimisation.
+//
+// Mesh optimisation (unless GLTFImportOptions::m_IsMeshOptimized is false):
+//   - Every primitive gets its triangles reordered for the GPU vertex cache and its vertices for the vertex fetch.
+//   - They are the same triangles, so the picture does not change.
+//   - Optionally it also gets LOD levels (ModelPrimitive::m_Lods).
+//   - The figures are in GLTFReport::m_MeshOptimization.
+//
+// Threads:
+//   - Images are decoded one task each on the job system the caller passes in GLTFImportOptions.
+//   - The importer never creates threads or reads a global.
+//   - Without a job system they decode one after the other.
+//   - The result is identical either way.
 
 #pragma once
 

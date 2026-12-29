@@ -1,28 +1,55 @@
 # Tools/StructLayout.py
 """Struct layout report: which records of the headers waste the most bytes on padding.
 
-Usage: python -I Tools/StructLayout.py [HEADER ...] [--min-percent N] [--output FILE] [--target TRIPLE] [--exclude REGEX]
-                                       [--include-dir DIR ...] [--clang PATH]
-HEADER is a path as the #include lines of the project write it, relative to Source/ (Render/Mesh.h); the default list is
-DEFAULT_HEADERS. The tool finds clang++ (LLVM_ROOT, the LLVM folder of the Visual Studio found through vswhere, a LLVM install,
-then PATH; the same search as Tools/Toolchains.py), compiles one translation unit that includes the headers with
-`-fsyntax-only -Xclang -fdump-record-layouts-complete`, reads the size, alignment and field offsets of every record from the
-dump, and prints the records whose padding is more than --min-percent (default 10) of their size, the worst first.
-Nothing is built: the headers must compile without generated files (the default list does).
+Usage:
+  python -I Tools/StructLayout.py [HEADER ...] [--min-percent N] [--output FILE] [--target TRIPLE] [--exclude REGEX]
+                                  [--include-dir DIR ...] [--clang PATH]
+
+Options:
+  HEADER
+      A path as the #include lines of the project write it, relative to Source/ (Render/Mesh.h).
+      The default list is DEFAULT_HEADERS.
+
+  --min-percent N
+      Prints the records whose padding is more than this percent of their size. Default 10.
+
+Finding clang++, in this order:
+  - LLVM_ROOT.
+  - The LLVM folder of the Visual Studio found through vswhere.
+  - A LLVM install.
+  - PATH.
+  This is the same search as Tools/Toolchains.py.
+
+How it works:
+  Compiles one translation unit that includes the headers with `-fsyntax-only -Xclang -fdump-record-layouts-complete`.
+  Reads the size, alignment and field offsets of every record from the dump.
+  Prints the records over the limit, the worst first.
+  Nothing is built: the headers must compile without generated files (the default list does).
 
 Padding counted per record:
-  implicit  bytes no field covers: a gap between two fields, or the tail before the record's size (what the compiler inserted);
-  explicit  bytes of fields named like padding (m_Padding, m_Reserved: the author spelled the padding out, often to match a GPU
-            layout); they are real storage that carries no data.
-A bit-field covers the whole bytes its bits touch. A record nested inside another is reported on its own row, and its padding is
-not counted again in the outer row. A field whose size is unknown (a type clang could not measure) is assumed to fill the gap up
-to the next field, so it never adds padding; the row says how many such fields it has.
+  implicit
+      Bytes no field covers: a gap between two fields, or the tail before the record's size.
+      This is what the compiler inserted.
 
-Why -fdump-record-layouts-complete and not -fdump-record-layouts-simple: with clang 19 the simple form prints bit offsets without
-field names or types, which cannot tell a field's size from padding after it; the readable form names every field and its type.
-The type sizes the dump does not give (u32, f32, a handle type) are asked from clang in a second run of static_assert probes.
+  explicit
+      Bytes of fields named like padding (m_Padding, m_Reserved).
+      The author spelled the padding out, often to match a GPU layout. They are real storage that carries no data.
 
-Exit code: 0 the report was printed (also when no record is over the limit), 2 clang was not found or the headers did not compile.
+Counting rules:
+  - A bit-field covers the whole bytes its bits touch.
+  - A record nested inside another is reported on its own row, and its padding is not counted again in the outer row.
+  - A field whose size is unknown (a type clang could not measure) is assumed to fill the gap up to the next field.
+    So it never adds padding. The row says how many such fields it has.
+
+Why -fdump-record-layouts-complete and not -fdump-record-layouts-simple:
+  With clang 19 the simple form prints bit offsets without field names or types.
+      That cannot tell a field's size from padding after it.
+  The readable form names every field and its type.
+  The type sizes the dump does not give (u32, f32, a handle type) are asked from clang in a second run of static_assert probes.
+
+Exit code:
+  - 0: the report was printed, also when no record is over the limit.
+  - 2: clang was not found or the headers did not compile.
 """
 
 import argparse

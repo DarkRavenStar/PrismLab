@@ -1,11 +1,19 @@
 # Source/Render/CMakeLists.txt
 # prismlab_render_core (prismlab::render_core): host-free renderer data (meshes, scene tables, cull, sort, draw stream, frame graph,
-# lights, PBR constants, stress scene). No SDL and no third-party library, so it builds and tests with every compiler and a
-# runtime that only draws (the scene library) links nothing it does not use.
-# prismlab_render_import (prismlab::render_import): editor-time asset work on the same layer: glTF import, image decode (PNG, JPEG,
-# EXR), tangents, mesh optimisation, texture compression and its cache, IBL bake. It links the vendored codecs and encoders.
-# The GPU side (device, shaders, material preview, the PrismLabRender tool) is added below when the apps are built.
-# The sources of each library are listed in its add_library call.
+# lights, PBR constants, stress scene).
+#
+# prismlab_render_core:
+#   - No SDL and no third-party library, so it builds and tests with every compiler.
+#   - A runtime that only draws (the scene library) links nothing it does not use.
+#
+# prismlab_render_import (prismlab::render_import):
+#   - Editor-time asset work on the same layer.
+#   - glTF import, image decode (PNG, JPEG, EXR), tangents, mesh optimisation, texture compression and its cache, IBL bake.
+#   - It links the vendored codecs and encoders.
+#
+# Elsewhere:
+#   - The GPU side (device, shaders, material preview, the PrismLabRender tool) is added below when the apps are built.
+#   - The sources of each library are listed in its add_library call.
 add_library(
     prismlab_render_core STATIC
     Mesh.cpp RenderTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp FrameGraph/FrameGraphAliasing.cpp FrameGraph/FrameGraphBarriers.cpp FrameGraph/FrameGraphChecks.cpp FrameGraph/FrameGraphReport.cpp ModelAsset.cpp MipFilter.cpp PBRConstants.cpp GraphMaterialPipelines.cpp Lights.cpp TextureUploadRegions.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp CameraControls.cpp

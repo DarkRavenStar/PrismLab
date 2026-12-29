@@ -141,12 +141,18 @@ namespace render
 		// otherwise, when not loading, the pass overwrites every pixel (DONT_CARE)
 		bool m_HasClear = false;
 		FrameGraphClearValue m_ClearValue = {};
-		// Valid: the attachment is multisampled and the render pass ends by resolving its samples into this single-sample
-		// texture of the same format and size (MSAA resolve), with m_ResolveMode. The pass writes the target (every pixel, so
-		// nothing of it is loaded); the samples themselves are stored only when a later pass loads them, so on a tile GPU an
-		// attachment that is only resolved never leaves tile memory. Passes merge only when they resolve into the same target.
-		// A depth resolve needs a device with Capabilities::m_SupportsDepthResolveMax (the caller checks; the graph has no
-		// device).
+		// Valid: the attachment is multisampled and the render pass ends by resolving its samples (MSAA resolve).
+		//
+		// Resolve:
+		//   - The target is this single-sample texture of the same format and size, resolved with m_ResolveMode.
+		//   - The pass writes the target (every pixel, so nothing of it is loaded).
+		//   - The samples themselves are stored only when a later pass loads them.
+		//   - So on a tile GPU an attachment that is only resolved never leaves tile memory.
+		//
+		// Limits:
+		//   - Passes merge only when they resolve into the same target.
+		//   - A depth resolve needs a device with Capabilities::m_SupportsDepthResolveMax.
+		//   - The caller checks that, because the graph has no device.
 		FrameGraphTexture m_ResolveTarget = {};
 		// AVERAGE for a colour attachment, MAX for a depth attachment (the farthest sample under forward Z); compile refuses
 		// any other pairing (SAMPLE_COUNT_MISMATCH).

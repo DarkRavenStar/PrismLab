@@ -1,20 +1,28 @@
 // Source/Render/Shaders/ForwardBindless.hlsl
-// The forward shader of Forward.hlsl in the bindless model of the native Vulkan backend: no per-draw
-// descriptor sets. One global heap (set 0: sampled images, samplers, storage buffers) is bound once per pipeline; the push
-// constants say where this pass's tables are. Two variants of the same code:
-//   *Heap     the instance, material and frame tables are storage buffers of the heap, named by their heap index
-//   *Address  the same tables read through 64-bit buffer device addresses (the buffer-address tier)
-// SPIR-V only (Vulkan 1.3 target): Direct3D 12 keeps Forward.hlsl.
+// The forward shader of Forward.hlsl in the bindless model of the native Vulkan backend: no per-draw descriptor sets.
+//
+// Bindings:
+//   - One global heap (set 0: sampled images, samplers, storage buffers) is bound once per pipeline.
+//   - The push constants say where this pass's tables are.
+//
+// Two variants of the same code:
+//   - *Heap: the instance, material and frame tables are storage buffers of the heap, named by their heap index.
+//   - *Address: the same tables read through 64-bit buffer device addresses (the buffer-address tier).
+//
+// Limits:
+//   - SPIR-V only (Vulkan 1.3 target). Direct3D 12 keeps Forward.hlsl.
 //
 // shader: VSBindlessHeap vs vulkan1.3
 // shader: PSBindlessHeap ps vulkan1.3
 // shader: VSBindlessAddress vs vulkan1.3
 // shader: PSBindlessAddress ps vulkan1.3
 //
-// The *NoTangent entries are the same code without the tangent: no vertex attribute 4 and no worldTangent interpolant (the
-// 4-byte tangent is not fetched, one float4 interpolant less). The renderer draws them when no material has a normal map.
-// They are separate entries because the vertex input and output structs differ (HLSL has no generics here); the shared body
-// is EvaluateBindlessSurfaceFrom in BindlessCommon.hlsli.
+// The *NoTangent entries are the same code without the tangent:
+//   - No vertex attribute 4 and no worldTangent interpolant.
+//   - So the 4-byte tangent is not fetched, and there is one float4 interpolant less.
+//   - The renderer draws them when no material has a normal map.
+//   - They are separate entries because the vertex input and output structs differ (HLSL has no generics here).
+//   - The shared body is EvaluateBindlessSurfaceFrom in BindlessCommon.hlsli.
 // shader: VSBindlessHeapNoTangent vs vulkan1.3
 // shader: PSBindlessHeapNoTangent ps vulkan1.3
 // shader: VSBindlessAddressNoTangent vs vulkan1.3

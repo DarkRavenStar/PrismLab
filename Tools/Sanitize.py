@@ -1,18 +1,45 @@
 # Tools/Sanitize.py
 # Configures, builds and runs the stress and fuzz tests under AddressSanitizer, UBSan and ThreadSanitizer.
-"""Usage: python -I Tools/Sanitize.py [--presets msvc-asan,linux-clang-asan-ubsan,linux-clang-tsan] [--allow-missing]
+"""Usage:
+  python -I Tools/Sanitize.py [--presets msvc-asan,linux-clang-asan-ubsan,linux-clang-tsan] [--allow-missing]
 
-Presets (CMakePresets.json, flags in Cmake/Sanitizers.cmake): msvc-asan (Windows MSVC, AddressSanitizer),
-linux-clang-asan-ubsan and linux-clang-tsan (clang inside the WSL distribution the Linux presets use).
-Per preset: configure, build, then `ctest -L <label> --no-tests=error` once for stress and once for fuzz (labels set by
-engine_add_tests(... LABELS)). One run per label: the MSVC preset runs through cmd, which reads a `|` in a pattern as a pipe.
-Fibers run under sanitizers on supported POSIX backends; Windows ASan uses HELP (Source/Jobs/Fiber.h).
-Nothing is excluded by name. If EXCLUDED_TESTS is set, the run first checks that the pattern
-matches at least one test (`ctest -N -R`) and FAILS when it matches none: an exclusion that does nothing must not be printed as done.
-`--selftest` checks that rule.
-A preset whose toolchain is missing FAILS unless --allow-missing. Every command has a time limit. Not part of
-`Check.py --compilers all` (it is slow); `Check.py --sanitizers` calls this script.
-Exit code = number of failed presets. A UBSan finding aborts the test (-fno-sanitize-recover=undefined).
+Options:
+  --presets a,b,c
+      The presets to run (see "Presets").
+
+  --allow-missing
+      A preset whose toolchain is missing does not fail.
+      Without it, it FAILS.
+
+  --selftest
+      Checks the rule under "Excluded tests".
+
+Presets:
+  They are in CMakePresets.json, with flags in Cmake/Sanitizers.cmake.
+
+  - msvc-asan: Windows MSVC, AddressSanitizer.
+  - linux-clang-asan-ubsan and linux-clang-tsan: clang inside the WSL distribution the Linux presets use.
+
+Per preset:
+  Configure, build, then `ctest -L <label> --no-tests=error` once for stress and once for fuzz.
+      The labels are set by engine_add_tests(... LABELS).
+      One run per label: the MSVC preset runs through cmd, which reads a `|` in a pattern as a pipe.
+
+Fibers:
+  They run under sanitizers on supported POSIX backends.
+  Windows ASan uses HELP (Source/Jobs/Fiber.h).
+
+Excluded tests:
+  Nothing is excluded by name.
+  If EXCLUDED_TESTS is set, the run first checks that the pattern matches at least one test (`ctest -N -R`).
+  It FAILS when it matches none: an exclusion that does nothing must not be printed as done.
+
+Limits:
+  Every command has a time limit.
+  Not part of `Check.py --compilers all` (it is slow). `Check.py --sanitizers` calls this script.
+  A UBSan finding aborts the test (-fno-sanitize-recover=undefined).
+
+Exit code: the number of failed presets.
 """
 
 import argparse

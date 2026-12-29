@@ -98,15 +98,27 @@ namespace render
 		MeshQuality m_After;
 	};
 
-	// Reorders the primitive's indices and vertices (the second UV stream and every other per-vertex array of the primitive
-	// follows) and builds its LOD levels, replacing any it had (none with m_LodCount 0). Appearance does not change: the
-	// triangles are the same.
-	// The levels are simplified as if corners equal in position, normal and UV were one vertex (the tangent is
-	// ignored), so a mesh stored with one vertex per triangle corner still gets levels; a level's indices point at existing
-	// vertices. With m_IsLodAttributeAware (the default) the error of a collapse also counts how far it bends the normal and the
-	// UV, so hard edges and texture islands survive longer than flat, evenly mapped areas; the weights are in MeshOptimize.cpp.
-	// Returns how many times a simplification was asked for a level (0 when no level was asked for, and for a mesh too small to
-	// have one), so a test can see in every build that a too-small mesh asks for none.
+	// Reorders the primitive's indices and vertices and builds its LOD levels.
+	//
+	// How it works:
+	//   - The second UV stream and every other per-vertex array of the primitive follows the new order.
+	//   - The levels replace any it had (none with m_LodCount 0).
+	//   - Appearance does not change: the triangles are the same.
+	//
+	// Levels:
+	//   - They are simplified as if corners equal in position, normal and UV were one vertex (the tangent is ignored).
+	//   - So a mesh stored with one vertex per triangle corner still gets levels.
+	//   - A level's indices point at existing vertices.
+	//
+	// m_IsLodAttributeAware (the default):
+	//   - The error of a collapse also counts how far it bends the normal and the UV.
+	//   - So hard edges and texture islands survive longer than flat, evenly mapped areas.
+	//   - The weights are in MeshOptimize.cpp.
+	//
+	// Returns:
+	//   - How many times a simplification was asked for a level.
+	//   - It is 0 when no level was asked for, and for a mesh too small to have one.
+	//   - So a test can see in every build that a too-small mesh asks for none.
 	u32 OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options);
 
 	// The index count the next level of a mesh with `indexCount` indices aims for: `indexRatio` of them rounded down to whole

@@ -1,37 +1,88 @@
 # Tools/CompileShaders.py
 # Compiles HLSL shaders with DXC into DXIL (Direct3D 12) and SPIR-V (Vulkan 1.1) blobs next to each other.
-"""Usage: python -I Tools/CompileShaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing] [--spirv-only] [--include-dir DIR]...
-       python -I Tools/CompileShaders.py --check-dxc [--dxc PATH]
+"""Usage:
+  python -I Tools/CompileShaders.py <shader dir> <output dir> [--dxc PATH] [--force] [--allow-missing]
+                                    [--spirv-only] [--include-dir DIR]...
+  python -I Tools/CompileShaders.py --check-dxc [--dxc PATH]
 
---include-dir adds a folder DXC searches for #include (repeatable): the shaders include GpuStructs.generated.hlsli, which metagen writes from the
-C++ structs tagged .Hlsl = true; a change to a .hlsli there also rebuilds the blobs.
-Every `*.hlsl` file lists its entry points in header comments:   // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
-An entry marked `vulkan1.3` (// shader: VSBindless vs vulkan1.3) is SPIR-V only, for the native Vulkan backend's bindless,
-buffer-address and wave-operation shaders (Vulkan 1.3 target; Direct3D 12 has no such blob).
-A line that starts with "// shader:" and is not in one of these forms is an error, because its blob would be missing.
-For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
---spirv-only writes the .spv blobs only (for Android): dxil.dll is not looked up, and .dxil blobs of an earlier run are removed.
-Blobs that no entry point writes any more (a deleted or renamed entry or shader) are removed before compiling: the ones the last
-run listed in <output>/compile_shaders.outputs, and every <name>.<entry>.dxil/.spv of a shader that is still there. So one output
-folder belongs to one shader folder.
-DXC is found through --dxc, the PRISMLAB_DXC environment variable (the one the C++ side reads too), $VULKAN_SDK/Bin, then PATH
-(Tools/ToolCommon.py find_vulkan_tool; both variables can also come from CMakeUserPresets.json).
-A dxc on PATH that cannot write SPIR-V, like the one of the Windows SDK, counts as missing.
-DXIL needs dxil.dll for signing: it is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64) and its
-folder is added to PATH for the DXC process only. A missing DXC is an error (exit 2) unless --allow-missing is given: then the
-script prints SKIP and exits 0, so a machine without the Vulkan SDK still builds (the GPU tests then SKIP, and Check.py counts
-them; with --require dxc a skip fails the run). On Windows a missing dxil.dll is the same kind of error, since Direct3D 12 loads
-signed DXIL only: exit 2, or with --allow-missing a SKIP line, SPIR-V only, and the .dxil blobs of an earlier run are removed.
-Other hosts have no Direct3D 12 and keep the DXIL as DXC writes it. Up-to-date outputs are not rebuilt (--force).
-Up to date means: newer than the shader and every .hlsli beside it or in an --include-dir folder, and built by the same DXC (its
---version text and path) with the same flags (a hash of this script, where the flags are written) and the same --include-dir
-folders, in the same --spirv-only mode. These are kept in <output>/compile_shaders.stamp; when they differ, every blob is rebuilt, so a DXC upgrade, a flag change
-or another include folder never leaves stale blobs behind.
-The DXC processes are independent and run in parallel (one per CPU core).
---check-dxc only looks for DXC (no shader or output folder): exit 0 and "dxc <path>" when it is found, else exit 2 and the SKIP text.
-The CMake configure step runs it, so a clone without DXC gets a visible warning instead of a silently skipped shader step.
-Exit code 0 = ok or skipped on request, 1 = a compile error or a bad entry line, 2 = DXC or (on Windows) dxil.dll missing
-without --allow-missing.
+Options:
+  --include-dir DIR
+      Adds a folder DXC searches for #include. Repeatable.
+      The shaders include GpuStructs.generated.hlsli, which metagen writes from the C++ structs tagged .Hlsl = true.
+      A change to a .hlsli there also rebuilds the blobs.
+
+  --spirv-only
+      Writes the .spv blobs only (for Android).
+      dxil.dll is not looked up, and .dxil blobs of an earlier run are removed.
+
+  --check-dxc
+      Only looks for DXC, with no shader or output folder.
+      Exit 0 and "dxc <path>" when it is found, else exit 2 and the SKIP text.
+      The CMake configure step runs it, so a clone without DXC gets a visible warning, not a silently skipped shader step.
+
+  --allow-missing
+      A missing DXC or dxil.dll does not fail the run (see "Missing tools").
+
+  --force
+      Rebuilds up-to-date outputs too.
+
+Shader entry points:
+  Every `*.hlsl` file lists its entry points in header comments:
+      // shader: VSMain vs     // shader: PSMain ps     // shader: CSMain cs
+
+  An entry marked `vulkan1.3` is SPIR-V only, as in `// shader: VSBindless vs vulkan1.3`.
+      It is for the native Vulkan backend's bindless, buffer-address and wave-operation shaders.
+      The target is Vulkan 1.3. Direct3D 12 has no such blob.
+
+  A line that starts with "// shader:" and is not in one of these forms is an error, because its blob would be missing.
+
+Outputs:
+  For each entry two files are written: <output>/<name>.<entry>.dxil and <output>/<name>.<entry>.spv.
+
+  Blobs that no entry point writes any more are removed before compiling (a deleted or renamed entry or shader):
+      - The ones the last run listed in <output>/compile_shaders.outputs.
+      - Every <name>.<entry>.dxil/.spv of a shader that is still there.
+  So one output folder belongs to one shader folder.
+
+Finding DXC, in this order:
+  - --dxc.
+  - The PRISMLAB_DXC environment variable, the one the C++ side reads too.
+  - $VULKAN_SDK/Bin.
+  - PATH.
+  This is Tools/ToolCommon.py find_vulkan_tool. Both variables can also come from CMakeUserPresets.json.
+  A dxc on PATH that cannot write SPIR-V, like the one of the Windows SDK, counts as missing.
+
+dxil.dll:
+  DXIL needs it for signing.
+  It is looked up next to dxc, then in the Windows SDK (Redist/D3D/x64 or bin/*/x64).
+  Its folder is added to PATH for the DXC process only.
+  Other hosts have no Direct3D 12 and keep the DXIL as DXC writes it.
+
+Missing tools:
+  A missing DXC is an error (exit 2) unless --allow-missing is given.
+      Then the script prints SKIP and exits 0, so a machine without the Vulkan SDK still builds.
+      The GPU tests then SKIP, and Check.py counts them. With --require dxc a skip fails the run.
+
+  On Windows a missing dxil.dll is the same kind of error, since Direct3D 12 loads signed DXIL only.
+      Exit 2, or with --allow-missing a SKIP line, SPIR-V only, and the .dxil blobs of an earlier run are removed.
+
+Up to date:
+  Up-to-date outputs are not rebuilt. It means all of these:
+      - Newer than the shader and every .hlsli beside it or in an --include-dir folder.
+      - Built by the same DXC (its --version text and path).
+      - Built with the same flags (a hash of this script, where the flags are written).
+      - Built with the same --include-dir folders, in the same --spirv-only mode.
+
+  These are kept in <output>/compile_shaders.stamp. When they differ, every blob is rebuilt.
+  So a DXC upgrade, a flag change or another include folder never leaves stale blobs behind.
+
+Parallel:
+  The DXC processes are independent and run in parallel, one per CPU core.
+
+Exit code:
+  - 0: ok or skipped on request.
+  - 1: a compile error or a bad entry line.
+  - 2: DXC or (on Windows) dxil.dll missing without --allow-missing.
 """
 
 import argparse

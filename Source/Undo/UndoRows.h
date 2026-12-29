@@ -29,12 +29,19 @@ namespace undo
 	// UndoChange::m_TargetIndex of a change that replaces the whole table (the row count changed).
 	inline constexpr u32 WHOLE_TABLE = 0xffffffffu;
 
-	// Records the changed byte range of one row (`rowIndex` becomes the change's target) into the open step. False when the
-	// two versions are equal. RecordRowsDiff calls it per row; a document whose rows live in slots calls it per edited slot.
-	// The compare is over the object bytes, padding included: keep rows value-initialised (`Row row = {};`) so that padding
-	// is zero in both versions. Differing padding only records a spurious change; the changed range always runs from the
-	// first to the last differing byte, so a real change is never hidden. (std::has_unique_object_representations is no
-	// option: it is false for every row with a float member.)
+	// Records the changed byte range of one row (`rowIndex` becomes the change's target) into the open step.
+	// False when the two versions are equal.
+	//
+	// Who calls it:
+	//   - RecordRowsDiff calls it per row.
+	//   - A document whose rows live in slots calls it per edited slot.
+	//
+	// Padding:
+	//   - The compare is over the object bytes, padding included.
+	//   - Keep rows value-initialised (`Row row = {};`) so that padding is zero in both versions.
+	//   - Differing padding only records a spurious change.
+	//   - The changed range always runs from the first to the last differing byte, so a real change is never hidden.
+	//   - std::has_unique_object_representations is no option: it is false for every row with a float member.
 	template <typename T>
 	bool RecordRowDiff(
 		UndoHistory& history,

@@ -65,14 +65,21 @@ def size_text(path):
 
 
 def judge_step(folder, before, prefixes, code, label, reported=None, noted=None):
-    """Judges the files that appeared in `folder` since `before` (list_dumps). `prefixes` (one program_prefix, or a tuple of
-    them for a step that uses several build folders) tell the step's own programs apart. The names judged here are added to
-    `before`, so a later call with the same set reports only newer files, and the names reported as the step's own are also
-    added to `reported` when it is given. A kept file whose name is in `noted` is left out of the note, and the names the
-    note lists are added to it. Returns (code, failure text, note): the code is non-zero when the step's own
-    programs left a dump (those files are deleted) or when the folder could not be read, so nothing was checked; the
-    failure text starts with '---' like Check.py's other failure blocks, and the note lists the new files that were kept.
-    Either text is empty when there is nothing to say."""
+    """Judges the files that appeared in `folder` since `before` (list_dumps).
+
+    Arguments:
+      - `prefixes`: one program_prefix, or a tuple of them for a step that uses several build folders.
+        They tell the step's own programs apart.
+      - `before`: the names judged here are added to it, so a later call with the same set reports only newer files.
+      - `reported`: when given, the names reported as the step's own are also added to it.
+      - `noted`: a kept file whose name is in it is left out of the note. The names the note lists are added to it.
+
+    Returns (code, failure text, note):
+      - The code is non-zero when the step's own programs left a dump. Those files are deleted.
+      - It is also non-zero when the folder could not be read, so nothing was checked.
+      - The failure text starts with '---' like Check.py's other failure blocks.
+      - The note lists the new files that were kept.
+      - Either text is empty when there is nothing to say."""
 
     prefixes = (prefixes,) if isinstance(prefixes, str) else tuple(prefixes)
     own, kept = [], []

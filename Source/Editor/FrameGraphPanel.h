@@ -1,15 +1,26 @@
 // Source/Editor/FrameGraphPanel.h
-// The "Frame Graph" dock panel: the renderer's frame-graph plan (render::FrameGraphDebugView, plain data from
-// Source/Render/FrameGraph) drawn with the node canvas. Passes are nodes (culled ones are bypassed, merged ones sit in a
-// frame named after the compiled render pass), written textures are output sockets, sampled textures input sockets, links
-// connect a writer to its readers. Under the canvas a table lists every texture: size, format, bytes, lifetime in render
-// passes, pool slot and the transients sharing it; the header line shows the attachment traffic.
+// The "Frame Graph" dock panel: the renderer's frame-graph plan drawn with the node canvas.
 //
-// USAGE: `editor::FrameGraphPanel panel; editor::SetFrameGraph(panel, view);` whenever the plan changed (a running
-// renderer calls `editor::RefreshLiveFrameGraph(panel, graph)` as often as it likes), then
-// `editor::DrawFrameGraphPanel(panel);` once per frame between NewFrame and Render. `MakeDemoFrameGraph()` builds a
-// representative frame (shadow map, forward with a merged overlay, bloom, tonemap, a culled debug pass, a readback) for
-// builds without a GPU.
+// The plan is render::FrameGraphDebugView, plain data from Source/Render/FrameGraph.
+//
+// What the canvas shows:
+//   - Passes are nodes: culled ones are bypassed, merged ones sit in a frame named after the compiled render pass.
+//   - Written textures are output sockets, sampled textures input sockets.
+//   - Links connect a writer to its readers.
+//
+// Under and above the canvas:
+//   - A table under it lists every texture: size, format, bytes, lifetime in render passes, pool slot.
+//   - The table also lists the transients sharing that slot.
+//   - The header line shows the attachment traffic.
+//
+// USAGE:
+//   - `editor::FrameGraphPanel panel; editor::SetFrameGraph(panel, view);` whenever the plan changed.
+//   - A running renderer calls `editor::RefreshLiveFrameGraph(panel, graph)` as often as it likes.
+//   - Then `editor::DrawFrameGraphPanel(panel);` once per frame between NewFrame and Render.
+//
+// Without a GPU:
+//   - `MakeDemoFrameGraph()` builds a representative frame.
+//   - It has a shadow map, forward with a merged overlay, bloom, tonemap, a culled debug pass and a readback.
 
 #pragma once
 

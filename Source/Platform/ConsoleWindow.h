@@ -1,8 +1,11 @@
 // Source/Platform/ConsoleWindow.h
 // The console window Windows opens beside a program that is started by a double-click.
-// Why: closing that window ends the process at once, so a program with a window of its own never gets to ask about unsaved
-// changes.
-// The program can open one again when its user asks for it (SystemConsole).
+//
+// Why:
+//   - Closing that window ends the process at once.
+//   - So a program with a window of its own never gets to ask about unsaved changes.
+//   - The program can open one again when its user asks for it (SystemConsole).
+//
 // USAGE: platform::ReleaseOwnConsole();   // first thing in main() of a program with a window, before any other thread runs
 //        platform::SystemConsole console = platform::ReadSystemConsole();   // right after it
 //        if (!platform::ShowSystemConsole(console)) { ... }

@@ -1,13 +1,24 @@
 // Source/Editor/PerformancePanel.h
 // The "Performance" dock panel and the corner HUD: live numbers of the editor's own frames, as the host measured them.
-// Nothing here estimates: a number the host could not measure (GPU time without timestamps, the heap of a Release build
-// that does not track it) is shown as "n/a". The frame time keeps a rolling PERFORMANCE_HISTORY_FRAMES history for its
-// percentiles and its sparkline, which marks the 120 FPS and 60 FPS frame budgets.
-// The sparkline moves every frame. The numbers written as text change every READOUT_INTERVAL_SECONDS, so they can be read:
-// PerformanceReadout holds them, and the panel, the HUD and the status bar show the same ones.
-// USAGE (host, once per frame after ImGui::Render): fill a PerformanceSample from the frame's measurements and the
-// PerformanceContext from the device, then PushPerformanceSample(workspace.m_PerformancePanel, sample). DrawWorkspace draws
-// the panel and, while m_IsHUDVisible (View > Performance HUD, --perf-hud), the HUD.
+//
+// Values:
+//   - Nothing here estimates.
+//   - A number the host could not measure is shown as "n/a".
+//   - Examples: GPU time without timestamps, the heap of a Release build that does not track it.
+//
+// History and refresh:
+//   - The frame time keeps a rolling PERFORMANCE_HISTORY_FRAMES history for its percentiles and its sparkline.
+//   - The sparkline marks the 120 FPS and 60 FPS frame budgets.
+//   - The sparkline moves every frame.
+//
+// Text readout:
+//   - The numbers written as text change every READOUT_INTERVAL_SECONDS, so they can be read.
+//   - PerformanceReadout holds them, and the panel, the HUD and the status bar show the same ones.
+//
+// USAGE (host, once per frame after ImGui::Render):
+//   - Fill a PerformanceSample from the frame's measurements and the PerformanceContext from the device.
+//   - Then call PushPerformanceSample(workspace.m_PerformancePanel, sample).
+//   - DrawWorkspace draws the panel and, while m_IsHUDVisible (View > Performance HUD, --perf-hud), the HUD.
 
 #pragma once
 

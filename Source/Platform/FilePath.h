@@ -1,10 +1,16 @@
 // Source/Platform/FilePath.h
 // Paths for std::filesystem calls on the files that FileRead.h and FileWrite.h open by their UTF-8 path.
-// Why: Windows takes a plain path only up to 259 characters. FileRead.h and FileWrite.h take longer ones by using the long
-// form of the path, so a call that checks or renames such a file needs that form too. It is only for these calls: it is not
-// shown or stored.
-// Who calls it: the editor's documents (Editor/DocumentSave.cpp), file lists (Editor/FileHandling.cpp) and the Outliner's
-// scene file (Editor/OutlinerPanel.cpp).
+//
+// Why:
+//   - Windows takes a plain path only up to 259 characters.
+//   - FileRead.h and FileWrite.h take longer ones by using the long form of the path.
+//   - So a call that checks or renames such a file needs that form too.
+//   - It is only for these calls: it is not shown or stored.
+//
+// Who calls it:
+//   - The editor's documents (Editor/DocumentSave.cpp).
+//   - File lists (Editor/FileHandling.cpp).
+//   - The Outliner's scene file (Editor/OutlinerPanel.cpp).
 
 #pragma once
 

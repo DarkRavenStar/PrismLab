@@ -39,12 +39,17 @@ function(metagen_target target)
     endif()
     string(MAKE_C_IDENTIFIER "${target}" targetId)
     set(outDir "${CMAKE_CURRENT_BINARY_DIR}/Metagen/${targetId}")
-    # Output names follow metagen's rule (NameJobs in Tools/Metagen/Src/Driver.cpp): <stem>.meta.cpp, or, for inputs with the
-    # same stem (Core/Types.h, Graph/Types.h), the include path without its extension made a C identifier (Core_Types.meta.cpp).
-    # The tool does not exist yet while CMake configures, so this file repeats the rule to declare the BYPRODUCTS. Every name
-    # goes to metagen as --expect-output <input> <file> (expectBody below). Metagen checks the pair against its own rule and
-    # reports an error that names the input when the two differ. `Metagen --list-outputs` prints the names metagen itself
-    # chooses.
+    # Output names follow metagen's rule (NameJobs in Tools/Metagen/Src/Driver.cpp):
+    #   - <stem>.meta.cpp.
+    #   - For inputs with the same stem (Core/Types.h, Graph/Types.h): the include path without its extension,
+    #     made a C identifier.
+    #   - For example Core_Types.meta.cpp.
+    #
+    # Why the rule is repeated here:
+    #   - The tool does not exist yet while CMake configures, so this file repeats the rule to declare the BYPRODUCTS.
+    #   - Every name goes to metagen as --expect-output <input> <file> (expectBody below).
+    #   - Metagen checks the pair against its own rule and reports an error that names the input when the two differ.
+    #   - `Metagen --list-outputs` prints the names metagen itself chooses.
     set(expectBody "")
     set(inputs "")
     set(stemIds "")

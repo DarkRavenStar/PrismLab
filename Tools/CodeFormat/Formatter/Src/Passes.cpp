@@ -262,11 +262,18 @@ namespace codeformat
 		}
 
 		// Does the `{` after the code token `prev` (punctuation `before`) open a lambda body?
-		// `]{` opens a lambda body only when that `]` closes a capture list: `]]{` closes an attribute (`[[likely]] {`, also with
-		// a comment between the brackets) and `a[0] {` a subscript; both are statements in a body.
-		// Any block inside a lambda body is the lambda's own statement (`[&]{ if (x) { return 1; } return 2; }()`).
-		// `mutable`, `constexpr`, `consteval` and `noexcept` mark a lambda body only right after a lambda's `)` or `]`
-		// (`[]() mutable noexcept {`); `if consteval {` is a statement in a body.
+		//
+		// Brackets:
+		//   - `]{` opens a lambda body only when that `]` closes a capture list.
+		//   - `]]{` closes an attribute (`[[likely]] {`, also with a comment between the brackets).
+		//   - `a[0] {` closes a subscript.
+		//   - Attribute and subscript are both statements in a body.
+		//
+		// Blocks and keywords:
+		//   - Any block inside a lambda body is the lambda's own statement (`[&]{ if (x) { return 1; } return 2; }()`).
+		//   - `mutable`, `constexpr`, `consteval` and `noexcept` mark a lambda body only right after a lambda's `)` or `]`.
+		//   - Example: `[]() mutable noexcept {`.
+		//   - `if consteval {` is a statement in a body.
 		bool IsLambdaBodyBrace(
 			const SourceText& source,
 			const TokenTable& tokens,
@@ -669,13 +676,26 @@ namespace codeformat
 				return TailKind::OTHER;
 			}
 
-			// `Type{1}` (the `{` written against the word, an expression inside) is a braced temporary in an expression, not a
-			// body: `x = F(a) & Type{1};` stays a call. Anything that may be a body counts as a definition, because
-			// paren-own-line never moves one. So the braces are a temporary only when they hold an expression: closed, not
-			// empty, not starting with a block or a statement keyword, no directive, with every inner `{` a nested list
-			// (`Type{{1, 2}}`, `Type{ Inner{1} }`, `f({1})`) or a lambda body (`[]{`, `[](int a) {`) and every `;` in a lambda
-			// body (`Type{[]{ return 1; }()}`). A label (`x: {`), a macro statement (`FOREACH(x) {`) or a `;` outside a lambda
-			// makes it a body. Known cost: an empty `Type{}` reads as a body, so that call is not moved.
+			// `Type{1}` is a braced temporary in an expression, not a body: `x = F(a) & Type{1};` stays a call.
+			// That form has the `{` written against the word and an expression inside.
+			// Anything that may be a body counts as a definition, because paren-own-line never moves one.
+			//
+			// The braces are a temporary only when they hold an expression:
+			//   - Closed, and not empty.
+			//   - Not starting with a block or a statement keyword.
+			//   - No directive.
+			//
+			// Inside such a temporary:
+			//   - Every inner `{` is a nested list (`Type{{1, 2}}`, `Type{ Inner{1} }`, `f({1})`) or a lambda body.
+			//   - Lambda bodies look like `[]{` or `[](int a) {`.
+			//   - Every `;` is in a lambda body (`Type{[]{ return 1; }()}`).
+			//
+			// It is a body when it has:
+			//   - A label (`x: {`).
+			//   - A macro statement (`FOREACH(x) {`).
+			//   - A `;` outside a lambda.
+			//
+			// Known cost: an empty `Type{}` reads as a body, so that call is not moved.
 			return IsBracedTemporary(source, tokens, t) ? TailKind::OTHER : TailKind::BODY;
 		}
 

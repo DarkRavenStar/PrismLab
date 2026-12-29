@@ -1,15 +1,29 @@
 // Source/Core/BinnedHeap.h
-// BinnedHeap: our own general-purpose heap, kept beside mimalloc to compare (core::HeapAllocator uses mimalloc unless
-// the CMake option PRISMLAB_HEAP=binned picks this one). Small requests go to 40 size classes (16 to 32768 bytes, four
-// classes per power of two), each carving blocks from 64 KiB spans taken from the OS; larger requests go straight to
-// pages. The free list of a class threads through its free blocks. Because every Free passes its size (Allocator.h),
-// the class is computed from the size: no block header, no pointer-to-span lookup.
+// BinnedHeap: our own general-purpose heap, kept beside mimalloc to compare.
+// core::HeapAllocator uses mimalloc unless the CMake option PRISMLAB_HEAP=binned picks this one.
+//
+// How it works:
+//   - Small requests go to 40 size classes (16 to 32768 bytes, four classes per power of two).
+//   - Each class carves blocks from 64 KiB spans taken from the OS.
+//   - Larger requests go straight to pages.
+//
+// Free blocks:
+//   - The free list of a class threads through its free blocks.
+//   - Every Free passes its size (Allocator.h), so the class is computed from the size.
+//   - There is no block header and no pointer-to-span lookup.
+//
 // USAGE:
 //   core::BinnedHeap heap;  core::InitializeBinnedHeap(heap);
 //   core::Allocator general = core::BinnedHeapAllocator(heap);       // thread-safe (one spin lock per size class)
 //   core::DestroyBinnedHeap(heap);                                   // returns every span to the OS
-// Alignment: up to 16 bytes for every size; larger alignments (up to the page size) round the request up to a power of
-// two, whose class blocks are naturally aligned. Spans are never returned before DestroyBinnedHeap.
+//
+// Alignment:
+//   - Up to 16 bytes for every size.
+//   - Larger alignments (up to the page size) round the request up to a power of two.
+//   - The blocks of that class are naturally aligned.
+//
+// Memory:
+//   - Spans are never returned before DestroyBinnedHeap.
 
 #pragma once
 

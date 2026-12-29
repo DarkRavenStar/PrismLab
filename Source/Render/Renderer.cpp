@@ -1341,13 +1341,21 @@ namespace
 		frame.m_Stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, frame.m_Meshes);
 	}
 
-	// The colour and depth of a forward pass (the first creates them, a later phase loads them). With one sample it draws into
-	// the imported target. With more it draws into a multisampled colour and depth of the frame graph, and the colour is
-	// resolved into the target when the render pass ends. No pass samples either multisampled texture, so without occlusion
-	// compile leaves both DONT_CARE: with the transient tier a tile GPU keeps their samples in tile memory only (lazily
-	// allocated, FrameGraphExecutor.h), and only the resolved picture is written to memory. With occlusion the second phase
-	// loads them (so they are stored), and the first phase also resolves its depth with MAX into a single-sample depth that
-	// the Hi-Z build samples (AllowsOcclusion).
+	// The colour and depth of a forward pass (the first creates them, a later phase loads them).
+	//
+	// Samples:
+	//   - With one sample it draws into the imported target.
+	//   - With more it draws into a multisampled colour and depth of the frame graph.
+	//   - The colour is then resolved into the target when the render pass ends.
+	//
+	// Without occlusion:
+	//   - No pass samples either multisampled texture, so compile leaves both DONT_CARE.
+	//   - With the transient tier a tile GPU keeps their samples in tile memory only.
+	//   - That memory is lazily allocated (FrameGraphExecutor.h). Only the resolved picture is written to memory.
+	//
+	// With occlusion (AllowsOcclusion):
+	//   - The second phase loads them, so they are stored.
+	//   - The first phase also resolves its depth with MAX into a single-sample depth that the Hi-Z build samples.
 	void DeclareForwardAttachments(SceneFrame& frame, render::FrameGraphPassBuilder& builder, bool isFirst)
 	{
 		const render::Renderer& renderer = frame.m_Renderer;

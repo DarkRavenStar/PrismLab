@@ -1,8 +1,12 @@
 // Source/Core/RadixSort.h
 // RadixSortLsb: a stable least-significant-digit radix sort over 8-bit digits, on caller-owned buffers (no allocation).
-// All digit histograms are counted in one scan; a digit every item shares is skipped, so a key whose high bytes are all zero
-// costs no pass for them. Ties keep their input order, so for a comparison sort whose ties are broken by input position the
-// result is the same.
+//
+// How it works:
+//   - All digit histograms are counted in one scan.
+//   - A digit every item shares is skipped, so a key whose high bytes are all zero costs no pass for them.
+//   - Ties keep their input order.
+//   - So it gives the same result as a comparison sort whose ties are broken by input position.
+//
 // USAGE:
 //   // keys in the high 32 bits, the payload (an index) in the low 32: sort by bytes 4..7 only.
 //   u64* sorted = core::RadixSortLsb(items, scratch, count, 4, 4,

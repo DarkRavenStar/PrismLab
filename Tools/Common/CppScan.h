@@ -1,9 +1,19 @@
 // Tools/Common/CppScan.h
-// The byte-level scanning rules of C++ source that metagen's Lexer and codeformat's lexer share: which bytes start and continue an
-// identifier, where a string / character literal, a raw string, a number or a block comment ends. The two lexers keep their own
-// token models (metagen skips comments and builds an array of structs, codeformat keeps every token in columns and can resume
-// mid-file); only the rules about WHERE a lexical element ends live here, so a fix to one (a new literal prefix, a digit
-// separator) reaches both. Header-only, no allocation.
+// The byte-level scanning rules of C++ source that metagen's Lexer and codeformat's lexer share.
+//
+// The rules:
+//   - Which bytes start and continue an identifier.
+//   - Where a string / character literal, a raw string, a number or a block comment ends.
+//
+// Why:
+//   - Only the rules about WHERE a lexical element ends live here.
+//   - So a fix to one (a new literal prefix, a digit separator) reaches both.
+//
+// The two lexers keep their own token models:
+//   - metagen skips comments and builds an array of structs.
+//   - codeformat keeps every token in columns and can resume mid-file.
+//
+// Memory: header-only, no allocation.
 
 #pragma once
 

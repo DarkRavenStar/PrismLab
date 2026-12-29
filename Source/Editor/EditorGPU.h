@@ -1,23 +1,44 @@
 // Source/Editor/EditorGPU.h
-// The editor's one GPU device and one shader service, shared by the panels that draw with the GPU: the Model Viewer picture
-// (ModelViewerGPU.h), the renderer stress picture (StressGPU.h) and the material preview of the Viewport (render::EditorPreview,
-// through UpdateEditorPreviewGPU). Each part is created when the first panel asks for it, so a run that shows none of those
-// panels creates no device, and the device is tried once: after a failure every panel keeps its fallback.
-// Each panel records its own frames (render::BeginFrame / EndFrame) on the shared device, one after another on the main thread.
+// The editor's one GPU device and one shader service, shared by the panels that draw with the GPU.
 //
-// USAGE (EditorHostFrameLoop.cpp): set m_Context and call AttachEditorGPURenderer
-// before the first panel update; at exit destroy every panel's
-// GPU state first, then call DestroyEditorGPU, which destroys the shader service and then the device (before the SDL_Renderer).
+// Who shares them:
+//   - The Model Viewer picture (ModelViewerGPU.h).
+//   - The renderer stress picture (StressGPU.h).
+//   - The material preview of the Viewport (render::EditorPreview, through UpdateEditorPreviewGPU).
 //
-// Zero readback: with SDL's "gpu" renderer the device adopts that renderer's SDL_GPUDevice, so the panels hand their colour
-// targets straight to ImGui (render::WrapSDLGPUTexture). Any other renderer keeps a device of its own and the readback path.
+// Lifetime and threads:
+//   - Each part is created when the first panel asks for it, so a run that shows none of those panels creates no device.
+//   - The device is tried once: after a failure every panel keeps its fallback.
+//   - Each panel records its own frames (render::BeginFrame / EndFrame) on the shared device.
+//   - They record one after another on the main thread.
 //
-// Culling: every render::Renderer the editor makes (the stress picture, the material preview) takes the same path, chosen once
-// at the first of them like PrismLabRender's --cull (ConfigureEditorRendererCulling): `auto` probes the device and lets
-// render::ChooseCullMode decide (GPU-driven culling from GPU_CULL_MIN_INSTANCES on desktop, at any size on mobile, where the
-// one-instance material preview still keeps AUTO's crossover), `cpu` and `gpu` force one path. A device without indirect draw,
-// or a GPU culler that cannot be created, leaves that renderer on the CPU path (logged once; a later renderer tries again).
-// Each drawn frame counts the path it took (NoteEditorRendererFrame). Occlusion stays off.
+// USAGE (EditorHostFrameLoop.cpp):
+//   - Set m_Context and call AttachEditorGPURenderer before the first panel update.
+//   - At exit destroy every panel's GPU state first, then call DestroyEditorGPU.
+//   - DestroyEditorGPU destroys the shader service and then the device (before the SDL_Renderer).
+//
+// Zero readback:
+//   - With SDL's "gpu" renderer the device adopts that renderer's SDL_GPUDevice.
+//   - So the panels hand their colour targets straight to ImGui (render::WrapSDLGPUTexture).
+//   - Any other renderer keeps a device of its own and the readback path.
+//
+// Culling:
+//   - Every render::Renderer the editor makes (the stress picture, the material preview) takes the same path.
+//   - It is chosen once at the first of them like PrismLabRender's --cull (ConfigureEditorRendererCulling).
+//
+// Automatic choice:
+//   - `auto` probes the device and lets render::ChooseCullMode decide.
+//   - That is GPU-driven culling from GPU_CULL_MIN_INSTANCES on desktop, and at any size on mobile.
+//   - On mobile the one-instance material preview still keeps AUTO's crossover.
+//
+// Forced paths and fallback:
+//   - `cpu` and `gpu` force one path.
+//   - A device without indirect draw, or a GPU culler that cannot be created, leaves that renderer on the CPU path.
+//   - That is logged once, and a later renderer tries again.
+//
+// Also:
+//   - Each drawn frame counts the path it took (NoteEditorRendererFrame).
+//   - Occlusion stays off.
 
 #pragma once
 

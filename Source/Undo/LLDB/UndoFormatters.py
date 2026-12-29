@@ -1,23 +1,30 @@
 # Source/Undo/LLDB/UndoFormatters.py
 """Source/Undo/LLDB/UndoFormatters.py: LLDB formatters for the undo tree (undo::UndoHistory, UndoStep, UndoChange).
 
-The same rows as Source/Undo/Undo.natvis (Visual Studio, VS Code cppvsdbg) and Source/Undo/GDB/UndoPrinters.py (GDB),
-for LLDB: macOS, Android Studio, CodeLLDB in VS Code, lldb-dap.
+The same rows as these, for LLDB:
+  - Source/Undo/Undo.natvis (Visual Studio, VS Code cppvsdbg).
+  - Source/Undo/GDB/UndoPrinters.py (GDB).
+LLDB is what macOS, Android Studio, CodeLLDB in VS Code and lldb-dap use.
 
 Load it once per session:
     (lldb) command script import Source/Undo/LLDB/UndoFormatters.py
 or from ~/.lldbinit, or for CodeLLDB in .vscode/launch.json:
     "initCommands": ["command script import ${workspaceFolder}/Source/Undo/LLDB/UndoFormatters.py"]
 
-Then `frame variable history` shows "current 4, saved 0, 5 steps, 4 changes, 96 bytes" and expands to one child per step
-("[step 4] <- current") and one per change ("[change 0] m_Roughness: 0.5 -> 0.25"; the old and new value are typed when the
-payload is a builtin: bool, integers, f32, f64, enums, text).
+What it shows:
+  - `frame variable history` then shows "current 4, saved 0, 5 steps, 4 changes, 96 bytes".
+  - It expands to one child per step ("[step 4] <- current") and one per change ("[change 0] m_Roughness: 0.5 -> 0.25").
+  - The old and new value are typed when the payload is a builtin: bool, integers, f32, f64, enums, text.
 
-Layout of the code: the text of every row is made by plain functions that take Python numbers and bytes (`step_summary`,
-`change_summary`, `history_summary`, `decode_payload`), so `python -I Source/Undo/LLDB/UndoFormatters.py --selftest` checks
-them without a debugger. The LLDB part below them only reads members and memory and calls those functions.
-It reads the vectors through their raw members, so it does not depend on LLDB's own std::vector formatter, and it knows the
-three layouts of std::vector this project meets: libc++ (Android), libstdc++ (Linux, MinGW) and the MSVC STL.
+Layout of the code:
+  - Plain functions that take Python numbers and bytes make the text of every row.
+  - They are `step_summary`, `change_summary`, `history_summary` and `decode_payload`.
+  - So `python -I Source/Undo/LLDB/UndoFormatters.py --selftest` checks them without a debugger.
+  - The LLDB part below them only reads members and memory and calls those functions.
+
+Vectors:
+  - It reads them through their raw members, so it does not depend on LLDB's own std::vector formatter.
+  - It knows the three layouts of std::vector this project meets: libc++ (Android), libstdc++ (Linux, MinGW) and the MSVC STL.
 """
 
 import struct

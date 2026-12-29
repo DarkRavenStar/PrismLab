@@ -1,10 +1,22 @@
 // Source/Editor/FileHandling.h
-// The decisions of the editor's file handling over plain data: which file command the keyboard asks for, the list of
-// recent files, how a save keeps its backup, when and where an autosave is written, and which autosaves a start offers to
-// recover. Paths are UTF-8.
-// Plain structs and free functions, no state of its own.
-// Who calls it: the workspace (Workspace.cpp, WorkspaceMenus.cpp, DocumentQuestions.cpp, DocumentSave.cpp,
-// DocumentRecovery.cpp), tests.
+// The decisions of the editor's file handling over plain data.
+//
+// What it decides:
+//   - Which file command the keyboard asks for.
+//   - The list of recent files.
+//   - How a save keeps its backup.
+//
+// And for saving and recovery:
+//   - When and where an autosave is written.
+//   - Which autosaves a start offers to recover.
+//
+// Data:
+//   - Paths are UTF-8.
+//   - Plain structs and free functions, no state of its own.
+//
+// Who calls it:
+//   - The workspace (Workspace.cpp, WorkspaceMenus.cpp, DocumentQuestions.cpp, DocumentSave.cpp, DocumentRecovery.cpp).
+//   - Tests.
 
 #pragma once
 

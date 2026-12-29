@@ -1,21 +1,36 @@
 // Source/Render/Tests/OcclusionGPUTest.cpp
 // Hi-Z occlusion culling on the GPU is conservative: it never culls an instance the picture shows.
-// A wall of cubes hides a field of spheres that reaches far past the wall's edges; the camera turns frame by frame, so hidden
-// spheres come into view (disocclusion) while the visibility history is stale. Two renderers draw the same frames, one with
-// frustum culling only and one with two-phase occlusion; the pictures must match, and the statistics must add up:
-//   * frame 0 (empty history, so phase 1 draws nothing and there is no depth to hide anything behind): everything in the
-//     frustum is drawn and nothing is reported occluded;
-//   * the second frame of a static view draws what frame 0 drew (history = everything), now with a full pyramid: occluded > 0;
-//   * from the third frame of a static view on, the history holds only the not-hidden instances: drawn + occluded = the CPU's
-//     frustum-visible count, exactly (a repeat after a turn too, as the history of the frame before is the same view);
-//   * every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
-// All of it runs at one sample and again at 4 samples: there the pyramid is built from the depth resolved with MAX (native
-// Vulkan with the mode, printed at start); without the mode the 4-sample view must cull by the frustum alone. With the mode
-// a targeted case follows: a cube seen only through a wall gap narrower than a pixel, through two of the four samples, must
-// stay drawn (CheckSubPixelGap; a SAMPLE_ZERO or MIN resolve would cull it).
-// Before the frames, the pyramid alone: for depth buffers of odd and even sizes up to full 11- and 12-level chains, every
-// level the compute kernel builds (Shaders/Hiz.hlsl, HIZ_LEVELS_PER_PASS levels per dispatch) equals the CPU's
-// (BuildHizPyramid) byte for byte, the edge texels of odd sizes and of group tiles included.
+//
+// Scene:
+//   - A wall of cubes hides a field of spheres that reaches far past the wall's edges.
+//   - The camera turns frame by frame, so hidden spheres come into view (disocclusion) while the visibility history is stale.
+//   - Two renderers draw the same frames, one with frustum culling only and one with two-phase occlusion.
+//   - The pictures must match, and the statistics must add up.
+//
+// Statistics:
+//   - Frame 0 has an empty history, so phase 1 draws nothing and there is no depth to hide anything behind.
+//   - So on frame 0 everything in the frustum is drawn and nothing is reported occluded.
+//   - The second frame of a static view draws what frame 0 drew (history = everything), now with a full pyramid: occluded > 0.
+//   - From the third frame of a static view on, the history holds only the not-hidden instances.
+//   - Then drawn + occluded = the CPU's frustum-visible count, exactly.
+//   - A repeat after a turn too, as the history of the frame before is the same view.
+//   - Every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
+//
+// Multisampling:
+//   - All of it runs at one sample and again at 4 samples.
+//   - At 4 samples the pyramid is built from the depth resolved with MAX (native Vulkan with the mode, printed at start).
+//   - Without the mode the 4-sample view must cull by the frustum alone.
+//   - With the mode a targeted case follows (CheckSubPixelGap).
+//   - A cube seen only through a wall gap narrower than a pixel, through two of the four samples, must stay drawn.
+//   - A SAMPLE_ZERO or MIN resolve would cull it.
+//
+// The pyramid alone, before the frames:
+//   - It uses depth buffers of odd and even sizes up to full 11- and 12-level chains.
+//   - Every level the compute kernel builds equals the CPU's (BuildHizPyramid) byte for byte.
+//   - The kernel is Shaders/Hiz.hlsl, HIZ_LEVELS_PER_PASS levels per dispatch.
+//   - The edge texels of odd sizes and of group tiles are included.
+//
+// Usage:
 //   PrismLabRenderOcclusionGPUTests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier
 //   bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
 

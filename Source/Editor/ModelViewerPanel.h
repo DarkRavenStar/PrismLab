@@ -1,14 +1,24 @@
 // Source/Editor/ModelViewerPanel.h
-// "Model Viewer" dock panel: the editor side of the renderer's PBR model viewer (glTF model, image based lighting, a material
-// graph assigned to the model). The panel only holds the user's choices (ModelViewerRequest, the camera) and the picture the
-// host got back; EditorHostPictures.cpp hands them to the renderer (ModelViewerGPU.h) and stores the texture here, the same
-// split as the Renderer Stress panel and StressGPU.h. Without a picture the panel says what it needs.
-// Mouse on the picture: a left drag that starts on it orbits the camera (the Orbit turn waits meanwhile), the wheel zooms,
-// a double click goes back to the first view.
+// "Model Viewer" dock panel: the editor side of the renderer's PBR model viewer.
 //
-// Asset folders (models .gltf/.glb, environments Radiance .hdr or OpenEXR .exr) start from the environment variables
-// PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS, each unset one from the bundled Assets folder; the panel's folder fields
-// change them.
+// The viewer has a glTF model, image based lighting and a material graph assigned to the model.
+//
+// How it works:
+//   - The panel only holds the user's choices (ModelViewerRequest, the camera) and the picture the host got back.
+//   - EditorHostPictures.cpp hands them to the renderer (ModelViewerGPU.h) and stores the texture here.
+//   - This is the same split as the Renderer Stress panel and StressGPU.h.
+//   - Without a picture the panel says what it needs.
+//
+// Mouse on the picture:
+//   - A left drag that starts on it orbits the camera (the Orbit turn waits meanwhile).
+//   - The wheel zooms.
+//   - A double click goes back to the first view.
+//
+// Asset folders:
+//   - They hold models (.gltf/.glb) and environments (Radiance .hdr or OpenEXR .exr).
+//   - They start from the environment variables PRISMLAB_MODELS and PRISMLAB_ENVIRONMENTS.
+//   - Each unset one starts from the bundled Assets folder.
+//   - The panel's folder fields change them.
 
 #pragma once
 

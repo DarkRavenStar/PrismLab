@@ -1,10 +1,17 @@
 // Source/Render/Tests/HeapAllocationCounting.h
-// Counts the global heap allocations of a test executable by replacing the global allocation functions. Include it from
-// exactly one translation unit of the executable (replacement functions are defined once per program), and not under
-// ThreadSanitizer, whose runtime defines them (Cmake/Sanitizers.cmake).
-// A test sets g_HeapCounter.m_IsCounting around the code it watches and reads m_Count; every other test behaves as before
-// because the replacement forwards to the C runtime. core::AllocationTracker would not do here: it sees only what goes
-// through a core::Allocator, not the std::vector storage.
+// Counts the global heap allocations of a test executable by replacing the global allocation functions.
+//
+// Include it:
+//   - From exactly one translation unit of the executable (replacement functions are defined once per program).
+//   - Not under ThreadSanitizer, whose runtime defines them (Cmake/Sanitizers.cmake).
+//
+// Usage:
+//   - A test sets g_HeapCounter.m_IsCounting around the code it watches and reads m_Count.
+//   - Every other test behaves as before because the replacement forwards to the C runtime.
+//
+// Why:
+//   - core::AllocationTracker would not do here.
+//   - It sees only what goes through a core::Allocator, not the std::vector storage.
 
 #pragma once
 

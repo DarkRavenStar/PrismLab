@@ -1,11 +1,20 @@
 // Source/Reflect/Bench/MakeFixture.cpp
-// Writes the fixture header (Fixture200.h): 200 tagged structs (10 fields each: floats, ints, bool, string, nested struct,
-// enum, fixed array, vector) for the reflection benchmark. Deterministic output, LF line endings.
+// Writes the fixture header (Fixture200.h) for the reflection benchmark.
+//
+// The fixture:
+//   - 200 tagged structs, 10 fields each: floats, ints, bool, string, nested struct, enum, fixed array, vector.
+//   - Deterministic output, LF line endings.
+//
 // Usage: EngineReflectMakeFixture <output file> [count]   (count defaults to 200)
-// CMake runs it at build time into the build folder (Source/Reflect/Bench/CMakeLists.txt): the fixture is not committed.
-// The file is rewritten only when its text changes, so an unchanged fixture does not rebuild the benchmark.
-// Prints "wrote <path>" or "unchanged <path>".
-// Exit code: 0 success, 1 bad argument or the file could not be written, 2 usage error.
+//
+// Build:
+//   - CMake runs it at build time into the build folder (Source/Reflect/Bench/CMakeLists.txt): the fixture is not committed.
+//   - The file is rewritten only when its text changes, so an unchanged fixture does not rebuild the benchmark.
+//
+// Output:
+//   - Prints "wrote <path>" or "unchanged <path>".
+//   - Exit code: 0 success, 1 bad argument or the file could not be written, 2 usage error.
+//
 // A standalone build tool: standard library only, it links nothing of the engine.
 
 #include <cstddef>

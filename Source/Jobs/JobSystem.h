@@ -1,21 +1,39 @@
 // Source/Jobs/JobSystem.h
 // Guide: Docs/Learn/03-JobSystem.md
 // JobSystem: per-thread work-stealing deques, caller-owned counters, help-while-wait, inline mode (0 workers).
-// Job, Counter, JobStats, JobSystemDesc and JobSystem are plain records; the rows JobSystem points at
-//   (queues, per-thread counters, lanes) are in Jobs/JobSystemTypes.h, and the behaviour is free functions
-//   (CreateJobSystem, Submit, Wait, ParallelFor, ...). The rules they keep: a Counter must outlive its jobs, queued
-//   jobs are dropped by DestroyJobSystem, thread 0 is the creating thread.
-//   The Submit / ParallelFor templates erase a lambda into one function pointer + payload.
-// Model in short: thread 0 = the thread that created the system, workers are 1..N, every thread has one ring deque.
-// The owner pushes and pops at the back (LIFO), thieves take from the front (FIFO) starting at a random victim.
-// JobSystemDesc picks the variant: the deque is lock-free Chase-Lev (the default) or spin-locked, or all threads share
-// one bounded ring (JobQueueType); idle workers sleep on a futex (the default) or a condition variable (JobWakeType);
-// ParallelFor splits ranges in halves on demand (the default), or submits every chunk up front, or in batches
-// (ParallelForType). The measurements for each are in Docs/Benchmarks/Jobs.md.
-// Wait() runs any job while it waits (help-while-wait), so nested parallelism cannot starve the pool.
-// 0 workers = inline mode: Submit runs the job on the spot. See Docs/Modules/Jobs.md for the measurements.
-// Who calls it: the application owns one (editor main) and passes it down; the render systems (RenderSystems.h), the
-// material and asset systems and the graph evaluation take it through their context structs.
+//
+// Records:
+//   - Job, Counter, JobStats, JobSystemDesc and JobSystem are plain records.
+//   - The rows JobSystem points at (queues, per-thread counters, lanes) are in Jobs/JobSystemTypes.h.
+//   - The behaviour is free functions (CreateJobSystem, Submit, Wait, ParallelFor, ...).
+//   - The Submit / ParallelFor templates erase a lambda into one function pointer + payload.
+//
+// Rules they keep:
+//   - A Counter must outlive its jobs.
+//   - Queued jobs are dropped by DestroyJobSystem.
+//   - Thread 0 is the creating thread.
+//
+// Model in short:
+//   - Thread 0 = the thread that created the system, workers are 1..N, every thread has one ring deque.
+//   - The owner pushes and pops at the back (LIFO).
+//   - Thieves take from the front (FIFO), starting at a random victim.
+//
+// Variants picked by JobSystemDesc:
+//   - JobQueueType: the deque is lock-free Chase-Lev (the default) or spin-locked, or all threads share one bounded ring.
+//   - JobWakeType: idle workers sleep on a futex (the default) or a condition variable.
+//   - ParallelForType: ParallelFor splits ranges in halves on demand (the default).
+//     Or it submits every chunk up front, or in batches.
+//   - The measurements for each are in Docs/Benchmarks/Jobs.md.
+//
+// Waiting:
+//   - Wait() runs any job while it waits (help-while-wait), so nested parallelism cannot starve the pool.
+//   - 0 workers = inline mode: Submit runs the job on the spot.
+//   - See Docs/Modules/Jobs.md for the measurements.
+//
+// Who calls it:
+//   - The application owns one (editor main) and passes it down.
+//   - The render systems (RenderSystems.h), the material and asset systems and the graph evaluation use it.
+//   - They take it through their context structs.
 
 #pragma once
 
@@ -52,21 +70,37 @@ namespace jobs
 	// that every thread takes from; nothing runs on the submitter before the whole batch is queued.
 	inline constexpr u32 DEFAULT_QUEUE_CAPACITY = 4096;
 
-	// Every job thread reserves this much: shader compiles are the deepest work on them. Peak stack of one compile,
-	// measured as Bench/JobsFrameBench.cpp measures a frame (a thread's own stack), on Windows, Debug and Release alike:
-	// DXC to DXIL 1.09 MiB for a chain of 10,000 nodes (0.13 MiB for 1,000), DXC to SPIR-V 0.12 MiB, glslang 0.06 MiB
-	// (0.16 MiB under AddressSanitizer on Linux, where there is no DXC), lowering and emitting 0.01 MiB.
-	// Only address space is reserved, and it holds the redzones of the sanitizer builds too.
-	// material::MAX_SHADER_INSTRUCTIONS keeps a compile under half of it.
+	// Every job thread reserves this much: shader compiles are the deepest work on them.
+	//
+	// Peak stack of one compile:
+	//   - Measured as Bench/JobsFrameBench.cpp measures a frame (a thread's own stack).
+	//   - On Windows, Debug and Release alike.
+	//   - DXC to DXIL: 1.09 MiB for a chain of 10,000 nodes (0.13 MiB for 1,000).
+	//   - DXC to SPIR-V 0.12 MiB, glslang 0.06 MiB.
+	//   - glslang is 0.16 MiB under AddressSanitizer on Linux, where there is no DXC.
+	//   - Lowering and emitting: 0.01 MiB.
+	//
+	// Limits:
+	//   - Only address space is reserved, and it holds the redzones of the sanitizer builds too.
+	//   - material::MAX_SHADER_INSTRUCTIONS keeps a compile under half of it.
 	inline constexpr u32 JOB_THREAD_STACK_BYTES = 8u * 1024u * 1024u;
 
-	// Number of unfinished jobs in a group. The caller owns it (stack, member, pool): no shared_ptr, no allocation.
-	// It must outlive every job submitted with it, which Wait() guarantees. When several threads or jobs wait on one
-	// counter, it must outlive every one of those Wait calls. It reads zero exactly when all are done.
-	// DOD: two counts and a waiter pointer, no ownership logic; SubmitJob adds one per job, RunJob subtracts it on return.
-	// Inline mode never increments it, so it always reads "done" there.
-	// JobWaitType::SUSPEND_FIBER only: a fiber parked in Wait() adds COUNTER_WAITER_BIT to m_PendingCount and leaves
-	// itself in m_SuspendedWaiter, and the job that brings the count back to that flag alone resumes it (JobSystem.cpp).
+	// Number of unfinished jobs in a group.
+	//
+	// Lifetime:
+	//   - The caller owns it (stack, member, pool): no shared_ptr, no allocation.
+	//   - It must outlive every job submitted with it, which Wait() guarantees.
+	//   - When several threads or jobs wait on one counter, it must outlive every one of those Wait calls.
+	//   - It reads zero exactly when all are done.
+	//
+	// How it works:
+	//   - DOD: two counts and a waiter pointer, no ownership logic.
+	//   - SubmitJob adds one per job, RunJob subtracts it on return.
+	//   - Inline mode never increments it, so it always reads "done" there.
+	//
+	// JobWaitType::SUSPEND_FIBER only:
+	//   - A fiber parked in Wait() adds COUNTER_WAITER_BIT to m_PendingCount and leaves itself in m_SuspendedWaiter.
+	//   - The job that brings the count back to that flag alone resumes it (JobSystem.cpp).
 	struct Counter
 	{
 		std::atomic<i32> m_PendingCount{ 0 };
@@ -186,12 +220,19 @@ namespace jobs
 	// lowered to it. Above 2^31 the round-up to a power of two would never end.
 	inline constexpr u32 MAXIMUM_QUEUE_CAPACITY = 1u << 20;
 
-	// The run-time choices that change cost and never change results, as one plain record. A JobSystemDesc takes its four
-	// method fields from the process-wide default policy (DefaultJobPolicy), which starts as the measured best mixture
-	// (Chase-Lev deques, futex wake, lazy binary splitting, help-while-wait, 2 blocking threads, a 1024-job background lane).
-	// It can be changed once at start-up with SetDefaultJobPolicy or by the environment variable PRISMLAB_JOB_POLICY, a
-	// comma-separated list such as "pfor=lazy,blocking=0" (see ParseJobPolicy). Without JOBS_ENABLE_VARIANTS the only
-	// accepted method values are the defaults, so the variable can then change only `blocking`, `background` and `backstop`.
+	// The run-time choices that change cost and never change results, as one plain record.
+	//
+	// Defaults:
+	//   - A JobSystemDesc takes its four method fields from the process-wide default policy (DefaultJobPolicy).
+	//   - That policy starts as the measured best mixture.
+	//   - The mixture: Chase-Lev deques, futex wake, lazy binary splitting, help-while-wait.
+	//   - It also has 2 blocking threads and a 1024-job background lane.
+	//
+	// Changing it:
+	//   - Once at start-up, with SetDefaultJobPolicy or the environment variable PRISMLAB_JOB_POLICY.
+	//   - The variable is a comma-separated list such as "pfor=lazy,blocking=0" (see ParseJobPolicy).
+	//   - Without JOBS_ENABLE_VARIANTS the only accepted method values are the defaults.
+	//   - The variable can then change only `blocking`, `background` and `backstop`.
 	struct JobPolicy
 	{
 		JobQueueType m_QueueType = JobQueueType::CHASE_LEV_DEQUE;
@@ -344,15 +385,25 @@ namespace jobs
 	struct OverflowLane;
 	struct SleepState;
 
-	// The job system as one public record: every row it works on is a field here, so the debugger and VS Code show the
-	// queues, the per-thread counters and the lanes as plain rows (Source/Jobs/Jobs.natvis and GDB/JobsPrinters.py expand
-	// a JobQueue's live range [m_Top, m_Bottom) as Job rows). The behaviour is in the free functions below.
-	// Lifetime: CreateJobSystem starts the threads and allocates the rows, DestroyJobSystem joins and frees them. The two
-	// constructors and the destructor are those two calls, so a JobSystem on the stack (the usual case in tools and tests)
-	// cleans up on every path; a JobSystem made with the default constructor is empty until CreateJobSystem.
-	// It cannot be copied or moved: the worker threads hold its address. CreateJobSystem and DestroyJobSystem write the
-	// plain fields; the atomics and the rows behind the pointers belong to the scheduler functions in JobSystem.cpp. Code
-	// outside Source/Jobs reads them and never writes them.
+	// The job system as one public record.
+	//
+	// Debugging:
+	//   - Every row it works on is a field here.
+	//   - So the debugger and VS Code show the queues, the per-thread counters and the lanes as plain rows.
+	//   - Source/Jobs/Jobs.natvis and GDB/JobsPrinters.py expand a JobQueue's live range [m_Top, m_Bottom) as Job rows.
+	//   - The behaviour is in the free functions below.
+	//
+	// Lifetime:
+	//   - CreateJobSystem starts the threads and allocates the rows, DestroyJobSystem joins and frees them.
+	//   - The two constructors and the destructor are those two calls.
+	//   - So a JobSystem on the stack (the usual case in tools and tests) cleans up on every path.
+	//   - A JobSystem made with the default constructor is empty until CreateJobSystem.
+	//
+	// Access:
+	//   - It cannot be copied or moved: the worker threads hold its address.
+	//   - CreateJobSystem and DestroyJobSystem write the plain fields.
+	//   - The atomics and the rows behind the pointers belong to the scheduler functions in JobSystem.cpp.
+	//   - Code outside Source/Jobs reads them and never writes them.
 #if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable : 4324) // "structure was padded due to alignment specifier": the padding is intentional
@@ -487,12 +538,21 @@ namespace jobs
 		return job;
 	}
 
-	// Called by user code and by ParallelFor. Template machinery: the lambda is copied into the 40-byte payload, and the
-	// static_asserts in FillJob reject anything that would not survive a memcpy between queues.
-	// Queues function(); `counter` (may be null) counts it until it returns. `function` must be trivially copyable and fit
-	// the payload: capture references, pointers and small values. Inline mode runs it right here, in submission order.
-	// The record is written once, in place: going through MakeJob's return value makes MSVC build it in one stack temporary
-	// and copy into a second, reading back just-stored fields (Docs/Benchmarks/Jobs.md, section on recursive fork-join).
+	// Queues function(). `counter` (may be null) counts it until it returns.
+	//
+	// Rules:
+	//   - `function` must be trivially copyable and fit the payload: capture references, pointers and small values.
+	//   - Inline mode runs it right here, in submission order.
+	//
+	// How it works:
+	//   - Called by user code and by ParallelFor.
+	//   - Template machinery: the lambda is copied into the 40-byte payload.
+	//   - The static_asserts in FillJob reject anything that would not survive a memcpy between queues.
+	//   - The record is written once, in place.
+	//
+	// Why written in place:
+	//   - Going through MakeJob's return value makes MSVC build it in one stack temporary and copy into a second.
+	//   - That reads back just-stored fields (Docs/Benchmarks/Jobs.md, section on recursive fork-join).
 	template <typename Function>
 	void Submit(JobSystem& system, const char* name, Counter* counter, Function function)
 	{
@@ -574,20 +634,36 @@ namespace jobs
 		void* context
 	);
 
-	// Splits [0, count) into ceil(count / minimumItemsPerJob) chunks and runs function(begin, end, chunkIndex) once per
-	// chunk, possibly on different threads; returns when all chunks are done. One chunk, inline mode or a null system runs
-	// them here, in order, with the same chunk bounds.
-	// A chunk that runs out of memory: the std::bad_alloc reaches the caller once no chunk runs any more, whichever thread ran
-	// it. Chunks that had not started by then may be left out. No other exception may leave a chunk: on a worker it ends the
-	// process, and on the calling thread it would unwind the stack that the other chunks still use.
-	// The chunk body stays on the caller's stack and is only referenced (a void* context and a function pointer, see
-	// ParallelForErased), never copied into a job, so a lambda of any size works.
-	// Choosing `minimumItemsPerJob`: from time, not from an item count. A chunk of about 1 us of work is enough with the
-	// default LAZY_BINARY_SPLITTING, where a smaller minimumItemsPerJob costs little; one job per chunk (ONE_JOB_PER_CHUNK)
-	// needs about 5 to 10 us per job to reach its best time, measured in Docs/Benchmarks/Jobs.md ("Minimum items per job").
-	// profile::SummarizeZones shows the real durations.
-	// The pointer form is for modules whose context may carry no job system (tools, unit tests): they call it with that
-	// pointer and need no null check of their own.
+	// Splits [0, count) into chunks and runs function(begin, end, chunkIndex) once for each. Returns when all are done.
+	//
+	// Chunks:
+	//   - There are ceil(count / minimumItemsPerJob) of them.
+	//   - They may run on different threads.
+	//   - One chunk, inline mode or a null system runs them here, in order, with the same chunk bounds.
+	//
+	// Failures:
+	//   - Out of memory in a chunk: the std::bad_alloc reaches the caller once no chunk runs any more, whichever thread ran it.
+	//   - Chunks that had not started by then may be left out.
+	//   - No other exception may leave a chunk.
+	//   - On a worker it ends the process.
+	//   - On the calling thread it would unwind the stack that the other chunks still use.
+	//
+	// The chunk body:
+	//   - It stays on the caller's stack and is only referenced, never copied into a job.
+	//   - The reference is a void* context and a function pointer (see ParallelForErased).
+	//   - So a lambda of any size works.
+	//
+	// Choosing `minimumItemsPerJob`:
+	//   - Choose it from time, not from an item count.
+	//   - With the default LAZY_BINARY_SPLITTING a chunk of about 1 us of work is enough.
+	//   - There a smaller minimumItemsPerJob costs little.
+	//   - One job per chunk (ONE_JOB_PER_CHUNK) needs about 5 to 10 us per job to reach its best time.
+	//   - Measured in Docs/Benchmarks/Jobs.md ("Minimum items per job").
+	//   - profile::SummarizeZones shows the real durations.
+	//
+	// The pointer form:
+	//   - It is for modules whose context may carry no job system (tools, unit tests).
+	//   - They call it with that pointer and need no null check of their own.
 	template <typename Function>
 	void ParallelFor(JobSystem* system, const char* name, u32 count, u32 minimumItemsPerJob, Function&& function)
 	{
@@ -664,8 +740,11 @@ namespace jobs
 
 	void LeaveIsolation(const IsolationRegion& previousRegion);
 
-	// A scope in which this thread's Wait runs only jobs submitted inside the scope. For a job that holds a lock and then
-	// waits: without it, Wait may pick up an unrelated job that wants the same lock, on the same thread, and deadlock.
+	// A scope in which this thread's Wait runs only jobs submitted inside the scope.
+	//
+	// Why:
+	//   - It is for a job that holds a lock and then waits.
+	//   - Without it, Wait may pick up an unrelated job that wants the same lock, on the same thread, and deadlock.
 	//
 	//     std::lock_guard<std::mutex> lock(cache.m_Mutex);
 	//     if (!cache.m_IsValid)
@@ -675,13 +754,20 @@ namespace jobs
 	//         cache.m_IsValid = true;
 	//     }
 	//
-	// RAII because the region must end on every path out of the scope; the record is the region this thread was in before.
-	// Regions nest; the inner one is stricter.
-	// Rule: inside a region, wait only for jobs submitted inside it. A job submitted before the region stays queued and
-	// another thread has to take it, so waiting for it can stall when no other thread is free.
-	// Not covered: SubmitBlocking jobs (they run on their own threads and may help with anything if they Wait).
-	// One region per thread at a time across JobSystems: a region of another system on the same thread replaces this one
-	// until it ends.
+	// How it works:
+	//   - It is RAII because the region must end on every path out of the scope.
+	//   - The record is the region this thread was in before.
+	//   - Regions nest. The inner one is stricter.
+	//
+	// Rule:
+	//   - Inside a region, wait only for jobs submitted inside it.
+	//   - A job submitted before the region stays queued and another thread has to take it.
+	//   - So waiting for it can stall when no other thread is free.
+	//
+	// Limits:
+	//   - Not covered: SubmitBlocking jobs (they run on their own threads and may help with anything if they Wait).
+	//   - One region per thread at a time across JobSystems.
+	//   - A region of another system on the same thread replaces this one until it ends.
 	struct IsolationScope
 	{
 		explicit IsolationScope(JobSystem& system)

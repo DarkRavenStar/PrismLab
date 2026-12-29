@@ -1,22 +1,37 @@
 // Source/Editor/StressGPU.h
-// The 3D picture of the renderer stress scene: a renderer on the editor's shared GPU device (EditorGPU.h) draws the panel's
-// scene (the lattice the Renderer Stress panel culls on the CPU) from the same orbiting camera into an RGBA image, and the
-// image is copied to an SDL_Texture that ImGui draws, either inside the Renderer Stress panel or in the Viewport slot.
+// The 3D picture of the renderer stress scene.
 //
-// The picture is made by the renderer (render::RenderScene culls and draws the instance table itself); the panel's CPU
-// numbers come from the CPU path. Without a GPU (headless runs with no driver, no
-// compiled shaders) UpdateStressGPU returns nullptr and the panel keeps the top-down map.
+// How it works:
+//   - A renderer on the editor's shared GPU device (EditorGPU.h) draws the panel's scene into an RGBA image.
+//   - The scene is the lattice the Renderer Stress panel culls on the CPU, seen from the same orbiting camera.
+//   - The image is copied to an SDL_Texture that ImGui draws, inside the Renderer Stress panel or in the Viewport slot.
 //
-// The picture follows the size it is shown at (StressPictureRequest: the panel's picture area or the Viewport), clamped to
-// [STRESS_PICTURE_MIN_SIDE, STRESS_PICTURE_MAX_SIDE] per side and resized only after the panel settles (render::PanelRenderSize
-// hysteresis), so a 4K capture shows a 4K picture instead of a stretched 640 x 360 one. The camera takes the picture's aspect.
+// Who computes what:
+//   - The picture is made by the renderer: render::RenderScene culls and draws the instance table itself.
+//   - The panel's CPU numbers come from the CPU path.
 //
-// USAGE (EditorHostPictures.cpp, once per frame, after DrawWorkspace): `if (workspace.m_StressPanel.m_WantsPicture)` call
-// UpdateStressGPU with the
-// EditorGPU, the panel, the SDL_Renderer and the StressPictureRequest size, then store the texture (m_Width x m_Height) in the
-// panel (m_TextureId) or in the Viewport slot; DestroyStressGPU at exit, before DestroyEditorGPU.
-// The returned texture stays valid until the next UpdateStressGPU call returns, so ImGui draw data recorded with the last
-// frame's texture (DrawWorkspace runs before this) still renders after a resize.
+// Without a GPU (headless runs with no driver, no compiled shaders):
+//   - UpdateStressGPU returns nullptr and the panel keeps the top-down map.
+//
+// Size:
+//   - The picture follows the size it is shown at (StressPictureRequest: the panel's picture area or the Viewport).
+//   - It is clamped to [STRESS_PICTURE_MIN_SIDE, STRESS_PICTURE_MAX_SIDE] per side.
+//   - It is resized only after the panel settles (render::PanelRenderSize hysteresis).
+//
+// Effect:
+//   - So a 4K capture shows a 4K picture instead of a stretched 640 x 360 one.
+//   - The camera takes the picture's aspect.
+//
+// USAGE (EditorHostPictures.cpp, once per frame, after DrawWorkspace):
+//   - `if (workspace.m_StressPanel.m_WantsPicture)` call UpdateStressGPU.
+//   - Pass it the EditorGPU, the panel, the SDL_Renderer and the StressPictureRequest size.
+//   - Then store the texture (m_Width x m_Height) in the panel (m_TextureId) or in the Viewport slot.
+//   - At exit call DestroyStressGPU, before DestroyEditorGPU.
+//
+// Lifetime:
+//   - The returned texture stays valid until the next UpdateStressGPU call returns.
+//   - So ImGui draw data recorded with the last frame's texture still renders after a resize.
+//   - DrawWorkspace runs before this.
 
 #pragma once
 

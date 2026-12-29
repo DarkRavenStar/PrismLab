@@ -219,13 +219,28 @@ TEST_CASE("ADamagedByteOfStoredDataIsCorrupt")
 	CHECK(out.empty());
 }
 
-// The frame is a 20-byte header (magic, u64 plain size, u32 block size, u32 block count) and a u32 table of the compressed
-// block sizes. Every field set to the values at its edges, every bit of the header and the table flipped and every
-// truncation point of them. Decompress checks the magic, the block size range, that the size gives exactly the block count,
-// that the table entries and the blocks fill the frame to its last byte, and that each block records the plain size its place
-// asks for, so every one of these frames that differs from the original is rejected, and an unchanged one decodes to exactly
-// the input. The output starts filled with a sentinel, so a rejection must also clear what the caller handed in. The cases
-// are fixed, so a failure repeats.
+// Damages the header and the block size table of a frame and checks that no damaged frame decodes to wrong bytes.
+//
+// The frame:
+//   - It has a 20-byte header: magic, u64 plain size, u32 block size, u32 block count.
+//   - A u32 table of the compressed block sizes follows the header.
+//
+// What is tried:
+//   - Every field set to the values at its edges.
+//   - Every bit of the header and the table flipped.
+//   - Every truncation point of them.
+//
+// What Decompress checks:
+//   - The magic and the block size range.
+//   - That the size gives exactly the block count.
+//   - That the table entries and the blocks fill the frame to its last byte.
+//   - That each block records the plain size its place asks for.
+//
+// Expected:
+//   - So every one of these frames that differs from the original is rejected.
+//   - An unchanged one decodes to exactly the input.
+//   - The output starts filled with a sentinel, so a rejection must also clear what the caller handed in.
+//   - The cases are fixed, so a failure repeats.
 TEST_CASE("MutatedHeaderAndTableNeverDecodeToWrongBytes")
 {
 	constexpr u32 BLOCK_COUNT = 4;

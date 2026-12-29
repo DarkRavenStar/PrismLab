@@ -1,23 +1,37 @@
 // Source/Render/DescriptorSetCache.h
 // The table of the native Vulkan backend's descriptor-set cache: which row holds the set written for a tuple of resources,
-// and which row to give up when the table is full. The backend keeps the VkDescriptorSet of a row in an array of its own
-// under the same row number, so nothing here needs Vulkan and the table is tested without a GPU.
+// and which row to give up when the table is full.
 //
-// The capacity is fixed and all storage is taken by CreateDescriptorSetCache: the rows, the numbers of the free rows, and
-// an open-addressing table of row numbers (linear probing, at least twice as long as the rows, so every probe ends at an
-// empty bucket). Removing a row moves the later rows of its probe run back, so no tombstones pile up. The rows in use are
-// also linked from the newest use to the oldest.
+// Split:
+//   - The backend keeps the VkDescriptorSet of a row in an array of its own under the same row number.
+//   - So nothing here needs Vulkan and the table is tested without a GPU.
 //
-// The rule the backend relies on: a row is given up only when the frame that last used it has COMPLETED on the GPU
-// (EvictOldestCachedSet takes the newest completed frame and refuses a row used after it). A row used by the frame being
-// recorded, or by a frame still in flight, has its descriptor set bound in command buffers the GPU has not finished, so it
-// must stay as it was written. With one frame in flight the completed frame is the one before the open frame; with more,
-// it is the newest frame that finished contiguously (the backend's VulkanDevice::m_CompletedFrameIndex).
+// Memory:
+//   - The capacity is fixed and all storage is taken by CreateDescriptorSetCache.
+//   - That is the rows, the numbers of the free rows, and an open-addressing table of row numbers.
+//   - The table uses linear probing and is at least twice as long as the rows, so every probe ends at an empty bucket.
+//   - Removing a row moves the later rows of its probe run back, so no tombstones pile up.
+//   - The rows in use are also linked from the newest use to the oldest.
 //
-// A destroyed resource is only listed (RetireCachedResource), and the rows that name it leave together in one sweep, so
-// destroying many resources does not walk the table once for each. Such a row must never be found again, so the owner
-// sweeps before every lookup (FindCachedSet asserts that nothing is listed).
+// The rule the backend relies on:
+//   - A row is given up only when the frame that last used it has COMPLETED on the GPU.
+//   - EvictOldestCachedSet takes the newest completed frame and refuses a row used after it.
 //
+// Why:
+//   - A row used by the frame being recorded, or by a frame still in flight, has its descriptor set bound.
+//   - It is bound in command buffers the GPU has not finished, so it must stay as it was written.
+//
+// The completed frame:
+//   - With one frame in flight it is the one before the open frame.
+//   - With more, it is the newest frame that finished contiguously (the backend's VulkanDevice::m_CompletedFrameIndex).
+//
+// Destroyed resources:
+//   - A destroyed resource is only listed (RetireCachedResource).
+//   - The rows that name it leave together in one sweep, so destroying many resources does not walk the table once for each.
+//   - Such a row must never be found again, so the owner sweeps before every lookup.
+//   - FindCachedSet asserts that nothing is listed.
+//
+// Usage:
 //     DescriptorSetCache cache;
 //     CreateDescriptorSetCache(cache, CAPACITY);
 //     if (RetireCachedResource(cache, destroyed)) { ...sweep now... }

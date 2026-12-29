@@ -1,10 +1,23 @@
 // Source/Core/StringID.h
-// StringID: a 4-byte handle to text interned in a StringTable. Equal text gets the same id, so comparing two names is one
-// integer compare and copying one copies four bytes. The table keeps each distinct text once, in an append-only arena of
-// fixed-size chunks (so a view of interned text stays valid until the table is destroyed or cleared), and finds it through a
-// core::FlatMap<u64, u32> from the text's 64-bit hash to its id; two texts with the same hash take the next free key.
-// Not thread safe: one owner interns, the others read ids it handed out.
-// Core/Study/StringPool.h is the teaching version (offsets into one growing buffer, its own probing table); this one is used.
+// StringID: a 4-byte handle to text interned in a StringTable.
+//
+// Why:
+//   - Equal text gets the same id, so comparing two names is one integer compare.
+//   - Copying one copies four bytes.
+//
+// The table:
+//   - It keeps each distinct text once, in an append-only arena of fixed-size chunks.
+//   - So a view of interned text stays valid until the table is destroyed or cleared.
+//   - It finds the text through a core::FlatMap<u64, u32> from the text's 64-bit hash to its id.
+//   - Two texts with the same hash take the next free key.
+//
+// Threads:
+//   - Not thread safe: one owner interns, the others read ids it handed out.
+//
+// Which one to use:
+//   - Core/Study/StringPool.h is the teaching version (offsets into one growing buffer, its own probing table).
+//   - This one is used.
+//
 // USAGE:
 //   core::StringTable names;                  // memory from core::HeapAllocator()
 //   core::StringTable scratchNames(scratch);   // memory from the allocator passed

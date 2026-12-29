@@ -1,11 +1,19 @@
 // Source/Platform/FileStamp.h
-// A stamp of the content a program last read from or wrote to a file, small enough to keep with the open document, and a
-// check whether the file still holds that content. A save checks first, so that it does not replace a change another
-// program made.
-// The content decides, not the time of the last write: copy tools keep that time, some file systems round it, and a file
-// that was only touched or checked out again has lost nothing.
-// Free functions, no state. Paths are UTF-8 or content:// URIs, as in FileRead.h.
-// Who calls it: the editor's documents (Editor/DocumentSave.cpp) and the Outliner's scene file (Editor/OutlinerPanel.cpp).
+// A stamp of the content a program last read from or wrote to a file, and a check whether the file still holds that content.
+//
+// Why:
+//   - The stamp is small enough to keep with the open document.
+//   - A save checks first, so that it does not replace a change another program made.
+//
+// The content decides, not the time of the last write:
+//   - Copy tools keep that time.
+//   - Some file systems round it.
+//   - A file that was only touched or checked out again has lost nothing.
+//
+// Use:
+//   - Free functions, no state. Paths are UTF-8 or content:// URIs, as in FileRead.h.
+//   - Who calls it: the editor's documents (Editor/DocumentSave.cpp).
+//     Also the Outliner's scene file (Editor/OutlinerPanel.cpp).
 
 #pragma once
 

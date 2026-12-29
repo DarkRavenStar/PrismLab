@@ -1,7 +1,11 @@
 // Source/Render/CameraControls.h
 // Mouse control of the material preview camera (tilt, zoom, pan) and of the model viewer camera (orbit, zoom). Each camera is
-// a few plain values changed by free functions that take a drag in pixels (right and down are positive, and what is under
-// the pointer follows it) or wheel notches (positive = away from the user, which zooms in). No window, GPU or UI library.
+// a few plain values changed by free functions.
+//
+// Input:
+//   - The functions take a drag in pixels. Right and down are positive, and what is under the pointer follows it.
+//   - Or they take wheel notches. Positive = away from the user, which zooms in.
+//   - No window, GPU or UI library.
 //
 // USE:
 //   render::PreviewCamera camera; // the resting view

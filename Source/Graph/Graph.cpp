@@ -1,18 +1,26 @@
 // Source/Graph/Graph.cpp
 // SOA tables indexed by handle slot, intrusive adjacency lists, retire/revive for undo, Kahn topological-order cache.
+//
 // Free functions over the plain tables declared in Graph.h; no classes.
-// Layout of this file: helpers in the anonymous namespace (columns, adjacency lists, row life cycle, commands, cycle
-// check, topological order), then the public API in the same order as Graph.h (life time, edits, history, queries).
+//
+// Layout of this file:
+//   - First the helpers in the anonymous namespace: columns, adjacency lists, row life cycle, commands, cycle check,
+//     topological order.
+//   - Then the public API in the same order as Graph.h: life time, edits, history, queries.
+//
 // Design choices and why:
 //   - Columns indexed by slot: a hop link -> socket -> node is `column[handle.index]`, one load, no lookup table.
 //   - Intrusive lists of slot indices: no per-node vectors, no allocation on link changes.
-//   - Retire / revive / release (HandlePoolLifecycle.h): undo restores the SAME handle, because a removed row keeps its
-//     slot until no change in the history can bring it back (ClearHistory, a cancelled group).
-//   - Undo stores deltas (records in the undo tree, Source/Undo), not snapshots: memory grows with the edit, not with the
-//     graph.
+//   - Retire / revive / release (HandlePoolLifecycle.h): undo restores the SAME handle.
+//     This works because a removed row keeps its slot until no change in the history can bring it back.
+//     That is after ClearHistory or a cancelled group.
+//
+//   - Undo stores deltas (records in the undo tree, Source/Undo), not snapshots.
+//     So memory grows with the edit, not with the graph.
 //   - Version counters: m_StructureVersion invalidates the topological order cache, m_DataVersion only counts value edits.
 //   - Direct writes: an edit changes the tables at once.
-// Bench/GraphBench.cpp times insert, delete, validate and topological order.
+//
+// Benchmark: Bench/GraphBench.cpp times insert, delete, validate and topological order.
 
 #include "Graph/Graph.h"
 
@@ -777,12 +785,16 @@ namespace
 		return undo::UndoError::APPLY_FAILED;
 	}
 
-	// The GRAPH_CHANGES domain's m_Release: the history forgets `change` (ClearHistory, a cancelled group, a drag
-	// dropped as unchanged, pruning).
-	// FreeRetiredHandle refuses a live row and a handle of an older generation, so calling it twice is harmless.
-	// ClearHistory and CancelStep leave nothing that could bring a named row back. Pruning keeps later changes, so it
-	// frees only what no kept change can revive: the rows of an undone add (a dropped branch) and of an applied removal
-	// (now permanent).
+	// The GRAPH_CHANGES domain's m_Release: the history forgets `change`.
+	//
+	// When it is called:
+	//   - ClearHistory, a cancelled group, a drag dropped as unchanged, pruning.
+	//
+	// What it frees:
+	//   - FreeRetiredHandle refuses a live row and a handle of an older generation, so calling it twice is harmless.
+	//   - ClearHistory and CancelStep leave nothing that could bring a named row back.
+	//   - Pruning keeps later changes, so it frees only what no kept change can revive.
+	//   - Those are the rows of an undone add (a dropped branch) and of an applied removal (now permanent).
 	void ReleaseGraphChange(void* context, const undo::UndoHistory& history, const undo::UndoChange& change)
 	{
 		graph::Graph& graph = *static_cast<graph::Graph*>(context);

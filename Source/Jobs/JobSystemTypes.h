@@ -1,12 +1,23 @@
 // Source/Jobs/JobSystemTypes.h
-// The rows a JobSystem works on: one queue and one statistics block per thread, the shared ring, the lanes (overflow,
-// blocking, background), the sleep state and the fiber records. JobSystem (JobSystem.h) points at arrays of these.
-// Plain records; the code that reads and writes them is the free functions in JobSystem.cpp and JobSystemSetup.cpp.
-// Who includes it: the JobSystem*.cpp files, tests that look at a queue, and anyone who wants to read the rows in code. The
-// debugger needs no include: Source/Jobs/Jobs.natvis (Visual Studio, VS Code cppvsdbg) and GDB/JobsPrinters.py (gdb)
-// show a JobQueue's live range as Job rows, because the Chase-Lev slots are atomic words and unreadable raw.
-// Kept apart from JobSystem.h because the lanes hold a std::mutex, a std::condition_variable and a std::deque, and every
-// module that submits a job includes JobSystem.h.
+// The rows a JobSystem works on. JobSystem (JobSystem.h) points at arrays of these.
+//
+// What is here:
+//   - One queue and one statistics block per thread.
+//   - The shared ring and the lanes (overflow, blocking, background).
+//   - The sleep state and the fiber records.
+//   - Plain records. The code that reads and writes them is the free functions in JobSystem.cpp and JobSystemSetup.cpp.
+//
+// Who includes it:
+//   - The JobSystem*.cpp files, tests that look at a queue, and anyone who wants to read the rows in code.
+//
+// Debugger:
+//   - It needs no include.
+//   - Source/Jobs/Jobs.natvis (Visual Studio, VS Code cppvsdbg) and GDB/JobsPrinters.py (gdb) cover it.
+//   - They show a JobQueue's live range as Job rows, because the Chase-Lev slots are atomic words and unreadable raw.
+//
+// Why it is apart from JobSystem.h:
+//   - The lanes hold a std::mutex, a std::condition_variable and a std::deque.
+//   - Every module that submits a job includes JobSystem.h.
 
 #pragma once
 
@@ -31,12 +42,19 @@ namespace jobs
 #pragma warning(disable : 4324) // "structure was padded due to alignment specifier": the padding is intentional
 #endif
 
-	// The lock of a spin-locked queue (JobQueueType::SPIN_LOCKED_DEQUE, and the foreign-thread queue in CHASE_LEV_DEQUE
-	// mode). Why a lock at all: the critical section is one 64-byte copy and two index updates, so a test-and-set spin lock is
-	// cheap, and thieves only try-lock (never block). JOBS_MUTEX_QUEUES swaps in std::mutex so the two can be measured
-	// against each other (see Docs/Modules/Jobs.md, "Measurements"); it must then be defined for every file that
-	// includes this one.
-	// 1 = held. The functions are in JobSystem.cpp (LockQueue, TryLockQueue, UnlockQueue).
+	// The lock of a spin-locked queue. 1 = held.
+	// Used by JobQueueType::SPIN_LOCKED_DEQUE, and by the foreign-thread queue in CHASE_LEV_DEQUE mode.
+	//
+	// Why a lock at all:
+	//   - The critical section is one 64-byte copy and two index updates, so a test-and-set spin lock is cheap.
+	//   - Thieves only try-lock (never block).
+	//
+	// Measuring:
+	//   - JOBS_MUTEX_QUEUES swaps in std::mutex so the two can be measured against each other.
+	//   - See Docs/Modules/Jobs.md, "Measurements".
+	//   - It must then be defined for every file that includes this one.
+	//
+	// The functions are in JobSystem.cpp (LockQueue, TryLockQueue, UnlockQueue).
 	struct CORE_CAPABILITY("queue lock") QueueLock
 	{
 #if defined(JOBS_MUTEX_QUEUES)

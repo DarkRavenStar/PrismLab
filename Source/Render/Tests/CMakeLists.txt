@@ -94,14 +94,19 @@ if(PRISMLAB_BUILD_APPS)
         endfunction()
 
         # The pictures PrismLabRender checks against stored images (tolerance in RenderToolGolden.cpp), on every backend.
-        # Each row (fields separated by |): test name infix | option | golden image | time limit | whether the vulkan "without all tiers" run exists.
-        #   golden:        the preview sphere
-        #   viewer_golden: the PBR model viewer, a grid of spheres (metallic x roughness) lit by the procedural sky (image based lighting)
-        #   viewer_lights: direct lights, the lit grid with the sky's sun as a shadow-casting directional light
-        #   viewer_alpha:  blended panes sorted back to front, a masked card with a cut-out shadow
-        #   viewer_normal: MikkTSpace tangents, the normal-mapped sphere against its image and against the derivative frame
-        #   viewer_coat:   texture transforms (UV set 1, scale, rotation, offset, sampler wrap) and clearcoat
-        #   viewer_studio: the material grid in the bundled studio environment (OpenEXR) with HDR bloom, the larger IBL bake
+        #
+        # Each row has these fields, separated by |:
+        #   - test name infix | option | golden image | time limit | whether the vulkan "without all tiers" run exists
+        #
+        # The pictures:
+        #   - golden: the preview sphere
+        #   - viewer_golden: the PBR model viewer, a grid of spheres (metallic x roughness) lit by the procedural sky
+        #     (image based lighting)
+        #   - viewer_lights: direct lights, the lit grid with the sky's sun as a shadow-casting directional light
+        #   - viewer_alpha: blended panes sorted back to front, a masked card with a cut-out shadow
+        #   - viewer_normal: MikkTSpace tangents, the normal-mapped sphere against its image and against the derivative frame
+        #   - viewer_coat: texture transforms (UV set 1, scale, rotation, offset, sampler wrap) and clearcoat
+        #   - viewer_studio: the material grid in the bundled studio environment (OpenEXR) with HDR bloom, the larger IBL bake
         set(
             PRISMLAB_RENDER_PICTURES
             "golden|--golden-check|PreviewSphere.png|${PRISMLAB_GPU_TEST_TIMEOUT_SECONDS}|OFF"

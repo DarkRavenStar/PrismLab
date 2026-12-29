@@ -1,17 +1,35 @@
 # Tools/CheckRepository.py
-"""The checks that compare the files or the git history of the repository with a list. Each is one rule of the table RULES at the
-end of this file.
+"""The checks that compare the files or the git history of the repository with a list.
 
-Usage: python -I Tools/CheckRepository.py --list                              the rules, one line each
-       python -I Tools/CheckRepository.py --rule <name> [--selftest]           one rule on this checkout (--selftest: see below)
-       python -I Tools/CheckRepository.py --rule test-trailer <message file>   the commit-msg hook: the staged files and the message
-       python -I Tools/CheckRepository.py --rule test-trailer --range <base>..<head>   every commit of a range
-       python -I Tools/CheckRepository.py --rule lint-caps|allocations [--base REVISION]
-       python -I Tools/CheckRepository.py --rule links [<page.md>...] [--no-comments]
-       python -I Tools/CheckRepository.py --rule names [--full]
---selftest first runs the rule on fixtures that hold a fault and requires each to be reported, then checks the real tree; for
-links, names and test-trailer it runs the fixtures only. What each rule checks is written above its code.
-Exit code: 0 clean, 1 a finding or a failed self-test, 2 wrong usage.
+Each is one rule of the table RULES at the end of this file.
+What each rule checks is written above its code.
+
+Usage:
+  python -I Tools/CheckRepository.py --list
+      The rules, one line each.
+
+  python -I Tools/CheckRepository.py --rule <name> [--selftest]
+      One rule on this checkout.
+
+  python -I Tools/CheckRepository.py --rule test-trailer <message file>
+      The commit-msg hook: the staged files and the message.
+
+  python -I Tools/CheckRepository.py --rule test-trailer --range <base>..<head>
+      Every commit of a range.
+
+  python -I Tools/CheckRepository.py --rule lint-caps|allocations [--base REVISION]
+  python -I Tools/CheckRepository.py --rule links [<page.md>...] [--no-comments]
+  python -I Tools/CheckRepository.py --rule names [--full]
+
+Options:
+  --selftest
+      First runs the rule on fixtures that hold a fault and requires each to be reported, then checks the real tree.
+      For links, names and test-trailer it runs the fixtures only.
+
+Exit code:
+  - 0: clean.
+  - 1: a finding or a failed self-test.
+  - 2: wrong usage.
 """
 
 import argparse
@@ -159,12 +177,20 @@ def run_notices(arguments):
 
 
 # ---- rule patches ---------------------------------------------------------------------------------------------
-# Every local change to a vendored library is kept as a patch file, and each patch is applied in the tree: a local change that lives
-# only in the vendored file is lost by the next update without a trace.
-# The patches live in ThirdParty/Patches/<library>/NNNN-<what>.patch; <library> is a folder of ThirdParty/. A patch describes the
-# change from the library's upstream text to ours, so a patch is applied when `git apply --reverse --check` accepts it against the
-# tree: it would remove exactly the lines we added. After an update of a library from upstream the patches are applied again (see
-# ThirdParty/Patches/README.md) and this check says which ones did not take.
+# Every local change to a vendored library is kept as a patch file, and each patch is applied in the tree.
+# Why: a local change that lives only in the vendored file is lost by the next update without a trace.
+#
+# Patch files:
+#   - They live in ThirdParty/Patches/<library>/NNNN-<what>.patch, where <library> is a folder of ThirdParty/.
+#   - A patch describes the change from the library's upstream text to ours.
+#
+# How it works:
+#   - A patch is applied when `git apply --reverse --check` accepts it against the tree.
+#   - That means it would remove exactly the lines we added.
+#
+# After an update of a library from upstream:
+#   - The patches are applied again (see ThirdParty/Patches/README.md).
+#   - This check says which ones did not take.
 
 PATCHES = Path(THIRD_PARTY) / "Patches"
 
@@ -419,17 +445,30 @@ def run_test_trailer(arguments):
 
 # ---- rule lint-caps -------------------------------------------------------------------------------------------
 # Lint caps only shrink: no cap in Tools/LintRules.toml may be higher than it is at the merge base with main.
-# A cap is a number that lets existing debt pass: `max_uses` of a regex rule, of the header comment rule and of every
-# hot_containers entry, `max_allowed` of the nested anonymous namespaces rule, the `max` of a control_nesting or local_types
-# exception, and the limits `max_lines` (function_length) and `max_depth` (control_nesting). A regex rule that existed at the base
-# and is gone or has `enabled = false` is reported too. Every one of them is read from this tree's Tools/LintRules.toml and from the
-# same file at the base revision, and a cap that is higher than before is reported. A new rule or a new hot_containers entry may
-# start at any value: it is reviewed once, and the pre-commit hook fails a cap above the real count (`lower its max_uses`), so a
-# rename cannot hide room for new debt; a renamed rule (same pattern and folders; only `id`, `max_uses`, `description` or
-# `message` changed) keeps its cap.
-# Not covered: the baseline TSV files, `exempt_parts`, `dirs` and `pattern` edits (a review reads those). The base is
-# `git merge-base HEAD main` (then origin/main); with --base it is any revision. Without a base (no git, no main) the check passes
-# and says so: a clone of a release has nothing to compare with.
+#
+# A cap is a number that lets existing debt pass:
+#   - `max_uses` of a regex rule, of the header comment rule and of every hot_containers entry.
+#   - `max_allowed` of the nested anonymous namespaces rule.
+#   - The `max` of a control_nesting or local_types exception.
+#   - The limits `max_lines` (function_length) and `max_depth` (control_nesting).
+#
+# What is reported:
+#   - A cap that is higher than before.
+#   - Each cap is read from this tree's Tools/LintRules.toml and from the same file at the base revision.
+#   - A regex rule that existed at the base and is gone or has `enabled = false`.
+#
+# Allowed:
+#   - A new rule or a new hot_containers entry may start at any value: it is reviewed once.
+#   - The pre-commit hook fails a cap above the real count (`lower its max_uses`).
+#   - So a rename cannot hide room for new debt.
+#   - A renamed rule keeps its cap: same pattern and folders, only `id`, `max_uses`, `description` or `message` changed.
+#
+# Not covered:
+#   - The baseline TSV files, `exempt_parts`, `dirs` and `pattern` edits (a review reads those).
+#
+# Base:
+#   - `git merge-base HEAD main` (then origin/main), or with --base any revision.
+#   - Without a base (no git, no main) the check passes and says so: a clone of a release has nothing to compare with.
 
 RULES_PATH = "Tools/LintRules.toml"
 
@@ -630,15 +669,30 @@ def run_lint_caps(arguments):
 
 # ---- rule allocations -----------------------------------------------------------------------------------------
 # The counted `operator new` budgets of the allocation tests only shrink, the same rule lint-caps holds for the lint caps.
-# The allocation tests (Source/*/Tests/*AllocationTests.cpp) replace the global operator new, count the calls of one piece of work
-# (a warmed recompile, a drag frame, a draw list) and compare the count with a named constant such as
-# `WARMED_FRAME_OPERATOR_NEW_LIMIT = 0`, the budget. A budget that is higher than at the merge base with main would let more
-# allocations pass, so it is reported, and so is a budget that was deleted. A
-# budget is a `constexpr` integer whose name contains OPERATOR_NEW or ALLOCATIONS, in a file named *AllocationTests.cpp. A new file
-# or a new constant may start at any value: it is reviewed once. Lowering one is always fine. The base is
-# `git merge-base HEAD main` (then origin/main), or the --base revision, which must resolve. Without a base (no git, no main) the
-# check passes and says so. This rule only compares the constants; the test executables do the counting
-# (Source/Editor/Tests/EditorAllocationTests.cpp).
+#
+# How it works:
+#   - The allocation tests (Source/*/Tests/*AllocationTests.cpp) replace the global operator new.
+#   - They count the calls of one piece of work: a warmed recompile, a drag frame, a draw list.
+#   - They compare the count with a named constant such as `WARMED_FRAME_OPERATOR_NEW_LIMIT = 0`, the budget.
+#
+# What counts as a budget:
+#   - A `constexpr` integer whose name contains OPERATOR_NEW or ALLOCATIONS, in a file named *AllocationTests.cpp.
+#
+# What is reported:
+#   - A budget higher than at the merge base with main, because it would let more allocations pass.
+#   - A budget that was deleted.
+#
+# Allowed:
+#   - A new file or a new constant may start at any value: it is reviewed once.
+#   - Lowering one is always fine.
+#
+# Base:
+#   - `git merge-base HEAD main` (then origin/main), or the --base revision, which must resolve.
+#   - Without a base (no git, no main) the check passes and says so.
+#
+# Limits:
+#   - This rule only compares the constants.
+#   - The test executables do the counting (Source/Editor/Tests/EditorAllocationTests.cpp).
 
 TEST_FILE_PATTERN = re.compile(r"^Source/.+/Tests/[^/]*AllocationTests\.cpp$")
 BUDGET_PATTERN = re.compile(r"constexpr\s+\w+\s+([A-Z0-9_]*(?:OPERATOR_NEW|ALLOCATIONS)[A-Z0-9_]*)\s*=\s*(\d+)\s*;")
@@ -1193,17 +1247,33 @@ def run_links(arguments):
 # ---- rule names -----------------------------------------------------------------------------------------------
 # Every folder and file name of ours is PascalCase, and every path written in a text file spells it that way.
 # --full also makes a tracked file that is not on disk (a sparse work tree) a problem.
-# Kept in their native spelling: folders that start with a dot, the names a tool or a linker looks up exactly (NATIVE_NAMES), the
-# bundled libraries under ThirdParty and the patches for them.
-# Two rules: (1) each part of a tracked path starts with a capital and joins no lower-case word with `-` or `_`; (2) a path written
-# in a text file that names a tracked file or folder uses its spelling (a case-sensitive file system finds nothing otherwise), and
-# a folder below Build/ starts with a capital (Tools/Toolchains.py, PRESET_FOLDERS). Rule 2 also covers: a bare file name
-# (`Courtyard.exr`), the folders our tools write (`Build`, `Out`, `Tools/Bin`, `Build/<Folder>/Bin`, also in a Python join), the
-# relative imports of TypeScript and JavaScript files, and the compiled files a TypeScript project names (`Out/Source/Extension.js`
-# is built from `Source/Extension.ts`). Rule 3: the name of a tracked file on disk is spelled as in git (a case-insensitive disk
-# keeps the old case of a renamed file until it is checked out again).
-# A line that holds `path-names: ignore` is skipped: it quotes a path of another repository or an old name shown as history.
-# Without all files on disk (a sparse work tree) the text of the missing files is not checked; the run says how many.
+#
+# Kept in their native spelling:
+#   - Folders that start with a dot.
+#   - The names a tool or a linker looks up exactly (NATIVE_NAMES).
+#   - The bundled libraries under ThirdParty and the patches for them.
+#
+# Rule 1:
+#   - Each part of a tracked path starts with a capital and joins no lower-case word with `-` or `_`.
+#
+# Rule 2:
+#   - A path written in a text file that names a tracked file or folder uses its spelling.
+#   - Why: a case-sensitive file system finds nothing otherwise.
+#   - A folder below Build/ starts with a capital (Tools/Toolchains.py, PRESET_FOLDERS).
+#
+# Rule 2 also covers:
+#   - A bare file name (`Courtyard.exr`).
+#   - The folders our tools write: `Build`, `Out`, `Tools/Bin`, `Build/<Folder>/Bin`, also in a Python join.
+#   - The relative imports of TypeScript and JavaScript files.
+#   - The compiled files a TypeScript project names: `Out/Source/Extension.js` is built from `Source/Extension.ts`.
+#
+# Rule 3:
+#   - The name of a tracked file on disk is spelled as in git.
+#   - Why: a case-insensitive disk keeps the old case of a renamed file until it is checked out again.
+#
+# Skipped:
+#   - A line that holds `path-names: ignore`: it quotes a path of another repository or an old name shown as history.
+#   - Without all files on disk (a sparse work tree) the text of the missing files is not checked. The run says how many.
 
 NATIVE_NAMES = frozenset(
     (

@@ -1,10 +1,20 @@
 // Source/Render/Shaders/ForwardEnvironmentBindless.hlsl
-// ForwardEnvironment.hlsl's image based lighting for the bindless model of the native Vulkan backend (ForwardBindless.hlsl): the
-// surface is the material of BindlessCommon.hlsli, factors times textures, lit by the environment's spherical-harmonic
-// irradiance, its prefiltered specular cube and the BRDF table (split sum), and written as display values (exposure, filmic
-// curve, sRGB). Pairs with the vertex shaders of ForwardBindless.hlsl. The backdrop stays with PSSky of ForwardEnvironment.hlsl.
-// The environment's constants follow the frame constants in the frame buffer (BindlessTableLayout.hlsli); the heap indices of its
-// two textures are in the push constants. Two variants like ForwardBindless.hlsl: *Heap and *Address.
+// ForwardEnvironment.hlsl's image based lighting for the bindless model of the native Vulkan backend (ForwardBindless.hlsl).
+//
+// How it works:
+//   - The surface is the material of BindlessCommon.hlsli, factors times textures.
+//   - It is lit by the environment's spherical-harmonic irradiance.
+//   - It is also lit by its prefiltered specular cube and the BRDF table (split sum).
+//   - It is written as display values (exposure, filmic curve, sRGB).
+//
+// Pairing:
+//   - Pairs with the vertex shaders of ForwardBindless.hlsl.
+//   - The backdrop stays with PSSky of ForwardEnvironment.hlsl.
+//
+// Data:
+//   - The environment's constants follow the frame constants in the frame buffer (BindlessTableLayout.hlsli).
+//   - The heap indices of its two textures are in the push constants.
+//   - Two variants like ForwardBindless.hlsl: *Heap and *Address.
 //
 // shader: PSEnvironmentBindlessHeap ps vulkan1.3
 // shader: PSEnvironmentBindlessAddress ps vulkan1.3

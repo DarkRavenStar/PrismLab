@@ -1,10 +1,17 @@
 // Source/Platform/Trace.h
 // Process-wide trace markers for the system tracer: sections, async sections and counters.
-// Free functions only. Stateless on purpose: the OS tracer is itself process-wide, so no context is
-// needed and Source/Profile can call these from any thread.
-// Android: ATrace_* (Perfetto, systrace). OpenHarmony/HarmonyOS: OH_HiTrace_* (HiTrace, DevEco Profiler).
-// Windows: PIX events when PLATFORM_USE_PIX is defined at build time, otherwise nothing. Linux: nothing.
-// Where there is no native tracer the functions are empty inline functions, so a desktop zone costs nothing here.
+//
+// How it works:
+//   - Free functions only.
+//   - Stateless on purpose: the OS tracer is itself process-wide.
+//   - So no context is needed and Source/Profile can call these from any thread.
+//
+// Tracers:
+//   - Android: ATrace_* (Perfetto, systrace).
+//   - OpenHarmony/HarmonyOS: OH_HiTrace_* (HiTrace, DevEco Profiler).
+//   - Windows: PIX events when PLATFORM_USE_PIX is defined at build time, otherwise nothing.
+//   - Linux: nothing.
+//   - Where there is no native tracer the functions are empty inline functions, so a desktop zone costs nothing here.
 
 #pragma once
 

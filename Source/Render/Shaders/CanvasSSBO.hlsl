@@ -1,10 +1,17 @@
 // Source/Render/Shaders/CanvasSSBO.hlsl
 // GPU-driven node canvas (native Vulkan editor): procedural dotted grid, analytic SDF cards (shadow, glow, body, header, border),
-// reroute discs, socket pins and bounded-Bezier wires. Records are the std430 tables of Source/UI/CanvasGPU.h (NodeGPU 64 B,
-// WireGPU 64 B, PinGPU 48 B) read as float4 rows from three storage buffers; the camera (graph to framebuffer pixels) is a push
-// constant, so panning and zooming upload nothing else. One instanced triangle strip per table run, no vertex buffers.
-// Colours are Dear ImGui bytes (red is the low byte), straight alpha in the tables; the output is premultiplied alpha and the
-// pipeline blends with one / one minus source alpha. All distances are framebuffer pixels (g_P.pixelUnit scales "pixels").
+// reroute discs, socket pins and bounded-Bezier wires.
+//
+// Data:
+//   - Records are the std430 tables of Source/UI/CanvasGPU.h (NodeGPU 64 B, WireGPU 64 B, PinGPU 48 B).
+//   - They are read as float4 rows from three storage buffers.
+//   - The camera (graph to framebuffer pixels) is a push constant, so panning and zooming upload nothing else.
+//   - One instanced triangle strip per table run, no vertex buffers.
+//
+// Colour and units:
+//   - Colours are Dear ImGui bytes (red is the low byte), straight alpha in the tables.
+//   - The output is premultiplied alpha and the pipeline blends with one / one minus source alpha.
+//   - All distances are framebuffer pixels (g_P.pixelUnit scales "pixels").
 //
 // shader: VSCanvasGrid vs vulkan1.3
 // shader: PSCanvasGrid ps vulkan1.3

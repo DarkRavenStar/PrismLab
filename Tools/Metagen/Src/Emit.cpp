@@ -1,9 +1,14 @@
 // Tools/Metagen/Src/Emit.cpp
 // Writes the generated C++ for one parsed file and the per-target registry file.
-// Generated code never spells a field's C++ type: sizes, counts and vector ops come from decltype/sizeof on the
-// member, so a type name written relative to a namespace inside the header still compiles here at global scope.
-// Every `writer << ...;` statement below writes at most one generated line and ends it with "\n", so the shape of the
-// output can be read straight from the source.
+//
+// Types:
+//   - Generated code never spells a field's C++ type.
+//   - Sizes, counts and vector ops come from decltype/sizeof on the member.
+//   - So a type name written relative to a namespace inside the header still compiles here at global scope.
+//
+// Output lines:
+//   - Every `writer << ...;` statement below writes at most one generated line and ends it with "\n".
+//   - So the shape of the output can be read straight from the source.
 #include <cstdio>
 #include <set>
 

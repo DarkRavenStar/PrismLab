@@ -1,22 +1,39 @@
 // Source/Render/Shaders/PBRLighting.hlsli
-// Image based lighting plus direct lights (directional, point, spot; GGX specular and Lambert diffuse) with one shadow-mapped
-// directional light, shared by PBR.hlsl (glTF materials) and the material-graph pixel shader that the model viewer builds at
-// run time (ModelViewerGraphMaterial.cpp puts this file's text before the generated material HLSL, so it has no #include).
-// Fragment resources, SDL GPU convention: constants set 3, samplers set 2. A user of this file may define PRISMLAB_PBR_FRAME_REGISTER /
-// PRISMLAB_PBR_FRAME_BINDING (default b0 / 0) before including it, when slot 0 is taken by another constant buffer. With
-// PRISMLAB_PBR_IBL_ONLY defined there are no direct lights and no shadow map, and the specular cube and the BRDF table
-// are at t0 and t1.
+// Image based lighting plus direct lights with one shadow-mapped directional light.
+//
+// Lights:
+//   - Direct lights are directional, point and spot.
+//   - They use GGX specular and Lambert diffuse.
+//
+// Who uses it:
+//   - PBR.hlsl (glTF materials).
+//   - The material-graph pixel shader that the model viewer builds at run time.
+//   - ModelViewerGraphMaterial.cpp puts this file's text before the generated material HLSL, so it has no #include.
+//
+// Bindings and defines:
+//   - Fragment resources, SDL GPU convention: constants set 3, samplers set 2.
+//   - When slot 0 is taken by another constant buffer, a user of this file may set the constants' slot before including it.
+//   - The defines for that are PRISMLAB_PBR_FRAME_REGISTER / PRISMLAB_PBR_FRAME_BINDING (default b0 / 0).
+//   - With PRISMLAB_PBR_IBL_ONLY defined there are no direct lights and no shadow map.
+//   - The specular cube and the BRDF table are then at t0 and t1.
 
 static const float PI = 3.14159265;
 
-// Precision: positions, directions, depth, transforms, the GGX distribution and visibility (alpha^2 of a smooth surface is below
-// half precision's smallest normal number) and every radiance term (sunlight in lux passes half precision's 65504) stay float.
-// Reflectances, colours of the material and Fresnel weights lie in [0, 1] and use min16float: half precision on GPUs that run it
-// faster (Mali, Adreno, Apple: SPIR-V RelaxedPrecision, DXIL minimum precision), float where the driver ignores the hint.
-// Anything computed from a direction (normals, the tangent frame, their cosines and the Fresnel weight from a cosine) stays
-// float too. A half-precision cosine is off by up to 2^-11, which moves the weight (1 - cos)^5 by up to 5 x 2^-11 (about
-// 0.0024) near grazing angles, along silhouettes and the slopes of a normal map; a bright environment scales that past
-// one 8-bit step.
+// Precision:
+//   - These stay float: positions, directions, depth, transforms, the GGX distribution and visibility.
+//   - For GGX, alpha^2 of a smooth surface is below half precision's smallest normal number.
+//   - Every radiance term stays float too: sunlight in lux passes half precision's 65504.
+//
+//   - Reflectances, colours of the material and Fresnel weights lie in [0, 1] and use min16float.
+//   - That is half precision on GPUs that run it faster: Mali, Adreno, Apple.
+//   - There it is SPIR-V RelaxedPrecision or DXIL minimum precision. It is float where the driver ignores the hint.
+//
+//   - Anything computed from a direction stays float too: normals, the tangent frame, their cosines.
+//   - So does the Fresnel weight from a cosine.
+//   - A half-precision cosine is off by up to 2^-11.
+//   - That moves the weight (1 - cos)^5 by up to 5 x 2^-11 (about 0.0024) near grazing angles.
+//   - That is along silhouettes and the slopes of a normal map. A bright environment scales that past one 8-bit step.
+//
 // Schlick's Fresnel between f0 (normal incidence) and f90 (grazing): the weight in float, the colours it blends in min16float.
 min16float3 FresnelSchlick(min16float3 f0, min16float3 f90, float cosine)
 {

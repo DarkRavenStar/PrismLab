@@ -1,13 +1,24 @@
 // Source/Render/Shaders/Hiz.hlsl
-// Up to four levels of the Hi-Z depth pyramid in one dispatch (maths and layout: Occlusion.h), in the manner of AMD's single pass
-// downsampler (FidelityFX SPD): one group reduces a 32 x 32 tile of the first level it writes down to 4 x 4 texels of the fourth,
-// the first three in registers and the last through group shared memory, so the levels need no dispatch and no barrier between
-// them. Every texel takes the FARTHEST value of the 2 x 2 block below it, the block clamped to the level's size. The source is
-// the depth buffer (pass 0) or the last level of the pass before.
-// No atomics and no cross-group reads: each group only reads the source and writes its own tile, so the kernel runs the same on
-// every device with compute (64 threads, below Vulkan's guaranteed 128; 4 storage textures, Vulkan's guaranteed per-stage minimum).
-// SDL compute convention: sampled texture + sampler t0 / s0 space0 (combined image sampler in SPIR-V), read-write storage
-// textures u0..u3 space1, uniforms b0 space2.
+// Up to four levels of the Hi-Z depth pyramid in one dispatch (maths and layout: Occlusion.h).
+//
+// How it works:
+//   - It is done in the manner of AMD's single pass downsampler (FidelityFX SPD).
+//   - One group reduces a 32 x 32 tile of the first level it writes down to 4 x 4 texels of the fourth.
+//   - The first three levels are in registers and the last goes through group shared memory.
+//   - So the levels need no dispatch and no barrier between them.
+//   - Every texel takes the FARTHEST value of the 2 x 2 block below it, the block clamped to the level's size.
+//   - The source is the depth buffer (pass 0) or the last level of the pass before.
+//
+// Devices:
+//   - No atomics and no cross-group reads: each group only reads the source and writes its own tile.
+//   - So the kernel runs the same on every device with compute.
+//   - It uses 64 threads, below Vulkan's guaranteed 128.
+//   - It uses 4 storage textures, Vulkan's guaranteed per-stage minimum.
+//
+// Bindings (SDL compute convention):
+//   - Sampled texture + sampler t0 / s0 space0 (combined image sampler in SPIR-V).
+//   - Read-write storage textures u0..u3 space1.
+//   - Uniforms b0 space2.
 //
 // shader: CSBuildLevels cs
 

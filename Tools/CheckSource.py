@@ -345,18 +345,26 @@ def run_layers(arguments):
 
 # ---- rule integration -----------------------------------------------------------------------------------------
 # Bypass rules that keep systems on the shared job system and reflection registry.
+#
 # Every file Tools/IntegrationRules/<topic>.toml holds [[rule]] tables, one file per topic:
+#
 #     name        short id shown in the report
 #     pattern     regular expression searched in each line of each matching file
 #     paths       glob list (repository-relative, forward slashes; * crosses folders) of files to scan
 #     exclude     glob list of files to skip (the allowlist); optional
 #     extensions  optional list, default .cpp .h .hpp .hlsl .hlsli .cmake
 #     message     why the pattern is a bypass and what to use instead
-# Lines whose first non-blank characters are // are ignored (comments may name what is forbidden).
-# A rule whose paths and extensions match no file at all is a violation too: after a folder rename it would guard nothing.
-# That is judged only on git's list of files: a tree without one (a source archive) may lack whole folders.
-# The self-test proves the rule reports a fixture violation and such a rule, sees an untracked file, and honours an allowlist and
-# comments.
+#
+# Matching:
+#   - Lines whose first non-blank characters are // are ignored: comments may name what is forbidden.
+#   - A rule whose paths and extensions match no file at all is a violation too.
+#   - Why: after a folder rename it would guard nothing.
+#   - That is judged only on git's list of files: a tree without one (a source archive) may lack whole folders.
+#
+# The self-test proves these:
+#   - The rule reports a fixture violation and a rule that matches no file.
+#   - It sees an untracked file.
+#   - It honours an allowlist and comments.
 
 DEFAULT_EXTENSIONS = (".cpp", ".h", ".hpp", ".hlsl", ".hlsli", ".cmake")
 FORBIDDEN = "Global" + "Registry"  # spelled in two parts so this file does not match its own rule
@@ -577,14 +585,27 @@ def run_integration(arguments):
 
 # ---- rule reflected -------------------------------------------------------------------------------------------
 # Settings, description, statistics and option structs must be reflected.
-# Scans the headers under Source/ (not tests, benchmarks or tools) for `struct <Name>` where Name ends in Settings, Desc, Stats or
-# Options, at any indentation (inside a namespace or another type), with or without alignas(...) or [[attributes]] before the name,
-# final, or a base list after it. A forward declaration is not a definition and is not reported. Such a struct must have
-# META_STRUCT(...) or a //[[meta::struct]] comment on the line above, so the inspector, the JSON files, the command line and the
-# profile plots can read it, or be listed in Tools/ReflectedTypesAllow.toml as "path:Name". A header with a tag (META_STRUCT,
-# META_ENUM or a //[[meta::struct]] / //[[meta::enum]] comment) must also be in the HEADERS of a metagen_target() call of some
-# CMakeLists.txt, or its tags generate nothing. In a tree without git every header on disk is scanned. A listed file that is not on
-# disk (deleted, or outside a sparse checkout) is skipped.
+#
+# What is scanned:
+#   - The headers under Source/, not tests, benchmarks or tools.
+#   - `struct <Name>` where Name ends in Settings, Desc, Stats or Options.
+#   - At any indentation: inside a namespace or another type.
+#   - With or without alignas(...) or [[attributes]] before the name, final, or a base list after it.
+#
+# Not reported or skipped:
+#   - A forward declaration is not a definition and is not reported.
+#   - In a tree without git every header on disk is scanned.
+#   - A listed file that is not on disk (deleted, or outside a sparse checkout) is skipped.
+#
+# Such a struct must have one of these:
+#   - META_STRUCT(...) or a //[[meta::struct]] comment on the line above.
+#   - So the inspector, the JSON files, the command line and the profile plots can read it.
+#   - Or be listed in Tools/ReflectedTypesAllow.toml as "path:Name".
+#
+# Headers with a tag:
+#   - A tag is META_STRUCT, META_ENUM or a //[[meta::struct]] / //[[meta::enum]] comment.
+#   - Such a header must also be in the HEADERS of a metagen_target() call of some CMakeLists.txt.
+#   - Otherwise its tags generate nothing.
 
 # What may stand between `struct` and the name: alignas(...), with one level of parentheses inside, and [[attributes]].
 STRUCT_ATTRIBUTE = r"(?:alignas\s*\((?:[^()]|\([^()]*\))*\)|\[\[[^\]]*\]\])"
@@ -978,11 +999,21 @@ def run_includes(arguments):
 
 # ---- rule views -----------------------------------------------------------------------------------------------
 # Every table struct of Source/ has a natvis entry or a row in Tools/NatvisMissing.toml.
-# A table struct is `struct <Name>Table` or `struct <Name>Tables` defined (not only declared) in a header below Source/. It is
-# covered when a Source/**/*.natvis file has a <Type Name="..."> that names it as a whole word (`render::InstanceTable`,
-# `core::SlotTable<*>`). One without an entry needs a row in the `missing` list, and a row whose struct has an entry by now (or no
-# longer exists) is reported, so the list only shrinks. The text of the entry is not judged: the rule view-files checks the files
-# and a debugger session is the final test.
+#
+# Table struct:
+#   - `struct <Name>Table` or `struct <Name>Tables`, defined (not only declared) in a header below Source/.
+#
+# Covered:
+#   - A Source/**/*.natvis file has a <Type Name="..."> that names it as a whole word.
+#   - Examples: `render::InstanceTable`, `core::SlotTable<*>`.
+#
+# The `missing` list:
+#   - A struct without an entry needs a row in it.
+#   - A row whose struct has an entry by now (or no longer exists) is reported, so the list only shrinks.
+#
+# Limits:
+#   - The text of the entry is not judged.
+#   - The rule view-files checks the files, and a debugger session is the final test.
 
 TABLE_STRUCT = re.compile(
     r"^[ \t]*(?:template\s*<[^>]*>\s*)?(?:struct|class)\s+(?:alignas\([^)]*\)\s+|\[\[[^\]]*\]\]\s+)*(\w*Tables?)\b[^;{]*\{", re.MULTILINE

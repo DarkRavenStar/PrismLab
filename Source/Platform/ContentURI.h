@@ -1,9 +1,15 @@
 // Source/Platform/ContentURI.h
 // `content://` URIs (Android Storage Access Framework) for ReadWholeFile and WriteFileAtomically.
 // A pure helper and one struct of function pointers, registered process-wide.
-// Why: such a URI is not a file system path, and opening it needs the platform's Java side, which engine::platform (it
-// builds without SDL) cannot reach. The application plugs the two operations in.
-// Who calls it: FileRead.cpp and FileWrite.cpp look the handler up; the editor host registers it on Android.
+//
+// Why:
+//   - Such a URI is not a file system path, and opening it needs the platform's Java side.
+//   - engine::platform cannot reach that side (it builds without SDL).
+//   - The application plugs the two operations in.
+//
+// Who calls it:
+//   - FileRead.cpp and FileWrite.cpp look the handler up.
+//   - The editor host registers it on Android.
 
 #pragma once
 

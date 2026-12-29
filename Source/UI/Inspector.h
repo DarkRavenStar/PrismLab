@@ -1,10 +1,16 @@
 // Source/UI/Inspector.h
 // A generic inspector over reflected structs: one row per field, drawn with ImGui, edits returned as byte records.
-// BuildInspectorRows turns a reflect::TypeInfo into plain rows (host-free: no ImGui call, testable);
-// DrawInspector walks the rows with ImGui and returns FieldEdit records instead of writing through, so the caller can put
-// each edit in the undo tree (Source/Undo, a byte patch per field) or apply it at once with ApplyFieldEdit.
-// A new field on a tagged struct changes the rows with no inspector code. Attributes read: min, max, step, tooltip.
-// The type attribute `stats` marks a statistics struct: every row is read-only.
+//
+// How it works:
+//   - BuildInspectorRows turns a reflect::TypeInfo into plain rows (host-free: no ImGui call, testable).
+//   - DrawInspector walks the rows with ImGui and returns FieldEdit records instead of writing through.
+//   - So the caller can put each edit in the undo tree (Source/Undo, a byte patch per field).
+//   - Or it applies the edit at once with ApplyFieldEdit.
+//
+// Attributes:
+//   - A new field on a tagged struct changes the rows with no inspector code.
+//   - Attributes read: min, max, step, tooltip.
+//   - The type attribute `stats` marks a statistics struct: every row is read-only.
 //
 // USAGE:
 //   std::vector<ui::InspectorRow> rows;  ui::BuildInspectorRows(*type, rows);      // once per type
@@ -12,6 +18,7 @@
 //   ui::ClearFieldEdits(edits);
 //   ui::DrawInspector(rows, &object, type->m_Id, edits);                           // every frame, inside a window
 //   for (const ui::FieldEdit& edit : ui::EditsOf(edits)) { ui::ApplyFieldEdit(&object, edit, true); }
+//
 // Who calls it: the node settings inspector (editor), the stats panel, the frame graph and model viewer panels.
 
 #pragma once

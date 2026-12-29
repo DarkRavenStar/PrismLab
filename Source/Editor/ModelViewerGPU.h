@@ -1,15 +1,22 @@
 // Source/Editor/ModelViewerGPU.h
-// The picture of the Model Viewer panel: a render::ModelViewer on the editor's shared GPU device (EditorGPU.h) draws the model
-// the panel asks for (a glTF file, or the material-grid test model) lit by an image based environment (an .hdr or .exr file,
-// or the procedural sky when none is chosen) and copies the RGBA image to an SDL_Texture that ImGui draws. When the
-// SDL_Renderer is SDL's "gpu" renderer and the editor's device adopted its SDL_GPUDevice (EditorGPU.h), nothing is copied:
-// m_Texture wraps the viewer's colour target.
+// The picture of the Model Viewer panel.
+//
+// How it works:
+//   - A render::ModelViewer on the editor's shared GPU device (EditorGPU.h) draws the model the panel asks for.
+//   - The model is a glTF file, or the material-grid test model.
+//   - An image based environment lights it: an .hdr or .exr file, or the procedural sky when none is chosen.
+//   - The RGBA image is copied to an SDL_Texture that ImGui draws.
+//
+// Zero copy:
+//   - It applies when the SDL_Renderer is SDL's "gpu" renderer and the editor's device adopted its SDL_GPUDevice (EditorGPU.h).
+//   - Then nothing is copied: m_Texture wraps the viewer's colour target.
 //
 // Without a GPU or compiled shaders UpdateModelViewerGPU returns nullptr and the panel keeps its "no viewer" text.
 //
-// USAGE (EditorHostPictures.cpp, once per frame, after DrawWorkspace): `if (workspace.m_ModelViewerPanel.m_WantsPicture)` call
-// UpdateModelViewerGPU with the EditorGPU, the panel and the SDL_Renderer and store the texture in the panel;
-// DestroyModelViewerGPU at exit, before DestroyEditorGPU.
+// USAGE (EditorHostPictures.cpp, once per frame, after DrawWorkspace):
+//   - `if (workspace.m_ModelViewerPanel.m_WantsPicture)` call UpdateModelViewerGPU.
+//   - Pass it the EditorGPU, the panel and the SDL_Renderer, and store the texture in the panel.
+//   - At exit call DestroyModelViewerGPU, before DestroyEditorGPU.
 
 #pragma once
 

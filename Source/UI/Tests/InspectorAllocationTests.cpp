@@ -1,9 +1,16 @@
 // Source/UI/Tests/InspectorAllocationTests.cpp
-// The inspector headless (one ImGui context, no backend): neither a frame without an edit nor a frame of a drag, once the edit
-// list has its rows, allocates from the global heap; an edit carries the whole field, and a drag edits the field in its own
-// type and range.
-// Its own executable, because it replaces the global operator new to count: these are operator new counts. ImGui allocates
-// through the C runtime (its own allocator functions), which is not counted; only the containers of the inspector itself are.
+// The inspector headless (one ImGui context, no backend).
+//
+// Checked:
+//   - A frame without an edit allocates nothing from the global heap.
+//   - A frame of a drag does not either, once the edit list has its rows.
+//   - An edit carries the whole field.
+//   - A drag edits the field in its own type and range.
+//
+// Counting:
+//   - Its own executable, because it replaces the global operator new to count: these are operator new counts.
+//   - ImGui allocates through the C runtime (its own allocator functions), which is not counted.
+//   - Only the containers of the inspector itself are.
 
 #include <algorithm>
 #include <atomic>

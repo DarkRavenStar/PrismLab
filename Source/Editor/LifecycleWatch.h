@@ -1,12 +1,23 @@
 // Source/Editor/LifecycleWatch.h
-// Saves when SDL reports a lifecycle event that says the app may be killed. SDL does not queue these events: it only calls
-// the event watches, on the thread that reports them (Android, iOS: the main thread; OpenHarmony/HarmonyOS: the ArkTS thread).
-// SDL_PollEvent never returns them, so the save has to be made from the watch. The save runs on the main thread, which owns
-// the document: a report from another thread queues it there and waits for it.
-// On a desktop the system ends the process at a shutdown or sign-out, too: Windows asks the windows first, others send SIGTERM,
-// which SDL reports as a quit. The watch saves for both, and on Windows when the window of the shell that started the editor is
-// closed.
-// Used by EditorHostFrameLoop.cpp; tests: Tests/LifecycleWatchTests.cpp.
+// Saves when SDL reports a lifecycle event that says the app may be killed.
+//
+// Threads:
+//   - SDL does not queue these events: it only calls the event watches, on the thread that reports them.
+//   - That is the main thread on Android and iOS, and the ArkTS thread on OpenHarmony/HarmonyOS.
+//   - SDL_PollEvent never returns them, so the save has to be made from the watch.
+//
+// Where the save runs:
+//   - The save runs on the main thread, which owns the document.
+//   - A report from another thread queues it there and waits for it.
+//
+// Desktop:
+//   - The system ends the process at a shutdown or sign-out, too.
+//   - Windows asks the windows first, others send SIGTERM, which SDL reports as a quit.
+//   - The watch saves for both.
+//   - On Windows it also saves when the window of the shell that started the editor is closed.
+//
+// Who calls it: EditorHostFrameLoop.cpp.
+// Tests: Tests/LifecycleWatchTests.cpp.
 
 #pragma once
 

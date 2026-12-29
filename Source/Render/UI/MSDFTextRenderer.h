@@ -1,8 +1,14 @@
 // Source/Render/UI/MSDFTextRenderer.h
-// Draws text laid out by ui::AppendTextQuads with the MSDF shader (Shaders/MSDFText.hlsl) on a render::Device: the atlas texture, one
-// pipeline, a vertex and an index buffer that grow on demand. Works on every backend the device supports (Direct3D 12 and Vulkan).
-// Used by Tests/MSDFTextGPUTest.cpp (GPU) and Tests/ParticleSystemTests.cpp (no device); the editor draws its text through
-// Editor/MSDFTextHost.h and Editor/MSDFTextVulkan.h, so this renderer is the one the tests compare against the CPU reference.
+// Draws text laid out by ui::AppendTextQuads with the MSDF shader (Shaders/MSDFText.hlsl) on a render::Device.
+//
+// What it holds:
+//   - The atlas texture, one pipeline, and a vertex and an index buffer that grow on demand.
+//   - Works on every backend the device supports (Direct3D 12 and Vulkan).
+//
+// Who uses it:
+//   - Tests/MSDFTextGPUTest.cpp (GPU) and Tests/ParticleSystemTests.cpp (no device).
+//   - The editor draws its text through Editor/MSDFTextHost.h and Editor/MSDFTextVulkan.h.
+//   - So this renderer is the one the tests compare against the CPU reference.
 //
 // Usage (inside BeginFrame / EndFrame of the device):
 //   MSDFTextRenderer text;

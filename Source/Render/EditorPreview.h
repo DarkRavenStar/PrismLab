@@ -1,13 +1,24 @@
 // Source/Render/EditorPreview.h
 // Everything the editor's Viewport panel needs from the renderer, in one object: the material preview and its compiled
-// program, and the SDL_Texture the ImGui SDL_Renderer backend draws. It draws on a GPU device and compiles through a shader
-// service that the caller shares with it (CreateEditorPreview: the editor, Source/Editor/EditorGPU.h) or, when nobody gave it
-// any, on ones of its own that the first update creates.
-// The editor publishes its material document (version, HLSL, parameter block) once per frame; the preview recompiles when the
-// version changes, rewrites only the parameter block when only values changed, renders when something changed, and returns
-// the texture. Without a GPU (headless runs, no driver, no DXC) it returns nullptr and the panel keeps its placeholder.
-// When the SDL_Renderer is SDL's "gpu" renderer on the preview's own SDL_GPUDevice (the editor's device adopted it), nothing
-// is read back: m_Texture wraps the preview's colour target (WrapSDLGPUTexture, UI/SDLTextureUpload.h).
+// program, and the SDL_Texture the ImGui SDL_Renderer backend draws.
+//
+// GPU device and shader service:
+//   - It draws on a GPU device and compiles through a shader service that the caller shares with it.
+//   - The caller does so with CreateEditorPreview: the editor, Source/Editor/EditorGPU.h.
+//   - When nobody gave it any, it uses ones of its own that the first update creates.
+//
+// How it works:
+//   - The editor publishes its material document (version, HLSL, parameter block) once per frame.
+//   - The preview recompiles when the version changes.
+//   - It rewrites only the parameter block when only values changed.
+//   - It renders when something changed, and returns the texture.
+//
+// Without a GPU:
+//   - Headless runs, no driver or no DXC: it returns nullptr and the panel keeps its placeholder.
+//
+// Shared device:
+//   - The SDL_Renderer may be SDL's "gpu" renderer on the preview's own SDL_GPUDevice (the editor's device adopted it).
+//   - Then nothing is read back: m_Texture wraps the preview's colour target (WrapSDLGPUTexture, UI/SDLTextureUpload.h).
 //
 // USE with a device and service of its own (after DrawWorkspace of the previous frame):
 //   static render::EditorPreview preview;                               // Create on first use, Destroy at exit

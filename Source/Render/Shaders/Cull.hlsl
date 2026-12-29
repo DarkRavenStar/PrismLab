@@ -1,30 +1,55 @@
 // Source/Render/Shaders/Cull.hlsl
 // GPU frustum and Hi-Z occlusion culling and compaction (the GPU-driven tier), five kernels (two also have wave variants):
-//   CSReset    zero the counters
-//   CSCount    one thread per instance: visible? then pick the level of detail and count the row in its (level, mesh) bucket (one
-//              atomic per row), and keep, per row, bucket and position
-//   CSCountWave  the same with one atomic per bucket and wave (the wave's rows share the range it returns); used on devices with
-//              the wave-ops tier, CSCount elsewhere
-//   CSOffsets  one group: prefix sum over the buckets (parallel, in groupshared), write one indexed indirect draw per non-empty
-//              bucket (compacted), zero-instance draws after them, and the draw count (read by vkCmdDrawIndexedIndirectCount)
-//   CSScatter  one thread per instance: has a position? then write its row at bucket offset + position (no second test)
-//   CSHistory  one thread per instance: remember for the next frame whether it passed frustum and occlusion tests, and count them
-//   CSHistoryWave  the same with at most two atomics per wave (the wave's frustum and not-occluded counts); used on devices with the
-//              wave-ops tier, CSHistory elsewhere
-// "Visible" depends on the mode (g_CullParameters.mode):
-//   0  frustum only: the pass bit in the mask and a sphere against six planes (the same test as render::CullInstances)
-//   1  occlusion phase 1: frustum, and the instance was drawn last frame (g_History != 0): drawn without an occlusion test
-//   2  occlusion phase 2: frustum, was NOT drawn in phase 1 (g_History == 0), and not hidden by the depth pyramid built from the
-//      depth phase 1 drew (the Hi-Z test, a copy of Occlusion.cpp). Phase 1 and 2 together draw every instance that is in the
-//      frustum and not hidden by geometry of this very frame, so the result is conservative whatever the camera did.
-// Levels of detail: a mesh can carry up to LOD_COUNT - 1 simplified index ranges (MeshRecord) with an error relative to its
-// bounding radius. An instance takes the coarsest level whose error, projected to the screen, stays under lodMaxErrorPixels;
-// the bucket of (level, mesh slot) is level * meshSlotCount + mesh slot, so level 0 (the full meshes, and every mesh with one
-// level only) fills the first meshSlotCount buckets exactly like a cull without levels.
-// The order of rows inside a bucket is not deterministic (atomics); the SET of rows per mesh is.
-// CullParameters is mirrored by GPUCullParameters in GPUCuller.h (the one definition, with size and offset checks).
-// Resource slots follow SDL GPU's compute convention: sampled textures t0.. space0 then read-only storage buffers (the numbering
-// continues: the 12 pyramid levels are t0..t11, the buffers t12, t13), read-write storage u0.. space1, uniform buffers b0.. space2.
+//
+// Kernels:
+//   - CSReset: zero the counters.
+//
+//   - CSCount: one thread per instance.
+//     If it is visible, pick the level of detail and count the row in its (level, mesh) bucket, one atomic per row.
+//     It keeps, per row, bucket and position.
+//   - CSCountWave: the same with one atomic per bucket and wave. The wave's rows share the range it returns.
+//     Used on devices with the wave-ops tier, CSCount elsewhere.
+//
+//   - CSOffsets: one group. Prefix sum over the buckets, parallel, in groupshared.
+//     It writes one indexed indirect draw per non-empty bucket (compacted), and zero-instance draws after them.
+//     It also writes the draw count, read by vkCmdDrawIndexedIndirectCount.
+//
+//   - CSScatter: one thread per instance.
+//     If it has a position, write its row at bucket offset + position. There is no second test.
+//
+//   - CSHistory: one thread per instance.
+//     Remember for the next frame whether it passed frustum and occlusion tests, and count them.
+//   - CSHistoryWave: the same with at most two atomics per wave (the wave's frustum and not-occluded counts).
+//     Used on devices with the wave-ops tier, CSHistory elsewhere.
+//
+// What "visible" means depends on the mode (g_CullParameters.mode):
+//   - 0, frustum only: the pass bit in the mask and a sphere against six planes (the same test as render::CullInstances).
+//   - 1, occlusion phase 1: in the frustum, and drawn last frame (g_History != 0).
+//     Phase 1 draws it without an occlusion test.
+//   - 2, occlusion phase 2: in the frustum, NOT drawn in phase 1 (g_History == 0), and not hidden by the depth pyramid.
+//     The pyramid is built from the depth phase 1 drew. The test is the Hi-Z test, a copy of Occlusion.cpp.
+//
+// Why two phases:
+//   - Together they draw every instance that is in the frustum and not hidden by geometry of this very frame.
+//   - So the result is conservative whatever the camera did.
+//
+// Levels of detail:
+//   - A mesh can carry up to LOD_COUNT - 1 simplified index ranges (MeshRecord).
+//   - Each has an error relative to the bounding radius of the mesh.
+//   - An instance takes the coarsest level whose error, projected to the screen, stays under lodMaxErrorPixels.
+//   - The bucket of (level, mesh slot) is level * meshSlotCount + mesh slot.
+//   - So level 0 fills the first meshSlotCount buckets exactly like a cull without levels.
+//   - Level 0 is the full meshes, and every mesh with one level only.
+//
+// Order:
+//   - The order of rows inside a bucket is not deterministic (atomics). The SET of rows per mesh is.
+//
+// Data and bindings:
+//   - CullParameters is mirrored by GPUCullParameters in GPUCuller.h (the one definition, with size and offset checks).
+//   - Resource slots follow SDL GPU's compute convention.
+//   - Sampled textures are at t0.. space0, then read-only storage buffers. The numbering continues.
+//   - So the 12 pyramid levels are t0..t11, and the buffers t12, t13.
+//   - Read-write storage is at u0.. space1, uniform buffers at b0.. space2.
 //
 // shader: CSReset cs
 // shader: CSCount cs

@@ -1,9 +1,16 @@
 // Source/Material/Tests/MaterialAllocationTests.cpp
-// operator new calls of one material recompile (Lower, Optimize, PlaceParameters, EmitHLSL) on the chain of the material
-// benchmarks: the editor reruns it on every frame of a value drag (Editor/MaterialDocument.cpp, Update). The scratch
-// allocator's calls are counted apart (a core::AllocationTracker): they do not go through operator new. Reused buffers are
-// also checked against a compile into new ones while the graph changes.
-// Its own executable, because it replaces the global operator new to count. Counts only, no timing.
+// operator new calls of one material recompile (Lower, Optimize, PlaceParameters, EmitHLSL).
+//
+// What is compiled:
+//   - The chain of the material benchmarks.
+//   - The editor reruns the recompile on every frame of a value drag (Editor/MaterialDocument.cpp, Update).
+//
+// What is checked:
+//   - The scratch allocator's calls are counted apart (a core::AllocationTracker): they do not go through operator new.
+//   - Reused buffers are also checked against a compile into new ones while the graph changes.
+//
+// Its own executable, because it replaces the global operator new to count.
+// Counts only, no timing.
 
 #include <algorithm>
 #include <atomic>

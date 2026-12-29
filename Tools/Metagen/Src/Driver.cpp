@@ -379,12 +379,19 @@ namespace metagen
 			return out;
 		}
 
-		// Serial: names. Every input gets its output file here, and nothing is read or written, so `--list-outputs` can print
-		// the same names a run would write. The output is <stem>.meta.cpp. When two inputs share a stem (Core/Types.h,
-		// Graph/Types.h), each of them uses its include path without the extension, made an identifier, instead
-		// (Core_Types.meta.cpp). Cmake/Metagen.cmake must know the names at configure time, before this tool exists, so it
-		// repeats the rule and hands its names to --expect-output. CheckExpectedOutputs below reports a mismatch, which would
-		// otherwise show up as a missing build output.
+		// Serial: names.
+		// Every input gets its output file here.
+		// Nothing is read or written, so `--list-outputs` can print the same names a run would write.
+		//
+		// Names:
+		//   - The output is <stem>.meta.cpp.
+		//   - Two inputs may share a stem (Core/Types.h, Graph/Types.h).
+		//   - Each of them then uses its include path without the extension, made an identifier, instead (Core_Types.meta.cpp).
+		//
+		// Cmake/Metagen.cmake:
+		//   - It must know the names at configure time, before this tool exists.
+		//   - So it repeats the rule and hands its names to --expect-output.
+		//   - CheckExpectedOutputs below reports a mismatch, which would otherwise show up as a missing build output.
 		std::vector<Job> NameJobs(const RunOptions& options, int& exitCode)
 		{
 			std::error_code ec;

@@ -1,11 +1,19 @@
 // Source/Undo/UndoHistory.h
 // Guide: Docs/Learn/05-UndoTree.md
-// Undo history as a tree of states, stored as plain tables: steps (the states), changes (what each step changed) and one
-// byte arena (the old and new values). Undoing and then editing keeps the old branch, so every state ever reached can
-// be visited again, as in Vim's undo tree (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
-// Three std::vectors in one struct and free functions; no command objects, no virtual calls. What a change
-// means is told by its domain (ChangeDomain): a static table of function pointers, one per kind of data, that the caller
-// binds to its data for each call (DomainBinding).
+// Undo history as a tree of states, stored as plain tables.
+//
+// Tables:
+//   - steps (the states), changes (what each step changed) and one byte arena (the old and new values).
+//   - Three std::vectors in one struct and free functions; no command objects, no virtual calls.
+//
+// Why a tree:
+//   - Undoing and then editing keeps the old branch, so every state ever reached can be visited again.
+//   - This is as in Vim's undo tree (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
+//
+// Domains:
+//   - What a change means is told by its domain (ChangeDomain).
+//   - A domain is a static table of function pointers, one per kind of data.
+//   - The caller binds it to its data for each call (DomainBinding).
 //
 // The picture (each box is a step row; the number is its index, which is also the order it was made in):
 //
@@ -23,9 +31,12 @@
 //   const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, object, objectType) };
 //   undo::Undo(history, bindings);   undo::Redo(history, bindings);   undo::JumpToStep(history, bindings, 3);
 //
-// In the debugger every row reads without help: labels and field paths are char arrays, the domain and the value type
-// are one pointer away (m_Domain->m_Name, m_ValueType->m_Name). Source/Undo/Undo.natvis (linked into the PDB) and
-// Source/Undo/GDB/UndoPrinters.py show the tree as rows with typed old and new values.
+// In the debugger:
+//   - Every row reads without help: labels and field paths are char arrays.
+//   - The domain and the value type are one pointer away (m_Domain->m_Name, m_ValueType->m_Name).
+//   - Source/Undo/Undo.natvis (linked into the PDB) and Source/Undo/GDB/UndoPrinters.py show the tree as rows with typed
+//     old and new values.
+//
 // Who calls it: Source/Graph (graph::Graph::m_History), the editor documents, scene editing.
 
 #pragma once
@@ -269,22 +280,39 @@ namespace undo
 
 	void SetByteLimit(UndoHistory& history, u64 limit); // in bytes, as HistoryBytes counts them
 
-	// Drops the oldest states while the tree holds more than m_StepLimit steps besides the root, or HistoryBytes is above
-	// m_ByteLimit. The oldest state goes first: the root is removed, the child on the way to the current state becomes the
-	// new root (its changes are now part of the data and are forgotten), and every other branch of the old root is dropped
-	// with all its steps. Each forgotten change is passed to its domain's m_Release first (the graph frees the rows only
-	// that change kept alive), then the rows and the byte arena are rebuilt without the dropped parts, so the memory comes
-	// back and the 32-bit payload offsets restart. Step numbers change; step ids (UndoStep::m_Id) stay, so a caller that remembers a state keeps its id.
-	// Above the byte limit it drops down to that limit less 1 / BYTE_PRUNE_SLACK_DIVISOR of it, so the next edits fit without
-	// another rebuild. The state before the current one stays while the current state and its redo side fit under the full
-	// limits below it, so the newest edit can still be undone: then the oldest branches beside the current state's are dropped
-	// instead. When the current state is the newest step, the state before it stays even if that step alone is above the byte
-	// limit.
-	// Stops at the current state: the steps below it (the redo side) are never dropped, so the tree can stay above a limit
-	// when the current state is near the root or the newest step is large. Above the byte limit the arena is also packed
-	// (a drag over a value that changes its size leaves holes), with or without dropped steps. Does nothing while a step
-	// is open. Call it after EndStep (the recording functions have no bindings, so they cannot release). Returns the
-	// steps dropped.
+	// Drops the oldest states while the tree holds more than m_StepLimit steps besides the root.
+	// It also drops them while HistoryBytes is above m_ByteLimit.
+	// Returns the steps dropped.
+	//
+	// How it drops:
+	//   - The oldest state goes first: the root is removed.
+	//   - The child on the way to the current state becomes the new root.
+	//     Its changes are now part of the data and are forgotten.
+	//   - Every other branch of the old root is dropped with all its steps.
+	//   - Each forgotten change is passed to its domain's m_Release first.
+	//     The graph frees the rows only that change kept alive.
+	//
+	// Memory and ids:
+	//   - Then the rows and the byte arena are rebuilt without the dropped parts.
+	//   - So the memory comes back and the 32-bit payload offsets restart.
+	//   - Step numbers change; step ids (UndoStep::m_Id) stay, so a caller that remembers a state keeps its id.
+	//   - Above the byte limit the arena is also packed, with or without dropped steps.
+	//   - A drag over a value that changes its size leaves holes.
+	//
+	// Byte limit:
+	//   - Above it, it drops down to that limit less 1 / BYTE_PRUNE_SLACK_DIVISOR of it.
+	//   - So the next edits fit without another rebuild.
+	//
+	// What stays:
+	//   - The state before the current one stays while the current state and its redo side fit under the full limits below it.
+	//   - So the newest edit can still be undone: then the oldest branches beside the current state's are dropped instead.
+	//   - When the current state is the newest step, the state before it stays even if that step alone is above the byte limit.
+	//   - It stops at the current state: the steps below it (the redo side) are never dropped.
+	//   - So the tree can stay above a limit when the current state is near the root or the newest step is large.
+	//
+	// When to call:
+	//   - It does nothing while a step is open.
+	//   - Call it after EndStep (the recording functions have no bindings, so they cannot release).
 	u32 PruneHistory(UndoHistory& history, std::span<const DomainBinding> bindings);
 
 	// True when `change`, a row of history.m_Changes, belongs to a step between the root and the current state. For a
@@ -300,15 +328,24 @@ namespace undo
 	// Closes the step. A step without changes is dropped (the current state stays where it was). NO_OPEN_STEP when none is open.
 	UndoError EndStep(UndoHistory& history);
 
-	// Reverts the open step's changes (newest first), releases and drops them, closes every nesting level. A failed
-	// multi-part edit leaves no step behind. A reopened (coalescing) step stays as it was before this edit: changes
-	// merged into older ones are written back too. NO_OPEN_STEP when none is open. What it writes is checked first, as
-	// for Undo and Redo (the changes to revert, and those of them a reopened step keeps and applies again): when that
-	// check returns UNBOUND_DOMAIN or APPLY_FAILED, nothing is written and the step stays open.
-	// A change the check cannot see into (a domain's own m_Apply, or an m_Resolve target beside one) may still be refused
-	// (a bug, asserted). The error is returned and the data may be left part way: the step stays open when a revert is
-	// refused, and is closed, holding its changes from before this edit, when a kept change is refused as it is applied
-	// again.
+	// Reverts the open step's changes (newest first), releases and drops them, closes every nesting level.
+	//
+	// Effect:
+	//   - A failed multi-part edit leaves no step behind.
+	//   - A reopened (coalescing) step stays as it was before this edit: changes merged into older ones are written back too.
+	//   - NO_OPEN_STEP when none is open.
+	//
+	// Checked first:
+	//   - What it writes is checked first, as for Undo and Redo.
+	//   - That is the changes to revert, and those of them a reopened step keeps and applies again.
+	//   - When that check returns UNBOUND_DOMAIN or APPLY_FAILED, nothing is written and the step stays open.
+	//
+	// Errors past the check:
+	//   - A change the check cannot see into may still be refused (a bug, asserted).
+	//   - That is a domain's own m_Apply, or an m_Resolve target beside one.
+	//   - The error is returned and the data may be left part way.
+	//   - The step stays open when a revert is refused.
+	//   - It is closed, holding its changes from before this edit, when a kept change is refused as it is applied again.
 	UndoError CancelStep(UndoHistory& history, std::span<const DomainBinding> bindings);
 
 	bool IsStepOpen(const UndoHistory& history);
@@ -316,21 +353,40 @@ namespace undo
 	// Ends a drag: the current step no longer merges with the next edit of the same key (mouse release, a tour step).
 	void EndCoalescing(UndoHistory& history);
 
-	// Takes the current step out of the tree when every byte it wrote ends on the value it had before the step, as after a
-	// cancelled drag: call it before EndCoalescing. Only a step that can still merge with another edit is looked at: one
-	// with a coalescing key, the newest one, without branches and not saved. Nothing is written, as the data is as before
-	// already. For a domain with its own m_Apply that takes old bytes that say what REVERT leaves and new bytes that say
-	// what APPLY leaves; a change of such a domain without any byte keeps the step. Every domain of the step must be
-	// bound: each change is passed to its m_Release. Redo then follows the branch it followed before the step was made.
-	// True when the step was dropped; otherwise, also while a step is open, nothing changes.
+	// Takes the current step out of the tree when every byte it wrote ends on the value it had before the step.
+	//
+	// When to call:
+	//   - This is the case after a cancelled drag: call it before EndCoalescing.
+	//
+	// Which steps:
+	//   - Only a step that can still merge with another edit is looked at.
+	//   - That is one with a coalescing key, the newest one, without branches and not saved.
+	//
+	// Effect:
+	//   - Nothing is written, as the data is as before already.
+	//   - Every domain of the step must be bound: each change is passed to its m_Release.
+	//   - Redo then follows the branch it followed before the step was made.
+	//
+	// Domains with their own m_Apply:
+	//   - This is for a domain that takes old bytes that say what REVERT leaves and new bytes that say what APPLY leaves.
+	//   - A change of such a domain without any byte keeps the step.
+	//
+	// Returns true when the step was dropped; otherwise, also while a step is open, nothing changes.
 	bool DropUnchangedStep(UndoHistory& history, std::span<const DomainBinding> bindings);
 
-	// Appends one change to the open step; with no step open, it is its own step labelled `desc.m_Path`. In a reopened
-	// (coalescing) step a change with the same domain, op, target, offset and encoding gets the new bytes instead (its old
-	// bytes stay). Byte patches (as many old bytes as new ones) may cover another range in each edit: one inside an earlier
-	// patch of the target is written into it, one that reaches outside is appended as a patch covering both (as it was
-	// recorded when the two name different fields). A change of a whole table (UndoRows.h, WHOLE_TABLE) and a change of
-	// one row of the same domain and op keep their order: nothing merges back past the other.
+	// Appends one change to the open step; with no step open, it is its own step labelled `desc.m_Path`.
+	//
+	// Merging in a reopened (coalescing) step:
+	//   - A change with the same domain, op, target, offset and encoding gets the new bytes instead.
+	//     Its old bytes stay.
+	//   - Byte patches (as many old bytes as new ones) may cover another range in each edit.
+	//   - One inside an earlier patch of the target is written into it.
+	//   - One that reaches outside is appended as a patch covering both.
+	//     It stays as it was recorded when the two name different fields.
+	//
+	// Order:
+	//   - A change of a whole table (UndoRows.h, WHOLE_TABLE) and a change of one row of the same domain and op keep their order.
+	//   - Nothing merges back past the other.
 	void RecordChange(UndoHistory& history, const ChangeDesc& desc, std::span<const u8> oldBytes, std::span<const u8> newBytes);
 
 	// ---- Navigation (Vim's model) --------------------------------------------------------------------------------------

@@ -123,12 +123,21 @@ namespace profile
 		u64 m_MaxMicroseconds = 0;
 	};
 
-	// Fills up to `capacity` lines, most total time first, one per zone name (names are compared as text, so the same
-	// literal in two translation units is one line). Returns how many names exist, which may be more than `capacity`:
-	// call with 0 first to size the array. Other threads may keep recording: a zone being written at that moment is left
-	// out, and the counts of two calls may differ. Call it before EndZoneStatistics, which frees the zones. Every job run
-	// while collecting is a zone named after its job (Source/Jobs), so this is the job-duration table per system. The cost
-	// is the sort, paid here, never per zone.
+	// Fills up to `capacity` lines, most total time first, one per zone name.
+	// Returns how many names exist, which may be more than `capacity`: call with 0 first to size the array.
+	//
+	// Zones:
+	//   - Names are compared as text, so the same literal in two translation units is one line.
+	//   - Every job run while collecting is a zone named after its job (Source/Jobs).
+	//   - So this is the job-duration table per system.
+	//
+	// Threads:
+	//   - Other threads may keep recording: a zone being written at that moment is left out.
+	//   - The counts of two calls may differ.
+	//
+	// Limits:
+	//   - Call it before EndZoneStatistics, which frees the zones.
+	//   - The cost is the sort, paid here, never per zone.
 	u32 SummarizeZones(ZoneSummary* summaries, u32 capacity);
 
 	// The same summary as a tab-separated text table. When zones were dropped, its last row counts them: the rows above it then

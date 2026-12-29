@@ -1,11 +1,22 @@
 // Source/Editor/PrivateClipboard.h
-// The clipboard of a run that drives itself. Tours, demos, screenshots, frame recordings, smoke runs, the self test and
-// runs on a video driver without a desktop (dummy, offscreen) copy and paste through ImGui as a user would; on the system
-// clipboard they would replace what the user copied. Such a run points ImGui's clipboard hooks (ImGuiPlatformIO) at a
-// string of the application instead. An interactive run keeps the hooks of the SDL platform backend, so the user's copy
-// and paste reach other programs as before.
+// The clipboard of a run that drives itself.
+//
+// Which runs:
+//   - Tours, demos, screenshots, frame recordings, smoke runs and the self test.
+//   - Runs on a video driver without a desktop (dummy, offscreen).
+//
+// Why:
+//   - These runs copy and paste through ImGui as a user would.
+//   - On the system clipboard they would replace what the user copied.
+//
+// How it works:
+//   - Such a run points ImGui's clipboard hooks (ImGuiPlatformIO) at a string of the application instead.
+//   - An interactive run keeps the hooks of the SDL platform backend.
+//   - So the user's copy and paste reach other programs as before.
+//
 // USAGE: if (ChooseClipboardMode(options, SDL_GetCurrentVideoDriver()) == ClipboardMode::PRIVATE)
 //            InstallPrivateClipboard(ImGui::GetPlatformIO(), clipboard);
+//
 // Tests: Source/Editor/Tests/PrivateClipboardTests.cpp.
 
 #pragma once

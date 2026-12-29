@@ -1,26 +1,47 @@
 // Source/Editor/Tour.h
 // Guided tours: a tour is a JSON file of steps (reflected TourFile, read by Source/Reflect), played on a fresh document.
-// Each step has a text, an optional command that edits the document (add a node, connect, set a typed value, undo, ...), an
-// optional highlight (a panel or a node the overlay outlines and brings to the front) and an optional panel setup (a panel
-// opened in a given mode, the same names as --app.open-panel). Next applies the step's command as an ordinary undoable edit;
-// Back returns to the state the step started from (a jump in the undo tree). What the user does between steps stays in the
-// history as a branch.
-// Plain structs (the file, the run) and free functions over IDocument.
-// The overlay that draws the text and the highlight is in TourOverlay.cpp; this file needs no window, so the tests run it.
-// Pointer commands (MOVE_POINTER .. RUN_COMMAND) change nothing when Next applies them: while their step is shown, the tour's
-// virtual pointer (TourPointer, TourPointer.cpp) moves to a named widget (WidgetTable.h) and feeds Dear ImGui the clicks,
-// drags and keys a user would make. It feeds the editor's own ImGui input queue, never the operating system's.
+//
+// Each step has:
+//   - A text.
+//   - An optional command that edits the document (add a node, connect, set a typed value, undo, ...).
+//   - An optional highlight (a panel or a node the overlay outlines and brings to the front).
+//   - An optional panel setup (a panel opened in a given mode, the same names as --app.open-panel).
+//
+// Next and Back:
+//   - Next applies the step's command as an ordinary undoable edit.
+//   - Back returns to the state the step started from (a jump in the undo tree).
+//   - What the user does between steps stays in the history as a branch.
+//
+// Code:
+//   - Plain structs (the file, the run) and free functions over IDocument.
+//   - The overlay that draws the text and the highlight is in TourOverlay.cpp.
+//   - This file needs no window, so the tests run it.
+//
+// Pointer commands (MOVE_POINTER .. RUN_COMMAND):
+//   - They change nothing when Next applies them.
+//   - While their step is shown, the tour's virtual pointer moves to a named widget (WidgetTable.h).
+//   - That pointer is TourPointer, in TourPointer.cpp.
+//   - It feeds Dear ImGui the clicks, drags and keys a user would make.
+//
+// Input safety:
+//   - It feeds the editor's own ImGui input queue, never the operating system's.
 //
 // USAGE:
 //   editor::TourFile file;
 //   editor::ReadTourFile(registry, "Tours/NodeEditorBasics.tour.json", file, &error);
 //   editor::TourRun run;
+//
 //   if (editor::StartTour(run, file, document->IsModified()) == editor::TourStatus::NEEDS_SAVE_DECISION) { ask; }
 //   editor::BeginTour(run, *freshDocument);        // after the caller made a fresh document of file.m_Scene
 //   editor::TourNext(run, *freshDocument);  editor::TourBack(run, *freshDocument);
-// Who calls it: WorkspaceMenus.cpp (Help > Tours menu), TourOverlay.cpp (the overlay),
-// EditorHostFrameLoop.cpp (--app.tour-path), the tests.
-// Panel setups are view state, not document edits: they are applied when a step is shown (by Next or Back) and are not undone.
+//
+// Who calls it:
+//   - WorkspaceMenus.cpp (Help > Tours menu) and TourOverlay.cpp (the overlay).
+//   - EditorHostFrameLoop.cpp (--app.tour-path) and the tests.
+//
+// Panel setups are view state, not document edits.
+// They are applied when a step is shown (by Next or Back) and are not undone.
+//
 // Writing a tour: Docs/WRITING_TOURS.md.
 
 #pragma once

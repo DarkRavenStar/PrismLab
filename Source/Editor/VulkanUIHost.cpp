@@ -216,15 +216,28 @@ namespace
 
 	// Frees the retired panel descriptor sets that no queued frame can read any more.
 	//
-	// Lifetime argument: a set is retired while the UI of the frame is built, when m_SubmitCount frames have been
-	// submitted. Those frames may read it, and so may the frame being built (its draw data can still hold the old
-	// texture id), which is submit number m_SubmitCount + 1 at the latest; later frames draw the replacement. Every
-	// submit signals its frame slot's fence, a fence signal covers the earlier submissions of the same queue, and
-	// RenderVulkanUIFrame waits for the slot's fence before it reuses the slot. The slot is reused after at most
-	// VULKAN_UI_FRAMES_IN_FLIGHT submits (the slot only advances after a submit, in PresentVulkanUIFrame), so once
-	// m_SubmitCount has grown by more than VULKAN_UI_FRAMES_IN_FLIGHT since the retire, submit number
-	// (retire count + 1) has finished and the set is unused. Until then the set is kept. `isFullFlush` waits for the
-	// device and frees everything (shutdown, or too many sets waiting).
+	// Which frames can read a retired set:
+	//   - A set is retired while the UI of the frame is built, when m_SubmitCount frames have been submitted.
+	//   - Those frames may read it.
+	//   - So may the frame being built (its draw data can still hold the old texture id).
+	//   - That frame is submit number m_SubmitCount + 1 at the latest.
+	//
+	// After that frame:
+	//   - Later frames draw the replacement.
+	//
+	// Why the set is then unused:
+	//   - Every submit signals its frame slot's fence.
+	//   - A fence signal covers the earlier submissions of the same queue.
+	//   - RenderVulkanUIFrame waits for the slot's fence before it reuses the slot.
+	//   - The slot is reused after at most VULKAN_UI_FRAMES_IN_FLIGHT submits.
+	//
+	// Result:
+	//   - The slot only advances after a submit, in PresentVulkanUIFrame.
+	//   - So once m_SubmitCount has grown by more than VULKAN_UI_FRAMES_IN_FLIGHT since the retire, the set is unused.
+	//   - By then submit number (retire count + 1) has finished.
+	//   - Until then the set is kept.
+	//
+	// `isFullFlush` waits for the device and frees everything (shutdown, or too many sets waiting).
 	void FlushRetiredDescriptors(editor::VulkanUIHost& host, bool isFullFlush)
 	{
 		const bool isRetiredEmpty = host.m_RetiredDescriptors.empty();

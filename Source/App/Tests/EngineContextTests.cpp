@@ -1,9 +1,16 @@
 // Source/App/Tests/EngineContextTests.cpp
-// app::EngineContext holds non-owning pointers to the services the application creates (job system, reflection registry, memory
-// context). It has no start-up or shutdown of its own: the application boots the services, fills the context, hands it down and
-// clears it before the services go. These cases run that lifecycle with real services and check that the context stays a plain
-// borrower: defaults are empty, what is set arrives unchanged in every copy, and clearing it twice changes nothing and touches no
-// service.
+// app::EngineContext holds non-owning pointers to the services the application creates.
+//
+// The context:
+//   - The services are the job system, the reflection registry and the memory context.
+//   - It has no start-up or shutdown of its own.
+//   - The application boots the services, fills the context, hands it down and clears it before the services go.
+//
+// What these cases check:
+//   - They run that lifecycle with real services and check that the context stays a plain borrower.
+//   - Defaults are empty.
+//   - What is set arrives unchanged in every copy.
+//   - Clearing it twice changes nothing and touches no service.
 
 #include <string>
 #include <utility>

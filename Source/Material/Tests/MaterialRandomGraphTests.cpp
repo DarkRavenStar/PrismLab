@@ -1,10 +1,18 @@
 // Source/Material/Tests/MaterialRandomGraphTests.cpp
-// Random material graphs, each evaluated in several ways that must agree: the IR as lowered and after Optimize, with live
-// parameters and with baked values, the packet evaluator against the scalar one, the graph rebuilt from its description,
-// and the graph read back from its own .mtlx file when the exporter reported no loss. The HLSL of some of them has to
-// compile.
-// The seeds are fixed; PRISMLAB_RANDOM_MATERIAL_SEEDS=<count> runs more of them and
-// PRISMLAB_RANDOM_MATERIAL_FIRST_SEED=<seed> starts elsewhere.
+// Random material graphs, each evaluated in several ways that must agree.
+//
+// Compared:
+//   - The IR as lowered and after Optimize.
+//   - Live parameters and baked values.
+//   - The packet evaluator against the scalar one.
+//   - The graph rebuilt from its description.
+//   - The graph read back from its own .mtlx file when the exporter reported no loss.
+//
+// The HLSL of some of them has to compile.
+//
+// Seeds:
+//   - They are fixed; PRISMLAB_RANDOM_MATERIAL_SEEDS=<count> runs more of them.
+//   - PRISMLAB_RANDOM_MATERIAL_FIRST_SEED=<seed> starts elsewhere.
 
 #include <algorithm>
 #include <cmath>

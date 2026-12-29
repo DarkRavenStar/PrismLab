@@ -1,8 +1,11 @@
 // Source/Graph/HandlePoolLifecycle.h
 // Growth and the retire/revive/release life cycle on top of core::HandlePool, used by the graph tables.
-// The pool is an item array and a core::SlotTable of { generation, next free or state } rows; every function is a
-// template over the pool's item type T, so no .cpp is needed.
-// The state changes themselves are core::SlotTable functions (RetireSlot, ReviveSlot, ReleaseSlot).
+//
+// How it works:
+//   - The pool is an item array and a core::SlotTable of { generation, next free or state } rows.
+//   - Every function is a template over the pool's item type T, so no .cpp is needed.
+//   - The state changes themselves are core::SlotTable functions (RetireSlot, ReviveSlot, ReleaseSlot).
+//
 // Used by Graph.cpp.
 
 #pragma once
@@ -14,13 +17,20 @@
 
 namespace graph
 {
-	// Why a third state besides "free" and "in use": undo must bring a removed node back with the SAME handle, so that
-	// other changes in the history (which store handles) still point at it. A removed row is therefore RETIRED: every handle to
-	// it reads as stale, but the slot stays off the free list, so nothing else can take it. The slot is RELEASED (generation
-	// bumped, pushed on the free list) only when no change can bring it back any more: the history forgot the change (cleared,
-	// pruned, or a cancelled group), or history is off.
-	// Generations are 32 bits. A slot whose generation would pass the largest value is retired for good (core::SlotTable
-	// SLOT_STATE_EXHAUSTED) instead of wrapping, so an old handle never aliases a later object: stale-handle detection holds.
+	// Why a third state besides "free" and "in use":
+	//   - Undo must bring a removed node back with the SAME handle.
+	//   - Then other changes in the history (which store handles) still point at it.
+	//
+	// States:
+	//   - A removed row is therefore RETIRED: every handle to it reads as stale.
+	//   - The slot stays off the free list, so nothing else can take it.
+	//   - The slot is RELEASED (generation bumped, pushed on the free list) only when no change can bring it back any more.
+	//   - That is when the history forgot the change (cleared, pruned, or a cancelled group), or history is off.
+	//
+	// Generations:
+	//   - They are 32 bits.
+	//   - A slot whose generation would pass the largest value is retired for good (core::SlotTable SLOT_STATE_EXHAUSTED).
+	//   - It does not wrap, so an old handle never aliases a later object: stale-handle detection holds.
 
 	// Grows the pool to `newCapacity` slots, keeping every handle valid. False when out of memory (pool unchanged).
 	template <typename T>

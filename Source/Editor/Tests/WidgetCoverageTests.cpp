@@ -1,11 +1,19 @@
 // Source/Editor/Tests/WidgetCoverageTests.cpp
-// Every control that WidgetNames.txt lists has a name in the widget table (UI/WidgetTable.h), so that a tour step can point at
-// it. A headless editor is driven through the states that draw the controls: panels brought forward, menus and popups opened
-// with input events fed to Dear ImGui, a node of each input type selected, the modals asked. The table of every frame is
-// gathered, and each listed name must be among the gathered ones; a Begin or BeginPopupModal entry is a window, which must have
-// been drawn. A control that no headless frame can draw is named in UNREACHABLE_CONTROLS with its reason.
-// The test reads the list at run time (PRISMLAB_WIDGET_NAMES_FILE), so a control added to it without a record call in the code
-// fails here.
+// Every control that WidgetNames.txt lists has a name in the widget table (UI/WidgetTable.h).
+//
+// Why: so that a tour step can point at it.
+//
+// How it works:
+//   - A headless editor is driven through the states that draw the controls.
+//   - Panels are brought forward, and menus and popups are opened with input events fed to Dear ImGui.
+//   - A node of each input type is selected, and the modals are asked.
+//   - The table of every frame is gathered, and each listed name must be among the gathered ones.
+//
+// Rules:
+//   - A Begin or BeginPopupModal entry is a window, which must have been drawn.
+//   - A control that no headless frame can draw is named in UNREACHABLE_CONTROLS with its reason.
+//   - The test reads the list at run time (PRISMLAB_WIDGET_NAMES_FILE).
+//   - So a control added to it without a record call in the code fails here.
 
 #include <algorithm>
 #include <filesystem>

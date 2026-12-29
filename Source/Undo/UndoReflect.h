@@ -1,8 +1,11 @@
 // Source/Undo/UndoReflect.h
-// Recording undo changes of reflected data: the generated reflection (Source/Reflect) says where each field is, how big it
-// is and what type it has, so any reflected struct is undoable without code of its own. A new field in a reflected struct
-// is undoable after a rebuild.
-// Free functions over reflect::TypeInfo tables; the changes go into the undo tables (UndoHistory.h).
+// Recording undo changes of reflected data.
+//
+// How it works:
+//   - The generated reflection (Source/Reflect) says where each field is, how big it is and what type it has.
+//   - So any reflected struct is undoable without code of its own.
+//   - A new field in a reflected struct is undoable after a rebuild.
+//   - Free functions over reflect::TypeInfo tables; the changes go into the undo tables (UndoHistory.h).
 //
 // USAGE:
 //   Settings before = settings;
@@ -14,11 +17,17 @@
 //       { undo::BindObject(&undo::OBJECT_FIELDS, settings, reflect::TypeOf<Settings>(registry)) };
 //   undo::Undo(history, bindings);
 //
-// What is recorded per field: builtin values, enums and fixed arrays of plain data as bytes; std::string as its text;
-// std::vector of trivially copyable elements as its elements; nested structs field by field. A std::vector whose
-// elements hold strings or vectors cannot be copied as bytes and is skipped (counted in RecordedDiff::m_SkippedCount).
-// Who calls it: the tests (Source/Undo/Tests); the editor records its settings as byte patches through the document's own
-// domain (Source/Editor/DocumentTables.cpp).
+// What is recorded per field:
+//   - Builtin values, enums and fixed arrays of plain data as bytes.
+//   - std::string as its text.
+//   - std::vector of trivially copyable elements as its elements.
+//   - Nested structs field by field.
+//   - A std::vector whose elements hold strings or vectors cannot be copied as bytes and is skipped.
+//     It is counted in RecordedDiff::m_SkippedCount.
+//
+// Who calls it:
+//   - The tests (Source/Undo/Tests).
+//   - The editor records its settings as byte patches through the document's own domain (Source/Editor/DocumentTables.cpp).
 
 #pragma once
 

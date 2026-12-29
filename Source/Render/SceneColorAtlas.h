@@ -1,9 +1,15 @@
 // Source/Render/SceneColorAtlas.h
 // The layout of the blurred copies of the opaque scene that transmissive surfaces refract (KHR_materials_transmission). The viewer
-// draws the opaque geometry, makes the scene's mip-like chain (each level half the size of the one before, blurred by a 13-tap
-// downsample) and packs every level into one texture, the atlas: level 0 fills the left part, levels 1 and up are stacked in a
-// column to its right. Shaders/PBR.hlsl (SampleSceneColor) and Shaders/Post.hlsl (PSSceneAtlas) repeat the same arithmetic; this
-// header is its host-free reference, tested in Tests/SceneColorAtlasTests.cpp.
+// draws the opaque geometry, makes the scene's mip-like chain and packs every level into one texture, the atlas.
+//
+// Layout:
+//   - Each level of the chain is half the size of the one before, blurred by a 13-tap downsample.
+//   - Level 0 fills the left part of the atlas.
+//   - Levels 1 and up are stacked in a column to its right.
+//
+// Shader copies:
+//   - Shaders/PBR.hlsl (SampleSceneColor) and Shaders/Post.hlsl (PSSceneAtlas) repeat the same arithmetic.
+//   - This header is its host-free reference, tested in Tests/SceneColorAtlasTests.cpp.
 //
 //   +----------------+--------+
 //   |                | level 1|

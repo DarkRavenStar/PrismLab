@@ -1,10 +1,19 @@
 // Source/Editor/Tests/PanelCoverageTests.cpp
-// Headless tests of what the dock panels do when their widgets are used, drawn without a renderer backend: the History panel
-// (Undo, Redo, Earlier, Later, a click on a row), the compile chip and the Log of the workspace, the Outliner (row context
-// menu, drop on the empty area), the Model Viewer controls (what they write into the renderer request), the Frame Graph
-// panel (summary, diagnostics, buffers and barriers) and the Renderer Stress controls.
-// How a widget is reached: the mouse is moved over a grid of points and the widget under it is read from ImGui (the hovered
-// id), so a test needs no layout numbers; the text that a frame draws is read from ImGui's own text log.
+// Headless tests of what the dock panels do when their widgets are used, drawn without a renderer backend.
+//
+// Covered:
+//   - The History panel (Undo, Redo, Earlier, Later, a click on a row).
+//   - The compile chip and the Log of the workspace.
+//   - The Outliner (row context menu, drop on the empty area).
+//   - The Model Viewer controls (what they write into the renderer request).
+//
+// Also covered:
+//   - The Frame Graph panel (summary, diagnostics, buffers and barriers) and the Renderer Stress controls.
+//
+// How a widget is reached:
+//   - The mouse is moved over a grid of points and the widget under it is read from ImGui (the hovered id).
+//   - So a test needs no layout numbers.
+//   - The text that a frame draws is read from ImGui's own text log.
 
 #include <algorithm>
 #include <cfloat>

@@ -4,20 +4,39 @@
   python -I Tools/WindowWatch.py [--log FILE] [--interval 0.05] -- <command...>   watch while the command runs
   python -I Tools/WindowWatch.py [--log FILE]                                      watch until Ctrl-C
 
-Never sends input and never moves, focuses or closes a window: it only calls EnumWindows, GetWindowThreadProcessId,
-GetForegroundWindow and the process snapshot API.
-A window counts as a "culprit" only when its process is a descendant of the watching process (a build or test launched a
-visible window), or when it belongs to the WSLg bridge (msrdc.exe: a Linux GUI window shown on the Windows desktop) AND a
-descendant wsl.exe was seen during the run (the bridge is not our child, so without that evidence it is unrelated).
-The bridge's own "Input Capture Window" never counts, and toolchains.invoke unsets DISPLAY and WAYLAND_DISPLAY for WSL runs.
-Ancestors of the watching process (the host application, the terminal, the shell) and unrelated processes never count:
-their windows are listed as "other".
-Windows reuses process ids and a process keeps the id of its parent after that parent has exited, so a process joins the
-descendants only when it did not start before the process that now holds its parent id.
-Windows that were already open at the start are ignored. Check.py uses WindowWatcher for its "windows" step.
-Exit code of the command line form = the command's exit code, or 99 when a culprit window appeared and the command passed,
-or 130 when Ctrl-C ended the command.
-Windows only; on other systems the watcher reports nothing.
+Never touches the windows:
+  It never sends input and never moves, focuses or closes a window.
+  It only calls EnumWindows, GetWindowThreadProcessId, GetForegroundWindow and the process snapshot API.
+
+A window counts as a "culprit" only when:
+  - Its process is a descendant of the watching process: a build or test launched a visible window.
+  - Or it belongs to the WSLg bridge AND a descendant wsl.exe was seen during the run.
+
+The WSLg bridge:
+  It is msrdc.exe: a Linux GUI window shown on the Windows desktop.
+  It is not our child, so without that evidence it is unrelated.
+  The bridge's own "Input Capture Window" never counts.
+  toolchains.invoke unsets DISPLAY and WAYLAND_DISPLAY for WSL runs.
+
+Never counted:
+  - Ancestors of the watching process (the host application, the terminal, the shell) and unrelated processes.
+    Their windows are listed as "other".
+  - Windows that were already open at the start: they are ignored.
+
+Descendants:
+  Windows reuses process ids, and a process keeps the id of its parent after that parent has exited.
+  So a process joins the descendants only when it did not start before the process that now holds its parent id.
+
+Who calls it:
+  Check.py uses WindowWatcher for its "windows" step.
+
+Platform:
+  Windows only. On other systems the watcher reports nothing.
+
+Exit code of the command line form:
+  - The command's exit code.
+  - 99 when a culprit window appeared and the command passed.
+  - 130 when Ctrl-C ended the command.
 """
 
 import argparse

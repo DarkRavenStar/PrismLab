@@ -1,21 +1,29 @@
 // Source/Render/Occlusion.h
 // Hi-Z occlusion culling, the host-free part: the depth pyramid layout, the projection of a bounding sphere to a screen
-// rectangle with its nearest depth, the pyramid level choice, and a CPU reference of the whole test. The compute kernels follow
-// these functions: Shaders/Cull.hlsl (CSCount, CSHistory) line by line, Shaders/Hiz.hlsl (CSBuildLevel) with one gather per
-// 2 x 2 block of BuildHizPyramid.
-// Tests/OcclusionTests.cpp checks the maths here; Tests/OcclusionGPUTest.cpp compares the GPU's pyramid with this one byte for
-// byte and checks that GPU culling is conservative.
+// rectangle with its nearest depth, the pyramid level choice, and a CPU reference of the whole test.
 //
-// The pyramid: level 0 is half the depth resolution (each texel holds the FARTHEST depth of a 2x2 block of the depth buffer),
-// level n + 1 holds the farthest depth of 2x2 texels of level n, down to a 1x1 level. One texel of level n therefore covers
-// 2^(n + 1) x 2^(n + 1) depth pixels, also at the right and bottom edge of a size that is not a power of two (the edge block is
-// smaller and its farthest depth is taken over the pixels that exist). Depth is 0 at the near plane and 1 at the far plane
-// (core::Perspective), so "farthest" is the maximum.
+// Kernels and tests:
+//   - The compute kernels follow these functions.
+//   - Shaders/Cull.hlsl (CSCount, CSHistory) follows them line by line.
+//   - Shaders/Hiz.hlsl (CSBuildLevel) does it with one gather per 2 x 2 block of BuildHizPyramid.
+//   - Tests/OcclusionTests.cpp checks the maths here.
+//   - Tests/OcclusionGPUTest.cpp compares the GPU's pyramid with this one byte for byte.
+//   - It also checks that GPU culling is conservative.
 //
-// The test: project the eight corners of the axis-aligned box around the sphere (so the box is conservative), take the pixel
-// rectangle they span and their smallest depth. The sphere is hidden when that smallest depth lies behind the farthest depth
-// stored for every pixel of the rectangle, plus a small bias. Anything the projection cannot bound (a corner at or behind the
-// camera plane) counts as visible.
+// The pyramid:
+//   - Level 0 is half the depth resolution. Each texel holds the FARTHEST depth of a 2x2 block of the depth buffer.
+//   - Level n + 1 holds the farthest depth of 2x2 texels of level n, down to a 1x1 level.
+//   - One texel of level n therefore covers 2^(n + 1) x 2^(n + 1) depth pixels.
+//   - That also holds at the right and bottom edge of a size that is not a power of two.
+//   - There the edge block is smaller and its farthest depth is taken over the pixels that exist.
+//   - Depth is 0 at the near plane and 1 at the far plane (core::Perspective), so "farthest" is the maximum.
+//
+// The test:
+//   - Project the eight corners of the axis-aligned box around the sphere (so the box is conservative).
+//   - Take the pixel rectangle they span and their smallest depth.
+//   - The sphere is hidden when that depth lies behind the farthest depth stored for every pixel of the rectangle.
+//   - A small bias is added to that comparison.
+//   - Anything the projection cannot bound (a corner at or behind the camera plane) counts as visible.
 
 #pragma once
 

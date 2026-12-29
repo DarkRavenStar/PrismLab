@@ -3,38 +3,83 @@
 """Usage:
   python -I Tools/Toolchains.py list                      table of presets: found or missing, and where
   python -I Tools/Toolchains.py run <preset> -- <command>  run a command in the preset's environment (PATH, MSVC, WSL)
-  python -I Tools/Toolchains.py host-metagen               build Tools/Metagen for this machine; prints its path
-  python -I Tools/Toolchains.py build-tools                build Metagen, PrismLabLint and CodeFormat (Release) into Tools/Bin, each only when
-                                                           the copy there was built from other sources; a clean of Build/ keeps them
-  python -I Tools/Toolchains.py selftest                   checks the stale-cache test (foreign_cache_tools) on synthetic cache text,
-                                                           the quoting for cmd and the host tool copy
+  python -I Tools/Toolchains.py host-metagen              build Tools/Metagen for this machine; prints its path
+  python -I Tools/Toolchains.py build-tools               build the tools into Tools/Bin
+  python -I Tools/Toolchains.py selftest                  checks this script's own judgements
 
-Cross builds (android-*, ohos-*) generate their reflection code with a metagen built for the build host, the way LLVM
-cross builds take a host llvm-tblgen (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html). `run` with a cross preset and
-Tools/Check.py build it first (in Build/HostTools/Metagen, then copied to Tools/Bin) and pass the copy to CMake as
-METAGEN_EXECUTABLE through the environment variable PRISMLAB_HOST_METAGEN, which the cross presets read; without it the
-configure stops (Source/Reflect/Cmake/MetagenTool.cmake). The copy keeps the permission bits of the built program, so a
-Linux host can run it.
+Commands:
+  build-tools
+      Builds Metagen, PrismLabLint and CodeFormat (Release).
+      Each only when the copy there was built from other sources. A clean of Build/ keeps them.
 
-A command that runs through Tools/VSDev.cmd is read by cmd, so an argument holding ^ & | < > ( or ) is put in double quotes (a
-test regex keeps its ^). A command over its time limit, or interrupted, is killed with everything it started: `taskkill /T` on
-Windows; elsewhere it runs in a session of its own, and its process group and every descendant `ps` lists are killed.
+  selftest
+      Checks the stale-cache test (foreign_cache_tools) on synthetic cache text, the quoting for cmd and the host tool copy.
 
-Committed presets name compilers only (gcc, clang++, zig); nothing machine specific is written into the repository.
-Where a compiler lives is resolved here, in this order: an environment variable, then the per-user file
-CMakeUserPresets.json (ToolCommon.py copies its "prismlab-local" environment into the missing variables; example and the
-full list: CMakeUserPresets.example.json, Docs/BUILDING.md), then PATH, then the folder the vendor's own installer uses
-(%ProgramFiles%/LLVM, %ChocolateyInstall%/bin). No drive letter is written in this file. Set:
-  MINGW_ROOT   folder with bin/gcc.exe (MinGW-w64)         ZIG_ROOT   folder with zig.exe
-  LLVM_ROOT    folder with bin/clang++.exe                  CCACHE     path of ccache.exe
-  PRISMLAB_WSL_DISTRO   WSL distribution for linux-gcc and linux-clang
-clang-format (find_clang_format, used by Tools/Check.py and Tools/Style/TestGolden.py) comes from LLVM_ROOT/bin, then PATH, then
-the folder of the clang++ found as above, so every formatting step runs the same one.
+Presets:
+  - window: MinGW GCC + Ninja + ccache.
+  - msvc, clang-cl.
+  - clang: clang++ with the MSVC libraries.
+  - zig.
+  - android-arm64 and android-x86_64: NDK, native build only. The APK is Tools/Android.py.
+  - ohos-arm64 and ohos-x86_64: OpenHarmony/HarmonyOS, native build only.
+  - linux-gcc, linux-clang: WSL.
 
-Presets: window (MinGW GCC + Ninja + ccache), msvc, clang-cl, clang (clang++ with the MSVC libraries), zig,
-android-arm64 and android-x86_64 (NDK, native build only; the APK is Tools/Android.py), ohos-arm64 and ohos-x86_64 (OpenHarmony/HarmonyOS, native build
-only), linux-gcc, linux-clang (WSL).
-  OHOS_SDK_NATIVE   the `native` folder of the OpenHarmony/HarmonyOS SDK (holds build/cmake/ohos.toolchain.cmake)
+Cross builds (android-*, ohos-*):
+  They generate their reflection code with a metagen built for the build host.
+      LLVM cross builds take a host llvm-tblgen the same way (LLVM_TABLEGEN, https://llvm.org/docs/CMake.html).
+
+  `run` with a cross preset and Tools/Check.py build it first.
+      It is built in Build/HostTools/Metagen, then copied to Tools/Bin.
+      The copy is passed to CMake as METAGEN_EXECUTABLE through the environment variable PRISMLAB_HOST_METAGEN.
+      The cross presets read it. Without it the configure stops (Source/Reflect/Cmake/MetagenTool.cmake).
+
+  The copy keeps the permission bits of the built program, so a Linux host can run it.
+
+Commands through cmd:
+  A command that runs through Tools/VSDev.cmd is read by cmd.
+  So an argument holding ^ & | < > ( or ) is put in double quotes (a test regex keeps its ^).
+
+Time limit:
+  A command over its time limit, or interrupted, is killed with everything it started.
+      - Windows: `taskkill /T`.
+      - Elsewhere: it runs in a session of its own. Its process group and every descendant `ps` lists are killed.
+
+Finding compilers:
+  Committed presets name compilers only (gcc, clang++, zig). Nothing machine specific is written into the repository.
+  No drive letter is written in this file.
+
+  Where a compiler lives is resolved here, in this order:
+      - An environment variable.
+      - The per-user file CMakeUserPresets.json.
+      - PATH.
+      - The folder the vendor's own installer uses (%ProgramFiles%/LLVM, %ChocolateyInstall%/bin).
+
+  ToolCommon.py copies the "prismlab-local" environment of CMakeUserPresets.json into the missing variables.
+      Example and the full list: CMakeUserPresets.example.json, Docs/BUILDING.md.
+
+Variables to set:
+  MINGW_ROOT
+      Folder with bin/gcc.exe (MinGW-w64).
+
+  ZIG_ROOT
+      Folder with zig.exe.
+
+  LLVM_ROOT
+      Folder with bin/clang++.exe.
+
+  CCACHE
+      Path of ccache.exe.
+
+  PRISMLAB_WSL_DISTRO
+      WSL distribution for linux-gcc and linux-clang.
+
+  OHOS_SDK_NATIVE
+      The `native` folder of the OpenHarmony/HarmonyOS SDK. It holds build/cmake/ohos.toolchain.cmake.
+
+clang-format:
+  find_clang_format is used by Tools/Check.py and Tools/Style/TestGolden.py.
+  It comes from LLVM_ROOT/bin, then PATH, then the folder of the clang++ found as above.
+  So every formatting step runs the same one.
 """
 
 import functools

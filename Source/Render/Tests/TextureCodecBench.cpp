@@ -1,24 +1,40 @@
 // Source/Render/Tests/TextureCodecBench.cpp
-// Measures the renderer's texture codecs on the images of one model: encoded bytes, encode time, quality
-// (peak signal to noise against the source after decoding with the library's own decoder) and the mip residency of a
-// 1920 x 1080 screen.
+// Measures the renderer's texture codecs on the images of one model.
 //
+// What it measures:
+//   - Encoded bytes and encode time.
+//   - Quality: peak signal to noise against the source after decoding with the library's own decoder.
+//   - The mip residency of a 1920 x 1080 screen.
+//
+// Usage:
 //   PrismLabTextureCodecBench <model.glb> [--quality fast|balanced|high] [--repeats N]
 //
-// Every image is compressed, with its full mip chain, once for each distinct format the format choice (ChooseTextureFormat
-// in TextureCompression.h) gives under four device descriptions: a desktop with BC7, BC5 and BC4 (the choice in use), a
-// device with BC7 only, a mobile device with ASTC 4x4 only, and one with no compressed format (RGBA8, lossless).
-// The encode time is the median of --repeats runs of CompressTexture on the calling thread (mip chain included); a
-// warm-up pass before the table takes the one-time encoder set-up out of the first run.
-// Quality is measured on level 0 over the channels the role uses: all four (COLOR, DATA), red and green (NORMAL), red
-// (SINGLE_CHANNEL).
+// What is compressed:
+//   - Every image, with its full mip chain.
+//   - Once for each distinct format that ChooseTextureFormat (TextureCompression.h) gives under four device descriptions.
+//   - A desktop with BC7, BC5 and BC4 (the choice in use).
+//   - A device with BC7 only.
+//   - A mobile device with ASTC 4x4 only.
+//   - One with no compressed format (RGBA8, lossless).
 //
-// The resident bytes are an estimate for a texture that fits the screen once: the whole texture visible, no magnification
-// and no partial view. A texture seen in part or magnified needs finer levels than the estimate keeps.
+// Time:
+//   - The encode time is the median of --repeats runs of CompressTexture on the calling thread (mip chain included).
+//   - A warm-up pass before the table takes the one-time encoder set-up out of the first run.
 //
-// Acceptance rule: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB. It is applied against
-// the desktop choice, per image in the table and over the worst image in the totals. A policy whose totals are missing an
-// image (it failed to encode or decode, or the source image did not decode) gets no verdict and no mean or worst figure.
+// Quality is measured on level 0 over the channels the role uses:
+//   - All four (COLOR, DATA).
+//   - Red and green (NORMAL).
+//   - Red (SINGLE_CHANNEL).
+//
+// Resident bytes:
+//   - They are an estimate for a texture that fits the screen once: whole texture visible, no magnification, no partial view.
+//   - A texture seen in part or magnified needs finer levels than the estimate keeps.
+//
+// Acceptance rule:
+//   - Pick a format only if bytes fall at least 30 percent at PSNR within 1 dB.
+//   - It is applied against the desktop choice, per image in the table and over the worst image in the totals.
+//   - A policy whose totals are missing an image gets no verdict and no mean or worst figure.
+//   - An image is missing when it failed to encode or decode, or the source image did not decode.
 
 #include <algorithm>
 #include <cerrno>

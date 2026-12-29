@@ -150,14 +150,23 @@ namespace render
 		std::vector<ViewerBatchSortKey> m_BatchKeyScratch;
 	};
 
-	// Refills `lists` from the visible draws that have indices, sorted by the distance from `eye` to the centre of each
-	// instance's bounding sphere, equal distances in model order. Opaque and alpha-masked draws go front to back (the depth
-	// test then rejects hidden pixels early), all single-sided ones before the double-sided ones. Alpha-blended draws go back
-	// to front (nearest last, so it blends over the farther ones). Transmissive draws go back to front too, in
-	// m_TransmissionDraws instead of the blended or opaque list. A graph material replaces every model material, so with one
-	// all draws are in the opaque list, or in the blended list when it is BLENDED; what is double-sided in the model stays
-	// double-sided. With a `frustum`, draws whose spheres are outside the camera view are left out; shadow casters must be
-	// collected separately.
+	// Refills `lists` from the visible draws that have indices.
+	//
+	// Sorting:
+	//   - By the distance from `eye` to the centre of each instance's bounding sphere, equal distances in model order.
+	//   - Opaque and alpha-masked draws go front to back (the depth test then rejects hidden pixels early).
+	//   - All single-sided ones go before the double-sided ones.
+	//   - Alpha-blended draws go back to front (nearest last, so it blends over the farther ones).
+	//   - Transmissive draws go back to front too, in m_TransmissionDraws instead of the blended or opaque list.
+	//
+	// Graph material:
+	//   - It replaces every model material.
+	//   - So with one, all draws are in the opaque list, or in the blended list when it is BLENDED.
+	//   - What is double-sided in the model stays double-sided.
+	//
+	// Culling:
+	//   - With a `frustum`, draws whose spheres are outside the camera view are left out.
+	//   - Shadow casters must be collected separately.
 	void BuildViewerDrawListsSystem
 	(
 		ViewerDrawLists& lists,
