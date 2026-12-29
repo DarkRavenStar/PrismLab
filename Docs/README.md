@@ -16,6 +16,7 @@ Read these in order the first time:
 ## Use it
 
 - [GettingStarted.md](GettingStarted.md): the short guide that ships with the editor: start, open a sample, your own model, export, where settings go.
+- [Videos.md](Videos.md): tutorials, materials built step by step and full walkthroughs.
 - [RUNNING.md](RUNNING.md): scenes, headless modes, every flag of `PrismLabEditor`, `PrismLabRender` and `PrismLabCLI`, profiling.
 - [EDITOR_FEATURES.md](EDITOR_FEATURES.md):
   every keyboard shortcut, gesture and command of the editor.

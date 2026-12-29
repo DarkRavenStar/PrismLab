@@ -16,6 +16,12 @@ You build physically based (OpenPBR) materials as node graphs and see them live 
   caller-supplied allocators, generational handles, a work-stealing job system with lock-free queues and compile-time reflection with `Metagen`.
 - A set of build, test and formatting tools in [Tools/](Tools), and the benchmarks.
 
+## Watch it
+
+[![PrismLab in a minute and a half](https://img.youtube.com/vi/BqUfY28Vo1M/maxresdefault.jpg)](https://www.youtube.com/watch?v=BqUfY28Vo1M)
+
+[Docs/Videos.md](Docs/Videos.md) has all the videos: tutorials, materials built step by step and full walkthroughs.
+
 ## How data flows
 
 Materials and models take separate paths to the same GPU device.
