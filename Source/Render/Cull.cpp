@@ -304,12 +304,18 @@ namespace render
 		}
 	}
 
-	// Turns the sorted items into the draw stream: one 32-bit word per command (SET_PIPELINE, SET_MESH, DRAW run). A state word
-	// is written only when the pipeline, the mesh or its level of detail changes. Neighbours with the same pass, pipeline, mesh
-	// and level become one instanced draw (SortKeyGroup drops the material and depth bits, so materials of one mesh share a
-	// draw). m_InstanceRows holds the rows in draw order; the renderer uploads them as the per-instance index buffer.
-	// A stream takes 4 bytes per command, any backend can replay it through RunDrawList (Cull.h), and tests can count its
-	// triangles without a GPU (CountStreamTriangles below).
+	// Turns the sorted items into the draw stream: one 32-bit word per command (SET_PIPELINE, SET_MESH, DRAW run).
+	//
+	// How it works:
+	//   - A state word is written only when the pipeline, the mesh or its level of detail changes.
+	//   - Neighbours with the same pass, pipeline, mesh and level become one instanced draw.
+	//   - SortKeyGroup drops the material and depth bits, so materials of one mesh share a draw.
+	//   - m_InstanceRows holds the rows in draw order. The renderer uploads them as the per-instance index buffer.
+	//
+	// Why a stream:
+	//   - It takes 4 bytes per command.
+	//   - Any backend can replay it through RunDrawList (Cull.h).
+	//   - Tests can count its triangles without a GPU (CountStreamTriangles below).
 	void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream)
 	{
 		PROFILE_ZONE("render::BuildDrawStream");

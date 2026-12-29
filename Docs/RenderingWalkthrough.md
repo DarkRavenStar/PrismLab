@@ -186,7 +186,7 @@ This stage is where path B builds the list of draws; path A has a smaller versio
 **In:**
 the instance and material tables and a [`CullView`](../Source/Render/Cull.h#L19) (frustum, camera position, far distance, pass).
 **Out:** a [`DrawList`](../Source/Render/Cull.h#L144): a stream of 32-bit command words plus the instance rows in draw order.
-[`PrepareDrawStream`](../Source/Render/Cull.cpp#L401) chains four steps, and each is its own function so it can be timed and tested alone:
+[`PrepareDrawStream`](../Source/Render/Cull.cpp#L407) chains four steps, and each is its own function so it can be timed and tested alone:
 
 1. [`CullInstances`](../Source/Render/Cull.cpp#L159) reads only the four bound arrays and the pass mask, and tests each bounding sphere against the six planes with SIMD ([`core::CullSpheres`](../Source/Render/Cull.cpp#L161), four or eight spheres per step).
    The visible row numbers come out in row order.
@@ -196,7 +196,7 @@ the instance and material tables and a [`CullView`](../Source/Render/Cull.h#L19)
 3. [`SortDrawItems`](../Source/Render/Cull.cpp#L241) is a stable least-significant-digit radix sort:
    11 bits per pass, six passes over the 64 bits, all histograms counted in one scan, and a pass whose digit is the same for every key is skipped.
    Equal keys keep their row order, so the result is deterministic.
-4. [`BuildDrawStream`](../Source/Render/Cull.cpp#L313) walks the sorted items and encodes [`DrawOp`](../Source/Render/Cull.h#L113) words: the operation in the top 8 bits, an argument in the low 24.
+4. [`BuildDrawStream`](../Source/Render/Cull.cpp#L319) walks the sorted items and encodes [`DrawOp`](../Source/Render/Cull.h#L113) words: the operation in the top 8 bits, an argument in the low 24.
    A `SET_PIPELINE` or `SET_MESH` word appears only when that state changes.
    Neighbours with the same pass, pipeline, mesh and level become one `DRAW` with an instance count, so different materials of one mesh share one instanced draw.
    `DRAW` carries only the count, because the first instance is the running total of the earlier draws ([`RunDrawList`](../Source/Render/Cull.h#L156) adds it up).
@@ -210,7 +210,7 @@ The `Forward` pass's prepare callback ([`PrepareCPUDrawStream`](../Source/Render
 [`CullSystem`](../Source/Render/RenderSystems.cpp#L69) splits the rows into chunks with `ParallelFor`, prefix-sums the per-chunk counts, and gathers in a second `ParallelFor`.
 A **prefix sum** turns per-chunk counts into the start position of each chunk's output.
 [`DrawItemSystem`](../Source/Render/RenderSystems.cpp#L139) builds the keys in parallel, and [`SortSystem`](../Source/Render/RenderSystems.cpp#L330) counts histograms per chunk, does a serial prefix over digit and chunk, and scatters in parallel.
-[`BuildDrawStream`](../Source/Render/Cull.cpp#L313) stays serial.
+[`BuildDrawStream`](../Source/Render/Cull.cpp#L319) stays serial.
 The header states that the output is [byte-equal](../Source/Render/RenderSystems.h#L8) to the serial version for any worker count.
 
 **Replay.**
