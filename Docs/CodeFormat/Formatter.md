@@ -3,7 +3,7 @@
 codeformat is a small, fast formatter for what `clang-format` cannot do.
 It lexes C++ into structure-of-arrays tokens (kind, offset, length, line).
 It annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
-It serves the style rules in `Docs/Style/README.md`, such as `(` placement and trailing commas.
+It serves the style rules in [`Docs/Style/README.md`](../Style/README.md), such as `(` placement and trailing commas.
 The clang-format options are described in [Style options](README.md#style-options-of-this-repository).
 How to use both tools in a project and in VS Code is in [README.md](README.md).
 
@@ -81,8 +81,8 @@ The VS Code extension runs both.
 
 ## VS Code
 
-The extension in `Tools/CodeFormat/VSCode` runs both programs on save ([TOOLS.md](../TOOLS.md#the-vs-code-extension)).
-The repository's tasks *prismlab: format active file*, *prismlab: format all (check)* and *prismlab: format all* run `Tools/Format.py`.
+The extension in [`Tools/CodeFormat/VSCode`](../../Tools/CodeFormat/VSCode) runs both programs on save ([TOOLS.md](../TOOLS.md#the-vs-code-extension)).
+The repository's tasks *prismlab: format active file*, *prismlab: format all (check)* and *prismlab: format all* run [`Tools/Format.py`](../../Tools/Format.py).
 To format on demand in another project, add a task there that runs `CodeFormat -i --clang-format "${file}"` (`CodeFormat` on PATH, or its full path).
 
 ## Tests
@@ -148,7 +148,7 @@ They are off unless a `.codeformat` file or `--passes` switches them on.
   It is dedented to file scope; lines inside a raw string or block comment keep their blanks.
   The block stays when a preprocessor line lies between it and that namespace, a conditional crosses its braces, the file has `using namespace` inside a named namespace, or the block uses an unqualified name the file declares in a named namespace before it.
   Names declared only in headers are not seen; the compiler reports those.
-  The lint step of `Tools/Check.py` runs it in check mode and fails when more files need it than `max_allowed` in `Tools/LintRules.toml`.
+  The lint step of [`Tools/Check.py`](../../Tools/Check.py) runs it in check mode and fails when more files need it than `max_allowed` in [`Tools/LintRules.toml`](../../Tools/LintRules.toml).
 - `requires-brace-own-line`:
   The body of a multi-line requires-expression: `requires(const T& value) {` becomes `requires(const T& value)` / `{` at the same indentation.
   A body written on one line is expanded too: `{` and `}` on their own lines, one statement per line, the `;` after it kept.

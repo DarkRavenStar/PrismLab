@@ -20,7 +20,7 @@ Release build of `MetagenBench` (MSVC 19.40.33821) on Windows 11 with an Intel C
 The `MetagenBench --scaling` run used 2000 synthetic headers (7031.0 KB).
 The benchmark implementation is in [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 
-Reproduce from `Tools\Metagen` after a Release build (PowerShell):
+Reproduce from [`Tools\Metagen`](../../Tools/Metagen) after a Release build (PowerShell):
 
 ```powershell
 Build\MSVC\Release\MetagenBench.exe --scaling Build\BenchScale2000 2000
@@ -66,7 +66,7 @@ The [build benchmark](../../Tools/Metagen/Bench/BuildBench/MeasureBuild.py) meas
 Budgets:
 warm run of the repository < 10 ms, cold run < 100 ms, typical header < 1 ms.
 Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `MetagenBench`, NTFS, nothing else running), with [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
-Re-measure (PowerShell, from `Tools\Metagen` after a Release build):
+Re-measure (PowerShell, from [`Tools\Metagen`](../../Tools/Metagen) after a Release build):
 
 ```powershell
 Build\MSVC\Release\MetagenBench.exe --synthetic Build\BenchSyn 100
@@ -121,7 +121,7 @@ Build: MSVC 19.40, Release.
 Nothing else ran on the machine during the runs.
 Corpus: synthetic headers from `MetagenBench`, each with 10 tagged structs (3.4 KB per header with 9 fields per struct; the generator writes 8 fields, 3.5 KB, today).
 
-Commands (PowerShell, from `Tools\Metagen`, after a Release build of the `msvc` preset):
+Commands (PowerShell, from [`Tools\Metagen`](../../Tools/Metagen), after a Release build of the `msvc` preset):
 
 - Run them while the machine is otherwise idle.
 - `$env:TRACY` is the folder of the Tracy 0.14.1 release, the one holding `bin` and `src`.
@@ -270,7 +270,7 @@ Edit = one header gains a field, rebuild.
 | **16 (default)** | **63** | **3.3 s** | **0.74 s** |
 | 64 | 16 | 1.9 s | 0.92 s |
 
-- 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, `Source/Reflect/Cmake/Metagen.cmake`).
+- 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, [`Source/Reflect/Cmake/Metagen.cmake`](../../Source/Reflect/Cmake/Metagen.cmake)).
   It gives ten times faster clean builds and no slower edits.
   64 builds faster from clean but makes every edit recompile 64 files' worth of tables.
 - The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.

@@ -45,6 +45,7 @@ import hashlib
 import io
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -175,6 +176,11 @@ GUIDE_ARCHIVE_KEYS = ("tools", "editor")  # the archives that carry the guide
 # What the guide must not say (working notes) and must say (the extension install command with the file name).
 GUIDE_FORBIDDEN_TEXTS = ("(Source:", "maintainer")
 GUIDE_REQUIRED_TEXT = "PrismLab-CodeFormat-"
+# The pages of Docs/ that travel in an archive. Their relative links work in the repository; the archive has no Docs/ folder and no
+# sources, so the packed copy links to the same files on GitHub.
+PACKED_PAGES = (GUIDE_FILE, ROOT / "Docs" / "THIRD_PARTY_NOTICES.md")
+REPOSITORY_FILES_URL = "https://github.com/DarkRavenStar/PrismLab/blob/main"
+RELATIVE_LINK = re.compile(r"(?<=\]\()(?!#|[a-z]+:)[^)\s]+")
 # A log line of the editor that reports a problem: core::LogLevelName (Source/Core/Log.cpp) prints "[WARN] " and "[ERROR] "
 # at the start of a line. A line such as "[INFO] no error here" is no problem.
 LOG_PROBLEM_LINE = re.compile(r"^\[(?:WARN|ERROR)\]", re.MULTILINE)
@@ -684,6 +690,19 @@ def require_no_absolute_paths(top, entries, readme):
         raise PackagingError("absolute paths in packed text files:\n  " + "\n  ".join(hits))
 
 
+def with_repository_links(text, folder):
+    """`text` of a page in `folder` (a path below the root, "Docs") with every relative link as a link to the repository."""
+    return RELATIVE_LINK.sub(lambda link: f"{REPOSITORY_FILES_URL}/{posixpath.normpath(posixpath.join(folder, link[0]))}", text)
+
+
+def open_entry(path):
+    """The bytes of an archive entry as a stream: the file itself, or a page of PACKED_PAGES with links to the repository."""
+    if path not in PACKED_PAGES:
+        return path.open("rb")
+    folder = path.parent.relative_to(ROOT).as_posix()
+    return io.BytesIO(with_repository_links(path.read_text(encoding="utf-8"), folder).encode("utf-8"))
+
+
 def write_zip(archive, top, entries, readme):
     require_no_absolute_paths(top, entries, readme)
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zipped:
@@ -695,7 +714,7 @@ def write_zip(archive, top, entries, readme):
             info.compress_type = zipfile.ZIP_DEFLATED
             with zipped.open(info, "w") as target:
                 if path:
-                    with path.open("rb") as source:
+                    with open_entry(path) as source:
                         shutil.copyfileobj(source, target)
                 else:
                     target.write(readme.encode("utf-8"))
@@ -710,8 +729,9 @@ def write_tar(archive, top, entries, readme):
                 info = tarfile.TarInfo(name)
                 if path:
                     info.mode = archive_mode(name)
-                    info.size = path.stat().st_size
-                    with path.open("rb") as source:
+                    with open_entry(path) as source:
+                        info.size = source.seek(0, io.SEEK_END)
+                        source.seek(0)
                         packed.addfile(info, source)
                 else:
                     data = readme.encode("utf-8")
@@ -882,6 +902,14 @@ def selftest_guide(expect):
     # write_zip refuses a page with an absolute path, after the long build: the real pages are checked here too.
     for page in (GUIDE_FILE, *(ROOT / relative for _archive_name, relative in NOTICE_FILES)):
         expect(f"{page.name} has no absolute path", not absolute_paths_in(page.name, page.read_bytes()))
+    page_links = "[a](BUILDING.md#build) [b](../Setup.bat) [c](#start) [d](https://example.com/x)"
+    packed_links = (
+        f"[a]({REPOSITORY_FILES_URL}/Docs/BUILDING.md#build) [b]({REPOSITORY_FILES_URL}/Setup.bat) [c](#start) [d](https://example.com/x)"
+    )
+    expect("a packed page links to the repository", with_repository_links(page_links, "Docs") == packed_links)
+    for page in PACKED_PAGES:
+        with open_entry(page) as stream:
+            expect(f"the packed {page.name} has no relative link", not RELATIVE_LINK.search(stream.read().decode("utf-8")))
 
 
 def selftest_sample_paths(expect):

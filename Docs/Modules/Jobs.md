@@ -606,7 +606,7 @@ A job queued inside an `IsolationScope` carries one more bit, the low bit of its
 `CreateJobSystem` starts the threads and allocates the rows, `DestroyJobSystem` joins and frees them.
 The two constructors and the destructor are those two calls, so a system on the stack cleans up on every path.
 A default-constructed `JobSystem` is empty until `CreateJobSystem`.
-Code outside `Source/Jobs` reads the fields (tests, tools, the debugger) and never writes them.
+Code outside [`Source/Jobs`](../../Source/Jobs) reads the fields (tests, tools, the debugger) and never writes them.
 
 Seeing the queues in the debugger:
 

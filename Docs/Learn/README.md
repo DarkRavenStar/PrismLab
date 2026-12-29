@@ -51,7 +51,7 @@ Read them in order the first time, then jump to the one you need.
 
 ## Opening the links
 
-With the Code Formatter extension (`Tools/CodeFormat/VSCode`), the paths in comments are underlined:
+With the Code Formatter extension ([`Tools/CodeFormat/VSCode`](../../Tools/CodeFormat/VSCode)), the paths in comments are underlined:
 Ctrl+click opens the file, at the line when the path ends in `#L40`.
 Links in a guide open the same way.
 

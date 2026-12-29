@@ -127,7 +127,7 @@ const u32 nameCount = profile::SummarizeZones(lines, 16);   // or profile::Write
 profile::EndZoneStatistics();
 ```
 
-- Every `PROFILE_ZONE`, every `profile::Zone` and every job of `Source/Jobs` is recorded (a job system created with `m_ShouldRecordJobZones = false` does not record its jobs).
+- Every `PROFILE_ZONE`, every `profile::Zone` and every job of [`Source/Jobs`](../../Source/Jobs) is recorded (a job system created with `m_ShouldRecordJobZones = false` does not record its jobs).
 - Zones beyond the capacity are dropped and counted in `profile::DroppedZoneCount()`.
   The table of `WriteZoneSummary` then ends with a row that gives this count.
 - Call `SummarizeZones` or `WriteZoneSummary` while the worker threads are idle; a zone being written at that moment is left out.
@@ -167,4 +167,4 @@ Both exist only while Tracy is started.
 `native` builds no Tracy: zones and plots reach the system tracer (ATrace on Android, HiTrace on HarmonyOS, PIX on Windows when enabled) and the zone statistics.
 HarmonyOS always builds `native` when `tracy` is asked for, because Tracy 0.14.1 does not compile against its C library (musl lacks `pthread_setcancelstate` and `program_invocation_name`).
 `off` defines `PROFILE_DISABLE`: every macro compiles to nothing and the Tracy client is not built; the zone statistics functions remain.
-`ENGINE_TRACY_DIR` names the Tracy folder (default `ThirdParty/tracy`).
+`ENGINE_TRACY_DIR` names the Tracy folder (default [`ThirdParty/tracy`](../../ThirdParty/tracy)).

@@ -2,7 +2,7 @@
 
 One `jobs::JobSystem` runs all parallel work in the application.
 No module starts a thread of its own for its work; the application creates the system once and passes it down.
-The exceptions are the crash handler's dump thread (`Source/Platform/CrashHandler.cpp`) and the threads of the Tracy client while the profiler is started.
+The exceptions are the crash handler's dump thread ([`Source/Platform/CrashHandler.cpp`](../../Source/Platform/CrashHandler.cpp)) and the threads of the Tracy client while the profiler is started.
 
 ## The problem
 
@@ -103,8 +103,8 @@ The levels run one after another because a child needs its parent's matrix first
 
 ### Rules the code enforces
 
-- **No raw threads outside `Source/Jobs/`.**
-  A lint step in `Tools/CheckSource.py --rule integration` (rule file under [Tools/IntegrationRules](../../Tools/IntegrationRules)) fails the check when `Source/` uses `std::thread`, `std::async`, `CreateThread` or `pthread_create`.
+- **No raw threads outside [`Source/Jobs/`](../../Source/Jobs).**
+  A lint step in `Tools/CheckSource.py --rule integration` (rule file under [Tools/IntegrationRules](../../Tools/IntegrationRules)) fails the check when [`Source/`](../../Source) uses `std::thread`, `std::async`, `CreateThread` or `pthread_create`.
 - **Pass it down.**
   The system is created by the application and handed to modules in context structs, never found through a global.
 - **A counter must outlive its jobs**, which `Wait` guarantees; queued jobs are dropped when the system is destroyed, so wait first.

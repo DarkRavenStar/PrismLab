@@ -1,6 +1,6 @@
 # engine::graph
 
-The material editor is built on `Source/Graph`, a generic typed node graph.
+The material editor is built on [`Source/Graph`](../../Source/Graph), a generic typed node graph.
 It provides:
 
 - nodes, sockets and links as data tables with generational handles

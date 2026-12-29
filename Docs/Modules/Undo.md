@@ -1,6 +1,6 @@
 # Source/Undo: the undo tree
 
-`Source/Undo` keeps one undo and redo history for every kind of editor data, stored as plain tables.
+[`Source/Undo`](../../Source/Undo) keeps one undo and redo history for every kind of editor data, stored as plain tables.
 Undoing and then editing keeps the old branch, so retained states can be visited again, the way Vim's undo tree works (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
 
 ## The problem

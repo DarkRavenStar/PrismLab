@@ -32,13 +32,13 @@ The two `cmake` commands need the Visual Studio environment ([BUILDING.md](BUILD
 | Question | Tool | Where |
 |---|---|---|
 | time of one piece of code | the benchmark programs (`*Bench`) | built in, [Benchmarks](Benchmarks/README.md) |
-| build and test time | `Tools/Check.py` | built in |
+| build and test time | [`Tools/Check.py`](../Tools/Check.py) | built in |
 | frame, CPU and GPU time of the renderer | `PrismLabRender --scene stress` (GPU timestamps) | built in |
 | frame time of the editor | `--report-timing`, the Performance tab | built in |
 | time per zone and per job, as a timeline | Tracy | client built in, viewer separate |
 | time per zone, as a table | `--zone-summary FILE` | built in |
 | heap calls in one frame | the allocation tests (`*AllocationTests.cpp`) | built in |
-| cache-line layout and padding | `PrismLabCLI --cache-lines`, `Tools/StructLayout.py` | built in |
+| cache-line layout and padding | `PrismLabCLI --cache-lines`, [`Tools/StructLayout.py`](../Tools/StructLayout.py) | built in |
 | false sharing between cores | `EngineJobsFalseSharingBench` | built in |
 | functions that take the most CPU time | Intel VTune Profiler (hotspots, software sampling) | separate |
 | cache misses, simulated | DynamoRIO `drcachesim` | separate |
@@ -88,8 +88,8 @@ Measure by changing the file and timing `cmake --build --preset msvc-release --p
 | Change | Time (s) |
 |---|---:|
 | nothing | 2.8 |
-| one leaf source file (`Source/UI/Canvas.cpp`) | 4.2 |
-| a header that 24 files include (`Source/Core/Math.h`) | 60 |
+| one leaf source file ([`Source/UI/Canvas.cpp`](../Source/UI/Canvas.cpp)) | 4.2 |
+| a header that 24 files include ([`Source/Core/Math.h`](../Source/Core/Math.h)) | 60 |
 
 Material graphs compile while the editor runs:
 

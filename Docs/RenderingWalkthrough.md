@@ -399,7 +399,7 @@ flowchart LR
 A **shader** is a program the GPU runs:
 the vertex shader places the corners of triangles and the pixel shader colours pixels.
 
-**In:** `.hlsl` source files under `Source/Render/Shaders`.
+**In:** `.hlsl` source files under [`Source/Render/Shaders`](../Source/Render/Shaders).
 **Out:** `.spv` (SPIR-V, for Vulkan) and `.dxil` (Direct3D 12) files next to the executable.
 [Tools/CompileShaders.py](../Tools/CompileShaders.py#L53) runs the DXC compiler on every entry named by a `// shader: <name> <stage>` comment; an entry marked `vulkan1.3` is SPIR-V only, for native Vulkan.
 The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/CompileShaders.py#L68)), not in the engine's job system.

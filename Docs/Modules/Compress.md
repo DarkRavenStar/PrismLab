@@ -1,6 +1,6 @@
 # Source/Compression (`compress::`)
 
-`Source/Compression` compresses and decompresses byte blobs in parallel blocks.
+[`Source/Compression`](../../Source/Compression) compresses and decompresses byte blobs in parallel blocks.
 It wraps zstd 1.5.7 behind the plain structs and free functions of [Compress.h](../../Source/Compression/Compress.h).
 The zstd copy is in [ThirdParty/zstd](../../ThirdParty/zstd) under BSD-3-Clause.
 

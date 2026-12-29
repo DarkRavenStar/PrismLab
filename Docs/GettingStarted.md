@@ -6,9 +6,9 @@ The tools archives for Windows and Linux hold programs for developers; if you ha
 ## Build it yourself instead
 
 This page is about the finished programs.
-To build PrismLab from its source code, download or clone the repository and run `Setup.bat` on Windows or `./Setup.sh` on Ubuntu 24.04.
+To build PrismLab from its source code, download or clone the repository and run [`Setup.bat`](../Setup.bat) on Windows or [`./Setup.sh`](../Setup.sh) on Ubuntu 24.04.
 It shows what is missing, asks before it installs anything, then builds the editor and starts it.
-`Docs/BUILDING.md` in the repository explains every step and every other way to build.
+[`Docs/BUILDING.md`](BUILDING.md) in the repository explains every step and every other way to build.
 
 ## Start
 

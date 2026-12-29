@@ -494,8 +494,8 @@ A model file can come from anywhere, so the importer treats it as untrusted:
   `fuzz_image` ([TESTING.md](../TESTING.md)) tests it, but open images and models only from sources you trust.
 
 The tests are [Tests/GLTFImportTests.cpp](../../Source/Render/Tests/GLTFImportTests.cpp) and [Tests/GLTFMeshoptTests.cpp](../../Source/Render/Tests/GLTFMeshoptTests.cpp).
-Four small CC0 showcase models are committed in `Assets/`; other real models are never committed.
-For the sample test, `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a clone of Khronos glTF-Sample-Assets (`Tools/Check.py` reads it from `Deps.local.tsv`).
+Four small CC0 showcase models are committed in [`Assets/`](../../Assets); other real models are never committed.
+For the sample test, `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a clone of Khronos glTF-Sample-Assets ([`Tools/Check.py`](../../Tools/Check.py) reads it from `Deps.local.tsv`).
 The models the tests use and their licences, from each model's own README:
 
 | Model | Licence |
@@ -524,7 +524,7 @@ Release build, studio environment, 8 threads (`PrismLabRender --ibl-bench`):
 
 The environment is the procedural sky, a `.hdr` image or an OpenEXR file.
 [tinyexr](../../ThirdParty/tinyexr/README.md) reads only EXR compressions none, RLE, ZIPS, ZIP and PIZ, and others are refused by name.
-The default showcase lighting is `Assets/Studio.exr`, the CC0 "studio" HDRI from Blender, converted to ZIP with [ConvertEXR.py](../../Source/Render/Environments/ConvertEXR.py).
+The default showcase lighting is [`Assets/Studio.exr`](../../Assets/Studio.exr), the CC0 "studio" HDRI from Blender, converted to ZIP with [ConvertEXR.py](../../Source/Render/Environments/ConvertEXR.py).
 
 ### Passes and draws
 
@@ -725,7 +725,7 @@ Numbers and limits are in [Benchmarks/Render.md](../Benchmarks/Render.md), "GPU 
 
 Source files: [UI/MSDFTextRenderer.h](../../Source/Render/UI/MSDFTextRenderer.h), [Shaders/MSDFTextShading.hlsli](../../Source/Render/Shaders/MSDFTextShading.hlsli).
 
-Text from a multi-channel signed distance field atlas (`Source/UI`, see [its README](UI.md)), one quad per glyph.
+Text from a multi-channel signed distance field atlas ([`Source/UI`](../../Source/UI), see [its README](UI.md)), one quad per glyph.
 Edges stay one screen pixel wide at any zoom, and weight, outline and shadow come from the same small atlas.
 `CreateMSDFTextRenderer` uploads the atlas and `DrawMSDFText` draws with a `ui::TextStyle`.
 The editor uses the `PSMSDFTextSDL` entry with `--renderer gpu`.

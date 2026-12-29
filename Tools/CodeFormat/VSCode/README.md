@@ -23,7 +23,7 @@ To remove it: `code --uninstall-extension codeformat.codeformat-cpp`.
   If neither finds it you get an error message that names the setting.
   Nothing else is searched.
 - clang-format 19 (same order; `codeformat.clangFormatPath`).
-- `CodeFormat` built from `Tools/CodeFormat/Formatter`, on `PATH` or set in `codeformat.codeformatPath`.
+- `CodeFormat` built from [`Tools/CodeFormat/Formatter`](../Formatter), on `PATH` or set in `codeformat.codeformatPath`.
   The four path settings are global and can be overridden per workspace or folder (scope machine-overridable).
 - Compile flags: `compile_commands.json` or `compile_flags.txt` in a parent folder of the file (or `codeformat.compileCommandsDir`); default `-std=c++20`.
 
@@ -95,8 +95,8 @@ Its fields come from clang's AST dump (`codeformat.meta.schemaHeader` is passed 
 Details:
 
 - Colouring:
-  `Syntaxes/MetaTag.injection.json` injects the C++ grammar between `[[meta::name` and `]]` inside a `//` comment; other comments are untouched.
-  It is tested by tokenizing with the installed VS Code's own `vscode-textmate` (`Tests/Unit/MetaTag.test.ts`, skipped without VS Code).
+  [`Syntaxes/MetaTag.injection.json`](Syntaxes/MetaTag.injection.json) injects the C++ grammar between `[[meta::name` and `]]` inside a `//` comment; other comments are untouched.
+  It is tested by tokenizing with the installed VS Code's own `vscode-textmate` ([`Tests/Unit/MetaTag.test.ts`](Tests/Unit/MetaTag.test.ts), skipped without VS Code).
 - Completion and hover:
   hover shows `type name`.
   Tag names (`meta::` completion) and argument checking are not built: they need the tag list from metagen.
@@ -113,9 +113,9 @@ With better-cpp-syntax (and the built-in grammar), the name before such a line i
 The types inside the template arguments are coloured as variables too.
 Two parts fix it:
 
-- `Syntaxes/Layout.injection.json`:
+- [`Syntaxes/Layout.injection.json`](Syntaxes/Layout.injection.json):
   a `<` alone on its line opens a template-argument range that reuses better-cpp-syntax's own `template_call_context`, so `std::array<int, 4>` and the rest inside get their one-line colours.
-- `Source/LayoutTokens.ts`: a semantic-token provider that looks at the next code line.
+- [`Source/LayoutTokens.ts`](Source/LayoutTokens.ts): a semantic-token provider that looks at the next code line.
   A name before a `(` line is a `function` (with `declaration` and parameter/type tokens for the parameters of a declaration), and a name before a `<` line is a `type`.
 
 Setting `codeformat.syntax.layoutTokens` has three values.
@@ -124,15 +124,15 @@ The others are `on` and `off`.
 
 Tests:
 
-- Unit test: `Tests/Unit/LayoutTokens.test.ts`.
+- Unit test: [`Tests/Unit/LayoutTokens.test.ts`](Tests/Unit/LayoutTokens.test.ts).
 - Manual check:
-  open `Tests/Fixtures/LayoutColours.cpp`; each own-line block must look like the one-line lines 8 and 9.
-  The picture `Docs/CodeFormat/Examples/LayoutColoursBeforeAfter.png` shows before and after.
+  open [`Tests/Fixtures/LayoutColours.cpp`](Tests/Fixtures/LayoutColours.cpp); each own-line block must look like the one-line lines 8 and 9.
+  The picture [`Docs/CodeFormat/Examples/LayoutColoursBeforeAfter.png`](../../../Docs/CodeFormat/Examples/LayoutColoursBeforeAfter.png) shows before and after.
 
 ### (g) Guide links
 
 A path in a C or C++ comment (`// Guide: Docs/Learn/01-DODTablesAndHandles.md`) and a Markdown link whose relative target ends in a line fragment such as `#L40` become clickable when the file exists, relative to the file's folder or the workspace folder.
-Source `Source/DocLinks.ts`, unit test `Tests/Unit/DocLinks.test.ts`, fixtures `Tests/Fixtures/GuideLinks.*`.
+Source [`Source/DocLinks.ts`](Source/DocLinks.ts), unit test [`Tests/Unit/DocLinks.test.ts`](Tests/Unit/DocLinks.test.ts), fixtures `Tests/Fixtures/GuideLinks.*`.
 
 ### (h) Lint
 
@@ -172,7 +172,7 @@ A file whose path below the `.codeformat` folder contains one of them never gets
 - Format Document and format on save on it make no edits at all.
   The exception is a `.clang-format` below the excluded folder (for example `ThirdParty/lib/.clang-format`): then plain clang-format with that style formats it.
 
-Source `Source/Exclude.ts`, test `Tests/Unit/Exclude.test.ts`.
+Source [`Source/Exclude.ts`](Source/Exclude.ts), test [`Tests/Unit/Exclude.test.ts`](Tests/Unit/Exclude.test.ts).
 
 ## Build, test, package
 
@@ -193,12 +193,12 @@ The tests that use codeformat read `CODEFORMAT_EXE` or PATH and are skipped with
 
 | File | Purpose |
 |---|---|
-| `Source/CppScan.ts` | tiny C++ scanner (strings, comments, raw strings, directives) |
-| `Source/InitList.ts` | list parsing, type guess from text, sort planning, side-effect check (no vscode dependency) |
-| `Source/Resolver.ts` | clangd client, clang AST dump, compile flags, field cache |
-| `Source/Format.ts` | clang-format + persistent codeformat client |
-| `Source/Extension.ts` | providers and commands |
-| `Tests/Unit`, `Tests/Host`, `Tests/Fixtures` | unit tests, extension-host tests, real C++ fixtures (templates, aliases, namespaces, nested aggregates, cross-header, macros) |
+| [`Source/CppScan.ts`](Source/CppScan.ts) | tiny C++ scanner (strings, comments, raw strings, directives) |
+| [`Source/InitList.ts`](Source/InitList.ts) | list parsing, type guess from text, sort planning, side-effect check (no vscode dependency) |
+| [`Source/Resolver.ts`](Source/Resolver.ts) | clangd client, clang AST dump, compile flags, field cache |
+| [`Source/Format.ts`](Source/Format.ts) | clang-format + persistent codeformat client |
+| [`Source/Extension.ts`](Source/Extension.ts) | providers and commands |
+| [`Tests/Unit`](Tests/Unit), [`Tests/Host`](Tests/Host), [`Tests/Fixtures`](Tests/Fixtures) | unit tests, extension-host tests, real C++ fixtures (templates, aliases, namespaces, nested aggregates, cross-header, macros) |
 
 ## Limits
 

@@ -31,7 +31,7 @@ The log of every step of a check run is in `Build/CheckLogs/<preset>-<step>.log`
 
 - Cause: the shell has no Visual Studio environment.
 - Fix:
-  use a Visual Studio developer prompt, or put `Tools\VSDev.cmd` before the command (`Tools\VSDev.cmd cmake --preset msvc`), or run `python -I Tools/Toolchains.py run msvc -- <command>`.
+  use a Visual Studio developer prompt, or put [`Tools\VSDev.cmd`](../Tools/VSDev.cmd) before the command (`Tools\VSDev.cmd cmake --preset msvc`), or run `python -I Tools/Toolchains.py run msvc -- <command>`.
 
 **`ninja not found` from `Toolchains.py`.**
 
@@ -125,7 +125,7 @@ The log of every step of a check run is in `Build/CheckLogs/<preset>-<step>.log`
 
 ## Tests
 
-The step names below (`windows`, `format`, `lint`, `spirv`) are steps of `Tools/Check.py` ([TESTING.md](TESTING.md)).
+The step names below (`windows`, `format`, `lint`, `spirv`) are steps of [`Tools/Check.py`](../Tools/Check.py) ([TESTING.md](TESTING.md)).
 
 **A test fails and is named in a `memory cap` block.**
 
@@ -180,7 +180,7 @@ The step names below (`windows`, `format`, `lint`, `spirv`) are steps of `Tools/
 **clangd shows "Unknown type name 'u8'" or "undeclared identifier 'core'" in every header.**
 
 - Cause:
-  clangd found no `compile_commands.json` in the repository root (`.clangd` reads it from there), or it started before the file existed.
+  clangd found no `compile_commands.json` in the repository root ([`.clangd`](../.clangd) reads it from there), or it started before the file existed.
 - Fix:
   run `python -IB Tools/GenCompileCommands.py` (the task *prismlab: generate compile_commands.json*), then run **clangd: Restart language server**.
   Reopening files does not help.

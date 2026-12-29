@@ -1,6 +1,6 @@
 # metagen
 
-metagen is the reflection and table code generator for `Source/Reflect`.
+metagen is the reflection and table code generator for [`Source/Reflect`](../../Source/Reflect).
 It reads three inputs:
 
 - `//[[meta::struct|enum|property[...]]]` comment tags in C++ headers
@@ -13,7 +13,7 @@ Speed: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Use it in a CMake project
 
-`Source/Reflect` provides `metagen_target()` and builds metagen for the host in the same tree.
+[`Source/Reflect`](../../Source/Reflect) provides `metagen_target()` and builds metagen for the host in the same tree.
 
 1. Add the tool call after the target:
 
@@ -84,7 +84,7 @@ The rules:
 - The macros `META_STRUCT(...)`, `META_ENUM(...)` and `META_PROPERTY(...)` keep working, also in the same file.
   Their arguments are free-form `key = value` items (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`) with no type check.
 - Tag the struct and its members; nothing else is needed per type.
-  The command-line parser of `Source/Reflect` reads `min`, `max`, `tooltip` and `flags`.
+  The command-line parser of [`Source/Reflect`](../../Source/Reflect) reads `min`, `max`, `tooltip` and `flags`.
   The editor's inspector reads `min`, `max`, `step` and `tooltip`.
   The serialisers and the inspector skip `Transient` members, and metagen drops `Skip` members.
   The other designators are stored for consumers; nothing reads them yet.
@@ -141,7 +141,7 @@ Metagen --out-dir <dir> [options] <inputs...> [@response-file]
 | `--check` | Write nothing; exit 1 when an output is stale (for CI). |
 | `--hlsl-header <file>` | Every `.Hlsl` struct of the inputs as one HLSL include (see "GPU constant buffers"). |
 | `--list-outputs` | Print `<input><TAB><output file>` for every per-input output, then exit; nothing is read or written. metagen is the one place that chooses output names (a header whose stem another input shares is named by its include path). |
-| `--expect-output <input> <file>` | Repeatable. A name the build system declared; a name metagen chooses differently is an error before anything is written. `Source/Reflect/Cmake/Metagen.cmake` must know the names while configuring, before this tool exists, so it passes them here. |
+| `--expect-output <input> <file>` | Repeatable. A name the build system declared; a name metagen chooses differently is an error before anything is written. [`Source/Reflect/Cmake/Metagen.cmake`](../../Source/Reflect/Cmake/Metagen.cmake) must know the names while configuring, before this tool exists, so it passes them here. |
 | `--time` | One line: files, cache hits, parsed, written, errors, milliseconds. |
 | `-v`, `--verbose` | Print every written file. |
 | `--version` | Print the tool version. |
@@ -153,7 +153,7 @@ Parse errors are `path:line:col: error: message` (clickable in VS Code).
 ## Build, test and benchmark by hand
 
 The VS Code task `prismlab: build tools (metagen, lint, codeformat)` builds the tool into `Tools/Bin`; the tests and the benchmark have no task.
-Run these from a PowerShell terminal, in the `Tools/Metagen` folder of the repository:
+Run these from a PowerShell terminal, in the [`Tools/Metagen`](../../Tools/Metagen) folder of the repository:
 
 ```powershell
 python -I ..\Toolchains.py run msvc -- cmake --preset msvc
@@ -193,7 +193,7 @@ A `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` rec
 - Field types (`string`, `enum`, `op`, `ops`, `sockets`, `names`) are listed in [Src/TypedRecords.cpp](../../Tools/Metagen/Src/TypedRecords.cpp).
 - A key outside the schema, a repeated key or a value of the wrong shape is a metagen error at the record's line.
 - Records of a kind without a schema stay generic string trees.
-- Worked example: `Source/Material/Nodes/MaterialNodes.meta` and `Source/Material/NodeRecord.h`; golden `Tests/Golden/TypedNodes.meta`.
+- Worked example: [`Source/Material/Nodes/MaterialNodes.meta`](../../Source/Material/Nodes/MaterialNodes.meta) and [`Source/Material/NodeRecord.h`](../../Source/Material/NodeRecord.h); golden `Tests/Golden/TypedNodes.meta`.
 
 ## Source files
 

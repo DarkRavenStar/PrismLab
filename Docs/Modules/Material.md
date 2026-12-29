@@ -1,6 +1,6 @@
 # Source/Material: the material compiler
 
-`Source/Material` turns a material node graph into an optimised IR and then into HLSL, with a CPU interpreter as the reference.
+[`Source/Material`](../../Source/Material) turns a material node graph into an optimised IR and then into HLSL, with a CPU interpreter as the reference.
 Shader compilation and MaterialX import and export are here too.
 
 Target `prismlab::material` has the namespace `material::`.
@@ -367,7 +367,7 @@ Cost of a compile: the compile itself (22.9 to 57.7 ms for the 200-node material
 ## MaterialX (.mtlx) import and export
 
 [MaterialX.h](../../Source/Material/MaterialX.h) reads and writes MaterialX 1.39 documents.
-The file format itself is handled by the official MaterialX library (MaterialXCore and MaterialXFormat, [version pin](../../Cmake/MaterialXVersion.cmake), vendored in `ThirdParty/materialx`); the node mapping is ours.
+The file format itself is handled by the official MaterialX library (MaterialXCore and MaterialXFormat, [version pin](../../Cmake/MaterialXVersion.cmake), vendored in [`ThirdParty/materialx`](../../ThirdParty/materialx)); the node mapping is ours.
 
 - [MaterialXDocument.h](../../Source/Material/MaterialXDocument.h) is the only place that calls the library.
   The library parses the XML (with the pugixml it carries), upgrades older MaterialX versions to 1.39, validates the document and writes the text.
